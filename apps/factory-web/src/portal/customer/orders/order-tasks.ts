@@ -27,6 +27,8 @@ export interface FrameTask {
   readonly detail?: WaitingTask['detail']
   /** owr-s2-43 (owr-s3-22 #2514): the approval's kind the task answers, from the party's own approval; absent on every other task. */
   readonly approval?: ApprovalKind
+  /** The deposit it asks to pay. */
+  readonly depositRequestId?: string
 }
 
 /** One open task of the order, as its Asks & changes row says it. */
@@ -35,6 +37,7 @@ export interface OrderTask {
   readonly kind: string
   /** The approval's kind when the task answers one (the server's `approval`, owr-s3-22), else null. */
   readonly approval: ApprovalKind | null
+  readonly depositRequestId?: string
   /** What to do, in the reader's words ("Re-confirm the changed order · revision 1"). */
   readonly text: string
   /** Its own verb (the row's door: "Re-confirm", "Approve", "Upload"). */
@@ -52,7 +55,7 @@ export function orderTasksOf(groups: readonly { readonly rows: readonly FrameTas
       const named = taskWordsOf(task, locale)
       const own = ORDER_LINK.exec(task.href)?.[1]?.toLowerCase() === order.id.toLowerCase()
       if (!own && (order.seq === null || named.order?.no !== order.seq)) return []
-      return [{ id: task.id, kind: task.kind, approval: task.approval ?? null /* owr-s2-43: the server's kind, never read back from the label */, text: named.record ? `${named.title} · ${named.record}` : named.title, verb: task.verb, href: task.href }]
+      return [{ id: task.id, kind: task.kind, approval: task.approval ?? null /* owr-s2-43: the server's kind, never read back from the label */, text: named.record ? `${named.title} · ${named.record}` : named.title, verb: task.verb, href: task.href, ...(task.depositRequestId ? { depositRequestId: task.depositRequestId } : {}) }]
     }),
   )
 }

@@ -236,6 +236,10 @@ export const shownLinesOf = <L extends { readonly kind: string }>(lines: readonl
 /** s2-lines-tabs (R6): the goods lines that count (pieces, how many lines): a line a change of the order took out stays shown and counts nowhere. */
 export const countedLinesOf = <L extends { readonly kind: string; readonly takenOut?: boolean | undefined }>(lines: readonly L[]): L[] => shownLinesOf(lines).filter((line) => !line.takenOut)
 
+/** Who draws the customer's graphics, while they can still be drawn: once the pieces are ready or gone, nobody works on a design any more. */
+export const designHelpOf = (order: Pick<OrderRecord['order'], 'design' | 'status'> | null | undefined): 'HELP' | 'ASKED' | null =>
+  order && (order.design === 'HELP' || order.design === 'ASKED') && ['REQUESTED', 'CONFIRMED', 'IN_PRODUCTION'].includes(order.status) ? order.design : null
+
 /** The lines whose price is still to come, and whether that is every line: then nobody knows what the order costs, and no page says 0. */
 export function pricesToComeOf(record: { readonly lines: readonly { readonly kind: string; readonly takenOut?: boolean | undefined; readonly priceToFollow?: boolean | undefined }[] }): { readonly count: number; readonly all: boolean } {
   const goods = countedLinesOf(record.lines).filter((line) => line.kind !== 'FEE')

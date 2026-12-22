@@ -194,6 +194,8 @@ export interface WaitingTask {
    */
   readonly yours?: { readonly kind: 'ORDER' | 'QUOTE' | 'REQUEST'; readonly seq: number; readonly words: Readonly<Record<Locale, string>> } | null
   readonly detail?: Readonly<Record<Locale, string>> | null
+  /** The deposit it asks to pay. */
+  readonly depositRequestId?: string
 }
 
 export type WaitingRow<T extends WaitingTask = WaitingTask> =
@@ -364,7 +366,9 @@ export function homeWaitsOf<T extends WaitingTask>(input: HomeWaitsInput<T>): { 
       return { kind: 'question', key: `ask:${ask.id}`, ask, picture: row ? pictureOfRow(row) : null }
     })
   // The list names each approval by its request: the ask stands for it. Without the asks (not read, not theirs) the task stays.
-  const tasks = input.asks ? input.tasks.filter((row) => row.kind !== 'task' || approvalOfTask(row.task) === null) : input.tasks
+  // An open deposit has its own row, with its day: its task is the same thing.
+  const owed = new Set((input.deposits ?? []).filter((deposit) => deposit.orderId).map((deposit) => deposit.depositRequestId))
+  const tasks = input.tasks.filter((row) => row.kind !== 'task' || !((input.asks && approvalOfTask(row.task) !== null) || (row.task.depositRequestId && owed.has(row.task.depositRequestId))))
   const deposits = (input.deposits ?? []).flatMap((deposit): WaitingRow<T>[] => {
     const row = deposit.orderId ? rowOf(deposit.orderId) : undefined
     return row || deposit.orderId

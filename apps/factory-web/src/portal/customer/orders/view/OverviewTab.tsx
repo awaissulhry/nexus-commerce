@@ -7,7 +7,7 @@ import { ArrowLeftRight, Check, ImageIcon, List } from 'lucide-react'
 import { Button } from '@nexus/ui/primitives'
 import type { OrderLine, OrderRecord } from '../api'
 import { bandHealthOf } from '../band'
-import { countedLinesOf, depositsDueNow, orderNameOf, pricesToComeOf, recordHref } from '../model'
+import { countedLinesOf, depositsDueNow, designHelpOf, orderNameOf, pricesToComeOf, recordHref } from '../model'
 import { lifeOf, lifeSteps, nextStepOf, whereAnswerOf, workCountsOf, type OrderLife } from '../overview/look'
 import { linesWaitRowShown, waitingLinesOf } from '../line-waits' // owr-s1-p3 (FINISH PORTAL H5)
 import { dueNowOf } from '../money' // owr-s1-p3 (FINISH PORTAL H5)
@@ -218,7 +218,7 @@ export function OverviewTab({ model, record, actions }: { model: OrderRecordView
       {/* owr-s1-p2 (FINISH PORTAL H9; P/rec.js:121 + core.js designHelp): "Ask for help with the graphics" asks at once (no longer only the chat). */}
       {actions?.onDesignerHelp && !order.design && (order.status === 'REQUESTED' || order.status === 'CONFIRMED') ? <GraphicsLook onAsk={actions.onDesignerHelp} held={model.offlineSince ? t('held.offline') : null} /> : null}
       {/* owr-s2-6 (P4; P/rec.js:131): the factory has the graphics (HELP), or the ask for help with them (ASKED); never a name. */}
-      {order.design === 'HELP' || order.design === 'ASKED' ? <DesignHelpLook asked={order.design === 'ASKED'} {...(actions?.onAsk ? { onChat: actions.onAsk } : {})} held={model.offlineSince ? t('held.offline') : null} /> : null}
+      {designHelpOf(order) ? <DesignHelpLook asked={designHelpOf(order) === 'ASKED'} {...(actions?.onAsk ? { onChat: actions.onAsk } : {})} held={model.offlineSince ? t('held.offline') : null} /> : null}
     </div>
   )
 }
@@ -350,12 +350,14 @@ export function waitRowsOf(model: OrderRecordViewModel, strips: ReturnType<typeo
     if ((task.kind === 'RECONFIRM_ORDER' || task.approval === 'REVISED_ORDER') && said('reconfirm')) continue
     if ((task.approval === 'ARTWORK' || task.approval === 'PROOF') && said('design')) continue
     if (task.kind === 'UPLOAD_DOCUMENT' && you.some((row) => row.mark === 'file')) continue
+    if (task.depositRequestId && said(`deposit-${task.depositRequestId}`)) continue
     if (task.approval !== null && !ORDER_APPROVAL_TASKS.has(task.approval) && approvals.length > 0) continue
     you.push({ id: `task-${task.id}`, mark: task.kind === 'UPLOAD_DOCUMENT' ? 'file' : 'approval', text: task.text, door: { kind: 'link', words: task.verb, href: task.href } })
   }
   const factory: WaitRow[] = []
   if (order?.status === 'REQUESTED') factory.push({ id: 'sent', mark: 'sent', text: t('look.asks.reads'), door: null })
-  if (order?.design === 'HELP' || order?.design === 'ASKED') factory.push({ id: 'designHelp', mark: 'approval', text: t(order.design === 'ASKED' ? 'look.asks.designAsked' : 'look.asks.designHelp'), door: null })
+  const drawing = designHelpOf(order)
+  if (drawing) factory.push({ id: 'designHelp', mark: 'approval', text: t(drawing === 'ASKED' ? 'look.asks.designAsked' : 'look.asks.designHelp'), door: null })
   // owr-s1-ordwait (FINISH PORTAL H5; P/rec.js:508 `ptext`): "The factory still sets a price" — a goods line whose price is to follow (S4's
   // A19 mark, read only by a price holder); not once the order was delivered or ended. No door, as the Draft / Sent order's row.
   if (record?.seesPrices && order && !['delivered', 'gone'].includes(lifeOf(order.status)) && countedLinesOf(record.lines).some((line) => line.priceToFollow === true)) factory.push({ id: 'price', mark: 'waiting', text: t('look.asks.priceToSet'), door: null })

@@ -165,6 +165,8 @@ export function AsksLook({ requests, items, you, factory, waits = null, actions,
   const count = waits ? asksCountOf(waits.rows, { you, factory, requests: [...youRequests, ...usRequests] }) : null
   const also = count?.also ?? []
   const together = waits?.together ?? null
+  /** "Nothing waits for you" is not said over a thing the customer can do already (a deposit whose day is still ahead). */
+  const none = also.some((ask) => ask.is === 'wait' && you.includes(ask.row)) ? 'look.asks.waitLater' : 'look.asks.waitNoneYou'
   const mine = count ? count.you.length : you.length + youRequests.length
   // Next round 2026-12-18 (B1, Owner Q3 = A): the card's count is the order's ONE number (yours, else the factory's: oneNumberOf), as the
   // header, "Open" and the office's card; each group keeps its own count. An older read without the waits: the card's own rows, as before.
@@ -234,14 +236,14 @@ export function AsksLook({ requests, items, you, factory, waits = null, actions,
             <strong>{t('look.asks.waitYou', { count: mine })}</strong>
           ) : all || also.length ? (
             <>
-              <strong>{t('look.asks.waitNoneYou')}</strong> {all ? t('look.asks.waitFactory') : null}
+              <strong>{t(none)}</strong> {all ? t('look.asks.waitFactory') : null}
             </>
           ) : (
             <strong>{t('look.asks.nothing')}</strong>
           )
         ) : all || also.length ? (
           // N14: the header's own words for the same number.
-          mine ? <strong>{t(count ? 'look.asks.waitYou' : 'look.asks.yourTurnCount', { count: mine })}</strong> : count ? t('look.asks.waitNoneYou') : undefined
+          mine ? <strong>{t(count ? 'look.asks.waitYou' : 'look.asks.yourTurnCount', { count: mine })}</strong> : count ? t(none) : undefined
         ) : (
           t('look.asks.nothing')
         )

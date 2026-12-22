@@ -996,6 +996,7 @@
       "waitYou_one": "{count} thing waits for you.",
       "waitYou_other": "{count} things wait for you.",
       "waitNoneYou": "Nothing waits for you.",
+      "waitLater": "Nothing presses today. What you can do already stands below.",
       "waitFactory": "The factory works on the rest.",
       "accept": "The factory changed your order: please accept it",
       "fileAsked": "The factory asks you for a file",

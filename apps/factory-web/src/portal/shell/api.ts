@@ -62,6 +62,8 @@ export const portalTaskSchema = z.object({
   // owr-s2-43 (S1's yes; owr-s3-22 #2514): the approval's kind (its code) when the task answers one of the party's own approvals; ABSENT on
   // every other task (no key). The order page reads it (order-tasks: its rows); nothing guesses the kind from the label's words any more.
   approval: z.enum(APPROVAL_KINDS).optional(),
+  /** The deposit a task asks to pay; absent on every other task. */
+  depositRequestId: z.string().optional(),
 })
 export type PortalTask = z.infer<typeof portalTaskSchema>
 

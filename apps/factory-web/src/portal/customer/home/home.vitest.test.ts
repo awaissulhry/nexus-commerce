@@ -262,6 +262,10 @@ describe('Waiting for you', () => {
     expect(waits.count).toBe(2 + 1 + 3 + 1)
     // One that waits with an answer already is said by nobody: its order does not count it again.
     expect(homeWaitsOf({ orders: readOf([row(14, { waitCounts: { forYou: 1, onOther: 0 } })]), tasks: [], asks: [], about: [UUID(214)], prefix: PREFIX, locale: 'en' })).toEqual({ looks: [], rows: [], count: 0 })
+    // One deposit, one row: its task is the same thing. The task of another deposit, not in the list, stays.
+    const pay = (id: string, depositRequestId: string) => ({ id, kind: 'PAY_INVOICE', href: `${PREFIX}/open/SalesOrder/${UUID(213)}`, depositRequestId })
+    const paying = homeWaitsOf({ orders: read, tasks: taskWaitsOf([{ rows: [pay('p1', 'd1'), pay('p2', 'd2')] }]), asks: [], deposits: [{ depositRequestId: 'd1', orderId: UUID(213), dueDate: '2026-12-28', daysLate: 0 }], prefix: PREFIX, locale: 'en' })
+    expect(paying.rows.filter((entry) => entry.kind === 'deposit' || entry.kind === 'task').map((entry) => entry.key)).toEqual(['deposit:d1', 'task:p2'])
     // The asks could not be read: their tasks stay, nothing that waits is lost.
     expect(homeWaitsOf({ orders: null, tasks, prefix: PREFIX, locale: 'en' }).rows).toHaveLength(3)
   })

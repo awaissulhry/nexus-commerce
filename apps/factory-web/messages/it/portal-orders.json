@@ -996,6 +996,7 @@
       "waitYou_one": "{count} cosa aspetta voi.",
       "waitYou_other": "{count} cose aspettano voi.",
       "waitNoneYou": "Niente aspetta voi.",
+      "waitLater": "Oggi non c’è nulla di urgente. Qui sotto c’è ciò che potete già fare.",
       "waitFactory": "La fabbrica lavora al resto.",
       "accept": "La fabbrica ha cambiato il vostro ordine: accettatelo, per favore",
       "fileAsked": "La fabbrica vi chiede un file",
