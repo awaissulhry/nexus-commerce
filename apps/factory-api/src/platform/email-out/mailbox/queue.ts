@@ -2,7 +2,7 @@ import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { events as emailEvents } from '@nexus/factory-domain/email/events'
-import { DAY_WINDOW_MS, fitsToday, isNoAnswerProblem, isPublicMail, isSignInProblem, mailTurnOf, MAX_PUBLIC_A_DAY, MAX_WAIT_MS, nextTurnAt, NO_ANSWER_REST_MS, NO_ANSWER_SAID_MS, turnLimit, type EmailFailureCode, type EmailWaitReason, type MailboxProblem } from '@nexus/factory-domain/email/mailbox'
+import { DAY_WINDOW_MS, fitsToday, isNoAnswerProblem, isPublicMail, isSignInProblem, mailTurnOf, MAX_PUBLIC_A_DAY, MAX_WAIT_MS, nextTurnAt, NO_ANSWER_REST_MS, NO_ANSWER_SAID_MS, NOT_NOW_REST_MS, turnLimit, type EmailFailureCode, type EmailWaitReason, type MailboxProblem, type MailTurn } from '@nexus/factory-domain/email/mailbox'
 import type { OutboundStatus } from '@nexus/factory-domain/email/rules'
 import { eventFor } from '@nexus/factory-domain/events/define'
 import type { FactoryDatabase } from '@nexus/factory-db'
@@ -36,18 +36,22 @@ const [queued, statusChanged, , mailboxChanged] = emailEvents
 export interface SentLately {
   readonly at: Date
   readonly recipients: number
+  /** Asked for by somebody without a login (a code, a forgotten password). */
+  readonly isPublic: boolean
 }
 
 /** The mails that left from the mailbox's address in the last 24 hours (and those leaving now), oldest first. */
 export async function sentLately(db: Db, address: string, now: Date): Promise<SentLately[]> {
   const since = new Date(now.getTime() - DAY_WINDOW_MS)
-  return db.$queryRaw<SentLately[]>`
-    SELECT coalesce("sentAt", ${now}::timestamptz) AS at, cardinality("to") + cardinality("cc") + cardinality("bcc") AS recipients
+  const rows = await db.$queryRaw<{ at: Date; recipients: number; templateKey: string; createdById: string | null }[]>`
+    SELECT coalesce("sentAt", ${now}::timestamptz) AS at, cardinality("to") + cardinality("cc") + cardinality("bcc") AS recipients, "templateKey", "createdById"
       FROM "EmailOutbound"
      WHERE "fromAddress" = ${address} AND ("sentAt" > ${since} OR ("status" = 'SENDING' AND "claimedUntil" > ${now}))
      ORDER BY 1`
+  return rows.map((row) => ({ at: row.at, recipients: row.recipients, isPublic: isPublicMail({ templateKey: row.templateKey, byOffice: row.createdById !== null }) }))
 }
 const usedBy = (sent: readonly SentLately[]): number => sent.reduce((sum, mail) => sum + mail.recipients, 0)
+const usedByPublic = (sent: readonly SentLately[]): number => usedBy(sent.filter((mail) => mail.isPublic))
 
 export interface HeldMail {
   readonly id: string
@@ -56,15 +60,21 @@ export interface HeldMail {
   readonly to: readonly string[]
   readonly cc: readonly string[]
   readonly bcc: readonly string[]
+  /** The person of the office who sent it; null: the app itself, or somebody without a login. */
+  readonly createdById: string | null
 }
+
+const turnOf = (mail: Pick<HeldMail, 'templateKey' | 'messageId' | 'createdById'>): MailTurn => mailTurnOf({ templateKey: mail.templateKey, onThread: mail.messageId !== null, byOffice: mail.createdById !== null })
 
 /** Why this mail may not go now from the mailbox, or null. */
 export async function holdOf(db: Db, mailbox: Mailbox, mail: HeldMail, now: Date): Promise<EmailWaitReason | null> {
   const stop = stopOf(mailbox, now)
-  if (stop) return stop
-  const used = usedBy(await sentLately(db, mailbox.settings.address, now))
-  const recipients = mail.to.length + mail.cc.length + mail.bcc.length
-  return fitsToday({ used, dailyLimit: mailbox.settings.dailyLimit, recipients, turn: mailTurnOf({ templateKey: mail.templateKey, onThread: mail.messageId !== null }) }) ? null : 'DAILY_LIMIT'
+  const turn = turnOf(mail)
+  // Nobody answered a moment ago: papers rest a little; who stands at a door cannot wait, so theirs is tried all the same.
+  const tries = stop === 'NO_ANSWER' && !mailbox.settings.silence?.saidAt && (turn === 'FIRST' || turn === 'PUBLIC')
+  if (stop && !tries) return stop
+  const sent = await sentLately(db, mailbox.settings.address, now)
+  return fitsToday({ used: usedBy(sent), usedPublic: usedByPublic(sent), dailyLimit: mailbox.settings.dailyLimit, recipients: mail.to.length + mail.cc.length + mail.bcc.length, turn }) ? null : 'DAILY_LIMIT'
 }
 
 /** Why a mail that cannot wait did not go, as its code and in words for the record. */
@@ -75,12 +85,12 @@ export function heldWords(hold: EmailWaitReason, mailbox: Pick<Mailbox, 'setting
   return { code: mailbox.settings.problem ?? 'OTHER', words: 'the mail service does not let the factory in' }
 }
 
-/** Has somebody without a login asked for this person's mails too often today (a sign-in code again and again)? */
-export async function tooManyAsked(db: Db, mail: Pick<HeldMail, 'id' | 'templateKey' | 'to'>, now: Date): Promise<boolean> {
-  if (!isPublicMail(mail.templateKey)) return false
+/** Has somebody without a login asked for this person's mails too often today (a sign-in code again and again)? What the office sent never counts. */
+export async function tooManyAsked(db: Db, mail: Pick<HeldMail, 'templateKey' | 'to' | 'createdById'> & { readonly id: string | null }, now: Date): Promise<boolean> {
+  if (!isPublicMail({ templateKey: mail.templateKey, byOffice: mail.createdById !== null })) return false
   const since = new Date(now.getTime() - DAY_WINDOW_MS)
-  const rows = await db.emailOutbound.findMany({ where: { id: { not: mail.id }, to: { hasSome: [...mail.to] }, sentAt: { gt: since } }, select: { templateKey: true } })
-  return rows.filter((row) => isPublicMail(row.templateKey)).length >= MAX_PUBLIC_A_DAY
+  const rows = await db.emailOutbound.findMany({ where: { ...(mail.id ? { id: { not: mail.id } } : {}), to: { hasSome: [...mail.to] }, sentAt: { gt: since }, createdById: null }, select: { templateKey: true } })
+  return rows.filter((row) => isPublicMail({ templateKey: row.templateKey, byOffice: false })).length >= MAX_PUBLIC_A_DAY
 }
 
 /**
@@ -135,14 +145,18 @@ export async function endSilence(tools: CommandTools, accountId: string): Promis
 /** How long nobody is told again that the day is full. */
 const FULL_SAID_MS = 20 * 60 * 60_000
 
-/** The first mail of a day that found no room any more: said once (a bell, a row on Today), so somebody can raise the limit. */
-export async function sayFull(tools: Pick<CommandTools, 'tx' | 'now' | 'emit'>, { id }: Pick<Mailbox, 'id'>): Promise<void> {
+/**
+ * The first mail of a day that found no room any more: said once (a bell, a row on Today), so somebody can raise the limit. The codes have a
+ * number of their own, so theirs is another sentence: papers wait and go by themselves, a code that finds no room does not go.
+ */
+export async function sayFull(tools: Pick<CommandTools, 'tx' | 'now' | 'emit'>, { id }: Pick<Mailbox, 'id'>, mail: Pick<HeldMail, 'templateKey' | 'messageId' | 'createdById'>): Promise<void> {
   const mailbox = await mailboxOf(tools.tx)
   if (!mailbox || mailbox.id !== id) return
-  const { fullSaidAt } = mailbox.settings
-  if (fullSaidAt && tools.now.getTime() - Date.parse(fullSaidAt) < FULL_SAID_MS) return
-  await writeSettings(tools.tx, mailbox, { fullSaidAt: toUtcIso(tools.now) })
-  tools.emit(eventFor(mailboxChanged, { subject: mailbox.id, companyId: null, payload: { accountId: mailbox.id, change: 'LIMIT', problem: 'DAILY_LIMIT' } }))
+  const codes = turnOf(mail) === 'PUBLIC'
+  const saidAt = codes ? mailbox.settings.codesSaidAt : mailbox.settings.fullSaidAt
+  if (saidAt && tools.now.getTime() - Date.parse(saidAt) < FULL_SAID_MS) return
+  await writeSettings(tools.tx, mailbox, codes ? { codesSaidAt: toUtcIso(tools.now) } : { fullSaidAt: toUtcIso(tools.now) })
+  tools.emit(eventFor(mailboxChanged, { subject: mailbox.id, companyId: null, payload: { accountId: mailbox.id, change: codes ? 'CODES' : 'LIMIT', problem: 'DAILY_LIMIT' } }))
 }
 
 /** The waiting mails that may go now, oldest first, while the day has room: back to the worker. Inside a command. */
@@ -150,19 +164,21 @@ export async function letWaitingGo(tools: Pick<CommandTools, 'tx' | 'now' | 'emi
   const { tx, now } = tools
   if (stopOf(mailbox, now)) return 0
   const waiting = await tx.emailOutbound.findMany({
-    where: { status: 'QUEUED', waitingFor: { not: null }, identity: { accountId: mailbox.id } },
+    // One its service would not take now rests a quarter of an hour, alone.
+    where: { status: 'QUEUED', identity: { accountId: mailbox.id }, OR: [{ waitingFor: { not: null, notIn: ['NOT_NOW'] } }, { waitingFor: 'NOT_NOW', updatedAt: { lt: new Date(now.getTime() - NOT_NOW_REST_MS) } }] },
     orderBy: [{ queuedAt: 'asc' }, { id: 'asc' }],
     take: 200,
     select: { id: true, companyId: true, threadId: true, messageId: true, to: true, cc: true, bcc: true },
   })
-  let used = usedBy(await sentLately(tx, mailbox.settings.address, now))
+  const sent = await sentLately(tx, mailbox.settings.address, now)
+  let used = usedBy(sent)
   let gone = 0
   for (const mail of waiting) {
     const recipients = mail.to.length + mail.cc.length + mail.bcc.length
     // One that does not fit now (to many people) waits on, and never holds up those behind it.
-    if (!mail.threadId || !mail.messageId || !fitsToday({ used, dailyLimit: mailbox.settings.dailyLimit, recipients, turn: 'NORMAL' })) continue
+    if (!mail.threadId || !mail.messageId || !fitsToday({ used, usedPublic: usedByPublic(sent), dailyLimit: mailbox.settings.dailyLimit, recipients, turn: 'NORMAL' })) continue
     used += recipients
-    await tx.emailOutbound.update({ where: { id: mail.id }, data: { waitingFor: null, waitingSince: null }, select: { id: true } })
+    await tx.emailOutbound.update({ where: { id: mail.id }, data: { waitingFor: null }, select: { id: true } }) // since when it waited stays: three days in all
     tools.emit(eventFor(queued, { subject: mail.id, companyId: mail.companyId, payload: { outboundId: mail.id, threadId: mail.threadId, messageId: mail.messageId } }))
     gone++
   }
@@ -177,7 +193,8 @@ export async function endWaiting(tools: Pick<CommandTools, 'tx' | 'now' | 'emit'
   for (;;) {
     const rows = await tx.emailOutbound.findMany({ where: { AND: [{ status: 'QUEUED', waitingFor: { not: null } }, where] }, select: { id: true, companyId: true, threadId: true, recordType: true, recordId: true, waitingFor: true }, orderBy: [{ queuedAt: 'asc' }, { id: 'asc' }], take: 500 })
     if (rows.length === 0) return ended
-    await tx.emailOutbound.updateMany({ where: { id: { in: rows.map((row) => row.id) } }, data: { status: 'FAILED', failedAt: now, failureCode: code, lastError: words, waitingFor: null, waitingSince: null, textKept: true } })
+    await tx.$queryRaw`SELECT id FROM "EmailOutbound" WHERE id = ANY(${rows.map((row) => row.id)}::uuid[]) FOR UPDATE`
+    await tx.emailOutbound.updateMany({ where: { id: { in: rows.map((row) => row.id) }, status: 'QUEUED', waitingFor: { not: null } }, data: { status: 'FAILED', failedAt: now, failureCode: code, lastError: words, waitingFor: null, waitingSince: null, textKept: true } })
     for (const row of rows) {
       tools.audit({ action: 'email.failed', recordType: 'EmailOutbound', recordId: row.id, companyId: row.companyId, before: { status: 'QUEUED', waitingFor: row.waitingFor }, after: { status: 'FAILED', failureCode: code } })
       tools.emit(eventFor(statusChanged, { subject: row.id, companyId: row.companyId, payload: { outboundId: row.id, threadId: row.threadId, recordType: row.recordType, recordId: row.recordId, status: 'FAILED' satisfies OutboundStatus } }))
@@ -203,7 +220,7 @@ async function endLapsed(tools: Pick<CommandTools, 'tx' | 'now' | 'emit' | 'audi
   const byWorker = new Set((await tx.outboxEvent.findMany({ where: { type: queued.type, subject: { in: rows.map((row) => row.id) } }, select: { subject: true } })).map((event) => event.subject))
   let ended = 0
   for (const row of rows) {
-    const { count } = await tx.emailOutbound.updateMany({ where: { id: row.id, ...lapsedWhere(now) }, data: { status: 'FAILED', failedAt: now, claimedUntil: null, failureCode: 'NOT_SURE' satisfies EmailFailureCode, lastError: LAPSED_WORDS, textKept: row.messageId !== null && byWorker.has(row.id) } })
+    const { count } = await tx.emailOutbound.updateMany({ where: { id: row.id, ...lapsedWhere(now) }, data: { status: 'FAILED', failedAt: now, claimedUntil: null, waitingSince: null, failureCode: 'NOT_SURE' satisfies EmailFailureCode, lastError: LAPSED_WORDS, textKept: row.messageId !== null && byWorker.has(row.id) } })
     if (count === 0) continue
     ended++
     tools.audit({ action: 'email.failed', recordType: 'EmailOutbound', recordId: row.id, companyId: row.companyId, before: { status: 'SENDING' }, after: { status: 'FAILED', failureCode: 'NOT_SURE' } })

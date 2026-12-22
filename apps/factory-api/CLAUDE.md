@@ -206,7 +206,7 @@ B-W2b-124 `modules/plant/statutory` (QHS-205; D.Lgs. 81/2008 art. 71: results ke
   `x-labels-refused`. A route that answers a header of its own for the web adds it there, by its constant.
 - `ids.ts` (request ids), `time.ts` (the server clock). UUIDv7 `newId()` and Europe/Rome dates live in
   `@nexus/factory-domain/core/{ids,time}`.
-- `queue.ts`: BullMQ queues `events`, `event-handlers`, `mail-sends` (the handlers that visit a mail service: `queue` of defineHandler), `dead-letter`, every key under FACTORY_QUEUE_PREFIX
+- `queue.ts`: BullMQ queues `events`, `event-handlers`, `mail-sends` (every handler that visits a mail service names it: `queue` of defineHandler; a help call shares `event-handlers`), `dead-letter`, every key under FACTORY_QUEUE_PREFIX
   (`openQueues`). `add` needs a deterministic `jobId`; a job that fails its last attempt is copied to `dead-letter`.
 - `cron.ts`: `defineCron({ name, schedule, run })` + `startCrons` (scheduler only): each tick claims
   `<prefix>:cron:<job>:<second>` in Redis (SET NX PX); fails closed when Redis is down.
@@ -1435,7 +1435,8 @@ B-W2b-124 `modules/plant/statutory` (QHS-205; D.Lgs. 81/2008 art. 71: results ke
   up to `mostLimitOf`. It stopped, or the day is full (said once a day, `sayFull`): `mailbox/notices.ts` rings who holds integrations.manage and
   Today has the row MAIL_STOPPED (`insights/sources/mail-stopped.ts`); both end by themselves. Mode: FAKE on local and test (nothing
   leaves), SANDBOX on staging (only to the mailbox itself), LIVE on own-server and production. Adapter codes: ProviderError.problem →
-  EmailOutbound.failureCode. `queue.ts`: at most `dailyLimit` people in 24 hours, the last 15 % for sign-in links and invitations; a
+  EmailOutbound.failureCode. `queue.ts`: at most `dailyLimit` people in 24 hours, shared by `turnLimit` (papers stop first, codes have a number of their own, the last
+  ones are for invitations); a
   thread mail waits (`waitingFor`, `waitingSince`), at most 3 days; cron `email.mailboxQueue` (5 min). `delivery/again.ts`: `POST
   /email/delivery/:id/again` sends a mail that never left once more (at most 30 days old), from the address of today, only when
   its whole text is kept (`EmailOutbound.textKept`, the database refuses the rest): a mail sent in the process once (`deliverOutbound` with
@@ -1444,12 +1445,15 @@ B-W2b-124 `modules/plant/statutory` (QHS-205; D.Lgs. 81/2008 art. 71: results ke
   can give a link by hand does. Refusals carry
   a code of `MAIL_REFUSALS` (`refusal/<CODE>`), so a page says them in the reader's language. `GET /shell/notices` `mail`: can mail go,
   from where. Nobody answers there: settings.silence; mails wait (NO_ANSWER), the cron asks by a sign-in every 5 minutes, and after ten
-  minutes it is said (status NO_ANSWER, senders FAILED, the bell). `recordStop` takes the key the try was made with: an answer to an old key
+  minutes it is said (status NO_ANSWER, senders FAILED, the bell); in the first minutes door mails (codes, invitations) still try. Only what
+  comes before MAIL FROM is a silence: "later" about one address or one mail is NOT_NOW, that mail alone waits, tried every 15 minutes, its
+  first `waitingSince` kept. `recordStop` takes the key the try was made with: an answer to an old key
   says nothing about a mailbox connected again. After the service took a mail only our note can fail: tried again, then `NOT_SURE`; a
   SENDING whose claim lapsed is `NOT_SURE` too, never sent a second time by itself. A mail older than ten minutes is asked again before it
-  leaves, and before "Send again" (`still-true.ts`: contact gone, another customer's address, nothing due, older paper, order cancelled): a
+  leaves, and before "Send again" (`still-true.ts`: contact gone or with a new address (never the old one: `movedOf`, sent to the new one with `newAddress`), another customer's address,
+  nothing due, older paper, order cancelled): a
   new kind of record that mails something that can become untrue adds its question there. `POST /email/delivery/:id/stop` = "Do not send" on
-  a waiting mail (WITHDRAWN). Turn PUBLIC (asked for without a login) never uses the last 20 of a day, at most 10 to one person. What a
+  a waiting mail (WITHDRAWN). Turn PUBLIC (asked for without a login: `createdById` null) is counted alone, at most 10 to one person; then the office gives a link by hand. What a
   person did (connect, pause, disconnect: all with a fresh code) rings the others. `GET /email/paper-mail/:type/:id`: what became of the mail
   a record's newest sending wrote down (its audit row's `outboundId`: every module that mails a paper keeps it there); an order's confirmation
   whose mail did not go is "not sent" again (`sales/orders-depth/confirmation-mail.ts`). Tests never leave this machine: `adapters/mailbox/testing.ts` MadeUpMailServer, `startHarness(label, { mailbox, mailboxMode })`.

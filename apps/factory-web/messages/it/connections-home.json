@@ -2,18 +2,18 @@
   "intro": "Che cosa serve alla fabbrica da fuori, che cosa funziona e che cosa fare intanto.",
   "checkAll": "Controlla tutto ora",
   "checking": "Controllo…",
-  "checked_one": "Controllato: 1 collegamento risponde.",
-  "checked_other": "Controllato: {count} collegamenti rispondono.",
-  "checkedBad_one": "1 collegamento non risponde. Guarda la sua riga.",
-  "checkedBad_other": "{count} collegamenti non rispondono. Guarda le loro righe.",
+  "checked_one": "Controllato: 1 connessione risponde.",
+  "checked_other": "Controllato: {count} connessioni rispondono.",
+  "checkedBad_one": "1 connessione non risponde. Guarda la sua riga.",
+  "checkedBad_other": "{count} connessioni non rispondono. Guarda le loro righe.",
   "again": "Riprova",
   "practice": {
     "FAKE": "Prova: non parte nulla",
     "SANDBOX": "Server di prova: le email vanno solo alla casella stessa"
   },
   "tab": {
-    "label": "Collegamenti",
-    "connections": "Collegamenti",
+    "label": "Connessioni",
+    "connections": "Connessioni",
     "notSent": "Email non partite",
     "blocked": "Indirizzi bloccati"
   },
@@ -295,6 +295,11 @@
       "do": "Il suo certificato non è valido, quindi non gli abbiamo detto nulla. Riguarda il nome o chiedi al tuo fornitore.",
       "short": "il suo certificato non è valido"
     },
+    "NOT_NOW": {
+      "title": "{service} ora non prende l’email",
+      "do": "Ha detto “più tardi”. Aspetta un quarto d’ora, poi riprova.",
+      "short": "non ora, riprova più tardi"
+    },
     "ADDRESS_REFUSED": {
       "title": "{service} non accetta il tuo indirizzo",
       "do": "L’email di prova va all’indirizzo con cui accedi. Guardalo nel tuo profilo.",
@@ -339,6 +344,11 @@
     "body": "Non parte mai più. Puoi scriverne una nuova quando vuoi.",
     "go": "Non mandare"
   },
+  "moved": {
+    "title": "Mandarla al nuovo indirizzo?",
+    "line": "L’indirizzo è cambiato da {from} a {to}.",
+    "go": "Manda al nuovo"
+  },
   "said": {
     "paused": "La posta è in pausa. Nessuna email parte.",
     "goesOn": "La posta riparte.",
@@ -380,7 +390,9 @@
       "SIGN_IN_one": "1 email aspetta che tu ricolleghi. Dopo 3 giorni non parte.",
       "SIGN_IN_other": "{count} email aspettano che tu ricolleghi. Dopo 3 giorni non partono.",
       "NO_ANSWER_one": "1 email aspetta. L’app riprova ogni 5 minuti.",
-      "NO_ANSWER_other": "{count} email aspettano. L’app riprova ogni 5 minuti."
+      "NO_ANSWER_other": "{count} email aspettano. L’app riprova ogni 5 minuti.",
+      "NOT_NOW_one": "1 email aspetta: il servizio di posta ora non la prende. L’app riprova.",
+      "NOT_NOW_other": "{count} email aspettano: il servizio di posta ora non le prende. L’app riprova."
     },
     "answers": "Le risposte arrivano nella stessa casella",
     "answersLine": "Un cliente che risponde scrive a {address}. Leggila lì: l’app non la legge.",
@@ -418,6 +430,7 @@
     "when": "Quando",
     "again": "Manda di nuovo",
     "againAsk": "Manda di nuovo…",
+    "newAddress": "Manda al nuovo indirizzo…",
     "stop": "Non mandare…",
     "newLink": "Manda un nuovo link",
     "blocked": "Vai agli indirizzi bloccati",
@@ -435,7 +448,8 @@
       "DAILY_LIMIT": "Le email di oggi sono finite. Parte da sola.",
       "PAUSED": "La posta è in pausa.",
       "SIGN_IN": "La casella va ricollegata.",
-      "NO_ANSWER": "Il servizio di posta non risponde. L’app riprova."
+      "NO_ANSWER": "Il servizio di posta non risponde. L’app riprova.",
+      "NOT_NOW": "Il servizio di posta ora non prende questa email. L’app riprova."
     },
     "code": {
       "WRONG_PASSWORD": "Il servizio di posta non ha accettato la password.",
@@ -448,6 +462,7 @@
       "NO_SUCH_SERVER": "Il server di posta non è stato trovato.",
       "NOT_REACHED": "Il servizio di posta non ha risposto.",
       "NOT_SAFE": "Il server di posta non è sicuro.",
+      "NOT_NOW": "Il servizio di posta non ha preso questa email in quel momento.",
       "ADDRESS_REFUSED": "Il servizio di posta non ha accettato un indirizzo. Cerca una lettera sbagliata.",
       "TOO_BIG": "L’email è troppo grande. Manda i file con un link.",
       "MAIL_REFUSED": "Il servizio di posta non ha preso questa email.",
@@ -460,6 +475,7 @@
       "WAITED_TOO_LONG": "Ha aspettato tre giorni.",
       "TOO_MANY_CODES": "Questa persona ha chiesto troppi codici oggi.",
       "CONTACT_GONE": "Questa persona non è più un contatto del cliente.",
+      "ADDRESS_CHANGED": "Questa persona ora ha un altro indirizzo.",
       "OTHER_CUSTOMER": "Questo indirizzo ora è di un altro cliente.",
       "NOT_DUE": "Intanto è stato pagato, o si deve meno.",
       "OLD_PAPER": "È stata fatta una versione più nuova del documento.",
@@ -493,7 +509,7 @@
       "COMPLAINT": "La posta torna ad andare a questo indirizzo.",
       "MANUAL": "La posta torna ad andare a questo indirizzo."
     },
-    "reason": "Riaperto dalla pagina Collegamenti"
+    "reason": "Riaperto dalla pagina Connessioni"
   },
   "how": {
     "now": "Che cosa fai ora",
@@ -530,6 +546,7 @@
     "TOO_OLD": "Questa email ha più di 30 giorni. Scrivine una nuova.",
     "NOT_WAITING": "Questa email non aspetta più. Riguarda la lista.",
     "CONTACT_GONE": "Questa persona non è più un contatto del cliente. Scrivi a un’altra persona.",
+    "ADDRESS_CHANGED": "Questa persona ora ha un altro indirizzo. Riguarda la lista: li mostra tutti e due.",
     "OTHER_CUSTOMER": "Questo indirizzo ora è di un altro cliente. Non è partito nulla.",
     "NOT_DUE": "Intanto è stato pagato, o si deve meno. Guarda prima le fatture.",
     "OLD_PAPER": "È stata fatta una versione più nuova del documento. Manda quella dalla sua pagina.",
@@ -540,14 +557,22 @@
   "failed": "Non ha funzionato. Riprova.",
   "changed": "Qualcuno l’ha cambiato intanto. Guarda di nuovo.",
   "noRight": "Non puoi farlo. Chiedi al titolare.",
-  "back": "Collegamenti",
+  "back": "Connessioni",
   "paper": {
-    "WAITS": "L’email con questo documento aspetta",
-    "NOT_GONE": "L’email con questo documento non è partita",
-    "NOT_SURE": "L’email con questo documento forse non è arrivata",
-    "CAME_BACK": "L’email con questo documento è tornata indietro",
-    "STOPPED": "L’email con questo documento è stata fermata",
+    "WAITS": "L’email con {paper} aspetta",
+    "NOT_GONE": "L’email con {paper} non è partita",
+    "NOT_SURE": "L’email con {paper} forse non è arrivata",
+    "CAME_BACK": "L’email con {paper} è tornata indietro",
+    "STOPPED": "L’email con {paper} è stata fermata",
     "stoppedWhy": "Uno di noi ha premuto “Non mandare”.",
-    "look": "Email non partite"
+    "look": "Email non partite",
+    "of": {
+      "SalesOrder": "la conferma",
+      "Quote": "il preventivo",
+      "PurchaseOrder": "l’ordine",
+      "PaymentReminder": "il sollecito",
+      "Invoice": "la fattura",
+      "other": "il documento"
+    }
   }
 }

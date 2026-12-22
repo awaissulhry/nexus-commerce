@@ -20,7 +20,7 @@ import { checkAccount, connectMailbox, disconnectMailbox, readMailbox, readNotGo
 import { checkable, draftProblems, EMPTY_DRAFT, linesOf, NS, refusalKey, serviceWord, tickedAtFirst, waitedCount, type CompanyRow, type DraftProblems, type Line, type LineAct, type MailboxDraft, type View } from './model'
 import { ConnectionsHomeView } from './view/ConnectionsHomeView'
 import { MailCard } from './view/MailCard'
-import { BlockedList, HowToWindow, LetWindow, NotSentList, StopWindow, TwiceWindow } from './view/MailLists'
+import { BlockedList, HowToWindow, LetWindow, MovedWindow, NotSentList, StopWindow, TwiceWindow } from './view/MailLists'
 import { DisconnectWindow, MailboxWindow, PauseWindow } from './view/MailboxWindow'
 import { WaitedWindow } from './view/WaitedWindow'
 
@@ -41,7 +41,7 @@ export function ConnectionsHome({ view }: { readonly view: View }) {
   )
 }
 
-type Open = { readonly kind: 'connect'; readonly again: boolean } | { readonly kind: 'disconnect' } | { readonly kind: 'pause' } | { readonly kind: 'stop'; readonly mail: NotGoneMail } | { readonly kind: 'waited' } | { readonly kind: 'tax' | 'carrier' } | { readonly kind: 'twice'; readonly mail: NotGoneMail } | { readonly kind: 'let'; readonly row: BlockedAddress }
+type Open = { readonly kind: 'connect'; readonly again: boolean } | { readonly kind: 'disconnect' } | { readonly kind: 'pause' } | { readonly kind: 'stop' | 'moved'; readonly mail: NotGoneMail } | { readonly kind: 'waited' } | { readonly kind: 'tax' | 'carrier' } | { readonly kind: 'twice'; readonly mail: NotGoneMail } | { readonly kind: 'let'; readonly row: BlockedAddress }
 
 function Home({ view }: { readonly view: View }) {
   const t = useT(NS)
@@ -374,10 +374,10 @@ function Home({ view }: { readonly view: View }) {
     void loadHome()
   }
 
-  const again = async (row: NotGoneMail, twice: boolean) => {
+  const again = async (row: NotGoneMail, said: { twice?: boolean; newAddress?: boolean } = {}) => {
     setBusyMail(row.id)
     try {
-      const answer = await sendAgain(api, row.id, twice)
+      const answer = await sendAgain(api, row.id, said)
       toast(t('said.again', { from: answer.from }), 'success')
       setOpen(null)
     } catch (error) {
@@ -437,21 +437,22 @@ function Home({ view }: { readonly view: View }) {
       />
     )
   } else if (open?.kind === 'tax' || open?.kind === 'carrier') window = <HowToWindow kind={open.kind} onClose={close} />
-  else if (open?.kind === 'twice') window = <TwiceWindow mail={open.mail} busy={busyMail === open.mail.id} onGo={() => void again(open.mail, true)} onClose={close} />
+  else if (open?.kind === 'twice') window = <TwiceWindow mail={open.mail} busy={busyMail === open.mail.id} onGo={() => void again(open.mail, { twice: true })} onClose={close} />
   else if (open?.kind === 'stop') window = <StopWindow mail={open.mail} busy={busyMail === open.mail.id} refused={refused} onGo={() => void stop(open.mail)} onClose={close} />
+  else if (open?.kind === 'moved') window = <MovedWindow mail={open.mail} busy={busyMail === open.mail.id} onGo={() => void again(open.mail, { newAddress: true, twice: true })} onClose={close} />
   else if (open?.kind === 'let') window = <LetWindow row={open.row} busy={busy} refused={refused} onGo={() => void let_(open.row)} onClose={close} />
 
   return (
     <>
       <ConnectionsHomeView
-        model={{ view, now, lines, mail, problem, notSent: readsMail ? (notSent.count ?? 0) : null, checking, busy, hrefOf }}
+        model={{ view, now, lines, mail, problem, notSent: readsMail ? (notSent.count ?? 0) : null, notSentRead: notSent.count !== null, checking, busy, hrefOf }}
         actions={{ onAct, onTest: () => void onTest(), onDisconnect: () => setOpen({ kind: 'disconnect' }), onCheckAll: () => void onCheckAll(), onRetry: () => void loadHome() }}
         below={mail?.mailbox ? <MailCard model={{ state: mail, waited, now, busy }} actions={{ onTest: () => void onTest(), onWaited: openWaited, onDisconnect: () => setOpen({ kind: 'disconnect' }), onLimit: (dailyLimit) => void onLimit(dailyLimit) }} /> : undefined}
       >
         {view === 'not-sent' && (
           <NotSentList
             model={{ mails: notSent.mails, more: notSent.next !== null, problem: notSent.problem, prefix, blockedHref: hrefOf('blocked'), now, busy: busyMail }}
-            actions={{ onAgain: (row) => (row.code === 'NOT_SURE' ? setOpen({ kind: 'twice', mail: row }) : void again(row, false)), onStop: (row) => (setRefused(null), setOpen({ kind: 'stop', mail: row })), onNewLink: openPeople, onMore: () => void loadNotSent(notSent.next), onRetry: () => void loadNotSent() }}
+            actions={{ onAgain: (row) => (row.moved.length > 0 ? setOpen({ kind: 'moved', mail: row }) : row.code === 'NOT_SURE' ? setOpen({ kind: 'twice', mail: row }) : void again(row)), onStop: (row) => (setRefused(null), setOpen({ kind: 'stop', mail: row })), onNewLink: openPeople, onMore: () => void loadNotSent(notSent.next), onRetry: () => void loadNotSent() }}
           />
         )}
         {view === 'blocked' && <BlockedList model={{ addresses: blocked.rows, canLet: blocked.canLet, problem: blocked.problem, now }} actions={{ onLet: (row) => (setRefused(null), setOpen({ kind: 'let', row })), onRetry: () => void loadBlocked() }} />}

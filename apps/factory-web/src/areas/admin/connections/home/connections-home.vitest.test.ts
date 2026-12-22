@@ -12,7 +12,7 @@ import { checkable, draftProblems, EMPTY_DRAFT, firstNames, linesOf, mailLine, p
 import { ConnectionsHomeView, type HomeModel } from './view/ConnectionsHomeView'
 import { MailboxWindow, PauseWindow, type MailboxWindowModel } from './view/MailboxWindow'
 import { MailCard } from './view/MailCard'
-import { NotSentList, StopWindow } from './view/MailLists'
+import { MovedWindow, NotSentList, StopWindow } from './view/MailLists'
 import { WaitedWindow } from './view/WaitedWindow'
 
 // The windows draw in the page's body: here in place, so their words can be read.
@@ -167,8 +167,21 @@ describe('what the app refuses', () => {
 })
 
 describe('a mail that did not go', () => {
-  const mail = { id: 'm', companyId: 'c1', kind: 'SIGN_IN', templateKey: 'auth.invitation', record: null, to: ['p0@example.com'], at: NOW, status: 'FAILED', code: 'BLOCKED_ADDRESS', waitingFor: null } as unknown as NotGoneMail
+  const mail = { id: 'm', companyId: 'c1', kind: 'SIGN_IN', templateKey: 'auth.invitation', record: null, to: ['p0@example.com'], at: NOW, status: 'FAILED', code: 'BLOCKED_ADDRESS', waitingFor: null, mayStop: false, subject: null, moved: [] } as unknown as NotGoneMail
   const list = (again: NotGoneMail['again']) => draw(createElement(NotSentList, { model: { mails: [{ ...mail, again }], more: false, problem: null, prefix: '/w/A', blockedHref: '?view=blocked', now: NOW, busy: null } }))
+  it('tells two waiting mails to one person apart, and offers "Do not send" on each', () => {
+    const waits = (subject: string) => ({ ...mail, id: subject, kind: 'RECORD' as const, templateKey: 'thread.message', status: 'QUEUED' as const, code: null, waitingFor: 'DAILY_LIMIT' as const, again: null, mayStop: true, subject })
+    const drawn = draw(createElement(NotSentList, { model: { mails: [waits('Your prices'), waits('Your labels')] as NotGoneMail[], more: false, problem: null, prefix: '/w/A', blockedHref: '?view=blocked', now: NOW, busy: null } }))
+    for (const words of ['Your prices', 'Your labels']) expect(drawn, words).toContain(words)
+    expect(drawn.match(/Do not send…/g)!.length).toBeGreaterThanOrEqual(2)
+  })
+  it('shows both addresses of a person who has another one now, before it is sent again', () => {
+    const moved = { ...mail, code: 'ADDRESS_CHANGED', again: 'SEND', subject: 'Your prices', moved: [{ from: 'ana@seed-b.example', to: 'anna@seed-b.example' }] } as NotGoneMail
+    expect(draw(createElement(NotSentList, { model: { mails: [moved], more: false, problem: null, prefix: '/w/A', blockedHref: '?view=blocked', now: NOW, busy: null } }))).toContain('Send to the new address…')
+    const asked = draw(createElement(MovedWindow, { mail: moved, busy: false }))
+    for (const words of ['The address changed from ana@seed-b.example to anna@seed-b.example.', 'Send to the new one']) expect(asked, words).toContain(words)
+    expect(draw(createElement(MovedWindow, { mail: moved, busy: false }), 'it')).toContain('L’indirizzo è cambiato da ana@seed-b.example a anna@seed-b.example.')
+  })
   it('offers a new link; while the address is blocked, first the blocked addresses: nothing that would fail again', () => {
     expect(list('NEW_LINK')).toContain('Send a new link')
     const blocked = list('UNBLOCK')

@@ -105,6 +105,7 @@ export async function sendApproved(system: CommandCaller, event: { readonly even
 export function approvedSendHandler(): EventHandler {
   return defineHandler({
     name: APPROVED_SEND_HANDLER,
+    queue: 'mail-sends', // it visits the mail service itself
     events: ['purchase_order.approved'],
     async handle(event, tools) {
       await sendApproved(tools.caller, event)
