@@ -13,7 +13,7 @@
   },
   "pin": {
     "title": "Only you",
-    "meaning": "Your own work and pay on a shared tablet: enter your PIN, even if your badge signed you in. The screen closes after 60 seconds without a touch.",
+    "meaning": "Your own work and pay: enter your PIN, even if your badge signed you in. The screen closes after 60 seconds without a touch.",
     "again": "It has been a moment: enter your PIN again to go on."
   },
   "privacy": {

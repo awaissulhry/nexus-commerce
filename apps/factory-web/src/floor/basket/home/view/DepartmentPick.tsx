@@ -35,7 +35,7 @@ export interface DepartmentPickModel {
   readonly problem: 'noStation' | 'offline' | 'failed' | null
   readonly busy: boolean
   /** owr-s5-16 (look W-4; P/floor.js:128): a team leader reads "This phone stands in one department. Tap to change it."; a worker (absent
-   *  or false) "The office sets the department of this device. Here you can tap, to test each department." */
+   *  or false) "Tap the department where you work now." */
   readonly leader?: boolean
   /**
    * owr-s5-n1 (look17b L17b-2 (1); P/floor.js:127): on an Urdu floor, by department id, its English short name — the tile's small line
