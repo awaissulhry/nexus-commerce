@@ -885,7 +885,10 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
    SAFETY call is `perPerson`, set by the database; whether the sender stands at the station never changes; a SAFETY call that names
    nobody is refused, as `HelpCall_one_open_per_moment`, only within a minute of another of its device), one open call per device, type
    and person for a call that hangs elsewhere, and per person for SAFETY; the wave 2 guards' two
-   `HelpCall_one_open_per_station_type…` indexes made again narrower; first it moves the app's own place lines of old notes to `place`)):
+   `HelpCall_one_open_per_station_type…` indexes made again narrower; first it moves the app's own place lines of old notes to `place`),
+   `…_invoice_outside_italy_guards` (a company outside Italy: NEW `factory_company_outside_italy`, a line of its invoice carries a rate and
+   a reason and no Natura, its invoice no Italian state after the issue; a home rate from 0 to 100; it redefines `factory_invoice_line_guard`
+   and `factory_company_bank_details_guard`: an IBAN or an account number with its bank)):
    triggers, partial unique indexes and deferred
    constraint triggers) are not regenerated: `git mv` the branch's one, unchanged, to a timestamp between its new schema and policy folders; keep it
    out of `prisma/migrations` while `npm run migration` runs (it replays every folder, and the triggers need the new
