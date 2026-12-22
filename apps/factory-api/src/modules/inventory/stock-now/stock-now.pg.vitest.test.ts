@@ -496,6 +496,16 @@ describe('count', { timeout: 120_000 }, () => {
     await ok('second', 'POST', `/inventory/stock-counts/${big.count.id}/approve`, { version: await version() }, 200)
     await ok('second', 'POST', `/inventory/stock-counts/${big.count.id}/apply`, { version: await version() }, 200)
     expect(await zipsAt(RACK)).toBe(10)
+    // The next big one in one press: the second person says yes and writes it, and takes that press back alone in the first minutes.
+    const found = await ok('warehouse', 'POST', '/inventory/now/count', { siteId: A.siteA1, locationId: RACK, lines: linesOf(await window(`locationId=${RACK}`), () => '9000') })
+    expect(found.waits).toBe('SECOND_PERSON')
+    const at = (await admin<{ version: number }>(`SELECT version FROM "StockCount" WHERE id = $1`, [found.count.id]))[0]!.version
+    await refused('warehouse', 'POST', `/inventory/stock-counts/${found.count.id}/approve`, { version: at, write: true }, 409)
+    const yes = await ok('second', 'POST', `/inventory/stock-counts/${found.count.id}/approve`, { version: at, write: true }, 200)
+    expect(yes).toMatchObject({ count: { status: 'APPLIED' }, moves: [{ direction: 'IN', baseQuantity: '8990.0000' }] })
+    expect(await zipsAt(RACK)).toBe(9000)
+    expect(await ok('second', 'POST', `/inventory/now/acts/${yes.moves[0].id}/back`, {}, 200)).toMatchObject({ waits: null, moves: 1 })
+    expect(await zipsAt(RACK)).toBe(10)
     const small = await ok('counter', 'POST', '/inventory/now/count', { siteId: A.siteA1, locationId: RACK, lines: linesOf(await window(`locationId=${RACK}`, 'counter'), () => '9') })
     expect(small.waits).toBe('CORRECTION')
     expect(await zipsAt(RACK)).toBe(10)
@@ -828,11 +838,12 @@ describe('who is told, and who is named', { timeout: 120_000 }, () => {
     expect(notices).toEqual([{ who: 'Seed Sofia', key: 'notifications.counts.second', category: 'APPROVAL', type: 'StockCount', label: big.count.number, params: expect.objectContaining({ title: 'A3-2' }), done: false }])
     expect(JSON.stringify(notices)).not.toMatch(/amount|value|EUR|price|cost/i)
     expect(await told(big.count.id)).toHaveLength(1)
-    // A yes alone moves nothing: it stays until the difference is written.
+    // A yes alone moves nothing: the question is answered, and the others who may correct the stock are told to write it, the counter too.
     await ok('second', 'POST', `/inventory/stock-counts/${big.count.id}/approve`, { version: await version(big.count.id) }, 200)
-    expect((await told(big.count.id))[0]!.done).toBe(false)
+    const bells = async () => (await told(big.count.id)).map((row) => [row.key.split('.').at(-1), row.who, row.done]).sort()
+    expect(await bells()).toEqual([['approved', 'Seed Walter', false], ['second', 'Seed Sofia', true]])
     await ok('second', 'POST', `/inventory/stock-counts/${big.count.id}/apply`, { version: await version(big.count.id) }, 200)
-    expect((await told(big.count.id))[0]!.done).toBe(true)
+    expect((await bells()).map(([, , done]) => done)).toEqual([true, true])
     const act = (await ok('viewer', 'GET', `/inventory/now/history?siteId=${A.siteA1}&itemId=${ZIP}&kind=COUNTED&limit=20`)).acts.find((row: Json) => row.count?.id === big.count.id)
     expect(act).toMatchObject({ by: 'Seed Sofia', count: { countedBy: ['Seed Walter'] } })
   })

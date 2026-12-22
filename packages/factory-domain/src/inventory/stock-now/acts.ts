@@ -109,7 +109,8 @@ export function actBackOf(facts: ActFacts): ActBack {
   if (facts.second === 'WAITS') return none('WAITS')
   if (facts.kind === 'CAME') return facts.mayReverse ? { way: 'DELIVERY' } : none('MAY_NOT')
   if (!facts.mayReverse && !facts.ownNow) return none('MAY_NOT')
-  // Nothing moves before the second person said yes, so goods on hold need no word of Quality beside it.
-  if (facts.second) return { way: 'PRESS', second: true }
+  // Who wrote it a moment ago takes their own press back alone: the stock is then what it was before it. Later, or with goods on hold in it, a
+  // second person is asked; nothing moves before their yes, so goods on hold need no word of Quality beside it.
+  if (facts.second && !(facts.ownNow && !facts.offHold)) return { way: 'PRESS', second: true }
   return facts.offHold && !facts.ownNow ? none('QUALITY') : { way: 'PRESS' }
 }

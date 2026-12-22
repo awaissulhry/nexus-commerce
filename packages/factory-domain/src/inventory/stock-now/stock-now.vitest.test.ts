@@ -29,6 +29,9 @@ describe('an act is all the moves one press made', () => {
     expect(actBackOf(facts({ offHold: true, ownNow: true }))).toEqual({ way: 'PRESS' })
     // A count that needed a second person asks one for its way back, once.
     expect(actBackOf(facts({ second: 'OPEN', ownNow: true, offHold: true }))).toEqual({ way: 'PRESS', second: true })
+    expect(actBackOf(facts({ second: 'OPEN' }))).toEqual({ way: 'PRESS', second: true })
+    // Who wrote it a moment ago takes their own press back alone.
+    expect(actBackOf(facts({ second: 'OPEN', ownNow: true, mayReverse: false }))).toEqual({ way: 'PRESS' })
     expect(actBackOf(facts({ second: 'WAITS' }))).toEqual({ way: 'NONE', why: 'WAITS' })
     expect(actBackOf(facts({ second: 'DONE' }))).toEqual({ way: 'NONE', why: 'TAKEN_BACK' })
     expect(actBackOf(facts({ second: 'OPEN', mayReverse: false }))).toEqual({ way: 'NONE', why: 'MAY_NOT' })

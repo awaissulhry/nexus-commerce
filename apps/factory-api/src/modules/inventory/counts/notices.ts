@@ -11,8 +11,8 @@ import { readCount, readLines, type CountRow } from './store'
 /**
  * Who is told that a count waits for them (inventory.count_changed, submitted): the people who may say the second yes at its site, never who
  * counted what differs; and, when the person who counted may not correct the stock, those who may. Not when an approval rule asked somebody: the
- * request in Approvals tells them already. The notice stays until the difference is in the stock (a yes alone moves nothing), or the count is sent
- * back or cancelled; then it is done for everybody. What the difference is worth is a cost: never in it.
+ * request in Approvals tells them already. The question ends with the yes. A yes alone moves nothing, so when it is not written in the same press,
+ * those who may correct the stock are told to write it, until it is in the stock. Sent back or cancelled, everything of it is done for everybody. What the difference is worth is a cost: never in it.
  */
 
 const EVENT = 'inventory.count_changed'
@@ -21,6 +21,7 @@ const APPLIED = 'inventory.count_applied'
 const said = (raw: unknown) => raw as { readonly countId: string; readonly change?: string }
 const SECOND = 'notifications.counts.second'
 const APPLY = 'notifications.counts.apply'
+const APPROVED = 'notifications.counts.approved'
 
 /** What was counted, in a name every language reads: its place, its material, its lot, or the site. */
 async function nameOf(context: RuleContext, count: CountRow): Promise<string> {
@@ -30,12 +31,28 @@ async function nameOf(context: RuleContext, count: CountRow): Promise<string> {
   return (await context.tx.site.findUnique({ where: { id: count.siteId }, select: { code: true } }))?.code ?? ''
 }
 
+/** Said yes to and not written yet: those who may correct the stock there, the counter too (who said yes sees it on the page). */
+async function toWrite(context: RuleContext, countId: string): Promise<Draft[]> {
+  const count = await readCount(context.tx, countId)
+  if (!count || count.status !== 'APPROVED' || !count.approvedById) return []
+  const place = { companyId: count.companyId, siteId: count.siteId }
+  const title = await nameOf(context, count)
+  const drafts: Draft[] = []
+  for (const userId of await context.people()) {
+    const reader = await context.reader(userId)
+    if (!reader || !holds(reader.actor, HOME_VIEW) || ([INVENTORY_COUNTS_VIEW, INVENTORY_ADJUST] as const).some((right: Permission) => !can(reader.actor, right, place) || !reachesWholeWarehouse(reader.actor, right, place))) continue
+    drafts.push({ userId, category: 'APPROVAL', record: { type: 'StockCount', id: count.id, label: count.number }, companyId: count.companyId, anchor: null, messageKey: APPROVED, params: { title }, actorId: count.approvedById })
+  }
+  return drafts
+}
+
 export const COUNT_NOTICE_RULES: readonly FanOutRule[] = Object.freeze([
   {
     name: 'inventory.countWaits',
     events: [EVENT, APPLIED],
     async drafts(context: RuleContext, raw: unknown): Promise<Draft[]> {
       const payload = said(raw)
+      if (payload.change === 'APPROVED') return toWrite(context, payload.countId)
       if (payload.change !== 'SUBMITTED') return []
       const count = await readCount(context.tx, payload.countId)
       // Written in the same press, or answered meanwhile: nobody is waited for.
@@ -69,8 +86,8 @@ export const COUNT_NOTICE_RULES: readonly FanOutRule[] = Object.freeze([
     },
     async settles(context: RuleContext, raw: unknown): Promise<string[]> {
       const payload = said(raw)
-      if (payload.change !== undefined && !['SENT_BACK', 'CANCELLED'].includes(payload.change)) return []
-      return (await openNoticesOn(context.tx, { eventTypes: [EVENT], messageKeys: [SECOND, APPLY], recordType: 'StockCount', recordIds: [payload.countId] })).map((row) => row.id)
+      if (payload.change !== undefined && !['APPROVED', 'SENT_BACK', 'CANCELLED'].includes(payload.change)) return []
+      return (await openNoticesOn(context.tx, { eventTypes: [EVENT], messageKeys: payload.change === 'APPROVED' ? [SECOND] : [SECOND, APPLY, APPROVED], recordType: 'StockCount', recordIds: [payload.countId] })).map((row) => row.id)
     },
   },
 ])

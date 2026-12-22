@@ -131,6 +131,7 @@ export const MESSAGE_TEMPLATES = {
   // A stock count ({title}: its place or material) waits for its second person, or for somebody who may correct the stock.
   'notifications.counts.second': { en: '{actor} asks you for the second yes: count {record} of {title}', it: '{actor} ti chiede il secondo sì: conteggio {record} di {title}' },
   'notifications.counts.apply': { en: '{actor} counted {title}. Look at count {record} and write it into the stock', it: '{actor} ha contato {title}. Guarda il conteggio {record} e scrivilo nella giacenza' },
+  'notifications.counts.approved': { en: '{actor} said yes to count {record} of {title}: write it into the stock', it: '{actor} ha detto sì al conteggio {record} di {title}: scrivilo nella giacenza' },
   'notifications.quality.releaseSecond': { en: 'Basket {record} passed its check. A second person must release it', it: 'Il cesto {record} ha superato il controllo. Una seconda persona deve rilasciarlo' },
   // B-W2b-125 (modules/safety/incidents/notices.ts): a new incident report to the safety roles ({title}: the kind), an INAIL
   // filing's reminder before its 48-hour deadline and at it ({title}: the deadline, Europe/Rome). Never the person.

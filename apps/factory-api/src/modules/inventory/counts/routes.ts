@@ -63,7 +63,7 @@ import { countItems, countPlaces, countReasons, countTiles, listCounts, listLine
  *   POST  /inventory/stock-counts/:id/lines/:l/remove   a line found while counting taken back
  *   POST  /inventory/stock-counts/:id/recounts          lines to count again
  *   POST  /inventory/stock-counts/:id/submit            counted, recounted, every difference with its reason; valued
- *   POST  /inventory/stock-counts/:id/approve           the differences approved (never the counter's own, over the limit)
+ *   POST  /inventory/stock-counts/:id/approve           the differences approved (never the counter's own, over the limit); `write`: and posted
  *   POST  /inventory/stock-counts/:id/send-back         back to COUNTING with the reason, recounts asked
  *   POST  /inventory/stock-counts/:id/apply             one COUNT move per difference, dated at the snapshot
  *   POST  /inventory/stock-counts/:id/sign-off          a year-end inventory signed off: its valued list frozen as files
@@ -119,9 +119,7 @@ export default defineRoutes('inventory.counts', manifest, async (app) => {
     count: await submitCount(request, request.params.countId, request.body, idempotencyKeyFrom(request)),
   }))
 
-  app.post('/inventory/stock-counts/:countId/approve', { schema: approveCountContract }, async (request) => ({
-    count: await approveCount(request, request.params.countId, request.body, idempotencyKeyFrom(request)),
-  }))
+  app.post('/inventory/stock-counts/:countId/approve', { schema: approveCountContract }, async (request) => approveCount(request, request.params.countId, request.body, idempotencyKeyFrom(request)))
 
   app.post('/inventory/stock-counts/:countId/send-back', { schema: sendBackContract }, async (request) => ({
     count: await sendBack(request, request.params.countId, request.body, idempotencyKeyFrom(request)),

@@ -212,6 +212,8 @@
     "start": "Avvia il conteggio",
     "submit": "Invia",
     "approve": "Approva",
+    "yes": "Sì, scrivilo nella giacenza",
+    "undo": "Annulla",
     "apply_one": "Applica {count} differenza",
     "apply_other": "Applica {count} differenze",
     "signOff": "Firma"
@@ -524,8 +526,8 @@
     "started": "Conteggio avviato: le quantità attese sono fissate.",
     "submitted": "Inviato: le differenze sono valorizzate.",
     "approved": "Approvato: le differenze possono essere applicate.",
-    "applied_one": "{count} movimento di inventario registrato.",
-    "applied_other": "{count} movimenti di inventario registrati.",
+    "applied_one": "{count} differenza è nella giacenza.",
+    "applied_other": "{count} differenze sono nella giacenza.",
     "signedOff": "Inventario {number} firmato: l'elenco valorizzato è congelato.",
     "cancelled": "Inventario {number} annullato.",
     "edited": "Squadra e nota salvate.",
@@ -536,7 +538,9 @@
     "reasons_one": "Motivo salvato per {count} riga.",
     "reasons_other": "Motivo salvato per {count} righe.",
     "found": "La merce trovata è una riga dell'inventario.",
-    "removed": "Riga {seq} rimossa."
+    "removed": "Riga {seq} rimossa.",
+    "back": "Il conteggio {number} è annullato: la giacenza è come prima.",
+    "backAsked": "Per annullarlo serve il sì di una seconda persona: lo chiede il conteggio {number}."
   },
   "problem": {
     "TOO_EARLY": "Un inventario di fine anno si avvia alla sua data o dopo.",
