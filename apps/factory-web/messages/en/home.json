@@ -116,7 +116,8 @@
       "REMINDER": "Reminders that came back",
       "WORK_ORDER_CHANGE": "Work order changes to apply",
       "DESIGNER_WAITS": "Words and designs of designers to look at and send",
-      "MACHINE_BROKEN": "Machines that wait for somebody"
+      "MACHINE_BROKEN": "Machines that wait for somebody",
+      "HURT_REPORT": "Calls for a hurt person without a report"
     },
     "severity": {
       "HIGH": "Urgent",
@@ -682,7 +683,10 @@
       "MACHINE_BROKEN.CALLED": "{machine} calls for help with a machine: {wrong}.",
       "MACHINE_BROKEN.blocks": "The work at this machine waits.",
       "why.MACHINE_BROKEN.plant_jobs_work": "You repair the machines here.",
-      "why.MACHINE_BROKEN.plant_requests_triage": "You answer what the benches report about machines."
+      "why.MACHINE_BROKEN.plant_requests_triage": "You answer what the benches report about machines.",
+      "HURT_REPORT.WAITS": "{place}: somebody called for a person who is hurt on {calledAt}. There is no report yet.",
+      "HURT_REPORT.blocks": "The law counts from the accident: make the report, or say why there is none.",
+      "why.HURT_REPORT.safety_incidents_manage": "You keep this site's incidents."
     },
     "actions": {
       "menu": "Actions on {record}",

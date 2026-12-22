@@ -1,0 +1,313 @@
+import { randomBytes } from 'node:crypto'
+import { fileURLToPath } from 'node:url'
+import type { FastifyInstance } from 'fastify'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { newId } from '@nexus/factory-domain/core/ids'
+import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
+// The factory-db seeds are no package export: a test reads them where they live.
+import { seed as seedCore } from '../../../../../../packages/factory-db/seed/_core'
+import { seed as seedAuth } from '../../../../../../packages/factory-db/seed/auth'
+import { seed as seedRoles } from '../../../../../../packages/factory-db/seed/roles'
+import { seed as seedFiles } from '../../../../../../packages/factory-db/seed/files'
+import { seed as seedNumbering } from '../../../../../../packages/factory-db/seed/numbering'
+import { seed as seedPeople } from '../../../../../../packages/factory-db/seed/people'
+import { seed as seedPlant } from '../../../../../../packages/factory-db/seed/plant'
+import { seed as seedSafety } from '../../../../../../packages/factory-db/seed/safety'
+import { seed as seedHealth } from '../../../../../../packages/factory-db/seed/health'
+import { seed as seedPlantCare } from '../../../../../../packages/factory-db/seed/plantcare'
+import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
+import { buildApp } from '../../../core/app'
+import { callerFor, command } from '../../../core/command'
+import { testAuthenticator, type SessionContext } from '../../../core/context'
+import { LOCAL_COOKIE_SECRET } from '../../../env'
+import { startHarness, type Harness } from '../../../platform/auth/sessions/testing/harness'
+import type { FilesRuntime } from '../../../platform/files/service'
+import { ruleContext } from '../../../platform/notifications/fan-out'
+import { systemContext } from '../../../platform/outbox/system'
+import { removeHurtCallFiles } from '../../../platform/privacy/requests/purge'
+import { retentionTypeOf } from '../../../platform/privacy/retention/rules/index'
+import { hurtCallClosed, readsHealthOfCall } from './hurt-calls'
+import { INCIDENT_RULES } from './notices'
+
+/**
+ * From the call for a hurt person to the accident's report, on the local stack with the app's real routes and a throwaway PostgreSQL 17
+ * (row-level security and the guards are real): a solved call waits until a report is made of it, a report names it, or somebody says why
+ * there is none, each with its way back; the bells; who reads the health in it; and its health erased after its term. Every name is made up.
+ */
+
+let h: Harness
+let database: Harness['database']
+let app: FastifyInstance
+
+const NS = 'hurt-calls'
+const idOf = (key: string): string => seedUuid(NS, key)
+const T = {
+  tenant: idOf('tenant'),
+  companyA: idOf('company:A'),
+  companyB: idOf('company:B'),
+  siteA1: idOf('site:A1'),
+  siteB1: idOf('site:B1'),
+  operator: idOf('worker:A1:operator'),
+  lead: idOf('worker:A1:lead'),
+  tablet: idOf('device:A1:cutting'),
+  cutStation: idOf('site:A1:station:CUT-01'),
+  otherTablet: newId(),
+}
+const OFFICER_ID = newId()
+const HR_ID = newId()
+const VIEWER_ID = newId()
+const grant = (permissions: Permission[], companies: Grant['companies'] = 'all', sites: Grant['sites'] = 'all'): Grant => ({ permissions, companies, sites, parties: 'all' })
+const floor = (workerId: string, deviceId: string): SessionContext => ({ audience: 'floor', tenantId: T.tenant, actorId: workerId, siteId: T.siteA1, deviceId, grants: [grant(['floor.work'], [T.companyA], [T.siteA1])] })
+const OFFICER: Permission[] = ['safety.incidents.view', 'safety.incidents.report', 'safety.incidents.manage', 'safety.incidents.people', 'plant.view', 'plant.report', 'files.read', 'files.upload']
+const SESSIONS: Record<string, SessionContext> = {
+  officer: { audience: 'office', tenantId: T.tenant, actorId: OFFICER_ID, grants: [grant(OFFICER)] },
+  hr: { audience: 'office', tenantId: T.tenant, actorId: HR_ID, grants: [grant(['safety.incidents.view', 'safety.incidents.report', 'safety.incidents.people'])] },
+  viewer: { audience: 'office', tenantId: T.tenant, actorId: VIEWER_ID, grants: [grant(['safety.incidents.view', 'safety.incidents.report', 'files.read', 'files.upload'])] },
+  companyB: { audience: 'office', tenantId: T.tenant, actorId: newId(), grants: [grant(OFFICER, [T.companyB])] },
+  sales: { audience: 'office', tenantId: T.tenant, actorId: newId(), grants: [grant(['quotes.view', 'files.read'])] },
+  tablet: floor(T.operator, T.tablet),
+  other: floor(T.lead, T.otherTablet),
+}
+
+type Json = Record<string, any>
+type Method = 'GET' | 'POST' | 'PATCH'
+const admin = async <R = Json>(sql: string, values: unknown[] = []): Promise<R[]> => (await h.db.admin.query(sql, values)).rows as R[]
+const run = randomBytes(4).toString('hex')
+let keys = 0
+const fresh = () => `t-${run}-${++keys}`
+const call_ = (session: string, method: Method, url: string, payload?: unknown, key: string = fresh()) =>
+  app.inject({ method, url, headers: { 'x-test-session': session, ...(method === 'GET' ? {} : { 'idempotency-key': key }) }, ...(payload === undefined ? {} : { payload: payload as object }) })
+async function ok(session: string, method: Method, url: string, payload?: unknown, status = 200, key?: string): Promise<Json> {
+  const response = await call_(session, method, url, payload, key)
+  expect(response.statusCode, response.body).toBe(status)
+  return response.json()
+}
+async function no(session: string, method: Method, url: string, payload: unknown, status: number): Promise<string[]> {
+  const response = await call_(session, method, url, payload)
+  expect(response.statusCode, response.body).toBe(status)
+  return (response.json().error.issues ?? []).map((issue: Json) => String(issue.path))
+}
+const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString()
+
+beforeAll(async () => {
+  h = await startHarness('hurt_calls')
+  database = h.database
+  await seedCore({ db: database, namespace: NS })
+  await seedAuth({ db: database, namespace: NS })
+  await seedRoles({ db: database, namespace: NS })
+  await seedFiles({ db: database, namespace: NS })
+  await seedNumbering({ db: database, namespace: NS })
+  await seedPeople({ db: database, namespace: NS })
+  await seedPlant({ db: database, namespace: NS })
+  await seedSafety({ db: database, namespace: NS })
+  await seedHealth({ db: database, namespace: NS })
+  await seedPlantCare({ db: database, namespace: NS })
+  await admin(`UPDATE "IntegrationAccount" SET "rateLimitPerMinute" = 6000, "rateLimitBurst" = 1000 WHERE "tenantId" = $1 AND provider = 'R2'`, [T.tenant])
+  for (const [id, name] of [[OFFICER_ID, 'Made-up Officer'], [HR_ID, 'Made-up HR'], [VIEWER_ID, 'Made-up Viewer']] as const) {
+    await admin(`INSERT INTO "User" (id, "tenantId", email, "displayName", status) VALUES ($1, $2, $3, $4, 'ACTIVE')`, [id, T.tenant, `${id}@example.test`, name])
+  }
+  await admin(`INSERT INTO "Device" (id, "tenantId", "companyId", "siteId", name, kind, status, "enrolledAt") VALUES ($1, $2, $3, $4, 'Made-up other tablet', 'TABLET', 'ACTIVE', now())`, [T.otherTablet, T.tenant, T.companyA, T.siteA1])
+  app = await buildApp(
+    { environment: 'test', cookieSecret: LOCAL_COOKIE_SECRET },
+    { database, routesRoot: fileURLToPath(new URL('../../..', import.meta.url)), authenticate: testAuthenticator((request) => SESSIONS[String(request.headers['x-test-session'])] ?? null) },
+  )
+}, 600_000)
+
+afterAll(async () => {
+  await app?.close()
+  await h?.close()
+}, 60_000)
+
+
+let TYPE: string
+let OTHER_TYPE: string
+/** A call as the floor leaves it (the times lie in the past: written past the triggers, test data only). */
+async function callOf(over: { status?: string; hours?: number; note?: string | null; elsewhere?: string | null; type?: string } = {}): Promise<string> {
+  const id = newId()
+  const status = over.status ?? 'SOLVED'
+  const sent = new Date(Date.now() - (over.hours ?? 2) * 3_600_000)
+  const closed = new Date(sent.getTime() + 600_000).toISOString()
+  await admin(`DO $$ BEGIN
+    SET LOCAL session_replication_role = replica;
+    INSERT INTO "HelpCall" (id, "tenantId", "siteId", "typeId", "stationId", "standsElsewhere", place, "perPerson", "workerId", "employeeId", note, status, "sentAt", "solvedAt", "solvedById", "resolutionNote", "updatedAt")
+    VALUES ('${id}', '${T.tenant}', '${T.siteA1}', '${over.type ?? TYPE}', '${T.cutStation}', ${over.elsewhere !== undefined}, ${over.elsewhere ? `'${over.elsewhere}'` : 'NULL'}, true, '${T.operator}', '${EMPLOYEE}', ${over.note === null ? 'NULL' : `'${over.note ?? 'Made-up cut on the hand'}'`},
+      '${status}', '${sent.toISOString()}', ${status === 'SOLVED' ? `'${closed}'` : 'NULL'}, ${status === 'SOLVED' ? `'${OFFICER_ID}'` : 'NULL'}, ${status === 'SOLVED' ? `'Made-up answer'` : 'NULL'}, now());
+  END $$`)
+  return id
+}
+let EMPLOYEE: string
+/** The one open call of this person (a person has one at a time), sent long ago. */
+let OPEN: string
+const waiting = async (session = 'officer'): Promise<Json[]> => (await ok(session, 'GET', '/safety/incidents/calls')).calls
+const waits = async (id: string) => (await waiting()).some((call) => call.id === id)
+const bells = async (id: string) => admin(`SELECT "timerKey" AS key, status::text AS status FROM "DueTimer" WHERE "recordType" = 'HelpCall' AND "recordId" = $1 ORDER BY "fireAt"`, [id])
+const pending = async (id: string) => (await bells(id)).filter((bell) => bell.status === 'PENDING').map((bell) => bell.key)
+const system = () => callerFor(database, systemContext(T.tenant, newId()))
+
+beforeAll(async () => {
+  EMPLOYEE = (await admin<{ employeeId: string }>(`SELECT "employeeId" FROM "Worker" WHERE id = $1`, [T.operator]))[0]!.employeeId
+  TYPE = newId()
+  OTHER_TYPE = newId()
+  for (const [id, code, kind] of [[TYPE, 'SAFETY', 'OTHER'], [OTHER_TYPE, 'SEED_MACHINE', 'MACHINE']] as const) {
+    await admin(`INSERT INTO "HelpCallType" (id, "tenantId", "companyId", "siteId", code, kind, "escalateAfterMinutes", "sortOrder", "updatedAt") VALUES ($1, $2, $3, $4, $5, $6::"HelpCallKind", 2, 90, now())`, [id, T.tenant, T.companyA, T.siteA1, code, kind])
+  }
+  OPEN = await callOf({ status: 'SENT', hours: 24 * 400 })
+})
+
+describe('a solved call for a hurt person waits for its report', () => {
+  it('rings the bells once, and the list says when, where and until when: never who, never a word of the call', async () => {
+    const id = await callOf()
+    expect(await hurtCallClosed(system(), { callId: id })).toBe(true)
+    expect(await hurtCallClosed(system(), { callId: id })).toBe(true)
+    expect(await pending(id)).toEqual(['HURT_CALL_REPORT:-24h', 'HURT_CALL_REPORT:-4h', 'HURT_CALL_REPORT'])
+    const call = (await waiting()).find((row) => row.id === id)!
+    expect(call).toMatchObject({ station: { id: T.cutStation }, place: null, law: 'DPR 1124/1965 art. 53', callerKnown: true, canReport: true, canAnswer: true })
+    expect(new Date(call.dueAt).getTime() - new Date(call.calledAt).getTime()).toBe(24 * 3_600_000)
+    expect(JSON.stringify(call)).not.toMatch(/Made-up cut|Made-up answer/)
+    // Who only reads the incidents sees it and has no button but the report; another company sees nothing; without the right no list.
+    expect((await waiting('viewer')).find((row) => row.id === id)).toMatchObject({ canReport: true, canAnswer: false })
+    expect(await waiting('companyB')).toEqual([])
+    expect((await call_('sales', 'GET', '/safety/incidents/calls')).statusCode).toBe(403)
+    // An open call, a call taken back and another kind of call are no report's.
+    for (const other of [OPEN, await callOf({ type: OTHER_TYPE })]) {
+      expect(await waits(other)).toBe(false)
+      expect(await hurtCallClosed(system(), { callId: other })).toBe(false)
+    }
+  })
+
+  it('the bell tells the safety people where it was, never who called', async () => {
+    const id = await callOf()
+    await hurtCallClosed(system(), { callId: id })
+    const [timer] = await admin(`SELECT id, "dueAt" FROM "DueTimer" WHERE "recordId" = $1 AND "timerKey" = 'HURT_CALL_REPORT:-24h'`, [id])
+    await admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica; UPDATE "DueTimer" SET status = 'FIRED', "firedAt" = now() WHERE id = '${timer!.id}'; END $$`)
+    const rule = INCIDENT_RULES.find((entry) => entry.name === 'safety.hurtCallReport')!
+    const drafts = await system().withClient((client) => client.$transaction((tx) => rule.drafts(ruleContext(tx, T.tenant, new Date()), { timerId: timer!.id, timerKey: 'HURT_CALL_REPORT:-24h', ruleId: null, recordType: 'HelpCall', recordId: id })))
+    expect(drafts.length).toBeGreaterThan(0)
+    for (const draft of drafts) expect(draft).toMatchObject({ category: 'ALERT', messageKey: 'notifications.safety.hurtCallReport', anchor: `hurt-call:${id}`, record: { type: 'HelpCall', id } })
+    expect(drafts[0]!.record.label).not.toMatch(/Worker|Made-up/)
+  })
+})
+
+describe('three ways on, each with its way back', () => {
+  it('a report made of the call takes its time, place and who called; one of a call; taken back as a mistake the call waits again', async () => {
+    const id = await callOf()
+    await hurtCallClosed(system(), { callId: id })
+    const calledAt = (await waiting()).find((row) => row.id === id)!.calledAt
+    const body = { companyId: T.companyA, siteId: T.siteA1, kind: 'INJURY', occurredAt: calledAt, what: 'Made-up cut at the table', helpCallId: id, callerHurt: true }
+    const made = (await ok('officer', 'POST', '/safety/incidents', body, 201)).incident
+    expect(await waits(id)).toBe(false)
+    expect(await pending(id)).toEqual([])
+    const record = (await ok('officer', 'GET', `/safety/incidents/${made.id}`)).incident
+    expect(record).toMatchObject({ fromCall: { id, calledAt }, station: { id: T.cutStation }, people: { count: 1, injured: 1 } })
+    expect(await admin(`SELECT "employeeId", involvement::text AS involvement FROM "IncidentPerson" WHERE "incidentId" = $1`, [made.id])).toEqual([{ employeeId: EMPLOYEE, involvement: 'INJURED' }])
+    expect(await no('officer', 'POST', '/safety/incidents', body, 409)).toContain('refusal/CALL_HAS_REPORT')
+    expect(await no('officer', 'POST', `/safety/incidents/calls/${id}/no-report`, { reason: 'NOBODY_HURT' }, 409)).toContain('refusal/CALL_HAS_REPORT')
+
+    await ok('officer', 'POST', `/safety/incidents/${made.id}/cancel`, { version: record.version, reason: 'Made-up mistake' })
+    expect(await waits(id)).toBe(true)
+    expect((await pending(id)).length).toBeGreaterThan(0)
+    await ok('officer', 'POST', '/safety/incidents', body, 201)
+    expect(await waits(id)).toBe(false)
+  })
+
+  it('a call that said no place asks for one, in words', async () => {
+    const id = await callOf({ elsewhere: null })
+    const body = { companyId: T.companyA, siteId: T.siteA1, kind: 'INJURY', occurredAt: hoursAgo(2), what: 'Made-up fall', helpCallId: id }
+    expect(await no('officer', 'POST', '/safety/incidents', body, 409)).toContain('refusal/WHERE_MISSING')
+    const said = await callOf({ elsewhere: 'Seed yard' })
+    const made = (await ok('officer', 'POST', '/safety/incidents', { ...body, helpCallId: said }, 201)).incident
+    expect((await ok('officer', 'GET', `/safety/incidents/${made.id}`)).incident).toMatchObject({ place: 'Seed yard', station: null })
+  })
+
+  it('"It is this one": a report the tablet sent near that time takes the call in one press, and lets it go again', async () => {
+    const id = await callOf()
+    const sent = (await ok('tablet', 'POST', '/safety/floor/incidents', { kind: 'INJURY', here: true, language: 'en', people: [{ who: 'ME', involvement: 'INJURED', bodyParts: ['HAND'] }] }, 201)).incident
+    const near = (await waiting()).find((row) => row.id === id)!.reports.find((report: Json) => report.id === sent.id)
+    expect(near).toMatchObject({ number: sent.number, kind: 'INJURY' })
+    expect((await call_('viewer', 'POST', `/safety/incidents/${sent.id}/from-call`, { version: near.version, callId: id })).statusCode).toBe(403)
+    const linked = (await ok('officer', 'POST', `/safety/incidents/${sent.id}/from-call`, { version: near.version, callId: id })).incident
+    expect(await waits(id)).toBe(false)
+    expect(await no('officer', 'POST', `/safety/incidents/${sent.id}/from-call`, { version: linked.version, callId: await callOf() }, 409)).toContain('refusal/HAS_OTHER_CALL')
+    await ok('officer', 'POST', `/safety/incidents/${sent.id}/from-call`, { version: linked.version, callId: null })
+    expect(await waits(id)).toBe(true)
+  })
+
+  it('no report: one of four reasons, kept with who said it; the way back asks for one again; the bells follow', async () => {
+    const id = await callOf()
+    await hurtCallClosed(system(), { callId: id })
+    expect((await call_('viewer', 'POST', `/safety/incidents/calls/${id}/no-report`, { reason: 'NOBODY_HURT' })).statusCode).toBe(403)
+    expect((await call_('officer', 'POST', `/safety/incidents/calls/${id}/no-report`, { reason: 'Felt ill' })).statusCode).toBe(400)
+    await ok('officer', 'POST', `/safety/incidents/calls/${id}/no-report`, { reason: 'NOBODY_HURT' })
+    expect(await waits(id)).toBe(false)
+    expect(await pending(id)).toEqual([])
+    expect(await admin(`SELECT "actorId", after FROM "AuditLog" WHERE "recordId" = $1 AND action = 'safety.noReportOfCall'`, [id])).toEqual([{ actorId: OFFICER_ID, after: { reason: 'NOBODY_HURT' } }])
+    await ok('officer', 'POST', `/safety/incidents/calls/${id}/no-report/take-back`)
+    expect(await waits(id)).toBe(true)
+    expect((await pending(id)).length).toBeGreaterThan(0)
+    expect(await no('officer', 'POST', `/safety/incidents/calls/${OPEN}/no-report`, { reason: 'BY_MISTAKE' }, 409)).toContain('refusal/CALL_OPEN')
+    expect((await call_('officer', 'POST', `/safety/incidents/calls/${await callOf({ type: OTHER_TYPE })}/no-report`, { reason: 'BY_MISTAKE' })).statusCode).toBe(404)
+  })
+})
+
+describe('the health in such a call', () => {
+  const place = { companyId: T.companyA, siteId: T.siteA1 }
+  const actor = (session: string) => {
+    const context = SESSIONS[session] as SessionContext & { grants: Grant[]; actorId: string }
+    return { audience: context.audience, tenantId: T.tenant, userId: context.actorId, grants: context.grants } as never
+  }
+  it('is read by everybody who hears it while it is open, then by the safety people and the one who called', () => {
+    expect(readsHealthOfCall(actor('viewer'), place, { typeCode: 'SAFETY', status: 'SENT' })).toBe(true)
+    expect(readsHealthOfCall(actor('viewer'), place, { typeCode: 'SAFETY', status: 'SOLVED' })).toBe(false)
+    expect(readsHealthOfCall(actor('hr'), place, { typeCode: 'SAFETY', status: 'SOLVED' })).toBe(true)
+    expect(readsHealthOfCall(actor('companyB'), place, { typeCode: 'SAFETY', status: 'SOLVED' })).toBe(false)
+    expect(readsHealthOfCall(actor('tablet'), place, { typeCode: 'SAFETY', status: 'SOLVED' })).toBe(false)
+    expect(readsHealthOfCall(actor('tablet'), place, { typeCode: 'SAFETY', status: 'SOLVED' }, true)).toBe(true)
+    expect(readsHealthOfCall(actor('viewer'), place, { typeCode: 'SEED_MACHINE', status: 'SOLVED' })).toBe(true)
+  })
+
+  it('goes for good after its term: who called, the words, the files; the call and its report stay; no other call loses anything', async () => {
+    const type = retentionTypeOf('HelpCall')!
+    const old = await callOf({ hours: 24 * 400 })
+    const recent = await callOf()
+    const machine = await callOf({ hours: 24 * 400, type: OTHER_TYPE })
+    const fileId = newId()
+    await admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica;
+      INSERT INTO "StoredFile" (id, "tenantId", "companyId", "storeAccountId", "storageKey", kind, "contentType", "sizeBytes", sha256, "originalName", "recordType", "recordId", visibility, "floorSiteId", status, "availableAt")
+      SELECT '${fileId}', '${T.tenant}', '${T.companyA}', (SELECT id FROM "IntegrationAccount" WHERE "tenantId" = '${T.tenant}' AND provider = 'R2' LIMIT 1), 'made-up/${fileId}', 'PHOTO', 'image/jpeg', 3, repeat('a', 64), 'photo.jpg', 'HelpCall', '${old}', '{OFFICE,FLOOR}', '${T.siteA1}', 'AVAILABLE', now();
+      END $$`)
+    const day = new Date(Date.now() - 365 * 86_400_000)
+    const scope = { companyId: T.companyA, exceptCompanies: [] }
+    const { result } = await command(system(), { name: 'test.sweep', input: {} }, async (tools) => {
+      const due = await type.due(tools.tx as never, scope as never, { instant: day, day }, tools.now, 100)
+      expect(due.ids).toEqual([old])
+      // Another company's rule and a rule for all companies but this one find nothing here.
+      expect((await type.due(tools.tx as never, { companyId: T.companyB, exceptCompanies: [] } as never, { instant: day, day }, tools.now, 100)).total).toBe(0)
+      expect((await type.due(tools.tx as never, { companyId: null, exceptCompanies: [T.companyA] } as never, { instant: day, day }, tools.now, 100)).total).toBe(0)
+      tools.audit({ recordType: 'RetentionSweep', recordId: newId(), after: { due: due.total } })
+      return type.apply(tools.tx, 'ANONYMISE', due.ids, tools.now)
+    })
+    expect(result.applied).toBe(1)
+    const read = async (id: string) => (await admin(`SELECT "workerId", "employeeId", note, "resolutionNote", "healthErasedAt" IS NOT NULL AS erased, status::text AS status, "stationId" FROM "HelpCall" WHERE id = $1`, [id]))[0]
+    expect(await read(old)).toEqual({ workerId: null, employeeId: null, note: null, resolutionNote: null, erased: true, status: 'SOLVED', stationId: T.cutStation })
+    for (const id of [recent, OPEN, machine]) expect(await read(id)).toMatchObject({ workerId: T.operator, erased: false })
+    expect((await admin(`SELECT status::text AS status FROM "StoredFile" WHERE id = $1`, [fileId]))[0]!.status).toBe('DELETED')
+    // The hourly purge takes it out of the store.
+    const removed: string[] = []
+    const store = { storage: { remove: async (_caller: unknown, _account: string, object: { key: string }) => void removed.push(object.key) } } as unknown as FilesRuntime
+    expect(await removeHurtCallFiles(system(), store, new Date())).toBe(1)
+    expect(removed).toEqual([`made-up/${fileId}`])
+  })
+
+  it('the database erases only a closed call of this kind, all at once, once, and never puts it back', async () => {
+    const erase = (id: string, set = '') => database.withScope({ audience: 'office', tenantId: T.tenant, actorId: OFFICER_ID } as never, (db) => (db as { $executeRawUnsafe(sql: string): Promise<number> }).$executeRawUnsafe(`UPDATE "HelpCall" SET "healthErasedAt" = now(), "workerId" = NULL, "employeeId" = NULL, note = NULL, "resolutionNote" = NULL${set} WHERE id = '${id}'`))
+    const id = await callOf()
+    await expect(erase(OPEN)).rejects.toThrow(/only a closed call for a hurt person/)
+    await expect(erase(await callOf({ type: OTHER_TYPE }))).rejects.toThrow(/only a closed call for a hurt person/)
+    await expect(erase(id, `, "stationId" = gen_random_uuid()`)).rejects.toThrow(/changes nothing else/)
+    expect(await erase(id)).toBe(1)
+    await expect(erase(id)).rejects.toThrow(/once/)
+    await expect(database.withScope({ audience: 'office', tenantId: T.tenant, actorId: OFFICER_ID } as never, (db) => (db as { $executeRawUnsafe(sql: string): Promise<number> }).$executeRawUnsafe(`UPDATE "HelpCall" SET note = 'Made-up again' WHERE id = '${id}'`))).rejects.toThrow(/HelpCall_health_erased|check constraint/)
+    // As before: who called never changes on a call that is not erased.
+    await expect(database.withScope({ audience: 'office', tenantId: T.tenant, actorId: OFFICER_ID } as never, async (db) => (db as { $executeRawUnsafe(sql: string): Promise<number> }).$executeRawUnsafe(`UPDATE "HelpCall" SET "workerId" = NULL WHERE id = '${await callOf()}'`))).rejects.toThrow(/never change/)
+  })
+})

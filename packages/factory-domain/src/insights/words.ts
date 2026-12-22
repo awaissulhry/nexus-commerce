@@ -235,6 +235,8 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'MACHINE_BROKEN.REPORTED': '{machine} is broken: {wrong}. Nobody goes there yet.',
   'MACHINE_BROKEN.CALLED': '{machine} calls for help with a machine: {wrong}.',
   'MACHINE_BROKEN.blocks': 'The work at this machine waits.',
+  'HURT_REPORT.WAITS': '{place}: somebody called for a person who is hurt on {calledAt}. There is no report yet.',
+  'HURT_REPORT.blocks': 'The law counts from the accident: make the report, or say why there is none.',
   'CHANGE_ORDER.SUBMITTED': 'Change order {number} for {style} waits for your approval: {title}.',
   'CHANGE_ORDER.blocks': 'Its new revision is not released until every required approver says yes.',
   'SMV_CHANGE.PROPOSED': 'Operation {code}: an SMV change to {minutes} minutes from {effectiveDate} waits for your approval.',
@@ -288,6 +290,7 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'why.DESIGNER_WAITS.threads_groups_manage': 'You look after what goes to this customer.',
   'why.MACHINE_BROKEN.plant_jobs_work': 'You repair the machines here.',
   'why.MACHINE_BROKEN.plant_requests_triage': 'You answer what the benches report about machines.',
+  'why.HURT_REPORT.safety_incidents_manage': "You keep this site's incidents.",
   'why.SMV_CHANGE.product_smv_approve': "You approve this company's SMV changes, and someone else proposed it.",
   'why.PLAN_VERSION.quality_plans_approve': "You approve this company's inspection plans, and someone else wrote this version.",
   'why.APPROVAL_TASK.approvals_decide': 'Its approval rule names you or your role here, and someone else asked for it.',
@@ -553,6 +556,11 @@ export function deliveryAddressWords(facts: { readonly customer: string; readonl
 export function designerWaitsWords(facts: { readonly what: 'MESSAGE' | 'DESIGN' | 'ASK'; readonly name: string; readonly customer: string; readonly number: string }): RowWords {
   const { what, ...base } = facts
   return { sentence: phrase(what === 'MESSAGE' ? 'DESIGNER_WAITS.MESSAGE' : what === 'DESIGN' ? 'DESIGNER_WAITS.DESIGN' : 'DESIGNER_WAITS.ASK', base), blocks: phrase('DESIGNER_WAITS.blocks') }
+}
+
+/** A closed call for a hurt person that has no report: where and when, never who. */
+export function hurtReportWords(facts: { readonly place: string; readonly calledAt: string }): RowWords {
+  return { sentence: phrase('HURT_REPORT.WAITS', { ...facts }), blocks: phrase('HURT_REPORT.blocks') }
 }
 
 /** A broken machine nobody goes to yet: `machine` its number, or the bench of a call that names no machine yet. */

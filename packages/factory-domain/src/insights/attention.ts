@@ -1,3 +1,4 @@
+import { SAFETY_INCIDENTS_MANAGE, SAFETY_INCIDENTS_VIEW } from '../safety/incidents/permissions'
 import { PLANT_JOBS_WORK, PLANT_REQUESTS_TRIAGE, PLANT_VIEW } from '../plant/permissions'
 import { ALERTS_HANDLE, ALERTS_VIEW } from '../alerts/permissions'
 // B-W2b-307: the approval engine's requests, change orders, SMV changes and inspection plan versions in the inbox.
@@ -130,6 +131,8 @@ export const ATTENTION_KINDS = [
   // The floor calls: a machine that is broken, or a call for help about one, and nobody goes there yet; for maintenance and who answers the
   // reports. Gone when somebody presses "I go".
   'MACHINE_BROKEN',
+  // A call for a hurt person is closed and has no report: for the safety people, until they make it or say why not.
+  'HURT_REPORT',
 ] as const
 export type AttentionKind = (typeof ATTENTION_KINDS)[number]
 
@@ -453,6 +456,16 @@ export const KIND_RULES: Readonly<Record<AttentionKind, KindRule>> = Object.free
     act: [PLANT_JOBS_WORK, PLANT_REQUESTS_TRIAGE],
     decide: 'OPEN',
     live: ['maintenance_request.reported', 'maintenance_request.triaged', 'maintenance_request.progressed', 'maintenance_job.moved', 'help_call.changed'],
+  }),
+  // Calls for a hurt person without a report (modules/insights/sources/hurt-reports.ts), answered on Machines & safety › Incidents.
+  HURT_REPORT: rule({
+    kind: 'HURT_REPORT',
+    category: 'ALERT',
+    label: 'Calls for a hurt person without a report',
+    view: SAFETY_INCIDENTS_VIEW,
+    act: [SAFETY_INCIDENTS_MANAGE],
+    decide: 'OPEN',
+    live: ['help_call.answered', 'incident.reported', 'incident.changed'],
   }),
   // B-W2b-307: an SMV change proposed by someone else, waiting for a second person (never its proposer).
   SMV_CHANGE: rule({

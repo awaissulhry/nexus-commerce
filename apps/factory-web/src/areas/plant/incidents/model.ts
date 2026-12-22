@@ -291,6 +291,10 @@ export interface ReportDraft {
   readonly place: string
   readonly immediateAction: string
   readonly people: readonly PersonDraft[]
+  /** The call for a hurt person the report is made of, and whether the one who called was hurt. */
+  readonly callId?: string | undefined
+  readonly callerKnown?: boolean | undefined
+  readonly callerHurt?: boolean | undefined
 }
 
 export const newReportDraft = (now: string): ReportDraft => ({ kind: null, what: '', occurredAt: now, stationId: null, machineId: null, place: '', immediateAction: '', people: [] })
@@ -358,8 +362,19 @@ export function reportBody(draft: ReportDraft, place: { companyId: string; siteI
     ...(draft.place.trim() ? { place: draft.place.trim() } : {}),
     ...(draft.immediateAction.trim() ? { immediateAction: draft.immediateAction.trim() } : {}),
     ...(draft.people.length > 0 ? { people: draft.people.map(personBody) } : {}),
+    ...(draft.callId ? { helpCallId: draft.callId, ...(draft.callerHurt && draft.kind === 'INJURY' ? { callerHurt: true } : {}) } : {}),
   }
 }
+
+/** The window filled with what a call for a hurt person knows: an injury, when, where. What happened is for the person to say. */
+export const draftFromCall = (call: { readonly id: string; readonly calledAt: string; readonly station: { readonly id: string } | null; readonly place: string | null; readonly callerKnown: boolean }): ReportDraft => ({
+  ...newReportDraft(call.calledAt),
+  kind: 'INJURY',
+  stationId: call.station?.id ?? null,
+  place: call.station ? '' : (call.place ?? ''),
+  callId: call.id,
+  callerKnown: call.callerKnown,
+})
 
 /** A changed kind: people are injured only in an injury (the guard's rule): an injured person becomes involved, not hurt. */
 export function withKind(draft: ReportDraft, kind: IncidentKind): ReportDraft {

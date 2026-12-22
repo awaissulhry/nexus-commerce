@@ -1,0 +1,81 @@
+'use client'
+
+import { FilePlus2 } from 'lucide-react'
+import { Banner, Menu } from '@nexus/ui/components'
+import { Button, Tag } from '@nexus/ui/primitives'
+import { NO_REPORT_REASONS, type NoReportReason } from '@nexus/factory-domain/safety/incidents/hurt-calls'
+import { useWhen, useWords } from '../view/parts'
+import type { HurtCall } from './api'
+import './hurt-calls.css'
+
+export interface HurtCallsModel {
+  readonly calls: readonly HurtCall[]
+  readonly more: boolean
+  /** The call one of its buttons works on; the others wait. */
+  readonly busy: string | null
+  readonly problem: string | null
+  readonly now: string
+}
+export interface HurtCallsActions {
+  readonly onReport: (call: HurtCall) => void
+  readonly onNoReport: (call: HurtCall, reason: NoReportReason) => void
+  readonly onIsReport: (call: HurtCall, report: HurtCall['reports'][number]) => void
+}
+
+const placeWords = (call: HurtCall): string | null => call.station?.name ?? call.place
+
+/**
+ * Above the list: somebody called for a person who was hurt, the call is closed, and there is no report of it. Three ways on: make it (the
+ * time and the place are filled in), say which report it is already, or say why there is none. Nobody's name stands here.
+ */
+export function HurtCallsView({ model, actions }: { model: HurtCallsModel; actions?: HurtCallsActions | undefined }) {
+  const t = useWords()
+  const when = useWhen()
+  if (model.calls.length === 0) return null
+  return (
+    <Banner tone="danger" title={t('hurtCall.title', { count: model.calls.length })}>
+      {model.problem && <p role="alert">{t(model.problem)}</p>}
+      <ul className="fw-hurtcalls">
+        {model.calls.map((call) => {
+          const late = call.dueAt <= model.now
+          const place = placeWords(call)
+          const waits = model.busy !== null ? t('held.saving') : null
+          return (
+            <li key={call.id}>
+              <span className="fw-hurtcalls-what">
+                <b>{t(place ? 'hurtCall.calledAt' : 'hurtCall.called', { at: when.at(call.calledAt), place: place ?? '' })}</b>
+                <span>{call.site.name}</span>
+                <span>
+                  {late ? <Tag tone="danger">{t('hurtCall.late')}</Tag> : null} {t(call.law ? 'hurtCall.dueLaw' : 'hurtCall.dueOwn', { at: when.at(call.dueAt), law: call.law ?? '' })}
+                </span>
+              </span>
+              <span className="fw-hurtcalls-acts">
+                {call.canReport ? (
+                  <Button size="sm" variant="primary" heldReason={waits} onClick={() => actions?.onReport(call)}>
+                    <FilePlus2 size={14} aria-hidden /> {t('hurtCall.make')}
+                  </Button>
+                ) : null}
+                {call.canAnswer
+                  ? call.reports.map((report) => (
+                      <Button key={report.id} size="sm" heldReason={waits} onClick={() => actions?.onIsReport(call, report)}>
+                        {t('hurtCall.is', { number: report.number })}
+                      </Button>
+                    ))
+                  : null}
+                {call.canAnswer ? (
+                  <Menu
+                    label={t('hurtCall.none')}
+                    align="right"
+                    triggerProps={{ 'aria-label': t('hurtCall.noneOf', { at: when.at(call.calledAt) }) }}
+                    items={NO_REPORT_REASONS.map((reason) => ({ id: reason, label: t(`hurtCall.reason.${reason}`), disabled: model.busy !== null, onSelect: () => actions?.onNoReport(call, reason) }))}
+                  />
+                ) : null}
+              </span>
+            </li>
+          )
+        })}
+      </ul>
+      {model.more ? <p>{t('hurtCall.more')}</p> : null}
+    </Banner>
+  )
+}

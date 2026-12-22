@@ -1,0 +1,220 @@
+import { NotFoundError } from '@nexus/factory-domain/core/errors'
+import { isUuid } from '@nexus/factory-domain/core/ids'
+import { can, type Actor } from '@nexus/factory-domain/core/permissions'
+import { SAFETY_CODE } from '@nexus/factory-domain/production/calls/place'
+import { isOpenCall } from '@nexus/factory-domain/production/calls/rules'
+import { hurtCallState, hurtReportDueAt, hurtReportLaw, hurtTimerPlan, NO_REPORT_REASONS, readsCallHealth, type NoReportReason } from '@nexus/factory-domain/safety/incidents/hurt-calls'
+import { SAFETY_INCIDENTS_MANAGE, SAFETY_INCIDENTS_PEOPLE, SAFETY_INCIDENTS_REPORT, SAFETY_INCIDENTS_VIEW } from '@nexus/factory-domain/safety/incidents/permissions'
+import { refusalOf } from '@nexus/factory-domain/safety/incidents/rules'
+import type { FactoryClient } from '@nexus/factory-db'
+import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
+import { cancelTimersOfRecord, setTimerInCommand } from '../../../platform/timers/service'
+import { defineHandler, type EventHandler } from '../../../platform/outbox/dispatch'
+import { assertMay, assertMayWrite, may, officeOf, refuse, type Placed } from './access'
+
+/**
+ * From the call for a hurt person to the accident's report. A call that is solved is over for the floor; for safety it is not: it waits
+ * here until one of three presses, each with its way back:
+ *
+ *   POST /safety/incidents {helpCallId}                     the report is made of the call (./report.ts): its time, its place, who called
+ *   POST /safety/incidents/:incidentId/from-call {callId}   it is that report: somebody made it from the tablet (null: no, it is not)
+ *   POST /safety/incidents/calls/:callId/no-report {reason} no report, and why: one of four choices, never free words
+ *   POST /safety/incidents/calls/:callId/no-report/take-back
+ *   GET  /safety/incidents/calls                            what waits, the oldest first: when, where, until when; never a name, never a word
+ *                                                           of the call
+ *
+ * "Why not" is an audit row of the call (as other decisions here), so it stays for good and says who. The bells are timers of the call
+ * (now, four hours before the time, at the time), taken away by each of the three presses.
+ *
+ * `readsHealthOfCall` is THE rule of who reads the health in such a call; every read of a call's free words, files or caller asks it.
+ */
+
+type Client = FactoryClient | CommandTx
+export const NO_REPORT = 'safety.noReportOfCall'
+export const NO_REPORT_BACK = 'safety.noReportTakenBack'
+const TIMER_RECORD = 'HelpCall'
+/** The list shows this many; `more` says that there are others. */
+export const HURT_CALLS_SHOWN = 50
+/** A report made on the tablet lies this near the call. */
+const NEAR_MS = 12 * 3_600_000
+
+const CALL_SELECT = {
+  id: true,
+  status: true,
+  sentAt: true,
+  solvedAt: true,
+  siteId: true,
+  place: true,
+  standsElsewhere: true,
+  stationId: true,
+  workerId: true,
+  employeeId: true,
+  type: { select: { code: true } },
+  station: { select: { id: true, code: true, name: true, companyId: true } },
+  incident: { select: { id: true, number: true } },
+} as const
+
+/**
+ * Whether this reader reads the health in a call: its free words, its files, the name of who called. `own`: it is the reader's own call.
+ * An office person by the right to the protected people of an incident, over the call's site; the floor only its own call. The tenant's
+ * system reads everything (it writes the records).
+ */
+export function readsHealthOfCall(actor: Actor & { readonly audience: string }, place: Placed, call: { readonly typeCode: string; readonly status: string }, own = false): boolean {
+  return readsCallHealth({
+    hurt: call.typeCode === SAFETY_CODE,
+    open: isOpenCall(call.status),
+    protectedRight: actor.audience === 'system' || (actor.audience === 'office' && can(actor, SAFETY_INCIDENTS_PEOPLE, place)),
+    own,
+  })
+}
+
+/** The reason somebody gave for no report, per call; a call where it was taken back has none. */
+async function noReportsOf(db: Client, callIds: readonly string[]): Promise<Map<string, NoReportReason>> {
+  if (callIds.length === 0) return new Map()
+  const rows = await db.auditLog.findMany({ where: { recordType: 'HelpCall', recordId: { in: [...callIds] }, action: { in: [NO_REPORT, NO_REPORT_BACK] } }, select: { recordId: true, action: true, after: true }, orderBy: [{ at: 'asc' }, { id: 'asc' }] })
+  const found = new Map<string, NoReportReason>()
+  for (const row of rows) {
+    if (row.recordId === null) continue
+    const reason = (row.after as { reason?: string } | null)?.reason
+    if (row.action === NO_REPORT && (NO_REPORT_REASONS as readonly string[]).includes(reason ?? '')) found.set(row.recordId, reason as NoReportReason)
+    else found.delete(row.recordId)
+  }
+  return found
+}
+
+const countryOf = (site: { readonly address: unknown; readonly company: { readonly country: string } }): string => (site.address as { country?: string } | null)?.country ?? site.company.country
+
+/** What waits for a report, over the sites this person sees incidents of. */
+export async function hurtCallsWaiting(caller: CommandCaller, query: { readonly companyId?: string | undefined; readonly siteId?: string | undefined }) {
+  const context = officeOf(caller)
+  return caller.withClient(async (db) => {
+    const sites = (await db.site.findMany({ where: { ...(query.companyId ? { companyId: query.companyId } : {}), ...(query.siteId ? { id: query.siteId } : {}) }, select: { id: true, code: true, name: true, companyId: true, address: true, company: { select: { country: true } } } })).filter((site) => may(context, SAFETY_INCIDENTS_VIEW, { companyId: site.companyId, siteId: site.id }))
+    if (sites.length === 0) return { calls: [], more: false }
+    const rows = await db.helpCall.findMany({
+      where: { siteId: { in: sites.map((site) => site.id) }, status: 'SOLVED', type: { code: SAFETY_CODE }, incident: null },
+      select: CALL_SELECT,
+      orderBy: [{ sentAt: 'asc' }, { id: 'asc' }],
+    })
+    const answered = await noReportsOf(db, rows.map((row) => row.id))
+    const waiting = rows.filter((row) => hurtCallState({ hasReport: false, noReport: answered.get(row.id) ?? null }) === 'WAITS')
+    const page = waiting.slice(0, HURT_CALLS_SHOWN)
+    // A report the tablet sent in the same hours may be this one already: one press says so.
+    const near = page.length === 0 ? [] : await db.incident.findMany({ where: { siteId: { in: [...new Set(page.map((row) => row.siteId))] }, helpCallId: null, status: 'OPEN', occurredAt: { gte: new Date(page[0]!.sentAt.getTime() - NEAR_MS) } }, select: { id: true, number: true, kind: true, siteId: true, occurredAt: true, version: true }, orderBy: { occurredAt: 'asc' } })
+    const siteOf = new Map(sites.map((site) => [site.id, site]))
+    return {
+      calls: page.map((row) => {
+        const site = siteOf.get(row.siteId)!
+        const at = { companyId: site.companyId, siteId: site.id }
+        return {
+          id: row.id,
+          companyId: site.companyId,
+          site: { id: site.id, code: site.code, name: site.name },
+          calledAt: row.sentAt.toISOString(),
+          closedAt: row.solvedAt?.toISOString() ?? null,
+          // Where the caller stood, when the call only hangs at a station: the place they said, or nothing.
+          station: row.standsElsewhere ? null : { id: row.station.id, code: row.station.code, name: row.station.name },
+          place: row.standsElsewhere ? row.place : null,
+          dueAt: hurtReportDueAt(row.sentAt).toISOString(),
+          law: hurtReportLaw(countryOf(site)),
+          callerKnown: row.employeeId !== null || row.workerId !== null,
+          reports: near.filter((one) => one.siteId === row.siteId && Math.abs(one.occurredAt.getTime() - row.sentAt.getTime()) <= NEAR_MS).slice(0, 3).map((one) => ({ id: one.id, number: one.number, kind: one.kind, occurredAt: one.occurredAt.toISOString(), version: one.version })),
+          canReport: may(context, SAFETY_INCIDENTS_REPORT, at),
+          canAnswer: may(context, SAFETY_INCIDENTS_MANAGE, at),
+        }
+      }),
+      more: waiting.length > page.length,
+    }
+  })
+}
+
+/** The call of a hurt person at this place, its row locked so that two people never make two reports of it. */
+export async function lockHurtCall(tx: CommandTx, callId: string, siteId?: string) {
+  const none = new NotFoundError('Call not found.')
+  if (!isUuid(callId)) throw none
+  await tx.$queryRaw`SELECT id FROM "HelpCall" WHERE id = ${callId}::uuid FOR UPDATE`
+  const row = await tx.helpCall.findUnique({ where: { id: callId }, select: CALL_SELECT })
+  if (!row || row.type.code !== SAFETY_CODE || (siteId !== undefined && row.siteId !== siteId)) throw none
+  return row
+}
+
+/** The call takes its report: one of a call; the bells stop. (A report taken back as a mistake has let its call go.) */
+export async function takeCallInCommand(tools: CommandTools, callId: string, siteId: string) {
+  const call = await lockHurtCall(tools.tx, callId, siteId)
+  if (call.incident) refuse({ ...refusalOf('CALL_HAS_REPORT'), message: `This call has its report already: ${call.incident.number}.` })
+  await cancelTimersOfRecord(tools, { type: TIMER_RECORD, id: callId }, 'The report is made.')
+  return call
+}
+
+async function setBells(tools: CommandTools, call: { readonly id: string; readonly sentAt: Date }, place: Placed): Promise<void> {
+  const dueAt = hurtReportDueAt(call.sentAt)
+  for (const bell of hurtTimerPlan(dueAt, tools.now)) await setTimerInCommand(tools, { record: { type: TIMER_RECORD, id: call.id }, recordLabel: SAFETY_CODE, timerKey: bell.timerKey, dueAt, fireAt: bell.fireAt, ...place })
+}
+
+/** Its report is not of this call any more, or was taken back as a mistake: the call waits again, with its bells. */
+export async function callWaitsAgainInCommand(tools: CommandTools, callId: string, place: Placed): Promise<void> {
+  await setBells(tools, await lockHurtCall(tools.tx, callId), { companyId: place.companyId, siteId: place.siteId })
+}
+
+async function placeOfCall(caller: CommandCaller, callId: string): Promise<Placed> {
+  const row = isUuid(callId) ? await caller.withClient((db) => db.helpCall.findUnique({ where: { id: callId }, select: { siteId: true, type: { select: { code: true } }, station: { select: { companyId: true } } } })) : null
+  if (!row || row.type.code !== SAFETY_CODE) throw new NotFoundError('Call not found.')
+  const place = { companyId: row.station.companyId, siteId: row.siteId }
+  assertMay(officeOf(caller), SAFETY_INCIDENTS_VIEW, place, 'Call')
+  assertMayWrite(officeOf(caller), SAFETY_INCIDENTS_MANAGE, place, 'The safety people say why there is no report.')
+  return place
+}
+
+/** No report is made of this call, and why. */
+export async function noReportOfCall(caller: CommandCaller, callId: string, body: { readonly reason: NoReportReason }, idempotencyKey?: string) {
+  const place = await placeOfCall(caller, callId)
+  const { result, replayed } = await command(caller, { name: NO_REPORT, idempotencyKey, input: { callId, ...body } }, async (tools) => {
+    const call = await lockHurtCall(tools.tx, callId)
+    if (isOpenCall(call.status)) refuse(refusalOf('CALL_OPEN'))
+    if (call.incident) refuse({ ...refusalOf('CALL_HAS_REPORT'), message: `This call has its report already: ${call.incident.number}.` })
+    tools.audit({ action: NO_REPORT, recordType: 'HelpCall', recordId: callId, ...place, after: { reason: body.reason } })
+    await cancelTimersOfRecord(tools, { type: TIMER_RECORD, id: callId }, 'No report is needed.')
+    return { callId, reason: body.reason }
+  })
+  return { ...result, replayed }
+}
+
+/** The way back: the call waits again. */
+export async function takeBackNoReport(caller: CommandCaller, callId: string, idempotencyKey?: string) {
+  const place = await placeOfCall(caller, callId)
+  const { result, replayed } = await command(caller, { name: NO_REPORT_BACK, idempotencyKey, input: { callId } }, async (tools) => {
+    const call = await lockHurtCall(tools.tx, callId)
+    const given = (await noReportsOf(tools.tx, [callId])).get(callId) ?? null
+    if (given !== null) {
+      tools.audit({ action: NO_REPORT_BACK, recordType: 'HelpCall', recordId: callId, ...place, before: { reason: given } })
+      if (!call.incident) await setBells(tools, call, place)
+    }
+    return { callId, waits: true }
+  })
+  return { ...result, replayed }
+}
+
+/** A call for a hurt person was solved: the bells of its report. Once per call; nothing for a call that has its report already. */
+export async function hurtCallClosed(caller: CommandCaller, payload: { readonly callId: string }, cause: { readonly causationId?: string } = {}): Promise<boolean> {
+  if (caller.factoryContext?.audience !== 'system') return false
+  const call = await caller.withClient((db) => db.helpCall.findUnique({ where: { id: payload.callId }, select: CALL_SELECT }))
+  if (!call || call.type.code !== SAFETY_CODE || call.status !== 'SOLVED' || call.incident) return false
+  await command(caller, { name: 'safety.reportWaits', idempotencyKey: `hurt-call:${call.id}`, input: { callId: call.id }, ...(cause.causationId ? { causationId: cause.causationId } : {}) }, async (tools) => {
+    const again = await lockHurtCall(tools.tx, call.id)
+    if (!again.incident) await setBells(tools, again, { companyId: call.station.companyId, siteId: call.siteId })
+    return { callId: call.id }
+  })
+  return true
+}
+
+export function hurtCallHandlers(): EventHandler[] {
+  return [
+    defineHandler({
+      name: 'safety.reportAfterCall',
+      events: ['help_call.answered'],
+      async handle(event, { caller }) {
+        const payload = event.payload as { readonly callId: string; readonly status: string }
+        if (payload.status === 'SOLVED') await hurtCallClosed(caller, payload, { causationId: event.eventId })
+      },
+    }),
+  ]
+}

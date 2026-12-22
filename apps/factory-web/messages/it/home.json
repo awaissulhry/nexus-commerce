@@ -116,7 +116,8 @@
       "REMINDER": "Promemoria tornati",
       "WORK_ORDER_CHANGE": "Modifiche degli ordini di lavoro da applicare",
       "DESIGNER_WAITS": "Parole e grafiche dei designer da guardare e inviare",
-      "MACHINE_BROKEN": "Macchine che aspettano qualcuno"
+      "MACHINE_BROKEN": "Macchine che aspettano qualcuno",
+      "HURT_REPORT": "Chiamate per una persona ferita senza segnalazione"
     },
     "severity": {
       "HIGH": "Urgente",
@@ -682,7 +683,10 @@
       "MACHINE_BROKEN.CALLED": "{machine} chiede aiuto per una macchina: {wrong}.",
       "MACHINE_BROKEN.blocks": "Il lavoro su questa macchina aspetta.",
       "why.MACHINE_BROKEN.plant_jobs_work": "Qui ripari tu le macchine.",
-      "why.MACHINE_BROKEN.plant_requests_triage": "Rispondi tu a quello che i reparti segnalano sulle macchine."
+      "why.MACHINE_BROKEN.plant_requests_triage": "Rispondi tu a quello che i reparti segnalano sulle macchine.",
+      "HURT_REPORT.WAITS": "{place}: il {calledAt} qualcuno ha chiamato per una persona ferita. Non c’è ancora una segnalazione.",
+      "HURT_REPORT.blocks": "La legge conta dall’infortunio: fai la segnalazione, o di’ perché non serve.",
+      "why.HURT_REPORT.safety_incidents_manage": "Tieni tu gli incidenti di questa sede."
     },
     "actions": {
       "menu": "Azioni su {record}",

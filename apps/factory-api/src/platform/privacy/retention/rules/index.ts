@@ -1,4 +1,5 @@
 import { FISCAL_TYPES } from './fiscal'
+import { HURT_CALL_TYPES } from './hurt-calls'
 import { INQUIRY_TYPES } from './inquiries'
 import { PLATFORM_TYPES } from './platform'
 import type { RetentionType } from './type'
@@ -13,6 +14,8 @@ export const RETENTION_TYPES: readonly RetentionType[] = [
   ...FISCAL_TYPES,
   // B-TH-053: the prospects of closed requests.
   ...INQUIRY_TYPES,
+  // The health in the closed calls for a hurt person.
+  ...HURT_CALL_TYPES,
 ]
 
 const BY_TYPE = new Map(RETENTION_TYPES.map((type) => [type.recordType, type]))

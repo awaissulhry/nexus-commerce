@@ -59,6 +59,26 @@ export async function purgePackagesOf(caller: CommandCaller, files: FilesRuntime
   return due.length
 }
 
+/** How long a deleted file of a call is asked away from the store again (a store that did not answer yesterday answers this week). */
+const REMOVE_AGAIN_DAYS = 7
+const DAY_MS = 86_400_000
+
+/**
+ * The photos and voice notes of the calls for a hurt person whose health was erased (../retention/rules/hurt-calls.ts): the rows are DELETED
+ * by the sweep, this takes the objects out of the store. Asked every hour for a week: an object that is gone is gone. How many were asked.
+ */
+export async function removeHurtCallFiles(caller: CommandCaller, files: FilesRuntime, now: Date): Promise<number> {
+  const rows = await caller.withClient(async (db) => {
+    const found = await db.storedFile.findMany({ where: { recordType: 'HelpCall', status: 'DELETED', deletedAt: { gte: new Date(now.getTime() - REMOVE_AGAIN_DAYS * DAY_MS) } }, select: { recordId: true, storeAccountId: true, storageKey: true, thumbnailKey: true }, orderBy: { id: 'asc' }, take: BATCH })
+    const erased = new Set((await db.helpCall.findMany({ where: { id: { in: [...new Set(found.map((row) => row.recordId))] }, healthErasedAt: { not: null } }, select: { id: true } })).map((row) => row.id))
+    return found.filter((row) => erased.has(row.recordId))
+  })
+  for (const row of rows) {
+    for (const key of [row.storageKey, row.thumbnailKey]) if (key) await files.storage.remove(caller, row.storeAccountId, { key, legalHold: false, retainUntil: null }, now).catch(() => undefined)
+  }
+  return rows.length
+}
+
 /** One tick over every active tenant (the cron's; tests call it directly). */
 export async function runPurgePackages(options: PurgePackagesOptions): Promise<{ deleted: number }> {
   const now = (options.clock ?? serverClock).now()
@@ -76,6 +96,7 @@ export async function runPurgePackages(options: PurgePackagesOptions): Promise<{
     const caller = callerFor(options.database, systemContext(tenantId, requestId))
     try {
       deleted += await purgePackagesOf(caller, files, now)
+      if (files) await removeHurtCallFiles(caller, files, now)
     } catch (error) {
       options.log.error({ err: error, tenantId }, 'the data packages of a tenant could not be purged; tried again next hour')
     }

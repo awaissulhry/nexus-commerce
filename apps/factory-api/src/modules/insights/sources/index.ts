@@ -32,6 +32,7 @@ import { reminders } from './reminders'
 // B-SA-044: work-order changes waiting for who may apply them.
 import { workOrderChanges } from './work-order-changes'
 import { designerWaits } from './designer-waits'
+import { hurtReports } from './hurt-reports'
 import { machinesBroken } from './machines'
 
 /** One source per kind of Today (factory-domain insights/attention ATTENTION_KINDS). */
@@ -83,4 +84,6 @@ export const SOURCES: Readonly<Record<AttentionKind, Source>> = Object.freeze({
   DESIGNER_WAITS: designerWaits,
   // The floor calls: broken machines nobody goes to yet.
   MACHINE_BROKEN: machinesBroken,
+  // Closed calls for a hurt person without a report.
+  HURT_REPORT: hurtReports,
 })
