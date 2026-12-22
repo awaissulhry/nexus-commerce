@@ -172,7 +172,7 @@ describe('the size scale library (PRD-047)', () => {
     expect((await ok('maker', 'PATCH', path(made.id), { version: right.version, usualMeasures: 'TO_CHECK' })).scale.usualMeasures).toBe(true)
     // Its own numbers in the last size that said the usual ones: the list is the maker's, and nothing of it waits any more.
     const listed = (await ok('maker', 'GET', path(made.id))).scale
-    const last = (await ok('maker', 'PATCH', `${path(made.id)}/sizes/${listed.sizes[1].id}`, { version: listed.version, bodyMeasures: { chest: { min: '88', max: '92', unit: 'cm' } } })).scale
+    const last = (await ok('maker', 'PATCH', `${path(made.id)}/sizes/${listed.sizes[1].id}`, { version: listed.sizes[1].version, bodyMeasures: { chest: { min: '88', max: '92', unit: 'cm' } } })).scale
     expect(last.usualMeasures).toBe(false)
     // A list with a size these numbers are not for is the maker's own: nothing of it is filled.
     const own = (await ok('maker', 'POST', '/product/size-scales', { code: 'USUAL-2', name: 'Own', sizes: [{ code: '38' }, { code: '50' }] }, 201)).scale
