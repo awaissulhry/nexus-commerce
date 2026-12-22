@@ -131,7 +131,7 @@ export const POINT_READ: Readonly<Record<PointId, ReadName>> = {
 
 /** `off`: a switch that may stay off; it is no point to do and is not counted. */
 export type PointState = 'done' | 'open' | 'waiting' | 'blocked' | 'unknown' | 'failed' | 'checking' | 'off'
-export type PointAction = 'connect' | 'add' | 'open'
+export type PointAction = 'connect' | 'add' | 'open' | 'setUp'
 
 /** The company whose customers may ask for a package. */
 export interface PackagesOf {
