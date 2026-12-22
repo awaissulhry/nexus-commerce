@@ -163,6 +163,7 @@ describe('the walls', () => {
       DispatchAssignment: ['select', 'insert', 'update'],
       HandoverNote: ['select', 'insert', 'update'],
       HelpCall: ['select', 'insert', 'update'],
+      HelpCallComer: ['select', 'insert', 'update'],
       HelpCallType: ['select'],
       LabourDay: ['select'],
       LabourDispute: ['select', 'insert', 'update'],
