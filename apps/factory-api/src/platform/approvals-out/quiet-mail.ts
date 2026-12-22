@@ -80,6 +80,7 @@ export async function mailQuietAsk(caller: CommandCaller, event: Pick<EventEnvel
 export function quietAskMailHandler(): EventHandler {
   return defineHandler({
     name: QUIET_ASK_MAIL_HANDLER,
+    queue: 'mail-sends', // it visits the mail service itself
     events: ['approval_request.asked'],
     delayMs: quietAskWaitMs,
     async handle(event, tools) {

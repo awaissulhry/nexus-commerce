@@ -30,6 +30,7 @@ import { asksOf, choiceOf, dayWhere, filterWhere } from '../../list-filters/wher
 import { recordLabelOf } from '../../threads/labels'
 import { suppressedAmong } from '../outbound'
 import { canGoAgain } from './again'
+import { movedOf } from '../mailbox/still-true'
 import type { BlockedView, DeliveryView } from './contract'
 
 /**
@@ -88,6 +89,7 @@ const OUTBOUND = {
   cc: true,
   bcc: true,
   textKept: true,
+  threadId: true,
   subject: true,
   status: true,
   attempts: true,
@@ -232,8 +234,8 @@ const recipientsOf = (row: OutboundRow): string[] => [...row.to, ...row.cc, ...r
 /** What a person can do about it (again.ts): a mail on a record is kept with its text; a sign-in mail is not, so its person gets a new link. */
 function againOf(actor: Actor, row: OutboundRow, blocked: ReadonlySet<string>, now: Date): DeliveryView['again'] {
   if (row.status !== 'FAILED') return null
-  // What it says is not true any more, or it is too old: a person writes a new one from the record.
-  if (row.messageId !== null && (isNotTrueAnyMore(row.failureCode) || now.getTime() - row.queuedAt.getTime() > MAX_AGAIN_AGE_MS)) return null
+  // What it says is not true any more, or it is too old: a person writes a new one from the record. (Another address: they see both.)
+  if (row.messageId !== null && ((isNotTrueAnyMore(row.failureCode) && row.failureCode !== 'ADDRESS_CHANGED') || now.getTime() - row.queuedAt.getTime() > MAX_AGAIN_AGE_MS)) return null
   const act = canGoAgain(row) ? (can(actor, EMAIL_SEND, { companyId: row.companyId }) ? 'SEND' : null) : row.templateKey === 'auth.invitation' ? 'NEW_LINK' : null
   // It would fail again while one of its addresses is blocked: that comes first.
   return act && recipientsOf(row).some((address) => blocked.has(address.toLowerCase())) ? 'UNBLOCK' : act
@@ -303,6 +305,7 @@ export async function listDelivery(caller: CommandCaller, query: DeliveryQuery, 
         waitingFor: row.waitingFor,
         again,
         mayStop,
+        moved: again === 'SEND' && can(actor, THREADS_READ, { companyId: row.companyId }) ? (await movedOf(client, row)).map(({ from, to }) => ({ from, to })) : [],
         subject: (mayStop || again === 'SEND') && can(actor, THREADS_READ, { companyId: row.companyId }) ? row.subject : null,
         link,
         notifications: row.templateKey === 'notifications.digest' ? (carriedBy.get(row.id) ?? 0) : null,

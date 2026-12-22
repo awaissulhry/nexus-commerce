@@ -56,6 +56,6 @@ export async function makeSignInLink(auth: OfficeAuth, request: FastifyRequest, 
   if (outcome.replayed) return { userId, expiresAt, delivery: byHand ? ('link_given' as const) : ('already_sent' as const) }
   const link = auth.link('/reset-password', token.value)
   if (byHand) return { userId, expiresAt, delivery: 'link' as const, link }
-  const handed = await auth.deliver({ kind: 'password_reset', tenantId: context.tenantId, userId, to: target.email, link, expiresAt: new Date(expiresAt) }, request.log)
+  const handed = await auth.deliver({ kind: 'password_reset', tenantId: context.tenantId, userId, to: target.email, link, expiresAt: new Date(expiresAt), sentById: context.actorId }, request.log)
   return { userId, expiresAt, delivery: handed ? ('sent' as const) : ('not_sent' as const) }
 }

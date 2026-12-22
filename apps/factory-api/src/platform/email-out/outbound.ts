@@ -74,7 +74,7 @@ import { MAILBOX_ROW, settingsOf, type Mailbox } from './mailbox/account'
 import type { SentMail } from './port'
 import { endSilence, heldWords, holdOf, LAPSED_WORDS, recordStop, sayFull, tooManyAsked } from './mailbox/queue'
 import { saidOf } from './mailbox/said'
-import { isOldMail, notTrueAnyMore } from './mailbox/still-true'
+import { isOldMail, notTrueAnyMore, writtenForIn } from './mailbox/still-true'
 
 /**
  * Mail out on record threads (plan A1 §3.3 `email-out`, §3.7; features PLT-139, PLT-149, COL-024):
@@ -361,7 +361,7 @@ export async function sendEmail(tools: SendTools, input: ThreadMailInput): Promi
   if (problems.length > 0) throw new ValidationError('The mail is not valid.', problems)
   // B-TH-004: one recipient rule for every mail on a party's record (the thread's party is the record's).
   const sentOutside = await checkRecipientRule(tx, { recordParty: thread.partyId, to: recipients.to, cc: recipients.cc, bcc: recipients.bcc, sendOutside: input.sendOutside })
-  const contactIds = thread.partyId ? (await tx.partyContact.findMany({ where: { partyId: thread.partyId, status: 'ACTIVE', email: { in: allRecipients(recipients) } }, select: { id: true }, orderBy: { id: 'asc' } })).map((contact) => contact.id) : []
+  const writtenFor = await writtenForIn(tx, thread.partyId, recipients)
 
   const earlier = await tx.message.findMany({
     where: { threadId: thread.id, emailMessageId: { not: null } },
@@ -431,7 +431,7 @@ export async function sendEmail(tools: SendTools, input: ThreadMailInput): Promi
       status: 'QUEUED',
       ...(sendAfter ? { sendAfter: toUtcIso(sendAfter) } : {}), // B-TH-048
       // Whose addresses these are now: a mail that waits is asked again whether the person still has it (mailbox/still-true.ts).
-      ...(contactIds.length > 0 ? { contactIds } : {}),
+      ...(writtenFor.length > 0 ? { writtenFor } : {}),
       // B-TH-004: what the person's "Send outside this customer" let through, and whose each address is.
       ...(sentOutside.length > 0 ? { sentOutside: sentOutside.map((address) => ({ address: address.address, parties: address.parties })) } : {}),
     },
@@ -632,7 +632,7 @@ function mailboxOfMail(row: ClaimedOutbound): Mailbox | null {
 
 /** The mail stays in the queue until the mailbox may send it (mailbox/queue.ts lets it go). Inside a command. */
 async function wait(tools: CommandTools, row: ClaimedOutbound, waitingFor: EmailWaitReason): Promise<void> {
-  await tools.tx.emailOutbound.update({ where: { id: row.id }, data: { status: 'QUEUED', claimedUntil: null, waitingFor, waitingSince: row.waitingSince ?? tools.now }, select: { id: true } })
+  await tools.tx.emailOutbound.update({ where: { id: row.id }, data: { status: 'QUEUED', claimedUntil: null, waitingFor, waitingSince: row.waitingSince ?? tools.now, updatedAt: tools.now }, select: { id: true } })
   tools.audit({ action: 'email.waits', recordType: 'EmailOutbound', recordId: row.id, companyId: row.companyId, before: { status: row.status }, after: { status: 'QUEUED', waitingFor } })
   emitStatus(tools, row, 'QUEUED')
 }
@@ -699,7 +699,7 @@ export async function deliverWhenDue(runtime: EmailRuntime, caller: CommandCalle
     // The factory's own mailbox: paused, stopped, silent, or the day's mails used up. The mail waits; one that cannot did not go.
     const hold = mailbox && row.identity.status === 'ACTIVE' ? await holdOf(tools.tx, mailbox, row, tools.now) : null
     if (mailbox && hold) {
-      if (hold === 'DAILY_LIMIT') await sayFull(tools, mailbox)
+      if (hold === 'DAILY_LIMIT') await sayFull(tools, mailbox, row)
       if (isKept(row, options)) {
         await wait(tools, row, hold)
         return 'settled'
@@ -753,7 +753,7 @@ export async function deliverWhenDue(runtime: EmailRuntime, caller: CommandCalle
     // What the mailbox's mail service said (it no longer lets us in, the day is full), or that nobody answers: this mail waits, and so do
     // the others. Our own limits (too many mails in this minute) hold it back too, and say nothing about the mailbox.
     const said = unanswered ? 'NOT_SURE' : own && (error instanceof GatewayCallFailed || refused === 'circuit_open') ? saidOf(error) : null
-    const waitFor = !own ? null : isSignInProblem(said) ? 'SIGN_IN' : said === 'DAILY_LIMIT' ? 'DAILY_LIMIT' : refused === 'account_paused' ? 'PAUSED' : isNoAnswerProblem(said) || refused === 'rate_limited' || refused === 'gateway_unavailable' ? 'NO_ANSWER' : null
+    const waitFor = !own ? null : isSignInProblem(said) ? 'SIGN_IN' : said === 'DAILY_LIMIT' ? 'DAILY_LIMIT' : refused === 'account_paused' ? 'PAUSED' : said === 'NOT_NOW' ? 'NOT_NOW' : isNoAnswerProblem(said) || refused === 'rate_limited' || refused === 'gateway_unavailable' ? 'NO_ANSWER' : null
     failure = { message: error instanceof Error ? `${error.name}: ${error.message}` : String(error), retryable, problem: said, waitFor }
   }
   // The mail service took it: from here on it went, whatever happens to our own note of it.
@@ -764,7 +764,7 @@ export async function deliverWhenDue(runtime: EmailRuntime, caller: CommandCalle
     return outcome
   }
 
-  if (failure.problem && failure.waitFor) {
+  if (failure.problem && failure.waitFor && failure.waitFor !== 'NOT_NOW') {
     const { problem } = failure
     await run({ name: 'email.mailboxStopped', input: { accountId: row.identity.accountId, problem } }, async (tools) => {
       await recordStop(tools, row.identity.accountId, problem, row.identity.account.credentialsSecretId)
@@ -811,7 +811,7 @@ async function noteSent(run: <Result>(spec: CommandSpec, work: (tools: CommandTo
       await run({ name: 'email.recordSent', input: { outboundId: row.id } }, async (tools) => {
         const { count } = await tools.tx.emailOutbound.updateMany({
           where: { id: row.id, status: 'SENDING' },
-          data: { status: 'SENT', sesMessageId: sent.sesMessageId, sentAt: tools.now, claimedUntil: null, lastError: null },
+          data: { status: 'SENT', sesMessageId: sent.sesMessageId, sentAt: tools.now, claimedUntil: null, waitingSince: null, lastError: null },
         })
         tools.audit({ recordType: 'EmailOutbound', recordId: row.id, companyId: row.companyId, before: { status: 'SENDING' }, after: { status: count === 1 ? 'SENT' : 'unchanged' } })
         if (count === 1) emitStatus(tools, row, 'SENT')

@@ -79,7 +79,7 @@ export const looksLikeAppPassword = (typed: string): boolean => /^[a-z]{16}$/i.t
  *   wait      TOO_MANY_TRIES · DAILY_LIMIT
  *   road      NO_SUCH_SERVER · NOT_REACHED (the port is closed on the way, or nobody answers) · NOT_SAFE (its certificate is not
  *             good, or it does not encrypt: nothing was said to it)
- *   the mail  ADDRESS_REFUSED · TOO_BIG · MAIL_REFUSED · NOT_SURE (the whole mail was given and no answer came: it may have gone)
+ *   the mail  NOT_NOW (it does not take THIS mail now, by its own word "later": only this one waits) · ADDRESS_REFUSED · TOO_BIG · MAIL_REFUSED · NOT_SURE (the whole mail was given and no answer came: it may have gone)
  */
 export const MAILBOX_PROBLEMS = [
   'KEY_LOST',
@@ -92,6 +92,7 @@ export const MAILBOX_PROBLEMS = [
   'NO_SUCH_SERVER',
   'NOT_REACHED',
   'NOT_SAFE',
+  'NOT_NOW',
   'ADDRESS_REFUSED',
   'TOO_BIG',
   'MAIL_REFUSED',
@@ -110,7 +111,9 @@ export const isSignInProblem = (problem: string | null | undefined): boolean => 
 const NO_ANSWER: ReadonlySet<string> = new Set<MailboxProblem>(['TOO_MANY_TRIES', 'NOT_REACHED', 'NO_SUCH_SERVER', 'NOT_SAFE'])
 export const isNoAnswerProblem = (problem: string | null | undefined): boolean => NO_ANSWER.has(problem ?? '')
 /** The same mail may be tried again a little later, by itself. */
-export const isPassingProblem = (problem: string | null | undefined): boolean => NO_ANSWER.has(problem ?? '') && problem !== 'NOT_SAFE'
+export const isPassingProblem = (problem: string | null | undefined): boolean => problem === 'NOT_NOW' || (NO_ANSWER.has(problem ?? '') && problem !== 'NOT_SAFE')
+/** A mail its service would not take now is tried again after this long (a server that greets a stranger with "later" wants some minutes). */
+export const NOT_NOW_REST_MS = 15 * 60_000
 /** How long after a try without an answer nothing else is tried (every mail would wait for the same silence). */
 export const NO_ANSWER_REST_MS = 4 * 60_000
 /** From here on it is no hiccup: the bell rings, and every window says that no mail goes. */
@@ -132,7 +135,8 @@ export function mailboxProblemOf(answer: { readonly phase: SmtpPhase; readonly c
     if (code === 535 || code === 534 || code === 530) return 'WRONG_PASSWORD'
     return code >= 500 ? 'WRONG_PASSWORD' : 'TOO_MANY_TRIES'
   }
-  if (code === 421 || code === 450 || code === 451 || code === 454) return 'TOO_MANY_TRIES'
+  // "Later", before a mail was begun: the mailbox is not served now. About one address or one mail: only that one waits.
+  if (code === 421 || code === 450 || code === 451 || code === 454) return phase === 'greeting' ? 'TOO_MANY_TRIES' : 'NOT_NOW'
   if (code === 552 || enhanced === '5.3.4' || enhanced === '5.2.3') return 'TOO_BIG'
   if (phase === 'address') return code >= 500 || code === 452 ? 'ADDRESS_REFUSED' : 'OTHER'
   if (phase === 'mail') return code >= 500 ? 'MAIL_REFUSED' : 'OTHER'
@@ -169,9 +173,8 @@ export const MAX_WAIT_MS = 3 * DAY_WINDOW_MS
 
 /**
  * Who goes first: FIRST what somebody waits for at a door (invitations, one-off links); PUBLIC the same, asked for by anybody without a
- * login (a sign-in code, a forgotten password, a link that ran out): never the last mails of a day, so nobody outside can use them up;
- * NORMAL a mail a person wrote on a record, which can wait in the queue; LAST the app's own notices and lists, which also stand on the
- * screen.
+ * login (a sign-in code, a forgotten password, a link that ran out); NORMAL a mail a person wrote on a record, which can wait in the
+ * queue; LAST the app's own notices and lists, which also stand on the screen.
  */
 export const MAIL_TURNS = ['FIRST', 'PUBLIC', 'NORMAL', 'LAST'] as const
 export type MailTurn = (typeof MAIL_TURNS)[number]
@@ -179,26 +182,40 @@ export type MailTurn = (typeof MAIL_TURNS)[number]
 const PUBLIC_TEMPLATES = /^(auth\.portal_sign_in|auth\.password_reset|links\.files_renewed)$/
 /** At most so many of them to one address in 24 hours. */
 export const MAX_PUBLIC_A_DAY = 10
-export const isPublicMail = (templateKey: string): boolean => PUBLIC_TEMPLATES.test(templateKey)
+/** Asked for by somebody without a login; the same mail sent by a person of the office (`byOffice`) is not. */
+export const isPublicMail = (mail: { readonly templateKey: string; readonly byOffice: boolean }): boolean => !mail.byOffice && PUBLIC_TEMPLATES.test(mail.templateKey)
 const LAST_TEMPLATES = /^(notifications|portal|exports|insights|production|reports)\./
 
-export function mailTurnOf(mail: { readonly templateKey: string; readonly onThread: boolean }): MailTurn {
+export function mailTurnOf(mail: { readonly templateKey: string; readonly onThread: boolean; readonly byOffice?: boolean }): MailTurn {
   if (mail.onThread) return 'NORMAL'
-  if (isPublicMail(mail.templateKey)) return 'PUBLIC'
+  if (isPublicMail({ templateKey: mail.templateKey, byOffice: mail.byOffice ?? false })) return 'PUBLIC'
   return LAST_TEMPLATES.test(mail.templateKey) ? 'LAST' : 'FIRST'
 }
 
-/** The part of the day's mails each turn may use up to: the last ones are kept for the first. */
-const SHARE: Readonly<Record<Exclude<MailTurn, 'PUBLIC'>, number>> = { FIRST: 1, NORMAL: 0.85, LAST: 0.7 }
-/** The last mails of a day nobody without a login can use (at most half of a very small day). */
-export const KEPT_FROM_PUBLIC = 20
-export const turnLimit = (dailyLimit: number, turn: MailTurn): number => (turn === 'PUBLIC' ? dailyLimit - Math.min(KEPT_FROM_PUBLIC, Math.floor(dailyLimit / 2)) : Math.floor(dailyLimit * SHARE[turn]))
+/**
+ * How the mails of 24 hours are shared, so that no kind shuts out another. PUBLIC has a number of its own and is counted alone: whatever
+ * papers and notices went, a customer still gets a code, and strangers who ask again and again use up nothing else. The papers stop
+ * before that number and before the last ones of the day, which are for FIRST; notices stop earlier still.
+ *   a day of 100:  papers to 50, notices to 40, codes 30 of their own, and 20 left for invitations
+ *   a day of 500:  papers to 380, notices to 304, codes 100 of their own, and 20 left for invitations
+ */
+const publicShare = (dailyLimit: number): number => Math.min(100, Math.floor(dailyLimit * 0.3))
+const doorShare = (dailyLimit: number): number => Math.min(20, Math.floor(dailyLimit * 0.2))
+/** The mails a turn may use up to: of the whole day; for PUBLIC of its own. */
+export function turnLimit(dailyLimit: number, turn: MailTurn): number {
+  if (turn === 'FIRST') return dailyLimit
+  if (turn === 'PUBLIC') return publicShare(dailyLimit)
+  const papers = dailyLimit - publicShare(dailyLimit) - doorShare(dailyLimit)
+  return turn === 'NORMAL' ? papers : Math.floor(papers * 0.8)
+}
 
-/** May a mail to so many people go now, after `used` in the last 24 hours? */
-export function fitsToday(input: { readonly used: number; readonly dailyLimit: number; readonly recipients: number; readonly turn: MailTurn }): boolean {
-  const share = turnLimit(input.dailyLimit, input.turn)
+/** May a mail to so many people go now, after `used` (and of these `usedPublic` asked for without a login) in the last 24 hours? */
+export function fitsToday(input: { readonly used: number; readonly usedPublic: number; readonly dailyLimit: number; readonly recipients: number; readonly turn: MailTurn }): boolean {
+  const { used, usedPublic, dailyLimit, recipients, turn } = input
+  const share = turnLimit(dailyLimit, turn)
+  if (turn === 'PUBLIC') return usedPublic + recipients <= share && used + recipients <= dailyLimit
   // One mail to more people than its share would never go: it may take the whole day, when the day is free for it.
-  return input.used + input.recipients <= (input.recipients > share ? input.dailyLimit : share)
+  return used + recipients <= (recipients > share ? dailyLimit : share)
 }
 
 /** When enough of the last 24 hours' mails are old enough again for the next normal mail (null: now, or nobody knows). */
@@ -216,7 +233,7 @@ export function nextTurnAt(sent: readonly { readonly at: Date; readonly recipien
 // ---- why a mail waits, why it did not go --------------------------------------------------------------------------------------
 
 /** Why a queued mail does not go yet (EmailOutbound.waitingFor). */
-export const EMAIL_WAIT_REASONS = ['DAILY_LIMIT', 'PAUSED', 'SIGN_IN', 'NO_ANSWER'] as const
+export const EMAIL_WAIT_REASONS = ['DAILY_LIMIT', 'PAUSED', 'SIGN_IN', 'NO_ANSWER', 'NOT_NOW'] as const
 export type EmailWaitReason = (typeof EMAIL_WAIT_REASONS)[number]
 
 /**
@@ -226,6 +243,15 @@ export type EmailWaitReason = (typeof EMAIL_WAIT_REASONS)[number]
  */
 export const NOT_TRUE_ANY_MORE = ['CONTACT_GONE', 'ADDRESS_CHANGED', 'OTHER_CUSTOMER', 'NOT_DUE', 'OLD_PAPER', 'RECORD_OVER'] as const
 export type NotTrueAnyMore = (typeof NOT_TRUE_ANY_MORE)[number]
+/** Whom a mail was written for: a contact or a portal person, and where their address stands in it ("to/0"). Kept in its first audit row. */
+export interface WrittenFor {
+  readonly kind: 'CONTACT' | 'USER'
+  readonly id: string
+  readonly at: string
+}
+export const writtenForOf = (kept: unknown): readonly WrittenFor[] =>
+  (Array.isArray(kept) ? (kept as readonly Partial<WrittenFor>[]) : []).filter((row): row is WrittenFor => (row?.kind === 'CONTACT' || row?.kind === 'USER') && typeof row.id === 'string' && /^(to|cc|bcc)\/\d+$/.test(row.at ?? ''))
+
 /** `address|party` for each address outside the customer that an audit row says a person let through; an empty set for anything else. */
 export function knownAddressesOf(kept: unknown): ReadonlySet<string> {
   const rows = Array.isArray(kept) ? (kept as readonly { address?: unknown; parties?: unknown }[]) : []
@@ -273,7 +299,7 @@ export const MAIL_REFUSALS = {
   TOO_OLD: 'This mail is older than 30 days: write a new one.',
   NOT_WAITING: 'This mail does not wait any more: it went, or it did not go.',
   CONTACT_GONE: 'This person is no longer a contact of the customer: write to somebody else.',
-  ADDRESS_CHANGED: 'This person has another address now: write a new mail.',
+  ADDRESS_CHANGED: 'This person has another address now: look at both, then send it to the new one.',
   OTHER_CUSTOMER: 'This address belongs to another customer now.',
   NOT_DUE: 'Nothing is due any more, or not this amount: look at the invoices first.',
   OLD_PAPER: 'A newer version of this paper was made: send that one from its own page.',

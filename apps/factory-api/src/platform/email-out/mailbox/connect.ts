@@ -197,7 +197,7 @@ async function tryMailbox(runtime: EmailRuntime, caller: CommandCaller, accountI
   }
 }
 
-const EMPTY: Pick<MailboxSettings, 'connectedAt' | 'testedAt' | 'problem' | 'problemAt' | 'limitHitAt' | 'fullSaidAt' | 'silence'> = { connectedAt: null, testedAt: null, problem: null, problemAt: null, limitHitAt: null, fullSaidAt: null, silence: null }
+const EMPTY: Pick<MailboxSettings, 'connectedAt' | 'testedAt' | 'problem' | 'problemAt' | 'limitHitAt' | 'fullSaidAt' | 'codesSaidAt' | 'silence'> = { connectedAt: null, testedAt: null, problem: null, problemAt: null, limitHitAt: null, fullSaidAt: null, codesSaidAt: null, silence: null }
 
 /** POST /integrations/mailbox/connect. */
 export async function connectMailbox(runtime: EmailRuntime, secrets: SecretsService, caller: CommandCaller, body: ConnectBody, idempotencyKey?: string): Promise<TriedMailbox> {
@@ -346,7 +346,7 @@ export async function setDailyLimit(runtime: EmailRuntime, caller: CommandCaller
   if (body.dailyLimit > most) throw new ValidationError(`The mail service lets at most ${most} mails go in 24 hours.`, [{ path: 'body/dailyLimit', message: `At most ${most}.` }])
   await command(caller, { name: 'email.setMailboxLimit', idempotencyKey, input: { accountId: mailbox.id, ...body }, record: { type: 'IntegrationAccount', id: mailbox.id, expectedVersion: body.version } }, async (tools) => {
     const current = connected(await mailboxOf(tools.tx))
-    const settings = await writeSettings(tools.tx, current, { dailyLimit: body.dailyLimit, fullSaidAt: null })
+    const settings = await writeSettings(tools.tx, current, { dailyLimit: body.dailyLimit, fullSaidAt: null, codesSaidAt: null })
     const gone = await letWaitingGo(tools, { ...current, settings })
     tools.audit({ recordType: 'IntegrationAccount', recordId: current.id, before: { dailyLimit: current.settings.dailyLimit }, after: { dailyLimit: body.dailyLimit, gone } })
     return null

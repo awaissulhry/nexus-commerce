@@ -295,6 +295,11 @@
       "do": "Il suo certificato non è valido, quindi non gli abbiamo detto nulla. Riguarda il nome o chiedi al tuo fornitore.",
       "short": "il suo certificato non è valido"
     },
+    "NOT_NOW": {
+      "title": "{service} ora non prende l’email",
+      "do": "Ha detto “più tardi”. Aspetta un quarto d’ora, poi riprova.",
+      "short": "non ora, riprova più tardi"
+    },
     "ADDRESS_REFUSED": {
       "title": "{service} non accetta il tuo indirizzo",
       "do": "L’email di prova va all’indirizzo con cui accedi. Guardalo nel tuo profilo.",
@@ -339,6 +344,11 @@
     "body": "Non parte mai più. Puoi scriverne una nuova quando vuoi.",
     "go": "Non mandare"
   },
+  "moved": {
+    "title": "Mandarla al nuovo indirizzo?",
+    "line": "L’indirizzo è cambiato da {from} a {to}.",
+    "go": "Manda al nuovo"
+  },
   "said": {
     "paused": "La posta è in pausa. Nessuna email parte.",
     "goesOn": "La posta riparte.",
@@ -380,7 +390,9 @@
       "SIGN_IN_one": "1 email aspetta che tu ricolleghi. Dopo 3 giorni non parte.",
       "SIGN_IN_other": "{count} email aspettano che tu ricolleghi. Dopo 3 giorni non partono.",
       "NO_ANSWER_one": "1 email aspetta. L’app riprova ogni 5 minuti.",
-      "NO_ANSWER_other": "{count} email aspettano. L’app riprova ogni 5 minuti."
+      "NO_ANSWER_other": "{count} email aspettano. L’app riprova ogni 5 minuti.",
+      "NOT_NOW_one": "1 email aspetta: il servizio di posta ora non la prende. L’app riprova.",
+      "NOT_NOW_other": "{count} email aspettano: il servizio di posta ora non le prende. L’app riprova."
     },
     "answers": "Le risposte arrivano nella stessa casella",
     "answersLine": "Un cliente che risponde scrive a {address}. Leggila lì: l’app non la legge.",
@@ -418,6 +430,7 @@
     "when": "Quando",
     "again": "Manda di nuovo",
     "againAsk": "Manda di nuovo…",
+    "newAddress": "Manda al nuovo indirizzo…",
     "stop": "Non mandare…",
     "newLink": "Manda un nuovo link",
     "blocked": "Vai agli indirizzi bloccati",
@@ -435,7 +448,8 @@
       "DAILY_LIMIT": "Le email di oggi sono finite. Parte da sola.",
       "PAUSED": "La posta è in pausa.",
       "SIGN_IN": "La casella va ricollegata.",
-      "NO_ANSWER": "Il servizio di posta non risponde. L’app riprova."
+      "NO_ANSWER": "Il servizio di posta non risponde. L’app riprova.",
+      "NOT_NOW": "Il servizio di posta ora non prende questa email. L’app riprova."
     },
     "code": {
       "WRONG_PASSWORD": "Il servizio di posta non ha accettato la password.",
@@ -448,6 +462,7 @@
       "NO_SUCH_SERVER": "Il server di posta non è stato trovato.",
       "NOT_REACHED": "Il servizio di posta non ha risposto.",
       "NOT_SAFE": "Il server di posta non è sicuro.",
+      "NOT_NOW": "Il servizio di posta non ha preso questa email in quel momento.",
       "ADDRESS_REFUSED": "Il servizio di posta non ha accettato un indirizzo. Cerca una lettera sbagliata.",
       "TOO_BIG": "L’email è troppo grande. Manda i file con un link.",
       "MAIL_REFUSED": "Il servizio di posta non ha preso questa email.",
@@ -531,7 +546,7 @@
     "TOO_OLD": "Questa email ha più di 30 giorni. Scrivine una nuova.",
     "NOT_WAITING": "Questa email non aspetta più. Riguarda la lista.",
     "CONTACT_GONE": "Questa persona non è più un contatto del cliente. Scrivi a un’altra persona.",
-    "ADDRESS_CHANGED": "Questa persona ora ha un altro indirizzo. Scrivi una nuova email.",
+    "ADDRESS_CHANGED": "Questa persona ora ha un altro indirizzo. Riguarda la lista: li mostra tutti e due.",
     "OTHER_CUSTOMER": "Questo indirizzo ora è di un altro cliente. Non è partito nulla.",
     "NOT_DUE": "Intanto è stato pagato, o si deve meno. Guarda prima le fatture.",
     "OLD_PAPER": "È stata fatta una versione più nuova del documento. Manda quella dalla sua pagina.",

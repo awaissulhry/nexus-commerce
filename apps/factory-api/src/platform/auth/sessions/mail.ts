@@ -39,6 +39,8 @@ export type AuthMessage =
       readonly to: string
       readonly link: string
       readonly expiresAt: Date
+      /** The administrator who sends it ("New sign-in link"); left out: the person asked for it themselves, without a login. */
+      readonly sentById?: string
     }
 
 export interface AuthMailer {

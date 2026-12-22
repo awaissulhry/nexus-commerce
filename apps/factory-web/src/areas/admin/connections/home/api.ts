@@ -101,13 +101,13 @@ export const sendPaper = (api: ApiClient, paper: WaitedPaper): Promise<boolean> 
 
 // ---- the mails that did not go ------------------------------------------------------------------------------------------------------
 
-const notGoneMail = deliveryMailSchema.extend({ code: z.enum(EMAIL_FAILURE_CODES).nullable(), waitingFor: z.enum(EMAIL_WAIT_REASONS).nullable(), again: z.enum(['SEND', 'NEW_LINK', 'UNBLOCK']).nullable(), mayStop: z.boolean(), subject: z.string().nullable() })
+const notGoneMail = deliveryMailSchema.extend({ code: z.enum(EMAIL_FAILURE_CODES).nullable(), waitingFor: z.enum(EMAIL_WAIT_REASONS).nullable(), again: z.enum(['SEND', 'NEW_LINK', 'UNBLOCK']).nullable(), mayStop: z.boolean(), subject: z.string().nullable(), moved: z.array(z.object({ from: z.string(), to: z.string() })) })
 export type NotGoneMail = z.infer<typeof notGoneMail>
 const notGonePage = z.object({ mails: z.array(notGoneMail), nextBefore: z.string().nullable(), notGone: z.number(), blocked: z.number() })
 export type NotGonePage = z.infer<typeof notGonePage>
 
 export const readNotGone = (api: ApiClient, before: string | null = null): Promise<NotGonePage> => api.get('/email/delivery', { query: { notGone: 'true', before: before ?? undefined, limit: 30 }, schema: notGonePage })
-export const sendAgain = (api: ApiClient, mailId: string, twice: boolean) => api.post(`/email/delivery/${encodeURIComponent(mailId)}/again`, { body: twice ? { twice } : {}, schema: z.object({ id: z.string(), from: z.string() }), idempotencyKey: newIdempotencyKey() })
+export const sendAgain = (api: ApiClient, mailId: string, said: { readonly twice?: boolean; readonly newAddress?: boolean } = {}) => api.post(`/email/delivery/${encodeURIComponent(mailId)}/again`, { body: said, schema: z.object({ id: z.string(), from: z.string() }), idempotencyKey: newIdempotencyKey() })
 /** "Do not send": a mail that waits never leaves. */
 export const stopMail = (api: ApiClient, mailId: string) => api.post(`/email/delivery/${encodeURIComponent(mailId)}/stop`, { body: {}, schema: z.object({ id: z.string() }), idempotencyKey: newIdempotencyKey() })
 

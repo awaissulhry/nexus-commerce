@@ -295,6 +295,11 @@
       "do": "Its certificate is not good, so nothing was said to it. Look at the name, or ask your mail provider.",
       "short": "its certificate is not good"
     },
+    "NOT_NOW": {
+      "title": "{service} does not take the mail now",
+      "do": "It said “later”. Wait a quarter of an hour, then try again.",
+      "short": "not now, try later"
+    },
     "ADDRESS_REFUSED": {
       "title": "{service} does not take your own address",
       "do": "The test mail goes to the address you sign in with. Look at it in your profile.",
@@ -339,6 +344,11 @@
     "body": "It never leaves. You can write a new one at any time.",
     "go": "Do not send"
   },
+  "moved": {
+    "title": "Send it to the new address?",
+    "line": "The address changed from {from} to {to}.",
+    "go": "Send to the new one"
+  },
   "said": {
     "paused": "Mail is paused. No mail leaves.",
     "goesOn": "Mail goes again.",
@@ -380,7 +390,9 @@
       "SIGN_IN_one": "1 mail waits until you connect again. After 3 days it does not go.",
       "SIGN_IN_other": "{count} mails wait until you connect again. After 3 days they do not go.",
       "NO_ANSWER_one": "1 mail waits. The app tries again every 5 minutes.",
-      "NO_ANSWER_other": "{count} mails wait. The app tries again every 5 minutes."
+      "NO_ANSWER_other": "{count} mails wait. The app tries again every 5 minutes.",
+      "NOT_NOW_one": "1 mail waits: the mail service does not take it now. The app tries again.",
+      "NOT_NOW_other": "{count} mails wait: the mail service does not take them now. The app tries again."
     },
     "answers": "Answers come to the same mailbox",
     "answersLine": "A customer who answers writes to {address}. Read it there: the app does not read it.",
@@ -418,6 +430,7 @@
     "when": "When",
     "again": "Send again",
     "againAsk": "Send again…",
+    "newAddress": "Send to the new address…",
     "stop": "Do not send…",
     "newLink": "Send a new link",
     "blocked": "See blocked addresses",
@@ -435,7 +448,8 @@
       "DAILY_LIMIT": "Today’s mails are used up. It goes by itself.",
       "PAUSED": "Mail is paused.",
       "SIGN_IN": "The mailbox must be connected again.",
-      "NO_ANSWER": "The mail service does not answer. The app tries again."
+      "NO_ANSWER": "The mail service does not answer. The app tries again.",
+      "NOT_NOW": "The mail service does not take this mail now. The app tries again."
     },
     "code": {
       "WRONG_PASSWORD": "The mail service did not take the password.",
@@ -448,6 +462,7 @@
       "NO_SUCH_SERVER": "The mail server was not found.",
       "NOT_REACHED": "The mail service did not answer.",
       "NOT_SAFE": "The mail server is not safe.",
+      "NOT_NOW": "The mail service did not take this mail at that moment.",
       "ADDRESS_REFUSED": "The mail service did not take an address. Look for a wrong letter.",
       "TOO_BIG": "The mail is too big. Send the files as a link.",
       "MAIL_REFUSED": "The mail service did not take this mail.",
@@ -531,7 +546,7 @@
     "TOO_OLD": "This mail is older than 30 days. Write a new one.",
     "NOT_WAITING": "This mail does not wait any more. Look at the list again.",
     "CONTACT_GONE": "This person is no contact of the customer any more. Write to somebody else.",
-    "ADDRESS_CHANGED": "This person has another address now. Write a new mail.",
+    "ADDRESS_CHANGED": "This person has another address now. Look at the list again: it shows both.",
     "OTHER_CUSTOMER": "This address belongs to another customer now. Nothing was sent.",
     "NOT_DUE": "It was paid meanwhile, or less is due. Look at the invoices first.",
     "OLD_PAPER": "A newer version of the paper was made. Send that one from its own page.",

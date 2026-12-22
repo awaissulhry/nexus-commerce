@@ -34,8 +34,13 @@ CREATE TRIGGER "IntegrationAccount_mailbox_check" AFTER INSERT OR UPDATE ON "Int
 
 CREATE FUNCTION "factory_email_outbound_wait_check"() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
-  IF (NEW."waitingFor" IS NULL) <> (NEW."waitingSince" IS NULL) THEN
+  -- Since when it waits is kept from the first time until it went or did not go, so what waits again and again still ends after three days.
+  IF NEW."waitingFor" IS NOT NULL AND NEW."waitingSince" IS NULL THEN
     RAISE EXCEPTION 'email: mail % says why it waits and since when, or neither', NEW."id"
+      USING ERRCODE = 'check_violation';
+  END IF;
+  IF NEW."waitingSince" IS NOT NULL AND NEW."status" NOT IN ('QUEUED', 'SENDING') THEN
+    RAISE EXCEPTION 'email: only a mail that still can go has waited (mail % is %)', NEW."id", NEW."status"
       USING ERRCODE = 'check_violation';
   END IF;
   IF NEW."waitingFor" IS NOT NULL AND NEW."status" <> 'QUEUED' THEN
@@ -104,7 +109,7 @@ BEGIN
 
   -- Mailbox: a mail that never left (failed, no time it was sent, no id of the mail service) goes back into the queue when a person
   -- sends it again. It may then leave from the company's present address (the old mailbox may be gone): who it names as its
-  -- sender moves with it, and nothing else of what it says.
+  -- sender moves with it, and the address of a person who has another one now, and nothing else of what it says.
   IF OLD."status" = 'FAILED' AND NEW."status" = 'QUEUED' THEN
     IF OLD."sentAt" IS NOT NULL OR OLD."sesMessageId" IS NOT NULL THEN
       RAISE EXCEPTION 'email: mail % left before; it is not sent again as the same mail', OLD."id"
@@ -114,12 +119,18 @@ BEGIN
       RAISE EXCEPTION 'email: mail % carried what is kept nowhere (a link); it is not sent again as it was', OLD."id"
         USING ERRCODE = 'restrict_violation';
     END IF;
+    -- It may go to the address a person has now, never to more or fewer people.
+    IF (cardinality(NEW."to"), cardinality(NEW."cc"), cardinality(NEW."bcc")) IS DISTINCT FROM (cardinality(OLD."to"), cardinality(OLD."cc"), cardinality(OLD."bcc")) THEN
+      RAISE EXCEPTION 'email: mail % goes again to the same people, no more and no fewer', OLD."id"
+        USING ERRCODE = 'restrict_violation';
+    END IF;
     sent_again := true;
   END IF;
 
   IF (NEW."id", NEW."companyId", CASE WHEN sent_again THEN OLD."identityId" ELSE NEW."identityId" END, NEW."threadId", NEW."messageId", NEW."recordType", NEW."recordId",
       NEW."templateKey", NEW."locale", CASE WHEN sent_again THEN OLD."fromAddress" ELSE NEW."fromAddress" END,
-      CASE WHEN sent_again THEN OLD."fromName" ELSE NEW."fromName" END, NEW."to", NEW."cc", NEW."bcc", NEW."subject",
+      CASE WHEN sent_again THEN OLD."fromName" ELSE NEW."fromName" END, CASE WHEN sent_again THEN OLD."to" ELSE NEW."to" END,
+      CASE WHEN sent_again THEN OLD."cc" ELSE NEW."cc" END, CASE WHEN sent_again THEN OLD."bcc" ELSE NEW."bcc" END, NEW."subject",
       NEW."emailMessageId", NEW."inReplyTo", NEW."referenceIds", NEW."queuedAt", NEW."createdAt", NEW."createdById",
       NEW."sendAfter") -- B-TH-038
      IS DISTINCT FROM

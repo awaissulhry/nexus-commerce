@@ -273,7 +273,8 @@
       },
       "mailbox": {
         "stopped": "Da {title} non parte più nessuna email: ricollega la casella",
-        "full": "Le email di oggi da {title} sono finite: le nuove aspettano e partono da sole",
+        "full": "Le email di oggi da {title} sono finite: documenti e messaggi aspettano e partono da soli",
+        "codes": "Oggi sono stati chiesti troppi codici di accesso: da {title} non ne partono altri fino a domani. Dai un link a mano",
         "silent": "Da {title} ora non parte nessuna email: il servizio di posta non risponde. L’app riprova da sola",
         "connected": "{actor} ha collegato la casella {title}: ora le email partono da lì",
         "disconnected": "{actor} ha scollegato la casella {title}: da lì non parte più nessuna email",

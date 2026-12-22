@@ -21,6 +21,7 @@ import {
   OWN_MAILBOX_REPLY_DOMAIN,
   startLimitOf,
   turnLimit,
+  writtenForOf,
   type SmtpPhase,
 } from './mailbox'
 
@@ -69,7 +70,10 @@ describe('what the mail service said', () => {
     expect(answer('address', 550, '5.1.1', 'The email account that you tried to reach does not exist.')).toBe('ADDRESS_REFUSED')
     expect(answer('mail', 552, '5.3.4', 'Message size exceeds fixed limit')).toBe('TOO_BIG')
     expect(answer('mail', 550, '5.7.1', 'This message was blocked')).toBe('MAIL_REFUSED')
-    expect(answer('mail', 421, '4.7.0', 'Try again later')).toBe('TOO_MANY_TRIES')
+    // "Later": before a mail was begun nobody is served; about one address or one mail only that one waits.
+    expect(answer('greeting', 421, '4.7.0', 'Try again later')).toBe('TOO_MANY_TRIES')
+    for (const code of [421, 450, 451, 454]) expect([answer('address', code, null, 'Domain not found'), answer('mail', code, null)], String(code)).toEqual(['NOT_NOW', 'NOT_NOW'])
+    expect([isNoAnswerProblem('NOT_NOW'), isSignInProblem('NOT_NOW'), isPassingProblem('NOT_NOW')]).toEqual([false, false, true])
     expect(answer('greeting', 554, null)).toBe('OTHER')
     expect(['TOO_MANY_TRIES', 'NOT_REACHED', 'NO_SUCH_SERVER'].every(isPassingProblem)).toBe(true)
     // Nobody there, or nobody safe: mails wait, whatever the reason; never for a refused key or a refused mail.
@@ -88,17 +92,29 @@ describe('the mails of a day', () => {
     expect(mailTurnOf({ templateKey: 'thread.message', onThread: true })).toBe('NORMAL')
     expect(mailTurnOf({ templateKey: 'notifications.digest', onThread: false })).toBe('LAST')
     expect(mailTurnOf({ templateKey: 'portal.notification', onThread: false })).toBe('LAST')
-    expect([turnLimit(400, 'FIRST'), turnLimit(400, 'NORMAL'), turnLimit(400, 'LAST')]).toEqual([400, 340, 280])
-    const at = (used: number, turn: 'FIRST' | 'NORMAL' | 'LAST', recipients = 1) => fitsToday({ used, dailyLimit: 400, recipients, turn })
-    expect([at(279, 'LAST'), at(280, 'LAST'), at(339, 'NORMAL'), at(340, 'NORMAL'), at(399, 'FIRST'), at(400, 'FIRST')]).toEqual([true, false, true, false, true, false])
-    expect(at(335, 'NORMAL', 6)).toBe(false) // every person a mail goes to counts
+    expect(mailTurnOf({ templateKey: 'auth.password_reset', onThread: false, byOffice: true })).toBe('FIRST') // an administrator sent it
+    expect((['FIRST', 'NORMAL', 'LAST', 'PUBLIC'] as const).map((turn) => turnLimit(100, turn))).toEqual([100, 50, 40, 30])
+    expect((['FIRST', 'NORMAL', 'LAST', 'PUBLIC'] as const).map((turn) => turnLimit(500, turn))).toEqual([500, 380, 304, 100])
+    const at = (used: number, turn: 'FIRST' | 'NORMAL' | 'LAST', recipients = 1) => fitsToday({ used, usedPublic: 0, dailyLimit: 100, recipients, turn })
+    expect([at(39, 'LAST'), at(40, 'LAST'), at(49, 'NORMAL'), at(50, 'NORMAL'), at(99, 'FIRST'), at(100, 'FIRST')]).toEqual([true, false, true, false, true, false])
+    expect(at(45, 'NORMAL', 6)).toBe(false) // every person a mail goes to counts
   })
 
-  it('keeps the last twenty of a day from whoever asks without a login, and lets one mail to very many people have a free day', () => {
-    const at = (used: number, turn: 'FIRST' | 'PUBLIC', dailyLimit = 100) => fitsToday({ used, dailyLimit, recipients: 1, turn })
-    expect([at(79, 'PUBLIC'), at(80, 'PUBLIC'), at(80, 'FIRST'), at(9, 'PUBLIC', 20), at(10, 'PUBLIC', 20)]).toEqual([true, false, true, true, false])
-    const many = (used: number, recipients = 45) => fitsToday({ used, dailyLimit: 50, recipients, turn: 'NORMAL' })
+  it('counts what people without a login ask for alone: papers never shut a customer out, and strangers use up nothing else', () => {
+    const code = (used: number, usedPublic: number, dailyLimit = 100) => fitsToday({ used, usedPublic, dailyLimit, recipients: 1, turn: 'PUBLIC' })
+    expect(code(80, 0)).toBe(true) // 80 mails of any kind went: a customer still gets a code
+    expect([code(29, 29), code(30, 30), code(100, 0), code(5, 5, 20), code(6, 6, 20)]).toEqual([true, false, false, true, false])
+    // However many ask: with all papers of the day and all codes gone, twenty are left for invitations.
+    for (const limit of [20, 100, 500, 2_000]) expect(limit - turnLimit(limit, 'NORMAL') - turnLimit(limit, 'PUBLIC'), String(limit)).toBe(Math.min(20, limit / 5))
+    const many = (used: number, recipients = 45) => fitsToday({ used, usedPublic: 0, dailyLimit: 50, recipients, turn: 'NORMAL' })
     expect([many(0), many(5), many(6), many(0, 51)]).toEqual([true, true, false, false])
+  })
+
+  it('reads whom a mail was written for, and nothing it does not know', () => {
+    const kept = [{ kind: 'CONTACT', id: 'c1', at: 'to/0' }, { kind: 'USER', id: 'u1', at: 'bcc/12' }]
+    expect(writtenForOf(kept)).toEqual(kept)
+    expect(writtenForOf([null, { kind: 'CONTACT', id: 1, at: 'to/0' }, { kind: 'X', id: 'c', at: 'to/0' }, { kind: 'USER', id: 'c', at: 'subject' }])).toEqual([])
+    expect(writtenForOf(undefined)).toEqual([])
   })
 
   it('reads whose address a person let through when the mail was written', () => {
@@ -118,7 +134,7 @@ describe('the mails of a day', () => {
     const now = new Date('2026-12-22T12:00:00.000Z')
     const hoursAgo = (hours: number) => new Date(now.getTime() - hours * 3_600_000)
     expect(nextTurnAt([{ at: hoursAgo(3), recipients: 5 }], 20, now)).toBeNull()
-    const full = [{ at: hoursAgo(2), recipients: 10 }, { at: hoursAgo(20), recipients: 7 }]
+    const full = [{ at: hoursAgo(2), recipients: 9 }, { at: hoursAgo(20), recipients: 7 }]
     expect(nextTurnAt(full, 20, now)).toEqual(new Date(now.getTime() + 4 * 3_600_000))
   })
 })

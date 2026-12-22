@@ -76,7 +76,7 @@ export function NotSentList({ model, actions }: { readonly model: NotSentModel; 
                   </Button>
                 ) : mail.again === 'SEND' ? (
                   <Button size="sm" disabled={model.busy === mail.id} onClick={() => actions?.onAgain?.(mail)}>
-                    {t(mayArriveTwice(mail) ? 'notSent.againAsk' : 'notSent.again')}
+                    {t(mail.moved.length > 0 ? 'notSent.newAddress' : mayArriveTwice(mail) ? 'notSent.againAsk' : 'notSent.again')}
                   </Button>
                 ) : mail.again === 'NEW_LINK' ? (
                   <Button size="sm" disabled={model.busy === mail.id} onClick={() => actions?.onNewLink?.(mail)}>
@@ -107,6 +107,23 @@ export function TwiceWindow({ mail, busy, onGo, onClose }: { readonly mail: NotG
   return (
     <WindowShell open onClose={() => onClose?.()} title={t('twice.title')} subtitle={mail.to.join(', ')} act={{ words: t('twice.go'), busy, onAct: () => onGo?.() }}>
       <p>{t('twice.body')}</p>
+    </WindowShell>
+  )
+}
+
+/** Somebody has another address now: the person sees both, and the mail goes to the new one. It never goes to the old one. */
+export function MovedWindow({ mail, busy, onGo, onClose }: { readonly mail: NotGoneMail; readonly busy: boolean; readonly onGo?: () => void; readonly onClose?: () => void }) {
+  const t = useT(NS)
+  return (
+    <WindowShell open onClose={() => onClose?.()} title={t('moved.title')} subtitle={mail.subject ?? undefined} act={{ words: t('moved.go'), busy, onAct: () => onGo?.() }}>
+      <div className="fw-cnx-window">
+        <ul className="fw-cnx-list">
+          {mail.moved.map((entry) => (
+            <li key={entry.from}>{t('moved.line', { from: entry.from, to: entry.to })}</li>
+          ))}
+        </ul>
+        {mayArriveTwice(mail) && <p>{t('twice.body')}</p>}
+      </div>
     </WindowShell>
   )
 }

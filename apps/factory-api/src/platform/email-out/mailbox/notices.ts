@@ -16,7 +16,7 @@ import { mailboxOf } from './account'
  */
 
 const changed = emailEvents.find((event) => event.type === 'email.mailbox_changed')!
-const KEYS = { STOPPED: 'notifications.mailbox.stopped', NO_ANSWER: 'notifications.mailbox.silent', LIMIT: 'notifications.mailbox.full' } as const
+const KEYS = { STOPPED: 'notifications.mailbox.stopped', NO_ANSWER: 'notifications.mailbox.silent', LIMIT: 'notifications.mailbox.full', CODES: 'notifications.mailbox.codes' } as const
 const DONE_BY = { CONNECTED: 'notifications.mailbox.connected', PAUSED: 'notifications.mailbox.paused', DISCONNECTED: 'notifications.mailbox.disconnected' } as const
 type Payload = { readonly accountId: string; readonly change: string; readonly byId?: string | undefined }
 const keyOf = (change: string, byId: string | undefined) => (change in KEYS ? KEYS[change as keyof typeof KEYS] : byId && change in DONE_BY ? DONE_BY[change as keyof typeof DONE_BY] : null)
