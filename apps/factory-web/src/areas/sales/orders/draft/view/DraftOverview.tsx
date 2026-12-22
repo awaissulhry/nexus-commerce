@@ -105,7 +105,7 @@ export interface DraftOverviewProps {
    * owr-s1-r5-3 (no-stops row 5; P rec.js:505-506, :510): the design rows' doors — "Send the design for approval" (held in words: no
    * picture, a send running; null: not this reader's) and the open request a design waits on ("Decide for <customer>…"); absent: none.
    */
-  readonly designDoors?: { readonly send: { readonly held: string | null; readonly onSend: () => void } | null; readonly waitingId: string | null }
+  readonly designDoors?: { readonly send: { readonly held: string | null; readonly onSend: () => void; readonly toOffice?: boolean } | null; readonly waitingId: string | null }
   /**
    * owr-buildc-f6 (row 20; prototype rec.js:112 `money ? … 'Agreed prices ' + S.priceYear`): this reader reads prices (money.price AND
    * pricelists.view — the confirmed page's rule, LinkedCard): Linked records' "Agreed prices <year> ›" (Finance's Agreed prices page).
