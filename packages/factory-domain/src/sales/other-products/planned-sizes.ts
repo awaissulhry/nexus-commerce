@@ -79,10 +79,9 @@ export function plannedOnScale(sent: PlannedLine, facts: SizeFacts | undefined, 
   const { line } = picked
   // Made to measure: its base sizes stay as they were said, no size of the product is asked.
   if (line.madeToMeasure) return { line, warnings: [], notNamed: [], questions: [] }
-  const kept = [...new Set(picked.words)].join(', ')
-  const keeps = (own: string | null): string | null => [kept, own].filter((part) => part !== null && part !== '').join(', ') || null
   const made = sizesOnLine(line.sizes, facts, line.pieces !== undefined)
-  const words = keeps(made.words)
+  // A picked size changes what is made, never what was asked: the words stay as the customer said them, each size with its pieces.
+  const words = picked.words.length > 0 ? sizesOnLine(sent.sizes, facts, sent.pieces !== undefined).words : made.words
   if (made.words === null) return { line: { ...line, sizes: made.sizes, ...(words === null ? {} : { note: noteWithSizeAsked(line.note, words), ...(as === 'ORDER' ? { sizeText: words } : {}) }) }, warnings: [], notNamed: [], questions: [] }
   const name = `Line ${line.requestSeq}`
   return {

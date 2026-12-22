@@ -180,22 +180,19 @@ describe('owr-s2-27 step 4: the Files tab as the design — its answer line, its
 })
 
 // ---- step 5: the Confirm window (S2-16 / M-2; prototype office.js:146-152) -----------------------------------------------------------------
-describe('owr-s2-27 step 5: the Confirm window as the design — the promise note and the open details', () => {
-  it('the note: its first sentence bold, then "…on the order: Production › “Change the promise…”." (no "tab"), a plain box', () => {
+describe('owr-s2-27 step 5: the Confirm window — the day we promise and the open details', () => {
+  it('the day is filled in, and the line under it says where it comes from; the foot says it can be taken back', () => {
     const f = flowWordsFor('en', 'office')
-    expect(f('owr.confirm.promiseNoteHead')).toBe('You promise this day. The customer sees it.')
-    expect(f('owr.confirm.promiseNote')).toBe('Change it here now, or later on the order: Production › “Change the promise…”.')
-    for (const locale of LOCALES) for (const key of ['owr.confirm.promiseNoteHead', 'owr.confirm.promiseNote']) expect(CATALOGUE[locale][ORDER_FLOW_NS]?.[key], `${locale} ${key}`).toBeTruthy()
-    expect(String(CATALOGUE.it[ORDER_FLOW_NS]?.['owr.confirm.promiseNote'])).not.toContain('scheda')
+    expect(f('cf.usual', { days: 28, count: 5 })).toContain('28')
+    expect(f('cf.backLater')).toContain('Take back')
+    for (const locale of LOCALES) for (const key of ['cf.usual', 'cf.usualCustomer', 'cf.backLater']) expect(CATALOGUE[locale][ORDER_FLOW_NS]?.[key], `${locale} ${key}`).toBeTruthy()
     const view = read('../draft/view/ConfirmOrderWindowView.tsx')
-    expect(view).toContain('<Banner className="fw-od-promise" tone="info"')
-    // owr-s2-30 (look round 5, the pin moved): no rule at all — the 1 px border all round is transparent (prototype base.css:203).
-    expect(read('../../../../lib/order-draft/order-draft.css')).toContain('.fw-od-dialog .fw-od-promise.nds-banner {\n  border-width: 1px;\n  border-color: transparent;\n}')
+    expect(view).toContain('usual={confirm.look?.usualDay ?? null}')
+    expect(view).toContain("more={<span className=\"fw-cf-back\">{f('cf.backLater')}</span>}")
   })
-  it('an open detail is one semibold line (the name and what is open)', () => {
-    const view = read('../draft/view/ConfirmOrderWindowView.tsx')
-    // owr-s2-ov2a (pin moved): the same line, whatever its indentation (the window's body is wrapped once more).
-    expect(view).toMatch(/<strong>\s*\{entry\.label\}\s*\{entry\.what \? `: \$\{entry\.what\}` : ''\}\s*<\/strong>/)
+  it('what is still open of the order stops nothing: one note, each with its name and what is open', () => {
+    expect(read('../draft/view/ConfirmOrderWindowView.tsx')).toContain("stillOpen: stillOpen.map((entry) => `${entry.label}${entry.what ? `: ${entry.what}` : ''}`)")
+    expect(read('../draft/view/ConfirmQuestions.tsx')).toContain("title={f('cf.stillOpen.title', { count: stillOpen.length })}")
   })
 })
 

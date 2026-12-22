@@ -1,4 +1,5 @@
 import { STANDING_PRINT } from '../../production/print-start/store'
+import { waitsOfOrders } from '../orders-depth/approval'
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { FILES_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { ValidationError } from '@nexus/factory-domain/core/errors'
@@ -320,6 +321,8 @@ async function rowsOf(client: Reader, context: OfficeContext, actor: Actor, own:
     for (const [id, bar] of bars) requestDepartments.set(id, bar)
   }
   const lastChanges = await lastChangesOf(client, page)
+  const yesWaits = await waitsOfOrders(client, orderRows.filter((row) => row.status === 'PENDING_APPROVAL').map((row) => row.id))
+  const yesIsOurs = new Set([...yesWaits].flatMap(([id, reasons]) => (reasons.length === 1 && reasons[0] === 'NO_REQUEST' ? [id] : [])))
   // s3-after-print (N11): the printed orders whose files the customer changed since, not seen yet — one rule with the order page's notice.
   const filesChanged = await filesChangedAfterPrintIn(client, orderRows.filter((row) => orderFacts.of.get(row.id)?.printed), actor)
   // owr-s2-40 (D3 a): the front + back pairs' files of the page's lines (./sheet-pairs.ts: its walls), read here; addressed after the read.
@@ -367,7 +370,8 @@ async function rowsOf(client: Reader, context: OfficeContext, actor: Actor, own:
           late: (late ?? 0) > 0,
           label: facts.label,
           // N16: the next real act follows the facts' life, never a hand step's.
-          next: (facts.factsLife ?? facts.life) === 'CONFIRMED' && !facts.printed ? 'PRINT' : orderFacts.printAgain.has(row.id) ? 'PRINT_AGAIN' : (facts.factsLife ?? facts.life) === 'READY_TO_SHIP' ? 'SHIP' : null,
+          // An order whose confirm was taken back waits for our yes: "Confirm" is its next act, unless somebody else has to say yes first.
+          next: mayManage && yesIsOurs.has(row.id) ? 'CONFIRM' : (facts.factsLife ?? facts.life) === 'CONFIRMED' && !facts.printed ? 'PRINT' : orderFacts.printAgain.has(row.id) ? 'PRINT_AGAIN' : (facts.factsLife ?? facts.life) === 'READY_TO_SHIP' ? 'SHIP' : null,
           paymentNotices: 0, // next round A3: the waits' own PAYMENT_NOTICE rows, set from the page's waits in orderSheet
           fileChangedAfterPrint: filesChanged.has(row.id), // s3-after-print (N11)
         },

@@ -295,7 +295,7 @@ describe('the start of the work taken back', () => {
     await printOrder(id)
     const [basket] = await basketsOf(id)
     const [row] = await admin<{ siteId: string; workOrderId: string }>(`SELECT "siteId", "workOrderId" FROM "Bundle" WHERE id = $1`, [basket!.id])
-    await force(`INSERT INTO "BasketMove" SELECT * FROM jsonb_populate_record(NULL::"BasketMove", jsonb_build_object('id', $1::uuid, 'tenantId', $2::uuid, 'siteId', $3::uuid, 'workOrderId', $4::uuid, 'bundleId', $5::uuid, 'serverTime', now(), 'deviceTime', now()))`, [newId(), A.tenant, row!.siteId, row!.workOrderId, basket!.id])
+    await force(`INSERT INTO "BasketMove" SELECT * FROM jsonb_populate_record(NULL::"BasketMove", jsonb_build_object('id', $1::uuid, 'tenantId', $2::uuid, 'siteId', $3::uuid, 'workOrderId', $4::uuid, 'bundleId', $5::uuid, 'kind', 'FORWARD', 'groupId', $1::uuid, 'serverTime', now(), 'deviceTime', now()))`, [newId(), A.tenant, row!.siteId, row!.workOrderId, basket!.id])
     for (const url of [`${printUrl(id)}/print-start/take-back`, `${orderUrl(id)}/confirm/take-back`]) {
       const stopped = await refused('sales', 'POST', url, {}, 409)
       expect(paths(stopped)).toContain(`stands/Bundle/${basket!.id}`)

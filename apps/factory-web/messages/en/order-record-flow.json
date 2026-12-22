@@ -766,10 +766,6 @@
         "beforeShipAbout": "Due before it ships · about {date}"
       }
     },
-    "confirm": {
-      "promiseNoteHead": "You promise this day. The customer sees it.",
-      "promiseNote": "Change it here now, or later on the order: Production › “Change the promise…”."
-    },
     "band": {
       "draft": "Draft order",
       "people": "The people of this order",

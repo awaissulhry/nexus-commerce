@@ -261,6 +261,16 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
   const os = useT('order-shipments')
   const noticeSay = (words: NoticeWords): string => (words.ns === 'order-shipments' ? os(words.key, words.params) : t(words.key, words.params))
   const createDoor = createShipmentDoor(order, model.can, model.prefix, !!actions?.onCreateShipment) // F-OP-121
+  // `?confirm=1` (the sheet's Confirm chip): the window opens once, and the address drops it, so a reload or Back never opens it again.
+  const confirmAsked = new URLSearchParams(search).get('confirm') !== null
+  const confirmHere = step.kind === 'confirmAgain'
+  useEffect(() => {
+    if (!confirmAsked) return
+    if (confirmHere) setConfirmOpen(true)
+    const address = new URL(window.location.href)
+    address.searchParams.delete('confirm')
+    window.history.replaceState(null, '', address)
+  }, [confirmAsked, confirmHere])
   const stepHeld = step.held ? t(step.held.key, step.held.params?.date ? { ...step.held.params, date: formatDate(dayInstant(String(step.held.params.date)), { locale }) } : step.held.params) : model.busy ? t('held.busy') : null
   // ---- F-OP-102 (10-order-page §2.1): the primary by state, in place — Make work orders… opens its dialog here (F-OP-112); while the
   // order waits for a yes, the approver confirms it here (F-OP-101), anyone else asks for it or takes their request back (the depth's

@@ -484,7 +484,8 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
           return
         case 'confirm':
           // L3: Confirm lives on today's office page of a draft or sent order; `confirm=1` asks it to open the Confirm window.
-          router.push(row.kind === 'REQUEST' ? `${pageOf(prefix, row)}&confirm=1` : pageOf(prefix, row))
+          // An order that waits for our yes again: its own page, the same window.
+          router.push(row.kind === 'REQUEST' ? `${pageOf(prefix, row)}&confirm=1` : `${pageOf(prefix, row)}?confirm=1`)
           return
         case 'deleteDraft':
           if (row.kind === 'REQUEST' && row.life === 'DRAFT' && row.may.deleteDraft) setShown({ kind: 'delete', rows: [row] })

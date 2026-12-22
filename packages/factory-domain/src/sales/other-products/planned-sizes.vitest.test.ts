@@ -91,7 +91,12 @@ describe('a size in words that names none is picked by the office, never guessed
   })
   it('"comes later": the pieces stay, that size follows; a size already known stays', () => {
     const made = plannedOnScale(plan([{ size: '52', quantity: 1 }, { size: 'M', quantity: 2 }]), FACTS, 'ORDER', [{ lineId: 'line-1', words: 'M', pick: 'LATER' }])
-    expect(made).toMatchObject({ line: { sizes: [{ size: '52', quantity: 1 }], pieces: 3, sizeText: 'M' }, questions: [] })
+    expect(made).toMatchObject({ line: { sizes: [{ size: '52', quantity: 1 }], pieces: 3, sizeText: '52 × 1, M × 2' }, questions: [] })
+  })
+  it('one of several sizes is picked: the words stay as they were asked, each with its pieces', () => {
+    const made = plannedOnScale(plan([{ size: '50', quantity: 1 }, { size: '54 long', quantity: 1 }, { size: 'as the sample', quantity: 1 }]), FACTS, 'ORDER', [{ lineId: 'line-1', words: 'as the sample', pick: { size: '50' } }])
+    expect(made).toMatchObject({ line: { sizes: [{ size: '50', quantity: 2 }, { size: '54', quantity: 1 }], sizeText: '50 × 1, 54 long × 1, as the sample × 1' }, questions: [] })
+    expect(made.line.note).toContain('Size asked: 50 × 1, 54 long × 1, as the sample × 1')
   })
   it('made to measure: the line asks no size of the product, its base size stays as it was said', () => {
     expect(plannedOnScale(M, FACTS, 'ORDER', [{ lineId: 'line-1', words: 'M', pick: 'MADE_TO_MEASURE' }])).toMatchObject({ line: { madeToMeasure: true, sizes: [{ size: 'M', quantity: 2 }] }, questions: [], notNamed: [] })

@@ -87,9 +87,9 @@ const CLOSE_STATUSES: readonly OrderStatus[] = Object.freeze(['SHIPPED', 'DELIVE
  */
 // cw fx5 (walk W-21; S9): Confirm or refuse… is a decision — drawn only for a reader who may decide a yes (`decide`: approvals.decide,
 // the host says it; absent: as before). A reader without it keeps the read-only doors of the row (its chips).
-export function rowStepsOf(row: Pick<OrderRow, 'status'>, can: Pick<OrderAbilities, 'manage' | 'close' | 'makeWorkOrders'>, decide = true): RowStep[] {
+export function rowStepsOf(row: Pick<OrderRow, 'status'> & Partial<Pick<OrderRow, 'waits'>>, can: Pick<OrderAbilities, 'manage' | 'close' | 'makeWorkOrders'>, decide = true): RowStep[] {
   const steps: RowStep[] = []
-  if (row.status === 'PENDING_APPROVAL' && decide) steps.push({ command: 'confirm', held: null })
+  if (row.status === 'PENDING_APPROVAL' && (decide || (can.manage && yesIsOurs(row)))) steps.push({ command: 'confirm', held: null })
   if (row.status === 'CONFIRMED' && can.makeWorkOrders) steps.push({ command: 'make', held: null })
   if (row.status === 'IN_PRODUCTION' && can.manage) steps.push({ command: 'ready', held: null })
   if (CLOSE_STATUSES.includes(row.status) && (can.manage || can.close)) steps.push({ command: 'close', held: null })
@@ -198,6 +198,8 @@ export interface OrderCommandActions {
   readonly onRetry?: () => void
   readonly onReady?: (reason: string) => void
   readonly onCloseOrder?: (reason: string | null) => void
+  /** The order was confirmed in the Confirm window, which said so itself (its message has the Undo): the row is read again. */
+  readonly onConfirmedHere?: (order: { readonly id: string; readonly number: string }) => void
   readonly onCancel?: (reason: string, typed: string, extraOutcome?: ExtraOutcome | null) => void
   /** owr-s2-a40a44 (BLOCKS A44): the window's act — the same cancel with the reason; and its Cancel (back to the dialog). */
   readonly onCancelAnyway?: (override: OverrideInput) => void
@@ -256,6 +258,9 @@ export function manyHeld(command: ManyCommand, rows: readonly (Pick<OrderRow, 's
 // says only why it waits (CREDIT_HOLD, MEASUREMENTS: SEED-SO-W39-01 said "Waits for credit" and the window still opened on "Runs on
 // 0"). The bulk Confirm decides an ASKED yes and nothing else; a row that gives no reason at all never holds.
 export const noYesAsked = (row: Partial<Pick<OrderRow, 'waits'>>): boolean => Array.isArray(row.waits) && row.waits.length > 0 && !row.waits.includes('REQUEST_PENDING')
+
+/** The order waits for our own yes and for nobody else's (its confirm was taken back): who confirms orders says it, in the Confirm window. */
+export const yesIsOurs = (row: Partial<Pick<OrderRow, 'waits'>>): boolean => row.waits?.length === 1 && row.waits[0] === 'NO_REQUEST'
 
 /** The bar's button words: "Mark {count} ready…" (orders-sheet `bulk.<command>`). */
 export const manyLabel = (command: ManyCommand, count: number): Words => sheet(`bulk.${command}`, { count })

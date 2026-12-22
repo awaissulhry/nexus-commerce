@@ -36,6 +36,7 @@ export function DoItAnywayWindow({ open, onClose, warnings, act, reason: known =
   const t = useWindowWords()
   const locale = useLocale()
   const [reason, setReason] = useState(known)
+  // The person's own ticks. A stop whose reason the page knows starts with its yes (one press goes on, as when the words stood in the box).
   const [ticks, setTicks] = useState<StopTicks>({})
   useEffect(() => {
     if (!open) return
@@ -43,7 +44,9 @@ export function DoItAnywayWindow({ open, onClose, warnings, act, reason: known =
     setTicks({})
   }, [open, known])
   const stops = stopsOf(warnings, locale)
-  const held = anywayHeld(stops, reason, ticks)
+  const knownYes: StopTicks = known === '' ? {} : Object.fromEntries(stops.filter((stop) => !needsWords(stop)).map((stop) => [stop.code, true]))
+  const said: StopTicks = { ...knownYes, ...ticks }
+  const held = anywayHeld(stops, reason, said)
   return (
     <WindowShell
       open={open}
@@ -55,7 +58,7 @@ export function DoItAnywayWindow({ open, onClose, warnings, act, reason: known =
     >
       <p className="fw-stop-lead">{t('override.lead')}</p>
       {stops.map((stop) => {
-        const checked = stopSaid(stop, stops, reason, ticks)
+        const checked = stopSaid(stop, stops, reason, said)
         return (
           <StopAnswer
             key={stop.code}

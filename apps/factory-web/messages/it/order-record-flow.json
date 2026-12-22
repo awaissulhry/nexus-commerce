@@ -766,10 +766,6 @@
         "beforeShipAbout": "Da pagare prima della spedizione · verso il {date}"
       }
     },
-    "confirm": {
-      "promiseNoteHead": "Prometti questo giorno. Il cliente lo vede.",
-      "promiseNote": "Cambialo qui ora, o più tardi sull’ordine: Produzione › “Cambia la promessa…”."
-    },
     "band": {
       "draft": "Bozza d’ordine",
       "people": "Le persone di questo ordine",

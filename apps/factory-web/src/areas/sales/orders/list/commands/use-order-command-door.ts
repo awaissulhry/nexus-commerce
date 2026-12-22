@@ -36,7 +36,7 @@ export function useOrderCommandDoor(
     readonly can: OrderAbilities
     readonly prefix: string
     /** A command went: the order as it answered (null: the yes — the host reads the row again), and what to say. */
-    readonly onDone: (done: { readonly id: string; readonly number: string; readonly command: WindowCommand | 'refuse'; readonly order: Order | null }) => void
+    readonly onDone: (done: { readonly id: string; readonly number: string; readonly command: WindowCommand | 'refuse'; readonly order: Order | null; /** The window said it itself: no second message. */ readonly quiet?: boolean }) => void
   },
 ): { model: OrderCommandModel | null; open: (row: { readonly id: string; readonly number: string }, command: WindowCommand, answer?: CancelAnswer) => void; actions: OrderCommandActions } {
   const [model, setModel] = useState<OrderCommandModel | null>(null)
@@ -130,6 +130,7 @@ export function useOrderCommandDoor(
       const now = current.current
       if (now) readCheck(turn.current, now.target.id)
     },
+    onConfirmedHere: ({ id, number }) => onDone.current({ id, number, command: 'confirm', order: null, quiet: true }),
     onReady: (reason) => void write((order) => markReady(api, order.id, { version: order.version, reason }), 'ready'),
     onCloseOrder: (reason) => void write((order) => closeOrder(api, order.id, { version: order.version, ...(reason ? { reason } : {}) }), 'close'),
     onCancel: (reason, typed, extraOutcome) => {

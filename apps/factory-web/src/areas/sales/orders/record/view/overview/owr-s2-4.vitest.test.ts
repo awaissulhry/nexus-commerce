@@ -85,20 +85,18 @@ describe('owr-s2-4 step 2 (O9): the six facts first, today\'s rows under "More f
     expect(orderPiecesOf({ lines: [line(1, { quantity: 17, closedShort: closed })] })).toBe(13)
     expect(orderPiecesOf({ lines: [line(1, { quantity: 17, closedShort: closed })] })).toBe(piecesToMake({ lines: [line(1, { quantity: 17, closedShort: closed })] }))
   })
-  it('the card: Order · Customer · Pieces · Material · Delivery · On the floor (the design\'s two columns), then ONE More facts fold with today\'s rows', () => {
+  it('the card: Customer · Their number · Goes to · Made from, then ONE fold with the other facts, today\'s rows, the links and the custom fields', () => {
     const card = read('./FactsCard.tsx')
     const flow = card.slice(card.indexOf('if (model.flow) {'))
-    // owr-s2-16 (pin moved): On the floor is the sixth fact of the design's kv grid (its door is the head's Restrict on the floor).
-    // owr-s2-37a step 3 (pin moved, look round 6 S2-12): the kv grid two by two at every width (fw-flow-kv2).
-    const order = ['<dl className="fw-flow-kv fw-flow-kv2">', "f('owr.facts.order')", "f('owr.facts.customer')", "f('lm.facts.pieces')", "f('owr.facts.material')", "f('owr.facts.delivery')", "f('floor.label')", "<Disclosure className=\"fw-flow-morefacts\" summary={f('owr.facts.more')}>"].map((part) => flow.indexOf(part))
+    // The four facts everybody looks for stand open; the rest, the links and the custom fields are under the one fold.
+    const order = ['<dl className="fw-flow-kv fw-flow-kv2">', "f('owr.facts.customer')", "f('tb.facts.theirNumber')", "f('tb.facts.goesTo')", "f('tb.facts.madeFrom')", "<Disclosure className=\"fw-flow-morefacts\" summary={f('tb.facts.more')}>", "f('lm.facts.pieces')", "f('owr.facts.material')", "f('owr.facts.delivery')", "f('floor.label')", '{today}', '{links}', '{customFields}'].map((part) => flow.indexOf(part))
     expect(order.every((at) => at > -1)).toBe(true)
     expect([...order].sort((a, b) => a - b)).toEqual(order)
-    expect(flow).toContain('{today}')
     // the Incoterm and the payment terms stay readable (legal documents print them): inside today's rows
     const today = card.slice(card.indexOf('const today = ('), card.indexOf('if (model.flow) {'))
     expect(today).toContain("label={q('terms.incoterm')}")
     expect(today).toContain("label={t('facts.payment')}")
-    for (const key of ['owr.facts.order', 'owr.facts.customer', 'owr.facts.material', 'owr.facts.delivery', 'owr.facts.more', 'owr.facts.way.WAREHOUSE', 'owr.facts.way.TOGETHER', 'owr.facts.way.ALONE', 'owr.facts.way.NONE']) has(key)
+    for (const key of ['owr.facts.customer', 'owr.facts.material', 'owr.facts.delivery', 'tb.facts.title', 'tb.facts.theirNumber', 'tb.facts.goesTo', 'tb.facts.madeFrom', 'tb.facts.more', 'owr.facts.way.WAREHOUSE', 'owr.facts.way.TOGETHER', 'owr.facts.way.ALONE', 'owr.facts.way.NONE']) has(key)
   })
 })
 
@@ -256,21 +254,17 @@ describe('owr-s2-4 step 4 (O15): "Taking out… · Undo" — the take-out is sen
 describe('owr-s2-4 step 5 (O13, M-2): the Confirm window (prototype office.js officeModal confirm)', () => {
   const view = read('../../../draft/view/ConfirmOrderWindowView.tsx')
   it('the order card shows the order\'s picture through the ONE batch read (pin moved: the shirt stays only for a design case)', () => {
-    expect(view).toContain('{model.picture ? <RecordPicture source="portalOrder" recordId={record.request.id} number={record.request.number ?? title} size="board" read={model.picture.read} /> : <Shirt size={26} />}')
+    expect(view).toContain('<ConfirmHead recordId={record.request.id} read={model.picture?.read ?? null}')
+    expect(view).toContain('{read ? <RecordPicture source={source} recordId={recordId} number={subtitle} size="board" read={read} /> : <Shirt size={26} />}')
     expect(read('../../../draft/ConfirmOrderWindow.tsx')).toContain('picture: { read: pictures }')
     expect(read('../../../draft/view/OfficeDraftView.tsx')).toContain('picture: model.picture ? { read: model.picture.read } : null')
   })
-  it('560 wide; the two days side by side; the note said once; no "Decided" block; the draft parts\' look comes with the window', () => {
-    expect(view).toContain('size="md"')
-    expect(view).toContain('<div className="fw-od-fields fw-od-two">')
-    // owr-s2-27 (look round 3 S2-16, the pin moved): its first sentence bold, the rest plain, a plain box (fw-od-promise).
-    // owr-s2-30 (look round 5, the pin moved again): ONE paragraph — the bold sentence inline before the rest, no title line.
-    expect(view).toContain("<Banner className=\"fw-od-promise\" tone=\"info\" icon={<CalendarDays size={18} aria-hidden />}>")
-    expect(view).toContain("<b>{f('owr.confirm.promiseNoteHead')}</b> {f('owr.confirm.promiseNote')}")
+  it('the two days side by side; no "Decided" block; the draft parts\' look comes with the window', () => {
+    expect(view).toContain('size="lg"')
+    expect(read('../../../draft/view/ConfirmQuestions.tsx')).toContain('<div className="fw-od-fields fw-od-two">')
     expect(view).not.toContain("t('state.DECIDED')")
     expect(view).not.toContain("t('cf.fromDraft')")
     expect(view).toContain("import '../../../../../lib/order-draft/order-draft.css'")
-    has('owr.confirm.promiseNote')
   })
   it('Incoming: every Sent order offers "Confirm the order…" — an office-typed order (SO-) leads to its page\'s ONE act', () => {
     const sent = read('../../../../inquiries/sent-orders/SentOrders.tsx')
