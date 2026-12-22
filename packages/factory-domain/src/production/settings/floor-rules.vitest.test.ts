@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { REASON_COLOURS, REASON_CODE, REASON_ICONS } from '../../reasons/rules'
 import { BASE_REASONS, standardReasonsOf } from '../../reasons/standard'
 import {
+  basketsAtPrintWords,
   changedChecks,
   changedFields,
   DEFAULT_FLOOR_CHECKS,
@@ -13,6 +14,7 @@ import {
   limitAt,
   limitSince,
   MAX_SCRAP_APPROVAL_LIMIT,
+  NEW_SITE_FLOOR_CHECKS,
   QUALIFICATION_RULE_WORDS,
   scrapLimitWords,
   scrapNeedsApproval,
@@ -26,7 +28,7 @@ const at = (minute: number) => new Date(Date.UTC(2026, 9, 31, 8, minute))
 
 describe('the checks of a site (MES-294)', () => {
   it('a site without floor rules runs on the schema defaults: quantity guard STRICT, sequence WARN, no scrap limit', () => {
-    expect(floorChecksOf(null)).toEqual({ quantityGuard: 'STRICT', skippedOperationRule: 'WARN', scrapApprovalLimit: null, bundleCodeMode: 'ONE_CODE', stuckBundleHours: 4, qualificationRule: 'WARN' })
+    expect(floorChecksOf(null)).toEqual({ quantityGuard: 'STRICT', skippedOperationRule: 'WARN', scrapApprovalLimit: null, bundleCodeMode: 'ONE_CODE', stuckBundleHours: 4, qualificationRule: 'WARN', basketsAtPrint: false })
     expect(floorChecksOf({ scrapApprovalLimit: 5, skippedOperationRule: 'FREE' })).toMatchObject({ scrapApprovalLimit: 5, skippedOperationRule: 'FREE', quantityGuard: 'STRICT' })
   })
 
@@ -59,6 +61,17 @@ describe('the checks of a site (MES-294)', () => {
     const after = changedChecks(DEFAULT_FLOOR_CHECKS, { qualificationRule: 'STRICT' })
     expect(changedFields(DEFAULT_FLOOR_CHECKS, after)).toEqual(['qualificationRule'])
     expect(floorRulesChangeWords(DEFAULT_FLOOR_CHECKS, after)[0]).toBe(`From now on: ${QUALIFICATION_RULE_WORDS.STRICT}`)
+  })
+
+  it('baskets at print: off for a site without floor rules, on for a new site; one more rule, changed alone and told in words', () => {
+    expect(floorChecksOf(null).basketsAtPrint).toBe(false)
+    expect(floorChecksOf(NEW_SITE_FLOOR_CHECKS)).toEqual({ ...DEFAULT_FLOOR_CHECKS, basketsAtPrint: true })
+    expect(floorRulesChangeProblems({ basketsAtPrint: 'yes' as never })).toEqual([{ path: 'body/basketsAtPrint', message: 'Expected true or false.' }])
+    expect(floorRulesChangeProblems({ basketsAtPrint: true })).toEqual([])
+    const after = changedChecks(DEFAULT_FLOOR_CHECKS, { basketsAtPrint: true })
+    expect(changedFields(DEFAULT_FLOOR_CHECKS, after)).toEqual(['basketsAtPrint'])
+    expect(floorRulesChangeWords(DEFAULT_FLOOR_CHECKS, after)[0]).toBe(`From now on: ${basketsAtPrintWords(true)}`)
+    expect(floorChecksWords(DEFAULT_FLOOR_CHECKS)[4]).toBe(basketsAtPrintWords(false))
   })
 
   it('the rules not per site yet are the scans’ own constants: undo 120 s, clock off 5 min / flagged 24 h, no offline limit', () => {

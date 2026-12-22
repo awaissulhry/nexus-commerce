@@ -6,6 +6,7 @@ import { can, grantsFor, holds, scopeWhere } from '@nexus/factory-domain/core/pe
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { PostalAddress } from '@nexus/factory-domain/documents/model'
 import { sellerOf } from '@nexus/factory-domain/invoicing/document'
+import { NEW_SITE_FLOOR_CHECKS } from '@nexus/factory-domain/production/settings/floor-rules'
 import { command, type CommandCaller, type CommandTx } from '../../../core/command'
 import { actorOf, type RequestContext } from '../../../core/context'
 import { ApiError } from '../../../core/errors'
@@ -346,7 +347,7 @@ export async function editCompany(caller: CommandCaller, companyId: string, inpu
 
 const auditedSite = (row: SiteRow) => ({ companyId: row.companyId, code: row.code, name: row.name, kind: row.kind, address: row.address, timezone: row.timezone, status: row.status })
 
-/** org.createSite: a plant, warehouse or office of a company the caller manages sites of. */
+/** org.createSite: a plant, warehouse or office of a company the caller manages sites of, with its floor rules (baskets at print on). */
 export async function createSite(caller: CommandCaller, input: CreateSiteBody, idempotencyKey?: string): Promise<SiteView> {
   const company = await caller.withClient((client) => client.company.findUnique({ where: { id: input.companyId }, select: { id: true, status: true, timezone: true } }))
   if (!company || !can(actor(caller), COMPANIES_VIEW, { companyId: company.id })) throw new NotFoundError('Company not found.')
@@ -372,6 +373,9 @@ export async function createSite(caller: CommandCaller, input: CreateSiteBody, i
       select: SITE,
     })
     audit({ recordType: 'Site', recordId: id, companyId: row.companyId, siteId: id, after: auditedSite(row) })
+    // A new site starts with its floor rules on record: the defaults, and the print makes the baskets. Sites made before keep theirs.
+    await tx.productionSettings.create({ data: { id, companyId: row.companyId, siteId: id, ...NEW_SITE_FLOOR_CHECKS, createdById: createdBy(context) }, select: { id: true } })
+    audit({ recordType: 'ProductionSettings', recordId: id, companyId: row.companyId, siteId: id, after: { ...NEW_SITE_FLOOR_CHECKS } })
     return siteView(row)
   })
   return result

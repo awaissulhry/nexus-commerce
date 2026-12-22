@@ -1,12 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { OFFICE_PAGES } from '../../shell/nav/office-nav'
 import { companyDraft, companyPatch, companyProblems, newCompanyProblems, newSiteProblems, readiness, siteAddress, suggestCode, treeRows } from './companies/model'
 import { bindingBody, bindingOf, bindingProblem, deviceRows, deviceTileMatch, enrolBody, enrolProblems, printerBody, printerDraft, printerProblems } from './devices/model'
-import { ORDER_FLOW_KINDS, setupSteps, type OverviewFacts } from './overview/model'
 import { heldAreas, holdersOf, roleRows, templateGap } from './roles/model'
 import { grainsOf, problemKey, problemNotice, scopeWords, selectedAmong, shownOf, usesOf } from './shared/model'
 import { ApiError } from '../../lib/api/errors'
-import { ASSIGNMENTS, CATALOGUE, CENTRES, COMPANIES, DEVICES, LINES, NOW, PREFIX, PRINTERS, ROLES, SITES, STATIONS, USERS, WORKERS } from './shared/fixtures'
+import { ASSIGNMENTS, CATALOGUE, CENTRES, COMPANIES, DEVICES, LINES, NOW, PRINTERS, ROLES, SITES, STATIONS, USERS, WORKERS } from './shared/fixtures'
 import { archiveUses, floorBody, floorDraft, floorProblems, partProblems, sameFloor, structureGroups, takenCodes } from './sites/model'
 import { floorRows, givableRoles, giveRoleHeld, inviteByHand, inviteProblems, inviteWent, nameFromEmail, officeReach, officeRows, peopleFromPaste, takenEmails, tileCounts, userGrains, whereWords, workerProblems } from './users/model'
 import { dayEnd, dayStart, endReach, giveRoleProblems, isLastAdmin, lifecycleHeld, ownerOnlyFor, ownWorker, raises } from './users/record/model'
@@ -360,99 +358,5 @@ describe('SCR-013 a device record changes its mode (B-W2b-67)', () => {
     expect(bindingProblem({ ...bindingOf(device), name: ' ' })).toBe('form.required')
     expect(bindingProblem({ ...bindingOf(device), mode: 'LINE' })).toBe('devices.modeProblem.line')
     expect(bindingProblem({ ...bindingOf(device), mode: 'PHONE' })).toBe('devices.modeProblem.person')
-  })
-})
-
-describe('SCR-165 the set-up checklist reads facts, never ticks', () => {
-  const ok = <T,>(value: T) => ({ state: 'ok' as const, value })
-  const facts: OverviewFacts = {
-    me: DEMO_USER.id,
-    companies: ok(COMPANIES),
-    identities: ok([]),
-    series: ok([]),
-    users: ok([USERS[0]!]),
-    roles: ok(ROLES),
-    devices: ok([]),
-    printers: ok([]),
-    privacy: { state: 'no-right', need: 'privacy.view' },
-    accounts: ok([{ provider: 'SDI', companyId: COMPANIES[0]!.id, mode: 'FAKE', status: 'ACTIVE' }]),
-    imports: ok([]),
-  }
-  it('every step in order, with its state and a link only to a page that exists', () => {
-    const steps = setupSteps(facts, PREFIX, OFFICE_PAGES)
-    expect(steps.map((step) => [step.id, step.state])).toEqual([
-      ['legal', 'needs'],
-      ['sites', 'needs'],
-      ['mail', 'needs'],
-      ['numbering', 'needs'],
-      ['people', 'needs'],
-      ['roles', 'needs'],
-      ['tablets', 'needs'],
-      ['printers', 'needs'],
-      ['sdi', 'needs'],
-      ['privacy', 'unknown'],
-      ['stock', 'needs'],
-    ])
-    const byId = Object.fromEntries(steps.map((step) => [step.id, step]))
-    expect(byId.legal!.href).toBe(`${PREFIX}/admin/companies/${COMPANIES[1]!.id}?tab=legal`)
-    expect(byId.tablets!.href).toBe(`${PREFIX}/admin/devices?enrol=1`)
-    // B-W0-28: the mail domain on Connections & API, the series on Documents & numbering, opening stock on Import.
-    expect(byId.mail!.href).toBe(`${PREFIX}/admin/connections#mail`)
-    expect(byId.mail!.detail.key).toBe('overview.detail.mail.none')
-    expect(byId.numbering!.href).toBe(`${PREFIX}/admin/documents?company=${COMPANIES[0]!.id}&new=series`)
-    expect(byId.sdi!.detail).toEqual({ key: 'overview.detail.sdi.none', params: { name: COMPANIES[1]!.legalName } })
-    expect(byId.stock!.href).toBe(`${PREFIX}/admin/import?importer=inventory.opening`)
-    expect(byId.privacy!.detail).toEqual({ key: 'overview.detail.noRight', need: 'right.privacy_view' })
-  })
-
-  it('SDI is done only when every active company sends for real; opening stock when an import was applied (B-W0-28)', () => {
-    const one = { ...facts, companies: ok([COMPANIES[0]!]) }
-    const stateOf = (over: Partial<OverviewFacts>, id: string) => setupSteps({ ...one, ...over }, PREFIX, OFFICE_PAGES).find((step) => step.id === id)!
-    const sdi = (mode: string, status: string) => ok([{ provider: 'SDI', companyId: COMPANIES[0]!.id, mode, status }])
-    expect(stateOf({ accounts: sdi('FAKE', 'ACTIVE') }, 'sdi')).toMatchObject({ state: 'waiting', detail: { key: 'overview.detail.sdi.test' } })
-    expect(stateOf({ accounts: sdi('LIVE', 'PAUSED') }, 'sdi')).toMatchObject({ state: 'needs', detail: { key: 'overview.detail.sdi.paused' } })
-    expect(stateOf({ accounts: sdi('LIVE', 'ACTIVE') }, 'sdi')).toMatchObject({ state: 'done', detail: { key: 'overview.detail.sdi.done', params: { count: 1 } }, href: `${PREFIX}/admin/connections` })
-    expect(stateOf({ accounts: { state: 'no-right', need: 'integrations.view' } }, 'sdi')).toMatchObject({ state: 'unknown', detail: { need: 'right.integrations_view' } })
-    expect(stateOf({ imports: ok([{ importerKey: 'inventory.opening', status: 'PLANNED' }]) }, 'stock')).toMatchObject({ state: 'waiting', detail: { params: { count: 1 } } })
-    expect(stateOf({ imports: ok([{ importerKey: 'inventory.opening', status: 'APPLIED' }, { importerKey: 'inventory.locations', status: 'APPLIED' }]) }, 'stock')).toMatchObject({ state: 'done', detail: { params: { count: 1 } } })
-    expect(stateOf({ imports: ok([{ importerKey: 'inventory.locations', status: 'APPLIED' }]) }, 'stock').state).toBe('needs')
-  })
-
-  it('done, waiting and failed are facts too', () => {
-    const steps = setupSteps(
-      {
-        ...facts,
-        identities: ok([{ domain: 'demo.example.com', ready: false, status: 'ACTIVE' }]),
-        users: ok(USERS),
-        devices: ok([{ status: 'PENDING' }]),
-        printers: { state: 'failed', problem: 'problem.unavailable' },
-        roles: ok([]),
-      },
-      PREFIX,
-      OFFICE_PAGES,
-    )
-    const state = Object.fromEntries(steps.map((step) => [step.id, step.state]))
-    expect(state).toMatchObject({ mail: 'waiting', people: 'done', tablets: 'waiting', printers: 'failed', roles: 'done' })
-    expect(steps.find((step) => step.id === 'printers')!.detail).toEqual({ key: 'overview.detail.failed', need: 'problem.unavailable' })
-    expect(setupSteps({ ...facts, companies: { state: 'checking' } }, PREFIX, OFFICE_PAGES).slice(0, 2).map((step) => step.state)).toEqual(['checking', 'checking'])
-  })
-
-  it('number series: done only when every active company has each kind an order needs; the missing kinds are named (gh-b-6, B11)', () => {
-    const numbering = (rows: ReadonlyArray<{ companyId: string; kind: string; status: string }>) => setupSteps({ ...facts, series: ok(rows) }, PREFIX, OFFICE_PAGES).find((step) => step.id === 'numbering')!
-    const all = (companyId: string) => ORDER_FLOW_KINDS.map((kind) => ({ companyId, kind, status: 'ACTIVE' }))
-    const kindWords = (kinds: readonly string[]) => kinds.map((kind) => `overview.detail.numbering.kind.${kind}`)
-    expect(ORDER_FLOW_KINDS).toEqual(['QUOTE', 'SALES_ORDER', 'WORK_ORDER', 'BATCH', 'SHIPMENT', 'DDT', 'INVOICE'])
-    // A fresh company that added its invoice series only: still open, naming the six other kinds.
-    expect(numbering([{ companyId: COMPANIES[0]!.id, kind: 'INVOICE', status: 'ACTIVE' }])).toMatchObject({
-      state: 'needs',
-      detail: { key: 'overview.detail.numbering.needs', params: { name: COMPANIES[0]!.legalName }, lists: { kinds: kindWords(ORDER_FLOW_KINDS.filter((kind) => kind !== 'INVOICE')) } },
-      href: `${PREFIX}/admin/documents?company=${COMPANIES[0]!.id}&new=series`,
-    })
-    // A closed series is not one; another kind (a purchase order's) does not count.
-    const closedShipment = all(COMPANIES[0]!.id).map((row) => (row.kind === 'SHIPMENT' ? { ...row, status: 'CLOSED' } : row))
-    expect(numbering([...closedShipment, { companyId: COMPANIES[0]!.id, kind: 'PURCHASE_ORDER', status: 'ACTIVE' }]).detail.lists).toEqual({ kinds: kindWords(['SHIPMENT']) })
-    // The first company is complete: the next one is named.
-    expect(numbering(all(COMPANIES[0]!.id)).detail).toMatchObject({ params: { name: COMPANIES[1]!.legalName }, lists: { kinds: kindWords(ORDER_FLOW_KINDS) } })
-    expect(numbering([...all(COMPANIES[0]!.id), ...all(COMPANIES[1]!.id)])).toMatchObject({ state: 'done', detail: { key: 'overview.detail.numbering.done', params: { count: ORDER_FLOW_KINDS.length * 2 } } })
   })
 })

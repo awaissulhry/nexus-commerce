@@ -224,11 +224,18 @@
     "ROUTE_IN_USE": "An order line uses this route: it stays until no line picks it.",
     "ORDER_TWICE": "The new order named a department twice. The list is read again: move it once more.",
     "ORDER_UNKNOWN": "The new order named a department the factory does not have. The list is read again: move it once more.",
-    "ORDER_MISSING": "A department was added meanwhile, so the new order left it out. The list is read again: move it once more."
+    "ORDER_MISSING": "A department was added meanwhile, so the new order left it out. The list is read again: move it once more.",
+    "WORK_CLOSED": "This department is closed: open it again before you say what happens in it.",
+    "WORK_READY": "This is one of the ready departments: what happens in it stays. Add another department instead.",
+    "WORK_BASKETS": "Baskets stand in this department now: {names}. Move them on first, then say what happens here.",
+    "WORK_ORDERS": "Open work orders still pass through this department: {names}. When they are done, say what happens here.",
+    "WORK_ROUTES": "The released route of these products goes through this department as it is now: {names}. Take it out of their route in a new version, or add another department.",
+    "WORK_RATES": "A labour rate is kept for this department with its present work: archive that rate first.",
+    "WORK_LAST": "These routes end in this department, and a route ends in Packing: {names}. Give them another last step first."
   },
   "manage": {
     "switch": "Manage",
-    "hint": "Add a department, change its name, or close it. Press Manage again when you are done.",
+    "hint": "Add a department and say what happens there, change its name, or close it. Press Manage again when you are done.",
     "listLabel": "The departments of the factory",
     "nameOf": "The name of the department {name}",
     "onFloor": "on the floor",
@@ -248,7 +255,24 @@
       "renamed": "The department is called {name} now: every route shows it.",
       "closed": "{name} is closed. It leaves the list; the routes that use it keep it.",
       "opened": "{name} is open again.",
-      "moved": "{name} is in place {place} of {count} in the factory's order now."
+      "moved": "{name} is in place {place} of {count} in the factory's order now.",
+      "work": "What happens in {name} is saved.",
+      "made": "{name} is a department of the factory now."
+    },
+    "work": {
+      "ask": "What happens here?",
+      "of": "What happens in the department {name}",
+      "ofNew": "What happens in the new department",
+      "first": "Say what happens in the new department first.",
+      "onFloor": "The floor works with it at once. From then on its name stays and it cannot be closed.",
+      "notOnFloor": "The floor has no screens for this work yet. You can still change its name or close it.",
+      "save": "Save",
+      "CUTTING": "Cutting",
+      "SEWING": "Sewing",
+      "FINISHING": "Finishing",
+      "CHECK": "Check",
+      "PACKING": "Packing",
+      "OTHER": "Other"
     }
   },
   "line": {

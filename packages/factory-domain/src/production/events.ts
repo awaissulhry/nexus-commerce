@@ -786,7 +786,7 @@ export const events = [
   defineEvent({
     type: 'production.floor_rules_changed',
     context: 'production',
-    description: "A site's floor checks changed: the quantity guard, the sequence (skipped operations), the scrap approval limit or the qualification rule.",
+    description: "A site's floor checks changed: the quantity guard, the sequence (skipped operations), the scrap approval limit, the qualification rule or the baskets at print.",
     payload: z.strictObject({
       siteId: z.uuid(),
       fields: z.array(z.enum(FLOOR_RULE_FIELDS)).min(1),
@@ -794,6 +794,8 @@ export const events = [
       skippedOperationRule: z.enum(FLOOR_RULE_MODES),
       scrapApprovalLimit: z.number().int().min(1).nullable(),
       qualificationRule: z.enum(FLOOR_RULE_MODES),
+      /** The print makes the baskets; an event written before this switch had a page has none. */
+      basketsAtPrint: z.boolean().optional(),
     }),
     live: { permission: 'production.settings.view', floor: 'floor.work', fields: ['siteId', 'fields'] },
   }),
@@ -973,11 +975,11 @@ export const events = [
   defineEvent({
     type: 'production.department_changed',
     context: 'production',
-    description: 'A department of the factory was added, renamed, closed or opened again.',
+    description: 'A department of the factory was added, renamed, closed or opened again, or it was said what happens in it (its kind of work centre).',
     payload: z.strictObject({
       departmentId: z.uuid(),
       number: z.number().int().min(1),
-      change: z.enum(['CREATED', 'RENAMED', 'CLOSED', 'OPENED']),
+      change: z.enum(['CREATED', 'RENAMED', 'CLOSED', 'OPENED', 'WORK_CHANGED']),
     }),
     live: { permission: 'workorders.view', also: 'product.styles.view', fields: ['departmentId', 'number', 'change'] },
   }),

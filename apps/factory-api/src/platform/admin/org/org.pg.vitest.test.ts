@@ -148,6 +148,9 @@ describe("a site's structure: lines, work centres, stations (SCR-009)", () => {
     const { site } = await ok('scoped', 'POST', '/org/sites', { companyId: companyA, code: 'pa2', name: 'Magazzino Prova', kind: 'WAREHOUSE' })
     expect([site.code, site.timezone, site.counts.stations]).toEqual(['PA2', 'Europe/Rome', 0])
     expect((await call('scoped', 'POST', '/org/sites', { companyId: companyA2, code: 'PX', name: 'Fuori', kind: 'PLANT' })).statusCode).toBe(404)
+    // A new site has its floor rules on record: the print makes the baskets. A site made before keeps what it had (none).
+    expect(await admin('SELECT "siteId", "basketsAtPrint", "scanSubject"::text AS subject FROM "ProductionSettings" WHERE "siteId" = ANY($1::uuid[])', [[site.id, siteA]])).toEqual([{ siteId: site.id, basketsAtPrint: true, subject: 'WORKER' }])
+    expect(await admin(`SELECT action, after FROM "AuditLog" WHERE "recordType" = 'ProductionSettings' AND "recordId" = $1`, [site.id])).toEqual([{ action: 'org.createSite', after: { basketsAtPrint: true } }])
 
     const { line } = await ok('admin', 'POST', `/org/sites/${siteA}/lines`, { code: 'L1', name: 'Linea cucito 1' })
     const { workCentre } = await ok('admin', 'POST', `/org/sites/${siteA}/work-centres`, { code: 'SEW', name: 'Cucito', kind: 'SEWING' })

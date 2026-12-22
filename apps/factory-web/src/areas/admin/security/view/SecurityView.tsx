@@ -151,7 +151,7 @@ function SectionState({ read, onRetry, rows = 4 }: { read: Read<unknown>; onRetr
 
 const STATE_ICON = { ok: CheckCircle2, warning: CircleAlert, needs: CircleAlert, failing: CircleX, unknown: CircleDashed } as const
 
-/** SetupChecklist (design "new" part) stand-in: one plain line per part, its state, its detail, linked. */
+/** One plain line per part, its state, its detail, linked. */
 function StatusCard({ facts, prefix, onRetry }: { facts: Read<SecurityFacts>; prefix: string; onRetry?: () => void }) {
   const t = useT('admin-security')
   const locale = useLocale()

@@ -1,3 +1,4 @@
+import { readyDepartment, WORK_GIVES, workOfKind, type DepartmentWork } from '@nexus/factory-domain/production/departments/ready'
 import type { Department, DepartmentAnswer } from '../../../../../lib/department/model'
 import type { DeptLook, Words } from '../route/model'
 import type { DepartmentOrderEntry, DepartmentRename } from './departments-api'
@@ -8,6 +9,8 @@ import type { DepartmentOrderEntry, DepartmentRename } from './departments-api'
  * allows (a floor department — `floorReady` — keeps its name and never closes: "on the floor"; a closed one opens again and is not
  * renamed), the name rules before anything is sent (a name is needed; the same name twice is refused, case not counted), and the
  * list after the server's answer. No React, no API.
+ * "What happens here?" (factory-domain departments/ready.ts): asked of a new department, and it may be said of one that is there
+ * already unless it is one of the ready list; the kind of work centre follows, so the quality step and Packing are known for what they are.
  * owr-s4-6b (6.5, D4; design gap: the prototype has no reorder control, `P/floor.js:128` is the seed's order — the builder's own ↑ ↓):
  * a department moves one place up or down in the factory's ONE order; what is sent is the whole order again, every department once
  * (closed ones too) at its version (`PUT /production/departments/order`, owr-s4-5 step 4).
@@ -31,11 +34,23 @@ export interface ManageRow {
   readonly lock: boolean
   /** Made in this window: the mark "new". */
   readonly fresh: boolean
+  /** What happens there, when it may be said here; null: closed, or one of the ready departments (theirs is known). */
+  readonly work: DepartmentWork | null
   /** owr-s4-6b: ↑ moves it (not the first). */
   readonly up: boolean
   /** owr-s4-6b: ↓ moves it (not the last). */
   readonly down: boolean
 }
+
+/** May "What happens here?" be said of it (the server checks again): it is open, and not one of the ready list with its own kind. */
+export function workSayable(look: Pick<DeptLook, 'closed' | 'kind' | 'dept'>): boolean {
+  if (look.closed || look.kind === null) return false
+  const ready = readyDepartment(look.dept.no)
+  return !(ready && ready.kind === look.kind && [ready.name, ready.it, ready.shortName].includes(look.dept.name))
+}
+
+/** This work puts the department on the floor at once, for good: its name stays and it cannot be closed (said before the press). */
+export const goesOnFloor = (work: DepartmentWork): boolean => WORK_GIVES[work].floorReady
 
 /** Every department (closed ones too, at the end of their place), with what Manage allows on it. */
 export function manageRowsOf(looks: readonly DeptLook[], fresh: ReadonlySet<string>): ManageRow[] {
@@ -47,6 +62,7 @@ export function manageRowsOf(looks: readonly DeptLook[], fresh: ReadonlySet<stri
     rename: !look.floorReady && !look.closed,
     lock: !look.floorReady,
     fresh: fresh.has(look.id),
+    work: workSayable(look) ? workOfKind(look.kind!) : null,
     up: index > 0,
     down: index < looks.length - 1,
   }))

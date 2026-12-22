@@ -27,6 +27,8 @@ const companyOne = newId()
 const companyTwo = newId()
 // B-W2b-24: a company of its own for the preview and the override (no series of the earlier tests).
 const companyThree = newId()
+// Only the missing series of a company that has some of its own.
+const companyFour = newId()
 const companyB = newId()
 const user = newId()
 
@@ -52,7 +54,7 @@ beforeAll(async () => {
   db = await migratedDatabase('numbering_routes')
   database = await openFactoryDatabase({ connectionString: db.url(RUNTIME_LOGIN), pool: { max: 4 } })
   for (const [tenantId, slug, companies] of [
-    [tenantA, 'nr-a', [companyOne, companyTwo, companyThree]],
+    [tenantA, 'nr-a', [companyOne, companyTwo, companyThree, companyFour]],
     [tenantB, 'nr-b', [companyB]],
   ] as const) {
     await db.admin.query('INSERT INTO "Tenant" (id, slug, name) VALUES ($1, $2, $2)', [tenantId, slug])
@@ -74,6 +76,41 @@ afterAll(async () => {
   await app?.close()
   await database?.close()
   await db?.close()
+})
+
+describe('POST /numbering/series/missing', () => {
+  const kindsOf = async (): Promise<string[]> => (await db.admin.query(`SELECT kind::text AS kind FROM "NumberSeries" WHERE "companyId" = $1 ORDER BY kind::text`, [companyFour])).rows.map((row: { kind: string }) => row.kind)
+
+  it('makes only the kinds an order needs that the company has none of; a fiscal one only with its start number', async () => {
+    // The company's own quotes: another code and pattern. Its kind is there, so nothing is made for it.
+    const own = await call('admin', 'POST', '/numbering/series', { companyId: companyFour, kind: 'QUOTE', code: 'A', pattern: 'P-{YYYY}-{N:4}', startValue: 12 })
+    expect(own.statusCode, own.body).toBe(201)
+    const response = await call('admin', 'POST', '/numbering/series/missing', { companyId: companyFour, starts: [{ kind: 'INVOICE', startValue: 41 }] })
+    expect(response.statusCode, response.body).toBe(200)
+    const made = (response.json() as { made: (Series & { kind: string; pattern: string; reset: string })[] }).made
+    expect(made.map((row) => row.kind)).toEqual(['PORTAL_REQUEST', 'SALES_ORDER', 'WORK_ORDER', 'BATCH', 'INSPECTION', 'RELEASE', 'HOLD', 'NCR', 'SHIPMENT', 'INVOICE'])
+    expect(made.find((row) => row.kind === 'INVOICE')).toMatchObject({ code: 'MAIN', pattern: 'FT-{YYYY}-{N:5}', startValue: 41, nextValue: 41 })
+    expect(made.find((row) => row.kind === 'BATCH')).toMatchObject({ reset: 'NEVER', scopeKey: 'ALL', startValue: 1 })
+    // The DDT waits for its start number: the person had not seen it.
+    expect(await kindsOf()).not.toContain('DDT')
+    expect(created(own).nextValue).toBe(12)
+  })
+
+  it('makes the rest when it is told, and nothing the second time', async () => {
+    const first = await call('admin', 'POST', '/numbering/series/missing', { companyId: companyFour, starts: [{ kind: 'DDT', startValue: 1 }, { kind: 'INVOICE', startValue: 900 }] })
+    expect((first.json() as { made: { kind: string }[] }).made.map((row) => row.kind)).toEqual(['DDT'])
+    const before = await kindsOf()
+    const second = await call('admin', 'POST', '/numbering/series/missing', { companyId: companyFour, starts: [{ kind: 'DDT', startValue: 7 }] })
+    expect(second.json()).toEqual({ made: [] })
+    expect(await kindsOf()).toEqual(before)
+    // The invoice series kept its own start.
+    expect((await db.admin.query(`SELECT "startValue" FROM "NumberSeries" WHERE "companyId" = $1 AND kind = 'INVOICE'`, [companyFour])).rows).toEqual([{ startValue: 41 }])
+  })
+
+  it('is refused without the right, and for a company outside it', async () => {
+    expect((await call('viewer', 'POST', '/numbering/series/missing', { companyId: companyFour })).statusCode).toBe(403)
+    expect((await call('admin-one', 'POST', '/numbering/series/missing', { companyId: companyFour })).statusCode).toBe(403)
+  })
 })
 
 describe('POST /numbering/series', () => {

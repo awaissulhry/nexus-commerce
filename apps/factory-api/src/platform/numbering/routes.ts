@@ -9,6 +9,7 @@ import {
   createSeriesContract,
   listBlocksContract,
   listSeriesContract,
+  missingSeriesContract,
   myBlocksContract,
   overrideCheckContract,
   previewContract,
@@ -20,6 +21,7 @@ import { manifest } from './manifest'
 import { checkOverride, previewNumber } from './override'
 import { closeBlock, listBlocks, myBlocks, reserveBlock, topUpBlocks } from './scan-ids'
 import { advanceSeries, closeSeries, createSeries, listSeries, seriesAllocations, setSeriesStart } from './series'
+import { makeMissingSeries } from './start'
 import { assertEveryCustomer } from '../auth/every-customer'
 
 /**
@@ -39,6 +41,9 @@ export default defineRoutes('numbering', manifest, async (app) => {
     const series = await createSeries(request, request.body, idempotencyKeyFrom(request))
     return reply.code(201).send({ series })
   })
+
+  // The series one order needs, only the ones the company has none of (./start).
+  app.post('/numbering/series/missing', { schema: missingSeriesContract }, async (request) => makeMissingSeries(request, request.body, idempotencyKeyFrom(request)))
 
   app.put('/numbering/series/:seriesId/start', { schema: setStartContract }, async (request) => {
     const series = await setSeriesStart(request, request.params.seriesId, request.body, idempotencyKeyFrom(request))

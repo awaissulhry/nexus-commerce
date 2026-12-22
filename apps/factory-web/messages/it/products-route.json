@@ -224,11 +224,18 @@
     "ROUTE_IN_USE": "Una riga d'ordine usa questo percorso: resta finché nessuna riga lo sceglie.",
     "ORDER_TWICE": "Il nuovo ordine indicava un reparto due volte. L’elenco è stato riletto: spostalo di nuovo.",
     "ORDER_UNKNOWN": "Il nuovo ordine indicava un reparto che la fabbrica non ha. L’elenco è stato riletto: spostalo di nuovo.",
-    "ORDER_MISSING": "Nel frattempo è stato aggiunto un reparto e il nuovo ordine lo lasciava fuori. L’elenco è stato riletto: spostalo di nuovo."
+    "ORDER_MISSING": "Nel frattempo è stato aggiunto un reparto e il nuovo ordine lo lasciava fuori. L’elenco è stato riletto: spostalo di nuovo.",
+    "WORK_CLOSED": "Questo reparto è chiuso: riaprilo prima di dire che cosa si fa qui.",
+    "WORK_READY": "Questo è uno dei reparti pronti: quello che si fa qui resta. Aggiungi invece un altro reparto.",
+    "WORK_BASKETS": "In questo reparto ci sono cesti adesso: {names}. Prima falli andare avanti, poi di’ che cosa si fa qui.",
+    "WORK_ORDERS": "Ordini di lavoro aperti passano ancora da questo reparto: {names}. Quando sono finiti, di’ che cosa si fa qui.",
+    "WORK_ROUTES": "Il percorso rilasciato di questi prodotti passa da questo reparto così com’è ora: {names}. Toglilo dal loro percorso in una nuova versione, oppure aggiungi un altro reparto.",
+    "WORK_RATES": "Per questo reparto è registrata una tariffa del lavoro com’è ora: prima archivia quella tariffa.",
+    "WORK_LAST": "Questi percorsi finiscono in questo reparto, e un percorso finisce nell’Imballaggio: {names}. Prima dai loro un altro ultimo passaggio."
   },
   "manage": {
     "switch": "Gestisci",
-    "hint": "Aggiungi un reparto, cambiane il nome o chiudilo. Premi di nuovo Gestisci quando hai finito.",
+    "hint": "Aggiungi un reparto e di’ che cosa si fa lì, cambiane il nome o chiudilo. Premi di nuovo Gestisci quando hai finito.",
     "listLabel": "I reparti della fabbrica",
     "nameOf": "Il nome del reparto {name}",
     "onFloor": "in produzione",
@@ -248,7 +255,24 @@
       "renamed": "Il reparto ora si chiama {name}: ogni percorso lo mostra.",
       "closed": "{name} è chiuso. Esce dalla lista; i percorsi che lo usano lo tengono.",
       "opened": "{name} è di nuovo aperto.",
-      "moved": "{name} ora è al posto {place} di {count} nell’ordine della fabbrica."
+      "moved": "{name} ora è al posto {place} di {count} nell’ordine della fabbrica.",
+      "work": "Che cosa si fa in {name} è salvato.",
+      "made": "{name} ora è un reparto della fabbrica."
+    },
+    "work": {
+      "ask": "Che cosa si fa qui?",
+      "of": "Che cosa si fa nel reparto {name}",
+      "ofNew": "Che cosa si fa nel nuovo reparto",
+      "first": "Di’ prima che cosa si fa nel nuovo reparto.",
+      "onFloor": "La produzione lo usa subito. Da quel momento il nome resta e non si può più chiudere.",
+      "notOnFloor": "La produzione non ha ancora schermate per questo lavoro. Puoi ancora cambiargli nome o chiuderlo.",
+      "save": "Salva",
+      "CUTTING": "Taglio",
+      "SEWING": "Cucitura",
+      "FINISHING": "Finitura",
+      "CHECK": "Controllo",
+      "PACKING": "Imballaggio",
+      "OTHER": "Altro"
     }
   },
   "line": {

@@ -2,6 +2,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { OWNER_TEMPLATE } from '@nexus/factory-domain/auth/roles/custom'
 import { SYSTEM_ROLE_TEMPLATES } from '@nexus/factory-domain/auth/roles/templates'
 import { newId } from '@nexus/factory-domain/core/ids'
+import { START_FISCAL_KINDS, START_KINDS } from '@nexus/factory-domain/numbering/start'
+import { STARTER_CLASSES } from '@nexus/factory-domain/plant/starter'
 import { REASON_CODE_LISTS, REASON_LISTS, SCAN_REASON_LISTS, type ReasonList } from '@nexus/factory-domain/reasons/lists'
 import { standardReasonsOf } from '@nexus/factory-domain/reasons/standard'
 import { COMMAND_SETTINGS } from '../../../core/command'
@@ -81,9 +83,17 @@ describe('the first business of an empty database', () => {
     expect(await standardReasonsForNewTenants({ database: h.database, log: silent, clock: h.clock })).toMatchObject({ seeded: 0, added: 0, failed: 0 })
   })
 
+  it('makes the number series of an order but the DDT’s and the invoice’s, and the machine types; no department, size list or site', async () => {
+    const kinds = (await admin(`SELECT kind::text AS kind FROM "NumberSeries" WHERE "companyId" = $1`, [made.companyId])).map((row) => row.kind)
+    expect(kinds.sort()).toEqual(START_KINDS.filter((kind) => !START_FISCAL_KINDS.includes(kind)).sort())
+    expect(made.seriesMade).toBe(kinds.length)
+    expect(await admin(`SELECT count(*)::int AS n FROM "MachineClass"`)).toEqual([{ n: STARTER_CLASSES.length }])
+    for (const table of ['Department', 'SizeScale', 'Site']) expect(await admin(`SELECT count(*)::int AS n FROM "${table}"`), table).toEqual([{ n: 0 }])
+  })
+
   it('audits every row it made, as one command of the new Owner', async () => {
     const rows = await admin(`SELECT action, "recordType", "actorId", "requestId" FROM "AuditLog" ORDER BY "recordType"`)
-    expect(new Set(rows.map((row) => row.action))).toEqual(new Set(['org.firstCompany', 'reasons.addStandard']))
+    expect(new Set(rows.map((row) => row.action))).toEqual(new Set(['numbering.createSeries', 'org.firstCompany', 'plant.addStarter', 'reasons.addStandard']))
     expect(new Set(rows.map((row) => row.actorId))).toEqual(new Set([made.ownerId]))
     expect(new Set(rows.map((row) => row.requestId)).size).toBe(1)
     expect(rows.map((row) => row.recordType)).toEqual(expect.arrayContaining(['Company', 'Invitation', 'IntegrationAccount', 'ReasonCode', 'Role', 'RoleAssignment', 'ScrapReason', 'User']))

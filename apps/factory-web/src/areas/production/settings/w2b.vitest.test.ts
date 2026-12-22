@@ -52,6 +52,9 @@ describe('Floor rules per site (fr-rules)', () => {
     expect(checksChange({ ...FLOOR, version: null }, { ...draft, quantityGuard: 'WARN' }).body).toEqual({ quantityGuard: 'WARN' })
     // B-W2b-81: the qualification rule is one more field of the same Apply.
     expect(checksChange(FLOOR, { ...draft, qualificationRule: 'STRICT' })).toEqual({ body: { qualificationRule: 'STRICT', version: 3 }, count: 1 })
+    // The print's baskets: one more switch of the same Apply.
+    expect(draft.basketsAtPrint).toBe(true)
+    expect(checksChange(FLOOR, { ...draft, basketsAtPrint: false })).toEqual({ body: { basketsAtPrint: false, version: 3 }, count: 1 })
   })
 
   it('a limit switched on needs 1 to 500 whole pieces', () => {

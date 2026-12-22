@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { defineContract, id, input, output } from '@nexus/factory-domain/core/contracts'
-import { createDepartmentBody, departmentMoveBody, departmentOrderBody, updateDepartmentBody } from '@nexus/factory-domain/production/departments/contracts'
+import { createDepartmentBody, departmentMoveBody, departmentOrderBody, departmentWorkBody, readyDepartmentsBody, updateDepartmentBody } from '@nexus/factory-domain/production/departments/contracts'
 
 /** owb- (b3.3): GET /production/departments — the Shapes of owb-b23.md (ordered by seq). */
 export const departmentView = output({
@@ -33,3 +33,7 @@ export const updateDepartmentContract = defineContract({ params: department, bod
 export const moveDepartmentContract = defineContract({ params: department, body: departmentMoveBody, response: { 200: oneDepartment } })
 /** owr-s4-5 step 4 (D4): PUT /production/departments/order — the whole list again, by seq. */
 export const orderDepartmentsContract = defineContract({ body: departmentOrderBody, response: { 200: output({ departments: z.array(departmentView) }) } })
+/** POST /production/departments/ready — the ready departments the factory lacks; how many were made, and the whole list again. */
+export const readyDepartmentsContract = defineContract({ body: readyDepartmentsBody, response: { 200: output({ made: z.number().int(), workCentres: z.number().int(), departments: z.array(departmentView) }) } })
+/** POST /production/departments/:departmentId/work — what happens in a department that is there already. */
+export const departmentWorkContract = defineContract({ params: department, body: departmentWorkBody, response: { 200: oneDepartment } })

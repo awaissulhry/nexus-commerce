@@ -130,7 +130,7 @@ try {
     })
     writeFileSync(linkFile, `${made.link}\n`, { mode: 0o600 })
     console.log(
-      `first-company: done. Business ${values.slug}: tenant ${made.tenantId}, company ${made.companyId}, ${made.rolesCreated} system role(s), ${made.reasonsAdded} standard reason(s), ` +
+      `first-company: done. Business ${values.slug}: tenant ${made.tenantId}, company ${made.companyId}, ${made.rolesCreated} system role(s), ${made.reasonsAdded} standard reason(s), ${made.seriesMade} number series, ` +
         `the Owner invited (two-factor required). The Owner's one-time link is in ${linkFile} (valid until ${made.invitationExpiresAt}); delete the file after use.`,
     )
   }

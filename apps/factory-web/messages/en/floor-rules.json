@@ -180,6 +180,13 @@
       "title": "Floor rules per site",
       "intro": "What a tablet checks when a scan is reported at this site. A change applies from the next scan; scans already taken keep what they recorded.",
       "introDefault": "This site has no floor rules yet and follows the defaults. A change applies from the next scan.",
+      "baskets": {
+        "title": "Make the baskets when I print",
+        "on": "On",
+        "off": "Off",
+        "onHint": "Print and start the work makes the baskets: one for each garment (gloves and other small parts: one for each size), before the cutting.",
+        "offHint": "The cutting makes the baskets. Print and start the work makes none."
+      },
       "sequence": {
         "title": "Sequence of operations",
         "FREE": {
@@ -248,7 +255,8 @@
         "noLimit": "Scrap never waits for approval.",
         "limit_one": "Scrap above {count} piece in one scan waits for the team leader.",
         "limit_other": "Scrap above {count} pieces in one scan waits for the team leader.",
-        "qualification": "Missing skill: {mode}"
+        "qualification": "Missing skill: {mode}",
+        "baskets": "Baskets made when I print: {state}"
       },
       "same": {
         "title": "The same at every site, for now",
