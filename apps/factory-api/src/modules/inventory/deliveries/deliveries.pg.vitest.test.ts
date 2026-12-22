@@ -244,7 +244,7 @@ describe('put in stock', () => {
     expect(done).toMatchObject({ things: 1, missing: [{ name: 'Seed mesh lining, Grey', quantity: '10.0000', uom: 'M' }] })
     expect(await tells(done.receipt.id)).toBe('TOLD')
     const mail = textOf(h.ses.mails.at(-1)!.raw)
-    for (const text of [order.number, 'Manca:', '10 m Seed mesh lining, Grey', 'Ci serve lunedì (made-up).']) expect(mail).toContain(text)
+    for (const text of [order.number, 'Manca:', '10 M Seed mesh lining, Grey', 'Ci serve lunedì (made-up).']) expect(mail).toContain(text)
     expect(mail).not.toMatch(/€|EUR|SEED-SO-/)
   })
 
