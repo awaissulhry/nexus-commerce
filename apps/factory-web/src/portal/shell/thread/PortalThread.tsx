@@ -351,6 +351,7 @@ export function PortalThread({ type, id, focus = false, title, onRecord, onMissi
   const admins = frame.access?.admins.map((admin) => admin.displayName) ?? []
   const accessLine = composer?.reason === 'NO_COMMENT' ? (admins.length > 0 ? t('thread.whoCan', { names: admins.join(', ') }) : t('thread.whoCanNoAdmin')) : null
   const isAccount = type === 'Party'
+  const helpLines = [...(read?.designers ?? []).map((name) => t('thread.designer.writesWithYou', { name })), ...(help ?? [])]
 
   // ---- owr-s1-5 (5.2, 5.3): photos and files (the camera, the paperclip) and a voice note go up, then ONE message carries them.
   const sendUploads = async (uploads: readonly PortalUpload[]) => {
@@ -434,7 +435,7 @@ export function PortalThread({ type, id, focus = false, title, onRecord, onMissi
           pins: pins.map((pin) => ({ id: pin.messageId, author: pin.message.removed ? null : pin.message.authorName, words: pin.message.excerpt, date: pin.pinnedAt, pinnedAt: pin.pinnedAt, files: pin.message.attachmentCount, removed: pin.message.removed })),
           // F-CP-156: "Ask <name>, factory designer" in the box's chips row; an "@" being typed: the chip completes it.
           designer: boxShows && designerName ? { name: designerName, ask: askDesigner, chip: designerChipShows(draft, designerName), held: null } : null,
-          ...(help && help.length > 0 ? { help } : {}),
+          ...(helpLines.length > 0 ? { help: helpLines } : {}),
           width: width && choose ? { ...width, choose } : null,
         }}
         onChange={(value) => {

@@ -59,7 +59,7 @@ export function PackageForm({ words, picked, draft, to, seesAddress, couriers, t
                 <span>
                   <strong>{name}</strong>
                   <span>
-                    {t('pieces', { count: quantity })} · {row.state === 'READY' ? t('page.readyToday') : row.readyOn ? t('ready.chipSoon', { day: day(row.readyOn) }).toLowerCase() : t('page.waitsOpen')}
+                    {t('pieces', { count: quantity })} · {row.state === 'READY' ? t('page.readyToday') : row.readyOn ? t('form.readyOn', { day: day(row.readyOn) }) : t('page.waitsOpen')}
                   </span>
                 </span>
                 <Button size="sm" variant="quiet" aria-label={t('form.take', { name })} onClick={() => onTakeOut(key)}>

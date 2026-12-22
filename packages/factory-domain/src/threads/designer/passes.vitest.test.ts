@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { contactChoiceProblems, contactStepFor, type ContactChoice } from './contact'
-import { contactLine, mayHandOver, mayUndoPass, PASS_UNDO_MS, PASS_WORDS } from './passes'
+import { hasTwoLanguages, inLanguage, twoLanguages } from '../two-languages'
+import { contactLine, designSentLine, mayHandOver, mayUndoPass, PASS_UNDO_MS, PASS_WORDS } from './passes'
 
 /** The steps of a designer's contact with a customer, and what may go through the office at each (pure). */
 
@@ -68,11 +69,19 @@ describe('the office takes its press back', () => {
 })
 
 describe('the words', () => {
-  it('the line of a change says who, whose, what and until when, in both languages, and names no customer', () => {
-    expect(contactLine('Sam Sales', 'Dina Designer', { step: 'PASS', until: 'DESIGN_APPROVED', untilDay: null })).toBe('Sam Sales: Dina Designer scrive, l’ufficio passa avanti fino all’approvazione della grafica · Sam Sales: Dina Designer writes, the office passes it on until the design is approved')
-    expect(contactLine('Sam Sales', 'Dina Designer', { step: 'WRITE', until: 'DAY', untilDay: '2026-12-28' })).toContain('may write to the customer, the office reads along until 2026-12-28')
-    expect(contactLine('Sam Sales', 'Dina Designer', { step: 'NONE', until: 'NO_END', untilDay: null })).toContain('Sam Sales closed the contact of Dina Designer with the customer')
-    expect(contactLine(null, 'Dina Designer', { step: 'NONE', until: 'NO_END', untilDay: null })).toContain('Design approved')
+  it('one short line for a pick: who, whose, what, until when — each reader in their own language, and no customer is named', () => {
+    const read = (line: string) => [inLanguage(line, 'en'), inLanguage(line, 'it')]
+    expect(read(contactLine('Sam Sales', 'Dina Designer', { step: 'PASS', until: 'DESIGN_APPROVED', untilDay: null }))).toEqual(['Sam: Dina writes, the office sends, until the approval', 'Sam: Dina scrive, l’ufficio invia, fino all’approvazione'])
+    expect(read(contactLine('Sam Sales', 'Dina Designer', { step: 'WRITE', until: 'DAY', untilDay: '2026-12-08' }))).toEqual(['Sam: Dina may write to the customer, until 8 Dec', 'Sam: Dina può scrivere al cliente, fino al 8 dic'])
+    expect(read(contactLine('Sam Sales', 'Dina Designer', { step: 'NONE', until: 'NO_END', untilDay: null }))).toEqual(['Sam: Dina has no contact with the customer', 'Sam: Dina non ha contatto con il cliente'])
+    expect(read(contactLine(null, 'Dina Designer', { step: 'NONE', until: 'NO_END', untilDay: null }))[0]).toBe('Design approved: Dina has no contact with the customer now')
+    expect(read(designSentLine('Dina Designer'))).toEqual(['Dina sent the design to the customer', 'Dina ha mandato la grafica al cliente'])
+  })
+
+  it('a text somebody typed is never cut: only the app’s own mark parts two languages', () => {
+    for (const typed of ['blue · red', 'a · b · c', '']) expect([inLanguage(typed, 'en'), inLanguage(typed, 'it'), hasTwoLanguages(typed)]).toEqual([typed, typed, false])
+    expect(hasTwoLanguages(twoLanguages({ it: 'sì · no', en: 'yes · no' }))).toBe(true)
+    expect(inLanguage(twoLanguages({ it: 'sì · no', en: 'yes · no' }), 'it')).toBe('sì · no')
   })
 
   it('every refusal has both languages', () => {

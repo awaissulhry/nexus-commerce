@@ -33,6 +33,10 @@ export const PACKAGE_REFUSALS = {
   NOT_FOR_THIS_BOX: { en: 'This piece is not for this box.', it: 'Questo pezzo non è per questa scatola.' },
   /** A free word that holds the name of another customer. */
   OTHER_NAME: { en: 'Take the name out: it is not for this customer.', it: 'Togliete il nome: non è per questo cliente.' },
+  /** Held once, and sent when the writer says so: the words are never repeated here. */
+  NAMES_A_PRICE: { en: 'Your words name a price. People of the customer who do not see prices read them too. Send them anyway?', it: 'Le vostre parole indicano un prezzo. Le leggono anche persone del cliente che non vedono i prezzi. Inviarle comunque?' },
+  /** Somebody answers the package at the very moment its goods leave. */
+  ANSWERED_NOW: { en: 'Somebody works on the package of these goods at this moment. Try again.', it: 'Qualcuno sta lavorando in questo momento sul pacco di questa merce. Riprovate.' },
   PACKED_BY_OTHER: { en: 'Somebody else packs this box now.', it: 'Questa scatola la sta preparando qualcun altro.' },
   STOP_ONLY_PACKING: { en: 'You can take it back yourself: nothing is packed yet.', it: 'Potete ritirarlo voi stessi: non è ancora imballato nulla.' },
   LABEL_FILE: { en: 'Your label is a PDF or a picture of at most 10 MB.', it: "La vostra etichetta è un PDF o un'immagine di al massimo 10 MB." },
@@ -40,6 +44,19 @@ export const PACKAGE_REFUSALS = {
 } as const satisfies Record<string, BothWords>
 export type PackageRefusal = keyof typeof PACKAGE_REFUSALS
 export const packageRefusalPath = (code: PackageRefusal): string => `refusal/${code}`
+
+/** The goods of a package leave while our change waits for the customer's yes: a stop one press passes (core/overrides). */
+export const PACKAGE_CHANGE_WAITS = 'PACKAGE_CHANGE_WAITS'
+export const changeWaitsWords = (seq: number | null): BothWords => ({
+  en: `The customer has not answered our change of ${seq === null ? 'its package' : `package ${seq}`} yet. These goods go as you both agreed last: our change ends, and the customer is told.`,
+  it: `Il cliente non ha ancora risposto alla nostra modifica del ${seq === null ? 'suo pacco' : `pacco ${seq}`}. Questa merce parte come concordato l'ultima volta: la nostra modifica finisce e il cliente viene avvisato.`,
+})
+const CHANGE_WAITS_SAID = /^The customer has not answered our change of (?:its package|package (\d+)) yet\./
+/** The server says that stop in English: the same in the reader's language; null: not these words. */
+export function changeWaitsIn(words: string, locale: 'it' | 'en'): string | null {
+  const found = CHANGE_WAITS_SAID.exec(words.trim())
+  return found ? changeWaitsWords(found[1] === undefined ? null : Number(found[1]))[locale] : null
+}
 
 /** The ready reasons of a no, as the customer reads them. */
 export const REFUSAL_WORDS: Readonly<Record<RefusalCode, BothWords>> = Object.freeze({

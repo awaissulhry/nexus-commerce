@@ -159,6 +159,12 @@ export interface CustomerMay {
 /** A first piece lies in a box already (a change may wait for the customer's yes while the rest is packed). */
 export const isPacked = (boxes: readonly PackageBox[]): boolean => boxes.some((box) => box.status !== 'CANCELLED' && boxStage(box) !== 'WAITS')
 
+/** A shipment of the package is still at the factory: what lies on it can change. */
+export const stillHere = (boxes: readonly PackageBox[]): boolean => boxes.some((box) => box.place === 'FACTORY' && (box.status === 'DRAFT' || box.status === 'PACKED'))
+
+/** A first shipment of the package is on its way or there: its address, its courier and its price are what they were. */
+export const hasLeft = (boxes: readonly PackageBox[]): boolean => boxes.some((box) => box.status !== 'CANCELLED' && ['ON_THE_WAY', 'ARRIVED', 'CAME_BACK'].includes(boxStage(box)))
+
 /** What the customer may do now (`packed`: isPacked). Take back and change: until the first piece lies in a box; then it can only ask to stop it. */
 export function customerMay(stage: PackageStage, packed: boolean): CustomerMay {
   const open = !packed && (stage === 'ASKED' || stage === 'CHANGED' || stage === 'CONFIRMED')
@@ -173,11 +179,15 @@ export interface OfficeMay {
   readonly openAgain: boolean
 }
 
-/** What the office may do now. Its yes comes back until a courier has the goods (a bought label or a delivery note goes first). */
-export function officeMay(stage: PackageStage, packed: boolean): OfficeMay {
+/**
+ * What the office may do now. Its yes comes back until a courier has the goods (a bought label or a delivery note goes first). It changes the
+ * pieces as long as something of the package is still here (`here`: stillHere), also with a first piece in a box: the packing table proposes
+ * then most of all.
+ */
+export function officeMay(stage: PackageStage, packed: boolean, here: boolean): OfficeMay {
   return {
     yes: stage === 'ASKED',
-    change: stage === 'ASKED' || stage === 'CHANGED' || stage === 'CONFIRMED',
+    change: stage === 'ASKED' || stage === 'CHANGED' || stage === 'CONFIRMED' || stage === 'PACKING' || (stage === 'ON_THE_WAY' && here),
     no: !packed && (stage === 'ASKED' || stage === 'CHANGED'),
     takeBack: stage === 'CHANGED' || stage === 'CONFIRMED' || stage === 'PACKING',
     openAgain: stage === 'REFUSED',
@@ -237,6 +247,28 @@ export function sendsNow(line: PackageLineFacts): PieceShare[] {
   return [...(keeps > 0 ? [{ salesOrderLineId: line.salesOrderLineId, size: line.size, quantity: keeps }] : []), ...(line.instead && line.instead.quantity > 0 ? [{ ...line.instead }] : [])]
 }
 
+/**
+ * The lines when these pieces do not go any more (`gone`, by piece: they lay on a shipment that was cancelled by hand): what goes is less by
+ * them, the asked piece first; a line that loses some and waits for none is left without them. Only the lines that change.
+ */
+export function without(lines: readonly PackageLineFacts[], gone: ReadonlyMap<string, number>): PackageLineFacts[] {
+  const left = new Map(gone)
+  const take = (piece: PieceRef, most: number): number => {
+    const taken = Math.min(most, left.get(pieceKey(piece)) ?? 0)
+    if (taken > 0) left.set(pieceKey(piece), left.get(pieceKey(piece))! - taken)
+    return taken
+  }
+  return lines.flatMap((line) => {
+    if (line.place !== 'FACTORY') return []
+    const kept = keptOf(line)
+    const asked = take(line, kept)
+    const other = line.instead ? take(line.instead, line.instead.quantity) : 0
+    if (asked + other === 0) return []
+    const instead = line.instead && line.instead.quantity > other ? { ...line.instead, quantity: line.instead.quantity - other } : null
+    return [{ ...line, keeps: kept - asked, instead, answer: waitsFor(line) > 0 ? ('WAIT_UNTIL' as const) : instead ? line.answer : ('LEFT_OUT' as const) }]
+  })
+}
+
 /** The pieces a line waits for: they join the shipment when they are released. */
 export const waitsFor = (line: PackageLineFacts): number => (line.answer === 'WAIT_UNTIL' ? Math.max(0, line.quantity - (line.keeps ?? 0)) : 0)
 
@@ -272,6 +304,9 @@ export function heldPieces(state: PackageState, lines: readonly PackageLineFacts
   }
   return held
 }
+
+/** A promised day as long as it is not over: then nobody can name one. */
+export const stillAhead = (day: BusinessDate | null, today: BusinessDate): BusinessDate | null => (day !== null && day >= today ? day : null)
 
 /** The day everything leaves: the latest day a line waits for, else the day of the answer, else the day that was wanted. */
 export function leavingDay(input: { readonly lines: readonly PackageLineFacts[]; readonly leavesOn: BusinessDate | null; readonly wantedOn: BusinessDate | null }): BusinessDate | null {

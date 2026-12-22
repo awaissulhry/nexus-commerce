@@ -1,0 +1,29 @@
+import { z } from 'zod'
+
+/** Who has a call now, as the office says it to its caller (apps/factory-api calls/heard.ts). Null: not known. */
+export const heardSchema = z.object({ at: z.enum(['FLOOR', 'DESIGN_DESK', 'OFFICE']), now: z.boolean(), names: z.array(z.string()) })
+export type HeardWords = z.infer<typeof heardSchema>
+
+export interface HeardCallLine {
+  readonly status: string
+  readonly heard?: HeardWords | null
+  /** Who marked it seen, where a name may be said. */
+  readonly seenBy?: string | null
+}
+
+export interface HeardSentence {
+  readonly key: 'heard.sent' | 'heard.sentTo' | 'heard.sentFloor' | 'heard.desk' | 'heard.nobody' | 'heard.seen' | 'heard.seenBy'
+  readonly names?: string
+  readonly tone: 'info' | 'danger'
+}
+
+/** The one true sentence about an open call that nobody comes to yet; null: somebody comes, or it is closed (the card says that). */
+export function heardLineOf(call: HeardCallLine): HeardSentence | null {
+  if (call.status === 'SEEN') return call.seenBy ? { key: 'heard.seenBy', names: call.seenBy, tone: 'info' } : { key: 'heard.seen', tone: 'info' }
+  if (call.status !== 'SENT') return null
+  const heard = call.heard ?? null
+  if (!heard || heard.at === 'OFFICE') return { key: 'heard.sent', tone: 'info' }
+  if (heard.at === 'DESIGN_DESK') return { key: 'heard.desk', tone: 'info' }
+  if (!heard.now) return { key: 'heard.nobody', tone: 'danger' }
+  return heard.names.length > 0 ? { key: 'heard.sentTo', names: heard.names.join(', '), tone: 'info' } : { key: 'heard.sentFloor', tone: 'info' }
+}

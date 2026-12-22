@@ -22,6 +22,8 @@ export type Contact = z.infer<typeof contactSchema>
 
 export const contactsSchema = z.object({
   party: z.object({ id: z.string(), code: z.string(), name: z.string() }),
+  /** Every design asked on this order is approved. */
+  designApproved: z.boolean().default(false),
   designers: z.array(z.object({ user: person, works: z.boolean().default(false), step: z.enum(CONTACT_STEPS), here: contactSchema.nullable(), all: contactSchema.nullable() })),
   mayChange: z.boolean(),
 })

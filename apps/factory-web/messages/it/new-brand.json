@@ -38,8 +38,7 @@
   },
   "code": {
     "title": "Il tuo codice",
-    "hint": "Dall’app di autenticazione sul telefono. Un accesso lo chiede sempre.",
-    "none": "Il tuo ultimo codice vale ancora: non ne serve uno nuovo."
+    "hint": "Dall’app di autenticazione sul telefono. Un accesso lo chiede sempre."
   },
   "more": "Partita IVA, indirizzo, pagamento",
   "moreLater": "va bene anche dopo",
@@ -53,7 +52,8 @@
   },
   "foot": {
     "byHand": "{name} non riceve nulla finché non mandi il link.",
-    "byMail": "{name} riceve subito il link per e-mail. Lo ricevi anche tu."
+    "byMail": "{name} riceve subito il link per e-mail. Lo ricevi anche tu.",
+    "noLogin": "Ancora nessun accesso: servono il nome e l’e-mail della persona."
   },
   "go": {
     "both": "Crea marchio e accesso",
@@ -63,6 +63,20 @@
     "bothOther": "Crea cliente e accesso"
   },
   "busy": "Creazione in corso…",
+  "missing": {
+    "name": {
+      "BRAND": "Scrivi il nome del marchio",
+      "SHOP": "Scrivi il nome del negozio o del club",
+      "RIDER": "Scrivi il nome del pilota"
+    },
+    "personName": "Scrivi il nome della persona",
+    "email": "Scrivi l’e-mail intera",
+    "taken": "Scrivi un’altra e-mail: questa è già un accesso",
+    "phone": "Scrivi il numero di telefono con il prefisso del paese",
+    "fold": "Guarda le righe rosse in partita IVA, indirizzo, pagamento",
+    "look": "Guarda le righe rosse",
+    "code": "Scrivi il tuo codice"
+  },
   "known": {
     "one": "{name} c’è già",
     "open": "Apri",
@@ -134,7 +148,6 @@
     "codeTaken": "Questo codice breve è già preso.",
     "code": "Scrivi le 6 cifre del codice.",
     "country": "Scegli un paese.",
-    "fix": "Prima guarda le righe rosse.",
     "forbidden": "Qui non puoi creare clienti. Chiedi a un amministratore.",
     "rules": "Le regole del portale non sono ancora pubblicate: crea il marchio senza accesso.",
     "taxTaken": "Un’altra scheda ha questo numero fiscale.",

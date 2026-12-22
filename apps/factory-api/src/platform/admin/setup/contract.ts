@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { defineContract, id, input, output } from '@nexus/factory-domain/core/contracts'
 import { LOCATION_KINDS } from '@nexus/factory-domain/inventory/locations/rules'
 import { DOCUMENT_KINDS } from '@nexus/factory-domain/numbering/kinds'
+import { SAFETY_STATES } from '@nexus/factory-domain/production/calls/usual'
 import { READY_DEPARTMENTS } from '@nexus/factory-domain/production/departments/ready'
 import { departmentView } from '../../../modules/production/departments/contract'
 import { startNumbers } from '../../numbering/contract'
@@ -59,9 +60,16 @@ export const morningRunPart = output({
   usual: z.string(),
 })
 
+/** A help call in the words of the factory's own list. */
+const namedCall = output({ code: z.string(), labelIt: z.string(), labelEn: z.string() })
+
 export const helpCallsPart = output({
-  /** The active sites with a floor, how many help calls each has, and how many a press makes (only where there is none at all). */
-  sites: z.array(output({ siteId: id(), companyId: id(), name: z.string(), calls: number(), missing: number(), may: z.boolean() })),
+  /**
+   * The active sites with a floor: how many help buttons each shows, whether a person who is hurt can call there (READY; OFF: switched off;
+   * NONE: never there), and the usual calls it lacks, SAFETY first. One the site or the factory's list switched off is not lacking. A press
+   * makes the missing ones, and switches SAFETY on where it is off.
+   */
+  sites: z.array(output({ siteId: id(), companyId: id(), name: z.string(), calls: number(), safety: z.enum(SAFETY_STATES), missing: z.array(namedCall), may: z.boolean() })),
 })
 
 export const machinesPart = output({
@@ -102,7 +110,7 @@ export const fillBody = input({
   places: z.array(id()).max(200).optional(),
   /** The sites where the plan runs every morning from now on. */
   morningRun: z.array(id()).max(200).optional(),
-  /** The sites that get the usual help calls. */
+  /** The sites that get the usual help calls they lack. */
   helpCalls: z.array(id()).max(200).optional(),
   machines: z.boolean().optional(),
 })
@@ -110,6 +118,8 @@ export type FillBody = z.output<typeof fillBody>
 
 export const fillResult = output({
   made: output({ numbers: number(), sizes: number(), departments: number(), workCentres: number(), baskets: number(), places: number(), morningRun: number(), helpCalls: number(), machines: number() }),
+  /** Each site that got help calls: which, in their order, and whether its SAFETY was switched on again. */
+  helpCalls: z.array(output({ siteId: id(), name: z.string(), added: z.array(namedCall), safetyOn: z.boolean() })),
   /** The parts asked for that the person has no right to fill: nothing was done for them. */
   left: z.array(z.enum(FILL_PARTS)),
 })

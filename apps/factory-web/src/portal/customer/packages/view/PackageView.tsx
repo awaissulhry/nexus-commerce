@@ -71,7 +71,7 @@ export function PackageView({ words, prefix, pack, chosen, busy, onChoose, onCop
           {steady.length > 0 ? (
             <Card padded header={<Head icon={<Check size={16} aria-hidden />} tone="success" words={t(asks ? 'page.notChanged' : 'page.inIt')} />}>
               {steady.map((line) => (
-                <SteadyLine key={line.id} words={words} prefix={prefix} line={line} asked={pack.stage === 'ASKED'} />
+                <SteadyLine key={line.id} words={words} prefix={prefix} line={line} stage={pack.stage} />
               ))}
             </Card>
           ) : null}
@@ -148,6 +148,8 @@ function ChangedLine({ words, prefix, line, asks, way, onChoose }: { readonly wo
   const missing = line.quantity - (line.goes - (line.instead?.quantity ?? 0))
   // The new side shows the factory's own first way, whatever is picked below: it is what the factory can send.
   const instead = line.instead
+  // Nothing of it goes, now or later with this package: never "the factory can send" it.
+  const stays = instead === null && line.goes === 0 && line.answer !== 'WAIT_UNTIL'
   return (
     <div className="fw-ppk-change">
       <div className="fw-ppk-sides">
@@ -156,12 +158,12 @@ function ChangedLine({ words, prefix, line, asks, way, onChoose }: { readonly wo
           <PieceLine piece={line.piece} struck={instead !== null} under={under(words, prefix, { piece: line.piece, quantity: line.quantity }, line.readyOn ? t('ready.chipSoon', { day: day(line.readyOn) }) : null)} />
         </div>
         <ArrowRight size={20} aria-hidden />
-        <div className="fw-ppk-side is-new">
-          <span>{t(asks ? 'page.can' : 'page.is')}</span>
+        <div className={`fw-ppk-side ${stays ? 'is-out' : 'is-new'}`}>
+          <span>{t(stays ? 'page.out' : asks ? 'page.can' : 'page.is')}</span>
           {instead ? (
             <PieceLine piece={instead.piece} under={under(words, prefix, instead, t('page.readyToday'))} />
           ) : (
-            <PieceLine piece={line.piece} under={line.answer === 'WAIT_UNTIL' ? (line.waitUntil ? t('page.waits', { day: day(line.waitUntil) }) : t('page.waitsOpen')) : line.goes > 0 ? t('page.goesLater', { count: line.goes, all: line.quantity }) : t('page.stays', { order: orderName(t, line.piece.order) })} />
+            <PieceLine piece={line.piece} under={line.answer === 'WAIT_UNTIL' ? (line.waitUntil ? t('page.waits', { day: day(line.waitUntil) }) : t('page.waitsOpen')) : line.goes > 0 ? t('page.goesLater', { count: line.goes, all: line.quantity }) : t('page.stays', { count: line.quantity, order: orderName(t, line.piece.order) })} />
           )}
         </div>
       </div>
@@ -194,9 +196,12 @@ const under = ({ t }: PackageWords, prefix: string, share: Share, more: string |
   </>
 )
 
-function SteadyLine({ words, prefix, line, asked }: { readonly words: PackageWords; readonly prefix: string; readonly line: PackLine; readonly asked: boolean }) {
+/** Whether a piece is ready matters until the package leaves; one that was refused or taken back holds no piece at all. */
+const SAYS_READY: ReadonlySet<Pack['stage']> = new Set(['ASKED', 'CHANGED', 'CONFIRMED', 'PACKING'])
+
+function SteadyLine({ words, prefix, line, stage }: { readonly words: PackageWords; readonly prefix: string; readonly line: PackLine; readonly stage: Pack['stage'] }) {
   const { t, day } = words
-  const state = line.ready >= line.quantity ? t('page.readyToday') : line.readyOn ? t('ready.chipSoon', { day: day(line.readyOn) }) : asked ? t('page.waitsOpen') : null
+  const state = !SAYS_READY.has(stage) ? null : line.ready >= line.quantity ? t('page.readyToday') : line.readyOn ? t('ready.chipSoon', { day: day(line.readyOn) }) : stage === 'ASKED' ? t('page.waitsOpen') : null
   return (
     <>
       <PieceLine piece={line.piece} under={under(words, prefix, { piece: line.piece, quantity: line.quantity }, state)} />

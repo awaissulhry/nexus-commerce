@@ -19,8 +19,7 @@ const LEGAL = {
 
 const BRAND: SignInBrand = {
   companyId: '0190f0e2-1640-7000-8000-000000000001',
-  name: 'Portale Officina Demo',
-  companyName: 'Officina Demo',
+  name: 'Officina Demo',
   logoUrl: logo('#1f5fa8', '#ffffff'),
   logoDarkUrl: logo('#dde6f2', '#10243d'),
   accent: '#1f5fa8',
@@ -30,7 +29,7 @@ const BRAND: SignInBrand = {
 }
 
 /** A company without branding: its name in text and the design system's colours; no conversation address yet. */
-const PLAIN: SignInBrand = { companyId: '0190f0e2-1640-7000-8000-000000000002', name: 'Laboratorio Esempio', companyName: 'Laboratorio Esempio', logoUrl: null, logoDarkUrl: null, accent: null, contactEmail: null, legal: null }
+const PLAIN: SignInBrand = { companyId: '0190f0e2-1640-7000-8000-000000000002', name: 'Laboratorio Esempio', logoUrl: null, logoDarkUrl: null, accent: null, contactEmail: null, legal: null }
 
 const EMAIL = 'anna.demo@brand.example.com'
 const email = (value = ''): SignInScreen => ({ kind: 'email', email: value })

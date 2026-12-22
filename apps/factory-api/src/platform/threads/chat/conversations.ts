@@ -58,6 +58,7 @@ import { quietFileOf } from '@nexus/factory-domain/threads/quiet-lines' // sessi
 import { quietLinesHeld, readableLinesOn } from '../file-sight' // session 6 (N22)
 import { CUSTOMER_WORDS_LINES, designsSomewhere } from '@nexus/factory-domain/threads/designer/contact' // the designer's wall
 import { heldThreadIds, isOfficeWords, officeWordsWhere, passedOnSql } from '../designer-wall'
+import { inOwnLanguage, writtenFor } from '../reader-words'
 // ---- end owr-s1-1 step 3
 
 /**
@@ -458,6 +459,7 @@ export async function unreadOf(client: Reader, who: { readonly userId: string; r
            AND m."eventKey" IS NULL -- owb- po2.3: a quiet line is never unread
            AND (m."audience" = 'OFFICE' OR NOT (m."threadId" = ANY(${held}::uuid[]))) -- the designer's wall
            AND NOT EXISTS (SELECT 1 FROM "MessageHide" h WHERE h."messageId" = m."id" AND h."userId" = ${me}::uuid)
+             AND NOT EXISTS (SELECT 1 FROM "MessageErasure" e WHERE e."tenantId" = m."tenantId" AND e."messageId" = m."id") -- deleted for everyone: nothing new to read
          GROUP BY m."threadId"`
     : await (client as Prisma.TransactionClient).$queryRaw<{ threadId: string; newCount: number; mentions: number }[]>`
         SELECT m."threadId"::text AS "threadId", count(*)::int AS "newCount",
@@ -470,6 +472,7 @@ export async function unreadOf(client: Reader, who: { readonly userId: string; r
            AND m."audience" = 'PARTNER'
            AND m."eventKey" IS NULL -- owb- po2.3: a quiet line is never unread
            AND NOT EXISTS (SELECT 1 FROM "MessageHide" h WHERE h."messageId" = m."id" AND h."userId" = ${me}::uuid)
+             AND NOT EXISTS (SELECT 1 FROM "MessageErasure" e WHERE e."tenantId" = m."tenantId" AND e."messageId" = m."id") -- deleted for everyone: nothing new to read
          GROUP BY m."threadId"`
   return new Map(rows.map((row) => [row.threadId, { newCount: row.newCount, mentions: row.mentions }] as const))
 }
@@ -631,6 +634,14 @@ export async function conversationRowsOf(client: Reader, reader: ChatRowReader, 
   // (none: no last line). The chat keeps its place in the list.
   const lastOf = await withoutHeldLines(client, reader, newestRows)
   const lastRows = [...lastOf.values()]
+  if (office) {
+    // The app's lines in the reader's language; for a designer the customer's people are the customer (../reader-words.ts).
+    const held = new Set(await heldThreadIds(client, reader.actor, lastRows.filter((row) => row.authorKind === 'PARTY').map((row) => row.threadId)))
+    const partyOfRecord = new Map([...orders, ...requests, ...groups].map((row) => [row.id, row.partyId] as const))
+    const nameOf = new Map(refs.flatMap((ref) => { const party = ref.threadId && held.has(ref.threadId) ? parties.get(partyOfRecord.get(ref.recordId) ?? ref.recordId) : undefined; return party && ref.threadId ? [[ref.threadId, partyNameOf(party)] as const] : [] }))
+    const told = new Map((await inOwnLanguage(client, reader.userId, lastRows)).map((row) => [row.id, writtenFor(row, nameOf.get(row.threadId) ?? null)] as const))
+    for (const [id, row] of lastOf) lastOf.set(id, told.get(row.id) ?? row)
+  }
   const erased = (await deletionsOf(client, { userId: null }, lastRows.map((row) => row.id))).erased // owr-s1-2: THE one read of the deletions
   const firstFileIds = unique(lastRows.map((row) => row.attachmentFileIds[0]))
   const keptRows = firstFileIds.length === 0 ? [] : await client.storedFile.findMany({ where: { id: { in: firstFileIds } }, select: { id: true, companyId: true, recordType: true, recordId: true, kind: true, contentType: true, originalName: true, priced: true, status: true, visibility: true } })

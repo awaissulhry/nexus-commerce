@@ -78,6 +78,7 @@ import { chatReaderOf } from '../chat/chat-reader'
 // Session 5 (Owner round 2026-12-17, N23): in a chat the office opened with the floor, a customer's price words never reach the floor.
 import { floorPriceRefusal } from '@nexus/factory-domain/threads/price-check'
 import { floorKindsOf, isFloorBridge, messagesWithWaitingPaper } from '../chat/bridge-walls'
+import { writersOn } from '../chat/known-people'
 import { chatRefusal } from '../chat/refusals'
 import { voiceLengthFits, voiceTooLong } from '../chat/voice'
 // ---- end owr-s1-3
@@ -385,7 +386,15 @@ export async function readPartnerThread(request: FastifyRequest, ref: RecordRef,
   const last = read.rows.slice(0, page.limit).at(-1)
   const erased = await erasedForOutside(request as CommandCaller, caller.context.tenantId, [...read.shown, ...quoted]) // B-TH-079
   // The designer's wall: which of our messages the office sent for one of its designers (one tenant read; an order's conversation alone).
-  const forDesigner = ref.type === 'SalesOrder' || ref.type === 'PortalOrderRequest' ? await systemCallerOf(request)(caller.context.tenantId).withClient((db) => sentForDesigner(db, ref, read.shown.filter((row) => sideOf(row.direction) === 'COMPANY').map((row) => row.id))) : new Set<string>()
+  // And who of them writes with the customer here, by the office's yes: said once, by first name.
+  const { type: refType } = ref
+  const { forDesigner, designers } =
+    refType === 'SalesOrder' || refType === 'PortalOrderRequest'
+      ? await systemCallerOf(request)(caller.context.tenantId).withClient(async (db) => ({
+          forDesigner: await sentForDesigner(db, ref, read.shown.filter((row) => sideOf(row.direction) === 'COMPANY').map((row) => row.id)),
+          designers: await writersOn(db, { type: refType, id: ref.id }, caller.context.partyId, serverClock.now()),
+        }))
+      : { forDesigner: new Set<string>(), designers: [] }
   // owr-s1-1 step 4: the face rule over the page's factory messages and the factory messages it quotes (one tenant read).
   const shownNames = await shownFactoryAuthorsFor(request as CommandCaller, caller.context.tenantId, caller.context.partyId, [...read.shown.filter((row) => sideOf(row.direction) === 'COMPANY').map((row) => row.id), ...quoted.filter((source) => source.authorKind !== 'PARTY').map((source) => source.id)])
   // owr-s1-2: ONE face book of the answer, in the tenant's scope after the read — the writers' keys (the quotes' too) and the people the
@@ -421,6 +430,7 @@ export async function readPartnerThread(request: FastifyRequest, ref: RecordRef,
     nextCursor: read.rows.length > page.limit && last ? encodeCursor(last) : null,
     composer: read.composer,
     reading: read.reading,
+    ...(designers.length > 0 ? { designers } : {}),
   }
 }
 

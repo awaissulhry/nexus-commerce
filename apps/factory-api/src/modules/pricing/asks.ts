@@ -40,14 +40,17 @@ export const seesPriceAsks = (actor: Actor): boolean => grantsFor(actor, PRICE_L
 
 const OPEN_ASK = { state: 'OPEN', styleId: { not: null } } as const
 
-/** The open price asks of each customer (asked ids; out of reach: 0), for a reader who sees them (else every count is 0). */
-export async function openPriceAskCounts(db: Reader, actor: Actor, partyIds: readonly string[]): Promise<Map<string, number>> {
-  const out = new Map<string, number>(partyIds.map((partyId) => [partyId, 0]))
-  const ids = [...new Set(partyIds.filter((partyId) => isUuid(partyId)))]
-  if (ids.length === 0 || !seesPriceAsks(actor)) return out
+/**
+ * The open price asks of each customer (asked ids; out of reach: 0), for a reader who sees them (else every count is 0). Without ids: of
+ * every customer in reach that has one.
+ */
+export async function openPriceAskCounts(db: Reader, actor: Actor, partyIds?: readonly string[]): Promise<Map<string, number>> {
+  const out = new Map<string, number>((partyIds ?? []).map((partyId) => [partyId, 0]))
+  const ids = partyIds ? [...new Set(partyIds.filter((partyId) => isUuid(partyId)))] : null
+  if (ids?.length === 0 || !seesPriceAsks(actor)) return out
   const scope = scopeWhere(actor, PRICE_LISTS_VIEW, { party: 'partyId' })
   if (scope === NO_ROWS) return out
-  const rows = await db.agreedPriceAsk.groupBy({ by: ['partyId'], where: { AND: [scope as Prisma.AgreedPriceAskWhereInput, { partyId: { in: ids }, ...OPEN_ASK }] }, _count: { _all: true } })
+  const rows = await db.agreedPriceAsk.groupBy({ by: ['partyId'], where: { AND: [scope as Prisma.AgreedPriceAskWhereInput, { ...(ids ? { partyId: { in: ids } } : {}), ...OPEN_ASK }] }, _count: { _all: true } })
   for (const row of rows) out.set(row.partyId, row._count._all)
   return out
 }

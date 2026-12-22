@@ -8,7 +8,7 @@ import type { DocumentLanguage } from '@nexus/factory-domain/documents/model'
 import { Banner } from '@nexus/ui/components'
 import { DetailHeader } from '@nexus/ui/patterns'
 import { Button, Pill, SegmentedControl, Select, Skeleton } from '@nexus/ui/primitives'
-import { formatDateTime, formatTime } from '../../../../../../lib/i18n/format'
+import { formatTime } from '../../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../../lib/i18n/provider'
 import { OwnToasts } from '../../../../../../lib/undo/place'
 import { WithMessages } from '../../../../../../record-panels/i18n'
@@ -84,7 +84,6 @@ function Designer({ model, actions }: { model: DesignerModel; actions?: Designer
 
 function Ready({ model, actions, back }: { model: DesignerModel; actions?: DesignerActions; back: { href: string; label: string } }) {
   const t = useT('admin-looks')
-  const locale = useLocale()
   const { design, paper, language } = model
   const page = model.read.status === 'ready' ? model.read.page : null
   const paperRef = useRef<HTMLDivElement>(null)
@@ -156,13 +155,13 @@ function Ready({ model, actions, back }: { model: DesignerModel; actions?: Desig
           }
         />
       )}
-      {model.began && (
+      {model.otherHref && (
         <Banner
           tone="info"
-          title={t('designer.began', { time: formatDateTime(look.updatedAt, { locale }) })}
+          title={t('designer.other')}
           action={
-            <Button size="sm" onClick={() => actions?.onStartAgain?.(model.began!)}>
-              {t('designer.startWith', { look: t(`look.${model.began}`) })}
+            <Button size="sm" asChild>
+              <Link href={model.otherHref}>{t('designer.goOther')}</Link>
             </Button>
           }
         />
