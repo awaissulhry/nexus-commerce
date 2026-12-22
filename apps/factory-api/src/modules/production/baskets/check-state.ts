@@ -17,6 +17,7 @@ import { systemView } from '../scans/access'
 import type { Reader } from '../scans/store'
 import { gatedLabel } from '../serials/labels'
 import { LABEL_HEADER } from '../serials/store'
+import { needSecondPerson } from './check-list-store'
 import type { CheckStanding, CheckRights } from './check-state-contract'
 
 /**
@@ -27,14 +28,15 @@ import type { CheckStanding, CheckRights } from './check-state-contract'
 
 export const readFinalHeader = async (db: Reader, workOrderId: string): Promise<FinalHeader | null> => (isUuid(workOrderId) ? db.workOrder.findUnique({ where: { id: workOrderId }, select: { ...LABEL_HEADER, partyId: true } }) : null)
 
-/** What this reader may do with a check at the quality step; `statementNeeded`: the site's records cannot tell who made the garments. */
-export async function checkRightsOf(caller: CommandCaller, header: FinalHeader): Promise<CheckRights> {
+/** What this reader may do with a check at the quality step; `statementNeeded`: the site's records cannot tell who made the garments; `secondName`: the rule asks another person for the release. */
+export async function checkRightsOf(caller: CommandCaller, header: FinalHeader, basket: { readonly workOrderSizeId: string }): Promise<CheckRights> {
   const context = inspectorOf(caller)
   const mayPass = mayOn(context, QUALITY_INSPECTIONS_RECORD, header) && mayOn(context, QUALITY_GARMENTS_RELEASE, header)
   return {
     mayPass,
     mayOverFault: mayPass && mayOn(context, QUALITY_INSPECTIONS_OVERRIDE, header),
     statementNeeded: mayPass && (await caller.withClient((db: Reader) => makersOf(db, header.id))).unnamed,
+    secondName: (await caller.withClient((db: Reader) => needSecondPerson(db, context.tenantId, [{ bundleId: header.id, workOrderId: header.id, workOrderSizeId: basket.workOrderSizeId, overridden: false }]))).size > 0,
   }
 }
 

@@ -463,6 +463,7 @@
     "needsNetwork": "No network. Your ticks are kept on this phone. Press again when the network is back.",
     "signTitle": "Sign with your PIN",
     "signPass": "{what}: passed and released by {name}",
+    "signPassSecond": "{what}: passed by {name}. A second person releases it.",
     "signRelease": "{what}: released by {name}",
     "statementTitle": "Did you make it?",
     "statementWhy": "The records here name no worker. Only a person who did not make this garment may release it.",

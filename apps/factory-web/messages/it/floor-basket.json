@@ -463,6 +463,7 @@
     "needsNetwork": "Niente rete. Le tue spunte sono salvate su questo telefono. Tocca di nuovo quando torna la rete.",
     "signTitle": "Firma con il tuo PIN",
     "signPass": "{what}: superato e rilasciato da {name}",
+    "signPassSecond": "{what}: superato da {name}. Lo rilascia una seconda persona.",
     "signRelease": "{what}: rilasciato da {name}",
     "statementTitle": "L'hai fatto tu?",
     "statementWhy": "Qui i registri non nominano chi lavora. Solo chi non ha fatto questo capo può rilasciarlo.",

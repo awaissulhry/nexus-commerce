@@ -41,6 +41,8 @@ export const checksContract = defineContract({
           state: z.enum(['TO_CHECK', 'SECOND_PERSON', 'RELEASE']),
           /** This reader signed its check: another person releases it when a second person is asked. */
           mine: z.boolean(),
+          /** The rule asks a second person for its release, also when nothing is wrong with it. */
+          secondName: z.boolean(),
           way: checkWay,
           since: instant().nullable(),
         }),

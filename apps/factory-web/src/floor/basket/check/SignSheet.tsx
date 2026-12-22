@@ -20,6 +20,8 @@ export interface SignSheetModel extends Pick<SignHeld, 'act' | 'stage' | 'busy' 
   readonly size: string | null
   readonly pieces: string
   readonly name: string
+  /** The rule asks a second person: this press passes the basket, another one releases it. */
+  readonly secondName?: boolean
 }
 
 export function SignSheet({ model, onAction }: { readonly model: SignSheetModel | null; readonly onAction: (action: SignAction) => void }) {
@@ -33,7 +35,7 @@ export function SignSheet({ model, onAction }: { readonly model: SignSheetModel 
     <Modal open={open} onClose={() => (model?.busy ? undefined : onAction({ type: 'signClose' }))} title={tb(model?.stage === 'statement' ? 'check.statementTitle' : 'check.signTitle')} size="xl" sheet className="fw-floor-dialog" icon={null} labels={labels}>
       {model && open ? (
         <div className="fw-floor-dialog-body">
-          <p className="fw-floor-dialog-line">{tb(model.act === 'pass' ? 'check.signPass' : 'check.signRelease', { what, name: model.name })}</p>
+          <p className="fw-floor-dialog-line">{tb(model.act === 'release' ? 'check.signRelease' : model.secondName ? 'check.signPassSecond' : 'check.signPass', { what, name: model.name })}</p>
           {model.stage === 'statement' ? (
             <>
               <p className="fw-floor-dialog-line">{tb('check.statementWhy')}</p>

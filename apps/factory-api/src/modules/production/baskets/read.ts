@@ -372,7 +372,7 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
       ? null
       : {
           way: facts.way ? { way: facts.way.way, why: facts.way.way === 'PAGE' ? facts.way.why : null, inspectionId: facts.way.way === 'PAGE' ? facts.way.inspectionId : null } : null,
-          rights: facts.way && !facts.standingCheck ? await checkRightsOf(caller, facts.finalHeader) : null,
+          rights: facts.way && !facts.standingCheck ? await checkRightsOf(caller, facts.finalHeader, facts.own) : null,
           standing: facts.standingCheck ? await checkStandingOf(caller, facts.finalHeader, facts.own, facts.standingCheck) : null,
         }
 

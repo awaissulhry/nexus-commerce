@@ -71,7 +71,7 @@ export async function basketChecks(caller: CommandCaller) {
       context.tenantId,
       facts.flatMap((fact) => {
         const check = checks.get(fact.bundleId)
-        return check && !check.release ? [{ bundleId: fact.bundleId, workOrderId: fact.workOrderId, workOrderSizeId: fact.workOrderSizeId, overridden: check.overrideReason !== null }] : []
+        return check?.release ? [] : [{ bundleId: fact.bundleId, workOrderId: fact.workOrderId, workOrderSizeId: fact.workOrderSizeId, overridden: Boolean(check?.overrideReason) }]
       }),
     )
     const waiting = facts.filter((fact) => fact.waitsRelease || (atQuality.has(fact.bundleId) && !checks.get(fact.bundleId)?.release))
@@ -139,6 +139,7 @@ export async function basketChecks(caller: CommandCaller) {
             ...row(fact),
             state,
             mine: check?.inspectorUserId === context.actorId,
+            secondName: secondPerson.has(fact.bundleId),
             way: { way: way?.way ?? ('PAGE' as const), why: way?.way === 'PAGE' ? way.why : null, inspectionId: way?.way === 'PAGE' ? way.inspectionId : null },
             since: check ? toUtcIso(check.decidedAt) : fact.since ? toUtcIso(fact.since) : null,
           }

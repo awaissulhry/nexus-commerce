@@ -12,6 +12,8 @@ export const checkRights = output({
   mayOverFault: z.boolean(),
   /** The site's records cannot tell who made the garments: whoever signs says "I did not make these garments". */
   statementNeeded: z.boolean(),
+  /** The rule of the company or of this customer asks a second person for every release: a check passed here is released by another. */
+  secondName: z.boolean(),
 })
 export type CheckRights = z.infer<typeof checkRights>
 
