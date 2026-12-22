@@ -18,7 +18,7 @@ import { shipmentsOfOrderWhere } from '../../shipping/shipments/orders-of'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { PAYMENTS_RECORD, PAYMENTS_VIEW, PAYMENTS_VOID } from '@nexus/factory-domain/payments/permissions'
 import { orderMoneyPartsOf } from '@nexus/factory-domain/sales/orders/later-columns'
-import { coverageOf, overdueOf, planByHandMarkOf, PLAN_BY_HAND_ACTION, settledByOf, undoVerdictOf, type PlanByHandMark, type PlanStep } from '@nexus/factory-domain/sales/orders/money-plan'
+import { depositInvoiceHolds, coverageOf, overdueOf, planByHandMarkOf, PLAN_BY_HAND_ACTION, settledByOf, undoVerdictOf, type PlanByHandMark, type PlanStep } from '@nexus/factory-domain/sales/orders/money-plan'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { officeContextOf } from './access'
@@ -403,8 +403,9 @@ async function planFactsOf(db: Reader, order: OrderRow, rows: readonly Milestone
       const change = changes.find((row) => row.depositRequestId === requestId)
       return change ? { amendmentId: change.id, revision: change.revision } : null
     },
-    depositInvoiceIssued: (requestId: string) =>
-      issued.some((row) => row.depositRequestId === requestId && row.status !== 'REJECTED' && credits.filter((credit) => credit.creditOfId === row.id).reduce((sum, credit) => sum + credit.grossTotal, 0) < row.grossTotal),
+    /** What its issued deposit invoices still say, their credit notes taken off: this much of the money stays on it. */
+    depositInvoiced: (requestId: string) =>
+      issued.filter((row) => row.depositRequestId === requestId && row.status !== 'REJECTED').reduce((sum, row) => sum + row.grossTotal - credits.filter((credit) => credit.creditOfId === row.id).reduce((of, credit) => of + credit.grossTotal, 0), 0),
     depositInvoiceDraft: (requestId: string) => td02s.some((row) => row.depositRequestId === requestId && row.status === 'DRAFT'),
     paymentsOf: (requestId: string) => live.filter((row) => row.depositRequestId === requestId),
     writeOffStanding: (paymentId: string) => writtenOff.has(paymentId),
@@ -491,7 +492,7 @@ export async function getSchedule(caller: CommandCaller, orderId: string) {
                 undo: undoVerdictOf({
                   mayAct: mayUndo,
                   request: { status: request.status, fiscalDocument: request.fiscalDocument },
-                  depositInvoiceIssued: facts.depositInvoiceIssued(request.id),
+                  depositInvoiceIssued: depositInvoiceHolds({ paid, taking: allocation.amount, invoiced: facts.depositInvoiced(request.id) }),
                   depositInvoiceDraft: facts.depositInvoiceDraft(request.id),
                   writeOffStanding: facts.writeOffStanding(allocation.payment.id),
                   hardLocked: facts.hardLocked(allocation.payment.receivedOn),

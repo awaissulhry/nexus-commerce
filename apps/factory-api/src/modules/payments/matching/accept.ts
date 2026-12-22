@@ -23,7 +23,7 @@ import { LINE_COLUMNS, MATCH_COLUMNS, type LineRow, type MatchRow } from '../ban
 import { lockAll, lockMoney } from '../locks'
 import { allocateInCommand, insertPayment, isUniqueViolation, type Allocated } from '../payments'
 import { officeContextOf, readPayment } from '../store'
-import { depositUndoVerdict } from '../undo'
+import { depositUndoVerdict, reopenEmptyDeposits } from '../undo'
 import { toleranceOf } from '../write-offs/sums'
 import { reverseWriteOffInCommand, writeOffInCommand } from '../write-offs/write-offs'
 import { openItemsOf, partiesOf } from './facts'
@@ -383,14 +383,14 @@ async function reverseInCommand(caller: CommandCaller, match: MatchRow, line: Li
       const allocations = await tx.paymentAllocation.findMany({ where: { paymentId }, select: { id: true, amount: true, invoiceId: true, depositRequestId: true, reversalOfId: true, carriedFromId: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
       const reversedIds = new Set(allocations.flatMap((row) => (row.reversalOfId ? [row.reversalOfId] : [])))
       const live = allocations.filter((row) => row.reversalOfId === null && !reversedIds.has(row.id))
-      await lockAll(tx, tools.context, 'deposit', live.flatMap((row) => (row.depositRequestId ? [row.depositRequestId] : [])))
+      await lockAll(tx, tools.context, 'deposit', allocations.flatMap((row) => (row.depositRequestId ? [row.depositRequestId] : [])))
       await lockAll(tx, tools.context, 'invoice', live.flatMap((row) => (row.invoiceId ? [row.invoiceId] : [])))
       if ((await tx.refund.count({ where: { paymentId, status: { in: ['DUE', 'PAID'] } } })) > 0) throw takeBackRefusal('REFUNDED', { en: 'Part of this payment is refunded or due to be: cancel or void the refund first, then take the acceptance back.', it: 'Parte di questo pagamento è rimborsata o lo sarà: prima annulla il rimborso, poi riprendi la conferma.' })
       if (live.some((row) => row.carriedFromId !== null)) throw takeBackRefusal('CARRIED', UNDO_HELD_WORDS.CARRIED)
       // A deposit this money had paid in full: asked for again while no invoice of it stands (the one rule of every way back of money).
       const paidRequests = await tx.depositRequest.findMany({ where: { id: { in: live.flatMap((row) => (row.depositRequestId ? [row.depositRequestId] : [])) }, status: 'PAID' }, select: { id: true, status: true, fiscalDocument: true }, orderBy: { id: 'asc' } })
       for (const request of paidRequests) {
-        const verdict = await depositUndoVerdict(tx, request, false)
+        const verdict = await depositUndoVerdict(tx, request, false, live.filter((row) => row.depositRequestId === request.id).reduce((sum, row) => sum + row.amount, 0))
         if (!verdict.may) throw takeBackRefusal(verdict.code!, verdict.why!)
       }
       // Its write-offs still standing, then its allocations, are taken back (append-only rows), then the payment is voided.
@@ -406,6 +406,7 @@ async function reverseInCommand(caller: CommandCaller, match: MatchRow, line: Li
         tools.audit({ action: 'payments.reverseAllocation', recordType: 'PaymentAllocation', recordId: id, companyId: line.companyId, after: { paymentId, reversalOfId: allocation.id, target, targetId, amount: markMoney('price', -allocation.amount) }, reason })
         tools.emit({ type: 'payment.allocation_reversed', subject: paymentId, companyId: line.companyId, payload: { paymentId, allocationId: id, reversalOfId: allocation.id, target, targetId, partyId: current.partyId /* B-SA-004 */ } })
       }
+      await reopenEmptyDeposits(tools, paymentId, reason)
       await settleOrders(tools, [...(await ordersOfInvoices(tx, live.flatMap((row) => (row.invoiceId ? [row.invoiceId] : [])))), ...(await ordersOfRequests(tx, live.flatMap((row) => (row.depositRequestId ? [row.depositRequestId] : []))))])
       const payment = (await readPayment(tx, paymentId))!
       const receivedOn = day(payment.receivedOn)

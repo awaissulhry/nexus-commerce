@@ -15,7 +15,7 @@ import { lockAll, lockMoney } from './locks'
 import { reverseMatch } from './matching/accept'
 import { refundedOf } from './refunds'
 import { officeContextOf, officePayment, paymentDetail, readPayment, type PaymentDetail } from './store'
-import { depositUndoVerdict } from './undo'
+import { depositUndoVerdict, reopenEmptyDeposits } from './undo'
 import { reverseWriteOffInCommand } from './write-offs/write-offs'
 
 /**
@@ -98,13 +98,14 @@ async function takeBackInCommand(tools: CommandTools, paymentId: string, input: 
   const live = allocations.filter((row) => row.reversalOfId === null && !reversedIds.has(row.id))
   const requestIds = live.flatMap((row) => (row.depositRequestId ? [row.depositRequestId] : []))
   const invoiceIds = live.flatMap((row) => (row.invoiceId ? [row.invoiceId] : []))
-  await lockAll(tx, tools.context, 'deposit', requestIds)
+  // (Also those its money lay on once: one that is empty now is asked for again.)
+  await lockAll(tx, tools.context, 'deposit', allocations.flatMap((row) => (row.depositRequestId ? [row.depositRequestId] : [])))
   await lockAll(tx, tools.context, 'invoice', invoiceIds)
   if (await tx.bankMatch.findFirst({ where: { paymentId, acceptedAt: { not: null }, reversedAt: null }, select: { id: true } })) throw refusal('BANK_LINE', 'A line of the bank names this payment: take that line back first, in Bank.')
   if ((await refundedOf(tx, paymentId)) > 0) throw refusal('REFUNDED', 'Part of this money was given back, or is to be: cancel that first.')
   if (live.some((row) => row.carriedFromId !== null)) throw new DomainError('conflict', UNDO_HELD_WORDS.CARRIED.en, [{ path: 'refusal/CARRIED', message: UNDO_HELD_WORDS.CARRIED.en, words: UNDO_HELD_WORDS.CARRIED }])
   for (const request of await tx.depositRequest.findMany({ where: { id: { in: requestIds } }, select: { id: true, status: true, fiscalDocument: true }, orderBy: { id: 'asc' } })) {
-    const verdict = await depositUndoVerdict(tx, request, false)
+    const verdict = await depositUndoVerdict(tx, request, false, live.filter((row) => row.depositRequestId === request.id).reduce((sum, row) => sum + row.amount, 0))
     if (!verdict.may) throw new DomainError('conflict', verdict.why!.en, [{ path: `refusal/${verdict.code}`, message: verdict.why!.en, words: verdict.why! }])
   }
   const receivedOn = current.receivedOn.toISOString().slice(0, 10)
@@ -122,6 +123,7 @@ async function takeBackInCommand(tools: CommandTools, paymentId: string, input: 
     tools.emit({ type: 'payment.allocation_reversed', subject: paymentId, companyId: current.companyId, payload: { paymentId, allocationId: id, reversalOfId: allocation.id, target, targetId, partyId: current.partyId } })
     reversed.push(allocation.id)
   }
+  await reopenEmptyDeposits(tools, paymentId, reason)
   await tx.payment.update({ where: { id: paymentId }, data: { status: 'VOIDED', voidedAt: now, voidReason: reason }, select: { id: true } })
   tools.audit({ action: 'payments.void', recordType: 'Payment', recordId: paymentId, companyId: current.companyId, before: { status: 'RECEIVED' }, after: { status: 'VOIDED', reversed }, reason })
   tools.emit({ type: 'payment.voided', subject: paymentId, companyId: current.companyId, payload: { paymentId, partyId: current.partyId } })
