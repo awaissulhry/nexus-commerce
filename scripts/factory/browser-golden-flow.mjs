@@ -196,6 +196,10 @@ async function startEverything() {
     FACTORY_SECRETS_MASTER_KEY: randomBytes(32).toString('base64'),
     FACTORY_BGF_CONTROL_PORT: String(PORTS.control),
     FACTORY_PG_TEST_RUN: run,
+    // The API and the worker in one process, from the sources: about 2.4 GB of heap at the start, and one more database client for each
+    // customer, supplier and site that signs in (packages/factory-db client.ts). Node's own limit (2 GB on some machines, 4 GB on a
+    // GitHub runner) ends it in the middle of the run.
+    NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ''} --max-old-space-size=6144`.trim(),
   }
   delete stackEnv.FACTORY_DATABASE_URL
   stack = start('stack', process.execPath, ['--import', 'tsx', join(HARNESS, 'stack.ts')], { cwd: API, env: stackEnv })
