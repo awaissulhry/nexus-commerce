@@ -27,7 +27,8 @@
  *    FBA_RECHECK_MS` and the run ends; the resume job (or the next dispatch) continues it. No HTTP request waits.
  *  - Amazon writes off / account sign-in / rate wait → HELD (resumes by itself); Amazon refuses → FAILED with Amazon's
  *    problems verbatim ("Try again" re-runs the step); no answer / 5xx → the same step again later.
- *  - Writes `fba.plan_changed` in the transaction of every status / step change. Never touches stock (holds and the
+ *  - Writes `fba.plan_changed` in the transaction of every status / step change, and the bell's notice when a person is
+ *    needed (plan-notify.ts: one per event, a step that runs again writes none). Never touches stock (holds and the
  *    Shipped movement are Part C's).
  */
 import type { Prisma } from '@prisma/client'
@@ -52,6 +53,7 @@ import { amazonHasBoxes, boxesFingerprint, boxesStanding, FBA_BOXES_UNCLEAR_WORD
 import { carriersAtAmazon, confirmStanding, FBA_BOOKING_ABSENT_WORDS, FBA_BOOKING_STOPPED_WORDS, FBA_BOOKING_UNCLEAR_WORDS, openBookingOf, placementAtAmazon, type FbaConfirmCall } from './booking-once.js'
 import { agreedPriceAtAmazon, feeOf, transportOf } from './price-now.js'
 import { palletGate } from './pallet-gate.js'
+import { fbaSendNotice, readSendAddress, writeSendNotice } from './plan-notify.js'
 import { caseSizesOf } from '../stock/stock-cases.service.js'
 import { FBA_NOT_AT_AMAZON, FBA_PACKING_FEE, fbaPackingFee, fbaPackingFeeWords } from '@nexus/shared/fba-booking'
 import type { CaseCount } from '@nexus/shared/stock-cases'
@@ -173,6 +175,8 @@ async function mutate(ctx: Ctx, change: (row: PlanRow) => Prisma.FbaInboundPlanV
     const status = typeof data.status === 'string' ? data.status : row.status
     const step = typeof data.currentStep === 'string' ? data.currentStep : row.currentStep
     const announce = status !== row.status || step !== row.currentStep
+    const notice = status !== row.status ? fbaSendNotice(status, typeof data.lastError === 'string' ? data.lastError : null) : null
+    const to = notice ? await readSendAddress(ctx.id) : null
     // Strictly later than the row's own stamp, so the compare-and-set of a concurrent writer always sees a change.
     const updatedAt = new Date(Math.max(Date.now(), row.updatedAt.getTime() + 1))
     const written = await prisma.$transaction(async tx => {
@@ -181,6 +185,7 @@ async function mutate(ctx: Ctx, change: (row: PlanRow) => Prisma.FbaInboundPlanV
       if (announce) {
         await publishEvent(tx as never, 'fba.plan_changed', { planId: ctx.id, status, step, productIds: ctx.productIds.slice(0, FBA_EVENT_MAX_PRODUCTS) })
       }
+      if (notice && to) await writeSendNotice(tx, to, notice)
       return true
     })
     if (written) {

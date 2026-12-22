@@ -8,7 +8,8 @@
  *   - `planStatusFromShipments`, the pure rule;
  *   - visual pass B3a: Amazon's CANCELLED / DELETED / ERROR stay themselves (no longer CLOSED), are terminal (not polled
  *     again), Amazon's raw word lands in `amazonStatus` on every read, and a plan whose shipments Amazon all cancelled
- *     rolls up to CANCELLED (with `cancelledAt` and the words), not CLOSED.
+ *     rolls up to CANCELLED (with `cancelledAt` and the words), not CLOSED;
+ *   - Amazon shows a send shipped that nobody marked: the bell reminds who booked, once per send.
  *
  * Real SQL (PGlite with the production schema and row-level security); Amazon's getShipments (v0) is a stub.
  */
@@ -190,5 +191,35 @@ describe('runFbaStatusPoll — Amazon cancelled (visual pass B3a)', () => {
     await inside(() => runFbaStatusPoll())
     const asked = amazon.asked.flat()
     for (const id of ['FBA15CANC001', 'FBA15CANC002', 'FBA15LOOSE01']) expect(asked).not.toContain(id)
+  })
+})
+
+describe('runFbaStatusPoll — Amazon shows it shipped, Nexus did not mark it', () => {
+  it('reminds who booked it once per send, not per shipment and not at the next poll; a marked one reminds nobody', async () => {
+    const made = await inside(async () => {
+      const user = await db().userProfile.create({ data: { email: 'booker@example.test', status: 'active' } })
+      await db().workspaceMembership.create({ data: { workspaceId: LEGACY_WORKSPACE_ID, userId: user.id, status: 'active' } })
+      const plan = async (n: string, shippedAt: Date | null) => {
+        const { id } = await db().fbaInboundPlanV2.create({ data: { source: 'matrix', status: 'READY_TO_SHIP', currentStep: 'TRACKING', planId: `wf-remind-${n}`, marketplaceId: 'APJ6JRA9NG5V4', confirmedBy: user.id } as never })
+        await db().fbaInboundPlanLine.create({ data: { planRowId: id, productId: ids.a, msku: 'M-A', quantity: 36, looseUnits: 36, prepOwner: 'SELLER', labelOwner: 'SELLER' } })
+        for (const box of ['1', '2']) await db().fBAShipment.create({ data: { shipmentId: `FBA15REM${n}${box}`, destinationFC: 'MXP5', status: 'WORKING', planRowId: id, shippedAt } as never })
+        return id
+      }
+      return { user: user.id, open: await plan('A', null), marked: await plan('B', new Date()) }
+    })
+    const reminders = (planId: string) => inside(() => db().notification.findMany({ where: { entityId: planId } }))
+    amazon.statuses = { FBA15REMA1: 'SHIPPED', FBA15REMB1: 'SHIPPED', FBA15REMB2: 'SHIPPED' }
+    await inside(() => runFbaStatusPoll())
+    amazon.statuses = { ...amazon.statuses, FBA15REMA2: 'SHIPPED' }
+    await inside(() => runFbaStatusPoll())
+    await inside(() => runFbaStatusPoll())
+    expect(await reminders(made.open)).toEqual([expect.objectContaining({
+      userId: made.user, type: 'fba-send', severity: 'warn', title: 'Did these boxes leave?', body: expect.stringMatching(/^36 units to Amazon IT\. /),
+      href: `/fulfillment/outbound/fba?view=shipments&plan=${made.open}`,
+    })])
+    expect(await reminders(made.marked)).toEqual([])
+    // A reminder only: nothing is marked and no stock moves.
+    expect(await planStatus(made.open)).toBe('READY_TO_SHIP')
+    expect(await inside(() => db().stockMovement.count())).toBe(0)
   })
 })

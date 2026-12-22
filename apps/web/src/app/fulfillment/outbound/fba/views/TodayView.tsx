@@ -7,6 +7,10 @@
  *   states       emergency stop on · Watch only · not the Owner (F31) · refresh failed · a decide answered 409
  *   Needs you    one card per stopped send: the exception, the limit meter, the checks, its fixes (POST …/decide, keyed);
  *                the card's name opens its exception window (`?exception=<id>`, FW-22). All calm: "Nothing needs you".
+ *                Then one card per send that waits for a person (price, labels, shipped, stopped, draft), whoever
+ *                started it (easy send slice 7): its button opens the send's window, where the act is.
+ *                Then the SKUs low at Amazon, also with automatic sending Off (easy send C1); `LowStockSend` is the
+ *                place of their send button. A check that failed says so, never "Nothing needs you".
  *   last night   four tiles (booked · spent since the run · void windows · watched only), the booked sends with Void now
  *                (F37 rows: €, who booked, a Countdown to Amazon's deadline; Void asks once in the home's dialog)
  *   cover        the FBA lane of the one supply ladder, per market (SupplyLadderBar)
@@ -19,7 +23,7 @@
  * an Amazon FBA quantity.
  */
 import type { ReactNode } from 'react'
-import { CheckCircle2, Info, Play, Printer, RotateCcw } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Info, Play, Printer, RotateCcw } from 'lucide-react'
 
 import { Banner, Card, Countdown, EmptyState, KeyValue, MetricStrip } from '@/design-system/components'
 import { StageBar } from '@/design-system/charts/stage-bar'
@@ -33,10 +37,12 @@ import { FBA_HOME } from '../../_lib/fbaLegacyRedirect'
 import { ExceptionCard } from './exceptions/ExceptionCard'
 import { ALL_EXCEPTIONS_HREF } from './exceptions/exceptionsModel'
 import { useExceptionDecide } from './exceptions/useExceptionDecide'
+import { LowStockSend } from './today/LowStockSend'
+import { SendCard } from './today/SendCard'
 import { MONEY_NOTE, voidHeld, voidRowView, type VoidTarget } from './today/stopVoidModel'
 import {
-  capacityViews, cardView, coverViews, lastNightView, laterWords,
-  needsYouWords, nextRunItems, phoneLine, todayStates, type TodayAnswer,
+  capacityViews, cardView, coverViews, lastNightView, laterWords, lowLines,
+  needsCount, needsYouWords, nextRunItems, noRunWords, phoneLine, planHref, sendView, todayStates, type TodayAnswer,
 } from './today/todayModel'
 import s from './today/today.module.css'
 
@@ -66,8 +72,6 @@ export interface TodayViewProps {
 }
 
 const VOID_HREF = `${FBA_HOME}?view=shipments&lane=way`
-/** A booked send's plan window over the Shipments board. */
-const planHref = (planId: string) => `${FBA_HOME}?view=shipments&plan=${encodeURIComponent(planId)}`
 
 export default function TodayView({ today, live, phone, heldReason, timeZone, liveNote, onStartAgain, startAgainBusy, onVoid }: TodayViewProps) {
   const { refresh } = live
@@ -88,6 +92,8 @@ export default function TodayView({ today, live, phone, heldReason, timeZone, li
   const states = todayStates(today, now, timeZone)
   const ctx = { heldReason, viewer: today.viewer }
   const cards = today.needsYou.cards.map((c) => ({ card: c, view: cardView(c, ctx, today.needsYou.comingLater) }))
+  const low = lowLines(today, now, timeZone)
+  const count = needsCount(today)
   const night = lastNightView(today)
   const covers = coverViews(today)
   const capacity = capacityViews(today)
@@ -99,7 +105,7 @@ export default function TodayView({ today, live, phone, heldReason, timeZone, li
     <div className={phone ? `${s.today} ${s.phone}` : s.today} data-fba-today>
       {phone && (
         <div className={s.phoneLine}>
-          <span>{phoneLine(today)}</span>
+          {phoneLine(today) && <span>{phoneLine(today)}</span>}
           {liveNote}
         </div>
       )}
@@ -144,8 +150,8 @@ export default function TodayView({ today, live, phone, heldReason, timeZone, li
       <section className={s.section} aria-labelledby="fba-today-needs">
         <div className={s.head}>
           <h2 id="fba-today-needs" className={s.h2}>Needs you</h2>
-          <Tag tone={today.needsYou.count > 0 ? 'warning' : 'neutral'}>{today.needsYou.count}</Tag>
-          {!phone && today.needsYou.count > 0 && <span className={s.muted}>{needsYouWords(today.needsYou.cards)}</span>}
+          {count !== null && <Tag tone={count > 0 ? 'warning' : 'neutral'}>{count}</Tag>}
+          {!phone && today.needsYou.count > 0 && <span className={s.muted}>{needsYouWords(today.needsYou.cards, today.needsYou.sends)}</span>}
           <span className={s.grow} />
           {!phone && <Link className={s.link} href={ALL_EXCEPTIONS_HREF}>All exceptions</Link>}
         </div>
@@ -173,6 +179,16 @@ export default function TodayView({ today, live, phone, heldReason, timeZone, li
                 onFix={(fix) => decide.press(card, fix)}
               />
             ))}
+            {today.needsYou.sends.map((send) => <SendCard key={send.planId} view={sendView(send, now)} phone={phone} />)}
+            {low.map((line) => (
+              <article key={line.id} className={s.card} data-tone={line.id === 'waits' ? 'neutral' : 'warning'} data-fba-low={line.id}>
+                <p className={s.flag}><AlertTriangle size={15} aria-hidden /> <span>{line.words}</span></p>
+                <div className={s.actions}>
+                  {line.send && <LowStockSend low={line.send} phone={phone} heldReason={heldReason} />}
+                  {line.link && <Button size="sm" touch={phone} asChild><Link href={line.link.href}>{line.link.label}</Link></Button>}
+                </div>
+              </article>
+            ))}
           </div>
         )}
       </section>
@@ -186,7 +202,7 @@ export default function TodayView({ today, live, phone, heldReason, timeZone, li
           {night && !phone && <Link className={s.link} href={night.link.href}>{night.link.label}</Link>}
         </div>
         {!night ? (
-          <p className={s.muted}>No run yet. The first nightly run fills this.</p>
+          <p className={s.muted}>{noRunWords(today)}</p>
         ) : (
           <>
             {!phone && (
