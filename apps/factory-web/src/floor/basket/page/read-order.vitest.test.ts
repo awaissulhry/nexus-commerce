@@ -51,6 +51,20 @@ describe('fix round 21 Dec (FR-5) — an older read never writes over a newer on
     expect(the.drawn).toEqual(['read 1', 'read 2'])
   })
 
+  it('a renewing (quiet) read pushes no other aside until it writes; an older read never writes over it', () => {
+    const order = readOrder()
+    const asked = order.begin()
+    order.begin(true) // it fails: it never asks for its turn
+    expect(asked.latest()).toBe(true)
+    const older = order.begin()
+    const renewed = order.begin(true)
+    expect(renewed.latest()).toBe(true)
+    expect(older.latest()).toBe(false)
+    const late = order.begin(true)
+    order.begin()
+    expect(late.latest()).toBe(false)
+  })
+
   it('each page has its own turns', () => {
     const one = readOrder()
     const two = readOrder()
@@ -62,7 +76,7 @@ describe('fix round 21 Dec (FR-5) — an older read never writes over a newer on
   it('the basket page takes a turn when a read starts and writes nothing when a newer one started meanwhile', () => {
     const page = readFileSync(new URL('./BasketPage.tsx', import.meta.url), 'utf8')
     expect(page).toContain('const reads = useRef(readOrder())')
-    expect(page).toContain('const turn = reads.current.begin()')
-    expect(page).toContain('const answer = await fetchBasket(api, code, asScan)\n      if (!turn.latest()) return\n')
+    expect(page).toContain('const turn = reads.current.begin(quiet)')
+    expect(page).toMatch(/const answer = await fetchBasket\(api, code, asScan\)\n( +if \(quiet && !answer\.ok [^\n]*\) return\n)? +if \(!turn\.latest\(\)\) return\n/)
   })
 })

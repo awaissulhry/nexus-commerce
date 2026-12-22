@@ -483,3 +483,32 @@ body:has(.fw-office) > .fw-skip {
 
 /* owr-b-33 (33.3) + gh-b-22 + gh-b-23: on a phone the sub-sidebar's ONE button stands at the band's start, beside the FIRST row only, and
    that row keeps room for it. N17 (2026-12-17): the rule is shared by both doors now — lib/band/band-row.css. */
+
+/* On paper the frame is as long as its page. On the screen it is as high as the window and its page scrolls inside; printed like that, a
+   long paper (a roster, a roll call, a report) ended after the first sheet and an empty one followed. And the app around the page is no part
+   of a paper: the bar, the rail, the yellow notices, the chat and the phone's bar stay on the screen, for every page, also one that says
+   nothing about paper itself. The band above the page goes when the page has a title of its own; else its title stays, without its buttons. */
+@media print {
+  .fw-office,
+  .fw-office-body,
+  .fw-office-page,
+  .fw-office-main,
+  .fw-window-main {
+    display: block;
+    height: auto;
+    min-height: 0;
+    padding: 0;
+    overflow: visible;
+  }
+
+  .fw-office > :not(.fw-office-body, .fw-window-main),
+  .fw-office-body > :not(.fw-office-page),
+  .fw-office-page:has(.fw-office-main h1) > .fw-office-subheader,
+  .fw-office-subheader :is(nav, button, [role='toolbar'], [role='tablist']) {
+    display: none !important;
+  }
+
+  .fw-office-subheader {
+    position: static;
+  }
+}

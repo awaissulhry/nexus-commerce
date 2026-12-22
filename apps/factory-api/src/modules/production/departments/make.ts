@@ -106,11 +106,11 @@ export interface MissingCentre {
   readonly kind: Exclude<WorkCentreKind, 'SUBCONTRACT'>
 }
 
-/** The kinds each active plant (or the one named) has no active work centre of (an outside workshop's kind stands at no site). */
+/** The kinds each active plant (or this one site) has no active work centre of (an outside workshop's kind stands at no site). */
 export async function missingCentres(db: Pick<CommandTx, 'site' | 'workCentre'>, kinds: readonly string[], siteId?: string): Promise<MissingCentre[]> {
   const wanted = [...new Set(kinds)].filter((kind): kind is MissingCentre['kind'] => Object.hasOwn(WORK_CENTRE_OF_KIND, kind))
   if (wanted.length === 0) return []
-  const sites = await db.site.findMany({ where: { kind: 'PLANT', status: 'ACTIVE', ...(siteId ? { id: siteId } : {}) }, orderBy: [{ code: 'asc' }, { id: 'asc' }], select: { id: true, companyId: true, code: true } })
+  const sites = await db.site.findMany({ where: siteId === undefined ? { kind: 'PLANT', status: 'ACTIVE' } : { id: siteId }, orderBy: [{ code: 'asc' }, { id: 'asc' }], select: { id: true, companyId: true, code: true } })
   if (sites.length === 0) return []
   const centres = await db.workCentre.findMany({ where: { siteId: { in: sites.map((site) => site.id) }, status: 'ACTIVE', kind: { in: wanted } }, select: { siteId: true, kind: true } })
   const there = new Set(centres.map((centre) => `${centre.siteId}|${centre.kind}`))

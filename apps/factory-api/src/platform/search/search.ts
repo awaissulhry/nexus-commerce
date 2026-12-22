@@ -2,6 +2,7 @@ import type { FactoryClient } from '@nexus/factory-db'
 import { THREADS_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import type { Actor, Grant } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
+import { ORDERS_VIEW, ORDERS_VIEW_OWN } from '@nexus/factory-domain/sales/orders/permissions'
 import type { SearchAnswer, SearchMatch } from '@nexus/factory-domain/search/contracts'
 import { queryWords, SEARCH_LIMITS, type SearchQuery } from '@nexus/factory-domain/search/text'
 import { SEARCH_FILTERS } from '@nexus/factory-domain/views/filters/lists/admin' // N33
@@ -10,9 +11,9 @@ import { actorOf, type OfficeContext } from '../../core/context'
 import { ApiError } from '../../core/errors'
 import { asksOf, choiceOf } from '../list-filters/where' // N33
 // B-TH-097: each message hit is read again against its thread (the record type's gate, the thread's scope now).
-import { mayOnThread } from '../threads/records'
 import { designsSomewhere } from '@nexus/factory-domain/threads/designer/contact' // the designer's wall
 import { readsMessage } from '../threads/designer-wall'
+import { conversationFilter, ORDER_THREAD_TYPES } from '../threads/order-wall'
 import { wallScopesOf } from '../threads/records' // B-PR-08a part 2: a work order's, hold's or NCR's message hit through its customer
 // tw-s S.4: a message hit names its sender as its thread shows it — a floor worker only through the site's gate.
 import type { AuthorKind } from '@nexus/factory-domain/threads/rules'
@@ -76,6 +77,9 @@ const SCOPE_COLUMNS = [
   ['partyId', 'parties'],
 ] as const satisfies readonly (readonly [string, keyof Grant])[]
 
+/** An entry that is no message of an order's (or its request's) conversation. */
+const NOT_ORDER_TALK = `(e."recordType" <> 'Message' OR NOT EXISTS (SELECT 1 FROM "Message" om JOIN "Thread" ot ON ot."tenantId" = om."tenantId" AND ot.id = om."threadId" WHERE om.id = e."recordId" AND ot."recordType" IN (${[...ORDER_THREAD_TYPES].map((type) => `'${type}'`).join(', ')})))`
+
 /** The entries the reader may see: OR over their grants of (view permission held AND company, site, party reached). */
 function visibleSql(actor: Actor, values: Values): string | null {
   if (actor.audience !== 'office') return null
@@ -101,7 +105,11 @@ function visibleSql(actor: Actor, values: Values): string | null {
     if (designsSomewhere({ audience: 'office', grants: [grant] })) parts.push(`(e."recordType" <> '${MESSAGE_TYPE}' OR e."status" = 'INTERNAL_NOTE')`)
     clauses.push(`(${parts.join(' AND ')})`)
   }
-  return clauses.length > 0 ? `(${clauses.join(' OR ')})` : null
+  if (clauses.length === 0) return null
+  // The order wall (threads/order-wall): who holds no right on any order finds no word of an order's conversation, nor how many there are.
+  // Who sees some orders: messageRecords asks for each hit's own order.
+  const noOrders = !actor.grants.some((grant) => grant.permissions.includes(ORDERS_VIEW) || grant.permissions.includes(ORDERS_VIEW_OWN))
+  return `(${clauses.join(' OR ')})${noOrders ? ` AND ${NOT_ORDER_TALK}` : ''}`
 }
 
 /** The match of the query's words and its number, and the expressions the order reads. */
@@ -162,12 +170,17 @@ interface MessageHit {
   readonly message: { readonly at: string; readonly authorName: string | null; readonly authorKind: AuthorKind }
 }
 
-async function messageRecords(client: FactoryClient, actor: Actor, ids: readonly string[]): Promise<Map<string, MessageHit>> {
+async function messageRecords(client: FactoryClient, context: OfficeContext, ids: readonly string[]): Promise<Map<string, MessageHit>> {
   const seen = new Map<string, MessageHit>()
   if (ids.length === 0) return seen
+  const actor = actorOf(context)
   const rows = await client.message.findMany({ where: { id: { in: [...ids] } }, select: { id: true, /* tw-s S.4 */ at: true, authorKind: true, authorName: true, /* the designer's wall */ audience: true, eventKey: true, authorId: true, thread: { select: { recordType: true, recordId: true, companyId: true, siteId: true, partyId: true } } } })
   const scopeOf = await wallScopesOf(client, rows.map((row) => row.thread)) // B-PR-08a part 2: the thread's customer now
-  const readable = rows.filter((row) => mayOnThread(actor, THREADS_READ, row.thread.recordType, scopeOf(row.thread)) && readsMessage(actor, row.thread.recordType, scopeOf(row.thread), row))
+  const reads = await conversationFilter(client, context, THREADS_READ) // an order's conversation asks the right to see that order
+  const readable = rows.filter((row) => {
+    const scope = scopeOf(row.thread)
+    return reads({ type: row.thread.recordType, id: row.thread.recordId }, scope) && readsMessage(actor, row.thread.recordType, scope, row)
+  })
   // ---- tw-s S.4 (W-112, wall R10): a floor worker is named only while their thread's site's gate is open (each site read once).
   const gates = await workerGatesFor(client, readable.filter((row) => row.authorKind === 'WORKER').map((row) => row.thread.siteId))
   for (const row of readable) {
@@ -242,7 +255,7 @@ export async function searchRecords(caller: CommandCaller, params: SearchParams)
     )
     const total = rows[0]?.total ?? (params.offset > 0 ? counts.reduce((sum, entry) => sum + (types.length === 0 || types.includes(entry.recordType) ? entry.count : 0), 0) : 0)
     // B-TH-097: each message hit read again against its thread now, with the record it opens.
-    const records = await messageRecords(client, actorOf(context), rows.filter((row) => row.recordType === MESSAGE_TYPE).map((row) => row.recordId))
+    const records = await messageRecords(client, context, rows.filter((row) => row.recordType === MESSAGE_TYPE).map((row) => row.recordId))
     const shown = rows.filter((row) => row.recordType !== MESSAGE_TYPE || records.has(row.recordId))
     return {
       query: query.text,

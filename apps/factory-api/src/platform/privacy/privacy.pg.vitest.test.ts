@@ -455,16 +455,31 @@ describe('the first portal terms of a company', () => {
     const own = withoutSampleLine(notice.languages.find((language: Json) => language.locale === 'it').body)
     const put = await privacyAdmin.browser.send('PUT' as never, `/privacy/notices/${notice.id}/texts/it`, { body: own, version: notice.version })
     expect(put.status, JSON.stringify(put.body)).toBe(200)
+    // The texts are still our sample, one of them without its line: one question first, before any code.
+    expect(put.body.notice.sample).toBe(true)
+    h.clock.advance(6 * 60_000)
+    const asked = await asAdmin('POST', `/privacy/notices/${notice.id}/publish`, { version: put.body.notice.version })
+    expect(asked.status).toBe(409)
+    expect(asked.body.error.issues.map((issue: Json) => issue.path)).toEqual(['sample'])
     await stepped()
-    const done = await asAdmin('POST', `/privacy/notices/${notice.id}/publish`, { version: put.body.notice.version })
+    const done = await asAdmin('POST', `/privacy/notices/${notice.id}/publish`, { version: put.body.notice.version, sample: 'ANYWAY' })
     expect(done.status, JSON.stringify(done.body)).toBe(200)
     expect(done.body.words[0]).toMatch(/can be invited to the portal/)
+    expect(done.body.notice.sample).toBe(true)
+    // The history keeps which answer was given.
+    expect(await admin(`SELECT after->'adviserReadSample' AS read FROM "AuditLog" WHERE "recordId" = $1 AND action = 'privacy.publishNotice'`, [notice.id])).toEqual([{ read: false }])
     const companyA = (await ok('manager', 'GET', `/privacy/overview?companyId=${A.companyA}`)).companies[0]
     expect(companyA.duties.find((duty: Json) => duty.key === 'portalTerms')).toMatchObject({ done: true })
     expect(companyA.notices.PORTAL_TERMS).toMatchObject({ id: notice.id, label: '2026-12' })
     // With a version in force the next one starts from its texts, not from a sample.
     const next = await asAdmin('POST', '/privacy/notices', { companyId: A.companyA, kind: 'PORTAL_TERMS', sample: true })
     expect(next.body.notice.languages.find((language: Json) => language.locale === 'it').body).toBe(own)
+    // Changed in every language it asks nothing any more, and it is no sample.
+    let changed = next.body.notice
+    for (const locale of ['it', 'en']) changed = (await privacyAdmin.browser.send('PUT' as never, `/privacy/notices/${changed.id}/texts/${locale}`, { body: `Our own rules (${locale})`, version: changed.version })).body.notice
+    expect(changed.sample).toBe(false)
+    const own2 = await asAdmin('POST', `/privacy/notices/${changed.id}/publish`, { version: changed.version })
+    expect(own2.status, JSON.stringify(own2.body)).toBe(200)
   }, 60_000)
 })
 

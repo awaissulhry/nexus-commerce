@@ -14,6 +14,7 @@ import { MAILBOX_RULES } from '../../email-out/mailbox/notices'
 import { RESTORE_DRILL_RULES } from '../../timers/restore-drill'
 // B-W2b-35: a help call to the type's responder team (ALERT to its office members, or to the site's team leaders).
 import { CALL_RULES } from '../../../modules/production/calls/notices'
+import { DESIGNER_ASK_RULES } from '../../../modules/production/calls/designer-asks'
 // B-W2b-42: a working-time limit alert to the roles the limit names.
 import { LIMIT_RULES } from '../../../modules/people/limits/notices'
 // B-W2b-96: a machine request routed to a team or technician, and escalated to a person.
@@ -85,6 +86,8 @@ export const FAN_OUT_RULES: readonly FanOutRule[] = Object.freeze([...THREAD_RUL
   ...RESTORE_DRILL_RULES,
   // B-W2b-35: a station called for help (ALERT to the responder team's office members).
   ...CALL_RULES,
+  // A worker's question to the designer (ALERT to the designers on the order; nobody on it: to who may put one on it).
+  ...DESIGNER_ASK_RULES,
   // B-W2b-42: a working-time limit alert (ALERT to the roles the limit names).
   ...LIMIT_RULES,
   // B-W2b-96: a machine request routed (ASSIGNMENT to the team's or technician's office accounts), escalated (ALERT).

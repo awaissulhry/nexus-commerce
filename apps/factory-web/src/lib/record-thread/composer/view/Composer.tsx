@@ -34,7 +34,7 @@ import {
 // F-SA-282a (B-SA-073): the portal's hold of a text that names another customer, and the writer's tick.
 import { draftAfter, namesOtherAsked, withoutLink } from '../model'
 // F-SA-265 (Discuss): the chip "About: …" in the box's audience words, removable.
-import { aboutWords, withoutAbout } from '../model'
+import { aboutWords, withAsk, withoutAbout } from '../model'
 // F-CP-147 (B-CP-020): the API held words that look like a price — the box warns (no amount repeated) and Send becomes "Send anyway".
 import { namesPriceAsked } from '../model'
 import { NAMES_PRICE_SEND, namesPriceWords } from '../../send-check/model'
@@ -381,7 +381,12 @@ export function Composer(props: ComposerProps) {
 
   // ── ONE bar inside the box, above the words: what it answers or corrects, else what a change of reader took out ─────────────────────
   const quote = link?.kind === 'reply' ? link.quote : undefined
-  const bar = link ? (
+  const bar = draft.ask ? (
+    // The worker's question these words answer: its basket, never "Which work order?".
+    <LinkBar label={t('ask.label')} drop={{ label: t('ask.drop'), onDrop: () => props.onDraft(withAsk(draft, null), []) }}>
+      <ReplyLine who={t('ask.who')} line={[draft.ask.basket, draft.ask.what].filter(Boolean).join(' · ')} />
+    </LinkBar>
+  ) : link ? (
     <LinkBar
       tone={quote?.tone}
       label={link.kind === 'reply' ? t('link.replying', { who: link.who ?? t('link.someone'), when: shortDateOf(link.at, locale, dayOf(props.now ?? new Date().toISOString())) }) : undefined}
@@ -410,7 +415,7 @@ export function Composer(props: ComposerProps) {
   const about = aboutWords(draft)
   // In the chat panel no follow-up chip: the same reminder stands in the message's own menu ("Remind me").
   const followUp = inPanel ? null : (props.followUp ?? null)
-  const floorTo = draft.forFloor && !answersFloor(draft) && !context.floorHeld ? floorToOf(draft, context) : null
+  const floorTo = draft.forFloor && !draft.ask && !answersFloor(draft) && !context.floorHeld ? floorToOf(draft, context) : null
   const floorWords = floorToWords(floorTo, context.floorWork ?? [])
   const chipsOn = (toCustomer(draft.mode) && Boolean(followUp)) || (amount && draft.amount !== undefined) || Boolean(about) || floorWords !== null
   const chips = chipsOn ? (
@@ -548,6 +553,7 @@ export function Composer(props: ComposerProps) {
           )}
           {/* The designer's wall: that these words wait for the office is said in words; every other reader is the box itself. */}
           {passOn && <p className="fw-rt-cx-line">{wall('composer.hint', { customer: party })}</p>}
+          {draft.ask && <p className="fw-rt-cx-line">{t('ask.hint')}</p>}
           {/* owr-s1-7b: "You mention:" — a chip per person the text names, × takes the @name out of the text. */}
           {chat && named.length > 0 ? chat.chips({ people: named, onDrop: (person) => change({ body: withoutMention(draft.body, person) }) }) : null}
           {voice.failed && <p className="fw-rt-cx-line">{t('voice.office.failed')}</p>}

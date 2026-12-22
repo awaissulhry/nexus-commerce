@@ -1,6 +1,7 @@
 import { DomainError, ForbiddenError, InvalidStateError, ValidationError } from '@nexus/factory-domain/core/errors'
 import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/overrides'
-import { can, type Permission } from '@nexus/factory-domain/core/permissions'
+import { FILES_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
+import { can, holds, type Permission } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { cancelBlocksOf, cancelImpact } from '@nexus/factory-domain/sales/orders/daily'
 import { followMoves, openAgainTo, promiseDayChecksAt, promiseProblems, promiseStateProblem, reversalMoves, salesOrderMachine, SHIPMENT_UNDONE, undoneMoves, type SalesOrderFacts, type SalesOrderStatus } from '@nexus/factory-domain/sales/orders/orders'
@@ -23,6 +24,7 @@ import { asDay, dayOrNull, lockOrder, moveFactsOf, readLines, readOrder, readOrd
 import { orderView, withLinePictures, type OrderView } from './views'
 // B-SA-035: the lines' pictures (read with the order, presigned after the read).
 import { linePictureFiles, smallAddresses, type LinePictureFile } from '../../product/images/small-pictures'
+import { piecePicturesOf, pictureViews, type BasketPicture } from '../../production/baskets/pictures'
 // B-W2b-317 (PLN-173): a typed promise change writes the lines' promise history.
 import { typedPromiseRowsInCommand } from '../../planning/promise-keep/typed'
 // B-W2b-303: a waiting order's request withdrawn when it is cancelled.
@@ -93,17 +95,22 @@ export async function recordAfter(caller: CommandCaller, orderId: string): Promi
   // B-SA-034: the reader, so the live watch list names only the work orders it reaches.
   const context = caller.factoryContext
   const viewer = context && context.audience === 'office' ? actorOf(context) : null
-  const { view, pictures } = await caller.withClient(async (client) => {
+  const { view, pictures, own } = await caller.withClient(async (client) => {
     const order = (await readOrder(client, orderId))!
     // B-OP-020: and the office reader, so the open requests for a yes are the ones it may see and decide.
     const whole = await orderView(client, order, businessDate(serverClock.now()), await orderSettlement().settlementOf(client, order), viewer, context && context.audience === 'office' ? context : null)
     // N22 (session 6): the factory's designer reads the order without its addresses, unless the customer's Admin shares them.
     const view = context && context.audience === 'office' ? orderAddressesFor(whole, await officeSees(client, context, order, { salesOrderId: order.id })) : whole
     // B-SA-035: each colour line's picture the reader may open (files.read), read with the order.
-    return { view, pictures: viewer ? await linePictureFiles(client, viewer, view.lines) : new Map<string, LinePictureFile>() }
+    return {
+      view,
+      pictures: viewer ? await linePictureFiles(client, viewer, view.lines) : new Map<string, LinePictureFile>(),
+      // The picture its baskets show comes first: the design of the line (production/baskets/pictures.ts).
+      own: viewer && holds(viewer, FILES_READ) ? await piecePicturesOf(client, view.lines.map((line) => line.id)) : new Map<string, BasketPicture>(),
+    }
   })
   // B-SA-035: the small previews' addresses outside the read, one presign per distinct file.
-  return pictures.size === 0 ? view : withLinePictures(view, pictures, await smallAddresses(caller, [...pictures.values()]))
+  return pictures.size + own.size === 0 ? view : withLinePictures(view, pictures, await smallAddresses(caller, [...pictures.values()]), await pictureViews(caller, own))
 }
 
 // B-SA-001: the payload names the order's customer, the order row's own (read on the server), never a caller's value.

@@ -2,6 +2,7 @@ import type { FactoryDatabase } from '@nexus/factory-db'
 import { OWNER_TEMPLATE } from '@nexus/factory-domain/auth/roles/custom'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
+import { zoneOfCountry } from '@nexus/factory-domain/parties/zones'
 import { callerFor, COMMAND_SETTINGS, runCommand, type CommandSettings, type CommandTx } from '../../../core/command'
 import { completeContext } from '../../../core/context'
 import { INVITATION_TTL_MS } from '../../auth/invitations/invitations'
@@ -163,7 +164,7 @@ export async function makeFirstCompany(
 
     const companyId = newId()
     await tx.company.create({
-      data: { id: companyId, code: checked.companyCode, legalName: checked.legalName, vatNumber: checked.vatNumber, country: checked.country, locale: checked.locale, createdAt: now, updatedAt: now, createdById: ownerId },
+      data: { id: companyId, code: checked.companyCode, legalName: checked.legalName, vatNumber: checked.vatNumber, country: checked.country, ...(zoneOfCountry(checked.country) ? { timezone: zoneOfCountry(checked.country)! } : {}), locale: checked.locale, createdAt: now, updatedAt: now, createdById: ownerId },
       select: { id: true },
     })
     audit({ recordType: 'Company', recordId: companyId, companyId, after: { code: checked.companyCode, legalName: checked.legalName, vatNumber: checked.vatNumber, country: checked.country, locale: checked.locale } })

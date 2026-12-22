@@ -270,3 +270,11 @@
 .fw-qc-wait > span {
   margin-inline-end: var(--nds-space-8);
 }
+
+/* why pieces go without a garment label: the reasons, then one's own words */
+.fw-qc-without {
+  display: grid;
+  gap: var(--nds-space-8);
+  max-width: 34rem;
+  margin-block-start: var(--nds-space-8);
+}

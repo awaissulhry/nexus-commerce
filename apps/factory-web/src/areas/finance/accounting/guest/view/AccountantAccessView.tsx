@@ -12,6 +12,8 @@ import { WithMessages } from '../../../../../record-panels/i18n'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
 import { DialogFrame } from '../../../_shared/parts'
 import { CopyLink } from '../../../../admin/users/view/CopyLink' // glitch hunt C1
+import { NS as NEW_BRAND_NS, type RulesMissing } from '../../../../sales/customers/new-brand/model'
+import { RulesBanner } from '../../../../sales/customers/new-brand/view/RulesBanner'
 import type { Download, Firm } from '../api'
 import { changeHeld, changeSaveHeld, endHeld, inviteHeld, NS, rowHeld, STATUS_TONE, type AccountantRow, type InviteDraft } from '../model'
 import '../accountant-access.css'
@@ -37,6 +39,8 @@ export interface AccountantAccessModel {
   may: boolean
   /** F-CP-159: the reader gives the access and moves its end later (the API's `may.give`, follow-up 13: a live Owner-role holder). */
   owner: boolean
+  /** The portal rules an invitation waits for, said first in its window; null: they are there. */
+  rules: RulesMissing | null
   selected: readonly string[]
   /** The act running (a row id or `invite`), or null. */
   busy: string | null
@@ -50,6 +54,7 @@ export interface AccountantAccessModel {
 }
 
 export interface AccountantAccessActions {
+  onAskRules?: () => void
   onRetry?: () => void
   onShowLeft?: (show: boolean) => void
   onSelect?: (ids: string[]) => void
@@ -71,7 +76,7 @@ export interface AccountantAccessActions {
 
 export function AccountantAccessView({ model, actions }: { model: AccountantAccessModel; actions?: AccountantAccessActions }) {
   return (
-    <WithMessages namespaces={[NS, 'finance', 'lists', 'ds-words']}>
+    <WithMessages namespaces={[NS, 'finance', 'lists', 'ds-words', NEW_BRAND_NS]}>
       <AccessSection model={model} actions={actions} />
     </WithMessages>
   )
@@ -276,18 +281,20 @@ const heldWords = (key: string | null, t: (key: string) => string): string | nul
 function InviteDialog({ model, actions }: { model: AccountantAccessModel; actions?: AccountantAccessActions }) {
   const t = useT(NS)
   const locale = useLocale()
+  const shared = useT(NEW_BRAND_NS)
   const invite = model.invite!
   const first = Object.values(invite.problems)[0]
   const firm = model.firms.find((entry) => entry.party.id === invite.draft.partyId)
   return (
     <DialogFrame
       title={t('office.invite.title')}
-      held={invite.busy ? t('office.held.busy') : first ? t(first) : null}
+      held={invite.busy ? t('office.held.busy') : model.rules ? shared('missing.rules') : first ? t(first) : null}
       go={() => actions?.onSendInvite?.()}
       goLabel={t('office.invite.go')}
       onClose={() => actions?.onClose?.()}
       problem={invite.problem ? { key: `${NS}:${invite.problem}` } : null}
     >
+      {model.rules && <RulesBanner rules={model.rules} onAsk={actions?.onAskRules} />}
       <p className="fw-acca-sub">{t('office.invite.body')}</p>
       <Field label={t('office.invite.firm')} required>
         <Select size="sm" value={invite.draft.partyId} onChange={(event) => actions?.onInvite?.({ partyId: event.target.value })} aria-label={t('office.invite.firm')}>

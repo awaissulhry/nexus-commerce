@@ -54,6 +54,8 @@ import {
 import { FLOOR_BAR, floorTest, OFFICE_BAR, officeTest } from '../bar'
 import { floorColumns, officeColumns } from './columns'
 import { CopyLink } from './CopyLink'
+import { WorkerLanguageLine } from './WorkerLanguageLine'
+import { writeHref } from '../../privacy/model'
 import { addDays, dayOf } from '../partners/model'
 import { PartnersPeople, partnersCount, type PartnersAudienceActions } from '../partners/view/PartnersPeople'
 import { MailNowLine } from '../../../../lib/mail-now/view/MailNowLine'
@@ -667,6 +669,7 @@ function AddWorkerModal({ model, open, onClose, actions }: { model: UsersViewMod
         }
       >
         <div className="fw-adm-modal-body">
+          <WorkerLanguageLine language={made.language} letterHref={model.can.writeLetter ? writeHref(model.prefix, model.sites.find((site) => site.id === made.siteId)?.companyId ?? null, 'WORKER_FLOOR') : null} />
           <p className="fw-adm-intro">{t('users.worker.madeBody')}</p>
           {/* fix round 21 Dec (FR-4, R3 #9): the table's name is the sentence people see above it (it said "Next steps" to a screen
               reader only). */}

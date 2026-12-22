@@ -6,7 +6,7 @@ import { scanText } from '../../testing/brand-scan'
 import { OFFICE_PEOPLE } from '../demo-data'
 import { everyCase, leftKeys, render, textOf } from '../parts/testing'
 import { designScreen } from './fixtures'
-import { boxState, composerModes, floorOffered, floorTooLong, heldReason, keyMode, mentionsOf, startDraft, switchMode, type ComposerContext, type ComposerDraft } from './model'
+import { boxState, composerModes, draftForAudience, floorOffered, floorTooLong, heldReason, keyMode, mentionsOf, startDraft, switchMode, type ComposerContext, type ComposerDraft } from './model'
 // B-TH-236 / B-TH-237
 import { floorLocked, sendKey, toCustomer, trayModeOf } from './model'
 import { replyAudienceOf, swapNumbers, withSavedReply } from './model' // th-backend-g step 1
@@ -894,6 +894,23 @@ describe('+ · the words · the camera · the mic (Send while something stands i
     // An empty box asks nothing; words first written for the customer neither.
     expect(heldReason(draftForAudience(draft(), 'customer', ['note', 'portal'], OFFICE_PEOPLE, true).draft, PORTAL_ORDER)).toEqual({ key: 'held.empty' })
     expect(heldReason(draft({ mode: 'portal', body: 'Hello' }), PORTAL_ORDER)).toBeNull()
+  })
+
+  it("the answer to a worker's question: the box says whose, it goes to that basket, and another reader lets the question go", () => {
+    const ask = { callId: 'call-1', basket: 'B-0405', what: 'Logo missing' }
+    const start = startDraft({ ...ORDER, portal: true }, { chat: true, floor: true, ask })
+    expect(start).toEqual({ mode: 'note', body: '', forFloor: true, ask })
+    const box = textOf(render(createElement(Composer, { context: ORDER, draft: { ...start, body: 'On the left arm.' }, onDraft: () => undefined, onSend: () => undefined })))
+    expect(box).toContain('Answer to the worker')
+    expect(box).toContain('B-0405 · Logo missing')
+    expect(box).toContain('The worker reads this on the basket they asked about.')
+    // Words always, also with a picture; and no longer than the worker's page keeps.
+    expect(heldReason(start, ORDER, { hasFiles: true })).toEqual({ key: 'held.empty' })
+    expect(heldReason({ ...start, body: 'x'.repeat(503) }, ORDER)).toEqual({ key: 'held.tooLong', params: { count: 3 } })
+    expect(draftForAudience({ ...start, body: 'Hi.' }, 'floor', ['note', 'portal'], [], true).draft.ask).toEqual(ask)
+    for (const reader of ['office', 'customer'] as const) expect(draftForAudience({ ...start, body: 'Hi.' }, reader, ['note', 'portal'], [], true).draft.ask, reader).toBeUndefined()
+    const container = readFileSync(new URL('../../../areas/_shared/record-thread/use-record-thread.ts', import.meta.url), 'utf8')
+    expect(container).toContain('void sendAnswer(now, now.draft.ask)')
   })
 
   it('the office container sends a floor note on an order to floor-notes, a voice note on the chat voice route', () => {

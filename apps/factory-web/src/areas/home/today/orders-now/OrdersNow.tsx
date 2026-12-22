@@ -15,6 +15,7 @@ import { RecordPicture } from '../../../../lib/record-picture/view/RecordPicture
 import { pictureReader } from '../../../../lib/record-picture/api'
 import { OfficeCard, OfficeEmpty, OfficeTiles, RowCard, RowCards } from '../../../../lib/orders-sheet/view/OfficeCards'
 import { readBoard, type Board } from '../../../production/baskets/api'
+import { cardPictureOf } from '../../../production/baskets/model'
 import { readSheet, type SheetRowRead, type SheetTiles } from '../../../sales/orders/list/office-sheet/api'
 import { Button } from '@nexus/ui/primitives'
 import { fetchToday } from '../api'
@@ -143,9 +144,15 @@ function Now() {
   const picture = (row: Pick<SheetRowRead, 'kind' | 'id' | 'number'>, size: 'board' | 'phone' = 'board') => (
     <RecordPicture source={row.kind === 'ORDER' ? 'order' : 'portalOrder'} recordId={row.id} number={row.number ?? sheet('part.noNumber')} size={size} read={pictures} />
   )
-  // A need's picture: its order's row; a basket whose order is not among the first rows, its order's picture by id.
-  const needPicture = (need: Need) =>
-    need.row ? picture(need.row, 'phone') : need.basket?.salesOrderId ? <RecordPicture source="order" recordId={need.basket.salesOrderId} number="" size="phone" read={pictures} /> : undefined
+  // A basket's own picture, as the board read gives it: the design of its line, never another line's.
+  const onBoard = board.status === 'ready' ? new Map([...board.value.columns.flatMap((column) => column.baskets), ...board.value.readyToShip].map((basket) => [basket.bundleId, basket])) : null
+  const basketPicture = (bundleId: string, size: 'phone' | 'log') => {
+    const basket = onBoard?.get(bundleId)
+    const drawn = basket ? cardPictureOf(basket.code, bundleId, basket.picture) : null
+    return <RecordPicture key={bundleId} source="basket" recordId={bundleId} number={basket?.code ?? ''} size={size} picture={drawn?.picture ?? null} held={drawn?.held ?? null} />
+  }
+  // A need's picture: the basket it is on, else its order's row.
+  const needPicture = (need: Need) => (need.basket ? basketPicture(need.basket.bundleId, 'phone') : need.row ? picture(need.row, 'phone') : undefined)
   // "Problem on B-0405: Material missing" (the prototype's words); a code Today does not word: "Problem on B-0405".
   const needTitle = (need: Need): string => {
     if (need.kind !== 'problem') return t(`orders.need.${need.kind}`)
@@ -168,9 +175,7 @@ function Now() {
           // owr-s2-18 (S2-21; office.js:49 `|| '<span class="small muted">—</span>'`): an empty tile says "—".
           pictures: here.length ? (
             <>
-              {here.slice(0, 4).map((basket) => (
-                <RecordPicture key={basket.bundleId} source="order" recordId={basket.salesOrderId ?? basket.bundleId} number="" size="log" read={basket.salesOrderId ? pictures : null} />
-              ))}
+              {here.slice(0, 4).map((basket) => basketPicture(basket.bundleId, 'log'))}
             </>
           ) : (
             <span className="fw-onow-dash" aria-hidden>

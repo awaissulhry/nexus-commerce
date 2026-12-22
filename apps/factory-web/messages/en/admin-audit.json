@@ -143,6 +143,7 @@
       "org_editCompany": "changed",
       "org_createSite": "added",
       "org_editSite": "changed",
+      "org_setFloorLanguages": "changed the floor languages of",
       "org_createLine": "added",
       "org_editLine": "changed",
       "org_createWorkCentre": "added",
@@ -336,6 +337,7 @@
       "sdiReceiverCode": "SDI code",
       "timezone": "time zone",
       "locale": "language",
+      "floorLocales": "languages on the floor screens",
       "address": "address",
       "version": "version",
       "number": "number",
@@ -349,7 +351,8 @@
       "dkimStatus": "DKIM check",
       "isDefault": "default",
       "reset": "starts again",
-      "fiscal": "fiscal"
+      "fiscal": "fiscal",
+      "adviserReadSample": "an adviser read our sample text"
     },
     "keys": {
       "mode": "Switch between story and table"

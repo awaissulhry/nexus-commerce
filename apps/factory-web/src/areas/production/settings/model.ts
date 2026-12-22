@@ -1,5 +1,5 @@
 import { MAX_BUNDLE_SIZE } from '@nexus/factory-domain/production/bundles/rules'
-import { monitoringChangeOf, REASON_MAX, REFERENCE_MAX, type MonitoringChange } from '@nexus/factory-domain/production/settings/monitoring'
+import { letterDayOf, letterReference, monitoringChangeOf, REASON_MAX, REFERENCE_MAX, type MonitoringChange } from '@nexus/factory-domain/production/settings/monitoring'
 import { isApiError, issuePath } from '../../../lib/api/errors'
 import type { Affected, BasisKind, NoticeAcks, Rules, RulesDetail, ScanSubject } from './api'
 
@@ -65,6 +65,13 @@ export interface SwitchDraft {
 
 export const draftOf = (rules: Rules): SwitchDraft => ({ subject: rules.scanSubject, basisKind: rules.legalBasis?.kind ?? '', reference: rules.legalBasis?.reference ?? '', reason: '' })
 
+/** Outside Italy the basis is one day: when the workers got the letter ('' while none is given). */
+export const letterDayIn = (draft: Pick<SwitchDraft, 'reference'>): string => letterDayOf(draft.reference) ?? ''
+export const letterBasis = (day: string): Pick<SwitchDraft, 'basisKind' | 'reference'> => (day === '' ? { basisKind: '', reference: '' } : { basisKind: 'NOT_REQUIRED', reference: letterReference(day) })
+
+/** Why Apply is held, for a site outside Italy: there is no basis to choose there, only the day of the letter. */
+export const heldFor = (held: string | null, inItaly: boolean): string | null => (!inItaly && held !== null && ['fr.held.basis', 'fr.held.basisKind', 'fr.held.reference'].includes(held) ? 'fr.held.letter' : held)
+
 export type ApplyAction = 'scanSubject' | 'legalBasis' | null
 
 export interface SwitchPlan {
@@ -122,10 +129,10 @@ export interface Line {
 }
 
 /** The site's state for real floor work, in this page's words. */
-export function readinessOf(detail: Pick<RulesDetail, 'rules' | 'affected'>, acks: NoticeAcks | null): { ready: boolean; lines: Line[] } {
+export function readinessOf(detail: Pick<RulesDetail, 'rules' | 'affected' | 'inItaly'>, acks: NoticeAcks | null): { ready: boolean; lines: Line[] } {
   const { rules } = detail
   if (rules.scanSubject === 'STATION') return { ready: true, lines: [{ key: 'fr.status.station' }] }
-  if (!rules.legalBasis) return { ready: false, lines: [{ key: rules.isDefault ? 'fr.status.noBasisDefault' : 'fr.status.noBasis' }] }
+  if (!rules.legalBasis) return { ready: false, lines: [{ key: !detail.inItaly ? 'fr.status.noLetter' : rules.isDefault ? 'fr.status.noBasisDefault' : 'fr.status.noBasis' }] }
   const waiting = acks?.workers.notAcknowledged ?? detail.affected.workersNotAcknowledged
   return { ready: true, lines: [{ key: 'fr.status.worker' }, ...(waiting > 0 ? [{ key: 'fr.status.waiting', params: { count: waiting } }] : [])] }
 }

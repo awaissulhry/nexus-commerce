@@ -820,6 +820,7 @@
     "title": "Packaging",
     "intro": "Carton, box and pallet types, and which one a packer is offered first per style or size run.",
     "types": "Packaging types",
+    "usual": "{kind} · usual",
     "count_one": "{count} type",
     "count_other": "{count} types",
     "add": "Add a type",

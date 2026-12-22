@@ -6,6 +6,7 @@ import { PdfViewer } from '@nexus/ui/components/PdfViewer/index'
 import { Button, SegmentedControl, Spinner } from '@nexus/ui/primitives'
 import { useLocale, useT } from '../../../../../../lib/i18n/provider'
 import { pdfViewerLabels } from '../../../../../../lib/pdf/labels'
+import { printPdf } from '../../../../../../lib/print-pdf'
 import { WithMessages } from '../../../../../../record-panels/i18n'
 import type { TrainingRecord } from '../../api'
 import { courseName } from '../../model'
@@ -72,7 +73,7 @@ function Certificate({ model, actions }: { model: CertificateModel; actions?: Ce
               { value: 'en', label: t('pdf.en') },
             ]}
           />
-          <Button size="sm" variant="primary" heldReason={model.pdf ? null : t('pdf.held')} onClick={() => window.print()}>
+          <Button size="sm" variant="primary" heldReason={model.pdf ? null : t('pdf.held')} onClick={() => void printPdf(model.pdf)}>
             <Printer size={13} aria-hidden /> {t('pdf.print')}
           </Button>
         </span>

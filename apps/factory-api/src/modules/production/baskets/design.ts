@@ -12,6 +12,8 @@ import { bundleCard } from '../scans/views'
 import type { BasketDesign } from './contract'
 import { centimetresOf, designFileOk, designImageOf, type DesignImageRow } from './design-sheet'
 import { basketPlacesOf } from './board-store'
+import { basketPicturesOf, pictureViews } from './pictures'
+import { toMeasureOf } from './to-measure'
 import { givenToday } from '../dispatch/gives'
 import { codeOf, readingRight } from './read'
 import { asUnknownBasket, basketWordsFor, NOT_A_BASKET_WORDS } from './store'
@@ -29,6 +31,8 @@ import { asUnknownBasket, basketWordsFor, NOT_A_BASKET_WORDS } from './store'
  *   what     read as the floor (its own site's rows; the floor role reads the style, its pictures' rows, the revision's measurement spec,
  *            its values and points of measure: packages/factory-db ownership sizes-depth.json, styles-depth.json):
  *              product       the work order's style's name; `label` what the basket is (the product and the part it carries)
+ *              design        what this basket is made from: the design of its own line, else the order's picture, else the product's
+ *                            (./pictures.ts), shared with the floor of the site; a PDF whole, its pages counted by the phone
  *              front, back   the style's picture marked FRONT / BACK (StyleImage.view, owr-b-1) of the work order's revision or the
  *                            style's, of the cell's colourway or none — never another colourway's or revision's; the colourway's own
  *                            first, then the revision's, the main one, its place (./design-sheet designImageOf). Its file WITHOUT the
@@ -158,15 +162,23 @@ export async function readBasketDesign(caller: CommandCaller, bundleIdOrCode: st
     return fileId && address ? { fileId, src: address.url, expiresAt: address.expiresAt } : null
   }
 
+  // The design to make it from: the picture every screen shows of this basket (./pictures.ts), whole.
+  const cellId = card.bundle.workOrderSizeId
+  const shownDesign = (await pictureViews(system, await system.withClient((db: Reader) => basketPicturesOf(db, [cellId], 'floor')), { whole: true })).get(cellId) ?? null
+  // Made to one person's measures: body data, never on a phone (no table of a size that is not true either). The phone says whether there is a page.
+  const toMeasure = (await system.withClient((db: Reader) => toMeasureOf(db, [cellId]))).get(cellId) ?? null
+
   const product = facts.style?.name ?? (card.workOrder.style.name || null)
   return {
     bundleId,
     code: card.bundle.code,
     product,
     label: facts.label,
+    design: shownDesign,
     front: pictureOf(frontId),
     back: pictureOf(backId),
-    measurements: facts.measurements,
+    toMeasure,
+    measurements: toMeasure ? [] : facts.measurements,
     details: { product, material: basketMaterialOf(card.bundle.colourwayName), size: card.bundle.size || facts.cell.size || null, pieces: line.pieces },
   }
 }

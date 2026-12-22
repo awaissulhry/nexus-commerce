@@ -139,6 +139,10 @@ export async function postFloorNote(api: ApiClient, orderId: string, input: Floo
   })
   return { workOrderId: answer.workOrderId, messageId: answer.message.id }
 }
+/** A worker's question answered from the order's chat: the words and the pictures stand on the basket that was asked for. */
+export async function answerFloorAsk(api: ApiClient, orderId: string, callId: string, body: { readonly answer: string; readonly fileIds: readonly string[] }, idempotencyKey: string): Promise<void> {
+  await api.post(`/sales/orders/${enc(orderId)}/floor-asks/${enc(callId)}/answer`, { body: { answer: body.answer, fileIds: [...body.fileIds] }, idempotencyKey })
+}
 /** The chat's small previews of photos (S1-contract § 4: ≤ 60 ids; `url` null = locked, not a picture, or not yours). */
 export async function chatThumbnails(api: ApiClient, fileIds: readonly string[]): Promise<{ items: Array<{ fileId: string; url: string | null; expiresAt: string | null }> }> {
   const answer = await api.post('/chat/thumbnails', { reread: true /* PR-14: a read */, body: { fileIds: [...fileIds] }, schema: z.object({ items: z.array(z.object({ fileId: z.string(), url: z.string().nullable(), expiresAt: z.string().nullable() })) }) })

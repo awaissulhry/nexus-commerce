@@ -27,6 +27,7 @@ import { PRODUCTION_CALLS_ANSWER } from '@nexus/factory-domain/production/calls/
 import { actorOf } from '../../core/context'
 import { CallRefusedError } from '../../modules/production/calls/access'
 import { answerCall } from '../../modules/production/calls/answer'
+import { answersThisAsFirstAider } from '../../modules/production/calls/heard'
 import { queuedAnswerBody, sendContract } from '../../modules/production/calls/contract'
 import { closeAtStation, sendCall } from '../../modules/production/calls/station'
 import { applyBasketSignal } from '../../modules/production/baskets/queued'
@@ -331,7 +332,7 @@ async function applyCall(caller: CommandCaller, event: QueuedEvent, key: string,
   if (!body.ok) return refusedBy(body.refusal)
   const { callId, step, ...rest } = body.value
   const context = caller.factoryContext
-  const responder = context !== null && holds(actorOf(context), PRODUCTION_CALLS_ANSWER)
+  const responder = context !== null && (holds(actorOf(context), PRODUCTION_CALLS_ANSWER) || (await answersThisAsFirstAider(caller, callId, step)))
   const result = !responder && (step === 'SOLVED' || step === 'CANCELLED') ? await closeAtStation(caller, callId, step, rest, key) : await answerCall(caller, callId, step, rest, key)
   return { status: result.replayed ? 'duplicate' : 'accepted', result: { type: 'HelpCall', id: result.call.id } }
 }

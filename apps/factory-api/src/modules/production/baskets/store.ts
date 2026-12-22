@@ -6,7 +6,6 @@ import type { MoveFact } from '@nexus/factory-domain/production/baskets/place'
 import type { RouteEditFact } from '@nexus/factory-domain/production/baskets/route'
 import { departmentOfStep, type DepartmentLook, type DevicePlace } from '@nexus/factory-domain/production/baskets/steps'
 import { departmentForKind } from '@nexus/factory-domain/production/departments/kinds'
-import { floorOrderPicture } from '../../sales/orders/floor-picture'
 import { FLOOR_MESSAGES } from '../dispatch/mywork-messages'
 import { customerCodesOf } from '../dispatch/world'
 import type { OperationRow, Reader } from '../scans/store'
@@ -202,21 +201,19 @@ export interface OrderFacts {
   readonly salesOrderLineId: string | null
   readonly customerCode: string | null
   readonly floorRestricted: boolean
-  readonly picture: { readonly fileId: string; readonly contentType: string } | null
   /** The open teams of the order: in charge, and the baskets each one holds. */
   readonly teams: readonly { readonly teamId: string; readonly inCharge: boolean; readonly bundleIds: readonly string[] }[]
 }
 
-/** Read through the tenant's system view (or the office's own client): the basket's order, customer code, picture, teams. */
-export async function orderFactsOf(db: Reader, input: { readonly workOrderId: string; readonly workOrderSizeId: string; readonly siteId: string }): Promise<OrderFacts> {
+/** Read through the tenant's system view (or the office's own client): the basket's order, customer code, teams (its picture: ./pictures.ts). */
+export async function orderFactsOf(db: Reader, input: { readonly workOrderId: string; readonly workOrderSizeId: string }): Promise<OrderFacts> {
   const cell = await db.workOrderSize.findUnique({ where: { id: input.workOrderSizeId }, select: { salesOrderLineId: true } })
   const line = cell?.salesOrderLineId ? await db.salesOrderLine.findUnique({ where: { id: cell.salesOrderLineId }, select: { orderId: true } }) : null
   const salesOrderId = line?.orderId ?? null
   const order = salesOrderId ? await db.salesOrder.findUnique({ where: { id: salesOrderId }, select: { floorRestricted: true, number: true } }) : null
   const customerCode = (await customerCodesOf(db, [input.workOrderId])).get(input.workOrderId) ?? null
-  const picture = salesOrderId ? await floorOrderPicture(db, { salesOrderId, siteId: input.siteId }) : null
   const teams = salesOrderId ? await db.orderTeam.findMany({ where: { salesOrderId, endedAt: null }, select: { teamId: true, inCharge: true, bundleIds: true } }) : []
-  return { salesOrderId, salesOrderNumber: order?.number ?? null, salesOrderLineId: line ? (cell?.salesOrderLineId ?? null) : null, customerCode, floorRestricted: order?.floorRestricted ?? false, picture, teams }
+  return { salesOrderId, salesOrderNumber: order?.number ?? null, salesOrderLineId: line ? (cell?.salesOrderLineId ?? null) : null, customerCode, floorRestricted: order?.floorRestricted ?? false, teams }
 }
 
 /**

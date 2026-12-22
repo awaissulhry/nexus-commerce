@@ -41,6 +41,7 @@
     }
   },
   "said": {
+    "designBack": "The design is with us again.",
     "change": "{name} can read what the customer asks to change.",
     "NONE": {
       "order": "{name} has no contact with {customer} on this order.",
@@ -88,6 +89,7 @@
     "SHOWN": "{customer} asks a change"
   },
   "act": {
+    "undoSent": "Undo",
     "send": "Send",
     "sendAnyway": "Send anyway",
     "change": "Change…",
@@ -126,6 +128,20 @@
     "PASS": "What you write for {customer} goes to the office first. The office sends it."
   },
   "mark": {
+    "note": {
+      "waits": "The design is ready. Look at it and send it to the customer.",
+      "went": "The design is ready."
+    },
+    "design": {
+      "sent": "Sent to {customer}, {at}",
+      "approved": "Approved, {at}",
+      "approvedBy": "Approved by {by}, {at}",
+      "approvedWithChanges": "Approved with changes, {at}",
+      "approvedWithChangesBy": "Approved with changes by {by}, {at}",
+      "change": "{customer} asks for a change, {at}",
+      "changeBy": "{by} asks for a change, {at}",
+      "no": "Not sent, {at}"
+    },
     "shown": {
       "designer": "passed on by {by}",
       "office": "passed to {name} by {by}"

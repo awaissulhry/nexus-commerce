@@ -7,7 +7,7 @@ import { refusalCode } from './state'
 /** The order's work is not as the page read it: several run now and none was named, or the one named takes no new note, or none runs. */
 export const floorMoved = (error: unknown): boolean => ['PICK_WORK_ORDER', 'NO_WORK_ORDER', 'WORK_ORDER_OVER', 'BASKET_GONE'].includes(refusalCode(error) ?? '')
 
-const SEND_REFUSALS = ['NO_WORK_ORDER', 'WORK_ORDER_OVER', 'FLOOR_PRICE', 'FLOOR_FILE_STAYS', 'VOICE_TOO_LONG', 'TOO_MANY_VOICE', 'GROUP_DELETED'] as const
+const SEND_REFUSALS = ['SOLVED', 'CANCELLED', 'ANSWER_NOT_A_PICTURE', 'ANSWER_NOT_FOR_THE_FLOOR', 'ANSWER_NOT_YOURS', 'ANSWER_OTHER_SITE', 'NO_WORK_ORDER', 'WORK_ORDER_OVER', 'FLOOR_PRICE', 'FLOOR_FILE_STAYS', 'VOICE_TOO_LONG', 'TOO_MANY_VOICE', 'GROUP_DELETED'] as const
 
 /** A refused send as its word key (`refusal.<CODE>`), else the plain "could not be sent". */
 export function sendRefusalKey(error: unknown): string {

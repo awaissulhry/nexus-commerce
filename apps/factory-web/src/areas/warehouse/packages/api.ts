@@ -10,7 +10,7 @@ import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
 
 const both = z.object({ en: z.string(), it: z.string() })
 const order = z.object({ id: z.string(), number: z.string() })
-const piece = z.object({ salesOrderLineId: z.string(), sizeKey: z.string(), order, name: z.string(), code: z.string(), colour: z.string(), size: z.string().nullable(), madeToMeasure: z.boolean(), picture: z.object({ url: z.string(), expiresAt: z.string() }).nullable() })
+const piece = z.object({ salesOrderLineId: z.string(), sizeKey: z.string(), order, name: z.string(), code: z.string(), colour: z.string(), size: z.string().nullable(), madeToMeasure: z.boolean(), picture: z.object({ url: z.string(), expiresAt: z.string(), fileId: z.string().nullable().optional() }).nullable() })
 export type OfficePiece = z.infer<typeof piece>
 const share = z.object({ piece, quantity: z.number() })
 const after = z.object({ ready: z.number(), open: z.number(), promised: z.string().nullable() }).nullable()

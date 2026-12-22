@@ -20,7 +20,8 @@ import { historyBaskets, historyCustomers, historyOrders, historyPeople, history
 import { officeOfHistory } from '../../../modules/production/history/read'
 import { instructionsOf, officeOf as instructionsDoor } from '../../../modules/production/instructions/store'
 import { labourDoor, labourLines } from '../../../modules/production/labour/access'
-import { ORDER_DONE_STATUSES, WAITING_STATUSES } from '../../../modules/production/order-teams/read'
+import { WAITING_STATUSES } from '../../../modules/production/order-teams/no-team'
+import { ORDER_DONE_STATUSES } from '../../../modules/production/order-teams/read'
 import { reworksOf, scrapOrdersOf, scrapReasonChoices, scrapScansOf, scrapStationsOf } from '../../../modules/production/scrap/filters'
 import { officeContextOf } from '../../../modules/production/work-orders/access'
 import { workOrderWhere } from '../../../modules/production/work-orders/scope'
@@ -47,6 +48,8 @@ const readsOrders = (actor: Actor): boolean => holds(actor, ORDERS_VIEW)
 
 /** The orders of the Teams page, each inside the reader's company, site and customers: an open team row, or no team yet. */
 const TEAM_ROW = { company: 'companyId', site: 'siteId', party: 'partyId' } as const
+/** A line of an order from the customer's portal names no site: it is chosen too. */
+const TEAM_LINE = { ...TEAM_ROW, site: { field: 'siteId', nullable: true } } as const
 const givenOf = (actor: Actor): Prisma.OrderTeamWhereInput => ({ AND: [{ endedAt: null }, scopeWhere(actor, WORKORDERS_VIEW, TEAM_ROW) as Prisma.OrderTeamWhereInput] })
 const teamOrdersOf = (actor: Actor): Prisma.SalesOrderWhereInput => ({
   AND: [
@@ -54,7 +57,7 @@ const teamOrdersOf = (actor: Actor): Prisma.SalesOrderWhereInput => ({
     {
       OR: [
         { orderTeams: { some: givenOf(actor) } },
-        { status: { in: [...WAITING_STATUSES] }, orderTeams: { none: { endedAt: null } }, lines: { some: { AND: [{ takenOut: false }, scopeWhere(actor, WORKORDERS_VIEW, TEAM_ROW) as Prisma.SalesOrderLineWhereInput] } } },
+        { status: { in: [...WAITING_STATUSES] }, orderTeams: { none: { endedAt: null } }, lines: { some: { AND: [{ takenOut: false }, scopeWhere(actor, WORKORDERS_VIEW, TEAM_LINE) as Prisma.SalesOrderLineWhereInput] } } },
       ],
     },
   ],

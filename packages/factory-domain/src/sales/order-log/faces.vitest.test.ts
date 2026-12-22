@@ -67,6 +67,8 @@ describe('the actions: one word and one icon each', () => {
       'production.baskets.moveUndo': { key: 'CHANGED_ON_FLOOR', icon: 'factory' },
       'production.baskets.route': { key: 'CHANGED_ON_FLOOR', icon: 'factory' },
       'production.baskets.routeNormal': { key: 'CHANGED_ON_FLOOR', icon: 'factory' },
+      'production.newDesignOnFloor': { key: 'DESIGN_ON_FLOOR', icon: 'image' },
+      'files.setVisibility': { key: 'FILE_READERS_CHANGED', icon: 'lock' },
       // owr-s5-30 (S2's yes 2026-12-02): the office kept a floor photo inside — office words, a lock.
       'production.keepFloorPhoto': { key: 'FLOOR_PHOTO_KEPT', icon: 'lock' },
       // owr-s2-bgf3: the stage set by hand and its clear — office words, the production mark.

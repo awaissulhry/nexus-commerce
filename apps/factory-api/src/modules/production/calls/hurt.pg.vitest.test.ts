@@ -156,11 +156,25 @@ describe('a person is hurt: the red button', () => {
     await close('phone', byId.json().call.id)
   })
 
-  it('ten presses in one moment at a site without the kind: every person has a call, and the site has the kind once', async () => {
+  it('from the phone\'s own queue at a site that never had the kind: taken, once', async () => {
     expect(await typesOf(A.siteB1)).toEqual([])
+    const event = { clientEventId: clientId(), seq: ++count, kind: 'andon.call.send', occurredAt: new Date().toISOString(), payload: { code: 'SAFETY' } }
+    const sync = async () => {
+      const response = await call('b1Phone', 'POST', '/floor/sync', { events: [event] })
+      expect(response.statusCode, response.body).toBe(200)
+      return response.json().events[0]
+    }
+    const taken = await sync()
+    expect(taken).toMatchObject({ status: 'accepted', result: { type: 'HelpCall' } })
+    expect(await sync()).toMatchObject({ status: 'duplicate', result: { id: taken.result.id } })
+    expect(await typesOf(A.siteB1)).toHaveLength(1)
+  })
+
+  it('ten presses in one moment while the kind is switched off: every press has a call, and the kind is there once, switched on', async () => {
+    await admin(`UPDATE "HelpCallType" SET active = false WHERE "siteId" = $1 AND code = 'SAFETY'`, [A.siteB1])
     const all = await Promise.all(Array.from({ length: 10 }, () => call('b1Phone', 'POST', '/production/calls/station', { code: 'SAFETY', clientEventId: clientId() })))
     for (const response of all) expect([200, 201], response.body).toContain(response.statusCode)
-    expect(await typesOf(A.siteB1)).toHaveLength(1)
+    expect(await typesOf(A.siteB1)).toMatchObject([{ active: true }])
     expect((await admin(`SELECT count(*)::int AS open FROM "HelpCall" WHERE "siteId" = $1 AND status = 'SENT' AND "perPerson"`, [A.siteB1]))[0]!.open).toBeGreaterThanOrEqual(1)
   })
 

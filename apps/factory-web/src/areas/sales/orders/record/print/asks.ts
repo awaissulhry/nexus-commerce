@@ -62,12 +62,13 @@ export function startHeldOf(input: { readonly may: boolean; readonly preview: Pr
   return null
 }
 
-/** The start's body: the version read, and every code with its tick or the words. */
-export function startBodyOf(preview: Asked & Pick<PrintPreview, 'version'>, answers: StartAnswers): StartBody {
+/** The start's body: the version read, every code with its tick or the words; `leaveNoTeam`: the person said no to the one team the window names. */
+export function startBodyOf(preview: Asked & Pick<PrintPreview, 'version' | 'onlyTeam'>, answers: StartAnswers, leaveNoTeam = false): StartBody {
   const codes = startAsksOf(preview).flatMap((ask) => ask.codes)
-  if (codes.length === 0) return { version: preview.version }
+  const team = leaveNoTeam && preview.onlyTeam ? { noTeam: true as const } : {}
+  if (codes.length === 0) return { version: preview.version, ...team }
   const ticked = codes.filter((code) => tickPasses(code))
-  return { version: preview.version, override: { reason: ticked.length === codes.length ? '' : answers.words.trim(), codes, ...(ticked.length > 0 ? { ticked } : {}) } }
+  return { version: preview.version, ...team, override: { reason: ticked.length === codes.length ? '' : answers.words.trim(), codes, ...(ticked.length > 0 ? { ticked } : {}) } }
 }
 
 /** A line this press leaves out, or a part of it. */

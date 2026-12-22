@@ -819,7 +819,10 @@
       "field": "Che cosa ha risposto il cliente?",
       "placeholder": "Per esempio: usate il logo del file 2026.",
       "note": "L’operaio vede la risposta sul cesto e può ascoltarla. Il cliente non vede mai chi ha chiesto.",
-      "send": "Dai la risposta al reparto"
+      "send": "Dai la risposta al reparto",
+      "noDesigner": "Nessun designer lavora a questo ordine: nessuno di loro la vede.",
+      "giveTo": "Dai a {name}",
+      "giving": "Un momento: l’ultimo comando è in corso."
     },
     "accept": {
       "ask": "Chiedi a {customer} di accettare",

@@ -11,7 +11,7 @@ import { COMPANIES, PREFIX, SITES } from '../shared/fixtures'
 import type { SetupAnswer } from './api'
 import { badStarts, departmentTicks, emptyBody, fillBodyOf, fillPlanOf, firstDraft, firstTicks, madeCallsWords, nothingToFill, partsOf, PLAN_PARTS, readyOffers, startKey, startValueOf } from './fill'
 import { departmentRow, designScreen, EMPTY_SETUP, FULL_SETUP, NAMED_CALLS, NO_SITES, SHORT_OF_CALLS, SIX } from './fixtures'
-import { doneCount, POINT_IDS, readyLists, type OverviewFacts, type Point, type PointId, type Read } from './model'
+import { doneCount, PAPER_FIELDS, POINT_IDS, readyLists, type OverviewFacts, type Point, type PointId, type Read } from './model'
 
 /** "Get the factory ready": every point from a read, the plan of "Fill in", the department ticks, and every word in it and en. */
 
@@ -23,7 +23,7 @@ const EMPTY: OverviewFacts = {
   identities: ok([]),
   devices: ok([]),
   printers: ok([]),
-  privacy: ok([{ company: { id: company.id, name: 'Officina Demo' }, duties: [{ key: 'workerNotice', done: false }, { key: 'dpia', done: false }] }]),
+  privacy: ok([{ company: { id: company.id, name: 'Officina Demo' }, duties: [{ key: 'portalTerms', done: false }, { key: 'workerNotice', done: false }, { key: 'dpia', done: false }] }]),
   accounts: ok([]),
   workers: ok([]),
 }
@@ -36,28 +36,50 @@ const setup = (over: Partial<SetupAnswer>): Partial<OverviewFacts> => ({ setup: 
 
 describe('the two lists', () => {
   it('a company in Italy has the tax data and the e-invoice; one outside Italy has neither; opening stock is on no list', () => {
-    expect(lists().order.map((each) => each.id)).toEqual(['company', 'site', 'tax', 'einvoice', 'numbers', 'sizes', 'departments', 'mail'])
-    expect(lists().floor.map((each) => each.id)).toEqual(['baskets', 'places', 'morningRun', 'helpCalls', 'letter', 'workData', 'device', 'printer', 'people'])
+    expect(lists().order.map((each) => each.id)).toEqual(['company', 'site', 'tax', 'einvoice', 'numbers', 'sizes', 'departments', 'product', 'price', 'portalRules', 'customer', 'mail'])
+    expect(lists().floor.map((each) => each.id)).toEqual(['baskets', 'places', 'morningRun', 'helpCalls', 'cartons', 'letter', 'workData', 'floorNames', 'device', 'printer', 'people', 'languages', 'team'])
     const abroad = lists({ companies: ok([{ ...company, country: 'DE' }]) })
-    expect(abroad.order.map((each) => each.id)).toEqual(['company', 'site', 'numbers', 'sizes', 'departments', 'mail'])
-    expect(doneCount(abroad)).toEqual({ done: 2, total: 15 })
+    expect(abroad.order.map((each) => each.id)).toEqual(['company', 'site', 'numbers', 'sizes', 'departments', 'product', 'price', 'portalRules', 'customer', 'mail'])
+    expect(doneCount(abroad)).toEqual({ done: 2, total: 23 })
     expect([...POINT_IDS]).not.toContain('stock')
   })
 
   it('a factory without a company: the company first, what needs it says so, nothing is called done', () => {
-    const none = lists({ companies: ok([]), privacy: ok([]), setup: ok({ ...EMPTY_SETUP, numbers: { companies: [] }, ...NO_SITES }) })
+    const none = lists({ companies: ok([]), privacy: ok([]), setup: ok({ ...EMPTY_SETUP, numbers: { companies: [] }, cartons: { companies: [] }, ...NO_SITES }) })
     const state = Object.fromEntries([...none.order, ...none.floor].map((each) => [each.id, each.state]))
-    expect(state).toEqual({ company: 'open', site: 'blocked', numbers: 'blocked', sizes: 'open', departments: 'open', mail: 'open', baskets: 'blocked', places: 'blocked', morningRun: 'blocked', helpCalls: 'blocked', letter: 'blocked', workData: 'blocked', device: 'open', printer: 'open', people: 'open' })
+    expect(state).toEqual({ company: 'open', site: 'blocked', numbers: 'blocked', sizes: 'open', departments: 'open', product: 'open', price: 'blocked', portalRules: 'blocked', customer: 'open', mail: 'open', baskets: 'blocked', places: 'blocked', morningRun: 'blocked', helpCalls: 'blocked', cartons: 'blocked', letter: 'blocked', workData: 'blocked', floorNames: 'blocked', device: 'open', printer: 'open', people: 'open', languages: 'blocked', team: 'blocked' })
     expect(none.order[0]!.action).toEqual({ label: 'add', href: `${PREFIX}/admin?new=company` })
     expect(doneCount(none).done).toBe(0)
   })
 
   it('the company and its site: an address and a plant are asked for', () => {
     expect(point('company').state).toBe('done')
-    expect(point('company', { companies: ok([{ ...company, address: null }]) })).toMatchObject({ state: 'open', detail: { key: 'detail.company.noAddress' }, action: { label: 'open' } })
+    expect(point('company', { companies: ok([{ ...company, address: null }]) })).toMatchObject({ state: 'open', detail: { key: 'detail.company.missing', fields: [{ key: 'address' }] }, action: { label: 'open' } })
     expect(point('site').state).toBe('done')
     expect(point('site', { companies: ok([{ ...company, sites: [] }]) })).toMatchObject({ state: 'open', detail: { key: 'detail.site.none' }, action: { label: 'add', href: `${PREFIX}/admin/companies/${company.id}?tab=sites` } })
     expect(point('site', { companies: ok([{ ...company, sites: [{ ...SITES[1]!, kind: 'WAREHOUSE' }] }]) }).detail.key).toBe('detail.site.noPlant')
+  })
+
+  it('what the papers need is said on the first day: each missing thing by name, with the very field that takes it', () => {
+    const at = (field: string) => `${PREFIX}/admin/companies/${company.id}?tab=legal&field=${field}`
+    const of = (over: Partial<typeof company>) => point('company', { companies: ok([{ ...company, ...over }]) })
+    // A company in Pakistan: its name, its address and one tax number are enough, and no Italian word is asked for.
+    const pakistan = { country: 'PK', address: { line1: '1 Seed Road', postalCode: '', city: 'Lahore', province: null, country: 'PK' }, vatNumber: null, fiscalCode: '1234567-8', reaOffice: null, reaNumber: null, shareCapital: null, currency: 'PKR' }
+    expect(of(pakistan).state).toBe('done')
+    expect(of({ ...pakistan, fiscalCode: null })).toMatchObject({ state: 'open', detail: { fields: [{ key: 'taxNumber', href: at('vatNumber') }] } })
+    // A company in Italy without its REA number: that one field, by its word.
+    expect(of({ reaNumber: null })).toMatchObject({ state: 'open', detail: { key: 'detail.company.missing', fields: [{ key: 'register', href: at('reaNumber') }] }, action: { label: 'open', href: at('reaNumber') } })
+    // Several: each has its own link; an address that is there in part opens at the part that is missing.
+    expect(of({ vatNumber: ' ', fiscalCode: null, address: { ...company.address!, postalCode: '' } }).detail.fields).toEqual([{ key: 'address', href: at('postalCode') }, { key: 'vatNumber', href: at('vatNumber') }, { key: 'fiscalCode', href: at('fiscalCode') }])
+  })
+
+  it('a company with no box in use: a press makes the usual ones; with one of its own nothing is proposed', () => {
+    expect(point('cartons')).toMatchObject({ state: 'open', detail: { key: 'detail.cartons.open', params: { name: 'Officina Demo', count: 3 } } })
+    const own = EMPTY_SETUP.cartons!.companies[0]!
+    expect(point('cartons', setup({ cartons: { companies: [{ ...own, boxes: 1, missing: [] }] } })).state).toBe('done')
+    expect(point('cartons', setup({ cartons: { companies: [{ ...own, missing: [] }] } }))).toMatchObject({ state: 'open', detail: { key: 'detail.cartons.off' }, action: { href: `${PREFIX}/warehouse/shipping` } })
+    expect(point('cartons', setup({ cartons: { companies: [{ ...own, may: false }] } })).detail.key).toBe('detail.cartons.notMine')
+    expect(point('cartons', setup({ cartons: null })).state).toBe('unknown')
   })
 
   it('the e-invoice is done only when every company in Italy sends for real', () => {
@@ -75,7 +97,7 @@ describe('the two lists', () => {
     expect(point('departments', {}, 0).detail.key).toBe('detail.departments.none')
     expect(point('baskets')).toMatchObject({ state: 'open', detail: { key: 'detail.baskets.open' } })
     const full = lists({ setup: ok(FULL_SETUP) })
-    for (const id of ['numbers', 'sizes', 'departments', 'baskets', 'places', 'morningRun', 'helpCalls']) expect([...full.order, ...full.floor].find((each) => each.id === id)!.state, id).toBe('done')
+    for (const id of ['numbers', 'sizes', 'departments', 'baskets', 'places', 'morningRun', 'helpCalls', 'cartons', 'product', 'price', 'customer', 'floorNames', 'languages', 'team']) expect([...full.order, ...full.floor].find((each) => each.id === id)!.state, id).toBe('done')
   })
 
   it('the first delivery, what to buy and the help buttons: each says what is there, and what a press makes', () => {
@@ -105,17 +127,67 @@ describe('the two lists', () => {
 
   it('departments are ready with a packing department and every work centre; without packing the point says why', () => {
     const own = (departments: SetupAnswer['departments']) => setup({ departments })
-    expect(point('departments', own({ may: true, departments: SIX.slice(0, 5), missingCentres: [] }), 0).detail.key).toBe('detail.departments.noPacking')
-    expect(point('departments', own({ may: true, departments: SIX, missingCentres: [{ siteId: SITES[0]!.id, siteCode: 'DN1', kind: 'SEWING' }] }), 0)).toMatchObject({ state: 'open', detail: { key: 'detail.departments.noCentre', params: { count: 1, sites: 'DN1' } } })
-    expect(point('departments', own({ may: false, departments: [], missingCentres: [] }), 6).detail.key).toBe('detail.departments.notMine')
+    expect(point('departments', own({ may: true, departments: SIX.slice(0, 5), missingCentres: [], missingStations: [] }), 0).detail.key).toBe('detail.departments.noPacking')
+    expect(point('departments', own({ may: true, departments: SIX, missingCentres: [{ siteId: SITES[0]!.id, siteCode: 'DN1', kind: 'SEWING' }], missingStations: [] }), 0)).toMatchObject({ state: 'open', detail: { key: 'detail.departments.noCentre', params: { count: 1, sites: 'DN1' } } })
+    // Departments and work centres, and no station: nobody can stand there on a phone. The point says it, and one press makes it.
+    const lone: SetupAnswer = { ...EMPTY_SETUP, departments: { may: true, departments: SIX, missingCentres: [], missingStations: [{ siteId: SITES[0]!.id, siteCode: 'DN1', kind: 'SEWING', name: 'Cucitura' }] } }
+    expect(point('departments', setup(lone), 0)).toMatchObject({ state: 'open', detail: { key: 'detail.departments.noStation', params: { count: 1, sites: 'DN1' } } })
+    const plan = fillPlanOf(lone, [])
+    expect(partsOf(plan)).toContain('stations')
+    expect(fillBodyOf(plan, firstDraft(plan))).toMatchObject({ stations: true })
+    expect(fillBodyOf(plan, { ...firstDraft(plan), off: ['stations'] })).not.toHaveProperty('stations')
+    expect(point('departments', own({ may: false, departments: [], missingCentres: [], missingStations: [] }), 6).detail.key).toBe('detail.departments.notMine')
   })
 
   it('the two papers of the law open the privacy pages of the company that lacks them', () => {
-    expect(point('letter')).toMatchObject({ state: 'open', action: { label: 'open', href: `${PREFIX}/admin/privacy?company=${company.id}&view=notices` } })
+    expect(point('letter')).toMatchObject({ state: 'open', action: { label: 'open', href: `${PREFIX}/admin/privacy?company=${company.id}&write=WORKER_FLOOR` }, href: `${PREFIX}/admin/privacy?company=${company.id}&view=notices` })
     expect(point('workData')).toMatchObject({ state: 'open', action: { label: 'open', href: `${PREFIX}/admin/privacy?company=${company.id}&view=dpia` } })
     const signed = ok([{ company: { id: company.id, name: 'Officina Demo' }, duties: [{ key: 'workerNotice', done: true }, { key: 'dpia', done: false }] }])
     expect(point('letter', { privacy: signed }).state).toBe('done')
     expect(point('workData', { privacy: signed }).state).toBe('open')
+  })
+
+  it('without the rules of the portal nobody can be invited: the point opens the window that writes them', () => {
+    expect(point('portalRules')).toMatchObject({ state: 'open', detail: { key: 'detail.portalRules.open' }, action: { label: 'open', href: `${PREFIX}/admin/privacy?company=${company.id}&write=PORTAL_TERMS` } })
+    const published = ok([{ company: { id: company.id, name: 'Officina Demo' }, duties: [{ key: 'portalTerms', done: true }] }])
+    expect(point('portalRules', { privacy: published }).state).toBe('done')
+    expect(point('portalRules', { privacy: { state: 'no-right', need: 'privacy.view' } }).state).toBe('unknown')
+  })
+
+  it('the floor of a site waits for the legal basis also after the letter and the paper: the point says so and opens that site', () => {
+    const papers = ok([{ company: { id: company.id, name: 'Officina Demo' }, duties: [{ key: 'workerNotice', done: true }, { key: 'dpia', done: true }] }])
+    expect(point('floorNames', { privacy: papers })).toMatchObject({ state: 'open', detail: { key: 'detail.floorNames.open' }, action: { label: 'setUp', href: `${PREFIX}/production/settings?site=${SITES[0]!.id}` } })
+    const own = EMPTY_SETUP.floorNames!.sites[0]!
+    // Outside Italy it asks one thing in plain words: when did the workers get the letter?
+    expect(point('floorNames', setup({ floorNames: { sites: [{ ...own, inItaly: false }] } })).detail.key).toBe('detail.floorNames.letter')
+    expect(point('floorNames', setup({ floorNames: { sites: [{ ...own, state: 'STATION' }] } }))).toMatchObject({ state: 'done', detail: { key: 'detail.floorNames.station' } })
+    expect(point('floorNames', setup({ floorNames: { sites: [{ ...own, may: false }] } }))).toMatchObject({ state: 'open', detail: { key: 'detail.floorNames.notMine' } })
+    expect(point('floorNames', setup({ floorNames: null })).state).toBe('unknown')
+  })
+
+  it('a language somebody reads: with no letter in it the button opens the letter, else the page of the languages', () => {
+    const own = EMPTY_SETUP.languages!.sites[0]!
+    expect(point('languages')).toMatchObject({ state: 'open', detail: { key: 'detail.languages.letter', params: { count: 3 }, languages: ['ur'] }, action: { href: `${PREFIX}/admin/privacy?company=${own.companyId}&write=WORKER_FLOOR` } })
+    expect(point('languages', setup({ languages: { sites: [{ ...own, waiting: [{ locale: 'ur', workers: 3, letter: true }] }] } }))).toMatchObject({ detail: { key: 'detail.languages.off' }, action: { href: `${PREFIX}/admin/languages` } })
+    expect(point('languages', setup({ languages: { sites: [{ ...own, waiting: [] }] } }))).toMatchObject({ state: 'done', detail: { languages: ['it', 'en'] } })
+  })
+
+  it('a first customer: the button opens "New brand"', () => {
+    expect(point('customer')).toMatchObject({ state: 'open', action: { label: 'add', href: `${PREFIX}/sales/customers?new=1` } })
+    expect(point('customer', setup({ customers: { may: true, count: 1 } })).state).toBe('done')
+    expect(point('customer', setup({ customers: { may: false, count: 0 } })).detail.key).toBe('detail.customer.notMine')
+  })
+
+  it('a team, a first product and its price open the window that makes them; a price waits for the product', () => {
+    expect(point('team')).toMatchObject({ state: 'open', action: { label: 'add', href: `${PREFIX}/people/structure?new=team` } })
+    expect(point('product')).toMatchObject({ state: 'open', action: { label: 'add', href: `${PREFIX}/products/styles?new=1` } })
+    expect(point('price')).toMatchObject({ state: 'blocked', detail: { key: 'detail.blocked.product' } })
+    const with1 = { products: { may: true, count: 1 } }
+    expect(point('price', setup(with1))).toMatchObject({ state: 'open', action: { label: 'add', href: `${PREFIX}/sales/price-lists?new=1` } })
+    expect(point('price', setup({ ...with1, prices: { may: true, ready: false, draft: true } }))).toMatchObject({ state: 'waiting', action: { label: 'open', href: `${PREFIX}/sales/price-lists` } })
+    expect(point('price', setup({ ...with1, prices: { may: false, ready: false, draft: false } })).detail.key).toBe('detail.price.notMine')
+    expect(point('product', setup({ products: { may: false, count: 0 } }))).toMatchObject({ state: 'open', detail: { key: 'detail.product.notMine' } })
+    expect(point('team', setup({ teams: null })).state).toBe('unknown')
   })
 
   it('a read that failed, waits or is not the person’s is said so, never guessed', () => {
@@ -132,7 +204,7 @@ describe('the two lists', () => {
 describe('"Fill in the usual things"', () => {
   it('an empty factory: every part, with the invoice and DDT numbers starting at 1 where a person sees them', () => {
     const plan = fillPlanOf(EMPTY_SETUP, firstTicks([]))
-    expect(partsOf(plan)).toEqual(PLAN_PARTS.filter((part) => part !== 'centres'))
+    expect(partsOf(plan)).toEqual(PLAN_PARTS.filter((part) => part !== 'centres' && part !== 'stations'))
     const draft = firstDraft(plan)
     expect(Object.keys(draft.starts).sort()).toEqual(START_FISCAL_KINDS.map((kind) => startKey(company.id, kind)).sort())
     expect(fillBodyOf(plan, draft)).toEqual({
@@ -144,6 +216,7 @@ describe('"Fill in the usual things"', () => {
       morningRun: [SITES[0]!.id],
       helpCalls: [SITES[0]!.id],
       machines: true,
+      cartons: [company.id],
     })
   })
 
@@ -170,7 +243,7 @@ describe('"Fill in the usual things"', () => {
 
   it('a person with one right fills their part only', () => {
     const plan = fillPlanOf(
-      { numbers: { companies: [{ ...EMPTY_SETUP.numbers!.companies[0]!, may: false }] }, sizes: { ...EMPTY_SETUP.sizes!, may: false }, departments: { ...EMPTY_SETUP.departments!, may: false }, baskets: EMPTY_SETUP.baskets, places: null, morningRun: { usual: '05:00', sites: [{ ...EMPTY_SETUP.morningRun!.sites[0]!, may: false }] }, helpCalls: null, machines: null },
+      { numbers: { companies: [{ ...EMPTY_SETUP.numbers!.companies[0]!, may: false }] }, sizes: { ...EMPTY_SETUP.sizes!, may: false }, departments: { ...EMPTY_SETUP.departments!, may: false }, baskets: EMPTY_SETUP.baskets, places: null, morningRun: { usual: '05:00', sites: [{ ...EMPTY_SETUP.morningRun!.sites[0]!, may: false }] }, helpCalls: null, machines: null, cartons: null, products: null, prices: null, customers: null, teams: null, floorNames: null, languages: null },
       [1, 2, 3, 4, 5, 6],
     )
     expect(partsOf(plan)).toEqual(['baskets'])
@@ -235,16 +308,33 @@ describe('the words', () => {
   it('every key built from a list has its words', () => {
     const built = [
       ...POINT_IDS.map((id) => `point.${id}`),
+      ...PAPER_FIELDS.map((field) => `field.${field}`),
       ...['done', 'open', 'waiting', 'blocked', 'unknown', 'failed', 'checking'].map((state) => `state.${state}`),
       ...['connect', 'add', 'open'].map((label) => `act.${label}`),
       ...PLAN_PARTS.flatMap((part) => [`fill.part.${part}`, `fill.short.${part}`]),
-      ...['numbers', 'sizes', 'departments', 'workCentres', 'baskets', 'places', 'morningRun', 'helpCalls', 'machines'].map((part) => `made.${part}`),
+      ...['numbers', 'sizes', 'departments', 'workCentres', 'stations', 'baskets', 'places', 'morningRun', 'helpCalls', 'machines', 'cartons'].map((part) => `made.${part}`),
       ...['none', 'noSafety', 'safetyOff', 'some'].flatMap((state) => [`detail.helpCalls.${state}.fill`, `detail.helpCalls.${state}.notMine`]),
       ...EMPTY_SETUP.sizes!.missing.map((scale) => `size.${scale.code}`),
     ]
     expect(built.filter((key) => !has(key))).toEqual([])
     const papers = createTranslator('en', CATALOGUE.en['admin-documents']!)
     for (const kind of START_KINDS) expect(papers(`docs.kind.${kind}`), kind).not.toBe(`docs.kind.${kind}`)
+  })
+
+  it('each word of what the papers still need is a link of its own', () => {
+    const View = designScreen.view as ComponentType<{ model: unknown }>
+    const html = renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['shell']) }, createElement(View, { model: designScreen.cases.find((item) => item.id === 'two-companies')!.model })))
+    expect(html).toMatch(/its papers still need/)
+    expect(html).toMatch(/<a[^>]*field=address[^>]*>the address<\/a>/)
+    expect(html).toMatch(/<a[^>]*field=reaOffice[^>]*>the company register \(REA\)<\/a>/)
+  })
+
+  it('names a language in the language of the page', () => {
+    const View = designScreen.view as ComponentType<{ model: unknown }>
+    const draw = (locale: 'en' | 'it', id: string) => renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['shell']) }, createElement(View, { model: designScreen.cases.find((item) => item.id === id)!.model })))
+    expect(draw('en', 'normal')).toMatch(/3 people at [^<]* read Urdu\. It comes on with the letter/)
+    expect(draw('it', 'normal')).toMatch(/leggono: urdu\. Si attiva con la lettera/)
+    expect(draw('en', 'all-done-open')).toContain('The screens speak Italian, English, and Urdu')
   })
 
   it('no design case leaves a key on the screen', () => {

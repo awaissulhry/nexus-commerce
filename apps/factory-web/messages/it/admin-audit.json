@@ -143,6 +143,7 @@
       "org_editCompany": "ha modificato",
       "org_createSite": "ha aggiunto",
       "org_editSite": "ha modificato",
+      "org_setFloorLanguages": "ha cambiato le lingue del reparto di",
       "org_createLine": "ha aggiunto",
       "org_editLine": "ha modificato",
       "org_createWorkCentre": "ha aggiunto",
@@ -336,6 +337,7 @@
       "sdiReceiverCode": "codice destinatario SDI",
       "timezone": "fuso orario",
       "locale": "lingua",
+      "floorLocales": "lingue degli schermi di reparto",
       "address": "indirizzo",
       "version": "versione",
       "number": "numero",
@@ -349,7 +351,8 @@
       "dkimStatus": "verifica DKIM",
       "isDefault": "predefinito",
       "reset": "riparte",
-      "fiscal": "fiscale"
+      "fiscal": "fiscale",
+      "adviserReadSample": "un consulente ha letto il nostro testo di esempio"
     },
     "keys": {
       "mode": "Passa tra racconto e tabella"

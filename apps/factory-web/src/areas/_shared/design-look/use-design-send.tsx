@@ -6,7 +6,7 @@ import type { ApiClient } from '../../../lib/api/client'
 import { overrideWarningsOf, type OverrideWarning } from '../../../lib/window-shell/override'
 import { DoItAnywayWindow } from '../../../lib/window-shell/view/DoItAnywayWindow'
 import { askApproval } from '../../../record-panels/approvals/api'
-import { flowWordsFor, useFlowWords } from '../../sales/orders/record/flow-words'
+import { designQuestion, useFlowWords } from '../../sales/orders/record/flow-words'
 import { designAskBodyOf, flowProblemOf } from '../../sales/orders/record/band/model'
 import { confirmationRecipient } from '../../sales/orders/depth/model'
 import { getParty } from '../../sales/quotes/api'
@@ -53,10 +53,9 @@ export function useDesignSend(input: { readonly api: ApiClient; readonly today: 
     if (!design || busy) return
     setBusy(true)
     setProblem(null)
-    const say = flowWordsFor(design.language, 'outside')
     const recipient = design.partyId ? getParty(api, design.partyId).then((party) => confirmationRecipient(party.contacts, null)).catch(() => null) : Promise.resolve(null)
     recipient
-      .then((to) => askApproval(api, { ...designAskBodyOf({ orderId: design.record.id, recordType: design.record.type, number: design.number, pictureFileId: design.fileId, language: design.language, today: today(), question: (number) => say('design.question', { number }), recipient: to }), ...(override ? { override } : {}) }))
+      .then((to) => askApproval(api, { ...designAskBodyOf({ orderId: design.record.id, recordType: design.record.type, number: design.number, pictureFileId: design.fileId, language: design.language, today: today(), question: designQuestion, recipient: to }), ...(override ? { override } : {}) }))
       .then((answer) => {
         setDesign(null)
         setWarnings(null)

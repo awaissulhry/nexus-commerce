@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { isApiError } from '../../../lib/api/errors'
 import { companyPrefix } from '../../../lib/session/session'
@@ -69,6 +69,17 @@ export function CompanyRecord({ companyId }: { companyId: string }) {
     setNotice(key ? { key, tone: 'danger' } : null)
     setBusy(false)
   }
+
+  // `?field=reaNumber` (All settings: what the papers of the company still need): the form opens at that field, once.
+  const askedField = params?.get('field') ?? null
+  const opened = useRef(false)
+  useEffect(() => {
+    if (!company || !askedField || opened.current) return
+    opened.current = true
+    const field = document.getElementById(`company-${askedField}`)
+    field?.scrollIntoView({ block: 'center' })
+    field?.focus({ preventScroll: true })
+  }, [company, askedField])
 
   const save = async (body: Record<string, unknown> & { version: number }, done: string): Promise<boolean> => {
     setBusy(true)

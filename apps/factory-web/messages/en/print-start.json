@@ -1,5 +1,17 @@
 {
   "start": {
+    "floor": {
+      "none": "The floor sees the picture of the product: this piece has no design.",
+      "design": "the design",
+      "gets": {
+        "LINE": "The floor gets {name}.",
+        "ORDER": "The floor gets the picture of the order: {name}."
+      },
+      "stays": {
+        "PRICES": "{name} stays in the office: it shows prices.",
+        "OTHER": "{name} stays in the office: the floor may not open it."
+      }
+    },
     "title": "Print and start the work",
     "act": "Print and start the work",
     "readFailed": "What prints could not be read",
@@ -50,6 +62,7 @@
     "problem": {
       "REVISION": "No released style revision: release one in Products › Products › Versions & changes.",
       "LABEL_TEMPLATE": "The garment label is missing or not active: set it in Compliance › Labels & marking.",
+      "LABEL_NUMBER": "{style} has no garment label. Each garment of it carries its own number, and the label shows the number: without a label no piece can be released.",
       "WORK_CENTRES": "The site lacks an active work centre for some operations.",
       "BOM": "The BOM does not cover every size and colourway: a new revision is needed.",
       "CELLS": "Some size cells cannot be made yet: the work order's release check names them.",
@@ -98,6 +111,16 @@
       "NO_CE_CLASS": "It protects people, and its CE class is not set yet.",
       "CHANGE_ORDER_NOT_APPROVED": "A change of it is not approved yet.",
       "CHANGE_ORDER_NOT_EFFECTIVE": "A change of it begins later."
+    },
+    "onlyTeam": {
+      "goes": "This order has no team yet: it goes to {team}.",
+      "why": "It is the only team here. Its team leader gives out the baskets.",
+      "leave": "Leave it without a team",
+      "left": "The order stays without a team.",
+      "give": "Give it to {team}",
+      "given": "The order went to {team}.",
+      "takenOff": "The order has no team now.",
+      "other": "The order has another team now: change it on the order."
     },
     "left": {
       "title": "These pieces do NOT start now",
@@ -210,6 +233,7 @@
     }
   },
   "sheet": {
+    "toMeasure": "Made to measure",
     "title": "The print sheet",
     "titleFirst": "First print · {number}",
     "titleAgain": "Print again · {number}",

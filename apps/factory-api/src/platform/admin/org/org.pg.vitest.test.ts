@@ -107,6 +107,16 @@ describe('the companies and sites tree (SCR-008)', () => {
     const [row] = await admin('SELECT action, "recordType", after FROM "AuditLog" WHERE "recordId" = $1', [company.id])
     expect([row!.action, row!.recordType, row!.after.legalName]).toEqual(['org.createCompany', 'Company', 'Nuova Prova S.r.l.'])
   })
+
+  it('a company starts with the clock of its country, and its sites take it over', async () => {
+    const { company } = await ok('admin', 'POST', '/org/companies', { code: 'PROVAPK', legalName: 'Prova Lahore', country: 'PK' })
+    expect([company.country, company.timezone]).toEqual(['PK', 'Asia/Karachi'])
+    const { site } = await ok('admin', 'POST', '/org/sites', { companyId: company.id, code: 'PKP1', name: 'Prova', kind: 'PLANT' })
+    expect(site.timezone).toBe('Asia/Karachi')
+    // A country with several clocks: the usual one, until somebody picks.
+    const { company: wide } = await ok('admin', 'POST', '/org/companies', { code: 'PROVAUS', legalName: 'Prova Inc.', country: 'US' })
+    expect(wide.timezone).toBe('Europe/Rome')
+  })
 })
 
 describe('a company record: legal & tax, e-invoicing, defaults (SCR-008)', () => {

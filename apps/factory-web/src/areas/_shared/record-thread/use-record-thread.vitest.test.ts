@@ -817,7 +817,7 @@ describe('B-CP-014 — a draft keeps a priced file locked for this reader, and t
 
 // ---- tw- W1.4 (THE THREAD REBUILD; 13-backend §1.3, §1.4; Z8, Z10, Z12, B10; R3, R4) --------------------------------------------------
 import { THREAD_PAGE } from './api'
-import { JUMP_LIMIT, JUMP_PAGE } from '../../../lib/record-thread/jump' // pt-w1 W1.4: the jump both doors run
+import { JUMP_LIMIT, JUMP_PAGE, OPEN_BOX } from '../../../lib/record-thread/jump' // pt-w1 W1.4: the jump both doors run
 import { withCorrections } from './state'
 import { viewHides, viewKeeps } from '../../../lib/record-thread/model'
 
@@ -857,10 +857,14 @@ describe('tw- W1.4 — one door to a message, the jump, Reply on every message, 
     expect(loop).not.toMatch(/=\s*await pageBack\(/)
     // The door: the jump first (it lights and focuses the row), the box's focus after it — the box ends with the focus.
     const door = docked.slice(docked.indexOf('const composeAsk = frame?.composeAsk ?? null'), docked.indexOf('// ---- end F-OP-212'))
-    const jumped = door.indexOf('const reached = jumpTo(messageId)')
-    const boxFocus = door.indexOf("requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('.fw-rcf-dock .fw-rt-composer textarea')?.focus())")
+    const jumped = door.indexOf('const reached = messageId ? jumpTo(messageId) : null')
+    const boxFocus = door.indexOf('cursorInBox(reached)') // lib/record-thread/jump.ts, its own test
     expect(jumped).toBeGreaterThan(-1)
     expect(boxFocus).toBeGreaterThan(jumped)
+    // The rule names the place the chat panel really draws: one that names another place finds no box, and nobody notices.
+    expect(readFileSync(new URL('../chat-panel/OfficeChatPanel.tsx', import.meta.url), 'utf8')).toMatch(/className="fw-cp-record"/)
+    expect(OPEN_BOX).toContain('.fw-cp-record')
+    expect(docked, 'both doors (Answer, Discuss) use the one rule').not.toMatch(/querySelector<HTMLTextAreaElement>/)
   })
 
   it('the found message is lit (the flash, seq again on the next jump), centred at once and focused — no anchor ring', () => {

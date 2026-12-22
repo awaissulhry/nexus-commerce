@@ -36,6 +36,10 @@ export const companyCountry = (company: Pick<CompanyLegal, 'address' | 'country'
 /** Whether Italian law makes the company's papers (c.c. art. 2250, the e-invoice through SdI). */
 export const inItaly = (company: Pick<CompanyLegal, 'address' | 'country'>): boolean => companyCountry(company) === 'IT'
 
+/** The country a site stands in: its own address's, else its company's. */
+export const siteCountry = (site: { readonly address: unknown }, company: { readonly address: unknown; readonly country?: string | null }): string =>
+  companyCountry({ address: site.address as PostalAddress | null, country: companyCountry({ address: company.address as PostalAddress | null, country: company.country ?? null }) })
+
 /** An address a paper can print: street, city and country; the postal code too in Italy (some countries have none). */
 export const addressComplete = (address: PostalAddress | null | undefined): address is PostalAddress =>
   !!address && filled(address.line1) && filled(address.city) && filled(address.country) && (filled(address.postalCode) || address.country.trim().toUpperCase() !== 'IT')

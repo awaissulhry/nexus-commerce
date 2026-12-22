@@ -16,6 +16,7 @@ import { BasketDock } from './basket/dock/BasketDock'
 import { basketRead } from './basket/fixtures'
 import { deptOf, dockOf, stepBarOf, viewOf } from './basket/model'
 import { STITCHING } from './basket/fixtures'
+import { FloorFrameView, type FrameModel } from './frame/view/FloorFrameView'
 import { floorLocale, floorLocalesOf } from './model'
 import { FLOOR_NAMESPACES } from './tasks/routes'
 
@@ -49,6 +50,26 @@ describe('the floor languages', () => {
     expect(floorLocale({ picked: 'ur', tenant: 'en', site: ['en'] })).toBe('en')
     expect(floorLocalesOf(['it', 'ur'])).toEqual(['it', 'en', 'ur'])
     expect(floorLocalesOf(null)).toEqual(['it', 'en'])
+  })
+
+  it('the first screen speaks the main language of the site; a phone not set up yet speaks its own', () => {
+    // The device's answer names the site's main language: a site whose people read Urdu opens in Urdu, with nobody signed in.
+    expect(floorLocale({ tenant: 'ur', site: ['it', 'en', 'ur'], browser: 'it' })).toBe('ur')
+    expect(floorLocale({ picked: 'en', tenant: 'ur', site: ['it', 'en', 'ur'] })).toBe('en')
+    expect(floorLocale({ tenant: 'ur', site: ['it', 'en'], browser: 'en' })).toBe('en')
+    expect(floorLocale({ browser: 'en-GB' })).toBe('en')
+    expect(floorLocale({ browser: 'ur' })).toBe('it')
+  })
+
+  it('before a sign-in the languages of the site stand open on the screen: one tap, no window', () => {
+    const draw = (extra: Partial<FrameModel>) => renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['floor', 'ds-words']) }, createElement(FloorFrameView, { frame: { operator: null, station: null, titleKey: 'signIn.title', online: true, pending: 0, showLanguage: true, ...extra } })))
+    const urdu = draw({ locale: 'ur', locales: ['it', 'en', 'ur'] })
+    for (const [code, name] of [['it', 'Italiano'], ['en', 'English'], ['ur', 'اردو']]) expect(urdu).toMatch(new RegExp(`<button[^>]*lang="${code}"[^>]*>[\\s\\S]*?${name}`))
+    expect(urdu).toMatch(/aria-pressed="true"[^>]*lang="ur"|lang="ur"[^>]*aria-pressed="true"/)
+    // No second button that opens a window of the same buttons.
+    expect(urdu.split('aria-haspopup="dialog"').length - 1).toBe(1)
+    expect(draw({ locales: ['it', 'en'] })).not.toContain('اردو')
+    expect(draw({ showLanguage: false })).not.toContain('Italiano')
   })
 
   it('a key Urdu lacks shows in English; Urdu files exist only for floor catalogues', () => {
@@ -114,12 +135,16 @@ describe('the design system\'s floor parts, right to left (packages/ui is frozen
     }
   })
 
-  it('the two icons that point the reading way (the reason grid\'s pager, the pads\' backspace) are turned by floor.css', () => {
+  it('the reason grid\'s pager points the reading way; the pads do not: 1 2 3 stand in that order in Urdu too, the backspace points at the last digit', () => {
     expect(readFileSync(join(UI, 'floor/ReasonGrid/ReasonGrid.tsx'), 'utf8')).toMatch(/ChevronLeft|ChevronRight/)
     const css = readFileSync(join(HERE, 'floor.css'), 'utf8')
     expect(css).toContain(".nds-floor-reasons-pager .lucide-chevron-left")
-    expect(css).toContain('.lucide-delete')
+    expect(css).toMatch(/\[dir='rtl'\] :is\(\.nds-floor-pin-keys, \.nds-floor-pin-dots, \.nds-floor-qty-row\) \{\s*direction: ltr;/)
+    expect(css).not.toContain('.lucide-delete')
     expect(css).toContain(':lang(ur)')
+    // Every pad of the floor is the design system's: its keys carry this class, the PIN's and the quantity's.
+    for (const part of ['floor/PinPad.tsx', 'floor/QuantityPad/QuantityPad.tsx']) expect(readFileSync(join(UI, part), 'utf8'), part).toContain('nds-floor-pin-keys')
+    expect(readFileSync(join(UI, 'floor/QuantityPad/QuantityPad.tsx'), 'utf8')).toContain('nds-floor-qty-row')
   })
 
   it('FloorActionBar and FloorListRow draw inside a right-to-left page with no direction of their own', () => {

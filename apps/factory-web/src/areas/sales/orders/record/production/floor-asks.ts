@@ -46,6 +46,8 @@ export const floorAskSchema = z.object({
     .catch(null),
   // owr-s3-asks (N14 item 3): what the customer replied in the order's chat to this question (null or absent: no reply yet).
   customerReply: z.object({ messageId: z.string(), text: z.string(), at: z.string() }).nullable().optional().catch(null),
+  /** A question to the designer that no designer sees (none is on the order): whom this person may put on it with one press. */
+  noDesigner: z.object({ giveTo: z.array(z.object({ id: z.string(), name: z.string() })) }).nullable().optional().catch(null),
 })
 export type FloorAsk = z.infer<typeof floorAskSchema>
 
@@ -106,6 +108,8 @@ export interface FloorAsksActions {
   readonly onAnswerSend: () => void
   readonly onAnswerClose: () => void
   readonly onRetry: () => void
+  /** Puts this designer on the order: the question is theirs from then on. */
+  readonly onGiveDesigner?: (person: { readonly id: string; readonly name: string }) => void
   // ---- owr-s2-f3 (row 5): Done — tell the worker… from the order's waiting list (optional: the design desk's window has its own) ----
   readonly onDoneOpen?: (callId: string) => void
   readonly onDoneText?: (text: string) => void

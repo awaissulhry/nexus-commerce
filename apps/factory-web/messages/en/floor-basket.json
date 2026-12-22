@@ -340,6 +340,7 @@
     "teamPeople_one": "{count} person",
     "teamPeople_other": "{count} people",
     "keptRead": "No network: your team as read at {time}. Start for and Done for still work.",
+    "noTeamYet": "No team yet",
     "freeTitle": "Baskets of people who left",
     "free_one": "{count} basket of {name} is free now",
     "free_other": "{count} baskets of {name} are free now"
@@ -350,6 +351,20 @@
     "open": "Open"
   },
   "design": {
+    "newSince": "New design since {time}",
+    "page": "Page {page} of {count}",
+    "pages": "{count} pages",
+    "openAll": "Open it all",
+    "firstOnly": "Only the first page",
+    "bigger": "tap for bigger",
+    "toMeasure": "Made to measure",
+    "toMeasureFrom": "Made to measure (the order says {size})",
+    "measuresOnPaper": "The measures are on the paper page.",
+    "measuresMissing": "The office has not given the measures yet. Ask your team leader.",
+    "ofOrder": "This is the picture of the order. This piece has no design of its own.",
+    "ofProduct": "This is the picture of the product, not the design of this order. Ask your team leader for the design.",
+    "none": "There is no design here. Ask your team leader.",
+    "notHere": "This design does not open here. Look at the paper page.",
     "front": "Front",
     "back": "Back",
     "measures": "Measurements (cm)",
@@ -532,6 +547,19 @@
     "where": {
       "OFFICE": "In the office",
       "SIGNED_IN": "Signed in"
-    }
+    },
+    "label": {
+      "NO_TEMPLATE": "This order was started without one.",
+      "NO_PRINTER": "There is no label printer here.",
+      "NOT_PRINTABLE": "It cannot be printed."
+    },
+    "withoutMay": "You can release it without the label, with a reason.",
+    "withoutLabel": "Release without the label…",
+    "withoutChange": "Change the reason",
+    "withoutTitle": "Without the label: why?",
+    "withoutOwn": "In your words",
+    "withoutTake": "Take this reason",
+    "withoutHeld": "Pick a reason, or write a few words.",
+    "goesWithout": "It goes without the garment label"
   }
 }

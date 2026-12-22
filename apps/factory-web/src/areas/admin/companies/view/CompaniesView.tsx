@@ -17,13 +17,13 @@ import {
   issueKey,
   newSiteProblems,
   readiness,
-  TIME_ZONES,
   treeRows,
   type CompaniesViewModel,
   type NewSiteDraft,
   type OrgDialog,
   type TreeRow,
 } from '../model'
+import { TimeZoneSelect } from './TimeZoneSelect'
 import { orgColumns, treeRowId } from './columns'
 
 export type { CompaniesViewModel } from '../model'
@@ -300,13 +300,7 @@ export function NewSiteModal({
             <Input className="fw-adm-code" value={draft.code} onChange={(event) => setDraft({ ...draft, code: event.target.value.toUpperCase() })} />
           </Field>
           <Field label={t('org.field.timezone')}>
-            <Select value={draft.timezone} onChange={(event) => setDraft({ ...draft, timezone: event.target.value })}>
-              {[...new Set([draft.timezone, ...TIME_ZONES])].map((zone) => (
-                <option key={zone} value={zone}>
-                  {zone}
-                </option>
-              ))}
-            </Select>
+            <TimeZoneSelect value={draft.timezone} country={companies.find((company) => company.id === draft.companyId)?.country} onChange={(timezone) => setDraft({ ...draft, timezone })} />
           </Field>
         </div>
         <Field label={t('org.field.line1')} error={shown('line1')}>

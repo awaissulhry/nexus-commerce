@@ -103,6 +103,8 @@ import { HOLD_PASS_KINDS } from './baskets/pass'
  *                                           MES-064); no person, no words
  *   production.basket_flag_changed          owr-s5-2: a team leader set Do this first on baskets of a work order, or cleared
  *                                           it (the phones' basket home re-reads at once); ids only, no person, no device
+ *   production.design_on_floor_changed      the baskets of a work order show another design than the one they were printed with (a new
+ *                                           drawing, or another picture of the order): the site's phones read again; ids only
  *   production.basket_late_told             owr-s5-2: a team leader told Will be late for baskets of a work order (one
  *                                           warning per work order); ids only, no reason, no days, no person, no device
  *   production.basket_hold_passed           owr-s5-c15-fold (BLOCKS.md C12, C13, C19): a hold of a work order was passed for one
@@ -1024,6 +1026,15 @@ export const events = [
       on: z.boolean(),
     }),
     live: { permission: 'workorders.view', floor: 'floor.work', fields: ['workOrderId', 'bundleIds'] },
+  }),
+  // The floor never works from an old design: every phone of the site hears it (apps/factory-api sales/orders/floor-designs.ts). One event per
+  // work order. Ids only: never a file, its name, a person or a customer's name.
+  defineEvent({
+    type: 'production.design_on_floor_changed',
+    context: 'production',
+    description: 'The baskets of a work order show another design than the one they were printed with.',
+    payload: z.strictObject({ workOrderId: z.uuid(), partyId: livePartyId() }),
+    live: { permission: 'workorders.view', floor: 'floor.work', fields: ['workOrderId'] },
   }),
   defineEvent({
     type: 'production.basket_late_told',

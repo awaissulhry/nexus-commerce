@@ -5,7 +5,7 @@ import type { ApiClient } from '../../lib/api/client'
 import { floorRead, type TaskOutcome } from '../tasks/shared/task-api'
 
 /**
- * The open calls the person signed in here hears (`GET /production/calls/for-me`, production.calls.answer): a person hurt first, then the
+ * The open calls the person signed in here hears (`GET /production/calls/for-me`, floor.work: a first aider hears a person hurt whatever their role): a person hurt first, then the
  * longest waiting. The office decides who hears a call (factory-domain calls/hearers); this screen only shows it.
  */
 const callForMe = z.object({

@@ -13,8 +13,13 @@ const floor = (now: boolean, names: string[] = []) => ({ at: 'FLOOR' as const, n
 describe('what the caller may believe', () => {
   it('who has it, and that nobody has seen it yet; who has seen it; never "they know"', () => {
     expect(say({ status: 'SENT', heard: floor(true, ['Seed Red', 'Seed Line']) })).toContain('Sent to Seed Red, Seed Line. Not seen yet.')
+    // More than are named: the number says how many.
+    expect(say({ status: 'SENT', heard: { ...floor(true, ['Seed Red', 'Seed Line', 'Seed Green']), more: 2 } })).toContain('Sent to Seed Red, Seed Line, Seed Green and 2 more. Not seen yet.')
     expect(say({ status: 'SENT', heard: floor(true) })).toContain('Sent to people who can help and are here now. Not seen yet.')
     expect(say({ status: 'SENT', heard: { at: 'DESIGN_DESK', now: false, names: [] } })).toContain('designer’s desk')
+    // A question to the designer: to the designer on the order by name; with nobody on it, to the office.
+    expect(say({ status: 'SENT', heard: { at: 'DESIGN_DESK', now: false, names: ['Seed Dina'] } })).toContain('Sent to Seed Dina. Not seen yet.')
+    expect(say({ status: 'SENT', heard: { at: 'OFFICE', now: false, names: [] } })).toContain('Sent to the office. Not seen yet.')
     expect(say({ status: 'SEEN', seenBy: 'Seed Red' })).toContain('Seen by Seed Red.')
     expect(say({ status: 'SEEN' })).toContain('Somebody has seen it.')
   })
@@ -23,7 +28,7 @@ describe('what the caller may believe', () => {
     const nobody = say({ status: 'SENT', heard: floor(false) })
     expect(nobody).toContain('Nobody has this on the phone now. Go to the office, or call out loud.')
     expect(nobody).toContain('role="alert"')
-    for (const heard of [null, undefined, { at: 'OFFICE' as const, now: false, names: [] }]) expect(heardLineOf({ status: 'SENT', heard })?.key).toBe('heard.sent')
+    for (const heard of [null, undefined]) expect(heardLineOf({ status: 'SENT', heard })?.key).toBe('heard.sent')
   })
 
   it('somebody comes, or it is closed: nothing more to say', () => {

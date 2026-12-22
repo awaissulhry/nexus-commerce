@@ -1,9 +1,13 @@
 import { usualPlaceName } from '@nexus/factory-domain/inventory/locations/usual'
+import { inItaly, legalProblems } from '@nexus/factory-domain/documents/legal'
+import type { CompanyLegal } from '@nexus/factory-domain/documents/model'
 import { rightRef } from '../../../lib/i18n/rights'
 import { adminHref } from '../shared/model'
 import type { Address } from '../shared/api'
 import type { CardModel } from '../settings/cards'
 import type { Findable, GroupId } from '../../../shell/palette/find-list'
+import { writeHref } from '../privacy/model'
+import type { NoticeKind } from '../privacy/api'
 import type { FillAnswer, SetupAnswer } from './api'
 import { lacksCalls, type DepartmentTick, type FillPlan } from './fill'
 
@@ -12,23 +16,32 @@ import { lacksCalls, type DepartmentTick, type FillPlan } from './fill'
  * "To start the floor". Each point's state is a fact read from the API, not a tick box; this file turns the reads into the points
  * (pure: the tests hold every state). What each point reads:
  *
- *   company      GET /org/companies          every active company has its address
+ *   company      GET /org/companies          every active company has what its papers need (factory-domain documents/legal legalProblems: the
+ *                                            address and a tax number; in Italy also the fiscal code and the company register)
  *   site         GET /org/companies          every active company has an active site, and one of them is a plant
  *   tax          GET /org/companies          (a company in Italy) its legal data is complete for an invoice (platform/admin/org `invoicing`)
  *   einvoice     GET /integrations/accounts  (a company in Italy) it has a live, active SDI connection
  *   numbers      GET /admin/setup            every active company has a series of each paper an order needs (factory-domain numbering/start)
  *   sizes        GET /admin/setup            a size list is in use
  *   departments  GET /admin/setup            a department for packing (a route ends there) and one before it; no work centre missing
+ *   product      GET /admin/setup            a product is there that is not archived
+ *   price        GET /admin/setup            a price is in force (a list's, or an agreed one)
+ *   portalRules  GET /privacy/overview       the rules of the portal are in force (without them nobody can be invited to it)
+ *   customer     GET /admin/setup            a customer or a brand is there
  *   mail         GET /email/identities       a sending domain is verified (`ready`)
  *   baskets      GET /admin/setup            every active plant makes the baskets at the print
  *   places       GET /admin/setup            every active plant has a goods-in place, one on hold, a store and one for finished goods
  *   morningRun   GET /admin/setup            the plan runs every day at every active plant (it works out what to buy)
  *   helpCalls    GET /admin/setup            a person who is hurt can call at every active site with a floor, and it has every usual help button
+ *   cartons      GET /admin/setup            every active company has a carton or a box in use (a packer closes no box without one)
  *   letter       GET /privacy/overview       the worker notice is in force (without it no floor record names a worker: the law)
  *   workData     GET /privacy/overview       a signed DPIA is stored (the same)
+ *   floorNames   GET /admin/setup            the legal basis is on record at every site whose floor writes names (else the floor waits there)
  *   device       GET /auth/floor/devices     a tablet or phone is connected; one that waits for its code is "Waiting"
  *   printer      GET /print/printers         a printer is active
  *   people       GET /auth/floor/workers     somebody works on the floor
+ *   languages    GET /admin/setup            every language they read is on for the screens of their site
+ *   team         GET /admin/setup            every active plant has a team that takes orders
  *
  * The two points for Italy show only when an active company is in Italy: outside Italy they could never be done. Every page a point
  * opens is also in Admin's own menu.
@@ -46,6 +59,12 @@ export interface OverviewFacts {
       country: string
       status: string
       address: Address | null
+      vatNumber: string | null
+      fiscalCode: string | null
+      reaOffice: string | null
+      reaNumber: string | null
+      shareCapital: string | null
+      currency: string
       invoicing: { ready: boolean; issues: readonly unknown[] }
       sites: ReadonlyArray<{ id: string; name: string; kind: string; status: string }>
     }>
@@ -72,7 +91,7 @@ export const READ_RIGHTS: Readonly<Record<ReadName, string | null>> = {
   workers: 'workers.view',
 }
 
-export const POINT_IDS = ['company', 'site', 'tax', 'einvoice', 'numbers', 'sizes', 'departments', 'mail', 'baskets', 'places', 'morningRun', 'helpCalls', 'letter', 'workData', 'device', 'printer', 'people'] as const
+export const POINT_IDS = ['company', 'site', 'tax', 'einvoice', 'numbers', 'sizes', 'departments', 'product', 'price', 'portalRules', 'customer', 'mail', 'baskets', 'places', 'morningRun', 'helpCalls', 'cartons', 'letter', 'workData', 'floorNames', 'device', 'printer', 'people', 'languages', 'team'] as const
 export type PointId = (typeof POINT_IDS)[number]
 export const ITALY_POINTS: readonly PointId[] = ['tax', 'einvoice']
 
@@ -85,16 +104,24 @@ export const POINT_READ: Readonly<Record<PointId, ReadName>> = {
   numbers: 'setup',
   sizes: 'setup',
   departments: 'setup',
+  product: 'setup',
+  price: 'setup',
+  portalRules: 'privacy',
+  customer: 'setup',
   mail: 'identities',
   baskets: 'setup',
   places: 'setup',
   morningRun: 'setup',
   helpCalls: 'setup',
+  cartons: 'setup',
   letter: 'privacy',
   workData: 'privacy',
+  floorNames: 'setup',
   device: 'devices',
   printer: 'printers',
   people: 'workers',
+  languages: 'setup',
+  team: 'setup',
 }
 
 export type PointState = 'done' | 'open' | 'waiting' | 'blocked' | 'unknown' | 'failed' | 'checking'
@@ -104,7 +131,7 @@ export interface Point {
   readonly id: PointId
   readonly state: PointState
   /** The fact the state comes from, in words (a key of `factory-setup`); `problem`: a key of `admin`, drawn as `{problem}`. */
-  readonly detail: { readonly key: string; readonly params?: Readonly<Record<string, string | number>>; readonly problem?: string }
+  readonly detail: { readonly key: string; readonly params?: Readonly<Record<string, string | number>>; readonly problem?: string; /** Language codes, drawn as `{languages}` by their names. */ readonly languages?: readonly string[]; /** What is missing, each word (`field.<key>`) a link to its own field. */ readonly fields?: readonly { readonly key: PaperField; readonly href?: string }[] }
   /** The button of an open point that a page does. */
   readonly action?: { readonly label: PointAction; readonly href: string }
   /** The page where it lives: the point's name is the link. */
@@ -165,6 +192,31 @@ function pending(read: Read<unknown>): Body {
 const notYours = (right: string): Body => ({ state: 'unknown', detail: { key: 'detail.noRight', params: { right: rightRef(right) } } })
 const said = (state: PointState, key: string, params?: Readonly<Record<string, string | number>>): Body => ({ state, detail: params ? { key, params } : { key } })
 
+/** What a paper of a company needs, in the words of the page. */
+export const PAPER_FIELDS = ['legalName', 'address', 'vatNumber', 'taxNumber', 'fiscalCode', 'register', 'shareCapital', 'currency'] as const
+export type PaperField = (typeof PAPER_FIELDS)[number]
+const empty = (value: string | null | undefined) => (value ?? '').trim() === ''
+
+/**
+ * What still stops the company's papers (the same rule the API asks before each one), said on the first day and not at the first box: each
+ * missing thing by its word, and the field of the company's page (`company-<field>`) that takes it.
+ */
+export function fieldsForPapers(company: CompanyLegal): { readonly key: PaperField; readonly field: string }[] {
+  const { address } = company
+  const place = empty(address?.line1) ? 'address' : empty(address?.city) ? 'city' : empty(address?.country) ? 'addressCountry' : 'postalCode'
+  const at: Readonly<Record<string, { readonly key: PaperField; readonly field: string }>> = {
+    'company/legalName': { key: 'legalName', field: 'legalName' },
+    'company/address': { key: 'address', field: place },
+    // Outside Italy one tax number is enough: the VAT number, or the one the company has at home.
+    'company/vatNumber': { key: inItaly(company) ? 'vatNumber' : 'taxNumber', field: 'vatNumber' },
+    'company/fiscalCode': { key: 'fiscalCode', field: 'fiscalCode' },
+    'company/rea': { key: 'register', field: empty(company.reaOffice) ? 'reaOffice' : 'reaNumber' },
+    'company/shareCapital': { key: 'shareCapital', field: 'shareCapital' },
+    'company/currency': { key: 'currency', field: 'currency' },
+  }
+  return legalProblems(company).map((problem) => at[problem.path] ?? at['company/legalName']!)
+}
+
 const nameOf = (company: { readonly tradeName: string | null; readonly legalName: string }) => company.tradeName ?? company.legalName
 /** Up to three names, then how many more: "Seed A, Seed B, Seed C +2". */
 const namesOf = (names: readonly string[]) => (names.length > 3 ? `${names.slice(0, 3).join(', ')} +${names.length - 3}` : names.join(', '))
@@ -183,8 +235,14 @@ export function readyLists(facts: OverviewFacts, picked: number, prefix: string,
   const company = (): Point => {
     if (companies.state !== 'ok') return point('company', pending(companies))
     if (active.length === 0) return point('company', { ...said('open', 'detail.company.none'), ...act('add', admin('?new=company')) }, admin('/companies'))
-    const bare = active.find((entry) => entry.address === null)
-    if (bare) return point('company', { ...said('open', 'detail.company.noAddress', { name: nameOf(bare) }), ...act('open', admin(`/companies/${bare.id}?tab=legal`, '/companies/[companyId]')) }, admin('/companies'))
+    const bare = active.map((entry) => ({ entry, fields: fieldsForPapers(entry) })).find(({ fields }) => fields.length > 0)
+    if (bare) {
+      const fields = bare.fields.map(({ key, field }) => {
+        const href = admin(`/companies/${bare.entry.id}?tab=legal&field=${field}`, '/companies/[companyId]')
+        return { key, ...(href ? { href } : {}) }
+      })
+      return point('company', { state: 'open', detail: { key: 'detail.company.missing', params: { name: nameOf(bare.entry) }, fields }, ...act('open', fields[0]!.href) }, admin('/companies'))
+    }
     return point('company', said('done', 'detail.company.done', { names: namesOf(active.map(nameOf)) }), admin('/companies'))
   }
 
@@ -250,11 +308,44 @@ export function readyLists(facts: OverviewFacts, picked: number, prefix: string,
     const open = part.departments.filter((row) => row.status !== 'CLOSED')
     if (open.length > 1 && open.some((row) => row.workCentreKind === 'PACKING')) {
       if (part.missingCentres.length > 0) return point('departments', said('open', 'detail.departments.noCentre', { count: part.missingCentres.length, sites: namesOf([...new Set(part.missingCentres.map((row) => row.siteCode))]) }))
+      if (part.missingStations.length > 0) return point('departments', said('open', 'detail.departments.noStation', { count: part.missingStations.length, sites: namesOf([...new Set(part.missingStations.map((row) => row.siteCode))]) }))
       return point('departments', said('done', 'detail.departments.done', { count: open.length }))
     }
     if (!part.may) return point('departments', said('open', 'detail.departments.notMine'))
     if (picked > 0) return point('departments', said('open', 'detail.departments.picked', { count: picked }))
     return point('departments', said('open', open.length === 0 ? 'detail.departments.none' : 'detail.departments.noPacking'))
+  }
+
+  const product = (): Point => {
+    if (setup.state !== 'ok') return point('product', pending(setup))
+    const part = setup.value.products
+    if (!part) return point('product', notYours('product.styles.view'))
+    const door = link('/products/styles')
+    if (part.count > 0) return point('product', said('done', 'detail.product.done', { count: part.count }), door)
+    if (!part.may) return point('product', said('open', 'detail.product.notMine'), door)
+    return point('product', { ...said('open', 'detail.product.none'), ...act('add', link('/products/styles?new=1')) }, door)
+  }
+
+  const price = (): Point => {
+    if (setup.state !== 'ok') return point('price', pending(setup))
+    const part = setup.value.prices
+    if (!part) return point('price', notYours('pricelists.view'))
+    const door = link('/sales/price-lists')
+    if (part.ready) return point('price', said('done', 'detail.price.done'), door)
+    if (part.draft) return point('price', { ...said('waiting', 'detail.price.draft'), ...act('open', door) }, door)
+    if (setup.value.products?.count === 0) return point('price', said('blocked', 'detail.blocked.product'), door)
+    if (!part.may) return point('price', said('open', 'detail.price.notMine'), door)
+    return point('price', { ...said('open', 'detail.price.none'), ...act('add', link('/sales/price-lists?new=1')) }, door)
+  }
+
+  const customer = (): Point => {
+    if (setup.state !== 'ok') return point('customer', pending(setup))
+    const part = setup.value.customers
+    if (!part) return point('customer', notYours('parties.view'))
+    const door = link('/sales/customers')
+    if (part.count > 0) return point('customer', said('done', 'detail.customer.done', { count: part.count }), door)
+    if (!part.may) return point('customer', said('open', 'detail.customer.notMine'), door)
+    return point('customer', { ...said('open', 'detail.customer.none'), ...act('add', link('/sales/customers?new=1')) }, door)
   }
 
   const mail = (): Point => {
@@ -320,7 +411,22 @@ export function readyLists(facts: OverviewFacts, picked: number, prefix: string,
     return point('helpCalls', said('open', `detail.helpCalls.${what}.${sites.some((entry) => entry.may) ? 'fill' : 'notMine'}`, words), door)
   }
 
-  const duty = (id: 'letter' | 'workData', key: string, view: string): Point => {
+  const cartons = (): Point => {
+    if (setup.state !== 'ok') return point('cartons', pending(setup))
+    const part = setup.value.cartons
+    if (!part) return point('cartons', notYours('shipping.settings.view'))
+    const door = link('/warehouse/shipping')
+    if (part.companies.length === 0) return point('cartons', said('blocked', 'detail.blocked.company'), door)
+    const bare = part.companies.find((entry) => entry.boxes === 0)
+    if (!bare) return point('cartons', said('done', 'detail.cartons.done', { count: part.companies.reduce((sum, entry) => sum + entry.boxes, 0) }), door)
+    if (!bare.may) return point('cartons', said('open', 'detail.cartons.notMine', { name: bare.name }), door)
+    // The usual ones are there and switched off: a press makes none, the page switches one on.
+    if (bare.missing.length === 0) return point('cartons', { ...said('open', 'detail.cartons.off', { name: bare.name }), ...act('open', door) }, door)
+    return point('cartons', said('open', 'detail.cartons.open', { name: bare.name, count: bare.missing.length }), door)
+  }
+
+  /** A paper of the law, per company; `write`: its button opens the very window that writes it. */
+  const duty = (id: 'portalRules' | 'letter' | 'workData', key: string, view: string, write?: NoticeKind): Point => {
     const { privacy } = facts
     if (privacy.state !== 'ok') return point(id, pending(privacy))
     const door = admin(`/privacy?view=${view}`)
@@ -328,7 +434,19 @@ export function readyLists(facts: OverviewFacts, picked: number, prefix: string,
     const open = privacy.value.find((entry) => !entry.duties.some((each) => each.key === key && each.done))
     if (!open) return point(id, said('done', `detail.${id}.done`, { names: namesOf(privacy.value.map((entry) => entry.company.name)) }), door)
     const page = admin(`/privacy?company=${open.company.id}&view=${view}`)
-    return point(id, { ...said('open', `detail.${id}.${privacy.value.length > 1 ? 'openAt' : 'open'}`, { name: open.company.name }), ...act('open', page) }, page)
+    return point(id, { ...said('open', `detail.${id}.${privacy.value.length > 1 ? 'openAt' : 'open'}`, { name: open.company.name }), ...act('open', write && page ? writeHref(prefix, open.company.id, write) : page) }, page)
+  }
+
+  const floorNames = (): Point => {
+    if (setup.state !== 'ok') return point('floorNames', pending(setup))
+    const part = setup.value.floorNames
+    if (!part) return point('floorNames', notYours('production.settings.view'))
+    const door = link('/production/settings')
+    if (part.sites.length === 0) return point('floorNames', said('blocked', 'detail.blocked.site'), door)
+    const bare = part.sites.find((entry) => entry.state === 'NO_BASIS')
+    if (!bare) return point('floorNames', said('done', part.sites.every((entry) => entry.state === 'STATION') ? 'detail.floorNames.station' : 'detail.floorNames.done', { names: namesOf(part.sites.map((entry) => entry.name)) }), door)
+    if (!bare.may) return point('floorNames', said('open', 'detail.floorNames.notMine', { name: bare.name }), door)
+    return point('floorNames', { ...said('open', bare.inItaly ? 'detail.floorNames.open' : 'detail.floorNames.letter', { name: bare.name }), ...act('setUp', link(`/production/settings?site=${bare.siteId}`)) }, door)
   }
 
   const device = (): Point => {
@@ -359,9 +477,35 @@ export function readyLists(facts: OverviewFacts, picked: number, prefix: string,
     return point('people', { ...said('open', 'detail.people.none'), ...act('add', admin('/users?audience=floor&new=worker')) }, door)
   }
 
+  const languages = (): Point => {
+    if (setup.state !== 'ok') return point('languages', pending(setup))
+    const part = setup.value.languages
+    if (!part) return point('languages', notYours('workers.view'))
+    const door = admin('/languages')
+    if (part.sites.length === 0) return point('languages', said('blocked', 'detail.blocked.site'), door)
+    const short = part.sites.find((entry) => entry.waiting.length > 0)
+    if (!short) return point('languages', { state: 'done', detail: { key: 'detail.languages.done', languages: [...new Set(part.sites.flatMap((entry) => entry.locales))] } }, door)
+    // A language waits for a letter in it; with the letter there, one press on the page of the languages brings it.
+    const first = short.waiting.find((entry) => !entry.letter) ?? short.waiting[0]!
+    const letter = built.has('/admin/privacy') ? writeHref(prefix, short.companyId, 'WORKER_FLOOR') : undefined
+    return point('languages', { state: 'open', detail: { key: first.letter ? 'detail.languages.off' : 'detail.languages.letter', params: { name: short.name, count: first.workers }, languages: [first.locale] }, ...act('open', first.letter ? door : letter) }, door)
+  }
+
+  const team = (): Point => {
+    if (setup.state !== 'ok') return point('team', pending(setup))
+    const part = setup.value.teams
+    if (!part) return point('team', notYours('people.structure.view'))
+    const door = link('/people/structure')
+    if (part.sites.length === 0) return point('team', said('blocked', 'detail.blocked.site'), door)
+    const bare = part.sites.find((entry) => entry.teams === 0)
+    if (!bare) return point('team', said('done', 'detail.team.done', { count: part.sites.reduce((sum, entry) => sum + entry.teams, 0) }), door)
+    if (!bare.may) return point('team', said('open', 'detail.team.notMine', { name: bare.name }), door)
+    return point('team', { ...said('open', 'detail.team.none', { name: bare.name }), ...act('add', link('/people/structure?new=team')) }, door)
+  }
+
   return {
-    order: [company(), site(), ...(inItaly.length > 0 ? [tax(), einvoice()] : []), numbers(), sizes(), departments(), mail()],
-    floor: [baskets(), places(), morningRun(), helpCalls(), duty('letter', 'workerNotice', 'notices'), duty('workData', 'dpia', 'dpia'), device(), printer(), people()],
+    order: [company(), site(), ...(inItaly.length > 0 ? [tax(), einvoice()] : []), numbers(), sizes(), departments(), product(), price(), duty('portalRules', 'portalTerms', 'notices', 'PORTAL_TERMS'), customer(), mail()],
+    floor: [baskets(), places(), morningRun(), helpCalls(), cartons(), duty('letter', 'workerNotice', 'notices', 'WORKER_FLOOR'), duty('workData', 'dpia', 'dpia'), floorNames(), device(), printer(), people(), languages(), team()],
   }
 }
 

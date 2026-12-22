@@ -61,9 +61,9 @@
   },
   "floor": {
     "on": "The tablets of {record} show it: no prices, the first {limit} characters, for 14 days, no file, no name. Nobody records who read it.",
-    "onOrder": "The tablets show it: no prices, the first {limit} characters, for 14 days, with your photos and files, never your name. Nobody records who read it.",
     "long": "The tablet shows the first {limit} characters.",
     "locked": "The note you correct is on the tablets: the correction goes there too.",
+    "onOrder": "The tablets show it: no prices, the first {limit} characters, for 14 days, with your photos and files, never your name. Nobody records who read it.",
     "toOffice": "To the office",
     "notStarted": "Starts with “Print and start the work”.",
     "over": "The work on this order is finished: the floor reads nothing new about it."
@@ -140,13 +140,27 @@
     "NO_WORK_ORDER": "This order has no work order yet: nothing went to the floor.",
     "WORK_ORDER_OVER": "This work is finished: the floor reads no new note about it.",
     "FLOOR_PRICE": "The floor never reads a price. Take the amount out of the words.",
-    "FLOOR_FILE_STAYS": "A file with prices or a person’s measurements stays in the office. Take it off to send the rest.",
     "VOICE_TOO_LONG": "A voice message is at most 2 minutes long.",
     "TOO_MANY_VOICE": "This chat holds as many voice messages as it may.",
     "GROUP_DELETED": "This group was deleted: nothing more can be written in it.",
-    "other": "It could not be sent. Try again."
+    "other": "It could not be sent. Try again.",
+    "SOLVED": "Somebody answered this question already.",
+    "CANCELLED": "The worker took this question back.",
+    "ANSWER_NOT_A_PICTURE": "Only a picture goes to the worker’s phone. Take the other file off.",
+    "ANSWER_NOT_FOR_THE_FLOOR": "This file never goes to the floor: it holds prices or a person’s measures. Take it off.",
+    "ANSWER_NOT_YOURS": "Send a picture you added yourself.",
+    "ANSWER_OTHER_SITE": "This picture is with another site’s floor already. Add it again.",
+    "FLOOR_FILE_STAYS": "A file with prices or a person’s measurements stays in the office. Take it off to send the rest."
   },
   "placeholderBridge": "Write to the customer and the floor…",
+  "ask": {
+    "label": "The question you answer",
+    "who": "Answer to the worker",
+    "drop": "Do not answer this question here",
+    "hint": "The worker reads this on the basket they asked about. You may add a picture. The customer does not see it.",
+    "sent": "The worker reads your answer on basket {basket}.",
+    "sentPlain": "The worker reads your answer on their basket."
+  },
   "crossed": {
     "yes": "Yes, send it",
     "no": "No"

@@ -45,8 +45,10 @@ export const printSheetContract = defineContract({
           fileId: id(),
           page: z.number().int(),
           contentType: z.string(),
-          /** The work order number (the traveller's QR form). */
+          /** What the page's code says: its own basket's code, else the work order's number (factory-domain print-start/page-code). */
           qr: z.string(),
+          /** The number under the code: the basket's name, else the code. */
+          codeWords: z.string(),
           workOrderNumber: z.string(),
           /** null: the usual place, top right, 20 mm. */
           placement: output({ xMm: z.number(), yMm: z.number(), sizeMm: z.number() }).nullable(),
@@ -61,6 +63,8 @@ export const printSheetContract = defineContract({
           pieces: z.number().int(),
           styleCode: z.string(),
           label: z.string(),
+          /** Made to one person's measures: the label holds no size, the card says so in words. */
+          toMeasure: z.boolean(),
           pictureFileId: id().nullable(),
           /** owb-ss-f1d (fix list 2): the picture's content type (a PDF is drawn from its first page); null with no picture. */
           pictureContentType: z.string().nullable(),

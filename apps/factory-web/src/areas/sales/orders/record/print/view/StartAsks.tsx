@@ -15,7 +15,7 @@ import { solverHrefOf, solverOf } from '../../before-print/model'
 import { useFlowWords } from '../../flow-words'
 import type { PrintPreview, PrintProblem } from '../api'
 import { askAnswered, goodToKnowOf, notStartingOf, openAsks, startAsksOf, type AskKey, type MaterialRow, type StartAnswers } from '../asks'
-import { problemGroupsOf, problemPhraseOf } from '../model'
+import { labelStyleOf, problemGroupsOf, problemPhraseOf } from '../model'
 import './start-asks.css'
 
 /**
@@ -34,6 +34,8 @@ export interface StartAsksModel {
 export interface StartAsksActions {
   readonly onTick?: (key: AskKey, on: boolean) => void
   readonly onWords?: (words: string) => void
+  /** "Make the standard label" beside a product without one, its press and its problem in one; absent: not drawn. */
+  readonly labelAct?: (styleId: string) => ReactNode
 }
 
 export function StartAsks({ model, actions }: { readonly model: StartAsksModel; readonly actions?: StartAsksActions }): ReactElement {
@@ -65,12 +67,18 @@ export function StartAsks({ model, actions }: { readonly model: StartAsksModel; 
       </small>
     )
   }
+  // A product with no garment label: its label in one press, here, and the print goes on.
+  const labelAct = (problem: PrintProblem): ReactNode => {
+    const styleId = labelStyleOf(problem)
+    return styleId && actions?.labelAct ? actions.labelAct(styleId) : null
+  }
   const rows = (problems: readonly PrintProblem[], who = true) => (
     <ul className="fw-print-problems">
       {problems.map((problem, index) => (
         <li key={`${problem.code}-${index}`}>
           {aboutOf(problem)}
           {said(problem)} {who ? solver(problem) : null}
+          {labelAct(problem)}
         </li>
       ))}
     </ul>

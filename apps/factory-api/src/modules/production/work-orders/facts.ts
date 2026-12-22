@@ -23,6 +23,7 @@ import { holdsCheck, materialReadinessCheck } from '@nexus/factory-domain/produc
 import { materialReadinessOf, readReleaseBlockers, type PlanCache, type ReleaseBlockerFacts } from './release/blockers'
 // B-W2b-231 (PRD-191): a cell outside what the revision is released for waits for a later release of it.
 import { scopedCellsCheck, type WorkOrderScope } from '@nexus/factory-domain/product/release/work-orders'
+import { ownLabelOf } from '../../compliance/labels/own-label'
 import { workOrderScopeOf } from '../../product/release/scope'
 // B-W2b-368 (XF1:01): a made-to-measure unit is released once its measures are confirmed (the factory review), made-to-measure on.
 import { readUnitCells, unitCellsCheck, type UnitCell } from './mtm-cells'
@@ -81,6 +82,8 @@ export interface Basics {
   readonly orders: OrderRow[]
   readonly revision: RevisionRow | null
   readonly label: LabelRow | null
+  /** The product's own label, read when neither the work order nor its revision names one (compliance/labels/own-label). */
+  readonly ownLabel: LabelRow | null
 }
 
 export async function readBasics(db: Reader, workOrder: Header): Promise<Basics> {
@@ -92,7 +95,8 @@ export async function readBasics(db: Reader, workOrder: Header): Promise<Basics>
   const revision = await readRevision(db, workOrder.styleRevisionId)
   // A released work order carries its frozen label template; a draft shows its revision's.
   const label = await readLabel(db, workOrder.labelTemplateId ?? revision?.labelTemplateId ?? null)
-  return { workOrder, style, site, cells, orders, revision, label }
+  const ownLabel = revision && !label ? await ownLabelOf(db, workOrder.styleId, revision.id) : null
+  return { workOrder, style, site, cells, orders, revision, label, ownLabel }
 }
 
 export interface WorkCentreRow {
@@ -340,12 +344,13 @@ export async function readReleaseFacts(db: Reader, basics: Basics, date: Busines
  */
 export function checklistOf(facts: ReleaseFacts, override: { readonly reason: string } | null): ReleaseChecklist {
   const { style, site, cells, revision, label, current, parts, spec } = facts
+  const product = { serial: style.garmentTracking === 'SERIAL', own: facts.ownLabel }
   if (facts.workOrder.kind === 'REPAIR') {
     // B-W2a-12 (MES-019): a repair's own answers; its steps at active work centres of the site.
     const centreOf = new Map(parts.centres.map((centre) => [centre.id, centre]))
     return releaseChecklist([
       revisionCheck(style.id, revision, current),
-      labelCheck(revision, revision?.labelTemplateId ? label : null),
+      labelCheck(revision, revision?.labelTemplateId ? label : null, product),
       repairNotRequired('CERTIFICATE'),
       repairWorkCentreCheck(
         site.code,
@@ -360,7 +365,7 @@ export function checklistOf(facts: ReleaseFacts, override: { readonly reason: st
   }
   return releaseChecklist([
     revisionCheck(style.id, revision, current),
-    labelCheck(revision, revision?.labelTemplateId ? label : null),
+    labelCheck(revision, revision?.labelTemplateId ? label : null, product),
     certificateOverridden(certificateCheck(facts.gates), facts.certificateOverride ?? null), // owr-ov-b1 (BLOCKS B11)
     workCentresCheck(site.code, parts.steps, parts.variants, cells.map((cell) => ({ colourwayId: cell.colourwayId, size: cell.size, /* B-W2b-340 */ optionValueIds: cell.optionValueIds, label: cellLabel(cell) })), spec.missing),
     bomCheck(revision, spec.gaps),

@@ -1,5 +1,17 @@
 {
   "start": {
+    "floor": {
+      "none": "Il reparto vede l’immagine del prodotto: questo pezzo non ha un disegno.",
+      "design": "il disegno",
+      "gets": {
+        "LINE": "Il reparto riceve {name}.",
+        "ORDER": "Il reparto riceve l’immagine dell’ordine: {name}."
+      },
+      "stays": {
+        "PRICES": "{name} resta in ufficio: mostra i prezzi.",
+        "OTHER": "{name} resta in ufficio: il reparto non può aprirlo."
+      }
+    },
     "title": "Stampa e avvia il lavoro",
     "act": "Stampa e avvia il lavoro",
     "readFailed": "Non è stato possibile leggere cosa si stampa",
@@ -50,6 +62,7 @@
     "problem": {
       "REVISION": "Nessuna revisione del modello rilasciata: rilasciane una in Prodotti › Prodotti › Versioni e modifiche.",
       "LABEL_TEMPLATE": "L'etichetta del capo manca o non è attiva: impostala in Conformità › Etichette e marcature.",
+      "LABEL_NUMBER": "{style} non ha un'etichetta del capo. Ogni suo capo porta il proprio numero, e il numero è sull'etichetta: senza etichetta nessun capo si può rilasciare.",
       "WORK_CENTRES": "Alla sede manca un centro di lavoro attivo per alcune fasi.",
       "BOM": "La distinta non copre ogni taglia e variante: serve una nuova revisione.",
       "CELLS": "Alcune celle taglia non si possono ancora produrre: il controllo di rilascio dell'ordine di lavoro le indica.",
@@ -98,6 +111,16 @@
       "NO_CE_CLASS": "Protegge le persone, e la sua classe CE non è ancora scelta.",
       "CHANGE_ORDER_NOT_APPROVED": "Una sua modifica non è ancora approvata.",
       "CHANGE_ORDER_NOT_EFFECTIVE": "Una sua modifica comincia più tardi."
+    },
+    "onlyTeam": {
+      "goes": "Questo ordine non ha ancora una squadra: va a {team}.",
+      "why": "È l'unica squadra qui. Il suo capo squadra distribuisce i cesti.",
+      "leave": "Lascialo senza squadra",
+      "left": "L'ordine resta senza squadra.",
+      "give": "Assegnalo a {team}",
+      "given": "L'ordine è andato a {team}.",
+      "takenOff": "Ora l'ordine non ha una squadra.",
+      "other": "L'ordine ora ha un'altra squadra: cambiala nell'ordine."
     },
     "left": {
       "title": "Questi pezzi NON partono ora",
@@ -210,6 +233,7 @@
     }
   },
   "sheet": {
+    "toMeasure": "Su misura",
     "title": "Il foglio di stampa",
     "titleFirst": "Prima stampa · {number}",
     "titleAgain": "Stampa di nuovo · {number}",

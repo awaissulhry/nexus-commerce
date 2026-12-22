@@ -1,3 +1,4 @@
+import type { FactoryClient } from '@nexus/factory-db'
 import { z } from 'zod'
 import { defineContract, id, input, output } from '@nexus/factory-domain/core/contracts'
 import { DomainError, ValidationError } from '@nexus/factory-domain/core/errors'
@@ -93,7 +94,7 @@ export async function giveToDesigner(caller: CommandCaller, body: { readonly ord
  * owr-s2-f1: each customer's Factory designer — PortalSettings.factoryDesignerId when that person is an active office person, else its
  * backup (factoryDesignerBackupId) when active; a customer with neither has no entry.
  */
-export async function customersDesigners(tx: FactoryClient | CommandTx, partyIds: readonly string[]): Promise<Map<string, string>> {
+export async function customersDesigners(tx: CommandTx | FactoryClient, partyIds: readonly string[]): Promise<Map<string, string>> {
   const parties = [...new Set(partyIds)]
   const slots = parties.length > 0 ? await tx.portalSettings.findMany({ where: { partyId: { in: parties } }, select: { partyId: true, factoryDesignerId: true, factoryDesignerBackupId: true } }) : []
   const wanted = [...new Set(slots.flatMap((slot) => [slot.factoryDesignerId, slot.factoryDesignerBackupId]).filter((value): value is string => value !== null))]

@@ -121,6 +121,10 @@ export const MESSAGE_TEMPLATES = {
   // heard it ({record}: the device; {title}: its kind, station and person).
   'notifications.calls.placeTold': { en: 'Help call: the person is near {record}: {title}', it: 'Chiamata di aiuto: la persona è vicino a {record}: {title}' },
   'notifications.calls.notSent': { en: 'A help call on {record}, pressed at {time}, did not go out. Look for the person: {title}', it: 'Una chiamata di aiuto su {record}, premuta: {time}, non è partita. Cerca la persona: {title}' },
+  // A worker's question to the designer (modules/production/calls/designer-asks.ts): to the designers on the order; with nobody on it, to who
+  // may put a designer on it ({record}: the order; {title}: what is asked, the basket).
+  'notifications.calls.askedDesigner': { en: 'A worker asks you about order {record}: {title}', it: 'Un operaio ti chiede dell’ordine {record}: {title}' },
+  'notifications.calls.askedNoDesigner': { en: 'A worker asks the designer about order {record}, and no designer is on it: {title}', it: 'Un operaio chiede al designer dell’ordine {record}, ma nessun designer ci lavora: {title}' },
   // owb-fl3 (S5 floor, R53): a help call still open after its type's minutes, to the office ({record}: the station; {title}: the type, line and minutes).
   'notifications.calls.escalated': { en: 'Help call at station {record} still open: {title}', it: 'Chiamata di aiuto alla postazione {record} ancora aperta: {title}' },
   'notifications.calls.escalatedNear': { en: 'Help call near {record} still open: {title}', it: 'Chiamata di aiuto vicino a {record} ancora aperta: {title}' },

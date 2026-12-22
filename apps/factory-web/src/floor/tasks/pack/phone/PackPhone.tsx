@@ -17,7 +17,7 @@ import { readScan } from '../../../scan/scan-model'
 import { stepKey } from '../../machine/api'
 import { floorRead, type TaskProblem } from '../../shared/task-api'
 import { marksPdf } from '../carton/api'
-import { printPdf } from '../carton/print-pdf'
+import { printPdf } from '../../../../lib/print-pdf'
 import {
   closeBox,
   leaveBox,
