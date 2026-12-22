@@ -331,8 +331,8 @@ export async function askedLinesOf(db: Reader, record: PriceRecord, askIds: read
 
 const recordIdsOf = (record: PriceRecord): string[] => [...new Set([record.id, ...record.requestIds])]
 
-/** Its asks of a price, newest first, before and after its Confirm; those of the order it was split from speak of its lines too. */
-const asksOf = (db: Reader, record: PriceRecord, sources: readonly SplitSource[]) => db.approvalRequest.findMany({ where: { kind: 'ORDER_PRICE', recordType: { in: ['PortalOrderRequest', 'SalesOrder'] }, recordId: { in: [record, ...sources.map((source) => source.record)].flatMap(recordIdsOf) }, partyId: record.partyId }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { id: true, status: true, answer: true, createdAt: true, answeredAt: true } })
+/** Its asks of a price, newest first, before and after its Confirm; those the order it was split from had by then speak of its lines too. */
+const asksOf = (db: Reader, record: PriceRecord, sources: readonly SplitSource[]) => db.approvalRequest.findMany({ where: { kind: 'ORDER_PRICE', recordType: { in: ['PortalOrderRequest', 'SalesOrder'] }, OR: [{ recordId: { in: recordIdsOf(record) } }, ...sources.map((source) => ({ recordId: { in: recordIdsOf(source.record) }, createdAt: { lte: source.until } }))], partyId: record.partyId }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { id: true, status: true, answer: true, createdAt: true, answeredAt: true } })
 
 /** "They said yes elsewhere": the newest one that was not taken back; an answer the customer gave after it wins. */
 async function agreedElsewhereOf(db: Reader, record: PriceRecord, answeredAt: Date | null, sources: readonly SplitSource[]): Promise<AgreedElsewhere | null> {
