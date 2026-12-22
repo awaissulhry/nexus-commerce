@@ -46,6 +46,7 @@ const PARCEL_SELECT = {
   cartonNumber: true,
   cartonCount: true,
   marksPrintedAt: true,
+  marksCount: true,
 } as const satisfies Prisma.ParcelSelect
 
 const CONTENT_SELECT = { id: true, parcelId: true, shipmentLineId: true, size: true, quantity: true } as const satisfies Prisma.ParcelLineSelect
@@ -105,7 +106,7 @@ export const cartonLinesOf = (bench: Bench): CartonLine[] =>
 export const cartonParcelsOf = (bench: Bench): CartonParcel[] =>
   bench.parcels.map((parcel) => ({ id: parcel.id, seq: parcel.seq, closed: parcel.cartonNumber !== null, labelled: parcel.trackingNumber !== null || parcel.labelledAt !== null }))
 
-export const numberedOf = (parcel: BenchParcel) => ({ id: parcel.id, seq: parcel.seq, cartonNumber: parcel.cartonNumber, cartonCount: parcel.cartonCount, marksPrinted: parcel.marksPrintedAt !== null })
+export const numberedOf = (parcel: BenchParcel) => ({ id: parcel.id, seq: parcel.seq, cartonNumber: parcel.cartonNumber, cartonCount: parcel.cartonCount, marksPrinted: parcel.marksPrintedAt !== null, labelCount: parcel.marksCount })
 
 /** What is in a box for its label: the garments placed in it, scanned at the bench or not (a closed box's are all scanned). */
 export function labelContentsOf(bench: Bench, parcelId: string): (MarkContent & { readonly lineId: string; readonly salesOrderLineId: string })[] {
@@ -225,13 +226,13 @@ export async function holdInForce(db: CommandTx, shipmentId: string): Promise<{ 
 
 /**
  * Inside a command on the shipment: the closed cartons whose "n of N" no longer fits (a carton added or removed) take
- * their place and the new count; their marks are to be printed again.
+ * their place and the new count; marks that say another number or another count are to be printed again.
  */
 export async function renumberCartons(tools: Pick<CommandTools, 'tx'>, shipmentId: string): Promise<string[]> {
   const parcels = await tools.tx.parcel.findMany({ where: { shipmentId }, select: PARCEL_SELECT, orderBy: { seq: 'asc' } })
   const moves = renumbered(parcels.map(numberedOf))
   for (const move of moves) {
-    await tools.tx.parcel.update({ where: { id: move.id }, data: { cartonNumber: move.cartonNumber, cartonCount: move.cartonCount, marksPrintedAt: null, version: { increment: 1 } }, select: { id: true } })
+    await tools.tx.parcel.update({ where: { id: move.id }, data: { cartonNumber: move.cartonNumber, cartonCount: move.cartonCount, ...(move.labelStays ? {} : { marksPrintedAt: null }), version: { increment: 1 } }, select: { id: true } })
   }
   return moves.map((move) => move.id)
 }

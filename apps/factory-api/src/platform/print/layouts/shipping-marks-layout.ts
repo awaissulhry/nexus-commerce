@@ -148,7 +148,7 @@ function bodyBlocks(pen: Pen, marks: CartonMarks, inner: number, cut: Cut): Bloc
     return { height, draw: (top: number) => placed.map((part) => text(part.value, x, top + part.at, part.size, part.bold, width)) }
   }
 
-  /** The black tile "Box 2 of 3"; `big` = on a label with almost nothing else. */
+  /** The black tile "Box 2 of 3" (or "Box 2"); `big` = on a label with almost nothing else. */
   const tile = (word: string, big: boolean, room: number) => {
     const at = (factor: number) => {
       const small = (big ? 30 : 17) * k * factor
@@ -157,16 +157,17 @@ function bodyBlocks(pen: Pen, marks: CartonMarks, inner: number, cut: Cut): Bloc
       const gap = 8 * k * factor
       const before = wrapped(pen, word, small, true, (120 / 17) * small, 1)[0] ?? ''
       const number = String(marks.box.number)
-      const after = `${words.of} ${marks.box.count}`
-      const wide = { before: pen.measure(before, small, true), number: pen.measure(number, large, true), after: pen.measure(after, small, true) }
-      const width = 2 * pad.x + wide.before + wide.number + wide.after + 2 * gap
+      // The count is not known while another box follows: the tile then says "Box 1".
+      const after = marks.box.count === null ? '' : `${words.of} ${marks.box.count}`
+      const wide = { before: pen.measure(before, small, true), number: pen.measure(number, large, true), after: after === '' ? 0 : pen.measure(after, small, true) }
+      const width = 2 * pad.x + wide.before + wide.number + wide.after + (after === '' ? 1 : 2) * gap
       const height = 2 * pad.y + large + (big ? 0 : 0.8 * k * factor)
       const baseline = pad.y + baselineIn(large, large)
       const draw = (x: number, top: number): Item[] => [
         { kind: 'fill', x, y: top, width, height, radius: 4 * k },
         text(before, x + pad.x, top + baseline, small, true, wide.before, { white: true }),
         text(number, x + pad.x + wide.before + gap, top + baseline, large, true, wide.number, { white: true, align: 'center' }),
-        text(after, x + pad.x + wide.before + wide.number + 2 * gap, top + baseline, small, true, wide.after, { white: true }),
+        ...(after === '' ? [] : [text(after, x + pad.x + wide.before + wide.number + 2 * gap, top + baseline, small, true, wide.after, { white: true })]),
       ]
       return { width, height, draw }
     }

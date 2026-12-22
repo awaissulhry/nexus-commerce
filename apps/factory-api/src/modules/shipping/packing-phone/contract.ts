@@ -88,6 +88,8 @@ const oneBoxShape = {
     /** The courier's own labels the office bought: how many boxes have one, whether they are labels of the test mode, whether they print here. */
     courierLabels: output({ boxes: z.number().int(), test: z.boolean(), printable: z.boolean() }).nullable(),
     photos: z.number().int(),
+    /** The newest photo of the reader's own that they can still take back. */
+    lastPhoto: output({ id: id() }).nullable(),
     /** Box sizes typed for the last boxes that are no box type of the company: one tap for the next. */
     typedSizes: z.array(output({ lengthCm: z.string(), widthCm: z.string(), heightCm: z.string() })),
     /** Why a closed box does not open again now; null: it opens. */
@@ -136,4 +138,6 @@ export const announceBoxPhotoContract = defineContract({
   }),
   response: { 201: output({ file: fileView, upload: presignedView, reminder: output({ code: z.string(), it: z.string(), en: z.string() }) }) },
 })
+/** Who took a photo takes it back within the hour. */
+export const takeBackBoxPhotoContract = defineContract({ params: input({ shipmentId: id(), fileId: id() }), response: { 200: output({ photos: z.number().int() }) } })
 export const completeBoxPhotoContract = defineContract({ params: input({ shipmentId: id(), fileId: id() }), response: { 200: output({ file: floorFileView, photos: z.number().int() }) } })

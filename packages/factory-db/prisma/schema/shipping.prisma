@@ -555,6 +555,8 @@ model Parcel {
   cartonCount     Int?
   /// W2b-6 (LOG-013): when its shipping marks were last printed (not in the future); null: never.
   marksPrintedAt  DateTime? @db.Timestamptz(3)
+  /// How many boxes the printed label says there are ("3 of 3"); empty: it says only its own number ("1"), so a further box leaves it true.
+  marksCount      Int?
   /// W2b-6 (schema wave 48/57, B-W2b-367; LOG-042): the value of its goods declared to the carrier (0 or more) and the value
   /// it is insured for (above 0, at most the declared value when that is given; null: not insured), in the shipment's
   /// order's currency, minor units; they change until it leaves. Prices: never on the floor.

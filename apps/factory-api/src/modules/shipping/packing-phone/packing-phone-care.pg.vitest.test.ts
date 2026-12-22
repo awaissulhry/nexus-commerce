@@ -1,0 +1,170 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { packingWorld, sha256, type Json, type World } from './testing/world'
+
+/**
+ * Packing on the phone where a real day is not straight: a basket that leaves in two shipments, a box emptied again, the barcode of a hang
+ * tag, a colleague who took the box over, a basket Quality sent back, three boxes. Run with
+ * `node scripts/factory/run-pg-tests.mjs shipping/packing-phone/packing-phone-care`.
+ */
+
+let w: World
+const SLOW = 900_000
+
+beforeAll(async () => {
+  w = await packingWorld('packing-care')
+  await w.admin(`UPDATE "ShippingSettings" SET "labelPrinterId" = $1 WHERE id = $2`, [w.ids.labelPrinter, w.ids.siteA1])
+}, SLOW)
+afterAll(async () => {
+  await w?.close()
+}, 60_000)
+
+type Who = 'pia' | 'omar' | 'table'
+const scan = (session: Who, shipmentId: string, code: string, more: Json = {}) => w.ok(session, 'POST', `/shipping/packing/${shipmentId}/scan`, { code, ...more })
+const close = (session: Who, shipmentId: string, boxId: string, kg = '3') => w.ok(session, 'POST', `/floor/packing/${shipmentId}/boxes/${boxId}/close`, { grossWeightKg: kg })
+const takeOut = (session: Who, shipmentId: string, boxId: string, code: string) => w.ok(session, 'POST', `/shipping/packing/${shipmentId}/cartons/${boxId}/take-out`, { code })
+const boxOf = (session: Who, shipmentId: string) => w.ok(session, 'GET', `/floor/packing/${shipmentId}`)
+const packedDone = async (basket: Json) =>
+  (await w.admin<{ n: number }>(`SELECT count(*)::int AS n FROM "OperationScan" s JOIN "WorkOrderOperation" o ON o.id = s."workOrderOperationId" WHERE s."bundleId" = $1 AND o.seq = 40 AND s.kind = 'REPORT' AND NOT EXISTS (SELECT 1 FROM "OperationScan" u WHERE u."correctsId" = s.id)`, [basket.id]))[0]!.n
+const labels = async (boxId: string): Promise<string[]> => (await w.admin<{ zpl: string }>(`SELECT zpl FROM "PrintJob" WHERE "recordId" = $1 ORDER BY "createdAt"`, [boxId])).map((row) => row.zpl)
+
+describe('a basket whose pieces leave in two shipments', () => {
+  it('ends its step Packing with the box that holds its last piece; its points are on record from then on', { timeout: SLOW }, async () => {
+    const order = await w.order(4, { bundleSize: 4 })
+    const [basket] = order.baskets as [Json]
+    const [today, later] = [await w.shipment(order, 2), await w.shipment(order, 2)]
+    const first = (await scan('pia', today.id, basket.code)).scan
+    expect(first).toMatchObject({ kind: 'BASKET', quantity: 2 })
+    expect(await close('pia', today.id, first.parcelId)).toMatchObject({ packed: true, baskets: { finished: 0, open: [] } })
+    expect(await packedDone(basket)).toBe(0)
+    const second = (await scan('omar', later.id, basket.code)).scan
+    expect(second.quantity).toBe(2)
+    expect(await close('omar', later.id, second.parcelId)).toMatchObject({ packed: true, baskets: { finished: 1, open: [] } })
+    expect(await packedDone(basket)).toBe(1)
+  })
+})
+
+describe('two open boxes, and one emptied again', () => {
+  it('a scan goes into the box it names; an emptied box goes away by itself and the packing ends without it', { timeout: SLOW }, async () => {
+    const order = await w.order(3)
+    const box = await w.shipment(order, 3)
+    const [a, b, c] = order.baskets as [Json, Json, Json]
+    const one = (await scan('pia', box.id, a.code)).scan.parcelId as string
+    await close('pia', box.id, one)
+    const two = (await scan('pia', box.id, b.code)).scan.parcelId as string
+    // Box 1 opened again while box 2 is open: the scan says which one it is for.
+    await w.ok('pia', 'POST', `/floor/packing/${box.id}/boxes/${one}/open-again`, {})
+    expect((await scan('pia', box.id, c.code, { parcelId: one })).scan).toMatchObject({ parcelId: one, cartonSeq: 1 })
+    // The only piece of box 2 comes out: there is no box 2 any more.
+    const out = await takeOut('pia', box.id, two, b.code)
+    expect(out.bench.cartons.map((carton: Json) => carton.id)).toEqual([one])
+    expect((await scan('pia', box.id, b.code, { parcelId: one })).scan.parcelId).toBe(one)
+    expect(await close('pia', box.id, one, '5')).toMatchObject({ packed: true, closed: { box: 1, boxes: 1, pieces: 3 }, problem: null })
+  })
+
+  it('the only box stays when its last piece comes out: the next scan goes into it', { timeout: SLOW }, async () => {
+    const order = await w.order(1)
+    const box = await w.shipment(order, 1)
+    const id = (await scan('pia', box.id, order.baskets[0]!.code)).scan.parcelId as string
+    expect((await takeOut('pia', box.id, id, order.baskets[0]!.code)).bench.cartons.map((carton: Json) => carton.id)).toEqual([id])
+    expect((await scan('pia', box.id, order.baskets[0]!.code)).scan).toMatchObject({ parcelId: id, newCarton: false })
+  })
+})
+
+describe('the barcode of a hang tag', () => {
+  it('is no piece on the phone: it names the product, not this garment, and would count it twice; at the office\'s table it counts as before', { timeout: SLOW }, async () => {
+    const order = await w.order(2)
+    const box = await w.shipment(order, 2)
+    const [variant] = await w.admin<{ sku: string }>(`SELECT v.sku FROM "Variant" v JOIN "WorkOrderSize" c ON c."colourwayId" = v."colourwayId" AND c.size = v.size WHERE c.id = $1`, [order.cellId])
+    await w.refusedFor('pia', 'POST', `/shipping/packing/${box.id}/scan`, { code: variant!.sku }, 'CARD_NEEDED')
+    expect((await boxOf('pia', box.id)).box.packed).toBe(0)
+    const counted = await w.ok('warehouse', 'POST', `/shipping/packing/${box.id}/scan`, { code: variant!.sku })
+    expect(counted.scan).toMatchObject({ kind: 'SKU', quantity: 1 })
+  })
+})
+
+describe('"Open the box again" after a colleague took the box over', () => {
+  it('asks who packs, as closing does: nothing opens, nothing is taken back', { timeout: SLOW }, async () => {
+    const order = await w.order(2)
+    const box = await w.shipment(order, 2)
+    await w.ok('pia', 'POST', `/shipping/packer/${box.id}/open`, {})
+    const one = (await scan('pia', box.id, order.baskets[0]!.code)).scan.parcelId as string
+    await close('pia', box.id, one)
+    await w.ok('omar', 'POST', `/shipping/packer/${box.id}/open`, { takeOver: true })
+    await w.refusedFor('pia', 'POST', `/floor/packing/${box.id}/boxes/${one}/open-again`, {}, 'PACKED_BY_OTHER')
+    expect((await boxOf('omar', box.id)).bench.cartons[0]).toMatchObject({ closed: true })
+    expect((await boxOf('omar', box.id)).box.packer).toMatchObject({ mine: true })
+    expect(await packedDone(order.baskets[0]!)).toBe(1)
+    await w.ok('omar', 'POST', `/floor/packing/${box.id}/boxes/${one}/open-again`, {})
+  })
+})
+
+describe('a basket Quality found bad', () => {
+  it('does not go in by its card, although the rest of the lot was released; it is not named as one to look for', { timeout: SLOW }, async () => {
+    const order = await w.order(2)
+    const box = await w.shipment(order, 1)
+    const [good, bad] = order.baskets as [Json, Json]
+    // The releases name the whole lot, not a basket, and the check of the second basket counted its garment as bad.
+    await w.force(`UPDATE "QualityRelease" SET "bundleId" = NULL WHERE "workOrderSizeId" = $1`, [order.cellId])
+    await w.force(`UPDATE "OperationScan" s SET "goodQuantity" = 0, "reworkQuantity" = 1 FROM "WorkOrderOperation" o WHERE o.id = s."workOrderOperationId" AND o.seq = 30 AND s."bundleId" = $1`, [bad.id])
+    expect((await boxOf('pia', box.id)).box.baskets.map((basket: Json) => basket.code)).toEqual([good.code])
+    await w.refusedFor('pia', 'POST', `/shipping/packing/${box.id}/scan`, { code: bad.code }, 'NOT_RELEASED')
+    expect((await scan('pia', box.id, good.code)).scan.quantity).toBe(1)
+  })
+})
+
+describe('three boxes, three labels', () => {
+  it('each label says its box, the last one says how many there are; none prints twice', { timeout: SLOW }, async () => {
+    const order = await w.order(3)
+    const box = await w.shipment(order, 3)
+    const ids: string[] = []
+    let last: Json = {}
+    for (const [index, basket] of order.baskets.entries()) {
+      const id = (await scan('pia', box.id, basket.code)).scan.parcelId as string
+      ids.push(id)
+      last = await close('pia', box.id, id)
+      expect(last.label.jobs.map((job: Json) => job.boxId), `box ${index + 1}`).toEqual([id])
+    }
+    expect(last).toMatchObject({ packed: true, closed: { box: 3, boxes: 3 } })
+    expect(last.bench.cartons.map((carton: Json) => carton.marksCurrent)).toEqual([true, true, true])
+    expect(last.bench.problems).toEqual([])
+    const said = await Promise.all(ids.map(labels))
+    expect(said.map((jobs) => jobs.length)).toEqual([1, 1, 1])
+    for (const zpl of [said[0]![0]!, said[1]![0]!]) expect(zpl).not.toMatch(/\b[12] (?:of|di|\/) [123]\b/)
+    expect(said[2]![0]!).toMatch(/3 (?:of|di|\/) 3/)
+    // A fourth box after all: only the label that said "3 of 3" is not true any more.
+    await w.ok('pia', 'POST', `/floor/packing/${box.id}/boxes/${ids[2]}/open-again`, {})
+    const again = await close('pia', box.id, ids[2]!)
+    expect(again.label.jobs.map((job: Json) => job.boxId)).toEqual([ids[2]])
+  })
+
+  it('one box says "1 of 1"', { timeout: SLOW }, async () => {
+    const order = await w.order(1)
+    const box = await w.shipment(order, 1)
+    const id = (await scan('pia', box.id, order.baskets[0]!.code)).scan.parcelId as string
+    await close('pia', box.id, id)
+    expect((await labels(id))[0]!).toMatch(/1 (?:of|di|\/) 1/)
+  })
+})
+
+describe('a photo of the box that shows too much', () => {
+  it('its maker takes it back within the hour; nobody else, and not later', { timeout: SLOW }, async () => {
+    const order = await w.order(1)
+    const box = await w.shipment(order, 1)
+    const make = async (): Promise<string> => {
+      const bytes = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4])
+      const announced = await w.ok('pia', 'POST', `/floor/packing/${box.id}/photos`, { originalName: 'box.jpg', contentType: 'image/jpeg', sizeBytes: bytes.length, sha256: sha256(bytes) }, 201)
+      await w.app.inject({ method: 'PUT', url: announced.upload.url, headers: announced.upload.headers, payload: bytes })
+      await w.ok('pia', 'POST', `/floor/packing/${box.id}/photos/${announced.file.id}/complete`)
+      return announced.file.id as string
+    }
+    const photo = await make()
+    expect((await boxOf('pia', box.id)).box).toMatchObject({ photos: 1, lastPhoto: { id: photo } })
+    expect((await boxOf('omar', box.id)).box.lastPhoto).toBeNull()
+    await w.refusedFor('omar', 'DELETE', `/floor/packing/${box.id}/photos/${photo}`, undefined, 'NOT_YOURS')
+    expect(await w.ok('pia', 'DELETE', `/floor/packing/${box.id}/photos/${photo}`)).toMatchObject({ photos: 0 })
+    const old = await make()
+    await w.force(`UPDATE "StoredFile" SET "availableAt" = now() - interval '61 minutes', "createdAt" = now() - interval '61 minutes' WHERE id = $1`, [old])
+    await w.refusedFor('pia', 'DELETE', `/floor/packing/${box.id}/photos/${old}`, undefined, 'TOO_LATE')
+    expect((await boxOf('pia', box.id)).box).toMatchObject({ photos: 1, lastPhoto: null })
+  })
+})

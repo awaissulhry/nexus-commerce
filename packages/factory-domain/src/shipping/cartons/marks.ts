@@ -120,7 +120,8 @@ export interface MarkFacts {
   readonly orderNumber: string
   readonly shipmentNumber: string
   readonly cartonNumber: number
-  readonly cartonCount: number
+  /** How many boxes there are; null while nobody knows it (another box follows): the label then says its own number only. */
+  readonly cartonCount: number | null
   readonly contents: readonly MarkContent[]
   readonly grossWeightKg: string | null
   readonly netWeightKg: string | null
@@ -164,7 +165,7 @@ export interface CartonMarks {
   readonly link: string | null
   /** 0 to 2, left then right. */
   readonly logos: readonly { readonly fileId: string }[]
-  readonly box: { readonly number: number; readonly count: number }
+  readonly box: { readonly number: number; readonly count: number | null }
   readonly pieces: number
   /** One per style and colour in the box, in the box's order. */
   readonly groups: readonly MarkGroup[]
@@ -261,7 +262,7 @@ function linesOf(field: ShippingMarkField, facts: MarkFacts, language: MarkLangu
     case 'QUANTITY':
       return [String(piecesOf(facts.contents))]
     case 'CARTON_NUMBER':
-      return [`${facts.cartonNumber} / ${facts.cartonCount}`]
+      return [facts.cartonCount === null ? String(facts.cartonNumber) : `${facts.cartonNumber} / ${facts.cartonCount}`]
     case 'GROSS_WEIGHT':
       return facts.grossWeightKg ? [`${decimalWords(facts.grossWeightKg, language)} kg`] : []
     case 'NET_WEIGHT':

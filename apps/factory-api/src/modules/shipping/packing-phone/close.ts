@@ -33,13 +33,19 @@ export interface CloseBox {
   readonly size?: BoxSize | undefined
 }
 
+/** One packer for one box, asked before anything is written: somebody may have taken it over while this phone was still on it. */
+async function assertPacks(caller: CommandCaller, shipmentId: string): Promise<void> {
+  const { packer } = await whoPacks(caller, shipmentId)
+  if (packer && !packer.mine) finishRefused('PACKED_BY_OTHER', packer.name ? `${packer.name} packs this box now.` : 'Somebody else packs this box now.')
+}
+
 export async function closeBox(deps: FinishDeps, callers: PackCallers & { readonly system: (tenantId: string) => CommandCaller }, shipmentId: string, parcelId: string, body: CloseBox, key: string) {
   const { caller } = callers
   const { system } = await phoneShipment(caller, shipmentId)
-  // One packer for one box, asked before anything is written: somebody took it over while this phone asked the weight.
-  const { packer } = await whoPacks(caller, shipmentId)
-  if (packer && !packer.mine) finishRefused('PACKED_BY_OTHER', packer.name ? `${packer.name} packs this box now.` : 'Somebody else packs this box now.')
-  const { closed, marks, bench } = await closeCarton(callers, shipmentId, parcelId, { grossWeightKg: body.grossWeightKg, ...(body.packagingTypeId ? { packagingTypeId: body.packagingTypeId } : {}), ...(body.size ? { size: body.size } : {}) }, `${key}.close`)
+  await assertPacks(caller, shipmentId)
+  // A piece of the customer's package that joins later goes into another box: this box's label then says no count.
+  const more = (await phoneBox(callers, shipmentId)).box.waits !== null
+  const { closed, marks, bench } = await closeCarton(callers, shipmentId, parcelId, { grossWeightKg: body.grossWeightKg, ...(body.packagingTypeId ? { packagingTypeId: body.packagingTypeId } : {}), ...(body.size ? { size: body.size } : {}), ...(more ? { more } : {}) }, `${key}.close`)
   const baskets: BasketsFinished = await finishBaskets(caller, system, shipmentId, key)
   const waits = (await phoneBox(callers, shipmentId)).box.waits
   let packed = bench.shipment.status === 'PACKED'
@@ -76,6 +82,7 @@ export async function closeBox(deps: FinishDeps, callers: PackCallers & { readon
 export async function openBoxAgain(callers: PackCallers, shipmentId: string, parcelId: string, key: string) {
   const { caller } = callers
   const { system } = await phoneShipment(caller, shipmentId)
+  await assertPacks(caller, shipmentId)
   await packCommand(caller, shipmentId, { name: 'shipping.openBoxAgain', idempotencyKey: key, input: { parcelId }, version: undefined, change: 'parcels' }, async (tools, shipment) => {
     const parcel = await tools.tx.parcel.findFirst({ where: { id: parcelId, shipmentId: shipment.id }, select: { id: true, seq: true, cartonNumber: true, cartonCount: true, trackingNumber: true, labelledAt: true } })
     const labelled = (await tools.tx.parcel.count({ where: { shipmentId: shipment.id, OR: [{ trackingNumber: { not: null } }, { labelledAt: { not: null } }] } })) > 0

@@ -33,6 +33,7 @@ import { readSettings } from '../settings/settings'
 import type { PhoneBox, PhoneBoxRow } from './contract'
 import { officePeople, type WhoHolds } from './people'
 import { baskets, boxPhotos, piecesWithoutCard, pointsOpen } from './baskets'
+import { ownLastPhoto } from './photo'
 
 /**
  * The boxes a packer finds on the phone: every shipment at the device's site with garments on it that has not left — one to pack is a
@@ -250,6 +251,7 @@ export async function phoneBox(callers: PackCallers, shipmentId: string): Promis
       courierNumber: { value: shipment.manualTrackingNumber ?? shipment.parcels.find((parcel) => parcel.trackingNumber !== null)?.trackingNumber ?? null, scannable: scannable(shipment, documents.ddt ? 1 : 0) },
       courierLabels: labelled.length === 0 ? null : { boxes: labelled.length, test: labelled.some((parcel) => isTestLabel(parcel.carrierParcelId)), printable: settings?.labelPrinterId != null },
       photos: await boxPhotos(db, shipment),
+      lastPhoto: await ownLastPhoto(db, shipment, context.actorId, now),
       typedSizes: (await companyTypedSizes(db as Parameters<typeof companyTypedSizes>[0], shipment.companyId, now)).slice(0, TYPED_SIZES_SHOWN).map(({ lengthCm, widthCm, heightCm }) => ({ lengthCm, widthCm, heightCm })),
       openAgain: openAgainRefusal({ status: shipment.status, closed: true, note: documents.ddt !== null, courierLabel: shipment.parcels.some((parcel) => parcel.trackingNumber !== null || parcel.labelledAt !== null) }),
     }

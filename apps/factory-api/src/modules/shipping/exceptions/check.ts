@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import type { FactoryDatabase } from '@nexus/factory-db'
 import { newId } from '@nexus/factory-domain/core/ids'
+import { deliveryFollowWaitMs } from '@nexus/factory-domain/shipping/box-receipt/rules'
 import { callerFor, command, COMMAND_SETTINGS, runCommand, type CommandSettings } from '../../../core/command'
 import { defineCron, type CronJob } from '../../../core/cron'
 import type { Log } from '../../../core/queue'
@@ -32,6 +33,8 @@ export function trackingProblemsHandler(): EventHandler {
     name: TRACKING_PROBLEMS_HANDLER,
     events: ['shipment.tracking_recorded', 'shipment.status_changed'],
     attempts: 5,
+    // An arrival can be taken back for a minute (the last box scanned by mistake): the carrier's open problems stay open until then.
+    delayMs: deliveryFollowWaitMs,
     async handle(event, { caller }) {
       const payload = payloadSchema.parse(event.payload)
       if (event.type === 'shipment.tracking_recorded') {
@@ -42,6 +45,9 @@ export function trackingProblemsHandler(): EventHandler {
         return
       }
       if (payload.to !== 'DELIVERED' && payload.to !== 'RETURNED') return
+      // Taken back meanwhile: the shipment is on its way again, and somebody still follows its problem.
+      const shipment = await caller.withClient((client) => client.shipment.findUnique({ where: { id: payload.shipmentId }, select: { status: true } }))
+      if (shipment?.status !== payload.to) return
       const open = await caller.withClient((client) => client.trackingException.count({ where: { shipmentId: payload.shipmentId, resolvedAt: null } }))
       if (open === 0) return
       await command(caller, { name: 'shipping.resolveTrackingProblems', input: { shipmentId: payload.shipmentId, to: payload.to }, causationId: event.eventId }, async (tools) => ({ resolved: await resolveOpenInCommand(tools, payload.shipmentId) }))

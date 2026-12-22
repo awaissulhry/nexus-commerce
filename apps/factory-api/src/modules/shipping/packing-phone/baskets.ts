@@ -14,6 +14,7 @@ import { floorSender, reportScan, undoneInCommand } from '../../production/scans
 import { lockBundleScans, readBundleScans, readHeader, readOperations, scanWorkOrderLock } from '../../production/scans/store'
 import { lockBundleForScan } from '../../production/bundles/store'
 import { tenantOf } from '../cells'
+import { passedInLot } from '../cartons/baskets'
 import { sharedWithFloorAt } from '../../../platform/files/floor-view'
 import { packagingOpenOf } from '../../quality/final/packaging-open'
 import type { Reader } from '../packages/store'
@@ -51,9 +52,11 @@ export async function baskets(db: Reader, shipment: ShipmentLines): Promise<BoxB
   const net = releases.filter((release) => release.quantity > release.reversals.reduce((sum, reversal) => sum + reversal.quantity, 0))
   const released = new Set(net.flatMap((release) => release.bundleId ?? []))
   const wholeLot = new Set(net.flatMap((release) => (release.bundleId === null ? [release.workOrderSizeId] : [])))
-  const live = await db.bundle.findMany({ where: { siteId: shipment.siteId, workOrderSizeId: { in: cellIds }, status: 'ACTIVE' }, select: { id: true, code: true, quantity: true, workOrderSizeId: true }, orderBy: { code: 'asc' } })
+  const live = await db.bundle.findMany({ where: { siteId: shipment.siteId, workOrderSizeId: { in: cellIds }, status: 'ACTIVE' }, select: { id: true, code: true, quantity: true, workOrderSizeId: true, workOrderId: true }, orderBy: { code: 'asc' } })
+  // Released with the whole lot: not one the quality step found bad.
+  const passed = await passedInLot(db as CommandTx, live.filter((basket) => !released.has(basket.id) && wholeLot.has(basket.workOrderSizeId)).map((basket) => ({ bundleId: basket.id, workOrderId: basket.workOrderId, quantity: basket.quantity })))
   const waiting = live.flatMap((basket) => {
-    const free = basket.quantity - (inside.get(basket.id) ?? 0)
+    const free = Math.min(basket.quantity, passed.get(basket.id) ?? basket.quantity) - (inside.get(basket.id) ?? 0)
     return free > 0 && (released.has(basket.id) || wholeLot.has(basket.workOrderSizeId)) ? [{ cellId: basket.workOrderSizeId, code: basket.code, quantity: free, box: null }] : []
   })
   return [
@@ -116,12 +119,14 @@ async function atPacking(db: Reader, bundleId: string) {
 }
 
 /**
- * Ends the step Packing of every basket that lies whole in closed boxes of this shipment. The box is closed whatever happens here: a
+ * Ends the step Packing of every basket with a piece in this shipment that lies whole in closed boxes (of this shipment and others). The box is closed whatever happens here: a
  * basket that cannot end its step (another step is open before it, a hold on it) is named with the reason and stays in the list.
  */
 export async function finishBaskets(caller: CommandCaller, system: CommandCaller, shipmentId: string, key: string): Promise<BasketsFinished> {
   const whole = await system.withClient(async (db: Reader) => {
-    const rows = await db.parcelBasket.findMany({ where: { shipmentId, parcel: { cartonNumber: { not: null } } }, select: { bundleId: true, quantity: true, bundle: { select: { quantity: true } } }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
+    const here = await db.parcelBasket.findMany({ where: { shipmentId, parcel: { cartonNumber: { not: null } } }, select: { bundleId: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
+    // A basket may leave in two shipments: its pieces count wherever they lie in a closed box.
+    const rows = await db.parcelBasket.findMany({ where: { bundleId: { in: here.map((row) => row.bundleId) }, parcel: { cartonNumber: { not: null } }, shipment: { status: { notIn: ['CANCELLED', 'RETURNED'] } } }, select: { bundleId: true, quantity: true, bundle: { select: { quantity: true } } }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
     const inside = new Map<string, number>()
     for (const row of rows) inside.set(row.bundleId, (inside.get(row.bundleId) ?? 0) + row.quantity)
     return [...new Set(rows.filter((row) => inside.get(row.bundleId)! >= row.bundle.quantity).map((row) => row.bundleId))]
