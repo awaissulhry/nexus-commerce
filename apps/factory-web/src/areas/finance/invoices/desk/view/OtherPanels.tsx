@@ -74,7 +74,7 @@ export function LatePanel({
   mayRemind,
   mayWrite,
   invoiceHref,
-  moneyHref,
+  onMoney,
   more,
   onText,
   onSend,
@@ -91,7 +91,8 @@ export function LatePanel({
   readonly mayRemind: boolean
   readonly mayWrite: boolean
   readonly invoiceHref: string
-  readonly moneyHref: string | null
+  /** "Money came in…" opens in place; null: not for this person. */
+  readonly onMoney: (() => void) | null
   readonly more: readonly MenuItemDef[]
   readonly onText?: (next: { subject: string; body: string }) => void
   readonly onSend?: () => void
@@ -114,9 +115,9 @@ export function LatePanel({
           <Problem words={problem} />
           <div className="fw-ivd-go">
             <More items={more} />
-            {moneyHref && (
-              <Button asChild>
-                <a href={moneyHref}>{t('late.money')}</a>
+            {onMoney && (
+              <Button disabled={busy} onClick={onMoney}>
+                {t('late.money')}
               </Button>
             )}
             {mail ? (
@@ -164,7 +165,7 @@ export function LatePanel({
 }
 
 /** A customer says "I paid": the money is here, or it is not. The answer goes to the customer; it books no money by itself. */
-export function SaidPanel({ row, busy, problem, mayAnswer, moneyHref, orderHref, onAnswer, onClose }: { readonly row: SaidRow; readonly busy: boolean; readonly problem: Phrase | null; readonly mayAnswer: boolean; readonly moneyHref: string | null; readonly orderHref: string | null; readonly onAnswer?: (state: 'RECORDED' | 'DISMISSED', words: string) => void; readonly onClose?: () => void }) {
+export function SaidPanel({ row, busy, problem, mayAnswer, onMoney, orderHref, onAnswer, onClose }: { readonly row: SaidRow; readonly busy: boolean; readonly problem: Phrase | null; readonly mayAnswer: boolean; readonly onMoney: (() => void) | null; readonly orderHref: string | null; readonly onAnswer?: (state: 'RECORDED' | 'DISMISSED', words: string) => void; readonly onClose?: () => void }) {
   const t = useT('finance-desk')
   const locale = useLocale()
   const [words, setWords] = useState('')
@@ -188,9 +189,9 @@ export function SaidPanel({ row, busy, problem, mayAnswer, moneyHref, orderHref,
             <Button heldReason={held} disabled={busy} onClick={() => (no ? onAnswer?.('DISMISSED', words) : setNo(true))}>
               {t(no ? 'said.tellNo' : 'said.no')}
             </Button>
-            {!no && moneyHref && (
-              <Button asChild>
-                <a href={moneyHref}>{t('said.book')}</a>
+            {!no && onMoney && (
+              <Button disabled={busy} onClick={onMoney}>
+                {t('said.book')}
               </Button>
             )}
             {no ? (

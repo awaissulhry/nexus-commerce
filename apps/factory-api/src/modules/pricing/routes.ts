@@ -22,11 +22,13 @@ import {
   setCellContract,
   setStepContract,
   stepOutContract,
+  takeBackCellContract,
   takeFactoryContract,
+  undoAsksContract,
   yesContract,
 } from './contract'
 import { manifest } from './manifest'
-import { acceptAgreedAsks, addAgreedRow, addAgreedStep, changeAgreedByPercent, readOfficeAgreed, setAgreedCell, setAgreedStep, takeAgreedStepOut } from './office-agreed'
+import { acceptAgreedAsks, addAgreedRow, addAgreedStep, changeAgreedByPercent, readOfficeAgreed, setAgreedCell, setAgreedStep, takeBackAgreedCell, undoAcceptedAsks, takeAgreedStepOut } from './office-agreed'
 import { askPrices, askRow, askStep, readPortalAgreed, sayYes } from './portal-agreed'
 import { readOfficeNotEqual, readOfficePrices, readPortalNotEqual, readPortalPrices } from './prices'
 import { backToAgreedPrice, setOfficeLinePrice, setOwnPrice, takeFactoryPrices } from './prices-writes'
@@ -42,6 +44,8 @@ export default defineRoutes('pricing', manifest, async (app) => {
   // ---- owr-s4-2 step 2.1: the office -----------------------------------------------------------------------------------------
   app.get('/pricing/agreed', { schema: officeAgreedContract }, async (request) => readOfficeAgreed(request, request.query))
   app.put('/pricing/agreed/cells', { schema: setCellContract }, async (request) => setAgreedCell(request, request.body, idempotencyKeyFrom(request)))
+  app.post('/pricing/agreed/cells/take-back', { schema: takeBackCellContract }, async (request) => takeBackAgreedCell(request, request.body, idempotencyKeyFrom(request)))
+  app.post('/pricing/agreed/asks/undo', { schema: undoAsksContract }, async (request) => undoAcceptedAsks(request, request.body, idempotencyKeyFrom(request)))
   app.post('/pricing/agreed/steps', { schema: addStepContract }, async (request) => addAgreedStep(request, request.body, idempotencyKeyFrom(request)))
   app.put('/pricing/agreed/steps/:stepId', { schema: setStepContract }, async (request) => setAgreedStep(request, request.params.stepId, request.body, idempotencyKeyFrom(request)))
   app.delete('/pricing/agreed/steps/:stepId', { schema: stepOutContract }, async (request) => takeAgreedStepOut(request, request.params.stepId, request.query, idempotencyKeyFrom(request)))

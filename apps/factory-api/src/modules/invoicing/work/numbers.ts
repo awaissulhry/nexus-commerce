@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { holds, scopeWhere } from '@nexus/factory-domain/core/permissions'
+import { can, holds, scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { PAYABLES_VIEW } from '@nexus/factory-domain/payables/permissions'
@@ -9,6 +9,7 @@ import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { tileWhere, weekEnd } from '../../payables/invoices'
+import { unplacedPayments } from '../../payments/matching/unapplied'
 import { payableWall } from '../../payables/store'
 import { openInvoices } from '../../receivables/store'
 import { mayOn, officeContextOf } from '../store'
@@ -56,6 +57,14 @@ export async function moneyNumbers(caller: CommandCaller, query: { readonly comp
       // A credit note of a supplier takes off; what is kept back for the tax office is not paid to the supplier.
       toPay = { by: weekEnd(now), sums: sums('cost', rows.map((row) => ({ currency: row.currency, amount: (row.kind === 'CREDIT_NOTE' ? -1 : 1) * (Math.abs(row.grossTotal) - Math.abs(row.withholdingAmount ?? 0)) }))), invoices: rows.length }
     }
-    return { asOf: today, owed, cameIn, toPay }
+    // What waits behind each tab of Money: money without a place, lines of the bank to match, supplier invoices to look at or to pay this week.
+    const waiting = {
+      cameIn: holds(actor, PAYMENTS_VIEW) ? (await unplacedPayments(db, actor, { companyId: query.companyId })).length : null,
+      bank: query.companyId && can(actor, 'payments.bank.view', { companyId: query.companyId }) ? await db.bankLine.count({ where: { companyId: query.companyId, matches: { none: { acceptedAt: { not: null }, reversedAt: null } } } }) : null,
+      toPay: holds(actor, PAYABLES_VIEW)
+        ? await db.supplierInvoice.count({ where: { AND: [payableWall(actor, PAYABLES_VIEW), company, { kind: 'INVOICE' }, { OR: [{ status: { in: ['RECEIVED', 'DISPUTED'] } }, { status: 'APPROVED', OR: [{ dueDate: null }, { dueDate: { lte: new Date(`${weekEnd(now)}T00:00:00.000Z`) } }] }] }] } })
+        : null,
+    }
+    return { asOf: today, owed, cameIn, toPay, waiting }
   })
 }

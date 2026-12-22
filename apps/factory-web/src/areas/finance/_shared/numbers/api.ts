@@ -8,6 +8,7 @@ export const numbersSchema = z.object({
   owed: z.object({ sums: z.array(sum), late: z.array(sum), invoices: z.number(), lateCustomers: z.number() }).nullable(),
   cameIn: z.object({ month: z.string(), sums: z.array(sum), payments: z.number() }).nullable(),
   toPay: z.object({ by: z.string(), sums: z.array(sum), invoices: z.number() }).nullable(),
+  waiting: z.object({ cameIn: z.number().nullable(), bank: z.number().nullable(), toPay: z.number().nullable() }).default({ cameIn: null, bank: null, toPay: null }),
 })
 export type MoneyNumbers = z.infer<typeof numbersSchema>
 export type MoneySum = z.infer<typeof sum>

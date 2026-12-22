@@ -1,29 +1,25 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import Link from 'next/link'
-import { CheckCircle2, Download, Keyboard, Landmark, MoreHorizontal, Plus, Search } from 'lucide-react'
-import { Banner, EmptyState, Field, KeyValue, Menu, MetricStrip } from '@nexus/ui/components'
+import { CalendarCheck, Download, FileUp, Keyboard, Landmark, MoreHorizontal, Plus } from 'lucide-react'
+import { Banner, EmptyState, Menu } from '@nexus/ui/components'
 import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
-import { Button, Checkbox, Input, Pill, Select, Tag } from '@nexus/ui/primitives'
-import { DateField, Modal, StepUpModal } from '../../../../../lib/i18n/ds-parts'
+import { Button, FilterChip, Pill, Tag } from '@nexus/ui/primitives'
+import { Modal } from '../../../../../lib/i18n/ds-parts'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
 import { PageRefused } from '../../../../../list-frame/ListRefused' // gh-b-34 (VS9)
 import { listKeys, type ListKey } from '../../../../../list-frame/model'
 import { formatDate, formatTime } from '../../../../../lib/i18n/format'
-import { INTL_LOCALE } from '../../../../../lib/i18n/locales'
 import { useLocale, useScopedT, useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import type { PaymentRow } from '../../../_shared/api'
-import { allocationsOf, dayInstant, leftToPlace, money, parseAmount, paymentProblems, PLACED_TONE, placedLabel, placedStateOf, placementProblems } from '../../../_shared/model'
-import { DialogFrame } from '../../../_shared/parts'
-import { Placement, planOf } from '../../../_shared/placement'
-import { refundHeld, refundsTile } from '../../refunds/model'
+import { dayInstant, isOwnReference, money, PLACED_TONE, placedLabel, placedStateOf } from '../../../_shared/model'
+import { refundCount, refundHeld } from '../../refunds/model'
 import { RefundDialog, RefundMoveDialog } from '../../refunds/view/RefundDialogs'
 import { RefundsList } from '../../refunds/view/RefundsList'
 import { PAYMENT_ROWS_VIEWS, type PaymentRowsView, type PaymentsListActions, type PaymentsListModel } from '../list-model'
-// B-W2b-425: the tiles and rows "Not placed on an invoice" and "Ri.Ba. unpaid", the ⋯ Ri.Ba. batch, a paid deposit unlocks production.
-import { DepositUnlocked, DepositUnlockNote } from '../../deposit-unlock/view/DepositUnlock'
+// B-W2b-425: the rows "Not placed on an invoice" and "Ri.Ba. unpaid", the ⋯ Ri.Ba. batch.
 import { PAY_DEPTH } from '../../riba/depth'
 import { RibaUnpaidList } from '../../riba/unpaid/view/RibaUnpaidList'
 import { NotPlacedList } from '../../write-off/view/NotPlacedList'
@@ -35,22 +31,22 @@ import '../../../_shared/finance.css'
 export type { PaymentsListActions, PaymentsListModel } from '../list-model'
 
 /**
- * SCR-082 — Payments (Finance; design finance.payments): money in this month and what is not placed yet (tiles), then
+ * SCR-082 — Finance › Money › Came in: how the money stands (the shared top), then what is shown (all, no place yet, to give back), then
  * every payment — the day it arrived, the customer, the method, the amount, the bank reference (unique: a transfer counts
  * once), where it is placed (chips: a deposit, an invoice), what is left, its state — on the shared list frame (select-all,
- * shift range, x; Export N; keys only in the footer's info icon). Record payment: who paid, when, how much, the bank
- * reference (step 1), then where it goes, oldest first, with what is left always in view (step 2); a deposit paid in full
- * may issue its deposit invoice (TD02) in the same step (a fresh authenticator code). Money only with the price grain.
+ * shift range, x; Export N; keys only in the footer's info icon). "Money came in…" opens the one window for it
+ * (money/came-in); a payment is taken back whole from the menu of its row. Money only with the price grain.
  */
-export function PaymentsListView({ model, actions, riba }: { model: PaymentsListModel; actions?: PaymentsListActions; /** B-W2b-425: the Ri.Ba. batch dialog (its container, or a design case's view). */ riba?: ReactNode }) {
+export function PaymentsListView({ model, actions, riba, top, windows }: { /** The top of Money (its container). */ top?: ReactNode; /** The windows of the page: money that came in, a payment taken back. */ windows?: ReactNode; model: PaymentsListModel; actions?: PaymentsListActions; /** B-W2b-425: the Ri.Ba. batch dialog (its container, or a design case's view). */ riba?: ReactNode }) {
   return (
-    <WithMessages namespaces={['finance', 'finance-daily', PAY_DEPTH, 'lists']}>
-      <PaymentsList model={model} actions={actions} riba={riba} />
+    <WithMessages namespaces={['finance', 'finance-money', 'finance-daily', PAY_DEPTH, 'lists']}>
+      <PaymentsList model={model} actions={actions} riba={riba} top={top} windows={windows} />
     </WithMessages>
   )
 }
 
-function PaymentsList({ model, actions, riba }: { model: PaymentsListModel; actions?: PaymentsListActions; riba?: ReactNode }) {
+function PaymentsList({ model, actions, riba, top, windows }: { model: PaymentsListModel; actions?: PaymentsListActions; riba?: ReactNode; top?: ReactNode; windows?: ReactNode }) {
+  const m = useT('finance-money')
   const t = useT('finance')
   const d = useT('finance-daily')
   const p = useT(PAY_DEPTH)
@@ -69,11 +65,11 @@ function PaymentsList({ model, actions, riba }: { model: PaymentsListModel; acti
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null
-      if (event.metaKey || event.ctrlKey || event.altKey || help || model.dialog) return
+      if (event.metaKey || event.ctrlKey || event.altKey || help) return
       if (target && (target.closest('input, textarea, select, [contenteditable="true"], [role="dialog"]') || target.isContentEditable)) return
       if (event.key === 'c' && !recordHeld) {
         event.preventDefault()
-        actions?.onDialog?.({ kind: 'record', step: 1, customer: null, invoiceId: null })
+        actions?.onCameIn?.()
       }
     }
     window.addEventListener('keydown', onKey)
@@ -93,7 +89,7 @@ function PaymentsList({ model, actions, riba }: { model: PaymentsListModel; acti
         </span>
       ) : null
     const CustomerCell = ({ data }: ICellRendererParams<PaymentRow>) => (data ? <span className="fw-fin-ellipsis">{data.partyName}</span> : null)
-    const RefCell = ({ data }: ICellRendererParams<PaymentRow>) => (data ? <span className="fw-fin-code">{data.externalRef}</span> : null)
+    const RefCell = ({ data }: ICellRendererParams<PaymentRow>) => (data ? <span className="fw-fin-code">{isOwnReference(data.externalRef) ? '—' : data.externalRef}</span> : null)
     const AmountCell = ({ data }: ICellRendererParams<PaymentRow>) => (data ? <span className="fw-fin-num">{money(data.amount, data.currency, locale)}</span> : null)
     const LeftCell = ({ data }: ICellRendererParams<PaymentRow>) => (data ? <span className="fw-fin-num">{data.status === 'VOIDED' ? '—' : money(data.unallocated, data.currency, locale)}</span> : null)
     const PlacedCell = ({ data }: ICellRendererParams<PaymentRow>) =>
@@ -134,11 +130,12 @@ function PaymentsList({ model, actions, riba }: { model: PaymentsListModel; acti
         items: (data) => [
           { id: 'open', label: t('list.open'), href: href(data) },
           { id: 'tab', label: t('list.openNewTab'), href: href(data), target: '_blank' },
+          ...(data.status === 'RECEIVED' && model.can.voidPayments && model.can.recordPayments ? [{ id: 'back', label: m('back.menu'), onSelect: () => actions?.onTakeBack?.(data) }] : []),
         ],
         menuLabel: (data) => t('payments.rowMenu', { reference: data.externalRef }),
       }),
     ]
-  }, [t, locale, model.prefix, model.can.price])
+  }, [t, m, locale, model.prefix, model.can])
 
   const picked = (items ?? []).filter((row) => selected.includes(row.id))
   const state = model.list.problem ? (
@@ -148,29 +145,27 @@ function PaymentsList({ model, actions, riba }: { model: PaymentsListModel; acti
       title={t('payments.empty.title')}
       description={t('payments.empty.body')}
       action={
-        <Button size="sm" heldReason={recordHeld} onClick={() => actions?.onDialog?.({ kind: 'record', step: 1, customer: null, invoiceId: null })}>
-          {t('step.recordPayment')}
+        <Button size="sm" heldReason={recordHeld} onClick={() => actions?.onCameIn?.()}>
+          {m('in.open')}
         </Button>
       }
     />
   ) : undefined
 
+  // What the list shows: every payment, or only what waits. Ri.Ba. stands here only when one came back.
+  const waits: Record<PaymentRowsView, number | null> = { all: null, notPlaced: model.notPlaced?.tile?.count ?? null, refunds: refundCount(model.openRefunds ?? null), ribaUnpaid: model.ribaUnpaid?.tile?.count ?? null }
   const rowsSelect = (
-    <Select size="sm" aria-label={t('list.rowsLabel')} value={model.rows} onChange={(event) => actions?.onRows?.(event.target.value as PaymentRowsView)}>
-      {PAYMENT_ROWS_VIEWS.map((view) => (
-        <option key={view} value={view}>
-          {view === 'notPlaced' || view === 'ribaUnpaid' ? p(`rows.${view}`) : t(`payRows.${view}`)}
-        </option>
+    <span className="fw-fin-inline" role="group" aria-label={m('list.show')}>
+      {PAYMENT_ROWS_VIEWS.filter((view) => view !== 'ribaUnpaid' || model.rows === view || (waits[view] ?? 0) > 0).map((view) => (
+        <FilterChip key={view} pressed={model.rows === view} onClick={() => actions?.onRows?.(view)}>
+          {[m(`list.${view === 'ribaUnpaid' ? 'riba' : view}`), waits[view]].filter((part) => part !== null).join(' · ')}
+        </FilterChip>
       ))}
-    </Select>
+    </span>
   )
-  const tiles = model.tiles
-  // B-W2a-80: "Refunds to make" (a saved filter: Rows ▾ Refunds) and the band's Refund (design page.h: secondary).
-  const refundTile = refundsTile(model.openRefunds ?? null)
+  // B-W2a-80: the band's Refund (design page.h: secondary).
   const refundCan = model.refundCan ?? { view: model.can.viewPayments, refund: false, void: model.can.voidPayments, price: model.can.price }
   const refundWait = refundHeld(refundCan, model.live === 'offline')
-  const notPlacedTile = model.notPlaced?.tile ?? null
-  const ribaTile = model.ribaUnpaid?.tile ?? null
 
   // gh-b-34 (glitch hunt V03-P13#1, VS9): without payments.view the list and the tiles are refused (the container asks nothing): the
   // page says so ONCE — no tiles of "—", no Refund… / Record payment, no "Couldn't load the payments" under the list's tools.
@@ -184,6 +179,7 @@ function PaymentsList({ model, actions, riba }: { model: PaymentsListModel; acti
 
   return (
     <div className="fw-fin">
+      {top}
       <div className="fw-fin-head">
         <span className="fw-fin-status" role="status">
           {model.asOf ? t('list.updated', { time: formatTime(model.asOf, { locale }) }) : t('list.notYet')}
@@ -191,11 +187,18 @@ function PaymentsList({ model, actions, riba }: { model: PaymentsListModel; acti
           {t(`live.${model.live}`)}
         </span>
         <span className="fw-fin-actions">
+          {model.can.viewBank && (
+            <Button size="sm" asChild>
+              <Link href={`${model.prefix}/finance/bank?import=1`}>
+                <FileUp size={14} aria-hidden /> {m('list.bankFile')}
+              </Link>
+            </Button>
+          )}
           <Button size="sm" heldReason={refundWait ? d(refundWait.key, refundWait.params) : null} onClick={() => actions?.onOpenRefund?.(null)}>
             {d('refund.open')}
           </Button>
-          <Button size="sm" variant="primary" heldReason={recordHeld} onClick={() => actions?.onDialog?.({ kind: 'record', step: 1, customer: null, invoiceId: null })} aria-keyshortcuts="c">
-            <Plus size={14} aria-hidden /> {t('step.recordPayment')}
+          <Button size="sm" variant="primary" heldReason={recordHeld} onClick={() => actions?.onCameIn?.()} aria-keyshortcuts="c">
+            <Plus size={14} aria-hidden /> {m('in.open')}
           </Button>
           {/* B-W2b-425: the band's ⋯ (design page.h more: Ri.Ba. batch, Keyboard shortcuts). */}
           <Menu
@@ -204,6 +207,7 @@ function PaymentsList({ model, actions, riba }: { model: PaymentsListModel; acti
             triggerProps={{ 'aria-label': p('band.more') }}
             items={[
               { id: 'riba', icon: <Landmark size={14} aria-hidden />, label: p('band.riba'), disabled: !!model.ribaHeld, description: model.ribaHeld ? s(model.ribaHeld) : undefined, onSelect: () => actions?.onRiba?.() },
+              ...(model.closeMonth ? [{ id: 'month', icon: <CalendarCheck size={14} aria-hidden />, label: m('more.month'), href: `${model.prefix}/finance/accounting?lock=1` }] : []),
               { id: 'keys', icon: <Keyboard size={14} aria-hidden />, label: p('band.keys'), onSelect: () => setHelp(true) },
             ]}
           />
@@ -213,7 +217,7 @@ function PaymentsList({ model, actions, riba }: { model: PaymentsListModel; acti
       {model.notice && (
         <Banner
           tone={model.notice.tone}
-          title={t(model.notice.words.key, model.notice.words.params)}
+          title={s(model.notice.words.key, model.notice.words.params)}
           action={
             actions?.onDismissNotice ? (
               <Button size="sm" variant="quiet" onClick={actions.onDismissNotice}>
@@ -224,34 +228,6 @@ function PaymentsList({ model, actions, riba }: { model: PaymentsListModel; acti
         />
       )}
 
-      <MetricStrip
-        metrics={[
-          { label: t('payTile.month'), value: tiles ? (model.can.price ? money(tiles.monthAmount, 'EUR', locale) : String(tiles.monthCount)) : '—', hint: tiles ? t('payTile.monthCount', { count: tiles.monthCount }) : undefined },
-          // B-W2b-425: "Not placed on an invoice" (B-W2b-393's unapplied queue: a saved filter, Rows ▾ Not placed).
-          {
-            label: p('tile.notPlaced'),
-            value: notPlacedTile ? (model.can.price && notPlacedTile.amount !== null ? money(notPlacedTile.amount, 'EUR', locale) : String(notPlacedTile.count)) : '—',
-            hint: notPlacedTile ? (notPlacedTile.others > 0 ? p('tile.notPlacedOthers', { count: notPlacedTile.count, others: notPlacedTile.others }) : p('tile.notPlacedCount', { count: notPlacedTile.count })) : model.notPlaced?.problem ? p('tile.unknown') : undefined,
-            onClick: () => actions?.onRows?.(model.rows === 'notPlaced' ? 'all' : 'notPlaced'),
-            active: model.rows === 'notPlaced',
-          },
-          {
-            label: d('refunds.tile'),
-            value: refundTile.value,
-            hint: refundTile.hint ? d(refundTile.hint.key, refundTile.hint.params) : undefined,
-            onClick: () => actions?.onRows?.(model.rows === 'refunds' ? 'all' : 'refunds'),
-            active: model.rows === 'refunds',
-          },
-          // B-W2b-425: "Ri.Ba. unpaid" (B-W2b-402: instalments that came back, invoice still open; Rows ▾ Ri.Ba. unpaid).
-          {
-            label: p('tile.ribaUnpaid'),
-            value: ribaTile ? (model.can.price && ribaTile.open !== null ? money(ribaTile.open, ribaTile.currency, locale) : String(ribaTile.count)) : '—',
-            hint: ribaTile ? p('tile.ribaUnpaidCount', { count: ribaTile.count }) : model.ribaUnpaid?.problem ? p('tile.unknown') : undefined,
-            onClick: () => actions?.onRows?.(model.rows === 'ribaUnpaid' ? 'all' : 'ribaUnpaid'),
-            active: model.rows === 'ribaUnpaid',
-          },
-        ]}
-      />
 
       {model.rows === 'refunds' && model.refunds && (
         <RefundsList
@@ -304,7 +280,7 @@ function PaymentsList({ model, actions, riba }: { model: PaymentsListModel; acti
       />
       )}
 
-      {model.dialog?.kind === 'record' && <RecordDialog model={model} actions={actions} />}
+      {windows}
       {riba}
       {model.refundDialog && <RefundDialog model={model.refundDialog} onRecord={(target, draft) => actions?.onRecordRefund?.(target, draft)} onRetry={() => actions?.onRetryRefunds?.()} onClose={() => actions?.onCloseRefund?.()} />}
       {model.refundMove && (
@@ -333,228 +309,6 @@ function PaymentsList({ model, actions, riba }: { model: PaymentsListModel; acti
           </ul>
         </Modal>
       )}
-      <StepUpModal
-        open={model.stepUp.open}
-        title={t('stepUp.title')}
-        sentence={model.stepUp.sentence ? t(model.stepUp.sentence) : ''}
-        busy={model.stepUp.busy}
-        error={model.stepUp.problem ? t(model.stepUp.problem) : null}
-        onSubmit={(code) => actions?.onStepUpSubmit?.(code)}
-        onClose={() => actions?.onStepUpCancel?.()}
-        confirmLabel={t('stepUp.confirm')}
-      />
-    </div>
-  )
-}
-
-/**
- * "Record a payment" (design popup record): step 1 — the customer, the day it arrived, the amount, the bank reference
- * (unique: "this reference was recorded already" is held), a note; Enter moves to step 2 — where it goes (Placement),
- * and, when the only placement is a deposit request it pays in full, "Issue the deposit invoice (TD02) now" (on by
- * default when the request's document is TD02 and the person may issue). The primary says what it does.
- */
-function RecordDialog({ model, actions }: { model: PaymentsListModel; actions?: PaymentsListActions }) {
-  const t = useT('finance')
-  const locale = useLocale()
-  const dialog = model.dialog!
-  const [q, setQ] = useState(model.customers.q)
-  const [amount, setAmount] = useState(model.draft?.amount ?? '')
-  const [receivedOn, setReceivedOn] = useState(model.draft?.receivedOn ?? model.today)
-  const [reference, setReference] = useState(model.draft?.reference ?? '')
-  const [note, setNote] = useState('')
-  const [typed, setTyped] = useState<Record<string, string>>(model.draft?.plan ?? {})
-  const [issue, setIssue] = useState(model.draft?.issue ?? true)
-  const typedQ = useRef(false)
-  const latest = useRef(actions)
-  latest.current = actions
-  useEffect(() => {
-    if (!typedQ.current) return
-    const timer = setTimeout(() => latest.current?.onSearchCustomers?.(q), 300)
-    return () => clearTimeout(timer)
-  }, [q])
-  // Opened from an invoice: that invoice takes the amount it asks, once the items are read.
-  const preset = useRef(false)
-  useEffect(() => {
-    if (preset.current || !dialog.invoiceId || !model.items.value) return
-    const item = model.items.value.find((entry) => entry.id === dialog.invoiceId)
-    if (!item) return
-    preset.current = true
-    setTyped({ [item.id]: ((item.openAmount ?? 0) / 100).toFixed(2).replace('.', locale === 'it' ? ',' : '.') })
-    if (amount === '') setAmount(((item.openAmount ?? 0) / 100).toFixed(2).replace('.', locale === 'it' ? ',' : '.'))
-  }, [dialog.invoiceId, model.items.value, amount, locale])
-
-  const parsed = parseAmount(amount)
-  const problems = paymentProblems({ partyId: dialog.customer?.id ?? null, amount, receivedOn, reference, today: model.today })
-  const firstProblem = problems.party ?? problems.amount ?? problems.receivedOn ?? problems.reference ?? null
-  const plan = planOf(typed)
-  const placement = model.items.value ? placementProblems(model.items.value, plan, parsed ?? 0) : { items: {}, total: null }
-  const allocations = model.items.value ? allocationsOf(model.items.value, plan) : []
-  const onlyDeposit = allocations.length === 1 && allocations[0]!.depositRequestId ? model.items.value!.find((item) => item.id === allocations[0]!.depositRequestId)! : null
-  const coversDeposit = onlyDeposit ? (plan[onlyDeposit.id] ?? 0) >= (onlyDeposit.openAmount ?? Number.POSITIVE_INFINITY) : false
-  const asksTd02 = !!onlyDeposit && onlyDeposit.fiscalDocument === 'TD02' && coversDeposit
-  const currency = dialog.customer ? (model.customers.items?.find((entry) => entry.id === dialog.customer!.id)?.currency ?? 'EUR') : 'EUR'
-  const recorded = model.recorded
-
-  if (recorded) {
-    const payment = recorded.payment
-    return (
-      <DialogFrame title={t('recordPay.titleDone')} held={null} go={() => undefined} goLabel="" onClose={() => actions?.onDialog?.(null)} done={<RecordedDone model={model} />}>
-        <span>{payment.externalRef}</span>
-      </DialogFrame>
-    )
-  }
-
-  if (dialog.step === 1) {
-    const held = model.busy ? t('held.busy') : firstProblem ? t(firstProblem) : null
-    return (
-      <DialogFrame title={t('recordPay.title')} held={held} go={() => actions?.onDialog?.({ ...dialog, step: 2 })} goLabel={t('recordPay.next')} onClose={() => actions?.onDialog?.(null)} problem={model.dialogProblem}>
-        <p className="fw-fin-hint">{t('recordPay.body')}</p>
-        {dialog.customer ? (
-          <KeyValue dense labelCase="sentence" items={[{ label: t('recordPay.customer'), value: dialog.customer.name }]} />
-        ) : (
-          <Field label={t('recordPay.customer')} hint={t('recordPay.customerHint')}>
-            <Input
-              type="search"
-              leadingIcon={<Search size={13} aria-hidden />}
-              value={q}
-              onChange={(event) => {
-                typedQ.current = true
-                setQ(event.target.value)
-              }}
-              autoComplete="off"
-            />
-          </Field>
-        )}
-        {!dialog.customer && (
-          <ul className="fw-fin-rows" aria-label={t('recordPay.customers')}>
-            {model.customers.problem ? (
-              <li>{t(model.customers.problem)}</li>
-            ) : model.customers.items === null ? (
-              <li className="fw-fin-hint">{t('recordPay.searching')}</li>
-            ) : model.customers.items.length === 0 ? (
-              <li className="fw-fin-hint">{t('recordPay.noCustomer')}</li>
-            ) : (
-              model.customers.items.slice(0, 8).map((customer) => (
-                <li key={customer.id} className="fw-fin-row is-item">
-                  <span className="fw-fin-cell">
-                    <span>{customer.legalName}</span>
-                    <span className="fw-fin-cell-sub">{[customer.code, customer.vatNumber].filter(Boolean).join(' · ')}</span>
-                  </span>
-                  <Button size="sm" onClick={() => model.companyId && actions?.onPickCustomer?.({ id: customer.id, name: customer.legalName, companyId: customer.companyId ?? model.companyId })}>
-                    {t('recordPay.pick')}
-                  </Button>
-                </li>
-              ))
-            )}
-          </ul>
-        )}
-        <div className="fw-fin-two">
-          <Field label={t('recordPay.receivedOn')} error={problems.receivedOn ? t(problems.receivedOn) : undefined}>
-            <DateField value={receivedOn} onChange={setReceivedOn} max={model.today} locale={INTL_LOCALE[locale]} ariaLabel={t('recordPay.receivedOn')} />
-          </Field>
-          <Field label={t('recordPay.amount')} error={amount && problems.amount ? t(problems.amount) : undefined}>
-            <Input inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} autoComplete="off" />
-          </Field>
-        </div>
-        <div className="fw-fin-two">
-          <Field label={t('recordPay.method')}>
-            <Input value={t('payments.method.BANK_TRANSFER')} readOnly />
-          </Field>
-          <Field label={t('recordPay.reference')} hint={t('recordPay.referenceHint')} error={reference && problems.reference ? t(problems.reference) : undefined}>
-            <Input value={reference} onChange={(event) => setReference(event.target.value)} autoComplete="off" />
-          </Field>
-        </div>
-        <Field label={t('recordPay.note')}>
-          <Input value={note} onChange={(event) => setNote(event.target.value)} maxLength={2000} autoComplete="off" />
-        </Field>
-      </DialogFrame>
-    )
-  }
-
-  const placementHeld = Object.keys(placement.items).length > 0 ? t('match.problem.fix') : placement.total ? t(placement.total) : null
-  const held = model.busy ? t('held.busy') : firstProblem ? t(firstProblem) : placementHeld
-  const go = () => {
-    if (!dialog.customer || parsed === null) return
-    actions?.onRecord?.({ customer: dialog.customer, amount: parsed, receivedOn, reference: reference.trim(), note: note.trim(), plan, issueDepositInvoice: asksTd02 && issue && model.can.issueInvoices })
-  }
-  const left = parsed === null ? 0 : leftToPlace(parsed, plan)
-  return (
-    <DialogFrame
-      title={t('recordPay.titleStep2', { customer: dialog.customer?.name ?? '—' })}
-      held={held}
-      go={go}
-      goLabel={model.busy ? t('common.working') : parsed !== null ? t(allocations.length > 0 ? 'recordPay.go' : 'recordPay.goOnAccount', { amount: money(parsed, currency, locale) }) : t('recordPay.goEmpty')}
-      onClose={() => actions?.onDialog?.(null)}
-      problem={model.dialogProblem}
-      size="lg"
-    >
-      <KeyValue
-        dense
-        labelCase="sentence"
-        columns={2}
-        items={[
-          { label: t('recordPay.amount'), value: parsed === null ? '—' : money(parsed, currency, locale) },
-          { label: t('recordPay.receivedOn'), value: formatDate(dayInstant(receivedOn), { locale }) },
-          { label: t('recordPay.reference'), value: reference || '—' },
-          { label: t('recordPay.method'), value: t('payments.method.BANK_TRANSFER') },
-        ]}
-      />
-      <span className="fw-fin-inline">
-        <Button size="sm" variant="link" onClick={() => actions?.onDialog?.({ ...dialog, step: 1 })}>
-          {t('recordPay.back')}
-        </Button>
-      </span>
-      <h3 className="fw-fin-h3">{t('match.title')}</h3>
-      <Placement items={model.items.value} problem={model.items.problem} amount={parsed ?? 0} currency={currency} typed={typed} setTyped={setTyped} onRetry={() => actions?.onRetryItems?.()} price={model.can.price} />
-      {left > 0 && allocations.length > 0 && <p className="fw-fin-hint">{t('recordPay.restOnAccount', { amount: money(left, currency, locale) })}</p>}
-      {asksTd02 &&
-        (model.can.issueInvoices ? (
-          <div className="fw-fin-stack-tight">
-            <Checkbox checked={issue} onChange={(event) => setIssue(event.target.checked)} label={t('recordPay.issueTd02')} />
-            <p className="fw-fin-hint">{t(issue ? 'recordPay.issueTd02Hint' : 'recordPay.issueTd02Off')}</p>
-          </div>
-        ) : (
-          <p className="fw-fin-hint">{t('recordPay.td02ByFinance')}</p>
-        ))}
-      {/* B-W2b-425: a deposit paid in full unlocks the order's production (pop:record#1). */}
-      {onlyDeposit && coversDeposit && onlyDeposit.stepKind !== 'BEFORE_SHIPPING' && <DepositUnlockNote orderNumber={onlyDeposit.orderNumber} />}
-    </DialogFrame>
-  )
-}
-
-function RecordedDone({ model }: { model: PaymentsListModel }) {
-  const t = useT('finance')
-  const locale = useLocale()
-  const recorded = model.recorded!
-  const payment = recorded.payment
-  return (
-    <div className="fw-fin-done" role="status">
-      <CheckCircle2 size={20} className="fw-fin-ico is-ok" aria-hidden />
-      <span className="fw-fin-stack-tight">
-        <span>{t('recordPay.done', { amount: money(payment.amount, payment.currency, locale), reference: payment.externalRef })}</span>
-        {payment.placedOn.length > 0 ? (
-          <span>
-            {t('recordPay.placedOn', {
-              list: payment.placedOn
-                .map((entry) => {
-                  const label = placedLabel(entry)
-                  return t(label.key, label.params)
-                })
-                .join(', '),
-            })}
-          </span>
-        ) : (
-          <span>{t('recordPay.notPlaced')}</span>
-        )}
-        {(payment.unallocated ?? 0) > 0 && <span>{t('recordPay.leftOnAccount', { amount: money(payment.unallocated, payment.currency, locale) })}</span>}
-        {recorded.depositInvoice?.number && <span>{t(recorded.depositInvoice.filesPending ? 'recordPay.td02FilesPending' : 'recordPay.td02Issued', { number: recorded.depositInvoice.number })}</span>}
-        {recorded.depositInvoice && !recorded.depositInvoice.number && recorded.depositInvoice.required && <span>{t('recordPay.td02Later')}</span>}
-        {/* B-W2b-425: page.conn "Production — Deposit paid unlocks the order". */}
-        {recorded.depositInvoice && <DepositUnlocked prefix={model.prefix} orderNumber={recorded.depositOrder ?? null} workOrders={!!model.workOrders} />}
-        <Link className="fw-fin-link" href={`${model.prefix}/finance/payments/${payment.id}`}>
-          {t('recordPay.openPayment')}
-        </Link>
-      </span>
     </div>
   )
 }

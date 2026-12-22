@@ -89,7 +89,8 @@ export const withTile = (address: PayablesAddress, tile: Tile | null): Partial<P
 export const withBar = (address: PayablesAddress, f: string): Partial<PayablesAddress> => ({ f, tile: address.tile && payableTileTerm(address.tile, f) === f ? address.tile : null })
 
 export function payablesHref(prefix: string, address: PayablesAddress, /** N33: the address as it is, for the terms of the other sections. */ now: { get(name: string): string | null } | null = null): string {
-  const query = new URLSearchParams()
+  // `show=all`: this is the list of all supplier invoices; without a term the address opens what we must pay.
+  const query = new URLSearchParams({ show: 'all' })
   if (address.f) query.set('f', address.f)
   if (address.tile) query.set('tile', address.tile)
   if (address.q) query.set('q', address.q)

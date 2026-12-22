@@ -6,6 +6,7 @@ import { isSelfInvoiceDocType } from '@nexus/factory-domain/invoicing/self-invoi
 import { newIdempotencyKey, type ApiClient } from '../../../../../lib/api/client'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { useOfficeSession } from '../../../../../lib/session/context'
+import { useCameIn } from '../../../money/came-in/use-came-in'
 import { useUndo } from '../../../../../lib/undo/use-undo'
 import { waLink } from '../../../../../lib/whatsapp'
 import type { OverrideWarning } from '../../../../../lib/window-shell/override'
@@ -68,11 +69,13 @@ export function useInvoiceFront({
   /** "Ask for more…"; null: not on this one. */
   readonly onDebit: (() => void) | null
   readonly slots: { readonly precheck?: ReactNode; readonly look?: ReactNode }
-}): { readonly node: ReactNode; readonly press: (() => void) | null; readonly pressing: boolean; readonly taxOffice: TaxOffice | undefined; readonly waiting: Press | null; readonly undo: (() => void) | null; readonly creditNote: (body: { reason: CreditReason; reasonText: string | null } & CreditAsk, go: boolean) => Promise<void> } {
+}): { readonly node: ReactNode; readonly press: (() => void) | null; readonly pressing: boolean; readonly taxOffice: TaxOffice | undefined; readonly waiting: Press | null; readonly undo: (() => void) | null; /** "Money came in…" for this invoice; null: nothing is open, or not this person's. */ readonly money: (() => void) | null; readonly creditNote: (body: { reason: CreditReason; reasonText: string | null } & CreditAsk, go: boolean) => Promise<void> } {
   const session = useOfficeSession()
   const t = useT('finance-desk')
   const locale = useLocale()
   const { doneWithUndo } = useUndo()
+  const cameIn = useCameIn({ onBooked: onRead })
+  const cameInHere = invoice && can.recordPayments && invoice.status !== 'DRAFT' && (invoice.openAmount ?? 0) > 0 ? () => cameIn.open({ customer: { id: invoice.buyerPartyId, name: invoice.party.legalName, companyId: invoice.companyId }, invoiceId: invoice.id }) : null
   const [look, setLook] = useState<Look | null>(null)
   const [before, setBefore] = useState<Before | null>(null)
   const [paper, setPaper] = useState<{ document: Record<string, unknown>; language: 'it' | 'en'; frame: PaperFrame } | null | 'hidden'>(null)
@@ -264,12 +267,14 @@ export function useInvoiceFront({
     waiting,
     undo,
     creditNote,
+    money: cameInHere,
     node: model && invoice && (
       <>
         <FrontView
           model={model}
           slots={slots}
           actions={{
+            onMoney: cameInHere ?? undefined,
             onBefore: setBefore,
             onUndo: undo ?? undefined,
             onEdit: () => onDialog('lines'),
@@ -331,6 +336,7 @@ export function useInvoiceFront({
           }}
           said={said}
         />
+        {cameIn.element}
         <DoItAnywayWindow open={anyway !== null} onClose={() => setAnyway(null)} warnings={anyway?.warnings ?? []} act={{ words: t('go.send'), run: (override) => anyway?.run(override), busy: busy !== null }} />
       </>
     ),

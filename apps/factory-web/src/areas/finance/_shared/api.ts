@@ -583,7 +583,7 @@ export interface AllocationAsk {
 /** Records a bank transfer received (its reference unique in the company) and places it, in one write (payments.record). */
 export async function recordPayment(
   api: ApiClient,
-  body: { companyId: string; partyId: string; amount: number; receivedOn: string; externalRef: string; internalNote?: string | null; allocations: AllocationAsk[] },
+  body: { companyId: string; partyId: string; amount: number; receivedOn: string; method?: 'BANK_TRANSFER' | 'CASH' | 'BY_HAND'; externalRef?: string | null; notTheSame?: boolean; internalNote?: string | null; allocations: AllocationAsk[]; noticeId?: string; periodLockOverride?: { reason: string } },
   idempotencyKey: string,
 ): Promise<Payment> {
   return (await api.post('/payments', { body, schema: paymentOne, idempotencyKey })).payment
@@ -612,6 +612,12 @@ export async function allocatePayment(api: ApiClient, id: string, version: numbe
 /** Takes an allocation back (a reversal row, the reason in the note). */
 export async function reverseAllocation(api: ApiClient, id: string, allocationId: string, note: string): Promise<Payment> {
   return (await api.post(`${paymentPath(id)}/allocations/${encodeURIComponent(allocationId)}/reverse`, { body: { note }, schema: paymentOne, idempotencyKey: key() })).payment
+}
+
+/** Takes a whole payment back in one press: off everything it paid, then out of the books, with why (payments.void). */
+export async function takePaymentBack(api: ApiClient, id: string, body: { version?: number; reason: string; periodLockOverride?: { reason: string } }, idempotencyKey: string = key()): Promise<{ payment: Payment; invoices: { id: string; number: string | null }[]; bankLine: boolean }> {
+  const answer = await api.post(`${paymentPath(id)}/take-back`, { body, schema: z.object({ payment: paymentSchema, takenBack: z.object({ invoices: z.array(z.object({ id: z.string(), number: z.string().nullable() })), bankLine: z.boolean() }) }), idempotencyKey })
+  return { payment: answer.payment, invoices: answer.takenBack.invoices, bankLine: answer.takenBack.bankLine }
 }
 
 /** Voids a payment typed by mistake, once nothing is placed (payments.void). */

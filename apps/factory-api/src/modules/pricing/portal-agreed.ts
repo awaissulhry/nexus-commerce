@@ -165,7 +165,7 @@ export async function sayYes(app: FastifyInstance, request: FastifyRequest, body
       if (!price) throw new NotFoundError(words('gone', scope.locale))
       if (price.version !== cell.version) throw new ConflictError(words('stale', scope.locale))
       if (price.state !== 'OFFER') throw new ConflictError(words('notAnOffer', scope.locale))
-      const { count } = await tx.agreedPrice.updateMany({ where: { id: price.id, version: price.version, state: 'OFFER' }, data: { state: 'AGREED', agreedAt: now, agreedById: userId, version: { increment: 1 } } })
+      const { count } = await tx.agreedPrice.updateMany({ where: { id: price.id, version: price.version, state: 'OFFER' }, data: { state: 'AGREED', agreedAt: now, agreedById: userId, standingPrice: null, standingAgreedAt: null, standingAgreedById: null, version: { increment: 1 } } })
       if (count !== 1) throw new ConflictError(words('stale', scope.locale))
       // The customer's Yes is a price agreement: who (the command's caller), when, the cell, the price.
       tools.audit({ action: 'portalPricing.yes', recordType: 'AgreedPrice', recordId: price.id, companyId: price.companyId, before: { state: 'OFFER', unitPrice: markMoney('price', priceText(price.unitPrice.toString())) }, after: { state: 'AGREED', unitPrice: markMoney('price', priceText(price.unitPrice.toString())), styleId: cell.ref.styleId, materialValueId: cell.ref.materialValueId, stepId: cell.stepId, year: body.year, agreedAt: now.toISOString(), cell: index } })

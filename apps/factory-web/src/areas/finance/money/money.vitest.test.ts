@@ -1,0 +1,127 @@
+import { readFileSync } from 'node:fs'
+import { createElement, type ComponentType } from 'react'
+import { renderToString } from 'react-dom/server'
+import { describe, expect, it } from 'vitest'
+import { ApiError } from '../../../lib/api/errors'
+import { LOCALES } from '../../../lib/i18n/locales'
+import { messagesFor } from '../../../lib/i18n/messages'
+import { I18nProvider } from '../../../lib/i18n/provider'
+import { OPEN_ITEMS, TODAY } from '../_demo/fixtures'
+import { designScreen as cameInScreen } from './came-in/demo/fixtures'
+import { bookOf, cameInHeld, hardLocked, inOrder, placedOf, placesOf, sameMoney, softLocked, takeBackProblem, withoutPlace, type CameInDraft } from './came-in/model'
+import { designScreen as payScreen, ROWS } from './to-pay/demo/fixtures'
+import { actOf, asksOldList, bankWords, nothingThisWeek, partsOf, payable, refusedKey, refusedOf, sumsOf } from './to-pay/model'
+
+/** Finance › Money: money that came in, a payment taken back, what we must pay. Every name, number and amount is made up. */
+
+const WHO = { id: 'c1', name: 'Demo', companyId: 'k1' }
+const draft = (over: Partial<CameInDraft> = {}): CameInDraft => ({ customer: WHO, amount: '1.000,00', day: TODAY, way: 'BANK_TRANSFER', words: '', typed: null, ...over })
+const drawn = (screen: typeof cameInScreen | typeof payScreen, id: string, locale: (typeof LOCALES)[number] = 'en'): string => {
+  const item = (screen.cases as readonly { id: string; model: unknown }[]).find((entry) => entry.id === id)!
+  return renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['shell']) }, createElement(screen.view as unknown as ComponentType<{ model: unknown }>, { model: item.model })))
+}
+const problem = (path: string) => new ApiError('conflict', 409, 'conflict', '', null, [{ path, message: '' }])
+
+describe('"Money came in"', () => {
+  it('the app places it, oldest first; the paper it was opened from goes before all', () => {
+    const plan = placedOf(draft(), OPEN_ITEMS, null)
+    expect(Object.keys(plan)[0]).toBe(OPEN_ITEMS[0]!.id)
+    expect(Object.values(plan).reduce((sum, amount) => sum + amount, 0)).toBe(100_000)
+    const last = OPEN_ITEMS[OPEN_ITEMS.length - 1]!
+    expect(inOrder(OPEN_ITEMS, last.id)[0]).toBe(last)
+    expect(placesOf(OPEN_ITEMS, placedOf(draft({ amount: '1,00' }), OPEN_ITEMS, last.id), last.id)).toEqual([{ item: last, amount: 100, left: last.openAmount! - 100 }])
+  })
+  it('what is more than all papers ask waits for a place', () => {
+    const asked = OPEN_ITEMS.reduce((sum, item) => sum + (item.openAmount ?? 0), 0)
+    const much = draft({ amount: ((asked + 500) / 100).toFixed(2) })
+    expect(withoutPlace(much, placedOf(much, OPEN_ITEMS, null))).toBe(500)
+  })
+  it('says the first thing that is missing, and nothing when it may go; the bank’s words may stay empty', () => {
+    expect(cameInHeld(draft({ customer: null }), null, TODAY, null)).toBe('in.need.customer')
+    expect(cameInHeld(draft({ amount: '' }), OPEN_ITEMS, TODAY, null)).toBe('in.need.amount')
+    expect(cameInHeld(draft({ day: '2099-01-01' }), OPEN_ITEMS, TODAY, null)).toBe('in.need.day')
+    expect(cameInHeld(draft(), null, TODAY, null)).toBe('in.need.reading')
+    expect(cameInHeld(draft({ typed: { [OPEN_ITEMS[0]!.id]: '99999,00' } }), OPEN_ITEMS, TODAY, null)).toBe('in.need.places')
+    expect(cameInHeld(draft(), OPEN_ITEMS, TODAY, null)).toBeNull()
+  })
+  it('what is sent: cash carries no words of the bank; the customer’s "I paid" and a closed month only when they are there', () => {
+    const cash = bookOf(draft({ way: 'CASH', words: 'left over' }), OPEN_ITEMS, {}, {})
+    expect(cash).toMatchObject({ method: 'CASH', amount: 100_000, receivedOn: TODAY, companyId: 'k1', partyId: 'c1' })
+    for (const key of ['externalRef', 'notTheSame', 'periodLockOverride', 'noticeId']) expect(cash).not.toHaveProperty(key)
+    expect(bookOf(draft({ words: ' TRN 1 ' }), OPEN_ITEMS, { noticeId: 'n1' }, { notTheSame: true, lockReason: ' late statement ' })).toMatchObject({ externalRef: 'TRN 1', noticeId: 'n1', notTheSame: true, periodLockOverride: { reason: 'late statement' } })
+  })
+  it('the server’s questions and its no are told apart', () => {
+    expect(sameMoney(problem('body/externalRef/SAME_MONEY'))).toBe(true)
+    expect(softLocked(problem('period/SOFT_LOCKED'))).toBe(true)
+    expect(hardLocked(problem('period/HARD_LOCKED'))).toBe(true)
+    expect(takeBackProblem(problem('refusal/BANK_LINE'))).toBe('back.no.BANK_LINE')
+    expect(takeBackProblem(problem('refusal/DEPOSIT_INVOICE_ISSUED'))).toBe('back.no.DEPOSIT_INVOICE_ISSUED')
+    expect(takeBackProblem(problem('version'))).toBeNull()
+  })
+})
+
+describe('"We must pay"', () => {
+  it('this week, look at it first, later; only what has its yes is ticked', () => {
+    expect(partsOf(ROWS).map((part) => [part.id, part.rows.length])).toEqual([['WEEK', 2], ['LOOK', 3], ['LATER', 1]])
+    expect(ROWS.filter(payable).map((row) => row.number)).toEqual(['2231', '88-120', '2240'])
+    expect(nothingThisWeek({ rows: ROWS })).toBe(false)
+    expect(nothingThisWeek({ rows: ROWS.slice(5) })).toBe(true)
+  })
+  it('one act for each row; the one who typed it in never says yes', () => {
+    const acts = (approve: boolean) => ROWS.map((row) => actOf(row, { approve }))
+    expect(acts(true)).toEqual([null, null, 'LOOK', 'SAY_YES', 'LOOK', null])
+    expect(acts(false)).toEqual([null, null, 'LOOK', 'LOOK', 'LOOK', null])
+  })
+  it('sums stand per currency and are not told to a person without the cost right', () => {
+    expect(sumsOf(ROWS.slice(0, 2))).toEqual([{ currency: 'EUR', amount: 64_000 }])
+    expect(sumsOf([{ currency: 'EUR', amount: 1 }, { currency: 'EUR' }])).toBeNull()
+    expect(sumsOf([{ currency: 'USD', amount: 5 }, { currency: 'EUR', amount: 9 }])!.map((sum) => sum.currency)).toEqual(['EUR', 'USD'])
+  })
+  it('the bank data: whom, the account (covered when the reader may not see it whole), how much, what to write', () => {
+    const say = { to: 'To', account: 'Account', amount: 'Amount', words: 'Words', unknown: 'none', money: (amount: number) => String(amount) }
+    const words = bankWords(ROWS.slice(0, 2), new Map([[ROWS[0]!.account!.id, 'IT00 X000']]), say)
+    expect(words).toBe('To: Demo Leather S.p.A.\nAccount: IT00 X000\nAmount: 41000\nWords: 2231\n\nTo: Demo Express S.r.l.\nAccount: none\nAmount: 23000\nWords: 88-120')
+    expect(bankWords(ROWS.slice(0, 1), new Map(), say)).toContain('Account: IT** **** **** 0001')
+  })
+  it('what did not go is named with its reason in this app’s words', () => {
+    const answer = { results: [{ id: ROWS[0]!.id, paid: true, status: 'PAID', version: 3, refusals: [] }, { id: ROWS[1]!.id, paid: false, status: null, version: null, refusals: [{ code: 'NOT_APPROVED', message: 'x' }] }] }
+    expect(refusedOf(answer, ROWS)).toEqual([{ number: '88-120', supplier: 'Demo Express S.r.l.', code: 'NOT_APPROVED' }])
+    expect([refusedKey('NOT_APPROVED'), refusedKey('SOMETHING')]).toEqual(['pay.no.NOT_APPROVED', 'pay.no.OTHER'])
+  })
+  it('the old addresses of the list of all supplier invoices still open it', () => {
+    const at = (query: string) => asksOldList(new URLSearchParams(query))
+    for (const query of ['show=all', 'f=status:PAID', 'tile=TO_APPROVE', 'q=12', 'new=1', 'proposal=new', 'sdi=all', 'self=x']) expect(at(query), query).toBe(true)
+    for (const query of ['', 'pick=1']) expect(at(query), query).toBe(false)
+  })
+})
+
+describe('the pages', () => {
+  const screens = [['came in', cameInScreen], ['to pay', payScreen]] as const
+  it('draw every state in both languages with no key, no raw time and no permission name', () => {
+    for (const [name, screen] of screens)
+      for (const { id } of screen.cases)
+        for (const locale of LOCALES) {
+          const html = drawn(screen, id, locale)
+          const at = `${name} ${id} (${locale})`
+          expect(html.length, at).toBeGreaterThan(500)
+          expect(html.match(/\b(?:act|add|back|bar|copy|in|list|look|part|pay|paid|row|state|tab|tick|way|yes)\.(?!com|pdf|jpg)[a-zA-Z]\w+(?:\.\w+)*\b/)?.[0] ?? null, at).toBeNull()
+          expect(html, at).not.toMatch(/>\d{4}-\d\d-\d\dT|\{\w+\}/)
+          expect(html, at).not.toMatch(/\b(?:payables|payments|purchasing|money)\.(?:view|manage|pay|record|void|cost|price)\b/)
+        }
+  })
+  it('two picked: how much, the bank data and one press for both', () => {
+    const html = drawn(payScreen, 'picked')
+    for (const words of ['2 picked · € 640.00', 'Copy the bank data', 'I paid these 2']) expect(html).toContain(words)
+    expect(drawn(payScreen, 'list')).not.toContain('Copy the bank data')
+  })
+  it('without the cost right no amount stands on the list, and nothing is ticked without the right to pay', () => {
+    const html = drawn(payScreen, 'no-price')
+    expect(html.slice(html.indexOf('fw-mtp-list'))).not.toMatch(/€ ?\d/)
+    expect(html.slice(html.indexOf('fw-mtp-list'))).not.toContain('type="checkbox"')
+  })
+  it('the way back is the server’s own; no window writes a payment twice under another key', () => {
+    const source = readFileSync(new URL('./came-in/use-came-in.tsx', import.meta.url), 'utf8')
+    expect(source).toContain('takePaymentBack(api, payment.id')
+    expect(source).toMatch(/recordPayment\(api, bookOf\([^\n]+key\.current\)/)
+  })
+})

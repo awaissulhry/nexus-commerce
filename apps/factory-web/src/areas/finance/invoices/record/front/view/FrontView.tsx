@@ -58,6 +58,8 @@ export interface FrontActions {
   onOpen?: (window: FrontWindow | null) => void
   onGiveBack?: () => void
   onDebit?: () => void
+  /** "Money came in…" for this invoice. */
+  onMoney?: () => void
   onMail?: (contactId: string, message: string) => void
   onCopy?: () => void
   onDownload?: () => void
@@ -277,7 +279,7 @@ function Money({ model, actions }: { readonly model: FrontModel; readonly action
   const t = useT('finance-desk')
   const f = useT('finance')
   const locale = useLocale()
-  const { invoice, can, prefix } = model
+  const { invoice, can } = model
   if (!can.price) return null
   const m = (value: number | undefined) => money(value, invoice.currency, locale)
   const payable = PAYABLE.includes(invoice.docType)
@@ -318,10 +320,8 @@ function Money({ model, actions }: { readonly model: FrontModel; readonly action
       {invoice.docType === 'TD02' && <p className="fw-fin-hint">{f('money.td02PaidBy')}</p>}
       {payable && open && can.recordPayments && (
         <span>
-          <Button asChild>
-            <Link href={`${prefix}/finance/payments?new=1&invoice=${invoice.id}`}>
-              <Banknote size={14} aria-hidden /> {t('late.money')}
-            </Link>
+          <Button onClick={actions?.onMoney}>
+            <Banknote size={14} aria-hidden /> {t('late.money')}
           </Button>
         </span>
       )}

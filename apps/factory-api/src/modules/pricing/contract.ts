@@ -32,8 +32,10 @@ import {
   sheetAnswer,
   stepOutQuery,
   stepParams,
+  takeBackCellBody,
   takeFactoryBody,
   takenAnswer,
+  undoAnswer,
   yesAnswer,
   yesBody,
 } from '@nexus/factory-domain/pricing/contracts'
@@ -47,6 +49,8 @@ export const priceAsksContract = defineContract({
 // ---- owr-s4-2: the office's agreed prices --------------------------------------------------------------------------------------
 export const officeAgreedContract = defineContract({ querystring: officeAgreedQuery, response: { 200: officeAgreedView } })
 export const setCellContract = defineContract({ body: setCellBody, response: { 200: sheetAnswer } })
+export const takeBackCellContract = defineContract({ body: takeBackCellBody, response: { 200: sheetAnswer } })
+export const undoAsksContract = defineContract({ body: acceptAsksBody, response: { 200: undoAnswer } })
 export const addStepContract = defineContract({ body: addStepBody, response: { 200: sheetAnswer } })
 export const setStepContract = defineContract({ params: stepParams, body: setStepBody, response: { 200: sheetAnswer } })
 export const stepOutContract = defineContract({ params: stepParams, querystring: stepOutQuery, response: { 200: sheetAnswer } })

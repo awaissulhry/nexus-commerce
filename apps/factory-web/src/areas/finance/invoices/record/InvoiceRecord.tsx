@@ -286,6 +286,7 @@ function RecordContainer({ invoiceId }: { invoiceId: string }) {
         front: front.node,
         send: { run: front.press, busy: front.pressing, undo: front.undo },
         taxOffice: front.taxOffice,
+        money: front.money,
         dialogs: debitOpen ? <DebitNote kind="debit" fixed={{ id: value.id, number: value.number, partyName: value.party.legalName }} onClose={() => setDebitOpen(false)} /> : null,
       }
     : undefined

@@ -1,4 +1,5 @@
 import type { FactoryClient } from '@nexus/factory-db'
+import { countingPrice } from '@nexus/factory-domain/pricing/standing'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { listPriceText, type ChainLevel } from '@nexus/factory-domain/sales/pricelists/pricelists'
@@ -55,13 +56,13 @@ export async function ownAgreedOf(db: Reader, input: { readonly companyId: strin
   if (styleIds !== undefined && styleIds.length === 0) return out
   const rows = await db.agreedPrice.findMany({
     where: { companyId: input.companyId, partyId: input.partyId, year: { lte: yearOfDay(input.day) }, ...(styleIds ? { styleId: { in: [...new Set(styleIds)] } } : {}) },
-    select: { styleId: true, materialValueId: true, year: true, unitPrice: true },
+    select: { styleId: true, materialValueId: true, year: true, unitPrice: true, state: true, standingPrice: true },
   })
   const keyOf = (row: { readonly styleId: string; readonly materialValueId: string }): string => `${row.styleId}|${row.materialValueId}`
   const latest = new Map<string, number>()
   for (const row of rows) latest.set(keyOf(row), Math.max(latest.get(keyOf(row)) ?? row.year, row.year))
   const prices = new Map<string, Decimal[]>()
-  for (const row of rows) if (row.year === latest.get(keyOf(row))) prices.set(row.styleId, [...(prices.get(row.styleId) ?? []), new Dec(row.unitPrice.toString())])
+  for (const row of rows) if (row.year === latest.get(keyOf(row))) prices.set(row.styleId, [...(prices.get(row.styleId) ?? []), new Dec(countingPrice({ unitPrice: row.unitPrice.toString(), state: row.state, standingPrice: row.standingPrice?.toString() ?? null }).unitPrice)])
   for (const [styleId, list] of prices) {
     const sorted = [...list].sort((a, b) => a.comparedTo(b))
     out.set(styleId, { low: listPriceText(sorted[0]!.toString()), high: listPriceText(sorted.at(-1)!.toString()) })

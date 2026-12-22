@@ -108,7 +108,6 @@ function ReadyRecord({ invoice, model, actions, thread, depth }: { invoice: Invo
   const noTaxOffice = depth?.taxOffice === 'none' || depth?.taxOffice === null
   const step = nextStepOf(invoice, sdi, model.can, checks, noTaxOffice)
   const stepHeld = step.held ? t(step.held.key, step.held.params) : model.busy ? t('held.busy') : null
-  const payHref = `${model.prefix}/finance/payments?new=1&invoice=${invoice.id}`
   const day = (value: string | null) => (value ? formatDate(dayInstant(value), { locale }) : '—')
 
   /** A draft goes with one press that waits on the server; the others ask first. */
@@ -123,7 +122,7 @@ function ReadyRecord({ invoice, model, actions, thread, depth }: { invoice: Invo
       if (target?.closest('[role="dialog"], .fw-rcf-dock') || model.dialog) return
       if ((event.metaKey || event.ctrlKey) && event.key === 'Enter' && !typing && step.kind && !stepHeld) {
         event.preventDefault()
-        if (step.kind === 'recordPayment') window.location.assign(payHref)
+        if (step.kind === 'recordPayment') depth?.money?.()
         else goStep()
       }
     }
@@ -136,15 +135,9 @@ function ReadyRecord({ invoice, model, actions, thread, depth }: { invoice: Invo
   const primaryLabel = step.kind === 'issue' ? desk(invoice.docType === 'TD04' ? 'go.credit' : 'go.send') : step.kind === 'recordPayment' ? desk('late.money') : step.kind ? t(`step.${step.kind}`) : null
   const primary =
     step.kind === 'recordPayment' ? (
-      stepHeld ? (
-        <Button size="sm" variant="primary" heldReason={stepHeld}>
-          {primaryLabel}
-        </Button>
-      ) : (
-        <Button size="sm" variant="primary" asChild aria-keyshortcuts="Meta+Enter Control+Enter">
-          <Link href={payHref}>{primaryLabel}</Link>
-        </Button>
-      )
+      <Button size="sm" variant="primary" heldReason={stepHeld} onClick={() => depth?.money?.()} aria-keyshortcuts="Meta+Enter Control+Enter">
+        {primaryLabel}
+      </Button>
     ) : step.kind === 'issue' && depth?.send?.undo ? (
       // It is on its way: the main is the way back.
       <Button size="sm" variant="primary" disabled={depth.send.busy} onClick={depth.send.undo}>

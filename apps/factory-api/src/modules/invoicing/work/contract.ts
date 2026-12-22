@@ -80,6 +80,8 @@ export const numbersContract = defineContract({
       cameIn: output({ month: z.string(), sums: z.array(sum), payments: z.number().int() }).nullable(),
       /** Supplier invoices due by Sunday, the late ones too (payables.view and the cost right). */
       toPay: output({ by: businessDate(), sums: z.array(output({ currency: z.string(), amount: money.cost(z.number().int()) })), invoices: z.number().int() }).nullable(),
+      /** How many wait behind each tab of Money: money without a place, lines of the bank, supplier invoices. Null: not for this reader. */
+      waiting: output({ cameIn: z.number().int().nullable(), bank: z.number().int().nullable(), toPay: z.number().int().nullable() }),
     }),
   },
 })

@@ -1,0 +1,57 @@
+/* "Money came in". DS tokens only. */
+.fw-mci-foot {
+  flex: 1;
+  min-width: 12rem;
+}
+
+.fw-mci-who,
+.fw-mci-placehead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nds-space-8);
+  min-width: 0;
+}
+
+.fw-mci-who {
+  min-height: 32px;
+}
+
+.fw-mci-found,
+.fw-mci-list {
+  display: grid;
+  gap: var(--nds-space-6);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fw-mci-found {
+  max-height: 14rem;
+  overflow: auto;
+}
+
+.fw-mci-pick {
+  width: 100%;
+  justify-content: flex-start;
+}
+
+.fw-mci-places {
+  display: grid;
+  gap: var(--nds-space-8);
+}
+
+.fw-mci-list li {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-10);
+  padding: var(--nds-space-10) var(--nds-space-12);
+  border: 1px solid var(--nds-border);
+  border-radius: var(--nds-radius-md);
+}
+
+.fw-mci-what {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}

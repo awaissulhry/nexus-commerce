@@ -1,0 +1,83 @@
+import { createElement } from 'react'
+import { defineDesignScreen } from '../../../../../lib/design/design-screen'
+import { WithMessages } from '../../../../../record-panels/i18n'
+import { STEP_UP_CLOSED } from '../../../_shared/hooks'
+import { COMPANY, inShell, PREFIX, TODAY, uid } from '../../../_demo/fixtures'
+import type { InvoiceMatch, SupplierInvoice } from '../../../payables/api'
+import { PAGE_TOP } from '../../came-in/demo/fixtures'
+import type { PaidRow, ToPay, ToPayRow } from '../api'
+import { sumsOf } from '../model'
+import { ToPayPanel } from '../view/ToPayPanel'
+import { ToPayView, type ToPayModel } from '../view/ToPayView'
+
+/** What we must pay. Every name, number and amount is made up. */
+const base = (n: number, supplier: string, number: string, what: string, order: string | null, amount: number, dueDate: string | null) => ({ id: uid('6161', n), companyId: COMPANY, supplier: { id: uid('6262', n), name: supplier }, number, issueDate: '2026-10-02', what, orders: order ? [{ kind: 'PURCHASE' as const, id: uid('6363', n), number: order }] : [], amount, currency: 'EUR', dueDate, version: 2 })
+const account = { id: uid('6464', 1), masked: 'IT** **** **** 0001', holder: 'Demo Leather S.p.A.' }
+export const ROWS: ToPayRow[] = [
+  { ...base(1, 'Demo Leather S.p.A.', '2231', 'Kangaroo leather', 'PO-0018', 41000, '2026-10-30'), state: 'RIGHT', part: 'WEEK', difference: null, yes: { id: uid('6565', 1), name: 'Otto Verdi' }, mine: false, account, inList: null },
+  { ...base(2, 'Demo Express S.r.l.', '88-120', '4 parcels in October', null, 23000, '2026-10-26'), state: 'RIGHT', part: 'WEEK', difference: null, yes: { id: uid('6565', 1), name: 'Otto Verdi' }, mine: false, account: null, inList: { id: uid('6666', 1), weekStart: '2026-10-26' } },
+  { ...base(3, 'Demo Zips S.n.c.', '771', 'Zips, 40 cm', 'PO-0021', 9600, '2026-11-02'), state: 'DIFFERENT', part: 'LOOK', difference: 1200, yes: null, mine: false, account, inList: null },
+  { ...base(4, 'Demo Print', '19', 'Labels', null, 14000, '2026-10-20'), state: 'SAY_YES', part: 'LOOK', difference: null, yes: null, mine: false, account, inList: null },
+  { ...base(5, 'Demo Machines GmbH', 'R-501', 'A sewing machine', null, 1450000, '2026-11-20'), state: 'SECOND_YES', part: 'LOOK', difference: null, yes: { id: uid('6565', 2), name: 'Fiona Conti' }, mine: true, account, inList: null },
+  { ...base(6, 'Demo Leather S.p.A.', '2240', 'Cowhide', 'PO-0022', 143400, '2026-11-20'), state: 'RIGHT', part: 'LATER', difference: null, yes: null, mine: false, account, inList: null },
+]
+const PAID: PaidRow[] = [{ ...base(7, 'Demo Thread', '3300', 'Thread', 'PO-0011', 4200, '2026-10-12'), paidOn: '2026-10-12', words: 'CRO-0000-ESEMPIO-51' }]
+const LIST: ToPay = { rows: ROWS, paid: PAID, credits: 1, weekEnds: '2026-11-01', nextDue: '2026-11-20', more: false, readAt: '2026-10-29T10:00:00.000Z' }
+const CAN = { view: true, manage: true, accept: true, approve: true, pay: true, cost: true, upload: true, purchasing: true, account: true, closeMonth: true }
+const match = (over: Partial<InvoiceMatch>): InvoiceMatch => ({ id: uid('6767', 1), invoiceLineId: uid('6868', 1), lineSeq: 1, purchaseOrderLineId: uid('6969', 1), subcontractOrderId: null, order: null, receipt: null, unit: 'PCS', orderedQuantity: '10', orderedUnitPrice: '8.40', receivedQuantity: '10', invoicedQuantity: '10', invoicedUnitPrice: '9.60', differenceAmount: 1200, quantityTolerancePct: '0', priceTolerancePct: '0', withinTolerance: false, verdict: 'DIFFERENCE', words: { en: '', it: '' }, stale: false, accepted: null, version: 1, ...over })
+const detail = (row: ToPayRow, over: Partial<SupplierInvoice> = {}): SupplierInvoice =>
+  ({
+    id: row.id,
+    supplier: { id: row.supplier.id, code: 'S-01', name: row.supplier.name, country: 'IT' },
+    number: row.number,
+    currency: 'EUR',
+    dueDate: row.dueDate,
+    status: 'RECEIVED',
+    version: 2,
+    lines: [{ id: uid('6868', 1), seq: 1, kind: 'GOODS', description: row.what ?? '', itemCode: null, quantity: '10', uom: 'PCS', unitPrice: '9.60', discountPct: null, netAmount: 9600, vatRatePct: '22', vatNature: null, siteId: null, purchaseOrderLine: { id: uid('6969', 1), orderId: uid('6363', 3), orderNumber: 'PO-0021', seq: 1, item: { code: 'Z-40', name: 'Zip' }, quantity: '10', uom: 'PCS' }, subcontractOrder: null, version: 1 }],
+    matches: [match({})],
+    files: { xml: null, pdf: null },
+    registeredBy: null,
+    approval: { approvedAt: null, approvedBy: null, note: null, ready: false, problems: [{ code: 'DIFFERENCES', message: '' }] },
+    dispute: null,
+    ...over,
+  }) as unknown as SupplierInvoice
+
+interface Case {
+  readonly model: Partial<ToPayModel>
+  readonly panel?: { readonly row: number; readonly detail: Partial<SupplierInvoice> | null; readonly can?: Partial<typeof CAN>; readonly problem?: boolean }
+}
+const modelOf = (over: Partial<ToPayModel>): ToPayModel => {
+  const model = { prefix: PREFIX, can: CAN, today: TODAY, list: { value: LIST, problem: null }, pick: null, ticked: new Set<string>(), day: TODAY, words: '', lock: { asked: false, reason: '' }, busy: null, refused: null, sums: null, back: null, stepUp: STEP_UP_CLOSED, ...over }
+  return { ...model, sums: sumsOf(ROWS.filter((row) => model.ticked.has(row.id))) }
+}
+function ToPayDesign({ model: item }: { model: Case }) {
+  const row = item.panel ? ROWS[item.panel.row]! : null
+  const side = item.panel && row
+    ? createElement(WithMessages, { namespaces: ['finance-money', 'finance', 'finance-payables'], children: createElement(ToPayPanel, { prefix: PREFIX, can: { ...CAN, ...item.panel.can }, row, detail: { value: item.panel.detail ? detail(row, item.panel.detail) : null, problem: null }, problem: item.panel.problem ? [{ key: 'problem.write.moved' }] : null, busy: null, me: null }) })
+    : null
+  return inShell('/finance/payables', createElement(ToPayView, { model: modelOf({ ...item.model, pick: row?.id ?? null }), top: PAGE_TOP('pay'), side }))
+}
+const two = new Set([ROWS[0]!.id, ROWS[1]!.id])
+
+export const designScreen = defineDesignScreen<Case>({
+  screen: 'SCR-153B',
+  title: 'What we must pay: this week, look at it first, later; pay several with one press',
+  view: ToPayDesign,
+  cases: [
+    { id: 'list', label: 'Finance · What waits', model: { model: {} } },
+    { id: 'picked', label: 'Finance · Two picked: copy the bank data, I paid these 2', model: { model: { ticked: two } } },
+    { id: 'lock', label: 'Finance · The month is closed: why it goes in anyway', model: { model: { ticked: two, lock: { asked: true, reason: '' } } } },
+    { id: 'refused', label: 'Finance · One of them did not go, with why', model: { model: { refused: [{ number: '771', supplier: 'Demo Zips S.n.c.', code: 'NOT_APPROVED' }] } } },
+    { id: 'look', label: 'Finance · A difference beside its order', model: { model: {}, panel: { row: 2, detail: {} } } },
+    { id: 'yes', label: 'Finance · Say yes', model: { model: {}, panel: { row: 3, detail: { matches: [match({ invoicedUnitPrice: '8.40', differenceAmount: 0, withinTolerance: true, verdict: 'WITHIN' })], approval: { approvedAt: null, approvedBy: null, note: null, ready: true, problems: [] } } } } },
+    { id: 'mine', label: 'Finance · You typed it in: somebody else says yes', model: { model: {}, panel: { row: 3, detail: { approval: { approvedAt: null, approvedBy: null, note: null, ready: false, problems: [{ code: 'OWN_INVOICE', message: '' }] } } } } },
+    { id: 'reading', label: 'Finance · The invoice is read', model: { model: {}, panel: { row: 3, detail: null } } },
+    { id: 'moved', label: 'Finance · It changed meanwhile', model: { model: {}, panel: { row: 2, detail: {}, problem: true } } },
+    { id: 'empty', label: 'Finance · Nothing to pay this week', model: { model: { list: { value: { ...LIST, rows: ROWS.slice(5), credits: 0 }, problem: null } } } },
+    { id: 'back', label: 'Finance · A wrong "paid" taken back', model: { model: { back: { row: PAID[0]!, lock: false } } } },
+    { id: 'no-price', label: 'A person without the cost right: no amount', model: { model: { can: { ...CAN, cost: false, pay: false, approve: false, accept: false, account: false }, list: { value: { ...LIST, rows: ROWS.map(({ amount: _amount, difference: _difference, ...row }) => row), paid: PAID.map(({ amount: _amount, ...row }) => row) }, problem: null } } } },
+    { id: 'reading-list', label: 'The list is read', model: { model: { list: { value: null, problem: null } } } },
+    { id: 'no-right', label: 'A person who may not see them', model: { model: { can: { ...CAN, view: false } } } },
+  ],
+})
