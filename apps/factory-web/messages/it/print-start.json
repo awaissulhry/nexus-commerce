@@ -85,6 +85,16 @@
       "SAME_SIZE_TWICE": "Le righe {lines} hanno lo stesso colore e la stessa taglia {size} di {style}: un ordine di lavoro ha una sola cella per colore e taglia. Crea prima un ordine di lavoro per una di loro: Crea ordini di lavoro… nel menu della riga.",
       "MAKING_SITE_INACTIVE": "La sede di produzione di {style} non è uno stabilimento attivo: scegline prima un'altra in Crea ordini di lavoro…",
       "REVISION_OBSOLETE": "Le righe d'ordine di {style} sono fatte sulla revisione {revision}, che è obsoleta: chi gestisce i prodotti decide su quale revisione farle."
+    },
+    "onlyTeam": {
+      "goes": "Questo ordine non ha ancora una squadra: va a {team}.",
+      "why": "È l'unica squadra qui. Il suo capo squadra distribuisce i cesti.",
+      "leave": "Lascialo senza squadra",
+      "left": "L'ordine resta senza squadra.",
+      "give": "Assegnalo a {team}",
+      "given": "L'ordine è andato a {team}.",
+      "takenOff": "Ora l'ordine non ha una squadra.",
+      "other": "L'ordine ora ha un'altra squadra: cambiala nell'ordine."
     }
   },
   "held": {

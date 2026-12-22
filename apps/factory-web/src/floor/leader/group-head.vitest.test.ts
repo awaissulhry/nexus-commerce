@@ -116,3 +116,22 @@ describe('the team rows (look G6)', () => {
     expect(html).toContain(PICTURE.src)
   })
 })
+
+describe('an order no team has', () => {
+  const loose = { ...TEAM.orders[0]!, salesOrderId: 'so-105', number: 'SEED-SO-0105', subject: 'Gloves', noTeam: true, baskets: [{ ...TEAM.orders[0]!.baskets[0]!, bundleId: 'bnd-B-0500', code: 'B-0500', flags: { first: true, late: false, problem: false } }] }
+  const both: BasketTeam = { ...TEAM, orders: [loose, TEAM.orders[0]!] }
+
+  it("stands under the team's own orders and is no load of the team, also when its basket is first", () => {
+    expect(groupsOf(both, null).map((group) => group.order.salesOrderId)).toEqual(['so-104', 'so-105'])
+    expect(teamBasketsOf(both)).toBe(2)
+    expect(loadOf(both)).toEqual({ orders: 1, baskets: 1 })
+  })
+
+  it('says "No team yet" on its head and is given out like every order', () => {
+    const drawn = { ...model(), team: both, groups: groupsOf(both, null).map((group) => ({ group, late: groupLate(group), rows: group.rows.map((row) => rowLookOf(row, 'en', null)) })) }
+    const html = renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['floor', 'floor-basket', 'floor-board', 'floor-lineview']) }, createElement(LeaderHomeView, { model: drawn, onAction: () => undefined })))
+    expect(html.match(/No team yet/g)).toHaveLength(1)
+    expect(html.indexOf('No team yet')).toBeGreaterThan(html.indexOf('SEED-SO-0104'))
+    expect(html.match(/Give the order…/g)).toHaveLength(2)
+  })
+})

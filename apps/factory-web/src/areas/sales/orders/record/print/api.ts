@@ -67,6 +67,8 @@ export const previewSchema = z.object({
   printedAgain: z.array(z.object({ at: z.string(), by: z.string().nullable(), reason: z.enum(['LOST', 'DAMAGED', 'SMALL_CHANGE', 'ONE_MORE_COPY']), note: z.string().nullable(), pages: z.number(), cards: z.number() })).default([]),
   /** owb-ss-lm2a: what the sample basket card prints: the customer's CODE, never the name; the due day. */
   card: z.object({ customerCode: z.string(), dueDate: z.string().nullable() }).nullable().default(null),
+  /** The team the order goes to at the press (it has none, and its site has only this one); null: nothing is given by itself. */
+  onlyTeam: z.object({ id: z.string(), name: z.string() }).nullable().optional(),
 })
 export type PrintPreview = z.infer<typeof previewSchema>
 
@@ -81,6 +83,8 @@ export interface StartBody {
   readonly materialReason?: string
   /** owr-ov-b1 (the override kit): the preview's `overrideCodes` with the same reason; absent when there are none. */
   readonly override?: { readonly reason: string; readonly codes: readonly string[] }
+  /** Not to the preview's `onlyTeam`: the order stays without a team. */
+  readonly noTeam?: true
 }
 
 export const startedSchema = z.object({ printId: z.string(), orderId: z.string(), workOrders: z.array(z.object({ id: z.string(), number: z.string() })), baskets: z.number(), version: z.number() })

@@ -550,6 +550,8 @@ const teamOrderSchema = z.object({
   subject: z.string().nullable().optional(),
   number: z.string().nullable().optional(),
   due: z.string().nullable().optional(),
+  /** No team has this order: every team leader of the site lists it and may give its baskets (an older server: absent). */
+  noTeam: z.boolean().optional(),
 })
 export type TeamOrder = z.infer<typeof teamOrderSchema>
 

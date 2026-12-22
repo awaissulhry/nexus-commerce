@@ -16,6 +16,7 @@ import { workerNames, type Reader } from '../scans/store'
 import { scanSubjectFor } from '../settings/subject'
 import { FLOOR_LEAD, orderPictures, rowOf } from './board'
 import { basketFacts, ofTeamOrders, onlyTeamBaskets } from './board-store'
+import { NO_TEAM_ON_THE_FLOOR } from '../order-teams/no-team'
 // owr-s5-19 step 8: the phone's department and the "design changed" notes, as the worker's home reads them (./home.ts).
 import { departmentLooks, designNotesOf, designWordsOf, hereOfDevice } from './store'
 import { openWorkOfWorkers } from '../terminal/timing'
@@ -38,9 +39,10 @@ import { voicesOf } from './handover-voice-read'
  *
  *   team        the leader's team: the signed-in worker → their employee → their live TeamMember row as the team's lead at the
  *               site (as floornotes/asks.ts reads a worker's team)
- *   baskets     the bundles of the orders the team has an open OrderTeam row of (a row naming baskets: those only); before
- *               the office gives the team an order (S3 fills OrderTeam), an honest-empty answer with a sentence
- *   numbers     Working · Given · Waiting · Late · Problem of the TEAM's baskets (factory-domain production/baskets/board teamTiles;
+ *   baskets     the bundles of the orders the team has an open OrderTeam row of (a row naming baskets: those only), then those of the
+ *               site's orders NO team has (`noTeam`; ../order-teams/no-team.ts NO_TEAM_ON_THE_FLOOR): nobody else hands them out, so
+ *               the leader sees and gives them; neither: an honest-empty answer with a sentence, and still the team's people
+ *   numbers     Working · Given · Waiting · Late · Problem of the baskets listed (factory-domain production/baskets/board teamTiles;
  *               never one person's count)
  *   forYou      the open problems and asks on the team's baskets and the line's newest handover note; owr-s5-14: only the asks the
  *               team leader answers (askTo TEAM_LEADER), each call's line with its call (code, state, minutes, who asked where the site
@@ -142,14 +144,18 @@ export async function teamHome(caller: CommandCaller) {
     const ask = openAsk ? { kind: openAsk.kind, at: toUtcIso(openAsk.at) } : null
 
     const rows = await db.orderTeam.findMany({ where: { teamId: team.id, endedAt: null }, select: { salesOrderId: true, bundleIds: true } })
-    if (rows.length === 0) return { team: teamLook, empty: NO_TEAM_ORDERS, numbers: zero, ...nothing, ...shown, ask, handover, forYou: handover ? [{ kind: 'HANDOVER' as const, bundleId: null, code: null, words: handover.text ?? handover.shiftLabel, at: handover.writtenAt, picture: null, call: null }] : [] }
 
     // owr-s5-2 step 5b: read in the system view, so a molded part's profile mark counts.
-    const { facts: reached, more } = await basketFacts(db, { AND: [{ siteId: context.siteId }, ofTeamOrders(rows)] }, now, { profiles: true })
+    const { facts: reached, more: moreOwn } = await basketFacts(db, { AND: [{ siteId: context.siteId }, ofTeamOrders(rows)] }, now, { profiles: true })
     // owr-s5-43 step 2 (look F2 (1); NEED TO KNOW; P/floor.js:30 myScope): "My team" holds the team's OWN baskets only — a basket another
     // team's row names (a split) leaves it, though this team's row of the whole order reached it. The numbers, For you, Who has what and
     // Done today are counted from these.
-    const facts = await onlyTeamBaskets(db, team.id, rows, reached)
+    const own = await onlyTeamBaskets(db, team.id, rows, reached)
+    // The baskets of the site's orders no team has: nobody else hands them out.
+    const nobodys = await basketFacts(db, { siteId: context.siteId, workOrderSize: { salesOrderLine: { is: { order: { is: NO_TEAM_ON_THE_FLOOR } } } } }, now, { profiles: true })
+    const noTeamOrders = new Set(nobodys.facts.map((fact) => fact.salesOrderId))
+    const facts = [...own, ...nobodys.facts]
+    const more = moreOwn || nobodys.more
     const pictures = await orderPictures(caller, db, facts.flatMap((fact) => (fact.salesOrderId ? [{ salesOrderId: fact.salesOrderId, siteId: fact.siteId }] : [])), 'floor')
     // S5 N25 (G1): who each basket was given to today.
     const givenTo = givenRowsOf(await givesToday(db, context.siteId, today), facts.map((fact) => ({ bundleId: fact.bundleId, workOrderId: fact.workOrderId, operationId: fact.ready ? null : fact.operationId })))
@@ -178,6 +184,7 @@ export async function teamHome(caller: CommandCaller) {
       subject: salesOrderId ? (heads.get(salesOrderId)?.subject ?? null) : null,
       number: salesOrderId ? (heads.get(salesOrderId)?.number ?? null) : null,
       due: salesOrderId ? (heads.get(salesOrderId)?.due ?? null) : null,
+      noTeam: noTeamOrders.has(salesOrderId),
     }))
 
     // For you: the open problems and asks on the team's baskets (the leader's), and the line's newest handover note.

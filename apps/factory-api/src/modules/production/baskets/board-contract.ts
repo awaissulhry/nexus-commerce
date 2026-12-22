@@ -208,6 +208,8 @@ export const teamContract = defineContract({
           subject: z.string().nullable(),
           number: z.string().nullable(),
           due: businessDate().nullable(),
+          /** No team has this order: every team leader of the site lists it and may give its baskets. */
+          noTeam: z.boolean(),
         }),
       ),
       /**
