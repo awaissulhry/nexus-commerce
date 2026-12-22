@@ -612,15 +612,35 @@ describe('a call for help is never refused, never waits behind another person\'s
     await cancel('phone', lost.call.id)
   })
 
-  it('a SAFETY call saved with no network goes when anybody is signed in, as the call of who pressed', async () => {
+  it('a SAFETY call saved with no network goes when anybody is signed in: as the call of who pressed only if they were signed in there then', async () => {
     const own = await send('leadAtSew', safetyTypeId)
-    const event = { clientEventId: clientId(), seq: 1, kind: 'andon.call.send', occurredAt: new Date(Date.now() - 60_000).toISOString(), workerId: A.operator, payload: { typeId: safetyTypeId } }
-    const answer = await ok('leadAtSew', 'POST', '/floor/sync', { events: [event] })
-    expect(answer.events[0]).toMatchObject({ status: 'accepted', result: { type: 'HelpCall' } })
-    const id = answer.events[0].result.id as string
-    expect(id).not.toBe(own.call.id)
-    expect(await kept(id)).toMatchObject({ workerId: A.operator, stationId: A.sew1 })
-    await cancel('operator', id)
+    const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000)
+    const session = newId()
+    await admin(
+      `INSERT INTO "FloorSession" (id, "tenantId", "siteId", "deviceId", "workerId", "tokenHash", "startedAt", "lastSeenAt", "idleExpiresAt", "endsAt", "endedAt", "endReason")
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8, $9, $8, 'SIGNED_OUT')`,
+      [session, A.tenant, A.siteA1, A.sewTablet, A.operator, `made-up-${session}`, minutesAgo(120), minutesAgo(60), minutesAgo(-300)],
+    )
+    const saved = async (occurredAt: Date, sentAt?: Date) => {
+      const event = { clientEventId: clientId(), seq: 1, kind: 'andon.call.send', occurredAt: occurredAt.toISOString(), workerId: A.operator, payload: { typeId: safetyTypeId } }
+      const answer = await ok('leadAtSew', 'POST', '/floor/sync', { ...(sentAt ? { sentAt: sentAt.toISOString() } : {}), events: [event] })
+      expect(answer.events[0]).toMatchObject({ status: 'accepted', result: { type: 'HelpCall' } })
+      return answer.events[0].result.id as string
+    }
+    // They were signed in 90 minutes ago: their call, not the one of who is signed in now; the audit says who sent it for whom.
+    const theirs = await saved(minutesAgo(90))
+    expect(theirs).not.toBe(own.call.id)
+    expect(await kept(theirs)).toMatchObject({ workerId: A.operator, stationId: A.sew1 })
+    expect((await admin<Json>(`SELECT "actorId", after FROM "AuditLog" WHERE "recordType" = 'HelpCall' AND "recordId" = $1 ORDER BY at LIMIT 1`, [theirs]))[0]).toMatchObject({ actorId: A.lead, after: { workerId: A.operator, savedByAnother: true } })
+    await cancel('operator', theirs)
+    // The device's clock is three hours behind: the same moment, by the server's clock.
+    const slow = await saved(minutesAgo(90 + 180), minutesAgo(180))
+    expect(await kept(slow)).toMatchObject({ workerId: A.operator })
+    await cancel('operator', slow)
+    // A name the device cannot show a sign-in for: the call goes out and names nobody.
+    const claimed = await saved(minutesAgo(20))
+    expect(await kept(claimed)).toMatchObject({ workerId: null, stationId: A.sew1, perPerson: true })
+    await cancel('leadAtSew', claimed)
     await cancel('leadAtSew', own.call.id)
   })
 

@@ -168,6 +168,25 @@ export async function sessionPlaceOf(db: Reader, context: { readonly deviceId: s
   return { departmentId: session.departmentId ?? null, stationId: session.stationId ?? null, phone }
 }
 
+/** How far a tablet's clock may be off, and a tap before its sign-in was kept, and the sign-in still counts. */
+const SIGN_IN_SLACK_MS = 5 * 60_000
+
+/** Was this person signed in on this device at that moment? The name on a call saved with no network is only what the device says. */
+export async function wasSignedIn(db: Reader, who: { readonly siteId: string; readonly deviceId: string; readonly workerId: string; readonly at: Date }): Promise<boolean> {
+  const session = await db.floorSession.findFirst({
+    where: {
+      siteId: who.siteId,
+      deviceId: who.deviceId,
+      workerId: who.workerId,
+      startedAt: { lte: new Date(who.at.getTime() + SIGN_IN_SLACK_MS) },
+      endsAt: { gte: new Date(who.at.getTime() - SIGN_IN_SLACK_MS) },
+      OR: [{ endedAt: null }, { endedAt: { gte: new Date(who.at.getTime() - SIGN_IN_SLACK_MS) } }],
+    },
+    select: { id: true },
+  })
+  return session !== null
+}
+
 /** The place a call of this device goes to: `session.stationId ?? the device's station` (fixed tablets unchanged). */
 export async function callPlaceOf(db: Reader, context: { readonly deviceId: string; readonly actorId: string }): Promise<CallPlace> {
   const device = await devicePlaceOf(db, context.deviceId)

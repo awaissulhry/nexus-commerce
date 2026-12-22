@@ -15,7 +15,7 @@ import type { SendBody } from './contract'
 import { endWaitingInCommand, startWaitingInCommand } from './waiting'
 import { isPressersCall, ownOpenCall, shownAsOwn } from './own'
 import { routedStationOf } from './routed-station' // owr-s5-ov-c1 (C51)
-import { callByClientEvent, callPlaceOf, callRecord, lockCall, openCallOf, placeLocalesOf, readCall, readType, siteOf, stationOf, typesOfSite, typeViews, type CallRow, type Reader, type SiteRow, type StationRow, type TypeRow } from './store'
+import { callByClientEvent, callPlaceOf, callRecord, lockCall, openCallOf, placeLocalesOf, readCall, readType, siteOf, stationOf, typesOfSite, typeViews, wasSignedIn, type CallRow, type Reader, type SiteRow, type StationRow, type TypeRow } from './store'
 // owb-fl3 (S5 server B; settle 2): a phone's call goes to its department pick's station; its words when there is none.
 // owr-s5-15: the locked basket's one-tap ask (ASK_ACCESS): it names its basket and its asker; only the team leader answers it.
 import { ACCESS_REFUSALS, isAccessAskCode, isFloorAskCode, noStationRefusal } from '@nexus/factory-domain/production/baskets/signals'
@@ -136,6 +136,17 @@ export async function stationState(caller: CommandCaller) {
   })
 }
 
+/** A call kept on the device while there was no network: who pressed it, as the device says, and when (null: it does not say). */
+export interface SavedCall {
+  readonly workerId: string
+  readonly at: Date | null
+}
+
+async function savedPresser(caller: CommandCaller, context: FloorContext, { workerId, at }: SavedCall): Promise<string | null> {
+  if (at === null) return null
+  return (await caller.withClient((db) => wasSignedIn(db, { siteId: context.siteId, deviceId: context.deviceId, workerId, at }))) ? workerId : null
+}
+
 /** The open call a second tap shows (./own.ts; about a basket: the station's of the type and basket): the answer is that call (thrown out of the command, which writes nothing). */
 class AlreadyOpen extends Error {
   constructor(readonly call: CallRow) {
@@ -146,13 +157,16 @@ class AlreadyOpen extends Error {
 // owr-s5-1: exported — the floor chat's @ sends its ask through raiseCallInCommand and settles the same race.
 export const isOpenCallClash = (error: unknown): boolean => {
   const found = error as { code?: unknown; message?: unknown; meta?: unknown } | null
-  return found?.code === 'P2002' || found?.code === '23505' || /HelpCall_one_open_per_station_type/.test(String(found?.message ?? '')) || /HelpCall_one_open_per_station_type/.test(JSON.stringify(found?.meta ?? null))
+  return found?.code === 'P2002' || found?.code === '23505' || /HelpCall_one_open_per_/.test(String(found?.message ?? '')) || /HelpCall_one_open_per_/.test(JSON.stringify(found?.meta ?? null))
 }
 
 /** POST /production/calls/station: one tap sends the call (or answers the station's open call of the type). */
-export async function sendCall(caller: CommandCaller, body: SendBody, key?: string, /** Who pressed, when another person is signed in now (a call kept on the tablet with no network): it is that person's. */ sentBy?: string | undefined) {
+export async function sendCall(caller: CommandCaller, body: SendBody, key?: string, saved?: SavedCall | undefined) {
   const context = floorOf(caller)
-  const pressedBy = sentBy ?? context.actorId
+  // A call kept on the device, pressed by somebody who is not signed in now: it is theirs when they really were signed in here at that
+  // moment; else it goes out all the same and names nobody.
+  const another = saved !== undefined && saved.workerId !== context.actorId
+  const pressedBy = saved === undefined || !another ? context.actorId : await savedPresser(caller, context, saved)
   const now = new Date()
   const answer = async (row: CallRow, existing: boolean, replayed: boolean) => ({ call: await caller.withClient((db) => callRecord(db, row, context, now)), existing, replayed })
 
@@ -160,7 +174,9 @@ export async function sendCall(caller: CommandCaller, body: SendBody, key?: stri
   const before = await caller.withClient((db) => callByClientEvent(db, context.deviceId, body.clientEventId))
   if (before) return answer(before, false, true)
 
-  const place = await placeOf(caller, context)
+  const here = await placeOf(caller, context)
+  // The department picked on the device is of who is signed in now: another person's call has only the device's own station.
+  const place = another ? { ...here, stationId: here.deviceStationId, lineId: here.stationId === here.deviceStationId ? here.lineId : null, departmentId: null } : here
   // owr-s5-ov-c1 (BLOCKS.md C51, BUG): a sender with no station (a phone with no department pick, a department with no station, a tablet
   // at no station) is no longer refused: the call goes to the site's team leaders (./routed-station.ts routedStationOf). Only a site with
   // nothing to route to keeps today's words (owb-fl3: the phone's own).
@@ -189,7 +205,7 @@ export async function sendCall(caller: CommandCaller, body: SendBody, key?: stri
   if (body.askTo && !isFloorAskCode(type.code) && !(access && body.askTo === 'TEAM_LEADER')) throw bodyIssue('askTo', 'Only an ask of the Ask window names whom it goes to.')
   // A second tap shows the open call, even of a type switched off since it was sent. owr-s5-2 step 5a: of the same basket (or of no
   // basket, for a call about none).
-  const nameOnCall = await caller.withClient((db) => namedWorker(db, context.siteId, pressedBy))
+  const nameOnCall = pressedBy === null ? null : await caller.withClient((db) => namedWorker(db, context.siteId, pressedBy))
   const presser = { siteId: context.siteId, type, deviceId: context.deviceId, workerId: nameOnCall?.workerId ?? null, stationId: standsAt }
   const openNow = () => caller.withClient((db) => (basketId === null || isPerPersonCode(type.code) ? ownOpenCall(db, presser) : openCallOf(db, station.id, type.id, basketId)))
   const open = await openNow()
@@ -224,7 +240,7 @@ export async function sendCall(caller: CommandCaller, body: SendBody, key?: stri
         // owr-ov-c5 (C52): the reason for another station, on every audit row of the act.
         await passChecks(tools, otherStation, body.override)
         // owr-s5-1: the writing itself is raiseCallInCommand (the floor chat's @ sends its ask the same way, in its own command).
-        const id = await raiseCallInCommand(tools, { context, pressedBy, site: place.site, station, ...(standsAt ? {} : { elsewhere: { place: known } }), type, deviceStationId: place.deviceStationId, body, occurredAt, ...(elsewhere ? { sentFromStationId: place.stationId } : {}) })
+        const id = await raiseCallInCommand(tools, { context, ...(another ? { pressedBy } : {}), site: place.site, station, ...(standsAt ? {} : { elsewhere: { place: known } }), type, deviceStationId: place.deviceStationId, body, occurredAt, ...(elsewhere ? { sentFromStationId: place.stationId } : {}) })
         return { call: await callRecord(tools.tx, (await readCall(tools.tx, id))!, context, tools.now), existing: false }
       },
     )
@@ -271,8 +287,8 @@ async function tellPlace(caller: CommandCaller, call: CallRow, place: string): P
 export interface RaiseInput {
   /** The device that sends it (the floor's face of the answer; its client event id once per device). */
   readonly context: FloorContext
-  /** Who pressed, when not the person signed in now. */
-  readonly pressedBy?: string | undefined
+  /** Who pressed, when not the person signed in now; null: not known, the call names nobody. Absent: the person signed in now. */
+  readonly pressedBy?: string | null | undefined
   readonly site: SiteRow
   /** The station the call hangs on. */
   readonly station: StationRow
@@ -296,8 +312,8 @@ export interface RaiseInput {
 export async function raiseCallInCommand(tools: CommandTools, input: RaiseInput): Promise<string> {
   const { tx } = tools
   const { context, site, station, type, body, occurredAt } = input
-  const pressedBy = input.pressedBy ?? context.actorId
-  const named = await namedWorker(tx, station.siteId, pressedBy)
+  const pressedBy = input.pressedBy === undefined ? context.actorId : input.pressedBy
+  const named = pressedBy === null ? null : await namedWorker(tx, station.siteId, pressedBy)
   // owr-s5-2 step 5a (D5): the open call of the same station, type and BASKET; about none (or SAFETY) the presser's own (./own.ts).
   const clash = body.bundleId && !isPerPersonCode(type.code)
     ? await openCallOf(tx, station.id, type.id, body.bundleId)
@@ -342,7 +358,7 @@ export async function raiseCallInCommand(tools: CommandTools, input: RaiseInput)
     recordType: 'HelpCall',
     recordId: id,
     ...scope,
-    after: { typeId: type.id, code: type.code, stationId: station.id, lineId: station.lineId, workerId: named?.workerId ?? null, workOrderId: body.workOrderId ?? null, bundleId: body.bundleId ?? null, note: body.note ?? null, ...(input.elsewhere ? { standsElsewhere: true, place: input.elsewhere.place } : {}), reasonCode: body.reasonCode ?? null, requestedQuantity: body.requestedQuantity ?? null, askTo, sentAt: toUtcIso(sentAt), deviceId: context.deviceId, ...(input.sentFromStationId !== undefined ? { sentFromStationId: input.sentFromStationId } : {}) },
+    after: { typeId: type.id, code: type.code, stationId: station.id, lineId: station.lineId, workerId: named?.workerId ?? null, workOrderId: body.workOrderId ?? null, bundleId: body.bundleId ?? null, note: body.note ?? null, ...(input.elsewhere ? { standsElsewhere: true, place: input.elsewhere.place } : {}), ...(input.pressedBy === undefined ? {} : { savedByAnother: true }), reasonCode: body.reasonCode ?? null, requestedQuantity: body.requestedQuantity ?? null, askTo, sentAt: toUtcIso(sentAt), deviceId: context.deviceId, ...(input.sentFromStationId !== undefined ? { sentFromStationId: input.sentFromStationId } : {}) },
   })
   tools.emit({
     type: 'help_call.raised',

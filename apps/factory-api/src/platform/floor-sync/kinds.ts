@@ -1,9 +1,11 @@
 import { z } from 'zod'
 import { DomainError } from '@nexus/factory-domain/core/errors'
 import { id } from '@nexus/factory-domain/core/contracts'
+import { parseInstant } from '@nexus/factory-domain/core/time'
 import type { FloorSyncKind } from '@nexus/factory-domain/floor-sync/kinds'
 import { badEventRefusal, errorRefusal, moduleRefusal, type ModuleRefusal, type SyncRefusal } from '@nexus/factory-domain/floor-sync/rules'
 import type { CommandCaller } from '../../core/command'
+import { serverClock } from '../../core/time'
 import { BundleRefusedError, makeBundles } from '../../modules/production/bundles/bundles'
 import { makeBundlesContract } from '../../modules/production/bundles/contract'
 import { CutRefusedError, logCut } from '../../modules/production/cutting/cut'
@@ -309,13 +311,20 @@ async function applyOffStandard(caller: CommandCaller, event: QueuedEvent, key: 
   return { status: result.replayed ? 'duplicate' : 'accepted', result: { type: 'OffStandardEntry', id: result.block.id } }
 }
 
+/** When it happened by the server's clock: the device's time, put right by how far its clock is off at the send. Null: the event has no time. */
+function pressedAt(occurredAt: string | undefined, sentAt: string | undefined): Date | null {
+  const at = occurredAt ? parseInstant(occurredAt) : null
+  const sent = sentAt ? parseInstant(sentAt) : null
+  return at && sent ? new Date(at.getTime() + serverClock.now().getTime() - sent.getTime()) : at
+}
+
 /** B-W2b-35: a queued call or a step of one, through the calls' own commands (the key: `<device>.<client event id>`). */
-async function applyCall(caller: CommandCaller, event: QueuedEvent, key: string): Promise<Applied> {
+async function applyCall(caller: CommandCaller, event: QueuedEvent, key: string, sentAt: string | undefined): Promise<Applied> {
   const occurredAt = event.occurredAt ? { occurredAt: event.occurredAt } : {}
   if (event.kind === 'andon.call.send') {
     const body = parsed(sendContract.body, { ...event.payload, clientEventId: event.clientEventId, ...occurredAt })
     if (!body.ok) return refusedBy(body.refusal)
-    const result = await sendCall(caller, body.value, key, event.workerId)
+    const result = await sendCall(caller, body.value, key, event.workerId ? { workerId: event.workerId, at: pressedAt(event.occurredAt, sentAt) } : undefined)
     return { status: result.replayed || result.existing ? 'duplicate' : 'accepted', result: { type: 'HelpCall', id: result.call.id } }
   }
   const body = parsed(queuedAnswerBody, { ...event.payload, ...occurredAt })
@@ -612,7 +621,7 @@ export async function applyQueued(caller: CommandCaller, event: QueuedEvent, con
         return await applyOffStandard(caller, event, context.key)
       case 'andon.call.send':
       case 'andon.call.answer':
-        return await applyCall(caller, event, context.key)
+        return await applyCall(caller, event, context.key, context.sentAt)
       case 'people.clock.record':
         return await applyClock(caller, event, context.key, context.sentAt)
       case 'production.scan.start':
