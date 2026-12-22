@@ -929,6 +929,7 @@ function OfficeDraftContainer() {
         person,
         confirm,
         confirmLines: confirm ? confirmOrder.lines : null,
+        confirmAhead: confirmOrder.ahead,
         styleWin: styleWin ? { ...styleWin, held: styleHeld(styleWin.draft) } : null,
         done,
         band, // owb-of5

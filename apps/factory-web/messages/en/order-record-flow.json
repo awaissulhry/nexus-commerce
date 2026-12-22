@@ -1050,5 +1050,23 @@
       "OFFICE": "You, on this order"
     },
     "noList": "No list of materials yet: nobody can say what is short"
+  },
+  "ahead": {
+    "confirm_one": "One thing stops the Confirm",
+    "confirm_other": "{count} things stop the Confirm",
+    "print_one": "You can confirm. One thing stops the Print later",
+    "print_other": "You can confirm. {count} things stop the Print later",
+    "held": "Solve what stands above first.",
+    "INVOICE_ADDRESS": "{label} has no invoice address",
+    "CERTIFICATE": "{label} has no valid certificate",
+    "who": {
+      "INVOICE_ADDRESS": "Sales or Finance adds it on the customer’s page.",
+      "CERTIFICATE": "Compliance adds it on the product’s page. A certificate takes days: tell them now.",
+      "OTHER": "Change it here, or on the lines."
+    },
+    "open": {
+      "INVOICE_ADDRESS": "Open the customer",
+      "CERTIFICATE": "Open the product"
+    }
   }
 }

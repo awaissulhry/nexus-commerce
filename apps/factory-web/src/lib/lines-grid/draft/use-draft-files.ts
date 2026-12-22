@@ -49,8 +49,9 @@ export interface DraftFiles {
 export function useDraftFiles(input: DraftFilesInput): DraftFiles {
   const { api, route, request, held, routes, onTakeOut, again, failure } = input
   const rows = useMemo(() => {
+    // A file of the whole order stands alone: the Files tab shows its picture.
     const byLine = new Map<string, GridFile[]>()
-    for (const file of request ? gridFilesOf(request) : []) if (file.lineId) byLine.set(file.lineId, [...(byLine.get(file.lineId) ?? []), file])
+    for (const file of request ? gridFilesOf(request) : []) byLine.set(file.lineId ?? file.id, [...(byLine.get(file.lineId ?? file.id) ?? []), file])
     return [...byLine.values()].map((files) => cellFilesOf({ files, removedFiles: [] }, false))
   }, [request])
   const reads = useCellFiles(api, rows, route)

@@ -22,7 +22,10 @@
     "downloadAll_one": "Scarica tutti ({count})",
     "downloadAll_other": "Scarica tutti ({count})",
     "done": "Fatto",
-    "sheets": "Le schede misure sono dati personali: in fabbrica le aprono solo le persone che gestiscono le misure."
+    "sheets": "Le schede misure sono dati personali: in fabbrica le aprono solo le persone che gestiscono le misure.",
+    "design": "Il disegno",
+    "designHint": "Come è il capo: un’immagine, un mockup, un logo.",
+    "measures": "Le misure"
   },
   "file": {
     "view": "Vedi",

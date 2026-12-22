@@ -361,11 +361,11 @@ function Lines(host: PortalLinesHost): ReactElement {
   const [uploads, setUploads] = useState<readonly FileUpload[]>([])
   const filesAsk = asks?.asks.find((ask) => ask.id === filesFor) ?? null
   const addsFiles = (ask: PortalLineAsk | null): boolean => ask !== null && ask.status === 'ASKED' && may.ask && writes
-  const addFiles = (ask: PortalLineAsk, picked: readonly File[]) => {
+  const addFiles = (ask: PortalLineAsk, picked: readonly File[], measures = false) => {
     for (const file of picked) {
       const key = newIdempotencyKey()
       setUploads((before) => [...before, { key, name: file.name, state: 'uploading' }])
-      addAskFile(api, orderId, ask.id, ask.madeToMeasure ? 'SHEET' : 'REFERENCE', file)
+      addAskFile(api, orderId, ask.id, measures ? 'SHEET' : 'REFERENCE', file)
         .then(() => setUploads((before) => before.filter((upload) => upload.key !== key)))
         .catch((error: unknown) => setUploads((before) => before.map((upload) => (upload.key === key ? { ...upload, state: 'failed', failure: uploadFailureOf(error, { network: fc('file.failed'), store: fc('file.failed'), refused: fc('file.failed') }) } : upload))))
         .finally(() => void loadAsks())
@@ -525,7 +525,7 @@ function Lines(host: PortalLinesHost): ReactElement {
           }}
           addHeld={stopped}
           filesInOrder={filesAsk.filesCount}
-          {...(filesAsk.madeToMeasure ? { note: fc('window.sheets') } : {})}
+          {...(filesAsk.madeToMeasure && addsFiles(filesAsk) ? { onMeasures: (picked: File[]) => addFiles(filesAsk, picked, true) } : {})}
           onClose={() => {
             setFilesFor(null)
             setUploads([])

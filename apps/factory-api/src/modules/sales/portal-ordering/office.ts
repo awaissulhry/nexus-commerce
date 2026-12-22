@@ -1240,8 +1240,20 @@ export async function lookAtConfirmIn(tools: CommandTools, requestId: string, ve
   if (current.status !== 'DRAFT' && current.status !== 'SENT') throw new InvalidStateError(decisionProblem(current.status as RequestStatus) ?? 'This request is no longer open.')
   await dropEmptyRowsInCommand(tools, current, tools.context.audience === 'office' ? tools.context.actorId : '', filledByMap(sent))
   const { body, warnings, checks } = await madeConfirmBodyIn(tools, current, sent)
-  await confirmHold(tools.tx, current, body)
-  return { current, warnings, ...(await confirmChecksOf(tools, current, body, checks)) }
+  // What its lines still lack is said beside everything else that can be known already, not before it.
+  const held = await confirmHold(tools.tx, current, body).then(() => null, heldWords)
+  const met = await confirmChecksOf(tools, current, body, checks).catch((error: unknown) => {
+    // A line without its product cannot be planned: its own words above say so.
+    if (held === null) throw error
+    heldWords(error)
+    return { checks, sizeQuestions: [], problems: [] }
+  })
+  return { current, warnings, held, ...met }
+}
+/** A stop in words (anything else is thrown on). */
+function heldWords(error: unknown): string {
+  if (error instanceof DomainError && !(error instanceof ForbiddenError) && !(error instanceof NotFoundError)) return error.message
+  throw error
 }
 
 /**

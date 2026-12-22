@@ -51,6 +51,8 @@ import { WaitsButton } from '../../../../../lib/order-waits/view/WaitsButton'
 import { WaitsWindow } from '../../../../../lib/order-waits/view/WaitsWindow'
 import { BandPeople, BandPicture, BandTags, useBackWords } from '../../record/band/view/BandParts'
 import { RequestPeople } from './RequestPeople' // owr-s2-4 step 5 (O14)
+import type { Ahead } from '../look-api'
+import { cellFilesOf, gridFilesOf } from '../../../../../lib/lines-grid/draft/model'
 import { DraftFilesTab } from './DraftFilesTab'
 import type { RecordTab } from '../../model' // owr-s2-4 (C-O7)
 import { bandTagsOf } from '../../record/band/model'
@@ -104,6 +106,8 @@ export interface OfficeDraftModel {
   confirm: ConfirmState | null
   /** Session 2 PR 4: the Confirm window's lines as it asks them; null: the window is closed. */
   confirmLines: ConfirmOrderLines | null
+  /** What stands in the way of the Confirm and of the Print after it, all of it. */
+  confirmAhead?: readonly Ahead[]
   styleWin: { draft: StyleDraftDraft; scales: { status: 'loading' } | { status: 'ready'; value: readonly ScaleOption[] } | { status: 'error'; problem: string }; busy: boolean; failed: string | null; held: string | null } | null
   done: ConfirmAnswer['made'] | null
   mayStyles: boolean
@@ -374,6 +378,12 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
   const isDraft = record.request.status === 'DRAFT'
   const allFiles = [...(record.request.files?.logos ?? []), ...(record.request.files?.references ?? []), ...(record.request.files?.sheets ?? [])]
   const ownFiles = isDraft ? allFiles.filter((file) => file.lineId === null) : []
+  /** "Line 2", or nothing for a file of the whole order. */
+  const whereOf = (fileId: string): string | null => {
+    const lineId = allFiles.find((file) => file.id === fileId)?.lineId ?? null
+    const seq = lineId === null ? undefined : [...record.request.lines, ...(record.request.customLines ?? [])].find((line) => line.id === lineId)?.seq
+    return seq === undefined ? null : t('row.label', { seq })
+  }
   // owr-s1-r5-3 (P office.js:62 officeNext): the designer's ONE main act while the design is with them or a change is asked — the send.
   const designerSends = !!model.design?.designer && designerSendsOf({ viewOwn: true }, { state: model.design.state, may: model.design.send !== null })
   const body = model.picture ? (
@@ -391,10 +401,15 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
       {tab === 'lines' ? (
         page
       ) : tab !== 'overview' ? (
-        <DraftFilesTab
-          files={allFiles.filter((file) => file.originalName !== null && !ownFiles.includes(file)).map((file) => ({ id: file.id, name: file.originalName! }))}
-          own={isDraft ? { count: ownFiles.length, box: <OwnFiles model={model} record={record} files={ownFiles} actions={actions?.files} /> } : null}
-        />
+        <>
+          <DraftFilesTab
+            files={(model.grid.files?.each?.withPictures ?? ((files) => [...files]))(cellFilesOf({ files: gridFilesOf(record.request).filter((file) => !ownFiles.some((own) => own.id === file.id)), removedFiles: [] }, false)).map((file) => ({ ...file, where: whereOf(file.id) }))}
+            {...(model.grid.files?.each ? { door: model.grid.files.each.door } : {})}
+            own={isDraft ? { count: ownFiles.length, box: <OwnFiles model={model} record={record} files={ownFiles} actions={actions?.files} /> } : null}
+          />
+          {/* The band's Confirm opens here too. */}
+          <Windows model={model} actions={actions} record={record} />
+        </>
       ) : (
         <>
           {textOrder ? <Banner tone="info" title={f('text.notice')} action={openSheet /* owr-s1-f4b (row 17) */} /> : null}
@@ -548,7 +563,7 @@ function Windows({ model, actions, record }: { model: OfficeDraftModel; actions?
         />
       ) : null}
       {/* owb-of5 step 4: THE Confirm window (the same one the sheet and Incoming open through ConfirmOrderWindow). */}
-      {model.confirm && model.confirmLines ? <ConfirmOrderWindowView model={{ record, confirm: model.confirm, lines: model.confirmLines, styles: model.styles?.map((style) => ({ id: style.id, code: style.code, name: style.name, own: style.ownLabel })) ?? null, writeHeld: model.writeHeld, today: model.today, picture: model.picture ? { read: model.picture.read } : null /* owr-s2-4 step 5 (O13) */, customer: model.customer?.name ?? null /* owr-s2-30 (M-2) */ }} actions={actions?.confirm} /> : null}
+      {model.confirm && model.confirmLines ? <ConfirmOrderWindowView model={{ record, confirm: model.confirm, lines: model.confirmLines, ahead: model.confirmAhead ?? [], prefix: model.prefix, styles: model.styles?.map((style) => ({ id: style.id, code: style.code, name: style.name, own: style.ownLabel })) ?? null, writeHeld: model.writeHeld, today: model.today, picture: model.picture ? { read: model.picture.read } : null /* owr-s2-4 step 5 (O13) */, customer: model.customer?.name ?? null /* owr-s2-30 (M-2) */ }} actions={actions?.confirm} /> : null}
       {model.styleWin ? (
         <StyleDraftDialog
           model={{

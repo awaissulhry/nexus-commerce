@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { businessDate, defineContract, id, input, output, overrideField } from '@nexus/factory-domain/core/contracts'
 import { takeBackDoorOut } from '@nexus/factory-domain/core/take-back'
 import { acceptContract } from '../portal-ordering/contract'
+import { AHEAD_CODES } from './ahead'
 
 /**
  * The Confirm of a customer's order, and its way back. The body of the look is the Confirm's own body; no money anywhere: the price is only
@@ -30,6 +31,8 @@ const look = output({
   notes: z.array(note),
   /** A line still lacks something the window asks in its own fields (a product, a colour, its pieces): in words. */
   held: z.string().nullable(),
+  /** Every stop at once, and what would stop the Print after the Confirm, each with the record where it is solved (./ahead). */
+  ahead: z.array(output({ code: z.enum(AHEAD_CODES), stops: z.enum(['CONFIRM', 'PRINT']), words: z.string(), on: output({ type: z.enum(['Party', 'Style']), id: id(), label: z.string() }).nullable() })),
 })
 
 export const lookContract = defineContract({ params: acceptContract.params, body: acceptContract.body, response: { 200: look } })

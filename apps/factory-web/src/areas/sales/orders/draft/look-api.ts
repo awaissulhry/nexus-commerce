@@ -14,7 +14,10 @@ const lookSchema = z.object({
   questions: z.array(z.object({ code: z.string(), words: z.string(), answer: z.enum(['TICK', 'WORDS', 'STOP']) })),
   notes: z.array(z.object({ code: z.enum(['PRICE_LATER']), who: z.array(z.string()) })),
   held: z.string().nullable(),
+  /** Every stop at once, and what would stop the Print later, each with the record where it is solved. */
+  ahead: z.array(z.object({ code: z.enum(['HELD', 'INVOICE_ADDRESS', 'OTHER', 'CERTIFICATE']), stops: z.enum(['CONFIRM', 'PRINT']), words: z.string(), on: z.object({ type: z.enum(['Party', 'Style']), id: z.string(), label: z.string() }).nullable() })),
 })
+export type Ahead = ConfirmLook['ahead'][number]
 export type ConfirmLook = z.infer<typeof lookSchema>
 export type SizeAsked = ConfirmLook['sizes'][number]
 export type Question = ConfirmLook['questions'][number]

@@ -1050,5 +1050,23 @@
       "OFFICE": "Tu, su questo ordine"
     },
     "noList": "Manca la lista dei materiali: nessuno può dire cosa manca"
+  },
+  "ahead": {
+    "confirm_one": "Una cosa ferma la conferma",
+    "confirm_other": "{count} cose fermano la conferma",
+    "print_one": "Puoi confermare. Una cosa ferma la stampa più tardi",
+    "print_other": "Puoi confermare. {count} cose fermano la stampa più tardi",
+    "held": "Risolvi prima ciò che sta sopra.",
+    "INVOICE_ADDRESS": "{label} non ha un indirizzo di fatturazione",
+    "CERTIFICATE": "{label} non ha un certificato valido",
+    "who": {
+      "INVOICE_ADDRESS": "Vendite o Amministrazione lo aggiunge nella pagina del cliente.",
+      "CERTIFICATE": "Conformità lo aggiunge nella pagina del prodotto. Un certificato richiede giorni: avvisali ora.",
+      "OTHER": "Cambialo qui, o nelle righe."
+    },
+    "open": {
+      "INVOICE_ADDRESS": "Apri il cliente",
+      "CERTIFICATE": "Apri il prodotto"
+    }
   }
 }

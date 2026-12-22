@@ -61,3 +61,19 @@
 .fw-fw-file {
   display: none;
 }
+
+/* The two places of a made-to-measure line: side by side, one under the other on a phone. */
+.fw-fw-places {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: var(--nds-space-12);
+}
+.fw-fw-places > div {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  gap: var(--nds-space-4);
+  min-width: 0;
+}
+.fw-fw-places > .fw-fw-rules {
+  grid-column: 1 / -1;
+}

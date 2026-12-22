@@ -19,6 +19,8 @@ import type { ReadPictures } from '../../../../../lib/record-picture/cache'
 // two days stood one under the other and its open details had a bullet dot.
 import '../../../../../lib/order-draft/order-draft.css'
 import './office-draft.css'
+import type { Ahead } from '../look-api'
+import { AheadList } from './AheadList'
 import { ConfirmDays, ConfirmQuestions } from './ConfirmQuestions'
 
 export interface ConfirmWindowModel {
@@ -39,6 +41,9 @@ export interface ConfirmWindowModel {
   readonly customer?: string | null
   /** The reader may make quotes of this customer (absent: as before, the server says no). */
   readonly mayQuote?: boolean
+  /** What stands in the way, all of it; `prefix` for its links. */
+  readonly ahead?: readonly Ahead[]
+  readonly prefix?: string
 }
 
 /**
@@ -73,7 +78,7 @@ export function ConfirmOrderWindowView({ model, actions }: { model: ConfirmWindo
     (held ? (held.seq === 0 ? t('cf.noRows') : f('cr.held', { line: t('row.label', { seq: held.seq }), need: held.needs.map((need) => f(`cr.need.${need}`)).join(', ') })) : null) ??
     (confirm.look === null || confirm.reading ? f('cr.reading') : null) ??
     (open > 0 ? f('cf.toAnswer', { count: open }) : null) ??
-    confirm.look?.held ??
+    ((model.ahead ?? []).some((entry) => entry.stops === 'CONFIRM') ? f('ahead.held') : confirm.look?.held) ??
     null
   return (
     <WindowShell
@@ -109,6 +114,7 @@ export function ConfirmOrderWindowView({ model, actions }: { model: ConfirmWindo
             ) : null}
           </Banner>
         ) : null}
+        <AheadList ahead={model.ahead ?? []} prefix={model.prefix ?? ''} />
         {/* The promised day, beside the day the customer wants: the customer sees it; a past or empty day is refused in words. */}
         <ConfirmDays promise={confirm.promise} noDate={confirm.noDate} wanted={wanted} usual={confirm.look?.usualDay ?? null} problem={promiseSaid ? f(promiseSaid) : null} today={model.today} onPromise={actions?.onPromise} onNoDate={actions?.onNoDate} />
         {textOrder?.text ? <p className="fw-od-cftext">{textOrder.text}</p> : null}
@@ -122,7 +128,7 @@ export function ConfirmOrderWindowView({ model, actions }: { model: ConfirmWindo
         {lines.ready && held === null ? (
           <ConfirmQuestions model={{ look: confirm.look, sizes: confirm.sizes, questions, answers: confirm.answers, customer: model.customer ?? null, stillOpen: stillOpen.map((entry) => `${entry.label}${entry.what ? `: ${entry.what}` : ''}`) }} actions={{ onPick: actions?.onPick, onTick: actions?.onTick, onWords: actions?.onWords, onNumber: actions?.onNumber }} />
         ) : null}
-        {confirm.look?.held && held === null ? <Banner tone="warning" title={confirm.look.held} /> : null}
+        {confirm.look?.held && held === null && !(model.ahead ?? []).some((entry) => entry.stops === 'CONFIRM') ? <Banner tone="warning" title={confirm.look.held} /> : null}
       </div>
     </WindowShell>
   )

@@ -7,6 +7,7 @@ import { command, StaleVersionError, type CommandCaller } from '../../../core/co
 import { officePeopleWho } from '../../../platform/auth/who-may'
 import { serverClock } from '../../../core/time'
 import { NAMES_MAX, setsPrices } from '../order-price/read'
+import { confirmStops, printStops, type Ahead } from './ahead'
 import { assertMay } from '../orders/access'
 import { PRICE_TO_FOLLOW } from '../orders/pricing'
 import { usualDayFor } from '../orders/usual-day'
@@ -19,6 +20,7 @@ class LookAnswer extends Error {
     readonly checks: readonly CheckResult[],
     readonly sizes: readonly SizeQuestion[],
     readonly held: string | null,
+    readonly ahead: readonly Ahead[] = [],
   ) {
     super('A look at the Confirm, rolled back.')
   }
@@ -51,6 +53,7 @@ export async function lookAtConfirm(caller: CommandCaller, requestId: string, bo
     questions,
     notes: priceLater ? [{ code: 'PRICE_LATER' as const, who: (await officePeopleWho(client, context.tenantId, setsPrices(scope), now)).slice(0, NAMES_MAX).map((person) => person.name) }] : [],
     held: met.held,
+    ahead: [...met.ahead],
   }))
 }
 
@@ -58,8 +61,9 @@ async function meetConfirm(caller: CommandCaller, requestId: string, body: SentA
   try {
     await command(caller, { name: 'portalOrdering.confirmLook', input: { requestId, ...body } }, async (tools) => {
       const met = await lookAtConfirmIn(tools, requestId, body.version, body)
-      // A problem that is no question of the kit (no invoice address, a price that does not read): said as it is.
-      throw new LookAnswer(met.checks, met.sizeQuestions, met.problems[0]?.message ?? null)
+      // Every stop at once, and what would stop the Print after it: nobody comes back for the next one.
+      const stops = await confirmStops(tools.tx, met.current, met.held, met.problems)
+      throw new LookAnswer(met.checks, met.sizeQuestions, stops[0]?.words ?? null, [...stops, ...(await printStops(tools.tx, met.current, tools.now))])
     })
   } catch (error) {
     if (error instanceof LookAnswer) return error

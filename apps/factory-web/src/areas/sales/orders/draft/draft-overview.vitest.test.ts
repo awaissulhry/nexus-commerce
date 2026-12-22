@@ -55,7 +55,9 @@ describe('owb-of-lm14: the page — tabs on the real page only; every write on L
     expect(view).toContain('const body = model.picture ? (')
     // Three tabs before the Confirm: the order, its lines, its files. An old address of a later tab opens the Overview.
     expect(view).toContain("export const BEFORE_CONFIRM_TABS: readonly RecordTab[] = ['overview', 'lines', 'files']")
-    expect(view).toContain("{tab === 'lines' ? (\n        page\n      ) : tab !== 'overview' ? (\n        <DraftFilesTab\n")
+    expect(view).toContain("{tab === 'lines' ? (\n        page\n      ) : tab !== 'overview' ? (\n        <>\n          <DraftFilesTab\n")
+    // The band's Confirm opens its window on every tab (Lines draws its own in `page`).
+    expect(view.split('<Windows model={model} actions={actions} record={record} />').length - 1).toBeGreaterThanOrEqual(3)
     expect(view).toContain("(shownTabs as readonly string[]).includes(asked) ? (asked as RecordTab) : 'overview'")
     expect(view).toContain('<Windows model={model} actions={actions} record={record} />')
     expect(view).toContain('{body}')

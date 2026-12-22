@@ -9,7 +9,7 @@ import { answered, answersBody, NO_ANSWERS, openCount, PO_NUMBER, questionSaid, 
 
 const size: SizeAsked = { lineId: 'line-1', seq: 1, words: 'large boy', sizes: ['48', '50'] }
 const ask = (code: string, answer: Question['answer'], words = 'Line 1: made-up words.'): Question => ({ code, answer, words })
-const look = (over: Partial<ConfirmLook> = {}): ConfirmLook => ({ usualDay: null, sizes: [], questions: [], notes: [], held: null, ...over })
+const look = (over: Partial<ConfirmLook> = {}): ConfirmLook => ({ usualDay: null, sizes: [], questions: [], notes: [], held: null, ahead: [], ...over })
 
 describe('the questions of the Confirm window', () => {
   it('a size in words stays open until somebody picks one; the pick goes with the order, never a guess', () => {

@@ -6,6 +6,7 @@ import { Button, Skeleton } from '@nexus/ui/primitives'
 import { isApiError } from '../../../../lib/api/errors'
 import { Modal } from '../../../../lib/i18n/ds-parts'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
+import { companyPrefix } from '../../../../lib/session/session'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { todayIn } from '../../../../lib/order-draft/model'
 import type { DraftRecord } from '../../../../lib/order-draft/schema'
@@ -155,7 +156,7 @@ function ConfirmOrderContainer({ onClose, requestId, onConfirmed, onUndone }: Co
   }
   return (
     <ConfirmOrderWindowView
-      model={{ record, confirm: confirm.state, lines: confirm.lines, styles, writeHeld: session.permissions.includes('orders.manage') ? null : t('save.readonly'), today, picture: { read: pictures } /* owr-s2-4 step 5 (O13): the ONE batch read */, customer /* owr-s2-30 (M-2) */, mayQuote: session.permissions.includes('quotes.manage') }}
+      model={{ record, confirm: confirm.state, lines: confirm.lines, styles, writeHeld: session.permissions.includes('orders.manage') ? null : t('save.readonly'), today, picture: { read: pictures } /* owr-s2-4 step 5 (O13): the ONE batch read */, customer /* owr-s2-30 (M-2) */, mayQuote: session.permissions.includes('quotes.manage'), ahead: confirm.ahead, prefix: companyPrefix(session.company?.code ?? '') }}
       actions={{ ...confirm.actions, onClose: leave }}
     />
   )

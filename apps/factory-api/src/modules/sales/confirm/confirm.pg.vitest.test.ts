@@ -193,6 +193,37 @@ describe('the look at a Confirm', () => {
   })
 })
 
+describe('everything that stands in the way is said at once', () => {
+  const lookNow = async (draft: { id: string; version: number }) => ok('sales', 'POST', `${requestUrl(draft.id)}/confirm/look`, { version: draft.version, as: 'ORDER' })
+  it('a line without its pieces, no invoice address and a product without its certificate: three stops in one look, each with its record', async () => {
+    const draft = await draftWith({ kind: 'DESCRIBED', description: 'Made-up something', styleId: G.style, colourwayId: G.black })
+    expect((await lookNow(draft)).ahead.map((stop: Json) => stop.code)).toEqual(['HELD'])
+    const [was] = await admin<{ ppe: string }>(`SELECT "ppeCategory"::text AS ppe FROM "Style" WHERE id = $1`, [G.style])
+    const covers = await admin<{ id: string }>(`SELECT id FROM "CertificateCoverage" WHERE "styleId" = $1 AND status = 'ACTIVE'`, [G.style])
+    const addresses = await admin<{ id: string }>(`SELECT id FROM "PartyAddress" WHERE "partyId" = $1 AND "isDefaultBillTo"`, [A.customer])
+    await force(`UPDATE "Style" SET "ppeCategory" = 'CATEGORY_II' WHERE id = $1`, [G.style])
+    await force(`UPDATE "CertificateCoverage" SET status = 'ARCHIVED' WHERE "styleId" = $1 AND status = 'ACTIVE'`, [G.style])
+    await force(`UPDATE "PartyAddress" SET "isDefaultBillTo" = false WHERE "partyId" = $1`, [A.customer])
+    try {
+      const look = await lookNow(draft)
+      expect(look.ahead).toMatchObject([
+        { code: 'HELD', stops: 'CONFIRM', on: null },
+        { code: 'INVOICE_ADDRESS', stops: 'CONFIRM', on: { type: 'Party', id: A.customer } },
+        { code: 'CERTIFICATE', stops: 'PRINT', on: { type: 'Style', id: G.style } },
+      ])
+      // An order whose lines are whole meets the address in words too, and the certificate stops nothing now.
+      const whole = await lookNow(await draftWith(jackets([{ size: '50', quantity: 1 }])))
+      expect(whole.ahead.map((stop: Json) => [stop.code, stop.stops])).toEqual([['INVOICE_ADDRESS', 'CONFIRM'], ['CERTIFICATE', 'PRINT']])
+      expect(whole.held).toBe(whole.ahead[0].words)
+      expect(JSON.stringify(look.ahead) + JSON.stringify(whole.ahead)).not.toMatch(/amount|unitPrice/i)
+    } finally {
+      await force(`UPDATE "Style" SET "ppeCategory" = $2::text::"PpeCategory" WHERE id = $1`, [G.style, was!.ppe])
+      for (const { id } of covers) await force(`UPDATE "CertificateCoverage" SET status = 'ACTIVE' WHERE id = $1`, [id])
+      for (const { id } of addresses) await force(`UPDATE "PartyAddress" SET "isDefaultBillTo" = true WHERE id = $1`, [id])
+    }
+  })
+})
+
 describe('the Confirm never guesses a size', () => {
   it('a reason passes nothing; the size picked does, and the customer’s words stay on the line', async () => {
     const draft = await draftWith(jackets([{ size: 'M', quantity: 2 }]))
