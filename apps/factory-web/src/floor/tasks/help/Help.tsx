@@ -118,7 +118,7 @@ export function FloorHelp() {
     void read().then((value) => {
       const now = current.current
       if (now.kind !== 'queued' || now.clientEventId !== shown.clientEventId) return
-      const call = callOfPress(value?.open ?? [], view.item.result, shown.typeId)
+      const call = callOfPress(value?.open ?? [], view.item?.result ?? null, shown.typeId)
       if (call) setStep({ kind: 'call', callId: call.id })
     })
   }, [queueSnapshot, read])
