@@ -110,6 +110,7 @@ import { packageHandlers } from '../../../modules/shipping/packages/handlers'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { ladderHandlers } from '../../../modules/receivables/ladder'
 import { pressHandlers } from '../../../modules/invoicing/presses/go'
+import { packageHandlers } from '../../../modules/shipping/packages/handlers'
 import { alertsRecheckHandler } from '../../../platform/alerts/engine'
 import { notificationsHandler } from '../../../platform/notifications/fan-out'
 import type { EventHandler } from '../../../platform/outbox/dispatch'
@@ -216,6 +217,8 @@ const W2A_LISTS: ReadonlyArray<readonly [string, readonly string[]]> = [
   // B-OP-030: a typed tracking number's office line on the order's thread.
   // B-CW-040: + the office line of each order that went on a shipment, came off it or whose shipment was cancelled.
   ['W2B_OP30_HANDLERS', ['trackingNotesHandler', 'shipmentOrderNotesHandler']],
+  // A customer's packages: a released piece joins, a shipment that left or was cancelled is followed.
+  ['PACKAGE_HANDLERS', ['packageHandlers']],
 ]
 
 /** The search indexers the worker loads from the registry folder (background.ts SEARCH_INDEXERS). */
@@ -235,8 +238,9 @@ export function everyHandler(indexers: readonly SearchIndexer[]): readonly Event
 export function assertEveryHandler(): void {
   assertWorkerHandlers()
   const source = readFileSync(BACKGROUND, 'utf8')
-  const lists = [...source.matchAll(/^const (W2[AB]_\w+_HANDLERS): readonly EventHandler\[\] = (.+)$/gm)].map((match) => [match[1], [...match[2]!.matchAll(/(\w+)\(/g)].map((call) => call[1])] as const)
-  expect(lists).toEqual(W2A_LISTS.map(([name, factories]) => [name, [...factories]]))
+  const lists = [...source.matchAll(/^const ([A-Z0-9_]+_HANDLERS): readonly EventHandler\[\] = (.+)$/gm)].map((match) => [match[1], [...match[2]!.matchAll(/(\w+)\(/g)].map((call) => call[1])] as const)
+  // By name: where a list is declared says nothing. The order they are started in is held below.
+  expect(Object.fromEntries(lists)).toEqual(Object.fromEntries(W2A_LISTS))
   const started = /startEventWorkers\(\{ kit, handlers: \[([^\]]*)\]/.exec(source)?.[1] ?? ''
   expect([...started.matchAll(/\.\.\.(\w+)/g)].map((match) => match[1])).toEqual(['HANDLERS', ...W2A_LISTS.map(([name]) => name), 'PACKAGE_HANDLERS'])
 }

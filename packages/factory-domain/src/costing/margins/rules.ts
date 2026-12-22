@@ -161,6 +161,15 @@ export function estimateNowOf(plan: Parts, actual: Parts, done: boolean): Parts 
   return { material: Math.max(plan.material, actual.material), labour: Math.max(plan.labour, actual.labour), subcontract: Math.max(plan.subcontract, actual.subcontract), overhead: Math.max(plan.overhead, actual.overhead), adjustment: Math.max(plan.adjustment, actual.adjustment) }
 }
 
+/**
+ * What a work order costs as it stands now, or null: not known. A finished one on which no cost was ever posted is not known, which is not
+ * the same as nothing; an open one without a plan neither. A cancelled one with no cost did cost nothing.
+ */
+export function costNowOf(workOrder: { readonly done: boolean; readonly cancelled: boolean; readonly entries: number }, plan: Parts | null, actual: Parts): Parts | null {
+  if (workOrder.done) return workOrder.entries === 0 && !workOrder.cancelled ? null : actual
+  return plan === null ? null : estimateNowOf(plan, actual, false)
+}
+
 /** Margin % of the value, four places (null without a value or a cost), the order record's rule. */
 export function marginPctOf(value: number, cost: number | null): string | null {
   if (cost === null || value === 0) return null

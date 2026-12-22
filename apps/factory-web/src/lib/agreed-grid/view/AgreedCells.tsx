@@ -9,7 +9,7 @@ import type { ICellRendererParams } from '@nexus/ui/grid'
 import type { Translate } from '../../i18n/messages'
 import type { Locale } from '../../i18n/locales'
 import { euroWords, plainAmount } from '../../prices-sheet/decimal-sum'
-import { cellChipsOf, cellKey, mayAccept, materialChoicesOf, mayTakeOut, productChoicesOf, stepWordsOf, type AgreedDoor, type AgreedMay, type Chip, type GridRow } from '../model'
+import { cellChipsOf, cellKey, countsOf, mayAccept, materialChoicesOf, mayTakeOut, productChoicesOf, stepWordsOf, type AgreedDoor, type AgreedMay, type Chip, type GridRow } from '../model'
 import type { AgreedCell, AgreedRef, AgreedRow, AgreedSheet, AgreedStep } from '../schema'
 
 /**
@@ -35,6 +35,7 @@ export interface AgreedContext {
   readonly busy: ReadonlySet<string>
   readonly onPrice: (row: AgreedRow, cell: AgreedCell, text: string) => Promise<boolean>
   readonly onAccept: (row: AgreedRow, cell: AgreedCell) => void
+  readonly onTakeBack: (row: AgreedRow, cell: AgreedCell) => void
   readonly onYes: (row: AgreedRow, cell: AgreedCell) => void
   readonly onAskOpen: (key: string | null) => void
   readonly onAskSend: (row: AgreedRow, cell: AgreedCell, text: string) => Promise<boolean>
@@ -160,45 +161,55 @@ interface CellProps {
   readonly step: AgreedStep
 }
 
-/** The office: the chips and the tick of an asked price on the left; "€" and the price field on the right (Tab or Enter saves). */
+/** While something waits: which price counts until then, and the office's one act on it. */
+function Counts({ ctx, row, cell }: Omit<CellProps, 'step'>) {
+  const { t, locale } = ctx
+  const counts = countsOf(cell)
+  const office = ctx.door === 'office' && ctx.may.price
+  const yes = office && mayAccept(cell)
+  if (!counts && !yes) return null
+  const held = ctx.busy.has(cellKey(row, cell.stepId)) ? t('busy') : null
+  return (
+    <span className="fw-agr-counts">
+      <span className="fw-agr-muted fw-agr-small">{counts && t(`cell.counts.${counts.until}.${ctx.door}`, { price: euroWords(counts.price, locale) })}</span>
+      {yes && (
+        <Button size="xs" variant="link" title={t('cell.accept', { price: euroWords(cell.ask?.wish, locale) })} heldReason={held} onClick={() => ctx.onAccept(row, cell)}>
+          {t('cell.sayYes', { price: euroWords(cell.ask?.wish, locale) })}
+        </Button>
+      )}
+      {office && !yes && counts?.until === 'yes' && (
+        <Button size="xs" variant="link" heldReason={held} onClick={() => ctx.onTakeBack(row, cell)}>
+          {t('cell.takeBack')}
+        </Button>
+      )}
+    </span>
+  )
+}
+
+/** The office: what is agreed or waits on the left, "€" and the price field on the right (Tab or Enter saves); under them what counts. */
 function OfficeCell({ ctx, row, cell, step }: CellProps) {
   const { t, locale } = ctx
-  const chips = cellChipsOf(cell, 'office')
   const stepWords = stepWordsOf(step)
   const key = cellKey(row, cell.stepId)
+  // An ask waits: the line under it says which price counts, so "agreed" is not said beside it.
+  const chips = cellChipsOf(cell, 'office').filter((chip) => !(chip.id === 'agreed' && cell.ask))
   return (
-    <span className="fw-agr-pcell">
-      <span className="fw-agr-pmeta">
-        {chips.map((chip) => (
-          <AgreedChip key={chip.id} chip={chip} t={t} locale={locale} />
-        ))}
-        {ctx.may.price && mayAccept(cell) && (
-          <Button
-            size="xs"
-            variant="success"
-            className="fw-agr-tick"
-            title={t('cell.accept', { price: euroWords(cell.ask?.wish, locale) })}
-            aria-label={t('cell.accept', { price: euroWords(cell.ask?.wish, locale) })}
-            heldReason={ctx.busy.has(key) ? t('busy') : null}
-            onClick={() => ctx.onAccept(row, cell)}
-          >
-            <Check size={12} aria-hidden />
-          </Button>
-        )}
+    <span className="fw-agr-two">
+      <span className="fw-agr-pcell">
+        <span className="fw-agr-pmeta">
+          {chips.map((chip) => (
+            <AgreedChip key={chip.id} chip={chip} t={t} locale={locale} />
+          ))}
+        </span>
+        <span className="fw-agr-pin">
+          {ctx.may.price ? (
+            <MoneyField value={cell.price} placeholder="—" label={t('cell.priceFor', { step: t(stepWords.key, stepWords.params) })} busy={ctx.busy.has(key)} onCommit={(text) => ctx.onPrice(row, cell, text)} />
+          ) : (
+            <span className={cell.price === null ? 'fw-agr-muted' : 'fw-agr-strong'}>{euroWords(cell.price, locale)}</span>
+          )}
+        </span>
       </span>
-      <span className="fw-agr-pin">
-        {ctx.may.price ? (
-          <MoneyField
-            value={cell.price}
-            placeholder="—"
-            label={t('cell.priceFor', { step: t(stepWords.key, stepWords.params) })}
-            busy={ctx.busy.has(key)}
-            onCommit={(text) => ctx.onPrice(row, cell, text)}
-          />
-        ) : (
-          <span className={cell.price === null ? 'fw-agr-muted' : 'fw-agr-strong'}>{euroWords(cell.price, locale)}</span>
-        )}
-      </span>
+      <Counts ctx={ctx} row={row} cell={cell} />
     </span>
   )
 }
@@ -210,37 +221,40 @@ function PortalCell({ ctx, row, cell }: CellProps) {
   const key = cellKey(row, cell.stepId)
   const asking = ctx.asking === key
   return (
-    <span className="fw-agr-pcell">
-      <span className="fw-agr-pmeta">
-        {chips.map((chip) => (
-          <AgreedChip key={chip.id} chip={chip} t={t} locale={locale} />
-        ))}
-      </span>
-      {asking ? (
-        <WishField ctx={ctx} row={row} cell={cell} busy={ctx.busy.has(key)} />
-      ) : (
-        <span className="fw-agr-pin">
-          {cell.price === null ? (
-            <span className="fw-agr-muted">—</span>
-          ) : (
-            <span className="fw-agr-locked">
-              <Lock size={12} aria-hidden />
-              <b>{euroWords(cell.price, locale)}</b>
-            </span>
-          )}
-          {cell.state === 'OFFER' && ctx.may.yes && (
-            <Button size="xs" variant="primary" heldReason={ctx.busy.has(key) ? t('busy') : null} onClick={() => ctx.onYes(row, cell)}>
-              <Check size={12} aria-hidden />
-              {t('cell.yes')}
-            </Button>
-          )}
-          {ctx.may.ask && (
-            <Button size="xs" variant="ghost" onClick={() => ctx.onAskOpen(key)}>
-              {t('cell.ask')}
-            </Button>
-          )}
+    <span className="fw-agr-two">
+      <span className="fw-agr-pcell">
+        <span className="fw-agr-pmeta">
+          {chips.map((chip) => (
+            <AgreedChip key={chip.id} chip={chip} t={t} locale={locale} />
+          ))}
         </span>
-      )}
+        {asking ? (
+          <WishField ctx={ctx} row={row} cell={cell} busy={ctx.busy.has(key)} />
+        ) : (
+          <span className="fw-agr-pin">
+            {cell.price === null ? (
+              <span className="fw-agr-muted">—</span>
+            ) : (
+              <span className="fw-agr-locked">
+                <Lock size={12} aria-hidden />
+                <b>{euroWords(cell.price, locale)}</b>
+              </span>
+            )}
+            {cell.state === 'OFFER' && ctx.may.yes && (
+              <Button size="xs" variant="primary" heldReason={ctx.busy.has(key) ? t('busy') : null} onClick={() => ctx.onYes(row, cell)}>
+                <Check size={12} aria-hidden />
+                {t('cell.yes')}
+              </Button>
+            )}
+            {ctx.may.ask && (
+              <Button size="xs" variant="ghost" onClick={() => ctx.onAskOpen(key)}>
+                {t('cell.ask')}
+              </Button>
+            )}
+          </span>
+        )}
+      </span>
+      <Counts ctx={ctx} row={row} cell={cell} />
     </span>
   )
 }

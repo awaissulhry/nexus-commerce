@@ -87,14 +87,5 @@ export function withKept(sheet: AgreedSheet, kept: KeptRows): AgreedSheet {
   return { ...sheet, rows: [...sheet.rows, ...missing.map(empty)] }
 }
 
-/** gh-s4 (glitch hunt AP-7): the page head names the year its cards show (each card's pill says its own), not today's year. */
-export function headYear(read: OfficeAgreedRead, shown: readonly AgreedSheet[]): number {
-  const years = new Set(shown.map((sheet) => sheet.year))
-  return years.size === 1 ? [...years][0]! : read.year
-}
-
-/** The ghost button "Prices by customer" (owr-s4-4's page under the same company). */
-export const PRICES_BY_CUSTOMER_PATH = '/finance/prices-by-customer'
-
 /** The live event that says a customer's agreed prices changed (ids only: partyId, year): the page reads again. */
 export const AGREED_EVENT = 'agreed_price.changed'

@@ -10,7 +10,7 @@ import { actualOf, minorParts, standardOfCells } from '@nexus/factory-domain/cos
 import type { MarginsQuery, OrderMarginRowView, OrderMarginView } from '@nexus/factory-domain/costing/margins/contracts'
 import {
   averageMarginPct,
-  estimateNowOf,
+  costNowOf,
   leatherInMix,
   marginPctOf,
   mixOfSnapshot,
@@ -276,7 +276,7 @@ function shareFor(figures: WorkOrderFigures, line: LineRow, mix: ReturnType<type
     : line.costAmount === null
       ? null
       : partsInMix(shareOf(line.costAmount, [pieces, Math.max(0, line.quantity - pieces)])[0]!, mix)
-  const estimate = figures.done ? actual : plan === null ? null : estimateNowOf(plan, actual, false)
+  const estimate = costNowOf({ done: figures.done, cancelled: figures.workOrder.status === 'CANCELLED', entries: figures.entries }, plan, actual)
   return { figures, pieces, estimate, actual }
 }
 

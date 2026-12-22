@@ -28,6 +28,9 @@ export function pricesQueryOf(address: PricesAddress): string {
   return qs ? `?${qs}` : ''
 }
 
+/** The sheet order by order keeps its own address: `?view=orders` before the rest. */
+export const byOrderQuery = (query: string): string => `?view=orders${query === '' ? '' : `&${query.slice(1)}`}`
+
 /** N33: one price state picked in the bar IS its tab, and the other way round. */
 export const PRICES_BAR = addressBar<typeof PRICED_ORDER_FILTERS, PricesAddress>(PRICED_ORDER_FILTERS, { views: { key: 'tab', field: 'price', states: { neq: 'neq', open: 'open', eq: 'eq' }, all: 'all', base: 'all' } })
 

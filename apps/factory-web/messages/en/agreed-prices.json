@@ -66,7 +66,8 @@
     },
     "yesAll_one": "Yes to the new price",
     "yesAll_other": "Yes to all {count} new prices",
-    "step": "Quantity step"
+    "step": "Quantity step",
+    "add": "New agreed price"
   },
   "cell": {
     "agreed": "agreed",
@@ -85,7 +86,19 @@
     "ask": "Ask",
     "wish": "your wish",
     "wishLabel": "The price you wish (or leave it empty)",
-    "askSend": "Ask"
+    "askSend": "Ask",
+    "counts": {
+      "yes": {
+        "office": "{price} counts until then",
+        "portal": "{price} counts until you say yes"
+      },
+      "answer": {
+        "office": "{price} counts until you answer",
+        "portal": "{price} counts until the factory answers"
+      }
+    },
+    "takeBack": "Take back",
+    "sayYes": "Say yes to {price}"
   },
   "add": {
     "product": "Product",
@@ -153,7 +166,9 @@
     "noOffer": "No new price waits.",
     "asked": "Asked. The factory answers. No price changes before that.",
     "askedMany": "{count} asked. The factory answers.",
-    "nothingToAsk": "Nothing to ask in the selection."
+    "nothingToAsk": "Nothing to ask in the selection.",
+    "takenBack": "Taken back. The price agreed before counts.",
+    "undone": "Undone. The ask waits again."
   },
   "refused": {
     "price": "Type a number, or a sum like =500+20.",

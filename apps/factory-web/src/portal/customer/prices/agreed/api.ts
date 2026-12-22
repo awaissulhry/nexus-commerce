@@ -56,6 +56,8 @@ export async function runPortalAct(api: ApiClient, year: number, act: AgreedAct,
     case 'stepAdd':
       return { sheet: (await askStep(api, sheet ? { year, fromQty: nextStepFrom(sheet.steps.map((step) => step.from)) } : { year })).sheet, count: 1 }
     case 'price':
+    case 'takeBack':
+    case 'undoAccept':
     case 'stepUpTo':
     case 'stepOut':
     case 'percent':

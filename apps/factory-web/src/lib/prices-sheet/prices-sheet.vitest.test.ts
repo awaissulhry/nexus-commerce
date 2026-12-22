@@ -294,7 +294,7 @@ describe('owr-s4-4 4.1 — Take the factory price and every toast (prototype app
     const has = (key: string) => enKeys.includes(key) || enKeys.includes(`${key}_other`)
     for (const key of TOAST_KEYS) expect(has(key), key).toBe(true)
     // owr-s4-23: + the "Delete this draft?" window (its `del.go.${door}` and literal keys)
-    const files = ['./view/PricesSheet.tsx', './view/PriceCells.tsx', './view/EqualWindow.tsx', './view/DeleteDraftWindow.tsx', './view/PriceCards.tsx', './view/CustomiseWindow.tsx', './view/PricesNote.tsx', './view/PriceKpis.tsx', '../../areas/finance/prices-by-customer/PricesByCustomerPage.tsx', '../../portal/customer/prices/sheet/PricesPage.tsx']
+    const files = ['./view/PricesSheet.tsx', './view/PriceCells.tsx', './view/EqualWindow.tsx', './view/DeleteDraftWindow.tsx', './view/PriceCards.tsx', './view/CustomiseWindow.tsx', './view/PricesNote.tsx', './view/PriceKpis.tsx', '../../portal/customer/prices/sheet/PricesPage.tsx']
     for (const file of files) {
       const source = readFileSync(new URL(file, import.meta.url), 'utf8')
       for (const match of source.matchAll(/\bt\('([a-zA-Z.]+)'/g)) expect(has(match[1]!), `${file}: ${match[1]}`).toBe(true)

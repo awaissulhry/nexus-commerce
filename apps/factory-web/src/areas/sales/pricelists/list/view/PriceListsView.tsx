@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { Archive, Download, MoreHorizontal, Plus, Search, X } from 'lucide-react'
 import { Banner, EmptyState, Menu, MetricStrip, type MenuItemDef } from '@nexus/ui/components'
@@ -29,15 +29,15 @@ export type { PriceListsActions, PriceListsViewModel } from '../list-model'
  * with its reason), the grid with the header select-all and shift ranges, and the footer with the keys icon. Prices are
  * not in this list (no amount column); a list's prices are its record's. Import prices is W2b. It fetches nothing.
  */
-export function PriceListsView({ model, actions }: { model: PriceListsViewModel; actions?: PriceListsActions }) {
+export function PriceListsView({ model, actions, top }: { model: PriceListsViewModel; actions?: PriceListsActions; /** The tabs of Prices above the list. */ top?: ReactNode }) {
   return (
     <PriceListsMessages>
-      <PriceLists model={model} actions={actions} />
+      <PriceLists model={model} actions={actions} top={top} />
     </PriceListsMessages>
   )
 }
 
-function PriceLists({ model, actions }: { model: PriceListsViewModel; actions?: PriceListsActions }) {
+function PriceLists({ model, actions, top }: { model: PriceListsViewModel; actions?: PriceListsActions; top?: ReactNode }) {
   const t = useWords()
   const locale = useLocale()
   const validity = useValidity()
@@ -204,6 +204,7 @@ function PriceLists({ model, actions }: { model: PriceListsViewModel; actions?: 
 
   return (
     <div className="fw-pl">
+      {top}
       <div className="fw-pl-head">
         <div className="fw-pl-head-text">
           <p className="fw-pl-hint">{t('list.intro')}</p>
