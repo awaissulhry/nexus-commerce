@@ -622,3 +622,24 @@ describe('s3-files: an attachment marked priced since the mail was written', () 
     }
   })
 })
+
+describe('the name of an attached file', () => {
+  it('a file somebody of us uploaded by hand goes out under a plain name, in the attachment and in the text; the office’s own row keeps it', async () => {
+    await admin(`INSERT INTO "Party" (id, "tenantId", code, kind, "legalName", roles) VALUES ($1, $2, 'MAIL-1', 'ORGANISATION', 'Seed Brand Alpha S.r.l.', '{CUSTOMER}')`, [partyOne, tenant.id])
+    const uploaded = await file(quote, partyOne, QUOTE_PDF)
+    const uploader = await first(`SELECT id FROM "User" WHERE email = 'sara.sales@mail-a.example.com'`)
+    // As an upload leaves its row: who put it there, announced first and there a little later (the row itself never changes afterwards).
+    await admin('SET session_replication_role = replica')
+    await admin(`UPDATE "StoredFile" SET "originalName" = 'Seed Brand Beta prezzi.pdf', "createdById" = $2, "createdAt" = "createdAt" - interval '4 seconds' WHERE id = $1`, [uploaded, uploader.id])
+    await admin('SET session_replication_role = DEFAULT')
+    const answer = await send(sales, quote, { to: ['buyer@example.com'], subject: 'Preventivo giacche', body: 'Ecco il documento.', attachments: [uploaded] })
+    expect(answer.status, JSON.stringify(answer.body)).toBe(201)
+    await work(answer.body.email.id)
+    const mail = h.ses.mails.at(-1)!
+    expect(mail.outboundId).toBe(answer.body.email.id)
+    expect(mail.raw).toContain('Content-Disposition: attachment; filename="Documento 1.pdf"')
+    expect(textOf(mail.raw)).toContain('Allegati:\n- Documento 1.pdf')
+    expect(mail.raw + textOf(mail.raw)).not.toContain('Beta')
+    expect((await first(`SELECT "originalName" FROM "StoredFile" WHERE id = $1`, [uploaded])).originalName).toBe('Seed Brand Beta prezzi.pdf')
+  })
+})

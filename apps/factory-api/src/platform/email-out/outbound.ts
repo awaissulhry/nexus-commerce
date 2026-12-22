@@ -68,6 +68,7 @@ import { clearDraftInCommand } from '../threads/draft-keys'
 import { bridgeOfThread } from '../threads/chat/bridge-walls'
 import { chatRefusal, OFFICE_DOOR } from '../threads/chat/refusals'
 import { pricedMayGo } from '../files/priced-send' // s3-files (N31)
+import { shownNamesIn } from '../files/shown-names'
 
 /**
  * Mail out on record threads (plan A1 §3.3 `email-out`, §3.7; features PLT-139, PLT-149, COL-024):
@@ -726,7 +727,7 @@ export async function deliverWhenDue(runtime: EmailRuntime, caller: CommandCalle
  * through the file store (one `files.read` gateway call each, never inside a command). A file that no longer qualifies
  * fails the mail (a plain Error: final); a store that does not answer fails the try (the gateway's error: retried).
  */
-async function attachmentsOf(runtime: EmailRuntime, caller: CommandCaller, thread: { readonly recordType: string; readonly recordId: string; readonly partyId: string | null }, fileIds: readonly string[], /* s3-files */ sender: { readonly tenantId: string; readonly userId: string | null; readonly now: Date } | null = null): Promise<MimeAttachment[]> {
+async function attachmentsOf(runtime: EmailRuntime, caller: CommandCaller, thread: { readonly recordType: string; readonly recordId: string; readonly partyId: string | null }, fileIds: readonly string[], locale: string, /* s3-files */ sender: { readonly tenantId: string; readonly userId: string | null; readonly now: Date } | null = null): Promise<MimeAttachment[]> {
   if (fileIds.length === 0) return []
   const rows = await caller.withClient((client) =>
     client.storedFile.findMany({
@@ -751,11 +752,13 @@ async function attachmentsOf(runtime: EmailRuntime, caller: CommandCaller, threa
   }
   const total = files.reduce((sum, file) => sum + file.sizeBytes, 0)
   if (total > MAX_ATTACHMENT_BYTES) throw new Error(`the attachments hold ${total} bytes; a mail carries at most ${MAX_ATTACHMENT_BYTES}`)
+  // What the receiver may read as its name: a customer never the name we uploaded it with, a maker never a customer's (files/shown-names).
+  const names = await caller.withClient((client) => shownNamesIn(client, fileIds, { partyId: thread.partyId!, locale }))
   const attached: MimeAttachment[] = []
   for (const file of files) {
     const content = await runtime.files().read(caller, file.storeAccountId, file.storageKey, file.sizeBytes)
     if (!content) throw new Error(`attachment ${file.id} is missing from the file store`)
-    attached.push({ filename: file.originalName, contentType: file.contentType, content })
+    attached.push({ filename: names.get(file.id)?.shown ?? file.originalName, contentType: file.contentType, content })
   }
   return attached
 }
@@ -773,7 +776,7 @@ export function threadMailBuilder(runtime: EmailRuntime, caller: CommandCaller, 
     // s3-files (N31; contract § 6): its writer, for a file marked priced since (attachmentsOf).
     const context = caller.factoryContext
     const sender = context && 'tenantId' in context && typeof context.tenantId === 'string' ? { tenantId: context.tenantId, userId: message.authorId, now: (clock ?? COMMAND_SETTINGS.clock).now() } : null
-    const attachments = await attachmentsOf(runtime, caller, thread, message.attachmentFileIds, sender)
+    const attachments = await attachmentsOf(runtime, caller, thread, message.attachmentFileIds, localeOf(row.locale), sender)
     const mail = compose(
       { template: 'thread.message', body: message.bodyText, senderName: message.authorName, companyName: identity.displayName, attachmentNames: attachments.map((file) => file.filename) },
       { locale: localeOf(row.locale), company, privacyUrl: privacyNoticeUrl(runtime.webOrigin, row.companyId) },

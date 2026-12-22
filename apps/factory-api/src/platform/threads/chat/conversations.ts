@@ -684,7 +684,7 @@ export async function conversationRowsOf(client: Reader, reader: ChatRowReader, 
     const lineId = quietLineIdOf(row)
     return {
       key: event.key,
-      args: portalQuietArgs(event.args), // never a person's id (the actor is dropped by feedEventOf, whom here)
+      args: portalQuietArgs(event.args, event.key), // never a person's id (the actor is dropped by feedEventOf, whom here)
       count: 1,
       who: whoFace && !whoFace.hidden && whoFace.name ? { name: whoFace.name, you: whoFace.you } : null,
       ...(PERSON_QUIET_KEYS.has(event.key) ? { whom: whomId ? (quietPeople.get(whomId) ?? { name: null, you: false, hidden: true }) : null } : {}),
