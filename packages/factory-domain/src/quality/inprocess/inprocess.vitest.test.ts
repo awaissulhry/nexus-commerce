@@ -26,6 +26,7 @@ import {
   resultProblems,
   rovingColourOf,
   STAGE_OF_KIND,
+  undecidedFirstPieces,
   type FirstPieceRow,
   type FirstPieceStatement,
 } from './rules'
@@ -139,6 +140,20 @@ describe('the first-piece hold (QHS-039): exactly the database trigger', () => {
     expect(hold.check?.id).toBe('new')
     expect(['PAUSE', 'HAND_BACK', 'UNDO', 'CORRECTION'].map(holdsScanKind)).toEqual([false, false, false, false])
     expect(['REPORT', 'START', 'RESUME', 'PARTIAL'].map(holdsScanKind)).toEqual([true, true, true, true])
+  })
+
+  it('one yes counts for the work order: the first pieces undecided at its other steps, never a rejected or an approved one', () => {
+    const rows = [
+      row('fp30', {}),
+      row('fp40', { workOrderOperationId: 'op40' }),
+      row('fp50', { workOrderOperationId: 'op50', status: 'DECIDED', outcome: 'REJECTED' }),
+      row('fp60', { workOrderOperationId: 'op60' }),
+      row('fp60ok', { workOrderOperationId: 'op60', status: 'DECIDED', outcome: 'APPROVED' }),
+      row('fp70', { workOrderOperationId: 'op70', status: 'CANCELLED' }),
+    ]
+    expect(undecidedFirstPieces(rows, new Set(['fp30'])).map((entry) => entry.id)).toEqual(['fp40'])
+    // One that names no operation holds every step but the approved one: it still waits.
+    expect(undecidedFirstPieces([...rows, row('whole', { workOrderOperationId: null })], new Set(['fp30', 'fp40'])).map((entry) => entry.id)).toEqual(['whole'])
   })
 
   it('the hold in words, with the one fix', () => {

@@ -2,7 +2,7 @@ import { ForbiddenError, InvalidStateError, NotFoundError } from '@nexus/factory
 import { newId } from '@nexus/factory-domain/core/ids'
 import { parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
 import { CODE_OF_KIND, mayPassAny, passable, passChecksOf, type HoldPassKind, type StandingStop } from '@nexus/factory-domain/production/baskets/pass'
-import { firstPieceHold, firstPieceRefusal } from '@nexus/factory-domain/quality/inprocess/rules'
+import { firstPieceHold, firstPieceRefusal, undecidedFirstPieces } from '@nexus/factory-domain/quality/inprocess/rules'
 import { command, type CommandCaller, type CommandTx } from '../../../core/command'
 import { passChecks } from '../../../platform/overrides/overrides'
 import { basketHoldsOnScan } from '../../quality/holds/checks'
@@ -31,6 +31,9 @@ import { readBasket } from './read'
  *   who           QUALITY_HOLD: quality.holds.pass (the floor) or quality.holds.release (the office); WORK_ORDER_ON_HOLD:
  *                 production.holds.pass or workorders.hold; FIRST_PIECE_PENDING: quality.firstpiece.override — over the work
  *                 order's company and site. A reader who may pass none of the stops: 403. Nothing stands: 409 in words.
+ *   the order     a first piece passed at one step is passed for the whole work order: the ones that wait undecided at its other steps
+ *                 get their pass in the same act, and no rule or route asks for another at a later step (quality/triggers/open
+ *                 `letOnWithoutFirstPiece`). One that quality rejected at another step keeps its own yes.
  *   the act       the kit's passChecks (409 `override/<CODE>` / `check/<CODE>` without a reason; 400 for a short one); then one HoldPass
  *                 per record (its basket; none for a first piece's run), the audit row on the work order (`after.overridden`), the
  *                 event production.basket_hold_passed (the office is told). The database's HoldPass guard holds the same.
@@ -53,6 +56,13 @@ async function firstPieceStops(tx: CommandTx, scan: { readonly workOrderId: stri
   const first = hold.check?.bundleId ? await tx.bundle.findUnique({ where: { id: hold.check.bundleId }, select: { code: true } }) : null
   const words = firstPieceRefusal({ workOrderNumber: workOrder?.number ?? '', firstBundleCode: first?.code ?? null, rejected: hold.check?.outcome === 'REJECTED' }).message
   return hold.holdingIds.filter((checkId) => !passed.has(checkId)).map((checkId) => ({ kind: 'FIRST_PIECE' as const, recordId: checkId, words }))
+}
+
+/** The first pieces of the work order that wait undecided at its other steps: the yes at this step counts for them too. */
+async function firstPiecesElsewhere(tx: CommandTx, workOrderId: string, here: readonly StandingStop[]): Promise<StandingStop[]> {
+  if (here.length === 0) return []
+  const passed = new Set([...(await firstPiecePassesOf(tx, workOrderId)).map((pass) => pass.recordId), ...here.flatMap((stop) => stop.recordId ?? [])])
+  return undecidedFirstPieces(await firstPieceRows(tx, workOrderId), passed).map((row) => ({ kind: 'FIRST_PIECE' as const, recordId: row.id, words: '' }))
 }
 
 /** POST /production/baskets/:bundleId/pass (see the file's head). */
@@ -93,7 +103,7 @@ export async function passBasket(caller: CommandCaller, bundleId: string, body: 
       const reason = (body.override?.reason ?? '').trim()
       const named = context.audience === 'floor' ? await namedWorker(tx, header.siteId, context.actorId) : null
       const given: PassAnswer['passes'] = []
-      for (const stop of open) {
+      for (const stop of [...open, ...(await firstPiecesElsewhere(tx, header.id, firstPieces))]) {
         if (!passable(stop)) continue
         const passId = newId()
         const passBundle = stop.kind === 'FIRST_PIECE' ? null : locked.bundle.id

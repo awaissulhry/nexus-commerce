@@ -9,7 +9,7 @@ import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { ReadState } from '../../_shared/parts'
 import type { EventInfo } from '../api'
 import { recordKindOf, TRIGGER_EVENTS, type ChipKind, type Frequency, type TriggerEvent } from '../constants'
-import { chipPickable, DUE_HOURS_MAX, frequencyWords, planHref, ruleProblems, rulesChanges, rulesPlan, type EventFacts, type RuleDraft, type RulePlanFacts } from '../model'
+import { asksEveryStep, chipPickable, DUE_HOURS_MAX, frequencyWords, heldProblemsOf, planHref, ruleProblems, rulesChanges, rulesPlan, type EventFacts, type RuleDraft, type RulePlanFacts } from '../model'
 import { AddIcon, ChipEditor, ChipsLine, problemAt, SectionHead, useSay } from './parts'
 import type { PlansModel } from './PlansView'
 import { OrderedList } from '../../../../lib/i18n/ds-parts' // B-W2b-F41: the DS parts in the page's language
@@ -29,9 +29,9 @@ export interface TriggersActions {
 
 /** The plans a rule may name, from the Plans grid (stage, approved or not). */
 export function rulePlans(model: Pick<PlansModel, 'plans' | 'rules'>): (RulePlanFacts & { code: string; name: string; approvedNumber: number | null })[] {
-  const grid = (model.plans.value?.plans ?? []).filter((row) => row.status !== 'RETIRED').map((row) => ({ id: row.id, stage: row.stage, approved: !!row.approved, code: row.code, name: row.name, approvedNumber: row.approved?.number ?? null }))
+  const grid = (model.plans.value?.plans ?? []).filter((row) => row.status !== 'RETIRED').map((row) => ({ id: row.id, stage: row.stage, approved: !!row.approved, namesStep: row.appliesTo.some((chip) => chip.kind === 'OPERATION'), code: row.code, name: row.name, approvedNumber: row.approved?.number ?? null }))
   // The plans the saved rules name, as the rules read them (a reader of the rules without the Plans grid still sees them).
-  const named = (model.rules.value?.rules ?? []).map((rule) => ({ id: rule.plan.id, stage: rule.plan.stage, approved: !!rule.plan.approved, code: rule.plan.code, name: rule.plan.name, approvedNumber: rule.plan.approved?.number ?? null }))
+  const named = (model.rules.value?.rules ?? []).map((rule) => ({ id: rule.plan.id, stage: rule.plan.stage, approved: !!rule.plan.approved, namesStep: rule.plan.appliesTo.some((chip) => chip.kind === 'OPERATION'), code: rule.plan.code, name: rule.plan.name, approvedNumber: rule.plan.approved?.number ?? null }))
   const seen = new Set(grid.map((entry) => entry.id))
   return [...grid, ...named.filter((entry) => !seen.has(entry.id) && seen.add(entry.id))]
 }
@@ -57,7 +57,7 @@ export function TriggersTab({ model, actions }: { model: PlansModel; actions?: T
   const events = eventFacts(answer.events)
   const plan = rulesPlan(answer.rules, drafts)
   const count = rulesChanges(plan)
-  const problemsOf = (draft: RuleDraft) => ruleProblems(draft, events, plans)
+  const problemsOf = (draft: RuleDraft) => heldProblemsOf(draft, plan.edits.some((edit) => edit.draft.key === draft.key), events, plans)
   const withProblems = drafts.filter((draft) => problemsOf(draft).length > 0).length
   const held = withProblems > 0 ? t('rules.heldProblems', { count: withProblems }) : model.live === 'offline' ? t('held.offline') : null
   const byKey = new Map(drafts.map((draft) => [draft.key, draft]))
@@ -162,6 +162,11 @@ export function TriggersTab({ model, actions }: { model: PlansModel; actions?: T
                       {say(problems[0])}
                     </p>
                   )}
+                  {problems.length === 0 && asksEveryStep(draft, plans) && (
+                    <p className="fw-qp-problem" role="status">
+                      {t('rules.noStep')} {mayManage && t('rules.noStepFix')}
+                    </p>
+                  )}
                 </div>
               )
             }}
@@ -210,6 +215,11 @@ function RuleDialog({ model, events, actions }: { model: PlansModel; events: rea
     const next = events.find((entry) => entry.event === event)
     const firstPlan = rulePlans(model).find((entry) => next?.stages.includes(entry.stage))
     set({ event, planId: firstPlan?.id ?? '', frequency: next?.frequencies[0]?.frequency ?? 'EVERY_LOT', frequencyValue: '', chips: draft.chips.filter((chip) => next?.chipKinds.includes(chip.kind)) })
+  }
+  // A first piece is checked at one step: the chip picker stands ready on the operation.
+  const pickFrequency = (frequency: Frequency) => {
+    set({ frequency, frequencyValue: '' })
+    if (frequency === 'FIRST_PIECE' && chipPickable('OPERATION', model.can) && !draft.chips.some((chip) => chip.kind === 'OPERATION')) actions?.onChipSearch?.('OPERATION', '')
   }
   const preview = dialog.preview
   return (
@@ -269,8 +279,8 @@ function RuleDialog({ model, events, actions }: { model: PlansModel; events: rea
           onSearch={(kind, q) => actions?.onChipSearch?.(kind, q)}
         />
         <div className="fw-qp-two">
-          <Field label={t('rules.howOften')} error={say(problemAt(problems, 'frequency', shown)) || undefined}>
-            <Select value={draft.frequency} onChange={(event) => set({ frequency: event.target.value as Frequency, frequencyValue: '' })}>
+          <Field label={t('rules.howOften')} hint={draft.frequency === 'FIRST_PIECE' ? t('rules.firstPieceHint') : undefined} error={say(problemAt(problems, 'frequency', shown)) || undefined}>
+            <Select value={draft.frequency} onChange={(event) => pickFrequency(event.target.value as Frequency)}>
               {(info?.frequencies ?? []).map((entry) => (
                 <option key={entry.frequency} value={entry.frequency}>
                   {t(`frequencyForm.${entry.frequency}`)}

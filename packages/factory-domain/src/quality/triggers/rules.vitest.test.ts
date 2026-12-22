@@ -7,6 +7,7 @@ import {
   dueHoursProblem,
   dueWords,
   EVENT_RULES,
+  firstPieceStepProblem,
   frequencyText,
   occurrencesOf,
   orderProblems,
@@ -100,6 +101,18 @@ describe('a rule (QHS-010)', () => {
     expect(recordKindOf('END_OF_LINE', 'EVERY_LOT')).toBe('END_OF_LINE')
     expect(recordKindOf('FINAL', 'EVERY_LOT')).toBe('FINAL')
     expect(recordKindOf('RETURN', 'EVERY_LOT')).toBeNull()
+  })
+
+  it('a first-piece rule that is on names its step, on its own chips or on its plan\'s', () => {
+    const step = { kind: 'OPERATION' as const, value: OP_SEW }
+    const customer = { kind: 'CUSTOMER' as const, value: CUSTOMER }
+    const rule = { frequency: 'FIRST_PIECE' as const, active: true, appliesTo: [customer], planAppliesTo: [] }
+    expect(firstPieceStepProblem(rule)).toEqual({ path: 'appliesTo', message: 'Say at which step the first piece is checked: add its operation. Without one, the rule stops the order at every step.' })
+    expect(firstPieceStepProblem({ ...rule, appliesTo: [customer, step] })).toBeNull()
+    expect(firstPieceStepProblem({ ...rule, planAppliesTo: [step] })).toBeNull()
+    // Switched off it opens nothing, and the other frequencies stop nobody.
+    expect(firstPieceStepProblem({ ...rule, active: false })).toBeNull()
+    expect(firstPieceStepProblem({ ...rule, frequency: 'EVERY_NTH_BUNDLE' })).toBeNull()
   })
 
   it('a new order names every rule once', () => {
@@ -202,6 +215,7 @@ describe('words', () => {
 
   it('why nothing opened', () => {
     expect(skipWords('FIRST_PIECE_LATE', { subject: 'WO-0001 at SEW', count: 3 }).en).toBe('WO-0001 at SEW: the run had gone on (3 bundles scanned at the operation) before the rule could hold it; a first piece is checked before the run, so none was opened.')
+    expect(skipWords('FIRST_PIECE_PASSED', { subject: 'WO-0001 at PACK' }).en).toBe('WO-0001 at PACK: somebody already let the work order go on without its first piece; that counts for the whole work order, so no other one is asked.')
     expect(skipWords('LOT_NOT_COUNTED', { subject: 'Lot L-1', uom: 'M' }).en).toBe('Lot L-1 is in M: an AQL sample counts units (hides, rolls, pieces). Give the plan a fixed sample.')
   })
 })
