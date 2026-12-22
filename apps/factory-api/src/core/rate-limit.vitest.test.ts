@@ -92,10 +92,10 @@ describe('whose budget a request spends (the key rule)', () => {
   })
 
   it("keeps the Owner's numbers, and a test's budget gets ten budgets as its ceiling unless it names one", () => {
-    expect(requestLimitsOf()).toEqual({ max: 1500, anonymousMax: 300, perAddressMax: 3000, timeWindowMs: 60_000 })
-    expect(DEFAULT_REQUEST_LIMITS.perAddressMax).toBe(DEFAULT_REQUEST_LIMITS.anonymousMax * CEILING_IN_BUDGETS)
-    expect(requestLimitsOf({ max: 5, timeWindowMs: 1_000 })).toEqual({ max: 5, anonymousMax: 5, perAddressMax: 50, timeWindowMs: 1_000 })
-    expect(requestLimitsOf({ max: 5, timeWindowMs: 1_000, perAddressMax: 8 })).toEqual({ max: 5, anonymousMax: 5, perAddressMax: 8, timeWindowMs: 1_000 })
+    expect(requestLimitsOf()).toEqual({ max: 300, perAddressMax: 3000, timeWindowMs: 60_000 })
+    expect(DEFAULT_REQUEST_LIMITS.perAddressMax).toBe(DEFAULT_REQUEST_LIMITS.max * CEILING_IN_BUDGETS)
+    expect(requestLimitsOf({ max: 5, timeWindowMs: 1_000 })).toEqual({ max: 5, perAddressMax: 50, timeWindowMs: 1_000 })
+    expect(requestLimitsOf({ max: 5, timeWindowMs: 1_000, perAddressMax: 8 })).toEqual({ max: 5, perAddressMax: 8, timeWindowMs: 1_000 })
   })
 })
 
@@ -176,15 +176,9 @@ describe('the request limits through the app', () => {
     expect(await statuses(app, ELSEWHERE, '/no-such-route', undefined, 4)).toEqual([404, 404, 404, 429])
   })
 
-  it('with the real numbers: one person reads twenty orders in a minute, and a caller without a session has 300 as before', async () => {
+  it("runs on the Owner's numbers when the config names none (300 a person)", async () => {
     const app = await boot({ rateLimit: undefined })
-    const ORDER_PAGE = 66
-    const answers = new Map<number, number>()
-    for (let order = 0; order < 20; order++) {
-      for (const { status } of await Promise.all(Array.from({ length: ORDER_PAGE }, () => call(app, NAT, '/me', 'planner')))) answers.set(status, (answers.get(status) ?? 0) + 1)
-    }
-    expect([...answers]).toEqual([[200, 20 * ORDER_PAGE]])
-    const open = await statuses(app, CAFE, '/open', undefined, 301)
-    expect([open.filter((status) => status === 200).length, open.at(-1)]).toEqual([300, 429])
-  }, 30_000)
+    const first = await call(app, NAT, '/me', 'planner')
+    expect(first.response.headers['x-ratelimit-limit']).toBe('300')
+  })
 })

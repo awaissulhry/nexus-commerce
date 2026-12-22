@@ -26,7 +26,7 @@ const LOGO_CACHE = 'public, max-age=31536000, immutable'
  * sign-in page shows and costs a few small reads; a customer's office behind one address reads it together. The address ceiling
  * still counts every request. /link/branding and the sign-in head keep linkUse.
  */
-export const PUBLIC_BRANDING_RATE = Object.freeze({ max: DEFAULT_REQUEST_LIMITS.anonymousMax, timeWindow: DEFAULT_REQUEST_LIMITS.timeWindowMs })
+export const PUBLIC_BRANDING_RATE = Object.freeze({ max: DEFAULT_REQUEST_LIMITS.max, timeWindow: DEFAULT_REQUEST_LIMITS.timeWindowMs })
 /** It changes rarely and is the same for everyone: anyone may keep it a short while (a saved change shows within it). */
 export const PUBLIC_BRANDING_CACHE = `public, max-age=${PUBLIC_BRANDING_MAX_AGE_SECONDS}`
 

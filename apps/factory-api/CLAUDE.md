@@ -193,8 +193,8 @@ B-W2b-124 `modules/plant/statutory` (QHS-205; D.Lgs. 81/2008 art. 71: results ke
 - `security.ts`: strict headers on every answer, CORS only for `FACTORY_WEB_ORIGIN`, writes with another Origin
   refused, the request limits (`rate-limit.ts`; a route's own `config.rateLimit` through @fastify/rate-limit, by client
   address unless it keys by its own), 1 MiB body limit.
-- `rate-limit.ts` (B-W2b-GF6, the Owner on B-W2b-F57): 1500 a minute per signed-in PERSON (the session the access check
-  read: office user, floor operator, portal person, link; `person:<audience>:<id>`), 300 per client address for a
+- `rate-limit.ts` (B-W2b-GF6, the Owner on B-W2b-F57): 300 a minute per signed-in PERSON (the session the access check
+  read: office user, floor operator, portal person, link; `person:<audience>:<id>`), the same per client address for a
   request without a session (`anonymous:<address>`), and a ceiling of 3000 a minute per client ADDRESS over every request
   (`address:<address>`, counted as the request arrives, before any session is read). `budgetKeyOf` is the one place that
   decides the key; the budget runs after the access check (`manifest.ts`, also when it refused; its 429 wins); a route with

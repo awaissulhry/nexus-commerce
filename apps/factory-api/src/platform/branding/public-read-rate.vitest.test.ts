@@ -32,14 +32,14 @@ const read = async () => (await app.inject({ method: 'GET', url: '/branding/publ
 
 describe('PR-15: the public branding read is not held to linkUse’s 30 a minute', () => {
   it('its own limit is the budget of a request without a session (300 a minute), above linkUse and under the address ceiling', () => {
-    expect(PUBLIC_BRANDING_RATE).toEqual({ max: DEFAULT_REQUEST_LIMITS.anonymousMax, timeWindow: DEFAULT_REQUEST_LIMITS.timeWindowMs })
+    expect(PUBLIC_BRANDING_RATE).toEqual({ max: DEFAULT_REQUEST_LIMITS.max, timeWindow: DEFAULT_REQUEST_LIMITS.timeWindowMs })
     expect(PUBLIC_BRANDING_RATE.max).toBeGreaterThan(AUTH_RATE_LIMITS.linkUse.max)
     expect(PUBLIC_BRANDING_RATE.max).toBeLessThan(DEFAULT_REQUEST_LIMITS.perAddressMax)
   })
 
   it('from one address the 31st read in a minute is answered (on main it was 429); past 300 it is refused', async () => {
     const statuses: number[] = []
-    for (let index = 0; index < DEFAULT_REQUEST_LIMITS.anonymousMax; index++) statuses.push(await read())
+    for (let index = 0; index < DEFAULT_REQUEST_LIMITS.max; index++) statuses.push(await read())
     expect(statuses.filter((status) => status === 429)).toEqual([])
     expect(new Set(statuses)).toEqual(new Set([400]))
     expect(await read()).toBe(429)
