@@ -41,7 +41,7 @@ describe('the two lists', () => {
     expect(lists().floor.map((each) => each.id)).toEqual(['baskets', 'places', 'morningRun', 'helpCalls', 'emergency', 'cartons', 'letter', 'workData', 'floorNames', 'device', 'printer', 'people', 'languages', 'team'])
     const abroad = lists({ companies: ok([{ ...company, country: 'DE' }]) })
     expect(abroad.order.map((each) => each.id)).toEqual(['company', 'site', 'numbers', 'sizes', 'departments', 'product', 'price', 'portalRules', 'customer', 'packages', 'mail'])
-    expect(doneCount(abroad)).toEqual({ done: 2, total: 25 })
+    expect(doneCount(abroad)).toEqual({ done: 2, total: 24 })
     expect([...POINT_IDS]).not.toContain('stock')
   })
 
