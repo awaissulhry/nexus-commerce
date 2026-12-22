@@ -85,6 +85,7 @@
     "whereItIs": "Where it is",
     "promised": "Promised",
     "pieces": "Pieces",
+    "acts": "What you can do",
     "lastNews": "Last news"
   },
   "row": {
@@ -1134,7 +1135,7 @@
     },
     "notice": {
       "changed": "The factory changed your order.",
-      "design": "The designer waits for your approval of the design.",
+      "design": "The factory waits for your approval of the design.",
       "designLine": "The work goes on. Your approval makes it sure.",
       "lookDesign": "Look at the design",
       "accept": "Please accept the new order.",
@@ -1182,7 +1183,7 @@
     "linkFailed": "The order was not linked. Try again in a moment."
   },
   "designWindow": {
-    "title": "The designer waits for your yes",
+    "title": "The factory waits for your yes",
     "line": "Look at the design. Say yes, or ask for a change. The work goes on in both cases.",
     "asked": "What you are asked to approve",
     "linesBelow": "Each line of the order, as it is made",

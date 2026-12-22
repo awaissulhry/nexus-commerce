@@ -2,6 +2,7 @@
   "meta": {
     "title": "Accesso",
     "privacyTitle": "Informativa privacy",
+    "welcomeTitle": "Benvenuti",
     "unsubscribeTitle": "Le vostre e-mail"
   },
   "head": {
@@ -149,7 +150,7 @@
     "agreeFirst": "Leggete le regole del portale e mettete la spunta.",
     "read": "Leggete le regole del portale ({label})",
     "changed": "Le regole del portale sono appena cambiate. Leggetele di nuovo, poi premete Inizia.",
-    "start": "Inizia",
+    "start": "Iniziate",
     "starting": "Apertura del portale…",
     "notYet": "Il portale non è ancora aperto",
     "notYou": "Non siete {name}? Chiudete questa pagina e avvisate {company}.",

@@ -49,6 +49,8 @@ export const REQUEST_COLUMNS = {
   customerSeq: true,
   // s2-grid (session 2 PR 1): the lines grid's layout — hidden columns, their order, labels of built-in and own columns (partner-readable).
   lineLayout: true,
+  // A draft deleted in the portal, until it is really gone (./discard-held.ts).
+  discardAt: true,
 } as const satisfies Prisma.PortalOrderRequestSelect
 
 export const LINE_COLUMNS = {

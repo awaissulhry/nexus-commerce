@@ -5,12 +5,14 @@ import { shares, type ProductionShareLevel } from './levels'
 /**
  * N20 (owner round 2026-12-17, session 6): My production as a board, for the customer — where the pieces of ITS OWN orders are. Pure.
  *
- *   from + Progress on   one lane per department that holds pieces of its orders now, in the order its own routes go through them, then
- *                        Ready to ship; a card = one order in one department with its pieces there (one order may be in three lanes)
+ *   from + Progress on   the factory's fixed departments (`always`: a lane each, with a card or without), any other department that holds
+ *                        pieces of its orders now where its own routes put it, then Ready to ship; a card = one order in one department
+ *                        with its pieces there (one order may be in three lanes)
  *   at Status            the five plain stages (always all five); a card = one order in its stage, without a count
  *
- * The wall: everything here is made from the customer's own orders and baskets, which the caller read. A lane exists only because a card
- * is in it, so no department that only another customer uses, and no empty one, is ever named. The result holds no basket, code, place
+ * The wall: everything here is made from the customer's own orders and baskets, which the caller read. The fixed departments are the
+ * same six for every customer, so an empty lane of theirs tells nothing; any OTHER lane exists only because a card is in it, so no
+ * department that only another customer uses is ever named. The result holds no basket, code, place
  * in a queue or time: an order's id, a lane's key and pieces. `departmentId` is for the caller to find the department's look: it never
  * leaves the API.
  */
@@ -71,9 +73,12 @@ export function laneOrderOf(routes: readonly (readonly string[])[]): string[] {
   return out
 }
 
-/** The customer's board at its share level (see the file's head). Orders keep their order inside each lane. */
-export function brandBoardOf(input: { readonly level: ProductionShareLevel; readonly orders: readonly BoardOrder[]; readonly baskets: readonly BoardBasket[] }): BrandBoard {
-  const { level, orders, baskets } = input
+/**
+ * The customer's board at its share level (see the file's head). Orders keep their order inside each lane. `always`: the departments drawn
+ * with or without a card, in their order, and Ready to ship with them; none given: only the lanes with a card.
+ */
+export function brandBoardOf(input: { readonly level: ProductionShareLevel; readonly orders: readonly BoardOrder[]; readonly baskets: readonly BoardBasket[]; readonly always?: readonly string[] }): BrandBoard {
+  const { level, orders, baskets, always = [] } = input
   if (!shares(level, 'progress')) {
     return {
       lanes: BRAND_STAGES.map((stage) => ({ key: stage, stage, departmentId: null, cards: orders.filter((order) => order.stage === stage).map((order) => ({ orderId: order.id, pieces: null })) })),
@@ -91,15 +96,15 @@ export function brandBoardOf(input: { readonly level: ProductionShareLevel; read
       return pieces > 0 ? [{ orderId: order.id, pieces }] : []
     })
 
-  const departments = laneOrderOf(orders.flatMap((order) => (own.get(order.id) ?? []).map((basket) => basket.route)))
+  const departments = laneOrderOf([always, ...orders.flatMap((order) => (own.get(order.id) ?? []).map((basket) => basket.route))])
   const used = [...departments, ...new Set(orders.flatMap((order) => (own.get(order.id) ?? []).flatMap((basket) => (basket.departmentId !== null && !departments.includes(basket.departmentId) ? [basket.departmentId] : []))))]
   const lanes = used
     .map((departmentId) => ({ departmentId, cards: cardsOf((_, rows) => sum(rows.filter((row) => !row.ready && row.departmentId === departmentId))) }))
-    .filter((lane) => lane.cards.length > 0)
+    .filter((lane) => lane.cards.length > 0 || always.includes(lane.departmentId))
     .map((lane, index): BoardLane => ({ key: `d${index + 1}`, stage: null, ...lane }))
   // Ready to ship: the ready baskets; an order made without baskets stands here once every piece of it is ready.
   const ready = cardsOf((order, rows) => (rows.length > 0 ? Math.min(order.pieces, sum(rows.filter((row) => row.ready))) : order.stage === 'READY' ? order.pieces : 0) - order.shipped)
-  if (ready.length > 0) lanes.push({ key: 'READY', stage: 'READY', departmentId: null, cards: ready })
+  if (ready.length > 0 || always.length > 0) lanes.push({ key: 'READY', stage: 'READY', departmentId: null, cards: ready })
   const placed = new Set(lanes.flatMap((lane) => lane.cards.map((card) => card.orderId)))
   return { lanes, unplaced: orders.filter((order) => !placed.has(order.id)).map((order) => order.id) }
 }

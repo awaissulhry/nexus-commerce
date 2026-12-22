@@ -35,7 +35,7 @@ import {
   tilesOf,
   waitingCountOf,
   workCardsOf,
-  workOf,
+  newestOf, workOf,
 } from './model'
 import type { Ask } from '../answers/model'
 
@@ -251,6 +251,13 @@ describe('Waiting for you', () => {
     const many = readOf([row(31, { kind: 'DRAFT', life: 'DRAFT', status: null }), ...[1, 2, 3, 4, 5, 6, 7].map((n) => row(n)), row(8, { life: 'IN_PRODUCTION', status: 'IN_PRODUCTION', waits: [{ kind: 'LATE', count: null }] })])
     const work = workOf(many, PREFIX, 'en')
     expect([work.all, work.drafts, work.cards.length, work.cards[0]!.number]).toEqual([8, 1, 6, 'Your order 8'])
+  })
+
+  it('a phone’s first line is the newest order the customer gave: the highest of its own numbers, never a draft', () => {
+    const newest = newestOf(readOf([row(31, { kind: 'DRAFT', life: 'DRAFT', status: null }), row(3), row(9), row(7)]), PREFIX, 'en')
+    expect([newest?.number, newest?.href]).toEqual(['Your order 9', expect.stringContaining('/orders/')])
+    expect(newestOf(readOf([row(31, { kind: 'DRAFT', life: 'DRAFT', status: null })]), PREFIX, 'en')).toBeNull()
+    expect(newestOf(null, PREFIX, 'en')).toBeNull()
   })
 
   it('the task list in reading order: an approval names its request only where it is answered here; an order’s task shows its picture; a done row counts no more', () => {

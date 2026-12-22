@@ -77,7 +77,7 @@ export type OrderDialog =
   | { kind: 'photo'; model: QualityPhotoModel }
   // F-PR-13: the Ask dialog (what, the details of a production ask, what it means before Send).
   | { kind: 'ask'; model: AskDialogModel }
-  // owr-s1-p1 (FINISH PORTAL H4): "The designer waits for your yes".
+  // owr-s1-p1 (FINISH PORTAL H4): "The factory waits for your yes".
   | { kind: 'design'; model: DesignWindowModel }
 
 export interface OrderRecordViewModel {

@@ -11,9 +11,8 @@ import { BRAND_ALPHA, BRAND_BETA } from '../../../../lib/testing/two-brands'
 import type { PartnerMessageRead } from '../../../shell/api'
 import { documentsRead } from '../../orders/design-data'
 import { orderWordsFor } from '../../orders/words'
-import { productionOrderSchema, productionRowSchema, type ProblemState, type ProductionRow } from '../api'
+import { productionOrderSchema, productionRowSchema, type ProblemState } from '../api'
 import { NS } from '../model'
-import { ProductionListView, type ProductionListModel } from '../view/ProductionListView'
 import { fetchPointerSources, problemAnswerSchema, reportProblem, type ProblemAnswer } from './api'
 import {
   excerptOf,
@@ -283,59 +282,13 @@ describe('the chip: "Waiting on us since 16 Nov", then "Answered 17 Nov", "Answe
 })
 
 // ---- My production: the row's chip and its ⋯ "Report a problem" ----------------------------------------------------------------
-function row(id: string, over: Partial<ProductionRow> = {}): ProductionRow {
-  return {
-    id,
-    customerRef: `${BRAND_BETA.customerRef}-${id}`,
-    number: BRAND_BETA.numbers.order,
-    yourNumber: customerNumberOf('ORDER', 4),
-    orderedOn: '2026-10-05',
-    styles: [{ code: BRAND_BETA.numbers.style, name: 'Rider jacket' }],
-    pieces: 120,
-    promiseDate: '2026-12-02',
-    originalPromiseDate: null,
-    promiseMoved: false,
-    stage: { code: 'SEWING', words: { it: 'Cucitura', en: 'Sewing' }, since: '2026-11-10', next: null },
-    health: null,
-    waiting: { code: 'US', words: { it: 'Tocca a noi', en: 'Waiting on us' }, since: '2026-11-12' },
-    marks: { onHold: false, paused: false, partlyShipped: false, changePending: false, words: [] },
-    urgency: null,
-    next: null,
-    count: null,
-    ...over,
-  }
-}
-function listModel(over: Partial<ProductionListModel> = {}): ProductionListModel {
-  const items = [row('b2', { problem: { state: 'WAITING_ON_US', since: '2026-11-16', on: null, inOrder: null } }), row('b3', { problem: { state: 'ANSWERED_IN', since: null, on: '2026-11-17', inOrder: { id: 'b2', number: 'SO-2026-0202', customerRef: null, yourNumber: customerNumberOf('ORDER', 4) } } }), row('b4')]
-  return {
-    state: 'ready',
-    read: { asOf: '2026-11-17T09:42:00.000Z', level: 'STATUS', levelWords: w('Status only'), urgencyOn: false, urgentUse: null, chip: 'ALL', chips: [{ chip: 'ALL', count: 3, words: w('All') }], count: 3, items, live: { events: [] } },
-    chip: null,
-    q: '',
-    prefix: `/p/${BRAND_BETA.code}`,
-    updates: 0,
-    offlineSince: null,
-    mayMark: false,
-    preview: false,
-    busy: [],
-    notice: null,
-    collapsed: [],
-    dialog: null,
-    now: Date.parse('2026-11-17T10:00:00.000Z'),
-    report: { held: null },
-    ...over,
-  }
-}
-
-describe('My production: the row says the problem’s state; the dialog opens over the list (PW-P02, PW-15)', () => {
-  it('Brand Beta’s rows and dialog hold nothing of Brand Alpha and never the office’s series', () => {
+describe('the window reads its own customer only', () => {
+  it('Brand Beta’s window holds nothing of Brand Alpha and never the office’s series', () => {
     for (const locale of ['it', 'en'] as const) {
-      const html = render(createElement(ProductionListView, { model: listModel({ problem: dialogModel({ orders: [B1, B2], pointer: null }) }) }), locale)
+      const html = render(createElement(ReportProblemDialog, { model: dialogModel({ orders: [B1, B2], pointer: null }) }), locale)
       expect(scanText(html, BRAND_ALPHA), locale).toEqual([])
       expect(html.match(OFFICE_SERIES)?.[0] ?? null, locale).toBeNull()
     }
-    // No right to write to us: the dialog is never offered (the row's ⋯ draws no such item).
-    expect(listModel({ report: null }).report).toBeNull()
   })
 
   it('the words exist in both languages with the same placeholders, Italian in "voi"', () => {

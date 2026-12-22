@@ -11,7 +11,7 @@ import type { TasksViewModel } from '../../shell/view/TasksView'
 import type { Ask } from '../answers/model'
 import type { ApprovalRead, HomeOrder, HomeOrdersRead } from './api'
 import { homeBandOf } from './band'
-import { homeWaitsOf, NS, orderCountsOf, taskWaitsOf, tilesOf, workOf } from './model'
+import { homeWaitsOf, NS, orderCountsOf, taskWaitsOf, tilesOf, newestOf, workOf } from './model'
 import type { ApproveDialogModel } from './view/ApproveDialog'
 import type { CustomerHomeViewModel } from './view/CustomerHomeView'
 import { HomeCase, type HomeCaseBuilder } from './view/HomeCase'
@@ -323,6 +323,7 @@ function homeModel(locale: Locale, input: CaseInput): CustomerHomeViewModel {
     prefix: PREFIX,
     start: input.firstDay ? { newOrderHref: mayOrder ? `${PREFIX}/orders/new` : null, peopleHref: `${PREFIX}/people` } : null,
     tiles: seesOrders ? { state: state === 'loading' || tasks.state === 'loading' ? 'loading' : state, items: tilesOf({ counts: orderCountsOf(read), ordersHref: `${PREFIX}/orders` }) } : null,
+    newest: seesOrders ? newestOf(read, PREFIX, locale) : null,
     work: seesOrders ? { state, items: work.cards, all: work.all, drafts: work.drafts, ordersHref: `${PREFIX}/orders` } : null,
     waiting: { state: waitingState, looks, items: rows, count, inWork: seesOrders ? orderCountsOf(read).work : null },
     pictures: null,

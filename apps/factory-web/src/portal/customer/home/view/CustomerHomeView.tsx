@@ -41,6 +41,8 @@ export interface CustomerHomeViewModel {
   /** The three tiles; null: the person does not see orders. */
   tiles: { readonly state: Async; readonly items: readonly HomeTile[] } | null
   /** The orders in work (six at most) and how many there are; how many drafts; where Orders is (null: no such page for this person). */
+  /** A phone's first line: the newest order, so the page never opens with duties only; null: none. */
+  newest?: WorkCard | null
   work: { readonly state: Async; readonly items: readonly WorkCard[]; readonly all: number; readonly drafts: number; readonly ordersHref: string | null } | null
   /**
    * Waiting for you: what needs a yes (`looks`), the other rows, how many wait in all, and how many orders are in work (the one line when
@@ -73,6 +75,7 @@ const TILE_ICON: Readonly<Record<TileId, LucideIcon>> = { work: Factory, shipped
 export function CustomerHomeView({ model, actions, packages, answers }: { model: CustomerHomeViewModel; actions?: CustomerHomeActions; packages?: ReactNode; answers?: Answers }) {
   return (
     <div className="fw-pch">
+      {model.newest && !model.start ? <Newest card={model.newest} pictures={model.pictures ?? null} /> : null}
       {model.start ? <Start model={model.start} onChat={actions?.onChat} /> : <Waiting model={model.waiting} packages={packages} answers={answers} pictures={model.pictures ?? null} slow={model.slow ?? false} actions={actions} />}
       {model.start || !model.tiles ? null : <Tiles model={model.tiles} />}
       {model.work ? <Work model={model.work} first={!!model.start} pictures={model.pictures ?? null} slow={model.slow ?? false} onRetry={actions?.onRetryOrders} /> : null}
@@ -198,6 +201,23 @@ function Reading({ rows, height, slow }: { rows: number; height: number; slow: b
 
 function Picture({ picture, number, size, pictures }: { picture: PictureRef; number: string; size: 'board' | 'phone'; pictures: ReadPictures | null }) {
   return <RecordPicture source={picture.source} recordId={picture.id} number={number} size={size} read={pictures} />
+}
+
+// ── a phone's first line ─────────────────────────────────────────────────────────────────────────────────────────────────
+function Newest({ card, pictures }: { card: WorkCard; pictures: ReadPictures | null }) {
+  const { t } = useHomeWords()
+  const name = card.number ?? t('work.yourOrder')
+  return (
+    <Link className="fw-pch-newest" href={card.href} aria-label={t('work.newest', { name })}>
+      <Picture picture={card.picture} number={name} size="phone" pictures={pictures} />
+      <span className="fw-pch-newest-words">
+        <b>{name}</b>
+        <span className="fw-pch-sub">{card.subject ?? t('work.noSubject')}</span>
+      </span>
+      <CardChip card={card} />
+      <ChevronRight size={16} aria-hidden />
+    </Link>
+  )
 }
 
 // ── Your orders in work ────────────────────────────────────────────────────────────────────────────────────────────────

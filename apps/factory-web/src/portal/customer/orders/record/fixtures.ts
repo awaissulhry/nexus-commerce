@@ -481,7 +481,7 @@ export const designScreen = defineDesignScreen<CustomerCaseBuilder>({
           { lines: RECORD.lines.map((line, index) => ({ ...line, picture: { small: { url: `https://files.example.com/line-${index + 1}.png`, expiresAt: dayAt(1) } }, mockup: { name: `Race-suits-mockup-${index + 1}.pdf`, pages: 1 } })) },
         ),
       }),
-      note: 'A pink dot after Overview; ONE notice “The designer waits for your approval of the design.”; Linked records “Remake of Your order 9”; Delivery “Alone, in its own box”.',
+      note: 'A pink dot after Overview; ONE notice “The factory waits for your approval of the design.”; Linked records “Remake of Your order 9”; Delivery “Alone, in its own box”.',
     },
     {
       id: 'po6-warehouse',

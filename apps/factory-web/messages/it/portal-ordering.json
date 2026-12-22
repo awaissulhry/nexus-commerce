@@ -415,17 +415,14 @@
       "removed": "Riga {seq} tolta."
     }
   },
+  "again": {
+    "reason": "La fabbrica ha detto no a {name}: «{reason}» Cambiatelo, poi inviatelo di nuovo.",
+    "order": "il vostro ordine"
+  },
   "ordersSheet": {
+    "refused": "La fabbrica ha detto no",
     "noSubject": "Ancora nessun oggetto",
-    "deleteOne": "Eliminate la bozza «{title}»? Non è stata inviata: la fabbrica non ci lavora.",
     "cancel": "Annulla",
-    "delete": "Eliminate",
-    "drafts_one": "{count} bozza di un nuovo ordine",
-    "drafts_other": "{count} bozze di un nuovo ordine",
-    "openDraft": "Aprite questa bozza",
-    "deleteThis": "Eliminate la bozza «{title}»",
-    "more": "e altre {count} nella finestra Nuovo ordine",
-    "notSent": "Non inviate: la fabbrica non lavora su una bozza.",
     "deleteDrafts": "Eliminate le bozze",
     "busy": "Ci stiamo lavorando…",
     "sentOne": "Inviato: {number} · {title}.",
@@ -463,16 +460,12 @@
     "failed": "Non ha funzionato. Riprovate.",
     "refusedConflict": "La fabbrica ha già risposto a questo ordine, oppure qualcuno lo ha cambiato nel frattempo.",
     "refusedAccess": "Il vostro accesso non lo permette: chiedete al vostro amministratore.",
-    "view": {
-      "aria": "Vista",
-      "sheet": "Foglio",
-      "list": "Elenco"
-    },
     "filter": {
       "ALL": "Tutti",
       "OPEN": "In lavorazione",
       "SHIPPED": "Spediti",
-      "DELIVERED": "Consegnati"
+      "DELIVERED": "Consegnati",
+      "DRAFT": "Bozze"
     },
     "export": "Esportate",
     "showMore": "Mostrate altri",
@@ -510,14 +503,6 @@
     "sentBodyRemake": "La fabbrica lo ha, come rifacimento di {number}.",
     "sentPricesListed_one": "È anche nella vostra pagina Prezzi: {count} riga con il prezzo concordato.",
     "sentPricesListed_other": "È anche nella vostra pagina Prezzi: {count} righe con il prezzo concordato.",
-    "del": {
-      "title_one": "Eliminare questa bozza?",
-      "title_other": "Eliminare le bozze selezionate?",
-      "body_one": "La bozza non è mai stata inviata: la fabbrica non ci lavora. Non si può recuperare.",
-      "body_other": "Si eliminano solo le bozze. Non sono mai state inviate. Gli ordini inviati restano.",
-      "go_one": "Eliminate la bozza",
-      "go_other": "Eliminate le bozze"
-    },
     "news": {
       "confirmed": "Ordine confermato",
       "confirmedTip": "La fabbrica ha confermato questo ordine",

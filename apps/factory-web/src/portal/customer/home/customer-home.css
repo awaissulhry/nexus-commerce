@@ -500,6 +500,11 @@ a.fw-pch-kpi:focus-visible {
   font-size: var(--nds-font-size-sm);
 }
 
+/* a phone's first line: the newest order (a wider screen shows the orders beside what waits) */
+.fw-pch-newest {
+  display: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .fw-pch-kpi,
   .fw-pch-ocard {
@@ -515,6 +520,30 @@ a.fw-pch-kpi:focus-visible {
 @media (max-width: 719px) {
   .fw-pch {
     gap: var(--nds-space-12);
+  }
+
+  .fw-pch-newest {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: var(--nds-space-10);
+    padding: var(--nds-space-8) var(--nds-space-12);
+    border: 1px solid var(--nds-border-subtle);
+    border-radius: var(--nds-radius-xl);
+    background: var(--nds-surface);
+    color: var(--nds-text);
+    text-decoration: none;
+  }
+
+  .fw-pch-newest-words {
+    display: grid;
+    min-width: 0;
+  }
+
+  .fw-pch-newest-words > * {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .fw-pch-kpis {

@@ -162,6 +162,13 @@ export function workOf(read: HomeOrdersRead | null, prefix: string, locale: Loca
   return { cards: ordered.slice(0, WORK_CARDS), all: cards.length, drafts: (read?.items ?? []).filter((row) => lifeOfRow(row) === 'DRAFT').length }
 }
 
+/** The newest order the customer gave (the highest of its own numbers; without one, the first of the read); null: none. A phone's first line. */
+export function newestOf(read: HomeOrdersRead | null, prefix: string, locale: Locale): WorkCard | null {
+  const orders = (read?.items ?? []).filter((row) => lifeOfRow(row) !== 'DRAFT' && lifeOfRow(row) !== 'WITHDRAWN')
+  const [first] = [...orders].sort((a, b) => (b.yourNumber?.seq ?? 0) - (a.yourNumber?.seq ?? 0))
+  return first && read ? (workCardsOf({ ...read, items: [first] }, prefix, locale)[0] ?? null) : null
+}
+
 /** One card per order in work, in the read's order (the drafts first, then the orders as Orders lists them). */
 export function workCardsOf(read: HomeOrdersRead | null, prefix: string, locale: Locale): WorkCard[] {
   return (read?.items ?? []).flatMap((row): WorkCard[] => {

@@ -25,6 +25,7 @@
     "newOrder": "New order",
     "yourOrder": "Your order",
     "draft": "Draft",
+    "newest": "Your newest order: {name}",
     "noSubject": "No subject yet",
     "late": "Late",
     "empty": "No order in work.",

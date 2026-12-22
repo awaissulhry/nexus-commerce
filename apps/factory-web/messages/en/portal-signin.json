@@ -2,6 +2,7 @@
   "meta": {
     "title": "Sign in",
     "privacyTitle": "Privacy notice",
+    "welcomeTitle": "Welcome",
     "unsubscribeTitle": "Your e-mails"
   },
   "head": {

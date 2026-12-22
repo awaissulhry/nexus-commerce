@@ -415,17 +415,14 @@
       "removed": "Line {seq} removed."
     }
   },
+  "again": {
+    "reason": "The factory said no to {name}: “{reason}” Change it, then send it again.",
+    "order": "your order"
+  },
   "ordersSheet": {
+    "refused": "The factory said no",
     "noSubject": "No subject yet",
-    "deleteOne": "Delete the draft “{title}”? It was not sent: the factory does not work on it.",
     "cancel": "Cancel",
-    "delete": "Delete",
-    "drafts_one": "{count} draft of a new order",
-    "drafts_other": "{count} drafts of a new order",
-    "openDraft": "Open this draft",
-    "deleteThis": "Delete the draft “{title}”",
-    "more": "and {count} more in the New order window",
-    "notSent": "Not sent: the factory does not work on a draft.",
     "deleteDrafts": "Delete the drafts",
     "busy": "Working on it…",
     "sentOne": "Sent: {number} · {title}.",
@@ -463,16 +460,12 @@
     "failed": "That did not work. Try again.",
     "refusedConflict": "The factory has already answered this order, or someone changed it meanwhile.",
     "refusedAccess": "Your access does not allow this: ask your admin.",
-    "view": {
-      "aria": "View",
-      "sheet": "Sheet",
-      "list": "List"
-    },
     "filter": {
       "ALL": "All",
       "OPEN": "In work",
       "SHIPPED": "Shipped",
-      "DELIVERED": "Delivered"
+      "DELIVERED": "Delivered",
+      "DRAFT": "Drafts"
     },
     "export": "Export",
     "showMore": "Show more",
@@ -510,14 +503,6 @@
     "sentBodyRemake": "The factory has it, as a remake of {number}.",
     "sentPricesListed_one": "It is on your Prices page too: {count} line with the agreed price.",
     "sentPricesListed_other": "It is on your Prices page too: {count} lines with the agreed price.",
-    "del": {
-      "title_one": "Delete this draft?",
-      "title_other": "Delete the selected drafts?",
-      "body_one": "The draft was never sent: the factory does not work on it. You cannot get it back.",
-      "body_other": "Only drafts are deleted. They were never sent. Sent orders stay.",
-      "go_one": "Delete the draft",
-      "go_other": "Delete the drafts"
-    },
     "news": {
       "confirmed": "Order confirmed",
       "confirmedTip": "The factory confirmed this order",

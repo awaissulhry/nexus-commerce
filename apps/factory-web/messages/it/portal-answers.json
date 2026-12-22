@@ -86,7 +86,7 @@
     "some": "{count} non inviate: {why}"
   },
   "error": {
-    "send": "Non è partito. Riprova.",
+    "send": "Non è partito. Potete riprovare.",
     "gone": "Questo non aspetta più voi."
   }
 }

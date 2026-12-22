@@ -1116,6 +1116,29 @@ span.fw-pband-pic {
     display: none;
   }
 
+  /* The left part gives way, never the person's own button: a wide logo grows smaller, then the customer's name is cut with "…". */
+  .fw-ptop-left {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .fw-ptop-brand {
+    flex: 0 1 auto;
+    min-width: var(--nds-space-32);
+  }
+
+  .fw-ptop-logo {
+    max-width: min(100%, 112px);
+  }
+
+  .fw-ptop-party {
+    flex: 0 1 auto;
+  }
+
+  .fw-ptop-utility {
+    flex: none;
+  }
+
   /* owr-s1-17 (look r1; prototype base.css:84/:88 `.plogo` gap 10 · `.party` 16 px semibold in the second text colour): the customer as on
      a PC, 10 px after the logo tile (the left part's gap; the line between them is hidden). */
   .fw-ptop-party {

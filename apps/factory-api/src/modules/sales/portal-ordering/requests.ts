@@ -166,6 +166,13 @@ const today = (app: FastifyInstance): BusinessDate => businessDate(appClock(app)
  * office: the tenant's, so the customer is checked here — another customer's draft is not found, as a wrong id), or 404.
  */
 export async function ownRequest(writer: DraftWriter, requestId: string): Promise<RequestRow> {
+  const row = await ownRequestAsKept(writer, requestId)
+  if (writer.door === 'portal' && row.discardAt !== null) throw new NotFoundError('Order request not found.') // deleted by its people: gone for them
+  return row
+}
+
+/** `ownRequest`, a draft its person deleted a moment ago too (./discard-held.ts brings it back). */
+export async function ownRequestAsKept(writer: DraftWriter, requestId: string): Promise<RequestRow> {
   const row = await writer.scoped((client) => readRequest(client, requestId))
   if (!row || row.companyId !== writer.companyId || row.partyId !== writer.partyId) throw new NotFoundError('Order request not found.')
   return row
@@ -586,7 +593,7 @@ async function discardChecks(writer: DraftWriter, row: Pick<RequestRow, 'created
 }
 
 /** The refusal of a discard by a colleague who neither orders nor started the draft (the page names who may). */
-const DISCARD_HELD = 'Only the colleague who started this draft, or one who may send orders, discards it.'
+export const DISCARD_HELD = 'Only the colleague who started this draft, or one who may send orders, discards it.'
 // ---- end B-CP-070
 
 /** B-CP-072: why files cannot go up onto this request now, in the person's words (null: they can) — said before one is dropped. */
@@ -666,7 +673,7 @@ async function outcomeOf(writer: DraftWriter, row: Pick<RequestRow, 'salesOrderI
 export async function listRequests(writer: DraftWriter, query: { readonly status: RequestStatus | 'ALL' }) {
   const rows = await writer.scoped((client) =>
     client.portalOrderRequest.findMany({
-      where: { companyId: writer.companyId, partyId: writer.partyId, ...(query.status === 'ALL' ? {} : { status: query.status }) },
+      where: { companyId: writer.companyId, partyId: writer.partyId, ...(writer.door === 'portal' ? { discardAt: null } : {}), ...(query.status === 'ALL' ? {} : { status: query.status }) },
       select: REQUEST_COLUMNS,
       orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],
       take: LIST_MAX,
@@ -781,7 +788,7 @@ export async function createDraft(writer: DraftWriter, body: HeaderBody & { read
   // od-s s.2 (W1): the cap counts this customer's drafts (the office scope would count every customer's). owr-s2-ov1a (BLOCKS A5; P
   // core.js:530 has no cap): the portal's door only — the office starts a busy customer's 21st order (it may delete a draft too, A4).
   if (writer.door === 'portal') {
-    const drafts = await writer.scoped((client) => client.portalOrderRequest.count({ where: { companyId: writer.companyId, partyId: writer.partyId, status: 'DRAFT' } }))
+    const drafts = await writer.scoped((client) => client.portalOrderRequest.count({ where: { companyId: writer.companyId, partyId: writer.partyId, status: 'DRAFT', discardAt: null } }))
     if (drafts >= ORDERING_LIMITS.drafts) {
       const words = `You keep ${drafts} drafts already: send or discard one first.`
       throw new DomainError('conflict', words, [{ path: 'refusal/DRAFTS_FULL', message: words }]) // its own code: not "changed elsewhere"
@@ -1372,6 +1379,16 @@ export async function takeTodaysPrices(writer: DraftWriter, requestId: string, v
   return requestView(writer, (await ownRequest(writer, requestId))!)
 }
 
+/** Inside a command that holds the draft (never numbered): the draft, its people (personal data), its sizes and its lines, the taken out ones too. */
+export async function deleteDraftInCommand(tools: CommandTools, row: Pick<RequestRow, 'id' | 'companyId'>, audited: Readonly<Record<string, unknown>> = {}): Promise<void> {
+  const lines = await readAllLines(tools.tx, [row.id])
+  await tools.tx.portalOrderRequestPerson.deleteMany({ where: { requestId: row.id } })
+  await tools.tx.portalOrderRequestSize.deleteMany({ where: { lineId: { in: lines.map((line) => line.id) } } })
+  await tools.tx.portalOrderRequestLine.deleteMany({ where: { requestId: row.id } })
+  await tools.tx.portalOrderRequest.delete({ where: { id: row.id }, select: { id: true } })
+  tools.audit({ recordType: 'PortalOrderRequest', recordId: row.id, companyId: row.companyId, before: { status: 'DRAFT', lines: lines.length }, after: { discarded: true, ...audited } })
+}
+
 export async function discardDraft(writer: DraftWriter, requestId: string, version: number, idempotencyKey?: string, override: OverrideInput | null = null) {
   const row = await ownDraft(writer, requestId)
   // owb- po2.1 (G1 (e)): a draft taken back keeps its number: withdrawn, never discarded (the database refuses the delete too).
@@ -1384,12 +1401,7 @@ export async function discardDraft(writer: DraftWriter, requestId: string, versi
     const current = await readRequest(tools.tx, row.id)
     if (!current || current.status !== 'DRAFT') throw new InvalidStateError('This request is no longer a draft.')
     if (current.version !== version) throw new StaleVersionError('PortalOrderRequest', row.id, current.version, version) // B-CP-075: named below
-    const lines = await readAllLines(tools.tx, [row.id]) // owb- po1.3: the lines taken out go too
-    await tools.tx.portalOrderRequestPerson.deleteMany({ where: { requestId: row.id } }) // B-CP-075: a discarded draft takes its people (personal data)
-    await tools.tx.portalOrderRequestSize.deleteMany({ where: { lineId: { in: lines.map((line) => line.id) } } })
-    await tools.tx.portalOrderRequestLine.deleteMany({ where: { requestId: row.id } })
-    await tools.tx.portalOrderRequest.delete({ where: { id: row.id }, select: { id: true } })
-    tools.audit({ recordType: 'PortalOrderRequest', recordId: row.id, companyId: row.companyId, before: { status: 'DRAFT', lines: lines.length }, after: { discarded: true } })
+    await deleteDraftInCommand(tools, row)
     draftChanged(tools, row) // B-CP-071
     return null
   }).catch(async (error: unknown) => {

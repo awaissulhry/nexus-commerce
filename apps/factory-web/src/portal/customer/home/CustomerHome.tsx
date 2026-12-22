@@ -17,7 +17,7 @@ import { fetchOpenItems, type OpenItemsRead } from '../documents/api'
 import { decideOf } from '../waiting/model'
 import { fetchWaiting, type WaitingApproval } from '../waiting/api'
 import { answerApproval, approvalFileBytes, fetchApproval, fetchHomeOrders, fetchNewPrices, fetchOrdersWait, type ApprovalRead, type HomeOrdersRead, type NewPrices } from './api'
-import { answerProblem, answerRefusal, homeWaitsOf, isFirstDay, isPdf, isPicture, neighbourOf, NS, orderCountsOf, requestHeld, taskWaitsOf, tilesOf, workOf } from './model'
+import { answerProblem, answerRefusal, homeWaitsOf, isFirstDay, isPdf, isPicture, neighbourOf, newestOf, NS, orderCountsOf, requestHeld, taskWaitsOf, tilesOf, workOf } from './model'
 import { homeBandOf, hourIn } from './band'
 import { HomePackages } from '../packages/HomePackages'
 import { CustomerHomeView } from './view/CustomerHomeView'
@@ -296,6 +296,7 @@ function HomeContainer() {
         prefix,
         start,
         tiles: seesOrders ? { state: orders.state, items: tilesOf({ counts: orderCountsOf(orders.value), ordersHref: ordersBuilt ? `${prefix}/orders` : null }) } : null,
+        newest: seesOrders ? newestOf(orders.value, prefix, locale) : null,
         work: seesOrders ? { state: orders.state, items: work.cards, all: work.all, drafts: mayDraft ? work.drafts : 0, ordersHref: ordersBuilt ? `${prefix}/orders` : null } : null,
         waiting: { state: waitingState, looks: waits.looks, items: waitingRows, count: waits.count + packages, inWork: seesOrders ? orderCountsOf(orders.value).work : null },
         pictures,

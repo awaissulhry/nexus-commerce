@@ -69,7 +69,7 @@ import { NotInAccess } from './view/parts'
 import { useOrderingWords } from './words'
 import { DRAFT_NS, useDraftWords } from '../../../lib/order-draft/words'
 // ---- F-CP-150 (customer page plan C5, D9–D11): the draft order page — its conversation docked, who may send, who changed it.
-import { fetchColleagues, remakeInto } from './api'
+import { fetchColleagues, fetchDraft, remakeInto } from './api'
 import { draftDiscardHeld, draftSendHeld, draftTitleOf, mayOf, noSendOf, whoMayOrder } from './model'
 // ---- end F-CP-150
 // ---- F-CP-151 (B-CP-072; D14): the draft's files — announced, PUT to the store, completed; taken out by their version.
@@ -233,6 +233,16 @@ function NewOrderContainer() {
   const seesOrders = can('portal.salesOrders.view')
   const preview = frame.me.preview
   const draftId = search?.get('draft') ?? null
+  // "Change it and send again": the order this draft was made from, so the factory's reason stands on top while the customer changes it.
+  const againId = search?.get('again') ?? null
+  const [saidNo, setSaidNo] = useState<{ readonly number: string | null; readonly reason: string } | null>(null)
+  useEffect(() => {
+    if (againId === null) return setSaidNo(null)
+    fetchDraft(api, againId).then(
+      ({ request: first }) => setSaidNo(first.refuseReason?.trim() ? { number: first.yourNumber?.words[locale === 'it' ? 'it' : 'en'] ?? null, reason: first.refuseReason.trim() } : null),
+      () => setSaidNo(null),
+    )
+  }, [api, againId, locale])
   const wayParam = search?.get('way')
   const way: Way | null = isWay(wayParam) ? wayParam : null
   const stylesParam = stylesOf(search?.get('styles'))
@@ -1165,6 +1175,8 @@ function NewOrderContainer() {
           ? { tone: 'info', title: noSendSaid, action: { words: dw.t('notice.hide'), run: 'dismiss' } } // owr-s2-6 (P6): the press's words
           : notice
           ? { tone: 'success', title: notice.lines[0] ?? '', action: notice.undo ? { words: dw.t('notice.undo'), run: 'undo' } : { words: dw.t('notice.hide'), run: 'dismiss' } }
+          : saidNo
+          ? { tone: 'warning', title: t('again.reason', { name: saidNo.number ?? t('again.order'), reason: saidNo.reason }) }
           : null
   const otherDrafts = drafts.value.filter((row) => row.id !== request?.id && row.status === 'DRAFT')
   const pictureChoices: PictureChoice[] = ownFiles

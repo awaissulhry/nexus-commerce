@@ -257,7 +257,7 @@ describe('w1.3 — the tab strip: Overview · Lines · Shipments · Files, in th
     expect(phone).not.toMatch(/\.nds-detailhdr-title h1 \{\s*flex-basis: calc\(/)
     expect(phone).toContain('.fw-pband-actions .nds-btn {\n    min-height: 44px;')
     // A primary in the action bar (`phone` absent or `bar`): only then the band's buttons step aside.
-    expect(phone).toContain('.fw-pband-buttons.is-barred {\n    display: none;')
+    expect(phone).toMatch(/\.fw-pband-buttons\.is-barred,[^{}]*\{\s*display: none;/)
     // pp-fx7 (re-walk R2-02): no cut word — on a phone the title wraps (a claim's "Quality claim SEED-CMP…" was cut by the ellipsis).
     expect(phone).toContain('.fw-pband .nds-detailhdr.dense .nds-detailhdr-title h1 {\n    overflow: visible;\n    text-overflow: clip;\n    white-space: normal;\n    overflow-wrap: break-word;\n  }')
     // pp-fx5 (walk W-07): the reference never breaks inside its number — whole, and row 2 wraps between its items (the meta takes its
@@ -290,7 +290,6 @@ describe('w1.3 — the tab strip: Overview · Lines · Shipments · Files, in th
       // owr-s2-6 (P2): "Report a problem" moved from the band's ⋯ into the Ask's first step (its key moved with it).
       'portal-orders': { 'band.change': 'Chiedete una modifica…', 'lines.askChange': 'Chiedete una modifica su questa riga', 'production.ask': 'Fate una domanda', 'ask.kind.PROBLEM.title': 'Segnalate un problema' },
       portal: { 'band.ask': 'Fate una domanda' },
-      'portal-customer-home': { 'start.ask': 'Fate una domanda' },
       'portal-documents': { 'pay.ask': 'Fate una domanda' },
       'portal-ordering': { 'request.ask': 'Fate una domanda' },
       'portal-production': { 'row.report': 'Segnalate un problema', 'problem.title': 'Segnalate un problema', 'bulk.report': 'Segnalate un problema' },

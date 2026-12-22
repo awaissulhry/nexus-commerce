@@ -138,6 +138,6 @@ describe('owb-po-lm5 — the band: Chat · People · the ONE primary with its ic
     const view = readFileSync(new URL('./view/PortalShellView.tsx', import.meta.url), 'utf8')
     expect(view.indexOf('{bandChatWords ? (')).toBeLessThan(view.indexOf('{band.people ? ('))
     // owb-po-lm6b: the buttons' span says whether its primary moved to the phone's action bar (`is-barred`).
-    expect(view.indexOf('{band.people ? (')).toBeLessThan(view.indexOf("<span className={barred ? 'fw-pband-buttons is-barred' : 'fw-pband-buttons'}>"))
+    expect(view.indexOf('{band.people ? (')).toBeLessThan(view.indexOf("<span className={barred ? 'fw-pband-buttons is-barred' : phoneAway ? 'fw-pband-buttons is-phone-away' : 'fw-pband-buttons'}>"))
   })
 })

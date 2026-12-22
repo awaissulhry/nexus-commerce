@@ -25,6 +25,7 @@
     "newOrder": "Nuovo ordine",
     "yourOrder": "Il vostro ordine",
     "draft": "Bozza",
+    "newest": "Il vostro ordine più recente: {name}",
     "noSubject": "Ancora nessun oggetto",
     "late": "In ritardo",
     "empty": "Nessun ordine in lavorazione.",

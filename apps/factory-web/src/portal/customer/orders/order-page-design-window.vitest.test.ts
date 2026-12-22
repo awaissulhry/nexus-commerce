@@ -84,7 +84,7 @@ describe('H4 — the order read names the design approval; the notice and the ro
     const record = waiting()
     const html = render(createElement(OverviewTab, { model: modelOf(record), record, actions: { onDesign: () => undefined } }))
     const text = textOf(html)
-    expect(text).toContain('The designer waits for your approval of the design.')
+    expect(text).toContain('The factory waits for your approval of the design.')
     expect(text).toContain('Look at the design')
     expect(html).not.toContain(`href="${waitingHrefOf(PREFIX)}"`)
     // No window wired (an older page): the link to Waiting stays.

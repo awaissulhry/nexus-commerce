@@ -1,20 +1,18 @@
 'use client'
 
 import { useState, type CSSProperties, type ReactNode } from 'react'
-import { Info, PackageCheck, Pause, Ruler, Scissors, ShieldCheck, Shirt, type LucideIcon } from 'lucide-react'
+import { Info, Package, PackageCheck, Pause, Ruler, Scissors, ShieldCheck, Shirt, type LucideIcon } from 'lucide-react'
 import { shares } from '@nexus/factory-domain/production-brand/levels'
-import { RefPair } from '@nexus/ui/components/RefPair/index'
 import { Button, Pill, SegmentedControl, Skeleton } from '@nexus/ui/primitives'
 import { departmentIconOf } from '../../../../../lib/department/icons'
 import { departmentToneClass } from '../../../../../lib/department/model'
-import { useDsWords } from '../../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../../lib/i18n/provider'
 import { useRoomWidth } from '../../../../../lib/order-cells/use-room-width'
 import { HealthPill } from '../../../../../lib/production/view/HealthPill'
 import type { ReadPictures } from '../../../../../lib/record-picture/cache'
 import { RecordPicture } from '../../../../../lib/record-picture/view/RecordPicture'
 import type { BrandStageCode, ProductionBoard, ProductionRow } from '../../api'
-import { healthInputOf, rowHref, rowName, rowRef, stylesText } from '../../model'
+import { healthInputOf, rowHref, rowName, stylesText } from '../../model'
 import { useProductionPageWords } from '../../words'
 import { holdChipsOf, lanesOf, pickedLane, unplacedOf, urgentChipOf, type BoardCard, type BoardLane } from '../model'
 import '../../../../../lib/department/department.css'
@@ -22,20 +20,23 @@ import '../../../../../lib/dept-solid/dept-solid.css'
 import '../board.css'
 
 /**
- * N20 (owner round 2026-12-17, session 6; approved pictures n20-pc, n20-phone, n20-status) — My production as a board: one lane per
- * department that holds pieces of the customer's own orders now, then Ready to ship (level Status: the five plain stages). A card is one
- * order in one lane — its whole picture, their PO, "Your order 2", the style, its pieces here, its health, Urgent and On hold — and opens
- * the order. The lanes share the page's width; a lane with room lays its cards side by side. In a narrow room (a phone): one row of lane
- * buttons with their number of orders, then the picked lane's cards. The board only reads; the office board's look (baskets.css), never its parts.
+ * "Where it is" on the customer's Orders page: one lane for "Not started", one for each of the factory's fixed departments (any other
+ * only while it holds pieces of this customer), and "Ready to send" (level Status: the five plain stages). A card is one order in one lane:
+ * its small picture, its number, its subject, its pieces here, what is late, urgent or on hold, and the same menu as everywhere. The card
+ * opens the order. The lanes share the page's width; where they do not fit they scroll inside the board. In a narrow room (a phone): one
+ * row of lane buttons, then the picked lane's cards.
  */
 export interface ProductionBoardModel {
   /** null: being read. */
   readonly board: ProductionBoard | null
   readonly prefix: string
-  readonly q: string
   /** Live: the orders changed since they were read ("N updates · Show"). */
   readonly updates: number
   readonly pictures: ReadPictures | null
+  /** What the customer called the order; null: its products say it. */
+  readonly subjectOf?: (row: ProductionRow) => string | null
+  /** Where what is ready is sent from (the packages page); null: not switched on. */
+  readonly packagesHref?: string | null
 }
 
 export interface ProductionBoardActions {
@@ -45,19 +46,22 @@ export interface ProductionBoardActions {
 
 const STAGE_ICONS: Readonly<Record<BrandStageCode, LucideIcon>> = { PREPARING: Ruler, CUTTING: Scissors, SEWING: Shirt, QUALITY: ShieldCheck, READY: PackageCheck }
 
+/** The lanes drawn while the board is read: as many as it has. */
+const SKELETONS = 8
 /** A room this narrow shows one lane at a time. */
 const isNarrowRoom = (width: number): boolean => width > 0 && width < 640
 
-export function ProductionBoardView({ model, actions }: { model: ProductionBoardModel; actions?: ProductionBoardActions }) {
+export function ProductionBoardView({ model, actions, menuOf }: { model: ProductionBoardModel; actions?: ProductionBoardActions; menuOf?: (row: ProductionRow, name: string) => ReactNode }) {
   const { t, locale } = useProductionPageWords()
   const tList = useT('lists')
+  const tb = useT('portal-order-acts')
   const { ref, value: narrow } = useRoomWidth(isNarrowRoom, false)
   const [picked, setPicked] = useState<string | null>(null)
   const { board } = model
-  const lanes = board ? lanesOf(board, locale, t) : []
+  const lanes = board ? lanesOf(board, locale, t, tb) : []
   const lane = pickedLane(lanes, picked)
   const unplaced = board ? unplacedOf(board) : { notStarted: [], elsewhere: [] }
-  const card = (one: BoardCard) => <OrderCard key={one.row.id} card={one} model={model} actions={actions} row={narrow} />
+  const card = (one: BoardCard) => <OrderCard key={one.row.id} card={one} model={model} actions={actions} menuOf={menuOf} row={narrow} />
 
   return (
     <div ref={ref} className="fw-pboard">
@@ -66,7 +70,6 @@ export function ProductionBoardView({ model, actions }: { model: ProductionBoard
           {tList('updates', { count: model.updates })}
         </Button>
       ) : null}
-      {model.q.trim() ? <p className="fw-pboard-note">{t('board.searching', { q: model.q.trim() })}</p> : null}
       {board && !shares(board.level, 'progress') ? (
         <p className="fw-pboard-note is-line">
           <Info size={14} aria-hidden />
@@ -75,8 +78,8 @@ export function ProductionBoardView({ model, actions }: { model: ProductionBoard
       ) : null}
 
       {!board ? (
-        <div className="fw-pboard-lanes" role="status" aria-label={t('board.loading')} style={{ '--fw-pboard-cols': narrow ? 1 : 4 } as CSSProperties}>
-          {[0, 1, 2, 3].slice(0, narrow ? 1 : 4).map((index) => (
+        <div className="fw-pboard-lanes" role="status" aria-label={t('board.loading')} style={{ '--fw-pboard-cols': narrow ? 1 : SKELETONS } as CSSProperties}>
+          {Array.from({ length: narrow ? 1 : SKELETONS }, (_, index) => (
             <Skeleton key={index} height={220} />
           ))}
         </div>
@@ -104,6 +107,7 @@ export function ProductionBoardView({ model, actions }: { model: ProductionBoard
                 <LaneIcon lane={lane} /> <b>{lane.name}</b> · {lane.count}
               </p>
               {lane.cards.length > 0 ? <div className="fw-pboard-rows">{lane.cards.map(card)}</div> : <p className="fw-pboard-none">{t('board.none')}</p>}
+              <SendPackage lane={lane} href={model.packagesHref ?? null} words={tb('board.package')} />
             </section>
           </>
         ) : null
@@ -113,18 +117,19 @@ export function ProductionBoardView({ model, actions }: { model: ProductionBoard
             <section key={one.key} className={`fw-pboard-lane ${departmentToneClass(one.tone)}`} role="listitem" aria-label={`${one.name}: ${one.count}`}>
               <header className="fw-pboard-head" title={one.hint ?? undefined}>
                 <LaneIcon lane={one} />
-                <span className="fw-pboard-headwords">
-                  <span>{one.name}</span>
-                  <span className="fw-pboard-count">{one.count}</span>
+                <span className="fw-pboard-headname">{one.name}</span>
+                <span className="fw-pboard-count" aria-hidden>
+                  {one.short}
                 </span>
               </header>
-              {one.cards.length > 0 ? <div className="fw-pboard-cards">{one.cards.map(card)}</div> : <p className="fw-pboard-none">{t('board.none')}</p>}
+              {one.cards.length > 0 ? <div className="fw-pboard-cards">{one.cards.map(card)}</div> : null}
+              <SendPackage lane={one} href={model.packagesHref ?? null} words={tb('board.package')} />
             </section>
           ))}
         </div>
       ) : null}
 
-      <Unplaced rows={unplaced.notStarted} words="board.notStarted" model={model} actions={actions} />
+      {board && !shares(board.level, 'progress') ? <Unplaced rows={unplaced.notStarted} words="board.notStarted" model={model} actions={actions} /> : null}
       <Unplaced rows={unplaced.elsewhere} words="board.elsewhere" model={model} actions={actions} />
       {board?.more ? <p className="fw-pboard-note">{t('board.more')}</p> : null}
     </div>
@@ -157,40 +162,55 @@ function OrderLink({ row, className, model, actions, children }: { row: Producti
   )
 }
 
-function OrderCard({ card, model, actions, row: asRow }: { card: BoardCard; model: ProductionBoardModel; actions?: ProductionBoardActions; row: boolean }) {
+/** What is ready goes on from here: to the packages, where it is sent. */
+function SendPackage({ lane, href, words }: { lane: BoardLane; href: string | null; words: string }) {
+  if (href === null || !('stage' in lane.icon) || lane.icon.stage !== 'READY' || lane.cards.length === 0) return null
+  return (
+    <Button asChild variant="primary" className="fw-pboard-send">
+      <a href={href}>
+        <Package size={16} aria-hidden /> {words}
+      </a>
+    </Button>
+  )
+}
+
+function OrderCard({ card, model, actions, menuOf, row: asRow }: { card: BoardCard; model: ProductionBoardModel; actions?: ProductionBoardActions; menuOf?: (row: ProductionRow, name: string) => ReactNode; row: boolean }) {
   const { t, locale } = useProductionPageWords()
-  const ds = useDsWords()
   const { row } = card
-  const ref = rowRef(row, locale)
+  const name = row.yourNumber ? row.yourNumber.words[locale] : rowName(row, locale, t)
+  const about = model.subjectOf?.(row) ?? stylesText(row, t)
   const urgent = urgentChipOf(row, model.board?.urgencyOn ?? false, locale)
   const holds = holdChipsOf(row, locale)
+  const late = row.health !== null && row.health.code !== 'ON_TRACK'
   return (
-    <OrderLink row={row} className={asRow ? 'fw-pboard-card is-row' : 'fw-pboard-card'} model={model} actions={actions}>
-      <RecordPicture source="customerOrder" recordId={row.id} number={rowName(row, locale, t)} size="board" read={model.pictures} />
+    <article className={asRow ? 'fw-pboard-card is-row' : 'fw-pboard-card'}>
+      <RecordPicture source="customerOrder" recordId={row.id} number={name} size={asRow ? 'phone' : 'line'} read={model.pictures} />
       <span className="fw-pboard-words">
-        {ref.theirs || ref.ours ? (
-          <RefPair theirs={ref.theirs} ours={ref.ours?.value ?? null} theirsLabel={t('ref.yours')} oursLabel={ref.ours?.label ?? ''} layout="stacked" size="sm" copy={false} match={model.q || null} labels={ds.refPair} />
-        ) : (
-          <span>{t('row.noName')}</span>
-        )}
-        <span className="fw-pboard-style" title={stylesText(row, t)}>
-          {stylesText(row, t)}
+        {/* the whole card opens the order: this link is stretched over it, the menu stands above it */}
+        <OrderLink row={row} className="fw-pboard-open" model={model} actions={actions}>
+          {name}
+        </OrderLink>
+        <span className="fw-pboard-style" title={row.customerRef ? `${about} · ${row.customerRef}` : about}>
+          {about}
         </span>
-        <span className="fw-pboard-pieces">{card.pieces}</span>
-        {row.health || urgent || holds.length > 0 ? (
-          <span className="fw-pboard-chips">
-            {/* the state alone (the approved card); its reason is on the list and on the order's page */}
-            {row.health ? <HealthPill face="customer" {...healthInputOf({ ...row.health, reason: null })} /> : null}
-            {urgent ? <Pill tone="warning">{urgent}</Pill> : null}
-            {holds.map((words) => (
-              <Pill key={words} tone="neutral" icon={<Pause size={12} aria-hidden />} truncate>
-                {words}
-              </Pill>
-            ))}
-          </span>
-        ) : null}
       </span>
-    </OrderLink>
+      <span className="fw-pboard-pieces" title={card.said} aria-label={card.said}>
+        {card.pieces}
+      </span>
+      {menuOf ? <span className="fw-pboard-menu">{menuOf(row, name)}</span> : null}
+      {/* what needs a look; an order that is on time says nothing */}
+      {late || urgent || holds.length > 0 ? (
+        <span className="fw-pboard-chips">
+          {late && row.health ? <HealthPill face="customer" {...healthInputOf({ ...row.health, reason: null })} /> : null}
+          {urgent ? <Pill tone="warning">{urgent}</Pill> : null}
+          {holds.map((words) => (
+            <Pill key={words} tone="neutral" className="fw-pboard-hold" icon={<Pause size={12} aria-hidden />}>
+              {words}
+            </Pill>
+          ))}
+        </span>
+      ) : null}
+    </article>
   )
 }
 

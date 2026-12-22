@@ -14,7 +14,7 @@ import './overview/look.css'
 import './order-tabs.css'
 
 /**
- * owr-s1-p1 (FINISH PORTAL H4; P/sheet.js:280-284 `design`): the window "The designer waits for your yes" — "<order> · <subject>", the
+ * owr-s1-p1 (FINISH PORTAL H4; P/sheet.js:280-284 `design`): the window "The factory waits for your yes" — "<order> · <subject>", the
  * line "Look at the design. Say yes, or ask for a change. The work goes on in both cases.", each line's design page with its name, and
  * the foot "Ask for a change" · "Yes, the design is right". It answers the order's OPEN design approval (the order read's
  * `designApproval.requestId`) through the portal's ONE answer route (`POST /portal/approvals/:id/answer`).

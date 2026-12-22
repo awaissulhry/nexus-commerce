@@ -832,6 +832,10 @@ B-W2b-124 `modules/plant/statutory` (QHS-205; D.Lgs. 81/2008 art. 71: results ke
   stays OPEN), POST …/holds/undo takes it back, the worker's handler on `approval_request.answer_held` gives it as the person in the partner
   scope (`HandlerTools.asPartner`), the sweep gives what the worker missed. Undo and giving lock the request first. No second answer beside a
   waiting one. A concession and a signature are never held (the typed name).
+- A customer's draft order (`src/modules/sales/portal-ordering/`): POST /portal/order-requests/discard deletes drafts with 12 s to bring them
+  back (`discard-held.ts`, column `discardAt`: gone from every portal read at once; the worker deletes, a draft that was ever sent becomes
+  WITHDRAWN), POST …/:id/again copies a refused or withdrawn order, its people and its files into a new draft (`again.ts`; a measurement
+  sheet is never copied).
 - The designer's wall (factory-domain `threads/designer/contact`, THE one rule; `platform/threads/designer-wall.ts` + `records.ts`
   `readsCustomerWords`): a factory designer (orders.view.own without orders.view over the place) has no contact with a customer. Every
   read of messages takes `wordsWhere` / `heldThreadIds` / `readsMessage` (the office's words, the quiet lines and their own only), every way

@@ -85,6 +85,7 @@
     "whereItIs": "A che punto è",
     "promised": "Promessa",
     "pieces": "Pezzi",
+    "acts": "Cosa potete fare",
     "lastNews": "Ultime novità"
   },
   "row": {
@@ -1134,7 +1135,7 @@
     },
     "notice": {
       "changed": "La fabbrica ha cambiato il vostro ordine.",
-      "design": "Il designer aspetta la vostra approvazione del disegno.",
+      "design": "La fabbrica aspetta la vostra approvazione del disegno.",
       "designLine": "Il lavoro va avanti. La vostra approvazione lo rende sicuro.",
       "lookDesign": "Guardate il disegno",
       "accept": "Accettate il nuovo ordine, per favore.",
@@ -1182,7 +1183,7 @@
     "linkFailed": "L'ordine non è stato collegato. Riprovate tra poco."
   },
   "designWindow": {
-    "title": "Il designer aspetta il vostro sì",
+    "title": "La fabbrica aspetta il vostro sì",
     "line": "Guardate il disegno. Dite sì, o chiedete una modifica. Il lavoro va avanti in entrambi i casi.",
     "asked": "Che cosa vi chiediamo di approvare",
     "linesBelow": "Ogni riga dell’ordine, come viene fatta",

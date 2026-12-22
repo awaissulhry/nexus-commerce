@@ -141,8 +141,8 @@ describe('the portal navigation (B-W2b-173; design portal.frame › rail, bottom
   })
 
   it('keys: g h Home, g o Orders (or Jobs), g p Production, g d Documents', () => {
-    // F-PR-10: g p Production (every page drawn); owb-po4.1: Production is a row of Orders now and keeps its key.
-    expect(portalChords(portalNavFor({ can: everything, kinds: ['CUSTOMER'], everyPage: true }))).toEqual({ h: '/', o: '/orders', p: '/production', d: '/documents' })
+    // Production has no row any more (the Orders page's "Where it is"); its key stays for who may see it.
+    expect(portalChords(portalNavFor({ can: everything, kinds: ['CUSTOMER'], everyPage: true }), everything)).toEqual({ h: '/', o: '/orders', p: '/production', d: '/documents' })
     expect(portalChords(portalNavFor({ can: everything, kinds: ['SUBCONTRACTOR'], everyPage: true }))).toEqual({ h: '/', o: '/jobs', d: '/documents' })
   })
 
@@ -201,7 +201,7 @@ describe('the portal rail per partner role (B-W2b-203)', () => {
       rail: nav.areas.map((area) => `${area.id}:${area.label}${area.badge ? `#${area.badge}` : ''}`),
       tabs: phone.tabs.map((tab) => tab.id),
       more: phone.more.map((entry) => entry.id),
-      keys: portalChords(nav),
+      keys: portalChords(nav, (permission) => held.has(permission)),
     }
   }
   // owb-po4 (plan § 5 F): Production and Returns are rows of Orders; Finance keeps the Catalogue (= Products). Every customer role has its
@@ -279,7 +279,7 @@ describe('the portal rail per partner role (B-W2b-203)', () => {
   })
 
   it('keys: g h, g o and g d where the person has those areas', () => {
-    // F-PR-11: g p opens My production (owb-po4.1: a row of Orders that keeps its key).
+    // g p opens where the pieces are (no row in the menu, its key stays).
     expect(asSigned('customer-buyer').keys).toEqual({ h: '/', o: '/orders', p: '/production', d: '/documents' })
     expect(asSigned('customer-finance').keys).toEqual({ h: '/', o: '/orders', d: '/documents' })
     expect(asSigned('customer-designer').keys).toEqual({ h: '/', o: '/orders' }) // owb-b7: its Orders area opens the list (F-CP-152: New order before)
@@ -315,19 +315,19 @@ describe('the Production row and Waiting for you (F-PR-10, moved by owb-po4.1)',
     const held = new Set<string>([...template.permissions, ...capabilities])
     const nav = portalNavFor({ can: (permission) => held.has(permission), kinds: [template.kind as PortalKind] })
     const pagesOf = (id: string) => nav.areas.find((area) => area.id === id)?.sections?.flatMap((section) => section.items.map((item) => item.id)) ?? []
-    return { nav, areas: nav.areas.map((area) => area.id), orderPages: pagesOf('orders'), homePages: pagesOf('home'), keys: portalChords(nav) }
+    return { nav, areas: nav.areas.map((area) => area.id), orderPages: pagesOf('orders'), homePages: pagesOf('home'), keys: portalChords(nav, (permission) => held.has(permission)), opensProduction: portalChords(nav, (permission) => held.has(permission)).p === '/production' }
   }
 
   // owr-s1-19 (moved pin): no count key — the menu counts only Orders and Prices (owr-s1-7), the rail and the phone bar none.
-  it('declares Production as a row of Orders for customers with portal.production.view: key p, no count key, built', () => {
+  it('keeps the address of Production under Orders for customers with portal.production.view: key p, no row, no count key, built', () => {
     const page = PORTAL_AREAS.find((area) => area.id === 'orders')!.pages!.find((entry) => entry.id === 'production')!
-    expect(page).toMatchObject({ label: 'nav.production', href: '/production', permission: 'portal.production.view', key: 'p', built: true })
+    expect(page).toMatchObject({ label: 'nav.production', href: '/production', permission: 'portal.production.view', key: 'p', menu: false, built: true })
     expect(page.badge).toBeUndefined()
     expect(PORTAL_AREAS.map((area) => area.id)).not.toContain('production')
   })
 
   it('PW-P01 (nav): Production shows only to a customer session that holds portal.production.view — no other partner kind, no other role', () => {
-    const roles = Object.fromEntries(PARTNER_ROLE_TEMPLATES.filter((entry) => entry.kind).map((entry) => [entry.key, signedAs(entry.key).orderPages.includes('production')]))
+    const roles = Object.fromEntries(PARTNER_ROLE_TEMPLATES.filter((entry) => entry.kind).map((entry) => [entry.key, signedAs(entry.key).opensProduction]))
     expect(roles).toEqual({
       'customer-buyer': true,
       'customer-finance': false,
@@ -353,10 +353,9 @@ describe('the Production row and Waiting for you (F-PR-10, moved by owb-po4.1)',
     for (const key of ['customer-finance', 'customer-designer']) expect(signedAs(key).keys.p, key).toBeUndefined()
   })
 
-  it('My production lights Orders (the rail, the phone) and its own row of the sub-sidebar; g p opens it', () => {
+  it('the old address of Production lights Orders until the board opens there, and has no row of its own; g p opens it', () => {
     const { nav, keys } = signedAs('customer-buyer')
-    expect([portalPlace(nav, '/production')?.area.id, portalPlace(nav, '/production')?.item?.id]).toEqual(['orders', 'production'])
-    expect(bottomBarLayout(nav, '/production').current).toBe('orders')
+    expect([portalPlace(nav, '/production')?.area.id, portalPlace(nav, '/production')?.item?.id]).toEqual(['orders', undefined])
     expect(keys.p).toBe('/production')
     expect(portalChordLabel(nav, '/production')).toBe('nav.production')
   })
@@ -506,7 +505,6 @@ describe('owb-po4 — the portal menu: the five doors move, nothing is lost', ()
       ['orders.prices', 'nav.prices'],
       ['orders.agreedPrices', 'nav.agreedPrices'],
       ['orders.new', 'nav.newOrder'],
-      ['production', 'nav.production'],
       ['returns', 'nav.returns'],
     ])
     expect(review.areas.find((area) => area.id === 'customers')!.sections!.flatMap((section) => section.items.map((item) => item.id))).toEqual(['customers.list', 'customers.payments'])

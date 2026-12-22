@@ -5,9 +5,8 @@ import { NotInAccessHere } from '../../../../../portal/supplier/orders/parts'
 import { CustomerProductionPage } from '../../../../../portal/customer/production/ProductionPage'
 
 /**
- * `/p/<party code>/production?chip=&q=` — the customer's My production (F-PR-11; production plan §5, 06-tree B.1): its orders in
- * production in its own order, Urgent and Regular, with its urgency marks. A customer's page only: a supplier, a workshop or a
- * guest is told it is not part of their access; a customer role without the page reads the same.
+ * `/p/<party code>/production` — the old address of a customer's orders in production: it opens the Orders page at "Where it is". A
+ * customer's only: a supplier, a workshop or a guest is told it is not part of their access; a customer role without it reads the same.
  */
 export default function PortalProductionPage() {
   const { kinds } = usePortalFrame()

@@ -1,11 +1,11 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { newIdempotencyKey, type ApiClient } from '../../../../lib/api/client'
 import { DEFAULT_TIME_ZONE } from '../../../../lib/i18n/format'
 import type { Locale } from '../../../../lib/i18n/locales'
 import { saveBytes } from '../../orders/hooks'
-import { downloadProduction, markUrgency, saveUrgentOrder, undoUrgency, type ProductionList, type UndoAnswer, type UrgencyAnswer } from '../api'
+import { downloadProduction, markUrgency, saveUrgentOrder, undoUrgency, type ProductionList, type ProductionRow, type UndoAnswer, type UrgencyAnswer } from '../api'
 import { rowName, type Notice } from '../model'
 import type { ProblemOrder } from '../problem/model'
 import type { BulkReviewActions, BulkReviewModel } from '../view/BulkReview'
@@ -15,13 +15,12 @@ import type { AskManyReviewActions, AskManyReviewModel } from '../view/AskManyRe
 import type { BulkApproveActions, BulkApproveDialogModel } from '../../waiting/view/BulkApproveDialog'
 import { useApproveMany } from './useApproveMany'
 import { useAskMany } from './useAskMany'
+import type { BulkAskKind } from './api'
 // ---- end F-PR-23b
 import {
-  allIdsOf,
   askKindOfAction,
   bulkBarOf,
   doneLineOf,
-  keepPicked,
   markReviewOf,
   outcomeOf,
   pickedRowsOf,
@@ -38,7 +37,6 @@ import {
   zipNameOf,
   zipProblemOf,
   type BulkActionId,
-  type BulkBar,
   type BulkFacts,
   type BulkOutcome,
   type Review,
@@ -47,11 +45,11 @@ import {
 } from './model'
 
 /**
- * F-PR-23a — the bulk bar's container on My production, ONE place for the picked rows and what they do: the selection (kept while
- * the list is read again, only rows still in it), the bar, the review before Send of Mark urgent · Mark regular · Move to top (one
- * command with one Idempotency-Key kept while the same thing is sent again: a retry after a lost answer is the same request), the
- * result per row, Undo (the urgency batch put back; what a Mark urgent asked of us withdrawn), and More ▾: Report a problem (THE
- * F-PR-24 dialog with the orders named), Download files (one zip), Export (the server's file of the picked rows). At most 50.
+ * The windows and files of the acts on orders in production, for one order or for the ticked ones (the board's card, a row, the band over
+ * the list): the review before Send of Mark urgent · Mark regular · Move to top (one command with one Idempotency-Key kept while the same
+ * thing is sent again: a retry after a lost answer is the same request), the result per row, Undo (the urgency batch put back; what a Mark
+ * urgent asked of us withdrawn), the asks and the approvals of many, Report a problem, Download files (one zip) and Export (the server's
+ * file of these rows). The caller says which orders; at most 50.
  */
 
 type Translate = (key: string, params?: Readonly<Record<string, string | number>>) => string
@@ -64,6 +62,8 @@ export interface BulkSetup {
   readonly facts: Omit<BulkFacts, 'busy'>
   /** The list is read again (after a send, an Undo, a refusal that moved it). */
   readonly onChanged: () => void
+  /** A window closed with its work done: the ticks may go. */
+  readonly onDone?: () => void
   /** A notice under the band (a file made or not). */
   readonly onNotice: (notice: Notice) => void
   /** Opens THE Report a problem dialog (F-PR-24) with these orders named. */
@@ -115,17 +115,17 @@ function useKeySlot(): { readonly keyFor: (body: unknown) => string; readonly re
 }
 
 export interface BulkActions {
-  readonly onSelect: (ids: string[]) => void
-  readonly onSelectAll: () => void
-  readonly onAction: (id: BulkActionId) => void
+  readonly onAction: (id: BulkActionId, ids: readonly string[]) => void
   readonly review: BulkReviewActions
   readonly approve: BulkApproveActions // F-PR-23b
   readonly ask: AskManyReviewActions // F-PR-23b
 }
 
 export function useBulk(setup: BulkSetup): {
-  readonly selected: readonly string[]
-  readonly bar: BulkBar | null
+  /** Why the act cannot be done with these orders now, in words; null: it can. */
+  readonly heldOf: (id: BulkActionId, ids: readonly string[]) => string | null
+  /** The asks this customer may send (null: being read; undefined: this person asks nothing). */
+  readonly askKinds: readonly BulkAskKind[] | null | undefined
   readonly review: BulkReviewModel | null
   readonly approve: BulkApproveDialogModel | null
   readonly ask: AskManyReviewModel | null
@@ -133,7 +133,6 @@ export function useBulk(setup: BulkSetup): {
 } {
   const { api, read, locale, t, facts, onChanged, onNotice, onReport, prefix, tOrders, day, money } = setup
   const rows = useMemo(() => read?.items ?? [], [read])
-  const [selected, setSelected] = useState<string[]>([])
   const [state, setState] = useState<ReviewState | null>(null)
   const [filing, setFiling] = useState(false)
   const [exporting, setExporting] = useState(false)
@@ -141,26 +140,17 @@ export function useBulk(setup: BulkSetup): {
   const undoKey = useKeySlot()
   const withdrawKey = useKeySlot()
 
-  // A row that left the list (another chip, a search, it left production) is no longer picked.
-  useEffect(() => {
-    setSelected((current) => {
-      const kept = keepPicked(current, rows)
-      return kept.length === current.length ? current : kept
-    })
-  }, [rows])
-
-  const picked = useMemo(() => pickedRowsOf(rows, selected), [rows, selected])
-
   // ---- F-PR-23b: Approve N (the approvals waiting on the picked orders) and Ask N (one request per order, one batch)
   const names = useMemo(() => new Map(rows.map((row) => [row.id, rowName(row, locale, t)])), [rows, locale, t])
-  const approve = useApproveMany({ api, locale, t, prefix, facts: { preview: facts.preview, offline: facts.offline, mayAnswer: facts.mayAnswer ?? false }, nameOf: (id) => names.get(id) ?? null, onChanged, onDone: () => setSelected([]) })
-  const ask = useAskMany({ api, locale, t, tOrders, day, money, facts: { preview: facts.preview, offline: facts.offline }, onChanged, onDone: () => setSelected([]) })
-  // Ask ▾ offers the kinds the customer's limits open: read once, on the first pick.
-  const firstPicked = picked[0]?.id ?? null
+  const approve = useApproveMany({ api, locale, t, prefix, facts: { preview: facts.preview, offline: facts.offline, mayAnswer: facts.mayAnswer ?? false }, nameOf: (id) => names.get(id) ?? null, onChanged, onDone: () => setup.onDone?.() })
+  const ask = useAskMany({ api, locale, t, tOrders, day, money, facts: { preview: facts.preview, offline: facts.offline }, onChanged, onDone: () => setup.onDone?.() })
+  // The asks the customer's limits open: read once, from one of its orders.
+  const first = rows[0]?.id ?? null
   const readKinds = ask.readKinds
   useEffect(() => {
-    if (facts.mayAsk && firstPicked) readKinds(firstPicked)
-  }, [facts.mayAsk, firstPicked, readKinds])
+    if (facts.mayAsk && first) readKinds(first)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [facts.mayAsk, first])
   // ---- end F-PR-23b
 
   const busy = state?.phase === 'saving' || filing || exporting || approve.busy || ask.busy
@@ -174,7 +164,7 @@ export function useBulk(setup: BulkSetup): {
   }, [state, rows, read, facts, locale, t])
   const shown = state?.phase === 'ready' ? live : (state?.sent ?? null)
 
-  const openReview = (kind: ReviewKind) => {
+  const openReview = (kind: ReviewKind, picked: readonly ProductionRow[]) => {
     if (picked.length === 0) return
     send.reset()
     setState({ kind, ids: picked.map((row) => row.id), needBy: '', phase: 'ready', sent: null, outcome: null, problem: null, undo: 'idle', undoLine: null })
@@ -256,12 +246,11 @@ export function useBulk(setup: BulkSetup): {
     if (!state || state.phase === 'saving' || state.undo === 'busy') return
     const finished = state.phase === 'done'
     setState(null)
-    // Done: the picked orders were acted on; the bar starts again from nothing.
-    if (finished) setSelected([])
+    if (finished) setup.onDone?.()
   }
 
   // ── More ▾ ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  const files = async () => {
+  const files = async (picked: readonly ProductionRow[]) => {
     if (filing || picked.length === 0) return
     setFiling(true)
     try {
@@ -275,7 +264,7 @@ export function useBulk(setup: BulkSetup): {
     }
   }
 
-  const exportPicked = async () => {
+  const exportPicked = async (picked: readonly ProductionRow[]) => {
     if (exporting || picked.length === 0) return
     setExporting(true)
     try {
@@ -288,24 +277,32 @@ export function useBulk(setup: BulkSetup): {
     }
   }
 
-  const onAction = (id: BulkActionId) => {
+  const actionOf = (id: BulkActionId, picked: readonly ProductionRow[]) => {
     const bar = bulkBarOf(picked, rows.length, allFacts, t)
-    const action = [...bar.actions, ...(bar.ask ?? []), ...bar.more].find((entry) => entry.id === id)
+    return [...bar.actions, ...(bar.ask ?? []), ...bar.more].find((entry) => entry.id === id) ?? null
+  }
+  const heldOf = (id: BulkActionId, ids: readonly string[]): string | null => {
+    const action = actionOf(id, pickedRowsOf(rows, ids))
+    return action ? action.held : t('held.role')
+  }
+  const onAction = (id: BulkActionId, ids: readonly string[]) => {
+    const picked = pickedRowsOf(rows, ids)
+    const action = actionOf(id, picked)
     if (!action || action.held) return
     switch (id) {
       case 'URGENT':
       case 'REGULAR':
       case 'TOP':
-        openReview(id)
+        openReview(id, picked)
         return
       case 'REPORT':
         onReport(problemOrdersOfRows(picked, locale, t))
         return
       case 'FILES':
-        void files()
+        void files(picked)
         return
       case 'EXPORT':
-        void exportPicked()
+        void exportPicked(picked)
         return
       // F-PR-23b
       case 'APPROVE':
@@ -320,8 +317,6 @@ export function useBulk(setup: BulkSetup): {
       }
     }
   }
-
-  const onSelect = useCallback((ids: string[]) => setSelected(ids), [])
 
   const outcome = state?.outcome ?? null
   const review: BulkReviewModel | null =
@@ -342,16 +337,14 @@ export function useBulk(setup: BulkSetup): {
       : null
 
   return {
-    selected,
-    bar: picked.length > 0 ? bulkBarOf(picked, rows.length, allFacts, t) : null,
+    heldOf,
+    askKinds: facts.mayAsk ? ask.kinds ?? null : undefined,
     review,
     approve: approve.model,
     ask: ask.model,
     actions: {
       approve: approve.actions,
       ask: ask.actions,
-      onSelect,
-      onSelectAll: () => setSelected(allIdsOf(rows)),
       onAction,
       review: {
         onNeedBy: (day) => setState((current) => (current && current.phase === 'ready' ? { ...current, needBy: day } : current)),
