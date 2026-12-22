@@ -17,6 +17,8 @@ const draw = (model: unknown, locale: 'it' | 'en' = 'en') =>
 
 const BASIS = { kind: 'UNION_AGREEMENT' as const, reference: 'Accordo RSU 14/2026', recordedAt: '2026-10-12T13:20:00.000Z', recordedById: null, recordedByName: null }
 const rules = (over: Partial<Rules> = {}): Rules => ({ scanSubject: 'WORKER', isDefault: false, legalBasis: BASIS, standardBundleSize: 12, version: 3, updatedAt: null, ...over })
+/** The design cases by id. */
+const cases = Object.fromEntries(designScreen.cases.map((item) => [item.id, item.model.model]))
 const AFFECTED = { openWorkOrders: 4, workersActive: 36, workersNotAcknowledged: 2, devicesWithoutStation: 1 }
 
 describe('Floor rules (SCR-074): the monitoring switch', () => {
@@ -50,18 +52,37 @@ describe('Floor rules (SCR-074): the monitoring switch', () => {
     const empty = draftOf(fresh)
     const given = { ...empty, ...letterBasis('2026-12-20') }
     expect(letterDayIn(given)).toBe('2026-12-20')
+    expect(given.basisKind).toBe('WORKERS_INFORMED')
     // The day alone is enough: one press keeps it, no code is asked.
     expect(planOf(fresh, given)).toMatchObject({ action: 'legalBasis', held: null, stepUp: false, changes: 1 })
     expect(planOf(fresh, { ...given, ...letterBasis('') })).toMatchObject({ action: null, changes: 0 })
     expect([heldFor('fr.held.basis', false), heldFor('fr.held.basis', true), heldFor('fr.held.reason', false), heldFor(null, false)]).toEqual(['fr.held.letter', 'fr.held.basis', 'fr.held.reason', null])
     expect(readinessOf({ inItaly: false, rules: fresh, affected: AFFECTED }, null)).toMatchObject({ ready: false, lines: [{ key: 'fr.status.noLetter' }] })
 
-    const cases = Object.fromEntries(designScreen.cases.map((item) => [item.id, (item.model as { model: unknown }).model]))
     const asks = draw(cases['abroad-no-letter'])
     expect(asks).toContain('The workers got the letter on')
     for (const word of ['RSU', 'INL', 'Statuto', 'L. 300/1970', 'legal basis']) expect(asks, word).not.toContain(word)
     expect(draw(cases['abroad-letter'])).toContain('On record: The workers got the letter · 12/10/2026')
     expect(draw(cases['default-no-basis'])).toContain('RSU')
+  })
+
+  it('a site whose address changed country keeps its basis on record and is asked for one that fits', () => {
+    const italian = rules()
+    expect(draftOf(italian, false)).toMatchObject({ basisKind: '', reference: '' })
+    expect(planOf(italian, draftOf(italian, false), false)).toMatchObject({ action: null, changes: 0 })
+    expect(planOf(italian, { ...draftOf(italian, false), ...letterBasis('2026-12-20') }, false)).toMatchObject({ action: 'legalBasis', held: null })
+    const letter = rules({ scanSubject: 'STATION', legalBasis: { ...BASIS, ...{ kind: 'WORKERS_INFORMED' as const, reference: letterBasis('2026-12-20').reference } } })
+    expect(planOf(letter, { ...draftOf(letter, true), subject: 'WORKER', reason: 'x' }, true).held).toBe('fr.held.basis')
+    expect(planOf(letter, { ...draftOf(letter, false), subject: 'WORKER', reason: 'x' }, false).held).toBeNull()
+    const moved = cases['abroad-no-letter']!
+    const html = draw({ ...moved, detail: { ...moved.detail, value: { ...moved.detail.value!, rules: italian } } })
+    expect(html).toContain('On record: Union agreement (RSU or RSA)')
+  })
+
+  it('Italy offers its three answers, never the letter', () => {
+    const html = draw(cases['widen-held'])
+    for (const kind of ['UNION_AGREEMENT', 'INL_AUTHORISATION', 'NOT_REQUIRED']) expect(html, kind).toContain(`value="${kind}"`)
+    expect(html).not.toContain('WORKERS_INFORMED')
   })
 
   it('replacing the basis is its own call (no code); a reason or reference too long is held', () => {

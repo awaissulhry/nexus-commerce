@@ -3,13 +3,18 @@ import { EVENT_CATALOGUE } from '../../events/catalogue'
 import { FACTORY_PERMISSIONS } from '../../auth/permissions/catalogue'
 import { ROLE_TEMPLATES } from '../../auth/roles/templates'
 import {
+  basesAt,
+  basisFits,
   changeNeedsReason,
   changeNeedsStepUp,
   floorRecordSubject,
   floorRulesStatus,
+  ITALIAN_BASES,
   legalBasisProblems,
+  LETTER_BASIS,
   letterDayOf,
   letterReference,
+  MONITORING_BASES,
   monitoringChangeOf,
   monitoringImpact,
   REFERENCE_MAX,
@@ -41,25 +46,25 @@ describe('the switch', () => {
   })
 
   it('naming workers needs a legal basis on record, also on a site that names them by default', () => {
-    const widen = scanSubjectChangeProblems({ from: 'STATION', to: 'WORKER', basisOnRecord: false, reason: 'Agreement signed.' })
+    const widen = scanSubjectChangeProblems({ inItaly: true, from: 'STATION', to: 'WORKER', basisOnRecord: false, reason: 'Agreement signed.' })
     expect(widen).toEqual([{ path: 'body/legalBasis', message: expect.stringMatching(/^Record the legal basis for naming workers first \(L\. 300\/1970 art\. 4 c\.1\)/) }])
-    expect(scanSubjectChangeProblems({ from: 'WORKER', to: 'WORKER', basisOnRecord: false })).toHaveLength(1)
-    expect(scanSubjectChangeProblems({ from: 'STATION', to: 'WORKER', basisOnRecord: true, reason: 'Agreement signed.' })).toEqual([])
+    expect(scanSubjectChangeProblems({ inItaly: true, from: 'WORKER', to: 'WORKER', basisOnRecord: false })).toHaveLength(1)
+    expect(scanSubjectChangeProblems({ inItaly: true, from: 'STATION', to: 'WORKER', basisOnRecord: true, reason: 'Agreement signed.' })).toEqual([])
   })
 
   it('widening says why; narrowing never has to, and never needs a basis', () => {
-    expect(scanSubjectChangeProblems({ from: 'STATION', to: 'WORKER', basisOnRecord: true, reason: '  ' })).toEqual([
+    expect(scanSubjectChangeProblems({ inItaly: true, from: 'STATION', to: 'WORKER', basisOnRecord: true, reason: '  ' })).toEqual([
       { path: 'body/reason', message: 'Say why floor records will name workers from now on.' },
     ])
-    expect(scanSubjectChangeProblems({ from: 'WORKER', to: 'STATION', basisOnRecord: false })).toEqual([])
-    expect(scanSubjectChangeProblems({ from: 'WORKER', to: 'STATION', basisOnRecord: false, reason: 'x'.repeat(501) })).toEqual([{ path: 'body/reason', message: 'Keep the reason to 500 characters.' }])
+    expect(scanSubjectChangeProblems({ inItaly: true, from: 'WORKER', to: 'STATION', basisOnRecord: false })).toEqual([])
+    expect(scanSubjectChangeProblems({ inItaly: true, from: 'WORKER', to: 'STATION', basisOnRecord: false, reason: 'x'.repeat(501) })).toEqual([{ path: 'body/reason', message: 'Keep the reason to 500 characters.' }])
   })
 
   it('a legal basis is a known kind with a reference', () => {
-    expect(legalBasisProblems({ kind: 'UNION_AGREEMENT', reference: 'RSU agreement of 3 March 2027' })).toEqual([])
-    expect(legalBasisProblems({ kind: 'A_HANDSHAKE', reference: ' ' }).map((issue) => issue.path)).toEqual(['body/kind', 'body/reference'])
-    expect(legalBasisProblems({ kind: 'NOT_REQUIRED', reference: 'x'.repeat(REFERENCE_MAX + 1) }).map((issue) => issue.path)).toEqual(['body/reference'])
-    expect(legalBasisProblems(null, 'body/legalBasis')).toEqual([{ path: 'body/legalBasis', message: expect.stringContaining('art. 4 c.1') }])
+    expect(legalBasisProblems({ kind: 'UNION_AGREEMENT', reference: 'RSU agreement of 3 March 2027' }, true)).toEqual([])
+    expect(legalBasisProblems({ kind: 'A_HANDSHAKE', reference: ' ' }, true).map((issue) => issue.path)).toEqual(['body/kind', 'body/reference'])
+    expect(legalBasisProblems({ kind: 'NOT_REQUIRED', reference: 'x'.repeat(REFERENCE_MAX + 1) }, true).map((issue) => issue.path)).toEqual(['body/reference'])
+    expect(legalBasisProblems(null, true, 'body/legalBasis')).toEqual([{ path: 'body/legalBasis', message: expect.stringContaining('art. 4 c.1') }])
   })
 })
 
@@ -85,9 +90,9 @@ describe('what a change reaches', () => {
   })
 
   it('real floor work waits for the basis or the choice of STATION (Q16)', () => {
-    expect(floorRulesStatus({ scanSubject: 'WORKER', basisOnRecord: false })).toEqual({ readyForFloor: false, notes: [expect.stringMatching(/no legal basis is on record/)] })
-    expect(floorRulesStatus({ scanSubject: 'STATION', basisOnRecord: false }).readyForFloor).toBe(true)
-    expect(floorRulesStatus({ scanSubject: 'WORKER', basisOnRecord: true, workersActive: 36, workersNotAcknowledged: 2 })).toEqual({
+    expect(floorRulesStatus({ inItaly: true, scanSubject: 'WORKER', basisOnRecord: false })).toEqual({ readyForFloor: false, notes: [expect.stringMatching(/no legal basis is on record/)] })
+    expect(floorRulesStatus({ inItaly: true, scanSubject: 'STATION', basisOnRecord: false }).readyForFloor).toBe(true)
+    expect(floorRulesStatus({ inItaly: true, scanSubject: 'WORKER', basisOnRecord: true, workersActive: 36, workersNotAcknowledged: 2 })).toEqual({
       readyForFloor: true,
       notes: ['Scans and cut logs name the signed-in worker.', '2 of 36 active workers have not acknowledged the information notice: they cannot scan or log cuts by name until they do.'],
     })
@@ -124,10 +129,31 @@ describe('declared', () => {
 })
 
 describe('a site outside Italy', () => {
-  it('has one plain basis: the day the workers got the letter, kept as "neither is needed"', () => {
+  it('has one plain basis of a kind of its own: the day the workers got the letter', () => {
     const reference = letterReference('2026-12-20')
-    expect(legalBasisProblems({ kind: 'NOT_REQUIRED', reference })).toEqual([])
+    expect(legalBasisProblems({ kind: LETTER_BASIS, reference }, false)).toEqual([])
     expect(letterDayOf(reference)).toBe('2026-12-20')
     expect([letterDayOf('Opinion of a lawyer, 2026'), letterDayOf(letterReference('soon')), letterDayOf(null)]).toEqual([null, null, null])
+    // Never another text, and never an empty one: the reference is the day.
+    for (const other of ['We told them', letterReference('soon'), ' ']) expect(legalBasisProblems({ kind: LETTER_BASIS, reference: other }, false).map((issue) => issue.path)).toEqual(['body/reference'])
+  })
+
+  it('takes none of the three answers of the Italian article, and Italy never takes the letter', () => {
+    expect(basesAt(true)).toEqual(ITALIAN_BASES)
+    expect(basesAt(false)).toEqual([LETTER_BASIS])
+    for (const kind of MONITORING_BASES) expect(basisFits(kind, true), kind).toBe(!basisFits(kind, false))
+    for (const kind of ITALIAN_BASES) {
+      expect(legalBasisProblems({ kind, reference: letterReference('2026-12-20') }, false), kind).toEqual([{ path: 'body/kind', message: expect.stringContaining('stands outside Italy') }])
+    }
+    expect(legalBasisProblems({ kind: LETTER_BASIS, reference: letterReference('2026-12-20') }, true)).toEqual([{ path: 'body/kind', message: expect.stringContaining('stands in Italy') }])
+    expect(legalBasisProblems(null, false)).toEqual([{ path: 'body', message: expect.stringMatching(/^Say when the workers got the letter/) }])
+  })
+
+  it('is asked for the letter, never for the article, before it names workers', () => {
+    const [asked] = scanSubjectChangeProblems({ inItaly: false, from: 'STATION', to: 'WORKER', basisOnRecord: false, reason: 'They know now.' })
+    expect(asked).toEqual({ path: 'body/legalBasis', message: expect.stringMatching(/^Say when the workers got the letter/) })
+    const status = floorRulesStatus({ inItaly: false, scanSubject: 'WORKER', basisOnRecord: false })
+    expect(status.readyForFloor).toBe(false)
+    expect(status.notes.join(' ')).not.toContain('L. 300')
   })
 })

@@ -10,9 +10,9 @@ import { SiteRecordView } from './view/SiteRecordView'
 
 /** SCR-009 a site's structure with a made-up plant ("Stabilimento Demo Nord"): lines, stations, work centres, devices. */
 
-const company = { id: COMPANIES[0]!.id, code: COMPANIES[0]!.code, legalName: COMPANIES[0]!.legalName }
+const company = { id: COMPANIES[0]!.id, code: COMPANIES[0]!.code, legalName: COMPANIES[0]!.legalName, country: COMPANIES[0]!.country }
 const structure: SiteStructure = { site: SITES[0]!, company, lines: LINES, workCentres: CENTRES, stations: STATIONS }
-const bare: SiteStructure = { site: { ...SITES[2]!, companyId: COMPANIES[1]!.id }, company: { id: COMPANIES[1]!.id, code: COMPANIES[1]!.code, legalName: COMPANIES[1]!.legalName }, lines: [], workCentres: [], stations: [] }
+const bare: SiteStructure = { site: { ...SITES[2]!, companyId: COMPANIES[1]!.id }, company: { id: COMPANIES[1]!.id, code: COMPANIES[1]!.code, legalName: COMPANIES[1]!.legalName, country: COMPANIES[1]!.country }, lines: [], workCentres: [], stations: [] }
 const CAN = { manage: true, viewDevices: true, manageDevices: true, viewPrinters: true }
 const SETTINGS = { siteId: SITES[0]!.id, idleMinutes: 10, shiftEnds: ['14:00', '22:00'], badgeOnlySignIn: false, crewMaxMembers: 4, timeZone: 'Europe/Rome', emergency: { siteId: SITES[0]!.id, number: '112', start: '112', confirmed: false }, version: 2 }
 
@@ -73,6 +73,7 @@ export const designScreen = defineDesignScreen<SiteCase>({
     { id: 'no-thread', label: 'Without threads.read (no thread)', model: { ...site(), noThread: true }, note: 'No dock and no Thread button.' },
     { id: 'read-only', label: 'Read-only (no sites.manage)', model: site({ can: { ...CAN, manage: false, manageDevices: false } }) },
     { id: 'saved', label: 'Station added', model: site({ notice: { key: 'site.done.station', tone: 'success' } }) },
+    { id: 'other-country', label: 'The site says Italy, its company stands elsewhere: a question, and one press', model: site({ structure: { ...structure, company: { ...company, country: 'PK' } } }) },
     { id: 'archived', label: 'An archived site', model: site({ structure: { ...structure, site: { ...structure.site, status: 'ARCHIVED' } } }) },
     { id: 'loading', label: 'Loading', model: site({ structure: null, devices: loading(), printers: loading(), floor: { settings: null } }) },
     { id: 'not-found', label: 'Not found', model: site({ structure: null, problem: 'problem.notFound', devices: failed('problem.notFound') }) },

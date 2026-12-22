@@ -8,6 +8,7 @@ import { fullSchema, officePackageSchema, type OfficePackage } from './api'
 import { benched, FULL, lacking, missingLine, pack, piece, PIECES, sent, stopped, toPack } from './fixtures'
 import { addPiece, askedByOrder, benchLines, countOf, goingOf, inOrder, isLate, kindOf, linesOf, mainOf, missingLines, NEW_DRAFT, newPackageOf, NS, offer, pickFirst, picturesOf, refusalOf, rowKeyOf, rowsFound, undoable, waysOf } from './model'
 import { PackageCard, type CardActions } from './view/PackageCard'
+import { PackagesOff } from './view/PackagesOff'
 import { PackagesSettingsView } from './view/PackagesSettingsView'
 import { officeWordsOf } from './words'
 
@@ -159,6 +160,15 @@ describe('drawn', () => {
   it('a person who sees no price reads "as agreed"', () => {
     expect(card(pack({ transport: { payer: 'CUSTOMER', currency: 'EUR' } }))).toContain('they pay, as agreed')
   })
+  it('while no customer can ask, the page says so; the switch is there for who may press it', () => {
+    const line = (locale: 'en' | 'it', may: boolean) => draw(createElement(PackagesOff, { words: wordsFor(locale), busy: false, onSwitch: may ? none : null }), locale)
+    expect(line('en', true)).toContain('Your customers can not ask for a package yet.')
+    expect(line('en', true)).toMatch(/<button[^>]*>.*Switch on/)
+    expect(line('en', false)).toContain('Who keeps “Carriers &amp; shipping” can switch it on.')
+    expect(line('en', false)).not.toContain('<button')
+    expect(line('it', true)).toContain('Attiva')
+  })
+
   it('the switch is off until somebody turns it on, and products without a kind are said beside it', () => {
     const view = (portalOn: boolean, withoutKind: number | null) =>
       draw(createElement(PackagesSettingsView, { words: wordsFor('en'), rules: { company: { version: null, portalOn, couriers: null }, withoutKind }, failed: false, couriers: '', mayManage: true, busy: false, actions: { onSwitch: none, onCouriers: none, onSaveCouriers: none, onKinds: none, onRetry: none } }))

@@ -333,7 +333,8 @@
     },
     "zones": {
       "usual": "Usual ones",
-      "others": "Every other time zone"
+      "others": "Every other time zone",
+      "pick": "Choose the time zone"
     }
   },
   "company": {
@@ -445,6 +446,10 @@
       "action": "Archive site"
     },
     "archivedBanner": "Archived: this site is kept for its history; nothing new can be made on it.",
+    "country": {
+      "ask": "This site says {site}, its company stands in {company}. Is that right?",
+      "move": "It stands in {country}"
+    },
     "structure": {
       "empty": "This site has no line and no station yet",
       "emptyCentres": "The app can make the usual work centres for you, or you add them by hand.",
@@ -578,7 +583,8 @@
       "renamed": "Renamed.",
       "moved": "Station moved.",
       "archived": "Archived.",
-      "floor": "Floor times saved."
+      "floor": "Floor times saved.",
+      "country": "The site’s country is saved."
     },
     "printers": {
       "count_one": "{count} printer",

@@ -35,7 +35,7 @@ const FLOOR: Permission[] = ['production.settings.view', 'production.settings.ma
 const MACHINES: Permission[] = ['plant.view', 'plant.machines.manage']
 const PLACES: Permission[] = ['inventory.locations.view', 'inventory.locations.manage']
 const MORNING: Permission[] = ['planning.view', 'planning.settings.manage']
-const BOXES: Permission[] = ['shipping.settings.view', 'shipping.packaging.manage']
+const BOXES: Permission[] = ['shipping.settings.view', 'shipping.settings.manage', 'shipping.packaging.manage']
 const PRICES: Permission[] = ['pricelists.view', 'pricelists.manage']
 const TEAMS: Permission[] = ['people.structure.view', 'people.structure.manage']
 const CALLS: Permission[] = ['production.calls.view', 'production.calls.manage']
@@ -58,7 +58,7 @@ const SESSIONS: Record<string, SessionContext> = {
 
 type Json = Record<string, any>
 const admin = async <T = Json>(sql: string, values: unknown[] = []): Promise<T[]> => (await db.admin.query(sql, values)).rows as T[]
-const call = (session: string, method: 'GET' | 'POST', url: string, payload?: unknown) => app.inject({ method, url, headers: { 'x-test-session': session }, ...(payload === undefined ? {} : { payload: payload as object }) })
+const call = (session: string, method: 'GET' | 'POST' | 'PUT', url: string, payload?: unknown) => app.inject({ method, url, headers: { 'x-test-session': session }, ...(payload === undefined ? {} : { payload: payload as object }) })
 async function ok(session: string, method: 'GET' | 'POST', url: string, payload?: unknown, status = 200): Promise<Json> {
   const response = await call(session, method, url, payload)
   expect(response.statusCode, response.body).toBe(status)
@@ -117,6 +117,13 @@ describe('GET /admin/setup', () => {
     const plant = { siteId: oldSite, companyId: company, name: 'Seed old plant' }
     expect(all.products).toEqual({ may: true, count: 0 })
     expect(all.cartons.companies).toEqual([{ companyId: company, name: 'Seed Setup Ltd', boxes: 0, missing: [expect.objectContaining({ lengthCm: 45, widthCm: 35, heightCm: 12, maxWeightKg: 5 }), expect.any(Object), expect.any(Object)], may: true }])
+    // Packages are off in a new company: a choice, switched with one press of its own (the route of Carriers & shipping), never by "Fill in".
+    const packages = { companyId: company, name: 'Seed Setup Ltd', may: true }
+    expect(all.packages).toEqual({ companies: [{ ...packages, on: false }] })
+    for (const on of [true, false]) {
+      expect((await call('owner', 'PUT', '/shipping/package-rules', { companyId: company, portalOn: on })).statusCode).toBe(200)
+      expect((await setup('owner')).packages).toEqual({ companies: [{ ...packages, on }] })
+    }
     expect(all.prices).toEqual({ may: true, ready: false, draft: false })
     expect(all.customers).toEqual({ may: true, count: 0 })
     expect(all.teams).toEqual({ sites: [{ ...plant, teams: 0, may: true }] })
@@ -126,7 +133,7 @@ describe('GET /admin/setup', () => {
 
     expect(await setup('finance')).toMatchObject({ numbers: { companies: [{ may: true }] }, sizes: null, departments: null, baskets: null, machines: null })
     expect(await setup('reader')).toMatchObject({ numbers: null, departments: { may: false }, baskets: null })
-    expect(await setup('nobody')).toEqual({ numbers: null, sizes: null, departments: null, baskets: null, places: null, morningRun: null, helpCalls: null, emergency: null, machines: null, cartons: null, products: null, prices: null, customers: null, teams: null, floorNames: null, languages: null })
+    expect(await setup('nobody')).toEqual({ numbers: null, sizes: null, departments: null, baskets: null, places: null, morningRun: null, helpCalls: null, emergency: null, machines: null, cartons: null, packages: null, products: null, prices: null, customers: null, teams: null, floorNames: null, languages: null })
     expect(await setup('stranger')).toMatchObject({ customers: { may: false, count: 0 }, products: null, teams: null })
     expect((await setup('oneCustomer')).places).toEqual({ sites: [] })
     // The number to call when someone is badly hurt: the one of the country, and nobody said yet that it is right.

@@ -16,13 +16,15 @@
     "blocked": "needs another point first",
     "unknown": "not checked",
     "failed": "could not be checked",
-    "checking": "checking"
+    "checking": "checking",
+    "off": "off"
   },
   "act": {
     "setUp": "Set up…",
     "connect": "Connect…",
     "add": "Add…",
-    "open": "Open…"
+    "open": "Open…",
+    "switchOn": "Switch on"
   },
   "point": {
     "company": "Company, and what its papers need",
@@ -32,25 +34,26 @@
     "numbers": "Numbers for papers",
     "sizes": "Sizes",
     "departments": "Departments",
+    "product": "A first product",
+    "price": "A price",
+    "portalRules": "Rules of the portal",
+    "customer": "A first customer",
+    "packages": "Customers can ask you to send a package",
     "mail": "Your mail address",
     "baskets": "Baskets at print",
     "places": "Places in the warehouse",
     "morningRun": "What to buy, every morning",
     "helpCalls": "Help buttons on the floor",
-    "emergency": "Emergency number",
+    "cartons": "Boxes to pack in",
     "letter": "Letter to the workers",
     "workData": "Paper on work data",
+    "floorNames": "Legal basis for names on the floor",
     "device": "A tablet or phone",
     "printer": "A printer for labels",
     "people": "Your people",
-    "product": "A first product",
-    "price": "A price",
-    "portalRules": "Rules of the portal",
-    "customer": "A first customer",
-    "cartons": "Boxes to pack in",
-    "floorNames": "Legal basis for names on the floor",
     "languages": "Languages of the floor",
-    "team": "A team"
+    "team": "A team",
+    "emergency": "Emergency number"
   },
   "detail": {
     "checking": "Checking…",
@@ -63,8 +66,8 @@
     },
     "company": {
       "none": "None yet",
-      "done": "{names}",
-      "missing": "{name}: its papers still need"
+      "missing": "{name}: its papers still need",
+      "done": "{names}"
     },
     "site": {
       "none": "{name} has no site yet",
@@ -110,6 +113,34 @@
       "done_one": "1 department",
       "done_other": "{count} departments"
     },
+    "product": {
+      "none": "None yet. An order needs one",
+      "notMine": "None yet. Who keeps the products makes it",
+      "done_one": "1 product",
+      "done_other": "{count} products"
+    },
+    "price": {
+      "none": "None yet. An order takes its price from here",
+      "draft": "Written, but not in force yet",
+      "notMine": "None yet. Who keeps the prices makes it",
+      "done": "In force"
+    },
+    "portalRules": {
+      "open": "None in force yet. Until then no customer can be invited",
+      "openAt": "{name}: none in force yet. Until then no customer can be invited",
+      "done": "In force: {names}"
+    },
+    "customer": {
+      "none": "None yet. Nobody can order",
+      "notMine": "None yet. Who keeps the customers adds one",
+      "done_one": "1 customer or brand",
+      "done_other": "{count} customers and brands"
+    },
+    "packages": {
+      "off": "Off: no customer sees “Packages” in the portal",
+      "offAt": "{name}: off, its customers do not see “Packages” in the portal",
+      "done": "On: {names}"
+    },
     "mail": {
       "none": "So that mails come from you",
       "waiting": "{domain}: the records at your mail provider are not found yet",
@@ -130,6 +161,13 @@
       "openAt": "{name}: no signed paper stored yet. Until then no floor work with names",
       "done": "Stored: {names}"
     },
+    "floorNames": {
+      "open": "{name}: none on record. Until then the floor waits",
+      "letter": "{name}: say when the workers got the letter. Until then the floor waits",
+      "notMine": "{name}: none on record. The production manager writes it down",
+      "station": "The floor writes the station, no names: {names}",
+      "done": "On record: {names}"
+    },
     "device": {
       "none": "Scan one code",
       "waiting_one": "1 waits for its code to be scanned",
@@ -146,6 +184,19 @@
       "none": "Add who works on the floor",
       "done_one": "1 person on the floor",
       "done_other": "{count} people on the floor"
+    },
+    "languages": {
+      "letter_one": "1 person at {name} reads {languages}. It comes on with the letter to the workers in this language",
+      "letter_other": "{count} people at {name} read {languages}. It comes on with the letter to the workers in this language",
+      "off_one": "1 person at {name} reads {languages}, but it is off there",
+      "off_other": "{count} people at {name} read {languages}, but it is off there",
+      "done": "The screens speak {languages}"
+    },
+    "team": {
+      "none": "{name} has none yet. An order goes to a team",
+      "notMine": "{name} has none yet. Who keeps the structure makes it",
+      "done_one": "1 team",
+      "done_other": "{count} teams"
     },
     "places": {
       "open": "{name} lacks: {places}. “Fill in” makes them",
@@ -178,55 +229,6 @@
       },
       "done": "Ready at {names}"
     },
-    "emergency": {
-      "open": "{name}: the floor calls {number} when someone is badly hurt. Is this number right?",
-      "notMine": "{name}: the floor calls {number} when someone is badly hurt. The person who keeps the devices says if it is right",
-      "done": "The floor calls {number}",
-      "doneMany": "The floor calls {numbers}"
-    },
-    "product": {
-      "none": "None yet. An order needs one",
-      "notMine": "None yet. Who keeps the products makes it",
-      "done_one": "1 product",
-      "done_other": "{count} products"
-    },
-    "price": {
-      "none": "None yet. An order takes its price from here",
-      "draft": "Written, but not in force yet",
-      "notMine": "None yet. Who keeps the prices makes it",
-      "done": "In force"
-    },
-    "portalRules": {
-      "open": "None in force yet. Until then no customer can be invited",
-      "openAt": "{name}: none in force yet. Until then no customer can be invited",
-      "done": "In force: {names}"
-    },
-    "customer": {
-      "none": "None yet. Nobody can order",
-      "notMine": "None yet. Who keeps the customers adds one",
-      "done_one": "1 customer or brand",
-      "done_other": "{count} customers and brands"
-    },
-    "floorNames": {
-      "open": "{name}: none on record. Until then the floor waits",
-      "letter": "{name}: say when the workers got the letter. Until then the floor waits",
-      "notMine": "{name}: none on record. The production manager writes it down",
-      "station": "The floor writes the station, no names: {names}",
-      "done": "On record: {names}"
-    },
-    "languages": {
-      "letter_one": "1 person at {name} reads {languages}. It comes on with the letter to the workers in this language",
-      "letter_other": "{count} people at {name} read {languages}. It comes on with the letter to the workers in this language",
-      "off_one": "1 person at {name} reads {languages}, but it is off there",
-      "off_other": "{count} people at {name} read {languages}, but it is off there",
-      "done": "The screens speak {languages}"
-    },
-    "team": {
-      "none": "{name} has none yet. An order goes to a team",
-      "notMine": "{name} has none yet. Who keeps the structure makes it",
-      "done_one": "1 team",
-      "done_other": "{count} teams"
-    },
     "cartons": {
       "open_one": "{name} has none: no box can be closed. “Fill in” makes 1",
       "open_other": "{name} has none: no box can be closed. “Fill in” makes {count}",
@@ -234,7 +236,23 @@
       "notMine": "{name} has none: no box can be closed. Who keeps the warehouse makes them",
       "done_one": "1 box",
       "done_other": "{count} boxes"
+    },
+    "emergency": {
+      "open": "{name}: the floor calls {number} when someone is badly hurt. Is this number right?",
+      "notMine": "{name}: the floor calls {number} when someone is badly hurt. The person who keeps the devices says if it is right",
+      "done": "The floor calls {number}",
+      "doneMany": "The floor calls {numbers}"
     }
+  },
+  "field": {
+    "legalName": "the legal name",
+    "address": "the address",
+    "vatNumber": "the VAT number",
+    "taxNumber": "the tax number",
+    "fiscalCode": "the fiscal code (codice fiscale)",
+    "register": "the company register (REA)",
+    "shareCapital": "the share capital",
+    "currency": "the currency"
   },
   "size": {
     "EU-44-60": "44 to 60",
@@ -335,6 +353,11 @@
     "notMine": "The production manager changes these.",
     "wrong": "{name} is known as “{work}”. Say what happens there, so that a route can use it for that."
   },
+  "packages": {
+    "on": "The customers of {name} can ask for a package now.",
+    "off": "The customers of {name} can not ask for a package.",
+    "undo": "Undo"
+  },
   "emergency": {
     "right": "Yes, it is right",
     "change": "Change…",
@@ -345,15 +368,5 @@
     "save": "Save",
     "saved": "{name}: the floor calls {number} when someone is badly hurt.",
     "ask": "Is this number right? It is on the red page of every phone and tablet of this site, also with no network."
-  },
-  "field": {
-    "legalName": "the legal name",
-    "address": "the address",
-    "vatNumber": "the VAT number",
-    "taxNumber": "the tax number",
-    "fiscalCode": "the fiscal code (codice fiscale)",
-    "register": "the company register (REA)",
-    "shareCapital": "the share capital",
-    "currency": "the currency"
   }
 }

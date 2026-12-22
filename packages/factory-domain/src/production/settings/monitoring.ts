@@ -17,9 +17,13 @@ import type { Issue } from '../../core/errors'
  *   - the counts shown are counts: no list here ranks, scores or sorts people by what they did.
  * Real floor use waits for the basis or for the Owner's choice of STATION (PLAN Q16): `floorRulesStatus` says so.
  *
- * A site outside Italy: the Italian article asks nothing there (no agreement with a union, no authorisation), so its three answers would be
- * three untrue ones. There the basis is one plain fact, with its day: the workers got the letter that says what the floor writes down
- * (`letterReference`), kept as the kind NOT_REQUIRED, "neither is needed". The law of that country may ask for more: its page says so.
+ * A site outside Italy: the Italian article asks nothing there (no agreement with a union, no authorisation, no opinion about it), so its
+ * three answers would be three untrue ones. There the basis is one plain fact of a kind of its own, WORKERS_INFORMED, with its day: the
+ * workers got the letter that says what the floor writes down (`letterReference`). The law of that country may ask for more: its page says
+ * so. The kind goes with where the site stands (`basisFits`), here and in the database (…_letter_outside_italy_guards): this one only
+ * outside Italy, the three answers of the article only in Italy. It is asked when a basis is recorded: a site whose address changes country
+ * keeps the one on record, and its floor goes on, until a person records one that fits; what is decided anew (naming workers again, a
+ * purpose of people data switched on) needs one that fits.
  */
 
 export const SCAN_SUBJECTS = ['WORKER', 'STATION'] as const
@@ -28,7 +32,11 @@ export type ScanSubject = (typeof SCAN_SUBJECTS)[number]
 /** The schema's default: a site without floor rules names the signed-in worker. */
 export const DEFAULT_SCAN_SUBJECT: ScanSubject = 'WORKER'
 
-export const MONITORING_BASES = ['UNION_AGREEMENT', 'INL_AUTHORISATION', 'NOT_REQUIRED'] as const
+/** The three answers of the Italian article. */
+export const ITALIAN_BASES = ['UNION_AGREEMENT', 'INL_AUTHORISATION', 'NOT_REQUIRED'] as const
+/** The one basis outside Italy: the workers got the letter. */
+export const LETTER_BASIS = 'WORKERS_INFORMED'
+export const MONITORING_BASES = [...ITALIAN_BASES, LETTER_BASIS] as const
 export type MonitoringBasis = (typeof MONITORING_BASES)[number]
 
 /** The legal basis kinds in words, for answers and audit readers. */
@@ -36,6 +44,7 @@ export const MONITORING_BASIS_WORDS: Readonly<Record<MonitoringBasis, string>> =
   UNION_AGREEMENT: 'an agreement with the union representatives (RSU or RSA)',
   INL_AUTHORISATION: "the labour inspectorate's authorisation (Ispettorato nazionale del lavoro)",
   NOT_REQUIRED: "counsel's written opinion that neither an agreement nor an authorisation is needed",
+  WORKERS_INFORMED: 'the letter the workers got, at a site outside Italy',
 })
 
 export const SCAN_SUBJECT_WORDS: Readonly<Record<ScanSubject, string>> = Object.freeze({
@@ -54,6 +63,10 @@ export const letterDayOf = (reference: string | null | undefined): string | null
   const day = reference?.startsWith(LETTER) ? reference.slice(LETTER.length) : null
   return day && /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : null
 }
+
+/** The kinds a site may record where it stands: the article's three in Italy, the letter elsewhere. */
+export const basesAt = (inItaly: boolean): readonly MonitoringBasis[] => (inItaly ? ITALIAN_BASES : [LETTER_BASIS])
+export const basisFits = (kind: MonitoringBasis, inItaly: boolean): boolean => basesAt(inItaly).includes(kind)
 
 export const REFERENCE_MAX = 200
 export const REASON_MAX = 500
@@ -86,12 +99,29 @@ export interface LegalBasisInput {
   readonly reference: string
 }
 
-/** Every problem of a legal basis as sent (empty: none). */
-export function legalBasisProblems(input: LegalBasisInput | null | undefined, at = 'body'): Issue[] {
+const LETTER_WORDS = "Say when the workers got the letter that says what the floor writes down about them."
+
+/** Why this kind is not for this site; null: it is one of the site's own. */
+export function basisKindProblem(kind: MonitoringBasis, inItaly: boolean): string | null {
+  if (basisFits(kind, inItaly)) return null
+  return inItaly
+    ? `This site stands in Italy: record an agreement with the RSU or RSA, the labour inspectorate's authorisation, or counsel's written opinion that neither is needed (${MONITORING_LAW}).`
+    : `This site stands outside Italy: ${MONITORING_LAW} asks nothing there. ${LETTER_WORDS}`
+}
+
+/** Every problem of a legal basis as sent (empty: none), for a site in Italy or outside it. */
+export function legalBasisProblems(input: LegalBasisInput | null | undefined, inItaly: boolean, at = 'body'): Issue[] {
+  if (!inItaly) {
+    if (!input || typeof input !== 'object') return [{ path: at, message: LETTER_WORDS }]
+    if (input.kind !== LETTER_BASIS) return [{ path: `${at}/kind`, message: isMonitoringBasis(input.kind) ? basisKindProblem(input.kind, inItaly)! : LETTER_WORDS }]
+    return letterDayOf(input.reference) === null ? [{ path: `${at}/reference`, message: `Give the day of the letter: "${letterReference('YYYY-MM-DD')}".` }] : []
+  }
   if (!input || typeof input !== 'object') return [{ path: at, message: `Give the legal basis for naming workers (${MONITORING_LAW}) and its reference.` }]
   const problems: Issue[] = []
   if (!isMonitoringBasis(input.kind)) {
     problems.push({ path: `${at}/kind`, message: 'Choose the legal basis: an agreement with the RSU or RSA, the labour inspectorate\'s authorisation, or counsel\'s written opinion that neither is needed.' })
+  } else if (!basisFits(input.kind, inItaly)) {
+    problems.push({ path: `${at}/kind`, message: basisKindProblem(input.kind, inItaly)! })
   }
   if (!filled(input.reference)) {
     problems.push({ path: `${at}/reference`, message: 'Give the reference: the agreement\'s or the authorisation\'s number and date, or the opinion\'s author and date.' })
@@ -110,8 +140,10 @@ const reasonProblems = (reason: string | null | undefined, required: boolean, at
 export interface ScanSubjectChangeInput {
   readonly from: ScanSubject
   readonly to: ScanSubject
-  /** A legal basis is on record once the change is made (the one sent with it, or the one already recorded). */
+  /** A legal basis that fits where the site stands is on record once the change is made (the one sent with it, or the one already recorded). */
   readonly basisOnRecord: boolean
+  /** Where the site stands: it says which basis is asked for. */
+  readonly inItaly: boolean
   readonly reason?: string | null | undefined
 }
 
@@ -125,7 +157,7 @@ export function scanSubjectChangeProblems(input: ScanSubjectChangeInput, at = 'b
   if (input.to === 'WORKER' && !input.basisOnRecord) {
     problems.push({
       path: `${at}/legalBasis`,
-      message: `Record the legal basis for naming workers first (${MONITORING_LAW}): the agreement with the RSU or RSA, the labour inspectorate's authorisation, or counsel's written opinion that neither is needed, with its reference.`,
+      message: !input.inItaly ? LETTER_WORDS : `Record the legal basis for naming workers first (${MONITORING_LAW}): the agreement with the RSU or RSA, the labour inspectorate's authorisation, or counsel's written opinion that neither is needed, with its reference.`,
     })
   }
   problems.push(...reasonProblems(input.reason, changeNeedsReason(change), `${at}/reason`, 'Say why floor records will name workers from now on.'))
@@ -176,12 +208,12 @@ export interface FloorRulesStatus {
   readonly notes: string[]
 }
 
-export function floorRulesStatus(input: { readonly scanSubject: ScanSubject; readonly basisOnRecord: boolean; readonly workersActive?: number; readonly workersNotAcknowledged?: number }): FloorRulesStatus {
+export function floorRulesStatus(input: { readonly scanSubject: ScanSubject; readonly basisOnRecord: boolean; readonly inItaly: boolean; readonly workersActive?: number; readonly workersNotAcknowledged?: number }): FloorRulesStatus {
   if (input.scanSubject === 'STATION') return { readyForFloor: true, notes: [SCAN_SUBJECT_WORDS.STATION] }
   if (!input.basisOnRecord) {
     return {
       readyForFloor: false,
-      notes: [`Floor records name workers, but no legal basis is on record (${MONITORING_LAW}): record it, or name the station only, before real floor work starts.`],
+      notes: [!input.inItaly ? `Floor records name workers, but nobody said yet when they got the letter: say it, or name the station only, before real floor work starts.` : `Floor records name workers, but no legal basis is on record (${MONITORING_LAW}): record it, or name the station only, before real floor work starts.`],
     }
   }
   const notes = [SCAN_SUBJECT_WORDS.WORKER]

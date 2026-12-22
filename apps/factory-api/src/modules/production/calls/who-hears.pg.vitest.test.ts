@@ -602,7 +602,7 @@ describe('who is here decides who hears it', () => {
     expect(await screensOf(sent.id)).toEqual(['red'])
     await replica(`UPDATE "HelpCall" SET "sentAt" = now() - interval '11 minutes', "escalatedAt" = now() WHERE id = $1`, [sent.id])
     expect(await screensOf(sent.id)).toEqual(['red', 'line', 'green'])
-    expect((await ok('green', 'GET', '/production/calls/for-me')).calls[0]).toMatchObject({ escalated: true })
+    expect((await ok('green', 'GET', '/production/calls/for-me')).calls.find((row: Json) => row.id === sent.id)).toMatchObject({ escalated: true })
   })
 
   it('a person hurt stands before every other call; a leader never hears their own call', async () => {

@@ -90,12 +90,14 @@ describe('SCR-008 Companies & sites', () => {
       address: { line1: 'Via Esempio 1', line2: null, postalCode: '00000', city: 'Altrove', province: 'MI', country: 'IT' },
     })
     expect(companyProblems({ ...before, sdiReceiverCode: 'AB12', shareCapital: '10,000', pec: 'not-an-address' })).toEqual({ sdiReceiverCode: 'form.sdi', shareCapital: 'form.amount', pec: 'form.email' })
+    // A country that was emptied is no reason to say Italy: the one it had stays.
+    expect(companyPatch({ ...before, addressCountry: 'PK' }, { ...before, addressCountry: ' ' }, ['addressCountry'], 7).address).toMatchObject({ country: 'PK' })
     expect(companyPatch(before, { ...before, fiscalYearStartMonth: '4' }, ['fiscalYearStartMonth'], 7)).toEqual({ version: 7, fiscalYearStartMonth: 4 })
   })
 })
 
 describe('SCR-009 a site', () => {
-  const structure = { site: SITES[0]!, company: { id: COMPANIES[0]!.id, code: 'DEMO', legalName: 'Officina Demo S.r.l.' }, lines: LINES, workCentres: CENTRES, stations: STATIONS }
+  const structure = { site: SITES[0]!, company: { id: COMPANIES[0]!.id, code: 'DEMO', legalName: 'Officina Demo S.r.l.', country: 'IT' }, lines: LINES, workCentres: CENTRES, stations: STATIONS }
   it('lines with their stations, then the ones standing alone', () => {
     const groups = structureGroups(structure, false)
     expect(groups.map((group) => [group.line?.code ?? null, group.stations.map((station) => station.code)])).toEqual([

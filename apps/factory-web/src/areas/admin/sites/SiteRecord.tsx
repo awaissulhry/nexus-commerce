@@ -24,6 +24,7 @@ import {
   type SiteStructure,
 } from '../shared/api'
 import { putEmergency } from '../shared/emergency/emergency'
+import { siteMovedTo } from '../companies/model'
 import { failed, loaded, loading, problemKey, problemNotice, type Loaded, type Notice } from '../shared/model'
 import { floorBody, siteTabOf, type FloorDraft, type PartDraft, type SiteDialog } from './model'
 import { SiteRecordView } from './view/SiteRecordView'
@@ -164,6 +165,7 @@ export function SiteRecord({ siteId }: { siteId: string }) {
                     : editStation(api, id, { version: versionOf(target, id), status: 'ARCHIVED' }),
             'site.done.archived',
           ),
+        onCountry: (country) => (structure ? change(() => editSite(api, structure.site.id, { version: structure.site.version, ...siteMovedTo(structure.site, country) }), 'site.done.country') : Promise.resolve(false)),
         onSaveFloor: async (draft: FloorDraft) => {
           setBusy(true)
           setNotice(null)

@@ -8,6 +8,7 @@ import { isApiError, type ApiError } from '../../lib/api/errors'
 import { writeCookie } from '../../lib/cookies'
 import { isLocale, type Locale } from '../../lib/i18n/locales'
 import { useLocale, useLocaleSwitch } from '../../lib/i18n/provider'
+import { forgetInAddress } from '../../lib/links/forget-in-address'
 import {
   askForLink,
   continueLink,
@@ -289,7 +290,7 @@ export function PortalSignIn({ start }: { start: SignInStart }) {
       let attempt = 0
       const open = (arrival: boolean) => {
         const token = linkTokenOf(window.location.hash)
-        if (window.location.hash) window.history.replaceState(window.history.state, '', `${window.location.pathname}${window.location.search}`)
+        forgetInAddress('fragment')
         if (!token) return arrival ? show({ kind: 'link-dead' }) : undefined
         const mine = ++attempt
         held.current.token = token
@@ -319,7 +320,7 @@ export function PortalSignIn({ start }: { start: SignInStart }) {
     if (start.kind === 'welcome') {
       const open = (arrival: boolean) => {
         const token = welcomeTokenOf(window.location.hash)
-        if (window.location.hash) window.history.replaceState(window.history.state, '', `${window.location.pathname}${window.location.search}`)
+        forgetInAddress('fragment')
         if (!token) return arrival ? show({ kind: 'welcome-dead', company: null }) : undefined
         held.current.token = token
         const companyId = companyOfLinkToken(token)
@@ -336,7 +337,7 @@ export function PortalSignIn({ start }: { start: SignInStart }) {
 
     if (start.kind === 'unsubscribe') {
       held.current.token = unsubscribeTokenOf(window.location.hash)
-      if (window.location.hash) window.history.replaceState(window.history.state, '', `${window.location.pathname}${window.location.search}`)
+      forgetInAddress('fragment')
       if (start.address) void readHead(api, start.address).then(takeHead, () => patch({ brandFailed: true }))
       if (!held.current.token) show({ kind: 'unsubscribe', read: 'dead', stopped: false })
       return
