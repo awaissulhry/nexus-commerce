@@ -189,6 +189,11 @@
   opacity: 1;
 }
 
+/* "Offline" stands where the floating day would: the day waits. */
+.fw-rt-offline ~ .fw-rt-float {
+  display: none;
+}
+
 /* ── the round down button whenever the reader is higher up, with the count of what arrived below (W-033, W-151) ── */
 .fw-rt-down {
   position: absolute;
