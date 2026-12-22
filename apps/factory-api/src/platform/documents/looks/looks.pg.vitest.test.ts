@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
 import { composeDocument } from '@nexus/factory-domain/documents/compose'
-import { readyDesign, type PaperDesign, type Row } from '@nexus/factory-domain/documents/look/design'
+import { READY_LOOKS, readyDesign, type PaperDesign, type Row } from '@nexus/factory-domain/documents/look/design'
 import { PAPERS } from '@nexus/factory-domain/documents/look/papers'
 import { sampleDocument } from '@nexus/factory-domain/documents/sample'
 import { buildApp } from '../../../core/app'
@@ -140,11 +140,25 @@ describe('words of one’s own', () => {
     const bare = (rows: Row[]): Row[] => rows.map((row) => ({ ...row, cells: row.cells.filter((cell) => cell.thing.kind !== 'text') })).filter((row) => row.cells.length > 0)
     const saved = (await ok('PUT', `/documents/looks/${mine.id}`, { version: mine.version, design: withText({ ...mine.design, top: bare(mine.design.top) }, 'Words of my own') })).look
     await ok('POST', `/documents/looks/${mine.id}/use`, { version: saved.version, papers: [...PAPERS] })
+    // The page shows each ready look as one press puts it on the papers, its words too.
+    const shown = (await page()).ready
+    for (const look of READY_LOOKS) expect(JSON.stringify(shown[look]), look).toContain('Words of my own')
     const { look: next } = await ok('POST', '/documents/looks/use-ready', { companyId: companyA, ready: 'BAND' })
     expect(next.ready).toBe('BAND')
     const { design } = (await ok('GET', `/documents/looks/${next.id}`)).look
+    expect(design).toEqual(shown.BAND)
     expect(JSON.stringify(design)).toContain('Words of my own')
     expect(JSON.stringify(design)).not.toContain('Made-up words')
+    // What was begun before the look in use now is not gone on with by itself: it would bring back what the papers said then. It stays in the list.
+    const { look: begun } = await ok('POST', '/documents/looks', { companyId: companyA, ready: 'LETTER' })
+    await ok('PUT', `/documents/looks/${begun.id}`, { version: begun.version, design: withText(begun.design, 'Begun before') })
+    h.clock.advance(60_000)
+    const { look: newer } = await ok('POST', '/documents/looks/use-ready', { companyId: companyA, ready: 'CLEAR' })
+    const { look: opened } = await ok('POST', '/documents/looks', { companyId: companyA, ready: 'LETTER' })
+    expect(JSON.stringify(opened.design)).not.toContain('Begun before')
+    expect((await page()).drafts.map((version: Json) => version.id)).toEqual([begun.id])
+    for (const id of [begun.id, opened.id]) await ok('DELETE', `/documents/looks/${id}?version=${(await ok('GET', `/documents/looks/${id}`)).look.version}`)
+    expect(await ok('POST', `/documents/looks/${newer.id}/take-back`, { discard: true })).toEqual({ state: 'DELETED' })
     // Stopped, the papers print the company's old words again; so the next look brings those, and not the ones that are not printed.
     const { lookIds } = await ok('POST', '/documents/looks/stop', { companyId: companyA })
     const { look: later } = await ok('POST', '/documents/looks/use-ready', { companyId: companyA, ready: 'LETTER' })
@@ -164,16 +178,16 @@ describe('the designer', () => {
   it('opens the look that was asked for, whatever else is begun; saves it at the version read, refuses one the law does not allow', async () => {
     draft = (await ok('POST', '/documents/looks', { companyId: companyA, ready: 'LETTER' })).look
     expect(draft).toMatchObject({ scope: 'EVERYBODY', usedAt: null, papers: [], ready: 'LETTER' })
-    // Asked for the same one, or for none: it goes on. Asked for another one: that one opens, and this one stays.
-    for (const ask of [{ ready: 'LETTER' }, {}]) expect((await ok('POST', '/documents/looks', { companyId: companyA, ...ask })).look.id).toBe(draft.id)
+    // Only opened, nothing changed: no version yet. The page lists none, and asked for another look the same one opens as that, with its number.
+    expect((await ok('POST', '/documents/looks', { companyId: companyA, ready: 'LETTER' })).look.id).toBe(draft.id)
     const { look: other } = await ok('POST', '/documents/looks', { companyId: companyA, ready: 'CLEAR' })
-    expect(other).toMatchObject({ ready: 'CLEAR', revision: draft.revision + 1, usedAt: null })
-    expect((await page()).drafts.map((begun: Json) => begun.id).sort()).toEqual([draft.id, other.id].sort())
-    expect((await ok('POST', '/documents/looks', { companyId: companyA, from: draft.id })).look.id).toBe(draft.id)
-    // Thrown away and brought back, it never lands in the one beside it.
+    expect(other).toMatchObject({ id: draft.id, ready: 'CLEAR', revision: draft.revision, usedAt: null })
+    expect((await page()).drafts).toEqual([])
+    expect((await ok('POST', '/documents/looks', { companyId: companyA, ready: 'LETTER' })).look).toMatchObject({ id: draft.id, ready: 'LETTER' })
+    // Thrown away and brought back, a version never lands in the one that is open.
     const { look: fresh } = await ok('POST', '/documents/looks', { companyId: companyA, fresh: true })
-    expect([draft.id, other.id]).not.toContain(fresh.id)
-    for (const begun of [fresh, other]) expect(await ok('DELETE', `/documents/looks/${begun.id}?version=${begun.version}`)).toEqual({ deleted: begun.id })
+    expect(fresh.id).not.toBe(draft.id)
+    expect(await ok('DELETE', `/documents/looks/${fresh.id}?version=${fresh.version}`)).toEqual({ deleted: fresh.id })
 
     const design = draft.design as PaperDesign
     const lost = await send('PUT', `/documents/looks/${draft.id}`, { version: draft.version, design: { ...design, top: design.top.filter((row) => !row.cells.some((cell) => cell.thing.kind === 'title')) } })
@@ -196,6 +210,13 @@ describe('the designer', () => {
     draft = saved
     // The keys come back in the database's own order; the design is the same.
     expect(saved.design).toEqual(withText(design, 'Hello from {{company.name}}'))
+    // Changed, it is a version, and it is gone on with: asked for Letter, for it, or for none. Another style opens beside it.
+    expect((await page()).drafts.map((version: Json) => version.id)).toEqual([draft.id])
+    for (const ask of [{ ready: 'LETTER' }, { from: draft.id }, {}]) expect((await ok('POST', '/documents/looks', { companyId: companyA, ...ask })).look, JSON.stringify(ask)).toMatchObject({ id: draft.id, version: draft.version })
+    const { look: beside } = await ok('POST', '/documents/looks', { companyId: companyA, ready: 'CLEAR' })
+    expect(beside).toMatchObject({ ready: 'CLEAR', revision: draft.revision + 1 })
+    expect((await page()).drafts.map((version: Json) => version.id)).toEqual([draft.id])
+    expect(await ok('DELETE', `/documents/looks/${beside.id}?version=${beside.version}`)).toEqual({ deleted: beside.id })
   })
 
   it('shows its PDF with a made-up paper, marked as a sample, for each of the nine papers', async () => {
