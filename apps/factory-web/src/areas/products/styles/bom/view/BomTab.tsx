@@ -26,6 +26,7 @@ import { bandPictureOf, openOrderRowsOf } from '../../record/product-model'
 import { DepthDialogs } from '../depth/view/DepthDialogs'
 import { LeatherGrades } from '../depth/view/LeatherGrades'
 import { MaterialTable } from './MaterialTable'
+import { NewThing } from '../../../materials/quick/view/NewThing'
 import { rich } from '../../cost/now/view/rich' // owr-s4-15b (look W80): the ONE `**…**` rule for a bold word in a sentence
 import { SizesGrid } from '../depth/view/SizesGrid'
 import { TreeSection } from '../depth/view/TreeSection'
@@ -637,6 +638,21 @@ function LineDialog({ bom, model, actions, lineId, start }: { bom: BomView; mode
                       description={[t(`kind.${row.kind}`), t(`uom.${row.consumptionUom}`), row.defaultSupplier?.name, row.colourCount > 0 ? t('bom.line.colours', { count: row.colourCount }) : null].filter(Boolean).join(' · ')}
                     />
                   ))}
+                  {results !== null && results.length === 0 && query.trim() !== '' && actions?.onNewMaterial ? (
+                    <NewThing
+                      key={query.trim()}
+                      start={query}
+                      may={model.can.materialsManage === true}
+                      fullForm={`${model.prefix}/products/materials?new=1`}
+                      onMake={async (thing) => {
+                        const made = await actions.onNewMaterial!(thing)
+                        if ('problem' in made) return made.problem
+                        setItemId(made.id)
+                        actions.onLoadMaterial?.(made.id)
+                        return null
+                      }}
+                    />
+                  ) : null}
                 </fieldset>
               )}
             </>

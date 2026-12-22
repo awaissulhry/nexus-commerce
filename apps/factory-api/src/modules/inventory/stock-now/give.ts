@@ -62,14 +62,17 @@ export interface GiveWork {
   readonly dueDate: Date | null
 }
 
-/** The work orders a give may go to: the order's (or the one named) at the site, open for material, that plan it. The first due first. */
+/**
+ * The work orders a give may go to: the order's own (or the one named) at the site, open for material, that plan it. The first due first. Work
+ * that several orders share is no order's own: it is given to by its own number, as the panel shows it.
+ */
 export async function workOf(db: Reader, siteId: string, ask: Pick<GiveBody, 'orderId' | 'workOrderId' | 'itemId' | 'itemColourId'>): Promise<GiveWork[]> {
   const rows = await db.workOrder.findMany({
     where: {
       siteId,
       status: { in: [...ISSUABLE_STATUSES] },
       materials: { some: { itemId: ask.itemId, itemColourId: ask.itemColourId ?? null } },
-      ...(ask.workOrderId ? { id: ask.workOrderId } : { sizes: { some: { salesOrderLine: { is: { orderId: ask.orderId ?? '' } } } } }),
+      ...(ask.workOrderId ? { id: ask.workOrderId } : { AND: [{ sizes: { some: { salesOrderLine: { is: { orderId: ask.orderId ?? '' } } } } }, { sizes: { none: { salesOrderLine: { is: { orderId: { not: ask.orderId ?? '' } } } } } }] }),
     },
     select: { id: true, number: true, companyId: true, siteId: true, partyId: true, dueDate: true },
     orderBy: [{ priority: 'desc' }, { dueDate: { sort: 'asc', nulls: 'last' } }, { number: 'asc' }],
@@ -83,6 +86,13 @@ export async function stillNeeds(db: Reader, work: Pick<GiveWork, 'id' | 'siteId
   const planned = await db.workOrderMaterial.aggregate({ where: { workOrderId: work.id, itemId, itemColourId }, _sum: { baseQuantity: true } })
   const given = (await readAtWorkOrder(db, work.siteId, work.id, { itemId, itemColourId })).reduce<Decimal>((sum, row) => sum.plus(row.quantity), ZERO)
   return new Dec(planned._sum.baseQuantity?.toString() ?? '0').minus(given)
+}
+
+/** What of the usable lots lies in rolls with their own tags: a roll is given by its tag, never by a quantity. */
+async function inRolls(db: Reader, usable: readonly Lying[], baseUom: string): Promise<Decimal> {
+  const lots = [...new Set(usable.flatMap((part) => (part.balance.lotId ? [part.balance.lotId] : [])))]
+  const rolls = lots.length === 0 ? [] : await db.fabricRoll.findMany({ where: { lotId: { in: lots }, locationId: { not: null } }, select: { lengthLeft: true, uom: true } })
+  return rolls.reduce<Decimal>((sum, roll) => sum.plus(leftInBase(roll, lengthUom(baseUom))), ZERO)
 }
 
 /** What of the usable stock a work order may take, the oldest lot first: less what other work holds. */
@@ -136,7 +146,7 @@ export async function giveToOrder(caller: CommandCaller, body: GiveBody, idempot
       if (!item) throw new NotFoundError('Material not found.')
       if (item.tracking === 'HIDE' && hideIds.length === 0) throw new ValidationError('This leather is given hide by hide: choose the hides.', [{ path: 'body/hideIds', message: 'Choose the hides.' }])
       if (item.tracking !== 'HIDE' && hideIds.length > 0) throw new ValidationError('This material is not kept hide by hide.', [{ path: 'body/hideIds', message: 'Give a quantity.' }])
-      const lying = await lyingAt(tx, site.id, { itemId: item.id, itemColourId })
+      const lying = (await lyingAt(tx, site.id, { itemId: item.id, itemColourId })).filter((entry) => !entry.place.away)
       let part = 0
       let given = ZERO
       let over = ZERO
@@ -169,9 +179,10 @@ export async function giveToOrder(caller: CommandCaller, body: GiveBody, idempot
           needs.set(target.id, needs.get(target.id)!.minus(entry.balance.onHand))
         }
       } else {
-        const usable = lying.filter((entry) => entry.hold === null && !entry.place.blocked).sort(oldestFirst)
+        const usableOf = (entries: readonly Lying[]) => entries.filter((entry) => entry.hold === null && !entry.place.away && !entry.place.blocked).sort(oldestFirst)
+        let usable = usableOf(lying)
+        let read = moves.length
         let left = asked!
-        const taken = new Map<string, Decimal>()
         let total = ZERO
         for (const row of work) {
           const needs = await stillNeeds(tx, row, item.id, itemColourId)
@@ -184,6 +195,12 @@ export async function giveToOrder(caller: CommandCaller, body: GiveBody, idempot
           if (!left.gt(0)) break
           const needs = await stillNeeds(tx, row, item.id, itemColourId)
           if (!needs.gt(0) && !last) continue
+          // What the work orders before this one got of this press is gone: read again what lies here.
+          if (read !== moves.length) {
+            usable = usableOf(await lyingAt(tx, site.id, { itemId: item.id, itemColourId }))
+            read = moves.length
+          }
+          const taken = new Map<string, Decimal>()
           const share = shareGive(quantityText(last ? left : Dec.min(left, needs)), [{ workOrderId: row.id, toIssue: quantityText(needs.gt(0) ? needs : ZERO) }], await freeFor(tools, row, item.baseUom, item.id, itemColourId, usable))
           for (const entry of share.parts) {
             left = left.minus(entry.quantity)
@@ -205,7 +222,8 @@ export async function giveToOrder(caller: CommandCaller, body: GiveBody, idempot
         if (left.gt(0)) {
           const there = asked!.minus(left)
           const onHold = lying.filter((entry) => entry.hold !== null).reduce<Decimal>((sum, entry) => sum.plus(entry.balance.onHand), ZERO)
-          throw giveRefused('NOT_ENOUGH', `Only ${quantityText(there)} ${item.baseUom} can be given to this order now.`, { free: quantityText(there), onHold: quantityText(onHold) })
+          const rolls = await inRolls(tx, usable, item.baseUom)
+          throw giveRefused('NOT_ENOUGH', `Only ${quantityText(there)} ${item.baseUom} can be given to this order now.`, { free: quantityText(there), onHold: quantityText(onHold), inRolls: quantityText(rolls) })
         }
       }
       tools.audit({ action: 'inventory.gaveToOrder', recordType: 'Item', recordId: item.id, companyId: site.companyId, siteId: site.id, after: { orderId: body.orderId ?? null, workOrderIds: [...new Set(moves.map((move) => move.workOrderId))], itemColourId, given: quantityText(given), over: quantityText(over), hides: hideIds.length, moveIds: moves.map((move) => move.id) }, ...(reason ? { reason } : {}) })

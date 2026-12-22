@@ -51,6 +51,8 @@ export const nowContract = defineContract({
           place: place.nullable(),
           places: z.number().int(),
           there: decimal,
+          /** Ours too, but outside the house: at a workshop, on a lorry. */
+          away: decimal.nullable(),
           hides: z.number().int().nullable(),
           lots: z.number().int(),
           lot: output({ id: id(), code: z.string() }).nullable(),
@@ -93,7 +95,7 @@ const act = output({
   count: output({ id: id(), number: z.string(), place: z.string().nullable() }).nullable(),
   receipt: output({ id: id(), number: z.string(), supplier: z.string() }).nullable(),
   note: z.string().nullable(),
-  back: z.discriminatedUnion('way', [output({ way: z.literal('PRESS') }), output({ way: z.literal('DELIVERY') }), output({ way: z.literal('NONE'), why: z.enum(NO_BACK) })]),
+  back: z.discriminatedUnion('way', [output({ way: z.literal('PRESS'), second: z.literal(true).optional() }), output({ way: z.literal('DELIVERY') }), output({ way: z.literal('NONE'), why: z.enum(NO_BACK) })]),
 })
 
 export const historyContract = defineContract({
@@ -104,7 +106,7 @@ export const historyContract = defineContract({
 export const backContract = defineContract({
   params: input({ moveId: id() }),
   body: input({ note: word(300) }),
-  response: { 200: output({ actId: id(), kind: z.enum(ACT_KINDS), moves: z.number().int(), count: output({ id: id(), number: z.string() }).nullable() }) },
+  response: { 200: output({ actId: id(), kind: z.enum(ACT_KINDS), moves: z.number().int(), count: output({ id: id(), number: z.string() }).nullable(), /** It waits for a second person: the count that asks for it. */ waits: output({ id: id(), number: z.string() }).nullable() }) },
 })
 
 // ---- one material ------------------------------------------------------------------------------------------------------------------
@@ -122,7 +124,7 @@ export const itemContract = defineContract({
       usualOrder: output({ quantity: decimal, uom }).nullable(),
       /** The number that is wanted always. */
       always: decimal.nullable(),
-      numbers: output({ there: decimal, onHold: decimal, ofCustomers: decimal, forOrders: decimal.nullable(), missing: decimal.nullable(), free: decimal.nullable() }),
+      numbers: output({ there: decimal, onHold: decimal, ofCustomers: decimal, /** Outside the house. */ away: decimal, forOrders: decimal.nullable(), missing: decimal.nullable(), free: decimal.nullable() }),
       short: output({
         orderId: id(),
         orderNumber: z.string(),
@@ -136,7 +138,7 @@ export const itemContract = defineContract({
       /** The oldest lot first. */
       lying: z.array(
         output({
-          place: output({ id: id(), code: z.string(), name: z.string(), blocked: z.boolean(), forHold: z.boolean() }),
+          place: output({ id: id(), code: z.string(), name: z.string(), blocked: z.boolean(), forHold: z.boolean(), away: z.boolean() }),
           lot: output({ id: id(), code: z.string(), receivedAt: instant().nullable(), supplier: z.string().nullable() }).nullable(),
           hide: output({ id: id(), code: z.string() }).nullable(),
           owner: z.string().nullable(),

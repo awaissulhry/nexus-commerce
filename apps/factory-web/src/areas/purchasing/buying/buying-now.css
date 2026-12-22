@@ -124,6 +124,10 @@
   white-space: nowrap;
 }
 
+.fw-bn-end > * {
+  vertical-align: middle;
+}
+
 .fw-bn-end > * + * {
   margin-inline-start: var(--nds-space-8);
 }

@@ -118,6 +118,10 @@ export interface MoveDraft {
   readonly cost?: { readonly method: ValuationMethod; readonly unitCost: string } | null
 }
 
+/** Quality at this site: who says that goods on hold are good after all. */
+export const maySayGood = (context: StockContext, companyId: string | null, siteId: string): boolean =>
+  context.audience === 'office' && companyId !== null && (mayAt(context, QUALITY_LOTS_RELEASE, { companyId, siteId }) || mayAt(context, QUALITY_LOTS_OVERRIDE, { companyId, siteId }))
+
 export interface PostOptions {
   /** The command's key, `<command>:<Idempotency-Key>`: move n's key is `<key>:<n>`. */
   readonly key?: string | null
@@ -153,6 +157,11 @@ export interface PostOptions {
    * passChecks, so the database's trigger reads it): their moves are not refused here. A place a count blocks still is.
    */
   readonly passedPlaces?: readonly string[]
+  /**
+   * The word that takes goods without a lot off their hold place was said: a second person's yes to the count or the correction, or the
+   * one who put them there takes it back at once. Left out: only Quality does (../locations-depth/moves).
+   */
+  readonly holdSaid?: boolean
 }
 
 /** A posted move as postMoves answers it (plain JSON, never a cost). */
@@ -364,6 +373,7 @@ export async function postMoves(tools: CommandTools, drafts: readonly MoveDraft[
     at,
     (index) => mayPassAt(INVENTORY_COUNTS_MANAGE, moves[index]!.siteId) || passedHere(index),
     (index) => mayPassAt(QUALITY_LOTS_RELEASE, moves[index]!.siteId) || mayPassAt(QUALITY_LOTS_OVERRIDE, moves[index]!.siteId),
+    (index) => options.holdSaid === true || maySayGood(context, facts.sites.get(moves[index]!.siteId)?.companyId ?? null, moves[index]!.siteId),
   )
   // owr-ov-f: every warning of the act (the caller's and the ledger's), passed with the person's reason or refused in one 409. A
   // code the caller named already keeps the caller's words.

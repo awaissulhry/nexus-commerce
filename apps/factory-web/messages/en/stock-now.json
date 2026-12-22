@@ -227,6 +227,7 @@
     "photosStay": "They stay with the bad delivery.",
     "readsItalian": "What {name} reads (Italian)",
     "readsEnglish": "What {name} reads (English)",
+    "letter": "With it goes a letter as a PDF: the goods and what is wrong with them, on our paper.",
     "word": "A word more, if you want",
     "wordItalian": "In Italian, as they read it.",
     "wordEnglish": "In English, as they read it.",
@@ -405,7 +406,10 @@
         "RETURNED": "Came back",
         "CANCELLED": "Cancelled"
       }
-    }
+    },
+    "away": "{quantity} more away",
+    "back": "Back to the list",
+    "buyWhy": "Order {order} needs it and it is missing."
   },
   "pane": {
     "from": "bought from {name}",
@@ -425,7 +429,8 @@
     "happened": "What happened",
     "nothingYet": "Nothing yet.",
     "all": "Everything that happened",
-    "material": "The material’s own page"
+    "material": "The material’s own page",
+    "away": "{quantity} more are away: {where}. They are in no number here."
   },
   "hold": {
     "TEST_FAILED": "On hold: its test is not good",
@@ -478,7 +483,8 @@
       "SHADE_LOT": "These hides are of another dye batch than the order has. Say why it is right, or choose others.",
       "OUT_OF_SHADE": "The colour of one of these hides is not right for the order. Say why it is right, or choose others.",
       "RESERVED_FOR_OTHER": "It is held for another order. Give less, or let that order go first.",
-      "NOT_OPEN": "The work of this order is not open for material any more."
+      "NOT_OPEN": "The work of this order is not open for material any more.",
+      "NOT_ENOUGH_ROLLS": "Only {free} can go to this order now. {rolls} more lie in rolls with their own tags: a roll is given by its tag."
     }
   },
   "move": {
@@ -573,17 +579,22 @@
     "delivery": "Open the delivery",
     "title": "Take it back",
     "press": "Take back",
+    "ask": "Ask for it",
     "act": "The stock is again as it was before.",
     "whole_one": "The whole count goes back: {count} difference. The stock is again as it was before.",
     "whole_other": "The whole count goes back: {count} differences. The stock is again as it was before.",
+    "second": "A second person said yes to this count, so a second person says yes to its way back too. Until then nothing changes.",
     "why": "Why?",
     "whyMay": "Only if you want.",
     "done": "Taken back. The stock is as it was before.",
     "doneCount": "Count {number} is taken back. The stock is as it was before.",
+    "asked": "Count {number} waits for a second person. After their yes the stock is as it was before.",
     "isBack": "taken back",
     "cut": "cut already",
     "taken": "was taken back",
     "signed": "the year is signed",
+    "quality": "only Quality takes it off hold",
+    "waits": "waits for a second person",
     "problem": {
       "used": "It can not go back: some of it was used or moved since. Look at what happened after it.",
       "IS_BACK": "This is a way back itself. Do it again instead.",
@@ -591,7 +602,11 @@
       "ITS_PAGE": "Its own page takes it back.",
       "CUT": "Something is cut from it already: it does not come back to the shelf.",
       "SIGNED": "The inventory of the year is signed: its numbers stay.",
-      "MAY_NOT": "You can take it back yourself only in the first minutes. Ask a colleague of the warehouse."
+      "WAITS": "It is asked already. A second person says yes under Counts.",
+      "QUALITY": "It put these goods on hold. Only Quality says they are good after all.",
+      "MAY_NOT": "You can take it back yourself only in the first minutes. Ask a colleague of the warehouse.",
+      "BEING_COUNTED": "Another count holds some of it now. Finish that one first.",
+      "CHANGED": "Something of it was moved in this moment. Press once more."
     }
   },
   "problem": {

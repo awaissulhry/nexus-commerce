@@ -8,7 +8,7 @@
 
 .fw-sn-what {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: var(--nds-space-10);
 }
 
@@ -193,11 +193,23 @@
   min-width: 0;
 }
 
+.fw-sn-main .fw-bn-num {
+  white-space: nowrap;
+}
+
 .fw-sn-pane {
   min-width: 0;
   padding: var(--nds-space-14);
   border-top: 1px solid var(--nds-border-subtle);
   border-inline-start: 1px solid var(--nds-border-subtle);
+}
+
+/* The chosen thing stays in view beside a long list: under the page's title bar, with a scroll of its own when it is long. */
+.fw-sn-pane > * {
+  position: sticky;
+  top: 64px;
+  max-height: calc(100dvh - 240px);
+  overflow-y: auto;
 }
 
 .fw-sn-panehead {
@@ -272,7 +284,8 @@
 
 .fw-sn-figure > b {
   color: var(--nds-text-strong);
-  font-size: var(--nds-font-size-lg);
+  font-size: var(--nds-font-size-md);
+  white-space: nowrap;
 }
 
 .fw-sn-figure[data-bad] {
@@ -291,13 +304,37 @@
   gap: var(--nds-space-8);
 }
 
+/* On a phone the chosen thing stands alone, under its way back to the list. */
+.fw-bn-bar[hidden],
+.fw-sn-main[hidden] {
+  display: none;
+}
+
+.fw-sn-pane[data-alone] {
+  border-inline-start: 0;
+  scroll-margin-top: 64px;
+}
+
+.fw-sn-pane[data-alone] > * {
+  position: static;
+  max-height: none;
+}
+
+.fw-sn-pane > .fw-sn-back {
+  margin-bottom: var(--nds-space-12);
+}
+
+.fw-sn-pane[data-alone] .fw-sn-panex {
+  display: none;
+}
+
+.fw-sn-main tr {
+  scroll-margin-top: 120px;
+}
+
 @media (max-width: 760px) {
+  .fw-sn-seek,
   .fw-sn-find {
     width: 100%;
-  }
-
-  /* The drawer has its own name and its own way out. */
-  .fw-sn-panex {
-    display: none;
   }
 }

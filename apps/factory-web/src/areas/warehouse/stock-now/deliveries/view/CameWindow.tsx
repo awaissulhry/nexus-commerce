@@ -356,6 +356,7 @@ function Wrong({ model, facts, draft, actions }: { readonly model: CameWindowMod
               <div className="fw-bn-reads">
                 <pre lang={facts.language}>{reads}</pre>
               </div>
+              {trouble.notGood.length > 0 && facts.may.letter ? <p className="fw-bn-hint">{t('wrong.letter')}</p> : null}
               <Field label={t('wrong.word')} hint={t(facts.language === 'it' ? 'wrong.wordItalian' : 'wrong.wordEnglish')}>
                 <Input value={draft.word} maxLength={500} onChange={(event) => actions.onDraft({ word: event.target.value })} />
               </Field>

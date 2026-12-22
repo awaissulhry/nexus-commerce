@@ -31,7 +31,7 @@ export function useActBack({ api, onChanged }: { readonly api: ApiClient; readon
       try {
         const done = await takeActBack(api, act.id, note, key.current)
         key.current = newIdempotencyKey()
-        toast(done.count ? t('undo.doneCount', { number: done.count.number }) : t('undo.done'), 'success')
+        toast(done.waits ? t('undo.asked', { number: done.waits.number }) : done.count ? t('undo.doneCount', { number: done.count.number }) : t('undo.done'), 'success')
         onChanged()
         return null
       } catch (error) {

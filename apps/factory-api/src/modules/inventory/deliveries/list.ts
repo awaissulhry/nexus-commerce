@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { can, reachesEveryParty, scopeWhere } from '@nexus/factory-domain/core/permissions'
+import { can, reachesEveryParty, scopeWhere, type Permission } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { OPEN_COUNT_STATUSES } from '@nexus/factory-domain/inventory/counts/rules'
 import { quantityText } from '@nexus/factory-domain/inventory/ledger/moves'
@@ -32,13 +32,15 @@ const NOT_GOOD_KINDS = ['DAMAGED', 'WRONG_ITEM', 'WRONG_COLOUR', 'OTHER'] as con
 
 const dayOf = (value: Date | null): string | null => (value === null ? null : businessDate(value, 'UTC'))
 const has = (q: string) => ({ contains: q, mode: 'insensitive' as const })
+/** One plant, else every plant of the company the screen works in: never another company's. */
+const ownPlants = (context: { readonly companyId?: string }, siteId: string | undefined) => (siteId ? { siteId } : context.companyId ? { companyId: context.companyId } : {})
 
 export async function listDeliveries(caller: CommandCaller, query: { readonly siteId?: string | undefined; readonly q?: string | undefined; readonly days: number }) {
   const context = officeContextOf(caller)
   const actor = actorOf(context)
   const now = serverClock.now()
   const today = businessDate(now)
-  const site = query.siteId ? { siteId: query.siteId } : {}
+  const site = ownPlants(context, query.siteId)
   return caller.withClient(async (client) => {
     // ---- what comes ----
     const words: Prisma.PurchaseOrderWhereInput = query.q
@@ -103,8 +105,8 @@ export async function listDeliveries(caller: CommandCaller, query: { readonly si
       today,
       coming,
       moreComing: orders.length > COMING,
-      fromCustomers: await fromCustomers(client, actor, query),
-      came: await cameLately(client, actor, query, now),
+      fromCustomers: await fromCustomers(client, actor, { ...query, companyId: context.companyId }),
+      came: await cameLately(client, actor, { ...query, companyId: context.companyId }, now),
     }
   })
 }
@@ -112,21 +114,26 @@ export async function listDeliveries(caller: CommandCaller, query: { readonly si
 type Actor = ReturnType<typeof actorOf>
 
 /** The materials customers give for their own orders, still to come. */
-async function fromCustomers(client: Reader, actor: Actor, query: { readonly siteId?: string | undefined; readonly q?: string | undefined }) {
+async function fromCustomers(client: Reader, actor: Actor, query: { readonly companyId: string | undefined; readonly siteId?: string | undefined; readonly q?: string | undefined }) {
   const rows = await client.customerMaterial.findMany({
     where: {
       AND: [
         scopeWhere(actor, INVENTORY_STOCK_VIEW, { company: 'companyId', party: 'partyId' }) as Prisma.CustomerMaterialWhereInput,
         { order: { is: { status: { in: ['CONFIRMED', 'IN_PRODUCTION'] } } } },
+        query.companyId ? { companyId: query.companyId } : {},
         query.siteId ? { orderLine: { is: { OR: [{ siteId: query.siteId }, { siteId: null }] } } } : {},
         query.q ? { OR: [{ order: { is: { number: has(query.q) } } }, { item: { is: { OR: [{ name: has(query.q) }, { code: has(query.q) }] } } }] } : {},
       ],
     },
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     take: 500,
-    select: { orderId: true, companyId: true, partyId: true, expectedQuantity: true, receivedQuantity: true, uom: true, item: { select: { name: true, kind: true } }, itemColour: { select: { name: true } }, order: { select: { number: true, promiseDate: true } } },
+    select: { orderId: true, companyId: true, partyId: true, orderLine: { select: { siteId: true } }, expectedQuantity: true, receivedQuantity: true, uom: true, item: { select: { name: true, kind: true } }, itemColour: { select: { name: true } }, order: { select: { number: true, promiseDate: true } } },
   })
-  const open = rows.filter((row) => row.expectedQuantity.gt(row.receivedQuantity))
+  // Where it is made: the line's plant, or (not chosen yet) any plant of the company. Only what a plant of the reader makes is shown.
+  const plants = await client.site.findMany({ where: { companyId: { in: ids(rows.map((row) => row.companyId)) }, kind: 'PLANT', status: 'ACTIVE' }, select: { id: true, companyId: true } })
+  const mayAtPlantOf = (permission: Permission, row: (typeof rows)[number]): boolean =>
+    (row.orderLine.siteId ? [row.orderLine.siteId] : query.siteId ? [query.siteId] : plants.filter((plant) => plant.companyId === row.companyId).map((plant) => plant.id)).some((siteId) => can(actor, permission, { companyId: row.companyId, siteId, partyId: row.partyId }))
+  const open = rows.filter((row) => row.expectedQuantity.gt(row.receivedQuantity) && mayAtPlantOf(INVENTORY_STOCK_VIEW, row))
   const names = byId(await client.party.findMany({ where: { id: { in: ids(open.map((row) => row.partyId)) } }, select: { id: true, legalName: true, tradeName: true } }))
   return [...new Set(open.map((row) => row.orderId))].map((orderId) => {
     const own = open.filter((row) => row.orderId === orderId)
@@ -140,19 +147,19 @@ async function fromCustomers(client: Reader, actor: Actor, query: { readonly sit
       things: own.length,
       first: own.slice(0, FIRST).map((row) => ({ name: row.item.name, kind: row.item.kind, colour: row.itemColour?.name ?? null, quantity: quantityText(row.expectedQuantity.minus(row.receivedQuantity).toString()), uom: row.uom, hides: null })),
       wantedBy: dayOf(order.promiseDate),
-      mayReceive: can(actor, INVENTORY_RECEIVE, { companyId, ...(query.siteId ? { siteId: query.siteId } : {}), partyId }),
+      mayReceive: own.some((row) => mayAtPlantOf(INVENTORY_RECEIVE, row)),
     }
   })
 }
 
 /** The deliveries of the last days, and older ones that still wait (for a yes, or for the buyer to name their order). */
-async function cameLately(client: Reader, actor: Actor, query: { readonly siteId?: string | undefined; readonly q?: string | undefined; readonly days: number }, now: Date) {
+async function cameLately(client: Reader, actor: Actor, query: { readonly companyId: string | undefined; readonly siteId?: string | undefined; readonly q?: string | undefined; readonly days: number }, now: Date) {
   const since = new Date(now.getTime() - query.days * 86_400_000)
   const receipts = await client.goodsReceipt.findMany({
     where: {
       AND: [
         receiptsOf(actor),
-        query.siteId ? { siteId: query.siteId } : {},
+        ownPlants({ companyId: query.companyId }, query.siteId),
         { OR: [{ status: 'POSTED', postedAt: { gte: since } }, { status: 'OPEN' }] },
         query.q ? { OR: [{ number: has(query.q) }, { supplierDdtNumber: has(query.q) }, { purchaseOrder: { is: { number: has(query.q) } } }, { lines: { some: { item: { is: { OR: [{ name: has(query.q) }, { code: has(query.q) }] } } } } }] } : {},
       ],
@@ -217,7 +224,7 @@ export async function stockTabCounts(caller: CommandCaller, query: { readonly si
   const actor = actorOf(context)
   const now = serverClock.now()
   const today = businessDate(now)
-  const site = query.siteId ? { siteId: query.siteId } : {}
+  const site = ownPlants(context, query.siteId)
   return caller.withClient(async (client) => {
     const orders = await client.purchaseOrder.findMany({ where: { AND: [scopeWhere(actor, INVENTORY_STOCK_VIEW, { company: 'companyId', site: 'siteId', party: 'partyId' }) as Prisma.PurchaseOrderWhereInput, receivingOrderWhere(), site] }, orderBy: { id: 'desc' }, take: COMING, select: { id: true } })
     const lines = orders.length === 0 ? [] : (await workLinesOf(client, [{ id: { in: orders.map((order) => order.id) } }], today, now)).lines

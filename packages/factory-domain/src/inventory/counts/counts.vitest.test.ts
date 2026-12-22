@@ -11,6 +11,7 @@ import {
   isFiscalYearEnd,
   lineStatus,
   lineValue,
+  addsUpOver,
   needsApproval,
   plannedMoveOf,
   quantityProblem,
@@ -124,6 +125,11 @@ describe('the value of the differences and the approval (SCM-229)', () => {
     expect(value).toEqual({ amount: 26_121, lines: 3, unvalued: 0, otherCurrency: 0 })
     expect(needsApproval(value)).toBe(false)
     expect(needsApproval({ ...value, amount: COUNT_RULES.approvalLimitMinor + 1 })).toBe(true)
+    // One person's small differences of one material are looked at together; two materials are not.
+    const small = (itemId: string) => ({ ...line('100', '60'), unitCost: '10', currency: 'EUR' as const, itemId })
+    expect(addsUpOver([small('a')], 'EUR')).toBe(false)
+    expect(addsUpOver([small('a'), small('a')], 'EUR')).toBe(true)
+    expect(addsUpOver([small('a'), small('b')], 'EUR')).toBe(false)
     expect(needsApproval(differenceValue([{ ...line('1', '0'), unitCost: null, currency: 'EUR' }], 'EUR'))).toBe(true)
     expect(needsApproval(differenceValue([{ ...line('1', '0'), unitCost: '1', currency: 'USD' }], 'EUR'))).toBe(true)
     expect(lineValue(line('120', '118.5'), '3.100000', 'EUR')).toBe(-465)

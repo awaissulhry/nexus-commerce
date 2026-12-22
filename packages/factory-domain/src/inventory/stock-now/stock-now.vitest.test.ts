@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { ACT_BACK_COMMAND, actBackOf, actKindOf, actPrefixOf, GIVE_COMMAND, partPrefixOf, type ActFacts } from './acts'
 import { countDifference, stillSays } from './count'
 import { shareGive } from './give'
-import { holdWhyOf, stockGroupOf } from './rows'
+import { LOCATION_KIND_PROFILES } from '../locations-depth/kinds'
+import { AWAY_PLACES, holdWhyOf, stockGroupOf } from './rows'
 
 describe('an act is all the moves one press made', () => {
   it('reads the shared front of the keys', () => {
@@ -15,12 +16,20 @@ describe('an act is all the moves one press made', () => {
     expect(actPrefixOf(`${ACT_BACK_COMMAND}:k-1:0:3`)).toBe(`${ACT_BACK_COMMAND}:k-1`)
   })
 
-  const facts = (over: Partial<ActFacts> = {}): ActFacts => ({ kind: 'GIVEN', isReversal: false, takenBack: false, ofRecord: false, cut: false, signed: false, mayReverse: true, ownNow: false, ...over })
+  const facts = (over: Partial<ActFacts> = {}): ActFacts => ({ kind: 'GIVEN', isReversal: false, takenBack: false, ofRecord: false, cut: false, signed: false, second: null, offHold: false, mayReverse: true, ownNow: false, ...over })
   it('goes back whole in one press, or says why not', () => {
     expect(actBackOf(facts())).toEqual({ way: 'PRESS' })
     expect(actBackOf(facts({ mayReverse: false, ownNow: true }))).toEqual({ way: 'PRESS' })
     expect(actBackOf(facts({ mayReverse: false }))).toEqual({ way: 'NONE', why: 'MAY_NOT' })
     expect(actBackOf(facts({ takenBack: true }))).toEqual({ way: 'NONE', why: 'TAKEN_BACK' })
+    // Goods it put on hold: only Quality, or the one who put them there a moment ago.
+    expect(actBackOf(facts({ offHold: true }))).toEqual({ way: 'NONE', why: 'QUALITY' })
+    expect(actBackOf(facts({ offHold: true, ownNow: true }))).toEqual({ way: 'PRESS' })
+    // A count that needed a second person asks one for its way back, once.
+    expect(actBackOf(facts({ second: 'OPEN', ownNow: true, offHold: true }))).toEqual({ way: 'PRESS', second: true })
+    expect(actBackOf(facts({ second: 'WAITS' }))).toEqual({ way: 'NONE', why: 'WAITS' })
+    expect(actBackOf(facts({ second: 'DONE' }))).toEqual({ way: 'NONE', why: 'TAKEN_BACK' })
+    expect(actBackOf(facts({ second: 'OPEN', mayReverse: false }))).toEqual({ way: 'NONE', why: 'MAY_NOT' })
     expect(actBackOf(facts({ isReversal: true, takenBack: true }))).toEqual({ way: 'NONE', why: 'IS_BACK' })
     expect(actBackOf(facts({ kind: 'CAME' }))).toEqual({ way: 'DELIVERY' })
     expect(actBackOf(facts({ kind: 'CAME', mayReverse: false, ownNow: true }))).toEqual({ way: 'NONE', why: 'MAY_NOT' })
@@ -86,5 +95,11 @@ describe('rows', () => {
     expect(holdWhyOf(lot({ qualityStatus: 'BLOCKED' }), none)).toBe('CHECK')
     expect(holdWhyOf(null, { byHold: false, atHoldPlace: true })).toBe('NOT_GOOD')
     expect(holdWhyOf(null, none)).toBe(null)
+  })
+})
+
+describe('what is away', () => {
+  it('is what lies outside the house: every outside and transit place, no other', () => {
+    expect([...AWAY_PLACES].sort()).toEqual(Object.values(LOCATION_KIND_PROFILES).filter((place) => place.group === 'OUTSIDE' || place.group === 'TRANSIT').map((place) => place.kind).sort())
   })
 })

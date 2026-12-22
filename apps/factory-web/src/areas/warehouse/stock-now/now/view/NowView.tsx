@@ -1,8 +1,9 @@
 'use client'
 
+import { useEffect, useRef } from 'react'
 import Link from 'next/link'
-import { ArchiveX, Boxes, Hand, ListChecks, MoreHorizontal, Package, PackageCheck, Printer, Search, Shirt, ShoppingCart } from 'lucide-react'
-import { Banner, Card, Drawer, EmptyState, Menu, useNarrow, type MenuItemDef } from '@nexus/ui/components'
+import { ArchiveX, ArrowLeft, Boxes, Hand, ListChecks, MoreHorizontal, Package, PackageCheck, Printer, Search, Shirt, ShoppingCart } from 'lucide-react'
+import { Banner, Card, EmptyState, Menu, useNarrow, type MenuItemDef } from '@nexus/ui/components'
 import { Button, FilterChip, Input, Skeleton, Tag } from '@nexus/ui/primitives'
 import type { BuyWay } from '../../../../purchasing/buying/order/use-buy-material'
 import type { StockCounts } from '../../deliveries/api'
@@ -60,6 +61,21 @@ export function NowView({ model, say, onAction }: { readonly model: NowModel; re
     </Button>
   ) : null
   const pane = open ? <ItemPane model={model} say={say} onAction={onAction} /> : null
+  // On a phone the chosen thing takes the place of the list (a window it opens would lie under a drawer); closed, the list stands where it was.
+  const alone = narrow && open !== null
+  const paneRef = useRef<HTMLElement>(null)
+  const came = useRef<string | null>(null)
+  const openKey = open ? rowId(open) : null
+  useEffect(() => {
+    if (!narrow) return
+    if (openKey) {
+      came.current = openKey
+      paneRef.current?.scrollIntoView({ block: 'start' })
+    } else if (came.current) {
+      document.getElementById(came.current)?.scrollIntoView({ block: 'center' })
+      came.current = null
+    }
+  }, [narrow, openKey])
   return (
     <div className="fw-bn">
       {list && model.failed ? <Banner tone="warning" title={t('readFailed')} action={<Button size="sm" onClick={() => onAction({ type: 'retry' })}>{t('again')}</Button>} /> : null}
@@ -89,7 +105,7 @@ export function NowView({ model, say, onAction }: { readonly model: NowModel; re
           <EmptyState icon={<Boxes size={24} aria-hidden />} title={t('now.nothing')} description={t('now.nothingBody')} action={goods ?? undefined} />
         ) : (
           <>
-            <div className="fw-bn-bar">
+            <div className="fw-bn-bar" hidden={alone}>
               <div className="fw-bn-chips" role="group" aria-label={t('show')}>
                 <span className="fw-bn-hint">{t('show')}</span>
                 {STOCK_SHOWS.map((show) => (
@@ -99,7 +115,7 @@ export function NowView({ model, say, onAction }: { readonly model: NowModel; re
                   </FilterChip>
                 ))}
               </div>
-              <span className="fw-bn-chips">
+              <span className="fw-bn-chips fw-sn-seek">
               {rights.labels ? (
                 <Button size="sm" variant="quiet" asChild>
                   <Link href={`${model.prefix}/warehouse/locations`}>
@@ -121,7 +137,7 @@ export function NowView({ model, say, onAction }: { readonly model: NowModel; re
               </span>
             </div>
             <div className="fw-sn-split" data-open={open !== null && !narrow ? '' : undefined}>
-              <div className="fw-sn-main">
+              <div className="fw-sn-main" hidden={alone}>
                 {list.beyond.length > 0 ? <BeyondRows rows={list.beyond} prefix={model.prefix} say={say} /> : null}
                 {groups.length === 0 && list.beyond.length === 0 ? <EmptyState title={t(model.show === 'missing' && model.q === '' ? 'now.nothingMissing' : model.show === 'hold' && model.q === '' ? 'now.nothingHeld' : 'noMatch')} /> : null}
                 {groups.length > 0 ? (
@@ -157,8 +173,13 @@ export function NowView({ model, say, onAction }: { readonly model: NowModel; re
                   </table>
                 ) : null}
               </div>
-              {pane && !narrow ? (
-                <aside className="fw-sn-pane" aria-label={t('now.pane')}>
+              {pane ? (
+                <aside ref={paneRef} className="fw-sn-pane" data-alone={alone ? '' : undefined} aria-label={t('now.pane')}>
+                  {alone ? (
+                    <Button size="sm" className="fw-sn-back" onClick={() => onAction({ type: 'open', ref: null })}>
+                      <ArrowLeft size={14} aria-hidden /> {t('now.back')}
+                    </Button>
+                  ) : null}
                   {pane}
                 </aside>
               ) : null}
@@ -166,14 +187,11 @@ export function NowView({ model, say, onAction }: { readonly model: NowModel; re
           </>
         )}
       </Card>
-      {narrow ? (
-        <Drawer open={open !== null} onClose={() => onAction({ type: 'open', ref: null })} title={model.item ? thingName(model.item) : t('reading')} closeLabel={t('close')} width="100%">
-          {pane}
-        </Drawer>
-      ) : null}
     </div>
   )
 }
+
+const rowId = (ref: ItemRef): string => `stock-${ref.siteId}-${ref.itemId}-${ref.colourId ?? ''}`
 
 /** The pages of before that keep what this list leaves out: every column and filter, the hides, the lots with their tests, the places. */
 function doors(model: NowModel, { t }: Say): MenuItemDef[] {
@@ -205,7 +223,7 @@ function Row({ row, model, say, onAction }: { readonly row: NowRow; readonly mod
     ...(!finished && !row.owner && model.rights.always ? [{ id: 'always', label: t('now.always'), onSelect: () => onAction({ type: 'always', ref }) }] : []),
   ]
   return (
-    <tr data-chosen={chosen ? '' : undefined}>
+    <tr id={row.hold || row.owner ? undefined : rowId(ref)} data-chosen={chosen ? '' : undefined}>
       <td>
         <span className="fw-sn-what">
           <KindTile kind={row.item.kind} tone={row.hold || row.missing ? 'red' : undefined} />
@@ -231,10 +249,10 @@ function Row({ row, model, say, onAction }: { readonly row: NowRow; readonly mod
         {row.place ? (
           <>
             <b className="fw-sn-code">{row.place.code}</b>
-            <span className="fw-bn-hint">{[row.place.name === row.place.code ? null : row.place.name, row.places > 1 ? t('now.morePlaces', { count: row.places - 1 }) : null, model.manySites ? row.siteCode : null].filter(Boolean).join(' · ')}</span>
+            <span className="fw-bn-hint">{[row.place.name === row.place.code ? null : row.place.name, row.places > 1 ? t('now.morePlaces', { count: row.places - 1 }) : null, row.away ? t('now.away', { quantity: say.amount(row.away, uom) }) : null, model.manySites ? row.siteCode : null].filter(Boolean).join(' · ')}</span>
           </>
         ) : (
-          <span className="fw-bn-hint">{t('now.nowhere')}</span>
+          <span className="fw-bn-hint">{[t('now.nowhere'), row.away ? t('now.away', { quantity: say.amount(row.away, uom) }) : null].filter(Boolean).join(' · ')}</span>
         )}
       </td>
       <td className="fw-bn-num" data-label={t('col.there')}>

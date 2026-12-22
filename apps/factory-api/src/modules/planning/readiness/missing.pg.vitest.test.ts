@@ -10,13 +10,14 @@ import type { Permission } from '@nexus/factory-domain/core/permissions'
 import { seed as seedCore } from '../../../../../../packages/factory-db/seed/_core'
 import { seed as seedNumbering } from '../../../../../../packages/factory-db/seed/numbering'
 import { seed as seedProduction } from '../../../../../../packages/factory-db/seed/production'
+import { seed as seedSubcontract } from '../../../../../../packages/factory-db/seed/subcontract'
 import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
 import { buildApp } from '../../../core/app'
 import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
 import type { SiteRow } from '../store'
-import { missingFor, stockNeedsOf, type MissingAnswer, type MissingRow } from './missing'
 import { livePlanOf } from './service'
+import { missingFor, stockNeedsOf, type MissingAnswer, type MissingRow } from './missing'
 // This file fixes its clock on a day of the seeds' story, so it runs the seeds as written (seed-calendar).
 await vi.hoisted(async () => (await import('@nexus/factory-db/testing')).seedsAsWritten())
 
@@ -41,6 +42,8 @@ const A = {
   companyA: idOf('company:A'),
   siteA1: idOf('site:A1'),
   supplier: idOf('party:P2'),
+  lining: idOf('product:item:lining'),
+  liningGRY: idOf('product:item-colour:lining:GRY'),
   leather: idOf('product:item:leather'),
   leatherBLK: idOf('product:item-colour:leather:BLK'),
   leatherRED: idOf('product:item-colour:leather:RED'),
@@ -176,5 +179,99 @@ describe('what is missing for an order, from the database', () => {
     expect(n(black.onHold)).toBeGreaterThanOrEqual(n('51.8'))
     expect(n(black.missing)).toBe(n(of(before!, A.leather, A.leatherBLK).missing) + n('51.8'))
     adds(black)
+  })
+
+  it('what the list of materials leaves out is said, and then nothing is "enough"', async () => {
+    const [before] = await ask({ orderIds: [first] })
+    expect(before!.leftOut).toEqual([])
+    // All it needs lies here, by the plan.
+    await admin(`UPDATE "SalesOrderLine" SET "siteId" = $2 WHERE "orderId" = $1`, [first, A.siteA1])
+    const full = await inOffice(async (client) => {
+      const live = await livePlanOf(client, site)
+      const lineId = live.inputs.input.orderLines.find((line) => line.orderId === first)!.orderLineId
+      const size = live.inputs.input.workOrderCells.find((cell) => cell.workOrderId === workOrder)!.size
+      const covered = { ...live, plan: { ...live.plan, netting: live.plan.netting.map((entry) => ({ ...entry, pegging: { ...entry.pegging, purchases: [], coverage: entry.pegging.coverage.map((one) => ({ ...one, supplies: [{ kind: 'STOCK' as const, quantity: String(Math.max(0, Number(one.part.quantity) - Number(one.part.issued)).toFixed(4)) }] })) } })) } } as unknown as typeof live
+      const warned = (warning: Record<string, unknown>) => ({ ...covered, plan: { ...covered.plan, warnings: [...covered.plan.warnings, { message: 'made-up', ...warning }] } }) as unknown as typeof live
+      const of = async (plan: typeof live) => (await missingFor(client, site, { orderIds: [first], workOrderIds: [workOrder] }, plan)).map((answer) => ({ planned: answer.planned, enough: answer.enough, leftOut: answer.leftOut.map((entry) => [entry.code, entry.item?.id ?? null, entry.size]) }))
+      return {
+        none: await of(covered),
+        colour: await of(warned({ code: 'COLOURWAY_NOT_IN_BOM', orderLineId: lineId, itemId: A.leather })),
+        size: await of(warned({ code: 'SIZE_NOT_IN_BOM', orderLineId: lineId, itemId: A.leather, size })),
+        otherSize: await of(warned({ code: 'SIZE_NOT_IN_BOM', orderLineId: lineId, itemId: A.leather, size: 'made-up size' })),
+        otherLine: await of(warned({ code: 'NO_RELEASED_BOM', orderLineId: newId() })),
+        noDate: await of(warned({ code: 'NO_DATE', orderId: first, orderLineId: lineId })),
+      }
+    })
+    const enough = { planned: true, enough: true, leftOut: [] }
+    expect(full.none).toEqual([enough, enough])
+    expect(full.colour).toEqual([1, 2].map(() => ({ planned: true, enough: false, leftOut: [['COLOURWAY_NOT_IN_BOM', A.leather, null]] })))
+    expect(full.size[1]).toMatchObject({ enough: false })
+    // A size this work order does not make is the order's trouble, not its own.
+    expect(full.otherSize.map((answer) => answer.enough)).toEqual([false, true])
+    expect(full.otherLine).toEqual([enough, enough])
+    expect(full.noDate).toEqual([enough, enough])
+  })
+
+  describe('what nobody here can take', () => {
+    const lining = async () => of((await ask({ workOrderIds: [workOrder] }))[0]!, A.lining, A.liningGRY)
+    const raw = async (sql: string, values: unknown[]) => {
+      await admin('BEGIN')
+      try {
+        await admin('SET LOCAL session_replication_role = replica')
+        await admin(sql, values)
+      } finally {
+        await admin('COMMIT')
+      }
+    }
+    const putAt = (locationId: string, lotId: string, quantity: string, from: string | null = null) =>
+      raw(
+        `INSERT INTO "StockMove" SELECT (jsonb_populate_record(NULL::"StockMove", to_jsonb(m) || jsonb_build_object('id', $1::text, 'itemId', $2::text, 'itemColourId', $3::text, 'lotId', $4::text, 'hideId', NULL, 'reason', CASE WHEN $5::text IS NULL THEN 'OPENING' ELSE 'TRANSFER' END, 'fromLocationId', $5::text, 'toLocationId', $6::text, 'workOrderId', NULL, 'receiptLineId', NULL, 'reversalOfId', NULL, 'quantity', $7::text, 'baseQuantity', $7::text, 'uom', 'M', 'idempotencyKey', $1::text))).* FROM "StockMove" m WHERE m."siteId" = $8::uuid LIMIT 1`,
+        [newId(), A.lining, A.liningGRY, lotId, from, locationId, quantity, A.siteA1],
+      )
+    const place = async (kind: string, code: string, partyId: string | null = null) => {
+      const id = newId()
+      await admin(`INSERT INTO "Location" (id, "tenantId", "companyId", "siteId", code, name, kind, "partyId") VALUES ($1, $2, $3, $4, $5, 'Made-up place', $6::"LocationKind", $7)`, [id, A.tenant, site.companyId, A.siteA1, code, kind, partyId])
+      return id
+    }
+
+    it('another brand’s own goods are in no number of ours', async () => {
+      const before = await lining()
+      const theirs = newId()
+      await admin(`INSERT INTO "Lot" (id, "tenantId", "companyId", "siteId", "itemId", "itemColourId", code, "qualityStatus", "qualityDecidedAt", "receivedAt", "ownerPartyId") VALUES ($1, $2, $3, $4, $5, $6, 'T-THEIRS', 'RELEASED', now(), now(), $7)`, [theirs, A.tenant, site.companyId, A.siteA1, A.lining, A.liningGRY, seedUuid(NS, 'party:P1')])
+      await putAt(await place('BIN', 'T-THEIRS'), theirs, '500')
+      expect(await lining()).toEqual(before)
+      const needs = await inOffice(async (client) => stockNeedsOf(await livePlanOf(client, site)))
+      expect(needs.get(`${A.lining}|${A.liningGRY}`)!.free).toBe(before.free)
+    })
+
+    it('goods in a van are not there; a kit at the workshop is for its own work order and for nobody else', async () => {
+      const before = await lining()
+      const [lot] = await admin<{ id: string; at: string }>(`SELECT l.id, m."toLocationId" AS at FROM "Lot" l JOIN "StockMove" m ON m."lotId" = l.id WHERE l.code = 'SEED-LOT-LIN-01' AND m."toLocationId" IS NOT NULL ORDER BY m."createdAt" LIMIT 1`)
+      await putAt(await place('TRANSIT', 'T-VAN'), lot!.id, '10', lot!.at)
+      const less = await lining()
+      expect(n(less.free)).toBe(n(before.free) - n('10'))
+      expect(less).toMatchObject({ there: before.there, missing: before.missing })
+      // Sent to the workshop: for nobody yet, so nobody finds it free.
+      const { locationId, kitLineId, orderId } = await seedSubcontract({ db: database, namespace: NS })
+      await putAt(locationId, lot!.id, '12.6', lot!.at)
+      expect(n((await lining()).free)).toBe(n(before.free) - n('22.6'))
+      // Its kit says for which work: that work has it already, and asks for the rest only.
+      await raw(`UPDATE "SubcontractKitLine" SET status = 'SENT', "sentAt" = now(), "lotId" = $2 WHERE id = $1`, [kitLineId, lot!.id])
+      await raw(`UPDATE "SubcontractOrder" SET status = 'AT_WORKSHOP', "issuedAt" = now() WHERE id = $1`, [orderId])
+      const sent = await lining()
+      expect(n(sent.given)).toBe(n(before.given) + n('12.6'))
+      expect(sent.missing).toBe(before.missing)
+      expect(n(sent.free)).toBe(n(before.free) - n('10'))
+      adds(sent)
+    })
+
+    it('what the brand sends itself and has not sent yet is named, so nothing is "enough"', async () => {
+      const [cell] = await admin<{ id: string; order: string; bom: string; revision: string }>(`SELECT l.id, l."orderId" AS "order", b.id AS bom, b."revisionId" AS revision FROM "WorkOrderSize" z JOIN "SalesOrderLine" l ON l.id = z."salesOrderLineId" JOIN "WorkOrderMaterial" w ON w."workOrderId" = z."workOrderId" JOIN "BomLine" b ON b.id = w."bomLineId" WHERE z."workOrderId" = $1 LIMIT 1`, [workOrder])
+      const row = newId()
+      await raw(`INSERT INTO "CustomerMaterial" (id, "tenantId", "companyId", "partyId", "orderId", "orderLineId", "bomRevisionId", "bomLineId", "itemId", "itemColourId", uom, "expectedQuantity", "expectedBySize", "receivedQuantity", "updatedAt") VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'M', 7, '{}', 3, now())`, [row, A.tenant, site.companyId, seedUuid(NS, 'party:P1'), cell!.order, cell!.id, cell!.revision, cell!.bom, A.lining, A.liningGRY])
+      for (const answer of await ask({ orderIds: [cell!.order], workOrderIds: [workOrder] })) expect(answer.leftOut.filter((entry) => entry.code === 'FROM_CUSTOMER')).toEqual([{ code: 'FROM_CUSTOMER', orderLineId: cell!.id, item: { id: A.lining, code: expect.any(String), name: expect.any(String) }, size: null }])
+      await raw(`UPDATE "CustomerMaterial" SET "receivedQuantity" = 7 WHERE id = $1`, [row])
+      expect((await ask({ workOrderIds: [workOrder] }))[0]!.leftOut).toEqual([])
+    })
   })
 })

@@ -1,9 +1,12 @@
 import type { FactoryClient } from '@nexus/factory-db'
 import { sessionGrants } from '@nexus/factory-domain/auth/roles/roles'
+import { ForbiddenError } from '@nexus/factory-domain/core/errors'
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
 import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
 import { PURCHASING_SEND } from '@nexus/factory-domain/purchasing/permissions'
+import { TASKS_MANAGE } from '@nexus/factory-domain/tasks/permissions'
 import type { CommandCaller, CommandTx } from '../../../core/command'
+import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { heldRolesOf } from '../../../platform/auth/roles/access'
 import { mayBeAssigned } from '../../../platform/tasks/tasks'
@@ -41,6 +44,8 @@ export async function whoMay(caller: CommandCaller, query: { readonly act: WhoAc
   const context = officeContextOf(caller)
   const now = serverClock.now()
   const place = { companyId: query.companyId, ...(query.siteId ? { siteId: query.siteId } : {}) }
+  // The names of a company's people are for who works there.
+  if (!can(actorOf(context), TASKS_MANAGE, place)) throw new ForbiddenError()
   return caller.withClient(async (client) => {
     const people: { id: string; name: string }[] = []
     for (const person of await peopleWhoMay(client, { tenantId: context.tenantId, permission: RIGHT[query.act], place, except: context.actorId, now })) {

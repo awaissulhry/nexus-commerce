@@ -92,6 +92,9 @@ describe('the thing beside the list', () => {
     expect(text).not.toMatch(NO_KEYS)
     expect(html({}, 'it')).not.toMatch(NO_KEYS)
   })
+  it('never stands in a drawer: a window it opens would lie under it', () => {
+    expect(readFileSync(join(__dirname, 'view/NowView.tsx'), 'utf8')).not.toMatch(/<Drawer|DetailDrawer/)
+  })
   it('shows a button only to who may, and why something is on hold', () => {
     const none = html({ item: stockItem({ may: { give: false, over: false, move: false, count: false } }) })
     for (const words of ['Give to an order…</', 'Move…</', 'Count it…']) expect(none, words).not.toContain(words)
@@ -142,7 +145,7 @@ describe('"Give to an order…"', () => {
 
 describe('"Move…"', () => {
   it('takes all of it from where most lies; only what differs is sent', () => {
-    const item = stockItem({ lying: [lyingPart({ place: { id: 'p-b11', code: 'B1-1', name: 'rack B', blocked: false, forHold: false }, quantity: '3.0000' }), lyingPart()] })
+    const item = stockItem({ lying: [lyingPart({ place: { id: 'p-b11', code: 'B1-1', name: 'rack B', blocked: false, forHold: false, away: false }, quantity: '3.0000' }), lyingPart()] })
     const sources = sourcesOf(item.lying)
     expect(sources.map((source) => [source.code, source.quantity])).toEqual([['A3-2', '40'], ['B1-1', '3']])
     const draft = moveDraft(sources, false)
@@ -153,6 +156,14 @@ describe('"Move…"', () => {
     expect(moveBody(item, sources[0]!, { ...draft, to, amount: '4' }).quantity).toBe('4')
     expect(moveHeld(sources[0], { ...draft, to, amount: '41' })?.key).toBe('move.held.there')
     expect(moveHeld(undefined, draft)?.key).toBe('move.held.nothing')
+  })
+  it('what is on a lorry or at a workshop is said, and in no number a person could take', () => {
+    const lorry = lyingPart({ place: { id: 'p-tr', code: 'A1-TRANSIT', name: 'on the way to B1', blocked: false, forHold: false, away: true }, quantity: '30.0000' })
+    const item = stockItem({ lying: [lyingPart(), lorry], numbers: { ...stockItem().numbers, away: '30.0000' } })
+    expect(sourcesOf(item.lying).map((source) => source.code)).toEqual(['A3-2'])
+    expect(giveHeld(item, { ...giveDraft(item, false), amount: '41' })?.key).toBe('give.held.there')
+    const html = render(createElement(NowView, { model: model(WAREHOUSE, { open: OPEN, item, list: stockNow({ rows: [nowRow({ away: '30.0000' })] }) }), say: say.en, onAction: nothing }))
+    for (const words of ['30 more are away: on the way to B1', '30 more away']) expect(html, words).toContain(words)
   })
   it('a place by its code or its label; never the same, a closed one, or an open one for a lot on hold', () => {
     expect(placeOf(PLACES, ' a1-a3-2 ')?.code).toBe('A3-2')
@@ -233,6 +244,12 @@ describe('what happened', () => {
     expect(render(createElement(ActBackWindow, { state: { act: countAct(), note: '', busy: false, problem: null }, say: say.en, onNote: nothing, onPress: nothing, onClose: nothing }))).not.toMatch(NO_KEYS)
     const asked = render(createElement(ActBackWindow, { state: { act: countAct(), note: '', busy: false, problem: null }, say: say.en, onNote: nothing, onPress: nothing, onClose: nothing }))
     for (const words of ['The whole count goes back: 1 difference.', 'Puller, Red', '− 6', 'Take back | goes']) expect(asked, words).toContain(words)
+    // A count two people said yes to: the press asks, and the words say who answers.
+    const second = render(createElement(ActBackWindow, { state: { act: { ...countAct(), back: { way: 'PRESS', second: true } }, note: '', busy: false, problem: null }, say: say.en, onNote: nothing, onPress: nothing, onClose: nothing }))
+    for (const words of ['a second person says yes to its way back too', 'Ask for it | goes']) expect(second, words).toContain(words)
+    const waits = render(createElement(HistoryView, { model: { ...history, acts: [{ ...countAct(), back: { way: 'NONE', why: 'WAITS' } }, act({ id: 'mv-9', back: { way: 'NONE', why: 'QUALITY' } })] }, say: say.it, onAction: nothing }), 'it')
+    for (const words of ['aspetta una seconda persona', 'solo la Qualità lo sblocca']) expect(waits, words).toContain(words)
+    expect(waits).not.toMatch(NO_KEYS)
     const move = render(createElement(MoveWindow, { state: { ref: OPEN, item: stockItem(), places: PLACES, failed: false, draft: moveDraft(sourcesOf(stockItem().lying), false), busy: false, problem: null }, say: say.en, onDraft: nothing, onPress: nothing, onAgain: nothing, onClose: nothing }))
     for (const words of ['Zip black, 60 cm · 40 on A3-2', 'All of it: 40.', 'Move | Say where it goes.']) expect(move, words).toContain(words)
     expect(move).not.toMatch(NO_KEYS)
@@ -248,6 +265,7 @@ describe('a no of the server', () => {
   it('is said in our words from its code, with its figures', () => {
     expect(problemOf('give', no({ 'refusal/NOT_ENOUGH': '', 'facts/free': '1.0000', 'facts/onHold': '0.0000' }), pieces)).toEqual({ key: 'give.problem.NOT_ENOUGH', params: { free: '1' } })
     expect(problemOf('give', no({ 'refusal/NOT_ENOUGH': '', 'facts/free': '1.0000', 'facts/onHold': '9.0000' }), pieces)).toEqual({ key: 'give.problem.NOT_ENOUGH_HOLD', params: { free: '1', hold: '9' } })
+    expect(problemOf('give', no({ 'refusal/NOT_ENOUGH': '', 'facts/free': '1.0000', 'facts/onHold': '0.0000', 'facts/inRolls': '44.5000' }), pieces)).toEqual({ key: 'give.problem.NOT_ENOUGH_ROLLS', params: { free: '1', rolls: '44.5' } })
     expect(problemOf('move', no({ 'warehouse/HOLD_PLACE': '' }), pieces).key).toBe('move.problem.HOLD_PLACE')
     expect(problemOf('count', no({ 'refusal/CHANGED': '', 'body/lines/0/says': '1' }), pieces).key).toBe('count.problem.CHANGED')
     expect(problemOf('back', no({ 'refusal/MAY_NOT': '' }, 403), pieces).key).toBe('undo.problem.MAY_NOT')

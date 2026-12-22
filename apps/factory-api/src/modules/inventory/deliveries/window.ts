@@ -1,5 +1,5 @@
 import { NotFoundError, InvalidStateError } from '@nexus/factory-domain/core/errors'
-import { FILES_UPLOAD } from '@nexus/factory-domain/auth/permissions/catalogue'
+import { FILES_READ, FILES_UPLOAD } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { businessDate } from '@nexus/factory-domain/core/time'
@@ -97,7 +97,7 @@ export async function deliveryWindow(caller: CommandCaller, query: { readonly pu
       contact: contact ? { id: contact.id, name: contact.name, email: contact.email! } : null,
       language: supplierLanguageOf(contact?.language ?? null, order.party.language),
       mail: { ready: mailbox && contact !== null && letterhead, why: contact === null ? ('NO_CONTACT' as const) : !mailbox ? ('NO_MAILBOX' as const) : letterhead ? null : ('NO_COMPANY' as const) },
-      may: { tell: mayTellSupplier(actor, place), takeBack: can(actor, INVENTORY_REVERSE, place), photos: can(actor, FILES_UPLOAD, place) },
+      may: { tell: mayTellSupplier(actor, place), takeBack: can(actor, INVENTORY_REVERSE, place), photos: can(actor, FILES_UPLOAD, place), letter: can(actor, FILES_READ, place) },
     }
   })
 }

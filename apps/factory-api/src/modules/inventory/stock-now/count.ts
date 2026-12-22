@@ -7,15 +7,18 @@ import { differs, quantityProblem } from '@nexus/factory-domain/inventory/counts
 import { locatedKeyOf, quantityText, type LocatedKey } from '@nexus/factory-domain/inventory/ledger/moves'
 import { INVENTORY_ADJUST } from '@nexus/factory-domain/inventory/permissions'
 import { COUNT_NOW, stillSays } from '@nexus/factory-domain/inventory/stock-now/count'
+import { AWAY_PLACES } from '@nexus/factory-domain/inventory/stock-now/rows'
 import type { Uom } from '@nexus/factory-domain/product/units/units'
-import { Dec } from '@nexus/factory-domain/tax/decimal'
+import { Dec, ZERO } from '@nexus/factory-domain/tax/decimal'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { adjustmentCodes, applyInCommand, changed, countNumber, countsCommand, startInCommand, submitInCommand } from '../counts/counts'
-import { heldByOtherCounts, siteLocations, subtreeOf } from '../counts/ledger-at'
-import { insertCount, insertLine, readLines, updateLine } from '../counts/store'
+import { balancesAt, heldByOtherCounts, siteLocations, subtreeOf } from '../counts/ledger-at'
+import { insertCount, insertLine, lockSiteCounts, readLines, updateLine } from '../counts/store'
 import { factsOf } from '../counts/views'
 import { assertWholeWarehouse, officeContextOf, placeOf, siteFor } from '../ledger/access'
+import { lockStock, readBalances } from '../ledger/post-moves'
+import { lockReservations } from '../reservations/store'
 import { lyingAt, type Lying } from './lying'
 
 /**
@@ -76,7 +79,7 @@ export async function countWindow(caller: CommandCaller, scope: CountScope) {
     if (scope.locationId && !locations.has(scope.locationId)) throw new NotFoundError('Place not found.')
     const inside = scope.locationId ? subtreeOf(locations, scope.locationId) : null
     const narrow: Prisma.StockMoveWhereInput = scope.itemId ? { itemId: scope.itemId } : {}
-    const every = (await lyingAt(client, site.id, narrow)).filter((part) => inside === null || inside.has(part.place.id))
+    const every = (await lyingAt(client, site.id, narrow)).filter((part) => !part.place.away && (inside === null || inside.has(part.place.id)))
     const mine = scope.itemColourId === undefined ? every : every.filter((part) => part.balance.itemColourId === scope.itemColourId)
     const items = new Map((await client.item.findMany({ where: { id: { in: [...new Set([...mine.map((part) => part.balance.itemId), ...(scope.itemId ? [scope.itemId] : [])])] } }, select: { id: true, code: true, name: true, kind: true, baseUom: true, tracking: true } })).map((row) => [row.id, row]))
     const colours = new Map((await client.itemColour.findMany({ where: { id: { in: [...new Set(mine.flatMap((part) => (part.balance.itemColourId ? [part.balance.itemColourId] : [])))] } }, select: { id: true, name: true } })).map((row) => [row.id, row.name]))
@@ -135,9 +138,21 @@ export async function countNow(caller: CommandCaller, body: CountBody, idempoten
       const issued = await countNumber(tools, site.companyId, id, null)
       const draft = await insertCount(tools, { id, companyId: site.companyId, siteId: site.id, number: issued.formatted, kind: 'CYCLE', locationId: body.locationId ?? null, itemId: body.itemId ?? null, lotId: null, itemKind: null, inventoryDate: null, countTeam: null, note: body.note?.trim().slice(0, COUNT_NOW.note) || null, createdById: context.actorId, freezeMoves: false })
       changed(tools, draft, 'CREATED', null, 0)
-      // One colour of a material: only its stock is on the count, so nothing is written as counted that nobody saw.
-      const started = await startInCommand(tools, draft, null, body.itemColourId === undefined ? null : (key) => key.itemColourId === body.itemColourId)
+      // One colour of a material, and never what is outside the house: nothing is written as counted that nobody saw.
+      const away = new Set((await tx.location.findMany({ where: { siteId: site.id, kind: { in: [...AWAY_PLACES] as Prisma.EnumLocationKindFilter['in'] } }, select: { id: true } })).map((place) => place.id))
+      const counts = (key: LocatedKey): boolean => (body.itemColourId === undefined || key.itemColourId === body.itemColourId) && !away.has(key.locationId)
+      // Nobody takes or gives any of it while it is counted: the locks a give and a move take, in their order (the site's counts, the
+      // reservations of each material, then each shelf's stock). What another person is writing is waited for, and then it is in the numbers.
+      await lockSiteCounts(tx, context.tenantId, site.id)
+      const there = (await balancesAt(tx, { siteId: site.id, locationIds: inside, itemId: body.itemId ?? null }, now)).filter((balance) => balance.onHand.gt(0) && counts(balance))
+      const keys = [...new Map([...there, ...[...typed.values()].map(({ line }) => locatedOf(site.id, line))].map((key) => [keyOf(key), key])).values()]
+      await lockReservations(tx, context.tenantId, keys)
+      await lockStock(tx, context.tenantId, keys)
+      const started = await startInCommand(tools, draft, null, counts)
       const lines = await readLines(tx, started.id)
+      // The count is written as of its start; a move somebody dated after it is in the shelf's balance alone. Both say the same, or it is told.
+      const balances = await readBalances(tx, [...keys, ...lines.map((line) => ({ ...line, siteId: site.id }))])
+      const nowAt = (key: string): string => quantityText(balances.get(key) ?? ZERO)
       const codes = await adjustmentCodes(tx)
       const reasonCode = DEFAULT_REASONS.find((code) => codes.has(code)) ?? [...codes].sort()[0] ?? null
       const differences: { name: string; by: string }[] = []
@@ -150,8 +165,9 @@ export async function countNow(caller: CommandCaller, body: CountBody, idempoten
         const given = typed.get(key)
         const says = line.expectedQuantity.toString()
         // Somebody moved or used it since the window was opened: never written as a difference.
-        if (given && !stillSays(given.line.says, says)) moved.push({ path: `body/lines/${given.index}/says`, message: quantityText(says) })
-        if (!given) moved.push({ path: `changed/${line.locationId}`, message: quantityText(says) })
+        const same = stillSays(says, nowAt(key))
+        if (given && !(same && stillSays(given.line.says, says))) moved.push({ path: `body/lines/${given.index}/says`, message: nowAt(key) })
+        if (!given) moved.push({ path: `changed/${line.locationId}`, message: nowAt(key) })
         const counted = quantityText(given?.line.counted ?? says)
         const written = await updateLine(tools, line, { countedQuantity: counted, countedAt: now, countedById: context.actorId, ...(new Dec(counted).eq(says) ? {} : { reasonCode }) }, undefined)
         if (differs(factsOf(written))) differences.push({ name: line.itemId, by: quantityText(new Dec(counted).minus(says)) })
@@ -159,8 +175,8 @@ export async function countNow(caller: CommandCaller, body: CountBody, idempoten
       for (const [key, { line, index }] of typed) {
         if (seen.has(key)) continue
         // Nothing of it lay there when the count began: what was said to lie there is gone; what was found there is a line of its own.
-        if (!new Dec(line.says).isZero()) {
-          moved.push({ path: `body/lines/${index}/says`, message: quantityText('0') })
+        if (!new Dec(line.says).isZero() || !stillSays(nowAt(key), '0')) {
+          moved.push({ path: `body/lines/${index}/says`, message: nowAt(key) })
           continue
         }
         if (!new Dec(line.counted).gt(0)) continue

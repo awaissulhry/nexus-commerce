@@ -245,6 +245,8 @@ async function postOnYes(tools: CommandTools, task: TaskRef): Promise<void> {
   const [move] = await postMoves(tools, [draft], {
     key: `inventory.adjust:approval:${task.id}`,
     issuePath: () => 'adjustment',
+    // The yes of a second person takes goods without a lot off a hold place too.
+    holdSaid: true,
     periodLockOverride: adjustment.periodLockReason ? { reason: adjustment.periodLockReason } : undefined,
     postingDate: adjustment.postingDate,
     postingDatePath: 'adjustment/postingDate',

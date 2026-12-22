@@ -81,6 +81,7 @@ import {
   type StyleView,
 } from '../api'
 import { setLeadTime, setStandardCost } from '../../materials/api' // owr-s4-6 (C6)
+import { makeThing } from '../../materials/quick/make'
 import { useDuplicate } from '../duplicate/use-duplicate'
 import { EVERY_COMPANY, useSheetImport } from '../import/sheet-import'
 import { AgainButton } from '../made/AgainButton'
@@ -1087,6 +1088,7 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
           onBomView: setBomView,
           onMaterialQuery,
           onLoadMaterial: loadMaterial,
+          onNewMaterial: (thing) => makeThing(api, thing, companyId).then((made) => ({ id: made.id }), (error: unknown) => ({ problem: `bom.new.problem.${isApiError(error) && ['forbidden', 'unavailable'].includes(error.kind) ? error.kind : 'other'}` })),
           onAddLine: (input) => bomWrite((target) => addBomLine(api, styleId, target, input), { key: 'notice.lineAdded', tone: 'success' }),
           onEditLine: (lineId, input) => bomWrite((target) => updateBomLine(api, styleId, target, lineId, input), { key: 'notice.saved', tone: 'success' }),
           onRemoveLine: (lineId) => bomWrite((target) => removeBomLine(api, styleId, target, lineId), { key: 'notice.lineRemoved', tone: 'success' }),

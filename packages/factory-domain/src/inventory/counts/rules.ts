@@ -72,6 +72,8 @@ export interface CountRules {
   readonly approvalLimitMinor: MinorUnits
   /** A line whose difference is more than this percentage of what was expected is flagged for a recount. */
   readonly recountPercent: string
+  /** One person's differences of one material add up over so many days: many small counts are not a way around the second person. */
+  readonly personDays: number
 }
 
 /**
@@ -79,7 +81,7 @@ export interface CountRules {
  * a recount flag over 5 % of the expected quantity (and for every hide that differs, and anything found where nothing
  * was expected). Named defaults, not settings: GATE-ACCOUNTANT or the Owner may change them with the settings step.
  */
-export const COUNT_RULES: CountRules = Object.freeze({ approvalLimitMinor: 50_000, recountPercent: '5' })
+export const COUNT_RULES: CountRules = Object.freeze({ approvalLimitMinor: 50_000, recountPercent: '5', personDays: 30 })
 
 export const COUNT_LIMITS = Object.freeze({
   /** Lines one count may hold (a narrower scope counts more). */
@@ -305,6 +307,13 @@ export function differenceValue(lines: readonly ValuedLine[], companyCurrency: C
  */
 export const needsApproval = (value: DifferenceValue, rules: CountRules = COUNT_RULES): boolean =>
   value.unvalued > 0 || value.otherCurrency > 0 || value.amount > rules.approvalLimitMinor
+
+/** Whether one person's differences of one material, this count's and those of the last days nobody else said yes to, are together over the limit. */
+export function addsUpOver(lines: readonly (ValuedLine & { readonly itemId: string })[], companyCurrency: CurrencyCode, rules: CountRules = COUNT_RULES): boolean {
+  const byItem = new Map<string, (typeof lines)[number][]>()
+  for (const line of lines) byItem.set(line.itemId, [...(byItem.get(line.itemId) ?? []), line])
+  return [...byItem.values()].some((own) => differenceValue(own, companyCurrency).amount > rules.approvalLimitMinor)
+}
 
 /** One line's difference at its unit cost, signed like the difference, in minor units; null without a cost. */
 export function lineValue(line: LineFacts, unitCost: DecimalInput | null, currency: CurrencyCode): MinorUnits | null {

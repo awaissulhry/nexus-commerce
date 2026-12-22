@@ -97,7 +97,7 @@ const windowSchema = z.object({
   contact: z.object({ id: z.string(), name: z.string(), email: z.string() }).nullable(),
   language: z.enum(['it', 'en']),
   mail: z.object({ ready: z.boolean(), why: z.enum(['NO_MAILBOX', 'NO_CONTACT', 'NO_COMPANY']).nullable() }),
-  may: z.object({ tell: z.boolean(), takeBack: z.boolean(), photos: z.boolean() }),
+  may: z.object({ tell: z.boolean(), takeBack: z.boolean(), photos: z.boolean(), letter: z.boolean() }),
 })
 export type DeliveryFacts = z.infer<typeof windowSchema>
 export const readDeliveryWindow = (api: ApiClient, purchaseOrderId: string): Promise<DeliveryFacts> => api.get('/inventory/deliveries/window', { query: { purchaseOrderId }, schema: windowSchema })

@@ -9,6 +9,7 @@
     "softLocked": "Its day is in a month the books have soft-locked: say why it goes in anyway, then apply again. Nothing changed.",
     "hardLocked": "Its day is in a month the books have closed for good: nothing changed. Ask finance to reopen the month.",
     "notEnough": "That stock is not there any more: stock never goes below zero. Read the figures again.",
+    "holdPlace": "It lies on hold there. One person alone does not take it off: Quality may, or count the place and a second person says yes.",
     "notNow": "This cannot be done in its present state.",
     "invalid": "Something in it was not accepted. Check the fields and try again.",
     "slowDown": "Too many tries at once. Wait a moment and try again.",
