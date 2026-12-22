@@ -24,9 +24,12 @@ describe('Release N', () => {
   })
 
   it('a held row says the checks that hold it, else its state, else why it was refused', () => {
-    expect(refusedWords({ code: 'held', field: 'status', status: 'DRAFT', reasons: ['CELLS', 'MATERIAL'] })).toEqual({ checks: ['CELLS', 'MATERIAL'], key: 'release.heldBy' })
-    expect(refusedWords({ code: 'held', status: 'CANCELLED' })).toEqual({ checks: [], key: 'release.heldState' })
-    expect(refusedWords({ code: 'stale' })).toEqual({ checks: [], key: 'release.refusal.stale' })
+    expect(refusedWords({ code: 'held', field: 'status', status: 'DRAFT', reasons: ['CELLS', 'MATERIAL'] })).toEqual({ checks: ['CELLS', 'MATERIAL'], said: [], key: 'release.heldBy' })
+    // What its orders ask comes in the server's own words, also where no check holds it.
+    const said = [{ en: 'The customer asks to cancel the order. Answer it first.', it: 'Il cliente chiede di annullare l’ordine. Prima rispondi.' }]
+    expect(refusedWords({ code: 'held', field: 'status', status: 'DRAFT', reasons: [], said })).toEqual({ checks: [], said, key: 'release.heldBy' })
+    expect(refusedWords({ code: 'held', status: 'CANCELLED' })).toEqual({ checks: [], said: [], key: 'release.heldState' })
+    expect(refusedWords({ code: 'stale' })).toEqual({ checks: [], said: [], key: 'release.refusal.stale' })
   })
 })
 

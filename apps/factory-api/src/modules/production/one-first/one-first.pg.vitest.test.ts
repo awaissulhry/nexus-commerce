@@ -393,6 +393,16 @@ describe('a wish of the customer that nobody settled, by every door that starts 
     expect(codesOf(no)).toContain('override/CUSTOMER_ASKS')
     expect(no.body.includes(`${number}: The customer asks to cancel`)).toBe(both.statusCode === 201)
     expect((await workOf(id)).map((row) => row.status)).toEqual(['DRAFT'])
+    // Many at once: the preview says it before anybody presses, with the way on; the press releases nothing and says the same.
+    const listKey = 'production.work-orders.release'
+    const preview = (await ok('manager', 'POST', '/views/bulk/preview', { listKey, ids: [workOrder.id], changes: { status: 'RELEASED' } })).rows[0] as Json
+    expect(preview.refusal, JSON.stringify(preview)).toMatchObject({ code: 'held' })
+    expect(JSON.stringify(preview.refusal.said)).toContain('The customer asks to cancel')
+    expect(JSON.stringify(preview.refusal.said)).toContain('Il cliente chiede di annullare')
+    const pressed = await ok('manager', 'POST', '/views/bulk/apply', { listKey, rows: [{ id: workOrder.id, version: preview.version, changes: { status: 'RELEASED' } }] })
+    expect(pressed.results[0], JSON.stringify(pressed)).toMatchObject({ ok: false, refusal: { code: 'held' } })
+    expect(JSON.stringify(pressed.results[0].refusal)).toContain('The customer asks to cancel')
+    expect((await workOf(id)).map((row) => row.status)).toEqual(['DRAFT'])
     await ok('manager', 'POST', url, { version: workOrder.version, materialOverride, override: { reason: REASON, codes: codesOf(no).map((path) => path.slice('override/'.length)) } })
     expect((await kept('WorkOrder', workOrder.id)).length).toBeGreaterThan(0)
   })
