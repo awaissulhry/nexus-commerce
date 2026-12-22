@@ -40,7 +40,8 @@ export interface DepositReceivedInput {
   readonly depositRequestId: string
   readonly amount?: number | undefined
   readonly receivedOn: string
-  readonly externalRef: string
+  readonly notTheSame?: boolean | undefined
+  readonly externalRef?: string | null | undefined
   /** B-W2b-F7: BANK_TRANSFER only (absent: the same); a card or SEPA debit payment is refused in words (checkPayment). */
   readonly method?: PaymentMethod | undefined
   readonly internalNote?: string | null | undefined
@@ -78,7 +79,7 @@ export async function depositReceived(files: FilesRuntime, caller: CommandCaller
   assertMay(context, PAYMENTS_VIEW, PAYMENTS_RECORD, request ? { companyId: request.companyId, partyId: request.partyId } : null, 'Deposit request')
   const current = request!
   if (current.status !== 'OPEN') throw new InvalidStateError(`The deposit request is ${current.status}: a payment goes to an OPEN request.`)
-  const checked = await checkPayment(caller, { companyId: current.companyId, partyId: current.partyId, amount: body.amount, currency: current.currency, receivedOn: body.receivedOn, externalRef: body.externalRef, method: body.method, internalNote: body.internalNote })
+  const checked = await checkPayment(caller, { companyId: current.companyId, partyId: current.partyId, amount: body.amount, currency: current.currency, receivedOn: body.receivedOn, externalRef: body.externalRef, method: body.method, notTheSame: body.notTheSame, internalNote: body.internalNote })
 
   // The plan, without a lock: what the payment will pay on the request, and whether a TD02 follows.
   const plan = await caller.withClient(async (client) => {

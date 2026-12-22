@@ -698,7 +698,9 @@
     "method": {
       "BANK_TRANSFER": "Bonifico bancario",
       "CARD": "Carta",
-      "SEPA_DEBIT": "Addebito diretto SEPA"
+      "SEPA_DEBIT": "Addebito diretto SEPA",
+      "CASH": "Contanti",
+      "BY_HAND": "Arrivato in altro modo"
     },
     "nothingPlaced": "Non ancora collocato",
     "rowMenu": "Altro per {reference}",

@@ -3385,7 +3385,9 @@
       "method": {
         "BANK_TRANSFER": "Bonifico",
         "CARD": "Carta",
-        "SEPA_DEBIT": "Addebito SEPA"
+        "SEPA_DEBIT": "Addebito SEPA",
+        "CASH": "Contanti",
+        "BY_HAND": "Arrivato in altro modo"
       },
       "earlier": {
         "step": "sostituita o tolta",

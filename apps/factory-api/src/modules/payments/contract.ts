@@ -21,7 +21,7 @@ const target = z.enum(ALLOCATION_TARGETS)
 const allocationInput = input({ depositRequestId: id().optional(), invoiceId: id().optional(), amount: money.price(amountMinor()) })
 
 /**
- * B-W2b-F7: the method of a payment typed by the office: BANK_TRANSFER (the default) only. A CARD or SEPA_DEBIT payment is
+ * B-W2b-F7: the method of a payment typed by the office: BANK_TRANSFER (the default), CASH or BY_HAND. A CARD or SEPA_DEBIT payment is
  * recorded only from a succeeded payment intent (B-W2b-185): typed by hand it is refused in words (400, issue
  * `body/method/PROVIDER_ONLY`).
  */
@@ -130,8 +130,11 @@ export const recordPaymentContract = defineContract({
     amount: money.price(amountMinor()),
     currency: currency().optional(),
     receivedOn: businessDate(),
-    externalRef: reference,
+    /** The bank's words of the transfer; absent: cash, or they are not at hand (the payment gets a reference of its own). */
+    externalRef: reference.nullish(),
     method: manualMethod.optional(),
+    /** The same customer, day and amount is booked already and this is other money. */
+    notTheSame: z.boolean().optional(),
     internalNote: z.string().trim().max(2000).nullish(),
     allocations: z.array(allocationInput).max(MAX_ALLOCATIONS_PER_REQUEST).optional(),
     periodLockOverride: periodLockOverride.optional(),
@@ -171,8 +174,11 @@ export const depositReceivedContract = defineContract({
     depositRequestId: id(),
     amount: money.price(amountMinor()),
     receivedOn: businessDate(),
-    externalRef: reference,
+    /** The bank's words of the transfer; absent: cash, or they are not at hand (the payment gets a reference of its own). */
+    externalRef: reference.nullish(),
     method: manualMethod.optional(),
+    /** The same customer, day and amount is booked already and this is other money. */
+    notTheSame: z.boolean().optional(),
     internalNote: z.string().trim().max(2000).nullish(),
     /** Default true: issue the TD02 now when the rule requires one (needs invoices.issue and a fresh step-up). B-W2b-F55: false, the worker issues it right after. */
     issueDepositInvoice: z.boolean().optional(),

@@ -698,7 +698,9 @@
     "method": {
       "BANK_TRANSFER": "Bank transfer",
       "CARD": "Card",
-      "SEPA_DEBIT": "SEPA Direct Debit"
+      "SEPA_DEBIT": "SEPA Direct Debit",
+      "CASH": "Cash",
+      "BY_HAND": "Came another way"
     },
     "nothingPlaced": "Not placed yet",
     "rowMenu": "More for {reference}",

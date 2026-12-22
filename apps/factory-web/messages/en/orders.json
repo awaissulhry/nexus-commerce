@@ -3385,7 +3385,9 @@
       "method": {
         "BANK_TRANSFER": "Bank transfer",
         "CARD": "Card",
-        "SEPA_DEBIT": "SEPA direct debit"
+        "SEPA_DEBIT": "SEPA direct debit",
+        "CASH": "Cash",
+        "BY_HAND": "Came another way"
       },
       "earlier": {
         "step": "replaced or removed",
