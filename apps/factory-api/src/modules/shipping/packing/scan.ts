@@ -39,6 +39,9 @@ export interface ScanBody {
 
 export async function scanIntoCarton(callers: PackCallers, shipmentId: string, body: ScanBody, idempotencyKey?: string) {
   const { caller } = callers
+  // The device's time is no part of what was asked: a scan tried online and kept for later (its answer was lost) comes again under the same
+  // key with its time, and is the same scan.
+  const { occurredAt, ...asked } = body
   const { shipment } = await benchShipment(caller, shipmentId)
   // A basket's name typed from its card ("B-0001J2") is the card.
   const code = nameRefOf(body.code) ? await codeOf(caller, body.code.trim(), shipment.siteId) : body.code
@@ -46,7 +49,7 @@ export async function scanIntoCarton(callers: PackCallers, shipmentId: string, b
   const pdfPrinted = await pdfPrintedBoxes(callers, shipment.id)
   const { result } = await command(
     caller,
-    { name: 'shipping.scanIntoCarton', idempotencyKey, input: { shipmentId, ...body }, record: { type: 'Shipment', id: shipment.id, expectedVersion: body.version } },
+    { name: 'shipping.scanIntoCarton', idempotencyKey, input: { shipmentId, ...asked }, record: { type: 'Shipment', id: shipment.id, expectedVersion: body.version } },
     async (tools) => {
       const current = (await readShipment(tools.tx, shipment.id))!
       if (current.status !== 'DRAFT') refused(cartonRefusal('NOT_DRAFT', { status: current.status }))
@@ -79,7 +82,7 @@ export async function scanIntoCarton(callers: PackCallers, shipmentId: string, b
         const quality = await holdOnPacking(tools.tx, tools.context, { shipmentId: current.id, parcelIds: cartonId ? [cartonId] : [], workOrderIds: [workOrderId], serialIds })
         if (quality) refused({ code: 'QUALITY_HOLD', message: quality })
       }
-      const packedAt = believedTime(body.occurredAt ? new Date(body.occurredAt) : null, tools.now)
+      const packedAt = believedTime(occurredAt ? new Date(occurredAt) : null, tools.now)
 
       if (piece.kind === 'BASKET') {
         const carton = openOrNamed()
