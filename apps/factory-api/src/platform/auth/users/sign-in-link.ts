@@ -6,6 +6,7 @@ import { requireFreshStepUp, requireStepUp } from '../office/account'
 import { createPasswordReset, PARTNER_NO_PASSWORD } from '../office/password-reset'
 import type { OfficeAuth } from '../sessions/office-auth'
 import { mintToken, tokenHash } from '../sessions/secrets'
+import { endSessions } from '../sessions/session-store'
 import { assertEveryCustomer } from '../every-customer'
 import { assertOwnerActsOnOwner } from '../roles/assignments'
 
@@ -21,15 +22,37 @@ import { assertOwnerActsOnOwner } from '../roles/assignments'
  * A repeat of the same Idempotency-Key never shows a link again (`link_given` / `already_sent`): the token was never
  * stored. Using the link sets a new password and ends every session of the person (office/password-reset.ts confirm);
  * two-factor stays.
+ *
+ * "New phone" (makeNewPhone, POST /auth/users/:userId/new-phone) is the same link for a person who lost the phone with the code app:
+ * in the same command the old phone and the old password stop, the unused recovery codes too, and every session ends. The roles stay
+ * as they are. With the link the person sets a new password; a role that asks for two-factor gives nothing until the new phone is
+ * connected on that sign-in (sessions/grants.ts, as for a new person). It takes a second factor away from an account, so it always
+ * asks for a fresh code, whatever the company switched off, and never works on one's own account.
  */
 
 export const SIGN_IN_LINK_TTL_MS = INVITATION_TTL_MS
 
-export async function makeSignInLink(auth: OfficeAuth, request: FastifyRequest, userId: string, idempotencyKey?: string) {
+/** Neither a password nor a second factor: what a new phone leaves of the old ones. */
+const NO_FACTORS = {
+  passwordHash: null,
+  mustChangePassword: false,
+  totpSecretEnc: null,
+  totpPendingSecretEnc: null,
+  totpConfirmedAt: null,
+  totpLastStep: null,
+  recoveryCodeHashes: { set: [] as string[] },
+  failedAttempts: 0,
+  lockedUntil: null,
+}
+
+export const makeSignInLink = (auth: OfficeAuth, request: FastifyRequest, userId: string, idempotencyKey?: string) => makeLink(auth, request, userId, false, idempotencyKey)
+export const makeNewPhone = (auth: OfficeAuth, request: FastifyRequest, userId: string, idempotencyKey?: string) => makeLink(auth, request, userId, true, idempotencyKey)
+
+async function makeLink(auth: OfficeAuth, request: FastifyRequest, userId: string, newPhone: boolean, idempotencyKey?: string) {
   const context = requireContext(request) as OfficeContext
   assertEveryCustomer(request, 'users.resetPassword')
   requireStepUp(auth, request)
-  if (userId === context.actorId) throw new ForbiddenError('Not for your own account: change your password in your own settings.')
+  if (userId === context.actorId) throw new ForbiddenError('Not for your own account: change your password or your phone in your own settings.')
   const target = await request.withClient((client) => client.user.findUnique({ where: { id: userId }, select: { email: true, status: true, audience: true } }))
   if (!target) throw new NotFoundError('User not found.')
   if (target.audience !== 'OFFICE') throw new InvalidStateError(PARTNER_NO_PASSWORD)
@@ -39,16 +62,22 @@ export async function makeSignInLink(auth: OfficeAuth, request: FastifyRequest, 
 
   const byHand = !(await auth.mailReady(context.tenantId))
   // By hand: a fresh code even where the company switched the step-up off (the Owner's 12-05 A).
-  if (byHand) requireFreshStepUp(auth, request)
+  if (byHand || newPhone) requireFreshStepUp(auth, request)
   // Minted outside the command: only its hash goes in; the command's result (a receipt stores it) never holds it.
   const token = mintToken(context.tenantId, userId)
-  const outcome = await auth.command(context, { name: 'users.signInLink', idempotencyKey, input: { userId } }, async ({ tx, now, audit }) => {
+  const outcome = await auth.command(context, { name: newPhone ? 'users.newPhone' : 'users.signInLink', idempotencyKey, input: { userId } }, async ({ tx, now, audit }) => {
     await tx.$queryRaw`SELECT 1 FROM "User" WHERE "id" = ${userId}::uuid FOR UPDATE`
     await assertOwnerActsOnOwner(tx, userId, context.actorId, now, 'userId') // gh-b-1
     const current = await tx.user.findUnique({ where: { id: userId }, select: { status: true } })
     if (current?.status !== 'ACTIVE') throw new InvalidStateError('This person cannot sign in now: no sign-in link.')
     const stopped = await tx.passwordReset.updateMany({ where: { userId, usedAt: null }, data: { usedAt: now } })
     const created = await createPasswordReset(tx, { userId, tokenHash: tokenHash(token.value), kind: 'REQUESTED', now, ttlMs: SIGN_IN_LINK_TTL_MS })
+    if (newPhone) {
+      const had = await tx.user.findUniqueOrThrow({ where: { id: userId }, select: { totpConfirmedAt: true } })
+      await tx.user.update({ where: { id: userId }, data: { ...NO_FACTORS, version: { increment: 1 } }, select: { id: true } })
+      const sessionsEnded = await endSessions(tx, { userId, now, reason: 'PASSWORD_CHANGED' })
+      audit({ recordType: 'User', recordId: userId, before: { totp: had.totpConfirmedAt === null ? 'off' : 'on' }, after: { totp: 'off', password: 'none', rolesKept: true, sessionsEnded } })
+    }
     audit({ recordType: 'PasswordReset', recordId: created.id, after: { userId, kind: 'REQUESTED', expiresAt: created.expiresAt, byAdministrator: true, linkGivenByHand: byHand, earlierLinksStopped: stopped.count } })
     return { userId, expiresAt: created.expiresAt }
   })

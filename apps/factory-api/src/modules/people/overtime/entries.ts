@@ -24,6 +24,7 @@ import type { EntriesQuery, EntryCountsQuery } from './contract'
 import { ENTRY_SELECT, type EntryRow } from './store'
 import { emitEntry } from './sync'
 import { timesheetCovering } from './timesheets'
+import { workedBetween } from '../employees/stays'
 
 /**
  * Overtime to approve (B-W2b-42; MES-229; design people.attendance "Overtime to approve", pop-up "Reject overtime"; D.Lgs.
@@ -130,7 +131,8 @@ export async function entryCounts(caller: CommandCaller, query: EntryCountsQuery
     const people = await db.employee.count({
       where: {
         AND: [
-          { siteId: site.id, startDate: { lte: dateOf(range.to) }, OR: [{ endDate: null }, { endDate: { gte: dateOf(range.from) } }] },
+          { siteId: site.id },
+          workedBetween(dateOf(range.from), dateOf(range.to)),
           query.teamId ? { teamMemberships: { some: { teamId: query.teamId, ...currentMember(range.today) } } } : {},
           query.lineId ? { homeLineId: query.lineId } : {},
           bar.people,

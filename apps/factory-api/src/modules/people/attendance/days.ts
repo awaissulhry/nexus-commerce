@@ -33,6 +33,7 @@ import { dayFactsOf, lockPerson, syncDayInCommand, type DayFacts } from './compu
 import type { CountsQuery, ListDaysQuery } from './contract'
 import { presenceAt } from './presence'
 import { absencesOf, anomaliesOf, DAY_SELECT, fullName, personOf, settingsOf, siteOf, type Client, type DayRow, type EventRow, type PersonRow } from './store'
+import { workedBetween } from '../employees/stays'
 
 /**
  * Attendance days (B-W2b-37; MES-225, MES-226; design people.attendance "Period and team", "Tiles", "Days", pop-up "Day
@@ -149,7 +150,8 @@ export async function dayCounts(caller: CommandCaller, query: CountsQuery) {
     const minimum = await minimumGroupSizeFor(db, site.companyId)
     const peopleWhere: Prisma.EmployeeWhereInput = {
       AND: [
-        { siteId: site.id, startDate: { lte: dateOf(range.to) }, OR: [{ endDate: null }, { endDate: { gte: dateOf(range.from) } }] },
+        { siteId: site.id },
+        workedBetween(dateOf(range.from), dateOf(range.to)),
         query.teamId ? { teamMemberships: { some: { teamId: query.teamId, ...currentMember(range.today) } } } : {},
         query.lineId ? { homeLineId: query.lineId } : {},
         bar.people,

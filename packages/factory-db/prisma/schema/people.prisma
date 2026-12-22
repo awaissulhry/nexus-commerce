@@ -73,6 +73,9 @@ model Employee {
   /// The person's office account, if they have one; one employee per account.
   userId                String?           @db.Uuid
   status                EmployeeStatus    @default(ACTIVE)
+  /// Added by mistake and taken back before the person ever signed in ("Undo" of "Add people"): when. The record is then LEFT on its
+  /// first day and stands in no list; it is not deleted. Set once, never cleared.
+  addedByMistakeAt      DateTime?         @db.Timestamptz(3)
   version               Int               @default(1)
   createdAt             DateTime          @default(now()) @db.Timestamptz(3)
   updatedAt             DateTime          @default(now()) @updatedAt @db.Timestamptz(3)
@@ -91,6 +94,8 @@ model Employee {
   teamMemberships     TeamMember[]
   lineLoans           LineLoan[]
   leaverCases         LeaverCase[]
+  // The times of work that ended before the person came back on this same record (EmployeePastStay below).
+  pastStays           EmployeePastStay[]
   // skills.prisma: the skills the person holds, the trainees they signed off as the trainer, the machines they may
   // operate.
   skills              EmployeeSkill[]        @relation("EmployeeSkillHolder")
@@ -470,6 +475,31 @@ model LeaverStep {
   leaverCase LeaverCase @relation(fields: [tenantId, caseId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
 
   @@unique([tenantId, caseId, seq])
+}
+
+/// A time of work that ended before the person came back on the same record: from their first day to their last. The record itself holds
+/// the time of work that runs now (Employee.startDate, endDate), so a read of an older month asks both. Written by "Came back" in the
+/// same command that opens the record again (apps/factory-api people/comeback). Taken back (the press was a mistake): the row stays with
+/// when and by whom, and counts for nothing. Never changed otherwise, never deleted (…_people_past_stays_guards).
+model EmployeePastStay {
+  id            String    @id @db.Uuid
+  tenantId      String    @default(dbgenerated("(NULLIF(current_setting('factory.tenant_id'::text, true), ''::text))::uuid")) @db.Uuid
+  employeeId    String    @db.Uuid
+  /// The first and the last day of that time of work.
+  startDate     DateTime  @db.Date
+  endDate       DateTime  @db.Date
+  /// The first day of the time of work that followed it.
+  returnedOn    DateTime  @db.Date
+  /// Who opened the record again, and when.
+  returnedById  String    @db.Uuid
+  createdAt     DateTime  @default(now()) @db.Timestamptz(3)
+  /// The coming back was taken back: when and by whom (both or neither, once).
+  takenBackAt   DateTime? @db.Timestamptz(3)
+  takenBackById String?   @db.Uuid
+
+  employee Employee @relation(fields: [tenantId, employeeId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([tenantId, employeeId])
 }
 
 /// The steps a leaver case lists (design people.employees "Leavers in progress"; coverage wave4.05).

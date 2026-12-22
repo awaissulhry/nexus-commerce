@@ -12,4 +12,7 @@ export const manifest = defineManifest({
   'POST /auth/users/:userId/require-password-reset': { audiences: ['office'], permission: 'users.resetPassword', scope: 'tenant' },
   // owr-b-95: the same right as a forced reset, with a step-up (sign-in-link.ts).
   'POST /auth/users/:userId/sign-in-link': { audiences: ['office'], permission: 'users.resetPassword', scope: 'tenant' },
+  // The same right: a person who lost the phone with the code app (sign-in-link.ts); a closed login with its old roles (open-again.ts).
+  'POST /auth/users/:userId/new-phone': { audiences: ['office'], permission: 'users.resetPassword', scope: 'tenant' },
+  'POST /auth/users/:userId/open-again': { audiences: ['office'], permission: 'users.invite', scope: 'tenant' },
 })

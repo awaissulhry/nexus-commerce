@@ -25,7 +25,8 @@
             "weeklyMinutes",
             "defaultShiftPatternId",
             "userId",
-            "createdById"
+            "createdById",
+            "addedByMistakeAt"
           ]
         }
       },
@@ -44,6 +45,7 @@
           "department": ["EMPLOYMENT"],
           "jobRole": ["EMPLOYMENT", "SAFETY"],
           "phone": ["EMPLOYMENT"],
+          "addedByMistakeAt": ["EMPLOYMENT"],
           "roleSheetId": ["EMPLOYMENT", "SAFETY"],
           "homeLineId": ["EMPLOYMENT", "PRODUCTION"],
           "contract": ["EMPLOYMENT", "PAY"],
@@ -132,6 +134,20 @@
           "lastWorkingDay": ["EMPLOYMENT", "PAY"],
           "status": ["EMPLOYMENT"],
           "cancelReason": ["EMPLOYMENT"]
+        }
+      }
+    },
+    "EmployeePastStay": {
+      "about": "Office (HR) opens the record of a person who left: the time of work that ended stays here. Never changed but for being taken back once; office only.",
+      "kind": "tenant",
+      "keyColumns": { "tenant": "tenantId" },
+      "access": { "factory_runtime": { "privileges": ["select", "insert", "update"] } },
+      "personal": {
+        "subject": "employeeId",
+        "columns": {
+          "startDate": ["EMPLOYMENT", "PAY"],
+          "endDate": ["EMPLOYMENT", "PAY"],
+          "returnedOn": ["EMPLOYMENT", "PAY"]
         }
       }
     },
