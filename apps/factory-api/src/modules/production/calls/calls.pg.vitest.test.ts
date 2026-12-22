@@ -683,6 +683,23 @@ describe('a call for help is never refused, never waits behind another person\'s
     await cancel('operator', now!.result.id)
   })
 
+  it('for every kind but SAFETY only help at the same place answers a saved press: another machine that was mended is no help for this one', async () => {
+    await signedInThere()
+    const typeId = (await ok('operator', 'GET', '/production/calls/station')).tiles.find((tile: Json) => tile.type.code === 'UNCLEAR').type.id as string
+    const count = async () => Number((await admin<{ n: string }>('SELECT count(*) AS n FROM "HelpCall" WHERE "typeId" = $1', [typeId]))[0]!.n)
+    // Called and closed at SEW-02 since: the press at SEW-01 still goes out.
+    const there = await send('operatorAtSew2', typeId)
+    await cancel('operatorAtSew2', there.call.id)
+    const here = await saved(typeId, minutesAgo(80))
+    expect(here).not.toBe(there.call.id)
+    expect(await kept(here)).toMatchObject({ stationId: A.sew1, standsElsewhere: false, workerId: A.operator })
+    await cancel('operator', here)
+    // Closed at SEW-01 since: an older press of the same place rings nobody.
+    const before = await count()
+    expect(await saved(typeId, minutesAgo(75), undefined, 'duplicate')).toBe(here)
+    expect(await count()).toBe(before)
+  })
+
   it('only a press of now tells the place of a call: a saved one says where they stood then', async () => {
     await signedInThere()
     const lost = await send('phone', safetyTypeId)
