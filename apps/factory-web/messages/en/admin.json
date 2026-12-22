@@ -1603,7 +1603,7 @@
     "documents_view": "Preview a company's document layouts",
     "documents_branding_manage": "Change a company's branding: logo, accent colour, sender name for mail, portal name",
     "documents_required_manage": "Say which documents a record type must have before a status move, and whether a missing one blocks it",
-    "documents_templates_manage": "Write, publish and retire the document and e-mail templates",
+    "documents_templates_manage": "Change how the papers look, for everybody or one customer, and write, publish and retire the e-mail templates",
     "print_view": "See a site's printers and print jobs",
     "print_labels": "Print labels",
     "print_documents": "Print documents",

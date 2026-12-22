@@ -1209,15 +1209,23 @@ B-W2b-124 `modules/plant/statutory` (QHS-205; D.Lgs. 81/2008 art. 71: results ke
   nothing; local and test only): which relay a site gets is the Owner's question (A1 §9 q. 5). Without a relay the
   browser prints the PDF. Tests: `usePrintRelays(printRelays({ FAKE: fakePrintRelay({ environment: 'test' }) }))`.
 - Permissions: documents.view; print.view, print.labels, print.documents, print.manage (printers).
-- Templates (`src/platform/templates/`, B-W2b-422; PLT-131, PLT-231, PLT-232, COL-016): document templates per company, kind and
-  language (header, terms, footer, optional columns; DRAFT → ACTIVE → RETIRED, one draft at a time, publish retires the one in
-  use in the same command) — `companyLegalOf` attaches the company's ACTIVE ones (`active.ts documentTemplatesIn`, office or
-  system caller only) and `composeDocument` prints with the one of its type and language (factory-domain documents/layouts.ts
-  `layoutFor`), else the code's layout; mandatory columns and the art. 2250 data never leave. E-mail templates per event and
+- How the papers look (`src/platform/documents/looks/`, table DocumentLook; design as data, factory-domain `documents/look/`): one look =
+  the nine papers in both languages; top and foot shared, columns and what stands after the lines each paper's own. A caller of
+  `companyLegalOf` says whose paper it prints (`{ partyId, at? }`, an invoice `{ lookId }`): the newest look in use of that customer that
+  names the paper, else everybody's, else the paper as it was (`style: 'BEFORE'`, byte for byte: pdf.vitest pins it). `pdf.ts` paints
+  `arrangePaper(composed)` and decides no place itself; the web draws the same arrangement. No number of a paper comes from a look; what
+  the law wants is moved, never taken off (`designProblems` at save and use, `withRequired` when printing). A used version never changes;
+  an invoice keeps `documentLookId` from its issue (`modules/invoicing/paper-facts.ts lookAtIssue`), so its PDF made again looks the
+  same; the XML takes nothing of it. `modules/invoicing/look.ts`: an invoice's paper as data (price grain), a look for one draft
+  (invoices.manage), the words of a look's own columns (`Invoice.paperWords`). No SVG is stored: the browser draws it as a PNG first.
+- Templates (`src/platform/templates/`, B-W2b-422; PLT-131, PLT-232, COL-016): a company's document templates (header, terms, footer,
+  optional columns) are read, no longer written — `companyLegalOf` attaches its ACTIVE ones (`active.ts documentTemplatesIn`, office or
+  system caller only), they print on a paper no look dresses (factory-domain documents/layouts.ts `layoutFor`), and their words come
+  along into the first look (`withTemplateWords`). E-mail templates per event and
   language (factory-domain templates/mail.ts MAIL_EVENTS: `service.status_changed`, `shipping.tracking_link`), a company's own
   or every company's: a mail reads them with `mailWordsOf` / `mailTemplateOf`, else the code's words. Saved replies (own with
   email.send, shared with email.replies.share) and `POST /templates/replies/:id/fill`; the partner contact's language
-  (`GET /templates/language`, `GET /templates/languages/contacts`). Writing templates is documents.templates.manage.
+  (`GET /templates/language`, `GET /templates/languages/contacts`). Writing looks and templates is documents.templates.manage.
 
 ## Email out (`src/platform/email-out/`, `src/adapters/ses/`, plan A1 §3.3, §3.7; PLT-139, PLT-149, PLT-230, COL-024, GAP-005)
 - Tables (email.prisma): EmailIdentity (a company's verified SES domain: kind CONVERSATION for record mail, NOTIFICATION

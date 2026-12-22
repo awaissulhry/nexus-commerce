@@ -81,7 +81,7 @@ function Looks({ model, actions }: { model: LooksModel; actions?: LooksActions }
         <CompanySelect companies={model.companies} companyId={model.companyId} onCompany={actions?.onCompany} />
       </div>
       {model.problem && (
-        <Banner tone="danger" title={t('problem.title')} onDismiss={actions?.onDismissProblem}>
+        <Banner tone="danger" title={t('wrong.title')} onDismiss={actions?.onDismissProblem}>
           {ta(model.problem)}
         </Banner>
       )}

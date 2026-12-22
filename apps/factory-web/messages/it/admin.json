@@ -1603,7 +1603,7 @@
     "documents_view": "Vedere in anteprima i modelli dei documenti di una società",
     "documents_branding_manage": "Cambiare l'immagine di una società: logo, colore di accento, nome mittente delle e-mail, nome del portale",
     "documents_required_manage": "Indicare quali documenti un tipo di record deve avere prima di un cambio di stato e se la loro mancanza lo blocca",
-    "documents_templates_manage": "Scrivere, pubblicare e ritirare i modelli dei documenti e delle e-mail",
+    "documents_templates_manage": "Cambiare l’aspetto dei documenti, per tutti o per un cliente, e scrivere, pubblicare e ritirare i modelli delle e-mail",
     "print_view": "Vedere stampanti e lavori di stampa di uno stabilimento",
     "print_labels": "Stampare etichette",
     "print_documents": "Stampare documenti",
