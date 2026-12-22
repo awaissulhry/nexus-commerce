@@ -42,7 +42,7 @@ export function SendUnitWeight({ parts, disabled }: { parts: SendUnitWeightParts
     <section className={s.weights} aria-label={WEIGHT_COPY.title}>
       <div className={s.options}>
         <h4 className={s.h4}>{title}</h4>
-        {fields.some((f) => f.skus.length > 1) && <Button size="sm" variant="quiet" heldReason={disabled ? 'Working…' : null} onClick={parts.onSplit}>{WEIGHT_COPY.split}</Button>}
+        {fields.some((f) => f.skus.length > 1) && <Button size="sm" heldReason={disabled ? 'Working…' : null} onClick={parts.onSplit}>{WEIGHT_COPY.split}</Button>}
       </div>
       <p className={s.note}>{WEIGHT_COPY.text}</p>
       {fields.map((f) => {

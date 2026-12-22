@@ -79,7 +79,7 @@ describe('the run (F55)', () => {
     ])
     expect(rows[0].forWords).toContain('incl. 9 for XAVIA-HLM-WHT-L (new: made by Amazon)')
     expect(rows[1].forWords).toBe('FBA15K2XQ7RM U000001–08 · FBA15K2XQ8TN U000001–07')
-    expect(rows[2].forWords).toBe('Sent by API · Amazon has it for this plan ✓')
+    expect(rows[2].forWords).toBe('Amazon has it for this plan ✓')
     expect(rows[3].forWords).toBe('Boxes 5 and 6 · top and side')
     expect(rows[4]).toMatchObject({ forWords: 'No pallets in this plan', printer: '—', prints: false })
     expect(printWords(view())).toBe('Print labels · 140')
@@ -124,7 +124,7 @@ describe('printed', () => {
   it('the banner: when, how many, what to stick where — never a login', () => {
     const b = printedBanner(view({}, kept), kept, NOW)
     expect(b.title).toBe('Printed 10:58 · 140 labels')
-    expect(b.text).toBe('Stick one box label on each box; Heavy on top and side of boxes 5 and 6. Box content went by API.')
+    expect(b.text).toBe('Stick one box label on each box; Heavy on top and side of boxes 5 and 6. Amazon has the box content.')
     expect(JSON.stringify(b)).not.toContain('anna@')
     expect(printedBanner(view({}, kept), { ...kept, byName: 'Anna' }, NOW).title).toBe('Printed 10:58 by Anna · 140 labels')
     expect(printedAt('2026-12-14T09:58:00Z', NOW)).toBe('Printed 14 Dec 10:58')

@@ -204,7 +204,7 @@ export default function SkusView({ ctx }: { ctx: FbaViewContext }) {
   const fromCode = answer?.from.code ?? null
   const listPress = skusPress(rows, fromCode, sends)
   const winPress = winRow && win ? skusPress(all.filter((r) => r.productId === winRow.productId && r.market === win.answer.market), fromCode, sends) : null
-  const sendButton = (p: NonNullable<ReturnType<typeof skusPress>>, sku: string | null, extra: { className?: string; block?: boolean; size?: 'md' } = {}) => (
+  const sendButton = (p: NonNullable<ReturnType<typeof skusPress>>, sku: string | null, extra: { className?: string; size?: 'md' } = {}) => (
     <SendNeedButton
       label={p.label} productIds={p.productIds} market={p.market} shown={p.shown} heldReason={ctx.heldReason ?? p.held} phone={phone}
       onFailed={(words) => setSendFailed({ sku, words })} {...extra}
@@ -351,7 +351,7 @@ export default function SkusView({ ctx }: { ctx: FbaViewContext }) {
         </Banner>
       )}
       {sendFailed && sendFailed.sku === null && <Banner tone="warning" title="No send was opened" onDismiss={() => setSendFailed(null)}>{sendFailed.words}</Banner>}
-      {phone && listPress && sendButton(listPress, null, { block: true })}
+      {phone && listPress && sendButton(listPress, null)}
       <SkusGrid
         phone={phone}
         rows={answer ? pageRows : null}

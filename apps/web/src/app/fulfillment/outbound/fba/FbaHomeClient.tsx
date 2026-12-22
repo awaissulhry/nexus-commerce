@@ -317,7 +317,9 @@ export default function FbaHomeClient() {
   const lastOpen = useRef<string | null>(null)
   if (state.plan) lastOpen.current = state.plan
   const ids = useMemo(() => (board ? boardOrder(board, state.lane) : []), [board, state.lane])
-  const nav: DetailNav = { ids, current: state.plan ?? '', onGo: (id) => go({ plan: id }), noun: 'plan', offset: 0, total: ids.length }
+  // A plan the board does not show (just made, or filtered out) has no neighbours: no arrows.
+  const nav: DetailNav | undefined = state.plan && ids.includes(state.plan)
+    ? { ids, current: state.plan, onGo: (id) => go({ plan: id }), noun: 'plan', offset: 0, total: ids.length } : undefined
   const close = useCallback(() => go({ plan: null }), [go])
   const returnFocusTo = useCallback(() => (lastOpen.current ? openButton(lastOpen.current) : null), [])
   const applied = useCallback((plan: FbaPlanView) => { detailSeq.current += 1; setDetail({ id: plan.id, plan, error: null }); reload() }, [reload])

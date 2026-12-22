@@ -189,10 +189,12 @@ function windowLines(option: FbaPlacementOption, picks: ChoicePicks, tz: string)
   return [{ icon: 'calendar', words: `Amazon's delivery window ${range}${by ? ` · confirm it by ${dayMonth(by, tz)} ${time(by, tz)}` : ''}` }]
 }
 
-/** "2 shipments · 15 boxes · 180.1 kg" (right of the Now title). Boxes and kg are Amazon's weighed boxes. */
-export function transportLine(plan: Pick<FbaPlanView, 'shipments'>, option: FbaPlacementOption): string {
-  const boxes = plan.shipments.reduce((n, s) => n + s.boxes.length, 0)
-  const kgs = plan.shipments.flatMap((s) => s.boxes.map((b) => b.weightKg)).filter((k): k is number => typeof k === 'number')
+/** "2 shipments · 15 boxes · 180.1 kg". Amazon's weighed boxes once it names the shipments, before that the plan's own. */
+export function transportLine(plan: Pick<FbaPlanView, 'shipments' | 'boxes'>, option: FbaPlacementOption): string {
+  const named = plan.shipments.flatMap((s) => s.boxes.map((b) => b.weightKg))
+  const weights = named.length ? named : (plan.boxes ?? []).map((b) => b.weighedKg ?? b.planKg)
+  const boxes = weights.length
+  const kgs = weights.filter((k): k is number => typeof k === 'number')
   const kg = kgs.length ? kgs.reduce((n, k) => n + k, 0) : null
   return [
     plural(option.shipments.length, 'shipment'),

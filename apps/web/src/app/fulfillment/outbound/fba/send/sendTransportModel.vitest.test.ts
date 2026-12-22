@@ -133,6 +133,9 @@ describe('the carrier cards (F54 first state)', () => {
   it('the title row line: shipments, boxes and Amazon\'s weighed kg', () => {
     const p = plan()
     expect(transportLine(p, p.options!.placements[0])).toBe('2 shipments · 15 boxes · 180.1 kg')
+    // Before Amazon names the shipments: the plan's own boxes, the weighed kg before the planned one.
+    const boxes = [{ planKg: 12.6, weighedKg: null }, { planKg: 12.6, weighedKg: 13 }] as unknown as FbaPlanView['boxes']
+    expect(transportLine({ ...p, shipments: [], boxes }, p.options!.placements[0])).toBe('2 shipments · 2 boxes · 25.6 kg')
   })
 
   it('day ranges', () => {

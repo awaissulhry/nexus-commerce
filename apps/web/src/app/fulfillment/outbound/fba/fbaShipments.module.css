@@ -133,6 +133,11 @@
   min-width: 0;
 }
 
+/* It takes the focus when a step ends (it is no control, so it draws no ring). */
+.section:focus {
+  outline: none;
+}
+
 /* The footer: the second choice on the left, the one primary on the right (board F09). */
 .footer {
   display: flex;

@@ -19,6 +19,10 @@
   .where {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+
+  .where > :last-child {
+    grid-column: 1 / -1;
+  }
 }
 
 /* Add SKUs on the left, what the send holds on the right. */

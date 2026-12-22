@@ -37,7 +37,7 @@ function NowHead({ plan, right }: { plan: FbaPlanView; right?: ReactNode }) {
 
 /* ── pick ─────────────────────────────────────────────────────────────────────────────────────── */
 
-/** "Options end in 21 h 14 m · 15 Dec 07:56" (F09, F53): the countdown to Amazon's expiry. In the send window it sits in
+/** "Price ends in 21 h 14 m · 15 Dec 07:56" (F09, F53): the countdown to Amazon's expiry. In the send window it sits in
  *  the Now title row, next to the live note. */
 export function OptionsCountdown({ plan }: { plan: FbaPlanView }) {
   const ends = plan.options?.expiresAt ?? null
@@ -45,7 +45,7 @@ export function OptionsCountdown({ plan }: { plan: FbaPlanView }) {
   return (
     <span className={s.countdown}>
       <Clock size={13} aria-hidden className={s.clock} />
-      <Countdown to={ends} label={(left) => `Options end in ${left}`} doneLabel="Options ended" />
+      <Countdown to={ends} label={(left) => `Price ends in ${left}`} doneLabel="Prices expired" />
       <span className={s.muted}>· {whenWords(ends, { timeZone: TIME_ZONE })}</span>
     </span>
   )

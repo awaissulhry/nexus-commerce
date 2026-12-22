@@ -354,7 +354,9 @@ const plural = (n: number, one: string, many: string) => `${n.toLocaleString('en
 
 /** The ONE summary line (Owner): `6 SKUs · 120 units · 8 boxes · 96.4 kg` — the shared `sendSummary`'s numbers. */
 export function summaryLine(s: Pick<FbaSendSummary, 'skus' | 'units' | 'boxes' | 'weightKg'>): string {
-  return [plural(s.skus, 'SKU', 'SKUs'), plural(s.units, 'unit', 'units'), plural(s.boxes, 'box', 'boxes'), FBA_SEND_COPY.weight(s.weightKg)].join(' · ')
+  // No box counted yet (a unit weight is missing): the line leaves the boxes out, it never says "0 boxes · 0.0 kg".
+  const boxes = s.boxes > 0 ? [plural(s.boxes, 'box', 'boxes'), FBA_SEND_COPY.weight(s.weightKg)] : []
+  return [plural(s.skus, 'SKU', 'SKUs'), plural(s.units, 'unit', 'units'), ...boxes].join(' · ')
 }
 
 /** The From Select: `IT-MAIN · Rimini` (the town when known), the name on hover. */

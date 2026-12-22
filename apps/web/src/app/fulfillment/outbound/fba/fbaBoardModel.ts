@@ -156,7 +156,7 @@ function lateWords(plan: FbaPlanView, phase: number, sinceMs: number | null, f: 
   if (plan.status === 'HELD') return sinceMs !== null && sinceMs > FBA_PHASE_SLA.amazonPlans.late ? `On hold ${ageWords(sinceMs)} (over 2 h)` : null
   if (phase === 3 && f.holdEnded) return 'Hold ended'
   if (phase === 3 && f.holdEnding && f.holdEndsInMs !== null) return `Hold ends in ${leftWords(f.holdEndsInMs)}`
-  if (phase === 2 && f.optionsEndInMs !== null && f.optionsEndInMs <= 0) return 'Options ended'
+  if (phase === 2 && f.optionsEndInMs !== null && f.optionsEndInMs <= 0) return 'Prices expired'
   if (sinceMs === null) return null
   if (phase === 0 && sinceMs > FBA_PHASE_SLA.draft.late) return `${ageWords(sinceMs)} in draft`
   if (phase === 1 && JOB.has(plan.status) && sinceMs > FBA_PHASE_SLA.amazonPlans.late) return `${ageWords(sinceMs)} (over 2 h)`
@@ -327,8 +327,8 @@ export function boardCard(plan: FbaPlanView, opts: RailOptions): BoardCard {
         const ended = f.optionsEndInMs !== null && f.optionsEndInMs <= 0
         card.lead = ended ? 'Ask Amazon again' : 'Amazon’s price is ready'
         card.pill = ended
-          ? { kind: 'pill', tone: 'danger', words: 'Options ended' }
-          : f.optionsEndInMs !== null ? { kind: 'pill', tone: f.optionsEndInMs <= FBA_PHASE_SLA.pick.late ? 'danger' : 'warning', words: `Options end in ${countdownText(f.optionsEndInMs)}` } : null
+          ? { kind: 'pill', tone: 'danger', words: 'Prices expired' }
+          : f.optionsEndInMs !== null ? { kind: 'pill', tone: f.optionsEndInMs <= FBA_PHASE_SLA.pick.late ? 'danger' : 'warning', words: `Price ends in ${countdownText(f.optionsEndInMs)}` } : null
         const opts2 = plan.costs?.options ?? []
         const cheapest = opts2.find((o) => o.cheapest) ?? (opts2.length === 1 ? opts2[0] : null)
         if (cheapest && cheapest.total !== null && plan.costs?.currency) {

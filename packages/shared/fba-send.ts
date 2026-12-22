@@ -1393,7 +1393,7 @@ export const FBA_SEND_COPY = {
     NO_CASE_SIZE: 'No case size',
     NO_CASE_DIMENSIONS: 'Case size or weight missing',
     CASE_OVER_LIMIT: 'Case over Amazon\'s box limit',
-    NO_UNIT_WEIGHT: 'No unit weight for loose units',
+    NO_UNIT_WEIGHT: 'No unit weight',
     NO_UNIT_SIZE: 'No unit size',
     UNIT_TOO_BIG: 'Unit does not fit the mixed box',
     IN_OPEN_PLAN: 'Already in an open plan',

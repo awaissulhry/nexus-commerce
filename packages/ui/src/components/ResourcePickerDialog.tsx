@@ -41,6 +41,8 @@ export interface ResourcePickerDialogProps {
   searchPlaceholder?: string
   loading?: boolean
   error?: string | null
+  /** What the empty list says (default "No matches"): a remote search says so before the first letters. */
+  emptyText?: string
   hasMore?: boolean
   onLoadMore?: () => void
   onDone: (values: string[]) => void
@@ -52,7 +54,7 @@ export interface ResourcePickerDialogProps {
 export function ResourcePickerDialog(props: ResourcePickerDialogProps) {
   const {
     open, title, noun, choices, initialSelected, mode = 'multi', max = null, search = 'local', query, onQueryChange, searchPlaceholder,
-    loading, error, hasMore, onLoadMore, onDone, onCancel, anchor,
+    loading, error, emptyText, hasMore, onLoadMore, onDone, onCancel, anchor,
   } = props
   const [picked, setPicked] = useState<readonly string[]>(initialSelected)
   const list = useRef<MediaPickListHandle>(null)
@@ -75,7 +77,7 @@ export function ResourcePickerDialog(props: ResourcePickerDialogProps) {
       </>}>
       <MediaPickList ref={list} label={title} choices={choices} selected={picked} mode={mode} search={search} query={query}
         onQueryChange={onQueryChange} searchPlaceholder={searchPlaceholder ?? `Search ${noun.other}`} loading={loading} error={error}
-        hasMore={hasMore} onLoadMore={onLoadMore} maxHeight={360} autoFocus
+        emptyText={emptyText} hasMore={hasMore} onLoadMore={onLoadMore} maxHeight={360} autoFocus
         onToggle={value => setPicked(current => toggleChoice(current, value, mode, max))} />
     </Modal>
   )

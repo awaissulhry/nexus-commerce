@@ -240,10 +240,10 @@ export function SendQuantities({ plan, parts, now }: { plan: FbaPlanView; parts:
     <div className={s.wrap}>
       <div className={s.where}>
         <Field label={FBA_SEND_COPY.from}>
-          <Listbox size="sm" options={draft.locations.map(locationOption)} value={draft.from?.code} placeholder="Choose a warehouse" disabled={disabled} onChange={parts.onFrom} />
+          <Listbox options={draft.locations.map(locationOption)} value={draft.from?.code} placeholder="Choose a warehouse" disabled={disabled} onChange={parts.onFrom} />
         </Field>
         <Field label={FBA_SEND_COPY.to}>
-          <Listbox size="sm" options={draft.markets.map(marketOption)} value={draft.markets.some((m) => m.code === draft.market) ? draft.market : undefined}
+          <Listbox options={draft.markets.map(marketOption)} value={draft.markets.some((m) => m.code === draft.market) ? draft.market : undefined}
             placeholder={draft.market} disabled={disabled} onChange={parts.onMarket} />
         </Field>
         <Field label={FBA_SEND_COPY.ready}>
@@ -262,11 +262,12 @@ export function SendQuantities({ plan, parts, now }: { plan: FbaPlanView; parts:
           {changed.text}
         </Banner>
       )}
+      {/* Above the rows: on a phone the rows are long cards, and the missing weight is what holds the button. */}
+      <SendUnitWeight parts={parts.weights} disabled={disabled} />
       <div aria-busy={parts.reading || undefined}>
         <SendRows label={QTY_COPY.list} columns={columns} rows={rows} footer={['send', 'why']} emptyState={<p className={s.note}>{QTY_COPY.empty}</p>} />
       </div>
       {openId && <WhyPanel row={rows.find((r) => r.id === openId) ?? null} facts={facts} line={form.lines[openId]} from={from ?? ''} now={now} caps={caps} />}
-      <SendUnitWeight parts={parts.weights} disabled={disabled} />
       {bannersOf(false)}
       <div className={s.options}>
         <Button ref={addRef} size="sm" heldReason={working} onClick={parts.onAdd}><Plus size={14} aria-hidden /> {FBA_SEND_COPY.addSkus}</Button>

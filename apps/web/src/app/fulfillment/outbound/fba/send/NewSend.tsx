@@ -40,7 +40,7 @@ export function NewSendPicker({ open, onPicked, onClose }: { open: boolean; onPi
     <ResourcePickerDialog
       open={open} title={ADD_SKUS.newTitle} noun={ADD_SKUS.noun} choices={search.choices} initialSelected={[]}
       search="remote" query={search.query} onQueryChange={search.onQuery} searchPlaceholder={ADD_SKUS.search}
-      loading={search.loading} error={search.error} onDone={onPicked} onCancel={onClose}
+      loading={search.loading} error={search.error} emptyText={search.emptyText} onDone={onPicked} onCancel={onClose}
     />
   )
 }

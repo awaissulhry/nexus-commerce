@@ -7,7 +7,7 @@
  *            "Your turn", "Nexus is on it" or "Amazon"; a done step carries its one-line result ("217 units · 5 SKUs").
  *   tabs     Now · SKUs n · Boxes n · Costs · Activity — sections of ONE scroll (lead R-V9). The ids stay the old `?tab=`
  *            values (overview, skus, shipments, timeline) plus `costs`, so a saved address still lands.
- *   pill     the window's state word (F59): Waiting for Amazon · Failed · Your pick · Options ended · In transit · 1 of 2 …
+ *   pill     the window's state word (F59): Waiting for Amazon · Failed · Ready to book · Prices expired · In transit · 1 of 2 …
  *   states   the Now part's banners (F59): Amazon is working (with its sub-steps and the next check), Amazon refused a
  *            step (Amazon's own words + the operation id, never rewritten), the placement options ended, someone changed
  *            it first (409), outcome unknown, could not refresh, you can look, not change.
@@ -40,13 +40,13 @@ const STEP_OF_RUNNER: Readonly<Record<FbaPlanStep, SendStepIndex>> = {
   CREATE: 1, PACK: 1, BOXES: 1, PLACE: 1, QUOTE: 1, CONFIRM: 2, LABELS: 3, TRACKING: 4, CANCEL: 1,
 }
 
-/** The runner steps that make up one rail step's wait, with their words ("Plan made ✓ · Packing … · Boxes"). */
+/** The runner steps that make up one rail step's wait, with their words ("Plan ✓ · Packing … · Boxes"). */
 export const WAIT_PARTS: Partial<Record<SendStepIndex, ReadonlyArray<{ step: FbaPlanStep; words: string }>>> = {
   1: [
-    { step: 'CREATE', words: 'Plan made' }, { step: 'PACK', words: 'Packing' }, { step: 'BOXES', words: 'Boxes' },
+    { step: 'CREATE', words: 'Plan' }, { step: 'PACK', words: 'Packing' }, { step: 'BOXES', words: 'Boxes' },
     { step: 'PLACE', words: 'Where it goes' }, { step: 'QUOTE', words: 'Carrier prices' },
   ],
-  2: [{ step: 'CONFIRM', words: 'Booked' }],
+  2: [{ step: 'CONFIRM', words: 'Booking' }],
   3: [{ step: 'LABELS', words: 'Labels' }],
 }
 
@@ -112,20 +112,17 @@ export function timeOrDay(iso: string, now: number, timeZone = TIME_ZONE): strin
   return day(at) === day(now) ? time(iso, timeZone) : `${shortDay(at, now, timeZone)} ${time(iso, timeZone)}`
 }
 
-/** Each step's one-line result ("217 units · 5 SKUs", "15 boxes · 177 kg", "Option A · 2 FCs · UPS"). */
+/** Each step's one-line result ("217 units · 5 SKUs", "€23.40", "UPS · MXP5"). The boxes are in the window's head. */
 function stepResults(plan: FbaPlanView, now: number, timeZone: string): Array<string | null> {
   const day = (iso: string | null | undefined) => (iso ? shortDay(Date.parse(iso), now, timeZone) : null)
-  const boxes = boxCount(plan)
-  const kg = typeof plan.totalWeightKg === 'number' ? `${Math.round(plan.totalWeightKg).toLocaleString('en-GB')} kg` : null
-  const fcs = fcsOf(plan)
-  const option = optionName(plan)
+  const cost = plan.costs && plan.costs.basis !== 'NONE' && plan.costs.total !== null ? moneyWords(plan.costs.total, plan.costs.currency) : null
   const carrier = plan.shipments.map((s) => s.transport?.own?.carrierName ?? s.transport?.carrierName).find(Boolean) ?? null
   const shipped = plan.shipments.map((s) => s.shippedAt).filter((x): x is string => !!x).sort()[0] ?? null
   const received = plan.shipments.map((s) => s.receivingSince ?? null).filter((x): x is string => !!x).sort()[0] ?? null
   return [
     `${plural(plan.units, 'unit')} · ${plural(Math.max(plan.skus, plan.lines.length), 'SKU')}`,
-    [boxes ? plural(boxes, 'box', 'boxes') : null, kg].filter(Boolean).join(' · ') || null,
-    [option, fcs.length ? plural(fcs.length, 'FC') : null, carrier].filter(Boolean).join(' · ') || null,
+    cost,
+    [carrier, fcsOf(plan).join(', ')].filter(Boolean).join(' · ') || null,
     null,
     shipped ? `Shipped ${day(shipped)}` : null,
     received ? `Checked in ${day(received)}` : null,
@@ -166,7 +163,7 @@ export function sendRail(plan: FbaPlanView, opts: {
     // DS NEED S: a "who" tag for Amazon / Nexus; until then the word leads the note line.
     // F54: "Nexus is on it · 02:16" while Auto books (the time Auto confirmed).
     const nexusAt = who === 'nexus' && i === 2 && plan.confirmedAt ? plan.confirmedAt : null
-    const whoNote = who === 'you' ? null : `${WHO_WORDS[who]}${since && who === 'amazon' ? ` ${timeOrDay(since, opts.now, timeZone)}` : nexusAt ? ` · ${timeOrDay(nexusAt, opts.now, timeZone)}` : ''}`
+    const whoNote = who === 'you' ? null : i === 4 ? 'On the way' : `${WHO_WORDS[who]}${since && who === 'amazon' ? ` ${timeOrDay(since, opts.now, timeZone)}` : nexusAt ? ` · ${timeOrDay(nexusAt, opts.now, timeZone)}` : ''}`
     // F50: a draft the nightly run made says so ("made by the 02:00 run").
     const madeBy = i === 0 && plan.source === 'automation' ? `made by the ${time(plan.createdAt, timeZone)} run` : null
     const packingNote = i <= 1 && opts.packing ? opts.packingNote ?? null : null
@@ -189,7 +186,7 @@ function currentSince(plan: Pick<FbaPlanView, 'steps' | 'status'>, index: SendSt
   return [...plan.steps].reverse().find((e) => parts.includes(e.step))?.startedAt ?? null
 }
 
-/** The placement options lapsed (F59 "Options ended"): their expiry, or null while they stand. */
+/** The placement options lapsed (F59 "Prices expired"): their expiry, or null while they stand. */
 export function optionsEnded(plan: Pick<FbaPlanView, 'status' | 'options' | 'can'>, now: number): string | null {
   if (plan.status !== 'WAITING_FOR_CHOICE') return null
   const at = plan.options?.expiresAt ?? null
@@ -247,7 +244,7 @@ export function sendPill(plan: FbaPlanView, opts: { now: number; unknown?: boole
   // Amazon refused nothing: it has only ways to pack that cost a fee.
   if (plan.packingFee) return { words: 'Packing fee', tone: 'warning' }
   if (plan.status === 'FAILED') return { words: 'Failed', tone: 'danger' }
-  if (plan.status === 'WAITING_FOR_CHOICE') return optionsEnded(plan, opts.now) ? { words: 'Prices expired', tone: 'warning' } : { words: 'Your pick', tone: 'warning' }
+  if (plan.status === 'WAITING_FOR_CHOICE') return optionsEnded(plan, opts.now) ? { words: 'Prices expired', tone: 'warning' } : { words: 'Ready to book', tone: 'warning' }
   // F56: some shipments left while others wait (the plan is still READY_TO_SHIP): "In transit · 1 of 2".
   const live = plan.shipments.filter((s) => !isAmazonCancelled(s))
   const sent = live.filter((s) => s.shippedAt).length
@@ -277,7 +274,7 @@ export function sendNowTitle(plan: FbaPlanView, packing: 'pack' | 'review' | nul
   switch (index) {
     case 0: return 'Now · what goes to Amazon'
     case 1: return who === 'nexus' ? 'Now · Nexus is on it' : 'Now · Amazon’s price'
-    case 2: return 'Now · book it'
+    case 2: return plan.can.newOptions ? 'Now · ask Amazon again' : 'Now · book it'
     case 3: return 'Now · labels'
     case 4: return plan.status === 'SHIPPED' ? 'Now · on the way' : 'Now · ready to ship'
     case 5: return 'Now · at Amazon'
@@ -326,6 +323,10 @@ export function sendWait(plan: FbaPlanView, now: number): SendWait | null {
 /* ── the draft's one press ────────────────────────────────────────────────────────────────────── */
 
 export const PRICE_COPY = { button: 'Get Amazon’s price', asking: 'Asking Amazon…', booking: 'Booking…' } as const
+
+/** The line above the primary button: why it is held (a phone shows no tooltip), else what the press does. */
+export const beforeWords = (held: string | null, does: { off: boolean; text: string } | null): { off: boolean; text: string } | null =>
+  held ? { off: true, text: /[.…]$/.test(held) ? held : `${held}.` } : does
 
 /**
  * What "Get Amazon's price" does, said above it (no pop-up asks). `writesOn` false = the server sends nothing to Amazon
@@ -465,7 +466,7 @@ export function sendSkuRows(plan: Pick<FbaPlanView, 'lines'>): SendSkuRow[] {
   }))
 }
 
-export const SEND_SKU_NOTE = 'Prep is set once per SKU per store at Amazon (setPrepDetails). "Amazon preps" costs €0.38–1.31 a unit and stops for a person.'
+export const SEND_SKU_NOTE = 'Prep is set once per SKU per store at Amazon. "Amazon preps" costs €0.38–1.31 a unit and stops for a person.'
 
 export const SEND_BOX_COLUMNS = ['Box', 'Contents', 'FC', 'Plan kg', 'Weighed', 'Size cm', 'Tracking'] as const
 export interface SendBoxRow {

@@ -45,7 +45,7 @@ import {
   type PlanTab,
 } from './fbaShipments'
 import {
-  PACKING_FEE_ASK, PRICE_COPY, SEND_BOX_COLUMNS, SEND_COST_COLUMNS, SEND_SKU_COLUMNS, SEND_SKU_NOTE, STATE_COPY, endedBanner, optionsEnded, packingFeeHeld, packingFeeStop, priceWords, sendBoxRows, sendCostRows, sendNowTitle,
+  PACKING_FEE_ASK, PRICE_COPY, SEND_BOX_COLUMNS, SEND_COST_COLUMNS, SEND_SKU_COLUMNS, SEND_SKU_NOTE, STATE_COPY, beforeWords, endedBanner, optionsEnded, packingFeeHeld, packingFeeStop, priceWords, sendBoxRows, sendCostRows, sendNowTitle,
   sendPill, sendRail, sendRefusal, sendSectionId, sendSkuRows, sendTabOf, sendTabs, sendWait, unknownWords, refreshWords, type SendTab,
 } from './send/sendFrameModel'
 import { SendPackWeigh, packFooter, usePackStation } from './send/SendPackWeigh'
@@ -97,7 +97,8 @@ export interface FbaPlanModalProps {
   refreshFailed?: boolean
   /** `?tab=` of an older address: the section the window scrolls to and opens (R-V9: one scroll, no tab row). */
   tab: PlanTab
-  nav: DetailNav
+  /** Its neighbours on the board; absent = the board does not show this plan. */
+  nav?: DetailNav
   onClose: () => void
   /** Why the writes are held (no permission); null = they may be pressed. */
   heldReason: string | null
@@ -372,6 +373,15 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
   const [reprint, setReprint] = useState<{ planId: string; boxFirst: boolean } | null>(null)
   const atLabels = !!plan && !packing && atLabelsStep(plan)
   const labelsView = atLabels ? (labelRun.printed ? 'printed' as const : 'print' as const) : null
+  // The pressed button is gone once its step is done, and the keyboard focus with it. It goes to the Now part, so Tab
+  // stays in the window and a screen reader hears the new step. Never to the next button: a second Enter would book.
+  const focusPlan = useRef<string | null>(null)
+  useEffect(() => {
+    const same = focusPlan.current === planId
+    focusPlan.current = planId
+    if (!same || !planId || document.activeElement !== document.body) return
+    document.getElementById(sendSectionId('overview'))?.focus({ preventScroll: true })
+  }, [planId, plan?.status, labelsView])
   const railLabels = plan?.status === 'READY_TO_SHIP'
     ? { at: labelsView === 'print', note: labelRun.printed ? `${labelRun.printed.labels.toLocaleString('en-GB')} labels` : null }
     : null
@@ -465,7 +475,7 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
     left.push(<Button key="back" className={s.touch} onClick={() => { setPackFor(null); toTop() }}><ChevronLeft size={14} aria-hidden /> Back</Button>, ...parts.left)
     right.push(...parts.right)
   } else if (plan && acts?.draft) {
-    before = priceWords({ units: draft.send.units, from: draft.send.from, writesOn, saves: draft.send.saves })
+    before = beforeWords(heldReason ?? draft.send.held, priceWords({ units: draft.send.units, from: draft.send.from, writesOn, saves: draft.send.saves }))
     left.push(<Button key="del" className={s.touch} variant="danger-outline" heldReason={writeHeld} onClick={() => { setAskError(null); setAsk({ kind: 'delete' }) }}>{FBA_SEND_COPY.deleteDraft}</Button>)
     right.push(<span key="saved" className={s.saved} role="status" aria-live="polite">{draft.saveWord}</span>)
     right.push(<Button key="price" className={s.touch} variant="primary" heldReason={writeHeld ?? draft.send.held} onClick={() => { void draft.sendNow().then((sent) => { if (!sent) toTop() }) }}>{draft.busy ?? PRICE_COPY.button}</Button>)
@@ -486,15 +496,17 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
     if (plan && askAgainAsk(plan, romeWhen)) { setAskError(null); setAsk({ kind: 'again' }) } else retry()
   }
   if (plan && plan.status === 'WAITING_FOR_CHOICE' && !packing) {
-    // F53: the second choice on the left (POST …/retry). While the options stand it asks once: they are replaced.
-    left.push(
-      <Button key="again" className={s.touch} heldReason={writeHeld ?? (busy === 'retry' ? DRAWER_COPY.retrying : askAgainHeld(plan))} onClick={again}>
+    // F53: the second choice on the left (POST …/retry). While the options stand it asks once: they are replaced. With
+    // expired prices it is the one thing to do: the primary button.
+    const expired = !!optionsEnded(plan, now)
+    ;(expired ? right : left).push(
+      <Button key="again" className={s.touch} variant={expired ? 'primary' : undefined} heldReason={writeHeld ?? (busy === 'retry' ? DRAWER_COPY.retrying : askAgainHeld(plan))} onClick={again}>
         <RotateCcw size={13} aria-hidden /> {PLACEMENT_COPY.askAgain}
       </Button>,
     )
   }
   if (plan && price) {
-    if (price.before) before = { off: false, text: price.before }
+    before = beforeWords(price.label ? heldReason ?? price.held : null, price.before ? { off: false, text: price.before } : null)
     if (price.label) {
       right.push(
         <Button key="book" className={s.touch} variant="primary" heldReason={writeHeld ?? price.held} onClick={() => void book()}>
@@ -521,7 +533,7 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
     }
   }
   if (plan && shipped) {
-    before = { off: false, text: shipped.words }
+    before = beforeWords(heldReason ?? shipped.held, { off: false, text: shipped.words })
     // Labels printed another way (or no file store on the server) must not stop the send: Shipped is always here.
     right.push(
       <Button key="shipped" className={s.touch} variant={shipped.primary ? 'primary' : undefined} heldReason={writeHeld ?? shipped.held} onClick={() => void shipNow()}>
@@ -583,7 +595,7 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
           <Tabs ariaLabel="Parts of this send" tabs={tabs} active={active} onChange={(id) => showSection(id as SendTab)} overflow="scroll" />
         </div>
       )}
-      <section id={sendSectionId('overview')} className={s.section} aria-label="Now">
+      <section id={sendSectionId('overview')} className={s.section} aria-label="Now" tabIndex={-1}>
         <PlanNow
           plan={plan}
           now={now}
@@ -902,10 +914,7 @@ function PlanNow({ plan, packing = null, now, readAt, refreshFailed, onRefresh, 
       {stoppedRun && <Banner tone="warning" title={runStoppedTitle(plan, now) ?? stoppedRun.title}>{stoppedRun.text}</Banner>}
       {packingFee && <Banner tone="warning" title={packingFee.title}>{packingFee.text}</Banner>}
       {ended && !packing && (() => { const b = endedBanner(ended); return (
-        <Banner tone="warning" title={b.title}
-          action={plan.can.newOptions ? <Button size="sm" heldReason={retryHeld} onClick={onRetry}><RotateCcw size={13} aria-hidden /> Ask Amazon again</Button> : undefined}>
-          {b.text}
-        </Banner>
+        <Banner tone="warning" title={b.title}>{b.text}</Banner>
       ) })()}
       {cancelled && <Banner tone="info" title={cancelled.title}>{cancelled.text}</Banner>}
       {why && <Banner tone="warning" title="Cannot send yet">{why}</Banner>}

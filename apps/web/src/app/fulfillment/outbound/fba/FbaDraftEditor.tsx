@@ -369,7 +369,7 @@ export function useFbaDraftEditor({ plan, now, onSent, onDeleted, onSaved, onUnk
       <ResourcePickerDialog
         open={picking} title={ADD_SKUS.title} noun={ADD_SKUS.noun} choices={search.choices} initialSelected={[]}
         search="remote" query={search.query} onQueryChange={search.onQuery} searchPlaceholder={ADD_SKUS.search}
-        loading={search.loading} error={search.error}
+        loading={search.loading} error={search.error} emptyText={search.emptyText}
         onDone={(values) => { void addSkus(values) }} onCancel={() => setPicking(false)}
       />
     </div>

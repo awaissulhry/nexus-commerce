@@ -160,6 +160,8 @@ describe('the dialog: defaults, table, counts and the button — the shared rule
     // The ONE summary line (Owner): the shared numbers in words.
     expect(summaryLine(summary)).toBe(`2 SKUs · 29 units · 3 boxes · ${FBA_SEND_COPY.weight(summary.weightKg)}`)
     expect(summaryLine({ skus: 1, units: 1, boxes: 1, weightKg: 2.1 })).toBe('1 SKU · 1 unit · 1 box · 2.1 kg')
+    // The boxes cannot be counted yet (no unit weight): never "0 boxes · 0.0 kg".
+    expect(summaryLine({ skus: 4, units: 36, boxes: 0, weightKg: 0 })).toBe('4 SKUs · 36 units')
     expect(skuBoxes(summary.plan, 'p-m')).toBe('2')
     expect(skuBoxes(summary.plan, 'p-l')).toBe('1 mixed')
     expect(skuBoxes(summary.plan, 'nobody')).toBe('—')

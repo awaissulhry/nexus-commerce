@@ -71,7 +71,7 @@ export interface LabelRunRow {
   id: string
   kind: FbaLabelKind
   title: string
-  /** "121"; "—" for box content (nothing prints: it goes by API). */
+  /** "121"; "—" for box content (nothing prints: Nexus sends it to Amazon). */
   count: string
   forWords: string
   /** Why (part of) the row waits; null when it all prints. */
@@ -115,8 +115,8 @@ function forWordsOf(row: FbaLabelRow, plan: Pick<FbaPlanView, 'shipments'>): str
   }
   if (row.kind === 'BOX_CONTENT') {
     if (row.state === 'EXCEPTION') return 'Counted by hand at Amazon'
-    if (row.state === 'WAITING') return 'Goes by API with the weighed boxes'
-    return /^2D/.test(row.words) ? '2D barcode, on the box labels' : 'Sent by API · Amazon has it for this plan ✓'
+    if (row.state === 'WAITING') return 'Goes to Amazon with the weighed boxes'
+    return /^2D/.test(row.words) ? '2D barcode, on the box labels' : 'Amazon has it for this plan ✓'
   }
   return row.forWords
 }
@@ -179,7 +179,7 @@ export function labelsNote(view: Pick<FbaLabelsView, 'items'>): string {
   const first = maker.length
     ? `${maker.slice(0, 3).join(', ')}${maker.length > 3 ? ` and ${maker.length - 3} more` : ''} ${maker.length === 1 ? 'carries its' : 'carry their'} maker barcode (brand owner): no item label. `
     : ''
-  return `${first}Box labels come from Amazon after booking; box content goes by API (2D barcode only as fallback).`
+  return `${first}Box labels come from Amazon after booking; Nexus sends Amazon the box content (2D barcode only if Amazon refuses it).`
 }
 
 /* ── printed ──────────────────────────────────────────────────────────────────────────────────── */
@@ -221,7 +221,7 @@ export function printedBanner(view: FbaLabelsView, printed: { at: string; labels
     title: printedTitle(printed, now, timeZone),
     text: [
       ['Stick one box label on each box', heavyWords(view)].filter(Boolean).join('; ') + '.',
-      content?.state === 'READY' && !/^2D/.test(content.words) ? 'Box content went by API.' : null,
+      content?.state === 'READY' && !/^2D/.test(content.words) ? 'Amazon has the box content.' : null,
     ].filter(Boolean).join(' '),
   }
 }

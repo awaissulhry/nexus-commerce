@@ -175,7 +175,7 @@ describe('the cards (board O25)', () => {
   it('the price is ready: options end in 21 h; cheapest €184.20 · €0.86 a unit · 3 options; the one action', () => {
     const c = boardCard(pick(), OPTS)
     expect(c.lead).toBe('Amazon’s price is ready')
-    expect(c.pill).toEqual({ kind: 'pill', tone: 'warning', words: 'Options end in 21 h' })
+    expect(c.pill).toEqual({ kind: 'pill', tone: 'warning', words: 'Price ends in 21 h' })
     expect(c.sub).toBe('IT-MAIN → Amazon IT · 4 SKUs · 214 units')
     expect(c.lines[0].strong).toMatch(/^Cheapest €184\.20$/)
     expect(c.lines[0].text).toMatch(/^ · €0\.86 a unit · 3 options$/)
@@ -184,7 +184,7 @@ describe('the cards (board O25)', () => {
 
   it('options ended: the only action is Ask Amazon again', () => {
     const c = boardCard(pick(), { ...OPTS, now: NOW + 22 * H })
-    expect(c.pill?.words).toBe('Options ended')
+    expect(c.pill?.words).toBe('Prices expired')
     expect(c.actions.map((a) => a.id)).toEqual(['newOptions'])
   })
 

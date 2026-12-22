@@ -14,6 +14,8 @@ export interface SkuSearch {
   choices: MediaChoice[]
   loading: boolean
   error: string | null
+  /** What the empty list says: nothing was searched before two letters. */
+  emptyText: string | undefined
 }
 
 export function useSkuSearch(open: boolean): SkuSearch {
@@ -40,5 +42,5 @@ export function useSkuSearch(open: boolean): SkuSearch {
     }, 250)
     return () => { ctrl.abort(); clearTimeout(t) }
   }, [open, query])
-  return { query, onQuery, choices, loading, error }
+  return { query, onQuery, choices, loading, error, emptyText: query.trim().length < 2 ? 'Type at least 2 letters of a SKU or a name' : undefined }
 }

@@ -1,5 +1,5 @@
 /* Outbound › FBA — the send window's Transport step (FW-32, board F54). Tokens only. */
-.now { display: flex; flex-direction: column; gap: var(--nds-space-10); min-width: 0; }
+.now { display: flex; flex-direction: column; gap: var(--nds-space-16); min-width: 0; }
 .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 10px; align-items: stretch; }
 .card { align-items: flex-start; }
 .card > :global(.rc-body) { flex: 1; min-width: 0; }

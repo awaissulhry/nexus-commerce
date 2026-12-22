@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { FbaPlanView } from '@nexus/shared/fba-send'
 
 import {
-  PACKING_FEE_ASK, SEND_STEPS, casesWords, endedBanner, optionName, optionsEnded, packingFeeHeld, packingFeeStop, priceWords, refreshWords, sendBoxRows, sendCostRows, sendNowTitle, sendPill, sendRail, sendRefusal,
+  PACKING_FEE_ASK, SEND_SKU_NOTE, beforeWords, SEND_STEPS, casesWords, endedBanner, optionName, optionsEnded, packingFeeHeld, packingFeeStop, priceWords, refreshWords, sendBoxRows, sendCostRows, sendNowTitle, sendPill, sendRail, sendRefusal,
   sendSkuRows, sendStep, sendTabOf, sendTabs, sendWait, shortId, shortTracking, unknownWords,
 } from './sendFrameModel'
 
@@ -65,9 +65,10 @@ describe('the rail: one step per press, then Amazon receives it', () => {
     expect(rail[1].yourTurn).toBeUndefined()
   })
 
-  it('the price is there: Book is "Your turn", Price carries the boxes; expired: the step is late with "ended 07:56"', () => {
+  it('the price is there: Book is "Your turn", the card says the price; expired: the step is late with "ended 07:56"', () => {
     const pick = plan({ status: 'WAITING_FOR_CHOICE', can: { ...plan().can, choose: true } })
-    expect(sendRail(pick, OPTS)[1]).toMatchObject({ state: 'done', note: '2 boxes · 177 kg' })
+    expect(sendRail(pick, OPTS)[1]).toMatchObject({ state: 'done' })
+    expect(sendRail(pick, OPTS)[1].note).toBeUndefined()
     expect(sendRail(pick, OPTS)[2]).toMatchObject({ yourTurn: true, current: true })
     const inSince = plan({ status: 'WAITING_FOR_CHOICE', options: { readAt: iso(NOW), expiresAt: iso(NOW + 3_600_000), placements: [] }, can: { ...plan().can, choose: true } })
     expect(sendRail(inSince, OPTS)[2].note).toBe('price in since 10:42')
@@ -120,14 +121,21 @@ describe('the rail: one step per press, then Amazon receives it', () => {
     expect(sendRail(plan({ status: 'CLOSED' }), OPTS).every((s) => s.state === 'done')).toBe(true)
   })
 
-  it('the booked option by its card name, and its FCs', () => {
+  it('a booked send: what it cost under Price, who takes it where under Book', () => {
     const p = plan({
       status: 'LABELS', step: 'LABELS', choice: { placementOptionId: 'a', transport: [] } as unknown as FbaPlanView['choice'],
       options: { readAt: iso(NOW), expiresAt: null, placements: [{ placementOptionId: 'a' }, { placementOptionId: 'b' }] } as unknown as FbaPlanView['options'],
-      shipments: [shipment(), shipment({ id: 's2', destinationFc: 'FCO1' })],
+      shipments: [shipment({ transport: { carrierName: 'UPS' } as never }), shipment({ id: 's2', destinationFc: 'FCO1' })],
+      costs: { basis: 'CONFIRMED', total: 23.4, currency: 'EUR' } as unknown as FbaPlanView['costs'],
     })
     expect(optionName(p)).toBe('Option A')
-    expect(sendRail(p, OPTS)[2].note).toBe('Option A · 2 FCs')
+    expect(sendRail(p, OPTS)[1].note).toBe('€23.40')
+    expect(sendRail(p, OPTS)[2].note).toBe('UPS · MXP5, FCO1')
+    // No cost known (an own carrier): the step stays without a line, never "€0.00".
+    expect(sendRail({ ...p, costs: { basis: 'CONFIRMED', total: null, currency: null } as unknown as FbaPlanView['costs'] }, OPTS)[1].note).toBeUndefined()
+  })
+  it('everything left: the step says the boxes are on the way, not only "Amazon"', () => {
+    expect(sendRail(plan({ status: 'SHIPPED', step: null, shipments: [shipment({ shippedAt: iso(NOW) })] }), OPTS)[4].note).toBe('On the way')
   })
 })
 
@@ -145,6 +153,12 @@ describe('the draft: one list and one button, nothing asked twice', () => {
     const saves = 'Saves 1.9 kg as the unit weight of 4 SKUs.'
     expect(priceWords({ units: 36, from: 'IT-MAIN', writesOn: true, saves })?.text).toBe(`${saves} Holds 36 units at IT-MAIN. Free to cancel until you book.`)
     expect(priceWords({ units: 36, from: 'IT-MAIN', writesOn: false, saves })?.text).toContain(saves)
+  })
+  it('a held button says why where everybody sees it: a phone has no hover', () => {
+    const does = { off: false, text: 'Holds 36 units at IT-MAIN. Free to cancel until you book.' }
+    expect(beforeWords(null, does)).toBe(does)
+    expect(beforeWords('Type the unit weight of 4 SKUs', does)).toEqual({ off: true, text: 'Type the unit weight of 4 SKUs.' })
+    expect(beforeWords('Fill Settings › Company.', null)).toEqual({ off: true, text: 'Fill Settings › Company.' })
   })
   it('no units yet: nothing to say about a hold', () => {
     expect(priceWords({ units: 0, from: 'IT-MAIN', writesOn: true })).toBeNull()
@@ -173,7 +187,7 @@ describe('the state pill and Now (F59)', () => {
   it('pill words per state', () => {
     expect(sendPill(plan(), OPTS)).toEqual({ words: 'Waiting for Amazon', tone: 'neutral' })
     expect(sendPill(plan({ status: 'FAILED' }), OPTS)).toEqual({ words: 'Failed', tone: 'danger' })
-    expect(sendPill(plan({ status: 'WAITING_FOR_CHOICE' }), OPTS)).toEqual({ words: 'Your pick', tone: 'warning' })
+    expect(sendPill(plan({ status: 'WAITING_FOR_CHOICE' }), OPTS)).toEqual({ words: 'Ready to book', tone: 'warning' })
     expect(sendPill(plan(), { ...OPTS, unknown: true })).toEqual({ words: 'Outcome unknown', tone: 'warning' })
     const transit = plan({ status: 'SHIPPED', shipments: [shipment({ shippedAt: iso(NOW) }), shipment({ id: 's2' })] })
     expect(sendPill(transit, OPTS)).toEqual({ words: 'In transit · 1 of 2', tone: 'info' })
@@ -182,6 +196,8 @@ describe('the state pill and Now (F59)', () => {
   it('Now titles', () => {
     expect(sendNowTitle(plan())).toBe('Now · Amazon is working')
     expect(sendNowTitle(plan({ status: 'WAITING_FOR_CHOICE' }))).toBe('Now · book it')
+    // Expired prices cannot be booked.
+    expect(sendNowTitle(plan({ status: 'WAITING_FOR_CHOICE', can: { ...plan().can, newOptions: true } }))).toBe('Now · ask Amazon again')
     expect(sendNowTitle(plan({ status: 'DRAFT' }))).toBe('Now · what goes to Amazon')
   })
 
@@ -189,7 +205,7 @@ describe('the state pill and Now (F59)', () => {
     expect(sendWait(plan(), NOW)).toEqual({
       title: 'Amazon is working out where it goes',
       parts: [
-        { words: 'Plan made', state: 'done' }, { words: 'Packing', state: 'done' }, { words: 'Boxes', state: 'done' },
+        { words: 'Plan', state: 'done' }, { words: 'Packing', state: 'done' }, { words: 'Boxes', state: 'done' },
         { words: 'Where it goes', state: 'current' }, { words: 'Carrier prices', state: 'todo' },
       ],
       line: 'Step 4 of 5 · next check in 4 s. You can close this window. The bell tells you when the price is there.',
@@ -299,5 +315,11 @@ describe('a way to pack with an Amazon fee (Owner, 2026-12-17)', () => {
     expect(packingFeeStop(other)).toBeNull()
     expect(sendPill(other, { now: NOW })).toEqual({ words: 'Failed', tone: 'danger' })
     expect(sendRefusal(other)).not.toBeNull()
+  })
+})
+
+describe('no code names on screen', () => {
+  it('the SKU note and the label words name no call and no API', () => {
+    expect(SEND_SKU_NOTE).not.toMatch(/setPrep|API/)
   })
 })
