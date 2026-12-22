@@ -195,7 +195,7 @@
     "startFirst": "Avvia prima l'inventario: le righe si creano all'avvio.",
     "linesClosed": "Dopo l'invio le righe sono storia.",
     "cancelled": "È annullato.",
-    "posted": "Le differenze sono registrate: storna un movimento in Movimenti.",
+    "posted": "Le differenze sono registrate: storna un movimento in Storia.",
     "reasonFirst": "Scrivi prima il motivo (almeno 3 caratteri).",
     "pickReason": "Scegli prima un motivo.",
     "reasonDetail": "Questo motivo richiede una nota.",
@@ -539,8 +539,8 @@
     "reasons_other": "Motivo salvato per {count} righe.",
     "found": "La merce trovata è una riga dell'inventario.",
     "removed": "Riga {seq} rimossa.",
-    "back": "Il conteggio {number} è annullato: la giacenza è come prima.",
-    "backAsked": "Per annullarlo serve il sì di una seconda persona: lo chiede il conteggio {number}."
+    "back": "L'inventario {number} è annullato: la giacenza è come prima.",
+    "backAsked": "Per annullarlo serve il sì di una seconda persona: lo chiede l'inventario {number}."
   },
   "problem": {
     "TOO_EARLY": "Un inventario di fine anno si avvia alla sua data o dopo.",
@@ -557,7 +557,7 @@
     "NOT_COUNTING": "L'inventario non è più in conteggio: rileggilo.",
     "NOT_SUBMITTED": "L'inventario non è inviato: rileggilo.",
     "NOT_DRAFT": "L'inventario è già avviato: rileggilo.",
-    "NOT_CANCELLABLE": "Le differenze sono registrate: storna un movimento in Movimenti.",
+    "NOT_CANCELLABLE": "Le differenze sono registrate: storna un movimento in Storia.",
     "SIGNED_OFF": "Già firmato: l'elenco valorizzato è congelato.",
     "NOT_APPLIED": "Si firma dopo aver applicato le differenze.",
     "NOT_YEAR_END": "Solo un inventario di fine anno ha elenco valorizzato e firma.",

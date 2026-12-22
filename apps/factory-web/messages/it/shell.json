@@ -259,7 +259,7 @@
     "warehouse": {
       "area": "Magazzino",
       "inbound": "In entrata",
-      "receipts": "Ricevimenti",
+      "receipts": "Consegne",
       "outbound": "In uscita",
       "shipments": "Spedizioni",
       "settings": "Impostazioni",
@@ -268,7 +268,7 @@
       "stock": "Giacenze",
       "hides": "Pelli",
       "lots": "Lotti e tracciabilità",
-      "moves": "Movimenti",
+      "moves": "Storia",
       "locations": "Ubicazioni",
       "inTheWarehouse": "In magazzino",
       "picking": "Prelievi e kit",

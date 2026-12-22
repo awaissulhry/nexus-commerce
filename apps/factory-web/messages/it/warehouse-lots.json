@@ -20,8 +20,8 @@
     "reload": "Ricarica"
   },
   "mv": {
-    "intro": "Ogni movimento del registro che lo riguarda, dal più recente. I movimenti non si modificano mai: un errore si storna in Movimenti.",
-    "openAll": "Apri in Movimenti",
+    "intro": "Ogni movimento del registro che lo riguarda, dal più recente. I movimenti non si modificano mai: un errore si storna in Storia.",
+    "openAll": "Apri in Storia",
     "count_one": "{count} movimento",
     "count_other": "{count} movimenti",
     "countMore_one": "{count} movimento, altri più vecchi",
@@ -125,7 +125,7 @@
     "noPlace": "Presso un ordine di lavoro",
     "rowMenu": "Azioni per la pelle {code}",
     "openLot": "Apri il lotto {code}",
-    "openMoves": "Apri in Movimenti",
+    "openMoves": "Apri in Storia",
     "printTag": "Stampa cartellino",
     "bulk": {
       "print_one": "Stampa {count} cartellino",
@@ -616,7 +616,7 @@
     "age_other": "{count} giorni",
     "rowMenu": "Azioni per il lotto {code}",
     "decide": "Decidi in Test e sostanze",
-    "openMoves": "Apri in Movimenti",
+    "openMoves": "Apri in Storia",
     "openReceipt": "Apri il ricevimento {number}",
     "openHides": "Le sue pelli",
     "csv": {

@@ -7,6 +7,7 @@ import { useLocale } from '../../../../../lib/i18n/provider'
 import { WindowShell } from '../../../../../lib/window-shell/view/WindowShell'
 import { quantity } from '../../../../_shared/buying/model'
 import type { CustomerFacts } from '../api'
+import { comesOver } from '../model'
 import { useStockWords } from '../../words'
 
 export interface CustomerState {
@@ -91,6 +92,7 @@ export function CustomerWindow({ state, held, short, asked, onCame, onNext, onPr
           </div>
           {short ? <Checkbox checked={state.thatIsAll} onChange={(event) => onNext({ thatIsAll: event.target.checked })} label={t('customer.thatIsAll')} /> : null}
           {short && state.thatIsAll && asked.length > 0 ? <p className="fw-bn-hint">{t('customer.stillAsked', { things: asked.join('; ') })}</p> : null}
+          {comesOver(facts.lines, state.came) ? <p className="fw-bn-hint">{t('customer.over', { customer: facts.customer.name })}</p> : null}
           <div className="fw-bn-two">
             <Field label={t('customer.place')}>
               <Select value={state.placeId} onChange={(event) => onNext({ placeId: event.target.value })}>

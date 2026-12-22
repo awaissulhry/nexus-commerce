@@ -409,7 +409,7 @@ export const OFFICE: readonly TreeArea[] = [
           { id: 'warehouse.stock', title: 'Stock', titleIt: 'Giacenze', wave: 'W1', href: '/warehouse/stock' },
           { id: 'warehouse.hides', title: 'Hides', titleIt: 'Pelli', wave: 'W1', href: '/warehouse/hides' },
           { id: 'warehouse.lots', title: 'Lots & traceability', titleIt: 'Lotti e tracciabilità', wave: 'W1', href: '/warehouse/lots' },
-          { id: 'warehouse.moves', title: 'Movements', titleIt: 'Movimenti', wave: 'W1', href: '/warehouse/moves' },
+          { id: 'warehouse.moves', title: 'History', titleIt: 'Storia', wave: 'W1', href: '/warehouse/moves' },
         ],
       },
       // owr-b-9 (O14): owr-b-2's Shipping heading is gone — Ready to ship and Our warehouses are the design's Shipping area (above).
@@ -417,7 +417,7 @@ export const OFFICE: readonly TreeArea[] = [
         label: 'Inbound',
         labelIt: 'In entrata',
         hideLabel: false,
-        pages: [{ id: 'warehouse.receipts', title: 'Receipts', titleIt: 'Ricevimenti', wave: 'W1', href: '/warehouse/receipts' }],
+        pages: [{ id: 'warehouse.receipts', title: 'Deliveries', titleIt: 'Consegne', wave: 'W1', href: '/warehouse/receipts' }],
       },
       {
         label: 'In the warehouse',

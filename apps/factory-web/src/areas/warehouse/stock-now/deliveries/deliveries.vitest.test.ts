@@ -6,7 +6,7 @@ import { opensStockList, stockRights, stockTabsFor } from '../model'
 import { cameRow, comingRow, customerRow, deliveries, deliveryFacts, dueLine, leatherLine } from './fixtures'
 import { cannotGo, asJpegs } from './photos'
 import { CustomerWindow, type CustomerState } from './view/CustomerWindow'
-import { bodyOf, cameHeld, comesShort, draftOf, groupsOf, hidesFromList, leatherOpen, newHide, numberOf, stateOf, staysAsked, supplierReads, troubleOf, type CameDraft } from './model'
+import { bodyOf, cameHeld, comesOver, comesShort, draftOf, groupsOf, hidesFromList, leatherOpen, newHide, numberOf, stateOf, staysAsked, supplierReads, troubleOf, type CameDraft } from './model'
 import { compareDecimals, multiplyDecimals, subtractDecimals, sumDecimals } from './numbers'
 import { DeliveriesView, type DeliveriesModel } from './view/DeliveriesView'
 
@@ -165,6 +165,7 @@ describe('a customer who sends less', () => {
   }
   it('is asked only when less is typed than was due', () => {
     expect([['48'], ['50'], ['50,0'], [''], ['60'], ['x']].map((came) => comesShort(lines, came))).toEqual([true, false, false, true, false, true])
+    expect([['48'], ['50,0'], [''], ['60'], ['x']].map((came) => comesOver(lines, came))).toEqual([false, false, false, true, false])
     expect(html()).toContain('That is all: nothing more comes for this order')
     expect(html({ came: ['50'] })).not.toContain('That is all')
     expect(html({}, 'it')).toContain('È tutto: per questo ordine non arriva altro')

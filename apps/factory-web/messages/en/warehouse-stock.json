@@ -241,7 +241,7 @@
     "oneAtATime": "A reversal is one deliberate act: open a move to reverse it.",
     "exportLoaded": "Export the loaded rows (CSV)",
     "held": {
-      "noKey": "Open Movements from a stock figure (a material at a site) to adjust it here."
+      "noKey": "Open History from a stock figure (a material at a site) to adjust it here."
     },
     "empty": {
       "title": "No moves yet",
@@ -256,9 +256,9 @@
       "adjustFailed": "The stock to adjust couldn't be read. Try again.",
       "writeOffNone": "Nothing of this stock is on hand: there is nothing to write off.",
       "writeOffHides_one": "This leather is {count} hide: write it off from Hides › Scrap.",
-      "writeOffHides_other": "This leather is {count} hides: scrap them from Hides (select them, Scrap…), or open Movements from one hide.",
+      "writeOffHides_other": "This leather is {count} hides: scrap them from Hides (select them, Scrap…), or open History from one hide.",
       "writeOffSeveral_one": "This stock lies in {count} place: write it off from Stock, one row at a time.",
-      "writeOffSeveral_other": "This stock lies in {count} places: open Movements from one place (a stock row) to write it off.",
+      "writeOffSeveral_other": "This stock lies in {count} places: open History from one place (a stock row) to write it off.",
       "writeOffFailed": "The stock to write off couldn't be read. Try again."
     },
     "why": {
