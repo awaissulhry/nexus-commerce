@@ -34,10 +34,6 @@ describe('sharePlan', () => {
     expect(stops(plan([{ workerId: 'ann', bundleIds: ['1'] }], { rows, working: new Map([['1', 'dora']]), passOn: seenWithOf([{ bundleId: '1', workerId: 'cleo' }]) }))).toEqual(['1:TAKEN'])
     // Nobody has it any more: it is given.
     expect(plan([{ workerId: 'ann', bundleIds: ['2'] }], { rows, passOn: seenWithOf([{ bundleId: '2', workerId: 'cleo' }]) }).stops).toEqual([])
-    // Given before midnight in the shift that still runs: somebody has it, unless it was given again since.
-    const givenBefore = new Map([['1', 'dora'], ['2', 'dora']])
-    expect(stops(plan([{ workerId: 'ann', bundleIds: ['2'] }], { rows, givenBefore }))).toEqual(['2:TAKEN'])
-    expect(plan([{ workerId: 'ann', bundleIds: ['1', '2'] }], { rows, givenBefore, passOn: seenWithOf([{ bundleId: '1', workerId: 'cleo' }, { bundleId: '2', workerId: 'dora' }]) }).stops).toEqual([])
     const own = plan([{ workerId: 'cleo', bundleIds: ['1', '2'] }], { rows })
     expect([own.stops, own.already, [...own.gives[0]!.steps]]).toEqual([[], ['1'], [['sew', ['2']]]])
     // Their own work goes on: a person is given the basket they have open.

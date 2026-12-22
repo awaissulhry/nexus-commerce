@@ -265,8 +265,8 @@ model LineTarget {
 
 /// The handover note of one line for the next shift (MES-033; floor.supervisor "Handover note", floor.signin "the
 /// line's handover note if new since your last shift"): topic tiles and a short text, by the team leader (who wrote it:
-/// createdById). One per line, day and shift (the shift's label, as the site's shift pattern names it). A team that has no
-/// line has its own: one per team, day and shift.
+/// createdById). One per line, day, shift (the shift's label, as the site's shift pattern names it) and writer. A team that has no
+/// line has its own, the same way.
 model HandoverNote {
   id          String          @id @db.Uuid
   tenantId    String          @default(dbgenerated("(NULLIF(current_setting('factory.tenant_id'::text, true), ''::text))::uuid")) @db.Uuid
@@ -275,7 +275,7 @@ model HandoverNote {
   lineId      String?         @db.Uuid
   /// The team it is of, when that team has no line.
   teamId      String?         @db.Uuid
-  /// The site's day of the shift it was written in, and the shift's label ("A", "Morning").
+  /// The site's day of the writer's own shift (a note of just after its end is of it; a night shift is of the day it began), and the shift's label ("A", "Morning").
   shiftDate   DateTime        @db.Date
   shiftLabel  String
   /// Distinct topics (at least a topic or a text).
@@ -299,8 +299,9 @@ model HandoverNote {
   // Restrict, not Prisma's SetNull default for an optional relation: that would also clear tenantId and siteId.
   team   Team?   @relation(fields: [tenantId, siteId, teamId], references: [tenantId, siteId, id], onDelete: Restrict, onUpdate: Restrict)
 
-  @@unique([tenantId, lineId, shiftDate, shiftLabel])
-  @@unique([tenantId, teamId, shiftDate, shiftLabel])
+  // One for each writer: a second person writes a second note, never over somebody's words.
+  @@unique([tenantId, lineId, shiftDate, shiftLabel, createdById])
+  @@unique([tenantId, teamId, shiftDate, shiftLabel, createdById])
 }
 
 enum HandoverTopic {

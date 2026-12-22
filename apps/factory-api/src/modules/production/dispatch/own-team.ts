@@ -10,7 +10,7 @@ import { systemView } from '../scans/access'
 import type { Reader } from '../scans/store'
 import { refuse, type DispatchContext } from './access'
 import { dayColumn } from './store'
-import { givesToday, todayAt } from './gives'
+import { giveDaysOf, givesToday, todayAt } from './gives'
 
 /**
  * S5 N25 — the "own team" check of a hand act (G8; session-5 plan.md § 2 N25 "the server checks own team: another team's basket = warning
@@ -67,7 +67,7 @@ export async function ownTeamChecks(caller: CommandCaller, context: DispatchCont
     // A whole-step act touches the baskets standing at that step now.
     const touched = bundles.filter((bundle) => named.includes(bundle.id) || steps.some((step) => step.workOrderId === bundle.workOrderId && places.get(bundle.id)?.operationId === step.operationId))
     const scopes = await basketScopesOf(db, touched)
-    const mine = await givesToday(db, floor.siteId, today, floor.actorId)
+    const mine = await givesToday(db, floor.siteId, await giveDaysOf(db, floor.siteId, now), floor.actorId)
     const baskets = touched.map((bundle) => {
       const scope = scopes.get(bundle.id)
       const placed = { bundleId: bundle.id, workOrderId: bundle.workOrderId, operationId: places.get(bundle.id)?.operationId ?? null }

@@ -23,7 +23,7 @@ import { departmentLooks, designNotesOf, designWordsOf, hereOfDevice } from './s
 import { openWorkOfWorkers } from '../terminal/timing'
 // S5 N25 + N27: today's gives on the rows, the people and the tiles.
 import { givenRowsOf, personDay } from '@nexus/factory-domain/production/dispatch/hand'
-import { givenSince, givesToday, type GivenSince } from '../dispatch/gives'
+import { giveDaysOf, givenSince, givesToday, type GivenSince } from '../dispatch/gives'
 // owb-fl-lm4 (S5 LM round): the leader's own "People missing today" and the team's open ask to the office.
 import { missingShown } from '@nexus/factory-domain/production/baskets/team-day'
 import { missingTodayOf, openTeamAskOf } from './team-day-read'
@@ -125,8 +125,10 @@ export async function teamHome(caller: CommandCaller) {
 
     // owr-s5-25 step 8: the newest note of a shift that has begun, for this leader (./handovers.ts): its line's, or a team's without one; with
     // its topics (each its chip) and its newest voice shared with this site's floor (played on the phone).
-    const handovers = await handoversOf(db, { team, siteId: context.siteId, today, now, leaderId: context.actorId })
-    const note = handovers.notes[0] ?? handovers.mine
+    const handovers = await handoversOf(db, { team, siteId: context.siteId, work, leaderId: context.actorId })
+    const [left] = handovers.notes
+    // The Team part of a line shows its newest note, also the leader's own.
+    const note = team.lineId && handovers.mine && (!left || handovers.mine.writtenAt >= left.writtenAt) ? handovers.mine : (left ?? handovers.mine)
     const handover = note ? { id: note.id, shiftDate: note.shiftDate, shiftLabel: note.shiftLabel, topics: note.topics, text: note.text, writtenAt: note.writtenAt, voice: note.voice } : null
 
     // The team's people and who of them is signed in now.
@@ -166,8 +168,8 @@ export async function teamHome(caller: CommandCaller) {
     const pictures = await shownPictures(systemView(caller), db, facts.map((fact) => fact.workOrderSizeId), 'floor')
     // S5 N25 (G1): who each basket was given to today.
     const placed = facts.map((fact) => ({ bundleId: fact.bundleId, workOrderId: fact.workOrderId, operationId: fact.ready ? null : fact.operationId }))
-    // A give is of its work day: after midnight what the night shift was given before it still stands, under what was given since.
-    const givenTo = new Map([...(work.day < today ? givenRowsOf(await givesToday(db, context.siteId, work.day), placed) : []), ...givenRowsOf(await givesToday(db, context.siteId, today), placed)])
+    // After midnight what the night shift was given before it still stands, under what was given since (dispatch/gives.ts giveDays).
+    const givenTo = givenRowsOf(await givesToday(db, context.siteId, await giveDaysOf(db, context.siteId, now)), placed)
     // S5 N25: since when, and who gave it (the history; a name only where the site names workers).
     const since = subject === 'WORKER' ? await givenSince(db, { siteId: context.siteId, dayStart, given: givenTo }) : new Map<string, GivenSince>()
     // owb-fl-lm8: who holds each basket (a name only where the site names workers) and each order's group head.
@@ -252,7 +254,7 @@ export async function teamHome(caller: CommandCaller) {
         },
       })),
       // The leader's own note is no news to them, and one the next leader has read is done.
-      ...handovers.notes.filter((one) => !one.mine && one.seenAt === null).map((one) => ({ kind: 'HANDOVER' as const, bundleId: null, code: null, words: one.text ?? one.shiftLabel, at: one.writtenAt, picture: null, call: null, noteId: one.id })),
+      ...handovers.notes.filter((one) => !one.mine && one.seenAt === null).map((one) => ({ kind: 'HANDOVER' as const, bundleId: null, code: null, words: one.text ?? one.shiftLabel, at: one.writtenAt, picture: null, call: null, noteId: one.id, noteVersion: one.version })),
     ]
 
     // Who has what: a name and a basket only where the site names workers (the names read above).

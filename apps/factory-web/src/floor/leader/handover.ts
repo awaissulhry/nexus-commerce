@@ -98,9 +98,9 @@ export function writeHandoverNote(api: ApiClient, queue: KeepsActions, online: b
 }
 
 const seenAnswer = z.object({ note: z.object({ id: z.string(), seenAt: z.string().nullable() }) })
-/** "Seen" of a note, for its writer: online first, kept on this phone with no network. */
-export const seeHandoverNote = (api: ApiClient, queue: KeepsActions, online: boolean, noteId: string) =>
-  onlineFirst(queue, { online, kind: 'andon.handover.seen', payload: { noteId }, attempt: (key) => floorWrite(api, 'POST', `/production/baskets/team/handover/${seg(noteId)}/seen`, { schema: seenAnswer, idempotencyKey: key }) })
+/** "Seen" of a note in the words shown (`version`: words saved since stay unread), for its writer: online first, kept on this phone with no network. */
+export const seeHandoverNote = (api: ApiClient, queue: KeepsActions, online: boolean, noteId: string, version?: number) =>
+  onlineFirst(queue, { online, kind: 'andon.handover.seen', payload: { noteId, ...(version ? { version } : {}) }, attempt: (key) => floorWrite(api, 'POST', `/production/baskets/team/handover/${seg(noteId)}/seen`, { body: version ? { version } : {}, schema: seenAnswer, idempotencyKey: key }) })
 
 /** The voice of a saved note (announce, PUT, complete), online. */
 export const sendHandoverVoice = (api: ApiClient, noteId: string, voice: NonNullable<HandDraft['voice']>) => uploadTo(api, `/production/baskets/team/handover/${seg(noteId)}/voice`, voice.blob, 'handover-voice', voice.seconds)

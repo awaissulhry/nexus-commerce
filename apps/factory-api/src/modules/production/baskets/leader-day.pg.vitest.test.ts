@@ -514,6 +514,26 @@ describe('a night shift is one day', () => {
     await replica('DELETE FROM "FloorSession" WHERE id = $1', [session])
   })
 
+  it('at midnight no basket gets lost: it stays on the worker’s page, and Undo, a take back and a give to another still reach it', async () => {
+    const [one, two, three] = [await basket(), await basket(), await basket()]
+    const given = await ok('lead', 'POST', SHARE, { gives: [{ workerId: A.operator, bundleIds: [one.id, two.id] }] }, 201)
+    const single = await give('lead', A.operator, [three.id])
+    const evening = () => replica(`UPDATE "DispatchAssignment" SET "workDate" = "workDate" - 1 WHERE "bundleIds" && $1::uuid[]`, [[one.id, two.id, three.id]])
+    await evening()
+    const home = async () => ((await ok('worker', 'GET', '/production/baskets/home')).given as Json[]).map((row) => row.bundleId)
+    expect(await home()).toEqual(expect.arrayContaining([one.id, two.id, three.id]))
+    expect(await ok('lead', 'POST', `/production/dispatch/give-groups/${given.groupId}/undo`, {})).toMatchObject({ changed: [] })
+    expect([await holderOf(one.id), await holderOf(two.id)]).toEqual([[], []])
+    await ok('lead', 'POST', `/production/dispatch/assignments/${single.assignment.id}/withdraw`, { version: single.assignment.version })
+    expect(await home()).not.toContain(three.id)
+    // Two days ago is over, also at night.
+    const old = await give('lead', A.operator, [three.id])
+    await evening()
+    await evening()
+    expect(await home()).not.toContain(three.id)
+    expect((await call('lead', 'POST', `/production/dispatch/assignments/${old.assignment.id}/withdraw`, { version: old.assignment.version })).statusCode).toBe(409)
+  })
+
   it('a press that waited on the phone over midnight is of its shift; one of the evening before is not', async () => {
     const one = await basket()
     const send = async (hoursAgo: number): Promise<Json> => (await ok('lead', 'POST', '/floor/sync', { events: [{ clientEventId: eventId(), seq: 900 + hoursAgo, kind: 'production.dispatch.give', occurredAt: new Date(Date.now() - hoursAgo * 3_600_000).toISOString(), payload: { gives: [{ workerId: A.operator, bundleIds: [one.id] }] } }] })).events[0]

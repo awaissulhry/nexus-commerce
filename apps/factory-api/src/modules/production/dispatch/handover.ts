@@ -13,6 +13,7 @@ import { ownerKey, workingCalendarsFor } from '../../../platform/calendars/servi
 import { assertEveryCustomer, contextOf, floorOf, may, readerOf, refuse, type DispatchContext } from './access'
 import { deviceLine } from './mine'
 import { leaderTeam } from '../baskets/team'
+import { workDayOf } from '../baskets/work-day'
 import { systemView } from '../scans/access'
 import { dayColumn, dayOf, lineRowOf, siteRowOf, type LineRow, type Reader } from './store'
 import type { SiteRow } from '../../planning/store'
@@ -31,6 +32,13 @@ import type { SiteRow } from '../../planning/store'
  *
  * A team that has no line has its own note (body without `lineId`, the floor only): one per team and shift, on the site's calendar. The next
  * leader says "Seen", and its writer may take it back before that (../baskets/handovers.ts).
+ *
+ * On the floor the day and the shift are the WRITER'S own (../baskets/work-day.ts): written some minutes after the end it is still of the shift
+ * that ended, and at 5:00 of a night shift of the day it began. By the clock it would be a note of the shift that has just begun, and the next
+ * leader would never see it.
+ *
+ * A note never goes over another person's words: each writer has their own note of a shift, and saves over that one only. Somebody who names the
+ * version they read edits the note they had before them (the old words stay in the audit log).
  *
  * The line's day and shift, never a person: who wrote a note stays in the audit log, no answer carries it, and nobody's
  * reading is stored ("Seen" stays on the tablet; the next session starts later than the note, so it does not come back).
@@ -51,8 +59,7 @@ const noteView = (note: NoteRow) => ({
   version: note.version,
 })
 
-/** The shift a note written at `at` belongs to, on the line's own calendar (a team that has no line: its site's). */
-const shiftOf = (db: Reader, line: LineRow, day: BusinessDate, at: Date): Promise<string> => shiftLabelOf(db, { scope: 'LINE', id: line.id }, day, at)
+/** The shift of a day at a time, on the line's own calendar (a team that has no line: its site's). */
 export async function shiftLabelOf(db: Reader, owner: { readonly scope: 'LINE' | 'SITE'; readonly id: string }, day: BusinessDate, at: Date): Promise<string> {
   const calendar = (await workingCalendarsFor(db, [owner], { from: plusDays(day, -1), to: plusDays(day, 1) })).get(ownerKey(owner))?.calendar
   return shiftLabelAt(calendar ? calendarDayOf(calendar, day).shifts : [], at)
@@ -68,20 +75,37 @@ async function knownLine(caller: CommandCaller, context: DispatchContext, lineId
   return { line: found.line, site: found.site }
 }
 
+/** The day and the shift a note written at `at` is of: on the floor the writer's own shift, in the office the one the clock names. */
+async function shiftToWrite(caller: CommandCaller, context: DispatchContext, input: { readonly lineId: string | null; readonly site: SiteRow; readonly at: Date }): Promise<{ readonly day: BusinessDate; readonly shiftLabel: string }> {
+  const { lineId, site, at } = input
+  if (context.audience === 'floor') {
+    // Read in the tenant's system view: the floor role reads no calendar.
+    const work = await systemView(caller).withClient((db: Reader) => workDayOf(db, { siteId: site.id, lineId, timezone: site.timezone, leaderId: context.actorId, now: at }))
+    return { day: work.day, shiftLabel: work.label }
+  }
+  const day = businessDate(at, site.timezone)
+  return { day, shiftLabel: await readerOf(caller, context).withClient((db: Reader) => shiftLabelOf(db, lineId ? { scope: 'LINE', id: lineId } : { scope: 'SITE', id: site.id }, day, at)) }
+}
+
+/** The note of a shift that a page shows to be edited: the reader's own, else the newest. */
+const standingNote = <Note extends { readonly createdById: string | null; readonly updatedAt: Date }>(notes: readonly Note[], actorId: string): Note | null =>
+  notes.find((note) => note.createdById === actorId) ?? [...notes].sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime())[0] ?? null
+
 /** GET /production/dispatch/handover. */
 export async function lineHandover(caller: CommandCaller, query: { readonly lineId: string; readonly days?: number | undefined }) {
   const context = contextOf(caller)
   const { line, site } = await knownLine(caller, context, query.lineId, PRODUCTION_DISPATCH_VIEW)
   const now = serverClock.now()
   const today = businessDate(now, site.timezone)
-  const shift = await readerOf(caller, context).withClient((db: Reader) => shiftOf(db, line, today, now))
+  const { day, shiftLabel: shift } = await shiftToWrite(caller, context, { lineId: line.id, site, at: now })
   const days = query.days ?? HANDOVER_LIMITS.listDays
   const notes = await caller.withClient((db: Reader) => db.handoverNote.findMany({ where: { lineId: line.id, takenBackAt: null, shiftDate: { gte: dayColumn(plusDays(today, 1 - days)) } }, select: NOTE_SELECT, orderBy: [{ shiftDate: 'desc' }, { updatedAt: 'desc' }, { id: 'asc' }], take: HANDOVER_LIMITS.listNotes }))
+  const standing = standingNote(notes.filter((note) => dayOf(note.shiftDate) === day && note.shiftLabel === shift), context.actorId)
   return {
     line: { id: line.id, code: line.code, name: line.name },
-    day: today,
+    day,
     shift,
-    current: notes.find((note) => dayOf(note.shiftDate) === today && note.shiftLabel === shift) ? noteView(notes.find((note) => dayOf(note.shiftDate) === today && note.shiftLabel === shift)!) : null,
+    current: standing ? noteView(standing) : null,
     notes: notes.map(noteView),
     mayWrite: may(context, PRODUCTION_DISPATCH_HANDOVER, { companyId: line.companyId, siteId: line.siteId }),
   }
@@ -136,14 +160,19 @@ export async function writeHandover(caller: CommandCaller, body: HandoverBody, i
   const { site } = owner
   const of = owner.lineId ? { lineId: owner.lineId } : { teamId: owner.teamId! }
   const at = (body.at ? parseInstant(body.at) : null) ?? serverClock.now()
-  const day = body.date ?? businessDate(at, site.timezone)
+  const written = await shiftToWrite(caller, context, { lineId: owner.lineId, site, at })
+  const day = body.date ?? written.day
   if (day > businessDate(serverClock.now(), site.timezone)) throw new ValidationError('A note is written in its shift, not ahead of it.', [{ path: 'body/date', message: 'Pick today or an earlier day.' }])
-  const shiftLabel = body.shiftLabel?.trim() || (await readerOf(caller, context).withClient((db: Reader) => shiftLabelOf(db, owner.lineId ? { scope: 'LINE', id: owner.lineId } : { scope: 'SITE', id: site.id }, day, at)))
+  // Another day named without its shift: the shift that day has at this time.
+  const shiftLabel = body.shiftLabel?.trim() || (day === written.day ? written.shiftLabel : await readerOf(caller, context).withClient((db: Reader) => shiftLabelOf(db, owner.lineId ? { scope: 'LINE', id: owner.lineId } : { scope: 'SITE', id: site.id }, day, at)))
   const text = body.text?.trim() || null
   const { result, replayed } = await command(caller, { name: 'production.writeHandoverNote', idempotencyKey, input: body }, async (tools) => {
     const { tx, now } = tools
     await lockNote(tx, context.tenantId, owner.lineId ?? owner.teamId!, day, shiftLabel)
-    const stored = await tx.handoverNote.findFirst({ where: { ...of, shiftDate: dayColumn(day), shiftLabel }, select: NOTE_SELECT })
+    const ofShift = await tx.handoverNote.findMany({ where: { ...of, shiftDate: dayColumn(day), shiftLabel }, select: { ...NOTE_SELECT, takenBackAt: true } })
+    // Their own note, also one they took back; with a version, the note the page showed them.
+    const own = ofShift.find((one) => one.createdById === context.actorId) ?? null
+    const stored = body.version === undefined ? own : (standingNote(ofShift.filter((one) => one.takenBackAt === null), context.actorId) ?? own)
     const scope = { companyId: owner.companyId, siteId: site.id }
     let note: NoteRow
     if (stored) {

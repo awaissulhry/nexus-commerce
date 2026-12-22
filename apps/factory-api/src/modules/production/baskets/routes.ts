@@ -28,7 +28,7 @@ import { helpTake } from './help-take'
 import { helpTakeContract } from './help-take-contract'
 import { seeHandover, takeHandoverBack } from './handovers'
 import { announceHandoverVoice, completeHandoverVoice, handoverVoiceDownload } from './handover-voice'
-import { handoverChangeContract, handoverVoiceAnnounceContract, handoverVoiceCompleteContract, handoverVoiceDownloadContract } from './handover-voice-contract'
+import { handoverChangeContract, handoverSeenContract, handoverVoiceAnnounceContract, handoverVoiceCompleteContract, handoverVoiceDownloadContract } from './handover-voice-contract'
 // ---- end owr-s5-6 imports ----
 // ---- owr-s5-20 imports ----
 import { basketDesignContract } from './contract'
@@ -155,7 +155,7 @@ export default defineRoutes('production.baskets', manifest, async (app) => {
   })
 
   // The next leader read the note; its writer takes it back before that (./handovers.ts).
-  app.post('/production/baskets/team/handover/:noteId/seen', { schema: handoverChangeContract }, async (request) => seeHandover(request, request.params.noteId, idempotencyKeyFrom(request)))
+  app.post('/production/baskets/team/handover/:noteId/seen', { schema: handoverSeenContract }, async (request) => seeHandover(request, request.params.noteId, request.body?.version, idempotencyKeyFrom(request)))
   app.post('/production/baskets/team/handover/:noteId/take-back', { schema: handoverChangeContract }, async (request) => takeHandoverBack(request, request.params.noteId, idempotencyKeyFrom(request)))
 
   // ---- owr-s5-6 (F3): the handover note's voice — announced (presigned PUT), confirmed, and played back on the leader's phone ----

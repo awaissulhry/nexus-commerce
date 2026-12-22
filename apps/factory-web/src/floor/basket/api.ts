@@ -272,7 +272,7 @@ export type ForYouCall = z.infer<typeof forYouCallSchema>
 
 /** A line of "For you": a HANDOVER note names no basket. owb-fl-lm8 (look row 1): `picture` — its basket's picture, when it has one. */
 // owr-s5-19 step 12 (W-82 (1)): `noteId` — a CHANGED_DESIGN line's note, the one this device's "Got it" marks (basket/home/seen.ts).
-const forYouSchema = z.object({ kind: z.enum(FOR_YOU_KINDS), bundleId: z.string().nullable(), code: z.string().nullable(), words: z.string(), at: z.string(), picture: rowPictureSchema.optional(), call: forYouCallSchema.nullable().optional(), noteId: z.string().nullable().optional() })
+const forYouSchema = z.object({ kind: z.enum(FOR_YOU_KINDS), bundleId: z.string().nullable(), code: z.string().nullable(), words: z.string(), at: z.string(), picture: rowPictureSchema.optional(), call: forYouCallSchema.nullable().optional(), noteId: z.string().nullable().optional(), /** A handover note's: the version of the words shown. */ noteVersion: z.number().int().optional() })
 export type ForYouItem = z.infer<typeof forYouSchema>
 
 /** A row flag: a yes/no, or the call / warning object the server may send in its place (present = yes). */
@@ -596,7 +596,7 @@ const leaderDaySchema = z.object({
 })
 export type LeaderDayRead = z.infer<typeof leaderDaySchema>
 
-const handoverNoteSchema = z.object({ id: z.string(), shiftDate: z.string(), shiftLabel: z.string(), topics: z.array(z.string()), text: z.string().nullable(), writtenAt: z.string(), voice: z.object({ fileId: z.string() }).nullable(), /** Another team's: its name. */ team: z.string().nullable(), mine: z.boolean(), /** When it was read, never by whom. */ seenAt: z.string().nullable() })
+const handoverNoteSchema = z.object({ id: z.string(), version: z.number().int().optional(), shiftDate: z.string(), shiftLabel: z.string(), topics: z.array(z.string()), text: z.string().nullable(), writtenAt: z.string(), voice: z.object({ fileId: z.string() }).nullable(), /** Another team's: its name. */ team: z.string().nullable(), mine: z.boolean(), /** When it was read, never by whom. */ seenAt: z.string().nullable() })
 export type HandoverRead = z.infer<typeof handoverNoteSchema>
 
 /** `GET /production/baskets/team` (floor.lead; server B's fl4): the leader's home. Numbers of the TEAM, never of one person. */

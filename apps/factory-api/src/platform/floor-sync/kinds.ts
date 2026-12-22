@@ -352,9 +352,9 @@ async function applyHandover(caller: CommandCaller, event: QueuedEvent, key: str
 
 /** The next leader read a note while the network was gone. */
 async function applyHandoverSeen(caller: CommandCaller, event: QueuedEvent, key: string): Promise<Applied> {
-  const body = parsed(z.strictObject({ noteId: z.uuid() }), event.payload)
+  const body = parsed(z.strictObject({ noteId: z.uuid(), version: z.number().int().positive().optional() }), event.payload)
   if (!body.ok) return refusedBy(body.refusal)
-  const result = await seeHandover(caller, body.value.noteId, key)
+  const result = await seeHandover(caller, body.value.noteId, body.value.version, key)
   return { status: result.replayed ? 'duplicate' : 'accepted', result: { type: 'HandoverNote', id: result.note.id } }
 }
 

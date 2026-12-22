@@ -53,10 +53,10 @@ const sawWith = (seen: SeenWith, bundleId: string, holder: string): boolean => {
 }
 
 /**
- * What a press gives, or what stops it. `rows`: today's gives of the site; `working`: who works on each basket at its step now (another
+ * What a press gives, or what stops it. `rows`: the site's gives that stand now (today's, and a running night shift's), the oldest first; `working`: who works on each basket at its step now (another
  * person's open stretch), by basket.
  */
-export function sharePlan(input: { readonly gives: readonly ShareGive[]; readonly baskets: ReadonlyMap<string, ShareBasket>; readonly rows: readonly GiveRow[]; readonly working: ReadonlyMap<string, string>; readonly passOn: SeenWith; /** Who a basket was given to before midnight, in the shift that still runs. */ readonly givenBefore?: ReadonlyMap<string, string> }): SharePlan {
+export function sharePlan(input: { readonly gives: readonly ShareGive[]; readonly baskets: ReadonlyMap<string, ShareBasket>; readonly rows: readonly GiveRow[]; readonly working: ReadonlyMap<string, string>; readonly passOn: SeenWith }): SharePlan {
   const stops: { bundleId: string; name: string; stop: ShareStop }[] = []
   const already: string[] = []
   const seen = new Set<string>()
@@ -76,7 +76,7 @@ export function sharePlan(input: { readonly gives: readonly ShareGive[]; readonl
       else if (!basket.live) stopped('STOPPED')
       else if (input.rows.some((row) => row.workerId === give.workerId && rowGives(row, basket))) already.push(bundleId)
       else {
-        const holder = input.working.get(bundleId) ?? givenTo.get(bundleId) ?? input.givenBefore?.get(bundleId) ?? null
+        const holder = input.working.get(bundleId) ?? givenTo.get(bundleId) ?? null
         if (holder !== null && holder !== give.workerId && !sawWith(input.passOn, bundleId, holder)) stopped('TAKEN')
         else steps.set(basket.operationId, [...(steps.get(basket.operationId) ?? []), bundleId])
       }

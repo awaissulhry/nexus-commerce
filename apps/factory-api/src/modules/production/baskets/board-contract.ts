@@ -192,6 +192,8 @@ const forYouItem = output({
   call: forYouCallView.nullable(),
   /** owr-s5-19 step 12 (W-82 (1)): a CHANGED_DESIGN line's note id; a HANDOVER line's note (its "Seen" is told to its writer) (the device's "Got it" hides the line; ./contract.ts homeView). */
   noteId: id().nullable().optional(),
+  /** … and the version of the words shown: "Seen" is of these words only. */
+  noteVersion: z.number().int().optional(),
 })
 
 const teamShare = output({ bundleId: id(), /** Who is proposed (`people[].key`); null: nobody here can be, the leader picks. */ key: id().nullable(), /** They are not set up for this step: the give asks for a reason. */ unfit: z.boolean() })
@@ -222,7 +224,9 @@ const handoverForLeader = output({
   shiftLabel: z.string(),
   topics: z.array(z.enum(HANDOVER_TOPICS)),
   text: z.string().nullable(),
+  /** When these words were saved. */
   writtenAt: instant(),
+  version: z.number().int(),
   voice: output({ fileId: id() }).nullable(),
   /** The team that wrote it, when it is another one. */
   team: z.string().nullable(),

@@ -347,7 +347,7 @@ export function LeaderHome() {
       case 'seen':
         mark(action.item)
         // Its writer learns that it was read (never by whom); with no network it goes later.
-        if (action.item.kind === 'HANDOVER' && action.item.noteId && team?.handovers) void seeHandoverNote(api, queue, online, action.item.noteId).catch(() => undefined)
+        if (action.item.kind === 'HANDOVER' && action.item.noteId && team?.handovers) void seeHandoverNote(api, queue, online, action.item.noteId, action.item.noteVersion).catch(() => undefined)
         return
       case 'handoverSeen': {
         const item = team ? handoverSeenItemOf(team) : null

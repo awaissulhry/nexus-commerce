@@ -324,3 +324,112 @@ describe('taken back', () => {
     await expect(admin('DELETE FROM "HandoverNote" WHERE id = $1', [note.id])).rejects.toThrow(/never deleted/)
   })
 })
+
+describe('the note is of its writer’s own shift', () => {
+  const signedIn: string[] = []
+  /** They signed in this many minutes ago; `over`: and signed out again. */
+  const came = async (workerId: string, minutes: number) => {
+    const id = newId()
+    await replica(`INSERT INTO "FloorSession" (id, "tenantId", "siteId", "deviceId", "workerId", "tokenHash", "startedAt", "lastSeenAt", "idleExpiresAt", "endsAt", "endedAt", "endReason") SELECT $1, "tenantId", "siteId", "deviceId", $2, $3, now() - $5::int * interval '1 minute', now(), now(), now() + interval '8 hours', now(), 'SIGNED_OUT' FROM "FloorSession" WHERE id = $4`, [id, workerId, randomBytes(32).toString('hex'), A.phoneSession, minutes])
+    signedIn.push(id)
+  }
+  /** The site's clock says this hour now (a zone without summer time), with these shifts every day, in minutes of the day. */
+  const at = async (hour: number, shifts: (minuteNow: number) => readonly { readonly label: string; readonly start: number; readonly end: number }[], work: () => Promise<void>) => {
+    await clear()
+    const east = (((hour - new Date().getUTCHours()) % 24) + 24) % 24
+    const zone = east <= 12 ? `Etc/GMT-${east}` : `Etc/GMT+${24 - east}`
+    const [site] = await admin<{ zone: string }>('SELECT timezone AS zone FROM "Site" WHERE id = $1', [A.siteA1])
+    const [pattern, calendar] = [newId(), newId()]
+    await replica('UPDATE "Site" SET timezone = $2 WHERE id = $1', [A.siteA1, zone])
+    await replica(`UPDATE "WorkCalendar" SET status = 'ARCHIVED' WHERE scope IN ('SITE', 'LINE') AND "siteId" = $1`, [A.siteA1])
+    await replica(`INSERT INTO "ShiftPattern" (id, "tenantId", code, name) VALUES ($1, $2, $3, 'Shifts')`, [pattern, A.tenant, `S-${pattern.slice(-8)}`])
+    for (const weekday of [1, 2, 3, 4, 5, 6, 7]) for (const shift of shifts(hour * 60 + new Date().getUTCMinutes())) await replica(`INSERT INTO "ShiftSegment" (id, "tenantId", "patternId", weekday, kind, label, "startMinute", "endMinute") VALUES ($1, $2, $3, $4, 'SHIFT', $5, $6, $7)`, [newId(), A.tenant, pattern, weekday, shift.label, shift.start, shift.end])
+    await replica(`INSERT INTO "WorkCalendar" (id, "tenantId", scope, "companyId", "siteId", name, "workingWeekdays", "shiftPatternId") VALUES ($1, $2, 'SITE', $3, $4, 'Shift calendar', '{1,2,3,4,5,6,7}', $5)`, [calendar, A.tenant, A.companyA, A.siteA1, pattern])
+    for (const back of [0, 1]) await replica(`INSERT INTO "CalendarDay" (id, "tenantId", "calendarId", date, kind, name) VALUES ($1, $2, $3, (now() AT TIME ZONE '${zone}')::date - $4::int, 'WORKING', 'A made-up working day')`, [newId(), A.tenant, calendar, back])
+    try {
+      await work()
+    } finally {
+      await replica('DELETE FROM "FloorSession" WHERE id = ANY($1::uuid[])', [signedIn.splice(0)])
+      await replica('DELETE FROM "CalendarDay" WHERE "calendarId" = $1', [calendar])
+      await replica('DELETE FROM "WorkCalendar" WHERE id = $1', [calendar])
+      await replica(`UPDATE "WorkCalendar" SET status = 'ACTIVE' WHERE scope IN ('SITE', 'LINE') AND "siteId" = $1`, [A.siteA1])
+      await replica('UPDATE "Site" SET timezone = $2 WHERE id = $1', [A.siteA1, site!.zone])
+    }
+  }
+  const local = async () => (await admin<{ day: string }>('SELECT (now() AT TIME ZONE timezone)::date::text AS day FROM "Site" WHERE id = $1', [A.siteA1]))[0]!.day
+  const before = (day: string) => new Date(Date.parse(`${day}T00:00:00.000Z`) - 86_400_000).toISOString().slice(0, 10)
+
+  it('5 minutes after the end of the morning: it is the morning’s, the afternoon’s leader reads it, and their own note leaves it as it is', async () => {
+    await at(14, (now) => [{ label: 'Morning', start: now - 485, end: now - 5 }, { label: 'Afternoon', start: now - 5, end: now + 475 }], async () => {
+      await came(A.lead, 480)
+      const { note } = await write('lead', { topics: ['MACHINES'], text: 'Machine 3 is broken.' })
+      expect(note).toMatchObject({ shiftDate: await local(), shiftLabel: 'Morning' })
+      expect((await notes('lead')).mine).toMatchObject({ id: note.id })
+      await leads('second')
+      await came(A.second, 1)
+      expect(await news('second')).toMatchObject([{ noteId: note.id, words: 'Machine 3 is broken.' }])
+      // A leader of another team reads their own team's note first; with none, this one.
+      await came(A.operator, 1)
+      expect(await news('otherTeam')).toMatchObject([{ noteId: note.id }])
+      const own = await write('second', { topics: ['OTHER'], text: 'All is well.' })
+      expect(own).toMatchObject({ created: true, note: { shiftLabel: 'Afternoon' } })
+      expect(await admin('SELECT text FROM "HandoverNote" WHERE id = $1', [note.id])).toEqual([{ text: 'Machine 3 is broken.' }])
+      expect(await news('second')).toMatchObject([{ noteId: note.id }])
+    })
+  })
+
+  it('at 5:00 of a night shift: it is of the night that began yesterday, and the morning’s leader reads it', async () => {
+    await at(5, () => [{ label: 'Morning', start: 360, end: 840 }, { label: 'Night', start: 1320, end: 1800 }], async () => {
+      await came(A.lead, 7 * 60 + new Date().getUTCMinutes())
+      const { note } = await write('lead', { topics: ['MACHINES'], text: 'Machine 3 is broken.' })
+      expect(note).toMatchObject({ shiftDate: before(await local()), shiftLabel: 'Night' })
+      expect((await notes('lead')).mine).toMatchObject({ id: note.id })
+      // The morning's leader comes: from 5:00 on the shift that begins at 6:00 is theirs.
+      await leads('second')
+      await came(A.second, 0)
+      expect(await news('second')).toMatchObject([{ noteId: note.id, words: 'Machine 3 is broken.' }])
+    })
+  })
+
+  it('two writers of one shift: two notes, neither goes over the other; the next leader reads both', async () => {
+    await clear()
+    const first = await write('lead', { topics: ['MACHINES'], text: 'Machine 3 is broken.' })
+    await leads('second')
+    const second = await write('second', { topics: ['MATERIAL'], text: 'The blue leather is at the end.' })
+    expect(second).toMatchObject({ created: true })
+    expect(second.note.id).not.toBe(first.note.id)
+    // Each edits their own.
+    expect(await write('second', { topics: ['MATERIAL'], text: 'The blue leather came.' })).toMatchObject({ created: false, note: { id: second.note.id } })
+    expect((await notes('second')).mine).toMatchObject({ id: second.note.id })
+    expect((await admin<{ text: string }>('SELECT text FROM "HandoverNote" WHERE "siteId" = $1 ORDER BY "createdAt"', [A.siteA1])).map((row) => row.text)).toEqual(['Machine 3 is broken.', 'The blue leather came.'])
+    for (const id of [first.note.id, second.note.id]) await yesterday(id)
+    await replica('UPDATE "HandoverNote" SET "createdById" = $2 WHERE id = $1', [second.note.id, newId()])
+    expect((await news('second')).map((item) => item.noteId).sort()).toEqual([first.note.id, second.note.id].sort())
+  })
+})
+
+describe('"Seen" is of the words that were read, by whom the note is for', () => {
+  it('words saved since stay unread; without a version it is of the words that stand', async () => {
+    await clear()
+    const { note } = await write('lead', { topics: ['MACHINES'], text: 'Machine 3 is slow.' })
+    await yesterday(note.id)
+    await leads('second')
+    const [read] = await news('second')
+    await replica(`UPDATE "HandoverNote" SET text = 'Machine 3 is broken.', version = version + 1, "updatedAt" = now() WHERE id = $1`, [note.id])
+    const old = await call('second', 'POST', `${TEAM}/handover/${note.id}/seen`, { version: read!.noteVersion })
+    expect(old.statusCode).toBe(200)
+    expect(old.json()).toMatchObject({ note: { seenAt: null } })
+    const [again] = await news('second')
+    expect(again).toMatchObject({ noteId: note.id, words: 'Machine 3 is broken.' })
+    expect(again!.at).not.toBe(read!.at)
+    expect((await call('second', 'POST', `${TEAM}/handover/${note.id}/seen`, { version: again!.noteVersion })).json()).toMatchObject({ note: { seenAt: expect.any(String) } })
+    expect(await news('second')).toEqual([])
+  })
+
+  it('a leader of another team who was not offered the note marks nothing: its writer can still take it back', async () => {
+    await clear()
+    const { note } = await write('lead', { topics: ['MACHINES'] })
+    expect((await seen('otherTeam', note.id)).json()).toMatchObject({ note: { seenAt: null } })
+    expect((await takeBack('lead', note.id)).statusCode).toBe(200)
+  })
+})
