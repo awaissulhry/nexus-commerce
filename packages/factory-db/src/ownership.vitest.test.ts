@@ -33,6 +33,7 @@ describe('model ownership', () => {
       'AlertRoute',
       'AlertRule',
       'Appointment',
+      'ApprovalAnswerHold', // a portal person's answer, some seconds before it becomes the request's (links-depth.json)
       'ApprovalEvent',
       'ApprovalRequest',
       'ApprovalRule',
@@ -105,6 +106,7 @@ describe('model ownership', () => {
       'Company',
       'CompanyBranding',
       'CompanyEInvoiceSettings',
+      'CompanyPart', // which parts of the app a company shows (company-parts.json)
       'Complaint',
       'ComplianceDocument',
       'ComplianceDocumentBatch',
@@ -315,6 +317,7 @@ describe('model ownership', () => {
       'MessageHide', // owr-b-1 DB-A: a message deleted for me (chat.json)
       'MessageMention',
       'MessageTemplate',
+      'MoneyPress', // a press about money that waits some seconds (money-presses.json)
       'MoqRule',
       'MrpActionMessage',
       'NcrConcession',
@@ -379,6 +382,7 @@ describe('model ownership', () => {
       'PackagingDefault',
       'PackagingType',
       'Parcel',
+      'ParcelBasket', // which basket lies in which carton (packing.json)
       'ParcelLine',
       'PartnerEmailPreference',
       'PartnerNoticeAck',
@@ -601,6 +605,8 @@ describe('model ownership', () => {
       'ShipmentHold',
       'ShipmentLine',
       'ShipmentWarehouseLeg', // owb-b1: a shipment's leg through our warehouse (shipping.json)
+      'ShipmentWarehousePart', // some pieces of a shipment that left our warehouse on their own (shipping-warehouse-parts.json)
+      'ShipmentWarehousePartLine',
       'ShippingMarkTemplate',
       'ShippingSettings',
       'Site',
