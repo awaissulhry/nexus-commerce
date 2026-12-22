@@ -103,14 +103,22 @@ afterAll(async () => {
 describe('/api/fba/inbound — Send to FBA', () => {
   it('GET send-draft: the ids (comma list), From and market reach readSendDraft; no ids → 400; a refusal answers its status', async () => {
     vi.mocked(readSendDraft).mockResolvedValueOnce({ market: 'IT' } as never)
-    expect(await call('GET', '/api/fba/inbound/send-draft?productIds=a,b&from=TEST-MAIN&market=it')).toEqual({ status: 200, body: { market: 'IT' } })
-    expect(readSendDraft).toHaveBeenCalledWith({ productIds: ['a', 'b'], planId: null, from: 'TEST-MAIN', market: 'it' })
+    expect(await call('GET', '/api/fba/inbound/send-draft?productIds=a,b&from=TEST-MAIN&market=it')).toEqual({ status: 200, body: { market: 'IT', unitFactsBlocked: FBA_SEND_COPY.unitFacts.askEditor } })
+    expect(readSendDraft).toHaveBeenCalledWith({ productIds: ['a', 'b'], planId: null, from: 'TEST-MAIN', market: 'it', readListing: false })
     expect((await call('GET', '/api/fba/inbound/send-draft')).status).toBe(400)
     vi.mocked(readSendDraft).mockResolvedValueOnce({ draftId: 'draft-1' } as never)
-    expect((await call('GET', '/api/fba/inbound/send-draft?planId=draft-1')).body).toEqual({ draftId: 'draft-1' })
-    expect(readSendDraft).toHaveBeenLastCalledWith({ productIds: [], planId: 'draft-1', from: null, market: null })
+    expect((await call('GET', '/api/fba/inbound/send-draft?planId=draft-1')).body).toMatchObject({ draftId: 'draft-1' })
+    expect(readSendDraft).toHaveBeenLastCalledWith({ productIds: [], planId: 'draft-1', from: null, market: null, readListing: false })
     vi.mocked(readSendDraft).mockRejectedValueOnce(new FbaSendError('NOT_FOUND', 'Product not found'))
     expect(await call('GET', '/api/fba/inbound/send-draft?productIds=x')).toEqual({ status: 404, body: { ok: false, code: 'NOT_FOUND', error: 'Product not found', problems: [] } })
+  })
+
+  it('GET send-draft: a person who may edit products gets a working weight field, anyone else the words; readListing=1 asks for the listing', async () => {
+    vi.mocked(readSendDraft).mockResolvedValue({ market: 'IT' } as never)
+    const read = async (permissions: string) => (await call('GET', '/api/fba/inbound/send-draft?productIds=a&readListing=1', undefined, { 'x-test-permissions': permissions })).body.unitFactsBlocked
+    expect(await read([F.inboundManage, F.productsEdit].join(','))).toBeNull()
+    expect(await read(MANAGER)).toBe('Ask someone who may edit products')
+    expect(readSendDraft).toHaveBeenLastCalledWith(expect.objectContaining({ readListing: true }))
   })
 
   it('POST drafts ("Add to draft"): 200 { planId } as the signed-in person, source matrix; one Idempotency-Key runs once; the old POST plans is gone', async () => {

@@ -4,6 +4,8 @@
  *   draft      a parent stands for its variations; From = the default warehouse; the Amazon SKU per market; free units,
  *              free sealed / loose (caseSplit), the case pack, unit weight and size, owners, units in open plans; the
  *              ship-from check names what is missing (warehouse address, company name and phone).
+ *   weight     each SKU's unit weight and size with the source: the product; else what Nexus stored from Amazon; else, only
+ *              when asked (`readListing`), the listing itself. A stored value is never replaced, reading writes nothing.
  *   create     refused by the shared rule (owners not set, no listing, more than free, no address) with nothing written;
  *              then ONE transaction: the plan (QUEUED, the frozen Amazon name), its lines, a FBA_SEND hold per line at
  *              From (45 days), the owners remembered for the SKUs that had none (owners only), `fba.plan_changed`, the
@@ -18,7 +20,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fbaChoicePrice } from '@nexus/shared/fba-booking'
-import { FBA_SEND_COPY, MIXED_BOX_DEFAULT, nextWorkingDay, type FbaPlanOptions } from '@nexus/shared/fba-send'
+import { FBA_SEND_COPY, MIXED_BOX_DEFAULT, nextWorkingDay, unitFactChanges, type FbaPlanOptions } from '@nexus/shared/fba-send'
 import { Prisma } from '@prisma/client'
 import { formulaDatabase } from '../../test-support/formula-database.js'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../lib/workspace-context.js'
@@ -45,8 +47,12 @@ vi.mock('../product-read-cache.service.js', () => ({ productReadCacheService: { 
 const s = vi.hoisted(() => ({ account: '' }))
 vi.mock('../../lib/amazon-sp-client.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../lib/amazon-sp-client.js')>()),
-  amazonAccount: vi.fn(async () => { if (!s.account) throw new Error('no Amazon account'); return { id: s.account } }),
+  amazonAccount: vi.fn(async () => { if (!s.account) throw new Error('no Amazon account'); return { id: s.account, externalAccountId: 'TEST-SELLER' } }),
+  getAmazonSellerId: vi.fn(async () => 'TEST-SELLER'),
 }))
+/** The listing read (channel gateway) is a spy: no real Amazon. */
+const amazonListing = vi.hoisted(() => vi.fn())
+vi.mock('../../clients/amazon-sp-api.client.js', () => ({ amazonSpApiClient: { getListingsItem: amazonListing } }))
 /** The re-advertise after a hold runs in the background; a spy here (the real one is the stock tests'). */
 vi.mock('../stock-movement.service.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../stock-movement.service.js')>()),
@@ -163,6 +169,87 @@ describe('readSendDraft — the dialog\'s facts', () => {
     expect(spare.skus[0]).toMatchObject({ msku: null, onHand: 0, free: 0 })
     expect((await inside(() => send.readSendDraft({ productIds: [ids.a], from: 'NOPE' }))).from).toBeNull()
     expect(await caught(() => inside(() => send.readSendDraft({ productIds: ['missing-product'] })))).toMatchObject({ name: 'FbaSendError', code: 'NOT_FOUND' })
+  })
+})
+
+describe('readSendDraft — the unit weight and size, with their source', () => {
+  const grams = (value: number) => ({ item_package_weight: [{ value, unit: 'grams' }] })
+  let n = 0
+  const make = (data: Record<string, unknown> = {}, listed = true) => inside(async () => {
+    const d = db(), sku = `TEST-UNIT-${++n}`
+    const id = (await d.product.create({ data: { sku, name: sku, basePrice: '10.00', ...data } as never })).id
+    if (listed) await d.channelListing.create({ data: { productId: id, channel: 'AMAZON', marketplace: 'IT', region: 'IT', channelMarket: 'AMAZON_IT', channelConnectionId: ids.account, aliasKey: '',
+      listingStatus: 'ACTIVE', isPublished: true, fulfillmentMethod: 'FBA', liveChannelSku: `${sku}-AMZ` } as never })
+    return { id, sku }
+  })
+  const read1 = async (id: string, more: Record<string, unknown> = {}) => (await inside(() => send.readSendDraft({ productIds: [id], market: 'IT', ...more }))).skus[0]
+  const stored = (id: string) => inside(() => db().product.findUniqueOrThrow({ where: { id }, select: { weightValue: true, weightUnit: true, dimLength: true, dimUnit: true, updatedAt: true } }))
+  beforeEach(() => { amazonListing.mockReset(); amazonListing.mockResolvedValue({ success: true, asin: 'B0TEST', rawResponse: { attributes: grams(900) } }) })
+
+  it('the product\'s own weight wins over Amazon\'s, and Amazon is not asked', async () => {
+    const p = await make({ weightValue: '500', weightUnit: 'g', categoryAttributes: grams(700) })
+    const sku = await read1(p.id, { readListing: true })
+    expect(sku.unitWeightKg).toBe(0.5)
+    expect(sku.unitFacts).toMatchObject({ weight: { kg: 0.5, source: 'PRODUCT' }, weightUnclear: null, size: null })
+    expect(amazonListing).not.toHaveBeenCalled()
+  })
+
+  it('no weight on the product: what Nexus stored from Amazon is suggested; the boxes still wait until it is saved; reading writes nothing', async () => {
+    const p = await make({ categoryAttributes: { ...grams(700), item_package_dimensions: [{ length: { value: 30, unit: 'centimeters' }, width: { value: 25, unit: 'centimeters' }, height: { value: 8, unit: 'centimeters' } }] } })
+    const before = await stored(p.id)
+    const sku = await read1(p.id, { readListing: true })
+    expect(sku).toMatchObject({ unitWeightKg: null, unit: null })
+    expect(sku.unitFacts).toEqual({
+      weight: { kg: 0.7, source: 'AMAZON_STORED', words: 'From Amazon: package' }, weightUnclear: null,
+      size: { lengthCm: 30, widthCm: 25, heightCm: 8, source: 'AMAZON_STORED', words: 'From Amazon: package' }, sizeUnclear: null,
+    })
+    expect(amazonListing).not.toHaveBeenCalled()
+    expect(await stored(p.id)).toEqual(before)
+  })
+
+  it('a stored weight that cannot be read is shown, and nothing is suggested in its place', async () => {
+    const p = await make({ weightValue: '0.6', categoryAttributes: grams(700) })
+    expect((await read1(p.id, { readListing: true })).unitFacts).toMatchObject({ weight: null, weightUnclear: '0.6 (no unit)' })
+    expect(amazonListing).not.toHaveBeenCalled()
+  })
+
+  it('the listing is read only when asked, only for the SKUs without a weight, under the Amazon SKU; a failed read leaves "not known"', async () => {
+    const bare = await make(), known = await make({ weightValue: '1', weightUnit: 'kg' }), unlisted = await make({}, false)
+    const all = [bare.id, known.id, unlisted.id]
+    expect((await read1(bare.id)).unitFacts?.weight).toBeNull()
+    expect(amazonListing).not.toHaveBeenCalled()
+    const draft = await inside(() => send.readSendDraft({ productIds: all, market: 'IT', readListing: true }))
+    expect(draft.skus.map((sku) => sku.unitFacts?.weight?.source ?? null)).toEqual(['AMAZON_LISTING', 'PRODUCT', null])
+    expect(draft.skus[0].unitFacts?.weight).toEqual({ kg: 0.9, source: 'AMAZON_LISTING', words: 'From your Amazon listing: package' })
+    expect(amazonListing.mock.calls.map(([args]) => args)).toEqual([expect.objectContaining({ accountId: ids.account, sellerId: 'TEST-SELLER', sku: `${bare.sku}-AMZ`, marketplaceId: 'TEST-MKT-IT' })])
+    amazonListing.mockRejectedValueOnce(new Error('held'))
+    expect((await read1(bare.id, { readListing: true })).unitFacts?.weight).toBeNull()
+    amazonListing.mockResolvedValueOnce({ success: false, asin: null, error: 'denied', rawResponse: { attributes: grams(900) } })
+    expect((await read1(bare.id, { readListing: true })).unitFacts?.weight).toBeNull()
+  })
+
+  it('a slow Amazon does not hold the window: after the limit the weight is "not known"; at most ten listings are asked', async () => {
+    const { LISTING_READS_MAX, listingUnitFacts } = await import('./unit-facts.js')
+    const market = { accountId: ids.account, marketplaceId: 'TEST-MKT-IT' }
+    amazonListing.mockImplementation(({ sku }: { sku: string }) => (sku === 'SLOW' ? new Promise(() => {}) : Promise.resolve({ success: true, rawResponse: { attributes: grams(900) } })))
+    const read = await inside(() => listingUnitFacts([{ productId: 'slow', msku: 'SLOW' }, { productId: 'fast', msku: 'FAST' }], market, 50))
+    expect([...read.keys()]).toEqual(['fast'])
+    amazonListing.mockClear()
+    await inside(() => listingUnitFacts(Array.from({ length: 30 }, (_, i) => ({ productId: `p${i}`, msku: `S${i}` })), market))
+    expect(amazonListing).toHaveBeenCalledTimes(LISTING_READS_MAX)
+  })
+
+  it('saved once through the product\'s own door, it is the product\'s and never asked again', async () => {
+    const { applyProductBulkEdits } = await import('../products/bulk-edit.service.js')
+    const p = await make({ categoryAttributes: grams(700) })
+    const { weight } = (await read1(p.id)).unitFacts!
+    const saved = await inside(() => applyProductBulkEdits({ changes: unitFactChanges([p.id], { weightKg: weight!.kg, size: { lengthCm: 30, widthCm: 25, heightCm: 8 } }) } as never,
+      { formulaCascade: false, logger: { warn: () => {}, error: () => {} } } as never)) as { errors?: unknown[] }
+    expect(saved.errors ?? []).toEqual([])
+    const after = await read1(p.id, { readListing: true })
+    expect(after).toMatchObject({ unitWeightKg: 0.7, unit: { lengthCm: 30, widthCm: 25, heightCm: 8 } })
+    expect(after.unitFacts).toMatchObject({ weight: { kg: 0.7, source: 'PRODUCT' }, size: { source: 'PRODUCT' } })
+    expect(amazonListing).not.toHaveBeenCalled()
   })
 })
 

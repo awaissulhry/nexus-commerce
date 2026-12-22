@@ -17,6 +17,7 @@
  * Routes (Part C, `routes/fba-send.routes.ts`, zero Prisma; all under `/api/fba/inbound` → `F.inboundManage`):
  *   GET  /fba/inbound/send-draft?productIds=a,b&from=IT-MAIN&market=IT   → readSendDraft        → 200 FbaSendDraft
  *   GET  /fba/inbound/send-draft?planId=<draft>                          → readSendDraft        → 200 FbaSendDraft
+ *        &readListing=1 also asks Amazon's listing for a unit weight nobody knows; `unitFactsBlocked` = this person may not save one
  *   POST /fba/inbound/drafts                    (Idempotency-Key)        → addToDraft           → 200 FbaCreateAnswer
  *   POST /fba/inbound/drafts/from-need          (Idempotency-Key)        → draftFromNeed        → 200 FbaDraftFromNeedAnswer
  *        (draft-from-need.service.ts, imported there and not re-exported here: it reads the need sum, which reads this folder)
@@ -77,6 +78,8 @@ export interface FbaSendDraftQuery {
   from?: string | null
   /** Market code; absent = the From country's market, else IT. */
   market?: string | null
+  /** true = ask Amazon's listing for the SKUs whose unit weight is still not known (a live read; the window asks for it). */
+  readListing?: boolean
 }
 export interface FbaPlansQuery {
   /** A product (or a family root: its variations count too); absent = every plan. */
