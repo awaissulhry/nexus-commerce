@@ -18,6 +18,7 @@ import { addUser, Browser, enrolTotp, startHarness, type Answer, type Harness, t
 import { SLOW_TEST_TIMEOUT_MS } from '../../testing/timeouts'
 import { PRICES_WRITE_WORDS } from './prices-writes'
 import { defaultStepId } from './sheet'
+import { priceHoldsInvoice } from '../sales/order-price/may-invoice'
 
 /**
  * owr-s4-2 steps 2.3–2.4 on the local stack, through the real app, the real office sign-in (the Owner, two-factor) and the real portal
@@ -353,21 +354,32 @@ describe('the Prices sheet\'s writes (owr-s4-2 steps 2.3–2.4)', { timeout: SLO
     expect((await no(owner, 'POST', `/pricing/prices/lines/${plainLine}/back`, { orderId: listOrder.id, version: plain.factory.version }, 409)).message).toBe(PRICES_WRITE_WORDS.noAgreed.en)
   })
 
-  it('"Back to the agreed price" while the customer still thinks about another one: the question is taken back, none takes its place, and the order goes on', async () => {
-    const questions = async (...statuses: string[]) => admin<{ kind: string; status: string }>(`SELECT r.kind::text AS kind, r.status::text AS status FROM "ApprovalRequest" r LEFT JOIN "SalesOrderAmendment" a ON a.id = r."recordId" WHERE r.kind IN ('ORDER_PRICE', 'REVISED_ORDER') AND (r."recordId" = $1 OR a."orderId" = $1) AND r.status = ANY($2) ORDER BY r."createdAt", r.id`, [cowOrder.id, statuses])
+  it('"Back" while the customer still thinks about another price: our offer is asked anew, a price they agreed to asks nothing', async () => {
+    const questions = async (status: string) => admin<{ id: string; kind: string }>(`SELECT r.id, r.kind::text AS kind FROM "ApprovalRequest" r LEFT JOIN "SalesOrderAmendment" a ON a.id = r."recordId" WHERE r.kind IN ('ORDER_PRICE', 'REVISED_ORDER') AND (r."recordId" = $1 OR a."orderId" = $1) AND r.status = $2 ORDER BY r."createdAt", r.id`, [cowOrder.id, status])
     const line = async () => (await admin<{ version: number; price: string; source: string | null }>(`SELECT version, "unitPrice"::float8::text AS price, "priceSource"::text AS source FROM "SalesOrderLine" WHERE id = $1`, [cowOrder.lineId]))[0]!
-    const agreed = (await line()).price
+    const held = async () => (await h.database.withScope({ audience: 'office', tenantId: T, actorId: newId() }, (client) => priceHoldsInvoice(client, [cowOrder.lineId]))).has(cowOrder.lineId)
+    const live = (await line()).price
     // Nothing of the steps before is open any more: the changed order they asked about is answered.
     await force(`UPDATE "ApprovalRequest" SET status = 'WITHDRAWN', "withdrawnAt" = now() WHERE status = 'OPEN' AND "recordId" IN (SELECT id FROM "SalesOrderAmendment" WHERE "orderId" = $1)`, [cowOrder.id])
     await force(`UPDATE "SalesOrder" SET "reapprovalNeededAt" = NULL WHERE id = $1`, [cowOrder.id])
-    await force(`UPDATE "SalesOrderLine" SET "priceToFollow" = true, "unitPrice" = 0, "netAmount" = 0, "vatAmount" = 0, "priceSource" = NULL, "agreedUnitPrice" = NULL WHERE id = $1`, [cowOrder.lineId])
-    await ok(owner, 'PUT', `/pricing/prices/lines/${cowOrder.lineId}`, { orderId: cowOrder.id, version: (await line()).version, price: '777' })
-    expect(await questions('OPEN')).toEqual([{ kind: 'ORDER_PRICE', status: 'OPEN' }])
-    await ok(owner, 'POST', `/pricing/prices/lines/${cowOrder.lineId}/back`, { orderId: cowOrder.id, version: (await line()).version })
-    expect(await line()).toMatchObject({ price: agreed, source: 'AGREED' })
-    expect(await questions('OPEN')).toEqual([])
-    expect((await questions('WITHDRAWN')).at(-1)).toEqual({ kind: 'ORDER_PRICE', status: 'WITHDRAWN' })
-    expect(await admin('SELECT "reapprovalNeededAt" FROM "SalesOrder" WHERE id = $1', [cowOrder.id])).toEqual([{ reapprovalNeededAt: null }])
+    for (const state of ['OFFER', 'AGREED'] as const) {
+      if (state === 'AGREED') await force(`UPDATE "AgreedPrice" SET state = 'AGREED', "agreedAt" = now(), "agreedById" = "offeredById" WHERE "tenantId" = $1 AND "partyId" = $2 AND "unitPrice" = $3`, [T, P1, live])
+      await force(`UPDATE "SalesOrderLine" SET "priceToFollow" = true, "unitPrice" = 0, "netAmount" = 0, "vatAmount" = 0, "priceSource" = NULL, "agreedUnitPrice" = NULL WHERE id = $1`, [cowOrder.lineId])
+      await ok(owner, 'PUT', `/pricing/prices/lines/${cowOrder.lineId}`, { orderId: cowOrder.id, version: (await line()).version, price: '444' })
+      const [asked, ...more] = await questions('OPEN')
+      expect([asked!.kind, more, await held()], state).toEqual(['ORDER_PRICE', [], true])
+      await ok(owner, 'POST', `/pricing/prices/lines/${cowOrder.lineId}/back`, { orderId: cowOrder.id, version: (await line()).version })
+      const open = await questions('OPEN')
+      expect((await questions('WITHDRAWN')).map((row) => row.id), state).toContain(asked!.id)
+      if (state === 'OFFER') {
+        expect([await line(), open.map((row) => row.kind), await held()]).toEqual([expect.objectContaining({ price: live, source: 'HAND' }), ['ORDER_PRICE'], true])
+        // Pressed again: the offer is still no price they agreed to.
+        await ok(owner, 'POST', `/pricing/prices/lines/${cowOrder.lineId}/back`, { orderId: cowOrder.id, version: (await line()).version })
+        expect([(await line()).source, await questions('OPEN'), await held()]).toEqual(['HAND', open, true])
+        await force(`UPDATE "ApprovalRequest" SET status = 'WITHDRAWN', "withdrawnAt" = now() WHERE id = $1`, [open[0]!.id])
+      } else expect([await line(), open, await held()]).toEqual([expect.objectContaining({ price: live, source: 'AGREED' }), [], false])
+      expect(await admin('SELECT "reapprovalNeededAt" FROM "SalesOrder" WHERE id = $1', [cowOrder.id])).toEqual([{ reapprovalNeededAt: null }])
+    }
   })
 
   // owb-of-wf4 (walk fix, the Owner 2026-11-30 "Follow the design": prototype sheet.js:110 / rec.js:328, the office types our price on a
