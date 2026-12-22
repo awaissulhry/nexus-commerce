@@ -108,7 +108,7 @@ function Owed({ on, guard, version, onChanged }: LabelsOwedProps) {
 
   const say = (line: OwedLine, quantity: number, reason: string) =>
     act(`${line.workOrderSizeId}.elsewhere`, async (key) => {
-      const note = await guard(t('sentence'), () => sayFromElsewhere(api, { workOrderSizeId: line.workOrderSizeId, quantity, reason }, key))
+      const note = await guard(t('sentence'), () => sayFromElsewhere(api, { workOrderSizeId: line.workOrderSizeId, ...(bundleId ? { bundleId } : {}), quantity, reason }, key))
       setDraft(null)
       doneWithUndo({ message: t('said.elsewhere', { count: quantity }), undo: async (undoKey) => void (await takeBackElsewhere(api, note.id, undoKey)), onAnswer: () => void changed() })
       await changed()

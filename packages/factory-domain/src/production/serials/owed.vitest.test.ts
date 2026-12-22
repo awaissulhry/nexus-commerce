@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { elsewhereWords, basketsOfPrint, labelledOf, labelledReleased, labelledThen, labelsOfBasket, labelsOwed, leftBare, notesTakenBack, openFailures, owedAmong, owedWhere, saysItIsOnIt, type LabelTally, asksNoLabelPoints, labelsToLookAt } from './owed'
+import { elsewhereWords, basketsOfPrint, labelledOf, labelledReleased, labelledThen, labelsOfBasket, labelsOwed, leftBare, notesTakenBack, openFailures, owedAmong, owedWhere, saysItIsOnIt, type LabelTally, asksNoLabelPoints, labelsToLookAt, ELSEWHERE_REASONS, saysItWasSewnIn } from './owed'
 
 /** A tally of labels of no basket, all printed at once; `log` for those that say when, and of which basket. */
 const tally = ({ printed = 0, elsewhere = 0, missing = 0, ...extra }: Partial<LabelTally> & { readonly printed?: number; readonly elsewhere?: number; readonly missing?: number } = {}): LabelTally => ({
@@ -194,6 +194,11 @@ describe('labels to look at', () => {
     const releases = [release('a', 1), release('b', 1)]
     expect(ids(labelsToLookAt({ releases, unlabelled: 1, hasOwn: ({ releaseId }) => releaseId === 'b' }))).toEqual(['b'])
     expect(ids(labelsToLookAt({ releases, unlabelled: 0, hasOwn: ({ releaseId }) => releaseId === 'b' }))).toEqual(['b', 'a'])
+  })
+
+  it('only "it was sewn in before" says that somebody has the label before them', () => {
+    expect(ELSEWHERE_REASONS.map(({ words }) => saysItWasSewnIn(words.en))).toEqual([true, false])
+    expect(saysItWasSewnIn('Sewn on by the workshop next door')).toBe(false)
   })
 
   it('the check asks nothing of a label that is still to come, unless somebody says that it is on the garment already', () => {

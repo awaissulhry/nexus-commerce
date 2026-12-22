@@ -246,6 +246,9 @@ export const ELSEWHERE_REASONS: readonly { readonly code: string; readonly words
   { code: 'SEWN_IN', words: { en: 'It was sewn in before.', it: 'È stata cucita prima.', ur: 'یہ پہلے ہی سی دیا گیا تھا۔' } },
   { code: 'CUSTOMER', words: { en: 'The customer puts its own on.', it: 'Il cliente mette la sua.', ur: 'گاہک اپنا لیبل خود لگاتا ہے۔' } },
 ])
+/** "It was sewn in before": who says it has the label before them. Every other word is of a label that may still come. */
+export const saysItWasSewnIn = (reason: string): boolean => ELSEWHERE_REASONS.find(({ code }) => code === 'SEWN_IN')!.words.en === reason.trim()
+
 /** A reason in the reader's language: one of the fixed ones (of the release, or of this list), else as it was written. */
 export function elsewhereWords(reason: string, language: string | null | undefined): string {
   const lang = language === 'it' || language === 'ur' ? language : 'en'

@@ -217,7 +217,7 @@ export const printOwedContract = defineContract({
   response: { 200: owedPrinted },
 })
 export const elsewhereContract = defineContract({
-  body: input({ workOrderSizeId: id(), quantity: z.number().int().min(1).max(100_000).optional(), reason: reason() }),
+  body: input({ workOrderSizeId: id(), bundleId: id().optional(), quantity: z.number().int().min(1).max(100_000).optional(), reason: reason() }),
   response: { 201: output({ id: id(), quantity: z.number().int() }) },
 })
 export const lookedContract = defineContract({

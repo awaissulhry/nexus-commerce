@@ -71,7 +71,7 @@ function Owed({ api, on, language, version, onChanged }: LabelsOwedFloorProps) {
     const act = signing.current
     if (!act) return
     setSheet({ ...now, busy: true, pinProblem: null })
-    const answer = await sayElsewhere(api, { workOrderSizeId: now.line.workOrderSizeId, quantity: now.quantity, reason: act.reason }, act.key)
+    const answer = await sayElsewhere(api, { workOrderSizeId: now.line.workOrderSizeId, ...(bundleId ? { bundleId } : {}), quantity: now.quantity, reason: act.reason }, act.key)
     if (!answer.ok && answer.problem.kind === 'stepUp') return setSheet({ ...now, stage: 'pin', busy: false, pinProblem: null })
     signing.current = null
     setSheet(null)

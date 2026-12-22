@@ -50,7 +50,7 @@ export type OwedPrinted = z.infer<typeof owedPrintedSchema>
 /** The labels of one size, or of the whole work order. */
 export const printLabelsOwed = (api: ApiClient, body: { readonly workOrderId: string; readonly workOrderSizeId?: string }, idempotencyKey: string): Promise<OwedPrinted> => api.request('POST', '/production/serials/owed/print', { body, schema: owedPrintedSchema, idempotencyKey })
 
-export const sayFromElsewhere = (api: ApiClient, body: { readonly workOrderSizeId: string; readonly quantity: number; readonly reason: string }, idempotencyKey: string): Promise<{ id: string; quantity: number }> =>
+export const sayFromElsewhere = (api: ApiClient, body: { readonly workOrderSizeId: string; readonly bundleId?: string; readonly quantity: number; readonly reason: string }, idempotencyKey: string): Promise<{ id: string; quantity: number }> =>
   api.request('POST', '/production/serials/owed/elsewhere', { body, schema: z.object({ id: z.string(), quantity: z.number() }), idempotencyKey })
 
 /** "The label is on and good", for every garment of the size that went without it. */

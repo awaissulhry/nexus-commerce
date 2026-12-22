@@ -4,7 +4,7 @@ import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { ConflictError, DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
-import { labelledReleased, labelsOfBasket, labelsOwed, labelsToLookAt, leftBare, notesTakenBack, openFailures, owedAmong, owedWhere, type At, type BareRelease, type LabelNoteKind, type LabelTally } from '@nexus/factory-domain/production/serials/owed'
+import { labelledReleased, labelsOfBasket, labelsOwed, labelsToLookAt, leftBare, notesTakenBack, openFailures, owedAmong, owedWhere, saysItWasSewnIn, type At, type BareRelease, type LabelNoteKind, type LabelTally } from '@nexus/factory-domain/production/serials/owed'
 import { PRODUCTION_SERIALS } from '@nexus/factory-domain/production/serials/permissions'
 import { MAX_BATCH_LABELS, type GarmentTracking } from '@nexus/factory-domain/production/serials/rules'
 import { PRODUCTION_SCAN } from '@nexus/factory-domain/production/scans/permissions'
@@ -405,7 +405,7 @@ export async function recordLabelNote(tools: CommandTools, header: LabelHeader, 
 }
 
 /** "They have one from elsewhere", with the reason: by who may release the garments, signed as a release is. */
-export async function sayElsewhere(caller: CommandCaller, body: { readonly workOrderSizeId: string; readonly quantity?: number | undefined; readonly reason: string }, options: { readonly sign: () => void | Promise<void>; readonly idempotencyKey?: string | undefined }) {
+export async function sayElsewhere(caller: CommandCaller, body: { readonly workOrderSizeId: string; /** The one basket it is said of; left out: garments of the size. */ readonly bundleId?: string | undefined; readonly quantity?: number | undefined; readonly reason: string }, options: { readonly sign: () => void | Promise<void>; readonly idempotencyKey?: string | undefined }) {
   const cell = isUuid(body.workOrderSizeId) ? await caller.withClient((db: Reader) => db.workOrderSize.findUnique({ where: { id: body.workOrderSizeId }, select: { id: true, workOrderId: true } })) : null
   if (!cell) throw new NotFoundError('Work order not found.')
   const header = await finalWorkOrder(caller, cell.workOrderId, QUALITY_GARMENTS_RELEASE)
@@ -417,10 +417,12 @@ export async function sayElsewhere(caller: CommandCaller, body: { readonly workO
     const [stands] = await owedNow(tools.tx, [cell.id])
     const quantity = body.quantity ?? stands?.count ?? 0
     if (!stands || quantity > stands.count) throw nothingOwed(stands?.count ?? 0)
+    const bare = await withoutLabel(tools.tx, cell.id)
     const id = newId()
-    await recordLabelNote(tools, header, { id, kind: 'ELSEWHERE', cellId: cell.id, quantity, reason: body.reason.trim(), bundleId: null })
-    // Who says that the label is there has it before them: it is on and good with the same press.
-    await noteLooks(tools, header, cell.id, (looks) => { let left = quantity; return looks.filter((look) => (look.garments <= left ? ((left -= look.garments), true) : false)) })
+    await recordLabelNote(tools, header, { id, kind: 'ELSEWHERE', cellId: cell.id, quantity, reason: body.reason.trim(), bundleId: body.bundleId ?? null })
+    // "Sewn in before": who says it has these labels before them, so they are on and good with the same press. It is said of the baskets the word
+    // was about, and only where that is sure: every garment of the size without one, or the one basket that was named.
+    if (saysItWasSewnIn(body.reason) && (body.bundleId !== undefined || quantity === stands.count)) await noteLooks(tools, header, cell.id, (looks) => looks.filter((look) => bare.has(look.releaseId) && (body.bundleId === undefined || look.basketId === body.bundleId)))
     return { id, quantity }
   })
   return result
@@ -468,6 +470,13 @@ async function noteLooks(tools: CommandTools, header: LabelHeader, cellId: strin
   const looks = chosen(toLookAt((await looksOf(tools.tx, [cellId], await countedFrom(tools.tx, [cellId]))).get(cellId)!, stand.tally, stand.unlabelled))
   for (const look of looks) await recordLabelNote(tools, header, { id: look.next, kind: 'LOOKED', cellId, quantity: look.garments, reason: IS_ON, bundleId: look.basketId })
   return looks.reduce((sum, look) => sum + look.garments, 0)
+}
+/** The releases of a cell that went without a label and have none yet. */
+async function withoutLabel(db: Reader, cellId: string): Promise<ReadonlySet<string>> {
+  const stand = (await standOf(db, [cellId], new Map())).get(cellId)!
+  const looks = (await looksOf(db, [cellId], await countedFrom(db, [cellId]))).get(cellId)!.filter((look) => !look.looked)
+  const there = new Set(toLookAt(looks, stand.tally, stand.unlabelled).map((look) => look.releaseId))
+  return new Set(looks.map((look) => look.releaseId).filter((id) => !there.has(id)))
 }
 /** What was said at that moment is taken back: those labels are looked at again. */
 async function takeBackLooks(tools: CommandTools, header: LabelHeader, cellId: string, at: number): Promise<number> {
