@@ -20,7 +20,7 @@ export type CustomerWaitKind = (typeof CUSTOMER_WAIT_KINDS)[number]
 
 const thingSchema = z.object({ kind: z.enum(CUSTOMER_WAIT_KINDS), words: z.object({ en: z.string(), it: z.string() }) })
 const orderSchema = z.object({ orderId: z.string(), number: z.string(), things: z.array(thingSchema) })
-export const customerWaitsSchema = z.object({ partyId: z.string(), /** Never a price list in force: the customer sees only its own products. */ ownProductsOnly: z.boolean().default(false), orders: z.array(orderSchema) })
+export const customerWaitsSchema = z.object({ partyId: z.string(), /** What the customer finds: a list, only its own products (there was never a list), or nothing. */ offer: z.enum(['LISTED', 'OWN', 'NOTHING']).default('LISTED'), orders: z.array(orderSchema) })
 
 export type CustomerWaitOrder = z.infer<typeof orderSchema>
 export type CustomerWaits = z.infer<typeof customerWaitsSchema>
@@ -35,8 +35,8 @@ export interface WaitsModel {
   readonly orders: readonly CustomerWaitOrder[] | null
   readonly problem: string | null
   readonly pictures: ReadPictures | null
-  /** The company never had a price list; `priceListsHref`: the page that makes one, for who may open it. */
-  readonly ownProductsOnly?: boolean
+  /** What the customer finds in its portal; `priceListsHref`: the page of the price lists, for who may open it. */
+  readonly offer?: CustomerWaits['offer']
   readonly priceListsHref?: string | null
 }
 

@@ -68,10 +68,10 @@ function PortalCard({ model, actions }: { model: PortalAccessModel; actions?: Po
       ]}
       answer={!access.settings.portalOn ? t('design.portal.off', { name }) : people.length === 0 ? t('design.portal.none') : undefined}
     >
-      {model.waits?.ownProductsOnly ? (
+      {model.waits?.offer === 'OWN' || model.waits?.offer === 'NOTHING' ? (
         <Banner
-          tone="info"
-          title={t('design.portal.noList')}
+          tone={model.waits.offer === 'OWN' ? 'info' : 'warning'}
+          title={t(model.waits.offer === 'OWN' ? 'design.portal.noList' : 'design.portal.nothingOffered')}
           {...(model.waits.priceListsHref
             ? {
                 action: (

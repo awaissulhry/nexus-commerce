@@ -38,7 +38,7 @@ import { PORTAL_PARTS, PortalAccessView, type PortalPart } from './view/PortalAc
 import type { PortalFace } from './design' // owr-s2-10b step 2 (O9)
 import { pictureReader } from '../../../../lib/record-picture/api' // owr-s2-19 step 1: the waits' order pictures (the ONE batch read)
 import { readBeforeOrderCounts } from '../record/quotes-tab/api' // owr-s4-f3 (PRODUCTS row 14): the offers count (the page's ONE count read)
-import { ordersOfParty, readCustomerWaits, type CustomerWaitOrder } from './waits' // owr-s2-19 step 1 (O9)
+import { ordersOfParty, readCustomerWaits, type CustomerWaitOrder, type CustomerWaits } from './waits' // owr-s2-19 step 1 (O9)
 
 const SENTENCE: Readonly<Record<RowAction, string>> = {
   resend: 'stepUp.sentence.invite',
@@ -98,7 +98,7 @@ export function usePortalAccess({ side, party, parts, enabled, waits: readsWaits
   const [problem, setProblem] = useState<string | null>(null)
   const [asOf, setAsOf] = useState<string | null>(null)
   const [requests, setRequests] = useState<{ items: RequestRow[] | null; problem: string | null }>({ items: null, problem: null })
-  const [waits, setWaits] = useState<{ orders: readonly CustomerWaitOrder[] | null; problem: string | null; ownProductsOnly?: boolean }>({ orders: null, problem: null }) // owr-s2-19
+  const [waits, setWaits] = useState<{ orders: readonly CustomerWaitOrder[] | null; problem: string | null; offer?: CustomerWaits['offer'] }>({ orders: null, problem: null }) // owr-s2-19
   const [offers, setOffers] = useState<number | null>(null) // owr-s4-f3 (row 14): the agreed-price offers waiting for the customer's yes
   const pictures = useMemo(() => pictureReader(api), [api]) // owr-s2-19: the waits' order pictures
   const [selected, setSelected] = useState<string[]>([])
@@ -159,7 +159,7 @@ export function usePortalAccess({ side, party, parts, enabled, waits: readsWaits
     if (!readsWaits || !on) return
     try {
       const answer = await readCustomerWaits(api, party.id)
-      setWaits({ orders: ordersOfParty(answer, party.id), problem: null, ownProductsOnly: answer.partyId === party.id && answer.ownProductsOnly })
+      setWaits({ orders: ordersOfParty(answer, party.id), problem: null, ...(answer.partyId === party.id ? { offer: answer.offer } : {}) })
     } catch (error) {
       setWaits({ orders: null, problem: partnerProblem(error) })
     }

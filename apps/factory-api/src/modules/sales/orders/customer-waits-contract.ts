@@ -33,8 +33,8 @@ export const customerWaitsContract = defineContract({
   response: {
     200: output({
       partyId: id(),
-      /** The company never had a price list in force: the customer sees only its own products in its portal, with the price to follow. */
-      ownProductsOnly: z.boolean(),
+      /** LISTED: a price list or agreed prices; OWN: there was never a list, the customer sees only its own products, with the price to follow; NOTHING: others have a list, this customer none and no agreed price. */
+      offer: z.enum(['LISTED', 'OWN', 'NOTHING']),
       orders: z.array(
         output({
           orderId: id(),

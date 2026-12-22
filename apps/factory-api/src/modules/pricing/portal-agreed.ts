@@ -4,7 +4,7 @@ import { finalAtOf, undoSecondsOf } from '@nexus/factory-domain/approvals-out/ho
 import { PORTAL_COLLEAGUES_MANAGE } from '@nexus/factory-domain/auth/partners/permissions'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
-import { businessDate } from '@nexus/factory-domain/core/time'
+import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { markMoney } from '@nexus/factory-domain/money/marked'
 import { AGREED_WORDS, isAgreedYear, nextStepFrom, portalAgreedSheet, priceText, wishProblem, yearOf, type AgreedWordKey } from '@nexus/factory-domain/pricing/agreed'
 import type { AgreedRef, AgreedSheetView, AskBackBody, AskBody, AskRowBody, AskStepBody, PortalAgreedQuery, PortalAgreedView, YesBody, YesUndoBody } from '@nexus/factory-domain/pricing/contracts'
@@ -19,6 +19,7 @@ import { asksOf } from '../../platform/list-filters/where' // N33
 import { asPerson } from '../../platform/portal/tasks/as-person'
 import { appClock, commandOn } from '../../platform/portal/tasks/clock'
 import { partnerLocaleOf } from '@nexus/factory-domain/threads/partner/rules'
+import { namedByCustomer } from '../sales/portal-ordering/catalogue'
 import { portalReader, type PortalReader } from '../sales/portal-orders/access'
 import { ensureSteps, isChoiceOf, readSheet, refKey, rowRefsOf, sheetPartiesOf, sheetYearsOf, stepsOf, type SheetParty } from './sheet'
 
@@ -63,6 +64,7 @@ interface PortalScope {
   readonly party: SheetParty
   readonly companyId: string
   readonly locale: 'it' | 'en'
+  readonly today: BusinessDate
 }
 
 const words = (key: AgreedWordKey, locale: 'it' | 'en'): string => AGREED_WORDS[key][locale]
@@ -75,7 +77,7 @@ async function portalScope(app: FastifyInstance, request: FastifyRequest): Promi
   const partyId = reader.session.partyId
   const [party] = await reader.inTenant((client) => sheetPartiesOf(client, [partyId]))
   if (!party) throw new NotFoundError('Not found.')
-  return { reader, party, companyId: reader.session.company.id, locale }
+  return { reader, party, companyId: reader.session.company.id, locale, today: businessDate(appClock(app).now()) }
 }
 
 /** May this person say Yes and ask (portal.salesOrders.ask over its company and party, with the price grain checked above). */
@@ -91,9 +93,15 @@ function assertYear(year: number): void {
   if (!isAgreedYear(year)) throw new ValidationError('A year from 2000 to 2999.', [{ path: 'body/year', message: 'A year from 2000 to 2999.' }])
 }
 
+/** The products this customer may name, today: what it is offered, and its own label's. */
+const namedBy = (scope: PortalScope, client: Parameters<typeof namedByCustomer>[0]) => namedByCustomer(client, { companyId: scope.companyId, partyId: scope.party.id, day: scope.today })
+
 const sheetOf = (scope: PortalScope, year: number): Promise<AgreedSheetView> =>
   scope.reader.inTenant(async (client) => {
-    const sheet = await readSheet(client, { party: scope.party, year, companyId: scope.companyId })
+    const whole = await readSheet(client, { party: scope.party, year, companyId: scope.companyId })
+    // The office picks from every product without a label; the customer only from what it may name.
+    const named = await namedBy(scope, client)
+    const sheet = { ...whole, choices: whole.choices.filter((choice) => named.has(choice.styleId)) }
     // Only the customer reads that a yes waits.
     const held = new Set((await client.agreedPrice.findMany({ where: { partyId: scope.party.id, year, yesHeldUntil: { not: null } }, select: { id: true } })).map((row) => row.id))
     const waits = sheet.rows.reduce((sum, row) => sum + row.cells.filter((cell) => cell.priceId !== null && held.has(cell.priceId)).length, 0)
@@ -276,7 +284,7 @@ export async function takeAskBack(app: FastifyInstance, request: FastifyRequest,
 /** The ref checked for an ask: a leather named, and a product + leather this customer may ask a price for (tenant scope read). */
 async function assertAskable(scope: PortalScope, ref: AgreedRef, path: string): Promise<string> {
   if (ref.materialValueId === null) throw new ValidationError(words('material', scope.locale), [{ path: `${path}/materialValueId`, message: words('material', scope.locale) }])
-  const ok = await scope.reader.inTenant((client) => isChoiceOf(client, scope.party, scope.companyId, ref))
+  const ok = await scope.reader.inTenant(async (client) => (await isChoiceOf(client, scope.party, scope.companyId, ref)) && (await namedBy(scope, client)).has(ref.styleId))
   if (!ok) throw new ValidationError(words('notAChoicePortal', scope.locale), [{ path, message: words('notAChoicePortal', scope.locale) }])
   return ref.materialValueId
 }
