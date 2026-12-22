@@ -26,6 +26,8 @@ export function keepTyped(name: string, typed: LinesEntry): void {
   TYPED.set(name, typed)
   for (const old of [...TYPED.keys()].slice(0, Math.max(0, TYPED.size - TYPED_KEPT))) TYPED.delete(old)
 }
+/** Two names of one order: `<order>:<version>`. */
+export const sameOrder = (one: string, other: string): boolean => one.split(':')[0] === other.split(':')[0]
 export const typedFor = (name: string): LinesEntry | undefined => TYPED.get(name)
 
 /**
@@ -105,8 +107,14 @@ export function useConfirmLines(input: { readonly api: ApiClient; readonly compa
     }),
     [line, read],
   )
+  // What was picked belongs to its order: the page may go on to another one with this window's state still here, and then it starts empty.
+  const of = useRef(keepAs)
   useEffect(() => {
-    if (keepAs !== null && typed !== NOTHING_TYPED) keepTyped(keepAs, typed)
+    if (keepAs === null) return
+    const before = of.current
+    of.current = keepAs
+    if (before !== null && !sameOrder(before, keepAs)) return setTyped((now) => (now === typed ? NOTHING_TYPED : now))
+    if (typed !== NOTHING_TYPED) keepTyped(keepAs, typed)
   }, [keepAs, typed])
   const start = useCallback(() => setTyped((keepAs === null ? undefined : typedFor(keepAs)) ?? NOTHING_TYPED), [keepAs])
   const open = useCallback((lineIds: readonly string[]) => lineIds.forEach((id) => (latest.current.lines[id] ? line(id, (entry) => ({ ...entry, open: true })) : undefined)), [line])

@@ -256,8 +256,11 @@
       "nobody": "The order goes on until then."
     },
     "newAddress": {
-      "title": "The customer added a new delivery address",
-      "words": "Read it: with the order you say yes to it."
+      "title": "New delivery address",
+      "words_one": "This button says yes to this address too.",
+      "words_other": "This button says yes to these addresses too.",
+      "readFirst_one": "Nothing was sent yet. Read this address, then press again: the button says yes to it too.",
+      "readFirst_other": "Nothing was sent yet. Read these addresses, then press again: the button says yes to them too."
     }
   },
   "cr": {

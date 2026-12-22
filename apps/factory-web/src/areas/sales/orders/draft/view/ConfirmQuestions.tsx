@@ -68,8 +68,7 @@ export function ConfirmQuestions({ model, actions }: { readonly model: Questions
   const priceLater = look?.notes.find((note) => note.code === 'PRICE_LATER') ?? null
   const who = priceLater ? whoSaid(priceLater.who, f) : null
   const yesLater = look?.notes.find((note) => note.code === 'YES_WHEN_PRICED') ?? null
-  const waits = (look?.notes ?? []).filter((note) => note.code !== 'PRICE_LATER' && note.code !== 'YES_WHEN_PRICED' && note.code !== 'NEW_ADDRESS')
-  const newAddresses = (look?.notes ?? []).flatMap((note) => (note.code === 'NEW_ADDRESS' && note.words ? [note.words] : []))
+  const waits = (look?.notes ?? []).filter((note) => note.code !== 'PRICE_LATER' && note.code !== 'YES_WHEN_PRICED')
   const stillOpen = model.stillOpen ?? []
   const known = saidOnly(look)
   return (
@@ -118,13 +117,7 @@ export function ConfirmQuestions({ model, actions }: { readonly model: Questions
       ) : null}
       {look === null && asked === 0 ? <Skeleton height={56} /> : null}
       {look?.unread ? <Banner className="fw-stop" tone="warning" title={f('cf.notChecked.title')}>{f('cf.notChecked.words')}</Banner> : null}
-      {/* The yes to the order is the yes to an address the customer added for it: it is read here, before the press. */}
-      {newAddresses.map((words) => (
-        <Banner key={words} className="fw-cf-note" tone="warning" title={f('cf.newAddress.title')}>
-          <b>{words}</b> {f('cf.newAddress.words')}
-        </Banner>
-      ))}
-      {look !== null && !look.unread && asked === 0 && look.held === null && newAddresses.length === 0 ? <Banner className="fw-stop" tone="success" title={f('cf.clear')}>{f(priceLater ? 'cf.clearNoPrice' : 'cf.clearWords')}</Banner> : null}
+      {look !== null && !look.unread && asked === 0 && look.held === null && look.newAddresses.length === 0 ? <Banner className="fw-stop" tone="success" title={f('cf.clear')}>{f(priceLater ? 'cf.clearNoPrice' : 'cf.clearWords')}</Banner> : null}
       {waits.map((wait) => {
         const names = whoSaid(wait.who, f)
         return (

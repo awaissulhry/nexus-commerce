@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { CHECK_ISSUE, OVERRIDE_ISSUE, tickPasses } from '@nexus/factory-domain/core/overrides'
+import { addressesNow, addressOfIssue, type AddressShown } from '@nexus/factory-domain/parties/address-approval'
 import type { SizePick } from '@nexus/factory-domain/sales/other-products/planned-sizes'
 import type { ApiClient } from '../../../../lib/api/client'
 import { isApiError, issuePath } from '../../../../lib/api/errors'
@@ -14,6 +15,7 @@ import { confirmWhyOf, type LineWhy, type SentLines } from '../confirm-row/why'
 import { readOtherRows, type ConfirmAnswer, type ConfirmBody, type OtherRows } from './api'
 import { confirmBodyOf, confirmHeldOf, linesAskedOf, promiseProblemOf, promiseStartOf } from './confirm-model'
 import { lookAtConfirm, type Ahead, type ConfirmLook, type Question, type SizeAsked } from './look-api'
+import { addressesNamed, unreadAddressesOf } from './new-addresses'
 import { answersBody, NO_ANSWERS, openCount, questionsShown, sizeKey, sizesShown, withLate, type ConfirmAnswers, type Pick as SizePicked } from './questions'
 
 /** A Confirm as it went: its body, and which line stands at each place of it (a refusal names the place). */
@@ -41,6 +43,10 @@ export interface ConfirmState {
   /** Every size question asked so far: an answered one stays with its pick. */
   sizes: readonly SizeAsked[]
   answers: ConfirmAnswers
+  /** The new delivery addresses as they stand above the button: the press names these, and no other. */
+  addresses: readonly AddressShown[]
+  /** A press was refused for an address nobody had read, or one that changed since: the window says to read it first. */
+  readAddress?: boolean
 }
 
 /** The lines the window asks (confirm-row); `ready` false: what the server says of them is being read. */
@@ -70,8 +76,8 @@ const NO_ASKS: readonly LineAsk[] = []
 const LOOK_AFTER_MS = 250
 /** A look that could not be read never stops the press: the server asks then, and its questions come into this same window. */
 /** The look did not come: the window says so, and never that all is clear. The press still asks what is missing. */
-const NOT_CHECKED: ConfirmLook = Object.freeze({ usualDay: null, sizes: [], questions: [], notes: [], held: null, ahead: [], unread: true }) as ConfirmLook
-const NOTHING_SEEN: ConfirmLook = Object.freeze({ usualDay: null, sizes: [], questions: [], notes: [], held: null, ahead: [] }) as ConfirmLook
+const NOT_CHECKED: ConfirmLook = Object.freeze({ usualDay: null, sizes: [], questions: [], notes: [], newAddresses: [], held: null, ahead: [], unread: true }) as ConfirmLook
+const NOTHING_SEEN: ConfirmLook = Object.freeze({ usualDay: null, sizes: [], questions: [], notes: [], newAddresses: [], held: null, ahead: [] }) as ConfirmLook
 
 /**
  * owb-of5 step 4 — the ONE Confirm window's state and its send: the draft page, the orders sheet, Incoming and Today open the same window
@@ -123,7 +129,7 @@ export function useConfirmOrder(input: {
     const current = latest.current.record
     if (!current) return
     start()
-    setState({ promise: promiseStartOf(current.request.requestedDate, today), noDate: false, busy: false, failed: null, look: null, reading: true, sizes: [], answers: NO_ANSWERS })
+    setState({ promise: promiseStartOf(current.request.requestedDate, today), noDate: false, busy: false, failed: null, look: null, reading: true, sizes: [], answers: NO_ANSWERS, addresses: [] })
   }, [start, today])
 
   // ---- what stands in the way, all of it, from the first moment: also while a line still asks its product. Back from the page where one of them
@@ -169,7 +175,7 @@ export function useConfirmOrder(input: {
         (error: unknown) => {
           if (abort.signal.aborted) return
           if (isApiError(error) && error.kind === 'conflict') latest.current.onReread?.()
-          setState((now) => (now ? { ...now, look: NOT_CHECKED, reading: false } : now))
+          setState((now) => (now ? notChecked(now, fresh) : now))
         },
       )
     }, LOOK_AFTER_MS)
@@ -183,7 +189,7 @@ export function useConfirmOrder(input: {
   // owr-s2-ov2a: one send for the window's act and "As a quote".
   const run = useCallback((confirm: SentConfirm) => {
     const { send: door, onDone: done } = latest.current
-    setState((now) => (now ? { ...now, busy: true, failed: null, why: [] } : now))
+    setState((now) => (now ? { ...now, busy: true, failed: null, why: [], readAddress: false } : now))
     door(confirm.body).then(
       (answer) => {
         setState(null)
@@ -191,15 +197,18 @@ export function useConfirmOrder(input: {
       },
       (error: unknown) => {
         const late = lateQuestionsOf(error, confirm.body.override?.codes ?? [])
+        const unread = unreadAddressesOf(error)
         // gh-s1-quote (glitch hunt 12-07, D6): our own words per kind (the API's message is English, for logs); a conflict reads the
         // draft again, so the next Confirm sends its new version.
         const failed = late ? null : confirmProblemOf(error)
         if (failed === 'cf.changed') latest.current.onReread?.()
+        // The same body is not looked at twice by itself: a refusal looks again, so the next press goes with what is true now.
+        if (failed === 'cf.changed' || unread.length > 0) setBack((now) => now + 1)
         const { asks: asked, entries: typed, openLines } = latest.current
         const why = failed ? confirmWhyOf(error, confirm.sent, asked.map((ask) => ({ id: ask.id, seq: ask.seq, code: codeNowOf(ask, typed, latest.current.facts) }))) : []
         // A line that went as it is and was refused asks its product and colour after all.
         openLines(asked.filter((ask) => ask.mayChange && why.some((entry) => entry.lineId === ask.id)).map((ask) => ask.id))
-        setState((then) => (then ? { ...then, busy: false, look: withLate(then.look ?? NOTHING_SEEN, late ?? []), failed, why } : then))
+        setState((then) => (then ? afterRefusal(then, { late: late ?? [], unread, failed, why }) : then))
       },
     )
   }, [])
@@ -215,7 +224,7 @@ export function useConfirmOrder(input: {
       if (now.look === null || now.reading || now.look.held !== null || openCount(now.sizes, questionsShown(now.look, now.answers, now.sizes), now.answers) > 0) return
       const { body, sent } = confirmBodyOf(asked, typed, known, current.seesPrices)
       const answers = answersBody(now.look, now.sizes, now.answers)
-      run({ body: { ...body, as, ...(as === 'QUOTE' ? { ...(answers.sizePicks ? { sizePicks: answers.sizePicks } : {}) } : answers), promiseDate: now.noDate ? null : now.promise.trim() }, sent })
+      run({ body: { ...body, ...addressesNamed(now.addresses), as, ...(as === 'QUOTE' ? { ...(answers.sizePicks ? { sizePicks: answers.sizePicks } : {}) } : answers), promiseDate: now.noDate ? null : now.promise.trim() }, sent })
     },
     [today, run],
   )
@@ -249,13 +258,24 @@ export function seen(now: ConfirmState, look: ConfirmLook, sent: readonly SizePi
   const refused = new Set(look.sizes.map(sizeKey).filter((key) => sent.some((pick) => sizeKey(pick) === key)))
   const picks = Object.fromEntries(Object.entries(now.answers.picks).filter(([key]) => !refused.has(key)))
   const promise = now.touched || now.noDate ? now.promise : (look.usualDay?.day ?? promiseStartOf(requested, today))
-  return { ...now, look, reading: false, sizes: sizesShown(now.sizes, look), answers: { ...now.answers, picks }, promise }
+  return { ...now, look, reading: false, sizes: sizesShown(now.sizes, look), answers: { ...now.answers, picks }, promise, addresses: look.newAddresses }
 }
+
+/** The window after a refusal: its questions beside the others, and an address nobody had read, or that changed since, above the button. */
+export function afterRefusal(then: ConfirmState, refusal: { readonly late: readonly Question[]; readonly unread: readonly AddressShown[]; readonly failed: string | null; readonly why: readonly LineWhy[] }): ConfirmState {
+  return { ...then, busy: false, look: withLate(then.look ?? NOTHING_SEEN, refusal.late), failed: refusal.failed, why: refusal.why, addresses: addressesNow(then.addresses, refusal.unread), readAddress: refusal.unread.length > 0 }
+}
+/**
+ * A look that did not come: the window says so. What stands above the button stays: the press names it, and the server asks the rest. What a
+ * refusal of this very body asked stays too (`fresh`: another body, its questions are not these).
+ */
+export const notChecked = (now: ConfirmState, fresh: boolean): ConfirmState => ({ ...now, look: { ...NOT_CHECKED, questions: fresh ? [] : (now.look?.questions ?? []) }, reading: false })
 
 /** The questions of a refusal that came only with the press; null: another refusal (or one that was answered and still refused). */
 export function lateQuestionsOf(error: unknown, passed: readonly string[]): Question[] | null {
   if (!isApiError(error) || error.status !== 409 || error.issues.length === 0) return null
-  const questions = error.issues.map((issue): Question | null => {
+  const rest = error.issues.filter((issue) => addressOfIssue({ path: issuePath(issue), message: issue.message }) === null) // an address stands above the button
+  const questions = rest.map((issue): Question | null => {
     const path = issuePath(issue)
     const [kind, code] = [path.slice(0, path.indexOf('/') + 1), path.slice(path.indexOf('/') + 1)]
     if (code === '' || passed.includes(code) || (kind !== OVERRIDE_ISSUE && kind !== CHECK_ISSUE)) return null

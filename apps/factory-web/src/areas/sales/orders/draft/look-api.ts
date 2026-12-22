@@ -12,7 +12,9 @@ const lookSchema = z.object({
   usualDay: z.object({ day: z.string(), days: z.number().int(), orders: z.number().int(), of: z.enum(['CUSTOMER', 'FACTORY']) }).nullable(),
   sizes: z.array(z.object({ lineId: z.string(), seq: z.number().int(), words: z.string(), sizes: z.array(z.string()) })),
   questions: z.array(z.object({ code: z.string(), words: z.string(), answer: z.enum(['TICK', 'WORDS', 'STOP']) })),
-  notes: z.array(z.object({ code: z.enum(['PRICE_LATER', 'YES_WHEN_PRICED', 'WAITS_CREDIT', 'WAITS_YES', 'WAITS_MEASURES', 'NEW_ADDRESS']), who: z.array(z.string()), words: z.string().optional() })),
+  notes: z.array(z.object({ code: z.enum(['PRICE_LATER', 'YES_WHEN_PRICED', 'WAITS_CREDIT', 'WAITS_YES', 'WAITS_MEASURES']), who: z.array(z.string()) })),
+  /** The delivery addresses the customer added that the yes to the order is the yes to, each at the version it is read. */
+  newAddresses: z.array(z.object({ id: z.string(), version: z.number().int(), words: z.string() })).default([]),
   held: z.string().nullable(),
   /** Every stop at once, and what would stop the Print later, each with the record where it is solved. */
   ahead: z.array(z.object({ code: z.enum(['HELD', 'INVOICE_ADDRESS', 'OTHER', 'CERTIFICATE']), stops: z.enum(['CONFIRM', 'PRINT']), words: z.string(), on: z.object({ type: z.enum(['Party', 'Style']), id: z.string(), label: z.string() }).nullable() })),

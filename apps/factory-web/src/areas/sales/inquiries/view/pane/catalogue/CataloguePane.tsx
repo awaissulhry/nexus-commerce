@@ -6,7 +6,8 @@ import { Banner, Field, KeyValue, Menu, SummaryTable } from '@nexus/ui/component
 import { Button, Input, Pill, Skeleton, Tag } from '@nexus/ui/primitives'
 import { DateField, Modal, Textarea } from '../../../../../../lib/i18n/ds-parts'
 import type { CatalogueRecord, IncomingRow } from '../../../api'
-import { acceptHeld, catalogueHeld, catalogueMain, catalogueOutcome, lineSizes, refuseHeld, REFUSE_MAX, type CatalogueActions, type CatalogueAction, type CatalogueModel } from '../../../catalogue-model'
+import { NewAddresses } from '../../../../orders/draft/view/NewAddresses'
+import { acceptHeld, addressesToRead, catalogueHeld, catalogueMain, catalogueOutcome, lineSizes, refuseHeld, REFUSE_MAX, type CatalogueActions, type CatalogueAction, type CatalogueModel } from '../../../catalogue-model'
 // ---- F-CP-157: the accept window's line map ----
 import { Lock, Plus, Trash2 } from 'lucide-react'
 import { Select } from '@nexus/ui/primitives'
@@ -335,6 +336,7 @@ export function CatalogueDialogs({ model, actions, record }: { model: CatalogueM
     )
   }
   const order = dialog.draft.as === 'ORDER'
+  const addresses = addressesToRead(record, dialog)
   const heldPhrase: Phrase | null = dialog.busy ? { key: 'common.working' } : acceptHeld(record, dialog.draft, model.can, model.offline)
   return (
     <Modal
@@ -345,6 +347,7 @@ export function CatalogueDialogs({ model, actions, record }: { model: CatalogueM
       subtitle={record.request.party.name}
       footer={
         <span className="fw-inq-buttons">
+          {addresses.length > 0 ? <NewAddresses addresses={addresses} asked={(dialog.unread ?? []).length > 0} /> : null}
           <Button variant="secondary" onClick={close}>
             {t('common.cancel')}
           </Button>

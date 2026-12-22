@@ -22,6 +22,7 @@ import './office-draft.css'
 import type { Ahead } from '../look-api'
 import { AheadList } from './AheadList'
 import { ConfirmDays, ConfirmQuestions } from './ConfirmQuestions'
+import { NewAddresses } from './NewAddresses'
 
 export interface ConfirmWindowModel {
   readonly record: DraftRecord
@@ -89,6 +90,7 @@ export function ConfirmOrderWindowView({ model, actions }: { model: ConfirmWindo
       onClose={() => actions?.onClose?.()}
       title={<ConfirmHead recordId={record.request.id} read={model.picture?.read ?? null} subtitle={[requestTitleOf(record.request, { draft: f('owr.band.draft') }), model.customer || null, f('lm.confirm.pieces', { count: record.request.summary.pieces })].filter(Boolean).join(' · ')} />}
       closeHeld={confirm.busy ? t('save.saving') : null}
+      above={confirm.addresses.length > 0 ? <NewAddresses addresses={confirm.addresses} asked={confirm.readAddress === true} /> : undefined}
       more={<span className="fw-cf-back">{f('cf.backLater')}</span>}
       act={{ words: f('lm.confirm.act'), icon: <Check aria-hidden />, held: actHeld, onAct: () => actions?.onSend?.() }}
       beside={

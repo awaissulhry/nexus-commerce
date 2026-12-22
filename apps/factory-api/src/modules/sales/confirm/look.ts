@@ -2,6 +2,7 @@ import { tickPasses, type CheckResult } from '@nexus/factory-domain/core/overrid
 import { DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import type { SizeQuestion } from '@nexus/factory-domain/sales/other-products/planned-sizes'
 import { SIZE_NOT_NAMED } from '@nexus/factory-domain/sales/other-products/size-not-named'
+import type { AddressShown } from '@nexus/factory-domain/parties/address-approval'
 import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
 import { command, StaleVersionError, type CommandCaller } from '../../../core/command'
 import type { OfficeContext } from '../../../core/context'
@@ -24,7 +25,7 @@ class LookAnswer extends Error {
     readonly held: string | null,
     readonly ahead: readonly Ahead[] = [],
     readonly waits: readonly WillWait[] = [],
-    readonly newAddresses: readonly string[] = [],
+    readonly newAddresses: readonly AddressShown[] = [],
   ) {
     super('A look at the Confirm, rolled back.')
   }
@@ -61,8 +62,8 @@ export async function lookAtConfirm(caller: CommandCaller, requestId: string, bo
         ...(priceLater ? [{ code: 'PRICE_LATER' as const, who: (await officePeopleWho(client, context.tenantId, setsPrices(scope), now)).slice(0, NAMES_MAX).map((person) => person.name) }] : []),
         ...(later ? [later] : []),
         ...met.waits.map((wait) => ({ ...wait, who: [...wait.who] })),
-        ...met.newAddresses.map((words) => ({ code: 'NEW_ADDRESS' as const, who: [], words })),
       ],
+      newAddresses: met.newAddresses.map((address) => ({ ...address })),
       held: met.held,
       ahead: [...met.ahead],
     }

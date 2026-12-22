@@ -67,7 +67,7 @@ describe('PR-3 (B8): the window opens without a red date; a press or a typed day
   })
   it('the hook: opening touches nothing; a press and a typed day touch the field; the send still waits while the day is refused', () => {
     const hook = read('./use-confirm-order.ts')
-    expect(hook).toContain("setState({ promise: promiseStartOf(current.request.requestedDate, today), noDate: false, busy: false, failed: null, look: null, reading: true, sizes: [], answers: NO_ANSWERS })")
+    expect(hook).toContain("setState({ promise: promiseStartOf(current.request.requestedDate, today), noDate: false, busy: false, failed: null, look: null, reading: true, sizes: [], answers: NO_ANSWERS, addresses: [] })")
     const press = hook.indexOf('if (!now.touched) setState((then) => (then ? { ...then, touched: true } : then))')
     expect(press).toBeGreaterThan(0)
     expect(press).toBeLessThan(hook.indexOf('if (promiseProblemOf(now.promise, today, now.noDate) || confirmHeldOf(asked, typed, known)) return'))

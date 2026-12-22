@@ -1,0 +1,6 @@
+/* The new delivery addresses above a window's button (view/NewAddresses.tsx). Layout and DS tokens only. */
+.fw-new-address { display: flex; flex-direction: column; gap: var(--nds-space-4); min-width: 0; font-size: var(--nds-font-size-sm); color: var(--nds-text); }
+.fw-new-address > p { display: flex; align-items: flex-start; gap: var(--nds-space-6); margin: 0; min-width: 0; }
+.fw-new-address > p > span { min-width: 0; overflow-wrap: anywhere; }
+.fw-new-address > p > svg { flex: none; margin-top: 2px; }
+.fw-new-address > .fw-new-address-yes { color: var(--nds-text-2); }

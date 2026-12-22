@@ -256,8 +256,11 @@
       "nobody": "Fino ad allora l’ordine va avanti."
     },
     "newAddress": {
-      "title": "Il cliente ha aggiunto un nuovo indirizzo di consegna",
-      "words": "Leggilo: con l’ordine dici sì anche all’indirizzo."
+      "title": "Nuovo indirizzo di consegna",
+      "words_one": "Con questo pulsante dici sì anche a questo indirizzo.",
+      "words_other": "Con questo pulsante dici sì anche a questi indirizzi.",
+      "readFirst_one": "Non è ancora partito niente. Leggi questo indirizzo, poi premi di nuovo: il pulsante dice sì anche a lui.",
+      "readFirst_other": "Non è ancora partito niente. Leggi questi indirizzi, poi premi di nuovo: il pulsante dice sì anche a loro."
     }
   },
   "cr": {

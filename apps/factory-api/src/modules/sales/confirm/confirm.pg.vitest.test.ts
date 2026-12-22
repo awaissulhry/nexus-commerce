@@ -251,7 +251,7 @@ describe('an address the customer added for this order', () => {
     const draft = await draftWith(jackets([{ size: '50', quantity: 1 }]))
     const address = async (city: string): Promise<string> => {
       const id = newId()
-      await force(`INSERT INTO "PartyAddress" (id, "tenantId", "partyId", kinds, name, line1, "postalCode", city, country, status, "approvalStatus", "requestedAt", "requestedByUserId", "updatedAt") VALUES ($1, $2, $3, '{SHIP_TO}', 'Made-up team', 'Made-up road 7', '12345', $4, 'IT', 'ACTIVE', 'WAITING', now(), $5, now())`, [id, A.tenant, A.customer, city, newId()])
+      await force(`INSERT INTO "PartyAddress" (id, "tenantId", "partyId", kinds, "contactName", name, line1, "postalCode", city, country, status, "approvalStatus", "requestedAt", "requestedByUserId", "updatedAt") VALUES ($1, $2, $3, '{SHIP_TO}', 'Made-up doorkeeper', 'Made-up team', 'Made-up road 7', '12345', $4, 'IT', 'ACTIVE', 'WAITING', now(), $5, now())`, [id, A.tenant, A.customer, city, newId()])
       return id
     }
     const [whole, line] = [await address('Made-up Town'), await address('Made-up Harbour')]
@@ -261,12 +261,32 @@ describe('an address the customer added for this order', () => {
     const look = await ok('sales', 'POST', `${requestUrl(draft.id)}/confirm/look`, { version: draft.version, as: 'ORDER' })
     expect(look.held, JSON.stringify(look)).toBeNull()
     expect(look.ahead.filter((stop: Json) => stop.stops === 'CONFIRM')).toEqual([])
-    const said = (look.notes as Json[]).filter((note) => note.code === 'NEW_ADDRESS').map((note) => note.words as string)
-    expect(said.join(' ')).toContain('Made-up road 7')
-    expect(said).toHaveLength(2)
+    const shown = look.newAddresses as { id: string; version: number; words: string }[]
+    expect(shown.map((address) => address.id)).toEqual([whole, line])
+    expect(shown[0]!.words).toContain('Made-up road 7')
+    expect(shown[0]!.words).toContain('Made-up doorkeeper')
     // A look writes nothing: they still wait.
     expect(await states()).toEqual(['WAITING', 'WAITING'])
-    await ok('sales', 'POST', `${requestUrl(draft.id)}/confirm`, { version: draft.version, as: 'ORDER', promiseDate: '2099-03-01', ...answersOf(look) })
+    const confirm = (read?: readonly { id: string; version: number }[]) =>
+      call('sales', 'POST', `${requestUrl(draft.id)}/confirm`, { version: draft.version, as: 'ORDER', promiseDate: '2099-03-01', ...answersOf(look), ...(read ? { addressesRead: read.map(({ id, version }) => ({ id, version })) } : { addressesRead: undefined }) })
+    const asks = (answer: { statusCode: number; json: () => Json }) => {
+      const { error } = answer.json()
+      expect(answer.statusCode, JSON.stringify(error)).toBe(409)
+      return (error.issues as { path: string; message: string }[]).filter((issue) => issue.path.startsWith('address/'))
+    }
+    // The look did not come and the press names no address: nothing is approved unread, both are said with their words.
+    expect(asks(await confirm()).map((issue) => issue.path)).toEqual([`address/${whole}/${shown[0]!.version}`, `address/${line}/${shown[1]!.version}`])
+    // One of the two only: the other is asked.
+    expect(asks(await confirm([shown[0]!])).map((issue) => issue.path)).toEqual([`address/${line}/${shown[1]!.version}`])
+    expect(await states()).toEqual(['WAITING', 'WAITING'])
+    // A colleague corrects the card while the window is open: the new words are asked before they are used.
+    await force(`UPDATE "PartyAddress" SET line1 = 'Made-up road 9', version = version + 1 WHERE id = $1`, [whole])
+    const [changed, ...none] = asks(await confirm(shown))
+    expect(none).toEqual([])
+    expect(changed).toMatchObject({ path: `address/${whole}/${shown[0]!.version + 1}`, message: expect.stringContaining('Made-up road 9') })
+    expect(await states()).toEqual(['WAITING', 'WAITING'])
+    const done = await confirm([{ id: whole, version: shown[0]!.version + 1 }, shown[1]!])
+    expect(done.statusCode, JSON.stringify(done.json())).toBe(200)
     expect(await states()).toEqual(['APPROVED', 'APPROVED'])
   })
 })

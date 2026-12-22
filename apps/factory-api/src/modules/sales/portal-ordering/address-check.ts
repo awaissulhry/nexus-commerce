@@ -1,8 +1,8 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { ConflictError, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere } from '@nexus/factory-domain/core/permissions'
-import { checkProblem, refuseReasonProblem } from '@nexus/factory-domain/parties/address-approval'
+import { addressesUnread, addressInFull, addressIssue, checkProblem, refuseReasonProblem, type AddressRead, type AddressShown } from '@nexus/factory-domain/parties/address-approval'
 import { ORDERS_MANAGE, ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
 import { COMMAND_SETTINGS, runCommand, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
@@ -21,9 +21,10 @@ import { officeContextOf } from '../orders/access'
  *   POST /sales/delivery-addresses/:addressId/approve   APPROVED (when, by whom): orders and shipments may use it
  *   POST /sales/delivery-addresses/:addressId/refuse    REFUSED with the reason the customer reads; archived for good
  *
- * Accepting a customer's order request (./office.ts) or change request (../change-requests/office.ts) that names a WAITING
- * address approves it in the same command (`approveWaitingInCommand`): the office decides the request and the address
- * together. Each decision takes the party's lock (the portal's own address changes take it first too), compares the
+ * Accepting a customer's order request (./office.ts), a new line (../line-asks/office.ts) or a change request
+ * (../change-requests/office.ts) that names a WAITING address approves it in the same command: the office decides the
+ * request and the address together. The first two name each address they showed with its version (`approveReadAddresses`):
+ * one that was not read, or changed since, is asked and not approved. Each decision takes the party's lock (the portal's own address changes take it first too), compares the
  * address's version, writes an audit row on the address and on the party, and party.addresses_changed (the customer's
  * record, Home › Approvals) and delivery_address.checked (B-W2b-F15: the customer's person who asked hears the decision,
  * in their language, with the reason of a refusal). factory-db's guard holds the same rules for every login. The routes run
@@ -125,22 +126,42 @@ export async function approveWaitingInCommand(tools: CommandTools, addressId: st
   return true
 }
 
-/**
- * The delivery addresses the customer added that this order goes to (its own, and a line's), each approved in the caller's command: who confirms the
- * order reads them in the window, and the yes to the order is the yes to them. Answers them in words, the order's own first.
- */
-export async function approveAddressesOfRequest(tools: CommandTools, request: { readonly id: string; readonly partyId: string; readonly number: string | null; readonly shipToAddressId: string | null }): Promise<string[]> {
-  const lines = await tools.tx.portalOrderRequestLine.findMany({ where: { requestId: request.id, removedAt: null, shipToAddressId: { not: null } }, select: { shipToAddressId: true }, orderBy: { seq: 'asc' } })
-  const ids = [...new Set([request.shipToAddressId, ...lines.map((line) => line.shipToAddressId)].filter((id): id is string => id !== null))]
+const READ_COLUMNS = { id: true, version: true, name: true, line1: true, line2: true, postalCode: true, city: true, province: true, country: true, contactName: true, phone: true, deliveryNotes: true } as const satisfies Prisma.PartyAddressSelect
+
+/** Of these addresses of the customer, those that wait for our yes, in full and at their version now, in the order named. */
+export async function waitingAddresses(db: Pick<CommandTx, 'partyAddress'>, partyId: string, addressIds: readonly (string | null)[]): Promise<AddressShown[]> {
+  const ids = [...new Set(addressIds.filter((id): id is string => id !== null))]
   if (ids.length === 0) return []
-  const rows = await tools.tx.partyAddress.findMany({ where: { id: { in: ids }, partyId: request.partyId, approvalStatus: 'WAITING', status: 'ACTIVE' }, select: { id: true, name: true, line1: true, line2: true, postalCode: true, city: true, province: true, country: true } })
-  const said: string[] = []
-  for (const id of ids) {
-    const row = rows.find((entry) => entry.id === id)
-    if (!row || !(await approveWaitingInCommand(tools, id, { type: 'PortalOrderRequest', id: request.id, number: request.number }))) continue
-    said.push([row.name, row.line1, row.line2, [row.postalCode, row.city, row.province].filter(Boolean).join(' '), row.country].filter(Boolean).join(', '))
-  }
-  return said
+  const rows = await db.partyAddress.findMany({ where: { id: { in: ids }, partyId, approvalStatus: 'WAITING', status: 'ACTIVE' }, select: READ_COLUMNS })
+  return ids.flatMap((id) => rows.filter((row) => row.id === id).map((row) => ({ id: row.id, version: row.version, words: addressInFull(row) })))
+}
+
+/** The delivery addresses an order request goes to: its own first, then its lines'. */
+export async function addressIdsOfRequest(db: Pick<CommandTx, 'portalOrderRequestLine'>, request: { readonly id: string; readonly shipToAddressId: string | null }): Promise<(string | null)[]> {
+  const lines = await db.portalOrderRequestLine.findMany({ where: { requestId: request.id, removedAt: null, shipToAddressId: { not: null } }, select: { shipToAddressId: true }, orderBy: { seq: 'asc' } })
+  return [request.shipToAddressId, ...lines.map((line) => line.shipToAddressId)]
+}
+
+/** The refusal of a press that did not name an address that waits, as it is now: each with its words, so the window shows it and the next press is its yes. */
+export const addressUnreadError = (unread: readonly AddressShown[], others: readonly Issue[] = []): DomainError =>
+  new DomainError('conflict', 'A new delivery address goes with this: read it first, then say yes again.', [...others, ...unread.map(addressIssue)])
+
+/**
+ * The delivery addresses the customer added that these ids name, each approved in the caller's command: who says yes to the order (or to its new
+ * line) says yes to them, so the press names each one it showed with the version it was read at. Approved: every one that was read. Answered:
+ * those that were not, which hold the press (`addressUnreadError`), and all that waited. The party's lock is taken before the versions are read:
+ * a correction of the card is before it (then it is newer than what was read) or after the yes.
+ */
+export async function approveReadAddresses(
+  tools: CommandTools,
+  input: { readonly partyId: string; readonly addressIds: readonly (string | null)[]; /** 'LOOK': a look that is rolled back, it takes every one. */ readonly read: readonly AddressRead[] | null | undefined | 'LOOK'; readonly because: { readonly type: string; readonly id: string; readonly number: string | null } },
+): Promise<{ readonly waiting: readonly AddressShown[]; readonly unread: readonly AddressShown[] }> {
+  if ((await waitingAddresses(tools.tx, input.partyId, input.addressIds)).length === 0) return { waiting: [], unread: [] }
+  await lockParty(tools.tx, input.partyId)
+  const waiting = await waitingAddresses(tools.tx, input.partyId, input.addressIds)
+  const unread = input.read === 'LOOK' ? [] : addressesUnread(waiting, input.read)
+  for (const address of waiting) if (!unread.includes(address)) await approveWaitingInCommand(tools, address.id, input.because)
+  return { waiting, unread }
 }
 
 async function viewAfter(caller: CommandCaller, addressId: string) {
