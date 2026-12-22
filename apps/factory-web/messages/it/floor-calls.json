@@ -19,12 +19,18 @@
   },
   "act": {
     "coming": "Arrivo",
+    "here": "Sono qui",
     "solved": "Risolto",
+    "helped": "Sì, aiutata",
+    "notYet": "No, non ancora",
     "takeIt": "Lo prendo io",
     "answered": "Risposto"
   },
   "youCome": "Chi chiama legge: stai arrivando.",
   "youTook": "Chi chiede legge: lo hai preso tu.",
+  "notKnownYet": "Chi chiama non sa ancora che stai arrivando.",
+  "askHelped": "La persona è stata aiutata?",
+  "helpedMeans": "Dopo “Sì” non viene più nessuno.",
   "nobodyCame": "Non è ancora arrivato nessuno.",
   "failed": "Non è partito. Premi di nuovo.",
   "more_one": "Ancora {count} chiamata",

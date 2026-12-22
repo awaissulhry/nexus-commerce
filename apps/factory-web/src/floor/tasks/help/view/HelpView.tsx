@@ -25,6 +25,7 @@ import type { TaskProblem } from '../../shared/task-api'
 import { ProblemState, TaskLine, Ticks, type TickState } from '../../shared/view/TaskParts'
 import { HURT_TILE, type CallType, type HelpCall, type HelpStation } from '../api'
 import { askReasons, asksPlace, callTone, callWords, comingOf, DANGER_AFTER_MS, detailsHeld, followUpOf, isKnownRefusal, isOf, NOTE_MAX, progressOf, QUANTITY_BOUNDS, WARN_AFTER_MS, type AskDraft, type QueuedCall, type Who } from '../model'
+import { HelpedWindow } from '../../../calls/view/HelpedWindow'
 import { HeardLine } from '../../../calls/view/HeardLine'
 import '../help.css'
 import { useDataLanguage } from '../../../../lib/floor-words/data-words'
@@ -51,7 +52,7 @@ import { useDataLanguage } from '../../../../lib/floor-words/data-words'
 export type HelpStep =
   | { readonly kind: 'loading' }
   | { readonly kind: 'tiles' }
-  | { readonly kind: 'call'; readonly callId: string; readonly cancelling?: boolean; readonly done?: 'details' | 'ask' | 'place' | null; readonly placing?: 'busy' | 'failed' | null }
+  | { readonly kind: 'call'; readonly callId: string; readonly cancelling?: boolean; /** "It's solved" of a hurt person: asked if they are helped. */ readonly solving?: boolean; readonly done?: 'details' | 'ask' | 'place' | null; readonly placing?: 'busy' | 'failed' | null }
   | { readonly kind: 'queued'; readonly clientEventId: string; readonly typeId: string; readonly ticks: TickState; readonly refusal: Refusal | null }
   | { readonly kind: 'details'; readonly callId: string; readonly words: string; readonly ask?: AskDraft | null; readonly busy?: boolean; readonly problem?: TaskProblem | null }
   | { readonly kind: 'closed'; readonly clientEventId: string; readonly what: 'SOLVED' | 'CANCELLED'; readonly type: string; readonly ticks: TickState; readonly refusal: Refusal | null }
@@ -454,6 +455,7 @@ function CallCard({ call, step, asOf, online, departments, send, t, locale, time
           </FloorButton>
         ) : null}
       </div>
+      <HelpedWindow open={Boolean(step.solving)} onHelped={() => send({ type: 'solved' })} onNotYet={() => send({ type: 'keep' })} />
       <Modal open={Boolean(step.cancelling)} onClose={() => send({ type: 'keep' })} title={t('cancel.title')} size="sm" className="fw-floor-dialog">
         <div className="fw-floor-dialog-body">
           <p className="fw-floor-dialog-line">{coming ? t('cancel.coming', { name: name ?? '' }) : t('cancel.nobody')}</p>

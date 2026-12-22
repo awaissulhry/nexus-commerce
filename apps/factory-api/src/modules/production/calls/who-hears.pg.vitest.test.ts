@@ -419,7 +419,11 @@ describe('who is here decides who hears it', () => {
   it('"I am coming": it stays with who comes, leaves the others, and the caller reads who; solved it is gone', async () => {
     await onShift('red', 'line', 'green')
     const sent = await send('caller', SAFETY_CODE)
-    await ok('line', 'POST', `/production/calls/${sent.id}/on-the-way`, {})
+    // A double tap: both at one moment, then once more. The person comes once, and no tap is refused.
+    const said = await Promise.all([call('line', 'POST', `/production/calls/${sent.id}/on-the-way`, {}), call('line', 'POST', `/production/calls/${sent.id}/on-the-way`, {})])
+    for (const answer of [...said, await call('line', 'POST', `/production/calls/${sent.id}/on-the-way`, {})]) expect(answer.statusCode, answer.body).toBe(200)
+    expect(await admin(`SELECT count(*)::int AS n FROM "AuditLog" WHERE "recordId" = $1 AND action = 'production.comeToCall'`, [sent.id])).toEqual([{ n: 1 }])
+    expect((await call('green', 'POST', `/production/calls/${sent.id}/on-the-way`, {})).statusCode).toBe(409)
     expect(await screensOf(sent.id)).toEqual(['line'])
     expect((await ok('line', 'GET', '/production/calls/for-me')).calls[0]).toMatchObject({ mine: true, status: 'ON_THE_WAY' })
     expect((await ok('caller', 'GET', '/production/calls/station')).open.find((row: Json) => row.id === sent.id)).toMatchObject({ coming: { step: 'ON_THE_WAY', by: { name: 'Seed Line' } } })

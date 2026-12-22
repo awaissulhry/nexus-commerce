@@ -13,13 +13,73 @@ export interface SentAnswer {
 }
 export type SentAnswers = Readonly<Record<string, SentAnswer>>
 
-export type CallButton = { readonly step: AnswerStep; readonly word: 'coming' | 'solved' | 'takeIt' | 'answered' }
+/** What a button of a card says. */
+export type CardWord = 'coming' | 'here' | 'solved' | 'helped' | 'notYet' | 'takeIt' | 'answered'
+export interface CallButton {
+  readonly word: CardWord
+}
 
-/** What a card offers: "I am coming", then "Solved". A question of a basket: "I take it" and "Answered". */
-export function buttonsOf(call: Pick<CallForMe, 'group' | 'mine' | 'type'>, sent?: SentAnswer): readonly CallButton[] {
-  const comes = call.mine || sent?.step === 'ON_THE_WAY'
-  if (call.group === 'ASK') return comes || !askTakesIt(call.type.code) ? [{ step: 'SOLVED', word: 'answered' }] : [{ step: 'ON_THE_WAY', word: 'takeIt' }, { step: 'SOLVED', word: 'answered' }]
-  return [comes ? { step: 'SOLVED', word: 'solved' } : { step: 'ON_THE_WAY', word: 'coming' }]
+/** How far a person is with a call on this phone: on the place, or asked if the person who is hurt is helped. */
+export type CardStage = 'here' | 'asking'
+export interface CardState {
+  readonly stage: CardStage | null
+  /** An answer of this card is being kept on the phone. */
+  readonly saving: boolean
+  /** When its buttons were drawn, or pressed, last. */
+  readonly at: number
+}
+export type Cards = Readonly<Record<string, CardState>>
+
+/** Buttons that were drawn (or pressed) less than this ago take no press: the second tap of a finger was meant for what stood there before. */
+export const PRESS_PAUSE_MS = 1_000
+
+/**
+ * What a card offers. "I am coming", then "Solved"; a question of a basket: "I take it" and "Answered". For a person hurt "I am here" stands
+ * between them, and "Solved" asks once if the person is helped: the call of a hurt person is never closed by the next tap in the same
+ * place ("No, not yet" stands there).
+ */
+export function buttonsOf(call: Pick<CallForMe, 'group' | 'hurt' | 'mine' | 'type'>, sent: SentAnswer | undefined, stage: CardStage | null): readonly CallButton[] {
+  const comes = call.mine || (sent?.step === 'ON_THE_WAY' && sent.ticks !== 'refused')
+  if (call.group === 'ASK') return comes || !askTakesIt(call.type.code) ? [{ word: 'answered' }] : [{ word: 'takeIt' }, { word: 'answered' }]
+  if (!comes) return [{ word: 'coming' }]
+  if (!call.hurt || stage === 'here') return [{ word: 'solved' }]
+  return stage === 'asking' ? [{ word: 'notYet' }, { word: 'helped' }] : [{ word: 'here' }]
+}
+
+/**
+ * One press on a card: how the card stands after it, and what goes to the office (null: nothing). Null: no press. One answer of a call at a
+ * time; none on buttons that were drawn this moment; and none on a button that stands there no more (the screen draws a little later).
+ */
+export function pressCard(cards: Cards, call: Pick<CallForMe, 'id' | 'group' | 'hurt' | 'mine' | 'type'>, sent: SentAnswer | undefined, word: CardWord, now: number): { readonly cards: Cards; readonly send: AnswerStep | null } | null {
+  const card = cards[call.id]
+  if (card && (card.saving || now - card.at < PRESS_PAUSE_MS)) return null
+  if (!buttonsOf(call, sent, card?.stage ?? null).some((button) => button.word === word)) return null
+  const next = (stage: CardStage | null, send: AnswerStep | null) => ({ cards: { ...cards, [call.id]: { stage, saving: send !== null, at: now } }, send })
+  switch (word) {
+    case 'coming':
+    case 'takeIt':
+      return next(null, 'ON_THE_WAY')
+    case 'here':
+    case 'notYet':
+      return next('here', null)
+    case 'solved':
+      return call.hurt ? next('asking', null) : next(null, 'SOLVED')
+    case 'helped':
+    case 'answered':
+      return next(card?.stage ?? null, 'SOLVED')
+  }
+}
+
+/** The card's buttons stand on the screen since now: the pause counts from here, however late the answer came. */
+export const drawnCard = (cards: Cards, callId: string, now: number): Cards => ({ ...cards, [callId]: { stage: null, saving: false, ...cards[callId], at: now } })
+
+/** The answer of this card is kept on the phone, or could not be: the card takes a press again. */
+export const savedCard = (cards: Cards, callId: string): Cards => (cards[callId] ? { ...cards, [callId]: { ...cards[callId], saving: false } } : cards)
+
+/** Where a sent answer stands. "Somebody is on the way already" is no refusal when that somebody is this person: their first tap got there. */
+export function ticksOf(view: { readonly ticks: TickState; readonly refusal: { readonly code: string } | null } | null, step: AnswerStep, mine: boolean): TickState {
+  if (!view) return 'saved'
+  return view.ticks === 'refused' && step === 'ON_THE_WAY' && mine && view.refusal?.code === 'ALREADY_ON_THE_WAY' ? 'recorded' : view.ticks
 }
 
 /** The calls on the screen: one solved here goes at once (it comes back when the office did not take that). */

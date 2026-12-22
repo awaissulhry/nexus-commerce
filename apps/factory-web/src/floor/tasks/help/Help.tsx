@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { SAFETY_CODE } from '@nexus/factory-domain/production/calls/place'
 import { useConfirmFeedback } from '@nexus/ui/floor'
 import { useLiveChanges } from '../../../record-panels/live'
 import { newIdempotencyKey } from '../../../lib/api/client'
@@ -250,12 +251,14 @@ export function FloorHelp() {
       case 'home':
         return router.push('/floor')
       case 'solved':
+        // A person hurt: asked once if they are helped, before nobody comes any more.
+        if (shown.kind === 'call' && !shown.solving && callOf(shown.callId)?.type.code === SAFETY_CODE) return setStep({ ...shown, solving: true })
         return void close('SOLVED')
       case 'askCancel':
         if (shown.kind === 'call') setStep({ ...shown, cancelling: true })
         return
       case 'keep':
-        if (shown.kind === 'call') setStep({ ...shown, cancelling: false })
+        if (shown.kind === 'call') setStep({ ...shown, cancelling: false, solving: false })
         return
       case 'cancel':
         return void close('CANCELLED')
