@@ -112,6 +112,18 @@ function guardedTransaction(tx: Transaction, scope: Scope, scopeNow: () => Scope
   return guarded
 }
 
+/** pg's pool says it in words only. */
+const noPlaceInTime = (error: unknown): boolean => error instanceof Error && error.message === 'timeout exceeded when trying to connect'
+
+/** A transaction on a connection of this pool. */
+async function begin(from: Adapter, isolation?: Isolation): Promise<Transaction> {
+  try {
+    return await from.startTransaction(isolation)
+  } catch (error) {
+    throw noPlaceInTime(error) ? new TenantScopeError('no_connection', 'No database connection became free in time.') : error
+  }
+}
+
 /**
  * The pg adapter behind the scope: `callNow` (the scope, and which of the pools) is read once, as the call arrives, and holds for
  * that call's whole transaction. `pools`: the first is the usual one.
@@ -122,7 +134,7 @@ async function connectScoped(pools: readonly PrismaPg[], callNow: () => ScopedCa
 
   const startTransaction = async (isolation?: Isolation): Promise<Transaction> => {
     const call = callNow()
-    const tx = await inners[call.pool]!.startTransaction(isolation)
+    const tx = await begin(inners[call.pool]!, isolation)
     try {
       await enterScope(tx, call)
     } catch (error) {
@@ -141,7 +153,7 @@ async function connectScoped(pools: readonly PrismaPg[], callNow: () => ScopedCa
       if (checkStatement(query.sql) !== 'query') {
         throw new TenantScopeError('statement_refused', 'Statement refused by the tenant scope: transaction control outside a transaction.')
       }
-      const tx = await from.startTransaction()
+      const tx = await begin(from)
       let result: R
       try {
         await enterScope(tx, call)

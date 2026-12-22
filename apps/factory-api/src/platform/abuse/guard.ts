@@ -10,7 +10,9 @@ import { loadFactoryEnv } from '../../env'
 import type { AuthSecrets } from '../auth/sessions/secrets'
 import { officeAuthOf } from '../auth/sessions/office-auth'
 import { failoverStore, memoryAbuseStore, redisAbuseStore, type AbuseStore, type WindowCount } from './store'
-import { clientAddressOf } from '../../core/client-address'
+import { clientAddressOf, networkOf } from '../../core/client-address'
+
+export { networkOf }
 
 /**
  * The abuse guard of the public routes (B-W2b-159; PLT-066; plan A1 §3.10 "rate limits on every public route"; the
@@ -64,18 +66,6 @@ export interface AbuseGuardOptions {
   /** `<FACTORY_QUEUE_PREFIX>:<FACTORY_ENV>`: every key sits under `<prefix>:abuse:`. */
   readonly prefix: string
   readonly clock?: Clock
-}
-
-/** The network a request comes from: an IPv4 address whole, IPv6 by its /64 (one household or office). */
-export function networkOf(ip: string | undefined | null): string {
-  if (!ip) return 'unknown'
-  const clean = ip.replace(/^::ffff:/i, '').toLowerCase()
-  if (!clean.includes(':')) return clean
-  const [head, tail] = clean.split('::')
-  const front = head ? head.split(':') : []
-  const back = tail !== undefined && tail !== '' ? tail.split(':') : []
-  const full = [...front, ...Array<string>(Math.max(0, 8 - front.length - back.length)).fill('0'), ...back]
-  return `${full.slice(0, 4).map((group) => group.replace(/^0+(?=.)/, '') || '0').join(':')}::/64`
 }
 
 /** A key of its own for the guard, derived from the server's sign-in secrets (the cookie secret, through HKDF and HMAC). */

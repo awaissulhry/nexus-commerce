@@ -23,9 +23,13 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
   its `tx`. Where a read must happen inside, in another scope and under the transaction's locks (the floor may not see the rows itself), say
   `besideTransaction(() => …)`: it runs on the inner lane, 3 connections of their own whose work waits for nobody. It is right only when all three
   hold: a read, that the transaction's own role may not do, and that must see the state under its locks. The database refuses a write there and
-  ends a statement after 5 s; a transaction on the lane may open nothing further (refused everywhere, on a live server too).
-  Without it the call is refused (`inside_transaction`) while building and testing; on a live server it goes on the inner lane as well and is reported
-  with its place (`insideTransaction: 'report'`). `query_timeout` is refused for the pool; session advisory locks are refused by db-kit's guard.
+  ends a statement after 5 s; a transaction on the lane opens nothing further.
+  Without it, and for a third connection from the lane, the call is refused (`inside_transaction`) while building and testing; on a live server it goes
+  on the inner lane as well and is reported with its place (`insideTransaction: 'report'`). No place on the lane in time (`no_connection`) and a
+  statement past its limit are answered 503 "busy, try again" by the API. `query_timeout` is refused for the pool; session advisory locks
+  are refused by db-kit's guard.
+- The same tick: Prisma starts everything one client was asked in a tick together, in the context of whoever asked first. `ownContexts` runs each part in
+  the context of its own requests and joins nothing inside a transaction with anything outside it, so one request never decides for another.
 - The engine's life: when Prisma's query compiler panics, the engine is retired, not stopped: what runs on it goes on to its end, new
   calls get a new engine, and it is reported. `shared-fate.pg.vitest.test.ts` holds this, the lanes and the plan cache (4,000 plans, about 13 KB each).
 - A client is chosen by the role and the settings the walls read (tenant; site; party), never by the actor: the actor is

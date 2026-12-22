@@ -1,8 +1,10 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { randomUUID } from 'node:crypto'
 import pg from 'pg'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { seed, type CoreSeed } from '../seed/_core'
-import { openFactoryDatabase, scopedClients, type FactoryDatabase, type FactoryScope } from './client'
+import { openFactoryDatabase, scopedClients, type FactoryClient, type FactoryDatabase, type FactoryScope } from './client'
+import type { Prisma } from './generated/prisma/client'
 import { RUNTIME_LOGIN } from './roles'
 import { besideTransaction, type DatabaseProblem } from './shared-engine'
 import { migratedDatabase, type MigratedDatabase } from './testing/database'
@@ -163,6 +165,72 @@ describe('the connections all scopes share', () => {
     expect(problems.length).toBeGreaterThan(0)
     expect(problems.length).toBeLessThanOrEqual(3)
     expect(problems[0]).toMatchObject({ kind: 'inside_transaction', message: expect.stringContaining('second connection') as string, stack: expect.stringContaining('shared-fate') as string })
+  }, 30_000)
+
+  it('on a live server a third one is served as well, and reported: there a customer is never the one who finds the mistake', async () => {
+    const problems: DatabaseProblem[] = []
+    const innerLane = new pg.Pool({ connectionString: db.url(RUNTIME_LOGIN), max: 2 })
+    const few = new pg.Pool({ connectionString: db.url(RUNTIME_LOGIN), max: 2 })
+    const live = scopedClients(few, 8, { insideTransaction: 'report', report: (problem) => problems.push(problem), innerLane })
+    const third = (write: boolean) => (other: FactoryClient) =>
+      other.$transaction(async () => live.withScope(office(b), (own) => (write ? own.idempotencyReceipt.create({ data: receipt('third') }).then(() => 1) : own.tenant.count())))
+    const inside = (work: (other: FactoryClient) => Promise<number>, read: boolean): Promise<number | string> => {
+      const open = () => live.withScope(office(b), work)
+      return live.withScope(office(a), (client) => client.$transaction(async () => (read ? besideTransaction(open) : open()))).catch((error: Error) => String(error))
+    }
+    expect(await inside(third(false), true)).toBe(1)
+    expect(await inside(third(true), false)).toBe(1)
+    // What was named a read stays one, however deep.
+    expect(await inside(third(true), true)).toMatch(/read-only transaction/)
+    expect(problems.filter(({ message }) => message.startsWith('A third connection'))).not.toEqual([])
+    await live.close()
+    await Promise.all([few.end(), innerLane.end()])
+  }, 30_000)
+
+  it('what others ask of the same client in the same tick is theirs: it is neither refused nor sent to the lane, and may write', async () => {
+    const innerLane = new pg.Pool({ connectionString: db.url(RUNTIME_LOGIN), max: 2 })
+    const both = scopedClients(pool, 8, { innerLane })
+    const id = randomUUID()
+    const strangers: ((client: FactoryClient) => Promise<unknown>)[] = [
+      (client) => client.party.findUnique({ where: { id }, select: { id: true } }),
+      (client) => client.$transaction([client.idempotencyReceipt.create({ data: receipt('stranger'), select: { id: true } })]),
+    ]
+    const insiders: ((tx: Prisma.TransactionClient) => Promise<unknown>)[] = [
+      (tx) => tx.party.findUnique({ where: { id }, select: { legalName: true } }),
+      () => besideTransaction(() => both.withScope(office(a), (other) => other.party.findUnique({ where: { id }, select: { code: true } }))),
+    ]
+    for (const insider of insiders) {
+      for (const stranger of strangers) {
+        const connections = innerLane.totalCount
+        let now!: () => void
+        const tick = new Promise<void>((resolve) => (now = resolve))
+        const outside = both.withScope(office(a), async (client) => (await tick, stranger(client)))
+        const inside = both.withScope(office(a), (client) =>
+          client.$transaction(async (tx) => {
+            await tx.tenant.count()
+            now()
+            return insider(tx)
+          }),
+        )
+        expect(await Promise.all([inside.then(() => 'read'), outside.then(() => 'done', (error: Error) => String(error))])).toEqual(['read', 'done'])
+        if (insider === insiders[0]) expect(innerLane.totalCount).toBe(connections)
+      }
+    }
+    // The other way round: the same question from outside comes first, and the read beside the transaction still goes on the lane by itself.
+    const elsewhere = AsyncLocalStorage.snapshot()
+    let onTheLane = 0
+    innerLane.on('acquire', () => onTheLane++)
+    const question = (client: FactoryClient) => client.party.findUnique({ where: { id }, select: { kind: true } })
+    await both.withScope(office(a), (client) =>
+      client.$transaction(async () => {
+        const theirs = elsewhere(() => question(client).then(() => undefined))
+        await besideTransaction(() => both.withScope(office(a), question))
+        await theirs
+      }),
+    )
+    expect(onTheLane).toBe(1)
+    await both.close()
+    await innerLane.end()
   }, 30_000)
 
   it("refuses pg's own query_timeout, in the settings and in the address", async () => {

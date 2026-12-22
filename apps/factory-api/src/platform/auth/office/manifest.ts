@@ -6,7 +6,7 @@ import { defineManifest, PUBLIC, SIGNED_IN } from '../../../core/manifest'
  */
 export const manifest = defineManifest({
   'POST /auth/office/sign-in': { audiences: PUBLIC, permission: PUBLIC, scope: 'none' },
-  'POST /auth/office/sign-out': { audiences: PUBLIC, permission: PUBLIC, scope: 'none' },
+  'POST /auth/office/sign-out': { audiences: PUBLIC, permission: PUBLIC, scope: 'none', urgent: true },
   'POST /auth/office/password/reset-request': { audiences: PUBLIC, permission: PUBLIC, scope: 'none' },
   'POST /auth/office/password/reset': { audiences: PUBLIC, permission: PUBLIC, scope: 'none' },
   'GET /auth/office/me': { audiences: ['office'], permission: SIGNED_IN, scope: 'tenant' },

@@ -1,5 +1,9 @@
+import type { FastifyReply, FastifyRequest } from 'fastify'
+import { clientNetworkOf } from '../../../core/client-address'
+import { ApiError } from '../../../core/errors'
 import { defineRoutes } from '../../../core/manifest'
-import { AUTH_RATE_LIMITS, officeAuthOf, type AuthRateLimit } from '../sessions/office-auth'
+import { AUTH_RATE_LIMITS, officeAuthOf, SIGN_IN_PEOPLE_OF_A_NETWORK, type AuthRateLimit } from '../sessions/office-auth'
+import { normalizeEmail } from '../users/email'
 import { changePassword, confirmTotp, confirmTotpReplace, disableTotp, me, renewRecoveryCodes, setLocale, setStartPage, startTotpReplace, startTotpSetup } from './account'
 import {
   localeContract,
@@ -35,14 +39,31 @@ import { proveStepUp } from './step-up-policy'
  * POST /auth/office/locale                  the signed-in person's interface language
  * POST /auth/office/start-page              the page they begin with (null: Today)
  *
- * The routes that take a secret have their own, lower rate limit per client address (sessions/office-auth.ts).
+ * The routes that take a secret have their own, lower rate limit per client network (sessions/office-auth.ts); signing in counts one
+ * e-mail from one network, and the network as a whole has a higher number, so that everybody of an office can come in at the same hour.
  */
 export default defineRoutes('auth-office', manifest, async (app) => {
   const limits = app.officeAuth?.rateLimits ?? AUTH_RATE_LIMITS
   const limit = (rate: AuthRateLimit) => ({ rateLimit: { max: rate.max, timeWindow: rate.timeWindowMs } })
 
-  app.post('/auth/office/sign-in', { schema: signInContract, config: limit(limits.signIn) }, (request, reply) =>
-    signIn(officeAuthOf(app), request, reply, request.body),
+  // Two numbers for signing in: the network as a whole (`config`, before the body is read), and one e-mail from that network. The key is
+  // an HMAC: no address and no e-mail is ever a key.
+  const triesOfOne = app.createRateLimit({
+    max: limits.signIn.max,
+    timeWindow: limits.signIn.timeWindowMs,
+    keyGenerator: (request: FastifyRequest) =>
+      `sign-in-of-one:${officeAuthOf(app).secrets.recoveryCodeHash(`office sign-in | ${clientNetworkOf(request)} | ${normalizeEmail((request.body as { email: string }).email)}`)}`,
+  })
+  const oneAtATime = async (request: FastifyRequest, reply: FastifyReply): Promise<void> => {
+    const tries = await triesOfOne(request)
+    if (tries.isAllowed || !tries.isExceeded) return
+    void reply.header('retry-after', tries.ttlInSeconds)
+    throw new ApiError('rate_limited')
+  }
+  app.post(
+    '/auth/office/sign-in',
+    { schema: signInContract, config: limit({ ...limits.signIn, max: limits.signIn.max * SIGN_IN_PEOPLE_OF_A_NETWORK }), preHandler: oneAtATime },
+    (request, reply) => signIn(officeAuthOf(app), request, reply, request.body),
   )
   app.post('/auth/office/sign-out', { schema: signOutContract }, (request, reply) => signOut(officeAuthOf(app), request, reply))
   app.post('/auth/office/password/reset-request', { schema: resetRequestContract, config: limit(limits.resetRequest) }, async (request) =>

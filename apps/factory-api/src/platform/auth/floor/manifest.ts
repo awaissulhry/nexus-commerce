@@ -9,16 +9,16 @@ import { defineManifest, PUBLIC, SIGNED_IN } from '../../../core/manifest'
  */
 export const manifest = defineManifest({
   'POST /floor/device/enrol': { audiences: PUBLIC, permission: PUBLIC, scope: 'none' },
-  'GET /floor/device': { audiences: PUBLIC, permission: PUBLIC, scope: 'none' },
+  'GET /floor/device': { audiences: PUBLIC, permission: PUBLIC, scope: 'none', urgent: true },
   // B-W2a-42: the tablet's own state (app version, battery, queue count); the device token and CSRF, like the enrolment.
   'POST /floor/device/state': { audiences: PUBLIC, permission: PUBLIC, scope: 'none' },
   'POST /floor/sign-in': { audiences: PUBLIC, permission: PUBLIC, scope: 'none' },
   // The first PIN of a badge (first-pin.ts): the device token and CSRF, like the sign-in; the badge is the proof.
   'POST /floor/badge-check': { audiences: PUBLIC, permission: PUBLIC, scope: 'none' },
   'POST /floor/first-pin': { audiences: PUBLIC, permission: PUBLIC, scope: 'none' },
-  'POST /floor/sign-out': { audiences: PUBLIC, permission: PUBLIC, scope: 'none' },
+  'POST /floor/sign-out': { audiences: PUBLIC, permission: PUBLIC, scope: 'none', urgent: true },
   'POST /floor/switch': { audiences: ['floor'], permission: SIGNED_IN, scope: 'site' },
-  'GET /floor/me': { audiences: ['floor'], permission: SIGNED_IN, scope: 'site' },
+  'GET /floor/me': { audiences: ['floor'], permission: SIGNED_IN, scope: 'site', urgent: true },
   'POST /floor/pin': { audiences: ['floor'], permission: SIGNED_IN, scope: 'site' },
   'POST /floor/step-up': { audiences: ['floor'], permission: SIGNED_IN, scope: 'site' },
   'POST /floor/phone/stay-signed-in': { audiences: ['floor'], permission: SIGNED_IN, scope: 'site' },

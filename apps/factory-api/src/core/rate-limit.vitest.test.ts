@@ -132,6 +132,24 @@ describe('the request limits through the app', () => {
     expect(await statuses(app, CAFE, '/me', 'sales', 3)).toEqual([200, 200, 200])
   })
 
+  it('counts an address by its network, in all three: the ceiling, the budget without a session and a route\'s own limit', async () => {
+    const line = (n: number) => `2001:db8:0:7::${n.toString(16)}`
+    const other = '2001:db8:0:8::1'
+    const budget = await boot({ rateLimit: { ...LIMITS, perAddressMax: 20 } })
+    const open: number[] = []
+    for (let n = 1; n <= 4; n++) open.push((await call(budget, line(n), '/open')).status)
+    expect(open).toEqual([200, 200, 200, 429])
+    expect((await call(budget, other, '/open')).status).toBe(200)
+    const own = [await call(budget, line(5), '/try-code', 'planner', 'POST'), await call(budget, line(6), '/try-code', 'buyer', 'POST'), await call(budget, line(7), '/try-code', 'sales', 'POST')]
+    expect(own.map(({ status }) => status)).toEqual([200, 200, 429])
+    const ceiling = await boot()
+    const people = ['planner', 'warehouse', 'buyer', 'sales']
+    const all: (string | null)[] = []
+    for (let n = 0; n < 8; n++) all.push((await call(ceiling, line(20 + n), '/me', people[n % 4])).message)
+    expect(all).toEqual([null, null, null, null, null, null, null, LIMIT_WORDS.ceiling])
+    expect((await call(ceiling, other, '/me', 'planner')).status).toBe(200)
+  })
+
   it("counts a person's refused requests on that person (a session read, another audience)", async () => {
     const app = await boot({ rateLimit: { ...LIMITS, perAddressMax: 20 } })
     expect(await statuses(app, NAT, '/office-only', 'floor', 3)).toEqual([403, 403, 403])

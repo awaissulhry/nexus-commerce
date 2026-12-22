@@ -273,7 +273,7 @@ describe('a tablet and a call for help', () => {
     expect((await from(old, '192.0.2.40', 'GET', HOME.office)).statusCode).toBe(200)
   }, 60_000)
 
-  it('what an address may ask in all, used up by others behind it, stops neither calls for help nor injury reports, floor and office', async () => {
+  it('what an address may ask in all, used up by others behind it, stops no call for help, no injury report, no reload of the screen that has the button, and no signing out', async () => {
     const [floor, office, old] = [await tablet('ceiling'), await officePerson('ceiling@example.com'), await asBefore(() => tablet('ceiling-before'))]
     const app = await buildApp(
       { environment: 'test', cookieSecret: LOCAL_COOKIE_SECRET, webOrigin: 'http://localhost:3200', rateLimit: { max: 10, perAddressMax: 20, timeWindowMs: 60_000 } },
@@ -282,7 +282,10 @@ describe('a tablet and a call for help', () => {
     try {
       const address = '203.0.113.30'
       for (let i = 0; i < 40; i++) await app.inject({ method: 'GET', url: '/health', remoteAddress: address })
-      expect((await from(floor, address, 'GET', HOME.floor, undefined, app)).statusCode).toBe(429)
+      expect((await from(office, address, 'GET', HOME.office, undefined, app)).statusCode).toBe(429)
+      for (const [browser, url] of [[floor, HOME.floor], [floor, '/floor/device'], [office, '/production/calls'], [office, '/production/calls/counts'], [office, '/production/calls/board']] as const) {
+        expect((await from(browser, address, 'GET', url, undefined, app)).statusCode, url).toBeLessThan(429)
+      }
       for (const [browser, url] of [[floor, REPORT.floor], [floor, REPORT.call], [office, REPORT.office], [old, REPORT.floor], [old, REPORT.call]] as const) {
         expect((await from(browser, address, 'POST', url, {}, app)).statusCode, url).toBe(400)
       }
@@ -291,6 +294,7 @@ describe('a tablet and a call for help', () => {
       for (let i = 0; i < 25; i++) last = (await from(floor, address, 'POST', REPORT.call, {}, app)).statusCode
       expect(last).toBe(429)
       expect((await from(office, address, 'POST', REPORT.office, {}, app)).statusCode).toBe(400)
+      for (const [browser, url] of [[office, '/auth/office/sign-out'], [old, '/floor/sign-out']] as const) expect((await from(browser, address, 'POST', url, {}, app)).statusCode, url).toBe(200)
     } finally {
       await app.close()
     }
