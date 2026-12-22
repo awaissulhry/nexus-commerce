@@ -49,11 +49,12 @@ const notesToBill = async (): Promise<Json[]> => {
 }
 
 /** Three garments of the customer's second order, left with the way to our warehouse, arrived there. */
-async function boxInWarehouse(arrives = true): Promise<string> {
+async function boxInWarehouse(arrives = true, withNote = true): Promise<string> {
   const cells = [await w.release(w.lines.alpha2.BLK, '50', 2), await w.release(w.lines.alpha2.RED, '52', 1)]
   const made = await post('warehouse', '/shipping/shipments', { salesOrderId: w.orders.alpha2, lines: [{ workOrderSizeId: cells[0]!, quantity: 2 }, { workOrderSizeId: cells[1]!, quantity: 1 }], destination: { kind: 'OUR_WAREHOUSE', siteId: WAREHOUSE } })
   expect(made.status, made.text).toBe(201)
   const id = made.body.shipment.id as string
+  if (!withNote) expect((await w.office('warehouse', 'PUT', `/shipping/shipments/${id}/ddt-required`, { required: false, reason: 'an immediate invoice travels' })).status).toBe(200)
   const left = await post('warehouse', `/shipping/packing/${id}/finish`, { boxes: [{ grossWeightKg: '6' }], transport: { kind: 'OUR_DRIVER' }, leaves: true })
   expect(left.status, left.text).toBe(200)
   if (arrives) expect((await post('warehouse', `/shipping/shipments/${id}/arrived`)).status).toBe(200)
@@ -207,5 +208,35 @@ describe('one piece to one rider, the others stay', () => {
     expect(again.body).toMatchObject({ seq: 4, left: 0 })
     expect((await w.office('warehouse', 'PUT', `/shipping/warehouse-parts/${again.body.partId}/tracking`, { carrierName: null, trackingNumber: 'SEED-9' })).status).toBe(200)
     expect((await read(id)).parts[0]).toMatchObject({ seq: 4, trackingNumber: 'SEED-9', carrierName: 'Seed Courier' })
+  })
+})
+
+describe('without a note, and two at once', () => {
+  it('a shipment that travels without a delivery note makes none, and is invoiced once the last piece left', async () => {
+    const id = await boxInWarehouse(true, false)
+    const goods = (await read(id)).goods as Json[]
+    expect((await read(id)).note).toBe(false)
+    const queued = async () => {
+      const finance = callerFor(w.h.database, { audience: 'office', tenantId: w.tenantId, actorId: newId(), grants: [{ permissions: ['invoices.view', 'money.price' as never], companies: 'all', sites: 'all', parties: 'all' }] })
+      return ((await shippedNotInvoiced(finance, { partyId: w.alpha })) as unknown as Json).customers.flatMap((customer: Json) => customer.shipments).filter((row: Json) => row.shipmentId === id).length
+    }
+    const one = await send(id, [{ shipmentLineId: goods[0]!.shipmentLineId, quantity: 1 }], rider('Made-up Rider'))
+    expect(one.status, one.text).toBe(201)
+    expect(one.body).toMatchObject({ note: null, notePrinted: false, left: 2 })
+    expect(await queued()).toBe(0)
+    const rest = (await read(id)).goods as Json[]
+    expect((await send(id, rest.map((row) => ({ shipmentLineId: row.shipmentLineId, quantity: row.left })), rider('Made-up Rider'))).body.left).toBe(0)
+    expect(await queued()).toBe(1)
+  })
+
+  it('two people send the same pieces at the same moment: they go once, and the other one is told that something changed', async () => {
+    const id = await boxInWarehouse()
+    const goods = (await read(id)).goods as Json[]
+    const all = goods.map((row) => ({ shipmentLineId: row.shipmentLineId, quantity: row.left }))
+    const answers = await Promise.all([send(id, all, rider('First')), send(id, all, rider('Second'))])
+    expect(answers.map((answer) => answer.status).sort()).toEqual([201, 409])
+    // Which stop comes first depends on the moment: the shipment moved, or nothing is there any more.
+    expect(['version', 'refusal/ALL_GONE']).toContain(refusal(answers.find((answer) => answer.status === 409)!.body))
+    expect((await w.admin<Json>(`SELECT count(*)::int AS n FROM "ShipmentWarehousePart" WHERE "shipmentId" = $1`, [id]))[0]!.n).toBe(1)
   })
 })
