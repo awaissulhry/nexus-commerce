@@ -29,6 +29,7 @@ const line = (extra: Partial<OwedLine> = {}): OwedLine => ({
   tracking: 'BATCH',
   owed: 2,
   left: 0,
+  unlabelled: 2,
   printerFailed: false,
   elsewhere: [],
   may: { print: true, elsewhere: true },
@@ -75,7 +76,7 @@ describe('labels still to print, on the floor', () => {
   })
 
   it('the answer of a press is said on the card', () => {
-    for (const key of ['printed', 'printer', 'changed', 'offline', 'failed', 'forbidden'] as const) for (const locale of LOCALES) expect(card([], { said: { key, count: 2 } }, locale), key).not.toMatch(/said\.|^$/)
+    for (const key of ['printed', 'printer', 'changed', 'held', 'offline', 'failed', 'forbidden'] as const) for (const locale of LOCALES) expect(card([], { said: { key, count: 2 } }, locale), key).not.toMatch(/said\.|^$/)
   })
 
   const sheet = (extra: Partial<OwedSheet> = {}): OwedSheet => ({ line: line(), quantity: 2, stage: 'reason', busy: false, pinProblem: null, ...extra })

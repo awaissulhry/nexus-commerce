@@ -1,6 +1,7 @@
 -- The guard of the garment label log, REDEFINED from 202610285601_production_garment_labels_guards with the two notes of
 -- 202612232996_garment_label_notes_schema: each says why, a garment with its own serial has no label from elsewhere, and a note is written
--- as long as a reprint is. Everything else is the same rule in the same words.
+-- as long as a reprint is. A first print is taken on a CLOSED work order too, for a size that has a release: its garments may lie in the house
+-- without the label they are owed. Everything else is the same rule in the same words.
 CREATE OR REPLACE FUNCTION "factory_garment_label_print_check"() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
   order_state text;
@@ -44,7 +45,9 @@ BEGIN
    WHERE w."tenantId" = NEW."tenantId" AND w."siteId" = NEW."siteId" AND w."id" = NEW."workOrderId";
   -- Outside this session's scope the policies refuse the row.
   IF FOUND THEN
-    IF NEW."kind" = 'PRINT' AND order_state NOT IN ('RELEASED', 'IN_PROGRESS', 'COMPLETED') THEN
+    -- After it was closed only a garment that was released gets the label it is owed.
+    IF NEW."kind" = 'PRINT' AND order_state NOT IN ('RELEASED', 'IN_PROGRESS', 'COMPLETED')
+       AND NOT (order_state = 'CLOSED' AND EXISTS (SELECT 1 FROM "QualityRelease" r WHERE r."tenantId" = NEW."tenantId" AND r."workOrderSizeId" = NEW."workOrderSizeId")) THEN
       RAISE EXCEPTION 'production: work order % is %; its garment labels are printed while it is RELEASED, IN_PROGRESS or COMPLETED', NEW."workOrderId", order_state
         USING ERRCODE = 'check_violation';
     END IF;

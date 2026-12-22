@@ -188,6 +188,8 @@ export const labelsOwedContract = defineContract({
           owed: z.number().int(),
           /** They left without one. */
           left: z.number().int(),
+          /** Garments of the size without one, here or gone: "from elsewhere" is said of these at most. */
+          unlabelled: z.number().int(),
           /** The printer did not print a label it was sent. */
           printerFailed: z.boolean(),
           serials: z.array(output({ id: id(), serial: z.string() })),

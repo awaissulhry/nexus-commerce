@@ -12,8 +12,7 @@ import { finalWorkOrder, inspectorOf, type FinalHeader, type Inspector } from '.
 import { readInspection, readRelease, readReversals, releasedPerCell, shippedOfCell, type ReleaseRow } from '../../quality/final/store'
 import { lockBundleForScan } from '../bundles/store'
 import { readCompletionFacts } from '../completion/store'
-import { noteOfRelease, takeBackInCommand } from '../serials/owed'
-import { lockLabelCells } from '../serials/store'
+import { takeBackWithGarments } from '../serials/owed'
 import { refuse, systemView } from '../scans/access'
 import { prefetchTrack, trackActs, type TrackPrefetch } from '../history/track'
 import { floorSender, officeSender, undoneInCommand } from '../scans/scans'
@@ -141,12 +140,8 @@ export async function undoRelease(caller: CommandCaller, bundleId: string, body:
     const user = context.audience === 'office' ? context.actorId : null
     const rows = await tx.$queryRaw<{ serials: string[] }[]>`SELECT "factory_quality_release_quiet_undo"(${reversalId}::uuid, ${release.id}::uuid, ${worker}::uuid, ${user}::uuid, ${QUIET_UNDO_WORDS}, ${now}::timestamptz) AS serials`
     const serialIds = rows[0]?.serials ?? []
-    // The release that is undone may have said "the label is on the garment already": that is undone with it.
-    const said = await tx.garmentLabelPrint.findUnique({ where: { id: noteOfRelease(release.id) }, select: { id: true, quantity: true } })
-    if (said) {
-      await lockLabelCells(tx, context.tenantId, header.siteId, [release.workOrderSizeId])
-      await takeBackInCommand(tools, header, { id: said.id, cellId: release.workOrderSizeId, quantity: said.quantity })
-    }
+    // What was said of its labels ("it is on the garment already") is undone with it.
+    await takeBackWithGarments(tools, header, { id: reversalId, releaseId: release.id, cellId: release.workOrderSizeId, quantity: release.quantity })
     const scope = { companyId: release.companyId, siteId: release.siteId }
     const basket = await putBack(tools, context, { header, release, bundle: locked.bundle, clientEventId: body.clientEventId, track })
     tools.audit({ recordType: 'QualityReleaseReversal', recordId: reversalId, ...scope, after: { releaseId: release.id, number: release.number, bundleId, quantity: release.quantity, serialIds, quiet: true, basket }, reason: QUIET_UNDO_WORDS })

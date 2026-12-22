@@ -33,6 +33,7 @@
     "failed": "Nessuna risposta. Riprova.",
     "forbidden": "Il tuo ruolo non lo fa per questi capi.",
     "changed": "Qualcun altro è arrivato prima. Riguarda la lista.",
+    "held": "L'ordine di lavoro è fermo: prima la qualità lo sblocca.",
     "printer": "La stampante non ha preso tutte le etichette. Sono ancora nella lista."
   },
   "wait": {

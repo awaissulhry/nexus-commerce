@@ -33,6 +33,7 @@
     "failed": "No answer came. Try again.",
     "forbidden": "Your role does not do this for these garments.",
     "changed": "Somebody else was faster. Look at the list again.",
+    "held": "The work order is on hold: quality lifts the hold first.",
     "printer": "The printer did not take every label. They are still in the list."
   },
   "wait": {

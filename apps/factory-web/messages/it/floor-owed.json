@@ -32,6 +32,7 @@
     "printed_other": "{count} etichette vanno alla stampante.",
     "printer": "La stampante non ha preso tutte le etichette. Riprova, o dillo all'ufficio.",
     "changed": "Qualcun altro è arrivato prima. Guarda di nuovo.",
+    "held": "L'ordine di lavoro è fermo. Prima lo sblocca la qualità.",
     "offline": "Nessuna rete. Riprova quando torna.",
     "failed": "L'ufficio non ha risposto. Riprova.",
     "forbidden": "Il tuo ruolo non lo fa. Chiedi a chi rilascia i capi."

@@ -15,6 +15,8 @@ const lineSchema = z.object({
   tracking: z.string(),
   owed: z.number(),
   left: z.number(),
+  /** Without a label, here or gone: "from elsewhere" is said of these at most. */
+  unlabelled: z.number(),
   printerFailed: z.boolean(),
   elsewhere: z.array(z.object({ id: z.string(), quantity: z.number(), reason: z.string(), at: z.string() })),
   may: z.object({ print: z.boolean(), elsewhere: z.boolean() }),

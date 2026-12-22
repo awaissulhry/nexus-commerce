@@ -1,5 +1,5 @@
 import { REASON_MAX, REASON_MIN } from '@nexus/factory-domain/production/serials/rules'
-import { isApiError } from '../../lib/api/errors'
+import { isApiError, issuePath } from '../../lib/api/errors'
 import type { OwedLine, OwedWait } from './api'
 
 /**
@@ -17,6 +17,9 @@ export const printable = (lines: readonly OwedLine[]): { readonly count: number;
 }
 
 export const reasonHeld = (reason: string): boolean => reason.trim().length < REASON_MIN || reason.trim().length > REASON_MAX
+
+/** Of how many garments "from elsewhere" is said first: those still here, else those that left. */
+export const saidOf = (line: Pick<OwedLine, 'owed' | 'left'>): number => (line.owed > 0 ? line.owed : line.left)
 
 /** "How many" as typed: a whole number from 1 to those without a label; else null. */
 export function quantityOf(text: string, owed: number): number | null {
@@ -56,6 +59,8 @@ export function wayOf(wait: OwedWait, styleId: string, prefix: string, may: Owed
 export function problemOf(error: unknown): string {
   if (!isApiError(error)) return 'failed'
   if (error.kind === 'forbidden') return 'forbidden'
+  // A hold of quality, or an order that prints no label any more.
+  if (error.issues.some((issue) => issuePath(issue) === 'refusal/WORK_ORDER_NOT_OPEN')) return 'held'
   // Somebody else printed them, or said it, meanwhile: the lines are read again.
   return error.kind === 'conflict' || error.kind === 'not_found' ? 'changed' : 'failed'
 }

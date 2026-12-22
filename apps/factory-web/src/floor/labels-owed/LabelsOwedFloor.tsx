@@ -34,7 +34,7 @@ export function LabelsOwedFloor(props: LabelsOwedFloorProps) {
 }
 
 type Said = NonNullable<OwedCardModel['said']>
-const saidOf = (problem: TaskProblem): Said => ({ key: problem.kind === 'offline' ? 'offline' : problem.kind === 'forbidden' ? 'forbidden' : problem.kind === 'conflict' || problem.kind === 'refused' || problem.kind === 'notFound' ? 'changed' : 'failed', count: 0 })
+const saidOf = (problem: TaskProblem): Said => ({ key: problem.kind === 'offline' ? 'offline' : problem.kind === 'forbidden' ? 'forbidden' : problem.kind === 'refused' && problem.code === 'WORK_ORDER_NOT_OPEN' ? 'held' : problem.kind === 'conflict' || problem.kind === 'refused' || problem.kind === 'notFound' ? 'changed' : 'failed', count: 0 })
 
 function Owed({ api, on, language, version, onChanged }: LabelsOwedFloorProps) {
   const [read, setRead] = useState<LabelsOwedRead | null>(null)

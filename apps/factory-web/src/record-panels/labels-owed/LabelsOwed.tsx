@@ -10,7 +10,7 @@ import { useUndo } from '../../lib/undo/use-undo'
 import { WithMessages } from '../i18n'
 import { StandardLabelAct } from '../standard-label/StandardLabelAct'
 import { printLabelsOwed, readLabelsOwed, sayFromElsewhere, takeBackElsewhere, type LabelsOwedRead, type OwedLine, type OwedSubject, type OwedWait } from './api'
-import { LABELS_OWED_NS, owedRightsOf, printable, problemOf } from './model'
+import { LABELS_OWED_NS, owedRightsOf, printable, problemOf, saidOf } from './model'
 import { LabelsOwedView, type ElsewhereDraft, type LabelsOwedAction } from './view/LabelsOwedView'
 
 /**
@@ -121,7 +121,7 @@ function Owed({ on, guard, version, onChanged }: LabelsOwedProps) {
       case 'printAll':
         return void print('all', printable(read?.lines ?? []).workOrders)
       case 'open':
-        return setDraft({ cellId: action.line.workOrderSizeId, quantity: String(action.line.owed), reason: '' })
+        return setDraft({ cellId: action.line.workOrderSizeId, quantity: String(saidOf(action.line)), reason: '' })
       case 'draft':
         return setDraft(action.draft)
       case 'close':

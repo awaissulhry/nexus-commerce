@@ -44,7 +44,7 @@ import {
   type CellFacts,
   type Worker,
 } from './facts'
-import { recordLabelLog } from './label-log'
+import { payFailedPrints, recordLabelLog } from './label-log'
 import { takeSerials } from './numbers'
 import { lockLabelCells, lockSerial, readCells, readHeader, readSerial, readSerials, type LabelHeader, type LabelPrinterRow, type SerialRow } from './store'
 import { cellStateView, serialView } from './views'
@@ -160,8 +160,11 @@ async function queueLabel(caller: CommandCaller, printer: LabelPrinterRow, label
  */
 export async function printLines(caller: CommandCaller, header: LabelHeader, printer: LabelPrinterRow, lines: readonly PrintedLine[]) {
   const answers = await queueLines(caller, header, printer, lines)
+  const problems = answers.flatMap((line) => line.serials.filter((serial) => serial.problem !== null && serial.job === null))
+  // A garment whose serial was voided meanwhile, or that has left, is owed nothing here.
+  const live = problems.length === 0 ? new Set<string>() : new Set((await caller.withClient((client) => client.garmentSerial.findMany({ where: { id: { in: problems.map((serial) => serial.id) }, status: { notIn: ['VOID', 'SHIPPED'] } }, select: { id: true } }))).map((serial) => serial.id))
   for (const line of answers) {
-    const serials = line.serials.filter((serial) => serial.problem !== null && serial.job === null)
+    const serials = line.serials.filter((serial) => serial.problem !== null && serial.job === null && live.has(serial.id))
     const quantity = line.serials.length > 0 ? serials.length : line.problem !== null ? line.count : 0
     if (quantity === 0) continue
     const why = (line.serials.length > 0 ? serials[0]!.problem : line.problem)!
@@ -238,6 +241,8 @@ export interface PrintInput {
  */
 export interface ForBasket {
   readonly bundleId: string | null
+  /** The labels released garments are owed: printed also after the work order was closed. */
+  readonly owed?: boolean
 }
 
 export interface PrintResult {
@@ -277,7 +282,10 @@ export async function printInCommand(tools: CommandTools, workOrderId: string, b
 
   const facts = await labelFacts(tx, header)
   const tracking = facts.style.tracking
-  const plan = planLabels({ workOrder: facts.workOrder, tracking, cells: facts.cells, asks: body.cells ? body.cells.map((cell) => ({ cellId: cell.workOrderSizeId, count: cell.count })) : null })
+  // A released garment is there, also where its last step was never reported: the labels it is owed ask nothing of the reports.
+  const asked = new Map((forBasket?.owed ? (body.cells ?? []) : []).map((cell) => [cell.workOrderSizeId, cell.count ?? 0]))
+  const cells = facts.cells.map((cell) => (asked.has(cell.cellId) ? { ...cell, finished: Math.max(cell.finished ?? 0, cell.labelled + asked.get(cell.cellId)!) } : cell))
+  const plan = planLabels({ workOrder: facts.workOrder, tracking, cells, asks: body.cells ? body.cells.map((cell) => ({ cellId: cell.workOrderSizeId, count: cell.count })) : null, ...(forBasket?.owed ? { owed: true } : {}) })
   if (!plan.ok) return refuse(plan.refusal)
 
   // The certificate gate per cell, on the day, with the work order's frozen label: a refused size does not stop the others.
@@ -322,6 +330,7 @@ export async function printInCommand(tools: CommandTools, workOrderId: string, b
   }
 
   for (const line of printed) {
+    if (tracking === 'BATCH') await payFailedPrints(tools, { ...scope, workOrderId: header.id, cellId: line.workOrderSizeId, batchNumber: line.batchNumber, printerId: body.printerId ?? null, deviceId: deviceOf(context), createdById })
     await recordLabelLog(tools, {
       id: line.entryId,
       kind: 'PRINT',

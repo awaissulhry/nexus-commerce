@@ -161,9 +161,12 @@ export function labelState(cell: Pick<LabelCell, 'finished' | 'labelled'>): Labe
 
 const labelOf = (cell: Pick<LabelCell, 'colourwayCode' | 'size'>): string => cellLabel(cell.colourwayCode, cell.size)
 
-/** Why no garment label of the work order may be given now (null: they may, cell by cell). */
-export function workOrderRefusal(workOrder: LabelWorkOrder): LabelRefusal | null {
-  if (!LABEL_STATUSES.includes(workOrder.status)) {
+/**
+ * Why no garment label of the work order may be given now (null: they may, cell by cell). `owed`: the labels its released garments still need
+ * (./owed.ts): also after it was closed, while they lie in the house.
+ */
+export function workOrderRefusal(workOrder: LabelWorkOrder, owed = false): LabelRefusal | null {
+  if (!(owed ? REPRINT_STATUSES : LABEL_STATUSES).includes(workOrder.status)) {
     return refusal(
       'WORK_ORDER_NOT_OPEN',
       `Work order ${workOrder.number} is ${stateWords(workOrder.status)}: garment labels are printed while it is released, in progress or completed.`,
@@ -206,8 +209,8 @@ const refused = (value: LabelRefusal): LabelPlan => ({ ok: false, refusal: value
  * without a label), each at most what it still has to label. A count above it, an unknown or repeated cell, or more
  * than one request prints is refused whole: nothing prints (the certificate gate is the API's next step, per cell).
  */
-export function planLabels(input: { readonly workOrder: LabelWorkOrder; readonly tracking: GarmentTracking; readonly cells: readonly LabelCell[]; readonly asks: readonly LabelAsk[] | null }): LabelPlan {
-  const blocked = workOrderRefusal(input.workOrder)
+export function planLabels(input: { readonly workOrder: LabelWorkOrder; readonly tracking: GarmentTracking; readonly cells: readonly LabelCell[]; readonly asks: readonly LabelAsk[] | null; /** The labels released garments are owed (./owed.ts). */ readonly owed?: boolean }): LabelPlan {
+  const blocked = workOrderRefusal(input.workOrder, input.owed)
   if (blocked) return refused(blocked)
   const byId = new Map(input.cells.map((cell) => [cell.cellId, cell]))
   const lines: LabelLine[] = []

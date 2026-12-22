@@ -449,6 +449,8 @@ model WorkOrderSize {
   partyId              String?  @db.Uuid
   /// MADE_TO_MEASURE: the rider's measurement profile revision, the order line's.
   measurementProfileId String?  @db.Uuid
+  /// Garments released before this moment are never owed a label (they were labelled as it was done then); null: every garment counts.
+  labelsCountedFrom    DateTime? @db.Timestamptz(3)
   version              Int      @default(1)
   createdAt            DateTime @default(now()) @db.Timestamptz(3)
   updatedAt            DateTime @default(now()) @updatedAt @db.Timestamptz(3)

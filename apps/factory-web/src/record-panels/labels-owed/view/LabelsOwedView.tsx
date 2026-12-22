@@ -10,7 +10,7 @@ import { Button, FilterChip, Input, Spinner } from '@nexus/ui/primitives'
 import { useLocale, useT } from '../../../lib/i18n/provider'
 import { OverviewCard } from '../../../lib/record-overview/Overview'
 import type { LabelsOwedRead, OwedLine, OwedWait } from '../api'
-import { LABELS_OWED_NS, lineName, printable, quantityOf, reasonHeld, wayOf, type OwedRights } from '../model'
+import { LABELS_OWED_NS, lineName, printable, quantityOf, reasonHeld, saidOf, wayOf, type OwedRights } from '../model'
 import './labels-owed.css'
 
 /** "They have one from elsewhere" of one line: how many, and why. */
@@ -104,16 +104,16 @@ function Line({ line, model, held, onAction }: { readonly line: OwedLine; readon
         </span>
       ) : null}
       {wait?.label === 'NO_TEMPLATE' ? (model.labelAct?.(line.style.id) ?? null) : null}
-      {line.owed > 0 && (line.may.print || line.may.elsewhere) ? (
+      {(line.owed > 0 && line.may.print) || (line.unlabelled > 0 && line.may.elsewhere) ? (
         <span className="fw-owed-acts">
-          {line.may.print ? (
+          {line.owed > 0 && line.may.print ? (
             <Button size="sm" heldReason={held} onClick={() => onAction({ type: 'print', line })}>
               {model.busy === line.workOrderSizeId ? <Spinner size={14} /> : <Printer size={14} aria-hidden />} {t('print', { count: line.owed })}
             </Button>
           ) : null}
-          {line.may.elsewhere ? (
+          {line.unlabelled > 0 && line.may.elsewhere ? (
             <Button size="sm" variant="ghost" heldReason={held} aria-expanded={draft !== null} onClick={() => onAction(draft ? { type: 'close' } : { type: 'open', line })}>
-              {t('elsewhere', { count: line.owed })}
+              {t('elsewhere', { count: saidOf(line) })}
             </Button>
           ) : null}
         </span>
@@ -136,11 +136,11 @@ function Line({ line, model, held, onAction }: { readonly line: OwedLine; readon
 function Elsewhere({ line, draft, held, onAction }: { readonly line: OwedLine; readonly draft: ElsewhereDraft; readonly held: string | null; readonly onAction: (action: LabelsOwedAction) => void }) {
   const t = useT(LABELS_OWED_NS)
   const locale = useLocale()
-  const quantity = quantityOf(draft.quantity, line.owed)
-  const wrong = quantity === null ? t('howManyHeld', { count: line.owed }) : null
+  const quantity = quantityOf(draft.quantity, line.unlabelled)
+  const wrong = quantity === null ? t('howManyHeld', { count: line.unlabelled }) : null
   return (
     <div className="fw-owed-why" role="group" aria-label={t('whyTitle')}>
-      {line.owed > 1 ? (
+      {line.unlabelled > 1 ? (
         <Field label={t('howMany')} {...(wrong ? { error: wrong } : {})}>
           <Input inputMode="numeric" value={draft.quantity} onChange={(event) => onAction({ type: 'draft', draft: { ...draft, quantity: event.target.value } })} />
         </Field>

@@ -35,7 +35,7 @@ export interface OwedCardModel {
   /** The line whose labels are printed now. */
   readonly busy: string | null
   readonly waits: readonly OwedWait[]
-  readonly said: { readonly key: 'printed' | 'printer' | 'changed' | 'offline' | 'failed' | 'forbidden'; readonly count: number } | null
+  readonly said: { readonly key: 'printed' | 'printer' | 'changed' | 'held' | 'offline' | 'failed' | 'forbidden'; readonly count: number } | null
   readonly sheet: OwedSheet | null
 }
 

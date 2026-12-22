@@ -19,6 +19,7 @@ const line = (extra: Partial<OwedLine> = {}): OwedLine => ({
   tracking: 'BATCH',
   owed: 2,
   left: 0,
+  unlabelled: 2,
   printerFailed: false,
   elsewhere: [],
   may: { print: true, elsewhere: true },
@@ -52,19 +53,23 @@ describe('labels still to print', () => {
 
   it('says what the printer did not print, and what left without a label', () => {
     expect(draw([line({ owed: 1, printerFailed: true })])).toContain('1 garment was released without a label. The printer did not print it.')
-    expect(draw([line({ owed: 0, left: 1 })])).toContain('1 garment left without a label.')
+    // It left: nothing is printed for it, and somebody may still say that it had one.
+    const gone = draw([line({ owed: 0, left: 1, unlabelled: 1 })])
+    expect(gone).toContain('1 garment left without a label.')
+    expect(gone).toContain('It has one from elsewhere…')
+    expect(gone).not.toContain('Print the')
   })
 
   it('from elsewhere: the reason is one press, or own words; how many is asked only of several', () => {
     const open = draw([line()], { draft: { cellId: 'cell-1', quantity: '2', reason: '' } })
     for (const words of ['Where is the label from?', 'How many garments', 'It was sewn in before.', 'The customer puts its own on.', 'In your words']) expect(open).toContain(words)
-    expect(draw([line({ owed: 1 })], { draft: { cellId: 'cell-1', quantity: '1', reason: '' } })).not.toContain('How many garments')
+    expect(draw([line({ owed: 1, unlabelled: 1 })], { draft: { cellId: 'cell-1', quantity: '1', reason: '' } })).not.toContain('How many garments')
     expect([quantityOf('2', 2), quantityOf('3', 2), quantityOf('0', 2), quantityOf('1.5', 2), quantityOf('', 2)]).toEqual([2, null, null, null, null])
     expect([reasonHeld('  a '), reasonHeld('Sewn in')]).toEqual([true, false])
   })
 
   it('the reason stays on the page, in its reader\'s language, with the way back', () => {
-    const noted = line({ owed: 0, elsewhere: [{ id: 'note-1', quantity: 2, reason: 'It was sewn in before.', at: '2026-12-22T10:00:00.000Z' }] })
+    const noted = line({ owed: 0, unlabelled: 0, elsewhere: [{ id: 'note-1', quantity: 2, reason: 'It was sewn in before.', at: '2026-12-22T10:00:00.000Z' }] })
     expect(draw([noted])).toContain('2 garments have a label from elsewhere: It was sewn in before.')
     expect(draw([noted])).toContain('Take it back')
     expect(draw([noted], {}, 'it')).toContain('È stata cucita prima.')
@@ -84,7 +89,8 @@ describe('labels still to print', () => {
 
   it('an act that did not go says so in words', () => {
     const refused = (kind: 'conflict' | 'forbidden', status: number) => new ApiError(kind, status, 'x', 'x', null, [])
+    expect(problemOf(new ApiError('conflict', 409, 'conflict', 'x', null, [{ path: 'refusal/WORK_ORDER_NOT_OPEN', message: 'x' }]))).toBe('held')
     expect([problemOf(refused('conflict', 409)), problemOf(refused('forbidden', 403)), problemOf(new Error('x'))]).toEqual(['changed', 'forbidden', 'failed'])
-    for (const problem of ['failed', 'forbidden', 'changed', 'printer']) expect(draw([line()], { problem })).not.toContain('problem.')
+    for (const problem of ['failed', 'forbidden', 'changed', 'printer', 'held']) expect(draw([line()], { problem })).not.toContain('problem.')
   })
 })

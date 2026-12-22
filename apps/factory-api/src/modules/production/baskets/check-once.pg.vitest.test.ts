@@ -76,6 +76,7 @@ const SESSIONS: Record<string, SessionContext> = {
   labels: office([grant(['compliance.certificates.view', 'compliance.labels.manage', 'product.styles.view'])]),
   // Who sets the factory up on its first day.
   setUp: office([grant(['product.styles.view', 'product.styles.manage', 'print.view', 'print.manage'])]),
+  labeller: office([grant(['production.serials', 'print.view', 'print.labels'])]),
   // Two people of the office who correct counts: one asks, the other decides.
   counter1: office([grant(['production.scan.correct'])]),
   counter2: office([grant(['production.scan.correct'])]),
@@ -267,6 +268,13 @@ const passUrl = (basket: Json) => `/production/baskets/${basket.id}/pass-and-rel
 
 /** The labels still to print of an order, a work order, a shipment, a basket or the company, as the office reads them. */
 const owedOf = async (on: Json): Promise<Json> => as(inspector1.browser, 'GET', `/production/serials/owed?${new URLSearchParams(on as Record<string, string>).toString()}`)
+
+/** As the upgrade leaves the sizes it finds: labels are counted from this moment on. */
+const countedFromNow = async (name: Orders) => {
+  await new Promise((resolve) => setTimeout(resolve, 5))
+  await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "WorkOrderSize" SET "labelsCountedFrom" = '${new Date().toISOString()}' WHERE "workOrderId" = '${WO[name].id}'; COMMIT;`)
+  await new Promise((resolve) => setTimeout(resolve, 5))
+}
 
 /** The bench inspector looks at every tile and ticks it, with the points that stood on the screen (`without`: a point not good is left out). */
 async function tickAll(basket: Json, without: string[] = []) {
@@ -1143,6 +1151,25 @@ describe('an order that was started without a garment label: every release has a
     const later = await owedOf({ workOrderId: WO.bare.id })
     expect([later.total, (later.lines as Json[]).flatMap((line) => line.elsewhere as Json[]).length]).toEqual([1, 3])
   })
+
+  it('taken back by the office: what was said of its label goes with it, and the garments that come after are asked for theirs', async () => {
+    const release = (await releasesOf(third)).at(-1)!
+    await ok('reverser', 'POST', `/quality/releases/${release.id}/reverse`, { quantity: 1, reasonCode: 'DEFECT_FOUND_LATER', reason: 'A seam opened on the table (made up).' }, 201)
+    const { total, lines } = await owedOf({ workOrderId: WO.bare.id })
+    // The first one and the one of the other size keep their word; the fourth is owed its label still.
+    expect([total, (lines as Json[]).flatMap((line) => line.elsewhere as Json[]).length]).toEqual([1, 2])
+  })
+
+  it('an order from before labels were counted here: nothing of it is still to print, in the house or gone; what is released from then on is', async () => {
+    await countedFromNow('bare')
+    expect(await owedOf({ workOrderId: WO.bare.id })).toEqual({ total: 0, lines: [] })
+    expect(((await owedOf({ companyId: A.companyA })).lines as Json[]).filter((line) => line.workOrder.id === WO.bare.id)).toEqual([])
+    // An old garment taken back later does not lower what a new one is owed.
+    const release = (await releasesOf(fourth)).at(-1)!
+    await as(bench, 'POST', `/production/baskets/${fourth.id}/release/undo`, { clientEventId: press(), releaseId: release.id }, 201)
+    expect(await pressBench(fourth, { override: { reason: 'The label goes on before it leaves.', codes: ['GARMENT_LABELS_OUTSIDE'] } })).toMatchObject({ released: true })
+    expect((await owedOf({ workOrderId: WO.bare.id })).total).toBe(1)
+  })
 })
 
 describe('a label that cannot print is no dead end: the screen says why before the press, and a reason passes it', () => {
@@ -1250,6 +1277,18 @@ describe('a change to the approved type that waits for its answer: no reason pas
     expect([refused.status, checksOf(refused.body.error)]).toEqual([409, ['LABELS']])
     expect(refused.body.error.message).toContain('certificate')
     expect(await releasesOf(basket)).toEqual([])
+  })
+
+  it('the first press after the upgrade prints the label of its own garment, and none for the old ones', async () => {
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; DELETE FROM "TypeChangeReview" WHERE id = '${reviewId}'; COMMIT;`)
+    await printerIs('ACTIVE')
+    // Three garments of before: with their three labels, then as if none had ever been printed here. Neither pays for the new one, neither gets one now.
+    const [old] = await admin<{ id: string }>(`SELECT id::text FROM "GarmentLabelPrint" WHERE "workOrderSizeId" = $1 AND kind = 'PRINT'`, [cellOf('stuck')])
+    await countedFromNow('stuck')
+    expect((await basketRead(bench, basket)).check.standing).toMatchObject({ waits: [], mayRelease: true })
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "GarmentLabelPrint" SET quantity = 1 WHERE id = '${old!.id}'; COMMIT;`)
+    expect(await pressBench(basket)).toMatchObject({ released: true, labels: { printed: 1, problem: null } })
+    expect((await owedOf({ workOrderId: WO.stuck.id })).total).toBe(0)
   })
 })
 
@@ -1514,6 +1553,35 @@ describe('a new factory: from "Fill in" to the label that prints when the piece 
     // Printed again: one label for the one garment, no spare ones.
     expect(await as(inspector1.browser, 'POST', '/production/serials/owed/print', { workOrderId: WO.start.id, workOrderSizeId: cellOf('start') }, 200, freshKey())).toMatchObject({ printed: 1 })
     expect((await owedOf({ orderId })).total).toBe(0)
+  })
+
+  it('a failure is paid once: printed anew, then one printed again and the failed job sent again, it is still one label for each garment', async () => {
+    const labelled = async () => ((await ok('labeller', 'GET', `/production/serials/work-orders/${WO.start.id}`)).cells as Json[]).find((cell) => cell.workOrderSizeId === cellOf('start'))!.labelled
+    expect(await labelled()).toBe(3)
+    const newest = (await admin<{ id: string }>(`SELECT id::text FROM "PrintJob" WHERE "recordId" = $1 ORDER BY "createdAt" DESC, id DESC LIMIT 1`, [cellOf('start')]))[0]!.id
+    const jobIs = (status: string) => admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "PrintJob" SET status = '${status}', "failedAt" = ${status === 'FAILED' ? 'now()' : 'NULL'} WHERE id = '${newest}'; COMMIT;`)
+    await jobIs('FAILED')
+    expect(await labelled()).toBe(2)
+    expect(await as(inspector1.browser, 'POST', '/production/serials/owed/print', { workOrderId: WO.start.id }, 200, freshKey())).toMatchObject({ printed: 1 })
+    expect(await labelled()).toBe(3)
+    await ok('labeller', 'POST', `/production/serials/work-orders/${WO.start.id}/reprint`, { workOrderSizeId: cellOf('start'), count: 1, reason: 'It was damaged (made up).' }, 201)
+    expect(await labelled()).toBe(3)
+    await jobIs('PRINTED')
+    expect([await labelled(), (await owedOf({ orderId })).total]).toEqual([3, 0])
+  })
+
+  it('the work order is closed while a garment without its label lies in the house: it is still said, and still printed; the same press again prints nothing new', async () => {
+    const newest = `(SELECT id FROM "PrintJob" WHERE "recordId" = '${cellOf('start')}' ORDER BY "createdAt" DESC, id DESC LIMIT 1)`
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "PrintJob" SET status = 'FAILED', "failedAt" = now() WHERE id = ${newest}; UPDATE "WorkOrder" SET status = 'CLOSED' WHERE id = '${WO.start.id}'; COMMIT;`)
+    expect(await owedLine({ companyId: A.companyA })).toMatchObject({ line: { owed: 1, may: { print: true, elsewhere: true } } })
+    const key = freshKey()
+    const print = () => as(inspector1.browser, 'POST', '/production/serials/owed/print', { workOrderId: WO.start.id }, 200, key)
+    const jobs = async () => (await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "PrintJob" WHERE "recordId" = $1`, [cellOf('start')]))[0]!.n
+    const before = await jobs()
+    expect(await print()).toEqual({ printed: 1, problem: false, waits: [] })
+    // The answer was lost: the same press says the same, from its receipt.
+    expect(await print()).toEqual({ printed: 1, problem: false, waits: [] })
+    expect([await jobs(), (await owedOf({ orderId })).total]).toEqual([before + 1, 0])
   })
 
   it('a stranger to the customer reads nothing of it', async () => {
