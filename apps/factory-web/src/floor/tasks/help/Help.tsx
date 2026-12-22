@@ -32,7 +32,7 @@ import { HelpView, type HelpAction, type HelpStep } from './view/HelpView'
  */
 
 const REREAD_MS = 20_000
-const LIVE = new Set(['help_call.raised', 'help_call.answered', 'help_call.changed', 'help_call_type.changed'])
+const LIVE = new Set(['help_call.raised', 'help_call.answered', 'help_call.changed', 'help_call.rung', 'help_call_type.changed'])
 
 export function FloorHelp() {
   const store = useFloor()

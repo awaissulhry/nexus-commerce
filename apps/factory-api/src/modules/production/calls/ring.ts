@@ -13,6 +13,7 @@ import { endWaitingInCommand } from './waiting'
  *
  *   ringInCommand      everybody who hears the call hears it again (the event the screens and the bell follow), inside a command
  *   pressedAgain       the person pressed again while their call is open
+ *   giveWayInCommand   the system closes a call because their new one takes its place (an old one, or they are in another place now)
  *   lapseOldCalls      their calls of before with no sign of life for half an hour are closed by the system, so today's press is a new call
  *   ringHurtCalls      every minute: the calls where nobody is there two minutes after they rang (./escalation.ts runs it)
  */
@@ -44,16 +45,28 @@ export async function closeComers(tx: CommandTx, call: Pick<CallRow, 'id' | 'com
 /** No end of a call is before what somebody said of it. */
 export const afterComers = (call: Pick<CallRow, 'comers'>, at: Date): Date => new Date(Math.max(at.getTime(), ...call.comers.map((comer) => (comer.hereAt ?? comer.comingAt).getTime())))
 
+/** The system closes a call for a person hurt (locked by the caller), by nobody: their new call takes its place. */
+export async function giveWayInCommand(tools: CommandTools, call: CallRow, reason: string): Promise<void> {
+  const { tx, now } = tools
+  const at = afterComers(call, now)
+  await tx.helpCall.update({ where: { id: call.id }, data: { status: 'CANCELLED', cancelledAt: at, cancelledById: null, lapsedAt: at, version: { increment: 1 }, updatedAt: now }, select: { id: true } })
+  await closeComers(tx, call, at, now)
+  const scope = scopeOfCall(call)
+  tools.audit({ recordType: 'HelpCall', recordId: call.id, ...scope, before: { status: call.status }, after: { status: 'CANCELLED', lapsedAt: toUtcIso(at) }, reason })
+  tools.emit({ type: 'help_call.changed', subject: call.id, ...scope, payload: { callId: call.id, stationId: call.stationId, lineId: call.lineId, change: 'LAPSED', outcomeRecordType: null } })
+  await endWaitingInCommand(tools, { tenantId: (tools.context as { readonly tenantId: string }).tenantId, callId: call.id, at })
+}
+
 /** Nothing to do any more (seen behind the call's lock): nothing written. */
 class NotNow extends Error {}
 
 /** The person pressed again: everybody hears it again. The call as it is after that; null: it was the second tap of one press, or it closed. */
 export async function pressedAgain(caller: CommandCaller, call: CallRow, pressedAt: Date, key: string): Promise<CallRow | null> {
-  if (!pressRings(call, pressedAt)) return null
+  if (!pressRings(call, call.comers, pressedAt)) return null
   try {
     await command(caller, { name: 'production.pressCallAgain', idempotencyKey: key, input: { callId: call.id } }, async (tools) => {
       const now = await lockCall(tools.tx, call.id)
-      if (!now || !pressRings(now, pressedAt)) throw new NotNow()
+      if (!now || !pressRings(now, now.comers, pressedAt)) throw new NotNow()
       await ringInCommand(tools, now, 'PRESSED', pressedAt)
       return { callId: call.id }
     })
@@ -73,16 +86,9 @@ export async function lapseOldCalls(caller: CommandCaller, who: Presser): Promis
   for (const old of open.filter((call) => isOldCall(call, call.comers, who.pressedAt))) {
     try {
       await command(systemView(caller), { name: 'production.lapseCall', idempotencyKey: `call-lapse:${old.id}`, input: { callId: old.id } }, async (tools) => {
-        const { tx, now } = tools
-        const call = await lockCall(tx, old.id)
+        const call = await lockCall(tools.tx, old.id)
         if (!call || !isOldCall(call, call.comers, who.pressedAt)) throw new NotNow()
-        const at = afterComers(call, now)
-        await tx.helpCall.update({ where: { id: call.id }, data: { status: 'CANCELLED', cancelledAt: at, cancelledById: null, lapsedAt: at, version: { increment: 1 }, updatedAt: now }, select: { id: true } })
-        await closeComers(tx, call, at, now)
-        const scope = scopeOfCall(call)
-        tools.audit({ recordType: 'HelpCall', recordId: call.id, ...scope, before: { status: call.status }, after: { status: 'CANCELLED', lapsedAt: toUtcIso(at) }, reason: 'Not closed by anybody: the person called anew.' })
-        tools.emit({ type: 'help_call.changed', subject: call.id, ...scope, payload: { callId: call.id, stationId: call.stationId, lineId: call.lineId, change: 'LAPSED', outcomeRecordType: null } })
-        await endWaitingInCommand(tools, { tenantId: (tools.context as { readonly tenantId: string }).tenantId, callId: call.id, at })
+        await giveWayInCommand(tools, call, 'Not closed by anybody: the person called anew.')
         return { callId: call.id }
       })
     } catch {

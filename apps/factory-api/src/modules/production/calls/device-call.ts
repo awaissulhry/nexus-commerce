@@ -1,6 +1,5 @@
 import type { FastifyRequest } from 'fastify'
-import { parseInstant } from '@nexus/factory-domain/core/time'
-import { hurtStatus } from '@nexus/factory-domain/production/calls/ring'
+import { hereSince, hurtStatus } from '@nexus/factory-domain/production/calls/ring'
 import { CLOSED_TOLD_MS } from '@nexus/factory-domain/production/calls/closed'
 import { minutesOpen } from '@nexus/factory-domain/production/baskets/signals'
 import { sentAtOf } from '@nexus/factory-domain/production/calls/rules'
@@ -10,6 +9,7 @@ import type { FloorDevice } from '../../../platform/auth/floor/store'
 import { assertCsrf } from '../../../platform/auth/sessions/cookies'
 import type { OfficeAuth } from '../../../platform/auth/sessions/office-auth'
 import { asContext } from '../../../platform/branding/branding'
+import { pressedAt } from '../../../platform/floor-sync/kinds'
 import { systemContext } from '../../../platform/outbox/system'
 import { siteNumberOf } from './emergency'
 import { closerOfCall, heardWords } from './heard'
@@ -35,13 +35,14 @@ import { callByClientEvent, readCall, siteOf, stationOf, type CallRow } from './
 const deviceView = (request: FastifyRequest, device: FloorDevice): CommandCaller => asContext(request, systemContext(device.tenantId, String(request.id)))
 const presserOf = (device: FloorDevice, type: Presser['type'], pressedAt: Date): Presser => ({ siteId: device.siteId, type, deviceId: device.id, workerId: null, stationId: device.stationId, pressedAt })
 
-export async function sendHurtFromDevice(auth: OfficeAuth, request: FastifyRequest, body: { readonly clientEventId: string; readonly occurredAt?: string | undefined }) {
+export async function sendHurtFromDevice(auth: OfficeAuth, request: FastifyRequest, body: { readonly clientEventId: string; readonly occurredAt?: string | undefined; readonly sentAt?: string | undefined }) {
   assertCsrf(request)
   const { device } = await requireDevice(auth, request)
   const system = deviceView(request, device)
   const key = `${device.id}.${body.clientEventId}`
   const now = new Date()
-  const occurredAt = body.occurredAt ? parseInstant(body.occurredAt) : null
+  // The tablet's clock may be wrong: put right by how far it is off at the send, as every queued press is.
+  const occurredAt = pressedAt(body.occurredAt, body.sentAt)
 
   const before = await system.withClient((db) => callByClientEvent(db, device.id, body.clientEventId))
   if (before) return { call: { id: before.id }, existing: true }
@@ -104,7 +105,7 @@ export async function deviceHurt(auth: OfficeAuth, request: FastifyRequest) {
           minutes: minutesOpen(call.sentAt, now),
           /** Somebody who is signed in on the floor has it on their screen. */
           heard: heard?.now ?? false,
-          comers: call.comers.map((comer) => ({ minutes: minutesOpen(comer.comingAt, now), here: comer.hereAt !== null })),
+          comers: call.comers.map((comer) => ({ minutes: minutesOpen(comer.comingAt, now), here: hereSince(call, comer) !== null })),
         }
       : null,
     closed: !call && closed ? { id: closed.id, by: await closerOfCall(system, closed) } : null,

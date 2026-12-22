@@ -119,6 +119,7 @@ const LIVE = new Set([
   'help_call.raised',
   'help_call.answered',
   'help_call.changed',
+  'help_call.rung',
   'production.scan_recorded',
   'production.scrap_over_limit_decided',
   'production.off_standard_ended',

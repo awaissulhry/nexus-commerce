@@ -19,11 +19,11 @@ import { answeredSince, closedSafetyOf, isPressersCall, ownOpenCall, shownAsOwn 
 import { siteNumberOf } from './emergency'
 import { closerOfCall, heardWords } from './heard'
 import { safetyTypeOf } from './hurt'
-import { afterComers, closeComers, lapseOldCalls, pressedAgain } from './ring'
+import { afterComers, closeComers, giveWayInCommand, lapseOldCalls, pressedAgain } from './ring'
 import { routedStationOf } from './routed-station' // owr-s5-ov-c1 (C51)
 import { callForReceipt, callAfter, callByClientEvent, callRecord, lockCall, openCallOf, placeLocalesOf, readCall, readType, siteOf, stationOf, typesOfSite, typeViews, wasSignedIn, type CallRow, type Reader, type SiteRow, type StationRow, type TypeRow } from './store'
 import { placeReaderOf } from './place-words'
-import { standsAt as stationOfPerson, whereaboutsOf, type Whereabouts } from './whereabouts'
+import { leftStation, pickedAt, standsAt as stationOfPerson, whereaboutsOf, type Whereabouts } from './whereabouts'
 // owr-s5-15: the locked basket's one-tap ask (ASK_ACCESS): it names its basket and its asker; only the team leader answers it.
 import { ACCESS_REFUSALS, isAccessAskCode, isFloorAskCode } from '@nexus/factory-domain/production/baskets/signals'
 // owb-fl-lm4 (S5 LM round): a team leader's ask is sent from the Team card only — never a tile of the station's help screen.
@@ -258,11 +258,18 @@ export async function sendCall(caller: CommandCaller, body: SendBody, key?: stri
   const open = await openNow()
   // owr-s5-15: another person's ask for this basket is theirs (the answer gives the basket to them): never shown as this phone's own.
   if (open && access && open.workerId !== pressedBy && open.deviceId !== context.deviceId) refuse(ACCESS_REFUSALS.ASKED)
-  if (open) {
+  // A person hurt who called from a station and presses again from another place: that call never leaves its station, so a new one takes its
+  // place and everybody runs to where they are now. Only a tablet elsewhere, or a department picked after that call, says that they went; one
+  // picked before says nothing sure: the call stays at its station, and everybody reads both.
+  const atStation = open !== null && isPerPersonCode(type.code) && !late && !open.standsElsewhere ? open : null
+  const left = atStation !== null && (standsAt !== null || known !== null) && (await caller.withClient((db) => leftStation(db, atStation, { ...place, stationId: standsAt })))
+  const moved = atStation && left && (standsAt !== null || place.departmentId === null || ((await pickedAt(caller, context))?.getTime() ?? 0) > atStation.sentAt.getTime()) ? atStation : null
+  if (open && !moved) {
     // Nobody knew where they are, and now it is known; or a person hurt presses again from another place: whoever comes reads the new one. A
     // late press says where they stood then.
     const told = late || !open.standsElsewhere || (open.place !== null && !isPerPersonCode(type.code)) ? null : standsAt ? placeOfStation(station) : known
-    const found = told !== null && told !== open.place ? await tellPlace(caller, open, told) : null
+    const maybe = left ? known : null
+    const found = atStation ? (maybe !== open.place ? await tellPlace(caller, open, maybe) : null) : told !== null && told !== open.place ? await tellPlace(caller, open, told) : null
     // A person hurt who presses again: everybody hears it again.
     const rung = isPerPersonCode(type.code) ? await pressedAgain(caller, found ?? open, pressedAt, key ?? keyOf(context, body.clientEventId)) : null
     return answer(rung ?? found ?? open, true, false)
@@ -292,7 +299,7 @@ export async function sendCall(caller: CommandCaller, body: SendBody, key?: stri
         // owr-ov-c5 (C52): the reason for another station, on every audit row of the act.
         await passChecks(tools, otherStation, body.override)
         // owr-s5-1: the writing itself is raiseCallInCommand (the floor chat's @ sends its ask the same way, in its own command).
-        const id = await raiseCallInCommand(tools, { context, ...(another ? { pressedBy } : {}), site: place.site, station, ...(standsAt ? {} : { elsewhere: { place: known } }), type, deviceStationId: place.deviceStationId, body, occurredAt: saved ? saved.at : occurredAt, ...(elsewhere ? { sentFromStationId: stationOfPerson(place) } : {}) })
+        const id = await raiseCallInCommand(tools, { context, ...(another ? { pressedBy } : {}), ...(moved ? { instead: moved } : {}), site: place.site, station, ...(standsAt ? {} : { elsewhere: { place: known } }), type, deviceStationId: place.deviceStationId, body, occurredAt: saved ? saved.at : occurredAt, ...(elsewhere ? { sentFromStationId: stationOfPerson(place) } : {}) })
         return { call: await callForReceipt(tools.tx, (await readCall(tools.tx, id))!, context, tools.now), existing: false }
       },
     )
@@ -318,9 +325,10 @@ class NothingToTell extends Error {}
 
 /**
  * Where the sender of an open call is, told by their next tap (or by the department they pick: ./follow.ts). Null when that place was told
- * already, or the call was closed meanwhile, or it could not be written: the tap still shows their call.
+ * already, or the call was closed meanwhile, or it could not be written: the tap still shows their call. For a call at a station: where they may be
+ * since; null: they are there.
  */
-export async function tellPlace(caller: CommandCaller, call: CallRow, place: string): Promise<CallRow | null> {
+export async function tellPlace(caller: CommandCaller, call: CallRow, place: string | null): Promise<CallRow | null> {
   try {
     await command(caller, { name: 'production.addCallDetails', idempotencyKey: `call-place:${newId()}`, input: { callId: call.id, place } }, async (tools) => {
       const now = await lockCall(tools.tx, call.id)
@@ -335,6 +343,21 @@ export async function tellPlace(caller: CommandCaller, call: CallRow, place: str
   } catch {
     return null
   }
+}
+
+/** A person hurt who called from a station picks another place on their phone: a new call from there takes the place of the one at the station. */
+export async function callFromElsewhere(caller: CommandCaller, old: CallRow, where: Whereabouts, place: string): Promise<void> {
+  const context = floorOf(caller)
+  const clientEventId = newId()
+  const key = keyOf(context, clientEventId)
+  const site = await caller.withClient((db) => siteOf(db, context.siteId))
+  const type = await safetyTypeOf(caller, { id: context.siteId, companyId: old.station.companyId }, key)
+  const stationId = where.picked?.id ?? (await routedStationOf(caller, context, { bundleId: null, typeId: type.id, lineId: where.lineId }))
+  const station = await caller.withClient((db) => stationOf(db, stationId))
+  if (!site || !station) return
+  await command(caller, { name: 'production.sendCall', idempotencyKey: key, input: { callId: old.id, place } }, async (tools) => ({
+    callId: await raiseCallInCommand(tools, { context, site, station, elsewhere: { place }, type, deviceStationId: where.deviceStationId, body: { clientEventId }, occurredAt: null, instead: old }),
+  }))
 }
 
 // ---- owr-s5-1 (the floor chat's @, one path): the call written inside a command ---------------------------------------------------
@@ -354,6 +377,8 @@ export interface RaiseInput {
   readonly deviceStationId: string | null
   readonly body: Pick<SendBody, 'clientEventId' | 'workOrderId' | 'bundleId' | 'note' | 'reasonCode' | 'requestedQuantity' | 'askTo'>
   readonly occurredAt: Date | null
+  /** The open call of the same person hurt that this one takes the place of: they are somewhere else now. */
+  readonly instead?: CallRow | undefined
   /** owr-ov-c5 (C52): a call for another station than the sender's — where it was sent from (the sender's station; null: none). */
   readonly sentFromStationId?: string | null | undefined
 }
@@ -366,7 +391,12 @@ export interface RaiseInput {
  */
 export async function raiseCallInCommand(tools: CommandTools, input: RaiseInput): Promise<string> {
   const { tx } = tools
-  const { context, site, station, type, body, occurredAt } = input
+  const { context, site, station, type, occurredAt } = input
+  const before = input.instead ? await lockCall(tx, input.instead.id) : null
+  const left = before && isOpenCall(before.status) ? before : null
+  if (left) await giveWayInCommand(tools, left, 'The person called again from another place.')
+  // What was said of the person goes with them.
+  const body = left ? { ...input.body, note: input.body.note ?? left.note ?? undefined, workOrderId: input.body.workOrderId ?? left.workOrderId ?? undefined, bundleId: input.body.bundleId ?? left.bundleId ?? undefined } : input.body
   const pressedBy = input.pressedBy === undefined ? context.actorId : input.pressedBy
   const named = pressedBy === null ? null : await namedWorker(tx, station.siteId, pressedBy)
   const sentAt = sentAtOf(occurredAt, tools.now)
@@ -408,6 +438,7 @@ export async function raiseCallInCommand(tools: CommandTools, input: RaiseInput)
     },
     select: { id: true },
   })
+  if (left) await tx.helpCall.update({ where: { id: left.id }, data: { outcomeRecordType: 'HelpCall', outcomeRecordId: id }, select: { id: true } })
   const scope = { companyId: station.companyId, siteId: station.siteId }
   tools.audit({
     recordType: 'HelpCall',

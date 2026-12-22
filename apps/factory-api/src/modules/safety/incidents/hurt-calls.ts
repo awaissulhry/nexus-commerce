@@ -40,8 +40,10 @@ const NEAR_MS = 12 * 3_600_000
 
 /** Over for the floor, and still a question for safety (factory-domain asksForReport). One whose health was erased after its term asks nothing any more. */
 const OVER = { healthErasedAt: null, status: { in: ['SOLVED' as const, 'CANCELLED' as const] } }
-const closing = (call: { readonly status: string; readonly lapsedAt: Date | null; readonly workerId: string | null; readonly cancelledById: string | null }) => ({ status: call.status, lapsed: call.lapsedAt !== null, callerId: call.workerId, closedById: call.cancelledById })
-const isOver = (call: Parameters<typeof closing>[0]): boolean => asksForReport(closing(call))
+/** Its person called again from another place: the newer call goes on with it (production/calls/station.ts), and asks for the one report. */
+const GOES_ON = 'HelpCall'
+const closing = (call: { readonly status: string; readonly lapsedAt: Date | null; readonly workerId: string | null; readonly cancelledById: string | null; readonly outcomeRecordType: string | null }) => ({ status: call.status, lapsed: call.lapsedAt !== null, callerId: call.workerId, closedById: call.cancelledById })
+const isOver = (call: Parameters<typeof closing>[0]): boolean => call.outcomeRecordType !== GOES_ON && asksForReport(closing(call))
 
 const CALL_SELECT = {
   id: true,
@@ -51,6 +53,7 @@ const CALL_SELECT = {
   cancelledAt: true,
   cancelledById: true,
   lapsedAt: true,
+  outcomeRecordType: true,
   siteId: true,
   place: true,
   standsElsewhere: true,
@@ -78,9 +81,34 @@ async function noReportsOf(db: Client, callIds: readonly string[]): Promise<Map<
 
 const countryOf = (site: { readonly address: unknown; readonly company: { readonly country: string } }): string => (site.address as { country?: string } | null)?.country ?? site.company.country
 
-/** Who came to each of these calls, with their times: a floor worker by name only where the site names who does what. */
-async function cameTo(db: Client, calls: readonly { readonly id: string; readonly siteId: string }[]) {
-  const rows = calls.length === 0 ? [] : await db.helpCallComer.findMany({ where: { callId: { in: calls.map((call) => call.id) } }, orderBy: [{ comingAt: 'asc' }, { id: 'asc' }], select: { callId: true, siteId: true, personId: true, comingAt: true, hereAt: true, ended: true } })
+/** One accident, more calls: a person hurt who went on and called again. Since when (the first of them), and all of them. */
+interface Accident {
+  since: Date
+  readonly callIds: string[]
+}
+async function accidentsOf(db: Client, calls: readonly { readonly id: string; readonly sentAt: Date }[]): Promise<Map<string, Accident>> {
+  const found = new Map<string, Accident>(calls.map((call) => [call.id, { since: call.sentAt, callIds: [call.id] }]))
+  let asked = new Map(calls.map((call) => [call.id, call.id]))
+  while (asked.size > 0) {
+    const earlier = await db.helpCall.findMany({ where: { outcomeRecordType: GOES_ON, outcomeRecordId: { in: [...asked.keys()] } }, select: { id: true, sentAt: true, outcomeRecordId: true } })
+    const next = new Map<string, string>()
+    for (const row of earlier) {
+      const last = asked.get(row.outcomeRecordId!)!
+      const accident = found.get(last)!
+      if (accident.callIds.includes(row.id)) continue
+      accident.callIds.push(row.id)
+      if (row.sentAt.getTime() < accident.since.getTime()) accident.since = row.sentAt
+      next.set(row.id, last)
+    }
+    asked = next
+  }
+  return found
+}
+
+/** Who came to each of these accidents, with their times: a floor worker by name only where the site names who does what. */
+async function cameTo(db: Client, accidents: ReadonlyMap<string, Accident>) {
+  const lastOf = new Map([...accidents].flatMap(([last, accident]) => accident.callIds.map((id) => [id, last] as const)))
+  const rows = lastOf.size === 0 ? [] : await db.helpCallComer.findMany({ where: { callId: { in: [...lastOf.keys()] } }, orderBy: [{ comingAt: 'asc' }, { id: 'asc' }], select: { callId: true, siteId: true, personId: true, comingAt: true, hereAt: true, ended: true } })
   if (rows.length === 0) return new Map<string, { name: string | null; office: boolean; at: string; here: string | null; withdrew: boolean }[]>()
   const ids = [...new Set(rows.map((row) => row.personId))]
   const workers = new Map((await db.worker.findMany({ where: { id: { in: ids } }, select: { id: true, displayName: true } })).map((row) => [row.id, row.displayName]))
@@ -90,7 +118,8 @@ async function cameTo(db: Client, calls: readonly { readonly id: string; readonl
   for (const row of rows) {
     const office = !workers.has(row.personId)
     const name = office ? (users.get(row.personId) ?? null) : gates.at(row.siteId).open ? (workers.get(row.personId) ?? null) : null
-    came.set(row.callId, [...(came.get(row.callId) ?? []), { name, office, at: row.comingAt.toISOString(), here: row.hereAt?.toISOString() ?? null, withdrew: row.ended === 'WITHDREW' }])
+    const last = lastOf.get(row.callId)!
+    came.set(last, [...(came.get(last) ?? []), { name, office, at: row.comingAt.toISOString(), here: row.hereAt?.toISOString() ?? null, withdrew: row.ended === 'WITHDREW' }])
   }
   return came
 }
@@ -109,10 +138,12 @@ export async function hurtCallsWaiting(caller: CommandCaller, query: { readonly 
     const answered = await noReportsOf(db, rows.map((row) => row.id))
     const waiting = rows.filter((row) => isOver(row) && hurtCallState({ hasReport: false, noReport: answered.get(row.id) ?? null }) === 'WAITS')
     const page = waiting.slice(0, HURT_CALLS_SHOWN)
+    const accidents = await accidentsOf(db, page)
+    const since = (row: { readonly id: string }) => accidents.get(row.id)!.since
     // A report the tablet sent in the same hours may be this one already: one press says so.
-    const near = page.length === 0 ? [] : await db.incident.findMany({ where: { siteId: { in: [...new Set(page.map((row) => row.siteId))] }, helpCallId: null, status: 'OPEN', occurredAt: { gte: new Date(page[0]!.sentAt.getTime() - NEAR_MS) } }, select: { id: true, number: true, kind: true, siteId: true, occurredAt: true, version: true }, orderBy: { occurredAt: 'asc' } })
+    const near = page.length === 0 ? [] : await db.incident.findMany({ where: { siteId: { in: [...new Set(page.map((row) => row.siteId))] }, helpCallId: null, status: 'OPEN', occurredAt: { gte: new Date(Math.min(...page.map((row) => since(row).getTime())) - NEAR_MS) } }, select: { id: true, number: true, kind: true, siteId: true, occurredAt: true, version: true }, orderBy: { occurredAt: 'asc' } })
     const siteOf = new Map(sites.map((site) => [site.id, site]))
-    const came = await cameTo(db, page)
+    const came = await cameTo(db, accidents)
     return {
       calls: page.map((row) => {
         const site = siteOf.get(row.siteId)!
@@ -121,7 +152,7 @@ export async function hurtCallsWaiting(caller: CommandCaller, query: { readonly 
           id: row.id,
           companyId: site.companyId,
           site: { id: site.id, code: site.code, name: site.name },
-          calledAt: row.sentAt.toISOString(),
+          calledAt: since(row).toISOString(),
           closedAt: (row.solvedAt ?? row.cancelledAt)?.toISOString() ?? null,
           /** Nobody closed it: the system did. Even more a reason to ask what happened. */
           closedByNobody: row.lapsedAt !== null,
@@ -131,10 +162,10 @@ export async function hurtCallsWaiting(caller: CommandCaller, query: { readonly 
           // Where the caller stood, when the call only hangs at a station: the place they said, or nothing.
           station: row.standsElsewhere ? null : { id: row.station.id, code: row.station.code, name: row.station.name },
           place: row.standsElsewhere ? row.place : null,
-          dueAt: hurtReportDueAt(row.sentAt).toISOString(),
+          dueAt: hurtReportDueAt(since(row)).toISOString(),
           law: hurtReportLaw(countryOf(site)),
           callerKnown: row.employeeId !== null || row.workerId !== null,
-          reports: near.filter((one) => one.siteId === row.siteId && Math.abs(one.occurredAt.getTime() - row.sentAt.getTime()) <= NEAR_MS).slice(0, 3).map((one) => ({ id: one.id, number: one.number, kind: one.kind, occurredAt: one.occurredAt.toISOString(), version: one.version })),
+          reports: near.filter((one) => one.siteId === row.siteId && Math.abs(one.occurredAt.getTime() - since(row).getTime()) <= NEAR_MS).slice(0, 3).map((one) => ({ id: one.id, number: one.number, kind: one.kind, occurredAt: one.occurredAt.toISOString(), version: one.version })),
           canReport: may(context, SAFETY_INCIDENTS_REPORT, at),
           canAnswer: may(context, SAFETY_INCIDENTS_MANAGE, at),
         }
@@ -163,7 +194,7 @@ export async function takeCallInCommand(tools: CommandTools, callId: string, sit
 }
 
 async function setBells(tools: CommandTools, call: { readonly id: string; readonly sentAt: Date }, place: Placed): Promise<void> {
-  const dueAt = hurtReportDueAt(call.sentAt)
+  const dueAt = hurtReportDueAt((await accidentsOf(tools.tx, [call])).get(call.id)!.since)
   for (const bell of hurtTimerPlan(dueAt, tools.now)) await setTimerInCommand(tools, { record: { type: TIMER_RECORD, id: call.id }, recordLabel: SAFETY_CODE, timerKey: bell.timerKey, dueAt, fireAt: bell.fireAt, ...place })
 }
 

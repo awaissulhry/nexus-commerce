@@ -83,7 +83,7 @@ const hurtMark = (code: string): { readonly hurt?: true } => (isPerPersonCode(co
 async function toldOf(tx: RuleContext['tx'], call: Prisma.HelpCallGetPayload<{ select: typeof TOLD }>, userIds: readonly string[]): Promise<{ readonly told: ToldPlace; readonly labelFor: (userId: string) => string; readonly about: readonly string[] }> {
   const words = await tx.reasonCode.findFirst({ where: { list: 'HELP_CALL', code: call.type.code }, select: { labelEn: true } })
   const localeOf = await placeLocalesOf(tx, [call.station.companyId])
-  const placeOf = await placeForUsers(tx, call.standsElsewhere ? call.place : null, call.station.companyId, localeOf(call.station.companyId), userIds)
+  const placeOf = await placeForUsers(tx, call.place, call.station.companyId, localeOf(call.station.companyId), userIds)
   const tell = (place: string | null, locale: ReaderLocale) => toldPlaceOf({ standsElsewhere: call.standsElsewhere, place, stationCode: call.station.code, basket: call.bundle ? basketNameOfCode(call.bundle.code) : null, team: call.team?.name ?? null }, locale)
   const { told } = tell(call.place, localeOf(call.station.companyId))
   const line = told === 'STATION' ? call.line?.code : undefined

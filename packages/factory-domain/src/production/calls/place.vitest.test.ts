@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { USUAL_CALLS } from './usual'
 import { READY_DEPARTMENTS, readyNames } from '../departments/ready'
-import { answersNextPress, isPerPersonCode, PER_PERSON_CODES, PLACE_MAX, placeFor, placeLocaleOf, placeOfDepartment, placeOfStation, placeShown, placeText, READER_LOCALES, readerLocaleOf, TOLD_PLACES, toldPlaceOf } from './place'
+import { answersNextPress, isPerPersonCode, PER_PERSON_CODES, PLACE_MAX, placeFor, placeLocaleOf, placeOfDepartment, placeOfStation, placeShown, placeText, READER_LOCALES, readerLocaleOf, stationShown, TOLD_PLACES, toldPlaceOf } from './place'
 
 describe('where a call for help comes from when its sender does not stand at the station it hangs on', () => {
   it('says that the place is not known, then the place the person said, in the language of the company', () => {
@@ -44,6 +44,10 @@ describe('where a call for help comes from when its sender does not stand at the
     const away = { ...call, standsElsewhere: true }
     expect(toldPlaceOf(call, 'en')).toEqual({ told: 'STATION', label: 'SEW-01' })
     expect(toldPlaceOf({ ...call, basket: 'B-0431' }, 'en')).toEqual({ told: 'STATION', label: 'SEW-01' })
+    // Called again from a phone whose department was picked before: both places are said.
+    expect(toldPlaceOf({ ...call, place: 'Stitching' }, 'en')).toEqual({ told: 'STATION', label: 'SEW-01 · called again from a phone: maybe near Stitching' })
+    for (const locale of READER_LOCALES) expect(stationShown('SEW-01', 'Packing', locale), locale).toMatch(/^SEW-01 · [^{]*Packing/)
+    expect(stationShown('SEW-01', null, 'it')).toBe('SEW-01')
     expect(toldPlaceOf({ ...away, place: 'Cutting' }, 'en')).toEqual({ told: 'NEAR', label: 'Cutting' })
     expect(toldPlaceOf(away, 'en')).toEqual({ told: 'UNKNOWN', label: 'Place not known' })
     expect(toldPlaceOf({ ...away, basket: 'B-0431' }, 'en')).toEqual({ told: 'BASKET', label: 'B-0431' })

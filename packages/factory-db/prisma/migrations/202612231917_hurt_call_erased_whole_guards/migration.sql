@@ -1,15 +1,15 @@
 -- Erasing an old call for a hurt person takes everything that names them, and only after its term.
 --
 -- 1. "HelpCall": beside who called and the words also who made the row (the same person), the device it came from (a phone belongs to one
---    person) with its press, the work order and the basket in their hands, and who closed it where that was the caller. Only once the term
---    of a retention rule for these calls has passed, and never while an accident's report names the call. When and where it was, and who
---    came, stay.
+--    person) with its press, the work order and the basket in their hands, where they went, and who closed it where that was the caller. Only
+--    once the term of a retention rule for these calls has passed, and never while an accident's report names the call. When it was, at which
+--    station it hung, and who came, stay.
 -- 2. "OffStandardEntry": the waiting booked for such a call stays as paid time, without the call: from then on it says "by the system".
 -- No row changes here.
 
 CREATE OR REPLACE FUNCTION "factory_help_call_erase_guard"() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
-  erased CONSTANT text[] := ARRAY['workerId', 'employeeId', 'note', 'resolutionNote', 'createdById', 'deviceId', 'clientEventId', 'workOrderId', 'bundleId',
+  erased CONSTANT text[] := ARRAY['workerId', 'employeeId', 'note', 'resolutionNote', 'createdById', 'deviceId', 'clientEventId', 'workOrderId', 'bundleId', 'place',
                                   'seenById', 'onTheWayById', 'solvedById', 'cancelledById', 'healthErasedAt', 'version', 'updatedAt'];
   closers CONSTANT text[] := ARRAY['seenById', 'onTheWayById', 'solvedById', 'cancelledById'];
   closer text;
@@ -58,7 +58,14 @@ $$;
 ALTER TABLE "HelpCall" DROP CONSTRAINT "HelpCall_health_erased";
 ALTER TABLE "HelpCall" ADD CONSTRAINT "HelpCall_health_erased"
   CHECK ("healthErasedAt" IS NULL
-         OR num_nonnulls("workerId", "employeeId", "note", "resolutionNote", "createdById", "deviceId", "clientEventId", "workOrderId", "bundleId") = 0);
+         OR num_nonnulls("workerId", "employeeId", "note", "resolutionNote", "createdById", "deviceId", "clientEventId", "workOrderId", "bundleId", "place") = 0);
+
+-- The place of a closed call never changes; it goes with the rest when the call is erased.
+DROP TRIGGER "HelpCall_place" ON "HelpCall";
+CREATE TRIGGER "HelpCall_place" BEFORE INSERT ON "HelpCall"
+  FOR EACH ROW EXECUTE FUNCTION "factory_help_call_place_check"();
+CREATE TRIGGER "HelpCall_place_change" BEFORE UPDATE OF "standsElsewhere", "place", "perPerson" ON "HelpCall"
+  FOR EACH ROW WHEN (NEW."healthErasedAt" IS NOT DISTINCT FROM OLD."healthErasedAt") EXECUTE FUNCTION "factory_help_call_place_check"();
 
 -- =====================================================================================================================
 -- 2. The waiting of an erased call.
