@@ -131,6 +131,7 @@ export const DATED_PURGES = Object.freeze([
   { key: 'exportFiles', job: 'exports.expire', recordType: 'ExportJob', what: 'The files of exports', when: 'when the export expires, hourly (the export row stays)', why: 'GDPR art. 5(1)(e)' },
   // B-W2b-GF1 (G274): the access request's package (requests.ts PACKAGE_KEEP_DAYS).
   { key: 'accessPackages', job: 'privacy.purgePackages', recordType: 'StoredFile', what: "A person's data package (the copy an access request collected)", when: '30 days after it was made, hourly (the request and its record of what was sent stay)', why: 'GDPR art. 5(1)(e): never kept as a second copy of the person\'s data' },
+  { key: 'keptAnswers', job: 'commands.keptAnswersAway', recordType: 'IdempotencyReceipt', what: 'What a screen was answered after a press (kept so that a press that comes twice is done once)', when: '30 days after the press, every night; the answers to the system itself stay', why: 'GDPR art. 5(1)(e): the answer holds names and addresses' },
 ] as const)
 
 /** Why a sweep failed: a code each (RetentionSweep.failures), with its words. */

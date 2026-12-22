@@ -83,6 +83,7 @@ const LIST: RetentionList = {
     { key: 'largeUploads', job: 'files.expireLargeUploads', recordType: 'FileUploadSession' },
     { key: 'exportFiles', job: 'exports.expire', recordType: 'ExportJob' },
     { key: 'accessPackages', job: 'privacy.purgePackages', recordType: 'StoredFile' },
+    { key: 'keptAnswers', job: 'commands.keptAnswersAway', recordType: 'IdempotencyReceipt' },
   ],
   keptForGood: ['DataRequest', 'ErasureRecord', 'RetentionRule', 'RetentionSweep'],
   sweep: { schedule: '50 2 * * *' },

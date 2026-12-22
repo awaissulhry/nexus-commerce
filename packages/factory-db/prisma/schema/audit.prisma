@@ -83,8 +83,10 @@ model IdempotencyReceipt {
   actorId     String   @db.Uuid
   requestId   String
   createdAt   DateTime @default(now()) @db.Timestamptz(3)
-  /// Until then the receipt answers repeats; after it a purge job may delete it (only then: see the trigger).
+  /// Until then the receipt answers repeats; after it the nightly job deletes it (`factory_kept_answers_away`: only then, and never the system's own).
   expiresAt   DateTime @db.Timestamptz(3)
 
   @@unique([tenantId, scope, key])
+  // The nightly job that takes the answers away after their day.
+  @@index([tenantId, expiresAt])
 }

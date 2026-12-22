@@ -702,6 +702,11 @@
           "what": "Il pacchetto di dati di una persona (la copia raccolta per una richiesta di accesso)",
           "when": "30 giorni dopo la preparazione (la richiesta e la traccia di ciò che è stato inviato restano)",
           "why": "Art. 5(1)(e) GDPR: mai conservato come seconda copia dei dati della persona"
+        },
+        "keptAnswers": {
+          "what": "La risposta data a uno schermo dopo un tocco (così un tocco arrivato due volte vale una volta sola)",
+          "when": "30 giorni dopo il tocco, ogni notte; restano le risposte date al sistema stesso",
+          "why": "Art. 5(1)(e) GDPR: la risposta contiene nomi e indirizzi"
         }
       },
       "kept": {

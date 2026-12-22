@@ -888,7 +888,9 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
    `HelpCall_one_open_per_station_type…` indexes made again narrower; first it moves the app's own place lines of old notes to `place`), `…_people_past_stays_guards`
    (EmployeePastStay: written while the person is LEFT, its days fixed, taken back once; `Employee.addedByMistakeAt` set once on a LEFT record; its
    own functions only), `…_people_past_stays_stricter_guards` (it redefines both functions of `…_people_past_stays_guards`: the days are the
-   record's own, "added by mistake" only for somebody new; LEFT opens again only with that row)):
+   record's own, "added by mistake" only for somebody new; LEFT opens again only with that row),
+   `…_kept_answers_expiry_guards` (after its generated index: NEW `factory_kept_answers_away(at_most)`, SECURITY DEFINER: the one door that deletes an
+   `IdempotencyReceipt` past its day, only of the tenant that calls, only of people)):
    triggers, partial unique indexes and deferred
    constraint triggers) are not regenerated: `git mv` the branch's one, unchanged, to a timestamp between its new schema and policy folders; keep it
    out of `prisma/migrations` while `npm run migration` runs (it replays every folder, and the triggers need the new

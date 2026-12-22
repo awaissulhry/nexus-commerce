@@ -702,6 +702,11 @@
           "what": "A person's data package (the copy an access request collected)",
           "when": "30 days after it was made (the request and its record of what was sent stay)",
           "why": "GDPR art. 5(1)(e): never kept as a second copy of the person's data"
+        },
+        "keptAnswers": {
+          "what": "What a screen was answered after a press (so that a press that comes twice is done once)",
+          "when": "30 days after the press, every night; the answers to the system itself stay",
+          "why": "GDPR art. 5(1)(e): the answer holds names and addresses"
         }
       },
       "kept": {
