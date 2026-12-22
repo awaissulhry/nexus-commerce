@@ -1,3 +1,4 @@
+import { PLANT_JOBS_WORK, PLANT_REQUESTS_TRIAGE, PLANT_VIEW } from '../plant/permissions'
 import { ALERTS_HANDLE, ALERTS_VIEW } from '../alerts/permissions'
 // B-W2b-307: the approval engine's requests, change orders, SMV changes and inspection plan versions in the inbox.
 import { APPROVALS_DECIDE, APPROVALS_VIEW } from '../approvals/permissions'
@@ -126,6 +127,9 @@ export const ATTENTION_KINDS = [
   // The designer's wall: what a factory designer handed over for a customer (words, a finished design, the wish to write) and waits for one
   // press of whoever may pass it on; answered in the order's chat.
   'DESIGNER_WAITS',
+  // The floor calls: a machine that is broken, or a call for help about one, and nobody goes there yet; for maintenance and who answers the
+  // reports. Gone when somebody presses "I go".
+  'MACHINE_BROKEN',
 ] as const
 export type AttentionKind = (typeof ATTENTION_KINDS)[number]
 
@@ -439,6 +443,16 @@ export const KIND_RULES: Readonly<Record<AttentionKind, KindRule>> = Object.free
     act: [THREADS_GROUPS_MANAGE_OWN, THREADS_GROUPS_MANAGE],
     decide: 'OPEN',
     live: ['thread.designer_waits', 'thread.designer_answered', 'thread.designer_contact'],
+  }),
+  // A broken machine nobody goes to yet (modules/insights/sources/machines.ts), answered on Machines & safety › Repairs.
+  MACHINE_BROKEN: rule({
+    kind: 'MACHINE_BROKEN',
+    category: 'ALERT',
+    label: 'Machines that wait for somebody',
+    view: PLANT_VIEW,
+    act: [PLANT_JOBS_WORK, PLANT_REQUESTS_TRIAGE],
+    decide: 'OPEN',
+    live: ['maintenance_request.reported', 'maintenance_request.triaged', 'maintenance_request.progressed', 'maintenance_job.moved', 'help_call.changed'],
   }),
   // B-W2b-307: an SMV change proposed by someone else, waiting for a second person (never its proposer).
   SMV_CHANGE: rule({

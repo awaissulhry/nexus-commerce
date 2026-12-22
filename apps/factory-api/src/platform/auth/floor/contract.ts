@@ -181,6 +181,10 @@ export const changePinContract = defineContract({
   response: { 200: output({ status: z.literal('changed') }) },
 })
 
+/** The first PIN of a badge (./first-pin.ts): does this badge choose its PIN now, and the choice itself. */
+export const badgeCheckContract = defineContract({ body: input({ badgeCode: z.string().max(64) }), response: { 200: output({ choosesPin: z.boolean() }) } })
+export const firstPinContract = defineContract({ body: input({ badgeCode: z.string().max(64), newPin: pin }), response: { 200: output({ status: z.literal('chosen') }) } })
+
 /**
  * B-W2b-52 (PLT-059): crew mode on a station tablet. GET: the open crew (null: one operator) and whether the tablet takes a
  * crew. join: the next person's badge (or name and PIN) from a signed-in tablet: they join and become the active one.
@@ -427,6 +431,9 @@ export const resetPinContract = defineContract({
     }),
   },
 })
+
+/** The worker chooses a new PIN with the badge (./first-pin.ts); the old one stops at once. */
+export const choosePinContract = defineContract({ params: input({ workerId: id() }), response: { 200: output({ choosesPin: z.literal(true) }) } })
 
 export type CreateDeviceBody = z.infer<typeof createDeviceContract.body>
 export type EditDeviceBody = z.infer<typeof editDeviceContract.body>

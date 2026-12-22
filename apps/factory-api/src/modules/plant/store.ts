@@ -302,7 +302,7 @@ export async function namesOf(db: Pick<Reader, 'user'>, ids: readonly (string | 
 }
 
 /** Floor workers' names by id (only inside one record, in the office). */
-async function workerNamesOf(db: Pick<Reader, 'worker'>, ids: readonly (string | null)[]): Promise<Map<string, string>> {
+export async function workerNamesOf(db: Pick<Reader, 'worker'>, ids: readonly (string | null)[]): Promise<Map<string, string>> {
   const wanted = [...new Set(ids.filter((id): id is string => id !== null))]
   if (wanted.length === 0) return new Map()
   return new Map((await db.worker.findMany({ where: { id: { in: wanted } }, select: { id: true, displayName: true } })).map((worker) => [worker.id, worker.displayName]))
@@ -460,6 +460,9 @@ export const JOB_COLUMNS = {
   // B-W2b-96 (wave 14/16 columns): the one-screen close and the line lead's confirmation (QHS-190, QHS-180).
   failureCode: true,
   minutesSpent: true,
+  // The part it waits for, and the request to buy it.
+  waitsFor: true,
+  partRequestId: true,
   leadConfirmedAt: true,
   leadConfirmedById: true,
   leadConfirmedByWorkerId: true,
@@ -469,6 +472,7 @@ export const JOB_COLUMNS = {
   cancelReason: true,
   version: true,
   createdAt: true,
+  updatedAt: true,
   createdById: true,
   machine: { select: { id: true, assetNumber: true, status: true, classId: true, machineClass: { select: CLASS_BRIEF }, ...PLACE } },
   symptom: { select: SYMPTOM_BRIEF },

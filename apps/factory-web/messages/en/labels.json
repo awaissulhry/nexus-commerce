@@ -315,7 +315,7 @@
     "animalOriginHint": "Printed in every language of the label (Reg. (EU) 1007/2011 art. 12).",
     "animalOriginIn": "Phrase in {language}",
     "animalOriginOfficial": "Left empty: the regulation’s own words (shown greyed).",
-    "animalOriginType": "Type it: the regulation’s words in this language are not built in.",
+    "animalOriginType": "Type it: write the words of the regulation in this language.",
     "careNone": "None",
     "careTexts_one": "Care texts per language (optional) · {count} given",
     "careTexts_other": "Care texts per language (optional) · {count} given",

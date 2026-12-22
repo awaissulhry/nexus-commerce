@@ -78,7 +78,8 @@
     "sentence": {
       "sign": "Firmare l'esito è una firma elettronica: confermala con un codice nuovo.",
       "release": "Rilasciare i capi è una firma elettronica: confermala con un codice nuovo.",
-      "loosenRule": "Allentare una regola qualità richiede un codice nuovo."
+      "loosenRule": "Allentare una regola qualità richiede un codice nuovo.",
+      "closeProblem": "Chiudere un problema è la tua firma: conferma con un codice nuovo."
     },
     "cancelled": "Non è stato fatto nulla: il codice non è stato inserito."
   },
@@ -453,7 +454,7 @@
       "FINAL": "Finale",
       "FINALHint": "I capi finiti di un ordine di lavoro.",
       "INLINE": "In linea",
-      "INLINEHint": "Durante la produzione.",
+      "INLINEHint": "Durante la produzione: bastano le spunte sul cesto",
       "RETURN": "Reso",
       "RETURNHint": "Capi resi da un cliente: classifica ciascuno.",
       "held": {

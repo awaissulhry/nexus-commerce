@@ -74,7 +74,7 @@
   "dueOn": "Due {date}",
   "plans": {
     "title": "Plans",
-    "note": "Each recurring check.",
+    "note": "Each check that comes back every year or month.",
     "label": "Check plans",
     "status": "Which plans",
     "active": "Active",

@@ -130,9 +130,10 @@ describe('owr-b-6a — each plant record: its parts and where the old band parts
     const held = draw(machineScreen, 'supervisor')
     const line = held.band.more?.find((item) => item.id === 'newJob')
     if (line && line.disabled) expect(line.description).toBeTruthy()
-    // A retired machine: no main, no New job.
+    // A retired machine: its one main is the way back in use (for who keeps the machines), no New job.
     const retired = draw(machineScreen, 'retired')
-    expect(bandRule(retired.html).mains).toBe(0)
+    expect(bandRule(retired.html).mains).toBe(1)
+    expect(retired.html).toContain('Back in use')
     expect(retired.lines).not.toContain('newJob')
   })
 

@@ -2,7 +2,9 @@ import type { FastifyRequest } from 'fastify'
 import { defineRoutes } from '../../../core/manifest'
 import { AUTH_RATE_LIMITS, officeAuthOf, type AuthRateLimit } from '../sessions/office-auth'
 import {
+  badgeCheckContract,
   changePinContract,
+  choosePinContract,
   createDeviceContract,
   createWorkerContract,
   crewContract,
@@ -14,6 +16,7 @@ import {
   editDeviceContract,
   editWorkerContract,
   enrolDeviceContract,
+  firstPinContract,
   floorMeContract,
   floorStepUpContract,
   getSettingsContract,
@@ -36,6 +39,7 @@ import {
 import { deviceCookieOf } from './cookies'
 import { endCrew, getCrew, joinCrew, leaveCrew, switchCrew } from './crew'
 import { deviceInfo, enrolDevice, reportDeviceState, reportKioskCheck } from './device'
+import { badgeCheck, chooseFirstPin, letChoosePin } from './first-pin'
 import { manifest } from './manifest'
 import { createDevice, editDevice, getSettings, listDevices, putSettings, renewEnrolment, revokeDevice } from './registry'
 import { changePin, floorMe, floorSignIn, floorSignOut, floorStepUp, switchOperator } from './sign-in'
@@ -50,6 +54,8 @@ import { clientAddressOf } from '../../../core/client-address'
  *   POST /floor/device/state    the tablet's own state: app version, battery, actions waiting (B-W2a-42; signed in or not)
  *   POST /floor/sign-in         badge code (or worker id) + PIN → the floor session cookie (409 if another operator is on);
  *                               a badge alone where the site's settings allow it (Owner answer F1 a)
+ *   POST /floor/badge-check     does this badge choose its worker's first PIN now (the same "no" for every other badge)
+ *   POST /floor/first-pin       the badge chooses the PIN (first-pin.ts); then the sign-in, as every day
  *   POST /floor/switch          from a signed-in device: the next worker's badge (or name) + PIN; the current one ends
  *   POST /floor/sign-out        ends the floor session, clears its cookie (the device stays enrolled)
  *   GET  /floor/me              the operator, device, site, session times, language and permissions
@@ -76,6 +82,7 @@ import { clientAddressOf } from '../../../core/client-address'
  *   POST  /auth/floor/workers/:workerId/badges       a new badge (its code once, for printing); older ones revoked
  *   POST  /auth/floor/badges/:badgeId/revoke         a lost or revoked badge: its sign-ins end
  *   POST  /auth/floor/workers/:workerId/pin-reset    a new PIN once; the worker chooses their own next
+ *   POST  /auth/floor/workers/:workerId/pin-choose   the old PIN stops; the worker chooses a new one with the badge
  *
  * The routes that take a secret have their own rate limit: the sign-in ones per enrolled device (a plant's tablets
  * may share one address), the enrolment per client address.
@@ -92,6 +99,8 @@ export default defineRoutes('auth-floor', manifest, async (app) => {
   app.get('/floor/device', { schema: deviceContract }, (request) => deviceInfo(auth(), request))
   app.post('/floor/device/state', { schema: reportDeviceStateContract, config: perDevice(limits.floorSignIn) }, (request) => reportDeviceState(auth(), request, request.body))
   app.post('/floor/sign-in', { schema: signInContract, config: perDevice(limits.floorSignIn) }, (request, reply) => floorSignIn(auth(), request, reply, request.body))
+  app.post('/floor/badge-check', { schema: badgeCheckContract, config: perDevice(limits.floorSignIn) }, (request) => badgeCheck(auth(), request, request.body))
+  app.post('/floor/first-pin', { schema: firstPinContract, config: perDevice(limits.floorSignIn) }, (request) => chooseFirstPin(auth(), request, request.body))
   app.post('/floor/switch', { schema: switchContract, config: perDevice(limits.floorSignIn) }, (request, reply) => switchOperator(auth(), request, reply, request.body))
   app.post('/floor/sign-out', { schema: signOutContract }, (request, reply) => floorSignOut(auth(), request, reply))
   app.get('/floor/me', { schema: floorMeContract }, (request) => floorMe(auth(), request))
@@ -126,4 +135,5 @@ export default defineRoutes('auth-floor', manifest, async (app) => {
   app.post('/auth/floor/workers/:workerId/badges', { schema: issueBadgeContract }, (request) => issueBadge(auth(), request, request.params.workerId))
   app.post('/auth/floor/badges/:badgeId/revoke', { schema: revokeBadgeContract }, (request) => revokeBadge(auth(), request, request.params.badgeId, request.body))
   app.post('/auth/floor/workers/:workerId/pin-reset', { schema: resetPinContract }, (request) => resetPin(auth(), request, request.params.workerId))
+  app.post('/auth/floor/workers/:workerId/pin-choose', { schema: choosePinContract }, (request) => letChoosePin(auth(), request, request.params.workerId))
 })

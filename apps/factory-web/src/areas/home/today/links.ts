@@ -18,6 +18,13 @@ export function queueItem(item: TodayItem, prefix: string, built: ReadonlySet<st
   //    only its record panels: no page decided it). Its Accept / Refuse live there. ──
   if (item.kind === 'PORTAL_ORDER_REQUEST' && built.has(INCOMING_PAGE)) return { ...item, href: catalogueOrderHref(prefix, item.record.id), reviewHref: null }
   // ── end B-TH-239 ──
+  // A broken machine opens the repairs: the next press stands on its row there.
+  if (item.kind === 'MACHINE_BROKEN') return { ...item, href: `${prefix}/plant/requests`, reviewHref: null }
+  // An answer that waits for a second person opens the problem where the yes is one press.
+  if (item.kind === 'NCR_DECISION' && built.has('/quality/ncr/decide')) {
+    const href = `${prefix}/quality/ncr/decide?problem=${encodeURIComponent(item.record.id)}`
+    return { ...item, href, reviewHref: item.decide === 'REVIEW' ? href : null }
+  }
   // The designer's wall: what waits is answered on its card in the order's chat, so the row opens the order at its conversation.
   if (item.kind === 'DESIGNER_WAITS') return { ...item, href: `${prefix}${chatOfOrder(item.record)}`, reviewHref: null }
   const href = `${prefix}${attentionAddress(item.kind, { type: item.record.type, id: item.record.id, label: item.record.label, companyId: item.companyId, siteId: item.siteId }, built)}`

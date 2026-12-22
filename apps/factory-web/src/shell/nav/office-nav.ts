@@ -362,6 +362,8 @@ export const OFFICE_PAGES: ReadonlySet<string> = new Set([
   '/quality/plans/print',
   // B-W2a-68: Quality › Problems › Nonconformances (SCR-144 list and board, SCR-145 the NCR record).
   '/quality/ncr',
+  // Problems: To decide · On hold · Done · From the floor, one answer for one problem.
+  '/quality/ncr/decide',
   '/quality/ncr/[id]',
   // B-W2b-119: Quality › Problems › Corrective actions (SCR-146 list and board, the record, the 8D report window).
   '/quality/capa',
@@ -391,6 +393,8 @@ export const OFFICE_PAGES: ReadonlySet<string> = new Set([
   '/compliance/evidence/[kind]/[subject]',
   // B-W2b-266: Compliance › Status board (SCR-119) and its print window (SCR-314, a new tab).
   '/compliance/status',
+  // Certificates & papers: the first tab, Missing (no menu row of its own; the tabs open it).
+  '/compliance/status/missing',
   '/compliance/status/print',
   // B-W2b-264: Compliance › Sustainability › Sourcing & claims (SCR-215).
   '/compliance/sourcing',
@@ -535,6 +539,9 @@ export const OFFICE_PAGES: ReadonlySet<string> = new Set([
   // B-W2a-53: Plant › Maintenance — Machine requests (SCR-148) and their print for the shift, Maintenance jobs (SCR-149),
   // a job and its job sheet, Machines & tools (SCR-150), a machine and the tag sheet.
   '/plant/requests',
+  // Machines & safety: the tabs Checks due and Safety papers (no menu row of their own; the tabs open them).
+  '/plant/preventive/due',
+  '/plant/calendar/papers',
   '/plant/requests/print',
   '/plant/jobs',
   '/plant/jobs/[id]',

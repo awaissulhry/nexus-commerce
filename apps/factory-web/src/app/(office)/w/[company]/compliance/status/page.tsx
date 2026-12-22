@@ -1,6 +1,7 @@
 import { officeTitle } from '../../../../../../shell/office/page-title'
 import { Suspense } from 'react'
 import { StatusPage } from '../../../../../../areas/compliance/status/StatusPage'
+import { PaperTabsOver } from '../../../../../../areas/compliance/_tabs/PaperTabs'
 
 export const generateMetadata = officeTitle('shell:nav.compliance.status')
 
@@ -12,6 +13,7 @@ export const generateMetadata = officeTitle('shell:nav.compliance.status')
 export default function ComplianceStatusPage() {
   return (
     <Suspense>
+      <PaperTabsOver on={null} />
       <StatusPage />
     </Suspense>
   )

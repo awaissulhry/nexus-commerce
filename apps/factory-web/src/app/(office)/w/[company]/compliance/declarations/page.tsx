@@ -1,6 +1,7 @@
 import { officeTitle } from '../../../../../../shell/office/page-title'
 import { Suspense } from 'react'
 import { DeclarationsPage } from '../../../../../../areas/compliance/declarations/DeclarationsPage'
+import { PaperTabsOver } from '../../../../../../areas/compliance/_tabs/PaperTabs'
 
 export const generateMetadata = officeTitle('shell:nav.compliance.declarations')
 
@@ -13,6 +14,7 @@ export const generateMetadata = officeTitle('shell:nav.compliance.declarations')
 export default function DeclarationsRoute() {
   return (
     <Suspense>
+      <PaperTabsOver on="declarations" />
       <DeclarationsPage />
     </Suspense>
   )

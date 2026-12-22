@@ -112,7 +112,6 @@ export function useEmployeeDialogs(options: DialogsOptions) {
     [timeZone],
   )
   const openLeaver = useCallback((person: Person) => setDialog({ kind: 'leaver', person, lastWorkingDay: '', exitVisit: false, preview: null, reading: false, busy: false, problem: null }), [])
-  const openBadges = useCallback((people: Person[]) => setDialog({ kind: 'badges', people }), [])
   const openTeamChange = useCallback((people: Person[]) => setDialog({ kind: 'teamChange', people, teamId: null, rows: null, state: { phase: 'reading' }, reviewing: false }), [])
   const openAddTeam = useCallback((siteId: string | null) => setDialog({ kind: 'addTeam', siteId, lineId: null, code: '', name: '', busy: false, problem: null, field: null }), [])
   const openSkip = useCallback((leaver: Leaver, step: LeaverStep) => setDialog({ kind: 'skip', leaver, step, reason: '', busy: false, problem: null }), [])
@@ -300,8 +299,6 @@ export function useEmployeeDialogs(options: DialogsOptions) {
         else set('link', { busy: false, refused, workers: current.workers.filter((worker) => refused.some((entry) => entry.name === worker.displayName)) })
         return
       }
-      case 'badges':
-        return
     }
   }, [api, can.manageWorkers, set])
 
@@ -331,5 +328,5 @@ export function useEmployeeDialogs(options: DialogsOptions) {
     onReason: (reason) => setDialog((current) => (current?.kind === 'skip' || current?.kind === 'cancelLeaving' ? { ...current, reason } : current)),
   }
 
-  return { dialog, setDialog, actions, openNew, openLoan, openLeaver, openBadges, openTeamChange, openAddTeam, openSkip, openCancelLeaving, openLink, markStepDone }
+  return { dialog, setDialog, actions, openNew, openLoan, openLeaver, openTeamChange, openAddTeam, openSkip, openCancelLeaving, openLink, markStepDone }
 }

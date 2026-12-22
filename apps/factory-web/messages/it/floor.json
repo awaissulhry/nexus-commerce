@@ -244,6 +244,11 @@
       "body": "{name} è dentro. Chi arriva digita il suo PIN.",
       "cancel": "Resta dentro chi c'è"
     },
+    "first": {
+      "title": "Scegli il tuo PIN",
+      "new": "Digita 6 numeri che sai solo tu",
+      "back": "Indietro"
+    },
     "change": {
       "title": "Scegli un nuovo PIN",
       "current": "Digita il PIN che ti ha dato l'ufficio",

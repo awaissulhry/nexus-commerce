@@ -168,6 +168,7 @@ describe('model ownership', () => {
       'EmailTemplate',
       'Employee',
       'EmployeeDepartment', // owr-s3-fin3: the departments a person can work in
+      'EmployeePastStay',
       'EmployeeSkill',
       'ErasureRecord',
       'EvidencePack',
@@ -922,6 +923,8 @@ describe('model ownership', () => {
           ...['Employee', 'EmployeeSkill', 'LeaverCase', 'LeaverStep', 'LineLoan', 'MachineAuthorisation', 'TeamMember'],
           // owr-s3-fin3: the departments a person can work in (EMPLOYMENT, PRODUCTION)
           'EmployeeDepartment',
+          // the times of work before a person came back
+          'EmployeePastStay',
           // W2b time and attendance (wave 5/7): purpose ATTENDANCE.
           ...['AbsenceEntry', 'AttendanceAnomaly', 'AttendanceCorrection', 'AttendanceDay', 'ClockEvent', 'OvertimeAgreement', 'OvertimeEntry', 'RosterEntry', 'TimesheetApproval'],
           // W2b piece pay and the payroll export (wave 6/7): purpose PAY.

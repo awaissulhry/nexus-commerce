@@ -326,7 +326,8 @@ describe('the owner: everything that waits, from every area and company, ranked'
     // B-W2b-386: + SHIPMENT_AT_RISK (shipments at risk of missing their promise).
     // B-SA-044: + WORK_ORDER_CHANGE (work-order changes waiting for who may apply them).
     // + DESIGNER_WAITS (what a designer handed over for a customer, waiting for the office).
-    expect(answer.counts.byKind.map((entry: Json) => entry.kind)).toHaveLength(28)
+    // + MACHINE_BROKEN (broken machines nobody goes to yet).
+    expect(answer.counts.byKind.map((entry: Json) => entry.kind)).toHaveLength(29)
     expect(answer.counts.byKind.map((entry: Json) => entry.kind)).toContain('WORK_ORDER_CHANGE')
     for (const entry of answer.counts.byKind as Json[]) {
       const pressed = await ok('owner', `/home/today?limit=200&kind=${entry.kind}`)

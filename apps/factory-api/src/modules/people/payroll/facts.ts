@@ -58,7 +58,7 @@ export async function monthPeople(db: Client, place: Place, month: string, now: 
   const ledger = period ? await db.earningsEntry.groupBy({ by: ['employeeId', 'kind', 'correctsPeriodId', 'currency'], where: { payPeriodId: period.id }, _sum: { amount: true, pieces: true, minutes: true } }) : []
   const piecePayOn = ledger.length > 0 || (await pieceWindow(db, place, days, now))
   const ids = [...new Set([...dayRows.map((day) => day.employeeId), ...ledger.map((row) => row.employeeId)])]
-  const people = ids.length === 0 ? [] : await db.employee.findMany({ where: { id: { in: ids } }, select: { id: true, employeeCode: true, kind: true, endDate: true } })
+  const people = ids.length === 0 ? [] : await db.employee.findMany({ where: { id: { in: ids } }, select: { id: true, employeeCode: true, kind: true, endDate: true, pastStays: { where: { takenBackAt: null, endDate: { gte: dateOf(days.from), lte: dateOf(days.to) } }, orderBy: { endDate: 'desc' }, take: 1, select: { endDate: true } } } })
   const cases = ids.length === 0 ? [] : await db.leaverCase.findMany({ where: { employeeId: { in: ids }, status: 'OPEN', lastWorkingDay: { lte: dateOf(days.to) } }, select: { employeeId: true, lastWorkingDay: true } })
   const lastOf = new Map(cases.map((row) => [row.employeeId, dayOf(row.lastWorkingDay)]))
   const codes = await codesById(db, dayRows.flatMap((day) => [...day.effective.absences.keys()]))
@@ -80,7 +80,9 @@ export async function monthPeople(db: Client, place: Place, month: string, now: 
         absences.set(code, (absences.get(code) ?? 0) + minutes)
       }
     }
-    const ended = person.endDate && dayOf(person.endDate) >= days.from && dayOf(person.endDate) <= days.to ? dayOf(person.endDate) : null
+    // The last day of a time of work that ended this month counts also when the person came back later.
+    const earlier = person.pastStays[0]?.endDate
+    const ended = person.endDate && dayOf(person.endDate) >= days.from && dayOf(person.endDate) <= days.to ? dayOf(person.endDate) : earlier ? dayOf(earlier) : null
     const earnings = earningFacts(ledger.filter((row) => row.employeeId === person.id).map((row) => ({ kind: row.kind, correctsPeriodId: row.correctsPeriodId, currency: row.currency, amount: row._sum.amount ?? 0, pieces: row._sum.pieces, minutes: row._sum.minutes?.toString() ?? null })))
     return { employeeId: person.id, employeeCode: person.employeeCode, kind: person.kind, lastDay: lastOf.get(person.id) ?? ended, hours, absences, earnings }
   })

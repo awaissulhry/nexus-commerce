@@ -8,7 +8,7 @@ import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, Valida
 import { newId } from '@nexus/factory-domain/core/ids'
 import { scopeWhere, type Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
-import { idempotencyKeyFrom, type CommandTx } from '../../../core/command'
+import { idempotencyKeyFrom, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { requireStepUp } from '../office/account'
 import type { OfficeAuth } from '../sessions/office-auth'
@@ -101,7 +101,7 @@ function notSelf(context: OfficeContext, worker: { readonly userId: string | nul
 }
 
 /** The floor roles of these ids, checked: FLOOR roles of the tenant, not retired (400 otherwise). */
-async function floorRoles(tx: CommandTx, roleIds: readonly string[]) {
+export async function floorRoles(tx: CommandTx, roleIds: readonly string[]) {
   const unique = [...new Set(roleIds)]
   const roles = await tx.role.findMany({ where: { id: { in: unique } }, select: { id: true, key: true, system: true, audience: true } })
   const problems = unique.flatMap((roleId, index) => {
@@ -145,6 +145,30 @@ export async function listWorkers(auth: OfficeAuth, request: FastifyRequest, que
   return { workers: rows.map((row) => workerViewOf(row, now)) }
 }
 
+type WriteTools = Pick<CommandTools, 'tx' | 'now' | 'audit'>
+
+export interface NewWorker {
+  readonly id: string
+  readonly companyId: string
+  readonly siteId: string
+  readonly displayName: string
+  readonly locale: string
+  readonly employeeCode: string | null
+  readonly userId: string | null
+  /** The staff record of the person, when they have one already. */
+  readonly employeeId: string | null
+}
+
+/** Inserts one worker with their floor roles inside a command (the caller checked the rights, the site and the roles). No PIN yet. */
+export async function addWorkerInCommand({ tx, now, audit }: WriteTools, actorId: string, worker: NewWorker, roles: readonly { readonly id: string; readonly key: string }[]): Promise<void> {
+  const { id, companyId, siteId, employeeId, ...data } = worker
+  await tx.worker.create({ data: { id, companyId, siteId, ...data, employeeId, createdAt: now, createdById: actorId }, select: { id: true } })
+  for (const role of roles) {
+    await tx.workerRole.create({ data: { id: newId(), siteId, workerId: id, roleId: role.id, grantedById: actorId, createdAt: now }, select: { id: true } })
+  }
+  audit({ recordType: 'Worker', recordId: id, companyId, siteId, after: { ...data, ...(employeeId ? { employeeId } : {}), roles: roles.map((role) => role.key).sort() } })
+}
+
 export async function createWorker(auth: OfficeAuth, request: FastifyRequest, body: CreateWorkerBody) {
   const context = officeContextOf(request)
   const site = await request.withClient((client) => activeSite(client, body.siteId))
@@ -159,11 +183,7 @@ export async function createWorker(auth: OfficeAuth, request: FastifyRequest, bo
     const { result } = await auth.command(context, { name: 'workers.create', input: body }, async ({ tx, now, audit }) => {
       if (data.userId) await checkUser(tx, context, data.userId)
       const roles = await floorRoles(tx, body.roleIds ?? [])
-      await tx.worker.create({ data: { id: workerId, companyId: site.companyId, siteId: site.id, ...data, createdAt: now, createdById: context.actorId }, select: { id: true } })
-      for (const role of roles) {
-        await tx.workerRole.create({ data: { id: newId(), siteId: site.id, workerId, roleId: role.id, grantedById: context.actorId, createdAt: now }, select: { id: true } })
-      }
-      audit({ recordType: 'Worker', recordId: workerId, companyId: site.companyId, siteId: site.id, after: { ...data, roles: roles.map((role) => role.key).sort() } })
+      await addWorkerInCommand({ tx, now, audit }, context.actorId, { id: workerId, companyId: site.companyId, siteId: site.id, ...data, employeeId: null }, roles)
       return workerViewOf(await workerRow(tx, workerId), now)
     })
     return result
@@ -251,6 +271,23 @@ export async function setWorkerRoles(auth: OfficeAuth, request: FastifyRequest, 
   return result
 }
 
+/**
+ * A new badge for a worker inside a command: the older ones stop with the sign-ins made with them. `code` was minted before the command
+ * and only its hash and hint are kept: neither the result nor the audit row holds it.
+ */
+export async function issueBadgeInCommand({ tx, now, audit }: WriteTools, actorId: string, worker: { readonly id: string; readonly companyId: string; readonly siteId: string }, badgeId: string, code: string) {
+  const older = await tx.badge.findMany({ where: { workerId: worker.id, status: 'ACTIVE' }, select: { id: true } })
+  const olderIds = older.map((badge) => badge.id)
+  const ended = olderIds.length > 0 ? await endSessions(tx, { badgeId: { in: olderIds } }, 'BADGE_REVOKED', now) : []
+  if (olderIds.length > 0) {
+    await tx.badge.updateMany({ where: { id: { in: olderIds }, status: 'ACTIVE' }, data: { status: 'REVOKED', revokedAt: now, revokedById: actorId, version: { increment: 1 } } })
+  }
+  const hint = badgeHint(code)
+  await tx.badge.create({ data: { id: badgeId, siteId: worker.siteId, workerId: worker.id, codeHash: badgeCodeHash(code), hint, issuedAt: now, issuedById: actorId, createdAt: now }, select: { id: true } })
+  audit({ recordType: 'Badge', recordId: badgeId, companyId: worker.companyId, siteId: worker.siteId, after: { workerId: worker.id, hint, revokedBadges: olderIds, sessionsEnded: ended.length } })
+  return { id: badgeId, hint, issuedAt: toUtcIso(now) }
+}
+
 export async function issueBadge(auth: OfficeAuth, request: FastifyRequest, workerId: string) {
   const context = officeContextOf(request)
   const before = await reachableWorker(request, workerId, WORKERS_CREDENTIALS)
@@ -262,16 +299,7 @@ export async function issueBadge(auth: OfficeAuth, request: FastifyRequest, work
   const badgeId = newId()
   const spec = { name: 'workers.issueBadge' as const, idempotencyKey: idempotencyKeyFrom(request), input: null, record: { type: 'Worker' as const, id: workerId } }
   const { result, replayed } = await auth.command(context, spec, async ({ tx, now, audit }) => {
-    const older = await tx.badge.findMany({ where: { workerId, status: 'ACTIVE' }, select: { id: true } })
-    const olderIds = older.map((badge) => badge.id)
-    const ended = olderIds.length > 0 ? await endSessions(tx, { badgeId: { in: olderIds } }, 'BADGE_REVOKED', now) : []
-    if (olderIds.length > 0) {
-      await tx.badge.updateMany({ where: { id: { in: olderIds }, status: 'ACTIVE' }, data: { status: 'REVOKED', revokedAt: now, revokedById: context.actorId, version: { increment: 1 } } })
-    }
-    const hint = badgeHint(code)
-    await tx.badge.create({ data: { id: badgeId, siteId: before.siteId, workerId, codeHash: badgeCodeHash(code), hint, issuedAt: now, issuedById: context.actorId, createdAt: now }, select: { id: true } })
-    audit({ recordType: 'Badge', recordId: badgeId, companyId: before.companyId, siteId: before.siteId, after: { workerId, hint, revokedBadges: olderIds, sessionsEnded: ended.length } })
-    return { id: badgeId, hint, issuedAt: toUtcIso(now) }
+    return issueBadgeInCommand({ tx, now, audit }, context.actorId, { id: workerId, companyId: before.companyId, siteId: before.siteId }, badgeId, code)
   })
   // A repeat answers from its receipt: the first badge, and no code (it was never stored; issue a new badge).
   return { badge: result, code: replayed ? null : code, printed: replayed ? null : printedBadgeCode(code) }

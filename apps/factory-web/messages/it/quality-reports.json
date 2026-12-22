@@ -78,7 +78,7 @@
     "sparkLabel": "{label}, per settimana",
     "sparkEmpty": "Nessuna settimana con un dato",
     "held": {
-      "capaPage": "Non puoi aprire l’elenco delle azioni correttive.",
+      "capaPage": "Questo numero non ha un suo elenco.",
       "noList": "Il suo elenco non è nel tuo ruolo."
     }
   },

@@ -1,0 +1,34 @@
+import type { AttentionCandidate } from '@nexus/factory-domain/insights/attention'
+import { machineBrokenWords } from '@nexus/factory-domain/insights/words'
+import { listRepairs } from '../../plant/repairs/read'
+import type { Source } from './common'
+
+/**
+ * The floor calls: a machine that is reported broken, or a call for help about one, while nobody goes there (modules/plant/repairs, the
+ * same list and walls as Machines & safety › Repairs). Gone with "I go". The machine, its place and what is wrong; never a person.
+ */
+export const machinesBroken: Source = async ({ caller }) => {
+  const { repairs, more } = await listRepairs(caller, { doneDays: 0 })
+  const candidates: AttentionCandidate[] = repairs.flatMap((repair) => {
+    if (repair.state !== 'REPORTED' && repair.state !== 'CALLED') return []
+    // A job somebody planned for a day is no call of the floor.
+    if (repair.state === 'REPORTED' && repair.requestId === null) return []
+    const state = repair.state === 'CALLED' ? ('CALLED' as const) : repair.notSafe ? ('NOT_SAFE' as const) : ('REPORTED' as const)
+    const machine = repair.machine?.assetNumber ?? repair.station?.name ?? repair.siteCode
+    const stands = repair.standsSince !== null
+    return [
+      {
+        kind: 'MACHINE_BROKEN' as const,
+        state,
+        severity: state === 'NOT_SAFE' || stands || state === 'CALLED' ? ('HIGH' as const) : ('MEDIUM' as const),
+        record: repair.callId ? { type: 'HelpCall', id: repair.callId, label: machine } : { type: 'MaintenanceRequest', id: repair.requestId!, label: machine },
+        scope: { companyId: repair.companyId, siteId: repair.siteId, partyId: null },
+        ...machineBrokenWords({ state, machine, wrong: repair.words ?? repair.symptom?.labelEn ?? '-' }),
+        due: null,
+        since: new Date(repair.reportedAt),
+        condition: [state, stands ? 'STANDS' : 'RUNS'],
+      },
+    ]
+  })
+  return { kind: 'MACHINE_BROKEN', candidates, complete: !more }
+}

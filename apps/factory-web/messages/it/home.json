@@ -115,7 +115,8 @@
       "SHIPMENT_AT_RISK": "Spedizioni a rischio di mancare la data promessa",
       "REMINDER": "Promemoria tornati",
       "WORK_ORDER_CHANGE": "Modifiche degli ordini di lavoro da applicare",
-      "DESIGNER_WAITS": "Parole e grafiche dei designer da guardare e inviare"
+      "DESIGNER_WAITS": "Parole e grafiche dei designer da guardare e inviare",
+      "MACHINE_BROKEN": "Macchine che aspettano qualcuno"
     },
     "severity": {
       "HIGH": "Urgente",
@@ -676,7 +677,13 @@
       "DESIGNER_WAITS.ASK": "{name} chiede di scrivere a {customer} ({number}).",
       "DESIGNER_WAITS.blocks": "Il cliente non riceve nulla finché non rispondi.",
       "why.DESIGNER_WAITS.threads_groups_manageOwn": "Decidi tu cosa va a questo cliente.",
-      "why.DESIGNER_WAITS.threads_groups_manage": "Decidi tu cosa va a questo cliente."
+      "why.DESIGNER_WAITS.threads_groups_manage": "Decidi tu cosa va a questo cliente.",
+      "MACHINE_BROKEN.NOT_SAFE": "{machine} non è sicura ed è bloccata: {wrong}. Non ci va ancora nessuno.",
+      "MACHINE_BROKEN.REPORTED": "{machine} è rotta: {wrong}. Non ci va ancora nessuno.",
+      "MACHINE_BROKEN.CALLED": "{machine} chiede aiuto per una macchina: {wrong}.",
+      "MACHINE_BROKEN.blocks": "Il lavoro su questa macchina aspetta.",
+      "why.MACHINE_BROKEN.plant_jobs_work": "Qui ripari tu le macchine.",
+      "why.MACHINE_BROKEN.plant_requests_triage": "Rispondi tu a quello che i reparti segnalano sulle macchine."
     },
     "actions": {
       "menu": "Azioni su {record}",

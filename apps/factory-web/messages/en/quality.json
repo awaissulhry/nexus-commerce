@@ -78,7 +78,8 @@
     "sentence": {
       "sign": "Signing the result is an e-signature: confirm it with a fresh code.",
       "release": "Releasing garments is an e-signature: confirm it with a fresh code.",
-      "loosenRule": "Loosening a quality rule needs a fresh code."
+      "loosenRule": "Loosening a quality rule needs a fresh code.",
+      "closeProblem": "Closing a problem is your signature: confirm it with a fresh code."
     },
     "cancelled": "Nothing was done: the code was not given."
   },
@@ -453,7 +454,7 @@
       "FINAL": "Final",
       "FINALHint": "The finished garments of a work order.",
       "INLINE": "In-line",
-      "INLINEHint": "During production.",
+      "INLINEHint": "During production: ticks on the basket do it",
       "RETURN": "Return",
       "RETURNHint": "Garments a customer sent back: grade each one.",
       "held": {

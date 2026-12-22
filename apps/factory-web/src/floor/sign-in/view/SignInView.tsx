@@ -27,7 +27,8 @@ export type SignInStep =
   /** `forName`: the name picked; null: the badge just scanned. */
   | { kind: 'pin'; forName: string | null }
   /** A new PIN after a reset: the office's PIN (when not typed at sign-in), the new one, then again. */
-  | { kind: 'change'; stage: 'current' | 'new' | 'repeat' }
+  /** `first`: the badge's person never had one, and chooses it now. */
+  | { kind: 'change'; stage: 'current' | 'new' | 'repeat'; first?: boolean }
 
 export type SignInProblem = 'wrong' | 'rateLimited' | 'unavailable' | 'operatorActive' | 'pinNeeded' | 'crew'
 // Fix round 21 Dec (FR-5, R3 #13): every rule of the API by its own words (+ mirror, common, employee), and the office's PIN again (same).
@@ -195,8 +196,8 @@ export function SignInView({ model, onAction, onFrame }: SignInViewProps) {
     case 'change':
       body = (
         <div className="fw-floor-stack fw-floor-center">
-          <h1 className="fw-floor-section-title fw-floor-center-text">{t('signIn.change.title')}</h1>
-          <p className="fw-floor-lead fw-floor-center-text">{t(`signIn.change.${step.stage}`)}</p>
+          <h1 className="fw-floor-section-title fw-floor-center-text">{t(step.first ? 'signIn.first.title' : 'signIn.change.title')}</h1>
+          <p className="fw-floor-lead fw-floor-center-text">{t(step.first && step.stage === 'new' ? 'signIn.first.new' : `signIn.change.${step.stage}`)}</p>
           {step.stage !== 'current' ? <p className="fw-floor-muted fw-floor-center-text">{t('signIn.change.rules')}</p> : null}
           <PinPad
             key={`change-${step.stage}`}
@@ -211,6 +212,11 @@ export function SignInView({ model, onAction, onFrame }: SignInViewProps) {
             autoFocus
             onSubmit={(pin) => send({ type: 'change', pin })}
           />
+          {step.first ? (
+            <FloorButton size="md" variant="secondary" icon={<ArrowLeft className="fw-mirror" />} onClick={() => send({ type: 'back' })}>
+              {t('signIn.first.back')}
+            </FloorButton>
+          ) : null}
         </div>
       )
       break

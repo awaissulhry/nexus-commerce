@@ -323,6 +323,30 @@ export function changePin(api: ApiClient, currentPin: string, newPin: string): P
   )
 }
 
+/**
+ * A badge whose person has no PIN yet: it chooses the PIN here, at the first scan. Asked beside the PIN pad; no answer (no network) is
+ * "no", and the pad stands as every day.
+ */
+export async function badgeChoosesPin(api: ApiClient, badgeCode: string): Promise<boolean> {
+  try {
+    await csrf(api)
+    return (await api.post('/floor/badge-check', { body: { badgeCode }, schema: z.object({ choosesPin: z.boolean() }) })).choosesPin
+  } catch {
+    return false
+  }
+}
+
+/** Stores the first PIN; the sign-in with badge and PIN follows, as every day. */
+export function chooseFirstPin(api: ApiClient, badgeCode: string, newPin: string): Promise<Outcome<unknown>> {
+  return attempt(
+    async () => {
+      await csrf(api)
+      return api.post('/floor/first-pin', { body: { badgeCode, newPin }, schema: z.object({ status: z.literal('chosen') }) })
+    },
+    { signedOut: 'wrong', invalid: 'pinRefused' },
+  )
+}
+
 // ---- the worker notice (SCR-025; platform/privacy) ----
 
 const shownNotice = z.object({

@@ -1,0 +1,287 @@
+{
+  "checks": {
+    "title": "Checks due",
+    "all": "All checks and papers",
+    "new": "Plan a check…",
+    "none": "No check is due",
+    "noneSub": "The checks of your machines stand here when their day comes.",
+    "noPlans": "No check is planned yet",
+    "noPlansSub": "The law asks a check of some machines every year. Plan them once: the app reminds you.",
+    "late": "late since {day}",
+    "soon": "due {day}",
+    "later": "due {day}",
+    "done": "Done…",
+    "by": "done by {who}",
+    "laterHead": "Later",
+    "nowHead": "Now",
+    "mayNot": "The person who keeps the checks writes them down",
+    "last": "last time {day}",
+    "window": "{machine}: {check}",
+    "law": "The law: {law}",
+    "day": "Day of the check",
+    "result": "Result",
+    "PASSED": "Good",
+    "PASSEDSub": "The machine is safe",
+    "PASSED_WITH_REMARKS": "Good, with remarks",
+    "PASSED_WITH_REMARKSSub": "Something must be done later",
+    "FAILED": "Not good",
+    "FAILEDSub": "The machine is locked at once, and a repair is made",
+    "who": "Who checked?",
+    "remarks": "What did they find?",
+    "paper": "The paper of the check (if you have it)",
+    "send": "Write it down",
+    "next": "The next one is due {day}.",
+    "said": "Written down. The next one is due {day}.",
+    "saidPlain": "Written down.",
+    "saidPaperLost": "The check is written down. The paper did not arrive: add it in All checks and papers.",
+    "problem": {
+      "read": "The checks could not be read. Try again.",
+      "lock": "Your role may not lock a machine or make a repair of it: say it to maintenance."
+    }
+  },
+  "papers": {
+    "title": "Safety papers",
+    "sub": "What the law asks for the people here. A line says itself when something is missing.",
+    "open": "Open",
+    "unread": "This could not be read. Open it.",
+    "loading": "The papers are being read",
+    "more": "Dates and appointed people",
+    "risk": {
+      "name": "Risk paper",
+      "none": "There is no risk paper yet",
+      "unsigned_one": "{count} signature is missing",
+      "unsigned_other": "{count} signatures are missing",
+      "review_one": "{count} paper must be looked at again",
+      "review_other": "{count} papers must be looked at again",
+      "overdue_one": "{count} improvement is late",
+      "overdue_other": "{count} improvements are late",
+      "ok": "Signed, nothing is late"
+    },
+    "ppe": {
+      "name": "Protective clothes for the people here",
+      "missing_one": "{count} person lacks something",
+      "missing_other": "{count} people lack something",
+      "unsigned_one": "{count} receipt is not signed",
+      "unsigned_other": "{count} receipts are not signed",
+      "replace_one": "{count} piece is old and must be changed",
+      "replace_other": "{count} pieces are old and must be changed",
+      "ok": "Everybody has what they need",
+      "act": "Give…"
+    },
+    "health": {
+      "name": "Visits of the doctor",
+      "late_one": "{count} visit is late",
+      "late_other": "{count} visits are late",
+      "soon_one": "{count} visit is due soon",
+      "soon_other": "{count} visits are due soon",
+      "ok": "No visit is due",
+      "act": "Book…"
+    },
+    "training": {
+      "name": "Training",
+      "late_one": "{count} course is late",
+      "late_other": "{count} courses are late",
+      "soon_one": "{count} course is due soon",
+      "soon_other": "{count} courses are due soon",
+      "ok": "Everybody has their courses",
+      "act": "Plan…"
+    },
+    "chemicals": {
+      "name": "Glue and dye list",
+      "missing_one": "{count} product has no data sheet",
+      "missing_other": "{count} products have no data sheet",
+      "none": "No product is on the list yet",
+      "ok_one": "{count} product, with its data sheet",
+      "ok_other": "{count} products, all with a data sheet"
+    },
+    "dates": {
+      "name": "Other dates and appointed people",
+      "late_one": "{count} date is late",
+      "late_other": "{count} dates are late",
+      "roles_one": "{count} job of safety has nobody",
+      "roles_other": "{count} jobs of safety have nobody",
+      "soon_one": "{count} date comes in the next days",
+      "soon_other": "{count} dates come in the next days",
+      "ok": "Nothing is late"
+    }
+  },
+  "title": "Machines & safety",
+  "tab": {
+    "repairs": "Repairs",
+    "checks": "Checks due",
+    "machines": "Machines",
+    "accidents": "Accidents",
+    "papers": "Safety papers"
+  },
+  "tile": {
+    "locked_one": "machine is not safe, locked",
+    "locked_other": "machines are not safe, locked",
+    "inWork_one": "repair in work",
+    "inWork_other": "repairs in work",
+    "nobodyGoes_one": "waits for somebody",
+    "nobodyGoes_other": "wait for somebody",
+    "checksDue_one": "check due in 7 days",
+    "checksDue_other": "checks due in 7 days",
+    "machinesWork": "of {total} machines work"
+  },
+  "head": {
+    "machine": "Machine",
+    "wrong": "What is wrong",
+    "state": "State",
+    "act": "Next press"
+  },
+  "state": {
+    "CALLED": "Somebody calls for help",
+    "REPORTED": "Nobody goes yet",
+    "GOING": "{who} is there",
+    "GOING_nobody": "Somebody is there",
+    "GOING_mine": "You are there",
+    "WAITS": "Waits for a part",
+    "STOPPED": "Stays out of use",
+    "WORKS": "Works again",
+    "locked": "Not safe, locked"
+  },
+  "row": {
+    "stands": "stands since {at}",
+    "since": "since {at}",
+    "calledAt": "called at {at}",
+    "reportedAt": "reported {at}",
+    "noWords": "No words were written",
+    "calledWords": "Called for help with a machine",
+    "others_one": "{count} more report of the same machine",
+    "others_other": "{count} more reports of the same machine",
+    "photos_one": "Look at the photo",
+    "photos_other": "Look at {count} photos",
+    "minutes_one": "{count} minute",
+    "minutes_other": "{count} minutes",
+    "nothingFound": "nothing found",
+    "whichBench": "no machine named yet",
+    "noName": "a worker (this place does not show names)",
+    "due": "planned for {at}",
+    "photo": "Photo of the machine",
+    "part": "waits for: {part}",
+    "comesOn": "comes {day}",
+    "asked": {
+      "OPEN": "asked, the buyer has it",
+      "PENDING_APPROVAL": "asked, waits for a yes",
+      "CONVERTED": "ordered",
+      "REJECTED": "the buyer said no",
+      "CANCELLED": "the request was taken back"
+    }
+  },
+  "act": {
+    "GO": "I go",
+    "NOT_GOING": "I do not go after all",
+    "WORKS": "It works again…",
+    "WAIT": "It waits for a part…",
+    "PART_HERE": "The part is here",
+    "CLOSE": "OK, close it",
+    "OPEN_AGAIN": "Open again",
+    "ORDER": "Order the part…",
+    "RECORD": "Everything about this repair",
+    "MACHINE": "The machine",
+    "more": "More"
+  },
+  "waitsForMaintenance": "Maintenance answers",
+  "report": {
+    "open": "Report a machine…",
+    "title": "A machine is broken",
+    "machine": "Which machine?",
+    "find": "Its number or its place",
+    "none": "No machine found",
+    "wrong": "What is wrong?",
+    "words": "In your words",
+    "wordsNeeded": "Press what fits, or write it.",
+    "runs": "It still runs",
+    "runsSub": "Somebody looks at it soon",
+    "stands": "It stands",
+    "standsSub": "Work waits for it",
+    "unsafe": "It is not safe",
+    "unsafeSub": "Locked at once. Only a technician opens it",
+    "how": "How bad is it?",
+    "photo": "A photo (if you want)",
+    "send": "Tell maintenance",
+    "photoFailed": "The machine is reported. The photo did not arrive: add it again on the repair."
+  },
+  "works": {
+    "title": "{machine} works again",
+    "told": "Who reported it gets a message.",
+    "REPAIRED": "Repaired",
+    "REPAIREDSub": "It is good to use",
+    "NOTHING_FOUND": "Nothing found",
+    "NOTHING_FOUNDSub": "We watch it",
+    "found": "How did it end?",
+    "done": "What did you do, which part? (if you want)",
+    "checked": "What did you check?",
+    "checkedWhy": "Somebody marked this machine as not safe. You sign with your name that it is safe again: the app asks your code.",
+    "time": "The app counts the time: {minutes} minutes.",
+    "send": "It works",
+    "sign": "Sign and set it free"
+  },
+  "wait": {
+    "title": "{machine} waits for a part",
+    "part": "Which part?",
+    "sub": "This only writes it down. \"Order the part…\" also tells the buyer.",
+    "send": "It waits"
+  },
+  "which": {
+    "title": "Which machine?",
+    "sub": "Pick it, and you go there.",
+    "send": "I go"
+  },
+  "order": {
+    "reason": "For machine {machine}: {wrong}"
+  },
+  "said": {
+    "go": "You go to {machine}. The bench can see it.",
+    "goNone": "You answer the call. The bench can see it.",
+    "notGoing": "Nobody goes now. The machine waits again.",
+    "works": "{machine} works again.",
+    "wait": "{machine} waits for: {part}.",
+    "ordered": "Asked to buy: {part}. {machine} waits for it.",
+    "orderedOnly": "Asked to buy: {part}. The repair could not be set to \"waits\": press \"It waits for a part…\".",
+    "partHere": "{machine} is in work again.",
+    "close": "Closed.",
+    "openAgain": "The repair is open again.",
+    "reported": "Maintenance knows it.",
+    "undone": "Taken back."
+  },
+  "held": {
+    "busy": "One moment",
+    "checked": "Write first what you checked",
+    "part": "Write first which part",
+    "machine": "Pick the machine first",
+    "wrong": "Say what is wrong first",
+    "check": "Day, name and, unless it was good, what was found"
+  },
+  "file": {
+    "remove": "Take it away"
+  },
+  "empty": {
+    "title": "No machine is broken",
+    "sub": "What the benches report comes here."
+  },
+  "more": {
+    "label": "More",
+    "queue": "All reports, with filters",
+    "jobs": "All repair jobs, with filters",
+    "rules": "Rules for machines"
+  },
+  "cancel": "Cancel",
+  "retry": "Try again",
+  "loading": "The repairs are being read",
+  "many": "There are more repairs than fit here. Open all repair jobs.",
+  "problem": {
+    "read": "The repairs could not be read. Try again.",
+    "forbidden": "Your role does not see the machines.",
+    "failed": "It did not work. Nothing was changed. Try again.",
+    "notNow": "Somebody was faster: this repair went on. The list is new now.",
+    "notYours": "Another person goes there. Only they can take it back.",
+    "tooLate": "It is too late to take this back.",
+    "otherLock": "Another report says that this machine is not safe. Answer that one too.",
+    "mayNot": "Your role may not do this.",
+    "checked": "Write what you checked.",
+    "offline": "No connection. Nothing was sent.",
+    "photo": "The photo could not be opened."
+  }
+}

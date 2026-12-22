@@ -13,6 +13,9 @@ export const manifest = defineManifest({
   // B-W2a-42: the tablet's own state (app version, battery, queue count); the device token and CSRF, like the enrolment.
   'POST /floor/device/state': { audiences: PUBLIC, permission: PUBLIC, scope: 'none' },
   'POST /floor/sign-in': { audiences: PUBLIC, permission: PUBLIC, scope: 'none' },
+  // The first PIN of a badge (first-pin.ts): the device token and CSRF, like the sign-in; the badge is the proof.
+  'POST /floor/badge-check': { audiences: PUBLIC, permission: PUBLIC, scope: 'none' },
+  'POST /floor/first-pin': { audiences: PUBLIC, permission: PUBLIC, scope: 'none' },
   'POST /floor/sign-out': { audiences: PUBLIC, permission: PUBLIC, scope: 'none' },
   'POST /floor/switch': { audiences: ['floor'], permission: SIGNED_IN, scope: 'site' },
   'GET /floor/me': { audiences: ['floor'], permission: SIGNED_IN, scope: 'site' },
@@ -44,4 +47,5 @@ export const manifest = defineManifest({
   'POST /auth/floor/workers/:workerId/badges': { audiences: ['office'], permission: 'workers.credentials', scope: 'record' },
   'POST /auth/floor/badges/:badgeId/revoke': { audiences: ['office'], permission: 'workers.credentials', scope: 'record' },
   'POST /auth/floor/workers/:workerId/pin-reset': { audiences: ['office'], permission: 'workers.credentials', scope: 'record' },
+  'POST /auth/floor/workers/:workerId/pin-choose': { audiences: ['office'], permission: 'workers.credentials', scope: 'record' },
 })

@@ -214,7 +214,7 @@ export async function readAuditHistory(client: FactoryClient, actor: Actor, quer
  */
 export const AUDIT_VIEW_ACTIONS: Readonly<Record<AuditViewName, { prefixes: readonly string[]; contains?: readonly string[] }>> = {
   roles: { prefixes: ['roles.', 'workers.setRoles'] },
-  access: { prefixes: ['auth.', 'users.', 'floor.stepUp', 'floor.changePin', 'workers.issueBadge', 'workers.revokeBadge', 'workers.resetPin'] },
+  access: { prefixes: ['auth.', 'users.', 'floor.stepUp', 'floor.changePin', 'workers.issueBadge', 'workers.revokeBadge', 'workers.resetPin', 'workers.choosePin', 'floor.firstPin'] },
   deletes: { prefixes: [], contains: ['.delete', '.cancel', '.void', '.revoke', '.archive', '.close', '.remove', '.reverse', '.retire', 'Delete', 'Cancel', 'Void', 'Revoke', 'Archive', 'Close', 'Remove', 'Reverse', 'Retire'] },
   settings: {
     prefixes: ['org.', 'numbering.', 'email.createIdentity', 'email.updateIdentity', 'email.recordIdentity', 'devices.', 'integration.', 'companies.', 'print.createPrinter', 'print.updatePrinter', 'privacy.'],

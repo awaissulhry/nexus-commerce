@@ -1,0 +1,103 @@
+import type { FastifyRequest } from 'fastify'
+import { badgeCodeHash, normalizeBadgeCode } from '@nexus/factory-domain/auth/floor/badge'
+import { choosesFirstPin } from '@nexus/factory-domain/auth/floor/first-pin'
+import { hashPin, pinProblems } from '@nexus/factory-domain/auth/floor/pin'
+import { ForbiddenError, InvalidStateError, NotFoundError, UnauthenticatedError, ValidationError } from '@nexus/factory-domain/core/errors'
+import type { FactoryClient } from '@nexus/factory-db'
+import { idempotencyKeyFrom, type CommandTx } from '../../../core/command'
+import { requireStepUp } from '../office/account'
+import { assertCsrf } from '../sessions/cookies'
+import type { OfficeAuth } from '../sessions/office-auth'
+import { requireDevice } from './device'
+import { assertReaches, officeContextOf } from './registry'
+import { refuseByMode } from './sign-in'
+import { endSessions, floorCommand, floorContext, siteScope } from './store'
+
+/**
+ * A worker's own first PIN, chosen at the tablet with the badge in the hand (factory-domain auth/floor/first-pin says who and how long):
+ *
+ *   POST /floor/badge-check                          { badgeCode } → { choosesPin }: does this badge choose its PIN now? An unknown, a
+ *                                                    dead and a normal badge get the SAME answer (false), so it tells nobody which
+ *                                                    codes exist.
+ *   POST /floor/first-pin                            { badgeCode, newPin }: stores the PIN. It signs nobody in: the tablet then signs in
+ *                                                    with the badge and the PIN like every day (one way in, one set of rules).
+ *   POST /auth/floor/workers/:workerId/pin-choose    the office: the old PIN stops, the worker chooses a new one with the badge. Only
+ *                                                    for a worker with an active badge; without one the office's PIN stays the way
+ *                                                    (…/pin-reset).
+ *
+ * The first two carry the device token and the CSRF double submit, like the sign-in, and share its limit of tries per device. The badge
+ * code and the PIN never reach a command's input, its result, an audit row or a log.
+ */
+
+const BADGE_FACTS = {
+  id: true,
+  status: true,
+  issuedAt: true,
+  worker: { select: { id: true, status: true, pinHash: true, pinChangedAt: true, employeeCode: true } },
+} as const
+
+async function badgeAt(client: FactoryClient | CommandTx, badgeCode: string) {
+  const code = normalizeBadgeCode(badgeCode)
+  return code === null ? null : client.badge.findUnique({ where: { codeHash: badgeCodeHash(code) }, select: BADGE_FACTS })
+}
+
+const chooses = (badge: NonNullable<Awaited<ReturnType<typeof badgeAt>>>, now: Date): boolean =>
+  choosesFirstPin(
+    { workerActive: badge.worker.status === 'ACTIVE', hasPin: badge.worker.pinHash !== null, badgeActive: badge.status === 'ACTIVE', badgeIssuedAt: badge.issuedAt, pinChangedAt: badge.worker.pinChangedAt },
+    now,
+  )
+
+export async function badgeCheck(auth: OfficeAuth, request: FastifyRequest, body: { badgeCode: string }) {
+  assertCsrf(request)
+  const place = await requireDevice(auth, request)
+  refuseByMode(place, null)
+  const badge = await auth.database.withScope(siteScope(place.token), (client) => badgeAt(client, body.badgeCode))
+  return { choosesPin: badge !== null && chooses(badge, auth.clock.now()) }
+}
+
+const notNow = () => new UnauthenticatedError('This badge does not choose a PIN: sign in with your PIN, or ask the office for a new badge.')
+
+export async function chooseFirstPin(auth: OfficeAuth, request: FastifyRequest, body: { badgeCode: string; newPin: string }) {
+  assertCsrf(request)
+  const place = await requireDevice(auth, request)
+  refuseByMode(place, null)
+  const badge = await auth.database.withScope(siteScope(place.token), (client) => badgeAt(client, body.badgeCode))
+  if (!badge || !chooses(badge, auth.clock.now())) throw notNow()
+  refuseByMode(place, badge.worker.id)
+  const problems = pinProblems(body.newPin, { employeeCode: badge.worker.employeeCode })
+  if (problems.length > 0) throw new ValidationError('Choose another PIN.', problems.map((issue) => ({ ...issue, path: 'newPin' })))
+  const pinHash = await hashPin(body.newPin, auth.pins)
+  // The tablet is the actor: nobody is proved yet, the badge only opens this one choice.
+  await floorCommand(auth, floorContext(request, place.device, place.device.id), { name: 'floor.firstPin', input: { workerId: badge.worker.id, badgeId: badge.id } }, async ({ tx, now, audit }) => {
+    const still = await tx.badge.findUnique({ where: { id: badge.id }, select: BADGE_FACTS })
+    if (!still || !chooses(still, now)) throw notNow()
+    // Two tablets at once: the first PIN stands, the second finds one there.
+    const { count } = await tx.worker.updateMany({ where: { id: badge.worker.id, status: 'ACTIVE', pinHash: null }, data: { pinHash, pinMustChange: false, pinChangedAt: now, failedPinAttempts: 0, pinLockedUntil: null } })
+    if (count !== 1) throw notNow()
+    audit({ recordType: 'Worker', recordId: badge.worker.id, after: { firstPin: true, badgeId: badge.id } })
+    return null
+  })
+  return { status: 'chosen' as const }
+}
+
+/** The office: the old PIN stops now; the worker chooses the next one with the badge. */
+export async function letChoosePin(auth: OfficeAuth, request: FastifyRequest, workerId: string) {
+  const context = officeContextOf(request)
+  const before = await request.withClient((client) =>
+    client.worker.findUnique({ where: { id: workerId }, select: { companyId: true, siteId: true, userId: true, status: true, pinHash: true, badges: { where: { status: 'ACTIVE' }, take: 1, select: { id: true } } } }),
+  )
+  if (!before) throw new NotFoundError('Worker not found.')
+  assertReaches(context, 'workers.credentials', before)
+  if (before.userId !== null && before.userId === context.actorId) throw new ForbiddenError('This worker is you: ask another administrator to manage your badge or PIN.')
+  if (before.status !== 'ACTIVE') throw new InvalidStateError('This sign-in is switched off: open it again first.')
+  if (before.badges.length === 0) throw new InvalidStateError('No badge: print one first. The badge chooses the PIN.')
+  requireStepUp(auth, request)
+  const spec = { name: 'workers.choosePin' as const, idempotencyKey: idempotencyKeyFrom(request), input: null, record: { type: 'Worker' as const, id: workerId } }
+  await auth.command(context, spec, async ({ tx, now, audit }) => {
+    const ended = await endSessions(tx, { workerId }, 'PIN_RESET', now)
+    await tx.worker.updateMany({ where: { id: workerId }, data: { pinHash: null, pinMustChange: false, pinChangedAt: now, failedPinAttempts: 0, pinLockedUntil: null } })
+    audit({ recordType: 'Worker', recordId: workerId, companyId: before.companyId, siteId: before.siteId, before: { hadPin: before.pinHash !== null }, after: { choosesPin: true, sessionsEnded: ended.length } })
+    return null
+  })
+  return { choosesPin: true as const }
+}

@@ -69,7 +69,6 @@ export type EmployeesDialog =
   | { kind: 'new'; draft: NewDraft; agencies: Ref[] | null; busy: boolean; problem: Words | null; field: string | null }
   | { kind: 'loan'; person: Person; toLineId: string | null; toTeamId: string | null; startsAt: string; endsAt: string; reason: string; check: LineCheck | 'loading' | 'none' | null; busy: boolean; problem: Words | null; field: string | null }
   | { kind: 'leaver'; person: Person; lastWorkingDay: string; exitVisit: boolean; preview: LeavingPreview | null; reading: boolean; busy: boolean; problem: Words | null }
-  | { kind: 'badges'; people: Person[] }
   | { kind: 'teamChange'; people: Person[]; teamId: string | null; rows: MoveRow[] | null; state: ReviewState; reviewing: boolean }
   | { kind: 'addTeam'; siteId: string | null; lineId: string | null; code: string; name: string; busy: boolean; problem: Words | null; field: string | null }
   | { kind: 'skip'; leaver: Leaver; step: LeaverStep; reason: string; busy: boolean; problem: Words | null }

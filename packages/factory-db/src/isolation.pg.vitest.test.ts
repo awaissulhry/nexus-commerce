@@ -133,6 +133,7 @@ import { seedProductRoutes } from './testing/product-routes' // owb-pd2w
 import { seedOwrChatRest } from './testing/owr-chat-rest' // owr-b-1 DB-A
 import { seedMeasurementPage } from './testing/measurement-page' // owr-s3-11 (owr-s3-6's table)
 import { seedEmployeeDepartments } from './testing/employee-departments' // owr-s3-fin3
+import { seedEmployeePastStays } from './testing/employee-past-stays'
 import { seedChatFloorBridge } from './testing/chat-floor-bridge' // session 5 (Owner round 2026-12-17) N23/N24
 import { seedBasketTrack } from './testing/basket-track' // session 5 (Owner round 2026-12-17) N26
 import { seedDesignerShare } from './testing/designer-share' // session 6 (Owner round 2026-12-17) N22
@@ -1126,6 +1127,10 @@ beforeAll(async () => {
   await seedEmployeeDepartments({ db: factory, namespace: 'iso-a' })
   await seedEmployeeDepartments({ db: factory, namespace: 'iso-b' })
   // ---- end owr-s3-fin3
+  // EmployeePastStay (no CLI seed change): E5, who left on 30 June, came back later and that was taken back, in each tenant
+  // (testing/employee-past-stays.ts; the row a plain one a copy may repeat).
+  await seedEmployeePastStays({ db: factory, namespace: 'iso-a' })
+  await seedEmployeePastStays({ db: factory, namespace: 'iso-b' })
   // ---- session 5 (Owner round 2026-12-17, N23/N24; …_chat_floor_bridge_*; no CLI seed change): P1's floor chat of company A with
   // A1's team lead in it, L1-A's room and a second A1 team with no room, in each tenant (testing/chat-floor-bridge.ts; the first rows
   // the plain ones a copy may repeat).
@@ -1309,6 +1314,7 @@ it('covers every classified table and every runtime role', () => {
     'EmailTemplate',
     'Employee',
     'EmployeeDepartment', // owr-s3-fin3
+    'EmployeePastStay',
     'EmployeeSkill',
     'ErasureRecord',
     'EvidencePack',

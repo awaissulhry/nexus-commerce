@@ -134,8 +134,8 @@
     "noAgainTo": "Choose who is told the second time",
     "allOn": "Every rule chosen is on already",
     "allOff": "Every rule chosen is switched off already",
-    "h1Lock": "Anyone at the station locks: this is fixed",
-    "h1SignSafe": "Only a technician signs safe: this is fixed",
+    "h1Lock": "The law of safety: anyone at the bench locks a machine",
+    "h1SignSafe": "The law of safety: only a technician signs a machine safe",
     "noChecks": "The check types are kept by a role that keeps the statutory checks over every company",
     "typeTaken": "The group already has a check type with this code",
     "noTypeWords": "Name the check in Italian and in English",
@@ -409,7 +409,7 @@
     "title": "Unsafe lock",
     "purpose": "Who may lock a machine as unsafe, and who signs it safe again.",
     "lawPlain": "Work equipment must be safe: a machine that is not safe is not used until it is checked and put right.",
-    "defaults": "Nothing was changed for this site: these are the usual rules.",
+    "defaults": "Nothing is saved for this site yet: this is how it works now.",
     "readOnly": "You can view, not change: the lock is kept by a role that keeps the plant settings of this site.",
     "lockBy": "Who may lock a machine as unsafe",
     "by": {
@@ -423,6 +423,8 @@
       "TECHNICIANSHint": "Only a technician who checked it signs the machine safe; the office asks a fresh code.",
       "TECHNICIANS_AND_SAFETY_OFFICER": "A technician or the safety officer"
     },
+    "heldByH1": "This cannot be changed: it keeps people safe.",
+    "h1Title": "This part cannot be changed",
     "hazard": "A lock asks for a hazard report",
     "hazardHint": "Each lock opens a hazard report in the plant’s Incidents, naming the machine and the request.",
     "looserTitle": "This loosens a safety rule",
@@ -644,7 +646,7 @@
     }
   },
   "refusal": {
-    "H1_HELD": "Anyone at the station locks an unsafe machine at once, and only a technician signs it safe again. This cannot be changed.",
+    "H1_HELD": "This cannot be changed: anyone at the bench locks a machine that is not safe at once, and only a technician signs it safe again.",
     "ORDER_INCOMPLETE": "The rules changed while you moved them: the list was read again; move them once more.",
     "TYPE_TAKEN": "The group already has a check type with this code (it may be retired: make it active again instead).",
     "TOO_MANY_TYPES": "The group has the most check types it may keep: retire the ones no longer used first."

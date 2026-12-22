@@ -86,6 +86,7 @@ export const MESSAGE_TEMPLATES = {
   'notifications.approval.quote_decided': { en: '{actor} {status} your approval request for quote {record}', it: '{actor} ha {status} la tua richiesta di approvazione del preventivo {record}' },
   'notifications.approval.nudged': { en: '{actor} reminds you: quote {record} still waits for your approval', it: '{actor} ti ricorda: il preventivo {record} aspetta ancora la tua approvazione' },
   // B-W2a-35 (modules/plant): a machine problem reported (to who triages it), an unsafe one, a job given to a technician.
+  'notifications.plant.worksAgain': { en: '{record} works again ({title})', it: '{record} funziona di nuovo ({title})' },
   'notifications.plant.reported': { en: 'A machine problem was reported on {record}: {title}', it: 'Segnalato un problema sulla macchina {record}: {title}' },
   'notifications.plant.unsafe': { en: '{record} was marked unsafe ({title}): it stays do-not-use until a technician signs it safe', it: '{record} è stata segnalata non sicura ({title}): resta fuori uso finché un tecnico non la dichiara sicura' },
   // B-W2b-96: a machine request routed to the person (their team or themselves), escalated to them (nobody acknowledged it).
