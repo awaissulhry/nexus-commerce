@@ -50,7 +50,7 @@ export type WindowStep =
   | { readonly kind: 'voice'; readonly typeId: string; readonly code?: string; readonly media?: 'AUDIO' | 'PHOTO' }
   | { readonly kind: 'sending' }
   | { readonly kind: 'already'; readonly basketCode: string }
-  | { readonly kind: 'saved'; readonly code: string; readonly ticks: TickState; readonly voiceLost?: boolean }
+  | { readonly kind: 'saved'; readonly code: string; readonly ticks: TickState; readonly voiceLost?: boolean; /** Kept although the phone is online: the office did not answer. */ readonly online?: boolean }
   | { readonly kind: 'problem'; readonly problem: TaskProblem; readonly afterVoice?: boolean }
 
 export type WindowAction =
@@ -247,7 +247,7 @@ export function HelpWindowView({ model, onAction }: { model: HelpWindowModel; on
       body = (
         <>
           <TaskLine tone="warning" icon={<WifiOff />}>
-            {t('window.saved', { what: wordOf(step.code) })}
+            {t(step.online ? 'window.savedUnanswered' : 'window.saved', { what: wordOf(step.code) })}
           </TaskLine>
           <p className="fw-h2-ticks">
             <Ticks state={step.ticks} />

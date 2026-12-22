@@ -3,6 +3,9 @@ import { JOIN_ORDER_STATUSES } from '@nexus/factory-domain/shipping/shipments'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { kindOfGarment, type OwnPiece } from '@nexus/factory-domain/shipping-packages/proposals'
 import { heldPieces, OPEN_PACKAGE_STATES, pieceKey, type PackageState, type PieceRef } from '@nexus/factory-domain/shipping-packages/rules'
+import { shippable } from '@nexus/factory-domain/shipping/shipments'
+import { activeHoldsOf } from '../../quality/holds/checks'
+import { cellCounts } from '../cells'
 import { readBackorders } from '../shipments/backorder'
 import { shipByLookup } from '../queue/promise'
 import { boxesOfPackages, lineFacts, readPackages, type BoxRow, type PackageRow, type Reader } from './store'
@@ -13,7 +16,7 @@ import { boxesOfPackages, lineFacts, readPackages, type BoxRow, type PackageRow,
  *
  * A piece is a size of a line of an open order. Of what is still to ship (the backorder: shipments/backorder.ts, one rule for all readers):
  *
- *   ready     quality released it, no shipment holds it, and no package asked for it before
+ *   ready     quality released it and does not hold it again, no shipment holds it, and no package asked for it before
  *   soon      it is not ready; the promised day of its line and size says when
  *   packing   the factory has it on a shipment that nobody asked for as a package: "The factory is packing it already"
  *
@@ -136,16 +139,43 @@ export async function pieceNames(db: Reader, partyId: string, lineIds: readonly 
   )
 }
 
-/** Every piece of the customer's open orders in the company, with what is free of it and who holds the rest. */
-export async function customerPieces(db: Reader, place: { readonly companyId: string; readonly partyId: string }): Promise<CustomerPieces> {
+/**
+ * How many released pieces of each cell quality holds again (its work order, or one garment by its serial): the packing table would refuse
+ * them, so they are not ready. Only the cells that have some.
+ */
+export async function heldByQuality(db: Reader, cells: readonly { readonly id: string; readonly workOrderId: string }[]): Promise<Map<string, number>> {
+  const out = new Map<string, number>()
+  if (cells.length === 0) return out
+  const orders = new Set((await activeHoldsOf(db, 'WorkOrder', cells.map((cell) => cell.workOrderId))).flatMap((hold) => hold.subjectIds))
+  const whole = cells.filter((cell) => orders.has(cell.workOrderId))
+  for (const [id, count] of await cellCounts(db, whole.map((cell) => cell.id))) if (shippable(count) > 0) out.set(id, shippable(count))
+  const single = cells.filter((cell) => !orders.has(cell.workOrderId))
+  const serials = single.length > 0 ? await db.garmentSerial.findMany({ where: { workOrderSizeId: { in: single.map((cell) => cell.id) }, status: 'RELEASED', shipmentLineId: null }, select: { id: true, workOrderSizeId: true } }) : []
+  const held = new Set((await activeHoldsOf(db, 'GarmentSerial', serials.map((serial) => serial.id))).flatMap((hold) => hold.subjectIds))
+  for (const serial of serials) if (held.has(serial.id)) out.set(serial.workOrderSizeId, (out.get(serial.workOrderSizeId) ?? 0) + 1)
+  return out
+}
+
+/**
+ * Every piece of the customer's open orders in the company, with what is free of it and who holds the rest. `packageId`: this package counts
+ * whatever its shipments say: while its pieces are laid anew it can have none that is still here.
+ */
+export async function customerPieces(db: Reader, place: { readonly companyId: string; readonly partyId: string; readonly packageId?: string }): Promise<CustomerPieces> {
   const orders = await db.salesOrder.findMany({ where: { companyId: place.companyId, partyId: place.partyId, status: { in: [...JOIN_ORDER_STATUSES] } }, select: { id: true } })
-  const packages = await readPackages(db, { companyId: place.companyId, partyId: place.partyId, ...STILL_HOLDS }, MAX_OPEN, [{ askedAt: 'asc' }, { id: 'asc' }])
+  const packages = await readPackages(db, { companyId: place.companyId, partyId: place.partyId, OR: [STILL_HOLDS, ...(place.packageId ? [{ id: place.packageId }] : [])] }, MAX_OPEN, [{ askedAt: 'asc' }, { id: 'asc' }])
   const boxes = await boxesOfPackages(db, packages)
   const back = await readBackorders(db, orders.map((order) => order.id), null)
   const sized = [...back.values()].flat()
   const names = await pieceNames(db, place.partyId, sized.map((line) => line.lineId))
   const keys = sized.flatMap((line) => line.sizes.map((size) => ({ salesOrderLineId: line.lineId, size: size.size })))
   const promised = await shipByLookup(db, keys)
+  const cells = sized.length > 0 ? await db.workOrderSize.findMany({ where: { salesOrderLineId: { in: sized.map((line) => line.lineId) }, partyId: place.partyId, workOrder: { kind: { not: 'REPAIR' } } }, select: { id: true, workOrderId: true, salesOrderLineId: true, size: true } }) : []
+  const quality = new Map<string, number>()
+  for (const [cellId, quantity] of await heldByQuality(db, cells)) {
+    const cell = cells.find((entry) => entry.id === cellId)!
+    const key = pieceKey({ salesOrderLineId: cell.salesOrderLineId!, size: cell.size })
+    quality.set(key, (quality.get(key) ?? 0) + quantity)
+  }
 
   // What each open package holds beside its shipments, the first asked first; and what of a piece lies on packages' shipments.
   const onBoxes = new Map<string, number>()
@@ -182,8 +212,9 @@ export async function customerPieces(db: Reader, place: { readonly companyId: st
       const piece = { salesOrderLineId: line.lineId, size: size.size }
       const key = pieceKey(piece)
       const held = (beside.get(key) ?? []).reduce((sum, entry) => sum + entry.quantity, 0)
-      const ready = Math.max(0, size.readyNow - held)
-      releasedOf.set(key, size.readyNow)
+      const released = Math.max(0, size.readyNow - (quality.get(key) ?? 0))
+      const ready = Math.max(0, released - held)
+      releasedOf.set(key, released)
       rows.push({
         ...name,
         size: size.size,

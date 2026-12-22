@@ -12,7 +12,7 @@ import { WithMessages } from '../../../record-panels/i18n'
 import { usePortalBand, usePortalFrame, usePortalUnsaved } from '../../shell/frame'
 import { AccountClosedView } from '../account/view/AccountClosedView'
 import { changePackage, fetchPackage, fetchPackages, fetchPieces, fetchPrice, sendPackage, type Pack, type PiecesRead, type Transport } from './api'
-import { addressOf, askOf, customersByOrder, draftFrom, EMPTY, hrefOf, isHidden, knownPlaces, NS, orderName, packageHref, packName, pickedOf, pickRow, readsPackages, refusalSaid, sendHeld, shownList, tickBox, type Draft, type ListAsk, type PageAddress, type Tab } from './model'
+import { addressOf, askOf, customersByOrder, draftFrom, EMPTY, hrefOf, isHidden, knownPlaces, NS, orderName, packageHref, packagesOpen, packName, pickedOf, pickRow, readsPackages, refusalSaid, sendHeld, shownList, tickBox, type Draft, type ListAsk, type PageAddress, type Tab } from './model'
 import { sendLabel, useKnown, usePackageActs, useRead } from './use-packages'
 import { PackageForm } from './view/PackageForm'
 import { PackageListView } from './view/PackageListView'
@@ -46,7 +46,9 @@ export function PackagesClosed() {
   const { t } = usePackageWords()
   const frame = usePortalFrame()
   usePortalBand({ title: t('title') })
-  return <AccountClosedView model={{ homeHref: frame.prefix, admins: (frame.access?.admins ?? []).map((admin) => admin.displayName), title: t('closed') }} />
+  // Not opened by the factory: the customer's own Admin can not help, so nobody is sent to them.
+  const open = packagesOpen(frame)
+  return <AccountClosedView model={{ homeHref: frame.prefix, admins: open ? (frame.access?.admins ?? []).map((admin) => admin.displayName) : [], title: t(open ? 'closed' : 'notOpen') }} />
 }
 
 function PackagesPage() {
@@ -284,6 +286,8 @@ function ReadyTab({ address, onCounts, onSent }: { readonly address: PageAddress
         <PlaceWindow
           words={words}
           places={places}
+          now={to}
+          bookHref={known.bookShut ? `${prefix}/customers` : null}
           onClose={() => setOpen(narrow ? 'form' : null)}
           onPick={(next) => {
             change({ ...draft, to: next })

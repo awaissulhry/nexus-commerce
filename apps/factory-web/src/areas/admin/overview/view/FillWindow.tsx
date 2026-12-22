@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, type ReactNode } from 'react'
+import { Fragment, useState, type ReactNode } from 'react'
 import { CheckCheck } from 'lucide-react'
 import { WORK_CENTRE_OF_KIND } from '@nexus/factory-domain/production/departments/ready'
 import { Banner, Field } from '@nexus/ui/components'
@@ -8,12 +8,12 @@ import { Button, Checkbox, Input } from '@nexus/ui/primitives'
 import { Modal } from '../../../../lib/i18n/ds-parts'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import type { FillBody } from '../api'
-import { badStarts, emptyBody, fillBodyOf, firstDraft, lookOfReady, partsOf, startKey, type FillPlan, type PlanPart } from '../fill'
+import { badStarts, callWords, emptyBody, fillBodyOf, firstDraft, lookOfReady, partsOf, startKey, type FillPlan, type PlanPart } from '../fill'
 
 /**
  * "Fill in the usual things": the list before the press. Every part that has something to make, ticked, with what exactly will be made; a
  * part may be left out. An invoice and a delivery-note series show their first number, because it is fixed after the first paper; empty =
- * this series is not made now. Nothing that is there already is touched. Draws the plan; fetches nothing.
+ * this series is not made now. Nothing that is there already is touched, except a SAFETY call that is switched off: the window says so. Draws the plan; fetches nothing.
  */
 export function FillWindow({ plan, busy, problem, onClose, onFill }: { plan: FillPlan; busy: boolean; problem: string | null; onClose: () => void; onFill: (body: FillBody) => void }) {
   const t = useT('factory-setup')
@@ -88,7 +88,12 @@ export function FillWindow({ plan, busy, problem, onClose, onFill }: { plan: Fil
     ),
     helpCalls: () => (
       <>
-        <p>{list(plan.helpCalls.map((site) => site.name))}.</p>
+        {plan.helpCalls.map((site) => (
+          <Fragment key={site.siteId}>
+            {site.missing.length > 0 && <p>{t('fill.helpCallsAt', { name: site.name, calls: list(site.missing.map((call) => callWords(call, locale))) })}.</p>}
+            {site.safetyOff && <p>{t('fill.safetyOff', { name: site.name })}</p>}
+          </Fragment>
+        ))}
         <p className="fw-setup-note">{t('fill.helpCalls')}</p>
       </>
     ),

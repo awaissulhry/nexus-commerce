@@ -98,6 +98,8 @@ export const designScreen = defineDesignScreen<LooksModel>({
   holdsPage: true,
   cases: [
     { id: 'in-use', label: 'A look in use for everybody, one customer with their own', model: base() },
+    { id: 'own-in-use', label: 'A look of one’s own in use for everybody, two versions begun', model: ready({ inUse: [look(6, { design: { ...readyDesign('BAND'), colour: '#0b6e69', letters: 'BOOK' } })], drafts: [DRAFT, { ...DRAFT, id: lookId(7), revision: 7 }], asBefore: [] }) },
+    { id: 'own-on-some', label: 'A look of one’s own on the quotes, a ready one on the rest', model: ready({ inUse: [look(6, { design: { ...readyDesign('BAND'), letters: 'BOOK' }, papers: ['QUOTE'] }), look(4, { papers: PAPERS.filter((paper) => paper !== 'QUOTE') })], asBefore: [] }) },
     { id: 'as-before', label: 'Nothing in use yet: every paper as before', model: ready({}) },
     { id: 'draft', label: 'A version begun and not in use; some papers as before', model: ready({ inUse: [look(4, { papers: ['INVOICE', 'CREDIT_NOTE'] })], drafts: [DRAFT], asBefore: PAPERS.filter((paper) => paper !== 'INVOICE' && paper !== 'CREDIT_NOTE') }) },
     { id: 'no-logo', label: 'Before there is a logo, a bank account and a complete company', model: ready({ basics: basics({ logoFileId: null, missing: ['company/address', 'company/vatNumber'], legal: { ...LEGAL, address: null, vatNumber: null } }) }, { shown: MADE_UP, bank: { status: 'ready', details: { companyId: demo.id, bank: null, version: 1, updatedAt: at(1, 9) } } }) },

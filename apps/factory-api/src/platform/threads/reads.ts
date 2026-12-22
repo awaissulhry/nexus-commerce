@@ -93,6 +93,7 @@ function newWhere(threadId: string, who: Who, after: { at: Date; id: string } | 
       who.office ? { OR: [{ authorId: null }, { authorId: { not: who.userId } }] } : { audience: 'PARTNER' },
       { eventKey: null }, // owb- po2.3: a quiet line is never unread
       notHiddenFor(who.userId), // owr-s1-2 (R18): what the person deleted for themselves is never new to them
+      { erasures: { none: {} } }, // deleted for everyone: nothing new to read
       after ? { OR: [{ at: { gt: after.at } }, { at: after.at, id: { gt: after.id } }] } : {},
     ],
   }
@@ -208,7 +209,7 @@ async function readableThread(client: Reader, context: RequestContext, record: R
   // B-PR-08a part 2: a work order's, hold's or NCR's thread (office only: refused above for anyone else) through its wall party.
   if (!thread) return null
   const scope = await wallScopeOf(client, thread)
-  if (!mayOnThread(actorOf(context), THREADS_READ, record.type, scope)) return null
+  if (!mayOnThread(actorOf(context), THREADS_READ, record.type, scope) || !(await orderWallHolds(client, context, record, scope))) return null
   return { ...thread, words: context.audience === 'office' ? wordsWhere(actorOf(context), record.type, scope) : {} } // the designer's wall
 }
 
@@ -353,6 +354,7 @@ export async function unreadCounts(caller: CommandCaller, records: readonly Reco
              AND m."eventKey" IS NULL -- owb- po2.3: a quiet line is never unread
              AND (m."audience" = 'OFFICE' OR NOT (m."threadId" = ANY(${held}::uuid[]))) -- the designer's wall
              AND NOT EXISTS (SELECT 1 FROM "MessageHide" h WHERE h."messageId" = m."id" AND h."userId" = ${who.userId}::uuid) -- owr-s1-2
+             AND NOT EXISTS (SELECT 1 FROM "MessageErasure" e WHERE e."tenantId" = m."tenantId" AND e."messageId" = m."id") -- deleted for everyone: nothing new to read
            GROUP BY m."threadId"`
       : await client.$queryRaw<{ threadId: string; newCount: number; lastAt: Date | null }[]>`
           SELECT m."threadId"::text AS "threadId", count(*)::int AS "newCount", max(m."at") AS "lastAt"
@@ -364,6 +366,7 @@ export async function unreadCounts(caller: CommandCaller, records: readonly Reco
              AND m."audience" = 'PARTNER'
              AND m."eventKey" IS NULL -- owb- po2.3: a quiet line is never unread
              AND NOT EXISTS (SELECT 1 FROM "MessageHide" h WHERE h."messageId" = m."id" AND h."userId" = ${who.userId}::uuid) -- owr-s1-2
+             AND NOT EXISTS (SELECT 1 FROM "MessageErasure" e WHERE e."tenantId" = m."tenantId" AND e."messageId" = m."id") -- deleted for everyone: nothing new to read
            GROUP BY m."threadId"`
     const byThread = new Map(rows.map((row) => [row.threadId, row]))
     return { counts: new Map(readable.map((thread) => [`${thread.recordType}:${thread.recordId}`, { newCount: byThread.get(thread.id)?.newCount ?? 0, lastAt: byThread.get(thread.id)?.lastAt ?? null }])), readableOf }

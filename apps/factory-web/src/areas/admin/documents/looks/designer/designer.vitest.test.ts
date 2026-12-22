@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { designProblems, readyDesign, type PaperDesign } from '@nexus/factory-domain/documents/look/design'
 import { PAPERS } from '@nexus/factory-domain/documents/look/papers'
-import { addColumn, addThing, changeSheet, changeThing, columnLetter, fitsEveryPaper, historyOf, mayLand, moveColumn, moveThing, nudgeThing, ownColumnKey, paysInWords, placeOf, pullEdge, putIn, redone, refusedWords, saysOf, sheetOf, shownRows, shownWords, spanThing, startAgain, stepped, takeColumn, takeOff, toolHeld, typedWords, undone, usualPlace, valuesFor, widthColumn } from './model'
+import { addColumn, addThing, changeSheet, changeThing, columnLetter, fitsEveryPaper, historyOf, mayLand, moveColumn, moveThing, nudgeThing, ownColumnKey, paysInWords, placeOf, pullEdge, putIn, redone, refusedWords, saysOf, sheetOf, shownRows, shownWords, spanThing, startAgain, stepped, takeColumn, takeOff, toolHeld, typedWords, undone, unsaidOn, usualPlace, valuesFor, widthColumn } from './model'
 import { columnAt, landingAt, type PaperBoxes } from './pull'
 
 /** The designer's acts: every one gives a design the server takes, nothing covers anything, nothing the law wants goes. */
@@ -155,6 +155,24 @@ describe('undo and do again', () => {
     expect(designProblems(again)).toEqual([])
     expect(saysOf(again, ['INVOICE'], 'it')).toEqual({ words: 'Hello', pictures: false })
     expect(saysOf(again, ['QUOTE'], 'en')).toEqual({ words: null, pictures: false })
+  })
+})
+
+describe('words in one language only', () => {
+  it('are found on the papers they are for, and only for a language those papers will be in', () => {
+    expect(unsaidOn(CLEAR, PAPERS)).toBeNull()
+    const added = addThing(CLEAR, 'INVOICE', 'text', { part: 'after', index: 0 })!
+    const english = changeThing<'text'>(added.design, 'INVOICE', added.id, { words: { en: 'Hello', it: ' ' } })
+    expect(unsaidOn(english, PAPERS)).toEqual({ id: added.id, paper: 'INVOICE', language: 'it' })
+    // Under the lines of the invoice alone; one English invoice misses nothing.
+    expect(unsaidOn(english, ['QUOTE', 'DDT'])).toBeNull()
+    expect(unsaidOn(english, ['INVOICE'], ['en'])).toBeNull()
+    expect(unsaidOn(english, ['INVOICE'], ['it'])).not.toBeNull()
+    expect(unsaidOn(changeThing<'text'>(english, 'INVOICE', added.id, { words: { en: 'Hello', it: 'Ciao' } }), PAPERS)).toBeNull()
+    // A place to sign has words too.
+    const signed = addThing(CLEAR, 'INVOICE', 'signature', usualPlace(CLEAR, 'INVOICE', 'signature'))!
+    const design = changeThing<'signature'>(signed.design, 'INVOICE', signed.id, { words: { en: '', it: 'Firma' } })
+    expect(unsaidOn(design, ['INVOICE'])).toEqual({ id: signed.id, paper: 'INVOICE', language: 'en' })
   })
 })
 

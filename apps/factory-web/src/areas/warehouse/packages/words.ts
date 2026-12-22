@@ -48,6 +48,9 @@ export function transportWords({ t, locale }: Pick<OfficeWords, 't' | 'locale'>,
   return transport.price === null ? t('facts.pays_CUSTOMER_open') : t('facts.pays_CUSTOMER', { price: formatMoney(transport.price / 100, transport.currency, locale) })
 }
 
+/** The part of the price of the transport nobody would bill; null: none, or this person sees no price. */
+export const unbilledWords = ({ t, locale }: Pick<OfficeWords, 't' | 'locale'>, pack: Pick<OfficePackage, 'unbilled' | 'transport'>): string | null => ((pack.unbilled ?? 0) > 0 ? t('warn.unbilled', { price: formatMoney(pack.unbilled! / 100, pack.transport.currency, locale) }) : null)
+
 /** A way as its title and the line under it. */
 export function wayWords({ t, day }: OfficeWords, way: Proposal, goes: number): { readonly title: string; readonly under: string } {
   const after = way.after && way.instead ? t(way.after.promised ? 'way.afterPromised' : 'way.after', { order: way.instead.piece.order.number, ready: way.after.ready, open: way.after.open, day: way.after.promised ? day(way.after.promised) : '' }) : null

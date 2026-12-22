@@ -146,6 +146,8 @@
       "rep_other": "{count} risposte che toccano a noi",
       "late_one": "{count} ordine in ritardo",
       "late_other": "{count} ordini in ritardo",
+      "others_one": "{count} altra cosa: da confermare, un sì, un prezzo chiesto o un blocco",
+      "others_other": "altre {count} cose: da confermare, un sì, prezzi chiesti o blocchi",
       "group_one": "{count} cliente ha almeno un ordine «{group}» · {orders}.",
       "group_other": "{count} clienti hanno almeno un ordine «{group}» · {orders}.",
       "press": "Premi: mostra questi clienti. Di nuovo: mostra tutti.",

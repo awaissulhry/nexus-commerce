@@ -96,7 +96,7 @@ export async function logins(auth: OfficeAuth, request: FastifyRequest, query: {
             const password = facts.password.get(person.id)
             // They came in after they asked (the old password, a code): the ask is over, whoever made it.
             const asked = facts.asks.get(person.id)
-            const asks = asked && (person.lastSignInAt === null || asked.createdAt.getTime() > person.lastSignInAt.getTime()) ? asked : undefined
+            const asks = asked && (person.lastSignInAt === null || asked.createdAt.getTime() >= person.lastSignInAt.getTime()) ? asked : undefined
             const state = loginState({ status: person.status, everCameIn, linkOpen: open !== undefined || password !== undefined, asks: asks !== undefined, accessUntil: person.accessUntil, door }, now)
             if (state === null) return []
             const template = person.roleKey ? partnerTemplateOf(person.roleKey) : undefined

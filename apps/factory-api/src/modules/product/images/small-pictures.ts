@@ -5,7 +5,6 @@ import { ForbiddenError, UnauthenticatedError, ValidationError } from '@nexus/fa
 import { holds, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { SALES_INQUIRIES_VIEW } from '@nexus/factory-domain/sales/inquiries/permissions'
-import { ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
 import { QUOTES_VIEW } from '@nexus/factory-domain/sales/quotes/permissions'
 // B-SA-074: the work orders' pictures, walled as the work-order list (a mixed one only for every-customer people).
 import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/permissions'
@@ -25,7 +24,7 @@ import { isPictureType } from '@nexus/factory-domain/product/images/rules'
 // B-SA-046d: the portal's own read of its lines' pictures goes through the content wall.
 import { contentWalledFor } from '../../../platform/files/content-wall'
 // owb- (F1): the orders a reader sees — S2's ONE rule (the Factory designer reads only the orders it is on).
-import { seenOrdersWhere } from '../../sales/orders/access'
+import { seenOrdersWhere, seenRequestsWhere } from '../../sales/orders/access'
 import { ownOrdersOf } from '../../sales/orders/on-the-order'
 
 /**
@@ -155,10 +154,12 @@ const READS: Readonly<Record<PictureSource, (client: Client, actor: Actor, ids: 
   },
   // ── end B-SA-074
   // ── B-CQ-030 (customer page › Quotes & incoming, L12, Q3; 13-backend §5): a customer's portal order — sent, decided OR still a draft
-  // (the drafts section draws it too) — walled exactly as the drafts read and Incoming (orders.view over its company and customer): its
+  // (the drafts section draws it too) — walled exactly as the drafts read and Incoming (orders.view over its company and customer, or
+  // orders.view.own while the reader is on it): its
   // first line that names a style (a described or made-to-measure line names none: skipped; none left: no picture, the placeholder).
-  async portalOrder(client, actor, ids) {
-    const seen = await client.portalOrderRequest.findMany({ where: { AND: [scopeWhere(actor, ORDERS_VIEW, { company: 'companyId', party: 'partyId' }) as Prisma.PortalOrderRequestWhereInput, { id: { in: [...ids] } }] }, select: { id: true } })
+  async portalOrder(client, _actor, ids, context) {
+    const own = await ownOrdersOf(client, context)
+    const seen = await client.portalOrderRequest.findMany({ where: { AND: [seenRequestsWhere(context, own), { id: { in: [...ids] } }] }, select: { id: true } })
     const visible = seen.map((row) => row.id)
     const lines = visible.length > 0 ? await client.portalOrderRequestLine.findMany({ where: { requestId: { in: visible }, styleId: { not: null } }, select: { requestId: true, styleId: true }, orderBy: [{ requestId: 'asc' }, { seq: 'asc' }] }) : []
     return stylesPerRecord(visible, lines.map((line) => ({ recordId: line.requestId, styleId: line.styleId })))

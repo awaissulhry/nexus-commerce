@@ -330,6 +330,7 @@
         "agreed": "{customer} said yes to the change of package {record}: pack it",
         "takenBack": "{customer} took package {record} back: nothing to do",
         "stop": "{customer} asks to stop package {record} while it is packed: stop it, or say it is too late",
+        "unbilled": "The price of the transport of package {record} of {customer}{figure} is on no shipment now: bill it by hand",
         "proposed": "The packing table proposes something else for package {record} of {customer}: answer it"
       },
       "payments": {
