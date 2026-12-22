@@ -425,26 +425,39 @@
   line-height: 1.35;
 }
 
-/* No row at all: the box's number fills the label, and the QR is larger. */
-.fw-bxl-sheet[data-alone] .fw-bxl-hero {
-  flex-direction: column;
+/* Almost nothing on the label (fewMarks): the box's number very big, the pieces under it, and the QR larger. */
+.fw-bxl-sheet[data-few] .fw-bxl-hero {
+  flex-flow: column nowrap;
   align-items: flex-start;
+  gap: calc(14 * var(--fw-bxl-p));
 }
 
-.fw-bxl-sheet[data-alone] .fw-bxl-tile b {
-  font-size: calc(104 * var(--fw-bxl-p));
+/* `--fw-bxl-t`: less than 1 when the number and its words are wider than the label. */
+.fw-bxl-sheet[data-few] .fw-bxl-tile {
+  --fw-bxl-n: calc(var(--fw-bxl-t, 1) * var(--fw-bxl-p));
+  gap: calc(8 * var(--fw-bxl-n));
+  width: max-content;
+  padding: calc(5 * var(--fw-bxl-n)) calc(14 * var(--fw-bxl-n));
 }
 
-.fw-bxl-sheet[data-alone] .fw-bxl-tile i {
-  font-size: calc(30 * var(--fw-bxl-p));
+.fw-bxl-sheet[data-few] .fw-bxl-tile b {
+  font-size: calc(104 * var(--fw-bxl-n));
 }
 
-.fw-bxl-sheet[data-alone] .fw-bxl-qr {
+.fw-bxl-sheet[data-few] .fw-bxl-tile i {
+  max-width: calc(212 * var(--fw-bxl-n));
+  overflow: hidden;
+  font-size: calc(30 * var(--fw-bxl-n));
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fw-bxl-sheet[data-few] .fw-bxl-qr {
   width: calc(150 * var(--fw-bxl-u));
   height: calc(150 * var(--fw-bxl-u));
 }
 
-.fw-bxl-sheet[data-alone] .fw-bxl-foot b {
+.fw-bxl-sheet[data-few] .fw-bxl-foot b {
   font-size: calc(18 * var(--fw-bxl-u));
 }
 

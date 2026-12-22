@@ -53,6 +53,7 @@ import {
 } from './model'
 import { keptFocus } from './use-kept-focus'
 import { BoxLabelsView } from './view/BoxLabelsView'
+import { LabelPicture } from './view/LabelPicture'
 
 /** Shipping › Box labels (design 2, 2026-12-22): the page's rules, its API and its drawing. Made-up data only (Seed …). */
 
@@ -420,6 +421,14 @@ describe('the page draws every design case in both languages', () => {
   it('the label prints in its own language, whatever the page\'s is', () => {
     expect(draw('italian')).toContain('Consegnare a')
     expect(draw('sizes', 'it')).toContain('Deliver to')
+  })
+
+  it('almost everything off: the live label says so to its styles, as the printer decides it; the usual label does not', () => {
+    const sheet = (value: typeof form) =>
+      renderToStaticMarkup(createElement(LabelPicture, { form: value, picture: pictureOf(value, null, 'Sample'), pictures: {}, signIn: null, chosen: null, label: 'Label', partLabel: (text: string) => text, logoLabel: String, codeLabel: 'Code' }))
+    const only = (...keep: string[]) => ({ ...form, logos: [], rows: form.rows.filter((row) => keep.includes(row.id)) })
+    for (const few of [only(), only('CARTON_NUMBER', 'QUANTITY'), only('CARTON_NUMBER', 'QUANTITY', 'season')]) expect(sheet(few)).toContain('data-few="true"')
+    for (const usual of [form, only('CARTON_NUMBER', 'QUANTITY', 'SHIP_TO'), only('CARTON_NUMBER', 'QUANTITY', 'SIZES')]) expect(sheet(usual)).not.toContain('data-few')
   })
 
   it('the QR code: the warning before it goes, and what is lost after', () => {
