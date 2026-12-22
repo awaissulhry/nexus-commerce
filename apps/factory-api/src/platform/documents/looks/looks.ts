@@ -265,7 +265,7 @@ async function startOf(db: FactoryClient, caller: CommandCaller, people: { reado
   }
   const used = await db.documentLook.findMany({ where: { companyId: people.companyId, usedAt: { not: null }, scope: { not: 'PAPER' }, OR: [{ partyId: null }, ...(people.partyId ? [{ partyId: people.partyId }] : [])] }, select: LOOK_VERSION, orderBy: [{ usedAt: 'desc' }, { revision: 'desc' }] })
   const versions = used.map(lookVersionOf)
-  if (ask.ready) return roomAtFoot(caller, people.companyId, await dressedReady(db, caller, people, readyDesign(ask.ready), versions))
+  if (ask.ready) return dressedReady(db, caller, people, readyDesign(ask.ready), versions)
   const now = versions.filter((version) => version.stoppedAt === null)
   const newest = (people.partyId ? now.find((version) => version.partyId === people.partyId) : undefined) ?? now.find((version) => version.partyId === null)
   if (newest) return shownDesign((await db.documentLook.findUnique({ where: { id: newest.id }, select: COLUMNS }))!)
@@ -273,7 +273,7 @@ async function startOf(db: FactoryClient, caller: CommandCaller, people: { reado
   const templates = await documentTemplatesIn(db, caller, people.companyId)
   const words = withTemplateWords(withHiddenColumns(BEFORE_DESIGN, templates), templates)
   const plain = (rows: PaperDesign['top']): PaperDesign['top'] => rows.filter((row) => !row.cells.some((cell) => cell.thing.kind === 'intro' || cell.thing.kind === 'terms'))
-  return roomAtFoot(caller, people.companyId, { ...words, top: plain(words.top), papers: Object.fromEntries(PAPERS.map((paper) => [paper, { ...words.papers[paper], after: plain(words.papers[paper].after) }])) as PaperDesign['papers'] })
+  return { ...words, top: plain(words.top), papers: Object.fromEntries(PAPERS.map((paper) => [paper, { ...words.papers[paper], after: plain(words.papers[paper].after) }])) as PaperDesign['papers'] }
 }
 
 /**
@@ -292,8 +292,11 @@ async function dressedReady(db: FactoryClient, caller: CommandCaller, people: { 
   return withWordsOf(never.length > 0 ? withTemplateWords(ready, await documentTemplatesIn(db, caller, people.companyId), never) : ready, worn)
 }
 
-/** Words brought along that are too many for the foot go under the lines. */
-const roomAtFoot = async (caller: CommandCaller, companyId: string, design: PaperDesign): Promise<PaperDesign> => ((await footTooFull(caller, companyId, design)) ? footUnderLines(design) : design)
+/** startOf, and words brought along that are too many for the foot under the lines (measured after its read is over: a scope has one connection). */
+async function begun(caller: CommandCaller, people: Parameters<typeof startOf>[2], ask: Parameters<typeof startOf>[3]): Promise<PaperDesign> {
+  const design = await caller.withClient((db) => startOf(db, caller, people, ask))
+  return (await footTooFull(caller, people.companyId, design)) ? footUnderLines(design) : design
+}
 
 interface NewLook {
   readonly companyId: string
@@ -330,13 +333,11 @@ export async function createLook(caller: CommandCaller, body: { readonly company
   if (partyId) await caller.withClient((db) => customerOf(db, body.companyId, partyId))
   const people = { companyId: body.companyId, partyId }
   const where = { companyId: body.companyId, scope: partyId ? ('CUSTOMER' as const) : ('EVERYBODY' as const), partyId, usedAt: null }
-  const { open, design } = await caller.withClient(async (db) => {
-    const draft = await db.documentLook.findFirst({ where, select: COLUMNS, orderBy: { revision: 'desc' } })
-    return { open: draft, design: draft ? null : await startOf(db, caller, people, body) }
-  })
+  const open = await caller.withClient((db) => db.documentLook.findFirst({ where, select: COLUMNS, orderBy: { revision: 'desc' } }))
   if (open) return { look: await answered(caller, open), created: false }
+  const design = await begun(caller, people, body)
   // Its words were on the papers before.
-  await refuseDesign(caller, { companyId: body.companyId, scope: where.scope }, design!, design)
+  await refuseDesign(caller, { companyId: body.companyId, scope: where.scope }, design, design)
   const { result } = await command(caller, { name: 'documents.createLook', idempotencyKey, input: body }, async (tools) => {
     await lockSeries(tools.tx, `look|${body.companyId}|${partyId ?? 'everybody'}`)
     const raced = await tools.tx.documentLook.findFirst({ where, select: COLUMNS, orderBy: { revision: 'desc' } })
@@ -344,7 +345,7 @@ export async function createLook(caller: CommandCaller, body: { readonly company
       tools.audit({ recordType: 'DocumentLook', recordId: raced.id, companyId: raced.companyId, after: { opened: true } })
       return { id: raced.id }
     }
-    return { id: (await insertLook(tools, { companyId: body.companyId, scope: where.scope, partyId, design: design! })).id }
+    return { id: (await insertLook(tools, { companyId: body.companyId, scope: where.scope, partyId, design })).id }
   })
   return { look: await answered(caller, await readableLook(caller, result.id)), created: true }
 }
@@ -354,10 +355,9 @@ export async function createLook(caller: CommandCaller, body: { readonly company
  * be issued with (null: the paper as it is). This person's own such drafts a day old that were never used go: nothing names them.
  */
 export async function draftForInvoice(caller: CommandCaller, invoice: { readonly companyId: string; readonly partyId: string; readonly lookId: string | null }, idempotencyKey?: string): Promise<{ lookId: string }> {
-  const design = await caller.withClient(async (db) => {
-    const row = invoice.lookId ? await db.documentLook.findUnique({ where: { id: invoice.lookId }, select: COLUMNS }) : null
-    return row ? shownDesign(row) : startOf(db, caller, { companyId: invoice.companyId, partyId: null }, {})
-  })
+  const lookId = invoice.lookId
+  const row = lookId ? await caller.withClient((db) => db.documentLook.findUnique({ where: { id: lookId }, select: COLUMNS })) : null
+  const design = row ? shownDesign(row) : await begun(caller, { companyId: invoice.companyId, partyId: null }, {})
   const { result } = await command(caller, { name: 'documents.draftInvoiceLook', idempotencyKey, input: invoice }, async (tools) => {
     const old = await tools.tx.documentLook.findMany({ where: { companyId: invoice.companyId, partyId: invoice.partyId, scope: 'PAPER', usedAt: null, createdById: actorIdOf(tools), updatedAt: { lt: new Date(tools.now.getTime() - 86_400_000) } }, select: { id: true } })
     if (old.length > 0) await tools.tx.documentLook.deleteMany({ where: { id: { in: old.map((row) => row.id) } } })
@@ -456,7 +456,7 @@ export async function useReadyLook(caller: CommandCaller, body: { readonly compa
   const actor = actorOf(officeOf(caller))
   if (!mayRead(actor, body.companyId, null)) throw new NotFoundError('Company not found.')
   if (!mayManage(actor, body.companyId)) throw new ForbiddenError()
-  const design = await caller.withClient((db) => startOf(db, caller, { companyId: body.companyId, partyId: null }, { ready: body.ready }))
+  const design = await begun(caller, { companyId: body.companyId, partyId: null }, { ready: body.ready })
   return writeAndUse(caller, 'documents.useReadyLook', { companyId: body.companyId, scope: 'EVERYBODY', partyId: null, design }, PAPERS, body, idempotencyKey)
 }
 
