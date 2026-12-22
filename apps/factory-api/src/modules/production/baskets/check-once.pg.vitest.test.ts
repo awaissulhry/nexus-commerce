@@ -72,7 +72,7 @@ const SESSIONS: Record<string, SessionContext> = {
   rules: office([grant(['quality.inspections.view', 'quality.settings.manage'])]),
   reverser: office([grant(['quality.inspections.view', 'quality.garments.reverse'])]),
   // The team leader at the sewing line, who may change a basket's steps.
-  leader: { ...floor(A.sew1), grants: [{ permissions: [...FLOOR, 'floor.lead', 'production.baskets.move', 'production.baskets.route', 'production.extraops.add'], companies: [A.companyA], sites: [A.siteA1], parties: 'all' }] } as SessionContext,
+  leader: { ...floor(A.sew1), grants: [{ permissions: [...FLOOR, 'floor.lead', 'production.baskets.move', 'production.baskets.route', 'production.extraops.add', 'production.rework'], companies: [A.companyA], sites: [A.siteA1], parties: 'all' }] } as SessionContext,
   // One who sees the checks and may not sign them; the checks of another customer only.
   viewer: office([grant(['quality.inspections.view', 'production.bundles.view'])]),
   otherParty: office([grant(['quality.inspections.view', 'production.bundles.view', 'quality.garments.release', 'quality.inspections.record'], [newId()])]),
@@ -642,6 +642,8 @@ describe('after the release: packed, taken back, mended, checked and packed agai
     // The release speaks of every garment of the basket: none is reported bad, or sent to rework, behind it.
     const bad = await call('pack', 'POST', '/production/scans', { clientScanId: press(), code: basket.code, workOrderOperationId: opOf('again', 40), good: 0, rework: [{ reason: 'RESTITCH', quantity: 1 }] })
     expect([bad.statusCode, pathsOf(bad.json().error)[0]]).toEqual([409, 'refusal/BASKET_RELEASED'])
+    const mend = await call('leader', 'POST', '/production/rework', { clientEventId: press(), bundleId: basket.id, quantity: 1, reasonCode: 'RESTITCH', foundAtOperationId: opOf('again', 40), reworkAtOperationId: opOf('again', 20) }, freshKey())
+    expect([mend.statusCode, pathsOf(mend.json().error)[0]]).toEqual([409, 'refusal/BASKET_RELEASED'])
     await packTicks('again', basket)
     await report('pack', 'again', basket, 40)
     await takenBack(basket)
