@@ -235,10 +235,11 @@ export async function openPersonFigures(caller: CommandCaller, employeeId: strin
   const as = requirePersonFigures(access)
   const problems = openReasonProblems(access.decision, body.reason, body.note)
   if (problems.length > 0) throw new ValidationError(problems[0]!.message, problems)
+  // The gate is read once more at the last moment, so one switched off since the check refuses the opening: the office reads it in the
+  // command's transaction. The floor may not read it itself: the system reads it just before, never inside (a second connection).
+  const floors = caller.factoryContext?.audience === 'floor' ? await legalGateReader(caller, (db) => legalGateFor(db, access.employee.siteId, body.purpose)) : null
   const { result } = await command(caller, { name: 'people.openPersonFigures', idempotencyKey, input: { employeeId, ...body } }, async (tools) => {
-    // The gate is read again inside the command (the office reads it in the transaction; the floor through the system
-    // caller): a gate switched off since the check refuses the opening.
-    const { gate } = tools.context.audience === 'floor' ? await legalGateReader(caller, (db) => legalGateFor(db, access.employee.siteId, body.purpose)) : await legalGateFor(tools.tx, access.employee.siteId, body.purpose)
+    const { gate } = floors ?? (await legalGateFor(tools.tx, access.employee.siteId, body.purpose))
     if (!gate) throw gateClosedError(body.purpose)
     openPersonFiguresInCommand(tools, { ...access, gate }, { reason: body.reason, note: body.note })
     return {

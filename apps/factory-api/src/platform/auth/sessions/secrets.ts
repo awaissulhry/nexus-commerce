@@ -1,5 +1,5 @@
 import { createCipheriv, createDecipheriv, createHash, createHmac, hkdfSync, randomBytes, timingSafeEqual } from 'node:crypto'
-import { tokenSecret } from '@nexus/factory-domain/auth/token-proof'
+import { tokenSecret, type TokenKind } from '@nexus/factory-domain/auth/token-proof'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 
 /**
@@ -28,10 +28,10 @@ export interface AuthToken {
   readonly value: string
 }
 
-/** A new token for a user of a tenant. */
-export function mintToken(tenantId: string, userId: string): AuthToken {
+/** A new token for a user of a tenant, and what it is for. */
+export function mintToken(kind: Extract<TokenKind, `office-${string}`>, tenantId: string, userId: string): AuthToken {
   const head = `${tenantId}.${userId}`
-  return { tenantId, userId, value: `${head}.${Buffer.from(tokenSecret(head)).toString('base64url')}` }
+  return { tenantId, userId, value: `${head}.${Buffer.from(tokenSecret(kind, head)).toString('base64url')}` }
 }
 
 /** Reads a token sent by a client; null for anything that is not one. */

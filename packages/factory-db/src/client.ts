@@ -9,7 +9,7 @@ import {
 import type { Pool, PoolClient, PoolConfig } from 'pg'
 import type { PrismaClient } from './generated/prisma/client'
 import { RUNTIME_ROLES, SCOPE_DEFINITIONS, type Audience } from './roles'
-import { sharedEngine } from './shared-engine'
+import { sharedEngine, type SharedEngineOptions } from './shared-engine'
 
 /**
  * The factory's database client: one shared pg pool for the runtime login, audited per connection, one shared Prisma
@@ -19,7 +19,9 @@ import { sharedEngine } from './shared-engine'
  * Why one client per scope: Prisma batches some reads of one client into one statement, so a client that switched
  * scope per query could answer one tenant's read with another's rows. A client is made for a scope the first time it
  * is used and kept; about `clientCapacity` are kept, the least recently used idle ones are dropped. A lease never waits
- * for another one: work in one scope may call into a second scope while it holds the first.
+ * for another CLIENT. It may still wait for a CONNECTION: the pool's are few and shared by every scope. So work inside an open
+ * transaction, which holds one, does not take a second one from there: it reads before the transaction, on its own `tx`, or, where
+ * it must, on the small inner lane (`besideTransaction`, shared-engine.ts).
  *
  * What it costs (2026-12-22, Prisma 7.10): the engine about 165 MB of heap (ENGINE_HEAP_BOUND_MB), once; each client a fraction
  * of a megabyte and about a millisecond. The cache is keyed by exactly what the database walls read, the role and its
@@ -44,7 +46,7 @@ export type FactoryScope =
 /** What the runtime login must look like (db-kit's auditRuntimeRole): checked once per physical connection. */
 export const RUNTIME_LOGIN_AUDIT: RuntimeRoleAudit = { roles: RUNTIME_ROLES, inherit: false, setConfigLocked: true }
 
-export interface FactoryDatabaseOptions {
+export interface FactoryDatabaseOptions extends Omit<SharedEngineOptions, 'innerLane'> {
   /** The runtime login's URL (`factory_app`), never the owner's. The caller's env loader checks the host. */
   readonly connectionString: string
   /** Other pg pool settings (size, timeouts). */
@@ -60,10 +62,16 @@ export interface FactoryDatabaseOptions {
  */
 export const ENGINE_HEAP_BOUND_MB = 200
 export const CLIENT_HEAP_BOUND_MB = 4
+/**
+ * What the engine's kept query plans may take, in MB (shared-engine.ts, PLAN_CACHE_SIZE). Measured 2026-12-22 with 4,137 different
+ * questions to every model: 50 MB together, 3 KB (a count) to 45 KB (a list with six relations) each. A read by id joined with n others is one
+ * more plan for each n, and grows with n: ask for a long list with `in`, not one by one.
+ */
+export const PLAN_CACHE_HEAP_BOUND_MB = 100
 
 /**
  * The default number of clients kept, per process: enough that the people of a busy hour find theirs, and few enough to cost
- * little. A scope beyond it is served as well, by a client made again in about a millisecond. What must fit under a process's
+ * little (64 of at most 4 MB; it could only be 8 while each client had an engine of its own, 165 MB). A scope beyond it is served as well, by a client made again in about a millisecond. What must fit under a process's
  * heap limit is the whole sum, the start of the program + the engine + the clients: apps/factory-api's
  * core/memory-budget.vitest.test.ts measures and holds it.
  */
@@ -75,6 +83,13 @@ export interface FactoryDatabase {
   /** Closes every client and the pool. */
   close(): Promise<void>
 }
+
+/**
+ * The inner lane (`besideTransaction`, shared-engine.ts): its connections, beside the pool's own, and how long a statement there may
+ * take, and a caller wait for a place. They count in what the database allows: factory-api's core/memory-budget.vitest.test.ts.
+ */
+export const INNER_LANE_CONNECTIONS = 3
+export const INNER_LANE_LIMIT_MS = 5_000
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const UUID_KEYS = new Set(['tenantId', 'siteId', 'partyId'])
@@ -123,9 +138,9 @@ interface Entry {
 }
 
 /** The per-scope cache over an existing pool (the pool's owner closes it). Exported for tests; use openFactoryDatabase. */
-export function scopedClients(pool: Pool, clientCapacity = DEFAULT_CLIENT_CAPACITY): FactoryDatabase {
+export function scopedClients(pool: Pool, clientCapacity = DEFAULT_CLIENT_CAPACITY, options: SharedEngineOptions = {}): FactoryDatabase {
   if (!Number.isInteger(clientCapacity) || clientCapacity < 1) throw new Error('clientCapacity must be a positive integer.')
-  const engine = sharedEngine(pool)
+  const engine = sharedEngine(pool, options)
   const entries = new Map<string, Entry>()
   let closed = false
 
@@ -153,6 +168,7 @@ export function scopedClients(pool: Pool, clientCapacity = DEFAULT_CLIENT_CAPACI
 
   return {
     async withScope(scope, work) {
+      engine.takesConnection()
       const entry = acquire(scope)
       try {
         return await work(entry.client)
@@ -177,22 +193,28 @@ export function scopedClients(pool: Pool, clientCapacity = DEFAULT_CLIENT_CAPACI
  * unlocked set_config …) stops the process at boot with every failed check listed.
  */
 export async function openFactoryDatabase(options: FactoryDatabaseOptions): Promise<FactoryDatabase> {
+  // pg's own time limit gives up on a statement and drops those that wait behind it, a ROLLBACK too: the connection would go back
+  // to the pool with its transaction open. PostgreSQL's statement_timeout ends a statement properly.
+  if (options.pool?.query_timeout || new URL(options.connectionString).searchParams.has('query_timeout')) {
+    throw new Error('factory-db: query_timeout is not allowed for this pool (it can leave a transaction open on a pooled connection). Use statement_timeout.')
+  }
   const pool = new AuditedPool({ ...options.pool, connectionString: options.connectionString }, RUNTIME_LOGIN_AUDIT)
-  const connections = openConnections(pool) // fx-9
+  const innerLane = new AuditedPool({ ...options.pool, max: INNER_LANE_CONNECTIONS, statement_timeout: INNER_LANE_LIMIT_MS, idle_in_transaction_session_timeout: INNER_LANE_LIMIT_MS, connectionTimeoutMillis: INNER_LANE_LIMIT_MS, connectionString: options.connectionString }, RUNTIME_LOGIN_AUDIT)
+  const connections = [openConnections(pool), openConnections(innerLane)] // fx-9
   try {
     const connection = await pool.connect()
     connection.release()
   } catch (error) {
-    await pool.end().catch(() => {})
+    await Promise.allSettled([pool.end(), innerLane.end()])
     throw error
   }
-  const clients = scopedClients(pool, options.clientCapacity)
+  const clients = scopedClients(pool, options.clientCapacity, { ...options, innerLane })
   return {
     withScope: (scope, work) => clients.withScope(scope, work),
     async close() {
       await clients.close()
-      await pool.end()
-      await connections.closed() // fx-9
+      await Promise.all([pool.end(), innerLane.end()])
+      await Promise.all(connections.map((one) => one.closed())) // fx-9
     },
   }
 }

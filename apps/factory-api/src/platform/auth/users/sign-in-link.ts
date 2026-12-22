@@ -75,7 +75,7 @@ async function makeLink(auth: OfficeAuth, request: FastifyRequest, userId: strin
   // A person who waits for the new phone still has neither a password nor a code app: any link of theirs is as open as the first.
   const open = newPhone || target.passwordHash === null
   // Minted outside the command: only its hash goes in; the command's result (a receipt stores it) never holds it.
-  const token = mintToken(context.tenantId, userId)
+  const token = mintToken('office-reset', context.tenantId, userId)
   const told = open && !byHand ? await tellPinOf(auth)({}) : null
   const outcome = await auth.command(context, { name: newPhone ? 'users.newPhone' : 'users.signInLink', idempotencyKey, input: { userId } }, async ({ tx, now, audit }) => {
     await tx.$queryRaw`SELECT 1 FROM "User" WHERE "id" = ${userId}::uuid FOR UPDATE`

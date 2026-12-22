@@ -161,14 +161,16 @@ B-W2b-124 `modules/plant/statutory` (QHS-205; D.Lgs. 81/2008 art. 71: results ke
   `infra/factory/server/compose.yml`, less 15%.
 - The gate for tokens (`platform/auth/token-gate.ts`): a session is checked before its scope is opened. Every token a request
   brings (office, portal and device cookie, link header, invitation, password link, enrolment code) names the scope it is read in, so
-  read it only as `admitted(request, parse…Token(…))` (devices: `, 'device'`); `token-gate.vitest.test.ts` fails on any other
-  way. A token made by this server carries its proof (factory-domain `auth/token-proof.ts`: half of the secret is random, half an
-  HMAC with a key from FACTORY_COOKIE_SECRET) and passes at once; one from before is looked up within a limit per address and one for all,
-  429 with Retry-After beyond it, never 401. Devices have a limit of their own that nobody else can use up. A session or device
+  read it only as `admitted(request, parse…Token(…), <kind>)`; `token-gate.vitest.test.ts` fails on any other way. A token made by this
+  server carries its proof (factory-domain `auth/token-proof.ts`: half of the secret is random, half an HMAC of the kind and the ids with a key from
+  FACTORY_COOKIE_SECRET) and passes at once; one from before is looked up within a limit per network and one for all, 429 with
+  Retry-After beyond it, never 401. A device cookie (`'device'`) and signing out (`'always'`) are never refused there. A session or device
   from before that was right gets the proof attached to its cookie (`<token>~<proof>`; the token and its row stay), so
-  `wasRight(request, token, renew)` belongs where an authenticator has found the row live. A proof opens nothing by itself: the row and
-  its hash decide, as before. When FACTORY_COOKIE_SECRET changes, every token becomes one from before: nobody is thrown out by the gate, the
+  `wasRight(request, token, kind, renew)` belongs where the row was found live. A proof opens nothing by itself: the row and its hash
+  decide, as before. When FACTORY_COOKIE_SECRET changes, every token becomes one from before: nobody is thrown out by the gate, the
   first minute is slower. (The TOTP secrets sealed with the same secret are another matter: `auth/sessions/secrets.ts`.)
+- `urgent: true` in a route's manifest entry (`core/urgent.ts`): a call for help or an injury report, and what a screen reads to make or hear
+  one. It counts in no limit that others behind the same address can use up. Give it to every new route of that kind, and to no other.
 - `manifest.ts` + `autoload.ts`: every route has a manifest entry `{ audiences, permission, scope }`. Routes live
   ONLY in `src/platform/<name>/routes.ts` (auth, admin, outbox, numbering, …) and `src/modules/<name>/routes.ts`
   (sales, product, …), each with `manifest.ts` beside it: `routes.ts` default-exports

@@ -3,7 +3,7 @@ import { isAbsolute } from 'node:path'
 import { parseArgs } from 'node:util'
 import { openFactoryDatabase } from '@nexus/factory-db'
 import { setTokenProofKey } from '@nexus/factory-domain/auth/token-proof'
-import { loadFactoryEnv } from '../../../env'
+import { insideTransactionOn, loadFactoryEnv } from '../../../env'
 import { FirstCompanyError, makeFirstCompany, newOwnerLink, ownerResetTwoFactor, ownerSignInLink } from './first-company'
 
 /**
@@ -96,7 +96,7 @@ if (mode !== 'owner-reset-two-factor') {
   }
 }
 
-const database = await openFactoryDatabase({ connectionString: env.FACTORY_DATABASE_URL, pool: { max: 2 } })
+const database = await openFactoryDatabase({ connectionString: env.FACTORY_DATABASE_URL, pool: { max: 2 }, insideTransaction: insideTransactionOn(env.FACTORY_ENV) })
 try {
   if (mode === 'owner-sign-in-link') {
     const made = await ownerSignInLink(database, { slug: values.slug ?? '', email: values.email ?? '', webOrigin: env.FACTORY_WEB_ORIGIN })

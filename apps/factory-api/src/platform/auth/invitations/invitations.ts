@@ -82,7 +82,7 @@ export async function invite(auth: OfficeAuth, request: FastifyRequest, body: In
   const userId = existing?.id ?? newId()
 
   // Minted outside the command: the receipt of a keyed request stores the command's result, never this.
-  const token = mintToken(context.tenantId, userId)
+  const token = mintToken('office-invitation', context.tenantId, userId)
   // owr-b-95 (the Owner's 12-05 A, sessions/mail.ts): no mail can go → the link is answered ONCE to this administrator,
   // for them to give by hand, and only after a fresh code even where the company switched the step-up off. Read before
   // the command: its audit says so.
@@ -163,7 +163,7 @@ export async function sendInvitationAgain(auth: OfficeAuth, request: FastifyRequ
   const open = await request.withClient((client) => client.invitation.findUnique({ where: { id: invitationId }, select: { userId: true, audience: true, user: { select: { email: true } } } }))
   if (!open || open.audience !== 'OFFICE') throw new NotFoundError('Invitation not found.')
   await request.withClient((client) => refuseBlockedAddress(client, open.user.email))
-  const token = mintToken(context.tenantId, open.userId)
+  const token = mintToken('office-invitation', context.tenantId, open.userId)
   const outcome = await auth.command(context, { name: 'users.inviteAgain', idempotencyKey, input: { invitationId } }, async ({ tx, now, audit }) => {
     const before = await tx.invitation.findUniqueOrThrow({ where: { id: invitationId }, select: { email: true, acceptedAt: true, revokedAt: true, user: { select: { status: true, email: true } } } })
     if (before.acceptedAt !== null || before.revokedAt !== null || before.user.status !== 'INVITED') throw mailRefused('INVITATION_OVER')
@@ -215,7 +215,7 @@ export async function revokeInvitation(auth: OfficeAuth, request: FastifyRequest
 
 /** The open invitation of a link, or a 404 (unknown, used, revoked, expired: the same answer). */
 async function openInvitation(auth: OfficeAuth, request: FastifyRequest, text: string) {
-  const token = admitted(request, parseToken(text))
+  const token = admitted(request, parseToken(text), 'office-invitation')
   if (!token) throw new NotFoundError(INVALID)
   const now = auth.clock.now()
   const invitation = await auth.inTenant(token.tenantId, token.userId, (client) =>

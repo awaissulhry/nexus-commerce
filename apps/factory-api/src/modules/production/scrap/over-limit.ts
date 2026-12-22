@@ -1,4 +1,4 @@
-import type { Prisma } from '@nexus/factory-db'
+import { besideTransaction, type Prisma } from '@nexus/factory-db'
 import { ConflictError, ForbiddenError, NotFoundError, UnauthenticatedError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
@@ -406,7 +406,7 @@ async function decide(caller: CommandCaller, scan: ApprovalScanRow, input: Decid
   const { result } = await command(caller, { name: SCRAP_DECISION_ACTION, idempotencyKey: options.idempotencyKey, input: { scanId: scan.id, decision: input.decision, reason, note } }, async (tools) => {
     await scanWorkOrderLock(tools.tx, decider.tenantId, scan.workOrderId)
     await lockBundleScans(tools.tx, decider.tenantId, scan.siteId, scan.bundleId)
-    const facts = decider.on === 'OFFICE' ? await factsOf(tools.tx, scan) : await decider.read(caller, (db) => factsOf(db, scan))
+    const facts = decider.on === 'OFFICE' ? await factsOf(tools.tx, scan) : await besideTransaction(() => decider.read(caller, (db) => factsOf(db, scan)))
     const refusal = judge(input, scan, facts, involved, decider.actorId)
     if (refusal) refused(refusal)
     await writeDecision(tools, scan, facts.row, facts.limit!, { status: input.decision, on: decider.on, by: decider.actorId, reason, note })

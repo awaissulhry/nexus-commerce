@@ -2,7 +2,7 @@ import { fileURLToPath } from 'node:url'
 import { Redis } from 'ioredis'
 import { openFactoryDatabase, type FactoryDatabase } from '@nexus/factory-db'
 import { appConfig, buildApp } from './core/app'
-import { loadFactoryEnv } from './env'
+import { DATABASE_POOL, insideTransactionOn, loadFactoryEnv } from './env'
 import { assertNoFakeAccountsInProduction } from './platform/gateway/boot'
 import { createOfficeAuth } from './platform/auth/sessions/office-auth'
 
@@ -12,7 +12,7 @@ const env = loadFactoryEnv()
 // The runtime login, audited at open (factory-db): an unsafe login (superuser, BYPASSRLS, an owner …) stops the boot.
 let database: FactoryDatabase
 try {
-  database = await openFactoryDatabase({ connectionString: env.FACTORY_DATABASE_URL, clientCapacity: env.FACTORY_DATABASE_CLIENTS })
+  database = await openFactoryDatabase({ connectionString: env.FACTORY_DATABASE_URL, pool: { max: DATABASE_POOL.api }, clientCapacity: env.FACTORY_DATABASE_CLIENTS, insideTransaction: insideTransactionOn(env.FACTORY_ENV) })
 } catch (error) {
   console.error(`factory-api: the database refused the boot: ${(error as Error).message}`)
   process.exit(1)

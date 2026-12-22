@@ -108,7 +108,7 @@ const SESSION_SELECT = {
 
 export function portalAuthenticator(core: { readonly database: FactoryDatabase; readonly clock: Clock }): Authenticator {
   return async (request): Promise<SessionContext | null> => {
-    const token: PortalToken | null = admitted(request, parsePortalToken('session', portalCookieOf(request)))
+    const token: PortalToken | null = admitted(request, parsePortalToken('session', portalCookieOf(request)), 'portal')
     if (!token) return null
     const now = core.clock.now()
     const partner = { audience: 'partner', tenantId: token.tenantId, actorId: token.userId, partyId: token.scopeId } as const
@@ -154,7 +154,7 @@ export function portalAuthenticator(core: { readonly database: FactoryDatabase; 
       return { company, party, person, terms, roles: await partnerRoles(client, person.id, now), previewGrants: [], ends, lengths }
     })
     if (!found) return null
-    wasRight(request, token, (reply) => renewPortalCookie(reply, token.value, found.ends.absoluteExpiresAt.getTime() - now.getTime()))
+    wasRight(request, token, 'portal', (reply) => renewPortalCookie(reply, token.value, found.ends.absoluteExpiresAt.getTime() - now.getTime()))
 
     if (isUnsafeMethod(request.method)) {
       assertCsrf(request)
