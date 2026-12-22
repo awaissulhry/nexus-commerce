@@ -21,6 +21,8 @@ export type TenantScopeErrorCode =
    * runs several statements (an include, a write that reads its row back). Nothing was written; the caller may send the same work again.
    */
   | 'rolled_back'
+  /** A statement on a transaction that another scope opened (only possible where scopes share an engine, tenant-adapter.ts). */
+  | 'scope_mismatch'
 
 export class TenantScopeError extends Error {
   constructor(
