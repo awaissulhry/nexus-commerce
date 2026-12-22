@@ -66,10 +66,15 @@ export function LabelPicture({ form, picture, pictures, signIn, chosen, label, p
       onFits?.(fits)
     }
     fit()
-    if (typeof ResizeObserver === 'undefined') return
-    const watch = new ResizeObserver(fit)
-    watch.observe(box)
-    return () => watch.disconnect()
+    // The label's own letters may load after it is drawn, and they are wider.
+    let live = true
+    void document.fonts?.ready.then(() => live && fit())
+    const watch = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(fit)
+    watch?.observe(box)
+    return () => {
+      live = false
+      watch?.disconnect()
+    }
   }, [picture, few, onFits])
 
   const Part = ({ id, text, className, children }: { id: string; text: string; className?: string; children: ReactNode }) => (
