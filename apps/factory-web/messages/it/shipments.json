@@ -762,6 +762,8 @@
     "ddt": "DDT {number}, trasporto iniziato il {start}.",
     "noDdt": "Non viaggia un DDT (viaggia una fattura immediata).",
     "documents": "I documenti si allegano e il link si invia al cliente.",
+    "documentsByHand": "I documenti sono allegati. Ora non parte posta: crea il link in Documenti e dallo tu.",
+    "documentsNoAddress": "I documenti sono allegati. Nessuno del cliente ha un indirizzo email: dai tu il link, in Documenti.",
     "final": "Righe, colli e DDT della spedizione restano come sono partiti."
   },
   "cancel": {
@@ -797,7 +799,11 @@
   },
   "link": {
     "title": "Invia il link ai documenti",
+    "titleByHand": "Dai il link ai documenti",
     "what": "Il cliente legge e scarica il DDT, la dichiarazione di conformità e la nota informativa; ogni download è registrato.",
+    "noMail": "Ora non parte posta",
+    "noAddress": "Nessuno del cliente ha un indirizzo email",
+    "byHand": "Crea qui il link, copialo e mandalo con WhatsApp.",
     "to": "A",
     "days": "Attivo per (giorni)",
     "daysHint": "Al massimo {max} giorni e 100 aperture.",
@@ -806,10 +812,16 @@
     "resendNote": "Inviarlo di nuovo ritira il link precedente di ogni indirizzo.",
     "go_one": "Invia a {count} indirizzo",
     "go_other": "Invia a {count} indirizzi",
+    "make_one": "Crea il link",
+    "make_other": "Crea {count} link",
     "held": "Scegli almeno un contatto",
     "sent_one": "{count} link inviato.",
     "sent_other": "{count} link inviati.",
+    "made_one": "{count} link creato. Appare qui una volta sola: copialo ora.",
+    "made_other": "{count} link creati. Appaiono qui una volta sola: copiali ora.",
     "sentTo": "{email}: inviato, attivo fino al {until}",
+    "madeFor": "Per {email}, attivo fino al {until}",
+    "madeForNobody": "Attivo fino al {until}",
     "notSent": "{email}: la mail non è partita; invia di nuovo",
     "skipped": {
       "SUPPRESSED": "{email}: questo indirizzo rifiuta le nostre mail",

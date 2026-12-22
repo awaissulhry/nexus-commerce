@@ -348,7 +348,8 @@ function LinkCard({ shipment, model, actions }: { shipment: Shipment; model: Shi
   const locale = useLocale()
   const documents = model.documents.value
   if (!documents) return null
-  const sendHeld = !model.can.manage ? t('held.noManage') : documents.recipients.length === 0 ? t('held.noRecipients') : shipment.status === 'CANCELLED' ? t('held.cancelledShipment') : null
+  // Nobody with an address, or no mail: the window makes the link, to be given by hand.
+  const sendHeld = !model.can.manage ? t('held.noManage') : shipment.status === 'CANCELLED' ? t('held.cancelledShipment') : null
   return (
     <Card padded>
       <div className="fw-sh-card-head">

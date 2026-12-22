@@ -24,6 +24,7 @@ import { ensureThread, writeMessage } from '../../../platform/threads/threads'
 import { tenantOf } from '../cells'
 import { readShipment, type ShipmentHeader } from '../store'
 import { attachStateProblem } from './attach'
+import { closeByHandTask } from './by-hand'
 import { contactsOf, documentsClock, documentsCommand, lockShipmentDocuments, readDocuments } from './read'
 // B-OP-042 (order page N6, lines-derived): the orders a shipment carries.
 import { orderRefsOfShipment, orderWordsOf } from '../shipments/orders-of'
@@ -91,11 +92,15 @@ export interface SendRequest {
 
 export interface SentLink {
   readonly linkId: string
-  readonly email: string
+  /** Null: given by hand to a customer with no address. */
+  readonly email: string | null
   readonly expiresAt: string
   readonly maxUses: number
-  readonly outboundId: string
+  /** Null: no mail carries it (by-hand.ts). */
+  readonly outboundId: string | null
   readonly delivery: string
+  /** By hand only, and only in the answer to the press that made it. */
+  readonly url: string | null
 }
 
 export interface SendResult {
@@ -107,7 +112,7 @@ const normal = (email: string): string => email.trim().toLowerCase()
 const DAY_MS = 24 * 60 * 60 * 1000
 
 /** The addresses asked for, checked against the party's contacts (never an address typed for the party). */
-function addressesOf(to: Recipients, contacts: readonly ContactFacts[]): string[] {
+export function addressesOf(to: Recipients, contacts: readonly ContactFacts[]): string[] {
   if (to.kind === 'address') return [normal(to.email)]
   if (to.kind === 'default') return linkRecipients(contacts).map((contact) => normal(contact.email!))
   const issues: Issue[] = []
@@ -123,7 +128,7 @@ function addressesOf(to: Recipients, contacts: readonly ContactFacts[]): string[
   return [...new Set(addresses)]
 }
 
-const linkUrl = (email: EmailRuntime, token: string): string => `${email.webOrigin}/l#token=${encodeURIComponent(token)}`
+export const linkUrl = (email: Pick<EmailRuntime, 'webOrigin'>, token: string): string => `${email.webOrigin}/l#token=${encodeURIComponent(token)}`
 
 /** Sends the shipment's documents link to each address (see the file's comment). */
 export async function sendDocumentLinks(request: SendRequest): Promise<SendResult> {
@@ -205,6 +210,8 @@ export async function sendDocumentLinks(request: SendRequest): Promise<SendResul
           }
         }
 
+        // Goods that left while no mail could go had made a task of it: it is done with this sending.
+        if (request.reason === 'OFFICE') await closeByHandTask(tools, current, context.audience === 'office' ? context.actorId : null)
         const identity = await sendingIdentity(tx, current.companyId, null, 'CONVERSATION')
         const { thread } = await ensureThread(tools, { type: 'Shipment', id: current.id }, context.audience === 'office' ? context.actorId : null)
         const earlier = await tx.message.findMany({ where: { threadId: thread.id, emailMessageId: { not: null } }, orderBy: [{ at: 'asc' }, { id: 'asc' }], select: { emailMessageId: true } })
@@ -278,7 +285,7 @@ export async function sendDocumentLinks(request: SendRequest): Promise<SendResul
             siteId: thread.siteId,
             after: { threadId: thread.id, messageId: message.id, identityId: identity.id, templateKey: 'thread.message', recipients: 1, attachments: 0, status: 'QUEUED', linkId },
           })
-          links.push({ linkId, email: address, expiresAt: toUtcIso(expiresAt), maxUses: LINK_MAX_USES, outboundId, delivery: 'QUEUED' })
+          links.push({ linkId, email: address, expiresAt: toUtcIso(expiresAt), maxUses: LINK_MAX_USES, outboundId, delivery: 'QUEUED', url: null })
         }
         tools.emit({
           type: 'shipment.documents_link_sent',
@@ -298,13 +305,14 @@ export async function sendDocumentLinks(request: SendRequest): Promise<SendResul
 
   if (replayed) {
     // A repeat: its mails were sent (or failed) the first time; say where each is now.
-    const statuses = await caller.withClient((client) => client.emailOutbound.findMany({ where: { id: { in: result.links.map((link) => link.outboundId) } }, select: { id: true, status: true } }))
+    const statuses = await caller.withClient((client) => client.emailOutbound.findMany({ where: { id: { in: result.links.flatMap((link) => (link.outboundId ? [link.outboundId] : [])) } }, select: { id: true, status: true } }))
     return { links: result.links.map((link) => ({ ...link, delivery: statuses.find((row) => row.id === link.outboundId)?.status ?? link.delivery })), skipped: [...skipped, ...result.skipped] }
   }
 
   const tokens = new Map([...minted.values()].map((entry) => [entry.linkId, entry.token]))
   const sent: SentLink[] = []
   for (const link of result.links) {
+    if (link.outboundId === null) continue
     const url = linkUrl(email, tokens.get(link.linkId)!)
     const outcome = await deliverOutbound(email, request.delivery, link.outboundId, {
       retry: false,

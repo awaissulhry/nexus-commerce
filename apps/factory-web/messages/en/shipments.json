@@ -762,6 +762,8 @@
     "ddt": "DDT {number}, transport started {start}.",
     "noDdt": "No DDT travels (an immediate invoice does).",
     "documents": "The documents are attached and the link is mailed to the customer.",
+    "documentsByHand": "The documents are attached. No mail can go now: make the link under Documents, and give it yourself.",
+    "documentsNoAddress": "The documents are attached. Nobody of the customer has a mail address: give them the link yourself, under Documents.",
     "final": "The shipment's lines, cartons and DDT stay as they left."
   },
   "cancel": {
@@ -797,7 +799,11 @@
   },
   "link": {
     "title": "Send the document link",
+    "titleByHand": "Give the link to the papers",
     "what": "The customer reads and downloads the DDT, the Declaration of Conformity and the user information; every download is logged.",
+    "noMail": "No mail can go now",
+    "noAddress": "Nobody of the customer has a mail address",
+    "byHand": "Make the link here, copy it, and send it with WhatsApp.",
     "to": "To",
     "days": "Works for (days)",
     "daysHint": "At most {max} days and 100 opens.",
@@ -806,10 +812,16 @@
     "resendNote": "Sending again withdraws the older link of each address.",
     "go_one": "Send to {count} address",
     "go_other": "Send to {count} addresses",
+    "make_one": "Make the link",
+    "make_other": "Make {count} links",
     "held": "Choose at least one contact",
     "sent_one": "{count} link sent.",
     "sent_other": "{count} links sent.",
+    "made_one": "{count} link made. It stands here once: copy it now.",
+    "made_other": "{count} links made. They stand here once: copy them now.",
     "sentTo": "{email}: sent, works until {until}",
+    "madeFor": "For {email}, works until {until}",
+    "madeForNobody": "Works until {until}",
     "notSent": "{email}: the mail did not go out; send again",
     "skipped": {
       "SUPPRESSED": "{email}: this address refuses our mail",

@@ -456,3 +456,17 @@ export function renewalRefusal(facts: RenewalFacts): RenewalRefusal | null {
 
 /** The one answer of "ask for a new link", whatever the token was (A2 links.frame ask-new-link). */
 export const RENEW_ANSWER = 'We passed this on. If the link was ours, the sender will write to the address it was sent to.'
+
+/** The task when goods left and no mail can carry the link to their papers (the task keeps its words as made). */
+export function byHandTaskWords(locale: string | null | undefined, facts: { readonly number: string; readonly why: 'NO_MAIL' | 'NO_ADDRESS' }): { readonly title: string; readonly description: string } {
+  const english = (locale ?? '').toLowerCase().startsWith('en')
+  if (english)
+    return {
+      title: `Give the customer the link to the papers: ${facts.number}`,
+      description: `${facts.why === 'NO_MAIL' ? 'No mail can go from this company now' : 'Nobody of the customer has a mail address'}, so nothing was sent. Open the shipment, Documents, and make the link: copy it and send it with WhatsApp.`,
+    }
+  return {
+    title: `Dai al cliente il link ai documenti: ${facts.number}`,
+    description: `${facts.why === 'NO_MAIL' ? 'Da questa società ora non parte posta' : 'Nessuno del cliente ha un indirizzo email'}, quindi non è partito nulla. Apri la spedizione, Documenti, e crea il link: copialo e mandalo con WhatsApp.`,
+  }
+}

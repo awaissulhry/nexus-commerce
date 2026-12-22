@@ -7,6 +7,7 @@ import type { EmailRuntime } from '../../../platform/email-out/service'
 import { officeContextOf } from '../access'
 import { officeShipment } from '../shipments/shipments'
 import { attachDocuments } from './attach'
+import { byHandWhy, makeLinksByHand } from './by-hand'
 import { sendDocumentLinks } from './link'
 import { documentsClock, documentsView } from './read'
 
@@ -18,7 +19,8 @@ import { documentsClock, documentsView } from './read'
  *   read     the documents with their states, the shipping checks and warnings, who the link goes to, the links made
  *   attach   (shipping.manage) copies what travels onto the shipment for its party (attach.ts)
  *   link     (shipping.manage) attaches first, then mails a link per address (link.ts); a second send is the "resend":
- *            a new link that replaces the address's older live one
+ *            a new link that replaces the address's older live one; while no mail can go, the same press makes the link and
+ *            answers it once, to be given by hand (by-hand.ts)
  */
 
 const viewOf = (caller: CommandCaller, shipmentId: string) =>
@@ -44,13 +46,20 @@ export async function sendFromOffice(files: FilesRuntime, email: EmailRuntime, r
   const shipment = await officeShipment(request, shipmentId, SHIPPING_MANAGE)
   const attached = await attachDocuments(files, request, shipment)
   const user = await request.withClient((client) => client.user.findUnique({ where: { id: context.actorId }, select: { displayName: true, email: true } }))
+  const to = body.contactIds ? { kind: 'contacts' as const, contactIds: body.contactIds } : { kind: 'default' as const }
+  // No mail can carry it: the link is made for the office to give, once (by-hand.ts).
+  const why = await byHandWhy(request, shipment)
+  if (why === 'NO_MAIL' || (why === 'NO_ADDRESS' && !body.contactIds)) {
+    const links = await makeLinksByHand({ email, caller: request, context, shipment, to, expiresInDays: body.expiresInDays, idempotencyKey })
+    return { links: [...links], skipped: [], attached: attached.attached, documents: await viewOf(request, shipmentId) }
+  }
   const sent = await sendDocumentLinks({
     email,
     caller: request,
     delivery: systemCallerOf(request)(context.tenantId),
     shipment,
     reason: 'OFFICE',
-    to: body.contactIds ? { kind: 'contacts', contactIds: body.contactIds } : { kind: 'default' },
+    to,
     expiresInDays: body.expiresInDays,
     sender: user ? { userId: context.actorId, name: user.displayName, email: user.email } : null,
     idempotencyKey,
