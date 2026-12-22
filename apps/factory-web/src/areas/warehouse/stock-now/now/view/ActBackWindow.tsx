@@ -29,8 +29,7 @@ export function ActBackWindow({ state, say, onNote, onPress, onClose }: { readon
     >
       <div className="fw-bn-stack">
         {state.problem ? <Banner tone="danger" title={state.problem} /> : null}
-        {second ? <p>{t('undo.second')}</p> : null}
-        <p>{act.kind === 'COUNTED' ? t('undo.whole', { count: act.moves }) : t('undo.act')}</p>
+        <p>{second ? t('undo.second') : act.kind === 'COUNTED' ? t('undo.whole', { count: act.moves }) : t('undo.act')}</p>
         <ul className="fw-sn-list">
           {act.things.map((thing, index) => (
             <li key={names[index]}>

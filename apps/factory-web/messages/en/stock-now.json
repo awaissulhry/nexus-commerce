@@ -554,7 +554,7 @@
     "done_other": "{name} is counted: {count} differences are written.",
     "same": "{name} is counted: everything is there.",
     "waits": {
-      "SECOND_PERSON": "Count {number} waits for a second person: the difference is big. It stands under Counts.",
+      "SECOND_PERSON": "Count {number} waits for a second person. It stands under Counts.",
       "CORRECTION": "Count {number} waits for a colleague who may correct the stock. It stands under Counts."
     },
     "held": {
@@ -588,7 +588,7 @@
     "whyMay": "Only if you want.",
     "done": "Taken back. The stock is as it was before.",
     "doneCount": "Count {number} is taken back. The stock is as it was before.",
-    "asked": "Count {number} waits for a second person. After their yes the stock is as it was before.",
+    "asked": "Count {number} waits for a second person. After their yes the difference goes back.",
     "isBack": "taken back",
     "cut": "cut already",
     "taken": "was taken back",
