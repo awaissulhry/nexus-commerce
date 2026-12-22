@@ -379,7 +379,7 @@ describe('step 2e — the bars (P/floor.js:117–122 floorApp): the head\'s Back
     expect(nav.back).toBe(true)
     expect(html).toContain(pair('floor', 'nav.back'))
     expect(html).toContain(`aria-label="${esc(ur('floor', 'nav.back'))}"`)
-    expect(html).toContain(pair('floor-basket', 'dept.none'))
+    expect(html).toContain(pair('floor-basket', 'dept.title'))
     expect(html).toContain('<bdi>Omar Example</bdi>')
   })
 
