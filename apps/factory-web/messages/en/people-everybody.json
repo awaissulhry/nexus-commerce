@@ -190,7 +190,7 @@
     "roleAll": "For every company. Change it later under Office rights.",
     "before": "“{name}” worked here before.",
     "here": "“{name}” works here already. You can still add another person of this name.",
-    "later": "Contract, number and first day can come later.",
+    "later": "You can add contract, number and first day later.",
     "noBadges": "Badges are not yours to print: each row then says “Give a badge”.",
     "noRecords": "The staff record is made by HR: the row then says so.",
     "goPrint_one": "Add {count} and print the badge",

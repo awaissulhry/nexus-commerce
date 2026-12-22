@@ -127,7 +127,7 @@
     "clearNoPrice": "Taglie e indirizzo ci sono.",
     "or": "{one} o {other}",
     "price": {
-      "title": "Il prezzo arriva dopo",
+      "title": "Ancora nessun prezzo",
       "who": "{who} riceve una scheda per metterlo. Prima di allora niente fattura.",
       "nobody": "In ufficio nessuno può ancora mettere i prezzi. Senza prezzo niente fattura."
     },
@@ -141,13 +141,13 @@
       "title": "Riga {line} · Quale taglia?",
       "words": "Il cliente ha scritto “{words}”. Non è una delle nostre taglie.",
       "measured": "Su misura",
-      "later": "Arriva dopo"
+      "later": "Ancora nessuna taglia"
     },
     "q": {
       "thisCustomer": "Questo cliente",
       "goOn": "Vai avanti",
       "withoutIt": "Senza",
-      "comesLater": "Arriva dopo",
+      "comesLater": "Aggiungi dopo",
       "asOrder": "Come ordine",
       "addIt": "Aggiungi",
       "why": "Perché vai avanti?",
