@@ -3,6 +3,7 @@ import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
 import { decimalText } from '@nexus/factory-domain/product/units/units'
+import { CLOSED_TOLD_MS } from '@nexus/factory-domain/production/calls/closed'
 import { answersNextPress, isPerPersonCode, placeOfStation, placeText } from '@nexus/factory-domain/production/calls/place'
 import { CALL_REFUSALS, isOpenCall, isPressedNow, otherStationCheck, requestRefusal, sentAtOf, stepChange, stepRefusal, type CallKind, type CallStatus, type CallStep } from '@nexus/factory-domain/production/calls/rules'
 import { OverrideNeededError, overrideOutcome } from '@nexus/factory-domain/core/overrides'
@@ -13,9 +14,9 @@ import { hasAcknowledgedNotice, scanSubjectFor } from '../settings/subject'
 import { bodyIssue, floorOf, refuse } from './access'
 import type { SendBody } from './contract'
 import { endWaitingInCommand, startWaitingInCommand } from './waiting'
-import { answeredSince, isPressersCall, ownOpenCall, shownAsOwn } from './own'
+import { answeredSince, closedSafetyOf, isPressersCall, ownOpenCall, shownAsOwn } from './own'
 import { siteNumberOf } from './emergency'
-import { heardWords } from './heard'
+import { closerOfCall, heardWords } from './heard'
 import { safetyTypeOf } from './hurt'
 import { routedStationOf } from './routed-station' // owr-s5-ov-c1 (C51)
 import { callByClientEvent, callPlaceOf, callRecord, lockCall, openCallOf, placeLocalesOf, readCall, readType, siteOf, stationOf, typesOfSite, typeViews, wasSignedIn, type CallRow, type Reader, type SiteRow, type StationRow, type TypeRow } from './store'
@@ -121,8 +122,10 @@ export async function stationState(caller: CommandCaller) {
     const tiles = await typeViews(db, types)
     // The open calls of this station and this person's own (./own.ts). One that only hangs here, or another person's SAFETY call, holds no
     // tile: whoever stands here calls for themselves.
+    const who = { siteId: place.site.id, deviceId: context.deviceId, workerId: (await namedWorker(db, place.site.id, context.actorId))?.workerId ?? null }
+    const closed = await closedSafetyOf(db, who, new Date(now.getTime() - CLOSED_TOLD_MS))
     const open = await db.helpCall.findMany({
-      where: shownAsOwn({ siteId: place.site.id, deviceId: context.deviceId, workerId: (await namedWorker(db, place.site.id, context.actorId))?.workerId ?? null, stationId: station?.id ?? null }),
+      where: shownAsOwn({ ...who, stationId: station?.id ?? null }),
       orderBy: [{ sentAt: 'asc' }, { id: 'asc' }],
       select: { id: true },
     })
@@ -141,6 +144,7 @@ export async function stationState(caller: CommandCaller) {
         open: records.find((record) => record.type.id === tile.id && answersNextPress({ code: tile.code, named: record.caller !== null, sentAt: new Date(record.sentAt) }, now)) ?? null,
       })),
       open: records,
+      closedHurt: closed ? { id: closed.id, by: await closerOfCall(caller, closed) } : null,
     }
   })
 }

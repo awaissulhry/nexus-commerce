@@ -1,5 +1,6 @@
 import { holds } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { closerOf, type CallCloser } from '@nexus/factory-domain/production/calls/closed'
 import { hearersOf, type FloorEar, type Heard, type HeardAt, type HeardCall } from '@nexus/factory-domain/production/calls/hearers'
 import { isPerPersonCode, toldPlaceOf, type ToldPlace } from '@nexus/factory-domain/production/calls/place'
 import { OPEN_CALL_STATUSES, type CallKind, type CallStatus, type CallStep } from '@nexus/factory-domain/production/calls/rules'
@@ -61,6 +62,16 @@ export async function answersAsFirstAider(caller: CommandCaller, call: Pick<Call
 export async function answersThisAsFirstAider(caller: CommandCaller, callId: string, step: CallStep): Promise<boolean> {
   const call = await caller.withClient((db) => readCall(db, callId))
   return call !== null && answersAsFirstAider(caller, call, step)
+}
+
+/** Who closed this call for a person hurt, as its caller reads it: a role (factory-domain calls/closed). */
+export async function closerOfCall(caller: CommandCaller, call: Pick<CallRow, 'siteId' | 'workerId' | 'solvedById' | 'cancelledById'>): Promise<CallCloser> {
+  const closedById = call.solvedById ?? call.cancelledById
+  return systemView(caller).withClient(async (db: Reader) => {
+    const worker = closedById ? await db.worker.findUnique({ where: { id: closedById }, select: { roles: { where: { siteId: call.siteId, endedAt: null }, select: { role: { select: { permissions: true } } } } } }) : null
+    const firstAider = worker !== null && (await firstAidersOf(db, call.siteId, await dayAt(db, call.siteId, new Date()))).some((aider) => aider.id === closedById)
+    return closerOf({ callerId: call.workerId, closedById }, { worker: worker !== null, firstAider, leader: worker?.roles.some(({ role }) => role.permissions.includes('floor.lead')) ?? false })
+  })
 }
 
 /** The people of the site who may answer calls, and its first aiders, with their teams today and whether they are signed in now. */

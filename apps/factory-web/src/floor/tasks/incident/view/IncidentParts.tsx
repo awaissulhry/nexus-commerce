@@ -2,6 +2,7 @@
 
 import { useRef, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import { Ambulance, BellRing, CircleAlert, Footprints, HeartPulse, PhoneCall, Trash2, UserRound, UserRoundPlus, UsersRound } from 'lucide-react'
+import type { CallCloser } from '@nexus/factory-domain/production/calls/closed'
 import { FloorButton } from '@nexus/ui/floor'
 import { ReasonGrid, type ReasonTile } from '@nexus/ui/floor/ReasonGrid/index'
 import { useReasonWords } from '../../../../lib/ds-words/reason-grid'
@@ -11,6 +12,7 @@ import type { Translate } from '../../../../lib/i18n/messages'
 import { useT } from '../../../../lib/i18n/provider'
 import type { Department } from '../../../../lib/department/model'
 import type { HeardWords } from '../../../calls/heard'
+import { ClosedHurt } from '../../../calls/view/ClosedHurt'
 import { HeardLine } from '../../../calls/view/HeardLine'
 import { NotSentYet } from '../../../calls/view/NotSentYet'
 import { WhereAreYou } from '../../help/view/HelpView'
@@ -35,6 +37,8 @@ export interface FirstAider {
  */
 export type HelpButton =
   | { readonly kind: 'send'; readonly label: string; readonly busy?: boolean; readonly failed?: boolean }
+  /** Somebody else closed it: who, as a role. */
+  | { readonly kind: 'closed'; readonly label: string; readonly by: CallCloser }
   | { readonly kind: 'queued'; readonly label: string; readonly ticks: TickState; readonly refusal: string | null }
   | { readonly kind: 'open'; readonly label: string; readonly status: 'SENT' | 'SEEN' | 'ON_THE_WAY'; readonly place?: 'ask' | 'busy' | 'failed' | null; readonly heard?: HeardWords | null }
 
@@ -149,6 +153,12 @@ function HelpCall({ model, t, onAction }: { model: EmergencyModel; t: Translate;
           ) : (
             <NotSentYet number={model.number} ticks={help.ticks} />
           )}
+        </div>
+      )
+    case 'closed':
+      return (
+        <div className="fw-in-help" id={HURT_STATE_ID}>
+          <ClosedHurt by={help.by} label={t('emergency.helpCall', { call: help.label })} onPress={() => onAction({ type: 'callHelp' })} />
         </div>
       )
     case 'open':

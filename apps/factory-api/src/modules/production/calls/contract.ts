@@ -17,6 +17,7 @@ import {
 // owb-fl3 (S5 server B): the floor's problem and ask windows, photo and voice on a call.
 import { ASK_TO_KINDS, CALL_FILE_LIMITS, CALL_SPOTS, FLOOR_CALL_GROUPS } from '@nexus/factory-domain/production/baskets/signals'
 import { SAFETY_CODE, TOLD_PLACES } from '@nexus/factory-domain/production/calls/place'
+import { CALL_CLOSERS } from '@nexus/factory-domain/production/calls/closed'
 import { heardOut } from './heard-contract'
 import { fileView, presignedView } from '../../../platform/files/contract'
 import { floorFileView } from '../../../platform/files/floor-view' // owr-f1-wall3
@@ -141,6 +142,8 @@ export const stationStateContract = defineContract({
       tiles: z.array(output({ type: typeOut.pick({ id: true, code: true, kind: true, labelIt: true, labelEn: true, labelI18n: true, icon: true, colour: true, sortOrder: true }), open: callRecordOut.nullable() })),
       /** This station's open calls (an inactive type's still open call too). */
       open: z.array(callRecordOut),
+      /** This person's call for a person hurt that somebody closed a short time ago, and by whom (a role): they may press again. */
+      closedHurt: output({ id: id(), by: z.enum(CALL_CLOSERS) }).nullable(),
     }),
   },
 })

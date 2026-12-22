@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { CALL_CLOSERS } from '@nexus/factory-domain/production/calls/closed'
 import { SAFETY_CODE } from '@nexus/factory-domain/production/calls/place'
 import { CALL_KINDS, CALL_STATUSES } from '@nexus/factory-domain/production/calls/rules'
 import type { ApiClient } from '../../../lib/api/client'
@@ -53,6 +54,8 @@ const stationState = z.object({
   station: z.object({ ...place.shape, line: place.nullable() }).nullable(),
   tiles: z.array(z.object({ type: z.object({ id: z.string(), kind: z.enum(CALL_KINDS), ...typeWords }), open: callSchema.nullable() })),
   open: z.array(callSchema),
+  /** This person's call for a person hurt that somebody closed a short time ago. */
+  closedHurt: z.object({ id: z.string(), by: z.enum(CALL_CLOSERS) }).nullable().optional(),
 })
 export type HelpStation = z.infer<typeof stationState>
 

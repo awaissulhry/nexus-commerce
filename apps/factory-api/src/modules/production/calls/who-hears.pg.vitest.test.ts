@@ -431,6 +431,24 @@ describe('who is here decides who hears it', () => {
     expect(await screensOf(sent.id)).toEqual([])
   })
 
+  it('somebody closed the call of a person hurt: its caller reads who, as a role; closed by themself, or open again: nothing', async () => {
+    await admin(`UPDATE "Worker" SET locale = 'en' WHERE id = $1`, [P.caller.worker])
+    await onShift('red', 'line', 'aider')
+    const closed = async () => (await ok('caller', 'GET', '/production/calls/station')).closedHurt
+    for (const [session, by] of [['line', 'LEADER'], ['manager', 'OFFICE']] as const) {
+      const sent = await send('caller', SAFETY_CODE)
+      expect(await closed(), 'an open one').toBeNull()
+      await ok(session, 'POST', `/production/calls/${sent.id}/solve`, {})
+      expect(await closed(), session).toEqual({ id: sent.id, by })
+    }
+    const own = await send('caller', SAFETY_CODE)
+    await ok('caller', 'POST', `/production/calls/station/${own.id}/solve`, {})
+    expect(await closed()).toEqual({ id: own.id, by: 'YOU' })
+    // Half an hour later it is told no more.
+    await replica(`UPDATE "HelpCall" SET "sentAt" = now() - interval '50 minutes', "seenAt" = NULL, "solvedAt" = now() - interval '31 minutes' WHERE id = $1`, [own.id])
+    expect(await closed()).toBeNull()
+  })
+
   it('nobody came in its minutes: every leader has it', async () => {
     await onShift('red', 'line', 'green')
     const sent = await send('caller', 'PAPER')

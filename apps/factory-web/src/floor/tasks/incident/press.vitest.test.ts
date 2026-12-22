@@ -57,6 +57,7 @@ vi.mock('../../../lib/department/use-departments', () => ({ useDepartments: () =
 
 const { FloorIncident } = await import('./Incident')
 const { FloorHelp } = await import('../help/Help')
+const { HelpView } = await import('../help/view/HelpView')
 const { followTaken } = await import('../help/follow')
 
 const draw = (page: ComponentType = FloorIncident): string => {
@@ -117,6 +118,29 @@ describe('the red button and the place, pressed on the page', () => {
     expect(world.shown).toEqual(['fw-in-hurt-state'])
     // And the page reads the station again, so the place shows.
     expect(world.asked.some(([method, path]) => method === 'GET' && path === '/production/calls/station')).toBe(true)
+  })
+
+  it('somebody else closed the call: the page says who, and the red button is there again; never that help is called', async () => {
+    world.items = [kept('recorded')]
+    for (const by of ['LEADER', 'OFFICE', 'FIRST_AIDER', 'HERE'] as const) {
+      world.station = { ...stationWith(), closedHurt: { id: 'call-1', by } }
+      const html = draw()
+      expect(html, by).toMatch(/closed this call/)
+      expect(html, by).toContain('Still hurt? Press again.')
+      expect(html, by).not.toMatch(/Help (is )?called/)
+      world.enqueued = []
+      await press('Call for help: Safety')
+      expect(world.enqueued, by).toEqual([{ kind: 'andon.call.send', payload: { code: 'SAFETY' } }])
+    }
+    // Closed by the person themself: nothing to say, the red button is ready.
+    world.station = { ...stationWith(), closedHurt: { id: 'call-1', by: 'YOU' } }
+    expect(draw()).not.toContain('closed this call')
+    expect(buttons.has('Call for help: Safety')).toBe(true)
+    // The page of that call says the same, with the same button.
+    const { signedInFrame } = await import('../../frame/fixtures')
+    const model = { frame: signedInFrame('tile.help'), online: true, number: '112', step: { kind: 'call' as const, callId: 'call-1' }, station: { ...stationWith(), closedHurt: { id: 'call-1', by: 'LEADER' as const } }, asOf: null, queued: [] }
+    expect(draw(() => createElement(HelpView, { model }))).toMatch(/A team leader closed this call\.[^]*Still hurt\? Press again\./)
+    expect(buttons.has('A person is hurt: call for help')).toBe(true)
   })
 
   it('the place is told: it is not asked again', () => {

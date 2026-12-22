@@ -44,6 +44,14 @@
     "do": "Call {number}. Call out loud.",
     "goes": "Nobody knows of it. It goes by itself when the network is there."
   },
+  "closed": {
+    "FIRST_AIDER": "A first aider closed this call.",
+    "LEADER": "A team leader closed this call.",
+    "FLOOR": "Somebody on the floor closed this call.",
+    "OFFICE": "The office closed this call.",
+    "HERE": "Somebody closed this call here.",
+    "again": "Still hurt? Press again."
+  },
   "heard": {
     "sent": "Sent. Nobody has seen it yet.",
     "sentTo": "Sent to {names}. Not seen yet.",

@@ -26,6 +26,7 @@ import { ProblemState, TaskLine, Ticks, type TickState } from '../../shared/view
 import { HURT_TILE, type CallType, type HelpCall, type HelpStation } from '../api'
 import { askReasons, asksPlace, callTone, callWords, comingOf, DANGER_AFTER_MS, detailsHeld, followUpOf, isKnownRefusal, isOf, NOTE_MAX, progressOf, QUANTITY_BOUNDS, WARN_AFTER_MS, type AskDraft, type QueuedCall, type Who } from '../model'
 import { HelpedWindow } from '../../../calls/view/HelpedWindow'
+import { ClosedHurt } from '../../../calls/view/ClosedHurt'
 import { HeardLine } from '../../../calls/view/HeardLine'
 import { NotSentYet } from '../../../calls/view/NotSentYet'
 import { NumberLine } from '../../../calls/view/NumberLine'
@@ -214,7 +215,8 @@ export function HelpView({ model, onAction, onFrame }: HelpViewProps) {
     case 'call': {
       const call = station?.open.find((entry) => entry.id === step.callId) ?? null
       if (!call) {
-        body = <FloorState tone="success" icon={<Check />} title={t('call.gone')} />
+        const closed = station?.closedHurt?.id === step.callId && station.closedHurt.by !== 'YOU' ? station.closedHurt.by : null
+        body = closed ? <ClosedHurt by={closed} label={t('hurt')} onPress={() => send({ type: 'tile', typeId: HURT_TILE.type.id })} /> : <FloorState tone="success" icon={<Check />} title={t('call.gone')} />
         actions = [{ label: t('action.tiles'), icon: <ArrowLeft />, onPress: () => send({ type: 'back' }) }]
         break
       }

@@ -44,6 +44,14 @@
     "do": "Chiama il {number}. Grida aiuto.",
     "goes": "Nessuno lo sa. Parte da solo quando c’è la rete."
   },
+  "closed": {
+    "FIRST_AIDER": "Un addetto al primo soccorso ha chiuso questa chiamata.",
+    "LEADER": "Un capo squadra ha chiuso questa chiamata.",
+    "FLOOR": "Qualcuno del reparto ha chiuso questa chiamata.",
+    "OFFICE": "L’ufficio ha chiuso questa chiamata.",
+    "HERE": "Qualcuno ha chiuso questa chiamata qui.",
+    "again": "Serve ancora aiuto? Premi di nuovo."
+  },
   "heard": {
     "sent": "Inviata. Nessuno l’ha ancora vista.",
     "sentTo": "Inviata a {names}. Non ancora vista.",
