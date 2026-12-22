@@ -11,6 +11,7 @@ import { buildApp } from '../../../../core/app'
 import { callerFor } from '../../../../core/command'
 import { testAuthenticator, type SessionContext } from '../../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../../env'
+import { templateOf } from '@nexus/factory-domain/auth/roles/templates'
 import { usePortalOptions } from '../../../../platform/auth/portal/service'
 import { freshGuard, mailedCode, portalBrowser, portalWorld, type PortalWorld } from '../../../../platform/auth/portal/testing/portal'
 import { applySystemRoleChanges, systemRoleChanges } from '../../../../platform/auth/roles/system-roles'
@@ -49,9 +50,11 @@ export interface World {
   /** Past the guards: the world's made-up facts only, never what a test then proves. */
   force(sql: string, values?: unknown[]): Promise<void>
   release(lineId: string, size: string, quantity: number): Promise<string>
-  /** `planner`: who plans shipments; `reader`: who only reads them. */
-  office(session: 'answerer' | 'second' | 'betaOnly' | 'planner' | 'reader', method: 'GET' | 'POST' | 'PUT', url: string, body?: unknown): Promise<{ status: number; body: Json; text: string }>
+  /** `planner`: who plans shipments; `reader`: who only reads them; `warehouse`, `sales`: the real roles, with their real rights. */
+  office(session: 'answerer' | 'second' | 'betaOnly' | 'planner' | 'reader' | 'warehouse' | 'sales', method: 'GET' | 'POST' | 'PUT', url: string, body?: unknown): Promise<{ status: number; body: Json; text: string }>
   floor(session: 'pia' | 'otto', method: 'GET' | 'POST', url: string, body?: unknown): Promise<{ status: number; body: Json; text: string }>
+  /** The same with an Idempotency-Key, as a tablet sends every write. */
+  floorKeyed(session: 'pia' | 'otto', method: 'POST', url: string, body: unknown, key: string): Promise<{ status: number; body: Json; text: string }>
   /** The newest event of a type, as the worker gets it, and the tenant's system caller it runs with. */
   lastEvent(type: string): Promise<EventEnvelope>
   readonly system: ReturnType<typeof callerFor>
@@ -170,13 +173,13 @@ export async function packagesWorld(namespace: string): Promise<World> {
   await force(`INSERT INTO "Worker" SELECT * FROM jsonb_populate_record(NULL::"Worker", (SELECT to_jsonb(w) || jsonb_build_object('id', $1::uuid, 'employeeCode', 'SEED-OTTO', 'displayName', 'Otto S.', 'userId', NULL, 'employeeId', NULL) FROM "Worker" w WHERE w.id = $2))`, [workers.otto, workers.pia])
   const seat = (grants: Grant[]): SessionContext => ({ audience: 'office', tenantId, actorId: newId(), grants })
   const bench = (actor: string): SessionContext => ({ audience: 'floor', tenantId, actorId: actor, siteId, deviceId: newId(), grants: [grant(['shipping.pack', 'floor.work'], { companies: [companyId] })] })
-  const sessions: Record<string, SessionContext> = { answerer: seat([grant(OFFICE)]), second: seat([grant(OFFICE)]), betaOnly: seat([grant(OFFICE, { parties: [beta] })]), planner: seat([grant(['shipping.view', 'shipping.plan'])]), reader: seat([grant(['shipping.view'])]), pia: bench(workers.pia), otto: bench(workers.otto) }
+  const sessions: Record<string, SessionContext> = { answerer: seat([grant(OFFICE)]), second: seat([grant(OFFICE)]), betaOnly: seat([grant(OFFICE, { parties: [beta] })]), planner: seat([grant(['shipping.view', 'shipping.plan'])]), reader: seat([grant(['shipping.view'])]), warehouse: seat([grant([...templateOf('warehouse').permissions])]), sales: seat([grant([...templateOf('sales').permissions])]), pia: bench(workers.pia), otto: bench(workers.otto) }
   const app: FastifyInstance = await buildApp(
     { environment: 'test', cookieSecret: LOCAL_COOKIE_SECRET },
     { database: h.database, clock: h.clock, routesRoot: fileURLToPath(new URL('../../../..', import.meta.url)), authenticate: testAuthenticator((request) => sessions[String(request.headers['x-test-session'])] ?? null) },
   )
-  const call = async (session: string, method: 'GET' | 'POST' | 'PUT', url: string, body?: unknown) => {
-    const response = await app.inject({ method, url, headers: { 'x-test-session': session }, ...(body === undefined ? (method === 'GET' ? {} : { payload: {} }) : { payload: body as object }) })
+  const call = async (session: string, method: 'GET' | 'POST' | 'PUT', url: string, body?: unknown, key?: string) => {
+    const response = await app.inject({ method, url, headers: { 'x-test-session': session, ...(key ? { 'idempotency-key': key } : {}) }, ...(body === undefined ? (method === 'GET' ? {} : { payload: {} }) : { payload: body as object }) })
     return { status: response.statusCode, body: response.json() as Json, text: response.body }
   }
   return {
@@ -196,6 +199,7 @@ export async function packagesWorld(namespace: string): Promise<World> {
     release,
     office: call,
     floor: call,
+    floorKeyed: call,
     // By its id (made in the order of time): the portal's acts run on the harness's own clock, minutes ahead of the office's.
     async lastEvent(type) {
       const [row] = await admin<Json>(`SELECT id::text AS "eventId", type, version, context, "tenantId"::text AS "tenantId", "companyId"::text AS "companyId", "siteId"::text AS "siteId", subject, "correlationId", "causationId", source, "occurredAt", payload FROM "OutboxEvent" WHERE type = $1 ORDER BY id DESC LIMIT 1`, [type])

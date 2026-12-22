@@ -1,0 +1,249 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { randomBytes } from 'node:crypto'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import type { Redis } from 'ioredis'
+import { newId } from '@nexus/factory-domain/core/ids'
+import { localFileStore } from '../../../adapters/local-files/local'
+import { createFilesRuntime, useFiles } from '../../../platform/files/service'
+import { createGateway } from '../../../platform/gateway/gateway'
+import { testRedis, type TestRedis } from '../../../platform/outbox/testing'
+import { createSecretsService } from '../../../platform/secrets/envelope'
+import { localKeyProvider } from '../../../platform/secrets/local'
+import { packagesWorld, type Json, type World } from '../packages/testing/world'
+
+/**
+ * The end of the packing in one press, with the real routes on a real database (PostgreSQL 17, the runtime login, every guard): the
+ * office's window and a floor device, the way back, and who may not. The office person has the REAL rights of the warehouse role, the
+ * floor device only shipping.pack.
+ */
+
+let w: World
+let redis: TestRedis
+let connection: Redis
+let localRoot: string
+
+const key = () => `finish-${newId()}`
+const post = (session: 'warehouse' | 'sales' | 'planner' | 'reader' | 'betaOnly', url: string, body: Json = {}) => w.office(session, 'POST', url, body)
+const get = (session: 'warehouse' | 'sales' | 'betaOnly', url: string) => w.office(session, 'GET', url)
+const path = (id: string, what: string) => `/shipping/packing/${id}/${what}`
+
+/** A DRAFT with these pieces of the customer's second order. */
+async function draft(pieces: readonly { colour: 'BLK' | 'RED'; size: string; quantity: number }[]): Promise<{ id: string; version: number; cells: string[] }> {
+  const cells: string[] = []
+  for (const piece of pieces) cells.push(await w.release(w.lines.alpha2[piece.colour], piece.size, piece.quantity))
+  const made = await post('warehouse', '/shipping/shipments', { salesOrderId: w.orders.alpha2, lines: pieces.map((piece, index) => ({ workOrderSizeId: cells[index]!, quantity: piece.quantity })) })
+  expect(made.status, made.text).toBe(201)
+  return { id: made.body.shipment.id, version: made.body.shipment.version, cells }
+}
+const stateOf = async (id: string) => (await w.admin<Json>(`SELECT status, version, "transportBy", "carrierName", "manualTrackingNumber", (SELECT count(*)::int FROM "Parcel" p WHERE p."shipmentId" = s.id) AS boxes, (SELECT count(*)::int FROM "Ddt" d WHERE d."shipmentId" = s.id AND NOT EXISTS (SELECT 1 FROM "DdtCancellation" c WHERE c."ddtId" = d.id)) AS notes FROM "Shipment" s WHERE id = $1`, [id]))[0]!
+
+beforeAll(async () => {
+  w = await packagesWorld('finish-packing')
+  // The tenant's file store of the local runs, and this year's notes after the seeded ones.
+  await w.admin(`INSERT INTO "IntegrationAccount" (id, "tenantId", provider, code, label, mode, "rateLimitPerMinute", "rateLimitBurst") VALUES ($1, $2, 'R2', 'files', 'Files', 'FAKE', 6000, 1000)`, [newId(), w.tenantId])
+  await w.admin(`UPDATE "NumberSeries" SET "lastIssuedDate" = NULL WHERE "tenantId" = $1 AND kind = 'DDT'`, [w.tenantId])
+  redis = testRedis()
+  connection = redis.connect()
+  localRoot = mkdtempSync(join(tmpdir(), 'finish-'))
+  const secrets = createSecretsService({ providers: [localKeyProvider({ masterKey: randomBytes(32), environment: 'test' })] })
+  const gateway = createGateway({ environment: 'test', redis: connection, prefix: redis.prefix, secrets, sleep: async () => {}, log: { info() {}, warn() {}, error() {} } })
+  useFiles(createFilesRuntime({ gateway, local: localFileStore({ root: localRoot, environment: 'test' }) }))
+  // Enough ordered of each size for every box of this file (only what quality released is packed).
+  const lines = [...Object.values(w.lines.alpha2), ...Object.values(w.lines.so2)]
+  await w.force(`UPDATE "SalesOrderLineSize" SET quantity = 40 WHERE "lineId" = ANY ($1::uuid[])`, [lines])
+  await w.admin(`UPDATE "Company" SET "vatNumber" = 'IT12345670009', "fiscalCode" = '12345670009', "reaOffice" = 'MI', "reaNumber" = '0000001' WHERE id = $1`, [w.companyId])
+}, 600_000)
+
+afterAll(async () => {
+  useFiles(undefined)
+  await w?.close()
+  await redis?.cleanup()
+  if (localRoot) rmSync(localRoot, { recursive: true, force: true })
+}, 60_000)
+
+describe('one press in the office', () => {
+  let shipment: Awaited<ReturnType<typeof draft>>
+
+  it('says what the app knows, and asks for the weight only', async () => {
+    shipment = await draft([{ colour: 'BLK', size: '50', quantity: 2 }, { colour: 'RED', size: '52', quantity: 1 }])
+    const { status, body, text } = await get('warehouse', path(shipment.id, 'finish'))
+    expect(status, text).toBe(200)
+    expect(body.customer.id).toBe(w.alpha)
+    expect(body.pieces.map((piece: Json) => [piece.quantity, piece.released])).toEqual(expect.arrayContaining([[2, 2], [1, 1]]))
+    expect(body.numbers).toEqual([])
+    expect(body.note.state).toBe('MADE')
+    expect(body.couriers[0].name).toBe('Seed Express')
+    expect(text).not.toMatch(/Beta/)
+  })
+
+  it('without a weight nothing of it is written', async () => {
+    const answer = await post('warehouse', path(shipment.id, 'finish'), { version: shipment.version })
+    expect(answer.status).toBe(409)
+    expect(answer.body.error.issues[0].path).toBe('refusal/WEIGHT_NEEDED')
+    expect(await stateOf(shipment.id)).toMatchObject({ status: 'DRAFT', boxes: 0, notes: 0 })
+  })
+
+  it('one box takes every piece by itself: packed, weighed, with its note', async () => {
+    const answer = await post('warehouse', path(shipment.id, 'finish'), { version: shipment.version, boxes: [{ grossWeightKg: '5.1' }], transport: { kind: 'COURIER', courierName: 'Seed Parcel', trackingNumber: 'SP-0001' } })
+    expect(answer.status, answer.text).toBe(200)
+    expect(answer.body).toMatchObject({ shipment: { id: shipment.id, status: 'PACKED' }, left: false, note: { state: 'MADE' } })
+    expect(answer.body.boxes).toEqual([expect.objectContaining({ seq: 1, of: 1, pieces: 3, grossWeightKg: '5.1000' })])
+    expect(answer.body.note.number).toMatch(/\d/)
+    expect(answer.body.note.fileId, JSON.stringify(answer.body.note)).toBeTruthy()
+    // No printer at this site: the answer says it, the packing stands.
+    expect(answer.body.labels.printed).toBe(false)
+    expect(answer.body.labels.problem).toBeTruthy()
+    expect(await stateOf(shipment.id)).toMatchObject({ status: 'PACKED', boxes: 1, notes: 1, carrierName: 'Seed Parcel', manualTrackingNumber: 'SP-0001' })
+    shipment = { ...shipment, version: answer.body.shipment.version }
+  })
+
+  it('gives label and note as one PDF', async () => {
+    const answer = await w.office('warehouse', 'POST', path(shipment.id, 'papers'), {}).catch((error: unknown) => error)
+    // The helper reads JSON; a PDF is none: the bytes say what it is.
+    expect(String(answer)).toMatch(/PDF|JSON|Unexpected/)
+    const file = await w.admin<Json>(`SELECT "marksPrintedAt" FROM "Parcel" WHERE "shipmentId" = $1`, [shipment.id])
+    expect(file[0]!.marksPrintedAt).not.toBeNull()
+  })
+
+  it('a second press finds nothing to do', async () => {
+    const answer = await post('warehouse', path(shipment.id, 'finish'), {})
+    expect(answer.status).toBe(409)
+    expect(answer.body.error.issues[0].path).toBe('refusal/NOTHING_TO_DO')
+  })
+
+  it('comes back until it leaves: the note is annulled and keeps its number, and it goes again', async () => {
+    const [{ number: first }] = (await w.admin<Json>(`SELECT number FROM "Ddt" WHERE "shipmentId" = $1`, [shipment.id])) as [Json]
+    const back = await post('warehouse', path(shipment.id, 'take-back'), {})
+    expect(back.status, back.text).toBe(200)
+    expect(back.body).toMatchObject({ shipment: { status: 'DRAFT' }, note: first, labelsVoided: 0 })
+    expect(await stateOf(shipment.id)).toMatchObject({ status: 'DRAFT', boxes: 1, notes: 0 })
+    const again = await post('warehouse', path(shipment.id, 'finish'), {})
+    expect(again.status, again.text).toBe(200)
+    expect(again.body.note.number).not.toBe(first)
+    expect(again.body.boxes[0].grossWeightKg).toBe('5.1000')
+  })
+})
+
+describe('several boxes', () => {
+  it('says how many pieces lie in no box, then takes what is said and what is left', async () => {
+    const shipment = await draft([{ colour: 'BLK', size: '54', quantity: 3 }, { colour: 'RED', size: '54', quantity: 1 }])
+    const [black, red] = shipment.cells as [string, string]
+    const open = await post('warehouse', path(shipment.id, 'finish'), { boxes: [{ contents: [{ cellId: black, quantity: 1 }], grossWeightKg: '1' }, { contents: [{ cellId: red, quantity: 1 }], grossWeightKg: '1' }] })
+    expect(open.status).toBe(409)
+    expect(open.body.error.issues[0].path).toBe('refusal/NOT_IN_A_BOX')
+    const many = await post('warehouse', path(shipment.id, 'finish'), { boxes: [{ contents: [{ cellId: black, quantity: 4 }], grossWeightKg: '1' }, { grossWeightKg: '1' }] })
+    expect(many.body.error.issues[0].path).toBe('refusal/TOO_MANY')
+    const done = await post('warehouse', path(shipment.id, 'finish'), { boxes: [{ contents: [{ cellId: black, quantity: 1 }], grossWeightKg: '1.2' }, { grossWeightKg: '2.3' }] })
+    expect(done.status, done.text).toBe(200)
+    expect(done.body.boxes.map((box: Json) => [box.seq, box.pieces, box.grossWeightKg])).toEqual([[1, 1, '1.2000'], [2, 3, '2.3000']])
+    // Taken back, all of it goes into the one box that is left; the other box goes.
+    const back = await post('warehouse', path(shipment.id, 'take-back'), { reason: 'One box is enough' })
+    expect(back.status, back.text).toBe(200)
+    const one = await post('warehouse', path(shipment.id, 'finish'), { boxes: [{ parcelId: done.body.boxes[0].parcelId, grossWeightKg: '3.5' }] })
+    expect(one.status, one.text).toBe(200)
+    expect(one.body.boxes.map((box: Json) => [box.seq, box.pieces, box.grossWeightKg])).toEqual([[1, 4, '3.5000']])
+  })
+})
+
+describe('a floor device', () => {
+  it('ends the packing with the weight; the office makes the paper with one press', async () => {
+    const shipment = await draft([{ colour: 'BLK', size: '52', quantity: 1 }])
+    const box = await post('warehouse', path(shipment.id, 'parcels'), {})
+    expect(box.status, box.text).toBe(201)
+    const floor = (body: Json, what = 'finish') => w.floorKeyed('pia', 'POST', path(shipment.id, what), body, key())
+    // Nothing is put into the box by the app here.
+    const loose = await floor({ boxes: [{ parcelId: box.body.parcelId, grossWeightKg: '2' }] })
+    expect(loose.status).toBe(409)
+    const line = box.body.shipment.lines[0]
+    expect((await w.office('warehouse', 'PUT', path(shipment.id, `lines/${line.id}/parcel`), { parcelId: box.body.parcelId })).status).toBe(200)
+    // Who brings it and that it leaves are not the bench's.
+    expect((await floor({ boxes: [{ parcelId: box.body.parcelId, grossWeightKg: '2' }], leaves: true })).status).toBe(403)
+    expect((await floor({ boxes: [{ parcelId: box.body.parcelId, grossWeightKg: '2' }], transport: { kind: 'OUR_DRIVER' } })).status).toBe(403)
+    const done = await floor({ boxes: [{ parcelId: box.body.parcelId, grossWeightKg: '2.4' }] })
+    expect(done.status, done.text).toBe(200)
+    expect(done.body).toMatchObject({ shipment: { status: 'PACKED' }, note: { state: 'OFFICE', number: null } })
+    // The bench opens it again while no paper names it, and closes it.
+    expect((await floor({}, 'take-back')).body.shipment.status).toBe('DRAFT')
+    expect((await floor({})).body.shipment.status).toBe('PACKED')
+    const office = await post('warehouse', path(shipment.id, 'finish'), {})
+    expect(office.status, office.text).toBe(200)
+    expect(office.body.note.state).toBe('MADE')
+    // Now the note names it: the bench does not take it back.
+    const late = await floor({}, 'take-back')
+    expect(late.status).toBe(409)
+    expect(late.body.error.issues[0].path).toBe('refusal/NOTE_RIGHT')
+  })
+})
+
+describe('goods nobody planned', () => {
+  it('shows the window and leaves nothing behind', async () => {
+    const cell = await w.release(w.lines.alpha2.RED, '50', 2)
+    const count = async () => (await w.admin<Json>(`SELECT (SELECT count(*)::int FROM "Shipment") AS shipments, (SELECT "nextValue" FROM "NumberSeries" WHERE kind = 'SHIPMENT' AND "companyId" = $1) AS next, (SELECT count(*)::int FROM "OutboxEvent") AS events`, [w.companyId]))[0]!
+    const before = await count()
+    const create = { salesOrderId: w.orders.alpha2, lines: [{ workOrderSizeId: cell, quantity: 2 }] }
+    const window = await post('warehouse', '/shipping/finish/look', { create })
+    expect(window.status, window.text).toBe(200)
+    expect(window.body).toMatchObject({ shipment: null, pieces: [{ quantity: 2, released: 2 }], note: { state: 'MADE' } })
+    expect(await count()).toEqual(before)
+    // The press: made, packed and with its paper; and all of it back.
+    const done = await post('warehouse', '/shipping/finish', { create, boxes: [{ grossWeightKg: '1.8' }], transport: { kind: 'OUR_DRIVER' } })
+    expect(done.status, done.text).toBe(201)
+    expect(await stateOf(done.body.shipment.id)).toMatchObject({ status: 'PACKED', boxes: 1, notes: 1, transportBy: 'SENDER' })
+    const back = await post('warehouse', path(done.body.shipment.id, 'take-back'), { withShipment: true })
+    expect(back.status, back.text).toBe(200)
+    expect(back.body.shipment.status).toBe('CANCELLED')
+    // The pieces are ready again.
+    expect((await post('warehouse', '/shipping/finish/look', { create })).body.pieces[0].released).toBe(2)
+  })
+
+  it('a law paper that is missing stops the leaving, and then nothing of the press is written', async () => {
+    const cell = await w.release(w.lines.so2.RED, '54', 1)
+    const done = await post('warehouse', '/shipping/finish', { create: { salesOrderId: w.orders.so2, lines: [{ workOrderSizeId: cell, quantity: 1 }] }, boxes: [{ grossWeightKg: '1' }], transport: { kind: 'OUR_DRIVER' }, leaves: true })
+    expect(done.status, done.text).toBe(409)
+    // The warehouse has no right to pass it: a stop, not a warning.
+    expect(done.body.error.issues.some((issue: Json) => issue.path === 'check/PPE_PAPERS_NOT_ON_FILE'), done.text).toBe(true)
+    expect((await w.admin<Json>(`SELECT count(*)::int AS n FROM "ShipmentLine" WHERE "workOrderSizeId" = $1`, [cell]))[0]!.n).toBe(0)
+  })
+})
+
+describe('one packer for one box', () => {
+  it('names who has it, and lets another take it over on purpose', async () => {
+    const shipment = await draft([{ colour: 'BLK', size: '50', quantity: 1 }])
+    expect((await w.floorKeyed('pia', 'POST', `/shipping/packer/${shipment.id}/open`, {}, key())).status).toBe(200)
+    const stopped = await post('warehouse', path(shipment.id, 'finish'), { boxes: [{ grossWeightKg: '1' }] })
+    expect(stopped.status).toBe(409)
+    expect(stopped.body.error.issues[0].path).toBe('refusal/PACKED_BY_OTHER')
+    expect((await get('warehouse', path(shipment.id, 'finish'))).body.packer).toMatchObject({ mine: false })
+    expect((await post('warehouse', path(shipment.id, 'finish'), { boxes: [{ grossWeightKg: '1' }], takeOver: true })).status).toBe(200)
+  })
+})
+
+describe('garments with a number of their own', () => {
+  it('writes them by itself when there is no choice, else asks which', async () => {
+    const seeded = w.seed.draftShipmentId
+    const window = await get('warehouse', path(seeded, 'finish'))
+    expect(window.status, window.text).toBe(200)
+    const [need] = window.body.numbers as Json[]
+    if (need) {
+      const asked = await post('warehouse', path(seeded, 'finish'), { boxes: [{ parcelId: window.body.boxes[0].parcelId, grossWeightKg: '3' }] })
+      expect(asked.status).toBe(409)
+      expect(asked.body.error.issues[0].path).toBe('refusal/SERIALS_NEEDED')
+    }
+    const done = await post('warehouse', path(seeded, 'finish'), { boxes: [{ parcelId: window.body.boxes[0].parcelId, grossWeightKg: '3' }], serials: need ? need.free.slice(0, need.missing) : [] })
+    expect(done.status, done.text).toBe(200)
+    const packed = await w.admin<Json>(`SELECT count(*)::int AS n FROM "GarmentSerial" g JOIN "ShipmentLine" l ON l.id = g."shipmentLineId" WHERE l."shipmentId" = $1`, [seeded])
+    expect(packed[0]!.n).toBe(done.body.boxes[0].pieces)
+  })
+})
+
+describe('who may not', () => {
+  it('another customer’s shipment is not found, and planning is not packing', async () => {
+    const shipment = await draft([{ colour: 'RED', size: '50', quantity: 1 }])
+    for (const what of ['finish', 'take-back', 'papers']) expect((await post('betaOnly', path(shipment.id, what), {})).status, what).toBe(404)
+    expect((await get('betaOnly', path(shipment.id, 'finish'))).status).toBe(404)
+    for (const session of ['planner', 'sales', 'reader'] as const) expect((await post(session, path(shipment.id, 'finish'), { boxes: [{ grossWeightKg: '1' }] })).status, session).toBe(403)
+    expect(await stateOf(shipment.id)).toMatchObject({ status: 'DRAFT', boxes: 0 })
+  })
+})

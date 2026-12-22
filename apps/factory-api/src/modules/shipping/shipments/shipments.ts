@@ -484,6 +484,18 @@ export interface CreateShipmentInput {
 // the same command; the answer names it (`leg`). The quick "Ship the whole order…" uses this route as it is (salesOrderIds for
 // "together"): the DRAFT is then packed and sent in Warehouse as today — weights, the DDT, the holds; nothing legal is skipped.
 export async function createShipment(caller: CommandCaller, body: CreateShipmentInput, idempotencyKey?: string): Promise<{ shipment: ShipmentDetail; leg: { warehouseSiteId: string } | null }> {
+  const plan = await planNewShipment(caller, body)
+  const { result } = await command(caller, { name: 'shipping.create', idempotencyKey, input: body }, async (tools) => {
+    // owr-s2-21 (the Owner, 2026-11-30: a customer hold stops only new orders): a running order of a held customer is planned and
+    // ships; B-W2b-290's refusal of a new shipment under a hold is gone.
+    const { id } = await draftInCommand(tools, plan.draft, plan.byCell, plan.cells, body.override)
+    return { shipment: await shipmentDetail(tools.tx, (await readShipment(tools.tx, id))!), leg: plan.draft.warehouseSiteId ? { warehouseSiteId: plan.draft.warehouseSiteId } : null }
+  })
+  return result
+}
+
+/** Before the command of a new shipment: every check that needs no lock, and every choice taken (also ../finish, which packs it in the same command). */
+export async function planNewShipment(caller: CommandCaller, body: CreateShipmentInput): Promise<{ readonly draft: DraftInput; readonly byCell: ReadonlyMap<string, { quantity: number }>; readonly cells: ReadonlyMap<string, ShippableCell> }> {
   const context = officeContextOf(caller)
   const byCell = garmentsByCell(body.lines ?? [])
   const plan = await caller.withClient(async (client) => {
@@ -534,33 +546,25 @@ export async function createShipment(caller: CommandCaller, body: CreateShipment
   // The carrier's name follows the carrier chosen (B-W1-48): the DDT's default carrier.
   const carrierName = carrierNameFor(transportBy, carrierCode)
 
-  const { result } = await command(caller, { name: 'shipping.create', idempotencyKey, input: body }, async (tools) => {
-    // owr-s2-21 (the Owner, 2026-11-30: a customer hold stops only new orders): a running order of a held customer is planned and
-    // ships; B-W2b-290's refusal of a new shipment under a hold is gone.
-    const { id } = await draftInCommand(
-      tools,
-      {
-        order,
-        siteId,
-        shipToAddressId: body.shipToAddressId ?? null,
-        shipTo,
-        transportBy,
-        carrierCode,
-        carrierName,
-        serviceCode,
-        integrationAccountId: transportBy === 'CARRIER' ? (settings?.integrationAccountId ?? null) : null,
-        internalNote: blankToNull(body.internalNote),
-        warehouseSiteId,
-        deliverDirectly,
-        severalOrders: others.length > 0,
-      },
-      byCell,
-      cells,
-      body.override,
-    )
-    return { shipment: await shipmentDetail(tools.tx, (await readShipment(tools.tx, id))!), leg: warehouseSiteId ? { warehouseSiteId } : null }
-  })
-  return result
+  return {
+    draft: {
+      order,
+      siteId,
+      shipToAddressId: body.shipToAddressId ?? null,
+      shipTo,
+      transportBy,
+      carrierCode,
+      carrierName,
+      serviceCode,
+      integrationAccountId: transportBy === 'CARRIER' ? (settings?.integrationAccountId ?? null) : null,
+      internalNote: blankToNull(body.internalNote),
+      warehouseSiteId,
+      deliverDirectly,
+      severalOrders: others.length > 0,
+    },
+    byCell,
+    cells,
+  }
 }
 
 /** A DRAFT shipment as it is made: every choice taken, nothing of it checked again (cellsFor and the caller did). */
