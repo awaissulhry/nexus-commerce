@@ -2,9 +2,10 @@ import { ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { addressLine, addressProblems, afterPicks, asksCustomer, changesOf, lineAnswerProblems, somethingGoes, type AddressInput, type CustomerPick, type HeaderNow, type LineAnswerInput } from '@nexus/factory-domain/shipping-packages/answers'
+import { priceInWords } from '@nexus/factory-domain/threads/price-check'
 import { isSameKind, isSamePiece, needsCustomer, type OwnPiece } from '@nexus/factory-domain/shipping-packages/proposals'
 import type { PackagePicture } from '@nexus/factory-domain/shipping-packages/picture'
-import { benchPieces, customerMay, hasLeft, isPacked, keptOf, officeMay, pieceKey, sendsNow, stillHere, waitsFor, type PackageAddressFrom, type PackageCourier, type PackageLineFacts, type PackageMaker, type PackagePayer, type PackageStage, type PackageState, type PieceShare, type RefusalCode } from '@nexus/factory-domain/shipping-packages/rules'
+import { benchPieces, customerMay, hasLeft, isPacked, keptOf, officeMay, pieceKey, sendsNow, stillHere, waitsFor, without, type PackageAddressFrom, type PackageCourier, type PackageLineFacts, type PackageMaker, type PackagePayer, type PackageStage, type PackageState, type PieceShare, type RefusalCode } from '@nexus/factory-domain/shipping-packages/rules'
 import type { PackageRule } from '@nexus/factory-domain/shipping-packages/transport'
 import { namesAnotherCustomer, PACKAGE_REFUSALS } from '@nexus/factory-domain/shipping-packages/words'
 import type { CommandTools } from '../../../core/command'
@@ -14,7 +15,7 @@ import { NO_ANSWER, NOT_ANSWERED, rewriteLines, writeLines, type AskPlan } from 
 import { customerPieces, type CustomerPieces } from './pieces'
 import { answerOf, freeFor, keepAll, otherWays, outlookOf, type LineOutlook } from './propose'
 import { ruleOf } from './rule'
-import { settleShipments } from './settle'
+import { chargeOnce, settleShipments } from './settle'
 import { agreedOf, boxesOfPackages, closeOffers, dateOf, dayOf, inBoxes, lineFacts, lockCustomer, readPackage, recordStep, refused, standing, stageOfPackage, stepsOf, writeOffers, type Actor, type BoxRow, type Locale, type PackageRow, type StepRow } from './store'
 
 /**
@@ -60,6 +61,14 @@ export async function assertNoOtherName(tools: Pick<CommandTools, 'tx'>, partyId
   if (!words?.trim()) return
   const others = await tools.tx.party.findMany({ where: { id: { not: partyId }, OR: [{ roles: { has: 'CUSTOMER' } }, { roles: { has: 'BRAND' } }] }, select: { code: true, legalName: true, tradeName: true } })
   if (namesAnotherCustomer(words, others.flatMap((party) => [party.code, party.legalName, party.tradeName ?? '']))) refused('OTHER_NAME')
+}
+
+/**
+ * Words the customer reads that look like a price are held once: people of the customer who see no prices read them too, and a field can be
+ * hidden, words can not. They go when the writer sends them again and says so.
+ */
+function assertNoPrice(words: string | null | undefined, ok: boolean | undefined): void {
+  if (ok !== true && words && priceInWords(words) !== null) refused('NAMES_A_PRICE')
 }
 
 // ---- asking -------------------------------------------------------------------------------------------------------------------------
@@ -120,6 +129,8 @@ export interface AnswerBody {
   readonly transportPrice?: number | null | undefined
   readonly to?: (AddressInput & { readonly from: PackageAddressFrom }) | undefined
   readonly words?: string | null | undefined
+  /** "Send them anyway": the words look like a price, and the writer means it. */
+  readonly pricesInWordsOk?: boolean | undefined
 }
 
 async function lookAt(tools: CommandTools, pack: PackageRow): Promise<{ pieces: CustomerPieces; outlooks: LineOutlook[]; rule: PackageRule }> {
@@ -232,6 +243,7 @@ export async function answerPackage(tools: CommandTools, packageId: string, body
   })
   if (!somethingGoes(after)) refused('NOTHING_LEFT')
   await assertNoOtherName(tools, pack.partyId, body.words)
+  assertNoPrice(body.words, body.pricesInWordsOk)
 
   const to = body.to
   const courier = body.courier
@@ -274,10 +286,11 @@ async function currencyOf(tools: CommandTools, pack: PackageRow): Promise<string
 }
 
 /** The factory says no, with a ready reason or words of its own. */
-export async function refusePackage(tools: CommandTools, packageId: string, body: { readonly code: RefusalCode; readonly words?: string | null | undefined }, by: Actor): Promise<PackageRow> {
+export async function refusePackage(tools: CommandTools, packageId: string, body: { readonly code: RefusalCode; readonly words?: string | null | undefined; readonly pricesInWordsOk?: boolean | undefined }, by: Actor): Promise<PackageRow> {
   const { pack, stage, packed, boxes } = await standOf(tools, packageId)
   if (!officeMay(stage, packed, stillHere(boxes)).no) refused('NOT_NOW')
   await assertNoOtherName(tools, pack.partyId, body.words)
+  assertNoPrice(body.words, body.pricesInWordsOk)
   const words = body.words?.trim() || null
   if (body.code === 'OTHER' && words === null) throw new ValidationError('Write the reason: the customer reads it.', [{ path: 'body/words', message: 'The customer reads it.' }])
   await closeOffers(tools, pack.id)
@@ -377,7 +390,7 @@ const pieceOnBoxes = (pieces: CustomerPieces, piece: { readonly salesOrderLineId
  * it, and its shipments follow. What the other side was to hear waits longer than the button stands, so it never hears of it.
  */
 export async function undoLast(tools: CommandTools, packageId: string, stepId: string, by: Actor, locale: Locale): Promise<PackageRow> {
-  const { pack, steps } = await standOf(tools, packageId)
+  const { pack, steps, boxes } = await standOf(tools, packageId)
   const said = standing(steps)
   const last = steps.at(-1)
   if (!last || last.id !== stepId || last.side !== by.side || last.kind === 'UNDONE') refused('UNDO_LATE', locale)
@@ -388,6 +401,8 @@ export async function undoLast(tools: CommandTools, packageId: string, stepId: s
     return (await recordStep(tools, pack.id, { kind: 'UNDONE', by, from: pack.state, undoesId: last.id })).pack
   }
   const before = said[said.length - 2]
+  // Goods left after it, as it said: it can not be as if it never was. And nobody is asked again about goods that are gone.
+  if (boxes.some((box) => box.leftAt !== null && box.leftAt >= last.at) || (before?.toState !== 'CONFIRMED' && hasLeft(boxes) && !stillHere(boxes))) refused('UNDO_LATE', locale)
   if (!before) {
     // The first act of all, the package itself: it is taken back (by the customer who sent it, or the office that made it for them).
     return takeBackAsk(tools, packageId, by, locale)
@@ -401,11 +416,32 @@ function openBefore(steps: readonly StepRow[], last: StepRow): { readonly propos
   return answered?.kind === 'PROPOSED' ? { proposalId: answered.id } : answered?.kind === 'STOP_ASKED' ? { stopAskedAt: answered.at } : {}
 }
 
+/**
+ * Whether the change that waits is about these pieces (`on`: what lies on one shipment): where they go, with whom, at what price or on what
+ * day, or one of them itself.
+ */
+export function changeTouches(pack: PackageRow, agreed: StepRow, on: ReadonlySet<string>): boolean {
+  if (JSON.stringify(headerNow(pack)) !== JSON.stringify({ ...headerOfPicture(agreed), wantedOn: dayOf(pack.wantedOn) })) return true
+  const goes = (line: PackageLineFacts) => JSON.stringify([sendsNow(line), waitsFor(line), line.waitUntil])
+  const now = new Map(pack.lines.map((line) => [line.id, lineFacts(line)]))
+  return agreed.picture!.lines.some((was) => {
+    const line = now.get(was.id)
+    return was.place === 'FACTORY' && sendsNow(was).some((piece) => on.has(pieceKey(piece))) && (!line || line.offers.length > 0 || goes(line) !== goes(was))
+  })
+}
+
+/** The goods leave as both sides agreed last: the change that waits for the customer ends. Its shipments are as agreed already. */
+export async function endChange(tools: CommandTools, packageId: string, by: Actor): Promise<void> {
+  const { pack, steps } = await standOf(tools, packageId)
+  const agreed = agreedOf(steps)
+  if (pack.state === 'CHANGED' && agreed) await restore(tools, pack, agreed, { kind: 'TAKEN_BACK', by, shipmentsStay: true })
+}
+
 async function restore(
   tools: CommandTools,
   pack: PackageRow,
   step: StepRow,
-  act: { readonly kind: 'UNDONE' | 'TAKEN_BACK'; readonly by: Actor; readonly undoesId?: string; readonly words?: string | null; readonly locale?: Locale; readonly agreed?: StepRow | null; readonly reopened?: { readonly proposalId?: string; readonly stopAskedAt?: Date } },
+  act: { readonly kind: 'UNDONE' | 'TAKEN_BACK'; readonly by: Actor; readonly undoesId?: string; readonly words?: string | null; readonly locale?: Locale; readonly agreed?: StepRow | null; readonly reopened?: { readonly proposalId?: string; readonly stopAskedAt?: Date }; /** The goods leave now: no shipment is touched. */ readonly shipmentsStay?: true },
 ): Promise<PackageRow> {
   const { tx } = tools
   const picture = step.picture as PackagePicture
@@ -452,7 +488,7 @@ async function restore(
   })
   const now = (await readPackage(tx, pack.id))!
   if (pack.state === 'TAKEN_BACK' || pack.state === 'REFUSED') await assertStillFree(tools, now, act.locale)
-  await settleShipments(tools, pack.id, { strict: false, align: true, ...(act.locale ? { locale: act.locale } : {}), ...(header.state === 'CHANGED' ? { agreed: act.agreed ?? null } : {}) })
+  if (!act.shipmentsStay) await settleShipments(tools, pack.id, { strict: false, align: true, ...(act.locale ? { locale: act.locale } : {}), ...(header.state === 'CHANGED' ? { agreed: act.agreed ?? null } : {}) })
   return (await recordStep(tools, pack.id, { kind: act.kind, by: act.by, from: pack.state, words: act.words ?? null, undoesId: act.undoesId ?? null })).pack
 }
 
@@ -595,6 +631,39 @@ export async function leftWithout(tools: CommandTools, packageId: string, by: Ac
   if (waiting.length === 0) return false
   for (const line of waiting) await tools.tx.packageLine.update({ where: { id: line.id }, data: { answer: 'LEFT_OUT', waitUntil: null }, select: { id: true } })
   await recordStep(tools, pack.id, { kind: 'LEFT_WITHOUT', by, from: 'CONFIRMED' })
+  return true
+}
+
+/**
+ * One of its shipments was cancelled by hand on the shipment's page, and others go: what lay on it and lies on no other does not go any more.
+ * The package says so, the price of the transport is on what goes, the customer is told, and the office's Undo lays the pieces on a shipment
+ * again.
+ */
+export async function boxIsGone(tools: CommandTools, packageId: string, shipmentId: string): Promise<boolean> {
+  const { pack, boxes } = await standOf(tools, packageId)
+  if (pack.state !== 'CONFIRMED' || boxes.length === 0) return false
+  const lay = await tools.tx.shipmentLine.findMany({ where: { shipmentId, shipment: { packageId, status: 'CANCELLED' } }, select: { salesOrderLineId: true, size: true, quantity: true } })
+  const count = (map: Map<string, number>, piece: PieceShare) => map.set(pieceKey(piece), (map.get(pieceKey(piece)) ?? 0) + piece.quantity)
+  const lines = pack.lines.map(lineFacts).filter((line) => line.place === 'FACTORY')
+  const wanted = new Map<string, number>()
+  for (const line of lines) for (const piece of [...sendsNow(line), { ...line, quantity: waitsFor(line) }]) count(wanted, piece)
+  const lies = new Map<string, number>()
+  for (const box of boxes) if (box.place === 'FACTORY') for (const line of box.lines) count(lies, line)
+  const cancelled = new Map<string, number>()
+  for (const line of lay) count(cancelled, line)
+  const gone = new Map([...cancelled].map(([key, quantity]) => [key, Math.min(quantity, Math.max(0, (wanted.get(key) ?? 0) - (lies.get(key) ?? 0)))]))
+  const changed = without(lines, gone)
+  if (changed.length === 0) return false
+  for (const line of changed) {
+    await tools.tx.packageLine.update({
+      where: { id: line.id },
+      data: { answer: line.answer, keeps: line.keeps, insteadSalesOrderLineId: line.instead?.salesOrderLineId ?? null, insteadSize: line.instead?.size ?? null, insteadQuantity: line.instead?.quantity ?? null, ...(line.answer === 'WAIT_UNTIL' ? {} : { waitUntil: null }), answeredBy: 'OFFICE' },
+      select: { id: true },
+    })
+  }
+  await tools.tx.package.update({ where: { id: pack.id }, data: { proposalId: null }, select: { id: true } })
+  await chargeOnce(tools, pack)
+  await recordStep(tools, pack.id, { kind: 'LEFT_WITHOUT', by: { side: 'OFFICE', userId: null, workerId: null }, from: 'CONFIRMED' })
   return true
 }
 

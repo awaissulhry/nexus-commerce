@@ -247,6 +247,28 @@ export function sendsNow(line: PackageLineFacts): PieceShare[] {
   return [...(keeps > 0 ? [{ salesOrderLineId: line.salesOrderLineId, size: line.size, quantity: keeps }] : []), ...(line.instead && line.instead.quantity > 0 ? [{ ...line.instead }] : [])]
 }
 
+/**
+ * The lines when these pieces do not go any more (`gone`, by piece: they lay on a shipment that was cancelled by hand): what goes is less by
+ * them, the asked piece first; a line that loses some and waits for none is left without them. Only the lines that change.
+ */
+export function without(lines: readonly PackageLineFacts[], gone: ReadonlyMap<string, number>): PackageLineFacts[] {
+  const left = new Map(gone)
+  const take = (piece: PieceRef, most: number): number => {
+    const taken = Math.min(most, left.get(pieceKey(piece)) ?? 0)
+    if (taken > 0) left.set(pieceKey(piece), left.get(pieceKey(piece))! - taken)
+    return taken
+  }
+  return lines.flatMap((line) => {
+    if (line.place !== 'FACTORY') return []
+    const kept = keptOf(line)
+    const asked = take(line, kept)
+    const other = line.instead ? take(line.instead, line.instead.quantity) : 0
+    if (asked + other === 0) return []
+    const instead = line.instead && line.instead.quantity > other ? { ...line.instead, quantity: line.instead.quantity - other } : null
+    return [{ ...line, keeps: kept - asked, instead, answer: waitsFor(line) > 0 ? ('WAIT_UNTIL' as const) : instead ? line.answer : ('LEFT_OUT' as const) }]
+  })
+}
+
 /** The pieces a line waits for: they join the shipment when they are released. */
 export const waitsFor = (line: PackageLineFacts): number => (line.answer === 'WAIT_UNTIL' ? Math.max(0, line.quantity - (line.keeps ?? 0)) : 0)
 

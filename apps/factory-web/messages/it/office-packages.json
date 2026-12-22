@@ -116,6 +116,7 @@
     "yes": "Sì",
     "yesWith": "Sì, con questo",
     "send": "Invia questa modifica",
+    "sendAnyway": "Invia comunque",
     "no": "No…",
     "change": "Modifica…",
     "takeBack": "Riprendila",
@@ -166,6 +167,7 @@
     "LEFT": "Lo ha il corriere. Non può tornare indietro.",
     "UNDO_LATE": "Troppo tardi per annullare: dopo è successo altro.",
     "OTHER_NAME": "Togli dalle tue parole il nome dell’altro cliente.",
+    "NAMES_A_PRICE": "Le tue parole indicano un prezzo. Le leggono anche persone del cliente che non vedono i prezzi. Inviarle comunque?",
     "NO_SITE": "L’app non sa dove è fatto questo pezzo.",
     "PACKED_BY_OTHER": "Questa scatola la sta preparando qualcun altro."
   },

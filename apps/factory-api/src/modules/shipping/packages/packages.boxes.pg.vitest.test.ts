@@ -1,7 +1,12 @@
+import { randomBytes } from 'node:crypto'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { newId } from '@nexus/factory-domain/core/ids'
 import { useAbuseGuard } from '../../../platform/abuse/guard'
 import { freshGuard } from '../../../platform/auth/portal/testing/portal'
+import { partnerFanOut } from '../../../platform/portal/notifications/fan-out'
 import { SLOW_TEST_TIMEOUT_MS } from '../../../testing/timeouts'
+import { shippingPapersHeld } from '../../brand-privacy/papers'
+import { packageHandlers } from './handlers'
 import { askOf, packagesWorld, type Json, type World } from './testing/world'
 
 /**
@@ -12,11 +17,16 @@ import { askOf, packagesWorld, type Json, type World } from './testing/world'
  *   packing table   a first piece lies in the box: its proposal is still taken, also when another box of the package left
  *   undone          the customer never reads an answer the office took back at once
  *   price           what the live shipments charge together is the agreed price: after a box left, a swap, an undo, an emptied shipment, a split, a merge
+ *   leaving         a change waits for the customer: "Send as last agreed" in one press, only for goods the change is about; no Undo afterwards
+ *   cancelled       one of two shipments is cancelled by hand: the package says that less goes, and the office's Undo brings it back
+ *   on hold         a released piece quality holds again is not ready; the words of an answer that name a price are held once
+ *   papers          the customer's own label waits behind the wall of its addresses
  */
 
 const NS = 'packages-boxes'
 const PRICE = 2400
 let world: World
+const unsubscribeKey = randomBytes(32)
 
 const portal = async (method: 'get' | 'post' | 'put', url: string, body?: unknown, status = 200): Promise<Json> => {
   const answer = method === 'get' ? await world.people.buyer.get(url) : await world.people.buyer[method](url, body)
@@ -54,6 +64,25 @@ async function box(shipmentId: string, pieces: number): Promise<void> {
   await office('PUT', `/shipping/packing/${shipmentId}/lines/${line!.id}/parcel`, { parcelId, quantity: pieces })
 }
 const leave = (shipmentId: string) => world.force(`UPDATE "Shipment" SET status = 'SHIPPED', "shippedAt" = now(), "carrierName" = 'Seed Express' WHERE id = $1`, [shipmentId])
+const handle = async (name: string, type: string, payload: Json) => {
+  const handler = packageHandlers().find((entry) => entry.name === name)!
+  await handler.handle({ eventId: newId(), type, version: 1, tenantId: world.tenantId, payload } as never, { caller: world.system, attempt: 1 } as never)
+}
+/** What the newest act tells the customer: the keys of the notices it makes. */
+const told = async (): Promise<string[]> => {
+  const event = await world.lastEvent('package.moved')
+  await partnerFanOut(world.system, event, { unsubscribeKey, clock: world.h.clock })
+  return (await world.admin<{ key: string }>(`SELECT DISTINCT "messageKey" AS key FROM "Notification" WHERE "eventId" = $1 AND "partyId" IS NOT NULL ORDER BY 1`, [event.eventId])).map((row) => row.key)
+}
+const pathsOf = (body: Json): string[] => ((body.error?.issues ?? []) as Json[]).map((issue) => String(issue.path))
+/** Packed as a carrier takes it, without a delivery note. */
+const packed = (shipmentId: string) => world.force(`UPDATE "Shipment" SET status = 'PACKED', "packedAt" = now(), "ddtRequired" = false WHERE id = $1`, [shipmentId])
+/** Ship with the right papers: the made-up goods have none on file, that is another test's matter. */
+const ship = async (shipmentId: string, more: readonly string[] = []) => {
+  const codes = [...more, 'PPE_PAPERS_NOT_ON_FILE']
+  return world.office('shipper', 'POST', `/shipping/shipments/${shipmentId}/ship`, { override: { reason: 'Made-up goods.', codes, ticked: [...more] } })
+}
+
 let one: string
 let two: string
 let red: string
@@ -196,5 +225,146 @@ describe('the transport is charged once, whatever happens to the shipments', { t
     expect(await charged(id)).toBe(PRICE)
     await office('POST', `/shipping/shipments/${draft!.id}/merge`, { intoShipmentId: shipment.id })
     expect((await live(id)).map((entry) => [entry.id, entry.pieces, entry.charge])).toEqual([[shipment.id, 2, PRICE]])
+  })
+})
+
+describe('goods leave while a change waits for the customer', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  it('"Send as last agreed": asked once, then the goods go as agreed, the change ends, the customer is told, and there is no Undo', async () => {
+    const id = await agreed([{ salesOrderLineId: one, size: '52', quantity: 1 }, { salesOrderLineId: red, size: '52', quantity: 1 }])
+    const [draft] = await live(id)
+    const card = await cardOf(id)
+    const { package: sent } = await office('POST', `/shipping/packages/${id}/change`, { transportPrice: 3000, lines: [{ lineId: lineOf(card, red).id, answer: 'REPLACED', keeps: 0, instead: { salesOrderLineId: one, size: '52', quantity: 1 }, waitUntil: null }] })
+    expect(sent.state).toBe('CHANGED')
+    expect(await told()).toEqual(['portal.package.changed'])
+    await packed(draft!.id)
+    const asked = await ship(draft!.id)
+    expect([asked.status, pathsOf(asked.body)]).toEqual([409, ['override/PACKAGE_CHANGE_WAITS']])
+    expect((await live(id))[0]!.status).toBe('PACKED')
+    const left = await ship(draft!.id, ['PACKAGE_CHANGE_WAITS'])
+    expect(left.status, left.text).toBe(200)
+    const after = await cardOf(id)
+    expect([after.state, after.stage, after.transport.price, lineOf(after, red).answered.instead]).toEqual(['CONFIRMED', 'ON_THE_WAY', PRICE, null])
+    expect(await told()).toEqual(['portal.package.as_agreed'])
+    // What the customer pays and gets is what it agreed to; nothing waits for its answer any more.
+    const read = (await portal('get', `/portal/packages/${id}`)).package
+    expect([read.change, read.may.answer, read.pieces, read.transport.price, await charged(id)]).toEqual([null, false, 2, PRICE, PRICE])
+    expect((await world.office('answerer', 'POST', `/shipping/packages/${id}/undo`, { stepId: after.steps.at(-1).id })).status).toBe(409)
+    const [row] = await world.admin<Json>(`SELECT after -> 'overridden' AS note FROM "AuditEvent" WHERE "recordType" = 'Shipment' AND "recordId" = $1 AND after ->> 'status' = 'SHIPPED' ORDER BY id DESC LIMIT 1`, [draft!.id])
+    expect(row!.note.codes).toContain('PACKAGE_CHANGE_WAITS')
+  })
+
+  it('a change about the other box does not stop this one, and waits on', async () => {
+    const id = await agreed([{ salesOrderLineId: one, size: '52', quantity: 1 }, { salesOrderLineId: two, size: '52', quantity: 1 }])
+    const [first] = await live(id)
+    const card = await cardOf(id)
+    await office('POST', `/shipping/packages/${id}/change`, { lines: [{ lineId: lineOf(card, two).id, answer: 'REPLACED', keeps: 0, instead: { salesOrderLineId: red, size: '52', quantity: 1 }, waitUntil: null }] })
+    await packed(first!.id)
+    const left = await ship(first!.id)
+    expect(left.status, left.text).toBe(200)
+    const { package: yes } = await portal('post', `/portal/packages/${id}/answer`, { picks: [] })
+    expect(yes.state).toBe('CONFIRMED')
+    expect((await live(id)).map((shipment) => shipment.pieces)).toEqual([1, 1])
+    expect(await charged(id)).toBe(PRICE)
+  })
+
+  it('a yes of the customer can not be undone when the goods left after it', async () => {
+    const id = await agreed([{ salesOrderLineId: one, size: '52', quantity: 1 }])
+    await office('POST', `/shipping/packages/${id}/change`, { transportPrice: 3000 })
+    const { package: yes } = await portal('post', `/portal/packages/${id}/answer`, { picks: [] })
+    const [draft] = await live(id)
+    await world.force(`UPDATE "Shipment" SET status = 'SHIPPED', "shippedAt" = now() + interval '1 day' WHERE id = $1`, [draft!.id])
+    const late = await world.people.buyer.post(`/portal/packages/${id}/undo`, { stepId: yes.steps.at(-1).id })
+    expect([late.status, pathsOf(late.body as Json)]).toEqual([409, ['refusal/UNDO_LATE']])
+  })
+})
+
+describe('one of two shipments is cancelled by hand', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  it('the package says that less goes, the price is on what goes, the customer is told; the office\'s Undo brings it back', async () => {
+    const id = await agreed([{ salesOrderLineId: one, size: '52', quantity: 1 }, { salesOrderLineId: two, size: '52', quantity: 2 }])
+    const [first, second] = await live(id)
+    const cancel = async (shipmentId: string) => {
+      await office('POST', `/shipping/shipments/${shipmentId}/cancel`, { reason: 'Made-up: the box was damaged.' })
+      await handle('shipping.packagesFollow', 'shipment.status_changed', { shipmentId, to: 'CANCELLED' })
+    }
+    expect(second!.charge).toBe(0)
+    await cancel(second!.id)
+    const card = await cardOf(id)
+    expect([card.state, lineOf(card, two).answered.answer, lineOf(card, two).answered.keeps]).toEqual(['CONFIRMED', 'LEFT_OUT', 0])
+    expect(await told()).toEqual(['portal.package.told'])
+    // The same event again finds nothing to do.
+    await handle('shipping.packagesFollow', 'shipment.status_changed', { shipmentId: second!.id, to: 'CANCELLED' })
+    expect((await cardOf(id)).steps).toHaveLength(card.steps.length)
+
+    const { package: back } = await office('POST', `/shipping/packages/${id}/undo`, { stepId: card.steps.at(-1).id })
+    expect(lineOf(back, two).answered.answer).not.toBe('LEFT_OUT')
+    const again = await live(id)
+    expect(again.map((shipment) => shipment.pieces)).toEqual([1, 2])
+    // The one that carries the price is cancelled: the other one carries it.
+    expect(again[0]!.charge).toBe(PRICE)
+    await cancel(first!.id)
+    expect((await live(id)).map((shipment) => [shipment.id, shipment.pieces, shipment.charge])).toEqual([[again[1]!.id, 2, PRICE]])
+    await world.force(`UPDATE "Shipment" SET status = 'DELIVERED', "shippedAt" = now(), "deliveredAt" = now() WHERE id = $1`, [again[1]!.id])
+    const read = (await portal('get', `/portal/packages/${id}`)).package
+    expect([read.stage, read.pieces, (read.lines as Json[]).find((line) => line.salesOrderLineId === one)!.goes]).toEqual(['ARRIVED', 2, 0])
+  })
+})
+
+describe('what the customer is offered and reads', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  it('a released piece that quality holds again is not ready, for the customer and for the yes', async () => {
+    const holdId = newId()
+    const [made] = await world.admin<{ id: string }>(`SELECT "workOrderId"::text AS id FROM "WorkOrderSize" WHERE "salesOrderLineId" = $1 AND "workOrderId" <> $2 LIMIT 1`, [two, world.seed.quality.production.workOrderId])
+    const pieceOf = async (order: string) => ((await portal('get', '/portal/packages/pieces')).rows as Json[]).find((row) => row.salesOrderLineId === order && row.sizeKey === '52')!
+    expect((await pieceOf(two)).state).toBe('READY')
+    await world.force(`INSERT INTO "QualityHold" (id, "tenantId", "companyId", "siteId", number, "subjectType", "subjectIds", "reasonCode", "placedAt") VALUES ($1, $2, $3, $4, 'HLD-SEED-9', 'WorkOrder', ARRAY[$5::uuid], 'SEED', now())`, [holdId, world.tenantId, world.companyId, world.siteId, made!.id])
+    expect((await pieceOf(two)).state).not.toBe('READY')
+    expect((await pieceOf(one)).state).toBe('READY')
+    const { package: pack } = await portal('post', '/portal/packages', askOf([{ salesOrderLineId: two, size: '52', quantity: 1 }], { shownPrice: PRICE }), 201)
+    expect(lineOf(await cardOf(pack.id), two).ready).toBe(0)
+    await world.force(`DELETE FROM "QualityHold" WHERE id = $1`, [holdId])
+    expect(lineOf(await cardOf(pack.id), two).ready).toBe(1)
+    await portal('post', `/portal/packages/${pack.id}/take-back`, {})
+  })
+
+  it('words that name a price are held once, without repeating them; a day and a count are not', async () => {
+    const { package: pack } = await portal('post', '/portal/packages', askOf([{ salesOrderLineId: one, size: '52', quantity: 1 }], { shownPrice: PRICE }), 201)
+    const words = 'The courier costs 50 € more.'
+    for (const [act, body] of [['no', { code: 'OTHER' }], ['change', {}]] as const) {
+      const held = await world.office('answerer', 'POST', `/shipping/packages/${pack.id}/${act}`, { ...body, words })
+      expect([held.status, pathsOf(held.body)], act).toEqual([409, ['refusal/NAMES_A_PRICE']])
+      expect(held.text).not.toContain('50')
+    }
+    const { package: no } = await office('POST', `/shipping/packages/${pack.id}/no`, { code: 'OTHER', words, pricesInWordsOk: true })
+    expect(no.refusal.words).toBe(words)
+    await office('POST', `/shipping/packages/${pack.id}/undo`, { stepId: no.steps.at(-1).id })
+    const { package: change } = await office('POST', `/shipping/packages/${pack.id}/change`, { words: 'It leaves on 22 January, 1 piece.' })
+    expect(change.answer.words).toBe('It leaves on 22 January, 1 piece.')
+  })
+
+  it('the brand\'s designer opens the customer\'s own label only when the addresses are shared, always or on an order of the package', async () => {
+    const { package: pack } = await portal('post', '/portal/packages', askOf([{ salesOrderLineId: one, size: '52', quantity: 1 }], { shownPrice: PRICE }), 201)
+    const fileId = newId()
+    await world.force(`INSERT INTO "StoredFile" (id, "tenantId", "companyId", "recordType", "recordId", kind, "originalName", "contentType", "sizeBytes", sha256, "storeAccountId", "storageKey", "partyId") SELECT $1, $2, $3, 'Package', $4, (enum_range(NULL::"FileKind"))[1], 'seed-label.pdf', 'application/pdf', 10, repeat('a', 64), $5, $6, $7`, [fileId, world.tenantId, world.companyId, pack.id, newId(), `seed/${fileId}`, world.alpha])
+    const designer = { audience: 'partner', tenantId: world.tenantId, partyId: world.alpha, grants: [] } as never
+    const held = () => world.system.withClient(async (client) => [...(await shippingPapersHeld(client, { actor: designer, partyId: world.alpha }, [fileId]))])
+    const share = async (orderId: string | null) => {
+      const id = newId()
+      await world.force(`INSERT INTO "DesignerShare" (id, "tenantId", "partyId", what, "recordType", "recordId", "createdById") VALUES ($1, $2, $3, 'ADDRESS', $4, $5, $6)`, [id, world.tenantId, world.alpha, orderId === null ? null : 'SalesOrder', orderId, newId()])
+      return () => world.force(`DELETE FROM "DesignerShare" WHERE id = $1`, [id])
+    }
+    expect(await held()).toEqual([fileId])
+    // In the factory: who plans or packs shipments. A designer reads files too, and not this one, also with its id.
+    await world.force(`UPDATE "StoredFile" SET status = 'AVAILABLE', "availableAt" = now() WHERE id = $1`, [fileId])
+    const reads = async (session: 'designer' | 'fileReader') => {
+      const list = await world.office(session, 'GET', `/files?recordType=Package&recordId=${pack.id}`)
+      return [(list.body.files as Json[] | undefined)?.length ?? list.status, (await world.office(session, 'GET', `/files/${fileId}`)).status]
+    }
+    expect(await reads('designer')).toEqual([0, 404])
+    expect(await reads('fileReader')).toEqual([1, 200])
+    for (const [order, open] of [[world.orders.alpha2, false], [world.orders.so2, true], [null, true]] as const) {
+      const end = await share(order)
+      expect(await held(), String(order)).toEqual(open ? [] : [fileId])
+      await end()
+    }
+    await portal('post', `/portal/packages/${pack.id}/take-back`, {})
   })
 })

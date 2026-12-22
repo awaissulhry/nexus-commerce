@@ -142,7 +142,7 @@ export const sendChange = (caller: CommandCaller, packageId: string, body: Answe
   act(caller, packageId, 'packages.offer', body, idempotencyKey, (tools, by) => answerPackage(tools, packageId, body, 'CHANGE', by))
 
 /** POST …/no */
-export const sayNo = (caller: CommandCaller, packageId: string, body: { readonly version?: number | undefined; readonly code: RefusalCode; readonly words?: string | null | undefined }, idempotencyKey?: string) =>
+export const sayNo = (caller: CommandCaller, packageId: string, body: { readonly version?: number | undefined; readonly code: RefusalCode; readonly words?: string | null | undefined; readonly pricesInWordsOk?: boolean | undefined }, idempotencyKey?: string) =>
   act(caller, packageId, 'packages.no', body, idempotencyKey, (tools, by) => refusePackage(tools, packageId, body, by))
 
 /** POST …/take-back: a yes, or a change that waits for the customer. */

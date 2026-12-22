@@ -206,6 +206,26 @@ describe('drawn', () => {
     expect(html).toContain('Each piece keeps its price. The next invoice has the Club jacket, L, the Team hoodie, L come later.')
     expect(html).not.toContain('nothing on your invoice')
   })
+  const page = (value: ReturnType<typeof pack>) => draw(createElement(PackageView, { words: wordsFor('en'), prefix: '/p/SEED', pack: value, chosen: {}, busy: null, onChoose: none, onCopy: none, onReceived: none, onLabel: none }), 'en')
+  it('a piece that does not go says so, never "the factory can send" it', () => {
+    const line = pack().lines.find((entry) => entry.answer !== null && entry.answer !== 'KEEP')!
+    const html = page(pack({ lines: [{ ...line, quantity: 4, answer: 'LEFT_OUT', goes: 0, waits: 0, instead: null, waitUntil: null }] }))
+    expect(html).toContain('Does not go now')
+    expect(html).toMatch(/4 pieces stay open on your order \d+/)
+    expect(html).not.toContain('The factory can send')
+    // Some of them go: then it can.
+    expect(page(pack({ lines: [{ ...line, quantity: 4, answer: 'LEFT_OUT', goes: 1, waits: 0, instead: null, waitUntil: null }] }))).toContain('The factory can send')
+  })
+  it('a package that was refused, or arrived, says nothing of what is ready', () => {
+    const steady = agreed().lines.filter((line) => line.answer === null || line.answer === 'KEEP').map((line) => ({ ...line, ready: line.quantity, readyOn: null }))
+    expect(steady.length).toBeGreaterThan(0)
+    expect(page(agreed({ lines: steady }))).toContain('· ready')
+    for (const stage of ['REFUSED', 'TAKEN_BACK', 'ARRIVED'] as const) expect(page(agreed({ stage, lines: steady })), stage).not.toContain('· ready')
+  })
+  it('a picture of a stored file is drawn through this app, never by its bare address', () => {
+    const [line] = agreed().lines
+    expect(page(agreed({ lines: [{ ...line!, piece: { ...line!.piece, picture: { url: '/local-files?token=seed', expiresAt: '2027-01-01T00:00:00.000Z' } } }] }))).toContain('src="/api/local-files?token=seed"')
+  })
   it('a box that is wanted only in part has no tick and says why; a piece in a package links to it', () => {
     const html = views('en').ready!
     expect(html).toContain('It holds pieces of other orders too')

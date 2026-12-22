@@ -136,6 +136,8 @@ export interface BoxRow extends PackageBox {
   readonly siteId: string
   readonly salesOrderId: string
   readonly status: ShipmentStatus
+  /** When it left for the customer (from our warehouse: when it was sent on); null: it did not. */
+  readonly leftAt: Date | null
   /** Who has it open to pack it: a user or a worker. */
   readonly packer: { readonly userId: string | null; readonly workerId: string | null; readonly since: Date } | null
   readonly lines: readonly { readonly id: string; readonly parcelId: string | null; readonly workOrderSizeId: string; readonly salesOrderLineId: string; readonly size: string; readonly quantity: number }[]
@@ -147,6 +149,7 @@ const BOX_SELECT = {
   siteId: true,
   salesOrderId: true,
   status: true,
+  shippedAt: true,
   packageId: true,
   packerUserId: true,
   packerWorkerId: true,
@@ -181,6 +184,7 @@ export async function boxesOfPackages(db: Reader, packages: readonly PackageRow[
       siteId: row.siteId,
       salesOrderId: row.salesOrderId,
       status: row.status,
+      leftAt: fromWarehouse ? (row.warehouseLeg?.forwardedAt ?? null) : row.shippedAt,
       packer: row.packerSince === null ? null : { userId: row.packerUserId, workerId: row.packerWorkerId, since: row.packerSince },
       place: fromWarehouse ? 'OUR_WAREHOUSE' : 'FACTORY',
       boxed: row.lines.reduce((sum, line) => sum + (line.parcelId === null ? 0 : line.quantity), 0),
@@ -370,4 +374,14 @@ export async function recordStep(
 /** One command at a time over a customer's packages: two people never pick the same piece. Taken before any piece is counted. */
 export async function lockCustomer(tx: CommandTx, tenantId: string, partyId: string): Promise<void> {
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(concat_ws('|', 'factory.packages', ${tenantId}::uuid, ${partyId}::uuid), 0))`
+}
+
+/** The same lock for a command that holds a shipment's row already: tried for about two seconds, so that two never wait for each other. */
+export async function tryLockCustomer(tx: CommandTx, tenantId: string, partyId: string): Promise<boolean> {
+  for (let tries = 0; tries < 10; tries++) {
+    const [row] = await tx.$queryRaw<{ got: boolean }[]>`SELECT pg_try_advisory_xact_lock(hashtextextended(concat_ws('|', 'factory.packages', ${tenantId}::uuid, ${partyId}::uuid), 0)) AS got`
+    if (row?.got) return true
+    await new Promise((resolve) => setTimeout(resolve, 200))
+  }
+  return false
 }

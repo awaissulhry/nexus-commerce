@@ -97,11 +97,13 @@ export interface ChangeInput {
   readonly transportPrice?: number | null
   readonly to?: OfficeAddress
   readonly words?: string | null
+  /** "Send anyway": the words look like a price, and the writer means it. */
+  readonly pricesInWordsOk?: true
 }
 const post = (api: ApiClient, packageId: string, act: string, body: object, key: string = newIdempotencyKey()): Promise<OfficePackage> => answered(api.post(at(packageId, act), { body, schema: one, idempotencyKey: key }))
 export const sayYes = (api: ApiClient, pack: OfficePackage, lines?: readonly LineInput[]): Promise<OfficePackage> => post(api, pack.id, '/yes', { version: pack.version, ...(lines && lines.length > 0 ? { lines } : {}) })
 export const sendChange = (api: ApiClient, pack: OfficePackage, change: ChangeInput): Promise<OfficePackage> => post(api, pack.id, '/change', { version: pack.version, ...change, ...(change.lines && change.lines.length > 0 ? {} : { lines: undefined }) })
-export const sayNo = (api: ApiClient, pack: OfficePackage, code: RefusalCode, words: string | null): Promise<OfficePackage> => post(api, pack.id, '/no', { version: pack.version, code, words })
+export const sayNo = (api: ApiClient, pack: OfficePackage, code: RefusalCode, words: string | null, pricesInWordsOk = false): Promise<OfficePackage> => post(api, pack.id, '/no', { version: pack.version, code, words, ...(pricesInWordsOk ? { pricesInWordsOk } : {}) })
 export const takeBack = (api: ApiClient, pack: OfficePackage): Promise<OfficePackage> => post(api, pack.id, '/take-back', { version: pack.version, words: null })
 export const answerStop = (api: ApiClient, pack: OfficePackage, answer: 'STOP' | 'TOO_LATE'): Promise<OfficePackage> => post(api, pack.id, '/stop', { version: pack.version, answer })
 export const keepAgreed = (api: ApiClient, pack: OfficePackage): Promise<OfficePackage> => post(api, pack.id, '/keep', { version: pack.version })
