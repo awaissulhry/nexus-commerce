@@ -4,6 +4,7 @@ import { overridesSchema } from '@nexus/factory-domain/sales/warnings/kinds'
 import { CUSTOMS_PAPERS_BY } from '@nexus/factory-domain/shipping/customs/makers'
 import { PART_REFUSALS } from '@nexus/factory-domain/shipping/warehouse-leg/parts'
 import { TRANSPORT_BY } from '@nexus/factory-domain/shipping/shipments'
+import { documentView as customsDocumentView } from '../customs/contract'
 
 /**
  * One piece out of our warehouse (./acts.ts). A version is the SHIPMENT's as read. A refusal is a 409 `refusal/<CODE>` (PART_REFUSALS; the
@@ -35,6 +36,15 @@ const partView = output({
   takenBackAt: instant().nullable(),
   /** Why the reader can not take it back (null: they can). */
   back: held.nullable(),
+  /** Over a customs border from the warehouse: its own customs papers (null: it crosses none, or was taken back). */
+  customs: output({
+    invoice: output({ documentId: id() }).nullable(),
+    /** CN 22 or CN 23, where we make the customs papers of this warehouse ourselves; null: none yet. */
+    postalForm: output({ documentId: id() }).nullable(),
+    /** Whether a postal form is ours to make there. */
+    postal: z.boolean(),
+    asked: output({ name: z.string().nullable(), at: instant() }).nullable(),
+  }).nullable(),
 })
 
 export const partsContract = defineContract({
@@ -58,7 +68,8 @@ export const partsContract = defineContract({
       /** What its boxes weighed together, in grams (null: not weighed): the window proposes a share of it. */
       boxGrams: z.number().int().nullable(),
       labelFiles: z.array(output({ id: id(), name: z.string() })),
-      customs: output({ from: z.string(), by: z.enum(CUSTOMS_PAPERS_BY) }),
+      /** `mine`: the reader makes our customs papers and sees what goods cost; `sees`: opens them. */
+      customs: output({ from: z.string(), by: z.enum(CUSTOMS_PAPERS_BY), mine: z.boolean(), sees: z.boolean() }),
       parts: z.array(partView),
     }),
   },
@@ -94,5 +105,10 @@ export const partNumberContract = defineContract({
   body: input({ version, carrierName: z.string().trim().max(120).nullable(), trackingNumber: z.string().trim().max(100).nullable() }),
   response: { 200: output({ shipmentId: id(), version: z.number().int() }) },
 })
+
+const paperAnswer = output({ document: customsDocumentView.extend({ made: z.boolean() }) })
+/** The customs papers of these pieces: their own address, only what goes. The PDF: GET /shipping/shipments/:id/export/documents/:documentId/pdf. */
+export const partCustomsInvoiceContract = defineContract({ params: partParams, body: input({}), response: { 200: paperAnswer, 201: paperAnswer } })
+export const partPostalFormContract = partCustomsInvoiceContract
 
 export const partPapersContract = defineContract({ params: partParams, response: {} })

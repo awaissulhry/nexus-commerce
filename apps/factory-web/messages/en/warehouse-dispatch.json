@@ -531,7 +531,8 @@
       "PRICE_GRAIN": "It shows values: it needs the price grain.",
       "FILES_GONE": "A paper is no longer available.",
       "CUSTOMS": "Someone changed the declaration meanwhile: it was read again.",
-      "OTHER_COUNTRY": "The export declaration of this country is made in its own system, by our agent there."
+      "OTHER_COUNTRY": "The export declaration of this country is made in its own system, by our agent there.",
+      "IN_PIECES": "Its pieces leave our warehouse one by one: each has its own customs papers."
     },
     "held": {
       "noRight": "Your role cannot make customs papers.",

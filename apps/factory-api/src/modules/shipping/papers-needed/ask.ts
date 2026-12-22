@@ -16,6 +16,7 @@ import { followInCommand } from '../../../platform/threads/followers'
 import { assertMay, officeContextOf } from '../access'
 import { tenantOf } from '../cells'
 import { officeShipment } from '../shipments/shipments'
+import { pieceOnItsWay } from '../warehouse-parts/store'
 import { askedOn, openAskOf, titlesOf } from './read'
 
 /**
@@ -30,6 +31,7 @@ export interface AskBody {
   readonly paper: Exclude<NeededPaper, 'NOTE'>
   readonly styleId?: string | undefined
   readonly shipmentId?: string | undefined
+  readonly partId?: string | undefined
   readonly salesOrderId?: string | undefined
 }
 
@@ -60,6 +62,9 @@ export async function askFor(caller: CommandCaller, body: AskBody, idempotencyKe
   if (!shipment) assertMay(context, SHIPPING_VIEW, SHIPPING_VIEW, order ? { companyId: order.companyId, partyId: order.partyId } : null, 'Order')
   const { companyId, partyId, number: box } = (shipment ?? order)!
   const law = body.paper === 'DECLARATION' || body.paper === 'LEAFLET'
+  // Some pieces of it on their own way: asked for by their own number.
+  const piece = shipment && body.partId && !law ? await caller.withClient((db) => pieceOnItsWay(db, shipment.id, body.partId!)) : null
+  if (body.partId && !law && (!piece || piece.takenBack)) throw new NotFoundError('Not found.')
   if (law && !body.styleId) throw new ValidationError('Say of which product.', [{ path: 'body/styleId', message: 'A paper of the law is of one product.' }])
   const style = law ? await caller.withClient((db) => db.style.findUnique({ where: { id: body.styleId! }, select: { id: true, code: true, name: true } })) : null
   if (law && !style) throw new NotFoundError('Product not found.')
@@ -69,7 +74,7 @@ export async function askFor(caller: CommandCaller, body: AskBody, idempotencyKe
   const { result } = await command(caller, { name: 'shipping.askForPaper', idempotencyKey, input: body }, async (tools) => {
     const { tx, now } = tools
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(concat_ws('|', 'factory.ask-for-paper', ${on.id}::uuid, ${body.paper}::text), 0))`
-    const known = await openAskOf(tx, on, titlesOf(body.paper, style?.name ?? null))
+    const known = await openAskOf(tx, on, titlesOf(body.paper, piece?.number ?? style?.name ?? null))
     if (known) {
       const person = known.assigneeId ? await tx.user.findUnique({ where: { id: known.assigneeId }, select: { displayName: true } }) : null
       tools.audit({ action: 'shipping.askForPaper', recordType: on.type, recordId: on.id, companyId, after: { paper: body.paper, taskId: known.id, again: true } })
@@ -79,7 +84,7 @@ export async function askFor(caller: CommandCaller, body: AskBody, idempotencyKe
     const scope: ScopedRecord = on.type === 'Style' ? { companyId, siteId: null, partyId: null } : { companyId, siteId: shipment!.siteId, partyId }
     const person = await makerOf(tools, MAKERS[body.paper], scope, on.type, context.actorId)
     const customer = await tx.party.findUnique({ where: { id: partyId }, select: { tradeName: true, legalName: true } })
-    const words = askWords(person?.locale, { paper: body.paper, product: style?.name ?? null, box, customer: customer?.tradeName?.trim() || customer?.legalName || '' })
+    const words = askWords(person?.locale, { paper: body.paper, product: piece?.number ?? style?.name ?? null, box: piece?.number ?? box, customer: customer?.tradeName?.trim() || customer?.legalName || '' })
     const taskId = newId()
     await tx.task.create({
       data: { id: taskId, companyId, siteId: scope.siteId ?? null, partyId: scope.partyId ?? null, title: words.title, description: words.description, recordType: on.type, recordId: on.id, recordLabel: on.type === 'Style' ? style!.code : box, assigneeId: person?.id ?? null, assignedById: person ? context.actorId : null, assignedAt: person ? now : null, checklist: [], createdAt: now, updatedAt: now, createdById: context.actorId },

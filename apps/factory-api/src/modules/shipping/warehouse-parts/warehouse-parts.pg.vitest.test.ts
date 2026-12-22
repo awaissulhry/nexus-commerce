@@ -27,7 +27,12 @@ import { datedFor } from '../../../platform/alerts/evaluators'
 import { warehouseBoxes } from '../packages/pieces'
 import { packagesWorld, type Json, type World } from '../packages/testing/world'
 import { atWarehouseOf } from '../warehouse-leg/portal'
-import { partPapers } from './papers'
+import { getExport } from '../customs/export'
+import { customsFactsOf } from '../customs/facts'
+import { makeCommercialInvoice } from '../customs/papers'
+import { readShipment } from '../store'
+import { partCustomsPaper, partPapers } from './papers'
+import { pieceOnItsWay } from './store'
 
 /**
  * One piece out of our warehouse, with the real routes on a real database (PostgreSQL 17, the runtime login, every guard): a box of three
@@ -271,6 +276,64 @@ describe('a piece that goes to another state of the EU', () => {
       expect(await proof()).toBe('NOT_NEEDED')
     } finally {
       await w.force(`UPDATE "SalesOrder" SET "taxMode" = $2::"PartyTaxMode" WHERE id = $1`, [w.orders.alpha2, taxMode])
+    }
+  })
+})
+
+describe('a piece that crosses a customs border', () => {
+  const customs = () => person('shipping.view', 'shipping.customs.manage', PRICE)
+
+  it('has a customs invoice of its own: its address, only what goes; the whole has none any more', async () => {
+    const companyBefore = (await w.admin<Json>(`SELECT eori FROM "Company" WHERE id = $1`, [w.companyId]))[0]!.eori
+    await w.force(`UPDATE "Company" SET eori = 'IT00000003038' WHERE id = $1`, [w.companyId])
+    await w.force(`UPDATE "Style" SET "hsCode" = '42031000', "originCountry" = 'IT', "netMassKg" = 1.2 WHERE "hsCode" IS NULL`)
+    try {
+      const id = await boxInWarehouse()
+      const goods = (await read(id)).goods as Json[]
+      const one = (country: string, city: string, postalCode: string) => send(id, [{ shipmentLineId: goods.find((row) => row.left === 2)!.shipmentLineId, quantity: 1 }], rider(`Rider ${city}`, { country, city, postalCode }))
+      const [toBern, toRome] = [await one('CH', 'Bern', '3011'), await one('IT', 'Roma', '00184')]
+      expect([toBern.status, toRome.status]).toEqual([201, 201])
+      const partIn = async (partId: string) => ((await read(id)).parts as Json[]).find((part) => part.id === partId)!
+      expect((await partIn(toRome.body.partId)).customs).toBeNull()
+      expect((await partIn(toBern.body.partId)).customs).toEqual({ invoice: null, postalForm: null, postal: false, asked: null })
+
+      // Who may not make it asks for it, by the number of these pieces; asked twice it is one task.
+      const ask = { paper: 'CUSTOMS_INVOICE', shipmentId: id, partId: toBern.body.partId }
+      const asked = await post('warehouse', '/shipping/papers-needed/ask', ask)
+      expect([200, 201]).toContain(asked.status)
+      expect((await post('warehouse', '/shipping/papers-needed/ask', ask)).body.taskId).toBe(asked.body.taskId)
+      const task = async () => (await w.admin<Json>(`SELECT title, status::text FROM "Task" WHERE id = $1`, [asked.body.taskId]))[0]!
+      expect((await task()).title).toContain(`/ ${toBern.body.seq}`)
+      expect((await partIn(toBern.body.partId)).customs.asked).not.toBeNull()
+
+      // The facts of its paper.
+      const facts = await customs().withClient(async (db) => customsFactsOf(db, (await readShipment(db, id))!, (await pieceOnItsWay(db, id, toBern.body.partId))!))
+      expect(facts).toMatchObject({ country: 'CH', destination: 'EXPORT', packages: 1, inPieces: false, liveDdt: { number: toBern.body.note }, deliverTo: { city: 'Bern' } })
+      expect(facts.lines.map((line) => line.quantity)).toEqual([1])
+      expect(facts.grossKg?.toString()).toBe('1.5')
+
+      const made = await partCustomsPaper(processFiles(), customs(), toBern.body.partId, 'INVOICE')
+      expect(made).toMatchObject({ status: 201, document: { kind: 'COMMERCIAL_INVOICE', made: true } })
+      expect(made.document.number).toMatch(/ \/ \d+$/)
+      expect((await partCustomsPaper(processFiles(), customs(), toBern.body.partId, 'INVOICE')).document).toMatchObject({ documentId: made.document.documentId, made: false })
+      expect((await partIn(toBern.body.partId)).customs).toMatchObject({ invoice: { documentId: made.document.documentId }, asked: null })
+      expect((await task()).status).toBe('DONE')
+
+      // The whole goes nowhere as one any more: no customs paper of it, and none of a piece stands for it.
+      await expect(makeCommercialInvoice(processFiles(), customs(), id, {})).rejects.toThrow('one by one')
+      const papers = (await get('warehouse', `/shipping/shipments/${id}/papers-needed`)).body
+      expect((papers.papers as Json[]).map((paper) => paper.paper)).not.toContain('CUSTOMS_INVOICE')
+      expect((await getExport(customs(), id, new Date())).papers).toMatchObject({ held: 'IN_PIECES', commercialInvoice: [] })
+
+      // One PDF: with the invoice only for who sees what goods cost.
+      const pages = async (caller: ReturnType<typeof person>) => (await partPapers(processFiles(), caller, toBern.body.partId)).pdf.length
+      expect(await pages(customs())).toBeGreaterThan(await pages(person('shipping.view')))
+      await expect(partCustomsPaper(processFiles(), person('shipping.view', 'shipping.customs.manage'), toBern.body.partId, 'INVOICE')).rejects.toThrow('price grain')
+
+      expect((await post('warehouse', `/shipping/warehouse-parts/${toBern.body.partId}/take-back`, { reason: 'the wrong rider' })).status).toBe(200)
+      await expect(partCustomsPaper(processFiles(), customs(), toBern.body.partId, 'INVOICE')).rejects.toThrow()
+    } finally {
+      await w.force(`UPDATE "Company" SET eori = $2 WHERE id = $1`, [w.companyId, companyBefore])
     }
   })
 })

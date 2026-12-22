@@ -16,6 +16,7 @@ import { readDocuments } from '../documents/read'
 import { officeShipment } from '../shipments/shipments'
 import type { ShipmentHeader } from '../store'
 import { wayOf } from '../warehouse-leg/way'
+import { partsStand } from '../warehouse-parts/store'
 import type { PapersView } from './contract'
 
 /** Which record a paper is asked on: the product for a paper of the law (Quality makes it there), else the shipment. */
@@ -37,9 +38,10 @@ export async function readPapers(db: CommandTx, context: OfficeContext, shipment
   const way = await wayOf(db, shipment)
   const { from, fromSaid, other, by } = await leavingFrom(db, way.siteId)
   const to = countryOf(way.shipTo)
-  const destination = destinationClassOf(to, from, shipToPlace(way.shipTo))
+  // Its pieces leave our warehouse one by one: each has customs papers of its own (../warehouse-parts).
+  const destination = (await partsStand(db, shipment.id)) ? null : destinationClassOf(to, from, shipToPlace(way.shipTo))
   const ofThisWay = (at: Date): boolean => way.since === null || at.getTime() >= way.since.getTime()
-  const customs = destination === 'EXPORT' ? (await customsDocumentsOf(db, shipment.id)).filter((document) => ofThisWay(document.createdAt)) : []
+  const customs = destination === 'EXPORT' ? (await customsDocumentsOf(db, shipment)).filter((document) => ofThisWay(document.createdAt)) : []
   const declared = destination === 'EXPORT' ? await declarationOf(db, shipment.id) : null
   const entry = declared && ofThisWay(declared.createdAt) ? declared : null
   const postal = [...customs].filter((document) => document.kind === 'CN22' || document.kind === 'CN23').sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0]

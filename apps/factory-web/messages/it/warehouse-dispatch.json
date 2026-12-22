@@ -531,7 +531,8 @@
       "PRICE_GRAIN": "Mostra valori: serve il livello prezzi.",
       "FILES_GONE": "Un documento non è più disponibile.",
       "CUSTOMS": "Qualcuno ha cambiato la dichiarazione nel frattempo: è stata riletta.",
-      "OTHER_COUNTRY": "La dichiarazione di esportazione di questo paese si fa nel suo sistema, dal nostro spedizioniere lì."
+      "OTHER_COUNTRY": "La dichiarazione di esportazione di questo paese si fa nel suo sistema, dal nostro spedizioniere lì.",
+      "IN_PIECES": "I suoi capi partono dal nostro magazzino uno alla volta: ognuno ha i suoi documenti doganali."
     },
     "held": {
       "noRight": "Il tuo ruolo non può creare documenti doganali.",
