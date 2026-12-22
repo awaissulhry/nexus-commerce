@@ -1,3 +1,4 @@
+import { undoNoticeWaitMs } from '@nexus/factory-domain/portal/notifications/undo-wait'
 import { events as shippingEvents } from '@nexus/factory-domain/shipping/events'
 import { serverClock, type Clock } from '../../../core/time'
 import { processEmail, type EmailRuntime } from '../../../platform/email-out/service'
@@ -8,7 +9,8 @@ import { sendNotice } from './notices'
  * The worker's handler of the goods leaving for the shipping notice (B-W2b-398; LOG-061): shipment.status_changed → SHIPPED
  * sends the notice to the customer's ACTIVE orders contacts only while the site's switch ShippingSettings.customerNoticeOn is
  * on (OFF by default: the Owner's rule of 11-13), never for a shipment with a TEST label, once per shipment (the command's
- * key is the shipment's; a held notice writes nothing). FAKE e-mail locally and in tests.
+ * key is the shipment's; a held notice writes nothing). It waits the Undo's seconds (undoNoticeWaitMs) and reads the shipment again
+ * (noticeHeld): one taken back by then has not left, and nothing is sent. FAKE e-mail locally and in tests.
  */
 
 export const CUSTOMER_NOTICE_HANDLER = 'shipping.customerNotice'
@@ -21,6 +23,7 @@ export function customerNoticeHandler(runtime: { readonly email?: () => EmailRun
   return defineHandler({
     name: CUSTOMER_NOTICE_HANDLER,
     events: ['shipment.status_changed'],
+    delayMs: undoNoticeWaitMs,
     async handle(event, tools) {
       const payload = statusChanged.parse(event.payload)
       if (payload.to !== 'SHIPPED') return

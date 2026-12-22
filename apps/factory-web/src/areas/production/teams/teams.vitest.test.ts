@@ -1073,7 +1073,7 @@ describe('S5 N25: a person pressed opens what they have now', () => {
     expect(page).toContain('lend.open(handOf.member, handOf.team.id)')
   })
 
-  it('the toasts with the Undo outlive the window: the provider stands around the page', () => {
-    expect(page).toMatch(/<ToastProvider>\s*<TeamsContainer \/>\s*<\/ToastProvider>/)
+  it('the toasts with the Undo outlive the window: they stand in the shell\'s one place, and the page mounts no second', () => {
+    expect(page).not.toContain('ToastProvider')
   })
 })

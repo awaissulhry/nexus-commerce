@@ -25,12 +25,14 @@ const admin = async <T = Record<string, unknown>>(sql: string, values: unknown[]
 const office = (): RequestContext => ({ audience: 'office', tenantId: tenant, actorId: actor, companyId: company, grants: [], requestId: newId() })
 
 const TOO_MANY: CheckResult = { code: 'PROBE_TOO_MANY', words: 'More than 10 needs a reason (made-up rule).', overridable: true }
+/** A stop on the domain's list of ticks: its trigger asks only that the code was passed. */
+const UNWEIGHED: CheckResult = { code: 'PACK_WITHOUT_WEIGHTS', words: 'Seven is not weighed (made-up rule).', overridable: true }
 const NEGATIVE: CheckResult = { code: 'PROBE_NEGATIVE', words: 'Never negative (made-up rule).', overridable: false }
 
 /** The test act: its checks, then one row of the test table (the triggers speak too), then its audit row. */
 function probe(qty: number, override?: OverrideInput) {
   const id = newId()
-  const checks = [...(qty > 10 ? [TOO_MANY] : []), ...(qty < 0 ? [NEGATIVE] : [])]
+  const checks = [...(qty > 10 ? [TOO_MANY] : []), ...(qty % 7 === 0 ? [UNWEIGHED] : []), ...(qty < 0 ? [NEGATIVE] : [])]
   return {
     id,
     run: () =>
@@ -52,6 +54,7 @@ beforeAll(async () => {
   await admin(`GRANT SELECT, INSERT ON "OverrideProbe" TO "factory_runtime"`)
   await admin(`CREATE FUNCTION override_probe_business() RETURNS trigger LANGUAGE plpgsql AS $f$ BEGIN
       IF NEW.qty > 10 AND NOT "factory_override_allows"('PROBE_TOO_MANY') THEN RAISE EXCEPTION 'More than 10 needs a reason.' USING ERRCODE = '23514'; END IF;
+      IF NEW.qty % 7 = 0 AND NOT "factory_override_allows"('PACK_WITHOUT_WEIGHTS') THEN RAISE EXCEPTION 'Seven is not weighed.' USING ERRCODE = '23514'; END IF;
       RETURN NEW; END $f$`)
   await admin(`CREATE FUNCTION override_probe_integrity() RETURNS trigger LANGUAGE plpgsql AS $f$ BEGIN
       IF NEW.qty < 0 THEN RAISE EXCEPTION 'Never negative.' USING ERRCODE = '23514'; END IF;
@@ -99,6 +102,24 @@ describe('owr-b-61: the override kit — the act', () => {
     expect(await admin<{ qty: number }>('SELECT qty FROM "OverrideProbe" WHERE id = $1', [act.id])).toEqual([{ qty: 12 }])
     const [row] = await admin<{ after: unknown; reason: string }>('SELECT after, reason FROM "AuditLog" WHERE "recordId" = $1', [act.id])
     expect(row).toEqual({ after: { qty: 12, overridden: { codes: ['PROBE_TOO_MANY'], reason: 'Made-up urgent order' } }, reason: 'Made-up urgent order' })
+  })
+
+  it('a stop on the list of ticks: done with no words — its trigger passes too — and the audit row says it was ticked, with no reason', async () => {
+    await expect(probe(7).run()).rejects.toMatchObject({ code: 'conflict', issues: [{ path: 'override/PACK_WITHOUT_WEIGHTS', message: UNWEIGHED.words }] })
+    const act = probe(7, { reason: '', codes: ['PACK_WITHOUT_WEIGHTS'] })
+    await expect(act.run()).resolves.toMatchObject({ result: { id: act.id } })
+    const [row] = await admin<{ after: unknown; reason: string | null }>('SELECT after, reason FROM "AuditLog" WHERE "recordId" = $1', [act.id])
+    expect(row).toEqual({ after: { qty: 7, overridden: { codes: ['PACK_WITHOUT_WEIGHTS'], reason: '', ticked: ['PACK_WITHOUT_WEIGHTS'] } }, reason: null })
+  })
+
+  it('beside a stop that needs words: without them it is refused; with them the audit row tells the ticked one from the other', async () => {
+    const codes = ['PROBE_TOO_MANY', 'PACK_WITHOUT_WEIGHTS']
+    await expect(probe(14, { reason: '', codes }).run()).rejects.toMatchObject({ issues: [{ path: 'override/PROBE_TOO_MANY', message: TOO_MANY.words }] })
+    await expect(probe(14, { reason: 'Made-up urgent order', codes, ticked: codes }).run()).rejects.toMatchObject({ issues: [{ path: 'override/PROBE_TOO_MANY', message: TOO_MANY.words }] })
+    const act = probe(14, { reason: 'Made-up urgent order', codes, ticked: ['PACK_WITHOUT_WEIGHTS'] })
+    await act.run()
+    const [row] = await admin<{ after: unknown; reason: string }>('SELECT after, reason FROM "AuditLog" WHERE "recordId" = $1', [act.id])
+    expect(row).toEqual({ after: { qty: 14, overridden: { codes, reason: 'Made-up urgent order', ticked: ['PACK_WITHOUT_WEIGHTS'] } }, reason: 'Made-up urgent order' })
   })
 
   it('a hard stop is never passed: check/<CODE>, even when the override names it', async () => {

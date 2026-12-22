@@ -45,7 +45,7 @@
     "packFirst": "Prima imballalo: Imballato in Imballaggio lo rende pronto da spedire.",
     "readyAnyway": "Pronto da spedire comunque",
     "backLeader": "Solo il responsabile di produzione o il capo squadra riporta indietro un cesto.",
-    "moved": "Spostato. Il reparto lo vede subito.",
+    "moved": "{code}: spostato a {place}. Il reparto lo vede subito.",
     "stayed": "Il cesto resta dov'è.",
     "giveTo": "Dallo a",
     "notQualified": "Questa persona non è qualificata per questa fase: la regola del sito la blocca.",

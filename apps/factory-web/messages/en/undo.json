@@ -1,0 +1,9 @@
+{
+  "undo": "Undo",
+  "undone": "Undone.",
+  "lost": "Not undone yet",
+  "again": "Try again",
+  "leave": "Leave it as it is",
+  "changed": "It changed since. Look at it now before you do more.",
+  "refused": "It cannot be undone here. Nothing changed."
+}
