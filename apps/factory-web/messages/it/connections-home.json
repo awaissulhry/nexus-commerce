@@ -542,12 +542,20 @@
   "noRight": "Non puoi farlo. Chiedi al titolare.",
   "back": "Connessioni",
   "paper": {
-    "WAITS": "L’email con questo documento aspetta",
-    "NOT_GONE": "L’email con questo documento non è partita",
-    "NOT_SURE": "L’email con questo documento forse non è arrivata",
-    "CAME_BACK": "L’email con questo documento è tornata indietro",
-    "STOPPED": "L’email con questo documento è stata fermata",
+    "WAITS": "L’email con {paper} aspetta",
+    "NOT_GONE": "L’email con {paper} non è partita",
+    "NOT_SURE": "L’email con {paper} forse non è arrivata",
+    "CAME_BACK": "L’email con {paper} è tornata indietro",
+    "STOPPED": "L’email con {paper} è stata fermata",
     "stoppedWhy": "Uno di noi ha premuto “Non mandare”.",
-    "look": "Email non partite"
+    "look": "Email non partite",
+    "of": {
+      "SalesOrder": "la conferma",
+      "Quote": "il preventivo",
+      "PurchaseOrder": "l’ordine",
+      "PaymentReminder": "il sollecito",
+      "Invoice": "la fattura",
+      "other": "il documento"
+    }
   }
 }

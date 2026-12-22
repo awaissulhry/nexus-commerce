@@ -542,12 +542,20 @@
   "noRight": "You may not do this. Ask the Owner.",
   "back": "Connections",
   "paper": {
-    "WAITS": "The mail with it waits",
-    "NOT_GONE": "The mail with it did not go",
-    "NOT_SURE": "The mail with it may not have arrived",
-    "CAME_BACK": "The mail with it came back",
-    "STOPPED": "The mail with it was stopped",
+    "WAITS": "The mail with {paper} waits",
+    "NOT_GONE": "The mail with {paper} did not go",
+    "NOT_SURE": "The mail with {paper} may not have arrived",
+    "CAME_BACK": "The mail with {paper} came back",
+    "STOPPED": "The mail with {paper} was stopped",
     "stoppedWhy": "Somebody of us pressed “Do not send”.",
-    "look": "Mails that did not go"
+    "look": "Mails that did not go",
+    "of": {
+      "SalesOrder": "the confirmation",
+      "Quote": "the quote",
+      "PurchaseOrder": "the order",
+      "PaymentReminder": "the reminder",
+      "Invoice": "the invoice",
+      "other": "the paper"
+    }
   }
 }

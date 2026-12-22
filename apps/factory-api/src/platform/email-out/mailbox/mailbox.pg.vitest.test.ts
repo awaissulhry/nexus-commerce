@@ -499,6 +499,16 @@ describe('a mail service that does not answer', () => {
 })
 
 describe('a careful start', () => {
+  it('connects a mailbox live that was connected while the factory was a practice one', async () => {
+    server.reset({ password: NEW_KEY })
+    const { id } = await account()
+    await rows(`UPDATE "IntegrationAccount" SET mode = 'FAKE' WHERE id = $1`, [id])
+    await stepUp(h, owner, ownerCode)
+    expect((await connect(owner, { password: 'wrongwrongwrongw' })).body).toMatchObject({ problem: 'WRONG_PASSWORD', state: { status: 'NOT_CONNECTED' } })
+    expect((await sales.get('/shell/notices')).body.mail).toMatchObject({ ready: false }) // nothing says that mail goes
+    expect((await connect(owner, { password: NEW_KEY })).body).toMatchObject({ problem: null, state: { status: 'WORKS', mode: 'LIVE', mailbox: { mode: 'LIVE' } } })
+  })
+
   it('tries the other port when one is closed on the way, and says when no mail gets out at all', async () => {
     await stepUp(h, owner, ownerCode)
     server.reset({ password: NEW_KEY, closed: [465, 587] })

@@ -218,7 +218,8 @@ export async function connectMailbox(runtime: EmailRuntime, secrets: SecretsServ
   // The same mailbox again keeps the limit a person gave it; another one starts careful.
   const dailyLimit = before && before.settings.address === address ? Math.min(before.settings.dailyLimit, mostLimitOf(body.service, address)) : startLimitOf(body.service, address)
   // The account the call is made for: made now when there is none, without a key and without a sender, so nothing can go through it.
-  const accountId = before && before.status === 'ACTIVE' ? before.id : await prepare(runtime, caller, before, { ...place, port: server.port, dailyLimit, ...EMPTY })
+  // The same for one of another mode (connected while this factory was a practice one): it cannot send from here as it is.
+  const accountId = before && before.status === 'ACTIVE' && before.mode === runtime.mailboxMode ? before.id : await prepare(runtime, caller, before, { ...place, port: server.port, dailyLimit, ...EMPTY })
   // A port that is closed on the way: the other one may be open (an internet provider often closes one of them).
   let { port } = server
   let problem: MailboxProblem | null = null
@@ -267,6 +268,8 @@ async function prepare(runtime: EmailRuntime, caller: CommandCaller, before: Mai
     const id = before?.id ?? newId()
     // A slow mail service is not a broken one, and some links may go in one press: its own waits and rate.
     const data = { mode: runtime.mailboxMode, status: 'ACTIVE', settings, label: settings.address, callTimeoutMs: 30_000, rateLimitPerMinute: 60, rateLimitBurst: 20, circuitFailureThreshold: 10 } as const
+    // One that was on (of another mode) sends nothing until its new test mail went.
+    if (before?.status === 'ACTIVE') await markSenders(tx, id, 'FAILED', now)
     if (before) await tx.integrationAccount.update({ where: { id }, data, select: { id: true } })
     else {
       // Two people at the same moment: the database lets one mailbox be made, the other is told.
