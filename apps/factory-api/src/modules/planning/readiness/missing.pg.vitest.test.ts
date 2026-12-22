@@ -223,10 +223,10 @@ describe('what is missing for an order, from the database', () => {
         await admin('COMMIT')
       }
     }
-    const putAt = (locationId: string, lotId: string, quantity: string, from: string | null = null) =>
+    const putAt = (locationId: string | null, lotId: string, quantity: string, from: string | null = null, id = newId()) =>
       raw(
-        `INSERT INTO "StockMove" SELECT (jsonb_populate_record(NULL::"StockMove", to_jsonb(m) || jsonb_build_object('id', $1::text, 'itemId', $2::text, 'itemColourId', $3::text, 'lotId', $4::text, 'hideId', NULL, 'reason', CASE WHEN $5::text IS NULL THEN 'OPENING' ELSE 'TRANSFER' END, 'fromLocationId', $5::text, 'toLocationId', $6::text, 'workOrderId', NULL, 'receiptLineId', NULL, 'reversalOfId', NULL, 'quantity', $7::text, 'baseQuantity', $7::text, 'uom', 'M', 'idempotencyKey', $1::text))).* FROM "StockMove" m WHERE m."siteId" = $8::uuid LIMIT 1`,
-        [newId(), A.lining, A.liningGRY, lotId, from, locationId, quantity, A.siteA1],
+        `INSERT INTO "StockMove" SELECT (jsonb_populate_record(NULL::"StockMove", to_jsonb(m) || jsonb_build_object('id', $1::text, 'itemId', $2::text, 'itemColourId', $3::text, 'lotId', $4::text, 'hideId', NULL, 'reason', CASE WHEN $5::text IS NULL THEN 'OPENING' WHEN $6::text IS NULL THEN 'ADJUSTMENT' ELSE 'TRANSFER' END, 'fromLocationId', $5::text, 'toLocationId', $6::text, 'workOrderId', NULL, 'receiptLineId', NULL, 'reversalOfId', NULL, 'quantity', $7::text, 'baseQuantity', $7::text, 'uom', 'M', 'idempotencyKey', $1::text))).* FROM "StockMove" m WHERE m."siteId" = $8::uuid LIMIT 1`,
+        [id, A.lining, A.liningGRY, lotId, from, locationId, quantity, A.siteA1],
       )
     const place = async (kind: string, code: string, partyId: string | null = null) => {
       const id = newId()
@@ -267,6 +267,36 @@ describe('what is missing for an order, from the database', () => {
       await raw(`UPDATE "SubcontractOrder" SET status = 'CLOSED', "closedAt" = now() WHERE id = $1`, [orderId])
       expect(await lining()).toEqual(sent)
       await raw(`UPDATE "SubcontractOrder" SET status = 'AT_WORKSHOP', "closedAt" = NULL WHERE id = $1`, [orderId])
+
+      // A newer job for another work, the same lot at the same workshop. Each has its own there, and only what is still out.
+      const [job, kit, otherWork] = [newId(), newId(), newId()]
+      await raw(`INSERT INTO "SubcontractOrder" SELECT (jsonb_populate_record(NULL::"SubcontractOrder", to_jsonb(o) || jsonb_build_object('id', $2::text, 'number', 'T-JOB-2', 'workOrderId', $3::text))).* FROM "SubcontractOrder" o WHERE o.id = $1`, [orderId, job, otherWork])
+      await raw(`INSERT INTO "SubcontractKitLine" SELECT (jsonb_populate_record(NULL::"SubcontractKitLine", to_jsonb(k) || jsonb_build_object('id', $2::text, 'subcontractOrderId', $3::text, 'quantity', '10', 'baseQuantity', '10', 'sentAt', now() + interval '1 hour'))).* FROM "SubcontractKitLine" k WHERE k.id = $1`, [kitLineId, kit, job])
+      await putAt(locationId, lot!.id, '10', lot!.at)
+      expect((await lining()).given).toBe(sent.given)
+      // It used its 10 and booked them, and it is closed: what lies there is the older job's.
+      const booked = (line: string, order: string, work: string, used: string, lost = '0') =>
+        raw(`INSERT INTO "SubcontractConsumption" (id, "tenantId", "siteId", "workOrderId", "partyId", "subcontractOrderId", "kitLineId", seq, kind, "usedQuantity", "scrappedQuantity", "reportedAt") SELECT $2, k."tenantId", k."siteId", $4, k."partyId", $3, k.id, 1, 'DECLARED', $5, $6, now() FROM "SubcontractKitLine" k WHERE k.id = $1`, [line, newId(), order, work, used, lost])
+      await booked(kit, job, otherWork, '9', '1')
+      await putAt(null, lot!.id, '10', locationId)
+      await raw(`UPDATE "SubcontractOrder" SET status = 'CLOSED', "closedAt" = now() WHERE id = $1`, [job])
+      expect((await lining()).given).toBe(sent.given)
+      expect((await lining()).missing).toBe(sent.missing)
+      // The other way round: the newer job is this work's and all of it is booked; what an older one of another work left there is not this work's.
+      const seen = async () => n((await lining()).given)
+      await raw(`UPDATE "SubcontractOrder" SET "workOrderId" = CASE id WHEN $1 THEN $3::uuid ELSE $4::uuid END WHERE id IN ($1, $2)`, [job, orderId, workOrder, otherWork])
+      expect(await seen()).toBe(n(before.given))
+      await raw(`UPDATE "SubcontractOrder" SET "workOrderId" = CASE id WHEN $1 THEN $3::uuid ELSE $4::uuid END WHERE id IN ($1, $2)`, [job, orderId, otherWork, workOrder])
+      expect(await seen()).toBe(n(sent.given))
+      // What came back into the house is out no more, booked or not.
+      const back = newId()
+      await putAt(lot!.at, lot!.id, '2', locationId, back)
+      const [receipt] = await admin<{ id: string }>(`SELECT id FROM "SubcontractReceipt" WHERE "subcontractOrderId" = $1 LIMIT 1`, [orderId])
+      if (receipt) await raw(`UPDATE "SubcontractReceipt" SET "returnMoveIds" = "returnMoveIds" || $2::uuid WHERE id = $1`, [receipt.id, back])
+      else await raw(`INSERT INTO "SubcontractReceipt" (id, "tenantId", "siteId", "workOrderId", "subcontractOrderId", seq, "receivedAt", "returnMoveIds") SELECT $2, o."tenantId", o."siteId", o."workOrderId", o.id, 1, now(), ARRAY[$3]::uuid[] FROM "SubcontractOrder" o WHERE o.id = $1`, [orderId, newId(), back])
+      // Ten more lie there of nobody's kit: the older job still has 10.6 out, not 12.6.
+      await putAt(locationId, lot!.id, '10', lot!.at)
+      expect(await seen()).toBe(n(before.given) + n('10.6'))
     })
 
     it('what the brand sends itself and has not sent yet is named, so nothing is "enough"', async () => {
