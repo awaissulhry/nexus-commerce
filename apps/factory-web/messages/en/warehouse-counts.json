@@ -398,7 +398,7 @@
     "required": "Second person needed",
     "requiredYes": "Yes: over the limit, or a value is unknown",
     "requiredNo": "No: under the limit",
-    "reversal": "A posted difference is reversed move by move in Movements.",
+    "reversal": "A written difference goes back in Stock › History: the whole count, with a second yes when it needed one.",
     "lines": "Lines counted",
     "differing": "Lines that differ",
     "value": "Value of the differences",
@@ -481,7 +481,7 @@
       "move": "Move"
     },
     "total": "Total value of the differences:",
-    "reversal": "Reverse each move in Movements: an applied count is not undone as a whole.",
+    "reversal": "To take it back: Stock › History takes back the whole count. When a second person said yes to it, a second person says yes to that too.",
     "lockReason": "Why it goes into the soft-locked month",
     "lockReasonHint": "The count's day is in a month the books have soft-locked. Finance reads this reason with the moves."
   },
