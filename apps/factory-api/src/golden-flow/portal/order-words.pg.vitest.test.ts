@@ -193,7 +193,9 @@ describe('the words of an order, over every office read', { timeout: 900_000 }, 
     await of('quoteId', `SELECT v."quoteId"::text AS id FROM "SalesOrder" o JOIN "QuoteVersion" v ON v.id = o."quoteVersionId" WHERE o.id = ANY($1::uuid[]) LIMIT 2`)
     // What the reads of the stock, the deliveries and the buying are asked about (OWN_QUESTIONS).
     const one = async (name: string, sql: string, values: unknown[]) => (await admin<{ id: string }>(w, sql, values)).forEach((row) => keep(name, row.id))
-    await one('purchaseOrderId', `SELECT id::text AS id FROM "PurchaseOrder" WHERE "companyId" = $1 AND status = 'CONFIRMED' ORDER BY id LIMIT 1`, [w.id('company:A')])
+    const { coming } = await ok(owner, 'GET', '/inventory/deliveries')
+    expect(coming.length, 'the seeds hold a delivery still to come').toBeGreaterThan(0)
+    known.set('purchaseOrderId', new Set([coming[0].purchaseOrderId]))
     await one('supplierId', `SELECT "partyId"::text AS id FROM "PurchaseOrder" WHERE "companyId" = $1 ORDER BY id LIMIT 1`, [w.id('company:A')])
     await one('itemId', `SELECT m."itemId"::text AS id FROM "StockMove" m WHERE m."siteId" = $1 ORDER BY m.id LIMIT 1`, [w.id('site:A1')])
     await one('locationId', `SELECT m."toLocationId"::text AS id FROM "StockMove" m WHERE m."siteId" = $1 AND m."toLocationId" IS NOT NULL ORDER BY m.id LIMIT 1`, [w.id('site:A1')])
