@@ -643,12 +643,14 @@
   border-width: 2px;
 }
 
-.fw-fchat .fw-fchat-in {
-  min-block-size: 52px;
-  padding-block: 13px;
+/* One line of big words, in the middle beside the round buttons (56 with the box's own edge). */
+.fw-fchat .fw-rt-composer .fw-rt-cx-row .fw-rt-cx-box textarea.fw-fchat-in {
+  min-block-size: 50px;
+  max-block-size: calc(8 * 26px + 24px);
+  padding-block: 12px;
   line-height: 26px;
   font-size: 18px;
-  padding-inline: 18px 8px;
+  padding-inline: 8px;
 }
 
 /* owr-s5-20 step 4 (look S5-3 (3); P chat.js chatComposer `<input class="cd-in">`: ONE line): "Write a message" stays on one line in the

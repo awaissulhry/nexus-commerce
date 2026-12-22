@@ -130,6 +130,8 @@ describe('step 4 — the composer: "Write a message" on ONE line at 390; four co
   it('"Write a message" never wraps (one line, cut with …); the phone\'s chat page keeps 8 px round it so the box is not narrowed', () => {
     expect(css).toContain('.fw-fchat .fw-fchat-in::placeholder {\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;')
     expect(css).toContain('  .fw-floor-phone > .nds-floor-frame-main:has(.fw-fchat) {\n    padding: 8px;')
+    // Big words in the middle of the row: by a rule that wins over the office's box.
+    expect(css).toMatch(/\.fw-fchat \.fw-rt-composer \.fw-rt-cx-row \.fw-rt-cx-box textarea\.fw-fchat-in \{[^}]*line-height: 26px;\s+font-size: 18px;/)
     expect(drawComposer({})).toContain('placeholder="Write…"') // session 5 N24 (picture floor-bridge): the short words
     expect(drawComposer({})).toContain('aria-label="Write a message"')
   })
