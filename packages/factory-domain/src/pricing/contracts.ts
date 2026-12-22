@@ -325,7 +325,7 @@ export const lineAnswer = output({ line: priceLineView })
 
 /** PUT /pricing/prices/lines/:lineId — our price typed on an ORDER line (an amendment; HAND). `version` = the line's `factory.version`. */
 export const lineParams = input({ lineId: id() })
-export const officeLinePriceBody = input({ orderId: id(), price: money.price(z.string()), version: z.number().int() })
+export const officeLinePriceBody = input({ orderId: id(), price: money.price(z.string()), version: z.number().int(), /** Why a price of 0 is free: wanted with it, kept with the amounts. */ freeReason: notMoney(z.string().trim().min(3).max(300)).optional() })
 export type OfficeLinePriceBody = z.output<typeof officeLinePriceBody>
 /** POST /pricing/prices/lines/:lineId/back — "Back to the agreed price" (the live agreed price; AGREED). `version` = `factory.version`. */
 export const backBody = input({ orderId: id(), version: z.number().int() })
