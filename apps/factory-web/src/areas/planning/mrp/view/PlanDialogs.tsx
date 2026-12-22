@@ -355,12 +355,12 @@ function SendDrafts({ draft, model, actions }: { draft: DraftDialog; model: Plan
           <ul className="fw-by-checks">
             {send.outcomes.map((outcome) => (
               <li key={outcome.id} className="fw-by-check">
-                {outcome.outcome === 'SENT' ? <CheckCircle2 size={16} className="fw-by-ico is-ok" aria-hidden /> : <XCircle size={16} className="fw-by-ico is-blocked" aria-hidden />}
+                {outcome.outcome === 'SENT' ? <CheckCircle2 size={16} className="fw-by-ico is-ok" aria-hidden /> : outcome.outcome === 'WAITING' ? <CalendarClock size={16} className="fw-by-ico is-warning" aria-hidden /> : <XCircle size={16} className="fw-by-ico is-blocked" aria-hidden />}
                 <span className="fw-by-check-body">
                   <Link className="fw-by-link" href={`${model.prefix}/purchasing/orders/${outcome.id}`}>
                     {outcome.number ?? numberOf(outcome.id)}
                   </Link>
-                  <span className="fw-by-hint">{outcome.outcome === 'SENT' ? w('send.sentOne') : w(`send.refused.${outcome.refused?.code === 'conflict' ? 'conflict' : outcome.refused?.code === 'forbidden' ? 'forbidden' : 'other'}`)}</span>
+                  <span className="fw-by-hint">{outcome.outcome === 'SENT' ? w('send.sentOne') : outcome.outcome === 'WAITING' ? w('send.waitsOne') : w(`send.refused.${outcome.refused?.code === 'conflict' ? 'conflict' : outcome.refused?.code === 'forbidden' ? 'forbidden' : 'other'}`)}</span>
                 </span>
               </li>
             ))}

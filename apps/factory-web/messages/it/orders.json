@@ -748,6 +748,7 @@
     "DRAFT": "Bozza",
     "RELEASED": "Rilasciato",
     "IN_PROGRESS": "In lavorazione",
+    "ON_HOLD": "In sospeso",
     "COMPLETED": "Completato",
     "CLOSED": "Chiuso",
     "CANCELLED": "Annullato"

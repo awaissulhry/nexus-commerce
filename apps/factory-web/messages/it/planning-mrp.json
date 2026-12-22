@@ -134,6 +134,7 @@
     "doneTitle": "Ordini d’acquisto inviati",
     "doneBody": "{sent} di {count} inviati; ogni fornitore riceve la sua mail e il suo link per confermare.",
     "sentOne": "Inviato: in attesa della conferma del fornitore",
+    "waitsOne": "Non ancora inviato: prima serve un sì",
     "refused": {
       "conflict": "Non inviato: è cambiato nel frattempo (aprilo e invialo dalla sua pagina)",
       "forbidden": "Non inviato: il tuo ruolo non può inviarlo",
