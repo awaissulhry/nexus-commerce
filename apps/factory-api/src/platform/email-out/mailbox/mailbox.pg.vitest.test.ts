@@ -397,3 +397,53 @@ describe('a new company, and the end', () => {
     hides(await everythingKept(), NEW_KEY)
   })
 })
+
+describe('what was made while no mail could go', () => {
+  it('is listed for who may send it, sent only by a press with a new link, and never once it ended', async () => {
+    // A new factory: no mail at all.
+    const c = await addTenant(h, 'box-c')
+    await rows(`UPDATE "EmailIdentity" SET status = 'DISABLED', "isDefault" = false WHERE "tenantId" = $1`, [c.id])
+    const person = async (name: string, role: string) => {
+      const user = await addUser(h, c, { email: `${name}@box-c.example.com`, role })
+      const browser = new Browser(h.app)
+      await browser.signIn('box-c', user.email, user.password)
+      return { browser, code: await enrolTotp(h, browser) }
+    }
+    const boss = await person('carla.owner', 'owner')
+    const seller = await person('sven.sales', 'sales')
+    const says = async (browser: Browser) => (await browser.get('/shell/notices')).body.mail
+    expect(await says(boss.browser)).toEqual({ ready: false, from: null, ownMailbox: false, because: 'NOT_CONNECTED', canConnect: true })
+    expect(await says(seller.browser)).toMatchObject({ ready: false, canConnect: false })
+
+    await stepUp(h, boss.browser, boss.code)
+    const invite = async (name: string) => (await boss.browser.post('/auth/invitations', { email: `${name}@example.com`, displayName: name })).body as Json
+    const first = await invite('vera')
+    const second = await invite('lars')
+    expect([first.delivery, second.delivery]).toEqual(['link', 'link'])
+    await rows(`UPDATE "Invitation" SET "expiresAt" = now() - interval '1 minute' WHERE id = $1`, [second.invitation.id])
+    const listed = (await boss.browser.get('/integrations/mailbox/waited')).body as Json
+    expect(listed).toMatchObject({ people: [{ invitationId: first.invitation.id, kind: 'OFFICE', name: 'vera', email: 'vera@example.com', party: null }], ended: 1, papers: [] })
+    expect(JSON.stringify(listed)).not.toContain('#token')
+    expect((await seller.browser.get('/integrations/mailbox/waited')).status).toBe(403)
+    // No mail: it cannot be sent again, and its link by hand still opens.
+    const again = (id: string) => boss.browser.post(`/auth/invitations/${id}/again`, {})
+    expect((await again(first.invitation.id)).status).toBe(409)
+    const opens = async (link: string) => (await new Browser(h.app).post('/auth/invitations/preview', { token: decodeURIComponent(link.split('#token=')[1]!) })).status
+    expect(await opens(first.link)).toBe(200)
+
+    server.reset()
+    expect((await connect(boss.browser, { address: 'hello@seed-c.example' })).body.problem).toBeNull()
+    expect(server.taken).toHaveLength(1) // the test mail only: nothing that waited goes by itself
+    expect(await says(seller.browser)).toEqual({ ready: true, from: 'hello@seed-c.example', ownMailbox: true, because: null, canConnect: false })
+    const sent = await again(first.invitation.id)
+    expect([sent.status, sent.body.delivery]).toEqual([200, 'sent'])
+    expect(JSON.stringify(sent.body)).not.toContain('token')
+    expect(server.taken[1]!.to).toEqual(['vera@example.com'])
+    expect(await opens(first.link)).toBe(404) // the link given by hand stops
+    const mailed = /https?:\/\/\S+#token=\S+/.exec(textOf(server.taken[1]!.raw))![0]
+    expect(await opens(mailed)).toBe(200)
+    expect((await boss.browser.get('/integrations/mailbox/waited')).body.people).toEqual([])
+    expect((await again(first.invitation.id)).status).toBe(409) // stopped: only the newest one is open
+    expect((await seller.browser.post(`/auth/invitations/${sent.body.invitation.id}/again`, {})).status).toBe(403)
+  })
+})
