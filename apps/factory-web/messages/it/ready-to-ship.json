@@ -93,7 +93,7 @@
     "boxes_one": "{count} scatola",
     "boxes_other": "{count} scatole",
     "paperAt": "documento ed etichetta del {day}",
-    "noPaper": "manca il documento",
+    "noPaper": "manca un documento",
     "waitsDriver": "aspetta l'autista",
     "makePaper": "Fai il documento…",
     "openIt": "Apri la spedizione",

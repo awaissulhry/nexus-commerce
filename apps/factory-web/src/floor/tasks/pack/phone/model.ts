@@ -2,6 +2,7 @@ import type { QueueItem } from '../../../queue/model'
 import type { TaskProblem } from '../../shared/task-api'
 import type { Bench, BenchPackaging } from '../carton/api'
 import { basketNameOf } from '../../../basket/model'
+import { basketRefOf } from '../../../../lib/production/basket-name'
 import type { Box, Boxes, BoxPage, BoxRow, JobStatus, Package, PackageLine, PackagePiece, Person, TypedSize } from './api'
 
 /**
@@ -42,7 +43,8 @@ export const keptScans = (items: readonly QueueItem[], shipmentId: string): Queu
 export const refusedScans = (items: readonly QueueItem[], shipmentId: string): QueueItem[] => items.filter((item) => item.kind === CARTON_SCAN && item.payload.shipmentId === shipmentId && item.state === 'refused')
 
 const upper = (code: unknown): string => String(code ?? '').trim().toUpperCase()
-const names = (code: string): readonly string[] => [upper(code), upper(basketNameOf(code))]
+/** What a person may type for a basket: its card's code, its name ("B-0001J2"), its number alone. */
+const names = (code: string): readonly string[] => [upper(code), upper(basketNameOf(code)), upper(basketRefOf(code))]
 
 export function pieceRows(box: Pick<Box, 'contents' | 'baskets' | 'noCard'>, kept: readonly QueueItem[] = [], grid: Bench['grid'] = []): PieceRow[] {
   const codes = kept.map((item) => upper(item.payload.code))

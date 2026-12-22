@@ -123,5 +123,27 @@
       "piece": "Wrong piece",
       "stays": "It stays here"
     }
+  },
+  "customs": {
+    "make": "Make the customs invoice",
+    "ask": "Ask for the customs invoice",
+    "asked": "{name} makes the customs invoice",
+    "askedNow": "{name} was asked for the customs invoice.",
+    "askedNobody": "Nobody makes customs papers yet: the task waits on the shipment",
+    "open": "Customs invoice",
+    "postal": "Customs form for the post (CN 22, CN 23)",
+    "notMade": "The customs invoice is not made.",
+    "after": "It crosses a border: ask for its customs invoice on the shipment.",
+    "why": {
+      "NO_EORI": "The company has no EORI number yet: give it in Carriers & shipping.",
+      "CUSTOMS_DATA": "A product has no customs code or no country of origin: fill it in on the product.",
+      "NO_PRICE": "One of these pieces has no price in its order.",
+      "LETTERHEAD": "The company’s own data is not complete: fill it in under Documents.",
+      "NOT_WEIGHED": "Give the weight first.",
+      "NOT_PACKED": "The form is for one parcel: these pieces go in several.",
+      "CN22_LIMIT": "This parcel needs a CN 23.",
+      "NOT_EXPORT": "These pieces cross no customs border.",
+      "NO_DESTINATION": "The address has no country."
+    }
   }
 }

@@ -199,8 +199,7 @@
       "title": "Nothing at risk",
       "body": "No open shipment is late, held or near its cut-off."
     },
-    "carrierNone": {
-    },
+    "carrierNone": {},
     "todayNone": {
       "body": "No open shipment is due today or before at this site."
     },
@@ -502,7 +501,7 @@
     "manualNamed": "{carrier}, booked by hand",
     "trackingNumber": "Tracking number",
     "noTracking": "Not typed yet",
-    "ddt": "DDT",
+    "ddt": "Delivery note",
     "ddtNotYet": "Not issued yet",
     "ddtNotNeeded": "Not needed",
     "labels": "Carrier labels",
@@ -512,8 +511,8 @@
     "explain": {
       "CARRIER": "Labels are bought for each parcel through the connected aggregator; the carrier's tracking follows by itself.",
       "MANUAL_CARRIER": "Booked by phone or on the carrier's site: no label is bought here; type its tracking number and the statuses it reaches.",
-      "OWN_VAN": "Our van takes it: no label, no carrier; the DDT names us as carrier; type the statuses as the driver reports them.",
-      "CUSTOMER_COLLECTS": "The customer collects at our site (ex works): no label and no carrier; the DDT is signed when they collect."
+      "OWN_VAN": "Our van takes it: no label, no carrier; the delivery note names us as carrier; type the statuses as the driver reports them.",
+      "CUSTOMER_COLLECTS": "The customer collects at our site (ex works): no label and no carrier; the delivery note is signed when they collect."
     },
     "arrange": "Our van or a carrier by hand…",
     "change": "Change how it travels…",
@@ -526,11 +525,11 @@
     "typedAt": "typed {when}",
     "arrangeTitle": "How {number} travels",
     "arrangeGo": "Save",
-    "ownVanHint": "No carrier, no label: the DDT names us.",
+    "ownVanHint": "No carrier, no label: the delivery note names us.",
     "manualHint": "A carrier booked outside: its name and, when known, its tracking number.",
     "carrierName": "Carrier",
     "trackingHint": "Optional; it can be typed later.",
-    "arrangeNote": "Held once a label is bought or the DDT is issued (it names the carrier).",
+    "arrangeNote": "Held once a label is bought or the delivery note is issued (it names the carrier).",
     "trackingTitle": "Tracking number of {carrier}",
     "trackingClearHint": "Leave it empty to clear it.",
     "saveTracking": "Save",
@@ -571,7 +570,7 @@
     "refusal": {
       "LEFT": "The goods have left.",
       "LABELLED": "A carrier label is bought: void the labels first.",
-      "DECLARED": "The DDT is issued and names the carrier: annul it first.",
+      "DECLARED": "The delivery note is issued and names the carrier: annul it first.",
       "NOT_A_CARRIER": "Only a carrier shipment takes a typed tracking number.",
       "CANCELLED": "The shipment is cancelled.",
       "NOT_LEFT": "The goods have not left yet.",
@@ -694,7 +693,7 @@
     "part": {
       "LABELS": "Carrier labels",
       "PACKING_LIST": "Packing list",
-      "DDT": "DDT",
+      "DDT": "Delivery note",
       "COMMERCIAL_INVOICE": "Commercial invoice",
       "PROFORMA": "Proforma"
     },
@@ -713,14 +712,14 @@
     "missing": {
       "LABELS": "A parcel has no label yet (or a label only on the label printer).",
       "PACKING_LIST": "No packing list matches the cartons yet: making the pack makes it.",
-      "DDT": "The DDT is not issued yet, or its file is missing.",
+      "DDT": "The delivery note is not issued yet, or its file is missing.",
       "COMMERCIAL_INVOICE": "No commercial invoice made yet.",
       "PROFORMA": "No proforma made yet."
     },
     "none": {
       "LABELS": "No carrier label: our van, the customer collects or a carrier booked by hand.",
       "PACKING_LIST": "No packing list.",
-      "DDT": "No DDT for this shipment.",
+      "DDT": "No delivery note for this shipment.",
       "COMMERCIAL_INVOICE": "Not needed for this shipment.",
       "PROFORMA": "None made."
     },
@@ -985,9 +984,9 @@
     }
   },
   "elsewhere": {
-    "tag": "Made elsewhere · DDT {ddt}",
+    "tag": "Made elsewhere · Delivery note {ddt}",
     "tagInvoice": "Made elsewhere · immediate invoice",
-    "noNexusDdt": "Recorded as made elsewhere: it left with paper DDT n. {ddt} of {date}; Nexus issues no DDT of it.",
-    "noNexusDdtInvoice": "Recorded as made elsewhere: an immediate invoice travelled with the goods; Nexus issues no DDT of it."
+    "noNexusDdt": "Recorded as made elsewhere: it left with the paper delivery note {ddt} of {date}. The app makes none for it.",
+    "noNexusDdtInvoice": "Recorded as made elsewhere: an immediate invoice travelled with the goods. The app makes no delivery note for it."
   }
 }

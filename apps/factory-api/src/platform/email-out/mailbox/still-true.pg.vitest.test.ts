@@ -100,6 +100,24 @@ describe('a mail that waited', () => {
     expect(server.taken.map((mail) => mail.to)).toEqual([[CONTACT]])
   })
 
+  it('stays as it was through a new password for the same mailbox, and so does the limit; then it goes', async () => {
+    const id = await waits(await order(), CONTACT)
+    const before = await mailOf(id)
+    const mailbox = async () => (await rows(`SELECT "credentialsSecretId", settings FROM "IntegrationAccount" WHERE "tenantId" = $1 AND provider = 'MAILBOX'`, [key('tenant')]))[0]!
+    const old = await mailbox()
+    server.reset({ password: 'ponmlkjihgfedcba' })
+    const changed = await owner.post('/integrations/mailbox/connect', { service: 'GMAIL', address: ADDRESS, password: 'ponm lkji hgfe dcba' })
+    expect(changed.body, JSON.stringify(changed.body)).toMatchObject({ problem: null, gone: 0, state: { status: 'RESTS', queue: { waiting: { count: 1, for: 'DAILY_LIMIT' } } } })
+    const now = await mailbox()
+    expect(now.credentialsSecretId).not.toBe(old.credentialsSecretId)
+    expect(await rows(`SELECT id FROM "SecretValue" WHERE id = $1`, [old.credentialsSecretId])).toEqual([])
+    expect(now.settings.dailyLimit).toBe(old.settings.dailyLimit)
+    expect(await mailOf(id)).toMatchObject({ status: 'QUEUED', waitingFor: 'DAILY_LIMIT', waitingSince: before.waitingSince })
+    server.reset()
+    expect((await owner.post('/integrations/mailbox/connect', { service: 'GMAIL', address: ADDRESS, password: 'abcdefghijklmnop' })).body.problem).toBeNull() // the password of the other tests
+    expect(await dayOpens(id)).toMatchObject({ status: 'SENT' })
+  })
+
   it('asks for no money that was paid meanwhile, and not on "Send again" either', async () => {
     const [reminder] = await rows(`SELECT id, "partyId", "companyId" FROM "PaymentReminder" WHERE "tenantId" = $1`, [key('tenant')])
     const id = await waits({ type: 'PaymentReminder', id: reminder!.id }, CONTACT)

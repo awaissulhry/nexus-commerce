@@ -285,7 +285,7 @@ function Container({ open, onClose, companyId, orderId, onStarted, onChanged }: 
           onStart: () => void start(),
           onLeaveNoTeam: setLeaveNoTeam,
           onPlace: (salesOrderLineId, kind) => setPlacing({ salesOrderLineId, kind }),
-          labelAct: (styleId) => <StandardLabelAct key={styleId} styleId={styleId} onMade={load} />,
+          labelAct: (styleId) => <StandardLabelAct key={styleId} styleId={styleId} orderId={orderId} onMade={load} />,
         }}
       />
       {placing ? (

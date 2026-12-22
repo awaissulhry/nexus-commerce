@@ -247,6 +247,12 @@ describe('from SDI: picked up, mapped to the order, matched when the goods arriv
     let { invoice } = await ok('approver', 'GET', url(invoiceId))
     expect(invoice.matchStatus).toBe('MATCHED')
     expect(invoice.matches[0]).toMatchObject({ verdict: 'WITHIN', receivedQuantity: '24', withinTolerance: true, differenceAmount: 0, words: { en: 'Matched' } })
+    expect(invoice.matches[0].notGood).toEqual([])
+    // What came with it and is not good stands beside what arrived, until it is settled; the match and the money stay as they are.
+    const [line] = receipt.receipt.lines as Json[]
+    await admin(`INSERT INTO "ReceiptDiscrepancy" (id, "tenantId", "siteId", "receiptId", "receiptLineId", seq, "supplierId", kind, quantity, uom, "updatedAt") SELECT gen_random_uuid(), "tenantId", "siteId", id, $2, 1, "supplierId", 'DAMAGED', 3, 'PCS', now() FROM "GoodsReceipt" WHERE id = $1`, [receipt.receipt.id, line!.id])
+    ;({ invoice } = await ok('approver', 'GET', url(invoiceId)))
+    expect(invoice.matches[0]).toMatchObject({ verdict: 'WITHIN', differenceAmount: 0, notGood: [{ receiptNumber: receipt.receipt.number, kind: 'DAMAGED', quantity: '3.0000', uom: 'PCS' }] })
     expect(invoice.approval.ready).toBe(true)
     expect((await ok('clerk', 'GET', `/payables/invoices/counts?companyId=${A.company}`)).toApprove).toBe(1)
     ;({ invoice } = await ok('approver', 'POST', url(invoiceId, '/approve'), { version: invoice.version, note: 'Protectors received in full.' }))

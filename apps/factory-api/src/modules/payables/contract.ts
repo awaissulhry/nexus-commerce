@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { NOT_GOOD } from './not-good'
 import { periodLockOverride } from '@nexus/factory-domain/accounting/contracts'
 import { amountMinor, businessDate, defineContract, id, input, instant, output, quantity, unitPrice } from '@nexus/factory-domain/core/contracts'
 import { money, notMoney } from '@nexus/factory-domain/money/marked'
@@ -88,6 +89,8 @@ const matchView = output({
   order: output({ kind: z.enum(['PURCHASE_ORDER', 'SUBCONTRACT_ORDER']), id: id(), number: z.string(), lineSeq: z.number().int().nullable(), item: output({ code: z.string(), name: z.string() }).nullable() }).nullable(),
   /** The receipt line the match names (the latest POSTED one of the order line). */
   receipt: output({ receiptLineId: id(), receiptId: id(), number: z.string(), supplierDdtNumber: z.string().nullable(), supplierDdtDate: businessDate().nullable() }).nullable(),
+  /** What of the arrived goods is not good and not settled yet: a person decides what is paid. */
+  notGood: z.array(output({ receiptNumber: z.string(), kind: z.enum(NOT_GOOD), quantity: z.string().nullable(), uom: z.string().nullable() })),
   /** The order line's unit (pieces for subcontract work): every quantity here is in it. */
   unit: z.string(),
   orderedQuantity: z.string().nullable(),

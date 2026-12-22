@@ -5,11 +5,10 @@ import { cartonRefusal, cellsOfPiece, openCarton, takeInto, type CartonParcel } 
 import { MAX_PARCELS, nextParcelSeq } from '@nexus/factory-domain/shipping/shipments'
 import { command } from '../../../core/command'
 import { holdOnPacking } from '../../quality/holds/checks'
-import { codeOf, nameRefOf } from '../../production/baskets/read'
 import { floorUnreleasedReason, lockCells, tenantOf, type PackCallers } from '../cells'
 import { readShipment } from '../store'
 import { basketIntoCarton, changeBasketOfLabel, planBasket } from '../cartons/baskets'
-import { actorIdOf, benchShipment, changeContents, moveGarment, pieceOf, refused, refuseIfHeld } from '../cartons/garments'
+import { actorIdOf, benchShipment, changeContents, codesOf, moveGarment, pieceNamed, refused, refuseIfHeld } from '../cartons/garments'
 import { benchView, cartonLinesOf, cartonParcelsOf, draftLabelsDue, pdfPrintedBoxes, readBench, renumberCartons } from '../cartons/store'
 
 /**
@@ -43,8 +42,7 @@ export async function scanIntoCarton(callers: PackCallers, shipmentId: string, b
   // key with its time, and is the same scan.
   const { occurredAt, ...asked } = body
   const { shipment } = await benchShipment(caller, shipmentId)
-  // A basket's name typed from its card ("B-0001J2") is the card.
-  const code = nameRefOf(body.code) ? await codeOf(caller, body.code.trim(), shipment.siteId) : body.code
+  const codes = await codesOf(caller, body.code, shipment.siteId)
   const floorReason = await floorUnreleasedReason(callers, shipment.id)
   const pdfPrinted = await pdfPrintedBoxes(callers, shipment.id)
   const { result } = await command(
@@ -59,7 +57,7 @@ export async function scanIntoCarton(callers: PackCallers, shipmentId: string, b
       const parcels = cartonParcelsOf(bench)
       const seqOf = (parcelId: string) => parcels.find((parcel) => parcel.id === parcelId)?.seq ?? null
 
-      const piece = await pieceOf(tools.tx, code, body.cellId ?? null, bench.lines)
+      const piece = await pieceNamed(tools.tx, codes, body.cellId ?? null, bench.lines)
       if (!piece) refused({ code: 'UNKNOWN_CODE', message: `Code ${body.code.trim()} is not a garment label of this factory: no serial, SKU, barcode or batch has it.` })
       // The barcode of a hang tag names the product, not this garment: on the floor, where the camera is always on, it would count one garment
       // twice (its tag, then the card of its basket). The office's table counts by it, one press for one garment.

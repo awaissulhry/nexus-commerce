@@ -432,6 +432,7 @@
     "certificateOk": "Certificate {number} covers this unit.",
     "certificateNo_one": "The certificate does not cover it ({count} reason; points: {points}).",
     "certificateNo_other": "The certificate does not cover it ({count} reasons; points: {points}).",
+    "certificateLook": "Not known yet: the sizes have the usual body measures for men, and nobody has looked at them. Look at them first, in the size list.",
     "outsideMeans": "Outside: the quote line shows an error and “Make order” is held until a pattern maker reviews it.",
     "outsideQuote": "Outside the certified range: the quote line will show an error and the order is held."
   },

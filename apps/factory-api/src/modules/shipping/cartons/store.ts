@@ -151,13 +151,13 @@ export const labelsDue = (bench: Bench, asked: { readonly status: string; readon
   bench.parcels.filter((parcel) => labelPrints(bench, parcel, asked) && !labelCurrent(numberedOf(parcel), bench.parcels.length))
 
 /**
- * Inside a command that changes something the label of a box WITHOUT a number shows (its contents, its place, the count, the ship-to,
- * …): a label printed of it in the DRAFT is due again. `parcelIds`: only these boxes (none given: all of the shipment). A numbered box
- * is not touched: its own rules say when it is due.
+ * Inside a command that changes something the label of a box WITHOUT a number shows (its contents, its place, the count): a label
+ * printed of it in the DRAFT is due again. `parcelIds`: only these boxes (none given: all of the shipment). A numbered box is not
+ * touched: its own rules say when it is due. What moves outside the box (the ship-to, the sender, the customer's label) makes the
+ * labels of closed boxes due too: ../mark-values/store.ts movedLabelsDue.
  */
-export async function draftLabelsDue(tx: CommandTx, where: { readonly shipmentId: string; readonly parcelIds?: readonly (string | null)[] } | { readonly drafts: Prisma.ShipmentWhereInput }): Promise<void> {
-  const boxes: Prisma.ParcelWhereInput =
-    'drafts' in where ? { shipment: { ...where.drafts, status: 'DRAFT' } } : { shipmentId: where.shipmentId, ...(where.parcelIds ? { id: { in: where.parcelIds.filter((id) => id !== null) } } : {}) }
+export async function draftLabelsDue(tx: CommandTx, where: { readonly shipmentId: string; readonly parcelIds?: readonly (string | null)[] }): Promise<void> {
+  const boxes: Prisma.ParcelWhereInput = { shipmentId: where.shipmentId, ...(where.parcelIds ? { id: { in: where.parcelIds.filter((id) => id !== null) } } : {}) }
   await tx.parcel.updateMany({ where: { ...boxes, cartonNumber: null, marksPrintedAt: { not: null } }, data: { marksPrintedAt: null, version: { increment: 1 } } })
 }
 

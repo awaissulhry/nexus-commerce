@@ -2,6 +2,7 @@ import type { Prisma } from '@nexus/factory-db'
 import { events as emailEvents } from '@nexus/factory-domain/email/events'
 import { eventFor } from '@nexus/factory-domain/events/define'
 import type { KeptWhy } from '@nexus/factory-domain/privacy/retention/erasure'
+import { removeContent } from '../../../files/gone'
 import { ownHold, PERSONAL_COLUMNS } from './own'
 import { kept, ROWS, section, type ApplyTools, type PersonFacts, type PersonSource, type PlannedRecord, type Reader } from './type'
 
@@ -248,7 +249,7 @@ export const history: PersonSource = {
 
 // ---- B-W2b-GF1 (F54): the files attached to what the person sent and wrote -----------------------------------------------
 
-const FILE_COLUMNS = { id: true, companyId: true, recordType: true, originalName: true, sizeBytes: true, sha256: true, status: true, kind: true, legalHold: true, retainUntil: true, storeAccountId: true, storageKey: true, thumbnailKey: true } as const satisfies Prisma.StoredFileSelect
+const FILE_COLUMNS = { id: true, companyId: true, recordType: true, originalName: true, sizeBytes: true, sha256: true, status: true, kind: true, legalHold: true, retainUntil: true } as const satisfies Prisma.StoredFileSelect
 type AttachmentFile = Prisma.StoredFileGetPayload<{ select: typeof FILE_COLUMNS }>
 
 /** The file ids a mail's attachments name once it was sorted (InboundEmail.attachments: `{kept: true, fileId}`). */
@@ -315,10 +316,8 @@ export const attachments: PersonSource = {
           await tx.storedFile.updateMany({ where: { id: file.id, status: { not: 'DELETED' } }, data: { status: 'DELETED', deletedAt: at } })
         },
         async after(store, caller, at) {
-          // After the commit, best effort: the row is DELETED, an object left behind is invisible and swept again later.
-          for (const key of [file.storageKey, file.thumbnailKey].filter((value): value is string => value !== null)) {
-            await store.storage.remove(caller, file.storeAccountId, { key, legalHold: false, retainUntil: file.retainUntil }, at).catch(() => undefined)
-          }
+          // After the commit: the file and every copy of it leave the store; what the store does not do now, the nightly sweep does.
+          await removeContent(store, caller, [file.id], at)
         },
       }
     })

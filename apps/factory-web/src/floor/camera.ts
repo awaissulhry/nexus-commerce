@@ -16,3 +16,6 @@ export const zxingCamera: CameraScanner = {
     return () => controls.stop()
   },
 }
+
+/** Reads the reader's own code while there is a network, so a camera opened later, where there is none, reads labels too. */
+export const readyCamera = (): Promise<boolean> => import('@zxing/browser').then(() => true, () => false)

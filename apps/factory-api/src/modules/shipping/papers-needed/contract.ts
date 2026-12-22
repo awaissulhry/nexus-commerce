@@ -43,8 +43,10 @@ export const askContract = defineContract({
     /** The product, for a paper of the law. */
     styleId: id().optional(),
     shipmentId: id().optional(),
+    /** The pieces of it that left our warehouse on their own, for their own customs papers. */
+    partId: id().optional(),
     /** Before there is a shipment: the order the window packs. */
     salesOrderId: id().optional(),
-  }).refine((body) => (body.shipmentId === undefined) !== (body.salesOrderId === undefined), 'Name the shipment, or the order that is packed.'),
+  }).refine((body) => (body.shipmentId === undefined) !== (body.salesOrderId === undefined), 'Name the shipment, or the order that is packed.').refine((body) => body.partId === undefined || body.shipmentId !== undefined, 'Name the shipment of these pieces.'),
   response: { 200: output({ taskId: id(), name: z.string().nullable() }), 201: output({ taskId: id(), name: z.string().nullable() }) },
 })

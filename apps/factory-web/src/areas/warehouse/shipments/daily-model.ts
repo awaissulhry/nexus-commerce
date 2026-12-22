@@ -228,8 +228,9 @@ export function evidenceEnough(papers: readonly EvidencePaper[]): boolean {
 }
 
 /** Why the sale needs the evidence, or not, in this screen's words (the API's `need` is English). */
-export function evidenceNeed(evidence: Pick<Evidence, 'status' | 'neededBySale'>, shipment: Pick<Shipment, 'status' | 'shipTo'>): Phrase {
-  const country = typeof shipment.shipTo.country === 'string' && shipment.shipTo.country ? shipment.shipTo.country.toUpperCase() : '—'
+export function evidenceNeed(evidence: Pick<Evidence, 'status' | 'neededBySale' | 'toCountry'>, shipment: Pick<Shipment, 'status' | 'shipTo'>): Phrase {
+  // Where a piece went that left our warehouse on its own, before the shipment's own country.
+  const country = evidence.toCountry?.toUpperCase() || (typeof shipment.shipTo.country === 'string' && shipment.shipTo.country ? shipment.shipTo.country.toUpperCase() : '—')
   if (!hasLeft(shipment.status) && evidence.status === 'NOT_NEEDED') return phrase(evidence.neededBySale ? 'evidence.need.whenLeaves' : 'evidence.need.later', { country })
   if (evidence.neededBySale) return phrase('evidence.need.sale', { country })
   if (evidence.status !== 'NOT_NEEDED') return phrase('evidence.need.byOffice', { country })

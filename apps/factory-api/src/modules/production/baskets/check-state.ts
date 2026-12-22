@@ -5,7 +5,8 @@ import { basketRoute } from '@nexus/factory-domain/production/baskets/route'
 import { standingScans } from '@nexus/factory-domain/production/scans/rules'
 import { QUALITY_GARMENTS_RELEASE, QUALITY_INSPECTIONS_RECORD } from '@nexus/factory-domain/quality/final/permissions'
 import { passStepOf } from '@nexus/factory-domain/quality/final/tiles'
-import { clearedBy, garmentsAtCheck, isPaperWait, labelsMissing, labelWaitOf, releaseWaits, releaseWaitsAhead, waitPassedBy, type LabelWait, type ReleaseWait } from '@nexus/factory-domain/quality/release/basket'
+import type { LabelRefusal } from '@nexus/factory-domain/production/serials/rules'
+import { clearedBy, garmentsAtCheck, isPaperWait, labelsMissing, releaseWaits, releaseWaitsAhead, waitPassedBy, type LabelWait, type ReleaseWait } from '@nexus/factory-domain/quality/release/basket'
 import { QUALITY_INSPECTIONS_OVERRIDE } from '@nexus/factory-domain/shipping/overrides/permissions'
 import type { CommandCaller } from '../../../core/command'
 import { serverClock } from '../../../core/time'
@@ -22,8 +23,8 @@ import { bundleFlowOf } from '../bundles/flow'
 import { readBundle } from '../bundles/store'
 import { readBundleScans, readOperations, type Reader } from '../scans/store'
 import { pressPrinter } from '../serials/facts'
-import { labelHeldBy } from '../serials/held'
 import { gatedLabel } from '../serials/labels'
+import { labelStopOf, labelWhyOf } from '../serials/stop'
 import { LABEL_HEADER } from '../serials/store'
 import { needSecondPerson } from './check-list-store'
 import { PAPERS, type Paper } from './check-once-contract'
@@ -76,10 +77,13 @@ export const clearsIt = (context: Inspector, code: ReleaseWait['code'], header: 
 /** The papers a DOCUMENTS wait names, by their own code. */
 export const papersOf = (code: ReleaseWait['code'], gate: Pick<CellGate, 'facts'>): Paper[] => (code === 'DOCUMENTS' ? PAPERS.filter((paper) => gate.facts.documents.some((document) => document.code === paper)) : [])
 
-/** A wait with, for a label, why none can be printed. */
-type Wait = ReleaseWait & { readonly label?: LabelWait; /** A certificate or a rule holds the garment: no reason passes it. */ readonly held?: boolean }
+/** The languages those papers are not on file in (the label speaks them, so they do too); empty: there is no such paper at all. */
+export const paperLanguagesOf = (code: ReleaseWait['code'], gate: Pick<CellGate, 'facts'>): string[] => (code === 'DOCUMENTS' ? [...new Set(gate.facts.documents.flatMap((document) => document.languages ?? []))] : [])
 
-const waitViewOf = (context: Inspector, header: FinalHeader, gate: CellGate, { held, ...wait }: Wait, peopleOf: Awaited<ReturnType<typeof peopleFor>>) => ({
+/** A wait with, for a label, why none can be printed. */
+type Wait = ReleaseWait & { readonly label?: LabelWait; readonly labelWhy?: LabelRefusal['why'] }
+
+const waitViewOf = (context: Inspector, header: FinalHeader, gate: CellGate, wait: Wait, peopleOf: Awaited<ReturnType<typeof peopleFor>>) => ({
   ...wait,
   paper: isPaperWait(wait.code),
   // Who may release says why it goes without a label; who makes a label is another question, and not theirs.
@@ -87,23 +91,25 @@ const waitViewOf = (context: Inspector, header: FinalHeader, gate: CellGate, { h
   mine: clearsIt(context, wait.code, header),
   styleId: header.styleId,
   papers: papersOf(wait.code, gate),
-  pass: waitPassedBy(wait.code, gate.facts.tracking, held),
+  languages: paperLanguagesOf(wait.code, gate),
+  pass: waitPassedBy(wait.code, gate.facts.tracking, wait.label),
   label: wait.label ?? null,
+  labelWhy: labelWhyOf(wait.labelWhy),
 })
 
-/** The label the release needs and nobody can print here now; null: it is printed, or the press prints it. */
+/**
+ * The label the release needs and nobody can print here now; null: it is printed, or the press prints it. Everything the print itself asks
+ * is asked here: the printer, the rules for the label, and the label as it would come out.
+ */
 async function labelWait(caller: CommandCaller, header: FinalHeader, cellId: string, gate: CellGate, garments: number): Promise<Wait | null> {
   if (!labelsMissing(gate.facts, garments)) return null
-  // Said first, whatever the printer says: no reason passes it.
-  const held = await labelHeldBy(caller, header, cellId)
-  if (held) return { code: 'LABELS', message: held.message, fix: held.fix, label: 'NOT_PRINTABLE', held: true }
   const printer = await pressPrinter(caller, header, undefined).catch((error: unknown) => {
     // A reader who prints no labels: their press says so itself, before the signature.
     if (isDomainError(error)) return null
     throw error
   })
-  const refusal = printer?.refusal ?? null
-  return refusal ? { code: 'LABELS', message: refusal.message, fix: refusal.fix, label: labelWaitOf(refusal.code, header.labelTemplateId !== null) } : null
+  const stop = await labelStopOf(caller, header, { cellId, tracking: gate.facts.tracking, printer: printer?.refusal ?? null, certificateSaid: !gate.certificate.allowed })
+  return stop ? { code: 'LABELS', message: stop.refusal.message, fix: stop.refusal.fix, label: stop.wait, ...(stop.refusal.why ? { labelWhy: stop.refusal.why } : {}) } : null
 }
 
 /**
@@ -165,6 +171,6 @@ export async function checkStandingOf(caller: CommandCaller, header: FinalHeader
     waits: waits.map((wait) => waitViewOf(context, header, gate, wait, peopleOf)),
     secondPerson: second ? peopleOf('SECOND_PERSON') : null,
     // A label nobody can print here is passed with a reason by whoever may release the basket.
-    mayRelease: waits.every((wait) => waitPassedBy(wait.code, gate.facts.tracking, wait.held) !== null) && mayOn(context, QUALITY_GARMENTS_RELEASE, header) && !madeAny(pre.releaser, gate.makers),
+    mayRelease: waits.every((wait) => waitPassedBy(wait.code, gate.facts.tracking, wait.label) !== null) && mayOn(context, QUALITY_GARMENTS_RELEASE, header) && !madeAny(pre.releaser, gate.makers),
   }
 }

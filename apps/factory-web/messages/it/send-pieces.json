@@ -123,5 +123,27 @@
       "piece": "Capo sbagliato",
       "stays": "Resta qui"
     }
+  },
+  "customs": {
+    "make": "Fai la fattura per la dogana",
+    "ask": "Chiedi la fattura per la dogana",
+    "asked": "{name} fa la fattura per la dogana",
+    "askedNow": "La fattura per la dogana è stata chiesta a {name}.",
+    "askedNobody": "Nessuno fa ancora i documenti doganali: il compito aspetta sulla spedizione",
+    "open": "Fattura per la dogana",
+    "postal": "Modulo doganale per la posta (CN 22, CN 23)",
+    "notMade": "La fattura per la dogana non è fatta.",
+    "after": "Passa una frontiera: chiedi la sua fattura per la dogana sulla spedizione.",
+    "why": {
+      "NO_EORI": "L’azienda non ha ancora un numero EORI: inseriscilo in Corrieri e spedizioni.",
+      "CUSTOMS_DATA": "Un prodotto non ha il codice doganale o il paese di origine: completalo sul prodotto.",
+      "NO_PRICE": "Uno di questi capi non ha un prezzo nel suo ordine.",
+      "LETTERHEAD": "I dati dell’azienda non sono completi: completali in Documenti.",
+      "NOT_WEIGHED": "Indica prima il peso.",
+      "NOT_PACKED": "Il modulo è per un solo pacco: questi capi partono in più pacchi.",
+      "CN22_LIMIT": "Questo pacco ha bisogno di un CN 23.",
+      "NOT_EXPORT": "Questi capi non passano una frontiera doganale.",
+      "NO_DESTINATION": "L’indirizzo non ha un paese."
+    }
   }
 }

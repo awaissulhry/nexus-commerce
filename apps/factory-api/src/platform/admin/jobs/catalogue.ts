@@ -66,6 +66,7 @@ export const JOB_CATALOGUE: readonly JobEntry[] = Object.freeze([
   job('portal.purgeCodes', '41 * * * *', 'check'),
   job('links.purgeDrafts', '47 * * * *', 'check'),
   job('files.expireLargeUploads', '23 * * * *', 'check'),
+  job('files.sweepDeleted', '35 3 * * *', 'check'),
   job('partners.accessEnding', '20 7 * * *', 'schedule'),
   job('portalNotifications.digest', '*/15 * * * *', 'schedule'),
   job('portalTasks.remind', '25 * * * *', 'schedule'),

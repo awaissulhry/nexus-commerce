@@ -200,8 +200,8 @@ export async function cameIn(caller: CommandCaller, body: CameBody, idempotencyK
   return result
 }
 
-/** The window's lines as the receipt takes them; a thing of which nothing came is left out. All problems at once. */
-function planCame(lines: readonly CameLine[], orderLines: readonly OrderLineRow[], items: ReadonlyMap<string, ItemRow>, locale: 'it' | 'en'): { readonly lines: LineBody[]; readonly bad: BadPart[]; readonly badQuantity: Map<string, string> } {
+/** The window's lines as the receipt takes them; a thing of which nothing came is left out. All problems at once. The floor's phone uses it too. */
+export function planCame(lines: readonly CameLine[], orderLines: readonly OrderLineRow[], items: ReadonlyMap<string, ItemRow>, locale: 'it' | 'en'): { readonly lines: LineBody[]; readonly bad: BadPart[]; readonly badQuantity: Map<string, string> } {
   const problems: Issue[] = []
   const planned: LineBody[] = []
   const bad: BadPart[] = []

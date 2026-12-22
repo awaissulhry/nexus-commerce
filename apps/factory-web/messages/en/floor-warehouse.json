@@ -1,0 +1,250 @@
+{
+  "name": "Warehouse",
+  "todo": "To do",
+  "scanPress": "Scan anything",
+  "shelf": "Shelf",
+  "again": "Try again",
+  "busy": "One moment…",
+  "loading": "Reading what waits…",
+  "offline": "No network. The list comes when it is back.",
+  "unavailable": "The office does not answer. Try again.",
+  "unread": "This could not be read now: {parts}.",
+  "empty": {
+    "title": "Nothing waits now",
+    "body": "Scan a thing to see what it is and where it goes."
+  },
+  "more": "{count} more",
+  "manyMore_one": "{count} more order waits for material after these.",
+  "manyMore_other": "{count} more orders wait for material after these.",
+  "things_one": "{count} thing",
+  "things_other": "{count} things",
+  "pieces_one": "{count} piece",
+  "pieces_other": "{count} pieces",
+  "part": {
+    "calls": "who waits",
+    "give": "give material",
+    "comesIn": "deliveries",
+    "putAway": "put away",
+    "send": "boxes to pack",
+    "count": "count",
+    "comesBack": "boxes that come back"
+  },
+  "ask": {
+    "title": "At the warehouse today?",
+    "yes": "Yes, here",
+    "no": "Somewhere else",
+    "needsNetwork": "This needs the network"
+  },
+  "calls": {
+    "title": "They wait",
+    "waits": "{place} waits for material",
+    "got": "{place}: material went there",
+    "now": "Just now",
+    "minutes_one": "{count} minute",
+    "minutes_other": "{count} minutes",
+    "since": "Since {time}",
+    "coming": "Somebody is coming",
+    "given": "Given at {time}",
+    "give": "Give it",
+    "giveMore": "Give more",
+    "noWork": "The call does not say for which work. Go and ask.",
+    "reason": {
+      "MATERIAL_SHORT": "Ran out",
+      "MATERIAL_DAMAGED": "Damaged",
+      "MATERIAL_WRONG": "Wrong material",
+      "MATERIAL_RECUT": "Needs a recut"
+    }
+  },
+  "give": {
+    "keptAt": "No network. This list is of {time}.",
+    "title": "Give material",
+    "row": "Give material: {name}",
+    "to": "to {place}",
+    "missing": "Not here: {things}",
+    "bring": "Bring it to",
+    "progress": "{done} of {all}",
+    "hint": "Show the label of the thing",
+    "camera": "Camera",
+    "lines": "What to give",
+    "parts_one": "at {count} place",
+    "parts_other": "in {count} parts",
+    "given": "Given",
+    "left_one": "{count} more thing",
+    "left_other": "{count} more things",
+    "done": "All is given",
+    "nothing": "This work needs no material.",
+    "closed": "This work is closed. Nothing goes to it any more.",
+    "offline": "No network. This phone has not read this work yet.",
+    "notFound": "This work is not at your site.",
+    "noRight": "Giving material is not in your role. Ask your team leader."
+  },
+  "type": {
+    "press": "No label? Type the number",
+    "label": "The number on the label",
+    "read": "Read: {code}"
+  },
+  "one": {
+    "instead": "Another material, approved for this work. Once given it cannot be taken back here.",
+    "quantity": "How much",
+    "less": "Less",
+    "more": "More",
+    "least": "This is the least",
+    "most": "More is not needed here",
+    "give": "Give it"
+  },
+  "said": {
+    "given": "Given",
+    "saved": "Saved on this phone, not sent yet",
+    "back": "Taken back",
+    "scanTheThing_one": "Scan the thing itself, not the shelf",
+    "scanTheThing_other": "{count} things lie on this shelf. Scan the thing itself",
+    "typo": "This label could not be read. Scan again",
+    "otherFactory": "This label is of another factory",
+    "badge": "This is a badge, not material",
+    "needsNetwork": "This is not on the list. It needs the network",
+    "refusedLate": "The office could not take the last one. Look at “Waiting to send”"
+  },
+  "held": {
+    "blocked": "Its shelf is closed. Take nothing from it",
+    "onHold": "It is on hold. Quality says when it is good",
+    "notReleased": "It waits for its test. Do not give it yet"
+  },
+  "refused": {
+    "other": "This cannot be given now",
+    "offline": "No network. Try again when it is back",
+    "unavailable": "The office does not answer. Try again",
+    "notFound": "Nobody knows this label here",
+    "invalid": "Nobody knows this label here",
+    "NOT_IN_WORK_ORDER": "This work does not need it. Put it back",
+    "TOO_LATE": "Too late to take it back. Tell the office"
+  },
+  "short": {
+    "line": "{quantity} not here.",
+    "other": "Another lot",
+    "scanOther": "Scan another lot of the same material. The office says at once if it fits.",
+    "away": "Some of it is at {place}."
+  },
+  "tell": {
+    "extra": "Extra: {thing}, {quantity}. It lies at the door and is not taken in.",
+    "press": "Tell the office",
+    "again": "Not sent. Try again",
+    "told": "The office has it",
+    "saved": "Saved on this phone, not sent yet",
+    "words": "Material is missing at the warehouse: {thing}, {quantity}, for {work}.",
+    "missing": "Missing: {thing}, {quantity}.",
+    "bad": "Bad: {thing}, {quantity}, on hold at {place}.",
+    "delivery": "Delivery {order} of {supplier} ({number}): {trouble}",
+    "back": "Delivery {order} ({number}) was taken back at the door: what I wrote about it does not count any more."
+  },
+  "undo": {
+    "label": "Undo",
+    "given": "Given:",
+    "saved": "Saved here:",
+    "needsNetwork": "Undo needs the network"
+  },
+  "delivery": {
+    "over": {
+      "title": "More came than was ordered",
+      "line": "{thing}: {quantity} more",
+      "what": "Nothing is taken in yet. Take in what was ordered, put the extra aside at the door. The office is told and decides.",
+      "take": "Take in what was ordered"
+    },
+    "area": {
+      "ask": "Area on the supplier's paper",
+      "is": "On the paper: {quantity}"
+    },
+    "today": "A delivery comes today",
+    "late": "A delivery is late",
+    "some": "A delivery comes",
+    "later_one": "{count} delivery comes on another day.",
+    "later_other": "{count} deliveries come on another day.",
+    "title": "A delivery",
+    "due": "due {day}",
+    "lines": "What came",
+    "all": "All is here",
+    "this": "This came",
+    "note": "The numbers are what the office ordered. Change only what is different.",
+    "asOrdered": "As ordered",
+    "less": "{quantity} less",
+    "more": "{quantity} more",
+    "howMany": "How many hides came?",
+    "waits": "waits for its test",
+    "notMeasured": "not measured",
+    "type": "Type the number, now {quantity}",
+    "photo": "Take a photo",
+    "photos_one": "{count} photo. One more",
+    "photos_other": "{count} photos. One more",
+    "photosLeft_one": "{count} photo is not sent. Try again",
+    "photosLeft_other": "{count} photos are not sent. Try again",
+    "bad": "Something is bad",
+    "whichThing": "Which thing?",
+    "whatWrong": "What is wrong?",
+    "badCount": "How many are bad",
+    "badMost": "Not more can be bad than came",
+    "fault": {
+      "BROKEN": "Broken",
+      "WRONG_THING": "The wrong thing",
+      "WRONG_COLOUR": "The wrong colour",
+      "OTHER": "Something else"
+    },
+    "held": {
+      "area": "Say the area on the supplier's paper",
+      "hides": "Say how many hides came",
+      "nothing": "Nothing came? Then there is nothing to take in"
+    },
+    "needsNetwork": "This needs the network. Your numbers stay here",
+    "offline": "No network. The delivery opens when it is back.",
+    "notFound": "This delivery is not at your site.",
+    "closed": "All of it is here already.",
+    "noRight": "Taking goods in is not in your role. Ask your team leader.",
+    "isIn": "{supplier} is in",
+    "in_one": "{count} thing is in",
+    "in_other": "{count} things are in",
+    "labels_one": "{count} label prints. Stick it on.",
+    "labels_other": "{count} labels print. Stick them on.",
+    "missing": "Missing: {thing}, {quantity}",
+    "onHold": "Bad: {thing}, {quantity}. Put it at {place}",
+    "notTold": "The office was not told. Tell it yourself",
+    "waiting_one": "{count} thing waits for its test. Put it at {place}.",
+    "waiting_other": "{count} things wait for their test. Put them at {place}.",
+    "atDoor_one": "{count} thing lies at the door. Put it on its shelf.",
+    "atDoor_other": "{count} things lie at the door. Put them on their shelves.",
+    "putAway": "Put them away",
+    "next": "Next",
+    "refused": {
+      "CHANGED": "It was taken back already, or the office changed it",
+      "conflict": "Somebody took it in already, or more came than was ordered. Look at the numbers again",
+      "NOT_YOURS": "Only who took it in takes it back. The office can do it too",
+      "TOO_LATE": "Too late to take it back here. The office can do it",
+      "USED": "A part was moved or used already: {things}. Bring it back first",
+      "offline": "No network. Try again when it is back",
+      "unavailable": "The office does not answer. Try again",
+      "other": "This could not be taken in"
+    }
+  },
+  "putAway": {
+    "row_one": "Put away {count} thing",
+    "row_other": "Put away {count} things",
+    "to": "to {place}"
+  },
+  "send": {
+    "row_one": "{count} box to pack",
+    "row_other": "{count} boxes to pack"
+  },
+  "count": {
+    "row": "Count shelf {place}"
+  },
+  "back": {
+    "row_one": "A box comes back",
+    "row_other": "{count} boxes come back",
+    "sub": "Something came? Scan its paper"
+  },
+  "pad": {
+    "half": "Half",
+    "separator": "Decimal",
+    "clear": "Clear",
+    "back": "Back one digit",
+    "empty": "Type a number",
+    "ok": "OK"
+  }
+}

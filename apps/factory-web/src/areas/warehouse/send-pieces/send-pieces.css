@@ -67,3 +67,7 @@
   flex-direction: column;
   gap: var(--nds-space-12);
 }
+
+.fw-spc-back textarea {
+  min-height: 4.5rem;
+}

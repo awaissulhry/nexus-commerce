@@ -132,7 +132,7 @@ export async function evidenceTrail(caller: CommandCaller, query: EvidenceQuery)
     const releaseViews = []
     for (const row of releases) releaseViews.push(await releaseView(db, row, header.number))
     const prints = await db.garmentLabelPrint.findMany({
-      where: { workOrderId: header.id, workOrderSizeId: { in: cellIds }, ...(subject.serial ? { serialIds: { has: subject.serial.id } } : {}) },
+      where: { workOrderId: header.id, workOrderSizeId: { in: cellIds }, kind: { in: ['PRINT', 'REPRINT'] }, ...(subject.serial ? { serialIds: { has: subject.serial.id } } : {}) },
       select: { id: true, kind: true, tracking: true, workOrderSizeId: true, quantity: true, batchNumber: true, reason: true, deviceId: true, createdAt: true },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     })
