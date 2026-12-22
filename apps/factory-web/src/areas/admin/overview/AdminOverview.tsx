@@ -52,7 +52,7 @@ const ON_A_CARD: Readonly<Partial<Record<AttentionItem['kind'], CardId>>> = { in
  * the right (a read they may not make says so instead of failing), and again when the tab comes back into view and after a press here.
  * "Fill in the usual things" shows its list first (FillWindow), then makes it in one command; the departments card ticks, opens, closes
  * and adds one at a time with the departments' own commands. "New brand…", "New link…" and "Invite…" open the windows of Customers here.
- * "New company…" and the bank account have their windows here too. `?show=points` opens the points, `?new=company` the new company.
+ * "New company…" and the bank account have their windows here too. `?show=points` opens the points, `?show=fill` the usual things, `?new=company` the new company.
  */
 export function AdminOverview() {
   const api = useOfficeApi()
@@ -190,6 +190,11 @@ export function AdminOverview() {
     setFillProblem(null)
     setFilling(true)
   }
+  // `?show=fill` (a site that has nothing yet): the list of the usual things at once, as soon as it was read.
+  const asksFill = params?.get('show') === 'fill' && plan !== null
+  useEffect(() => {
+    if (asksFill) setFilling(true)
+  }, [asksFill])
   const fill = async (body: FillBody) => {
     if (busy) return
     setBusy(true)

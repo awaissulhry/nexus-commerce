@@ -6,7 +6,7 @@ import { newId } from '@nexus/factory-domain/core/ids'
 import { holds } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { assertTransition } from '@nexus/factory-domain/state/machine'
-import { StaleVersionError } from '../../../core/command'
+import { StaleVersionError, type CommandTx } from '../../../core/command'
 import { actorOf, requireContext, type OfficeContext } from '../../../core/context'
 import { requireFreshStepUp, requireStepUp } from '../office/account'
 import { signedIn } from '../office/sign-in'
@@ -53,11 +53,17 @@ export const PARTNER_ADDRESS = 'This address belongs to a partner person, who si
 
 const isUniqueViolation = (error: unknown): boolean => (error as { code?: unknown } | null)?.code === 'P2002'
 
+/** The language an invited person starts in: that of the company they are invited to, else of the one their inviter stands in, else of the first. */
+async function companyLanguage(tx: CommandTx, invitedTo: readonly string[], standsIn: string | null): Promise<string> {
+  const ids = invitedTo.length > 0 ? [...invitedTo] : standsIn ? [standsIn] : []
+  const company = await tx.company.findFirst({ where: ids.length > 0 ? { id: { in: ids } } : { status: 'ACTIVE' }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { locale: true } })
+  return company?.locale ?? 'it'
+}
+
 export async function invite(auth: OfficeAuth, request: FastifyRequest, body: InviteBody, idempotencyKey?: string) {
   const context = requireContext(request) as OfficeContext
   requireStepUp(auth, request)
   const email = emailOrThrow(body.email)
-  const locale = body.locale ?? 'it'
   if (body.roles.length > 0 && !holds(actorOf(context), ADMIN_PERMISSION)) {
     throw new ForbiddenError('Giving roles with an invitation also needs the right to give roles.')
   }
@@ -83,7 +89,8 @@ export async function invite(auth: OfficeAuth, request: FastifyRequest, body: In
     // The spec names only the request (no record read before it), so a repeated Idempotency-Key finds the same request
     // hash and answers from its receipt. The person's row is guarded inside the work instead: compare-and-set on the
     // version read above, and the status machine's move from DEACTIVATED.
-    outcome = await auth.command(context, { name: 'users.invite', idempotencyKey, input: { email, displayName: body.displayName, locale, roles: body.roles } }, async ({ tx, now, audit }) => {
+    outcome = await auth.command(context, { name: 'users.invite', idempotencyKey, input: { email, displayName: body.displayName, locale: body.locale ?? null, roles: body.roles } }, async ({ tx, now, audit }) => {
+      const locale = body.locale ?? (await companyLanguage(tx, body.roles.flatMap((role) => role.companyIds ?? []), context.companyId ?? null))
       if (existing) {
         const current = await tx.user.findUnique({ where: { id: userId }, select: { status: true, version: true } })
         if (!current) throw new NotFoundError('User not found.')
@@ -214,6 +221,7 @@ export async function acceptInvitation(auth: OfficeAuth, request: FastifyRequest
   const problems = passwordProblems(body.password, { email: invitation.user.email, displayName })
   if (problems.length > 0) throw new ValidationError('Choose another password.', problems)
   const passwordHash = await hashPassword(body.password)
+  const locale = body.locale ?? invitation.user.locale
   // The session's secrets are minted outside the command: its result (which a receipt could store) never holds them.
   const secrets = mintSessionSecrets(token.tenantId, token.userId)
 
@@ -225,7 +233,7 @@ export async function acceptInvitation(auth: OfficeAuth, request: FastifyRequest
       if (count !== 1) throw new NotFoundError(INVALID)
       await tx.user.update({
         where: { id: token.userId },
-        data: { passwordHash, passwordChangedAt: now, displayName, mustChangePassword: false, failedAttempts: 0, lockedUntil: null },
+        data: { passwordHash, passwordChangedAt: now, displayName, locale, mustChangePassword: false, failedAttempts: 0, lockedUntil: null },
       })
       const session = await startSession(tx, {
         tenantId: token.tenantId,
@@ -237,7 +245,7 @@ export async function acceptInvitation(auth: OfficeAuth, request: FastifyRequest
         place: sessionPlaceOf(request),
         secrets,
       })
-      audit({ recordType: 'User', recordId: token.userId, before: { status: 'INVITED' }, after: { status: 'ACTIVE', displayName } })
+      audit({ recordType: 'User', recordId: token.userId, before: { status: 'INVITED' }, after: { status: 'ACTIVE', displayName, locale } })
       audit({ recordType: 'Invitation', recordId: invitation.id, after: { acceptedAt: toUtcIso(now) } })
       audit({ action: 'auth.signIn', recordType: 'Session', recordId: session.id, after: { userId: token.userId, secondFactor: null, companyId: session.companyId } })
       const { token: _token, csrfToken: _csrf, ...stored } = session
@@ -246,5 +254,5 @@ export async function acceptInvitation(auth: OfficeAuth, request: FastifyRequest
   )
   const started: StartedSession = { ...result, token: secrets.token.value, csrfToken: secrets.csrfToken }
   const requireMfa = await auth.inTenant(token.tenantId, token.userId, (client) => requiresMfa(client, { id: token.userId, requireMfa: invitation.user.requireMfa }, auth.clock.now()))
-  return signedIn(reply, started, { id: token.userId, email: invitation.user.email, displayName, locale: invitation.user.locale, requireMfa, totpConfirmedAt: null }, false, auth.clock.now())
+  return signedIn(reply, started, { id: token.userId, email: invitation.user.email, displayName, locale, requireMfa, totpConfirmedAt: null }, false, auth.clock.now())
 }

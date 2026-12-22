@@ -24,7 +24,7 @@
     "people_one": "{count} person",
     "people_other": "{count} people",
     "empty": "No order now.",
-    "noneEmpty": "Every order has a team.",
+    "noneEmpty": "No order waits for a team.",
     "orders": "Orders of {team}",
     "open": "Open the profile of {team}",
     "edit": "Edit the profile of {team}"

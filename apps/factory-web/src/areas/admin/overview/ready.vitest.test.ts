@@ -56,7 +56,7 @@ describe('the two lists', () => {
     expect(point('company').state).toBe('done')
     expect(point('company', { companies: ok([{ ...company, address: null }]) })).toMatchObject({ state: 'open', detail: { key: 'detail.company.noAddress' }, action: { label: 'open' } })
     expect(point('site').state).toBe('done')
-    expect(point('site', { companies: ok([{ ...company, sites: [] }]) })).toMatchObject({ state: 'open', detail: { key: 'detail.site.none' }, action: { label: 'add', href: `${PREFIX}/admin/companies/${company.id}?tab=sites` } })
+    expect(point('site', { companies: ok([{ ...company, sites: [] }]) })).toMatchObject({ state: 'open', detail: { key: 'detail.site.none' }, action: { label: 'add', href: `${PREFIX}/admin/companies?new=site&company=${company.id}` } })
     expect(point('site', { companies: ok([{ ...company, sites: [{ ...SITES[1]!, kind: 'WAREHOUSE' }] }]) }).detail.key).toBe('detail.site.noPlant')
   })
 

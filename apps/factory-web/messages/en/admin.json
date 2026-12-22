@@ -309,7 +309,9 @@
       "vatNumber": "Partita IVA (VAT number)",
       "regimeFiscale": "Tax regime (RegimeFiscale)",
       "address": "Registered office address",
-      "pec": "PEC or SDI code to receive e-invoices"
+      "pec": "PEC or SDI code to receive e-invoices",
+      "vatNumberAbroad": "Tax number",
+      "addressAbroad": "Address"
     },
     "field": {
       "legalName": "Legal name",
@@ -344,6 +346,8 @@
       "identity": "Legal identity",
       "identityHint": "What every document and invoice prints (c.c. art. 2250).",
       "invoicing": "E-invoicing",
+      "identityHintAbroad": "What every paper of this company prints: its name, its address and its tax number.",
+      "invoicingHintAbroad": "Its invoices need its address and its tax number. Nothing else is asked outside Italy.",
       "invoicingHint": "What SDI needs to deliver and receive invoices.",
       "look": "Document footer",
       "lookHint": "Printed at the foot of quotes, orders, DDTs and invoices.",
@@ -364,6 +368,8 @@
       "line2": "Address, second line",
       "pec": "PEC",
       "sdi": "SDI recipient code",
+      "taxNumber": "Tax number",
+      "taxNumberHome": "Other tax number",
       "sdiHint": "7 letters or digits, as your intermediary gave it.",
       "currency": "Currency",
       "currencyHint": "Euro for every company for now.",
@@ -436,8 +442,9 @@
     },
     "archivedBanner": "Archived: this site is kept for its history; nothing new can be made on it.",
     "structure": {
-      "empty": "Add your first line, then its stations",
-      "emptyCentres": "Each station belongs to a work centre: add the work centres too (Cutting, Sewing, Inspection…).",
+      "empty": "This site has no line and no station yet",
+      "emptyCentres": "The app can make the usual work centres for you, or you add them by hand.",
+      "fill": "Fill in the usual things…",
       "hint": "Tablets, people and alerts are bound to these stations.",
       "label": "Lines and stations of {name}"
     },
@@ -1234,6 +1241,7 @@
       "REVOKED": "Revoked"
     },
     "kind": {
+      "PHONE": "Phone",
       "TABLET": "Tablet",
       "HANDHELD": "Handheld",
       "PC": "PC"
@@ -1261,7 +1269,7 @@
     },
     "step": {
       "where": "Where will it work?",
-      "scan": "Scan this on the tablet",
+      "scan": "Scan this code",
       "ready": "Ready"
     },
     "enrolCreate": "Create enrolment code",
@@ -1281,7 +1289,7 @@
     "scanBody": "On {name}, open the camera or the Nexus Factory start page and scan this code. It works once, for 15 minutes.",
     "qrLabel": "Enrolment code for {name}",
     "expiresIn": "Valid for {left}",
-    "waiting": "Waiting for the tablet…",
+    "waiting": "Waiting until it is scanned…",
     "codeExpired": "The code expired. Make a new one.",
     "codeRepeat": "This code was already shown and is not kept. Make a new one.",
     "newCode": "New enrolment code",

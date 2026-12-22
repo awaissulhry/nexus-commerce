@@ -158,12 +158,12 @@ export async function previewInvitation(api: ApiClient, token: string): Promise<
  */
 export async function acceptInvitation(
   api: ApiClient,
-  input: { token: string; displayName: string; password: string },
+  input: { token: string; displayName: string; password: string; locale?: string | null },
   scopeCookie?: string | null,
 ): Promise<OpenSession | { kind: 'link-invalid' } | { kind: 'joined' } | Refused> {
   try {
     await api.get('/auth/csrf')
-    await api.post('/auth/invitations/accept', { body: { token: input.token, password: input.password, displayName: input.displayName.trim() }, schema: done })
+    await api.post('/auth/invitations/accept', { body: { token: input.token, password: input.password, displayName: input.displayName.trim(), ...(input.locale ? { locale: input.locale } : {}) }, schema: done })
   } catch (error) {
     const problem = newPasswordProblem(apiErrorOf(error))
     return problem === 'link-invalid' ? { kind: 'link-invalid' } : refused(problem)

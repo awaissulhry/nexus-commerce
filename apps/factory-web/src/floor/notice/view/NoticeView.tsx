@@ -151,10 +151,13 @@ export function NoticeView({ model, onAction, onFrame }: NoticeViewProps) {
           ) : null}
         </article>
       )
-      const back = { label: t('notice.previous'), icon: <ArrowLeft />, onPress: () => send({ type: 'previous' }), heldReason: page === 0 ? t('notice.firstPage') : null }
-      actions = last
-        ? [back, { label: t('notice.acknowledge'), icon: <BookOpenCheck />, onPress: () => send({ type: 'acknowledge' }), variant: 'success', heldReason: state.busy ? t('notice.sending') : null }]
-        : [back, { label: t('notice.next'), icon: <ArrowRight />, onPress: () => send({ type: 'next' }) }]
+      // On the first page there is nothing to go back to: the one thing to do has the whole bar.
+      const first = page === 0
+      const back = { label: t('notice.previous'), icon: <ArrowLeft />, onPress: () => send({ type: 'previous' }), heldReason: null }
+      const on: FloorActions[0] = last
+        ? { label: t('notice.acknowledge'), icon: <BookOpenCheck />, onPress: () => send({ type: 'acknowledge' }), variant: 'success', heldReason: state.busy ? t('notice.sending') : null }
+        : { label: t('notice.next'), icon: <ArrowRight />, onPress: () => send({ type: 'next' }) }
+      actions = first ? [on] : [back, on]
       break
     }
   }

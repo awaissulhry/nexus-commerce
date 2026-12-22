@@ -11,11 +11,13 @@ import { WithMessages } from '../../../../record-panels/i18n'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import type { ListKey } from '../../../../list-frame/model'
 import { SITE_KINDS, type CompanyWithSites, type SiteKind } from '../../shared/api'
+import { CountrySelect } from '../../../parties/_shared/view/dialogs'
 import { adminHref, shownOf } from '../../shared/model'
 import { FrameState, ListKeysHelp, ListSearch, NoticeBanner, PageHead } from '../../shared/view/parts'
 import {
   issueKey,
   newSiteProblems,
+  italianCompany,
   readiness,
   TIME_ZONES,
   treeRows,
@@ -152,7 +154,7 @@ function Companies({ model, actions }: { model: CompaniesViewModel; actions?: Co
             </Button>
           }
         >
-          {gap.issues.map((path) => t(issueKey(path))).join(' · ')}
+          {gap.issues.map((path) => t(issueKey(path, italianCompany(gap.company)))).join(' · ')}
         </Banner>
       )}
       {gap?.kind === 'no-station' && (
@@ -230,7 +232,8 @@ export function NewSiteModal({
 }) {
   const t = useT('admin')
   const first = companyId ?? companies[0]?.id ?? ''
-  const blank = (id: string): NewSiteDraft => ({ companyId: id, name: '', kind: 'PLANT', code: '', timezone: companies.find((company) => company.id === id)?.timezone ?? 'Europe/Rome', line1: '', postalCode: '', city: '', province: '' })
+  const countryOf = (id: string) => { const of = companies.find((company) => company.id === id); return (of?.address?.country || of?.country || 'IT').toUpperCase() }
+  const blank = (id: string): NewSiteDraft => ({ companyId: id, name: '', kind: 'PLANT', code: '', timezone: companies.find((company) => company.id === id)?.timezone ?? 'Europe/Rome', line1: '', postalCode: '', city: '', province: '', country: countryOf(id) })
   const [draft, setDraft] = useState<NewSiteDraft>(() => blank(first))
   const [tried, setTried] = useState(false)
   useEffect(() => {
@@ -275,7 +278,7 @@ export function NewSiteModal({
       >
         {problem && <Banner tone="danger" title={t(problem)} />}
         <Field label={t('org.field.company')} required error={shown('companyId')}>
-          <Select value={draft.companyId} onChange={(event) => setDraft({ ...draft, companyId: event.target.value, timezone: companies.find((company) => company.id === event.target.value)?.timezone ?? draft.timezone })}>
+          <Select value={draft.companyId} onChange={(event) => setDraft({ ...draft, companyId: event.target.value, country: countryOf(event.target.value), timezone: companies.find((company) => company.id === event.target.value)?.timezone ?? draft.timezone })}>
             {companies.map((company) => (
               <option key={company.id} value={company.id}>
                 {company.legalName}
@@ -319,8 +322,13 @@ export function NewSiteModal({
           <Field label={t('org.field.city')} error={shown('city')}>
             <Input value={draft.city} onChange={(event) => setDraft({ ...draft, city: event.target.value })} />
           </Field>
-          <Field label={t('org.field.province')}>
-            <Input value={draft.province} maxLength={10} onChange={(event) => setDraft({ ...draft, province: event.target.value.toUpperCase() })} />
+          {draft.country === 'IT' && (
+            <Field label={t('org.field.province')}>
+              <Input value={draft.province} maxLength={10} onChange={(event) => setDraft({ ...draft, province: event.target.value.toUpperCase() })} />
+            </Field>
+          )}
+          <Field label={t('org.field.country')}>
+            <CountrySelect value={draft.country} onChange={(country) => setDraft({ ...draft, country })} />
           </Field>
         </div>
       </form>

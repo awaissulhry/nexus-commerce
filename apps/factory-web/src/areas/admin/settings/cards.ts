@@ -167,7 +167,7 @@ export function companiesCard(facts: CardFacts, context: CardContext): CardModel
     const own = numbers?.find((row) => row.companyId === company.id)
     const base = { id: `company:${company.id}`, title: { name: nameOf(company) }, ...at(admin(`/companies/${company.id}`, '/admin/companies')) }
     if (!company.address) return { ...base, state: 'warn', detail: said('companies.noAddress', place), ...(can('companies.manage') ? go('add', admin(`/companies/${company.id}?tab=legal`, '/admin/companies')) : {}) }
-    if (sites.length === 0) return { ...base, state: 'warn', detail: said('companies.noSite', place), ...(can('sites.manage') ? go('add', admin(`/companies/${company.id}?tab=sites`, '/admin/companies')) : {}) }
+    if (sites.length === 0) return { ...base, state: 'warn', detail: said('companies.noSite', place), ...(can('sites.manage') ? go('add', admin(`/companies?new=site&company=${company.id}`, '/admin/companies')) : {}) }
     if (own && own.missing.length > 0) {
       const missing = { ...place, missing: own.missing.length }
       return own.may ? { ...base, state: 'warn', detail: said('companies.noNumbers', missing), action: { label: 'fillIn', act: { kind: 'fill' } } } : { ...base, state: 'warn', detail: said('companies.noNumbersNotMine', missing) }

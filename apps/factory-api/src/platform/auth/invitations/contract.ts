@@ -14,11 +14,14 @@ const invitationView = output({
   roleIds: z.array(id()),
 })
 
+const language = z.string().regex(/^[a-z]{2}(?:-[A-Z]{2})?$/)
+
 export const inviteContract = defineContract({
   body: input({
     email: z.string().trim().min(3).max(320),
     displayName: z.string().trim().min(1).max(200),
-    locale: z.string().regex(/^[a-z]{2}(?:-[A-Z]{2})?$/).optional(),
+    /** Absent: the language of the company they are invited to. */
+    locale: language.optional(),
     /** The person's first roles, each with its scope. Naming any needs roles.assign as well. */
     roles: z.array(assignmentInput).max(20).default([]),
   }),
@@ -54,6 +57,8 @@ export const acceptInvitationContract = defineContract({
     token: tokenText,
     password: z.string().min(1).max(1024),
     displayName: z.string().trim().min(1).max(200).optional(),
+    /** The language they chose to read in (their browser's or the one picked on the page): the app stays in it. Absent: the invitation's. */
+    locale: language.optional(),
   }),
   response: { 200: signedInBody },
 })

@@ -1,5 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import { ForbiddenError } from '@nexus/factory-domain/core/errors'
+import { inItaly } from '@nexus/factory-domain/documents/legal'
+import type { PostalAddress } from '@nexus/factory-domain/documents/model'
 import { reachWhere } from '@nexus/factory-domain/core/permissions'
 import type { CommandCaller } from '../../core/command'
 import { actorOf } from '../../core/context'
@@ -29,7 +31,10 @@ export async function shellNotices(caller: CommandCaller, query: { companyId?: s
   const companies = { AND: [reachWhere(actor, { company: 'id' }), { status: 'ACTIVE' }, query.companyId ? { id: query.companyId } : {}] } as Prisma.CompanyWhereInput
   return caller.withClient(async (client) => {
     const carrier = await siteTestModes(client, sites)
-    const eInvoicing = await companyTestModes(client, companies)
+    // Only a company in Italy sends its invoices to the tax office's system: nobody else reads of its test.
+    const places = await client.company.findMany({ where: companies, select: { id: true, address: true, country: true } })
+    const italian = new Set(places.filter((company) => inItaly({ address: company.address as unknown as PostalAddress | null, country: company.country })).map((company) => company.id))
+    const eInvoicing = (await companyTestModes(client, companies)).filter((row) => italian.has(row.company.id))
     const local = processLocalStack()
     return {
       testModes: {
