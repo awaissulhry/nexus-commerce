@@ -436,7 +436,7 @@
     "unknown": "Non è arrivata nessuna risposta. L’elenco è stato riletto: guardate lì se è andato.",
     "failed": "Non ha funzionato. Non è stato inviato nulla.",
     "tellInChat": "Ditelo nella chat",
-    "tellInChatHint": "Una di queste non è di nessun ordine. Così il messaggio si copia e la chat si apre: incollatelo lì e inviatelo.",
+    "tellInChatHint": "Una di queste non è di nessun ordine. La chat si apre con il vostro messaggio: leggetelo e inviatelo.",
     "paidMessage": "Abbiamo pagato: {papers}."
   }
 }

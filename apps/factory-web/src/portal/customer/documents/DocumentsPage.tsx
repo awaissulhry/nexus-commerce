@@ -470,7 +470,7 @@ function DocumentsContainer() {
           onFile: (row, fileId, contentType) => viewer.openInTab({ fileId, contentType }, row.key),
           onCopy: (text) => void desk.copy(text),
           ...(can('threads.read') ? { onChat: () => frame.ask(null) } : {}),
-          ...(can('threads.read') && can('portal.comment') ? { onChatPaid: (message: string) => void desk.copy(message).then(() => frame.ask(null)) } : {}),
+          ...(can('threads.read') && can('portal.comment') ? { onChatPaid: (message: string) => frame.ask(null, { text: message }) } : {}),
           onRetry: () => {
             setOpenItems(LOADING)
             readOpenItems()
