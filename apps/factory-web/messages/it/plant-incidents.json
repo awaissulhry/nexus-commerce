@@ -709,7 +709,7 @@
     "close": "Chiudi",
     "reading": "Lettura della chiamata…",
     "who": "Chi ha chiamato",
-    "nobodySignedIn": "Nessuno era entrato sul tablet",
+    "namesNobody": "Questa chiamata non nomina nessuno: nessuno era entrato, oppure questa sede non conserva chi.",
     "words": "Cosa ha scritto",
     "answer": "Cosa è stato risposto",
     "files": "Foto e note vocali",

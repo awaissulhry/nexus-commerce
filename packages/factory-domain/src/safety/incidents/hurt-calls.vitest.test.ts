@@ -43,11 +43,11 @@ describe('the report of a call for a person who is hurt', () => {
     expect(hurtCallState({ hasReport: false, noReport: 'NOBODY_HURT' })).toBe('NO_REPORT')
   })
 
-  it('health words: everybody who hears the call while it is open, then the safety people and the one who called', () => {
-    const closed = { hurt: true, open: false, protectedRight: false, own: false }
+  it('health words: everybody who hears the call while it is open, then the one who called; the safety people have their own door', () => {
+    const closed = { hurt: true, open: false, system: false, own: false }
     expect(readsCallHealth(closed)).toBe(false)
     expect(readsCallHealth({ ...closed, open: true })).toBe(true)
-    expect(readsCallHealth({ ...closed, protectedRight: true })).toBe(true)
+    expect(readsCallHealth({ ...closed, system: true })).toBe(true)
     expect(readsCallHealth({ ...closed, own: true })).toBe(true)
     // A machine's call says nobody's health.
     expect(readsCallHealth({ ...closed, hurt: false })).toBe(true)

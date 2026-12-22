@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from 'react'
 import Link from 'next/link'
-import { Check, CheckCheck, Footprints, MapPinCheck, Undo2, Wrench, X } from 'lucide-react'
+import { Check, CheckCheck, Eye, Footprints, MapPinCheck, Undo2, Wrench, X } from 'lucide-react'
 import { Banner, KeyValue, type TimelineStep } from '@nexus/ui/components'
 import { Button, Kbd } from '@nexus/ui/primitives'
 import { DetailModal, Timeline } from '../../../../lib/i18n/ds-parts'
@@ -125,12 +125,12 @@ export function CallDetail({ model, actions, ids }: { model: CallsModel; actions
         ) : undefined
       }
     >
-      {record && call && <CallDetailBody model={model} call={call} place={place} />}
+      {record && call && <CallDetailBody model={model} actions={actions} call={call} place={place} />}
     </DetailModal>
   )
 }
 
-export function CallDetailBody({ model, call, place }: { model: CallsModel; call: CallRecord; place: { locale: ReturnType<typeof useLocale>; timeZone: string } }) {
+export function CallDetailBody({ model, actions, call, place }: { model: CallsModel; actions?: CallsActions | undefined; call: CallRecord; place: { locale: ReturnType<typeof useLocale>; timeZone: string } }) {
   const t = useCallsT()
   const who = (person: CallRecord['caller']) => say(t, personPhrase(person, true))
   const steps: TimelineStep[] = call.timeline.map((entry, index) => ({
@@ -209,7 +209,21 @@ export function CallDetailBody({ model, call, place }: { model: CallsModel; call
               { label: t('detail.onTheWay'), value: <Duration seconds={call.times.onTheWaySeconds} empty={call.open ? t('list.notYet') : '—'} /> },
               { label: t('detail.resolve'), value: <Duration seconds={call.times.resolveSeconds} empty={call.open ? t('list.notYet') : '—'} /> },
               ...(asks ? [{ label: t('detail.asks'), value: asks }] : []),
-              ...(call.note ? [{ label: t('detail.note'), value: call.note }] : call.healthHidden ? [{ label: t('detail.note'), value: t('detail.healthHidden') }] : []),
+              ...(call.note ? [{ label: t('detail.note'), value: call.note }] : call.healthHidden
+                ? [
+                    {
+                      label: t('detail.note'),
+                      value: call.healthOpens ? (
+                        <Button size="sm" onClick={() => actions?.onOpenHealth?.(call.id)}>
+                          <Eye size={13} aria-hidden /> {t('detail.openHealth')}
+                        </Button>
+                      ) : (
+                        t('detail.healthHidden')
+                      ),
+                      hint: call.healthOpens ? t('detail.openHealthHint') : undefined,
+                    },
+                  ]
+                : []),
               ...(resolution || call.resolutionNote ? [{ label: t('detail.resolution'), value: resolution ?? '—', hint: call.resolutionNote ?? undefined }] : []),
               {
                 label: t('detail.outcome'),

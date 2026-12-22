@@ -366,6 +366,18 @@ describe('every design case draws in both languages with no key left on screen',
     expect(render(designScreen.cases.find((item) => item.id === 'inbox')!.model, 'en')).not.toContain('Marta Esempio')
   })
 
+  it('a closed call for a hurt person says who keeps it; who may open it has the press, and that each opening is recorded', () => {
+    const model = (designScreen.cases.find((item) => item.id === 'detail-solved')!.model as unknown as { model: CallsModel }).model
+    const loaded = model.detail!.loaded
+    if (loaded.status !== 'ready') throw new Error('detail-solved')
+    const body = (healthOpens: boolean) =>
+      renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['help-calls', 'ds-words', 'lists']) }, createElement(CallDetailBody, { model, call: { ...loaded.value.call, note: null, healthHidden: true, healthOpens }, place: { locale: 'en', timeZone: 'Europe/Rome' } })))
+    expect(body(false)).toContain('Kept for the safety people')
+    expect(body(false)).not.toContain('Who called and what was said')
+    expect(body(true)).toContain('Who called and what was said')
+    expect(body(true)).toContain('Each opening is recorded.')
+  })
+
   it('a call from no station never says "station": it says the place, or that nobody knows it yet', () => {
     const model = (designScreen.cases.find((item) => item.id === 'detail-named')!.model as unknown as { model: CallsModel }).model
     if (model.detail!.loaded.status !== 'ready') throw new Error('detail-named')

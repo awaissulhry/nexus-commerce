@@ -217,8 +217,54 @@ describe('what a call for a hurt person leaves behind', () => {
       expect(one, key).toMatchObject({ worker: null, workerHidden: true, device: null, payload: {} })
       for (const body of [JSON.stringify(one), JSON.stringify(row)]) for (const secret of [A.operator, A.phone, NAME, 'bleeding', 'doctor']) expect(body, key).not.toContain(secret)
     }
+    // Asked for the phone it came from, it is not in the answer: the question itself would name the person.
+    for (const [key, there] of [['production_manager', false], ['owner', true]] as const) {
+      expect(((await ok(key, 'GET', `/floor-sync/refused?status=ALL&deviceId=${A.phone}`)).refused as Json[]).some((entry) => entry.id === refusedId), key).toBe(there)
+    }
     const history = async (key: string) => (await ok(key, 'GET', `/audit/FloorRefusedAction/${refusedId}`)).entries as Json[]
     expect(JSON.stringify(await history('owner'))).toContain(A.operator)
     expect(JSON.stringify(await history('production_manager'))).not.toMatch(new RegExp(`${A.operator}|${A.phone}|doctor`))
+  })
+
+  it('a refused answer is as open as the call it answers; a refused call nobody closed is whole for one day', async () => {
+    const [answerId, oldId, eventId, pauseId] = [newId(), newId(), newId(), newId()]
+    const row = (id: string, kind: string, payload: object, age: string) => `INSERT INTO "FloorRefusedAction" (id, "tenantId", "companyId", "siteId", "deviceId", "clientEventId", kind, "deviceSeq", code, message, fix, final, summary, payload, "workerId", "createdById", "serverTime", status, "updatedAt")
+      VALUES ('${id}', '${A.tenant}', '${A.companyA}', '${A.siteA1}', '${A.leadPhone}', '${id}', '${kind}', 1, 'CALL_CLOSED', 'Made-up refusal', 'Ask your leader', true, '{}', '${JSON.stringify(payload)}', '${A.lead}', '${A.lead}', now() - interval '${age}', 'OPEN', now());`
+    // A call that arrived and was sent again because its answer was lost: only the ledger of the device says it.
+    await admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica;
+      ${row(answerId, 'andon.call.answer', { callId: solved, step: 'SOLVE', resolutionNote: ANSWER }, '1 minute')}
+      ${row(oldId, 'andon.call.send', { code: 'SAFETY', note: WORDS }, '25 hours')}
+      INSERT INTO "FloorSyncEvent" (id, "tenantId", "siteId", "deviceId", "clientEventId", kind, "deviceSeq", "serverTime", outcome, "resultType", "resultId", "requestId")
+      VALUES ('${eventId}', '${A.tenant}', '${A.siteA1}', '${A.phone}', 'made-up-again', 'andon.call.send', 7, now(), 'ACCEPTED', 'HelpCall', '${solved}', 'made-up-again-request');
+      INSERT INTO "AuditLog" (id, "tenantId", "companyId", "siteId", at, audience, "actorId", "deviceId", action, "recordType", "recordId", "requestId")
+      VALUES (gen_random_uuid(), '${A.tenant}', '${A.companyA}', '${A.siteA1}', now(), 'FLOOR', '${A.operator}', '${A.phone}', 'floorsync.recordEvent', 'FloorSyncEvent', '${eventId}', 'made-up-again-request');
+      INSERT INTO "AuditLog" (id, "tenantId", "companyId", "siteId", at, audience, "actorId", "deviceId", action, "recordType", "recordId", "requestId")
+      VALUES (gen_random_uuid(), '${A.tenant}', '${A.companyA}', '${A.siteA1}', now(), 'FLOOR', '${A.operator}', '${A.phone}', 'production.bookWaiting', 'OffStandardEntry', '${pauseId}', 'made-up-again-request');
+      END $$`)
+    for (const id of [answerId, oldId]) {
+      expect((await ok('production_manager', 'GET', `/floor-sync/refused/${id}`)).refused).toMatchObject({ status: 'OPEN', healthHidden: true, worker: null, device: null, payload: {} })
+      expect((await ok('owner', 'GET', `/floor-sync/refused/${id}`)).refused).toMatchObject({ status: 'OPEN', healthHidden: false })
+    }
+    const pressed = async (key: string, url: string) => ((await ok(key, 'GET', url)).entries as Json[]).filter((entry) => entry.requestId === 'made-up-again-request')
+    expect(await pressed('production_manager', '/audit?recordType=FloorSyncEvent')).toMatchObject([{ actorId: null, deviceId: null, recordId: null }])
+    expect(await pressed('production_manager', `/audit?actorId=${A.operator}`)).toEqual([])
+    expect((await pressed('owner', `/audit?actorId=${A.operator}`)).map((entry) => entry.recordId).sort()).toEqual([eventId, pauseId].sort())
+    // The pause the same press booked has a page that names the person: no way to it from the history.
+    const [ledger] = await pressed('production_manager', '/audit?recordType=FloorSyncEvent')
+    expect((await ok('production_manager', 'GET', `/audit/entries/${ledger!.id}`)).siblings).toMatchObject([{ recordType: 'OffStandardEntry', recordId: null }])
+    expect((await ok('owner', 'GET', `/audit/entries/${ledger!.id}`)).siblings).toMatchObject([{ recordType: 'OffStandardEntry', recordId: pauseId }])
+  })
+
+  it('one door: the pages of the calls and the file routes show a closed one to nobody of the office, the safety people neither', async () => {
+    for (const key of OFFICE_ROLES.filter((role) => role.permissions.includes('production.calls.view')).map((role) => role.key)) {
+      const { call: seen } = await ok(key, 'GET', `/production/calls/${solved}`)
+      expect(seen, key).toMatchObject({ note: null, resolutionNote: null, caller: null, healthHidden: true, healthOpens: SAFETY_ROLES.includes(key) })
+      expect(JSON.stringify(seen), key).not.toContain(NAME)
+    }
+    for (const key of SAFETY_ROLES) {
+      expect((await call(key, 'GET', `/files/${fileId}`)).statusCode, key).toBe(404)
+      expect(((await ok(key, 'GET', `/files?recordType=HelpCall&recordId=${solved}`)).files as Json[]).length, key).toBe(0)
+      expect((await call(key, 'POST', `/safety/incidents/calls/${solved}/open`)).statusCode, key).toBe(200)
+    }
   })
 })

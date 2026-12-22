@@ -22,7 +22,7 @@ import { hurtCallClosed } from '../../safety/incidents/hurt-calls'
 
 /**
  * Who reads the health in a call for a person who is hurt, on the real app and a throwaway database (safety/incidents/call-health, THE rule):
- * everybody who hears it while it is open; once it is closed the safety people and the one who called. The words, the answer, the name, the
+ * everybody who hears it while it is open; once it is closed the one who called; the safety people through their own door, which records it. The words, the answer, the name, the
  * photos and voice notes, the history and the kept answers of the commands. And what the record keeps for safety: everybody who came, and
  * the report made of the call. Every name is made up.
  */
@@ -120,6 +120,8 @@ const ok = async (session: string, method: 'GET' | 'POST', url: string, payload?
   expect([200, 201], response.body).toContain(response.statusCode)
   return response.json()
 }
+/** What the safety people read of a closed call, through the door that records who looked. */
+const opened = async (id: string): Promise<Json> => (await ok('safety', 'POST', `/safety/incidents/calls/${id}/open`)).calls.find((entry: Json) => entry.id === id)
 /** Everything the database keeps for good or answers again: the history and the commands' kept answers. */
 const kept = async () => JSON.stringify([await admin('SELECT "before", "after", reason FROM "AuditLog" WHERE "recordType" = \'HelpCall\''), await admin(`SELECT response FROM "IdempotencyReceipt" WHERE scope LIKE 'production.%'`)])
 
@@ -138,14 +140,16 @@ describe('the health in a call for a person who is hurt', () => {
     await ok('helper', 'POST', `/production/calls/${id}/here`, {})
   })
 
-  it('once it is closed only safety and the one who called read the words, the answer and the name', async () => {
+  it('once it is closed only the one who called reads the words, the answer and the name, and safety through their door', async () => {
     const solved = (await ok('helper', 'POST', `/production/calls/${id}/solve`, { resolutionNote: ANSWER })).call
     expect(solved).toMatchObject({ status: 'SOLVED', note: null, resolutionNote: null, caller: null, healthHidden: true })
     const office = (await ok('office', 'GET', `/production/calls/${id}`)).call
     expect(office).toMatchObject({ note: null, resolutionNote: null, caller: null, calledBy: null, healthHidden: true, report: null })
     const listed = (await ok('office', 'GET', `/production/calls?siteId=${A.siteA1}&status=ANSWERED`).catch(() => ok('office', 'GET', `/production/calls?siteId=${A.siteA1}`))).calls as Json[]
     for (const row of listed.filter((entry) => entry.id === id)) expect(row).toMatchObject({ note: null, calledBy: null, healthHidden: true })
-    expect((await ok('safety', 'GET', `/production/calls/${id}`)).call).toMatchObject({ note: WORDS, resolutionNote: ANSWER, healthHidden: false })
+    // The safety people read it through their door only.
+    expect((await ok('safety', 'GET', `/production/calls/${id}`)).call).toMatchObject({ note: null, resolutionNote: null, healthHidden: true, healthOpens: true })
+    expect(await opened(id)).toMatchObject({ words: WORDS, answer: ANSWER })
   })
 
   it('no ready-made role of the office reads them through any route: the list, the call, its files, the paid pause; only place, time and state', async () => {
@@ -206,7 +210,7 @@ describe('the health in a call for a person who is hurt', () => {
     const second = (await hurt('tablet')).call.id as string
     await ok('office', 'POST', `/production/calls/${second}/cancel`, { reason: 'Made-up: only a scratch' })
     expect(await kept()).not.toContain('only a scratch')
-    expect((await ok('safety', 'GET', `/production/calls/${second}`)).call.note).toBe('Made-up: only a scratch')
+    expect((await opened(second)).words).toBe('Made-up: only a scratch')
     expect((await ok('office', 'GET', `/production/calls/${second}`)).call.note).toBeNull()
     // Somebody else said that it was a mistake: safety asks first. Their own mistake asks nothing.
     const systemCaller = callerFor(h.database, systemContext(A.tenant, newId()))
@@ -231,7 +235,8 @@ describe('the health in a call for a person who is hurt', () => {
     expect(await sees('office')).toEqual([200, 1])
     await ok('phone', 'POST', `/production/calls/station/${third}/solve`, {})
     expect(await sees('office')).toEqual([404, 0])
-    expect(await sees('safety')).toEqual([200, 1])
+    expect(await sees('safety')).toEqual([404, 0])
+    expect((await opened(third)).files).toMatchObject([{ id: fileId }])
   })
 
   it('a call nobody closed, closed by the system when its person calls anew, waits for a report as well', async () => {

@@ -23,10 +23,14 @@ interface Row {
  * Once its health went after its term nobody reads who it was, here either: the call says so, a refused one is no longer there.
  */
 async function hiddenRequests(db: Reader, actor: Actor, where: Prisma.AuditLogWhereInput): Promise<Set<string>> {
-  const rows = await db.auditLog.findMany({ where: { AND: [where, { recordType: { in: ['HelpCall', 'FloorRefusedAction'] }, audience: 'FLOOR' }] }, select: { recordType: true, recordId: true, requestId: true } })
+  const rows = await db.auditLog.findMany({ where: { AND: [where, { recordType: { in: ['HelpCall', 'FloorRefusedAction', 'FloorSyncEvent'] }, audience: 'FLOOR' }] }, select: { recordType: true, recordId: true, requestId: true } })
   const idsOf = (type: string) => [...new Set(rows.flatMap((row) => (row.recordType === type && row.recordId ? [row.recordId] : [])))]
   const reads = (place: { readonly companyId: string; readonly siteId: string }) => can(actor, SAFETY_INCIDENTS_PEOPLE, place)
-  const [callIds, refusedIds] = [idsOf('HelpCall'), idsOf('FloorRefusedAction')]
+  // A call sent again because its answer was lost writes only the ledger of the device: that row says the call it became.
+  const eventIds = idsOf('FloorSyncEvent')
+  const events = eventIds.length === 0 ? [] : await db.floorSyncEvent.findMany({ where: { id: { in: eventIds }, resultType: 'HelpCall' }, select: { id: true, resultId: true } })
+  const refusedIds = idsOf('FloorRefusedAction')
+  const callIds = [...new Set([...idsOf('HelpCall'), ...events.map((event) => event.resultId)])]
   const calls = callIds.length === 0 ? [] : await db.helpCall.findMany({ where: { id: { in: callIds }, type: { code: SAFETY_CODE } }, select: { id: true, siteId: true, healthErasedAt: true, station: { select: { companyId: true } } } })
   const refused = await hurtRefusals(db, refusedIds)
   const there = new Set((refusedIds.length === 0 ? [] : await db.floorRefusedAction.findMany({ where: { id: { in: refusedIds } }, select: { id: true } })).map((row) => row.id))
@@ -35,6 +39,7 @@ async function hiddenRequests(db: Reader, actor: Actor, where: Prisma.AuditLogWh
     ...[...refused.values()].filter((row) => !reads(row)).map((row) => row.id),
     ...refusedIds.filter((id) => !there.has(id)),
   ])
+  for (const event of events) if (hidden.has(event.resultId)) hidden.add(event.id)
   return new Set(rows.filter((row) => row.recordId !== null && hidden.has(row.recordId)).map((row) => row.requestId))
 }
 
@@ -43,15 +48,20 @@ const NAMING = ['workerId', 'employeeId', 'deviceId', 'note', 'solvedById', 'can
 const unnamed = (values: Prisma.JsonValue | null): Prisma.JsonValue | null =>
   values !== null && typeof values === 'object' && !Array.isArray(values) ? Object.fromEntries(Object.entries(values).filter(([key]) => !NAMING.includes(key))) : values
 
+/** The rows that are the call itself. Another record of the same press (the pause it booked) has a page of its own that names the person: no way to it from here. */
+const ABOUT_THE_CALL: ReadonlySet<string> = new Set(['HelpCall', 'FloorRefusedAction'])
+
 interface Named extends Row {
   readonly actorId: string
+  readonly recordType: string
+  readonly recordId: string
   readonly before: Prisma.JsonValue | null
   readonly after: Prisma.JsonValue | null
   readonly deviceId?: string | null
   /** A press of the floor is known by its device and its own number: the key says the device too. */
   readonly idempotencyKey?: string | null
 }
-export type Walled<R> = Omit<R, 'actorId'> & { readonly actorId: string | null }
+export type Walled<R> = Omit<R, 'actorId' | 'recordId'> & { readonly actorId: string | null; readonly recordId: string | null }
 
 /** The rows as this reader reads them: without who and which device where the press was about a hurt person. */
 export async function wallHurtCalls<R extends Named>(db: Reader, actor: Actor, rows: readonly R[]): Promise<Walled<R>[]> {
@@ -60,7 +70,7 @@ export async function wallHurtCalls<R extends Named>(db: Reader, actor: Actor, r
   if (hidden.size === 0) return [...rows]
   return rows.map((row) =>
     row.audience === 'FLOOR' && hidden.has(row.requestId)
-      ? { ...row, actorId: null, ...('deviceId' in row ? { deviceId: null } : {}), ...('idempotencyKey' in row ? { idempotencyKey: null } : {}), before: unnamed(row.before), after: unnamed(row.after) }
+      ? { ...row, actorId: null, recordId: ABOUT_THE_CALL.has(row.recordType) ? row.recordId : null, ...('deviceId' in row ? { deviceId: null } : {}), ...('idempotencyKey' in row ? { idempotencyKey: null } : {}), before: unnamed(row.before), after: unnamed(row.after) }
       : row,
   )
 }

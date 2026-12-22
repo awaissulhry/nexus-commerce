@@ -361,7 +361,7 @@ export const openCallContract = defineContract({
         output({
           id: id(),
           calledAt: instant(),
-          /** null: nobody was signed in on the tablet. */
+          /** null: nobody was signed in, or the site does not keep who. */
           caller: z.string().nullable(),
           words: z.string().nullable(),
           answer: z.string().nullable(),

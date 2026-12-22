@@ -115,6 +115,8 @@ export interface CallsActions {
   onCancel?: () => void
   onJob?: () => void
   onRetryDetail?: () => void
+  /** Who called for a hurt person and what was said (recorded). */
+  onOpenHealth?: (id: string) => void
   onDismissNotice?: () => void
 }
 

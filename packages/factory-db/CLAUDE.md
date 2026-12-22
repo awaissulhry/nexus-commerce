@@ -893,7 +893,8 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
    `…_hurt_call_erased_whole_guards` (redefines its `factory_help_call_erase_guard`: whole, only after the term of the rule in force),
    `…_hurt_call_people_guards` (after its generated enum value; redefines `factory_protected_view_check` (HURT_CALL) and `factory_help_call_erase_guard` (every
    call of an accident stays with the report of the last); a closed refused call for a hurt person goes after the same term, through NEW
-   `factory_refused_hurt_calls_away(ids)`; `FloorRefusedAction_guard` split: `FloorRefusedAction_away` asks a delete)):
+   `factory_refused_hurt_calls_away(ids)`; `FloorRefusedAction_guard` split: `FloorRefusedAction_away` asks a delete), `…_refused_hurt_calls_over_guards` (redefines its
+   `factory_refused_hurt_call_over`: since when a refused one is over)):
    triggers, partial unique indexes and deferred
    constraint triggers) are not regenerated: `git mv` the branch's one, unchanged, to a timestamp between its new schema and policy folders; keep it
    out of `prisma/migrations` while `npm run migration` runs (it replays every folder, and the triggers need the new

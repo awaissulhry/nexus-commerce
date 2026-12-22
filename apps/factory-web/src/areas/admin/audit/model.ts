@@ -220,6 +220,7 @@ export function recordLabel(entry: Pick<AuditEntry, 'recordType' | 'before' | 'a
 
 /** The record's page, for the types the Office has a page for. */
 export function recordHref(prefix: string, entry: Pick<AuditEntry, 'recordType' | 'recordId' | 'companyId'>): string | null {
+  if (entry.recordId === null) return null
   const id = encodeURIComponent(entry.recordId)
   switch (entry.recordType) {
     case 'Company':
