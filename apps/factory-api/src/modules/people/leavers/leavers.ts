@@ -123,9 +123,7 @@ async function factsOf(client: Client, employee: { readonly id: string; readonly
 }
 
 /** "Leaves…" with only the last day: which steps a person still has to do, from what is there. */
-async function onlyNeeded(client: Client, companyId: string, facts: { readonly openTasks: number; readonly openMaintenanceJobs: number }) {
-  return { openWork: facts.openTasks + facts.openMaintenanceJobs > 0, payroll: (await client.payrollExport.count({ where: { companyId }, take: 1 })) > 0 }
-}
+const onlyNeeded = (facts: { readonly openTasks: number; readonly openMaintenanceJobs: number }) => ({ openWork: facts.openTasks + facts.openMaintenanceJobs > 0 })
 
 const refusalOf = (refusal: LeaverRefusal | null): never | void => {
   if (refusal) refuse(refusal.code, refusal.message, refusal.code === 'BEFORE_START' || refusal.code === 'TOO_FAR' ? 'lastWorkingDay' : undefined)
@@ -141,7 +139,7 @@ export async function leavingPreview(caller: CommandCaller, employeeId: string, 
     const consequences = await factsOf(client, employee, query.lastWorkingDay, now)
     const leaving = (await client.leaverCase.count({ where: { employeeId, status: 'OPEN' } })) > 0
     return {
-      steps: leaverStepsFor(consequences, { exitVisit: query.exitVisit ?? false, ppeReturn: query.ppeReturn ?? false, onlyNeeded: query.onlyNeeded ? await onlyNeeded(client, employee.companyId, consequences) : undefined }, query.lastWorkingDay),
+      steps: leaverStepsFor(consequences, { exitVisit: query.exitVisit ?? false, ppeReturn: query.ppeReturn ?? false, onlyNeeded: query.onlyNeeded ? onlyNeeded(consequences) : undefined }, query.lastWorkingDay),
       consequences,
       refusal: startRefusal({ status: employee.status, leaving, startDate: dayOf(employee.startDate), lastWorkingDay: query.lastWorkingDay, today: todayOf(now) }),
     }
@@ -168,7 +166,7 @@ export async function startLeaving(caller: CommandCaller, employeeId: string, bo
     const leaving = (await tx.leaverCase.count({ where: { employeeId, status: 'OPEN' } })) > 0
     refusalOf(startRefusal({ status: employee.status, leaving, startDate: dayOf(employee.startDate), lastWorkingDay: lastWorkingDay, today: todayOf(now) }))
     const facts = await factsOf(tx, employee, lastWorkingDay, now)
-    const steps = leaverStepsFor(facts, { exitVisit: body.exitVisit ?? false, ppeReturn: body.ppeReturn ?? false, onlyNeeded: body.onlyNeeded ? await onlyNeeded(tx, employee.companyId, facts) : undefined }, lastWorkingDay)
+    const steps = leaverStepsFor(facts, { exitVisit: body.exitVisit ?? false, ppeReturn: body.ppeReturn ?? false, onlyNeeded: body.onlyNeeded ? onlyNeeded(facts) : undefined }, lastWorkingDay)
     const startedById = actorIdOf(tools.context)!
     await tx.leaverCase.create({ data: { id, employeeId, lastWorkingDay: dateOf(lastWorkingDay), status: 'OPEN', startedAt: now, startedById, createdAt: now, updatedAt: now, createdById: startedById }, select: { id: true } })
     await tx.leaverStep.createMany({ data: steps.map((step) => ({ id: newId(), caseId: id, kind: step.kind, seq: step.seq, automatic: step.automatic, dueOn: step.dueOn === null ? null : dateOf(step.dueOn), status: 'OPEN' as const, createdAt: now, updatedAt: now, createdById: startedById })) })

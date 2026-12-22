@@ -114,6 +114,7 @@ function Facts({ incident, reporter, prefix }: { incident: IncidentRecord; repor
             </span>
           ),
         },
+        ...(incident.fromCall ? [{ label: t('what.fromCall'), value: t('what.calledAt', { at: when.at(incident.fromCall.calledAt) }) }] : []),
         { label: t('what.seen'), value: incident.seen ? t('what.seenBy', { at: when.at(incident.seen.at), by: incident.seen.by ?? t('record.someone') }) : t('what.notSeen') },
         ...(incident.closed ? [{ label: t('what.closed'), value: t('what.closedBy', { at: when.at(incident.closed.at), by: incident.closed.by ?? t('record.someone') }) }] : []),
       ]}

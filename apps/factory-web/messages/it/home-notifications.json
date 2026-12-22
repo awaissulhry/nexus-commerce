@@ -305,7 +305,9 @@
         "inailDue": "Comunicazione INAIL per {record} da inviare entro {title}",
         "inailLate": "Comunicazione INAIL per {record} in ritardo: era da inviare entro {title}",
         "productReport": "È arrivata la segnalazione di sicurezza {record}: valutala",
-        "productAccident": "È arrivata la segnalazione di sicurezza {record} con un incidente: valutala e verifica se va informata l’autorità"
+        "productAccident": "È arrivata la segnalazione di sicurezza {record} con un incidente: valutala e verifica se va informata l’autorità",
+        "hurtCallReport": "{record}: qualcuno ha chiamato per una persona ferita. Fai la segnalazione, o di’ perché no, entro {title}",
+        "hurtCallLate": "{record}: la segnalazione della chiamata per una persona ferita è in ritardo: era da fare entro {title}"
       },
       "files": {
         "expiryDue": "{kind} su {record} scade il {title}"

@@ -28,6 +28,7 @@
   max-width: 760px;
 }
 
+.fw-adm-lost { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); }
 .fw-adm-intro,
 .fw-adm-hint,
 .fw-adm-loading,

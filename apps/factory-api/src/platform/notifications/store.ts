@@ -8,7 +8,7 @@ import type { CommandTx } from '../../core/command'
  * own list notifications.ts, the digest platform/email-out/digest.
  */
 
-type Client = FactoryClient | CommandTx
+export type Client = FactoryClient | CommandTx
 
 export const NOTIFICATION_COLUMNS = {
   id: true,

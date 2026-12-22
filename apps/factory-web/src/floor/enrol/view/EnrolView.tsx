@@ -59,7 +59,8 @@ export interface Checks {
 export type EnrolStep =
   | { kind: 'scan'; problem?: EnrolProblem | null; busy?: boolean }
   | { kind: 'replace'; current: { device: string; station: string | null; site: string } }
-  | { kind: 'binding'; binding: Binding }
+  /** `app`: a person's own phone goes from here straight to the sign-in, so the app is offered here. */
+  | { kind: 'binding'; binding: Binding; app?: InstallState['app'] }
   | { kind: 'install'; binding: Binding; install: InstallState; checks: Checks }
   | { kind: 'kiosk'; binding: Binding; check: KioskCheckView }
   | { kind: 'done'; binding: Binding }
@@ -99,6 +100,8 @@ const STEP_NO: Record<EnrolStep['kind'], number> = { scan: 1, replace: 1, bindin
 
 /** Where the step sits: a phone has no kiosk step, so it is one step shorter. */
 function stepOf(step: EnrolStep): { n: number; total: number } {
+  // A person's own phone: the code, then whose phone it is. No scanner, sound and lock to try: it is no tablet of the hall.
+  if ('binding' in step && step.binding.deviceMode === 'PHONE') return { n: 2, total: 2 }
   const noKiosk = 'binding' in step && !step.binding.kiosk
   return { n: noKiosk && step.kind === 'done' ? 4 : STEP_NO[step.kind], total: noKiosk ? 4 : 5 }
 }
@@ -136,10 +139,13 @@ export function EnrolView({ model, onAction, onFrame, camera }: EnrolViewProps) 
       body = (
         <Section title={t('enrol.binding.title')} icon={<MonitorSmartphone />}>
           <BindingFacts binding={step.binding} />
-          <p className="fw-floor-muted">{t('enrol.binding.office')}</p>
+          <p className="fw-floor-muted">{step.binding.deviceMode === 'PHONE' ? t('enrol.done.phone') : t('enrol.binding.office')}</p>
         </Section>
       )
-      actions = [{ label: t('enrol.continue'), icon: <ArrowRight />, onPress: () => send({ type: 'continue' }) }]
+      if (step.binding.deviceMode === 'PHONE') {
+        const signIn: FloorAction = { label: t('enrol.done.signIn'), icon: <LogIn />, onPress: () => send({ type: 'sign-in' }) }
+        actions = step.app === 'available' ? [{ label: t('enrol.install.title'), icon: <Download />, onPress: () => send({ type: 'install' }), variant: 'secondary' }, signIn] : [signIn]
+      } else actions = [{ label: t('enrol.continue'), icon: <ArrowRight />, onPress: () => send({ type: 'continue' }) }]
       break
     case 'install':
       body = <InstallStep step={step} send={send} />

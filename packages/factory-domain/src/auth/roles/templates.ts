@@ -1316,6 +1316,12 @@ const numberingOverrideAddedFor = (key: string, audience: RoleAudience): readonl
 
 const template = (key: string, content: Omit<RoleTemplate, 'key' | 'audience'>, audience: RoleAudience = 'office'): RoleTemplate =>
   Object.freeze({ key, audience, ...content, permissions: Object.freeze([...new Set([...content.permissions, ...addedFor(key, audience), ...alertsAddedFor(key, audience), ...reportsAddedFor(key, audience), ...repairsAddedFor(key, audience), ...reportLibraryAddedFor(key, audience), ...numberingOverrideAddedFor(key, audience), ...peopleAddedFor(key, audience), ...peopleShiftsAddedFor(key, audience), ...skillsAddedFor(key, audience)])].sort()), grains: Object.freeze([...content.grains]) })
+/**
+ * A ready-made role of the floor. You may give one of them a right that signs with the PIN (auth/floor/first-pin FLOOR_SIGNING_RIGHTS), but
+ * know what it does: a worker of a role that signs nothing chose the PIN with the badge alone, so whoever held the badge that day may know it.
+ * So the sync that brings the change clears the PIN of every holder who did not sign before (platform/auth/floor/new-signers.ts), and the
+ * office tells each a new one: say it in the release notes, or nobody of them signs in that morning.
+ */
 const floorTemplate = (key: string, content: Omit<RoleTemplate, 'key' | 'audience' | 'requireMfa'>): RoleTemplate =>
   template(key, { ...content, requireMfa: false }, 'floor')
 

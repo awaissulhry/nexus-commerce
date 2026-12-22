@@ -2,6 +2,7 @@
 
 import type { ReactNode } from 'react'
 import { AlertTriangle, Briefcase, Factory, Info, Printer } from 'lucide-react'
+import { nameKey } from '@nexus/factory-domain/people/everybody/rules'
 import { Banner, Field } from '@nexus/ui/components'
 import { Button, Checkbox, Input, Select, Spinner } from '@nexus/ui/primitives'
 import { SelectableCard } from '@nexus/ui/components/SelectableCard/index'
@@ -295,6 +296,7 @@ function LeavesWindow({ dialog, model, onAction }: Of<'leaves'>) {
   const { person, facts, lastDay } = dialog
   const today = model.all?.today ?? ''
   const said = facts?.consequences
+  const twins = person.floor ? [] : (model.all?.people ?? []).filter((one) => one.employeeId === null && one.floor?.active === true && nameKey(one.name) === nameKey(person.name))
   const lines = [
     person.floor?.active ? t('leaves.badge') : null,
     person.team ? t('leaves.team') : null,
@@ -303,10 +305,12 @@ function LeavesWindow({ dialog, model, onAction }: Of<'leaves'>) {
     said && said.shiftsAfter > 0 ? t('leaves.shifts', { count: said.shiftsAfter }) : null,
     said?.openBaskets ? t('leaves.baskets', { count: said.openBaskets }) : null,
     said && said.openTasks + said.openMaintenanceJobs > 0 ? t('leaves.tasks', { count: said.openTasks + said.openMaintenanceJobs }) : null,
+    // Two halves of one person: the last day of this one stops nothing of the other.
+    twins.length > 0 ? t('leaves.sameName', { names: twins.map((one) => one.name).join(', ') }) : null,
     person.office?.status === 'ACTIVE' ? t('leaves.office') : person.office?.status === 'INVITED' ? t('leaves.invitation') : null,
   ].filter((line): line is string => line !== null)
   return (
-    <Window model={model} onAction={onAction} title={t('leaves.title', { name: person.name })} sub={t(lastDay < today ? 'leaves.subPast' : 'leaves.sub')} act={t('leaves.go')} held={facts?.refusal ? t(`refusal.${facts.refusal.code}`) : lastDay === '' ? t('leaves.held') : null} foot={lastDay >= today ? t('leaves.foot') : t('leaves.footPast')}>
+    <Window model={model} onAction={onAction} title={t('leaves.title', { name: person.name })} sub={t(lastDay >= today ? 'leaves.sub' : person.office && person.office.status !== 'DEACTIVATED' ? 'leaves.subPastOffice' : 'leaves.subPast')} act={t('leaves.go')} held={facts?.refusal ? t(`refusal.${facts.refusal.code}`) : lastDay === '' ? t('leaves.held') : null} foot={lastDay >= today ? t('leaves.foot') : t('leaves.footPast')}>
       <Field label={t('leaves.day')}>
         <DateField value={lastDay} onChange={(value) => onAction({ type: 'dialog', dialog: { ...dialog, lastDay: value, facts: null } })} />
       </Field>

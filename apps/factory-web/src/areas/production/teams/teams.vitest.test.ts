@@ -112,9 +112,11 @@ describe('7.1 the Teams page — the board model', () => {
   })
 
 
-  it('rights from the session: give = production.teams.assign, lend = people.loans.manage, new team = people.structure.manage', () => {
-    expect(teamsRightsOf(['workorders.view', 'orders.view'])).toEqual({ give: false, lend: false, newTeam: false, people: false })
-    expect(teamsRightsOf(['production.teams.assign', 'people.loans.manage', 'people.structure.manage', 'people.view'])).toEqual({ give: true, lend: true, newTeam: true, people: true })
+  it('rights from the session: give = production.teams.assign, lend = people.loans.manage, a new team = who keeps the teams or the structure', () => {
+    expect(teamsRightsOf(['workorders.view', 'orders.view'])).toEqual({ give: false, lend: false, newTeam: false, editTeam: false, people: false })
+    expect(teamsRightsOf(['production.teams.assign', 'people.loans.manage', 'people.structure.manage', 'people.view'])).toEqual({ give: true, lend: true, newTeam: true, editTeam: true, people: true })
+    // The production manager: the page sends the leader to them for a team, so they make one; the profile stays with who keeps the structure.
+    expect(teamsRightsOf(['people.view', 'people.teams.manage'])).toMatchObject({ newTeam: true, editTeam: false })
   })
 })
 
@@ -1025,7 +1027,7 @@ describe('owr-s3-fin3 (teams.js:154, :64; org.js:285, :294-295): New team… and
     expect(view).not.toContain('newTeamHref')
     expect(view).not.toContain('&edit=1')
     expect(page).not.toContain('newTeamHref')
-    expect(page).toContain('onNewTeam: () => setNewAsked(true),')
+    expect(page).toContain("onNewTeam: () => (session.permissions.includes('people.teams.manage') ? teamPeople.openNew() : setNewAsked(true)),")
     expect(page).toContain('onEditTeam: editTeam,')
   })
 
@@ -1034,7 +1036,7 @@ describe('owr-s3-fin3 (teams.js:154, :64; org.js:285, :294-295): New team… and
     expect(page).toContain('<UnitWindow model={unitWindow.model} actions={unitWindow.actions} />')
     expect(page).toMatch(/<WithMessages namespaces=\{\[BOARD_NS, ORDER_TEAMS_NS, [^\]]*STRUCTURE_NS\]\}>/)
     // the structure (the parent, the names, the colour) is read only for a reader who may make units
-    expect(page).toContain('if (!rights.newTeam) return\n    const id = ++structureId.current\n    getStructure(api)')
+    expect(page).toContain('if (!rights.editTeam) return\n    const id = ++structureId.current\n    getStructure(api)')
     // teams.js:154 teamNew: oeInit(null, rootUnits()[0], true) — as the structure page's ?new=team
     expect(page).toContain('openNew(tree?.roots[0]?.unit.id ?? null, true)')
     // teams.js:64 → org.js:285: a team's id is its unit's

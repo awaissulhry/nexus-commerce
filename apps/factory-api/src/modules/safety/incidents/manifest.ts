@@ -10,6 +10,11 @@ export const manifest = defineManifest({
   'GET /safety/incidents': { audiences: ['office'], permission: 'safety.incidents.view', scope: 'record' },
   'GET /safety/incidents/counts': { audiences: ['office'], permission: 'safety.incidents.view', scope: 'record' },
   'GET /safety/incidents/rules': { audiences: ['office'], permission: 'safety.incidents.view', scope: 'record' },
+  // The calls for a hurt person that wait for a report (./hurt-calls.ts).
+  'GET /safety/incidents/calls': { audiences: ['office'], permission: 'safety.incidents.view', scope: 'record' },
+  'POST /safety/incidents/calls/:callId/no-report': { audiences: ['office'], permission: 'safety.incidents.manage', scope: 'record' },
+  'POST /safety/incidents/calls/:callId/no-report/take-back': { audiences: ['office'], permission: 'safety.incidents.manage', scope: 'record' },
+  'POST /safety/incidents/:incidentId/from-call': { audiences: ['office'], permission: 'safety.incidents.manage', scope: 'record' },
   'GET /safety/incidents/:incidentId': { audiences: ['office'], permission: 'safety.incidents.view', scope: 'record' },
   'POST /safety/incidents': { audiences: ['office'], permission: 'safety.incidents.report', scope: 'record', urgent: true },
   'PATCH /safety/incidents/:incidentId': { audiences: ['office'], permission: 'safety.incidents.manage', scope: 'record' },

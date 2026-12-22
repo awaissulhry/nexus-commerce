@@ -9,6 +9,7 @@ import { workOrderWhere } from '../../production/work-orders/scope'
 import { placeHoldInCommand } from '../holds/holds'
 import { cancelNcr, closeNcrHold, officeOf, raiseNcrInCommand } from '../ncr/ncr'
 import { NCR_RECORD } from '../ncr/store'
+import { customersOf, NO_CUSTOMER, reachesCustomers } from '../wall'
 import { mayAt } from './access'
 import { problemFacts } from './read'
 
@@ -42,8 +43,11 @@ async function thingOf(caller: CommandCaller, code: string): Promise<Thing | nul
     if (order) return { type: 'WorkOrder', ...order }
     const serial = await client.garmentSerial.findFirst({ where: { serial: either, workOrderSize: { is: { workOrder: { is: orders } } } }, select: { id: true, siteId: true } })
     if (serial) return { type: 'GarmentSerial', ...serial }
-    const lot = await client.lot.findFirst({ where: { code: either }, select: { id: true, siteId: true } })
-    return lot ? { type: 'Lot', ...lot } : null
+    const lot = await client.lot.findFirst({ where: { code: either }, select: { id: true, siteId: true, companyId: true } })
+    if (!lot) return null
+    // A lot may be a customer's own (their leather, their lining): the same wall as on the record's own page (ncr/reads.ts ncrPrefill).
+    const customers = (await customersOf(client, [{ type: 'Lot', id: lot.id }])).get(`Lot:${lot.id}`) ?? NO_CUSTOMER
+    return reachesCustomers(actor, QUALITY_NCR_RAISE, lot, customers) ? { type: 'Lot', id: lot.id, siteId: lot.siteId } : null
   })
 }
 

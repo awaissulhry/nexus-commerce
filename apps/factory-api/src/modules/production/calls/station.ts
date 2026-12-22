@@ -5,7 +5,8 @@ import { parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
 import { decimalText } from '@nexus/factory-domain/product/units/units'
 import { CLOSED_TOLD_MS } from '@nexus/factory-domain/production/calls/closed'
 import { answersNextPress, isPerPersonCode, placeOfDepartment, placeOfStation, placeText } from '@nexus/factory-domain/production/calls/place'
-import { CALL_REFUSALS, isOpenCall, isPressedNow, otherStationCheck, requestRefusal, sentAtOf, stepChange, stepRefusal, type CallKind, type CallStatus, type CallStep } from '@nexus/factory-domain/production/calls/rules'
+import { CALL_LIMITS, CALL_REFUSALS, isOpenCall, isPressedNow, otherStationCheck, requestRefusal, sentAtOf, stepChange, stepRefusal, type CallKind, type CallStatus, type CallStep } from '@nexus/factory-domain/production/calls/rules'
+import { historyWords } from '@nexus/factory-domain/safety/incidents/hurt-calls'
 import { OverrideNeededError, overrideOutcome } from '@nexus/factory-domain/core/overrides'
 import { command, StaleVersionError, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf, type FloorContext } from '../../../core/context'
@@ -20,7 +21,7 @@ import { closerOfCall, heardWords } from './heard'
 import { safetyTypeOf } from './hurt'
 import { afterComers, closeComers, giveWayInCommand, lapseOldCalls, pressedAgain } from './ring'
 import { routedStationOf } from './routed-station' // owr-s5-ov-c1 (C51)
-import { callByClientEvent, callRecord, lockCall, openCallOf, placeLocalesOf, readCall, readType, siteOf, stationOf, typesOfSite, typeViews, wasSignedIn, type CallRow, type Reader, type SiteRow, type StationRow, type TypeRow } from './store'
+import { callForReceipt, callAfter, callByClientEvent, callRecord, lockCall, openCallOf, placeLocalesOf, readCall, readType, siteOf, stationOf, typesOfSite, typeViews, wasSignedIn, type CallRow, type Reader, type SiteRow, type StationRow, type TypeRow } from './store'
 import { placeReaderOf } from './place-words'
 import { leftStation, pickedAt, standsAt as stationOfPerson, whereaboutsOf, type Whereabouts } from './whereabouts'
 // owr-s5-15: the locked basket's one-tap ask (ASK_ACCESS): it names its basket and its asker; only the team leader answers it.
@@ -299,12 +300,13 @@ export async function sendCall(caller: CommandCaller, body: SendBody, key?: stri
         await passChecks(tools, otherStation, body.override)
         // owr-s5-1: the writing itself is raiseCallInCommand (the floor chat's @ sends its ask the same way, in its own command).
         const id = await raiseCallInCommand(tools, { context, ...(another ? { pressedBy } : {}), ...(moved ? { instead: moved } : {}), site: place.site, station, ...(standsAt ? {} : { elsewhere: { place: known } }), type, deviceStationId: place.deviceStationId, body, occurredAt: saved ? saved.at : occurredAt, ...(elsewhere ? { sentFromStationId: stationOfPerson(place) } : {}) })
-        return { call: await callRecord(tools.tx, (await readCall(tools.tx, id))!, context, tools.now), existing: false }
+        return { call: await callForReceipt(tools.tx, (await readCall(tools.tx, id))!, context, tools.now), existing: false }
       },
     )
     // Who has it is said of now, never kept with the answer; the call is out already, whatever this read does.
     const sent = await caller.withClient((db) => readCall(db, result.call.id)).catch(() => null)
-    return { ...result, call: { ...result.call, heard: sent ? await heardWords(caller, sent) : null }, replayed }
+    const shown = await callAfter(caller, context, result)
+    return { ...shown, call: { ...shown.call, heard: sent ? await heardWords(caller, sent) : null }, replayed }
   } catch (error) {
     if (error instanceof AlreadyOpen) return answer(error.call, true, false)
     if (!isOpenCallClash(error)) throw error
@@ -442,7 +444,7 @@ export async function raiseCallInCommand(tools: CommandTools, input: RaiseInput)
     recordType: 'HelpCall',
     recordId: id,
     ...scope,
-    after: { typeId: type.id, code: type.code, stationId: station.id, lineId: station.lineId, workerId: named?.workerId ?? null, workOrderId: body.workOrderId ?? null, bundleId: body.bundleId ?? null, note: body.note ?? null, ...(input.elsewhere ? { standsElsewhere: true, place: input.elsewhere.place } : {}), ...(input.pressedBy === undefined ? {} : { savedByAnother: true }), reasonCode: body.reasonCode ?? null, requestedQuantity: body.requestedQuantity ?? null, askTo, sentAt: toUtcIso(sentAt), deviceId: context.deviceId, ...(input.sentFromStationId !== undefined ? { sentFromStationId: input.sentFromStationId } : {}) },
+    after: { typeId: type.id, code: type.code, stationId: station.id, lineId: station.lineId, ...(isPerPersonCode(type.code) ? { named: named !== null } : { workerId: named?.workerId ?? null }), workOrderId: body.workOrderId ?? null, bundleId: body.bundleId ?? null, note: historyWords(isPerPersonCode(type.code), body.note), ...(input.elsewhere ? { standsElsewhere: true, place: input.elsewhere.place } : {}), ...(input.pressedBy === undefined ? {} : { savedByAnother: true }), reasonCode: body.reasonCode ?? null, requestedQuantity: body.requestedQuantity ?? null, askTo, sentAt: toUtcIso(sentAt), deviceId: context.deviceId, ...(input.sentFromStationId !== undefined ? { sentFromStationId: input.sentFromStationId } : {}) },
   })
   tools.emit({
     type: 'help_call.raised',
@@ -503,11 +505,11 @@ export async function addDetails(caller: CommandCaller, callId: string, body: { 
     const change = { ...(body.note === undefined ? {} : { note: body.note }), ...(department === null ? {} : { place: department }), ...(body.reasonCode === undefined ? {} : { reasonCode: body.reasonCode }), ...(body.requestedQuantity === undefined ? {} : { requestedQuantity: body.requestedQuantity }) }
     await tx.helpCall.update({ where: { id: callId }, data: { ...change, updatedAt: now }, select: { id: true } })
     const scope = { companyId: call.station.companyId, siteId: call.siteId }
-    tools.audit({ recordType: 'HelpCall', recordId: callId, ...scope, before: { note: call.note, ...(department === null ? {} : { place: call.place }), ...requestOf(call) }, after: change })
+    tools.audit({ recordType: 'HelpCall', recordId: callId, ...scope, before: { note: historyWords(call.perPerson, call.note), ...(department === null ? {} : { place: call.place }), ...requestOf(call) }, after: { ...change, ...(body.note === undefined ? {} : { note: historyWords(call.perPerson, body.note) }) } })
     tools.emit({ type: 'help_call.changed', subject: callId, ...scope, payload: { callId, stationId: call.stationId, lineId: call.lineId, change: 'DETAILS', outcomeRecordType: null } })
-    return { call: await callRecord(tx, (await readCall(tx, callId))!, context, now) }
+    return { call: await callForReceipt(tx, (await readCall(tx, callId))!, context, now) }
   })
-  return { ...result, replayed }
+  return { ...(await callAfter(caller, context, result)), replayed }
 }
 
 /**
@@ -530,7 +532,9 @@ export async function stepInCommand(
   // A person hurt: the first who came is written to the call's own times when it closes (./comers.ts).
   const ends = change.solvedAt ?? change.cancelledAt ?? null
   const first = call.perPerson && ends && call.onTheWayAt === null ? call.comers[0] : undefined
-  await tx.helpCall.update({ where: { id: callId }, data: { ...change, ...(first ? { onTheWayAt: first.comingAt, onTheWayById: first.personId } : {}), version: { increment: 1 }, updatedAt: now }, select: { id: true } })
+  // Why such a call was taken back is said nowhere else once the history does not keep it: it joins the call's own words.
+  const why = call.perPerson && input.reason ? { note: [call.note, input.reason].filter(Boolean).join(' · ').slice(0, CALL_LIMITS.note) } : {}
+  await tx.helpCall.update({ where: { id: callId }, data: { ...change, ...why, ...(first ? { onTheWayAt: first.comingAt, onTheWayById: first.personId } : {}), version: { increment: 1 }, updatedAt: now }, select: { id: true } })
   if (ends) await closeComers(tx, call, ends, now)
   const scope = { companyId: call.station.companyId, siteId: call.siteId }
   const shown = (value: unknown) => (value instanceof Date ? toUtcIso(value) : value)
@@ -539,8 +543,10 @@ export async function stepInCommand(
     recordId: callId,
     ...scope,
     before: { status: call.status },
-    after: Object.fromEntries(Object.entries({ ...change, actor: input.actor }).map(([field, value]) => [field, shown(value)])),
-    ...(input.reason ? { reason: input.reason } : {}),
+    // A person hurt: that words were written, never which (the call keeps them for who may read them, and for their term); nor that who closed
+    // it is the person who called.
+    after: Object.fromEntries(Object.entries({ ...change, ...(change.resolutionNote ? { resolutionNote: historyWords(call.perPerson, change.resolutionNote) } : {}), actor: input.actor }).filter(([, value]) => !(call.perPerson && call.workerId !== null && value === call.workerId)).map(([field, value]) => [field, shown(value)])),
+    ...(input.reason ? { reason: historyWords(call.perPerson, input.reason)! } : {}),
   })
   tools.emit({
     type: 'help_call.answered',
@@ -565,8 +571,8 @@ export async function closeAtStation(caller: CommandCaller, callId: string, step
   const { result, replayed } = await command(caller, { name: step === 'SOLVED' ? 'production.solveCallAtStation' : 'production.cancelCallAtStation', idempotencyKey: key, input: { callId, ...body }, ...(occurredAt ? { deviceTime: occurredAt } : {}) }, async (tools) => {
     const named = await namedWorker(tools.tx, known.siteId, context.actorId)
     const after = await stepInCommand(tools, callId, step, { expectedVersion: body.version, at: sentAtOf(occurredAt, tools.now), takerId: named?.workerId ?? null, actor: 'STATION' })
-    return { call: await callRecord(tools.tx, after, context, tools.now) }
+    return { call: await callForReceipt(tools.tx, after, context, tools.now) }
   })
-  return { ...result, replayed }
+  return { ...(await callAfter(caller, context, result)), replayed }
 }
 

@@ -7,7 +7,7 @@ import { LawRef } from '@nexus/ui/components/LawRef/index'
 import { Button, Pill, Skeleton, Tag } from '@nexus/ui/primitives'
 import type { FilingState, IncidentKind, IncidentSeverity, IncidentStatus } from '@nexus/factory-domain/safety/incidents/rules'
 import { Countdown, Modal, useDsWords } from '../../../../lib/i18n/ds-parts'
-import { formatDate, formatDateTime } from '../../../../lib/i18n/format'
+import { formatDate, formatDateTime, formatTime } from '../../../../lib/i18n/format'
 import type { Translate } from '../../../../lib/i18n/messages'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { listKeys, type ListKey } from '../../../../list-frame/model'
@@ -35,9 +35,9 @@ export function useWords(): Translate {
 }
 
 /** A moment in the site's zone, in the page's language. */
-export function useWhen(): { at: (iso: string | null | undefined) => string; day: (iso: string | null | undefined) => string } {
+export function useWhen(): { at: (iso: string | null | undefined) => string; day: (iso: string | null | undefined) => string; time: (iso: string) => string } {
   const locale = useLocale()
-  return useMemo(() => ({ at: (iso) => (iso ? formatDateTime(iso, { locale }) : '—'), day: (iso) => (iso ? formatDate(iso.length === 10 ? `${iso}T12:00:00Z` : iso, { locale }) : '—') }), [locale])
+  return useMemo(() => ({ time: (iso) => formatTime(iso, { locale }), at: (iso) => (iso ? formatDateTime(iso, { locale }) : '—'), day: (iso) => (iso ? formatDate(iso.length === 10 ? `${iso}T12:00:00Z` : iso, { locale }) : '—') }), [locale])
 }
 
 export function KindTag({ kind }: { kind: IncidentKind }) {
