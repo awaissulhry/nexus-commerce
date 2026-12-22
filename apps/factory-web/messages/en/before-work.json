@@ -13,6 +13,7 @@
     "NOBODY": "Design: nobody has it yet",
     "NOBODY_sub": "Give it to the designer, or send a picture you have.",
     "DESIGNER": "Design: {name} has it",
+    "DESIGNER_you": "Design: you have it",
     "DESIGNER_nobody": "Design: with the designer",
     "DESIGNER_sub": "Since {when}",
     "OFFICE": "Design: ready for your look",
