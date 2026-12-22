@@ -23,12 +23,12 @@ import {
   FBA_SEND_COPY, FBA_SEND_HOLD, FBA_SEND_MAX_SKUS, FBA_STEP_STATUS, FBA_EVENT_MAX_PRODUCTS,
   MIXED_BOX_DEFAULT, effectiveOwners, fbaAmazonPlanName, fbaAutoStop, fbaAutoStopped, FBA_AUTO_STOPPED, fbaIsPartnered, fbaOwnCarrier, fbaPlacementCurrency, fbaPlanCan, isFbaPlanSource, isFbaPlanStep, lengthCm, lineCases, lineUnits, nextWorkingDay,
   sendProblems, unitWeightKg,
-  type FbaAgreedPrice, type FbaPackingSnapshot, type FbaChoiceRequest, type FbaCreateAnswer, type FbaCreateRequest, type FbaMixedBox, type FbaPlanOptions,
+  type FbaAgreedPrice, type FbaPackingFeeOffer, type FbaPackingSnapshot, type FbaChoiceRequest, type FbaCreateAnswer, type FbaCreateRequest, type FbaMixedBox, type FbaPlanOptions,
   type FbaPlanStatus, type FbaPlanStep, type FbaPlanStepEntry, type FbaPlanView, type FbaSendDraft, type FbaSendLine,
   type FbaSendLocation, type FbaSendMarket, type FbaSendOwners, type FbaSendSku,
 } from '@nexus/shared/fba-send'
 import { caseSplit, countsFor, isCaseOwner, type CaseCount, type CaseOwner } from '@nexus/shared/stock-cases'
-import { FBA_MIXED_CARRIERS_WORDS, FBA_PARTNERED, fbaChoicePrice, fbaOwnerFee, fbaUnknownConfirm, isFbaFreightMode } from '@nexus/shared/fba-booking'
+import { FBA_MIXED_CARRIERS_WORDS, FBA_PARTNERED, fbaChoicePrice, fbaOwnerFee, fbaPackingFeePrice, fbaPackingFeeStop, fbaUnknownConfirm, isFbaFreightMode } from '@nexus/shared/fba-booking'
 import prisma from '../../db.js'
 import { publishEvent } from '../../lib/events/publish.js'
 import { logger } from '../../utils/logger.js'
@@ -705,14 +705,29 @@ export async function cancelPlan(planId: string, who: FbaActor): Promise<FbaPlan
 
 /** "Try again" / "Get new options" (contract.ts). FW-31: new options may be asked while the current ones stand; they are
  *  replaced, and nothing is confirmed. `neverBook`: a door that only asks Amazon for options (a card's "Ask Amazon again"); a
- *  failed booking is not tried again from there. */
-export async function retryPlan(planId: string, who: FbaActor, opts: { book?: boolean; neverBook?: boolean } = {}): Promise<FbaPlanView> {
+ *  failed booking is not tried again from there. `packingFee`: the Owner accepts exactly this price of a send that stands at a
+ *  packing fee. Without it a retry there only asks Amazon again: it never accepts. */
+export async function retryPlan(planId: string, who: FbaActor, opts: { book?: boolean; neverBook?: boolean; packingFee?: FbaPackingFeeOffer } = {}): Promise<FbaPlanView> {
+  if (opts.packingFee && (who.isOwner !== true || !who.userId)) throw new FbaSendError('NEEDS_PERSON', 'Only the Owner accepts an Amazon fee. Nothing was accepted.')
   const view = await prisma.$transaction(async (tx) => {
     const plan = await lockPlan(tx, planId)
     const now = new Date()
     let status: FbaPlanStatus
     let step: FbaPlanStep
     let takeOver: { confirmedBy: string; confirmedAt: Date } | null = null
+    let packing: { packing: Prisma.InputJsonValue | typeof Prisma.DbNull } | null = null
+    const feeStop = fbaPackingFeeStop({ status: plan.status, step: plan.currentStep, packing: plan.packing })
+    if (opts.packingFee) {
+      const offered = feeStop?.offered
+      if (!offered) throw new FbaSendError('WRONG_STATE', 'This send does not wait for a packing fee now: read it again. Nothing was accepted.')
+      if (offered.packingOptionId !== opts.packingFee.packingOptionId || offered.feeCents !== opts.packingFee.feeCents || offered.currency !== opts.packingFee.currency) {
+        throw new FbaSendError('WRONG_STATE', `The packing fee is ${fbaPackingFeePrice(offered)} now, not the one that was accepted: read the send again. Nothing was accepted.`)
+      }
+      packing = { packing: { ...(plan.packing as object), feeStop: { offered, accepted: { by: who.userId, at: now.toISOString() } } } as unknown as Prisma.InputJsonValue }
+    } else if (feeStop) {
+      // Nobody accepted the fee: Amazon is asked from new.
+      packing = { packing: Prisma.DbNull }
+    }
     if (plan.status === 'FAILED') {
       const failed = plan.currentStep
       if (failed === 'TRACKING') {
@@ -745,12 +760,18 @@ export async function retryPlan(planId: string, who: FbaActor, opts: { book?: bo
     }
     const moved = await tx.fbaInboundPlanV2.updateMany({
       where: { id: planId, status: plan.status },
-      data: { status, currentStep: step, lastError: null, lastErrorAt: null, nextCheckAt: null, ...(takeOver ?? {}) },
+      data: { status, currentStep: step, lastError: null, lastErrorAt: null, nextCheckAt: null, ...(takeOver ?? {}), ...(packing ?? {}) },
     })
     if (moved.count !== 1) throw new FbaSendError('WRONG_STATE', 'The plan changed meanwhile: read it again.')
     await publishPlanChanged(tx, planId, status, step, plan.lines.map((line) => line.productId))
     return planViewIn(tx, planId)
   }, TX_OPTIONS)
+  if (opts.packingFee) {
+    await auditLogService.write({
+      userId: who.userId, entityType: 'FbaInboundPlanV2', entityId: planId, action: 'fba_packing_fee_accepted',
+      after: { packingOptionId: opts.packingFee.packingOptionId, feeCents: opts.packingFee.feeCents, currency: opts.packingFee.currency }, metadata: { actor: who.actor },
+    }).catch(() => undefined)
+  }
   await dispatchSoon(planId)
   return view!
 }

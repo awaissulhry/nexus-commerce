@@ -16,7 +16,7 @@ import {
 } from '@nexus/shared/fba-send'
 import { isCaseSize, type CaseCount } from '@nexus/shared/stock-cases'
 import { fbaAmazonAhead, fbaPlanReceiving, type FbaReceivingShipmentInput } from '@nexus/shared/fba-receiving'
-import { fbaOwnerFee } from '@nexus/shared/fba-booking'
+import { fbaOwnerFee, fbaPackingFeeStop } from '@nexus/shared/fba-booking'
 import { fbaPlanCard } from '@nexus/shared/fba-plan-card'
 import prisma from '../../db.js'
 import { lineProducts, productOf } from '../supply/inbound-line-product.js'
@@ -172,6 +172,7 @@ export async function planViews(db: Db, rows: PlanViewRow[], now: Date = new Dat
     const holdEnds = row.lines.map((line) => (line.reservationId ? holdEndOf.get(line.reservationId) : undefined)).filter((at): at is Date => !!at)
     const units = lines.reduce((sum, line) => sum + line.quantity, 0)
     const status = row.status as FbaPlanView['status']
+    const feeStop = fbaPackingFeeStop({ status, step: row.currentStep, packing: row.packing })
     const view: FbaPlanView = {
       id: row.id,
       name: row.name ?? '',
@@ -192,6 +193,7 @@ export async function planViews(db: Db, rows: PlanViewRow[], now: Date = new Dat
         const { words } = fbaOwnerFee(options, object<FbaPackingSnapshot>(row.packing), p.placementOptionId)
         return words ? [[p.placementOptionId, words]] : []
       })),
+      packingFee: feeStop && { offered: feeStop.offered },
       costs: fbaPlanCosts({
         units,
         packing: object<FbaPackingSnapshot>(row.packing),
@@ -216,7 +218,7 @@ export async function planViews(db: Db, rows: PlanViewRow[], now: Date = new Dat
       confirmedAt: iso(row.confirmedAt),
       confirmedBy: row.confirmedBy,
       cancelledAt: iso(row.cancelledAt),
-      can: fbaPlanCan({ status, shippedShipments: own.filter((shipment) => shipment.shippedAt !== null).length, optionsExpireAt: options?.expiresAt ?? null, now: nowIso }),
+      can: fbaPlanCan({ status, shippedShipments: own.filter((shipment) => shipment.shippedAt !== null).length, optionsExpireAt: options?.expiresAt ?? null, now: nowIso, packingFee: feeStop }),
       ...planReceivingFields(own),
     }
     view.card = fbaPlanCard(view, now.getTime())

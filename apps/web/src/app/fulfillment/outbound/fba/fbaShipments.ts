@@ -279,8 +279,10 @@ export function heldBanner(plan: Pick<FbaPlanView, 'status' | 'message'>): { tit
 
 /** FAILED: what Amazon said (each code once), and what did not happen (board F08: "Nothing was confirmed; no money was
  *  spent." — true only before the plan was confirmed). */
-export function failedWords(plan: Pick<FbaPlanView, 'status' | 'message' | 'problems' | 'confirmedAt'>): string | null {
+export function failedWords(plan: Pick<FbaPlanView, 'status' | 'message' | 'problems' | 'confirmedAt' | 'packingFee'>): string | null {
   if (plan.status !== 'FAILED') return null
+  // Amazon refused nothing: the message says the fee and who decides.
+  if (plan.packingFee) return plan.message
   const message = (plan.message ?? '').trim()
   const said: string[] = message ? [message] : []
   for (const p of plan.problems) {
