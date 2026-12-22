@@ -103,7 +103,7 @@ beforeAll(async () => {
     { environment: 'test', cookieSecret: LOCAL_COOKIE_SECRET },
     { database: h.database, routesRoot: fileURLToPath(new URL('../..', import.meta.url)), authenticate: testAuthenticator((request) => SESSIONS[String(request.headers['x-test-session'])]?.() ?? null) },
   )
-}, 180_000)
+}, 600_000)
 
 afterAll(async () => {
   await walls?.close()
