@@ -728,6 +728,16 @@ export async function closeClaim(caller: CommandCaller, claimId: string, input: 
   return result
 }
 
+/** Cancels a draft inside the caller's command (a delivery taken back takes the bad delivery it made with it). */
+export async function cancelClaimInCommand(tools: CommandTools, claimId: string, reason: string): Promise<void> {
+  const claim = await claimInCommand(tools.tx, claimId)
+  const problems = cancelProblems({ number: claim.number, status: claim.status as ClaimStatus })
+  if (problems.length > 0) throw conflict(problems)
+  await tools.tx.supplierClaim.update({ where: { id: claimId }, data: { status: 'CANCELLED', cancelledAt: tools.now, cancelReason: reason.trim() }, select: { id: true } })
+  tools.audit({ action: 'purchasing.claims.cancel', recordType: CLAIM_RECORD, recordId: claimId, companyId: claim.companyId, siteId: claim.siteId, reason: reason.trim(), before: { status: claim.status }, after: { status: 'CANCELLED' } })
+  tools.emit({ type: 'supplier_claim.cancelled', subject: claimId, companyId: claim.companyId, siteId: claim.siteId, payload: { supplierClaimId: claimId, number: claim.number, status: 'CANCELLED' } })
+}
+
 /** purchasing.claims.manage: a draft cancelled with a reason. */
 export async function cancelClaim(caller: CommandCaller, claimId: string, input: { readonly version: number; readonly reason: string }, idempotencyKey?: string): Promise<{ claim: ClaimDetailView }> {
   await officeClaim(caller, claimId, PURCHASING_CLAIMS_MANAGE)
@@ -735,12 +745,7 @@ export async function cancelClaim(caller: CommandCaller, claimId: string, input:
     caller,
     { name: 'purchasing.claims.cancel', idempotencyKey, input: { claimId, ...input }, record: { type: 'SupplierClaim', id: claimId, expectedVersion: input.version } },
     async (tools) => {
-      const claim = await claimInCommand(tools.tx, claimId)
-      const problems = cancelProblems({ number: claim.number, status: claim.status as ClaimStatus })
-      if (problems.length > 0) throw conflict(problems)
-      await tools.tx.supplierClaim.update({ where: { id: claimId }, data: { status: 'CANCELLED', cancelledAt: tools.now, cancelReason: input.reason.trim() }, select: { id: true } })
-      tools.audit({ action: 'purchasing.claims.cancel', recordType: CLAIM_RECORD, recordId: claimId, companyId: claim.companyId, siteId: claim.siteId, reason: input.reason.trim(), before: { status: claim.status }, after: { status: 'CANCELLED' } })
-      tools.emit({ type: 'supplier_claim.cancelled', subject: claimId, companyId: claim.companyId, siteId: claim.siteId, payload: { supplierClaimId: claimId, number: claim.number, status: 'CANCELLED' } })
+      await cancelClaimInCommand(tools, claimId, input.reason)
       return { claim: await detailInCommand(tools, claimId) }
     },
   )

@@ -81,6 +81,7 @@ const WORDS = {
     crVi: 'prova Cr VI richiesta per ogni lotto (REACH All. XVII voce 47)',
     deliveries: (parts: string) => `consegne: ${parts}`,
     delivery: (quantity: string, uom: string, date: string) => `${quantity} ${uom} entro il ${date}`,
+    priceAgreed: 'prezzo come concordato',
   },
   en: {
     colour: (name: string, code: string | null) => (code ? `colour ${name} (supplier code ${code})` : `colour ${name}`),
@@ -92,6 +93,7 @@ const WORDS = {
     crVi: 'Cr VI test required for every lot (REACH Annex XVII entry 47)',
     deliveries: (parts: string) => `deliveries: ${parts}`,
     delivery: (quantity: string, uom: string, date: string) => `${quantity} ${uom} by ${date}`,
+    priceAgreed: 'price as agreed',
   },
 } as const
 
@@ -122,6 +124,8 @@ export function lineText(line: SupplierLine, language: DocumentLanguage): string
     parts.push(words.deliveries(line.deliveries.map((delivery) => `${words.delivery(formatQuantity(delivery.quantity, language), uomText(line.uom), formatDate(delivery.needDate, language))}${delivery.note ? ` (${delivery.note})` : ''}`).join('; ')))
   }
   if (line.note) parts.push(line.note)
+  // A line that goes without a price says so, so nobody reads its 0,00 as a gift.
+  if (/^0+(\.0*)?$/.test(line.unitPrice)) parts.push(words.priceAgreed)
   return parts.join(' · ')
 }
 
@@ -178,6 +182,12 @@ const MAIL = {
     cancelled: (number: string) => `our purchase order ${number} is cancelled: please do not deliver it. Its confirm link no longer works.`,
   },
 } as const
+
+/** How a mail or a message about an order begins: the greeting, and with a number the sentence that names the attached order. */
+export function purchaseOrderOpening(input: { readonly language: DocumentLanguage; readonly recipientName: string | null; readonly number?: string | undefined }): string {
+  const words = MAIL[input.language]
+  return input.number === undefined ? words.hello(input.recipientName) : `${words.hello(input.recipientName)}\n\n${words.intro(input.number)}`
+}
 
 export interface PurchaseOrderMail {
   readonly subject: string

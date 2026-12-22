@@ -60,7 +60,7 @@ async function tagTarget(caller: CommandCaller, context: FloorContext, printerId
 }
 
 /** The receipt's hides as their labels say them. */
-async function tagsOf(caller: CommandCaller, receiptId: string, hideIds: readonly string[] | undefined, language: LabelLanguage) {
+export async function tagsOf(caller: CommandCaller, receiptId: string, hideIds: readonly string[] | undefined, language: LabelLanguage) {
   return caller.withClient(async (client) => {
     const receipt = await client.goodsReceipt.findUnique({ where: { id: receiptId }, select: { id: true, companyId: true, status: true } })
     if (!receipt) throw new NotFoundError('Goods receipt not found.')

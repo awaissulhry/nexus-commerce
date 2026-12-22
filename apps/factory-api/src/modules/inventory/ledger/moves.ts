@@ -224,7 +224,7 @@ export async function reverse(caller: CommandCaller, moveId: string, body: { rea
  * check refuses a commit that leaves it SCRAPPED. A hide that is no longer SCRAPPED (a second scrap move of it reversed
  * after the first opened it) is left as it is. Audited like the write-off's state change.
  */
-async function reopenScrappedHide(tools: CommandTools, of: { readonly hideId: string; readonly companyId: string; readonly siteId: string }, note: string): Promise<{ id: string; code: string; state: string } | null> {
+export async function reopenScrappedHide(tools: CommandTools, of: { readonly hideId: string; readonly companyId: string; readonly siteId: string }, note: string): Promise<{ id: string; code: string; state: string } | null> {
   const hide = await tools.tx.hide.findUnique({ where: { id: of.hideId }, select: { id: true, code: true, state: true, previousState: true } })
   if (!hide || hide.state !== 'SCRAPPED') return null
   if (!hide.previousState) throw new InvalidStateError(`Hide ${hide.code} was scrapped before the state it had was kept: it stays SCRAPPED, and its scrap is not reversed.`)

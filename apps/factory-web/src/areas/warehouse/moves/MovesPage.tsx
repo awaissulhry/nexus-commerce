@@ -12,6 +12,7 @@ import { pickerReasons, type PickerReason } from '../../_shared/reasons/api'
 import { ledgerCounts, ledgerMove, listLocations, reverseMove, reversePicked, stockOverview, type LedgerCounts, type LedgerRow, type MoveDetail } from '../../_shared/stock/api'
 import { csvOf, isWorkOrderMove, readProblem, stockCan, TIME_ZONE } from '../../_shared/stock/model'
 import { StockMessages } from '../../_shared/stock/parts'
+import { stayLong } from '../../_shared/stay-long'
 import { useAdjust } from '../stock/adjust/useAdjust'
 import { listHolds } from '../stock/daily/api'
 import { DAILY_NAMESPACE, holdOfRow, holdsBySubject } from '../stock/daily/model'
@@ -88,7 +89,7 @@ function MovesContainer() {
   const go = useCallback(
     (next: Partial<MovesAddress>) => {
       const qs = movesQueryString({ ...address, ...next })
-      router.replace(`${pathname}${qs ? `?${qs}` : ''}`, { scroll: false })
+      router.replace(stayLong(`${pathname}${qs ? `?${qs}` : ''}`), { scroll: false })
     },
     [address, pathname, router],
   )

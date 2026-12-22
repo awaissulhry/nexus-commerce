@@ -38,6 +38,9 @@ export const manifest = defineManifest({
   'GET /planning/item-parameters/:itemPlanningId': { audiences: ['office'], permission: 'planning.view', scope: 'record' },
   'PATCH /planning/item-parameters/:itemPlanningId': { audiences: ['office'], permission: 'planning.items.manage', scope: 'record' },
   'POST /planning/item-parameters/:itemPlanningId/delete': { audiences: ['office'], permission: 'planning.items.manage', scope: 'record' },
+  // "You want 20 always" (./always): read with planning.view, set with planning.items.manage over the site (can() in the handler).
+  'GET /planning/always': { audiences: ['office'], permission: 'planning.view', scope: 'record' },
+  'PUT /planning/always': { audiences: ['office'], permission: 'planning.items.manage', scope: 'record' },
   'GET /planning/reorder-rules': { audiences: ['office'], permission: 'planning.view', scope: 'record' },
   'GET /planning/lanes': { audiences: ['office'], permission: 'planning.view', scope: 'record' },
   'PATCH /planning/lanes': { audiences: ['office'], permission: 'planning.settings.manage', scope: 'record' },

@@ -9,7 +9,7 @@ import { command, type CommandCaller, type CommandTools } from '../../core/comma
 import { actorOf, type OfficeContext } from '../../core/context'
 import { orderRequirement } from '../planning/hooks'
 import { lineAudit, linesChanged, insertLine, itemFor, removeLines } from './lines'
-import { assertBuyable, insertDraft } from './orders'
+import { assertBuyable, insertDraft, type DraftHeader } from './orders'
 import { requestIdOf, type RequestHoldCode } from '@nexus/factory-domain/purchasing/requests/requests'
 import { buildRequests, planRaws, type Built } from './requests/build'
 import { assertMay, mayOn, officeContextOf, ORDER_COLUMNS, PARTY_COLUMNS, readOrder, orderReached, type OrderRow, type Reader } from './store'
@@ -116,9 +116,12 @@ export async function draftLines(
   context: OfficeContext,
   lines: readonly DraftLine[],
   into: readonly DraftInto[],
-  action: 'purchasing.draftFromPlan' | 'purchasing.convertRequests',
-  /** owr-ov-f2 (BLOCKS F9): the suppliers whose standing the person passed with a reason (passDraftHolds). */
-  options: { readonly standingPassed?: ReadonlySet<string> | undefined } = {},
+  action: 'purchasing.draftFromPlan' | 'purchasing.convertRequests' | 'purchasing.orderNow',
+  /**
+   * owr-ov-f2 (BLOCKS F9): the suppliers whose standing the person passed with a reason (passDraftHolds). `header`, `source`: what a new
+   * draft says on its head and where it comes from (ordering in one press; default: nothing, the plan).
+   */
+  options: { readonly standingPassed?: ReadonlySet<string> | undefined; readonly header?: DraftHeader | undefined; readonly source?: 'OFFICE' | 'PLAN' | undefined } = {},
 ) {
   const { tx } = tools
   const groups = new Map<string, DraftLine[]>()
@@ -151,7 +154,7 @@ export async function draftLines(
     }
     if (order) await lockDraft(tools, order)
     else {
-      const draft = await insertDraft(tools, { companyId, siteId, party, header: {}, source: 'PLAN' })
+      const draft = await insertDraft(tools, { companyId, siteId, party, header: options.header ?? {}, source: options.source ?? 'PLAN' })
       order = (await readOrder(tx, draft.id))!
       created = true
     }

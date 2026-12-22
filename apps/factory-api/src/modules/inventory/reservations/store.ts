@@ -8,7 +8,7 @@ import { actorOf } from '../../../core/context'
 import { reachesWholeWarehouse, type StockContext } from '../ledger/access'
 import { readLots, readSiteStock, type Reader } from '../issue/store'
 // B-W2a-26: stock under an ACTIVE quality hold is held too.
-import { heldByQualityHolds } from '../../quality/holds/stock'
+import { heldByQualityHolds, placesWithoutLot } from '../../quality/holds/stock'
 
 /**
  * The reservations' reads and lock (B-W2a-11). Every read names its columns and selects no relation, so it runs the same
@@ -154,16 +154,18 @@ export interface KeyFacts {
 /** The site's stock of one item and colour summed over its locations, per lot and hide, with what is held. */
 export async function readStockParts(db: Reader, key: ReserveKey): Promise<{ stock: StockPart[]; lots: Map<string, { code: string; qualityStatus: string }> }> {
   const balances = await readSiteStock(db, key.siteId, { itemIds: [key.itemId], itemColourId: key.itemColourId })
-  const sums = new Map<string, { lotId: string | null; hideId: string | null; onHand: Decimal }>()
+  const quality = await heldByQualityHolds(db, { lotIds: balances.map((entry) => entry.lotId), hideIds: balances.map((entry) => entry.hideId), placeIds: placesWithoutLot(balances) })
+  // What lies without a lot at a hold place is a part of its own: held by the place, the rest of the material is not.
+  const sums = new Map<string, { lotId: string | null; hideId: string | null; locationId: string | null; onHand: Decimal }>()
   for (const balance of balances) {
-    const id = `${balance.lotId ?? '-'}|${balance.hideId ?? '-'}`
-    const entry = sums.get(id) ?? { lotId: balance.lotId, hideId: balance.hideId, onHand: ZERO }
+    const atHold = balance.lotId === null && quality.holds(balance)
+    const id = atHold ? 'hold-place' : `${balance.lotId ?? '-'}|${balance.hideId ?? '-'}`
+    const entry = sums.get(id) ?? { lotId: balance.lotId, hideId: balance.hideId, locationId: atHold ? balance.locationId : null, onHand: ZERO }
     entry.onHand = entry.onHand.plus(balance.onHand)
     sums.set(id, entry)
   }
   const lotRows = await readLots(db, [...new Set([...sums.values()].flatMap((entry) => (entry.lotId ? [entry.lotId] : [])))])
   const lots = new Map([...lotRows.values()].map((lot) => [lot.id, { code: lot.code, qualityStatus: lot.qualityStatus }]))
-  const quality = await heldByQualityHolds(db, { lotIds: [...sums.values()].map((entry) => entry.lotId), hideIds: [...sums.values()].map((entry) => entry.hideId) })
   const stock = [...sums.values()].map((entry): StockPart => {
     // owr-s5-gh-walk2-hides (walk 2 E26): the quality hold first — a released lot's hide on hold is not "its lot is not released".
     const heldBy = quality.holds(entry) ? 'QUALITY_HOLD' : entry.lotId && isHeld(lots.get(entry.lotId)?.qualityStatus as LotQualityStatus | undefined) ? 'LOT' : null

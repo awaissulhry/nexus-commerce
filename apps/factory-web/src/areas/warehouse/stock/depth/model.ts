@@ -213,6 +213,7 @@ export function moveProblemOf(error: unknown): Phrase {
   if (!isApiError(error)) return { key: 'wd.move.problem.write' }
   const paths = error.issues.map(issuePath)
   if (paths.some((path) => path.endsWith('LOCATION_BLOCKED'))) return { key: 'wd.move.problem.blocked' }
+  if (paths.some((path) => path.endsWith('HOLD_PLACE'))) return { key: 'wd.move.problem.onHold' }
   if (error.kind === 'invalid' && paths.some((path) => path.endsWith('toLocationId'))) return { key: 'wd.move.problem.kind' }
   if (error.kind === 'conflict' && error.issues.length > 0) return { key: 'wd.move.problem.notEnough' }
   if (error.kind === 'conflict') return { key: 'wd.move.problem.changed' }
