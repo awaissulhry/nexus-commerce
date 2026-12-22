@@ -49,7 +49,7 @@ import { OutboundFrame } from '../_shell/OutboundShell'
 import { outboundHref } from '../_lib/outboundRoutes'
 import { FbaBoard } from './FbaBoard'
 import { FbaPlanModal } from './FbaPlanModal'
-import { NewDraftModal } from './NewDraftModal'
+import { NewSendPicker, startSendNow } from './send/NewSend'
 import { boardOrder, buildBoard, type BoardCard, type CardActionId, type Lane } from './fbaBoardModel'
 import {
   FBA_HOME_VIEWS, HOME_COPY, VIEW_LABEL, automationPill, fbaSkusHeader, headerAges, needsViewWritten, parseHomeParams, pollsFor, readAutomationHome, restockAge, viewIsBuilt, withHomeParams,
@@ -269,10 +269,16 @@ export default function FbaHomeClient() {
   const [notice, setNotice] = useState<Notice | null>(null)
   const viewNotice = useCallback((n: { tone: Notice['tone']; title: string; description?: string } | null) => setNotice(n ? { ...n, description: n.description ?? '' } : null), [])
   const [newOpen, setNewOpen] = useState(false)
-  const onCreated = useCallback((planId: string, skus: number) => {
+  const [starting, setStarting] = useState(false)
+  const startNew = useCallback(async (picked: string[]) => {
     setNewOpen(false)
-    setNotice(NOTICES.created(skus))
-    go({ plan: planId, tab: 'skus' })
+    if (picked.length === 0) return
+    setStarting(true)
+    const made = await startSendNow(picked)
+    setStarting(false)
+    if (!made.ok) { setNotice({ tone: 'danger', title: 'The draft was not made', description: made.words }); return }
+    setNotice(NOTICES.created(made.skus))
+    go({ plan: made.planId })
     reload()
   }, [go, reload])
 
@@ -415,7 +421,7 @@ export default function FbaHomeClient() {
   const actions = phone ? (
     <>
       {stopButton}
-      <Button size="sm" variant="secondary" className={s.touchIcon} aria-label={HOME_COPY.newDraft} heldReason={held} onClick={() => { setNotice(null); setNewOpen(true) }}><Plus size={15} aria-hidden /></Button>
+      <Button size="sm" variant="secondary" className={s.touchIcon} aria-label={HOME_COPY.newDraft} heldReason={held ?? (starting ? 'Opening the send…' : null)} onClick={() => { setNotice(null); setNewOpen(true) }}><Plus size={15} aria-hidden /></Button>
       <Menu
         label={<MoreHorizontal size={15} aria-label={HOME_COPY.more} />}
         triggerProps={{ className: `nds-btn sm ${s.touchIcon}`, 'aria-label': HOME_COPY.more }}
@@ -437,7 +443,7 @@ export default function FbaHomeClient() {
       {automationMenu}
       {stopButton}
       <Button size="sm" asChild><Link href={fnskuHref()}><Barcode size={13} aria-hidden /> {HOME_COPY.printLabels}</Link></Button>
-      <Button size="sm" variant="primary" heldReason={held} onClick={() => { setNotice(null); setNewOpen(true) }}><Plus size={13} aria-hidden /> {HOME_COPY.newDraft}</Button>
+      <Button size="sm" variant="primary" heldReason={held ?? (starting ? 'Opening the send…' : null)} onClick={() => { setNotice(null); setNewOpen(true) }}><Plus size={13} aria-hidden /> {starting ? 'Opening…' : HOME_COPY.newDraft}</Button>
     </>
   )
 
@@ -548,7 +554,7 @@ export default function FbaHomeClient() {
       />
       {level.confirm}
       {stopVoid.dialogs}
-      <NewDraftModal open={newOpen} heldReason={held} onClose={() => setNewOpen(false)} onCreated={onCreated} />
+      <NewSendPicker open={newOpen} onClose={() => setNewOpen(false)} onPicked={(ids) => void startNew(ids)} />
     </OutboundFrame>
   )
 }

@@ -431,7 +431,6 @@ describe('states, steps and what a person may do', () => {
     expect(FBA_CANCELLABLE_STATUSES).not.toContain('DRAFT')
     expect(FBA_SEND_COPY.status.DRAFT).toBe('Draft')
     expect(FBA_SEND_COPY.addToDraft(18)).toBe('Add to draft · 18 units')
-    expect(FBA_SEND_COPY.sendToAmazon(1)).toBe('Send to Amazon · 1 unit')
     expect(FBA_SEND_COPY.draftLink(18)).toBe('FBA draft · 18 units')
     expect(FBA_SEND_COPY.shipmentLink(1, 'Ready to ship')).toBe('FBA shipment · Ready to ship')
     expect(FBA_SEND_COPY.shipmentLink(3, 'Ready to ship')).toBe('FBA shipments · 3')

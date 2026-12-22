@@ -250,15 +250,6 @@ export function addPrimaryOf(summary: FbaSendSummary, draft: Pick<FbaSendDraft, 
   return { label, held: null }
 }
 
-/** The page's button, `Send to Amazon · N units`: held while busy or by the first blocking problem (the server's rule). */
-export function sendPrimaryOf(summary: FbaSendSummary, busy: 'reading' | 'saving' | 'sending' | null): { label: string; held: string | null } {
-  const label = FBA_SEND_COPY.sendToAmazon(summary.units)
-  if (busy === 'sending') return { label: 'Sending…', held: 'Sending…' }
-  if (busy === 'reading') return { label, held: 'Reading the warehouse…' }
-  if (busy === 'saving') return { label, held: 'Saving the draft…' }
-  return { label, held: summary.held }
-}
-
 /** The draft's lines as the page keeps them (PATCH `lines`): every SKU shown, 0-unit ones too (a SKU added, numbers to come). */
 export function draftLinesOf(draft: Pick<FbaSendDraft, 'skus'>, form: Pick<SendForm, 'lines'>): FbaSendLine[] {
   return draft.skus.map((s) => tidy(form.lines[s.productId] ?? zero(s.productId)))

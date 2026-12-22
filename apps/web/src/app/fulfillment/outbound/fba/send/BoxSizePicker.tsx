@@ -1,7 +1,7 @@
 'use client'
 
 /**
- * Cartons › the Box select (FW-29, board F51 "Our box M · 55 × 40 × 40 cm"): the business's own box sizes. Picking one
+ * The draft's box for loose units (FW-29, board F51 "Our box M · 55 × 40 × 40 cm"): the business's own box sizes. Picking one
  * copies its size and weights into the draft's mixed box (the cartons are worked out again); "Box sizes…" opens the one
  * dialog that adds, changes and deletes a size. A send keeps its own copy: a size changed later never changes a send.
  *
@@ -20,7 +20,7 @@ import { errorSentence } from '@/app/products/[id]/edit/_studio/matrix/fba/sendT
 
 import { NOTICES, writeOutcome } from '../fbaShipments'
 import { BOX_COPY, boxOf, boxOptions, boxSizeCheck, boxSizeForm, chosenBox, readBoxSizes, type BoxSizeForm } from './boxSizesModel'
-import s from './sendCartons.module.css'
+import s from './boxSizePicker.module.css'
 
 const PATH = '/api/fba/box-sizes'
 const NEW = 'new'

@@ -62,12 +62,15 @@ export function takeNeedNote(planId: string): NeedNote | null {
   return note
 }
 
-export function readNeedAnswer(status: number, body: unknown): { ok: true; answer: FbaDraftFromNeedAnswer & { planId: string } } | { ok: false; words: string } {
+/** `answer` beside `ok: false` = the server answered, but no draft was made. */
+export type NeedRead = { ok: true; answer: FbaDraftFromNeedAnswer & { planId: string } } | { ok: false; words: string; answer?: FbaDraftFromNeedAnswer }
+
+export function readNeedAnswer(status: number, body: unknown): NeedRead {
   const outcome = writeOutcome(status, body)
   if (outcome === 'unknown') return { ok: false, words: 'No clear answer from Nexus. Press again: it cannot make a second draft.' }
   if (outcome === 'refused') return { ok: false, words: errorSentence(body, status, 'No draft was made') }
   const answer = body as FbaDraftFromNeedAnswer
-  if (!answer.planId) return { ok: false, words: answer.message ?? 'No draft was made.' }
+  if (!answer.planId) return { ok: false, words: answer.message ?? 'No draft was made.', answer }
   return { ok: true, answer: { ...answer, planId: answer.planId } }
 }
 

@@ -80,59 +80,10 @@
   font-family: var(--nds-font-mono);
 }
 
-/* From + To side by side; one under the other on a phone. */
-.pair {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--nds-space-10);
-}
-
-@media (max-width: 599px) {
-  .pair {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
 /* The draft's "Saving…" / "Saved", by its Send button. */
 .saved {
   color: var(--nds-text-3);
   font-size: var(--nds-font-size-sm);
-}
-
-/* ── New draft ── */
-.newDraft {
-  display: flex;
-  flex-direction: column;
-  gap: var(--nds-space-10);
-  min-width: 0;
-}
-
-.pick {
-  display: flex;
-  flex-direction: column;
-  max-height: 300px;
-  overflow: auto;
-}
-
-.pickRow {
-  display: flex;
-  gap: var(--nds-space-12);
-  align-items: center;
-  padding: var(--nds-space-10) 0;
-  border-bottom: 1px solid var(--nds-border-subtle);
-}
-
-.pickRow:last-child {
-  border-bottom: 0;
-}
-
-.grow {
-  flex: 1;
-  min-width: 0;
-}
-
-.block {
-  display: block;
 }
 
 /* ── A draft's SKUs tab (the Matrix form) ── */

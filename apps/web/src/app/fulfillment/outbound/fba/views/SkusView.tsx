@@ -297,19 +297,19 @@ export default function SkusView({ ctx }: { ctx: FbaViewContext }) {
   )
   const tools = (
     <>
-    {listPress && sendButton(listPress, null)}
-    <AreaToolbarEnd
-      views={gridState as never}
-      viewsHeldReason={ctx.heldReason}
-      columns={COLUMN_SPECS}
-      defaultVisible={ALL_COLUMNS}
-      visible={visible}
-      onColumns={(next) => { setVisible(next); gridState.markDirty() }}
-      density={density}
-      onDensity={(d) => { setDensity(d); gridState.markDirty() }}
-      onExport={exportCsv}
-      exportHeldReason={answer ? (rows.length ? null : 'No rows to export') : 'The FBA numbers are not read yet.'}
-    />
+      {listPress && sendButton(listPress, null)}
+      <AreaToolbarEnd
+        views={gridState as never}
+        viewsHeldReason={ctx.heldReason}
+        columns={COLUMN_SPECS}
+        defaultVisible={ALL_COLUMNS}
+        visible={visible}
+        onColumns={(next) => { setVisible(next); gridState.markDirty() }}
+        density={density}
+        onDensity={(d) => { setDensity(d); gridState.markDirty() }}
+        onExport={exportCsv}
+        exportHeldReason={answer ? (rows.length ? null : 'No rows to export') : 'The FBA numbers are not read yet.'}
+      />
     </>
   )
 

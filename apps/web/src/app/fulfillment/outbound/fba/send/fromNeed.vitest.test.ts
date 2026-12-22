@@ -52,7 +52,7 @@ describe('the note in the window', () => {
 describe('the answer', () => {
   it('a draft opens; no draft and a refusal say why; no clear answer may be pressed again', () => {
     expect(readNeedAnswer(200, answer())).toMatchObject({ ok: true, answer: { planId: 'p1' } })
-    expect(readNeedAnswer(200, answer({ planId: null, lines: [], message: 'No SKU needs units at Amazon now. No draft was made.' }))).toEqual({ ok: false, words: 'No SKU needs units at Amazon now. No draft was made.' })
+    expect(readNeedAnswer(200, answer({ planId: null, lines: [], message: 'No SKU needs units at Amazon now. No draft was made.' }))).toMatchObject({ ok: false, words: 'No SKU needs units at Amazon now. No draft was made.' })
     expect(readNeedAnswer(400, { ok: false, code: 'REFUSED', error: 'No FBA location.' })).toEqual({ ok: false, words: 'No FBA location.' })
     expect(readNeedAnswer(502, null)).toEqual({ ok: false, words: 'No clear answer from Nexus. Press again: it cannot make a second draft.' })
   })

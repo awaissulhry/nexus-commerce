@@ -7,7 +7,7 @@ import type { FbaPlanShippedAnswer, FbaPlanView, FbaSendSku } from '@nexus/share
 import { areaNavModel } from '../../_area/areaNav'
 import { OUTBOUND_AREA } from '../_lib/outboundRoutes'
 import {
-  NEW_DRAFT, TEAMMATE, draftMarket, marketHeld, writeOutcome,
+  TEAMMATE, draftMarket, marketHeld, writeOutcome,
   NOTICES, R4, WRITES_OFF_WORDS, activityItems, withoutCodeNames, addedSkus, cancelAsk, cardAskOnce, cardAskStep, failedWords, fnskuHref, heldBanner, heldWords, linesOfPlan,
   linesWithAdded, overviewItems, planActions, planHead, productChoices, productSearchUrl, shipmentCards,
   statusPill, statusWord,
@@ -230,11 +230,6 @@ describe('New draft: the catalogue search and the picks', () => {
     expect(marketHeld({ market: 'IT', markets: [] }, '')).toBe('No Amazon account sells in IT')
   })
 
-  it('Add waits for the stock of From to be read', () => {
-    expect(NEW_DRAFT.reading('IT-MAIN')).toBe('Reading the stock of IT-MAIN…')
-    expect(NEW_DRAFT.reading(null)).toBe('Reading the warehouse…')
-  })
-
   it('searches by SKU or name, trimmed, 20 at a time', () => {
     expect(productSearchUrl(' gale m ')).toBe('/api/products?search=gale%20m&limit=20')
   })
@@ -270,7 +265,7 @@ describe('New draft: the catalogue search and the picks', () => {
 
 describe('the design-system rules', () => {
   it('no raw controls, no Tailwind, no old Drawer in the page\'s files', () => {
-    for (const file of ['FbaHomeClient.tsx', 'FbaBoard.tsx', 'FbaPlanModal.tsx', 'FbaDraftEditor.tsx', 'NewDraftModal.tsx']) {
+    for (const file of ['FbaHomeClient.tsx', 'FbaBoard.tsx', 'FbaPlanModal.tsx', 'FbaDraftEditor.tsx', 'send/NewSend.tsx', 'send/SendUnitWeight.tsx', 'send/SendQuantities.tsx']) {
       const source = readFileSync(join(__dirname, file), 'utf8')
       expect(source).not.toMatch(/<(button|input|select|textarea|table)[\s>]/)
       // A Tailwind utility starts a class token (`flex-1`, `p-4`); the DS's own `nds-grid-confirm-list` does not.

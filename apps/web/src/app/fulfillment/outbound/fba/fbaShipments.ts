@@ -361,22 +361,9 @@ export function marketHeld(facts: Pick<FbaSendDraft, 'market' | 'markets'>, mark
 
 export const ADD_SKUS = {
   title: 'Add SKUs',
+  newTitle: 'New draft: choose the SKUs',
+  noun: { one: 'SKU', other: 'SKUs' },
   search: 'Search a SKU or a name',
-  none: (from: string) => `No free units of these SKUs at ${from}`,
-} as const
-
-export const NEW_DRAFT = {
-  title: 'New draft',
-  subtitle: 'From, To and the SKUs. The draft stays in Nexus until you send it to Amazon.',
-  search: 'Search a SKU or a name',
-  from: 'From',
-  to: 'To',
-  pickFirst: 'Choose a SKU first: the warehouses and Amazon markets come with it.',
-  noMatch: 'No SKU matches.',
-  typeMore: 'Type two letters or more of a SKU or a name.',
-  add: (n: number) => (n > 0 ? `Add ${plural(n, 'SKU')}` : 'Add SKUs'),
-  noPick: 'Choose at least one SKU',
-  reading: (from: string | null) => (from ? `Reading the stock of ${from}…` : 'Reading the warehouse…'),
   none: (from: string) => `No free units of these SKUs at ${from}`,
 } as const
 

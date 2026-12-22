@@ -1295,8 +1295,6 @@ export const FBA_SEND_COPY = {
   /** The Matrix dialog's button (Owner 2026-10-08): the SKUs go into the open draft. */
   addToDraft: (units: number) => `Add to draft · ${plural(units, 'unit', 'units')}`,
   addedToDraft: 'Added to draft',
-  /** The page's draft button: today's Create plan. */
-  sendToAmazon: (units: number) => `Send to Amazon · ${plural(units, 'unit', 'units')}`,
   deleteDraft: 'Delete draft',
   newDraft: 'New draft',
   addSkus: 'Add SKUs',

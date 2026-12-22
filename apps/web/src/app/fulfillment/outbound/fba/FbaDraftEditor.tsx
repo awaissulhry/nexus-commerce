@@ -15,7 +15,6 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { type FbaPlanView, type FbaSendDraft, type FbaSendProblem, type FbaSendSku, type FbaSendSummary } from '@nexus/shared/fba-send'
 
 import { Banner, ResourcePickerDialog } from '@/design-system/components'
-import type { MediaChoice } from '@/design-system/lib/media-choice'
 import { Button, Skeleton } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
 import { commandConflictMessage, commandKeyFor, sendCommand, type CommandResponse } from '@/lib/command-key'
@@ -24,15 +23,15 @@ import {
   draftSendRequest, draftUpdateRequest, errorSentence, fetchSendDraft, patchDraft, problemsOf, startForm, startLines, summarize,
   type SendForm,
 } from '@/app/products/[id]/edit/_studio/matrix/fba/sendToFba'
-import { ADD_SKUS, NOTICES, addedSkus, productChoices, productSearchUrl, writeOutcome, type Notice } from './fbaShipments'
+import { ADD_SKUS, NOTICES, addedSkus, writeOutcome, type Notice } from './fbaShipments'
 import { takeNeedNote, type NeedNote } from './send/fromNeed'
 import { SendQuantities } from './send/SendQuantities'
 import { PRICE_COPY } from './send/sendFrameModel'
 import { needLine } from './send/sendQuantitiesModel'
 import { WEIGHT_COPY, askListingFor, carryFacts, keepTyped, keptTyped, saveWeights, saveWords, shownFacts, takeFacts, weightFields, weightHeld, withFacts, type TypedFacts } from './send/unitWeightModel'
 import { useNeedFacts } from './send/useNeedFacts'
+import { useSkuSearch } from './send/useSkuSearch'
 
-const PICK_NOUN = { one: 'SKU', other: 'SKUs' }
 import styles from './fbaShipments.module.css'
 
 const SAVE_DELAY_MS = 600
@@ -82,10 +81,7 @@ export function useFbaDraftEditor({ plan, now, onSent, onDeleted, onSaved, onUnk
   const [failure, setFailure] = useState<{ tone: 'danger' | 'warning'; title: string; message: string; problems: FbaSendProblem[] } | null>(null)
   const [deleting, setDeleting] = useState(false)
   const [picking, setPicking] = useState(false)
-  const [pickQuery, setPickQuery] = useState('')
-  const [pickChoices, setPickChoices] = useState<MediaChoice[]>([])
-  const [pickLoading, setPickLoading] = useState(false)
-  const [pickError, setPickError] = useState<string | null>(null)
+  const search = useSkuSearch(picking)
   /** "Add SKUs" found nothing to add (a parent whose variations have no free units at From). */
   const [addNote, setAddNote] = useState<string | null>(null)
   /** What the "Send 36 units" press could not do as its button said (other units, SKUs left out). */
@@ -205,25 +201,6 @@ export function useFbaDraftEditor({ plan, now, onSent, onDeleted, onSaved, onUnk
   const need = useNeedFacts(plan, draft?.from?.code ?? null, draft?.market ?? null)
 
   /* ── "Add SKUs" ──────────────────────────────────────────────────────────────────────────────── */
-
-  useEffect(() => {
-    if (!picking) return
-    const q = pickQuery.trim()
-    if (q.length < 2) { setPickChoices([]); setPickLoading(false); return }
-    const ctrl = new AbortController()
-    setPickLoading(true); setPickError(null)
-    const t = setTimeout(() => {
-      fetch(`${getBackendUrl()}${productSearchUrl(q)}`, { signal: ctrl.signal })
-        .then(async (res) => {
-          const body = await res.json().catch(() => null)
-          if (!res.ok) throw new Error(`The search did not answer (HTTP ${res.status})`)
-          setPickChoices(productChoices(body))
-        })
-        .catch((e: unknown) => { if (!ctrl.signal.aborted) setPickError(e instanceof Error ? e.message : String(e)) })
-        .finally(() => { if (!ctrl.signal.aborted) setPickLoading(false) })
-    }, 250)
-    return () => { ctrl.abort(); clearTimeout(t) }
-  }, [picking, pickQuery])
 
   const addSkus = useCallback(async (picked: string[]) => {
     setPicking(false)
@@ -385,14 +362,14 @@ export function useFbaDraftEditor({ plan, now, onSent, onDeleted, onSaved, onUnk
           },
           onFrom: (code) => { void move({ from: code }) },
           onMarket: (market) => { void move({ market }) },
-          onAdd: () => { setPickQuery(''); setPickChoices([]); setPicking(true) },
+          onAdd: () => setPicking(true),
           onRemove: remove,
         }}
       />
       <ResourcePickerDialog
-        open={picking} title={ADD_SKUS.title} noun={PICK_NOUN} choices={pickChoices} initialSelected={[]}
-        search="remote" query={pickQuery} onQueryChange={setPickQuery} searchPlaceholder={ADD_SKUS.search}
-        loading={pickLoading} error={pickError}
+        open={picking} title={ADD_SKUS.title} noun={ADD_SKUS.noun} choices={search.choices} initialSelected={[]}
+        search="remote" query={search.query} onQueryChange={search.onQuery} searchPlaceholder={ADD_SKUS.search}
+        loading={search.loading} error={search.error}
         onDone={(values) => { void addSkus(values) }} onCancel={() => setPicking(false)}
       />
     </div>

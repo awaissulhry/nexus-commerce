@@ -2,8 +2,8 @@
 
 /**
  * Outbound › FBA — the send window's Transport step (FBA v3 FW-32, board F54FbaSendTransport). Words and rules:
- * `sendTransportModel.ts` (pure, tested). The one write (Book: POST …/choice) and Void now (the home's dialog) stay with
- * their owners: FbaPlanModal asks once naming the €, and the home's `useStopAndVoid` voids. Nothing here sends anything.
+ * `sendTransportModel.ts` (pure, tested). The one write (Book · €: POST …/choice) and Void now (the home's dialog) stay with
+ * their owners: FbaPlanModal's one button names the €, and the home's `useStopAndVoid` voids. Nothing here sends anything.
  *
  *   SendTransportPick    the carrier cards (partnered parcel · partnered pallet · own carrier), the chosen kind's carriers
  *                        and delivery windows when Amazon offers more than one, the note on what booking spends

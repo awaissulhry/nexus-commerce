@@ -13,7 +13,7 @@ import { commandConflictMessage, commandKeyFor, sendCommand } from '@/lib/comman
 import { useRouter } from '@/lib/workspaces/navigation'
 
 import { planHref } from '../views/today/todayModel'
-import { readNeedAnswer, rememberNeed } from './fromNeed'
+import { readNeedAnswer, rememberNeed, type NeedRead } from './fromNeed'
 
 export interface NeedRequest {
   productIds: readonly string[]
@@ -21,6 +21,18 @@ export interface NeedRequest {
   market?: string
   /** The number the button named (null = none): the window says why when it opens with another. */
   shown: number | null
+}
+
+/** POST drafts/from-need, once per question: the button's press and "New draft". */
+export async function requestNeed(ask: { productIds: readonly string[]; from?: string; market?: string }): Promise<NeedRead> {
+  try {
+    const { response, body, conflict } = await sendCommand(commandKeyFor(`fba-need:${ask.from ?? ''}:${ask.market ?? ''}:${[...ask.productIds].sort().join(',')}`), `${getBackendUrl()}/api/fba/inbound/drafts/from-need`, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(ask),
+    })
+    return conflict ? { ok: false, words: commandConflictMessage(conflict, 'request') } : readNeedAnswer(response.status, body)
+  } catch {
+    return readNeedAnswer(502, null)
+  }
 }
 
 /** The press: `busy` while it runs; `onFailed` gets the words when no send opens. */
@@ -31,22 +43,16 @@ export function useSendNeed(onFailed: (words: string) => void): { busy: boolean;
     if (busy) return
     setBusy(true)
     try {
-      const { response, body, conflict } = await sendCommand(commandKeyFor(`fba-need:${market ?? ''}:${[...productIds].sort().join(',')}`), `${getBackendUrl()}/api/fba/inbound/drafts/from-need`, {
-        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ productIds, ...(market ? { market } : {}) }),
-      })
-      const read = conflict ? { ok: false as const, words: commandConflictMessage(conflict, 'request') } : readNeedAnswer(response.status, body)
+      const read = await requestNeed({ productIds, ...(market ? { market } : {}) })
       if (!read.ok) { onFailed(read.words); return }
       rememberNeed(read.answer, shown)
       router.push(planHref(read.answer.planId))
-    } catch {
-      onFailed(readNoAnswer)
     } finally {
       setBusy(false)
     }
   }
   return { busy, press }
 }
-const readNoAnswer = (readNeedAnswer(502, null) as { words: string }).words
 
 export interface SendNeedButtonProps extends NeedRequest {
   label: string

@@ -10,7 +10,7 @@
  *               Watch-only ones held; a proposal decided here keeps its row with its draft (Undo · Open the draft)
  *   foot        Decided this week
  * Keys (no field or dialog focused): J / K card, A approve, E edit quantities, X skip. Re-read on `ctx.automationTick`.
- * Approve only makes or adds to a DRAFT; Send to Amazon stays a person's click in the plan window.
+ * Approve only makes or adds to a DRAFT; "Get Amazon's price" and the booking stay a person's click in the plan window.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Check, Clock, Info, Inbox, Play, X } from 'lucide-react'

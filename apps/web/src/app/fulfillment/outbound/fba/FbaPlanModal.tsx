@@ -167,7 +167,7 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
     // Inside the window's own scroll; the sticky tab row stays on top of the section.
     requestAnimationFrame(() => document.getElementById(sendSectionId(id))?.scrollIntoView({ block: 'start', behavior: 'smooth' }))
   }, [])
-  /** FW-32: a step change inside the window (Pick → Transport, Back, Next: labels) starts at the top: the rail, then the
+  /** FW-32: a step change inside the window (Change, Back, the next part) starts at the top: the rail, then the
    *  Now title (scrolling to the Now section would put the rail out of view). */
   const toTop = useCallback(() => {
     pressed.current = { id: 'overview', until: Date.now() + 1000 }
