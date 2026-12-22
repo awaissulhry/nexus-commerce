@@ -737,6 +737,21 @@ B-W2b-124 `modules/plant/statutory` (QHS-205; D.Lgs. 81/2008 art. 71: results ke
   `noteForPerson` (purchasing/order-now/tell-person.ts) = a worker's note for the presser, or for the colleagues who may when they can not act any more.
 - `GET …/window`, `…/from-customer`, `…/without-order` = what each window shows; `GET /inventory/deliveries` = the tab; none of them holds money.
 
+## Stock: where it is, give, move, count (`src/modules/inventory/stock-now/`)
+- Reads (office, inventory.stock.view, a reader of every party; never money): `GET /inventory/now` (a row = one material and colour at a site, its
+  usable stock apart from what is on hold and from a customer's own; needs from planning `readiness/missing.ts stockNeedsOf`; `q` also finds a hide, a
+  basket with workorders.view, a box with shipping.view: find.ts), `…/item` (the side panel: lying parts, the orders that need it, the last acts),
+  `…/places`, `…/count` (what the app says lies at a place), `…/history`. `lying.ts` = THE read of what lies where and whether it is on hold.
+- An ACT = the moves one press posted, known by the front of their key (factory-domain `inventory/stock-now/acts`: `actPrefixOf`): `POST …/give` (one
+  command over `issueInCommand`: the work orders due first, the oldest lot first, never what is on hold; more than needed = inventory.issue.over + why),
+  `POST …/move` (one material, all of it unless a quantity; hides whole), `POST …/count` (counts.ts `startInCommand`, `submitInCommand`,
+  `applyInCommand` in one command; `says` = what the window showed, a move in between is refused and never written as a difference; a big difference waits
+  for a second person). `POST …/acts/:moveId/back` = the whole act, also a whole count: inventory.reverse, or who did it within 5 minutes with the act's
+  right. Give, move and back serve the floor too (own site, own device).
+- A material WITHOUT lots that lies at a QUARANTINE place is on hold everywhere: `quality/holds/stock.ts heldByQualityHolds(…).places` for whoever
+  offers or counts stock, and the ledger (`locations-depth/moves.ts placeRefusals`) refuses an ISSUE or a TRANSFER to an open place
+  (`warehouse/HOLD_PLACE`; with quality.lots.release or .override a warning passed with a reason).
+
 ## Integrations (`src/platform/{gateway,secrets,inbound}/`, plan A1 §4, §5.4)
 - `gateway/`: EVERY call to an outside service is `processGateway().call(gatewayAccount(caller, accountId),
   { name, idempotent, idempotencyKey?, request? }, async (call) => …)`. It re-reads the IntegrationAccount (office or
