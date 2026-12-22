@@ -8,9 +8,10 @@ import { Textarea } from '../../../../../lib/i18n/ds-parts'
 import { formatDate } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import type { Reminder } from '../../../receivables/api'
+import { businessDate } from '@nexus/factory-domain/core/time'
 import { dayInstant, money, sdiErrorKey, type Phrase } from '../../../_shared/model'
-import type { GoodsRow, LateRow, MailState, Press, RefusedRow, SaidRow } from '../api'
-import { mailProblemKey } from '../model'
+import type { GoodsRow, LateRow, MailState, NotSentRow, Press, RefusedRow, SaidRow } from '../api'
+import { hardHolds, mailProblemKey } from '../model'
 import { PanelFrame } from './PanelFrame'
 
 const Problem = ({ words }: { readonly words: Phrase | null }) => {
@@ -73,6 +74,8 @@ export function LatePanel({
   problem,
   mayRemind,
   mayWrite,
+  asOf,
+  off = false,
   invoiceHref,
   onMoney,
   more,
@@ -90,6 +93,10 @@ export function LatePanel({
   readonly problem: Phrase | null
   readonly mayRemind: boolean
   readonly mayWrite: boolean
+  /** The day of the list: one reminder a day is enough. */
+  readonly asOf?: string
+  /** The Owner's switch is off: only one a person writes goes. */
+  readonly off?: boolean
   readonly invoiceHref: string
   /** "Money came in…" opens in place; null: not for this person. */
   readonly onMoney: (() => void) | null
@@ -104,11 +111,12 @@ export function LatePanel({
   const day = (value: string) => formatDate(value.length === 10 ? dayInstant(value) : value, { locale })
   const mail = reminder?.action === 'EMAIL' && reminder.status === 'PREPARED'
   const held = reminder?.held ?? []
+  const today = row.remindedAt !== null && asOf !== undefined && businessDate(new Date(row.remindedAt)) === asOf
   return (
     <PanelFrame
       title={`${row.number} · ${row.party.name}`}
       line={[t('late.days', { count: row.daysLate }), row.reminded > 0 ? t('late.reminded', { count: row.reminded, day: day(row.remindedAt!) }) : t('late.never')].join(' · ')}
-      action={row.open !== undefined ? <Pill tone="danger">{t('late.open', { amount: money(row.open, row.currency, locale) })}</Pill> : undefined}
+      action={row.lateOpen !== undefined ? <Pill tone="danger">{t('late.open', { amount: money(row.lateOpen, row.currency, locale) })}</Pill> : undefined}
       onClose={onClose}
       foot={
         <>
@@ -121,16 +129,17 @@ export function LatePanel({
               </Button>
             )}
             {mail ? (
-              <Button variant="primary" heldReason={mayRemind ? (held.length > 0 ? t('late.held') : null) : t('held.remind')} disabled={busy} aria-busy={busy || undefined} onClick={onSend}>
+              <Button variant="primary" heldReason={mayRemind ? (hardHolds(held).length > 0 ? t('late.held') : null) : t('held.remind')} disabled={busy} aria-busy={busy || undefined} onClick={onSend}>
                 <Send size={14} aria-hidden /> {t('late.send')}
               </Button>
             ) : reminder ? null : (
-              <Button variant="primary" heldReason={mayWrite ? null : t('held.remind')} disabled={busy} aria-busy={busy || undefined} onClick={onWrite}>
+              <Button variant="primary" heldReason={!mayWrite ? t('held.remind') : today ? t('late.why.SENT_TODAY') : null} disabled={busy} aria-busy={busy || undefined} onClick={onWrite}>
                 {t('late.write')}
               </Button>
             )}
           </div>
           {mail && <p className="fw-fin-hint">{t('late.undo')}</p>}
+          {off && (mail || !reminder) && <p className="fw-fin-hint">{t('late.off')}</p>}
         </>
       }
     >
@@ -148,6 +157,7 @@ export function LatePanel({
       ) : (
         <p className="fw-fin-hint">{t('late.none')}</p>
       )}
+      {row.open !== undefined && row.lateOpen !== undefined && row.open > row.lateOpen && <p className="fw-fin-hint">{t('late.notDue', { amount: money(row.open - row.lateOpen, row.currency, locale) })}</p>}
       {held.length > 0 && (
         <Banner tone="warning" title={t('late.held')}>
           <ul className="fw-fin-list">
@@ -244,6 +254,85 @@ export function RefusedPanel({ row, href, onClose }: { readonly row: RefusedRow;
         {row.code ? (key ? f(key) : (row.words ?? row.code)) : row.words}
       </Banner>
       <p className="fw-fin-hint">{t('refused.keeps')}</p>
+    </PanelFrame>
+  )
+}
+
+/**
+ * An invoice that has its number and is not at the tax office: why, until when, and the one press for it. Without a connection the bookkeeper
+ * sends the file, and a person says so; with one, it goes now.
+ */
+export function NotSentPanel({
+  row,
+  others,
+  busy,
+  problem,
+  mayIssue,
+  mayManage,
+  href,
+  onSend,
+  onElsewhere,
+  onFile,
+  onClose,
+}: {
+  readonly row: NotSentRow
+  /** How many more wait for the same bookkeeper: they can be said together. */
+  readonly others: number
+  readonly busy: boolean
+  readonly problem: Phrase | null
+  readonly mayIssue: boolean
+  readonly mayManage: boolean
+  readonly href: string
+  readonly onSend?: () => void
+  readonly onElsewhere?: (all: boolean) => void
+  readonly onFile?: () => void
+  readonly onClose?: () => void
+}) {
+  const t = useT('finance-desk')
+  const locale = useLocale()
+  const byHand = row.why === 'NO_LINK'
+  const until = formatDate(dayInstant(row.until), { locale })
+  const more: MenuItemDef[] = byHand
+    ? others > 0
+      ? [{ id: 'all', label: t('notSent.all', { count: others + 1 }), onSelect: () => onElsewhere?.(true) }]
+      : []
+    : [{ id: 'elsewhere', label: t('notSent.elsewhere'), onSelect: () => onElsewhere?.(false) }]
+  return (
+    <PanelFrame
+      title={`${row.number ?? '—'} · ${row.party.name}`}
+      line={row.daysLeft < 0 ? t('until.over', { day: until }) : t('until.day', { day: until })}
+      action={row.gross !== undefined ? <Pill tone="warning">{money(row.gross, row.currency, locale)}</Pill> : undefined}
+      onClose={onClose}
+      foot={
+        <>
+          <Problem words={problem} />
+          <div className="fw-ivd-go">
+            {mayManage && <More items={more} />}
+            {byHand && (
+              <Button disabled={busy} onClick={onFile}>
+                <Download size={14} aria-hidden /> {t('notSent.file')}
+              </Button>
+            )}
+            {byHand ? (
+              <Button variant="primary" heldReason={mayManage ? null : t('notSent.ask')} disabled={busy} aria-busy={busy || undefined} onClick={() => onElsewhere?.(false)}>
+                {t('notSent.done')}
+              </Button>
+            ) : (
+              <Button variant="primary" heldReason={mayIssue ? null : t('held.issue')} disabled={busy} aria-busy={busy || undefined} onClick={onSend}>
+                <Send size={14} aria-hidden /> {t('notSent.go')}
+              </Button>
+            )}
+          </div>
+        </>
+      }
+    >
+      <Banner tone="warning" title={t(`notSent.why.${row.why}`)}>
+        {t(byHand ? 'notSent.byHand' : 'notSent.goes')}
+      </Banner>
+      <p className="fw-fin-hint">{t('notSent.adviser')}</p>
+      <a className="fw-fin-link" href={href}>
+        {t('side.openInvoice')}
+      </a>
     </PanelFrame>
   )
 }

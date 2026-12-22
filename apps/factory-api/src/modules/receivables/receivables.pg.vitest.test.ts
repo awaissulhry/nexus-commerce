@@ -366,7 +366,13 @@ describe("the Owner's switch, sending, a letter by hand, skip, the statement e-m
     const preview = await call('finance', 'GET', `/receivables/reminders/${prepared.id}/pdf`)
     expect(preview.statusCode, preview.body).toBe(200)
     expect(preview.rawPayload.subarray(0, 5).toString()).toBe('%PDF-')
-    const sent = (await ok(call('finance', 'POST', '/receivables/reminders/approve', { items: [{ id: prepared.id, version: prepared.version }], send: true }))).reminders[0]
+    // The level-2 mail went this morning: one a day is enough, so the letter goes tomorrow.
+    const send = () => call('finance', 'POST', '/receivables/reminders/approve', { items: [{ id: prepared.id, version: prepared.version }], send: true })
+    expect((await ok(call('finance', 'GET', `/receivables/reminders/${prepared.id}`))).reminder.held.map((held: Json) => held.code)).toContain('SENT_TODAY')
+    expect(await refusal(send(), 400)).toEqual(['body/items/0/SENT_TODAY'])
+    clock.at = new Date('2026-12-11T09:00:00.000Z')
+    const sent = (await ok(send())).reminders[0]
+    clock.at = new Date('2026-12-10T09:00:00.000Z')
     expect(sent).toMatchObject({ status: 'SENT', letterFileId: expect.any(String), email: null })
     const [file] = await admin<{ kind: string; recordType: string; contentType: string }>(`SELECT kind::text AS kind, "recordType", "contentType" FROM "StoredFile" WHERE id = $1`, [sent.letterFileId])
     expect(file).toEqual({ kind: 'DOCUMENT', recordType: 'PaymentReminder', contentType: 'application/pdf' })

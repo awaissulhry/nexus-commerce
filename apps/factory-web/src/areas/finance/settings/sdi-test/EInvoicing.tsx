@@ -5,7 +5,7 @@ import { newIdempotencyKey } from '../../../../lib/api/client'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { isStepUpCancelled, useCoalesced, useLive, useStepUp } from '../../_shared/hooks'
 import { readProblem } from '../../_shared/model'
-import { eInvoicingTouched, getCopies, getEInvoicing, makeCopies, putTestMode, type CompanyEInvoicing, type Readiness, type SendCopy, type SimulatedOutcome } from '../../invoices/test-mode/api'
+import { eInvoicingTouched, getCopies, getEInvoicing, makeCopies, putDepthRules, putTestMode, type CompanyEInvoicing, type Readiness, type SendCopy, type SimulatedOutcome } from '../../invoices/test-mode/api'
 import { depthProblem, scoped, type DepthProblem } from '../../invoices/test-mode/depth'
 import { DepthStepUp } from '../../invoices/test-mode/view/DepthStepUp'
 import { EInvoicingCards, type EInvoicingModel } from './view/EInvoicingCards'
@@ -53,7 +53,7 @@ export function EInvoicing({ companyId }: { companyId: string }) {
   )
 
   /** A settings write after a fresh code: the pop-up closed, a notice; a refusal said on the card (the pop-up closed too). */
-  const settingsWrite = (body: { testMode?: boolean; simulateOutcome?: SimulatedOutcome }, done: EInvoicingModel['notice']) => {
+  const settingsWrite = (body: { testMode?: boolean; simulateOutcome?: SimulatedOutcome } | { sendWithinDays: number }, done: EInvoicingModel['notice']) => {
     const current = company.value
     if (busy || !current) return
     const key = newIdempotencyKey()
@@ -63,7 +63,7 @@ export function EInvoicing({ companyId }: { companyId: string }) {
     void (async () => {
       try {
         await ensureFresh(scoped('sdi.stepUp'))
-        const saved = await guard(scoped('sdi.stepUp'), () => putTestMode(api, companyId, { ...(current.version !== null ? { version: current.version } : {}), ...body }, key))
+        const saved = await guard(scoped('sdi.stepUp'), () => ('sendWithinDays' in body ? putDepthRules : putTestMode)(api, companyId, { ...(current.version !== null ? { version: current.version } : {}), ...body }, key))
         setCompany({ value: saved, problem: null })
         setConfirm(null)
         setNotice(done)
@@ -93,6 +93,7 @@ export function EInvoicing({ companyId }: { companyId: string }) {
           onGoLive: () => settingsWrite({ testMode: false }, { tone: 'success', words: { key: 'sdi.wentLive' } }),
           onBackToTest: () => settingsWrite({ testMode: true }, { tone: 'success', words: { key: 'sdi.backInTest' } }),
           onSimulate: (outcome) => settingsWrite({ simulateOutcome: outcome }, { tone: 'success', words: { key: `sdi.simulated.${outcome}` } }),
+          onDays: (days) => settingsWrite({ sendWithinDays: days }, { tone: 'success', words: { key: 'sdi.days.saved', params: { count: days } } }),
           onMakeCopies: () => {
             if (busy) return
             setBusy(true)

@@ -110,6 +110,13 @@ export const events = [
     live: sdiLive,
   }),
   defineEvent({
+    type: 'invoice.sent_elsewhere',
+    context: 'invoicing',
+    description: 'A person says that the invoice reached the tax office another way (the bookkeeper sent its file), or takes that back.',
+    payload: z.strictObject({ invoiceId: z.uuid(), partyId: livePartyId(), sent: z.boolean() }),
+    live: sdiLive,
+  }),
+  defineEvent({
     type: 'invoice.courtesy_copy_queued',
     context: 'invoicing',
     description: 'SDI could not deliver the invoice: a copy is queued by e-mail to the customer, saying it is in their tax drawer.',

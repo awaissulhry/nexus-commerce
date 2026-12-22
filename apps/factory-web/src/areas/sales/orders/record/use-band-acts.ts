@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { changePromise, closeOrder, copyAsQuote, markReady, openOrderAgain, type CopyAnswer, type Order } from '../api'
+import { changePromise, closeOrder, copyAsQuote, markReady, type CopyAnswer, type Order } from '../api'
 import { partnerProblem, portalAddress } from '../../../admin/users/partners/model'
 import { openPreview } from '../../../admin/users/partners/preview'
 // ---- F-SA-230: the ⋯ menu's People — the production lane's dialogs, reused in place (Assign supervisor…, Ask the supervisor…) ----
@@ -20,7 +20,7 @@ import type { useStepUp } from '../hooks'
 import { customerNameOf } from '../../../../lib/order-cells/customer-name' // owr-s2-41 step 5: the customer's short name, the ONE rule
 
 export type BandActsModel = Pick<OrderRecordModel, 'portal' | 'people' | 'copied' | 'refuseReasons'>
-export type BandActsActions = Pick<OrderRecordActions, 'onPortal' | 'people' | 'onPromise' | 'onReady' | 'onClose' | 'onOpenAgain' | 'onCopyAsQuote' | 'yes'>
+export type BandActsActions = Pick<OrderRecordActions, 'onPortal' | 'people' | 'onPromise' | 'onReady' | 'onClose' | 'onCopyAsQuote' | 'yes'>
 
 /**
  * F-OP-134 (N-5): the band's acts — its primary and the ⋯: Change promise date, Mark ready, Close order, Copy as a new quote, See it
@@ -168,7 +168,6 @@ export function useBandActs(
         input.onEnded?.({ kind: 'CLOSE', id: orderId, number: closed.number })
         return closed
       }, null),
-    onOpenAgain: (reason) => void write(() => openOrderAgain(api, orderId, { version: version(), reason }), 'notice.openedAgain'),
     yes, // F-OP-101
     onCopyAsQuote: () =>
       void write(

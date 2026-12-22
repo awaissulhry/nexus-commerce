@@ -55,12 +55,34 @@ const toleranceView = output({
   inForce: output({ amount: money.price(z.number().int().nullable()), source }),
   company: output({ settingsId: id(), version: z.number().int(), amount: money.price(z.number().int().nullable()) }).nullable(),
   tenant: output({ settingsId: id(), version: z.number().int(), amount: money.price(z.number().int().nullable()) }).nullable(),
+  /** The most it may ever be (factory-domain WRITE_OFF_MOST). */
+  most: money.price(z.number().int()),
+  /** The Owner's. */
   mayChange: z.boolean(),
 })
 
 export const getToleranceContract = defineContract({
   querystring: input({ companyId: id() }),
   response: { 200: toleranceView },
+})
+
+/** What was closed as a small difference in a month and still stands, by who did it: many small ones make a big one. */
+export const monthWriteOffsContract = defineContract({
+  querystring: input({ companyId: id(), month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).optional() }),
+  response: {
+    200: output({
+      companyId: id(),
+      month: z.string(),
+      people: z.array(
+        output({
+          person: output({ id: id(), name: z.string().nullable() }),
+          count: z.number().int(),
+          /** Paid too little, and closed all the same: what the company gave up. Paid too much, and kept. */
+          sums: money.price(z.array(output({ currency: z.string(), short: z.number().int(), over: z.number().int() }))),
+        }),
+      ),
+    }),
+  },
 })
 
 export const putToleranceContract = defineContract({

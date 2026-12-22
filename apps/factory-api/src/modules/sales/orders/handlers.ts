@@ -3,7 +3,7 @@ import { command } from '../../../core/command'
 import { defineHandler, type EventHandler } from '../../../platform/outbox/dispatch'
 import { askHandlers } from './asks-follow' // owr-s3-asks
 import { followDesignsOnFloor } from './floor-designs'
-import { followOrder, openAgainUnsettled } from './moves'
+import { followOrder } from './moves'
 import { followDepositInCommand } from './schedule'
 // B-OP-043 (order page N6, lines-derived): the orders a shipment carries.
 import { ordersOfShipment } from '../../shipping/shipments/orders-of'
@@ -29,8 +29,9 @@ import { orderOfCell } from '../../production/brand/facts'
  *                                  stage apart; this moves the order's status only
  *   sales.ordersFollowSettlement   order.fully_settled (B-W1-51, the money module): a SHIPPED order closes when the
  *                                  settlement port (the money module's computation, read again under the order's lock)
- *                                  says it is settled; the event is only the trigger. order.unsettled: an
- *                                  order closed as settled is open again (its money was taken back)
+ *                                  says it is settled; the event is only the trigger. order.unsettled needs nothing
+ *                                  here: the money module writes it on the order's history itself, and a CLOSED order
+ *                                  never changes
  *   sales.ordersFollowDeposits     B-W2a-30 (SAL-216): payment.deposit_paid — the step of the order's payment schedule
  *                                  that names the request (the DEPOSIT step, or B-W2a-F2 a BEFORE_SHIPPING step's own
  *                                  request) becomes PAID (with the request's paidAt); nothing to do: no command
@@ -107,14 +108,10 @@ export function orderHandlers(): EventHandler[] {
     defineHandler({
       name: 'sales.ordersFollowSettlement',
       // Declared and emitted by the money module (B-W1-51 settleOrders); the trigger only: followOrder asks the port.
-      events: ['order.fully_settled', 'order.unsettled'],
+      events: ['order.fully_settled'],
       attempts: 10,
       async handle(event, { caller }) {
         const payload = event.payload as { orderId: string }
-        if (event.type === 'order.unsettled') {
-          await openAgainUnsettled(caller, payload.orderId, event.eventId)
-          return
-        }
         await followOrder(caller, payload.orderId, { what: 'the order is settled', causationId: event.eventId })
       },
     }),

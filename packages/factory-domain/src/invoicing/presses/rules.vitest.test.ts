@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { invoiceMail, onePerCustomer, PRESS_UNDO_SECONDS, PRESS_WAIT_MS, pressUndoRefusal, pressWaitMs, type InvoiceMailFacts } from './rules'
+import { invoiceMail, onePerCustomer, mayAskAnother, PRESS_UNDO_SECONDS, PRESS_WAIT_MS, pressGoesAt, pressUndoRefusal, pressWaitMs, seenOtherwise, undoSecondsLeft, type InvoiceMailFacts } from './rules'
 
 /** The press that waits on the server: how long, what Undo answers, how picked goods become invoices, the words of the mail. */
 describe('the seconds of a press', () => {
@@ -46,5 +46,23 @@ describe('the mail of an invoice', () => {
     const credit = invoiceMail({ ...facts, language: 'it', creditNote: true })
     expect(credit.body).toContain('nota di credito')
     expect(credit.body).not.toContain('Da pagare')
+  })
+})
+
+describe('one press of several rows', () => {
+  const pressed = new Date('2026-12-01T10:00:00.000Z')
+  const after = (ms: number) => new Date(pressed.getTime() + ms)
+  it('goes at one moment with room for each row, and never shows more seconds of Undo than are left', () => {
+    expect([1, 2, 50].map((rows) => pressGoesAt(pressed, rows).getTime() - pressed.getTime())).toEqual([12_000, 13_000, 61_000])
+    const twenty = pressGoesAt(pressed, 20)
+    expect([400, 9_000, 14_000, 40_000].map((ms) => undoSecondsLeft(twenty, after(ms), 20))).toEqual([10, 10, 6, 1])
+    expect(undoSecondsLeft(pressGoesAt(pressed, 1), after(300), 1)).toBe(10)
+    // The rows before took too long: another one would cost the first ones their Undo.
+    expect([5_000, 12_000].map((ms) => mayAskAnother(twenty, after(ms), 20))).toEqual([true, false])
+  })
+  it('is refused when its sum is not the one that was seen; a cent of rounding is no other sum', () => {
+    const now = { gross: 102_480, goodsLines: [42_000, 42_000] }
+    expect([{ gross: 102_480 }, { goods: 84_001 }, {}].map((seen) => seenOtherwise(seen, now))).toEqual([false, false, false])
+    expect([{ gross: 102_479 }, { goods: 80_000 }, { gross: 102_480, goods: 90_000 }].map((seen) => seenOtherwise(seen, now))).toEqual([true, true, true])
   })
 })

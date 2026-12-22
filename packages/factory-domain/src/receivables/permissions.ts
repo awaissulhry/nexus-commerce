@@ -17,6 +17,8 @@ import type { Permission } from '../core/permissions'
  *                      (D.Lgs. 231/2002)
  *   reminders.switch   the Owner's switch: reminders may reach the company's customers (step-up; turned on after the
  *                      go-live, W2a plan §2; refused while the late-payment rule is UNDECIDED)
+ *   differences.limit  the Owner's too (step-up): up to how much a payment may be short or over and still be closed; whoever closes them
+ *                      does not say how much that is
  */
 export const RECEIVABLES_DEFINITIONS = definePermissions('receivables', {
   view: {
@@ -43,6 +45,10 @@ export const RECEIVABLES_DEFINITIONS = definePermissions('receivables', {
     risk: 'stepUp',
     description: "Switch a company's payment reminders on or off: while off, no reminder reaches a customer (on only once the late-payment rule is decided).",
   },
+  'differences.limit': {
+    risk: 'stepUp',
+    description: 'Say up to how much a payment may be short or over and still be closed as a small difference (never above 50.00).',
+  },
 })
 
 export const RECEIVABLES_VIEW = 'receivables.view' satisfies Permission
@@ -51,6 +57,7 @@ export const RECEIVABLES_REMINDERS_APPROVE = 'receivables.reminders.approve' sat
 export const RECEIVABLES_STATEMENTS_SEND = 'receivables.statements.send' satisfies Permission
 export const RECEIVABLES_SETTINGS_MANAGE = 'receivables.settings.manage' satisfies Permission
 export const RECEIVABLES_REMINDERS_SWITCH = 'receivables.reminders.switch' satisfies Permission
+export const RECEIVABLES_DIFFERENCES_LIMIT = 'receivables.differences.limit' satisfies Permission
 
 export const RECEIVABLES_PERMISSIONS: readonly Permission[] = Object.freeze([
   RECEIVABLES_VIEW,
@@ -59,4 +66,5 @@ export const RECEIVABLES_PERMISSIONS: readonly Permission[] = Object.freeze([
   RECEIVABLES_STATEMENTS_SEND,
   RECEIVABLES_SETTINGS_MANAGE,
   RECEIVABLES_REMINDERS_SWITCH,
+  RECEIVABLES_DIFFERENCES_LIMIT,
 ])

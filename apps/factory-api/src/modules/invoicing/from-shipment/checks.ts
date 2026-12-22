@@ -3,8 +3,11 @@ import { citedDdts } from '@nexus/factory-domain/invoicing/fatturapa/build'
 import { freightProblems } from '@nexus/factory-domain/invoicing/charges/charges'
 import type { IssueProblem } from '@nexus/factory-domain/invoicing/checks'
 import { creditProblems } from '@nexus/factory-domain/invoicing/credit-note/credit-note'
-import { deductionProblems } from '@nexus/factory-domain/invoicing/from-shipment/deductions'
+import { deductionProblems, planDeductions } from '@nexus/factory-domain/invoicing/from-shipment/deductions'
 import { ddtInvoiceProblems, type DdtFacts } from '@nexus/factory-domain/invoicing/from-shipment/shipped'
+import { amountText, treatmentOf } from '@nexus/factory-domain/invoicing/invoices'
+import { treatmentKey } from '@nexus/factory-domain/tax/vat-treatment'
+import { waitingDepositsOf } from '../../payments/deposit-waiting'
 import type { InvoiceRow, LineRow, Reader } from '../store'
 import { creditedInvoiceOf, depositInvoicesOf, freightBilledOf, freightOf, invoicedOf, readDdts, shippedOf } from './store'
 import { returnCreditIssueProblems } from '../credit-note/checks'
@@ -19,6 +22,8 @@ import { depthRelatedOf } from '../self-invoices/hooks'
  *                    less what OTHER issued invoices bill (TD01, TD24; shipped/ddtInvoiceProblems);
  *   DEDUCTION_*      the deposit invoices deducted: issued TD02s of the company, not rejected, never deducted beyond their
  *                    net less their credit notes (from-shipment/deductions);
+ *   DEPOSIT_NOT_OFF  a warning: a deposit of the orders of its goods could still come off this invoice and does not (a draft made
+ *                    before the deposit was paid, or its deduction removed), or money of it still waits for its own invoice;
  *   CREDIT_*         a TD04: its reason, the invoice it credits (issued, not rejected, not a credit note) and what is still
  *                    creditable (credit-note).
  *   CHARGE_FREIGHT_* B-W2a-54: a FREIGHT charge naming a DDT — billed once per shipment (no other issued invoice bills
@@ -87,6 +92,7 @@ export async function shippedAndMoneyProblems(db: Reader, invoice: InvoiceRow, l
       const deposits = await depositInvoicesOf(db, { ids: deducted.map((line) => line.depositInvoiceId) }, { deductions: 'issued', except: invoice.id })
       problems.push(...deductionProblems(invoice.companyId, deducted, new Map(deposits.map((deposit) => [deposit.id, deposit])), invoice.currency))
     }
+    problems.push(...(await depositNotOff(db, invoice, lines)))
   }
   if (invoice.docType === 'TD04') {
     const credited = invoice.creditOfId ? await creditedInvoiceOf(db, invoice.creditOfId, invoice.id) : null
@@ -95,4 +101,31 @@ export async function shippedAndMoneyProblems(db: Reader, invoice: InvoiceRow, l
     problems.push(...(await returnCreditIssueProblems(db, invoice, lines)))
   }
   return problems
+}
+
+/** The deposit of its goods that this invoice should take off and does not (see the file's comment). */
+async function depositNotOff(db: Reader, invoice: InvoiceRow, lines: readonly LineRow[]): Promise<IssueProblem[]> {
+  const orderLineIds = [...new Set(lines.flatMap((line) => (line.kind === 'GOODS' && line.salesOrderLineId ? [line.salesOrderLineId] : [])))]
+  if (orderLineIds.length === 0) return []
+  const orderIds = [...new Set((await db.salesOrderLine.findMany({ where: { id: { in: orderLineIds } }, select: { orderId: true } })).map((line) => line.orderId))]
+  const again = 'Delete this draft and make it again from the goods: the deposit comes off by itself.'
+  const waiting = (await waitingDepositsOf(db, orderIds)).filter((deposit) => deposit.companyId === invoice.companyId)
+  if (waiting.length > 0) {
+    const amount = waiting.reduce((sum, deposit) => sum + deposit.money.reduce((own, money) => own + money.amount, 0), 0)
+    return [{ code: 'DEPOSIT_NOT_OFF', path: 'depositRequest', message: `${amountText(amount, waiting[0]!.currency)} of the deposit is paid and not taken off this invoice: its own invoice is still to come. ${again}` }]
+  }
+  const own = new Set(lines.flatMap((line) => (line.depositInvoiceId ? [line.depositInvoiceId] : [])))
+  const deposits = (await depositInvoicesOf(db, { orderIds }, { deductions: 'all', except: invoice.id })).filter((deposit) => deposit.companyId === invoice.companyId && !own.has(deposit.id))
+  if (deposits.length === 0) return []
+  // What is left of its goods, per VAT treatment, once the deposits it takes off already are off.
+  const goodsNet = new Map<string, number>()
+  for (const line of lines) {
+    if (line.kind !== 'GOODS' && line.kind !== 'DEPOSIT_DEDUCTION') continue
+    const vat = treatmentOf({ vatRatePct: line.vatRatePct.toFixed(2), vatNature: line.vatNature, vatLegalRef: line.vatLegalRef })
+    if (vat) goodsNet.set(treatmentKey(vat), (goodsNet.get(treatmentKey(vat)) ?? 0) + line.netAmount)
+  }
+  const left = planDeductions(deposits, goodsNet, invoice.currency).lines
+  if (left.length === 0) return []
+  const numbers = [...new Set(left.map((line) => deposits.find((deposit) => deposit.id === line.depositInvoiceId)!.number))].join(', ')
+  return [{ code: 'DEPOSIT_NOT_OFF', path: 'depositRequest', message: `Deposit invoice ${numbers} is not taken off this invoice: the customer would be asked for it twice. ${again}` }]
 }

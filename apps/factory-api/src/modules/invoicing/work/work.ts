@@ -1,5 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { holds, scopeWhere } from '@nexus/factory-domain/core/permissions'
+import { toMinorUnits } from '@nexus/factory-domain/core/money'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import type { InvoiceDocType } from '@nexus/factory-domain/invoicing/invoices'
 import { deadlineState } from '@nexus/factory-domain/invoicing/sdi/deadline'
@@ -10,6 +11,7 @@ import { PAYMENTS_VIEW } from '@nexus/factory-domain/payments/permissions'
 import { daysBetween } from '@nexus/factory-domain/receivables/ledger'
 import { RECEIVABLES_VIEW } from '@nexus/factory-domain/receivables/permissions'
 import { Dec } from '@nexus/factory-domain/tax/decimal'
+import { lineAmount } from '@nexus/factory-domain/tax/vat-summary'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
@@ -22,10 +24,11 @@ import { shippedNotInvoiced } from '../from-shipment/queue'
 import { orderPrices, readDdts } from '../from-shipment/store'
 import { readNotifications, readSends } from '../sdi/store'
 import { MAX_WORK_ROWS } from './contract'
+import { notSentOf } from './tax-office'
 
 /**
  * GET /invoicing/work (invoices.view): everything about invoices that waits for a person, in one answer: goods that left without an invoice,
- * files the tax office refused, customers who say "I paid", invoices past their day, drafts. Each group is read with its own right and is
+ * files the tax office refused or never got (./tax-office.ts), customers who say "I paid", invoices past their day, drafts. Each group is read with its own right and is
  * null without it; every row over its company and its customer. The presses that are under way are a read of their own (../presses/reads.ts):
  * the draft of one is not a draft that waits. Read only.
  */
@@ -50,7 +53,8 @@ async function goodsOf(caller: CommandCaller, companyId: string | undefined) {
   const about = (lines: readonly Line[]) => ({
     pieces: lines.reduce((sum, line) => sum.plus(line.notInvoiced).minus(line.inDraft), new Dec(0)).toString(),
     what: [...new Set(lines.flatMap((line) => (line.description ? [line.description] : [])))].slice(0, 2).join(', ') || null,
-    amount: asMoney('price', lines.reduce((sum, line) => sum + ((line.netAmount as number | null) ?? 0), 0)),
+    // Only the pieces that are still free, as they become one invoice: what a draft holds already is that draft's.
+    amount: asMoney('price', lines.reduce((sum, line) => sum + (line.unitPrice === null ? 0 : toMinorUnits(lineAmount(new Dec(line.unitPrice as unknown as string), new Dec(line.notInvoiced).minus(line.inDraft)), prices.get(line.salesOrderLineId)?.currency ?? 'EUR')), 0)),
     currency: lines.map((line) => prices.get(line.salesOrderLineId)?.currency).find((value) => value !== undefined) ?? 'EUR',
     lineIds: lines.map((line) => line.salesOrderLineId),
   })
@@ -156,6 +160,8 @@ async function lateOf(db: Reader, may: (scope: { companyId: string; partyId: str
         party: { id: row.partyId, name: names.get(row.partyId) ?? '—' },
         order: (row.salesOrderId ? orders.get(row.salesOrderId) : undefined) ?? null,
         open: asMoney('price', row.instalments.reduce((sum, instalment) => sum + instalment.open, 0)),
+        /** What of it is past its day: a reminder asks for this and no more. */
+        lateOpen: asMoney('price', row.instalments.reduce((sum, instalment) => (instalment.dueDate !== null && instalment.dueDate < today ? sum + instalment.open : sum), 0)),
         currency: row.currency,
         dueDate,
         daysLate,
@@ -223,6 +229,7 @@ export async function invoiceWork(caller: CommandCaller, query: { readonly compa
       asOf: today,
       goods,
       refused: await refusedOf(db, where, now),
+      notSent: await notSentOf(db, where, today),
       said: holds(actor, PAYMENTS_VIEW) ? await saidOf(db, { AND: [scopeWhere(actor, PAYMENTS_VIEW, { company: 'companyId', party: 'partyId' }) as Prisma.PaymentNoticeWhereInput, company] }) : null,
       late,
       remindersOn,

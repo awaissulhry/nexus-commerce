@@ -1,8 +1,10 @@
 import { ISSUE_WARNING_CODES } from '@nexus/factory-domain/invoicing/checks'
 import { onePerCustomer } from '@nexus/factory-domain/invoicing/presses/rules'
+import { HOLDS_WITH_REASON } from '@nexus/factory-domain/receivables/reminders'
 import { isApiError, issuePath } from '../../../../lib/api/errors'
-import { checkOf, type FinanceAbilities, type Phrase } from '../../_shared/model'
-import type { Asked, DraftRow, Found, Goods, GoodsRow, LateRow, Look, MailState, PaperFrame, Press, PressProblem, RefusedRow, SaidRow, Work } from './api'
+import { checkOf, DEPOSIT_FIRST, type FinanceAbilities, type Phrase } from '../../_shared/model'
+import type { Reminder } from '../../receivables/api'
+import type { Asked, DraftRow, Found, Goods, GoodsRow, LateRow, Look, MailState, NotSentRow, PaperFrame, Press, PressProblem, RefusedRow, SaidRow, Work } from './api'
 
 /**
  * The page Invoices, pure: its four lists, what is picked, what the side shows, what a press answers. Everything a person sees is a key of
@@ -45,6 +47,7 @@ export type Row =
   | { readonly kind: 'unsent'; readonly key: string; readonly row: Press }
   | { readonly kind: 'goods'; readonly key: string; readonly row: GoodsRow }
   | { readonly kind: 'refused'; readonly key: string; readonly row: RefusedRow }
+  | { readonly kind: 'notSent'; readonly key: string; readonly row: NotSentRow }
   | { readonly kind: 'said'; readonly key: string; readonly row: SaidRow }
   | { readonly kind: 'late'; readonly key: string; readonly row: LateRow }
   | { readonly kind: 'draft'; readonly key: string; readonly row: DraftRow }
@@ -64,6 +67,7 @@ export function groupsOf(work: Work | null, presses: readonly Press[]): Group[] 
     { kind: 'unsent', count: notSent.length, rows: notSent.map((row) => ({ kind: 'unsent', key: `unsent|${row.id}`, row })) },
     ...(work?.goods ? [{ kind: 'goods' as const, count: work.goods.count, rows: work.goods.rows.map((row) => ({ kind: 'goods' as const, key: row.key, row })) }] : []),
     ...(work?.refused ? [{ kind: 'refused' as const, count: work.refused.count, rows: work.refused.rows.map((row) => ({ kind: 'refused' as const, key: `refused|${row.id}`, row })) }] : []),
+    ...(work?.notSent ? [{ kind: 'notSent' as const, count: work.notSent.count, rows: work.notSent.rows.map((row) => ({ kind: 'notSent' as const, key: `notSent|${row.id}`, row })) }] : []),
     ...(work?.said ? [{ kind: 'said' as const, count: work.said.count, rows: work.said.rows.map((row) => ({ kind: 'said' as const, key: `said|${row.id}`, row })) }] : []),
     ...(work?.late ? [{ kind: 'late' as const, count: work.late.count, rows: work.late.rows.map((row) => ({ kind: 'late' as const, key: `late|${row.id}`, row })) }] : []),
     ...(work?.drafts ? [{ kind: 'draft' as const, count: work.drafts.count, rows: work.drafts.rows.map((row) => ({ kind: 'draft' as const, key: `draft|${row.id}`, row })) }] : []),
@@ -87,10 +91,19 @@ export function mayTick(row: Row, can: Pick<FinanceAbilities, 'issueInvoices' | 
 }
 export const goodsOf = (row: GoodsRow): Goods => (row.ddtId ? { ddtIds: [row.ddtId] } : { shipmentId: row.shipmentId!, ...(row.salesOrderId ? { salesOrderId: row.salesOrderId } : {}) })
 /** The invoices the ticked goods become, and the reminders the ticked late ones are (one reminder may name several invoices). */
-export function picksOf(rows: readonly Row[]): { readonly invoices: Goods[]; readonly reminders: { id: string; version: number }[] } {
+export function picksOf(rows: readonly Row[]): { readonly invoices: (Goods & { readonly seen?: { readonly goods: number } })[]; readonly reminders: { id: string; version: number }[] } {
   const goods = rows.flatMap((row) => (row.kind === 'goods' ? [{ companyId: row.row.companyId, partyId: row.row.party.id, currency: row.row.currency, ddtId: row.row.ddtId, shipmentId: row.row.shipmentId, salesOrderId: row.row.salesOrderId, leftOn: row.row.leftOn }] : []))
   const reminders = new Map(rows.flatMap((row) => (row.kind === 'late' && row.row.reminder ? [[row.row.reminder.id, { id: row.row.reminder.id, version: row.row.reminder.version }] as const] : [])))
-  return { invoices: onePerCustomer(goods), reminders: [...reminders.values()] }
+  // What the picked rows showed goes with the press: a sum that changed since then is looked at again.
+  const seenOf = (ask: Goods): { readonly goods: number } | undefined => {
+    const own = rows.flatMap((row) => (row.kind === 'goods' && (row.row.ddtId ? ask.ddtIds?.includes(row.row.ddtId) : ask.shipmentId === row.row.shipmentId && (ask.salesOrderId ?? null) === row.row.salesOrderId) ? [row.row.amount] : []))
+    return own.some((amount) => amount === undefined) ? undefined : { goods: own.reduce<number>((sum, amount) => sum + amount!, 0) }
+  }
+  const invoices = onePerCustomer(goods).map((ask) => {
+    const seen = seenOf(ask)
+    return seen ? { ...ask, seen } : ask
+  })
+  return { invoices, reminders: [...reminders.values()] }
 }
 
 // ── the side: the paper before it goes ───────────────────────────────────────────────────────────────────────────────
@@ -112,10 +125,17 @@ export const stopWords = (problem: PressProblem): { readonly key: string; readon
 
 const MAIL_PROBLEMS = ['NO_MAILBOX', 'NO_CONTACT', 'BOUNCED', 'NO_PAPER', 'NO_RIGHT', 'REFUSED'] as const
 export const mailProblemKey = (code: string | null): string => `mail.why.${code !== null && (MAIL_PROBLEMS as readonly string[]).includes(code) ? code : 'REFUSED'}`
-const PRESS_PROBLEMS = ['CHANGED', 'GONE', 'ALREADY', 'NO_RIGHT', 'PRESSED_ALREADY', 'SWITCHED_OFF', 'NO_CONTACT', 'NO_MAILBOX', 'PRICE_TO_FOLLOW', 'SOFT_LOCKED', 'NOT_PREPARED', 'FINAL', 'VERSION'] as const
+const PRESS_PROBLEMS = ['CHANGED', 'GONE', 'ALREADY', 'NO_RIGHT', 'PRESSED_ALREADY', 'SWITCHED_OFF', 'NO_CONTACT', 'NO_MAILBOX', 'PRICE_TO_FOLLOW', 'SOFT_LOCKED', 'NOT_PREPARED', 'FINAL', 'VERSION', 'NO_TIME', 'FAILED', 'NOT_READY', 'INTERNAL_ERROR', 'DATABASE_RULE', 'SEEN_CHANGED', 'NOTHING_LATE', 'SENT_TODAY', 'OPEN_AT_LEVEL', 'NOTHING_OPEN'] as const
+/** What holds a reminder, as a press names it (HOLD_<REASON>): said in the words of the late invoice's side. */
+const HOLD = 'HOLD_'
+export const holdKey = (code: string): string => `late.why.${code.slice(HOLD.length)}`
+/** What of a reminder's holds no reason passes: a stop is lifted, a changed sum is written again. */
+export const hardHolds = (held: Reminder['held']): Reminder['held'] => held.filter((entry) => !HOLDS_WITH_REASON.includes(entry.code))
 /** Why a press was refused, in this page's words, else in the words of the checks before an issue (catalogue `finance`). */
 export function pressProblemOf(problem: PressProblem): { readonly from: 'finance-desk' | 'finance'; readonly key: string } {
   const code = problem.path === 'body/version' || problem.path.endsWith('/version') ? 'VERSION' : problem.code
+  if (code.startsWith(HOLD)) return { from: 'finance-desk', key: holdKey(code) }
+  if ((DEPOSIT_FIRST as readonly string[]).includes(code)) return { from: 'finance', key: `problem.write.${code}` }
   return (PRESS_PROBLEMS as readonly string[]).includes(code) ? { from: 'finance-desk', key: `why.${code}` } : { from: 'finance', key: checkOf(problem).key }
 }
 export const UNDO_REFUSALS = ['ACTED', 'TAKEN_BACK', 'REFUSED'] as const
