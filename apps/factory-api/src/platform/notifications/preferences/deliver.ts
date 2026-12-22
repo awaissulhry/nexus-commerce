@@ -4,10 +4,12 @@ import { newId } from '@nexus/factory-domain/core/ids'
 import { choiceFor, kindOf, type EventKind } from '@nexus/factory-domain/notifications/preferences/preferences'
 import { notificationPage, pushMessageOf } from '@nexus/factory-domain/notifications/preferences/push'
 import { paramsFor, peopleOf, sentenceOf, type DigestLocale } from '@nexus/factory-domain/notifications/rules'
+import { notSentWordsOf } from '@nexus/factory-domain/production/calls/ring'
 import { command, type CommandCaller } from '../../../core/command'
 import { serverClock } from '../../../core/time'
 import { heldRoles } from '../../auth/roles/access'
 import { processEmail } from '../../email-out/service'
+import { ringOffice } from '../../../modules/production/calls/ring/engine'
 import { companyCodeOf, pushToPerson } from '../push/subscriptions'
 import { processPush } from '../push/service'
 import type { PushUrgency } from '../push/web-push'
@@ -23,7 +25,8 @@ import { matrixOf } from './store'
  * fan-out's command, for each notification of the event whose person's matrix says "as it happens" for its kind, one e-mail
  * (mail.ts) and one push to each of their live devices (push/subscriptions.ts). Each is written for its reader at this moment:
  * their language, the names of the people it names, its params cut to the grains they hold now (a price only for a person who
- * may see prices; a floor worker has no push and no office mail at all).
+ * may see prices; a floor worker has no office mail, and on their phone only the alarm of a call for help). A push waits in the bell at
+ * night and on days off (push/quiet.ts).
  *
  * The delivery log is the memory: a notification that has an EMAIL (or PUSH) delivery row is not sent that way again, so the
  * worker's retry of the same event (the fan-out answers from its receipt) delivers only what is still missing. A push that
@@ -31,6 +34,8 @@ import { matrixOf } from './store'
  * FAILED with why. The daily digest (platform/email-out/digest) takes the DAILY_DIGEST ones later.
  */
 
+/** The notices of a call that ring: it was sent, or nobody came. One that only tells the place later changes the bell alone. */
+const RINGS: ReadonlySet<string> = new Set(['raised', 'raisedNear', 'raisedBasket', 'raisedTeam', 'raisedUnknown', 'raisedLate', 'raisedLateNear', 'raisedLateBasket', 'raisedLateUnknown', 'escalated', 'escalatedNear', 'escalatedBasket', 'escalatedUnknown'].map((key) => `notifications.calls.${key}`))
 const URGENT: ReadonlySet<EventKind> = new Set(['APPROVAL_WAITING', 'AREA_ALERT'])
 const urgencyOf = (kind: EventKind): PushUrgency => (URGENT.has(kind) ? 'high' : 'normal')
 
@@ -40,10 +45,12 @@ export async function deliverInstant(caller: CommandCaller, eventId: string): Pr
   const tenantId = context && 'tenantId' in context ? context.tenantId : null
   if (!tenantId) return { mailed: 0, pushed: 0 }
   const now = serverClock.now()
+  const calls = new Map<string, { readonly id: string; readonly userId: string }[]>()
   const rows = await caller.withClient(async (client) => {
     const made = await client.notification.findMany({ where: { eventId, partyId: null }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take: 500, select: NOTIFICATION_COLUMNS })
     const delivered = made.length ? await client.notificationDelivery.findMany({ where: { notificationId: { in: made.map((row) => row.id) }, channel: { in: ['EMAIL', 'PUSH'] } }, select: { notificationId: true, channel: true } }) : []
     const done = new Set(delivered.map((row) => `${row.notificationId}:${row.channel}`))
+    // A call for help rings by its own alarm (modules/production/calls/ring), with its own words: here it only has its mail.
     const wanted: { row: (typeof made)[number]; kind: EventKind; email: boolean; push: boolean }[] = []
     const matrices = new Map<string, Awaited<ReturnType<typeof matrixOf>>>()
     // A push only for a person with a live device (most have none): the push runtime is asked only then.
@@ -56,11 +63,19 @@ export async function deliverInstant(caller: CommandCaller, eventId: string): Pr
       const email = choice.emailNow && !done.has(`${row.id}:EMAIL`)
       if (choice.pushNow && !devices.has(row.userId)) devices.set(row.userId, (await client.pushSubscription.count({ where: { userId: row.userId, revokedAt: null } })) > 0)
       const push = choice.pushNow && devices.get(row.userId) === true && !done.has(`${row.id}:PUSH`)
-      if (email || push) wanted.push({ row, kind, email, push })
+      if (push && row.recordType === 'HelpCall' && RINGS.has(row.messageKey)) calls.set(row.recordId, [...(calls.get(row.recordId) ?? []), row])
+      if (email || (push && row.recordType !== 'HelpCall')) wanted.push({ row, kind, email, push: push && row.recordType !== 'HelpCall' })
     }
     return wanted
   })
-  if (rows.length === 0) return { mailed: 0, pushed: 0 }
+  let rang = 0
+  for (const [callId, told] of calls) {
+    for (const one of (await ringOffice(caller, callId, told.map((row) => row.userId))) ?? []) {
+      if (one.took) rang += 1
+      for (const row of told.filter((entry) => entry.userId === one.userId)) await logDelivery(caller, row.id, 'PUSH', one.took ? 'SENT' : 'FAILED', null, one.took ? null : `no device took it (${one.detail})`)
+    }
+  }
+  if (rows.length === 0) return { mailed: 0, pushed: rang }
 
   // Each person as they are now: language, address, grains; the names their sentences name; their company's code for links.
   const people = new Map<string, { email: string; displayName: string; locale: DigestLocale; grains: ReturnType<typeof heldGrains>; actor: Actor } | null>()
@@ -90,7 +105,7 @@ export async function deliverInstant(caller: CommandCaller, eventId: string): Pr
   const email = rows.some((entry) => entry.email) ? processEmail() : null
   const push = rows.some((entry) => entry.push) ? processPush() : null
   let mailed = 0
-  let pushed = 0
+  let pushed = rang
   for (const { row, kind, email: byMail, push: byPush } of rows) {
     const person = people.get(row.userId)
     if (!person) continue
@@ -106,8 +121,11 @@ export async function deliverInstant(caller: CommandCaller, eventId: string): Pr
       if (outcome.outcome === 'SENT') mailed += 1
       await logDelivery(caller, row.id, 'EMAIL', outcome.outcome, outcome.outboundId, outcome.detail)
     }
-    if (byPush && push && push.unavailable === null) {
-      const results = await pushToPerson(caller, { tenantId, userId: row.userId, message: pushMessageOf(row, person, names, page), urgency: urgencyOf(kind) }, push)
+    // At night and on a day off the phone stays quiet: the bell has it.
+    if (byPush && push && push.unavailable === null && !(await push.quiet(caller, row.companyId, now))) {
+      // The words of a call that did not go out name who pressed: a lock screen says only what happened.
+      const words = row.messageKey === 'notifications.calls.notSent' ? { ...pushMessageOf(row, person, names, page), ...notSentWordsOf(person.locale) } : pushMessageOf(row, person, names, page)
+      const results = await pushToPerson(caller, { tenantId, userId: row.userId, message: words, urgency: urgencyOf(kind) }, push)
       if (results.length === 0) continue
       const took = results.filter((entry) => entry.outcome === 'SENT').length
       if (took > 0) pushed += 1

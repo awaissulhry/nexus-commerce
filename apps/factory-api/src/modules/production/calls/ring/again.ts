@@ -1,0 +1,69 @@
+import type { FactoryDatabase } from '@nexus/factory-db'
+import { newId } from '@nexus/factory-domain/core/ids'
+import { RING } from '@nexus/factory-domain/production/calls/ring'
+import { callerFor } from '../../../../core/command'
+import { defineCron, type CronJob } from '../../../../core/cron'
+import type { Log } from '../../../../core/queue'
+import { serverClock, type Clock } from '../../../../core/time'
+import { processPush, type PushRuntime } from '../../../../platform/notifications/push/service'
+import { activeTenants, systemContext } from '../../../../platform/outbox/system'
+import { tendAlarm } from './engine'
+
+/**
+ * The clock that rings again (scheduler only, one replica per tick, every few seconds): a person is hurt and nobody said "I am coming".
+ *
+ *   · the alarms whose next ring is due, and the quiet ones where nobody is there two minutes after somebody said that they come
+ *   · a call for a person hurt that has no alarm yet: the worker, which rings the first time, may be down or behind
+ *
+ * It asks one small question for each business and mostly finds nothing. Its ticks write no run of their own (core/cron-runs would write
+ * thousands a day): what it did stands on the alarm itself. Without the server's keys it does not even ask.
+ */
+
+export interface RingAgainOptions {
+  readonly database: FactoryDatabase
+  readonly log: Log
+  readonly clock?: Clock
+  readonly runtime?: PushRuntime
+}
+
+/** A call whose alarm never began, at most this old: later the clock leaves it to the screens. */
+const MISSED_MS = RING.forMs
+
+export async function ringAgain(options: RingAgainOptions): Promise<{ readonly rang: number; readonly failed: number }> {
+  const runtime = options.runtime ?? processPush()
+  if (runtime.unavailable !== null) return { rang: 0, failed: 0 }
+  const clock = options.clock ?? serverClock
+  let rang = 0
+  let failed = 0
+  for (const tenantId of await activeTenants(options.database)) {
+    const caller = callerFor(options.database, systemContext(tenantId, `call-ring-${newId()}`))
+    const now = clock.now()
+    const callIds = await caller.withClient(async (db) => {
+      const due = await db.callAlarm.findMany({ where: { nextRoundAt: { lte: now } }, orderBy: { nextRoundAt: 'asc' }, take: 50, select: { callId: true } })
+      const missed = await db.helpCall.findMany({ where: { perPerson: true, status: { in: ['SENT', 'SEEN'] }, createdAt: { gte: new Date(now.getTime() - MISSED_MS) }, OR: [{ alarm: null }, { alarm: { rounds: 0 } }] }, orderBy: { createdAt: 'asc' }, take: 50, select: { id: true } })
+      return [...new Set([...due.map((row) => row.callId), ...missed.map((row) => row.id)])]
+    })
+    // Side by side: one call with many phones never keeps another person waiting.
+    const done = await Promise.allSettled(callIds.map((callId) => tendAlarm(caller, callId, { runtime, clock, log: options.log })))
+    done.forEach((one, index) => {
+      if (one.status === 'rejected') {
+        failed++
+        options.log.error({ err: one.reason, tenantId, callId: callIds[index] }, 'the alarm of a help call could not ring again')
+      } else if (one.value === 'rang') rang++
+    })
+  }
+  if (rang + failed > 0) options.log.info({ rang, failed }, 'alarms of help calls rang again')
+  return { rang, failed }
+}
+
+export function ringAgainClock(options: RingAgainOptions): CronJob {
+  return defineCron({
+    name: 'production.ringAgain',
+    schedule: `*/${RING.tickSeconds} * * * * *`,
+    // Shorter than the time between two ticks; a ring is claimed on its alarm as well, so two ticks never ring twice.
+    lockTtlMs: RING.tickSeconds * 1_000 - 1_000,
+    async run() {
+      await ringAgain(options)
+    },
+  })
+}

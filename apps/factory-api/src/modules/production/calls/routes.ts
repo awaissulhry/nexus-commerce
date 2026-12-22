@@ -23,6 +23,10 @@ import {
   updateTypeContract,
 } from './contract'
 import { callsForMe } from './heard'
+import { phoneContract, phoneOnContract, phoneOpenedContract, phonesContract, phoneShownContract, phoneStateContract, phoneTestContract } from './ring/contract'
+import { openedCall, phoneState, tellPhoneState, testPhone, turnPhoneOn } from './ring/phone'
+import { phonesList } from './ring/phones-list'
+import { phoneShowed } from './ring/shown'
 import { manifest } from './manifest'
 import { callCounts, callRecordOf, callsByHourOf, lineBoard, listCalls } from './reads'
 import { addDetails, closeAtStation, sendCall, stationState } from './station'
@@ -55,6 +59,18 @@ export default defineRoutes('production.calls', manifest, async (app) => {
   app.post('/production/calls/station/:callId/solve', { schema: stationSolveContract }, async (request) => closeAtStation(request, request.params.callId, 'SOLVED', request.body, idempotencyKeyFrom(request)))
 
   app.post('/production/calls/station/:callId/cancel', { schema: stationCancelContract }, async (request) => closeAtStation(request, request.params.callId, 'CANCELLED', request.body, idempotencyKeyFrom(request)))
+
+  // ---- the alarm on a phone that sleeps ----
+  app.get('/production/calls/phone', { schema: phoneContract }, async (request) => phoneState(request))
+  app.post('/production/calls/phone/on', { schema: phoneOnContract }, async (request) => turnPhoneOn(request, request.body))
+  app.post('/production/calls/phone/state', { schema: phoneStateContract }, async (request) => tellPhoneState(request, request.body.state))
+  app.post('/production/calls/phone/test', { schema: phoneTestContract }, async (request) => testPhone(request))
+  app.get('/production/calls/phone/opened/:callId', { schema: phoneOpenedContract }, async (request) => openedCall(request, request.params.callId))
+  app.post('/production/calls/phone/shown', { schema: phoneShownContract }, async (request) => {
+    await phoneShowed(request, request.body.shown)
+    return { thanks: true as const }
+  })
+  app.get('/production/calls/phones', { schema: phonesContract }, async (request) => phonesList(request, request.query))
 
   // ---- the line view and the line TV ----
   app.get('/production/calls/board', { schema: boardContract }, async (request) => lineBoard(request, request.query))
