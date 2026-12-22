@@ -9,7 +9,7 @@ vi.mock('react', async (original) => ({
   useEffect: () => undefined,
 }))
 
-import { HOLD_MS, HOLD_SLOP_PX, holdsHere, useHold, type HoldHandlers } from './use-hold'
+import { HOLD_MS, HOLD_SLOP_PX, holdsHere, swallowThisPress, useHold, type HoldHandlers } from './use-hold'
 
 const held = vi.fn()
 const draw = (): HoldHandlers => {
@@ -40,6 +40,23 @@ describe('a finger held on a message', () => {
     draw().onClickCapture(second as never)
     expect(first.preventDefault).toHaveBeenCalled()
     expect(second.preventDefault).not.toHaveBeenCalled()
+  })
+
+  it('the finger going up presses nothing of the sheet that opened under it; the next touch presses again', () => {
+    // The page's own listeners, before anything on the page hears the press.
+    const listens = new Map<string, (event: Event) => void>()
+    const page = { addEventListener: (type: string, listener: (event: Event) => void) => void listens.set(type, listener), removeEventListener: (type: string) => void listens.delete(type) } as never
+    const touch = (type: 'click' | 'pointerdown') => {
+      const event = { preventDefault: vi.fn(), stopImmediatePropagation: vi.fn() }
+      listens.get(type)?.(event as never)
+      return event.stopImmediatePropagation.mock.calls.length > 0 ? 'swallowed' : 'pressed'
+    }
+    swallowThisPress(page)
+    expect([touch('click'), touch('click')]).toEqual(['swallowed', 'pressed'])
+    // No press came of it (the phone gave none): a new touch ends the wait, so its own press is not lost.
+    swallowThisPress(page)
+    touch('pointerdown')
+    expect(touch('click')).toBe('pressed')
   })
 
   it('a tap, a scroll, a mouse, a second finger: no hold', () => {

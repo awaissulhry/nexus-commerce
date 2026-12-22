@@ -7,7 +7,7 @@ import { demoThread } from '../demo-data'
 import { dayOf, dayWord } from '../parts/time'
 import { everyCase, leftKeys, renderView, textOf } from '../parts/testing'
 import { designScreen } from './fixtures'
-import { arrivedAtEnd, feedRows, isFieldChange, verbKey, walkTarget, whoWords, type FeedEvent, type FeedRow } from './model'
+import { arrivedAtEnd, feedRows, isFieldChange, verbKey, walkTarget, whoWords, type FeedEvent, type FeedRow, staysAtEnd } from './model'
 import { FeedCase } from './view/FeedCase'
 // B-TH-255
 import { HELD_REASONS } from '@nexus/factory-domain/email-in/rules'
@@ -743,5 +743,19 @@ describe('the list stays at the newest message when its room changes (owr-s1-11)
     expect(block).toMatch(/return \(\) => \{\s+observer\.disconnect\(\)\s+added\?\.disconnect\(\)/)
     expect(block).toContain('added?.observe(feed, { childList: true })') // a card that comes after the messages is watched too
     expect(block).toContain('}, [model.state, rows])')
+  })
+})
+
+describe('who stays at the end of the list', () => {
+  const at = (over: Partial<Parameters<typeof staysAtEnd>[0]>) => staysAtEnd({ was: true, fromEnd: 0, top: 500, before: 500, ...over })
+  it('a list that grew under a reader who did not move is followed; a reader who moves up is left alone', () => {
+    expect(at({ fromEnd: 109 })).toBe(true) // photos came between two scrolls
+    expect(at({ fromEnd: 109, top: 640 })).toBe(true) // still on the way down
+    expect(at({ fromEnd: 200, top: 300 })).toBe(false)
+    expect(at({ fromEnd: 20, top: 480 })).toBe(true) // a hair up is still the end
+  })
+  it('a reader higher up comes back to the end only by being there', () => {
+    expect(at({ was: false, fromEnd: 400, top: 700 })).toBe(false)
+    expect(at({ was: false, fromEnd: 10, top: 900 })).toBe(true)
   })
 })

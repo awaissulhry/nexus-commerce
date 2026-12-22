@@ -17,6 +17,25 @@ export interface HoldHandlers {
 }
 
 /**
+ * The finger that opened the sheet still lies on the screen, and the sheet now lies under it: its going up is no press on what stands there (a held
+ * message near the foot would do the sheet's own row by itself). One press swallowed, wherever it lands; a new touch is a press again.
+ */
+export function swallowThisPress(page: Pick<Document, 'addEventListener' | 'removeEventListener'> | null = typeof document === 'undefined' ? null : document): void {
+  if (!page) return
+  const swallow = (event: Event) => {
+    event.preventDefault()
+    event.stopImmediatePropagation()
+    done()
+  }
+  const done = () => {
+    page.removeEventListener('click', swallow, true)
+    page.removeEventListener('pointerdown', done, true)
+  }
+  page.addEventListener('click', swallow, true)
+  page.addEventListener('pointerdown', done, true)
+}
+
+/**
  * A finger held on a message (a mouse never: it has its right button and the arrow). The press that ends the hold is not a tap on what lies under the
  * finger: it is swallowed, so a held photo does not open behind the sheet. Null: nothing to open, no hold.
  */
@@ -40,6 +59,7 @@ export function useHold(onHold: (() => void) | null): HoldHandlers | null {
       timer.current = setTimeout(() => {
         stop()
         held.current = true
+        swallowThisPress()
         // A short tap back where the phone can: the finger covers the message.
         if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') navigator.vibrate(12)
         onHold()

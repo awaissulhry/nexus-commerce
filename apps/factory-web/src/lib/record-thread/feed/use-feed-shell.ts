@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
 import { useT } from '../../i18n/provider'
 import { centreInList, revealInList } from '../parts/scroll' // tw- fx2 (G-1, G-3)
-import { arrivedAtEnd, byTime, shouldLoadOlder, walkTarget } from './model'
+import { arrivedAtEnd, byTime, END_NEAR_PX, shouldLoadOlder, staysAtEnd, walkTarget } from './model'
 
 /**
  * pt-w1 W1.3 (lane pt-, S4; ONE SHARED THREAD): the list's behaviour both doors run — moved out of the office Feed as it was (tw- W1.3,
@@ -123,11 +123,13 @@ export function useFeedShell<M extends FeedShellMessage>(model: FeedShellModel<M
     } else if (line) {
       feed.scrollTop = Math.max(0, feed.scrollTop + line.getBoundingClientRect().top - feed.getBoundingClientRect().top - 8)
     } else feed.scrollTop = feed.scrollHeight
-    atBottom.current = feed.scrollHeight - feed.scrollTop - feed.clientHeight < 48
+    atBottom.current = feed.scrollHeight - feed.scrollTop - feed.clientHeight < END_NEAR_PX
     setScrolledUp(!atBottom.current)
     if (line && !atBottom.current) setNewCount(model.newSince ?? 0)
   }, [model.state, model.context.anchorId, model.newSince, rows, shown])
 
+  // Where the list stood at the last scroll: only a reader who moves up leaves the end (`staysAtEnd`).
+  const lastTop = useRef(0)
   // owr-s1-11 (web A's ask; look r6 phone, r29): the reader at the bottom STAYS at the bottom when the list's room or its rows change size —
   // the box grows (a long text, the reply bar, the @ list), a picture or a voice note loads and its row grows. Higher up: nothing moves.
   useEffect(() => {
@@ -268,7 +270,8 @@ export function useFeedShell<M extends FeedShellMessage>(model: FeedShellModel<M
   const onScroll = useCallback(() => {
     const feed = feedRef.current
     if (!feed) return
-    atBottom.current = feed.scrollHeight - feed.scrollTop - feed.clientHeight < 48
+    atBottom.current = staysAtEnd({ was: atBottom.current, fromEnd: feed.scrollHeight - feed.scrollTop - feed.clientHeight, top: feed.scrollTop, before: lastTop.current })
+    lastTop.current = feed.scrollTop
     setScrolledUp(!atBottom.current)
     if (atBottom.current) setNewCount(0)
     if (frame.current === null)
@@ -287,6 +290,7 @@ export function useFeedShell<M extends FeedShellMessage>(model: FeedShellModel<M
 
   const toBottom = () => {
     const feed = feedRef.current
+    atBottom.current = true // on the way to the end: what comes meanwhile is followed
     if (feed) feed.scrollTo({ top: feed.scrollHeight, behavior: 'smooth' })
     setNewCount(0)
   }
