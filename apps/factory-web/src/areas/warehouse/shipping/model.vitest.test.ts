@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '../../../lib/api/errors'
 import type { CarrierAccount, Printer, ShippingSettings } from './api'
-import { abilitiesOf, accountState, bodyOf, changedFields, chosenSite, formOf, formProblems, printersFor, saveProblem, serverProblems, siteAccounts, testMode } from './model'
+import { abilitiesOf, accountState, bodyOf, changedFields, chosenSite, draftOf, formOf, formProblems, printersFor, saveProblem, serverProblems, siteAccounts, testMode } from './model'
 
 const SETTINGS: ShippingSettings = {
   id: 'site-1',
@@ -52,6 +52,17 @@ describe('the settings form and the PUT body (saved whole)', () => {
       documentPrinterId: null,
       cutOffTime: '17:00',
     })
+  })
+
+  it('a site without settings starts with the address it has, or its company’s: nobody types it again', () => {
+    const start = { name: 'Seed Leathers', line1: '1 Seed Road', postalCode: '51310', city: 'Sialkot', country: 'PK' }
+    const draft = draftOf({ settings: null, start })
+    expect(draft.sender).toMatchObject({ ...start, line2: '', province: '', phone: '' })
+    // It is not saved yet: the save bar counts it, one press keeps it.
+    expect(changedFields(formOf(null), draft)).toEqual(['sender.name', 'sender.line1', 'sender.postalCode', 'sender.city', 'sender.country'])
+    expect(formProblems(draft)).toEqual({})
+    expect(draftOf({ settings: null, start: null })).toEqual(formOf(null))
+    expect(draftOf({ settings: SETTINGS, start })).toEqual(formOf(SETTINGS))
   })
 
   it('a site without settings starts empty (Italy, a carrier) and saves without a version; blanks are sent as null, the country in capitals', () => {

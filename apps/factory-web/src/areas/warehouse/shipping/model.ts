@@ -87,6 +87,12 @@ export function formOf(settings: ShippingSettings | null): SettingsForm {
   }
 }
 
+/** What the form shows at first: a site without settings has its own address (or its company's) typed in already, to look at and save. */
+export function draftOf(site: Pick<SiteSettings, 'settings' | 'start'>): SettingsForm {
+  const form = formOf(site.settings)
+  return site.settings || !site.start ? form : { ...form, sender: addressForm(site.start) }
+}
+
 const blank = (value: string): string | null => (value.trim() === '' ? null : value.trim())
 
 const addressBody = (address: AddressForm): SaveAddress => ({

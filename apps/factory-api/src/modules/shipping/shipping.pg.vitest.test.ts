@@ -462,7 +462,13 @@ describe('shipping settings per site (LOG-117; SCR-068)', () => {
   const sender = { name: 'Seed Factory A S.r.l.', line1: 'Via Seed 1', postalCode: '00000', city: 'Seedtown', province: 'MI', country: 'IT' }
 
   it('lists the sites the grants reach with their settings, and saves a site whole with its version', async () => {
+    const own = { line1: 'Via Seed 9', postalCode: '00009', city: 'Seedtown', province: 'MI', country: 'IT' }
+    await admin('UPDATE "Site" SET address = $2 WHERE id = $1', [A.siteB1, JSON.stringify(own)])
     const listed = (await ok('warehouse', 'GET', '/shipping/settings')).sites as Json[]
+    // A site without settings brings the address it has; one that has them brings none.
+    const startOf = (id: string) => listed.find((entry) => entry.site.id === id)!.start
+    expect(startOf(A.siteA1)).toBeNull()
+    expect(startOf(A.siteB1)).toEqual({ ...own, line2: null, name: expect.stringMatching(/\S/) })
     expect(listed.map((entry) => [entry.site.id, entry.settings?.cutOffTime ?? null])).toEqual(expect.arrayContaining([[A.siteA1, '16:00'], [A.siteB1, null]]))
     expect(((await ok('companyB', 'GET', '/shipping/settings')).sites as Json[]).map((entry) => entry.site.id)).toEqual([A.siteB1])
     const current = (await ok('warehouse', 'GET', `/shipping/settings/${A.siteA1}`)).settings
