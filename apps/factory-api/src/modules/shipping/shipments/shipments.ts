@@ -21,6 +21,7 @@ import { actorOf } from '../../../core/context'
 import { allocateNumber } from '../../../platform/numbering/allocate'
 import { assertMay, assertMayPlan, mayOn, mayPlanShipments, officeContextOf } from '../access'
 import { draftLabelsDue, settleBoxes } from '../cartons/store'
+import { movedLabelsDue, sameKept } from '../mark-values/store'
 import { lockCells, mayShipUnreleased, releaseCap, releasedOnLines, tenantOf, type ReleaseCap } from '../cells'
 import { contentsView, headerView, lockedStatus, readShipment, shipmentFacts, type ShipmentHeader } from '../store'
 import { assertOrderCaps, capRequestsOf } from './backorder'
@@ -790,7 +791,7 @@ export async function updateShipment(caller: CommandCaller, shipmentId: string, 
     }
     const before = { shipToAddressId: current.shipToAddressId, transportBy: current.transportBy, carrierCode: current.carrierCode, carrierName: current.carrierName, serviceCode: current.serviceCode, internalNote: current.internalNote, ...(body.transportMode !== undefined ? { transportMode: modeBefore } : {}) }
     await tools.tx.shipment.update({ where: { id: current.id }, data, select: { id: true } })
-    if (body.shipToAddressId) await draftLabelsDue(tools.tx, { shipmentId: current.id }) // the label says where it goes
+    if (shipTo && !sameKept(current.shipTo, shipTo)) await movedLabelsDue(tools.tx, { id: current.id }, 'SHIP_TO') // the label says where it goes
     const after = (await readShipment(tools.tx, current.id))!
     tools.audit({
       recordType: 'Shipment',
