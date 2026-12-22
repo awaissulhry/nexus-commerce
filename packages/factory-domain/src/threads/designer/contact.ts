@@ -10,6 +10,9 @@ import { ORDERS_VIEW, ORDERS_VIEW_OWN } from '../../sales/orders/permissions'
  *             orders.view over it: the rule of brand-privacy/rules.ts). A customer's own designer is a person of the customer (a portal
  *             login): never this rule. Everybody else of the office: not this rule.
  *   start     nothing opens by itself: a designer named for a customer, put on an order or in a group stands at NONE.
+ *   steps     the office opens a contact, for one order or for all of the customer's, until an end: PASS (what goes between them waits for one
+ *             press of the office: ./passes.ts) or WRITE (in the order's own chat, by name, with the office reading along). What follows is
+ *             NONE and PASS; WRITE opens the reads and writes of that chat, and nothing else.
  *   reads     the office's words of a conversation (its notes, the floor's), the quiet lines (facts of the order the designer works on,
  *             never one that repeats what the customer typed)
  *             and what the designer wrote. Never a word the customer and the office share with each other.
