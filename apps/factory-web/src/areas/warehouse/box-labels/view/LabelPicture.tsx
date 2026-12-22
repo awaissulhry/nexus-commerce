@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { boxLink, fewMarks, type BoxSignIn } from '@nexus/factory-domain/shipping/cartons/marks'
 import { StoreImage } from '../../../../lib/store-address/StoreImage'
 import { createScopedTranslator, messagesFor } from '../../../../lib/i18n/messages'
 import type { Translate } from '../../../../lib/i18n/messages'
@@ -11,6 +12,7 @@ import '../box-labels.css'
  * The live label (design 2): 100 × 150 mm, black on white in light and in dark (it is paper), in the printer's order and sizes
  * (apps/factory-api platform/print/layouts/shipping-marks-layout.ts: the same 330 × 495 units). Each part is a button that chooses its row
  * in "On the label". As the printer does, the rows shrink to 70 % when they are too many; past that the page says it does not all fit.
+ * With almost nothing on it (fewMarks, the printer's rule) the box number is very big, the pieces stand under it and the QR is bigger.
  */
 export const NS = 'warehouse-box-labels'
 
@@ -24,6 +26,7 @@ export interface LabelPictureProps {
   readonly form: LabelForm
   readonly picture: Picture
   readonly pictures: Readonly<Record<string, string>>
+  readonly signIn: BoxSignIn | null
   readonly chosen: string | null
   /** What the group is called for a screen reader, and what each part's button says it does. */
   readonly label: string
@@ -37,16 +40,23 @@ export interface LabelPictureProps {
 
 const SCALES = [1, 0.95, 0.9, 0.85, 0.8, 0.75, 0.7]
 
-export function LabelPicture({ form, picture, pictures, chosen, label, partLabel, logoLabel, codeLabel, onChoose, onFits }: LabelPictureProps) {
+export function LabelPicture({ form, picture, pictures, signIn, chosen, label, partLabel, logoLabel, codeLabel, onChoose, onFits }: LabelPictureProps) {
   const t = useLabelWords(form.language)
   const body = useRef<HTMLDivElement>(null)
   const { marks, blocks } = picture
+  const few = fewMarks(marks)
 
   // The printer's own rule: whole when it fits, else smaller in steps, never below 70 %.
   useLayoutEffect(() => {
     const box = body.current
     if (!box) return
     const fit = () => {
+      // A very big box number wider than the label shrinks to it, as on paper.
+      const tile = few ? box.querySelector<HTMLElement>('.fw-bxl-tile') : null
+      const hero = tile?.closest<HTMLElement>('.fw-bxl-hero')
+      box.style.setProperty('--fw-bxl-k', '1')
+      box.style.setProperty('--fw-bxl-t', '1')
+      if (tile && hero && tile.offsetWidth > hero.clientWidth) box.style.setProperty('--fw-bxl-t', String(hero.clientWidth / tile.offsetWidth))
       let fits = false
       for (const scale of SCALES) {
         box.style.setProperty('--fw-bxl-k', String(scale))
@@ -56,11 +66,16 @@ export function LabelPicture({ form, picture, pictures, chosen, label, partLabel
       onFits?.(fits)
     }
     fit()
-    if (typeof ResizeObserver === 'undefined') return
-    const watch = new ResizeObserver(fit)
-    watch.observe(box)
-    return () => watch.disconnect()
-  }, [picture, onFits])
+    // The label's own letters may load after it is drawn, and they are wider.
+    let live = true
+    void document.fonts?.ready.then(() => live && fit())
+    const watch = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(fit)
+    watch?.observe(box)
+    return () => {
+      live = false
+      watch?.disconnect()
+    }
+  }, [picture, few, onFits])
 
   const Part = ({ id, text, className, children }: { id: string; text: string; className?: string; children: ReactNode }) => (
     <button type="button" className={`fw-bxl-part${className ? ` ${className}` : ''}`} data-chosen={chosen === id || undefined} aria-pressed={chosen === id} aria-label={partLabel(text)} onClick={() => onChoose?.(id)}>
@@ -155,7 +170,7 @@ export function LabelPicture({ form, picture, pictures, chosen, label, partLabel
   const alone = blocks.length === 0
   return (
     <div className="fw-bxl-paper" role="group" aria-label={label}>
-      <div className="fw-bxl-sheet" data-alone={alone || undefined}>
+      <div className="fw-bxl-sheet" data-few={few || undefined}>
         {form.logos.length > 0 && (
           <div className="fw-bxl-logos">
             {form.logos.map((logo, at) => (
@@ -182,7 +197,7 @@ export function LabelPicture({ form, picture, pictures, chosen, label, partLabel
               text: codeLabel,
               children: (
                 <>
-                  <Code code={marks.code} />
+                  <Code code={marks.code} signIn={signIn} />
                   <span>
                     <b>{marks.code}</b>
                     <span>{t('label.scan')}</span>
@@ -210,19 +225,21 @@ const Pieces = ({ count, word }: { count: number; word: string }) => (
   </span>
 )
 
-/** The QR of the sample box's own address on this server; the encoder loads with the picture, not with the page. */
-function Code({ code }: { code: string }) {
+/** The QR of the sample box's address, as a printed one has it, on this server; the encoder loads with the picture, not with the page. */
+function Code({ code, signIn }: { code: string; signIn: BoxSignIn | null }) {
+  const tenant = signIn?.tenant
+  const company = signIn?.company
   const [drawn, setDrawn] = useState<{ path: string; side: number } | null>(null)
   useEffect(() => {
     let live = true
     void import('@nexus/ui/components/QrCode/qrCodeModel').then(({ qrMatrix, qrPath }) => {
-      const matrix = qrMatrix(`${window.location.origin}/box/${encodeURIComponent(code)}`)
+      const matrix = qrMatrix(boxLink(window.location.origin, code, tenant && company ? { tenant, company } : null))
       if (live) setDrawn({ path: qrPath(matrix, 0), side: matrix.size })
     })
     return () => {
       live = false
     }
-  }, [code])
+  }, [code, tenant, company])
   return (
     <svg className="fw-bxl-qr" viewBox={`0 0 ${drawn?.side ?? 1} ${drawn?.side ?? 1}`} shapeRendering="crispEdges" aria-hidden>
       {drawn && <path d={drawn.path} />}

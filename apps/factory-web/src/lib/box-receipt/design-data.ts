@@ -30,6 +30,9 @@ export function sampleBoxes(over: Partial<Boxes> = {}): Boxes {
 }
 
 /** The same boxes with these received. */
+/** As the office reads them: each with the code printed on it. */
+export const withCodes = (boxes: Boxes): Boxes => ({ ...boxes, boxes: boxes.boxes.map((entry) => ({ ...entry, code: `SH-48213-${entry.seq}` })) })
+
 export const withReceived = (boxes: Boxes, seqs: readonly number[]): Boxes => ({
   ...boxes,
   boxes: boxes.boxes.map((entry) => ({ ...entry, received: seqs.includes(entry.seq) ? (entry.received ?? sampleReceipt('2026-12-22T13:05:00.000Z')) : null })),

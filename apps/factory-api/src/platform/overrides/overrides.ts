@@ -1,5 +1,5 @@
 import type { Issue } from '@nexus/factory-domain/core/errors'
-import { onlyOverridable, OverrideNeededError, overrideNeededOf, overrideOutcome, type CheckResult, type OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { onlyOverridable, OverrideNeededError, overriddenNoteOf, overrideNeededOf, overrideOutcome, TICKED_WORDS, type CheckResult, type OverrideInput } from '@nexus/factory-domain/core/overrides'
 import type { CommandTools } from '../../core/command'
 
 /**
@@ -11,6 +11,8 @@ import type { CommandTools } from '../../core/command'
  *   every warning overridden with a reason (≥ 3)           → the act runs; its audit row(s) carry `overridden: { codes, reason }`
  *                                                            (tools.overridden), and the database's business triggers read
  *                                                            the same override (factory_override_allow: transaction-local)
+ *   a stop a tick passes (OVERRIDE_TICK_CODES), no words   → the act runs too; the note names it in `ticked`, so the history says
+ *                                                            which stops were ticked and which had words
  *
  * Who may override = who may do the act (no new right) unless BLOCKS.md names one: the command checks its right as before. Returns
  * the checks that were overridden (nothing when none was due).
@@ -19,11 +21,11 @@ export async function passChecks(tools: Pick<CommandTools, 'tx' | 'overridden'>,
   const { refused, overridden } = overrideOutcome(checks, override)
   if (refused.length > 0) throw new OverrideNeededError(refused)
   if (overridden.length === 0) return []
-  const codes = overridden.map((check) => check.code)
-  const reason = (override?.reason ?? '').trim()
-  // The database's business triggers read the same override (transaction-local; a wall / integrity trigger never asks).
-  await tools.tx.$queryRaw`SELECT "factory_override_allow"(${codes}::text[], ${reason}) AS ok`
-  tools.overridden({ codes, reason })
+  const note = overriddenNoteOf(overridden.map((check) => check.code), override)
+  // The database's business triggers read the same override (transaction-local; a wall / integrity trigger never asks). They want
+  // words: a tick alone tells them so.
+  await tools.tx.$queryRaw`SELECT "factory_override_allow"(${[...note.codes]}::text[], ${note.reason || TICKED_WORDS}) AS ok`
+  tools.overridden(note)
   return overridden
 }
 
@@ -34,7 +36,7 @@ export async function passChecks(tools: Pick<CommandTools, 'tx' | 'overridden'>,
 export const planRefusal = (issues: Issue[], orElse: (issues: Issue[]) => Error): Error => (onlyOverridable(issues) ? overrideNeededOf(issues) : orElse(issues))
 
 /**
- * The stops a plan let pass (planStopIssues dropped them: named in `override` with a reason), among the codes this act may pass:
+ * The stops a plan let pass (planStopIssues dropped them: named in `override`, with a reason or a tick), among the codes this act may pass:
  * passed in the command now — its audit rows carry `overridden`, the database's business triggers read the same override. A code
  * the plan did not meet passes nothing more (the window sends only the codes it was asked).
  */

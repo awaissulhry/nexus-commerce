@@ -62,6 +62,8 @@ export const benchSchema = output({
       marksPrintedAt: instant().nullable(),
       /** Closed, numbered for its place and the shipment's count, its marks printed since. */
       marksCurrent: z.boolean(),
+      /** A label of it was printed at some time (so an outdated one is printed again), on a printer or as a PDF. */
+      marksPrintedBefore: z.boolean(),
       labelled: z.boolean(),
       packagingType: output({ id: id(), name: z.string(), kind: z.enum(PACKAGING_KINDS) }).nullable(),
       grossWeightKg: z.string().nullable(),
@@ -90,6 +92,8 @@ export const benchSchema = output({
       palletKind: z.enum(PALLET_KINDS).nullable(),
     }),
   ),
+  /** Every garment on it is released by quality; false: some are beyond their release (SHIP_UNRELEASED). */
+  allReleased: z.boolean(),
   /** The default packaging for the open carton's garments (or the next ones to scan). */
   suggestedPackagingTypeId: id().nullable(),
   /** What the bench still has to do (NOT_SCANNED, CARTON_OPEN, MARKS_NOT_PRINTED). */

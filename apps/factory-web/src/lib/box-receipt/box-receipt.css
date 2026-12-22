@@ -13,21 +13,26 @@
 .fw-box-sizes dd { margin: 0; font-size: 17px; font-weight: var(--nds-font-weight-bold); font-variant-numeric: tabular-nums; color: var(--nds-text); }
 
 .fw-box-list { display: grid; gap: var(--nds-space-8); min-width: 0; color: var(--nds-text); }
-.fw-box-list-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--nds-space-8); }
+.fw-box-list-head { display: flex; justify-content: flex-end; }
 .fw-box-list-count { font-size: var(--nds-font-size-base); color: var(--nds-text-2); }
 .fw-box-list-bar { display: block; width: 100%; }
 .fw-box-list-why { margin: 0; font-size: var(--nds-font-size-sm); color: var(--nds-text-2); }
-.fw-box-rows { display: grid; margin: 0; padding: 0; list-style: none; }
-.fw-box-row { display: grid; grid-template-columns: 70px minmax(0, 1fr) 90px 210px; align-items: start; gap: var(--nds-space-4) var(--nds-space-12); padding: var(--nds-space-10) 0; border-top: 1px solid var(--nds-border); font-size: var(--nds-font-size-base); }
+.fw-box-rows { display: grid; grid-template-columns: minmax(112px, max-content) minmax(0, 1fr) 90px 230px; column-gap: var(--nds-space-12); margin: 0; padding: 0; list-style: none; }
+.fw-box-row { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; gap: var(--nds-space-4) var(--nds-space-12); padding: var(--nds-space-10) 0; border-top: 1px solid var(--nds-border); font-size: var(--nds-font-size-base); }
+.fw-box-row-n { display: grid; gap: var(--nds-space-2); min-width: 0; }
+/* The code printed on the box: never broken, so it reads as on the box; the column is as wide as the longest. */
+.fw-box-row-code { font-size: var(--nds-font-size-xs); color: var(--nds-text-2); white-space: nowrap; }
 .fw-box-row-what { display: grid; justify-items: start; gap: var(--nds-space-4); min-width: 0; overflow-wrap: anywhere; }
 .fw-box-row-pieces { font-variant-numeric: tabular-nums; }
 .fw-box-row-act { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--nds-space-4) var(--nds-space-8); min-width: 0; }
-.fw-box-done { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-4); font-weight: var(--nds-font-weight-semibold); color: var(--nds-success-text); overflow-wrap: anywhere; }
+/* The tick stays beside a long name: the words wrap in their own column. */
+.fw-box-done { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--nds-space-4); font-weight: var(--nds-font-weight-semibold); color: var(--nds-success-text); overflow-wrap: anywhere; }
 /* Said, not drawn. */
 .fw-box-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .fw-box-muted { color: var(--nds-text-2); }
 @media (max-width: 900px) {
-  .fw-box-row { grid-template-columns: 60px minmax(0, 1fr); }
+  .fw-box-rows { grid-template-columns: minmax(88px, max-content) minmax(0, 1fr); }
+  .fw-box-row { align-items: start; }
   .fw-box-row-pieces, .fw-box-row-act { grid-column: 2; }
   .fw-box-row-act { justify-content: flex-start; }
 }

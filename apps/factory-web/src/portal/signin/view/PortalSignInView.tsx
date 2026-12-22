@@ -80,6 +80,8 @@ export type SignInBanner = { kind: 'ended'; reason: EndedReason } | { kind: 'pau
 export type SignInProblem = 'sendFailed' | 'signInFailed' | 'saveFailed' | 'termsChanged' | 'checkFailed'
 
 export interface PortalSignInViewModel {
+  /** The office's sign-in, for a person of the factory who scanned a box; absent: no link. */
+  officeHref?: string | null
   /** Whose portal: null while unknown; `brandFailed`: the branding could not be read (the name in text, DS colours). */
   brand: SignInBrand | null
   brandFailed?: boolean
@@ -194,6 +196,11 @@ export function PortalSignInView({ model, onAction }: PortalSignInViewProps) {
           <div className={`fw-psi-column${wide ? ' wide' : ''}`}>
             {model.banner && <SignInBannerView banner={model.banner} brand={model.brand} onAction={onAction} />}
             <Screen model={model} portalName={portalName} onAction={onAction} />
+            {model.officeHref && (kind === 'unknown' || kind === 'email' || kind === 'code') ? (
+              <p className="fw-psi-office">
+                <a href={model.officeHref}>{t('office')}</a>
+              </p>
+            ) : null}
           </div>
         </main>
 

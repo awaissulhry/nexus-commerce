@@ -122,6 +122,9 @@ export interface FakeAmazonScript {
   reject?: Record<string, string>
   /** Packing groups in the best packing option (default 1). */
   packingGroups?: number
+  /** The packing options offered, in this order (default: `packingGroups` + 1 groups for €12.50, then `packingGroups` for €0).
+   *  `fee` null = Amazon names a fee without an amount. */
+  packingOptions?: Array<{ groups: number; fee: number | null; discount?: number; currency?: string }>
   /** Placement options offered (default 2: one shipment, then two). */
   placements?: number
   /** Also offer an Amazon-partnered carrier (default false: own carrier only). */
@@ -547,11 +550,12 @@ export class FakeAmazon {
     }
   }
 
-  /** The best option has `packingGroups` groups (SKUs dealt round-robin) and no fee; a worse one has one more group and a fee. */
+  /** The best option has `packingGroups` groups (SKUs dealt round-robin) and no fee; a worse one has one more group and a fee.
+   *  `packingOptions` in the script names other ones. */
   private makePackingOptions(plan: FakePlan): void {
     const fx = inboundFixture()
     plan.packingGroups.clear()
-    const make = (groups: number, fee: number) => {
+    const make = ({ groups, fee, discount = 0, currency = 'EUR' }: NonNullable<FakeAmazonScript['packingOptions']>[number]) => {
       const ids = Array.from({ length: Math.max(1, Math.min(groups, plan.items.length)) }, () => this.next('pg'))
       ids.forEach(id => plan.packingGroups.set(id, []))
       plan.items.forEach((item, i) => plan.packingGroups.get(ids[i % ids.length])!.push({ msku: item.msku, quantity: item.quantity }))
@@ -560,11 +564,12 @@ export class FakeAmazon {
       option.packingGroups = ids
       option.status = 'OFFERED'
       option.expiration = this.iso(3 * 86_400_000)
-      option.fees = option.fees.map((f: any) => ({ ...f, value: { code: 'EUR', amount: fee } }))
+      option.fees = option.fees.map((f: any) => ({ ...f, value: fee === null ? undefined : { code: currency, amount: fee } }))
+      if (discount) option.discounts = [{ ...option.fees[0], type: 'DISCOUNT', value: { code: currency, amount: discount } }]
       return option
     }
     const groups = this.script.packingGroups ?? 1
-    plan.packingOptions = [make(groups + 1, 12.5), make(groups, 0)]
+    plan.packingOptions = (this.script.packingOptions ?? [{ groups: groups + 1, fee: 12.5 }, { groups, fee: 0 }]).map(make)
   }
 
   /** Two options by default: everything to the first FC; then split over two FCs. Boxes come from setPackingInformation. */

@@ -4,11 +4,12 @@ import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { customerRefOrDash } from '@nexus/factory-domain/sales/customer-numbers'
 import { boxContents, boxStateOf, deliveredByBoxes, receiptsFor, receiveRefusal, undoRefusal, type BoxFacts, type BoxPiece, type ReceiptEvent } from '@nexus/factory-domain/shipping/box-receipt/rules'
+import { cartonMarkCode } from '@nexus/factory-domain/shipping/cartons/marks'
 import type { CommandTx } from '../../../core/command'
 import { cartonCodeParts } from '../packing/floor-view'
 import type { ShipmentHeader } from '../store'
 import { legsOf } from '../warehouse-leg/store'
-import type { boxesView } from './contract'
+import type { boxesView, officeBoxesView } from './contract'
 
 /**
  * The boxes of shipments as the office and the brand read them. Every read names its columns and asks no price, address, hold or
@@ -20,7 +21,7 @@ type Reader = FactoryClient | CommandTx
 
 export type BoxReader = { readonly door: 'office'; readonly mayReceive: (shipment: BoxShipment) => boolean } | { readonly door: 'portal'; readonly partyId: string; readonly mayReceive: (shipment: BoxShipment) => boolean }
 
-export type BoxShipment = Pick<ShipmentHeader, 'id' | 'companyId' | 'siteId' | 'partyId' | 'status' | 'deliveredAt'>
+export type BoxShipment = Pick<ShipmentHeader, 'id' | 'number' | 'companyId' | 'siteId' | 'partyId' | 'status' | 'deliveredAt'>
 
 /** A wrong code and another brand's box answer the same words: nobody learns that a box exists. */
 export const noBox = (): NotFoundError => new NotFoundError('No box with this code.')
@@ -44,8 +45,6 @@ export async function receiptEventsOf(db: Reader, shipmentIds: readonly string[]
 }
 
 const PIECE_SELECT = {
-  id: true,
-  shipmentId: true,
   parcelId: true,
   size: true,
   quantity: true,
@@ -59,14 +58,13 @@ const PIECE_SELECT = {
   },
 } as const satisfies Prisma.ShipmentLineSelect
 
-/** What the boxes of these shipments hold: the garments scanned into each, else the lines the office placed in it. */
+/** What the boxes of these shipments hold: the garments placed in each, scanned at the bench or not, as its label says (cartons/store.ts labelContentsOf). */
 async function piecesOf(db: Reader, shipmentIds: readonly string[], door: BoxReader['door']): Promise<Map<string, BoxPiece[]>> {
-  const lines = await db.shipmentLine.findMany({ where: { shipmentId: { in: [...shipmentIds] } }, select: PIECE_SELECT, orderBy: { id: 'asc' } })
-  const scanned = await db.parcelLine.findMany({ where: { shipmentId: { in: [...shipmentIds] } }, select: { parcelId: true, shipmentLineId: true, size: true, quantity: true }, orderBy: { id: 'asc' } })
-  const lineOf = new Map(lines.map((line) => [line.id, line]))
+  const lines = await db.shipmentLine.findMany({ where: { shipmentId: { in: [...shipmentIds] }, parcelId: { not: null } }, select: PIECE_SELECT, orderBy: { id: 'asc' } })
   const out = new Map<string, BoxPiece[]>()
-  const add = (parcelId: string, line: (typeof lines)[number], size: string, quantity: number) => {
-    const { order, style, colourway, _count } = line.salesOrderLine
+  for (const { parcelId, size, quantity, salesOrderLine } of lines) {
+    if (parcelId === null) continue
+    const { order, style, colourway, _count } = salesOrderLine
     const piece: BoxPiece = {
       orderId: order.id,
       order: door === 'office' ? order.number : order.customerRef?.trim() || customerRefOrDash('ORDER', order.customerSeq),
@@ -79,16 +77,17 @@ async function piecesOf(db: Reader, shipmentIds: readonly string[], door: BoxRea
     }
     out.set(parcelId, [...(out.get(parcelId) ?? []), piece])
   }
-  for (const row of scanned) {
-    const line = lineOf.get(row.shipmentLineId)
-    if (line) add(row.parcelId, line, row.size, row.quantity)
-  }
-  const withScans = new Set(scanned.map((row) => row.parcelId))
-  for (const line of lines) if (line.parcelId !== null && !withScans.has(line.parcelId)) add(line.parcelId, line, line.size, line.quantity)
   return out
 }
 
 export type BoxesView = z.input<typeof boxesView>
+export type OfficeBoxesView = z.input<typeof officeBoxesView>
+
+/** One shipment's boxes for the office: each with the code printed on it. */
+export async function officeBoxesOf(db: Reader, shipment: BoxShipment, reader: Extract<BoxReader, { door: 'office' }>): Promise<OfficeBoxesView> {
+  const view = (await boxesOf(db, [shipment], reader)).get(shipment.id)!
+  return { ...view, boxes: view.boxes.map((box) => ({ ...box, code: cartonMarkCode(shipment.number, box.seq) })) }
+}
 
 /** The boxes of each shipment (sales/portal-orders reads several at once), by shipment. */
 export async function boxesOf(db: Reader, shipments: readonly BoxShipment[], reader: BoxReader): Promise<Map<string, BoxesView>> {

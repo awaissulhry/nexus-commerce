@@ -2,6 +2,7 @@ import { newId } from '@nexus/factory-domain/core/ids'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { eventFor } from '@nexus/factory-domain/events/define'
 import { exceptionsDue, exceptionTaskOf, type ExceptionDue, type ParcelNews, type TrackingExceptionKind } from '@nexus/factory-domain/shipping/exceptions/rules'
+import { withoutUndoneReceipts } from '@nexus/factory-domain/shipping/box-receipt/rules'
 import { latestByParcel } from '@nexus/factory-domain/shipping/labels/tracking'
 import { events as deliveryEvents } from '@nexus/factory-domain/shipping-delivery/events'
 import { events as taskEvents } from '@nexus/factory-domain/tasks/events'
@@ -39,8 +40,8 @@ async function lockShipment(tx: CommandTx, shipmentId: string) {
 /** What the check reads of a shipment (inside or outside a command). */
 export async function exceptionFactsOf(tx: CommandTx, shipment: { readonly id: string; readonly status: string; readonly shippedAt: Date | null; readonly expectedDeliveryAt: Date | null }) {
   const parcels = await tx.parcel.findMany({ where: { shipmentId: shipment.id }, select: { id: true, carrierParcelId: true, trackingNumber: true, labelledAt: true }, orderBy: { seq: 'asc' } })
-  const events = await tx.trackingEvent.findMany({ where: { shipmentId: shipment.id }, select: { parcelId: true, status: true, source: true, occurredAt: true, recordedAt: true, externalEventId: true, carrierStatusCode: true, description: true } })
-  const latest = new Map<string, ParcelNews>([...latestByParcel(events)].map(([parcelId, event]) => [parcelId, { status: event.status, occurredAt: event.occurredAt, carrierStatusCode: event.carrierStatusCode, description: event.description }]))
+  const events = await tx.trackingEvent.findMany({ where: { shipmentId: shipment.id }, select: { id: true, parcelId: true, status: true, source: true, occurredAt: true, recordedAt: true, externalEventId: true, carrierStatusCode: true, description: true } })
+  const latest = new Map<string, ParcelNews>([...latestByParcel(withoutUndoneReceipts(events) /* a box taken back hides no problem of the carrier's */)].map(([parcelId, event]) => [parcelId, { status: event.status, occurredAt: event.occurredAt, carrierStatusCode: event.carrierStatusCode, description: event.description }]))
   const open = (await tx.trackingException.findMany({ where: { shipmentId: shipment.id, resolvedAt: null }, select: { kind: true } })).map((row) => row.kind as TrackingExceptionKind)
   return { status: shipment.status, shippedAt: shipment.shippedAt, expectedDeliveryAt: shipment.expectedDeliveryAt, parcels, latest, open }
 }

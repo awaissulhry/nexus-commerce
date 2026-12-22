@@ -17,11 +17,12 @@ describe("a carton's marks code", () => {
 })
 
 describe("the carton's card", () => {
-  it('reads the state: a carrier label, open, closed with its marks current, or marks to print again', () => {
-    expect(cartonState({ closed: true, labelled: true, marksCurrent: true })).toBe('labelled')
-    expect(cartonState({ closed: false, labelled: false, marksCurrent: false })).toBe('open')
-    expect(cartonState({ closed: true, labelled: false, marksCurrent: true })).toBe('closed')
-    expect(cartonState({ closed: true, labelled: false, marksCurrent: false })).toBe('marksDue')
+  it('reads the state: a carrier label, open, closed with its marks current, marks never printed, or to print again', () => {
+    expect(cartonState({ closed: true, labelled: true, marksCurrent: true, marksPrintedBefore: true })).toBe('labelled')
+    expect(cartonState({ closed: false, labelled: false, marksCurrent: false, marksPrintedBefore: false })).toBe('open')
+    expect(cartonState({ closed: true, labelled: false, marksCurrent: true, marksPrintedBefore: true })).toBe('closed')
+    expect(cartonState({ closed: true, labelled: false, marksCurrent: false, marksPrintedBefore: true })).toBe('marksDue')
+    expect(cartonState({ closed: true, labelled: false, marksCurrent: false, marksPrintedBefore: false })).toBe('marksFirst')
   })
 
   it("maps the API's floor view: n of N, contents by colour and size with the batch, the hold's reason; never money", async () => {
@@ -39,6 +40,7 @@ describe("the carton's card", () => {
           cartonCount: 3,
           cartons: 3,
           marksCurrent: true,
+          marksPrintedBefore: true,
           labelled: false,
           packagingType: { name: 'Big', kind: 'CARTON' },
           grossWeightKg: '4.2500',

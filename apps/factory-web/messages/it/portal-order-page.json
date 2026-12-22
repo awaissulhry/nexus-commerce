@@ -366,6 +366,7 @@
       "expected": "Previsto il {date}",
       "delivered": "Consegnato il {date}",
       "parcel": "{order} · pacco {seq}",
+      "box": "Collo {seq}",
       "tracking": "tracciamento {number}",
       "noTracking": "ancora nessun numero di tracciamento",
       "whWaits": "Il vostro ordine aspetta nel magazzino della fabbrica ({place}) la vostra etichetta di spedizione.",

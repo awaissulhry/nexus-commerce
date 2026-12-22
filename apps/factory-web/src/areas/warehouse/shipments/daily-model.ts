@@ -83,7 +83,7 @@ export interface VoidPlan {
 }
 
 export function voidPlan(shipment: Pick<Shipment, 'parcels'> & { readonly status?: Shipment['status'] }, tracking: Pick<Tracking, 'parcels'> | null): VoidPlan {
-  const statusOf = new Map((tracking?.parcels ?? []).map((parcel) => [parcel.parcelId, parcel.status]))
+  const statusOf = new Map((tracking?.parcels ?? []).map((parcel) => [parcel.parcelId, parcel.received ? ('DELIVERED' as const) /* a box a person received travelled: its label stays */ : parcel.status]))
   const labelled = shipment.parcels.filter((parcel) => parcel.trackingNumber !== null).sort((a, b) => a.seq - b.seq)
   // owr-b-68 (BLOCKS D42): after the goods left, only a label the carrier never scanned (no news, or "label created") is voided
   const left = shipment.status === 'SHIPPED'

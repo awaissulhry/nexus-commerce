@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
-import { ToastProvider } from '@nexus/ui/components'
 import { useLocale, useT } from '../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { termOfAddress } from '../../../list-frame/filters/model' // N33
@@ -51,10 +50,8 @@ import { TeamsBoardView } from './view/TeamsBoardView'
 export function TeamsPage() {
   return (
     <WithMessages namespaces={[BOARD_NS, ORDER_TEAMS_NS, /* N33: the departments' names */ 'department', /* owr-s3-fin3: the unit window speaks the structure's words */ STRUCTURE_NS]}>
-      {/* S5 N25: the hand acts' toasts and their Undo outlive the person's window */}
-      <ToastProvider>
-        <TeamsContainer />
-      </ToastProvider>
+      {/* S5 N25: the hand acts' toasts and their Undo stand in the shell's one place, so they outlive the person's window */}
+      <TeamsContainer />
     </WithMessages>
   )
 }

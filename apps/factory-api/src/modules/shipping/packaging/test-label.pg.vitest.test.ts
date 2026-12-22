@@ -16,6 +16,8 @@ import { callerFor } from '../../../core/command'
 import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { forgetLogos } from '../../../platform/branding/logo'
+import { useEmail } from '../../../platform/email-out/service'
+import { useTestWebOrigin } from '../../../platform/email-out/testing'
 import { useFiles, type FilesRuntime } from '../../../platform/files/service'
 import { systemContext } from '../../../platform/outbox/system'
 import { markLogoBytes } from '../cartons/logos'
@@ -87,6 +89,8 @@ beforeAll(async () => {
   jpeg = await picture.clone().jpeg().toBuffer()
   useFiles({ storage: { read } } as unknown as FilesRuntime)
   forgetLogos()
+  // The labels' QR code carries the web's address.
+  useTestWebOrigin()
   db = await migratedDatabase('test_label')
   database = await openFactoryDatabase({ connectionString: db.url(RUNTIME_LOGIN), pool: { max: 4 } })
   await seedCore({ db: database, namespace: ns })
@@ -98,6 +102,7 @@ beforeAll(async () => {
 }, 180_000)
 
 afterAll(async () => {
+  useEmail(undefined)
   useFiles(undefined)
   forgetLogos()
   await app?.close()

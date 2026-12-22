@@ -1,14 +1,15 @@
 'use client'
 
 import { StoreImage } from '../../../store-address/StoreImage' // PR-14 (OFF-08 fix 1): never an expired file address
-import { createContext, useContext, useEffect, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { AudioLines, BadgeCheck, Copy, Download, Euro, FileSpreadsheet, FileText, FolderOpen, Image as ImageIcon, Landmark, Layers, Lock, LockOpen, MessageSquare, Paperclip, PencilLine, MoreHorizontal, Plus, Receipt, RotateCcw, Send, Share2, ShieldAlert, ShieldOff, SlidersHorizontal, Trash2, TriangleAlert, Undo2, Upload, Expand, Ruler } from 'lucide-react'
-import { Banner, Disclosure, EmptyState, Field, ToastProvider, useToast } from '@nexus/ui/components'
+import { Banner, Disclosure, EmptyState, Field, useToast } from '@nexus/ui/components'
 import { BulkActionBar } from '@nexus/ui/patterns'
 import { Button, Checkbox, RadioCard, Select, Skeleton, Tag } from '@nexus/ui/primitives'
 import { FileDropzone, Modal } from '../../../i18n/ds-parts'
 import { formatDate } from '../../../i18n/format'
 import { useLocale, useT } from '../../../i18n/provider'
+import { OwnToasts } from '../../../undo/place'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { ListKeysInfo } from '../../../../list-frame/ListKeysInfo'
 import type { FileAudience, FileKind } from '../../../../record-panels/model'
@@ -1007,18 +1008,13 @@ const UNDO_MS = 8000
 /** The Removes already said (each Remove is its own `undo`): the tab drawn again does not say the same one again. */
 const UNDO_SAID = new WeakSet<NonNullable<OrderFilesModel['undo']>>()
 
-const ToastsHere = createContext(false)
 /**
  * s3-files: the ONE place this list's short messages show ("File removed · Undo"; the portal tab's "The file is on the order."). A tab that
  * says its own wraps itself in it, and the list inside uses the same place: two messages stand one over the other, never one on the other.
+ * It is the shell's one place (lib/undo/place.tsx); its own only where the list is drawn with no shell.
  */
 export function FilesToasts({ children }: { children: ReactNode }) {
-  if (useContext(ToastsHere)) return <>{children}</>
-  return (
-    <ToastsHere.Provider value>
-      <ToastProvider duration={UNDO_MS}>{children}</ToastProvider>
-    </ToastsHere.Provider>
-  )
+  return <OwnToasts>{children}</OwnToasts>
 }
 
 /**

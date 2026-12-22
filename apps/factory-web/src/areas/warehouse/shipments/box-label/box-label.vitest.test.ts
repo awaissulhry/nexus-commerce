@@ -9,7 +9,7 @@ import { messagesFor } from '../../../../lib/i18n/messages'
 import { I18nProvider } from '../../../../lib/i18n/provider'
 import { labelsPdf, printLabels, readBoxLabel, saveBoxLabel } from './api'
 import { designScreen, DUE, seedLabel, seedPanel } from './fixtures'
-import { allOutdated, changedValues, hasPanel, madeOutdated, needsPrinter, panelOf, pdfHeld, printHeld, saveHeld, shownValue, unreadWords } from './model'
+import { allOutdated, changedValues, dueKind, hasPanel, madeOutdated, needsPrinter, nothingToPrint, panelOf, pdfHeld, printHeld, saveHeld, shownValue, unreadWords } from './model'
 import { BOX_LABEL_NS, BoxLabelUnread, BoxLabelView } from './view/BoxLabelView'
 
 /** The shipment's "Box label" panel (box labels, 2026-12-22; preview.html 3b). Made-up data only (Seed …). */
@@ -19,6 +19,7 @@ describe('the values typed on the shipment', () => {
     expect(hasPanel(null)).toBe(false)
     expect(hasPanel(seedLabel({ values: [] }))).toBe(false)
     expect(hasPanel(seedLabel())).toBe(true)
+    expect(hasPanel(seedLabel({ values: [], due: DUE }))).toBe(true)
   })
 
   it('hidden only without the right or without such rows; a failed read is said, and never takes read rows away', () => {
@@ -58,8 +59,8 @@ describe('print their labels again', () => {
     const after = seedLabel({ due: DUE })
     expect(madeOutdated(before, after, [])).toEqual([1])
     expect(madeOutdated(before, after, [2])).toEqual([1, 2])
-    expect(allOutdated({ label: after, outdated: [1] })).toBe(false)
-    expect(allOutdated({ label: after, outdated: [1, 2] })).toBe(true)
+    expect(allOutdated({ label: after, outdated: [1], boxes: null })).toBe(false)
+    expect(allOutdated({ label: after, outdated: [1, 2], boxes: null })).toBe(true)
   })
 
   it('what is typed is saved first; printing needs its rights, the PDF only the right to pack', () => {
@@ -70,6 +71,28 @@ describe('print their labels again', () => {
     const noPrinting = seedPanel({ label, can: { manage: true, pack: true, printLabels: false } })
     expect(printHeld(noPrinting)?.key).toBe('held.noPrint')
     expect(pdfHeld(noPrinting)).toBeNull()
+  })
+
+  it('says why there is no label to print: no box, one still open at the bench, an empty one, or all printed', () => {
+    const box = (seq: number, over: object = {}) => ({ seq, closed: false, garments: 0, marksCurrent: false, marksPrintedBefore: false, marksPrintedAt: null, ...over })
+    const label = seedLabel()
+    expect(nothingToPrint({ label, boxes: null })).toBeNull()
+    expect(nothingToPrint({ label, boxes: [] })?.key).toBe('none')
+    expect(nothingToPrint({ label, boxes: [box(1), box(2, { garments: 3 })] })).toEqual({ key: 'open', boxes: [2] })
+    expect(nothingToPrint({ label, boxes: [box(1)] })).toEqual({ key: 'empty', boxes: [1] })
+    expect(nothingToPrint({ label, boxes: [box(1, { closed: true, garments: 3, marksCurrent: true, marksPrintedAt: '2026-12-22T10:00:00.000Z' })] })?.key).toBe('current')
+    // A box the office packed was never closed at the bench: the API names it as due, and it prints.
+    expect(nothingToPrint({ label: seedLabel({ due: DUE }), boxes: [box(1), box(2)] })).toBeNull()
+    expect(nothingToPrint({ label: seedLabel({ editable: false }), boxes: [box(1)] })).toBeNull()
+  })
+
+  it('a draft: a label printed there stays good; one printed and out of date since says so, not only that it can be printed', () => {
+    const label = seedLabel({ shipment: { ...seedLabel().shipment, status: 'DRAFT' }, due: DUE.slice(0, 1) })
+    const box = (over: object = {}) => ({ seq: 1, closed: false, garments: 0, marksCurrent: false, marksPrintedBefore: false, marksPrintedAt: null, ...over })
+    expect(dueKind({ label, outdated: [], boxes: [box()] })).toBe('draft')
+    expect(dueKind({ label, outdated: [], boxes: [box({ marksPrintedBefore: true })] })).toBe('before')
+    expect(dueKind({ label: { ...label, due: DUE }, outdated: [], boxes: [box({ marksPrintedBefore: true }), box({ seq: 2 })] })).toBe('other')
+    expect(nothingToPrint({ label: { ...label, due: [] }, boxes: [box({ marksPrintedBefore: true, marksPrintedAt: '2026-12-22T10:00:00.000Z' })] })?.key).toBe('current')
   })
 
   it('a site without a label printer is told apart from any other refusal', () => {
@@ -116,11 +139,47 @@ describe('the panel', () => {
   })
 
   it('names the boxes to print again, in both languages', () => {
-    expect(draw('due')).toContain('Boxes 1 and 2 were printed before this change: print their labels again.')
+    expect(draw('due')).toContain('The printed labels of boxes 1 and 2 are out of date: print them again.')
     expect(draw('due')).toContain('Print again')
-    expect(draw('due', 'it')).toContain('I colli 1 e 2 sono stati stampati prima di questa modifica')
+    expect(draw('due', 'it')).toContain('Le etichette stampate dei colli 1 e 2 non sono più aggiornate')
     expect(draw('due-other')).toContain('are not printed yet, or are out of date')
     expect(draw('no-printer')).toContain('Open as PDF')
+  })
+
+  it('a save without a box to print says what comes next, never only "Saved."', () => {
+    expect(draw('no-box')).toContain('the labels print once the boxes are packed')
+    expect(draw('open')).toContain('Box 1 is still open')
+    expect(draw('empty')).toContain('Box 1 has nothing in it yet')
+    expect(draw('current', 'it')).toContain('niente da stampare')
+  })
+
+  it('with nothing to type it is there for the labels to print alone: no field, no Save', () => {
+    const html = draw('print-only')
+    expect(html).toContain('Print the labels')
+    expect(html).not.toContain('<input')
+    expect(html).not.toContain('type="submit"')
+  })
+
+  it('a draft the office packed prints now; goods that left still print a label never printed', () => {
+    expect(draw('draft')).toContain('Box 1 can have its label now. It stays good after “Mark packed”')
+    expect(draw('draft', 'it')).toContain('Resta valida dopo «Segna come imballata»')
+    expect(draw('draft-again')).toContain('The printed label of box 1 is out of date: print it again.')
+    expect(draw('draft-again')).toContain('Print again')
+    expect(draw('left-due')).toContain('Print the labels')
+    expect(printHeld(designScreen.cases.find((entry) => entry.id === 'left-due')!.model)).toBeNull()
+  })
+
+  it('the last label printed here: the panel stays to say so', () => {
+    const label = seedLabel({ values: [] })
+    expect(panelOf({ manage: true, label, unread: null, printed: true })).toBe('rows')
+    expect(panelOf({ manage: false, label, unread: null, printed: true })).toBe('hidden')
+  })
+
+  it('Save and Print are found again by the keyboard while they are held', () => {
+    const { model } = designScreen.cases.find((entry) => entry.id === 'due')!
+    const html = (busy: 'print' | null) =>
+      renderToStaticMarkup(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', [BOX_LABEL_NS, 'warehouse-shipments-depth', 'shell']) }, createElement(BoxLabelView, { model: { ...model, busy } })))
+    for (const busy of ['print', null] as const) for (const id of ['fw-sbl-save', 'fw-sbl-print']) expect(html(busy).split(`id="${id}"`)).toHaveLength(2)
   })
 
   it('says that the rows could not be read, with Try again, in both languages', () => {
@@ -134,7 +193,7 @@ describe('the panel', () => {
   })
 
   it('no key left on screen', () => {
-    for (const locale of LOCALES) for (const item of designScreen.cases) expect(draw(item.id, locale), `${item.id} ${locale}`).not.toMatch(/>(?:due|held|sent|problem)\.[a-zA-Z.]+</)
+    for (const locale of LOCALES) for (const item of designScreen.cases) expect(draw(item.id, locale), `${item.id} ${locale}`).not.toMatch(/>(?:due|held|sent|problem|nothing)\.[a-zA-Z.]+</)
   })
 
   it('is mounted once on the shipment\'s record, under its cartons', () => {

@@ -12,17 +12,19 @@ import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
 import { buildApp } from '../../../core/app'
 import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
+import { labelContentsOf, readBench } from '../cartons/store'
 
 /**
  * Boxes received one by one, the office's door, with the app's real routes: a throwaway PostgreSQL 17 database from the migrations (the
  * runtime login: row-level security, the column grants and the shipping guards are real) and the factory-db shipping seed — SEED-SH-0001
  * left in two labelled boxes (a black 50 in the first, a red 52 in the second), SEED-SH-0002 is being packed. Every name and number is
- * made up. WRITTEN, NOT RUN (Owner rule: tests at the end). Run with `node scripts/factory/run-pg-tests.mjs box-receipt/box-receipt`.
+ * made up. Run with `node scripts/factory/run-pg-tests.mjs box-receipt/box-receipt`.
  * The cases run in order on the one shipment: each starts where the one before left it.
  *
  *   lookup    the code of a label; a wrong code, another tenant's box: the same 404; no price, address or note in the answer
  *   received  one box with its person, a double press, two people at once, Undo; the last box delivers; a refusal in words
  *   arrived   through our warehouse: the last box arrives there; from Send on the boxes are open again and the last one delivers
+ *   half      a box scanned in part at the bench: what is placed in it, as its label says
  *   refused   a reader, a shipment that has not left, a floor session
  */
 
@@ -76,6 +78,7 @@ const boxes = (session = 'anna') => ok(session, 'GET', base())
 const parcelOf = async (seq: number, shipmentId = sh1()): Promise<string> => (await admin<{ id: string }>(`SELECT id FROM "Parcel" WHERE "shipmentId" = $1 AND seq = $2`, [shipmentId, seq]))[0]!.id
 const statusOf = async (): Promise<string> => (await admin<{ status: string }>(`SELECT status::text AS status FROM "Shipment" WHERE id = $1`, [sh1()]))[0]!.status
 const receiptRows = (parcelId: string) => admin<{ code: string; by: string; source: string }>(`SELECT "carrierStatusCode" AS code, "createdById" AS by, source::text AS source FROM "TrackingEvent" WHERE "parcelId" = $1 AND source = 'MANUAL' ORDER BY "recordedAt", id`, [parcelId])
+const tracking = () => ok('anna', 'GET', `/shipping/shipments/${sh1()}/tracking`)
 const audits = async (action: string): Promise<Json[]> => (await admin<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE "recordType" = 'Shipment' AND "recordId" = $1 AND action = $2 ORDER BY at, id`, [sh1(), action])).map((row) => row.after)
 const receivedSeqs = (read: Json): number[] => (read.boxes as Json[]).filter((box) => box.received !== null).map((box) => box.seq)
 const undoDelivery = () => ok('anna', 'POST', `/shipping/shipments/${sh1()}/undo-delivered`, { override: { reason: 'Test: a box was missing (made-up).', codes: ['DELIVERY_UNDO'] } })
@@ -137,6 +140,30 @@ describe('who may, and when', () => {
     await refusedFor('anna', `${base(draft)}/received`, 'NOT_LEFT')
   })
 
+  it('a box scanned in part at the bench: the garments placed in it, and the count of its printed label', async () => {
+    const draft = seedA.draftShipmentId
+    const [line] = await admin<{ id: string; quantity: number }>(`SELECT l.id, l.quantity FROM "ShipmentLine" l JOIN "Parcel" p ON p.id = l."parcelId" WHERE l."shipmentId" = $1 AND p.seq = 1`, [draft])
+    const { id, quantity } = line!
+    try {
+      await force(`UPDATE "ShipmentLine" SET quantity = 3 WHERE id = $1`, [id])
+      await force(
+        `INSERT INTO "ParcelLine" ("id", "tenantId", "siteId", "partyId", "shipmentId", "parcelId", "shipmentLineId", "size", "quantity", "updatedAt")
+         SELECT $2, "tenantId", "siteId", "partyId", "shipmentId", "parcelId", "id", "size", 1, now() FROM "ShipmentLine" WHERE id = $1`,
+        [id, newId()],
+      )
+      const box = (await ok('anna', 'GET', base(draft))).boxes.find((entry: Json) => entry.seq === 1)
+      const bench = await database.withScope({ audience: 'office', tenantId: A.tenant, actorId: ANNA }, (client) => client.$transaction((tx) => readBench(tx, draft)))
+      const label = labelContentsOf(bench, box.parcelId)
+      expect(bench.contents.reduce((sum, content) => sum + content.quantity, 0)).toBe(1)
+      expect(box.pieces).toBe(3)
+      expect(box.pieces).toBe(label.reduce((sum, content) => sum + content.quantity, 0))
+      expect(box.contents[0].products[0].sizes).toEqual(label.map(({ size, quantity: count }) => ({ size, quantity: count })))
+    } finally {
+      await force(`DELETE FROM "ParcelLine" WHERE "shipmentLineId" = $1`, [id])
+      await force(`UPDATE "ShipmentLine" SET quantity = $2 WHERE id = $1`, [id, quantity])
+    }
+  })
+
   it('a box of another shipment is no box of this one', async () => {
     expect((await call('anna', 'POST', `${base()}/${await parcelOf(1, seedA.draftShipmentId)}/received`, {})).statusCode).toBe(404)
   })
@@ -151,6 +178,14 @@ describe('received, undone, all received', () => {
     expect(await receiptRows(box)).toEqual([{ code: 'BOX_RECEIVED', by: ANNA, source: 'MANUAL' }])
     expect(await audits('shipping.boxReceived')).toEqual([expect.objectContaining({ parcelId: box, box: 1, door: 'office' })])
     expect(await statusOf()).toBe('SHIPPED')
+    expect(read.boxes.map((entry: Json) => entry.code)).toEqual(['SEED-SH-0001-1', 'SEED-SH-0001-2'])
+  })
+
+  it('the tracking read says the box apart: the carrier\'s status and its label stay the carrier\'s', async () => {
+    const read = await tracking()
+    expect(read.parcels.map((parcel: Json) => [parcel.seq, parcel.status, parcel.received])).toEqual([[1, 'LABEL_CREATED', true], [2, 'LABEL_CREATED', false]])
+    expect(read).toMatchObject({ shipment: { status: 'SHIPPED' }, boxes: { state: 'ON_THE_WAY', received: 1, total: 2 }, problem: null })
+    expect(read.events[0]).toMatchObject({ seq: 1, status: 'DELIVERED', carrierStatusCode: 'BOX_RECEIVED', source: 'MANUAL' })
   })
 
   it('pressed again, by another person: nothing is written, the first person and time stay', async () => {
@@ -194,6 +229,9 @@ describe('received, undone, all received', () => {
     await undoDelivery()
     expect(await statusOf()).toBe('SHIPPED')
     expect(receivedSeqs(await boxes())).toEqual([1])
+    // The box taken back leaves its own line and the labelled parcel's: the carrier's older news does not deliver it again.
+    expect((await tracking()).parcels.map((parcel: Json) => [parcel.seq, parcel.status, parcel.received])).toEqual([[1, 'IN_TRANSIT', true], [2, 'IN_TRANSIT', false]])
+    expect((await receiptRows(await parcelOf(2))).map((row) => String(row.code)).sort()).toEqual(['BOX_RECEIVED', 'BOX_RECEIVED_UNDONE', 'null'])
   })
 
   it('delivered already by the carrier: the boxes are still received and undone, the shipment stays delivered', async () => {
@@ -222,6 +260,7 @@ describe('through our warehouse first', () => {
     expect((await leg()).arrivedAt).toBeNull()
     const read = await ok('anna', 'POST', `${base()}/${await parcelOf(2)}/received`, {})
     expect(read).toMatchObject({ state: 'AT_OUR_WAREHOUSE', received: 2 })
+    expect(await tracking()).toMatchObject({ shipment: { status: 'SHIPPED' }, boxes: { state: 'AT_OUR_WAREHOUSE', received: 2, total: 2 } })
     expect(await leg()).toMatchObject({ arrivedAt: expect.any(Date), arrivedById: ANNA, forwardedAt: null })
     expect(await statusOf()).toBe('SHIPPED')
     expect(await audits('shipping.warehouseLeg.arrived')).toHaveLength(1)
@@ -237,6 +276,7 @@ describe('through our warehouse first', () => {
   it('from Send on every box is open again; the last one delivers', async () => {
     await force(`UPDATE "ShipmentWarehouseLeg" SET "forwardedAt" = $3, "forwardedById" = $2 WHERE "shipmentId" = $1`, [sh1(), newId(), new Date()])
     expect(await boxes()).toMatchObject({ state: 'ON_THE_WAY', received: 0 })
+    expect((await tracking()).boxes).toEqual({ state: 'ON_THE_WAY', received: 0, total: 2 })
     expect(await ok('anna', 'POST', `${base()}/received`, {})).toMatchObject({ state: 'DELIVERED', received: 2 })
     expect(await statusOf()).toBe('DELIVERED')
   })

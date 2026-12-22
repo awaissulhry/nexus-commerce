@@ -20,6 +20,7 @@ import { command, type CommandCaller, type CommandTools, type CommandTx } from '
 import { actorOf } from '../../../core/context'
 import { allocateNumber } from '../../../platform/numbering/allocate'
 import { assertMay, assertMayPlan, mayOn, mayPlanShipments, officeContextOf } from '../access'
+import { draftLabelsDue, settleBoxes } from '../cartons/store'
 import { lockCells, mayShipUnreleased, releaseCap, tenantOf, type ReleaseCap } from '../cells'
 import { contentsView, headerView, lockedStatus, readShipment, shipmentFacts, type ShipmentHeader } from '../store'
 import { assertOrderCaps, capRequestsOf } from './backorder'
@@ -636,9 +637,14 @@ export async function changeLine(caller: CommandCaller, shipmentId: string, line
       // garments beyond their releases, one window).
       await assertOrderCaps(tools, tenantOf(tools.context), await capRequestsOf(tools.tx, new Map([[line.workOrderSizeId, body.quantity - line.quantity]])), body.override, cap.checks)
     } else await lockCells(tools.tx, tenantOf(tools.context), [line.workOrderSizeId])
-    if (body.quantity !== line.quantity) await tools.tx.shipmentLine.update({ where: { id: line.id }, data: { quantity: body.quantity, version: { increment: 1 } }, select: { id: true } })
+    let boxes: Awaited<ReturnType<typeof settleBoxes>> | null = null
+    if (body.quantity !== line.quantity) {
+      await tools.tx.shipmentLine.update({ where: { id: line.id }, data: { quantity: body.quantity, version: { increment: 1 } }, select: { id: true } })
+      // Box labels (2026-12-22): in a closed box, its scans and its printed label follow.
+      if (line.parcelId !== null) boxes = await settleBoxes(tools, current.id, [line.parcelId])
+    }
     if (cap) unreleasedShipped(tools, current, cap, () => line.workOrderSize.workOrder.id)
-    tools.audit({ recordType: 'ShipmentLine', recordId: line.id, companyId: current.companyId, siteId: current.siteId, before: { quantity: line.quantity }, after: { quantity: body.quantity } })
+    tools.audit({ recordType: 'ShipmentLine', recordId: line.id, companyId: current.companyId, siteId: current.siteId, before: { quantity: line.quantity }, after: { quantity: body.quantity, ...(boxes?.labelsDue.length ? { boxesLabelDue: boxes.labelsDue } : {}), ...(boxes?.reopened.length ? { boxesReopened: boxes.reopened } : {}) } })
     changed(tools, current, current.status, 'lines')
     return { shipment: await shipmentDetail(tools.tx, (await readShipment(tools.tx, current.id))!) }
   })
@@ -662,6 +668,7 @@ export async function removeLine(caller: CommandCaller, shipmentId: string, line
     await lockCells(tools.tx, tenantOf(tools.context), [line.workOrderSizeId])
     await unpackSerialsOf(tools, current, line.serials.map((serial) => ({ ...serial, lineId: line.id })))
     await tools.tx.shipmentLine.delete({ where: { id: line.id }, select: { id: true } })
+    if (line.parcelId !== null) await draftLabelsDue(tools.tx, { shipmentId: current.id, parcelIds: [line.parcelId] })
     tools.audit({ recordType: 'ShipmentLine', recordId: line.id, companyId: current.companyId, siteId: current.siteId, before: { shipmentId: current.id, workOrderSizeId: line.workOrderSizeId, quantity: line.quantity, parcelId: line.parcelId } })
     changed(tools, current, current.status, 'lines')
     // B-OP-040: an order leaves with its last line (the first order stays the shipment's).
@@ -719,6 +726,7 @@ export async function updateShipment(caller: CommandCaller, shipmentId: string, 
     }
     const before = { shipToAddressId: current.shipToAddressId, transportBy: current.transportBy, carrierCode: current.carrierCode, carrierName: current.carrierName, serviceCode: current.serviceCode, internalNote: current.internalNote, ...(body.transportMode !== undefined ? { transportMode: modeBefore } : {}) }
     await tools.tx.shipment.update({ where: { id: current.id }, data, select: { id: true } })
+    if (body.shipToAddressId) await draftLabelsDue(tools.tx, { shipmentId: current.id }) // the label says where it goes
     const after = (await readShipment(tools.tx, current.id))!
     tools.audit({
       recordType: 'Shipment',

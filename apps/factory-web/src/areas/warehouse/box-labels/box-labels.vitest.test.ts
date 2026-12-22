@@ -1,22 +1,26 @@
+import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MARK_OWN_ROWS_MAX } from '@nexus/factory-domain/shipping/packaging/rules'
 import { createApiClient } from '../../../lib/api/client'
 import { ApiError } from '../../../lib/api/errors'
 import { LOCALES } from '../../../lib/i18n/locales'
 import { CATALOGUE, messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
-import { changeTemplate, createTemplate, listCustomers, listTemplates, ourLogoOf, switchOffTemplate, testLabel } from './api'
+import { changeTemplate, createTemplate, listCustomers, listTemplates, logoAddress, ourLogoOf, switchOffTemplate, testLabel } from './api'
 import { designScreen, SEED_CUSTOMERS, SEED_LOGO, SEED_ROWS, SEED_TEMPLATES, seedModel, seedTemplate } from './fixtures'
+import { inkOf, inkPictureAt, onClearGround, trimmedArea } from './logo-ink'
 import {
   addable,
   addField,
   addOwn,
   bodyOf,
+  choiceOf,
   chosenOf,
   CODE_PART,
   customerName,
+  firstRefused,
   formOf,
   isNew,
   labelProblem,
@@ -24,6 +28,7 @@ import {
   logoProblem,
   mayRemove,
   moveRows,
+  nameNotPrinted,
   openForm,
   ownLabels,
   pictureOf,
@@ -46,7 +51,9 @@ import {
   usualName,
   withoutLabel,
 } from './model'
+import { keptFocus } from './use-kept-focus'
 import { BoxLabelsView } from './view/BoxLabelsView'
+import { LabelPicture } from './view/LabelPicture'
 
 /** Shipping › Box labels (design 2, 2026-12-22): the page's rules, its API and its drawing. Made-up data only (Seed …). */
 
@@ -184,6 +191,63 @@ describe('one part, chosen on the label or in the list', () => {
     expect(usualName('SIZES', 'en')).toBe('Sizes')
     expect(usualName('SIZES', 'it')).toBe('Taglie')
     expect(usualName('CUSTOMER_STYLE', 'en')).toBeNull()
+    // The list calls a row what the label prints for it (the approved picture's words).
+    for (const locale of LOCALES) for (const field of ['CUSTOMER_ORDER', 'SHIP_TO', 'DIMENSIONS'] as const) expect(CATALOGUE[locale]['warehouse-box-labels']![`field.${field}`], `${field} ${locale}`).toBe(usualName(field, locale))
+  })
+})
+
+describe('what the page says instead of nothing', () => {
+  it('Style and Colour print no name while Sizes is on; without Sizes they do; no other row says so', () => {
+    const of = (value: typeof form, id: string) => value.rows.find((row) => row.id === id)!
+    expect([nameNotPrinted(form, of(form, 'STYLE')), nameNotPrinted(form, of(form, 'COLOUR'))]).toEqual([true, true])
+    expect([nameNotPrinted(form, of(form, 'SIZES')), nameNotPrinted(form, of(form, 'season'))]).toEqual([false, false])
+    const without = takeOff(form, 'SIZES')
+    expect(nameNotPrinted(without, of(without, 'STYLE'))).toBe(false)
+    // As the label itself has it.
+    expect(JSON.stringify(pictureOf(rename(form, 'STYLE', 'ZZ STYLE'), null, 'Sample').blocks)).not.toContain('ZZ STYLE')
+    expect(JSON.stringify(pictureOf(rename(without, 'STYLE', 'ZZ STYLE'), null, 'Sample').blocks)).toContain('ZZ STYLE')
+  })
+
+  it('a refused Save names the first unfinished row as the list has it, and the field that is missing', () => {
+    expect(firstRefused(form)).toBeNull()
+    const two = addOwn(addOwn(form, 'a'), 'b')
+    expect(firstRefused(rename(two, 'b', 'Handle with care'))).toEqual({ id: 'b', field: 'text' })
+    expect(firstRefused(setPerShipment(setText(two, 'a', 'x'), 'a', true))).toEqual({ id: 'a', field: 'name' })
+  })
+
+  it('"Label for a customer…": being read, not read, nobody, none left and free ones are five things', () => {
+    const of = (customers: Parameters<typeof choiceOf>[0]['customers']) => choiceOf(seedModel({ customers }))
+    expect(of({ state: 'loading' }).state).toBe('loading')
+    expect(of({ state: 'error', problem: { key: 'problem.read.unavailable' } }).state).toBe('error')
+    expect(of({ state: 'ready', value: [] }).state).toBe('nobody')
+    expect(of({ state: 'ready', value: SEED_CUSTOMERS.slice(0, 1) }).state).toBe('none')
+    expect(of({ state: 'ready', value: SEED_CUSTOMERS })).toEqual({ state: 'choose', customers: [SEED_CUSTOMERS[1]] })
+  })
+})
+
+describe('a logo as it prints', () => {
+  const pixels = (...values: readonly (readonly [number, number, number, number])[]) => new Uint8ClampedArray(values.flat())
+  it('colours become ink or paper; a pale logo is stretched to black; a white one on nothing prints by its shape', () => {
+    expect(inkOf(pixels([200, 30, 30, 255], [255, 255, 255, 255]), false)).toEqual([true, false])
+    expect(inkOf(pixels([210, 210, 210, 255], [255, 255, 255, 255]), false)).toEqual([true, false])
+    expect(inkOf(pixels([255, 255, 255, 255], [255, 255, 255, 0]), true)).toEqual([true, false])
+    expect(inkOf(pixels([255, 255, 255, 255], [255, 255, 255, 255]), false)).toBeNull()
+  })
+
+  it('a white logo that fills its trimmed area shows: the clear ground is looked for before the trim, as on paper', () => {
+    const [clear, white] = [[0, 0, 0, 0], [255, 255, 255, 255]] as const
+    const whole = pixels(clear, clear, clear, clear, white, clear, clear, clear, clear)
+    expect(trimmedArea(whole, 3, 3)).toEqual({ x: 1, y: 1, width: 1, height: 1 })
+    expect(onClearGround(whole)).toBe(true)
+    expect(onClearGround(pixels(white))).toBe(false)
+    expect(inkOf(pixels(white), onClearGround(whole))).toEqual([true])
+  })
+
+  it('its empty border goes, so the second logo ends at the label\'s right edge', () => {
+    const white = [255, 255, 255, 255] as const
+    const ink = [0, 0, 0, 255] as const
+    expect(trimmedArea(pixels(white, white, white, white, ink, white, white, white, white), 3, 3)).toEqual({ x: 1, y: 1, width: 1, height: 1 })
+    expect(trimmedArea(pixels(white, white), 2, 1)).toEqual({ x: 0, y: 0, width: 2, height: 1 })
   })
 })
 
@@ -293,6 +357,48 @@ describe('the API', () => {
   })
 })
 
+describe('a saved logo after a reload', () => {
+  afterEach(() => vi.unstubAllGlobals())
+  const link = (url: string) =>
+    createApiClient({
+      baseUrl: '/api',
+      fetch: (async () => new Response(JSON.stringify({ download: { method: 'GET', url, headers: {}, expiresAt: '2026-12-22T12:00:00.000Z' } }), { status: 200, headers: { 'content-type': 'application/json' } })) as unknown as typeof globalThis.fetch,
+      company: 'DEMO',
+      csrfToken: () => 'csrf-demo',
+    })
+
+  it('is read where the browser reaches it, and that address is what is left when it cannot be read', async () => {
+    const asked: string[] = []
+    vi.stubGlobal('fetch', async (url: string) => {
+      asked.push(url)
+      return new Response(null, { status: 404 })
+    })
+    const address = await logoAddress(link('/local-files?token=seed.seed'), 'seed-file')
+    expect(await inkPictureAt(address)).toBe('/api/local-files?token=seed.seed')
+    expect(asked).toEqual(['/api/local-files?token=seed.seed'])
+    expect(await logoAddress(link('https://files.example/seed'), 'seed-file')).toBe('https://files.example/seed')
+  })
+})
+
+describe('the keyboard keeps its place when a pressed button is drawn anew', () => {
+  const place = (id: string, isConnected: boolean) => ({ id, isConnected, focus: vi.fn() }) as unknown as HTMLElement
+  const page = (there: readonly HTMLElement[], active: HTMLElement | null = null) => {
+    const body = place('', true)
+    return { body, activeElement: active ?? body, getElementById: (id: string) => there.find((element) => element.id === id) ?? null } as unknown as Document
+  }
+
+  it('on the same button, else on what stands instead of it; never taken from where the person went', () => {
+    const [gone, again, message, other] = [place('save', false), place('save', true), place('done', true), place('field', true)]
+    expect(keptFocus(gone, page([again, message]), ['done'])).toBe(again)
+    expect(again.focus).toHaveBeenCalledTimes(1)
+    expect(keptFocus(gone, page([message]), ['print', 'done'])).toBe(message)
+    expect(message.focus).toHaveBeenCalledTimes(1)
+    expect(keptFocus(gone, page([again], other), [])).toBeNull()
+    expect(keptFocus(again, page([again]), [])).toBe(again)
+    expect(again.focus).toHaveBeenCalledTimes(1)
+  })
+})
+
 describe('the page draws every design case in both languages', () => {
   const draw = (id: string, locale: (typeof LOCALES)[number] = 'en') =>
     renderToStaticMarkup(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['warehouse-box-labels', 'warehouse-shipments-depth', 'shell']) }, createElement(BoxLabelsView, { model: designScreen.cases.find((entry) => entry.id === id)!.model })))
@@ -317,6 +423,14 @@ describe('the page draws every design case in both languages', () => {
     expect(draw('sizes', 'it')).toContain('Deliver to')
   })
 
+  it('almost everything off: the live label says so to its styles, as the printer decides it; the usual label does not', () => {
+    const sheet = (value: typeof form) =>
+      renderToStaticMarkup(createElement(LabelPicture, { form: value, picture: pictureOf(value, null, 'Sample'), pictures: {}, signIn: null, chosen: null, label: 'Label', partLabel: (text: string) => text, logoLabel: String, codeLabel: 'Code' }))
+    const only = (...keep: string[]) => ({ ...form, logos: [], rows: form.rows.filter((row) => keep.includes(row.id)) })
+    for (const few of [only(), only('CARTON_NUMBER', 'QUANTITY'), only('CARTON_NUMBER', 'QUANTITY', 'season')]) expect(sheet(few)).toContain('data-few="true"')
+    for (const usual of [form, only('CARTON_NUMBER', 'QUANTITY', 'SHIP_TO'), only('CARTON_NUMBER', 'QUANTITY', 'SIZES')]) expect(sheet(usual)).not.toContain('data-few')
+  })
+
   it('the QR code: the warning before it goes, and what is lost after', () => {
     expect(draw('code')).toContain('Then nobody can scan the box')
     expect(draw('code-off')).toContain('The QR code is off')
@@ -331,6 +445,21 @@ describe('the page draws every design case in both languages', () => {
   it('their style code on a kept label says that it prints nothing yet, and is not offered on another', () => {
     expect(draw('their-style')).toContain('this row prints nothing for now')
     expect(draw('sizes')).not.toContain('Their style code')
+  })
+
+  it('the open Style row says that its name does not print while Sizes is on', () => {
+    expect(draw('style-named')).toContain('The name prints only when Sizes is taken off.')
+    expect(draw('sizes')).not.toContain('The name prints only when Sizes is taken off.')
+  })
+
+  it('an unfinished row is open with the field that has to be filled', () => {
+    expect(draw('own-empty')).toContain('id="fw-bxl-field-mine-text"')
+    expect(draw('own-empty')).toContain('Write the text')
+  })
+
+  it('a line for a screen reader only is never on the page: the design system names the class, this app has its rule', () => {
+    const base = readFileSync(new URL('../../../shell/base.css', import.meta.url), 'utf8')
+    expect(base).toMatch(/\n\.sr-only \{[^}]*position: absolute;[^}]*clip-path: inset\(50%\);/)
   })
 
   it('read only: the label and its list, nothing to change', () => {

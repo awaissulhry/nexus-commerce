@@ -1,8 +1,9 @@
 import type { CheckResult } from '@nexus/factory-domain/core/overrides'
 import { SHIPPING_UNRELEASED_OVERRIDE } from '@nexus/factory-domain/shipping/overrides/permissions'
-import { ConflictError } from '@nexus/factory-domain/core/errors'
+import { DomainError } from '@nexus/factory-domain/core/errors'
+import { refusalPath } from '@nexus/factory-domain/shipping/cartons/rules'
 import { beyondReleased, netReleased, SHIP_UNRELEASED, unreleasedCheck, type CellCount } from '@nexus/factory-domain/shipping/shipments'
-import type { CommandTools, CommandTx } from '../../core/command'
+import type { CommandCaller, CommandTools, CommandTx } from '../../core/command'
 import { passChecks } from '../../platform/overrides/overrides'
 import type { RequestContext } from '../../core/context'
 import { ApiError } from '../../core/errors'
@@ -97,19 +98,53 @@ export async function releaseCap(tx: CommandTx, tenantId: string, more: Readonly
  * moveGarment) writes a new or a grown line of a cell already on the shipment. When that cell is beyond its releases (a batch style's garments put on with SHIP_UNRELEASED), the database's cap counts that
  * line: the shipment's own passed SHIP_UNRELEASED (its audit row) is passed again here with ITS reason — the packer is never asked
  * for a second one. None on the shipment (a release reversed since, say): refused in words, as the cap refuses it.
+ *
+ * The floor's database role does not read the audit: a floor act brings the reason, read before it (`floorReason`).
  */
-export async function passStoredUnreleased(tools: CommandTools, shipmentId: string, cellId: string): Promise<void> {
+export async function passStoredUnreleased(tools: CommandTools, shipmentId: string, cellId: string, floorReason: string | null): Promise<void> {
   const count = (await cellCounts(tools.tx, [cellId])).get(cellId)
-  if (!count || count.onShipments <= netReleased(count)) return
-  const lineIds = (await tools.tx.shipmentLine.findMany({ where: { shipmentId }, select: { id: true } })).map((line) => line.id)
-  const rows = await tools.tx.$queryRaw<{ reason: string | null }[]>`
+  if (!count || !isBeyond(count)) return
+  const reason = tools.context.audience === 'floor' ? (floorReason ?? '') : await storedReason(tools.tx, shipmentId)
+  const words = `Only released garments ship: this line's garments are beyond their releases (${netReleased(count)} released, less reversals; ${count.onShipments} on shipments).`
+  if (reason.length < 3) {
+    const message = `${words} No reason on this shipment passed them: ask quality to release them first.`
+    throw new DomainError('conflict', message, [{ path: refusalPath('BEYOND_RELEASE'), message }])
+  }
+  await passChecks(tools, [{ code: SHIP_UNRELEASED, words, overridable: true }], { reason, codes: [SHIP_UNRELEASED] })
+}
+
+const isBeyond = (count: CellCount): boolean => count.onShipments > netReleased(count)
+
+/** Whether every garment of these cells on a shipment is released by quality (the bench says so only then). */
+export const allReleased = async (db: CommandTx, cellIds: readonly string[]): Promise<boolean> => ![...(await cellCounts(db, cellIds)).values()].some(isBeyond)
+
+/** The shipment's own last passed SHIP_UNRELEASED: its reason, and nothing else of the audit ('' when it has none). */
+async function storedReason(tx: CommandTx, shipmentId: string): Promise<string> {
+  const lineIds = (await tx.shipmentLine.findMany({ where: { shipmentId }, select: { id: true } })).map((line) => line.id)
+  const rows = await tx.$queryRaw<{ reason: string | null }[]>`
     SELECT a."after"->'overridden'->>'reason' AS reason FROM "AuditLog" a
      WHERE ((a."recordType" = 'Shipment' AND a."recordId" = ${shipmentId}::uuid)
             OR (a."recordType" = 'ShipmentLine' AND (a."recordId" = ANY (${lineIds}::uuid[]) OR a."after"->>'shipmentId' = ${shipmentId})))
        AND (a."after"->'overridden'->'codes') @> '["SHIP_UNRELEASED"]'::jsonb
      ORDER BY a."at" DESC LIMIT 1`
-  const reason = rows[0]?.reason?.trim() ?? ''
-  const words = `Only released garments ship: this line's garments are beyond their releases (${netReleased(count)} released, less reversals; ${count.onShipments} on shipments).`
-  if (reason.length < 3) throw new ConflictError(`${words} No reason on this shipment passed them: ask quality to release them first.`)
-  await passChecks(tools, [{ code: SHIP_UNRELEASED, words, overridable: true }], { reason, codes: [SHIP_UNRELEASED] })
+  return rows[0]?.reason?.trim() ?? ''
+}
+
+/** Who asks, and the caller's tenant acting as the system (platform/files systemCallerOf; as the marks of cartons/marks.ts read). */
+export interface PackCallers {
+  readonly caller: CommandCaller
+  readonly system: (tenantId: string) => CommandCaller
+}
+
+/**
+ * For a floor act that may split or join lines (passStoredUnreleased), before its command: the reason that shipment's garments were
+ * passed with, read as the tenant's system. Only for a shipment the device itself sees with garments beyond their releases; the
+ * office reads it in the command.
+ */
+export async function floorUnreleasedReason({ caller, system }: PackCallers, shipmentId: string): Promise<string | null> {
+  const context = caller.factoryContext
+  if (context?.audience !== 'floor') return null
+  const counts = await caller.withClient(async (client) => cellCounts(client, (await client.shipmentLine.findMany({ where: { shipmentId }, select: { workOrderSizeId: true } })).map((line) => line.workOrderSizeId)))
+  if (![...counts.values()].some(isBeyond)) return null
+  return system(tenantOf(context)).withClient((client) => storedReason(client, shipmentId))
 }

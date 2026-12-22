@@ -13,6 +13,7 @@ import { newIdempotencyKey } from '../../../lib/api/client'
  *                department IN USE + Ready to ship; the card names the customer only for people allowed that customer
  *   basket       GET /production/baskets/:code (office: production.bundles.view): its route (for "Move it to"), its open problem
  *   move         POST /production/baskets/move (fl2): FORWARD (production.baskets.move) · BACK with a reason (production.baskets.route)
+ *   undo         POST /production/baskets/moves/:groupId/undo: every move of that act that still counts goes back (0: somebody changed it since)
  *   solve        today's POST /production/calls/:callId/solve (production.calls.answer): "Problem solved"
  *   give         today's POST /production/dispatch/assignments, the bundle only (fl4's seam: the server finds its step)
  *   from floor   GET /production/baskets/from-the-floor?salesOrderId= (workorders.view) · POST /production/baskets/late/:id/answer
@@ -170,6 +171,11 @@ export const moveBasket = (api: ApiClient, body: MoveBody, again?: { readonly cl
   const clientEventId = again?.clientEventId ?? newIdempotencyKey()
   return api.request('POST', '/production/baskets/move', { body: { ...body, clientEventId, ...(again?.override ? { override: again.override } : {}) }, schema: moved, idempotencyKey: clientEventId })
 }
+
+const moveUndone = z.object({ undone: z.number() })
+/** Takes a move back (the move's `groupId`); `key` names this take-back, so pressed again it is done once. */
+export const undoMove = (api: ApiClient, groupId: string, key: string): Promise<{ readonly undone: number }> =>
+  api.request('POST', `/production/baskets/moves/${encodeURIComponent(groupId)}/undo`, { body: { clientEventId: key }, schema: moveUndone, idempotencyKey: key })
 
 export const solveCall = (api: ApiClient, callId: string): Promise<unknown> =>
   api.request('POST', `/production/calls/${encodeURIComponent(callId)}/solve`, { body: {}, schema: z.unknown(), idempotencyKey: newIdempotencyKey() })

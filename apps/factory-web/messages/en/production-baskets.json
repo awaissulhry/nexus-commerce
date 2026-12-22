@@ -45,7 +45,7 @@
     "packFirst": "Pack it first: Packed at Packing makes it ready to ship.",
     "readyAnyway": "Ready to ship anyway",
     "backLeader": "Only the production manager or the team leader moves a basket back.",
-    "moved": "Moved. The floor sees it at once.",
+    "moved": "{code}: moved to {place}. The floor sees it at once.",
     "stayed": "The basket stays where it is.",
     "giveTo": "Give it to",
     "notQualified": "This person is not qualified for this step: the site's rule holds it.",

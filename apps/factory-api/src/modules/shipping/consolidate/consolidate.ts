@@ -19,6 +19,7 @@ import {
 import { command, StaleVersionError, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { holdOnPacking } from '../../quality/holds/checks'
 import { mayOn, officeContextOf } from '../access'
+import { draftLabelsDue } from '../cartons/store'
 import { lockCells, tenantOf } from '../cells'
 import { carryHoldsOntoInCommand, lockShipmentRow, readHolds, releaseHoldInCommand } from '../holds/store'
 import { syncSystemHoldsInCommand } from '../holds/system'
@@ -100,6 +101,7 @@ export async function takeOrderOff(caller: CommandCaller, shipmentId: string, sa
         await tools.tx.shipmentLine.delete({ where: { id: line.id }, select: { id: true } })
         tools.audit({ recordType: 'ShipmentLine', recordId: line.id, companyId: current.companyId, siteId: current.siteId, before: { shipmentId: current.id, workOrderSizeId: line.workOrderSizeId, quantity: line.quantity, parcelId: line.parcelId } })
       }
+      await draftLabelsDue(tools.tx, { shipmentId: current.id })
       const garments = lines.reduce((sum, line) => sum + line.quantity, 0)
       tools.audit({
         action: 'shipping.takeOff',
@@ -251,6 +253,8 @@ async function moveInCommand(tools: CommandTools, sourceId: string, targetId: st
     else await tx.shipmentLine.update({ where: { id: move.line.id }, data: { quantity: after, version: { increment: 1 } }, select: { id: true } })
     changes.push({ lineId: move.line.id, workOrderSizeId: move.line.workOrderSizeId, size: move.line.size, before: move.line.quantity, after })
   }
+  // The label of a box the office packed says what lies in it (box labels, 2026-12-22).
+  await draftLabelsDue(tx, { shipmentId: source.id })
   const unpacked = new Map((await tx.shipmentLine.findMany({ where: { shipmentId: target.id, parcelId: null, workOrderSizeId: { in: moved.map((move) => move.line.workOrderSizeId) } }, select: { id: true, workOrderSizeId: true, quantity: true } })).map((line) => [line.workOrderSizeId, line]))
   const actorId = tools.context.audience === 'office' ? tools.context.actorId : null
   const added: { lineId: string; workOrderSizeId: string; size: string; before: number; after: number }[] = []

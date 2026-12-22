@@ -15,7 +15,7 @@ import '../../../../pack/carton/carton.css'
  * colour and size with their batch, what it is packed in, its weights, its marks; a hold in force said in the danger tone.
  */
 
-const TONE: Readonly<Record<CartonScanCard['state'], FloorTone>> = { open: 'primary', closed: 'success', marksDue: 'warning', labelled: 'info' }
+const TONE: Readonly<Record<CartonScanCard['state'], FloorTone>> = { open: 'primary', closed: 'success', marksFirst: 'warning', marksDue: 'warning', labelled: 'info' }
 
 export function CartonResult({ card, locale }: { card: CartonScanCard; locale: Locale }) {
   const d = useT('floor-pack-depth')

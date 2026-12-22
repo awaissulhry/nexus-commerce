@@ -366,6 +366,7 @@
       "expected": "Expected {date}",
       "delivered": "Delivered {date}",
       "parcel": "{order} · parcel {seq}",
+      "box": "Box {seq}",
       "tracking": "tracking {number}",
       "noTracking": "no tracking number yet",
       "whWaits": "Your order waits at the factory’s warehouse ({place}) for your shipping label.",

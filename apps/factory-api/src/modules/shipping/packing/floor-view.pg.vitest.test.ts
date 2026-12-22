@@ -13,6 +13,8 @@ import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
 import { buildApp } from '../../../core/app'
 import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
+import { useEmail } from '../../../platform/email-out/service'
+import { useTestWebOrigin } from '../../../platform/email-out/testing'
 import { testRedis, type TestRedis } from '../../../platform/outbox/testing'
 import { cartonCodeParts } from './floor-view'
 
@@ -65,6 +67,8 @@ const admin = async <T = Json>(sql: string, values: unknown[] = []): Promise<T[]
 const get = (session: string, code: string) => app.inject({ method: 'GET', url: `/shipping/cartons/scan?code=${encodeURIComponent(code)}`, headers: { 'x-test-session': session } })
 
 beforeAll(async () => {
+  // The labels' QR code carries the web's address.
+  useTestWebOrigin()
   db = await migratedDatabase('floor_view')
   database = await openFactoryDatabase({ connectionString: db.url(RUNTIME_LOGIN), pool: { max: 4 } })
   await seedCore({ db: database, namespace: ns })
@@ -86,6 +90,7 @@ beforeAll(async () => {
 }, 180_000)
 
 afterAll(async () => {
+  useEmail(undefined)
   await app?.close()
   connection?.disconnect()
   await redis?.cleanup()
@@ -118,13 +123,14 @@ describe('a carton by the code its marks carry (floor.scan "Carton", LOG-019)', 
       cartonCount: 1,
       cartons: 1,
       marksCurrent: true,
+      marksPrintedBefore: true,
       labelled: false,
       packagingType: { name: 'Seed carton 60x40x40', kind: 'CARTON' },
       garments: 1,
     })
     expect(carton.contents).toEqual([expect.objectContaining({ colourwayCode: 'BLK', size: '52', quantity: 1, serials: 0 })])
     // Nothing of the customer, the order, an address, a serial number or money reaches the floor.
-    expect(Object.keys(carton).sort()).toEqual(['cartonCount', 'cartonNumber', 'cartons', 'closed', 'contents', 'garments', 'grossWeightKg', 'hold', 'id', 'labelled', 'marksCurrent', 'netWeightKg', 'packagingType', 'seq', 'shipmentId', 'shipmentNumber', 'shipmentStatus'])
+    expect(Object.keys(carton).sort()).toEqual(['cartonCount', 'cartonNumber', 'cartons', 'closed', 'contents', 'garments', 'grossWeightKg', 'hold', 'id', 'labelled', 'marksCurrent', 'marksPrintedBefore', 'netWeightKg', 'packagingType', 'seq', 'shipmentId', 'shipmentNumber', 'shipmentStatus'])
     expect(Object.keys(carton.contents[0]).sort()).toEqual(['batchNumber', 'colourwayCode', 'colourwayName', 'quantity', 'serials', 'size', 'styleCode', 'styleName'])
     const office = await get('warehouse', 'SEED-SH-0002-1')
     expect(office.statusCode, office.body).toBe(200)
