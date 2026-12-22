@@ -38,6 +38,10 @@ describe('reprint a label with a reason (LOG-027)', () => {
     expect(reprintRefusal(marks)).toBeNull()
     expect(reprintRefusal({ ...marks, parcel: { ...marks.parcel, marksCurrent: false } })?.code).toBe('MARKS_CHANGED')
     expect(reprintRefusal({ ...marks, job: { ...marks.job, createdAt: new Date('2026-11-14T07:00:00Z') } })?.code).toBe('MARKS_CHANGED')
+    // A box that left without a number: its row is shut, so its label is the one printed since.
+    const unnumbered = { ...marks, parcel: { ...marks.parcel, cartonNumber: null, marksPrintedAt: null, marksCurrent: false } }
+    expect(reprintRefusal(unnumbered)?.code).toBe('MARKS_CHANGED')
+    expect(reprintRefusal({ ...unnumbered, shipmentStatus: 'SHIPPED' })).toBeNull()
   })
 
   it("says a TEST label of test mode is TEST (B-W2b-390), the current one by its provider id, an older one by its number", () => {

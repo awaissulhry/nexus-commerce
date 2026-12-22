@@ -264,6 +264,10 @@ describe('the label as ZPL', () => {
     expect(marksStockProblems(marks, { ...STOCK, widthMm: 75 })).toHaveLength(1)
     expect(marksStockProblems(marks, { ...STOCK, dpi: 150 })).toHaveLength(1)
     expect(() => marksZpl(marks, { ...STOCK, heightMm: 50 })).toThrow(RangeError)
+    // The link with the portal to sign in to still fits the smallest label.
+    const signed = marksOf(ROWS, { webOrigin: 'https://factory.seed-company.example', signIn: { tenant: 'seed-leather', company: 'SEEDA' } })
+    expect(marksStockProblems(signed, { ...STOCK, widthMm: 76, heightMm: 90 })).toEqual([])
+    expect(marksZpl(signed, STOCK)).toContain('/box/SH-48213-2?p=seed-leather_7ESEEDA^FS')
     // A long link needs a finer QR, so a bigger label.
     const long = marksOf(ROWS, { webOrigin: `https://${'long.'.repeat(60)}example` })
     expect(marksStockProblems(long, { ...STOCK, widthMm: 76, heightMm: 90 })).toHaveLength(1)

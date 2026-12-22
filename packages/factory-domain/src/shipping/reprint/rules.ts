@@ -99,7 +99,9 @@ export function reprintRefusal(facts: ReprintFacts): { readonly code: ReprintRef
     if (!current) return { code: 'LABEL_VOIDED', message: `Parcel ${parcel.seq}: this carrier label was voided or replaced: print the parcel's current label, or buy a new one.` }
   }
   if (facts.kind === 'MARKS') {
-    const current = parcel.marksCurrent && parcel.cartonNumber !== null && parcel.marksPrintedAt !== null && job.createdAt.getTime() >= parcel.marksPrintedAt.getTime()
+    // A box that left without a number was printed after it left: its row takes no number then, and nothing in it changes any more.
+    const leftUnnumbered = facts.shipmentStatus === 'SHIPPED' && parcel.cartonNumber === null
+    const current = leftUnnumbered || (parcel.marksCurrent && parcel.cartonNumber !== null && parcel.marksPrintedAt !== null && job.createdAt.getTime() >= parcel.marksPrintedAt.getTime())
     if (!current) return { code: 'MARKS_CHANGED', message: `Carton ${parcel.seq}: its marks changed since this label (a carton was added or removed): print the marks again from the packing bench.` }
   }
   return null
