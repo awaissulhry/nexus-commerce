@@ -3,8 +3,8 @@ import { SITES_MANAGE, SITES_VIEW } from '@nexus/factory-domain/auth/permissions
 import { DomainError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
-import { planFloorLanguages } from '@nexus/factory-domain/privacy/floor-languages'
-import { command, type CommandCaller } from '../../../core/command'
+import { languageOfWorker, planFloorLanguages, type LanguageState } from '@nexus/factory-domain/privacy/floor-languages'
+import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { ApiError } from '../../../core/errors'
 import type { FloorLanguagesSiteView, SetFloorLanguagesBody } from './contract'
@@ -19,6 +19,9 @@ import type { FloorLanguagesSiteView, SetFloorLanguagesBody } from './contract'
  *                                            needs the worker notice in force in it (its text or PDF), a REMOVED one
  *                                            no active worker who reads it (factory-domain privacy/floor-languages);
  *                                            one command on the Site (its version), audited from → to.
+ *
+ * And by itself, inside another command (audited as the same act): with a worker who reads a language the notice in force has
+ * (languageOnForWorker), and with the notice that brings a language somebody reads (languagesOnWithNotice).
  *
  * The floor reads Site.floorLocales from its own Site row (Owner: the mechanism ships with Italian and English; each
  * new language needs the Owner's list, Q23, and the consultant's notice text).
@@ -36,7 +39,7 @@ const SITE = { id: true, companyId: true, code: true, name: true, status: true, 
 type SiteRow = Prisma.SiteGetPayload<{ select: typeof SITE }>
 
 /** The worker notice in force per company: its id, label and languages. */
-async function noticesOf(client: Client, companyIds: readonly string[]): Promise<Map<string, { id: string; label: string; locales: string[] }>> {
+export async function noticesOf(client: Pick<Client, 'privacyNotice'>, companyIds: readonly string[]): Promise<Map<string, { id: string; label: string; locales: string[] }>> {
   const out = new Map<string, { id: string; label: string; locales: string[] }>()
   if (companyIds.length === 0) return out
   const notices = await client.privacyNotice.findMany({
@@ -130,4 +133,45 @@ export async function setFloorLanguages(caller: CommandCaller, siteId: string, i
     },
   )
   return result
+}
+
+// ---- a language that comes on by itself ------------------------------------------------------------------------------
+
+type Tools = Pick<CommandTools, 'tx' | 'audit'>
+
+/** Switches a language on for a site that lacks it; the row is held first, so two people who add a worker at once lose neither language. */
+async function switchOn(tools: Tools, siteId: string, locale: string): Promise<void> {
+  const { tx, audit } = tools
+  await tx.$queryRaw`SELECT "id" FROM "Site" WHERE "id" = ${siteId}::uuid FOR UPDATE`
+  const site = await tx.site.findUniqueOrThrow({ where: { id: siteId }, select: { companyId: true, floorLocales: true } })
+  if (site.floorLocales.includes(locale)) return
+  const floorLocales = [...site.floorLocales, locale]
+  await tx.site.update({ where: { id: siteId }, data: { floorLocales, version: { increment: 1 } }, select: { id: true } })
+  audit({ action: 'org.setFloorLanguages', recordType: 'Site', recordId: siteId, companyId: site.companyId, siteId, before: { floorLocales: site.floorLocales }, after: { floorLocales, added: [locale], removed: [] } })
+}
+
+/**
+ * A worker at the site reads this language: it comes on for the site when the company's worker notice in force has it. No right over the
+ * site is asked for it: who may add the worker may let them read the floor, and only a language with its notice ever comes on.
+ */
+export async function languageOnForWorker(tools: Tools, site: { readonly id: string; readonly companyId: string }, locale: string): Promise<{ locale: string; state: LanguageState; site: string }> {
+  const now = await tools.tx.site.findUniqueOrThrow({ where: { id: site.id }, select: { name: true, floorLocales: true } })
+  const notice = (await noticesOf(tools.tx, [site.companyId])).get(site.companyId) ?? null
+  const state = languageOfWorker(locale, { current: now.floorLocales, noticeLanguages: notice?.locales ?? null })
+  if (state === 'ON') await switchOn(tools, site.id, locale)
+  return { locale, state, site: now.name }
+}
+
+/** A worker notice comes into force: at every active site of the company, each language it brings that somebody there reads comes on. */
+export async function languagesOnWithNotice(tools: Tools, companyId: string, noticeLanguages: readonly string[]): Promise<{ site: string; locales: string[] }[]> {
+  const sites = await tools.tx.site.findMany({ where: { companyId, status: 'ACTIVE' }, orderBy: { code: 'asc' }, select: { id: true, name: true, floorLocales: true } })
+  if (sites.length === 0) return []
+  const read = await tools.tx.worker.groupBy({ by: ['siteId', 'locale'], where: { siteId: { in: sites.map((site) => site.id) }, status: 'ACTIVE' }, orderBy: [{ siteId: 'asc' }, { locale: 'asc' }], _count: { _all: true } })
+  const out: { site: string; locales: string[] }[] = []
+  for (const site of sites) {
+    const locales = read.filter((row) => row.siteId === site.id && languageOfWorker(row.locale, { current: site.floorLocales, noticeLanguages }) === 'ON').map((row) => row.locale)
+    for (const locale of locales) await switchOn(tools, site.id, locale)
+    if (locales.length > 0) out.push({ site: site.name, locales })
+  }
+  return out
 }

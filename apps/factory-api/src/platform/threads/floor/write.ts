@@ -2,8 +2,7 @@ import type { FastifyRequest } from 'fastify'
 import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
-import { noStationRefusal } from '@nexus/factory-domain/production/baskets/signals'
-import { CALL_LIMITS, CALL_REFUSALS } from '@nexus/factory-domain/production/calls/rules'
+import { CALL_LIMITS } from '@nexus/factory-domain/production/calls/rules'
 import { NO_FACES_REMINDER } from '@nexus/factory-domain/production/floornotes/rules'
 import { subjectRefusal } from '@nexus/factory-domain/production/scans/rules'
 import { cleanBody } from '@nexus/factory-domain/threads/rules'
@@ -120,8 +119,7 @@ interface AskPlace {
 async function askPlaceOf(caller: CommandCaller, context: FloorContext, mention: FloorMention, text: string, bundleId: string): Promise<AskPlace> {
   const place = await caller.withClient((db: Reader) => callPlaceOf(db, context))
   const stationId = place.stationId ?? (await routedStationOf(caller, context, { bundleId }))
-  if (!stationId) refuse(noStationRefusal(place, CALL_REFUSALS.NO_STATION))
-  const found = await caller.withClient(async (db: Reader) => ({ site: await siteOf(db, context.siteId), station: await stationOf(db, stationId!), types: await typesOfSite(db, context.siteId, { active: true }) }))
+  const found = await caller.withClient(async (db: Reader) => ({ site: await siteOf(db, context.siteId), station: await stationOf(db, stationId), types: await typesOfSite(db, context.siteId, { active: true }) }))
   if (!found.site) throw new NotFoundError('Site not found.')
   if (!found.station || found.station.siteId !== context.siteId || found.station.status !== 'ACTIVE') throw new NotFoundError('Station not found at this site.')
   const type = found.types.find((entry) => entry.code === CHAT_ASK_CODE[mention])

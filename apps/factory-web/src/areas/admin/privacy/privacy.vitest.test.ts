@@ -1,6 +1,7 @@
 import { createElement, type ComponentType } from 'react'
 import { renderToString } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
+import { sampleDpiaPaper } from '@nexus/factory-domain/privacy/samples'
 import { ApiError } from '../../../lib/api/errors'
 import { LOCALES } from '../../../lib/i18n/locales'
 import { messagesFor } from '../../../lib/i18n/messages'
@@ -12,6 +13,7 @@ import {
   activityErrors,
   activityFields,
   activityPatch,
+  asksAdviser,
   companyOf,
   csvOf,
   dutiesDone,
@@ -30,7 +32,9 @@ import {
   privacyCan,
   problemOf,
   publicAddress,
+  publishedWords,
   publishHeld,
+  refusedForSample,
   registerRows,
   sampleState,
   reviewDefault,
@@ -43,6 +47,7 @@ import {
   writeOf,
   writeTarget,
 } from './model'
+import { paperHtml } from './print-paper'
 import { depthDutyStates } from './requests/DepthDuties'
 
 // The windows draw in the page's body: here in place, so their words can be read.
@@ -167,11 +172,29 @@ describe('notices', () => {
     expect(sampleState(PORTAL_DRAFT, {})).toBe('line')
     const out = withoutLines(PORTAL_DRAFT, {})
     expect(out.map((text) => text.locale)).toEqual(['it', 'en'])
-    expect(sampleState(PORTAL_DRAFT, Object.fromEntries(out.map((text) => [text.locale, text.body])))).toBeNull()
+    // Without its line it is still our sample, word for word: the window says so until somebody changes it.
+    expect(sampleState(PORTAL_DRAFT, Object.fromEntries(out.map((text) => [text.locale, text.body])))).toBe('old')
+    expect(sampleState(PORTAL_DRAFT, Object.fromEntries(out.map((text) => [text.locale, `${text.body}\n\n8.`])))).toBeNull()
     // What somebody typed counts before what is saved; a text without the line is left alone.
     expect(withoutLines(PORTAL_DRAFT, { it: 'Le nostre regole' }).map((text) => text.locale)).toEqual(['en'])
     expect(sampleState(WORKER_NOW, {})).toBe('old')
     expect(sampleState({ ...WORKER_NOW, languages: [] }, { it: 'Il nostro testo' })).toBeNull()
+  })
+
+  it('a sample asks one thing before it is published; a changed text asks nothing', () => {
+    expect(asksAdviser(PORTAL_DRAFT)).toBe(true)
+    const bare = { ...PORTAL_DRAFT, languages: PORTAL_DRAFT.languages.map((language) => ({ ...language, body: withoutLines(PORTAL_DRAFT, {}).find((text) => text.locale === language.locale)!.body })) }
+    expect(asksAdviser(bare)).toBe(true)
+    expect(sampleState(bare, {})).toBe('old')
+    expect(asksAdviser({ ...bare, languages: bare.languages.map((language) => ({ ...language, body: `${language.body}\n\n8.` })) })).toBe(false)
+    expect(asksAdviser(PORTAL_NOW)).toBe(false)
+    expect(refusedForSample(new ApiError('conflict', 409, 'conflict', 'x', null, [{ path: 'sample', message: 'x' }]))).toBe(true)
+    expect(refusedForSample(new ApiError('conflict', 409, 'conflict', 'x'))).toBe(false)
+  })
+
+  it('the letter to the workers says which language came on with it, and where', () => {
+    expect(publishedWords(WORKER_NOW, [])).toEqual({ key: 'pv.done.published.WORKER_FLOOR', params: { label: WORKER_NOW.label } })
+    expect(publishedWords(WORKER_NOW, [{ site: 'Seed plant', locales: ['ur'] }])).toEqual({ key: 'pv.done.publishedLanguages', params: { label: WORKER_NOW.label, languages: 'اردو', sites: 'Seed plant' } })
   })
 
   it('knows which typed texts are not saved yet', () => {
@@ -288,6 +311,14 @@ describe('SCR-086 draws every case in both languages with no key left on screen'
     const draft = draw('portal-rules-draft')
     for (const words of ['Sample. Let your adviser read it.', 'Our adviser read it: take the line out', 'The rules of the portal of Officina Demo', 'Le regole del portale di Officina Demo']) expect(draft, words).toContain(words)
     expect(draw('portal-rules')).not.toContain('Only counts')
+    const ask = draw('portal-rules-ask')
+    for (const words of ['This is a sample. Did an adviser read it?', 'Yes, publish', 'Publish it anyway']) {
+      expect(ask, words).toContain(words)
+      expect(draft, words).not.toContain(words)
+    }
+    expect(ask).not.toContain('Delete draft')
+    expect(draw('sample-in-force')).toMatch(/Portal rules[\s\S]*Sample text/)
+    expect(owner).not.toContain('>Sample text<')
   })
 
   it('the worker versions are the list frame; counts, never a name, in the list', () => {
@@ -296,6 +327,15 @@ describe('SCR-086 draws every case in both languages with no key left on screen'
     expect(owner).toContain('aria-label="Keyboard keys of this list"')
     expect(owner).not.toContain('Anna Esempio')
     expect(draw('selected')).toContain('2 selected')
+  })
+
+  it('the paper on work data has a text to print and sign while none is stored; a stored one needs none', () => {
+    expect(draw('dpia-none')).toContain('Print a sample to sign')
+    expect(draw('dpia-stored')).not.toContain('Print a sample to sign')
+    const html = paperHtml(sampleDpiaPaper('en', 'Seed & Sons'))
+    expect(html).toContain('<p class="line">Sample. Let your adviser read it before you use it.</p><h1>Impact assessment on the data of the people who work at Seed &amp; Sons</h1>')
+    expect(html).toMatch(/Signature: _+<\/p>/)
+    expect(html).not.toContain('\n')
   })
 
   it('who may: read-only has no New version; sales sees which right is missing', () => {

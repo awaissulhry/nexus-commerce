@@ -106,11 +106,11 @@ export interface MissingCentre {
   readonly kind: Exclude<WorkCentreKind, 'SUBCONTRACT'>
 }
 
-/** The kinds each active plant has no active work centre of (an outside workshop's kind stands at no site). */
-export async function missingCentres(db: Pick<CommandTx, 'site' | 'workCentre'>, kinds: readonly string[]): Promise<MissingCentre[]> {
+/** The kinds each active plant (or this one site) has no active work centre of (an outside workshop's kind stands at no site). */
+export async function missingCentres(db: Pick<CommandTx, 'site' | 'workCentre'>, kinds: readonly string[], siteId?: string): Promise<MissingCentre[]> {
   const wanted = [...new Set(kinds)].filter((kind): kind is MissingCentre['kind'] => Object.hasOwn(WORK_CENTRE_OF_KIND, kind))
   if (wanted.length === 0) return []
-  const sites = await db.site.findMany({ where: { kind: 'PLANT', status: 'ACTIVE' }, orderBy: [{ code: 'asc' }, { id: 'asc' }], select: { id: true, companyId: true, code: true } })
+  const sites = await db.site.findMany({ where: siteId === undefined ? { kind: 'PLANT', status: 'ACTIVE' } : { id: siteId }, orderBy: [{ code: 'asc' }, { id: 'asc' }], select: { id: true, companyId: true, code: true } })
   if (sites.length === 0) return []
   const centres = await db.workCentre.findMany({ where: { siteId: { in: sites.map((site) => site.id) }, status: 'ACTIVE', kind: { in: wanted } }, select: { siteId: true, kind: true } })
   const there = new Set(centres.map((centre) => `${centre.siteId}|${centre.kind}`))
@@ -118,9 +118,9 @@ export async function missingCentres(db: Pick<CommandTx, 'site' | 'workCentre'>,
 }
 
 /** Makes the work centres `missingCentres` names; how many. */
-export async function ensureWorkCentres(tools: CommandTools, kinds: readonly string[]): Promise<number> {
+export async function ensureWorkCentres(tools: CommandTools, kinds: readonly string[], siteId?: string): Promise<number> {
   const { tx, now } = tools
-  const missing = await missingCentres(tx, kinds)
+  const missing = await missingCentres(tx, kinds, siteId)
   if (missing.length === 0) return 0
   const codes = new Map<string, Set<string>>()
   for (const row of await tx.workCentre.findMany({ where: { siteId: { in: missing.map((centre) => centre.siteId) } }, select: { siteId: true, code: true } })) codes.set(row.siteId, (codes.get(row.siteId) ?? new Set()).add(row.code))

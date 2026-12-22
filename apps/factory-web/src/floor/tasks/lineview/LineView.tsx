@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useConfirmFeedback } from '@nexus/ui/floor'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { SAFETY_CODE } from '@nexus/factory-domain/production/calls/place'
 import { useFloorListUpdates } from '@nexus/ui/floor/FloorListUpdates/index'
 import { newIdempotencyKey } from '../../../lib/api/client'
 import { useT } from '../../../lib/i18n/provider'
@@ -148,6 +149,8 @@ export function FloorLineView() {
   const [data, setData] = useState<{ readonly value: LineData; readonly asOf: string | null } | null>(null)
   const [step, setStep] = useState<LineStep>({ kind: 'loading' })
   const [picked, setPicked] = useState<string | null>(null)
+  /** "Solved" was pressed on the call of a hurt person: asked once if they are helped. */
+  const [asksHelped, setAsksHelped] = useState(false)
   const [stepUntil, setStepUntil] = useState<string | null>(null)
   const current = useRef(step)
   current.current = step
@@ -597,7 +600,11 @@ export function FloorLineView() {
       case 'onMyWay':
         return void answer('ON_THE_WAY')
       case 'solved':
+        if (!asksHelped && selectedCall(callRows.rows ?? [], picked)?.type.code === SAFETY_CODE) return setAsksHelped(true)
+        setAsksHelped(false)
         return void answer('SOLVED')
+      case 'notYet':
+        return setAsksHelped(false)
       case 'open':
         return openItem(action.item)
       case 'stage':
@@ -733,6 +740,7 @@ export function FloorLineView() {
         callsPending: callRows.pending,
         callsUnknown: data !== null && data.value.calls === null,
         picked: selectedCall(callRows.rows ?? [], picked)?.id ?? null,
+        asksHelped,
         answers,
         waiting: waitingRows.rows ?? [],
         waitingPending: waitingRows.pending,

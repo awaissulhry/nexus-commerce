@@ -7,6 +7,10 @@
   "now": "now",
   "since_one": "{count} min ago",
   "since_other": "{count} min ago",
+  "sinceHours_one": "{count} hour ago",
+  "sinceHours_other": "{count} hours ago",
+  "sinceDays_one": "{count} day ago",
+  "sinceDays_other": "{count} days ago",
   "place": {
     "STATION": "At {name}",
     "NEAR": "Near {name}",
@@ -15,12 +19,18 @@
   },
   "act": {
     "coming": "I am coming",
+    "here": "I am here",
     "solved": "Solved",
+    "helped": "Yes, helped",
+    "notYet": "No, not yet",
     "takeIt": "I take it",
     "answered": "Answered"
   },
   "youCome": "They read: you are coming.",
   "youTook": "They read: you have it.",
+  "notKnownYet": "They do not know yet that you are coming.",
+  "askHelped": "Is the person helped?",
+  "helpedMeans": "After “Yes” nobody comes any more.",
   "nobodyCame": "Nobody has come yet.",
   "failed": "It did not go. Press again.",
   "more_one": "{count} more call",
@@ -28,9 +38,24 @@
   "less": "Show less",
   "tab_one": "{count} call for you",
   "tab_other": "{count} calls for you",
+  "numberToo": "Badly hurt? Call {number} too.",
+  "notSent": {
+    "title": "NOT SENT YET",
+    "do": "Call {number}. Call out loud.",
+    "goes": "Nobody knows of it. It goes by itself when the network is there."
+  },
+  "closed": {
+    "FIRST_AIDER": "A first aider closed this call.",
+    "LEADER": "A team leader closed this call.",
+    "FLOOR": "Somebody on the floor closed this call.",
+    "OFFICE": "The office closed this call.",
+    "HERE": "Somebody closed this call here.",
+    "again": "Still hurt? Press again."
+  },
   "heard": {
     "sent": "Sent. Nobody has seen it yet.",
     "sentTo": "Sent to {names}. Not seen yet.",
+    "sentToMore": "Sent to {names} and {count} more. Not seen yet.",
     "sentFloor": "Sent to people who can help and are here now. Not seen yet.",
     "desk": "It is on the designer’s desk in the office. Not seen yet.",
     "nobody": "Nobody has this on the phone now. Go to the office, or call out loud.",

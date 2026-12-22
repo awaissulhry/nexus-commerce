@@ -6,7 +6,7 @@ import { createApiClient, type ApiClient } from '../../../lib/api/client'
 import { ApiError } from '../../../lib/api/errors'
 import type { DesignScreen } from '../../../lib/design/design-screen'
 import { LOCALES } from '../../../lib/i18n/locales'
-import { createTranslator, messagesFor } from '../../../lib/i18n/messages'
+import { CATALOGUE, createTranslator, messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
 import { LIST_PAGES, recordAddress } from '../../../lib/records/record-links'
 import { officeNavFor, OFFICE_PAGES } from '../../../shell/nav/office-nav'
@@ -272,6 +272,19 @@ describe('the page in the map', () => {
     expect(control?.items.map((item) => item.id)).toEqual(['production-scrap', 'production-calls'])
     const without = officeNavFor(permissionCheck(['production.scrap.view'])).areas.find((area) => area.id === 'production')?.sections?.find((section) => section.id === 'production-floor-control')
     expect(without?.items.map((item) => item.id)).toEqual(['production-scrap'])
+  })
+})
+
+describe('a person hurt, and the one open call', () => {
+  const file = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
+
+  it('the page says "A person is hurt", never "New help call: Other"', () => {
+    expect(file('./CallsPage.tsx')).toContain("change.fields.code === SAFETY_CODE ? t('announce.hurt')")
+    for (const locale of LOCALES) expect(CATALOGUE[locale]['help-calls']!['announce.hurt'], locale).toBeTruthy()
+  })
+
+  it('a scrollbar that lies over the page never covers the last row of a short list: its button stays whole', () => {
+    expect(file('../../../list-frame/list-frame.css')).toMatch(/\.fw-list-grid\.fit \.ag-root-wrapper:has\(\.ag-body-horizontal-scroll\.ag-scrollbar-invisible:not\(\.ag-hidden\)\) \.ag-grid-scrolling-rows \{\s*padding-block-end/)
   })
 })
 

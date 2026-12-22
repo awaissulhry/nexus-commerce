@@ -29,6 +29,8 @@ export const callSchema = z.object({
   station: place,
   /** null: sent from `station`. Else its sender stands at no station: the place they said (null: not said yet), and `station` says it in words, both in the reader's language. */
   saidPlace: z.object({ name: z.string().nullable() }).nullable().optional(),
+  /** A person hurt: who calls, where the site names workers. */
+  calledBy: z.string().nullable().optional(),
   line: place.nullable(),
   workOrder: z.object({ id: z.string(), number: z.string() }).nullable(),
   bundle: z.object({ id: z.string(), code: z.string() }).nullable(),

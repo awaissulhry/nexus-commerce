@@ -38,6 +38,7 @@ function notice(n: number, extra: Partial<Notice> & Pick<Notice, 'kind' | 'label
     version: 2,
     languages: [language('it', SAMPLE_IT), language('en', SAMPLE_EN, null, 2)],
     acknowledgements: null,
+    sample: false,
     ...extra,
   }
 }
@@ -49,7 +50,7 @@ const STAFF_NOW = notice(4, { kind: 'OFFICE_STAFF', label: '2026-10', status: 'P
 const PUBLIC_NOW = notice(5, { kind: 'PRIVACY_PUBLIC', label: '2026-10', status: 'PUBLISHED', versionNo: 1, languages: [language('it', SAMPLE_IT.replace('Informativa ai lavoratori', 'Informativa privacy'))] })
 const PORTAL_NOW = notice(6, { kind: 'PORTAL_TERMS', label: '2026-10', status: 'PUBLISHED', versionNo: 1 })
 /** The first portal rules of a new company, as "Make the draft" starts them. */
-const PORTAL_DRAFT = notice(7, { kind: 'PORTAL_TERMS', label: '2026-10', status: 'DRAFT', versionNo: 1, version: 1, languages: sampleTexts('PORTAL_TERMS', 'Officina Demo').map((text, n) => language(text.locale, text.body, null, n + 1)) })
+const PORTAL_DRAFT = notice(7, { kind: 'PORTAL_TERMS', label: '2026-10', status: 'DRAFT', versionNo: 1, version: 1, sample: true, languages: sampleTexts('PORTAL_TERMS', 'Officina Demo').map((text, n) => language(text.locale, text.body, null, n + 1)) })
 const NOTICES: Notice[] = [WORKER_DRAFT, WORKER_NOW, WORKER_OLD, STAFF_NOW, PUBLIC_NOW, PORTAL_NOW]
 
 const SITES = [
@@ -220,6 +221,7 @@ const noticeDialog = (found: Notice, extra: Partial<Extract<PrivacyDialog, { kin
   adding: null,
   paper: { workerId: '', locale: 'it' },
   confirmDelete: false,
+  askSample: false,
   busy: false,
   problem: null,
   done: null,
@@ -277,6 +279,8 @@ export const designScreen = defineDesignScreen<Case>({
     { id: 'new-notice', label: 'New notice version', model: base({ dialog: { kind: 'newNotice', draft: { kind: 'OFFICE_STAFF', label: '2026-11', copyTexts: true }, busy: false, problem: null } }) },
     { id: 'new-portal-rules', label: 'A new company: the window of its first portal rules', model: base({ overview: { value: EMPTY_OVERVIEW, problem: null }, notices: { value: [], problem: null }, dialog: { kind: 'newNotice', draft: { kind: 'PORTAL_TERMS', label: '2026-10', copyTexts: true }, busy: false, problem: null } }), note: 'Opened by “Read and publish…” of a page that wants to invite. Nothing is in force: it starts with a sample.' },
     { id: 'portal-rules-draft', label: 'The first portal rules: the sample, ready to change or to publish', model: base({ overview: { value: EMPTY_OVERVIEW, problem: null }, notices: { value: [PORTAL_DRAFT], problem: null }, dialog: noticeDialog(PORTAL_DRAFT) }), note: 'One press takes the line “Sample …” out of both languages.' },
+    { id: 'portal-rules-ask', label: 'Publish on a sample: one question, two answers', model: base({ overview: { value: EMPTY_OVERVIEW, problem: null }, notices: { value: [PORTAL_DRAFT], problem: null }, dialog: noticeDialog(PORTAL_DRAFT, { askSample: true }) }), note: 'The answer stays in the history.' },
+    { id: 'sample-in-force', label: 'The portal rules in force are our sample', model: base({ notices: { value: [WORKER_NOW, STAFF_NOW, PUBLIC_NOW, { ...PORTAL_DRAFT, status: 'PUBLISHED', publishedAt: at(1, 10) }], problem: null } }), note: 'The page says “Sample text” beside it until a changed one is published.' },
     { id: 'portal-rules', label: 'The portal rules in force', model: base({ dialog: noticeDialog(PORTAL_NOW) }) },
     { id: 'new-notice-held', label: 'New version held: a draft exists', model: base({ dialog: { kind: 'newNotice', draft: { kind: 'WORKER_FLOOR', label: '2026-12', copyTexts: true }, busy: false, problem: null } }), note: 'Open draft 2026-11 instead: one draft per notice.' },
     { id: 'dpia-stored', label: 'DPIA: stored, a new draft with its signed PDF', model: base({ view: 'dpia', dpia: { value: DPIA_WITH_DRAFT, problem: null }, dpiaForm: { signedByName: 'Alex Demo (legale rappresentante)', signedOn: '2026-10-29', reviewDueOn: '2027-10-29' } }) },

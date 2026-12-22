@@ -3,13 +3,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useConfirmFeedback } from '@nexus/ui/floor'
 import { kioskCheck, type KioskHomeTest } from '@nexus/factory-domain/auth/floor/kiosk'
-import { localeOf } from '../../lib/i18n/locales'
 import { enrolDevice, reportKioskCheck, type DeviceInfo } from '../api'
 import { zxingCamera } from '../camera'
 import { forgetInAddress } from '../../lib/links/forget-in-address'
 import { useFloor, useFloorRouter } from '../FloorApp'
 import { useFloorKeys } from '../keys'
-import { enrolmentCodeOf, modeOf } from '../model'
+import { enrolmentCodeOf, floorLocale, modeOf } from '../model'
 import { EnrolView, type Binding, type Checks, type EnrolAction, type EnrolStep, type InstallState, type KioskCheckView } from './view/EnrolView'
 
 /**
@@ -26,7 +25,7 @@ export function bindingOf(device: DeviceInfo): Binding {
     site: device.site.name,
     station: device.device.station ? `${device.device.station.code} · ${device.device.station.name}` : null,
     mode: modeOf(device.device.station, device.device.mode),
-    language: localeOf(device.defaultLocale) ?? 'it',
+    language: floorLocale({ tenant: device.defaultLocale, site: device.site.floorLocales }),
     deviceMode: device.device.mode ?? 'STATION',
     line: device.line ? `${device.line.code} · ${device.line.name}` : null,
     kiosk: device.rules?.kiosk ?? true,
@@ -44,6 +43,7 @@ function tabletFacts(installable: boolean): { fullScreen: boolean | null; instal
 
 export function FloorEnrol() {
   const store = useFloor()
+  const { speakFor } = store
   const router = useFloorRouter()
   const confirm = useConfirmFeedback()
   // B-W2b-F56: the code in the QR's address enrols before anyone has touched the screen; the browser refuses vibration and
@@ -77,9 +77,10 @@ export function FloorEnrol() {
       }
       feedback('success')
       enrolled.current = answer.value
+      speakFor(answer.value)
       setStep({ kind: 'binding', binding: bindingOf(answer.value) })
     },
-    [feedback, store.api, store.appUpdate.running],
+    [feedback, speakFor, store.api, store.appUpdate.running],
   )
 
   // The office's QR code opened as a link: its code is in the fragment, read once.

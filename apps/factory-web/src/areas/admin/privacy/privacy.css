@@ -362,3 +362,22 @@
   clip: rect(0 0 0 0);
   white-space: nowrap;
 }
+
+/* The one question before a sample is published, in the foot of the window. */
+.fw-pv-ask {
+  min-width: 0;
+  color: var(--nds-text-strong);
+  font-weight: var(--nds-font-weight-semibold);
+}
+
+/* Where a press on a duty lands: above the lists, clear of the page's own head. */
+.fw-pv-lists {
+  scroll-margin-block-start: 88px;
+  outline: none;
+}
+.fw-pv-print {
+  display: grid;
+  gap: var(--nds-space-4);
+  justify-items: start;
+  margin-block-end: var(--nds-space-12);
+}

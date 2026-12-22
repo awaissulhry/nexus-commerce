@@ -16,6 +16,10 @@ import type { Issue } from '../../core/errors'
  *     art. 13), and at a STATION site only the station;
  *   - the counts shown are counts: no list here ranks, scores or sorts people by what they did.
  * Real floor use waits for the basis or for the Owner's choice of STATION (PLAN Q16): `floorRulesStatus` says so.
+ *
+ * A site outside Italy: the Italian article asks nothing there (no agreement with a union, no authorisation), so its three answers would be
+ * three untrue ones. There the basis is one plain fact, with its day: the workers got the letter that says what the floor writes down
+ * (`letterReference`), kept as the kind NOT_REQUIRED, "neither is needed". The law of that country may ask for more: its page says so.
  */
 
 export const SCAN_SUBJECTS = ['WORKER', 'STATION'] as const
@@ -41,6 +45,15 @@ export const SCAN_SUBJECT_WORDS: Readonly<Record<ScanSubject, string>> = Object.
 
 /** The law the switch rests on, as the answers cite it. */
 export const MONITORING_LAW = 'L. 300/1970 art. 4 c.1'
+
+const LETTER = 'The workers got the letter on '
+/** The reference of the basis outside Italy: the day the workers got the letter (YYYY-MM-DD). */
+export const letterReference = (day: string): string => `${LETTER}${day}`
+/** The day in such a reference; null: it is another one. */
+export const letterDayOf = (reference: string | null | undefined): string | null => {
+  const day = reference?.startsWith(LETTER) ? reference.slice(LETTER.length) : null
+  return day && /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : null
+}
 
 export const REFERENCE_MAX = 200
 export const REASON_MAX = 500
