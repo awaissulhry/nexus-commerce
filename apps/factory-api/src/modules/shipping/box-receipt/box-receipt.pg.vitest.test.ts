@@ -35,9 +35,10 @@ const NS = 'box-receipt'
 const A = { tenant: seedUuid(NS, 'tenant'), companyA: seedUuid(NS, 'company:A'), companyB: seedUuid(NS, 'company:B'), siteA1: seedUuid(NS, 'site:A1'), operator: seedUuid(NS, 'worker:A1:operator') }
 const MANAGE: Permission[] = ['shipping.view', 'shipping.manage', 'shipping.delivery.undo', 'orders.view']
 const grant = (permissions: Permission[], companies: Grant['companies'] = 'all'): Grant => ({ permissions, companies, sites: 'all', parties: 'all' })
-const office = (grants: Grant[], tenantId = A.tenant): SessionContext => ({ audience: 'office', tenantId, actorId: newId(), grants })
+const ANNA = newId()
+const office = (grants: Grant[], tenantId = A.tenant, actorId = newId()): SessionContext => ({ audience: 'office', tenantId, actorId, grants })
 const SESSIONS: Record<string, SessionContext> = {
-  anna: office([grant(MANAGE)]),
+  anna: office([grant(MANAGE)], A.tenant, ANNA),
   ugo: office([grant(MANAGE)]),
   reader: office([grant(['shipping.view'])]),
   companyB: office([grant(MANAGE, [A.companyB])]),
@@ -147,7 +148,7 @@ describe('received, undone, all received', () => {
     const read = await ok('anna', 'POST', `${base()}/${box}/received`, {})
     expect(receivedSeqs(read)).toEqual([1])
     expect(read.boxes[0].received).toEqual({ at: expect.any(String), by: { name: null, factory: true } })
-    expect(await receiptRows(box)).toEqual([{ code: 'BOX_RECEIVED', by: SESSIONS.anna!.actorId, source: 'MANUAL' }])
+    expect(await receiptRows(box)).toEqual([{ code: 'BOX_RECEIVED', by: ANNA, source: 'MANUAL' }])
     expect(await audits('shipping.boxReceived')).toEqual([expect.objectContaining({ parcelId: box, box: 1, door: 'office' })])
     expect(await statusOf()).toBe('SHIPPED')
   })
@@ -221,7 +222,7 @@ describe('through our warehouse first', () => {
     expect((await leg()).arrivedAt).toBeNull()
     const read = await ok('anna', 'POST', `${base()}/${await parcelOf(2)}/received`, {})
     expect(read).toMatchObject({ state: 'AT_OUR_WAREHOUSE', received: 2 })
-    expect(await leg()).toMatchObject({ arrivedAt: expect.any(Date), arrivedById: SESSIONS.anna!.actorId, forwardedAt: null })
+    expect(await leg()).toMatchObject({ arrivedAt: expect.any(Date), arrivedById: ANNA, forwardedAt: null })
     expect(await statusOf()).toBe('SHIPPED')
     expect(await audits('shipping.warehouseLeg.arrived')).toHaveLength(1)
   })

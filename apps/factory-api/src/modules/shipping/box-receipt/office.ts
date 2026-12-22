@@ -43,7 +43,7 @@ export async function officeBoxByCode(caller: CommandCaller, query: { readonly c
 /** GET /shipping/shipments/:shipmentId/boxes. */
 export const officeBoxes = async (caller: CommandCaller, shipmentId: string): Promise<BoxesView> => viewOf(caller, await officeShipment(caller, shipmentId, SHIPPING_VIEW))
 
-async function act(caller: CommandCaller, shipmentId: string, name: string, input: Record<string, string | null>, idempotencyKey: string | undefined, work: (tools: CommandTools, current: ShipmentHeader, person: BoxPerson) => Promise<unknown>): Promise<BoxesView> {
+async function act(caller: CommandCaller, shipmentId: string, name: `${string}.${string}`, input: Record<string, string | null>, idempotencyKey: string | undefined, work: (tools: CommandTools, current: ShipmentHeader, person: BoxPerson) => Promise<unknown>): Promise<BoxesView> {
   const shipment = await officeShipment(caller, shipmentId, SHIPPING_MANAGE)
   const person: BoxPerson = { door: 'office', userId: officeContextOf(caller).actorId, locale: 'en' }
   await again(() =>

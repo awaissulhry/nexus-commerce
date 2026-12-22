@@ -47,7 +47,7 @@ async function act(
   app: FastifyInstance,
   request: FastifyRequest,
   shipmentId: string,
-  name: string,
+  name: `${string}.${string}`,
   input: Record<string, string | null>,
   idempotencyKey: string | undefined,
   work: (tools: CommandTools, current: ShipmentHeader, person: BoxPerson) => Promise<unknown>,
