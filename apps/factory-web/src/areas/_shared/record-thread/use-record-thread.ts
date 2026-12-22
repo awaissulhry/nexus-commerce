@@ -641,7 +641,7 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
   // The reader's own words for the customer in their ten seconds, at the end of the chat: only they see them, with Undo (./waiting.ts).
   const waitingCards = useMemo<CardMessage[]>(() => (server.waiting ?? []).map((item) => ({ ...waitingCard(item, { id: session.user.id, name: session.user.displayName }, { emails, deliveries, names, me: session.user.id }), ...(item.replyToMessageId ? quotedIn(cards, item.replyToMessageId) : {}) })), [server.waiting, cards, emails, deliveries, names, session.user.id, session.user.displayName])
   // The newest message of somebody else offers "OK" by itself, while this person may write here and has nothing of their own on its way.
-  const offered = can.post && waitingCards.length === 0 ? offersOk(cards.map((card) => ({ id: card.id, mine: Boolean(card.mine), quiet: Boolean(card.event || card.deleted || card.erased || card.kind === 'system'), oks: card.oks }))) : null
+  const offered = can.post && waitingCards.length === 0 ? offersOk(cards.map((card) => ({ id: card.id, mine: Boolean(card.mine), quiet: Boolean(card.event || card.deleted || card.erased), oks: card.oks }))) : null
   const tones = useMemo(() => tonesFor(cards.map((card) => card.senderKey)), [cards]) // tw- fx2 (G-7)
   const closed = server.thread?.status === 'CLOSED' ? closedBy(changes, names) : null
   const lastSubject = useMemo(() => {
@@ -878,7 +878,7 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
       const kept = waitingWork.current.get(id)
       waitingWork.current.delete(id)
       setServer((now) => ({ ...now, waiting: (now.waiting ?? []).filter((item) => item.id !== id) }))
-      setWork((now) => backInBox(now, kept ?? { draft: { mode: 'portal', body: taken.body, forFloor: false }, files: taken.attachments.map((file) => draftOfRecordFile(file, `back-${file.id}`)) }))
+      setWork((now) => backInBox(now, kept ?? { draft: { mode: 'portal', body: taken.body, forFloor: false }, files: taken.attachments.map((file) => draftOfRecordFile({ id: file.id, name: file.originalName, sizeBytes: file.sizeBytes, contentType: file.contentType, shared: true /* they go with these words to the customer, as before */, available: file.status === 'AVAILABLE' }, `back-${file.id}`)) }))
     } catch (error) {
       setNotice({ ns: 'record-thread-composer', key: refusalCode(error) === 'ALREADY_WENT' ? 'refusal.ALREADY_WENT' : 'refusal.undo', tone: 'warning' })
       void loadThread()

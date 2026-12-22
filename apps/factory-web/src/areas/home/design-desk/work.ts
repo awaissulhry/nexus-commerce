@@ -31,7 +31,7 @@ export interface DeskWork {
   readonly givenBy: string | null
   /** The newest word of the customer the office passed on. */
   readonly passed: { readonly by: string | null; readonly at: string; readonly words: string } | null
-  readonly files: Asked['files']
+  readonly files: NonNullable<Asked['files']>
   readonly fileCount: number
   readonly send: Asked['send']
   /** The customer's language: what it is asked in. */

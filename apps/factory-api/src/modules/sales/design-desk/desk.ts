@@ -226,7 +226,7 @@ export async function designDesk(caller: CommandCaller): Promise<DesignDeskView>
     // A word passed on while it was a sent order stays with the order made from it; the newest of both stands.
     const saidOf = (id: string): PassedWord | null => [id, ...(places.get(id)?.requestIds ?? [])].flatMap((one) => (said.has(one) ? [said.get(one)!] : [])).sort((a, b) => b.at.localeCompare(a.at))[0] ?? null
     const givers = unique([...asked.values()].flatMap((row) => (row.byId ? [row.byId] : [])))
-    const nameOf = new Map((givers.length > 0 ? await client.user.findMany({ where: { id: { in: givers } }, select: { id: true, displayName: true } }) : []).map((user) => [user.id, user.displayName]))
+    const giverNames = new Map((givers.length > 0 ? await client.user.findMany({ where: { id: { in: givers } }, select: { id: true, displayName: true } }) : []).map((user) => [user.id, user.displayName]))
     // When the customer approved the newest design of each order (absent: it did not, or a newer design went since).
     const lastDesign = new Map<string, (typeof designRows)[number]>()
     for (const row of [...newestOf.values()].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())) lastDesign.set(designRecords.orderOf(row) ?? row.recordId, row)
@@ -300,7 +300,7 @@ export async function designDesk(caller: CommandCaller): Promise<DesignDeskView>
           party: { code: party.code, name: nameOf(party) },
           why: record.row.why,
           since: toUtcIso(record.row.since),
-          givenBy: record.row.byId ? (nameOf.get(record.row.byId) ?? null) : null,
+          givenBy: record.row.byId ? (giverNames.get(record.row.byId) ?? null) : null,
           approvedAt: yesOf(record.id),
           ...workingOn(record.id),
           picture: pictures.get(record.id) ?? null,

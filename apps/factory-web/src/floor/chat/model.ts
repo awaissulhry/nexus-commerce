@@ -9,6 +9,7 @@ import { runPlace, type RunPlace } from '../../lib/record-thread/feed/runs'
 import { dayOf, dayWord, timeOf } from '../../lib/record-thread/parts/time'
 import { senderTone, type SenderTone } from '../../lib/record-thread/parts/tones'
 import { lettersOf } from '../../lib/people-picture/model'
+import { mediaName } from '../basket/help/model'
 import { basketNameOf } from '../basket/model'
 import { EVERYBODY, type FloorChatRow, type FloorFace, type FloorMessage, type Mention } from './api'
 
@@ -299,6 +300,18 @@ export type FeedItem =
   | { readonly kind: 'day'; readonly key: string; readonly text: string }
   | { readonly kind: 'unread'; readonly key: string; readonly count: number }
   | { readonly kind: 'message'; readonly key: string; readonly message: FloorMessage; readonly mine: boolean; readonly place: RunPlace; readonly waiting: boolean }
+
+/** A photo or a voice message with no network, as it waits: named as one that goes at once. */
+export const waitingMediaOf = (taken: { readonly clientEventId: string; readonly key: string; /** The basket's code, in its chat. */ readonly title: string | null; readonly kind: 'PHOTO' | 'AUDIO'; readonly type: string; readonly seconds: number | null; readonly replyTo: WaitingText['replyTo']; readonly at: Date }): WaitingText => ({
+  clientEventId: taken.clientEventId,
+  key: taken.key,
+  text: '',
+  mention: null,
+  floorKind: null,
+  replyTo: taken.replyTo,
+  at: taken.at.toISOString(),
+  media: { kind: taken.kind, name: mediaName(chatKindOf(taken.key) === 'BASKET' ? (taken.title ?? 'FLOOR') : 'FLOOR', taken.kind === 'PHOTO' ? 'photo' : 'voice', taken.at, taken.type), seconds: taken.seconds },
+})
 
 /** What waits as a message of the feed (the reader's own): its words, or its photo or voice from this phone. */
 export function waitingMessageOf(waiting: WaitingText): FloorMessage {

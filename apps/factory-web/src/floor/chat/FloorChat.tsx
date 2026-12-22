@@ -10,8 +10,8 @@ import { measureVoice } from '../../lib/voice'
 import type { OkWord } from '@nexus/factory-domain/threads/chat/oks'
 import type { MessageOks } from '../../lib/record-thread/card/view/OkPills'
 import { oksAfter, withOksOf } from '../../lib/record-thread/oks'
-import { fetchBasket, type BasketRead } from '../basket/api'
-import type { CallGroup } from '../basket/help/api'
+import { fetchBasket } from '../basket/api'
+import type { CallGroup, HelpRead } from '../basket/help/api'
 import { HelpWindow } from '../basket/help/HelpWindow'
 import { mediaName } from '../basket/help/model'
 import { BASKET_NS } from '../basket/parts'
@@ -23,7 +23,7 @@ import { useFloorKeys } from '../keys'
 import type { TaskOutcome, TaskProblem } from '../tasks/shared/task-api'
 import { TASK_ROUTES } from '../tasks/routes'
 import { deleteInChat, postChatMessage, readChatMessages, readOlderMessages, sayOkInChat, uploadChatFile, type FloorMessage, type FloorPinned, type Posted } from './api'
-import { chatKeyFrom, chatKindOf, chatPath, jumpStepOf, mergeMessages, NO_FIND, refusalKey, saidAfterSend, seenAfter, wordsOrKind, type FindQuery, type SeenMark } from './model'
+import { chatKeyFrom, chatKindOf, chatPath, jumpStepOf, mergeMessages, NO_FIND, refusalKey, saidAfterSend, seenAfter, waitingMediaOf, wordsOrKind, type FindQuery, type SeenMark } from './model'
 import { MEDIA_KEPT, phoneMedia } from './media-kept'
 import { withMine, withSeen, withWaiting } from './seen'
 import { useKeptLooks } from './use-kept-looks'
@@ -290,8 +290,7 @@ export function FloorChatPage() {
       const clientEventId = newIdempotencyKey()
       if (floorChat.getSnapshot().book.waiting.filter((one) => one.media).length >= MEDIA_KEPT || !(await phoneMedia().put(clientEventId, blob))) return false
       const row = chat.rows?.find((one) => one.key === chatKey)
-      const name = mediaName(chatKindOf(chatKey) === 'BASKET' ? (row?.title ?? 'FLOOR') : 'FLOOR', kind === 'PHOTO' ? 'photo' : 'voice', blob.type)
-      floorChat.keepBook(withWaiting(floorChat.getSnapshot().book, { clientEventId, key: chatKey, text: '', mention: null, floorKind: null, replyTo: composer.replyTo, at: new Date().toISOString(), media: { kind, name, seconds } }))
+      floorChat.keepBook(withWaiting(floorChat.getSnapshot().book, waitingMediaOf({ clientEventId, key: chatKey, title: row?.title ?? null, kind, type: blob.type, seconds, replyTo: composer.replyTo, at: new Date() })))
       setComposer((now) => ({ ...now, ...PLAIN, busy: false, said: { tone: 'warning', words: t('composer.waiting') } }))
       return true
     },
@@ -388,13 +387,13 @@ export function FloorChatPage() {
     [api, key, composer.busy, sessionEnded, t],
   )
   // The help window of the open basket (who shall help, or what is wrong); anywhere else the station's own help page.
-  const [help, setHelp] = useState<{ readonly kind: CallGroup; readonly read: BasketRead } | null>(null)
+  const [help, setHelp] = useState<{ readonly kind: CallGroup; readonly read: HelpRead } | null>(null)
   const askHelp = useCallback(
     async (kind: CallGroup) => {
       const code = key && chatKindOf(key) === 'BASKET' ? (chat.rows?.find((one) => one.key === key)?.title ?? null) : null
       const answer = code ? await fetchBasket(api, code, false) : null
-      if (answer?.ok) return setHelp({ kind, read: answer.value })
-      if (answer && answer.problem.kind === 'signedOut') return void sessionEnded()
+      if (answer?.ok && answer.value.basket) return setHelp({ kind, read: { ...answer.value, basket: answer.value.basket } })
+      if (answer && !answer.ok && answer.problem.kind === 'signedOut') return void sessionEnded()
       router.push(TASK_ROUTES.help)
     },
     [api, key, chat.rows, router, sessionEnded],

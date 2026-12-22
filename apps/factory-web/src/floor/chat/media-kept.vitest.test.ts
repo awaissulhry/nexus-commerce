@@ -3,7 +3,7 @@ import { ApiError } from '../../lib/api/errors'
 import type { ApiClient } from '../../lib/api/client'
 import { sendWaiting } from './FloorChatHost'
 import { memoryMedia, type MediaKeeper } from './media-kept'
-import { waitingMessageOf, type WaitingText } from './model'
+import { waitingMediaOf, waitingMessageOf, type WaitingText } from './model'
 import { bookKey, EMPTY_BOOK, readBook, withFileUp, writeBook } from './seen'
 import { floorChat } from './store'
 
@@ -42,6 +42,12 @@ afterEach(() => {
 })
 
 describe('what was photographed or said with no network', () => {
+  it('waits under the name it goes with: its basket, what it is and when', () => {
+    const at = new Date('2026-12-22T09:05:07.000Z')
+    const taken = { clientEventId: 'e1', title: 'B-0431', seconds: null, replyTo: null, at }
+    expect(waitingMediaOf({ ...taken, key: '0190f0e2-6060-7000-8000-000000000001', kind: 'PHOTO', type: 'image/jpeg' }).media?.name).toMatch(/^B-0431-photo-20261222090507\.jpg$/)
+    expect(waitingMediaOf({ ...taken, key: 'everybody', kind: 'AUDIO', type: 'audio/webm;codecs=opus', seconds: 7 })).toMatchObject({ at: at.toISOString(), text: '', media: { kind: 'AUDIO', name: 'FLOOR-voice-20261222090507.webm', seconds: 7 } })
+  })
   it('goes in its turn: the photo up, its message under its own id, then the words; nothing of it stays on the phone', async () => {
     await sendWaiting(api(), keeper)
     const posts = calls.filter((call) => call.startsWith('post'))
