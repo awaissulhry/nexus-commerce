@@ -49,6 +49,7 @@ export const cartonScanContract = defineContract({
         /** The shipment's cartons now (the "of N" of an open carton). */
         cartons: z.number().int(),
         marksCurrent: z.boolean(),
+        marksPrintedBefore: z.boolean(),
         labelled: z.boolean(),
         packagingType: output({ name: z.string(), kind: z.enum(PACKAGING_KINDS) }).nullable(),
         grossWeightKg: z.string().nullable(),
@@ -100,6 +101,7 @@ export async function cartonOfCode(caller: CommandCaller, code: string) {
       cartonCount: carton.cartonCount,
       cartons: bench.cartons.length,
       marksCurrent: carton.marksCurrent,
+      marksPrintedBefore: carton.marksPrintedBefore,
       labelled: carton.labelled,
       packagingType: carton.packagingType ? { name: carton.packagingType.name, kind: carton.packagingType.kind } : null,
       grossWeightKg: carton.grossWeightKg,

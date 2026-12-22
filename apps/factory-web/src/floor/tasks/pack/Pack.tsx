@@ -687,7 +687,7 @@ export function FloorPack() {
           summary: packedSummary({
             number: value.packing.number,
             cartons: value.bench ? cartons.length : value.packing.parcels.length,
-            marksDue: cartons.some((carton) => carton.marks === 'due'),
+            marksDue: cartons.some((carton) => carton.marks === 'due' || carton.marks === 'first'),
             transportBy: value.packing.transportBy,
             documents: documentsState(value.packing, value.labels, { printLabels: can.printLabels }),
             jobs: jobs.map((job) => ({ what: job.what, status: job.status })),

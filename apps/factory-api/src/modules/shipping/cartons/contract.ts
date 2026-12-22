@@ -62,6 +62,8 @@ export const benchSchema = output({
       marksPrintedAt: instant().nullable(),
       /** Closed, numbered for its place and the shipment's count, its marks printed since. */
       marksCurrent: z.boolean(),
+      /** A label of it was printed at some time (so an outdated one is printed again; a PDF replaced since does not count). */
+      marksPrintedBefore: z.boolean(),
       labelled: z.boolean(),
       packagingType: output({ id: id(), name: z.string(), kind: z.enum(PACKAGING_KINDS) }).nullable(),
       grossWeightKg: z.string().nullable(),

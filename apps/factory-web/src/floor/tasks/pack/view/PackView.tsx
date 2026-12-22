@@ -16,6 +16,7 @@ import { HeldLine, ListFooter, ProblemState, TaskCard, TaskLine } from '../../sh
 import type { JobStatus } from '../api'
 import type { BenchPackaging } from '../carton/api'
 import type { BenchLeft, BenchMain, CloseChoice, HoldReason, KeptScan, MarksNote, PackCartonView, PackGrid, ScanFlash } from '../carton/model'
+import { marksLeft } from '../carton/model'
 import { CartonCard, KeptScans, LeftList, leftWords, ScanFlashLine } from '../carton/view/CartonParts'
 import { CloseCarton } from '../carton/view/CloseCarton'
 import { MarksResult, type MarksPreviewFacts } from '../carton/view/MarksResult'
@@ -383,12 +384,12 @@ export function PackView({ model, onAction, onFrame, camera }: PackViewProps) {
           main.kind === 'close'
             ? { label: d('main.close', { seq: main.carton.seq }), icon: <Box />, onPress: () => send({ type: 'close-carton', cartonId: main.carton.id }), heldReason: held }
             : main.kind === 'marks'
-              ? { label: d('main.marks'), icon: <Printer />, onPress: () => send({ type: 'marks-print' }), heldReason: held }
+              ? { label: d(main.again ? 'main.marks' : 'main.marksFirst'), icon: <Printer />, onPress: () => send({ type: 'marks-print' }), heldReason: held }
               : main.kind === 'packed'
                 ? { label: d('main.packed'), icon: <PackageCheck />, onPress: () => send({ type: 'packed' }), heldReason: held }
                 : { label: bench.current ? d('main.close', { seq: bench.current.seq }) : d('main.packed'), icon: <Box />, onPress: () => undefined, heldReason: held ?? (main.why === null || main.why.kind === 'toScan' ? d('main.held.scan') : leftWords(main.why, d)) }
-        const marksDue = main.kind !== 'marks' && bench.left.find((item) => item.kind === 'marks')
-        bar = actions([back, marksDue ? { label: d('main.marks'), icon: <Printer />, variant: 'secondary', onPress: () => send({ type: 'marks-print' }), heldReason: held } : null, mainAction])
+        const marksDue = main.kind === 'marks' ? null : marksLeft(bench.left)
+        bar = actions([back, marksDue ? { label: d(marksDue.again ? 'main.marks' : 'main.marksFirst'), icon: <Printer />, variant: 'secondary', onPress: () => send({ type: 'marks-print' }), heldReason: held } : null, mainAction])
       }
       break
     }

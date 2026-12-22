@@ -27,7 +27,7 @@ import { actorOf } from '../../../core/context'
 import { readPrinter } from '../../../platform/print/printers'
 import { assertMay, mayOn, shippingContextOf, type ShippingContext } from '../access'
 import { passChecks } from '../../../platform/overrides/overrides'
-import { lockCells, passStoredUnreleased, tenantOf } from '../cells'
+import { floorUnreleasedReason, lockCells, passStoredUnreleased, tenantOf, type PackCallers } from '../cells'
 import { holdOnPacking } from '../../quality/holds/checks'
 import { pdfFileIdsOf } from '../ddt/store'
 import { readSettings } from '../settings/settings'
@@ -268,8 +268,9 @@ export async function removeParcel(caller: CommandCaller, shipmentId: string, pa
  * parcel (its serials with it). A cell's garments on the shipment never change, only where they are. What was scanned into the
  * box they leave is scanned again in the new one; a closed box's label is due again, or the box is open again (settleBoxes).
  */
-export async function placeLine(caller: CommandCaller, shipmentId: string, lineId: string, body: { version?: number | undefined; parcelId: string | null; quantity?: number | undefined }, idempotencyKey?: string) {
-  return packCommand(caller, shipmentId, { name: 'shipping.placeLine', idempotencyKey, input: { lineId, ...body }, version: body.version, change: 'lines' }, async (tools, shipment) => {
+export async function placeLine(callers: PackCallers, shipmentId: string, lineId: string, body: { version?: number | undefined; parcelId: string | null; quantity?: number | undefined }, idempotencyKey?: string) {
+  const floorReason = await floorUnreleasedReason(callers, shipmentId)
+  return packCommand(callers.caller, shipmentId, { name: 'shipping.placeLine', idempotencyKey, input: { lineId, ...body }, version: body.version, change: 'lines' }, async (tools, shipment) => {
     await lockedStatus(tools, shipment.id, ['DRAFT'], 'garments move between parcels')
     const { lines, parcels } = await readContents(tools.tx, shipment.id)
     const line = lines.find((entry) => entry.id === lineId)
@@ -295,7 +296,7 @@ export async function placeLine(caller: CommandCaller, shipmentId: string, lineI
         break
       case 'split': {
         // owr-ov-d (BLOCKS D22): garments beyond their releases split with the shipment's own passed reason.
-        await passStoredUnreleased(tools, shipment.id, line.workOrderSizeId)
+        await passStoredUnreleased(tools, shipment.id, line.workOrderSizeId, floorReason)
         // The source shrinks first: the trigger counts the cell's other lines with the new one.
         await tools.tx.shipmentLine.update({ where: { id: line.id }, data: { quantity: placement.keeps, version: { increment: 1 } }, select: { id: true } })
         const splitId = newId()
@@ -322,7 +323,7 @@ export async function placeLine(caller: CommandCaller, shipmentId: string, lineI
       case 'merge': {
         const into = lines.find((entry) => entry.id === placement.intoLineId)!
         // owr-ov-d (BLOCKS D22): the target grows: garments beyond their releases join with the shipment's own passed reason.
-        await passStoredUnreleased(tools, shipment.id, line.workOrderSizeId)
+        await passStoredUnreleased(tools, shipment.id, line.workOrderSizeId, floorReason)
         // Serials leave the source first, the source shrinks or goes, then the target grows and takes the serials.
         if (placement.movesSerials) {
           for (const serial of line.serials) await tools.tx.garmentSerial.update({ where: { id: serial.id }, data: { shipmentLineId: null, version: { increment: 1 } }, select: { id: true } })

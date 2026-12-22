@@ -26,15 +26,20 @@ describe('owr-ov-dundo (BLOCKS D44): "Undo shipped…"', () => {
 
 describe('owr-ov-dundo (BLOCKS D47): "Undo delivered / returned…"', () => {
   it('a delivery or a return not received back: a warning passed with a reason', () => {
-    expect(deliveryUndoStops({ number: 'SH-1', status: 'DELIVERED', returnReceived: false })).toEqual([])
-    expect(deliveryUndoStops({ number: 'SH-1', status: 'RETURNED', returnReceived: false })).toEqual([])
+    expect(deliveryUndoStops({ number: 'SH-1', status: 'DELIVERED', returnReceived: false, ddtMissing: false })).toEqual([])
+    expect(deliveryUndoStops({ number: 'SH-1', status: 'RETURNED', returnReceived: false, ddtMissing: false })).toEqual([])
     expect(deliveryUndoCheck('SH-1', 'DELIVERED')).toEqual({ code: DELIVERY_UNDO, words: 'Take shipment SH-1 back to shipped: it is no longer delivered, and its proof of delivery is cleared.', overridable: true })
     expect(deliveryUndoCheck('SH-1', 'RETURNED').words).toBe('Take shipment SH-1 back to shipped: it is no longer returned.')
   })
 
+  it('stops: the DDT a shipment on its way needs is missing', () => {
+    expect(deliveryUndoStops({ number: 'SH-1', status: 'DELIVERED', returnReceived: false, ddtMissing: true })).toEqual(['Shipment SH-1 has no valid DDT, and none is issued once the transport is over: its delivery is not undone.'])
+    expect(deliveryUndoStops({ number: 'SH-1', status: 'RETURNED', returnReceived: false, ddtMissing: true })[0]).toMatch(/its return is not undone\.$/)
+  })
+
   it('stops: not delivered or returned; a return already received back into stock', () => {
-    expect(deliveryUndoStops({ number: 'SH-1', status: 'SHIPPED', returnReceived: false })).toEqual(['Shipment SH-1 is shipped: only a delivery or a return is undone.'])
-    expect(deliveryUndoStops({ number: 'SH-1', status: 'RETURNED', returnReceived: true })).toEqual(['The garments of shipment SH-1 came back into stock: its return is not undone.'])
+    expect(deliveryUndoStops({ number: 'SH-1', status: 'SHIPPED', returnReceived: false, ddtMissing: false })).toEqual(['Shipment SH-1 is shipped: only a delivery or a return is undone.'])
+    expect(deliveryUndoStops({ number: 'SH-1', status: 'RETURNED', returnReceived: true, ddtMissing: false })).toEqual(['The garments of shipment SH-1 came back into stock: its return is not undone.'])
   })
 
   it("the office line on the order's thread, in the company's language", () => {
