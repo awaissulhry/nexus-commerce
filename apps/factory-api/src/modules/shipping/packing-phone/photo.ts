@@ -7,9 +7,9 @@ import { command, type CommandCaller } from '../../../core/command'
 import { serverClock } from '../../../core/time'
 import { asFloorFile, sharedWithFloorAt } from '../../../platform/files/floor-view'
 import { completeUpload, requestUpload } from '../../../platform/files/files'
+import { removeContent } from '../../../platform/files/gone'
 import { madePapersOf } from '../../../platform/files/made'
 import { processFiles } from '../../../platform/files/service'
-import { smallKeyOf } from '../../../platform/files/thumbs/small'
 import { siteUploader } from '../../production/floornotes/notes'
 import type { Reader } from '../packages/store'
 import { boxPhotos } from './baskets'
@@ -67,7 +67,7 @@ export async function takenPhotos(db: Reader, shipmentIds: readonly string[], si
 const officeUses = (row: { readonly id: string; readonly partyId: string | null; readonly legalHold: boolean; readonly retainUntil: Date | null }, made: ReadonlyMap<string, unknown>, now: Date): boolean =>
   row.partyId !== null || row.legalHold || (row.retainUntil !== null && row.retainUntil > now) || made.has(row.id)
 
-const ROW = { id: true, companyId: true, status: true, availableAt: true, storeAccountId: true, storageKey: true, thumbnailKey: true, legalHold: true, retainUntil: true, partyId: true } as const
+const ROW = { id: true, companyId: true, status: true, availableAt: true, legalHold: true, retainUntil: true, partyId: true } as const
 
 /** The newest photo this person took and can still take back. */
 export async function ownLastPhoto(db: Reader, shipment: { readonly id: string; readonly siteId: string }, personId: string, now: Date): Promise<{ readonly id: string } | null> {
@@ -100,49 +100,16 @@ export interface PhotoRow {
   readonly id: string
   readonly companyId: string | null
   readonly status: string
-  readonly storeAccountId: string
-  readonly storageKey: string
-  readonly thumbnailKey: string | null
-  readonly legalHold: boolean
-  readonly retainUntil: Date | null
 }
 
-/** The rows are DELETED in one command, one line of history each; then their pictures leave the store. What the store did not take away, the hourly job tries again (./photo-term.ts). */
+/** The rows are DELETED in one command, one line of history each; then their pictures and every copy leave the store (platform/files/gone.ts). What the store did not take away, the hourly job tries again (./photo-term.ts). */
 export async function removePhotos(caller: CommandCaller, rows: readonly PhotoRow[], how: { readonly idempotencyKey?: string | undefined; readonly reason: string; readonly takenBackById?: string }): Promise<void> {
-  // The copies are read as the row is deleted: one made a moment ago is known then, and none is made after.
-  const copies = new Map<string, string | null>()
   await command(caller, { name: 'shipping.removeBoxPhotos', idempotencyKey: how.idempotencyKey, input: { files: rows.map((row) => row.id) } }, async ({ tx, audit, now }) => {
     for (const row of rows) {
-      const gone = await tx.storedFile.update({ where: { id: row.id }, data: { status: 'DELETED', deletedAt: now }, select: { thumbnailKey: true } })
-      copies.set(row.id, gone.thumbnailKey)
+      await tx.storedFile.update({ where: { id: row.id }, data: { status: 'DELETED', deletedAt: now }, select: { id: true } })
       audit({ action: 'files.delete', recordType: 'StoredFile', recordId: row.id, companyId: row.companyId, before: { status: row.status }, after: { status: 'DELETED', ...(how.takenBackById ? { takenBackByWorkerId: how.takenBackById } : {}) }, reason: how.reason })
     }
     return null
   })
-  await emptyStoreOf(caller, rows.map((row) => ({ ...row, thumbnailKey: copies.get(row.id) ?? row.thumbnailKey })))
-}
-
-/** The history's word that nothing of a deleted photo is in the store any more. */
-export const LEFT_STORE = 'files.leftStore'
-
-/**
- * Takes everything of these deleted photos out of the store: the original, the copy without its data and that copy's small preview, each of them
- * shows the label. Only when all three are gone the history says so; how many are left.
- */
-export async function emptyStoreOf(caller: CommandCaller, rows: readonly PhotoRow[]): Promise<number> {
-  const files = processFiles()
-  const now = serverClock.now()
-  const gone: PhotoRow[] = []
-  for (const row of rows) {
-    const keys = [row.storageKey, ...(row.thumbnailKey ? [row.thumbnailKey, smallKeyOf(row.thumbnailKey)] : [])]
-    const answers = await Promise.allSettled(keys.map((key) => files.storage.remove(caller, row.storeAccountId, { key, legalHold: row.legalHold, retainUntil: row.retainUntil }, now)))
-    if (answers.every((answer) => answer.status === 'fulfilled')) gone.push(row)
-  }
-  if (gone.length > 0) {
-    await command(caller, { name: 'shipping.boxPhotosLeftStore', input: { files: gone.map((row) => row.id) } }, async ({ audit }) => {
-      for (const row of gone) audit({ action: LEFT_STORE, recordType: 'StoredFile', recordId: row.id, companyId: row.companyId, after: { copies: row.thumbnailKey ? 3 : 1 } })
-      return null
-    })
-  }
-  return rows.length - gone.length
+  await removeContent(processFiles(), caller, rows.map((row) => row.id))
 }
