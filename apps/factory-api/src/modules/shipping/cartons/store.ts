@@ -151,6 +151,35 @@ export async function reopenUnscannedBoxes(tools: Pick<CommandTools, 'tx'>, ship
   return open.map((parcel) => parcel.id)
 }
 
+/**
+ * Inside a command on the DRAFT shipment, after the office moved garments between boxes or changed how many a line has. The scans
+ * follow the lines: one of a box its line has left goes (the garment is scanned again where it lies now), and no line keeps more
+ * scans than garments. Then each touched box with a number: still wholly scanned, it stays closed and its label is due again; empty
+ * or with a garment not scanned, it is open again. Answers the boxes changed.
+ */
+export async function settleBoxes(tools: Pick<CommandTools, 'tx'>, shipmentId: string, touched: readonly (string | null)[]): Promise<{ labelsDue: string[]; reopened: string[] }> {
+  const { tx } = tools
+  const before = await readBench(tx, shipmentId)
+  for (const line of before.lines) {
+    for (const content of before.contents.filter((entry) => entry.shipmentLineId === line.id)) {
+      if (content.parcelId !== line.parcelId) await tx.parcelLine.delete({ where: { id: content.id }, select: { id: true } })
+      else if (content.quantity > line.quantity) await tx.parcelLine.update({ where: { id: content.id }, data: { quantity: line.quantity, version: { increment: 1 } }, select: { id: true } })
+    }
+    for (const serial of line.serials.filter((entry) => entry.parcelId !== null && entry.parcelId !== line.parcelId)) {
+      await tx.garmentSerial.update({ where: { id: serial.id }, data: { parcelId: null, packedAt: null, packedById: null, version: { increment: 1 } }, select: { id: true } })
+    }
+  }
+  const bench = await readBench(tx, shipmentId)
+  const changed = { labelsDue: [] as string[], reopened: [] as string[] }
+  for (const parcel of bench.parcels.filter((entry) => entry.cartonNumber !== null && touched.includes(entry.id))) {
+    const lines = bench.lines.filter((line) => line.parcelId === parcel.id)
+    const whole = lines.length > 0 && lines.every((line) => scannedOf(bench, line.id) === line.quantity)
+    await tx.parcel.update({ where: { id: parcel.id }, data: { ...(whole ? {} : { cartonNumber: null, cartonCount: null }), marksPrintedAt: null, version: { increment: 1 } }, select: { id: true } })
+    changed[whole ? 'labelsDue' : 'reopened'].push(parcel.id)
+  }
+  return changed
+}
+
 /** The hold in force on the shipment (the oldest), its reason only (the floor never reads the words). */
 export async function holdInForce(db: CommandTx, shipmentId: string): Promise<{ reason: string; placedAt: Date } | null> {
   return db.shipmentHold.findFirst({ where: { shipmentId, releasedAt: null }, select: { reason: true, placedAt: true }, orderBy: [{ placedAt: 'asc' }, { id: 'asc' }] })

@@ -42,6 +42,8 @@ import { testRedis, type TestRedis } from '../../../platform/outbox/testing'
  *   hold        a shipment on hold takes nothing into its cartons (its reason in words), then packs once released
  *   serial      SH-0002 (W1's serial route leaves the serial out of its carton): W1's pack is a 409 in words, never a 500;
  *               the serial's scan puts it into its carton with when and who, and the shipment packs
+ *   changed     (fix wave 2) garments moved between boxes, a line's quantity, a box's weight or size after its label was printed: the
+ *               label is due again or the box open again, and no scan stays on a box without its garment
  *   offline     a queued scan applied through floor-sync: a wrong one refused with its code, the tablet told it is final
  */
 
@@ -641,5 +643,127 @@ describe('a scan kept on the tablet while offline (floor-sync shipping.carton.sc
     ])
     const bench = await ok('packer', 'GET', `/shipping/packing/${shipment.id}/cartons`)
     expect(bench.grid[0].sizes).toEqual([expect.objectContaining({ size: '54', ordered: 1, packed: 1 })])
+  })
+})
+
+describe('a change in the office after a label was printed (box labels, fix wave 2): the label is due again, no scan stays on a box without its garment', () => {
+  const url = () => `/shipping/packing/${ids.moved}`
+  const print = () => ok('warehouse', 'POST', `${url()}/cartons/marks/print`, { printerId: ids.printer }, 201)
+  const due = async () => (await ok('warehouse', 'GET', `/shipping/shipments/${ids.moved}/mark-values`)).due.map((box: Json) => box.number)
+  const lineIn = async (size: string, parcelId: string | null) =>
+    (await admin<{ id: string; quantity: number }>(`SELECT id, quantity FROM "ShipmentLine" WHERE "shipmentId" = $1 AND size = $2 AND "parcelId" IS NOT DISTINCT FROM $3::uuid`, [ids.moved, size, parcelId]))[0]!
+  const place = (lineId: string, body: Json) => ok('warehouse', 'PUT', `${url()}/lines/${lineId}/parcel`, body)
+  const boxes = async () => (await ok('packer', 'GET', `${url()}/cartons`)).cartons.map((box: Json) => ({ closed: box.closed, garments: box.garments, current: box.marksCurrent }))
+  /** Scans whose box is not the box of their line, or more than the line holds. */
+  const strayScans = () => admin(`SELECT c.id FROM "ParcelLine" c JOIN "ShipmentLine" l ON l.id = c."shipmentLineId" WHERE c."shipmentId" = $1 AND (c."parcelId" IS DISTINCT FROM l."parcelId" OR c.quantity > l.quantity)`, [ids.moved])
+  const scan = (size: string, body: Json = {}) => skuOf('SEED-JKT-02', 'BLK', size).then(({ sku }) => ok('packer', 'POST', `${url()}/scan`, { code: sku, ...body }))
+  const close = (parcelId: string) => ok('packer', 'POST', `${url()}/cartons/${parcelId}/close`, { packagingTypeId: ids.testCarton, grossWeightKg: '5', printerId: ids.printer })
+
+  beforeAll(async () => {
+    // The first shipment's garments are free again (past the guards).
+    await admin('SET session_replication_role = replica')
+    try {
+      await admin(`UPDATE "Shipment" SET status = 'CANCELLED' WHERE id = $1`, [ids.shipment])
+    } finally {
+      await admin('SET session_replication_role = DEFAULT')
+    }
+    const { shipment } = await ok('warehouse', 'POST', '/shipping/shipments', { salesOrderId: shippingA.quality.production.salesOrderId, lines: [{ workOrderSizeId: cell('BLK-52'), quantity: 2 }, { workOrderSizeId: cell('BLK-54'), quantity: 1 }] }, 201)
+    ids.moved = shipment.id
+    ids.boxA = (await scan('52')).scan.parcelId
+    await scan('52')
+    await close(ids.boxA!)
+    ids.boxB = (await scan('54')).scan.parcelId
+    await close(ids.boxB!)
+    await print()
+  })
+
+  it('starts with two closed boxes, their labels printed', async () => {
+    expect(await boxes()).toEqual([{ closed: true, garments: 2, current: true }, { closed: true, garments: 1, current: true }])
+    expect(await due()).toEqual([])
+  })
+
+  it('weight or size changed: its label is due, the other box keeps its own; the same values again change nothing', async () => {
+    const change = (body: Json) => ok('warehouse', 'PATCH', `${url()}/parcels/${ids.boxA}`, body)
+    await change({ grossWeightKg: '5.0' })
+    expect(await due()).toEqual([])
+    await change({ grossWeightKg: '5.5' })
+    expect(await due()).toEqual([1])
+    await print()
+    await change({ lengthCm: '50', widthCm: '40', heightCm: '30' })
+    expect(await due()).toEqual([1])
+    await print()
+    await change({ grossWeightKg: '5.5000', lengthCm: '50.0', widthCm: '40', heightCm: '30' })
+    expect(await due()).toEqual([])
+    expect(await boxes()).toEqual([{ closed: true, garments: 2, current: true }, { closed: true, garments: 1, current: true }])
+  })
+
+  it('one of two garments moved: the old box keeps its one scan and its label is due; the new box is open until the garment is scanned', async () => {
+    await place((await lineIn('52', ids.boxA!)).id, { parcelId: ids.boxB, quantity: 1 })
+    expect(await strayScans()).toEqual([])
+    expect(await boxes()).toEqual([{ closed: true, garments: 1, current: false }, { closed: false, garments: 1, current: false }])
+    expect(await due()).toEqual([1])
+    await scan('52', { parcelId: ids.boxB })
+    await close(ids.boxB!)
+    await print()
+    expect(await boxes()).toEqual([{ closed: true, garments: 1, current: true }, { closed: true, garments: 2, current: true }])
+  })
+
+  it('all of a scanned line moved onto the same garments of another box: it joins them, and the empty box is open again', async () => {
+    await place((await lineIn('52', ids.boxA!)).id, { parcelId: ids.boxB })
+    expect(await strayScans()).toEqual([])
+    expect(await lineIn('52', ids.boxB!)).toMatchObject({ quantity: 2 })
+    expect(await boxes()).toEqual([{ closed: false, garments: 0, current: false }, { closed: false, garments: 2, current: false }])
+    await scan('52', { parcelId: ids.boxB })
+    await close(ids.boxB!)
+  })
+
+  it('a whole line moved to an empty box, and out of every box: its scans go; the shipment still packs, both labels due', async () => {
+    await place((await lineIn('54', ids.boxB!)).id, { parcelId: ids.boxA })
+    expect(await strayScans()).toEqual([])
+    expect(await boxes()).toEqual([{ closed: false, garments: 0, current: false }, { closed: true, garments: 2, current: false }])
+    // The office packs without scanning, in no more clicks than before.
+    await ok('warehouse', 'PATCH', `${url()}/parcels/${ids.boxA}`, { grossWeightKg: '3' })
+    expect((await ok('warehouse', 'POST', `${url()}/pack`, {})).shipment.status).toBe('PACKED')
+    expect(await due()).toEqual([1, 2])
+    await print()
+    // Weighed again once PACKED.
+    await ok('warehouse', 'PATCH', `${url()}/parcels/${ids.boxB}`, { grossWeightKg: '6' })
+    expect(await due()).toEqual([2])
+    await ok('warehouse', 'POST', `${url()}/unpack`, {})
+    await place((await lineIn('52', ids.boxB!)).id, { parcelId: null })
+    expect(await strayScans()).toEqual([])
+    expect((await boxes())[1]).toEqual({ closed: false, garments: 0, current: false })
+    await place((await lineIn('52', null)).id, { parcelId: ids.boxB })
+  })
+
+  it('a quantity changed on a line in a closed box: fewer takes the scans along and the label is due; more opens the box', async () => {
+    await scan('52', { parcelId: ids.boxB })
+    await scan('52', { parcelId: ids.boxB })
+    await close(ids.boxB!)
+    await print()
+    const line = await lineIn('52', ids.boxB!)
+    const quantity = (n: number) => ok('warehouse', 'PATCH', `/shipping/shipments/${ids.moved}/lines/${line.id}`, { quantity: n })
+    await quantity(2)
+    expect((await boxes())[1]).toEqual({ closed: true, garments: 2, current: true })
+    await quantity(1)
+    expect(await strayScans()).toEqual([])
+    expect((await boxes())[1]).toEqual({ closed: true, garments: 1, current: false })
+    await quantity(2)
+    expect((await boxes())[1]).toEqual({ closed: false, garments: 1, current: false })
+  })
+
+  it('a line with its scanned serial moved to another box: the serial stays on the line, but is scanned again in the new box', async () => {
+    const serialUrl = `/shipping/packing/${packingA.shipmentId}`
+    await ok('warehouse', 'POST', `${serialUrl}/unpack`, {})
+    const serialOf = async () => (await admin<{ serial: string; shipmentLineId: string; parcelId: string | null; packedAt: Date | null; packedById: string | null }>(`SELECT g.serial, g."shipmentLineId", g."parcelId", g."packedAt", g."packedById" FROM "GarmentSerial" g JOIN "ShipmentLine" l ON l.id = g."shipmentLineId" WHERE l."shipmentId" = $1`, [packingA.shipmentId]))[0]!
+    const before = await serialOf()
+    expect(before.parcelId).toBe(packingA.parcelId)
+    const { parcelId } = await ok('warehouse', 'POST', `${serialUrl}/parcels`, { grossWeightKg: '2' }, 201)
+    await ok('warehouse', 'PUT', `${serialUrl}/lines/${before.shipmentLineId}/parcel`, { parcelId })
+    expect(await serialOf()).toEqual({ ...before, parcelId: null, packedAt: null, packedById: null })
+    expect(await admin(`SELECT 1 FROM "ParcelLine" WHERE "shipmentId" = $1`, [packingA.shipmentId])).toEqual([])
+    const scanned = await ok('packer', 'POST', `${serialUrl}/scan`, { code: before.serial, parcelId })
+    expect(scanned.scan).toMatchObject({ kind: 'SERIAL', parcelId })
+    expect((await serialOf()).parcelId).toBe(parcelId)
   })
 })
