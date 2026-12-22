@@ -16,7 +16,7 @@ import { addUser, Browser, enrolTotp, startHarness, stepUp, type Harness } from 
 import { systemContext } from '../../outbox/system'
 import { useSecrets } from '../../secrets/service'
 import { notSentTask, notSentTaskIdOf } from '../delivery-status/tasks'
-import { emailSendHandler } from '../outbound'
+import { deliverOutbound, emailSendHandler } from '../outbound'
 import { runMailboxQueue } from './queue'
 await vi.hoisted(async () => (await import('@nexus/factory-db/testing')).seedsAsWritten())
 
@@ -122,6 +122,34 @@ describe('a mail that waited', () => {
     await rows(`UPDATE "PartyContact" SET status = 'ACTIVE' WHERE "tenantId" = $1 AND email = $2`, [key('tenant'), CONTACT])
   })
 
+  it('still goes to a person who got it from nobody: the same words sent to another one, or only to one of the two, are not theirs', async () => {
+    const SECOND = 'second.person@example.com'
+    const send = async (to: string[], body: string) => {
+      const answer = await owner.post(`/threads/SalesOrder/${(await order()).id}/emails`, { to, subject: 'The same paper', body, sendOutside: true })
+      expect(answer.status, JSON.stringify(answer.body)).toBe(201)
+      return answer.body.email.id as string
+    }
+    const held = async (to: string[], body: string) => {
+      const id = await send(to, body)
+      await rows(`UPDATE "EmailOutbound" SET "waitingFor" = 'DAILY_LIMIT', "waitingSince" = now() WHERE id = $1`, [id])
+      return id
+    }
+    // To the first person; meanwhile the office sends the same to the second one only.
+    server.reset()
+    const first = await held([CONTACT], 'The same words for two people.')
+    await work(await send([SECOND], 'The same words for two people.'), TOMORROW)
+    expect(await dayOpens(first)).toMatchObject({ status: 'SENT' })
+    // To both; meanwhile to the first one only: the second one would get nothing.
+    const both = await held([CONTACT, SECOND], 'Again for both.')
+    await work(await send([CONTACT], 'Again for both.'), TOMORROW)
+    expect(await dayOpens(both)).toMatchObject({ status: 'SENT' })
+    // To both; meanwhile to each of them, in two mails: now it would arrive twice.
+    const twice = await held([CONTACT, SECOND], 'Once more for both.')
+    await work(await send([CONTACT], 'Once more for both.'), TOMORROW)
+    await work(await send([SECOND], 'Once more for both.'), TOMORROW)
+    expect(await dayOpens(twice)).toMatchObject({ status: 'FAILED', failureCode: 'SENT_ANEW' })
+  })
+
   it('does not go to a colleague in copy who left the factory', async () => {
     const left = newId()
     await rows(`INSERT INTO "User" (id, "tenantId", email, "displayName", status) VALUES ($1, $2, 'cleo.colleague@example.com', 'Cleo Colleague', 'ACTIVE')`, [left, key('tenant')])
@@ -196,6 +224,26 @@ describe('a mail that did not go', () => {
     expect((await owner.post(`/email/delivery/${id}/again`, {})).status).toBe(200)
     await work(id, TOMORROW)
     expect([await run(id), (await task(id))!.status]).toEqual(['DONE', 'DONE'])
+    // A mail with a link that did not go (nobody at the screen): a few words written by hand are not it, one more with a link is.
+    const withLink = async (words: string, refuse: boolean) => {
+      server.reset(refuse ? { refuse: { [CONTACT]: '550 5.1.1 The account does not exist.' } } : {})
+      const answer = await owner.post(`/threads/SalesOrder/${(await order()).id}/emails`, { to: [CONTACT], subject: 'Your papers', body: words })
+      const mailId = answer.body.email.id as string
+      await deliverOutbound(h.email, system, mailId, { retry: false, clock: refuse ? { now: () => new Date(Date.now() + 11_000) } : TOMORROW, build: async () => 'Subject: made up\r\n\r\nA link.' })
+      // As its module writes it: made in memory, never the worker's.
+      await rows(`SET session_replication_role = replica`)
+      await rows(`DELETE FROM "OutboxEvent" WHERE type = 'email.queued' AND subject = $1`, [mailId])
+      await rows(`SET session_replication_role = DEFAULT`)
+      return mailId
+    }
+    const lost = await withLink('With a link kept nowhere.', true)
+    expect(await run(lost)).toBeNull() // read on the screen
+    expect(await notSentTask(system, key('tenant'), lost, { absent: true })).toBe('MADE')
+    server.reset()
+    const note = await send('It follows, sorry.')
+    expect([(await mailOf(note)).status, await run(lost), (await task(lost))!.status]).toEqual(['SENT', null, 'OPEN'])
+    expect(await mailOf(await withLink('With a new link.', false))).toMatchObject({ status: 'SENT', failureCode: null })
+    expect([await run(lost), (await task(lost))!.status]).toEqual(['DONE', 'DONE'])
     // A person disconnected the mailbox and read how many did not go: no task for each.
     const other = await send('And this one waits.')
     await rows(`SET session_replication_role = replica`)

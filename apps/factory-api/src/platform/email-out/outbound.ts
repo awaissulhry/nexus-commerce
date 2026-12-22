@@ -839,7 +839,7 @@ async function noteSent(run: <Result>(spec: CommandSpec, work: (tools: CommandTo
   return 'sent'
 }
 
-const KEEPS_PLACE_WORDS = 'This kind of photo keeps where it was taken, so it does not go by mail. Send it as a JPEG.'
+const KEEPS_PLACE_WORDS = 'This kind of photo or film keeps where it was taken, so it does not go by mail. Send a photo as a JPEG.'
 /** A photo that cannot be cleaned of the place it was taken at: its mail does not go. */
 class PhotoKeepsPlace extends Error {
   override name = 'PhotoKeepsPlace'
@@ -890,6 +890,9 @@ async function attachmentsOf(runtime: EmailRuntime, caller: CommandCaller, threa
       if (!(await caller.withClient((client) => pricedMayGo(client, file, sender)))) throw new Error(`attachment ${file.id} shows prices and its sender no longer sees prices`)
     }
   }
+  // A photo that cannot be cleaned, or a film (one attached before this rule, or whose mail waited).
+  const keeps = files.find((file) => !mayGoByMail(file.contentType))
+  if (keeps) throw new PhotoKeepsPlace(`attachment ${keeps.id} is a photo or a film that cannot be cleaned of its place`)
   const total = files.reduce((sum, file) => sum + file.sizeBytes, 0)
   if (total > MAX_ATTACHMENT_BYTES) throw new Error(`the attachments hold ${total} bytes; a mail carries at most ${MAX_ATTACHMENT_BYTES}`)
   const { papers, customerSeq } = await caller.withClient(async (client) => ({

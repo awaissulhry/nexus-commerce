@@ -32,7 +32,7 @@ import { resolveRecord } from '../../threads/records'
  */
 
 export const BOUNCE_TASK_HANDLER = 'email.bounceTask'
-const statusChanged = emailEvents[1]
+const [queued, statusChanged] = emailEvents
 const [taskCreated, taskAssigned] = taskEvents
 const taskCompleted = taskEvents.find((event) => event.type === 'task.completed')!
 const taskChanged = taskEvents.find((event) => event.type === 'task.changed')!
@@ -107,11 +107,17 @@ const TOLD: ReadonlySet<string> = new Set(['DISCONNECTED', 'SENT_ANEW'])
 /** A mail that failed within this time after the press, and carried a link: its sender read it on the screen. */
 const TOLD_AT_ONCE_MS = 60_000
 
-/** Somebody sent the same later: the same words or paper again, or (a mail with a link, whose words are always new) one more on this record to this person that went. */
+/**
+ * Somebody sent the same later: the same words or paper again; or, for a mail with a link (its words are always new), one more WITH A LINK on this
+ * record to every person of it, and it went. A few words written by hand ("it follows") are not the purchase order.
+ */
 async function wentAnew(client: FactoryClient | CommandTx, mail: WrittenMail & { readonly textKept: boolean }): Promise<boolean> {
   if (mail.textKept) return sentAnew(client, mail)
-  const later = await client.emailOutbound.findFirst({ where: { recordType: mail.recordType, recordId: mail.recordId, id: { not: mail.id }, queuedAt: { gt: mail.queuedAt }, status: { in: ['SENT', 'DELIVERED'] }, to: { hasSome: [...mail.to] } }, select: { id: true } })
-  return later !== null
+  const later = await client.emailOutbound.findMany({ where: { recordType: mail.recordType, recordId: mail.recordId, id: { not: mail.id }, queuedAt: { gt: mail.queuedAt }, status: { in: ['SENT', 'DELIVERED'] }, to: { hasSome: [...mail.to] } }, orderBy: { queuedAt: 'desc' }, take: 20, select: { id: true, to: true } })
+  // The worker makes a mail from its kept text by this event; one with a link was made in memory and never had it.
+  const kept = new Set((await client.outboxEvent.findMany({ where: { type: queued.type, subject: { in: later.map((row) => row.id) } }, select: { subject: true } })).map((event) => event.subject))
+  const reached = new Set(later.filter((row) => !kept.has(row.id)).flatMap((row) => row.to))
+  return mail.to.every((address) => reached.has(address))
 }
 
 /**

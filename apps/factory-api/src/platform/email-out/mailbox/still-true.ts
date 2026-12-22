@@ -19,7 +19,7 @@ import { addressOwnership } from '../mis-send/check'
  *   OTHER_CUSTOMER   the address belongs to somebody else's contact now, and nobody allowed exactly that when it was written
  *   NOT_DUE          a payment reminder: paid, partly paid or called off meanwhile
  *   OLD_PAPER        a newer version of the attached paper was made after the mail was written, or the order it confirms was changed
- *   SENT_ANEW        somebody sent the same again (the same paper, or the same words to the same person): this one would arrive twice
+ *   SENT_ANEW        somebody sent the same again (the same paper or the same words) to every person of this mail: it would arrive twice
  *   RECORD_OVER      the order or the purchase order was cancelled after the mail was written
  *
  * Reads only. The answer is a code; the mail then did not go and says it, and a person writes a new one.
@@ -162,22 +162,27 @@ const filesOf = async (db: Db, messageId: string | null): Promise<{ readonly fil
   return { files: message?.attachmentFileIds ?? [], words: message?.bodyText ?? null }
 }
 
-/** Went, or waits to go, a later mail of this record with the same paper, or with the same words to one of the same people? */
+/**
+ * Did somebody send the same again: does EVERY person of this mail stand in later mails of this record (gone, or waiting to go) with the same
+ * paper or the same words? One who stands in none of them would get nothing at all, so then this mail still goes.
+ */
 export async function sentAnew(db: Db, mail: WrittenMail): Promise<boolean> {
   if (!mail.recordType || !mail.recordId) return false
   const later = await db.emailOutbound.findMany({
     where: { recordType: mail.recordType, recordId: mail.recordId, id: { not: mail.id }, queuedAt: { gt: mail.queuedAt }, status: { in: ['QUEUED', 'SENDING', 'SENT', 'DELIVERED'] }, messageId: { not: null } },
     orderBy: { queuedAt: 'desc' },
     take: 50,
-    select: { messageId: true, to: true },
+    select: { messageId: true, to: true, cc: true, bcc: true },
   })
   if (later.length === 0) return false
   const { files, words } = await filesOf(db, mail.messageId)
   const papers = new Set(files.length === 0 ? [] : (await db.generatedDocument.findMany({ where: { fileId: { in: [...files] } }, select: { fileId: true } })).map((paper) => paper.fileId))
+  const missing = new Set([...mail.to, ...mail.cc, ...mail.bcc].map(normalizeAddress))
   for (const other of later) {
     const theirs = await filesOf(db, other.messageId)
-    if (theirs.files.some((file) => papers.has(file))) return true
-    if (words !== null && theirs.words === words && other.to.some((address) => mail.to.includes(address))) return true
+    if (!theirs.files.some((file) => papers.has(file)) && (words === null || theirs.words !== words)) continue
+    for (const address of [...other.to, ...other.cc, ...other.bcc]) missing.delete(normalizeAddress(address))
+    if (missing.size === 0) return true
   }
   return false
 }

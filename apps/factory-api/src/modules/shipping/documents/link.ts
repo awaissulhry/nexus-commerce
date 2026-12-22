@@ -189,7 +189,7 @@ export async function sendDocumentLinks(request: SendRequest): Promise<SendResul
         if (stateProblem) throw new InvalidStateError(stateProblem)
         const actorId = context.audience === 'office' ? context.actorId : SYSTEM_ACTOR_ID
         const existing = await tx.oneOffLink.findMany({
-          where: { recordType: 'Shipment', recordId: current.id, purpose: 'DOCUMENT_VIEW', email: { in: addresses } },
+          where: { recordType: 'Shipment', recordId: current.id, purpose: 'DOCUMENT_VIEW', OR: [{ email: { in: addresses } }, { email: null }] },
           select: { id: true, email: true, createdAt: true, revokedAt: true, expiresAt: true, uses: true, maxUses: true },
         })
         const skippedNow: typeof skipped = []
@@ -202,11 +202,13 @@ export async function sendDocumentLinks(request: SendRequest): Promise<SendResul
         }
         if (sending.length === 0) throw new NothingToSend(skippedNow)
 
-        // The office's new link replaces the address's older live one: one live link per address and shipment.
-        if (request.reason === 'OFFICE') {
-          for (const link of existing.filter((entry) => sending.includes(entry.email!) && linkState(entry, now) === 'LIVE')) {
+        // The office's new link replaces the address's older live one: one live link per address and shipment. One given by hand while nobody had an
+        // address (it names none) ends too: from now on the papers go by mail.
+        const ends = (email: string | null) => email === null || (request.reason === 'OFFICE' && sending.includes(email))
+        if (sending.length > 0) {
+          for (const link of existing.filter((entry) => ends(entry.email) && linkState(entry, now) === 'LIVE')) {
             await tx.oneOffLink.updateMany({ where: { id: link.id, revokedAt: null }, data: { revokedAt: now, revokedById: actorId } })
-            tools.audit({ action: 'links.revoke', recordType: 'OneOffLink', recordId: link.id, companyId: current.companyId, after: { revokedAt: toUtcIso(now) }, reason: 'Replaced by a new link to the same address.' })
+            tools.audit({ action: 'links.revoke', recordType: 'OneOffLink', recordId: link.id, companyId: current.companyId, after: { revokedAt: toUtcIso(now) }, reason: link.email === null ? 'Given by hand while nobody had an address; the papers go by mail now.' : 'Replaced by a new link to the same address.' })
           }
         }
 

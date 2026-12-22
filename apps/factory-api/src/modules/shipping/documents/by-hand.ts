@@ -4,7 +4,8 @@ import { InvalidStateError } from '@nexus/factory-domain/core/errors'
 import { eventFor } from '@nexus/factory-domain/events/define'
 import { linkState } from '@nexus/factory-domain/links/purposes'
 import { linkTokenHash, mintLinkToken } from '@nexus/factory-domain/links/token'
-import { byHandTaskWords, LINK_EXPIRY_DAYS, LINK_MAX_USES } from '@nexus/factory-domain/shipping/documents/documents'
+import { byHandTaskWords, LINK_EXPIRY_DAYS, LINK_MAX_USES, type ByHandAlso } from '@nexus/factory-domain/shipping/documents/documents'
+import { hasTestLabel } from '@nexus/factory-domain/shipping/exceptions/rules'
 import { events as taskEvents } from '@nexus/factory-domain/tasks/events'
 import type { CommandCaller, CommandTools } from '../../../core/command'
 import type { OfficeContext } from '../../../core/context'
@@ -25,7 +26,8 @@ import { contactsOf, documentsCommand, lockShipmentDocuments } from './read'
  *   by hand   the office makes the link and gives it itself (WhatsApp, a printed page): answered ONCE, kept nowhere (only its hash); the
  *             older link of the same address ends. POST …/documents/link does it by itself when no mail can go.
  *   told      goods that left: the worker makes one task for who marked them handed over (`tellByHand`), since nobody looks at a job that
- *             cannot send. Making the link closes it.
+ *             cannot send. It names the tracking link and the shipping notice too when they would have gone by themselves (tracking-link/ and
+ *             notices/ then send nothing): both are sent from the shipment. Making the link closes it.
  */
 
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -63,11 +65,13 @@ export async function makeLinksByHand(input: { readonly email: Pick<EmailRuntime
       const existing = await tx.oneOffLink.findMany({ where: { recordType: 'Shipment', recordId: current.id, purpose: 'DOCUMENT_VIEW' }, select: { id: true, email: true, revokedAt: true, expiresAt: true, uses: true, maxUses: true } })
       const expiresAt = new Date(now.getTime() + (input.expiresInDays ?? LINK_EXPIRY_DAYS) * DAY_MS)
       const links: SentLink[] = []
+      // Of the same address, and the one made while nobody had an address.
+      const ending = existing.filter((entry) => (entry.email === null || minted.some((made) => made.email === entry.email)) && linkState(entry, now) === 'LIVE')
+      for (const link of ending) {
+        await tx.oneOffLink.updateMany({ where: { id: link.id, revokedAt: null }, data: { revokedAt: now, revokedById: context.actorId } })
+        tools.audit({ action: 'links.revoke', recordType: 'OneOffLink', recordId: link.id, companyId: current.companyId, after: { revokedAt: toUtcIso(now) }, reason: 'Replaced by a new link given by hand.' })
+      }
       for (const { email, linkId, token } of minted) {
-        for (const link of existing.filter((entry) => entry.email === email && linkState(entry, now) === 'LIVE')) {
-          await tx.oneOffLink.updateMany({ where: { id: link.id, revokedAt: null }, data: { revokedAt: now, revokedById: context.actorId } })
-          tools.audit({ action: 'links.revoke', recordType: 'OneOffLink', recordId: link.id, companyId: current.companyId, after: { revokedAt: toUtcIso(now) }, reason: 'Replaced by a new link given by hand.' })
-        }
         await tx.oneOffLink.createMany({
           data: [{ id: linkId, companyId: current.companyId, partyId: current.partyId, purpose: 'DOCUMENT_VIEW', recordType: 'Shipment', recordId: current.id, tokenHash: linkTokenHash(token), email, note: 'Given by hand.', expiresAt, maxUses: LINK_MAX_USES, createdAt: now, updatedAt: now, createdById: context.actorId }],
         })
@@ -80,6 +84,14 @@ export async function makeLinksByHand(input: { readonly email: Pick<EmailRuntime
   )
   // The link itself is in no row, receipt or log: only this answer has it, and a repeat of the same press has it no more.
   return result.links.map((link) => ({ ...link, url: replayed ? null : linkUrl(input.email, minted.find((entry) => entry.linkId === link.linkId)!.token) }))
+}
+
+/** What else goes by itself when goods leave, and did not: the tracking link (never one of a TEST label), and the notice where the site sends it. */
+async function alsoNotSent(tx: CommandTools['tx'], shipment: ShipmentHeader): Promise<ByHandAlso[]> {
+  const parcels = await tx.parcel.findMany({ where: { shipmentId: shipment.id }, select: { carrierParcelId: true, trackingNumber: true } })
+  if (hasTestLabel(parcels)) return []
+  const settings = await tx.shippingSettings.findUnique({ where: { id: shipment.siteId }, select: { customerNoticeOn: true } })
+  return ['TRACKING', ...(settings?.customerNoticeOn ? (['NOTICE'] as const) : [])]
 }
 
 /** One task for a shipment, whatever asks for it. */
@@ -101,14 +113,15 @@ export async function tellByHand(caller: CommandCaller, tenantId: string, shipme
     const by = await tx.auditLog.findFirst({ where: { recordType: 'Shipment', recordId: shipment.id, audience: 'OFFICE', after: { path: ['status'], equals: 'SHIPPED' } }, orderBy: [{ at: 'desc' }, { id: 'desc' }], select: { actorId: true } })
     const assigneeId = by && (await mayBeAssigned(tx, tenantId, by.actorId, scope, true, now, 'Shipment')) ? by.actorId : null
     const locale = assigneeId ? (await tx.user.findUnique({ where: { id: assigneeId }, select: { locale: true } }))?.locale : null
-    const words = byHandTaskWords(locale, { number: shipment.number, why })
+    const also = await alsoNotSent(tx, shipment)
+    const words = byHandTaskWords(locale, { number: shipment.number, why, also })
     const where = { companyId: scope.companyId ?? null, siteId: scope.siteId ?? null }
     const taskId = newId()
     await tx.task.create({
       data: { id: taskId, ...where, partyId: scope.partyId ?? null, title: words.title, description: words.description, recordType: 'Shipment', recordId: shipment.id, recordLabel: shipment.number, assigneeId, assignedById: assigneeId, assignedAt: assigneeId ? now : null, dueDate: new Date(`${businessDate(now)}T00:00:00.000Z`), checklist: [], createdAt: now, updatedAt: now, createdById: null },
       select: { id: true },
     })
-    tools.audit({ action: SOURCE_NOTE, recordType: 'Shipment', recordId: shipment.id, ...where, after: { taskId, why, assigneeId } })
+    tools.audit({ action: SOURCE_NOTE, recordType: 'Shipment', recordId: shipment.id, ...where, after: { taskId, why, assigneeId, notSent: ['DOCUMENTS', ...also] } })
     const about = { taskId, recordType: 'Shipment', recordId: shipment.id }
     tools.emit(eventFor(taskCreated, { subject: taskId, ...where, payload: { ...about, assigneeId } }))
     if (assigneeId) {

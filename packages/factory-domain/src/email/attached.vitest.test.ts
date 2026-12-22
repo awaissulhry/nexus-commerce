@@ -12,7 +12,8 @@ describe('a file that leaves with a mail', () => {
     // A supplier's order, or a record without a number of the customer's own: no number of ours is said.
     for (const about of [{ recordType: 'PurchaseOrder', customerSeq: null }, { recordType: 'Quote', customerSeq: null }]) expect(namesInMail(files.slice(0, 1), 'en', about)).toEqual(['Photo 1.jpg'])
   })
-  it('does not go when it is a photo that cannot be cleaned of its place', () => {
+  it('does not go when it is a film, or a photo that cannot be cleaned of its place', () => {
+    expect([mayGoByMail('video/mp4'), mayGoByMail('video/quicktime')]).toEqual([false, false])
     expect([mayGoByMail('image/jpeg'), mayGoByMail('image/png'), mayGoByMail('application/pdf'), mayGoByMail('image/heic'), mayGoByMail('image/tiff'), mayGoByMail('image/gif')]).toEqual([true, true, true, false, false, false])
   })
 })

@@ -88,7 +88,8 @@ describe('the mails of a day', () => {
   it('keeps the last mails of the day for invitations and sign-in links; notices stop first', () => {
     expect(mailTurnOf({ templateKey: 'auth.invitation', onThread: false, canWait: false })).toBe('FIRST')
     for (const templateKey of ['auth.portal_sign_in', 'auth.password_reset', 'links.files_renewed']) expect(mailTurnOf({ templateKey, onThread: false, canWait: false }), templateKey).toBe('PUBLIC')
-    expect(mailTurnOf({ templateKey: 'shipping.tracking_link', onThread: false, canWait: false })).toBe('FIRST')
+    // Only an invitation or a sign-in may use the whole day; what the app sends by itself with a link never takes the codes' number.
+    for (const templateKey of ['shipping.tracking_link', 'shipping.customer_notice', 'request.received', 'sales.claim_link', 'purchasing.questionnaire_link']) expect(mailTurnOf({ templateKey, onThread: false, canWait: false }), templateKey).toBe('LINKS')
     expect(mailTurnOf({ templateKey: 'thread.message', onThread: true, canWait: true })).toBe('NORMAL')
     expect(mailTurnOf({ templateKey: 'thread.message', onThread: true, canWait: false })).toBe('LINKS') // a quote, a purchase order: its link is kept nowhere
     expect(mailTurnOf({ templateKey: 'notifications.digest', onThread: false, canWait: false })).toBe('LAST')
@@ -111,6 +112,9 @@ describe('the mails of a day', () => {
     const after = (own: number, turn: 'NORMAL' | 'LINKS' | 'LAST') => fitsToday({ used: own + 30, usedPublic: 30, dailyLimit: 100, recipients: 1, turn })
     expect([after(49, 'NORMAL'), after(50, 'NORMAL'), after(50, 'LINKS'), after(69, 'LINKS'), after(70, 'LINKS'), after(39, 'LAST'), after(40, 'LAST')]).toEqual([true, false, true, true, false, true, false])
     expect(fitsToday({ used: 70, usedPublic: 0, dailyLimit: 100, recipients: 1, turn: 'LINKS' })).toBe(false) // thirty are the codes', asked for or not
+    // One mail to very many people takes what is left before the codes' number, never that number.
+    const big = (used: number) => fitsToday({ used, usedPublic: 0, dailyLimit: 100, recipients: 51, turn: 'NORMAL' })
+    expect([big(0), big(19), big(20), big(49)]).toEqual([true, true, false, false])
     const many = (used: number, recipients = 45) => fitsToday({ used, usedPublic: 0, dailyLimit: 50, recipients, turn: 'NORMAL' })
     expect([many(0), many(5), many(6), many(0, 51)]).toEqual([true, true, false, false])
   })

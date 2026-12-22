@@ -37,6 +37,7 @@ import { systemContext } from '../../../platform/outbox/system'
 import { testRedis, type TestRedis } from '../../../platform/outbox/testing'
 import { createSecretsService } from '../../../platform/secrets/envelope'
 import { localKeyProvider } from '../../../platform/secrets/local'
+import { SLOW_TEST_TIMEOUT_MS } from '../../../testing/timeouts'
 import { shipDocumentsHandler } from './handler'
 import { shipmentDocumentBlockers, useShipmentDocumentsClock } from './read'
 
@@ -482,7 +483,8 @@ describe('the party opens its link (SCR-101)', () => {
     expect(documents.documents.at(-1)).toMatchObject({ kind: 'PACKING_LIST', state: 'ON_FILE', byLink: false })
   })
 
-  it('another party\'s link sees nothing of it, even one made at the database level for this very shipment', async () => {
+  // It lists the files of the tenant through row-level security (5 s on a full machine).
+  it('another party\'s link sees nothing of it, even one made at the database level for this very shipment', { timeout: SLOW_TEST_TIMEOUT_MS }, async () => {
     const linkId = newId()
     const forged = mintLinkToken({ tenantId: A.tenant, partyId: A.P2, linkId })
     await admin(
@@ -625,7 +627,7 @@ describe('no mail can carry the link', () => {
     const mails = ses.mails.length
     await shipped(sh2())
     await shipped(sh2())
-    expect(await tasks()).toEqual([expect.objectContaining({ status: 'OPEN', who: 'Walter Warehouse', title: expect.stringMatching(/^Give the customer the link to the papers: SEED-SH-/), description: expect.stringContaining('WhatsApp') })])
+    expect(await tasks()).toEqual([expect.objectContaining({ status: 'OPEN', who: 'Walter Warehouse', title: expect.stringMatching(/^Give the customer the link to the papers: SEED-SH-/), description: expect.stringMatching(/WhatsApp\. The tracking link did not go either: send it from the same shipment/) })])
     expect(ses.mails.length).toBe(mails)
   })
 
@@ -653,7 +655,13 @@ describe('no mail can carry the link', () => {
     const [link] = (await ok('warehouse', 'POST', `${documentsUrl(sh2())}/link`, {}, 201)).links
     expect(link).toMatchObject({ email: null, delivery: 'BY_HAND', url: expect.stringContaining('#token=') })
     expect((await call('viewer', 'POST', `${documentsUrl(sh2())}/link`, {})).statusCode).toBe(403)
+    const token = decodeURIComponent(link.url.split('#token=')[1])
+    expect((await asLink(token, 'GET', '/shipping/link/documents')).statusCode).toBe(200)
+    // Somebody has an address now and gets the papers by mail: the link that named nobody ends.
     await admin(`UPDATE "PartyContact" SET status = 'ACTIVE' WHERE "partyId" = $1`, [A.P1])
+    const [mailed] = (await ok('warehouse', 'POST', `${documentsUrl(sh2())}/link`, {}, 201)).links
+    expect(mailed).toMatchObject({ email: BUYER, delivery: 'SENT', url: null })
+    expect((await asLink(token, 'GET', '/shipping/link/documents')).statusCode).toBe(404)
   })
 })
 

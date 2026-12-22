@@ -40,7 +40,7 @@
       "checking": "Checking…",
       "refused": "Go back: this message cannot go from here",
       "officeFile": "Share or take off the office-only file first",
-      "photoPlace": "Take the photo off, or attach it as a JPEG",
+      "photoPlace": "Take the photo or film off, or attach a photo as a JPEG",
       "outside": "Tick “Send outside this customer”, or take the address off"
     },
     "sendCorrection": "Send the correction to {party}"
@@ -82,8 +82,8 @@
       "body": "Share it with {party} or take it off before it goes."
     },
     "PHOTO_PLACE": {
-      "title": "This photo cannot go by mail: {items}.",
-      "body": "This kind of photo keeps where it was taken, and that cannot be taken out. Attach it as a JPEG."
+      "title": "This cannot go by mail: {items}.",
+      "body": "This kind of photo or film keeps where it was taken, and that cannot be taken out. Attach a photo as a JPEG."
     }
   },
   "notice": {

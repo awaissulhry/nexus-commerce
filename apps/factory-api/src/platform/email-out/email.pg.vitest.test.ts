@@ -675,6 +675,8 @@ describe('a photo that leaves with a mail', () => {
     expect(check.body.warnings, JSON.stringify(check.body)).toContainEqual({ code: 'PHOTO_PLACE', items: ['collo.heic'] })
     const refused = await send(sales, quote, { to: ['buyer@example.com'], subject: 'La foto', body: 'Ecco la foto.', attachments: [heic] })
     expect([refused.status, refused.body.error.issues]).toEqual([400, [{ path: 'body/attachments/0', message: expect.stringContaining('keeps where it was taken') }]])
+    const film = await file(quote, partyOne, undefined, 100, { name: 'cucitura.mp4', contentType: 'video/mp4' })
+    expect((await send(sales, quote, { to: ['buyer@example.com'], subject: 'Il video', body: 'Ecco.', attachments: [film] })).body.error.issues[0].message).toContain('photo or film')
     // A damaged one is found when it leaves: its mail does not go, and says why.
     const damaged = await file(quote, partyOne, Buffer.from('not a picture at all'), undefined, { name: 'rotta.jpg', contentType: 'image/jpeg' })
     const mails = h.ses.mails.length

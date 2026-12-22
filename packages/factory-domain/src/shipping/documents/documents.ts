@@ -457,16 +457,25 @@ export function renewalRefusal(facts: RenewalFacts): RenewalRefusal | null {
 /** The one answer of "ask for a new link", whatever the token was (A2 links.frame ask-new-link). */
 export const RENEW_ANSWER = 'We passed this on. If the link was ours, the sender will write to the address it was sent to.'
 
+/** What else goes to the customer by itself when goods leave. */
+export type ByHandAlso = 'TRACKING' | 'NOTICE'
+/** The words for them: the tracking link always, the notice where the site sends it. */
+const ALSO = {
+  en: { TRACKING: ' The tracking link did not go either: send it from the same shipment, under Carrier & tracking, when mail works.', NOTICE: ' The tracking link and the shipping notice did not go either: send them from the same shipment, under Carrier & tracking, when mail works.' },
+  it: { TRACKING: ' Nemmeno il link di tracciamento è partito: mandalo dalla stessa spedizione, in Corriere e tracciamento, quando la posta funziona.', NOTICE: ' Nemmeno il link di tracciamento e l’avviso di spedizione sono partiti: mandali dalla stessa spedizione, in Corriere e tracciamento, quando la posta funziona.' },
+} as const
+
 /** The task when goods left and no mail can carry the link to their papers (the task keeps its words as made). */
-export function byHandTaskWords(locale: string | null | undefined, facts: { readonly number: string; readonly why: 'NO_MAIL' | 'NO_ADDRESS' }): { readonly title: string; readonly description: string } {
+export function byHandTaskWords(locale: string | null | undefined, facts: { readonly number: string; readonly why: 'NO_MAIL' | 'NO_ADDRESS'; readonly also?: readonly ByHandAlso[] }): { readonly title: string; readonly description: string } {
   const english = (locale ?? '').toLowerCase().startsWith('en')
+  const also = !facts.also?.length ? '' : ALSO[english ? 'en' : 'it'][facts.also.includes('NOTICE') ? 'NOTICE' : 'TRACKING']
   if (english)
     return {
       title: `Give the customer the link to the papers: ${facts.number}`,
-      description: `${facts.why === 'NO_MAIL' ? 'No mail can go from this company now' : 'Nobody of the customer has a mail address'}, so nothing was sent. Open the shipment, Documents, and make the link: copy it and send it with WhatsApp.`,
+      description: `${facts.why === 'NO_MAIL' ? 'No mail can go from this company now' : 'Nobody of the customer has a mail address'}, so nothing was sent. Open the shipment, Documents, and make the link: copy it and send it with WhatsApp.${also}`,
     }
   return {
     title: `Dai al cliente il link ai documenti: ${facts.number}`,
-    description: `${facts.why === 'NO_MAIL' ? 'Da questa società ora non parte posta' : 'Nessuno del cliente ha un indirizzo email'}, quindi non è partito nulla. Apri la spedizione, Documenti, e crea il link: copialo e mandalo con WhatsApp.`,
+    description: `${facts.why === 'NO_MAIL' ? 'Da questa società ora non parte posta' : 'Nessuno del cliente ha un indirizzo email'}, quindi non è partito nulla. Apri la spedizione, Documenti, e crea il link: copialo e mandalo con WhatsApp.${also}`,
   }
 }

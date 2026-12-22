@@ -5,14 +5,15 @@ import type { Locale } from './rules'
 /**
  * What a file becomes when a mail takes it out of the factory, pure.
  *
- *   a photo   goes only without where and with what it was taken (files/thumbs/strip.ts); a kind of photo that cannot be cleaned (HEIC) never
- *             goes: it is said before the press
+ *   a photo   goes only without where and with what it was taken (files/thumbs/strip.ts); a kind of photo that cannot be cleaned (HEIC), and
+ *             any film, never goes: it is said before the press. Every other file (PDF, Office, ZIP, design files) goes as it is, with what
+ *             stands inside it
  *   its name  is neutral: a name somebody gave a file can hold another customer's name, a person's, or a price. A paper the app made
  *             (an order confirmation, a DDT) keeps its own name.
  */
 
-/** May this kind of file go with a mail: anything but a photo that cannot be cleaned. */
-export const mayGoByMail = (contentType: string): boolean => !isPicture(contentType) || isStrippable(contentType)
+/** May this kind of file go with a mail: anything but a photo that cannot be cleaned and a film. */
+export const mayGoByMail = (contentType: string): boolean => !/^video\//i.test(contentType.trim()) && (!isPicture(contentType) || isStrippable(contentType))
 
 /** The record types a customer counts for itself, by its own number. */
 export const CUSTOMER_RECORDS: Readonly<Record<string, CustomerNumberKind>> = Object.freeze({ Inquiry: 'REQUEST', Quote: 'QUOTE', SalesOrder: 'ORDER', ReturnAuthorisation: 'RETURN', Complaint: 'COMPLAINT' })

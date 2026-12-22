@@ -26,7 +26,7 @@ const WHY: Partial<Record<EmailFailureCode, { readonly en: string; readonly it: 
   RECORD_OVER: { en: 'The order was cancelled meanwhile.', it: 'Intanto l’ordine è stato annullato.' },
   NOT_SURE: { en: 'No answer came: it may have arrived. Ask the person before you send it again.', it: 'Non è arrivata risposta: forse è arrivata. Chiedi alla persona prima di mandarla di nuovo.' },
   TOO_BIG: { en: 'The mail is too big. Send the files as a link.', it: 'L’email è troppo grande. Manda i file con un link.' },
-  PHOTO_PLACE: { en: 'A photo in it keeps where it was taken and cannot be cleaned. Attach it as a JPEG, then send the mail new.', it: 'Una foto dice ancora dove è stata scattata e non si può ripulire. Allegala come JPEG, poi manda una nuova email.' },
+  PHOTO_PLACE: { en: 'A photo or a film in it keeps where it was taken and cannot be cleaned. Attach a photo as a JPEG, then send the mail new.', it: 'Una foto o un video dice ancora dove è stato fatto e non si può ripulire. Allega la foto come JPEG, poi manda una nuova email.' },
   NO_MAILBOX: { en: 'No mail can go from this company yet. Give it by hand, or with WhatsApp.', it: 'Da questa società non parte ancora posta. Dallo a mano, o con WhatsApp.' },
   WAITED_TOO_LONG: { en: 'It waited three days. Look if it still says the right thing, then send it again.', it: 'Ha aspettato tre giorni. Guarda se dice ancora la cosa giusta, poi mandala di nuovo.' },
 }

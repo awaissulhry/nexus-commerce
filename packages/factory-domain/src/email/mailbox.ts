@@ -176,9 +176,9 @@ export const ASK_AGAIN_AFTER_MS = 10 * 60_000
 export const MAX_WAIT_MS = 3 * DAY_WINDOW_MS
 
 /**
- * Who goes first: FIRST what somebody waits for at a door (invitations, one-off links); PUBLIC the same, asked for by anybody without a
- * login (a sign-in code, a forgotten password, a link that ran out); LINKS a mail on a record that cannot wait, since its text with its
- * link is kept nowhere (a quote, a purchase order, a deposit, the papers of a shipment); NORMAL a mail a person wrote on a record, which
+ * Who goes first: FIRST what somebody waits for at a door (an invitation, a sign-in link the office sent); PUBLIC the same, asked for by anybody without a
+ * login (a sign-in code, a forgotten password, a link that ran out); LINKS a mail that cannot wait, since its text with its
+ * link is kept nowhere (a quote, a purchase order, a deposit, the papers of a shipment, a tracking link that goes by itself); NORMAL a mail a person wrote on a record, which
  * can wait in the queue; LAST the app's own notices and lists, which also stand on the screen.
  */
 export const MAIL_TURNS = ['FIRST', 'PUBLIC', 'LINKS', 'NORMAL', 'LAST'] as const
@@ -189,13 +189,15 @@ const PUBLIC_TEMPLATES = /^(auth\.portal_sign_in|auth\.password_reset|links\.fil
 export const MAX_PUBLIC_A_DAY = 10
 /** Asked for by somebody without a login; the same mail sent by a person of the office (`byOffice`) is not. */
 export const isPublicMail = (mail: { readonly templateKey: string; readonly byOffice: boolean }): boolean => !mail.byOffice && PUBLIC_TEMPLATES.test(mail.templateKey)
+/** Only these may use the whole day: every other mail stops before the number of the codes, however many the app sends by itself. */
+const DOOR_TEMPLATES = /^auth\./
 const LAST_TEMPLATES = /^(notifications|portal|exports|insights|production|reports)\./
 
 /** `canWait`: its whole text is kept, so it can go later. */
 export function mailTurnOf(mail: { readonly templateKey: string; readonly onThread: boolean; readonly canWait: boolean; readonly byOffice?: boolean }): MailTurn {
   if (mail.onThread) return mail.canWait ? 'NORMAL' : 'LINKS'
   if (isPublicMail({ templateKey: mail.templateKey, byOffice: mail.byOffice ?? false })) return 'PUBLIC'
-  return LAST_TEMPLATES.test(mail.templateKey) ? 'LAST' : 'FIRST'
+  return LAST_TEMPLATES.test(mail.templateKey) ? 'LAST' : DOOR_TEMPLATES.test(mail.templateKey) ? 'FIRST' : 'LINKS'
 }
 
 /**
@@ -222,8 +224,11 @@ export function fitsToday(input: { readonly used: number; readonly usedPublic: n
   if (used + recipients > dailyLimit) return false
   const share = turnLimit(dailyLimit, turn)
   const own = turn === 'FIRST' ? used : turn === 'PUBLIC' ? usedPublic : used - usedPublic
-  // One mail to more people than its share would never go: it may take the whole day, when the day is free for it.
-  return own + recipients <= share || (turn !== 'PUBLIC' && recipients > share)
+  if (own + recipients <= share) return true
+  // One mail to more people than its share would never go: it may take what is left before the codes' number. Only in a day so small that this too
+  // could never hold it (a mail goes to 50 people at most: a day of 71 or less) it takes the whole day, when the day is free for it.
+  const most = turnLimit(dailyLimit, 'LINKS')
+  return turn !== 'PUBLIC' && recipients > share && (own + recipients <= most || recipients > most)
 }
 
 /** When enough of the last 24 hours' mails (the codes are counted apart) are old enough again for the next normal mail (null: now, or nobody knows). */
