@@ -130,6 +130,8 @@ export const takeInContract = defineContract({
       onHold: z.array(output({ name: z.string(), quantity: z.string(), uom: z.string(), place: z.string() })),
       /** What the order still waits for after this. */
       missing: z.array(output({ name: z.string(), quantity: z.string(), uom: z.string() })),
+      /** What is not good stands on the receipt with its fault: the office has it. False: it was not written, so the phone tells it. */
+      faultsWritten: z.boolean(),
       /** Labels sent to the site's label printer; null: it has none. */
       labels: z.number().int().nullable(),
       undoUntil: instant(),

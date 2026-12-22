@@ -29,6 +29,12 @@
     "count": "count",
     "comesBack": "boxes that come back"
   },
+  "ask": {
+    "title": "At the warehouse today?",
+    "yes": "Yes, here",
+    "no": "Somewhere else",
+    "needsNetwork": "This needs the network"
+  },
   "calls": {
     "title": "They wait",
     "waits": "{place} waits for material",
@@ -50,6 +56,7 @@
     }
   },
   "give": {
+    "keptAt": "No network. This list is of {time}.",
     "title": "Give material",
     "row": "Give material: {name}",
     "to": "to {place}",
@@ -77,6 +84,7 @@
     "read": "Read: {code}"
   },
   "one": {
+    "instead": "Another material, approved for this work. Once given it cannot be taken back here.",
     "quantity": "How much",
     "less": "Less",
     "more": "More",
@@ -117,6 +125,7 @@
     "away": "Some of it is at {place}."
   },
   "tell": {
+    "extra": "Extra: {thing}, {quantity}. It lies at the door and is not taken in.",
     "press": "Tell the office",
     "again": "Not sent. Try again",
     "told": "The office has it",
@@ -134,6 +143,16 @@
     "needsNetwork": "Undo needs the network"
   },
   "delivery": {
+    "over": {
+      "title": "More came than was ordered",
+      "line": "{thing}: {quantity} more",
+      "what": "Nothing is taken in yet. Take in what was ordered, put the extra aside at the door. The office is told and decides.",
+      "take": "Take in what was ordered"
+    },
+    "area": {
+      "ask": "Area on the supplier's paper",
+      "is": "On the paper: {quantity}"
+    },
     "today": "A delivery comes today",
     "late": "A delivery is late",
     "some": "A delivery comes",
@@ -169,6 +188,7 @@
       "OTHER": "Something else"
     },
     "held": {
+      "area": "Say the area on the supplier's paper",
       "hides": "Say how many hides came",
       "nothing": "Nothing came? Then there is nothing to take in"
     },

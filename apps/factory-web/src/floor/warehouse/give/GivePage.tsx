@@ -19,7 +19,7 @@ import { queuedView } from '../../tasks/shared/queued'
 import type { TaskProblem } from '../../tasks/shared/task-api'
 import type { CameraSaid } from '../../tasks/pack/phone/view/PackCamera'
 import { keptHome, takeBack, tellOffice } from '../api'
-import { doneOf, giveLines, giveScan, GIVE_UNDO_MS, linesInOrder, refusedWords, takenHere, type GiveLine } from '../model'
+import { doneOf, giveLines, giveScan, GIVE_UNDO_MS, linesInOrder, refusedWords, shownFirst, leftHere, type GiveLine } from '../model'
 import { amount, WAREHOUSE_NS } from '../view/parts'
 import { GiveView, type GiveAction, type GiveViewModel } from './GiveView'
 
@@ -42,6 +42,8 @@ interface Last {
   readonly clientEventId: string | null
   /** Kept with no network at all: nobody was asked, so Undo takes it out of the phone again. */
   readonly unsent?: boolean
+  /** A substitute somebody approved: once the office has it, it stays with the work. */
+  readonly stays?: boolean
   readonly at: number
 }
 
@@ -117,8 +119,8 @@ export function GivePage() {
     return () => window.clearTimeout(timer)
   }, [said])
 
-  const taken = useMemo(() => takenHere(walk, queueSnapshot.items), [walk, queueSnapshot.items])
-  const lines = useMemo(() => (walk ? linesInOrder(giveLines(walk, taken)) : []), [walk, taken])
+  const { walk: rest, taken } = useMemo(() => leftHere(walk, queueSnapshot.items), [walk, queueSnapshot.items])
+  const lines = useMemo(() => (rest ? linesInOrder(giveLines(rest, taken)) : []), [rest, taken])
   const say = useCallback((tone: CameraSaid['tone'], title: string, body: string | null = null) => setSaid({ tone, title, body, at: Date.now() }), [])
 
   const refused = useCallback(
@@ -145,12 +147,12 @@ export function GivePage() {
       if (outcome.kept) {
         feedback('success')
         say('saved', t('said.saved'), words)
-        return setLast({ words, moveId: null, clientEventId: outcome.kept.clientEventId, unsent: !online, at: Date.now() })
+        return setLast({ words, moveId: null, clientEventId: outcome.kept.clientEventId, unsent: !online, stays: stop.substitutionId !== null, at: Date.now() })
       }
       if (!outcome.answer.ok) return refused(outcome.answer.problem)
       feedback('success')
       say('good', t('said.given'), words)
-      setLast({ words, moveId: outcome.answer.value.moveId, clientEventId: null, at: Date.now() })
+      setLast({ words, moveId: outcome.answer.value.moveId, clientEventId: null, stays: stop.substitutionId !== null, at: Date.now() })
       await read()
     } finally {
       going.current.delete(key)
@@ -181,9 +183,15 @@ export function GivePage() {
 
   const onCode = (code: string) => {
     if (!me || !walk || me.notice.blocksScans) return
-    const what = giveScan(walk, taken, readScan(code, me.scanTag))
+    const what = giveScan(rest, taken, readScan(code, me.scanTag))
     switch (what.kind) {
       case 'give':
+        // Another material than the work asked for: it is said first, because it does not come back.
+        if (shownFirst(what.stop)) {
+          feedback('warning')
+          setSaid(null)
+          return setOpen(what.stop)
+        }
         return void give(what.stop)
       case 'held':
         feedback('error')
@@ -284,7 +292,8 @@ export function GivePage() {
     other,
     told,
     online,
-    last: last && undoLeft > 0 && !refusedLate ? { words: last.words, waits: lastMove === null, unsent: lastMove === null && last.unsent === true && queued?.ticks === 'saved', busy: undoing } : null,
+    keptAt: !online ? (keptWalk(work)?.asOf ?? null) : null,
+    last: last && undoLeft > 0 && !refusedLate && !(last.stays && !(last.unsent && queued?.ticks === 'saved')) ? { words: last.words, waits: lastMove === null, unsent: lastMove === null && last.unsent === true && queued?.ticks === 'saved', busy: undoing } : null,
   }
   return <GiveView key={work} model={model} onAction={onAction} onFrame={onFrame} camera={zxingCamera} />
 }

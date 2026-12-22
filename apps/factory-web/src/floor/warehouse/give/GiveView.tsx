@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { Check, CircleAlert, CloudOff, CloudUpload, Hand, Layers, Lock, Megaphone, Minus, Plus, RotateCcw, ScanLine } from 'lucide-react'
+import { Check, CircleAlert, CloudOff, CloudUpload, Hand, Info, Layers, Lock, Megaphone, Minus, Plus, RotateCcw, ScanLine } from 'lucide-react'
 import { FloorButton, ScanInput, type CameraScanner } from '@nexus/ui/floor'
 import { DeptChip } from '../../../lib/department/view/DeptChip'
 import { useFloorWords } from '../../../lib/floor-words/FloorWords'
@@ -10,11 +10,12 @@ import { useT } from '../../../lib/i18n/provider'
 import type { DepartmentLook } from '../../basket/api'
 import { deptOf } from '../../basket/model'
 import { useFloorWindowLabels } from '../../basket/parts'
+import { floorTime } from '../../format'
 import { FloorFrameView, type FrameAction, type FrameModel } from '../../frame/view/FloorFrameView'
 import { FloorState } from '../../frame/view/FloorState'
 import { stopBounds, stopHeld, takesWhole, type WalkStop } from '../../tasks/issue/picklist/model'
 import type { CameraSaid } from '../../tasks/pack/phone/view/PackCamera'
-import type { GiveLine } from '../model'
+import { shownFirst, type GiveLine } from '../model'
 import { amount, Shelf, WAREHOUSE_NS } from '../view/parts'
 import { PhoneScan } from '../view/PhoneScan'
 
@@ -39,6 +40,8 @@ export interface GiveViewModel {
   readonly told: Readonly<Record<string, 'sending' | 'told' | 'saved' | 'failed'>>
   readonly online: boolean
   /** The last one given, while it can be taken back; `waits`: it is still on this phone. */
+  /** With no network: when this phone read the list. */
+  readonly keptAt?: string | null
   readonly last: { readonly words: string; readonly waits: boolean; readonly unsent?: boolean; readonly busy: boolean } | null
 }
 
@@ -125,6 +128,7 @@ export function GiveView({ model, onAction, onFrame, camera }: { readonly model:
                 </span>
               ) : null}
             </section>
+            {model.keptAt ? <p className="fw-floor-muted">{t('give.keptAt', { time: floorTime(model.keptAt, { locale }) })}</p> : null}
             {model.notOpen ? <p className="fw-floor-notice" data-tone="warning">{t('give.closed')}</p> : null}
             {scans ? (
               phone ? (
@@ -250,6 +254,12 @@ function GiveOne({ stop, locale, onAction }: { readonly stop: WalkStop; readonly
             <FloorButton size="lg" variant="secondary" icon={<Plus />} aria-label={t('one.more')} heldReason={value >= bounds.max ? t('one.most') : null} onClick={() => setValue((now) => Math.min(bounds.max, Math.round((now + step) * 100) / 100))} />
           </div>
         )}
+        {shownFirst(stop) ? (
+          <p className="fw-wh-note">
+            <Info aria-hidden="true" />
+            {t('one.instead')}
+          </p>
+        ) : null}
         <FloorButton size="lg" variant="primary" block icon={<Hand />} heldReason={stopHeld(stop) ? t(`held.${stopHeld(stop)}`) : null} onClick={() => onAction({ type: 'give', stop, ...(whole || value === bounds.suggested ? {} : { quantity: value }) })}>
           {fw('one.give')}
         </FloorButton>

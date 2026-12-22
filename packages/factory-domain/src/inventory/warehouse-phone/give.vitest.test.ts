@@ -40,3 +40,16 @@ describe('what the warehouse gives: the work that waits, and what is short', () 
     expect(urgentFirst([row('nothing', 2, true), row('a', 1, false), row('b', 3, false)]).map((entry) => entry.workOrderId)).toEqual(['a', 'b', 'nothing'])
   })
 })
+
+describe('what is reserved', () => {
+  it('stays for its own work, also behind a more urgent one', () => {
+    const work = [
+      { workOrderId: 'first', needs: [{ key: 'zip', planned: '10', given: '0' }] },
+      { workOrderId: 'second', needs: [{ key: 'zip', planned: '10', given: '4', reserved: '20' }] },
+    ]
+    expect(giveRows(work, new Map([['zip', '9']]))).toEqual([
+      { workOrderId: 'first', things: 1, short: [{ key: 'zip', missing: '7.0000', there: '3.0000' }] },
+      { workOrderId: 'second', things: 1, short: [] },
+    ])
+  })
+})

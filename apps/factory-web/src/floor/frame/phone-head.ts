@@ -50,9 +50,11 @@ export interface PhoneHeadState {
   readonly allDepartments: boolean
   /** The person said "I am at the warehouse" (the session's own mark, no department): the home is the warehouse's list. */
   readonly warehouse: boolean
+  /** They stood there last time and said nothing today: the list is open, the head names no place, and the first page asks once. */
+  readonly warehouseAsks: boolean
 }
 
-const EMPTY: PhoneHeadState = Object.freeze({ person: null, look: null, known: false, picks: 0, team: null, open: false, problems: null, allDepartments: false, warehouse: false })
+const EMPTY: PhoneHeadState = Object.freeze({ person: null, look: null, known: false, picks: 0, team: null, open: false, problems: null, allDepartments: false, warehouse: false, warehouseAsks: false })
 
 let state: PhoneHeadState = EMPTY
 const listeners = new Set<() => void>()
@@ -72,17 +74,17 @@ export const phoneHead = {
   noteDepartment(person: string, look: DepartmentLook | null, picked = false): void {
     const now = forPerson(person)
     // N27: a department picked here ends All departments; a read (not a pick) leaves the choice as it is.
-    set({ ...now, look, known: true, picks: now.picks + (picked ? 1 : 0), allDepartments: picked ? false : now.allDepartments, warehouse: picked ? false : now.warehouse })
+    set({ ...now, look, known: true, picks: now.picks + (picked ? 1 : 0), allDepartments: picked ? false : now.allDepartments, warehouse: picked ? false : now.warehouse, warehouseAsks: picked ? false : now.warehouseAsks })
   },
   /** The office (or a pick here) said whether this person stands at the warehouse; there they stand at no department. */
-  noteWarehouse(person: string, on: boolean): void {
+  noteWarehouse(person: string, on: boolean, asks = false): void {
     const now = forPerson(person)
-    if (now.warehouse !== on) set({ ...now, warehouse: on, ...(on ? { look: null, known: true, picks: now.picks + 1, allDepartments: false } : {}) })
+    if (now.warehouse !== on || now.warehouseAsks !== (on && asks)) set({ ...now, warehouse: on, warehouseAsks: on && asks, ...(on ? { look: null, known: true, picks: now.picks + 1, allDepartments: false } : {}) })
   },
   /** The office's answer to "are they at the warehouse?", asked when the head stood at `asked`: a pick made meanwhile is newer than it. */
-  answerWarehouse(person: string, on: boolean, asked: number): void {
+  answerWarehouse(person: string, on: boolean, asked: number, asks = false): void {
     if (state.person !== null && state.person !== person) return
-    if (state.picks === asked) phoneHead.noteWarehouse(person, on)
+    if (state.picks === asked) phoneHead.noteWarehouse(person, on, asks)
   },
   /** N27: a team leader's All departments (on) or back to the session's department (off). */
   noteAll(person: string, on: boolean): void {
@@ -252,7 +254,7 @@ export function useDepartmentPickWith(
       leader,
       english,
       ...(leader ? { all: allOn } : {}),
-      ...(warehouse ? { warehouse: head.warehouse } : {}),
+      ...(warehouse ? { warehouse: head.warehouse && !head.warehouseAsks } : {}),
     },
     act,
   }

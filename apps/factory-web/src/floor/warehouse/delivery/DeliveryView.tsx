@@ -12,7 +12,7 @@ import { FloorFrameView, type FrameAction, type FrameModel } from '../../frame/v
 import { FloorState } from '../../frame/view/FloorState'
 import { amount, unitAlone, WAREHOUSE_NS } from '../view/parts'
 import type { DeliveryLine, DeliveryPage, TakenIn } from './api'
-import { cameState, decimalsOf, mayBeBad, NOT_GOOD_FAULTS, openCount, readyCounts, unitOf, type Came, type NotGoodFault } from './model'
+import { asksArea, cameState, decimalsOf, mayBeBad, NOT_GOOD_FAULTS, openCount, readyCounts, unitOf, type Came, type NotGoodFault } from './model'
 
 /**
  * A delivery at the door: who it is from, one row for each thing with the number the order speaks of, − and + for what is different, and one
@@ -35,6 +35,10 @@ export interface DeliveryViewModel {
   readonly photosLeft: number
   /** The thing whose number is typed. */
   readonly pad: string | null
+  /** The leather whose area on the paper is typed now. */
+  readonly area?: string | null
+  /** The office refused more than was ordered: what is over. */
+  readonly over?: readonly { readonly line: DeliveryLine; readonly over: number }[] | null
   /** "Something is bad" is open: for a thing, or which thing (null). */
   readonly bad: { readonly lineId: string | null } | null
 }
@@ -43,6 +47,9 @@ export type DeliveryAction =
   | { readonly type: 'step'; readonly lineId: string; readonly by: 1 | -1 }
   | { readonly type: 'pad'; readonly lineId: string }
   | { readonly type: 'count'; readonly lineId: string; readonly count: number }
+  | { readonly type: 'areaPad'; readonly lineId: string }
+  | { readonly type: 'area'; readonly lineId: string; readonly area: number }
+  | { readonly type: 'onlyOrdered' }
   | { readonly type: 'bad'; readonly lineId?: string }
   | { readonly type: 'badClose' }
   | { readonly type: 'fault'; readonly lineId: string; readonly fault: NotGoodFault }
@@ -58,6 +65,8 @@ export function DeliveryView({ model, onAction, onFrame }: { readonly model: Del
   const { page, done } = model
   const state = page ? cameState(page, model.came) : null
   const line = model.pad ? (page?.lines.find((entry) => entry.id === model.pad) ?? null) : null
+  const areaLine = model.area ? (page?.lines.find((entry) => entry.id === model.area) ?? null) : null
+  const tu = useT('floor-issue')
   const maybe = page?.lines.filter(mayBeBad) ?? []
   const foot = done ? (
     <div className="fw-wh-foot">
@@ -103,6 +112,18 @@ export function DeliveryView({ model, onAction, onFrame }: { readonly model: Del
             </span>
             {model.problem}
           </p>
+        ) : null}
+        {!done && model.over && model.over.length > 0 ? (
+          <section role="alert" className="fw-wh-ask">
+            <strong>{t('delivery.over.title')}</strong>
+            {model.over.map(({ line: entry, over }) => (
+              <span key={entry.id}>{t('delivery.over.line', { thing: nameOf(entry), quantity: amount(tu, over, asksArea(entry) ? entry.uom : unitOf(entry), locale) })}</span>
+            ))}
+            <span className="fw-wh-sub">{t('delivery.over.what')}</span>
+            <FloorButton size="lg" variant="primary" block icon={<Check />} heldReason={!model.online ? t('delivery.needsNetwork') : model.busy ? t('busy') : null} onClick={() => onAction({ type: 'onlyOrdered' })}>
+              {fw('delivery.over.take')}
+            </FloorButton>
+          </section>
         ) : null}
         {done ? <DonePart model={model} done={done} locale={locale} onAction={onAction} /> : null}
         {!done && model.state === 'loading' ? <FloorState tone="info" icon={<Truck />} title={t('loading')} busy /> : null}
@@ -154,6 +175,7 @@ export function DeliveryView({ model, onAction, onFrame }: { readonly model: Del
         ) : null}
       </div>
       {line ? <PadWindow line={line} count={model.came[line.id]?.count ?? null} locale={locale} onAction={onAction} onClose={() => onAction({ type: 'pad', lineId: '' })} /> : null}
+      {areaLine ? <AreaWindow line={areaLine} area={model.came[areaLine.id]?.area ?? null} locale={locale} onAction={onAction} /> : null}
       {model.bad && page ? <BadWindow lines={maybe} lineId={model.bad.lineId} came={model.came} onAction={onAction} /> : null}
     </FloorFrameView>
   )
@@ -191,6 +213,11 @@ function CameRow({ line, came, locale, onAction }: { readonly line: DeliveryLine
         </FloorButton>
         <FloorButton size="md" variant="secondary" icon={<Plus />} aria-label={t('one.more')} onClick={() => onAction({ type: 'step', lineId: line.id, by: 1 })} />
       </span>
+      {asksArea(line) && (now.count ?? 0) > 0 ? (
+        <FloorButton size="md" variant="secondary" block className="fw-wh-area" onClick={() => onAction({ type: 'areaPad', lineId: line.id })}>
+          {(now.area ?? 0) > 0 ? t('delivery.area.is', { quantity: amount(tu, now.area!, line.uom, locale) }) : t('delivery.area.ask')}
+        </FloorButton>
+      ) : null}
       {now.bad ? (
         <span className="fw-wh-badline">
           <TriangleAlert aria-hidden="true" />
@@ -250,6 +277,40 @@ function PadWindow({ line, count, locale, onAction, onClose }: { readonly line: 
   )
 }
 
+/** The area of all the hides, as the supplier's paper says it. */
+function AreaWindow({ line, area, locale, onAction }: { readonly line: DeliveryLine; readonly area: number | null; readonly locale: string; readonly onAction: (action: DeliveryAction) => void }) {
+  const t = useT(WAREHOUSE_NS)
+  const tu = useT('floor-issue')
+  const fw = useFloorWords(WAREHOUSE_NS)
+  const labels = useFloorWindowLabels()
+  const [value, setValue] = useState<number | null>(area)
+  return (
+    <Modal open onClose={() => onAction({ type: 'areaPad', lineId: '' })} title={t('delivery.area.ask')} size="sm" sheet className="fw-floor-dialog" labels={labels}>
+      <div className="fw-floor-dialog-body">
+        <QuantityPad
+          label={`${nameOf(line)} (${unitAlone(tu, value ?? 0, line.uom, locale)})`}
+          value={value}
+          onChange={setValue}
+          min={0}
+          max={999_999}
+          decimals={2}
+          decimalSeparator={locale === 'it' ? ',' : '.'}
+          separatorLabel={t('pad.separator')}
+          decrementLabel={t('one.less')}
+          incrementLabel={t('one.more')}
+          clearLabel={t('pad.clear')}
+          backLabel={t('pad.back')}
+          emptyLabel={t('pad.empty')}
+          rangeLabel={() => t('pad.empty')}
+        />
+        <FloorButton size="lg" variant="primary" block icon={<Check />} heldReason={value === null || value <= 0 ? t('pad.empty') : null} onClick={() => onAction({ type: 'area', lineId: line.id, area: value ?? 0 })}>
+          {fw('pad.ok')}
+        </FloorButton>
+      </div>
+    </Modal>
+  )
+}
+
 /** "Something is bad": which thing (when there are several), then what is wrong with it. One of it is bad; more is − and + on its row. */
 function BadWindow({ lines, lineId, came, onAction }: { readonly lines: readonly DeliveryLine[]; readonly lineId: string | null; readonly came: Came; readonly onAction: (action: DeliveryAction) => void }) {
   const t = useT(WAREHOUSE_NS)
@@ -282,7 +343,9 @@ function DonePart({ model, done, locale, onAction }: { readonly model: DeliveryV
   const t = useT(WAREHOUSE_NS)
   const tu = useT('floor-issue')
   const fw = useFloorWords(WAREHOUSE_NS)
-  const trouble = done.missing.length > 0 || done.onHold.length > 0
+  // What is not good stands on the receipt already: the office has it, also when there was nothing else to tell.
+  const told = model.told ?? (done.faultsWritten && done.onHold.length > 0 ? 'told' : null)
+  const trouble = done.missing.length > 0 || done.onHold.length > 0 || told !== null
   return (
     <>
       <section className="fw-wh-done">
@@ -309,8 +372,8 @@ function DonePart({ model, done, locale, onAction }: { readonly model: DeliveryV
             </p>
           ))}
           <p className="fw-wh-told" role="status">
-            {model.told === 'told' ? <Check aria-hidden="true" /> : model.told === 'saved' ? <CloudUpload aria-hidden="true" /> : <CircleAlert aria-hidden="true" />}
-            {t(model.told === 'told' ? 'tell.told' : model.told === 'saved' ? 'tell.saved' : model.told === 'sending' ? 'busy' : 'delivery.notTold')}
+            {told === 'told' ? <Check aria-hidden="true" /> : told === 'saved' ? <CloudUpload aria-hidden="true" /> : <CircleAlert aria-hidden="true" />}
+            {t(told === 'told' ? 'tell.told' : told === 'saved' ? 'tell.saved' : told === 'sending' ? 'busy' : 'delivery.notTold')}
           </p>
         </section>
       ) : null}

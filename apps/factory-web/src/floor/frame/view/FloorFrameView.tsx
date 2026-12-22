@@ -158,7 +158,7 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
   const head = usePhoneHead(phone?.person ?? null)
   // N27: a team leader's All departments — the pill says so and the bar takes no department's colour.
   const all = phone ? head.allDepartments : false
-  const warehouse = phone ? head.warehouse : false
+  const warehouse = phone ? head.warehouse && !head.warehouseAsks : false
   const department = phone && !all && !warehouse ? headDepartmentOf(head, locale) : null
   // owb-fl6: ONE Undo bar at the foot of every floor page (design § 5zg), above the screen's own actions.
   const calls = frame.operator && frame.calls && frame.calls.list.length > 0 ? frame.calls : null

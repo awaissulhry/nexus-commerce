@@ -458,3 +458,14 @@ div.fw-wh-line-press {
 .fw-wh-ready:empty {
   display: none;
 }
+
+/* "At the warehouse today?" */
+.fw-wh-ask {
+  display: grid;
+  gap: var(--nds-space-10);
+  padding: var(--nds-space-14);
+  border: 1px solid var(--nds-border-strong);
+  border-radius: 16px;
+  background: var(--nds-surface);
+  font-size: 20px;
+}

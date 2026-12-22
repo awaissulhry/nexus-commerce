@@ -8,16 +8,20 @@ import { useT } from '../../lib/i18n/provider'
 import { readyCamera } from '../camera'
 import { useFloor, useFloorRouter } from '../FloorApp'
 import { useUndoChanges } from '../basket/undo/use-undo'
+import { phoneHead, usePhoneHead } from '../frame/phone-head'
 import { PHONE_PATHS } from '../frame/phone-nav'
 import { handCount } from '../tasks/count/handoff'
 import { handTaskToMove } from '../tasks/move/handoff'
-import { fetchWalk, keptWalk } from '../tasks/issue/picklist/api'
+import { fetchWalk } from '../tasks/issue/picklist/api'
 import { TASK_ROUTES } from '../tasks/routes'
-import { keptHome, readHome, type WarehouseHome as Home } from './api'
+import { goToWarehouse, keptHome, readHome, type WarehouseHome as Home } from './api'
 import { givePath, worksToHold } from './model'
 import { WAREHOUSE_EVERY_MS, WAREHOUSE_PAUSE_MS, warehouseReadsAgainOn } from './live'
 import { WAREHOUSE_NS } from './view/parts'
 import { WarehouseHomeView, type WarehouseHomeAction, type WarehouseHomeState } from './view/WarehouseHomeView'
+
+/** A work held ready is read again after this long, so what stands on the phone is never of the morning. */
+const HELD_FRESH_MS = 5 * 60_000
 
 /**
  * `/floor` for a person who stands at the warehouse: what to do now, in one list (./model todoOf). Read on view, on a live change of the site,
@@ -70,7 +74,7 @@ export function WarehouseHome() {
 
   // The next works are read while there is a network: their pages open, and their scans are kept, where there is none.
   const pages = useRouter()
-  const held = useRef(new Set<string>())
+  const held = useRef(new Map<string, number>())
   const mayGive = me?.permissions.includes('inventory.issue') ?? false
   useEffect(() => {
     if (!home || !online) return
@@ -80,10 +84,11 @@ export function WarehouseHome() {
     void (async () => {
       for (const work of worksToHold(home)) {
         if (!live) return
-        if (held.current.has(work)) continue
-        held.current.add(work)
+        const at = held.current.get(work)
+        if (at !== undefined && Date.now() - at < HELD_FRESH_MS) continue
+        held.current.set(work, Date.now())
         pages.prefetch(givePath(work), { kind: PrefetchKind.FULL })
-        if (!keptWalk(work) && !(await fetchWalk(api, work)).ok) held.current.delete(work)
+        if (!(await fetchWalk(api, work)).ok) held.current.delete(work)
       }
     })()
     return () => {
@@ -91,9 +96,21 @@ export function WarehouseHome() {
     }
   }, [api, home, mayGive, online, pages])
 
+  // They stood here last time and said nothing today: asked once, because a call for help needs the true place.
+  const head = usePhoneHead(person)
+  const here = async () => {
+    const answer = await goToWarehouse(api)
+    if (answer.ok && person) return phoneHead.noteWarehouse(person, true)
+    if (!answer.ok && answer.problem.kind === 'signedOut') void sessionEnded()
+  }
+
   if (!me) return null
   const onAction = (action: WarehouseHomeAction) => {
     switch (action.type) {
+      case 'here':
+        return void here()
+      case 'elsewhere':
+        return phoneHead.openPick()
       case 'scan':
         return router.push(PHONE_PATHS.scan)
       case 'give':
@@ -117,5 +134,5 @@ export function WarehouseHome() {
         return void read()
     }
   }
-  return <WarehouseHomeView model={{ frame: { ...frame, title: t('todo') }, state, home, all, scanHeld: me.notice.blocksScans }} onAction={onAction} onFrame={onFrame} />
+  return <WarehouseHomeView model={{ frame: { ...frame, title: t('todo') }, state, home, all, asks: head.warehouseAsks, online, scanHeld: me.notice.blocksScans }} onAction={onAction} onFrame={onFrame} />
 }

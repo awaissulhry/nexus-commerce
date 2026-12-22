@@ -16,7 +16,7 @@ import { stopKey, type Walk } from '../tasks/issue/picklist/model'
 import { FLOOR_NAMESPACES } from '../tasks/routes'
 import { BUSY, call, CUTTING, give, NOTHING, phoneFrame } from './fixtures'
 import { GiveView, type GiveViewModel } from './give/GiveView'
-import { callsInOrder, doneOf, giveLines, giveScan, linesInOrder, refusedWords, takenHere, todoOf, worksToHold } from './model'
+import { callsInOrder, doneOf, giveLines, giveScan, linesInOrder, leftHere, refusedWords, shownFirst, todoOf, worksToHold } from './model'
 import { amount, unitAlone } from './view/parts'
 import { DepartmentTiles } from '../basket/home/view/DepartmentPick'
 import { warehouseOpen } from './scan-open'
@@ -96,8 +96,8 @@ describe('give: a scan gives', () => {
   it('counts what is here, what is short and why', () => {
     const lines = giveLines(WALK, none)
     const armour = lines.find((line) => line.name.startsWith('Protezione'))!
-    // 80 to pick, an approved substitute of 40 lies there, the own lot is on hold.
-    expect(armour).toMatchObject({ quantity: 80, short: 40, held: 'onHold', done: false })
+    // 80 of its own to pick, on hold; an approved substitute of 40 lies there and is to give beside it.
+    expect(armour).toMatchObject({ quantity: 120, short: 80, held: 'onHold', done: false })
     expect(linesInOrder(lines).map((line) => line.stops.length > 0)).toEqual([true, true, true])
     const all: Walk = { ...WALK, stops: [], lines: WALK.lines.map((line) => ({ ...line, covered: true, toPick: '0.0000' })) }
     expect(doneOf(giveLines(all, none))).toEqual({ done: 3, all: 3 })
@@ -112,13 +112,33 @@ describe('give: a scan gives', () => {
     expect(giveScan(away, none, read(lot.location.code)).kind).toBe('other')
   })
 
+  it('an approved substitute nobody brought yet is still to give, also when the own material is all given', () => {
+    const covered: Walk = { ...WALK, lines: WALK.lines.map((line) => ({ ...line, covered: true, toPick: '0.0000' })) }
+    const armour = giveLines(covered, none).find((line) => line.name.startsWith('Protezione'))!
+    expect(armour).toMatchObject({ quantity: 40, short: 0, done: false })
+    const sub = WALK.stops.find((stop) => stop.substitutionId !== null)!
+    expect(giveLines(covered, new Set([stopKey(sub)])).find((line) => line.name.startsWith('Protezione'))!.done).toBe(true)
+  })
+
+  it('a part given with no network leaves the rest to give, on the same shelf', () => {
+    const part = { clientEventId: 'e', seq: 1, kind: 'inventory.pick.issue', workerId: 'w', occurredAt: '2026-11-12T09:20:00.000Z', state: 'waiting', refusal: null, result: null, payload: { workOrderId: 'wo-1', code: lot.lotCode, fromLocationId: lot.location.id, quantity: '30.0000' } } as unknown as QueueItem
+    const one = leftHere(WALK, [part])
+    expect([...one.taken]).toEqual([])
+    const line = giveLines(one.walk!, one.taken).find((entry) => entry.key === lot.lineKey)!
+    expect(line).toMatchObject({ quantity: 66, short: 0, done: false })
+    expect(line.stops.map((stop) => stop.quantity)).toEqual(['66.0000'])
+    // The rest of it, scanned after: now it is whole.
+    const two = leftHere(WALK, [part, { ...part, clientEventId: 'f', payload: { ...part.payload, quantity: '66.0000' } } as QueueItem])
+    expect([...two.taken]).toEqual([stopKey(lot)])
+  })
+
   it('a give kept on the phone is taken from the list, also after a reload; a refused one comes back', () => {
     const item = (extra: Partial<QueueItem>) => ({ clientEventId: 'e', seq: 1, kind: 'inventory.pick.issue', workerId: 'w', occurredAt: '2026-11-12T09:20:00.000Z', state: 'waiting', refusal: null, result: null, payload: { workOrderId: 'wo-1', code: lot.lotCode, fromLocationId: lot.location.id, quantity: '96.0000' }, ...extra }) as unknown as QueueItem
-    expect([...takenHere(WALK, [item({})])]).toEqual([stopKey(lot)])
-    expect([...takenHere(WALK, [item({ state: 'refused' })])]).toEqual([])
-    expect([...takenHere(WALK, [item({ payload: { ...item({}).payload, workOrderId: 'wo-2' } })])]).toEqual([])
+    expect([...leftHere(WALK, [item({})]).taken]).toEqual([stopKey(lot)])
+    expect([...leftHere(WALK, [item({ state: 'refused' })]).taken]).toEqual([])
+    expect([...leftHere(WALK, [item({ payload: { ...item({}).payload, workOrderId: 'wo-2' } })]).taken]).toEqual([])
     // Recorded before the list was read: the list knows it already.
-    expect([...takenHere(WALK, [item({ state: 'recorded', occurredAt: '2026-11-12T09:00:00.000Z' })])]).toEqual([])
+    expect([...leftHere(WALK, [item({ state: 'recorded', occurredAt: '2026-11-12T09:00:00.000Z' })]).taken]).toEqual([])
   })
 })
 
@@ -127,9 +147,14 @@ describe('the page Give', () => {
   const model = (extra: Partial<GiveViewModel> = {}): GiveViewModel => ({ frame: phoneFrame(), state: 'ready', head: { name: 'B-0042', product: 'Demo jacket', pieces: 12, to: CUTTING }, notOpen: false, lines, progress: doneOf(lines), said: null, scanHeld: false, open: null, other: null, told: {}, online: true, last: null, ...extra })
   const page = (extra: Partial<GiveViewModel> = {}, locale: 'en' | 'it' | 'ur' = 'en') => text(draw(locale, createElement(GiveView, { model: model({ frame: phoneFrame({ locale }), ...extra }), onAction: nothing })))
 
+  it('a substitute is said before it is given, because it does not come back', () => {
+    const sub = WALK.stops.find((stop) => stop.substitutionId !== null)!
+    expect([shownFirst(sub), shownFirst(WALK.stops[0]!)]).toEqual([true, false])
+  })
+
   it('says how far it is, the shelf of each thing, and at what is short what one can do', () => {
     const words = page()
-    for (const said of ['0 of 3', 'Bring it to', 'A1-STORE-01', '40 pairs not here.', 'It is on hold', 'Another lot', 'Tell the office', '3 more things']) expect(words, said).toContain(said)
+    for (const said of ['0 of 3', 'Bring it to', 'A1-STORE-01', '80 pairs not here.', 'It is on hold', 'Another lot', 'Tell the office', '3 more things']) expect(words, said).toContain(said)
   })
 
   it('"saved" is not "given": with no network it says so, and Undo waits', () => {
@@ -212,6 +237,17 @@ describe('"I am at the warehouse", the office\'s word after a new start of the a
       for (const code of ['invalid', 'NOT_IN_WORK_ORDER', 'OTHER_COLOUR', 'QUALITY_HOLD', 'OVER_ISSUE', 'MORE_THAN_ON_HAND']) expect(refusedWords(code, own!, issue!), code).not.toBe(own!('refused.other'))
       expect(refusedWords('SOMETHING_NEW', own!, issue!)).toBe(own!('refused.other'))
     }
+  })
+
+  it('stood there last time: the list is open, the head names no place, and the page asks once', () => {
+    phoneHead.reset()
+    phoneHead.answerWarehouse('worker-1', true, 0, true)
+    expect(phoneHead.get()).toMatchObject({ warehouse: true, warehouseAsks: true })
+    expect(text(home({ asks: true }))).toContain('At the warehouse today?')
+    expect(text(home())).not.toContain('At the warehouse today?')
+    phoneHead.noteWarehouse('worker-1', true)
+    expect(phoneHead.get()).toMatchObject({ warehouse: true, warehouseAsks: false })
+    phoneHead.reset()
   })
 
   it('one pair, one set; two pairs', () => {

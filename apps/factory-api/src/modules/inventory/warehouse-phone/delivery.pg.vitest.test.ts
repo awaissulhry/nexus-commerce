@@ -8,6 +8,7 @@ await vi.hoisted(async () => (await import('@nexus/factory-db/testing')).seedsAs
 let w: WarehouseWorld
 const at = (orderId: string) => `/inventory/warehouse-phone/deliveries/${orderId}`
 const read = (orderId: string, session = 'phone') => w.ok(session, 'GET', at(orderId))
+const faultsOf = (receiptId: string) => w.admin<{ kind: string; quantity: string; note: string | null; status: string }>(`SELECT kind::text AS kind, quantity::text AS quantity, note, status::text AS status FROM "ReceiptDiscrepancy" WHERE "receiptId" = $1 ORDER BY seq`, [receiptId])
 const back = (receiptId: string, session = 'phone', key?: string) => w.call(session, 'POST', `/inventory/warehouse-phone/deliveries/received/${receiptId}/back`, {}, key)
 /** "All is here": what the page sends when nobody changed a number. */
 const all = (page: Json): Json => ({ version: page.order.version, lines: page.lines.map((line: Json) => (line.tracking === 'HIDE' ? { purchaseOrderLineId: line.id, sum: { area: line.open, hides: line.hides ?? 1 } } : { purchaseOrderLineId: line.id, came: line.open })) })
@@ -68,6 +69,23 @@ describe('a delivery at the door', { timeout: 120_000 }, () => {
     expect((await read(order.id)).lines).toEqual([expect.objectContaining({ id: zip!.id, open: '3.0000' })])
     const lots = await w.admin<{ status: string; note: string | null }>(`SELECT l."qualityStatus"::text AS status, l."qualityNote" AS note FROM "Lot" l JOIN "GoodsReceiptLine" r ON r.id = l."receiptLineId" WHERE r."receiptId" = $1 ORDER BY l.code`, [answer.receiptId])
     expect(lots.filter((lot) => lot.status === 'QUARANTINE' && lot.note?.includes('too dark'))).toHaveLength(1)
+    // What is wrong stands on the receipt with its fault: the office's Deliveries page reads it there.
+    expect(answer.faultsWritten).toBe(true)
+    expect(await faultsOf(answer.receiptId)).toEqual([{ kind: 'DAMAGED', quantity: '2.0000', note: null, status: 'OPEN' }, { kind: 'WRONG_COLOUR', quantity: '10.0000', note: 'too dark', status: 'OPEN' }])
+    // Taken back: nothing about goods that are not here stays open.
+    expect((await back(answer.receiptId)).statusCode).toBe(200)
+    expect((await faultsOf(answer.receiptId)).map((row) => row.status)).toEqual(['CLOSED', 'CLOSED'])
+  })
+
+  it('more came than was ordered: nothing is taken in, and the answer says why by its code', async () => {
+    const order = await w.makeOrder([{ itemId: ZIP, quantity: '10', uom: 'PCS' }])
+    const page = await read(order.id)
+    const before = await lying(ZIP, RACK)
+    const more = await w.call('phone', 'POST', at(order.id), { version: page.order.version, lines: [{ purchaseOrderLineId: page.lines[0].id, came: '14' }] })
+    expect([more.statusCode, refusal(more)]).toEqual([409, ['refusal/MORE']])
+    expect(await lying(ZIP, RACK)).toBe(before)
+    // The order is as it was: what was ordered goes in with the same page.
+    expect((await w.ok('phone', 'POST', at(order.id), all(page))).things).toBe(1)
   })
 
   it('leather: so many hides and the area of all; each hide has its own tag and says that it was not measured', async () => {

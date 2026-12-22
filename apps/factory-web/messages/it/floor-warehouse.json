@@ -29,6 +29,12 @@
     "count": "conteggio",
     "comesBack": "scatole che tornano"
   },
+  "ask": {
+    "title": "Oggi sei al magazzino?",
+    "yes": "Sì, qui",
+    "no": "Altrove",
+    "needsNetwork": "Serve la rete"
+  },
   "calls": {
     "title": "Aspettano",
     "waits": "{place} aspetta materiale",
@@ -50,6 +56,7 @@
     }
   },
   "give": {
+    "keptAt": "Niente rete. Questa lista è delle {time}.",
     "title": "Dare materiale",
     "row": "Dai materiale: {name}",
     "to": "a {place}",
@@ -77,6 +84,7 @@
     "read": "Letto: {code}"
   },
   "one": {
+    "instead": "Un altro materiale, approvato per questo lavoro. Una volta dato, da qui non si annulla.",
     "quantity": "Quanto",
     "less": "Meno",
     "more": "Di più",
@@ -117,6 +125,7 @@
     "away": "Una parte è da {place}."
   },
   "tell": {
+    "extra": "In più: {thing}, {quantity}. È alla porta e non è preso in carico.",
     "press": "Dillo all’ufficio",
     "again": "Non inviato. Riprova",
     "told": "L’ufficio lo ha",
@@ -134,6 +143,16 @@
     "needsNetwork": "Per annullare serve la rete"
   },
   "delivery": {
+    "over": {
+      "title": "È arrivato più dell'ordine",
+      "line": "{thing}: {quantity} in più",
+      "what": "Non è ancora entrato niente. Prendi quello ordinato, metti il resto da parte alla porta. L'ufficio lo sa e decide.",
+      "take": "Prendi quello ordinato"
+    },
+    "area": {
+      "ask": "Superficie sul foglio del fornitore",
+      "is": "Sul foglio: {quantity}"
+    },
     "today": "Oggi arriva una consegna",
     "late": "Una consegna è in ritardo",
     "some": "Arriva una consegna",
@@ -169,6 +188,7 @@
       "OTHER": "Altro"
     },
     "held": {
+      "area": "Di' la superficie sul foglio del fornitore",
       "hides": "Di’ quante pelli sono arrivate",
       "nothing": "Non è arrivato niente? Allora non c’è niente da prendere"
     },

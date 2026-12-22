@@ -84,11 +84,15 @@ export function giveLines(walk: Walk, taken: ReadonlySet<string>): GiveLine[] {
   return walk.lines.map((line) => {
     const mine = open.filter((stop) => stop.lineKey === line.key)
     const stops = mine.filter((stop) => stop.issuable)
-    const away = walk.stops.filter((stop) => stop.lineKey === line.key && taken.has(stopKey(stop))).reduce((sum, stop) => sum + num(stop.quantity), 0)
-    const quantity = line.covered ? 0 : Math.max(0, num(line.toPick) - away)
-    const here = stops.reduce((sum, stop) => sum + num(stop.quantity), 0)
+    const sum = (rows: readonly WalkStop[]) => rows.reduce((all, stop) => all + num(stop.quantity), 0)
+    const own = (stop: WalkStop) => stop.substitutionId === null
+    const gone = walk.stops.filter((stop) => stop.lineKey === line.key && taken.has(stopKey(stop)))
+    // `toPick` is the line's own material; an approved substitute that nobody brought yet is to give beside it.
+    const ownLeft = line.covered ? 0 : Math.max(0, num(line.toPick) - sum(gone.filter(own)))
+    const quantity = ownLeft + sum(openStops(walk, taken).filter((stop) => stop.lineKey === line.key && !own(stop)))
+    const here = sum(stops.filter(own))
     // Hides are whole: the last one may be more than is needed.
-    const short = Math.max(0, Math.round((quantity - here) * 10_000) / 10_000)
+    const short = Math.max(0, Math.round((ownLeft - here) * 10_000) / 10_000)
     const awayAt = [...new Set(openStops(walk, taken).filter((stop) => stop.lineKey === line.key && isAway(stop.location.kind)).map((stop) => stop.location.name))]
     const heldStop = mine.find((stop) => !stop.issuable)
     return { key: line.key, name: line.itemName, colour: line.colourCode, uom: line.baseUom, quantity, stops, short, held: heldStop ? stopHeld(heldStop) : null, awayAt, done: quantity <= 0 }
@@ -102,6 +106,9 @@ export function linesInOrder(lines: readonly GiveLine[]): GiveLine[] {
   const rank = (line: GiveLine) => (line.done ? 2 : line.stops.length > 0 ? 0 : 1)
   return [...lines].sort((a, b) => rank(a) - rank(b) || (a.stops[0]?.turn ?? 0) - (b.stops[0]?.turn ?? 0))
 }
+
+/** A substitute somebody approved is shown before it goes: once the office has it, it stays with the work. */
+export const shownFirst = (stop: Pick<WalkStop, 'substitutionId'>): boolean => stop.substitutionId !== null
 
 export type GiveScan =
   | { readonly kind: 'give'; readonly stop: WalkStop }
@@ -138,10 +145,33 @@ export function refusedWords(code: string, own: (key: string) => string, issue: 
   return list === `refusal.${code}.message` ? own('refused.other') : list
 }
 
+/**
+ * What is left of the walk after what this phone gave and the office has not read back: a stop given in part keeps the rest of it, and its
+ * line needs so much less. `taken`: the stops given whole.
+ */
+export function leftHere(walk: Walk | null, items: readonly QueueItem[]): { readonly walk: Walk | null; readonly taken: ReadonlySet<string> } {
+  if (!walk) return { walk, taken: new Set() }
+  const given = givenHere(walk, items)
+  const taken = new Set(walk.stops.filter((stop) => (given.get(stopKey(stop)) ?? 0) >= num(stop.quantity) - 0.00005 && given.has(stopKey(stop))).map(stopKey))
+  const part = (stop: WalkStop) => (taken.has(stopKey(stop)) ? 0 : (given.get(stopKey(stop)) ?? 0))
+  if (walk.stops.every((stop) => part(stop) === 0)) return { walk, taken }
+  return {
+    taken,
+    walk: {
+      ...walk,
+      stops: walk.stops.map((stop) => (part(stop) > 0 ? { ...stop, quantity: (num(stop.quantity) - part(stop)).toFixed(4) } : stop)),
+      lines: walk.lines.map((line) => {
+        const less = walk.stops.filter((stop) => stop.lineKey === line.key && stop.substitutionId === null).reduce((sum, stop) => sum + part(stop), 0)
+        return less > 0 ? { ...line, toPick: Math.max(0, num(line.toPick) - less).toFixed(4) } : line
+      }),
+    },
+  }
+}
+
 /** The stops whose issue still waits on this phone (also after a reload), or that the office took after the list was read. */
-export function takenHere(walk: Walk | null, items: readonly QueueItem[]): ReadonlySet<string> {
-  const taken = new Set<string>()
-  if (!walk) return taken
+function givenHere(walk: Walk, items: readonly QueueItem[]): ReadonlyMap<string, number> {
+  const given = new Map<string, number>()
+  const whole = (stop: WalkStop) => (given.get(stopKey(stop)) ?? 0) >= num(stop.quantity) - 0.00005 && given.has(stopKey(stop))
   for (const item of items) {
     if (item.kind !== 'inventory.pick.issue' && item.kind !== 'inventory.substitute.issue') continue
     const waits = item.state === 'waiting' && item.refusal === null
@@ -150,14 +180,14 @@ export function takenHere(walk: Walk | null, items: readonly QueueItem[]): Reado
     if (item.kind === 'inventory.pick.issue' && item.payload.workOrderId !== walk.workOrder.id) continue
     const stop = walk.stops.find(
       (entry) =>
-        !taken.has(stopKey(entry)) &&
+        !whole(entry) &&
         entry.location.id === item.payload.fromLocationId &&
         codeKey(codeOfStop(entry)) === codeKey(String(item.payload.code ?? '')) &&
         (item.kind === 'inventory.pick.issue' ? entry.substitutionId === null : entry.substitutionId === item.payload.substitutionId),
     )
-    if (stop) taken.add(stopKey(stop))
+    if (stop) given.set(stopKey(stop), (given.get(stopKey(stop)) ?? 0) + (item.payload.quantity === undefined ? num(stop.quantity) : num(String(item.payload.quantity))))
   }
-  return taken
+  return given
 }
 
 /** How long the one who gave takes it back (the office's own minutes, less a moment for the way there). */

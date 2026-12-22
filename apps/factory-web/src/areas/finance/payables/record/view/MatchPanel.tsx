@@ -89,6 +89,11 @@ export function MatchPanel({
                       })
                     : t('match.nothingReceived')}
                 </span>
+                {(entry.notGood ?? []).map((part, index) => (
+                  <Pill key={`${part.receiptNumber}-${index}`} tone="warning">
+                    {t('match.notGood', { what: t(`match.fault.${part.kind}`), quantity: part.quantity === null ? '' : qty(part.quantity, part.uom ?? entry.unit), number: part.receiptNumber })}
+                  </Pill>
+                ))}
               </div>
               <div className="fw-fpy-match-col">
                 <span className="fw-fpy-match-label">{t('match.invoiced')}</span>

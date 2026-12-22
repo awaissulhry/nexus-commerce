@@ -49,14 +49,14 @@ export function PhoneHeadHost({ api, person, on, online, locale, sessionEnded, l
       if (warehouseKept(sessionKey)) phoneHead.noteWarehouse(person, true)
       return
     }
-    keepWarehouse(sessionKey, head.warehouse)
-  }, [warehouse, person, sessionKey, head.warehouse])
+    keepWarehouse(sessionKey, head.warehouse && !head.warehouseAsks)
+  }, [warehouse, person, sessionKey, head.warehouse, head.warehouseAsks])
   useEffect(() => {
     if (!warehouse || !person || !sessionKey || !online || asksPlace.current === sessionKey) return
     asksPlace.current = sessionKey
     const picks = phoneHead.get().picks
     void readAtWarehouse(api).then((answer) => {
-      if (answer.ok) phoneHead.answerWarehouse(person, answer.value.atWarehouse || answer.value.lastTime === true, picks)
+      if (answer.ok) phoneHead.answerWarehouse(person, answer.value.atWarehouse || answer.value.lastTime === true, picks, !answer.value.atWarehouse)
       if (!answer.ok) asksPlace.current = null
     })
   }, [api, warehouse, person, sessionKey, online])

@@ -149,7 +149,13 @@ describe('what now?', { timeout: 120_000 }, () => {
   })
 
   it('a part a person may not do is not there', async () => {
-    expect(await home('sewer')).toMatchObject({ give: null, comesIn: null, putAway: null, send: null, count: null, calls: [] })
+    expect(await home('sewer')).toMatchObject({ give: null, comesIn: null, putAway: null, send: null, count: null, calls: null })
+    // Nobody but who gives, receives or moves material reads the calls with their words, also while one is open.
+    const [type] = await admin<{ id: string }>(`SELECT id FROM "HelpCallType" WHERE "siteId" = $1 AND kind = 'MATERIAL' LIMIT 1`, [A.siteA1])
+    const { call: raised } = await ok('tablet', 'POST', '/production/calls/station', { typeId: type!.id, clientEventId: `wall-${w.nextKey()}`, workOrderId: A.workOrder, note: 'only for the warehouse', reasonCode: 'MATERIAL_SHORT' }, 201)
+    expect(JSON.stringify(await home('sewer'))).not.toContain('only for the warehouse')
+    expect(JSON.stringify(await home())).toContain('only for the warehouse')
+    await ok('tablet', 'POST', `/production/calls/station/${raised.id}/cancel`, {}, 200)
   })
 })
 

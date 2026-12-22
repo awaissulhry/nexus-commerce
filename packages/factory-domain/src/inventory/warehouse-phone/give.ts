@@ -5,7 +5,8 @@ import { Dec, ZERO, type Decimal } from '../../tax/decimal'
  * The warehouse phone's "Give": which open work still needs material, and what of it is not here. Pure.
  *
  * The work comes in the order it is given to (the most urgent first). The stock is shared out in that order, so two orders never read the
- * same roll as theirs: the first gets it, the next one reads what is missing for it.
+ * same roll as theirs: the first gets it, the next one reads what is missing for it. What is reserved for a work is kept for it first, also
+ * when another work is more urgent: the give refuses it to anybody else.
  */
 
 /** One material in one colour; `ownerPartyId`: what a customer sent for their own orders, which no other work may take. */
@@ -14,7 +15,7 @@ export const materialKey = (itemId: string, itemColourId: string | null, ownerPa
 export interface WorkNeeds {
   readonly workOrderId: string
   /** `ownKey`: the customer's own stock of it, taken before ours. */
-  readonly needs: readonly { readonly key: string; readonly ownKey?: string | null | undefined; readonly planned: string; readonly given: string }[]
+  readonly needs: readonly { readonly key: string; readonly ownKey?: string | null | undefined; readonly planned: string; readonly given: string; /** What of it is reserved for this work. */ readonly reserved?: string | undefined }[]
 }
 
 export interface ShortThing {
@@ -34,18 +35,29 @@ export interface GiveRow {
 
 export function giveRows(work: readonly WorkNeeds[], stock: ReadonlyMap<string, string>): GiveRow[] {
   const left = new Map<string, Decimal>([...stock].map(([key, quantity]) => [key, new Dec(quantity)]))
-  return work.flatMap((entry): GiveRow[] => {
+  const take = (key: string, most: Decimal): Decimal => {
+    const got = Dec.min(Dec.max(left.get(key) ?? ZERO, ZERO), Dec.max(most, ZERO))
+    left.set(key, (left.get(key) ?? ZERO).minus(got))
+    return got
+  }
+  // Reserved first, for whom it is reserved: from the customer's own stock, then from ours.
+  const kept = work.map((entry) =>
+    entry.needs.map((need) => {
+      const wanted = Dec.min(new Dec(need.reserved ?? '0'), new Dec(need.planned).minus(need.given))
+      const own = need.ownKey ? take(need.ownKey, wanted) : ZERO
+      return own.plus(take(need.key, wanted.minus(own)))
+    }),
+  )
+  return work.flatMap((entry, at): GiveRow[] => {
     let things = 0
     const short: ShortThing[] = []
-    for (const need of entry.needs) {
+    for (const [index, need] of entry.needs.entries()) {
       const open = new Dec(need.planned).minus(need.given)
       if (!open.gt(0)) continue
       things += 1
-      let there = ZERO
+      let there = kept[at]![index]!
       for (const key of need.ownKey ? [need.ownKey, need.key] : [need.key]) {
-        const take = Dec.min(Dec.max(left.get(key) ?? ZERO, ZERO), open.minus(there))
-        left.set(key, (left.get(key) ?? ZERO).minus(take))
-        there = there.plus(take)
+        there = there.plus(take(key, open.minus(there)))
       }
       if (there.lt(open)) short.push({ key: need.key, missing: quantityText(open.minus(there)), there: quantityText(there) })
     }

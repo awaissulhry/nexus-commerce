@@ -8,7 +8,7 @@ import { FLOOR_NAMESPACES } from '../../tasks/routes'
 import { phoneFrame } from '../fixtures'
 import type { DeliveryLine, DeliveryPage } from './api'
 import { DeliveryView, type DeliveryViewModel } from './DeliveryView'
-import { asOrdered, cameState, setBad, setCount, stepCount, takeInBody, readyCounts } from './model'
+import { asOrdered, cameState, onlyOrdered, overOf, setArea, setBad, setCount, stepCount, takeInBody, readyCounts } from './model'
 
 const line = (id: string, extra: Partial<DeliveryLine> = {}): DeliveryLine => ({ id, name: 'Zip 60 cm', colour: null, tracking: 'NONE', uom: 'PCS', ordered: '200.0000', open: '200.0000', hides: null, waits: false, ...extra })
 const ZIPS = line('zip')
@@ -41,8 +41,16 @@ describe('a delivery: the numbers of the order stand there', () => {
     expect(takeInBody(page, setCount(start, LEATHER, 3)).lines[1]).toEqual({ purchaseOrderLineId: 'leather', sum: { area: '150.0000', hides: 3 } })
     const unknown = { ...page, lines: [{ ...LEATHER, hides: null }] }
     expect(cameState(unknown, asOrdered(unknown))).toEqual({ kind: 'held', why: 'hides' })
-    expect(cameState(unknown, setCount(asOrdered(unknown), unknown.lines[0]!, 5))).toEqual({ kind: 'all' })
-    expect(takeInBody(unknown, setCount(asOrdered(unknown), unknown.lines[0]!, 5)).lines[0]).toEqual({ purchaseOrderLineId: 'leather', sum: { area: '200.0000', hides: 5 } })
+    // How many alone says nothing of the area: the supplier's paper does, and never is the whole open area taken for it.
+    const five = setCount(asOrdered(unknown), unknown.lines[0]!, 5)
+    expect(cameState(unknown, five)).toEqual({ kind: 'held', why: 'area' })
+    const told = setArea(five, unknown.lines[0]!, 118.5)
+    expect(cameState(unknown, told)).toEqual({ kind: 'different' })
+    expect(takeInBody(unknown, told).lines[0]).toEqual({ purchaseOrderLineId: 'leather', sum: { area: '118.5000', hides: 5 } })
+    // Another number of hides keeps the paper's area.
+    expect(setCount(told, unknown.lines[0]!, 6).leather).toMatchObject({ count: 6, area: 118.5 })
+    const words = text({ page: unknown, came: five })
+    for (const said of ['Area on the supplier&#x27;s paper', 'Say the area on the supplier&#x27;s paper']) expect(words, said).toContain(said)
   })
 
   it('bad: never more than came, and gone when nothing came', () => {
@@ -59,8 +67,19 @@ describe('a delivery: the numbers of the order stand there', () => {
   })
 })
 
+describe('more came than was ordered', () => {
+  const more = setCount(start, ZIPS, 214)
+  it('keeps the numbers, says what is over and what to do; one press takes in only what was ordered', () => {
+    expect(overOf(page, start)).toEqual([])
+    expect(overOf(page, more)).toEqual([{ line: ZIPS, over: 14 }])
+    expect(onlyOrdered(page, more).zip!.count).toBe(200)
+    const words = text({ came: more, over: overOf(page, more) })
+    for (const said of ['More came than was ordered', 'Zip 60 cm: 14 pcs more', 'Take in what was ordered', '214']) expect(words, said).toContain(said)
+  })
+})
+
 describe('the page says only what is true', () => {
-  const done = { receiptId: 'r', number: 'GR-1', things: 2, atDoor: 1, waiting: { things: 1, place: 'HOLD-2' }, onHold: [{ name: 'Zip 60 cm', quantity: '2.0000', uom: 'PCS', place: 'HOLD' }], missing: [{ name: 'Black leather', quantity: '50.0000', uom: 'FT2' }], labels: null, undoUntil: '2026-12-22T10:00:00.000Z' }
+  const done = { receiptId: 'r', number: 'GR-1', things: 2, atDoor: 1, waiting: { things: 1, place: 'HOLD-2' }, onHold: [{ name: 'Zip 60 cm', quantity: '2.0000', uom: 'PCS', place: 'HOLD' }], missing: [{ name: 'Black leather', quantity: '50.0000', uom: 'FT2' }], faultsWritten: true, labels: null, undoUntil: '2026-12-22T10:00:00.000Z' }
 
   it('no network: it waits, and what was typed stays', () => {
     const words = text({ online: false })
@@ -70,6 +89,9 @@ describe('the page says only what is true', () => {
   it('what is missing and bad, where the bad part goes, and whether the office heard it', () => {
     const words = text({ done, undoOpen: true, told: 'told' })
     for (const said of ['2 things are in', 'Missing: Black leather, 50 ft²', 'Bad: Zip 60 cm, 2 pcs. Put it at HOLD', 'The office has it', 'Undo', '1 thing waits for its test. Put it at HOLD-2.', 'Put them away']) expect(words, said).toContain(said)
+    // Only something bad, and it stands on the receipt: the office has it.
+    expect(text({ done: { ...done, missing: [] } })).toContain('The office has it')
+    expect(text({ done: { ...done, missing: [], faultsWritten: false } })).toContain('The office was not told. Tell it yourself')
     expect(text({ done, told: 'failed' })).toContain('The office was not told. Tell it yourself')
     expect(text({ done, told: 'saved' })).toContain('not sent yet')
     // No labels printed: it does not speak of labels.

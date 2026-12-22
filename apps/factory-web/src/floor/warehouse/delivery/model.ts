@@ -13,6 +13,8 @@ export interface CameLine {
   /** How many came: hides for leather, else in the order's own unit; null: the order does not say how many hides. */
   readonly count: number | null
   readonly bad: { readonly fault: NotGoodFault; readonly quantity: number } | null
+  /** Leather of which the order names no number of hides: the area of all that came, as the supplier's paper says it. */
+  readonly area?: number | null
 }
 export type Came = Readonly<Record<string, CameLine>>
 
@@ -30,13 +32,16 @@ export const setCount = (came: Came, line: DeliveryLine, count: number | null): 
   const next = count === null ? null : Math.max(0, round(count))
   // Not more can be bad than came.
   const bad = now.bad && next !== null && next > 0 ? { ...now.bad, quantity: Math.min(now.bad.quantity, next) } : null
-  return { ...came, [line.id]: { count: next, bad } }
+  return { ...came, [line.id]: { ...now, count: next, bad } }
 }
+/** The order does not say how many hides, so no share of its area can be told: the paper's own area is asked. */
+export const asksArea = (line: DeliveryLine): boolean => line.tracking === 'HIDE' && !(line.hides && line.hides > 0)
+export const setArea = (came: Came, line: DeliveryLine, area: number | null): Came => ({ ...came, [line.id]: { ...(came[line.id] ?? { count: null, bad: null }), area: area === null ? null : Math.max(0, round(area)) } })
 /** − and + go to the next whole number. */
 export const stepCount = (count: number | null, by: 1 | -1): number => (count === null ? (by === 1 ? 1 : 0) : Math.max(0, by === 1 ? Math.floor(count + 1) : Math.ceil(count - 1)))
 export const setBad = (came: Came, line: DeliveryLine, bad: CameLine['bad']): Came => {
   const count = came[line.id]?.count ?? null
-  return { ...came, [line.id]: { count, bad: bad && count !== null && count > 0 && bad.quantity > 0 ? { fault: bad.fault, quantity: Math.min(round(bad.quantity), count) } : null } }
+  return { ...came, [line.id]: { ...came[line.id], count, bad: bad && count !== null && count > 0 && bad.quantity > 0 ? { fault: bad.fault, quantity: Math.min(round(bad.quantity), count) } : null } }
 }
 
 export type CameState =
@@ -44,26 +49,41 @@ export type CameState =
   /** Something is different: the button says it takes in what stands there. */
   | { readonly kind: 'different' }
   /** Why it cannot go yet. */
-  | { readonly kind: 'held'; readonly why: 'hides' | 'nothing' }
+  | { readonly kind: 'held'; readonly why: 'hides' | 'area' | 'nothing' }
 
 export function cameState(page: DeliveryPage, came: Came): CameState {
   const lines = page.lines.map((line) => ({ line, now: came[line.id] ?? { count: null, bad: null } }))
   if (lines.some(({ now }) => now.count === null)) return { kind: 'held', why: 'hides' }
   if (lines.every(({ now }) => now.count === 0)) return { kind: 'held', why: 'nothing' }
-  const same = lines.every(({ line, now }) => now.bad === null && (openCount(line) === null || now.count === openCount(line)))
+  if (lines.some(({ line, now }) => asksArea(line) && (now.count ?? 0) > 0 && !((now.area ?? 0) > 0))) return { kind: 'held', why: 'area' }
+  const same = lines.every(({ line, now }) => now.bad === null && !asksArea(line) && now.count === openCount(line))
   return { kind: same ? 'all' : 'different' }
 }
 
-/** What goes to the office. Leather: the area the order speaks of, in the share of the hides that came; nobody measured it at the door. */
+/** More than was ordered, thing by thing: what the door may not take in by itself. */
+export const overOf = (page: DeliveryPage, came: Came): { readonly line: DeliveryLine; readonly over: number }[] =>
+  page.lines.flatMap((line) => {
+    const { count, area } = came[line.id] ?? { count: null, area: null }
+    if (asksArea(line)) return (area ?? 0) > Number(line.open) ? [{ line, over: round((area ?? 0) - Number(line.open)) }] : []
+    const over = round((count ?? 0) - (openCount(line) ?? 0))
+    return over > 0 ? [{ line, over }] : []
+  })
+/** The same numbers, and of what came over only what was ordered. */
+export const onlyOrdered = (page: DeliveryPage, came: Came): Came => overOf(page, came).reduce((now, { line }) => (asksArea(line) ? setArea(now, line, Number(line.open)) : setCount(now, line, openCount(line))), came)
+
+/**
+ * What goes to the office. Leather: the area the order speaks of, in the share of the hides that came, or the area on the supplier's paper
+ * where the order names no number of hides; nobody measured it at the door.
+ */
 export function takeInBody(page: DeliveryPage, came: Came): TakeInBody {
   return {
     version: page.order.version,
     lines: page.lines.map((line) => {
-      const { count, bad } = came[line.id] ?? { count: null, bad: null }
+      const { count, bad, area: paper } = came[line.id] ?? { count: null, bad: null, area: null }
       const many = count ?? 0
       if (line.tracking === 'HIDE') {
         if (many === 0) return { purchaseOrderLineId: line.id, came: '0' }
-        const area = line.hides && line.hides > 0 ? (Number(line.open) * many) / line.hides : Number(line.open)
+        const area = asksArea(line) ? (paper ?? 0) : (Number(line.open) * many) / line.hides!
         return { purchaseOrderLineId: line.id, sum: { area: area.toFixed(4), hides: Math.round(many) } }
       }
       return { purchaseOrderLineId: line.id, came: many.toFixed(4), ...(bad ? { notGood: { fault: bad.fault, quantity: bad.quantity.toFixed(4) } } : {}) }

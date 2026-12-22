@@ -18,7 +18,7 @@ import { amount, WAREHOUSE_NS } from '../view/parts'
 import { readDelivery, takeIn, takeInBack, type DeliveryPage as Page, type TakenIn } from './api'
 import { PhotoWindow } from './PhotoWindow'
 import { DeliveryView, type DeliveryAction, type DeliveryViewModel } from './DeliveryView'
-import { asOrdered, cameState, setBad, setCount, stepCount, takeInBody, type Came } from './model'
+import { asksArea, asOrdered, cameState, onlyOrdered, overOf, setArea, setBad, setCount, stepCount, takeInBody, unitOf, type Came } from './model'
 
 /**
  * `/floor/delivery?order=<id>` — a delivery at the door: the numbers of the order stand there, "All is here" is one press. It takes its number
@@ -48,6 +48,11 @@ export function DeliveryPage() {
   const [told, setTold] = useState<DeliveryViewModel['told']>(null)
   const [photos, setPhotos] = useState<readonly Blob[]>([])
   const [photosLeft, setPhotosLeft] = useState(0)
+  /** More came than was ordered: the numbers stay, and what to do is said. */
+  const [over, setOver] = useState(false)
+  /** Sent with this delivery: they go again when it is taken back and taken in once more. */
+  const sentPhotos = useRef<readonly Blob[]>([])
+  const [area, setAreaOpen] = useState<string | null>(null)
   const [camera, setCamera] = useState(false)
   const [pad, setPad] = useState<string | null>(null)
   const [bad, setBadOpen] = useState<DeliveryViewModel['bad']>(null)
@@ -88,6 +93,7 @@ export function DeliveryPage() {
         const answer = await uploadDdtPhoto(api, receiptId, shot, mediaName(number, 'photo', new Date(), shot.type))
         if (answer.ok) {
           left -= 1
+          sentPhotos.current = [...sentPhotos.current, shot]
           setPhotos((before) => before.filter((entry) => entry !== shot))
         }
         setPhotosLeft(left)
@@ -105,15 +111,18 @@ export function DeliveryPage() {
     const outcome = await tellOffice(api, queue, online, to(key, facts)).catch(() => null)
     setTold(outcome === null ? 'failed' : outcome.kept ? 'saved' : outcome.answer.ok ? 'told' : 'failed')
   }
-  const troubleOf = (answer: TakenIn): string | null => {
-    if (answer.missing.length === 0 && answer.onHold.length === 0) return null
+  const troubleOf = (answer: TakenIn, extra: ReturnType<typeof overOf>): string | null => {
+    // What is not good stands on the receipt already; only where that failed the phone tells it.
+    const bad = answer.faultsWritten ? [] : answer.onHold
+    if (answer.missing.length === 0 && bad.length === 0 && extra.length === 0) return null
     const site = store.device?.defaultLocale
     const office = baseLocaleOf(isFloorLocale(site) ? site : 'en')
     const unit = createTranslator(office, catalogueFor(office, 'floor-issue', 'office'))
     const to = createTranslator(office, catalogueFor(office, WAREHOUSE_NS, 'office'))
     return [
       ...answer.missing.map((part) => to('tell.missing', { thing: part.name, quantity: amount(unit, part.quantity, part.uom, office) })),
-      ...answer.onHold.map((part) => to('tell.bad', { thing: part.name, quantity: amount(unit, part.quantity, part.uom, office), place: part.place })),
+      ...extra.map(({ line, over: more }) => to('tell.extra', { thing: [line.name, line.colour].filter(Boolean).join(' '), quantity: amount(unit, more, asksArea(line) ? line.uom : unitOf(line), office) })),
+      ...bad.map((part) => to('tell.bad', { thing: part.name, quantity: amount(unit, part.quantity, part.uom, office), place: part.place })),
     ].join(' ')
   }
 
@@ -126,17 +135,23 @@ export function DeliveryPage() {
     setProblem(words)
   }
 
-  const send = async () => {
+  const send = async (numbers: Came = came, extra: ReturnType<typeof overOf> = []) => {
     if (!page || busy) return
-    if (cameState(page, came).kind === 'held') return void feedback('warning')
+    if (cameState(page, numbers).kind === 'held') return void feedback('warning')
     setBusy('take')
     setProblem(null)
-    const body = takeInBody(page, came)
+    setOver(false)
+    const body = takeInBody(page, numbers)
     const text = JSON.stringify(body)
     if (press.current?.body !== text) press.current = { body: text, key: newIdempotencyKey() }
     const answer = await takeIn(api, orderId, body, press.current.key)
     setBusy(null)
     if (!answer.ok) {
+      // More than was ordered: nothing went in, and nothing of what was typed is lost.
+      if (answer.problem.kind === 'refused' && answer.problem.code === 'MORE') {
+        feedback('warning')
+        return setOver(true)
+      }
       failed(answer.problem)
       // Somebody else took it in, or the buyer changed it: what is still open is read again.
       if (answer.problem.kind === 'conflict') void read(true)
@@ -148,7 +163,8 @@ export function DeliveryPage() {
     setDone(answer.value)
     setNow(Date.now())
     if (photos.length > 0) void sendPhotos(answer.value.receiptId, answer.value.number, photos)
-    const trouble = troubleOf(answer.value)
+    if (extra.length > 0) setCame(numbers)
+    const trouble = troubleOf(answer.value, extra)
     if (trouble) void tell('tell.delivery', { order: page.order.number, supplier: page.order.supplier, number: answer.value.number, trouble })
     else setTold(null)
   }
@@ -166,6 +182,9 @@ export function DeliveryPage() {
     if (told === 'told' || told === 'saved') void tell('tell.back', { order: page?.order.number ?? '', number: done.number })
     else setTold(null)
     setDone(null)
+    // A photo went with the delivery that was taken back: the next one needs it again.
+    setPhotos((before) => [...sentPhotos.current, ...before])
+    sentPhotos.current = []
     await read(!touched)
   }
 
@@ -176,14 +195,26 @@ export function DeliveryPage() {
         if (!line) return
         setTouched(true)
         setProblem(null)
+        setOver(false)
         return setCame((now) => setCount(now, line, stepCount(now[line.id]?.count ?? null, action.by)))
       case 'pad':
         return setPad(action.lineId || null)
       case 'count':
         if (!line) return
         setTouched(true)
+        setOver(false)
         setCame((now) => setCount(now, line, action.count))
         return setPad(null)
+      case 'areaPad':
+        return setAreaOpen(action.lineId || null)
+      case 'area':
+        if (!line) return
+        setTouched(true)
+        setOver(false)
+        setCame((now) => setArea(now, line, action.area))
+        return setAreaOpen(null)
+      case 'onlyOrdered':
+        return page ? void send(onlyOrdered(page, came), overOf(page, came)) : undefined
       case 'bad':
         return setBadOpen({ lineId: action.lineId ?? null })
       case 'badClose':
@@ -221,7 +252,7 @@ export function DeliveryPage() {
   return (
     <>
       <DeliveryView
-        model={{ frame: { ...frame, title: t('delivery.title') }, state: can ? state : 'noRight', page, came, online, busy, problem, done, undoOpen: done !== null && now < Date.parse(done.undoUntil) - 5_000, told, photos: photos.length, photosLeft, pad, bad }}
+        model={{ frame: { ...frame, title: t('delivery.title') }, state: can ? state : 'noRight', page, came, online, busy, problem, done, undoOpen: done !== null && now < Date.parse(done.undoUntil) - 5_000, told, photos: photos.length, photosLeft, pad, area, over: over && page ? overOf(page, came) : null, bad }}
         onAction={onAction}
         onFrame={onFrame}
       />

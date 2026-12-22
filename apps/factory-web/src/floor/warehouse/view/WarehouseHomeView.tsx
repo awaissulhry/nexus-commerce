@@ -28,9 +28,12 @@ export interface WarehouseHomeModel {
   /** The whole list is open. */
   readonly all: boolean
   readonly scanHeld?: boolean
+  /** "At the warehouse today?", once: they stood there last time. */
+  readonly asks?: boolean
+  readonly online?: boolean
 }
 export type WarehouseHomeAction =
-  | { readonly type: 'scan' }
+  | { readonly type: 'scan' | 'here' | 'elsewhere' }
   | { readonly type: 'give'; readonly workOrderId: string }
   | { readonly type: 'delivery'; readonly id: string; readonly number: string }
   | { readonly type: 'putAway'; readonly task: WarehouseTask | null }
@@ -55,6 +58,19 @@ export function WarehouseHomeView({ model, onAction, onFrame }: { readonly model
   return (
     <FloorFrameView frame={model.frame} onFrame={onFrame}>
       <div className="fw-bk-stack fw-home fw-wh">
+        {model.asks ? (
+          <section className="fw-wh-ask" aria-label={t('ask.title')}>
+            <strong>{t('ask.title')}</strong>
+            <div className="fw-wh-two">
+              <FloorButton size="lg" variant="primary" icon={<Check />} heldReason={model.online === false ? t('ask.needsNetwork') : null} onClick={() => onAction({ type: 'here' })}>
+                {fw('ask.yes')}
+              </FloorButton>
+              <FloorButton size="lg" variant="secondary" onClick={() => onAction({ type: 'elsewhere' })}>
+                {fw('ask.no')}
+              </FloorButton>
+            </div>
+          </section>
+        ) : null}
         {calls.length > 0 ? (
           <HomeSection id="fw-wh-calls" words={fw('calls.title')} count={waiting > 0 ? waiting : null} tone={waiting > 0 ? 'red' : 'emerald'}>
             <ul className="fw-bkc-list">

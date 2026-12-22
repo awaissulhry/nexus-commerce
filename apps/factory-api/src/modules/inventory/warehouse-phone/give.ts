@@ -36,16 +36,26 @@ export async function giveList(db: Reader, context: FloorContext) {
   const needs = await needsOf(db, context.siteId, ids)
   const itemIds = [...new Set([...needs.values()].flatMap((rows) => rows.filter((row) => row.planned.gt(row.given)).map((row) => row.itemId)))]
   const stock = new Map<string, Decimal>()
+  const free = new Set<string>()
   for (const part of itemIds.length === 0 ? [] : await lyingAt(db, context.siteId, { itemId: { in: itemIds } })) {
     if (part.hold !== null || part.place.away || part.place.blocked) continue
     const key = materialKey(part.balance.itemId, part.balance.itemColourId, part.lot?.ownerPartyId ?? null)
     stock.set(key, (stock.get(key) ?? ZERO).plus(part.balance.onHand))
+    for (const id of [part.balance.lotId, part.balance.hideId]) if (id) free.add(id)
   }
+  const reserved = await reservedFor(db, context.siteId, itemIds, free)
+  // What is reserved for something that is not on this list (an order, work of another day) is here, and not for these.
+  for (const row of reserved) {
+    if (row.workOrderId !== null && needs.has(row.workOrderId)) continue
+    const key = materialKey(row.itemId, row.itemColourId)
+    stock.set(key, Dec.max(ZERO, (stock.get(key) ?? ZERO).minus(row.open)))
+  }
+  const reservedOf = (workOrderId: string, need: Need) => quantityText(reserved.filter((row) => row.workOrderId === workOrderId && row.itemId === need.itemId && row.itemColourId === need.itemColourId).reduce((sum, row) => sum.plus(row.open), ZERO))
   const rows = urgentFirst(
     giveRows(
       work.map((row) => ({
         workOrderId: row.id,
-        needs: (needs.get(row.id) ?? []).map((need) => ({ key: materialKey(need.itemId, need.itemColourId), ownKey: row.partyId ? materialKey(need.itemId, need.itemColourId, row.partyId) : null, planned: quantityText(need.planned), given: quantityText(need.given) })),
+        needs: (needs.get(row.id) ?? []).map((need) => ({ key: materialKey(need.itemId, need.itemColourId), ownKey: row.partyId ? materialKey(need.itemId, need.itemColourId, row.partyId) : null, planned: quantityText(need.planned), given: quantityText(need.given), reserved: reservedOf(row.id, need) })),
       })),
       new Map([...stock].map(([key, quantity]) => [key, quantityText(quantity)])),
     ),
@@ -87,6 +97,17 @@ interface Need {
   readonly given: Decimal
 }
 
+/** What is reserved and not given yet; a lot or a hide that nobody can take now (on hold, away) reserves nothing of what is here. */
+async function reservedFor(db: Reader, siteId: string, itemIds: readonly string[], free: ReadonlySet<string>) {
+  if (itemIds.length === 0) return []
+  const rows = await db.reservation.findMany({ where: { siteId, itemId: { in: [...itemIds] }, status: 'ACTIVE' }, select: { workOrderId: true, itemId: true, itemColourId: true, lotId: true, hideId: true, quantity: true, issuedQuantity: true } })
+  return rows.flatMap((row) => {
+    const named = row.hideId ?? row.lotId
+    const open = new Dec(row.quantity.toString()).minus(row.issuedQuantity.toString())
+    return open.gt(0) && (named === null || free.has(named)) ? [{ workOrderId: row.workOrderId, itemId: row.itemId, itemColourId: row.itemColourId, open }] : []
+  })
+}
+
 /** What each work needs and got, material by material; what an approved substitute stands for is needed no more. */
 async function needsOf(db: Reader, siteId: string, ids: readonly string[]): Promise<Map<string, Need[]>> {
   if (ids.length === 0) return new Map()
@@ -103,12 +124,15 @@ async function needsOf(db: Reader, siteId: string, ids: readonly string[]): Prom
   for (const row of out) add(row, 1)
   for (const row of back) add(row, -1)
   const instead = new Map<string, Decimal>()
+  /** Approved and not brought yet: the substitute itself is a thing to give. */
+  const substitute: (Need & { readonly workOrderId: string })[] = []
   const substitutes = await db.materialSubstitution.findMany({ where: { ...among, status: { in: STANDING_STATUSES.filter((status) => status !== 'WAITING') } }, select: SUBSTITUTION_COLUMNS })
   if (substitutes.length > 0) {
     const lines = new Map((await db.workOrderMaterial.findMany({ where: { ...among, bomLineId: { in: substitutes.map((row) => row.bomLineId) } }, select: { workOrderId: true, bomLineId: true, itemId: true, itemColourId: true } })).map((row) => [`${row.workOrderId}|${row.bomLineId}`, row]))
     for (const view of await substitutionViews(db, substitutes, { requests: false })) {
       const row = substitutes.find((entry) => entry.id === view.id)
       const line = row ? lines.get(`${row.workOrderId}|${row.bomLineId}`) : undefined
+      if (row && row.status === 'APPROVED') substitute.push({ workOrderId: row.workOrderId, itemId: row.toItemId, itemColourId: row.toItemColourId, planned: new Dec(row.baseQuantity.toString()), given: ZERO })
       if (!line || !view.replaces) continue
       const key = `${line.workOrderId}|${materialKey(line.itemId, line.itemColourId)}`
       instead.set(key, (instead.get(key) ?? ZERO).plus(view.replaces.quantity))
@@ -120,6 +144,7 @@ async function needsOf(db: Reader, siteId: string, ids: readonly string[]): Prom
     const need: Need = { itemId: row.itemId, itemColourId: row.itemColourId, planned: new Dec(row._sum.baseQuantity?.toString() ?? '0').minus(instead.get(key) ?? ZERO), given: given.get(key) ?? ZERO }
     result.set(row.workOrderId, [...(result.get(row.workOrderId) ?? []), need])
   }
+  for (const { workOrderId, ...need } of substitute) result.set(workOrderId, [...(result.get(workOrderId) ?? []), need])
   return result
 }
 

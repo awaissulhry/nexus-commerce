@@ -50,7 +50,8 @@ export async function warehouseHome(caller: CommandCaller & Logger) {
       return null
     }
   }
-  const calls = await part('calls', true, () => caller.withClient((db) => materialCalls(db, context, now)))
+  // The calls with their words are for who gives, receives or moves material, never for every worker of the site.
+  const calls = await part('calls', may(INVENTORY_ISSUE) || may(INVENTORY_RECEIVE) || may(INVENTORY_TRANSFER), () => caller.withClient((db) => materialCalls(db, context, now)))
   const give = await part('give', may(INVENTORY_ISSUE), () => caller.withClient((db) => giveList(db, context)))
   const comesIn = await part('comesIn', may(INVENTORY_RECEIVE), async () => {
     const { orders } = await listExpected(caller, { limit: 200 })
