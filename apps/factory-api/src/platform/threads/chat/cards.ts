@@ -21,7 +21,8 @@ import { chatReaderOf, openChat, type ChatKey } from './chat-reader'
  *   the money wall   a question with an amount shows a person who sees no prices that there IS one and who of theirs answers it: no sum, no words of
  *                    the question (they may name it), no picture, no button. The sums that do stand here carry the price mark, so the API's own filter
  *                    takes them out of every answer to a reader without that right a second time.
- *   one tap          "Yes" to designs, and to a change the factory answered: the portal's one way to answer (POST /portal/approvals/hold), which waits its
+ *   one tap          Only where everything it says stands on the card: each design with every picture of it, a change with every line. A PDF, a fifth
+ *                    picture, a drawing no browser shows: "Look and answer", its window. Then "Yes" is the portal's one way to answer (POST /portal/approvals/hold), which waits its
  *                    seconds with Undo and then is that person's own answer. One whose answer waits already is no card. Everything else opens its window.
  */
 
@@ -30,8 +31,12 @@ const DESIGN: ReadonlySet<ApprovalKind> = new Set(['PROOF', 'ARTWORK'])
 const ONE_TAP: ReadonlySet<ApprovalKind> = new Set(['PROOF', 'ARTWORK', 'COUNTER_OFFER'])
 /** The counter-offer's own line that says a price applies (factory-domain counterFactsOf). */
 const PRICE_LABELS: ReadonlySet<string> = new Set(['Price', 'Costo'])
-/** The pictures a card shows (how many there are stands on the last). */
+/** The pictures a card shows (how many there are stands on the last), and the lines of a change. */
 const PICTURES = 4
+const FACTS = 6
+/** What every browser draws; a PDF, a HEIC photo or a drawing file is no picture on a card. */
+const DRAWN = /^image\/(png|jpe?g|webp|gif|avif)$/i
+const isDesign = (question: ChatQuestion): boolean => question.may.mine && DESIGN.has(question.row.kind as ApprovalKind)
 
 export interface ChatCard {
   readonly id: string
@@ -92,7 +97,7 @@ export async function chatCards(request: FastifyRequest, key: ChatKey): Promise<
     return new Map(rows.flatMap((row) => (orders.has(row.orderId) ? [[row.id, { currency: orders.get(row.orderId)!, fee: row.counterFee! }] as const] : [])))
   })
   const cards = questions.map((question) => cardOf(question, whoAnswers, fees.get(question.row.recordId) ?? null))
-  return { cards: together(cards), said }
+  return { cards: together(cards, new Set(questions.filter(isDesign).map((question) => question.row.id))), said }
 }
 
 /** What a counter-offer asks on top of the order (minor units), for a reader who sees prices. */
@@ -108,32 +113,35 @@ function cardOf(question: ChatQuestion, whoAnswers: (question: ChatQuestion) => 
   const order = page.content.revisedOrder
   // With its sum on the card the line "your buyer sees the price" says nothing more.
   const facts = extra ? page.content.facts.filter((fact) => !PRICE_LABELS.has(fact.label)) : page.content.facts
-  const pictures = page.files.filter((file) => file.contentType.startsWith('image/'))
+  const pictures = page.files.filter((file) => DRAWN.test(file.contentType))
+  const allOnCard = pictures.length === page.files.length && pictures.length <= PICTURES && facts.length <= FACTS && (!DESIGN.has(kind) || pictures.length > 0)
   return {
     ...base,
     kind: kindOf(kind, priced),
     about: page.request.words,
     question: page.request.question,
-    facts: facts.slice(0, 6),
+    facts: facts.slice(0, FACTS),
     pictures: pictures.slice(0, PICTURES).map((file) => ({ id: file.id, originalName: file.originalName, contentType: file.contentType })),
     files: page.files.length,
     money: asMoney('price', order ? { currency: order.currency, now: order.grossAmountAfter, before: order.grossAmountBefore, extra: false } : extra ? { currency: extra.currency, now: extra.fee, before: null, extra: true } : null),
-    oneTap: may.mine && ONE_TAP.has(kind),
+    oneTap: may.mine && ONE_TAP.has(kind) && allOnCard,
   }
 }
 
-/** Several designs of one chat that this person answers are one card: looked at together, one yes for all. */
-function together(cards: readonly ChatCard[]): ChatCard[] {
-  const designs = cards.filter((card) => card.kind === 'DESIGN' && card.oneTap)
+/** Several designs of one chat that this person answers are one card: looked at together, one yes for all — on the card only while all of them are on it. */
+function together(cards: readonly ChatCard[], designIds: ReadonlySet<string>): ChatCard[] {
+  const designs = cards.filter((card) => designIds.has(card.id))
   if (designs.length < 2) return [...cards]
   const first = designs[0]!
+  const files = designs.reduce((sum, card) => sum + card.files, 0)
   const all: ChatCard = {
     ...first,
     requests: designs.flatMap((card) => card.requests),
     question: null,
     facts: [],
     pictures: designs.flatMap((card) => card.pictures.slice(0, 1)).concat(designs.flatMap((card) => card.pictures.slice(1))).slice(0, PICTURES),
-    files: designs.reduce((sum, card) => sum + card.files, 0),
+    files,
+    oneTap: designs.every((card) => card.oneTap) && files <= PICTURES,
   }
   return cards.flatMap((card) => (card === first ? [all] : designs.includes(card) ? [] : [card]))
 }
