@@ -20,6 +20,7 @@ import { lenderBorrowers, lenderPoolDemand, poolCoverStock, POOL_DEMAND_CHANNEL,
 import prisma from '../../db.js'
 import { bulkPersistRecommendationsIfChanged } from '../replenishment-recommendation.service.js'
 import { logger } from '../../utils/logger.js'
+import { orderGap } from './order-gap.js'
 
 /** RP-1d — the page size of the product read; exported so a test can page with a small catalogue. */
 export const PRODUCT_PAGE_SIZE = 1000
@@ -842,6 +843,18 @@ export async function computeReplenishmentSuggestions(params: ReplenishmentSugge
       substitutionAdjustedDelta,
       substitutionLinkCount: linksForThisProduct.length,
       needsReorder,
+      // What the open drafts leave to order (order-gap.ts): the pages show this answer, they never decide it again.
+      orderGap: orderGap({
+        needsReorder,
+        reorderQuantity,
+        preferredSupplierId: rule?.preferredSupplierId ?? null,
+        isManufactured: !!rule?.isManufactured,
+        moq: sp?.moq ?? null,
+        casePack,
+        openOrders: atp?.openPurchaseOrders ?? [],
+        // Both hold inbounds, Amazon inbound and sent orders; the difference lands after the lead time.
+        laterUnits: Math.max(0, totalOpenInbound - inboundWithinLeadTime),
+      }),
       ruleActive,
       // F.2 — surface lead-time provenance so the UI can show
       // "from supplier override" vs "from supplier default" vs "fallback".

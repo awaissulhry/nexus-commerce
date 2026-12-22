@@ -25,6 +25,7 @@ import prisma from '../db.js'
 import { pooledProductIds } from './stock-pool/pool-demand.js'
 import { DRAFT_PO_STATUSES } from './atp.service.js'
 import { recomputeStoredRecommendations } from './replenishment/suggestions.service.js'
+import { orderGap, type GapOrder } from './replenishment/order-gap.js'
 import { logger } from '../utils/logger.js'
 import { publishPoEvent } from './po-events.service.js'
 import {
@@ -196,25 +197,46 @@ export function fitsCeilings(args: {
 
 // ─── Main entry point ─────────────────────────────────────────────
 
-/** Products with an undeleted PO line in a draft status (DRAFT / REVIEW),
- *  matched by productId or, for lines without one, by SKU. */
-export async function productsWithDraftPo(recs: Array<{ productId: string; sku: string }>): Promise<Set<string>> {
-  if (recs.length === 0) return new Set()
+/** Per product: its undeleted draft POs (DRAFT / REVIEW) and the units each holds, matched by productId or, for lines
+ *  without one, by SKU. A product with no draft is not in the map. */
+export async function draftOrdersOf(recs: ReadonlyArray<{ productId: string; sku: string }>): Promise<Map<string, GapOrder[]>> {
+  const out = new Map<string, GapOrder[]>()
+  if (recs.length === 0) return out
   const lines = await prisma.purchaseOrderItem.findMany({
     where: {
       OR: [{ productId: { in: recs.map((r) => r.productId) } }, { sku: { in: recs.map((r) => r.sku) } }],
       purchaseOrder: { status: { in: [...DRAFT_PO_STATUSES] }, deletedAt: null },
     },
-    select: { productId: true, sku: true },
+    select: {
+      productId: true, sku: true, quantityOrdered: true,
+      purchaseOrder: { select: { id: true, poNumber: true, status: true, supplierId: true } },
+    },
   })
-  const ids = new Set(lines.map((l) => l.productId).filter((id): id is string => id != null))
-  const skus = new Set(lines.map((l) => l.sku))
-  return new Set(recs.filter((r) => ids.has(r.productId) || skus.has(r.sku)).map((r) => r.productId))
+  const productBySku = new Map(recs.map((r) => [r.sku, r.productId]))
+  for (const line of lines) {
+    const productId = line.productId ?? productBySku.get(line.sku)
+    if (!productId) continue
+    const po = line.purchaseOrder
+    const orders = out.get(productId) ?? []
+    const same = orders.find((o) => o.purchaseOrderId === po.id)
+    if (same) same.remainingUnits += line.quantityOrdered
+    else orders.push({ purchaseOrderId: po.id, poNumber: po.poNumber, status: po.status, supplierId: po.supplierId, remainingUnits: line.quantityOrdered, countsAsSupply: false })
+    out.set(productId, orders)
+  }
+  return out
 }
 
-/** The recommendations whose product has no draft PO. */
-export function dropProductsWithDraftPo<T extends { productId: string }>(recs: T[], drafting: Set<string>): T[] {
-  return recs.filter((r) => !drafting.has(r.productId))
+/**
+ * What a robot orders of one suggestion: 0 when the drafts cover the need, else the rest on a draft of its own. It
+ * never changes a draft that exists (order-gap.ts `leaveDrafts`). `offer` = the supplier's minimum and case pack.
+ */
+export function robotOrderQuantity(
+  need: number, drafts: ReadonlyArray<GapOrder>, offer: { moq: number | null; casePack: number | null } | null,
+): number {
+  return orderGap({
+    needsReorder: true, reorderQuantity: need, preferredSupplierId: null, isManufactured: false,
+    moq: offer?.moq ?? null, casePack: offer?.casePack ?? null, openOrders: drafts, leaveDrafts: true,
+  }).ask
 }
 
 export async function runAutoPoSweep(args: {
@@ -326,15 +348,33 @@ export async function runAutoPoSweep(args: {
       afterProductOptOut.splice(0, afterProductOptOut.length, ...afterProductOptOut.filter((r) => !pooled.ids.has(r.productId)))
     }
 
-    // Replenishment plan R2 — a product with a PO still in DRAFT or REVIEW is
-    // already being ordered: the robot never drafts a second one. Noted, not
-    // counted, like the pool skip above.
-    const drafting = await productsWithDraftPo(afterProductOptOut)
-    if (drafting.size > 0) {
-      const skipped = afterProductOptOut.filter((r) => drafting.has(r.productId))
-      for (const rec of skipped) earlySkips.push({ rec, reason: 'DRAFT_PO_EXISTS' })
-      notes.push(`${skipped.length} recommendation(s) skipped: a draft PO already exists (${skipped.map((r) => r.sku).join(', ')})`)
-      afterProductOptOut.splice(0, afterProductOptOut.length, ...dropProductsWithDraftPo(afterProductOptOut, drafting))
+    // Replenishment plan R2 — units already on a draft (DRAFT or REVIEW) are not ordered twice: a draft that covers
+    // the need skips the product, a smaller one leaves the rest to order. Noted, not counted, like the pool skip above.
+    const drafts = await draftOrdersOf(afterProductOptOut)
+    if (drafts.size > 0) {
+      const drafted = afterProductOptOut.filter((r) => drafts.has(r.productId))
+      const offers = await prisma.supplierProduct.findMany({
+        where: { OR: drafted.map((r) => ({ productId: r.productId, supplierId: r.preferredSupplierId! })) },
+        select: { productId: true, supplierId: true, moq: true, casePack: true },
+      })
+      const covered: RecRow[] = []
+      const part: string[] = []
+      const toOrder = afterProductOptOut.flatMap((r) => {
+        const held = drafts.get(r.productId)
+        if (!held) return [r]
+        const offer = offers.find((o) => o.productId === r.productId && o.supplierId === r.preferredSupplierId) ?? null
+        const quantity = robotOrderQuantity(r.reorderQuantity, held, offer)
+        if (quantity === 0) {
+          covered.push(r)
+          return []
+        }
+        if (quantity !== r.reorderQuantity) part.push(`${r.sku}: ${quantity} of ${r.reorderQuantity}`)
+        return [{ ...r, reorderQuantity: quantity }]
+      })
+      for (const rec of covered) earlySkips.push({ rec, reason: 'DRAFT_PO_EXISTS' })
+      if (covered.length > 0) notes.push(`${covered.length} recommendation(s) skipped: a draft PO already holds the units (${covered.map((r) => r.sku).join(', ')})`)
+      if (part.length > 0) notes.push(`${part.length} recommendation(s): a draft PO holds a part, only the rest is ordered (${part.join(', ')})`)
+      afterProductOptOut.splice(0, afterProductOptOut.length, ...toOrder)
     }
 
     // 3. Group by supplier.

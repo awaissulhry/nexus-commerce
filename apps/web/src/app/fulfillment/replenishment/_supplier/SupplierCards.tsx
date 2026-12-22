@@ -3,7 +3,7 @@
 /**
  * Replenishment › By supplier on a phone (board R07P): one card per supplier, the DS card list. "Select" → ticks → the
  * bottom bulk bar (Outbound's pattern). A card's fold opens its lines as cards under it, each with its quantity (0 leaves it out); its button drafts
- * that supplier's PO (or opens the open draft its lines join). Every target is 44 px (`touch`).
+ * that supplier's PO (or raises or opens the draft that holds its lines). Every target is 44 px (`touch`).
  */
 import type { ReactNode } from 'react'
 import { GridCardList, type GridCardListTree } from '@/design-system/grid/card-list'
@@ -11,7 +11,7 @@ import { SkuTag, type ColDef } from '@/design-system/grid'
 import { SupplyLevelPill } from '@/design-system/viz/supply'
 import Link from '@/lib/workspaces/Link'
 import { ContactLinks, LevelPill, LineQty, SupplierAction, useSupplierVerbs, type SupplierDisplayRow, type SupplierVerbs } from './supplierColumns'
-import { fillShort, moqWords, orderByWords, supplierMeta, valueWords, worstWords, type SupplierGroup, type SupplierLine } from './supplierModel'
+import { fillShort, lineNote, moqWords, orderByWords, supplierMeta, valueWords, worstWords, type SupplierGroup, type SupplierLine } from './supplierModel'
 import s from './supplier.module.css'
 
 const cardColumns = (nameOf: (d: SupplierDisplayRow) => string): ColDef<SupplierDisplayRow>[] => [
@@ -48,7 +48,7 @@ function fields(v: SupplierVerbs) {
     order: {
       role: 'field' as const,
       draw: of(g => `${g.units.toLocaleString('en-GB')} u · ${valueWords(g)}`, (l, g) => (g.supplierId
-        ? l.leftOut ? `${l.qty} · ${l.leftOut}: left out` : <span className={s.lineQty}><LineQty l={l} /><span className={s.cellSub}>suggested {l.row.reorderQuantity}</span></span>
+        ? l.leftOut ? `${l.qty} · ${l.leftOut}: left out` : <span className={s.lineQty}><LineQty l={l} /><span className={s.cellSub}>{lineNote(l)}</span></span>
         : l.qty)),
     },
     moq: { role: 'field' as const, draw: of(g => { const m = moqWords(g.moq); return g.supplierId ? [m.label, m.sub].filter(Boolean).join(' · ') : '—' }) },

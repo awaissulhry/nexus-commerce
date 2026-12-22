@@ -6,7 +6,7 @@ import { scopePublicToken } from '../lib/workspace-public-links.js'
  * `transition('send')`, this service mints a fresh URL-safe token,
  * writes it onto the PO row (`supplierAckToken` + `supplierAckExpiresAt`),
  * and emails the supplier with:
- *   - the factory PDF as an attachment
+ *   - the factory PDF as an attachment (when it cannot go along, the mail still goes and does not say "attached")
  *   - a confirmation URL the supplier can click to confirm / decline
  *     / propose a new ETA
  *
@@ -21,9 +21,15 @@ import { scopePublicToken } from '../lib/workspace-public-links.js'
 
 import crypto from 'crypto'
 import prisma from '../db.js'
-import { sendEmail } from './email/transport.js'
+import { logger } from '../utils/logger.js'
+import { sendEmail, type EmailAttachment } from './email/transport.js'
+import { buildFactoryPoPdf } from './supply/factory-po-document.service.js'
 
 const DEFAULT_TTL_DAYS = 30
+/** 25 MB once encoded for the mail: what most mailboxes take. A refused mail would reach nobody. */
+const MAX_PDF_BYTES = 18 * 1024 * 1024
+/** The PDF waits for its photos; the "send" press waits for the PDF, but not for ever. */
+const PDF_WAIT_MS = 20_000
 
 function ttlDays(): number {
   const n = Number(process.env.NEXUS_PO_ACK_TTL_DAYS)
@@ -126,9 +132,7 @@ export async function sendPoToSupplier(
     ? po.expectedDeliveryDate.toISOString().slice(0, 10)
     : '—'
 
-  // PDF attachment is deferred — the supplier ack page (PO.9) and the
-  // existing /factory.pdf endpoint cover the rendering paths. PO.12
-  // (Italian fiscal block) revisits whether to inline the PDF here.
+  const pdf = await orderPdf(po)
 
   const companyName = brand?.companyName || 'Nexus operations'
   const supplierName = po.supplier?.contactName || po.supplier?.name || 'there'
@@ -144,6 +148,7 @@ export async function sendPoToSupplier(
     ackUrl,
     expiresAt: expiresAt.toISOString().slice(0, 10),
     notes: po.notes,
+    pdfAttached: pdf !== null,
   })
   const text = renderEmailText({
     companyName,
@@ -155,6 +160,7 @@ export async function sendPoToSupplier(
     ackUrl,
     expiresAt: expiresAt.toISOString().slice(0, 10),
     notes: po.notes,
+    pdfAttached: pdf !== null,
   })
 
   const send = await sendEmail({
@@ -163,6 +169,7 @@ export async function sendPoToSupplier(
     subject,
     html,
     text,
+    attachments: pdf ? [pdf] : undefined,
     tag: `po-send:${po.poNumber}`,
   })
 
@@ -175,6 +182,29 @@ export async function sendPoToSupplier(
       dryRun: send.dryRun,
       error: send.ok ? undefined : send.error,
     },
+  }
+}
+
+/** The order's PDF as a mail attachment, or null (logged) when it cannot go along: the supplier still gets the mail. */
+async function orderPdf(po: { id: string; poNumber: string }): Promise<EmailAttachment | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    const tooLate = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error(`not ready after ${PDF_WAIT_MS / 1000} s`)), PDF_WAIT_MS)
+    })
+    const pdf = await Promise.race([buildFactoryPoPdf(po.id), tooLate])
+    if (!pdf) throw new Error('the order was not found')
+    if (pdf.buffer.length > MAX_PDF_BYTES) throw new Error(`${pdf.buffer.length} bytes is too big for a mail`)
+    return { filename: pdf.filename, content: pdf.buffer, contentType: 'application/pdf' }
+  } catch (err) {
+    logger.warn('po-supplier-email: the mail goes without the order PDF', {
+      poId: po.id,
+      poNumber: po.poNumber,
+      error: err instanceof Error ? err.message : String(err),
+    })
+    return null
+  } finally {
+    clearTimeout(timer)
   }
 }
 
@@ -199,7 +229,13 @@ interface EmailCtx {
   ackUrl: string
   expiresAt: string
   notes: string | null
+  /** The PDF goes with this mail: only then may the words say so. */
+  pdfAttached: boolean
 }
+
+const opening = (ctx: EmailCtx) => (ctx.pdfAttached ? 'Please find attached purchase order' : 'Here is purchase order')
+/** Without the PDF, the page behind the link is where the supplier reads the order's lines (`GET /po/ack/:token`). */
+const LINES_ON_PAGE = 'Its lines are on the confirmation page linked below.'
 
 function renderEmailHtml(ctx: EmailCtx): string {
   const notesBlock = ctx.notes
@@ -209,7 +245,7 @@ function renderEmailHtml(ctx: EmailCtx): string {
 <html><body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #0f172a; max-width: 600px; margin: 0 auto; padding: 24px;">
   <h1 style="font-size: 20px; margin: 0 0 8px;">${escapeHtml(ctx.companyName)} — purchase order ${escapeHtml(ctx.poNumber)}</h1>
   <p>Hi ${escapeHtml(ctx.supplierName)},</p>
-  <p>Please find attached purchase order <strong>${escapeHtml(ctx.poNumber)}</strong> for ${ctx.lineCount} ${ctx.lineCount === 1 ? 'line' : 'lines'}, total <strong>${escapeHtml(ctx.totalLabel)}</strong>, expected delivery <strong>${escapeHtml(ctx.expectedDate)}</strong>.</p>
+  <p>${opening(ctx)} <strong>${escapeHtml(ctx.poNumber)}</strong> for ${ctx.lineCount} ${ctx.lineCount === 1 ? 'line' : 'lines'}, total <strong>${escapeHtml(ctx.totalLabel)}</strong>, expected delivery <strong>${escapeHtml(ctx.expectedDate)}</strong>.${ctx.pdfAttached ? '' : ` ${LINES_ON_PAGE}`}</p>
   ${notesBlock}
   <p style="margin: 24px 0;">
     <a href="${ctx.ackUrl}" style="display: inline-block; background: #0f172a; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: 500;">Confirm or decline this PO →</a>
@@ -230,7 +266,7 @@ function renderEmailText(ctx: EmailCtx): string {
 
 Hi ${ctx.supplierName},
 
-Please find attached purchase order ${ctx.poNumber} for ${ctx.lineCount} ${ctx.lineCount === 1 ? 'line' : 'lines'}, total ${ctx.totalLabel}, expected delivery ${ctx.expectedDate}.${notesBlock}
+${opening(ctx)} ${ctx.poNumber} for ${ctx.lineCount} ${ctx.lineCount === 1 ? 'line' : 'lines'}, total ${ctx.totalLabel}, expected delivery ${ctx.expectedDate}.${ctx.pdfAttached ? '' : ` ${LINES_ON_PAGE}`}${notesBlock}
 
 Confirm or decline this PO at:
 ${ctx.ackUrl}

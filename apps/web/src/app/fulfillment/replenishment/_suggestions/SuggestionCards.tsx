@@ -23,7 +23,7 @@ import { Button } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 import { RowAction, RowMenu, type RowVerbs } from './suggestionColumns'
 import {
-  coverWords, euros, openDraftOf, orderByWords, qtyReason, round1, supplierWords, type DisplayRow,
+  coverWords, draftHoldWords, euros, openDraftOf, orderByWords, qtyReason, round1, supplierWords, type DisplayRow,
 } from './suggestionsModel'
 import { SuggestionLevelPill } from './supplyParts'
 import s from './suggestions.module.css'
@@ -68,7 +68,7 @@ function cardFields(v: RowVerbs) {
         return po ? `${r.currentStock} · +${po.remainingUnits} · ${po.poNumber}` : `${r.currentStock} · ${coming ? `+${coming} on the way` : 'none on the way'}`
       }),
     },
-    order: { role: 'field' as const, draw: (d: DisplayRow) => sku(d, r => { const po = openDraftOf(r); return `${r.reorderQuantity} · ${po ? `In ${po.poNumber}` : qtyReason(r)}` }) },
+    order: { role: 'field' as const, draw: (d: DisplayRow) => sku(d, r => `${r.reorderQuantity} · ${draftHoldWords(r) ?? qtyReason(r)}`) },
     supplier: { role: 'field' as const, draw: (d: DisplayRow) => sku(d, r => supplierWords(r)) },
     action: {
       role: 'footer' as const,

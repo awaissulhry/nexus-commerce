@@ -1,11 +1,12 @@
 /**
- * Replenishment plan R2 (PR A2): the auto-PO sweep never drafts a second PO for
- * a product that already has a PO in DRAFT or REVIEW.
+ * Replenishment plan R2 (PR A2): the auto-PO sweep never orders units twice that
+ * are already on a PO in DRAFT or REVIEW. A draft too small for the need no
+ * longer hides it: the rest is ordered, the draft itself is left alone.
  */
 import { describe, expect, it, vi } from 'vitest'
 
 const state = vi.hoisted(() => ({
-  lines: [] as Array<{ productId: string | null; sku: string }>,
+  lines: [] as Array<{ productId: string | null; sku: string; quantityOrdered: number; purchaseOrder: { id: string; poNumber: string; status: string; supplierId: string | null } }>,
   where: [] as unknown[],
   runLogUpdates: [] as Array<{ data: Record<string, unknown> }>,
   recsAsked: 0,
@@ -31,7 +32,7 @@ vi.mock('./replenishment/suggestions.service.js', () => ({
   recomputeStoredRecommendations: vi.fn(async () => { throw new Error('database gone') }),
 }))
 
-import { dropProductsWithDraftPo, productsWithDraftPo, runAutoPoSweep } from './auto-po.service.js'
+import { draftOrdersOf, robotOrderQuantity, runAutoPoSweep } from './auto-po.service.js'
 
 const recs = [
   { productId: 'p1', sku: 'SKU-1' },
@@ -39,23 +40,29 @@ const recs = [
   { productId: 'p3', sku: 'SKU-3' },
 ]
 
-describe('auto-PO — a draft PO blocks a second draft', () => {
-  it('finds products with a draft PO line by product id, or by SKU when the line has none', async () => {
-    state.lines = [{ productId: 'p1', sku: 'SKU-1' }, { productId: null, sku: 'SKU-3' }]
-    const drafting = await productsWithDraftPo(recs)
-    expect([...drafting].sort()).toEqual(['p1', 'p3'])
+const onDraft = (productId: string | null, sku: string, quantityOrdered: number, po = 'po-1', supplierId: string | null = 'sup-a') =>
+  ({ productId, sku, quantityOrdered, purchaseOrder: { id: po, poNumber: po.toUpperCase(), status: 'DRAFT', supplierId } })
+
+describe('auto-PO — what the drafts hold', () => {
+  it('finds draft units by product id, or by SKU when the line has none; a CANCELLED or deleted PO is not asked for', async () => {
+    state.lines = [onDraft('p1', 'SKU-1', 4), onDraft('p1', 'SKU-1', 2), onDraft(null, 'SKU-3', 5, 'po-2')]
+    const drafts = await draftOrdersOf(recs)
+    expect([...drafts.keys()].sort()).toEqual(['p1', 'p3'])
+    expect(drafts.get('p1')).toEqual([expect.objectContaining({ purchaseOrderId: 'po-1', remainingUnits: 6, countsAsSupply: false })])
     expect(state.where.at(-1)).toMatchObject({ purchaseOrder: { status: { in: ['DRAFT', 'REVIEW'] }, deletedAt: null } })
-  })
-
-  it('skips the recommendation when a DRAFT PO line exists for the product', () => {
-    expect(dropProductsWithDraftPo(recs, new Set(['p1', 'p3']))).toEqual([{ productId: 'p2', sku: 'SKU-2' }])
-  })
-
-  it('orders when the product has no draft PO (a CANCELLED PO is not asked for)', async () => {
     state.lines = []
-    const drafting = await productsWithDraftPo(recs)
-    expect(drafting.size).toBe(0)
-    expect(dropProductsWithDraftPo(recs, drafting)).toHaveLength(3)
+    expect((await draftOrdersOf(recs)).size).toBe(0)
+  })
+
+  it('a covering draft leaves nothing to order; 1 of 22 leaves 21; a draft without a supplier leaves all 22', async () => {
+    const left = async (units: number, supplierId: string | null, offer: { moq: number | null; casePack: number | null } | null = null) => {
+      state.lines = [onDraft('p1', 'SKU-1', units, 'po-1', supplierId)]
+      return robotOrderQuantity(22, (await draftOrdersOf(recs)).get('p1')!, offer)
+    }
+    expect(await left(20, 'sup-a')).toBe(0)
+    expect(await left(1, 'sup-a')).toBe(21)
+    expect(await left(1, 'sup-a', { moq: 1, casePack: 12 })).toBe(24)
+    expect(await left(1, null)).toBe(22)
   })
 })
 

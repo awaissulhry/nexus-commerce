@@ -31,6 +31,12 @@ describe('one press = one draft (Idempotency-Key)', () => {
     expect(press.press(pressWhat({ kind: 'po', productId: 'p1', supplierId: 's1', qty: 180 }))).toBe('k2')
   })
 
+  it('a raise of a draft is another request than a new line of the same quantity', () => {
+    const at = { kind: 'po' as const, productId: 'p1', supplierId: 's1', qty: 22 }
+    expect(pressWhat({ ...at, raisePoId: 'po1' })).not.toBe(pressWhat(at))
+    expect(pressWhat({ ...at, raisePoId: null })).toBe(pressWhat(at))
+  })
+
   it('after a draft is made or refused, the next press is a new request', () => {
     let n = 0
     const press = createDraftPress(() => `k${++n}`)

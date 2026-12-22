@@ -2,7 +2,7 @@
  * Replenishment rules engine, PR 2 — the `create_po` rule action makes a DRAFT purchase order and nothing more.
  *
  * The database client is an in-memory fake (`../../db.js` mocked): one recommendation, its rule, the supplier offers,
- * the POs it makes. The real pieces run on it: `productsWithDraftPo`, `draftLineCosts`, `rankSuppliers`,
+ * the POs it makes. The real pieces run on it: `draftOrdersOf`, `draftLineCosts`, `rankSuppliers`,
  * `attachPoToRecommendation`, `generatePoNumber`. The PO workflow (the only place a PO is sent) is mocked to prove it
  * is never called. The race between two runs at once is covered by the claim's WHERE (status + resultingPoId null),
  * which the fake applies the way PostgreSQL re-checks it after the first commit.
@@ -10,7 +10,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 type Rec = { id: string; productId: string; sku: string; status: string; reorderQuantity: number; resultingPoId: string | null; actedByUserId: string | null }
-type Po = { id: string; poNumber: string; status: string; supplierId: string; totalCents: number; currencyCode: string; createdBy: string; items: Array<{ productId: string; sku: string; quantityOrdered: number; unitCostCents: number }> }
+type Po = { id: string; poNumber: string; status: string; supplierId: string | null; totalCents: number; currencyCode: string; createdBy: string; items: Array<{ productId: string; sku: string; quantityOrdered: number; unitCostCents: number }> }
 
 const s = vi.hoisted(() => ({
   rec: null as unknown as Rec,
@@ -37,7 +37,10 @@ vi.mock('../../db.js', () => {
     replenishmentRule: { findUnique: vi.fn(async () => s.rule) },
     purchaseOrderItem: {
       findMany: vi.fn(async () =>
-        s.pos.filter((p) => ['DRAFT', 'REVIEW'].includes(p.status)).flatMap((p) => p.items.map((i) => ({ productId: i.productId, sku: i.sku })))),
+        s.pos.filter((p) => ['DRAFT', 'REVIEW'].includes(p.status)).flatMap((p) => p.items.map((i) => ({
+          productId: i.productId, sku: i.sku, quantityOrdered: i.quantityOrdered,
+          purchaseOrder: { id: p.id, poNumber: p.poNumber, status: p.status, supplierId: p.supplierId },
+        })))),
     },
     supplier: { findUnique: vi.fn(async () => ({ defaultCurrency: 'EUR' })) },
     supplierProduct: {
@@ -157,12 +160,35 @@ describe('create_po — no second draft', () => {
     expect(s.published).toHaveLength(1)
   })
 
-  it('skips a product that already has a draft PO (from anywhere)', async () => {
-    s.pos.push({ id: 'po-old', poNumber: 'PO-OLD', status: 'REVIEW', supplierId: 'x', totalCents: 0, currencyCode: 'EUR', createdBy: 'u', items: [{ productId: 'p1', sku: 'SKU-1', quantityOrdered: 1, unitCostCents: 0 }] })
+  const oldDraft = (units: number, supplierId: string | null, status = 'REVIEW'): Po =>
+    ({ id: 'po-old', poNumber: 'PO-OLD', status, supplierId, totalCents: 0, currencyCode: 'EUR', createdBy: 'u', items: [{ productId: 'p1', sku: 'SKU-1', quantityOrdered: units, unitCostCents: 0 }] })
+
+  it('skips a product whose draft PO (from anywhere) covers the need', async () => {
+    s.pos.push(oldDraft(9, 'x'))
     const r = await createPoAction(action, ctx, live)
     expect(r).toMatchObject({ ok: true, output: { skipped: true, reason: 'PRODUCT_HAS_DRAFT_PO' } })
     expect(s.pos).toHaveLength(1)
     expect(s.rec.status).toBe('ACTIVE')
+  })
+
+  it("a person's draft of 1 for a need of 22 stays as it is; the rule drafts the other 21", async () => {
+    s.rec.reorderQuantity = 22
+    s.pos.push(oldDraft(1, 'sup-pref', 'DRAFT'))
+    const r = await createPoAction(action, ctx, live)
+    expect(r.ok).toBe(true)
+    expect(s.pos).toHaveLength(2)
+    expect(s.pos[0]).toEqual(oldDraft(1, 'sup-pref', 'DRAFT'))
+    expect(s.pos[1]).toMatchObject({ supplierId: 'sup-pref', totalCents: 21 * 1200, items: [expect.objectContaining({ quantityOrdered: 21 })] })
+    expect(s.poUpdates).toBe(0)
+  })
+
+  it("the rest keeps the supplier's minimum; a draft with no supplier holds nothing", async () => {
+    s.rec.reorderQuantity = 22
+    s.offers[0]!.moq = 30
+    s.pos.push(oldDraft(1, 'sup-pref'))
+    expect(await createPoAction(action, ctx, { dryRun: true, ruleId: 'rule-1' })).toMatchObject({ output: { wouldCreateDraftPo: { quantity: 30 } } })
+    s.pos = [oldDraft(1, null)]
+    expect(await createPoAction(action, ctx, { dryRun: true, ruleId: 'rule-1' })).toMatchObject({ output: { wouldCreateDraftPo: { quantity: 22 } } })
   })
 
   it('a run that loses the claim (another run took the recommendation) rolls its PO back', async () => {

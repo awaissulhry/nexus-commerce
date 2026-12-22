@@ -8,8 +8,8 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-type Item = { productId: string; sku: string; quantityOrdered: number; unitCostCents: number; lineOrder: number }
-type Po = { id: string; poNumber: string; status: string; supplierId: string | null; totalCents: number; currencyCode: string; createdBy: string | null; deletedAt: Date | null; createdAt: Date; items: Item[] }
+type Item = { id?: string; productId: string | null; sku: string; quantityOrdered: number; unitCostCents: number; lineOrder: number }
+type Po = { id: string; poNumber: string; status: string; supplierId: string | null; totalCents: number; currencyCode: string; createdBy: string | null; deletedAt: Date | null; createdAt: Date; version?: number; items: Item[] }
 type Rec = { id: string; status: string; resultingPoId: string | null; resultingWorkOrderId: string | null; actedByUserId: string | null }
 
 const s = vi.hoisted(() => ({
@@ -21,6 +21,7 @@ const s = vi.hoisted(() => ({
   recs: [] as Rec[],
   published: [] as Array<{ type: string; poId: string }>,
   locks: [] as string[],
+  rowLocks: [] as string[],
   failAttach: false,
 }))
 
@@ -50,23 +51,29 @@ vi.mock('../../db.js', () => {
       }),
     },
     purchaseOrder: {
-      findFirst: vi.fn(async ({ where }: { where: { supplierId: string; status: string; currencyCode: string } }) => {
-        const open = s.pos
-          .filter((p) => p.supplierId === where.supplierId && p.status === where.status && p.deletedAt == null && p.currencyCode === where.currencyCode)
-          .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0]
-        return open ? { id: open.id, poNumber: open.poNumber, items: open.items.map((i) => ({ productId: i.productId })) } : null
-      }),
+      findMany: vi.fn(async ({ where }: { where: { supplierId: string; status: string } }) =>
+        s.pos.filter((p) => p.supplierId === where.supplierId && p.status === where.status && p.deletedAt == null)
+          .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())),
       findUnique: vi.fn(async ({ where }: { where: { id: string } }) => s.pos.find((p) => p.id === where.id) ?? null),
       create: vi.fn(async ({ data }: { data: Omit<Po, 'id' | 'items' | 'deletedAt' | 'createdAt'> & { items: { create: Item[] } } }) => {
-        const po: Po = { ...data, id: `po-${s.pos.length + 1}`, deletedAt: null, createdAt: new Date(), items: [...data.items.create] }
+        const id = `po-${s.pos.length + 1}`
+        const po: Po = { ...data, id, deletedAt: null, createdAt: new Date(), version: 1, items: data.items.create.map((i, n) => ({ ...i, id: `${id}-line-${n}` })) }
         s.pos.push(po)
         return sel(po)
       }),
-      update: vi.fn(async ({ where, data }: { where: { id: string }; data: { totalCents: { increment: number }; items: { create: Item[] } } }) => {
+      update: vi.fn(async ({ where, data }: { where: { id: string }; data: { totalCents: { increment: number }; version?: { increment: number }; items?: { create: Item[] } } }) => {
         const po = s.pos.find((p) => p.id === where.id)!
         po.totalCents += data.totalCents.increment
-        po.items.push(...data.items.create)
+        po.version = (po.version ?? 1) + (data.version?.increment ?? 0)
+        po.items.push(...(data.items?.create ?? []).map((i, n) => ({ ...i, id: `${po.id}-added-${po.items.length + n}` })))
         return sel(po)
+      }),
+    },
+    purchaseOrderItem: {
+      update: vi.fn(async ({ where, data }: { where: { id: string }; data: { quantityOrdered: { increment: number } } }) => {
+        const line = s.pos.flatMap((p) => p.items).find((i) => i.id === where.id)!
+        line.quantityOrdered += data.quantityOrdered.increment
+        return line
       }),
     },
     workOrder: {
@@ -80,6 +87,7 @@ vi.mock('../../db.js', () => {
       s.locks.push(String(values[0]))
       return 1
     }),
+    $queryRaw: vi.fn(async (_strings: TemplateStringsArray, ...values: unknown[]) => { s.rowLocks.push(String(values[0])); return [] }),
   }
   // A failed transaction rolls back every PO, line, work order and link it wrote.
   db.$transaction = vi.fn(async (fn: (tx: unknown) => Promise<unknown>) => {
@@ -97,7 +105,7 @@ vi.mock('@nexus/database/workspace-context', () => ({ workspaceIdForQuery: () =>
 vi.mock('../fx-rate.service.js', () => ({ masterCurrency: () => 'EUR' }))
 vi.mock('../po-events.service.js', () => ({ publishPoEvent: vi.fn((e: { type: string; poId: string }) => { s.published.push(e) }) }))
 
-import { createWorkOrder, draftPurchaseOrders } from './draft-po.service.js'
+import { createWorkOrder, draftPurchaseOrders, type DraftPoItemInput } from './draft-po.service.js'
 import { readAllPages, PRODUCT_PAGE_SIZE } from './suggestions.service.js'
 import { COMMAND_SCOPE_ROUTES } from '../../lib/command-idempotency.js'
 
@@ -126,6 +134,7 @@ beforeEach(() => {
   ]
   s.published = []
   s.locks = []
+  s.rowLocks = []
   s.failAttach = false
 })
 
@@ -221,6 +230,101 @@ describe('draftPurchaseOrders — RP-1a', () => {
     await draftPurchaseOrders({ items: [{ productId: 'p1', quantity: 1 }], actor: null })
     await draftPurchaseOrders({ items: [{ productId: 'p1', quantity: 1 }], actor: null })
     expect(s.pos.map((p) => p.supplierId)).toEqual([null, null])
+  })
+})
+
+describe('draftPurchaseOrders — "Raise PO-… 1 → 22" (an old draft never hides a real need)', () => {
+  const draftOf = async (quantity: number) => {
+    await draftPurchaseOrders({ items: [{ productId: 'p1', quantity }, { productId: 'p2', quantity: 3 }], actor: 'user-1' })
+    s.published = []
+    return s.pos[0]!
+  }
+  const raise = (po: Po, quantity: number, over: Partial<DraftPoItemInput> = {}) =>
+    draftPurchaseOrders({ items: [{ productId: 'p1', quantity, raisePoId: po.id, ...over }], actor: 'user-2' })
+  const units = (po: Po) => po.items.map((i) => [i.sku, i.quantityOrdered])
+
+  it('sets that line and nothing else: total, version, the event and the recommendation follow', async () => {
+    const po = await draftOf(1)
+    const r = await raise(po, 22, { recommendationId: 'rec-1' })
+    expect(units(po)).toEqual([['SKU-1', 22], ['SKU-2', 3]])
+    expect(po.totalCents).toBe(22 * 1000 + 3 * 500)
+    expect(po.version).toBe(2) // an edit page opened before cannot write the 1 back
+    expect(r).toMatchObject({
+      createdPos: [], skipped: [], itemsAccepted: 1,
+      raised: [{ productId: 'p1', purchaseOrderId: po.id, poNumber: po.poNumber, supplierId: 'sup-a', supplierName: 'Supplier A', from: 1, to: 22 }],
+    })
+    expect(s.published).toEqual([expect.objectContaining({ type: 'po.updated', poId: po.id })])
+    expect(s.recs[0]).toMatchObject({ status: 'ACTED', resultingPoId: po.id, actedByUserId: 'user-2' })
+    expect(s.rowLocks).toEqual([po.id])
+  })
+
+  it('a second press changes nothing: 22, not 43', async () => {
+    const po = await draftOf(1)
+    await raise(po, 22)
+    const again = await raise(po, 22)
+    expect(units(po)[0]).toEqual(['SKU-1', 22])
+    expect(po).toMatchObject({ totalCents: 23_500, version: 2 })
+    expect(again).toMatchObject({ raised: [], itemsAccepted: 0, skipped: [{ productId: 'p1', reason: 'ALREADY_ON_DRAFT', poNumber: po.poNumber }] })
+    expect(s.pos).toHaveLength(1)
+  })
+
+  it('never lowers a quantity somebody set higher meanwhile', async () => {
+    const po = await draftOf(40)
+    expect((await raise(po, 22)).skipped).toMatchObject([{ reason: 'ALREADY_ON_DRAFT' }])
+    expect(units(po)[0]).toEqual(['SKU-1', 40])
+  })
+
+  it('a draft sent, deleted, given to another supplier or without the line is left alone, and no new draft is made', async () => {
+    const po = await draftOf(1)
+    const changes: Array<Partial<Po>> = [{ status: 'REVIEW' }, { deletedAt: new Date() }, { supplierId: 'sup-b' }, { items: po.items.slice(1) }]
+    for (const change of changes) {
+      const before = { ...po }
+      Object.assign(po, change)
+      const r = await raise(po, 22)
+      expect(r).toMatchObject({ raised: [], createdPos: [], skipped: [{ productId: 'p1', reason: 'DRAFT_CHANGED', purchaseOrderId: po.id }] })
+      expect(po.items.every((i) => i.quantityOrdered < 22)).toBe(true)
+      Object.assign(po, before)
+    }
+    expect(s.pos).toHaveLength(1)
+    expect(s.published).toEqual([])
+  })
+
+  it('a "Draft PO" press never raises a draft by itself: only the button that names the draft does', async () => {
+    const po = await draftOf(1)
+    const r = await draftPurchaseOrders({ items: [{ productId: 'p1', quantity: 22 }], actor: null })
+    expect(units(po)[0]).toEqual(['SKU-1', 1])
+    expect(r.skipped).toMatchObject([{ reason: 'ALREADY_ON_DRAFT', poNumber: po.poNumber }])
+  })
+
+  it('a product on an OLDER draft of the supplier gets no second line on the newest one', async () => {
+    const old = await draftOf(1)
+    old.createdAt = new Date(Date.now() - 86_400_000)
+    s.pos.push({ ...old, id: 'po-new', poNumber: 'PO-NEW', createdAt: new Date(), totalCents: 0, items: [] })
+    const r = await draftPurchaseOrders({ items: [{ productId: 'p1', quantity: 22 }], actor: null })
+    expect(r.skipped).toMatchObject([{ productId: 'p1', reason: 'ALREADY_ON_DRAFT', purchaseOrderId: old.id }])
+    expect(s.pos.find((p) => p.id === 'po-new')!.items).toEqual([])
+  })
+
+  it('the old draft without a supplier does not stop a new draft', async () => {
+    s.pos.push({ id: 'po-old', poNumber: 'PO-OLD', status: 'DRAFT', supplierId: null, totalCents: 0, currencyCode: 'EUR', createdBy: null, deletedAt: null, createdAt: new Date(0), items: [{ productId: 'p1', sku: 'SKU-1', quantityOrdered: 1, unitCostCents: 0, lineOrder: 0 }] })
+    const r = await draftPurchaseOrders({ items: [{ productId: 'p1', quantity: 22 }], actor: null })
+    expect(r.createdPos).toMatchObject([{ supplierId: 'sup-a', totalUnits: 22, addedToExisting: false }])
+    expect(s.pos[0]!.items[0]!.quantityOrdered).toBe(1)
+  })
+
+  it('one selection raises, adds and drafts together', async () => {
+    const po = await draftOf(1)
+    s.products.push({ id: 'p4', sku: 'SKU-4', costPrice: 1 })
+    s.rules.push({ productId: 'p4', preferredSupplierId: 'sup-a', isManufactured: false })
+    const r = await draftPurchaseOrders({
+      items: [{ productId: 'p1', quantity: 22, raisePoId: po.id }, { productId: 'p2', quantity: 9, raisePoId: po.id }, { productId: 'p4', quantity: 7 }, { productId: 'p3', quantity: 2 }],
+      actor: null,
+    })
+    expect(units(po)).toEqual([['SKU-1', 22], ['SKU-2', 9], ['SKU-4', 7]])
+    expect(po.totalCents).toBe(22_000 + 9 * 500 + 700)
+    expect(r.raised.map((x) => [x.productId, x.from, x.to])).toEqual([['p1', 1, 22], ['p2', 3, 9]])
+    expect(r.createdPos.map((x) => [x.supplierId, x.addedToExisting])).toEqual([['sup-a', true], ['sup-b', false]])
+    expect(r.itemsAccepted).toBe(4)
   })
 })
 

@@ -8,12 +8,13 @@
  *
  *   Supplier                 ▸ name · "CN · USD · sea · auto-PO off" (the opt-in, RP-3) · Call · E-mail · Supplier page
  *   Worst · SKUs             the worst supply status + "6 SKUs · 5 out or critical"
- *   To order · Value         the lines that go (not those already on the open draft), € in full euros
+ *   To order · Value         the lines that go (not those a draft already covers), € in full euros
  *   MOQ                      MOQ met / Below MOQ + "60 a SKU · 20 short"
  *   Lead time · on time      seen ± spread (stated), on time %, POs; under 3 POs: too few to measure
  *   Container fill           the profile's fill (FCL/LCL, CBM + kg) or "No ship profile"
  *   a line                   photo · name · SKU; supply status; quantity; its value; case pack and MOQ; its order-by and cover
- *   Order by · Action        Draft PO · Open PO-2655 (an open draft: its lines are added to it, no second PO) · Set suppliers
+ *   Order by · Action        Draft PO · Add 2 lines to PO-2655 (an open draft: no second PO) · Raise PO-2655 1 → 22 ·
+ *                            Open PO-2655 (nothing left to send) · Set suppliers
  */
 import { createContext, useContext, type MouseEvent, type ReactNode, type RefObject } from 'react'
 import { Info, Package, Plus } from 'lucide-react'
@@ -28,7 +29,7 @@ import { PackStepper } from '../_lib/PackStepper'
 import { eurUnitCents, foreignWords, rowValueCents, type SuggestionRow } from '../_suggestions/suggestionsModel'
 import { levelOf } from '../_suggestions/supplyModel'
 import {
-  euros, fillPercent, fillShort, fillSkippedWords, leadTimeWords, moqWords, orderByWords, poFootWords, sendingLines, supplierMeta,
+  euros, fillPercent, fillShort, fillSkippedWords, leadTimeWords, lineNote, moqWords, orderByWords, poFootWords, sendingLines, supplierMeta, supplierStep,
   topUps, topUpWords, valueWords, worstWords, type FillAnswer, type Scorecard, type SupplierGroup, type SupplierInfo, type SupplierLine,
 } from './supplierModel'
 import s from './supplier.module.css'
@@ -271,7 +272,7 @@ function ToOrderCell({ data }: Cell) {
         {g.supplierId && !l.leftOut ? <LineQty l={l} small /> : <span className={s.cellMain}>{l.qty.toLocaleString('en-GB')}</span>}
         {l.leftOut && g.supplierId
           ? <span className={s.lineWarn}>{l.leftOut.replace('already on', 'on')}</span>
-          : <span className={s.cellSub}>suggested {l.row.reorderQuantity}</span>}
+          : <span className={s.cellSub}>{lineNote(l)}</span>}
       </div>
     )
   }
@@ -344,16 +345,17 @@ const SET_SUPPLIERS = '/fulfillment/replenishment?preset=no-supplier'
 /** The phone card's action, 44 px (the grid's is `actionColumn`). */
 export function SupplierAction({ g }: { g: SupplierGroup }) {
   const v = useSupplierVerbs()
-  if (!g.supplierId) return <Button touch asChild><Link href={SET_SUPPLIERS}>Set suppliers</Link></Button>
-  if (g.openDraft) {
+  const step = supplierStep(g)
+  if (step.kind === 'set') return <Button touch asChild><Link href={SET_SUPPLIERS}>Set suppliers</Link></Button>
+  if (step.kind === 'open') {
     return (
       <div className={s.actionCell}>
-        <Button touch asChild><Link href={poHref(g.openDraft.purchaseOrderId)}>Open {g.openDraft.poNumber}</Link></Button>
-        <span className={s.cellSub}>{g.openDraft.poNumber} draft · {g.onDraft} {g.onDraft === 1 ? 'SKU' : 'SKUs'}</span>
+        <Button touch asChild><Link href={poHref(step.draft.purchaseOrderId)}>Open {step.draft.poNumber}</Link></Button>
+        <span className={s.cellSub}>{step.draft.poNumber} draft · {g.onDraft} {g.onDraft === 1 ? 'SKU' : 'SKUs'}</span>
       </div>
     )
   }
-  return <Button touch block variant="primary" heldReason={v.heldReason ?? (sendingLines(g).length ? null : NO_LINE)} onClick={() => v.draft([g.key])}>Draft PO</Button>
+  return <Button touch block variant="primary" heldReason={v.heldReason ?? (sendingLines(g).length ? null : NO_LINE)} onClick={() => v.draft([g.key])}>{step.label}</Button>
 }
 
 /** The last column, fixed right. It keeps its id, so saved views and Columns still work. */
@@ -363,11 +365,11 @@ const actionColumn = (verbs: RefObject<SupplierVerbs>): ColDef<SupplierDisplayRo
       const v = verbs.current
       const g = d.kind === 'supplier' ? v?.groups.get(d.key) : null
       if (!v || !g) return []
-      if (!g.supplierId) return [{ id: 'set', label: 'Set suppliers', href: () => v.scoped(SET_SUPPLIERS) }]
-      const po = g.openDraft
-      if (po) return [{ id: 'open', label: `Open ${po.poNumber}`, href: () => v.scoped(poHref(po.purchaseOrderId)) }]
+      const step = supplierStep(g)
+      if (step.kind === 'set') return [{ id: 'set', label: 'Set suppliers', href: () => v.scoped(SET_SUPPLIERS) }]
+      if (step.kind === 'open') return [{ id: 'open', label: `Open ${step.draft.poNumber}`, href: () => v.scoped(poHref(step.draft.purchaseOrderId)) }]
       return [{
-        id: 'draft', label: 'Draft PO', tone: 'primary', ariaLabel: () => `Draft PO for ${g.name}`, onClick: () => v.draft([g.key]),
+        id: 'draft', label: step.label, tone: 'primary', ariaLabel: () => `${step.label} for ${g.name}`, onClick: () => v.draft([g.key]),
         disabled: () => v.heldReason ?? (sendingLines(g).length ? null : NO_LINE),
       }]
     },
@@ -408,7 +410,7 @@ export function SupplierFoot({ data }: Cell) {
   const go = sendingLines(g).length
   const card = g.supplierId ? v.scorecards[g.supplierId] : null
   const seen = leadTimeWords(g.info, card, g.leadTimeDays).seen
-  const draftWords = g.openDraft ? `Add ${go} ${go === 1 ? 'line' : 'lines'} to ${g.openDraft.poNumber}` : `Draft PO for ${g.name}`
+  const step = supplierStep(g, `Draft PO for ${g.name}`)
   return (
     <div className={s.detail} onClick={own}>
       {shownFill && (
@@ -444,9 +446,8 @@ export function SupplierFoot({ data }: Cell) {
         </label>
         <span className={s.footRight}>
           <span>{poFootWords(g, seen)}</span>
-          {g.supplierId && (
-            <Button size="sm" variant="primary" heldReason={held ?? (go ? null : 'No line to order: every quantity is 0')} onClick={() => v.draft([g.key])}>{draftWords}</Button>
-          )}
+          {step.kind === 'open' && <Button size="sm" asChild><Link href={poHref(step.draft.purchaseOrderId)}>Open {step.draft.poNumber}</Link></Button>}
+          {step.kind === 'draft' && <Button size="sm" variant="primary" heldReason={held ?? (go ? null : NO_LINE)} onClick={() => v.draft([g.key])}>{step.label}</Button>}
         </span>
       </div>
     </div>
@@ -476,7 +477,7 @@ export function supplierColumns(verbs: RefObject<SupplierVerbs>): ColDef<Supplie
   return [
     { colId: 'supplier', headerName: 'Supplier', minWidth: 305, flex: 1.6, pinned: 'left', lockPinned: true, cellRenderer: SupplierCell, sortable: false },
     { colId: 'worst', headerName: 'Worst · SKUs', width: 156, cellRenderer: WorstCell, sortable: false },
-    { colId: 'units', headerName: 'To order', width: 125, cellRenderer: ToOrderCell, sortable: false, headerClass: 'ag-right-aligned-header' },
+    { colId: 'units', headerName: 'To order', width: 155, cellRenderer: ToOrderCell, sortable: false, headerClass: 'ag-right-aligned-header' },
     { colId: 'value', headerName: 'Value', width: 100, cellRenderer: ValueCell, sortable: false, headerClass: 'ag-right-aligned-header' },
     { colId: 'moq', headerName: 'MOQ', width: 110, cellRenderer: MoqGridCell, sortable: false },
     { colId: 'lead', headerName: 'Lead time · on time', minWidth: 180, flex: 1, // takes the free room: the two edges are fixed

@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { parseWindowParam, withWindow } from '../../_area/window/windowParam'
 import { SKU_WINDOW, parseSkuTab } from '../_lib/replParams'
 import {
-  accuracyTiles, biasPct, bracketTab, casesWords, chosenSupplier, coverRows, draftHeldReason, draftOutcome, euros, eventLine, findRowBySku, forecastDays,
+  accuracyTiles, askOf, biasPct, bracketTab, casesWords, chosenSupplier, coverRows, draftHeldReason, draftOutcome, euros, eventLine, findRowBySku, forecastDays,
   foreignWords, heroOf, historyRows, legacyDrawerSku, listPosition, marketsWords, noEuroWhy, noForecastWords, onTheWayRows, outsideListWords, runwayDayWords, suggestedOf, whyBridge, parseQuantity, runwayBands, shareFraction, stepQuantity,
-  supplyLevelOf, supplyPlaces, unitCentsFor, unitEuros, whyInputOf, whyRunningTotal, whySteps, windowRowFrom, type WindowRow,
+  supplyLevelOf, supplyPlaces, unitCentsFor, unitEuros, whyInputOf, whyRunningTotal, whySteps, windowRowFrom, windowStep, type WindowRow,
 } from './skuWindowModel'
 
 const UTC = { timeZone: 'UTC' }
@@ -238,6 +238,37 @@ describe('footer quantity and money', () => {
     expect(draftHeldReason(168, {})).toBeNull()
   })
 
+  describe('the footer after the drafts: an old draft never hides the need', () => {
+    const po = { purchaseOrderId: 'po1', poNumber: 'PO-1', status: 'DRAFT', expectedAt: null, remainingUnits: 1 }
+    const raise = { poId: 'po1', poNumber: 'PO-1', from: 1, to: 168 }
+    const gap = { need: 168, held: 1, covered: false, ask: 168, raise, noSupplier: false, draft: { poId: 'po1', poNumber: 'PO-1' }, arrivalsCover: false }
+    const small: WindowRow = { ...ROW, openPurchaseOrders: [po], orderGap: gap }
+    const covered: WindowRow = { ...ROW, orderGap: { ...gap, held: 168, covered: true, ask: 0, raise: null } }
+    const at = { supplierId: 's1', edited: false, qty: 168 }
+
+    it('starts at what one press orders: the need, the rest after a part, nothing when covered', () => {
+      expect(askOf(ROW)).toBe(168)
+      expect(askOf(small)).toBe(168)
+      expect(askOf({ ...ROW, orderGap: { ...gap, held: 100, raise: null, ask: 68 } })).toBe(68)
+      expect(askOf(covered)).toBe(0)
+      expect(askOf({ ...ROW, needsReorder: false })).toBe(0)
+    })
+    it('Raise PO-1 1 → 168, held at or under what the draft holds; another supplier gets its own draft', () => {
+      expect(windowStep(small, at)).toEqual({ kind: 'raise', raise, label: 'Raise PO-1 1 → 168', heldReason: null })
+      expect(windowStep(small, { ...at, edited: true, qty: 1 })).toMatchObject({ kind: 'raise', heldReason: 'PO-1 already has 1, and a raise never lowers a draft: open it to order less' })
+      expect(windowStep(small, { ...at, supplierId: 's2' })).toEqual({ kind: 'order' })
+    })
+    it('covered → Open the draft, until a person types another quantity', () => {
+      expect(windowStep(covered, { ...at, qty: null })).toEqual({ kind: 'open', poId: 'po1', poNumber: 'PO-1' })
+      expect(windowStep(covered, { ...at, edited: true, qty: 200 })).toEqual({ kind: 'order' })
+    })
+    it('nobody to buy from → Set supplier, never a draft nobody gets; a made SKU keeps its work order', () => {
+      expect(windowStep({ ...ROW, preferredSupplierId: null }, { ...at, supplierId: null })).toEqual({ kind: 'supplier' })
+      expect(windowStep({ ...ROW, preferredSupplierId: null, isManufactured: true }, { ...at, supplierId: null })).toEqual({ kind: 'order' })
+      expect(windowStep(ROW, at)).toEqual({ kind: 'order' })
+    })
+  })
+
   it('a "—" for money says why', () => {
     expect(noEuroWhy('USD')).toBe('No € cost: the supplier price is in USD and no rate is set')
     expect(noEuroWhy('EUR')).toBe('No € cost: the supplier has no price for this SKU')
@@ -267,6 +298,13 @@ describe('Draft PO / Work order answers', () => {
   it('already on a draft (a double press without a key, or someone else first): nothing new', () => {
     const o = draftOutcome({ status: 200, body: { id: 'po0', poNumber: 'PO-2661', alreadyOnDraft: true, items: [{ productId: 'p1', quantityOrdered: 48 }] } }, opts)
     expect(o).toMatchObject({ kind: 'already', poNumber: 'PO-2661', desc: 'Already in draft PO-2661: 48 units on it. Nothing new was made.' })
+  })
+
+  it('a raise: from → to; a draft that changed meanwhile says the server sentence once', () => {
+    const o = draftOutcome({ status: 200, body: { id: 'po1', poNumber: 'PO-1', raised: { from: 1, to: 22 } } }, { qty: 22 })
+    expect(o).toMatchObject({ kind: 'made', title: 'PO-1 raised · 1 → 22 units', poId: 'po1', poNumber: 'PO-1' })
+    const gone = 'PO-1 changed meanwhile: it is no longer an open draft with this product. Nothing was ordered.'
+    expect(draftOutcome({ status: 409, body: { code: 'DRAFT_CHANGED', error: gone } }, { qty: 22 })).toEqual({ kind: 'conflict', title: 'Someone changed this first', desc: gone })
   })
 
   it('409: the server\'s sentence + nothing new', () => {

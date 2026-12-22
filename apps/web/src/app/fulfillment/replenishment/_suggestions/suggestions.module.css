@@ -283,6 +283,15 @@
   font-size: var(--nds-font-size-xs);
 }
 
+/* The size is at the end of a SKU: on a phone it wraps, it is never cut. */
+.wholeSku {
+  max-width: 100%;
+  font-family: var(--nds-font-mono);
+  font-size: var(--nds-font-size-xs);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .lineOff { color: var(--nds-text-3); }
 
 .groupActions {
@@ -295,6 +304,7 @@
 .footRow {
   display: flex;
   flex: 1;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--nds-space-12);
@@ -394,11 +404,16 @@
 
 .cardActions {
   display: flex;
+  flex-wrap: wrap; /* a long PO button takes the line; the menu goes under it */
   gap: var(--nds-space-8);
   width: 100%;
 }
 
-.cardActions > :first-child { flex: 1; }
+.cardActions > :first-child { flex: 1 1 auto; min-width: 0; justify-content: center; }
+.cardActions > :last-child { margin-left: auto; }
+
+/* In one piece while it fits the line. */
+.wholePo { display: inline-block; max-width: 100%; }
 
 @media (max-width: 1200px) {
   .tierRow { grid-template-columns: minmax(0, 1fr); }

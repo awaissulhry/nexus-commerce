@@ -9,10 +9,12 @@
  *   presetCounts / tiles                    the numbers above the grid, each said once (the ladder's: supplyModel)
  *   focusTarget                             the keys act on the row you SEE
  *   euros / eurUnitCents / rowValueCents    money in full euros ("€148,920"), never 10× off
+ *   orderStepOf / orderAsk                  the row's one step after the drafts that exist (the server's `orderGap`): raise the
+ *                                           draft, set a supplier, draft the rest, or open the draft that covers the need
  *   whyLines / whyNotHere                   the "Why?" equation and "Why isn't my SKU here?"
  */
 import { dismissedUntil, waitsForOrder, type Dismissed } from '../_lib/dismissed'
-import { supplySeverity, type SupplyLevel, type SupplyStatus } from '@nexus/shared/supply-status'
+import { supplySeverity, type SupplyLevel, type SupplyOrderGap, type SupplyStatus } from '@nexus/shared/supply-status'
 import { euros } from '../_shell/replFlow'
 import {
   levelsFromUrgency, parseSuggestionParams, serializeSuggestionParams, type SuggestionParams, type Urgency,
@@ -32,6 +34,8 @@ export interface OpenPoRef {
   expectedAt: string | null
   remainingUnits: number
   countsAsSupply?: boolean
+  /** Null: a PO nobody gets. */
+  supplierId?: string | null
 }
 
 export interface OpenShipmentRef {
@@ -80,6 +84,8 @@ export interface SuggestionRow {
   reorderQuantity: number
   urgency: Urgency
   needsReorder: boolean
+  /** What the drafts leave to order (the server's one rule); absent on an answer from an older server. */
+  orderGap?: SupplyOrderGap | null
   /** Dismissed, and the dismissal still holds: it does not wait for a decision. */
   dismissed?: Dismissed | null
   isManufactured: boolean
@@ -311,9 +317,71 @@ export function foreignWords(r: SuggestionRow): string | null {
 
 // ── Row facts ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** The open draft (DRAFT / REVIEW) this SKU is already on: the decision sticks, the row is dimmed. */
-export function openDraftOf(r: Pick<SuggestionRow, 'openPurchaseOrders'>): OpenPoRef | null {
-  return (r.openPurchaseOrders ?? []).find(p => p.status === 'DRAFT' || p.status === 'REVIEW') ?? null
+type DraftRef = Pick<OpenPoRef, 'purchaseOrderId' | 'poNumber' | 'status' | 'supplierId'>
+
+/** What the order step reads: a suggestion row, or the SKU window's own row. */
+export interface OrderStepRow<P extends DraftRef = DraftRef> {
+  reorderQuantity: number
+  isManufactured: boolean
+  preferredSupplierId?: string | null
+  openPurchaseOrders?: readonly P[]
+  orderGap?: SupplyOrderGap | null
+}
+
+/** The open draft (DRAFT / REVIEW) this SKU is on: the one that holds the most of it, else the first. */
+export function openDraftOf<P extends DraftRef>(r: Pick<OrderStepRow<P>, 'openPurchaseOrders' | 'orderGap'>): P | null {
+  const drafts = (r.openPurchaseOrders ?? []).filter(p => p.status === 'DRAFT' || p.status === 'REVIEW')
+  return drafts.find(p => p.purchaseOrderId === r.orderGap?.draft?.poId) ?? drafts[0] ?? null
+}
+
+/** The supplier's own open draft with this SKU: new lines join it (a PO in review, or with no supplier, takes none). */
+export const joinDraftOf = (r: Pick<SuggestionRow, 'openPurchaseOrders'>, supplierId: string): OpenPoRef | null =>
+  (r.openPurchaseOrders ?? []).find(p => p.status === 'DRAFT' && (p.supplierId === undefined || p.supplierId === supplierId)) ?? null
+
+/**
+ * The supplier's open drafts these SKUs are on, once each. With more than one, new lines join the newest: the server picks
+ * it, and this read does not say which one that is.
+ */
+export function supplierDrafts(rows: ReadonlyArray<Pick<SuggestionRow, 'openPurchaseOrders'>>, supplierId: string): OpenPoRef[] {
+  const all = rows.flatMap(r => (r.openPurchaseOrders ?? []).filter(p => p.status === 'DRAFT' && (p.supplierId === undefined || p.supplierId === supplierId)))
+  return [...new Map(all.map(p => [p.purchaseOrderId, p])).values()]
+}
+
+export type OrderRaise = NonNullable<SupplyOrderGap['raise']>
+
+/** Units one press orders: the suggestion less what the drafts hold (a raise: the draft line's new number). */
+export const orderAsk = (r: Pick<OrderStepRow, 'reorderQuantity' | 'orderGap'>): number =>
+  r.orderGap && r.orderGap.need > 0 ? r.orderGap.ask : r.reorderQuantity
+
+export type OrderStep<P extends DraftRef = DraftRef> =
+  /** The drafts cover the need: nothing left to order, open the draft. */
+  | { kind: 'open'; draft: P }
+  /** Nobody to buy from. */
+  | { kind: 'supplier'; ask: number }
+  /** The supplier's open draft holds too little: set its line. */
+  | { kind: 'raise'; ask: number; raise: OrderRaise }
+  | { kind: 'draft' | 'make'; ask: number }
+
+/** The row's one step. A draft is only "done" when it covers the need: a draft of 1 for a need of 22 is raised. */
+export function orderStepOf<P extends DraftRef>(r: OrderStepRow<P>): OrderStep<P> {
+  const gap = r.orderGap ?? null
+  const draft = openDraftOf(r)
+  const ask = orderAsk(r)
+  if (draft && (!gap || gap.covered)) return { kind: 'open', draft }
+  if (r.isManufactured) return { kind: 'make', ask }
+  if (!r.preferredSupplierId) return { kind: 'supplier', ask }
+  if (gap?.raise) return { kind: 'raise', ask, raise: gap.raise }
+  return { kind: 'draft', ask }
+}
+
+/** "Raise PO-2661 1 → 22"; with the person's own number, that one. */
+export const raiseWords = (raise: OrderRaise, to: number | string = raise.to): string => `Raise ${raise.poNumber} ${raise.from} → ${to}`
+
+/** "In PO-2661" (covered) · "1 of 22 on a draft" · null: no draft holds any of it. */
+export function draftHoldWords(r: OrderStepRow): string | null {
+  const step = orderStepOf(r)
+  if (step.kind === 'open') return `In ${step.draft.poNumber}`
+  return r.orderGap && r.orderGap.held > 0 ? `${r.orderGap.held} of ${r.orderGap.need} on a draft` : null
 }
 
 /** No preferred supplier and bought (not made): nothing can be drafted until one is picked. */

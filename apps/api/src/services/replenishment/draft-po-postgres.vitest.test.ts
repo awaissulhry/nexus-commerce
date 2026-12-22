@@ -1,7 +1,9 @@
 /**
  * ISR v2 RP-1a (B4) — the replenishment draft on a REAL multi-connection PostgreSQL: five "Draft PO" presses for one
  * supplier at the same moment (no Idempotency-Key) make ONE draft with the line once. The per-supplier advisory lock
- * queues them; the first commits the draft, the others find the product on it and change nothing.
+ * queues them; the first commits the draft, the others find the product on it and change nothing. "Raise 1 → 22" pressed
+ * five times at once sets the line once (22, never 43), and a raise racing the send of the same PO never changes a sent
+ * order.
  *
  * Needs NEXUS_TEST_CONCURRENT_PG_URL (a throwaway Docker PostgreSQL); SKIPS without it.
  */
@@ -77,5 +79,39 @@ describe.skipIf(!serverUrl)(`replenishment draft — one draft per supplier (nee
     const r = await inBusiness(() => service.draftPurchaseOrders({ items: [{ productId: f.productIds[1]!, quantity: 5 }], actor: null }))
     expect(r.createdPos[0]).toMatchObject({ addedToExisting: true, itemCount: 2 })
     expect(await draftsOf(f.supplierId)).toEqual([expect.objectContaining({ totalCents: 18_000, lines: 2, units: 15 })])
+  }, 60_000)
+
+  it('RACE — five "Raise 1 → 22" presses at once set the line to 22 once, on the one draft', async () => {
+    const f = await fixture()
+    const productId = f.productIds[0]!
+    const first = await inBusiness(() => service.draftPurchaseOrders({ items: [{ productId, quantity: 1 }], actor: null }))
+    const raisePoId = first.createdPos[0]!.id
+    published.length = 0
+    const results = await Promise.all(Array.from({ length: 5 }, (_, i) =>
+      inBusiness(() => service.draftPurchaseOrders({ items: [{ productId, quantity: 22, raisePoId }], actor: `user-${i}` }))))
+    expect(await draftsOf(f.supplierId)).toEqual([expect.objectContaining({ id: raisePoId, status: 'DRAFT', totalCents: 22 * 1200, lines: 1, units: 22 })])
+    expect(results.flatMap((r) => r.raised)).toEqual([expect.objectContaining({ from: 1, to: 22 })])
+    expect(results.filter((r) => r.skipped[0]?.reason === 'ALREADY_ON_DRAFT')).toHaveLength(4)
+    expect(published).toEqual([expect.objectContaining({ type: 'po.updated', poId: raisePoId })])
+    expect(await q(`SELECT version FROM "PurchaseOrder" WHERE id = $1`, [raisePoId])).toEqual([{ version: 2 }])
+  }, 60_000)
+
+  it('RACE — a raise that waits for the send of the same PO does not change the sent order', async () => {
+    const f = await fixture()
+    const productId = f.productIds[0]!
+    const first = await inBusiness(() => service.draftPurchaseOrders({ items: [{ productId, quantity: 1 }], actor: null }))
+    const raisePoId = first.createdPos[0]!.id
+    const send = await database.pool.connect()
+    try {
+      await send.query('BEGIN')
+      await send.query(`UPDATE "PurchaseOrder" SET status = 'SUBMITTED', version = version + 1 WHERE id = $1`, [raisePoId])
+      const raising = inBusiness(() => service.draftPurchaseOrders({ items: [{ productId, quantity: 22, raisePoId }], actor: null }))
+      await expect.poll(async () => (await q<{ n: number }>(`SELECT count(*)::int AS n FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query LIKE '%FOR UPDATE%'`))[0]!.n, { timeout: 10_000 }).toBeGreaterThan(0)
+      await send.query('COMMIT')
+      expect((await raising).skipped).toEqual([expect.objectContaining({ productId, reason: 'DRAFT_CHANGED' })])
+    } finally {
+      send.release()
+    }
+    expect(await draftsOf(f.supplierId)).toEqual([expect.objectContaining({ status: 'SUBMITTED', totalCents: 1200, units: 1 })])
   }, 60_000)
 })
