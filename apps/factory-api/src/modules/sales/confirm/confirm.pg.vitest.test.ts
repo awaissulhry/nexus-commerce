@@ -246,6 +246,31 @@ describe('everything that stands in the way is said at once', () => {
   })
 })
 
+describe('an address the customer added for this order', () => {
+  it('stands in the window with its words; the yes to the order is the yes to it, for the order and for a line that goes elsewhere', async () => {
+    const draft = await draftWith(jackets([{ size: '50', quantity: 1 }]))
+    const address = async (city: string): Promise<string> => {
+      const id = newId()
+      await force(`INSERT INTO "PartyAddress" (id, "tenantId", "partyId", kinds, name, line1, "postalCode", city, country, status, "approvalStatus", "requestedAt", "requestedByUserId", "updatedAt") VALUES ($1, $2, $3, '{SHIP_TO}', 'Made-up team', 'Made-up road 7', '12345', $4, 'IT', 'ACTIVE', 'WAITING', now(), $5, now())`, [id, A.tenant, A.customer, city, newId()])
+      return id
+    }
+    const [whole, line] = [await address('Made-up Town'), await address('Made-up Harbour')]
+    await force(`UPDATE "PortalOrderRequest" SET "shipToAddressId" = $2 WHERE id = $1`, [draft.id, whole])
+    await force(`UPDATE "PortalOrderRequestLine" SET "shipToAddressId" = $2, "shipTo" = '{"name": "Made-up team", "line1": "Made-up road 7", "postalCode": "12345", "city": "Made-up Harbour", "country": "IT"}'::jsonb WHERE "requestId" = $1`, [draft.id, line])
+    const states = async () => (await admin<{ state: string }>(`SELECT "approvalStatus"::text AS state FROM "PartyAddress" WHERE id = ANY($1::uuid[])`, [[whole, line]])).map((row) => row.state)
+    const look = await ok('sales', 'POST', `${requestUrl(draft.id)}/confirm/look`, { version: draft.version, as: 'ORDER' })
+    expect(look.held, JSON.stringify(look)).toBeNull()
+    expect(look.ahead.filter((stop: Json) => stop.stops === 'CONFIRM')).toEqual([])
+    const said = (look.notes as Json[]).filter((note) => note.code === 'NEW_ADDRESS').map((note) => note.words as string)
+    expect(said.join(' ')).toContain('Made-up road 7')
+    expect(said).toHaveLength(2)
+    // A look writes nothing: they still wait.
+    expect(await states()).toEqual(['WAITING', 'WAITING'])
+    await ok('sales', 'POST', `${requestUrl(draft.id)}/confirm`, { version: draft.version, as: 'ORDER', promiseDate: '2099-03-01', ...answersOf(look) })
+    expect(await states()).toEqual(['APPROVED', 'APPROVED'])
+  })
+})
+
 describe('what confirmed orders lack before their print, for who solves it', () => {
   it('one row for the product with every order that waits; nobody else is asked, and it goes when the certificate is there or the order is printed', async () => {
     const [was] = await admin<{ ppe: string }>(`SELECT "ppeCategory"::text AS ppe FROM "Style" WHERE id = $1`, [G.style])

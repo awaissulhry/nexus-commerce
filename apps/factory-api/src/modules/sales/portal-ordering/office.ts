@@ -27,7 +27,7 @@ import { assertMay, assertSees, officeContextOf } from '../orders/access'
 // owb- po2.4 (S2's ask; plan.md § 5 D R20): the designer reads the Draft and Sent orders it is on — S2's ONE rule, imported.
 import { ownOrdersOf } from '../orders/on-the-order'
 import { duplicateInto, type Dropped } from '../quotes/duplicate'
-import { approveWaitingInCommand } from './address-check'
+import { approveAddressesOfRequest } from './address-check'
 import { factsOf, factsOfLine, readCatalogue, type CustomerCatalogue } from './catalogue'
 // owr-s4-1 (S4's price swap, S2's yes 2026-11-30): the office reads a request line's ONE price (its leather, the pieces of its key).
 import { requestLinePricesOf } from '../../pricing/portal'
@@ -903,9 +903,9 @@ export async function acceptInCommand(tools: CommandTools, current: RequestRow, 
   let ownColumns = { uses: 0, values: 0 } // owb- po1.5: the customer's own columns the order took over
   let moved: MovedFile[] = [] // s2-lines-tabs (N8): the request's files the order took over
   // end B-CP-077
-  // B-W2b-F13b: a delivery address the customer added for this request waits for our check: accepting the request
+  // B-W2b-F13b: a delivery address the customer added for this request (or for a line of it) waits for our check: accepting the request
   // approves it first, in this command (the order or quote may then use it).
-  if (current.shipToAddressId) await approveWaitingInCommand(tools, current.shipToAddressId, { type: 'PortalOrderRequest', id: current.id, number: current.number })
+  await approveAddressesOfRequest(tools, current)
   let salesOrderId: string | null = null
   let quoteId: string | null = null
   let made: { number: string; dropped: Dropped[]; warnings: Words[] }
@@ -1173,10 +1173,12 @@ async function passConfirmChecks(tools: CommandTools, current: RequestRow, body:
 }
 
 /** The checks themselves, one for each code, and the sizes the window asks at their lines: the Confirm passes them, its look only reads them. */
-async function confirmChecksOf(tools: CommandTools, current: RequestRow, body: AcceptBody, made: readonly CheckResult[]): Promise<{ readonly checks: readonly CheckResult[]; readonly sizeQuestions: readonly SizeQuestion[]; readonly problems: readonly Issue[] }> {
+async function confirmChecksOf(tools: CommandTools, current: RequestRow, body: AcceptBody, made: readonly CheckResult[]): Promise<{ readonly checks: readonly CheckResult[]; readonly sizeQuestions: readonly SizeQuestion[]; readonly problems: readonly Issue[]; /** The addresses the customer added that this order goes to, in words. */ readonly newAddresses: readonly string[] }> {
   const { tx, now } = tools
   const checks: CheckResult[] = [...made, ...(current.status === 'DRAFT' ? await sendChecksOf(tx, current, businessDate(now)) : [])]
   const problems: Issue[] = []
+  // The yes to the order is the yes to an address the customer added for it, so the order is planned with it (a look is rolled back, it approves nothing).
+  const newAddresses = await approveAddressesOfRequest(tools, current)
   const { read, plan, mtm, sizes, sizeQuestions } = await acceptPlanIn(tx, current, body, true)
   if (mtm) checks.push(mtm)
   if (sizes) checks.push(sizes) // s2-lines-tabs: "as the sample" names no size
@@ -1197,7 +1199,7 @@ async function confirmChecksOf(tools: CommandTools, current: RequestRow, body: A
       }
     }
   }
-  return { checks: oneByCode(checks), sizeQuestions, problems }
+  return { checks: oneByCode(checks), sizeQuestions, problems, newAddresses }
 }
 // ---- end owr-s2-ov2a
 
@@ -1265,7 +1267,7 @@ export async function lookAtConfirmIn(tools: CommandTools, requestId: string, ve
     // A line without its product cannot be planned: its own words above say so.
     if (held === null) throw error
     heldWords(error)
-    return { checks, sizeQuestions: [], problems: [] }
+    return { checks, sizeQuestions: [], problems: [], newAddresses: [] }
   })
   return { current, warnings, held, ...met, about: held === null && body.as === 'ORDER' ? await aboutOrderOf(tools, current, body, met.checks) : null }
 }

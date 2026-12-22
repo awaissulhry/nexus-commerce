@@ -125,6 +125,24 @@ export async function approveWaitingInCommand(tools: CommandTools, addressId: st
   return true
 }
 
+/**
+ * The delivery addresses the customer added that this order goes to (its own, and a line's), each approved in the caller's command: who confirms the
+ * order reads them in the window, and the yes to the order is the yes to them. Answers them in words, the order's own first.
+ */
+export async function approveAddressesOfRequest(tools: CommandTools, request: { readonly id: string; readonly partyId: string; readonly number: string | null; readonly shipToAddressId: string | null }): Promise<string[]> {
+  const lines = await tools.tx.portalOrderRequestLine.findMany({ where: { requestId: request.id, removedAt: null, shipToAddressId: { not: null } }, select: { shipToAddressId: true }, orderBy: { seq: 'asc' } })
+  const ids = [...new Set([request.shipToAddressId, ...lines.map((line) => line.shipToAddressId)].filter((id): id is string => id !== null))]
+  if (ids.length === 0) return []
+  const rows = await tools.tx.partyAddress.findMany({ where: { id: { in: ids }, partyId: request.partyId, approvalStatus: 'WAITING', status: 'ACTIVE' }, select: { id: true, name: true, line1: true, line2: true, postalCode: true, city: true, province: true, country: true } })
+  const said: string[] = []
+  for (const id of ids) {
+    const row = rows.find((entry) => entry.id === id)
+    if (!row || !(await approveWaitingInCommand(tools, id, { type: 'PortalOrderRequest', id: request.id, number: request.number }))) continue
+    said.push([row.name, row.line1, row.line2, [row.postalCode, row.city, row.province].filter(Boolean).join(' '), row.country].filter(Boolean).join(', '))
+  }
+  return said
+}
+
 async function viewAfter(caller: CommandCaller, addressId: string) {
   const context = officeContextOf(caller)
   const row = await caller.withClient((client) => client.partyAddress.findUniqueOrThrow({ where: { id: addressId }, select: CHECK_COLUMNS }))

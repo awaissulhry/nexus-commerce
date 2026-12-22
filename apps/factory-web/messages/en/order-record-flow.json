@@ -59,7 +59,10 @@
     "printed": "Printed and started: the order turns to In production by itself.",
     "onHold": "The order is on hold. Lift the hold on the Production tab to go on.",
     "toWarehouse": "It travels to our warehouse.",
-    "waitsLabel": "It waits for the customer’s shipping label."
+    "waitsLabel": "It waits for the customer’s shipping label.",
+    "printStops_one": "First: {count} thing stops the print. It stands on top, with who solves it.",
+    "printStops_other": "First: {count} things stop the print. They stand on top, with who solves them.",
+    "printReading": "We check what the print still needs…"
   },
   "warehouse": {
     "labelHere": "The label is here. Send it on.",
@@ -251,6 +254,10 @@
       "title": "A second person is asked when the price is there",
       "who": "The order goes on until then. {who} is asked about the sum.",
       "nobody": "The order goes on until then."
+    },
+    "newAddress": {
+      "title": "The customer added a new delivery address",
+      "words": "Read it: with the order you say yes to it."
     }
   },
   "cr": {
@@ -278,6 +285,7 @@
     },
     "need": {
       "product": "pick its product",
+      "colour": "pick its colour",
       "name": "type the name of the new product",
       "kind": "choose the kind of the new product",
       "size": "type its size",
@@ -288,6 +296,10 @@
     "notYet_one": "Not confirmed yet: one point to put right.",
     "notYet_other": "Not confirmed yet: {count} points to put right.",
     "held": "{line}: {need}.",
+    "heldMore_one": "{count} more line waits too.",
+    "heldMore_other": "{count} more lines wait too.",
+    "needs_one": "{count} line needs something before you can confirm",
+    "needs_other": "{count} lines need something before you can confirm",
     "product": "Product",
     "makeNew": "Make it a new product for {customer}",
     "existing": "An existing product",
@@ -526,7 +538,8 @@
       "waitYou_one": "{count} thing waits for you.",
       "waitYou_other": "{count} things wait for you.",
       "nothing": "Nothing waits.",
-      "all": "All changes"
+      "all": "All changes",
+      "noQuestion": "No question waits. What is open stands below."
     },
     "people": {
       "nobody": "Nobody is on this order yet."
@@ -1070,7 +1083,8 @@
       "madeFrom": "Made from",
       "quote": "Quote {number}",
       "office": "Typed by the office",
-      "more": "More facts and links"
+      "more": "More facts and links",
+      "portal": "Sent in the portal by {name}"
     },
     "ended": {
       "CANCEL": "{number} is cancelled.",

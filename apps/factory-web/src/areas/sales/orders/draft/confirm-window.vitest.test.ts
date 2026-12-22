@@ -100,7 +100,7 @@ describe('Session 2 PR 4 (D3): a line without a product is asked in the window',
   })
   it('without that right it waits for a product that is there', () => {
     const { asks, entries, facts } = opened(false)
-    expect(confirmHeldOf(asks, entries, facts)).toEqual({ seq: 2, needs: ['product'] })
+    expect(confirmHeldOf(asks, entries, facts)).toEqual({ seq: 2, needs: ['product'], count: 1 })
     const picked = { ...entries, lines: { ...entries.lines, [line.id]: { ...entries.lines[line.id]!, styleId: 's-1' } } }
     expect(confirmHeldOf(asks, picked, facts)).toBeNull()
     expect(confirmBodyOf(asks, picked, facts, false).body).toEqual({ as: 'ORDER', map: [{ lineId: line.id, into: [{ styleId: 's-1' }] }] })

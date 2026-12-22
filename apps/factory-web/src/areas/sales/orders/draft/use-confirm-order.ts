@@ -111,7 +111,7 @@ export function useConfirmOrder(input: {
     return () => abort.abort()
   }, [api, open, requestId, version, mayMake])
   const asks = useMemo(() => (open && record ? linesAskedOf(productRowsOf(record.request, locale), others) : NO_ASKS), [open, record, others, locale])
-  const lines = useConfirmLines({ api, companyId, customerId, asks, mayMake: others?.mayMake ?? false, locale })
+  const lines = useConfirmLines({ api, companyId, customerId, asks, mayMake: others?.mayMake ?? false, locale, keepAs: requestId === null ? null : `${requestId}:${version}` })
   const { entries, facts, unread } = lines
   const ready = others !== null
 

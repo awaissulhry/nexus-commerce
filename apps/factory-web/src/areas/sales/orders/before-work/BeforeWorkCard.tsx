@@ -23,7 +23,7 @@ import { giveToCustomersDesigner } from '../record/band/api'
 import { flowProblemOf } from '../record/band/model'
 import { useFlowWords } from '../record/flow-words'
 import { readBeforeWork, remind, type BeforeWork } from './api'
-import { nextOf, readyCount, sizesSaid, workLinesOf, type LineAct, type LineFacts, type LineKind } from './model'
+import { confirmNoteOf, nextOf, readyCount, sizesSaid, workLinesOf, type LineAct, type LineFacts, type LineKind } from './model'
 import { useBeforeWords } from './words'
 import './before-work.css'
 
@@ -199,7 +199,7 @@ export function BeforeWorkCard(props: BeforeWorkProps) {
           )
         })}
       </ol>
-      <p className="fw-bw-note">{w('note')}</p>
+      <p className="fw-bw-note">{confirmNoteOf(pieces, manage, w)}</p>
       {picking ? (
         <WithMessages namespaces={[SHEET_NS]}>
           <GiveDesignerWindow

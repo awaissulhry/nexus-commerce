@@ -24,6 +24,7 @@ class LookAnswer extends Error {
     readonly held: string | null,
     readonly ahead: readonly Ahead[] = [],
     readonly waits: readonly WillWait[] = [],
+    readonly newAddresses: readonly string[] = [],
   ) {
     super('A look at the Confirm, rolled back.')
   }
@@ -60,6 +61,7 @@ export async function lookAtConfirm(caller: CommandCaller, requestId: string, bo
         ...(priceLater ? [{ code: 'PRICE_LATER' as const, who: (await officePeopleWho(client, context.tenantId, setsPrices(scope), now)).slice(0, NAMES_MAX).map((person) => person.name) }] : []),
         ...(later ? [later] : []),
         ...met.waits.map((wait) => ({ ...wait, who: [...wait.who] })),
+        ...met.newAddresses.map((words) => ({ code: 'NEW_ADDRESS' as const, who: [], words })),
       ],
       held: met.held,
       ahead: [...met.ahead],
@@ -73,7 +75,7 @@ async function meetConfirm(caller: CommandCaller, context: OfficeContext, reques
       const met = await lookAtConfirmIn(tools, requestId, body.version, body)
       // Every stop at once, and what would stop the Print after it: nobody comes back for the next one.
       const stops = await confirmStops(tools.tx, met.current, met.held, met.problems)
-      throw new LookAnswer(met.checks, met.sizeQuestions, stops[0]?.words ?? null, [...stops, ...(await printStops(tools.tx, met.current, tools.now))], met.about ? await willWaitFor(tools.tx, met.about, context, tools.now) : [])
+      throw new LookAnswer(met.checks, met.sizeQuestions, stops[0]?.words ?? null, [...stops, ...(await printStops(tools.tx, met.current, tools.now))], met.about ? await willWaitFor(tools.tx, met.about, context, tools.now) : [], met.newAddresses)
     })
   } catch (error) {
     if (error instanceof LookAnswer) return error

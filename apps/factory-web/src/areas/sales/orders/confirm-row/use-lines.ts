@@ -18,22 +18,32 @@ export interface ConfirmLinesActions {
   readonly onReadAgain: (styleId: string) => void
 }
 
+/** What was typed for the last few orders, in this tab only (never stored). */
+const TYPED = new Map<string, LinesEntry>()
+const TYPED_KEPT = 5
+export function keepTyped(name: string, typed: LinesEntry): void {
+  TYPED.delete(name)
+  TYPED.set(name, typed)
+  for (const old of [...TYPED.keys()].slice(0, Math.max(0, TYPED.size - TYPED_KEPT))) TYPED.delete(old)
+}
+export const typedFor = (name: string): LinesEntry | undefined => TYPED.get(name)
+
 /**
  * Session 2 PR 4 — the lines of both Confirm windows as they are typed (confirm-row/model): what is typed on each line, the colours of every
  * product in use as THIS customer's order may take them (the brand wall), the factory's kinds for a new product. Sends nothing.
  */
-export function useConfirmLines(input: { readonly api: ApiClient; readonly companyId: string | null; readonly customerId: string | null; readonly asks: readonly LineAsk[]; readonly mayMake: boolean; readonly locale: Locale }): {
+export function useConfirmLines(input: { readonly api: ApiClient; readonly companyId: string | null; readonly customerId: string | null; readonly asks: readonly LineAsk[]; readonly mayMake: boolean; readonly locale: Locale; /** What is typed stays under this name (an order at its version) while the app is open: who left to look at something finds it again. */ readonly keepAs?: string | null }): {
   readonly entries: LinesEntry
   readonly facts: LineFacts
   /** The products whose colours could not be read. */
   readonly unread: readonly string[]
   readonly actions: ConfirmLinesActions
-  /** Nothing typed: the window opens. */
+  /** The window opens: what was typed for this order before, else nothing. */
   readonly start: () => void
   /** The product and colour of these lines are asked after all (a refusal named them). */
   readonly open: (lineIds: readonly string[]) => void
 } {
-  const { api, companyId, customerId, asks, mayMake, locale } = input
+  const { api, companyId, customerId, asks, mayMake, locale, keepAs = null } = input
   const f = useFlowWords()
   const [typed, setTyped] = useState<LinesEntry>(NOTHING_TYPED)
   const [details, setDetails] = useState<Readonly<Record<string, StyleDetail>>>({})
@@ -95,7 +105,10 @@ export function useConfirmLines(input: { readonly api: ApiClient; readonly compa
     }),
     [line, read],
   )
-  const start = useCallback(() => setTyped(NOTHING_TYPED), [])
+  useEffect(() => {
+    if (keepAs !== null && typed !== NOTHING_TYPED) keepTyped(keepAs, typed)
+  }, [keepAs, typed])
+  const start = useCallback(() => setTyped((keepAs === null ? undefined : typedFor(keepAs)) ?? NOTHING_TYPED), [keepAs])
   const open = useCallback((lineIds: readonly string[]) => lineIds.forEach((id) => (latest.current.lines[id] ? line(id, (entry) => ({ ...entry, open: true })) : undefined)), [line])
   return { entries, facts, unread, actions, start, open }
 }
