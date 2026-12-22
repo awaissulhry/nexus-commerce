@@ -11,7 +11,7 @@ import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { recordAddress } from '../../../../lib/records/record-links'
 import { OFFICE_PAGES } from '../../../../shell/nav/office-nav'
 import type { LedgerRow } from '../../../_shared/stock/api'
-import { money, quantity, reverseHeldKey, unitCost } from '../../../_shared/stock/model'
+import { isWorkOrderMove, money, quantity, reverseHeldKey, unitCost } from '../../../_shared/stock/model'
 import { ReasonTag } from '../../../_shared/stock/parts'
 import { reasonLabel } from '../../stock/daily/model'
 import { mirrorOf, sideKey, type MovesPageActions, type MovesPageModel } from '../model'
@@ -214,7 +214,7 @@ export function ReverseDialog({ model, actions }: { model: MovesPageModel; actio
   const reverse = model.reverse!
   const mirror = mirrorOf(reverse.move)
   const note = reverse.note.trim()
-  const held = model.can.reverse ? (reverse.posting ? t('rev.posting') : note.length === 0 ? t('rev.held.note') : note.length > 500 ? t('rev.held.long') : null) : s('held.noReverse')
+  const held = model.can.reverse ? (reverse.posting ? t('rev.posting') : note.length < (isWorkOrderMove(reverse.move) ? 3 : 1) /* the shortest reason its route takes */ ? t('rev.held.note') : note.length > 500 ? t('rev.held.long') : null) : s('held.noReverse')
   const unit = s(`uom.${reverse.move.item.baseUom}`)
   const latest = useRef(actions)
   latest.current = actions
@@ -258,7 +258,7 @@ export function ReverseDialog({ model, actions }: { model: MovesPageModel; actio
           <dt>{t('mv.col.quantity')}</dt>
           <dd>{`${quantity(mirror.baseQuantity, locale, 4)} ${unit}`}</dd>
         </dl>
-        <p className="fw-stk-preview">{t('rev.reach')}</p>
+        <p className="fw-stk-preview">{isWorkOrderMove(reverse.move) ? t('rev.reachWorkOrder', { number: reverse.move.document?.number ?? '—' }) : t('rev.reach')}</p>
         <Field label={t('rev.note')} required hint={t('rev.noteHint')}>
           <Textarea value={reverse.note} onChange={(event) => actions?.onReverseNote?.(event.target.value)} limit={500} rows={3} autoFocus />
         </Field>

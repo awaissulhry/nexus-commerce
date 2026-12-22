@@ -44,7 +44,7 @@ export type { MovesPageActions, MovesPageModel } from '../model'
  * the figure first ("why is it this number": the moves summed by reason, adds up ✓ or the gap in words), then the rows
  * with their running balance. Tiles are saved filters (adjustments, scraps, count differences, reversals; moves not
  * valued yet with the cost grain only). No edit anywhere: a move is reversed one at a time from its detail, with the
- * mirror shown first. A floor move names its tablet, never a worker (Owner answer W1); values with the cost grain only.
+ * mirror shown first (an issue to a work order or its return: the whole of it). A floor move names its tablet, never a worker (Owner answer W1); values with the cost grain only.
  * B-W2a-64: Write off… (the shared dialog: reason, photo, an NCR, the value leaving stock), the Write-offs tile and the
  * count differences tile (30 days), the text search across the whole ledger, the filter's whole count, and a write-off's
  * reason in words on its row.

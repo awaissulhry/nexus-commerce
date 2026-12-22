@@ -9,8 +9,8 @@ import { useLocale, useT } from '../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { downloadText, useLive } from '../../_shared/buying/hooks'
 import { pickerReasons, type PickerReason } from '../../_shared/reasons/api'
-import { ledgerCounts, ledgerMove, listLocations, reverseMove, stockOverview, type LedgerCounts, type LedgerRow, type MoveDetail } from '../../_shared/stock/api'
-import { csvOf, readProblem, stockCan, TIME_ZONE } from '../../_shared/stock/model'
+import { ledgerCounts, ledgerMove, listLocations, reverseMove, reversePicked, stockOverview, type LedgerCounts, type LedgerRow, type MoveDetail } from '../../_shared/stock/api'
+import { csvOf, isWorkOrderMove, readProblem, stockCan, TIME_ZONE } from '../../_shared/stock/model'
 import { StockMessages } from '../../_shared/stock/parts'
 import { useAdjust } from '../stock/adjust/useAdjust'
 import { listHolds } from '../stock/daily/api'
@@ -288,7 +288,8 @@ function MovesContainer() {
     const current = reverse
     if (!current || current.posting || !current.note.trim() || !reverseKey.current) return
     setReverse({ ...current, posting: true, problem: null })
-    reverseMove(api, current.move.id, current.note.trim(), reverseKey.current)
+    const reversal: Promise<unknown> = (isWorkOrderMove(current.move) ? reversePicked : reverseMove)(api, current.move.id, current.note.trim(), reverseKey.current)
+    reversal
       .then(() => {
         setReverse(null)
         setNotice({ tone: 'success', key: 'rev.done', params: { reason: s(`reason.${current.move.reason}`), material: current.move.item.code } })
@@ -296,7 +297,7 @@ function MovesContainer() {
         loadDetail()
       })
       .catch((error: unknown) => {
-        const key = isApiError(error) ? reverseProblemKey(error.kind, error.code, error.issues.length > 0) : 'rev.problem.write'
+        const key = isApiError(error) ? reverseProblemKey(error.kind, error.code, error.issues.length > 0, error.issues.map((issue) => /^refusal\/(.+)$/.exec(issue.path)?.[1]).find(Boolean) ?? null) : 'rev.problem.write'
         setReverse((now) => (now ? { ...now, posting: false, problem: { key } } : now))
       })
   }, [api, reverse, load, loadDetail, s])

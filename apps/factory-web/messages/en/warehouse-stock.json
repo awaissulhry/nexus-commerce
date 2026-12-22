@@ -346,6 +346,7 @@
     "title": "Reverse this move",
     "intro": "The reversal is a new move, the mirror of this one: the same quantity, from and to swapped. The original stays in the ledger, struck through and linked.",
     "reach": "The stock goes back to where it was before this move. It is refused when later moves already used that stock.",
+    "reachWorkOrder": "The whole issue or return of work order {number} is taken back: every move made with it, not only this one. It is refused when part of a hide of it is cut already.",
     "note": "Reason",
     "noteHint": "Kept with the reversal for good.",
     "post": "Post reversal",
@@ -357,7 +358,8 @@
     "done": "Reversal posted: {reason} of {material}.",
     "problem": {
       "used": "Stock already used by later moves: this move cannot be reversed now. Reverse the later moves first, or adjust.",
-      "notNow": "This move cannot be reversed from the ledger (an issue or a return from its pick list, a receipt with its receipt).",
+      "notNow": "This move cannot be reversed from the ledger (a receipt is reversed with its goods receipt).",
+      "cut": "Part of this hide is cut already for its work order: the issue is not taken back. Return what is left of the hide instead.",
       "changed": "It changed meanwhile (perhaps already reversed). Close and read it again.",
       "forbidden": "Your role may not reverse moves.",
       "offline": "No connection: nothing was posted. Try again when the network is back.",

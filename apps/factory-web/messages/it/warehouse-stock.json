@@ -346,6 +346,7 @@
     "title": "Storna questo movimento",
     "intro": "Lo storno è un nuovo movimento, lo specchio di questo: stessa quantità, da e a scambiati. L’originale resta nel libro, barrato e collegato.",
     "reach": "La giacenza torna dov’era prima di questo movimento. È rifiutato se movimenti successivi hanno già usato quella giacenza.",
+    "reachWorkOrder": "Si annulla tutto il prelievo o il reso dell’ordine di lavoro {number}: ogni movimento fatto con esso, non solo questo. È rifiutato se una parte di una sua pelle è già tagliata.",
     "note": "Motivo",
     "noteHint": "Resta per sempre con lo storno.",
     "post": "Registra lo storno",
@@ -357,7 +358,8 @@
     "done": "Storno registrato: {reason} di {material}.",
     "problem": {
       "used": "Giacenza già usata da movimenti successivi: questo movimento non si può stornare ora. Storna prima i movimenti successivi, o rettifica.",
-      "notNow": "Questo movimento non si storna dal libro (un prelievo o un reso dalla sua lista di prelievo, un ricevimento con il suo ricevimento).",
+      "notNow": "Questo movimento non si storna dal libro (un ricevimento si storna con il suo ricevimento merci).",
+      "cut": "Una parte di questa pelle è già tagliata per il suo ordine di lavoro: il prelievo non si annulla. Rendi invece quello che resta della pelle.",
       "changed": "È cambiato nel frattempo (forse già stornato). Chiudi e rileggilo.",
       "forbidden": "Il tuo ruolo non può stornare movimenti.",
       "offline": "Nessuna connessione: non è stato registrato nulla. Riprova quando torna la rete.",

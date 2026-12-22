@@ -248,8 +248,13 @@ export function mirrorOf(move: Pick<LedgerRow, 'from' | 'to' | 'quantity' | 'uom
 /** The words of a side that is not a place of the site ("Supplier", "Work order"). */
 export const sideKey = (side: LedgerRow['from']) => (side.kind === 'LOCATION' ? null : `side.${side.kind}`)
 
-/** A refused reversal in our words: the stock is gone (used by later moves), refused in its state, or another answer. */
-export function reverseProblemKey(kind: string, code: string, hasIssues: boolean): string {
+/**
+ * A refused reversal in our words: the stock is gone (used by later moves), refused in its state, or another answer. `refusal`: why the
+ * work order's own reversal said no (its `refusal/<CODE>`): part of the hide is cut, it was reversed meanwhile.
+ */
+export function reverseProblemKey(kind: string, code: string, hasIssues: boolean, refusal: string | null = null): string {
+  if (refusal === 'ALREADY_CUT') return 'rev.problem.cut'
+  if (refusal === 'REVERSED_ALREADY') return 'rev.problem.changed'
   if (kind === 'conflict' && code === 'invalid_state') return 'rev.problem.notNow'
   if (kind === 'conflict' && hasIssues) return 'rev.problem.used'
   if (kind === 'conflict') return 'rev.problem.changed'
