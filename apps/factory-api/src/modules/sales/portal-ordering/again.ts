@@ -94,7 +94,7 @@ async function copyLineInto(tools: CommandTools, from: RequestRow, line: LineRow
       styleId: line.styleId,
       colourwayId: line.colourwayId,
       sourceOrderLineId: line.sourceOrderLineId,
-      unitPriceShown: null, // the price of then says nothing of today: the review shows today's to who sees prices
+      unitPriceShown: line.unitPriceShown, // the price they saw: the same today needs no second yes, another one is said with what it was
       note: line.note,
       description: line.description,
       colourText: line.colourText,
