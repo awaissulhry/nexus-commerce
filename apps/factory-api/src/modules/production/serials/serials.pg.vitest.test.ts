@@ -27,7 +27,7 @@ import { lockLabelCells } from './store'
  * seed, two made-up certificates of the seeded jacket (one covers size 50, the other size 52), a made-up lot of large
  * black hides, made-up tablets at A1's sewing, inspection and packing stations and a made-up label printer at A1 (203 dpi,
  * 100 × 100 mm, FAKE relay). Released work orders are made through the work-order routes, cut, bundled and reported
- * through every operation (10 cut, 20 sew, 30 inspection, 40 pack: finished = packed) through the floor's routes. The
+ * through every operation (10 cut, 20 sew, 30 inspection, 40 pack: finished = good at the inspection, before it is packed) through the floor's routes. The
  * jacket traces by batch first (Q31 (a)); the serial tests then switch it to SERIAL (the database refuses that once its
  * work orders have labels, so the test proves the refusal and then flips it with triggers off, as a fixture), and take
  * the serials from the tenant's real GARMENT_SERIAL counter (platform/numbering allocateScanIds). Sessions come from the test authenticator. Every name and number is made up. Run with
@@ -311,7 +311,7 @@ beforeAll(async () => {
     BN[name] = await cutAndBundle(WO[name], hide, size)
   }
   // Finished garments: batch 50 → 5 of 6 (one bundle of 6, 5 good all the way), 52 → 4; race 4; gate 3 + 3; serial: the
-  // bundle of 5 packed, the bundle of 1 still at inspection; walls 2.
+  // bundle of 5 packed, the bundle of 1 waits at inspection; walls 2.
   const bundleOf = (name: Orders, size: string) => BN[name].find((bundle) => bundle.size === size)!
   await reportThrough(WO.batch, bundleOf('batch', '50'), 5)
   await reportThrough(WO.batch, bundleOf('batch', '52'), 4)
@@ -319,7 +319,7 @@ beforeAll(async () => {
   await reportThrough(WO.gate, bundleOf('gate', '50'), 3)
   await reportThrough(WO.gate, bundleOf('gate', '52'), 3)
   await reportThrough(WO.serial, BN.serial.find((bundle) => bundle.quantity === 5)!, 5)
-  await reportThrough(WO.serial, BN.serial.find((bundle) => bundle.quantity === 1)!, 1, 30)
+  await reportThrough(WO.serial, BN.serial.find((bundle) => bundle.quantity === 1)!, 1, 20)
   await reportThrough(WO.walls, BN.walls[0]!, 2)
 }, 900_000)
 
@@ -341,7 +341,7 @@ describe('a batch-tracked style (Q31 (a)): the batch number on N labels, never m
       workOrder: { id: WO.batch.id, number: WO.batch.number, batchNumber: WO.batch.batchNumber, status: 'IN_PROGRESS' },
       tracking: 'BATCH',
       label: { status: 'ACTIVE' },
-      finalOperation: { seq: 40 },
+      finalOperation: { seq: 30 },
       blocked: null,
       printers: [{ id: A.printer, code: 'LBL-GA', holdsLabel: true }],
     })
@@ -392,7 +392,7 @@ describe('a batch-tracked style (Q31 (a)): the batch number on N labels, never m
     const error = await refused('pack', 'POST', printUrl(WO.batch.id), { cells: [{ workOrderSizeId: cellOf(WO.batch), count: 3 }] }, 409)
     expect(refusalOf(error)).toBe('refusal/MORE_THAN_FINISHED')
     expect(error.message).toBe('BLK 50 has 5 garments finished and 3 of them labelled: 2 still need a label, not 3.')
-    expect(error.issues[1]).toEqual({ path: 'fix', message: 'Print 2, or report more garments at Op 40 SEED-PACK first.' })
+    expect(error.issues[1]).toEqual({ path: 'fix', message: 'Print 2, or report more garments at Op 30 SEED-FIN-QC first.' })
     expect(await logRows([cellOf(WO.batch)])).toHaveLength(1)
     expect(await garmentJobs([cellOf(WO.batch)])).toHaveLength(1)
   })
@@ -692,6 +692,19 @@ describe('a serial-tracked style (Q31 (b)): a serial per finished garment, each 
 })
 
 // ---- the database's own rules (…_production_garment_labels_guards), for every login ---------------------------------------------
+
+describe('the label comes at the quality step, before the garment is packed', () => {
+  it('a garment good at the inspection is finished for its label; packing it changes no number', async () => {
+    const waiting = BN.serial.find((bundle) => bundle.quantity === 1)!
+    const finished = async () => (await ok('pack', 'GET', `${viewUrl(WO.serial.id)}?cellId=${cellOf(WO.serial)}`)).cells[0].finished as number
+    expect(await finished()).toBe(5)
+    for (const [seq, session] of [[30, 'qc'], [40, 'pack']] as const) {
+      const response = await call(session, 'POST', '/production/scans', { clientScanId: `sc-${run}-${++keys}`, code: waiting.code, workOrderOperationId: opOf(WO.serial, seq), good: 1 })
+      expect(response.statusCode, response.body).toBe(201)
+      expect(await finished(), `after ${seq}`).toBe(6)
+    }
+  })
+})
 
 describe('the label log and the serials hold their rules in the database too', () => {
   const entry = (overrides: Json = {}) => {

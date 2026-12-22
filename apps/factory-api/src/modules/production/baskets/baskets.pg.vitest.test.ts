@@ -1512,7 +1512,7 @@ describe('owr-a-f8s — the board card: who set its step by hand, its next depar
     expect(ms(card.since)).toBe(report.serverTime.getTime())
   })
 
-  it('W16: `qualityDone` — false before its quality step, true past it, null when its own route has none (the floor reads the same)', async () => {
+  it('W16: `qualityDone` — true only after a real report at its quality step; taken past it by hand: false and skipped, by whom for the office; null when its own route has none', async () => {
     const before = await basket()
     const past = await basket()
     const none = await basket()
@@ -1520,7 +1520,8 @@ describe('owr-a-f8s — the board card: who set its step by hand, its next depar
     expect(await ok('mover', 'POST', '/production/baskets/route', { bundleIds: [none.id], edits: [{ kind: 'SKIP', operationId: A.qc }], reason: 'NOT_NEEDED' })).toMatchObject({ changed: 1, warnings: ['NO_QUALITY_LEFT'] })
     for (const session of ['mover', 'lead'] as const) {
       expect((await cardOf(session, before.id)).qualityDone, session).toBe(false)
-      expect((await cardOf(session, past.id)).qualityDone, session).toBe(true)
+      expect((await cardOf(session, past.id)), session).toMatchObject({ qualityDone: false, qualitySkipped: { by: session === 'mover' ? MOVER : null } })
+      expect((await cardOf(session, before.id)).qualitySkipped, session).toBeNull()
       expect((await cardOf(session, none.id)).qualityDone, session).toBeNull()
     }
   })

@@ -261,6 +261,7 @@ describe('production events name their customer (B-PR-09, PW-04)', () => {
     'quality.inspection_sampling_set',
     'quality.garments_released',
     'quality.release_reversed',
+    'quality.release_waits',
     'final_inspection.recorded',
   ]
   /** Shared records' events: `partyIds`, the customers of the work orders they serve. */
