@@ -53,10 +53,15 @@ describe('a person is known: the pad has the screen', () => {
     expect(under).toContain('You were signed out')
   })
 
+  it('somebody else’s call that rings on this phone stands over the pad: a person hurt is first', () => {
+    const view = readFileSync(new URL('../frame/view/FloorFrameView.tsx', import.meta.url), 'utf8')
+    expect(view).toMatch(/\{frame\.aloneNotice \? <AloneNoticeCard[^\n]*\n\s*\{frame\.pad \? null : hurtCard/)
+  })
+
   it('one tap opens Help, the next one calls: the window has the red button first, then the number', () => {
     // The window stands outside the page (a portal), so what it holds is read from the frame.
     const view = readFileSync(new URL('../frame/view/FloorFrameView.tsx', import.meta.url), 'utf8')
-    expect(view).toMatch(/open=\{Boolean\(frame\.helpOpen\)\}[^]*?fw-floor-dialog-body">\s*\{hurtCard\}/)
+    expect(view).toMatch(/open=\{Boolean\(frame\.helpOpen\)\}[^]*?fw-floor-dialog-body">\s*\{hurtCard\(false\)\}/)
   })
 
   it('a call that did not go, and one that is out, are said in the bar', () => {
@@ -64,9 +69,9 @@ describe('a person is known: the pad has the screen', () => {
     const bar = (extra: Partial<DeviceHurt>) => parts(page(step, { deviceHurt: { hurt: hurt(extra), number: '112' } })).bar
     expect(bar({ unsent: 'saved' })).toContain('NOT SENT YET')
     expect(bar({ failed: true })).toContain('NOT SENT YET')
-    expect(bar({ state: { call: { id: 'c', heard: true, comers: [] }, closed: null, emergency: '112' } as never })).toContain('Help is called.')
+    expect(bar({ state: { calls: [{ id: 'c', heard: true, comers: [] }], closed: null, emergency: '112' } as never })).toContain('Help is called.')
     // Nobody has it on a screen: the bar does not comfort.
-    const alone = bar({ state: { call: { id: 'c', heard: false, comers: [] }, closed: null, emergency: '112' } as never })
+    const alone = bar({ state: { calls: [{ id: 'c', heard: false, comers: [] }], closed: null, emergency: '112' } as never })
     expect(alone).toMatch(/data-tone="danger">Nobody has it yet/)
     expect(alone).not.toContain('Help is called')
   })

@@ -1,3 +1,4 @@
+import type { PhonesLine } from '../../production/calls/phones/model'
 import { createElement, type ComponentType } from 'react'
 import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
@@ -11,7 +12,7 @@ import { COMPANIES, PREFIX, SITES } from '../shared/fixtures'
 import { numberHeld } from '../shared/emergency/emergency'
 import type { SetupAnswer } from './api'
 import { badStarts, departmentTicks, emptyBody, fillBodyOf, fillPlanOf, firstDraft, firstTicks, madeCallsWords, nothingToFill, partsOf, PLAN_PARTS, readyOffers, startKey, startValueOf } from './fill'
-import { departmentRow, designScreen, EMPTY_SETUP, FULL_SETUP, NAMED_CALLS, NO_SITES, SHORT_OF_CALLS, SIX } from './fixtures'
+import { NO_PHONES, departmentRow, designScreen, EMPTY_SETUP, FULL_SETUP, NAMED_CALLS, NO_SITES, SHORT_OF_CALLS, SIX } from './fixtures'
 import { doneCount, PAPER_FIELDS, POINT_IDS, readyLists, type OverviewFacts, type Point, type PointId, type Read } from './model'
 
 /** "Get the factory ready": every point from a read, the plan of "Fill in", the department ticks, and every word in it and en. */
@@ -27,6 +28,7 @@ const EMPTY: OverviewFacts = {
   privacy: ok([{ company: { id: company.id, name: 'Officina Demo' }, duties: [{ key: 'portalTerms', done: false }, { key: 'workerNotice', done: false }, { key: 'dpia', done: false }] }]),
   accounts: ok([]),
   workers: ok([]),
+  phones: ok({ switchedOn: true, line: NO_PHONES }),
 }
 const lists = (over: Partial<OverviewFacts> = {}, picked = 6) => readyLists({ ...EMPTY, ...over }, picked, PREFIX, OFFICE_PAGES)
 const point = (id: PointId, over: Partial<OverviewFacts> = {}, picked = 6): Point => {
@@ -38,19 +40,28 @@ const setup = (over: Partial<SetupAnswer>): Partial<OverviewFacts> => ({ setup: 
 describe('the two lists', () => {
   it('a company in Italy has the tax data and the e-invoice; one outside Italy has neither; opening stock is on no list', () => {
     expect(lists().order.map((each) => each.id)).toEqual(['company', 'site', 'tax', 'einvoice', 'numbers', 'sizes', 'departments', 'product', 'price', 'portalRules', 'customer', 'packages', 'mail'])
-    expect(lists().floor.map((each) => each.id)).toEqual(['baskets', 'places', 'morningRun', 'helpCalls', 'emergency', 'cartons', 'letter', 'workData', 'floorNames', 'device', 'printer', 'people', 'languages', 'team'])
+    expect(lists().floor.map((each) => each.id)).toEqual(['baskets', 'places', 'morningRun', 'helpCalls', 'phones', 'emergency', 'cartons', 'letter', 'workData', 'floorNames', 'device', 'printer', 'people', 'languages', 'team'])
     const abroad = lists({ companies: ok([{ ...company, country: 'DE' }]) })
     expect(abroad.order.map((each) => each.id)).toEqual(['company', 'site', 'numbers', 'sizes', 'departments', 'product', 'price', 'portalRules', 'customer', 'packages', 'mail'])
-    expect(doneCount(abroad)).toEqual({ done: 2, total: 24 })
+    expect(doneCount(abroad)).toEqual({ done: 2, total: 25 })
     expect([...POINT_IDS]).not.toContain('stock')
   })
 
   it('a factory without a company: the company first, what needs it says so, nothing is called done', () => {
     const none = lists({ companies: ok([]), privacy: ok([]), setup: ok({ ...EMPTY_SETUP, numbers: { companies: [] }, cartons: { companies: [] }, packages: { companies: [] }, ...NO_SITES }) })
     const state = Object.fromEntries([...none.order, ...none.floor].map((each) => [each.id, each.state]))
-    expect(state).toEqual({ company: 'open', site: 'blocked', numbers: 'blocked', sizes: 'open', departments: 'open', product: 'open', price: 'blocked', portalRules: 'blocked', customer: 'open', mail: 'open', baskets: 'blocked', places: 'blocked', morningRun: 'blocked', helpCalls: 'blocked', emergency: 'blocked', cartons: 'blocked', letter: 'blocked', workData: 'blocked', floorNames: 'blocked', device: 'open', printer: 'open', people: 'open', languages: 'blocked', team: 'blocked' })
+    expect(state).toEqual({ company: 'open', site: 'blocked', numbers: 'blocked', sizes: 'open', departments: 'open', product: 'open', price: 'blocked', portalRules: 'blocked', customer: 'open', mail: 'open', baskets: 'blocked', places: 'blocked', morningRun: 'blocked', helpCalls: 'blocked', phones: 'open', emergency: 'blocked', cartons: 'blocked', letter: 'blocked', workData: 'blocked', floorNames: 'blocked', device: 'open', printer: 'open', people: 'open', languages: 'blocked', team: 'blocked' })
     expect(none.order[0]!.action).toEqual({ label: 'add', href: `${PREFIX}/admin?new=company` })
     expect(doneCount(none).done).toBe(0)
+  })
+
+  it('the phones that ring for help: not switched on, nobody has one, some cannot ring (whose), all can', () => {
+    const phones = (over: Partial<PhonesLine>, switchedOn = true) => point('phones', { phones: ok({ switchedOn, line: { ...NO_PHONES, ...over } }) })
+    expect(phones({}, false)).toMatchObject({ state: 'waiting', detail: { key: 'detail.phones.off' } })
+    expect(phones({})).toMatchObject({ state: 'open', action: { label: 'connect' } })
+    expect(phones({ count: 12, broken: 5, names: ['Seed A', 'Seed B', 'Seed C'], more: 2 })).toMatchObject({ state: 'open', detail: { key: 'detail.phones.some', params: { broken: 5, count: 12, names: 'Seed A, Seed B, Seed C +2' } }, action: { label: 'open', href: `${PREFIX}/production/calls` } })
+    expect(phones({ count: 12 })).toMatchObject({ state: 'done', detail: { params: { count: 12 } } })
+    expect(point('phones', { phones: { state: 'no-right', need: 'production.calls.manage' } }).state).toBe('unknown')
   })
 
   it('the company and its site: an address and a plant are asked for', () => {

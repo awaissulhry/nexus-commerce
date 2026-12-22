@@ -54,6 +54,8 @@ const line = z.object({
   substituted: z.string(),
   toPick: z.string(),
   covered: z.boolean(),
+  /** The substitutes of the line: how much each one was approved for (the substitute's base unit). */
+  substitutes: z.array(z.object({ id: z.string(), status: z.string(), baseQuantity: z.string() })).optional(),
 })
 
 const walkSchema = z.object({
@@ -113,7 +115,7 @@ export const pickOrKeep = (api: ApiClient, queue: KeepsActions, online: boolean,
 }
 
 /** An approved substitute's stop, online first: a network failure keeps it on the tablet with the same body. */
-export const substituteOrKeep = (api: ApiClient, queue: KeepsActions, online: boolean, deviceId: string | null, substitutionId: string, body: StopIssueBody) => {
+export const substituteOrKeep = (api: ApiClient, queue: KeepsActions, online: boolean, deviceId: string | null, substitutionId: string, body: Partial<StopIssueBody> & { readonly hideIds?: readonly string[] }) => {
   // owr-a-gh6 (A8): one time for the try and the kept issue.
   const occurredAt = new Date().toISOString()
   return onlineFirst(queue, {

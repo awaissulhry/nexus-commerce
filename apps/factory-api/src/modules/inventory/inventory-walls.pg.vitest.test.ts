@@ -66,6 +66,7 @@ const A = {
   siteB1: idOf('site:B1'),
   P1: idOf('party:P1'),
   P2: idOf('party:P2'),
+  P3: idOf('party:P3'),
   lining: idOf('product:item:lining'),
   liningGRY: idOf('product:item-colour:lining:GRY'),
   holding: idOf('warehouse:location:A1-HOLD'),
@@ -109,6 +110,9 @@ const SESSIONS: Record<string, SessionContext> = {
   // and limited to P2 elsewhere.
   stores: { audience: 'office', tenantId: A.tenant, actorId: A.member, grants: [grant(STORES)] },
   limitedStores: { audience: 'office', tenantId: A.tenant, actorId: newId(), grants: [grant(STORES, [A.P2])] },
+  // Who gives material out and takes a customer's goods in, for customer P1 alone.
+  giverP1: { audience: 'office', tenantId: A.tenant, actorId: newId(), grants: [grant([VIEW, 'inventory.issue', 'inventory.issue.over'], [A.P1])] },
+  storesP1: { audience: 'office', tenantId: A.tenant, actorId: newId(), grants: [grant(STORES, [A.P1])] },
   halfStores: { audience: 'office', tenantId: A.tenant, actorId: newId(), grants: [grant(STORES, 'all', [A.companyA], [A.siteA1]), grant(STORES, [A.P2])] },
 }
 /** The person behind a session (every session here is an office or floor one). */
@@ -737,5 +741,57 @@ describe('FR-1f (review, pre-existing): an adjustment and a scrap need every cus
     expect(refused.json().error.message).toBe(EVERY_PARTY_WORDS.en)
     const scrapB1 = await call('halfStores', 'POST', '/inventory/scraps', { ...scrapped, siteId: A.siteB1 })
     expect(scrapB1.statusCode, scrapB1.body).toBe(403)
+  })
+})
+
+describe("another customer's own material is not said to a person limited to P1: not that it lies here, not how much, not that it is on hold", () => {
+  const code = `T-IW-P3-${run}`
+  const lining = newId()
+  const leather = newId()
+  const hide = newId()
+  /** P3's own lots beside ours, on hold: 77 m of the grey lining, and one hide of the leather. */
+  const theyLieHere = async () => {
+    await admin('BEGIN')
+    try {
+      await admin('SET LOCAL session_replication_role = replica')
+      for (const [id, of, name, colour] of [[lining, world.lotId, `${code}-LIN`, { itemId: A.lining, itemColourId: A.liningGRY }], [leather, A.leatherLot, `${code}-LEA`, {}]] as const)
+        await admin(`INSERT INTO "Lot" SELECT (jsonb_populate_record(NULL::"Lot", to_jsonb(l) || jsonb_build_object('id', $1::text, 'code', $2::text, 'ownerPartyId', $3::text, 'receiptLineId', NULL, 'qualityStatus', 'QUARANTINE', 'lifecycle', 'QUARANTINE') || $5::jsonb)).* FROM "Lot" l WHERE l.id = $4`, [id, name, A.P3, of, JSON.stringify(colour)])
+      await admin(`INSERT INTO "Hide" (id, "tenantId", "siteId", "lotId", "itemId", code, area, "areaUom", "baseArea") SELECT $1, "tenantId", "siteId", id, "itemId", $3, 50, 'FT2'::"Uom", 50 FROM "Lot" WHERE id = $2`, [hide, leather, `${code}-H1`])
+      for (const [lotId, hideId, quantity, uom] of [[lining, null, 77, 'M'], [leather, hide, 50, 'FT2']] as const)
+        await admin(
+          `INSERT INTO "StockMove" (id, "tenantId", "companyId", "siteId", reason, "itemId", "itemColourId", "lotId", "hideId", "toLocationId", quantity, uom, "baseQuantity", reference, "idempotencyKey", "occurredAt", "createdById")
+           SELECT $1, "tenantId", "companyId", "siteId", 'OPENING'::"StockMoveReason", "itemId", "itemColourId", id, $3, $4, $5, $6::"Uom", $5, 'Opening (made up)', $7, now(), $8 FROM "Lot" WHERE id = $2`,
+          [newId(), lotId, hideId, A.bin, quantity, uom, `iw-${run}-p3-${lotId}`, A.owner],
+        )
+    } finally {
+      await admin('COMMIT')
+    }
+  }
+  const give = (what: Json) => ({ siteId: A.siteA1, workOrderId: p1Order.id, ...what })
+
+  it('"not enough" counts what is there for this order: the 77 m of another customer on hold are in none of its numbers', async () => {
+    const ask = async () => said((await call('giverP1', 'POST', '/inventory/now/give', give({ itemId: A.lining, itemColourId: A.liningGRY, quantity: '99999', overReason: 'Made-up: all there is' }))).json())
+    const before = await ask()
+    expect((before.issues as Json[]).map((issue) => issue.path)).toEqual(['refusal/NOT_ENOUGH', 'facts/free', 'facts/onHold', 'facts/inRolls'])
+    await theyLieHere()
+    // They do lie here, of this very material, for who reaches every customer.
+    const [there] = await admin<{ quantity: string }>(`SELECT sum(m."baseQuantity")::float8::text AS quantity FROM "StockMove" m JOIN "Lot" l ON l.id = m."lotId" WHERE l."ownerPartyId" = $1 AND m."siteId" = $2 AND m."itemId" = $3 AND m."itemColourId" = $4`, [A.P3, A.siteA1, A.lining, A.liningGRY])
+    expect(there!.quantity).toBe('77')
+    expect(await ask()).toEqual(before)
+  })
+
+  it('a hide of another customer answers as a hide nobody knows', async () => {
+    const [of] = await admin<{ itemId: string; itemColourId: string | null }>('SELECT "itemId"::text, "itemColourId"::text FROM "Lot" WHERE id = $1', [leather])
+    const ask = async (hideId: string) => said((await call('giverP1', 'POST', '/inventory/now/give', give({ ...of, hideIds: [hideId], overReason: 'Made-up: all there is' }))).json())
+    const unknown = await ask(newId())
+    expect((unknown.issues as Json[]).map((issue) => issue.path)).toEqual(['refusal/NOT_HERE'])
+    expect(await ask(hide)).toEqual(unknown)
+  })
+
+  it('a lot of another customer does not go back to P1, and answers as a lot nobody knows', async () => {
+    const ask = async (lotId: string) => said((await call('storesP1', 'POST', '/inventory/receipts/customer/returns', { siteId: A.siteA1, partyId: A.P1, lines: [{ lotId, fromLocationId: A.bin, quantity: '1' }] })).json())
+    const unknown = await ask(newId())
+    expect((unknown.issues as Json[]).map((issue) => issue.path)).toEqual(['body/lines/0/lotId'])
+    expect(await ask(lining)).toEqual(unknown)
   })
 })

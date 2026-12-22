@@ -226,7 +226,7 @@
   cursor: crosshair;
 }
 .fw-ii-map-frame:focus-visible {
-  outline: 3px solid var(--nds-focus-ring);
+  outline: 3px solid var(--nds-primary);
   outline-offset: 2px;
 }
 .fw-ii-map-frame[data-held='true'] {

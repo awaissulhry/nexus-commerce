@@ -237,15 +237,16 @@ export function tilePressed(tile: (typeof TILES)[number], filter: SheetFilter, b
 
 /**
  * owb-of-wf2 (walk fix W1, W2; prototype office.js O_FILTERS + portal.js filterTabs): the design's 8 tabs — All · Drafts · Incoming ·
- * Confirmed · In production · Ready to ship · Shipped · Delivered — each with its count, also 0. All counts the withdrawn orders too
- * (they stay under All: the design's All keeps every order that is not a draft; the Sheet hides them behind the toolbar's chip).
+ * Confirmed · In production · Ready to ship · Shipped · Delivered — each with its count, also 0. A tab's number is what the list under it
+ * draws: All counts the withdrawn orders only while they are drawn (`withdrawn`: the List, or the Sheet with its chip pressed); the chip has
+ * their own number.
  * No count before the first read (never a made-up 0).
  */
-export function filtersOf(counts: SheetCounts | null, t: Translate): Array<{ id: SheetFilter; words: string; count?: number; tone?: SheetTabTone }> {
+export function filtersOf(counts: SheetCounts | null, t: Translate, withdrawn = false): Array<{ id: SheetFilter; words: string; count?: number; tone?: SheetTabTone }> {
   return SHEET_FILTERS.map((id) => {
     const words = t(`office.filter.${id}`)
     if (!counts) return { id, words }
-    const count = id === 'all' ? counts.all + counts.withdrawn : counts[id]
+    const count = id === 'all' && withdrawn ? counts.all + counts.withdrawn : counts[id]
     const tone = FILTER_TONE[id]
     return tone ? { id, words, count, tone } : { id, words, count }
   })

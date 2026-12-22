@@ -282,7 +282,10 @@ describe('a tablet and a call for help', () => {
     try {
       const address = '203.0.113.30'
       for (let i = 0; i < 40; i++) await app.inject({ method: 'GET', url: '/health', remoteAddress: address })
-      expect((await from(office, address, 'GET', HOME.office, undefined, app)).statusCode).toBe(429)
+      expect((await app.inject({ method: 'GET', url: '/health', remoteAddress: address })).statusCode).toBe(429)
+      // Who brings the proof counts for their own cookie: the page opens. The tablet from before does so for urgent things only.
+      expect((await from(office, address, 'GET', HOME.office, undefined, app)).statusCode).toBe(200)
+      expect((await from(old, address, 'GET', '/floor/me/profile', undefined, app)).statusCode).toBe(429)
       for (const [browser, url] of [[floor, HOME.floor], [floor, '/floor/device'], [office, '/production/calls'], [office, '/production/calls/counts'], [office, '/production/calls/board']] as const) {
         expect((await from(browser, address, 'GET', url, undefined, app)).statusCode, url).toBeLessThan(429)
       }

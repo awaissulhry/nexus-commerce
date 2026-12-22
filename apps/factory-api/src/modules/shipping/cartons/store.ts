@@ -336,6 +336,13 @@ export async function benchView(db: CommandTx, shipment: ShipmentHeader, pdfPrin
   // marksPrintedAt goes when a label is out of date; its print job stays, and the PDF's audit row (pdfPrinted).
   const unprinted = bench.parcels.filter((parcel) => parcel.marksPrintedAt === null).map((parcel) => parcel.id)
   const printedBefore = new Set(unprinted.length === 0 ? [] : (await db.printJob.findMany({ where: { recordType: 'Parcel', recordId: { in: unprinted }, labelKind: 'CARTON', status: { not: 'FAILED' } }, select: { recordId: true } })).map((job) => job.recordId))
+  // The job that prints the label that is good now: made with it or after it (a reprint). A PDF has none.
+  const printed = bench.parcels.filter((parcel) => parcel.marksPrintedAt !== null)
+  const jobs = printed.length === 0 ? [] : await db.printJob.findMany({ where: { recordType: 'Parcel', recordId: { in: printed.map((parcel) => parcel.id) }, labelKind: 'CARTON' }, select: { id: true, recordId: true, status: true, createdAt: true }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }] })
+  const jobOf = (parcel: BenchParcel) => {
+    const job = parcel.marksPrintedAt === null ? undefined : jobs.find((entry) => entry.recordId === parcel.id && entry.createdAt >= parcel.marksPrintedAt!)
+    return job ? { id: job.id, status: job.status, at: toUtcIso(job.createdAt) } : null
+  }
   const nameOf = (line: CartonLine) => bench.lines.find((entry) => entry.id === line.id)!
   return {
     shipment: { id: shipment.id, number: shipment.number, status: shipment.status, version: shipment.version, companyId: shipment.companyId, siteId: shipment.siteId },
@@ -360,6 +367,7 @@ export async function benchView(db: CommandTx, shipment: ShipmentHeader, pdfPrin
         marksPrintedAt: parcel.marksPrintedAt ? toUtcIso(parcel.marksPrintedAt) : null,
         marksCurrent: marksCurrent(numberedOf(parcel), count),
         marksPrintedBefore: parcel.marksPrintedAt !== null || printedBefore.has(parcel.id) || pdfPrinted.has(parcel.id),
+        marksJob: jobOf(parcel),
         labelled: parcel.trackingNumber !== null || parcel.labelledAt !== null,
         packagingType: type ? { id: type.id, name: type.name, kind: type.kind } : null,
         grossWeightKg: gross,

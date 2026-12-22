@@ -566,7 +566,7 @@
     "lot": "Lot",
     "batch": "Batch",
     "serial": "Serial",
-    "carton": "Carton",
+    "carton": "Box",
     "location": "Location",
     "workOrder": "Work order",
     "roll": "Fabric roll",

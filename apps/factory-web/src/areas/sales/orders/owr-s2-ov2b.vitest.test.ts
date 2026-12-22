@@ -50,7 +50,7 @@ describe('the Confirm window: a row with its count is never held for its pieces 
     expect(needs(none)).toEqual(['size', 'pieces'])
     expect(needs(row({ id: 'z', seq: 4, pieces: { mode: 'TOTAL', total: 0 } }))).toEqual(['size', 'pieces'])
     expect(held(total, people)).toBeNull()
-    expect(held(total, none)).toEqual({ seq: 2, needs: ['size', 'pieces'] })
+    expect(held(total, none)).toEqual({ seq: 2, needs: ['size', 'pieces'], count: 1 })
   })
 
   it('the body maps the row without sizes (the server makes its line of the count); the field says the sizes may come later', () => {

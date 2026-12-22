@@ -6,7 +6,7 @@ import { can } from '@nexus/factory-domain/core/permissions'
 import { markMoney } from '@nexus/factory-domain/money/marked'
 import { voidProblems } from '@nexus/factory-domain/payments/payments'
 import { PAYMENTS_RECORD, PAYMENTS_VOID } from '@nexus/factory-domain/payments/permissions'
-import { undoVerdictOf, type UndoFacts } from '@nexus/factory-domain/sales/orders/money-plan'
+import { depositInvoiceHolds, undoVerdictOf, type UndoFacts } from '@nexus/factory-domain/sales/orders/money-plan'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../core/command'
 import { actorOf } from '../../core/context'
 import { honourPeriodLocks } from '../accounting/period-guard'
@@ -37,19 +37,32 @@ export interface UndoPaymentBody {
 
 const actorIdOf = (tools: Pick<CommandTools, 'context'>): string | null => (tools.context.audience === 'office' ? tools.context.actorId : null)
 
-/** Whether the money on a deposit request may come off it now, and why not (the plan read's verdict; the month's lock is the void's own refusal). */
-export async function depositUndoVerdict(tx: CommandTx, request: { readonly id: string } & UndoFacts['request'], writeOffStanding: boolean) {
+/**
+ * Whether `taking` of the money on a deposit request may come off it now, and why not (the plan read's verdict; the month's lock is the void's
+ * own refusal): what stays must still cover its issued deposit invoices.
+ */
+export async function depositUndoVerdict(tx: CommandTx, request: { readonly id: string } & UndoFacts['request'], writeOffStanding: boolean, taking: number) {
+  const paid = (await tx.paymentAllocation.aggregate({ where: { depositRequestId: request.id }, _sum: { amount: true } }))._sum.amount ?? 0
   const td02s = await tx.invoice.findMany({ where: { docType: 'TD02', depositRequestId: request.id }, select: { id: true, status: true, grossTotal: true } })
   const issued = td02s.filter((row) => row.status !== 'DRAFT' && row.status !== 'REJECTED')
-  const credits = issued.length > 0 ? await tx.invoice.findMany({ where: { docType: 'TD04', status: { not: 'DRAFT' }, creditOfId: { in: issued.map((row) => row.id) } }, select: { creditOfId: true, grossTotal: true } }) : []
+  const credited = issued.length > 0 ? ((await tx.invoice.aggregate({ where: { docType: 'TD04', status: { not: 'DRAFT' }, creditOfId: { in: issued.map((row) => row.id) } }, _sum: { grossTotal: true } }))._sum.grossTotal ?? 0) : 0
   return undoVerdictOf({
     mayAct: true,
     request: { status: request.status, fiscalDocument: request.fiscalDocument },
-    depositInvoiceIssued: issued.some((row) => credits.filter((credit) => credit.creditOfId === row.id).reduce((sum, credit) => sum + credit.grossTotal, 0) < row.grossTotal),
+    depositInvoiceIssued: depositInvoiceHolds({ paid, taking, invoiced: issued.reduce((sum, row) => sum + row.grossTotal, 0) - credited }),
     depositInvoiceDraft: td02s.some((row) => row.status === 'DRAFT'),
     writeOffStanding,
     hardLocked: false,
   })
+}
+
+/** The deposits this payment had paid once and on which nothing lies any more (its money was taken off the order's invoice first): asked for again. */
+export async function reopenEmptyDeposits(tools: CommandTools, paymentId: string, reason: string): Promise<void> {
+  const once = [...new Set((await tools.tx.paymentAllocation.findMany({ where: { paymentId, depositRequestId: { not: null } }, select: { depositRequestId: true } })).map((row) => row.depositRequestId!))].sort()
+  for (const requestId of once) {
+    const left = (await tools.tx.paymentAllocation.aggregate({ where: { depositRequestId: requestId }, _sum: { amount: true } }))._sum.amount ?? 0
+    if (left === 0) await reopenDepositInCommand(tools, requestId, reason)
+  }
 }
 
 /** POST /payments/:paymentId/undo. */
@@ -76,7 +89,7 @@ export async function undoDepositPayment(caller: CommandCaller, paymentId: strin
       if (live.length === 0) throw new InvalidStateError('This payment places nothing on this deposit request: there is nothing to undo.')
       // Held in words, as the plan read says it (its verdict; the HARD month lock is the void's own refusal below).
       const standing = await tx.paymentWriteOff.findFirst({ where: { paymentId: current.id, reversalOfId: null, reversals: { none: {} } }, select: { id: true } })
-      const verdict = await depositUndoVerdict(tx, request, standing !== null)
+      const verdict = await depositUndoVerdict(tx, request, standing !== null, live.reduce((sum, row) => sum + row.amount, 0))
       if (!verdict.may) throw new DomainError('conflict', verdict.why!.en, [{ path: `undo/${verdict.code}`, message: verdict.why!.en }])
       // Said paid in full by this money: asked for again, before its money comes off.
       await reopenDepositInCommand(tools, request.id, reason)

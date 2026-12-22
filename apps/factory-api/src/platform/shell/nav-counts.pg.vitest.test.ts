@@ -12,6 +12,7 @@ import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
 import { seed as seedCore } from '../../../../../packages/factory-db/seed/_core'
 import { seed as seedPortalSales } from '../../../../../packages/factory-db/seed/portal-sales'
 import { seed as seedProduct } from '../../../../../packages/factory-db/seed/product'
+import { seed as seedShipping } from '../../../../../packages/factory-db/seed/shipping'
 import { seedUuid } from '../../../../../packages/factory-db/src/seeding'
 import { buildApp } from '../../core/app'
 import { callerFor } from '../../core/command'
@@ -105,16 +106,23 @@ async function post(session: string, url: string, payload: unknown): Promise<Jso
 const counts = async (session: string, siteId?: string): Promise<NavCounts> => ok(session, `/shell/nav-counts${siteId ? `?siteId=${siteId}` : ''}`) as Promise<NavCounts>
 const callerOf = (session: string) => callerFor(database, { ...(SESSIONS[session] as Extract<SessionContext, { audience: 'office' }>), requestId: newId() })
 
-/** What each page's OWN read shows by default, for this reader (the numbers the menu must say). */
-const pages = {
+/** What each page's OWN read shows by default, for this reader (the numbers the menu must say). A new number in the menu has its page here. */
+const pages: Record<Exclude<keyof NavCounts, 'pricesNotEqual'>, (session: string, siteId?: string) => Promise<number | null>> = {
   orders: async (session: string) => {
     const sheet = await ok(session, '/sales/orders/sheet?limit=100')
     expect(sheet.nextCursor, 'the whole sheet in one page').toBeNull()
     return (sheet.rows as Json[]).length
   },
-  // owr-s2-9b (S2 dropped GET /sales/incoming/waiting-count, BASE 04:13): Incoming's own count is the ONE function the page and the key share.
-  incoming: async (session: string) => (await waitingCount(callerOf(session))).count,
-  teams: async (session: string, siteId: string) => {
+  // A reader of the orders meets a card for each sent order, then one row for the requests and one for the changes that wait, each with its
+  // number (web: sales/inquiries/sent-orders); who reads no orders meets the list of all that waits.
+  incoming: async (session: string) => {
+    const waits = async (kind: string) => (await ok(session, `/sales/incoming?tile=TO_ANSWER&kind=${kind}&limit=1`)).counts.TO_ANSWER as number | null
+    const others = [await waits('REQUEST'), await waits('CHANGE_REQUEST')]
+    const sheet = await call(session, '/sales/orders/sheet?life=incoming&limit=100')
+    const sent = sheet.statusCode === 200 ? (sheet.json().rows as Json[]).filter((row) => row.life === 'SENT').length : null
+    return sent === null && others.every((number) => number === null) ? null : [sent, ...others].reduce<number>((sum, number) => sum + (number ?? 0), 0)
+  },
+  teams: async (session: string, siteId?: string) => {
     const board = await ok(session, `/production/teams/board?siteId=${siteId}`)
     expect(board.columns[0].team, 'the first column is "No team yet"').toBeNull()
     return (board.columns[0].orders as Json[]).length
@@ -149,6 +157,8 @@ beforeAll(async () => {
   await seedCore({ db: database, namespace: NS })
   await seedProduct({ db: database, namespace: NS })
   await seedPortalSales({ db: database, namespace: NS })
+  // Work, releases and shipments: garments that wait for their parcel.
+  await seedShipping({ db: database, namespace: NS })
   // Tenant B: the core seed only — two companies, two plants, no order, no request, no shipment.
   await seedCore({ db: database, namespace: NS_B })
   seeded.so1 = (await one<{ id: string }>(`SELECT id FROM "SalesOrder" WHERE "tenantId" = $1 AND number = 'SEED-SO-0001'`, [T.tenant])).id
@@ -158,6 +168,8 @@ beforeAll(async () => {
       sql: `INSERT INTO "User" (id, "tenantId", email, "displayName", status, audience) VALUES ($1, $2, $3, $4, 'ACTIVE', 'OFFICE')`,
       values: [userId, T.tenant, `nc.${key}.${run}@example.com`, `Made-up ${key}`],
     })),
+    // An order that waits for the office's yes: a card of Incoming.
+    { sql: `UPDATE "SalesOrder" SET status = 'PENDING_APPROVAL' WHERE id = (SELECT id FROM "SalesOrder" WHERE "tenantId" = $1 AND status = 'CONFIRMED' AND number <> 'SEED-SO-0001' ORDER BY number LIMIT 1)`, values: [T.tenant] },
     // The designer is on SEED-SO-0001 (its follow) and on SEED-SO-0002 (a muted follow of the request it came from).
     { sql: `INSERT INTO "RecordFollower" (id, "tenantId", "recordType", "recordId", "userId", reason) VALUES ($1, $2, 'SalesOrder', $3, $4, 'CHOSE')`, values: [newId(), T.tenant, seeded.so1, PEOPLE.designer] },
     { sql: `INSERT INTO "RecordFollower" (id, "tenantId", "recordType", "recordId", "userId", reason, muted) VALUES ($1, $2, 'PortalOrderRequest', $3, $4, 'MENTIONED', true)`, values: [newId(), T.tenant, seeded.rq2, PEOPLE.designer] },
@@ -182,16 +194,35 @@ afterAll(async () => {
 describe('NC-1: each number is what its page shows by default (one rule)', () => {
   it('the owner on company A: Orders, Incoming, Teams, Order structures, Ready to ship, Our warehouses — each equal to its page', async () => {
     const answer = await counts('owner', T.siteA1)
-    expect(answer.orders).toBe(await pages.orders('owner'))
-    expect(answer.incoming).toBe(await pages.incoming('owner'))
-    expect(answer.teams).toBe(await pages.teams('owner', T.siteA1))
-    expect(answer.orderStructures).toBe(await pages.orderStructures('owner'))
-    expect(answer.readyToShip).toBe(await pages.readyToShip('owner'))
-    expect(answer.ourWarehouses).toBe(await pages.ourWarehouses('owner'))
+    for (const [key, page] of Object.entries(pages)) expect(answer[key as keyof typeof pages], key).toBe(await page('owner', T.siteA1))
+    // A sent request, an order that waits for the office's yes, a request by mail or phone: all are there.
+    expect(answer.incoming).toBeGreaterThan((await waitingCount(callerOf('owner'))).count!)
     // The seeds' orders are counted (the sheet's "all": SEED-RQ-0001 Sent + the orders not withdrawn); the planted rule is "Never used".
     expect(answer.orders).toBeGreaterThan(0)
     expect(answer.orderStructures).toBe(1)
     expect((await ok('owner', '/production/structure-rules')).rules.find((rule: Json) => rule.id === seeded.gloves)).toMatchObject({ dead: true })
+  })
+
+  it('garments released on a line that was closed short ship no more: neither the menu nor its page has them', async () => {
+    const [cell] = await admin<{ orderId: string; lineIds: string[] }>(
+      `SELECT l."orderId", array_agg(DISTINCT l.id::text) AS "lineIds" FROM "QualityRelease" q JOIN "WorkOrderSize" c ON c.id = q."workOrderSizeId" JOIN "SalesOrderLine" l ON l.id = c."salesOrderLineId" WHERE q."tenantId" = $1 GROUP BY l."orderId" ORDER BY 1`,
+      [T.tenant],
+    )
+    expect(cell, 'the seeds release garments').toBeDefined()
+    // Three more garments released than any shipment took: the order waits for a parcel.
+    const release = newId()
+    await planted([{ sql: `INSERT INTO "QualityRelease" SELECT (jsonb_populate_record(NULL::"QualityRelease", to_jsonb(q) || jsonb_build_object('id', $2::uuid, 'number', NULL, 'bundleId', NULL, 'quantity', 300))).* FROM "QualityRelease" q JOIN "WorkOrderSize" c ON c.id = q."workOrderSizeId" WHERE c."salesOrderLineId" = $1::uuid LIMIT 1`, values: [cell!.lineIds[0], release] }, { sql: `UPDATE "SalesOrder" SET status = 'IN_PRODUCTION' WHERE id = $1`, values: [cell!.orderId] }])
+    const before = (await counts('owner', T.siteA1)).readyToShip!
+    expect(before).toBeGreaterThan(0)
+    expect(before).toBe(await pages.readyToShip('owner'))
+    await planted([{ sql: `UPDATE "SalesOrderLine" SET "closedShortQuantity" = 1 WHERE "orderId" = $1`, values: [cell!.orderId] }])
+    try {
+      const after = (await counts('owner', T.siteA1)).readyToShip
+      expect(after).toBe(await pages.readyToShip('owner'))
+      expect(after).toBe(before - 1)
+    } finally {
+      await planted([{ sql: `UPDATE "SalesOrderLine" SET "closedShortQuantity" = NULL WHERE "orderId" = $1`, values: [cell!.orderId] }])
+    }
   })
 
   it('no site named: Teams counts every site the reader reaches of the screen\'s company (company A has one: plant A1)', async () => {
@@ -262,6 +293,20 @@ describe('NC-4: a person limited to another customer counts none of P1\'s; anoth
     expect(answer.ourWarehouses).toBe(await pages.ourWarehouses('otherCustomer'))
     const incoming = await pages.incoming('otherCustomer')
     expect(answer.incoming).toBe(incoming === null ? undefined : 0)
+  })
+
+  it('a person of ONE of two customers: numbers above 0, below everybody\'s, each equal to its page', async () => {
+    // One order of the first customer becomes another one's (the seeds' brand B) with its lines and pieces, as if they had sent it.
+    const [second] = await admin<{ id: string }>(`SELECT id FROM "Party" WHERE "tenantId" = $1 AND id <> $2 AND roles && '{CUSTOMER,BRAND}'::"PartyRole"[] ORDER BY code LIMIT 1`, [T.tenant, T.party])
+    const [order] = await admin<{ id: string }>(`SELECT o.id FROM "SalesOrder" o WHERE o."tenantId" = $1 AND o."partyId" = $2 AND o.status IN ('CONFIRMED', 'IN_PRODUCTION') AND o.id <> $3 ORDER BY o.number LIMIT 1`, [T.tenant, T.party, seeded.so1])
+    expect([second, order].every(Boolean)).toBe(true)
+    await planted([{ sql: `UPDATE "SalesOrder" SET "partyId" = $2 WHERE id = $1`, values: [order!.id, second!.id] }, { sql: `UPDATE "SalesOrderLine" SET "partyId" = $2 WHERE "orderId" = $1`, values: [order!.id, second!.id] }, { sql: `UPDATE "WorkOrderSize" SET "partyId" = $2 WHERE "salesOrderLineId" IN (SELECT id FROM "SalesOrderLine" WHERE "orderId" = $1)`, values: [order!.id, second!.id] }])
+    SESSIONS.oneOfTwo = office(newId(), [grant(['orders.view', 'sales.inquiries.view', 'workorders.view', 'shipping.view', 'production.structures.rules'], { parties: [T.party] })])
+    const [all, own] = [await counts('owner', T.siteA1), await counts('oneOfTwo', T.siteA1)]
+    for (const [key, page] of Object.entries(pages)) expect(own[key as keyof typeof pages], key).toBe(await page('oneOfTwo', T.siteA1))
+    expect(own.orders).toBeGreaterThan(0)
+    expect(own.orders).toBeLessThan(all.orders!)
+    expect(own.incoming).toBeGreaterThan(0)
   })
 
   it('Production\'s right at plant B1 only: no Teams key for plant A1, a number for its own plant', async () => {

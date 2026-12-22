@@ -98,10 +98,13 @@ export function WarehouseHome() {
 
   // They stood here last time and said nothing today: asked once, because a call for help needs the true place.
   const head = usePhoneHead(person)
+  const [askFailed, setAskFailed] = useState(false)
   const here = async () => {
+    setAskFailed(false)
     const answer = await goToWarehouse(api)
     if (answer.ok && person) return phoneHead.noteWarehouse(person, true)
-    if (!answer.ok && answer.problem.kind === 'signedOut') void sessionEnded()
+    if (!answer.ok && answer.problem.kind === 'signedOut') return void sessionEnded()
+    setAskFailed(true)
   }
 
   if (!me) return null
@@ -134,5 +137,5 @@ export function WarehouseHome() {
         return void read()
     }
   }
-  return <WarehouseHomeView model={{ frame: { ...frame, title: t('todo') }, state, home, all, asks: head.warehouseAsks, online, scanHeld: me.notice.blocksScans }} onAction={onAction} onFrame={onFrame} />
+  return <WarehouseHomeView model={{ frame: { ...frame, title: t('todo') }, state, home, all, asks: head.warehouseAsks, askFailed, online, scanHeld: me.notice.blocksScans }} onAction={onAction} onFrame={onFrame} />
 }

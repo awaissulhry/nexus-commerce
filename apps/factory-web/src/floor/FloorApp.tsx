@@ -40,7 +40,10 @@ import { basketPath } from './basket/model'
 import { useDeviceHurt } from './calls/use-device-hurt'
 import { isHurt, NOBODY } from './queue/model'
 import { useCallsForMe } from './calls/use-calls' // somebody calls the person signed in here
+import { AlarmKeeper } from './alarm/AlarmKeeper' // their own phone rings for a call, also when it sleeps
+import { useAloneNotice } from './alarm/use-alone' // a touched notice while nobody is signed in
 import { numberHere } from './tasks/help/kept'
+import { NumberLine } from './calls/view/NumberLine'
 import { TASK_ROUTES } from './tasks/routes'
 import { queuedView } from './tasks/shared/queued'
 import { undoGroupsOf, undoStore } from './basket/undo/store'
@@ -675,9 +678,10 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
     const waits = me ? queueSnapshot.items.find((item) => isHurt(item) && item.state === 'waiting' && (item.workerId === me.worker.id || item.workerId === NOBODY)) : undefined
     return waits ? (queuedView(queueSnapshot, waits.clientEventId)?.ticks ?? 'saved') : null
   }, [me, queueSnapshot])
-  // Nobody is signed in: the device calls by itself.
-  const alone = device !== null && me === null
+  // Nobody is signed in, or a new person must choose their PIN first and may do nothing else yet: the device calls by itself.
+  const alone = device !== null && (me === null || me.pinMustChange)
   const deviceHurt = useDeviceHurt({ api, queue, snapshot: queueSnapshot, active: alone, online })
+  const aloneNotice = useAloneNotice({ api, active: alone, online })
   const calledIds = useMemo<ReadonlySet<string>>(() => new Set(callsForMe.calls.map((call) => call.id)), [callsForMe.calls])
   const frame = useCallback(
     (titleKey: string, options: { showHome?: boolean; queue?: boolean; crew?: boolean } = {}) => {
@@ -714,8 +718,9 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
         // owb-fl-lm1 (row 24, P/fsteps.js fundoBar): not on Me, Scan and Chains; the frame places it at the foot, above the dock and the bar.
         // owr-s5-17 (look rows W-92 (2), W-14 (2)): `at` — when the change was put: the bar's short floating line stands a moment after it.
         undo: me && undoShownOn(pathname) && ((undo.entry && undo.entry.personId === me.worker.id) || undo.said) ? { entry: undo.entry, busy: undo.busy, said: undo.said, at: undo.entry?.at ?? null, asks: undo.asks } : null,
+        aloneNotice: aloneNotice ? { notice: aloneNotice, number: deviceHurt.state?.emergency ?? numberHere(deviceId, me?.site.emergencyNumber ?? device?.site.emergencyNumber) } : null,
         deviceHurt: alone ? { hurt: deviceHurt, number: deviceHurt.state?.emergency ?? numberHere(device.device.id, device.site.emergencyNumber) } : null,
-        calls: { list: callsForMe.calls, sent: callsForMe.sent, cards: callsForMe.cards, number: numberHere(deviceId, me?.site.emergencyNumber ?? device?.site.emergencyNumber), unsent: SAYS_UNSENT.has(pathname) ? null : unsentHurt },
+        calls: { list: callsForMe.calls, sent: callsForMe.sent, cards: callsForMe.cards, number: numberHere(deviceId, me?.site.emergencyNumber ?? device?.site.emergencyNumber), unsent: SAYS_UNSENT.has(pathname) ? null : unsentHurt, onceMore: callsForMe.onceMore, opened: callsForMe.opened, closeOpened: callsForMe.closeOpened },
         phone: me && phoneOn ? { nav: phoneNavOf({ leader: me.permissions.includes('floor.lead'), onChain: Boolean(me.line?.id ?? device?.line?.id), path: pathname, from: lastPage.current, chat: chatTab }), person: me.worker.id } : null,
       }
       const onFrame = (action: FrameAction) => {
@@ -789,7 +794,7 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
       }
       return { frame: model, onFrame }
     },
-    [device, me, known, online, queue, queueSnapshot.problem, callsForMe, unsentHurt, alone, deviceHurt, moveHeld, ui, idle, heartbeat, router, signOut, endTheCrew, crewLeft, shellQueue.pending, shellQueue.refused, shellQueue.lastSentAt, undo, spoken, siteLocales, phoneOn, pathname, chatTab, sessionMemory],
+    [device, me, known, online, queue, queueSnapshot.problem, callsForMe, unsentHurt, alone, aloneNotice, deviceHurt, moveHeld, ui, idle, heartbeat, router, signOut, endTheCrew, crewLeft, shellQueue.pending, shellQueue.refused, shellQueue.lastSentAt, undo, spoken, siteLocales, phoneOn, pathname, chatTab, sessionMemory],
   )
 
   const store: FloorStore = {
@@ -882,6 +887,7 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
       <FloorWordsProvider locale={spoken}>
         <FloorContext.Provider value={store}>
           {load.status === 'ready' ? children : <Starting status={load.status} onRetry={() => void reload()} frame={frame('start.title')} />}
+          <AlarmKeeper />
           <PhoneHeadHost api={api} person={workingPersonOf(me)} on={phoneOn} online={online} locale={spoken} sessionEnded={sessionEnded} warehouse={mayBeAtWarehouse(me)} leader={Boolean(me?.permissions.includes('floor.lead'))} sessionKey={sessionKey} />
           <PinAskHost gate={pinGate} api={api} sessionEnded={sessionEnded} />
           {me?.permissions.includes('production.scan') ? <CorrectHost /> : null}
@@ -947,7 +953,11 @@ function Starting({ status, onRetry, frame }: { status: 'loading' | 'unavailable
       {status === 'loading' ? (
         <FloorState tone="info" icon={<Smartphone />} title={t('start.loading')} busy />
       ) : (
-        <FloorState tone="warning" icon={<CircleAlert />} title={t('start.unavailable.title')} text={t('start.unavailable.body')} alert />
+        <>
+          <FloorState tone="warning" icon={<CircleAlert />} title={t('start.unavailable.title')} text={t('start.unavailable.body')} alert />
+          {/* Nothing goes out from here: a person hurt has the number at least. */}
+          <NumberLine number={numberHere(null)} />
+        </>
       )}
     </FloorFrameView>
   )

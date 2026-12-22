@@ -217,6 +217,7 @@ function Container({ open, onClose, companyId, orderId, atPiece, back, atPage = 
     if (timer.current) clearTimeout(timer.current)
   }, [])
 
+  const printStarted = useRef(false)
   const close = () => {
     flush()
     onClose()
@@ -224,7 +225,8 @@ function Container({ open, onClose, companyId, orderId, atPiece, back, atPage = 
   const act: PlaceScanCodeViewModel['act'] = back === 'print' ? 'goPrint' : back === 'again' || !mayPrint ? null : read?.printed ? 'printAgain' : 'goPrint'
 
   const model: PlaceScanCodeViewModel = {
-    open,
+    // One window at a time: the print stands in its place.
+    open: open && !printing,
     state: readFailed ? 'failed' : read === null || placements === null ? 'reading' : pieces.length === 0 ? 'none' : 'ready',
     readProblem: readFailed,
     pieces: pieces.map((entry) => ({ salesOrderLineId: entry.salesOrderLineId, label: entry.label, kinds: kindsOf(entry), codeNumber: entry.codeNumber })),
@@ -272,7 +274,18 @@ function Container({ open, onClose, companyId, orderId, atPiece, back, atPage = 
         }}
       />
       {again && piece && file ? <PrintAgainWindow open onClose={() => setAgain(false)} companyId={companyId} orderId={orderId} pageOnly={{ salesOrderLineId: piece.salesOrderLineId, page: 1, kind }} /> : null}
-      {printing ? <PrintStartWindow open onClose={() => setPrinting(false)} companyId={companyId} orderId={orderId} /> : null}
+      {printing ? (
+        <PrintStartWindow open
+          onStarted={() => (printStarted.current = true)}
+          onClose={() => {
+            setPrinting(false)
+            // Printed: the code stands on the pages, nothing is left to place. Not printed: back to where the person was.
+            if (printStarted.current) onClose()
+          }}
+          companyId={companyId}
+          orderId={orderId}
+        />
+      ) : null}
     </>
   )
 }

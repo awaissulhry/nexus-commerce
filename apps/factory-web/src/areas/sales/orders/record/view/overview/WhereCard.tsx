@@ -60,7 +60,7 @@ import type { SectionTone } from '../../../../../../lib/record-sections/Kit'
 import { TabLink } from '../../../../../../lib/tab-link/TabLink'
 import { useCellWords } from '../../../../../../lib/order-cells/words'
 import { recordTabs } from '../../../model'
-import { orderNumberOf } from '../../overview/model'
+import { openPointsOf, orderNumberOf } from '../../overview/model'
 import { waitCountsOf } from '../../../../../../lib/order-waits/model' // N14
 import { useFlowWords } from '../../flow-words'
 import { useLineLabels } from '../../../../../../lib/order-lines/line-label' // owr-a-f15b (W10): a line's name
@@ -220,8 +220,8 @@ function FlowWhere({ order, model, actions, waiting, x }: { order: Order; model:
   const departments = model.flow.departments?.map((tile) => ({ ...tile, pictures: basketPicturesOf(model.flow?.baskets ?? null, tile.dept.no) })) ?? null
   const production = recordTabs(model.can).includes('production')
   const tabOf = (tab: 'production' | 'lines') => tabHref(`${model.prefix}/sales/orders/${order.id}`, tab, search)
-  // N14: "Open" is the order page's ONE number — the Changes badge's and the Asks & changes card's (orderNumberOf).
-  const open = waiting.status === 'ready' ? orderNumberOf(model.page?.waits.rows ? waitCountsOf(model.page.waits.rows) : null, waiting.card) : null
+  // Everything that is open on this page, each once: the number of Changes counts only what somebody asked.
+  const open = waiting.status === 'ready' ? openPointsOf(orderNumberOf(model.page?.waits.rows ? waitCountsOf(model.page.waits.rows) : null, waiting.card), waiting.card, model.beforePrint) : null
   // The design goes to the customer from where it is looked at; one that is approved, or of an order that ended, is not asked again.
   const { design } = model.flow
   const send = design.may && !design.held && design.state !== 'APPROVED' && order.status !== 'CANCELLED' && order.status !== 'CLOSED' ? <SendDesignDoor design={design} onSend={actions?.flow?.onSendDesign} /> : null
@@ -238,11 +238,11 @@ function FlowWhere({ order, model, actions, waiting, x }: { order: Order; model:
   // owr-buildc-f5 (row 15; P rec.js:141 nextBox, :102): the next box says the hold (the production read's), the way to our warehouse and
   // the customer's label; at our warehouse the note under it.
   const legs = warehouseFactsOf(model.flow.legs)
-  const next = { onHold: !!readOf(state)?.headline?.held, toWarehouse: legs.toWarehouse, label: legs.here?.label ?? null, printed /* gh-s1-walk2-order (E19) */ }
+  const next = { onHold: !!readOf(state)?.headline?.held, toWarehouse: legs.toWarehouse, label: legs.here?.label ?? null, printed /* gh-s1-walk2-order (E19) */, printStops: model.beforePrint?.stops ?? 0, printReading: model.beforePrint?.checks === 'reading' }
   // owr-buildc-f5f6s (OFFICE-ORDERS row 21; P ui.js:234): "Attach a mockup" under the empty viewer — S2's ONE act (Files › Waiting, owr-s2-f3c:
   // given only with files.upload + orders.manage) on the first line Files › Waiting lists as waiting for its mockup.
   const onAttach = actions?.files?.onAttachMockup
-  const waitsMockup = onAttach ? (waitingLinesOf({ lines: order.lines, life: life.life }).find(noMockupOf) ?? null) : null
+  const waitsMockup = onAttach ? (waitingLinesOf({ lines: order.lines, life: life.life }).find(noMockupOf) ?? (life.life === 'CONFIRMED' ? order.lines.find(noMockupOf) : null) ?? null) : null
   const attach = onAttach && waitsMockup ? (file: File) => onAttach(waitsMockup.id, file) : null
   return (
     <OverviewCard

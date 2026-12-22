@@ -13,8 +13,8 @@ ALTER TABLE "OrderPrint" ADD COLUMN     "takesBackId" UUID;
 -- CreateIndex
 CREATE INDEX "OrderLineStructureKept_tenantId_salesOrderLineId_idx" ON "OrderLineStructureKept"("tenantId", "salesOrderLineId");
 
--- CreateIndex
-CREATE UNIQUE INDEX "OrderLineStructureKept_tenantId_printId_salesOrderLineId_key" ON "OrderLineStructureKept"("tenantId", "printId", "salesOrderLineId");
+-- CreateIndex (by hand: NULLS NOT DISTINCT, which Prisma does not write: a line kept without a print is kept once too)
+CREATE UNIQUE INDEX "OrderLineStructureKept_tenantId_printId_salesOrderLineId_key" ON "OrderLineStructureKept"("tenantId", "printId", "salesOrderLineId") NULLS NOT DISTINCT;
 
 -- CreateIndex
 CREATE UNIQUE INDEX "OrderPrint_tenantId_id_key" ON "OrderPrint"("tenantId", "id");

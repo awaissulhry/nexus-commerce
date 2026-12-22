@@ -11,10 +11,10 @@ import { Textarea } from '../../../../../../lib/i18n/ds-parts'
 import { formatDate } from '../../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../../lib/i18n/provider'
 import { StopAnswer } from '../../../../../../lib/window-shell/view/StopAnswer'
-import { solverHrefOf, solverOfProblem } from '../../before-print/model'
+import { saysNoList, solverHrefOf, solverOfProblem } from '../../before-print/model'
 import { useFlowWords } from '../../flow-words'
 import type { PrintPreview, PrintProblem } from '../api'
-import { askAnswered, goodToKnowOf, notStartingOf, openAsks, startAsksOf, type AskKey, type MaterialRow, type StartAnswers } from '../asks'
+import { askAnswered, asksWords, goodToKnowOf, notStartingOf, openAsks, startAsksOf, type AskKey, type MaterialRow, type StartAnswers } from '../asks'
 import { labelStyleOf, problemGroupsOf, problemPhraseOf } from '../model'
 import './start-asks.css'
 
@@ -49,6 +49,8 @@ export function StartAsks({ model, actions }: { readonly model: StartAsksModel; 
   const good = goodToKnowOf(preview)
   const open = openAsks(asks, answers)
   const named = materials !== null && materials.missing.length > 0
+  // One sentence about the material: "nobody can say" is not said beside a check that says some is not here.
+  const noList = saysNoList(preview.problems, materials)
   /** Each problem in this app's words by its code; the API's (English) words only for a code this app does not know. */
   const said = (problem: PrintProblem): string => {
     // Words the server has in both languages win.
@@ -59,6 +61,13 @@ export function StartAsks({ model, actions }: { readonly model: StartAsksModel; 
   const solver = (problem: PrintProblem): ReactNode => {
     const who = solverOfProblem(problem)
     const href = prefix ? solverHrefOf(problem) : null
+    // The customer's wish: the way to its answer is a button, for it is the thing to do now.
+    if (problem.code === 'CUSTOMER_ASKS')
+      return href ? (
+        <Link className="nds-btn sm" href={`${prefix}${href}`}>
+          {t('start.answerIt')}
+        </Link>
+      ) : null
     return (
       <small className="fw-start-who">
         {f('bp.solves')} {href ? <Link href={`${prefix}${href}`} target="_blank" rel="noopener noreferrer">{f(`bp.solver.${who}`)}</Link> : f(`bp.solver.${who}`)}
@@ -108,20 +117,20 @@ export function StartAsks({ model, actions }: { readonly model: StartAsksModel; 
             done={done}
             title={t(`start.ask.${ask.key}`)}
             words={named && ask.key === 'MATERIAL' ? <Materials rows={materials.missing} /> : <>{rows(ask.problems, ask.key !== 'MATERIAL')}</>}
-            {...(ask.key === 'WORDS' ? {} : { tick: { words: t(ask.key === 'MATERIAL' ? 'start.ask.startAnyway' : 'start.ask.goOn'), checked: answers.ticks[ask.key] === true, onTick: (on: boolean) => actions?.onTick?.(ask.key, on) } })}
+            {...(asksWords(ask.key) ? {} : { tick: { words: t(ask.key === 'MATERIAL' ? 'start.ask.startAnyway' : 'start.ask.goOn'), checked: answers.ticks[ask.key] === true, onTick: (on: boolean) => actions?.onTick?.(ask.key, on) } })}
           />
         )
       })}
-      {asks.some((ask) => ask.key === 'WORDS') ? (
+      {asks.some((ask) => asksWords(ask.key)) ? (
         <Field label={t('start.reasonAnyway')} hint={t('start.reasonHint')} required>
           <Textarea rows={2} limit={OVERRIDE_REASON.max} value={answers.words} onChange={(event) => actions?.onWords?.(event.target.value)} />
         </Field>
       ) : null}
-      {good.length > 0 || materials?.planned === false ? (
+      {good.length > 0 || noList ? (
         <Banner tone="warning" icon={<AlertTriangle size={18} aria-hidden />} title={t(preview.refused ? 'start.alsoOpen' : 'start.goodToKnow')}>
           {rows(good.filter((problem) => !(named && problem.code === 'MATERIAL')))}
           {named && good.some((problem) => problem.code === 'MATERIAL') ? <Materials rows={materials.missing} /> : null}
-          {materials?.planned === false ? <p>{f('bp.noList')}</p> : null}
+          {noList ? <p>{f('bp.noList')}</p> : null}
         </Banner>
       ) : null}
     </>

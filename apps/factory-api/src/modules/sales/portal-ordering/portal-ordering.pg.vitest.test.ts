@@ -481,7 +481,17 @@ describe('delivery addresses (SAL-079) and our check of them (B-W2b-F13b, wave 2
     const sent = await ok(browsers.buyer, 'POST', `/portal/order-requests/${draft.request.id}/send`, { version: added.request.version })
     const view = await officeRequestView(office(), sent.request.id)
     expect(view.request.shipTo).toMatchObject({ id: made.address.id, approvalStatus: 'WAITING' })
-    const accepted = await acceptRequest(office(), sent.request.id, { version: view.request.version, as: 'ORDER' })
+    // Accept shows it in full and names what it showed; a press that names none, or an older version, approves nothing.
+    const [shown] = view.request.newAddresses!
+    expect(shown).toMatchObject({ id: made.address.id, words: expect.stringContaining('Via Esempio 30') })
+    for (const addressesRead of [undefined, [{ id: shown!.id, version: shown!.version + 1 }]]) {
+      const unread = (await acceptRequest(office(), sent.request.id, { version: view.request.version, as: 'ORDER', addressesRead }).then(() => null, (error: unknown) => error)) as { code: string; issues: { path: string; message: string }[] }
+      expect(unread.code).toBe('conflict')
+      expect(unread.issues).toEqual([{ path: `address/${shown!.id}/${shown!.version}`, message: shown!.words }])
+      expect((await one('SELECT "approvalStatus"::text AS approval FROM "PartyAddress" WHERE id = $1', [made.address.id])).approval).toBe('WAITING')
+    }
+    const accepted = await acceptRequest(office(), sent.request.id, { version: view.request.version, as: 'ORDER', addressesRead: [{ id: shown!.id, version: shown!.version }] })
+    expect(accepted.request.newAddresses).toEqual([])
     expect(accepted.request.shipTo).toMatchObject({ id: made.address.id, approvalStatus: 'APPROVED' })
     const address = await one('SELECT "approvalStatus"::text AS approval, "decidedById", "decidedAt" IS NOT NULL AS decided FROM "PartyAddress" WHERE id = $1', [made.address.id])
     expect(address).toEqual({ approval: 'APPROVED', decidedById: officeId, decided: true })

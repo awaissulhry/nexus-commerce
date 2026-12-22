@@ -122,8 +122,8 @@ describe('grants and the seed', () => {
     expect(of('User').access.factory_partner_runtime).toEqual({
       privileges: ['select'],
       scopedBy: ['party'],
-      // askedEmail (the brand wall, 202612161500): never readable in the portal.
-      hiddenColumns: ['askedEmail', 'passwordHash', 'passwordChangedAt', 'mustChangePassword', 'failedAttempts', 'lockedUntil', 'totpSecretEnc', 'totpPendingSecretEnc', 'totpLastStep', 'recoveryCodeHashes', 'createdById'],
+      // askedEmail (the brand wall, 202612161500): never readable in the portal. startPage: an office person's own first page.
+      hiddenColumns: ['askedEmail', 'startPage', 'passwordHash', 'passwordChangedAt', 'mustChangePassword', 'failedAttempts', 'lockedUntil', 'totpSecretEnc', 'totpPendingSecretEnc', 'totpLastStep', 'recoveryCodeHashes', 'createdById'],
     })
     // B-W2b-373: the place a session signed in from (country, city) is hidden from the partner too.
     expect(of('Session').access.factory_partner_runtime).toEqual({ privileges: ['select'], scopedBy: ['party'], hiddenColumns: ['ipHash', 'ipCountry', 'ipCity'] })

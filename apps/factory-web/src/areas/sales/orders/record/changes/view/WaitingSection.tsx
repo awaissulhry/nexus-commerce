@@ -1,5 +1,6 @@
 'use client'
 
+import { questionIn } from '@nexus/factory-domain/approvals-out/own-questions'
 import { useSearchParams } from 'next/navigation'
 import { sectionMarkOf } from '../../marks' // owb-of-lm2: the design's section marks
 import { TEAM_WORDS, type ApplyTeam } from '@nexus/factory-domain/sales/change-requests/apply-plan'
@@ -334,7 +335,7 @@ function WaitingItemRow({ item, order, model, actions, asOf, when, anchors = tru
       ? door.task.kind === CHANGE_YES_KIND // fx8: our approval of an old change, in this tab's words
         ? t('changesTab.row.approvalChange')
         : t('changesTab.row.approval', { kind: locale === 'en' ? door.task.kindLabel.en : door.task.kindLabel.it })
-      : (pWords ? null : approval?.question) ??
+      : (pWords || !approval?.question ? null : questionIn(approval.question, locale)) ??
         rowWordsOf(row, { t, kindWords: (kind) => w.t(`parts.request.kind.${kind}`), locale, customer: (order.party ? customerNameOf(order.party) : ''), askWords: (asked) => askWordsOf(asked, { kind: w.t(`parts.request.kind.${asked.kind}`), say: t, day: w.day }), flow: fw /* owr-s2-f3 */ })
   // The detail lines: who asked and when, their words, what it meant when they asked, what the customer reads of it.
   const detail: { key: string; text: string; quote?: boolean }[] = []

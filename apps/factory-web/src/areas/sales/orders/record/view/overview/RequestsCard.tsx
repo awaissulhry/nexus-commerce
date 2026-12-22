@@ -75,7 +75,7 @@ export function RequestsCard({ order, model, actions, waiting }: { order: Order;
             icon: <ArrowLeftRight aria-hidden />,
             tone: mine > 0 ? ('yellow' as const) : number > 0 ? ('blue' as const) : ('slate' as const),
             count: number,
-            answer: mine > 0 ? <b>{f(waits ? 'lm.asks.waitYou' : 'lm.asks.yours', { count: mine })}</b> : number > 0 ? null : f('lm.asks.nothing'),
+            answer: mine > 0 ? <b>{f(waits ? 'lm.asks.waitYou' : 'lm.asks.yours', { count: mine })}</b> : number > 0 ? null : f(still + card.also.length + (model.beforePrint?.rows.length ?? 0) > 0 ? 'lm.asks.noQuestion' : 'lm.asks.nothing'),
           }
         : {})}
       aside={

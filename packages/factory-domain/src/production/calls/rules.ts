@@ -83,6 +83,8 @@ export const CALL_LIMITS = Object.freeze({
    * may be two people, and each is a call. Short on purpose: one alarm too many costs a question, one too few hides a hurt person.
    */
   samePressMs: 60_000,
+  /** A press that says it is for another person: only its own second tap is the same call. */
+  anotherPressMs: 10_000,
   types: 50,
 })
 

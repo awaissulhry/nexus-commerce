@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { keepTyped, typedFor } from './use-lines'
 import type { StyleDetail } from '../../inquiries/api'
 import {
   colourNowOf,
@@ -89,7 +90,10 @@ describe('its colour never holds the Confirm', () => {
     expect(target({ ...named, colourText: null }, { details })).toEqual({ styleId: 's-1', newColour: { name: 'As asked' } })
     // Without the right neither is sent (it would be a 403): the server says at the line which colour is missing.
     expect(target(named, { details, mayMake: false })).toEqual({ styleId: 's-1' })
-    expect(needsOf(named, linesStartOf([named], false), facts({ details, mayMake: false }))).not.toContain('colour')
+    // So the window asks it before the press; a colour of the product answers it, and who may add one is not held.
+    expect(needsOf(named, linesStartOf([named], false), facts({ details, mayMake: false }))).toContain('colour')
+    expect(needsOf({ ...named, colourText: 'WHITE' }, linesStartOf([{ ...named, colourText: 'WHITE' }], false), facts({ details, mayMake: false }))).not.toContain('colour')
+    expect(needsOf(named, linesStartOf([named], true), facts({ details }))).not.toContain('colour')
     expect(target(named, { details }, { colour: { by: 'ID', id: 'c-blk' } })).toEqual({ styleId: 's-1', colourwayId: 'c-blk' })
   })
   it('the customer’s own design without a colour gets it from the Confirm: nothing is sent for it, by nobody', () => {
@@ -153,5 +157,15 @@ describe('what still holds the Confirm, in the order it is typed', () => {
     expect(needsOf(ready, linesStartOf([ready], true), facts())).toEqual([])
     expect(needsOf(ready, typed(linesStartOf([ready], true), 'r', { unitPrice: 'twelve', pieces: '0' }), facts())).toEqual(['pieces', 'price'])
     expect([priceOf('€ 1,20'), priceOf('18.5'), priceOf('a')]).toEqual(['1.20', '18.5', null])
+  })
+})
+
+describe('what is typed stays while the app is open', () => {
+  it('under its order and version, the last five orders; another one starts empty', () => {
+    const typed = (size: string) => ({ lines: {}, products: { p: { name: size, kind: null, said: { kind: null, words: null } } } })
+    for (let order = 1; order <= 6; order++) keepTyped(`order-${order}:1`, typed(String(order)))
+    expect(typedFor('order-6:1')).toEqual(typed('6'))
+    expect(typedFor('order-6:2')).toBeUndefined()
+    expect(typedFor('order-1:1')).toBeUndefined()
   })
 })

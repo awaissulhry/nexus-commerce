@@ -55,7 +55,7 @@
     "reasonAnyway": "Perché parti comunque?",
     "reasonHint": "Lo storico tiene queste parole con l’avvio.",
     "problem": {
-      "REVISION": "Nessuna revisione del modello rilasciata: rilasciane una in Prodotti › Prodotti › Versioni e modifiche.",
+      "REVISION": "Nessuna versione rilasciata: rilasciala nella pagina del prodotto, in Versioni.",
       "LABEL_TEMPLATE": "L'etichetta del capo manca o non è attiva: impostala in Conformità › Etichette e marcature.",
       "WORK_CENTRES": "Alla sede manca un centro di lavoro attivo per alcune fasi.",
       "BOM": "La distinta non copre ogni taglia e variante: serve una nuova revisione.",
@@ -97,6 +97,7 @@
       "WAY_TWICE": "Riga {line}: il suo percorso va a {department} due volte. Un cesto ci si ferma una volta.",
       "WAY_LAST_STAYS": "Riga {line}: il suo percorso non finisce a {department}. Ogni cesto finisce lì comunque.",
       "WAY_AT_CUTTING": "La riga {lines} ha un suo percorso. Questa sede fa i cesti al taglio: dai loro questo percorso lì.",
+      "CUSTOMER_ASKS": "Il cliente ha chiesto un’altra cosa. Prima rispondi.",
       "PRICE_YES_WAITS": "A una seconda persona è stato chiesto del prezzo e non ha ancora risposto.",
       "PRICE_YES_NO": "Una seconda persona ha detto no al prezzo.",
       "NO_LINES": "Non ha ancora una distinta dei materiali.",
@@ -144,7 +145,9 @@
       "nothing_one": "{piece}: ora non se ne fa niente. Guarda le sue taglie nelle righe.",
       "nothing_other": "{piece}: ora non se ne fa niente. Guarda le sue taglie nelle righe."
     },
+    "answerIt": "Rispondi",
     "ask": {
+      "CUSTOMER": "Il cliente ha chiesto un’altra cosa",
       "open_one": "Una cosa a cui dire sì",
       "open_other": "{count} cose a cui dire sì",
       "none": "È tutto detto. Puoi stampare.",
@@ -174,7 +177,12 @@
       "atCutting": "Stampato. I cartellini dei cesti si stampano al taglio.",
       "undone": "L’inizio è annullato. I fogli stampati non valgono più."
     },
-    "alsoOpen": "Aperto anche questo: dirai di sì quando niente la ferma più"
+    "alsoOpen": "Aperto anche questo: dirai di sì quando niente la ferma più",
+    "teams": {
+      "to": "Il lavoro va a: {names}.",
+      "inCharge": "{name} (responsabile)",
+      "none": "Nessuna squadra ha ancora questo ordine: ogni squadra può prenderlo."
+    }
   },
   "held": {
     "noRight": "Il tuo ruolo non stampa e non avvia il lavoro",

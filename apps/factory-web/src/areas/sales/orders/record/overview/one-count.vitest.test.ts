@@ -55,7 +55,7 @@ describe('N14: the order page\'s ONE number — the Changes badge, the Asks & ch
     expect(orderNumberOf(null, waitingCardOf(rows, null))).toBe(changesBadgeOf(waitingCardOf(rows, null)))
     expect(orderNumberOf(null, null)).toBeNull()
   })
-  it('the badge, the card and "Open" all take it, so the card = the badge = Open', () => {
+  it('the badge and the card take it; "Open points" counts it with everything else that is open on the page', () => {
     const read = (path: string): string => readFileSync(new URL(path, import.meta.url), 'utf8')
     expect(read('../view/OrderRecordView.tsx')).toContain('const changesCount = orderNumberOf(waitRows, waitingCard)')
     const card = read('../view/overview/RequestsCard.tsx')
@@ -64,7 +64,7 @@ describe('N14: the order page\'s ONE number — the Changes badge, the Asks & ch
     expect(card).toContain("t('requests.changesCount', { count: number })")
     expect(card).not.toContain('changesBadgeOf')
     const where = read('../view/overview/WhereCard.tsx')
-    expect(where).toContain("const open = waiting.status === 'ready' ? orderNumberOf(model.page?.waits.rows ? waitCountsOf(model.page.waits.rows) : null, waiting.card) : null")
+    expect(where).toContain('openPointsOf(orderNumberOf(')
     expect(where).not.toContain('changesBadgeOf')
   })
 })

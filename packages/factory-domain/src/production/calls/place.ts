@@ -95,6 +95,12 @@ export function placeShown(place: string | null, locale: ReaderLocale, basket: s
  * not: nobody can know, so both are said (`maybe`: that department, in the reader's language).
  */
 export const stationShown = (station: string, maybe: string | null, locale: ReaderLocale): string => (maybe === null ? station : `${station}${BEHIND}${SHOWN[locale].maybe.replace('{place}', maybe)}`)
+/** The same as a line of its own, under the station: a sentence with the station in it is not the same in every language. */
+export const maybeShown = (maybe: string | null, locale: ReaderLocale): string | null => {
+  if (maybe === null) return null
+  const words = SHOWN[locale].maybe.replace('{place}', maybe)
+  return words.charAt(0).toUpperCase() + words.slice(1)
+}
 
 // ---- how it is told where no page shows it: the bell, the mail, the push ----------------------------------------------------------
 

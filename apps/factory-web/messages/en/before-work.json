@@ -1,7 +1,18 @@
 {
   "title": "Before the work starts",
   "ready": "{done} of {all} are ready",
-  "note": "You can confirm at any time. What is open goes on after it, and the right person has it.",
+  "note": {
+    "now": "You can confirm now.",
+    "after": "What else is open goes on after the Confirm, and the right person has it.",
+    "noLine": "Add a product first. Then you can confirm.",
+    "asks_one": "The Confirm asks this first, for {count} line: {what}.",
+    "asks_other": "The Confirm asks this first, for {count} lines: {what}.",
+    "what": {
+      "PRODUCT": "its product",
+      "COLOUR": "its colour",
+      "PIECES": "how many pieces"
+    }
+  },
   "hold": {
     "title": "{customer} is on hold",
     "sub": "Look at the hold before you confirm.",

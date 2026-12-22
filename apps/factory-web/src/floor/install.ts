@@ -22,7 +22,8 @@ export function floorManifest() {
     scope: '/floor',
     display: 'fullscreen',
     display_override: ['fullscreen', 'standalone'],
-    orientation: 'landscape',
+    // A tablet stands as it was put; a person's own phone is held upright, and only an installed page can ring an iPhone.
+    orientation: 'any',
     background_color: color.bg,
     theme_color: color.primary,
     icons: [

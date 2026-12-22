@@ -16,3 +16,18 @@ export const showsTodayList = (search: { get(name: string): string | null }): bo
  * head's ONE "More ▾": today's list of every request ("All requests", a real link to `?all=1`; its hint says what it holds). Pure.
  */
 export const incomingMoreItems = (allHref: string, t: (key: string) => string): readonly MenuItemDef[] => Object.freeze([{ id: 'all', label: t('incoming.face.all'), description: t('incoming.face.allHint'), href: allHref }])
+
+/** What else waits for an answer beside the sent orders: requests by phone, mail or from somebody new, and the changes customers ask. */
+export const OTHER_KINDS = ['REQUEST', 'CHANGE_REQUEST'] as const
+export type OtherKind = (typeof OTHER_KINDS)[number]
+/** How many of each kind wait; a kind the reader may not list is not there. */
+export type OthersWaiting = Partial<Record<OtherKind, number>>
+
+export const othersOf = (kinds: Readonly<Partial<Record<OtherKind, number | null>>>): OthersWaiting =>
+  Object.fromEntries(OTHER_KINDS.flatMap((kind) => ((kinds[kind] ?? 0) > 0 ? [[kind, kinds[kind]!] as const] : [])))
+
+/** The number of the card: its sent orders and all that waits beside them, so it is the number the menu says (GET /shell/nav-counts `incoming`). */
+export const waitingOf = (orders: number, others: OthersWaiting): number => OTHER_KINDS.reduce((sum, kind) => sum + (others[kind] ?? 0), orders)
+
+/** The list of one of the other kinds: exactly the rows its line counts. */
+export const othersHref = (pageHref: string, kind: OtherKind): string => `${pageHref}?tile=TO_ANSWER&kind=${kind}`

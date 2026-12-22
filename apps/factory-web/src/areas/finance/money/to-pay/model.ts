@@ -12,8 +12,11 @@ export interface Part {
 }
 export const partsOf = (rows: readonly ToPayRow[]): Part[] => TO_PAY_PARTS.map((id) => ({ id, rows: rows.filter((row) => row.part === id) })).filter((part) => part.rows.length > 0)
 
-/** Only what has its yes is paid: the rest is looked at first. */
-export const payable = (row: Pick<ToPayRow, 'state'>): boolean => row.state === 'RIGHT'
+/** Only what has its yes is paid: the rest is looked at first. What stands in an approved list of the week is paid there. */
+export const payable = (row: Pick<ToPayRow, 'state' | 'inList'>): boolean => row.state === 'RIGHT' && row.inList?.approved !== true
+/** What goes to the bank for a row: less its credit notes with a yes, or the whole when the person pays it whole. */
+export const goesOut = (row: Pick<ToPayRow, 'amount' | 'transfer'>, whole = false): number | undefined => (whole ? row.amount : row.transfer)
+export const creditsWaiting = (rows: readonly Pick<ToPayRow, 'creditNotes'>[]): boolean => rows.some((row) => row.creditNotes.some((credit) => !credit.hasYes))
 export const isLate = (row: Pick<ToPayRow, 'dueDate'>, today: string): boolean => row.dueDate !== null && row.dueDate < today
 
 /** The sums of these rows per currency, the biggest first; null: this reader sees no amounts. */
@@ -48,7 +51,7 @@ export const refusedOf = (answer: Pick<PaidAnswer, 'results'> | { readonly resul
     return [{ number: row?.number ?? '—', supplier: row?.supplier.name ?? '—', code: entry.refusals[0]?.code ?? 'OTHER' }]
   })
 /** The codes the page has its own words for. */
-const REFUSED = ['NOT_APPROVED', 'NOT_PAID', 'BANK_LINE', 'SOFT_LOCKED', 'HARD_LOCKED', 'CONFLICT', 'FORBIDDEN', 'NOT_FOUND'] as const
+const REFUSED = ['IN_PAYMENT_LIST', 'CREDIT_NOTE_WAITS', 'NOT_APPROVED', 'NOT_PAID', 'BANK_LINE', 'SOFT_LOCKED', 'HARD_LOCKED', 'CONFLICT', 'FORBIDDEN', 'NOT_FOUND'] as const
 export const refusedKey = (code: string): string => `pay.no.${(REFUSED as readonly string[]).includes(code) ? code : 'OTHER'}`
 
 /** The page's own address keeps the picked invoice; every older address of the list of all invoices opens that list. */

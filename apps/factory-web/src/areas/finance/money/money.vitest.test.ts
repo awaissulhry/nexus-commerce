@@ -10,7 +10,7 @@ import { OPEN_ITEMS, TODAY } from '../_demo/fixtures'
 import { designScreen as cameInScreen } from './came-in/demo/fixtures'
 import { bookOf, cameInHeld, hardLocked, inOrder, placedOf, placesOf, sameMoney, softLocked, takeBackProblem, withoutPlace, type CameInDraft } from './came-in/model'
 import { designScreen as payScreen, ROWS } from './to-pay/demo/fixtures'
-import { actOf, asksOldList, bankWords, nothingThisWeek, partsOf, payable, refusedKey, refusedOf, sumsOf } from './to-pay/model'
+import { actOf, asksOldList, bankWords, creditsWaiting, goesOut, nothingThisWeek, partsOf, payable, refusedKey, refusedOf, sumsOf } from './to-pay/model'
 
 /** Finance › Money: money that came in, a payment taken back, what we must pay. Every name, number and amount is made up. */
 
@@ -64,6 +64,12 @@ describe('"We must pay"', () => {
   it('this week, look at it first, later; only what has its yes is ticked', () => {
     expect(partsOf(ROWS).map((part) => [part.id, part.rows.length])).toEqual([['WEEK', 2], ['LOOK', 3], ['LATER', 1]])
     expect(ROWS.filter(payable).map((row) => row.number)).toEqual(['2231', '88-120', '2240'])
+    // An approved list of the week pays what stands in it: not ticked here a second time.
+    expect(payable({ state: 'RIGHT', inList: { id: 'x', weekStart: '2026-10-26', approved: true } })).toBe(false)
+    // A credit note with its yes comes off what goes to the bank; the person may pay the invoice whole.
+    expect([goesOut(ROWS[0]!), goesOut(ROWS[0]!, true)]).toEqual([36_000, 41_000])
+    expect(creditsWaiting(ROWS)).toBe(false)
+    expect(creditsWaiting([{ creditNotes: [{ id: 'c', number: 'NC-1', hasYes: false }] }])).toBe(true)
     expect(nothingThisWeek({ rows: ROWS })).toBe(false)
     expect(nothingThisWeek({ rows: ROWS.slice(5) })).toBe(true)
   })

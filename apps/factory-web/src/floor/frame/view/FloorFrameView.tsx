@@ -18,6 +18,11 @@ import { FloorOfflineLine, type FloorDeviceWord } from '../../../lib/floor-offli
 import { topCardShows } from '../offline'
 import { headDepartmentOf, phoneHead, usePhoneHead } from '../phone-head'
 import type { PhoneNav, PhonePage } from '../phone-nav'
+import type { OpenedCall } from '../../alarm/api'
+import { isTheBigOne } from '../../alarm/model'
+import type { AloneNotice } from '../../alarm/use-alone'
+import { AloneNoticeCard } from '../../alarm/view/AloneNoticeCard'
+import { OpenedLine } from '../../alarm/view/OpenedLine'
 import type { CallForMe } from '../../calls/api'
 import { waitingOf, type Cards, type CardWord, type SentAnswers } from '../../calls/model'
 import type { TickState } from '../../tasks/shared/view/TaskParts'
@@ -100,10 +105,12 @@ export interface FrameModel {
   idle?: { warning: boolean; secondsLeft: number }
   /** owb-fl-lm1: the phone's floor frame (a PHONE of the basket world): its pages, and whose head it is (the worker's id). */
   phone?: { readonly nav: PhoneNav; readonly person: string } | null
+  /** Nobody is signed in, and the notice of a call was touched on this phone: the call, before the PIN (floor/alarm). */
+  aloneNotice?: { readonly notice: AloneNotice; readonly number: string } | null
   /** Nobody is signed in: the red button of the device alone, and how its call stands (floor/calls). */
   deviceHurt?: { readonly hurt: DeviceHurt; readonly number: string } | null
   /** The open calls the person signed in here hears: first on every page (floor/calls). Left out: they answer none. */
-  calls?: { readonly list: readonly CallForMe[]; readonly sent: SentAnswers; readonly cards: Cards; readonly number: string; readonly unsent: TickState | null } | null
+  calls?: { readonly list: readonly CallForMe[]; readonly sent: SentAnswers; readonly cards: Cards; readonly number: string; readonly unsent: TickState | null; readonly onceMore?: string | null; readonly opened?: OpenedCall | null; readonly closeOpened?: () => void } | null
 }
 
 export type FrameAction =
@@ -164,7 +171,8 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
   const warehouse = phone ? head.warehouse && !head.warehouseAsks : false
   const department = phone && !all && !warehouse ? headDepartmentOf(head, locale) : null
   // owb-fl6: ONE Undo bar at the foot of every floor page (design § 5zg), above the screen's own actions.
-  const calls = frame.operator && frame.calls && frame.calls.list.length > 0 ? frame.calls : null
+  // Somebody calls this person, or their own call for a person hurt has not reached the office: said on every page.
+  const calls = frame.operator && frame.calls && (frame.calls.list.length > 0 || frame.calls.opened || frame.calls.unsent !== null) ? frame.calls : null
   const waiting = calls ? waitingOf(calls.list, calls.sent) : 0
   const undoBar = frame.undo ? (
     <UndoBar model={frame.undo} onUndo={() => send({ type: 'undo' })} onClose={() => send({ type: 'undo-close' })} onCorrect={(scanId) => send({ type: 'undo-correct', scanId })} onAnyway={(override) => send({ type: 'undo-anyway', override })} onAnywayClose={() => send({ type: 'undo-anyway-close' })} />
@@ -238,7 +246,7 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
     </span>
   )
 
-  const hurtCard = frame.deviceHurt ? <DeviceHurtCard hurt={frame.deviceHurt.hurt} number={frame.deviceHurt.number} /> : null
+  const hurtCard = (below: boolean) => (frame.deviceHurt ? <DeviceHurtCard hurt={frame.deviceHurt.hurt} number={frame.deviceHurt.number} locale={locale} online={reachable} below={below} /> : null)
   // Over a PIN pad the red button is the bar's Help: one tap opens the window with the button and the number, the next one calls. How the
   // call stands is said beside it.
   const end =
@@ -334,9 +342,11 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
       }
     >
       <div id="main-content" tabIndex={-1} className="fw-floor-job">
-        {frame.pad ? null : hurtCard}
+        {frame.aloneNotice ? <AloneNoticeCard notice={frame.aloneNotice.notice} number={frame.aloneNotice.number} /> : null}
+        {frame.pad ? null : hurtCard(frame.aloneNotice != null && isTheBigOne(frame.aloneNotice.notice.call))}
+        {calls?.opened && calls.closeOpened ? <OpenedLine call={calls.opened} onClose={calls.closeOpened} /> : null}
         {frame.pad ? null : languages}
-        {calls ? <CallsStrip calls={calls.list} sent={calls.sent} cards={calls.cards} onPress={(callId, word) => send({ type: 'call', callId, word })} onDrawn={(callId) => send({ type: 'call-drawn', callId })} onBasket={(code) => send({ type: 'call-basket', code })} number={calls.number} unsent={calls.unsent} /> : null}
+        {calls ? <CallsStrip calls={calls.list} sent={calls.sent} cards={calls.cards} onPress={(callId, word) => send({ type: 'call', callId, word })} onDrawn={(callId) => send({ type: 'call-drawn', callId })} onBasket={(code) => send({ type: 'call-basket', code })} number={calls.number} onceMore={calls.onceMore ?? null} unsent={calls.unsent} /> : null}
         {frame.pad ? null : crew}
         {frame.moveHeld ? (
           <p role="status" className="fw-floor-notice" data-tone="warning">
@@ -402,9 +412,9 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
       </Modal>
       <Modal open={Boolean(frame.helpOpen)} onClose={() => send({ type: 'help', open: false })} title={t('frame.helpDialog.title')} size="sm" className="fw-floor-dialog">
         <div className="fw-floor-dialog-body">
-          {hurtCard}
+          {hurtCard(false)}
           <p className="fw-floor-dialog-line">{t('frame.helpDialog.body')}</p>
-          <p className="fw-floor-dialog-line fw-floor-muted">{t(hurtCard ? 'frame.helpDialog.else' : 'frame.helpDialog.later')}</p>
+          <p className="fw-floor-dialog-line fw-floor-muted">{t(frame.deviceHurt ? 'frame.helpDialog.else' : 'frame.helpDialog.later')}</p>
           <div className="fw-floor-dialog-actions">
             <FloorButton size="lg" variant="primary" icon={<X />} onClick={() => send({ type: 'help', open: false })}>
               {t('frame.close')}

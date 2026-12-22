@@ -613,7 +613,7 @@ button.fw-px-line {
   box-shadow: inset 0 0 0 1px var(--nds-primary);
 }
 .fw-px-number:focus-visible {
-  outline: 3px solid var(--nds-focus-ring);
+  outline: 3px solid var(--nds-primary);
   outline-offset: 2px;
 }
 .fw-px-sizes .nds-floor-btn {

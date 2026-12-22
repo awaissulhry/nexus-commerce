@@ -1,0 +1,43 @@
+.fw-addpaper {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: var(--nds-space-20);
+}
+.fw-addpaper section {
+  display: grid;
+  gap: var(--nds-space-8);
+  align-content: start;
+}
+.fw-addpaper h3,
+.fw-addpaper p {
+  margin: 0;
+}
+.fw-addpaper ul {
+  display: grid;
+  gap: var(--nds-space-12);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.fw-addpaper-slot {
+  display: grid;
+  gap: var(--nds-space-4);
+}
+.fw-addpaper-what,
+.fw-addpaper-file {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8);
+}
+.fw-addpaper-name {
+  overflow-wrap: anywhere;
+}
+.fw-addpaper-problem {
+  color: var(--nds-danger-text, currentColor);
+}
+@media (max-width: 720px) {
+  .fw-addpaper {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -23,10 +23,10 @@ describe('"Needs you" counts everything only this person can solve', () => {
   })
 
   it('a missing thing opens the place where it is solved', () => {
-    expect(needHref('/w/demo', { kind: 'CERTIFICATE', on: { id: 's-1', name: 'Seed suit' } })).toBe('/w/demo/products/styles/s-1?tab=compliance')
-    expect(needHref('/w/demo', { kind: 'PRODUCT', on: { id: 's-1', name: 'Seed suit' } })).toBe('/w/demo/products/styles/s-1?tab=bom')
-    expect(needHref('/w/demo', { kind: 'MATERIAL', on: { id: 'i-1:c-1', name: 'Seed leather · Red' } })).toBe('/w/demo/warehouse/stock?item=i-1&colour=c-1')
-    expect(needHref('/w/demo', { kind: 'MATERIAL', on: { id: 'i-1', name: 'Seed zip' } })).toBe('/w/demo/warehouse/stock?item=i-1')
+    expect(needHref('/w/demo', { kind: 'CERTIFICATE', on: { id: 's-1', name: 'Seed suit' }, orders: [] })).toBe('/w/demo/products/styles/s-1?tab=compliance')
+    expect(needHref('/w/demo', { kind: 'PRODUCT', on: { id: 's-1', name: 'Seed suit' }, orders: [] })).toBe('/w/demo/products/styles/s-1?tab=bom')
+    expect(needHref('/w/demo', { kind: 'MATERIAL', on: { id: 'i-1:c-1', name: 'Seed leather · Red' }, orders: [] })).toBe('/w/demo/warehouse/stock?item=i-1&colour=c-1')
+    expect(needHref('/w/demo', { kind: 'MATERIAL', on: { id: 'i-1', name: 'Seed zip' }, orders: [] })).toBe('/w/demo/warehouse/stock?item=i-1')
     expect(ordersOf({ orders: [{ id: '1', number: 'SEED-1' }, { id: '2', number: 'SEED-2' }], count: 5 })).toEqual({ named: 'SEED-1, SEED-2', more: 3 })
     expect([plainAmount('12.5000'), plainAmount('3.0000'), plainAmount('40')]).toEqual(['12.5', '3', '40'])
   })
