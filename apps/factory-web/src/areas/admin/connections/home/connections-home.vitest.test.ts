@@ -7,7 +7,7 @@ import { I18nProvider, useT } from '../../../../lib/i18n/provider'
 import { MailNowProvider, type MailNow } from '../../../../lib/mail-now/context'
 import { MailNowLine } from '../../../../lib/mail-now/view/MailNowLine'
 import type { IntegrationAccount } from '../api'
-import type { MailboxState, NotGoneMail, Waited } from './api'
+import { sendPaper, type MailboxState, type NotGoneMail, type Waited, type WaitedPaper } from './api'
 import { checkable, draftProblems, EMPTY_DRAFT, firstNames, linesOf, mailLine, passwordHint, refusalKey, tickedAtFirst, viewOf, waitedCount, whyKey } from './model'
 import { ConnectionsHomeView, type HomeModel } from './view/ConnectionsHomeView'
 import { MailboxWindow, type MailboxWindowModel } from './view/MailboxWindow'
@@ -179,6 +179,17 @@ describe('what waited', () => {
     expect(waitedCount(some)).toBe(3)
     const drawn = draw(createElement(WaitedWindow, { model: { waited: some, ticked: new Set(tickedAtFirst(some)), asksCode: false, code: '', codeProblem: null, refused: null, busy: false, gone: null } }))
     for (const words of ['Send 3', 'p0@example.com: no mail goes there, it is blocked', 'anna@example.com: no mail goes there']) expect(drawn, words).toContain(words)
+  })
+  it('sends each paper by the command of its own area; an invoice has its place as soon as one is listed', async () => {
+    const asked: [string, unknown][] = []
+    const api = (answer: unknown) => ({ post: async (path: string, options: { body: unknown }) => (asked.push([path, options.body]), answer) }) as never
+    const paper = (kind: WaitedPaper['kind']): WaitedPaper => ({ ...waited.papers[0]!, kind, id: 'r1', version: 7 })
+    expect([await sendPaper(api({ outboundId: 'm' }), paper('CONFIRMATION')), await sendPaper(api({ emailId: 'm', to: [] }), paper('INVOICE'))]).toEqual([true, true])
+    expect([await sendPaper(api({ delivery: 'sent' }), paper('QUOTE')), await sendPaper(api({ delivery: 'failed' }), paper('PURCHASE_ORDER')), await sendPaper(api({ delivery: null }), paper('QUOTE'))]).toEqual([true, false, false])
+    expect(asked.map(([path, body]) => [path, body])).toEqual([['/sales/orders/r1/confirmation/send', {}], ['/invoicing/invoices/r1/mail', {}], ['/sales/quotes/r1/send-link', { version: 7 }], ['/purchasing/orders/r1/send-link', { version: 7 }], ['/sales/quotes/r1/send-link', { version: 7 }]])
+    const drawn = (papers: Waited['papers']) => draw(createElement(WaitedWindow, { model: { waited: { ...waited, papers }, ticked: new Set<string>(), asksCode: false, code: '', codeProblem: null, refused: null, busy: false, gone: null } }))
+    expect(drawn(waited.papers)).not.toContain('Invoices')
+    expect(drawn([{ ...paper('INVOICE'), number: 'SEED-FT-0009' }])).toContain('Invoices')
   })
   it('says before the press that a link given by hand stops, and what is not sent from here', () => {
     const drawn = draw(createElement(WaitedWindow, { model: { waited, ticked: new Set(tickedAtFirst(waited)), asksCode: false, code: '', codeProblem: null, refused: null, busy: false, gone: null } }))

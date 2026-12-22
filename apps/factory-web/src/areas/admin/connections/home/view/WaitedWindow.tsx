@@ -37,7 +37,7 @@ export interface WaitedWindowActions {
   readonly onClose?: () => void
 }
 
-const PAPER_KINDS = ['QUOTE', 'CONFIRMATION', 'PURCHASE_ORDER'] as const
+const PAPER_KINDS = ['QUOTE', 'CONFIRMATION', 'INVOICE', 'PURCHASE_ORDER'] as const
 
 export function WaitedWindow({ model, actions }: { readonly model: WaitedWindowModel; readonly actions?: WaitedWindowActions }) {
   const t = useT(NS)

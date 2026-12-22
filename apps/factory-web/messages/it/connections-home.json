@@ -371,6 +371,7 @@
     "paperKind": {
       "CONFIRMATION": "Conferme d’ordine",
       "QUOTE": "Preventivi",
+      "INVOICE": "Fatture",
       "PURCHASE_ORDER": "Ordini ai fornitori"
     },
     "papersLine": "Spunta solo quello che non hai dato a mano.",
