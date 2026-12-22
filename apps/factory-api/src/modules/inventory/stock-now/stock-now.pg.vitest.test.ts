@@ -516,6 +516,25 @@ describe('one order with two work orders', { timeout: 120_000 }, () => {
     await ok('warehouse', 'POST', '/inventory/adjustments', { siteId: A.siteA1, itemId: tape, lotId: older, locationId: RACK, direction: 'IN', quantity: '19', note: 'Made-up lot.' })
     expect((await ok('warehouse', 'POST', '/inventory/now/give', { siteId: A.siteA1, itemId: tape, orderId: order, quantity: '42' })).given).toBe('42.0000')
     expect([await left(older), await left(newer)]).toEqual([0, 87])
+    // The same lot also lies at a workshop and in a van whose codes come first: a hand here takes it only from our shelf.
+    const [shop, van] = [newId(), newId()]
+    await admin(`INSERT INTO "Location" (id, "tenantId", "companyId", "siteId", code, name, kind, "partyId") VALUES ($1, $3, $4, $5, 'A0-SHOP', 'Made-up workshop', 'SUBCONTRACTOR', $6), ($2, $3, $4, $5, 'A0-VAN', 'Made-up van', 'TRANSIT', NULL)`, [shop, van, A.tenant, A.companyA, A.siteA1, A.supplier])
+    await ok('warehouse', 'POST', '/inventory/transfers', { siteId: A.siteA1, itemId: tape, lotId: newer, fromLocationId: RACK, toLocationId: shop, quantity: '30' })
+    await client.query('BEGIN')
+    await client.query(`SET LOCAL session_replication_role = replica`)
+    await client.query(`INSERT INTO "StockMove" SELECT (jsonb_populate_record(NULL::"StockMove", to_jsonb(m) || jsonb_build_object('id', $1::text, 'toLocationId', $2::text, 'quantity', '9', 'baseQuantity', '9', 'idempotencyKey', $1::text))).* FROM "StockMove" m WHERE m."lotId" = $3 AND m."toLocationId" = $4 LIMIT 1`, [newId(), van, newer, shop])
+    await client.query('COMMIT')
+    const at = async (place: string) => Number((await admin<{ q: string }>(`SELECT coalesce(sum(CASE WHEN "toLocationId" = $2 THEN "baseQuantity" ELSE 0 END) - sum(CASE WHEN "fromLocationId" = $2 THEN "baseQuantity" ELSE 0 END), 0)::text AS q FROM "StockMove" WHERE "lotId" = $1`, [newer, place]))[0]!.q)
+    const [rackNow, shopNow, vanNow] = [await at(RACK), await at(shop), await at(van)]
+    const give = await ok('warehouse', 'POST', '/inventory/now/give', { siteId: A.siteA1, itemId: tape, workOrderId: second, quantity: '5', overReason: 'Made-up.' })
+    expect([await at(RACK), await at(shop), await at(van)]).toEqual([rackNow - 5, shopNow, vanNow])
+    await back(give.actId)
+    // The old pick too; and it does not count what is outside as there.
+    const pick = `/inventory/picking/work-orders/${second}/issue`
+    await ok('warehouse', 'POST', pick, { lotId: newer, quantity: '5', overIssueReason: 'Made-up.' })
+    expect([await at(RACK), await at(shop), await at(van)]).toEqual([rackNow - 5, shopNow, vanNow])
+    expect((await refused('warehouse', 'POST', pick, { lotId: newer, quantity: String(rackNow), overIssueReason: 'Made-up.' }, 409)).paths).toContain('refusal/MORE_THAN_ON_HAND')
+    await ok('warehouse', 'POST', '/inventory/adjustments', { siteId: A.siteA1, itemId: tape, lotId: newer, locationId: RACK, direction: 'IN', quantity: '44', note: 'Made-up lot.' })
     // Work that a second order shares is not this order's own: it is given to by its number, as the panel shows it.
     const needs = async () => (await item(tape, null)).needs as Json[]
     expect((await needs()).map((row) => [row.orderId, row.workOrders.length])).toEqual([[order, 2]])
@@ -688,7 +707,15 @@ describe('the second person of a big count', { timeout: 120_000 }, () => {
     expect(act.back).toEqual({ way: 'PRESS', second: true })
     // Somebody used some of it since: only the difference goes back.
     await ok('warehouse', 'POST', '/inventory/now/move', { siteId: A.siteA1, itemId: ZIP, fromLocationId: RACK, toLocationId: A.bin, quantity: '40' })
+    // The old way back of a single move is closed for it: before the way back is asked, while it waits, and after the yes.
+    const [move] = await admin<{ id: string }>(`SELECT "moveId" AS id FROM "StockCountLine" WHERE "countId" = $1 AND "moveId" IS NOT NULL`, [big.count.id])
+    const oldWay = async () => (await refused('second', 'POST', `/inventory/moves/${move!.id}/reverse`, { note: 'Made-up.' }, 409)).paths
+    expect(await oldWay()).toContain('refusal/COUNT_NEEDS_TWO')
+    const onMovements = (await ok('warehouse', 'GET', `/inventory/ledger?siteId=${A.siteA1}&itemId=${ZIP}&reasons=COUNT&limit=100`)).moves as Json[]
+    expect(onMovements.find((row) => row.id === move!.id)).toMatchObject({ needsTwo: true, reversedById: null })
+    expect(onMovements.some((row) => !row.needsTwo)).toBe(true)
     const asked = await back(act.id, 'warehouse', { note: 'We counted the wrong shelf (made-up).' })
+    expect(await oldWay()).toContain('refusal/COUNT_NEEDS_TWO')
     expect(asked).toMatchObject({ moves: 0, count: { id: big.count.id }, waits: { id: expect.any(String), number: expect.stringMatching(/\d/) } })
     expect(await zipsAt(RACK)).toBe(60)
     expect((await actNow()).back).toEqual({ way: 'NONE', why: 'WAITS' })
@@ -697,6 +724,9 @@ describe('the second person of a big count', { timeout: 120_000 }, () => {
     await yes(asked.waits.id)
     expect(await zipsAt(RACK)).toBe(start - 40)
     expect((await actNow()).back).toEqual({ way: 'NONE', why: 'TAKEN_BACK' })
+    // The shelf's number moved once.
+    expect(await oldWay()).toContain('refusal/COUNT_NEEDS_TWO')
+    expect(await zipsAt(RACK)).toBe(start - 40)
   })
 })
 

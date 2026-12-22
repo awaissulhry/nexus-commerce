@@ -643,7 +643,8 @@ function LineDialog({ bom, model, actions, lineId, start }: { bom: BomView; mode
                       key={query.trim()}
                       start={query}
                       may={model.can.materialsManage === true}
-                      fullForm={`${model.prefix}/products/materials?new=1`}
+                      facts={model.leatherFacts ?? null}
+                      onLeather={actions.onLeatherFacts}
                       onMake={async (thing) => {
                         const made = await actions.onNewMaterial!(thing)
                         if ('problem' in made) return made.problem

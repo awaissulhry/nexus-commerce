@@ -729,7 +729,7 @@ export async function cancelCount(caller: CommandCaller, countId: string, body: 
   await countsCommand(caller, { name: 'inventory.counts.cancel', idempotencyKey, input: { countId, ...body } }, async (tools) => {
     const row = await lockCount(tools.tx, countId, body.version)
     if (!['DRAFT', 'COUNTING', 'SUBMITTED', 'APPROVED'].includes(row.status)) {
-      throw refuse(`Count ${row.number} is ${row.status}.`, 'NOT_CANCELLABLE', row.status === 'CANCELLED' ? 'It is cancelled already.' : 'Its differences are posted; reverse a move in Movements instead.')
+      throw refuse(`Count ${row.number} is ${row.status}.`, 'NOT_CANCELLABLE', row.status === 'CANCELLED' ? 'It is cancelled already.' : 'Its differences are posted; take the whole count back under Stock › History instead.')
     }
     const written = await updateCount(tools, row, { status: 'CANCELLED', cancelledAt: tools.now, cancelReason: body.reason }, { reason: body.reason })
     if (row.status === 'COUNTING') await releaseForCount(tools, written)

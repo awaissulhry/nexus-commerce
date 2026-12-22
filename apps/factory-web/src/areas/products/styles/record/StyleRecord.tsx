@@ -81,7 +81,8 @@ import {
   type StyleView,
 } from '../api'
 import { setLeadTime, setStandardCost } from '../../materials/api' // owr-s4-6 (C6)
-import { makeThing } from '../../materials/quick/make'
+import type { LeatherFacts } from '@nexus/factory-domain/product/materials/contracts'
+import { makeThing, readLeatherFacts } from '../../materials/quick/make'
 import { useDuplicate } from '../duplicate/use-duplicate'
 import { EVERY_COMPANY, useSheetImport } from '../import/sheet-import'
 import { AgainButton } from '../made/AgainButton'
@@ -187,6 +188,7 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
   const [costCell, setCostCell] = useState<{ colourwayId: string; size: string } | null>(null)
   const [materials, setMaterials] = useState<Record<string, MaterialView | null>>({})
   const [materialSearch, setMaterialSearch] = useState<StyleRecordViewModel['materialSearch']>({ query: '', results: null, problem: null })
+  const [leatherFacts, setLeatherFacts] = useState<LeatherFacts | null>(null)
   /** The latest version of the revision in view (a revision's BOM and routing are one versioned record). */
   const revisionVersionRef = useRef<{ id: string; version: number } | null>(null)
   const [libraries, setLibraries] = useState<StyleRecordViewModel['libraries']>({ scales: null, colours: null, brands: null, labels: null, workshops: null })
@@ -820,6 +822,7 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
     libraries,
     materials,
     materialSearch,
+    leatherFacts,
     leathers,
     bomView,
     costCell,
@@ -1088,6 +1091,8 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
           onBomView: setBomView,
           onMaterialQuery,
           onLoadMaterial: loadMaterial,
+          // Without an answer the picks are the usual words: the material is made all the same.
+          onLeatherFacts: () => (leatherFacts ? undefined : void readLeatherFacts(api, companyId).then(setLeatherFacts, () => undefined)),
           onNewMaterial: (thing) => makeThing(api, thing, companyId).then((made) => ({ id: made.id }), (error: unknown) => ({ problem: `bom.new.problem.${isApiError(error) && ['forbidden', 'unavailable'].includes(error.kind) ? error.kind : 'other'}` })),
           onAddLine: (input) => bomWrite((target) => addBomLine(api, styleId, target, input), { key: 'notice.lineAdded', tone: 'success' }),
           onEditLine: (lineId, input) => bomWrite((target) => updateBomLine(api, styleId, target, lineId, input), { key: 'notice.saved', tone: 'success' }),
