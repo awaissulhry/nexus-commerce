@@ -11,6 +11,7 @@ const ARTICLES = 50
 export default definePartnerView({
   recordType: 'PurchaseOrder',
   group: 'pos',
+  rights: ['portal.purchaseOrders.view'],
   kinds: ['SUPPLIER'],
   async read(client, ids) {
     const rows = await client.purchaseOrder.findMany({

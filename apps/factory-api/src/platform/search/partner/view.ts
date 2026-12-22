@@ -1,7 +1,7 @@
 import type { FactoryClient } from '@nexus/factory-db'
 import type { PartnerKind } from '@nexus/factory-domain/auth/partners/kinds'
 import type { Grain } from '@nexus/factory-domain/auth/grains/grains'
-import type { Actor } from '@nexus/factory-domain/core/permissions'
+import type { Actor, Permission } from '@nexus/factory-domain/core/permissions'
 import type { PartnerSearchGroup } from '@nexus/factory-domain/search/partner/contracts'
 
 /**
@@ -63,6 +63,11 @@ export interface PartnerView {
   readonly group: PartnerSearchGroup | null
   readonly kinds: readonly PartnerKind[]
   readonly grain?: Grain
+  /**
+   * The rights that open the record's own page: the search finds it only for a person who holds one of them (a designer finds no invoice
+   * and no return, finance no sample). Every searched view names them.
+   */
+  readonly rights?: readonly Permission[]
   /** B-TH-069: `reader` is the portal person (./view PartnerReader); a view that needs only the party wall ignores it. */
   read(client: FactoryClient, ids: readonly string[], reader?: PartnerReader): Promise<PartnerRecord[]>
   lookup?(client: FactoryClient, typed: string, take: number): Promise<string[]>
@@ -77,6 +82,7 @@ const RECORD_TYPE = /^[A-Z][A-Za-z0-9]{0,63}$/
 /** Declares a partner view; a bad record type or no partner kind throws at once. */
 export function definePartnerView(view: PartnerView): PartnerView {
   if (!RECORD_TYPE.test(view.recordType)) throw new PartnerViewConfigError(`Partner view ${JSON.stringify(view.recordType)}: the record type is the API's model name`)
+  if (view.group !== null && !view.rights?.length) throw new PartnerViewConfigError(`Partner view ${view.recordType}: a searched record names the right that opens its page`)
   if (view.kinds.length === 0) throw new PartnerViewConfigError(`Partner view ${view.recordType}: names the partner kinds that see it`)
   return Object.freeze({ ...view, kinds: Object.freeze([...view.kinds]) })
 }
