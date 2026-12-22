@@ -5,7 +5,7 @@ import { ApiError } from '../../../lib/api/errors'
 import { CATALOGUE, messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
 import { FACTS, facts, NEW_FACTS, ORDERS, PACKAGE } from './fixtures'
-import { anotherBox, bodyOf, contentsOf, createsOf, draftOf, eachBody, packHeld, packProblem, PACK_NS, papersSaid, printsItself, putIn, waitsSaid, waysFor, weightOf, weightText, withoutBox, type PackDraft } from './model'
+import { anotherBox, bodyOf, contentsOf, createsOf, draftOf, eachBody, leavesWith, packHeld, packProblem, PACK_NS, papersSaid, printsItself, putIn, waitsSaid, waysFor, weightOf, weightText, withoutBox, type PackDraft } from './model'
 
 // The window's frame opens over the page in a browser only: here its parts stand in a row.
 vi.mock('../../../lib/window-shell/view/WindowShell', () => ({
@@ -74,6 +74,13 @@ describe('what holds the press', () => {
     expect(bodyOf(FACTS, { ...weighed(), unpaid: true }).overrides).toEqual(['PAYMENT_DUE_AT_SHIP'])
     expect(bodyOf(FACTS, { ...weighed(), leaves: true }).leaves).toBeUndefined()
     expect(bodyOf(FACTS, { ...weighed(), kind: 'THEY_COLLECT', leaves: true })).toMatchObject({ leaves: true, transport: { kind: 'THEY_COLLECT' } })
+    // Ticked for one way, then another way took the tick off the page: it is not sent, and the button does not say it.
+    const stopped = { ...FACTS, papers: { papers: [{ paper: 'DECLARATION', stops: true }], stops: 1 } } as unknown as typeof FACTS
+    expect(leavesWith(stopped, { ...weighed(), kind: 'OUR_DRIVER', leaves: true })).toBe(false)
+    expect(bodyOf(stopped, { ...weighed(), kind: 'OUR_DRIVER', leaves: true }).leaves).toBeUndefined()
+    // The delivery note that is missing is made by this very press: it holds nothing.
+    const note = { ...FACTS, papers: { papers: [{ paper: 'NOTE', stops: true }], stops: 1 } } as unknown as typeof FACTS
+    expect(bodyOf(note, { ...weighed(), kind: 'OUR_DRIVER', leaves: true }).leaves).toBe(true)
     // Who may not say who brings it sends nothing of it.
     expect(bodyOf(facts({ may: { transport: false, leave: false, note: false } }), weighed()).transport).toBeUndefined()
   })

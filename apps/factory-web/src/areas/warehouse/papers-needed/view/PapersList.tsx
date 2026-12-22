@@ -41,6 +41,15 @@ export function PapersList({ papers, rows, prefix, shipmentId, busy, onAsk }: { 
           </span>
         </div>
       ) : null}
+      {customs.to === null ? (
+        <div className="fw-pnd-row is-customs">
+          <Globe2 size={16} aria-hidden />
+          <span className="fw-pnd-main">
+            <strong>{t('customs.noCountry')}</strong>
+            <small>{t('customs.noCountryText')}</small>
+          </span>
+        </div>
+      ) : null}
       {customs.destination === 'EXPORT' ? (
         <div className="fw-pnd-row is-customs">
           <Globe2 size={16} aria-hidden />

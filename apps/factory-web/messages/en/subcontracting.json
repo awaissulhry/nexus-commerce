@@ -163,7 +163,7 @@
     "failed": "Couldn't load subcontract orders",
     "empty": {
       "title": "No subcontract orders",
-      "body": "Send a work order’s outside operations (sewing, embroidery, armour pockets, finishing) to a workshop: the order holds the kit, the DDT and what comes back."
+      "body": "Send a work order’s outside operations (sewing, embroidery, armour pockets, finishing) to a workshop: the order holds the kit, the delivery note and what comes back."
     },
     "noMatch": {
       "title": "No order matches",
@@ -229,7 +229,7 @@
     "workshopLines": "{workshop}: {lines}",
     "noValue": "not valued",
     "empty": "None of our material is at a workshop",
-    "emptyBody": "Material goes to a workshop with a subcontract order’s kit, on its DDT for work on our behalf.",
+    "emptyBody": "Material goes to a workshop with a subcontract order’s kit, on its delivery note for work on our behalf.",
     "noMatch": "No stock line matches the search.",
     "failed": "Couldn't load stock at subcontractors",
     "truncated": "Only the first lines are shown: filter by workshop to see the rest.",

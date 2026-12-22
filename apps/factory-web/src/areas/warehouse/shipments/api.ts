@@ -965,6 +965,7 @@ export const evidenceSchema = z.object({
   completedById: z.string().nullable(),
   note: z.string().nullable(),
   neededBySale: z.boolean(),
+  toCountry: z.string().nullable().optional(),
   papers: z.array(evidencePaperSchema),
 })
 export type Evidence = z.infer<typeof evidenceSchema>
