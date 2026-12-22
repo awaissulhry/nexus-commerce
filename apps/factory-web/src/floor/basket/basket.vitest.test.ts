@@ -35,7 +35,7 @@ import { STEPS_READY } from './steps'
 
 // fl8's help parts read the floor app (its queue, its person): a render of the page alone draws their places empty (the page's own
 // rule — no tile row while HELP_READY is false — is what is held here; fl8 holds its parts in its own tests).
-vi.mock('./help', () => ({ HELP_READY: false, ProblemTile: () => null, AskTile: () => null, PhotoTile: () => null, NotesTile: () => null, AskWindow: () => null, ProblemCard: () => null, AskCard: () => null }))
+vi.mock('./help', () => ({ HELP_READY: false, ProblemTile: () => null, AskTile: () => null, PhotoTile: () => null, PhotoWindow: () => null, NotesTile: () => null, AskWindow: () => null, ProblemCard: () => null, AskCard: () => null }))
 
 const view = (read = basketRead()): BasketView => viewOf(read)!
 const input = (read = basketRead(), extra: Partial<DockInput> = {}): DockInput => {

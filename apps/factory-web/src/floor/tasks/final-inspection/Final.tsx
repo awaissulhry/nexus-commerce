@@ -37,6 +37,7 @@ import {
 import {
   benchAssignee,
   checklistComplete,
+  groupsAsked,
   failItem,
   FAIL_REASONS,
   groupState,
@@ -343,6 +344,7 @@ export function FloorFinal() {
   // ---- writes -----------------------------------------------------------------------------------------------------------
 
   const inspection = loaded?.read?.inspection ?? null
+  const groups = groupsAsked(inspection?.checklist ?? [], loaded?.read?.packagingAsked)
 
   const record = async (checklist: Answer[], defects?: { reason: (typeof FAIL_REASONS)[number]; add: boolean }) => {
     if (!inspection || !loaded) return null
@@ -732,7 +734,7 @@ export function FloorFinal() {
         setAsOf(order.asOf)
         setSheetAsOf(kept.asOf)
         if (kept.value.sheet) return toBench(kept.value.sheet)
-        return setStage({ kind: 'checklist', group: nextGroup(read.inspection.checklist), failing: null })
+        return setStage({ kind: 'checklist', group: nextGroup(read.inspection.checklist, groupsAsked(read.inspection.checklist, read.packagingAsked)), failing: null })
       }
       feedback('warning')
       return setProblem({ problem: { kind: 'offline' }, code })
@@ -785,7 +787,7 @@ export function FloorFinal() {
     setScanned(null)
     feedback('success')
     if (model.sheet) return toBench(model.sheet)
-    setStage({ kind: 'checklist', group: nextGroup(read.inspection.checklist), failing: null })
+    setStage({ kind: 'checklist', group: nextGroup(read.inspection.checklist, groupsAsked(read.inspection.checklist, read.packagingAsked)), failing: null })
   }
 
   /** A choice of a code that leads to several open inspections. */
@@ -939,7 +941,7 @@ export function FloorFinal() {
         if (stage.failing) return setStage({ ...stage, failing: null })
         return setStage({ kind: 'gate' })
       case 'sign':
-        return setStage({ kind: 'checklist', group: inspection ? nextGroup(inspection.checklist) : 'LABELS', failing: null })
+        return setStage({ kind: 'checklist', group: inspection ? nextGroup(inspection.checklist, groups) : 'LABELS', failing: null })
       case 'release':
         return stage.signing ? setStage({ ...stage, signing: false }) : setStage({ kind: 'gate' })
       case 'labels':
@@ -989,7 +991,7 @@ export function FloorFinal() {
         if (order.main === 'continue' && loaded.sheet) return toBench(loaded.sheet)
         // On a plan without its sheet (not read, none kept): W1's checklist would be refused (PLAN_CHECKS); say why instead.
         if (order.main === 'continue' && inspection?.planVersion) return setProblem({ problem: { kind: online ? 'unavailable' : 'offline' }, code: inspection.inspectionNumber ?? loaded.row.number })
-        if (order.main === 'continue' && inspection) return setStage({ kind: 'checklist', group: nextGroup(inspection.checklist), failing: null })
+        if (order.main === 'continue' && inspection) return setStage({ kind: 'checklist', group: nextGroup(inspection.checklist, groups), failing: null })
         // owr-ov-d1 (BLOCKS D5): another inspector's open inspection is a warning on the gate; Start opens a second one.
         const starts = order.main === 'start' || order.main === 'othersOpen'
         if (starts && (await startOnPlan(loaded))) return
@@ -1028,7 +1030,7 @@ export function FloorFinal() {
       case 'pass-group': {
         if (stage.kind !== 'checklist' || !inspection) return
         const saved = await record(passGroup(inspection.checklist, stage.group))
-        if (saved) setStage({ ...stage, group: groupState(saved.checklist, stage.group) === 'passed' || groupState(saved.checklist, stage.group) === 'failed' ? nextGroup(saved.checklist) : stage.group })
+        if (saved) setStage({ ...stage, group: groupState(saved.checklist, stage.group) === 'passed' || groupState(saved.checklist, stage.group) === 'failed' ? nextGroup(saved.checklist, groups) : stage.group })
         return
       }
       case 'pass-item': {
@@ -1049,7 +1051,7 @@ export function FloorFinal() {
         return
       }
       case 'sign': {
-        if (!inspection || !checklistComplete(inspection.checklist)) return
+        if (!inspection || !checklistComplete(inspection.checklist, groups)) return
         const signing: Extract<Stage, { kind: 'sign' }> = { kind: 'sign', result: inspection.computed.result, statement: inspection.notMakerStatement, key: freshKey() }
         setStage(signing)
         if (fresh() && !loaded?.read?.statementNeeded) await runDecide(signing)
@@ -1133,7 +1135,7 @@ export function FloorFinal() {
         return stage.field ? null : { type: 'open-inspection' }
       case 'checklist':
         if (stage.failing || hold || !inspection) return null
-        return checklistComplete(inspection.checklist) ? { type: 'sign' } : { type: 'pass-group' }
+        return checklistComplete(inspection.checklist, groups) ? { type: 'sign' } : { type: 'pass-group' }
       case 'release':
         return stage.signing ? null : { type: 'release-confirm' }
       case 'done':
@@ -1261,6 +1263,7 @@ export function inspectionModel(read: InspectionRead): InspectionModel {
     defects: inspection.defects.map((line) => ({ code: line.code, quantity: line.quantity })),
     result: inspection.computed.result,
     statementNeeded: read.statementNeeded,
+    groups: groupsAsked(inspection.checklist, read.packagingAsked),
   }
 }
 

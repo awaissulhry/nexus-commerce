@@ -296,7 +296,7 @@ export const openInspectionContract = defineContract({
 
 export const getInspectionContract = defineContract({
   params: inspectionParams,
-  response: { 200: output({ inspection: inspectionOut, workOrder: output({ id: id(), number: z.string(), status: z.string(), batchNumber: z.string().nullable() }), maker: makerOut, statementNeeded: z.boolean(), yours: z.boolean() }) },
+  response: { 200: output({ inspection: inspectionOut, workOrder: output({ id: id(), number: z.string(), status: z.string(), batchNumber: z.string().nullable() }), maker: makerOut, statementNeeded: z.boolean(), yours: z.boolean(), packagingAsked: z.boolean() }) },
 })
 
 export const updateInspectionContract = defineContract({

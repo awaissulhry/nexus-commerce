@@ -115,6 +115,8 @@ export const inspectionReadSchema = z.object({
   maker: z.object({ made: z.boolean(), words: z.string() }),
   statementNeeded: z.boolean(),
   yours: z.boolean(),
+  /** The packaging's three points are asked in this check (else they are ticked where it is packed). */
+  packagingAsked: z.boolean().optional(),
 })
 export type InspectionRead = z.infer<typeof inspectionReadSchema>
 

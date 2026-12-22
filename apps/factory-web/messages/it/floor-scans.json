@@ -115,6 +115,10 @@
       "message": "Questo passo non fa più parte dell'operazione.",
       "fix": "Scansiona di nuovo il fascio."
     },
+    "CHECKLIST_POINTS": {
+      "message": "Questo controllo ha dei punti da guardare prima.",
+      "fix": "Apri il cesto sul telefono, guarda i punti di questa parola, poi spunta."
+    },
     "ALREADY_REPORTED": {
       "message": "Questo fascio è già segnalato qui.",
       "fix": "Portalo alla sua prossima operazione."

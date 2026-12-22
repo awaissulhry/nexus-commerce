@@ -31,7 +31,7 @@ import {
   type InspectionResult,
   type SamplingPlan,
 } from '@nexus/factory-domain/quality/final/rules'
-import { lotAsksPackaging, passStepOf } from '@nexus/factory-domain/quality/final/tiles'
+import { answersPackaging, lotAsksPackaging, passStepOf } from '@nexus/factory-domain/quality/final/tiles'
 import { RELEASE_STATUSES } from '@nexus/factory-domain/quality/release/rules'
 // B-W2b-97: the final inspection by plan (QHS-014, QHS-023, QHS-049, QHS-052, QHS-053, QHS-054).
 import { recordedClassProblem } from '@nexus/factory-domain/quality/defects/severity'
@@ -846,6 +846,8 @@ export async function getInspection(caller: CommandCaller, inspectionId: string)
       statementNeeded: makers.unnamed,
       /** The viewer is its inspector: they record and sign it. */
       yours: isOwn(context, inspection),
+      /** Hang tag, user information and packaging are asked in this check (else they are ticked where it is packed); a signed one says what it holds. */
+      packagingAsked: inspection.planVersionId !== null || (inspection.status === 'OPEN' ? await asksPackaging(db, inspection, header) : answersPackaging(checklistAnswers(inspection.checklist))),
     }
   })
 }

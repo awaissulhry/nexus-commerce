@@ -173,16 +173,20 @@ export interface ChecklistRow {
   readonly answered: boolean
 }
 
-/** The checklist of an inspection in the plan's order: every item, answered or not. */
-export function checklistRows(inspection: Pick<Inspection, 'checklist'>): ChecklistRow[] {
-  return CHECKLIST_ITEMS.map((item) => {
+/**
+ * The checklist of an inspection in the plan's order: every item, answered or not. The packaging's points stand there only when this check
+ * asks them, or holds an answer to one: else they are ticked where the garment is packed, and nobody answers them here.
+ */
+export function checklistRows(inspection: Pick<Inspection, 'checklist'>, packagingAsked = true): ChecklistRow[] {
+  const packaging = packagingAsked || inspection.checklist.some((entry) => CHECKLIST_ITEMS.some((item) => item.code === entry.code && item.group === 'PACKAGING'))
+  return CHECKLIST_ITEMS.filter((item) => packaging || item.group !== 'PACKAGING').map((item) => {
     const answer = inspection.checklist.find((entry) => entry.code === item.code)
     return { code: item.code, group: item.group, ok: answer?.ok ?? null, note: answer?.note ?? null, answered: answer !== undefined }
   })
 }
 
 export const checklistGroups = (rows: readonly ChecklistRow[]): { group: ChecklistGroup; rows: ChecklistRow[] }[] =>
-  CHECKLIST_GROUPS.map((group) => ({ group, rows: rows.filter((row) => row.group === group) }))
+  CHECKLIST_GROUPS.map((group) => ({ group, rows: rows.filter((row) => row.group === group) })).filter((entry) => entry.rows.length > 0)
 
 /** "11 of 12 checked · 1 failed". */
 export function checklistCounts(rows: readonly ChecklistRow[]): { answered: number; total: number; failed: number } {
@@ -230,7 +234,7 @@ export interface RecordAbilities {
 }
 
 /** What the viewer may do on the record, each with its reason when held (never a silent grey button). */
-export function recordAbilities(read: Pick<InspectionRead, 'inspection' | 'maker' | 'yours'>, can: Pick<QualityCan, 'inspectionsRecord'>): RecordAbilities {
+export function recordAbilities(read: Pick<InspectionRead, 'inspection' | 'maker' | 'yours' | 'packagingAsked'>, can: Pick<QualityCan, 'inspectionsRecord'>): RecordAbilities {
   const inspection = read.inspection
   const base = !can.inspectionsRecord
     ? 'held.noRecord'
@@ -243,7 +247,7 @@ export function recordAbilities(read: Pick<InspectionRead, 'inspection' | 'maker
           ? 'held.assignedOther'
           : 'held.notYours'
         : null
-  const counts = checklistCounts(checklistRows(inspection))
+  const counts = checklistCounts(checklistRows(inspection, read.packagingAsked))
   const signHeld = base ?? (read.maker.made ? 'held.maker' : counts.answered < counts.total ? 'held.unanswered' : null)
   return { recordHeld: base, signHeld, cancelHeld: base }
 }

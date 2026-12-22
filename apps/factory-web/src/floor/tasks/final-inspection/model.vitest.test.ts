@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { CHECKLIST_CODES, checklistProblems, planProblems } from '@nexus/factory-domain/quality/final/rules'
 import { designScreen } from './fixtures'
 import { CATALOGUE } from '../../../lib/i18n/messages'
-import { assigneeKey, benchAssignee, checklistComplete, FAIL_REASONS, failItem, groupsDone, groupState, labelsToPrint, mainAction, nextGroup, noteOf, passGroup, passItem, reasonOfNote, releaseHeld, suggestedLot, suggestedPlan, withDefect, withoutDefect, withPlanValue, type Check, holdHeld, holdQuantity } from './model'
+import { assigneeKey, benchAssignee, checklistComplete, FAIL_REASONS, failItem, groupsAsked, groupsDone, groupState, labelsToPrint, mainAction, nextGroup, noteOf, passGroup, passItem, reasonOfNote, releaseHeld, suggestedLot, suggestedPlan, withDefect, withoutDefect, withPlanValue, type Answer, type Check, holdHeld, holdQuantity } from './model'
 
 /** SCR-097's rules without a screen: the checklist taps, the suggested plan, the defect of a failed check, the release's holds. */
 
@@ -29,6 +29,15 @@ describe('the checklist in four groups (QHS-050)', () => {
     expect(checklistProblems(list, { forDecision: true })).toEqual([])
     expect(checklistProblems(failItem(list, 'ZIPS', noteOf('Zip', 'ZIP-FAULT')), { forDecision: true })).toEqual([])
     expect(list.map((answer) => answer.code)).toEqual([...CHECKLIST_CODES])
+  })
+
+  it('a check before packing asks three groups: packaging is ticked where it is packed, and stays when it was answered', () => {
+    const three = groupsAsked([], false)
+    expect(three).toEqual(['LABELS', 'GARMENT', 'ARMOUR'])
+    const list = three.reduce<Answer[]>((all, group) => passGroup(all, group), [])
+    expect(checklistComplete(list, three)).toBe(true)
+    expect(checklistComplete(list)).toBe(false)
+    expect(groupsAsked([{ code: 'HANGTAGS', ok: true, note: null }], false)).toContain('PACKAGING')
   })
 
   it('passing a failed check again takes its defect back', () => {

@@ -127,6 +127,8 @@ export interface InspectionModel {
   result: 'PASS' | 'FAIL'
   /** Where the site records stations only, the signer ticks "I did not make these goods". */
   statementNeeded: boolean
+  /** The groups this check asks (absent: all four): packaging is ticked where it is packed when the check comes before packing. */
+  groups?: readonly ChecklistGroup[]
 }
 
 export interface JobModel {
@@ -479,16 +481,17 @@ export function FinalView({ model, onAction, onFrame, camera }: FinalViewProps) 
 
     case 'checklist': {
       const { inspection, group } = step
-      const done = groupsDone(inspection.checklist)
-      const complete = done === CHECKLIST_GROUPS.length
+      const groups = inspection.groups ?? CHECKLIST_GROUPS
+      const done = groupsDone(inspection.checklist, groups)
+      const complete = done === groups.length
       const state = groupState(inspection.checklist, group)
       const unanswered = itemsOf(group).some((code) => !inspection.checklist.some((answer) => answer.code === code))
       const held = offlineHeld ?? (model.busy ? t('busy') : null)
       body = (
         <>
-          <OrderStrip order={step.order} t={t} extra={t('strip.groups', { done, total: CHECKLIST_GROUPS.length })} />
+          <OrderStrip order={step.order} t={t} extra={t('strip.groups', { done, total: groups.length })} />
           <div className="fw-final-groups" role="group" aria-label={t('checklist.groups')}>
-            {CHECKLIST_GROUPS.map((entry) => {
+            {groups.map((entry) => {
               const groupDone = groupState(inspection.checklist, entry)
               return (
                 <FloorButton

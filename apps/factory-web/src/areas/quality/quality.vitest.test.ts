@@ -110,6 +110,12 @@ describe('the record: held reasons before the click, the sign and release drafts
     expect(recordAbilities(readOf(PASSED), OWNER).recordHeld).toBe('held.decided')
   })
 
+  it('a check before packing shows nine points; one that holds a packaging answer shows all twelve', () => {
+    expect(checklistRows({ checklist: [] }, false)).toHaveLength(9)
+    expect(checklistRows({ checklist: [] })).toHaveLength(12)
+    expect(checklistRows({ checklist: [{ code: 'PACKAGING', ok: true, note: null }] }, false)).toHaveLength(12)
+  })
+
   it('a checklist answer saves the whole answered set; a failed check needs its note', () => {
     const rows = answer(checklistRows(INSPECTION), 'HANGTAGS', { ok: false })
     expect(checklistCounts(rows)).toEqual({ answered: 8, total: 12, failed: 1 })

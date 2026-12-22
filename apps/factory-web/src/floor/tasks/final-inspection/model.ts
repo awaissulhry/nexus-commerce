@@ -33,17 +33,24 @@ export function groupState(checklist: readonly Answer[], group: ChecklistGroup):
   return answered === 0 ? 'open' : 'partly'
 }
 
+/**
+ * The groups this check asks: the packaging only when the check asks it (`packagingAsked`) or already holds an answer to one of its
+ * points; else it is ticked where the garment is packed, and nobody answers it here.
+ */
+export const groupsAsked = (checklist: readonly Answer[], packagingAsked = true): readonly ChecklistGroup[] =>
+  CHECKLIST_GROUPS.filter((group) => group !== 'PACKAGING' || packagingAsked || checklist.some((answer) => groupOf(answer.code) === group))
+
 /** Groups with every check answered (passed or failed): "2 of 4 groups". */
-export function groupsDone(checklist: readonly Answer[]): number {
-  return CHECKLIST_GROUPS.filter((group) => itemsOf(group).every((code) => checklist.some((answer) => answer.code === code))).length
+export function groupsDone(checklist: readonly Answer[], groups: readonly ChecklistGroup[] = CHECKLIST_GROUPS): number {
+  return groups.filter((group) => itemsOf(group).every((code) => checklist.some((answer) => answer.code === code))).length
 }
 
 /** Every check answered: the inspection may be signed. */
-export const checklistComplete = (checklist: readonly Answer[]): boolean => groupsDone(checklist) === CHECKLIST_GROUPS.length
+export const checklistComplete = (checklist: readonly Answer[], groups: readonly ChecklistGroup[] = CHECKLIST_GROUPS): boolean => groupsDone(checklist, groups) === groups.length
 
 /** The first group with a check left to answer, else the last one. */
-export function nextGroup(checklist: readonly Answer[]): ChecklistGroup {
-  return CHECKLIST_GROUPS.find((group) => itemsOf(group).some((code) => !checklist.some((answer) => answer.code === code))) ?? CHECKLIST_GROUPS[CHECKLIST_GROUPS.length - 1]!
+export function nextGroup(checklist: readonly Answer[], groups: readonly ChecklistGroup[] = CHECKLIST_GROUPS): ChecklistGroup {
+  return groups.find((group) => itemsOf(group).some((code) => !checklist.some((answer) => answer.code === code))) ?? groups[groups.length - 1]!
 }
 
 /** The checklist in the list's order, one answer per check. */
