@@ -66,6 +66,7 @@ import { MADE_WORDS, madePapersOf, onPapers } from './made' // B-OF-012 (order f
 // B-TH-083: measurement sheets are body data (the tick at upload, the permission that opens them, each opening recorded).
 import { isMeasurementSheet, MEASUREMENT_SHEET_CATEGORY, MEASUREMENT_SHEET_PERMISSION, measurementSheetProblem } from '@nexus/factory-domain/files/measurements'
 // fix-wall-1: a portal or link reader is never shown a file whose content is another customer's (an old copy of a mixed lot's photo).
+import { namesOutside } from './chat-names'
 import { MAX_COPY_HOPS, outsidePartyOf, plainFloorNames, tenantSystemOf, walledForOutside } from './content-wall'
 import { draftRecordsWalledFor, isRequestRecord } from './draft-read' // s2-draft-files: a draft's files follow the draft's read right
 // B-CP-014 (the money wall D6): a priced file opens only for someone who sees prices.
@@ -275,10 +276,10 @@ export async function readVisible(caller: CommandCaller, fileId: string, path: U
   return asOutsideNames(caller, context, row)
 }
 
-/** Session 5 N23 (the brand wall): a file a floor person sent in a chat with the brand, for a reader outside the office: its plain name. */
+/** Session 5 N23 (the brand wall): a file a floor person or the office sent in a chat with the brand, for a reader outside the office: its plain name (./chat-names.ts). */
 async function asOutsideNames(caller: CommandCaller, context: RequestContext, row: Row): Promise<Row> {
   if (outsidePartyOf(context) === null) return row
-  return (await caller.withClient((client) => plainFloorNames(client, [row])))[0]!
+  return (await namesOutside(caller, [row]))[0]!
 }
 
 // ---- B-CP-014 (customer page plan, the money wall D6, L1, L6; review B1): the priced-file lock ------------------------------
@@ -1036,8 +1037,8 @@ export async function listFiles(caller: CommandCaller, record: { readonly record
   const unsent = context.audience === 'office' && listed.some((row) => row.visibility.includes('PARTNER')) ? await caller.withClient((client) => client.chatWait.findMany({ where: { recordType: record.recordType, recordId: record.recordId, fromPortal: true, state: { in: ['WAITS', 'GOING', 'FAILED'] } }, select: { attachmentFileIds: true } })) : []
   const waits = new Set(unsent.flatMap((row) => row.attachmentFileIds))
   const open = listed.filter((row) => !walled.has(row.id) && !waits.has(row.id) && !(words?.kind === 'record' && holdsFile(actorOf(context), words.recordType, words.scope, { kind: row.kind, visibility: row.visibility, createdById: row.createdById ?? null })))
-  // Session 5 N23: outside the office a floor person's file of a chat with the brand has its plain name.
-  const rows = outsidePartyOf(context) === null ? open : await caller.withClient((client) => plainFloorNames(client, open))
+  // Session 5 N23: outside the office a floor person's file of a chat with the brand has its plain name; what the office sent in the chat too.
+  const rows = outsidePartyOf(context) === null ? open : await namesOutside(caller, open)
   // B-TH-083: an office reader without sales.measurements.view sees a record's sheets locked (counted, never named).
   const opens = !rows.some(isMeasurementSheet) || (await opensMeasurementSheets(caller, { ...record, companyId: rows[0]?.companyId ?? null }))
   // B-CP-014: a reader who does not see prices sees a record's priced files locked (counted, never named, no checksum).
