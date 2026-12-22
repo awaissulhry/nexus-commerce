@@ -50,8 +50,9 @@ async function abandon(tx: Transaction): Promise<void> {
 
 /** A transaction whose statements are guarded and which refuses everything once COMMIT or ROLLBACK went through. */
 function guardedTransaction(tx: Transaction): Transaction {
-  let ended = false
+  let ended: 'commit' | 'rollback' | null = null
   const open = (): void => {
+    if (ended === 'rollback') throw new TenantScopeError('rolled_back', 'This transaction already ended (it was rolled back); no statement may run on it.')
     if (ended) throw new TenantScopeError('scope_closed', 'This transaction already ended; no statement may run on it.')
   }
   const run =
@@ -59,7 +60,7 @@ function guardedTransaction(tx: Transaction): Transaction {
     async (query: Query): Promise<R> => {
       open()
       const kind = checkStatement(query.sql)
-      if (kind !== 'query') ended = true
+      if (kind !== 'query') ended = kind
       return (await tx[method](query)) as R
     }
   const savepoint = (method: 'createSavepoint' | 'rollbackToSavepoint' | 'releaseSavepoint') => {
