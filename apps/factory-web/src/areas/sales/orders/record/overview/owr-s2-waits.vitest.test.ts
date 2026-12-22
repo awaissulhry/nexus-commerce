@@ -51,7 +51,7 @@ describe('L-5: the design’s and the changed order’s waits take P’s place (
     expect(read('./model.ts')).toContain('asked: page.askedOfCustomer?.value ?? null')
     const section = read('../changes/view/WaitingSection.tsx')
     expect(section).toContain('const pWords = !!model.flow && (row.p === 9 || row.p === 10)')
-    expect(section).toContain(': (pWords ? null : approval?.question) ??')
+    expect(section).toContain(': (pWords || !approval?.question ? null : questionIn(approval.question, locale)) ??')
     expect(section).toContain('{approval && !pWords && <Pill tone="warning">')
   })
 })
