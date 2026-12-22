@@ -89,7 +89,7 @@ export function LabelPicture({ form, picture, pictures, signIn, chosen, label, p
       case 'hero':
         return (
           <div key={at} className="fw-bxl-hero">
-            {block.box && Part({ id: block.box.id, text: named(block.box), children: <Tile word={block.box.label} number={marks.box.number} after={`${t('label.of')} ${marks.box.count}`} /> })}
+            {block.box && Part({ id: block.box.id, text: named(block.box), children: <Tile word={block.box.label} number={marks.box.number} after={marks.box.count === null ? '' : `${t('label.of')} ${marks.box.count}`} /> })}
             {block.pieces && Part({ id: block.pieces.id, text: named(block.pieces), children: <Pieces count={marks.pieces} word={block.pieces.named ? block.pieces.label : t('label.pieces', { count: marks.pieces })} /> })}
           </div>
         )
@@ -183,7 +183,7 @@ export function LabelPicture({ form, picture, pictures, signIn, chosen, label, p
         <div ref={body} className="fw-bxl-body" style={{ '--fw-bxl-k': 1 } as CSSProperties}>
           {alone ? (
             <div className="fw-bxl-hero">
-              <Tile word={t('label.box')} number={marks.box.number} after={`${t('label.of')} ${marks.box.count}`} />
+              <Tile word={t('label.box')} number={marks.box.number} after={marks.box.count === null ? '' : `${t('label.of')} ${marks.box.count}`} />
               <Pieces count={marks.pieces} word={t('label.pieces', { count: marks.pieces })} />
             </div>
           ) : (

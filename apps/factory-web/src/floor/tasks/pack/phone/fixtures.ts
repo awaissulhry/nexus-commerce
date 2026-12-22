@@ -96,6 +96,7 @@ export function page(box: Partial<Box>, cartons: readonly BenchCarton[]): BoxPag
     photos: 0,
     noCard: [],
     typedSizes: [],
+    lastPhoto: null,
     openAgain: null,
     ...box,
   }
@@ -167,6 +168,8 @@ export function model(boxPage: BoxPage | null, extra: Extra = {}): BoxViewModel 
     pack: null,
     said: null,
     use: null,
+    elsewhere: false,
+    openBoxId: open?.id ?? null,
     choose: false,
     resting: false,
     next: boxPage ? nextBox(BOXES.toPack, boxPage.box.shipmentId) : null,
@@ -193,9 +196,11 @@ function PackDesign({ model: shown }: { readonly model: BoxViewModel }) {
 const ONE_IN = page({ contents: [SUIT(1), GLOVE(), JERSEY()], baskets: filled(['BN-DEMO-0466J1-7']) }, [carton(1, 1)])
 // Two shirts lie in a basket with a card, two more came without one.
 const LOOSE = page({ package: null, contents: [SUIT(1), JERSEY(0, 4)], baskets: [...filled(['BN-DEMO-0466J1-7']).filter((entry) => entry.cellId === 'cell-suit'), { cellId: 'cell-jersey', code: 'BN-DEMO-0468J1-7', quantity: 2, box: null }], noCard: [{ cellId: 'cell-jersey', code: 'WO-2026-0012', quantity: 2 }] }, [carton(1, 1)])
+// Box 1 was opened again while box 2 is begun.
+const BOTH = page({ contents: [SUIT(1), GLOVE(1), JERSEY()], baskets: filled(['BN-DEMO-0466J1-7', 'BN-DEMO-0467J1-7']) }, [carton(1, 1), carton(2, 1)])
 const FULL = page({ contents: [SUIT(1), GLOVE(1), JERSEY(1)], baskets: filled(['BN-DEMO-0466J1-7', 'BN-DEMO-0467J1-7', 'BN-DEMO-0468J1-7']) }, [carton(1, 3)])
 const PACKED = page({ status: 'PACKED', contents: [SUIT(1), GLOVE(1), JERSEY(1)], baskets: filled(['BN-DEMO-0466J1-7', 'BN-DEMO-0467J1-7', 'BN-DEMO-0468J1-7']), points: false }, [shut(1, 1, 3, '6.2')])
-const TWO = page({ status: 'PACKED', contents: [SUIT(1), GLOVE(1), JERSEY(1)], baskets: BASKETS.map((entry) => ({ ...entry, box: entry.cellId === 'cell-suit' ? 1 : 2 })), points: false, photos: 1, courierNumber: { value: '1Z999AA10123456784', scannable: true } }, [shut(1, 2, 1, '4.1'), shut(2, 2, 2, '2.3')])
+const TWO = page({ status: 'PACKED', contents: [SUIT(1), GLOVE(1), JERSEY(1)], baskets: BASKETS.map((entry) => ({ ...entry, box: entry.cellId === 'cell-suit' ? 1 : 2 })), points: false, photos: 1, lastPhoto: { id: 'photo-1' }, courierNumber: { value: '1Z999AA10123456784', scannable: true } }, [shut(1, 2, 1, '4.1'), shut(2, 2, 2, '2.3')])
 const offline = signedInFrame('tile.pack', { online: false, pending: 1, device: 'phone', showHome: false, phone: { nav: phoneNavOf({ leader: false, onChain: false, path: '/floor/pack', from: 'home' }), person: PERSON } })
 
 export const designScreen = defineDesignScreen<BoxViewModel>({
@@ -213,6 +218,9 @@ export const designScreen = defineDesignScreen<BoxViewModel>({
     { id: 'open', label: 'A box just opened', model: model(page({}, [])) },
     { id: 'scan-in', label: 'A basket went in', model: model(ONE_IN, { said: said('good', 'Racing suit is in the box'), pack: PACK }) },
     { id: 'wrong', label: 'A wrong piece', model: model(ONE_IN, { said: said('bad', 'Not for this box', 'Put it back.') }) },
+    { id: 'wrong-tag', label: 'The barcode of the hang tag', model: model(ONE_IN, { said: said('bad', 'That is only the hang tag', 'Scan the card of the basket. No card? Press the piece in the list.') }) },
+    { id: 'wrong-label', label: 'The label of another box lies on the table', model: model(ONE_IN, { said: said('bad', 'That is the label of another box', 'This box is not ready yet.'), elsewhere: true }) },
+    { id: 'two-open', label: 'Two boxes open: which one the pieces go into', model: model(BOTH, { openBoxId: 'carton-1' }) },
     { id: 'wrong-same', label: 'The same piece of another order', model: model(ONE_IN, { said: said('bad', 'It is for another order', 'It is the same piece. You can use it here.'), use: 'SAME', pack: PACK }) },
     { id: 'saved', label: 'No network: the scan is kept', model: model(ONE_IN, { said: said('saved', 'Saved on this phone', 'It goes when the network is back.'), frame: offline, keptScans: [keptScan('BN-DEMO-0467J1-7')] }) },
     { id: 'choose', label: 'A label with no size: tap the piece', model: model(ONE_IN, { said: said('bad', 'Which piece is it?', 'Tap it in the list.'), choose: true }) },

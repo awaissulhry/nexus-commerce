@@ -488,6 +488,17 @@ button.fw-px-line {
   font-size: 17px;
 }
 
+/* Two boxes open: which one the pieces go into. */
+.fw-px-open {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8);
+}
+.fw-px-open .nds-floor-btn {
+  min-width: 0;
+}
+
 /* ── the weight ────────────────────────────────────────────────────────────────────────────────────────────────────── */
 .fw-px-weight,
 .fw-px-other {

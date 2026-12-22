@@ -1,6 +1,6 @@
 'use client'
 
-import { Camera, Check, ChevronLeft, ChevronRight, CircleAlert, FileText, PackageCheck, Printer, RotateCcw, ScanLine, Truck, Users } from 'lucide-react'
+import { Camera, Check, ChevronLeft, ChevronRight, CircleAlert, FileText, PackageCheck, Printer, RotateCcw, ScanLine, Trash2, Truck, Users } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { FloorButton } from '@nexus/ui/floor'
 import type { Translate } from '../../../../../lib/i18n/messages'
@@ -30,7 +30,7 @@ export interface DoneModel {
   readonly notes: readonly string[]
 }
 
-export type DoneAction = { readonly type: 'printAgain'; readonly boxId: string } | { readonly type: 'pdf'; readonly boxId: string } | { readonly type: 'printNote' } | { readonly type: 'printCourier' } | { readonly type: 'markPacked' } | { readonly type: 'courier' } | { readonly type: 'photo' } | { readonly type: 'openAgain'; readonly boxId: string }
+export type DoneAction = { readonly type: 'photoBack' } | { readonly type: 'printAgain'; readonly boxId: string } | { readonly type: 'pdf'; readonly boxId: string } | { readonly type: 'printNote' } | { readonly type: 'printCourier' } | { readonly type: 'markPacked' } | { readonly type: 'courier' } | { readonly type: 'photo' } | { readonly type: 'openAgain'; readonly boxId: string }
 
 export function DonePart({ model, t, onAction }: { readonly model: DoneModel; readonly t: Translate; readonly onAction: (action: DoneAction) => void }) {
   const { box, boxes } = model
@@ -142,6 +142,15 @@ export function DonePart({ model, t, onAction }: { readonly model: DoneModel; re
         </span>
         {model.rtl ? <ChevronLeft aria-hidden="true" /> : <ChevronRight aria-hidden="true" />}
       </button>
+      {box.lastPhoto ? (
+        <button type="button" className="fw-px-line" aria-disabled={held ? true : undefined} onClick={() => (held ? undefined : onAction({ type: 'photoBack' }))}>
+          <Trash2 aria-hidden="true" />
+          <span>
+            <strong>{t('done.photoBack')}</strong>
+            <span className="fw-px-sub">{held ?? t('done.photoBackHint')}</span>
+          </span>
+        </button>
+      ) : null}
       {box.openAgain === null ? (
         boxes.map(({ carton }) => (
           <button key={carton.id} type="button" className="fw-px-line" aria-disabled={held ? true : undefined} onClick={() => (held ? undefined : onAction({ type: 'openAgain', boxId: carton.id }))}>

@@ -37,6 +37,7 @@ import {
   sendBoxPhoto,
   sendCourierNumber,
   swapPiece,
+  takeBackPhoto,
   takeOut,
   undoPackageStep,
   type Boxes,
@@ -48,7 +49,7 @@ import {
   type PieceInHand,
 } from './api'
 import { BOXES_PAUSE_MS, boxesReadAgainOn } from './live'
-import { CARTON_SCAN, closedBoxes, HARMLESS, keptScans, labelProblemOf, labelState, lineOfPiece, nextBox, openBoxOf, pieceRef, pieceRows, refusedScans, stageOf, wrongOf, wrongOfCode, type PieceRow, type WrongCode } from './model'
+import { CARTON_SCAN, closedBoxes, HARMLESS, keptScans, labelProblemOf, labelState, lineOfPiece, nextBox, openBoxOf, pressIsOver, pieceRef, pieceRows, refusedScans, stageOf, wrongOf, wrongOfCode, type PieceRow, type WrongCode } from './model'
 import type { CameraSaid } from './view/PackCamera'
 import { BOX_NS } from './view/parts'
 import { BoxView, type BoxAction, type BoxViewModel } from './view/BoxView'
@@ -110,12 +111,18 @@ export function PackPhone() {
   const [jobs, setJobs] = useState<Readonly<Record<string, { readonly id: string | null; readonly status: JobStatus | null; readonly problem: boolean; readonly why?: string | null }>>>({})
   const [back, setBack] = useState<Back | null>(null)
   const [now, setNow] = useState(() => Date.now())
+  /** The open box the packer works on when two are open: the one just opened again, or the one pressed. */
+  const [picked, setPicked] = useState<string | null>(null)
+  /** The label of another box, read while this one is being packed: said first, opened with a press. */
+  const [elsewhere, setElsewhere] = useState<string | null>(null)
 
   // What an answer that comes late is checked against: the box on the screen.
   const current = useRef<string | null>(shipmentId)
   current.current = shipmentId
   /** The key of the press "Close and print": the same until the office answered it. */
   const pressKey = useRef<string | null>(null)
+  /** The box that press closes. */
+  const pressBox = useRef<string | null>(null)
   /** The packer closed the weight window by hand: it does not open by itself again until something changes in the box. */
   const weightLeft = useRef<string | null>(null)
   const mine = useRef(false)
@@ -156,6 +163,12 @@ export function PackPhone() {
   )
 
   const show = useCallback((next: BoxPage) => {
+    // The answer to "Close and print" was lost, and the box is closed: the press is over. Its window and its key go, so the next box works.
+    if (pressIsOver(pressBox.current, next.bench)) {
+      pressBox.current = null
+      pressKey.current = null
+      setWeight({ open: false, busy: false, problem: null })
+    }
     setPage(next)
     setNow(Date.now())
     setLoad('ready')
@@ -191,7 +204,10 @@ export function PackPhone() {
     setWeight({ open: false, busy: false, problem: null })
     setOther({ line: null, busy: false, problem: null })
     setTakeOutRow(null)
+    setPicked(null)
+    setElsewhere(null)
     pressKey.current = null
+    pressBox.current = null
     weightLeft.current = null
     void readList().then((answer) => {
       if (!shipmentId && current.current === null) setLoad('kind' in answer ? (answer.kind === 'offline' ? 'offline' : 'unavailable') : 'ready')
@@ -292,7 +308,7 @@ export function PackPhone() {
   }, [waitingKey, online, api])
 
   // The last scan opens the weight by itself (a paper of the law that is missing: the packer goes on with the next box first).
-  const openBox = page ? openBoxOf(page.bench) : null
+  const openBox = page ? openBoxOf(page.bench, picked) : null
   const fullKey = stage === 'full' && openBox && !page?.box.paper ? `${openBox.id}|${openBox.garments}` : null
   useEffect(() => {
     if (fullKey && weightLeft.current !== fullKey) setWeight((before) => (before.open ? before : { open: true, busy: false, problem: null }))
@@ -312,9 +328,18 @@ export function PackPhone() {
   const openByLabel = async (code: string): Promise<boolean> => {
     const answer = await floorRead(api, '/shipping/cartons/scan', { query: { code }, schema: cartonOfCode })
     if (!answer.ok) return false
-    if (answer.value.carton.shipmentId === shipmentId) return true
+    const target = answer.value.carton.shipmentId
+    if (target === shipmentId) return true
+    // In the middle of a box the camera may read a label that lies on the table: the page says so and stays.
+    if (page && page.box.packed > 0 && (stage === 'pack' || stage === 'full' || stage === 'waiting')) {
+      feedback('warning')
+      setUse(null)
+      setElsewhere(target)
+      say('bad', t('wrong.LABEL.title'), t('wrong.LABEL.body'))
+      return true
+    }
     feedback('success')
-    router.replace(`/floor/pack?box=${answer.value.carton.shipmentId}`)
+    router.replace(`/floor/pack?box=${target}`)
     return true
   }
 
@@ -322,8 +347,9 @@ export function PackPhone() {
     const id = shipmentId!
     setBusy(true)
     setUse(null)
+    setElsewhere(null)
     setChoosing(null)
-    const body = { code, ...(cellId ? { cellId } : {}) }
+    const body = { code, ...(cellId ? { cellId } : {}), ...(openBox ? { parcelId: openBox.id } : {}) }
     let result: Awaited<ReturnType<typeof onlineFirst<Awaited<ReturnType<typeof scanInto>>>>>
     try {
       result = await onlineFirst(queue, { online, kind: CARTON_SCAN, payload: { shipmentId: id, ...body }, attempt: (clientId) => scanInto(api, id, body, stepKey(deviceId, clientId)) })
@@ -387,12 +413,13 @@ export function PackPhone() {
     const id = shipmentId
     const boxNo = openBox.seq
     pressKey.current ??= newIdempotencyKey()
+    pressBox.current = openBox.id
     setWeight((before) => ({ ...before, busy: true, problem: null }))
     const answer = await closeBox(api, id, openBox.id, body, stepKey(deviceId, pressKey.current))
     if (current.current !== id) return
     if (!answer.ok) {
       // No answer: the office may have done it. The same press goes again under the same key. A refusal is an answer: the next press is a new one.
-      if (answer.problem.kind !== 'offline' && answer.problem.kind !== 'unavailable') pressKey.current = null
+      if (answer.problem.kind !== 'offline' && answer.problem.kind !== 'unavailable') pressKey.current = pressBox.current = null
       if (failed(answer.problem)) return
       feedback('error')
       // Somebody took the box over meanwhile: the page says who, with the way to take it back.
@@ -400,9 +427,12 @@ export function PackPhone() {
         setWeight({ open: false, busy: false, problem: null })
         return void read()
       }
-      return setWeight({ open: true, busy: false, problem: wordsOf(answer.problem) })
+      setWeight({ open: true, busy: false, problem: wordsOf(answer.problem) })
+      // Perhaps only the answer was lost: what the office holds says it (./model.ts pressIsOver).
+      return void read()
     }
-    pressKey.current = null
+    pressKey.current = pressBox.current = null
+    setPicked(null)
     feedback('success')
     const value = answer.value
     setWeight({ open: false, busy: false, problem: null })
@@ -436,11 +466,13 @@ export function PackPhone() {
     setNotes([])
     setJobs({})
     // The packer looks at the box first: the weight opens when they press it.
-    const opened = openBoxOf(answer.value.bench)
+    setPicked(boxId)
+    const opened = openBoxOf(answer.value.bench, boxId)
     if (opened) weightLeft.current = `${opened.id}|${opened.garments}`
     show(answer.value)
     say('good', t('done.openAgain'), t('done.openAgainHint'))
-    void openToPack(api, shipmentId, true, newIdempotencyKey()).then((opening) => {
+    // Never taken over here: opening it again asked who packs.
+    void openToPack(api, shipmentId, false, newIdempotencyKey()).then((opening) => {
       mine.current = opening.ok
       void read()
     })
@@ -511,8 +543,13 @@ export function PackPhone() {
         if (!use || !line) return
         return void instead(line, { how: use.fits === 'SAME' ? 'same' : 'other', piece: use.piece }, use.basket)
       }
+      case 'openElsewhere':
+        return elsewhere ? router.replace(`/floor/pack?box=${elsewhere}`) : undefined
+      case 'pickBox':
+        return setPicked(action.boxId)
       case 'scanNext':
         setUse(null)
+        setElsewhere(null)
         return setSaid(null)
       case 'weigh':
         return setWeight({ open: true, busy: false, problem: null })
@@ -543,6 +580,7 @@ export function PackPhone() {
             if (!failed(answer.problem)) say('bad', wordsOf(answer.problem))
           } else {
             feedback('success')
+            weightLeft.current = null
             say('good', t('out.done', { code: basketNameOf(action.code) }))
           }
           void read()
@@ -606,6 +644,17 @@ export function PackPhone() {
           if (action.type === 'markPacked') void read()
         })
       }
+      case 'photoBack': {
+        const last = page?.box.lastPhoto
+        if (!last || busy) return
+        setBusy(true)
+        return void takeBackPhoto(api, shipmentId!, last.id, newIdempotencyKey()).then((answer) => {
+          setBusy(false)
+          if (!answer.ok && !failed(answer.problem)) setNotes([wordsOf(answer.problem)])
+          if (answer.ok) feedback('success')
+          void read()
+        })
+      }
       case 'photo':
         return setPhoto({ open: true, busy: false, failed: null })
       case 'openAgain':
@@ -665,7 +714,10 @@ export function PackPhone() {
               notes,
             }
           : null,
-        undo: back ? { words: back.words, busy } : null,
+        // Somebody else packs it now: what this packer did before is theirs to change.
+        undo: back && stage !== 'taken' ? { words: back.words, busy } : null,
+        openBoxId: openBox?.id ?? null,
+        elsewhere: elsewhere !== null,
         busy,
         now,
         locale: floorLocale === 'it' ? 'it' : 'en',

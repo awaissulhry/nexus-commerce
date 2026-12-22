@@ -50,7 +50,6 @@
     "savedHow": "It goes when the network is back.",
     "look": "Look for {codes}",
     "inside": "In: {codes}",
-    "second": "2nd box",
     "nextNo": "Box {n}",
     "left_one": "{count} more to scan",
     "left_other": "{count} more to scan",
@@ -61,7 +60,8 @@
     "waitsAgreed": "Waits until it is ready. Agreed.",
     "at": "At {where}",
     "waitsOpen": "What is ready is in. The box waits here, open.",
-    "gun": "Scan, or type the number"
+    "gun": "Scan, or type the number",
+    "into": "The pieces go into"
   },
   "wrong": {
     "other": {
@@ -142,7 +142,20 @@
     "OTHER": {
       "title": "Nobody asked for this one",
       "body": "Ask the office to use it, or put it back."
-    }
+    },
+    "CARD_NEEDED": {
+      "title": "That is only the hang tag",
+      "body": "Scan the card of the basket. No card? Press the piece in the list."
+    },
+    "CARTON_CLOSED": {
+      "title": "That box is closed",
+      "body": "Open it again, or scan the piece once more for the next box."
+    },
+    "LABEL": {
+      "title": "That is the label of another box",
+      "body": "This box is not ready yet."
+    },
+    "openLabel": "Go to that box"
   },
   "weight": {
     "title_one": "It is in. How heavy?",
@@ -241,7 +254,9 @@
       "forbidden": "It did not print: your role prints no labels here. Ask your team leader.",
       "conflict": "It did not print: the box changed. Print it again.",
       "other": "It did not print. Print it again, or make a PDF."
-    }
+    },
+    "photoBack": "Take the last photo back",
+    "photoBackHint": "For one hour. Then the office does it."
   },
   "courier": {
     "title": "Scan the courier's sticker",

@@ -3,7 +3,7 @@ import type { ApiClient } from '../../../../lib/api/client'
 import { browserAddress } from '../../../../lib/api/browser-address'
 import { presignedSchema } from '../../../../record-panels/api'
 import { putToStore, sha256Hex } from '../../../../record-panels/store'
-import { floorRead, floorWrite, seg, type TaskOutcome } from '../../shared/task-api'
+import { floorRead, floorWrite, seg, type TaskOutcome, type TaskProblem } from '../../shared/task-api'
 import { benchSchema } from '../carton/api'
 
 /**
@@ -70,6 +70,7 @@ const boxSchema = z.object({
   courierNumber: z.object({ value: z.string().nullable(), scannable: z.boolean() }),
   courierLabels: z.object({ boxes: z.number(), test: z.boolean(), printable: z.boolean() }).nullable(),
   photos: z.number(),
+  lastPhoto: z.object({ id: z.string() }).nullable(),
   typedSizes: z.array(boxSizeSchema),
   openAgain: z.enum(OPEN_AGAIN).nullable(),
 })
@@ -144,18 +145,41 @@ const packerAnswer = z.object({ packer: packerSchema.nullable() })
 export const openToPack = (api: ApiClient, shipmentId: string, takeOver: boolean, key: string) => floorWrite(api, 'POST', `/shipping/packer/${seg(shipmentId)}/open`, { body: { takeOver }, schema: packerAnswer, idempotencyKey: key })
 export const leaveBox = (api: ApiClient, shipmentId: string, key: string) => floorWrite(api, 'POST', `/shipping/packer/${seg(shipmentId)}/leave`, { body: {}, schema: packerAnswer, idempotencyKey: key })
 
+/** A scan waits this long for the office; then it is kept on the phone under the same key, and goes from there. */
+export const SCAN_WAIT_MS = 8_000
+/** "Close and print" ends the packing step of every basket and prints: it may take longer. After this the press can be made again, under the same key. */
+export const PRESS_WAIT_MS = 20_000
+
+/**
+ * An answer, or no answer after a while: Wi-Fi that hangs is no network, and no page may wait for the browser to give up (minutes). The request
+ * may still arrive; every act has its key, so the same act sent again does nothing twice.
+ */
+export async function answered<T>(run: Promise<TaskOutcome<T>>, waitMs: number, kind: 'offline' | 'unavailable' = 'offline'): Promise<TaskOutcome<T>> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const late = new Promise<TaskOutcome<T>>((resolve) => {
+    timer = setTimeout(() => resolve({ ok: false, problem: { kind } as TaskProblem }), waitMs)
+  })
+  try {
+    return await Promise.race([run, late])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 export interface ScanBody {
   readonly code: string
+  /** The box it goes into: the one on the screen. None: the first scan makes the box. */
+  readonly parcelId?: string
   /** The kind of piece tapped when a label names no size. */
   readonly cellId?: string
 }
-export const scanInto = (api: ApiClient, shipmentId: string, body: ScanBody, key: string) => floorWrite(api, 'POST', `/shipping/packing/${seg(shipmentId)}/scan`, { body, schema: scannedSchema, idempotencyKey: key })
-export const takeOut = (api: ApiClient, shipmentId: string, boxId: string, code: string, key: string) => floorWrite(api, 'POST', `/shipping/packing/${seg(shipmentId)}/cartons/${seg(boxId)}/take-out`, { body: { code }, schema: z.object({ takenOut: z.object({ quantity: z.number() }) }), idempotencyKey: key })
+export const scanInto = (api: ApiClient, shipmentId: string, body: ScanBody, key: string) => answered(floorWrite(api, 'POST', `/shipping/packing/${seg(shipmentId)}/scan`, { body, schema: scannedSchema, idempotencyKey: key }), SCAN_WAIT_MS)
+export const takeOut = (api: ApiClient, shipmentId: string, boxId: string, code: string, key: string) => answered(floorWrite(api, 'POST', `/shipping/packing/${seg(shipmentId)}/cartons/${seg(boxId)}/take-out`, { body: { code }, schema: z.object({ takenOut: z.object({ quantity: z.number() }) }), idempotencyKey: key }), PRESS_WAIT_MS, 'unavailable')
 
 /** One press: the box is closed and its label printed, its baskets are through packing; the last one marks the shipment packed. */
 export const closeBox = (api: ApiClient, shipmentId: string, boxId: string, body: CloseBody, key: string) =>
-  floorWrite(api, 'POST', `/floor/packing/${seg(shipmentId)}/boxes/${seg(boxId)}/close`, { body, schema: closedSchema, idempotencyKey: key })
-export const openBoxAgain = (api: ApiClient, shipmentId: string, boxId: string, key: string) => floorWrite(api, 'POST', `/floor/packing/${seg(shipmentId)}/boxes/${seg(boxId)}/open-again`, { body: {}, schema: boxPageSchema, idempotencyKey: key })
+  answered(floorWrite(api, 'POST', `/floor/packing/${seg(shipmentId)}/boxes/${seg(boxId)}/close`, { body, schema: closedSchema, idempotencyKey: key }), PRESS_WAIT_MS, 'unavailable')
+export const openBoxAgain = (api: ApiClient, shipmentId: string, boxId: string, key: string) => answered(floorWrite(api, 'POST', `/floor/packing/${seg(shipmentId)}/boxes/${seg(boxId)}/open-again`, { body: {}, schema: boxPageSchema, idempotencyKey: key }), PRESS_WAIT_MS, 'unavailable')
 export const sendCourierNumber = (api: ApiClient, shipmentId: string, code: string, key: string) => floorWrite(api, 'PUT', `/floor/packing/${seg(shipmentId)}/courier-number`, { body: { code }, schema: boxPageSchema, idempotencyKey: key })
 
 /** The box's label again on the station's label printer. */
@@ -173,6 +197,8 @@ export type JobStatus = (typeof JOB_STATUSES)[number]
 export const readJob = (api: ApiClient, jobId: string) => floorRead(api, `/print/jobs/${seg(jobId)}`, { schema: z.object({ job: z.object({ id: z.string(), status: z.enum(JOB_STATUSES) }) }) })
 
 const announced = z.object({ file: z.object({ id: z.string() }), upload: presignedSchema })
+/** Who took the last photo takes it back within the hour (it shows the label with the receiver on it). */
+export const takeBackPhoto = (api: ApiClient, shipmentId: string, fileId: string, key: string) => floorWrite(api, 'DELETE', `/floor/packing/${seg(shipmentId)}/photos/${seg(fileId)}`, { schema: z.object({ photos: z.number() }), idempotencyKey: key })
 /** A photo of the packed box for the office: announced, sent to the store, confirmed. */
 export async function sendBoxPhoto(api: ApiClient, shipmentId: string, file: Blob, name: string): Promise<TaskOutcome<{ readonly photos: number }>> {
   const base = `/floor/packing/${seg(shipmentId)}/photos`

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { createElement, type ComponentType } from 'react'
 import { renderToString } from 'react-dom/server'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { EVENT_CATALOGUE } from '@nexus/factory-domain/events/catalogue'
 import { CARTON_REFUSALS } from '@nexus/factory-domain/shipping/cartons/rules'
 import { CATALOGUE, messagesFor, URDU } from '../../../../lib/i18n/messages'
@@ -13,10 +13,10 @@ import { signedInFrame } from '../../../frame/fixtures'
 import { phoneNavOf } from '../../../frame/phone-nav'
 import type { QueueItem } from '../../../queue/model'
 import { FLOOR_NAMESPACES } from '../../routes'
-import type { BoxPage } from './api'
+import { answered, PRESS_WAIT_MS, SCAN_WAIT_MS, type BoxPage } from './api'
 import { BOXES, carton, designScreen, GLOVE, JERSEY, PACK, PACKAGING, page, shut, SUIT } from './fixtures'
 import { BOX_LIVE_TYPES, boxesReadAgainOn } from './live'
-import { boxSizes, dayWord, HARMLESS, keptScans, LABEL_PROBLEMS, labelProblemOf, labelState, lineOfPiece, nextBox, NO_SIDES, packageRows, pickOf, pieceRows, progressOf, refusedScans, sizeText, stageOf, tooHeavy, typedSize, weightKg, WRONG_CODES, wrongOf } from './model'
+import { boxSizes, dayWord, HARMLESS, keptScans, LABEL_PROBLEMS, labelProblemOf, labelState, lineOfPiece, nextBox, NO_SIDES, openBoxes, openBoxOf, pressIsOver, packageRows, pickOf, pieceRows, progressOf, refusedScans, sizeText, stageOf, tooHeavy, typedSize, weightKg, WRONG_CODES, wrongOf } from './model'
 import { scannerGate } from './use-scanner-off'
 
 /** Packing on the phone: the page's rules, worked out by hand, and every case of its screen in the floor's three languages. */
@@ -93,6 +93,41 @@ describe('the weight', () => {
     expect(boxSizes(PACKAGING, null, null).pickedId).toBeNull()
     expect(boxSizes([PACKAGING[0]!], null, null).pickedId).toBe('type-s')
     expect([tooHeavy('6.2', PACKAGING[0]), tooHeavy('5', PACKAGING[0]), tooHeavy('999', PACKAGING[3])]).toEqual(['5', null, null])
+  })
+})
+
+describe('two boxes, and an answer that never came', () => {
+  const both = page({ contents: [SUIT(1), GLOVE(1), JERSEY()] }, [carton(1, 1), carton(2, 1)]).bench
+  const [one, two] = both.cartons as [(typeof both.cartons)[number], (typeof both.cartons)[number]]
+  it('the open box is the one the packer picked, else the one the office names; a choice is shown only when two are open', () => {
+    expect(openBoxOf({ ...both, openCartonId: two.id })?.id).toBe(two.id)
+    expect(openBoxOf({ ...both, openCartonId: two.id }, one.id)?.id).toBe(one.id)
+    // Closed meanwhile, or gone: the pick is over.
+    expect(openBoxOf({ cartons: [{ ...one, closed: true }, two], openCartonId: two.id }, one.id)?.id).toBe(two.id)
+    expect(openBoxOf({ cartons: [two], openCartonId: two.id }, one.id)?.id).toBe(two.id)
+    expect(openBoxes(both).map((carton) => carton.seq)).toEqual([1, 2])
+    expect(openBoxes({ cartons: [{ ...one, closed: true }, two] })).toEqual([])
+  })
+  it('"Close and print" is over when its box is closed or gone, whatever became of the answer', () => {
+    expect(pressIsOver(one.id, both)).toBe(false)
+    expect(pressIsOver(one.id, { cartons: [{ ...one, closed: true }, two] })).toBe(true)
+    expect(pressIsOver(one.id, { cartons: [two] })).toBe(true)
+    expect(pressIsOver(null, { cartons: [two] })).toBe(false)
+  })
+  it('a scan the office does not answer in time counts as no network: it is kept under the same key', async () => {
+    vi.useFakeTimers()
+    try {
+      const hangs = answered(new Promise<never>(() => undefined), SCAN_WAIT_MS)
+      await vi.advanceTimersByTimeAsync(SCAN_WAIT_MS)
+      expect(await hangs).toEqual({ ok: false, problem: { kind: 'offline' } })
+      const press = answered(new Promise<never>(() => undefined), PRESS_WAIT_MS, 'unavailable')
+      await vi.advanceTimersByTimeAsync(PRESS_WAIT_MS)
+      expect(await press).toEqual({ ok: false, problem: { kind: 'unavailable' } })
+      expect(await answered(Promise.resolve({ ok: true as const, value: 1 }), SCAN_WAIT_MS)).toEqual({ ok: true, value: 1 })
+      expect(vi.getTimerCount()).toBe(0)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 

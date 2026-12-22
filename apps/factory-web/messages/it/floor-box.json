@@ -50,7 +50,6 @@
     "savedHow": "Parte quando torna la rete.",
     "look": "Cerca {codes}",
     "inside": "Dentro: {codes}",
-    "second": "2° collo",
     "nextNo": "Collo {n}",
     "left_one": "Ancora {count} da scansionare",
     "left_other": "Ancora {count} da scansionare",
@@ -61,7 +60,8 @@
     "waitsAgreed": "Aspetta finché è pronto. Concordato.",
     "at": "A {where}",
     "waitsOpen": "Quello che è pronto è dentro. Il collo aspetta qui, aperto.",
-    "gun": "Scansiona, o scrivi il numero"
+    "gun": "Scansiona, o scrivi il numero",
+    "into": "I capi vanno in"
   },
   "wrong": {
     "other": {
@@ -142,7 +142,20 @@
     "OTHER": {
       "title": "Nessuno ha chiesto questo",
       "body": "Chiedi all'ufficio di usarlo, o rimettilo a posto."
-    }
+    },
+    "CARD_NEEDED": {
+      "title": "È solo il cartellino del capo",
+      "body": "Scansiona il cartellino del cesto. Non c'è? Premi il capo nella lista."
+    },
+    "CARTON_CLOSED": {
+      "title": "Quel collo è chiuso",
+      "body": "Riaprilo, o scansiona ancora il capo per il prossimo collo."
+    },
+    "LABEL": {
+      "title": "È l'etichetta di un altro collo",
+      "body": "Questo collo non è ancora pronto."
+    },
+    "openLabel": "Vai a quel collo"
   },
   "weight": {
     "title_one": "È dentro. Quanto pesa?",
@@ -241,7 +254,9 @@
       "forbidden": "Non è stata stampata: il tuo ruolo qui non stampa etichette. Chiedi al capo squadra.",
       "conflict": "Non è stata stampata: il collo è cambiato. Stampala di nuovo.",
       "other": "Non è stata stampata. Stampala di nuovo, o fai un PDF."
-    }
+    },
+    "photoBack": "Togli l'ultima foto",
+    "photoBackHint": "Per un'ora. Poi lo fa l'ufficio."
   },
   "courier": {
     "title": "Scansiona l'adesivo del corriere",

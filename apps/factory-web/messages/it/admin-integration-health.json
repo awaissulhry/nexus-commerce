@@ -485,6 +485,10 @@
         "trackingPoll": {
           "name": "Controllo tracciamento colli",
           "what": "Ogni ora: si chiede al corriere dove sono i colli in viaggio."
+        },
+        "purgeBoxPhotos": {
+          "name": "Foto dei colli cancellate in tempo",
+          "what": "Ogni ora: la foto di un collo imballato è cancellata 12 mesi dopo che è stata fatta."
         }
       },
       "tasks": {

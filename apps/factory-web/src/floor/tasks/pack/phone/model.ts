@@ -81,8 +81,16 @@ export function pieceRows(box: Pick<Box, 'contents' | 'baskets' | 'noCard'>, kep
   })
 }
 
-/** The box the next scan goes into, else the last one that is closed. */
-export const openBoxOf = (bench: Pick<Bench, 'cartons' | 'openCartonId'>) => bench.cartons.find((carton) => carton.id === bench.openCartonId) ?? null
+/** The box on the screen: the one the packer picked while it is open, else the one the server names. Every scan and every "Take out" names it. */
+export const openBoxOf = (bench: Pick<Bench, 'cartons' | 'openCartonId'>, picked: string | null = null) =>
+  bench.cartons.find((carton) => carton.id === picked && !carton.closed) ?? bench.cartons.find((carton) => carton.id === bench.openCartonId) ?? null
+/** The boxes that are open, when there is more than one (box 1 opened again while box 2 is begun): the packer says which one the pieces go into. */
+export const openBoxes = (bench: Pick<Bench, 'cartons'>) => {
+  const open = bench.cartons.filter((carton) => !carton.closed && !carton.labelled).sort((a, b) => a.seq - b.seq)
+  return open.length > 1 ? open : []
+}
+/** The press "Close and print" did what it was for, whatever its answer: its box is closed, or is no box any more. */
+export const pressIsOver = (boxId: string | null, bench: Pick<Bench, 'cartons'>): boolean => boxId !== null && !bench.cartons.some((carton) => carton.id === boxId && !carton.closed)
 /** The boxes that are closed, the newest first. */
 export const closedBoxes = (bench: Pick<Bench, 'cartons'>) => [...bench.cartons].filter((carton) => carton.closed && carton.garments > 0).sort((a, b) => b.seq - a.seq)
 
@@ -184,7 +192,7 @@ export function tooHeavy(kg: string | null, type: BenchPackaging | undefined): s
 // ---- a scan that does not go in ----------------------------------------------------------------------------------------------------
 
 /** The codes with words of their own on the phone; any other reads as "Not for this box. Put it back." */
-export const WRONG_CODES = ['BASKET_IN_CARTON', 'BASKET_ELSEWHERE', 'NOT_RELEASED', 'BEYOND_RELEASE', 'UNKNOWN_CODE', 'EXTRA_PIECE', 'SERIAL_NEEDED', 'SIZE_NEEDED', 'QUALITY_HOLD', 'ON_HOLD', 'OTHER_SHIPMENT', 'ALREADY_PACKED', 'NOT_DRAFT', 'CARTON_LABELLED'] as const
+export const WRONG_CODES = ['BASKET_IN_CARTON', 'BASKET_ELSEWHERE', 'NOT_RELEASED', 'BEYOND_RELEASE', 'UNKNOWN_CODE', 'EXTRA_PIECE', 'SERIAL_NEEDED', 'SIZE_NEEDED', 'QUALITY_HOLD', 'ON_HOLD', 'OTHER_SHIPMENT', 'ALREADY_PACKED', 'NOT_DRAFT', 'CARTON_LABELLED', 'CARD_NEEDED', 'CARTON_CLOSED'] as const
 export type WrongCode = (typeof WRONG_CODES)[number] | 'other' | 'offline' | 'unavailable'
 
 /** Not wrong at all: the piece is in, the packer goes on. */
