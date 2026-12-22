@@ -140,7 +140,8 @@
     "bicHint": "Only for payments from far away.",
     "where": "It stands in “How to pay” on the invoice, and in the e-invoice.",
     "takesOff": "Saved empty, the account goes off the papers.",
-    "invalid": "This account is not right yet. Look at the IBAN and the name again."
+    "invalid": "This account is not right yet. Look at the IBAN and the name again.",
+    "byNumber": "The account number {number} stands on the papers. An IBAN here takes its place."
   },
   "versions": {
     "title": "Versions",

@@ -2,9 +2,12 @@ import { createHash } from 'node:crypto'
 import type { Issue } from '../core/errors'
 import { fromMinorUnits, type MinorUnits } from '../core/money'
 import type { BusinessDate } from '../core/time'
-import type { CompanyLegal, DocumentInput, DocumentLanguage, DocumentLine, DocumentPayment, DocumentReference, PaperBank, PostalAddress } from '../documents/model'
+import type { CompanyLegal, DocumentInput, DocumentLanguage, DocumentLine, DocumentPayment, DocumentReference, PaidBefore, PaperBank, PostalAddress } from '../documents/model'
 import type { PrintedOption } from '../documents/options-block'
 import type { TaxIdentityFields } from '../parties/tax'
+import { COUNTRY_STOPS, isAbroadCompany, italianLeftovers, type TaxNumberField } from '../tax/abroad'
+import { Dec } from '../tax/decimal'
+import { ownWordsIn } from './own-words'
 import { NO_SDI_CODE, splitEuVatNumber } from '../parties/tax'
 import type { PriceBasis } from '../tax/vat-summary'
 import type {
@@ -49,13 +52,42 @@ export interface CompanySellerFacts {
   readonly soleShareholder: boolean
   readonly inLiquidation: boolean
   readonly address: PostalAddress | null
+  /** Its country, where the address names none. */
+  readonly country?: string | null
+}
+
+/** The seller of an invoice from a company outside Italy, as it names itself: the `seller` snapshot such an invoice keeps. No FatturaPA is made of it. */
+export interface AbroadSeller {
+  readonly kind: 'ABROAD'
+  readonly name: string
+  readonly address: Address
+  readonly vatNumber: string | null
+  readonly fiscalCode: string | null
+}
+export type InvoiceSeller = FatturaPaSeller | AbroadSeller
+/** Whether an invoice was issued by a company outside Italy (its kept seller says it, whatever the company's row says since). */
+export const isAbroadSeller = (seller: unknown): seller is AbroadSeller => seller !== null && typeof seller === 'object' && (seller as { kind?: unknown }).kind === 'ABROAD'
+
+const text = (value: string | null | undefined): string | null => value?.trim() || null
+
+function abroadSellerOf(company: CompanySellerFacts): { readonly seller: AbroadSeller | null; readonly issues: Issue[] } {
+  const issues: Issue[] = []
+  const { address } = company
+  const [vatNumber, fiscalCode] = [text(company.vatNumber), text(company.fiscalCode)]
+  if (!vatNumber && !fiscalCode) issues.push({ path: 'company/taxNumber', message: 'The company needs its tax number on the invoice (in Pakistan its NTN or STRN): type it with the company.' })
+  // A company that still carries Italian tax data is an Italian one with a wrong country, or half moved: it never sells at the easy rate.
+  for (const left of italianLeftovers(company)) issues.push({ path: `company/country/${left}`, message: COUNTRY_STOPS[left] })
+  if (!text(company.legalName)) issues.push({ path: 'company/legalName', message: 'The company needs its legal name.' })
+  if (!address || !text(address.line1) || !text(address.city) || !text(address.country)) issues.push({ path: 'company/address', message: 'The company needs its address on the invoice: street, city and country.' })
+  return { seller: issues.length > 0 ? null : { kind: 'ABROAD', name: company.legalName.trim(), address: addressOf(address!), vatNumber, fiscalCode }, issues }
 }
 
 const REGIME = /^RF(0[1-9]|1[0-9]|20)$/
 const ITALIAN_VAT = /^(?:IT)?(\d{11})$/
 
-/** The seller as FatturaPA names it, or the problems (paths `company/...`) the company's row must fix first. */
-export function sellerOf(company: CompanySellerFacts): { readonly seller: FatturaPaSeller | null; readonly issues: Issue[] } {
+/** The seller as the invoice names it, or the problems (paths `company/...`) the company's row must fix first: in Italy as FatturaPA asks. */
+export function sellerOf(company: CompanySellerFacts): { readonly seller: InvoiceSeller | null; readonly issues: Issue[] } {
+  if (isAbroadCompany(company)) return abroadSellerOf(company)
   const issues: Issue[] = []
   const vat = company.vatNumber === null ? null : ITALIAN_VAT.exec(company.vatNumber.replace(/\s+/g, '').toUpperCase())?.[1] ?? null
   if (vat === null) issues.push({ path: 'company/vatNumber', message: 'The company needs its Partita IVA (IT and 11 digits) to issue an invoice.' })
@@ -108,7 +140,11 @@ export const printedAddressOf = (address: Address): PostalAddress => ({
  * seller without a codice fiscale says it is the Partita IVA (sellerOf leaves it out only then). Else `known` is the company as it is
  * now, and an unsaid codice fiscale is the company's, while its Partita IVA is still the seller's.
  */
-export function companyAsIssued(known: CompanyLegal, seller: FatturaPaSeller, ofItsDay: boolean): CompanyLegal {
+export function companyAsIssued(known: CompanyLegal, seller: InvoiceSeller, ofItsDay: boolean): CompanyLegal {
+  if (isAbroadSeller(seller)) {
+    const { address } = seller
+    return { ...known, legalName: seller.name, vatNumber: seller.vatNumber, fiscalCode: seller.fiscalCode, address: printedAddressOf(address) }
+  }
   const said = sellerOf({
     legalName: known.legalName,
     vatNumber: known.vatNumber,
@@ -170,8 +206,19 @@ export interface ViesProof {
   readonly checkedAt: string
 }
 
-/** The billTo snapshot: FatturaPA's buyer, plus the proof of a zero-rated EU sale. */
-export type BillTo = FatturaPaBuyer & { readonly vies?: ViesProof | null }
+/** The buyer on the invoice of a company outside Italy: its name, its place and its tax number as its own country writes it. */
+export interface PlainBuyer {
+  readonly kind: 'PLAIN'
+  readonly name: string
+  readonly address: Address
+  /** Null: a person without one. */
+  readonly taxNumber: string | null
+  /** Which of the customer's two number fields it stood in: each has its own name on the paper. */
+  readonly taxNumberField?: TaxNumberField | undefined
+}
+
+/** The billTo snapshot: FatturaPA's buyer, plus the proof of a zero-rated EU sale; from a company outside Italy the plain buyer. */
+export type BillTo = (FatturaPaBuyer | PlainBuyer) & { readonly vies?: ViesProof | null }
 
 export interface BuyerFacts {
   readonly legalName: string
@@ -180,7 +227,12 @@ export interface BuyerFacts {
   /** The ACTIVE registered office (FatturaPA Sede of the buyer), else its default invoice address. */
   readonly address: PostalAddress | null
   readonly vies?: ViesProof | null
+  /** Set when the seller is a company outside Italy: whether the buyer is a business (then its tax number stands on the invoice). */
+  readonly abroad?: { readonly business: boolean } | undefined
 }
+
+/** What a business customer of a company outside Italy still lacks, and where it is typed. */
+export const NO_TAX_NUMBER = "The customer's tax number is missing: the invoice names it. Type it with the customer (in Italy the VAT number, IT and 11 digits)."
 
 /** Why no invoice is made of a customer without tax details: what to add, and where (the one sentence of every invoice path). */
 export const NO_TAX_DETAILS =
@@ -190,6 +242,13 @@ export const NO_TAX_DETAILS =
 export function billToOf(facts: BuyerFacts): { readonly billTo: BillTo | null; readonly issues: Issue[] } {
   const issues: Issue[] = []
   const identity = facts.identity
+  if (facts.abroad) {
+    const vatNumber = text(identity?.vatNumber)
+    const taxNumber = vatNumber ?? text(identity?.fiscalCode)
+    if (facts.abroad.business && !taxNumber) issues.push({ path: 'party/taxIdentity/vatNumber', message: NO_TAX_NUMBER })
+    if (facts.address === null) issues.push({ path: 'party/addresses', message: "The customer has no address for the invoice yet: type its registered office." })
+    return { billTo: issues.length > 0 ? null : { kind: 'PLAIN', name: facts.legalName.trim(), address: addressOf(facts.address!), taxNumber, ...(taxNumber ? { taxNumberField: vatNumber ? 'vatNumber' : 'fiscalCode' } : {}) }, issues }
+  }
   if (identity === null) issues.push({ path: 'party/taxIdentity', message: NO_TAX_DETAILS })
   if (facts.address === null) issues.push({ path: 'party/addresses', message: "The customer has no registered office: the invoice names the buyer's seat (sede legale)." })
   if (identity === null || facts.address === null) return { billTo: null, issues }
@@ -225,6 +284,7 @@ export function billToOf(facts: BuyerFacts): { readonly billTo: BillTo | null; r
 
 /** The buyer of a billTo snapshot, without the proof (the builder takes FatturaPA's shape only). */
 export function buyerOfBillTo(billTo: BillTo): FatturaPaBuyer {
+  if (billTo.kind === 'PLAIN') throw new Error('an invoice of a company outside Italy has no e-invoice')
   const { vies: _vies, ...buyer } = billTo as BillTo & { vies?: unknown }
   return buyer as FatturaPaBuyer
 }
@@ -251,7 +311,7 @@ export interface StoredLine extends StoredVat {
   /** B-W2b-374 (XF3:03): the options of the order line it bills, printed on the copy only (the XML's Descrizione is the line's). */
   readonly options?: readonly PrintedOption[] | null
   /** What a look's columns may show of it, on the copy only: size, colour, customs code, its order, a person's own words. */
-  readonly paper?: Pick<DocumentLine, 'size' | 'colour' | 'hsCode' | 'ddtNumber' | 'orderNumber' | 'own' | 'counts'> | null
+  readonly paper?: Pick<DocumentLine, 'size' | 'madeToMeasure' | 'sizeApart' | 'colour' | 'hsCode' | 'ddtNumber' | 'orderNumber' | 'own' | 'counts'> | null
 }
 
 /** An invoice as issued: what both documents print. */
@@ -262,7 +322,7 @@ export interface IssuedInvoice {
   readonly issueDate: BusinessDate
   readonly currency: string
   readonly priceBasis: PriceBasis
-  readonly seller: FatturaPaSeller
+  readonly seller: InvoiceSeller
   readonly billTo: BillTo
   readonly lines: readonly StoredLine[]
   readonly netTotal: MinorUnits
@@ -282,6 +342,8 @@ export interface IssuedInvoice {
   readonly paymentTerms?: { readonly condition: 'TP01' | 'TP02' | 'TP03'; readonly installments: readonly { readonly method: string; readonly amount: MinorUnits; readonly dueDate?: string | null; readonly iban?: string | null }[] } | null
   /** The printed name of its payment terms in the paper's language ("Bank transfer 30 days end of month"); the paper only. */
   readonly termsWords?: string | null
+  /** Deposits its customer paid before, without an invoice of their own; the paper only. */
+  readonly paidBefore?: readonly PaidBefore[] | undefined
   /** The company's bank account as stored now: the paper names the bank and the holder of the account the invoice asks to pay to. */
   readonly bank?: PaperBank | null
   /** Where the goods went when that is not the buyer's seat, and how they were sent; the paper only. */
@@ -307,6 +369,7 @@ const decimalText = (minor: MinorUnits, currency: string): string => fromMinorUn
 
 /** The FatturaPA builder's input for an issued invoice. Throws when a stored line holds a VAT the builder cannot carry. */
 export function fatturaPaInputOf(invoice: IssuedInvoice): FatturaPaInvoiceInput {
+  if (isAbroadSeller(invoice.seller)) throw new Error('an invoice of a company outside Italy has no e-invoice')
   const ordinary = invoice.lines.filter((line) => line.kind !== 'DEPOSIT_DEDUCTION')
   const deductions = invoice.lines.filter((line) => line.kind === 'DEPOSIT_DEDUCTION')
   const lines: FatturaPaLineInput[] = ordinary.map((line) => {
@@ -384,6 +447,7 @@ function copyParty(billTo: BillTo): DocumentInput['party'] {
   const address = printedAddressOf(billTo.address)
   if (billTo.kind === 'IT_BUSINESS') return { name, address, vatNumber: `IT${billTo.vatNumber}`, fiscalCode: billTo.fiscalCode ?? null, sdiCode: billTo.sdiCode ?? null, pec: billTo.pec ?? null }
   if (billTo.kind === 'IT_CONSUMER') return { name, address, fiscalCode: billTo.fiscalCode, sdiCode: billTo.sdiCode ?? null, pec: billTo.pec ?? null }
+  if (billTo.kind === 'PLAIN') return { name, address, ...(billTo.taxNumberField === 'fiscalCode' ? { fiscalCode: billTo.taxNumber } : { vatNumber: billTo.taxNumber }) }
   return { name, address, vatNumber: `${billTo.country === 'GR' ? 'EL' : billTo.country}${billTo.taxId}` }
 }
 
@@ -401,20 +465,28 @@ export function invoicePaymentOf(invoice: Pick<IssuedInvoice, 'docType' | 'gross
   const own = invoice.bank ?? null
   const compact = (iban: string): string => iban.replace(/\s+/g, '').toUpperCase()
   const iban = parts.map((part) => part.iban).find((value): value is string => typeof value === 'string' && value.trim() !== '') ?? own?.iban ?? null
-  const bank: PaperBank | null = iban === null ? null : own && compact(own.iban) === compact(iban) ? own : { iban }
+  // A bank without IBANs: the company's own account by its number.
+  const bank: PaperBank | null = iban === null ? (own?.accountNumber ? own : null) : own?.iban && compact(own.iban) === compact(iban) ? own : { iban }
   return { method: parts[0]?.method ?? null, bank, instalments: parts.map((part) => ({ dueDate: part.dueDate ?? null, amountMinor: part.amount })) }
 }
 
 const ASKS_FOR_MONEY: readonly InvoiceDocType[] = ['TD01', 'TD02', 'TD05', 'TD24']
 
+/** A price typed with VAT, without it: the paper names the amount of a line without VAT, so its price too (as the e-invoice does). */
+function netUnitPrice(line: Pick<StoredLine, 'unitPrice' | 'quantity' | 'discountPct' | 'netAmount'>, currency: string): string {
+  const pieces = new Dec(line.quantity).times(new Dec(100).minus(line.discountPct ?? 0)).dividedBy(100)
+  return pieces.isZero() ? line.unitPrice : fromMinorUnits(line.netAmount, currency).dividedBy(pieces).toDecimalPlaces(6).toFixed()
+}
+const ownNotes = (text: string | null | undefined, language: DocumentLanguage): string | null => (text ? ownWordsIn(text, language) : null)
+
 /** The INVOICE_COPY document of an issued invoice (the company's legal data is added by platform/documents). */
 export function invoiceCopyOf(invoice: IssuedInvoice, language: DocumentLanguage): Omit<DocumentInput, 'company' | 'sample'> {
   const lines: DocumentLine[] = invoice.lines.map((line) => ({
     code: line.itemCode,
-    description: line.description,
+    description: ownWordsIn(line.description, language),
     quantity: line.quantity,
     uom: line.uom ?? (language === 'it' ? 'N.' : 'No.'),
-    unitPrice: line.unitPrice,
+    unitPrice: invoice.priceBasis === 'GROSS' ? netUnitPrice(line, invoice.currency) : line.unitPrice,
     discountPercent: line.discountPct,
     amountMinor: line.netAmount,
     vatRate: line.vatRatePct,
@@ -446,12 +518,13 @@ export function invoiceCopyOf(invoice: IssuedInvoice, language: DocumentLanguage
       vat: invoice.vatSummary.map((entry) => ({ rate: entry.rate ?? '0', nature: entry.nature, taxableMinor: entry.taxable, vatMinor: entry.vat, reason: entry.legalRef ?? null })),
       grossMinor: invoice.grossTotal,
       ...(deposit > 0 ? { depositMinor: deposit } : {}),
+      ...(invoice.paidBefore && invoice.paidBefore.length > 0 ? { paidBefore: invoice.paidBefore, dueMinor: invoice.grossTotal - invoice.paidBefore.reduce((sum, paid) => sum + (paid.takenOff ? paid.amountMinor : 0), 0) } : {}),
     },
     invoice: { kind: invoice.docType, dueDate: due },
     paymentTerms: invoice.termsWords ?? null,
     payment: invoicePaymentOf(invoice),
     deliverTo: invoice.deliverTo ?? null,
     sent: invoice.sent ?? null,
-    notes: invoice.paperCausale ?? invoice.causale,
+    notes: ownNotes(invoice.paperCausale ?? invoice.causale, language),
   }
 }

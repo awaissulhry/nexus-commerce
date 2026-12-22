@@ -43,6 +43,10 @@ describe('the mail of an invoice', () => {
   })
   it('asks for no money when nothing is open, and never on a credit note; Italian in Italian', () => {
     expect(invoiceMail({ ...facts, open: 0 }).body).not.toMatch(/Please pay/)
+    const before = { ...facts, paidBefore: [{ day: '2026-12-01', amountMinor: 1_000, takenOff: true }, { day: '2026-12-02', amountMinor: 99, takenOff: false }] }
+    expect(invoiceMail(before).body).toContain('Deposit paid on 1 Dec 2026: €10.00.')
+    expect(invoiceMail({ ...before, language: 'it' }).body).toMatch(/Acconto pagato il .*\nResta da pagare: /)
+    expect(invoiceMail({ ...facts, paidBefore: [{ day: '2026-12-01', amountMinor: facts.total, takenOff: true }] }).body).not.toMatch(/Please pay/)
     const credit = invoiceMail({ ...facts, language: 'it', creditNote: true })
     expect(credit.body).toContain('nota di credito')
     expect(credit.body).not.toContain('Da pagare')

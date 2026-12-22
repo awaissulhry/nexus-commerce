@@ -72,7 +72,7 @@ export const events = [
     type: 'invoice.files_attached',
     context: 'invoicing',
     description: 'An issued invoice names its FatturaPA XML and its PDF courtesy copy.',
-    payload: z.strictObject({ invoiceId: z.uuid(), xmlFileId: z.uuid(), pdfFileId: z.uuid(), partyId: livePartyId() /* B-SA-004 */ }),
+    payload: z.strictObject({ invoiceId: z.uuid(), xmlFileId: z.uuid().nullable(), pdfFileId: z.uuid(), partyId: livePartyId() /* B-SA-004 */ }),
     live: { permission: 'invoices.view', fields: ['invoiceId'] },
   }),
   defineEvent({

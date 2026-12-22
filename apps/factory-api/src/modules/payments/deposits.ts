@@ -9,6 +9,7 @@ import { command, type CommandCaller, type CommandTools, type CommandTx } from '
 import { serverClock } from '../../core/time'
 import type { FilesRuntime } from '../../platform/files/service'
 import { insertDepositDraft, readDepositRequest } from '../invoicing/drafts'
+import { sellerAbroadOf } from '../invoicing/abroad'
 import { partyFacts } from '../invoicing/facts'
 import { filesAfterIssue, issueInCommand, refusal, seriesKindFor } from '../invoicing/issue'
 import { invoiceDetail, readInvoice, type InvoiceDetail } from '../invoicing/store'
@@ -71,7 +72,9 @@ export async function depositReceived(files: FilesRuntime, caller: CommandCaller
   const context = officeContextOf(caller)
   const request = await caller.withClient((client) => readDepositRequest(client, body.depositRequestId))
   assertMay(context, PAYMENTS_VIEW, PAYMENTS_RECORD, request ? { companyId: request.companyId, partyId: request.partyId } : null, 'Deposit request')
-  const current = request!
+  const seller = await caller.withClient((client) => sellerAbroadOf(client, request!.companyId))
+  // A company outside Italy makes no deposit invoice, whatever its request said when it was asked.
+  const current = seller ? { ...request!, fiscalDocument: 'NONE' as const, fiscalRule: 'COMPANY_OUTSIDE_ITALY' } : request!
   if (current.status !== 'OPEN') throw new InvalidStateError(`The deposit request is ${current.status}: a payment goes to an OPEN request.`)
   const checked = await checkPayment(caller, { companyId: current.companyId, partyId: current.partyId, amount: body.amount, currency: current.currency, receivedOn: body.receivedOn, externalRef: body.externalRef, method: body.method, notTheSame: body.notTheSame, internalNote: body.internalNote })
 
@@ -80,7 +83,7 @@ export async function depositReceived(files: FilesRuntime, caller: CommandCaller
     const allocated = (await client.paymentAllocation.aggregate({ where: { depositRequestId: current.id }, _sum: { amount: true } }))._sum.amount ?? 0
     const paidAmount = Math.min(checked.amount, Math.max(0, current.amount - allocated))
     const decision = depositInvoiceDecision({ fiscalDocument: current.fiscalDocument, fiscalRule: current.fiscalRule, paidAmount, paidOn: checked.receivedOn, goodsLeftOn: await goodsLeftOn(client, current.orderId) })
-    const facts = await partyFacts(client, current.partyId, businessDate(serverClock.now()), serverClock.now())
+    const facts = await partyFacts(client, current.partyId, businessDate(serverClock.now()), serverClock.now(), current.companyId)
     const ruleNow = facts?.profile ? depositRuleNow(facts.profile) : null
     return { paidAmount, decision, ruleNow: ruleNow ? `${ruleNow.documentType ?? 'NONE'}${ruleNow.ruleId ? ` (${ruleNow.ruleId})` : ''}: ${ruleNow.reason}` : null }
   })

@@ -82,10 +82,15 @@ export function depositRequestFor(version: DepositVersionFacts, acceptedOn: Busi
 /** The company's account the deposit is paid to (Q12: by bank transfer). */
 export interface BankDetails {
   readonly accountHolder: string
-  readonly iban: string
+  /** Null: an account without one, by its number. */
+  readonly iban: string | null
+  readonly accountNumber?: string | null | undefined
   readonly bic: string | null
   readonly bankName: string | null
 }
+
+/** The account as a sentence names it: its IBAN, or its number. */
+export const accountWords = (bank: Pick<BankDetails, 'iban' | 'accountNumber'>, language: DocumentLanguage): string => (bank.iban ? `IBAN ${bank.iban}` : `${language === 'it' ? 'numero di conto' : 'account number'} ${bank.accountNumber ?? ''}`)
 
 /** B-OM-009 (order money tab M3-B7): what the reference names — the quote and version, or the order (a request made on an order). */
 export type DepositDocumentKind = 'QUOTE' | 'ORDER'
@@ -128,11 +133,11 @@ export function paymentInstructions(input: {
   let text: string
   if (input.language === 'it') {
     const what = input.kind === 'CAPARRA' ? 'una caparra confirmatoria' : 'un acconto'
-    const to = bank ? ` sul conto intestato a ${bank.accountHolder}, IBAN ${bank.iban}${bank.bic ? `, BIC ${bank.bic}` : ''}${bank.bankName ? ` (${bank.bankName})` : ''}` : ''
+    const to = bank ? ` sul conto intestato a ${bank.accountHolder}, ${accountWords(bank, input.language)}${bank.bic ? `, BIC ${bank.bic}` : ''}${bank.bankName ? ` (${bank.bankName})` : ''}` : ''
     text = `Vi chiediamo ${what} di ${amount} entro il ${due}, con bonifico bancario${to}, causale «${reference}».${bank ? '' : ' Le coordinate bancarie vi saranno comunicate a parte.'}`
   } else {
     const what = input.kind === 'CAPARRA' ? 'a confirmatory deposit (caparra confirmatoria)' : 'an advance payment'
-    const to = bank ? ` to the account of ${bank.accountHolder}, IBAN ${bank.iban}${bank.bic ? `, BIC ${bank.bic}` : ''}${bank.bankName ? ` (${bank.bankName})` : ''}` : ''
+    const to = bank ? ` to the account of ${bank.accountHolder}, ${accountWords(bank, input.language)}${bank.bic ? `, BIC ${bank.bic}` : ''}${bank.bankName ? ` (${bank.bankName})` : ''}` : ''
     text = `We ask for ${what} of ${amount} by ${due}, by bank transfer${to}, reference "${reference}".${bank ? '' : ' Our bank details will follow separately.'}`
   }
   return { method: 'BANK_TRANSFER', amount: input.amount, currency: input.currency, dueDate: input.dueDate, reference, bank, text }

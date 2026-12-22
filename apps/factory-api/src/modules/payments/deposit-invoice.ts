@@ -1,3 +1,4 @@
+import { sellerAbroadOf } from '../invoicing/abroad'
 import { DomainError } from '@nexus/factory-domain/core/errors'
 import { depositFirstWords, depositInvoiceDecision, depositInvoiceWaitMs, type DepositFirstHeld } from '@nexus/factory-domain/invoicing/deposit'
 import { INVOICES_ISSUE } from '@nexus/factory-domain/invoicing/permissions'
@@ -77,6 +78,8 @@ type Owed = { readonly outcome: 'not_required' | 'exists'; readonly companyId: s
 async function owedFor(db: CommandTx, paid: DepositPaid): Promise<Owed | null> {
   const request = await db.depositRequest.findUnique({ where: { id: paid.depositRequestId }, select: { id: true, companyId: true, fiscalDocument: true, fiscalRule: true, orderId: true } })
   if (!request) return null
+  // A company outside Italy makes no deposit invoice, whatever its request said when it was asked.
+  if (await sellerAbroadOf(db, request.companyId)) return { outcome: 'not_required', companyId: request.companyId }
   const payment = await db.payment.findUnique({ where: { id: paid.paymentId }, select: { status: true, createdAt: true } })
   // What this payment placed on the request, its reversals counted (a taken-back acceptance places nothing).
   const placed = payment?.status === 'RECEIVED' ? ((await db.paymentAllocation.aggregate({ where: { paymentId: paid.paymentId, depositRequestId: request.id }, _sum: { amount: true } }))._sum.amount ?? 0) : 0

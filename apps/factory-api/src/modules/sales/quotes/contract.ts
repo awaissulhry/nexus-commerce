@@ -718,7 +718,7 @@ const instructionsView = output({
   /** What the customer writes on the transfer (causale). */
   reference: z.string(),
   /** Null while the company has no bank details on record. */
-  bank: output({ accountHolder: z.string(), iban: z.string(), bic: z.string().nullable(), bankName: z.string().nullable() }).nullable(),
+  bank: output({ accountHolder: z.string(), iban: z.string().nullable(), accountNumber: z.string().nullable().optional(), bic: z.string().nullable(), bankName: z.string().nullable() }).nullable(),
   text: z.string(),
 })
 

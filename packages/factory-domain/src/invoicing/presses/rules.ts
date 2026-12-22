@@ -1,3 +1,4 @@
+import type { PaidBefore } from '../../documents/model'
 import type { DocumentLanguage } from '../../documents/model'
 import { formatDate, formatMoney } from '../../documents/format'
 import type { MinorUnits } from '../../core/money'
@@ -140,6 +141,8 @@ export interface InvoiceMailFacts {
   /** A sentence of the person who sends it. */
   readonly message?: string | null
   readonly senderName?: string | null
+  /** What the customer paid before, as the paper takes it off (a company outside Italy). */
+  readonly paidBefore?: readonly PaidBefore[] | undefined
 }
 
 /** The mail an invoice (or a credit note) goes with, its PDF attached. Italian, or English for every other language. */
@@ -157,12 +160,15 @@ export function invoiceMail(facts: InvoiceMailFacts): { readonly subject: string
     : it
       ? `in allegato trovate la fattura n. ${facts.number} del ${day(facts.issueDate)}${orders}: ${money(facts.total)}.`
       : `attached is invoice ${facts.number} of ${day(facts.issueDate)}${orders}: ${money(facts.total)}.`
-  const pay = facts.creditNote || facts.open <= 0 ? null : facts.dueDate ? (it ? `Da pagare entro il ${day(facts.dueDate)}. Il conto è sulla fattura.` : `Please pay it by ${day(facts.dueDate)}. The account stands on the invoice.`) : null
+  const off = facts.creditNote ? [] : (facts.paidBefore ?? []).filter((paid) => paid.takenOff)
+  const toPay = facts.total - off.reduce((sum, paid) => sum + paid.amountMinor, 0)
+  const before = [...off.map((paid) => (it ? `Acconto pagato il ${day(paid.day)}: ${money(paid.amountMinor)}.` : `Deposit paid on ${day(paid.day)}: ${money(paid.amountMinor)}.`)), ...(off.length > 0 ? [it ? `Resta da pagare: ${money(toPay)}.` : `Still to pay: ${money(toPay)}.`] : [])]
+  const pay = facts.creditNote || facts.open <= 0 || toPay <= 0 ? null : facts.dueDate ? (it ? `Da pagare entro il ${day(facts.dueDate)}. Il conto è sulla fattura.` : `Please pay it by ${day(facts.dueDate)}. The account stands on the invoice.`) : null
   const ask = it ? 'Per qualsiasi domanda potete rispondere a questa e-mail.' : 'If you have any question, just reply to this e-mail.'
   const message = facts.message?.trim() || null
   const sign = [facts.senderName?.trim() || null, facts.companyName].filter((line): line is string => line !== null).join('\n')
   return {
     subject: it ? `${name.charAt(0).toUpperCase()}${name.slice(1)} ${facts.number} — ${facts.companyName}` : `${name.charAt(0).toUpperCase()}${name.slice(1)} ${facts.number} — ${facts.companyName}`,
-    body: [hello, '', what, ...(pay ? ['', pay] : []), ...(message ? ['', message] : []), '', ask, '', sign].join('\n'),
+    body: [hello, '', what, ...before, ...(pay ? ['', pay] : []), ...(message ? ['', message] : []), '', ask, '', sign].join('\n'),
   }
 }

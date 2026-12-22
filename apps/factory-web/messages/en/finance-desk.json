@@ -61,7 +61,9 @@
   "fix": {
     "company": "Open Settings › Money",
     "draft": "Open the draft",
-    "party": "Open the customer"
+    "party": "Open the customer",
+    "bank": "Type the bank account",
+    "companyPage": "Open our company"
   },
   "front": {
     "again": "Send it again…",
@@ -300,6 +302,7 @@
     "depositFirstPlain": "First the deposit’s own invoice {number} gets its number. This invoice takes it off.",
     "draft": "Open as a draft",
     "first": "This first, then it can go",
+    "importVat": "The customer pays the import VAT at the customs in {country}. It is not on this invoice.",
     "invoice": "Invoice for {customer}",
     "more": "More",
     "noNumber": "No number series for this year",

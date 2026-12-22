@@ -175,7 +175,7 @@ interface NewUnit {
 export async function addUnitInCommand(tools: CommandTools, current: QuoteRow, version: VersionRow, unit: NewUnit): Promise<string> {
   const { tx, now } = tools
   assertDraft(version)
-  const party = await quotePartyOf(tx, current.partyId, businessDate(now), now)
+  const party = await quotePartyOf(tx, current.partyId, businessDate(now), now, current.companyId)
   if (!party) throw new NotFoundError('Customer not found.')
   assertQuotable(party, 'party')
   const lines = await tx.quoteLine.findMany({ where: { versionId: version.id }, select: { seq: true } })

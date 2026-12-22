@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import type { FatturaPaSeller } from './fatturapa/types'
 import { depositInvoiceWaitMs } from './deposit'
 import { describe, expect, it } from 'vitest'
 import { validateXML } from 'xmllint-wasm'
@@ -52,7 +53,7 @@ describe('the company on the paper of an issued invoice', () => {
     expect(companyAsIssued(printed, corrected, true)).toEqual({ ...printed, legalName: 'Pelletteria Fittizia S.p.A.', shareCapital: null, soleShareholder: true, address: { line1: 'Via Nuova Finta 9, Scala B', postalCode: '40121', city: 'Bologna', province: 'BO', country: 'IT' } })
   })
   it('keeps what a stored seller does not say: without a register entry of its own the paper is printed all the same', () => {
-    const { rea: _rea, ...silent } = { ...seller!, address: { ...seller!.address, street: 'Via dei Conciatori Finti', streetNumber: '7' } }
+    const { rea: _rea, ...silent } = { ...(seller! as FatturaPaSeller), address: { ...seller!.address, street: 'Via dei Conciatori Finti', streetNumber: '7' } }
     const today = { ...printed, soleShareholder: true, fiscalCode: '98765432109' }
     const said = companyAsIssued(today, silent, false)
     expect(said).toEqual({ ...today, address: { ...company.address, line1: 'Via dei Conciatori Finti 7' } })

@@ -326,30 +326,30 @@ describe('a quote without tax details (the VAT is undecided)', () => {
     totals: { net: 360000, vat: [], gross: 360000 },
   }
 
-  it('the document says that VAT is added later, in both languages, and never 0 % or exempt', () => {
+  it('the document says that VAT comes with the invoice, in both languages, and never 0 % or exempt', () => {
     const it = composeDocument({ ...quoteDocument(undecided), company: COMPANY })
-    expect(it.totals.slice(1)).toEqual([{ label: 'IVA', value: 'Aggiunta in seguito', strong: false }, { label: 'Totale senza IVA', value: '€ 3.600,00', strong: true }])
+    expect(it.totals.slice(1)).toEqual([{ label: 'IVA', value: 'Con la fattura', strong: false }, { label: 'Totale senza IVA', value: '€ 3.600,00', strong: true }])
     const en = composeDocument({ ...quoteDocument({ ...undecided, language: 'en' }), company: COMPANY })
-    expect(en.totals.slice(1).map((row) => [row.label, row.value])).toEqual([['VAT', 'Added later'], ['Total without VAT', '€3,600.00']])
+    expect(en.totals.slice(1).map((row) => [row.label, row.value])).toEqual([['VAT', 'With the invoice'], ['Total without VAT', '€3,600.00']])
     expect(JSON.stringify(it)).not.toMatch(/esent|non imponibile|IVA 0/i)
   })
 
-  it('a document cannot say "VAT is added later" and name a VAT', () => {
+  it('a document cannot say "VAT comes with the invoice" and name a VAT', () => {
     const document = quoteDocument(undecided)
     expect(() => composeDocument({ ...document, totals: { ...document.totals!, vat: [{ rate: '22', nature: null, taxableMinor: 360000, vatMinor: 79200 }], grossMinor: 439200 }, company: COMPANY })).toThrow()
   })
 
   it("the mail says it too, also after the office's own words", () => {
     const mail = (language: 'it' | 'en', message: string | null, vatLater: boolean) => quoteMail({ language, number: '#1 v1', validUntil: '2026-11-28', linkUntil: '2026-12-12', recipientName: null, message, resend: false, vatLater })
-    expect(mail('it', null, true).stored).toContain("I prezzi sono senza IVA: l'IVA sarà aggiunta in seguito.")
-    expect(mail('en', 'Hi Anna.', true).withLink('http://localhost/l')).toContain('Hi Anna.\n\nThe prices are without VAT: VAT is added later.')
+    expect(mail('it', null, true).stored).toContain("I prezzi sono senza IVA: l'IVA arriva con la fattura.")
+    expect(mail('en', 'Hi Anna.', true).withLink('http://localhost/l')).toContain('Hi Anna.\n\nThe prices are without VAT: VAT comes with the invoice.')
     expect(mail('en', null, false).stored).not.toContain('VAT')
   })
 
   it("its terms are a business's, with prices that exclude VAT, added later", () => {
     expect(termsKindOf(null)).toBe('BUSINESS')
-    expect(quoteTerms({ ...TERMS, taxMode: null }).clauses[0]).toMatchObject({ code: 'PRICES', text: "Prezzi al netto dell'IVA. L'IVA sarà aggiunta in seguito." })
-    expect(quoteTerms({ ...TERMS, language: 'en', taxMode: null }).clauses[0]!.text).toBe('Prices exclude VAT. VAT is added later.')
+    expect(quoteTerms({ ...TERMS, taxMode: null }).clauses[0]).toMatchObject({ code: 'PRICES', text: "Prezzi al netto dell'IVA. L'IVA arriva con la fattura." })
+    expect(quoteTerms({ ...TERMS, language: 'en', taxMode: null }).clauses[0]!.text).toBe('Prices exclude VAT. VAT comes with the invoice.')
   })
 })
 

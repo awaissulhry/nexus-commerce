@@ -2,7 +2,7 @@ import type { Prisma } from '@nexus/factory-db'
 import { toMinorUnits } from '@nexus/factory-domain/core/money'
 import { scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { businessDate } from '@nexus/factory-domain/core/time'
-import { chooseInvoiceType, immediateDeadline, presetDeadline } from '@nexus/factory-domain/invoicing/from-shipment/deadlines'
+import { chooseAbroad, chooseInvoiceType, immediateDeadline, presetDeadline } from '@nexus/factory-domain/invoicing/from-shipment/deadlines'
 import { notInvoiced, type NotInvoicedRow } from '@nexus/factory-domain/invoicing/from-shipment/shipped'
 import { INVOICES_VIEW } from '@nexus/factory-domain/invoicing/permissions'
 import { monthOf } from '@nexus/factory-domain/invoicing/fatturapa/format'
@@ -12,6 +12,7 @@ import { lineAmount } from '@nexus/factory-domain/tax/vat-summary'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import { companiesAbroad } from '../abroad'
 import { officeContextOf } from '../store'
 import { freightBilledOf, invoicedOf, orderPrices, presetsOf, readDdts, shippedOf, type DdtRow } from './store'
 // B-W2b-GB02 (G148): goods shipped without a DDT (their immediate invoice) are in the list too.
@@ -70,6 +71,7 @@ export async function shippedNotInvoiced(caller: CommandCaller, query: QueueQuer
     const orderIds = [...new Set([...prices.values()].map((price) => price.orderId))]
     const paid = orderIds.length > 0 ? await client.paymentAllocation.findMany({ where: { depositRequest: { orderId: { in: orderIds } } }, select: { amount: true, depositRequest: { select: { orderId: true } } } }) : []
     const presets = await presetsOf(client, openDdts.map((ddt) => ddt.partyId))
+    const abroad = await companiesAbroad(client, openDdts.map((ddt) => ddt.companyId))
     const freightTaken = await freightBilledOf(client, openDdts.map((ddt) => ddt.id))
 
     const ddtViews = openDdts.map((ddt) => {
@@ -108,8 +110,8 @@ export async function shippedNotInvoiced(caller: CommandCaller, query: QueueQuer
         valueAmount: asMoney('price', lines.reduce((sum, line) => sum + (line.netAmount ?? 0), 0)),
         depositPaidAmount: asMoney('price', paid.filter((row) => orders.some((order) => order.id === row.depositRequest?.orderId)).reduce((sum, row) => sum + row.amount, 0)),
         drafts: [...new Set(lines.flatMap((line) => line.drafts))],
-        immediate: immediateDeadline({ number: ddt.number, date: ddt.date }, today),
-        deadline: presetDeadline({ number: ddt.number, date: ddt.date }, presets.get(ddt.partyId)?.preset ?? 'TD01', today),
+        immediate: abroad.has(ddt.companyId) ? null : immediateDeadline({ number: ddt.number, date: ddt.date }, today),
+        deadline: abroad.has(ddt.companyId) ? null : presetDeadline({ number: ddt.number, date: ddt.date }, presets.get(ddt.partyId)?.preset ?? 'TD01', today),
         freight: { amount: asMoney('price', ddt.freightCharge), currency: ddt.orderCurrency, billed: freightTaken.some((row) => row.ddtId === ddt.id) },
       }
     })
@@ -137,7 +139,7 @@ export async function shippedNotInvoiced(caller: CommandCaller, query: QueueQuer
       const preset = presets.get(groupParty) ?? { timing: 'PER_SHIPMENT' as const, preset: 'TD01' as const }
       const months = [...new Set(views.map((view) => monthOf(view.date)))].sort().map((month) => {
         const inMonth = views.filter((view) => monthOf(view.date) === month)
-        const choice = chooseInvoiceType(inMonth.map((view) => ({ number: view.number, date: view.date })), today, undefined, 'body/docType', preset.preset)
+        const choice = abroad.has(groupCompany) ? chooseAbroad(inMonth) : chooseInvoiceType(inMonth.map((view) => ({ number: view.number, date: view.date })), today, undefined, 'body/docType', preset.preset)
         return { month, ddtIds: inMonth.map((view) => view.ddtId), suggested: choice.suggested, allowed: [...choice.allowed], deadline: choice.deadline ?? choice.deferred, words: choice.words }
       })
       return {

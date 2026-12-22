@@ -81,6 +81,7 @@
     "title": "Confirm with a fresh code",
     "confirm": "Confirm",
     "sentence": {
+      "country": "Another country changes the tax of every invoice. Type the 6-digit code from your authenticator app.",
       "default": "Type the 6-digit code from your authenticator app to make this change.",
       "invite": "Inviting people (and giving them roles) needs a fresh code from your authenticator app.",
       "workerRoles": "Giving a floor worker floor roles needs a fresh code from your authenticator app.",
@@ -147,7 +148,8 @@
     "fixFirst_one": "Fix 1 problem first",
     "fixFirst_other": "Fix {count} problems first",
     "unsaved_one": "1 change not saved",
-    "unsaved_other": "{count} changes not saved"
+    "unsaved_other": "{count} changes not saved",
+    "percent": "A rate from 0 to 100, such as 18."
   },
   "grains": {
     "label": "Sees money",
@@ -419,6 +421,30 @@
       "title": "Defaults",
       "hint": "Values new records of this company start with.",
       "where": "This company's sending domain for e-mail is set in Admin › Connections & API; its number series in Admin › Documents & numbering."
+    },
+    "country": {
+      "ask": {
+        "OUT": { "title": "{name} is no Italian company?", "body": "From now on: no Italian VAT and no e-invoice. Its invoices are made by the rules for companies outside Italy." },
+        "IN": { "title": "{name} is an Italian company?", "body": "From now on: Italian VAT, a tax regime and the e-invoice. Its invoices are made by the Italian rules." },
+        "yes": "Yes, change the country"
+      },
+      "stop": {
+        "INVOICES": "This company has issued invoices, so its country stays. Make a new company for the other country.",
+        "TAX_OFFICE": "This company is connected to the Italian tax office. End that connection first.",
+        "REGIME": "This company has an Italian tax regime. Empty that field too, then save again.",
+        "VAT_NUMBER": "This company has an Italian VAT number. Empty that field too, or type its own number, then save again."
+      }
+    },
+    "abroad": {
+      "identityHint": "What every invoice and delivery note of this company prints.",
+      "register": "Company register number",
+      "registerHint": "As your register gives it; empty when there is none.",
+      "homeRate": "Tax rate for a sale inside {country} (%)",
+      "homeRateHint": "Ask your adviser. Goods that leave the country carry 0 %.",
+      "homeRateNone": "Not typed yet",
+      "invoices": "Invoices",
+      "invoicesHint": "The PDF is the invoice. Nothing is sent to a tax office.",
+      "numberMissing": "The tax number"
     }
   },
   "site": {

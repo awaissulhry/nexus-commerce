@@ -936,7 +936,12 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
    `…_buying_request_back_guards` (2026-12-23: a request to buy made into a line of a DRAFT purchase order opens again, CONVERTED → OPEN,
    when the line or the draft goes; it redefines the buying depth's `factory_purchase_request_guard`, every other rule word for word),
    `…_order_and_price_rules_together_guards` (after all of them: the five functions two of them both redefined, each with the rules of
-   both; a folder that redefines one of them again starts from this text, and `rules-together.pg` says so)):
+   both; a folder that redefines one of them again starts from this text, and `rules-together.pg` says so),
+   `…_invoice_outside_italy_guards` (a company outside Italy: NEW `factory_company_outside_italy`, a line of its invoice carries a rate and
+   a reason and no Natura, its invoice no Italian state after the issue; a home rate from 0 to 100; it redefines `factory_invoice_line_guard`
+   and `factory_company_bank_details_guard`: an IBAN or an account number with its bank),
+   `…_invoice_outside_italy_no_italian_seller` (`factory_invoice_outside_italy_check` again: at the issue such a company has no Italian regime
+   and no Italian VAT number)):
    triggers, partial unique indexes and deferred
    constraint triggers) are not regenerated: `git mv` the branch's one, unchanged, to a timestamp between its new schema and policy folders; keep it
    out of `prisma/migrations` while `npm run migration` runs (it replays every folder, and the triggers need the new

@@ -1,14 +1,16 @@
 import { z } from 'zod'
 import type { Prisma } from '@nexus/factory-db'
-import type { CompanyLegal, DocumentInput, DocumentLanguage, PostalAddress } from '@nexus/factory-domain/documents/model'
+import type { CompanyLegal, DocumentInput, DocumentLanguage, PaidBefore, PostalAddress } from '@nexus/factory-domain/documents/model'
 import { companyAsIssued, printedAddressOf, type BillTo } from '@nexus/factory-domain/invoicing/document'
-import type { FatturaPaSeller } from '@nexus/factory-domain/invoicing/fatturapa/types'
+import { asMoney, money } from '@nexus/factory-domain/money/marked'
 import { isPaymentMethod, PAYMENT_METHODS, termsNameIn } from '@nexus/factory-domain/sales/terms/terms'
 import type { CommandTx } from '../../core/command'
 import { companyLegalIn } from '../../platform/documents/documents'
 import { paperBrandingOf, type Dress } from '../../platform/documents/looks/in-use'
 import { orderLinesPrinted } from '../sales/configurator/printed'
-import { companyBankDetails } from '../sales/deposits/deposits'
+import type { InvoiceSeller } from '@nexus/factory-domain/invoicing/document'
+import { companyAccount } from '../sales/deposits/deposits'
+import { paidBeforeOf } from './deposit-paid'
 import { lineKeysOf, paperFactsOf } from './paper-facts'
 import type { InvoiceRow, LineRow, Reader } from './store'
 import { storedSourceOf } from './terms'
@@ -23,6 +25,7 @@ import { storedSourceOf } from './terms'
  *
  * Written once, inside the issue, and frozen with the rest of the invoice. An invoice from before this was kept (null) takes today's,
  * but never another seat or tax number than its own seller's (companyAsIssued); what that seller does not say is the company's of today.
+ * No amount is in it but what a customer of a company outside Italy had paid before (`paidBefore`).
  */
 
 const text = z.string().nullable()
@@ -51,9 +54,11 @@ const kept = z.object({
   colour: text,
   logoFileId: text,
   logoDarkFileId: text,
-  bank: z.object({ accountHolder: z.string(), iban: z.string(), bic: text, bankName: text }).nullable(),
+  bank: z.object({ accountHolder: z.string(), iban: text, accountNumber: text.optional(), bic: text, bankName: text }).nullable(),
   /** The terms by name, with where they came from: a correction may give the invoice other ones. */
   terms: z.object({ source: z.string(), it: text, en: text }),
+  /** Deposits paid before the invoice (deposit-paid.ts); absent: none. */
+  paidBefore: z.array(z.object({ day: z.string(), amountMinor: money.price(z.number().int()), takenOff: z.boolean() })).optional(),
   deliverTo: place.nullable(),
   sent: z.object({ day: text, courier: text, tracking: text }).nullable(),
   /** By what each line bills (factory-domain ownWordKeys): a correction may write the lines again. */
@@ -66,6 +71,9 @@ export function keptPaperOf(value: unknown): KeptPaper | null {
   const read = kept.safeParse(value)
   return read.success ? read.data : null
 }
+
+/** The deposits the paper took off or named on its day. */
+export const paidBeforeKept = (was: KeptPaper): PaidBefore[] => (was.paidBefore ?? []).flatMap(({ day, amountMinor, takenOff }) => (amountMinor === undefined ? [] : [{ day, amountMinor, takenOff }]))
 
 /** The printed name of an invoice's payment terms: its library entry's in the paper's language, else the way it is paid; null: none. */
 export async function termsWordsOf(db: Reader, paymentTerms: unknown, language: DocumentLanguage): Promise<string | null> {
@@ -86,18 +94,20 @@ const sourceKey = (paymentTerms: unknown): string => {
 export const seatOf = (billTo: BillTo): PostalAddress => printedAddressOf(billTo.address)
 
 /** Inside the issue: what its paper says beside the invoice's own columns, as it is now. */
-export async function paperAtIssue(tx: CommandTx, invoice: Pick<InvoiceRow, 'id' | 'companyId'>, lines: readonly LineRow[], now: { readonly billTo: BillTo; readonly paymentTerms: unknown }): Promise<Prisma.InputJsonObject> {
+export async function paperAtIssue(tx: CommandTx, invoice: Pick<InvoiceRow, 'id' | 'companyId' | 'buyerPartyId' | 'docType' | 'currency' | 'grossTotal' | 'salesOrderId'>, lines: readonly LineRow[], now: { readonly billTo: BillTo; readonly paymentTerms: unknown }): Promise<Prisma.InputJsonObject> {
   const company = (await companyLegalIn(tx, invoice.companyId))!
   const facts = await paperFactsOf(tx, invoice.id, lines, seatOf(now.billTo))
   const sold = lines.flatMap((line) => (line.salesOrderLineId ? [line.salesOrderLineId] : []))
   const [it, en] = [await orderLinesPrinted(tx, sold, 'it'), await orderLinesPrinted(tx, sold, 'en')]
   const keys = lineKeysOf(lines)
+  const paid = await paidBeforeOf(tx, invoice, lines)
   const said: KeptPaper = {
     v: 1,
     company: { ...company, tradeName: company.tradeName ?? null, country: company.country ?? null, soleShareholder: company.soleShareholder ?? null, inLiquidation: company.inLiquidation ?? null, pec: company.pec ?? null, documentFooter: company.documentFooter ?? null },
     ...(await paperBrandingOf(tx, invoice.companyId)),
-    bank: await companyBankDetails(tx, invoice.companyId),
+    bank: await companyAccount(tx, invoice.companyId),
     terms: { source: sourceKey(now.paymentTerms), it: await termsWordsOf(tx, now.paymentTerms, 'it'), en: await termsWordsOf(tx, now.paymentTerms, 'en') },
+    ...(paid.length > 0 ? { paidBefore: paid.map((entry) => ({ ...entry, amountMinor: asMoney('price', entry.amountMinor) })) } : {}),
     deliverTo: facts.deliverTo,
     sent: facts.sent,
     lines: lines.map((line, index) => {
@@ -117,17 +127,17 @@ export async function paperSaid(
   language: DocumentLanguage,
   now: { readonly deliverTo: DocumentInput['deliverTo']; readonly sent: DocumentInput['sent'] },
 ): Promise<{ readonly termsWords: string | null; readonly bank: KeptPaper['bank']; readonly deliverTo: DocumentInput['deliverTo']; readonly sent: DocumentInput['sent'] }> {
-  const today = await companyBankDetails(db, invoice.companyId)
+  const today = await companyAccount(db, invoice.companyId)
   if (!was) return { termsWords: await termsWordsOf(db, invoice.paymentTerms, language), bank: today, ...now }
   // The account the invoice's own terms name (a correction makes them again): its bank and its holder are the kept account's, or today's.
   const compact = (iban: string): string => iban.replace(/\s+/g, '').toUpperCase()
   const asked = ((invoice.paymentTerms as { installments?: { iban?: string | null }[] } | null)?.installments ?? []).map((part) => part.iban).find((iban): iban is string => typeof iban === 'string' && iban !== '')
-  const bank = asked ? ([was.bank, today].find((account) => account && compact(account.iban) === compact(asked)) ?? was.bank) : was.bank
+  const bank = asked ? ([was.bank, today].find((account) => account?.iban && compact(account.iban) === compact(asked)) ?? was.bank) : was.bank
   return { termsWords: was.terms.source === sourceKey(invoice.paymentTerms) ? was.terms[language] : await termsWordsOf(db, invoice.paymentTerms, language), bank, deliverTo: was.deliverTo, sent: was.sent as DocumentInput['sent'] }
 }
 
 /** What an issued invoice's paper wears, whenever it is made: the look it was issued with, on the company of that day. */
-export function dressAsIssued(found: { readonly lookId: string | null; readonly kept: KeptPaper | null; readonly seller: FatturaPaSeller }): Dress {
+export function dressAsIssued(found: { readonly lookId: string | null; readonly kept: KeptPaper | null; readonly seller: InvoiceSeller }): Dress {
   const { kept: was, seller } = found
   return {
     lookId: found.lookId,

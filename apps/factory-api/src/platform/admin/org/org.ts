@@ -1,7 +1,6 @@
-import type { Prisma } from '@nexus/factory-db'
+import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { COMPANIES_MANAGE, COMPANIES_VIEW, SITES_MANAGE, SITES_VIEW } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { ConflictError, DomainError, ForbiddenError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
-import { inItaly, legalProblems } from '@nexus/factory-domain/documents/legal'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, grantsFor, holds, scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -9,6 +8,7 @@ import type { PostalAddress } from '@nexus/factory-domain/documents/model'
 import { sellerOf } from '@nexus/factory-domain/invoicing/document'
 import { companyCountry } from '@nexus/factory-domain/documents/legal'
 import { zoneOfCountry } from '@nexus/factory-domain/parties/zones'
+import { COUNTRY_STOPS, countryStops, crossesItaly, isAbroadCompany } from '@nexus/factory-domain/tax/abroad'
 import { NEW_SITE_FLOOR_CHECKS } from '@nexus/factory-domain/production/settings/floor-rules'
 import { morningRunOnInCommand } from '../../../modules/planning/settings/morning'
 import { usualCallsInCommand } from '../../../modules/production/calls/usual'
@@ -85,6 +85,7 @@ export const COMPANY = {
   locale: true,
   fiscalYearStartMonth: true,
   documentFooter: true,
+  homeTaxRatePct: true,
   status: true,
   version: true,
   createdAt: true,
@@ -101,12 +102,12 @@ type LineRow = Prisma.LineGetPayload<{ select: typeof LINE }>
 type CentreRow = Prisma.WorkCentreGetPayload<{ select: typeof CENTRE }>
 type StationRow = Prisma.StationGetPayload<{ select: typeof STATION }>
 
-const addressOf = (value: Prisma.JsonValue | null): PostalAddress | null => {
+const addressOf = (value: Prisma.JsonValue | null, country = 'IT'): PostalAddress | null => {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null
   const raw = value as Record<string, unknown>
   const text = (key: string) => (typeof raw[key] === 'string' ? (raw[key] as string) : '')
   const optional = (key: string) => (typeof raw[key] === 'string' ? (raw[key] as string) : null)
-  return { line1: text('line1'), line2: optional('line2'), postalCode: text('postalCode'), city: text('city'), province: optional('province'), country: text('country') || 'IT' }
+  return { line1: text('line1'), line2: optional('line2'), postalCode: text('postalCode'), city: text('city'), province: optional('province'), country: text('country') || country }
 }
 
 /**
@@ -115,13 +116,10 @@ const addressOf = (value: Prisma.JsonValue | null): PostalAddress | null => {
  */
 export function invoicingReadiness(row: CompanyRow): CompanyView['invoicing'] {
   const shareCapital = row.shareCapital === null ? null : row.shareCapital.toFixed(2)
-  const address = addressOf(row.address)
-  if (!inItaly({ address, country: row.country })) {
-    const lacks = legalProblems({ ...row, shareCapital, address })
-    return { ready: lacks.length === 0, issues: lacks.map((issue) => ({ path: issue.path, message: issue.message })) }
-  }
-  const { issues } = sellerOf({ ...row, shareCapital, address })
+  const { issues } = sellerOf({ ...row, shareCapital, address: addressOf(row.address, row.country) })
   const all = [...issues]
+  // No e-invoice outside Italy: nothing to receive one at.
+  if (isAbroadCompany({ country: row.country, address: addressOf(row.address, row.country) })) return { ready: all.length === 0, issues: all.map((issue) => ({ path: issue.path, message: issue.message })) }
   if (!row.pec?.trim() && !row.sdiReceiverCode?.trim()) all.push({ path: 'company/pec', message: 'The company needs a PEC address or an SDI code to receive e-invoices.' })
   return { ready: all.length === 0, issues: all.map((issue) => ({ path: issue.path, message: issue.message })) }
 }
@@ -140,7 +138,7 @@ export function companyView(row: CompanyRow): CompanyView {
     shareCapital: row.shareCapital === null ? null : row.shareCapital.toFixed(2),
     soleShareholder: row.soleShareholder,
     inLiquidation: row.inLiquidation,
-    address: addressOf(row.address),
+    address: addressOf(row.address, row.country),
     pec: row.pec,
     sdiReceiverCode: row.sdiReceiverCode,
     country: row.country,
@@ -149,6 +147,7 @@ export function companyView(row: CompanyRow): CompanyView {
     locale: row.locale,
     fiscalYearStartMonth: row.fiscalYearStartMonth,
     documentFooter: row.documentFooter,
+    homeTaxRatePct: row.homeTaxRatePct?.toFixed(2) ?? null,
     status: row.status,
     invoicing: invoicingReadiness(row),
     version: row.version,
@@ -335,13 +334,29 @@ export async function createCompany(caller: CommandCaller, input: CreateCompanyB
   return result
 }
 
+/** A company with a history on one side of the border of Italy stays there (factory-domain tax/abroad `countryStops`), each reason by name. */
+async function refuseCrossing(db: Pick<FactoryClient | CommandTx, 'invoice' | 'integrationAccount'>, way: 'OUT' | 'IN', company: { readonly id: string; readonly regimeFiscale: string | null; readonly vatNumber: string | null }): Promise<void> {
+  const issuedInvoices = await db.invoice.count({ where: { companyId: company.id, status: { not: 'DRAFT' } } })
+  const taxOfficeLinks = await db.integrationAccount.count({ where: { provider: 'SDI', companyId: company.id, status: { not: 'DISABLED' } } })
+  const stops = countryStops(way, { ...company, issuedInvoices, taxOfficeLinks })
+  if (stops.length > 0) throw new DomainError('conflict', COUNTRY_STOPS[stops[0]!], stops.map((stop) => ({ path: `country/${stop}`, message: COUNTRY_STOPS[stop] })))
+}
+
 /** org.editCompany: legal, e-invoicing and default data, or the status (archived only while it has no active site). */
-export async function editCompany(caller: CommandCaller, companyId: string, input: EditCompanyBody, idempotencyKey?: string): Promise<CompanyView> {
+export async function editCompany(caller: CommandCaller, companyId: string, input: EditCompanyBody, idempotencyKey: string | undefined, stepUp: () => void): Promise<CompanyView> {
   const before = await caller.withClient((client) => readCompany(client, companyId))
   if (!can(actor(caller), COMPANIES_VIEW, { companyId: before.id })) throw new NotFoundError('Company not found.')
   mayDo(caller, COMPANIES_MANAGE, { companyId: before.id })
-  const { version: _version, reason, ...fields } = input
+  const { version: _version, reason, countryConfirmed, ...fields } = input
   const { address, ...plain } = fields
+  const placed = (row: { country: string; address: unknown }) => ({ country: row.country, address: row.address as { country?: string | null } | null })
+  const way = crossesItaly(placed(before), placed({ country: fields.country ?? before.country, address: address === undefined ? before.address : address }))
+  const crossing = { id: before.id, regimeFiscale: fields.regimeFiscale === undefined ? before.regimeFiscale : fields.regimeFiscale, vatNumber: fields.vatNumber === undefined ? before.vatNumber : fields.vatNumber }
+  if (way) {
+    await caller.withClient((client) => refuseCrossing(client, way, crossing))
+    if (countryConfirmed !== true) throw new DomainError('conflict', way === 'OUT' ? 'From now on: no Italian VAT and no e-invoice for this company. Say yes to change its country.' : 'From now on Italian law makes the invoices of this company. Say yes to change its country.', [{ path: 'country/CONFIRM', message: 'Say yes to change the country.' }])
+    stepUp()
+  }
   const changes: Prisma.CompanyUpdateInput = {}
   for (const [key, value] of Object.entries(plain)) if (value !== undefined) (changes as Record<string, unknown>)[key] = value
   if (address) changes.address = address
@@ -353,6 +368,7 @@ export async function editCompany(caller: CommandCaller, companyId: string, inpu
     caller,
     { name: 'org.editCompany', idempotencyKey, input: { companyId, ...input }, record: { type: 'Company', id: before.id, expectedVersion: input.version } },
     async ({ tx, audit }) => {
+      if (way) await refuseCrossing(tx, way, crossing)
       await tx.company.update({ where: { id: before.id }, data: changes, select: { id: true } })
       // factory-db exports Prisma's types, not its runtime DbNull: a JSON column is cleared in SQL.
       if (address === null) await tx.$executeRaw`UPDATE "Company" SET "address" = NULL WHERE "id" = ${before.id}::uuid`

@@ -255,7 +255,7 @@ export const depositLinkViewContract = defineContract({
         currency: z.string(),
         dueDate: z.string(),
         reference: z.string(),
-        bank: output({ accountHolder: z.string(), iban: z.string(), bic: z.string().nullable(), bankName: z.string().nullable() }).nullable(),
+        bank: output({ accountHolder: z.string(), iban: z.string().nullable(), accountNumber: z.string().nullable().optional(), bic: z.string().nullable(), bankName: z.string().nullable() }).nullable(),
         text: z.string(),
       }),
       expiresAt: instant(),
