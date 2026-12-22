@@ -25,6 +25,7 @@ import { CommandPaletteView } from '../../palette/view/CommandPaletteView'
 import { CompanySwitcherView, switcherMenuItems, type CompanySwitcherViewModel } from '../../switcher/view/CompanySwitcherView'
 import type { Locale } from '../../../lib/i18n/locales'
 import '../bell/bell.css'
+import { BELL_NUMBER } from '../bell/number'
 import { MFA_HINT_ID } from '../mfa-hint'
 import { areaTabHref, phoneBarOf, type LastPages } from '../phone-bar'
 import { areaDoorOf, placeTabs, shortHeadOf, shortMenuOf, shortSubKey } from '../../nav/short-menu'
@@ -152,6 +153,8 @@ export interface OfficeShellViewModel {
    * follow). Absent or null: no bell (a person who does not reach Home). An unknown count shows no badge, never 0.
    */
   bell?: BellState | null
+  /** The bell with its number (absent: bell/number.ts says it for everybody). */
+  bellNumber?: boolean
   /**
    * gh-b-23 (VS10): the whole office manifest (OFFICE_NAV, before any person's filter; labels are message keys): a page the
    * person's menu does not show still names itself in the band (office-nav `officePageHead`). Absent: only the person's own.
@@ -341,6 +344,7 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
     />
   ) : null
   const bell = model.bell ? bellWords(model.bell) : null
+  const bellNumber = model.bellNumber ?? BELL_NUMBER
   const notificationsHref = toHref('/home/notifications')
   const searchLabel = t('topbar.searchLabel')
   // B-W2b-05 (COL-077) → owr-b-3 W12 (the Owner's walk: the design's heads say nothing of the live connection): NOTHING while live updates
@@ -501,12 +505,12 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
             {/* owr-b-3 (A1): Chat + its count — drawn only where S1's panel provides its context (the slot's stub: none). */}
             <OfficeChatButton />
             {bell && bellList && (
-              // The bell with how many are not read; it opens what is new here, and the person keeps their page.
+              // The bell; it opens what is new here, and the person keeps their page.
               <DetailPopover
                 trigger={
                   <>
                     <Bell size={16} aria-hidden />
-                    {bell.badge ? (
+                    {bellNumber && bell.badge ? (
                       <span className="nds-tbtn-badge" aria-hidden="true">
                         {bell.badge > 99 ? '99+' : bell.badge}
                       </span>
@@ -520,7 +524,7 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
             {bell && !bellList && (
               <ToolbarButton
                 icon={<Bell size={16} />}
-                badge={bell.badge ?? undefined}
+                badge={bellNumber ? (bell.badge ?? undefined) : undefined}
                 label={t(bell.key, { count: bell.count })}
                 description={t('topbar.bell.open')}
                 onClick={() => (onNavigate ? onNavigate(notificationsHref) : window.location.assign(notificationsHref))}
