@@ -7,6 +7,7 @@ import { useDataLanguage } from '../../../lib/floor-words/data-words'
 import { useFloor, useFloorRouter } from '../../FloorApp'
 import { readHelpStation, type CallType } from '../../tasks/help/api'
 import { CALL_ANSWER, callWords, closePayload } from '../../tasks/help/model'
+import { keepHelp, keptHelp } from '../../tasks/help/kept'
 import { helpOffer } from '../../tasks/help/six'
 import { hurtWaiting, pressHurt } from '../../tasks/help/hurt'
 import { queuedCalls } from '../../tasks/help/model'
@@ -49,11 +50,15 @@ const KEPT: Partial<Record<HelpGroup, CallTypes>> = {}
 /** The site's calls with their names, for "What is wrong?". */
 let NAMED: readonly CallType[] = []
 
+/** The names as this window lists them. */
+const namedTypes = (): CallTypes => ({ types: NAMED.map(({ id, code }) => ({ id, code })), none: null })
+
 /** The basket's size, when its read says it (a card of one size). */
 const sizeOf = (read: HelpRead): string | null => (read.basket as { readonly words?: { readonly size?: string | null } }).words?.size ?? null
 
 export function HelpWindow({ group, open, onClose, read, onChanged, to }: HelpWindowProps) {
   const { api, queue, queueSnapshot, online, sessionEnded, me, floorLocale } = useFloor()
+  const deviceId = me?.device.id ?? null
   const router = useFloorRouter()
   const language = useDataLanguage()
   const feedback = useConfirmFeedback()
@@ -77,9 +82,10 @@ export function HelpWindow({ group, open, onClose, read, onChanged, to }: HelpWi
   const readAllCalls = useCallback(async (): Promise<TaskOutcome<CallTypes>> => {
     const answer = await readHelpStation(api)
     if (!answer.ok) return answer
+    keepHelp(deviceId, answer.value, new Date())
     NAMED = answer.value.tiles.map((tile) => tile.type)
-    return { ok: true, value: { types: NAMED.map(({ id, code }) => ({ id, code })), none: null } }
-  }, [api])
+    return { ok: true, value: namedTypes() }
+  }, [api, deviceId])
 
   const loadTypes = useCallback(async () => {
     const answer = group === 'ALL' ? await readAllCalls() : await readCallTypes(api, group)
@@ -96,6 +102,15 @@ export function HelpWindow({ group, open, onClose, read, onChanged, to }: HelpWi
   useEffect(() => {
     if (!open) return
     setSavedId(null)
+    // The calls this device kept (tasks/help/kept.ts): the pictures stand at once, with no network and before any answer.
+    if (group === 'ALL' && !KEPT.ALL) {
+      const kept = keptHelp(deviceId)
+      if (kept) {
+        NAMED = kept.value.tiles.map((tile) => tile.type)
+        KEPT.ALL = namedTypes()
+        setTypes(KEPT.ALL)
+      }
+    }
     setWhom(to ?? 'DESIGNER')
     setStep({ kind: KEPT[group] ? 'tiles' : 'loading' })
     void loadTypes()

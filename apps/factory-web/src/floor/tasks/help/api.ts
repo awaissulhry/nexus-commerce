@@ -1,3 +1,4 @@
+import { SEND_LIMIT_MS } from '../../queue/model'
 import { z } from 'zod'
 import { CALL_CLOSERS } from '@nexus/factory-domain/production/calls/closed'
 import { SAFETY_CODE } from '@nexus/factory-domain/production/calls/place'
@@ -81,14 +82,14 @@ export const hurtFirst = (station: HelpStation): HelpStation => ({
 
 /** The tablet's station, its tiles (the site's active call types, each with this station's open call; a person hurt first) and its open calls. */
 export const readHelpStation = (api: ApiClient): Promise<TaskOutcome<HelpStation>> =>
-  floorRead(api, '/production/calls/station', { schema: stationState }).then((answer) => (answer.ok ? { ok: true as const, value: hurtFirst(answer.value) } : answer))
+  floorRead(api, '/production/calls/station', { schema: stationState, limitMs: SEND_LIMIT_MS }).then((answer) => (answer.ok ? { ok: true as const, value: hurtFirst(answer.value) } : answer))
 
 /** What the red button sends, before or after any read (help/model sendPayload: the same from its tile). */
 export const HURT_PAYLOAD: Readonly<Record<string, unknown>> = Object.freeze({ code: SAFETY_CODE })
 
 /** A person hurt, sent at once and not through the queue: only when the device could not keep the call. */
 export const sendHurtNow = (api: ApiClient, clientEventId: string): Promise<TaskOutcome<unknown>> =>
-  floorWrite(api, 'POST', '/production/calls/station', { body: { ...HURT_PAYLOAD, clientEventId }, schema: z.unknown(), idempotencyKey: clientEventId })
+  floorWrite(api, 'POST', '/production/calls/station', { body: { ...HURT_PAYLOAD, clientEventId }, schema: z.unknown(), idempotencyKey: clientEventId, limitMs: SEND_LIMIT_MS })
 
 /** What "Add details" sends: words, and on a material call its reason and quantity; where the person is, on a call sent from no station. */
 export interface CallDetails {
@@ -101,4 +102,4 @@ export interface CallDetails {
 
 /** Details on the open call ("call first, explain after"), from the tablet that sent it or a tablet at its station. */
 export const addDetails = (api: ApiClient, call: Pick<HelpCall, 'id'>, details: CallDetails, key: string): Promise<TaskOutcome<HelpCall>> =>
-  floorWrite(api, 'POST', `/production/calls/station/${seg(call.id)}/details`, { body: details, schema: callAnswer, idempotencyKey: key }).then((answer) => (answer.ok ? { ok: true as const, value: answer.value.call } : answer))
+  floorWrite(api, 'POST', `/production/calls/station/${seg(call.id)}/details`, { body: details, schema: callAnswer, idempotencyKey: key, limitMs: SEND_LIMIT_MS }).then((answer) => (answer.ok ? { ok: true as const, value: answer.value.call } : answer))

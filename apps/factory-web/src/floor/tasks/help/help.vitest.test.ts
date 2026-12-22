@@ -224,7 +224,7 @@ describe('the ambulance stands on every page of Help', () => {
 
   it('stands first where somebody is hurt or nobody can be called, else after what the page is for', () => {
     const first = (id: string, words: string) => drawn(id).indexOf(LINE) < drawn(id).indexOf(words)
-    expect([first('call-safety', 'By mistake'), first('no-network', 'A person is hurt'), first('saved-offline', 'line lamp')]).toEqual([true, true, true])
+    expect([first('call-safety', 'By mistake'), first('no-network', 'Someone is hurt'), first('saved-offline', 'line lamp')]).toEqual([true, true, true])
     expect(first('tiles', 'Someone is hurt')).toBe(false)
   })
 

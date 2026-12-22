@@ -16,6 +16,7 @@ import type { HelpGroup } from '../api'
 import type { CallType } from '../../../tasks/help/api'
 import type { CallOffer, HelpOffer, PictureTile } from '../../../tasks/help/six'
 import { SixPictures } from '../../../tasks/help/view/SixPictures'
+import { HurtButton } from '../../../tasks/help/view/HurtButton'
 import { EmergencyLine } from '../../../frame/view/EmergencyLine'
 import { askIcon, askToIcon, problemIcon } from '../icons'
 // owr-s5-19 step 2 (look row W-6; P/floor.js floorModal 'problem' "Problem · B-0405"): the window names the basket by its NAME.
@@ -336,8 +337,10 @@ export function HelpWindowView({ model, onAction }: { model: HelpWindowModel; on
             </p>
           ) : step.kind === 'tiles' ? <p className={ask ? 'fw-h2-q' : 'fw-h2-lead'}>{fw(ask ? 'ask.whom' : 'problem.lead')}</p> : <bdi className="fw-h2-code">{name}</bdi>}
         </div>
+        {/* Whatever this window waits for, a person hurt waits for nothing (the pictures bring their own). */}
+        {model.all && step.kind !== 'tiles' ? <HurtButton onPress={() => onAction({ type: 'hurt' })} /> : null}
         {body}
-        {step.kind === 'loading' || step.kind === 'sending' ? null : <EmergencyLine />}
+        <EmergencyLine />
       </div>
     </Modal>
   )

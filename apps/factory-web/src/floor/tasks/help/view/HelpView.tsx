@@ -30,6 +30,7 @@ import { labelOf } from '../../machine/model'
 import { CaptureStep } from '../../machine/view/MediaParts'
 import { HURT_TILE, type CallType, type HelpCall, type HelpStation } from '../api'
 import { helpOffer, type CallOffer, type PictureTile } from '../six'
+import { HurtButton } from './HurtButton'
 import { SixPictures } from './SixPictures'
 import { askReasons, asksPlace, callWords, comingOf, DANGER_AFTER_MS, detailsHeld, followUpOf, isKnownRefusal, isOf, NOTE_MAX, progressOf, QUANTITY_BOUNDS, WARN_AFTER_MS, type AskDraft, type QueuedCall, type Who } from '../model'
 import { HelpedWindow } from '../../../calls/view/HelpedWindow'
@@ -187,19 +188,18 @@ export function HelpView({ model, onAction, onFrame }: HelpViewProps) {
   const backAction = { label: t('action.back'), icon: <ArrowLeft />, onPress: () => send({ type: 'back' }), variant: 'quiet' as const }
   let actions: FloorActions | null = null
   let body: ReactNode = null
-  /** Also when nothing could be read here: the call for a person hurt goes out, or waits on this device and goes by itself. */
-  const hurtButton = (
-    <FloorButton size="lg" variant="danger" icon={<ShieldAlert />} onClick={() => send({ type: 'hurt' })}>
-      {t('hurt')}
-    </FloorButton>
-  )
-
   const HURT = HURT_TILE.type.code
   const aboutHurt = (typeId: string) => typeId === HURT || station?.tiles.find((tile) => isOf(typeId, tile.type))?.type.code === HURT
   // The number to call stands on every step: said by the card of a person hurt and by a call that is not sent yet, else in a line of its own.
   const nobody = step.kind === 'problem' && (step.problem.kind === 'offline' || step.problem.kind === 'unavailable')
   const saysNumber = unsent !== null || nobody || (step.kind === 'call' && station?.open.find((entry) => entry.id === step.callId)?.type.code === HURT)
   const urgent = step.kind === 'problem' || (step.kind === 'queued' && (aboutHurt(step.typeId) || !online || step.ticks === 'refused'))
+
+  // The red button stands in every step: first while the page still waits for something or failed, else under what the step is for. The
+  // pictures and the page without a network bring their own; where this person's call is out or was closed, its card has it: "Call again".
+  const hurtOut = saysNumber && !nobody
+  const justClosed = step.kind === 'call' && station?.closedHurt?.id === step.callId && station.closedHurt.by !== 'YOU'
+  const red = step.kind === 'tiles' || nobody || hurtOut || justClosed ? null : step.kind === 'loading' || step.kind === 'problem' ? ('first' as const) : ('last' as const)
 
   switch (step.kind) {
     case 'loading':
@@ -429,7 +429,7 @@ export function HelpView({ model, onAction, onFrame }: HelpViewProps) {
           <FloorState tone="danger" icon={<WifiOff />} title={t('noNetwork.title')} alert>
             <p className="fw-floor-state-text">{t('noNetwork.body')}</p>
             <NumberLine number={number} />
-            {hurtButton}
+            <HurtButton low onPress={() => send({ type: 'hurt' })} />
           </FloorState>
         )
         actions = [{ label: t('action.home'), icon: <House />, variant: 'secondary', onPress: () => send({ type: 'home' }) }, { label: t('action.again'), icon: <RotateCw />, onPress: () => send({ type: 'again' }) }]
@@ -445,9 +445,11 @@ export function HelpView({ model, onAction, onFrame }: HelpViewProps) {
       {/* A call to the colleagues never stands in for the ambulance: first where nobody can be called or the call is for a person hurt. */}
       <div className="fw-floor-stack">
         {unsent === null ? null : <NotSentYet number={number} ticks={unsent} />}
+        {red === 'first' ? <HurtButton onPress={() => send({ type: 'hurt' })} /> : null}
         {urgent && !saysNumber ? <EmergencyLine number={number} /> : null}
         {body}
-        {urgent || saysNumber || step.kind === 'loading' ? null : <EmergencyLine number={number} />}
+        {red === 'last' ? <HurtButton low onPress={() => send({ type: 'hurt' })} /> : null}
+        {urgent || saysNumber ? null : <EmergencyLine number={number} />}
       </div>
     </FloorFrameView>
   )

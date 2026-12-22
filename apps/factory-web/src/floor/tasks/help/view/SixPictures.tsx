@@ -1,13 +1,13 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { ChevronLeft, ChevronRight, ClipboardPen, Eye, Hand, Layers, Mic, Shirt, TriangleAlert, Wrench } from 'lucide-react'
+import { ClipboardPen, Eye, Hand, Layers, Mic, Shirt, Wrench } from 'lucide-react'
 import { FloorButton, FloorList, FloorListRow } from '@nexus/ui/floor'
 import { departmentToneClass } from '../../../../lib/department/model'
 import { useFloorWords } from '../../../../lib/floor-words/FloorWords'
-import { useFloorLanguage } from '../../../../lib/floor-words/provider'
 import { useT } from '../../../../lib/i18n/provider'
 import { PICTURE_TONE, type Picture, type PictureTile, type CallOffer } from '../six'
+import { HurtButton } from './HurtButton'
 import '../../../../lib/department/department.css'
 import '../../../../lib/dept-solid/dept-solid.css'
 import '../help.css'
@@ -41,16 +41,9 @@ export function SixPictures({ six, more, stateOf, onHurt, onDanger, onPicture, o
 }) {
   const t = useT('floor-help')
   const fw = useFloorWords('floor-help')
-  const rtl = useFloorLanguage() === 'ur'
   return (
     <div className="fw-floor-stack">
-      <FloorButton size="lg" variant="danger" block className="fw-six-hurt" icon={<TriangleAlert />} onClick={onHurt}>
-        <span className="fw-six-hurt-words">
-          <span className="fw-six-hurt-title">{fw('six.hurt')}</span>
-          <span className="fw-six-hurt-line">{t('six.hurtLine')}</span>
-        </span>
-        {rtl ? <ChevronLeft aria-hidden="true" /> : <ChevronRight aria-hidden="true" />}
-      </FloorButton>
+      <HurtButton onPress={onHurt} />
       {six.length > 0 ? (
         <div className="fw-six" role="group" aria-label={t('six.title')}>
           {six.map((tile) => {
