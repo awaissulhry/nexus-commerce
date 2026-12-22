@@ -10,7 +10,7 @@ import { serverClock } from '../../../core/time'
 import { workOrderGate } from '../../compliance/gates/at-steps'
 import { planCredit } from '../../sales/credit/check'
 import { basketsAtPrintBySite, basketsOfCell, codeNumberOf, designFilesOf, draftGroupsOf, garmentPicturesOf, goodsLinesOf, measurementFilesOf, orderNow, designWaitsOf, printOrder, printsOf, sizesToFollowProblems, workOrdersOf } from './store'
-import { printChecksInCommand } from './start'
+import { printChecksInCommand, waysAtPrint } from './start'
 // owb-ss2b: the saved places of the scan code.
 import { placedCount } from '@nexus/factory-domain/production/print-start/placement'
 import { namesOf, placeKey, placementsOf } from '../prints/placements'
@@ -178,7 +178,7 @@ async function dryRunChecks(caller: CommandCaller, context: Parameters<typeof pr
       }
       const numberOf = (index: number) => (found.drafts[index]!.made ? null : found.drafts[index]!.number)
       const checks = found.checks.map((entry, index) => ({ ...entry, workOrderNumber: numberOf(index) }))
-      const extras: ExtraProblem[] = [...found.refusals] // vid PR-17
+      const extras: ExtraProblem[] = [...found.refusals, ...(await waysAtPrint(tools.tx, current.id, lines, found.drafts)).problems] // vid PR-17
       for (const [index, draft] of found.drafts.entries()) {
         const gate = await workOrderGate(tools.tx, 'WORK_ORDER_RELEASE', { id: draft.id, number: draft.number, companyId: draft.companyId, siteId: draft.siteId, styleId: draft.styleId, labelTemplateId: draft.labelTemplateId }, tools.now)
         if (gate.decision.refusal) extras.push({ code: 'COMPLIANCE_GATE', workOrderNumber: numberOf(index), words: gate.decision.refusal.words })

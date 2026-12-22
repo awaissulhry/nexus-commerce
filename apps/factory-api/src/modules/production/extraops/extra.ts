@@ -7,7 +7,8 @@ import { PRODUCTION_EXTRAOPS_ADD } from '@nexus/factory-domain/production/extrao
 import { isOpen } from '@nexus/factory-domain/production/scans/rules'
 import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/permissions'
 import type { WorkCentreKind } from '@nexus/factory-domain/product/routing/operations'
-import { command, type CommandCaller, type CommandTx } from '../../../core/command'
+import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
+import type { FloorContext, OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { PayFacts } from '../../people/earnings/store'
 import { floorOrOffice, scanWorkOrder, systemView } from '../scans/access'
@@ -79,7 +80,7 @@ async function lockAdds(tx: CommandTx, tenantId: string, workOrderId: string): P
 }
 
 /** The work centre it runs at: the work order's own of that kind, else the site's first active one (as a release maps a step). */
-async function centreOf(db: Reader, workOrder: Pick<ScanHeader, 'siteId'>, kind: string, operations: Awaited<ReturnType<typeof readOperations>>): Promise<string | null> {
+export async function centreOf(db: Reader, workOrder: Pick<ScanHeader, 'siteId'>, kind: string, operations: Awaited<ReturnType<typeof readOperations>>): Promise<string | null> {
   const own = operations.find((operation) => operation.workCentreKind === kind)
   if (own) return own.workCentreId
   const centre = await db.workCentre.findFirst({ where: { siteId: workOrder.siteId, status: 'ACTIVE', kind: kind as WorkCentreKind }, select: { id: true }, orderBy: { code: 'asc' } })
@@ -110,6 +111,37 @@ export async function extraChoices(caller: CommandCaller, workOrderId: string) {
     reasons: EXTRA_REASONS.map((reason) => ({ code: reason.code, label: reason.label, needsNote: reason.needsNote })),
     added: await systemView(caller).withClient((db) => readAdded(db, workOrder.id)),
   }
+}
+
+/**
+ * Inside a command that holds the work order (RELEASED or IN_PROGRESS): the step itself, a copy of the library's operation, with its audit row and
+ * event. `seq`: its place among the work order's steps (null: after all of them, as an added step of the floor); not scanned until a basket's own
+ * route takes it (factory-domain baskets/route). The caller asked who may, and whether it can be added.
+ */
+export async function placeOperationInCommand(tools: CommandTools, context: FloorContext | OfficeContext, input: { readonly workOrderId: string; readonly operationId: string; readonly seq: number | null; readonly plannedQuantity: number | null; readonly reasonCode: ExtraReasonCode; readonly note: string | null }) {
+  const { tx } = tools
+  const workOrder = (await readHeader(tx, input.workOrderId))!
+  const row = await tx.operation.findUniqueOrThrow({ where: { id: input.operationId }, select: OPERATION })
+  const operations = await readOperations(tx, workOrder.id)
+  const centreId = await centreOf(tx, workOrder, row.workCentreKind, operations)
+  const operation = operationOf(row)
+  const id = newId()
+  const seq = input.seq ?? unplannedSeq(operations.map((entry) => entry.seq))
+  const { styleRevisionId } = await tx.workOrder.findUniqueOrThrow({ where: { id: workOrder.id }, select: { styleRevisionId: true } })
+  // The tablet's lead stays out of the row, as a floor record at a station site does; the audit row says who.
+  await tx.workOrderOperation.create({
+    data: { id, siteId: workOrder.siteId, workOrderId: workOrder.id, styleRevisionId: styleRevisionId!, seq, routingSeq: null, operationId: row.id, unplannedReason: input.reasonCode, code: row.code, name: row.name, standardMinutes: row.standardMinutes, scanRequired: false, plannedQuantity: input.plannedQuantity, workCentreId: centreId!, createdById: context.audience === 'office' ? context.actorId : null },
+    select: { id: true },
+  })
+  tools.audit({ action: EXTRA_OPERATION_ACTION, recordType: 'WorkOrder', recordId: workOrder.id, companyId: workOrder.companyId, siteId: workOrder.siteId, after: { recordId: id, seq, operation, reasonCode: input.reasonCode, plannedQuantity: input.plannedQuantity }, reason: extraReasonText(input.reasonCode, input.note) })
+  tools.emit({
+    type: 'production.extra_operation_added',
+    subject: workOrder.id,
+    companyId: workOrder.companyId,
+    siteId: workOrder.siteId,
+    payload: { workOrderId: workOrder.id, number: workOrder.number, siteId: workOrder.siteId, recordId: id, operationId: operation.id, code: operation.code, reasonCode: input.reasonCode },
+  })
+  return { id, seq, operation }
 }
 
 export interface ExtraInput {
@@ -148,26 +180,8 @@ export async function addExtraOperation(caller: CommandCaller, workOrderId: stri
       plannedQuantity: { given: input.plannedQuantity ?? null, garments },
     })
     if (problem) throw new InvalidStateError(problem)
-    const plannedQuantity = plannedGarmentsOf(input.plannedQuantity)
-    const operation = operationOf(row!)
-    const id = newId()
-    const seq = unplannedSeq(operations.map((entry) => entry.seq))
-    const { styleRevisionId } = await tx.workOrder.findUniqueOrThrow({ where: { id: workOrder.id }, select: { styleRevisionId: true } })
-    // The tablet's lead stays out of the row, as a floor record at a station site does; the audit row says who.
-    await tx.workOrderOperation.create({
-      data: { id, siteId: workOrder.siteId, workOrderId: workOrder.id, styleRevisionId: styleRevisionId!, seq, routingSeq: null, operationId: row!.id, unplannedReason: input.reasonCode, code: row!.code, name: row!.name, standardMinutes: row!.standardMinutes, scanRequired: false, plannedQuantity, workCentreId: centreId!, createdById: context.audience === 'office' ? context.actorId : null },
-      select: { id: true },
-    })
-    const reason = extraReasonText(input.reasonCode, note)
-    tools.audit({ action: EXTRA_OPERATION_ACTION, recordType: 'WorkOrder', recordId: workOrder.id, companyId: workOrder.companyId, siteId: workOrder.siteId, after: { recordId: id, seq, operation, reasonCode: input.reasonCode, plannedQuantity }, reason })
-    tools.emit({
-      type: 'production.extra_operation_added',
-      subject: workOrder.id,
-      companyId: workOrder.companyId,
-      siteId: workOrder.siteId,
-      payload: { workOrderId: workOrder.id, number: workOrder.number, siteId: workOrder.siteId, recordId: id, operationId: operation.id, code: operation.code, reasonCode: input.reasonCode },
-    })
-    return { id, workOrderOperationId: id, seq, at: toUtcIso(tools.now), operation, reasonCode: input.reasonCode, reason, addedOn: context.audience === 'floor' ? ('FLOOR' as const) : ('OFFICE' as const), plannedQuantity } satisfies ExtraRecord
+    const placed = await placeOperationInCommand(tools, context, { workOrderId: workOrder.id, operationId: row!.id, seq: null, plannedQuantity: plannedGarmentsOf(input.plannedQuantity), reasonCode: input.reasonCode, note })
+    return { id: placed.id, workOrderOperationId: placed.id, seq: placed.seq, at: toUtcIso(tools.now), operation: placed.operation, reasonCode: input.reasonCode, reason: extraReasonText(input.reasonCode, note), addedOn: context.audience === 'floor' ? ('FLOOR' as const) : ('OFFICE' as const), plannedQuantity: plannedGarmentsOf(input.plannedQuantity) }
   })
   const pays = (await paysOf(caller, found, [result.operation.id])).get(result.operation.id)!
   return { record: { ...result, pays }, replayed }

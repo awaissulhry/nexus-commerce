@@ -330,6 +330,55 @@ describe('the start of the work taken back', () => {
   })
 })
 
+describe('the way of one order reaches the floor', () => {
+  /** The stops of each basket's printed card, by basket code. */
+  const cardsOf = async (id: string): Promise<Json[]> => (await ok('sales', 'GET', `/production/orders/${id}/print-sheet`)).cards as Json[]
+  const stops = (card: Json): number[] => (card.steps as Json[]).map((step) => step.departmentNumber as number)
+  const lineOf = async (id: string) => (await admin<{ id: string; partyId: string }>(`SELECT id, "partyId" FROM "SalesOrderLine" WHERE "orderId" = $1 ORDER BY seq`, [id]))[0]!
+  const giveWay = async (id: string, departments: string[]) => {
+    const line = await lineOf(id)
+    await force(`INSERT INTO "SalesOrderLineRoute" (id, "tenantId", "companyId", "partyId", "salesOrderId", "salesOrderLineId", "exceptionSteps", "exceptionReason", "exceptionById", "exceptionAt", "updatedAt") VALUES ($1, $2, $3, $4, $5, $6, $7, 'Made-up: embossed first', $8, now(), now())`, [newId(), A.tenant, A.companyA, line.partyId, id, line.id, JSON.stringify(departments.map((departmentId) => ({ departmentId, minutes: null }))), SALES_ID])
+  }
+  it('each basket walks the way of its own line: a stop left out, one added at its place; the card says the same; an order with no way of its own keeps the product’s', async () => {
+    const plain = await confirmedOrder()
+    await printOrder(plain)
+    const product = stops((await cardsOf(plain))[0]!)
+    expect(product.length).toBeGreaterThan(2)
+    const all = await admin<{ id: string; number: number }>(`SELECT d.id, d.number FROM "Department" d WHERE d."tenantId" = $1 AND (d."companyId" IS NULL OR d."companyId" = $2)`, [A.tenant, A.companyA])
+    const idOfNumber = (number: number) => all.find((department) => department.number === number)!.id
+    // A department the product does not go to, with a step to work there and a work place at this site.
+    const [extra] = await admin<{ id: string; number: number }>(
+      `SELECT d.id, d.number FROM "Department" d JOIN "Operation" o ON o."tenantId" = d."tenantId" AND o."departmentId" = d.id AND o."departmentDefault" AND o.status = 'ACTIVE'
+        WHERE d."tenantId" = $1 AND NOT (d.number = ANY($2::int[])) AND EXISTS (SELECT 1 FROM "WorkCentre" w WHERE w."siteId" = $3 AND w.status = 'ACTIVE' AND w.kind = o."workCentreKind") ORDER BY d.number LIMIT 1`,
+      [A.tenant, product, A.siteA1],
+    )
+    expect(extra, 'the seed has a department beside the product’s way').toBeDefined()
+    const way = [product[0]!, extra!.number, ...product.slice(2)]
+    const own = await confirmedOrder()
+    await giveWay(own, way.map(idOfNumber))
+    await printOrder(own)
+    for (const card of await cardsOf(own)) expect(stops(card)).toEqual(way)
+    // On the database: one skip and one add for each basket, in one act; the added step stands before the last one and is nobody else's.
+    const edits = await admin<{ kind: string; bundleId: string; seq: number }>(`SELECT e.kind::text AS kind, e."bundleId", o.seq FROM "BasketRouteEdit" e JOIN "WorkOrderOperation" o ON o.id = e."operationId" WHERE e."bundleId" = ANY($1::uuid[]) ORDER BY e."bundleId", e.kind`, [(await basketsOf(own)).map((basket) => basket.id)])
+    expect(edits.map((edit) => edit.kind)).toEqual((await basketsOf(own)).flatMap(() => ['SKIP', 'ADD']))
+    expect(await admin(`SELECT id FROM "BasketRouteEdit" WHERE "bundleId" = ANY($1::uuid[])`, [(await basketsOf(plain)).map((basket) => basket.id)])).toEqual([])
+    expect(stops((await cardsOf(plain))[0]!)).toEqual(product)
+  })
+  it('what the floor cannot do is said before the press, and does not stop it: every basket ends at the last stop', async () => {
+    const plain = await confirmedOrder()
+    await printOrder(plain)
+    const product = stops((await cardsOf(plain))[0]!)
+    const all = await admin<{ id: string; number: number }>(`SELECT id, number FROM "Department" WHERE "tenantId" = $1`, [A.tenant])
+    const own = await confirmedOrder()
+    await giveWay(own, product.slice(0, -1).map((number) => all.find((department) => department.number === number)!.id))
+    const preview = await ok('sales', 'GET', `${printUrl(own)}/print-start`)
+    expect(preview.problems).toContainEqual(expect.objectContaining({ code: 'WAY_LAST_STAYS', class: 'WARN' }))
+    expect(preview.refused).toBe(false)
+    await printOrder(own)
+    for (const card of await cardsOf(own)) expect(stops(card)).toEqual(product)
+  })
+})
+
 describe('late, the one rule of every page of Sales', () => {
   it('the floor’s word makes an order late before its day is over; the lists, their numbers and the order’s page say the same; an answer ends it', async () => {
     const id = await confirmedOrder()
