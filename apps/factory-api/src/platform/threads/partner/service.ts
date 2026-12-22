@@ -79,7 +79,9 @@ import { chatReaderOf } from '../chat/chat-reader'
 import { floorPriceRefusal } from '@nexus/factory-domain/threads/price-check'
 import { floorKindsOf, isFloorBridge, messagesWithWaitingPaper } from '../chat/bridge-walls'
 import { chatRefusal } from '../chat/refusals'
+import { oksOf, withOks } from '../chat/ok-reads'
 import { openedByFactory } from '../chat/seen'
+import { portalWaitingOf } from '../chat/portal-waiting'
 import { voiceLengthFits, voiceTooLong } from '../chat/voice'
 // ---- end owr-s1-3
 import { LIVE_FILE_STATUS } from '../../files/live' // s3-files (N11)
@@ -418,11 +420,16 @@ export async function readPartnerThread(request: FastifyRequest, ref: RecordRef,
       : new Set<string>()
   // Session 5 N24 (screens): "Update" · "Question" on a floor person's post (never on a message deleted for everyone or erased).
   const floorKinds = ref.type === 'ChatGroup' ? await floorKindsOf((work) => partnerReaderOf(request, caller).inTenant(work), read.shown.filter((row) => !read.gone.has(row.id) && !erased.has(row.id))) : new Map()
+  // What people said under them with one tap: the person's colleagues by name, the factory's people only counted.
+  const oks = await partnerReaderOf(request, caller).inTenant((db) => oksOf(db, read.shown.filter((row) => !read.gone.has(row.id) && !erased.has(row.id)).map((row) => row.id), { id: caller.context.actorId, names: { partyId: caller.context.partyId } }))
+  // The person's own messages in their ten seconds (theirs alone; an office preview reads none).
+  const waiting = cursor === null && !caller.session.preview ? await partnerReaderOf(request, caller).inTenant((db) => portalWaitingOf(db, caller, ref)) : []
   return {
+    ...(waiting.length > 0 ? { waiting } : {}),
     record: recordViewOf(ref.type, read.record),
     thread: read.thread ? { id: read.thread.id, status: read.thread.status } : null,
     // owr-s1-3's @ faces first, then owr-s1-2's blank of a deleted message (its @ too) and the quoted writers' Face keys.
-    messages: read.shown.map((row) => quotesKeyed(maskedMessage({ ...fromDesignerView(messageViewOf(caller, row, read.attachments, mine, links, read.grouped.counts, shownNames, whoms, faced.keys, named), forDesigner.has(row.id)), ...(erased.has(row.id) ? { erased: true } : {}), ...(mentionFaces.has(row.id) ? { mentions: mentionFaces.get(row.id) } : {}), ...(fileWaits.has(row.id) ? { fileWaits: true as const } : {}), ...(floorKinds.has(row.id) ? { floorKind: floorKinds.get(row.id) } : {}), ...(seen.has(row.id) ? { seen: true as const } : {}) }, read.gone.get(row.id), null), faced.keys)),
+    messages: read.shown.map((row) => withOks(quotesKeyed(maskedMessage({ ...fromDesignerView(messageViewOf(caller, row, read.attachments, mine, links, read.grouped.counts, shownNames, whoms, faced.keys, named), forDesigner.has(row.id)), ...(erased.has(row.id) ? { erased: true } : {}), ...(mentionFaces.has(row.id) ? { mentions: mentionFaces.get(row.id) } : {}), ...(fileWaits.has(row.id) ? { fileWaits: true as const } : {}), ...(floorKinds.has(row.id) ? { floorKind: floorKinds.get(row.id) } : {}), ...(seen.has(row.id) ? { seen: true as const } : {}) }, read.gone.get(row.id), null), faced.keys), oks)),
     nextCursor: read.rows.length > page.limit && last ? encodeCursor(last) : null,
     composer: read.composer,
     reading: read.reading,
@@ -598,10 +605,15 @@ export interface PartnerPostInput {
  */
 export interface PartnerPostOptions {
   readonly firstOfRequest?: boolean
+  /** The post waits its ten seconds: checked as every post, then handed to this instead of being written (../chat/waiting.ts). */
+  readonly wait?: (ready: { readonly caller: PartnerCaller; readonly thread: ThreadRow; readonly draft: { readonly bodyText: string; readonly attachments: readonly string[] }; readonly designerAsk: DesignerAskAnswer | null }) => Promise<unknown>
   /** B-TH-085: the person who sends requests attaches the files they uploaded to their own open request (portal.orderRequests.manage, checked by its route). */
   readonly requester?: boolean
 }
 // ---- end B-TH-010
+
+/** The same post, not posted yet: checked now, in the person's scope, then `write` keeps it until its time (../chat/waiting.ts). */
+export const partnerPostWaits = <T>(request: FastifyRequest, ref: RecordRef, input: PartnerPostInput, write: NonNullable<PartnerPostOptions['wait']> & ((...ready: Parameters<NonNullable<PartnerPostOptions['wait']>>) => Promise<T>)): Promise<T> => postPartnerMessage(request, ref, input, undefined, { wait: write }) as unknown as Promise<T>
 
 export async function postPartnerMessage(request: FastifyRequest, ref: RecordRef, input: PartnerPostInput, idempotencyKey?: string, options: PartnerPostOptions = {}) {
   const caller = partnerCallerOf(request)
@@ -641,6 +653,15 @@ export async function postPartnerMessage(request: FastifyRequest, ref: RecordRef
   const known = thread
   // fix-wall-1: read before the post's own transaction (as the tenant's system).
   const walled = await walledForOutside(request as CommandCaller, draft.attachments)
+  // The ten seconds before the factory reads it (chat/waiting.ts): the post's own checks now, in the person's scope; then it waits, and is posted later.
+  if (options.wait) {
+    await request.withClient(async (client) => {
+      const issues = await attachmentProblems(client, caller, known, draft.attachments, walled)
+      if (issues.length > 0) throw new ValidationError('The message is not valid.', issues)
+      if (replyToMessageId !== null && !(await client.message.findFirst({ where: { id: replyToMessageId, threadId: known.id, audience: 'PARTNER' }, select: { id: true } }))) throw replyRefusal(caller)
+    })
+    return options.wait({ caller, thread: known, draft, designerAsk: askPlan?.capped ? cappedAnswer(caller) : null }) as never
+  }
   const { result } = await command(
     request as CommandCaller,
     // pt-s S.2: the message it answers is part of the request (a repeated key with another one is refused); absent, the input is as before.

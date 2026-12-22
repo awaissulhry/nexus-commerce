@@ -1,8 +1,12 @@
 import { z } from 'zod'
+import { CARD_KINDS } from '../chat/card-kinds'
+import { money, notMoney } from '@nexus/factory-domain/money/marked'
+import { CHAT_WAIT_PROBLEMS, CHAT_WAIT_STATES } from '@nexus/factory-domain/threads/chat/waiting'
 import { defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { MAX_ATTACHMENTS, MAX_BODY_LENGTH, MESSAGE_CHANNELS, RECORD_TYPE, THREAD_STATUSES } from '@nexus/factory-domain/threads/rules'
 import { COMPOSER_REASONS, PARTNER_SIDES, PARTNER_THREADS_MAX, PARTNER_THREADS_PAGE } from '@nexus/factory-domain/threads/partner/rules'
 import { attachmentView } from '../contract'
+import { oksView } from '../chat/oks-contract'
 import { linkedMessageView } from '../contract' // B-TH-050
 import { portalQuietEventView } from '../contract' // owb- po2.3; owr-s1-c2: + who, line
 import { MAX_MENTIONS } from '@nexus/factory-domain/threads/rules' // owr-s1-3 s3.2
@@ -80,6 +84,8 @@ export const partnerMessageView = output({
   fileWaits: z.literal(true).optional(),
   /** On the reader's side's own message: somebody of the factory opened the chat since (the company, never who). Absent: sent. */
   seen: z.literal(true).optional(),
+  /** What people said under it with one tap (the reader's own colleagues by name, the factory's only counted); absent: nobody. */
+  oks: oksView.optional(),
   /** Session 5 N24: "Update" · "Question" on a floor person's post in a chat with the floor; absent: a plain message. */
   floorKind: z.enum(FLOOR_KINDS).optional(),
   // ---- B-TH-050 (thread-G20): the shared message it answers or corrects, and the newest shared message that corrects it ("Corrected
@@ -118,7 +124,27 @@ const composerView = output({
   uploads: output({ open: z.boolean(), words: z.string().nullable() }).optional(),
 })
 
+/**
+ * One message of the person for the factory in its ten seconds (../chat/portal-waiting.ts): theirs alone. `inMs`: how long it still waits, by the server's
+ * clock; `problem`: why it could not go.
+ */
+export const partnerWaitingView = output({
+  id: id(),
+  state: z.enum(CHAT_WAIT_STATES),
+  body: z.string(),
+  /** The questions it says yes to (a card of the chat); empty: a message. */
+  answers: z.array(id()),
+  attachments: z.array(output({ id: id(), originalName: z.string(), contentType: z.string(), sizeBytes: z.number().int(), seconds: z.number().int().optional() })),
+  at: instant(),
+  inMs: z.number().int(),
+  problem: z.enum(CHAT_WAIT_PROBLEMS).nullable(),
+  messageId: id().nullable(),
+  replyToMessageId: id().nullable(),
+})
+
 export const partnerThreadView = output({
+  /** The person's own messages that have not gone yet (absent: none). */
+  waiting: z.array(partnerWaitingView).optional(),
   record: partnerRecordView,
   /** Null: no message yet (the first post makes the thread). */
   thread: output({ id: id(), status: z.enum(THREAD_STATUSES) }).nullable(),
@@ -197,6 +223,39 @@ export const postPartnerMessageContract = defineContract({
     }),
   },
 })
+
+/** POST /portal/threads/:recordType/:recordId/messages/waiting (portal.comment): checked as a post, then it waits its ten seconds. */
+export const waitingPartnerMessageContract = defineContract({ params: recordParams, body: postPartnerMessageContract.body, response: { 201: output({ waiting: partnerWaitingView, designerAsk: output({ asked: z.boolean(), name: z.string().nullable(), words: z.string() }).nullable() }) } })
+/** POST /portal/threads/waiting/:waitId/undo and …/send: its writer's alone; how it stands then. */
+export const partnerWaitingActContract = defineContract({ params: z.strictObject({ waitId: z.string() }), response: { 200: output({ waiting: partnerWaitingView }) } })
+
+// ---- what waits for the customer's answer in a chat (../chat/cards.ts) ------------------------------------------------------------
+const cardWords = output({ it: z.string(), en: z.string() })
+export const chatCardView = output({
+  id: id(),
+  kind: z.enum(CARD_KINDS),
+  /** The questions its one answer is for (several designs are one card), each at the version read. */
+  requests: z.array(output({ id: id(), version: z.number().int() })),
+  /** What it is about, in both languages; null: an amount goes with it and this person sees none. */
+  about: cardWords.nullable(),
+  question: z.string().nullable(),
+  facts: z.array(output({ label: z.string(), value: z.string() })),
+  pictures: z.array(output({ id: id(), originalName: z.string(), contentType: z.string() })),
+  files: z.number().int(),
+  /** An amount goes with it (never which, to a person who sees none). */
+  priced: notMoney(z.boolean()),
+  money: money.price(output({ currency: z.string(), now: z.number().int(), before: z.number().int().nullable(), /** On top of the order; else what the order comes to. */ extra: notMoney(z.boolean()) }).nullable()),
+  /** Whether the reader answers it, or somebody else of theirs (`who`, by name; none: nobody can now). */
+  answers: z.enum(['YOU', 'COLLEAGUE']),
+  who: z.array(z.string()),
+  /** "Yes" is one tap here; else its own window opens. */
+  oneTap: z.boolean(),
+  dueAt: instant(),
+})
+/** GET /portal/chat/threads/:recordType/:recordId/cards (threads.read). */
+export const chatCardsContract = defineContract({ params: recordParams, response: { 200: output({ cards: z.array(chatCardView) }) } })
+/** POST /portal/chat/threads/:recordType/:recordId/cards/yes (portal.approve): checked now, given in ten seconds (Undo until then: …/threads/waiting/:waitId/undo). */
+export const sayYesContract = defineContract({ params: recordParams, body: input({ requests: z.array(input({ id: id(), version: z.number().int().min(1) })).min(1).max(20) }), response: { 201: output({ waiting: partnerWaitingView }) } })
 
 /** The party's conversations, newest message first (the Messages list; Home's "recent messages from us"). */
 export const listPartnerThreadsContract = defineContract({

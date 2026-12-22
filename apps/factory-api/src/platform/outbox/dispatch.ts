@@ -33,6 +33,8 @@ export interface HandlerTools {
   readonly attempt: number
   // B-W2b-F46: the worker's log, for a handler's structured line (absent where a test or the golden flow runs a handler).
   readonly log?: Log
+  /** The worker's database, for a handler that finishes a portal person's own act in that person's scope (absent where a test runs a handler by itself). */
+  readonly database?: FactoryDatabase
 }
 
 export interface EventHandler {
@@ -109,7 +111,7 @@ export async function runHandler(job: Job<EventEnvelope>, handlers: readonly Eve
   if (!handler) throw new HandlerConfigError(`No handler ${job.name} in this worker`)
   const event = eventEnvelope.parse(job.data)
   const caller = callerFor(database, systemContext(event.tenantId, event.correlationId))
-  await handler.handle(event, { caller, attempt: job.attemptsMade + 1, ...(log ? { log } : {}) })
+  await handler.handle(event, { caller, attempt: job.attemptsMade + 1, database, ...(log ? { log } : {}) })
 }
 
 export interface EventWorkers {

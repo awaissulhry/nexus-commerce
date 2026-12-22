@@ -1019,7 +1019,10 @@ export async function listFiles(caller: CommandCaller, record: { readonly record
   const walled = await walledForOutside(caller, listed.map((row) => row.id))
   // The designer's wall: a customer's voice notes (and the files of its general conversation) are its words: left out, unannounced.
   const words = context.audience === 'office' && listed.some((row) => row.kind === 'AUDIO' || record.recordType === 'Party') ? await caller.withClient((client) => fileRecordScope(client, context.tenantId, record)) : null
-  const open = listed.filter((row) => !walled.has(row.id) && !(words?.kind === 'record' && holdsFile(actorOf(context), words.recordType, words.scope, { kind: row.kind, visibility: row.visibility, createdById: row.createdById ?? null })))
+  // A customer's message in its ten seconds: its files are not the office's yet (they may still be taken back).
+  const unsent = context.audience === 'office' && listed.some((row) => row.visibility.includes('PARTNER')) ? await caller.withClient((client) => client.chatWait.findMany({ where: { recordType: record.recordType, recordId: record.recordId, fromPortal: true, state: { in: ['WAITS', 'GOING', 'FAILED'] } }, select: { attachmentFileIds: true } })) : []
+  const waits = new Set(unsent.flatMap((row) => row.attachmentFileIds))
+  const open = listed.filter((row) => !walled.has(row.id) && !waits.has(row.id) && !(words?.kind === 'record' && holdsFile(actorOf(context), words.recordType, words.scope, { kind: row.kind, visibility: row.visibility, createdById: row.createdById ?? null })))
   // Session 5 N23: outside the office a floor person's file of a chat with the brand has its plain name.
   const rows = outsidePartyOf(context) === null ? open : await caller.withClient((client) => plainFloorNames(client, open))
   // B-TH-083: an office reader without sales.measurements.view sees a record's sheets locked (counted, never named).

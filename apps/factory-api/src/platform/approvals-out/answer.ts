@@ -11,8 +11,9 @@ import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { cleanNote, markupTargetOf } from '@nexus/factory-domain/files/markup/rules'
 import { userAgentOf } from '@nexus/factory-domain/links/evidence'
 import { PORTAL_SALES_ORDERS_VIEW } from '@nexus/factory-domain/sales/portal-orders/permissions'
-import { idempotencyKeyFrom, type CommandCaller, type CommandTools } from '../../core/command'
+import { command, idempotencyKeyFrom, type CommandCaller, type CommandTools } from '../../core/command'
 import { actorOf, requireContext } from '../../core/context'
+import { serverClock } from '../../core/time'
 import { portalSessionOf } from '../auth/portal/authenticator'
 import { officeAuthOf } from '../auth/sessions/office-auth'
 import { systemCallerOf } from '../files/files'
@@ -77,14 +78,20 @@ interface Answerer {
   readonly locale: ApprovalLocale
 }
 
+/** Where the answer was given: the address (hashed) and the browser of the press. */
+export interface AnswerEvidence {
+  readonly ipHash: string | null
+  readonly userAgent: string | null
+}
+export const evidenceOf = (request: FastifyRequest): AnswerEvidence => ({ ipHash: officeAuthOf(request.server).secrets.ipHash(clientAddressOf(request)), userAgent: userAgentOf(request.headers['user-agent']) })
+
 const clockOf = (app: FastifyInstance) => officeAuthOf(app).clock
 
 /** Reads the request as the session sees it, and the record's own hold as the system does. */
-async function prepare(app: FastifyInstance, request: FastifyRequest, who: Answerer, requestId: string, body: AnswerBody) {
+async function prepare(now: Date, request: FastifyRequest, who: Answerer, requestId: string, body: AnswerBody) {
   const row = await request.withClient((client) => readPartner(client, requestId))
   if (!row || row.partyId !== who.partyId) throw who.via === 'LINK' ? linkUnavailable() : new NotFoundError('Approval request not found.')
   const kind = row.kind as ApprovalKind
-  const now = clockOf(app).now()
   const system = systemCallerOf(request)(who.tenantId)
   const adapter = adapterOf(kind, row.recordType)
   const held = answerHeld({ status: row.status as ApprovalStatus, dueAt: row.dueAt, answeredAt: row.answeredAt, withdrawnAt: row.withdrawnAt }, who.locale) ?? (adapter?.answerHeld ? await system.withClient((client) => adapter.answerHeld!(client, refOf(row), who.locale)) : null)
@@ -115,14 +122,13 @@ async function prepare(app: FastifyInstance, request: FastifyRequest, who: Answe
 }
 
 /** The answer itself, in the session's own command (the link's, or the portal person's). */
-async function answerInCommand(tools: CommandTools, request: FastifyRequest, who: Answerer, prepared: Awaited<ReturnType<typeof prepare>>, body: AnswerBody) {
+async function answerInCommand(tools: CommandTools, request: FastifyRequest, who: Answerer, prepared: Awaited<ReturnType<typeof prepare>>, body: AnswerBody, evidence: AnswerEvidence) {
   const { row, kind } = prepared
   const current = await lockRequest(tools.tx, row.id, who.via === 'PORTAL' ? body.version : undefined)
   const again = answerHeld({ status: current.status as ApprovalStatus, dueAt: current.dueAt, answeredAt: current.answeredAt, withdrawnAt: current.withdrawnAt }, who.locale)
   if (again) throw new InvalidStateError(again)
   const link = who.via === 'LINK' ? linkSessionOf(request) : null
   if (link) await useLink(tools, request, { action: body.decision === 'REFUSED' ? 'refuse' : 'approve', typedName: body.typedName })
-  const auth = officeAuthOf(request.server)
   const typedName = typedNameOf(body)
   const words = answerWords(body)
   const { count } = await tools.tx.approvalRequest.updateMany({
@@ -136,8 +142,8 @@ async function answerInCommand(tools: CommandTools, request: FastifyRequest, who
       answeredByUserId: who.userId,
       answeredViaLinkId: link?.id ?? null,
       answerRequestId: tools.context.requestId,
-      answerIpHash: auth.secrets.ipHash(clientAddressOf(request)),
-      answerUserAgent: userAgentOf(request.headers['user-agent']),
+      answerIpHash: evidence.ipHash,
+      answerUserAgent: evidence.userAgent,
       version: current.version + 1,
       updatedAt: tools.now,
     },
@@ -170,14 +176,99 @@ async function markupFirst(app: FastifyInstance, who: Answerer, prepared: Awaite
 }
 
 async function answer(app: FastifyInstance, request: FastifyRequest, who: Answerer, requestId: string, body: AnswerBody, run: (work: (tools: CommandTools) => Promise<null>) => Promise<unknown>) {
-  const prepared = await prepare(app, request, who, requestId, body)
+  const prepared = await prepare(clockOf(app).now(), request, who, requestId, body)
   const idempotencyKey = idempotencyKeyFrom(request)
   if (body.markup && prepared.markupFile) await markupFirst(app, who, prepared, body.markup, idempotencyKey)
-  await run((tools) => answerInCommand(tools, request, who, prepared, body))
+  await run((tools) => answerInCommand(tools, request, who, prepared, body, evidenceOf(request)))
   const settled = await settleRequest(prepared.system, requestId, clockOf(app), who.locale)
   const row = (await request.withClient((client) => readPartner(client, requestId)))!
   return { ...(await partnerPage(prepared.system, row, who.locale, clockOf(app).now())), receipt: settled.receipt }
 }
+
+// ---- one tap in the chat (platform/threads/chat/cards.ts): checked at the press, given ten seconds later as the person's own answer ------------
+
+/** What a question is to this reader now: may they answer it, and if not, who of theirs does. Never an amount. */
+export interface Answerable {
+  readonly mine: boolean
+  /** Held for everybody (answered, withdrawn, the record moved on): in words. */
+  readonly held: string | null
+  /** The customer's named approver answers it. */
+  readonly named: string | null
+  /** An amount goes with it … */
+  readonly priced: boolean
+  /** … and this reader sees none. */
+  readonly needsPrice: boolean
+}
+async function answerableBy(request: FastifyRequest, row: PartnerRow, who: Answerer & { readonly preview: boolean }, now: Date): Promise<Answerable> {
+  const system = systemCallerOf(request)(who.tenantId)
+  const adapter = adapterOf(row.kind as ApprovalKind, row.recordType)
+  const sees = seesPricesOf(request, who)
+  const held = answerHeld({ status: row.status as ApprovalStatus, dueAt: row.dueAt, answeredAt: row.answeredAt, withdrawnAt: row.withdrawnAt }, who.locale) ?? (adapter?.answerHeld ? await system.withClient((client) => adapter.answerHeld!(client, refOf(row), who.locale)) : null)
+  const named = await system.withClient((client) => approverVerdict(client, row, who, who.locale, now))
+  const priced = KIND_RULES[row.kind as ApprovalKind].price || (await answererHeldOf(system, row, who, false, who.locale)) !== null
+  const needsPrice = priced && !sees
+  const right = can(actorOf(requireContext(request)), PORTAL_APPROVE, { companyId: row.companyId, partyId: row.partyId })
+  return { mine: right && !who.preview && held === null && (named === null || named.may) && !needsPrice, held, named: named && !named.may ? named.name : null, priced, needsPrice }
+}
+
+/** One question that waits for the customer in a chat, as its reader may see it (`page`: null when an amount goes with it and they see none). */
+export interface ChatQuestion {
+  readonly row: PartnerRow
+  readonly may: Answerable
+  readonly page: Awaited<ReturnType<typeof partnerPage>> | null
+}
+
+/** The open questions whose answer belongs into this record's chat, the first due first. The reader's own walls: the customer's (row-level security), the page's rights. */
+export async function questionsOfChat(request: FastifyRequest, chat: { readonly type: string; readonly id: string }, now: Date): Promise<ChatQuestion[]> {
+  const who = portalWho(request)
+  const system = systemCallerOf(request)(who.tenantId)
+  const ids = await request.withClient((client) => client.approvalRequest.findMany({ where: { companyId: who.companyId, status: 'OPEN' }, orderBy: [{ dueAt: 'asc' }, { id: 'asc' }], take: 100, select: { id: true } }))
+  const questions: ChatQuestion[] = []
+  for (const { id } of ids) {
+    const row = await request.withClient((client) => readPartner(client, id))
+    if (!row) continue
+    const kind = row.kind as ApprovalKind
+    const adapter = adapterOf(kind, row.recordType)
+    const record = adapter ? await system.withClient((client) => adapter.read(client, row.recordId, kind, { partyId: row.partyId, now })) : null
+    if (!record?.thread || record.partyId !== row.partyId || record.thread.type !== chat.type || record.thread.id !== chat.id) continue
+    const may = await answerableBy(request, row, who, now)
+    if (may.held !== null) continue
+    if (may.needsPrice) questions.push({ row, may, page: null })
+    else if (sees(request, row)) questions.push({ row, may, page: await partnerPage(system, row, who.locale, now) })
+  }
+  return questions
+}
+
+/** Whether this portal person reads the page of a question of their own customer (its pictures too): the page's rights; one with an amount: who sees prices. */
+export async function readsQuestion(request: FastifyRequest, requestId: string): Promise<boolean> {
+  const row = isUuid(requestId) ? await request.withClient((client) => readPartner(client, requestId)) : null
+  return row !== null && row.companyId === portalWho(request).companyId && sees(request, row) && (!KIND_RULES[row.kind as ApprovalKind].price || heldGrains(actorOf(requireContext(request))).has('price'))
+}
+
+/** Every check of a "yes" at the press: its refusals come then. */
+export async function checkYes(request: FastifyRequest, requestId: string, input: { readonly typedName: string; readonly version: number }, now: Date): Promise<void> {
+  const who = portalWho(request)
+  const row = await portalRow(request, requestId)
+  if (who.preview) throw new ForbiddenError('A preview reads the portal; it never answers for the partner.')
+  if (row.version !== input.version) throw new InvalidStateError('This question changed meanwhile: read it again.')
+  const may = await answerableBy(request, row, who, now)
+  if (!may.mine && may.held === null) throw new ForbiddenError(may.needsPrice ? 'An amount goes with this: somebody who sees prices answers it.' : 'Your access lets you read this request, not answer it: ask your admin for the right to approve.')
+  await prepare(now, request, who, requestId, { decision: 'APPROVED', typedName: input.typedName, version: input.version })
+}
+
+/** The person's "yes", given now (every check again). One answered or taken back meanwhile by somebody else: nothing to do. */
+export async function giveYes(request: FastifyRequest, requestId: string, input: { readonly typedName: string; readonly version: number; readonly evidence: AnswerEvidence }, idempotencyKey: string): Promise<'GIVEN' | 'SETTLED'> {
+  const who = portalWho(request)
+  const row = await portalRow(request, requestId)
+  if (row.status !== 'OPEN') return 'SETTLED'
+  if (!can(actorOf(requireContext(request)), PORTAL_APPROVE, { companyId: row.companyId, partyId: row.partyId })) throw new ForbiddenError()
+  const body: AnswerBody = { decision: 'APPROVED', typedName: input.typedName, version: input.version }
+  const prepared = await prepare(serverClock.now(), request, who, requestId, body)
+  await command(request as CommandCaller, { name: 'approvalsOut.answer', idempotencyKey, input: { requestId, ...body } }, (tools) => answerInCommand(tools, request, who, prepared, body, input.evidence))
+  await settleRequest(prepared.system, requestId, serverClock, who.locale)
+  return 'GIVEN'
+}
+// ---- end one tap
 
 // ---- B-PR-26: the answerer's own hold (an adapter's `answererHeld`: a priced counter-offer) ------------------------------------
 

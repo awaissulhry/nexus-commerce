@@ -11,7 +11,8 @@ import { officeQuotes, partnerQuotes } from '../../email-out/digest/message-text
 import { inTenant, partnerWorld, signIn, type PartnerWorld, type Person } from '../../search/partner/testing/world'
 import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
 import { pinMessage } from '../pins'
-import { ensureThread, readThread, writeMessage } from '../threads'
+import { postPortalReply } from '../replies'
+import { ensureThread, postNote, readThread, writeMessage } from '../threads'
 import { readTimeline } from '../timeline'
 import { officeConversations } from './conversations'
 import { deleteOfficeMessage } from './deletions'
@@ -85,6 +86,11 @@ beforeAll(async () => {
       const role = await client.role.findFirstOrThrow({ where: { audience: 'PARTNER', key }, select: { id: true } })
       await client.roleAssignment.create({ data: { id: newId(), userId: person.id, roleId: role.id, allCompanies: true, partyIds: [partyId], validFrom: new Date(h.clock.now().getTime() - 60_000) }, select: { id: true } })
     }
+  })
+  // The customer's Designer writes in the chats too.
+  await inTenant(h, world, async (client) => {
+    const role = await client.role.findFirstOrThrow({ where: { audience: 'PARTNER', key: 'partner-comment' }, select: { id: true } })
+    await client.roleAssignment.create({ data: { id: newId(), userId: designerPerson.id, roleId: role.id, allCompanies: true, partyIds: [world.p1], validFrom: new Date(h.clock.now().getTime() - 60_000) }, select: { id: true } })
   })
   buyer = await signIn(h, world, world.people.buyer)
   viewer = await signIn(h, world, world.people.viewer)
@@ -203,7 +209,26 @@ describe('Delete for everyone / for me (owr-s1-2 step 3)', { timeout: SLOW_TEST_
     expect((page.body.messages as Json[]).find((message) => message.id === mail)).toMatchObject({ body: '', deleted: { at: expect.any(String) } })
   })
 
-  it('sales, a designer, a portal Viewer or Designer get no delete at all (403); a quiet or system line is never deleted', async () => {
+  it('everybody deletes their OWN message for everyone, without a right for it: a colleague of the office, a designer’s note, every person of the customer; the line stays, the owner alone reads what it said', async () => {
+    const at = { type: 'SalesOrder', id: seeded.so1 }
+    const bySales = (await postPortalReply(asSales(), at, { body: 'Made-up: Sales wrote this.' })).message.id
+    const byDesigner = (await postNote(asDesigner(), at, { body: 'Made-up: the designer’s own note.' })).message.id
+    // Not each other’s.
+    await expect(deleteOfficeMessage(asDesigner(), bySales, 'EVERYONE')).rejects.toBeInstanceOf(Error)
+    await expect(deleteOfficeMessage(asSales(), byDesigner, 'EVERYONE')).rejects.toMatchObject({ code: 'forbidden' })
+    expect(await deleteOfficeMessage(asSales(), bySales, 'EVERYONE')).toMatchObject({ messageId: bySales, for: 'EVERYONE' })
+    expect(await deleteOfficeMessage(asDesigner(), byDesigner, 'EVERYONE')).toMatchObject({ messageId: byDesigner, for: 'EVERYONE' })
+    const byColleague = await portalPost(designerP, { body: 'Made-up: a colleague of the buyer.' })
+    expect((await portalDelete(buyer, byColleague, 'EVERYONE')).status).toBe(403)
+    expect((await portalDelete(designerP, byColleague, 'EVERYONE')).status).toBe(200)
+    const customer = JSON.stringify((await buyer.get(`/portal/threads/SalesOrder/${seeded.so1}?limit=200`)).body)
+    for (const words of ['Sales wrote this', 'own note', 'a colleague of the buyer']) expect(customer).not.toContain(words)
+    const sales = (await readThread(asSales(), at, { limit: 200 })).messages
+    for (const id of [bySales, byDesigner, byColleague]) expect(sales.find((message) => message.id === id)).toMatchObject({ body: '', deleted: { at: expect.any(String) } })
+    expect((await readThread(asOwner(), at, { limit: 200 })).messages.find((message) => message.id === bySales)).toMatchObject({ deletedText: 'Made-up: Sales wrote this.' })
+  })
+
+  it('sales, a designer, a portal Viewer or Designer delete no message of another person (403); a quiet or system line is never deleted', async () => {
     const target = await officeWrites('PORTAL', 'Made-up: nobody but the owner deletes this.')
     await expect(deleteOfficeMessage(asSales(), target, 'ME')).rejects.toMatchObject({ code: 'forbidden' })
     await expect(deleteOfficeMessage(asDesigner(), target, 'EVERYONE')).rejects.toMatchObject({ code: 'forbidden' })

@@ -1,6 +1,9 @@
 import { idempotencyKeyFrom } from '../../../core/command'
 import { defineRoutes } from '../../../core/manifest'
-import { listPartnerThreadsContract, postPartnerMessageContract, readPartnerThreadContract } from '../../threads/partner/contract'
+import { chatCards, sayYesInChat } from '../../threads/chat/cards'
+import { chatKeyOf } from '../../threads/chat/chat-reader'
+import { sendPortalWaiting, undoPortalWaiting, writeToFactory } from '../../threads/chat/portal-waiting'
+import { chatCardsContract, listPartnerThreadsContract, partnerWaitingActContract, postPartnerMessageContract, readPartnerThreadContract, sayYesContract, waitingPartnerMessageContract } from '../../threads/partner/contract'
 import { listPartnerThreads, postPartnerMessage, readPartnerThread } from '../../threads/partner/service'
 // B-TH-027: the person's own read mark.
 import { markPartnerReadContract } from '../../threads/partner/contract'
@@ -31,6 +34,15 @@ export default defineRoutes('portal-threads', manifest, async (app) => {
     const { recordType, recordId } = request.params
     return readPartnerThread(request, { type: recordType, id: recordId }, request.query)
   })
+
+  // The ten seconds before the factory reads it: written, taken back, sent when its time is over (the worker does it too).
+  app.post('/portal/threads/:recordType/:recordId/messages/waiting', { schema: waitingPartnerMessageContract }, async (request, reply) => reply.code(201).send(await writeToFactory(request, { type: request.params.recordType, id: request.params.recordId }, request.body, idempotencyKeyFrom(request))))
+  app.post('/portal/threads/waiting/:waitId/undo', { schema: partnerWaitingActContract }, async (request) => undoPortalWaiting(request, request.params.waitId))
+  app.post('/portal/threads/waiting/:waitId/send', { schema: partnerWaitingActContract }, async (request) => sendPortalWaiting(request, request.params.waitId))
+
+  // What waits for the customer's answer in this chat, as cards; "Yes" with one tap (ten seconds with Undo, as a message).
+  app.get('/portal/chat/threads/:recordType/:recordId/cards', { schema: chatCardsContract }, async (request) => chatCards(request, chatKeyOf(request.params.recordType, request.params.recordId)))
+  app.post('/portal/chat/threads/:recordType/:recordId/cards/yes', { schema: sayYesContract }, async (request, reply) => reply.code(201).send(await sayYesInChat(request, chatKeyOf(request.params.recordType, request.params.recordId), request.body, idempotencyKeyFrom(request))))
 
   app.post('/portal/threads/:recordType/:recordId/messages', { schema: postPartnerMessageContract }, async (request, reply) => {
     const { recordType, recordId } = request.params

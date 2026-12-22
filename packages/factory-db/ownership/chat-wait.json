@@ -1,0 +1,21 @@
+{
+  "$comment": "Who may read and write each model of prisma/schema/chat-wait.prisma (rules: src/ownership.ts; roles: src/roles.ts). What waits is its writer's until it goes: a portal session holds no grant on it (the API writes and reads a customer person's own ones in the tenant's scope), so the ten seconds hold for every read there is and will be. An OK is written and read by the API in the tenant's own scope for the portal and the floor too (each person's OK after the walls of its chat), so neither role holds a grant. A waiting message is never deleted (it keeps how it ended); an OK is taken back by deleting it. After a change run `npm run policies -w @nexus/factory-db -- <folder>`.",
+  "models": {
+    "ChatWait": {
+      "about": "One message between the office and the customer of a chat, written by one person of either side, in its ten seconds before it goes: its words, its files, when it goes, and how it ended (sent as a message, taken back, could not go). Read by its writer alone.",
+      "kind": "tenant",
+      "keyColumns": { "tenant": "tenantId", "party": "partyId" },
+      "access": {
+        "factory_runtime": { "privileges": ["select", "insert", "update"] }
+      }
+    },
+    "MessageOk": {
+      "about": "One person's OK under one message: they read it and it is all right. Never a yes to a design or a price. The customer's people name their party; the office's and the floor's none.",
+      "kind": "tenant",
+      "keyColumns": { "tenant": "tenantId", "party": "partyId" },
+      "access": {
+        "factory_runtime": { "privileges": ["select", "insert", "delete"] }
+      }
+    }
+  }
+}
