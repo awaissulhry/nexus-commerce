@@ -127,7 +127,7 @@
     "clearNoPrice": "Sizes and address are there.",
     "or": "{one} or {other}",
     "price": {
-      "title": "The price comes later",
+      "title": "No price yet",
       "who": "{who} gets a card to set it. No invoice before that.",
       "nobody": "Nobody in the office may set prices yet. No invoice before there is one."
     },
@@ -141,13 +141,13 @@
       "title": "Line {line} · Which size?",
       "words": "The customer wrote “{words}”. That is not one of our sizes.",
       "measured": "Made to measure",
-      "later": "Comes later"
+      "later": "No size yet"
     },
     "q": {
       "thisCustomer": "This customer",
       "goOn": "Go on",
       "withoutIt": "Without it",
-      "comesLater": "It comes later",
+      "comesLater": "Add it later",
       "asOrder": "As an order",
       "addIt": "Add it",
       "why": "Why do you go on?",
