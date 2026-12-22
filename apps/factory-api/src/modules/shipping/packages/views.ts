@@ -78,6 +78,8 @@ const ownAddress = (pack: PackageRow) => (pack.toCity === '' && pack.toName === 
 const transportView = (payer: PackageRow['payer'], price: number | null, currency: string | null) => ({ payer, price: asMoney('price', payer === 'CUSTOMER' ? price : 0), currency: currency ?? 'EUR' })
 const total = (shares: readonly { readonly quantity: number }[]): number => shares.reduce((sum, share) => sum + share.quantity, 0)
 const goesOf = (line: PackageLineFacts): number => total(sendsNow(line))
+/** Ready pieces of a line whose outlook nobody needs: all of them where they go, none where the package holds none any more. */
+const readyOf = (pack: Pick<PackageRow, 'state'>, line: PackageLineFacts): number => (pack.state === 'REFUSED' || pack.state === 'TAKEN_BACK' ? 0 : line.quantity)
 
 // ---- the customer ------------------------------------------------------------------------------------------------------------------------
 
@@ -196,7 +198,7 @@ export function portalView(fact: PackageFacts, own: PortalFacts): PortalPackageV
         sizeKey: line.size,
         piece: portalPieceView(own, line),
         quantity: line.quantity,
-        ready: seen ? seen.ready : line.quantity,
+        ready: seen ? seen.ready : readyOf(pack, line),
         readyOn: seen && seen.missing > 0 ? (line.readyOn ?? seen.readyOn) : null,
         answer: line.answer,
         goes: goesOf(line),
@@ -365,7 +367,7 @@ export function officeView(fact: PackageFacts, own: OfficeFacts): OfficePackageV
   const open = pack.state === 'ASKED' || pack.state === 'CHANGED'
   const answerView = (line: Pick<PackageLineFacts, 'answer' | 'keeps' | 'instead' | 'waitUntil'>) => ({ answer: line.answer!, keeps: line.keeps ?? 0, instead: line.instead ? officeShareView(own.names, line.instead) : null, waitUntil: line.waitUntil })
   const proposal = pack.proposalId ? (steps.find((step) => step.id === pack.proposalId) ?? null) : null
-  const ready = lines.reduce((sum, line) => sum + (outlook.get(line.id)?.ready ?? line.quantity), 0)
+  const ready = lines.reduce((sum, line) => sum + (outlook.get(line.id)?.ready ?? readyOf(pack, line)), 0)
   const may = own.mayAnswer(pack) ? officeMay(stage, packed, stillHere(boxes)) : { yes: false, change: false, no: false, takeBack: false, openAgain: false }
   return {
     id: pack.id,
@@ -400,7 +402,7 @@ export function officeView(fact: PackageFacts, own: OfficeFacts): OfficePackageV
         boxId: line.warehouseShipmentId,
         piece: officePieceView(own.names, line),
         quantity: line.quantity,
-        ready: seen ? seen.ready : line.quantity,
+        ready: seen ? seen.ready : readyOf(pack, line),
         readyOn: seen && seen.missing > 0 ? seen.readyOn : null,
         where: seen?.where ? { en: seen.where.nameI18n.en ?? seen.where.name, it: seen.where.nameI18n.it ?? seen.where.name } : null,
         answered: line.answer === null ? null : { ...answerView(line), offers: line.offers.map((offer) => ({ answer: offer.answer, instead: offer.instead ? officeShareView(own.names, offer.instead) : null, waitUntil: offer.waitUntil })) },

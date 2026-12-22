@@ -480,6 +480,10 @@
   color: var(--nds-text-2);
   font-size: var(--nds-font-size-sm);
 }
+.fw-ppk-side.is-out {
+  border-style: dashed;
+  background: var(--nds-surface);
+}
 .fw-ppk-side.is-new {
   border-color: var(--nds-success);
   background: var(--nds-surface);

@@ -8,7 +8,7 @@ import { REFUSAL_CODES, type RefusalCode } from '@nexus/factory-domain/shipping-
 import { DateField, Modal, Textarea } from '../../../../lib/i18n/ds-parts'
 import { minorOf, minorText } from '../../../sales/returns/model'
 import type { ChangeInput, LineInput, OfficeAddress, OfficeFull, OfficeLine, OfficePackage } from '../api'
-import { linesOf, mainOf, missingLines, NO_PLACE, packName, pieceName, placeReady, waysOf, type Choices } from '../model'
+import { goingOf, linesOf, mainOf, missingLines, NO_PLACE, packName, pieceName, placeReady, waysOf, type Choices } from '../model'
 import { placeWords, wayWords, type OfficeWords } from '../words'
 import { PiecePicture } from './PackageCard'
 
@@ -23,7 +23,7 @@ interface WindowProps {
   readonly onClose: () => void
 }
 
-const subOf = ({ t }: OfficeWords, pack: OfficePackage, key: 'change.sub' | 'no.sub'): string => t(key, { customer: pack.party.name, pieces: t('card.pieces', { count: pack.pieces.asked }) })
+const subOf = ({ t }: OfficeWords, pack: OfficePackage, key: 'change.sub' | 'no.sub'): string => t(key, { customer: pack.party.name, pieces: t('card.pieces', { count: goingOf(pack).count }) })
 const Problem = ({ words }: { readonly words: string | null }) => (words ? <Banner tone="danger" title={words} /> : null)
 
 export function AddressFields({ words, to, onChange }: { readonly words: OfficeWords; readonly to: OfficeAddress; readonly onChange: (to: OfficeAddress) => void }) {
