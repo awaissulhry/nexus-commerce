@@ -35,7 +35,7 @@ import { readShipment, type ShipmentHeader } from '../store'
  */
 
 // B-W2b-391 + B-W2b-390: carrierParcelId says a TEST label of test mode (`test:`).
-const PARCEL = { id: true, seq: true, trackingNumber: true, carrierParcelId: true, labelledAt: true, cartonNumber: true, cartonCount: true, marksPrintedAt: true } as const satisfies Prisma.ParcelSelect
+const PARCEL = { id: true, seq: true, trackingNumber: true, carrierParcelId: true, labelledAt: true, cartonNumber: true, cartonCount: true, marksPrintedAt: true, marksCount: true } as const satisfies Prisma.ParcelSelect
 type ParcelRow = Prisma.ParcelGetPayload<{ select: typeof PARCEL }>
 
 const JOB = {
@@ -88,7 +88,7 @@ function refusalOf(shipment: Pick<ShipmentHeader, 'number' | 'status'>, parcel: 
       labelledAt: parcel.labelledAt,
       cartonNumber: parcel.cartonNumber,
       marksPrintedAt: parcel.marksPrintedAt,
-      marksCurrent: marksCurrent({ id: parcel.id, seq: parcel.seq, cartonNumber: parcel.cartonNumber, cartonCount: parcel.cartonCount, marksPrinted: parcel.marksPrintedAt !== null }, count),
+      marksCurrent: marksCurrent({ id: parcel.id, seq: parcel.seq, cartonNumber: parcel.cartonNumber, cartonCount: parcel.cartonCount, marksPrinted: parcel.marksPrintedAt !== null, labelCount: parcel.marksCount }, count),
     },
   })
   return { kind, refusal, test: isTestLabelJob(kind, job, { trackingNumber: parcel.trackingNumber, providerId: parcel.carrierParcelId }) }

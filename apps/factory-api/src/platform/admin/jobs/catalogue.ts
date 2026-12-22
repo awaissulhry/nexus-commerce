@@ -91,6 +91,8 @@ export const JOB_CATALOGUE: readonly JobEntry[] = Object.freeze([
   job('privacy.retentionSweep', '50 2 * * *', 'schedule'),
   // B-W2b-GF1 (G274): a person's data package deleted on its date (an early run deletes nothing the next tick would not).
   job('privacy.purgePackages', '41 * * * *', 'check'),
+  // A photo of a packed box, a year after it was made (an early run deletes nothing the next tick would not).
+  job('shipping.purgeBoxPhotos', '43 * * * *', 'check'),
   job('shipping.closeDays', '50 * * * *', 'check'),
   // A change of a package that its customer has not answered for two days: one reminder to them (at its hour only).
   job('shipping.packageReminder', '27 * * * *', 'schedule'),

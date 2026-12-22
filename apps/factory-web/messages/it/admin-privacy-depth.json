@@ -702,6 +702,11 @@
           "what": "Il pacchetto di dati di una persona (la copia raccolta per una richiesta di accesso)",
           "when": "30 giorni dopo la preparazione (la richiesta e la traccia di ciò che è stato inviato restano)",
           "why": "Art. 5(1)(e) GDPR: mai conservato come seconda copia dei dati della persona"
+        },
+        "boxPhotos": {
+          "what": "Le foto dei colli chiusi fatte da chi imballa (l'etichetta mostra il destinatario)",
+          "when": "12 mesi dopo che sono state fatte (non quelle che l'ufficio ha condiviso con il cliente, né finché un reclamo, un reso o un problema del corriere è aperto e per 30 giorni dopo)",
+          "why": "Art. 5(1)(e) GDPR: conservate finché qualcuno può dire che cosa c'era nel collo"
         }
       },
       "kept": {

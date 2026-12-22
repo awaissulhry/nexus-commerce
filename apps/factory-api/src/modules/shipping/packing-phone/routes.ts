@@ -4,10 +4,10 @@ import { ApiError } from '../../../core/errors'
 import { systemCallerOf } from '../../../platform/files/files'
 import { processFiles } from '../../../platform/files/service'
 import { closeBox, openBoxAgain } from './close'
-import { announceBoxPhotoContract, closeBoxContract, completeBoxPhotoContract, courierNumberContract, openAgainContract, phoneBoxContract, phoneHomeContract } from './contract'
+import { announceBoxPhotoContract, closeBoxContract, completeBoxPhotoContract, courierNumberContract, openAgainContract, phoneBoxContract, phoneHomeContract, takeBackBoxPhotoContract } from './contract'
 import { scanCourierNumber } from './courier'
 import { manifest } from './manifest'
-import { announceBoxPhoto, completeBoxPhoto } from './photo'
+import { announceBoxPhoto, completeBoxPhoto, takeBackBoxPhoto } from './photo'
 import { phoneBox, phoneHome } from './read'
 
 /** A press of the phone carries its own key: over a bad network it is sent again and does nothing twice. */
@@ -36,6 +36,8 @@ export default defineRoutes('shipping.packingPhone', manifest, async (app) => {
   )
 
   app.post('/floor/packing/:shipmentId/photos', { schema: announceBoxPhotoContract }, async (request, reply) => reply.code(201).send(await announceBoxPhoto(request, request.params.shipmentId, request.body, idempotencyKeyFrom(request))))
+
+  app.delete('/floor/packing/:shipmentId/photos/:fileId', { schema: takeBackBoxPhotoContract }, async (request) => takeBackBoxPhoto(request, request.params.shipmentId, request.params.fileId, keyOf(request)))
 
   app.post('/floor/packing/:shipmentId/photos/:fileId/complete', { schema: completeBoxPhotoContract }, async (request) => completeBoxPhoto(request, request.params.shipmentId, request.params.fileId, idempotencyKeyFrom(request)))
 })

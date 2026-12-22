@@ -56,6 +56,8 @@ export const CARTON_REFUSALS = [
   /** The card of a basket: it lies in this carton already, or all its garments lie in other cartons. */
   'BASKET_IN_CARTON',
   'BASKET_ELSEWHERE',
+  /** The barcode of a hang tag on the floor: it names the product, not this garment. */
+  'CARD_NEEDED',
 ] as const
 export type CartonRefusalCode = (typeof CARTON_REFUSALS)[number]
 
@@ -146,7 +148,7 @@ const describe = (line: Pick<CartonLine, 'styleCode' | 'colourwayCode' | 'size'>
 const refuse = (code: CartonRefusalCode, message: string): { readonly ok: false; readonly refusal: CartonRefusal } => ({ ok: false, refusal: { code, message } })
 
 /** The words of a refusal that names nothing but the carton or the shipment. */
-export function cartonRefusal(code: 'ON_HOLD' | 'NOT_DRAFT' | 'CARTON_CLOSED' | 'CARTON_LABELLED' | 'TOO_MANY_CARTONS' | 'EMPTY_CARTON' | 'PACKAGING_NEEDED' | 'PACKAGING_NOT_PARCEL' | 'PACKAGING_OFF', facts: { readonly seq?: number; readonly status?: string; readonly reason?: string; readonly max?: number } = {}): CartonRefusal {
+export function cartonRefusal(code: 'CARD_NEEDED' | 'ON_HOLD' | 'NOT_DRAFT' | 'CARTON_CLOSED' | 'CARTON_LABELLED' | 'TOO_MANY_CARTONS' | 'EMPTY_CARTON' | 'PACKAGING_NEEDED' | 'PACKAGING_NOT_PARCEL' | 'PACKAGING_OFF', facts: { readonly seq?: number; readonly status?: string; readonly reason?: string; readonly max?: number } = {}): CartonRefusal {
   switch (code) {
     case 'ON_HOLD':
       return { code, message: `This shipment is on hold (${facts.reason ?? 'a hold'}): nothing goes into its cartons, and it is not packed, until the hold is released.` }
@@ -160,6 +162,8 @@ export function cartonRefusal(code: 'ON_HOLD' | 'NOT_DRAFT' | 'CARTON_CLOSED' | 
       return { code, message: `A shipment has at most ${facts.max ?? 99} cartons.` }
     case 'EMPTY_CARTON':
       return { code, message: `Carton ${facts.seq ?? ''} is empty: scan its garments first.` }
+    case 'CARD_NEEDED':
+      return { code, message: 'This barcode names the product, not this garment: scan the card of its basket, or the label with its own number.' }
     case 'PACKAGING_NEEDED':
       return { code, message: 'Choose what the carton is packed in: no default packaging fits these garments.' }
     case 'PACKAGING_NOT_PARCEL':
@@ -377,19 +381,31 @@ export interface NumberedParcel {
   readonly cartonNumber: number | null
   readonly cartonCount: number | null
   readonly marksPrinted: boolean
+  /** The count its printed label says; null (or left out): it says none, so more boxes leave the label true. */
+  readonly labelCount?: number | null
 }
 
 /**
  * The closed cartons whose "n of N" no longer matches their place and the shipment's carton count (a carton added or
- * removed since): their new numbers, their marks to print again.
+ * removed since): their new numbers, and whether the label on them stays true (else it is to be printed again).
  */
-export function renumbered(parcels: readonly NumberedParcel[]): { readonly id: string; readonly cartonNumber: number; readonly cartonCount: number }[] {
+export function renumbered(parcels: readonly NumberedParcel[]): { readonly id: string; readonly cartonNumber: number; readonly cartonCount: number; readonly labelStays: boolean }[] {
   const count = parcels.length
-  return parcels.filter((parcel) => parcel.cartonNumber !== null && (parcel.cartonNumber !== parcel.seq || parcel.cartonCount !== count)).map((parcel) => ({ id: parcel.id, cartonNumber: parcel.seq, cartonCount: count }))
+  return parcels.filter((parcel) => parcel.cartonNumber !== null && (parcel.cartonNumber !== parcel.seq || parcel.cartonCount !== count)).map((parcel) => ({ id: parcel.id, cartonNumber: parcel.seq, cartonCount: count, labelStays: labelStays(parcel, count) }))
 }
 
-/** The carton's marks say what it is now: closed, its "n of N" its place and the shipment's count, printed since. */
-export const marksCurrent = (parcel: NumberedParcel, count: number): boolean => parcel.cartonNumber !== null && parcel.marksPrinted && parcel.cartonNumber === parcel.seq && parcel.cartonCount === count
+/** A label printed for this place, when the shipment has `count` boxes: true as long as it says this count, or none. */
+export const labelStays = (parcel: NumberedParcel, count: number): boolean => parcel.cartonNumber === parcel.seq && (parcel.labelCount == null || parcel.labelCount === count)
+
+/** The carton's marks say what it is now: closed, its number its place, the count they say (if any) the shipment's, printed since. */
+export const marksCurrent = (parcel: NumberedParcel, count: number): boolean => parcel.cartonNumber !== null && parcel.marksPrinted && parcel.cartonCount === count && labelStays(parcel, count)
+
+/**
+ * A box closed while pieces of the shipment still wait for another box: its label says "Box 1" and no count, because nobody knows it yet.
+ * The label of the last box says it ("Box 3 of 3"), and nothing is printed twice.
+ */
+export const countKnown = (lines: readonly CartonLine[], parcels: readonly (NumberedParcel & { readonly hasContents: boolean })[], status: ShipmentStatus): boolean =>
+  status !== 'DRAFT' || (lines.every((line) => unscanned(line) === 0) && parcels.every((parcel) => !parcel.hasContents || parcel.cartonNumber !== null))
 
 /**
  * The box's printed label says what the box is now. A box without a number (the office's, in a DRAFT) is labelled with its place and

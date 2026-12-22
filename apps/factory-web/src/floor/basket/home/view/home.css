@@ -260,11 +260,16 @@ button.fw-fy {
   gap: 3px;
   min-width: 0;
 }
+/* The number is what people read aloud: it is never cut. */
 .fw-bkc-id {
   font: var(--nds-font-weight-extrabold) 22px/1.1 var(--nds-font-mono);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
+}
+/* A size in words ("Made to measure"): a line of its own. */
+.fw-bkc-size {
+  justify-self: start;
+  font-size: 15px;
+  font-weight: var(--nds-font-weight-bold);
 }
 .fw-bkc-sub {
   color: var(--nds-text-2);

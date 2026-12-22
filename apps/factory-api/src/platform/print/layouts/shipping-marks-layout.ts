@@ -1,4 +1,4 @@
-import { fewMarks, type CartonMarks, type MarkRow } from '@nexus/factory-domain/shipping/cartons/marks'
+import { fewMarks, isAddress, type CartonMarks, type MarkRow } from '@nexus/factory-domain/shipping/cartons/marks'
 import type { LogoArt, MarkLogoArt } from './shipping-marks-logos'
 
 /**
@@ -8,7 +8,8 @@ import type { LogoArt, MarkLogoArt } from './shipping-marks-logos'
  *
  * The unit is the approved picture's pixel: 330 across a 100 mm label, 495 down its 150 mm, so the numbers here are the
  * picture's own. The body shrinks in steps down to `floor` when it is too long; then products go behind "+ N more products",
- * then the last rows behind "…". The logos and the QR never shrink. A label with almost nothing on it (`fewMarks`) gets the very big
+ * then the last rows behind "…". The logos and the QR never shrink; the address to deliver to is never cut nor left off, and stands larger while
+ * there is room. A label with almost nothing on it (`fewMarks`) gets the very big
  * box number, the pieces under it and the bigger QR, as long as nothing is left off for them.
  */
 
@@ -127,7 +128,12 @@ interface Cut {
   readonly scale: number
   readonly products: number
   readonly strips: number
+  /** How much larger an address may stand while there is room; left out: not. */
+  readonly address?: number
 }
+
+/** While there is room an address stands larger, in these steps. */
+const ADDRESS_STEPS = [1.4, 1.25, 1.1]
 
 function bodyBlocks(pen: Pen, marks: CartonMarks, inner: number, cut: Cut): Block[] {
   const words = WORDS[marks.language]
@@ -148,7 +154,7 @@ function bodyBlocks(pen: Pen, marks: CartonMarks, inner: number, cut: Cut): Bloc
     return { height, draw: (top: number) => placed.map((part) => text(part.value, x, top + part.at, part.size, part.bold, width)) }
   }
 
-  /** The black tile "Box 2 of 3"; `big` = on a label with almost nothing else. */
+  /** The black tile "Box 2 of 3" (or "Box 2"); `big` = on a label with almost nothing else. */
   const tile = (word: string, big: boolean, room: number) => {
     const at = (factor: number) => {
       const small = (big ? 30 : 17) * k * factor
@@ -157,16 +163,17 @@ function bodyBlocks(pen: Pen, marks: CartonMarks, inner: number, cut: Cut): Bloc
       const gap = 8 * k * factor
       const before = wrapped(pen, word, small, true, (120 / 17) * small, 1)[0] ?? ''
       const number = String(marks.box.number)
-      const after = `${words.of} ${marks.box.count}`
-      const wide = { before: pen.measure(before, small, true), number: pen.measure(number, large, true), after: pen.measure(after, small, true) }
-      const width = 2 * pad.x + wide.before + wide.number + wide.after + 2 * gap
+      // The count is not known while another box follows: the tile then says "Box 1".
+      const after = marks.box.count === null ? '' : `${words.of} ${marks.box.count}`
+      const wide = { before: pen.measure(before, small, true), number: pen.measure(number, large, true), after: after === '' ? 0 : pen.measure(after, small, true) }
+      const width = 2 * pad.x + wide.before + wide.number + wide.after + (after === '' ? 1 : 2) * gap
       const height = 2 * pad.y + large + (big ? 0 : 0.8 * k * factor)
       const baseline = pad.y + baselineIn(large, large)
       const draw = (x: number, top: number): Item[] => [
         { kind: 'fill', x, y: top, width, height, radius: 4 * k },
         text(before, x + pad.x, top + baseline, small, true, wide.before, { white: true }),
         text(number, x + pad.x + wide.before + gap, top + baseline, large, true, wide.number, { white: true, align: 'center' }),
-        text(after, x + pad.x + wide.before + wide.number + 2 * gap, top + baseline, small, true, wide.after, { white: true }),
+        ...(after === '' ? [] : [text(after, x + pad.x + wide.before + wide.number + 2 * gap, top + baseline, small, true, wide.after, { white: true })]),
       ]
       return { width, height, draw }
     }
@@ -283,6 +290,35 @@ function bodyBlocks(pen: Pen, marks: CartonMarks, inner: number, cut: Cut): Bloc
     if (hidden > 0) push(19.5 * k, (top) => [text(words.moreProducts(hidden), LEFT, top + baselineIn(19.5 * k, 13 * k), 13 * k, true, inner)], { keep: true, tail: 4 * k })
   }
 
+  /**
+   * An address: name, street, place and country, each on a line of its own over the whole width, the name large on a big row. It is what
+   * brings the box to its door, so it is never cut: a line longer than the label goes on under itself, and the address to deliver to is
+   * never left off. Its lines stand as large as the room allows, as long as none of them breaks for it.
+   */
+  const pushAddress = (row: MarkRow): void => {
+    const big = row.big
+    const label = big && row.field === 'SHIP_TO' && !row.named ? words.deliverTo : row.label
+    const [name = '', ...others] = big ? row.lines : ['', ...row.lines]
+    const at = (size: number) => others.map((line) => wrapped(pen, line, size, false, inner, Number.MAX_SAFE_INTEGER))
+    const plain = at(13 * k)
+    const same = (lines: readonly string[][]) => lines.every((parts, index) => parts.length === plain[index]!.length)
+    const grown = ADDRESS_STEPS.find((step) => step <= (cut.address ?? 1) && same(at(13 * k * step))) ?? 1
+    const size = 13 * k * grown
+    const line = 1.3 * size
+    // A name longer than two large lines stands smaller, then takes the lines it needs.
+    const large = [20, 17, 15].map((each) => each * k).find((each) => wrapped(pen, name, each, true, inner, Number.MAX_SAFE_INTEGER).length <= 2) ?? 13 * k
+    const block = lined(
+      [
+        ...(label === '' ? [] : wrapped(pen, label, 11 * k, true, inner, 1)).map((value) => ({ value, size: 11 * k, bold: true, line: (big ? 22.5 : 14.3) * k, baseline: big ? 16.8 * k : baselineIn(14.3 * k, 11 * k) })),
+        ...(name === '' ? [] : wrapped(pen, name, large, true, inner, Number.MAX_SAFE_INTEGER)).map((value) => ({ value, size: large, bold: true, line: 1.2 * large, baseline: baselineIn(1.2 * large, large) })),
+        ...at(size).flat().map((value, index) => ({ value, size, bold: false, line: line + (big && index === 0 ? 4 * k : 0), baseline: baselineIn(line, size) + (big && index === 0 ? 4 * k : 0) })),
+      ],
+      LEFT,
+      inner,
+    )
+    push(block.height, block.draw, { tail: 4 * k, keep: row.field === 'SHIP_TO' })
+  }
+
   // ---- the rows, in the Owner's order ------------------------------------------------------------------------------------
   let tablesDone = false
   for (let at = 0; at < marks.rows.length; at++) {
@@ -306,6 +342,11 @@ function bodyBlocks(pen: Pen, marks: CartonMarks, inner: number, cut: Cut): Bloc
       ])
       continue
     }
+    if (isAddress(row)) {
+      flushFacts()
+      pushAddress(row)
+      continue
+    }
     if (!row.big) {
       facts.push(row)
       continue
@@ -320,15 +361,11 @@ function bodyBlocks(pen: Pen, marks: CartonMarks, inner: number, cut: Cut): Bloc
       if (both) at++
       continue
     }
-    // A big row: its name small, its (first) line large, what follows an address's name small.
-    const address = row.field === 'SHIP_TO' || row.field === 'SENDER'
-    const label = row.field === 'SHIP_TO' && !row.named ? words.deliverTo : row.label
-    const rest = address ? row.lines.slice(1).join(', ') : ''
+    // A big row: its name small, its words large.
     const block = lined(
       [
-        ...(label === '' ? [] : wrapped(pen, label, 11 * k, true, inner, 1)).map((value) => ({ value, size: 11 * k, bold: true, line: 22.5 * k, baseline: 16.8 * k })),
-        ...wrapped(pen, address ? (row.lines[0] ?? '') : row.lines.join(', '), 20 * k, true, inner).map((value) => ({ value, size: 20 * k, bold: true, line: 24 * k, baseline: baselineIn(24 * k, 20 * k) })),
-        ...(rest === '' ? [] : wrapped(pen, rest, 13 * k, false, inner)).map((value, index) => ({ value, size: 13 * k, bold: false, line: (index === 0 ? 22.5 : 17) * k, baseline: baselineIn((index === 0 ? 22.5 : 17) * k, 13 * k) })),
+        ...(row.label === '' ? [] : wrapped(pen, row.label, 11 * k, true, inner, 1)).map((value) => ({ value, size: 11 * k, bold: true, line: 22.5 * k, baseline: 16.8 * k })),
+        ...wrapped(pen, row.lines.join(', '), 20 * k, true, inner).map((value) => ({ value, size: 20 * k, bold: true, line: 24 * k, baseline: baselineIn(24 * k, 20 * k) })),
       ],
       LEFT,
       inner,
@@ -345,6 +382,12 @@ const heightOf = (blocks: readonly Block[]): number => blocks.reduce((sum, block
 /** The body that fits `room`: shrunk in steps to `floor`, then fewer products, then fewer rows, then fewer sizes. */
 function fittedBody(pen: Pen, marks: CartonMarks, inner: number, room: number, floor: number, few: boolean): Block[] {
   const all = { few, products: marks.groups.length, strips: Number.MAX_SAFE_INTEGER }
+  if (marks.rows.some(isAddress)) {
+    for (const address of ADDRESS_STEPS) {
+      const blocks = bodyBlocks(pen, marks, inner, { ...all, scale: 1, address })
+      if (heightOf(blocks) <= room) return blocks
+    }
+  }
   for (let step = 0; ; step++) {
     const scale = Math.max(floor, 1 - step * 0.05)
     const blocks = bodyBlocks(pen, marks, inner, { ...all, scale })

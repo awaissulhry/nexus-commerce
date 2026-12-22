@@ -45,7 +45,15 @@ describe('a factory that was just made', () => {
   })
 
   it('the home of a phone shows them where the factory has no packing department to stand at; with one, it is asked where it stands', { timeout: SLOW }, async () => {
-    expect((await w.ok('pia', 'GET', '/floor/packing?at=home')).here).toBe(false)
+    // It stands nowhere: its first page says how many boxes wait and shows the first three.
+    const nowhere = await w.ok('pia', 'GET', '/floor/packing?at=home')
+    const all = await w.ok('pia', 'GET', '/floor/packing')
+    expect(nowhere).toMatchObject({ here: false, waiting: all.toPack.length, packed: [], more: all.toPack.length > 3 })
+    expect(nowhere.toPack.map((row: Json) => row.shipmentId)).toEqual(all.toPack.slice(0, 3).map((row: Json) => row.shipmentId))
+    // It stands at sewing: nothing of the packing there.
+    await w.force(`UPDATE "Device" SET "stationId" = (SELECT s.id FROM "Station" s JOIN "WorkCentre" c ON c.id = s."workCentreId" WHERE c.kind = 'SEWING' AND s."siteId" = "Device"."siteId" LIMIT 1) WHERE name = 'Phone of Pia'`)
+    expect(await w.ok('pia', 'GET', '/floor/packing?at=home')).toMatchObject({ here: false, waiting: 0, toPack: [], packed: [] })
+    await w.force(`UPDATE "Device" SET "stationId" = NULL WHERE name = 'Phone of Pia'`)
     const kinds = await w.admin<{ id: string; workCentreKind: string }>(`SELECT id::text AS id, "workCentreKind"::text AS "workCentreKind" FROM "Department" WHERE "workCentreKind" = 'PACKING'`)
     expect(kinds.length).toBeGreaterThan(0)
     await w.force(`UPDATE "Department" SET "workCentreKind" = 'FINISHING' WHERE "workCentreKind" = 'PACKING'`)

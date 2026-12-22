@@ -325,12 +325,13 @@ button.fw-px-piece {
   font-size: 15px;
   font-weight: var(--nds-font-weight-semibold);
 }
+.fw-px-name {
+  white-space: nowrap;
+}
+/* A piece made for one person has no size to show: the words stand on a line of their own, never over the name. */
 .fw-px-mtm {
-  flex: none;
-  max-width: 5rem;
   color: var(--nds-text-2);
-  font-size: 13px;
-  text-align: center;
+  font-size: 15px;
 }
 .fw-px-tick {
   display: inline-flex;
@@ -486,6 +487,26 @@ button.fw-px-line {
   background: var(--nds-grey-900);
   color: var(--nds-white);
   font-size: 17px;
+}
+
+/* The boxes that wait, on the first page of a device that stands nowhere. */
+.fw-px-wait {
+  display: grid;
+  gap: var(--nds-space-10);
+  min-width: 0;
+}
+
+/* Two boxes open: which one the pieces go into. */
+.fw-px-open {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: var(--nds-space-8);
+}
+.fw-px-open > strong {
+  grid-column: 1 / -1;
+}
+.fw-px-open .nds-floor-btn {
+  min-width: 0;
 }
 
 /* ── the weight ────────────────────────────────────────────────────────────────────────────────────────────────────── */

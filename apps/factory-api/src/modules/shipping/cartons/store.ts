@@ -46,6 +46,7 @@ const PARCEL_SELECT = {
   cartonNumber: true,
   cartonCount: true,
   marksPrintedAt: true,
+  marksCount: true,
 } as const satisfies Prisma.ParcelSelect
 
 const CONTENT_SELECT = { id: true, parcelId: true, shipmentLineId: true, size: true, quantity: true } as const satisfies Prisma.ParcelLineSelect
@@ -64,8 +65,28 @@ export interface Bench {
   readonly contents: BenchContent[]
 }
 
-/** A shipment's lines (style, colour, size order), parcels (by place) and carton contents, as read now. */
+/** How often a bench is read again when somebody else's write landed in the middle of it. */
+const READ_TURNS = 4
+
+/**
+ * A shipment's lines (style, colour, size order), parcels (by place) and carton contents, as they stood at ONE moment. They are three questions
+ * to the database, and outside a command a scan of a colleague may land between two of them: a content whose line is not in the answer. Every
+ * write of a shipment raises its version, so the same version before and after says that nothing came between.
+ */
 export async function readBench(db: CommandTx, shipmentId: string): Promise<Bench> {
+  const versionOf = async () => (await db.shipment.findUnique({ where: { id: shipmentId }, select: { version: true } }))?.version ?? null
+  let before = await versionOf()
+  for (let turn = 1; ; turn += 1) {
+    const bench = await readParts(db, shipmentId)
+    const after = await versionOf()
+    if (after === before) return bench
+    // Still moving after the last turn: what fits together is answered, the page reads again on the live change.
+    if (turn === READ_TURNS) return { ...bench, contents: bench.contents.filter((content) => bench.lines.some((line) => line.id === content.shipmentLineId)) }
+    before = after
+  }
+}
+
+async function readParts(db: CommandTx, shipmentId: string): Promise<Bench> {
   // One query after another: a transaction's client has one connection.
   const lines = await db.shipmentLine.findMany({ where: { shipmentId }, select: LINE_SELECT, orderBy: { id: 'asc' } })
   const parcels = await db.parcel.findMany({ where: { shipmentId }, select: PARCEL_SELECT, orderBy: { seq: 'asc' } })
@@ -105,7 +126,7 @@ export const cartonLinesOf = (bench: Bench): CartonLine[] =>
 export const cartonParcelsOf = (bench: Bench): CartonParcel[] =>
   bench.parcels.map((parcel) => ({ id: parcel.id, seq: parcel.seq, closed: parcel.cartonNumber !== null, labelled: parcel.trackingNumber !== null || parcel.labelledAt !== null }))
 
-export const numberedOf = (parcel: BenchParcel) => ({ id: parcel.id, seq: parcel.seq, cartonNumber: parcel.cartonNumber, cartonCount: parcel.cartonCount, marksPrinted: parcel.marksPrintedAt !== null })
+export const numberedOf = (parcel: BenchParcel) => ({ id: parcel.id, seq: parcel.seq, cartonNumber: parcel.cartonNumber, cartonCount: parcel.cartonCount, marksPrinted: parcel.marksPrintedAt !== null, labelCount: parcel.marksCount })
 
 /** What is in a box for its label: the garments placed in it, scanned at the bench or not (a closed box's are all scanned). */
 export function labelContentsOf(bench: Bench, parcelId: string): (MarkContent & { readonly lineId: string; readonly salesOrderLineId: string })[] {
@@ -225,13 +246,13 @@ export async function holdInForce(db: CommandTx, shipmentId: string): Promise<{ 
 
 /**
  * Inside a command on the shipment: the closed cartons whose "n of N" no longer fits (a carton added or removed) take
- * their place and the new count; their marks are to be printed again.
+ * their place and the new count; marks that say another number or another count are to be printed again.
  */
 export async function renumberCartons(tools: Pick<CommandTools, 'tx'>, shipmentId: string): Promise<string[]> {
   const parcels = await tools.tx.parcel.findMany({ where: { shipmentId }, select: PARCEL_SELECT, orderBy: { seq: 'asc' } })
   const moves = renumbered(parcels.map(numberedOf))
   for (const move of moves) {
-    await tools.tx.parcel.update({ where: { id: move.id }, data: { cartonNumber: move.cartonNumber, cartonCount: move.cartonCount, marksPrintedAt: null, version: { increment: 1 } }, select: { id: true } })
+    await tools.tx.parcel.update({ where: { id: move.id }, data: { cartonNumber: move.cartonNumber, cartonCount: move.cartonCount, ...(move.labelStays ? {} : { marksPrintedAt: null }), version: { increment: 1 } }, select: { id: true } })
   }
   return moves.map((move) => move.id)
 }

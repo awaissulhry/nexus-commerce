@@ -18,7 +18,7 @@ import { FloorFrameView, type FrameAction, type FrameModel } from '../../../fram
 import { FloorState } from '../../../frame/view/FloorState'
 import { FloatLine, useFloatShown } from '../../../frame/view/FloatLine'
 import type { Boxes, BoxRow } from '../../../tasks/pack/phone/api'
-import { BoxesPart } from '../../../tasks/pack/phone/view/BoxesPart'
+import { BoxesPart, BoxesWait } from '../../../tasks/pack/phone/view/BoxesPart'
 import { BasketCard } from './BasketCard'
 import { DepartmentButton, DepartmentPickWindow, type DepartmentPickAction, type DepartmentPickModel } from './DepartmentPick'
 import { ForYouList } from './ForYouList'
@@ -83,13 +83,16 @@ export interface BasketHomeViewModel {
   readonly boxesReadAt?: number
   /** How many reports of today this person has; null or 0: no line. */
   readonly doneToday?: number | null
+  /** A phone that did not say where it stands: the first boxes that wait to be packed, and how many. */
+  readonly boxesWait?: Boxes | null
 }
 
 export type BasketHomeAction =
   | { readonly type: 'scan'; readonly code: string }
   | { readonly type: 'scanPage' }
   | { readonly type: 'chains' }
-  | { readonly type: 'openBox'; readonly row: BoxRow }
+  | { readonly type: 'openBox'; readonly row: Pick<BoxRow, 'shipmentId'> }
+  | { readonly type: 'allBoxes' }
   | { readonly type: 'open'; readonly code: string; readonly item?: ForYouItem }
   /** Start on the first card: its page opens and starts it. */
   | { readonly type: 'startNext'; readonly code: string }
@@ -176,6 +179,7 @@ export function BasketHomeView({ model, onAction, onFrame, camera }: { readonly 
             {t('home.badgeRefused')}
           </p>
         ) : null}
+        {model.boxesWait ? <BoxesWait boxes={model.boxesWait} rtl={rtl} now={model.boxesReadAt ?? 0} onOpen={(shipmentId) => onAction({ type: 'openBox', row: { shipmentId } })} onAll={() => onAction({ type: 'allBoxes' })} /> : null}
         {model.boxes ? <BoxesPart boxes={model.boxes} tone={department?.tone ?? null} rtl={rtl} now={model.boxesReadAt ?? 0} onOpen={(row) => onAction({ type: 'openBox', row })} /> : null}
         {/* S5 N25 (owner round 2026-12-17): the baskets given to this person today come first (no count: never a number of one person) */}
         {lists && others(lists.given).length > 0 ? (

@@ -303,9 +303,24 @@
   line-height: 1.2;
 }
 
-.fw-bxl-big span,
 .fw-bxl-facts {
   font-size: calc(13 * var(--fw-bxl-p));
+}
+
+/* An address: each line on a line of its own, larger while there is room (--fw-bxl-a, the printer's steps). */
+.fw-bxl-address {
+  width: 100%;
+}
+.fw-bxl-address > * {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.fw-bxl-address > [data-line] {
+  font-size: calc(13 * var(--fw-bxl-a, 1) * var(--fw-bxl-p));
+  line-height: 1.3;
+}
+.fw-bxl-address.fw-bxl-big > b + [data-line] {
+  margin-top: calc(4 * var(--fw-bxl-p));
 }
 
 .fw-bxl-tables {
