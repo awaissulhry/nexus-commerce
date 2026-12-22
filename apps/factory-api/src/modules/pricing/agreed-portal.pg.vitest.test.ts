@@ -1,4 +1,9 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { callerFor } from '../../core/command'
+import { HOLD_MS } from '@nexus/factory-domain/approvals-out/hold'
+import { partnerCallers } from '../../platform/outbox/dispatch'
+import { systemContext } from '../../platform/outbox/system'
+import { giveYes } from './held-yes'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { AGREED_WORDS } from '@nexus/factory-domain/pricing/agreed'
 // The factory-db seeds are no package export: a test reads them where they live.
@@ -236,18 +241,83 @@ describe('Orders › Agreed prices in the portal (owr-s4-2 step 2.2)', { timeout
     for (const marker of [P1, seeded.styles.jkt01, seeded.styles.jkt02, '"420"', '"380"', seeded.askId]) expect(body, marker).not.toContain(marker)
   })
 
-  it('Yes on an offer: OFFER → AGREED with the person and the time, audited as a price agreement, one event', async () => {
+  const system = () => callerFor(h.database, systemContext(T, `yes-${newId()}`))
+  /** What the worker does with the newest yes that waits. */
+  const work = async (): Promise<number> => {
+    const [event] = await admin<Json>(`SELECT payload, "companyId" FROM "OutboxEvent" WHERE "tenantId" = $1 AND type = 'agreed_price.yes_held' ORDER BY "occurredAt" DESC, id DESC LIMIT 1`, [T])
+    const { finalAt: _finalAt, ...yes } = event!.payload
+    return giveYes({ system: system(), asPartner: partnerCallers(h.database, { tenantId: T, correlationId: `yes-${newId()}` }) }, { ...yes, companyId: event!.companyId }, h.clock)
+  }
+
+  it('Yes on an offer waits some seconds: the office hears nothing; Undo takes it back, and nothing is left of it', async () => {
     const events = await eventCount()
-    const { agreed, sheet } = await ok(portal.buyer, 'POST', '/portal/pricing/agreed/yes', { year: Y, cells: [{ ref: cow(seeded.styles.jkt01), stepId: seeded.steps.from101, version: 1 }] })
+    const cell = { ref: cow(seeded.styles.jkt01), stepId: seeded.steps.from101 }
+    const { agreed, undoSeconds, sheet } = await ok(portal.buyer, 'POST', '/portal/pricing/agreed/yes', { year: Y, cells: [{ ...cell, version: 1 }] })
     expect(agreed).toBe(1)
-    expect(rowOf(sheet, cow(seeded.styles.jkt01))!.cells[2]).toMatchObject({ price: '380', state: 'AGREED', version: 2 })
-    expect(await priceOf(seeded.prices.jkt01From101)).toMatchObject({ unitPrice: '380.000000', state: 'AGREED', agreedById: userIds.buyer, version: 2 })
-    const [audit] = await admin<Json>(`SELECT "recordType", "recordId", before, after FROM "AuditLog" WHERE "tenantId" = $1 AND action = 'portalPricing.yes' ORDER BY at DESC LIMIT 1`, [T])
-    expect(audit).toMatchObject({ recordType: 'AgreedPrice', recordId: seeded.prices.jkt01From101 })
-    expect(JSON.stringify(audit!.before)).toContain('OFFER')
+    expect(undoSeconds).toBeGreaterThan(7)
+    expect(rowOf(sheet, cow(seeded.styles.jkt01))!.cells[2]).toMatchObject({ price: '380', state: 'OFFER', yesWaits: true })
+    expect(await priceOf(seeded.prices.jkt01From101)).toMatchObject({ state: 'OFFER', agreedById: null })
+    // A colleague's second yes is refused; the other customer finds nothing.
+    expect((await no(portal.buyer, 'POST', '/portal/pricing/agreed/yes', { year: Y, cells: [{ ...cell, version: 2 }] }, 409)).message).toBe(AGREED_WORDS.yesWaits.en)
+    await no(portal.beta, 'POST', '/portal/pricing/agreed/yes/undo', { year: Y, cells: [cell] }, 404)
+    expect(await work()).toBe(0) // too early
+    const back = await ok(portal.buyer, 'POST', '/portal/pricing/agreed/yes/undo', { year: Y, cells: [cell] })
+    expect(rowOf(back.sheet, cow(seeded.styles.jkt01))!.cells[2].yesWaits).toBeUndefined()
+    await ok(portal.buyer, 'POST', '/portal/pricing/agreed/yes/undo', { year: Y, cells: [cell] }) // pressed twice, the same
+    h.clock.advance(HOLD_MS + 100)
+    expect(await work()).toBe(0)
+    expect(await priceOf(seeded.prices.jkt01From101)).toMatchObject({ unitPrice: '380.000000', state: 'OFFER', agreedById: null })
+    expect(await eventCount()).toBe(events)
+    const rows = await admin<Json>(`SELECT audience::text AS audience, after FROM "AuditLog" WHERE "tenantId" = $1 AND action IN ('portalPricing.holdYes', 'portalPricing.undoYes')`, [T])
+    expect(rows.every((row) => row.audience === 'PARTNER')).toBe(true)
+    expect(JSON.stringify(rows)).not.toContain('380')
+  })
+
+  it('the same yes pressed again after a lost answer is the same yes; the page opened again offers its Undo, to that person alone', async () => {
+    const cell = { ref: cow(seeded.styles.jkt01), stepId: seeded.steps.from101 }
+    const { version } = await priceOf(seeded.prices.jkt01From101)
+    const press = () => portal.buyer.post('/portal/pricing/agreed/yes', { year: Y, cells: [{ ...cell, version }] }, { headers: { 'idempotency-key': `same-yes-${NS}` } })
+    expect((await press()).status).toBe(200)
+    h.clock.advance(3_000)
+    const again = await press()
+    expect(again.status, JSON.stringify(again.body)).toBe(200)
+    expect(again.body).toMatchObject({ agreed: 1 })
+    expect(again.body.undoSeconds).toBeLessThanOrEqual(7) // the seconds that are left of the first press
+    const { waiting } = await ok(portal.buyer, 'GET', `/portal/pricing/agreed?year=${Y}`)
+    expect(waiting).toEqual([{ cells: [cell], undoSeconds: again.body.undoSeconds }])
+    for (const other of [portal.finance, portal.beta]) expect((await ok(other, 'GET', `/portal/pricing/agreed?year=${Y}`)).waiting).toEqual([])
+    await ok(portal.buyer, 'POST', '/portal/pricing/agreed/yes/undo', { year: Y, cells: waiting[0].cells })
+    expect((await ok(portal.buyer, 'GET', `/portal/pricing/agreed?year=${Y}`)).waiting).toEqual([])
+  })
+
+  it('left alone it becomes the yes: AGREED with the person and the time of the press; the price that stood before is cleared with it', async () => {
+    const events = await eventCount()
+    // The price both agreed before, which counts until the yes to the new one (the office's new offer writes it; here by hand).
+    const { version } = await priceOf(seeded.prices.jkt01From101)
+    await h.db.admin.query(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "AgreedPrice" SET "standingPrice" = 370, "standingAgreedAt" = now() - interval '1 year', "standingAgreedById" = '${userIds.buyer}' WHERE id = '${seeded.prices.jkt01From101}'; COMMIT`)
+    const read = await ok(portal.buyer, 'GET', `/portal/pricing/agreed?year=${Y}`)
+    expect(rowOf(read.sheet, cow(seeded.styles.jkt01))!.cells[2]).toMatchObject({ price: '380', standing: '370', state: 'OFFER' })
+    const pressed = h.clock.now().getTime()
+    await ok(portal.buyer, 'POST', '/portal/pricing/agreed/yes', { year: Y, cells: [{ ref: cow(seeded.styles.jkt01), stepId: seeded.steps.from101, version }] })
+    h.clock.advance(3 * 60_000) // the worker comes late
+    expect(await work()).toBe(1)
+    expect(await work()).toBe(0)
+    expect(await priceOf(seeded.prices.jkt01From101)).toMatchObject({ unitPrice: '380.000000', state: 'AGREED', agreedById: userIds.buyer })
+    const [row] = await admin<Json>(`SELECT "agreedAt", "standingPrice", "standingAgreedAt", "standingAgreedById", "yesHeldUntil" FROM "AgreedPrice" WHERE id = $1`, [seeded.prices.jkt01From101])
+    expect(row).toMatchObject({ standingPrice: null, standingAgreedAt: null, standingAgreedById: null, yesHeldUntil: null })
+    expect(Math.abs(row!.agreedAt.getTime() - pressed)).toBeLessThan(5_000)
+    const [audit] = await admin<Json>(`SELECT "recordType", "recordId", audience::text AS audience, before, after FROM "AuditLog" WHERE "tenantId" = $1 AND action = 'portalPricing.yes' ORDER BY at DESC LIMIT 1`, [T])
+    expect(audit).toMatchObject({ recordType: 'AgreedPrice', recordId: seeded.prices.jkt01From101, audience: 'PARTNER' })
     expect(JSON.stringify(audit!.after)).toContain('AGREED')
     expect(JSON.stringify(audit!.after)).toContain('380')
     expect(await eventCount()).toBe(events + 1)
+    expect((await no(portal.buyer, 'POST', '/portal/pricing/agreed/yes/undo', { year: Y, cells: [{ ref: cow(seeded.styles.jkt01), stepId: seeded.steps.from101 }] }, 409)).message).toBe(AGREED_WORDS.yesFinal.en)
+  })
+
+  it('the database: an agreed price keeps no price that stood before; one that stood is the agreed one, with its yes', async () => {
+    const price = seeded.prices.jkt01From101
+    await expect(admin(`UPDATE "AgreedPrice" SET "standingPrice" = 5, "standingAgreedAt" = now(), "standingAgreedById" = $2 WHERE id = $1`, [price, userIds.buyer])).rejects.toThrow(/AgreedPrice_standing_check|stood before/)
+    await expect(admin(`UPDATE "AgreedPrice" SET "unitPrice" = 390, state = 'OFFER', "offeredAt" = now() + interval '1 hour', "agreedAt" = NULL, "agreedById" = NULL, "standingPrice" = 1, "standingAgreedAt" = "agreedAt", "standingAgreedById" = "agreedById", version = version + 1 WHERE id = $1`, [price])).rejects.toThrow(/the one that was agreed/)
   })
 
   it('Yes on a cell that is no offer is refused (409 in words), a changed one too; nothing is written', async () => {
@@ -280,6 +350,17 @@ describe('Orders › Agreed prices in the portal (owr-s4-2 step 2.2)', { timeout
     expect((await no(portal.buyer, 'POST', '/portal/pricing/agreed/asks', { year: Y, cells: [{ ref: { styleId: seeded.styles.jkt01, materialValueId: null }, stepId: seeded.steps.from1 }], wish: null }, 400)).message).toBe(AGREED_WORDS.material.en)
     // A step of a year the factory never started cannot be named: ask for the product instead.
     expect((await no(portal.buyer, 'POST', '/portal/pricing/agreed/asks', { year: Y + 1, cells: [{ ref: cow(seeded.styles.jkt01), stepId: defaultStepId(P1, Y + 1, 1) }], wish: null }, 409)).message).toBe(AGREED_WORDS.portalNoSteps.en)
+  })
+
+  it('an ask nobody answered is taken back; pressed twice the same; the other customer finds nothing; an answered one stays', async () => {
+    const [ask] = await admin<Json>(`SELECT id::text AS id FROM "AgreedPriceAsk" WHERE "partyId" = $1 AND "stepId" = $2 AND "styleId" = $3 AND state = 'OPEN' LIMIT 1`, [P1, seeded.steps.from51, seeded.styles.jkt01])
+    await no(portal.beta, 'POST', '/portal/pricing/agreed/asks/take-back', { year: Y, askIds: [ask!.id] }, 404)
+    await no(portal.finance, 'POST', '/portal/pricing/agreed/asks/take-back', { year: Y, askIds: [ask!.id] }, 403)
+    const { sheet } = await ok(portal.buyer, 'POST', '/portal/pricing/agreed/asks/take-back', { year: Y, askIds: [ask!.id] })
+    expect(rowOf(sheet, cow(seeded.styles.jkt01))!.cells[1]).toMatchObject({ price: '400', state: 'AGREED', ask: null })
+    await ok(portal.buyer, 'POST', '/portal/pricing/agreed/asks/take-back', { year: Y, askIds: [ask!.id] })
+    // Asked again it is a new ask.
+    expect((await ok(portal.buyer, 'POST', '/portal/pricing/agreed/asks', { year: Y, cells: [{ ref: cow(seeded.styles.jkt01), stepId: seeded.steps.from51 }], wish: '390' })).asked).toBe(1)
   })
 
   it('"Ask the factory for a price": an ask on each step; a duplicate 409; a year never started: ONE ask for every quantity', async () => {

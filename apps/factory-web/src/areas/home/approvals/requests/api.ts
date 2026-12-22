@@ -95,7 +95,9 @@ export const brandRequestSchema = z.object({
   cells: z.array(cellSchema),
   wholeOrder: z.boolean(),
   requestedDate: z.string().nullable(),
-  shipTo: z.object({ id: z.string(), label: z.string() }).nullable(),
+  shipTo: z.object({ id: z.string().nullable(), label: z.string() }).nullable(),
+  /** Another address for the order: the pieces that have left already, to the old one. */
+  leftAlready: z.number().int().optional(),
   reasonCode: z.string().nullable(),
   reasonWords: words.nullable(),
   /** The customer's own words. */

@@ -14,7 +14,7 @@ export async function readModelStyles(api: ApiClient, locale: Locale): Promise<{
   const read = await fetchCatalogue(api, {})
   return {
     currency: read.currency,
-    styles: read.styles.map((style) => ({ id: style.id, code: style.code, name: styleName(style, locale), ownLabel: style.ownLabel, colours: style.colours.map((colour) => ({ id: colour.id, name: colour.name })), sizes: style.sizes, productType: style.productType })),
+    styles: read.styles.map((style) => ({ id: style.id, code: style.code, name: styleName(style, locale), ownLabel: style.ownLabel, ...(style.leathers ? { leathers: style.leathers } : {}), colours: style.colours.map((colour) => ({ id: colour.id, name: colour.name })), sizes: style.sizes, productType: style.productType })),
     pictures: async () => {
       const ids = cardStyleIds(read.styles)
       const small = ids.length > 0 ? picturesOf(read.styles, await fetchCataloguePictures(api, ids), true) : {}

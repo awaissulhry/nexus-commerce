@@ -1,6 +1,7 @@
 import type { Issue } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 import { isFinal, type GoodsOutcome, type ReturnDisposition, type ReturnStatus } from '../returns/rules'
+import { dayWords } from '../change-requests/rules'
 
 /**
  * Remakes, exchanges and closing a return (B-W2b-346; SAL-298 a remake asked with photos, SAL-350 split lines on a partial
@@ -288,7 +289,6 @@ export const remakeReasonNote = (fit: string): string => fit.trim().replace(/\s+
 /** The first of REMAKE_REASON_CODES the reason list holds active, or null (the office switches one on). */
 export const remakeReasonOf = (active: ReadonlySet<string>): string | null => REMAKE_REASON_CODES.find((code) => active.has(code)) ?? null
 
-const dayWords = (day: BusinessDate, locale: 'it' | 'en'): string => (locale === 'it' ? day.split('-').reverse().join('/') : day)
 
 /** The end state's words of a remake request ("Remake request RMA-… opened. We answer by …"). */
 export function remakeSentWords(number: string, answerBy: BusinessDate | null): Words {

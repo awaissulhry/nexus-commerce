@@ -140,6 +140,13 @@ export const REACCEPTANCE_ADAPTER: RecordAdapter = Object.freeze<RecordAdapter>(
     if (row.order.reapprovalNeededAt === null) return words(locale, "Questo ordine non attende più la vostra conferma.", 'This order no longer waits for your confirmation.')
     return null
   },
+  /** An amount is in it: only who sees prices says yes or no to it. By a link the page shows the amounts (the link's own right). */
+  async answererHeld(client, request, who, locale) {
+    if (who.via === 'LINK' || who.seesPrices) return null
+    const { priceFacts, revisedOrder } = await REACCEPTANCE_ADAPTER.content(client, request, locale)
+    const priced = (priceFacts ?? []).length > 0 || revisedOrder?.diff.reacceptanceNeeded === true
+    return priced ? words(locale, 'Il prezzo cambia: risponde chi tra voi vede i prezzi.', 'The price changes: a colleague who sees the prices answers.') : null
+  },
   async onAsked(tools, request, putBackNow) {
     const row = await tools.tx.salesOrderAmendment.findUniqueOrThrow({ where: { id: request.recordId }, select: { orderId: true, revision: true } })
     const { waiting, putBack } = await waitingChangesOf(tools.tx, row.orderId, row.revision)

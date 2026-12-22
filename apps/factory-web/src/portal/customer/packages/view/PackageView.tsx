@@ -254,6 +254,7 @@ const PlaceWords = ({ words, place }: { readonly words: PackageWords; readonly p
   )
 const courierWords = ({ t }: PackageWords, courier: Pack['courier']): string => (courier.kind === 'COURIER' ? (courier.name ?? '') : courier.name ? courier.name : t(`form.${courier.kind}`).replace(/…$/, ''))
 function transportWords({ t, price }: PackageWords, transport: Transport, courier: string | null): string {
+  if (!transport.decided) return t('price.open')
   if (transport.payer === 'FACTORY') return t('price.factory')
   if (transport.payer === 'CUSTOMER_ACCOUNT') return courier ? t('price.account', { courier }) : t('price.accountOwn')
   if (transport.price === undefined) return t('price.agreed')
@@ -338,15 +339,23 @@ function LabelMissing({ words, busy, onLabel }: { readonly words: PackageWords; 
   )
 }
 
-/** What happened, the newest first: never a person the customer was not given ("the factory"). */
+/** What happened, the newest first, with what its boxes went through: never a person the customer was not given ("the factory"). */
 function stepsOf({ t, at }: PackageWords, pack: Pack): TimelineStep[] {
   const office = (kind: string): string => (['ASKED', 'YES', 'TAKEN_BACK'].includes(kind) ? `step.${kind}_office` : `step.${kind}`)
-  return [...pack.steps].reverse().map((step) => ({
+  const acts = pack.steps.map((step) => ({
     key: step.id,
     label: t(step.side === 'CUSTOMER' ? `step.${step.kind}` : office(step.kind)),
-    tone: step.kind === 'NO' ? 'danger' : step.kind === 'CHANGED' ? 'warning' : STAGE_TONE[step.to],
+    tone: step.kind === 'NO' ? ('danger' as const) : step.kind === 'CHANGED' ? ('warning' as const) : STAGE_TONE[step.to],
     at: step.at,
     when: at(step.at),
     detail: step.by ?? (step.side === 'CUSTOMER' ? null : t('step.factory')),
   }))
+  // Of several shipments each says how many pieces it is about.
+  const ways = pack.shipments.flatMap((shipment) =>
+    ([['PACKED', shipment.packedAt, 'PACKING'], ['LEFT', shipment.leftAt, 'ON_THE_WAY'], ['ARRIVED', shipment.arrivedAt, 'ARRIVED']] as const).flatMap(([kind, when, stage]) =>
+      when ? [{ key: `${shipment.shipmentId}:${kind}`, label: t(`step.${kind}`), tone: STAGE_TONE[stage], at: when, when: at(when), detail: pack.shipments.length > 1 ? t('pieces', { count: shipment.pieces }) : null }] : [],
+    ),
+  )
+  // Oldest first in the order they were told, then turned: two things of the same moment keep their order.
+  return [...acts, ...ways].sort((a, b) => a.at.localeCompare(b.at)).reverse()
 }

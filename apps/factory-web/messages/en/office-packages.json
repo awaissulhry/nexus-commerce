@@ -58,7 +58,8 @@
     "pays_CUSTOMER_ACCOUNT": "on their own account",
     "asSoon": "as soon as it can",
     "today": "today",
-    "leaves": "leaves {day}"
+    "leaves": "leaves {day}",
+    "pays_open": "nobody said yet who pays"
   },
   "warn": {
     "NOT_PAID": "Order {order} is not paid yet",
@@ -145,7 +146,8 @@
     "words": "Write your words: the customer reads them.",
     "place": "Name, street and town are needed.",
     "pieces": "Pick a piece first.",
-    "customer": "Pick a customer first."
+    "customer": "Pick a customer first.",
+    "payer": "Say first who pays the transport."
   },
   "done": {
     "yes": "Yes to {name}. {customer} gets a message.",
@@ -291,5 +293,10 @@
     "saved": "{name}: {kind}.",
     "more": "{count} more come when these are done.",
     "ask": "Ask who keeps the products."
+  },
+  "payer": {
+    "title": "Transport",
+    "FACTORY": "We pay it",
+    "CUSTOMER": "{customer} pays it"
   }
 }

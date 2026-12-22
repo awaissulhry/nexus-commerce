@@ -163,8 +163,8 @@
     "ordersLabel": "Gli ordini di questa segnalazione",
     "what": "Che cosa non va?",
     "whatHint": "Scrivetelo come lo scrivereste a noi: la conversazione di ogni ordine riceve questo messaggio.",
-    "pictures": "Foto (facoltative)",
     "pointer": {
+      "open": "Riguarda un file o un messaggio…",
       "label": "Riguarda (facoltativo)",
       "hint": "Un file che vi abbiamo condiviso su questo ordine, o un messaggio della sua conversazione.",
       "none": "Niente in particolare",
@@ -200,9 +200,7 @@
       "sending": "Invio…",
       "offline": "Nessuna connessione: riprovate quando siete di nuovo online.",
       "empty": "Scrivete prima che cosa non va.",
-      "long": "Al massimo {max} caratteri.",
-      "uploading": "Una foto sta ancora arrivando. Un momento.",
-      "scanning": "Controlliamo che la foto non abbia virus. Un momento."
+      "long": "Al massimo {max} caratteri."
     },
     "failed": {
       "unavailable": "Il messaggio non è stato inviato: non siamo raggiungibili.",
@@ -228,7 +226,8 @@
       "answeredNoDate": "Risposto",
       "answeredIn": "Risposto nel vostro ordine {seq}",
       "answeredInRef": "Risposto in {ref}"
-    }
+    },
+    "told": "La fabbrica lo ha. Risponde nella chat di questo ordine."
   },
   "bulk": {
     "selectAll": "Seleziona tutti e {count}",

@@ -1,3 +1,4 @@
+import type { PayerChoice } from '@nexus/factory-domain/shipping-packages/rules'
 import { PACKAGE_REFUSALS } from '@nexus/factory-domain/shipping-packages/words'
 import { isApiError, issuePath } from '../../../lib/api/errors'
 import type { LineInput, NewPackage, OfficeAddress, OfficeFull, OfficeLine, OfficePackage, OfficePiece, OfficePieces, Proposal, WayInput } from './api'
@@ -77,6 +78,9 @@ export function mainOf(pack: Pick<OfficePackage, 'main' | 'lines' | 'state'>, ch
   if (firsts.some((way) => way === undefined)) return 'PICK'
   return firsts.some((way) => way!.needsCustomer) ? 'SEND_CHANGE' : 'YES_WITH'
 }
+
+/** Who pays the transport, as the office picked it or as it said the last time for this customer; null: nothing is asked, or nobody ever said it. */
+export const payerOf = (pack: Pick<OfficePackage, 'payerAsk'>, picked: PayerChoice | undefined): PayerChoice | null => (pack.payerAsk ? (picked ?? pack.payerAsk.last) : null)
 
 /** "Do it so": what the packing table proposes, as the office's answer. */
 export const benchLines = (pack: Pick<OfficePackage, 'proposal'>): LineInput[] => (pack.proposal?.lines ?? []).map((line) => ({ lineId: line.lineId, answer: line.answer, keeps: line.keeps, instead: insteadOf(line), waitUntil: line.waitUntil }))

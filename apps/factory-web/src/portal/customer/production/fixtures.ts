@@ -131,12 +131,14 @@ const BOARD: ProductionBoard = {
   ],
   unplaced: [id(2), id(3), id(5)],
   more: false,
+  sendable: [],
 }
 const STATUS_BOARD: ProductionBoard = {
   ...read(),
   lanes: (Object.keys(STAGES) as Stage[]).map((code) => ({ key: code, stage: { code, words: STAGES[code] }, department: null, cards: ROWS.filter((item) => item.stage?.code === code).map((item) => ({ orderId: item.id, pieces: null })) })),
   unplaced: [],
   more: false,
+  sendable: [],
 }
 // ---- end N20
 

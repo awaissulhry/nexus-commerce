@@ -57,6 +57,23 @@ describe('H5 + H6 on a Draft / Sent order: the lines that wait', () => {
     ])
   })
 
+  it('a design the customer put on the line is a mockup, whatever box it lies in: a PDF or a picture; a table is none', () => {
+    const record = draftOf({ lines: true })
+    const open = requestWaitingLinesOf(record, requestLinesOf(record, 'en'))
+    const lineId = open[0]!.line.id
+    const file = (contentType: string, over: object = {}) => ({ ...record.request.files!.logos[0]!, id: '00000000-0000-7000-8000-000000000799', lineId, contentType, ...over })
+    const waits = (files: object) => {
+      const next = { ...record, request: { ...record.request, files: { logos: [], references: [], sheets: [], ...files } } } as DraftRecord
+      return requestWaitingLinesOf(next, requestLinesOf(next, 'en')).some((one) => one.line.id === lineId && one.noMockup)
+    }
+    expect(waits({})).toBe(true)
+    expect(waits({ references: [file('application/pdf')] })).toBe(false)
+    // On a made-to-measure line the box is the one of the measures, and the office may not read its name: it is there all the same.
+    expect(waits({ sheets: [file('image/png', { locked: true, originalName: null })] })).toBe(false)
+    expect(waits({ sheets: [file('text/csv')] })).toBe(true)
+    expect(waits({ references: [file('application/pdf', { status: 'PENDING' })] })).toBe(true)
+  })
+
   it('Asks & changes: "N lines still wait for a mockup or the sizes · Open Files" (draft and sent); "The factory still sets a price" only once sent', () => {
     const words = orderWords('en')
     const rows = requestWaitRowsOf({ status: 'DRAFT', asks: [], filesHref: '/f', waitingLines: 2, priceToSet: true }, words)

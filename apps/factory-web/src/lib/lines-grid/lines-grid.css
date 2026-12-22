@@ -156,6 +156,16 @@
   border: 0;
   background: none;
 }
+/* in a phone's sheet the sheet is the box, and the list has its height */
+.nds-modal .fw-lg-listeditor.is-sheet {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+}
+.nds-modal .fw-lg-listeditor.is-sheet .fw-lg-listpanel.nds-combo-pop {
+  max-height: 60vh;
+}
 /* the design system's list inside the editor: the editor is the box */
 .fw-lg-listpanel.nds-combo-pop {
   width: 100%;
@@ -521,4 +531,108 @@ button.fw-lg-chipsline {
 }
 .nds-btn.fw-lg-changesbtn:hover {
   opacity: 0.85;
+}
+
+/* "Other" pressed first: the field asks for the person's own words, a button takes them */
+.fw-lg-listown {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-8);
+}
+
+/* the short way on a phone: one small form a line; a choice is one press */
+.fw-lg-quick {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-12);
+  margin-top: var(--nds-space-8);
+}
+.fw-lg-quickrow {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-4);
+  min-width: 0;
+}
+.fw-lg-quickrow.is-number {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-12);
+}
+.fw-lg-quicklabel {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+}
+.fw-lg-quickchoices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-8);
+}
+.fw-lg-quickchoices .nds-btn {
+  min-width: 48px;
+  min-height: 44px;
+}
+.fw-lg-quickchoices .nds-btn.is-on {
+  border-color: var(--nds-primary);
+  background: var(--nds-primary-soft);
+  color: var(--nds-text-strong);
+  font-weight: var(--nds-font-weight-semibold);
+}
+.fw-lg-quickrow .nds-field-w,
+.fw-lg-quickrow .nds-field {
+  max-width: 120px;
+  min-height: 44px;
+}
+.fw-lg-quickmore.nds-btn {
+  align-self: flex-start;
+  min-height: 44px;
+  padding-inline: 0;
+}
+.fw-lg-quickadd {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-8);
+}
+.fw-lg-quickadd > .nds-btn {
+  flex: 1 1 140px;
+  min-height: 44px;
+}
+.fw-lg-card:has(.fw-lg-quick) .fw-lg-cardhead .fw-prc-text,
+.fw-lg-card:has(.fw-lg-quick) .fw-lg-cardhead .fw-prc-text * {
+  white-space: normal;
+  overflow: visible;
+}
+
+/* the short way on a phone: the bar keeps its height, so nothing moves under a finger that presses while something is saved */
+.fw-lg-cards.is-quick .fw-lg-cardsbar,
+.fw-lg-cards.is-quick .fw-lg-cardsright {
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+.fw-lg-cards.is-quick .fw-lg-cardsbar {
+  min-height: 44px;
+}
+.fw-lg-cards.is-quick .fw-lg-cardsbar > .fw-lg-bar {
+  flex: none;
+}
+.fw-lg-cards.is-quick .fw-lg-save {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fw-lg-quickwho {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nds-space-8);
+}
+.fw-lg-quickrow[data-col='who'] .nds-field-w,
+.fw-lg-quickrow[data-col='who'] .nds-field {
+  max-width: none;
+}
+.fw-lg-quickwho > .nds-btn,
+.fw-lg-quickrow[data-col='files'] button {
+  min-height: 44px;
 }

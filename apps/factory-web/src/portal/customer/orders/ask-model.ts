@@ -255,6 +255,8 @@ export const availableIdsOf = (read: Pick<PortalOrderFiles, 'groups'> | null): S
 
 /** The uploads that go with the ask: sent (clean, AVAILABLE); one still held for the scan stays on the order and is left out. */
 export const sentUploadsOf = (held: readonly Pick<HeldFile, 'state' | 'fileId' | 'problem'>[]): string[] => held.flatMap((file) => (file.problem === null && file.state === 'sent' && file.fileId ? [file.fileId] : []))
+/** Those that go with the ask at Send: up already, or still in this browser (by their key). */
+export const goingUploadsOf = (held: readonly Pick<HeldFile, 'state' | 'fileId' | 'problem' | 'key'>[]): string[] => held.flatMap((file) => (file.problem !== null || file.state === 'failed' ? [] : [file.fileId ?? file.key]))
 export const scanningUploadsOf = (held: readonly Pick<HeldFile, 'state' | 'problem'>[]): number => held.filter((file) => file.problem === null && file.state === 'scanning').length
 
 /** Our uploads held for the scan that the order's list now holds: clean, they go with the ask. */

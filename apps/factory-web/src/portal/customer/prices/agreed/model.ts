@@ -23,8 +23,8 @@ export function portalDoorOf(permissions: readonly string[], seesPrices: boolean
 /** What the grid lets the customer do: Yes and Ask as the read says; a price never (that is the factory's). */
 export const portalMayOf = (read: Pick<PortalAgreedRead, 'may'>): AgreedMay => ({ price: false, yes: read.may.yes, ask: read.may.ask })
 
-/** The ghost button "Prices" (owr-s4-4's page in the same portal). */
-export const PRICES_PATH = '/prices'
+/** The open asks of a sheet (what an ask just made is what was not there before). */
+export const asksIn = (sheet: Pick<AgreedSheet, 'rows'>): Set<string> => new Set(sheet.rows.flatMap((row) => row.cells.flatMap((cell) => (cell.ask ? [cell.ask.id] : []))))
 
 /** The live event that says the agreed prices changed (ids only): the page reads again. */
 export const AGREED_EVENT = 'agreed_price.changed'

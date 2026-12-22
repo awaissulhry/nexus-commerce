@@ -411,7 +411,7 @@
     "note": "Nota",
     "noteHint": "Qualcosa che dobbiamo sapere (facoltativo).",
     "noteNeeded": "Scriveteci qualche parola: questo motivo lo richiede.",
-    "send": "Invia la richiesta di annullamento",
+    "send": "Chiedete di annullare",
     "problem": {
       "lines": "Scegliete almeno una riga che si può annullare.",
       "reason": "Scegliete un motivo.",
@@ -711,10 +711,10 @@
     },
     "impact": {
       "title": "Cosa comporta",
-      "nothingFrozen": "Nulla di ciò che chiedete è bloccato.",
-      "frozen": "Una parte di ciò che chiedete è bloccata: diventa una modifica con prezzo.",
+      "nothingFrozen": "Tutto quello che chiedete si può ancora cambiare.",
+      "frozen": "Una parte di quello che chiedete è già fatta: cambiarla ha un prezzo.",
       "blocked": "Una parte di ciò che chiedete non si può più cambiare.",
-      "frozenLabel": "Cosa è bloccato",
+      "frozenLabel": "Che cosa è già fatto",
       "state": {
         "BLOCKED": "Non modificabile",
         "CHANGE_REQUEST": "Modifica con prezzo"
@@ -858,7 +858,7 @@
     "deposit": "Acconto da pagare entro il {date}"
   },
   "money": {
-    "sent": "Abbiamo avvisato la fabbrica. Registra il pagamento quando arriva."
+    "notSent": "Non ha funzionato. Non è stato inviato nulla."
   },
   "look": {
     "life": {
@@ -996,6 +996,7 @@
       "waitYou_one": "{count} cosa aspetta voi.",
       "waitYou_other": "{count} cose aspettano voi.",
       "waitNoneYou": "Niente aspetta voi.",
+      "waitLater": "Oggi non c’è nulla di urgente. Qui sotto c’è ciò che potete già fare.",
       "waitFactory": "La fabbrica lavora al resto.",
       "accept": "La fabbrica ha cambiato il vostro ordine: accettatelo, per favore",
       "fileAsked": "La fabbrica vi chiede un file",
@@ -1047,7 +1048,11 @@
       "noPrices": "I prezzi non fanno parte del vostro accesso.",
       "notEqual": "Diverso dal vostro prezzo",
       "equal": "Uguale al vostro prezzo",
-      "answers": "La fabbrica risponde con il suo prezzo."
+      "answers": "La fabbrica risponde con il suo prezzo.",
+      "toFollow": "Il prezzo seguirà",
+      "toFollowWhy": "La fabbrica fissa il prezzo e ve lo dice. Fino ad allora non c’è nulla da pagare.",
+      "waiting_one": "{count} riga aspetta ancora il suo prezzo.",
+      "waiting_other": "{count} righe aspettano ancora il loro prezzo."
     },
     "quality": {
       "info": "Foto e controlli che la fabbrica condivide con voi per questo ordine.",

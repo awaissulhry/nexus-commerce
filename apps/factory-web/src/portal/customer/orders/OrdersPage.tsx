@@ -84,7 +84,9 @@ import { ProductionBoardView } from '../production/board/view/ProductionBoardVie
 import { useProductionPageWords } from '../production/words'
 import { waitingButtonOf, type ActId, type ActTarget } from './acts/model'
 import { ACTS_NS, useOrderActs } from './acts/use-order-acts'
+import { NS as HOME_NS } from '../home/model'
 import { COMPOSE_NS } from '../../../lib/request-compose/model'
+import { ORDER_PAGE_NS } from './page-words'
 import { useUrgentOrder } from './acts/use-urgent-order'
 import { OrderActsMenu, WaitsButton } from './acts/view/RowActs'
 import { LOOK_KEY, lookNamed, lookOf, looksFor, placeQuery, tabNamed, type OrderLook } from './look'
@@ -102,7 +104,7 @@ import './acts/acts.css'
  */
 export function CustomerOrdersPage() {
   return (
-    <WithMessages namespaces={[NS, 'ds-words', 'lists', DRAFT_NS /* owb-po7: Review and send */, SHEET_NS /* owb-po7: the sheet's parts */, ACTS_NS, COMPOSE_NS /* the photos of a problem */, ANSWERS_NS, PRODUCTION_NS, 'portal', 'shell', 'orders-sheet' /* owr-s2-3: the ONE sheet's Customise words */]}>
+    <WithMessages namespaces={[NS, 'ds-words', 'lists', DRAFT_NS /* owb-po7: Review and send */, SHEET_NS /* owb-po7: the sheet's parts */, ACTS_NS, COMPOSE_NS, ORDER_PAGE_NS, HOME_NS /* what an answer is about */, ANSWERS_NS, PRODUCTION_NS, 'portal', 'shell', 'orders-sheet' /* owr-s2-3: the ONE sheet's Customise words */]}>
       <Suspense fallback={null}>
         <OrdersRoute />
       </Suspense>
@@ -682,7 +684,7 @@ function ListContainer() {
   const lang = locale === 'it' ? ('it' as const) : ('en' as const)
   const rowById = useMemo(() => new Map(rows.map((row) => [row.id, row])), [rows])
   const workById = useMemo(() => new Map((work.board?.items ?? []).map((row) => [row.id, row])), [work.board])
-  const readyOf = useMemo(() => new Map((work.board?.lanes ?? []).filter((lane) => lane.stage?.code === 'READY').flatMap((lane) => lane.cards.map((card) => [card.orderId, card.pieces ?? 0] as const))), [work.board])
+  const readyOf = useMemo(() => new Map((work.board?.sendable ?? []).map((row) => [row.orderId, row.pieces] as const)), [work.board])
   const again = () => {
     void load()
     void work.reload()
@@ -846,7 +848,7 @@ function ListContainer() {
   const allSheetOrders = [...sheetOrdersOfInquiries(group, q, requests.state === 'ready' ? requests.rows : [], sheetCtx, showWithdrawn), ...sheetOrdersOf(rows, sheetCtx, showWithdrawn)]
   const sheetOrders = allSheetOrders.filter((order) => tabHolds(sheetFilter, order.life))
   // owb-po-lm2 (prototype `filterTabs`): each tab with its count, tinted as the prototype's — the Sheet's and the List's.
-  const sheetTabs = { items: PORTAL_SHEET_FILTERS.map((id) => ({ id, words: ts(`ordersSheet.filter.${id}`), tone: SHEET_TAB_TONE[id], count: allSheetOrders.filter((order) => tabHolds(id, order.life)).length })), active: sheetFilter, onPick: (id: string) => (isPortalSheetFilter(id) ? place({ tab: id }) : undefined) }
+  const sheetTabs = { items: PORTAL_SHEET_FILTERS.map((id) => ({ id, words: ts(`ordersSheet.filter.${id}`), tone: SHEET_TAB_TONE[id], ...(read ? { count: allSheetOrders.filter((order) => tabHolds(id, order.life)).length } : {}) })), active: sheetFilter, onPick: (id: string) => (isPortalSheetFilter(id) ? place({ tab: id }) : undefined) }
   // owr-s2-3 (walk 33; prototype sheet.js sheetBulk): "Send the drafts · 2…" and "Delete the drafts · 2" count the drafts picked — the
   // Sheet's and the List's ONE band (owr-s2-15, prototype portal.js `sheetBulk('portal', list)` above the List's table).
   const asksIn = (keys: readonly string[]): Ask[] => keys.flatMap((key) => asksByOrder.get(key) ?? [])

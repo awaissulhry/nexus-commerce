@@ -1542,7 +1542,8 @@ describe('owr-s4-23 — K22 the P row’s identity sizes, and the draft row’s 
 
   // ---- it asks first --------------------------------------------------------------------------------------------------------
   it('the bin ASKS first: a press opens "Delete this draft?" for that draft — never a delete on its own', () => {
-    expect(sheet).toContain('const onDeleteDraft = useCallback((order: PriceOrder) => setDeleting(orderKey(order)), [])')
+    // A page that offers an Undo (the portal's) deletes at once; the office's asks first.
+    expect(sheet).toContain("const onDeleteDraft = useCallback((order: PriceOrder) => (propsRef.current.deletesAtOnce ? void run({ kind: 'deleteDraft', order }) : setDeleting(orderKey(order))), [run])")
     // owr-s4-f7: the bin stays in the context, beside the in-place acts (owr-s4-f2b, pin moved: + the mockup opener after them)
     expect(sheet).toContain('onBack, onDeleteDraft, ...(rowActs ? { onRowAct } : {}), ...(opensMockup ? { onOpenMockup } : {}) }),')
     // the window stands while the draft is a DRAFT in the read; the delete is its act only
@@ -1550,7 +1551,7 @@ describe('owr-s4-23 — K22 the P row’s identity sizes, and the draft row’s 
     expect(sheet).toContain('<DeleteDraftWindow')
     expect(sheet).toContain("onDelete={() => void run({ kind: 'deleteDraft', order: deletingOrder }).then(() => setDeleting(null))}")
     expect(sheet).toContain('onClose={() => setDeleting(null)}')
-    expect(sheet.match(/kind: 'deleteDraft'/g)).toHaveLength(1)
+    expect(sheet.match(/kind: 'deleteDraft'/g)).toHaveLength(2)
     expect(cells).not.toContain("kind: 'deleteDraft'")
     // a delete is no typed value: the toolbar's autosave words do not move
     expect(sheet).toContain("const typing = act.kind !== 'deleteDraft'")

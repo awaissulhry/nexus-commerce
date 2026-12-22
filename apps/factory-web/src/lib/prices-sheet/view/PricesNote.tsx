@@ -12,10 +12,10 @@ import { NS, type PricesDoor } from '../model'
  * js/sheet.js:235 `<div class="note info">{lock}<div class="body"><span class="b">…</span> … {ghost button, tag}</div></div>`) — ONE
  * paragraph, the door inline after the words; never the DS notice bar (a left bar, the bold line on its own, an outlined button).
  */
-export function PricesNote({ door, agreedHref, year }: { door: PricesDoor; agreedHref: string; year: number }) {
+export function PricesNote({ door, agreedHref, year }: { door: PricesDoor; /** The door's agreed prices; none: the tabs above lead there. */ agreedHref?: string; year?: number }) {
   const t = useT(NS)
   return (
-    <Note tone="info" icon={<Lock />} lead={t('note.title')} door={{ label: t('note.agreed', { year }), icon: <Tag />, href: agreedHref }}>
+    <Note tone="info" icon={<Lock />} lead={t('note.title')} {...(agreedHref && year ? { door: { label: t('note.agreed', { year }), icon: <Tag />, href: agreedHref } } : {})}>
       {t(`note.body.${door}`)}
     </Note>
   )

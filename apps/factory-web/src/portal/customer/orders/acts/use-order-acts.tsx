@@ -8,7 +8,8 @@ import { isApiError } from '../../../../lib/api/errors'
 import { useT } from '../../../../lib/i18n/provider'
 import { useUndo } from '../../../../lib/undo/use-undo'
 import { usePortalApi, usePortalFrame } from '../../../shell/frame'
-import { bringBack, createDraft, discardDraft, draftAgain, holdDiscards, reorderInto } from '../../neworder/api'
+import { bringBack, draftAgain, holdDiscards } from '../../neworder/api'
+import { orderAgain } from './order-again'
 import { markUrgency, undoUrgency, type ProductionList, type ProductionRow } from '../../production/api'
 import { markReviewOf, reviewAsks, undoLineOf } from '../../production/bulk/model'
 import { withdrawAskBatch } from '../../production/bulk/api'
@@ -161,17 +162,11 @@ export function useOrderActs(host: {
   const again = (orderId: string) =>
     once(`again:${orderId}`, async () => {
       toast(t('said.making'), 'neutral')
-      let draft: { readonly id: string; readonly version: number } | null = null
       try {
-        const made = await createDraft(api, { source: 'REORDER' })
-        draft = made.request
-        const answer = await reorderInto(api, made.request.id, { version: made.request.version, orderId })
-        const left = answer.skipped.length
+        const { draftId, left } = await orderAgain(api, { orderId })
         toast(left > 0 ? t('said.againLeft', { count: left }) : t('said.again'), left > 0 ? 'warning' : 'success')
-        openDraft(made.request.id)
+        openDraft(draftId)
       } catch (error) {
-        // Nothing of it can be made today: the empty draft goes, and the page says why.
-        if (draft) await discardDraft(api, draft.id, draft.version).catch(() => undefined)
         failed(error)
       }
     })

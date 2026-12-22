@@ -3,10 +3,11 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { APPROVAL_KINDS } from '@nexus/factory-domain/approvals-out/kinds'
 import { HELD_KINDS } from '@nexus/factory-domain/approvals-out/hold'
-import { messagesFor } from '../../../lib/i18n/messages'
+import { CATALOGUE, messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
 import { waitingApprovalSchema } from '../waiting/api'
-import { answersOf, asksOf, countsOf, isLook, isTyped, nounOf, NS, orderNoOf, saidOf, secondsLeft, sendKeyOf, ticked, worded, writing, type Ask } from './model'
+import { answersOf, asksOf, countsOf, isLook, isTyped, nounOf, NS, orderNoOf, pressesOf, saidOf, saidOfHolds, secondsOf, sendKeyOf, stepsOf, ticked, worded, writing, type Ask } from './model'
+import type { WaitingHold } from './api'
 import { AnswerStrip } from './view/AnswerStrip'
 
 /** The window that answers what the factory asks: what is asked, what a press sends, and the words before and after it. */
@@ -51,13 +52,37 @@ describe('what a press sends', () => {
     expect(saidOf(three, mixed)).toEqual({ key: 'said.both', params: { yes: 2, change: 1 } })
     expect(saidOf(none, answersOf(none, {}))).toEqual({ key: 'said.yesTo', params: { name: 'Seed suit 1' } })
   })
-  it('the Undo stands as long as the server says, at most ten seconds', () => {
-    const now = Date.parse('2026-12-22T10:00:00.000Z')
-    expect([secondsLeft('2026-12-22T10:00:09.700Z', now), secondsLeft('2026-12-22T10:00:40.000Z', now), secondsLeft('2026-12-22T09:59:00.000Z', now), secondsLeft(null, now)]).toEqual([10, 10, 1, 1])
+  it('a page opened again offers each press its own Undo, with what was said and the server’s seconds', () => {
+    const hold = (n: number, at: string, decision: 'APPROVED' | 'REFUSED', over: Partial<WaitingHold> = {}): WaitingHold => ({ holdId: `h${n}`, requestId: `r${n}`, decision, mine: true, finalAt: `2026-12-22T10:00:${at}Z`, undoSeconds: 7, ...over })
+    const presses = pressesOf([hold(3, '09.000', 'REFUSED', { undoSeconds: 9 }), hold(1, '02.000', 'APPROVED', { undoSeconds: 2 }), hold(2, '02.400', 'APPROVED', { undoSeconds: 3 }), hold(4, '09.100', 'APPROVED', { mine: false }), hold(5, '01.000', 'APPROVED', { undoSeconds: null })])
+    expect(presses.map((press) => press.map((item) => item.holdId))).toEqual([['h1', 'h2'], ['h3']])
+    expect(presses.map(saidOfHolds)).toEqual([{ key: 'said.yes', params: { count: 2 } }, { key: 'said.change', params: { count: 1 } }])
+    expect(presses.map(secondsOf)).toEqual([2, 9])
+  })
+})
+
+describe('what one window asks', () => {
+  it('pictures go together; a changed order, a new day and a suggestion each alone, after them', () => {
+    const files = [{ id: 'f', originalName: 'front.png', contentType: 'image/png' }]
+    const kinds = [ask(1, { kind: 'REVISED_ORDER' }), ask(2, { files }), ask(3, { kind: 'REPROMISE' }), ask(4, { kind: 'SAMPLE', files }), ask(5, { kind: 'COUNTER_OFFER' }), ask(6)]
+    // A design with no file shows nothing on a card: it is asked alone too.
+    expect(stepsOf(kinds).map((step) => step.map((one) => one.id))).toEqual([['ask-2', 'ask-4'], ['ask-1'], ['ask-3'], ['ask-5'], ['ask-6']])
+    expect(stepsOf([])).toEqual([])
   })
 })
 
 describe('the words', () => {
+  it('every kind the factory can ask has its name, and every kind asked alone its sentence on Home, in both languages', () => {
+    // The price of one order is asked by the factory's newest page: it stands here by its name until the list of kinds has it.
+    const all = new Set<string>([...APPROVAL_KINDS, 'ORDER_PRICE'])
+    for (const locale of ['en', 'it'] as const) {
+      const words = CATALOGUE[locale]['portal-answers']!
+      for (const kind of all) {
+        expect(words[`kind.${kind}`], `${locale} kind.${kind}`).toBeTruthy()
+        if (!['ARTWORK', 'PROOF', 'SAMPLE', 'COLOUR', 'LEATHER', 'FABRIC', 'TRIM'].includes(kind)) expect(words[`row.${kind}`], `${locale} row.${kind}`).toBeTruthy()
+      }
+    }
+  })
   it('English and Italian have the same keys, and the strip names each thing with its order', () => {
     const keys = (value: unknown, path = ''): string[] => (value && typeof value === 'object' ? Object.entries(value).flatMap(([key, inner]) => keys(inner, path ? `${path}.${key}` : key)) : [path])
     const all = { en: messagesFor('en', [NS]), it: messagesFor('it', [NS]) }

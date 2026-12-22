@@ -394,7 +394,7 @@ export type PricesAct =
 /** `held`: the server has its own reason (`words`), said as it is. */
 export type RefusalWhy = 'price' | 'negative' | 'big' | 'forbidden' | 'stale' | 'held' | 'gone' | 'offline' | 'failed'
 
-export type PricesAnswer = { readonly ok: true; readonly count: number } | { readonly ok: false; readonly why: RefusalWhy; readonly words?: string }
+export type PricesAnswer = { readonly ok: true; readonly count: number; /** The page said it already, with its Undo. */ readonly said?: true } | { readonly ok: false; readonly why: RefusalWhy; readonly words?: string }
 
 /** A typed price's refusal (the typed text stays). */
 export function typedRefusalOf(typed: PriceTyped): RefusalWhy | null {

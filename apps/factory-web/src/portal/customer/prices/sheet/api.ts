@@ -1,8 +1,9 @@
 import { z } from 'zod'
 import { newIdempotencyKey, type ApiClient } from '../../../../lib/api/client'
+import { ApiError } from '../../../../lib/api/errors'
 import type { PricesAct, PriceTab } from '../../../../lib/prices-sheet/model'
 import { notEqualSchema, priceLineAnswerSchema, pricesReadSchema, type PriceLine, type PriceOrder, type PricesRead } from '../../../../lib/prices-sheet/schema'
-import { changeLine, discardDraft } from '../../neworder/api'
+import { changeLine, holdDiscards } from '../../neworder/api'
 import { saveBrandPrices } from '../../orders/price-check'
 
 /**
@@ -14,8 +15,8 @@ import { saveBrandPrices } from '../../orders/price-check'
  *   GET  /portal/pricing/prices/not-equal        the ONE red count of the party's lines ({ notEqual }), for the menu's Prices row
  * Typing the own price on a DRAFT line and on an ORDER line goes through today's writers, imported, never copied (server A 2.3 / 2.4):
  * the draft's line (`changeLine`, `brandUnitPrice`) and the order's brand prices (`saveBrandPrices`).
- * owr-s4-23: the draft row's bin deletes through today's delete of a draft, imported, never copied — `DELETE /portal/order-requests/:id`
- * (neworder `discardDraft`, the call S2's drafts bar makes: OrdersPage `deleteDrafts`) at the draft's own version (`order.version`).
+ * owr-s4-23: the draft row's bin deletes through today's delete of drafts with its way back, imported, never copied (neworder
+ * `holdDiscards` / `bringBack`, the calls of the Orders page), at the draft's own version (`order.version`).
  */
 
 export const readPortalPrices = (api: ApiClient, query: { readonly tab: PriceTab; readonly q: string; /** N33 F1: the filter bar's term. */ readonly f?: string }, signal?: AbortSignal): Promise<PricesRead> =>
@@ -72,7 +73,8 @@ export async function runPortalPricesAct(api: ApiClient, act: PricesAct): Promis
     case 'deleteDraft':
       // owr-s4-23: a DRAFT only (the bin stands on no other row); a sent request or an order is never deleted from here (no call)
       if (act.order.kind !== 'DRAFT') throw new Error(`prices: only a draft is deleted, not a ${act.order.kind} row`)
-      await discardDraft(api, act.order.id, act.order.version)
+      // It can be brought back for some seconds: the page offers the Undo.
+      if (!(await holdDiscards(api, [{ id: act.order.id, version: act.order.version }])).results.every((result) => result.ok)) throw new ApiError('conflict', 409, 'conflict', 'The draft changed.')
       return 1
     case 'ours':
     case 'back':

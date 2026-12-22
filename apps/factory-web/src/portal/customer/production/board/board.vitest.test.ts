@@ -60,6 +60,7 @@ const board = (over: Partial<ProductionBoard> = {}): ProductionBoard => ({
   unplaced: ['o3'],
   more: false,
   live: { events: [] },
+  sendable: [],
   ...over,
 })
 const tb = (locale: Locale) => createTranslator(locale, CATALOGUE[locale]['portal-order-acts'] ?? {})

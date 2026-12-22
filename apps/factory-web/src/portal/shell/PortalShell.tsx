@@ -67,7 +67,7 @@ import {
   type PortalNotice,
   type SessionEnd,
 } from './model'
-import { phoneBarOf, portalChordLabel, portalChords, portalNavFor, recordPageOf } from './nav/portal-nav'
+import { portalChordLabel, portalChords, portalNavFor, recordPageOf } from './nav/portal-nav'
 // PR-16 (video look CUS-02): "Upload" on a document asked for by hand uploads it, then marks the request done.
 // PR-20: Answer, Send measurements and Report progress the same way (one helper, one window): the thing first, then the request done.
 import { askActOf, askMissing, askUploadOpen, askUploadProblem, sendAsked, type AskAct, type AskUploadState } from './ask-upload'
@@ -99,6 +99,7 @@ import { PortalShellView, type PortalDialog } from './view/PortalShellView'
 import { portalMoneyEye } from '../../lib/money-privacy/eye'
 import { MoneyMask } from '../../lib/money-privacy/MoneyMask'
 import { FilterHostProvider } from '../../list-frame/filters/HostProvider'
+import { findProducts } from './search-products'
 import { SearchView, type SearchViewModel } from './view/SearchView'
 import type { TaskRowState, TasksViewModel } from './view/TasksView'
 
@@ -330,9 +331,6 @@ function PortalShellInside({ me, branding, children }: PortalShellProps) {
     fetchPricesNotEqual(api, control.signal).then(setPricesCount, () => setPricesCount(null))
     return () => control.abort()
   }, [api, readsPrices])
-  // owb-po-lm5: on a phone the bottom bar has no More — the places it held are rows of the person menu (the view draws them).
-  const phone = usePhoneWidth()
-  const phonePlaces = useMemo(() => (phone ? phoneBarOf(nav).moved : []), [phone, nav])
   const readAccess = useCallback(async () => {
     try {
       setAccess(await fetchMyAccess(api))
@@ -561,27 +559,28 @@ function PortalShellInside({ me, branding, children }: PortalShellProps) {
       }
       setSearchState((current) => ({ ...current, state: 'searching' }))
       try {
-        const answer = await searchPortal(api, query)
+        const finds = kinds.includes('CUSTOMER') && can.has('portal.catalogue.view') && query.trim().length > 1
+        const [answer, products] = await Promise.all([searchPortal(api, query), finds ? findProducts(api, query, { label: t('search.group.products'), prefix, locale }) : null])
         if (seq !== searchSeq.current) return
         const href = (result: { recordType: string; recordId: string }) => `${prefix}/open/${encodeURIComponent(result.recordType)}/${encodeURIComponent(result.recordId)}`
         setSearchState((current) => ({
           ...current,
           state: answer.tooShort ? 'tooShort' : 'ready',
-          found: answer.found,
+          found: answer.found + (products?.count ?? 0),
           capped: answer.capped,
-          single: answer.single ? href(answer.single) : null,
-          groups: answer.groups.map((group) => ({
+          single: answer.single && !products ? href(answer.single) : null,
+          groups: [...answer.groups.map((group) => ({
             group: group.group,
             label: t(`search.group.${group.group}`),
             count: group.count,
             results: group.results.map((result) => ({ key: `${result.recordType}:${result.recordId}`, href: href(result), theirs: result.theirRef, ours: result.ourRef, subtitle: result.subtitle, when: result.date ? formatDate(result.date, { locale }) : null })),
-          })),
+          })), ...(products ? [products] : [])],
         }))
       } catch {
         if (seq === searchSeq.current) setSearchState((current) => ({ ...current, state: 'error' }))
       }
     },
-    [api, prefix, t, locale],
+    [api, prefix, t, locale, kinds, can],
   )
   const searchTimer = useRef<number | null>(null)
   const onQuery = (query: string) => {
@@ -815,7 +814,6 @@ function PortalShellInside({ me, branding, children }: PortalShellProps) {
                 preview: me.preview,
                 canSearch: can.has('portal.search'),
                 pictures, // owb-po5.1: the band's order picture
-                phonePlaces, // owb-po-lm5
                 chat: can.has('threads.read') ? { count: chatCore.topCount, open: chat.open, here: chatHereCount, panelId: chats.panelId } : null, // owb-po5.4, owb-po6.4 · owr-s1-4: the panel's count and id
                 moneyEye, // N18
               }}
@@ -980,17 +978,3 @@ function PortalShellInside({ me, branding, children }: PortalShellProps) {
     </PortalFrameProvider>
   )
 }
-
-/** owb-po-lm5: the phone's width (the shell's < 720 px rule: no rail, the bottom bar); false before the page knows its window. */
-function usePhoneWidth(): boolean {
-  const [phone, setPhone] = useState(false)
-  useEffect(() => {
-    const list = window.matchMedia('(max-width: 719px)')
-    const update = () => setPhone(list.matches)
-    update()
-    list.addEventListener('change', update)
-    return () => list.removeEventListener('change', update)
-  }, [])
-  return phone
-}
-

@@ -236,6 +236,17 @@ export const shownLinesOf = <L extends { readonly kind: string }>(lines: readonl
 /** s2-lines-tabs (R6): the goods lines that count (pieces, how many lines): a line a change of the order took out stays shown and counts nowhere. */
 export const countedLinesOf = <L extends { readonly kind: string; readonly takenOut?: boolean | undefined }>(lines: readonly L[]): L[] => shownLinesOf(lines).filter((line) => !line.takenOut)
 
+/** Who draws the customer's graphics, while they can still be drawn: once the pieces are ready or gone, nobody works on a design any more. */
+export const designHelpOf = (order: Pick<OrderRecord['order'], 'design' | 'status'> | null | undefined): 'HELP' | 'ASKED' | null =>
+  order && (order.design === 'HELP' || order.design === 'ASKED') && ['REQUESTED', 'CONFIRMED', 'IN_PRODUCTION'].includes(order.status) ? order.design : null
+
+/** The lines whose price is still to come, and whether that is every line: then nobody knows what the order costs, and no page says 0. */
+export function pricesToComeOf(record: { readonly lines: readonly { readonly kind: string; readonly takenOut?: boolean | undefined; readonly priceToFollow?: boolean | undefined }[] }): { readonly count: number; readonly all: boolean } {
+  const goods = countedLinesOf(record.lines).filter((line) => line.kind !== 'FEE')
+  const count = goods.filter((line) => line.priceToFollow === true).length
+  return { count, all: count > 0 && count === goods.length }
+}
+
 /**
  * Next round 2026-12-18 (Owner Q1 = A): what the order will never bill, in its two parts, each named in its own words — "Cancelled pieces"
  * (the pieces closed short: their share of the line) and "Cancelled charges" (a charge the factory credited: all of it) — by the ONE rule
