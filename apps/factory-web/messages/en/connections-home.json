@@ -51,6 +51,7 @@
         "paused": "Paused",
         "stopped": "Does not work",
         "silent": "Does not answer",
+        "refuses": "Takes no mail",
         "rests": "Full for today"
       },
       "what": {
@@ -62,6 +63,7 @@
         "silentNone": "{service} does not answer. Mails cannot leave",
         "silent_one": "{service} does not answer. 1 mail waits",
         "silent_other": "{service} does not answer. {count} mails wait",
+        "refuses": "{service} took none of the last mails",
         "pausedNone": "No mail leaves",
         "paused_one": "No mail leaves. 1 mail waits",
         "paused_other": "No mail leaves. {count} mails wait",
@@ -78,6 +80,7 @@
         "reconnect": "You copy each link and paper. Connect the mailbox again",
         "goOn": "They leave when you press “Go on”",
         "triesAgain": "The app tries again every 5 minutes. Then they go by themselves",
+        "lookThere": "Open the mailbox in your browser: a message there often says why",
         "byItself": "They go by themselves from {at}",
         "byItselfSoon": "They go by themselves"
       },
@@ -379,7 +382,10 @@
     "tested": "Test mail {at}",
     "notTested": "Never tested",
     "day": "{used} of {limit} mails in 24 hours",
-    "dayLine": "The last {kept} are kept for invitations and sign-in links.",
+    "dayLine": "{kept} of them are kept for invitations, links and codes.",
+    "nearlyFull": "Your day of mails is nearly full: raise it",
+    "nearlyFullLine": "Then papers wait until tomorrow. Codes and invitations still go.",
+    "raise": "Raise to {limit}",
     "waitsUntil_one": "1 mail waits. It goes by itself from {at}.",
     "waitsUntil_other": "{count} mails wait. They go by themselves from {at}.",
     "waitsSoon_one": "1 mail waits. It goes by itself.",
@@ -431,6 +437,7 @@
     "again": "Send again",
     "againAsk": "Send again…",
     "newAddress": "Send to the new address…",
+    "anew": "A newer one with the same went.",
     "stop": "Do not send…",
     "newLink": "Send a new link",
     "blocked": "See blocked addresses",
@@ -479,7 +486,9 @@
       "OTHER_CUSTOMER": "This address belongs to another customer now.",
       "NOT_DUE": "It was paid meanwhile, or less is due.",
       "OLD_PAPER": "A newer version of the paper was made.",
-      "RECORD_OVER": "The order was cancelled meanwhile."
+      "SENT_ANEW": "The same was sent anew meanwhile.",
+      "RECORD_OVER": "The order was cancelled meanwhile.",
+      "PHOTO_PLACE": "A photo or a film in it keeps where it was taken and cannot be cleaned. Attach a photo as a JPEG, then send the mail new."
     }
   },
   "twice": {
@@ -550,6 +559,7 @@
     "OTHER_CUSTOMER": "This address belongs to another customer now. Nothing was sent.",
     "NOT_DUE": "It was paid meanwhile, or less is due. Look at the invoices first.",
     "OLD_PAPER": "A newer version of the paper was made. Send that one from its own page.",
+    "SENT_ANEW": "The same was sent anew meanwhile. This one would arrive a second time.",
     "RECORD_OVER": "The order was cancelled meanwhile. Nothing was sent.",
     "INVITATION_OVER": "This invitation is over: the person came in, or it was stopped."
   },

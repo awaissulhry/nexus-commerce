@@ -18,7 +18,7 @@ import { defineHandler, type EventHandler } from '../../../platform/outbox/dispa
 
 const [, statusChanged] = emailEvents
 const NOT_GONE: ReadonlySet<string> = new Set(['FAILED', 'WITHDRAWN', 'BOUNCED'])
-type Said = { readonly confirmationSentAt?: string | null; readonly confirmationVersion?: number | null }
+type Said = { readonly confirmationSentAt?: string | null; readonly confirmationVersion?: number | null; readonly outboundId?: string | null }
 
 export async function confirmationMailChanged(caller: CommandCaller, orderId: string, outboundId: string): Promise<'TAKEN_BACK' | 'SENT' | null> {
   const seen = await caller.withClient((client) => factsOf(client, orderId, outboundId))
@@ -53,14 +53,27 @@ async function factsOf(client: Prisma.TransactionClient, orderId: string, outbou
   if (!sending) return null
   const order = await client.salesOrder.findUnique({ where: { id: orderId }, select: { companyId: true, confirmationSentAt: true, confirmationVersion: true } })
   const mail = await client.emailOutbound.findUnique({ where: { id: outboundId }, select: { status: true, failureCode: true, queuedAt: true, sentAt: true } })
-  return order && mail ? { order, mail, before: (sending.before ?? {}) as Said, after: (sending.after ?? {}) as Said } : null
+  return order && mail ? { order, mail, earlier: await earlierThatWent(client, orderId, mail.queuedAt, (sending.before ?? null) as Said | null), after: (sending.after ?? {}) as Said } : null
 }
 
-function changeOf({ order, mail, before, after }: NonNullable<Awaited<ReturnType<typeof factsOf>>>): { readonly kind: 'TAKEN_BACK' | 'SENT'; readonly at: Date | null; readonly version: number | null } | null {
+/** The last sending before this one whose own mail did not fail (one from before mails were noted counts), or null. */
+async function earlierThatWent(client: Prisma.TransactionClient, orderId: string, before: Date, found: Said | null): Promise<{ readonly at: Date; readonly version: number } | null> {
+  const rows = await client.auditLog.findMany({ where: { recordType: 'SalesOrder', recordId: orderId, action: 'orders.sendConfirmation', at: { lt: before } }, orderBy: [{ at: 'desc' }, { id: 'desc' }], take: 50, select: { before: true, after: true } })
+  for (const row of rows) {
+    const said = (row.after ?? {}) as Said
+    if (!said.confirmationSentAt || !said.confirmationVersion) continue
+    const mail = said.outboundId ? await client.emailOutbound.findUnique({ where: { id: said.outboundId }, select: { status: true, failureCode: true } }) : null
+    if (!mail || !NOT_GONE.has(mail.status) || mail.failureCode === 'NOT_SURE') return { at: new Date(said.confirmationSentAt), version: said.confirmationVersion }
+  }
+  // Sent before any of these (an order brought in with its confirmation): what the oldest of them found there.
+  const first = rows.length > 0 ? (rows.at(-1)!.before as Said | null) : found
+  return first?.confirmationSentAt && first.confirmationVersion ? { at: new Date(first.confirmationSentAt), version: first.confirmationVersion } : null
+}
+
+function changeOf({ order, mail, earlier, after }: NonNullable<Awaited<ReturnType<typeof factsOf>>>): { readonly kind: 'TAKEN_BACK' | 'SENT'; readonly at: Date | null; readonly version: number | null } | null {
   const carried = order.confirmationSentAt?.getTime() === mail.queuedAt.getTime()
   if (NOT_GONE.has(mail.status) && mail.failureCode !== 'NOT_SURE' && carried) {
-    const at = before.confirmationSentAt ? new Date(before.confirmationSentAt) : null
-    return { kind: 'TAKEN_BACK', at, version: at ? (before.confirmationVersion ?? null) : null }
+    return { kind: 'TAKEN_BACK', at: earlier?.at ?? null, version: earlier?.version ?? null }
   }
   // Sent again and gone: unless a newer sending says more already.
   const newer = order.confirmationSentAt !== null && order.confirmationSentAt.getTime() >= mail.queuedAt.getTime()

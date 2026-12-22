@@ -180,6 +180,7 @@ function ToSortList({ model, actions }: { model: MailToSortViewModel; actions?: 
                     {mail.excerpt && <span className="fw-mts-excerpt">{mail.excerpt}</span>}
                     <span className="fw-mts-tags">
                       <Tag tone={look.tone}>{t(look.key)}</Tag>
+                      {mail.putAway && <Tag tone="warning">{t('mailToSort.putAway.short')}</Tag>}
                       {mail.heldReason && <Tag tone="warning">{t(`mailToSort.heldReason.${mail.heldReason}.short`)}</Tag>}
                       {mail.attachmentCount > 0 && (
                         <Tag tone="neutral">
@@ -231,6 +232,7 @@ function MailDetailModal({ model, actions }: { model: MailToSortViewModel; actio
           summary && look ? (
             <>
               <Tag tone={look.tone}>{t(look.key)}</Tag>
+              {summary.putAway && <Tag tone="warning">{t('mailToSort.putAway.short')}</Tag>}
               {summary.heldReason && <Tag tone="warning">{t(`mailToSort.heldReason.${summary.heldReason}.short`)}</Tag>}
             </>
           ) : undefined
@@ -283,7 +285,7 @@ function MailBody({ detail, model, actions }: { detail: MailDetail; model: MailT
     detail.status === 'HELD' && detail.heldReason
       ? t(`mailToSort.heldReason.${detail.heldReason}.body`)
       : detail.status === 'TRIAGE'
-        ? t('mailToSort.why.TRIAGE')
+        ? t(detail.putAway ? 'mailToSort.putAway.body' : 'mailToSort.why.TRIAGE')
         : detail.status === 'FAILED'
           ? t('mailToSort.why.FAILED', { count: detail.attempts })
           : null

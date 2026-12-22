@@ -24,6 +24,7 @@ import { createFilesRuntime, useFiles } from '../../../platform/files/service'
 import { createGateway } from '../../../platform/gateway/gateway'
 import { applyPlan, planImport } from '../../../platform/imports/worker'
 import { systemContext } from '../../../platform/outbox/system'
+import { notTrueAnyMore } from '../../../platform/email-out/mailbox/still-true'
 import { confirmationMailChanged } from './confirmation-mail'
 import { testRedis, type TestRedis } from '../../../platform/outbox/testing'
 import { createSecretsService } from '../../../platform/secrets/envelope'
@@ -580,6 +581,22 @@ describe('a confirmation whose mail did not go', () => {
     await mail(`status = 'SENT', "sentAt" = now(), "failedAt" = NULL, "failureCode" = NULL, "lastError" = NULL`)
     expect(await heard()).toBe('SENT')
     expect(await said()).toMatchObject({ version: sent.version, mail: { state: 'WENT', code: null } })
+    // It waits, and the order is changed meanwhile: it would confirm what is no longer agreed, with no newer paper made yet.
+    const carried = await one<Json>(`SELECT * FROM "EmailOutbound" WHERE id = $1`, [sent.outboundId])
+    const asked = () => system().withClient(async (client) => notTrueAnyMore(client, carried as never, new Date()))
+    expect(await asked()).toBeNull()
+    const { seasonId } = await one<Json>(`SELECT "seasonId" FROM "SalesOrder" WHERE id = $1`, [fromQuote.id])
+    await force(`UPDATE "SalesOrder" SET "seasonId" = $2 WHERE id = $1`, [fromQuote.id, seasonId === S.ss28 ? S.fw27 : S.ss28])
+    expect(await asked()).toBe('OLD_PAPER')
+    await force(`UPDATE "SalesOrder" SET "seasonId" = $2 WHERE id = $1`, [fromQuote.id, seasonId])
+    // Two more sendings and both fail, the older first: the order goes back to the one that went, not to the older failure.
+    const [second, third] = [await ok('owner', 'POST', `/sales/orders/${fromQuote.id}/confirmation/send`, { to: ['buyer.p1@example.com'] }, 201), await ok('owner', 'POST', `/sales/orders/${fromQuote.id}/confirmation/send`, { to: ['buyer.p1@example.com'] }, 201)]
+    const wentAt = (await one<Json>(`SELECT "queuedAt", "sentAt" FROM "EmailOutbound" WHERE id = $1`, [sent.outboundId])).queuedAt as Date
+    for (const failed of [second, third]) {
+      await force(`UPDATE "EmailOutbound" SET status = 'FAILED', "failedAt" = now(), "failureCode" = 'ADDRESS_REFUSED', "lastError" = 'made up' WHERE id = $1`, [failed.outboundId])
+      await confirmationMailChanged(system(), fromQuote.id, failed.outboundId as string)
+    }
+    expect((await said()).at).toEqual(wentAt)
     // Never taken back for a mail that went: the database holds it for every login.
     await expect(admin(`UPDATE "SalesOrder" SET "confirmationSentAt" = NULL, "confirmationVersion" = NULL WHERE id = $1`, [fromQuote.id])).rejects.toThrow(/never goes back/)
     // Another customer's person sees nothing of it.
