@@ -1,0 +1,22 @@
+/* The top of Finance › Prices. DS tokens only. */
+.fw-prt {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-8);
+  min-width: 0;
+}
+
+.fw-prt > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.fw-prt-info {
+  max-width: 44ch;
+  margin: 0;
+}
+
+.fw-prt-by {
+  display: flex;
+  justify-content: flex-end;
+}

@@ -9,6 +9,7 @@ import {
   ADD_ROW_KEY,
   AGREED_ADD_ROW_PX,
   AGREED_ROW_PX,
+  AGREED_WAITS_ROW_PX,
   NO_CHOICE_TOAST,
   NS,
   TOAST_KEYS,
@@ -73,6 +74,7 @@ function context(door: AgreedDoor, may: AgreedMay, sheet: AgreedSheet = SEED_SHE
     busy: new Set(),
     onPrice: async () => true,
     onAccept: () => undefined,
+    onTakeBack: () => undefined,
     onYes: () => undefined,
     onAskOpen: () => undefined,
     onAskSend: async () => true,
@@ -469,7 +471,8 @@ describe('owr-s4-13 — the agreed grid on the shared kit (look S4 K1 note, K4 r
   it('K4: a product row is the design’s 46 px (prototype css/v2.css:658 `.sheet.pl td{height:46px}`), the add row 50 px (v2.css:667) — never the DS media row (52)', () => {
     expect(AGREED_ROW_PX).toBe(46)
     expect(AGREED_ADD_ROW_PX).toBe(50)
-    expect(gridRowsOf(SEED_SHEET, true).map((row) => agreedRowHeightOf(row))).toEqual([...SEED_SHEET.rows.map(() => 46), 50])
+    // A row with something that waits is higher: it says under its price which one counts until then.
+    expect(gridRowsOf(SEED_SHEET, true).map((row) => agreedRowHeightOf(row))).toEqual([...SEED_SHEET.rows.map((row) => (row.cells.some((cell) => cell.ask && cell.price !== null) ? AGREED_WAITS_ROW_PX : 46)), 50])
     expect(agreedRowHeightOf(undefined)).toBe(46)
     expect(source).toContain('rowHeight={AGREED_ROW_PX}')
     expect(source).toContain('getRowHeight={ROW_HEIGHT}')

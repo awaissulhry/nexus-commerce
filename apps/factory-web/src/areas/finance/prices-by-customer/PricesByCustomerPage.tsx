@@ -2,7 +2,9 @@
 
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
+import Link from 'next/link'
 import { Banner } from '@nexus/ui/components'
+import { Button } from '@nexus/ui/primitives'
 import { PRICED_ORDERS_READ } from '@nexus/factory-domain/pricing/lives'
 import { PRICED_ORDER_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance'
 import { WithMessages } from '../../../record-panels/i18n'
@@ -13,19 +15,21 @@ import { companyPrefix } from '../../../lib/session/session'
 import { useT } from '../../../lib/i18n/provider'
 import { useLiveBus } from '../../../shell/live/use-live'
 import { useBrowserNetwork } from '../../../shell/office/use-network'
+import { LINES_GRID_NS } from '../../../lib/lines-grid/model'
 import { NS as AGREED_NS } from '../../../lib/agreed-grid/model'
 import { PricesShut } from '../../../lib/agreed-grid/view/PricesShut'
 import { NS, refusalWhyOf, type PriceTab, type PricesAct, type PricesAnswer } from '../../../lib/prices-sheet/model'
 import { usePricesRead } from '../../../lib/prices-sheet/use-prices-read'
-import { PricesNote } from '../../../lib/prices-sheet/view/PricesNote'
 import { PricesSheet } from '../../../lib/prices-sheet/view/PricesSheet'
 import { useMockupBig } from '../../../lib/order-lines/mockup-big' // owr-s4-f2b
 import { FileViewer } from '../../../lib/record-thread/popups/view/FileViewer'
 import { officeDoorOf } from '../agreed-prices/model'
 import { BarCustomers } from '../agreed-prices/BarCustomers'
 import { FinancePageHead } from '../agreed-prices/FinancePageHead'
+import { AgreePage } from '../prices/agree/AgreePage'
+import { PricesTop } from '../prices/top/PricesTop'
 import { readOfficePrices, runOfficePricesAct } from './api'
-import { AGREED_PATH, officeActsOf, officeOrderHref, PRICES_BAR, pricesAddressOf, pricesQueryOf, type PricesAddress } from './model'
+import { byOrderQuery, officeActsOf, officeOrderHref, PRICES_BAR, pricesAddressOf, pricesQueryOf, type PricesAddress } from './model'
 
 /**
  * owr-s4-4 step 4.3 — Finance › Prices by customer (`/w/<company>/finance/prices-by-customer?tab=&f=`; design § 5c; prototype sheet.js
@@ -38,7 +42,7 @@ import { AGREED_PATH, officeActsOf, officeOrderHref, PRICES_BAR, pricesAddressOf
  */
 export function PricesByCustomerPage() {
   return (
-    <WithMessages namespaces={[NS, AGREED_NS, 'lists', 'order-life']}>
+    <WithMessages namespaces={[NS, AGREED_NS, 'lists', 'order-life', 'finance-prices', LINES_GRID_NS]}>
       <Door />
     </WithMessages>
   )
@@ -46,12 +50,13 @@ export function PricesByCustomerPage() {
 
 function Door() {
   const session = useOfficeSession()
-  const t = useT(NS)
+  const t = useT('finance-prices')
+  const byOrder = useSearchParams()?.get('view') === 'orders'
   const door = useMemo(() => officeDoorOf(session.permissions), [session.permissions])
   if (!door.open) {
     return (
       <>
-        <FinancePageHead title={t('page.title.office')} />
+        <FinancePageHead title={t('page.title')} />
         <div className="fw-prs-page">
           <PricesShut door="office" />
         </div>
@@ -60,8 +65,8 @@ function Door() {
   }
   return (
     <>
-      <FinancePageHead title={t('page.title.office')} />
-      <Open mayPrice={door.may.price} />
+      <FinancePageHead title={t('page.title')} />
+      {byOrder ? <Open mayPrice={door.may.price} /> : <AgreePage />}
     </>
   )
 }
@@ -74,12 +79,13 @@ function Open({ mayPrice }: { mayPrice: boolean }) {
   const pathname = usePathname()
   const params = useSearchParams()
   const life = useT('order-life')
+  const words = useT('finance-prices')
   const address = useMemo(() => pricesAddressOf(params), [params])
   const { tab, f } = address
   const [query, setQuery] = useState('')
   const addressRef = useRef(address)
   addressRef.current = address
-  const go = useCallback((next: Partial<PricesAddress>) => router.replace(`${pathname}${pricesQueryOf({ ...addressRef.current, ...next })}`, { scroll: false }), [pathname, router])
+  const go = useCallback((next: Partial<PricesAddress>) => router.replace(`${pathname}${byOrderQuery(pricesQueryOf({ ...addressRef.current, ...next }))}`, { scroll: false }), [pathname, router])
 
   const readOf = useCallback((terms: { readonly tab: PriceTab; readonly q: string }, signal: AbortSignal) => readOfficePrices(api, { ...terms, f: addressRef.current.f }, signal), [api])
   const prices = usePricesRead(readOf, tab, query, f)
@@ -119,6 +125,12 @@ function Open({ mayPrice }: { mayPrice: boolean }) {
 
   return (
     <div className="fw-prs-page">
+      <PricesTop tab="agree" />
+      <div className="fw-prt-by">
+        <Button size="sm" asChild>
+          <Link href={pathname}>{words('more.lines')}</Link>
+        </Button>
+      </div>
       <ListFilterBar filter={bar} />
       <BarCustomers filter={bar} />
       {prices.read?.cut && <Banner tone="warning" title={t('page.cut', { count: PRICED_ORDERS_READ })} />}
@@ -137,7 +149,6 @@ function Open({ mayPrice }: { mayPrice: boolean }) {
         mayTake={false}
         flashKeys={prices.flashKeys}
         acts={acts}
-        note={<PricesNote door="office" agreedHref={`${prefix}${AGREED_PATH}`} year={new Date().getFullYear()} />}
         hrefOf={hrefOf}
         onAct={onAct}
         onOpenMockup={mockupBig.open}

@@ -257,6 +257,9 @@
 .fw-agr-num-text {
   font-variant-numeric: tabular-nums;
 }
+.fw-agr-cell-waits {
+  background: var(--nds-primary-soft);
+}
 .fw-agr-cell-asked {
   background: var(--nds-warning-soft);
 }
@@ -378,6 +381,27 @@
   height: 100%;
 }
 /* the chips of a cell go to a second line when the cell is narrow; the tick of an asked price is never cut away (round 36 W1-36) */
+/* a cell with something that waits: the price, and under it which one counts until then */
+.fw-agr-two {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--nds-space-2);
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+}
+.fw-agr-two > .fw-agr-pcell {
+  height: auto;
+}
+.fw-agr-counts {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nds-space-6);
+  min-width: 0;
+  line-height: 1.2;
+}
 .fw-agr-pmeta {
   display: flex;
   flex-wrap: wrap;

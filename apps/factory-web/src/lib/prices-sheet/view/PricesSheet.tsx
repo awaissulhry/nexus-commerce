@@ -118,7 +118,7 @@ export interface PricesSheetProps {
   /** The rows another person changed: they flash once (the door clears them). */
   readonly flashKeys: readonly string[]
   /** The door's note (the lock, its words and the ghost button to Agreed prices). */
-  readonly note: ReactNode
+  readonly note?: ReactNode
   /** owr-s4-4: who may do which act of the act column (the acts live on today's order pages). */
   readonly acts: ActMay
   /** Where an order opens: its page, or the page that holds an act (Send…, Confirm, Withdraw, Ask to cancel). */

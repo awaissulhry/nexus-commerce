@@ -14,6 +14,7 @@ import type { NewListModel, PriceListsViewModel } from './list-model'
 import { PriceListsView } from './view/PriceListsView'
 // B-W2b-343: Import prices on the band.
 import { PriceListImport } from '../import/PriceListImport'
+import { PricesTop } from '../../../finance/prices/top/PricesTop'
 
 /**
  * `/w/<company>/sales/price-lists` (SCR-106): reads the lists the company may use (its own and every company's;
@@ -166,6 +167,7 @@ function PriceListsContainer() {
   }
   return (
     <PriceListsView
+      top={<PricesTop tab="lists" />}
       model={model}
       actions={{
         onFilters: go,

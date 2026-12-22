@@ -114,6 +114,13 @@ export function cellChipsOf(cell: AgreedCell, door: AgreedDoor): Chip[] {
   return chips
 }
 
+/** What counts while something waits: the price agreed before beside a new one, or the price of today beside the customer's ask; null: nothing waits. */
+export function countsOf(cell: Pick<AgreedCell, 'price' | 'state' | 'standing' | 'ask'>): { readonly price: string; readonly until: 'yes' | 'answer' } | null {
+  if (cell.state === 'OFFER' && cell.standing) return { price: cell.standing, until: 'yes' }
+  if (cell.ask && cell.price !== null) return { price: cell.price, until: 'answer' }
+  return null
+}
+
 /** The office's tick on a cell: only when the customer wished a price (prototype `clipb yes`). */
 export const mayAccept = (cell: AgreedCell): boolean => cell.ask !== null && cell.ask.wish !== null
 
@@ -268,6 +275,8 @@ export const hasRow = (sheet: AgreedSheet, ref: AgreedRef): boolean => sheet.row
 /** Every change the grid asks its door for. The door calls its route and hands back the customer's sheet as it is now. */
 export type AgreedAct =
   | { readonly kind: 'price'; readonly ref: AgreedRef; readonly stepId: string; readonly price: string | null; readonly version: number | null }
+  | { readonly kind: 'takeBack'; readonly ref: AgreedRef; readonly stepId: string; readonly version: number }
+  | { readonly kind: 'undoAccept'; readonly askIds: readonly string[] }
   | { readonly kind: 'stepUpTo'; readonly stepId: string; readonly upTo: number; readonly version: number }
   | { readonly kind: 'stepOut'; readonly stepId: string; readonly version: number }
   | { readonly kind: 'stepAdd' }
@@ -283,7 +292,7 @@ export type AgreedActKind = AgreedAct['kind']
 export type RefusalWhy = 'price' | 'priceStays' | 'step' | 'wish' | 'percent' | 'percentRange' | 'duplicate' | 'notOffered' | 'forbidden' | 'stale' | 'gone' | 'offline' | 'failed'
 
 /** The door's answer: done (how many it changed, agreed or asked) or refused (why). */
-export type AgreedAnswer = { readonly ok: true; readonly count: number } | { readonly ok: false; readonly why: RefusalWhy }
+export type AgreedAnswer = { readonly ok: true; readonly count: number; /** The office's way back of it. */ readonly back?: AgreedAct | null } | { readonly ok: false; readonly why: RefusalWhy }
 
 /** What the person typed was refused by the server: the act's own words (the typed value stays). */
 const INVALID_WHY: Partial<Record<AgreedActKind, RefusalWhy>> = { price: 'price', stepUpTo: 'step', ask: 'wish', percent: 'percent' }
@@ -324,6 +333,26 @@ export function refusalToastOf(why: RefusalWhy, door: AgreedDoor): Toast {
 /** owr-s4-14a (K9): the last row's button is never faded; pressed with no product to pick (no choice at all) it says so. */
 export const NO_CHOICE_TOAST: Toast = { key: 'add.noChoice', tone: 'info' }
 
+/**
+ * How the office takes an act back. A new price on an agreed one: taken back (the yes from before is there). A price that waited already:
+ * the number from before typed again. A yes to an ask: the price is what it was and the ask waits again, only where there was a price.
+ * None for a first price: no price is ever deleted.
+ */
+export function wayBackOf(act: AgreedAct, before: AgreedSheet, after: AgreedSheet): AgreedAct | null {
+  const cellIn = (sheet: AgreedSheet, ref: AgreedRef, stepId: string) => sheet.rows.find((row) => sameRef(row, ref))?.cells.find((cell) => cell.stepId === stepId)
+  if (act.kind === 'price') {
+    const was = cellIn(before, act.ref, act.stepId)
+    const is = cellIn(after, act.ref, act.stepId)
+    if (!was || was.price === null || !is || is.version === null || is.state !== 'OFFER') return null
+    return was.state === 'AGREED' ? { kind: 'takeBack', ref: act.ref, stepId: act.stepId, version: is.version } : { kind: 'price', ref: act.ref, stepId: act.stepId, price: was.price, version: is.version }
+  }
+  if (act.kind === 'accept') {
+    const cells = before.rows.flatMap((row) => row.cells).filter((cell) => cell.ask !== null && act.askIds.includes(cell.ask.id))
+    return cells.length > 0 && cells.every((cell) => cell.price !== null) ? { kind: 'undoAccept', askIds: act.askIds } : null
+  }
+  return null
+}
+
 /** The toast of an act, word for word from the design (app.js): its success, or "nothing to do", or its refusal. */
 export function toastOf(act: AgreedAct, answer: AgreedAnswer, door: AgreedDoor): Toast {
   if (!answer.ok) return refusalToastOf(answer.why, door)
@@ -331,6 +360,10 @@ export function toastOf(act: AgreedAct, answer: AgreedAnswer, door: AgreedDoor):
   switch (act.kind) {
     case 'price':
       return { key: 'toast.priceSaved', tone: 'success' }
+    case 'takeBack':
+      return { key: 'toast.takenBack', tone: 'success' }
+    case 'undoAccept':
+      return { key: 'toast.undone', tone: 'success' }
     case 'stepUpTo':
       return { key: 'toast.stepSaved', tone: 'success' }
     case 'stepOut':
@@ -357,6 +390,8 @@ export function toastOf(act: AgreedAct, answer: AgreedAnswer, door: AgreedDoor):
 /** Every toast key the grid may show (a test holds each in English AND Italian). */
 export const TOAST_KEYS: readonly string[] = Object.freeze([
   'toast.priceSaved',
+  'toast.takenBack',
+  'toast.undone',
   'toast.stepSaved',
   'toast.stepOut',
   'toast.stepAdd',
@@ -427,6 +462,8 @@ export const productWidthOf = (room: number, steps: number, stepWidth: number): 
  * `.sheet.pl tr.N td{height:50px}`). */
 export const AGREED_ROW_PX = 46
 export const AGREED_ADD_ROW_PX = 50
+/** A row with something that waits says under its price which one counts. */
+export const AGREED_WAITS_ROW_PX = 66
 
 /** A row's height by its kind (the grid's `getRowHeight`; the agreed grid has no pinned row). */
-export const agreedRowHeightOf = (row: Pick<GridRow, 'kind'> | undefined): number => (row?.kind === 'N' ? AGREED_ADD_ROW_PX : AGREED_ROW_PX)
+export const agreedRowHeightOf = (row: Pick<GridRow, 'kind'> & Partial<Pick<GridRow, 'row'>> | undefined): number => (row?.kind === 'N' ? AGREED_ADD_ROW_PX : row?.row?.cells.some((cell) => countsOf(cell) !== null) ? AGREED_WAITS_ROW_PX : AGREED_ROW_PX)

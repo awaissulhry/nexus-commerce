@@ -34,6 +34,7 @@ import { unclearIn } from '../../lines-grid/numbers'
 import { sameAmount, type Unclear } from '../../prices-sheet/decimal-sum'
 import { SHEET_HEAD_PX, SHEET_SCROLLER, SHEET_STRIP_PX } from '../../prices-sheet/model'
 import { ScrollHint } from '../../scroll-hint/ScrollHint'
+import { useUndo } from '../../undo/use-undo'
 import {
   AGREED_KEYS,
   AGREED_ROW_PX,
@@ -44,6 +45,7 @@ import {
   askableOf,
   barChipsOf,
   cellKey,
+  countsOf,
   gridRowsOf,
   hasRow,
   mayAdd,
@@ -94,6 +96,13 @@ export interface AgreedGridProps {
   readonly onAct: (act: AgreedAct) => Promise<AgreedAnswer>
 }
 
+/** To the last row's pickers. */
+function toAdd(card: HTMLElement | null) {
+  const picker = card?.querySelector<HTMLSelectElement>('.fw-agr-add select')
+  picker?.scrollIntoView({ block: 'center' })
+  picker?.focus()
+}
+
 export function AgreedGrid(props: AgreedGridProps) {
   return (
     <WithMessages namespaces={[NS, 'lists', LINES_GRID_NS]}>
@@ -123,6 +132,7 @@ function Grid({ door, sheet, may, reloading = false, onAct }: AgreedGridProps) {
   const numberWords = useT(LINES_GRID_NS)
   const locale = useLocale()
   const { toast } = useToast()
+  const { doneWithUndo } = useUndo()
   const { ref, value: room } = useRoomWidth(roomOf, 0)
   const apiRef = useRef<GridApi<GridRow> | null>(null)
   const sheetRef = useRef(sheet)
@@ -160,10 +170,24 @@ function Grid({ door, sheet, may, reloading = false, onAct }: AgreedGridProps) {
       } finally {
         mark(busyKey, false)
       }
-      say(toastOf(act, answer, door))
+      const words = toastOf(act, answer, door)
+      const back = answer.ok ? (answer.back ?? null) : null
+      if (back === null) say(words)
+      else {
+        doneWithUndo({
+          message: t(words.key, words.params),
+          undo: async () => {
+            const undone = await onActRef.current(back)
+            if (undone.ok) return 'undone'
+            if (undone.why === 'offline') return 'lost'
+            say(refusalToastOf(undone.why, door))
+            return 'said'
+          },
+        })
+      }
       return answer.ok
     },
-    [door, mark, say],
+    [door, doneWithUndo, mark, say, t],
   )
 
   // A ticked row that left the sheet leaves the selection too; an ask on a cell that is gone closes.
@@ -204,6 +228,10 @@ function Grid({ door, sheet, may, reloading = false, onAct }: AgreedGridProps) {
       if (!cell.ask || cell.ask.wish === null) return
       void run({ kind: 'accept', askIds: [cell.ask.id], bulk: false }, cellKey(row, cell.stepId))
     },
+    [run],
+  )
+  const onTakeBack = useCallback(
+    (row: AgreedRow, cell: AgreedCell) => void run({ kind: 'takeBack', ref: { styleId: row.styleId, materialValueId: row.materialValueId }, stepId: cell.stepId, version: cell.version ?? 0 }, cellKey(row, cell.stepId)),
     [run],
   )
   const onYes = useCallback(
@@ -263,8 +291,8 @@ function Grid({ door, sheet, may, reloading = false, onAct }: AgreedGridProps) {
   const onStepAdd = useCallback(() => void run({ kind: 'stepAdd' }, 'step:new'), [run])
 
   const context = useMemo<AgreedContext>(
-    () => ({ door, may, sheet, t, locale, asking, pick, busy, onPrice, onAccept, onYes, onAskOpen: setAsking, onAskSend, onPick, onAdd }),
-    [door, may, sheet, t, locale, asking, pick, busy, onPrice, onAccept, onYes, onAskSend, onPick, onAdd],
+    () => ({ door, may, sheet, t, locale, asking, pick, busy, onPrice, onAccept, onTakeBack, onYes, onAskOpen: setAsking, onAskSend, onPick, onAdd }),
+    [door, may, sheet, t, locale, asking, pick, busy, onPrice, onAccept, onTakeBack, onYes, onAskSend, onPick, onAdd],
   )
   // The cells read the context again when it changes (AG re-reads it only when told).
   useEffect(() => {
@@ -316,6 +344,7 @@ function Grid({ door, sheet, may, reloading = false, onAct }: AgreedGridProps) {
           const classes = ['fw-agr-cell', 'fw-agr-cell-price']
           const found = cell.data?.row?.cells.find((entry) => entry.stepId === step.id)
           if (found?.ask) classes.push('fw-agr-cell-asked')
+          else if (found && countsOf(found)) classes.push('fw-agr-cell-waits')
           return classes
         },
       }
@@ -486,6 +515,13 @@ function Grid({ door, sheet, may, reloading = false, onAct }: AgreedGridProps) {
             <Button size="sm" variant="primary" heldReason={busy.has('yesAll') ? t('busy') : null} onClick={onYesAll}>
               <CheckCheck size={14} aria-hidden />
               {t('bar.yesAll', { count: sheet.counts.offers })}
+            </Button>
+          )}
+          {door === 'office' && mayAdd(door, may) && (
+            // The last row holds the two pickers: this opens them, however long the list is.
+            <Button size="sm" onClick={() => toAdd(ref.current)}>
+              <Plus size={14} aria-hidden />
+              {t('bar.add')}
             </Button>
           )}
           {mayAddStep(door, may) && (

@@ -1,0 +1,94 @@
+{
+  "page": {
+    "title": "Prezzi"
+  },
+  "tab": {
+    "label": "Prezzi",
+    "agree": "Siamo d’accordo?",
+    "agreed": "Prezzi concordati",
+    "lists": "Listini"
+  },
+  "info": {
+    "label": "Che cos’è questo elenco?",
+    "agree": "Ogni riga degli ordini: il prezzo del cliente accanto al nostro. Il nostro si compila da solo dai prezzi concordati, altrimenti dal listino. Scrivine un altro, o prendi il loro.",
+    "agreed": "Un prezzo per un prodotto in un materiale, per ogni quantità. La riga d’ordine prende da sola il prezzo della sua quantità. Un prezzo nuovo aspetta il sì del cliente; fino ad allora vale quello concordato prima.",
+    "lists": "Si usa solo quando con il cliente non è concordato niente."
+  },
+  "show": {
+    "label": "Mostra",
+    "all": "Tutti",
+    "neq": "Non uguali",
+    "open": "Ancora senza prezzo",
+    "eq": "Uguali",
+    "silent": "Non hanno indicato un prezzo"
+  },
+  "find": "Trova un ordine o un prodotto…",
+  "col": {
+    "piece": "Capo",
+    "customer": "Cliente",
+    "pieces": "Capi",
+    "theirs": "Il loro prezzo",
+    "ours": "Il nostro prezzo",
+    "state": "Stato",
+    "act": "Azione"
+  },
+  "state": {
+    "neq": "non uguale",
+    "open": "ancora senza prezzo",
+    "eq": "uguale",
+    "silent": "non indicato"
+  },
+  "from": {
+    "agreed": "prezzo concordato",
+    "agreedIs": "prezzo concordato: {price}",
+    "offer": "prezzo nuovo, aspetta il loro sì",
+    "hand": "scritto a mano",
+    "list": "dal listino",
+    "nothing": "non è concordato niente",
+    "noMaterial": "materiale non ancora deciso"
+  },
+  "row": {
+    "draft": "Bozza",
+    "our": "Il nostro prezzo per {piece}",
+    "theirs": "Il loro prezzo",
+    "tick": "Scegli {piece}",
+    "tickAll": "Scegli tutti: {group}"
+  },
+  "take": {
+    "one": "Prendi {price}",
+    "many_one": "Prendi il loro prezzo su {count} riga",
+    "many_other": "Prendi il loro prezzo su {count} righe",
+    "clear": "Togli la scelta",
+    "picked_one": "{count} riga scelta",
+    "picked_other": "{count} righe scelte",
+    "none": "Nessuna riga scelta ha un altro prezzo del cliente."
+  },
+  "done": {
+    "one": "{piece}: il nostro prezzo ora è {price}.",
+    "oneWas": "{piece}: il nostro prezzo ora è {price}. Era {was}.",
+    "many_one": "Il loro prezzo ora è il nostro su {count} riga.",
+    "many_other": "Il loro prezzo ora è il nostro su {count} righe.",
+    "part": "Cambiate {done} righe su {all}. Le altre no: guardale di nuovo."
+  },
+  "empty": {
+    "none": "Ancora nessuna riga d’ordine.",
+    "equal": "Tutti i prezzi sono uguali.",
+    "filtered": "Qui non c’è nessuna riga."
+  },
+  "more": {
+    "label": "Altro",
+    "orders": "Vedi per ordine",
+    "lines": "Vedi per riga",
+    "rows": "Mostra altre {count}"
+  },
+  "reading": "Leggo i prezzi…",
+  "failed": "Non è stato possibile leggere i prezzi.",
+  "again": "Riprova",
+  "cut": "Qui ci sono solo le {count} bozze e ordini inviati più nuovi e i {count} ordini confermati più nuovi. Usa i filtri per trovarne uno più vecchio.",
+  "no": {
+    "moved": "Qualcuno ha appena cambiato questa riga. Guardala di nuovo.",
+    "frozen": "Questo ordine non prende più un prezzo nuovo. Correggilo in fattura.",
+    "failed": "Non è andato. Riprova."
+  },
+  "readOnly": "Qui il nostro prezzo lo cambia chi modifica gli ordini."
+}
