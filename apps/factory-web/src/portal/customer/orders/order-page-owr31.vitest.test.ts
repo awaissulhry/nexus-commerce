@@ -174,6 +174,7 @@ describe('M-7 — All changes’ foot: "Ask for a change…" right beside Close 
 describe('M-40 — Ask for a change: "Change a line" is a card like the other two, with no underline (P/app.js askchg `.choice`)', () => {
   it('a door that is a link draws no underline at rest, on hover or on focus', () => {
     expect(read('./view/order-tabs.css')).toContain('a.fw-pord-choice, a.fw-pord-choice:hover, a.fw-pord-choice:focus-visible { text-decoration: none; }')
-    expect(read('./view/AskChangeWindow.tsx')).toContain('<a className="fw-pord-choice" href={href} data-choice={key}')
+    // The app's own link draws an <a> with the same class, so the rule above holds for it.
+    expect(read('./view/AskChangeWindow.tsx')).toContain('<NextLink className="fw-pord-choice" href={href} data-choice={key}')
   })
 })
