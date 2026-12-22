@@ -28,11 +28,11 @@ import { getAgeing, getReminder, getStatement, prepareReminder, sendStatement, t
 import { receivablesCanOf, RECEIVABLES_NAMESPACE, rowStatement } from '../../receivables/model'
 import { StatementDialog, type StatementState } from '../../receivables/view/StatementDialog'
 import type { InvoicesPageParts } from '../list/InvoicesPage'
-import { answerNotice, askInvoices, askReminders, findPapers, getMailState, getPaperFrame, getWork, listPresses, lookBefore, mailInvoice, paperLink, undoPresses, type Asked, type Goods, type MailState, type Press, type Work } from './api'
+import { answerNotice, type Asked, askInvoices, askReminders, findPapers, getMailState, getPaperFrame, getWork, type Goods, listPresses, lookBefore, mailInvoice, type MailState, paperLink, type Press, saySentElsewhere, sendNow, undoPresses, type Work } from './api'
 import { answerOf, beforeOf, deskAddressOf, failedAt, goodsOf, groupsOf, holdKey, mayTick, picksOf, pressProblemOf, rowOf, saidOf, tabShown, waitingCount, warningsOf, type Before, type DeskTab, type PanelModel, type Row, type RowKind } from './model'
 import { DeskView } from './view/DeskView'
 import { InvoicePanel } from './view/InvoicePanel'
-import { LatePanel, NoPricePanel, RefusedPanel, SaidPanel, UnsentPanel, WaitsForFinance } from './view/OtherPanels'
+import { LatePanel, NoPricePanel, NotSentPanel, RefusedPanel, SaidPanel, UnsentPanel, WaitsForFinance } from './view/OtherPanels'
 import { OwingList } from './view/OwingList'
 import { PapersView, type OrderPaper, type PapersModel } from './view/PapersView'
 
@@ -307,6 +307,14 @@ function Desk({ parts }: { readonly parts: InvoicesPageParts }) {
     window.open(storeUrl(download.url), '_blank', 'noopener')
   }
 
+  /** The e-invoice file for the bookkeeper; it is made with the number, and once more here when it is still missing. */
+  const saveFile = async (invoiceId: string) => {
+    const invoice = await getInvoice(api, invoiceId)
+    if (!invoice.xmlFileId) return setSideProblem({ key: 'notSent.noFile' })
+    const { download } = await downloadLink(api, invoice.xmlFileId)
+    window.open(storeUrl(download.url), '_blank', 'noopener')
+  }
+
   // ── the papers of an order ───────────────────────────────────────────────────────────────────────────────────────
   const openOrder = useCallback(
     (order: NonNullable<PapersModel['order']>) => {
@@ -457,6 +465,41 @@ function Desk({ parts }: { readonly parts: InvoicesPageParts }) {
       }
       case 'refused':
         return <RefusedPanel row={picked.row} href={invoiceHref(picked.row.id, '?tab=sdi')} onClose={close} />
+      case 'notSent': {
+        const row = picked.row
+        const same = (work?.notSent?.rows ?? []).filter((other) => other.id !== row.id && other.why === 'NO_LINK').map((other) => other.id)
+        return (
+          <NotSentPanel
+            row={row}
+            others={row.why === 'NO_LINK' ? same.length : 0}
+            busy={busy !== null}
+            problem={sideProblem}
+            mayIssue={can.issueInvoices}
+            mayManage={can.manageInvoices}
+            href={invoiceHref(row.id)}
+            onSend={() =>
+              void act('tax', async () => {
+                const key = newIdempotencyKey()
+                await ensureFresh('stepUp.sentence.sdi')
+                await guard('stepUp.sentence.sdi', () => sendNow(api, row.id, key))
+                go({ pick: null })
+                await read()
+              })
+            }
+            onElsewhere={(all) =>
+              void act('elsewhere', async () => {
+                const ids = all ? [row.id, ...same] : [row.id]
+                await saySentElsewhere(api, ids, true, newIdempotencyKey())
+                doneWithUndo({ message: t('notSent.said', { count: ids.length, number: row.number ?? '—' }), undo: async (key) => saySentElsewhere(api, ids, false, key), onAnswer: () => void read() })
+                go({ pick: null })
+                await read()
+              })
+            }
+            onFile={() => void act('file', () => saveFile(row.id))}
+            onClose={close}
+          />
+        )
+      }
       case 'unsent': {
         const row = picked.row
         return (

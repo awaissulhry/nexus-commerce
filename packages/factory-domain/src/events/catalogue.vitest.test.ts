@@ -120,7 +120,7 @@ describe('order events declare their customer (B-SA-004)', () => {
     const ADDED = [
       'order_promise.proposed', 'order_promise.decided', 'order_promise.recorded',
       ...EVENT_DEFINITIONS.filter((definition) => definition.type.startsWith('shipment.') && definition.live).map((definition) => definition.type),
-      'invoice.draft_saved', 'invoice.draft_deleted', 'invoice.files_attached', 'invoice.sdi_status_changed', 'invoice.sdi_notification_received', 'invoice.sdi_corrected', 'invoice.sdi_archived', 'invoice.courtesy_copy_queued', 'invoice.courtesy_copy_missing',
+      'invoice.draft_saved', 'invoice.draft_deleted', 'invoice.sent_elsewhere', 'invoice.files_attached', 'invoice.sdi_status_changed', 'invoice.sdi_notification_received', 'invoice.sdi_corrected', 'invoice.sdi_archived', 'invoice.courtesy_copy_queued', 'invoice.courtesy_copy_missing',
       'payment.allocated', 'payment.allocation_reversed', 'payment.voided',
       'deposit_cancellation.decided', 'fee_credit.changed', 'remake_order.made', 'return.replacement_ordered',
     ]

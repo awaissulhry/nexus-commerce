@@ -17,7 +17,7 @@ const drawn = (id: string, locale: (typeof LOCALES)[number] = 'en'): string => {
 }
 const rows = (presses: readonly Press[] = []): Row[] => groupsOf(WORK, presses).flatMap((group) => [...group.rows])
 const kinds = (presses: readonly Press[] = []) => groupsOf(WORK, presses).map((group) => group.kind)
-const EMPTY = { ...WORK, goods: { count: 0, rows: [] }, refused: { count: 0, rows: [] }, said: { count: 0, rows: [] }, late: { count: 0, rows: [] }, drafts: { count: 0, rows: [] } }
+const EMPTY = { ...WORK, goods: { count: 0, rows: [] }, refused: { count: 0, rows: [] }, notSent: { count: 0, rows: [] }, said: { count: 0, rows: [] }, late: { count: 0, rows: [] }, drafts: { count: 0, rows: [] } }
 
 describe('what waits', () => {
   it('goods first, then a no of the tax office, "I paid", late ones, drafts; an empty group is not there', () => {
@@ -101,11 +101,23 @@ describe('the page', () => {
       for (const locale of LOCALES) {
         const html = drawn(id, locale).replace(/\b[\w-]+\.(?:pdf|com)\b/g, '')
         expect(html.length, id).toBeGreaterThan(500)
-        expect(html.match(/\b(?:side|goods|late|said|unsent|owing|group|bar|tick|until|find|mail|tax|go|held|why|numbers|remind)\.[a-z]\w+(?:\.\w+)?\b/)?.[0] ?? null, `${id} (${locale})`).toBeNull()
+        expect(html.match(/\b(?:side|goods|notSent|late|said|unsent|owing|group|bar|tick|until|find|mail|tax|go|held|why|numbers|remind)\.[a-z]\w+(?:\.\w+)?\b/)?.[0] ?? null, `${id} (${locale})`).toBeNull()
         expect(html, `${id} (${locale})`).not.toMatch(/\{\w+|plural/)
         expect(html, `${id} (${locale})`).not.toMatch(/\b(?:invoices|receivables|payments|money)\.(?:view|manage|issue|price|record)\b/)
       }
   })
+  it('an invoice that is not at the tax office: why, its day and one press; without a connection the file and "It is sent"', () => {
+    const linked = drawn('not-at-tax-office')
+    expect(linked).toContain('Not at the tax office yet · 2')
+    expect(linked).toContain('The tax office did not get it')
+    expect(linked).toContain('Send it now')
+    expect(linked).toContain('Nobody sent it to the tax office')
+    const byHand = drawn('for-the-bookkeeper')
+    expect(byHand).toContain('Your bookkeeper sends it to the tax office')
+    expect(byHand).toContain('It is sent')
+    expect(byHand).not.toContain('Send it now')
+  })
+
   it('a late invoice asks for its late part, says what is not due yet; while reminders are off, that it goes only by hand', () => {
     const page = drawn('late')
     expect(page).toMatch(/€\s350\.00 late/)

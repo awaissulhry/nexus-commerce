@@ -26,6 +26,7 @@ export const companyEInvoicingSchema = z.object({
   state: z.object({ code: z.enum(['TEST', 'LIVE']), banner: z.string().nullable(), simulated: z.boolean() }),
   connection: z.object({ state: z.enum(['NONE', 'SEVERAL', 'PAUSED', 'ACTIVE']), accounts: z.array(z.object({ id: z.string(), label: z.string(), mode: z.string(), status: z.string() })) }),
   goLive: z.object({ allowed: z.boolean(), problems: z.array(z.object({ code: z.enum(GO_LIVE_PROBLEMS) })) }),
+  sendWithinDays: z.number(),
   testSent: z.number(),
   simulateOptions: z.array(z.object({ outcome: z.enum(SIMULATED_OUTCOMES) })),
   rules: z.object({ selfInvoicesOn: z.boolean() }),
@@ -46,8 +47,8 @@ export async function putTestMode(api: ApiClient, companyId: string, body: { ver
   return (await api.request('PUT', settingsPath(companyId), { body, schema: oneCompany, idempotencyKey })).company
 }
 
-/** The accountant's switch for self-invoices, debit notes and the VAT time limit (invoices.tax.switch + a fresh code). */
-export async function putDepthRules(api: ApiClient, companyId: string, body: { version?: number; selfInvoicesOn: boolean }, idempotencyKey: string): Promise<CompanyEInvoicing> {
+/** The accountant's switch for self-invoices, debit notes and the VAT time limit, and the days to the tax office (invoices.tax.switch + a fresh code). */
+export async function putDepthRules(api: ApiClient, companyId: string, body: { version?: number; selfInvoicesOn?: boolean; sendWithinDays?: number }, idempotencyKey: string): Promise<CompanyEInvoicing> {
   return (await api.request('PUT', `${settingsPath(companyId)}/rules`, { body, schema: oneCompany, idempotencyKey })).company
 }
 

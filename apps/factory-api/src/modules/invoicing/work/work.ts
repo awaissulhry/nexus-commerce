@@ -23,10 +23,11 @@ import { shippedNotInvoiced } from '../from-shipment/queue'
 import { orderPrices, readDdts } from '../from-shipment/store'
 import { readNotifications, readSends } from '../sdi/store'
 import { MAX_WORK_ROWS } from './contract'
+import { notSentOf } from './tax-office'
 
 /**
  * GET /invoicing/work (invoices.view): everything about invoices that waits for a person, in one answer: goods that left without an invoice,
- * files the tax office refused, customers who say "I paid", invoices past their day, drafts. Each group is read with its own right and is
+ * files the tax office refused or never got (./tax-office.ts), customers who say "I paid", invoices past their day, drafts. Each group is read with its own right and is
  * null without it; every row over its company and its customer. The presses that are under way are a read of their own (../presses/reads.ts):
  * the draft of one is not a draft that waits. Read only.
  */
@@ -223,6 +224,7 @@ export async function invoiceWork(caller: CommandCaller, query: { readonly compa
       asOf: today,
       goods,
       refused: await refusedOf(db, where, now),
+      notSent: await notSentOf(db, where, today),
       said: holds(actor, PAYMENTS_VIEW) ? await saidOf(db, { AND: [scopeWhere(actor, PAYMENTS_VIEW, { company: 'companyId', party: 'partyId' }) as Prisma.PaymentNoticeWhereInput, company] }) : null,
       late,
       remindersOn,

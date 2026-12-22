@@ -156,7 +156,8 @@
     "press": "On its way · {count}",
     "refused": "The tax office said no · {count}",
     "said": "They say: I paid · {count}",
-    "unsent": "Has its number, the mail did not go · {count}"
+    "unsent": "Has its number, the mail did not go · {count}",
+    "notSent": "Not at the tax office yet · {count}"
   },
   "held": {
     "answer": "Your role does not book payments. Ask Finance.",
@@ -376,5 +377,25 @@
     "OPEN_AT_LEVEL": "A reminder for this customer waits already. Look at it first.",
     "NOTHING_OPEN": "It is paid.",
     "SEEN_CHANGED": "The sum changed since you looked. Look at it again."
+  },
+  "notSent": {
+    "why": {
+      "NO_LINK": "Your bookkeeper sends it to the tax office",
+      "NOT_ASKED": "Nobody sent it to the tax office",
+      "NOT_SENT": "The tax office did not get it"
+    },
+    "byHand": "There is no connection to the tax office. Give your bookkeeper the file. When it is sent, say so here.",
+    "goes": "The invoice has its number. The file must be there by this day.",
+    "adviser": "The day comes from Finance settings, Tax office. Your adviser confirms it.",
+    "go": "Send it now",
+    "file": "The file",
+    "noFile": "The file is still being made. Try again in a moment.",
+    "done": "It is sent",
+    "all_one": "It is sent",
+    "all_other": "All {count} are sent",
+    "elsewhere": "It went another way",
+    "ask": "Finance says when it is sent.",
+    "said_one": "{number} is sent.",
+    "said_other": "{count} invoices are sent."
   }
 }

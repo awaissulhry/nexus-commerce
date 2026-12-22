@@ -446,6 +446,68 @@ describe('what comes between the press and its time', () => {
   })
 })
 
+describe('an invoice that is not at the tax office', () => {
+  const waits = async (id: string): Promise<Json | undefined> => (await as('GET', '/invoicing/work')).notSent.rows.find((row: Json) => row.id === id)
+  const issued = async (over: Json): Promise<Json> => {
+    const one = await draft()
+    await code()
+    const [row] = await ask([{ invoiceId: one.id, version: one.version }], { mail: false, ...over })
+    expect(row!.problems).toEqual([])
+    expect(await waits(one.id)).toBeUndefined()
+    await go(row!.press.id)
+    return one
+  }
+  const link = async (state: string) => admin(`UPDATE "IntegrationAccount" SET status = $2 WHERE "tenantId" = $1 AND provider = 'SDI'`, [A.tenant, state])
+
+  it('nobody asked for it, or the sending was refused before it began: a row with why and its last day; sent, it goes', async () => {
+    const one = await issued({})
+    const today = businessDate(new Date())
+    const row = await waits(one.id)
+    expect(row).toMatchObject({ number: expect.stringContaining('FT-'), why: 'NOT_ASKED', problem: null, issueDate: today, daysLeft: 12, gross: expect.any(Number) })
+    // The one that went to the tax office with its press waits for nobody.
+    expect(await waits(S.issued)).toBeUndefined()
+    // The connection is switched off between the press and its moment.
+    const other = await draft()
+    await code()
+    const [asked] = await ask([{ invoiceId: other.id, version: other.version }], { mail: false, taxOffice: true })
+    await link('PAUSED')
+    try {
+      expect(await go(asked!.press.id)).toBe('done')
+      expect(await press(asked!.press.id)).toMatchObject({ status: 'DONE', outcome: { taxOffice: { state: 'NOT_SENT' } } })
+      expect(await waits(other.id)).toMatchObject({ why: 'NO_LINK', problem: expect.any(String) })
+    } finally {
+      await link('ACTIVE')
+    }
+    expect(await waits(other.id)).toMatchObject({ why: 'NOT_SENT', problem: expect.any(String) })
+    await code()
+    await as('POST', `/invoicing/invoices/${other.id}/sdi/send`, {})
+    expect(await waits(other.id)).toBeUndefined()
+  })
+
+  it('"It went another way" takes one or several away, and gives them back; not by who does not make invoices, not for a draft', async () => {
+    const [one, two] = [await issued({}), await issued({})]
+    const say = (body: Json, status = 200) => as('POST', '/invoicing/invoices/sent-elsewhere', body, status)
+    expect((await say({ invoiceIds: [one.id, two.id], sent: true })).changed.sort()).toEqual([one.id, two.id].sort())
+    expect([await waits(one.id), await waits(two.id)]).toEqual([undefined, undefined])
+    expect((await say({ invoiceIds: [one.id, two.id], sent: true })).changed).toEqual([])
+    await say({ invoiceIds: [one.id, two.id], sent: false })
+    expect(await waits(two.id)).toBeDefined()
+    await say({ invoiceIds: [(await draft()).id], sent: true }, 409)
+    expect((await wall('companyB', 'POST', '/invoicing/invoices/sent-elsewhere', { invoiceIds: [one.id], sent: true })).status).toBe(404)
+  })
+
+  it('the days are the company\'s: 5 there, 5 on the row; a company abroad has no such row', async () => {
+    const one = await issued({})
+    await admin(`INSERT INTO "CompanyEInvoiceSettings" (id, "tenantId", "companyId", "sendWithinDays") VALUES ($1, $2, $1, 5) ON CONFLICT (id) DO UPDATE SET "sendWithinDays" = 5`, [A.companyA, A.tenant])
+    expect(await waits(one.id)).toMatchObject({ daysLeft: 5 })
+    await expect(admin(`UPDATE "CompanyEInvoiceSettings" SET "sendWithinDays" = 31 WHERE id = $1`, [A.companyA])).rejects.toThrow(/1 to 30 days/)
+    const [company] = await admin(`SELECT country, address FROM "Company" WHERE id = $1`, [A.companyA])
+    await admin(`UPDATE "Company" SET country = 'PK', address = address || '{"country":"PK"}'::jsonb WHERE id = $1`, [A.companyA])
+    expect((await as('GET', '/invoicing/work')).notSent.count).toBe(0)
+    await admin(`UPDATE "Company" SET country = $2, address = $3::jsonb WHERE id = $1`, [A.companyA, company!.country, JSON.stringify(company!.address)])
+  })
+})
+
 describe('without a mailbox', () => {
   it('the number stands, the mail is not sent and stands in the list until one goes; a link opens the paper', async () => {
     await admin(`UPDATE "EmailIdentity" SET status = 'DISABLED' WHERE "tenantId" = $1 AND "companyId" = $2`, [A.tenant, A.companyA])

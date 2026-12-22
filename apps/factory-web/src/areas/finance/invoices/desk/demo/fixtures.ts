@@ -7,11 +7,11 @@ import type { MoneyNumbers } from '../../../_shared/numbers/api'
 import type { Reminder } from '../../../receivables/api'
 import { ROWS as OWING } from '../../../receivables/demo/fixtures'
 import { InvoicesListView } from '../../list/view/InvoicesListView'
-import type { DraftRow, Found, GoodsRow, LateRow, Look, MailState, PaperFrame, Press, SaidRow, Work } from '../api'
+import type { DraftRow, Found, GoodsRow, LateRow, NotSentRow, Look, MailState, PaperFrame, Press, SaidRow, Work } from '../api'
 import { beforeOf, groupsOf, mayTick, picksOf, rowOf, waitingCount, type DeskTab, type Row } from '../model'
 import { DeskView, type DeskModel } from '../view/DeskView'
 import { InvoicePanel } from '../view/InvoicePanel'
-import { LatePanel, NoPricePanel, RefusedPanel, SaidPanel, UnsentPanel, WaitsForFinance } from '../view/OtherPanels'
+import { LatePanel, NoPricePanel, NotSentPanel, RefusedPanel, SaidPanel, UnsentPanel, WaitsForFinance } from '../view/OtherPanels'
 import { OwingList } from '../view/OwingList'
 import { PapersView, type PapersModel } from '../view/PapersView'
 
@@ -26,10 +26,12 @@ const goods = (n: number, over: Partial<GoodsRow>): GoodsRow => ({ key: `ddt|${u
 const late: LateRow = { id: uid('1a7e', 1), number: 'FT-2026-00018', companyId: COMPANY, party: party(1), order: { id: uid('0a01', 90), number: 'SO-2026-0090' }, open: 105000, lateOpen: 35000, currency: 'EUR', dueDate: '2026-09-28', daysLate: 31, reminded: 2, remindedAt: '2026-10-14T08:00:00.000Z', reminder: { id: uid('4e11', 1), version: 3, action: 'EMAIL', status: 'PREPARED' } }
 const said: SaidRow = { id: uid('5a1d', 1), version: 1, companyId: COMPANY, party: party(2), order: { id: uid('0a01', 91), number: 'SO-2026-0091' }, amount: 60000, currency: 'EUR', paidOn: '2026-10-27', method: 'Bank transfer', note: 'We paid on Tuesday.', hasFile: true, at: '2026-10-28T10:00:00.000Z' }
 const draft: DraftRow = { id: uid('d4af', 1), version: 2, docType: 'TD01', companyId: COMPANY, party: party(2), orders: [], pieces: '2', gross: 102000, currency: 'EUR', startedAt: '2026-10-28T15:00:00.000Z', startedBy: 'Fiona Conti', until: '2026-11-03', daysLeft: 5 }
+const NOT_SENT: NotSentRow = { id: uid('7a40', 1), number: 'FT-2026-00031', companyId: COMPANY, party: party(1), docType: 'TD01', gross: 128100, currency: 'EUR', issueDate: '2026-10-26', why: 'NOT_SENT', problem: 'PAUSED', until: '2026-11-07', daysLeft: 9 }
 export const WORK: Work = {
   asOf: TODAY,
   goods: { count: 3, rows: [goods(4, {}), goods(9, { party: party(1), pieces: '2', amount: 42000, until: '2026-10-31', daysLeft: 2 }), goods(5, { party: party(2), pieces: '48', amount: 0, noPrice: true, leftOn: '2026-10-25', until: '2026-10-30', daysLeft: 1 })] },
   refused: { count: 1, rows: [{ id: uid('4e00', 1), number: 'FT-2026-00030', companyId: COMPANY, party: party(2), gross: 84000, currency: 'EUR', state: 'REJECTED', code: '00305', words: null, until: '2026-11-05' }] },
+  notSent: { count: 0, rows: [] },
   said: { count: 1, rows: [said] },
   late: { count: 2, rows: [late, { ...late, id: uid('1a7e', 2), number: 'FT-2026-00024', party: party(0), order: null, open: 80000, lateOpen: 80000, dueDate: '2026-10-17', daysLate: 12, reminded: 0, remindedAt: null, reminder: null }] },
   remindersOn: [COMPANY],
@@ -42,7 +44,7 @@ export const LOOK: Look = { companyId: COMPANY, party: party(0), docType: 'TD01'
 export const PRESS: Press = { id: uid('94e5', 1), kind: 'INVOICE_SEND', recordId: uid('d4af', 9), companyId: COMPANY, party: party(0), status: 'WAITING', goesAt: '2026-10-29T10:00:12.000Z', askedAt: '2026-10-29T10:00:00.000Z', askedBy: { id: uid('0005', 1), name: 'Fiona Conti' }, madeRecord: true, number: 'FT-2026-00046', mail: { state: null, problem: null, to: [] }, taxOffice: { state: 'NOT_ASKED', problem: null }, problems: [], late: false, mayUndo: true }
 export const UNSENT: Press = { ...PRESS, id: uid('94e5', 2), status: 'DONE', number: 'FT-2026-00045', mail: { state: 'NOT_SENT', problem: 'NO_MAILBOX', to: [] }, mayUndo: false }
 const MAIL: MailState = { contacts: LOOK.mail.contacts, problem: 'NO_MAILBOX', phone: '+39 000 0000000', sent: [], maySend: false }
-const REMINDER = { id: late.reminder!.id, action: 'EMAIL', status: 'PREPARED', held: [], text: { subject: 'Invoice FT-2026-00018', body: 'Dear Anna,\ninvoice FT-2026-00018 is still open: € 1,050.00. It was due on 28 September 2026. Did you pay already? Then please send us the day.' }, version: 3 } as unknown as Reminder
+const REMINDER = { id: late.reminder!.id, action: 'EMAIL', status: 'PREPARED', held: [], text: { subject: 'Invoice FT-2026-00018', body: 'Dear Anna,\n€ 350.00 of invoice FT-2026-00018 is still open. It was due on 28 September 2026. Did you pay already? Then please send us the day.' }, version: 3 } as unknown as Reminder
 const FOUND: Found = { orders: [{ id: uid('0a01', 4), number: 'SO-2026-014', customerRef: 'PO-1207', companyId: COMPANY, party: party(0), foundBy: 'ORDER', found: null }], invoices: [], more: false }
 const PAPERS: PapersModel = {
   q: '014',
@@ -58,7 +60,7 @@ const PAPERS: PapersModel = {
   busy: null,
 }
 
-type Show = 'goods' | 'noPrice' | 'refused' | 'said' | 'late' | 'lateNone' | 'draft' | 'unsent'
+type Show = 'goods' | 'noPrice' | 'refused' | 'notSent' | 'said' | 'late' | 'lateNone' | 'draft' | 'unsent'
 interface DeskCase {
   readonly role: Role
   readonly tab: DeskTab
@@ -106,6 +108,8 @@ function sideOf(row: Row | null, model: DeskCase): ReactNode {
       return createElement(SaidPanel, { row: row.row, busy: false, problem: null, mayAnswer: may, onMoney: () => undefined, orderHref: nowhere })
     case 'refused':
       return createElement(RefusedPanel, { row: row.row, href: nowhere })
+    case 'notSent':
+      return createElement(NotSentPanel, { row: row.row, others: row.row.why === 'NO_LINK' ? 1 : 0, busy: false, problem: null, mayIssue: may, mayManage: may, href: nowhere })
     case 'unsent':
       return createElement(UnsentPanel, { press: row.row, mail: model.mail ?? MAIL, link: null, busy: null, problem: null, invoiceHref: nowhere, whatsApp: () => undefined })
     case 'press':
@@ -158,6 +162,8 @@ export const designScreen = defineDesignScreen<DeskCase>({
     { id: 'late-none', label: 'Finance · Late, reminders are off: write one by hand', model: base({ show: 'lateNone', remindersOff: 2 }) },
     { id: 'said', label: 'Finance · A customer says "I paid"', model: base({ show: 'said' }) },
     { id: 'refused', label: 'Finance · The tax office said no', model: base({ show: 'refused' }) },
+    { id: 'not-at-tax-office', label: 'Finance · It has its number, the tax office did not get it: send it now', model: base({ show: 'notSent', work: { ...WORK, notSent: { count: 2, rows: [NOT_SENT, { ...NOT_SENT, id: uid('7a40', 2), number: 'FT-2026-00032', party: party(2), why: 'NOT_ASKED', problem: null, until: '2026-10-27', daysLeft: -2 }] } } }) },
+    { id: 'for-the-bookkeeper', label: 'Finance · No connection: the bookkeeper sends the file, and a person says so', model: base({ show: 'notSent', look: { taxOffice: 'none' }, work: { ...WORK, notSent: { count: 2, rows: [{ ...NOT_SENT, why: 'NO_LINK', problem: null }, { ...NOT_SENT, id: uid('7a40', 2), number: 'FT-2026-00032', why: 'NO_LINK', problem: null }] } } }) },
     { id: 'draft', label: 'Finance · A draft', model: base({ show: 'draft' }) },
     { id: 'some-refused', label: 'Finance · One of several could not go', model: base({ notice: { tone: 'warning', words: { key: 'notice.some', params: { count: 1 } }, list: ['Moto Demo S.r.l.: a line has no price yet'] } }) },
     { id: 'nothing', label: 'Finance · Nothing waits', model: base({ tab: 'todo', show: null, work: { ...WORK, goods: { count: 0, rows: [] }, refused: { count: 0, rows: [] }, said: { count: 0, rows: [] }, late: { count: 0, rows: [] }, drafts: { count: 0, rows: [] } } }) },

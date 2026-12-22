@@ -156,7 +156,8 @@
     "press": "In partenza · {count}",
     "refused": "Il fisco ha detto no · {count}",
     "said": "Dicono: ho pagato · {count}",
-    "unsent": "Ha il numero, l’e-mail non è partita · {count}"
+    "unsent": "Ha il numero, l’e-mail non è partita · {count}",
+    "notSent": "Non ancora all’Agenzia · {count}"
   },
   "held": {
     "answer": "Il tuo ruolo non registra pagamenti. Chiedi ad Amministrazione.",
@@ -376,5 +377,25 @@
     "OPEN_AT_LEVEL": "Un sollecito per questo cliente aspetta già. Guardalo prima.",
     "NOTHING_OPEN": "È pagata.",
     "SEEN_CHANGED": "L’importo è cambiato da quando hai guardato. Guardala di nuovo."
+  },
+  "notSent": {
+    "why": {
+      "NO_LINK": "La manda il tuo commercialista",
+      "NOT_ASKED": "Nessuno l’ha mandata all’Agenzia",
+      "NOT_SENT": "L’Agenzia non l’ha ricevuta"
+    },
+    "byHand": "Non c’è un collegamento con l’Agenzia delle Entrate. Dai il file al tuo commercialista. Quando è partito, dillo qui.",
+    "goes": "La fattura ha il suo numero. Il file deve arrivare entro questo giorno.",
+    "adviser": "Il giorno viene da Impostazioni di Amministrazione, Agenzia delle Entrate. Lo conferma il tuo commercialista.",
+    "go": "Mandala ora",
+    "file": "Il file",
+    "noFile": "Il file è ancora in preparazione. Riprova tra un momento.",
+    "done": "È partita",
+    "all_one": "È partita",
+    "all_other": "Sono partite tutte e {count}",
+    "elsewhere": "È partita in un altro modo",
+    "ask": "Amministrazione dice quando è partita.",
+    "said_one": "{number} è partita.",
+    "said_other": "{count} fatture sono partite."
   }
 }

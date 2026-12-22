@@ -15,16 +15,18 @@ const group = <T extends z.ZodType>(row: T) => z.object({ count: z.number(), row
 
 const goodsRow = z.object({ key: z.string(), ddtId: z.string().nullable(), shipmentId: z.string().nullable(), salesOrderId: z.string().nullable(), companyId: z.string(), party, orders: z.array(order), pieces: z.string(), what: z.string().nullable(), leftOn: z.string(), amount: z.number().optional(), currency: z.string(), noPrice: z.boolean(), until: z.string(), daysLeft: z.number(), monthly: z.boolean() })
 const refusedRow = z.object({ id: z.string(), number: z.string().nullable(), companyId: z.string(), party, gross: z.number().optional(), currency: z.string(), state: z.enum(['REJECTED', 'ERROR']), code: z.string().nullable(), words: z.string().nullable(), until: z.string().nullable() })
+const notSentRow = z.object({ id: z.string(), number: z.string().nullable(), companyId: z.string(), party, docType: z.string(), gross: z.number().optional(), currency: z.string(), issueDate: z.string(), why: z.enum(['NO_LINK', 'NOT_ASKED', 'NOT_SENT']), problem: z.string().nullable(), until: z.string(), daysLeft: z.number() })
 const saidRow = z.object({ id: z.string(), version: z.number(), companyId: z.string(), party, order, amount: z.number().optional(), currency: z.string(), paidOn: z.string(), method: z.string().nullable(), note: z.string().nullable(), hasFile: z.boolean(), at: z.string() })
 const lateRow = z.object({ id: z.string(), number: z.string(), companyId: z.string(), party, order: order.nullable(), open: z.number().optional(), lateOpen: z.number().optional(), currency: z.string(), dueDate: z.string(), daysLate: z.number(), reminded: z.number(), remindedAt: z.string().nullable(), reminder: z.object({ id: z.string(), version: z.number(), action: z.enum(['EMAIL', 'CALL', 'LETTER']), status: z.enum(['PREPARED', 'APPROVED']) }).nullable() })
 const draftRow = z.object({ id: z.string(), version: z.number(), docType: z.string(), companyId: z.string(), party, orders: z.array(order), pieces: z.string(), gross: z.number().optional(), currency: z.string(), startedAt: z.string(), startedBy: z.string().nullable(), until: z.string().nullable(), daysLeft: z.number().nullable() })
 export type GoodsRow = z.infer<typeof goodsRow>
 export type RefusedRow = z.infer<typeof refusedRow>
+export type NotSentRow = z.infer<typeof notSentRow>
 export type SaidRow = z.infer<typeof saidRow>
 export type LateRow = z.infer<typeof lateRow>
 export type DraftRow = z.infer<typeof draftRow>
 
-export const workSchema = z.object({ asOf: z.string(), goods: group(goodsRow), refused: group(refusedRow), said: group(saidRow), late: group(lateRow), remindersOn: z.array(z.string()), drafts: group(draftRow) })
+export const workSchema = z.object({ asOf: z.string(), goods: group(goodsRow), refused: group(refusedRow), notSent: group(notSentRow), said: group(saidRow), late: group(lateRow), remindersOn: z.array(z.string()), drafts: group(draftRow) })
 export type Work = z.infer<typeof workSchema>
 export const getWork = (api: ApiClient, companyId: string, signal?: AbortSignal): Promise<Work> => api.get('/invoicing/work', { query: { companyId }, schema: workSchema, signal })
 
@@ -127,3 +129,9 @@ export const findPapers = (api: ApiClient, companyId: string, q: string, signal?
 /** The office's answer to "I paid", once (POST /sales/orders/:id/payment-notices/:id/answer): it says the notice was dealt with, it books no money. */
 export const answerNotice = (api: ApiClient, notice: { id: string; version: number; orderId: string }, state: 'RECORDED' | 'DISMISSED', words: string | null, idempotencyKey: string): Promise<void> =>
   api.post(`/sales/orders/${seg(notice.orderId)}/payment-notices/${seg(notice.id)}/answer`, { body: { version: notice.version, state, ...(words ? { words } : {}) }, schema: z.unknown(), idempotencyKey }).then(() => undefined)
+
+/** An issued invoice goes to the tax office now (invoices.issue and a fresh code). */
+export const sendNow = (api: ApiClient, invoiceId: string, idempotencyKey: string): Promise<void> => api.post(`/invoicing/invoices/${seg(invoiceId)}/sdi/send`, { body: {}, schema: z.unknown(), idempotencyKey }).then(() => undefined)
+/** "It went another way": the bookkeeper sent the file; `sent: false` takes the word back. */
+export const saySentElsewhere = (api: ApiClient, invoiceIds: readonly string[], sent: boolean, idempotencyKey: string): Promise<void> =>
+  api.post('/invoicing/invoices/sent-elsewhere', { body: { invoiceIds, sent }, schema: z.unknown(), idempotencyKey }).then(() => undefined)

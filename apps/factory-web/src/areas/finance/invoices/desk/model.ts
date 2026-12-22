@@ -4,7 +4,7 @@ import { HOLDS_WITH_REASON } from '@nexus/factory-domain/receivables/reminders'
 import { isApiError, issuePath } from '../../../../lib/api/errors'
 import { checkOf, type FinanceAbilities, type Phrase } from '../../_shared/model'
 import type { Reminder } from '../../receivables/api'
-import type { Asked, DraftRow, Found, Goods, GoodsRow, LateRow, Look, MailState, PaperFrame, Press, PressProblem, RefusedRow, SaidRow, Work } from './api'
+import type { Asked, DraftRow, Found, Goods, GoodsRow, LateRow, Look, MailState, NotSentRow, PaperFrame, Press, PressProblem, RefusedRow, SaidRow, Work } from './api'
 
 /**
  * The page Invoices, pure: its four lists, what is picked, what the side shows, what a press answers. Everything a person sees is a key of
@@ -47,6 +47,7 @@ export type Row =
   | { readonly kind: 'unsent'; readonly key: string; readonly row: Press }
   | { readonly kind: 'goods'; readonly key: string; readonly row: GoodsRow }
   | { readonly kind: 'refused'; readonly key: string; readonly row: RefusedRow }
+  | { readonly kind: 'notSent'; readonly key: string; readonly row: NotSentRow }
   | { readonly kind: 'said'; readonly key: string; readonly row: SaidRow }
   | { readonly kind: 'late'; readonly key: string; readonly row: LateRow }
   | { readonly kind: 'draft'; readonly key: string; readonly row: DraftRow }
@@ -66,6 +67,7 @@ export function groupsOf(work: Work | null, presses: readonly Press[]): Group[] 
     { kind: 'unsent', count: notSent.length, rows: notSent.map((row) => ({ kind: 'unsent', key: `unsent|${row.id}`, row })) },
     ...(work?.goods ? [{ kind: 'goods' as const, count: work.goods.count, rows: work.goods.rows.map((row) => ({ kind: 'goods' as const, key: row.key, row })) }] : []),
     ...(work?.refused ? [{ kind: 'refused' as const, count: work.refused.count, rows: work.refused.rows.map((row) => ({ kind: 'refused' as const, key: `refused|${row.id}`, row })) }] : []),
+    ...(work?.notSent ? [{ kind: 'notSent' as const, count: work.notSent.count, rows: work.notSent.rows.map((row) => ({ kind: 'notSent' as const, key: `notSent|${row.id}`, row })) }] : []),
     ...(work?.said ? [{ kind: 'said' as const, count: work.said.count, rows: work.said.rows.map((row) => ({ kind: 'said' as const, key: `said|${row.id}`, row })) }] : []),
     ...(work?.late ? [{ kind: 'late' as const, count: work.late.count, rows: work.late.rows.map((row) => ({ kind: 'late' as const, key: `late|${row.id}`, row })) }] : []),
     ...(work?.drafts ? [{ kind: 'draft' as const, count: work.drafts.count, rows: work.drafts.rows.map((row) => ({ kind: 'draft' as const, key: `draft|${row.id}`, row })) }] : []),

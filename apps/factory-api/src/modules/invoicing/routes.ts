@@ -31,7 +31,8 @@ import { checkInvoice } from './presses/check'
 import { mailInvoice, mailState, paperLink } from './presses/mail'
 import { openPresses } from './presses/reads'
 import { undoPress, undoPresses } from './presses/undo'
-import { findPapersContract, numbersContract, workContract } from './work/contract'
+import { findPapersContract, numbersContract, sentElsewhereContract, workContract } from './work/contract'
+import { saySentElsewhere } from './work/tax-office'
 import { findPapers } from './work/find'
 import { moneyNumbers } from './work/numbers'
 import { invoiceWork } from './work/work'
@@ -161,6 +162,7 @@ export default defineRoutes('invoicing', manifest, async (app) => {
 
   // What waits on the page Invoices, the four numbers of the money pages, the papers by any number.
   app.get('/invoicing/work', { schema: workContract }, async (request) => invoiceWork(request, request.query))
+  app.post('/invoicing/invoices/sent-elsewhere', { schema: sentElsewhereContract }, async (request) => saySentElsewhere(request, request.body, idempotencyKeyFrom(request)))
   app.get('/invoicing/numbers', { schema: numbersContract }, async (request) => moneyNumbers(request, request.query))
   app.get('/invoicing/order-papers', { schema: findPapersContract }, async (request) => findPapers(request, request.query))
   // "Invoice and send", "Send the reminder": presses that wait some seconds on the server and can be taken back; the look before one; the mail.
