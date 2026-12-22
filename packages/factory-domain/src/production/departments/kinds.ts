@@ -29,3 +29,21 @@ export const DEPARTMENT_OF_KIND: Readonly<Record<WorkCentreKind, DepartmentOfKin
 export function departmentOfKind(kind: WorkCentreKind): DepartmentOfKind {
   return DEPARTMENT_OF_KIND[kind]
 }
+
+/** A department as far as its work goes; one read without its kind answers by its number only. */
+export interface DepartmentWithKind {
+  readonly number: number
+  readonly workCentreKind?: string | undefined
+}
+
+/**
+ * The department a kind of work is done in when nothing names one: the kind's default, unless that number does other work here or is
+ * not there; then the first that does this work, in the order given (a factory may have made its own: its number says nothing).
+ */
+export function departmentForKind<Department extends DepartmentWithKind>(kind: WorkCentreKind, departments: readonly Department[]): Department | null {
+  const number = departmentOfKind(kind)
+  if (number === OUTSIDE) return null
+  const usual = departments.find((department) => department.number === number) ?? null
+  if (usual && (usual.workCentreKind === undefined || usual.workCentreKind === kind)) return usual
+  return departments.find((department) => department.workCentreKind === kind) ?? usual
+}

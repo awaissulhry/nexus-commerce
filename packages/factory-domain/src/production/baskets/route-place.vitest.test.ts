@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { operationFor, standingKey, type ScanFact, type ScanOperation } from '../scans/rules'
 import { basketPlace, effectiveMoves, lastMove, type MoveFact } from './place'
 import { basketRoute, ownRoute, standingEdits, type RouteEditFact } from './route'
-import { departmentOfStep, hereOf, nextOfPlace, stepStates, type DepartmentLook } from './steps'
+import { departmentOfStep, hereDepartmentOf, hereOf, nextOfPlace, stepStates, type DepartmentLook } from './steps'
 
 /**
  * owb-fl1 (order workflow build, S5): the ONE pure pair basketRoute / basketPlace (build/briefs/owb-fl2.md step 1 is the spec)
@@ -137,6 +137,28 @@ describe('the steps of a basket', () => {
     expect(departmentOfStep({ routingDepartmentId: null, operationDepartmentId: 'd-patch', workCentreKind: 'SEWING' }, DEPTS)?.id).toBe('d-patch')
     expect(departmentOfStep({ routingDepartmentId: null, operationDepartmentId: null, workCentreKind: 'CUTTING' }, DEPTS)?.id).toBe('d-cut')
     expect(departmentOfStep({ routingDepartmentId: null, operationDepartmentId: null, workCentreKind: 'SUBCONTRACT' }, DEPTS)).toBeNull()
+  })
+
+  it('a check is known by its kind, never by its number: a department the factory made itself stands for it', () => {
+    const kinded = (id: string, number: number, workCentreKind: string): DepartmentLook => ({ ...look(id, number), workCentreKind })
+    const bare = { routingDepartmentId: null, operationDepartmentId: null, workCentreKind: 'INSPECTION' as const }
+    const own = [kinded('d-stitch', 4, 'SEWING'), kinded('d-laser', 5, 'ASSEMBLY'), kinded('d-check', 10, 'INSPECTION')]
+    expect(departmentOfStep(bare, own)?.id).toBe('d-check')
+    expect(departmentOfStep(bare, own.slice(2))?.id).toBe('d-check')
+    // The usual one stays the usual one, and a step that names its department keeps it.
+    const both = [...own.slice(0, 1), kinded('d-check', 10, 'INSPECTION'), kinded('d-quality', 5, 'INSPECTION')]
+    expect(departmentOfStep(bare, both)?.id).toBe('d-quality')
+    expect(departmentOfStep({ ...bare, routingDepartmentId: 'd-check' }, both)?.id).toBe('d-check')
+  })
+
+  it('at a quality station with no department picked the quality step is here, whichever department checks it', () => {
+    const station = { departmentId: 'd-quality', picked: false, stationKind: 'INSPECTION' }
+    expect(hereDepartmentOf(station, { departmentId: 'd-check', workCentreKind: 'INSPECTION' })).toBe('d-check')
+    expect(hereDepartmentOf(station, { departmentId: 'd-stitch', workCentreKind: 'SEWING' })).toBe('d-quality')
+    expect(hereDepartmentOf(station, null)).toBe('d-quality')
+    // A department picked on the phone is the one it stands in; two rooms that share another kind stay two.
+    expect(hereDepartmentOf({ departmentId: 'd-quality', picked: true, stationKind: null }, { departmentId: 'd-check', workCentreKind: 'INSPECTION' })).toBe('d-quality')
+    expect(hereDepartmentOf({ departmentId: 'd-cut', picked: false, stationKind: 'CUTTING' }, { departmentId: 'd-pattern', workCentreKind: 'CUTTING' })).toBe('d-cut')
   })
 
   it('DONE before the place, HERE, NEXT, TODO, SKIPPED; Ready to ship: every scanned step DONE', () => {

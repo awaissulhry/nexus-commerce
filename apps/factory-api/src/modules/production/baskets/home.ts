@@ -2,7 +2,7 @@ import { ForbiddenError } from '@nexus/factory-domain/core/errors'
 import { holds } from '@nexus/factory-domain/core/permissions'
 import { businessDate, businessDayStart, toUtcIso } from '@nexus/factory-domain/core/time'
 import { floorGroupOf, minutesOpen } from '@nexus/factory-domain/production/baskets/signals'
-import { nextOfPlace, type DepartmentLook } from '@nexus/factory-domain/production/baskets/steps'
+import { hereDepartmentOf, nextOfPlace, type DepartmentLook } from '@nexus/factory-domain/production/baskets/steps'
 import { PRODUCTION_SCAN } from '@nexus/factory-domain/production/scans/permissions'
 import { SCAN_KINDS, standingScans, type ScanFact } from '@nexus/factory-domain/production/scans/rules'
 import { QUALITY_INSPECTIONS_VIEW } from '@nexus/factory-domain/quality/final/permissions'
@@ -123,20 +123,23 @@ export async function basketHome(caller: CommandCaller): Promise<HomeView> {
     const secondPerson = await needSecondPerson(db, context.tenantId, bundles.flatMap((row) => { const check = checks.get(row.id); return check && !check.release ? [{ bundleId: row.id, workOrderSizeId: row.workOrderSizeId, workOrderId: row.workOrderId, overridden: check.overrideReason !== null }] : [] }))
     const siteZone = await siteTimeZone(db, context.siteId)
     const released = checksReader ? await ownReleases(db, { workerId: context.actorId, userId: null }, businessDayStart(businessDate(now, siteZone), siteZone)) : []
-    return { checks, secondPerson, released, department, bundles, operations, stepDepartment, scansOf, moves, edits, first, late, openCalls, siteCalls, gives, stationId, scanSubject, held, workerTeam }
+    return { checks, secondPerson, released, department, standsAt: here, bundles, operations, stepDepartment, scansOf, moves, edits, first, late, openCalls, siteCalls, gives, stationId, scanSubject, held, workerTeam }
   })
 
   // Each open basket's place and next step on its own route.
-  const departmentId = read.department?.id ?? null
   const placed = read.bundles.flatMap((bundle) => {
     const operations = read.operations.get(bundle.workOrderId) ?? []
     const { route, place } = routeAndPlace(operations, standingScans(read.scansOf.get(bundle.id) ?? []), bundle.id, read.moves.get(bundle.id) ?? [], read.edits.get(bundle.id) ?? [])
     if (place.operationId === null) return []
     const nextId = nextOfPlace(route, place)
-    const at = read.stepDepartment.get(place.operationId)?.id ?? null
-    const next = nextId ? (read.stepDepartment.get(nextId)?.id ?? null) : null
+    // Is a step in the department this device stands in? (At a quality station every quality step is: baskets/steps hereDepartmentOf.)
+    const isHere = (operationId: string): boolean => {
+      const step = { departmentId: read.stepDepartment.get(operationId)?.id ?? null, workCentreKind: route.find((entry) => entry.id === operationId)?.workCentreKind ?? '' }
+      const hereId = hereDepartmentOf(read.standsAt, step)
+      return hereId !== null && step.departmentId === hereId
+    }
     const here = { bundleId: bundle.id, workOrderId: bundle.workOrderId, operationId: place.operationId }
-    return [{ bundle, operationId: place.operationId, given: read.gives.some((row) => rowGives(row, here)), opened: read.gives.some((row) => rowOpens(row, here)), list: departmentId === null ? null : at === departmentId ? ('here' as const) : next === departmentId ? ('comingNext' as const) : null }]
+    return [{ bundle, operationId: place.operationId, given: read.gives.some((row) => rowGives(row, here)), opened: read.gives.some((row) => rowOpens(row, here)), list: isHere(place.operationId) ? ('here' as const) : nextId && isHere(nextId) ? ('comingNext' as const) : null }]
   })
   // S5 N25 (G1): a basket given to the worker today is listed wherever it stands ("Given to you"), not only in this department.
   // One whose signed check waits for its release is listed for who checks, wherever it stands.

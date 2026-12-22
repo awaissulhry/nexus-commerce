@@ -7,7 +7,7 @@ import { basketPlace, effectiveMoves, standingForStart, type BasketPlace } from 
 import { basketRoute, ownRoute, type RouteMarks } from '@nexus/factory-domain/production/baskets/route'
 import { basketMaterialOf } from '@nexus/factory-domain/production/baskets/label'
 import { ACCESS_ASK_CODE, floorGroupOf } from '@nexus/factory-domain/production/baskets/signals'
-import { hereOf, nextOfPlace, stepStates, type DepartmentLook } from '@nexus/factory-domain/production/baskets/steps'
+import { hereDepartmentOf, hereOf, nextOfPlace, stepStates, type DepartmentLook } from '@nexus/factory-domain/production/baskets/steps'
 import { PRODUCTION_BUNDLES_VIEW } from '@nexus/factory-domain/production/bundles/permissions'
 // owr-a-ns5 (no-stops S5): who may sign "No photo possible" on a photo step (checklists/tick.ts's signer).
 import { PRODUCTION_SCAN_OVERRIDE } from '@nexus/factory-domain/production/guards/permissions'
@@ -227,7 +227,7 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
     const departments = await departmentLooks(db)
     const stepDepartment = await stepDepartments(db, workOrderId, operations, departments)
     const header = await db.workOrder.findUnique({ where: { id: workOrderId }, select: { styleId: true, dueDate: true, siteId: true, companyId: true } })
-    const here = floor ? await hereOfDevice(db, floor.deviceId, departments) : { departmentId: null, stationId: null, picked: false }
+    const here = floor ? await hereOfDevice(db, floor.deviceId, departments) : { departmentId: null, stationId: null, picked: false, stationKind: null }
     const calls = await readCalls(db, { bundleId }, 50)
     const late = (await readLate(db, [workOrderId])).find((row) => row.bundleId === bundleId || row.bundleId === null) ?? null
     const first = (await readFirstFlags(db, [bundleId])).has(bundleId)
@@ -323,9 +323,10 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
 
   const departmentOf = new Map([...facts.stepDepartment].map(([operationId, department]) => [operationId, department?.id ?? null]))
   const look = (operationId: string | null): DepartmentLook | null => (operationId ? (facts.stepDepartment.get(operationId) ?? null) : null)
-  const here = hereOf(facts.route, facts.place, departmentOf, facts.here.departmentId)
   const nextId = nextOfPlace(facts.route, facts.place)
   const byId = new Map(facts.route.map((operation) => [operation.id, operation]))
+  const placed = facts.place.operationId === null ? undefined : byId.get(facts.place.operationId)
+  const here = hereOf(facts.route, facts.place, departmentOf, hereDepartmentOf(facts.here, placed ? { departmentId: departmentOf.get(placed.id) ?? null, workCentreKind: placed.workCentreKind } : null))
   const reports = [...facts.flow.standing.values()].filter((scan) => scan.bundleId === bundleId)
   const anyReport = reports.length > 0
   const label = card.bundle

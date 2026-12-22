@@ -486,6 +486,35 @@ describe('at the bench: tick, tick, passed and released', () => {
     const theirs = await bench.send('POST', `/production/baskets/${basket.id}/release/undo`, { clientEventId: press(), releaseId: release!.id })
     expect([theirs.status, pathsOf(theirs.body.error)[0]]).toEqual([409, 'refusal/NOT_YOURS'])
   })
+
+  it('a quality step in a department the factory made itself (number 10): here at the bench, passed and released as any other', async () => {
+    const basket = BASKETS.floor[4]!
+    const own = newId()
+    await admin(
+      `INSERT INTO "Department" (id, "tenantId", number, name, "shortName", tone, icon, "workCentreKind", seq, "floorReady", "createdAt", "updatedAt")
+       SELECT $1, "tenantId", 10, 'Made-up last look', 'Last look', tone, icon, "workCentreKind", 95, true, now(), now() FROM "Department" WHERE "tenantId" = $2 AND number = 5`,
+      [own, A.tenant],
+    )
+    // The route step names its department; a released route is frozen, so the test writes it past the guard and puts it back.
+    const [step] = await admin<{ id: string; departmentId: string }>(
+      'SELECT r.id::text, r."departmentId"::text FROM "RoutingOperation" r JOIN "WorkOrderOperation" o ON r."revisionId" = o."styleRevisionId" AND r.seq = o."routingSeq" WHERE o.id = $1',
+      [opOf('floor', 30)],
+    )
+    const standsIn = (departmentId: string) =>
+      h.db.admin.query(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "RoutingOperation" SET "departmentId" = '${departmentId}' WHERE id = '${step!.id}'; COMMIT;`)
+    await standsIn(own)
+    try {
+      const read = await basketRead(bench, basket)
+      expect(read.here).toMatchObject({ departmentId: own, sameDepartment: true, onRoute: true })
+      expect(read.quality).toMatchObject({ atQuality: true })
+      expect(read.check).toMatchObject({ way: { way: 'TILES' }, rights: { mayPass: true } })
+      expect((await as(bench, 'GET', '/production/baskets/home')).here.map((row: Json) => row.bundleId)).toContain(basket.id)
+      await tickAll(basket)
+      expect(await pressBench(basket)).toMatchObject({ released: true, waits: [] })
+    } finally {
+      await standsIn(step!.departmentId)
+    }
+  })
 })
 
 // ---- a fault passed over -----------------------------------------------------------------------------------------------------------

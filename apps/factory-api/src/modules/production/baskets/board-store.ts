@@ -159,7 +159,7 @@ export async function departmentsOf(db: Reader, companyIds: readonly string[]): 
   const rows = await db.department.findMany({
     where: { OR: [{ companyId: null }, ...(companyIds.length > 0 ? [{ companyId: { in: [...new Set(companyIds)] } }] : [])] },
     orderBy: [{ seq: 'asc' }, { number: 'asc' }],
-    select: { id: true, number: true, name: true, shortName: true, tone: true, icon: true, nameI18n: true, seq: true, floorReady: true, status: true },
+    select: { id: true, number: true, name: true, shortName: true, tone: true, icon: true, nameI18n: true, workCentreKind: true, seq: true, floorReady: true, status: true },
   })
   return rows.map((row) => ({ ...row, nameI18n: asWords(row.nameI18n), status: row.status as string }))
 }

@@ -5,6 +5,7 @@ import { businessDate, parseInstant } from '@nexus/factory-domain/core/time'
 import type { CallRefusal } from '@nexus/factory-domain/production/calls/rules'
 import { PRODUCTION_SCAN } from '@nexus/factory-domain/production/scans/permissions'
 import { standingScans } from '@nexus/factory-domain/production/scans/rules'
+import { hereDepartmentOf } from '@nexus/factory-domain/production/baskets/steps'
 import { command, type CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
@@ -82,10 +83,12 @@ export async function helpTake(caller: CommandCaller, bundleId: string, body: He
     const { place } = routeAndPlace(operations, standingScans(await readBundleScans(db, bundle.id)), bundle.id, moves, edits)
     const stepDepartment = await stepDepartments(db, workOrder.id, operations, departments)
     const day = businessDate(now, await siteTimeZone(db, workOrder.siteId))
+    const step = operations.find((operation) => operation.id === place.operationId)
+    const departmentId = step ? (stepDepartment.get(step.id)?.id ?? null) : null
     return {
-      hereDepartmentId: here.departmentId,
+      hereDepartmentId: hereDepartmentOf(here, step ? { departmentId, workCentreKind: step.workCentreKind } : null),
       operationId: place.operationId,
-      departmentId: place.operationId ? (stepDepartment.get(place.operationId)?.id ?? null) : null,
+      departmentId,
       day,
       workerTeam: await teamOfWorker(db, context.actorId, new Date(`${day}T00:00:00.000Z`)),
       scanSubject: await scanSubjectFor(db, workOrder.siteId),
