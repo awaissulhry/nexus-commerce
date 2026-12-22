@@ -2,11 +2,13 @@ import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { DomainError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
+import type { OfferInput } from '@nexus/factory-domain/shipping-packages/answers'
 import { isPicture, type PackagePicture, type PictureHeader, type PictureLine } from '@nexus/factory-domain/shipping-packages/picture'
-import { stageOf, type PackageBox, type PackageLineFacts, type PackageSide, type PackageStage, type PackageState, type RefusalCode, type StepKind } from '@nexus/factory-domain/shipping-packages/rules'
+import { pieceKey, stageOf, type OfferAnswer, type PackageBox, type PackageLineFacts, type PieceShare, type PackageSide, type PackageStage, type PackageState, type RefusalCode, type StepKind } from '@nexus/factory-domain/shipping-packages/rules'
 import { PACKAGE_REFUSALS, packageRefusalPath, type PackageRefusal } from '@nexus/factory-domain/shipping-packages/words'
 import type { ShipmentStatus } from '@nexus/factory-domain/shipping/shipments'
 import type { CommandTools, CommandTx } from '../../../core/command'
+import { shipToOfDelivery } from '../deliver-to'
 
 /**
  * The reads of packages (factory-db packages.prisma) and the one write of their history. Every read names its columns; a reader takes a
@@ -42,6 +44,7 @@ const LINE_SELECT = {
   waitUntil: true,
   readyOn: true,
   answeredBy: true,
+  offers: { where: { closedAt: null }, orderBy: { seq: 'asc' }, select: { id: true, answer: true, insteadSalesOrderLineId: true, insteadSize: true, insteadQuantity: true, waitUntil: true } },
 } as const satisfies Prisma.PackageLineSelect
 
 const PACKAGE_SELECT = {
@@ -93,6 +96,9 @@ export async function readPackages(db: Reader, where: Prisma.PackageWhereInput, 
   return db.package.findMany({ where, select: PACKAGE_SELECT, orderBy, take })
 }
 
+const insteadOf = (row: { readonly insteadSalesOrderLineId: string | null; readonly insteadSize: string | null; readonly insteadQuantity: number | null }): PieceShare | null =>
+  row.insteadSalesOrderLineId !== null && row.insteadSize !== null && row.insteadQuantity !== null ? { salesOrderLineId: row.insteadSalesOrderLineId, size: row.insteadSize, quantity: row.insteadQuantity } : null
+
 export const lineFacts = (line: LineRow): PackageLineFacts & { readonly readyOn: BusinessDate | null } => ({
   id: line.id,
   place: line.place,
@@ -101,10 +107,25 @@ export const lineFacts = (line: LineRow): PackageLineFacts & { readonly readyOn:
   quantity: line.quantity,
   answer: line.answer,
   keeps: line.keeps,
-  instead: line.insteadSalesOrderLineId !== null && line.insteadSize !== null && line.insteadQuantity !== null ? { salesOrderLineId: line.insteadSalesOrderLineId, size: line.insteadSize, quantity: line.insteadQuantity } : null,
+  instead: insteadOf(line),
   waitUntil: dayOf(line.waitUntil),
+  // The database holds that an offer is one of the three ways.
+  offers: line.offers.map((offer) => ({ id: offer.id, answer: offer.answer as OfferAnswer, instead: insteadOf(offer), waitUntil: dayOf(offer.waitUntil) })),
   readyOn: dayOf(line.readyOn),
 })
+
+/** The ship-to a package gives its shipments (a customer who collects may give none: the first order's then). */
+export const shipToOfPackage = (pack: Pick<PackageRow, 'toName' | 'toLines' | 'toPostcode' | 'toCity' | 'toCountry' | 'toPhone'>): Record<string, string> | null =>
+  pack.toCity.trim() === '' ? null : shipToOfDelivery({ name: pack.toName, lines: pack.toLines, postcode: pack.toPostcode, city: pack.toCity, country: pack.toCountry, phone: pack.toPhone })
+
+/**
+ * Where the confirmed package that asks for this shipment in our warehouse wants it; null: none asks, or the customer collects. It wins
+ * over the order's address when the shipment is sent on, also on its delivery note.
+ */
+export async function askedAddressOf(db: Reader, shipmentId: string): Promise<Record<string, string> | null> {
+  const line = await db.packageLine.findFirst({ where: { warehouseShipmentId: shipmentId, takenOutAt: null, answer: 'KEEP', package: { state: 'CONFIRMED' } }, select: { package: { select: { toName: true, toLines: true, toPostcode: true, toCity: true, toCountry: true, toPhone: true } } } })
+  return line ? shipToOfPackage(line.package) : null
+}
 
 // ---- its shipments ------------------------------------------------------------------------------------------------------------
 
@@ -115,6 +136,8 @@ export interface BoxRow extends PackageBox {
   readonly siteId: string
   readonly salesOrderId: string
   readonly status: ShipmentStatus
+  /** Who has it open to pack it: a user or a worker. */
+  readonly packer: { readonly userId: string | null; readonly workerId: string | null; readonly since: Date } | null
   readonly lines: readonly { readonly id: string; readonly parcelId: string | null; readonly workOrderSizeId: string; readonly salesOrderLineId: string; readonly size: string; readonly quantity: number }[]
 }
 
@@ -125,6 +148,9 @@ const BOX_SELECT = {
   salesOrderId: true,
   status: true,
   packageId: true,
+  packerUserId: true,
+  packerWorkerId: true,
+  packerSince: true,
   lines: { select: { id: true, parcelId: true, workOrderSizeId: true, salesOrderLineId: true, size: true, quantity: true }, orderBy: { id: 'asc' } },
   parcels: { where: { trackingNumber: { not: null }, labelledAt: { not: null } }, select: { id: true }, take: 1 },
   warehouseLeg: { select: { forwardedAt: true } },
@@ -155,6 +181,7 @@ export async function boxesOfPackages(db: Reader, packages: readonly PackageRow[
       siteId: row.siteId,
       salesOrderId: row.salesOrderId,
       status: row.status,
+      packer: row.packerSince === null ? null : { userId: row.packerUserId, workerId: row.packerWorkerId, since: row.packerSince },
       place: fromWarehouse ? 'OUR_WAREHOUSE' : 'FACTORY',
       boxed: row.lines.reduce((sum, line) => sum + (line.parcelId === null ? 0 : line.quantity), 0),
       labelled: row.parcels.length > 0,
@@ -166,7 +193,43 @@ export async function boxesOfPackages(db: Reader, packages: readonly PackageRow[
   return out
 }
 
+/** How many of each piece lie in a box already. */
+export function inBoxes(boxes: readonly BoxRow[]): Map<string, number> {
+  const out = new Map<string, number>()
+  for (const box of boxes) for (const line of box.lines) if (line.parcelId !== null) out.set(pieceKey(line), (out.get(pieceKey(line)) ?? 0) + line.quantity)
+  return out
+}
+
 export const stageOfPackage = (pack: Pick<PackageRow, 'state'>, boxes: readonly PackageBox[]): PackageStage => stageOf(pack.state, boxes)
+
+// ---- what is offered beside the first way ----------------------------------------------------------------------------------------
+
+/** Closes every open offer of the package, or of some of its lines: it is answered, or the factory answers anew. */
+export async function closeOffers(tools: Pick<CommandTools, 'tx' | 'now'>, packageId: string, lineIds?: readonly string[]): Promise<void> {
+  await tools.tx.packageLineOffer.updateMany({ where: { packageId, closedAt: null, ...(lineIds ? { lineId: { in: [...lineIds] } } : {}) }, data: { closedAt: tools.now } })
+}
+
+/** The offers of one line, instead of those that stood. */
+export async function writeOffers(tools: Pick<CommandTools, 'tx' | 'now'>, pack: Pick<PackageRow, 'id' | 'partyId'>, lineId: string, offers: readonly OfferInput[]): Promise<void> {
+  await closeOffers(tools, pack.id, [lineId])
+  for (const [index, offer] of offers.entries()) {
+    await tools.tx.packageLineOffer.create({
+      data: {
+        id: newId(),
+        partyId: pack.partyId,
+        packageId: pack.id,
+        lineId,
+        seq: index + 1,
+        answer: offer.answer,
+        insteadSalesOrderLineId: offer.instead?.salesOrderLineId ?? null,
+        insteadSize: offer.instead?.size ?? null,
+        insteadQuantity: offer.instead?.quantity ?? null,
+        waitUntil: dateOf(offer.waitUntil),
+      },
+      select: { id: true },
+    })
+  }
+}
 
 // ---- what happened ---------------------------------------------------------------------------------------------------------------
 

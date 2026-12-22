@@ -6,7 +6,7 @@ import { can, type Grant } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { SHOWN_SHIPMENT_STATUSES } from '@nexus/factory-domain/sales/portal-orders/shipments'
-import type { CustomerChoice } from '@nexus/factory-domain/shipping-packages/answers'
+import type { CustomerPick } from '@nexus/factory-domain/shipping-packages/answers'
 import { PORTAL_PACKAGES_SEND } from '@nexus/factory-domain/shipping-packages/permissions'
 import { boxStage, customerMay, isPacked, isRunning, pieceKey, type PackageCourier, type PieceShare } from '@nexus/factory-domain/shipping-packages/rules'
 import { PACKAGE_REFUSALS } from '@nexus/factory-domain/shipping-packages/words'
@@ -297,9 +297,9 @@ export const portalChange = (app: FastifyInstance, request: FastifyRequest, pack
 export const portalTakeBack = (app: FastifyInstance, request: FastifyRequest, packageId: string, body: { readonly version?: number | undefined }, idempotencyKey?: string) =>
   act(app, request, packageId, 'packages.takeBack', { ...body }, body.version, idempotencyKey, (tools, open) => takeBackAsk(tools, packageId, personOf(open), open.locale))
 
-/** POST …/answer: yes, wait, or without them. */
-export const portalAnswer = (app: FastifyInstance, request: FastifyRequest, packageId: string, body: { readonly version?: number | undefined; readonly choice: CustomerChoice }, idempotencyKey?: string) =>
-  act(app, request, packageId, 'packages.answerChange', { ...body }, body.version, idempotencyKey, (tools, open) => answerChange(tools, packageId, body.choice, personOf(open), open.locale))
+/** POST …/answer: yes, with one of the offered ways for each missing piece (none said: the factory's first one). */
+export const portalAnswer = (app: FastifyInstance, request: FastifyRequest, packageId: string, body: { readonly version?: number | undefined; readonly picks: readonly CustomerPick[] }, idempotencyKey?: string) =>
+  act(app, request, packageId, 'packages.answerChange', { ...body }, body.version, idempotencyKey, (tools, open) => answerChange(tools, packageId, body.picks, personOf(open), open.locale))
 
 /** POST …/undo: the customer's own last act, while nothing happened after it. */
 export const portalUndo = (app: FastifyInstance, request: FastifyRequest, packageId: string, body: { readonly stepId: string }, idempotencyKey?: string) =>

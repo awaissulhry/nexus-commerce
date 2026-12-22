@@ -1,9 +1,9 @@
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { asMoney } from '@nexus/factory-domain/money/marked'
-import { choicesOf, addressLine } from '@nexus/factory-domain/shipping-packages/answers'
+import { addressLine, afterPicks, waysOf } from '@nexus/factory-domain/shipping-packages/answers'
 import { differenceOf, type PictureHeader } from '@nexus/factory-domain/shipping-packages/picture'
-import { daysAfter, isSamePiece, SOON_DAYS, type Proposal } from '@nexus/factory-domain/shipping-packages/proposals'
-import { boxStage, customerMay, isPacked, leavingDay, officeMay, pieceKey, sendsNow, STAGE_PLACE, waitsFor, type PackageLineFacts, type PieceRef, type PieceShare, type RefusalCode } from '@nexus/factory-domain/shipping-packages/rules'
+import { daysAfter, isSameKind, isSamePiece, SOON_DAYS, type Proposal } from '@nexus/factory-domain/shipping-packages/proposals'
+import { benchPieces, boxStage, customerMay, isPacked, keptOf, leavingDay, officeMay, pieceKey, sendsNow, STAGE_PLACE, waitsFor, type PackageLineFacts, type PieceRef, type PieceShare, type RefusalCode } from '@nexus/factory-domain/shipping-packages/rules'
 import type { PackageRule } from '@nexus/factory-domain/shipping-packages/transport'
 import { REFUSAL_WORDS, type PackageWarning } from '@nexus/factory-domain/shipping-packages/words'
 import { trackingPageOf } from '@nexus/factory-domain/shipping/labels/tracking'
@@ -13,10 +13,11 @@ import { customerNumberOfParcel, customerUrlOfParcel } from '../../sales/portal-
 import type { LinePicture } from '../../sales/portal-orders/line-pictures'
 import { boxesOf, officeBoxesOf, type BoxesView, type BoxReader, type BoxShipment, type OfficeBoxesView } from '../box-receipt/store'
 import type { FloorPackageView, OfficePackageView, PortalPackageView } from './contract'
+import { packersOf, type PackerView } from './packer'
 import { customerPieces, pieceNames, type CustomerPieces, type PieceOf } from './pieces'
 import { freeFor, orderAfter, outlookOf, type LineOutlook } from './propose'
 import { ruleOf } from './rule'
-import { agreedOf, boxesOfPackages, dayOf, lineFacts, standing, stageOfPackage, stepsOf, type BoxRow, type PackageRow, type Reader, type StepRow } from './store'
+import { agreedOf, boxesOfPackages, dayOf, inBoxes, lineFacts, standing, stageOfPackage, stepsOf, type BoxRow, type PackageRow, type Reader, type StepRow } from './store'
 
 /**
  * The three faces of a package. Each is made from the same facts, read once for a list: the package, its shipments, its steps, the
@@ -61,6 +62,7 @@ export const lineIdsOf = (facts: Iterable<PackageFacts>): string[] => [
   ...new Set(
     [...facts].flatMap((fact) => [
       ...fact.pack.lines.flatMap((line) => [line.salesOrderLineId, ...(line.insteadSalesOrderLineId ? [line.insteadSalesOrderLineId] : [])]),
+      ...fact.pack.lines.flatMap((line) => line.offers.flatMap((offer) => (offer.insteadSalesOrderLineId ? [offer.insteadSalesOrderLineId] : []))),
       ...fact.outlooks.flatMap((outlook) => outlook.proposals.flatMap((proposal) => (proposal.instead ? [proposal.instead.salesOrderLineId] : []))),
       ...fact.steps.flatMap((step) => (step.picture ? step.picture.lines.flatMap((line) => [line.salesOrderLineId, ...(line.instead ? [line.instead.salesOrderLineId] : [])]) : [])),
     ]),
@@ -199,13 +201,13 @@ export function portalView(fact: PackageFacts, own: PortalFacts): PortalPackageV
         waits: waitsFor(line),
         waitUntil: line.waitUntil,
         instead: line.instead ? portalShareView(own, line.instead) : null,
+        ways: pack.state === 'CHANGED' ? waysView(own, pack, lines, line) : [],
       }
     }),
     change:
       pack.state === 'CHANGED'
         ? {
             things: lines.filter((line) => line.answer !== null && line.answer !== 'KEEP' && line.answer !== 'SAME_PIECE').length + changed.length,
-            choices: choicesOf(lines),
             before: {
               courier: was ? { kind: was.courier, name: was.courierName } : null,
               wantedOn: was?.wantedOn ?? null,
@@ -240,6 +242,16 @@ export function portalView(fact: PackageFacts, own: PortalFacts): PortalPackageV
   }
 }
 
+/** The ways offered for a line, each with what becomes of the whole package when it is picked and the other lines stay as offered. */
+function waysView(own: PortalFacts, pack: PackageRow, lines: readonly PackageLineFacts[], line: PackageLineFacts): PortalPackageView['lines'][number]['ways'] {
+  const lacking = line.quantity - (line.keeps ?? 0)
+  return waysOf(line).map((way) => {
+    const after = afterPicks(lines, [{ lineId: line.id, offerId: way.id }]) ?? lines
+    const day = line.answer === 'WAIT_UNTIL' && way.answer !== 'WAIT_UNTIL' ? null : dayOf(pack.leavesOn)
+    return { id: way.id, answer: way.answer, instead: way.instead ? portalShareView(own, way.instead) : null, waitUntil: way.waitUntil, pieces: way.instead?.quantity ?? lacking, goesNow: after.reduce((sum, entry) => sum + goesOf(entry), 0), leavesOn: leavingDay({ lines: after, leavesOn: day, wantedOn: dayOf(pack.wantedOn) }) }
+  })
+}
+
 function refusalView(pack: PackageRow) {
   if (pack.state !== 'REFUSED' || pack.refusalCode === null) return null
   return { code: pack.refusalCode as RefusalCode, words: pack.refusalWords }
@@ -259,11 +271,12 @@ export interface OfficeFacts {
   readonly countries: ReadonlyMap<string, string | null>
   readonly sites: ReadonlyMap<string, readonly string[]>
   readonly boxes: ReadonlyMap<string, OfficeBoxesView>
+  readonly packers: ReadonlyMap<BoxRow, PackerView>
   readonly mayAnswer: (pack: PackageRow) => boolean
   readonly today: BusinessDate
 }
 
-export async function officeFacts(db: Reader, facts: ReadonlyMap<string, PackageFacts>, mayAnswer: (pack: PackageRow) => boolean, mayReceive: Extract<BoxReader, { door: 'office' }>['mayReceive'], now: Date, extraLines: readonly string[] = []): Promise<OfficeFacts> {
+export async function officeFacts(db: Reader, facts: ReadonlyMap<string, PackageFacts>, mayAnswer: (pack: PackageRow) => boolean, mayReceive: Extract<BoxReader, { door: 'office' }>['mayReceive'], me: string, now: Date, extraLines: readonly string[] = []): Promise<OfficeFacts> {
   const packs = [...facts.values()].map((fact) => fact.pack)
   const partyIds = [...new Set(packs.map((pack) => pack.partyId))]
   const names = new Map<string, Omit<PieceOf, 'size'>>()
@@ -300,6 +313,7 @@ export async function officeFacts(db: Reader, facts: ReadonlyMap<string, Package
     countries,
     sites,
     boxes,
+    packers: await packersOf(db, [...facts.values()].flatMap((fact) => fact.boxes), { userId: me, workerId: null }, now),
     mayAnswer,
     today: businessDate(now),
   }
@@ -378,13 +392,13 @@ export function officeView(fact: PackageFacts, own: OfficeFacts): OfficePackageV
         ready: seen ? seen.ready : line.quantity,
         readyOn: seen && seen.missing > 0 ? seen.readyOn : null,
         where: seen?.where ? { en: seen.where.nameI18n.en ?? seen.where.name, it: seen.where.nameI18n.it ?? seen.where.name } : null,
-        answered: line.answer === null ? null : answerView(line),
+        answered: line.answer === null ? null : { ...answerView(line), offers: line.offers.map((offer) => ({ answer: offer.answer, instead: offer.instead ? officeShareView(own.names, offer.instead) : null, waitUntil: offer.waitUntil })) },
         proposals: (seen?.proposals ?? []).map((entry) => proposalView(own.names, pieces, entry)),
       }
     }),
     warnings: open ? warningsOf(fact, own, lines) : [],
     main: pack.state !== 'ASKED' ? null : mainAct(outlooks),
-    shipments: boxes.map((box) => ({ shipmentId: box.shipmentId, number: box.number, status: box.status, place: box.place, stage: boxStage(box), pieces: total(box.lines), boxes: own.boxes.get(box.shipmentId) ?? null })),
+    shipments: boxes.map((box) => ({ shipmentId: box.shipmentId, number: box.number, status: box.status, place: box.place, stage: boxStage(box), pieces: total(box.lines), packer: box.status === 'DRAFT' ? (own.packers.get(box) ?? null) : null, boxes: own.boxes.get(box.shipmentId) ?? null })),
     proposal: proposal?.picture
       ? { stepId: proposal.id, ...(({ name, hidden }) => ({ by: name, byHidden: hidden }))(byOf(proposal)), words: proposal.words, at: toUtcIso(proposal.at), lines: proposal.picture.lines.filter((line) => line.answeredBy === 'FLOOR' && line.answer !== null && changedByBench(line, lines)).map((line) => ({ lineId: line.id, ...answerView(line) })) }
       : null,
@@ -476,16 +490,32 @@ export const othersView = (fact: PackageFacts, own: OfficeFacts) =>
 // ---- the floor ------------------------------------------------------------------------------------------------------------------------------------
 
 /** The packing bench: a customer code, the pieces, the courier's name. Never a name, an address, an order or a price. */
-export function floorView(fact: PackageFacts, names: Names, customer: string, siteId: string): FloorPackageView {
+export function floorView(fact: PackageFacts, names: Names, customer: string, siteId: string, packers: ReadonlyMap<BoxRow, PackerView>): FloorPackageView {
   const { pack, boxes, outlooks, steps } = fact
   const lines = pack.lines.filter((line) => line.place === 'FACTORY').map(lineFacts)
   const outlook = new Map(outlooks.map((entry) => [entry.line.id, entry]))
-  const free = freeFor(pack, fact.pieces)
+  const free = freeFor(pack, fact.pieces).filter((piece) => !piece.madeToMeasure)
+  const boxed = inBoxes(boxes)
   const pieceView = (piece: PieceRef) => {
     const name = names.get(piece.salesOrderLineId)
     return { salesOrderLineId: piece.salesOrderLineId, sizeKey: piece.size, styleId: name?.styleId ?? '', colourwayId: name?.colourwayId ?? '', name: name?.styleName ?? '', colour: name?.colourName ?? '', size: shownSize(name, piece.size) }
   }
+  // While an answer is open nothing else is asked.
+  const asked = pack.state === 'CHANGED' ? ('CUSTOMER' as const) : pack.proposalId !== null ? ('OFFICE' as const) : null
+  const otherOf = (line: PackageLineFacts): FloorPackageView['lines'][number]['other'] => {
+    // What waits was agreed: the row says until when, and nobody asks again.
+    const quantity = asked !== null || line.answer === 'WAIT_UNTIL' ? 0 : benchPieces(line, boxed)
+    if (quantity === 0) return null
+    const wanted = fact.pieces.byKey.get(pieceKey(line))
+    const canLeaveOut = lines.some((other) => (other.id === line.id ? keptOf(line) > quantity : goesOf(other) + waitsFor(other) > 0))
+    const enough = wanted && !wanted.madeToMeasure ? free.filter((piece) => piece.ready >= quantity && pieceKey(piece) !== pieceKey(line) && isSameKind(wanted, piece)) : []
+    const same = enough.find((piece) => isSamePiece(wanted!, piece))
+    const pieces = enough.filter((piece) => !isSamePiece(wanted!, piece) && piece.size === line.size).slice(0, 6)
+    return same || pieces.length > 0 || canLeaveOut ? { quantity, same: same ? pieceView(same) : null, pieces: pieces.map(pieceView), canLeaveOut } : null
+  }
   const last = steps.at(-1) ?? null
+  // What lies in boxes is shared out over the lines, the first line first.
+  const left = new Map(boxed)
   return {
     id: pack.id,
     version: pack.version,
@@ -495,27 +525,25 @@ export function floorView(fact: PackageFacts, names: Names, customer: string, si
     collects: pack.courier === 'COLLECTS',
     leavesOn: leavingDay({ lines, leavesOn: dayOf(pack.leavesOn), wantedOn: dayOf(pack.wantedOn) }),
     pieces: lines.reduce((sum, line) => sum + goesOf(line) + waitsFor(line), 0),
-    shipments: boxes.filter((box) => box.siteId === siteId && box.place === 'FACTORY').map((box) => ({ shipmentId: box.shipmentId, stage: boxStage(box), pieces: total(box.lines), boxed: box.boxed })),
+    shipments: boxes.filter((box) => box.siteId === siteId && box.place === 'FACTORY').map((box) => ({ shipmentId: box.shipmentId, stage: boxStage(box), pieces: total(box.lines), boxed: box.boxed, packer: box.status === 'DRAFT' ? (packers.get(box) ?? null) : null })),
     lines: lines.map((line) => {
-      const seen = outlook.get(line.id)
-      const asked = fact.pieces.byKey.get(pieceKey(line))
       const waits = waitsFor(line)
-      const enough = waits > 0 && asked && !asked.madeToMeasure ? free.filter((piece) => piece.ready >= waits && !piece.madeToMeasure && pieceKey(piece) !== pieceKey(line)) : []
-      const same = asked ? enough.find((piece) => isSamePiece(asked, piece)) : undefined
+      const seen = outlook.get(line.id)
       return {
         id: line.id,
-        piece: pieceView(line.answer === 'REPLACED' && line.instead ? line.instead : line),
-        goes: goesOf(line),
+        piece: pieceView(line),
+        sends: sendsNow(line).map((share) => {
+          const inBox = Math.min(left.get(pieceKey(share)) ?? 0, share.quantity)
+          left.set(pieceKey(share), (left.get(pieceKey(share)) ?? 0) - inBox)
+          return { piece: pieceView(share), quantity: share.quantity, boxed: inBox }
+        }),
         waits,
         readyOn: waits > 0 ? (line.waitUntil ?? seen?.readyOn ?? null) : null,
         where: waits > 0 && seen?.where ? { en: seen.where.nameI18n.en ?? seen.where.name, it: seen.where.nameI18n.it ?? seen.where.name } : null,
-        same: same ? { piece: pieceView(same), quantity: waits } : null,
-        others: enough.filter((piece) => asked && !isSamePiece(asked, piece) && piece.productType === asked.productType).slice(0, 6).map((piece) => ({ piece: pieceView(piece), quantity: waits })),
-        canWait: waits > 0 && (seen?.readyOn ?? null) !== null,
-        canLeaveOut: waits > 0 && lines.some((other) => other.id !== line.id || (line.keeps ?? 0) > 0),
+        other: otherOf(line),
       }
     }),
-    asked: pack.state === 'CHANGED' ? 'CUSTOMER' : pack.proposalId !== null ? 'OFFICE' : null,
+    asked,
     lastStep: last ? { id: last.id, kind: last.kind, at: toUtcIso(last.at), floor: last.side === 'FLOOR' } : null,
   }
 }

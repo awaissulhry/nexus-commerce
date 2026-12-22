@@ -7,6 +7,7 @@ import {
   floorProposeContract,
   floorSwapContract,
   floorUndoContract,
+  leaveBoxContract,
   officeActContract,
   officeAskContract,
   officeChangeContract,
@@ -18,6 +19,7 @@ import {
   officeTakeBackContract,
   officeUndoContract,
   officeYesContract,
+  openBoxContract,
   portalActContract,
   portalAnswerContract,
   portalAskContract,
@@ -32,10 +34,12 @@ import {
   portalUndoContract,
   rulesContract,
   saveRuleContract,
+  whoPacksContract,
 } from './contract'
 import { floorPackages, pieceInHand, propose, swap, undo as undoAtBench } from './floor'
 import { manifest } from './manifest'
 import { getPackage, listPackages, makeForCustomer, officePieces, reopen, sayNo, sayYes, sendChange, settleStop, takeBack, undo } from './office'
+import { leaveBox, openBox, whoPacks } from './packer'
 import { portalAnswer, portalAsk, portalChange, portalLabel, portalLabelDone, portalPackage, portalPackages, portalPieces, portalPrice, portalStop, portalTakeBack, portalUndo } from './portal'
 import { getPackageRules, savePackageRule } from './rule'
 
@@ -55,6 +59,11 @@ export default defineRoutes('shipping.packages', manifest, async (app) => {
   app.post('/shipping/packages/:packageId/stop', { schema: officeStopContract }, async (request) => settleStop(request, request.params.packageId, request.body, idempotencyKeyFrom(request)))
   app.get('/shipping/package-rules', { schema: rulesContract }, async (request) => getPackageRules(request, request.query))
   app.put('/shipping/package-rules', { schema: saveRuleContract }, async (request) => savePackageRule(request, request.body, idempotencyKeyFrom(request)))
+
+  // ---- who packs a box
+  app.get('/shipping/packer/:shipmentId', { schema: whoPacksContract }, async (request) => whoPacks(request, request.params.shipmentId))
+  app.post('/shipping/packer/:shipmentId/open', { schema: openBoxContract }, async (request) => openBox(request, request.params.shipmentId, request.body.takeOver, idempotencyKeyFrom(request)))
+  app.post('/shipping/packer/:shipmentId/leave', { schema: leaveBoxContract }, async (request) => leaveBox(request, request.params.shipmentId, idempotencyKeyFrom(request)))
 
   // ---- the customer
   app.get('/portal/packages', { schema: portalPackagesContract }, async (request) => portalPackages(app, request, request.query.tab))

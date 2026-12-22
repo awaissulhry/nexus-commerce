@@ -7,12 +7,11 @@ import { markMoney } from '@nexus/factory-domain/money/marked'
 import type { CommandTools, CommandTx } from '../../../core/command'
 import { draftLabelsDue } from '../cartons/store'
 import { cellCounts, lockCells, tenantOf } from '../cells'
-import { shipToOfDelivery } from '../deliver-to'
 import { joinOrderOf, joinOrdersOf, ordersChanged, ordersOfShipment, type JoinOrderRow } from '../shipments/orders-of'
 import { addGarments, cancelInCommand, cellsFor, draftInCommand, packingChanged } from '../shipments/shipments'
 import { readShipment, shipmentFacts } from '../store'
 import { customerPieces } from './pieces'
-import { boxesOfPackages, lineFacts, readPackage, refused, type BoxRow, type Locale, type PackageRow } from './store'
+import { boxesOfPackages, lineFacts, readPackage, refused, shipToOfPackage, type BoxRow, type Locale, type PackageRow } from './store'
 
 /**
  * A package's shipments follow the package: ONE function, run inside every command that changes it, makes them agree. A confirmed package
@@ -49,10 +48,6 @@ export interface Settled {
 }
 
 const lockRow = (tx: CommandTx, shipmentId: string) => tx.shipment.update({ where: { id: shipmentId }, data: { version: { increment: 1 } }, select: { id: true } })
-
-/** The ship-to a package gives its shipments (a customer who collects may give none: the first order's then). */
-export const shipToOfPackage = (pack: Pick<PackageRow, 'toName' | 'toLines' | 'toPostcode' | 'toCity' | 'toCountry' | 'toPhone'>): Record<string, string> | null =>
-  pack.toCity.trim() === '' ? null : shipToOfDelivery({ name: pack.toName, lines: pack.toLines, postcode: pack.toPostcode, city: pack.toCity, country: pack.toCountry, phone: pack.toPhone })
 
 /** What a package says of who carries it; null: the factory picks and has not said: the site's own default. */
 function carriageOf(pack: PackageRow): { transportBy: 'SENDER' | 'RECIPIENT' | 'CARRIER'; carrierCode: string | null; carrierName: string | null } | null {

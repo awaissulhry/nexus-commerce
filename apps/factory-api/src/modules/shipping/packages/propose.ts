@@ -1,6 +1,6 @@
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { otherPieces, proposalsFor, type MissingPiece, type OwnPiece, type Proposal } from '@nexus/factory-domain/shipping-packages/proposals'
-import type { LineAnswerInput } from '@nexus/factory-domain/shipping-packages/answers'
+import { sameWay, type LineAnswerInput, type OfferInput } from '@nexus/factory-domain/shipping-packages/answers'
 import { pieceKey, type PackageLineFacts } from '@nexus/factory-domain/shipping-packages/rules'
 import type { PackageRule } from '@nexus/factory-domain/shipping-packages/transport'
 import { stepNowOf } from '../../production/baskets/step-now'
@@ -75,7 +75,7 @@ export async function outlookOf(db: Reader, pack: PackageRow, pieces: CustomerPi
     const missing = line.quantity - ready
     const place = places.get(pieceKey(line))
     if (missing === 0 || row === null) return { line, ready, missing, readyOn: row?.readyOn ?? null, where: place?.where ?? null, nearlyDone: false, proposals: [], others: [] }
-    const facts: MissingPiece = { salesOrderLineId: line.salesOrderLineId, size: line.size, quantity: line.quantity, ready, styleId: row.styleId, colourwayId: row.colourwayId, productType: row.productType, madeToMeasure: row.madeToMeasure, readyOn: row.readyOn, nearlyDone: place?.nearlyDone ?? false }
+    const facts: MissingPiece = { salesOrderLineId: line.salesOrderLineId, size: line.size, quantity: line.quantity, ready, styleId: row.styleId, colourwayId: row.colourwayId, kind: row.kind, madeToMeasure: row.madeToMeasure, readyOn: row.readyOn, nearlyDone: place?.nearlyDone ?? false }
     return {
       line,
       ready,
@@ -92,13 +92,17 @@ export async function outlookOf(db: Reader, pack: PackageRow, pieces: CustomerPi
 /** The free pieces, with those this package holds as "instead" now counted free for it (it may offer them again). */
 export function freeFor(pack: PackageRow, pieces: CustomerPieces): OwnPiece[] {
   const held = new Map<string, number>()
-  for (const line of pack.lines) {
-    if (line.insteadSalesOrderLineId === null || line.insteadSize === null || line.insteadQuantity === null) continue
-    const key = pieceKey({ salesOrderLineId: line.insteadSalesOrderLineId, size: line.insteadSize })
-    held.set(key, (held.get(key) ?? 0) + line.insteadQuantity)
+  for (const line of pack.lines.map(lineFacts)) {
+    for (const piece of [line.instead, ...line.offers.map((offer) => offer.instead)]) if (piece) held.set(pieceKey(piece), (held.get(pieceKey(piece)) ?? 0) + piece.quantity)
   }
   return freePieces(pieces).map((piece) => ({ ...piece, ready: piece.ready + (held.get(pieceKey(piece)) ?? 0) }))
 }
+
+/** The other ways that go to the customer with `answer`, when nobody took one off: all the app proposes that it does not know yet. */
+export const otherWays = (outlook: Pick<LineOutlook, 'proposals'>, answer: Pick<LineAnswerInput, 'answer' | 'instead'>): OfferInput[] =>
+  outlook.proposals
+    .flatMap((proposal) => (proposal.answer === 'SAME_PIECE' ? [] : [{ answer: proposal.answer, instead: proposal.instead, waitUntil: proposal.waitUntil }]))
+    .filter((way) => !sameWay(way, answer as OfferInput))
 
 export const answerOf = (lineId: string, proposal: Proposal): LineAnswerInput => ({ lineId, answer: proposal.answer, keeps: proposal.keeps, instead: proposal.instead, waitUntil: proposal.waitUntil })
 export const keepAll = (line: Pick<PackageLineFacts, 'id' | 'quantity'>): LineAnswerInput => ({ lineId: line.id, answer: 'KEEP', keeps: line.quantity, instead: null, waitUntil: null })

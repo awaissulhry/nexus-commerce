@@ -1,4 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
+import { askedAddressOf } from '../packages/store'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { isDocumentLanguage, type CompanyLegal, type DocumentLanguage, type DocumentReference } from '@nexus/factory-domain/documents/model'
@@ -110,7 +111,8 @@ export async function readDdtFacts(db: CommandTx, shipment: ShipmentHeader, comp
   // owb- (S3 ss1 step 1.3): through our warehouse first — whether it arrived and was sent on, and the customer's delivery address
   // (the first order's ship-to) where the sale DDT of Send on takes the goods.
   const leg = await db.shipmentWarehouseLeg.findFirst({ where: { shipmentId: shipment.id }, select: { arrivedAt: true, forwardedAt: true } })
-  const customerShipTo = leg ? ((await db.salesOrder.findUnique({ where: { id: shipment.salesOrderId }, select: { shipTo: true } }))?.shipTo ?? null) : null
+  // A package the customer asked for says where these goods go: that address, not the order's.
+  const customerShipTo = leg ? ((await askedAddressOf(db, shipment.id)) ?? (await db.salesOrder.findUnique({ where: { id: shipment.salesOrderId }, select: { shipTo: true } }))?.shipTo ?? null) : null
   return {
     requirementRemarks,
     warehouseLeg: leg ? { arrived: leg.arrivedAt !== null, forwardedAt: leg.forwardedAt, customerShipTo } : null,

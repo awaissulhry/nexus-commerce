@@ -1,10 +1,10 @@
 import { ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
-import { addressLine, addressProblems, afterChoice, asksCustomer, changesOf, choicesOf, lineAnswerProblems, type AddressInput, type CustomerChoice, type HeaderNow, type LineAnswerInput } from '@nexus/factory-domain/shipping-packages/answers'
-import { isSamePiece } from '@nexus/factory-domain/shipping-packages/proposals'
+import { addressLine, addressProblems, afterPicks, asksCustomer, changesOf, lineAnswerProblems, somethingGoes, type AddressInput, type CustomerPick, type HeaderNow, type LineAnswerInput } from '@nexus/factory-domain/shipping-packages/answers'
+import { isSameKind, isSamePiece, needsCustomer, type OwnPiece } from '@nexus/factory-domain/shipping-packages/proposals'
 import type { PackagePicture } from '@nexus/factory-domain/shipping-packages/picture'
-import { customerMay, isPacked, officeMay, pieceKey, sendsNow, waitsFor, type PackageAddressFrom, type PackageCourier, type PackageMaker, type PackagePayer, type PackageStage, type PackageState, type RefusalCode } from '@nexus/factory-domain/shipping-packages/rules'
+import { benchPieces, customerMay, isPacked, keptOf, officeMay, pieceKey, sendsNow, waitsFor, type PackageAddressFrom, type PackageCourier, type PackageLineFacts, type PackageMaker, type PackagePayer, type PackageStage, type PackageState, type PieceShare, type RefusalCode } from '@nexus/factory-domain/shipping-packages/rules'
 import type { PackageRule } from '@nexus/factory-domain/shipping-packages/transport'
 import { namesAnotherCustomer, PACKAGE_REFUSALS } from '@nexus/factory-domain/shipping-packages/words'
 import type { CommandTools } from '../../../core/command'
@@ -12,10 +12,10 @@ import { NothingChanged } from '../../../core/nothing-changed'
 import { tenantOf } from '../cells'
 import { NO_ANSWER, NOT_ANSWERED, rewriteLines, writeLines, type AskPlan } from './ask'
 import { customerPieces, type CustomerPieces } from './pieces'
-import { answerOf, freeFor, keepAll, outlookOf, type LineOutlook } from './propose'
+import { answerOf, freeFor, keepAll, otherWays, outlookOf, type LineOutlook } from './propose'
 import { ruleOf } from './rule'
 import { settleShipments } from './settle'
-import { agreedOf, boxesOfPackages, dateOf, dayOf, lineFacts, lockCustomer, readPackage, recordStep, refused, standing, stageOfPackage, stepsOf, type Actor, type BoxRow, type Locale, type PackageRow, type StepRow } from './store'
+import { agreedOf, boxesOfPackages, closeOffers, dateOf, dayOf, inBoxes, lineFacts, lockCustomer, readPackage, recordStep, refused, standing, stageOfPackage, stepsOf, writeOffers, type Actor, type BoxRow, type Locale, type PackageRow, type StepRow } from './store'
 
 /**
  * Every act on a package, each inside ONE command of its caller (./portal.ts the customer, ./office.ts, ./floor.ts, ./handlers.ts the
@@ -95,6 +95,7 @@ export async function changeAsk(tools: CommandTools, packageId: string, plan: As
   const { pack, stage, packed } = await standOf(tools, packageId)
   if (packed) refused('BEING_PACKED', locale)
   if (!customerMay(stage, packed).change) refused('NOT_NOW', locale)
+  await closeOffers(tools, pack.id)
   const pieces = await rewriteLines(tools, pack, plan.lines)
   const { header } = plan
   const same =
@@ -144,6 +145,7 @@ async function writeAnswers(tools: CommandTools, pack: PackageRow, outlooks: rea
       },
       select: { id: true },
     })
+    await writeOffers(tools, pack, answer.lineId, answer.offers ?? [])
   }
   for (const line of pack.lines) {
     if (line.place !== 'OUR_WAREHOUSE' || answers.some((answer) => answer.lineId === line.id)) continue
@@ -157,6 +159,20 @@ function checkedAnswers(pack: PackageRow, pieces: CustomerPieces, outlooks: read
   const free = new Map(freeFor(pack, pieces).map((piece) => [pieceKey(piece), piece]))
   const lines = new Map(pack.lines.map((line) => [line.id, lineFacts(line)]))
   const taken = new Map<string, number>()
+  /** A piece that may go instead of a missing one of `line`, or the reason it may not. */
+  const standIn = (line: PackageLineFacts, instead: PieceShare, at: string): OwnPiece | null => {
+    const piece = free.get(pieceKey(instead))
+    if (!piece) {
+      problems.push({ path: at, message: PACKAGE_REFUSALS.NOT_A_PIECE.en })
+      return null
+    }
+    const key = pieceKey(piece)
+    taken.set(key, (taken.get(key) ?? 0) + instead.quantity)
+    if (taken.get(key)! > piece.ready) refused('NOT_ENOUGH')
+    const asked = pieces.byKey.get(pieceKey(line))
+    if (asked && !isSameKind(asked, piece)) refused('OTHER_KIND')
+    return piece
+  }
   const out = given.map((answer, index) => {
     const at = `body/lines/${index}`
     const line = lines.get(answer.lineId)
@@ -167,20 +183,15 @@ function checkedAnswers(pack: PackageRow, pieces: CustomerPieces, outlooks: read
     problems.push(...lineAnswerProblems(line, answer, at))
     const ready = outlooks.find((outlook) => outlook.line.id === line.id)?.ready ?? line.quantity
     if (answer.keeps > ready) refused(answer.answer === 'KEEP' ? 'NOT_READY' : 'NOT_ENOUGH')
+    ;(answer.offers ?? []).forEach((offer, place) => offer.instead && standIn(line, offer.instead, `${at}/offers/${place}/instead`))
     if (!answer.instead) return answer
-    const piece = free.get(pieceKey(answer.instead))
-    if (!piece) {
-      problems.push({ path: `${at}/instead`, message: PACKAGE_REFUSALS.NOT_A_PIECE.en })
-      return answer
-    }
-    const key = pieceKey(piece)
-    taken.set(key, (taken.get(key) ?? 0) + answer.instead.quantity)
-    if (taken.get(key)! > piece.ready) refused('NOT_ENOUGH')
+    const piece = standIn(line, answer.instead, `${at}/instead`)
+    if (!piece) return answer
     const asked = pieces.byKey.get(pieceKey(line))
     const same = asked !== undefined && isSamePiece(asked, piece)
     if (answer.answer === 'SAME_PIECE' && !same) problems.push({ path: `${at}/answer`, message: PACKAGE_REFUSALS.NOT_THE_SAME.en })
     // The same product, colour and size is the same piece, however it was picked: it is told, not asked.
-    return answer.answer === 'REPLACED' && same ? { ...answer, answer: 'SAME_PIECE' as const } : answer
+    return answer.answer === 'REPLACED' && same ? { ...answer, answer: 'SAME_PIECE' as const, offers: [] } : answer
   })
   if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'This answer can not go like this.', problems)
   return out
@@ -189,7 +200,7 @@ function checkedAnswers(pack: PackageRow, pieces: CustomerPieces, outlooks: read
 /** The answer a line has when nobody says otherwise: what stands already, all of it when it is ready, else the app's best. */
 function ownAnswer(pack: PackageRow, outlook: LineOutlook): LineAnswerInput | null {
   const { line } = outlook
-  if (pack.state !== 'ASKED' && line.answer !== null && line.answer !== 'KEEP') return { lineId: line.id, answer: line.answer, keeps: Math.min(line.keeps ?? 0, outlook.ready), instead: line.instead, waitUntil: line.waitUntil }
+  if (pack.state !== 'ASKED' && line.answer !== null && line.answer !== 'KEEP') return { lineId: line.id, answer: line.answer, keeps: Math.min(line.keeps ?? 0, outlook.ready), instead: line.instead, waitUntil: line.waitUntil, offers: line.offers.map(({ answer, instead, waitUntil }) => ({ answer, instead, waitUntil })) }
   if (outlook.missing === 0) return keepAll(line)
   const best = outlook.proposals[0]
   return best ? answerOf(line.id, best) : null
@@ -206,12 +217,18 @@ export async function answerPackage(tools: CommandTools, packageId: string, body
   const { pieces, outlooks, rule } = await lookAt(tools, pack)
   const given = body.lines ?? []
   const own = outlooks.filter((outlook) => !given.some((answer) => answer.lineId === outlook.line.id)).map((outlook) => ownAnswer(pack, outlook) ?? refused('NOT_READY'))
-  const answers = [...checkedAnswers(pack, pieces, outlooks, [...given, ...own])]
+  // What the customer is asked about goes with every way the app knows, unless the office said which.
+  const asked = [...given, ...own].map((answer) => {
+    if (answer.offers !== undefined || !needsCustomer(answer.answer, { whenNotReady: pack.whenNotReady, justTell: rule.justTell })) return answer
+    const outlook = outlooks.find((entry) => entry.line.id === answer.lineId)
+    return outlook ? { ...answer, offers: otherWays(outlook, answer) } : answer
+  })
+  const answers = checkedAnswers(pack, pieces, outlooks, asked)
   const after = pack.lines.map((line) => {
     const answer = answers.find((entry) => entry.lineId === line.id)
-    return answer ? { ...lineFacts(line), answer: answer.answer, keeps: answer.keeps, instead: answer.instead, waitUntil: answer.waitUntil } : { ...lineFacts(line), answer: 'KEEP' as const, keeps: line.quantity, instead: null, waitUntil: null }
+    return answer ? { ...lineFacts(line), answer: answer.answer, keeps: answer.keeps, instead: answer.instead, waitUntil: answer.waitUntil, offers: (answer.offers ?? []).map((offer) => ({ ...offer, id: '' })) } : { ...lineFacts(line), answer: 'KEEP' as const, keeps: line.quantity, instead: null, waitUntil: null, offers: [] }
   })
-  if (after.every((line) => waitsFor(line) === 0 && sendsNow(line).length === 0)) refused('NOTHING_LEFT')
+  if (!somethingGoes(after)) refused('NOTHING_LEFT')
   await assertNoOtherName(tools, pack.partyId, body.words)
 
   const to = body.to
@@ -261,6 +278,7 @@ export async function refusePackage(tools: CommandTools, packageId: string, body
   await assertNoOtherName(tools, pack.partyId, body.words)
   const words = body.words?.trim() || null
   if (body.code === 'OTHER' && words === null) throw new ValidationError('Write the reason: the customer reads it.', [{ path: 'body/words', message: 'The customer reads it.' }])
+  await closeOffers(tools, pack.id)
   await tools.tx.package.update({ where: { id: pack.id }, data: { state: 'REFUSED', refusalCode: body.code, refusalWords: words, answeredAt: tools.now, answeredById: by.userId, proposalId: null }, select: { id: true } })
   await settleShipments(tools, pack.id, { strict: false })
   return (await recordStep(tools, pack.id, { kind: 'NO', by, from: pack.state, words })).pack
@@ -268,18 +286,27 @@ export async function refusePackage(tools: CommandTools, packageId: string, body
 
 // ---- the customer's answer -------------------------------------------------------------------------------------------------------------
 
-/** Yes, send it so · wait for the asked pieces · send the rest: the change is agreed, the package goes to packing. */
-export async function answerChange(tools: CommandTools, packageId: string, choice: CustomerChoice, by: Actor, locale: Locale): Promise<PackageRow> {
+/** The customer says yes, and picks one of the offered ways for each missing piece: agreed, the package goes to packing. */
+export async function answerChange(tools: CommandTools, packageId: string, picks: readonly CustomerPick[], by: Actor, locale: Locale): Promise<PackageRow> {
   const { pack } = await standOf(tools, packageId)
   if (pack.state !== 'CHANGED') refused('NOT_NOW', locale)
-  const lines = pack.lines.map((line) => ({ ...lineFacts(line) }))
-  if (!choicesOf(lines).includes(choice)) refused('NOT_OFFERED', locale)
-  for (const line of afterChoice(lines, choice)) {
+  const lines = pack.lines.map(lineFacts)
+  const after = afterPicks(lines, picks) ?? refused('NOT_OFFERED', locale)
+  if (!somethingGoes(after)) refused('NOTHING_PICKED', locale)
+  let waitsNoMore = false
+  for (const line of after) {
     const was = lines.find((entry) => entry.id === line.id)!
     if (was.answer === line.answer && was.instead === line.instead && was.waitUntil === line.waitUntil) continue
-    await tools.tx.packageLine.update({ where: { id: line.id }, data: { answer: line.answer, insteadSalesOrderLineId: null, insteadSize: null, insteadQuantity: null, waitUntil: dateOf(line.waitUntil) }, select: { id: true } })
+    waitsNoMore ||= was.answer === 'WAIT_UNTIL'
+    await tools.tx.packageLine.update({
+      where: { id: line.id },
+      data: { answer: line.answer, insteadSalesOrderLineId: line.instead?.salesOrderLineId ?? null, insteadSize: line.instead?.size ?? null, insteadQuantity: line.instead?.quantity ?? null, waitUntil: dateOf(line.waitUntil) },
+      select: { id: true },
+    })
   }
-  await tools.tx.package.update({ where: { id: pack.id }, data: { state: 'CONFIRMED', remindedAt: null, ...(choice === 'WAIT' ? { leavesOn: null } : {}) }, select: { id: true } })
+  await closeOffers(tools, pack.id)
+  // The day the factory named was the day of the waiting the customer did not pick.
+  await tools.tx.package.update({ where: { id: pack.id }, data: { state: 'CONFIRMED', remindedAt: null, ...(waitsNoMore ? { leavesOn: null } : {}) }, select: { id: true } })
   // What went away meanwhile joins later; the customer's yes is never lost for it.
   await settleShipments(tools, pack.id, { strict: false, align: true, locale })
   return (await recordStep(tools, pack.id, { kind: 'YES', by, from: 'CHANGED' })).pack
@@ -292,6 +319,7 @@ export async function takeBackAsk(tools: CommandTools, packageId: string, by: Ac
   const { pack, stage, packed } = await standOf(tools, packageId)
   if (packed) refused('BEING_PACKED', locale)
   if (!customerMay(stage, packed).takeBack) refused('NOT_NOW', locale)
+  await closeOffers(tools, pack.id)
   await tools.tx.package.update({ where: { id: pack.id }, data: { state: 'TAKEN_BACK', proposalId: null, stopAskedAt: null }, select: { id: true } })
   await settleShipments(tools, pack.id, { strict: false, locale })
   return (await recordStep(tools, pack.id, { kind: 'TAKEN_BACK', by, from: pack.state })).pack
@@ -310,6 +338,7 @@ export async function takeBackAnswer(tools: CommandTools, packageId: string, wor
     if (agreed) return restore(tools, pack, agreed, { kind: 'TAKEN_BACK', by, words })
   }
   await tools.tx.packageLine.updateMany({ where: { packageId: pack.id, takenOutAt: null }, data: { ...NO_ANSWER } })
+  await closeOffers(tools, pack.id)
   await tools.tx.package.update({ where: { id: pack.id }, data: { ...NOT_ANSWERED, state: 'ASKED' }, select: { id: true } })
   await settleShipments(tools, pack.id, { strict: false })
   return (await recordStep(tools, pack.id, { kind: 'TAKEN_BACK', by, from: pack.state, words })).pack
@@ -320,6 +349,7 @@ export async function openAgain(tools: CommandTools, packageId: string, by: Acto
   const { pack, stage, packed } = await standOf(tools, packageId)
   if (!officeMay(stage, packed).openAgain) refused('NOT_NOW')
   await tools.tx.packageLine.updateMany({ where: { packageId: pack.id, takenOutAt: null }, data: { ...NO_ANSWER } })
+  await closeOffers(tools, pack.id)
   await tools.tx.package.update({ where: { id: pack.id }, data: { ...NOT_ANSWERED, state: 'ASKED' }, select: { id: true } })
   // Its pieces may have gone into another package meanwhile: then it can not hold them again.
   await assertStillFree(tools, pack)
@@ -371,12 +401,14 @@ async function restore(
   const picture = step.picture as PackagePicture
   const { header } = picture
   await tx.packageLine.updateMany({ where: { packageId: pack.id, takenOutAt: null, id: { notIn: picture.lines.map((line) => line.id) } }, data: { takenOutAt: tools.now } })
+  await closeOffers(tools, pack.id)
   for (const line of picture.lines) {
     await tx.packageLine.update({
       where: { id: line.id },
       data: { takenOutAt: null, answer: line.answer, keeps: line.keeps, insteadSalesOrderLineId: line.instead?.salesOrderLineId ?? null, insteadSize: line.instead?.size ?? null, insteadQuantity: line.instead?.quantity ?? null, waitUntil: dateOf(line.waitUntil), readyOn: dateOf(line.readyOn), answeredBy: line.answeredBy },
       select: { id: true },
     })
+    if (line.offers.length > 0) await writeOffers(tools, pack, line.id, line.offers)
   }
   await tx.package.update({
     where: { id: pack.id },
@@ -433,6 +465,7 @@ export async function answerStop(tools: CommandTools, packageId: string, answer:
     await tools.tx.package.update({ where: { id: pack.id }, data: { stopAskedAt: null }, select: { id: true } })
     return (await recordStep(tools, pack.id, { kind: 'STOP_TOO_LATE', by, from: pack.state })).pack
   }
+  await closeOffers(tools, pack.id)
   await tools.tx.package.update({ where: { id: pack.id }, data: { state: 'TAKEN_BACK', stopAskedAt: null, proposalId: null }, select: { id: true } })
   await settleShipments(tools, pack.id, { strict: false })
   return (await recordStep(tools, pack.id, { kind: 'TAKEN_BACK', by, from: pack.state })).pack
@@ -440,36 +473,67 @@ export async function answerStop(tools: CommandTools, packageId: string, answer:
 
 // ---- the packing bench ------------------------------------------------------------------------------------------------------------------------
 
+/** What the bench answers for `pieces` of a line: the rest of the line stays as it is. */
+const benchAnswer = (line: PackageLineFacts, pieces: number): Pick<LineAnswerInput, 'lineId' | 'keeps'> => ({ lineId: line.id, keeps: line.answer === 'WAIT_UNTIL' ? (line.keeps ?? 0) : keptOf(line) - pieces })
+
+/** The line, and how many of its pieces the bench may say something about now (`pieces`: how many of them it means). */
+function benchLine(pack: PackageRow, boxes: readonly BoxRow[], lineId: string, pieces: number | undefined, locale: Locale): { line: PackageLineFacts; quantity: number } {
+  const row = pack.lines.find((entry) => entry.id === lineId)
+  const line = row ? lineFacts(row) : null
+  const open = line ? benchPieces(line, inBoxes(boxes)) : 0
+  if (!line || open === 0) refused('NOT_NOW', locale)
+  const quantity = line.answer === 'WAIT_UNTIL' ? open : (pieces ?? open)
+  if (quantity > open) refused('NOT_ENOUGH', locale)
+  return { line, quantity }
+}
+
 /** The bench puts the same piece of another order in, at once: the office reads it, the customer is told. */
-export async function swapSamePiece(tools: CommandTools, packageId: string, body: { readonly lineId: string; readonly instead: { readonly salesOrderLineId: string; readonly size: string } }, by: Actor, locale: Locale): Promise<PackageRow> {
-  const { pack } = await standOf(tools, packageId)
+export async function swapSamePiece(tools: CommandTools, packageId: string, body: { readonly lineId: string; readonly quantity?: number | undefined; readonly instead: { readonly salesOrderLineId: string; readonly size: string } }, by: Actor, locale: Locale): Promise<PackageRow> {
+  const { pack, boxes } = await standOf(tools, packageId)
   if (pack.state !== 'CONFIRMED') refused('NOT_NOW', locale)
   const { pieces, outlooks } = await lookAt(tools, pack)
-  const line = pack.lines.find((entry) => entry.id === body.lineId)
-  const waiting = line ? waitsFor(lineFacts(line)) : 0
-  if (!line || waiting === 0) refused('NOT_NOW', locale)
-  const [answer] = checkedAnswers(pack, pieces, outlooks, [{ lineId: line.id, answer: 'REPLACED', keeps: line.keeps ?? 0, instead: { ...body.instead, quantity: waiting }, waitUntil: null }])
+  const { line, quantity } = benchLine(pack, boxes, body.lineId, body.quantity, locale)
+  const [answer] = checkedAnswers(pack, pieces, outlooks, [{ ...benchAnswer(line, quantity), answer: 'REPLACED', instead: { ...body.instead, quantity }, waitUntil: null }])
   if (answer!.answer !== 'SAME_PIECE') refused('NOT_THE_SAME', locale)
-  await tools.tx.packageLine.update({ where: { id: line.id }, data: { answer: 'SAME_PIECE', insteadSalesOrderLineId: answer!.instead!.salesOrderLineId, insteadSize: answer!.instead!.size, insteadQuantity: waiting, waitUntil: null, answeredBy: 'FLOOR' }, select: { id: true } })
+  await tools.tx.packageLine.update({
+    where: { id: line.id },
+    data: { answer: 'SAME_PIECE', keeps: answer!.keeps, insteadSalesOrderLineId: answer!.instead!.salesOrderLineId, insteadSize: answer!.instead!.size, insteadQuantity: quantity, waitUntil: null, answeredBy: 'FLOOR' },
+    select: { id: true },
+  })
   await tools.tx.package.update({ where: { id: pack.id }, data: { proposalId: null }, select: { id: true } })
   await settleShipments(tools, pack.id, { strict: true, locale })
   return (await recordStep(tools, pack.id, { kind: 'SWAPPED', by, from: 'CONFIRMED' })).pack
 }
 
+export interface BenchProposal {
+  readonly lineId: string
+  readonly quantity?: number | undefined
+  readonly answer: 'REPLACED' | 'LEFT_OUT'
+  readonly instead: { readonly salesOrderLineId: string; readonly size: string } | null
+  readonly words: string | null
+}
+
 /**
- * The bench proposes something else for a piece that is not there: another one, to wait, or to send without it. Nothing changes before the
- * office answers; when this customer's rule says so, it goes to the customer as a change at once.
+ * The bench can not put a piece in as it was agreed (it has a stain, it is not there) and proposes another one, or to send without it.
+ * Nothing changes before the office answers; when this customer's rule says so, it goes to the customer as a change at once.
  */
-export async function proposeAnswer(tools: CommandTools, packageId: string, body: { readonly line: LineAnswerInput; readonly words: string | null }, by: Actor, locale: Locale): Promise<PackageRow> {
-  const { pack } = await standOf(tools, packageId)
+export async function proposeAnswer(tools: CommandTools, packageId: string, body: BenchProposal, by: Actor, locale: Locale): Promise<PackageRow> {
+  const { pack, boxes } = await standOf(tools, packageId)
   if (pack.state !== 'CONFIRMED') refused('NOT_NOW', locale)
   const { pieces, outlooks, rule } = await lookAt(tools, pack)
-  const [answer] = checkedAnswers(pack, pieces, outlooks, [body.line])
+  const { line, quantity } = benchLine(pack, boxes, body.lineId, body.quantity, locale)
+  const given: LineAnswerInput = { ...benchAnswer(line, quantity), answer: body.answer, instead: body.instead ? { ...body.instead, quantity } : null, waitUntil: null }
+  const [answer] = checkedAnswers(pack, pieces, outlooks, [given])
   await assertNoOtherName(tools, pack.partyId, body.words)
   if (rule.floorAsksCustomer) return answerPackage(tools, packageId, { lines: [answer!], ...(body.words ? { words: body.words } : {}) }, 'CHANGE', by)
   const picture: PackagePicture = {
     header: standingHeader(pack),
-    lines: pack.lines.map((line) => ({ ...lineFacts(line), warehouseShipmentId: line.warehouseShipmentId, answeredBy: line.answeredBy, ...(line.id === answer!.lineId ? { answer: answer!.answer, keeps: answer!.keeps, instead: answer!.instead, waitUntil: answer!.waitUntil, answeredBy: 'FLOOR' as const, readyOn: outlooks.find((outlook) => outlook.line.id === line.id)?.readyOn ?? null } : {}) })),
+    lines: pack.lines.map((row) => ({
+      ...lineFacts(row),
+      warehouseShipmentId: row.warehouseShipmentId,
+      answeredBy: row.answeredBy,
+      ...(row.id === answer!.lineId ? { answer: answer!.answer, keeps: answer!.keeps, instead: answer!.instead, waitUntil: null, answeredBy: 'FLOOR' as const } : {}),
+    })),
   }
   const { stepId } = await recordStep(tools, pack.id, { kind: 'PROPOSED', by, from: 'CONFIRMED', words: body.words, picture })
   await tools.tx.package.update({ where: { id: pack.id }, data: { proposalId: stepId }, select: { id: true } })
@@ -521,6 +585,7 @@ export async function yesIsGone(tools: CommandTools, packageId: string, by: Acto
   const { pack, boxes } = await standOf(tools, packageId)
   if (pack.state !== 'CONFIRMED' || boxes.length > 0 || !pack.lines.some((line) => sendsNow(lineFacts(line)).length > 0)) return false
   await tools.tx.packageLine.updateMany({ where: { packageId: pack.id, takenOutAt: null }, data: { ...NO_ANSWER } })
+  await closeOffers(tools, pack.id)
   await tools.tx.package.update({ where: { id: pack.id }, data: { ...NOT_ANSWERED, state: 'ASKED' }, select: { id: true } })
   await recordStep(tools, pack.id, { kind: 'TAKEN_BACK', by, from: 'CONFIRMED' })
   return true

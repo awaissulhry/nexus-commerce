@@ -3,7 +3,7 @@ import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-d
 import { scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { SHIPPING_PACKAGES_ANSWER } from '@nexus/factory-domain/shipping-packages/permissions'
-import { pieceKey, type RefusalCode } from '@nexus/factory-domain/shipping-packages/rules'
+import type { RefusalCode } from '@nexus/factory-domain/shipping-packages/rules'
 import { SHIPPING_MANAGE, SHIPPING_VIEW } from '@nexus/factory-domain/shipping/permissions'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf } from '../../../core/context'
@@ -38,7 +38,7 @@ async function viewsOf(caller: CommandCaller, packs: readonly PackageRow[]) {
   const now = serverClock.now()
   return caller.withClient(async (client) => {
     const facts = await factsOf(client, packs, now)
-    const own = await officeFacts(client, facts, (pack) => mayOn(context, SHIPPING_PACKAGES_ANSWER, pack), (shipment) => mayOn(context, SHIPPING_MANAGE, shipment), now)
+    const own = await officeFacts(client, facts, (pack) => mayOn(context, SHIPPING_PACKAGES_ANSWER, pack), (shipment) => mayOn(context, SHIPPING_MANAGE, shipment), context.actorId, now)
     return packs.map((pack) => officeView(facts.get(pack.id)!, own))
   })
 }
@@ -99,7 +99,7 @@ export async function getPackage(caller: CommandCaller, packageId: string) {
     const facts = await factsOf(client, [pack], now)
     const fact = facts.get(pack.id)!
     const extra = fact.outlooks.flatMap((outlook) => outlook.others.map((piece) => piece.salesOrderLineId))
-    const own = await officeFacts(client, facts, (row) => mayOn(context, SHIPPING_PACKAGES_ANSWER, row), (shipment) => mayOn(context, SHIPPING_MANAGE, shipment), now, extra)
+    const own = await officeFacts(client, facts, (row) => mayOn(context, SHIPPING_PACKAGES_ANSWER, row), (shipment) => mayOn(context, SHIPPING_MANAGE, shipment), context.actorId, now, extra)
     return { package: officeView(fact, own), others: othersView(fact, own), couriers: [...fact.rule.couriers] }
   })
 }
@@ -184,19 +184,4 @@ export async function makeForCustomer(caller: CommandCaller, body: AskBody & { r
     return { packageId: (await makePackage(tools, place, plan, asOffice(caller), 'OFFICE')).id }
   })
   return oneView(caller, result.packageId)
-}
-
-/** Which of these pieces of an order open packages ask for ("1 of them is promised to Package 7"): the list Ready to ship says it. */
-export async function askedPieces(db: Parameters<typeof readPackages>[0], places: readonly { readonly companyId: string; readonly partyId: string }[]): Promise<Map<string, { packageId: string; seq: number | null; quantity: number }[]>> {
-  const out = new Map<string, { packageId: string; seq: number | null; quantity: number }[]>()
-  const seen = new Set<string>()
-  for (const place of places) {
-    const key = `${place.companyId}|${place.partyId}`
-    if (seen.has(key)) continue
-    seen.add(key)
-    // Most customers never asked for a package: one count answers for them.
-    if ((await db.package.count({ where: { companyId: place.companyId, partyId: place.partyId, state: { in: ['ASKED', 'CHANGED', 'CONFIRMED'] } } })) === 0) continue
-    for (const row of (await customerPieces(db, place)).rows) if (row.inPackages.length > 0) out.set(pieceKey(row), row.inPackages.map((entry) => ({ packageId: entry.packageId, seq: entry.seq, quantity: entry.quantity })))
-  }
-  return out
 }

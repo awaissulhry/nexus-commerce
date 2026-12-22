@@ -1,18 +1,18 @@
-import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { SHIPPING_PACKAGES_PROPOSE } from '@nexus/factory-domain/shipping-packages/permissions'
-import { isSamePiece } from '@nexus/factory-domain/shipping-packages/proposals'
-import { lineAnswerProblems } from '@nexus/factory-domain/shipping-packages/answers'
-import { pieceKey, sendsNow, waitsFor, type LineAnswer } from '@nexus/factory-domain/shipping-packages/rules'
+import { isSameKind, isSamePiece } from '@nexus/factory-domain/shipping-packages/proposals'
+import { benchPieces, isPacked, pieceKey, sendsNow, waitsFor } from '@nexus/factory-domain/shipping-packages/rules'
 import { SHIPPING_PACK } from '@nexus/factory-domain/shipping/permissions'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf, type FloorContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { asTenantSystem } from '../../production/bundles/codes'
 import { shippingContextOf } from '../access'
-import { proposeAnswer, swapSamePiece, undoLast } from './acts'
+import { proposeAnswer, swapSamePiece, undoLast, type BenchProposal } from './acts'
+import { packersOf } from './packer'
 import { pieceNames } from './pieces'
-import { boxesOfPackages, lineFacts, readPackage, readPackages, refused, stageOfPackage, type Actor, type PackageRow, type Reader } from './store'
+import { boxesOfPackages, inBoxes, lineFacts, readPackage, readPackages, refused, type Actor, type BoxRow, type PackageRow, type Reader } from './store'
 import { factsOf, floorView, lineIdsOf, shownSize } from './views'
 
 /**
@@ -28,24 +28,33 @@ function floorOf(caller: CommandCaller): FloorContext {
   return context
 }
 
-/** A confirmed (or asked-again) package with a shipment at this device's site that has not left. */
-async function atThisSite(db: Reader, context: FloorContext, packageId: string): Promise<PackageRow | null> {
+/**
+ * The packages of the bench: those whose answer is final, with a shipment at this device's site that has not left. One the customer is
+ * asked about again shows only when its box is begun: it is open on the table, and the page says that it waits.
+ */
+const onTheBench = (pack: PackageRow, boxes: readonly BoxRow[], siteId: string): boolean =>
+  (pack.state === 'CONFIRMED' || (pack.state === 'CHANGED' && isPacked(boxes))) && boxes.some((box) => box.siteId === siteId && box.place === 'FACTORY' && (box.status === 'DRAFT' || box.status === 'PACKED'))
+
+async function atThisSite(db: Reader, context: FloorContext, packageId: string): Promise<{ pack: PackageRow; boxes: readonly BoxRow[] } | null> {
   const pack = await readPackage(db, packageId)
-  if (!pack || (pack.state !== 'CONFIRMED' && pack.state !== 'CHANGED')) return null
+  if (!pack) return null
   const boxes = (await boxesOfPackages(db, [pack])).get(pack.id) ?? []
-  return boxes.some((box) => box.siteId === context.siteId && box.place === 'FACTORY' && (box.status === 'DRAFT' || box.status === 'PACKED')) ? pack : null
+  return onTheBench(pack, boxes, context.siteId) ? { pack, boxes } : null
 }
 
 async function viewOf(caller: CommandCaller, packs: readonly PackageRow[]) {
   const context = floorOf(caller)
   return asTenantSystem(caller, context).withClient(async (client) => {
-    const facts = await factsOf(client, packs, serverClock.now())
+    const now = serverClock.now()
+    const facts = await factsOf(client, packs, now)
+    const packers = await packersOf(client, [...facts.values()].flatMap((fact) => fact.boxes), { userId: null, workerId: context.actorId }, now)
     const codes = new Map((await client.party.findMany({ where: { id: { in: [...new Set(packs.map((pack) => pack.partyId))] } }, select: { id: true, code: true } })).map((party) => [party.id, party.code]))
     const out = []
     for (const pack of packs) {
       const fact = facts.get(pack.id)!
-      const names = await pieceNames(client, pack.partyId, [...lineIdsOf([fact]), ...fact.outlooks.flatMap((outlook) => outlook.others.map((piece) => piece.salesOrderLineId))])
-      out.push(floorView(fact, names, codes.get(pack.partyId) ?? '', context.siteId))
+      // Also the names of the customer's free pieces: one of them may go instead.
+      const names = await pieceNames(client, pack.partyId, [...lineIdsOf([fact]), ...fact.pieces.rows.flatMap((row) => (row.ready > 0 ? [row.salesOrderLineId] : []))])
+      out.push(floorView(fact, names, codes.get(pack.partyId) ?? '', context.siteId, packers))
     }
     return out
   })
@@ -57,7 +66,7 @@ export async function floorPackages(caller: CommandCaller) {
   const packs = await asTenantSystem(caller, context).withClient(async (client) => {
     const rows = await readPackages(client, { state: { in: ['CONFIRMED', 'CHANGED'] }, shipments: { some: { siteId: context.siteId, status: { in: ['DRAFT', 'PACKED'] } } } }, 100, [{ leavesOn: { sort: 'asc', nulls: 'last' } }, { askedAt: 'asc' }])
     const boxes = await boxesOfPackages(client, rows)
-    return rows.filter((pack) => ['CONFIRMED', 'CHANGED', 'PACKING'].includes(stageOfPackage(pack, boxes.get(pack.id) ?? [])))
+    return rows.filter((pack) => onTheBench(pack, boxes.get(pack.id) ?? [], context.siteId))
   })
   return { packages: await viewOf(caller, packs) }
 }
@@ -69,7 +78,7 @@ async function act(caller: CommandCaller, packageId: string, name: `packages.${s
   const context = floorOf(caller)
   const actor = actorOf(context)
   const system = asTenantSystem(caller, context)
-  const pack = await system.withClient((client) => atThisSite(client, context, packageId))
+  const pack = (await system.withClient((client) => atThisSite(client, context, packageId)))?.pack
   if (!pack || !can(actor, SHIPPING_PACK, { companyId: pack.companyId, siteId: context.siteId })) throw notHere()
   if (!can(actor, SHIPPING_PACKAGES_PROPOSE, { companyId: pack.companyId, siteId: context.siteId })) throw new ForbiddenError()
   await command(system, { name, idempotencyKey: idempotencyKey ? `floor:${context.deviceId}:${idempotencyKey}`.slice(0, 128) : undefined, input: { packageId, ...body }, record: { type: 'Package', id: pack.id } }, async (tools) => {
@@ -82,21 +91,11 @@ async function act(caller: CommandCaller, packageId: string, name: `packages.${s
 }
 
 /** POST /floor/packages/:packageId/swap: the same piece of another order, at once. */
-export const swap = (caller: CommandCaller, packageId: string, body: { readonly lineId: string; readonly salesOrderLineId: string; readonly size: string }, idempotencyKey?: string) =>
-  act(caller, packageId, 'packages.swap', body, idempotencyKey, (tools, by) => swapSamePiece(tools, packageId, { lineId: body.lineId, instead: { salesOrderLineId: body.salesOrderLineId, size: body.size } }, by, 'en'))
+export const swap = (caller: CommandCaller, packageId: string, body: { readonly lineId: string; readonly salesOrderLineId: string; readonly size: string; readonly quantity?: number | undefined }, idempotencyKey?: string) =>
+  act(caller, packageId, 'packages.swap', body, idempotencyKey, (tools, by) => swapSamePiece(tools, packageId, { lineId: body.lineId, quantity: body.quantity, instead: { salesOrderLineId: body.salesOrderLineId, size: body.size } }, by, 'en'))
 
-/** POST /floor/packages/:packageId/propose: another piece, to wait, or without it: the office answers. */
-export const propose = (caller: CommandCaller, packageId: string, body: { readonly lineId: string; readonly answer: Extract<LineAnswer, 'REPLACED' | 'WAIT_UNTIL' | 'LEFT_OUT'>; readonly instead: { readonly salesOrderLineId: string; readonly size: string } | null; readonly words: string | null }, idempotencyKey?: string) =>
-  act(caller, packageId, 'packages.propose', body, idempotencyKey, async (tools, by) => {
-    const pack = (await readPackage(tools.tx, packageId))!
-    const line = pack.lines.find((entry) => entry.id === body.lineId)
-    const waiting = line ? waitsFor(lineFacts(line)) : 0
-    if (!line || waiting === 0) refused('NOT_NOW')
-    const answer = { lineId: line.id, answer: body.answer, keeps: line.keeps ?? 0, instead: body.instead ? { ...body.instead, quantity: waiting } : null, waitUntil: body.answer === 'WAIT_UNTIL' ? (lineFacts(line).waitUntil ?? lineFacts(line).readyOn) : null }
-    const problems = lineAnswerProblems(lineFacts(line), answer, 'body')
-    if (problems.length > 0) throw new ValidationError(problems[0]!.message, problems)
-    await proposeAnswer(tools, packageId, { line: answer, words: body.words }, by, 'en')
-  })
+/** POST /floor/packages/:packageId/propose: another piece, or without it: the office answers. */
+export const propose = (caller: CommandCaller, packageId: string, body: BenchProposal, idempotencyKey?: string) => act(caller, packageId, 'packages.propose', { ...body }, idempotencyKey, (tools, by) => proposeAnswer(tools, packageId, body, by, 'en'))
 
 /** POST /floor/packages/:packageId/undo: the bench's own last act, while nothing happened after it. */
 export const undo = (caller: CommandCaller, packageId: string, body: { readonly stepId: string }, idempotencyKey?: string) => act(caller, packageId, 'packages.undoBench', body, idempotencyKey, (tools, by) => undoLast(tools, packageId, body.stepId, by, 'en'))
@@ -109,8 +108,10 @@ export async function pieceInHand(caller: CommandCaller, packageId: string, code
   const context = floorOf(caller)
   const system = asTenantSystem(caller, context)
   return system.withClient(async (client) => {
-    const pack = await atThisSite(client, context, packageId)
-    if (!pack) throw notHere()
+    const here = await atThisSite(client, context, packageId)
+    if (!here) throw notHere()
+    const { pack } = here
+    const boxed = inBoxes(here.boxes)
     const typed = code.trim().toUpperCase()
     const basket = await client.bundle.findFirst({ where: { siteId: context.siteId, status: { not: 'VOID' }, OR: [{ code: typed }, { code: code.trim() }] }, select: { code: true, quantity: true, workOrderSize: { select: { partyId: true, salesOrderLineId: true, size: true } } } })
     const cell = basket?.workOrderSize
@@ -122,16 +123,17 @@ export async function pieceInHand(caller: CommandCaller, packageId: string, code
     const view = { salesOrderLineId: piece.salesOrderLineId, sizeKey: piece.size, styleId: name.styleId, colourwayId: name.colourwayId, name: name.styleName, colour: name.colourName, size: shownSize(name, piece.size) }
     const nature = (line: { salesOrderLineId: string; size: string }) => {
       const of = names.get(line.salesOrderLineId)
-      return of ? { styleId: of.styleId, colourwayId: of.colourwayId, size: line.size, productType: of.productType, madeToMeasure: of.madeToMeasure } : null
+      return of ? { styleId: of.styleId, colourwayId: of.colourwayId, size: line.size, kind: of.kind, madeToMeasure: of.madeToMeasure } : null
     }
     const mine = nature(piece)!
     const lines = pack.lines.filter((line) => line.place === 'FACTORY').map(lineFacts)
     const asked = lines.find((line) => sendsNow(line).some((share) => pieceKey(share) === pieceKey(piece)) || (waitsFor(line) > 0 && pieceKey(line) === pieceKey(piece)))
     if (asked) return { basket: basket.code, piece: view, quantity: basket.quantity, lineId: asked.id, fits: 'ASKED' as const }
-    const waiting = lines.filter((line) => waitsFor(line) > 0)
-    const same = waiting.find((line) => ((of) => of !== null && isSamePiece(of, mine))(nature(line)))
+    // It could stand in for a piece that is not in yet: the same one also for one that is waited for, another one never (that was agreed).
+    const open = lines.filter((line) => benchPieces(line, boxed) > 0)
+    const same = open.find((line) => ((of) => of !== null && isSamePiece(of, mine))(nature(line)))
     if (same) return { basket: basket.code, piece: view, quantity: basket.quantity, lineId: same.id, fits: 'SAME' as const }
-    const other = waiting.find((line) => ((of) => of !== null && !of.madeToMeasure && !mine.madeToMeasure && of.productType === mine.productType)(nature(line)))
+    const other = open.find((line) => line.answer !== 'WAIT_UNTIL' && ((of) => of !== null && !of.madeToMeasure && !mine.madeToMeasure && isSameKind(of, mine))(nature(line)))
     if (other) return { basket: basket.code, piece: view, quantity: basket.quantity, lineId: other.id, fits: 'OTHER' as const }
     refused('NOT_FOR_THIS_BOX')
   })

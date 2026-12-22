@@ -1,9 +1,9 @@
 import { z } from 'zod'
 import { amountMinor, businessDate, currency, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { money } from '@nexus/factory-domain/money/marked'
-import { CUSTOMER_CHOICES } from '@nexus/factory-domain/shipping-packages/answers'
 import {
   LINE_ANSWERS,
+  OFFER_ANSWERS,
   PACKAGE_ADDRESS_FROM,
   PACKAGE_COURIERS,
   PACKAGE_LIMITS,
@@ -109,12 +109,16 @@ const portalPackage = output({
       waits: z.number().int(),
       waitUntil: businessDate().nullable(),
       instead: portalShare.nullable(),
+      /**
+       * While the factory's change waits for the yes: every way it offers for the missing pieces, its own pick first. Empty: nothing to
+       * pick for this line. `goesNow` and `leavesOn`: how many pieces of the package go first, and when all has left, with this way.
+       */
+      ways: z.array(output({ id: id(), answer: z.enum(OFFER_ANSWERS), instead: portalShare.nullable(), waitUntil: businessDate().nullable(), pieces: z.number().int(), goesNow: z.number().int(), leavesOn: businessDate().nullable() })),
     }),
   ),
   /** Only while a change waits for the customer's yes. */
   change: output({
     things: z.number().int(),
-    choices: z.array(z.enum(CUSTOMER_CHOICES)),
     /** What it was, for what is not a piece: the courier, the day, the price, the address. */
     before: output({ courier: courierOut.nullable(), wantedOn: businessDate().nullable(), transport: transportOut.nullable(), to: z.union([addressOut, hiddenAddress]).nullable() }),
     changed: z.array(z.enum(['COURIER', 'DAY', 'PRICE', 'ADDRESS'])),
@@ -198,7 +202,7 @@ export const portalPackageContract = defineContract({ params: packageParams, res
 export const portalAskContract = defineContract({ body: input(askShape), response: { 201: output({ package: portalPackage }) } })
 export const portalChangeContract = defineContract({ params: packageParams, body: input({ ...versioned, ...askShape }), response: onePackage })
 export const portalActContract = defineContract({ params: packageParams, body: input({ ...versioned }), response: onePackage })
-export const portalAnswerContract = defineContract({ params: packageParams, body: input({ ...versioned, choice: z.enum(CUSTOMER_CHOICES) }), response: onePackage })
+export const portalAnswerContract = defineContract({ params: packageParams, body: input({ ...versioned, picks: z.array(input({ lineId: id(), offerId: id() })).max(L.lines) }), response: onePackage })
 export const portalUndoContract = defineContract({ params: packageParams, body: input({ stepId: id() }), response: onePackage })
 export const portalStopContract = defineContract({ params: packageParams, body: input({ words: text(L.word).nullable() }), response: onePackage })
 const upload = output({ method: z.string(), url: z.string(), headers: z.record(z.string(), z.string()), expiresAt: instant() }).nullable()
@@ -229,12 +233,15 @@ const after = output({ ready: z.number().int(), open: z.number().int(), promised
 const both = output({ en: z.string(), it: z.string() })
 const person = output({ id: id(), name: z.string() }).nullable()
 
+const offerOut = output({ answer: z.enum(OFFER_ANSWERS), instead: officeShare.nullable(), waitUntil: businessDate().nullable() })
 const answerOut = {
   answer: z.enum(LINE_ANSWERS),
   keeps: z.number().int(),
   instead: officeShare.nullable(),
   waitUntil: businessDate().nullable(),
 }
+/** Who has a box open to pack it: "Pia packs it". `hidden`: the site does not name its workers. */
+const packer = output({ name: z.string().nullable(), hidden: z.boolean(), mine: z.boolean(), since: instant() })
 const officePackage = output({
   id: id(),
   version: z.number().int(),
@@ -271,15 +278,16 @@ const officePackage = output({
       readyOn: businessDate().nullable(),
       /** The department the missing pieces are at now. */
       where: both.nullable(),
-      answered: output(answerOut).nullable(),
+      /** `offers`: the other ways the customer may pick, beside this one. */
+      answered: output({ ...answerOut, offers: z.array(offerOut) }).nullable(),
       proposals: z.array(output({ kind: z.enum(['SAME_PIECE', 'WAIT', 'REPLACE', 'WITHOUT']), ...answerOut, needsCustomer: z.boolean(), after })),
     }),
   ),
   /** "Pieces are asked from 2 places": how many shipments the yes makes, as far as it is known now. */
   warnings: z.array(output({ code: z.enum(PACKAGE_WARNINGS), order: output({ id: id(), number: z.string() }).nullable(), value: z.string().nullable() })),
-  /** What the main button does now: yes as asked, yes with the app's pick, or a change the customer must agree to. */
+  /** What the main button does now (a change goes with every way the app proposes, unless the office takes one off): yes as asked, yes with the app's pick, or a change the customer must agree to. */
   main: z.enum(['YES', 'YES_WITH', 'SEND_CHANGE', 'PICK']).nullable(),
-  shipments: z.array(output({ shipmentId: id(), number: z.string(), status: z.string(), place: z.enum(PACKAGE_PLACES), stage: z.enum(['WAITS', 'PACKING', 'ON_THE_WAY', 'ARRIVED', 'CAME_BACK']), pieces: z.number().int(), boxes: officeBoxesView.nullable() })),
+  shipments: z.array(output({ shipmentId: id(), number: z.string(), status: z.string(), place: z.enum(PACKAGE_PLACES), stage: z.enum(['WAITS', 'PACKING', 'ON_THE_WAY', 'ARRIVED', 'CAME_BACK']), pieces: z.number().int(), packer: packer.nullable(), boxes: officeBoxesView.nullable() })),
   /** The packing bench proposes something else for a line. */
   proposal: output({ stepId: id(), by: z.string().nullable(), byHidden: z.boolean(), words: z.string().nullable(), at: instant(), lines: z.array(output({ lineId: id(), ...answerOut })) }).nullable(),
   /** The customer changed its ask after the last answer: only what is new. */
@@ -299,7 +307,7 @@ export const officeOneContract = defineContract({
   params: packageParams,
   response: { 200: output({ package: officePackage, /** "Another piece…": the customer's other free pieces, for each line that misses one. */ others: z.array(output({ lineId: id(), pieces: z.array(output({ piece: officePiece, ready: z.number().int(), same: z.boolean(), after })) })), couriers: z.array(z.string()) }) },
 })
-const lineAnswer = input({ lineId: id(), answer: z.enum(LINE_ANSWERS), keeps: z.number().int().min(0).max(L.quantity), instead: input({ salesOrderLineId: id(), size: z.string().max(40), quantity }).nullable(), waitUntil: businessDate().nullable() })
+const lineAnswer = input({ lineId: id(), answer: z.enum(LINE_ANSWERS), keeps: z.number().int().min(0).max(L.quantity), instead: input({ salesOrderLineId: id(), size: z.string().max(40), quantity }).nullable(), waitUntil: businessDate().nullable(), offers: z.array(input({ answer: z.enum(OFFER_ANSWERS), instead: input({ salesOrderLineId: id(), size: z.string().max(40), quantity }).nullable(), waitUntil: businessDate().nullable() })).max(L.offers).optional() })
 export const officeYesContract = defineContract({ params: packageParams, body: input({ ...versioned, lines: z.array(lineAnswer).max(L.lines).optional(), leavesOn: businessDate().nullable().optional() }), response: oneOffice })
 export const officeChangeContract = defineContract({
   params: packageParams,
@@ -364,33 +372,35 @@ const floorPackage = output({
   leavesOn: businessDate().nullable(),
   pieces: z.number().int(),
   /** Its shipments of this site: the packing page of each. */
-  shipments: z.array(output({ shipmentId: id(), stage: z.enum(['WAITS', 'PACKING', 'ON_THE_WAY', 'ARRIVED', 'CAME_BACK']), pieces: z.number().int(), boxed: z.number().int() })),
+  shipments: z.array(output({ shipmentId: id(), stage: z.enum(['WAITS', 'PACKING', 'ON_THE_WAY', 'ARRIVED', 'CAME_BACK']), pieces: z.number().int(), boxed: z.number().int(), packer: packer.nullable() })),
   lines: z.array(
     output({
       id: id(),
+      /** The asked piece; `sends`: what goes in the box now for it, and how many of each lie in one already. */
       piece: floorPiece,
-      goes: z.number().int(),
+      sends: z.array(output({ piece: floorPiece, quantity: z.number().int(), boxed: z.number().int() })),
+      /** These join later: agreed already, nothing to ask. `readyOn`: until when, `where`: the department they are at. */
       waits: z.number().int(),
       readyOn: businessDate().nullable(),
       where: both.nullable(),
-      /** What may go in now: the same piece at once; another one, the office is asked. Never for a piece made to measure. */
-      same: output({ piece: floorPiece, quantity: z.number().int() }).nullable(),
-      others: z.array(output({ piece: floorPiece, quantity: z.number().int() })),
-      canWait: z.boolean(),
-      canLeaveOut: z.boolean(),
+      /**
+       * "Other piece…" for pieces that should go now and lie in no box yet: the same one goes in at once; for another one of the same kind,
+       * and to send without it, the office is asked. null: nothing to say about this line.
+       */
+      other: output({ quantity: z.number().int(), same: floorPiece.nullable(), pieces: z.array(floorPiece), canLeaveOut: z.boolean() }).nullable(),
     }),
   ),
-  /** The office has a proposal of the bench, or the customer has a question: these lines wait. */
+  /** The office has a proposal of the bench, or the customer has a question about a box that is begun: nobody packs on before the answer. */
   asked: z.enum(['OFFICE', 'CUSTOMER']).nullable(),
   lastStep: output({ id: id(), kind: z.enum(STEP_KINDS), at: instant(), floor: z.boolean() }).nullable(),
 })
 export type FloorPackageView = z.input<typeof floorPackage>
 const oneFloor = { 200: output({ package: floorPackage }) }
 export const floorListContract = defineContract({ response: { 200: output({ packages: z.array(floorPackage) }) } })
-export const floorSwapContract = defineContract({ params: packageParams, body: input({ lineId: id(), salesOrderLineId: id(), size: z.string().max(40) }), response: oneFloor })
+export const floorSwapContract = defineContract({ params: packageParams, body: input({ lineId: id(), salesOrderLineId: id(), size: z.string().max(40), /** Left out: all of the line that lie in no box yet. */ quantity: quantity.optional() }), response: oneFloor })
 export const floorProposeContract = defineContract({
   params: packageParams,
-  body: input({ lineId: id(), answer: z.enum(['REPLACED', 'WAIT_UNTIL', 'LEFT_OUT']), instead: input({ salesOrderLineId: id(), size: z.string().max(40) }).nullable(), words: text(L.word).nullable() }),
+  body: input({ lineId: id(), answer: z.enum(['REPLACED', 'LEFT_OUT']), quantity: quantity.optional(), instead: input({ salesOrderLineId: id(), size: z.string().max(40) }).nullable(), words: text(L.word).nullable() }),
   response: oneFloor,
 })
 export const floorUndoContract = defineContract({ params: packageParams, body: input({ stepId: id() }), response: oneFloor })
@@ -399,3 +409,11 @@ export const floorPieceContract = defineContract({
   querystring: input({ code: z.string().trim().min(3).max(80) }),
   response: { 200: output({ basket: z.string(), piece: floorPiece, quantity: z.number().int(), /** Which line it is of, or could stand in for. */ lineId: id().nullable(), fits: z.enum(['ASKED', 'SAME', 'OTHER']) }) },
 })
+
+// ---- who packs a box (office and floor, every shipment) -------------------------------------------------------------------------------------
+
+const packerParams = input({ shipmentId: id() })
+const packerOut = { 200: output({ shipmentId: id(), packer: packer.nullable() }) }
+export const whoPacksContract = defineContract({ params: packerParams, response: packerOut })
+export const openBoxContract = defineContract({ params: packerParams, body: input({ takeOver: z.boolean().default(false) }), response: packerOut })
+export const leaveBoxContract = defineContract({ params: packerParams, body: input({}), response: packerOut })

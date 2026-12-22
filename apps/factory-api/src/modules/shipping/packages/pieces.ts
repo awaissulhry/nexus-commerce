@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import { JOIN_ORDER_STATUSES } from '@nexus/factory-domain/shipping/shipments'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
-import type { OwnPiece } from '@nexus/factory-domain/shipping-packages/proposals'
+import { kindOfGarment, type OwnPiece } from '@nexus/factory-domain/shipping-packages/proposals'
 import { heldPieces, OPEN_PACKAGE_STATES, pieceKey, type PackageState, type PieceRef } from '@nexus/factory-domain/shipping-packages/rules'
 import { readBackorders } from '../shipments/backorder'
 import { shipByLookup } from '../queue/promise'
@@ -31,7 +31,8 @@ export interface PieceOf extends PieceRef {
   readonly styleId: string
   readonly styleName: string
   readonly styleCode: string
-  readonly productType: string
+  /** What kind of garment it is; null: nobody said (only the same product is of its kind). */
+  readonly kind: string | null
   readonly colourwayId: string
   readonly colourName: string
   /** The product's sizes in their order. */
@@ -52,6 +53,8 @@ export interface PieceRow extends PieceOf {
   readonly packing: number
   /** The promised day of what is not ready; null: none promised. */
   readonly readyOn: BusinessDate | null
+  /** Released or not, asked for by these open packages and on no shipment yet. */
+  readonly promised: readonly { readonly packageId: string; readonly seq: number | null; readonly quantity: number }[]
   /** In which open packages, and how many that have not left. */
   readonly inPackages: readonly { readonly packageId: string; readonly seq: number | null; readonly quantity: number }[]
 }
@@ -96,7 +99,7 @@ const LINE = {
   styleId: true,
   colourwayId: true,
   sizeText: true,
-  style: { select: { code: true, name: true, productType: true, sizes: true } },
+  style: { select: { code: true, name: true, productType: true, productTypeProfileId: true, sizes: true } },
   colourway: { select: { name: true } },
 } as const
 
@@ -121,7 +124,7 @@ export async function pieceNames(db: Reader, partyId: string, lineIds: readonly 
           styleId: line.styleId,
           styleName: line.style.name,
           styleCode: line.style.code,
-          productType: line.style.productType,
+          kind: kindOfGarment(line.style),
           colourwayId: line.colourwayId,
           colourName: line.colourway.name,
           range: line.style.sizes,
@@ -146,7 +149,7 @@ export async function customerPieces(db: Reader, place: { readonly companyId: st
 
   // What each open package holds beside its shipments, the first asked first; and what of a piece lies on packages' shipments.
   const onBoxes = new Map<string, number>()
-  const beside = new Map<string, { packageId: string; quantity: number }[]>()
+  const beside = new Map<string, { packageId: string; seq: number | null; quantity: number }[]>()
   const inPackages = new Map<string, { packageId: string; seq: number | null; quantity: number }[]>()
   const boxed = new Map<string, Map<string, number>>()
   for (const pack of packages) {
@@ -164,7 +167,7 @@ export async function customerPieces(db: Reader, place: { readonly companyId: st
     boxed.set(pack.id, own)
     for (const [key, piece] of heldPieces(pack.state as PackageState, pack.lines.map(lineFacts))) {
       const waits = Math.max(0, piece.quantity - (own.get(key) ?? 0))
-      if (waits > 0) beside.set(key, [...(beside.get(key) ?? []), { packageId: pack.id, quantity: waits }])
+      if (waits > 0) beside.set(key, [...(beside.get(key) ?? []), { packageId: pack.id, seq: pack.customerSeq, quantity: waits }])
       const here = piece.quantity - (gone.get(key) ?? 0)
       if (here > 0) inPackages.set(key, [...(inPackages.get(key) ?? []), { packageId: pack.id, seq: pack.customerSeq, quantity: here }])
     }
@@ -190,6 +193,7 @@ export async function customerPieces(db: Reader, place: { readonly companyId: st
         soon: Math.max(0, size.backorder - held - ready),
         packing: Math.max(0, size.open - (onBoxes.get(key) ?? 0)),
         readyOn: promised(line.lineId, size.size),
+        promised: beside.get(key) ?? [],
         inPackages: inPackages.get(key) ?? [],
       })
     }
@@ -220,7 +224,7 @@ const placeIn = (row: PieceRow): number => {
 
 /** The free pieces of the customer as the proposals read them. */
 export const freePieces = (pieces: CustomerPieces): OwnPiece[] =>
-  pieces.rows.map((row) => ({ salesOrderLineId: row.salesOrderLineId, size: row.size, styleId: row.styleId, colourwayId: row.colourwayId, productType: row.productType, madeToMeasure: row.madeToMeasure, ready: row.ready }))
+  pieces.rows.map((row) => ({ salesOrderLineId: row.salesOrderLineId, size: row.size, styleId: row.styleId, colourwayId: row.colourwayId, kind: row.kind, madeToMeasure: row.madeToMeasure, ready: row.ready }))
 
 // ---- goods in our warehouses ---------------------------------------------------------------------------------------------------------
 
@@ -260,4 +264,15 @@ export async function warehouseBoxes(db: Reader, place: { readonly companyId: st
     }
     return { shipmentId: leg.shipmentId, placeName: site?.name ?? '', placeCity: cityOf(site?.address), since: leg.arrivedAt!, labelSent: leg.customerLabelFileId !== null, inPackage: asked.get(leg.shipmentId) ?? null, lines: [...lines.values()] }
   })
+}
+
+/**
+ * Which pieces open packages ask for that lie on no shipment yet, by piece: the list Ready to ship says "1 of them is promised to Package 7",
+ * so nobody sends it with something else by mistake.
+ */
+export async function promisedPieces(db: Reader, places: readonly { readonly companyId: string; readonly partyId: string }[]): Promise<Map<string, PieceRow['promised']>> {
+  const out = new Map<string, PieceRow['promised']>()
+  const asking = await db.package.findMany({ where: { AND: [{ OR: places.map(({ companyId, partyId }) => ({ companyId, partyId })) }, STILL_HOLDS] }, select: { companyId: true, partyId: true }, distinct: ['companyId', 'partyId'] })
+  for (const place of asking) for (const row of (await customerPieces(db, place)).rows) if (row.promised.length > 0) out.set(pieceKey(row), row.promised)
+  return out
 }
