@@ -8,7 +8,7 @@ import {
   SHIP_QUEUE_CSV_COLUMNS, TAB_DEFS, URGENCY_DEFS, carrierBanner, countryOf, createResultWords, shipByWords, shipToCountryOfRow, shipQueueApiQuery, skipWords,
   partShipConfirm, partShipResultWords, snoozeUntil, stockWords, tabActions, tabCount, toggleUrgency, urgencyCount, urgencyOfRow, verbResultWords,
   BULK_RATES_MAX, KNOWN_MARKETS, chunk, createWords, failedRates, heldRateIds, holdsLinkShown,
-  cardCountWords, orderCountWords, marketOptions, mergeRates, needsCarrier, PHONE_HIDDEN, phoneHideLeftover, queuePersistKeys, queueLines, rateCellOf, rateNames,
+  cardCountWords, orderCountWords, marketOptions, mergeRates, sameHeldRows, needsCarrier, PHONE_HIDDEN, phoneHideLeftover, queuePersistKeys, queueLines, rateCellOf, rateNames,
   type BulkRate, type QueueAnswer, type QueueOrder,
 } from './queueModel'
 
@@ -285,6 +285,23 @@ describe('mergeRates: a bulk-rates answer into the page', () => {
   it('an answer for a new page drops the old map', () => {
     const old = mergeRates(null, 10, 10, [a])
     expect([...mergeRates(old, 20, 20, [b])!.map.keys()]).toEqual(['s2'])
+  })
+})
+
+describe('sameHeldRows: an order event re-reads the rates only when a held row changed', () => {
+  const heldRow = (over: Partial<QueueOrder> = {}) => order({ hold: { shipmentId: 's1', heldAt: null, reason: null }, ...over })
+  const read = (tab: QueueAnswer['tab'], items: QueueOrder[]): QueueAnswer => ({ ...answer(), tab, items })
+  it('the same rows: the rates stand', () => {
+    expect(sameHeldRows(read('held', [heldRow()]), read('held', [heldRow()]))).toBe(true)
+  })
+  it('a new, changed or gone row: they are read again', () => {
+    const before = read('held', [heldRow()])
+    expect(sameHeldRows(before, read('held', [heldRow(), heldRow({ id: 'o2' })]))).toBe(false)
+    expect(sameHeldRows(before, read('held', [heldRow({ totalQuantity: 4 })]))).toBe(false)
+    expect(sameHeldRows(before, read('held', []))).toBe(false)
+  })
+  it('the other tabs have no rates to keep', () => {
+    expect(sameHeldRows(read('ready', []), read('ready', []))).toBe(false)
   })
 })
 

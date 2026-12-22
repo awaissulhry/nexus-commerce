@@ -12,6 +12,7 @@
  *   rateColumnShown(tab)              Waiting for stock and Snoozed have no Carrier · rate column (board O03)
  *   waitingOffer(…)                   the empty Ready tab offers "Show waiting for stock (n)" (board O05)
  *   oneRun()                          a bulk runs once: a second press while one is open sends nothing
+ *   allMatchingHolds(…)               does "all matching" still hold after a change of the ticks
  *   countChangedAsk(seen, now, verb)  "74 orders match now, not 64. Create 74 shipments?" before any bulk on all matching
  */
 import type { ShipQueueParams, ShipQueueTab } from '../_lib/outboundParams'
@@ -181,6 +182,14 @@ export const BULK_VERB_WORDS = {
   partShip: (n: number) => `Ship what we have for ${n} ${n === 1 ? 'order' : 'orders'}`,
   export: (n: number) => `Export ${n} ${n === 1 ? 'order' : 'orders'}`,
 } satisfies Record<string, BulkVerbWords>
+
+/**
+ * "Select all N matching" holds while the whole page is ticked: unticking a row (or Clear) gives the page back. A fresh
+ * read that takes a ticked row off the page (`rowDataChanged`, the grid's own word) is not an untick.
+ */
+export function allMatchingHolds(source: string, ticked: number, onPage: number): boolean {
+  return source === 'rowDataChanged' || ticked >= onPage
+}
 
 /**
  * "Select all N matching" read back a different number (orders came or went since the person looked): the page asks

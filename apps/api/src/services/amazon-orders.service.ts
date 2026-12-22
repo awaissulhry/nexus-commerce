@@ -869,8 +869,9 @@ export class AmazonOrdersService {
     // O.6: emit lifecycle event so OrdersWorkspace auto-refreshes
     // without polling. Created vs. updated mirrors the upsert path —
     // `created` comes from the locked state read; otherwise the row was
-    // touched (status / metadata refresh).
-    void (async () => {
+    // touched (status / metadata refresh). Sent last (the `finally` below):
+    // the Ship queue sorts an order by its lines and stock holds.
+    const announceOrder = async () => {
       try {
         const { publishOrderEvent } = await import('./order-events.service.js')
         // AR.4 — enrich payload so subscribers can optimistically
@@ -902,7 +903,7 @@ export class AmazonOrdersService {
       } catch {
         // bus failure must not break ingestion
       }
-    })()
+    }
 
     // O.21a: ensure Customer FK + refresh aggregate cache. Fire-and-
     // forget — a customer-side failure must never abort the order
@@ -943,46 +944,51 @@ export class AmazonOrdersService {
       })()
     }
 
-    // O.5: upsert by (orderId, externalLineItemId=Amazon OrderItemId)
-    // instead of delete-then-create. OrderItem.id stays stable across
-    // SP-API re-polls so ReturnItem.orderItemId joins keep working
-    // when the same order is touched twice (e.g. shipping update +
-    // refund-on-return both arrive within a 15-min cron window).
-    // Same-SKU-on-multiple-lines is still allowed because the unique
-    // key is the line id, not the SKU.
-    const items = await amazonService.fetchOrderItems(raw.AmazonOrderId, accountId)
-    const createdItems: Array<{ productId: string | null; quantity: number; sku: string }> = []
-    for (const item of items) {
-      try {
-        const created = await this.upsertOrderItem(order.id, item, { accountId, marketplace })
-        createdItems.push(created)
-        summary.itemsUpserted++
-      } catch (err) {
-        summary.itemsFailed++
-        logger.warn('amazon-orders: item upsert failed', {
-          orderId: raw.AmazonOrderId,
-          orderItemId: item.OrderItemId,
-          error: err instanceof Error ? err.message : String(err),
+    try {
+      // O.5: upsert by (orderId, externalLineItemId=Amazon OrderItemId)
+      // instead of delete-then-create. OrderItem.id stays stable across
+      // SP-API re-polls so ReturnItem.orderItemId joins keep working
+      // when the same order is touched twice (e.g. shipping update +
+      // refund-on-return both arrive within a 15-min cron window).
+      // Same-SKU-on-multiple-lines is still allowed because the unique
+      // key is the line id, not the SKU.
+      const items = await amazonService.fetchOrderItems(raw.AmazonOrderId, accountId)
+      const createdItems: Array<{ productId: string | null; quantity: number; sku: string }> = []
+      for (const item of items) {
+        try {
+          const created = await this.upsertOrderItem(order.id, item, { accountId, marketplace })
+          createdItems.push(created)
+          summary.itemsUpserted++
+        } catch (err) {
+          summary.itemsFailed++
+          logger.warn('amazon-orders: item upsert failed', {
+            orderId: raw.AmazonOrderId,
+            orderItemId: item.OrderItemId,
+            error: err instanceof Error ? err.message : String(err),
+          })
+        }
+      }
+
+      // S.2: FBM stock lifecycle. FBA never touched here. Cancellations
+      // are handled by the existing handleOrderCancelled cascade above
+      // (which now also releases open reservations — see order-cancellation).
+      // Never for a cancelled order, nor a re-read of one already cancelled, refunded or returned. A
+      // re-read of a shipped order still runs: reserveOpenOrder holds only what the line still owes
+      // (nothing once taken — before, every re-read held the units again and the reconcile took them).
+      if (fulfillmentMethod === 'FBM' && order.status !== 'CANCELLED' && !FBM_NO_HOLD_ON_REREAD.has(previousStatus ?? '')) {
+        await this.applyFbmStockLifecycle({
+          orderId: order.id,
+          rawAmazonOrderId: raw.AmazonOrderId,
+          items: createdItems,
+          shippedRead,
+          summary,
+          accountId,
+          marketplace,
         })
       }
-    }
-
-    // S.2: FBM stock lifecycle. FBA never touched here. Cancellations
-    // are handled by the existing handleOrderCancelled cascade above
-    // (which now also releases open reservations — see order-cancellation).
-    // Never for a cancelled order, nor a re-read of one already cancelled, refunded or returned. A
-    // re-read of a shipped order still runs: reserveOpenOrder holds only what the line still owes
-    // (nothing once taken — before, every re-read held the units again and the reconcile took them).
-    if (fulfillmentMethod === 'FBM' && order.status !== 'CANCELLED' && !FBM_NO_HOLD_ON_REREAD.has(previousStatus ?? '')) {
-      await this.applyFbmStockLifecycle({
-        orderId: order.id,
-        rawAmazonOrderId: raw.AmazonOrderId,
-        items: createdItems,
-        shippedRead,
-        summary,
-        accountId,
-        marketplace,
-      })
+    } finally {
+      // Also after a failed line read or hold: the order itself is saved, and open pages must show it.
+      void announceOrder()
     }
   }
 

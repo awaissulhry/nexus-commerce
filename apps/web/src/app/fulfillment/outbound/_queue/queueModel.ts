@@ -12,6 +12,7 @@
  *   queueLines / createWords / holdsLinkShown   the Items cell's lines, the row's Create words, the Waiting tab's Holds link
  *   chunk / heldRateIds / rateCellOf            the On hold tab's rates (POST bulk-rates, 50 ids a call) → the Carrier · rate cell
  *   mergeRates                                  a bulk-rates answer into the page's rates (a late one for an old page is dropped)
+ *   sameHeldRows                                On hold: nothing changed, so an order event leaves its rates standing
  *   (the "Shipment created" banner, board O02b, lives in `createdBanner.ts`)
  */
 import type { ShipQueueParams, ShipQueueTab, Urgency } from '../_lib/outboundParams'
@@ -465,6 +466,14 @@ export function mergeRates(
   const map = new Map(prev?.at === answerAt ? prev.map : [])
   for (const r of results) map.set(r.id, r)
   return { at: answerAt, map }
+}
+
+/**
+ * On hold, re-read after an order event: the same rows as before, so the rates on screen still hold. Order events come
+ * often (every Amazon sync, also for orders Amazon ships) and each rate read asks the carriers live.
+ */
+export function sameHeldRows(before: QueueAnswer, now: QueueAnswer): boolean {
+  return before.tab === 'held' && now.tab === 'held' && JSON.stringify(before.items) === JSON.stringify(now.items)
 }
 
 // ── Phone (board O02ShipQueuePhone: a card list, not the grid) ──────────────────────────────────────────────────────
