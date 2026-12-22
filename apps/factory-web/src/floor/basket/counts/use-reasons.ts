@@ -11,7 +11,7 @@ import { glyphOf } from '../../tasks/reasons/view/ReasonPicker'
 const LISTS = ['SCRAP', 'REWORK'] as const
 
 /** The site's reasons of a bad garment and of a repair, as tiles; read when the window opens, else as this device last read them. */
-export function useCountReasons(open: boolean): { readonly state: PickerList['state']; readonly tiles: (list: (typeof LISTS)[number]) => readonly ReasonTile[] } {
+export function useCountReasons(open: boolean): { readonly state: PickerList['state']; readonly tiles: (list: (typeof LISTS)[number]) => readonly ReasonTile[]; /** A reason in English, for who reads it in the office. */ readonly inEnglish: (list: (typeof LISTS)[number], code: string) => string | null } {
   const { api, online, sessionEnded } = useFloor()
   const language = useDataLanguage()
   const [list, setList] = useState<PickerList>(() => listBeforeRead(LISTS))
@@ -31,5 +31,6 @@ export function useCountReasons(open: boolean): { readonly state: PickerList['st
     (kind: (typeof LISTS)[number]) => tilesOf(list.reasons.filter((reason) => reason.list === kind), language).map((tile): ReasonTile => ({ id: tile.id, label: tile.label, icon: glyphOf(tile.icon), tone: tile.tone })),
     [list, language],
   )
-  return { state: list.state, tiles }
+  const inEnglish = useCallback((kind: (typeof LISTS)[number], code: string) => tilesOf(list.reasons.filter((reason) => reason.list === kind), 'en').find((tile) => tile.id === code)?.label ?? null, [list])
+  return { state: list.state, tiles, inEnglish }
 }

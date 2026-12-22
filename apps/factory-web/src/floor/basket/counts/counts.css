@@ -50,3 +50,21 @@
   color: var(--nds-text-2);
   font-size: var(--nds-density-font-label);
 }
+
+/* One garment: every reason in one look, two a row, one tap */
+.fw-cnt-why {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr));
+  gap: var(--nds-space-8);
+}
+.fw-cnt-why > .nds-floor-btn {
+  justify-content: flex-start;
+  width: 100%;
+  height: auto;
+  min-height: 56px;
+  text-align: start;
+}
+.fw-cnt-why .nds-floor-btn-label {
+  white-space: normal;
+  font-size: var(--nds-font-size-md);
+}

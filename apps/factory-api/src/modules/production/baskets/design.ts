@@ -15,6 +15,7 @@ import { basketPlacesOf } from './board-store'
 import { givenToday } from '../dispatch/gives'
 import { codeOf, readingRight } from './read'
 import { asUnknownBasket, basketWordsFor, NOT_A_BASKET_WORDS } from './store'
+import { toMeasureOf } from './to-measure'
 
 /**
  * GET /production/baskets/:bundleId/design (owr-s5-20 step 7; look/S5.md W-82 (3) c; prototype P/fplus.js:117 "See the design" and
@@ -108,6 +109,7 @@ export async function readBasketDesign(caller: CommandCaller, bundleIdOrCode: st
 
   // Need to know, before anything of the design is read: the team leader, or the person given this basket by name.
   const line = await systemView(caller).withClient((db: Reader) => orderLineOf(db, card.bundle.workOrderSizeId))
+  const toMeasure = (await systemView(caller).withClient((db: Reader) => toMeasureOf(db, [{ workOrderId, workOrderSizeId: card.bundle.workOrderSizeId }]))).get(card.bundle.workOrderSizeId) ?? null
   if (line.restricted && !holds(actor, FLOOR_LEAD)) {
     const given = await caller.withClient(async (db: Reader) => {
       // S5 N25: given TODAY (dispatch/gives.ts), naming it or as the whole step it stands at: a give of another day opens nothing.
@@ -129,7 +131,8 @@ export async function readBasketDesign(caller: CommandCaller, bundleIdOrCode: st
       where: { styleId: header.styleId, view: { in: ['FRONT', 'BACK'] }, AND: [{ OR: [{ revisionId: null }, { revisionId: header.styleRevisionId }] }, { OR: [{ colourwayId: null }, { colourwayId: cell.colourwayId }] }] },
       select: { fileId: true, view: true, revisionId: true, colourwayId: true, isMain: true, seq: true, createdAt: true },
     })
-    const measurements = header.styleRevisionId ? await sizeMeasurements(db, header.styleRevisionId, cell.size) : []
+    // Made to measure: the table of the size its pattern starts from is not this garment's, and would be cut from.
+    const measurements = header.styleRevisionId && toMeasure === null ? await sizeMeasurements(db, header.styleRevisionId, cell.size) : []
     return { header, cell, style, label, images, measurements }
   })
 
@@ -167,6 +170,7 @@ export async function readBasketDesign(caller: CommandCaller, bundleIdOrCode: st
     front: pictureOf(frontId),
     back: pictureOf(backId),
     measurements: facts.measurements,
+    toMeasure,
     details: { product, material: basketMaterialOf(card.bundle.colourwayName), size: card.bundle.size || facts.cell.size || null, pieces: line.pieces },
   }
 }

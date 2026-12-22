@@ -1,6 +1,6 @@
 'use client'
 
-import { Check, ChevronLeft, ChevronRight, Hand, Hourglass, Image as ImageIcon, Users } from 'lucide-react'
+import { Check, ChevronLeft, ChevronRight, Hand, Hourglass, Image as ImageIcon, RotateCcw, Users } from 'lucide-react'
 import { departmentToneClass } from '../../../../lib/department/model'
 import { useFloorWords } from '../../../../lib/floor-words/FloorWords'
 import type { BasketRow } from '../../api'
@@ -42,6 +42,12 @@ export function BasketCard({ row, locale, now, newDesign, savedHere = false, rtl
         {sub ? <BasketSub sub={sub} className="fw-bkc-sub" /> : null}
         <span className="fw-bkc-chips">
           {row.flags.first ? <RowFlags first /> : null}
+          {/* Quality sent it back: said on the list, before anybody opens it */}
+          {row.sentBack ? (
+            <ToneFlag tone="red" icon={<RotateCcw />}>
+              {fw('flag.sentBack')}
+            </ToneFlag>
+          ) : null}
           {/* S5 N25 (owner round 2026-12-17): given to the reader today (violet, the hand: as the leader's "Given"). */}
           {row.givenToYou ? (
             <ToneFlag tone="violet" icon={<Hand />}>
@@ -81,7 +87,7 @@ export function BasketCard({ row, locale, now, newDesign, savedHere = false, rtl
         </span>
       </span>
       {row.size ? (
-        <SizeChip size={row.size} stacked />
+        <SizeChip size={row.size} toMeasure={Boolean(row.toMeasure)} stacked />
       ) : (
         <span className="fw-bkc-go" aria-hidden="true">
           {rtl ? <ChevronLeft /> : <ChevronRight />}

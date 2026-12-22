@@ -1,6 +1,6 @@
 'use client'
 
-import { ArrowLeft, ArrowRight, Calendar, Camera, CameraOff, Check, CircleAlert, CircleCheck, CloudOff, FastForward, Hand, Hourglass, Image as ImageIcon, Layers, Lock, LockOpen, Maximize2, MessageSquare, Package, Play, RotateCcw, Route, Shirt, Tag, TriangleAlert, UserCheck, UserRoundCheck } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Calendar, Camera, CameraOff, Check, CircleAlert, CircleCheck, CloudOff, FastForward, Hand, Hourglass, Image as ImageIcon, Layers, Lock, LockOpen, Maximize2, MessageSquare, Package, Play, RotateCcw, Route, Ruler, Shirt, Tag, TriangleAlert, UserCheck, UserRoundCheck } from 'lucide-react'
 import { FloorButton, PinPad, type CameraScanner } from '@nexus/ui/floor'
 import { Field } from '@nexus/ui/components'
 import { ReadAloudButton } from '@nexus/ui/floor/ReadAloud/index'
@@ -13,7 +13,7 @@ import { FloorState } from '../../../frame/view/FloorState'
 import { floorDate } from '../../../format'
 import { useFloorFormatLocale } from '../../../use-floor-locale'
 import { HidePhoto } from '../../../tasks/cutting/view/HidePhoto'
-import { teamPictureOf, type BasketOwnFact, type BasketRead } from '../../api'
+import { teamPictureOf, type BasketOwnFact, type BasketRead, type ToMeasure } from '../../api'
 import { BasketDock, DockChip, dockDraws, type BasketDockModel, type DockAction } from '../../dock/BasketDock'
 import { QcCard, type QcAction, type QcCardModel } from '../../dock/QcCard'
 import { AskCard, AskWindow, NotesTile, PhotoTile, PhotoWindow, ProblemCard } from '../../help'
@@ -159,7 +159,7 @@ export interface BasketPageViewModel {
   /** This person signed the check a moment ago on this page (its release waits): the answer takes the first screen. */
   readonly justPassed?: boolean
   /** Sent back with "Not good": what is wrong, in the reader's language; null or absent: it was not. */
-  readonly sentBack?: string | null
+  readonly sentBack?: { readonly words: string | null } | null
 }
 
 export type BasketPageAction =
@@ -300,7 +300,7 @@ function Basket({ model, view, read, onAction }: { readonly model: BasketPageVie
           </div>
           {view.basket.words.size ? (
             <span className="fw-ck-sizeline">
-              <SizeChip size={view.basket.words.size} />
+              <SizeChip size={view.basket.words.size} toMeasure={Boolean(view.basket.toMeasure)} />
               <span>{tb('facts.pieces', { count: view.basket.quantity })}</span>
             </span>
           ) : null}
@@ -325,6 +325,19 @@ function Basket({ model, view, read, onAction }: { readonly model: BasketPageVie
         {waiting ? <CheckCard standing={waiting} busy={model.dock.busy} fresh={model.justPassed ?? false} labelReason={model.label?.reason ?? null} language={model.label?.language ?? 'en'} onRelease={() => onAction({ type: 'releaseChecked' })} onWithoutLabel={() => onAction({ type: 'labelOpen' })} /> : null}
         {/* Not checked yet, and a paper is missing: said before the check, with who adds it */}
         {ahead.length > 0 ? <AheadCard waits={ahead} labelReason={model.label?.reason ?? null} language={model.label?.language ?? 'en'} onWithoutLabel={() => onAction({ type: 'labelOpen' })} /> : null}
+        {/* It came back: what is wrong stands first, before the step and the facts */}
+        {model.sentBack ? (
+          <div className="fw-bk-needs" data-tone="warning" role="status">
+            <RotateCcw aria-hidden="true" />
+            <div className="fw-bk-needs-text">
+              <span className="fw-bk-needs-title">{fw(model.sentBack.words ? 'check.sentBack' : 'check.cameBack')}</span>
+              {model.sentBack.words ? <bdi>{model.sentBack.words}</bdi> : null}
+            </div>
+          </div>
+        ) : null}
+        {/* A problem that was told: who has it, on the first screen */}
+        <ProblemCard read={view} onChanged={changed} />
+        {view.basket.toMeasure ? <MeasureLine toMeasure={view.basket.toMeasure} base={view.basket.words.size} /> : null}
         {/* owr-s5-19 step 2: the step bar's hint "Change the step of B-0001J2" names the basket, never its card code */}
         {bar ? <StepBar bar={bar} code={name} onChange={model.stepsReady ? () => onAction({ type: 'dock', action: 'changeStep' }) : null} /> : null}
         {model.elsewhere && model.scanned && bar ? <ElsewhereLine view={view} now={bar.now} next={bar.next} /> : null}
@@ -377,17 +390,7 @@ function Basket({ model, view, read, onAction }: { readonly model: BasketPageVie
             </span>
           </div>
         ) : null}
-        {model.sentBack ? (
-          <div className="fw-bk-needs" data-tone="warning" role="status">
-            <RotateCcw aria-hidden="true" />
-            <div className="fw-bk-needs-text">
-              <span className="fw-bk-needs-title">{fw('check.sentBack')}</span>
-              <bdi>{model.sentBack}</bdi>
-            </div>
-          </div>
-        ) : null}
         <AskCard read={view} onChanged={changed} />
-        <ProblemCard read={view} onChanged={changed} />
         {model.helpReady ? <AskWindow open={model.askOpen} onClose={() => onAction({ type: 'closeAsk' })} read={view} onChanged={changed} /> : null}
         {model.qc ? <QcCard model={model.qc} onAction={(action) => onAction({ type: 'qc', action })} /> : null}
         {model.helpReady ? (
@@ -414,6 +417,21 @@ function Basket({ model, view, read, onAction }: { readonly model: BasketPageVie
 
 /** "Design page" longer than this many letters draws smaller, on one line (owb-fl-lm6 row 4). */
 const DESIGN_LONG = 14
+
+/** Made to measure: where the measurements are (on the paper, never on this screen), and what to do when the paper is not there. */
+function MeasureLine({ toMeasure, base }: { readonly toMeasure: ToMeasure; readonly base: string | null }) {
+  const tb = useT(BASKET_NS)
+  const fw = useFloorWords(BASKET_NS)
+  return (
+    <div className="fw-bk-needs" data-tone={toMeasure.paper ? 'info' : 'warning'} role="note">
+      <Ruler aria-hidden="true" />
+      <div className="fw-bk-needs-text">
+        <span className="fw-bk-needs-title">{fw(toMeasure.paper ? 'measure.paper' : 'measure.noPaper')}</span>
+        {base ? <span>{tb('measure.base', { size: base })}</span> : null}
+      </div>
+    </div>
+  )
+}
 
 /**
  * A basket this person may not open (R23, R44; P/floor.js `flock`): a big lock, its number, why, and "Ask the team leader" (fl8).

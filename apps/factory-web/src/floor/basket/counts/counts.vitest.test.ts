@@ -7,6 +7,7 @@ import { garmentsHere, myNextOf } from '../model'
 import { takeStart, wishStart } from '../start-next'
 import { correctDoor } from './correct-door'
 import { allGood, balanced, correctHeld, correctPayload, counted, countsOf, draftOf, notAllGoodHeld } from './model'
+import { pieceCallOf, tellPiece, tellWords } from './tell'
 
 /** A basket's counts on the phone, the first card of the home and its Start. Made-up baskets. */
 
@@ -122,5 +123,37 @@ describe('the words', () => {
     const keys = Object.keys(messagesFor('en', ['floor-counts'])['floor-counts']!)
     expect(keys.length).toBeGreaterThan(40)
     for (const locale of FLOOR_LOCALES) for (const key of keys) expect(messagesFor(locale, ['floor-counts'])['floor-counts']?.[key], `${locale} ${key}`).toBeTruthy()
+  })
+})
+
+describe('nothing in the basket is good: it stays, and the team leader is told what is wrong', () => {
+  const type = (code: string) => ({ id: `t-${code}`, code })
+  const READ = { basket: { id: 'b-1', code: 'BN-1', workOrderId: 'wo-1' } } as never
+
+  it('goes as the site\'s own "a piece is bad", else as its call for the team leader; a site with neither says so', () => {
+    expect(pieceCallOf([type('MATERIAL'), type('TEAM_LEADER'), type('DAMAGED')])?.code).toBe('DAMAGED')
+    expect(pieceCallOf([type('TEAM_LEADER'), type('QUALITY')])?.code).toBe('QUALITY')
+    expect(pieceCallOf([type('MATERIAL'), type('TEAM_LEADER')])?.code).toBe('TEAM_LEADER')
+    expect(pieceCallOf([type('MATERIAL')])).toBeNull()
+  })
+
+  it('the reason is read in the office and by who speaks the worker\'s language', () => {
+    expect(tellWords('To repair: Sew again', 'دوبارہ سلائی')).toBe('To repair: Sew again · دوبارہ سلائی')
+    expect(tellWords('Torn', 'Torn')).toBe('Torn')
+  })
+
+  it('no report is sent, so the basket does not go on; with no network the call is kept on the phone', async () => {
+    const kept: { kind: string; payload: unknown }[] = []
+    const queue = { enqueue: async (kind: string, payload: unknown) => (kept.push({ kind, payload }), { clientEventId: 'c-1' }) }
+    const none = await tellPiece({ api: {} as never, queue: queue as never, online: false, deviceId: null, read: READ, note: 'Torn' })
+    expect(none).toEqual({ kind: 'noCall' })
+    expect(kept).toEqual([])
+  })
+
+  it('three languages say it, the basket "stays here" in each', () => {
+    for (const locale of FLOOR_LOCALES) {
+      const words = messagesFor(locale, ['floor-counts'])['floor-counts']!
+      for (const key of ['one.title', 'one.stays', 'one.repair', 'one.bad', 'one.noCall', 'toMeasure', 'sendNone']) expect(words[key], `${locale} ${key}`).toBeTruthy()
+    }
   })
 })

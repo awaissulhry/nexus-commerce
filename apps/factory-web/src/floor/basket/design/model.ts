@@ -31,6 +31,8 @@ export interface DesignSheetModel {
    * A made-to-measure suit's body measures never come here (measurement pages never FLOOR: the wall).
    */
   readonly sizeOnly: string | null
+  /** Made to measure: the part says where the measurements are; null: a standard size. */
+  readonly toMeasure: { readonly paper: boolean } | null
   /** Each detail's value; null: not decided yet. */
   readonly details: readonly { readonly key: DetailKey; readonly value: string | null }[]
 }
@@ -47,7 +49,8 @@ export function designSheetOf(design: BasketDesign, locale: string): DesignSheet
     front: design.front,
     back: design.back,
     measurements: design.measurements.map((point) => ({ key: point.code, name: pointNameOf(point, locale), value: cmWordsOf(point.cm, locale) })),
-    sizeOnly: design.measurements.length === 0 ? text(design.details.size) : null,
+    sizeOnly: design.measurements.length === 0 && !design.toMeasure ? text(design.details.size) : null,
+    toMeasure: design.toMeasure ?? null,
     details: [
       { key: 'product', value: text(design.details.product) },
       { key: 'material', value: text(design.details.material) },

@@ -30,6 +30,8 @@ import { BASKET_HOME, basketNameOf, deptOf, dockOf, elsewhereOf, garmentsHere, p
 import { BASKET_NS } from '../parts'
 import { countsOf } from '../counts/model'
 import { NotAllGood } from '../counts/NotAllGood'
+import { tellPiece, tellWords } from '../counts/tell'
+import { ToldLine } from '../help/view/ToldLine'
 import { takeStart } from '../start-next'
 // owr-s5-14 (W-82): the changed design's words without the note's prefix.
 import { designWordsOf } from '../for-you'
@@ -134,6 +136,7 @@ export function BasketPage({ code }: { readonly code: string }) {
   const store = useFloor()
   const router = useFloorRouter()
   const feedback = useConfirmFeedback()
+  const tc = useT('floor-counts')
   const tb = useT(BASKET_NS)
   // owb-fl7: department names in the floor's own language (Urdu names where the server has them).
   const { me, api, online, floorLocale: locale, queue, sessionEnded } = store
@@ -401,6 +404,25 @@ export function BasketPage({ code }: { readonly code: string }) {
       if (entry) undoStore.put(me.worker.id, entry)
       else putFlash(flash)
       goHome()
+      return null
+    })
+
+  /** Nothing in it is good: the basket stays, the team leader is told what is wrong; its red card says who comes. */
+  const [toldAt, setToldAt] = useState<number | null>(null)
+  const tellNone = (inEnglish: string, asTapped: string) =>
+    act(async () => {
+      if (!view) return { kind: 'unavailable' }
+      const outcome = await tellPiece({ api, queue, online, deviceId: store.device?.device.id ?? null, read: view, note: tellWords(inEnglish, asTapped) })
+      if (outcome.kind === 'problem') return outcome.problem
+      if (outcome.kind === 'noCall' || outcome.kind === 'department') {
+        feedback('error')
+        setProblem(tc('one.noCall'))
+        return null
+      }
+      feedback('success')
+      setCountsOpen(false)
+      setToldAt(Date.now())
+      await read(scanned)
       return null
     })
 
@@ -911,7 +933,7 @@ export function BasketPage({ code }: { readonly code: string }) {
         sign: sign && view ? { act: sign.act, stage: sign.stage, busy: sign.busy, pinProblem: sign.pinProblem, code: basketNameOf(view.basket.code), size: view.basket.words.size, pieces: tb('facts.pieces', { count: view.check?.standing?.garments ?? view.check?.rights?.garments ?? view.basket.quantity }), name: me.worker.displayName, secondName: view.check?.rights?.secondName ?? false, missing: notReleasedWords(tb, stillWaits(waitsAheadOf(view.check), sign.body.override?.reason), locale), without: sign.body.override ? labelReasonWords(sign.body.override.reason, locale) : null } : null,
         justPassed,
         label: { reason: labelReason, open: labelOpen, language: locale },
-        sentBack: view?.sentBack ? faultOfNote(view.sentBack.note, locale) : null,
+        sentBack: view?.sentBack ? { words: view.sentBack.note === null ? null : faultOfNote(view.sentBack.note, locale) } : null,
       }}
       onFrame={onFrame}
       onAction={onAction}
@@ -922,14 +944,17 @@ export function BasketPage({ code }: { readonly code: string }) {
         open={countsOpen}
         code={view.basket.code}
         size={view.basket.words.size}
+        toMeasure={Boolean(view.basket.toMeasure)}
         garments={garmentsHere(view.basket)}
         next={nextDept}
         busy={busy}
         problem={countsOpen ? problem : null}
         onClose={() => setCountsOpen(false)}
         onSend={(counts) => void done(counts)}
+        onTell={(inEnglish, asTapped) => void tellNone(inEnglish, asTapped)}
       />
     ) : null}
+    <ToldLine at={toldAt} leader={me.permissions.includes('floor.lead')} />
     </>
   )
 }

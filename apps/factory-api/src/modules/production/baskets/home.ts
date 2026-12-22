@@ -2,6 +2,7 @@ import { ForbiddenError } from '@nexus/factory-domain/core/errors'
 import { holds } from '@nexus/factory-domain/core/permissions'
 import { businessDate, businessDayStart, toUtcIso } from '@nexus/factory-domain/core/time'
 import { floorGroupOf, minutesOpen } from '@nexus/factory-domain/production/baskets/signals'
+import { sentBackOf } from '@nexus/factory-domain/production/baskets/place'
 import { hereDepartmentOf, nextOfPlace, type DepartmentLook } from '@nexus/factory-domain/production/baskets/steps'
 import { PRODUCTION_SCAN } from '@nexus/factory-domain/production/scans/permissions'
 import { SCAN_KINDS, standingScans, type ScanFact } from '@nexus/factory-domain/production/scans/rules'
@@ -24,6 +25,7 @@ import { rowGives, rowOpens } from '@nexus/factory-domain/production/dispatch/ha
 import { givesToday, todayAt } from '../dispatch/gives'
 import type { ForYouCallView, HomeView } from './contract'
 import { routeAndPlace } from './read'
+import { toMeasureOf } from './to-measure'
 import { basketScopesOf, basketTeamOf, basketWordsFor, departmentLooks, designChangedOf, designNotesOf, designWordsOf, hereOfDevice, operationsOf, orderFactsOf, readCalls, readEdits, readFirstFlags, readLate, readMoves, stepDepartmentsOf, teamOfWorker, type CallRow } from './store'
 
 /**
@@ -147,7 +149,8 @@ export async function basketHome(caller: CommandCaller): Promise<HomeView> {
       return hereId !== null && step.departmentId === hereId
     }
     const here = { bundleId: bundle.id, workOrderId: bundle.workOrderId, operationId: place.operationId }
-    return [{ bundle, operationId: place.operationId, passHere: passStepOf(route)?.id === place.operationId, given: read.gives.some((row) => rowGives(row, here)), opened: read.gives.some((row) => rowOpens(row, here)), list: isHere(place.operationId) ? ('here' as const) : nextId && isHere(nextId) ? ('comingNext' as const) : null }]
+    const atCheck = route.find((entry) => entry.id === place.operationId)?.workCentreKind === 'INSPECTION'
+    return [{ bundle, operationId: place.operationId, sentBack: sentBackOf(read.moves.get(bundle.id) ?? [], atCheck) !== null, passHere: passStepOf(route)?.id === place.operationId, given: read.gives.some((row) => rowGives(row, here)), opened: read.gives.some((row) => rowOpens(row, here)), list: isHere(place.operationId) ? ('here' as const) : nextId && isHere(nextId) ? ('comingNext' as const) : null }]
   })
   // S5 N25 (G1): a basket given to the worker today is listed wherever it stands ("Given to you"), not only in this department.
   // One whose signed check waits for its release is listed for who checks, wherever it stands.
@@ -206,6 +209,7 @@ export async function basketHome(caller: CommandCaller): Promise<HomeView> {
   // workers); whether a design changed lately, through the system view (the floor role reads no thread). owr-s5-2 step 5b: the words
   // through the system view too, so a molded part's profile mark counts (the floor role reads no profile); the baskets are the ones
   // this floor read reached.
+  const measured = await system.withClient((db: Reader) => toMeasureOf(db, shown.map((entry) => entry.bundle)))
   const words = await system.withClient((db: Reader) => basketWordsFor(db, shown.map((entry) => entry.bundle), { profiles: true }))
   const named = read.scanSubject === 'WORKER' ? await system.withClient((db: Reader) => workerNames(db, [...timing.values()].map((one) => one.workerId))) : new Map<string, string>()
   const changed = await system.withClient((db: Reader) => designChangedOf(db, shown.map((entry) => entry.bundle.workOrderId), now))
@@ -288,10 +292,12 @@ export async function basketHome(caller: CommandCaller): Promise<HomeView> {
     onHold: read.held.has(entry.bundle.workOrderId),
     givenToYou: entry.given,
     size: entry.bundle.workOrderSize.size,
+    toMeasure: measured.get(entry.bundle.workOrderSizeId) ?? null,
+    sentBack: entry.sentBack,
     check: checkOf(entry),
   })
-  // S5 N25 (G1): given to the worker today first, then "Do this first", then as the work orders come (due first).
-  const rank = (entry: (typeof shown)[number]): number => (entry.given ? 0 : 2) + (read.first.has(entry.bundle.id) ? 0 : 1)
+  // S5 N25 (G1): given to the worker today first, then "Do this first", then what Quality sent back, then as the work orders come (due first).
+  const rank = (entry: (typeof shown)[number]): number => (entry.given ? 0 : 4) + (read.first.has(entry.bundle.id) ? 0 : 2) + (entry.sentBack ? 0 : 1)
   const sorted = (entries: typeof shown) => [...entries].sort((a, b) => rank(a) - rank(b)).slice(0, HOME_LIMITS.rows).map(row)
   // One of another team stands in this list only to be checked here; one that waits for its release stands among those (`checks.waits`).
   const ordered = (list: 'here' | 'comingNext') => sorted(shown.filter((entry) => entry.list === list && (!hiddenFrom(entry.bundle) || (list === 'here' && entry.passHere && !waitsRelease(entry.bundle.id)))))

@@ -24,6 +24,8 @@ export const basketDesignSchema = z.object({
   front: picture.nullable().catch(null),
   back: picture.nullable().catch(null),
   measurements: z.array(z.object({ code: z.string(), name: z.string(), nameI18n: z.record(z.string(), z.string()).catch({}), cm: z.string() })).catch([]),
+  /** Made to measure: no table (the measurements are on the paper). */
+  toMeasure: z.object({ paper: z.boolean() }).nullable().optional(),
   details: z.object({ product: z.string().nullable().catch(null), material: z.string().nullable().catch(null), size: z.string().nullable().catch(null), pieces: z.number().int().nullable().catch(null) }),
 })
 

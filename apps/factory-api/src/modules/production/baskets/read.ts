@@ -3,7 +3,7 @@ import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, holds } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { PRODUCTION_BASKETS_MOVE, PRODUCTION_BASKETS_ROUTE } from '@nexus/factory-domain/production/baskets/permissions'
-import { basketPlace, effectiveMoves, standingForStart, type BasketPlace } from '@nexus/factory-domain/production/baskets/place'
+import { basketPlace, effectiveMoves, sentBackOf, standingForStart, type BasketPlace } from '@nexus/factory-domain/production/baskets/place'
 import { basketRoute, ownRoute, type RouteMarks } from '@nexus/factory-domain/production/baskets/route'
 import { basketMaterialOf } from '@nexus/factory-domain/production/baskets/label'
 import { ACCESS_ASK_CODE, floorGroupOf } from '@nexus/factory-domain/production/baskets/signals'
@@ -57,6 +57,7 @@ import { addableDepartments } from './route-edits'
 // owr-s5-41: the take over's two teams — the basket's (basketTeamOf, the one rule) and the one the reader leads (./team.ts leaderTeam).
 import { leaderTeam } from './team'
 import { asUnknownBasket, basketTeamOf, basketTeamsOf, basketWordsFor, type CallRow, departmentLooks, designWordsOf, type EditRow, hereOfDevice, type MoveRow, NOT_A_BASKET_WORDS, type OrderFacts, orderFactsOf, readBasketRow, readCalls, readEdits, readFirstFlags, readLate, readMoves, smallPartsOf, stepDepartments, teamLook, teamOfWorker } from './store'
+import { toMeasureOf } from './to-measure'
 
 /**
  * GET /production/baskets/:bundleId (owb- order workflow, S5 fl1; LF _owb-fl-common.md § 3 "fl1"; build/briefs/owb-fl1.md steps
@@ -424,8 +425,7 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
   const answer = facts.calls.find((row) => row.status === 'SOLVED' && floorGroupOf(row.typeCode) === 'ASK' && (row.resolutionNote ?? '').trim() !== '' && row.solvedAt !== null) ?? null
 
   // The newest move that counts, when it is Quality's "Not good" with its words; a later move on, or the quality step again, ends it.
-  const newestMove = effectiveMoves(facts.moves).at(-1)
-  const sentBack: BasketView['sentBack'] = !hidden && !atQuality && newestMove?.kind === 'BACK' && newestMove.reason === 'REDO' && newestMove.note ? { note: newestMove.note } : null
+  const sentBack: BasketView['sentBack'] = hidden ? null : sentBackOf(facts.moves, atQuality)
 
   return {
     scanned: query.via === 'scan',
@@ -451,6 +451,7 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
       worker: facts.holderId && holderName && !hidden ? { name: holderName, mine: floor !== null && facts.holderId === floor.actorId } : null,
       // owb-fl-lm13 (look row 4): the line's own columns (the customer's facts and words); none on a restricted basket.
       ownColumns: hidden ? [] : ownFacts,
+      toMeasure: hidden ? null : ((await systemView(caller).withClient((db: Reader) => toMeasureOf(db, [{ workOrderId, workOrderSizeId: facts.own.workOrderSizeId }]))).get(facts.own.workOrderSizeId) ?? null),
       // owr-s5-6 (F5): the order is restricted on the floor — the head's "Restricted" chip for a reader who may see it.
       restricted: order.floorRestricted,
       // owr-s5-6 (F4): the "Photos n" chip (shown when above 0).

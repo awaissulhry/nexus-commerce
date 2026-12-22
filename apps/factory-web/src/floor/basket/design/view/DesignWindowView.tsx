@@ -1,7 +1,7 @@
 'use client'
 
 import { StoreImage } from '../../../../lib/store-address/StoreImage' // PR-14 (OFF-08 fix 1): never an expired file address
-import { Hourglass, Shirt } from 'lucide-react'
+import { Hourglass, Ruler, Shirt } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
 import { Modal } from '../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../lib/i18n/provider'
@@ -82,7 +82,12 @@ export function DesignBody({ model, onAction }: { model: DesignWindowModel; onAc
       </div>
       <section className="fw-fd-sec">
         <h3 className="fw-fd-h">{tb('design.measures')}</h3>
-        {sheet.measurements.length > 0 ? (
+        {sheet.toMeasure ? (
+          <p className="fw-fd-open">
+            <Ruler aria-hidden="true" />
+            {tb(sheet.toMeasure.paper ? 'measure.paper' : 'measure.noPaper')}
+          </p>
+        ) : sheet.measurements.length > 0 ? (
           <table className="fw-fd-table">
             <tbody>
               {sheet.measurements.map((row) => (

@@ -40,7 +40,7 @@
     "why": "Tap why"
   },
   "send": "Send {count}",
-  "sendNone": "Send: none is good",
+  "sendNone": "Tell your team leader: none is good",
   "sending": "Sending…",
   "noReasons": "The reasons are not here yet. They need the network once.",
   "correct": {
@@ -63,5 +63,17 @@
     "open": "Correct",
     "good_one": "{count} good",
     "good_other": "{count} good"
+  },
+  "toMeasure": "made to measure",
+  "one": {
+    "title": "Not good: what is wrong?",
+    "stays": "The basket stays here. Your team leader hears it at once.",
+    "repair": "Can be made good",
+    "bad": "Cannot be used",
+    "noCall": "Nothing here can call your team leader. Go to them.",
+    "office": {
+      "repair": "To repair",
+      "bad": "Cannot be used"
+    }
   }
 }

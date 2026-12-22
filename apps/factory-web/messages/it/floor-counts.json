@@ -40,7 +40,7 @@
     "why": "Tocca il motivo"
   },
   "send": "Invia {count}",
-  "sendNone": "Invia: nessuno è buono",
+  "sendNone": "Di' al capo squadra: nessuno è buono",
   "sending": "Invio…",
   "noReasons": "I motivi non sono ancora qui. Serve la rete una volta.",
   "correct": {
@@ -63,5 +63,17 @@
     "sent": "Inviato al capo squadra",
     "stays": "Il vecchio conteggio resta finché non dice sì.",
     "open": "Correggi"
+  },
+  "toMeasure": "su misura",
+  "one": {
+    "title": "Non va: che cosa c'è?",
+    "stays": "Il cesto resta qui. Il capo squadra lo sa subito.",
+    "repair": "Si può sistemare",
+    "bad": "Non si può usare",
+    "noCall": "Da qui non si può chiamare il capo squadra. Vai a cercarlo.",
+    "office": {
+      "repair": "To repair",
+      "bad": "Cannot be used"
+    }
   }
 }
