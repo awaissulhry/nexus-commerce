@@ -84,7 +84,7 @@ describe('owr-s2-36 (b) — the portal Overview, All changes and Ask for a chang
   })
 
   it('Ask for a change: "Change a line" with the columns icon; the cards\' titles bold in the body\'s dark text (both windows\' cards)', () => {
-    const html = render(createElement(AskChangeBody, { model: { open: true, subtitle: 'Your order 14 · Race suits 2027', sheetHref: `${PREFIX}/orders`, askHeld: null, cancelHeld: null }, actions: { onClose: () => undefined } }))
+    const html = render(createElement(AskChangeBody, { model: { open: true, subtitle: 'Your order 14 · Race suits 2027', linesHref: `${PREFIX}/orders/order-14?tab=lines`, askHeld: null, cancelHeld: null }, actions: { onClose: () => undefined } }))
     const line = html.slice(html.indexOf('data-choice="line"'), html.indexOf('data-choice="question"'))
     expect(line).toContain('lucide-columns3')
     expect(line).not.toContain('lucide-kanban')
