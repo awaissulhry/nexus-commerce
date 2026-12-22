@@ -212,6 +212,9 @@ model Party {
   orderDeliverTos      OrderDeliverTo[]      @relation("OrderDeliverToParty")
   // N22 brand-privacy.prisma: as a brand, what it shares with the designers.
   designerShares       DesignerShare[]       @relation("DesignerShareParty")
+  // designer-contact.prisma: the contacts the office opened between its designers and this customer, and what goes through the office.
+  designerContacts     DesignerContact[]     @relation("DesignerContactParty")
+  designerPasses       DesignerPass[]        @relation("DesignerPassParty")
   /// @not-money the relation to its agreed prices (the rows carry the grain)
   agreedPrices         AgreedPrice[]         @relation("AgreedPriceParty")
   /// @not-money the relation to its agreed price steps (quantities)

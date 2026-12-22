@@ -136,6 +136,7 @@ import { seedEmployeeDepartments } from './testing/employee-departments' // owr-
 import { seedChatFloorBridge } from './testing/chat-floor-bridge' // session 5 (Owner round 2026-12-17) N23/N24
 import { seedBasketTrack } from './testing/basket-track' // session 5 (Owner round 2026-12-17) N26
 import { seedDesignerShare } from './testing/designer-share' // session 6 (Owner round 2026-12-17) N22
+import { seedDesignerContact } from './testing/designer-contact' // a factory designer's contact with a customer
 import { loadOwnership, loadSchema } from './tools'
 
 /**
@@ -604,6 +605,19 @@ async function adjustCopy(model: string, copy: Record<string, unknown>): Promise
     return { ...copy, what: free!.what }
   }
   // ---- end N22
+  // One open contact per designer and customer (…_designer_contact_guards' partial uniques; testing/designer-contact.ts): the copy, open and
+  // for all orders as the first row, is of another office person.
+  if (model === 'DesignerContact') {
+    const [free] = await admin(
+      `SELECT u.id::text AS id FROM "User" u
+        WHERE u."tenantId" = $1::uuid AND u.audience = 'OFFICE'
+          AND NOT EXISTS (SELECT 1 FROM "DesignerContact" c WHERE c."tenantId" = u."tenantId" AND c."userId" = u.id AND c."endedAt" IS NULL)
+        ORDER BY u.id LIMIT 1`,
+      [copy.tenantId],
+    )
+    expect(free, 'an office person with no open contact (seed/auth.ts)').toBeDefined()
+    return { ...copy, userId: free!.id }
+  }
   if (model !== 'OrderBrandPrice' || copy.salesOrderLineId === null || copy.salesOrderLineId === undefined) return copy
   const [free] = await admin(
     `SELECT l.id::text AS id FROM "SalesOrderLine" l
@@ -1114,6 +1128,10 @@ beforeAll(async () => {
   await seedDesignerShare({ db: factory, namespace: 'iso-a' })
   await seedDesignerShare({ db: factory, namespace: 'iso-b' })
   // ---- end N22
+  // …_designer_contact_* (no CLI seed change): the office member may write to P1, and has words that wait for the office on SEED-SO-0001, in each
+  // tenant (testing/designer-contact.ts; the first rows the plain ones a copy may repeat).
+  await seedDesignerContact({ db: factory, namespace: 'iso-a' })
+  await seedDesignerContact({ db: factory, namespace: 'iso-b' })
   // Every seed of both tenants: under a full parallel run this takes more than a minute (B-TH-038: and over two on a machine
   // short of memory, 2026-11-17).
 }, 300_000)
@@ -1254,6 +1272,8 @@ it('covers every classified table and every runtime role', () => {
     'Department', // owb-b1
     'DepositCancellationRule',
     'DepositRequest',
+    'DesignerContact', // a factory designer's contact with a customer
+    'DesignerPass',
     'DesignerShare', // session 6 N22
     'Device',
     'DeviceEnrolment',
