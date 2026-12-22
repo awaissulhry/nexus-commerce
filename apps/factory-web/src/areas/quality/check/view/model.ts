@@ -30,6 +30,8 @@ export interface QualityCheckModel {
   /** The baskets read for the choice (to check: one of each work order; to release: each); null while they are read. */
   readonly baskets: Read<readonly CheckBasket[]>
   readonly draft: Draft
+  /** Why the pieces chosen go without a garment label, when none can be printed for them; '' : not said. */
+  readonly labelReason: string
   readonly notGood: NotGoodState | null
   readonly back: BackState | null
   readonly busy: boolean
@@ -47,6 +49,7 @@ export type QualityCheckAction =
   | { readonly type: 'toggle'; readonly row: WaitingRow }
   | { readonly type: 'chooseAll'; readonly on: boolean }
   | { readonly type: 'draft'; readonly draft: Draft }
+  | { readonly type: 'labelReason'; readonly reason: string }
   | { readonly type: 'notGood'; readonly state: NotGoodState | null }
   | { readonly type: 'back'; readonly state: BackState | null }
   | { readonly type: 'sendBack' }

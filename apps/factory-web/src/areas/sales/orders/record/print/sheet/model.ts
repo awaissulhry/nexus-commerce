@@ -108,6 +108,7 @@ export interface SheetCardModel {
   readonly pieces: number
   readonly label: string
   readonly styleCode: string
+  readonly toMeasure: boolean
   readonly pictureFileId: string | null
   /** owb-ss-f1d (fix list 2): a PDF picture is drawn from its first page with pdf.js; any other as it is. */
   readonly picturePdf: boolean
@@ -135,6 +136,7 @@ export function sheetCardOf(card: SheetCard, printedAt: string): SheetCardModel 
     basketNo: card.basketNo,
     pieces: card.pieces,
     label: card.label,
+    toMeasure: card.toMeasure === true,
     styleCode: card.styleCode,
     pictureFileId: card.pictureFileId,
     picturePdf: card.pictureFileId !== null && isPdf(card.pictureContentType ?? ''),

@@ -1,7 +1,8 @@
 import type { Permission } from '../../core/permissions'
 import type { BothWords, StandsOn } from '../../core/take-back'
 import { capAt, scannedOperations, standingKey, type ScanFact, type ScanOperation, type ScanRefusal } from '../../production/scans/rules'
-import { openChecks, type ReleaseCheck, type ReleaseCheckCode } from './rules'
+import { OVERRIDE_REASON, type OverrideInput } from '../../core/overrides'
+import { LABELS_OUTSIDE, openChecks, releaseChecks, type ReleaseCheck, type ReleaseCheckCode, type ReleaseFacts } from './rules'
 
 /**
  * One basket passed and released in ONE press at the quality step (pure; API modules/production/baskets/check-once.ts). The press looks
@@ -41,6 +42,45 @@ export const releaseWaits = (checks: readonly ReleaseCheck[]): ReleaseWait[] =>
   openChecks(checks)
     .filter((check) => check.code !== 'LABELS' && check.code !== 'SERIALS')
     .map((check) => ({ code: check.code, message: check.message, fix: check.fix ?? '' }))
+
+/**
+ * What the release would wait for if the check were signed now, said BEFORE anybody signs: the same rules over the same facts, with the check
+ * as it will stand (passed, of these garments). Who releases it is not among them: the second person a rule asks for is said by its own
+ * words, and a maker's press is refused before the signature.
+ */
+export const releaseWaitsAhead = (facts: ReleaseFacts, garments: number): ReleaseWait[] =>
+  releaseWaits(releaseChecks({ ...facts, quantity: garments, inspection: { label: 'The final check', status: 'PASSED', lotSize: garments, releasedFrom: 0 } })).filter((wait) => wait.code !== 'MAKER' && wait.code !== 'SECOND_PERSON')
+
+/**
+ * A garment label that cannot be printed is no dead end: whoever may release the basket says why it goes without one (LABELS_OUTSIDE, the
+ * same code as on the check's own page), and the record keeps the words. The label of a garment traced by its own serial stays a stop: the
+ * label is what carries the number.
+ */
+export const LABEL_WAITS = ['NO_TEMPLATE', 'NO_PRINTER', 'NOT_PRINTABLE'] as const
+/** Why there is no label: the order was started with a revision that names none, no printer here holds it, or the label itself is refused. */
+export type LabelWait = (typeof LABEL_WAITS)[number]
+export const labelWaitOf = (refusalCode: string, named: boolean): LabelWait => (!named ? 'NO_TEMPLATE' : refusalCode === 'NO_PRINTER' ? 'NO_PRINTER' : 'NOT_PRINTABLE')
+
+/** The override code a wait is passed with, by how the style traces its garments; null: no reason passes it. */
+export const waitPassedBy = (code: ReleaseWait['code'], tracking: 'BATCH' | 'SERIAL'): string | null => (code === 'LABELS' && tracking === 'BATCH' ? LABELS_OUTSIDE : null)
+
+/** The press says why its garments go without a label printed here. */
+export const goesWithoutLabel = (tracking: 'BATCH' | 'SERIAL', override: OverrideInput | null | undefined): boolean =>
+  tracking === 'BATCH' && Boolean(override?.codes.includes(LABELS_OUTSIDE)) && override!.reason.trim().length >= OVERRIDE_REASON.min
+
+/** The words one tap gives for it (or a person's own). The record keeps the English ones; a screen shows them in its reader's language. */
+export const LABEL_REASONS: readonly { readonly code: string; readonly words: { readonly en: string; readonly it: string; readonly ur: string } }[] = Object.freeze([
+  { code: 'ON_IT', words: { en: 'The label is on the garment already.', it: "L'etichetta è già sul capo.", ur: 'لیبل پہلے ہی کپڑے پر ہے۔' } },
+  { code: 'BEFORE_IT_LEAVES', words: { en: 'The label goes on before it leaves.', it: "L'etichetta si mette prima della partenza.", ur: 'لیبل روانگی سے پہلے لگے گا۔' } },
+])
+/** A reason in the reader's language: one of the fixed ones, else as it was written. */
+export function labelReasonWords(reason: string, language: string | null | undefined): string {
+  const lang = language === 'it' || language === 'ur' ? language : 'en'
+  return LABEL_REASONS.find(({ words }) => words.en === reason)?.words[lang] ?? reason
+}
+
+/** Whether the press has labels to print for these garments (a release needs one for each). */
+export const labelsMissing = (facts: ReleaseFacts, garments: number): boolean => (facts.tracking === 'SERIAL' ? facts.serials.available < garments : facts.labels.printed < facts.cell.netReleased + garments)
 
 const refused = (code: ScanRefusal['code'], message: string, fix: string): ScanRefusal => ({ code, message, fix, final: true })
 

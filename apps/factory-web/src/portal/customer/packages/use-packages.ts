@@ -7,7 +7,7 @@ import { sendBoxAct } from '../../../lib/box-receipt/api'
 import { useUndo } from '../../../lib/undo/use-undo'
 import { putToStore, sha256Hex } from '../../../record-panels/store'
 import { fetchAddresses, type DeliveryAddress } from '../account/api'
-import { fetchBook, type BookCustomer } from '../book/api'
+import { fetchBook, refusalOf as bookRefusalOf, type BookCustomer } from '../book/api'
 import { usePortalFrame, usePortalLive } from '../../shell/frame'
 import { announceLabel, askToStop, labelDone, takeBack, undoPackage, type Pack } from './api'
 import { packName, refusalSaid, shareText, undoable, type Track } from './model'
@@ -50,7 +50,7 @@ export function useRead<Value>(read: ((signal: AbortSignal) => Promise<Value>) |
 }
 const TOUCHES: ReadonlySet<string> = new Set(['partner_notification.created', 'shipment.status_changed', 'shipment.tracking_recorded', 'sales_order.status_changed'])
 
-const NOBODY: { readonly customers: readonly BookCustomer[]; readonly own: readonly DeliveryAddress[] } = { customers: [], own: [] }
+const NOBODY: { readonly customers: readonly BookCustomer[]; readonly own: readonly DeliveryAddress[]; /** The agreement on personal data waits for a yes: the brand's customers are not read before it. */ readonly bookShut: boolean } = { customers: [], own: [], bookShut: false }
 /** The brand's own customers and its own addresses, for "To"; what this person may not read is simply not there. */
 export function useKnown(api: ApiClient, permissions: readonly string[]) {
   const [known, setKnown] = useState(NOBODY)
@@ -59,7 +59,7 @@ export function useKnown(api: ApiClient, permissions: readonly string[]) {
   useEffect(() => {
     const control = new AbortController()
     const quiet = () => undefined
-    if (readsBook) fetchBook(api, false, control.signal).then((book) => setKnown((now) => ({ ...now, customers: book.customers })), quiet)
+    if (readsBook) fetchBook(api, false, control.signal).then((book) => setKnown((now) => ({ ...now, customers: book.customers, bookShut: false })), (error) => (bookRefusalOf(error) === 'BOOK_NOT_ACCEPTED' ? setKnown((now) => ({ ...now, bookShut: true })) : undefined))
     if (readsOwn) fetchAddresses(api, control.signal).then((read) => setKnown((now) => ({ ...now, own: read.hidden ? [] : read.addresses })), quiet)
     return () => control.abort()
   }, [api, readsBook, readsOwn])

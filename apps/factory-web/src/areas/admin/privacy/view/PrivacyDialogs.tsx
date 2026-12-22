@@ -9,10 +9,12 @@ import { useLocale, useT } from '../../../../lib/i18n/provider'
 import type { Activity, Notice, NoticeAcks, NoticeKind } from '../api'
 import {
   ackWords,
+  COUNTED_KINDS,
   activityErrors,
   activityPatch,
   draftOf,
   editedLocales,
+  inForceOf,
   KIND_ORDER,
   languageName,
   languagesInOrder,
@@ -23,6 +25,7 @@ import {
   PDF_LANGUAGES,
   publishHeld,
   requiredLanguages,
+  sampleState,
   type ActivityDraft,
   type ActivityField,
   type NewNoticeDraft,
@@ -38,6 +41,8 @@ export interface DialogActions {
   onText?: (locale: string, text: string) => void
   onSaveText?: (locale: string) => void
   onRemoveText?: (locale: string) => void
+  /** Our adviser read it: the line "Sample …" goes out of every language. */
+  onTakeOutLine?: () => void
   onAddLanguage?: (adding: { locale: string; as: 'text' | 'pdf' } | null) => void
   onUploadTextPdf?: (locale: string, file: File) => void
   onPublish?: () => void
@@ -97,6 +102,7 @@ function NoticeDialog({ model, dialog, actions }: { model: PrivacyViewModel; dia
   const edited = editedLocales(notice, dialog.texts)
   const held = publishHeld(notice, model.can, edited.length > 0)
   const missing = missingLanguages(notice)
+  const sample = sampleState(notice, dialog.texts)
   const locales = languagesInOrder(notice.languages)
   // A draft shows the languages it needs (Italian; English too for the worker notice) and any typed in, beside its own.
   const shown = editable ? languagesInOrder([...locales, ...requiredLanguages(notice.kind), ...Object.keys(dialog.texts)].map((code) => ({ locale: code }))) : locales
@@ -140,9 +146,23 @@ function NoticeDialog({ model, dialog, actions }: { model: PrivacyViewModel; dia
       footer={footer}
     >
       <div className="fw-pv-dialog">
-        <Banner tone="warning" title={t('pv.sample.dialogTitle')}>
-          {t(draft ? 'pv.sample.dialogBody' : 'pv.sample.dialogBodyPublished')}
-        </Banner>
+        {sample === 'line' && editable ? (
+          <Banner
+            tone="warning"
+            title={t('pv.sample.lineTitle')}
+            action={
+              <Button size="sm" onClick={() => actions?.onTakeOutLine?.()} disabled={dialog.busy}>
+                {t('pv.sample.takeOut')}
+              </Button>
+            }
+          >
+            {t('pv.sample.lineBody')}
+          </Banner>
+        ) : sample !== null ? (
+          <Banner tone="warning" title={t('pv.sample.dialogTitle')}>
+            {t(draft ? 'pv.sample.dialogBody' : 'pv.sample.dialogBodyPublished')}
+          </Banner>
+        ) : null}
         {dialog.done && <Banner tone="success" title={say(dialog.done)} />}
         {dialog.problem && <Banner tone="danger" title={say(dialog.problem)} />}
         {dialog.confirmDelete && (
@@ -221,7 +241,7 @@ function NoticeDialog({ model, dialog, actions }: { model: PrivacyViewModel; dia
         </div>
 
         {editable && <AddLanguage model={model} dialog={dialog} notice={notice} actions={actions} />}
-        {!draft && notice.kind !== 'PRIVACY_PUBLIC' && <Acknowledgements model={model} dialog={dialog} notice={notice} acks={dialog.acks.value} actions={actions} />}
+        {!draft && COUNTED_KINDS.includes(notice.kind) && <Acknowledgements model={model} dialog={dialog} notice={notice} acks={dialog.acks.value} actions={actions} />}
         {notice.kind === 'WORKER_FLOOR' && draft && <p className="fw-pv-muted">{t('pv.notice.publishMeans.WORKER_FLOOR')}</p>}
       </div>
     </Modal>
@@ -347,6 +367,7 @@ function NewNoticeDialog({ model, dialog, actions }: { model: PrivacyViewModel; 
   const admin = useT('admin')
   const say = useSay()
   const held = newNoticeHeld(dialog.draft, model.notices.value ?? [], model.can)
+  const first = inForceOf(model.notices.value ?? [], dialog.draft.kind) === null
   return (
     <Modal
       open
@@ -376,7 +397,7 @@ function NewNoticeDialog({ model, dialog, actions }: { model: PrivacyViewModel; 
         <Field label={t('pv.newNotice.label')} hint={t('pv.newNotice.labelHint')} required>
           <Input value={dialog.draft.label} maxLength={40} onChange={(event) => actions?.onNewNoticeDraft?.({ label: event.target.value })} />
         </Field>
-        <Checkbox checked={dialog.draft.copyTexts} onChange={(event) => actions?.onNewNoticeDraft?.({ copyTexts: event.target.checked })} label={t('pv.newNotice.copy')} />
+        <Checkbox checked={dialog.draft.copyTexts} onChange={(event) => actions?.onNewNoticeDraft?.({ copyTexts: event.target.checked })} label={t(first ? 'pv.newNotice.sample' : 'pv.newNotice.copy')} />
         <p className="fw-pv-muted">{t('pv.newNotice.after')}</p>
       </div>
     </Modal>

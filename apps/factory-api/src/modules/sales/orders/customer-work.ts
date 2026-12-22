@@ -2,7 +2,7 @@ import type { Prisma } from '@nexus/factory-db'
 import { THREADS_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { can, grantsFor, scopeWhere } from '@nexus/factory-domain/core/permissions'
+import { can, grantsFor, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { PARTIES_VIEW } from '@nexus/factory-domain/parties/permissions'
 import { PRIORITY_LEVELS, type PriorityLevel } from '@nexus/factory-domain/planning/backlog/rank'
@@ -16,7 +16,7 @@ import { serverClock } from '../../../core/time'
 import { waitingRowsOf } from '../../../platform/threads/waiting-list'
 import { PARTY_SCOPE } from '../../parties/store'
 import { usePartyWork, type PartyWork, type PartyWorkFacts } from '../../parties/work'
-import { beforeOrderCountsByParty } from '../before-order/counts' // B-CL-009 (cq's one rule for "to answer" / "open quotes")
+import { beforeOrderCountsByParty, toAnswerByParty } from '../before-order/counts' // B-CL-009 (cq's one rule for "to answer" / "open quotes")
 import type { BeforeOrderCounts } from '@nexus/factory-domain/sales/before-order/contracts' // B-CL-009
 import { openPriceAskCounts, seesPriceAsks } from '../../pricing/asks' // owr-s4-f3 (PRODUCTS row 13): S4's ONE count of open price asks
 import { brandRequestWhere } from '../../production/brand-requests/read'
@@ -45,6 +45,9 @@ import { asDay, dayOf, type Reader } from './store'
  *   replies         the conversations whose customer wrote last (platform/threads waitingRowsOf, its wall per row; threads.read, else
  *                   0 here and `replies` withheld on the route)                             door thread=all
  *   waitsForYes     PENDING_APPROVAL                                                         door status=PENDING_APPROVAL
+ *   toAnswer        the requests and portal orders to answer before there is an order (../before-order/counts, the reader's own rights)
+ *   priceAsks       the open price asks (pricing/asks; 0 without the prices)
+ *   onHold          a hold in force the reader may read (heldParties)
  *   best            its most urgent OPEN order (CONFIRMED · IN_PRODUCTION · READY · PARTLY_SHIPPED — the set the Top / High chips and
  *                   their door rows=open&priority=… count; settle T31: an order waiting for a yes never lifts a customer by its level,
  *                   it is said by "Waiting for a yes") by planning's rule order (our level, our priority number, its promise) — the
@@ -82,6 +85,9 @@ interface Filling {
   requests: number
   replies: number
   late: number
+  toAnswer: number
+  priceAsks: number
+  onHold: boolean
   firstRequestId: string | null
   waitsForYes: number
   best: Best | null
@@ -90,7 +96,7 @@ interface Filling {
 const emptyPhases = (): Record<OrderPhase, number> => ({ NOT_SENT: 0, NOT_STARTED: 0, IN_PRODUCTION: 0, READY: 0, SHIPPED: 0, DONE: 0, CANCELLED: 0 })
 
 /**
- * The work facts of the reader's customers (all of them, or only `partyIds`), 8 statements and the waiting read's own. The ONE body
+ * The work facts of the reader's customers (all of them, or only `partyIds`), 12 statements at most and the waiting read's own. The ONE body
  * of the band, the `work=` door, the needs order and the route's chips (13-backend §1).
  */
 export async function partyWorkKeys(client: Reader, context: OfficeContext, today: BusinessDate, partyIds?: readonly string[]): Promise<PartyWorkFacts> {
@@ -104,7 +110,7 @@ export async function partyWorkKeys(client: Reader, context: OfficeContext, toda
   const of = (partyId: string): Filling => {
     const known = filled.get(partyId)
     if (known) return known
-    const fresh: Filling = { phases: emptyPhases(), requests: 0, replies: 0, late: 0, firstRequestId: null, waitsForYes: 0, best: null }
+    const fresh: Filling = { phases: emptyPhases(), requests: 0, replies: 0, late: 0, toAnswer: 0, priceAsks: 0, onHold: false, firstRequestId: null, waitsForYes: 0, best: null }
     filled.set(partyId, fresh)
     return fresh
   }
@@ -141,17 +147,32 @@ export async function partyWorkKeys(client: Reader, context: OfficeContext, toda
     work.best = moreUrgent(work.best, { level: row.priorityLevel as PriorityLevel, priority: row.priority, promise: row._min.promiseDate ? dayOf(row._min.promiseDate) : null })
   }
 
+  // K9: to answer before there is an order. K10: the prices asked. K11: a hold to release. Each by the rule of the row's own chip.
+  for (const [partyId, count] of await toAnswerByParty(client, actor, partyIds)) if (reachesOrders(partyId)) of(partyId).toAnswer = count
+  for (const [partyId, count] of await openPriceAskCounts(client, actor, partyIds)) if (count > 0 && reachesOrders(partyId)) of(partyId).priceAsks = count
+  for (const partyId of await heldParties(client, actor, partyIds)) if (reachesOrders(partyId)) of(partyId).onHold = true
+
   const byParty = new Map<string, PartyWork>()
   for (const [partyId, work] of filled) {
     byParty.set(partyId, {
       phases: work.phases,
-      waiting: { requests: work.requests, replies: work.replies, late: work.late },
+      waiting: { requests: work.requests, replies: work.replies, late: work.late, toAnswer: work.toAnswer, priceAsks: work.priceAsks },
+      onHold: work.onHold,
       firstRequestId: work.firstRequestId,
       waitsForYes: work.waitsForYes,
       best: work.best,
     })
   }
   return { byParty, repliesComplete: waiting.complete, limited: limitedToSomeCustomers(context) }
+}
+
+/**
+ * The customers with a hold in force the reader may read: one of every company, or of a company where it reads the customer (parties.view:
+ * the holds read's rule, parties/holds holdsOf). Who, never why.
+ */
+async function heldParties(client: Reader, actor: Actor, partyIds?: readonly string[]): Promise<Set<string>> {
+  const holds = await client.partyHold.findMany({ where: { releasedAt: null, ...(partyIds ? { partyId: { in: [...partyIds] } } : {}) }, select: { partyId: true, companyId: true } })
+  return new Set(holds.filter((hold) => hold.companyId === null || can(actor, PARTIES_VIEW, { companyId: hold.companyId, partyId: hold.partyId })).map((hold) => hold.partyId))
 }
 
 // ---- GET /sales/orders/customers/work?partyIds= -------------------------------------------------------------------------
@@ -191,7 +212,7 @@ export interface CustomerWorkRow {
   readonly newestOrder: { readonly id: string; readonly number: string } | null
   /** B-CL-009: cq's "to answer" and "open quotes"; a part without its right is absent (never 0). */
   readonly beforeOrder: BeforeOrderPart
-  /** owr-s2-21 (design P/rec.js:263, the list's "On hold" chip): a hold in force the reader may read (R9). A yes/no only. */
+  /** owr-s2-21 (design P/rec.js:263, the list's "On hold" chip): a hold in force the reader may read (heldParties). A yes/no only. */
   readonly onHold: boolean
 }
 
@@ -221,7 +242,7 @@ export interface CustomersWorkAnswer {
 /**
  * Where each asked customer's work stands (13-backend §4): R0 the customers the reader reaches by parties.view AND orders.view (an id
  * outside either is ABSENT — no zeros, no name); R1 the shared facts (partyWorkKeys); R2–R7 the page's own counts. A reached customer
- * with no order is present with zeros and no newest order. R9 (owr-s2-21): whether a hold the reader may read is in force. About 15
+ * with no order is present with zeros and no newest order. The hold (a yes/no) is one of the shared facts. About 15
  * statements for up to 50 customers, never one per customer.
  */
 export async function customersWork(caller: CommandCaller, query: { readonly partyIds: string }): Promise<CustomersWorkAnswer> {
@@ -265,11 +286,6 @@ export async function customersWork(caller: CommandCaller, query: { readonly par
     // owr-s4-f3 (PRODUCTS row 13): S4's open price asks of the reached customers — pricelists.view over each and the price grain (a
     // wish is a price); without the grain none is read and the part stays absent (the before-order counts' own rule, owr-s4-1).
     const priceAsks = seesPriceAsks(actor) ? await openPriceAskCounts(client, actor, reached) : null
-    // R9 (owr-s2-21; design P/rec.js:263, the list's "On hold" chip): the reached customers with a hold in force the reader may read —
-    // of every company, or of a company where it reads the customer (parties.view: the holds read's rule, parties/holds holdsOf). The
-    // reached ids only (the brand wall); a yes/no, never the reason or the words.
-    const holds = await client.partyHold.findMany({ where: { partyId: { in: reached }, releasedAt: null }, select: { partyId: true, companyId: true } })
-    const held = new Set(holds.filter((hold) => hold.companyId === null || can(actor, PARTIES_VIEW, { companyId: hold.companyId, partyId: hold.partyId })).map((hold) => hold.partyId))
     const reachedSet = new Set(reached)
     const customers = ids
       .filter((partyId) => reachedSet.has(partyId))
@@ -294,7 +310,7 @@ export async function customersWork(caller: CommandCaller, query: { readonly par
           lastOrderDate: counted?._max.orderDate ? dayOf(counted._max.orderDate) : null,
           newestOrder: newest.get(partyId) ?? null,
           beforeOrder: beforeOrderPartOf(before.get(partyId), priceAsks?.get(partyId) ?? null), // B-CL-009; owr-s4-f3: + price asks
-          onHold: held.has(partyId), // owr-s2-21
+          onHold: work?.onHold ?? false, // owr-s2-21
         }
       })
     return { customers, repliesComplete: facts.repliesComplete, withheld, limited, asOf: toUtcIso(serverClock.now()) }

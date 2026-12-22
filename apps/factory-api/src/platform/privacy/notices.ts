@@ -3,6 +3,7 @@ import { ConflictError, DomainError, ForbiddenError, InvalidStateError, NotFound
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { defaultLabel, isLocale, labelProblems, nextVersionNo, normaliseNoticeBody, publishProblems, textProblems, NOTICE_KIND_WORDS, type NoticeKind } from '@nexus/factory-domain/privacy/notices'
+import { sampleTexts } from '@nexus/factory-domain/privacy/samples'
 import { noticeFingerprint } from '@nexus/factory-domain/privacy/notice-fingerprint'
 import { PRIVACY_MANAGE, PRIVACY_VIEW } from '@nexus/factory-domain/privacy/permissions'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../core/command'
@@ -17,7 +18,8 @@ import type { NoticeView } from './contract'
  * privacy.manage to write, over the notice's company.
  *
  *   draft      one DRAFT per company and kind at a time; its number is the next one; it starts from the texts of the
- *              version in force (not its PDFs: a PDF belongs to its version). Deleted while a DRAFT only.
+ *              version in force (not its PDFs: a PDF belongs to its version); a company's first one from the sample texts
+ *              when asked (each says in its first line that it is a sample). Deleted while a DRAFT only.
  *   languages  a text per language (Italian and English on screens, Q15) and/or a PDF (platform/privacy files.ts); each
  *              with the SHA-256 of what is shown. Only while a DRAFT (the notice's version is the edit guard).
  *   publish    a fresh code (step-up), then ONE command: the version in force is SUPERSEDED, this one PUBLISHED and frozen,
@@ -114,7 +116,7 @@ export async function getNotice(caller: CommandCaller, noticeId: string) {
 }
 
 /** privacy.manage: a new DRAFT version, numbered next, from the texts of the version in force unless told otherwise. */
-export async function createNotice(caller: CommandCaller, body: { companyId: string; kind: NoticeKind; label?: string | undefined; copyTexts?: boolean | undefined }, idempotencyKey?: string) {
+export async function createNotice(caller: CommandCaller, body: { companyId: string; kind: NoticeKind; label?: string | undefined; copyTexts?: boolean | undefined; sample?: boolean | undefined }, idempotencyKey?: string) {
   const { context, company } = await companyFor(caller, body.companyId, PRIVACY_MANAGE)
   if (body.label !== undefined) refuse(labelProblems(body.label), 'The label is not valid.')
   const { result } = await command(caller, { name: 'privacy.createNotice', idempotencyKey, input: body }, async (tools) => {
@@ -136,7 +138,12 @@ export async function createNotice(caller: CommandCaller, body: { companyId: str
         copied.push(text.locale)
       }
     }
-    tools.audit({ recordType: 'PrivacyNotice', recordId: id, companyId: company.id, after: { kind: body.kind, versionNo, label, status: 'DRAFT', copiedFrom: inForce && copied.length > 0 ? inForce.id : null, languages: copied } })
+    const samples = !inForce && body.sample === true ? sampleTexts(body.kind, company.name) : []
+    for (const text of samples) {
+      await tools.tx.privacyNoticeText.create({ data: { id: newId(), noticeId: id, locale: text.locale, body: text.body, sha256: noticeFingerprint(text.body), createdById: context.actorId }, select: { id: true } })
+      copied.push(text.locale)
+    }
+    tools.audit({ recordType: 'PrivacyNotice', recordId: id, companyId: company.id, after: { kind: body.kind, versionNo, label, status: 'DRAFT', copiedFrom: inForce && copied.length > 0 ? inForce.id : null, ...(samples.length > 0 ? { fromSample: true } : {}), languages: copied } })
     return answer(tools.tx, id)
   })
   return result
@@ -195,6 +202,7 @@ export async function deleteNotice(caller: CommandCaller, noticeId: string, vers
 const publishWords = (kind: NoticeKind, label: string): string[] => {
   if (kind === 'WORKER_FLOOR') return [`Version ${label} is in force. Every worker reads and acknowledges it on the tablet at their next sign-in; until then no scan or cut log names them (L. 300/1970 art. 4 c.3).`]
   if (kind === 'OFFICE_STAFF') return [`Version ${label} is in force. Each office person sees it once at their next sign-in.`]
+  if (kind === 'PORTAL_TERMS') return [`Version ${label} is in force. Customers and suppliers can be invited to the portal; each of their people says yes to it once, at their first visit.`]
   if (kind === 'SAFETY_REPORT') return [`Version ${label} is in force. It is shown with the safety-report form on the DoC page and in the portal; the outside doors open only once the company switches them on.`]
   return [`Version ${label} is in force at the company's public address, linked from every link page and e-mail.`]
 }

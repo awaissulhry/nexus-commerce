@@ -31,6 +31,13 @@ const OTHER = 'seven silver bridges'
 const DAY = 24 * 60 * 60_000
 const admin = async (text: string, values: unknown[] = []) => (await h.db.admin.query(text, values)).rows as Record<string, any>[]
 const tokenOf = (link: string) => decodeURIComponent(link.split('#token=')[1]!)
+/** The tenant's rules for portal sessions, as they stand now (30 minutes and 12 hours when nobody set them): changed, never deleted. */
+const portalRules = (idleMinutes = 30, longestHours = 12) =>
+  admin(
+    `INSERT INTO "SecuritySettings" (id, "tenantId", "portalIdleMinutes", "portalLongestHours", "updatedAt") VALUES ($1, $1, $2, $3, now())
+     ON CONFLICT (id) DO UPDATE SET "portalIdleMinutes" = $2, "portalLongestHours" = $3, version = "SecuritySettings".version + 1, "updatedAt" = now()`,
+    [tenant.id, idleMinutes, longestHours],
+  )
 const mail = (on: boolean) => admin(`UPDATE "EmailIdentity" SET "verificationStatus" = $2 WHERE "tenantId" = $1`, [tenant.id, on ? 'SUCCESS' : 'PENDING'])
 
 async function officeAgain(): Promise<void> {
@@ -115,7 +122,9 @@ describe('the own password', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
       expect(answer.body.error).toMatchObject({ code: 'unauthenticated', message: WRONG_PASSWORD, issues: [{ path: 'password', message: WRONG_PASSWORD }] })
       expect(browser.cookies.has(PORTAL_COOKIE)).toBe(false)
     }
-    // Four more wrong ones lock the person for a minute; the right password then says the same words.
+    // Four more wrong ones lock the person for a minute; the right password then says the same words. (A fresh guard: six wrong answers
+    // of one network would ask it for a proof of work first.)
+    freshGuard(h)
     for (let n = 0; n < 4; n++) expect((await signIn(paolo.email, 'not the right words')).answer.status).toBe(401)
     freshGuard(h)
     expect((await signIn(paolo.email, PORTAL_PASSWORD)).answer.body.error.message).toBe(WRONG_PASSWORD)
@@ -551,7 +560,7 @@ describe('"Keep me signed in"', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
       expect((await kept.browser.get('/portal/me')).status).toBe(401)
       expect((await signIn(kept.email, PORTAL_PASSWORD, { keep: true })).answer.status).toBe(200)
     } finally {
-      await admin(`DELETE FROM "SecuritySettings" WHERE id = $1`, [tenant.id])
+      await portalRules()
     }
   })
 
@@ -564,7 +573,7 @@ describe('"Keep me signed in"', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     expect((await owner.post(`/partners/${alpha.partyId}/people/${kept.id}/reactivate`, { version: await version() })).status).toBe(200)
     const again = await signIn(kept.email, PORTAL_PASSWORD, { keep: true })
     expect((await again.browser.get('/portal/me')).body.session.kept).toBe(true)
-    await admin(`INSERT INTO "SecuritySettings" (id, "tenantId", "portalIdleMinutes", "portalLongestHours", "updatedAt") VALUES ($1, $1, 10, 4, now())`, [tenant.id])
+    await portalRules(10, 4)
     try {
       h.clock.advance(11 * 60_000)
       expect((await again.browser.get('/portal/me')).status).toBe(401)
@@ -572,7 +581,7 @@ describe('"Keep me signed in"', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
       expect((await strict.browser.get('/portal/me')).body.session.kept).toBe(false)
       expect((await strict.browser.get(`/branding/portal-sign-in?tenant=${SLUG}&company=C1`)).body.head.mayKeep).toBe(false)
     } finally {
-      await admin(`DELETE FROM "SecuritySettings" WHERE id = $1`, [tenant.id])
+      await portalRules()
     }
   })
 

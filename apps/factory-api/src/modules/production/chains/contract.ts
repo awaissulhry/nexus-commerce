@@ -4,6 +4,7 @@ import { CLIENT_SCAN_ID } from '@nexus/factory-domain/production/scans/rules'
 import { ORDER_LIFE } from '@nexus/factory-domain/sales/order-life'
 import { SCAN_SUBJECTS } from '@nexus/factory-domain/production/settings/monitoring'
 import { departmentLook } from '../baskets/board-contract'
+import { basketPictureView } from '../baskets/pictures-contract'
 
 /**
  * Chains (owb- order workflow, S5 fl4 step 3; `_owb-fl-common.md` § 3 "fl4", settle 10). Garments, never money; no person.
@@ -16,7 +17,6 @@ import { departmentLook } from '../baskets/board-contract'
  * for, and the count (one bundle, or every bundle left) — two office routes of their own, additive.
  */
 
-const pictureRef = output({ fileId: id(), src: z.string().nullable() })
 
 const lineView = output({ id: id(), code: z.string(), name: z.string() })
 
@@ -34,7 +34,7 @@ export const chainContract = defineContract({
       /** owb-fl-lm8: the customers of the line's work orders, by CODE (distinct, as the work orders come); never a name. */
       customerCodes: z.array(z.string()),
       /** owb-fl-lm8: the pictures of the line's orders (distinct, at most CHAIN_PICTURES), as the reader may see them. */
-      pictures: z.array(pictureRef),
+      pictures: z.array(basketPictureView),
       /**
        * owb-fl-lm11 (look rows 30, 31; P/lines.js chainHead "SEED-SO-0105 · …", "Team wear … · 96 pieces", the life chip): the ONE
        * sales order every lot shown belongs to — its office number, its customer's CODE (the floor never a name: owb-fl-lm13 `customerName`), its subject (its first order
@@ -72,8 +72,8 @@ export const chainContract = defineContract({
            */
           bundleSize: z.number().int().nullable(),
           perStep: z.array(output({ operationId: id(), done: z.number().int(), waiting: z.number().int() })),
-          /** owb-fl-lm8: the lot's picture (its order's, as the reader may see it); null: none. */
-          picture: pictureRef.nullable(),
+          /** owb-fl-lm8: the lot's picture (baskets/pictures.ts); null: none. */
+          picture: basketPictureView.nullable(),
         }),
       ),
     }),

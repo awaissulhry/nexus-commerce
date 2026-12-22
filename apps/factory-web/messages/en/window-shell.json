@@ -15,6 +15,7 @@
     "thisVersion": "Make this version",
     "leaveEmpty": "Leave it empty for now",
     "withoutWeight": "Without a weight",
+    "asAgreed": "Send as last agreed",
     "tickFirst": "Tick each line first."
   }
 }

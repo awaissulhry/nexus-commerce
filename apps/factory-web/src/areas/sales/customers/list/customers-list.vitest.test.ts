@@ -325,6 +325,9 @@ describe('F-CL-301 (walk W-10): the band hints say one and many in each language
     const many = bandHintOf('NEEDS_US', band(3, 2), en)
     expect(many).toContain('3 customers have something waiting on us')
     expect(many).toContain('2 requests to answer · 2 replies waiting on us · 2 late orders')
+    const more = band(1, 0)
+    expect(bandHintOf('NEEDS_US', { ...more, needsUs: { ...more.needsUs, others: 1 } }, en)).toContain('0 late orders · 1 more: to confirm')
+    expect(one).not.toContain('more:')
     expect(bandHintOf('NOT_STARTED', band(1, 1), en)).toContain('1 customer has at least one order')
     expect(bandHintOf('NOT_STARTED', band(4, 1), en)).toContain('4 customers have at least one order')
     for (const locale of LOCALES) for (const hint of [bandHintOf('NEEDS_US', band(1, 1), wordsIn(locale)), bandHintOf('NOT_STARTED', band(2, 5), wordsIn(locale))]) expect(hint, locale).not.toMatch(/[{}]/)
@@ -492,7 +495,9 @@ describe('T.1: the gallery draws the list’s states, both languages, the walls 
 
   it('keeps every pinned case and adds the busy list, the band doors, the roles’ bars and the windows', () => {
     const ids = screen.cases.map((item) => item.id)
-    expect(ids).toEqual(expect.arrayContaining(['list', 'loading', 'error', 'empty', 'filtered-empty', 'no-access', 'read-only', 'selection', 'new', 'block', 'archive']))
+    expect(ids).toEqual(expect.arrayContaining(['list', 'loading', 'error', 'empty', 'filtered-empty', 'no-access', 'read-only', 'selection', 'block', 'archive']))
+    // New brand is a window of its own, with its own gallery (customers/new-brand).
+    expect(ids).not.toContain('new')
     expect(ids).toEqual(expect.arrayContaining(['busy', 'busy-wide', 'band-pressed', 'band-pressed-empty', 'view-zero', 'search-none', 'limited', 'band-failed', 'sort-code', 'sort-capped', 'customise']))
     expect(ids).toEqual(expect.arrayContaining(['bar-owner', 'bar-sales', 'bar-finance', 'bar-pm', 'bar-warehouse', 'bar-readonly', 'task', 'task-r47', 'task-one', 'sup-read', 'sup-pick', 'sup-running', 'sup-done', 'block-noton', 'archive-noton', 'bulk-receipt']))
     expect(ids).toEqual(expect.arrayContaining(['view-vies', 'view-invoice']))

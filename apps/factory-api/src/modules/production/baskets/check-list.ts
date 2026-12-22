@@ -13,7 +13,7 @@ import { checkWayOf, oldReleasesOf, standingChecksOfBaskets, type CheckWay } fro
 import { systemView } from '../scans/access'
 import { readOperationsOf, workerNames, type Reader } from '../scans/store'
 import { workOrderWhere } from '../work-orders/scope'
-import { orderPictures } from './board'
+import { shownPictures } from './pictures'
 import { BASKETS_MAX, basketFacts, basketPlacesOf, liveBasketIds, type BasketFact } from './board-store'
 import { needSecondPerson, wentOnSince } from './check-list-store'
 import { garmentsNow, readFinalHeader } from './check-state'
@@ -57,7 +57,7 @@ export async function basketChecks(caller: CommandCaller) {
     const workOrderIds = [...new Set(facts.map((fact) => fact.workOrderId))]
     const seqOf = new Map([...(await readOperationsOf(db, workOrderIds)).values()].flat().map((operation) => [operation.id, operation.seq]))
     const orders = new Map((await db.salesOrder.findMany({ where: { id: { in: [...new Set(facts.flatMap((fact) => (fact.salesOrderId ? [fact.salesOrderId] : [])))] } }, select: { id: true, number: true, promiseDate: true } })).map((order) => [order.id, order]))
-    const pictures = await orderPictures(caller, db, facts.flatMap((fact) => (fact.salesOrderId ? [{ salesOrderId: fact.salesOrderId, siteId: fact.siteId }] : [])), 'office')
+    const pictures = await shownPictures(systemView(caller), db, facts.map((fact) => fact.workOrderSizeId), 'office')
     const serials = await db.garmentSerial.findMany({ where: { bundleId: { in: ids }, status: { not: 'VOID' } }, orderBy: { serial: 'asc' }, select: { bundleId: true, serial: true } })
     const notMaking = (await db.workOrderOperation.findMany({ where: { workOrderId: { in: workOrderIds }, workCentre: { kind: { in: [...NOT_MAKING_KINDS] } } }, select: { id: true } })).map((row) => row.id)
     const gates = await workerGatesFor(db, facts.map((fact) => fact.siteId))
@@ -123,9 +123,10 @@ export async function basketChecks(caller: CommandCaller) {
       bundleId: fact.bundleId,
       code: fact.code,
       size: fact.size,
+      toMeasure: fact.toMeasure,
       garments: fact.quantity,
       label: fact.label,
-      picture: fact.salesOrderId ? (pictures.get(fact.salesOrderId) ?? null) : null,
+      picture: pictures.get(fact.workOrderSizeId) ?? null,
       serials: serials.flatMap((serial) => (serial.bundleId === fact.bundleId ? [serial.serial] : [])),
       customer: customerOf(fact.partyId),
       salesOrderId: fact.salesOrderId,
@@ -133,6 +134,7 @@ export async function basketChecks(caller: CommandCaller) {
       promised: (fact.salesOrderId && orders.get(fact.salesOrderId)?.promiseDate?.toISOString().slice(0, 10)) || null,
       workOrderId: fact.workOrderId,
       workOrderNumber: fact.workOrderNumber,
+      workOrderSizeId: fact.workOrderSizeId,
       late: fact.late !== null,
       onHold: fact.onHold,
       madeBy: madeBy(fact.bundleId),

@@ -77,6 +77,18 @@ export function loginStop(ready: Ready | null): LoginStop {
   return ready.rulesPublished ? null : 'rules'
 }
 
+export type Asked = 'no' | 'going' | 'yes'
+/** The missing portal rules of one company, as a window says them; `at`: its name, where several companies stand on the page. */
+export interface RulesMissing {
+  readonly companyId: string
+  readonly at?: string | undefined
+  readonly mayPublish: boolean
+  readonly ask: { readonly id: string; readonly name: string } | null
+  readonly asked: Asked
+  /** The window that writes them. */
+  readonly href: string
+}
+
 /** The login is given with this press: asked, possible, and the person has a name and an address. */
 export function givesLogin(draft: NewBrandDraft, ready: Ready | null): boolean {
   return draft.login && loginStop(ready) === null && personName(draft) !== '' && draft.person.email.trim() !== ''
@@ -103,6 +115,20 @@ export function draftProblems(draft: NewBrandDraft, look: Look | null, ready: Re
   if (addressTyped(draft.address)) for (const [field, problem] of Object.entries(addressDraftProblems({ ...draft.address, country: draft.country }))) problems[`address.${field}`] = problem
   if (draft.paymentTerms.trim().length > 500) problems.paymentTerms = { key: 'problem.tooLong' }
   return problems
+}
+
+/**
+ * The first thing the press still needs, in words beside the button (keys of `new-brand`); null: nothing. The code comes last: it is
+ * typed when all the rest is there.
+ */
+export function missingOf(draft: NewBrandDraft, look: Look | null, ready: Ready | null, wantsCode: boolean, code: string): string | null {
+  const problems = draftProblems(draft, look, ready)
+  if (problems.name) return problems.name.key === 'problem.name' ? `missing.name.${draft.type}` : 'missing.look'
+  if (problems['person.name']) return problems['person.name'].key === 'problem.personName' ? 'missing.personName' : 'missing.look'
+  if (problems['person.email']) return problems['person.email'].key === 'problem.taken' ? 'missing.taken' : 'missing.email'
+  if (problems['person.phone']) return 'missing.phone'
+  if (inFold(problems)) return 'missing.fold'
+  return givesLogin(draft, ready) && wantsCode && code.length < 6 ? 'missing.code' : null
 }
 
 /** A problem inside the fold "Tax number, address, payment": it opens by itself. */

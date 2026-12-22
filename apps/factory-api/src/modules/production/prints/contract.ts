@@ -61,6 +61,8 @@ export const printSheetContract = defineContract({
           pieces: z.number().int(),
           styleCode: z.string(),
           label: z.string(),
+          /** Made to one person's measures: the label holds no size, the card says so in words. */
+          toMeasure: z.boolean(),
           pictureFileId: id().nullable(),
           /** owb-ss-f1d (fix list 2): the picture's content type (a PDF is drawn from its first page); null with no picture. */
           pictureContentType: z.string().nullable(),

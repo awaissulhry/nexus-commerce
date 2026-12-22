@@ -290,7 +290,8 @@ describe('w1.3 — the tab strip: Overview · Lines · Shipments · Files, in th
       // owr-s2-6 (P2): "Report a problem" moved from the band's ⋯ into the Ask's first step (its key moved with it).
       'portal-orders': { 'band.change': 'Chiedete una modifica…', 'lines.askChange': 'Chiedete una modifica su questa riga', 'production.ask': 'Fate una domanda', 'ask.kind.PROBLEM.title': 'Segnalate un problema' },
       portal: { 'band.ask': 'Fate una domanda' },
-      'portal-customer-home': { 'start.ask': 'Fate una domanda' },
+      // The first Home of a new customer says what to do first; its lines took the place of the one "Ask a question".
+      'portal-customer-home': { 'start.title': 'Cominciate da qui', 'start.order': 'Mandate il vostro primo ordine', 'start.chat': 'Salutate la fabbrica', 'start.people': 'Aggiungete un collega' },
       'portal-documents': { 'pay.ask': 'Fate una domanda' },
       'portal-ordering': { 'request.ask': 'Fate una domanda' },
       'portal-production': { 'row.report': 'Segnalate un problema', 'problem.title': 'Segnalate un problema', 'bulk.report': 'Segnalate un problema' },

@@ -5,7 +5,7 @@ import { can, grantsFor, scopeWhere, type Actor } from '@nexus/factory-domain/co
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { PARTIES_VIEW } from '@nexus/factory-domain/parties/permissions'
 import { BEFORE_ORDER_PARTIES_MAX, type BeforeOrderCounts, type BeforeOrderCountsAnswer, type BeforeOrderCountsQuery } from '@nexus/factory-domain/sales/before-order/contracts'
-import { beforeOrderGroupsOf, openQuotesOf, portalGroupCounts, quoteGroupCounts, requestGroupCounts, waitsOnUsOf, type StatusCounts } from '@nexus/factory-domain/sales/before-order/groups'
+import { beforeOrderGroupsOf, openQuotesOf, PORTAL_GROUP_STATUSES, portalGroupCounts, quoteGroupCounts, REQUEST_GROUP_STATUSES, requestGroupCounts, waitsOnUsOf, type StatusCounts } from '@nexus/factory-domain/sales/before-order/groups'
 import type { InquiryStatus } from '@nexus/factory-domain/sales/inquiries/rules'
 import { SALES_INQUIRIES_VIEW } from '@nexus/factory-domain/sales/inquiries/permissions'
 import { ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
@@ -139,6 +139,26 @@ export async function beforeOrderCountsByParty(client: Reader, actor: Actor, par
     }
   }
   return new Map(partyIds.map((partyId) => [partyId, countsOf(tallies.get(partyId) ?? emptyTally(), rights)]))
+}
+
+/**
+ * The TO_ANSWER group alone (requests and sent portal orders), of every customer in reach or of the asked ones: the same rights, walls and
+ * statuses as beforeOrderCountsByParty, in two queries. A customer with nothing to answer is absent.
+ */
+export async function toAnswerByParty(client: Reader, actor: Actor, partyIds?: readonly string[]): Promise<Map<string, number>> {
+  const rights = rightsOf(actor)
+  const out = new Map<string, number>()
+  const add = (partyId: string | null, count: number) => (partyId === null ? undefined : out.set(partyId, (out.get(partyId) ?? 0) + count))
+  const only = partyIds ? { partyId: { in: partyIds.filter((partyId) => isUuid(partyId)) } } : {}
+  if (rights.requests) {
+    const scope = scopeWhere(actor, SALES_INQUIRIES_VIEW, { company: 'companyId', party: { field: 'partyId', nullable: true } }) as Prisma.InquiryWhereInput
+    for (const row of await client.inquiry.groupBy({ by: ['partyId'], where: { AND: [scope, only, { status: { in: [...REQUEST_GROUP_STATUSES.TO_ANSWER] } }] }, _count: { _all: true } })) add(row.partyId, row._count._all)
+  }
+  if (rights.portal) {
+    const scope = scopeWhere(actor, ORDERS_VIEW, SCOPE) as Prisma.PortalOrderRequestWhereInput
+    for (const row of await client.portalOrderRequest.groupBy({ by: ['partyId'], where: { AND: [scope, only, { status: { in: [...PORTAL_GROUP_STATUSES.TO_ANSWER] } }] }, _count: { _all: true } })) add(row.partyId, row._count._all)
+  }
+  return out
 }
 
 function officeOf(caller: CommandCaller): OfficeContext {

@@ -1,6 +1,8 @@
 import { z } from 'zod'
+import { SAFETY_CODE } from '@nexus/factory-domain/production/calls/place'
 import { CALL_KINDS, CALL_STATUSES } from '@nexus/factory-domain/production/calls/rules'
 import type { ApiClient } from '../../../lib/api/client'
+import { heardSchema } from '../../calls/heard'
 import { floorRead, floorWrite, seg, type TaskOutcome } from '../shared/task-api'
 
 /**
@@ -39,6 +41,8 @@ export const callSchema = z.object({
   caller: person.nullable().optional(),
   timeline: z.array(z.object({ step: z.enum(CALL_PROGRESS), at: z.string(), by: person.nullable() })),
   coming: z.object({ step: z.enum(['SEEN', 'ON_THE_WAY']), by: person.nullable(), team: place.nullable() }).nullable(),
+  /** Who has it on a screen now (floor/calls/heard.ts). */
+  heard: heardSchema.nullable().optional(),
 })
 export type HelpCall = z.infer<typeof callSchema>
 export type CallType = HelpCall['type']
@@ -52,8 +56,29 @@ export type HelpStation = z.infer<typeof stationState>
 
 const callAnswer = z.object({ call: callSchema, replayed: z.boolean() })
 
-/** The tablet's station, its tiles (the site's active call types, each with this station's open call) and its open calls. */
-export const readHelpStation = (api: ApiClient): Promise<TaskOutcome<HelpStation>> => floorRead(api, '/production/calls/station', { schema: stationState })
+/**
+ * The tile of a person hurt: every floor has it, first and red. A site whose list lacks the kind gets it with the first call (the office makes
+ * it), so until then the tile names the kind by its code.
+ */
+export const HURT_TILE: HelpStation['tiles'][number] = Object.freeze({
+  type: { id: SAFETY_CODE, kind: 'OTHER' as const, code: SAFETY_CODE, labelIt: 'Sicurezza', labelEn: 'Safety', labelI18n: {}, icon: 'shield', colour: '#e5484d' },
+  open: null,
+})
+export const hurtFirst = (station: HelpStation): HelpStation => ({
+  ...station,
+  tiles: [station.tiles.find((tile) => tile.type.code === SAFETY_CODE) ?? HURT_TILE, ...station.tiles.filter((tile) => tile.type.code !== SAFETY_CODE)],
+})
+
+/** The tablet's station, its tiles (the site's active call types, each with this station's open call; a person hurt first) and its open calls. */
+export const readHelpStation = (api: ApiClient): Promise<TaskOutcome<HelpStation>> =>
+  floorRead(api, '/production/calls/station', { schema: stationState }).then((answer) => (answer.ok ? { ok: true as const, value: hurtFirst(answer.value) } : answer))
+
+/** What the red button sends, before or after any read (help/model sendPayload: the same from its tile). */
+export const HURT_PAYLOAD: Readonly<Record<string, unknown>> = Object.freeze({ code: SAFETY_CODE })
+
+/** A person hurt, sent at once and not through the queue: only when the device could not keep the call. */
+export const sendHurtNow = (api: ApiClient, clientEventId: string): Promise<TaskOutcome<unknown>> =>
+  floorWrite(api, 'POST', '/production/calls/station', { body: { ...HURT_PAYLOAD, clientEventId }, schema: z.unknown(), idempotencyKey: clientEventId })
 
 /** What "Add details" sends: words, and on a material call its reason and quantity; where the person is, on a call sent from no station. */
 export interface CallDetails {

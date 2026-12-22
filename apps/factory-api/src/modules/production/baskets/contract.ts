@@ -5,6 +5,7 @@ import { businessDate, defineContract, id, input, instant, output, overrideField
 import { CLIENT_SCAN_ID } from '@nexus/factory-domain/production/scans/rules'
 import { STEP_STATES } from '@nexus/factory-domain/production/baskets/steps'
 // owr-s5-15 (W-19 (2)): who answers an ask on the basket's call flag.
+import { heardOut } from '../calls/heard-contract'
 import { ASK_TO_KINDS } from '@nexus/factory-domain/production/baskets/signals'
 // owr-s5-42 (full list row 6): why the department pick took its station (HAND · ONLY · TEAM_LINE).
 import { STATION_TAKEN_BY } from '@nexus/factory-domain/production/baskets/station-pick'
@@ -13,6 +14,7 @@ import { MAX_BASKETS_PER_ACT, MOVE_KINDS, MOVE_NOTE_MAX, MOVE_REASONS, ROUTE_EDI
 import { fileView, presignedView } from '../../../platform/files/contract'
 import { floorFileView } from '../../../platform/files/floor-view' // owr-f1-wall2
 import { checkRights, checkStanding, checkWay } from './check-state-contract'
+import { basketPictureView } from './pictures-contract'
 
 /**
  * The basket on a phone (owb- order workflow, S5 fl1; LF _owb-fl-common.md § 3 "fl1" is the contract, the web builders write
@@ -45,7 +47,7 @@ export const departmentView = output({
   nameI18n: z.record(z.string(), z.string()),
 })
 
-/** The basket's picture: the order's picture as the floor of its site may see it (never the office's file); null with no small address. */
+/** A picture of the product on the design sheet (its front, its back). */
 export const pictureView = output({ fileId: id(), src: z.string(), expiresAt: instant().nullable() })
 
 const callView = output({
@@ -60,6 +62,8 @@ const callView = output({
   to: z.enum(ASK_TO_KINDS).nullable(),
   /** owr-s5-f2 (P fplus.js:50 ASK_STATE.cust): the office passed the ask to the customer (HelpCall.customerAskedAt); never who did. */
   withCustomer: z.boolean(),
+  /** On the floor, while nobody comes: who has it on a screen now (../calls/heard.ts); null: not asked, or not known. */
+  heard: heardOut.nullable(),
 })
 
 /**
@@ -125,7 +129,8 @@ export const basketView = output({
      * owb-fl-lm11 (look row 4): `leather` what it is made of — its cell's colourway's name, as the order page says a line's Material
      * (baskets/label basketMaterialOf); null: it names nothing, and the phone shows the open "Not decided yet".
      */
-    words: output({ size: z.string(), colour: z.string(), label: z.string().nullable(), leather: z.string().nullable() }),
+    /** `toMeasure`: made to one person's measures; its `size` is only the size the pattern starts from. */
+    words: output({ size: z.string(), toMeasure: z.boolean(), colour: z.string(), label: z.string().nullable(), leather: z.string().nullable() }),
     team: output({ id: id(), name: z.string(), picture: output({ kind: z.enum(['LETTERS', 'ICON']), icon: z.string().nullable(), colour: z.string().nullable() }) }).nullable(),
     rush: z.boolean(),
     /** owb-fl-lm8 (G6): who holds it now (basketWorkerView: a name only where the site allows it); null on a restricted basket. */
@@ -142,7 +147,7 @@ export const basketView = output({
      */
     onHold: z.boolean(),
   }),
-  picture: pictureView.nullable(),
+  picture: basketPictureView.nullable(),
   route: output({
     /** The basket has a route of its own (a route edit stands). */
     own: z.boolean(),
@@ -243,11 +248,11 @@ export const FOR_YOU_KINDS = ['CHANGED_DESIGN', 'ANSWER', 'SOLVED', 'HANDOVER', 
 export const homeRowView = output({
   bundleId: id(),
   code: z.string(),
-  picture: pictureView.nullable(),
+  picture: basketPictureView.nullable(),
   customerCode: z.string(),
   step: output({ operationId: id().nullable(), department: departmentView.nullable() }),
   state: z.enum(WORK_STATES),
-  /** owb-fl-lm8: `newDesign` — a "The design changed: …" note for the floor of its work order stands (seen or not stays on the device). */
+  /** `newDesign`: the floor got another design of its line (`picture.since`), or a "The design changed: …" note for its work order stands (seen or not stays on the device). */
   flags: output({ first: z.boolean(), late: z.boolean(), problem: z.boolean(), newDesign: z.boolean() }),
   /** owb-fl-lm8 (G6): what the basket is — the product's name (and the part it carries); null: no name (factory-domain baskets/label). */
   label: z.string().nullable(),
@@ -263,6 +268,8 @@ export const homeRowView = output({
   givenToYou: z.boolean(),
   /** The size of its garments. */
   size: z.string(),
+  /** Made to one person's measures: its `size` is only the size the pattern starts from. */
+  toMeasure: z.boolean(),
   /**
    * For who checks (quality.inspections.view): TO_CHECK it stands at the quality step, not checked yet; SECOND_PERSON its check is signed
    * and a second person must release it; RELEASE its check is signed and its release waits for something else (a paper). Null: anything else, and for every other reader.
@@ -279,7 +286,7 @@ export const homeView = output({
    * owr-s5-19 step 12 (look row W-82 (1); P/fplus.js:89 chgOpen): a CHANGED_DESIGN line's `noteId` — the note's own id, the one the floor's
    * "Got it" marks on the device; the phone hides the line once it was got there (nothing comes back to the server). Absent on the others.
    */
-  forYou: z.array(output({ kind: z.enum(FOR_YOU_KINDS), bundleId: id().nullable(), code: z.string().nullable(), words: z.string(), at: instant(), picture: pictureView.nullable(), call: forYouCallView.nullable(), noteId: id().nullable().optional() })),
+  forYou: z.array(output({ kind: z.enum(FOR_YOU_KINDS), bundleId: id().nullable(), code: z.string().nullable(), words: z.string(), at: instant(), picture: basketPictureView.nullable(), call: forYouCallView.nullable(), noteId: id().nullable().optional() })),
   /** S5 N25 (G1): every basket given to this worker today, at any department (first on the phone); a basket here is in `here` too. */
   given: z.array(homeRowView),
   here: z.array(homeRowView),
@@ -294,6 +301,8 @@ export const homeView = output({
   }).nullable(),
   /** How many baskets of another team wait in this department for hands ("Help: take it"): a number only, never which ones. */
   otherTeam: z.number().int().nonnegative(),
+  /** How many baskets stand in this department that only the people they were given to may open: a number only, never which ones. */
+  onlyNamed: z.number().int().nonnegative(),
 })
 export type HomeView = z.infer<typeof homeView>
 
@@ -427,7 +436,7 @@ export const designMeasureView = output({ code: z.string(), name: z.string(), na
 
 /**
  * GET /production/baskets/:bundleId/design — what the design sheet holds and nothing else: the product's name and what the basket is,
- * its Front and Back pictures (a file shared with the floor of the basket's site only; null: none), the measurements of the basket's
+ * its design (the file the line is made from), the product's Front and Back pictures (a file shared with the floor of the basket's site only; null: none), the measurements of the basket's
  * size (the work order's revision's APPROVED spec; none: an empty list), the details (product, material, size, pieces). No price, no
  * cost, no customer (not even the code: the sheet names none), no person.
  */
@@ -436,8 +445,12 @@ export const basketDesignView = output({
   code: z.string(),
   product: z.string().nullable(),
   label: z.string().nullable(),
+  /** The design to make it from (./pictures.ts), whole: a PDF with all its pages. null: the floor has none. */
+  design: basketPictureView.nullable(),
   front: pictureView.nullable(),
   back: pictureView.nullable(),
+  /** Made to one person's measures (null: a size of the range). They are body data and never on a phone: `onPaper` — the order has a measurement page. */
+  toMeasure: output({ onPaper: z.boolean() }).nullable(),
   measurements: z.array(designMeasureView),
   /** owr-s5-20 step 16: `pieces` the ORDER LINE's quantity (P `it.qty`), a number only; null: the basket has no order line. */
   details: output({ product: z.string().nullable(), material: z.string().nullable(), size: z.string().nullable(), pieces: z.number().int().nullable() }),

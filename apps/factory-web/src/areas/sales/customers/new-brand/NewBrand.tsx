@@ -9,15 +9,17 @@ import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { companyPrefix } from '../../../../lib/session/session'
 import { useUndo } from '../../../../lib/undo/use-undo'
 import { WithMessages } from '../../../../record-panels/i18n'
+import { writeHref } from '../../../admin/privacy/model'
 import { stepUpProblem } from '../../../admin/shared/model'
 import { isStepUpCancelled, useStepUp } from '../../../admin/shared/step-up'
 import { checkVies } from '../../../parties/_shared/api'
 import { recordHref, SIDES } from '../../../parties/_shared/model'
-import { askToPublish, createNewBrand, lookWhileTyping, readReady, undoNewBrand, type Look, type Made, type Ready } from './api'
+import { createNewBrand, lookWhileTyping, readReady, undoNewBrand, type Look, type Made, type Ready } from './api'
 import { LinkWindow } from './LinkWindow'
 import { asksCode, blankDraft, bodyOf, draftProblems, givesLogin, languageFor, linkOf, NS, pressProblem, type LinkToGive, type NewBrandDraft } from './model'
 import { proveCode } from './prove-code'
 import { PortalStepUp } from '../portal/view/parts'
+import { useAskToPublish } from './use-ask-to-publish'
 import { NewBrandView } from './view/NewBrandView'
 
 /**
@@ -64,7 +66,7 @@ function Window({ open, onClose, onChanged }: NewBrandProps) {
   const [code, setCode] = useState('')
   const [codeProblem, setCodeProblem] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const [asked, setAsked] = useState<'no' | 'going' | 'yes'>('no')
+  const asking = useAskToPublish(api, t)
   const [give, setGive] = useState<LinkToGive | null>(null)
   const made = useRef<Made | null>(null)
   const key = useRef<string | null>(null)
@@ -79,7 +81,7 @@ function Window({ open, onClose, onChanged }: NewBrandProps) {
     setRefused(null)
     setCode('')
     setCodeProblem(null)
-    setAsked('no')
+    asking.forget()
     key.current = null
     languagePicked.current = false
   }, [open])
@@ -146,7 +148,7 @@ function Window({ open, onClose, onChanged }: NewBrandProps) {
     doneWithUndo({
       message: (
         <>
-          <Link href={recordHref(prefix, SIDES.customers, answer.party.id)}>{brand}</Link> {t(withLogin ? 'said.bothAfter' : 'said.brandAfter')}
+          <Link className="fw-undo-link" href={recordHref(prefix, SIDES.customers, answer.party.id)}>{brand}</Link> {t(withLogin ? 'said.bothAfter' : 'said.brandAfter')}
         </>
       ),
       undo: async (undoKey) => {
@@ -206,15 +208,8 @@ function Window({ open, onClose, onChanged }: NewBrandProps) {
   }
 
   const ask = async () => {
-    if (!ready?.ask || asked !== 'no') return
-    setAsked('going')
-    try {
-      await askToPublish(api, { title: t('rules.taskTitle'), description: t('rules.taskBody', { brand: name || '—' }), assigneeId: ready.ask.id }, newIdempotencyKey())
-      setAsked('yes')
-    } catch {
-      setAsked('no')
-      setRefused({ field: null, key: 'problem.other' })
-    }
+    if (!ready?.company || !ready.ask) return
+    if (!(await asking.ask(ready.company.id, ready.ask.id, name))) setRefused({ field: null, key: 'problem.other' })
   }
 
   return (
@@ -232,8 +227,7 @@ function Window({ open, onClose, onChanged }: NewBrandProps) {
           codeProblem,
           busy,
           companies: session.companies.map((company) => ({ id: company.id, name: company.name })),
-          asked,
-          rulesHref: `${prefix}/admin/privacy`,
+          rules: ready && !ready.rulesPublished ? { companyId: ready.company?.id ?? '', mayPublish: ready.mayPublish, ask: ready.ask, asked: asking.askedOf(ready.company?.id ?? ''), href: writeHref(prefix, ready.company?.id ?? null, 'PORTAL_TERMS') } : null,
           hrefOf: (partyId, customer) => recordHref(prefix, SIDES[customer ? 'customers' : 'suppliers'], partyId),
         }}
         actions={{ onDraft: change, onCode: setCode, onAsk: () => void ask(), onSubmit: () => void submit(), onClose }}

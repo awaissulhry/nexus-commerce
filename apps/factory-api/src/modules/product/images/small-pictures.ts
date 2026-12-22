@@ -5,7 +5,6 @@ import { ForbiddenError, UnauthenticatedError, ValidationError } from '@nexus/fa
 import { holds, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { SALES_INQUIRIES_VIEW } from '@nexus/factory-domain/sales/inquiries/permissions'
-import { ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
 import { QUOTES_VIEW } from '@nexus/factory-domain/sales/quotes/permissions'
 // B-SA-074: the work orders' pictures, walled as the work-order list (a mixed one only for every-customer people).
 import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/permissions'
@@ -25,7 +24,7 @@ import { isPictureType } from '@nexus/factory-domain/product/images/rules'
 // B-SA-046d: the portal's own read of its lines' pictures goes through the content wall.
 import { contentWalledFor } from '../../../platform/files/content-wall'
 // owb- (F1): the orders a reader sees — S2's ONE rule (the Factory designer reads only the orders it is on).
-import { seenOrdersWhere } from '../../sales/orders/access'
+import { seenOrdersWhere, seenRequestsWhere } from '../../sales/orders/access'
 import { ownOrdersOf } from '../../sales/orders/on-the-order'
 
 /**
@@ -155,10 +154,12 @@ const READS: Readonly<Record<PictureSource, (client: Client, actor: Actor, ids: 
   },
   // ── end B-SA-074
   // ── B-CQ-030 (customer page › Quotes & incoming, L12, Q3; 13-backend §5): a customer's portal order — sent, decided OR still a draft
-  // (the drafts section draws it too) — walled exactly as the drafts read and Incoming (orders.view over its company and customer): its
+  // (the drafts section draws it too) — walled exactly as the drafts read and Incoming (orders.view over its company and customer, or
+  // orders.view.own while the reader is on it): its
   // first line that names a style (a described or made-to-measure line names none: skipped; none left: no picture, the placeholder).
-  async portalOrder(client, actor, ids) {
-    const seen = await client.portalOrderRequest.findMany({ where: { AND: [scopeWhere(actor, ORDERS_VIEW, { company: 'companyId', party: 'partyId' }) as Prisma.PortalOrderRequestWhereInput, { id: { in: [...ids] } }] }, select: { id: true } })
+  async portalOrder(client, _actor, ids, context) {
+    const own = await ownOrdersOf(client, context)
+    const seen = await client.portalOrderRequest.findMany({ where: { AND: [seenRequestsWhere(context, own), { id: { in: [...ids] } }] }, select: { id: true } })
     const visible = seen.map((row) => row.id)
     const lines = visible.length > 0 ? await client.portalOrderRequestLine.findMany({ where: { requestId: { in: visible }, styleId: { not: null } }, select: { requestId: true, styleId: true }, orderBy: [{ requestId: 'asc' }, { seq: 'asc' }] }) : []
     return stylesPerRecord(visible, lines.map((line) => ({ recordId: line.requestId, styleId: line.styleId })))
@@ -277,25 +278,28 @@ export async function smallAddresses(caller: CommandCaller, files: readonly Pres
 }
 
 /**
- * The address of ONE picture for a screen that must show it: its small preview, or — when it has none — the picture itself. Null: the file is
- * no available picture (a drawing's PDF, one in quarantine).
+ * The address of ONE picture for a screen that must show it: its small preview, or — when it has none — the picture itself (a PDF: always).
+ * Null: nothing a browser draws, or not available (in quarantine).
  */
-export async function pictureAddress(caller: CommandCaller, file: PresignFile & { readonly storageKey: string; readonly status: string }): Promise<{ url: string; expiresAt: string } | null> {
-  const small = (await smallAddresses(caller, [file])).get(file.id)
+export async function pictureAddress(caller: CommandCaller, file: PresignFile & { readonly storageKey: string; readonly status: string }, whole = false): Promise<{ url: string; expiresAt: string } | null> {
+  const small = whole ? undefined : (await smallAddresses(caller, [file])).get(file.id)
   if (small) return small
   if (file.status !== 'AVAILABLE' || !SHOWN_TYPES.has(file.contentType) || !isStorageKey(file.thumbnailKey ?? file.storageKey)) return null
-  const whole = await wholePictureAddress(processFiles(), caller, file)
-  return { url: whole.url, expiresAt: whole.expiresAt }
+  const own = await wholePictureAddress(processFiles(), caller, file)
+  return { url: own.url, expiresAt: own.expiresAt }
 }
-/** `pictureAddress` for the few pictures of one screen (a phone's list): each file's small preview, else the picture itself. */
-export async function pictureAddresses(caller: CommandCaller, files: readonly Parameters<typeof pictureAddress>[1][]): Promise<Map<string, { url: string; expiresAt: string }>> {
-  const small = await smallAddresses(caller, files)
-  const rest = await Promise.all(files.filter((file) => !small.has(file.id)).map(async (file) => [file.id, await pictureAddress(caller, file)] as const))
+/**
+ * The addresses of the files one screen shows as pictures: a photo as `pictureAddress`, a PDF by its own address (the browser draws its first page).
+ * `whole`: a photo in its full size too (a design to work from).
+ */
+export async function filePictures(caller: CommandCaller, files: readonly Parameters<typeof pictureAddress>[1][], whole = false): Promise<Map<string, { url: string; expiresAt: string }>> {
+  const small = whole ? new Map<string, { url: string; expiresAt: string }>() : await smallAddresses(caller, files)
+  const rest = await Promise.all(files.filter((file) => !small.has(file.id)).map(async (file) => [file.id, await pictureAddress(caller, file, whole)] as const))
   return new Map([...small, ...rest.flatMap(([fileId, address]) => (address ? [[fileId, address] as const] : []))])
 }
 
-/** The pictures a browser draws. */
-const SHOWN_TYPES: ReadonlySet<string> = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif'])
+/** What a browser draws: these pictures, and the first page of a PDF. */
+const SHOWN_TYPES: ReadonlySet<string> = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif', 'application/pdf'])
 
 /** The key of one colour line's picture (a style × colourway). */
 export const linePictureKey = (line: { readonly styleId: string; readonly colourwayId: string }): string => `${line.styleId}:${line.colourwayId}`

@@ -4,8 +4,8 @@ import { describe, expect, it, vi } from 'vitest'
 import { LOCALES } from '../../../../lib/i18n/locales'
 import { messagesFor } from '../../../../lib/i18n/messages'
 import { I18nProvider } from '../../../../lib/i18n/provider'
-import { ANNA, APEX, BRANDS, DARIO, designScreen, MOTO, PAOLO, TINA, TODAY, VERA, VITO } from './fixtures'
-import { actsAtOnce, comeBack, daysUntil, draftFor, draftProblems, filterCounts, linkToGive, needsCode, ownAdmin, quickEnds, rolesFor, rowActs, shownBrands } from './model'
+import { ANNA, APEX, BRANDS, DARIO, designScreen, FIONA, MOTO, PAOLO, TINA, TODAY, VERA, VITO } from './fixtures'
+import { actsAtOnce, comeBack, daysUntil, draftFor, draftProblems, filterCounts, invites, linkToGive, needsCode, ownAdmin, quickEnds, rolesFor, rowActs, shownBrands } from './model'
 
 // The windows draw in the page's body: here in place, so their words can be read.
 vi.mock('react-dom', async (orig) => ({ ...(await orig<typeof import('react-dom')>()), createPortal: (node: unknown) => node }))
@@ -21,8 +21,9 @@ const draw = (id: string, locale: 'en' | 'it' = 'en') =>
 describe('the list', () => {
   it('counts people, and brands where nobody can sign in; a filter with nobody is not offered', () => {
     expect(filterCounts(BRANDS)).toEqual([
-      { filter: 'ALL', count: 6 },
+      { filter: 'ALL', count: 7 },
       { filter: 'SIGNS_IN', count: 3 },
+      { filter: 'NEVER_IN', count: 1 },
       { filter: 'LINK_WAITS', count: 1 },
       { filter: 'ASKS', count: 1 },
       { filter: 'ENDS_SOON', count: 1 },
@@ -35,6 +36,7 @@ describe('the list', () => {
   it('a filter shows only its people; the search finds a person or a brand with all its people', () => {
     const names = (filter: Parameters<typeof shownBrands>[1], query = '') => shownBrands(BRANDS, filter, query).map((entry) => [entry.party.name, entry.people.length])
     expect(names('ASKS')).toEqual([['Volta Riders', 1]])
+    expect(names('NEVER_IN')).toEqual([['Volta Riders', 1]])
     expect(names('NOBODY')).toEqual([['Apex Moto Club', 0]])
     expect(names('OTHERS')).toEqual([['Seed Tannery', 1]])
     expect(names('ALL', 'paolo')).toEqual([['Seed Moto', 1]])
@@ -49,6 +51,8 @@ describe('the act each state asks for', () => {
     expect(rowActs(ANNA, MAY)).toEqual({ buttons: ['pause'], urgent: false, menu: ['change', 'longer', 'newLink', 'takeAway'] })
     expect(rowActs(DARIO, MAY)).toEqual({ buttons: ['letIn'], urgent: false, menu: ['change', 'longer', 'takeAway'] })
     expect(rowActs(VERA, MAY)).toEqual({ buttons: ['newLink', 'pause'], urgent: true, menu: ['change', 'longer', 'takeAway'] })
+    expect(rowActs(FIONA, MAY)).toEqual({ buttons: ['newLink'], urgent: false, menu: ['change', 'longer', 'pause', 'takeAway'] })
+    expect(rowActs({ ...FIONA, way: null }, MAY)).toEqual({ buttons: [], urgent: false, menu: ['change', 'longer', 'pause', 'takeAway'] })
     expect(rowActs(VITO, MAY)).toEqual({ buttons: ['longer', 'pause'], urgent: false, menu: ['change', 'newLink', 'takeAway'] })
   })
   it('never one the reader may not do, nor a link where mail gives them their own code', () => {
@@ -113,6 +117,34 @@ describe('what is drawn', () => {
     expect(draw('card-blocked')).not.toContain('New link…')
     expect(draw('card-asks-mail')).toContain('Mail works: tell them to press “I forgot my password”.')
     expect(draw('card-read-only')).not.toMatch(/>(?:Pause|New link…|Stop the link)</)
+  })
+  it('who never came in has no green state; the list says the last visit once', () => {
+    const page = draw('list')
+    expect(page).toMatch(/nds-pill neutral[^>]*>(?:<[^>]*>)*Invited, never came in/)
+    const visit = `Today ${new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' }).format(new Date(ANNA.last!.at))}`
+    expect(page.split(visit).length - 1).toBe(BRANDS.flatMap((entry) => entry.people).filter((person) => person.last).length)
+    expect(page).toContain('iPhone, Milan')
+    expect(page).toContain('fw-lg-acts is-brand')
+    expect(draw('list', 'it')).toContain('Con invito, nessun ingresso')
+  })
+  it('while the portal rules are missing the page and the window say so first, with the button that opens the window to write them', () => {
+    const door = '/admin/privacy?company=0190f0e2-1640-7000-8000-000000000001&amp;write=PORTAL_TERMS'
+    for (const id of ['list-rules', 'card-rules', 'invite-rules']) {
+      const page = draw(id)
+      expect(page, id).toContain('No login yet: the portal rules are not published.')
+      expect(page, id).toMatch(new RegExp(`href="[^"]*${door.replace(/[?]/g, '\\?')}"[^>]*>Read and publish…`))
+    }
+    // Before the first field, and the press waits for it.
+    const window = draw('invite-rules')
+    expect(window.indexOf('Read and publish…')).toBeLessThan(window.indexOf('type="email"'))
+    expect(window).toMatch(/role="status"[^>]*>First the portal rules</)
+    const ask = draw('list-rules-ask')
+    expect(ask).toContain('the portal rules of Seed Factory A are not published')
+    expect(ask).toContain('Ask Otto Owner')
+    expect(ask).not.toContain('Read and publish…')
+    for (const id of ['list', 'card', 'invite']) expect(draw(id), id).not.toContain('portal rules')
+    // A new password for somebody who was here is no invitation.
+    expect([invites({ kind: 'invite', brand: APEX, person: null }), invites({ kind: 'newLink', brand: MOTO, person: PAOLO }), invites({ kind: 'newLink', brand: BRANDS[2]!, person: VERA }), invites({ kind: 'pause', brand: MOTO, person: ANNA })]).toEqual([true, true, false, false])
   })
   it('the windows say what happens before it does', () => {
     expect(draw('new-password')).toContain('Vera chooses a new password with it. The old one stops then.')

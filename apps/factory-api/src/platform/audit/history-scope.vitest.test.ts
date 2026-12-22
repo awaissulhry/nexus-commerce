@@ -38,7 +38,7 @@ const FINDS_ITS_CUSTOMER = [
   'MeasurementPagePlacement', 'MeasurementProfile', 'MeasurementSpec', 'Message', 'MoqRule', 'MrpActionMessage', 'NcrConcession',
   'NcrContainmentAction', 'NcrDispositionLine', 'Nonconformance', 'Notification', 'OffStandardEntry', 'OneOffLink', 'OperationChecklistResult',
   'OperationScan', 'OrderBrandPrice', 'OrderChangeRequest', 'OrderCostLine', 'OrderDeliverTo', 'OrderFreezeRule', 'OrderGate', 'OrderLineAsk',
-  'OrderPortalPerson', 'OrderStructureRule', 'OutboxEvent', 'PackagingDefault', 'Parcel', 'PartnerNoticeAck', 'PartnerTask', 'Party', 'PartyAddress',
+  'OrderPortalPerson', 'OrderStructureRule', 'OutboxEvent', 'Package', 'PackageRule', 'PackagingDefault', 'Parcel', 'PartnerNoticeAck', 'PartnerTask', 'Party', 'PartyAddress',
   'PartyCompanyTerms', 'PartyContact', 'PartyHold', 'PartyLineColumn', 'PartyOfficePerson', 'PartyTaxIdentity', 'PasswordReset', 'PatternPiece',
   'Payment', 'PaymentAllocation', 'PaymentIntent', 'PaymentReminder', 'PaymentWriteOff', 'PieceRateTable', 'PieceRateVersion', 'PlannedWorkOrder',
   'PlanningException', 'PlyRun', 'PortalOrderRequest', 'PortalOrderRequestLine', 'PortalSettings', 'PortalSignInCode', 'Prepack',
@@ -131,6 +131,9 @@ function models(): Map<string, Set<string>> {
 
 const has = (map: object, key: string) => Object.hasOwn(map, key)
 
+/** Written once, by nobody any more (a company's document templates: a look took their place): their old rows are still read. */
+const NO_LONGER_WRITTEN: readonly string[] = ['DocumentTemplate']
+
 describe('every audited record type finds its customer, names none by design, or is read whole by every-customer readers only', () => {
   const schema = models()
   const audited = auditedTypes()
@@ -149,7 +152,7 @@ describe('every audited record type finds its customer, names none by design, or
     const listed = [...FINDS_ITS_CUSTOMER, ...NAMES_NO_CUSTOMER, ...EVERY_CUSTOMER]
     expect(new Set(listed).size).toBe(listed.length)
     expect([...audited].filter((type) => !listed.includes(type)).sort(), 'written by the API, in no list here').toEqual([])
-    expect(listed.filter((type) => !audited.has(type)).sort(), 'listed here, written nowhere').toEqual([])
+    expect(listed.filter((type) => !audited.has(type)).sort(), 'listed here, written nowhere').toEqual(NO_LONGER_WRITTEN)
   })
 
   it('a type that finds its customer has a way to it in the code', () => {

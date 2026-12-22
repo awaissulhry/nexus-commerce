@@ -61,6 +61,7 @@ function Menu({ api, designer, party, order, step, contact, mayChange, onChanged
   const orderId = order?.id ?? null
   const known = useMemo(() => formOf(contact ?? { step, here: null, all: null }, orderId !== null), [contact, step, orderId])
   const [form, setForm] = useState<ContactForm>(known)
+  const [approved, setApproved] = useState(false)
   const [open, setOpen] = useState(false)
   const [state, setState] = useState<'reading' | 'ready' | 'saving' | 'failed'>('ready')
   const [problem, setProblem] = useState<string | null>(null)
@@ -79,19 +80,19 @@ function Menu({ api, designer, party, order, step, contact, mayChange, onChanged
     if (!next) setForm(stands.current)
   }
 
-  // Opened: how it stands now (its scope and its end), where the page did not read them.
+  // Opened: how it stands now (its scope, its end, and whether the design is approved already).
   const read = useRef(api)
   read.current = api
   const [turn, setTurn] = useState(0)
-  const reads = !contact || turn > 0
   useEffect(() => {
-    if (!open || !reads) return
+    if (!open) return
     const control = new AbortController()
     setState('reading')
     read.current
       .here(orderType && orderId ? { type: orderType, id: orderId } : { partyId: party.id }, control.signal)
       .then((answer) => {
-        stands.current = formOf(answer.designers.find((one) => one.user.id === designer.id) ?? null, orderId !== null)
+        setApproved(answer.designApproved)
+        stands.current = formOf(answer.designers.find((one) => one.user.id === designer.id) ?? null, orderId !== null, { approved: answer.designApproved, today: todayIn() })
         setForm(stands.current)
         setState('ready')
       })
@@ -99,14 +100,14 @@ function Menu({ api, designer, party, order, step, contact, mayChange, onChanged
         if (!control.signal.aborted) setState('failed')
       })
     return () => control.abort()
-  }, [open, reads, turn, orderType, orderId, party.id, designer.id])
+  }, [open, turn, orderType, orderId, party.id, designer.id])
 
   const told = () => {
     if (order) wallChanged(order)
     onChanged?.()
   }
   const pick = (next: Partial<ContactForm>) => {
-    const step = changed(form, next)
+    const step = changed(form, next, approved)
     const before = form
     setForm(step.form)
     setProblem(null)
@@ -144,5 +145,5 @@ function Menu({ api, designer, party, order, step, contact, mayChange, onChanged
       })
   }
 
-  return <ContactMenuView model={{ designer: designer.name, customer: party.name, form, onOrder: order !== null, open, state, problem, mayChange, today: todayIn() }} onOpen={onOpen} onChange={pick} />
+  return <ContactMenuView model={{ designer: designer.name, customer: party.name, form, onOrder: order !== null, open, state, problem, mayChange, approved, today: todayIn() }} onOpen={onOpen} onChange={pick} />
 }

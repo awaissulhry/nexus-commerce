@@ -2,7 +2,7 @@
 
 import { useId, useState, type ReactNode } from 'react'
 import Link from 'next/link'
-import { Bell, Check, CheckCircle2, Info, Send, Users } from 'lucide-react'
+import { Bell, Check, CheckCircle2, Info, Users } from 'lucide-react'
 import { Banner, Disclosure, Field } from '@nexus/ui/components'
 import { CodeInput } from '@nexus/ui/components/CodeInput/index'
 import { Button, Checkbox, Input, SegmentedControl, Select } from '@nexus/ui/primitives'
@@ -12,7 +12,8 @@ import { WindowShell } from '../../../../../lib/window-shell/view/WindowShell'
 import type { Problems } from '../../../../parties/_shared/model'
 import { CountrySelect, IdentityFields } from '../../../../parties/_shared/view/dialogs'
 import type { Look, Ready } from '../api'
-import { asksCode, calledName, givesLogin, inFold, LOGIN_ROLES, loginStop, NS, TYPES, type NewBrandDraft } from '../model'
+import { asksCode, calledName, givesLogin, inFold, LOGIN_ROLES, loginStop, missingOf, NS, TYPES, type NewBrandDraft, type RulesMissing } from '../model'
+import { RulesBanner } from './RulesBanner'
 import '../../../../parties/_shared/parties.css'
 import '../new-brand.css'
 
@@ -37,9 +38,8 @@ export interface NewBrandModel {
   readonly codeProblem: string | null
   readonly busy: boolean
   readonly companies: ReadonlyArray<{ readonly id: string; readonly name: string }>
-  readonly asked: 'no' | 'going' | 'yes'
-  /** The page of the portal rules (Read and publish…). */
-  readonly rulesHref: string
+  /** The portal rules of the company are missing: said first, with the button that solves it; null: they are there (or not the person's to give a login). */
+  readonly rules: RulesMissing | null
   readonly hrefOf: (partyId: string, customer: boolean) => string
 }
 
@@ -60,6 +60,15 @@ export function Fact({ icon, good = false, children }: { readonly icon: ReactNod
       <span aria-hidden>{icon}</span>
       <span>{children}</span>
     </li>
+  )
+}
+
+/** What the press still needs, right beside the button that waits for it. */
+export function Missing({ children }: { readonly children: ReactNode }) {
+  return (
+    <span className="fw-nb-missing" role="status">
+      {children}
+    </span>
   )
 }
 
@@ -95,9 +104,12 @@ export function NewBrandView({ model, actions }: { readonly model: NewBrandModel
   const taken = draft.person.email.trim() !== '' && look !== null && look.address !== 'NONE' ? look.address : null
   const count = Object.keys(problems).length
   const foldOpen = fold || (model.tried && inFold(problems)) || (model.refused?.field?.startsWith('identity.') ?? false)
-  const held = taken && draft.login && stop === null ? t('problem.taken') : model.tried && count > 0 ? t('problem.fix') : gives && wantsCode && model.code.length < 6 ? t('problem.code') : null
+  // What is missing stands beside the button; the button waits for the code, for another address, and after a press for the red lines.
+  const missing = missingOf(draft, look, ready, wantsCode, model.code)
+  const waits = (taken !== null && draft.login && stop === null) || (model.tried && count > 0) || (gives && wantsCode && model.code.length < 6)
+  const held = missing && waits ? t(missing) : null
   const words = gives ? t(draft.type === 'BRAND' ? 'go.both' : 'go.bothOther') : t(`go.${draft.type}`)
-  const foot = gives ? t(ready?.mailReady ? 'foot.byMail' : 'foot.byHand', { name }) : null
+  const foot = missing ? null : gives ? t(ready?.mailReady ? 'foot.byMail' : 'foot.byHand', { name }) : draft.login && stop === null ? t('foot.noLogin') : null
   const italian = draft.country === 'IT'
   const setAddress = (patch: Partial<NewBrandDraft['address']>) => set({ address: { ...draft.address, ...patch } })
   return (
@@ -110,6 +122,7 @@ export function NewBrandView({ model, actions }: { readonly model: NewBrandModel
       subtitle={t('sub')}
       width={760}
       more={foot ? <span className="fw-nb-foot">{foot}</span> : undefined}
+      before={missing ? <Missing>{t(missing)}</Missing> : undefined}
       act={{ words, onAct: () => actions?.onSubmit?.(), held, busy: model.busy, icon: <Check size={14} aria-hidden /> }}
     >
       <form
@@ -119,6 +132,7 @@ export function NewBrandView({ model, actions }: { readonly model: NewBrandModel
           if (!held && !model.busy) actions?.onSubmit?.()
         }}
       >
+        {stop === 'rules' && model.rules && <RulesBanner rules={model.rules} onAsk={actions?.onAsk} />}
         {model.refused && model.refused.field === null && <Banner tone="danger" title={t(model.refused.key)} />}
         <div className="fw-nb-row is-name">
           <Field label={t(`name.${draft.type}`)} required error={own('name')}>
@@ -179,28 +193,6 @@ export function NewBrandView({ model, actions }: { readonly model: NewBrandModel
           </div>
         </fieldset>
 
-        {stop === 'rules' && ready && (
-          <Banner
-            tone="warning"
-            title={t('rules.title')}
-            action={
-              ready.mayPublish ? (
-                <Button size="sm" asChild>
-                  <a href={model.rulesHref} target="_blank" rel="noopener">
-                    {t('rules.publish')}
-                  </a>
-                </Button>
-              ) : ready.ask && model.asked !== 'yes' ? (
-                <Button size="sm" onClick={() => actions?.onAsk?.()} heldReason={model.asked === 'going' ? t('rules.asking') : null}>
-                  <Send size={13} aria-hidden /> {t('rules.ask', { name: ready.ask.name })}
-                </Button>
-              ) : undefined
-            }
-          >
-            {t('rules.body')} {ready.mayPublish ? null : ready.ask ? (model.asked === 'yes' ? t('rules.asked', { name: ready.ask.name }) : null) : t('rules.nobody')}
-          </Banner>
-        )}
-
         {stop === 'right' ? (
           <p className="fw-nb-hint">{t('login.noRight')}</p>
         ) : (
@@ -257,11 +249,7 @@ export function NewBrandView({ model, actions }: { readonly model: NewBrandModel
 
         {gives && wantsCode && (
           <div className="fw-nb-code">
-            <span className="fw-nb-login-words">
-              <b>{t('code.title')}</b>
-              <span>{t('code.hint')}</span>
-            </span>
-            <CodeInput value={model.code} onChange={(code) => actions?.onCode?.(code)} label={t('code.title')} hint={null} error={model.codeProblem} busy={model.busy} labels={ds.codeInput} />
+            <CodeInput value={model.code} onChange={(code) => actions?.onCode?.(code)} label={t('code.title')} hint={t('code.hint')} error={model.codeProblem} busy={model.busy} labels={ds.codeInput} />
           </div>
         )}
 

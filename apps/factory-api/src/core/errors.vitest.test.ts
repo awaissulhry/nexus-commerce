@@ -1,5 +1,6 @@
 import Fastify from 'fastify'
 import { describe, expect, it } from 'vitest'
+import { TenantScopeError } from '@nexus/db-kit'
 import { ERROR_CODES, ForbiddenError, NotFoundError, UnauthenticatedError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { ApiError, BUSY_MESSAGE, BUSY_RETRY_AFTER_SECONDS, DATABASE_RULE_ISSUE, DATABASE_RULE_NEUTRAL, databaseRuleWords, errorBodyFor, installErrorHandling, mapError, STATUS_OF } from './errors'
 
@@ -23,6 +24,9 @@ const BUSY_ERRORS = {
   'P2024 pool timeout': prismaError('P2024', 'Timed out fetching a new connection from the connection pool.'),
   'P2034 deadlock or serialization failure': prismaError('P2034', 'Transaction failed due to a write conflict or a deadlock. Please retry your transaction'),
   'P2037 no connection slot left on the server': prismaError('P2037', 'Too many database connections opened: sorry, too many clients already'),
+  'P2010 a raw row lock that lost a deadlock': prismaError('P2010', 'Raw query failed. Code: `40P01`. Message: `deadlock detected`', { driverAdapterError: { cause: { originalCode: '40P01' } } }),
+  'the time limit fired between two statements of one call, as Prisma passes it on': prismaError('rolled_back', 'This transaction already ended (it was rolled back); no statement may run on it.'),
+  'the same, from the adapter itself': new TenantScopeError('rolled_back', 'This transaction already ended (it was rolled back); no statement may run on it.'),
 } as const
 
 /**
@@ -96,6 +100,9 @@ describe('mapError()', () => {
       prismaError('P2002', 'Unique constraint failed on the fields: (`code`)'),
       prismaError('P2025', 'An operation failed because it depends on one or more records that were required but not found.'),
       prismaError('P2010', 'Raw query failed. Code: `42601`.'),
+      prismaError('scope_closed', 'This transaction already ended; no statement may run on it.'),
+      new TenantScopeError('scope_closed', 'This transaction already ended; no statement may run on it.'),
+      Object.assign(new Error('not Prisma'), { code: 'rolled_back' }),
       Object.assign(new Error('not Prisma'), { code: 'P2028' }),
       { name: 'PrismaClientKnownRequestError', code: 'P2028', message: 'not an Error' },
       new Error('Transaction API error: Unable to start a transaction in the given time.'),

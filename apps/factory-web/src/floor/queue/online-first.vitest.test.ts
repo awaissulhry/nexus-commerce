@@ -10,6 +10,7 @@ import { offStandardEndOrKeep, offStandardStartOrKeep, timingOrKeep, type Timing
 import { onlineFirst } from './online-first'
 import { FloorQueue } from './queue'
 import { memoryStorage } from './storage'
+import { raiseCall, raisePayload } from '../basket/help/api'
 
 /**
  * B-W2b-77: an answer lost on its way back. A made-up office that behaves as the real one on this point (the API's own
@@ -221,6 +222,32 @@ describe('a basket moved by hand, its Undo, Do this first and Will be late: onli
     const third = await tabletOn(refused.api)
     expect((await setFirst(refused.api, third, true, [BASKET], true)).kept).toBeNull()
     expect(third.getSnapshot().items).toEqual([])
+  })
+})
+
+describe('a call for help from a basket is never lost to an error of the office', () => {
+  const read = { basket: { id: '0192f1a2-7b3c-7d4e-8f50-0000000000b1', code: 'B-0431', workOrderId: '0192f1a2-7b3c-7d4e-8f50-0000000000a1' } }
+  const call = (api: ApiClient, queue: FloorQueue) => raiseCall(api, queue, true, raisePayload('0192f1a2-7b3c-7d4e-8f50-0000000000d1', read))
+
+  it.each([
+    ['busy', new ApiError('unavailable', 503, 'not_ready', 'The factory is busy. Try again in a moment.')],
+    ['broken', new ApiError('unavailable', 500, 'internal_error', 'Something went wrong.')],
+    ['asked too often', new ApiError('rate_limited', 429, 'rate_limited', 'Too many requests.')],
+  ])('the office is %s: the call is kept under the id of the try and goes out by itself', async (_, answers) => {
+    const fake = office({ answers })
+    const queue = await tabletOn(fake.api)
+    const sent = await call(fake.api, queue)
+    expect(sent.kept).toMatchObject({ clientEventId: fake.posts[0]!.id, kind: 'andon.call.send' })
+    await queue.sync()
+    expect(fake.records).toEqual([fake.posts[0]!.id])
+    expect(queue.getSnapshot().items.map((item) => item.state)).toEqual(['recorded'])
+  })
+
+  it('a refusal is still an answer: shown, never kept', async () => {
+    const fake = office({ answers: new ApiError('conflict', 409, 'conflict', 'No.', null, [{ path: 'refusal/TYPE_INACTIVE', message: 'No.' }]) })
+    const queue = await tabletOn(fake.api)
+    expect((await call(fake.api, queue)).answer).toMatchObject({ ok: false, problem: { kind: 'refused', code: 'TYPE_INACTIVE' } })
+    expect(queue.getSnapshot().items).toEqual([])
   })
 })
 

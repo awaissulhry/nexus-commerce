@@ -16,6 +16,7 @@ import { command, type CommandCaller, type CommandTools } from '../../core/comma
 import { actorOf, type OfficeContext } from '../../core/context'
 import { serverClock } from '../../core/time'
 import { officeRecord } from '../threads/threads'
+import { ownOrderHolds } from '../threads/order-wall' // the designer's wall
 import { mayOnThread } from '../threads/records'
 import type { ReplyView } from './contract'
 import { mayOver, namesOf, officeOf, person, refuseProblems, templateRefusal, type Reader } from './store'
@@ -295,7 +296,7 @@ async function fillValues(
 ): Promise<{ values: PlaceholderValues; numbers: NumberPair[]; partyId: string | null; contact: { language: string | null } | null; companyId: string | null }> {
   const actor = actorOf(context)
   const { scope } = await officeRecord(db, { type: body.recordType, id: body.recordId })
-  if (!mayOnThread(actor, EMAIL_SEND, body.recordType, scope)) throw new NotFoundError('Record not found.')
+  if (!mayOnThread(actor, EMAIL_SEND, body.recordType, scope) || !(await ownOrderHolds(db, context, { type: body.recordType, id: body.recordId }, scope))) throw new NotFoundError('Record not found.')
   const record = await recordValues(db, body.recordType, body.recordId, language, audience)
   const contactId = body.contactId ?? record.contactId
   const contact = contactId && record.partyId ? await db.partyContact.findFirst({ where: { id: contactId, partyId: record.partyId, status: 'ACTIVE' }, select: { name: true, language: true } }) : null

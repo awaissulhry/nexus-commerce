@@ -171,6 +171,14 @@ export function callTitleParts(call: Pick<Call, 'type' | 'line' | 'station'>, lo
   return { type: typeLabel(call.type, locale), line: call.line?.code ?? null, station: call.station.code }
 }
 
+// ---- the next step -------------------------------------------------------------------------------------------------------
+
+/** The one step the page offers on an open call: go there; once somebody is on the way, it is done. A closed call has none. */
+export function mainStepOf(call: Pick<Call, 'open' | 'status'>): 'coming' | 'done' | null {
+  if (!call.open) return null
+  return call.status === 'ON_THE_WAY' ? 'done' : 'coming'
+}
+
 // ---- held steps -----------------------------------------------------------------------------------------------------------
 
 /** A closed call cannot be selected (its reason on the box), nor can any row without the right to answer. */

@@ -7,14 +7,17 @@ import type { Actor, ScopedRecord } from '@nexus/factory-domain/core/permissions
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { eventFor } from '@nexus/factory-domain/events/define'
 import { events as threadEvents } from '@nexus/factory-domain/threads/events'
+import { designsSomewhere } from '@nexus/factory-domain/threads/designer/contact'
 import { addedReason, FOLLOWERS_SHOWN, followChange, type FollowReason } from '@nexus/factory-domain/threads/followers'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../core/command'
-import { actorOf } from '../../core/context'
+import { actorOf, type RequestContext } from '../../core/context'
 import { heldRoles } from '../auth/roles/access'
+import { openedRecord } from './office-record'
+import { ORDER_THREAD_TYPES, orderWallHolds } from './order-wall'
 import { contextOf, officeRecord, type RecordRef } from './threads'
 // B-W2b-371: a record type's thread gate (a rider's profile: sales.measurements.view).
 import { mayOnThread } from './records'
-import { livePartyOf, resolveRecord, type WallScope } from './records' // B-SA-002
+import { designerStepOf, livePartyOf, resolveRecord, type WallScope } from './records' // B-SA-002; the designer's wall
 
 /**
  * Followers of a record (B-W2a-20; COL-011; design shell.panels popup followers, the band's Follow toggle,
@@ -33,7 +36,7 @@ const followersChanged = threadEvents.find((event) => event.type === 'thread.fol
 // B-TH-068: a colleague added by hand is told (the notification centre's "added you").
 const followerAdded = threadEvents.find((event) => event.type === 'thread.follower_added')!
 
-export type FollowTools = Pick<CommandTools, 'tx' | 'now' | 'audit' | 'emit'>
+export type FollowTools = Pick<CommandTools, 'tx' | 'now' | 'audit' | 'emit'> & { readonly context?: RequestContext }
 
 /** Where the record sits (its company and site, for the audit row and the live message). */
 export interface FollowedRecord extends RecordRef {
@@ -55,10 +58,16 @@ async function livePartyOfRecord(tools: FollowTools, record: FollowedRecord): Pr
 /**
  * Inside a command: the person follows the record for this reason, unless they have a follow row already (muted or not).
  * True when a row was added. No permission check: the caller checked that the person may read the record's thread.
+ * The designer's wall: on an order a follow row IS "on the order" (modules/sales/orders/on-the-order.ts), and only the office (or the system)
+ * gives an order. So whoever sees it only while on it puts nobody on it, by no door (a mention, a task, a person added); and a row a person
+ * once made for themselves makes room for the office's.
  * B-TH-068: `partyId` is a portal person's party (a project member of its outside company, reason ADDED: the database refuses
  * any other); an office person's row names none.
  */
 export async function followInCommand(tools: FollowTools, record: FollowedRecord, userId: string, reason: FollowReason, createdById: string | null, /* B-TH-068 */ partyId: string | null = null): Promise<boolean> {
+  const order = ORDER_THREAD_TYPES.has(record.type)
+  if (order && (await seesOnlyWhileOnIt(tools, record))) return false
+  if (order && createdById !== userId) await makeRoom(tools, record, userId)
   const id = newId()
   const { count } = await tools.tx.recordFollower.createMany({
     data: [{ id, recordType: record.type, recordId: record.id, userId, reason, createdAt: tools.now, updatedAt: tools.now, createdById, ...(partyId ? { partyId } : {}) }],
@@ -68,6 +77,26 @@ export async function followInCommand(tools: FollowTools, record: FollowedRecord
   tools.audit({ action: 'threads.follow', recordType: 'RecordFollower', recordId: id, companyId: record.companyId, siteId: record.siteId, after: { recordType: record.type, recordId: record.id, userId, reason, ...(partyId ? { partyId } : {}) } })
   tools.emit(eventFor(followersChanged, { subject: record.id, companyId: record.companyId, siteId: record.siteId, payload: { recordType: record.type, recordId: record.id, partyId: await livePartyOfRecord(tools, record) /* B-SA-002 */ } }))
   return true
+}
+
+/** Whether the person acting here is a factory designer on this order. */
+async function seesOnlyWhileOnIt(tools: FollowTools, record: FollowedRecord): Promise<boolean> {
+  if (tools.context?.audience !== 'office' || !designsSomewhere(actorOf(tools.context))) return false
+  const scope = await resolveRecord(tools.tx, record.type, record.id)
+  return scope !== null && designerStepOf(actorOf(tools.context), record.type, scope) !== null
+}
+
+/** A factory designer's own row on an order (made before they were one) gives them nothing: it goes when the office puts them on. Anybody else's own choice stays. */
+async function makeRoom(tools: FollowTools, record: FollowedRecord, userId: string): Promise<void> {
+  const { context } = tools
+  if (!context || context.audience === 'platform') return
+  const own = await tools.tx.recordFollower.findFirst({ where: { recordType: record.type, recordId: record.id, userId, createdById: userId }, select: { id: true, reason: true, muted: true } })
+  const scope = own ? await resolveRecord(tools.tx, record.type, record.id) : null
+  if (!own || !scope) return
+  const person: Actor = { audience: 'office', tenantId: context.tenantId, userId, grants: sessionGrants({ requireMfa: false }, await heldRoles(tools.tx, userId, tools.now), true) }
+  if (designerStepOf(person, record.type, scope) === null) return
+  await tools.tx.recordFollower.delete({ where: { id: own.id } })
+  tools.audit({ action: 'threads.unfollow', recordType: 'RecordFollower', recordId: own.id, companyId: record.companyId, siteId: record.siteId, before: { reason: own.reason, muted: own.muted }, after: { following: false, recordType: record.type, recordId: record.id, userId } })
 }
 
 // ---- B-PR-08a (T5) (production plan R-58; threads lead YES 2026-11-17): the other half of followInCommand's seam.
@@ -125,10 +154,8 @@ const recordOf = (record: RecordRef, scope: WallScope): FollowedRecord => ({ ...
 export async function listFollowers(caller: CommandCaller, record: RecordRef) {
   const context = contextOf(caller)
   if (context.audience !== 'office') throw new ForbiddenError()
-  const actor = actorOf(context)
   return caller.withClient(async (client) => {
-    const { scope } = await officeRecord(client, record)
-    if (!mayOnThread(actor, THREADS_READ, record.type, scope)) throw new NotFoundError('Record not found.')
+    await openedRecord(client, context, record)
     const where = { recordType: record.type, recordId: record.id }
     // One after another: a scoped client is one transaction (no Promise.all on it).
     const rows = await client.recordFollower.findMany({ where, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take: FOLLOWERS_SHOWN, select: { userId: true, reason: true, muted: true, createdAt: true, createdById: true, partyId: true } })
@@ -156,19 +183,30 @@ export async function listFollowers(caller: CommandCaller, record: RecordRef) {
   })
 }
 
-/** PUT /threads/<type>/<id>/followers/me: follow (CHOSE), unfollow (the row goes), mute or unmute. */
+/**
+ * PUT /threads/<type>/<id>/followers/me: follow (CHOSE), unfollow (the row goes), mute or unmute. Following needs the record itself
+ * (openedRecord). A follow row somebody else made for me on an order I do not read (a supervisor's, a task's) can always be muted or left.
+ * A factory designer who stops following an order stays on it, muted: leaving it is the office's act, and following again must work.
+ */
 export async function setMyFollow(caller: CommandCaller, record: RecordRef, body: { readonly following: boolean; readonly muted: boolean }, idempotencyKey?: string) {
   const context = contextOf(caller)
   if (context.audience !== 'office') throw new ForbiddenError()
   const actor = actorOf(context)
-  const { scope } = await caller.withClient((client) => officeRecord(client, record))
-  if (!mayOnThread(actor, THREADS_READ, record.type, scope)) throw new NotFoundError('Record not found.')
+  const { scope, reads } = await caller.withClient(async (client) => {
+    const { scope } = await officeRecord(client, record)
+    if (!mayOnThread(actor, THREADS_READ, record.type, scope)) throw new NotFoundError('Record not found.')
+    const reads = await orderWallHolds(client, context, record, scope)
+    if (!reads && !(await client.recordFollower.findFirst({ where: { recordType: record.type, recordId: record.id, userId: context.actorId }, select: { id: true } }))) throw new NotFoundError('Record not found.')
+    return { scope, reads }
+  })
+  const wanted = !body.following && reads && ORDER_THREAD_TYPES.has(record.type) && designerStepOf(actor, record.type, scope) !== null ? { following: true, muted: true } : body
   const followed = recordOf(record, scope)
   await command(caller, { name: 'threads.follow', idempotencyKey, input: { recordType: record.type, recordId: record.id, ...body } }, async (tools) => {
     const { tx, now } = tools
     await tx.$queryRaw`SELECT id FROM "RecordFollower" WHERE "recordType" = ${record.type} AND "recordId" = ${record.id}::uuid AND "userId" = ${context.actorId}::uuid FOR UPDATE`
     const existing = await tx.recordFollower.findFirst({ where: { recordType: record.type, recordId: record.id, userId: context.actorId }, select: { id: true, muted: true, version: true, reason: true } })
-    const change = followChange(existing, body)
+    const change = followChange(existing, wanted)
+    if (change === 'ADD' && !reads) throw new NotFoundError('Record not found.')
     const audit = (action: string, recordId: string, after: unknown, before?: unknown) =>
       tools.audit({ action, recordType: 'RecordFollower', recordId, companyId: followed.companyId, siteId: followed.siteId, after, ...(before === undefined ? {} : { before }) })
     if (change === null) {
@@ -189,7 +227,10 @@ export async function setMyFollow(caller: CommandCaller, record: RecordRef, body
     tools.emit(eventFor(followersChanged, { subject: record.id, companyId: followed.companyId, siteId: followed.siteId, payload: { recordType: record.type, recordId: record.id, partyId: followed.livePartyId ?? null /* B-SA-002 */ } }))
     return null
   })
-  return listFollowers(caller, record)
+  if (reads) return listFollowers(caller, record)
+  // Not theirs to read: their own follow, and nobody else's.
+  const mine = await caller.withClient((client) => client.recordFollower.findFirst({ where: { recordType: record.type, recordId: record.id, userId: context.actorId }, select: { muted: true, reason: true } }))
+  return { record: { type: record.type, id: record.id }, count: mine ? 1 : 0, me: { following: mine !== null, muted: mine?.muted ?? false, reason: mine?.reason ?? null }, followers: [] }
 }
 
 /**
@@ -201,9 +242,9 @@ export async function addFollower(caller: CommandCaller, record: RecordRef, body
   const context = contextOf(caller)
   if (context.audience !== 'office') throw new ForbiddenError()
   const actor = actorOf(context)
-  const { scope } = await caller.withClient((client) => officeRecord(client, record))
-  if (!mayOnThread(actor, THREADS_READ, record.type, scope)) throw new NotFoundError('Record not found.')
+  const { scope } = await caller.withClient((client) => openedRecord(client, context, record))
   if (!mayOnThread(actor, THREADS_POST, record.type, scope)) throw new ForbiddenError()
+  if (ORDER_THREAD_TYPES.has(record.type) && designerStepOf(actor, record.type, scope) !== null) throw new ForbiddenError('Only the office puts a person on an order.')
   const followed = recordOf(record, scope)
   await command(caller, { name: 'threads.addFollower', idempotencyKey, input: { recordType: record.type, recordId: record.id, userId: body.userId } }, async (tools) => {
     // B-TH-068: a colleague is an office person (a portal person joins a project only as its outside company's member: projects).

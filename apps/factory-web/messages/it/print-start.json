@@ -1,5 +1,17 @@
 {
   "start": {
+    "floor": {
+      "none": "Il reparto vede l’immagine del prodotto: questo pezzo non ha un disegno.",
+      "design": "il disegno",
+      "gets": {
+        "LINE": "Il reparto riceve {name}.",
+        "ORDER": "Il reparto riceve l’immagine dell’ordine: {name}."
+      },
+      "stays": {
+        "PRICES": "{name} resta in ufficio: mostra i prezzi.",
+        "OTHER": "{name} resta in ufficio: il reparto non può aprirlo."
+      }
+    },
     "title": "Stampa e avvia il lavoro",
     "act": "Stampa e avvia il lavoro",
     "readFailed": "Non è stato possibile leggere cosa si stampa",
@@ -88,6 +100,16 @@
       "OLD_VERSION": "Questo ordine si fa secondo una versione più vecchia del prodotto.",
       "REST_WITHOUT_YES": "Il cliente non ha ancora detto di sì al primo pezzo.",
       "CERTIFICATE_CHECK": "Nessuno ha ancora controllato se il certificato copre questa versione: fino ad allora l’etichetta sarà rifiutata."
+    },
+    "onlyTeam": {
+      "goes": "Questo ordine non ha ancora una squadra: va a {team}.",
+      "why": "È l'unica squadra qui. Il suo capo squadra distribuisce i cesti.",
+      "leave": "Lascialo senza squadra",
+      "left": "L'ordine resta senza squadra.",
+      "give": "Assegnalo a {team}",
+      "given": "L'ordine è andato a {team}.",
+      "takenOff": "Ora l'ordine non ha una squadra.",
+      "other": "L'ordine ora ha un'altra squadra: cambiala nell'ordine."
     }
   },
   "held": {
@@ -162,6 +184,7 @@
     }
   },
   "sheet": {
+    "toMeasure": "Su misura",
     "title": "Il foglio di stampa",
     "titleFirst": "Prima stampa · {number}",
     "titleAgain": "Stampa di nuovo · {number}",

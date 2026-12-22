@@ -148,20 +148,20 @@ describe('step 5 — after a Problem, the short floating line "The team leader a
   it('the floor\'s one floating line says it while it stands (P/app.js:196); a team leader reads "The office is told." (P/fplus.js:252)', () => {
     const html = drawLine(Date.now())
     expect(html).toContain('class="fw-float" role="status"')
-    expect(html).toContain('The team leader and the office are told.')
-    expect(drawLine(Date.now(), true)).toContain('The office is told.')
+    expect(html).toContain('Sent. Here you see who comes.')
+    expect(drawLine(Date.now(), true)).toContain('Sent to the office.')
     expect(drawLine(Date.now(), true)).not.toContain('team leader')
     expect(drawLine(null)).toBe('')
     expect(drawLine(Date.now() - 10_000)).toBe('')
   })
 
   it('the words in en, it and Urdu (P/app.js:196 ur, P/fplus.js:47 tOfficeTold)', () => {
-    expect(CATALOGUE.en['floor-help2']!['problem.told']).toBe('The team leader and the office are told.')
-    expect(CATALOGUE.en['floor-help2']!['problem.toldOffice']).toBe('The office is told.')
-    expect(CATALOGUE.it['floor-help2']!['problem.told']).toBe("Il capo squadra e l'ufficio sono avvisati.")
-    expect(CATALOGUE.it['floor-help2']!['problem.toldOffice']).toBe("L'ufficio è avvisato.")
-    expect(URDU['floor-help2']!['problem.told']).toBe('ٹیم لیڈر اور دفتر کو بتا دیا گیا ہے۔')
-    expect(URDU['floor-help2']!['problem.toldOffice']).toBe('دفتر کو بتا دیا گیا۔')
+    expect(CATALOGUE.en['floor-help2']!['problem.told']).toBe('Sent. Here you see who comes.')
+    expect(CATALOGUE.en['floor-help2']!['problem.toldOffice']).toBe('Sent to the office.')
+    expect(CATALOGUE.it['floor-help2']!['problem.told']).toBe('Inviato. Qui vedi chi arriva.')
+    expect(CATALOGUE.it['floor-help2']!['problem.toldOffice']).toBe('Inviato all’ufficio.')
+    expect(URDU['floor-help2']!['problem.told']).toBe('بھیج دیا۔ یہاں نظر آئے گا کون آ رہا ہے۔')
+    expect(URDU['floor-help2']!['problem.toldOffice']).toBe('دفتر کو بھیج دیا۔')
   })
 
   it('the Problem window says it when its problem went (and closes, as before); an ask keeps its own line', () => {
@@ -202,6 +202,8 @@ describe('step 7 — the design window shows the DESIGN SHEET: Front · Back, Me
     code: CODE,
     product: 'Race suit (made up)',
     label: 'Race suit (made up)',
+    design: null,
+    toMeasure: null,
     front: { fileId: '00000000-0000-4000-8000-0000000000f1', src: 'https://example.com/design/front.png', expiresAt: null },
     back: null,
     measurements: [
@@ -243,7 +245,9 @@ describe('step 7 — the design window shows the DESIGN SHEET: Front · Back, Me
 
   it('the sheet: Front (its picture) · Back (the shirt mark: no back picture), Measurements (cm), Details with "Not decided yet"', () => {
     const html = drawBody({})
-    const at = ['Front', 'Back', 'Measurements (cm)', 'Chest', '104', 'Details', 'Product', 'Material', 'Size', 'Pieces'].map((words) => html.indexOf(words))
+    // The size comes first of all, in big letters; it is a row of Details too.
+    expect(html.indexOf('<strong><bdi>52</bdi></strong>')).toBeGreaterThan(-1)
+    const at = ['Front', 'Back', 'Measurements (cm)', 'Chest', '104', 'Details', 'Product', 'Material', '<td>Size', 'Pieces'].map((words) => html.indexOf(words))
     expect(at.every((index) => index >= 0)).toBe(true)
     expect([...at].sort((a, b) => a - b)).toEqual(at)
     expect(html).toContain('src="https://example.com/design/front.png"')
@@ -269,7 +273,7 @@ describe('step 7 — the design window shows the DESIGN SHEET: Front · Back, Me
 
   it('the read takes the server\'s answer (owr-s5-20 design.ts) and drops anything else; the words in en, it and Urdu', () => {
     const parsed = basketDesignSchema.parse({ ...DESIGN, price: 10, customerCode: 'C-1' })
-    expect(Object.keys(parsed).sort()).toEqual(['back', 'bundleId', 'code', 'details', 'front', 'label', 'measurements', 'product'])
+    expect(Object.keys(parsed).sort()).toEqual(['back', 'bundleId', 'code', 'design', 'details', 'front', 'label', 'measurements', 'product', 'toMeasure'])
     for (const key of ['front', 'back', 'measures', 'details', 'product', 'material', 'size', 'pieces', 'noMeasures', 'reading', 'offline', 'failed']) {
       expect(CATALOGUE.en['floor-basket']![`design.${key}`], key).toBeTruthy()
       expect(CATALOGUE.it['floor-basket']![`design.${key}`], key).toBeTruthy()

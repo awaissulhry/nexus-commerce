@@ -549,18 +549,31 @@ describe('record links and list addresses (lib/records/record-links.ts)', () => 
   // record) and a lot's tests & release (its first is Warehouse › Lots & traceability, which links it).
   // B-W2a-60: a cut (/production/cutting/[id]) is a work order's cutting, a second page of the WorkOrder (no record type of its own in W2a).
   const SECOND_PAGES = new Set(['/purchasing/suppliers/[partyId]', '/compliance/tests/[id]', '/production/cutting/[id]'])
+  // Old addresses of a record that open another page now: a document template of before there were looks opens How papers look.
+  const SENT_ON: Readonly<Record<string, string>> = { '/admin/documents/templates/[templateId]': '/admin/documents' }
   const shape = (address: string) => address.split('?')[0]!.replace(/\[[^\]/]+\]/g, '[id]')
 
   it('every record type with a built page is in RECORD_PAGES, and every RECORD_PAGES line is a built page in the map', () => {
     const recordShapes = new Set(Object.values(RECORD_PAGES).map(shape))
     const recordPages = [...OFFICE_PAGES].filter((address) => /\[[^\]]+\]$/.test(address) && address !== '/records/[type]/[id]' && !address.startsWith('/compliance/evidence/'))
-    expect(recordPages.filter((address) => !SECOND_PAGES.has(address) && !recordShapes.has(shape(address)))).toEqual([])
+    expect(recordPages.filter((address) => !SECOND_PAGES.has(address) && !SENT_ON[address] && !recordShapes.has(shape(address)))).toEqual([])
     for (const [type, page] of Object.entries(RECORD_PAGES)) {
       expect(hasRecordPage(type, OFFICE_PAGES), type).toBe(true)
       const address = recordAddress({ type, id: 'x1', companyId: 'c0' }, OFFICE_PAGES)
       expect(address, type).toBe(sample(page))
       expect(findAreaNavPlace(OFFICE_NAV, address)?.item, `${type} → ${address}`).toBeDefined()
     }
+  })
+
+  it('an old address of a document template goes to How papers look, and so does every link to one', async () => {
+    expect(RECORD_PAGES.DocumentTemplate).toBe('/admin/documents')
+    for (const [from, to] of Object.entries(SENT_ON)) {
+      expect([OFFICE_PAGES.has(from), OFFICE_PAGES.has(to)], from).toEqual([true, true])
+      expect(findAreaNavPlace(OFFICE_NAV, sample(from))?.item?.href, from).toBe(to)
+    }
+    const { default: Page } = await import('../../app/(office)/w/[company]/admin/documents/templates/[templateId]/page')
+    // Next's redirect is an error that names the address.
+    await expect(Page({ params: Promise.resolve({ company: 'DEMO' }) })).rejects.toMatchObject({ digest: expect.stringMatching(/^NEXT_REDIRECT;[a-z]+;\/w\/DEMO\/admin\/documents;/) })
   })
 
   it('every record type the search finds opens its own page (B-W2a-83: returns, repairs, complaints and supplier claims too)', () => {

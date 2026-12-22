@@ -10,7 +10,7 @@ import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
 
 const both = z.object({ en: z.string(), it: z.string() })
 const order = z.object({ id: z.string(), number: z.string() })
-const piece = z.object({ salesOrderLineId: z.string(), sizeKey: z.string(), order, name: z.string(), code: z.string(), colour: z.string(), size: z.string().nullable(), madeToMeasure: z.boolean(), picture: z.object({ url: z.string(), expiresAt: z.string() }).nullable() })
+const piece = z.object({ salesOrderLineId: z.string(), sizeKey: z.string(), order, name: z.string(), code: z.string(), colour: z.string(), size: z.string().nullable(), madeToMeasure: z.boolean(), picture: z.object({ url: z.string(), expiresAt: z.string(), fileId: z.string().optional() }).nullable() })
 export type OfficePiece = z.infer<typeof piece>
 const share = z.object({ piece, quantity: z.number() })
 const after = z.object({ ready: z.number(), open: z.number(), promised: z.string().nullable() }).nullable()
@@ -40,6 +40,8 @@ export const officePackageSchema = z.object({
   word: z.string().nullable(),
   answer: z.object({ words: z.string().nullable(), by: person, at: z.string() }).nullable(),
   pieces: z.object({ asked: z.number(), ready: z.number() }),
+  /** Of the agreed transport price: what is on no shipment and that none can take any more. Not there for who sees no price. */
+  unbilled: z.number().optional(),
   orders: z.array(order),
   lines: z.array(z.object({ id: z.string(), place: z.enum(PACKAGE_PLACES), piece, quantity: z.number(), ready: z.number(), readyOn: z.string().nullable(), where: both.nullable(), answered: z.object({ ...answer, offers: z.array(z.object({ answer: z.enum(OFFER_ANSWERS), instead: share.nullable(), waitUntil: z.string().nullable() })) }).nullable(), proposals: z.array(proposal) })),
   warnings: z.array(z.object({ code: z.enum(PACKAGE_WARNINGS), order: order.nullable(), value: z.string().nullable() })),
@@ -97,11 +99,13 @@ export interface ChangeInput {
   readonly transportPrice?: number | null
   readonly to?: OfficeAddress
   readonly words?: string | null
+  /** "Send anyway": the words look like a price, and the writer means it. */
+  readonly pricesInWordsOk?: true
 }
 const post = (api: ApiClient, packageId: string, act: string, body: object, key: string = newIdempotencyKey()): Promise<OfficePackage> => answered(api.post(at(packageId, act), { body, schema: one, idempotencyKey: key }))
 export const sayYes = (api: ApiClient, pack: OfficePackage, lines?: readonly LineInput[]): Promise<OfficePackage> => post(api, pack.id, '/yes', { version: pack.version, ...(lines && lines.length > 0 ? { lines } : {}) })
 export const sendChange = (api: ApiClient, pack: OfficePackage, change: ChangeInput): Promise<OfficePackage> => post(api, pack.id, '/change', { version: pack.version, ...change, ...(change.lines && change.lines.length > 0 ? {} : { lines: undefined }) })
-export const sayNo = (api: ApiClient, pack: OfficePackage, code: RefusalCode, words: string | null): Promise<OfficePackage> => post(api, pack.id, '/no', { version: pack.version, code, words })
+export const sayNo = (api: ApiClient, pack: OfficePackage, code: RefusalCode, words: string | null, pricesInWordsOk = false): Promise<OfficePackage> => post(api, pack.id, '/no', { version: pack.version, code, words, ...(pricesInWordsOk ? { pricesInWordsOk } : {}) })
 export const takeBack = (api: ApiClient, pack: OfficePackage): Promise<OfficePackage> => post(api, pack.id, '/take-back', { version: pack.version, words: null })
 export const answerStop = (api: ApiClient, pack: OfficePackage, answer: 'STOP' | 'TOO_LATE'): Promise<OfficePackage> => post(api, pack.id, '/stop', { version: pack.version, answer })
 export const keepAgreed = (api: ApiClient, pack: OfficePackage): Promise<OfficePackage> => post(api, pack.id, '/keep', { version: pack.version })

@@ -19,6 +19,7 @@ import {
   draftDpiaOf,
   dutiesDone,
   dutyLines,
+  DUTY_NOTICE,
   languageName,
   languagesInOrder,
   registerRows,
@@ -28,6 +29,7 @@ import {
   draftOf,
   inForceOf,
   noticeHref,
+  OTHER_KINDS,
   publicAddress,
   REGISTER_FILTERS,
   viewsFor,
@@ -63,6 +65,8 @@ export interface PrivacyActions extends DialogActions {
   onDismissNotice?: () => void
   onOpenNotice?: (noticeId: string) => void
   onNewNotice?: (kind?: NoticeKind) => void
+  /** "Do it" of a notice's duty: its draft, or the window of a first version. */
+  onWriteNotice?: (kind: NoticeKind) => void
   onSelectNotices?: (ids: string[]) => void
   onExportNotices?: (ids: string[]) => void
   onCopyAddress?: (address: string) => void
@@ -305,7 +309,7 @@ function Duties({ model, overview, lines, actions, more }: { model: PrivacyViewM
                   <span className="fw-pv-duty-law">{t(line.law)}</span>
                 </span>
                 <span className="fw-pv-duty-go">
-                  <Button size="sm" variant={line.state === 'needs' ? 'primary' : 'quiet'} onClick={() => actions?.onView?.(line.view)}>
+                  <Button size="sm" variant={line.state === 'needs' ? 'primary' : 'quiet'} onClick={() => (line.state === 'needs' && model.can.manage && DUTY_NOTICE[line.key] ? actions?.onWriteNotice?.(DUTY_NOTICE[line.key]!) : actions?.onView?.(line.view))}>
                     {t(line.state === 'needs' ? 'pv.duty.doIt' : 'pv.duty.open')}
                     <span className="fw-pv-sr"> {t(`pv.duty.${line.key}.name`)}</span>
                   </Button>
@@ -477,7 +481,7 @@ function NoticesView({ model, actions }: { model: PrivacyViewModel; actions?: Pr
             columns={[t('pv.col.notice'), t('pv.col.inForce'), t('pv.col.acknowledged'), t('pv.col.draft'), t('pv.col.where')]}
             align={['left', 'left', 'left', 'left', 'left']}
             widths={['22%', '20%', '18%', '16%', undefined]}
-            rows={(['OFFICE_STAFF', 'PRIVACY_PUBLIC'] as const).map((kind) => {
+            rows={OTHER_KINDS.map((kind) => {
               const now = inForceOf(notices, kind)
               const draft = draftOf(notices, kind)
               const address = model.companyId ? publicAddress(model.origin, model.companyId) : ''
@@ -500,7 +504,7 @@ function NoticesView({ model, actions }: { model: PrivacyViewModel; actions?: Pr
                       {t('pv.notices.noneInForce')}
                     </span>
                   ),
-                  kind === 'OFFICE_STAFF' && now ? <span key="a">{t(ackWords(now.acknowledgements).key, ackWords(now.acknowledgements).params)}</span> : <span key="a" className="fw-pv-muted">{t(kind === 'PRIVACY_PUBLIC' ? 'pv.ack.public' : 'pv.ack.notYet')}</span>,
+                  kind === 'OFFICE_STAFF' && now ? <span key="a">{t(ackWords(now.acknowledgements).key, ackWords(now.acknowledgements).params)}</span> : <span key="a" className="fw-pv-muted">{t(kind === 'PRIVACY_PUBLIC' ? 'pv.ack.public' : kind === 'PORTAL_TERMS' ? 'pv.ack.portal' : 'pv.ack.notYet')}</span>,
                   draft ? (
                     <Link key="d" className="fw-pv-link" href={noticeHref(model.prefix, model.companyId, draft.id)} onClick={openerOf(actions)(draft.id)}>
                       {t('pv.notices.openDraft', { label: draft.label })}
@@ -523,7 +527,7 @@ function NoticesView({ model, actions }: { model: PrivacyViewModel; actions?: Pr
                     </span>
                   ) : (
                     <span key="w" className="fw-pv-muted">
-                      {t('pv.notices.staffWhere')}
+                      {t(kind === 'PORTAL_TERMS' ? 'pv.notices.portalWhere' : 'pv.notices.staffWhere')}
                     </span>
                   ),
                 ],

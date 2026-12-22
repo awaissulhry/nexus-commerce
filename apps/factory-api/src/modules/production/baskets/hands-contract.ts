@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { teamBasketRow } from './board-contract'
+import { basketPictureView } from './pictures-contract'
 
 /**
  * S5 N25 (owner round 2026-12-17; session-5 plan.md § 2 N25 "the same in the office") — who has what, for the office: the person window of
@@ -19,7 +20,7 @@ export const handsContract = defineContract({
         output({
           salesOrderId: id().nullable(),
           customerCode: z.string().nullable(),
-          picture: output({ fileId: id(), src: z.string().nullable() }).nullable(),
+          picture: basketPictureView.nullable(),
           baskets: z.array(teamBasketRow),
           subject: z.string().nullable(),
           number: z.string().nullable(),

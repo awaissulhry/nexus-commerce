@@ -138,13 +138,28 @@
   min-width: 0;
   overflow: hidden;
 }
-@media print {
-  @page {
+/* The sheet's own paper (a named page): another page's @page, loaded before, never turns it or gives it a margin, and this one touches no
+   other print. A browser without named pages takes the plain rule. */
+@supports (page: auto) {
+  @page fw-psheet {
     size: A4 portrait;
     margin: 0;
   }
-  /* Nothing of the page but the sheet goes on paper. */
-  body > :not(.fw-psheet-root) { display: none !important; }
+  @media print {
+    .fw-psheet-root { page: fw-psheet; }
+  }
+}
+@supports not (page: auto) {
+  @media print {
+    @page {
+      size: A4 portrait;
+      margin: 0;
+    }
+  }
+}
+@media print {
+  /* Nothing of the page but the sheet goes on paper: only while the sheet is open. */
+  body:has(> .fw-psheet-root) > :not(.fw-psheet-root) { display: none !important; }
   .fw-psheet-root {
     position: static;
     overflow: visible;
