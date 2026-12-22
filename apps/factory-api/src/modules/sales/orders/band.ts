@@ -6,6 +6,7 @@ import { orderLifeOf } from '@nexus/factory-domain/sales/order-life'
 import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
 import type { StillOpenKind } from '@nexus/factory-domain/sales/portal-ordering/still-open'
 import type { RequestStatus } from '@nexus/factory-domain/sales/portal-ordering/rules'
+import { partyNameOf } from '@nexus/factory-domain/threads/chat/conversations'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
@@ -57,7 +58,7 @@ export async function requestBand(caller: CommandCaller, requestId: string) {
     await assertSeesPage(client, context, row, { requestId }, 'Order request') // owr-s2-1 O16 (orders.view, or on it)
     const request = row!
     const scope = { companyId: request.companyId, partyId: request.partyId }
-    const own = await client.portalOrderRequest.findUnique({ where: { id: request.id }, select: { pictureFileId: true, party: { select: { code: true, legalName: true, language: true /* owr-s1-r5-3 */ } } } })
+    const own = await client.portalOrderRequest.findUnique({ where: { id: request.id }, select: { pictureFileId: true, party: { select: { code: true, legalName: true, tradeName: true, language: true /* owr-s1-r5-3 */ } } } })
     const lines = await readLines(client, [request.id]) // the live lines (a line taken out is left out by S1's readLines)
     const people = await readPeople(client, [request.id])
     const files = await readDraftFiles(client, [request.id], lines.map((line) => line.id))
@@ -100,7 +101,7 @@ export async function requestBand(caller: CommandCaller, requestId: string) {
       version: request.version,
       number: request.number,
       subject: request.subject,
-      party: { id: request.partyId, code: own?.party.code ?? '', name: own?.party.legalName ?? '' },
+      party: { id: request.partyId, code: own?.party.code ?? '', name: own ? partyNameOf(own.party) : '' }, // the short name, as every office page says it
       life: orderLifeOf({ request: { status: request.status as RequestStatus } }).life,
       picture,
       open: { count: open.openCount, confirmHeld: lines.length === 0 || lines.some((line) => line.styleId === null), lines: openLines },

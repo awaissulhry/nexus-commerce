@@ -75,7 +75,8 @@
     "phone": "Type the phone number with its country",
     "fold": "Look at the red lines in the tax number, address, payment part",
     "look": "Look at the red lines",
-    "code": "Type your code"
+    "code": "Type your code",
+    "rules": "First the portal rules"
   },
   "known": {
     "one": "{name} is here already",
@@ -90,17 +91,20 @@
   },
   "rules": {
     "title": "No login yet: the portal rules are not published.",
+    "titleAt": "No login yet: the portal rules of {company} are not published.",
     "body": "They must be there first, for the privacy law. One time for the company.",
     "ask": "Ask {name}",
     "asking": "Asking…",
     "asked": "{name} has a task now.",
     "publish": "Read and publish…",
+    "comeBack": "They open in another tab, with a sample text ready. Then come back here.",
     "nobody": "Only the Owner or an administrator can publish them.",
     "canMake": "You can make the brand now, and orders for it.",
     "owner": "The Owner sees the button “Read and publish…” here.",
     "bell": "When the rules are there, the bell tells you: give {name} a login.",
     "taskTitle": "Publish the portal rules",
-    "taskBody": "Before a customer can sign in, the portal rules must be published: Admin › Privacy & notices › Portal terms. A new customer waits for it: {brand}."
+    "taskBody": "Before a customer can sign in, the portal rules must be published: Admin › Privacy & notices › Portal rules. A new customer waits for it: {brand}.",
+    "taskBodyAny": "Before a customer can sign in, the portal rules must be published: Admin › Privacy & notices › Portal rules. Without them nobody can be invited."
   },
   "done": {
     "title": "{brand} is ready",

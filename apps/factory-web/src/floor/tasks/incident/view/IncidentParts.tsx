@@ -2,6 +2,7 @@
 
 import { useRef, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import { Ambulance, BellRing, CircleAlert, Footprints, HeartPulse, PhoneCall, Trash2, UserRound, UserRoundPlus, UsersRound } from 'lucide-react'
+import type { CallCloser } from '@nexus/factory-domain/production/calls/closed'
 import { FloorButton } from '@nexus/ui/floor'
 import { ReasonGrid, type ReasonTile } from '@nexus/ui/floor/ReasonGrid/index'
 import { useReasonWords } from '../../../../lib/ds-words/reason-grid'
@@ -11,7 +12,9 @@ import type { Translate } from '../../../../lib/i18n/messages'
 import { useT } from '../../../../lib/i18n/provider'
 import type { Department } from '../../../../lib/department/model'
 import type { HeardWords } from '../../../calls/heard'
+import { ClosedHurt } from '../../../calls/view/ClosedHurt'
 import { HeardLine } from '../../../calls/view/HeardLine'
+import { NotSentYet } from '../../../calls/view/NotSentYet'
 import { WhereAreYou } from '../../help/view/HelpView'
 import { TaskLine, Ticks, type TickState } from '../../shared/view/TaskParts'
 import type { PersonDraft } from '../model'
@@ -34,8 +37,13 @@ export interface FirstAider {
  */
 export type HelpButton =
   | { readonly kind: 'send'; readonly label: string; readonly busy?: boolean; readonly failed?: boolean }
+  /** Somebody else closed it: who, as a role. */
+  | { readonly kind: 'closed'; readonly label: string; readonly by: CallCloser }
   | { readonly kind: 'queued'; readonly label: string; readonly ticks: TickState; readonly refusal: string | null }
   | { readonly kind: 'open'; readonly label: string; readonly status: 'SENT' | 'SEEN' | 'ON_THE_WAY'; readonly place?: 'ask' | 'busy' | 'failed' | null; readonly heard?: HeardWords | null }
+
+/** Where the page says what became of the red button. */
+export const HURT_STATE_ID = 'fw-in-hurt-state'
 
 export interface EmergencyModel {
   /** 112: factory-domain's, so it shows before any read and with no network. */
@@ -129,21 +137,33 @@ function HelpCall({ model, t, onAction }: { model: EmergencyModel; t: Translate;
       )
     case 'queued':
       return (
-        <div className="fw-in-help" role="status">
-          <p className="fw-in-emergency-line">
-            <strong>{help.ticks === 'refused' ? t('emergency.helpRefused', { call: help.label }) : t('emergency.helpCalled', { call: help.label })}</strong> <Ticks state={help.ticks} />
-          </p>
+        <div className="fw-in-help" role="status" id={HURT_STATE_ID}>
           {help.ticks === 'refused' ? (
             <>
+              <p className="fw-in-emergency-line">
+                <strong>{t('emergency.helpRefused', { call: help.label })}</strong> <Ticks state={help.ticks} />
+              </p>
               <p className="fw-in-emergency-line">{help.refusal ?? t('emergency.helpFailed', { number: model.number })}</p>
               {sendButton(help.label)}
             </>
-          ) : null}
+          ) : help.ticks === 'recorded' ? (
+            <p className="fw-in-emergency-line">
+              <strong>{t('emergency.helpOpen.SENT', { call: help.label })}</strong> <Ticks state={help.ticks} />
+            </p>
+          ) : (
+            <NotSentYet number={model.number} ticks={help.ticks} />
+          )}
+        </div>
+      )
+    case 'closed':
+      return (
+        <div className="fw-in-help" id={HURT_STATE_ID}>
+          <ClosedHurt by={help.by} label={t('emergency.helpCall', { call: help.label })} onPress={() => onAction({ type: 'callHelp' })} />
         </div>
       )
     case 'open':
       return (
-        <div className="fw-in-help" role="status">
+        <div className="fw-in-help" role="status" id={HURT_STATE_ID}>
           <p className="fw-in-emergency-line">
             <strong>{t(`emergency.helpOpen.${help.status}`, { call: help.label })}</strong>
           </p>

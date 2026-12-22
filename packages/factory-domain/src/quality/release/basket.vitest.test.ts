@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { bundleFlow } from '../../production/bundles/split'
 import { standingScans, type ScanFact, type ScanOperation } from '../../production/scans/rules'
-import { clearedBy, garmentsAtCheck, isPaperWait, labelsMissing, nothingToCheckRefusal, quietUndoRefusal, quietUndoStops, releaseWaits, releaseWaitsAhead } from './basket'
+import { clearedBy, garmentsAtCheck, goesWithoutLabel, isPaperWait, LABEL_REASONS, labelReasonWords, labelsMissing, labelWaitOf, nothingToCheckRefusal, quietUndoRefusal, quietUndoStops, releaseWaits, releaseWaitsAhead, waitPassedBy } from './basket'
 import type { ReleaseCheck, ReleaseFacts } from './rules'
 
 /** One basket passed and released in one press, and its quick undo: what the release waits for, and what ends the undo. Made-up data. */
@@ -55,6 +55,24 @@ describe('what the release would wait for, asked before the check is signed', ()
     expect([labelsMissing(facts, 1), labelsMissing({ ...facts, serials: { ...facts.serials, available: 1 } }, 1)]).toEqual([true, false])
     const batch: ReleaseFacts = { ...facts, tracking: 'BATCH', cell: { ...facts.cell, netReleased: 1 }, labels: { printed: 2 } }
     expect([labelsMissing(batch, 1), labelsMissing(batch, 2)]).toEqual([false, true])
+  })
+})
+
+describe('a garment label nobody can print', () => {
+  const without = (reason: string, codes: readonly string[] = ['GARMENT_LABELS_OUTSIDE']) => ({ reason, codes })
+
+  it('is passed with a reason, for a style traced by batch only, and nothing else is passed with it', () => {
+    expect([waitPassedBy('LABELS', 'BATCH'), waitPassedBy('LABELS', 'SERIAL'), waitPassedBy('CERTIFICATE', 'BATCH')]).toEqual(['GARMENT_LABELS_OUTSIDE', null, null])
+    expect([goesWithoutLabel('BATCH', without('It is on it.')), goesWithoutLabel('SERIAL', without('It is on it.')), goesWithoutLabel('BATCH', without(' a ')), goesWithoutLabel('BATCH', without('It is on it.', ['RELEASE_OVER_CELL'])), goesWithoutLabel('BATCH', undefined)]).toEqual([true, false, false, false, false])
+  })
+
+  it('says why there is none', () => {
+    expect([labelWaitOf('LABEL_NOT_PRINTABLE', false), labelWaitOf('NO_PRINTER', true), labelWaitOf('LABEL_NOT_PRINTABLE', true)]).toEqual(['NO_TEMPLATE', 'NO_PRINTER', 'NOT_PRINTABLE'])
+  })
+
+  it('a fixed reason is read in the language of the reader; own words stay as they were written', () => {
+    expect(labelReasonWords(LABEL_REASONS[0]!.words.en, 'it')).toBe("L'etichetta è già sul capo.")
+    expect(labelReasonWords('Sewn on by hand', 'ur')).toBe('Sewn on by hand')
   })
 })
 

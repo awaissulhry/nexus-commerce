@@ -153,7 +153,7 @@ function Container({ inspectionId }: { inspectionId: string }) {
       setAsOf(new Date().toISOString())
       setStale(null)
       const workOrderId = answerRead.inspection.workOrderId
-      getFinalState(api, workOrderId)
+      getFinalState(api, workOrderId, inspectionId)
         .then((state) => setFinal(ready(state)))
         .catch((error: unknown) => setFinal(failedAgain(problemKey(error))))
       listReleases(api, { workOrderId, limit: 200 })
@@ -354,7 +354,7 @@ function Container({ inspectionId }: { inspectionId: string }) {
         const lines = refusalLines(error, 'checks')
         setDialogProblem(lines.length > 0 ? 'release.problem.gate' : hasIssue(error, 'maker') ? 'release.problem.maker' : problemKey(error))
         setDialogLines(lines.length > 0 ? lines.map((line) => `${t(`gate.${line.code}`)}: ${line.message}${line.fix ? ` → ${line.fix}` : ''}`) : isApiError(error) ? error.issues.map((issue) => issue.message ?? '').filter(Boolean) : [])
-        getFinalState(api, read.value?.inspection.workOrderId ?? '')
+        getFinalState(api, read.value?.inspection.workOrderId ?? '', inspectionId)
           .then((state) => setFinal(ready(state)))
           .catch(() => undefined)
       }

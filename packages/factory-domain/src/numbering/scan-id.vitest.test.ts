@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { formatNumber } from './format'
+import { defaultPattern, DOCUMENT_KINDS, isRunningKind } from './kinds'
 import { formatScanId, MAX_SCAN_REF, parseScanId, SCAN_TYPES, tenantTag, type ScanType } from './scan-id'
 
 const TENANT = '019a2b3c-4d5e-7f60-8123-456789abcdef'
@@ -95,6 +97,20 @@ describe('formatScanId and parseScanId', () => {
     expect(parseScanId(coupon, { tenantTag: TAG, types: ['BUNDLE'] })).toMatchObject({ ok: true, type: 'COUPON', ref: 42 })
     expect(parseScanId(coupon, { types: ['HIDE'] })).toMatchObject({ ok: false, problem: 'type' })
     expect(parseScanId(formatScanId({ type: 'BUNDLE', tenantTag: TAG, ref: 42 }), { types: ['COUPON'] })).toMatchObject({ ok: false, problem: 'type' })
+  })
+
+  it('never reads an office number as a label code: its hyphens stand elsewhere', () => {
+    for (const kind of DOCUMENT_KINDS) {
+      for (let n = 1; n <= 200; n++) {
+        const digits = String(10_000 + n * 397).slice(-5)
+        for (const [reset, year] of [['YEARLY', 2026], ['NEVER', null]] as const) {
+          const number = formatNumber(defaultPattern(kind, reset), { value: n, year, digits: isRunningKind(kind) ? null : year ? digits : `${digits}7` })
+          expect(parseScanId(number, { tenantTag: TAG }), number).toMatchObject({ ok: false, problem: expect.stringMatching(/^(format|type)$/) })
+        }
+      }
+    }
+    // A company's own forms: its site in the number, a two-digit year, a second part.
+    for (const number of ['WO-A1-2026-0017', 'WO-26-0000077', 'WO-2026-03942-1', 'BT-A1-26-00417', 'wo-2026-03942', ' WO 2026-03942 ']) expect(parseScanId(number, { tenantTag: TAG }), number).toMatchObject({ ok: false, problem: 'format' })
   })
 
   it('reads only the printed form of a long reference, and keeps references in range', () => {

@@ -11,9 +11,10 @@ import { basketNameOf } from '../../../../lib/production/basket-name'
 import { StoreThumbnail } from '../../../../lib/store-address/StoreThumbnail'
 import { ReadState } from '../../_shared/parts'
 import type { WaitingRow } from '../api'
-import { aheadGroups, aheadOf, allGood, CHECK_NS, customerName, faulted, faultsOf, GROUPS, isAllMarked, marked, NOTE_MAX, pieceName, pointsOf, pressHeld, pressWords, splitOf, type GroupId, type Point } from '../model'
+import { aheadGroups, aheadOf, allGood, CHECK_NS, customerName, faulted, faultsOf, GROUPS, isAllMarked, marked, mayGoWithout, NOTE_MAX, pieceName, pointsOf, pressHeld, pressWords, splitOf, stillWaits, type GroupId, type Point } from '../model'
 import type { OnAction, QualityCheckModel } from './model'
 import { WaitLine } from './Outcome'
+import { WithoutLabel } from './WithoutLabel'
 
 /** A point in the reader's words: the step's own, or the final check's. */
 export function usePointWords(): (point: Pick<Point, 'key' | 'words'>) => string {
@@ -26,10 +27,10 @@ export function PaneHead({ model, rows, actions }: { readonly model: QualityChec
   const t = useT(CHECK_NS)
   const locale = useLocale()
   const first = rows[0]!
-  const sizes = [...new Set(rows.map((row) => row.size))].join(', ')
+  const sizes = [...new Set(rows.map((row) => (row.toMeasure ? t('toMeasure') : row.size)))].join(', ')
   const garments = rows.reduce((sum, row) => sum + row.garments, 0)
   const labels = new Set(rows.map((row) => row.label))
-  const title = rows.length === 1 && garments === 1 ? pieceName(first) : [t('pieces', { count: garments }), ...(labels.size === 1 && first.label ? [first.label] : []), sizes].join(' · ')
+  const title = rows.length === 1 && garments === 1 ? pieceName(first, t('toMeasure')) : [t('pieces', { count: garments }), ...(labels.size === 1 && first.label ? [first.label] : []), sizes].join(' · ')
   const oneOrder = new Set(rows.map((row) => row.salesOrderId ?? row.workOrderId)).size === 1
   const sub = oneOrder
     ? [first.orderNumber ?? first.workOrderNumber, customerName(first.customer), first.promised ? t('promised', { date: formatDate(first.promised, { locale }) }) : null]
@@ -70,7 +71,8 @@ export function CheckPane({ model, rows, onAction }: { readonly model: QualityCh
   const held = pressHeld({ rows, baskets, points, draft })
   const ahead = aheadOf(rows, baskets ?? [])
   const missing = aheadGroups(rows, ahead)
-  const words = pressWords(rows, splitOf(rows, draft, ahead))
+  const asksLabel = missing.some(({ wait }) => mayGoWithout(wait))
+  const words = pressWords(rows, splitOf(rows, draft, new Map([...ahead].map(([bundleId, waits]) => [bundleId, stillWaits(waits, model.labelReason)]))))
   const press = t(words.key, words.params)
   const heldWords = model.busy ? t('held.busy') : held ? t(held.key, held.count === undefined ? undefined : { count: held.count }) : null
   const mayBack = baskets !== null && baskets.every((basket) => basket.can.moveBack)
@@ -89,9 +91,10 @@ export function CheckPane({ model, rows, onAction }: { readonly model: QualityCh
             <Banner tone="warning" title={t('ahead.title')}>
               <ul className="fw-q-lines">
                 {missing.map(({ wait, sizes }) => (
-                  <WaitLine key={`${wait.code}:${sizes ?? ''}`} wait={wait} sizes={sizes} prefix={model.prefix} />
+                  <WaitLine key={`${wait.code}:${sizes ?? ''}`} wait={wait} sizes={sizes} prefix={model.prefix} labelAct={model.labelAct} />
                 ))}
               </ul>
+              {asksLabel ? <WithoutLabel reason={model.labelReason} busy={model.busy} onReason={(reason) => onAction({ type: 'labelReason', reason })} /> : null}
             </Banner>
           ) : null}
           <div className="fw-qc-bar">

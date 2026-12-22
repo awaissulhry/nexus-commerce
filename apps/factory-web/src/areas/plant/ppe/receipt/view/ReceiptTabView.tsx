@@ -8,6 +8,7 @@ import { Button, Pill, SegmentedControl, Spinner } from '@nexus/ui/primitives'
 import { useDsWords } from '../../../../../lib/i18n/ds-parts'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { pdfViewerLabels } from '../../../../../lib/pdf/labels'
+import { printPdf } from '../../../../../lib/print-pdf'
 import { WithMessages } from '../../../../../record-panels/i18n'
 // gh-b-23 (VS12): opened with nothing chosen — what to do and the way back to PPE for workers, not a failure or an empty card.
 import { PrintNothingChosen, useOfficeHref } from '../../../../../lib/print-page/PrintPageState'
@@ -121,7 +122,7 @@ function Receipt({ model, actions }: { model: ReceiptTabModel; actions?: Receipt
               {model.keeping ? <Spinner size={12} /> : <Archive size={13} aria-hidden />} {t('receipt.keep')}
             </Button>
           )}
-          <Button size="sm" variant="primary" heldReason={model.pdf ? null : t('receipt.held')} onClick={() => window.print()}>
+          <Button size="sm" variant="primary" heldReason={model.pdf ? null : t('receipt.held')} onClick={() => void printPdf(model.pdf)}>
             <Printer size={13} aria-hidden /> {t('receipt.print')}
           </Button>
         </span>

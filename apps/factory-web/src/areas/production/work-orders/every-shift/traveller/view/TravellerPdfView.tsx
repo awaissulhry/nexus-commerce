@@ -6,6 +6,7 @@ import { PdfViewer } from '@nexus/ui/components/PdfViewer/index'
 import { Button, Spinner } from '@nexus/ui/primitives'
 import { useScopedT, useT } from '../../../../../../lib/i18n/provider'
 import { pdfViewerLabels } from '../../../../../../lib/pdf/labels'
+import { printPdf } from '../../../../../../lib/print-pdf'
 import { WithMessages } from '../../../../../../record-panels/i18n'
 import { SHIFT_NAMESPACE } from '../../model'
 import '../../every-shift.css'
@@ -45,7 +46,7 @@ function Page({ model, onRetry }: { model: TravellerModel; onRetry?: () => void 
     <div className="fw-es-pdf">
       <div className="fw-es-band fw-es-noprint">
         <span className="fw-pr-h2">{title}</span>
-        <Button size="sm" variant="primary" heldReason={model.pdf ? null : t('traveller.held')} onClick={() => window.print()}>
+        <Button size="sm" variant="primary" heldReason={model.pdf ? null : t('traveller.held')} onClick={() => void printPdf(model.pdf)}>
           <Printer size={13} aria-hidden /> {t('traveller.print')}
         </Button>
       </div>

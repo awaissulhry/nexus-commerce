@@ -136,7 +136,7 @@ export async function openToday(caller: CommandCaller, context: FloorContext, bu
 export async function chatBasketOf(caller: CommandCaller, context: FloorContext, bundleId: string): Promise<ChatBasket> {
   const bundle = await caller.withClient((db) => db.bundle.findUnique({ where: { id: bundleId }, select: BUNDLE }))
   if (!bundle || bundle.siteId !== context.siteId) throw new NotFoundError(CHAT_NOT_FOUND)
-  const facts = await systemView(caller).withClient((db: Reader) => orderFactsOf(db, { workOrderId: bundle.workOrderId, workOrderSizeId: bundle.workOrderSizeId, siteId: bundle.siteId }))
+  const facts = await systemView(caller).withClient((db: Reader) => orderFactsOf(db, { workOrderId: bundle.workOrderId, workOrderSizeId: bundle.workOrderSizeId }))
   if (facts.floorRestricted && !isLead(context) && !(await openToday(caller, context, bundle))) throw new NotFoundError(CHAT_NOT_FOUND)
   return {
     id: bundle.id,

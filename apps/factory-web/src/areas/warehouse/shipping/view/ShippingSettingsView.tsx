@@ -16,6 +16,7 @@ import {
   ADDRESS_MAX,
   accountState,
   changedFields,
+  draftOf,
   chosenSite,
   FIELD_MAX,
   formOf,
@@ -161,7 +162,7 @@ function SiteForm({ site, sites, model, actions }: { site: SiteSettings; sites: 
   const t = useT('shipping-setup')
   const locale = useLocale()
   const saved = useMemo(() => formOf(site.settings), [site.settings])
-  const [draft, setDraft] = useState<SettingsForm>(() => model.draft ?? saved)
+  const [draft, setDraft] = useState<SettingsForm>(() => model.draft ?? draftOf(site))
   const [tried, setTried] = useState(!!model.tried)
   const [discard, setDiscard] = useState(!!model.discardOpen)
   const formRef = useRef<HTMLFormElement>(null)

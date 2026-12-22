@@ -56,10 +56,12 @@ export const previewSchema = z.object({
       workOrderNumber: z.string().nullable().optional(),
       /** owr-s3-25 (25A): what the window writes under the code: that number, else the order's number and the line's place. */
       codeNumber: z.string().optional(),
-      /** owr-s3-25 (26A): the line's garment picture (its style's FRONT picture of that colour version, the floor's rule); null: none. */
+      /** The picture its basket cards carry (the design of the line, else the order's picture, else the product's front); null: none. */
       picture: z.object({ fileId: z.string(), contentType: z.string() }).nullable().optional(),
     }),
   ),
+  /** The files the floor gets with this print, and why one stays in the office. */
+  floorFiles: z.array(z.object({ fileId: z.string(), name: z.string().nullable(), of: z.enum(['LINE', 'ORDER']), lineIds: z.array(z.string()), stays: z.enum(['PRICES', 'OTHER']).nullable() })).default([]),
   placed: z.object({ done: z.number(), of: z.number() }),
   /** owb-ss-lm2a: the design still waits for the customer's yes ("You can print now"). */
   designWaits: z.boolean().default(false),
@@ -67,6 +69,8 @@ export const previewSchema = z.object({
   printedAgain: z.array(z.object({ at: z.string(), by: z.string().nullable(), reason: z.enum(['LOST', 'DAMAGED', 'SMALL_CHANGE', 'ONE_MORE_COPY']), note: z.string().nullable(), pages: z.number(), cards: z.number() })).default([]),
   /** owb-ss-lm2a: what the sample basket card prints: the customer's CODE, never the name; the due day. */
   card: z.object({ customerCode: z.string(), dueDate: z.string().nullable() }).nullable().default(null),
+  /** The team the order goes to at the press (it has none, and its site has only this one); null: nothing is given by itself. */
+  onlyTeam: z.object({ id: z.string(), name: z.string() }).nullable().optional(),
 })
 export type PrintPreview = z.infer<typeof previewSchema>
 
@@ -81,6 +85,8 @@ export interface StartBody {
   readonly materialReason?: string
   /** owr-ov-b1 (the override kit): the preview's `overrideCodes` with the same reason; absent when there are none. */
   readonly override?: { readonly reason: string; readonly codes: readonly string[] }
+  /** Not to the preview's `onlyTeam`: the order stays without a team. */
+  readonly noTeam?: true
 }
 
 export const startedSchema = z.object({ printId: z.string(), orderId: z.string(), workOrders: z.array(z.object({ id: z.string(), number: z.string() })), baskets: z.number(), version: z.number() })
@@ -127,8 +133,10 @@ export const sheetPageSchema = z.object({
   fileId: z.string(),
   page: z.number(),
   contentType: z.string(),
-  /** The work order number (the traveller's QR form). */
+  /** What the page's code says: its own basket's code, else the work order's number. */
   qr: z.string(),
+  /** The number under the code: the basket's name, else the code (an older server: the work order's number). */
+  codeWords: z.string().optional(),
   workOrderNumber: z.string(),
   /** null: the usual place (top right, 12.5 % of the page's width: the design's, place/model usualPlaceOf). */
   placement: z.object({ xMm: z.number(), yMm: z.number(), sizeMm: z.number() }).nullable(),
@@ -141,6 +149,8 @@ export const sheetCardSchema = z.object({
   pieces: z.number(),
   styleCode: z.string(),
   label: z.string(),
+  /** Made to one person's measures: the label holds no size, the card says it in words. */
+  toMeasure: z.boolean().optional(),
   pictureFileId: z.string().nullable(),
   /** owb-ss-f1d (fix list 2): the picture's content type — a PDF picture is drawn from its first page. */
   pictureContentType: z.string().nullable().optional(),

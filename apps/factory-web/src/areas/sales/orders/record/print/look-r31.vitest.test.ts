@@ -76,9 +76,9 @@ describe('owr-s3-25 25A — the code\'s box is the code and its number under it,
     expect(ruleOf(css, '.fw-print-qrbox-no')).toContain('font-size: min(10.4cqw, calc(132cqw / var(--fw-code-chars, 12)));')
   })
 
-  it('the paper prints the work order\'s number under its code; Place the scan code draws the same box with its number', () => {
+  it('the paper prints the number of its code under it; Place the scan code draws the same box with its number', () => {
     const sheet = source('./sheet/view/PrintSheetView.tsx')
-    expect(sheet).toContain('<CodeBox box={codeBoxOf(codePlaceOf(page.placement, pageMm, page.measurements ? \'MEASUREMENTS\' : \'DESIGN\'), pageMm)} number={page.workOrderNumber} paper>')
+    expect(sheet).toContain('<CodeBox box={codeBoxOf(codePlaceOf(page.placement, pageMm, page.measurements ? \'MEASUREMENTS\' : \'DESIGN\'), pageMm)} number={page.codeWords} paper>')
     const place = source('./place/view/PlaceScanCodeView.tsx')
     expect(place).toContain('height: `${(boxHeightOf(place.sizeMm) / drawn.heightMm) * 100}%`')
     expect(place).toMatch(/<CodeBoxInside number=\{number\}>\s*<SampleCode seed=\{seed\} \/>\s*<\/CodeBoxInside>/)

@@ -6,6 +6,7 @@ import { PdfViewer } from '@nexus/ui/components/PdfViewer/index'
 import { Button, SegmentedControl, Spinner } from '@nexus/ui/primitives'
 import { useT } from '../../../../../lib/i18n/provider'
 import { pdfViewerLabels } from '../../../../../lib/pdf/labels'
+import { printPdf } from '../../../../../lib/print-pdf'
 // gh-b-34 (VS12): opened with no CAPA named — what to do and the way back to CAPA.
 import { PrintNothingChosen, useOfficeHref } from '../../../../../lib/print-page/PrintPageState'
 import type { ReportLanguage } from '../../api'
@@ -73,7 +74,7 @@ function Report({ model, actions }: { model: CapaReportModel; actions?: CapaRepo
           <Button size="sm" heldReason={keepHeld} onClick={() => actions?.onKeep?.()}>
             {model.keeping ? <Spinner size={12} /> : <Archive size={13} aria-hidden />} {t('report.keep')}
           </Button>
-          <Button size="sm" variant="primary" heldReason={model.pdf ? null : t('report.heldReading')} onClick={() => window.print()}>
+          <Button size="sm" variant="primary" heldReason={model.pdf ? null : t('report.heldReading')} onClick={() => void printPdf(model.pdf)}>
             <Printer size={13} aria-hidden /> {t('report.print')}
           </Button>
         </span>

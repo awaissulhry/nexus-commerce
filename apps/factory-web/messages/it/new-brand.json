@@ -75,7 +75,8 @@
     "phone": "Scrivi il numero di telefono con il prefisso del paese",
     "fold": "Guarda le righe rosse in partita IVA, indirizzo, pagamento",
     "look": "Guarda le righe rosse",
-    "code": "Scrivi il tuo codice"
+    "code": "Scrivi il tuo codice",
+    "rules": "Prima le regole del portale"
   },
   "known": {
     "one": "{name} c’è già",
@@ -90,17 +91,20 @@
   },
   "rules": {
     "title": "Ancora nessun accesso: le regole del portale non sono pubblicate.",
+    "titleAt": "Ancora nessun accesso: le regole del portale di {company} non sono pubblicate.",
     "body": "Devono esserci prima, per la legge sulla privacy. Una volta sola per l’azienda.",
     "ask": "Chiedi a {name}",
     "asking": "Richiesta in corso…",
     "asked": "{name} ora ha un’attività.",
     "publish": "Leggi e pubblica…",
+    "comeBack": "Si aprono in un’altra scheda, con un testo di esempio pronto. Poi torna qui.",
     "nobody": "Possono pubblicarle solo il titolare o un amministratore.",
     "canMake": "Puoi creare subito il marchio e i suoi ordini.",
     "owner": "Il titolare vede qui il pulsante “Leggi e pubblica…”.",
     "bell": "Quando le regole ci sono, la campanella ti dice: dai un accesso a {name}.",
     "taskTitle": "Pubblica le regole del portale",
-    "taskBody": "Prima che un cliente possa entrare, le regole del portale vanno pubblicate: Sistema › Privacy e informative › Condizioni del portale. Un nuovo cliente le aspetta: {brand}."
+    "taskBody": "Prima che un cliente possa entrare, le regole del portale vanno pubblicate: Sistema › Privacy e informative › Regole del portale. Un nuovo cliente le aspetta: {brand}.",
+    "taskBodyAny": "Prima che un cliente possa entrare, le regole del portale vanno pubblicate: Sistema › Privacy e informative › Regole del portale. Senza di esse nessuno può essere invitato."
   },
   "done": {
     "title": "{brand} è pronto",

@@ -828,15 +828,16 @@ describe('a call for help is never refused, never waits behind another person\'s
     await cancel('operator', after[1]!.result.id)
   })
 
-  it('only a site with no station at all cannot send: it says that the call did not go out, and to call out loud', async () => {
+  it('a site with no station at all sends as every other: its first call makes the first station', async () => {
     const stations = await admin<{ id: string }>(`UPDATE "Station" SET status = 'ARCHIVED' WHERE "siteId" = $1 AND status = 'ACTIVE' RETURNING id`, [A.siteA1])
     try {
-      const refused = await no('phone', 'POST', '/production/calls/station', { typeId: safetyTypeId, clientEventId: clientId() }, 409)
-      expect(refusalOf(refused)).toBe('refusal/NO_STATION')
-      expect(refused.message).toContain('did not go out')
-      expect(JSON.stringify(refused.issues)).toContain('Call out loud now')
+      const sent = await ok('phone', 'POST', '/production/calls/station', { typeId: safetyTypeId, clientEventId: clientId() }, 201)
+      expect(sent.call).toMatchObject({ status: 'SENT', saidPlace: { name: null } })
+      const made = await admin<{ id: string; lineId: string | null }>(`SELECT id, "lineId" FROM "Station" WHERE "siteId" = $1 AND status = 'ACTIVE'`, [A.siteA1])
+      expect(made).toEqual([{ id: sent.call.station.id, lineId: null }])
+      await ok('phone', 'POST', `/production/calls/station/${sent.call.id}/cancel`, {})
     } finally {
-      await admin(`UPDATE "Station" SET status = 'ACTIVE' WHERE id = ANY($1::uuid[])`, [stations.map((station) => station.id)])
+      await admin(`UPDATE "Station" SET status = CASE WHEN id = ANY($2::uuid[]) THEN 'ACTIVE' ELSE 'ARCHIVED' END::"MasterStatus" WHERE "siteId" = $1`, [A.siteA1, stations.map((station) => station.id)])
     }
   })
 })

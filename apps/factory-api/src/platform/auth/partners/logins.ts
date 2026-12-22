@@ -8,6 +8,7 @@ import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { languageOfCountry } from '@nexus/factory-domain/parties/new-customer'
 import { actorOf } from '../../../core/context'
+import { portalRulesState, type PortalRulesState } from '../portal/rules-state'
 import { officeSessionOf } from '../sessions/authenticator'
 import { stepUpUntil } from '../office/account'
 import type { OfficeAuth } from '../sessions/office-auth'
@@ -18,7 +19,8 @@ import { heldByOf, PARTY_SELECT, partyView, PERSON_SELECT, withAccess, type Part
  * GET /partners/logins[?partyId=] — who can sign in to the portals, for every organisation the reader may see (partners.view on it): each
  * customer, also one where nobody can sign in (with the contact to invite); a supplier, a workshop or an adviser only while it has a
  * login. Per person ONE state in words (factory-domain auth/partners/logins), the last time in with the device and the place, who sent
- * the open link and until when, since when it is paused and by whom, and which link the office can give now. No secret: never a link, a
+ * the open link and until when, since when it is paused and by whom, and which link the office can give now. While the portal terms of a
+ * company are not published nobody can be invited: who gives logins there hears so here, before anything is typed. No secret: never a link, a
  * token, a password's hash or an address hash.
  */
 
@@ -62,7 +64,7 @@ export async function logins(auth: OfficeAuth, request: FastifyRequest, query: {
   const actor = actorOf(context)
   const now = auth.clock.now()
   const mailReady = await auth.mailReady(context.tenantId)
-  const brands = await request.withClient(async (client) => {
+  const { brands, rulesMissing } = await request.withClient(async (client) => {
     const people = await client.user.findMany({ where: { audience: 'PARTNER', ...(query.partyId ? { partyId: query.partyId } : {}) }, orderBy: [{ displayName: 'asc' }, { id: 'asc' }], select: PERSON_SELECT })
     const withLogin = [...new Set(people.map((row) => row.partyId).filter((id): id is string => id !== null))]
     const rows = await client.party.findMany({
@@ -79,7 +81,18 @@ export async function logins(auth: OfficeAuth, request: FastifyRequest, query: {
     const settings = await client.portalSettings.findMany({ where: { partyId: { in: ids } }, select: { partyId: true, portalOn: true, version: true } })
     const contacts = await client.partyContact.findMany({ where: { partyId: { in: ids }, status: 'ACTIVE' }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { partyId: true, name: true, email: true, phone: true, language: true } })
 
-    return parties
+    // Whose portal an organisation signs in to: its own company's, else the one on the screen, else the only one there is.
+    const active = await client.company.findMany({ where: { status: 'ACTIVE' }, select: { id: true, legalName: true, tradeName: true }, orderBy: { code: 'asc' } })
+    const here = context.companyId ?? (active.length === 1 ? active[0]!.id : null)
+    const rulesMissing: { company: { id: string; name: string }; mayPublish: boolean; ask: PortalRulesState['ask'] }[] = []
+    for (const company of active) {
+      const asked = parties.some((party) => (party.companyId ?? here) === company.id && mayChange(actor, party, 'partners.invite')) || (query.partyId === undefined && company.id === here && can(actor, 'partners.invite', { companyId: company.id }))
+      if (!asked) continue
+      const rules = await portalRulesState(client, context, company.id, now)
+      if (!rules.published) rulesMissing.push({ company: { id: company.id, name: company.tradeName ?? company.legalName }, mayPublish: rules.mayPublish, ask: rules.ask })
+    }
+
+    const brands = parties
       .map((party) => {
         const own = settings.find((row) => row.partyId === party.id)
         const closed = party.status === 'BLOCKED' || party.status === 'ARCHIVED'
@@ -144,6 +157,7 @@ export async function logins(auth: OfficeAuth, request: FastifyRequest, query: {
           portalOn: own?.portalOn === true,
           settingsVersion: own?.version ?? 0,
           may,
+          rulesMissingAt: may.invite ? (rulesMissing.find((entry) => entry.company.id === (party.companyId ?? here))?.company.id ?? null) : null,
           contact: contact ? { name: contact.name, email: contact.email!, phone: caresFor ? contact.phone : null, language: contact.language === null ? languageOfCountry(party.country) : contact.language === 'it' ? ('it' as const) : ('en' as const) } : null,
           people: list,
         }
@@ -151,7 +165,8 @@ export async function logins(auth: OfficeAuth, request: FastifyRequest, query: {
       // A supplier, a workshop or an adviser stands here only while somebody of it has a login; asked for by itself it always does.
       .filter((brand) => brand.customer || brand.people.length > 0 || query.partyId !== undefined)
       .sort((a, b) => Number(b.customer) - Number(a.customer) || a.party.name.localeCompare(b.party.name) || a.party.id.localeCompare(b.party.id))
+    return { brands, rulesMissing }
   })
   const until = stepUpUntil(officeSessionOf(request))
-  return { mailReady, codeUntil: until && until.getTime() > now.getTime() ? toUtcIso(until) : null, brands }
+  return { mailReady, codeUntil: until && until.getTime() > now.getTime() ? toUtcIso(until) : null, rulesMissing, brands }
 }

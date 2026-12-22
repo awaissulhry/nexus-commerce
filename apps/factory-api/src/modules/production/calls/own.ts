@@ -48,6 +48,13 @@ export async function ownOpenCall(db: Reader, who: Presser): Promise<CallRow | n
   })
 }
 
+/** The person's last call for a person hurt, closed since this moment; null: none, or they have an open one. */
+export async function closedSafetyOf(db: Reader, who: Omit<Presser, 'type' | 'stationId' | 'pressedAt'>, since: Date): Promise<CallRow | null> {
+  const last = await db.helpCall.findFirst({ where: { siteId: who.siteId, ...safetyOf(who) }, orderBy: [{ sentAt: 'desc' }, { id: 'desc' }], select: CALL_COLUMNS })
+  const at = last?.solvedAt ?? last?.cancelledAt ?? null
+  return last && at && at >= since ? last : null
+}
+
 /** A press that was kept on the device: whose, of what, where they stood then (null: at no station) and when. */
 export interface LatePress {
   readonly siteId: string

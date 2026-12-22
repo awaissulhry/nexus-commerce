@@ -96,6 +96,8 @@ export function floorFaceOf(rows: readonly LogActorRow[], gate: Pick<FaceGate, '
  * (`tools.audit({ action: … })`, or its command name equal to it).
  */
 export const PICTURE_SET_ACTION = 'orders.picture.set'
+/** The baskets of a line show another design than the one they were printed with (a row on the line: its file). */
+export const NEW_DESIGN_ON_FLOOR_ACTION = 'production.newDesignOnFloor'
 export const TAKE_BACK_ACTION = 'portalOrdering.takeBack'
 export const LEG_ARRIVED_ACTION = 'shipping.warehouseLeg.arrived'
 export const LEG_FORWARDED_ACTION = 'shipping.warehouseLeg.forwarded'
@@ -252,6 +254,9 @@ export const ORDER_LOG_ACTIONS = [
   'DESIGNER_CONTACT',
   'DESIGNER_PASS',
   'CHANGED_ON_FLOOR',
+  // A new design reached the baskets; who sees a file changed. Office only.
+  'DESIGN_ON_FLOOR',
+  'FILE_READERS_CHANGED',
   // owr-s5-29/30 (S5, S2's yes 2026-12-02): the office kept a floor photo inside (P fplus.js:215 fphKeep, internal) — office only.
   'FLOOR_PHOTO_KEPT',
   // owr-s5-33 (S5, S2's yes 2026-12-02): the office shared a floor photo with the customer (P fplus.js:213 fphShare). owr-s5-35 (S2's
@@ -341,6 +346,8 @@ export const ACTION_ICONS: Readonly<Record<OrderLogAction, string>> = Object.fre
   DESIGNER_CONTACT: 'lock',
   DESIGNER_PASS: 'send',
   CHANGED_ON_FLOOR: 'factory',
+  DESIGN_ON_FLOOR: 'image',
+  FILE_READERS_CHANGED: 'lock',
   FLOOR_PHOTO_KEPT: 'lock',
   FLOOR_PHOTO_SHARED: 'send',
   STAGE_BY_HAND: 'factory',
@@ -456,6 +463,8 @@ const ACTION_KEYS: Readonly<Record<string, OrderLogAction>> = Object.freeze({
   'production.baskets.moveUndo': 'CHANGED_ON_FLOOR',
   'production.baskets.route': 'CHANGED_ON_FLOOR',
   'production.baskets.routeNormal': 'CHANGED_ON_FLOOR',
+  [NEW_DESIGN_ON_FLOOR_ACTION]: 'DESIGN_ON_FLOOR',
+  'files.setVisibility': 'FILE_READERS_CHANGED',
   // S5 owr-s5-30 (S2's yes 2026-12-02): Keep inside of a floor photo on the order's From the floor (its order row: after { fileId }
   // only — never a file name or words).
   'production.keepFloorPhoto': 'FLOOR_PHOTO_KEPT',

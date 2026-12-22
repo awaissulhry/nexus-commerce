@@ -1,0 +1,18 @@
+{
+  "act": "Crea l'etichetta standard",
+  "busy": "Attendi: creazione dell'etichetta.",
+  "who": "La crea chi cura le etichette, in Conformità › Etichette e marcature.",
+  "open": "Apri Etichette e marcatura",
+  "problem": {
+    "intro": "L'etichetta non si può ancora creare.",
+    "makerName": "Mancano il nome e l'indirizzo del fabbricante: scrivili nell'azienda, o nel cliente a cui appartiene il marchio.",
+    "makerAddress": "Manca l'indirizzo del fabbricante: scrivilo nell'azienda, o nel cliente a cui appartiene il marchio.",
+    "ppeStandard": "Il prodotto non indica una norma di sicurezza.",
+    "ppeClass": "Il prodotto non indica una classe di sicurezza.",
+    "notifiedBodyNumber": "Un prodotto di categoria III vuole il numero del suo organismo notificato sull'etichetta.",
+    "other": "Qualcosa sull'etichetta non è completo.",
+    "started": "Un'etichetta di questo prodotto è già iniziata: finiscila.",
+    "forbidden": "Il tuo ruolo non crea un'etichetta per questo prodotto.",
+    "failed": "Nessuna risposta. Riprova."
+  }
+}

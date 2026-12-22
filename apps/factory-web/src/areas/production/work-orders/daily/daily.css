@@ -91,12 +91,14 @@
 }
 
 /* Print: only the document of the print dialog (the pick list, the cutting list). */
+/* Only while this list is on the page: a stylesheet stays loaded when the reader goes on, and this rule once left every other paper empty
+   (the order's design pages and basket cards). */
 @media print {
-  body * {
+  body:has(.fw-wd-print) * {
     visibility: hidden;
   }
-  .fw-wd-print,
-  .fw-wd-print * {
+  body:has(.fw-wd-print) .fw-wd-print,
+  body:has(.fw-wd-print) .fw-wd-print * {
     visibility: visible;
   }
   .fw-wd-print {

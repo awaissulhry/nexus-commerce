@@ -1,24 +1,28 @@
 import { createElement, type ComponentType } from 'react'
 import { renderToString } from 'react-dom/server'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { sampleDpiaPaper } from '@nexus/factory-domain/privacy/samples'
 import { ApiError } from '../../../lib/api/errors'
 import { LOCALES } from '../../../lib/i18n/locales'
 import { messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
 import type { Activity, CompanyOverview, Dpia, Notice } from './api'
-import { ACKS_NAMED, designScreen, NOTICES, REGISTER, WORKER_DRAFT, WORKER_NOW } from './fixtures'
+import { ACKS_NAMED, designScreen, NOTICES, PORTAL_DRAFT, PORTAL_NOW, REGISTER, WORKER_DRAFT, WORKER_NOW } from './fixtures'
 import {
   activityDraftOf,
   activityErrors,
   activityFields,
   activityPatch,
+  asksAdviser,
   companyOf,
   csvOf,
   dutiesDone,
   dutyLines,
+  DUTY_NOTICE,
   editedLocales,
   emptyActivity,
   languageName,
+  KIND_ORDER,
   languagesInOrder,
   missingFromRefusal,
   missingLanguages,
@@ -28,15 +32,28 @@ import {
   privacyCan,
   problemOf,
   publicAddress,
+  publishedWords,
   publishHeld,
+  refusedForSample,
   registerRows,
+  sampleState,
   reviewDefault,
   siteWords,
   storeHeld,
   suggestedLabel,
   viewOf,
+  withoutLines,
+  writeHref,
+  writeOf,
+  writeTarget,
 } from './model'
+import { paperHtml } from './print-paper'
 import { depthDutyStates } from './requests/DepthDuties'
+
+// The windows draw in the page's body: here in place, so their words can be read.
+vi.mock('react-dom', async (orig) => ({ ...(await orig<typeof import('react-dom')>()), createPortal: (node: unknown) => node }))
+vi.mock('@nexus/ui/components/useHydrated', () => ({ useHydrated: () => true }))
+vi.stubGlobal('document', { body: null, activeElement: null })
 
 /**
  * SCR-086 Privacy & notices: the duties in this web's words with their real state, each site's floor gate, the notice
@@ -54,10 +71,11 @@ const overview = (extra: Partial<CompanyOverview> = {}): CompanyOverview => ({
     { key: 'register', done: true },
     { key: 'publicNotice', done: true },
     { key: 'staffNotice', done: false },
+    { key: 'portalTerms', done: false },
     { key: 'workerNotice', done: true },
     { key: 'dpia', done: true },
   ],
-  notices: { WORKER_FLOOR: { id: 'n1', label: '2026-10', publishedAt: null }, OFFICE_STAFF: null, PRIVACY_PUBLIC: { id: 'n2', label: '2026-09', publishedAt: null } },
+  notices: { WORKER_FLOOR: { id: 'n1', label: '2026-10', publishedAt: null }, OFFICE_STAFF: null, PRIVACY_PUBLIC: { id: 'n2', label: '2026-09', publishedAt: null }, PORTAL_TERMS: null },
   dpia: { id: 'd1', versionNo: 2, signedOn: '2026-09-01', reviewDueOn: '2027-09-01' },
   activities: 3,
   sites: [{ id: 's1', code: 'DN1', name: 'Nord', readyForFloor: false }],
@@ -67,10 +85,11 @@ const overview = (extra: Partial<CompanyOverview> = {}): CompanyOverview => ({
 describe('the duties and the floor gate', () => {
   it('says each duty in words with its law, in the design order, from the records (never a tick box)', () => {
     const lines = dutyLines(overview(), '2026-10-30')
-    expect(lines.map((line) => line.key)).toEqual(['register', 'publicNotice', 'staffNotice', 'dpia', 'workerNotice'])
+    expect(lines.map((line) => line.key)).toEqual(['register', 'publicNotice', 'staffNotice', 'portalTerms', 'dpia', 'workerNotice'])
     expect(lines.find((line) => line.key === 'register')).toMatchObject({ state: 'done', words: { key: 'pv.duty.register.done', params: { count: 3 } }, law: 'pv.duty.register.law', view: 'register' })
     expect(lines.find((line) => line.key === 'staffNotice')).toMatchObject({ state: 'needs', words: { key: 'pv.duty.staffNotice.needs' } })
-    expect(dutiesDone(lines)).toEqual({ done: 4, total: 5 })
+    expect(lines.find((line) => line.key === 'portalTerms')).toMatchObject({ state: 'needs', words: { key: 'pv.duty.portalTerms.needs' }, gates: 'pv.duty.portalTerms.gates', view: 'notices' })
+    expect(dutiesDone(lines)).toEqual({ done: 4, total: 6 })
   })
 
   it('a missing DPIA or worker notice says what it holds back; a passed review day asks for the review', () => {
@@ -79,7 +98,7 @@ describe('the duties and the floor gate', () => {
     expect(none.find((line) => line.key === 'workerNotice')).toMatchObject({ state: 'needs', gates: 'pv.duty.workerNotice.gates' })
     const due = dutyLines(overview(), '2027-09-01').find((line) => line.key === 'dpia')!
     expect(due).toMatchObject({ state: 'review', words: { key: 'pv.duty.dpia.review', params: { version: 2, date: '2027-09-01' } } })
-    expect(dutiesDone(dutyLines(overview(), '2027-09-01'))).toEqual({ done: 4, total: 5 })
+    expect(dutiesDone(dutyLines(overview(), '2027-09-01'))).toEqual({ done: 4, total: 6 })
   })
 
   it('a site waits for the DPIA, the worker notice, else its floor rules (the legal basis)', () => {
@@ -135,6 +154,47 @@ describe('notices', () => {
     expect(newNoticeHeld({ kind: 'OFFICE_STAFF', label: '2026-11', copyTexts: true }, NOTICES, VIEW)).toEqual({ key: 'pv.held.manage' })
     expect(suggestedLabel(['2026-09'], '2026-10-30')).toBe('2026-10')
     expect(suggestedLabel(['2026-10', '2026-10-2'], '2026-10-30')).toBe('2026-10-3')
+  })
+
+  it('the portal rules are a notice like the others: a link opens the window to write them, their draft, or the version in force', () => {
+    expect(KIND_ORDER).toContain('PORTAL_TERMS')
+    expect(DUTY_NOTICE.portalTerms).toBe('PORTAL_TERMS')
+    expect(writeHref('/w/DEMO', 'c1', 'PORTAL_TERMS')).toBe('/w/DEMO/admin/privacy?company=c1&write=PORTAL_TERMS')
+    expect([writeOf('PORTAL_TERMS'), writeOf('nope'), writeOf(null)]).toEqual(['PORTAL_TERMS', null, null])
+    expect(writeTarget([], 'PORTAL_TERMS')).toEqual({ fresh: 'PORTAL_TERMS' })
+    expect(writeTarget([PORTAL_NOW], 'PORTAL_TERMS')).toEqual({ open: PORTAL_NOW.id })
+    expect(writeTarget([PORTAL_NOW, PORTAL_DRAFT], 'PORTAL_TERMS')).toEqual({ open: PORTAL_DRAFT.id })
+  })
+
+  it('a first draft has its sample texts: it may be published at once, and the line "Sample" goes out of every language in one press', () => {
+    expect(missingLanguages(PORTAL_DRAFT)).toEqual([])
+    expect(publishHeld(PORTAL_DRAFT, MANAGE, false)).toBeNull()
+    expect(sampleState(PORTAL_DRAFT, {})).toBe('line')
+    const out = withoutLines(PORTAL_DRAFT, {})
+    expect(out.map((text) => text.locale)).toEqual(['it', 'en'])
+    // Without its line it is still our sample, word for word: the window says so until somebody changes it.
+    expect(sampleState(PORTAL_DRAFT, Object.fromEntries(out.map((text) => [text.locale, text.body])))).toBe('old')
+    expect(sampleState(PORTAL_DRAFT, Object.fromEntries(out.map((text) => [text.locale, `${text.body}\n\n8.`])))).toBeNull()
+    // What somebody typed counts before what is saved; a text without the line is left alone.
+    expect(withoutLines(PORTAL_DRAFT, { it: 'Le nostre regole' }).map((text) => text.locale)).toEqual(['en'])
+    expect(sampleState(WORKER_NOW, {})).toBe('old')
+    expect(sampleState({ ...WORKER_NOW, languages: [] }, { it: 'Il nostro testo' })).toBeNull()
+  })
+
+  it('a sample asks one thing before it is published; a changed text asks nothing', () => {
+    expect(asksAdviser(PORTAL_DRAFT)).toBe(true)
+    const bare = { ...PORTAL_DRAFT, languages: PORTAL_DRAFT.languages.map((language) => ({ ...language, body: withoutLines(PORTAL_DRAFT, {}).find((text) => text.locale === language.locale)!.body })) }
+    expect(asksAdviser(bare)).toBe(true)
+    expect(sampleState(bare, {})).toBe('old')
+    expect(asksAdviser({ ...bare, languages: bare.languages.map((language) => ({ ...language, body: `${language.body}\n\n8.` })) })).toBe(false)
+    expect(asksAdviser(PORTAL_NOW)).toBe(false)
+    expect(refusedForSample(new ApiError('conflict', 409, 'conflict', 'x', null, [{ path: 'sample', message: 'x' }]))).toBe(true)
+    expect(refusedForSample(new ApiError('conflict', 409, 'conflict', 'x'))).toBe(false)
+  })
+
+  it('the letter to the workers says which language came on with it, and where', () => {
+    expect(publishedWords(WORKER_NOW, [])).toEqual({ key: 'pv.done.published.WORKER_FLOOR', params: { label: WORKER_NOW.label } })
+    expect(publishedWords(WORKER_NOW, [{ site: 'Seed plant', locales: ['ur'] }])).toEqual({ key: 'pv.done.publishedLanguages', params: { label: WORKER_NOW.label, languages: 'اردو', sites: 'Seed plant' } })
   })
 
   it('knows which typed texts are not saved yet', () => {
@@ -222,7 +282,7 @@ describe('SCR-086 draws every case in both languages with no key left on screen'
   it('says the sample texts at rest, the duties, and the floor gate in words', () => {
     const owner = draw('owner')
     expect(owner).toContain('SAMPLE texts until the privacy consultant writes the real ones')
-    expect(owner).toContain('5 of 5 privacy duties done')
+    expect(owner).toContain('6 of 6 privacy duties done')
     expect(owner).toContain('GDPR art. 35: before the processing starts')
     expect(owner).toContain('The site names workers in its floor records, but no legal basis is on record.')
     expect(draw('owner', 'it')).toContain('testi di ESEMPIO')
@@ -234,8 +294,31 @@ describe('SCR-086 draws every case in both languages with no key left on screen'
     const owner = designScreen.cases.find((item) => item.id === 'owner')!.model
     // A late data request is to do; retention rules that only report are a review (done, as a due DPIA review).
     const html = render({ ...owner, model: { ...owner.model, moreDuties: depthDutyStates({ requests: { open: 1, late: 1 }, retention: { rules: 6, applying: 0 } }) } }, 'en')
-    expect(html).toContain('6 of 7 privacy duties done')
+    expect(html).toContain('7 of 8 privacy duties done')
     expect(dutiesDone([{ state: 'done' }, { state: 'needs' }, { state: 'review' }])).toEqual({ done: 2, total: 3 })
+  })
+
+  it('the portal rules have their row, their duty and their window, with a sample in it', () => {
+    const owner = draw('owner')
+    expect(owner).toContain('Rules of the portal')
+    expect(owner).toContain('In the portal, at the first visit')
+    const empty = draw('empty')
+    expect(empty).toContain('Nobody outside can be invited to the portal before they are published.')
+    const fresh = draw('new-portal-rules')
+    expect(fresh).toMatch(/<option value="PORTAL_TERMS"[^>]*>Portal rules</)
+    expect(fresh).toContain('Start with a sample text')
+    expect(draw('new-notice')).toContain('Start from the texts in force')
+    const draft = draw('portal-rules-draft')
+    for (const words of ['Sample. Let your adviser read it.', 'Our adviser read it: take the line out', 'The rules of the portal of Officina Demo', 'Le regole del portale di Officina Demo']) expect(draft, words).toContain(words)
+    expect(draw('portal-rules')).not.toContain('Only counts')
+    const ask = draw('portal-rules-ask')
+    for (const words of ['This is a sample. Did an adviser read it?', 'Yes, publish', 'Publish it anyway']) {
+      expect(ask, words).toContain(words)
+      expect(draft, words).not.toContain(words)
+    }
+    expect(ask).not.toContain('Delete draft')
+    expect(draw('sample-in-force')).toMatch(/Portal rules[\s\S]*Sample text/)
+    expect(owner).not.toContain('>Sample text<')
   })
 
   it('the worker versions are the list frame; counts, never a name, in the list', () => {
@@ -244,6 +327,15 @@ describe('SCR-086 draws every case in both languages with no key left on screen'
     expect(owner).toContain('aria-label="Keyboard keys of this list"')
     expect(owner).not.toContain('Anna Esempio')
     expect(draw('selected')).toContain('2 selected')
+  })
+
+  it('the paper on work data has a text to print and sign while none is stored; a stored one needs none', () => {
+    expect(draw('dpia-none')).toContain('Print a sample to sign')
+    expect(draw('dpia-stored')).not.toContain('Print a sample to sign')
+    const html = paperHtml(sampleDpiaPaper('en', 'Seed & Sons'))
+    expect(html).toContain('<p class="line">Sample. Let your adviser read it before you use it.</p><h1>Impact assessment on the data of the people who work at Seed &amp; Sons</h1>')
+    expect(html).toMatch(/Signature: _+<\/p>/)
+    expect(html).not.toContain('\n')
   })
 
   it('who may: read-only has no New version; sales sees which right is missing', () => {

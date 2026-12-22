@@ -13,7 +13,7 @@ import { atQuality, basketHome, basketRead } from '../fixtures'
 import { dockOf, homeOf, qualityOf, viewOf } from '../model'
 import { runReleaseUndo } from '../undo/release'
 import { AheadCard, CheckCard } from './CheckCard'
-import { checkedOnItsPage, marksOf, opensPoints, passesHere, signAfter, signOpened, takenOff, tapOf, ticked, toCheckOf, waitWordsOf, waitingCheckOf, waitsAheadOf, notReleasedWords } from './model'
+import { checkedOnItsPage, marksOf, opensPoints, passesHere, releasesToo, signAfter, signOpened, takenOff, tapOf, ticked, toCheckOf, waitWordsOf, waitingCheckOf, waitsAheadOf, notReleasedWords } from './model'
 import { SizeChip } from './SizeChip'
 
 /**
@@ -109,6 +109,38 @@ describe('"Passed and release"', () => {
       expect(html).not.toContain('Passed and release')
     }
     expect(waitsAheadOf({ ...TILES, rights: { ...rights, mayPass: false, waits: [paper] } })).toEqual([])
+  })
+
+  it('no garment label can be printed: the reason makes the button release, goes with the press, and is said where it is signed', () => {
+    const label = { code: 'LABELS', paper: false, people: [], toldAt: null, mine: true, pass: 'GARMENT_LABELS_OUTSIDE', label: 'NO_TEMPLATE' }
+    const check: BasketCheck = { ...TILES, rights: { mayPass: true, statementNeeded: false, secondName: false, waits: [label] } }
+    const read = checked([plain('STITCH', 'Stitching', true)], check)
+    const view = viewOf(read)!
+    const dock = (labelReason: string | null) => dockOf({ view, scanned: false, leader: false, designPending: false, stepsReady: true, quality: qualityOf(view.quality, view.quality?.steps ?? []), labelReason })
+    expect(dock(null)).toMatchObject({ main: 'release', waits: true })
+    expect(dock('It is on it.')).not.toHaveProperty('waits')
+    expect(releasesToo({ ...check, rights: { ...check.rights!, waits: [label, { ...label, code: 'CERTIFICATE', pass: null, label: null }] } }, 'It is on it.')).toBe(false)
+    const press = (act: 'pass' | 'release', given: BasketCheck, labelReason: string | null) => signOpened({ act, clientEventId: 'press-0004', operationId: 'op-5', check: given, labelReason }).body.override
+    expect(press('pass', check, 'It is on it.')).toEqual({ reason: 'It is on it.', codes: ['GARMENT_LABELS_OUTSIDE'] })
+    expect(press('pass', check, null)).toBeUndefined()
+    expect(press('pass', TILES, 'It is on it.')).toBeUndefined()
+    expect(press('release', { way: null, rights: null, standing: { ...STANDING, waits: [label], mayRelease: true } }, 'It is on it.')).toMatchObject({ reason: 'It is on it.' })
+  })
+
+  it('the phone says that a checked basket is not released, that its label is missing, and gives the way out itself', () => {
+    const label = { code: 'LABELS', paper: false, people: [], toldAt: null, mine: true, pass: 'GARMENT_LABELS_OUTSIDE', label: 'NO_TEMPLATE' }
+    const standing: StandingCheck = { ...STANDING, waits: [label], mayRelease: true }
+    const card = (labelReason: string | null, locale: (typeof LOCALES)[number] = 'en') => draw(createElement(CheckCard, { standing, busy: false, labelReason, language: locale, onRelease: () => undefined, onWithoutLabel: () => undefined }), locale)
+    const asked = card(null)
+    for (const words of ['Passed. Not released yet.', 'The garment label is missing', 'This order was started without one. You can release it without the label, with a reason.', 'Release without the label…']) expect(asked).toContain(words)
+    expect(asked).not.toContain('Your check is kept')
+    const said = card('The label is on the garment already.', 'it')
+    expect(said).toContain('L&#x27;etichetta è già sul capo.')
+    expect(said).toContain('Rilascia')
+    expect(said).not.toContain('Manca l&#x27;etichetta del capo')
+    const ahead = draw(createElement(AheadCard, { waits: [label], onWithoutLabel: () => undefined }))
+    expect(ahead).toContain('Release without the label…')
+    expect(ahead).not.toContain('It is released when this is solved.')
   })
 
   it('what is signed is what will happen: "not released yet", and what is missing, in every floor language', () => {

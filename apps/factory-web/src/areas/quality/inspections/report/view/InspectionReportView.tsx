@@ -7,6 +7,7 @@ import { Button, Checkbox, Radio, SegmentedControl, Select, Spinner, Tag } from 
 import { formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { pdfViewerLabels } from '../../../../../lib/pdf/labels'
+import { printPdf } from '../../../../../lib/print-pdf'
 import type { Read } from '../../../_shared/model'
 import { Section } from '../../../_shared/parts'
 import type { Reports } from '../../depth/api'
@@ -226,7 +227,7 @@ function Report({ model, actions }: { model: ReportModel; actions?: ReportAction
           <Button size="sm" heldReason={keepReason ? td(keepReason) : null} onClick={() => actions?.onKeep?.()}>
             {model.keeping ? <Spinner size={14} /> : <Archive size={13} aria-hidden />} {td('report.keep')}
           </Button>
-          <Button size="sm" variant="primary" heldReason={model.pdf ? null : td('report.held.reading')} onClick={() => window.print()}>
+          <Button size="sm" variant="primary" heldReason={model.pdf ? null : td('report.held.reading')} onClick={() => void printPdf(model.pdf)}>
             <Printer size={13} aria-hidden /> {td('report.print')}
           </Button>
         </span>

@@ -1,5 +1,5 @@
 import type { Issue } from '../../core/errors'
-import type { ReleaseCheckCode, ReleaseChecklist } from '../work-orders/release'
+import { LABEL_NUMBER_PATH, type ReleaseCheckCode, type ReleaseChecklist } from '../work-orders/release'
 import { passableCodeOf, RELEASE_OVERRIDE_CODES, type ReleaseOverrideCode, type ReleaseOverrideRights } from '../work-orders/release-overrides'
 
 /**
@@ -20,6 +20,8 @@ import { passableCodeOf, RELEASE_OVERRIDE_CODES, type ReleaseOverrideCode, type 
  *   WARN or    PRODUCT_RELEASE (owr-ov-b3, BLOCKS B9): a stop of the product's own release of a DRAFT revision the print releases
  *   STRUCTURE  first ("Release revision N and start") — WARN under its own code when the person may pass it ("Release as is",
  *              product.release.override), else STRUCTURE
+ *   STRUCTURE  LABEL_NUMBER — each garment carries its own serial number and the product has no label to print it on: without the label no
+ *              piece could ever be released, so the work does not start; the window makes the label in one press
  *   WARN       SIZES_TO_FOLLOW (owr-s2-ov2b, BLOCKS A11, A13): "Line N: N pieces still follow" — its KNOWN sizes print now, the rest
  *              take a later work order when their sizes come; no reason asked (never in `overrideCodes`); the print's audit keeps it
  *   STRUCTURE  vid PR-17 — why the print cannot make a work order, each cause its own code (before: ONE WORK_ORDERS, which the window
@@ -50,11 +52,15 @@ export type CheckClass = (typeof CHECK_CLASSES)[number]
 export const PRINT_EXTRA_CHECKS = ['COMPLIANCE_GATE', 'CREDIT_HOLD', 'CREDIT_WARN', 'WORK_ORDERS', 'BASKETS', 'PRODUCT_RELEASE', 'SIZES_TO_FOLLOW' /* owr-s2-ov2b */, 'MAKING_SITE', 'WORK_ORDER_SERIES', 'SAME_SIZE_TWICE' /* vid PR-17 */, 'MAKING_SITE_INACTIVE', 'REVISION_OBSOLETE' /* FR-2 */] as const
 export type PrintExtraCheck = (typeof PRINT_EXTRA_CHECKS)[number]
 
-export type PrintCheckCode = ReleaseCheckCode | PrintExtraCheck | ReleaseOverrideCode
+/** The garments carry a serial number each, and the product has no label to print it on: "Make the standard label" in the same window. */
+export const LABEL_NUMBER = 'LABEL_NUMBER'
+
+export type PrintCheckCode = ReleaseCheckCode | PrintExtraCheck | ReleaseOverrideCode | typeof LABEL_NUMBER
 
 export const CHECK_CLASS: Readonly<Record<PrintCheckCode, CheckClass>> = Object.freeze({
   REVISION: 'STRUCTURE',
   LABEL_TEMPLATE: 'STRUCTURE',
+  LABEL_NUMBER: 'STRUCTURE',
   WORK_CENTRES: 'STRUCTURE',
   BOM: 'STRUCTURE',
   CELLS: 'STRUCTURE',
@@ -100,6 +106,7 @@ export interface PrintProblem {
    * vid PR-17: and the names in them — SIZE_RANGE: `line`, `size`, `range` (the style's sizes, ", " between; "" none yet);
    * MAKING_SITE: `style`; SAME_SIZE_TWICE: `style`, `lines` ("2, 3"), `size`; WORK_ORDERS: `style`, `cause` (the API's own words).
    * FR-2: MAKING_SITE_INACTIVE: `style`; REVISION_OBSOLETE: `style`, `revision` (its number).
+   * NO_LABEL, LABEL_NUMBER: `style`, `styleId` (the window makes that product's label).
    */
   readonly params?: ProblemParams | undefined
 }
@@ -159,7 +166,7 @@ export function printProblems(checks: readonly WorkOrderChecks[], extras: readon
     for (const check of entry.checklist.checks) {
       if (check.state !== 'BLOCKED') continue
       for (const issue of check.problems) {
-        const code: PrintCheckCode = passableCodeOf(check.code, issue, rights) ?? check.code
+        const code: PrintCheckCode = passableCodeOf(check.code, issue, rights) ?? (issue.path === LABEL_NUMBER_PATH ? LABEL_NUMBER : check.code)
         const params = entry.params?.[issue.path] // vid PR-17
         problems.push({ code, class: CHECK_CLASS[code], workOrderNumber: entry.workOrderNumber, words: wordsOf(issue), ...(params ? { params } : {}) })
       }

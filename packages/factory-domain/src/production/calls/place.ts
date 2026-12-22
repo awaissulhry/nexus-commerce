@@ -88,7 +88,7 @@ export type ToldPlace = (typeof TOLD_PLACES)[number]
  * The place a notice names, and its word. A team leader's ask is the team's; a call that says its place names that; one about a basket
  * the basket; else nobody knows it yet and the notice says so. Only a call from the station it hangs on names that station.
  */
-export function toldPlaceOf(call: CallPlaceFacts & { readonly stationCode: string; readonly basket: string | null; readonly team: string | null }, locale: PlaceLocale): { readonly told: ToldPlace; readonly label: string } {
+export function toldPlaceOf(call: CallPlaceFacts & { readonly stationCode: string; readonly basket: string | null; readonly team: string | null }, locale: ReaderLocale): { readonly told: ToldPlace; readonly label: string } {
   if (call.team !== null) return { told: 'TEAM', label: call.team }
   if (!call.standsElsewhere) return { told: 'STATION', label: call.stationCode }
   if (call.place !== null) return { told: 'NEAR', label: call.place }

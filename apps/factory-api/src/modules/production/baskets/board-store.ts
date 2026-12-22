@@ -13,6 +13,7 @@ import { standingChecksOf } from '../../quality/final/basket-check'
 import { customerCodesOf } from '../dispatch/world'
 import { readOperationsOf, type OperationRow, type Reader } from '../scans/store'
 import { basketMaterialsFor, basketTeamsOf, basketWordsFor, designChangedOf, orderTeamsOf, type SmallPartsReads } from './store'
+import { toMeasureOf } from './to-measure'
 
 /**
  * The facts of many baskets at once (owb- order workflow, S5 fl4), for the Baskets board (./board.ts), the leader's team home
@@ -107,6 +108,8 @@ export interface BasketFact {
   readonly teams: readonly BasketTeamLook[]
   /** The size of its garments (its cell's). */
   readonly size: string
+  /** Made to one person's measures: its `size` is only the size the pattern starts from. */
+  readonly toMeasure: boolean
   /** owb-fl-lm8: what the basket is (the product's name and the part it carries) and its pieces when not one garment. */
   readonly label: string | null
   readonly pieces: number | null
@@ -306,6 +309,7 @@ export async function basketFacts(db: Reader, where: Prisma.BundleWhereInput, no
   const words = await basketWordsFor(db, bundles, reads)
   const materials = await basketMaterialsFor(db, bundles)
   const changed = await designChangedOf(db, workOrderIds, now)
+  const toMeasure = await toMeasureOf(db, bundles.map((bundle) => bundle.workOrderSizeId))
   const checks = await standingChecksOf(db, bundles.map((bundle) => checkedBasketOf(bundle.id, basketRoute(operationsOf.get(bundle.workOrderId) ?? [], (edits.get(bundle.id) ?? []) as RouteEditFact[]), (moves.get(bundle.id) ?? []) as BoardMove[])))
 
   const facts = bundles.map((bundle): BasketFact => {
@@ -376,6 +380,7 @@ export async function basketFacts(db: Reader, where: Prisma.BundleWhereInput, no
       team: team ? teamLookOf(team) : null,
       teams,
       size: bundle.workOrderSize.size,
+      toMeasure: toMeasure.has(bundle.workOrderSizeId),
       label: words.get(bundle.id)?.label ?? null,
       pieces: words.get(bundle.id)?.pieces ?? null,
       newDesign: changed.has(bundle.workOrderId),

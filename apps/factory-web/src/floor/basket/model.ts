@@ -200,6 +200,8 @@ export interface DockInput {
   /** fl6's Steps window is built (until then Change the step is not offered: never a dead button). */
   readonly stepsReady: boolean
   readonly quality: QualityProgress | null
+  /** The reason given for a garment label that cannot be printed (then the press releases too). */
+  readonly labelReason?: string | null
 }
 
 /** In another department: a department is picked on this phone and it is not the basket's (no pick: the basket's own step). */
@@ -212,7 +214,7 @@ export const elsewhereOf = (view: Pick<BasketView, 'here'>): boolean => view.her
  */
 export const atQualityOf = (view: Pick<BasketView, 'quality'>): boolean => view.quality !== null && view.quality.atQuality !== false
 
-export function dockOf({ view, scanned, leader, designPending, stepsReady, quality }: DockInput): Dock {
+export function dockOf({ view, scanned, leader, designPending, stepsReady, quality, labelReason = null }: DockInput): Dock {
   if (view.restricted === 'RESTRICTED') return { kind: 'none' }
   // Who checks opens a basket whose signed check still waits, wherever it stands: what it waits for, and the next basket.
   if (waitingCheckOf(view.check) && (readyOf(view.route.steps) || elsewhereOf(view))) return { kind: 'nextBasket' }
@@ -251,7 +253,7 @@ export function dockOf({ view, scanned, leader, designPending, stepsReady, quali
     // owr-s5-43 step 5: a check the Done waits for holds it at any step (it says what is left); Passed and the send back only at Quality.
     held: view.quality !== null && !(quality?.complete ?? false),
     back,
-    ...(signs && !releasesToo(view.check) ? { waits: true } : {}),
+    ...(signs && !releasesToo(view.check, labelReason) ? { waits: true } : {}),
     ...(passes && back ? { notGood: true } : {}),
   }
 }

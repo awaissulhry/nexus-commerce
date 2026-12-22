@@ -58,6 +58,7 @@
   "orders_other": "{count} ordini",
   "serial": "matricola {serial}",
   "size": "taglia {size}",
+  "toMeasure": "su misura",
   "promised": "promesso per il {date}",
   "design": "Design",
   "groups": "{groups} gruppi, {points} punti",
@@ -140,7 +141,8 @@
     "pickPoint": "Prima scegli il punto.",
     "noStep": "Non c'è una fase prima di questa.",
     "word": "Scegli una parola, o scrivi che cosa non va.",
-    "noReverse": "Il tuo ruolo non riprende un rilascio."
+    "noReverse": "Il tuo ruolo non riprende un rilascio.",
+    "labelReason": "Prima di' perché va senza l'etichetta del capo."
   },
   "passed": "{piece} superato il {time}",
   "passedByYou": "{piece} superato da te il {time}",
@@ -164,7 +166,10 @@
     "COMPLIANCE": "Manca un documento di sicurezza.",
     "LOTS": "Un materiale attende il suo rilascio.",
     "LABELS": "Manca l'etichetta del capo.",
-    "SECOND_PERSON": "Deve rilasciarlo una seconda persona."
+    "SECOND_PERSON": "Deve rilasciarlo una seconda persona.",
+    "NO_TEMPLATE": "Questo ordine è partito senza etichetta del capo.",
+    "NO_PRINTER": "Qui nessuna stampante stampa la sua etichetta.",
+    "NOT_PRINTABLE": "La sua etichetta non si può stampare."
   },
   "do": {
     "CERTIFICATE": "Aggiungi il certificato",
@@ -203,5 +208,11 @@
   "openBasket": "Apri il cesto",
   "openWorkOrder": "Apri l'ordine di lavoro {number}",
   "longCheck": "Un controllo più lungo…",
-  "longCheckBody": "Un campione, i difetti e le foto."
+  "longCheckBody": "Un campione, i difetti e le foto.",
+  "without": {
+    "may": "Puoi rilasciarlo senza l'etichetta, con un motivo.",
+    "title": "Senza l'etichetta: perché?",
+    "own": "Con parole tue",
+    "number": "Ogni capo di questo prodotto ha il suo numero, e il numero è sull'etichetta."
+  }
 }

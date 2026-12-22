@@ -77,7 +77,7 @@ function Picture({ source, recordId, number, picture: own, styleCount: count, si
     const name = preparing ? t('preparing', { number }) : `${t('open', { number })} · ${style}`
     const body = (
       <>
-        {src && !broken ? <StoreImage src={src} alt={t('alt', { style })} loading="lazy" onError={() => setBroken(true)} /> : <Shirt size={mark} aria-hidden className={src === undefined || preparing ? 'fw-rpic-wait' : undefined} />}
+        {src && !broken ? <StoreImage src={src} alt={t('alt', { style })} loading="lazy" onError={() => setBroken(true)} fallback={<Shirt size={mark} aria-hidden className="fw-rpic-wait" />} /> : <Shirt size={mark} aria-hidden className={src === undefined || preparing ? 'fw-rpic-wait' : undefined} />}
         {more > 0 && <span className="fw-rpic-more">{t('more', { count: more })}</span>}
       </>
     )

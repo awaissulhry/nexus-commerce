@@ -25,10 +25,10 @@ import {
   issueKey,
   LEGAL_FIELDS,
   REGIMES,
-  TIME_ZONES,
   type CompanyDraft,
   type CompanyRecordModel,
 } from '../model'
+import { TimeZoneSelect } from './TimeZoneSelect'
 import { companySiteColumns } from './columns'
 
 export type { CompanyRecordModel } from '../model'
@@ -266,7 +266,7 @@ function LegalTab({ model, company, actions }: { model: CompanyRecordModel; comp
           {text('pec', t('company.field.pec'), { placeholder: 'nome@pec.example.com' })}
           {text('sdiReceiverCode', t('company.field.sdi'), { mono: true, placeholder: 'ABC1234', hint: t('company.field.sdiHint') })}
           <Field label={t('company.field.currency')} hint={t('company.field.currencyHint')}>
-            <Input value={company.currency} readOnly />
+            <Input id="company-currency" value={company.currency} readOnly />
           </Field>
         </div>
         <Readiness company={company} />
@@ -424,7 +424,7 @@ function DefaultsTab({ model, company, actions }: { model: CompanyRecordModel; c
       <Card header={t('company.defaults.title')} description={t('company.defaults.hint')} headingLevel={2} padded>
         <div className="fw-adm-form">
           <Field label={t('company.field.currency')} hint={t('company.field.currencyHint')}>
-            <Input value={company.currency} readOnly />
+            <Input id="company-currency" value={company.currency} readOnly />
           </Field>
           <Field label={t('company.field.locale')} hint={t('company.field.localeHint')}>
             <Select value={draft.locale} onChange={(event) => setDraft({ ...draft, locale: event.target.value })}>
@@ -445,13 +445,7 @@ function DefaultsTab({ model, company, actions }: { model: CompanyRecordModel; c
             </Select>
           </Field>
           <Field label={t('org.field.timezone')} hint={t('company.field.timezoneHint')}>
-            <Select value={draft.timezone} onChange={(event) => setDraft({ ...draft, timezone: event.target.value })}>
-              {[...new Set([draft.timezone, ...TIME_ZONES])].map((zone) => (
-                <option key={zone} value={zone}>
-                  {zone}
-                </option>
-              ))}
-            </Select>
+            <TimeZoneSelect value={draft.timezone} country={company.country} onChange={(timezone) => setDraft({ ...draft, timezone })} />
           </Field>
         </div>
         <p className="fw-adm-hint">{t('company.defaults.where')}</p>
