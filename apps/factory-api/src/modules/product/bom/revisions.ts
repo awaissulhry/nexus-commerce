@@ -79,6 +79,18 @@ export async function copyRevision(caller: CommandCaller, styleId: string, sourc
   assertMayOverrideEditRule(context, style.companyId, body.override) // owr-s4-eb (E12)
 
   const { result } = await command(caller, { name: 'product.bom.copyRevision', idempotencyKey, input: { styleId, sourceId, ...body } }, async (tools) => {
+    const id = await copyRevisionInCommand(tools, styleId, sourceId, body, changeOrder)
+    return bomViewInTx(tools.tx, styleId, id)
+  }).catch((error: unknown) => {
+    if (isUniqueViolation(error)) throw new ConflictError('Another revision was started at the same time: load the style again.')
+    throw error
+  })
+  return result
+}
+
+/** The copy itself, inside the caller's command (its right is the caller's business: ../save-and-use): the new DRAFT's id. */
+export async function copyRevisionInCommand(tools: CommandTools, styleId: string, sourceId: string, body: CopyRevisionBody, changeOrder?: DraftFor): Promise<string> {
+  {
     const { tx, now } = tools
     const locked = await lockStyleRow(tx, styleId)
     const source = await findRevision(tx, styleId, sourceId)
@@ -201,12 +213,8 @@ export async function copyRevision(caller: CommandCaller, styleId: string, sourc
     tools.audit({ recordType: 'Style', recordId: styleId, companyId: locked.companyId, after: { revision: { id, revision, status: 'DRAFT', copiedFrom: source.revision } } })
     if (changeOrder) await linkDraftInCommand(tools, changeOrder, { styleId, revisionId: id, revision })
     tools.emit({ type: 'style.revision_created', subject: styleId, companyId: locked.companyId, payload: { styleId, code: locked.code, revisionId: id, revision } })
-    return bomViewInTx(tx, styleId, id)
-  }).catch((error: unknown) => {
-    if (isUniqueViolation(error)) throw new ConflictError('Another revision was started at the same time: load the style again.')
-    throw error
-  })
-  return result
+    return id
+  }
 }
 
 /** What changed from one revision's BOM to another's (both of this style). */
