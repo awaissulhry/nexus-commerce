@@ -17,6 +17,7 @@ import { assertScheduledEdit, removeDeliveriesOf, sameQuantity } from './po-dept
 import { assertKindEdit, certificateDefaultFor } from './line-kinds/hooks'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import type { OrderDetail } from './views'
+import { reopenAsked } from './ask-to-buy/convert'
 
 /**
  * The lines of a draft purchase order (B-W1-30; SCM-050, SCM-075; A2 SCR-059 "Lines"): what we buy, in which colour, how
@@ -296,6 +297,8 @@ export async function removeLines(tools: CommandTools, order: OrderRow, lineIds:
     await tx.purchaseOrderLine.update({ where: { id: line.id }, data: { cancelledAt: tools.now, cancelledById: options.cancelOlder!.actorId, cancelReason: OLDER_PLAN_CANCEL_REASON, version: { increment: 1 } }, select: { id: true } })
   }
   const reopened = await reopenPlanLines(tools, order.id, removed.map((line) => line.id))
+  // What somebody in the office asked for is to buy again (before the delete: its request names the line).
+  if (removed.length > 0) await reopenAsked(tools, order, removed.map((line) => line.id))
   await removeDeliveriesOf(tx, removed.map((line) => line.id))
   if (removed.length > 0) await tx.purchaseOrderLine.deleteMany({ where: { id: { in: removed.map((line) => line.id) }, purchaseOrderId: order.id } })
   return { removed, cancelled, reopened }

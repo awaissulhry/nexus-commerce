@@ -56,6 +56,7 @@ import { passChecks } from '../../platform/overrides/overrides'
 import type { OfficeContext } from '../../core/context'
 // B-W2b-305: a waiting order's request is withdrawn when the order is cancelled.
 import { withdrawPending } from '../../platform/approvals/engine'
+import { reopenAsked } from './ask-to-buy/convert'
 import { waitingRowsOf } from '../../platform/threads/waiting-list' // B-TH-047
 // N33: the filter bar above the list.
 import type { Actor } from '@nexus/factory-domain/core/permissions'
@@ -151,7 +152,7 @@ export interface DraftHeader {
   readonly internalNote?: string | null | undefined
 }
 
-async function contactProblems(tools: CommandTools, partyId: string, contactId: string | null | undefined): Promise<Issue[]> {
+export async function contactProblems(tools: CommandTools, partyId: string, contactId: string | null | undefined): Promise<Issue[]> {
   if (!contactId) return []
   const contact = await tools.tx.partyContact.findUnique({ where: { id: contactId }, select: { partyId: true, status: true } })
   return !contact || contact.partyId !== partyId || contact.status !== 'ACTIVE' ? [{ path: 'body/contactId', message: 'Not an active contact of this supplier.' }] : []
@@ -624,6 +625,8 @@ export async function cancelOrder(caller: CommandCaller, orderId: string, body: 
     assertPeggingReached(actorOf(context), PURCHASING_MANAGE, current, reach) // gh-c WS-PU-3: an act on what the plan pegs needs every party
     const revoked = told ? await revokeConfirmLinks(tools, current, context.actorId) : []
     const reopened = await reopenPlanLines(tools, current.id)
+    // What a person asked for goes back to the list instead of vanishing with the draft.
+    if (from === 'DRAFT') await reopenAsked(tools, current)
     // B-W2b-305: the request a waiting order asked is taken back with it (by the person cancelling; its hook makes it a draft first).
     if (from === 'PENDING_APPROVAL') await withdrawPending(tools, { kind: 'PURCHASE_ORDER', recordId: current.id, byId: context.actorId, words: reason })
     await tx.purchaseOrder.update({ where: { id: current.id }, data: { status: 'CANCELLED', cancelledAt: now, cancelReason: reason }, select: { id: true } })

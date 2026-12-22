@@ -126,6 +126,8 @@ import { decideActionMessages, listActionMessages } from './actions/messages'
 import { pegRequirement } from './actions/peg'
 import { runLogContract } from './run-log/contract'
 import { runLog } from './run-log/log'
+import { getAlways, setAlways } from './always/always'
+import { getAlwaysContract, setAlwaysContract } from './always/contract'
 
 /**
  * What to buy and make (B-W1-29; PLN-062 to PLN-066; A2 SCR-055, design 02): run the plan for a site, read the latest
@@ -184,6 +186,9 @@ export default defineRoutes('planning', manifest, async (app) => {
   app.get('/planning/item-parameters/:itemPlanningId', { schema: getItemParametersContract }, async (request) => getItemParameters(request, request.params.itemPlanningId))
   app.patch('/planning/item-parameters/:itemPlanningId', { schema: editItemParametersContract }, async (request) => editItemParameters(request, request.params.itemPlanningId, request.body, idempotencyKeyFrom(request)))
   app.post('/planning/item-parameters/:itemPlanningId/delete', { schema: deleteItemParametersContract }, async (request) => deleteItemParameters(request, request.params.itemPlanningId, request.body, idempotencyKeyFrom(request)))
+  // "You want 20 always": one number on a material, over the same rows (./always).
+  app.get('/planning/always', { schema: getAlwaysContract }, async (request) => getAlways(request, request.query))
+  app.put('/planning/always', { schema: setAlwaysContract }, async (request) => setAlways(request, request.body, idempotencyKeyFrom(request)))
   app.get('/planning/reorder-rules', { schema: reorderRulesContract }, async (request) => reorderRules(request, request.query.siteId))
   app.get('/planning/lanes', { schema: lanesContract }, async (request) => listLanes(request, request.query.siteId))
   app.patch('/planning/lanes', { schema: bulkLanesContract }, async (request) => bulkLanes(request, request.body, idempotencyKeyFrom(request)))

@@ -323,4 +323,13 @@ export const manifest = defineManifest({
   // can() in the handler; the figures count only the orders the caller reaches with purchasing.view (scopeWhere), amounts the cost grain.
   'GET /purchasing/reports/spend': { audiences: ['office'], permission: 'purchasing.reports.view', scope: 'record' },
   'GET /purchasing/reports/spend/lines': { audiences: ['office'], permission: 'purchasing.reports.view', scope: 'record' },
+  // Buying in one press (./order-now): the window and the order need purchasing.manage over the company, site and supplier; letting it go
+  // also purchasing.send (checked in the handler: "Save for later" sends nothing). The Undo is the draft's own keeper's (manage).
+  'POST /purchasing/order-now/window': { audiences: ['office'], permission: 'purchasing.manage', scope: 'record' },
+  'GET /purchasing/order-now/things': { audiences: ['office'], permission: 'purchasing.manage', scope: 'record' },
+  'POST /purchasing/order-now': { audiences: ['office'], permission: 'purchasing.manage', scope: 'record' },
+  'POST /purchasing/orders/:purchaseOrderId/go': { audiences: ['office'], permission: 'purchasing.send', scope: 'record' },
+  'POST /purchasing/orders/:purchaseOrderId/back': { audiences: ['office'], permission: 'purchasing.manage', scope: 'record' },
+  'GET /purchasing/ordered': { audiences: ['office'], permission: 'purchasing.view', scope: 'record' },
+  'GET /purchasing/buying/counts': { audiences: ['office'], permission: 'purchasing.view', scope: 'record' },
 })

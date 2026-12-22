@@ -7,8 +7,8 @@ import { requestIdOf, type RequestKind, type RequestWarningCode } from '@nexus/f
 // owr-ov-f2 (BLOCKS F1, F9; the override kit): the holds a person passes with a reason.
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { draftChecksOf, passableHold } from '@nexus/factory-domain/purchasing/requests/draft-overrides'
-import { command, StaleVersionError, type CommandCaller } from '../../../core/command'
-import { actorOf } from '../../../core/context'
+import { command, StaleVersionError, type CommandCaller, type CommandTools } from '../../../core/command'
+import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { draftLineOf, draftLines, holdFactsOf, openDraftOf, passDraftHolds, type DraftInto } from '../from-plan'
 import { assertMay, officeContextOf, seesCost, type Reader } from '../store'
@@ -46,7 +46,7 @@ export interface ConvertInput {
 }
 
 /** The requests the body names, built, in its order; 404 for one the caller does not reach (its site). */
-async function resolve(db: Reader, actor: Actor, body: ConvertInput, today: BusinessDate): Promise<Built[]> {
+export async function resolveRequests(db: Reader, actor: Actor, body: Pick<ConvertInput, 'requests'>, today: BusinessDate): Promise<Built[]> {
   const ids = body.requests.map((request) => requestIdOf(request.kind, request.id))
   if (new Set(ids).size !== ids.length) throw new ValidationError('A request is listed twice.', [{ path: 'body/requests', message: 'Each request once.' }])
   const planIds = body.requests.filter((request) => request.kind === 'PLAN').map((request) => request.id)
@@ -78,7 +78,7 @@ export async function previewConversion(caller: CommandCaller, body: ConvertInpu
   const actor = actorOf(context)
   const withCost = seesCost(context)
   return caller.withClient(async (client) => {
-    const built = await resolve(client, actor, body, businessDate(serverClock.now()))
+    const built = await resolveRequests(client, actor, body, businessDate(serverClock.now()))
     // owr-ov-f2 (BLOCKS F1, F9): a hold this person may pass with a reason is a warning on its card's line, not held.
     const passable = (entry: Built): boolean => entry.hold !== null && passableHold(holdFactsOf(context, entry))
     const held = built.filter((entry) => entry.hold !== null && !passable(entry)).map((entry) => ({ requestId: entry.id, code: entry.hold!.code, message: entry.hold!.message }))
@@ -125,30 +125,42 @@ export async function previewConversion(caller: CommandCaller, body: ConvertInpu
   })
 }
 
+/** Inside a command, before the requests are read: nobody else buys the same things meanwhile. */
+export async function lockRequests(tools: CommandTools, tenantId: string, requests: readonly { readonly kind: RequestKind; readonly id: string }[]): Promise<void> {
+  const { tx } = tools
+  // A reorder row is a position, not a row: one lock per site, item and colour, taken in a fixed order, before it is read.
+  const ruleIds = requests.filter((request) => request.kind === 'REORDER').map((request) => request.id)
+  const rules = ruleIds.length === 0 ? [] : await tx.itemPlanning.findMany({ where: { id: { in: ruleIds } }, select: { siteId: true, itemId: true, itemColourId: true } })
+  for (const lock of [...new Set(rules.map((rule) => `${rule.siteId}|${rule.itemId}|${rule.itemColourId ?? '-'}`))].sort()) {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(concat_ws('|', 'factory.reorder-buy', ${tenantId}::uuid, ${lock}::text), 0))`
+  }
+  // B-W2b-332: a request asked in the office is a row: held for this command before it is read (in a fixed order).
+  for (const id of requests.filter((request) => request.kind === 'ASKED').map((request) => request.id).sort()) {
+    await tx.$queryRaw`SELECT 1 FROM "PurchaseRequest" WHERE id = ${id}::uuid FOR UPDATE`
+  }
+}
+
+/** The requests at the versions read, each one's supplier bought from with purchasing.manage. */
+export function assertMayBuy(context: OfficeContext, requests: readonly { readonly version: number }[], built: readonly Built[]): void {
+  const actor = actorOf(context)
+  built.forEach((entry, index) => {
+    const asked = requests[index]!
+    if (entry.version !== asked.version) throw new StaleVersionError(entry.kind === 'PLAN' ? 'MaterialRequirement' : entry.kind === 'REORDER' ? 'ItemPlanning' : 'PurchaseRequest', entry.refId, entry.version, asked.version)
+    if (entry.supplier) assertMay(context, PURCHASING_MANAGE, { companyId: entry.companyId, siteId: entry.siteId, partyId: entry.supplier.id }, 'Request')
+    // gh-c WS-PU-10 (lead 43's rule): buying from the plan acts on the plan, which mixes customers: every party, as planning's firm.
+    if (entry.kind === 'PLAN') assertEveryPartyAt(actor, PURCHASING_MANAGE, entry)
+  })
+}
+
 /** purchasing.manage: the requests drafted into purchase orders, in ONE command (see the module comment). */
 export async function convertRequests(caller: CommandCaller, body: ConvertInput, idempotencyKey?: string) {
   const context = officeContextOf(caller)
   const actor = actorOf(context)
   const { result } = await command(caller, { name: 'purchasing.convertRequests', idempotencyKey, input: body }, async (tools) => {
     const { tx } = tools
-    // A reorder row is a position, not a row: one lock per site, item and colour, taken in a fixed order, before it is read.
-    const ruleIds = body.requests.filter((request) => request.kind === 'REORDER').map((request) => request.id)
-    const rules = ruleIds.length === 0 ? [] : await tx.itemPlanning.findMany({ where: { id: { in: ruleIds } }, select: { siteId: true, itemId: true, itemColourId: true } })
-    for (const lock of [...new Set(rules.map((rule) => `${rule.siteId}|${rule.itemId}|${rule.itemColourId ?? '-'}`))].sort()) {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(concat_ws('|', 'factory.reorder-buy', ${context.tenantId}::uuid, ${lock}::text), 0))`
-    }
-    // B-W2b-332: a request asked in the office is a row: held for this command before it is read (in a fixed order).
-    for (const id of body.requests.filter((request) => request.kind === 'ASKED').map((request) => request.id).sort()) {
-      await tx.$queryRaw`SELECT 1 FROM "PurchaseRequest" WHERE id = ${id}::uuid FOR UPDATE`
-    }
-    const built = await resolve(tx, actor, body, businessDate(tools.now))
-    built.forEach((entry, index) => {
-      const asked = body.requests[index]!
-      if (entry.version !== asked.version) throw new StaleVersionError(entry.kind === 'PLAN' ? 'MaterialRequirement' : entry.kind === 'REORDER' ? 'ItemPlanning' : 'PurchaseRequest', entry.refId, entry.version, asked.version)
-      if (entry.supplier) assertMay(context, PURCHASING_MANAGE, { companyId: entry.companyId, siteId: entry.siteId, partyId: entry.supplier.id }, 'Request')
-      // gh-c WS-PU-10 (lead 43's rule): buying from the plan acts on the plan, which mixes customers: every party, as planning's firm.
-      if (entry.kind === 'PLAN') assertEveryPartyAt(actor, PURCHASING_MANAGE, entry)
-    })
+    await lockRequests(tools, context.tenantId, body.requests)
+    const built = await resolveRequests(tx, actor, body, businessDate(tools.now))
+    assertMayBuy(context, body.requests, built)
     // owr-ov-f2 (BLOCKS F1, F9): the holds passed with a reason (the hard ones refused as today first).
     const passed = await passDraftHolds(tools, context, built.map((entry, index) => ({ built: entry, path: `body/requests/${index}` })), body.override, [])
     const lines = built.map((entry, index) => draftLineOf(entry, `body/requests/${index}`, { requestId: entry.id, kind: entry.kind, refId: entry.refId, quantityFrom: entry.quantityFrom, sourceId: entry.source?.id ?? null }, passed.passing))

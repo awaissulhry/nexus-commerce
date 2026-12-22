@@ -14,6 +14,7 @@ import { invoiceFilesHandler } from './modules/invoicing/invoice-files'
 import { tellBuyerHandler } from './modules/purchasing/confirm/handler'
 // B-W2b-305: purchase_order.approved → the order sent with its yes, as the person who asked.
 import { approvedSendHandler } from './modules/purchasing/po-approvals/approved-send'
+import { orderGoesHandler } from './modules/purchasing/order-now/going'
 import { afterAcceptanceHandler } from './modules/sales/quotes/after-acceptance'
 import { orderHandlers } from './modules/sales/orders/handlers'
 import { structureHandlers } from './modules/production/structures/handlers'
@@ -164,6 +165,7 @@ import { lotLifecycleHandler } from './modules/inventory/lots-depth/lifecycle'
 import { creditHandlers } from './modules/sales/credit/handlers'
 // B-W2b-317 (PLN-200): a supplier's date that moves is checked against what it feeds at once (Supply too late).
 import { supplyLateHandler } from './modules/planning/exceptions/supply-late'
+import { afterConfirmHandler } from './modules/planning/after-confirm'
 // B-W2b-264: the claims' evidence check (daily 00:25 Europe/Rome; claim.evidence_expired once per claim and cause).
 import { claimEvidenceExpiryCron } from './modules/compliance/claims/expiry'
 // B-W2b-292: the warehouse task sources (a receipt, a released lot or hold, a hold that asks quarantine, a pick list; due counts).
@@ -314,11 +316,11 @@ const W2B_313_HANDLERS: readonly EventHandler[] = [lotLifecycleHandler()]
 // B-W2b-292: a receipt posted or reversed, a lot or hold released, a hold asking quarantine, a pick list made or picked → the warehouse tasks they ask.
 const W2B_292_HANDLERS: readonly EventHandler[] = warehouseTaskHandlers()
 // B-W2b-305: purchase_order.approved → the purchase order sent with its yes (held in words when it cannot go).
-const W2B_305_HANDLERS: readonly EventHandler[] = [approvedSendHandler()]
+const W2B_305_HANDLERS: readonly EventHandler[] = [approvedSendHandler(), /* an order pressed with "Send the order" goes when its Undo is over */ orderGoesHandler()]
 // B-W2b-304
 const W2B_304_HANDLERS: readonly EventHandler[] = creditHandlers()
 // B-W2b-317
-const W2B_317_HANDLERS: readonly EventHandler[] = [supplyLateHandler()]
+const W2B_317_HANDLERS: readonly EventHandler[] = [supplyLateHandler(), /* an order confirmed: what to buy is counted again */ afterConfirmHandler()]
 // B-W2b-294: an order that waited for a yes takes its quote's delivery schedule once it is CONFIRMED.
 const W2B_294_HANDLERS: readonly EventHandler[] = [orderScheduleHandler()]
 // B-W2b-340

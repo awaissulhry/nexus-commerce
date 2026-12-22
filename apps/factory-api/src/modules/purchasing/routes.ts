@@ -227,6 +227,11 @@ import * as askContracts from './ask-to-buy/contract'
 import { getLineKindsContract, putLineKindContract } from './line-kinds/contract'
 import { putLineKind } from './line-kinds/kind'
 import { getLineKinds } from './line-kinds/read'
+// Buying in one press (./order-now).
+import * as orderNowContracts from './order-now/contract'
+import { goNow, orderBack, orderNow } from './order-now/order'
+import { buyingCounts, orderedList } from './order-now/ordered'
+import { orderThings, orderWindow } from './order-now/window'
 // B-W2b-347: sample and development orders (./sample-orders).
 import { sampleChoices } from './sample-orders/choices'
 import * as sampleContracts from './sample-orders/contract'
@@ -790,4 +795,14 @@ export default defineRoutes('purchasing', manifest, async (app) => {
   // they block are the expediting worklist (GET /purchasing/expediting, B-W2b-305); the supply alerts are exception rules.
   app.get('/purchasing/reports/spend', { schema: spendContract }, async (request) => spendAnswer(request, request.query))
   app.get('/purchasing/reports/spend/lines', { schema: spendLinesContract }, async (request) => spendLinesAnswer(request, request.query))
+
+  // Buying in one press (./order-now): the "Order from …" window's facts, its things to add, the press that makes the order and lets it
+  // go, a waiting draft that goes, the Undo of both, the tab "Ordered" and the numbers on the tabs.
+  app.post('/purchasing/order-now/window', { schema: orderNowContracts.orderWindowContract }, async (request) => orderWindow(request, request.body))
+  app.get('/purchasing/order-now/things', { schema: orderNowContracts.thingsContract }, async (request) => orderThings(request, request.query))
+  app.post('/purchasing/order-now', { schema: orderNowContracts.orderNowContract }, async (request, reply) => reply.code(201).send(await orderNow(request, request.body, idempotencyKeyFrom(request))))
+  app.post('/purchasing/orders/:purchaseOrderId/go', { schema: orderNowContracts.goNowContract }, async (request) => goNow(request, request.params.purchaseOrderId, request.body, idempotencyKeyFrom(request)))
+  app.post('/purchasing/orders/:purchaseOrderId/back', { schema: orderNowContracts.orderBackContract }, async (request) => orderBack(request, request.params.purchaseOrderId, request.body, idempotencyKeyFrom(request)))
+  app.get('/purchasing/ordered', { schema: orderNowContracts.orderedContract }, async (request) => orderedList(request, request.query))
+  app.get('/purchasing/buying/counts', { schema: orderNowContracts.buyingCountsContract }, async (request) => buyingCounts(request, request.query))
 })

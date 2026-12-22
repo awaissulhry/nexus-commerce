@@ -10,7 +10,14 @@ import type { Built } from '../requests/build'
  * compared here once more, so a request taken back meanwhile refuses the whole batch. The database writes the conversion
  * once, of a line of the request's own material on its site.
  */
-export async function markConverted(tools: CommandTools, context: OfficeContext, asked: readonly Built[], made: readonly { readonly key: string; readonly purchaseOrderId: string; readonly purchaseOrderLineId: string }[]): Promise<void> {
+export async function markConverted(
+  tools: CommandTools,
+  context: OfficeContext,
+  asked: readonly Built[],
+  made: readonly { readonly key: string; readonly purchaseOrderId: string; readonly purchaseOrderLineId: string }[],
+  /** `quiet`: the person who asked hears it later, when the order really went (tellAskers): an order with an Undo tells nobody before. */
+  options: { readonly quiet?: boolean | undefined } = {},
+): Promise<void> {
   for (const entry of asked) {
     const line = made.find((item) => item.key === entry.id)
     if (!line || !entry.asked) continue
@@ -20,6 +27,7 @@ export async function markConverted(tools: CommandTools, context: OfficeContext,
     })
     if (count !== 1) throw new StaleVersionError('PurchaseRequest', entry.refId, entry.version + 1, entry.version)
     tools.audit({ action: 'purchasing.askToBuy.converted', recordType: 'PurchaseRequest', recordId: entry.refId, companyId: entry.companyId, siteId: entry.siteId, before: { status: 'OPEN' }, after: { status: 'CONVERTED', purchaseOrderId: line.purchaseOrderId, purchaseOrderLineId: line.purchaseOrderLineId } })
+    if (options.quiet) continue
     tools.emit({
       type: 'purchase_requests.status_changed',
       subject: entry.refId,
@@ -28,4 +36,47 @@ export async function markConverted(tools: CommandTools, context: OfficeContext,
       payload: { purchaseRequestId: entry.refId, siteId: entry.siteId, from: 'OPEN', to: 'CONVERTED', purchaseOrderId: line.purchaseOrderId, requestedById: entry.asked.request.requestedById },
     })
   }
+}
+
+/** The people who asked for what is on this order hear that it is ordered (the worker, once an order with an Undo went). */
+export async function tellAskers(tools: CommandTools, order: { readonly id: string; readonly companyId: string; readonly siteId: string }): Promise<number> {
+  const rows = await tools.tx.purchaseRequest.findMany({ where: { status: 'CONVERTED', purchaseOrderLine: { is: { purchaseOrderId: order.id } } }, select: { id: true, requestedById: true }, orderBy: { id: 'asc' } })
+  for (const row of rows) {
+    tools.emit({
+      type: 'purchase_requests.status_changed',
+      subject: row.id,
+      companyId: order.companyId,
+      siteId: order.siteId,
+      payload: { purchaseRequestId: row.id, siteId: order.siteId, from: 'OPEN', to: 'CONVERTED', purchaseOrderId: order.id, requestedById: row.requestedById },
+    })
+  }
+  return rows.length
+}
+
+/**
+ * The way back of `markConverted`: what somebody asked for is to buy again, because the line that bought it leaves a draft (removed from it,
+ * or the draft taken back). Called before the line is deleted. The database lets a request open again only while its line is on a draft.
+ */
+export async function reopenAsked(tools: CommandTools, order: { readonly id: string; readonly companyId: string; readonly siteId: string }, lineIds?: readonly string[]): Promise<string[]> {
+  const rows = await tools.tx.purchaseRequest.findMany({
+    where: { status: 'CONVERTED', purchaseOrderLine: { is: { purchaseOrderId: order.id } }, ...(lineIds ? { purchaseOrderLineId: { in: [...lineIds] } } : {}) },
+    select: { id: true, version: true, requestedById: true, purchaseOrderLineId: true },
+    orderBy: { id: 'asc' },
+  })
+  for (const row of rows) {
+    const { count } = await tools.tx.purchaseRequest.updateMany({
+      where: { id: row.id, version: row.version, status: 'CONVERTED' },
+      data: { status: 'OPEN', convertedAt: null, convertedById: null, purchaseOrderLineId: null, version: { increment: 1 }, updatedAt: tools.now },
+    })
+    if (count !== 1) throw new StaleVersionError('PurchaseRequest', row.id, row.version + 1, row.version)
+    tools.audit({ action: 'purchasing.askToBuy.reopened', recordType: 'PurchaseRequest', recordId: row.id, companyId: order.companyId, siteId: order.siteId, before: { status: 'CONVERTED', purchaseOrderId: order.id, purchaseOrderLineId: row.purchaseOrderLineId }, after: { status: 'OPEN' } })
+    tools.emit({
+      type: 'purchase_requests.status_changed',
+      subject: row.id,
+      companyId: order.companyId,
+      siteId: order.siteId,
+      payload: { purchaseRequestId: row.id, siteId: order.siteId, from: 'CONVERTED', to: 'OPEN', purchaseOrderId: null, requestedById: row.requestedById },
+    })
+  }
+  return rows.map((row) => row.id)
 }
