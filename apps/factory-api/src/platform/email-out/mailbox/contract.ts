@@ -84,7 +84,8 @@ export const mailboxLimitContract = defineContract({
   response: { 200: output({ state: mailboxView }) },
 })
 
-export const WAITED_PAPERS = ['CONFIRMATION', 'QUOTE', 'PURCHASE_ORDER'] as const
+/** INVOICE has its place on the page; it is listed as soon as a source of it stands in waited.ts PAPER_SOURCES. */
+export const WAITED_PAPERS = ['CONFIRMATION', 'QUOTE', 'PURCHASE_ORDER', 'INVOICE'] as const
 
 export const waitedView = output({
   /** Open invitations nobody got by mail. Sending one makes a new link: one given by hand stops. */

@@ -371,6 +371,7 @@
     "paperKind": {
       "CONFIRMATION": "Order confirmations",
       "QUOTE": "Quotes",
+      "INVOICE": "Invoices",
       "PURCHASE_ORDER": "Orders to suppliers"
     },
     "papersLine": "Tick only what you did not give by hand.",

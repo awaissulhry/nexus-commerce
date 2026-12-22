@@ -65,7 +65,7 @@ export const setDailyLimit = (api: ApiClient, body: { readonly version: number; 
 const waitedSchema = z.object({
   people: z.array(z.object({ invitationId: z.string(), userId: z.string(), kind: z.enum(['OFFICE', 'PORTAL']), name: z.string(), email: z.string(), party: z.object({ id: z.string(), name: z.string() }).nullable(), since: z.string(), until: z.string(), blocked: z.boolean() })),
   ended: z.number(),
-  papers: z.array(z.object({ kind: z.enum(['CONFIRMATION', 'QUOTE', 'PURCHASE_ORDER']), id: z.string(), version: z.number(), number: z.string(), party: z.string(), to: z.string().nullable(), since: z.string(), newLink: z.boolean(), blocked: z.boolean() })),
+  papers: z.array(z.object({ kind: z.enum(['CONFIRMATION', 'QUOTE', 'PURCHASE_ORDER', 'INVOICE']), id: z.string(), version: z.number(), number: z.string(), party: z.string(), to: z.string().nullable(), since: z.string(), newLink: z.boolean(), blocked: z.boolean() })),
 })
 export type Waited = z.infer<typeof waitedSchema>
 export type WaitedPerson = Waited['people'][number]
@@ -79,18 +79,24 @@ export const sendPerson = (api: ApiClient, person: WaitedPerson): Promise<boolea
   api
     .post(person.kind === 'OFFICE' ? `/auth/invitations/${encodeURIComponent(person.invitationId)}/again` : `/partners/${encodeURIComponent(person.party!.id)}/people/${encodeURIComponent(person.userId)}/invitation`, { body: {}, schema: delivered })
     .then((answer) => answer.delivery === 'sent')
-const PAPER_DOOR: Readonly<Record<WaitedPaper['kind'], (id: string) => string>> = {
-  CONFIRMATION: (id) => `/sales/orders/${id}/confirmation/send`,
-  QUOTE: (id) => `/sales/quotes/${id}/send-link`,
-  PURCHASE_ORDER: (id) => `/purchasing/orders/${id}/send-link`,
+interface PaperDoor {
+  readonly path: (id: string) => string
+  readonly body: (paper: WaitedPaper) => Readonly<Record<string, unknown>>
+  /** Did the mail go (or stand in the queue)? */
+  readonly went: (answer: unknown) => boolean
 }
-/** A paper, by its own area's command: the confirmation as it is, a quote or a purchase order with a new link. */
+const queued = () => true
+const linkWent = (answer: unknown): boolean => z.object({ delivery: z.string().nullable() }).parse(answer).delivery === 'sent'
+/** Each paper's own command: a confirmation and an invoice as they are, a quote and a purchase order with a new link. */
+export const PAPER_DOORS: Readonly<Record<WaitedPaper['kind'], PaperDoor>> = {
+  CONFIRMATION: { path: (id) => `/sales/orders/${id}/confirmation/send`, body: () => ({}), went: queued },
+  QUOTE: { path: (id) => `/sales/quotes/${id}/send-link`, body: (paper) => ({ version: paper.version }), went: linkWent },
+  PURCHASE_ORDER: { path: (id) => `/purchasing/orders/${id}/send-link`, body: (paper) => ({ version: paper.version }), went: linkWent },
+  INVOICE: { path: (id) => `/invoicing/invoices/${id}/mail`, body: () => ({}), went: queued },
+}
 export const sendPaper = (api: ApiClient, paper: WaitedPaper): Promise<boolean> => {
-  const path = PAPER_DOOR[paper.kind](encodeURIComponent(paper.id))
-  const idempotencyKey = newIdempotencyKey()
-  return paper.kind === 'CONFIRMATION'
-    ? api.post(path, { body: {}, schema: z.object({ outboundId: z.string() }), idempotencyKey }).then(() => true)
-    : api.post(path, { body: { version: paper.version }, schema: z.object({ delivery: z.string().nullable() }), idempotencyKey }).then((answer) => answer.delivery === 'sent')
+  const door = PAPER_DOORS[paper.kind]
+  return api.post(door.path(encodeURIComponent(paper.id)), { body: door.body(paper), schema: z.unknown(), idempotencyKey: newIdempotencyKey() }).then(door.went)
 }
 
 // ---- the mails that did not go ------------------------------------------------------------------------------------------------------

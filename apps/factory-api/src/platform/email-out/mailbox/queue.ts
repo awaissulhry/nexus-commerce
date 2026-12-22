@@ -136,6 +136,32 @@ export async function endWaiting(tools: Pick<CommandTools, 'tx' | 'now' | 'emit'
   return rows.length
 }
 
+/** What stands on a mail whose sending never ended: its process died while the mail service may have had the mail. */
+export const LAPSED_WORDS = 'the sending of this mail never ended: it may have gone'
+/** After a claim ended: this much longer, so a try that is just finishing is not called lost. */
+const LAPSED_GRACE_MS = 60_000
+const lapsedWhere = (now: Date) => ({ status: 'SENDING', claimedUntil: { lt: new Date(now.getTime() - LAPSED_GRACE_MS) } }) as const satisfies Prisma.EmailOutboundWhereInput
+
+/**
+ * Mails somebody began to send and never finished (the process died, or was stopped in the middle): nobody knows if they went, so they
+ * are written down as "not sure" and a person decides. Whatever sends them (the mailbox or SES). Inside a command.
+ */
+async function endLapsed(tools: Pick<CommandTools, 'tx' | 'now' | 'emit' | 'audit'>): Promise<number> {
+  const { tx, now } = tools
+  const rows = await tx.emailOutbound.findMany({ where: lapsedWhere(now), select: { id: true, companyId: true, threadId: true, recordType: true, recordId: true, messageId: true }, orderBy: [{ queuedAt: 'asc' }, { id: 'asc' }], take: 200 })
+  // The worker makes a mail from its thread's message; one that was made in memory (it carried a link) never had this event.
+  const byWorker = new Set((await tx.outboxEvent.findMany({ where: { type: queued.type, subject: { in: rows.map((row) => row.id) } }, select: { subject: true } })).map((event) => event.subject))
+  let ended = 0
+  for (const row of rows) {
+    const { count } = await tx.emailOutbound.updateMany({ where: { id: row.id, ...lapsedWhere(now) }, data: { status: 'FAILED', failedAt: now, claimedUntil: null, failureCode: 'NOT_SURE' satisfies EmailFailureCode, lastError: LAPSED_WORDS, textKept: row.messageId !== null && byWorker.has(row.id) } })
+    if (count === 0) continue
+    ended++
+    tools.audit({ action: 'email.failed', recordType: 'EmailOutbound', recordId: row.id, companyId: row.companyId, before: { status: 'SENDING' }, after: { status: 'FAILED', failureCode: 'NOT_SURE' } })
+    tools.emit(eventFor(statusChanged, { subject: row.id, companyId: row.companyId, payload: { outboundId: row.id, threadId: row.threadId, recordType: row.recordType, recordId: row.recordId, status: 'FAILED' satisfies OutboundStatus } }))
+  }
+  return ended
+}
+
 export interface QueueView {
   /** The people mails went to in the last 24 hours. */
   readonly used: number
@@ -168,14 +194,22 @@ export interface MailboxCronOptions {
   readonly clock?: Clock
 }
 
-/** One pass over every tenant: what waited too long ends, what may go goes, and a new company gets its sender. An idle pass writes nothing. */
-export async function runMailboxQueue(options: MailboxCronOptions): Promise<{ readonly gone: number; readonly ended: number; readonly made: number; readonly failed: number }> {
+/** One pass over every tenant: a sending that never ended is said to be not sure, what waited too long ends, what may go goes, and a new company gets its sender. An idle pass writes nothing. */
+export async function runMailboxQueue(options: MailboxCronOptions): Promise<{ readonly gone: number; readonly ended: number; readonly made: number; readonly lapsed: number; readonly failed: number }> {
   const settings = { ...COMMAND_SETTINGS, ...(options.clock ? { clock: options.clock } : {}) }
   const requestId = `email-mailbox-queue-${newId()}`
-  const total = { gone: 0, ended: 0, made: 0, failed: 0 }
+  const total = { gone: 0, ended: 0, made: 0, lapsed: 0, failed: 0 }
   for (const tenantId of await activeTenants(options.database)) {
     try {
       const now = settings.clock.now()
+      if (await asSystem(options.database, tenantId, requestId, async (client) => (await client.emailOutbound.count({ where: lapsedWhere(now) })) > 0)) {
+        const { result } = await runCommand(callerFor(options.database, systemContext(tenantId, requestId)), { name: 'email.endLapsed', input: null }, async (tools) => {
+          const lapsed = await endLapsed(tools)
+          tools.audit({ action: 'email.endLapsed', recordType: 'Tenant', recordId: tenantId, after: { lapsed } })
+          return { lapsed }
+        }, settings)
+        total.lapsed += result.lapsed
+      }
       const old = { waitingSince: { lt: new Date(now.getTime() - MAX_WAIT_MS) } }
       const due = await asSystem(options.database, tenantId, requestId, async (client) => {
         const mailbox = await mailboxOf(client)
@@ -201,7 +235,7 @@ export async function runMailboxQueue(options: MailboxCronOptions): Promise<{ re
       options.log.error({ err: error, tenantId }, "a mailbox's waiting mails could not be looked at")
     }
   }
-  if (total.gone + total.ended + total.made + total.failed > 0) options.log.info(total, "the mailboxes' waiting mails")
+  if (total.gone + total.ended + total.made + total.lapsed + total.failed > 0) options.log.info(total, "the mailboxes' waiting mails")
   return total
 }
 

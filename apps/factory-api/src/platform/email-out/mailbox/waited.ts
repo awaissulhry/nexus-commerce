@@ -23,7 +23,7 @@ import type { WaitedView } from './contract'
  *   papers    order confirmations made and never sent, of orders still open (orders.manage, and who sees prices); quotes marked sent
  *             with no mail, whose offer still stands (quotes.send, and who sees prices); purchase orders marked sent with no mail, whose
  *             supplier has not answered (purchasing.send). They may have been given by hand, so the page never ticks them by itself; a
- *             quote or a purchase order goes with a NEW link. An invoice has no mail of its own to send: it is not here.
+ *             quote or a purchase order goes with a NEW link. An invoice is not listed yet: it has no command of its own that mails it.
  *   blocked   no mail goes to that address: it stands in the list with its reason, and is not sent.
  */
 
@@ -98,8 +98,16 @@ async function contactsOf(client: Client, ids: readonly (string | null)[]): Prom
   return new Map(contacts.map((contact) => [contact.id, contact.email]))
 }
 
+/**
+ * One source for each kind of paper, in the page's order; each asks its own right and reads only what its own command would send. A new
+ * kind is one line here (and in WAITED_PAPERS); the page has its door and its words by kind.
+ */
+const PAPER_SOURCES: readonly ((client: Client, actor: Actor, now: Date) => Promise<Paper[]>)[] = [quotesOf, confirmationsOf, purchaseOrdersOf]
+
 async function papersOf(client: Client, actor: Actor, now: Date): Promise<Paper[]> {
-  return [...(await quotesOf(client, actor, now)), ...(await confirmationsOf(client, actor, now)), ...(await purchaseOrdersOf(client, actor, now))]
+  const papers: Paper[] = []
+  for (const source of PAPER_SOURCES) papers.push(...(await source(client, actor, now)))
+  return papers
 }
 
 /** Quotes sent while no mail could go (their link was given by hand), still waiting for their customer: quotes.send, and who sees prices. */
