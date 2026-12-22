@@ -120,6 +120,8 @@
     "someBody": "Per {good}, non per {none}",
     "paused": "Le e-mail sono in pausa",
     "pausedBody": "Non parte nulla finché qualcuno non le riattiva",
+    "stopped": "Ora le e-mail non funzionano",
+    "stoppedBody": "Nessuna e-mail parte finché la casella non risponde o non è ricollegata",
     "practice": "Prova: non parte nulla",
     "none": "Le e-mail non sono collegate",
     "noneBody": "Link e documenti non partono. Li invii tu a mano"

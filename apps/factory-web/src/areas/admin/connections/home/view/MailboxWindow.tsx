@@ -87,7 +87,7 @@ export function MailboxWindow({ model, actions }: { readonly model: MailboxWindo
 
   if (done?.test) {
     return (
-      <WindowShell open onClose={() => actions?.onClose?.()} title={t('done.title')} subtitle={done.state.mailbox?.address} icon={CheckCircle2} tone="emerald" act={model.waited > 0 ? { words: t('done.sendWaited', { count: model.waited }), onAct: () => actions?.onWaited?.() } : null}>
+      <WindowShell open onClose={() => actions?.onClose?.()} title={t('done.title')} subtitle={done.state.mailbox?.address} icon={CheckCircle2} tone="emerald" act={model.waited > 0 ? { words: t('done.sendWaited', { count: model.waited }), onAct: () => actions?.onWaited?.() } : null} {...(model.waited > 0 ? { leave: t('done.later') } : {})}>
         <div className="fw-cnx-window" role="status">
           <Banner tone="success" title={t(model.mode === 'FAKE' ? 'done.testPractice' : 'done.test', { to: done.test.to })}>
             {t(model.mode === 'FAKE' ? 'done.practice' : 'done.testAt', { at: timeOf(done.test.at, model.now, locale) })}

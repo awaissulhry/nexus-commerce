@@ -120,6 +120,8 @@
     "someBody": "For {good}, not for {none}",
     "paused": "Mail is paused",
     "pausedBody": "Nothing goes out until somebody starts it again",
+    "stopped": "Mail does not work now",
+    "stoppedBody": "No mail leaves until the mailbox answers or is connected again",
     "practice": "Practice: nothing leaves",
     "none": "Mail is not connected",
     "noneBody": "Links and papers do not go out. You send each one by hand"

@@ -258,7 +258,8 @@
     "waited_one": "1 cosa è stata fatta quando non c’era posta. Guardala, poi mandala.",
     "waited_other": "{count} cose sono state fatte quando non c’era posta. Guardale, poi mandale.",
     "sendWaited_one": "Guardala…",
-    "sendWaited_other": "Guarda le {count}…"
+    "sendWaited_other": "Guarda le {count}…",
+    "later": "Più tardi"
   },
   "problem": {
     "WRONG_PASSWORD": {

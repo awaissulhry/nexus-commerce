@@ -125,7 +125,8 @@
       "title": "E-mail",
       "missing": "Non ha un indirizzo suo: per lei non parte nessuna e-mail",
       "test": "Funziona solo in prova: nessuna e-mail arriva a un cliente",
-      "paused": "È in pausa: non parte nessuna e-mail"
+      "paused": "È in pausa: non parte nessuna e-mail",
+      "stopped": "Ora non funziona: non parte nessuna e-mail per lei"
     },
     "letter": {
       "title": "Lettera ai lavoratori",

@@ -291,7 +291,7 @@ export function connectionsCard(facts: CardFacts, context: CardContext): CardMod
   if (mail && mail.length > 0) {
     const of = (state: string) => mail.filter((row) => row.state === state).map((row) => row.name)
     // The words of Connections: in practice the mail works, and nothing leaves.
-    const [practice, paused] = [of('TEST'), of('PAUSED')]
+    const [practice, paused, stopped] = [of('TEST'), of('PAUSED'), of('STOPPED')]
     const good = mail.filter((row) => row.state === 'WORKS' || row.state === 'TEST').map((row) => row.name)
     const base = { id: 'mail', ...at(page ? `${page}#mail` : undefined), ...look('#mail') }
     if (good.length === mail.length) {
@@ -299,6 +299,7 @@ export function connectionsCard(facts: CardFacts, context: CardContext): CardMod
       rows.push({ ...base, state: 'ok', title: { key: 'mail.works' }, detail: said(practice.length > 0 ? 'mail.practice' : 'mail.worksBody') })
     } else if (good.length > 0) rows.push({ ...base, state: 'warn', title: { key: 'mail.some' }, detail: said('mail.someBody', { good: listed(good, locale), none: listed(mail.map((row) => row.name).filter((name) => !good.includes(name)), locale) }) })
     else if (paused.length > 0) rows.push({ ...base, state: 'bad', title: { key: 'mail.paused' }, detail: said('mail.pausedBody') })
+    else if (stopped.length > 0) rows.push({ ...base, state: 'bad', title: { key: 'mail.stopped' }, detail: said('mail.stoppedBody') })
     else rows.push({ ...base, state: 'bad', title: { key: 'mail.none' }, detail: said('mail.noneBody') })
   }
   if (accounts.state === 'ok') {

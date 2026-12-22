@@ -258,7 +258,8 @@
     "waited_one": "1 thing was made while there was no mail. Look at it, then send it.",
     "waited_other": "{count} things were made while there was no mail. Look at them, then send them.",
     "sendWaited_one": "Look at it…",
-    "sendWaited_other": "Look at the {count}…"
+    "sendWaited_other": "Look at the {count}…",
+    "later": "Later"
   },
   "problem": {
     "WRONG_PASSWORD": {
