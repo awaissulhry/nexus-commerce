@@ -501,7 +501,7 @@ describe('owr-s5-7 — a molded part (its product type profile marked small part
 
 // ---- owr-s3-18 (lane owr-, S3): the order picture's floor stamp never fails a print ---------------------------------------------------
 /**
- * Step 6 of the print (sales/orders/floor-picture stampOrderPictureForFloor) flags the order's chosen picture for the floor of the
+ * Step 6 of the print (sales/orders/floor-designs shareDesignsWithFloor) flags the order's chosen picture for the floor of the
  * site ONLY when the database takes the flag: the current version of a file of the site's own company. A picture "of the whole
  * factory" (StoredFile.companyId null: orders.picture.set and factory_order_picture_check allow it) or a superseded version was
  * refused by factory_stored_file_guard, and the whole print rolled back (409, at every try). Now such a file is left as it is and the
@@ -513,7 +513,7 @@ describe('owr-s5-7 — a molded part (its product type profile marked small part
  * WRITTEN, NOT RUN (Owner rule). Run with `node scripts/factory/run-pg-tests.mjs print-start`.
  */
 describe('owr-s3-18 — the order picture’s floor stamp never fails a print', () => {
-  const REASON = 'Print and start the work: the floor sees the order picture'
+  const REASON = 'Print and start the work: the floor sees the design of each line'
   const MATERIAL = 'Test: leather on its way'
   interface FileFacts {
     visibility: string[]
@@ -565,7 +565,7 @@ describe('owr-s3-18 — the order picture’s floor stamp never fails a print', 
   // Set by the first case, read by the second (as `ids` above).
   let normal = { order: '', file: '' }
 
-  it('the normal case: a picture of the site’s own company is flagged ONCE for that floor (version + 1, one audit row); the cards show the garment, not it', async () => {
+  it('the normal case: a picture of the site’s own company is flagged ONCE for that floor (version + 1, one audit row); a line with no design of its own shows it on its cards, as on the phone', async () => {
     const made = await orderWithPicture('SO-PRINT-PIC', 'COMPANY')
     normal = { order: made.order, file: made.file }
     const before = await fileOf(made.file)
@@ -575,12 +575,10 @@ describe('owr-s3-18 — the order picture’s floor stamp never fails a print', 
     const stamps = await stampsOf(made.file)
     expect(stamps).toHaveLength(1)
     expect(stamps[0]).toMatchObject({ before: { visibility: ['OFFICE'], floorSiteId: null }, after: { visibility: ['OFFICE', 'FLOOR'], floorSiteId: A.siteA1 }, reason: REASON })
-    // owr-s3-25 (26A, the Owner's yes of 2026-12-02): a card shows the garment (the style's FRONT picture of its colour version, the
-    // floor's rule), else the line's design page — no longer the order's picture (the floor still gets it, stamped above, for its own
-    // basket screens).
+    // A card shows what its basket shows on the phone (production/baskets/pictures.ts): the design of the line, else the order's picture.
     const cards = await cardsOf(made.order)
     expect(cards.length).toBeGreaterThan(0)
-    expect(cards.every((card) => card.pictureFileId !== made.file)).toBe(true)
+    expect(cards.every((card) => card.pictureFileId === made.file)).toBe(true)
   })
 
   it('a second print stamps nothing twice: a second FIRST print is refused, Print again only reads — the file and its ONE audit row stay', async () => {

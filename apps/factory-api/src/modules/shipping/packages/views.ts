@@ -73,7 +73,12 @@ export const lineIdsOf = (facts: Iterable<PackageFacts>): string[] => [
 export const shownSize = (name: Pick<PieceOf, 'madeToMeasure' | 'sizeText'> | undefined, size: string): string | null => (name?.madeToMeasure ? null : (name?.sizeText ?? (size === '' ? null : size)))
 
 /** `picture`: the small picture of the line's product, where the reader's door shows one (office). */
-export type Names = ReadonlyMap<string, Omit<PieceOf, 'size'> & { readonly picture?: LinePicture }>
+export type Names = ReadonlyMap<string, Omit<PieceOf, 'size'> & { readonly picture?: LinePicture | OfficePicture }>
+/** The office's picture of a piece, with its file: two pieces of one product with two designs stay two. */
+interface OfficePicture {
+  readonly small: { readonly url: string; readonly expiresAt: string }
+  readonly fileId: string
+}
 const addressOf = (to: PictureHeader['to']) => ({ from: to.from, name: to.name, lines: to.lines, postcode: to.postcode, city: to.city, country: to.country, phone: to.phone })
 const ownAddress = (pack: PackageRow) => (pack.toCity === '' && pack.toName === '' ? null : { from: pack.toFrom, name: pack.toName, lines: pack.toLines, postcode: pack.toPostcode, city: pack.toCity, country: pack.toCountry, phone: pack.toPhone })
 const transportView = (payer: PackageRow['payer'], price: number | null, currency: string | null) => ({ payer, price: asMoney('price', payer === 'CUSTOMER' ? price : 0), currency: currency ?? 'EUR' })
@@ -341,6 +346,7 @@ const countryOf = (address: unknown): string | null => {
 
 export function officePieceView(names: Names, piece: PieceRef) {
   const name = names.get(piece.salesOrderLineId)
+  const picture = name?.picture && 'fileId' in name.picture ? name.picture : null
   return {
     salesOrderLineId: piece.salesOrderLineId,
     sizeKey: piece.size,
@@ -352,7 +358,7 @@ export function officePieceView(names: Names, piece: PieceRef) {
     colour: name?.colourName ?? '',
     size: shownSize(name, piece.size),
     madeToMeasure: name?.madeToMeasure ?? false,
-    picture: name?.picture?.small ?? null,
+    picture: picture && { ...picture.small, fileId: picture.fileId },
   }
 }
 export const officeShareView = (names: Names, share: PieceShare) => ({ piece: officePieceView(names, share), quantity: share.quantity })

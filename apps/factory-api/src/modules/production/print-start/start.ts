@@ -29,7 +29,7 @@ import { command, type CommandCaller, type CommandTools } from '../../../core/co
 import { allocateScanIds } from '../../../platform/numbering/scan-ids'
 import { withGateRecords } from '../../compliance/gates/gate'
 import { withCreditHolds } from '../../sales/credit/check'
-import { stampOrderPictureForFloor } from '../../sales/orders/floor-picture'
+import { shareDesignsWithFloor } from '../../sales/orders/floor-designs'
 import { checklistOf, readBasics, readReleaseFacts } from '../work-orders/facts'
 import { releaseInCommand, releaseRightsOf } from '../work-orders/release'
 import { hasSeries, readWorkOrder } from '../work-orders/store'
@@ -57,7 +57,7 @@ import { dropMaterialMemo } from '../dispatch/material-memo'
  *      (work-orders/release-overrides: BOM_GAP, SIZE_RANGE, RELEASE_SCOPE with product.bom.release, MEASUREMENTS — a made-to-measure
  *      unit's draft is made all the same in step 3) goes on only with `override: { reason, codes }` naming every one (the kit)
  *   5. each DRAFT released (releaseInCommand: today's release, moved not changed — its credit gate and compliance gate included)
- *   6. the order picture shared with the floor of each site it released on (stampOrderPictureForFloor: else the floor never sees it)
+ *   6. the design of every line, and the order's picture, shared with the floor that makes them (shareDesignsWithFloor)
  *   7. where the site makes baskets at print (ProductionSettings.basketsAtPrint): the baskets of the work orders released here
  *      (basketsAtPrint: one garment a basket, small parts one a cell), `madeAtPrint` true, no cut log entry, the codes from the
  *      tenant's BUNDLE counter in blocks of ≤ 1000 — and NO production.bundle_created (the brand keeper reads it as CUTTING; the
@@ -137,12 +137,11 @@ export async function printAndStart(caller: CommandCaller, orderId: string, body
         for (const draft of drafts) await releaseInCommand(tools, context, draft.id, overrides, { bumpVersion: true })
         released = drafts
 
-        // 6. The order picture for the floor of each site it released on.
-        const sites = [...new Set(drafts.map((draft) => draft.siteId))]
-        for (const siteId of sites) await stampOrderPictureForFloor(tools, { salesOrderId: current.id, siteId, reason: 'Print and start the work: the floor sees the order picture' })
+        // 6. The design of every line, and the order's picture, for the floor that makes them.
+        await shareDesignsWithFloor(tools, { salesOrderId: current.id, atPrint: true, reason: 'Print and start the work: the floor sees the design of each line' })
 
         // 7. The baskets, where the site makes them at print.
-        const switches = await basketsAtPrintBySite(tx, sites)
+        const switches = await basketsAtPrintBySite(tx, drafts.map((draft) => draft.siteId))
         const releasedHere = new Set(drafts.map((draft) => draft.id))
         const basketed = (await workOrdersOf(tx, lineIds)).filter((workOrder) => releasedHere.has(workOrder.id) && switches.get(workOrder.siteId))
         const made = await makeBasketsInCommand(tools, context, basketed, seqOf)

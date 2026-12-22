@@ -9,6 +9,8 @@ import { command, type CommandCaller, type CommandTx } from '../../../core/comma
 import { serverClock } from '../../../core/time'
 import { workOrderGate } from '../../compliance/gates/at-steps'
 import { planCredit } from '../../sales/credit/check'
+import { FILES_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
+import { floorFilesAtPrint } from '../../sales/orders/floor-designs'
 import { basketsAtPrintBySite, basketsOfCell, codeNumberOf, designFilesOf, draftGroupsOf, garmentPicturesOf, goodsLinesOf, measurementFilesOf, orderNow, designWaitsOf, printOrder, printsOf, sizesToFollowProblems, workOrdersOf } from './store'
 import { printChecksInCommand } from './start'
 // owb-ss2b: the saved places of the scan code.
@@ -37,8 +39,8 @@ import { actorOf } from '../../../core/context'
  * owr-s3-25 (25A, 26A; the Owner's yes of 2026-12-02 02:59): each page's `workOrderNumber` — the number its code WILL carry when the
  * line's work order is already made (the print sheet prints that work order's number as the page's code and under it); null: the
  * print makes it, so its number is not known yet · `codeNumber` — what the window writes under the code (store codeNumberOf: that
- * number, else the design's form, the order's number and the line's place) · each page's `picture` — the line's GARMENT picture (store garmentPicturesOf: the
- * style's FRONT picture of the line's revision and colour version, by the floor's rule, as the basket card prints it); null: none.
+ * number, else the design's form, the order's number and the line's place) · each page's `picture` — the picture its basket cards will
+ * carry (../baskets/pictures.ts); null: none.
  */
 export async function printStartPreview(caller: CommandCaller, orderId: string) {
   const { order, context } = await printOrder(caller, orderId)
@@ -89,7 +91,15 @@ export async function printStartPreview(caller: CommandCaller, orderId: string) 
     // owr-s3-25: the work order whose number a line's page carries — the first by number, as the print sheet takes it.
     const workOrderOfLine = new Map<string, string>()
     for (const workOrder of workOrders) for (const cell of workOrder.cells) if (cell.salesOrderLineId && !workOrderOfLine.has(cell.salesOrderLineId)) workOrderOfLine.set(cell.salesOrderLineId, workOrder.number)
+    // What the floor will be able to open: the office reads it before the press (a drawing can hold a price or a name).
+    const opensFiles = can(actorOf(context), FILES_READ, { companyId: order.companyId, partyId: order.partyId })
+    const floorFiles = await floorFilesAtPrint(db, order, lines)
+    // The picture each basket card will carry (../baskets/pictures.ts), before a basket exists: what the floor gets, else the product's.
     const garments = await garmentPicturesOf(db, lines.map((line) => ({ key: line.id, styleId: line.styleId, styleRevisionId: line.styleRevisionId, colourwayId: line.colourwayId, tenantId: context.tenantId, companyId: order.companyId })))
+    const pictureOf = (lineId: string) => {
+      const file = floorFiles.find((one) => one.stays === null && one.lineIds.includes(lineId))
+      return file ? { fileId: file.fileId, contentType: file.contentType } : (garments.get(lineId) ?? null)
+    }
     const pages = lines.map((line, index) => {
       const file = files.get(line.id)
       const measure = measures.get(line.id) ?? null
@@ -103,7 +113,7 @@ export async function printStartPreview(caller: CommandCaller, orderId: string) 
         measurement: measure ? { fileId: measure.fileId, contentType: measure.contentType } : null,
         workOrderNumber: workOrderOfLine.get(line.id) ?? null,
         codeNumber: codeNumberOf(order.number, index + 1, workOrderOfLine.get(line.id) ?? null),
-        picture: garments.get(line.id) ?? null,
+        picture: pictureOf(line.id),
       }
     })
     const designWaits = await designWaitsOf(db, order.id, lines.map((line) => line.id))
@@ -131,6 +141,7 @@ export async function printStartPreview(caller: CommandCaller, orderId: string) 
       pages,
       // owb-ss2b: the design pages that carry a saved place (ScanCodePlacement) — "0 of 3 placed" never stops the print.
       placed: placedCount(pages.filter((page) => page.fileId !== null)),
+      floorFiles: floorFiles.map((file) => ({ ...file, lineIds: [...file.lineIds], name: opensFiles ? file.name : null })),
       designWaits,
       printedAgain: agains.map((row) => ({ at: toUtcIso(row.createdAt), by: row.createdById ? (printers.get(row.createdById) ?? null) : null, reason: row.reason ?? 'ONE_MORE_COPY', note: row.note, pages: row.pages.length, cards: row.cards.length })),
       card: { customerCode: floorCustomer(party ? [party] : []) ?? '', dueDate: due ? due.toISOString().slice(0, 10) : null },

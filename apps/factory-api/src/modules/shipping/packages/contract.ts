@@ -56,6 +56,8 @@ const refusal = output({ code: z.enum(REFUSAL_CODES), words: z.string().nullable
 // ---- the customer ---------------------------------------------------------------------------------------------------------------------
 
 const picture = output({ url: z.string(), expiresAt: z.string() }).nullable()
+/** The office's: with its file, so two pieces of one product with two designs stay two. */
+const officePicture = output({ url: z.string(), expiresAt: z.string(), fileId: id() }).nullable()
 const portalPiece = output({
   /** The order by its customer's own number and PO. */
   order: output({ id: id(), seq: z.number().int().nullable(), ref: z.string().nullable() }),
@@ -227,7 +229,7 @@ const officePiece = output({
   colour: z.string(),
   size: z.string().nullable(),
   madeToMeasure: z.boolean(),
-  picture,
+  picture: officePicture,
 })
 const officeShare = output({ piece: officePiece, quantity: z.number().int() })
 const after = output({ ready: z.number().int(), open: z.number().int(), promised: businessDate().nullable() }).nullable()

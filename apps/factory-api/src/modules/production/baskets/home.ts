@@ -12,19 +12,21 @@ import { openStretchOf, stretchesOf } from '@nexus/factory-domain/production/ter
 import type { CommandCaller } from '../../../core/command'
 import { actorOf, type FloorContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
-import { pictureAddresses } from '../../product/images/small-pictures'
 import { standingChecksOf, type StandingCheck } from '../../quality/final/basket-check'
 import { needSecondPerson, ownReleases } from './check-list-store'
 import { floorOf, systemView } from '../scans/access'
 import { deviceStationOf, SCAN_COLUMNS, siteTimeZone, workerNames, type Reader } from '../scans/store'
+import { customerCodesOf } from '../dispatch/world'
 import { scanSubjectFor } from '../settings/subject'
 import { readBundlesRows, readMembers } from '../terminal/store'
 import { stateView, subjectOf } from '../terminal/timing'
 import { rowGives, rowOpens } from '@nexus/factory-domain/production/dispatch/hand'
 import { givesToday, todayAt } from '../dispatch/gives'
 import type { ForYouCallView, HomeView } from './contract'
+import { basketPicturesOf, pictureViews } from './pictures'
 import { routeAndPlace } from './read'
-import { basketScopesOf, basketTeamOf, basketWordsFor, departmentLooks, designChangedOf, designNotesOf, designWordsOf, hereOfDevice, operationsOf, orderFactsOf, readCalls, readEdits, readFirstFlags, readLate, readMoves, stepDepartmentsOf, teamOfWorker, type CallRow } from './store'
+import { toMeasureOf } from './to-measure'
+import { basketScopesOf, basketTeamOf, basketWordsFor, departmentLooks, designChangedOf, designNotesOf, designWordsOf, hereOfDevice, operationsOf, readCalls, readEdits, readFirstFlags, readLate, readMoves, stepDepartmentsOf, teamOfWorker, type CallRow } from './store'
 
 /**
  * GET /production/baskets/home (owb- order workflow, S5 fl1; LF _owb-fl-common.md § 3 "fl1"; design "the basket on a phone",
@@ -58,8 +60,8 @@ import { basketScopesOf, basketTeamOf, basketWordsFor, departmentLooks, designCh
  * name, its pieces when not one garment), who holds it now (`worker`: a name only where the site names workers — scanSubject
  * WORKER, as the Board's floor door — and `mine` for the reader's own) and whether its design changed lately (`flags.newDesign`:
  * a "The design changed: …" note for the floor of its work order, not older than a tablet shows a note; seen or not stays on
- * the device). Rows and For-you lines carry the basket's picture (its order's, stamped for this site): ONE small address per
- * distinct order picture, for at most HOME_LIMITS.pictures orders.
+ * the device). Rows and For-you lines carry the basket's picture (./pictures.ts: the design of its own line, shared with this site): ONE address
+ * per file, for at most HOME_LIMITS.pictures files.
  */
 
 // owr-s5-6 (F5; P/floor.js hereList + fState → fHold): a held work order's baskets stay in the lists with ONE "On hold" chip (they still
@@ -68,7 +70,7 @@ const OPEN_WORK_ORDERS = ['RELEASED', 'IN_PROGRESS', 'ON_HOLD'] as const
 const IN_CALLS = ['SENT', 'SEEN', 'ON_THE_WAY'] as const
 const DAY_MS = 24 * 60 * 60 * 1000
 /** The most work orders, rows per list and For-you lines one home reads. */
-export const HOME_LIMITS = Object.freeze({ workOrders: 200, rows: 100, forYou: 30, pictures: 30 })
+export const HOME_LIMITS = Object.freeze({ workOrders: 200, rows: 100, forYou: 30, pictures: 60 })
 
 type Row = HomeView['here'][number]
 type Item = HomeView['forYou'][number]
@@ -153,17 +155,11 @@ export async function basketHome(caller: CommandCaller): Promise<HomeView> {
   // The basket read's rule (./read.ts `given`): a give of today opens it all day, also after its step is done.
   const opened = new Set(placed.filter((entry) => entry.opened).map((entry) => entry.bundle.id))
 
-  // What the floor role may not read: the order (restricted? its picture) and the customer's code, through the system view.
+  // What the floor role may not read: the customer's code, the restriction, the pictures — through the system view.
   const system = systemView(caller)
-  const orderOf = new Map<string, Awaited<ReturnType<typeof orderFactsOf>>>()
-  const factsOf = async (bundle: { readonly workOrderId: string; readonly workOrderSizeId: string }) => {
-    if (orderOf.has(bundle.workOrderId) || orderOf.size >= HOME_LIMITS.pictures) return
-    orderOf.set(bundle.workOrderId, await system.withClient((db: Reader) => orderFactsOf(db, { workOrderId: bundle.workOrderId, workOrderSizeId: bundle.workOrderSizeId, siteId: context.siteId })))
-  }
-  for (const entry of listed) await factsOf(entry.bundle)
   // owr-s5-43 step 2 (NEED TO KNOW): every listed basket's restriction and team, with no picture limit (store basketScopesOf).
   const scopes = await system.withClient((db: Reader) => basketScopesOf(db, listed.map((entry) => entry.bundle)))
-  const restrictedOf = (bundle: { readonly id: string; readonly workOrderId: string }): boolean => scopes.get(bundle.id)?.restricted ?? orderOf.get(bundle.workOrderId)?.floorRestricted ?? false
+  const restrictedOf = (bundle: { readonly id: string; readonly workOrderId: string }): boolean => scopes.get(bundle.id)?.restricted ?? false
   // The basket read's OTHER_TEAM (./read.ts), for a basket this read listed: the reader's team and the basket's team differ.
   const otherTeam = (bundle: { readonly id: string }): boolean => {
     const scope = scopes.get(bundle.id)
@@ -242,19 +238,15 @@ export async function basketHome(caller: CommandCaller): Promise<HomeView> {
   items.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0))
   const forYou = items.slice(0, HOME_LIMITS.forYou)
 
-  // owb-fl-lm8 (look row 1): the pictures — the order of each For-you basket too (within the limit), one small address per file.
-  for (const item of forYou) {
-    const bundle = item.bundleId ? bundleOf.get(item.bundleId) : undefined
-    if (bundle) await factsOf(bundle)
-  }
-  const fileIds = [...new Set([...orderOf.values()].flatMap((facts) => (facts.picture ? [facts.picture.fileId] : [])))]
-  const files = fileIds.length === 0 ? [] : await system.withClient((db: Reader) => db.storedFile.findMany({ where: { id: { in: fileIds } }, select: { id: true, contentType: true, originalName: true, storeAccountId: true, thumbnailKey: true, storageKey: true, status: true } }))
-  const addresses = await pictureAddresses(system, files)
-  const pictureOf = (bundle: { readonly id: string; readonly workOrderId: string } | undefined): Row['picture'] => {
-    const fileId = bundle && !hiddenFrom(bundle) ? orderOf.get(bundle.workOrderId)?.picture?.fileId : undefined
-    const address = fileId ? addresses.get(fileId) : undefined
-    return fileId && address ? { fileId, src: address.url, expiresAt: address.expiresAt } : null
-  }
+  // The pictures (./pictures.ts), at most HOME_LIMITS.pictures files: the rows' first, then the news'. A basket this person may not open shows none.
+  const told = forYou.flatMap((item) => { const bundle = item.bundleId ? bundleOf.get(item.bundleId) : undefined; return bundle && !hiddenFrom(bundle) ? [bundle] : [] })
+  const toldScopes = await system.withClient((db: Reader) => basketScopesOf(db, told.filter((bundle) => !scopes.has(bundle.id))))
+  const drawn = [...shown.map((entry) => entry.bundle), ...told.filter((bundle) => lead || opened.has(bundle.id) || !toldScopes.get(bundle.id)?.restricted)]
+  const pictures = await pictureViews(system, await system.withClient((db: Reader) => basketPicturesOf(db, drawn.map((bundle) => bundle.workOrderSizeId), 'floor')), { limit: HOME_LIMITS.pictures })
+  const mayShow = new Set(drawn.map((bundle) => bundle.id))
+  const pictureOf = (bundle: { readonly id: string; readonly workOrderSizeId: string } | undefined): Row['picture'] => (bundle && mayShow.has(bundle.id) ? (pictures.get(bundle.workOrderSizeId) ?? null) : null)
+  const toMeasure = await system.withClient((db: Reader) => toMeasureOf(db, shown.map((entry) => entry.bundle.workOrderSizeId)))
+  const codes = await system.withClient((db: Reader) => customerCodesOf(db, shown.map((entry) => entry.bundle.workOrderId)))
 
   const checkOf = (entry: (typeof shown)[number]): Row['check'] => {
     if (!checksReader) return null
@@ -266,10 +258,10 @@ export async function basketHome(caller: CommandCaller): Promise<HomeView> {
     bundleId: entry.bundle.id,
     code: entry.bundle.code,
     picture: pictureOf(entry.bundle),
-    customerCode: orderOf.get(entry.bundle.workOrderId)?.customerCode ?? '',
+    customerCode: codes.get(entry.bundle.workOrderId) ?? '',
     step: { operationId: entry.operationId, department: look(entry.operationId) },
     state: timing.get(entry.bundle.id)?.state ?? 'WAITING',
-    flags: { first: read.first.has(entry.bundle.id), late: lateOn(entry.bundle), problem: problemOn.has(entry.bundle.id), newDesign: changed.has(entry.bundle.workOrderId) },
+    flags: { first: read.first.has(entry.bundle.id), late: lateOn(entry.bundle), problem: problemOn.has(entry.bundle.id), newDesign: changed.has(entry.bundle.workOrderId) || Boolean(pictureOf(entry.bundle)?.since) },
     label: words.get(entry.bundle.id)?.label ?? null,
     pieces: words.get(entry.bundle.id)?.pieces ?? null,
     worker: workerOf(entry.bundle.id),
@@ -278,6 +270,7 @@ export async function basketHome(caller: CommandCaller): Promise<HomeView> {
     onHold: read.held.has(entry.bundle.workOrderId),
     givenToYou: entry.given,
     size: entry.bundle.workOrderSize.size,
+    toMeasure: toMeasure.has(entry.bundle.workOrderSizeId),
     check: checkOf(entry),
   })
   // S5 N25 (G1): given to the worker today first, then "Do this first", then as the work orders come (due first).

@@ -430,9 +430,8 @@ async function writeOrder(ctx: ProtoContext, client: FactoryClient, facts: Facts
 
   // 5. The design page of each line (shared with the customer, P's see:'customer') and the measurement page of each made-to-measure
   //    line (never FLOOR); the order's picture = line 1's page. The FLOOR mark exactly as the app's print gives it (print-start/start.ts
-  //    step 6, sales/orders/floor-picture.ts stampOrderPictureForFloor): ONLY the order's chosen picture, for the site the work released
-  //    on (A1), on every printed order — a restricted one too (0103: the floor's basket read applies the need-to-know, production/
-  //    baskets/design.ts); no other design page is ever marked (the floor sees the style's Front / Back through the basket's sheet).
+  //    step 6, sales/orders/floor-designs.ts shareDesignsWithFloor): the design of EVERY line of a printed order, for the site the work
+  //    released on (A1) — a restricted one too (0103: the floor's basket read applies the need-to-know, production/baskets/design.ts).
   const filesAt = ctx.ago({ days: spec.confirmedDaysAgo, hours: 1 })
   for (const [index, line] of spec.lines.entries()) {
     const seq = index + 1
@@ -443,9 +442,9 @@ async function writeOrder(ctx: ProtoContext, client: FactoryClient, facts: Facts
       recordType: 'SalesOrderLine',
       recordId: lineIds[index]!,
       kind: spec.id === '0107' && seq === 3 ? 'PHOTO' : 'DOCUMENT',
-      visibility: spec.printed && seq === 1 ? ['OFFICE', 'PARTNER', 'FLOOR'] : ['OFFICE', 'PARTNER'],
+      visibility: spec.printed ? ['OFFICE', 'PARTNER', 'FLOOR'] : ['OFFICE', 'PARTNER'],
       partyId: party.id,
-      floorSiteId: spec.printed && seq === 1 ? ctx.siteA1 : null,
+      floorSiteId: spec.printed ? ctx.siteA1 : null,
       at: filesAt,
       createdById: spec.party === 'C1' ? people.dina : people.sam,
       more: { category: 'ARTWORK' },
