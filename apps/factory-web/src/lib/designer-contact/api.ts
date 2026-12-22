@@ -20,6 +20,8 @@ export interface ContactPick {
   readonly step: ContactStep
   readonly until: ContactUntil
   readonly untilDay: string | null
+  /** The contact this pick moves: the one for all orders, or this order's (else both would stand). */
+  readonly replaces?: 'ALL' | OrderRef
 }
 
 const enc = encodeURIComponent
@@ -32,7 +34,7 @@ export function designerContactApiOf(client: ApiClient) {
     open: (signal?: AbortSignal) => client.get('/designer-contacts/open', { schema: openContactsSchema, ...(signal ? { signal } : {}) }),
     set: (pick: ContactPick) =>
       client.request('PUT', '/designer-contacts', {
-        body: { userId: pick.userId, partyId: pick.partyId, ...(pick.order ? { recordType: pick.order.type, recordId: pick.order.id } : {}), step: pick.step, until: pick.until, untilDay: pick.untilDay },
+        body: { userId: pick.userId, partyId: pick.partyId, ...(pick.order ? { recordType: pick.order.type, recordId: pick.order.id } : {}), step: pick.step, until: pick.until, untilDay: pick.untilDay, ...(pick.replaces ? { replaces: pick.replaces === 'ALL' ? pick.replaces : { recordType: pick.replaces.type, recordId: pick.replaces.id } } : {}) },
         schema: setContactSchema,
         idempotencyKey: newIdempotencyKey(),
       }),

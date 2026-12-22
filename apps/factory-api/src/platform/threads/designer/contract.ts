@@ -43,9 +43,12 @@ export const contactsContract = defineContract({
 /** GET /designer-contacts/open — every open contact the reader may change, newest first ("Stop all…"). */
 export const openContactsContract = defineContract({ response: { 200: output({ contacts: z.array(contactView), capped: z.boolean() }) } })
 
-/** PUT /designer-contacts — one press of the menu: the step, for this order or all of them, until when. `actId` null: nothing changes. */
+/**
+ * PUT /designer-contacts — one press of the menu: the step, for this order or all of them, until when. `replaces`: the contact this one takes the
+ * place of, when the press moves it from all orders to one (ALL), or from one order to all — else both would stand. `actId` null: nothing changes.
+ */
 export const setContactContract = defineContract({
-  body: input({ userId: id(), partyId: id(), recordType: orderType.optional(), recordId: id().optional(), step: z.enum(CONTACT_STEPS), until: z.enum(CONTACT_UNTILS).default('NO_END'), untilDay: day.nullable().default(null) }),
+  body: input({ userId: id(), partyId: id(), recordType: orderType.optional(), recordId: id().optional(), step: z.enum(CONTACT_STEPS), until: z.enum(CONTACT_UNTILS).default('NO_END'), untilDay: day.nullable().default(null), replaces: z.union([z.literal('ALL'), input({ recordType: orderType, recordId: id() })]).optional() }),
   response: { 200: output({ actId: id().nullable(), step: z.enum(CONTACT_STEPS), contact: contactView.nullable() }) },
 })
 

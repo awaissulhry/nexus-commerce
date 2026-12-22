@@ -57,31 +57,49 @@ function Menu({ api, designer, party, order, step, contact, mayChange, onChanged
   const t = useT(DESIGNER_CONTACT_NS)
   const locale = useLocale()
   const { doneWithUndo } = useUndo()
-  const known = useMemo(() => formOf(contact ?? { step, here: null, all: null }, order !== null), [contact, step, order])
+  const orderType = order?.type ?? null
+  const orderId = order?.id ?? null
+  const known = useMemo(() => formOf(contact ?? { step, here: null, all: null }, orderId !== null), [contact, step, orderId])
   const [form, setForm] = useState<ContactForm>(known)
   const [open, setOpen] = useState(false)
   const [state, setState] = useState<'reading' | 'ready' | 'saving' | 'failed'>('ready')
   const [problem, setProblem] = useState<string | null>(null)
-  useEffect(() => setForm(known), [known])
+  // How it stands on the server, as last heard: what the closed menu shows (a day begun and not picked is dropped with the menu).
+  const stands = useRef<ContactForm>(known)
+  const isOpen = useRef(false)
+  isOpen.current = open
+  useEffect(() => {
+    if (isOpen.current) return // the open menu knows more than the page: it read, or its pick was answered
+    stands.current = known
+    setForm(known)
+  }, [known])
+  const onOpen = (next: boolean) => {
+    setOpen(next)
+    setProblem(null)
+    if (!next) setForm(stands.current)
+  }
 
   // Opened: how it stands now (its scope and its end), where the page did not read them.
   const read = useRef(api)
   read.current = api
+  const [turn, setTurn] = useState(0)
+  const reads = !contact || turn > 0
   useEffect(() => {
-    if (!open || contact) return
+    if (!open || !reads) return
     const control = new AbortController()
     setState('reading')
     read.current
-      .here(order ?? { partyId: party.id }, control.signal)
+      .here(orderType && orderId ? { type: orderType, id: orderId } : { partyId: party.id }, control.signal)
       .then((answer) => {
-        setForm(formOf(answer.designers.find((one) => one.user.id === designer.id) ?? null, order !== null))
+        stands.current = formOf(answer.designers.find((one) => one.user.id === designer.id) ?? null, orderId !== null)
+        setForm(stands.current)
         setState('ready')
       })
       .catch(() => {
         if (!control.signal.aborted) setState('failed')
       })
     return () => control.abort()
-  }, [open, contact, order, party.id, designer.id])
+  }, [open, reads, turn, orderType, orderId, party.id, designer.id])
 
   const told = () => {
     if (order) wallChanged(order)
@@ -94,12 +112,16 @@ function Menu({ api, designer, party, order, step, contact, mayChange, onChanged
     setProblem(null)
     if (!step.send) return
     const { form: now } = step
+    // "For" moved an open contact: the one it was ends with this press (an order's and all orders' would both stand).
+    const was = stands.current
+    const moves = was.step !== 'NONE' && was.scope !== now.scope && order !== null
     setState('saving')
     api
-      .set({ userId: designer.id, partyId: party.id, order: now.scope === 'order' ? order : null, step: now.step, until: now.step === 'NONE' ? 'NO_END' : now.until, untilDay: now.step !== 'NONE' && now.until === 'DAY' ? now.day : null })
+      .set({ userId: designer.id, partyId: party.id, order: now.scope === 'order' ? order : null, step: now.step, until: now.step === 'NONE' ? 'NO_END' : now.until, untilDay: now.step !== 'NONE' && now.until === 'DAY' ? now.day : null, ...(moves && order ? { replaces: was.scope === 'all' ? ('ALL' as const) : order } : {}) })
       .then((answer) => {
+        // The menu stays open: "For" and "Until" can still be changed, each at once.
+        stands.current = now
         setState('ready')
-        setOpen(false)
         told()
         const { actId } = answer
         if (actId === null) return
@@ -108,7 +130,10 @@ function Menu({ api, designer, party, order, step, contact, mayChange, onChanged
           undo: async (key) => {
             await api.undo(actId, key)
           },
-          onAnswer: told,
+          onAnswer: () => {
+            told()
+            setTurn((count) => count + 1) // an open menu reads how it stands again
+          },
         })
       })
       .catch((error: unknown) => {
@@ -119,5 +144,5 @@ function Menu({ api, designer, party, order, step, contact, mayChange, onChanged
       })
   }
 
-  return <ContactMenuView model={{ designer: designer.name, customer: party.name, form, onOrder: order !== null, open, state, problem, mayChange, today: todayIn() }} onOpen={setOpen} onChange={pick} />
+  return <ContactMenuView model={{ designer: designer.name, customer: party.name, form, onOrder: order !== null, open, state, problem, mayChange, today: todayIn() }} onOpen={onOpen} onChange={pick} />
 }

@@ -153,6 +153,8 @@ export interface SetContactInput {
   readonly step: ContactStep
   readonly until: ContactUntil
   readonly untilDay: string | null
+  /** The contact this pick moves: the one for all orders, or one order's (./contract.ts). */
+  readonly replaces?: 'ALL' | { readonly recordType: OrderType; readonly recordId: string } | undefined
 }
 
 const dayOf = (day: string | null): Date | null => (day === null ? null : new Date(`${day}T00:00:00.000Z`))
@@ -205,7 +207,9 @@ export async function setContact(caller: CommandCaller, body: SetContactInput, i
     const user = await client.user.findFirst({ where: { id: body.userId, status: 'ACTIVE', audience: 'OFFICE' }, select: { displayName: true } })
     const designer = user !== null && (await designersAmong(client, [body.userId], { companyId: place.companyId, partyId: place.party.id }, now)).has(body.userId)
     if (!designer) throw new ValidationError(PASS_WORDS.NOT_A_DESIGNER.en, [{ path: 'body/userId', message: PASS_WORDS.NOT_A_DESIGNER.en, words: PASS_WORDS.NOT_A_DESIGNER }])
-    return { ...place, name: user.displayName, linked: place.order ? await linkedOrders(client, place.order) : [] }
+    const { replaces } = body
+    const moved = replaces && replaces !== 'ALL' ? (await linkedOrders(client, { type: replaces.recordType, id: replaces.recordId })).map((record) => record.id) : []
+    return { ...place, name: user.displayName, linked: place.order ? await linkedOrders(client, place.order) : [], moved }
   })
   const partyId = read.party.id
   const { result } = await command(caller, { name: 'threads.designerContact.set', idempotencyKey, input: { ...body } }, async (tools) => {
@@ -213,10 +217,11 @@ export async function setContact(caller: CommandCaller, body: SetContactInput, i
     const open = await tools.tx.designerContact.findMany({ where: { endedAt: null, partyId, userId: body.userId }, select: ROW })
     const ids = read.linked.map((record) => record.id)
     const forAll = open.find((row) => row.recordId === null)
-    const mine = all ? open.filter((row) => row.recordId === null || choice.step === 'NONE') : open.filter((row) => row.recordId !== null && ids.includes(row.recordId))
+    const isMoved = (row: (typeof open)[number]) => (row.recordId === null ? body.replaces === 'ALL' : read.moved.includes(row.recordId))
+    const mine = open.filter((row) => (all ? row.recordId === null || choice.step === 'NONE' : row.recordId !== null && ids.includes(row.recordId)) || isMoved(row))
     const kept = mine.find((row) => row.step === choice.step && row.until === choice.until && sameDay(row.untilDay, choice.untilDay) && (row.recordId === null) === all)
     // "No contact" where there is none, or the same pick again: nothing to do.
-    const needsRow = choice.step !== 'NONE' || (!all && forAll !== undefined)
+    const needsRow = choice.step !== 'NONE' || (!all && forAll !== undefined && body.replaces !== 'ALL')
     if ((kept && mine.length === 1) || (!needsRow && mine.length === 0)) {
       tools.audit({ action: DESIGNER_CONTACT_ACTION, recordType: read.order?.type ?? 'Party', recordId: read.order?.id ?? partyId, companyId: read.companyId, after: { userId: body.userId, step: choice.step, unchanged: true } })
       return { actId: null, contactId: kept?.id ?? null }

@@ -119,6 +119,17 @@ describe('STEPS', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     expect((await admin(`SELECT count(*)::int AS n FROM "DesignerContact" WHERE "tenantId" = $1 AND "endedAt" IS NULL`, [world.tenantId]))[0]!.n).toBe(0)
   })
 
+  it('"For" moved from all orders to one: the wide contact ends with the same press, and Undo brings it back', async () => {
+    await ok(set({ step: 'WRITE', until: 'NO_END' }))
+    const { actId } = await ok(onThis('WRITE', { replaces: 'ALL' }))
+    expect([await stepHere(), await stepHere(R.other)]).toEqual(['WRITE', 'NONE'])
+    await ok(sales.post(`/designer-contacts/acts/${actId}/undo`, {}, key()))
+    expect([await stepHere(), await stepHere(R.other)]).toEqual(['WRITE', 'WRITE'])
+    await ok(set({ step: 'PASS', until: 'NO_END', replaces: { recordType: 'SalesOrder', recordId: R.order } }))
+    expect([await stepHere(), await stepHere(R.other)]).toEqual(['PASS', 'PASS'])
+    await ok(set({ step: 'NONE' }))
+  })
+
   it('a day: its last one still counts; over, it is no contact, with nobody pressing', async () => {
     const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome' }).format(new Date())
     await ok(onThis('PASS', { until: 'DAY', untilDay: today }))
