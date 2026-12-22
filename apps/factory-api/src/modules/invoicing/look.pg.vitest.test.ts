@@ -79,7 +79,7 @@ async function downloaded(fileId: string): Promise<Buffer> {
 }
 
 beforeAll(async () => {
-  h = await startHarness('invoice-looks')
+  h = await startHarness('invoicelooks')
   tenant = await addTenant(h, 'look-inv')
   company = tenant.companies[0]!.id
   await admin(
