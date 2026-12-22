@@ -460,7 +460,7 @@
         "remindDesign": "{record} di {customer} aspetta il design"
       },
       "people": {
-        "freeBaskets": "{record}: {title} non lavora più qui. Ceste libere ora: {count}"
+        "freeBaskets": "{record}: {title} non lavora più qui. Cesti liberi ora: {count}"
       },
       "returns": {
         "customerAsks": "{customer} vuole restituire qualcosa: {record}"
