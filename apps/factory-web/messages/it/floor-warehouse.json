@@ -1,0 +1,147 @@
+{
+  "name": "Magazzino",
+  "todo": "Da fare",
+  "scan": "Scansiona",
+  "shelf": "Scaffale",
+  "again": "Riprova",
+  "busy": "Un momento…",
+  "loading": "Leggo cosa aspetta…",
+  "offline": "Nessuna rete. L’elenco arriva quando torna.",
+  "unavailable": "L’ufficio non risponde. Riprova.",
+  "unread": "Ora non si riesce a leggere: {parts}.",
+  "empty": {
+    "title": "Ora non aspetta niente",
+    "body": "Scansiona una cosa per vedere cos’è e dove va."
+  },
+  "more": "Altri {count}",
+  "manyMore_one": "Dopo questi, {count} altro ordine aspetta materiale.",
+  "manyMore_other": "Dopo questi, altri {count} ordini aspettano materiale.",
+  "things_one": "{count} cosa",
+  "things_other": "{count} cose",
+  "pieces_one": "{count} pezzo",
+  "pieces_other": "{count} pezzi",
+  "part": {
+    "calls": "chi aspetta",
+    "give": "dare materiale",
+    "comesIn": "consegne",
+    "putAway": "mettere a posto",
+    "send": "scatole da imballare",
+    "count": "conteggio"
+  },
+  "calls": {
+    "title": "Aspettano",
+    "waits": "{place} aspetta materiale",
+    "got": "{place}: il materiale è partito",
+    "now": "Adesso",
+    "minutes_one": "{count} minuto",
+    "minutes_other": "{count} minuti",
+    "since": "Dalle {time}",
+    "coming": "Qualcuno sta arrivando",
+    "given": "Dato alle {time}",
+    "give": "Dallo",
+    "giveMore": "Dai ancora",
+    "noWork": "La chiamata non dice per quale lavoro. Vai a chiedere.",
+    "reason": {
+      "MATERIAL_SHORT": "Finito",
+      "MATERIAL_DAMAGED": "Danneggiato",
+      "MATERIAL_WRONG": "Materiale sbagliato",
+      "MATERIAL_RECUT": "Serve un nuovo taglio"
+    }
+  },
+  "give": {
+    "title": "Dare materiale",
+    "row": "Dai materiale: {name}",
+    "to": "a {place}",
+    "missing": "Non c’è: {things}",
+    "bring": "Portalo a",
+    "progress": "{done} di {all}",
+    "hint": "Mostra l’etichetta della cosa",
+    "camera": "Fotocamera",
+    "lines": "Cosa dare",
+    "parts_one": "in {count} posto",
+    "parts_other": "in {count} parti",
+    "given": "Dato",
+    "left_one": "Ancora {count} cosa",
+    "left_other": "Ancora {count} cose",
+    "done": "Tutto dato",
+    "nothing": "Questo lavoro non ha bisogno di materiale.",
+    "closed": "Questo lavoro è chiuso. Non gli si dà più niente.",
+    "offline": "Nessuna rete. Questo telefono non ha ancora letto questo lavoro.",
+    "notFound": "Questo lavoro non è nella tua sede.",
+    "noRight": "Dare materiale non è nel tuo ruolo. Chiedi al capo squadra."
+  },
+  "type": {
+    "press": "Senza etichetta? Scrivi il numero",
+    "label": "Il numero sull’etichetta",
+    "read": "Letto: {code}"
+  },
+  "one": {
+    "quantity": "Quanto",
+    "less": "Meno",
+    "more": "Di più",
+    "least": "È il minimo",
+    "most": "Qui non serve di più",
+    "give": "Dallo"
+  },
+  "said": {
+    "given": "Dato",
+    "saved": "Salvato su questo telefono, non ancora inviato",
+    "back": "Ripreso",
+    "scanTheThing_one": "Scansiona la cosa, non lo scaffale",
+    "scanTheThing_other": "Su questo scaffale ci sono {count} cose. Scansiona la cosa",
+    "typo": "Etichetta non letta. Scansiona ancora",
+    "otherFactory": "Etichetta di un’altra fabbrica",
+    "badge": "È un badge, non materiale",
+    "needsNetwork": "Non è nell’elenco. Serve la rete",
+    "refusedLate": "L’ufficio non ha accettato l’ultimo. Guarda “In attesa di invio”"
+  },
+  "held": {
+    "blocked": "Lo scaffale è chiuso. Non prendere niente",
+    "onHold": "È bloccato. La qualità dice quando va bene",
+    "notReleased": "Aspetta il suo test. Non darlo ancora"
+  },
+  "refused": {
+    "other": "Ora non si può dare",
+    "offline": "Nessuna rete. Riprova quando torna",
+    "unavailable": "L’ufficio non risponde. Riprova",
+    "notFound": "Qui nessuno conosce questa etichetta",
+    "TOO_LATE": "Troppo tardi per riprenderlo. Dillo all’ufficio"
+  },
+  "short": {
+    "line": "{quantity} non ci sono.",
+    "other": "Un altro lotto",
+    "scanOther": "Scansiona un altro lotto dello stesso materiale. L’ufficio dice subito se va bene."
+  },
+  "tell": {
+    "press": "Dillo all’ufficio",
+    "again": "Non inviato. Riprova",
+    "told": "L’ufficio lo ha",
+    "saved": "Salvato su questo telefono, non ancora inviato",
+    "words": "Manca materiale in magazzino: {thing}, {quantity}, per {work}."
+  },
+  "undo": {
+    "label": "Annulla",
+    "given": "Dato:",
+    "saved": "Salvato qui:",
+    "needsNetwork": "Per annullare serve la rete"
+  },
+  "delivery": {
+    "today": "Oggi arriva una consegna",
+    "late": "Una consegna è in ritardo",
+    "some": "Arriva una consegna",
+    "later_one": "{count} consegna arriva un altro giorno.",
+    "later_other": "{count} consegne arrivano un altro giorno."
+  },
+  "putAway": {
+    "row_one": "Metti a posto {count} cosa",
+    "row_other": "Metti a posto {count} cose",
+    "to": "a {place}"
+  },
+  "send": {
+    "row_one": "{count} scatola da imballare",
+    "row_other": "{count} scatole da imballare"
+  },
+  "count": {
+    "row": "Conta lo scaffale {place}"
+  }
+}

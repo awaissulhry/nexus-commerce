@@ -1,0 +1,149 @@
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { describe, expect, it } from 'vitest'
+import { FloorWordsProvider } from '../../lib/floor-words/provider'
+import { messagesFor } from '../../lib/i18n/messages'
+import { I18nProvider } from '../../lib/i18n/provider'
+import { phoneHead } from '../frame/phone-head'
+import { mayBeAtWarehouse } from '../model'
+import type { QueueItem } from '../queue/model'
+import { readScan } from '../scan/scan-model'
+import { WALK } from '../tasks/issue/picklist/fixtures'
+import { stopKey, type Walk } from '../tasks/issue/picklist/model'
+import { FLOOR_NAMESPACES } from '../tasks/routes'
+import { BUSY, call, CUTTING, NOTHING, phoneFrame } from './fixtures'
+import { GiveView, type GiveViewModel } from './give/GiveView'
+import { callsInOrder, doneOf, giveLines, giveScan, linesInOrder, takenHere, todoOf } from './model'
+import { DepartmentTiles } from '../basket/home/view/DepartmentPick'
+import { WarehouseHomeView, type WarehouseHomeModel } from './view/WarehouseHomeView'
+
+const none: ReadonlySet<string> = new Set()
+const draw = (locale: 'en' | 'it' | 'ur', node: ReturnType<typeof createElement>) =>
+  renderToStaticMarkup(createElement(I18nProvider, { locale: locale === 'it' ? 'it' : 'en', messages: messagesFor(locale, [...FLOOR_NAMESPACES]) } as never, createElement(FloorWordsProvider, { locale } as never, node)))
+const nothing = () => undefined
+const home = (extra: Partial<WarehouseHomeModel> = {}, locale: 'en' | 'it' | 'ur' = 'en') => draw(locale, createElement(WarehouseHomeView, { model: { frame: phoneFrame({ locale }), state: 'ready', home: BUSY, all: true, ...extra }, onAction: nothing }))
+const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')
+
+describe('one list, the most urgent first', () => {
+  it('material that waits, a delivery, goods on the floor, boxes, a shelf; work of which nothing is here stands last', () => {
+    expect(todoOf(BUSY).map((entry) => (entry.kind === 'give' ? entry.row.workOrderId : entry.kind))).toEqual(['w-1', 'w-2', 'delivery', 'putAway', 'send', 'count', 'w-0'])
+    expect(todoOf(NOTHING)).toEqual([])
+    // A part the person may not do is null, and not there.
+    expect(todoOf({ ...BUSY, give: null, comesIn: null, putAway: null, send: null, count: null })).toEqual([])
+  })
+
+  it('who got nothing yet waits first', () => {
+    expect(callsInOrder([call('a', { givenAt: '2026-12-22T09:10:00.000Z' }), call('b')]).map((entry) => entry.id)).toEqual(['b', 'a'])
+  })
+
+  it('says each thing in words: what, where to, and what is not here', () => {
+    const words = text(home())
+    for (const said of ['Stitching waits for material', 'zip 60', 'Ran out', '4 minutes', 'Give it', 'Give material: B-0042', 'to Cutting', 'Not here: Lining (2.5 m)', 'A delivery is late', 'Demo Leather', 'Put away 1 thing', 'to B-02', '2 boxes to pack', 'Count shelf C-01', 'Not here: Zip 60 cm red (9 pcs)', '2 deliveries come on another day.']) expect(words, said).toContain(said)
+  })
+
+  it('a call is only read: no "I am coming", no "Solved" at the warehouse', () => {
+    const words = text(home({ home: { ...NOTHING, calls: [call('c')] } }))
+    expect(words).not.toMatch(/I am coming|Solved|I bring it/i)
+    expect(text(home({ home: { ...NOTHING, calls: [call('c', { givenAt: '2026-12-22T09:10:00.000Z' })] } }))).toContain('Given at')
+  })
+
+  it('never says "nothing waits" while a part could not be read', () => {
+    const words = text(home({ home: { ...NOTHING, unread: ['give'] } }))
+    expect(words).toContain('This could not be read now: give material.')
+    expect(words).not.toContain('Nothing waits now')
+    expect(text(home({ home: NOTHING }))).toContain('Nothing waits now')
+  })
+
+  it('Italian and Urdu say it too, with no key on the screen', () => {
+    expect(text(home({}, 'it'))).toContain('Dai materiale: B-0042')
+    expect(text(home({}, 'ur'))).toContain('سامان دیں: B-0042')
+    for (const locale of ['en', 'it', 'ur'] as const) expect(text(home({}, locale))).not.toMatch(/\b(calls|give|delivery|putAway|send|count|part)\.[a-z]/i)
+  })
+})
+
+describe('give: a scan gives', () => {
+  const read = (code: string) => readScan(code, '7K')
+  const lot = WALK.stops[2]!
+
+  it('the thing, or its shelf when one thing of the work lies there; a hide only by its own tag', () => {
+    expect(giveScan(WALK, none, read(lot.lotCode!))).toEqual({ kind: 'give', stop: lot })
+    expect(giveScan(WALK, none, read(lot.location.labelCode!))).toEqual({ kind: 'give', stop: lot })
+    expect(giveScan(WALK, none, read(WALK.stops[0]!.location.code))).toEqual({ kind: 'scanTheThing', things: 1 })
+  })
+
+  it('what is on hold or on a closed shelf is not given, and says why', () => {
+    expect(giveScan(WALK, none, read('LOT-DEMO-0040'))).toEqual({ kind: 'held', why: 'onHold' })
+    expect(giveScan(WALK, none, read('A3-DMG-01'))).toEqual({ kind: 'held', why: 'blocked' })
+  })
+
+  it('a lot that is not on the list is asked at the office; the same thing scanned again is no second give', () => {
+    expect(giveScan(WALK, none, read('LOT-OTHER-9'))).toEqual({ kind: 'other', code: 'LOT-OTHER-9' })
+    expect(giveScan(WALK, new Set([stopKey(lot)]), read(lot.lotCode!)).kind).toBe('other')
+  })
+
+  it('counts what is here, what is short and why', () => {
+    const lines = giveLines(WALK, none)
+    const armour = lines.find((line) => line.name.startsWith('Protezione'))!
+    // 80 to pick, an approved substitute of 40 lies there, the own lot is on hold.
+    expect(armour).toMatchObject({ quantity: 80, short: 40, held: 'onHold', done: false })
+    expect(linesInOrder(lines).map((line) => line.stops.length > 0)).toEqual([true, true, true])
+    const all: Walk = { ...WALK, stops: [], lines: WALK.lines.map((line) => ({ ...line, covered: true, toPick: '0.0000' })) }
+    expect(doneOf(giveLines(all, none))).toEqual({ done: 3, all: 3 })
+  })
+
+  it('a give kept on the phone is taken from the list, also after a reload; a refused one comes back', () => {
+    const item = (extra: Partial<QueueItem>) => ({ clientEventId: 'e', seq: 1, kind: 'inventory.pick.issue', workerId: 'w', occurredAt: '2026-11-12T09:20:00.000Z', state: 'waiting', refusal: null, result: null, payload: { workOrderId: 'wo-1', code: lot.lotCode, fromLocationId: lot.location.id, quantity: '96.0000' }, ...extra }) as unknown as QueueItem
+    expect([...takenHere(WALK, [item({})])]).toEqual([stopKey(lot)])
+    expect([...takenHere(WALK, [item({ state: 'refused' })])]).toEqual([])
+    expect([...takenHere(WALK, [item({ payload: { ...item({}).payload, workOrderId: 'wo-2' } })])]).toEqual([])
+    // Recorded before the list was read: the list knows it already.
+    expect([...takenHere(WALK, [item({ state: 'recorded', occurredAt: '2026-11-12T09:00:00.000Z' })])]).toEqual([])
+  })
+})
+
+describe('the page Give', () => {
+  const lines = linesInOrder(giveLines(WALK, none))
+  const model = (extra: Partial<GiveViewModel> = {}): GiveViewModel => ({ frame: phoneFrame(), state: 'ready', head: { name: 'B-0042', product: 'Demo jacket', pieces: 12, to: CUTTING }, notOpen: false, lines, progress: doneOf(lines), said: null, scanHeld: false, open: null, other: null, told: {}, online: true, last: null, ...extra })
+  const page = (extra: Partial<GiveViewModel> = {}, locale: 'en' | 'it' | 'ur' = 'en') => text(draw(locale, createElement(GiveView, { model: model({ frame: phoneFrame({ locale }), ...extra }), onAction: nothing })))
+
+  it('says how far it is, the shelf of each thing, and at what is short what one can do', () => {
+    const words = page()
+    for (const said of ['0 of 3', 'Bring it to', 'A1-STORE-01', '40 pairs not here.', 'It is on hold', 'Another lot', 'Tell the office', '3 more things']) expect(words, said).toContain(said)
+  })
+
+  it('"saved" is not "given": with no network it says so, and Undo waits', () => {
+    const words = page({ online: false, last: { words: 'Lining · 96 m', waits: true, busy: false } })
+    expect(words).toContain('Saved here:')
+    expect(words).toContain('Undo needs the network')
+    expect(page({ told: { [lines.find((line) => line.short > 0)!.key]: 'saved' } })).toContain('Saved on this phone, not sent yet')
+  })
+
+  it('work that is closed takes nothing: no camera, nothing to press', () => {
+    const html = draw('en', createElement(GiveView, { model: model({ notOpen: true }), onAction: nothing }))
+    expect(html).not.toContain('fw-bscan-cam')
+    expect(text(html)).toContain('This work is closed.')
+  })
+})
+
+describe('"Warehouse" in the window Department', () => {
+  it('stands there only for who gives, receives or moves material, on a phone', () => {
+    expect(mayBeAtWarehouse({ device: { mode: 'PHONE' }, permissions: ['inventory.issue'] })).toBe(true)
+    expect(mayBeAtWarehouse({ device: { mode: 'PHONE' }, permissions: ['production.scan'] })).toBe(false)
+    expect(mayBeAtWarehouse({ device: { mode: 'STATION' }, permissions: ['inventory.issue'] })).toBe(false)
+    const tiles = (warehouse?: boolean) => text(draw('en', createElement(DepartmentTiles, { model: { current: null, open: true, departments: [], stations: null, problem: null, busy: false, ...(warehouse === undefined ? {} : { warehouse }) }, onAction: nothing })))
+    expect(tiles()).not.toContain('Warehouse')
+    expect(tiles(false)).toContain('Warehouse')
+  })
+
+  it('a person at the warehouse stands at no department; a department picked ends it', () => {
+    phoneHead.reset()
+    phoneHead.noteDepartment('w', CUTTING, true)
+    phoneHead.noteWarehouse('w', true)
+    expect(phoneHead.get()).toMatchObject({ warehouse: true, look: null })
+    phoneHead.noteDepartment('w', null)
+    expect(phoneHead.get().warehouse).toBe(true)
+    phoneHead.noteDepartment('w', CUTTING, true)
+    expect(phoneHead.get()).toMatchObject({ warehouse: false, look: CUTTING })
+    phoneHead.reset()
+  })
+})

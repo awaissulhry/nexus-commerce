@@ -158,7 +158,8 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
   const head = usePhoneHead(phone?.person ?? null)
   // N27: a team leader's All departments — the pill says so and the bar takes no department's colour.
   const all = phone ? head.allDepartments : false
-  const department = phone && !all ? headDepartmentOf(head, locale) : null
+  const warehouse = phone ? head.warehouse : false
+  const department = phone && !all && !warehouse ? headDepartmentOf(head, locale) : null
   // owb-fl6: ONE Undo bar at the foot of every floor page (design § 5zg), above the screen's own actions.
   const calls = frame.operator && frame.calls && frame.calls.list.length > 0 ? frame.calls : null
   const waiting = calls ? waitingOf(calls.list, calls.sent) : 0
@@ -180,7 +181,7 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
     <>
       {offline}
       {dock ? <div className="fw-fdock">{dock}</div> : null}
-      <PhoneBar nav={phone.nav} problems={head.problems} calls={waiting} onPage={(to) => send({ type: 'nav', page: to })} />
+      <PhoneBar nav={phone.nav} warehouse={warehouse} problems={head.problems} calls={waiting} onPage={(to) => send({ type: 'nav', page: to })} />
     </>
   ) : offline || dock ? (
     <>
@@ -255,13 +256,14 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
     <FloorFrame
       label={title}
       muted={!device.sound}
-      className={[device.large ? 'fw-floor-large' : '', phone ? 'fw-floor-phone' : '', phone && department ? departmentToneClass(department.tone) : ''].filter(Boolean).join(' ') || undefined}
+      className={[device.large ? 'fw-floor-large' : '', phone ? 'fw-floor-phone' : '', phone && warehouse ? departmentToneClass('slate') : phone && department ? departmentToneClass(department.tone) : ''].filter(Boolean).join(' ') || undefined}
       header={
         phone ? (
           <PhoneHead
             nav={phone.nav}
             department={department}
             all={all}
+            warehouse={warehouse}
             person={frame.operator!.name}
             team={head.team}
             locale={locale}
@@ -285,7 +287,7 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
       banner={
         phone ? (
           <>
-            <PhoneTabs nav={phone.nav} problems={head.problems} calls={waiting} onPage={(to) => send({ type: 'nav', page: to })} />
+            <PhoneTabs nav={phone.nav} warehouse={warehouse} problems={head.problems} calls={waiting} onPage={(to) => send({ type: 'nav', page: to })} />
             {banner}
           </>
         ) : (

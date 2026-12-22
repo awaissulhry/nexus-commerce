@@ -89,7 +89,8 @@ export const keptWalk = (workOrderId: string): Remembered<Walk> | null => WALKS.
 
 export interface StopIssueBody {
   readonly code: string
-  readonly fromLocationId: string
+  /** Left out: a lot that is not on the walk is taken where it lies. */
+  readonly fromLocationId?: string
   readonly quantity?: string
 }
 
@@ -106,7 +107,7 @@ export const pickOrKeep = (api: ApiClient, queue: KeepsActions, online: boolean,
     payload: { workOrderId, ...body, occurredAt },
     attempt: (clientEventId) =>
       floorWrite(api, 'POST', `/inventory/picking/work-orders/${seg(workOrderId)}/issue`, { body: { ...body, occurredAt }, schema: issueAnswer, idempotencyKey: stepKey(deviceId, clientEventId) }).then((outcome) =>
-        outcome.ok ? { ok: true as const, value: { quantity: outcome.value.issue.baseQuantity } } : outcome,
+        outcome.ok ? { ok: true as const, value: { quantity: outcome.value.issue.baseQuantity, moveId: outcome.value.issue.id as string | null } } : outcome,
       ),
   })
 }
@@ -121,7 +122,7 @@ export const substituteOrKeep = (api: ApiClient, queue: KeepsActions, online: bo
     payload: { substitutionId, ...body, occurredAt },
     attempt: (clientEventId) =>
       floorWrite(api, 'POST', `/inventory/substitutions/${seg(substitutionId)}/issue`, { body: { ...body, occurredAt }, schema: substituteAnswer, idempotencyKey: stepKey(deviceId, clientEventId) }).then((outcome) =>
-        outcome.ok ? { ok: true as const, value: { quantity: outcome.value.issued } } : outcome,
+        outcome.ok ? { ok: true as const, value: { quantity: outcome.value.issued, moveId: outcome.value.moveIds[0] ?? null } } : outcome,
       ),
   })
 }

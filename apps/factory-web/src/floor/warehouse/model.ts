@@ -1,0 +1,139 @@
+import type { ScanRead } from '../scan/scan-model'
+import { codeOfStop, num, openStops, stopHeld, stopKey, stopOfScan, takesWhole, type StopHeld, type Walk, type WalkStop } from '../tasks/issue/picklist/model'
+import { codeKey } from '../tasks/shared/as-of'
+import type { QueueItem } from '../queue/model'
+import type { GiveRow, WarehouseHome } from './api'
+
+/**
+ * The warehouse on a phone, the rules without a screen or a network: the ONE list of what to do now in its order, the lines of "Give",
+ * what a scan means there, and what of it still waits on the phone. Pure.
+ */
+
+// ---- the list --------------------------------------------------------------------------------------------------------------------------
+
+export type Todo =
+  | { readonly kind: 'give'; readonly row: GiveRow }
+  | { readonly kind: 'delivery'; readonly row: NonNullable<WarehouseHome['comesIn']>['rows'][number] }
+  | { readonly kind: 'putAway'; readonly count: number; readonly first: NonNullable<WarehouseHome['putAway']>['tasks'][number]; readonly more: boolean }
+  | { readonly kind: 'send'; readonly boxes: number; readonly more: boolean }
+  | { readonly kind: 'count'; readonly row: NonNullable<WarehouseHome['count']>['places'][number] }
+
+/**
+ * What to do now, the most urgent first: material somebody waits for, a delivery at the door, goods that lie on the floor, boxes to send, a
+ * shelf to count. Work of which nothing is here can only be told, so it stands last. What is empty is not there.
+ */
+export function todoOf(home: WarehouseHome): Todo[] {
+  const give = home.give?.rows ?? []
+  const tasks = home.putAway?.tasks ?? []
+  return [
+    ...give.filter((row) => !row.nothingHere).map((row): Todo => ({ kind: 'give', row })),
+    ...(home.comesIn?.rows ?? []).map((row): Todo => ({ kind: 'delivery', row })),
+    ...(tasks.length > 0 ? [{ kind: 'putAway', count: tasks.length, first: tasks[0]!, more: home.putAway!.more } as const] : []),
+    ...(home.send && home.send.boxes > 0 ? [{ kind: 'send', boxes: home.send.boxes, more: home.send.more } as const] : []),
+    ...(home.count?.places ?? []).map((row): Todo => ({ kind: 'count', row })),
+    ...give.filter((row) => row.nothingHere).map((row): Todo => ({ kind: 'give', row })),
+  ]
+}
+
+/** How many rows of the list stand open; the rest is one tap. */
+export const TODO_OPEN = 6
+
+/** The calls nobody brought anything for first, then those that got material. */
+export const callsInOrder = <Call extends { readonly givenAt: string | null }>(calls: readonly Call[]): Call[] => [...calls.filter((call) => call.givenAt === null), ...calls.filter((call) => call.givenAt !== null)]
+
+// ---- give ------------------------------------------------------------------------------------------------------------------------------
+
+export interface GiveLine {
+  readonly key: string
+  readonly name: string
+  readonly colour: string | null
+  readonly uom: string
+  /** What is still to give of it. */
+  readonly quantity: number
+  /** What to take, shelf by shelf. */
+  readonly stops: readonly WalkStop[]
+  /** What of it is not here, or may not be taken: said with what one can do. */
+  readonly short: number
+  /** Why some of it that is here may not be taken; null: none is held. */
+  readonly held: StopHeld
+  readonly done: boolean
+}
+
+/** The lines of a work's material; `taken`: the stops given on this phone that the office has not read back yet. */
+export function giveLines(walk: Walk, taken: ReadonlySet<string>): GiveLine[] {
+  const open = openStops(walk, taken)
+  return walk.lines.map((line) => {
+    const mine = open.filter((stop) => stop.lineKey === line.key)
+    const stops = mine.filter((stop) => stop.issuable)
+    const away = walk.stops.filter((stop) => stop.lineKey === line.key && taken.has(stopKey(stop))).reduce((sum, stop) => sum + num(stop.quantity), 0)
+    const quantity = line.covered ? 0 : Math.max(0, num(line.toPick) - away)
+    const here = stops.reduce((sum, stop) => sum + num(stop.quantity), 0)
+    // Hides are whole: the last one may be more than is needed.
+    const short = Math.max(0, Math.round((quantity - here) * 10_000) / 10_000)
+    const heldStop = mine.find((stop) => !stop.issuable)
+    return { key: line.key, name: line.itemName, colour: line.colourCode, uom: line.baseUom, quantity, stops, short, held: heldStop ? stopHeld(heldStop) : null, done: quantity <= 0 }
+  })
+}
+
+export const doneOf = (lines: readonly GiveLine[]): { readonly done: number; readonly all: number } => ({ done: lines.filter((line) => line.done).length, all: lines.length })
+
+/** Lines to give in the order of the shelves, then what is short, then what is done. */
+export function linesInOrder(lines: readonly GiveLine[]): GiveLine[] {
+  const rank = (line: GiveLine) => (line.done ? 2 : line.stops.length > 0 ? 0 : 1)
+  return [...lines].sort((a, b) => rank(a) - rank(b) || (a.stops[0]?.turn ?? 0) - (b.stops[0]?.turn ?? 0))
+}
+
+export type GiveScan =
+  | { readonly kind: 'give'; readonly stop: WalkStop }
+  | { readonly kind: 'held'; readonly why: Exclude<StopHeld, null> }
+  /** A shelf with several things of this work, or with hides: the thing itself says which. */
+  | { readonly kind: 'scanTheThing'; readonly things: number }
+  /** Not on this list: another lot of it, perhaps. The office knows. */
+  | { readonly kind: 'other'; readonly code: string }
+  | { readonly kind: 'wrong'; readonly why: 'typo' | 'otherFactory' | 'badge' }
+
+/** What a scan at "Give" means: the thing, or its shelf when only one thing of the work lies there. */
+export function giveScan(walk: Walk | null, taken: ReadonlySet<string>, read: ScanRead): GiveScan {
+  if (read.kind === 'typo' || read.kind === 'otherFactory' || read.kind === 'badge') return { kind: 'wrong', why: read.kind }
+  const stop = stopOfScan(walk, taken, read)
+  if (stop) {
+    const held = stopHeld(stop)
+    return held ? { kind: 'held', why: held } : { kind: 'give', stop }
+  }
+  const at = openStops(walk, taken).filter((entry) => [entry.location.labelCode, entry.location.code].some((code) => code !== null && codeKey(code) === codeKey(read.code)))
+  if (at.length > 0) {
+    const free = at.filter((entry) => entry.issuable)
+    if (free.length === 0) return { kind: 'held', why: stopHeld(at[0]!)! }
+    return free.length === 1 && !takesWhole(free[0]!) ? { kind: 'give', stop: free[0]! } : { kind: 'scanTheThing', things: free.length }
+  }
+  return { kind: 'other', code: read.code }
+}
+
+/** The stops whose issue still waits on this phone (also after a reload), or that the office took after the list was read. */
+export function takenHere(walk: Walk | null, items: readonly QueueItem[]): ReadonlySet<string> {
+  const taken = new Set<string>()
+  if (!walk) return taken
+  for (const item of items) {
+    if (item.kind !== 'inventory.pick.issue' && item.kind !== 'inventory.substitute.issue') continue
+    const waits = item.state === 'waiting' && item.refusal === null
+    const fresh = item.state === 'recorded' && Date.parse(item.occurredAt) > Date.parse(walk.asOf)
+    if (!waits && !fresh) continue
+    if (item.kind === 'inventory.pick.issue' && item.payload.workOrderId !== walk.workOrder.id) continue
+    const stop = walk.stops.find(
+      (entry) =>
+        !taken.has(stopKey(entry)) &&
+        entry.location.id === item.payload.fromLocationId &&
+        codeKey(codeOfStop(entry)) === codeKey(String(item.payload.code ?? '')) &&
+        (item.kind === 'inventory.pick.issue' ? entry.substitutionId === null : entry.substitutionId === item.payload.substitutionId),
+    )
+    if (stop) taken.add(stopKey(stop))
+  }
+  return taken
+}
+
+/** How long the one who gave takes it back (the office's own minutes, less a moment for the way there). */
+export const GIVE_UNDO_MS = 5 * 60_000 - 5_000
+
+const COUNTED = new Set(['PCS', 'PAIR', 'SET', 'HIDE', 'SIDE', 'ROLL', 'CONE', 'BOX'])
+/** A quantity as a person reads it: pieces whole, the rest with two digits at most. */
+export const digitsOf = (uom: string): number => (COUNTED.has(uom) ? 0 : 2)

@@ -1,0 +1,322 @@
+/*
+ * The warehouse on a phone: layout and design-system tokens only. A row's colour is its tone (lib/department); the shelf is the same black
+ * box in light and dark, as the label on the shelf. Gloves and one hand: nothing to press is under 56 px. Logical properties (Urdu reads
+ * right to left); at 360 px every row may shrink, nothing scrolls sideways.
+ */
+.nds-floor-btn.fw-wh-scan {
+  min-height: 88px;
+  font-size: 24px;
+}
+.nds-floor-btn.fw-wh-row,
+.nds-floor-btn.fw-wh-line-press,
+.fw-wh-line-press {
+  justify-content: flex-start;
+  width: 100%;
+  min-height: 72px;
+  padding: var(--nds-space-10) var(--nds-space-12);
+  text-align: start;
+}
+.fw-wh-row .nds-floor-btn-label,
+.fw-wh-line-press .nds-floor-btn-label,
+div.fw-wh-line-press {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: var(--nds-space-12);
+  min-width: 0;
+}
+.fw-wh-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  background: var(--fw-dept-bg, var(--nds-surface-subtle));
+  color: var(--fw-dept-fg, var(--nds-text-2));
+}
+.fw-wh-icon > svg {
+  width: 28px;
+  height: 28px;
+}
+.fw-wh-words {
+  display: grid;
+  flex: 1 1 auto;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.fw-wh-words > strong {
+  font-size: 18px;
+  font-weight: var(--nds-font-weight-bold);
+  line-height: 1.25;
+}
+.fw-wh-sub {
+  margin: 0;
+  color: var(--nds-text-2);
+  font-size: 15px;
+  font-weight: var(--nds-font-weight-regular);
+  line-height: 1.35;
+}
+.fw-wh-warn {
+  color: var(--nds-danger-text, var(--nds-text));
+  font-size: 15px;
+  font-weight: var(--nds-font-weight-semibold);
+  line-height: 1.35;
+}
+.fw-wh-chev {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  color: var(--nds-text-3);
+}
+
+/* ── the shelf ─────────────────────────────────────────────────────────────────────────────────────────────────────── */
+.fw-wh-shelf {
+  display: inline-grid;
+  flex: none;
+  justify-items: center;
+  max-width: 44%;
+  padding: 4px var(--nds-space-10) 6px;
+  border: 1px solid var(--nds-border-strong);
+  border-radius: 10px;
+  background: var(--nds-grey-900);
+  color: var(--nds-white);
+  font-family: var(--nds-font-mono);
+  font-size: 18px;
+  font-weight: var(--nds-font-weight-bold);
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+.fw-wh-shelf > small {
+  font-family: var(--nds-font-sans);
+  font-size: 12px;
+  font-weight: var(--nds-font-weight-semibold);
+}
+
+/* ── who waits ─────────────────────────────────────────────────────────────────────────────────────────────────────── */
+.fw-wh-call {
+  display: grid;
+  gap: var(--nds-space-8);
+  padding: var(--nds-space-14);
+  border: 2px solid var(--fw-dept-solid, var(--fw-dept-rule));
+  border-radius: 16px;
+  background: var(--nds-surface);
+}
+.fw-wh-call p {
+  margin: 0;
+}
+.fw-wh-call-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--nds-space-8);
+  font-size: 19px;
+}
+.fw-wh-call-words {
+  font-size: 20px;
+  font-weight: var(--nds-font-weight-bold);
+  overflow-wrap: anywhere;
+}
+.fw-wh-given,
+.fw-wh-told {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-8);
+  margin: 0;
+  color: var(--nds-success-text, var(--nds-text));
+  font-size: 16px;
+  font-weight: var(--nds-font-weight-semibold);
+}
+.fw-wh-given > svg,
+.fw-wh-told > svg {
+  flex: none;
+  width: 22px;
+  height: 22px;
+}
+
+/* ── give ──────────────────────────────────────────────────────────────────────────────────────────────────────────── */
+.fw-wh-head {
+  display: grid;
+  gap: var(--nds-space-8);
+  padding: var(--nds-space-14);
+  border: 1px solid var(--nds-border);
+  border-radius: 16px;
+  background: var(--nds-surface);
+}
+.fw-wh-head-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nds-space-12);
+}
+.fw-wh-head h1 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: var(--nds-font-weight-extrabold);
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.fw-wh-of {
+  flex: none;
+  font-size: 18px;
+  font-weight: var(--nds-font-weight-bold);
+  font-variant-numeric: tabular-nums;
+}
+.fw-wh-bars {
+  display: flex;
+  gap: 6px;
+}
+.fw-wh-bars > i {
+  flex: 1 1 0;
+  height: 8px;
+  border-radius: var(--nds-radius-pill);
+  background: var(--nds-border);
+}
+.fw-wh-bars > i[data-on='true'] {
+  background: var(--nds-success);
+}
+.fw-wh .fw-bscan-cam {
+  min-height: 190px;
+}
+.fw-wh .fw-bscan-frame {
+  width: 96px;
+}
+.fw-wh-lines {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--nds-border);
+  border-radius: 16px;
+  background: var(--nds-surface);
+  list-style: none;
+}
+.fw-wh-lines:empty {
+  display: none;
+}
+.fw-wh-line + .fw-wh-line {
+  border-top: 1px solid var(--nds-border);
+}
+.nds-floor-btn.fw-wh-line-press {
+  border-radius: 0;
+}
+.fw-wh-line[data-done='true'] .fw-wh-words {
+  color: var(--nds-text-2);
+}
+.fw-wh-tick {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: 2px dashed var(--nds-border-strong, var(--nds-border));
+  border-radius: 50%;
+}
+.fw-wh-tick[data-on='true'] {
+  border: 0;
+  background: var(--nds-success);
+  color: var(--nds-white);
+}
+.fw-wh-short {
+  display: grid;
+  gap: var(--nds-space-10);
+  padding: 0 var(--nds-space-12) var(--nds-space-12);
+}
+.fw-wh-short p {
+  margin: 0;
+}
+.fw-wh-short > p:first-child {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--nds-space-8);
+  font-size: 16px;
+  font-weight: var(--nds-font-weight-semibold);
+  line-height: 1.35;
+}
+.fw-wh-short > p:first-child > svg {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  color: var(--nds-danger);
+}
+.fw-wh-two {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: var(--nds-space-10);
+}
+.fw-wh-left {
+  margin: 0;
+  padding: var(--nds-space-14);
+  border: 2px dashed var(--nds-border);
+  border-radius: 14px;
+  color: var(--nds-text-2);
+  font-size: 18px;
+  font-weight: var(--nds-font-weight-bold);
+  text-align: center;
+}
+.nds-floor-btn.fw-wh-type {
+  justify-self: center;
+}
+.fw-wh-foot {
+  display: grid;
+  gap: var(--nds-space-10);
+}
+.fw-wh-foot:empty {
+  display: none;
+}
+.fw-wh-undo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nds-space-10);
+}
+.fw-wh-undo-words {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-8);
+  min-width: 0;
+  font-size: 15px;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.fw-wh-undo-words > svg {
+  flex: none;
+  width: 22px;
+  height: 22px;
+}
+.fw-wh-undo-words small {
+  display: block;
+  color: var(--nds-text-2);
+  font-size: 14px;
+}
+.fw-wh-undo > .nds-floor-btn {
+  flex: none;
+}
+
+/* ── one thing by hand ─────────────────────────────────────────────────────────────────────────────────────────────── */
+.fw-wh-one {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-12);
+  margin: 0;
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+.fw-wh-big {
+  margin: 0;
+  font-size: 28px;
+  font-weight: var(--nds-font-weight-extrabold);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.fw-wh-stepper {
+  display: grid;
+  grid-template-columns: 72px 1fr 72px;
+  align-items: center;
+  gap: var(--nds-space-10);
+}

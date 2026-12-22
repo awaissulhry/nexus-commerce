@@ -1,0 +1,52 @@
+'use client'
+
+import type { ReactNode } from 'react'
+import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { FloorButton } from '@nexus/ui/floor'
+import { departmentToneClass, type DepartmentTone } from '../../../lib/department/model'
+import type { Translate } from '../../../lib/i18n/messages'
+import { useT } from '../../../lib/i18n/provider'
+import { floorNumber } from '../../format'
+import { digitsOf } from '../model'
+import '../../../lib/dept-solid/dept-solid.css'
+import '../../basket/basket.css'
+import '../../basket/home/view/home.css'
+import './warehouse.css'
+
+export const WAREHOUSE_NS = 'floor-warehouse'
+
+/** "24 pcs", "14.5 m": pieces whole, the rest with two digits at most, never rounded down to nothing. */
+export function amount(tu: Translate, value: number | string, uom: string, locale: string): string {
+  const number = Number(value)
+  const key = `unit.${uom}`
+  const unit = tu(key)
+  return `${floorNumber(number, locale, { maximumFractionDigits: digitsOf(uom) })} ${unit === key ? uom : unit}`
+}
+
+/** The shelf: always the black box, the same look as the label on the shelf. */
+export function Shelf({ code }: { readonly code: string }) {
+  const t = useT(WAREHOUSE_NS)
+  return (
+    <span className="fw-wh-shelf">
+      <small>{t('shelf')}</small>
+      <bdi dir="ltr">{code}</bdi>
+    </span>
+  )
+}
+
+/** One thing to do: its picture in its colour, what it is, and what one must know; the whole row is the button. */
+export function TodoRow({ icon, tone, title, sub, warn, rtl, onOpen }: { readonly icon: ReactNode; readonly tone: DepartmentTone; readonly title: ReactNode; readonly sub?: ReactNode; readonly warn?: ReactNode; readonly rtl: boolean; readonly onOpen: () => void }) {
+  return (
+    <FloorButton size="lg" variant="secondary" block className={`fw-wh-row ${departmentToneClass(tone)}`} onClick={onOpen}>
+      <span className="fw-wh-icon" aria-hidden="true">
+        {icon}
+      </span>
+      <span className="fw-wh-words">
+        <strong>{title}</strong>
+        {sub ? <span className="fw-wh-sub">{sub}</span> : null}
+        {warn ? <span className="fw-wh-warn">{warn}</span> : null}
+      </span>
+      {rtl ? <ChevronLeft className="fw-wh-chev" aria-hidden="true" /> : <ChevronRight className="fw-wh-chev" aria-hidden="true" />}
+    </FloorButton>
+  )
+}

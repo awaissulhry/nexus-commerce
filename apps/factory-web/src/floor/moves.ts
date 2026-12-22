@@ -24,7 +24,9 @@ export const FLOOR_PAGES: readonly string[] = ['/floor', '/floor/scan', '/floor/
   '/floor/board',
   '/floor/chains',
   // owr-s5-3: the floor chat (its tab shows only while the site's gate is ON; the page is held like the others).
-  '/floor/chat']
+  '/floor/chat',
+  // The warehouse on a phone: give material to one work.
+  '/floor/give']
 
 /** While online the pages are asked for again this often: Next keeps what it holds, and fetches what went stale or failed. */
 export const PREFETCH_EVERY_MS = 10 * 60_000
