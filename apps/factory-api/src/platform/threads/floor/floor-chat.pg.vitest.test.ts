@@ -28,6 +28,7 @@ import { createGateway } from '../../gateway/gateway'
 import { testRedis, type TestRedis } from '../../outbox/testing'
 import { createSecretsService } from '../../secrets/envelope'
 import { localKeyProvider } from '../../secrets/local'
+import { SITE_TODAY } from '../../../testing/site-day'
 // owr-s5-8: the page size the older page walks by.
 import { FLOOR_CHAT_LIMITS } from './rules'
 
@@ -339,9 +340,9 @@ describe('the gate ON at A1', () => {
     expect(first.ask).toMatchObject({ existing: false })
     expect(await callsOf(A.bundle1, 'ASK_UNCLEAR')).toBe(before + 1)
     const [callRow] = await admin('SELECT note, "stationId", "standsElsewhere", place, "workOrderId", "bundleId", status::text AS status FROM "HelpCall" WHERE id = $1', [first.ask.callId])
-    // The phone picked a department, and a station by hand in it: the place is the department in words with the station behind it, and the
-    // ask hangs on that station.
-    expect(callRow).toMatchObject({ note: 'Made-up: is the logo on the left or the right?', stationId: A.sew1, standsElsewhere: true, place: 'Stampaggio a iniezione · SEW-01 · Sewing station 1', workOrderId: A.wo1, bundleId: A.bundle1, status: 'SENT' })
+    // The phone picked a department: the place is the department in words. The session's station is none of that department's, so it says
+    // nothing of the place (a station picked by hand there: calls/who-hears.pg); the ask hangs where the people who answer it are.
+    expect(callRow).toMatchObject({ note: 'Made-up: is the logo on the left or the right?', stationId: A.sew1, standsElsewhere: true, place: 'Stampaggio a iniezione', workOrderId: A.wo1, bundleId: A.bundle1, status: 'SENT' })
     const [message] = await admin('SELECT "floorMention" FROM "Message" WHERE id = $1', [first.messageId])
     expect(message!.floorMention).toBe('DESIGNER')
     expect((await messagesOf('worker', A.bundle1)).messages.find((one: Json) => one.id === first.messageId).mention).toBe('DESIGNER')
@@ -406,7 +407,7 @@ describe('the gate ON at A1', () => {
     expect(row.last).not.toBeNull()
     expect((await ok('worker', 'GET', '/floor/chat')).chats.map((one: Json) => one.key)).not.toContain(A.bundle1)
     const given = newId()
-    await replica(`INSERT INTO "DispatchAssignment" (id, "tenantId", "siteId", "workDate", "workOrderId", "bundleIds", "workerId", "updatedAt") VALUES ($1, $2, $3, current_date, $4, ARRAY[$5]::uuid[], $6, now())`, [given, A.tenant, A.siteA1, A.wo1, A.bundle1, A.operator])
+    await replica(`INSERT INTO "DispatchAssignment" (id, "tenantId", "siteId", "workDate", "workOrderId", "bundleIds", "workerId", "updatedAt") VALUES ($1, $2, $3, ${SITE_TODAY}, $4, ARRAY[$5]::uuid[], $6, now())`, [given, A.tenant, A.siteA1, A.wo1, A.bundle1, A.operator])
     try {
       expect((await ok('worker', 'GET', '/floor/chat')).chats.map((one: Json) => one.key)).toContain(A.bundle1)
     } finally {
@@ -423,7 +424,7 @@ describe('the gate ON at A1', () => {
       await ok('lead', 'GET', `/floor/chat/${A.bundle1}/messages`)
       expect((await ok('worker', 'GET', '/floor/chat')).chats.map((one: Json) => one.key)).not.toContain(A.bundle1)
       const given = newId()
-      await replica(`INSERT INTO "DispatchAssignment" (id, "tenantId", "siteId", "workDate", "workOrderId", "bundleIds", "workerId", "updatedAt") VALUES ($1, $2, $3, current_date, $4, ARRAY[$5]::uuid[], $6, now())`, [given, A.tenant, A.siteA1, A.wo1, A.bundle1, A.operator])
+      await replica(`INSERT INTO "DispatchAssignment" (id, "tenantId", "siteId", "workDate", "workOrderId", "bundleIds", "workerId", "updatedAt") VALUES ($1, $2, $3, ${SITE_TODAY}, $4, ARRAY[$5]::uuid[], $6, now())`, [given, A.tenant, A.siteA1, A.wo1, A.bundle1, A.operator])
       try {
         await ok('worker', 'GET', `/floor/chat/${A.bundle1}/messages`)
       } finally {
@@ -445,7 +446,7 @@ describe('the gate ON at A1', () => {
     const restrict = (on: boolean) => replica(`UPDATE "SalesOrder" SET "floorRestricted" = $2, "floorRestrictedAt" = CASE WHEN $2 THEN now() END WHERE id = $1`, [order, on])
     const onDay = (day: string) => replica(`UPDATE "DispatchAssignment" SET "workDate" = ${day} WHERE id = $1`, [given])
     await post('lead', A.bundle1, { text: 'Made-up: a line of a restricted basket' })
-    await replica(`INSERT INTO "DispatchAssignment" (id, "tenantId", "siteId", "workDate", "workOrderId", "bundleIds", "workerId", "updatedAt") VALUES ($1, $2, $3, current_date - 1, $4, ARRAY[$5]::uuid[], $6, now())`, [given, A.tenant, A.siteA1, A.wo1, A.bundle1, A.operator])
+    await replica(`INSERT INTO "DispatchAssignment" (id, "tenantId", "siteId", "workDate", "workOrderId", "bundleIds", "workerId", "updatedAt") VALUES ($1, $2, $3, ${SITE_TODAY} - 1, $4, ARRAY[$5]::uuid[], $6, now())`, [given, A.tenant, A.siteA1, A.wo1, A.bundle1, A.operator])
     try {
       // Given yesterday, not restricted: listed and open, as before.
       expect(await keys()).toContain(A.bundle1)
@@ -454,7 +455,7 @@ describe('the gate ON at A1', () => {
       await no('worker', 'POST', `/floor/chat/${A.bundle1}/messages`, { clientEventId: clientId(), text: 'Made-up' }, 404)
       expect(await keys()).not.toContain(A.bundle1)
       await ok('lead', 'GET', `/floor/chat/${A.bundle1}/messages`)
-      await onDay('current_date')
+      await onDay(SITE_TODAY)
       await ok('worker', 'GET', `/floor/chat/${A.bundle1}/messages`)
       expect(await keys()).toContain(A.bundle1)
     } finally {
@@ -571,7 +572,7 @@ describe('owr-s5-7 — search across the floor chats, and the pinned line', () =
   it('need to know: the worker (another department, not given the basket) finds only what its list holds; given it, it finds it', async () => {
     expect((await search('worker', `q=${word}`)).results.map((result: Json) => result.key)).toEqual(['everybody'])
     const given = newId()
-    await replica(`INSERT INTO "DispatchAssignment" (id, "tenantId", "siteId", "workDate", "workOrderId", "bundleIds", "workerId", "updatedAt") VALUES ($1, $2, $3, current_date, $4, ARRAY[$5]::uuid[], $6, now())`, [given, A.tenant, A.siteA1, A.wo1, A.bundle1, A.operator])
+    await replica(`INSERT INTO "DispatchAssignment" (id, "tenantId", "siteId", "workDate", "workOrderId", "bundleIds", "workerId", "updatedAt") VALUES ($1, $2, $3, ${SITE_TODAY}, $4, ARRAY[$5]::uuid[], $6, now())`, [given, A.tenant, A.siteA1, A.wo1, A.bundle1, A.operator])
     try {
       expect((await search('worker', `q=${word}`)).results.map((result: Json) => result.key)).toEqual([A.bundle1, 'everybody'])
     } finally {
@@ -763,7 +764,7 @@ describe('owr-s5-8 — older messages: GET /floor/chat/:key/messages?before=', (
       expect((await no('worker', 'GET', `/floor/chat/${A.bundle1}/messages?before=${line}`, undefined, 404)).message).toBe('Chat not found.')
       await ok('lead', 'GET', `/floor/chat/${A.bundle1}/messages?before=${line}`)
       const given = newId()
-      await replica(`INSERT INTO "DispatchAssignment" (id, "tenantId", "siteId", "workDate", "workOrderId", "bundleIds", "workerId", "updatedAt") VALUES ($1, $2, $3, current_date, $4, ARRAY[$5]::uuid[], $6, now())`, [given, A.tenant, A.siteA1, A.wo1, A.bundle1, A.operator])
+      await replica(`INSERT INTO "DispatchAssignment" (id, "tenantId", "siteId", "workDate", "workOrderId", "bundleIds", "workerId", "updatedAt") VALUES ($1, $2, $3, ${SITE_TODAY}, $4, ARRAY[$5]::uuid[], $6, now())`, [given, A.tenant, A.siteA1, A.wo1, A.bundle1, A.operator])
       try {
         await ok('worker', 'GET', `/floor/chat/${A.bundle1}/messages?before=${line}`)
       } finally {
