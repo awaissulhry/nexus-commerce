@@ -10,9 +10,11 @@ import type { Issue } from '../core/errors'
  *     (its text or its PDF): a worker reads what the floor records about them in a language they understand. No notice
  *     in force, or none in that language: refused in words, with where to add it (Admin › Privacy);
  *   - a language is REMOVED only when no active worker of the site reads it: change their language first;
- *   - the floor screens have their own words for Italian and English only (factory-web's messages); another language
+ *   - the floor screens have their own words for Italian, English and Urdu (factory-web's messages); another language
  *     the notice has is offered, and the screens say they show Italian or English until its words exist (each new
- *     language needs the Owner's list, Q23, and the privacy consultant's notice text: GATE-PRIVACY).
+ *     language needs the Owner's list, Q23, and the privacy consultant's notice text: GATE-PRIVACY);
+ *   - a language a worker reads comes on BY ITSELF (languageOfWorker): with the worker, when the notice in force has it; else with the
+ *     notice, on the day it is published in that language. So nobody has to find the page of the languages for it.
  */
 
 const CODE = /^[a-z]{2,3}$/
@@ -59,4 +61,34 @@ export function planFloorLanguages(wanted: readonly string[], facts: FloorLangua
     if (workers > 0) problems.push({ path: `remove/${code}`, message: `${workers} active worker${workers === 1 ? '' : 's'} of the site read${workers === 1 ? 's' : ''} ${code}: give them another language first (Admin › Users › Floor workers).` })
   }
   return { locales, added, removed, problems }
+}
+
+/** The languages the floor screens have their own words in: only these come on by themselves. */
+export const SPOKEN_ON_THE_FLOOR = ['it', 'en', 'ur'] as const
+
+export const LANGUAGE_STATES = ['THERE', 'ON', 'WAITS', 'NO_WORDS'] as const
+/**
+ * What becomes of a worker's language at their site: THERE (its tablets offer it already), ON (it comes on now), WAITS (the worker notice in
+ * force does not have it, or none is in force: it comes on when one with it is published), NO_WORDS (the floor screens do not speak it).
+ */
+export type LanguageState = (typeof LANGUAGE_STATES)[number]
+
+export function languageOfWorker(locale: string, facts: Pick<FloorLanguageFacts, 'current' | 'noticeLanguages'>): LanguageState {
+  const code = locale.trim().toLowerCase()
+  if (facts.current.includes(code)) return 'THERE'
+  if (!(SPOKEN_ON_THE_FLOOR as readonly string[]).includes(code)) return 'NO_WORDS'
+  if (facts.current.length >= MAX_FLOOR_LANGUAGES) return 'WAITS'
+  return facts.noticeLanguages?.includes(code) ? 'ON' : 'WAITS'
+}
+
+/**
+ * The language a shared screen of the site speaks while nobody is signed in: the one most of its active workers read, of those its tablets
+ * offer (at a tie, the site's own order); with no worker yet the business's language when the site offers it, else the site's first.
+ */
+export function mainFloorLanguage(facts: Pick<FloorLanguageFacts, 'current' | 'workersByLanguage'>, usual: string): string {
+  const usualCode = usual.trim().toLowerCase().split(/[-_]/)[0]!
+  const read = (code: string) => facts.workersByLanguage[code] ?? 0
+  const most = facts.current.reduce<string | null>((best, code) => (read(code) > (best === null ? 0 : read(best)) ? code : best), null)
+  if (most !== null) return most
+  return facts.current.length === 0 || facts.current.includes(usualCode) ? usualCode : facts.current[0]!
 }

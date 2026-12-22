@@ -11,6 +11,7 @@ import { adminHref, STATUS_TONE } from '../../../shared/model'
 import { OneTimeReveal } from '../../../shared/view/OneTimeReveal'
 import { AdminMessages, GrainChips, NoticeBanner, RecordProblem, StepUp, useRoleWords } from '../../../shared/view/parts'
 import { FLOOR_LOCALES } from '../../model'
+import { WorkerLanguageLine } from '../../view/WorkerLanguageLine'
 // ---- B-TH-269: the worker on RecordFrame (the band in the shell's row, the thread docked CLOSED — R-10, art. 4 —, one notice) ----
 import { RecordFrame } from '../../../../_shared/record-frame/RecordFrame'
 import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
@@ -135,6 +136,7 @@ function WorkerRecord({ model, actions, thread }: { model: WorkerRecordModel; ac
           {/* B-TH-269: ONE notice in the body column, the most serious first; the rest behind "N more notices". */}
           <RecordNotices>
             <NoticeBanner notice={model.notice} onDismiss={actions?.onDismissNotice} />
+            {model.language && <WorkerLanguageLine language={model.language.saved} letterHref={model.language.letterHref} />}
             {own && <Banner tone="info" title={t('worker.ownBanner')} />}
           </RecordNotices>
           {model.tab === 'profile' && <ProfileTab model={model} actions={actions} open={open} />}

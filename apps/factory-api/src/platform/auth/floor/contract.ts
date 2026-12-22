@@ -3,6 +3,7 @@ import { KIOSK_HOME_TESTS } from '@nexus/factory-domain/auth/floor/kiosk'
 import { FLOOR_TONES } from '@nexus/factory-domain/auth/floor/literacy'
 import { DEVICE_MODES } from '@nexus/factory-domain/auth/floor/modes'
 import { defineContract, id, input, instant, output, overrideField } from '@nexus/factory-domain/core/contracts'
+import { LANGUAGE_STATES } from '@nexus/factory-domain/privacy/floor-languages'
 import { workerNoticeGateView } from '../../privacy/contract'
 
 /**
@@ -85,7 +86,7 @@ export const deviceInfo = output({
   /** B-W2b-52 (MES-188): the voice language of the screen's language while nobody is signed in. */
   speech,
   site: floorSite,
-  /** The tenant's language: the screen's language while nobody is signed in (PLT-062). */
+  /** The language of the screen while nobody is signed in (PLT-062): the site's main one (factory-domain mainFloorLanguage), a person's own on their phone. */
   defaultLocale: z.string(),
   /** The site's sign-in rule (Owner answer F1): a badge alone signs in, or the PIN pad follows the badge. */
   signIn: output({ badgeOnly: z.boolean() }),
@@ -357,6 +358,12 @@ export const workerView = output({
 })
 export type WorkerView = z.infer<typeof workerView>
 
+/**
+ * What became of the worker's language at their site: its tablets offer it already (THERE), it came on with this change (ON), it waits for a
+ * letter to the workers in that language (WAITS), or the floor screens do not speak it (NO_WORDS). Null: the change was not about a language.
+ */
+const savedWorker = workerView.extend({ language: output({ locale: z.string(), state: z.enum(LANGUAGE_STATES), site: z.string() }).nullable() })
+
 export const listWorkersContract = defineContract({
   querystring: input({ siteId: id().optional() }),
   response: { 200: output({ workers: z.array(workerView) }) },
@@ -371,7 +378,7 @@ export const createWorkerContract = defineContract({
     userId: id().optional(),
     roleIds: z.array(id()).max(10).optional(),
   }),
-  response: { 200: workerView },
+  response: { 200: savedWorker },
 })
 
 export const editWorkerContract = defineContract({
@@ -383,7 +390,7 @@ export const editWorkerContract = defineContract({
     employeeCode: z.string().trim().min(1).max(32).nullable().optional(),
     userId: id().nullable().optional(),
   }),
-  response: { 200: workerView },
+  response: { 200: savedWorker },
 })
 
 export const workerStatusContract = defineContract({
