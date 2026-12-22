@@ -169,6 +169,7 @@ export function ledgerRow(n: number, over: Partial<LedgerRow> & Pick<LedgerRow, 
     note: null,
     reversalOfId: null,
     reversedById: null,
+    needsTwo: false,
     postedBy: { audience: 'OFFICE', name: PEOPLE.anna, device: null },
     ...over,
   }

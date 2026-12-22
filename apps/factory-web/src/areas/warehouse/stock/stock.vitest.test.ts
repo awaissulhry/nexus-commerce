@@ -288,6 +288,8 @@ describe('an older issue or return is reversed from Movements', () => {
       const move = ledgerRow(1, { reason })
       expect(isWorkOrderMove(move), reason).toBe(true)
       expect(reverseHeldKey(move, can), reason).toBeNull()
+      // A count two people said yes to goes back as a whole, with two.
+      expect(reverseHeldKey({ ...move, reason: 'COUNT', needsTwo: true }, can)).toBe('held.countOfTwo')
       expect(reverseHeldKey({ ...move, reversedById: uid('9999', 9) }, can), reason).toBe('held.alreadyReversed')
       expect(reverseHeldKey(move, { reverse: false }), reason).toBe('held.noReverse')
     }

@@ -171,6 +171,8 @@ const ledgerRowSchema = z.object({
   note: z.string().nullable(),
   reversalOfId: z.string().nullable(),
   reversedById: z.string().nullable(),
+  /** Of a count that needed a second person: it goes back as a whole, with one (Stock › History). */
+  needsTwo: z.boolean(),
   postedBy: z.object({ audience: z.enum(['OFFICE', 'FLOOR', 'SYSTEM']), name: z.string().nullable(), device: z.object({ id: z.string(), name: z.string() }).nullable() }),
   valuation: valuation.nullable().optional(),
   /** B-W2a-11: a SCRAP that is a write-off: its record (the first move's id), its WRITE_OFF reason code and note. */

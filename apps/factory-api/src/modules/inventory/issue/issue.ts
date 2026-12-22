@@ -1,4 +1,4 @@
-import type { Uom } from '@nexus/factory-db'
+import type { LocationKind, Uom } from '@nexus/factory-db'
 import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
@@ -14,6 +14,7 @@ import { INVENTORY_ISSUE_OVERRIDE, INVENTORY_RESERVE_OVERRIDE, INVENTORY_SUBSTIT
 // owr-ov-ffloor (BLOCKS F29): the shade rule passed on the floor's sheet.
 import { INVENTORY_SHADE_OVERRIDE } from '@nexus/factory-domain/inventory/reservations/permissions'
 import { QUALITY_HOLDS_RELEASE } from '@nexus/factory-domain/quality/holds/permissions'
+import { AWAY_PLACES } from '@nexus/factory-domain/inventory/stock-now/rows'
 import { Dec, ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf } from '../../../core/context'
@@ -300,7 +301,9 @@ export async function issueInCommand(
   )
   // What lies without a lot at a hold place is on hold: it is no stock of any work order (the place asked by name: postMoves says so).
   const onHold = lot === null && !body.fromLocationId ? (await heldByQualityHolds(tx, { lotIds: [], hideIds: [], placeIds: placesWithoutLot(lying) })).places : new Set<string>()
-  const balances = lying.filter((balance) => !onHold.has(balance.locationId))
+  // Nor is what lies outside the house (at a workshop, a customer, in a van): no hand here takes it, so it is taken only from a place that is named.
+  const outside = hide !== null || body.fromLocationId || lying.length === 0 ? new Set<string>() : new Set((await tx.location.findMany({ where: { id: { in: lying.map((balance) => balance.locationId) }, kind: { in: [...AWAY_PLACES] as LocationKind[] } }, select: { id: true } })).map((place) => place.id))
+  const balances = lying.filter((balance) => !onHold.has(balance.locationId) && !outside.has(balance.locationId))
   const onHand = balances.reduce((sum, balance) => sum.plus(balance.onHand), ZERO)
   const colour = itemColourId ? await tx.itemColour.findUnique({ where: { id: itemColourId }, select: { code: true } }) : null
   const label = labelOf(item, colour ?? undefined)
