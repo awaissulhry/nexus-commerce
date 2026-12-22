@@ -1,6 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import { can, reachesEveryParty, scopeWhere, type Permission } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { INVENTORY_COUNTS_VIEW } from '@nexus/factory-domain/inventory/counts/permissions'
 import { OPEN_COUNT_STATUSES } from '@nexus/factory-domain/inventory/counts/rules'
 import { quantityText } from '@nexus/factory-domain/inventory/ledger/moves'
 import { INVENTORY_RECEIVE, INVENTORY_REVERSE, INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permissions'
@@ -239,7 +240,8 @@ export async function stockTabCounts(caller: CommandCaller, query: { readonly si
     const lines = orders.length === 0 ? [] : (await workLinesOf(client, [{ id: { in: orders.map((order) => order.id) } }], today, now)).lines
     const due = new Set(lines.filter((line) => line.expectedDate <= today).map((line) => line.purchaseOrderId)).size
     const loose = await client.goodsReceipt.count({ where: { AND: [receiptsOf(actor), site, { kind: 'UNPLANNED', status: 'OPEN' }] } })
-    const counts = await client.stockCount.count({ where: { AND: [scopeWhere(actor, INVENTORY_STOCK_VIEW, { company: 'companyId', site: 'siteId' }) as Prisma.StockCountWhereInput, site, { status: { in: [...OPEN_COUNT_STATUSES] } }] } })
+    // As the list of the counts itself: for who reaches every customer.
+    const counts = !reachesEveryParty(actor, INVENTORY_COUNTS_VIEW) ? 0 : await client.stockCount.count({ where: { AND: [scopeWhere(actor, INVENTORY_COUNTS_VIEW, { company: 'companyId', site: 'siteId' }) as Prisma.StockCountWhereInput, site, { status: { in: [...OPEN_COUNT_STATUSES] } }] } })
     return { deliveries: due + loose, counts }
   })
 }

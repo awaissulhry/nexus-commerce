@@ -73,6 +73,8 @@ const SESSIONS: Record<string, SessionContext> = {
   otherParty: { audience: 'office', tenantId: A.tenant, actorId: newId(), grants: [grantOf([...RECEIVE, 'inventory.reverse'], [A.brand])] },
   /** Works in another plant of the same company. */
   otherPlant: { audience: 'office', tenantId: A.tenant, actorId: newId(), grants: [{ ...grantOf(RECEIVE), sites: [OTHER_PLANT] }] },
+  counter: { audience: 'office', tenantId: A.tenant, actorId: newId(), grants: [grantOf(['inventory.stock.view', 'inventory.counts.view', 'inventory.counts.manage'])] },
+  counterOfOne: { audience: 'office', tenantId: A.tenant, actorId: newId(), grants: [grantOf(['inventory.stock.view', 'inventory.counts.view', 'inventory.counts.manage'], [A.brand])] },
   /** Kept to this supplier: no order of a customer is named. */
   kept: { audience: 'office', tenantId: A.tenant, actorId: newId(), grants: [grantOf(RECEIVE, [A.supplier])] },
 }
@@ -433,7 +435,9 @@ describe('goods without an order', () => {
     expect(done).toMatchObject({ receipt: { number: expect.any(String) }, waitsAt: 'A1-QUA', buyer: 'Seed buyer' })
     expect(await onHand(ZIP)).toEqual(before)
     await refused('viewer', 'POST', '/inventory/deliveries/without-order', body, 403)
-    await refused('otherParty', 'POST', '/inventory/deliveries/without-order', body, 403)
+    // A supplier they do not reach answers as one that is not there.
+    const [hidden, unknown] = [await refused('otherParty', 'POST', '/inventory/deliveries/without-order', body, 400), await refused('otherParty', 'POST', '/inventory/deliveries/without-order', { ...body, supplierId: newId() }, 400)]
+    expect([hidden.message, hidden.issues]).toEqual([unknown.message, unknown.issues])
     const row = (await ok('warehouse', 'GET', '/inventory/deliveries')).came.find((entry: Json) => entry.receiptId === done.receipt.id)
     expect(row).toMatchObject({ state: 'NO_ORDER', order: null, mayTakeBack: false })
     // Its way back: the buyer sends them back.
@@ -462,6 +466,10 @@ describe('the tab', () => {
     expect(other.came.some((entry: Json) => entry.from.id === A.supplier)).toBe(false)
     expect((await ok('viewer', 'GET', '/inventory/deliveries')).coming.every((entry: Json) => entry.mayReceive === false)).toBe(true)
     expect((await ok('warehouse', 'GET', '/inventory/deliveries/counts')).deliveries).toBeGreaterThanOrEqual(2)
+    // How many counts are open is for who may open their list: a person kept to one customer may not.
+    await ok('counter', 'POST', '/inventory/stock-counts', { siteId: A.siteA1, kind: 'CYCLE', itemId: A.lining, start: true }, 201)
+    expect((await ok('counter', 'GET', '/inventory/deliveries/counts')).counts).toBeGreaterThanOrEqual(1)
+    expect((await ok('counterOfOne', 'GET', '/inventory/deliveries/counts')).counts).toBe(0)
     expect((await ok('warehouse', 'GET', `/inventory/deliveries?q=${late.number}`)).coming.map((entry: Json) => entry.purchaseOrderId)).toEqual([late.id])
   })
 })

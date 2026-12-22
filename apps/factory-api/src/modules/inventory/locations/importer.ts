@@ -12,6 +12,8 @@ import { checkWorkshops, workshopCodesOf, workshopForWrite } from '../../../plat
 import { checkCustomers, customerForWrite } from '../../../platform/imports/importers/locations-customer'
 import { LOCATION_KIND_PROFILES } from '@nexus/factory-domain/inventory/locations-depth/kinds'
 import type { ImportAdapter, ImportScope } from '../../../platform/imports/registry'
+import { EVERY_PARTY_WORDS } from '@nexus/factory-domain/core/permissions'
+import { reachesWholeWarehouse } from '../ledger/access'
 import { keepsItsHold, locationChanged } from './locations'
 
 /**
@@ -50,6 +52,8 @@ export const locationsImportAdapter: ImportAdapter = Object.freeze({
   importer: locationsImporter,
   permission: INVENTORY_LOCATIONS_MANAGE,
   viewPermission: INVENTORY_LOCATIONS_VIEW,
+  // Its plan shows every place as it is now, a customer's among them: asked of a person as the page of the places asks it.
+  authorize: (actor) => (reachesWholeWarehouse(actor, INVENTORY_LOCATIONS_MANAGE) ? [] : [{ path: 'importerKey', message: EVERY_PARTY_WORDS.en }]),
   // B-W2b-289: the workshops of Subcontractor rows and the customers of Customer rows (each row's issues together).
   check: async (client, rows, scope) => {
     const workshops = await checkWorkshops(client, rows, scope)
