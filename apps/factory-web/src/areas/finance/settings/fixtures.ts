@@ -65,6 +65,13 @@ function SettingsDesign({ model }: { model: SettingsCase }) {
   return inShell('/finance/settings', createElement(FinanceSettingsView, { model: model.settings, depth }), model.role)
 }
 
+const MONTH = {
+  month: '2026-12',
+  people: [
+    { person: { id: 'demo-finance', name: 'Demo Finance' }, count: 3, sums: [{ currency: 'EUR', short: 210, over: 5 }] },
+    { person: { id: 'demo-owner', name: 'Demo Owner' }, count: 1, sums: [{ currency: 'EUR', short: 0, over: 40 }] },
+  ],
+}
 export const designScreen = defineDesignScreen<SettingsCase>({
   screen: 'SCR-083',
   title: 'Finance settings: company & tax, bank account, e-invoicing (SDI) in test mode, archiving, series, VAT wording, deposits, open points',
@@ -87,7 +94,8 @@ export const designScreen = defineDesignScreen<SettingsCase>({
     { id: 'reminders-order', label: 'Owner · A step before the one above it: Switch on is held with the reason', model: { ...base('owner', { topics: TOPICS_NEW }, 'reminders'), reminders: remindersCase('order', 'owner') } },
     { id: 'reminders-words', label: 'Owner · The words of a step', model: { ...base('owner', {}, 'reminders'), reminders: remindersCase('words', 'owner') } },
     { id: 'reminders-sales', label: 'Sales · Reminders: read only', model: { ...base('sales', {}, 'reminders'), reminders: remindersCase('on', 'sales') } },
-    { id: 'differences', label: 'Finance · Small differences: up to 1.00', model: { ...base('finance', {}, 'differences'), differences: { value: { companyId: COMPANY, inForce: { amount: 100, source: 'COMPANY' }, company: { settingsId: COMPANY, version: 2, amount: 100 }, mayChange: true }, problem: null, busy: false, refused: null, currency: 'EUR' } } },
+    { id: 'differences', label: 'Owner · Small differences: up to 1.00, and what was closed this month', model: { ...base('owner', {}, 'differences'), differences: { value: { companyId: COMPANY, inForce: { amount: 100, source: 'COMPANY' }, company: { settingsId: COMPANY, version: 2, amount: 100 }, most: 5000, mayChange: true }, month: MONTH, problem: null, busy: false, refused: null, currency: 'EUR' } } },
+    { id: 'differences-finance', label: 'Finance · Small differences: the Owner says how much; nothing was closed this month', model: { ...base('finance', {}, 'differences'), differences: { value: { companyId: COMPANY, inForce: { amount: 100, source: 'TENANT' }, company: null, most: 5000, mayChange: false }, month: { month: '2026-12', people: [] }, problem: null, busy: false, refused: null, currency: 'EUR' } } },
     { id: 'differences-sales', label: 'Sales · Small differences without the amount', model: { ...base('sales', {}, 'differences'), differences: { value: { companyId: COMPANY, inForce: { source: 'COMPANY' }, company: { settingsId: COMPANY, version: 2 }, mayChange: false }, problem: null, busy: false, refused: null, currency: 'EUR' } } },
     { id: 'loading', label: 'Loading', model: base('finance', { settings: { status: 'loading' } }) },
     { id: 'error', label: 'The read failed (in words, Try again)', model: base('finance', { settings: { status: 'error', problem: 'problem.read.unavailable' } }) },

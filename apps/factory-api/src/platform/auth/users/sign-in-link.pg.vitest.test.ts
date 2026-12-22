@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { newId } from '@nexus/factory-domain/core/ids'
 import { addTenant, addUser, Browser, enrolTotp, PASSWORD, startHarness, stepUp, type Harness, type TestTenant, type TestUser } from '../sessions/testing/harness'
 import { SIGN_IN_LINK_TTL_MS } from './sign-in-link'
 
@@ -164,6 +165,40 @@ describe('a new phone opens no door to money', () => {
     expect((await newPhone(admina.browser, nina.id)).status).toBe(403)
     await stepUp(h, boss.browser, boss.secret)
     expect((await newPhone(boss.browser, fina.id)).status).toBe(200)
+  })
+
+  it('never opens an account of another company: whose right reaches one company makes no link, of any kind, for who works also elsewhere', async () => {
+    const other = newId()
+    await admin(`INSERT INTO "Company" (id, "tenantId", code, "legalName", "updatedAt") VALUES ($1, $2, 'C2', 'Test company C2', now())`, [other, tenant.id])
+    const own = tenant.companies[0]!.id
+    /** The person's roles reach these companies only. */
+    const only = (userId: string, companies: string[]) => admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica; UPDATE "RoleAssignment" SET "allCompanies" = false, "companyIds" = ARRAY['${companies.join("','")}']::uuid[] WHERE "userId" = '${userId}'; END $$`)
+    const local = await signedIn('local@example.com', 'admin')
+    const here = await signedIn('here@example.com', 'sales')
+    const there = await signedIn('there@example.com', 'sales')
+    const both = await signedIn('both@example.com', 'sales')
+    const later = await signedIn('later2@example.com', 'sales')
+    await only(local.id, [own])
+    await only(here.id, [own])
+    await only(there.id, [other])
+    await only(both.id, [own, other])
+    await only(later.id, [own])
+    await admin(`INSERT INTO "RoleAssignment" (id, "tenantId", "userId", "roleId", "allCompanies", "companyIds", "siteIds", "validFrom") SELECT gen_random_uuid(), "tenantId", "userId", "roleId", false, ARRAY[$2]::uuid[], '{}', now() + interval '7 days' FROM "RoleAssignment" WHERE "userId" = $1`, [later.id, other])
+    await stepUp(h, local.browser, local.secret)
+    for (const person of [there, both, later]) {
+      for (const door of ['new-phone', 'sign-in-link']) {
+        const refused = await local.browser.post(`/auth/users/${person.id}/${door}`, {})
+        expect([refused.status, refused.body.error?.issues?.map((issue: any) => issue.path)], `${door} ${JSON.stringify(refused.body)}`).toEqual([403, ['userId/accountOutOfReach']])
+      }
+      // Nothing of the account changed: the password, the phone, the session.
+      expect((await admin('SELECT "passwordHash" IS NOT NULL AS password, "totpConfirmedAt" IS NOT NULL AS phone FROM "User" WHERE id = $1', [person.id]))[0]).toEqual({ password: true, phone: true })
+      expect((await person.browser.get('/auth/office/me')).status).toBe(200)
+      expect(await admin('SELECT id FROM "PasswordReset" WHERE "userId" = $1', [person.id])).toEqual([])
+    }
+    // At home they help as before; the Owner helps everybody.
+    expect((await newPhone(local.browser, here.id)).status).toBe(200)
+    await stepUp(h, boss.browser, boss.secret)
+    expect((await newPhone(boss.browser, there.id)).status).toBe(200)
   })
 
   it('by mail the link alone is not enough: the office tells a code, five wrong ones end it, and "Forgot password" is no way round', async () => {

@@ -93,6 +93,8 @@ export interface MadeToMeasureGateRequest extends GateBase {
     readonly measurements: Measurements
     /** The body measures of the style's sizes, by size code (null: the size gives none). */
     readonly sizeMeasures: Readonly<Record<string, BodyMeasures | null>>
+    /** The sizes that still say the usual measures of a man, which nobody of the maker looked at: nothing is covered from them. */
+    readonly notLookedAt?: readonly string[]
   }
 }
 
@@ -108,6 +110,7 @@ export const GATE_REASON_CODES = [
   'style_not_made_to_measure',
   'made_to_measure_not_allowed',
   'body_measures_missing',
+  'body_measures_not_looked_at',
   'measurement_missing',
   'measurement_invalid',
   'measurement_outside',
@@ -150,6 +153,10 @@ const isMadeToMeasure = (request: GateRequest): request is MadeToMeasureGateRequ
 function measureReasons(cover: GateCover, coveredSizes: readonly string[], request: MadeToMeasureGateRequest): GateReason[] {
   const certificateId = cover.certificate.id
   const { measurements, sizeMeasures } = request.madeToMeasure
+  const waiting = coveredSizes.filter((size) => (request.madeToMeasure.notLookedAt ?? []).includes(size))
+  if (waiting.length > 0) {
+    return [{ code: 'body_measures_not_looked_at', certificateId, message: `The covered sizes ${waiting.join(', ')} say the usual measures for men: look at them first (Products › Sizes), so that the certified range of certificate ${cover.certificate.number} is known.` }]
+  }
   // The ranges per point, over the covered sizes that give body measures.
   const ranges = new Map<string, { size: string; range: MeasureRange }[]>()
   for (const size of coveredSizes) {

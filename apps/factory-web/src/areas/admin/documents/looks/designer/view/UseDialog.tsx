@@ -41,12 +41,13 @@ export function UseDialog({ model, actions }: { model: DesignerModel; actions?: 
       onClose={close}
       footer={
         <>
-          <span className="fw-adm-hint">{back}</span>
-          <span className="grow" />
-          <Button onClick={close}>{t('cancel')}</Button>
-          <Button variant="primary" disabled={model.busy !== null} aria-busy={model.busy === 'use' || undefined} onClick={() => actions?.onUse?.()}>
-            <Check size={14} aria-hidden /> {t('useIt.go')}
-          </Button>
+          <span className="fw-adm-hint fw-lkd-back">{back}</span>
+          <span className="fw-lkd-go">
+            <Button onClick={close}>{t('cancel')}</Button>
+            <Button variant="primary" disabled={model.busy !== null} aria-busy={model.busy === 'use' || undefined} onClick={() => actions?.onUse?.()}>
+              <Check size={14} aria-hidden /> {t('useIt.go')}
+            </Button>
+          </span>
         </>
       }
     >

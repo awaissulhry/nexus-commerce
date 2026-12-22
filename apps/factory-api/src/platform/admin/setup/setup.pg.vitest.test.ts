@@ -8,6 +8,7 @@ import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
 import { START_KINDS } from '@nexus/factory-domain/numbering/start'
 import { USUAL_CALLS } from '@nexus/factory-domain/production/calls/usual'
 import { STARTER_CLASSES, STARTER_SYMPTOMS } from '@nexus/factory-domain/plant/starter'
+import { usualMeasuresOf } from '@nexus/factory-domain/product/sizes/usual'
 import { USUAL_CARTONS } from '@nexus/factory-domain/shipping/usual-cartons'
 import { routeProblems } from '@nexus/factory-domain/product/routing/rules'
 import { buildApp } from '../../../core/app'
@@ -248,6 +249,10 @@ describe('POST /admin/setup/fill', () => {
     // The page sees the same: nothing is missing.
     const after = await setup('owner')
     expect(after.numbers.companies[0].missing).toEqual([])
+    // Each size says which body it is usually for, so that a label can print; the list says that somebody still has to look at it.
+    const sizes = await admin<{ code: string; m: unknown; usual: boolean }>('SELECT s.code, s."bodyMeasures" AS m, l."usualMeasures" AS usual FROM "Size" s JOIN "SizeScale" l ON l.id = s."scaleId" ORDER BY l.code, s.seq')
+    expect(sizes).toHaveLength(14)
+    for (const size of sizes) expect(size).toEqual({ code: size.code, m: usualMeasuresOf(size.code), usual: true })
     expect(after).toMatchObject({ sizes: { lists: 2, missing: [] }, departments: { missingCentres: [], missingStations: [] }, baskets: { sites: [{ on: true }] }, places: { sites: [{ places: 4, missing: [] }] }, morningRun: { sites: [{ at: '05:00' }] }, helpCalls: { sites: [{ calls: USUAL.length, safety: 'READY', missing: [] }] }, machines: { missing: 0 }, cartons: { companies: [{ boxes: 3, missing: [] }] } })
   })
 

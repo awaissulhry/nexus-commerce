@@ -119,7 +119,9 @@
       "FLOOR_ASK": "Questions of the floor to answer",
       "MAIL_STOPPED": "No mail leaves the factory",
       "MACHINE_BROKEN": "Machines that wait for somebody",
-      "FINAL_INSPECTION": "Garments that wait for their final inspection"
+      "FINAL_INSPECTION": "Garments that wait for their final inspection",
+      "HURT_REPORT": "Calls for a hurt person without a report",
+      "LEFT_SIGN_IN_OPEN": "People who left and can still sign in"
     },
     "severity": {
       "HIGH": "Urgent",
@@ -713,7 +715,13 @@
       "FINAL_INSPECTION.OPEN_one": "{number}: the final inspection is open for {count} piece ({style}).",
       "FINAL_INSPECTION.OPEN_other": "{number}: the final inspection is open for {count} pieces ({style}).",
       "FINAL_INSPECTION.blocks": "Nothing of it is shipped before this check is signed.",
-      "why.FINAL_INSPECTION.quality_inspections_record": "You check garments at this site, for this customer."
+      "why.FINAL_INSPECTION.quality_inspections_record": "You check garments at this site, for this customer.",
+      "HURT_REPORT.WAITS": "{place}: somebody called for a person who is hurt on {calledAt}. There is no report yet.",
+      "HURT_REPORT.blocks": "The law counts from the accident: make the report, or say why there is none.",
+      "LEFT_SIGN_IN_OPEN.OPEN": "The last day of {name} was {day}. Their office sign-in still works.",
+      "LEFT_SIGN_IN_OPEN.blocks": "They can still read what the office reads: close the sign-in.",
+      "why.HURT_REPORT.safety_incidents_manage": "You keep this site's incidents.",
+      "why.LEFT_SIGN_IN_OPEN.users_deactivate": "You look after the sign-ins."
     },
     "actions": {
       "menu": "Actions on {record}",
@@ -1117,6 +1125,10 @@
       "forbidden": "You may not sort mail of this company.",
       "notFound": "This mail is no longer here.",
       "unavailable": "The factory server did not answer. Check the connection and try again."
+    },
+    "putAway": {
+      "short": "Company put away",
+      "body": "It answers one of our threads, but this company is put away: nobody looks there. Assign it to a record of another company, open the company again, or throw the mail away."
     }
   },
   "myProjects": {

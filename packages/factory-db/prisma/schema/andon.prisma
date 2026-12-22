@@ -152,6 +152,8 @@ model HelpCall {
   clientEventId     String?
   /// When it was pressed, as the device says; for one kept on the device, put right by how far its clock was off when it was sent.
   deviceTime        DateTime?      @db.Timestamptz(3)
+  /// A closed call for a hurt person whose health data was erased after its term (privacy retention): who called, the free words, its files.
+  healthErasedAt    DateTime?      @db.Timestamptz(3)
   version           Int            @default(1)
   createdAt         DateTime       @default(now()) @db.Timestamptz(3)
   updatedAt         DateTime       @default(now()) @updatedAt @db.Timestamptz(3)
@@ -172,6 +174,8 @@ model HelpCall {
   customerAskedBy User?        @relation("HelpCallCustomerAskedBy", fields: [tenantId, customerAskedById], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
   // labour.prisma: the waiting time booked while it was open (MES-148).
   waiting   OffStandardEntry[]
+  /// The incident report that was made of it (safety).
+  incident  Incident?
   comers    HelpCallComer[]
 
   @@unique([tenantId, deviceId, clientEventId])

@@ -1,3 +1,4 @@
+import { SAFETY_INCIDENTS_MANAGE, SAFETY_INCIDENTS_VIEW } from '../safety/incidents/permissions'
 import { PLANT_JOBS_WORK, PLANT_REQUESTS_TRIAGE, PLANT_VIEW } from '../plant/permissions'
 import { ALERTS_HANDLE, ALERTS_VIEW } from '../alerts/permissions'
 // B-W2b-307: the approval engine's requests, change orders, SMV changes and inspection plan versions in the inbox.
@@ -139,6 +140,10 @@ export const ATTENTION_KINDS = [
   // Finished garments that are checked with a check of the whole order (a sampling plan): they wait for it, for whoever may do it; opened on
   // the Quality check page.
   'FINAL_INSPECTION',
+  // A call for a hurt person is closed and has no report: for the safety people, until they make it or say why not.
+  'HURT_REPORT',
+  // Somebody who left can still sign in to the office: for whoever may close it, until they do.
+  'LEFT_SIGN_IN_OPEN',
 ] as const
 export type AttentionKind = (typeof ATTENTION_KINDS)[number]
 
@@ -494,6 +499,26 @@ export const KIND_RULES: Readonly<Record<AttentionKind, KindRule>> = Object.free
     act: [QUALITY_INSPECTIONS_RECORD],
     decide: 'OPEN',
     live: ['production.scan_recorded', 'quality.inspection_opened', 'quality.inspection_decided', 'quality.inspection_cancelled', 'quality.garments_released', 'quality.release_reversed'],
+  }),
+  // Calls for a hurt person without a report (modules/insights/sources/hurt-reports.ts), answered on Machines & safety › Incidents.
+  HURT_REPORT: rule({
+    kind: 'HURT_REPORT',
+    category: 'ALERT',
+    label: 'Calls for a hurt person without a report',
+    view: SAFETY_INCIDENTS_VIEW,
+    act: [SAFETY_INCIDENTS_MANAGE],
+    decide: 'OPEN',
+    live: ['help_call.answered', 'incident.reported', 'incident.changed'],
+  }),
+  // Office sign-ins of people who left (modules/insights/sources/left-sign-ins.ts), closed on People › Everybody.
+  LEFT_SIGN_IN_OPEN: rule({
+    kind: 'LEFT_SIGN_IN_OPEN',
+    category: 'ALERT',
+    label: 'People who left and can still sign in',
+    view: 'users.view',
+    act: ['users.deactivate'],
+    decide: 'OPEN',
+    live: ['leaver.started', 'leaver.step_done', 'leaver.ended'],
   }),
   // B-W2b-307: an SMV change proposed by someone else, waiting for a second person (never its proposer).
   SMV_CHANGE: rule({

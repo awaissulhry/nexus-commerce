@@ -35,7 +35,7 @@ describe('what the supplier reads', () => {
   it('names the things, how many, the day, our number and our name', () => {
     const text = orderChatText(words({ note: ' Please send the black ones first. ' }))
     expect(text).toContain('Dear Seed Zoe,')
-    expect(text).toContain('- 200 PCS Zip black, 60 cm (code Z-60)')
+    expect(text).toContain('- 200 pcs Zip black, 60 cm (code Z-60)')
     expect(text).toMatch(/- 30\.5 m² Cowhide, Black/)
     expect(text).toContain('Please send the black ones first.')
     expect(text).toContain('Our order number: SEED-PO-0034.')

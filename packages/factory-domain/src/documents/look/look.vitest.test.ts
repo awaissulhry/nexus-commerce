@@ -115,6 +115,18 @@ describe('the ready looks', () => {
     expect(invoice.facts.map((fact) => fact.label)).toEqual(['Your order', 'Our order', 'Delivery note', 'Pay by'])
   })
 
+  it('the bank number stands on one line: no line of the paper may end inside it, in no look and in both languages', () => {
+    for (const design of [BEFORE_DESIGN, ...READY_LOOKS.map(readyDesign)]) {
+      for (const language of ['it', 'en'] as const) {
+        const document = dressed(design, 'INVOICE', {}, language)
+        const said = wordsOf(cellOf(arrangePaper(document), 'pay')!.content)
+        expect(said.join('\n'), `${design.style} ${language}`).toContain('IT00\u00a0X000\u00a00000\u00a00000\u00a00000\u00a00000\u00a0000')
+        // The other words of the line still part where they are long.
+        expect(said.join('\n')).toContain('Banca Finta · ')
+      }
+    }
+  })
+
   it('without a logo the name of the company stands in its place, once; with one the picture does', () => {
     const plain = arrangePaper(dressed(readyDesign('BAND'), 'QUOTE'))
     expect(wordsOf(cellOf(plain, 'logo')!.content)).toEqual([COMPANY.legalName])

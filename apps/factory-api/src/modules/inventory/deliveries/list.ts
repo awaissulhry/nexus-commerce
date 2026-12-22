@@ -127,7 +127,7 @@ async function fromCustomers(client: Reader, actor: Actor, query: { readonly com
     },
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     take: 500,
-    select: { orderId: true, companyId: true, partyId: true, orderLine: { select: { siteId: true } }, expectedQuantity: true, receivedQuantity: true, uom: true, item: { select: { name: true, kind: true } }, itemColour: { select: { name: true } }, order: { select: { number: true, promiseDate: true } } },
+    select: { orderId: true, companyId: true, partyId: true, orderLine: { select: { siteId: true } }, expectedQuantity: true, receivedQuantity: true, saidAllAt: true, saidAllById: true, uom: true, item: { select: { name: true, kind: true } }, itemColour: { select: { name: true } }, order: { select: { number: true, promiseDate: true } } },
   })
   // Where it is made: the line's plant, or (not chosen yet) any plant of the company. Only what a plant of the reader makes is shown.
   const plants = await client.site.findMany({ where: { companyId: { in: ids(rows.map((row) => row.companyId)) }, kind: 'PLANT', status: 'ACTIVE' }, select: { id: true, companyId: true } })
@@ -135,8 +135,14 @@ async function fromCustomers(client: Reader, actor: Actor, query: { readonly com
     (row.orderLine.siteId ? [row.orderLine.siteId] : query.siteId ? [query.siteId] : plants.filter((plant) => plant.companyId === row.companyId).map((plant) => plant.id)).some((siteId) => can(actor, permission, { companyId: row.companyId, siteId, partyId: row.partyId }))
   const open = rows.filter((row) => row.expectedQuantity.gt(row.receivedQuantity) && mayAtPlantOf(INVENTORY_STOCK_VIEW, row))
   const names = byId(await client.party.findMany({ where: { id: { in: ids(open.map((row) => row.partyId)) } }, select: { id: true, legalName: true, tradeName: true } }))
-  return [...new Set(open.map((row) => row.orderId))].map((orderId) => {
-    const own = open.filter((row) => row.orderId === orderId)
+  const people = byId(await client.user.findMany({ where: { id: { in: ids(open.map((row) => row.saidAllById)) } }, select: { id: true, displayName: true } }))
+  // An order whose rest somebody said nothing more comes of stands last, with who and when: there it is taken back.
+  const orderIds = [...new Set(open.map((row) => row.orderId))].sort((a, b) => Number(!open.some((row) => row.orderId === a && !row.saidAllAt)) - Number(!open.some((row) => row.orderId === b && !row.saidAllAt)))
+  return orderIds.map((orderId) => {
+    const all = open.filter((row) => row.orderId === orderId)
+    const waits = all.filter((row) => !row.saidAllAt)
+    const own = waits.length > 0 ? waits : all
+    const said = waits.length > 0 ? null : own.reduce((latest, row) => (row.saidAllAt! > latest.saidAllAt! ? row : latest))
     const { companyId, partyId, order } = own[0]!
     const party = names.get(partyId)
     return {
@@ -147,6 +153,7 @@ async function fromCustomers(client: Reader, actor: Actor, query: { readonly com
       things: own.length,
       first: own.slice(0, FIRST).map((row) => ({ name: row.item.name, kind: row.item.kind, colour: row.itemColour?.name ?? null, quantity: quantityText(row.expectedQuantity.minus(row.receivedQuantity).toString()), uom: row.uom, hides: null })),
       wantedBy: dayOf(order.promiseDate),
+      saidAll: said ? { at: toUtcIso(said.saidAllAt!), by: said.saidAllById ? (people.get(said.saidAllById)?.displayName ?? null) : null } : null,
       mayReceive: own.some((row) => mayAtPlantOf(INVENTORY_RECEIVE, row)),
     }
   })

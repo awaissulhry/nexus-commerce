@@ -106,6 +106,11 @@ export function InvoicePanel({
         <>
           <GoesTo look={look} before={before} onBefore={onBefore} />
           {problem && <Banner tone="danger" title={problem.key.startsWith('finance:') ? f(problem.key.slice(8), problem.params) : t(problem.key, problem.params)} />}
+          {look.depositsFirst.map((deposit) => (
+            <p key={deposit.number} className="fw-fin-hint">
+              {deposit.gross === undefined ? t('side.depositFirstPlain', { number: deposit.number }) : t('side.depositFirst', { number: deposit.number, amount: money(deposit.gross, look.currency, locale) })}
+            </p>
+          ))}
           <div className="fw-ivd-go">
             {more.length > 0 && <Menu label={<MoreHorizontal size={16} aria-hidden />} triggerProps={{ 'aria-label': t('side.more') }} items={[...more]} />}
             <Button variant="primary" heldReason={held} disabled={busy} aria-busy={busy || undefined} onClick={onGo}>

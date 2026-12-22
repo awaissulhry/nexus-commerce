@@ -1,4 +1,4 @@
-import { DomainError, isDomainError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { DomainError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { PRESS_UNDO_REFUSALS, pressUndoRefusal, type PressKind, type PressStatus } from '@nexus/factory-domain/invoicing/presses/rules'
 import { INVOICES_VIEW } from '@nexus/factory-domain/invoicing/permissions'
 import { RECEIVABLES_VIEW } from '@nexus/factory-domain/receivables/permissions'
@@ -6,6 +6,7 @@ import { command, type CommandCaller } from '../../../core/command'
 import { serverClock } from '../../../core/time'
 import { deleteDraftInCommand } from '../drafts'
 import { assertMay, officeContextOf, readInvoice } from '../store'
+import { rowProblems, type PressLog } from './ask'
 import { lockPress, movePress, outcomeOf, PRESS_RIGHT, pressViews, readPress, type PressView } from './store'
 
 /**
@@ -33,8 +34,8 @@ export async function undoPress(caller: CommandCaller, pressId: string, idempote
   return { press: (await caller.withClient(async (db) => pressViews(db, context, [(await readPress(db, pressId))!], serverClock.now())))[0]! }
 }
 
-/** Several at once (the Undo of "Invoice and send 12"): each its own command; what was acted on meanwhile stays and is named. */
-export async function undoPresses(caller: CommandCaller, pressIds: readonly string[], idempotencyKey?: string): Promise<{ takenBack: number; refused: { id: string; code: string; number: string | null }[] }> {
+/** Several at once (the Undo of "Invoice and send 12"): each its own command; what cannot be taken back is named, and the others still are. */
+export async function undoPresses(caller: CommandCaller, pressIds: readonly string[], idempotencyKey?: string, log?: PressLog): Promise<{ takenBack: number; refused: { id: string; code: string; number: string | null }[] }> {
   let takenBack = 0
   const refused = []
   for (const [index, id] of pressIds.entries()) {
@@ -42,9 +43,8 @@ export async function undoPresses(caller: CommandCaller, pressIds: readonly stri
       await undoPress(caller, id, idempotencyKey ? `${idempotencyKey}:${index}` : undefined)
       takenBack += 1
     } catch (error) {
-      if (!isDomainError(error)) throw error
       const row = await caller.withClient((db) => readPress(db, id))
-      refused.push({ id, code: error.issues?.[0]?.path.split('/').at(-1) ?? error.code.toUpperCase(), number: row ? (outcomeOf(row).number ?? null) : null })
+      refused.push({ id, code: rowProblems(error, log)[0]!.code, number: row ? (outcomeOf(row).number ?? null) : null })
     }
   }
   return { takenBack, refused }

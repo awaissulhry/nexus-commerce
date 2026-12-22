@@ -30,7 +30,7 @@ import { asksOf, choiceOf, dayWhere, filterWhere } from '../../list-filters/wher
 import { recordLabelOf } from '../../threads/labels'
 import { suppressedAmong } from '../outbound'
 import { canGoAgain } from './again'
-import { movedOf } from '../mailbox/still-true'
+import { movedOf, sentAnew, withMoved } from '../mailbox/still-true'
 import type { BlockedView, DeliveryView } from './contract'
 
 /**
@@ -232,13 +232,13 @@ const NOT_GONE: Prisma.EmailOutboundWhereInput = { OR: [{ status: { in: ['FAILED
 const recipientsOf = (row: OutboundRow): string[] => [...row.to, ...row.cc, ...row.bcc]
 
 /** What a person can do about it (again.ts): a mail on a record is kept with its text; a sign-in mail is not, so its person gets a new link. */
-function againOf(actor: Actor, row: OutboundRow, blocked: ReadonlySet<string>, now: Date): DeliveryView['again'] {
+function againOf(actor: Actor, row: OutboundRow, goesTo: readonly string[], blocked: ReadonlySet<string>, now: Date): DeliveryView['again'] {
   if (row.status !== 'FAILED') return null
   // What it says is not true any more, or it is too old: a person writes a new one from the record. (Another address: they see both.)
   if (row.messageId !== null && ((isNotTrueAnyMore(row.failureCode) && row.failureCode !== 'ADDRESS_CHANGED') || now.getTime() - row.queuedAt.getTime() > MAX_AGAIN_AGE_MS)) return null
   const act = canGoAgain(row) ? (can(actor, EMAIL_SEND, { companyId: row.companyId }) ? 'SEND' : null) : row.templateKey === 'auth.invitation' ? 'NEW_LINK' : null
-  // It would fail again while one of its addresses is blocked: that comes first.
-  return act && recipientsOf(row).some((address) => blocked.has(address.toLowerCase())) ? 'UNBLOCK' : act
+  // It would fail again while one of the addresses it goes to now is blocked: that comes first.
+  return act && goesTo.some((address) => blocked.has(address.toLowerCase())) ? 'UNBLOCK' : act
 }
 
 /** GET /email/delivery. */
@@ -278,11 +278,18 @@ export async function listDelivery(caller: CommandCaller, query: DeliveryQuery, 
     const digests = shown.filter((row) => row.templateKey === 'notifications.digest').map((row) => row.id)
     const carried = digests.length === 0 ? [] : await client.notificationDelivery.groupBy({ by: ['emailOutboundId'], where: { emailOutboundId: { in: digests } }, _count: { _all: true } })
     const carriedBy = new Map(carried.map((row) => [row.emailOutboundId, row._count._all]))
-    const blockedOf = await suppressedAmong(client, shown.filter((row) => row.status === 'FAILED').flatMap((row) => recipientsOf(row).map((address) => address.toLowerCase())))
+    // Somebody of these has another address now: a person sends it there, so the old one is not asked about any more.
+    const movedIn = new Map<string, Awaited<ReturnType<typeof movedOf>>>()
+    for (const row of shown) if (canGoAgain(row) && can(actor, EMAIL_SEND, { companyId: row.companyId })) movedIn.set(row.id, await movedOf(client, row))
+    const goesTo = (row: OutboundRow) => recipientsOf(withMoved(row, movedIn.get(row.id) ?? [])).map((address) => address.toLowerCase())
+    const blockedOf = await suppressedAmong(client, shown.filter((row) => row.status === 'FAILED').flatMap(goesTo))
     const mails: DeliveryView[] = []
     for (const row of shown) {
       const full = can(actor, EMAIL_MANAGE, { companyId: row.companyId })
-      const again = againOf(actor, row, blockedOf, now)
+      const offered = againOf(actor, row, goesTo(row), blockedOf, now)
+      // Somebody sent the same anew: this one would arrive a second time.
+      const anew = offered === 'SEND' && (await sentAnew(client, row))
+      const again = anew ? null : offered
       const mayStop = row.status === 'QUEUED' && row.waitingFor !== null && can(actor, EMAIL_SEND, { companyId: row.companyId })
       const visible = [...row.to, ...row.cc]
       const link = visible.map((address) => links.get(`${row.recordType}:${row.recordId}:${address}`)).find((purpose) => purpose !== undefined) ?? null
@@ -305,7 +312,8 @@ export async function listDelivery(caller: CommandCaller, query: DeliveryQuery, 
         waitingFor: row.waitingFor,
         again,
         mayStop,
-        moved: again === 'SEND' && can(actor, THREADS_READ, { companyId: row.companyId }) ? (await movedOf(client, row)).map(({ from, to }) => ({ from, to })) : [],
+        anew: anew || row.failureCode === 'SENT_ANEW',
+        moved: again === 'SEND' && can(actor, THREADS_READ, { companyId: row.companyId }) ? (movedIn.get(row.id) ?? []).map(({ from, to }) => ({ from, to })) : [],
         subject: (mayStop || again === 'SEND') && can(actor, THREADS_READ, { companyId: row.companyId }) ? row.subject : null,
         link,
         notifications: row.templateKey === 'notifications.digest' ? (carriedBy.get(row.id) ?? 0) : null,

@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useMailNow } from '../../../../lib/mail-now/context'
 import { usePathname, useSearchParams } from 'next/navigation'
 import { newIdempotencyKey } from '../../../../lib/api/client'
 import { isApiError } from '../../../../lib/api/errors'
@@ -688,12 +689,24 @@ function RecordContainer({ shipmentId }: { shipmentId: string }) {
    * in words; the same press again ("Ship it anyway") sends the warnings read as `overrides`. owr-ov-d1 (BLOCKS D15): PPE papers
    * not on file open "Do it anyway…" for who may pass them ("The papers travel"), sent again with the reason.
    */
+  // No mail can carry the link to the papers: after the goods left, the window that makes it opens at once (it said so before the press).
+  const mailNow = useMailNow()
+  const byHand = mailNow !== null && !mailNow.ready
+  const [giveLink, setGiveLink] = useState(false)
+  const documentsRead = documents.value !== null
+  useEffect(() => {
+    if (!giveLink || dialog !== null || value?.status !== 'SHIPPED' || !documentsRead) return
+    setGiveLink(false)
+    setDialog({ kind: 'sendLink' })
+  }, [giveLink, dialog, value?.status, documentsRead])
+
   const handOver = (at: Parameters<typeof handOverBody>[0], override?: OverrideInput) => {
     const overrides = handOverWarningsRef.current
     void write(
       async () => {
         const shipped = await shipShipment(api, shipmentId, version(), { ...handOverBody(at), ...(overrides && overrides.length > 0 ? { overrides } : {}), ...(override ? { override } : {}) })
         setOverrideAsk(null)
+        setGiveLink(byHand)
         return shipped
       },
       'notice.shipped',
@@ -871,11 +884,12 @@ function RecordContainer({ shipmentId }: { shipmentId: string }) {
         onDownloadDdt: (ddtId) => void write(async () => openPresigned(await ddtPdfLink(api, ddtId)), null),
         onPrintDdtAgain: (ddtId) => void write(async () => void (await printDdtAgain(api, ddtId)), 'notice.ddtPdf'),
         onAttach: () => void write(async () => void (await attachDocuments(api, shipmentId)), 'notice.attached'),
-        onSendLink: (contactIds, expiresInDays) => {
+        onSendLink: (picked, expiresInDays) => {
+          const contactIds = picked.length > 0 ? picked : undefined // nobody has an address: one link, given by hand
           const key = keyOf('sendLink')
           void write(
             async () => {
-              setSent(await sendDocumentLink(api, shipmentId, { contactIds, expiresInDays }, key))
+              setSent(await sendDocumentLink(api, shipmentId, { ...(contactIds ? { contactIds } : {}), expiresInDays }, key))
             },
             null,
             { keepDialog: true, key: 'sendLink' },

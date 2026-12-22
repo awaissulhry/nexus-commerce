@@ -47,7 +47,17 @@ const goods = {
 
 export const askInvoicesContract = defineContract({
   body: input({
-    items: z.array(input({ ...goods, contactId: id().optional() })).min(1).max(MAX_PRESSES),
+    items: z
+      .array(
+        input({
+          ...goods,
+          contactId: id().optional(),
+          /** What the person saw (VAT included beside the list, the goods alone on a ticked row): another sum now is refused, "look again". */
+          seen: money.price(input({ gross: z.number().int().optional(), goods: z.number().int().optional() })).optional(),
+        }),
+      )
+      .min(1)
+      .max(MAX_PRESSES),
     /** The mail to the customer with the PDF. */
     mail: z.boolean().default(true),
     /** A sentence of the person in that mail. */
@@ -76,6 +86,8 @@ export const checkInvoiceContract = defineContract({
       dueDate: z.string().nullable(),
       /** The number it will get if nobody is faster. */
       numberPreview: z.string().nullable(),
+      /** The deposit's own invoices the press makes first, with the numbers they will get: this one takes them off. */
+      depositsFirst: z.array(output({ number: z.string(), gross: money.price(z.number().int()) })),
       orders: z.array(output({ id: id(), number: z.string() })),
       problems: z.array(problem),
       /** Nothing stops it (a warning may still ask for a reason). */
@@ -96,6 +108,8 @@ export const listPressesContract = defineContract({ querystring: input({ company
 export const askRemindersContract = defineContract({
   body: input({
     items: z.array(input({ id: id(), version: z.number().int().min(1), subject: z.string().trim().min(1).max(200).optional(), body: money.price(z.string().trim().min(1).max(8000)).optional() })).min(1).max(MAX_PRESSES),
+    /** "Send it anyway", with why: money that may pay it, "I paid" … A stop somebody recorded is lifted, not passed. */
+    override: overrideField().optional(),
   }),
   response: { 201: output({ results: z.array(output({ index: z.number().int(), press: pressView.nullable(), problems: z.array(problem) })), waitSeconds: z.number().int() }) },
 })

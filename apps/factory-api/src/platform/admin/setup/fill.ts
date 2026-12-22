@@ -3,6 +3,7 @@ import { can, type Permission } from '@nexus/factory-domain/core/permissions'
 import { NUMBERING_MANAGE } from '@nexus/factory-domain/numbering/permissions'
 import { PLANNING_SETTINGS_MANAGE } from '@nexus/factory-domain/planning/settings/permissions'
 import { normaliseScale, normaliseSize } from '@nexus/factory-domain/product/sizes/rules'
+import { usualMeasuresOf } from '@nexus/factory-domain/product/sizes/usual'
 import { PRODUCT_STYLES_MANAGE } from '@nexus/factory-domain/product/styles/permissions'
 import { PRODUCTION_CALLS_MANAGE } from '@nexus/factory-domain/production/calls/permissions'
 import { PRODUCTION_DEPARTMENTS_MANAGE } from '@nexus/factory-domain/production/departments/permissions'
@@ -94,8 +95,9 @@ export async function fillIn(caller: CommandCaller, body: FillBody, idempotencyK
     if (sizes) {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(concat_ws('|', 'factory.setup-sizes', current_setting('factory.tenant_id', true)), 0))`
       for (const scale of await missingScales(tx)) {
-        const list = scale.sizes.map((code) => normaliseSize({ code }))
-        await writeScaleInCommand(tools, { companyId: null, fields: normaliseScale(scale), dimensions: 1, sizes: list, fits: list.map(() => null) })
+        // With the body each size is usually for: a label prints nothing without it. The list says that somebody still checks them.
+        const list = scale.sizes.map((code) => normaliseSize({ code, bodyMeasures: usualMeasuresOf(code) }))
+        await writeScaleInCommand(tools, { companyId: null, fields: normaliseScale(scale), dimensions: 1, sizes: list, fits: list.map(() => null), usualMeasures: true })
         made.sizes++
       }
     }

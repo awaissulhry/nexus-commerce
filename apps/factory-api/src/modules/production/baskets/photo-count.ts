@@ -25,7 +25,7 @@ const MAX_NOTES = 200
 const FLOOR_NOTE_ACTION = 'production.postFloorNote'
 
 export async function basketPhotoCount(db: Reader, basket: { readonly bundleId: string; readonly workOrderId: string; readonly code: string }): Promise<number> {
-  const calls = await db.helpCall.findMany({ where: { bundleId: basket.bundleId }, select: { id: true } })
+  const calls = await db.helpCall.findMany({ where: { bundleId: basket.bundleId, perPerson: false }, select: { id: true } })
   const callPhotos = calls.length === 0 ? 0 : await db.storedFile.count({ where: { recordType: 'HelpCall', recordId: { in: calls.map((call) => call.id) }, kind: 'PHOTO', status: 'AVAILABLE' } })
   const thread = await db.thread.findFirst({ where: { recordType: 'WorkOrder', recordId: basket.workOrderId }, select: { id: true } })
   if (!thread) return callPhotos

@@ -119,7 +119,9 @@
       "FLOOR_ASK": "Domande della produzione a cui rispondere",
       "MAIL_STOPPED": "Dalla fabbrica non parte nessuna email",
       "MACHINE_BROKEN": "Macchine che aspettano qualcuno",
-      "FINAL_INSPECTION": "Capi che aspettano il controllo finale"
+      "FINAL_INSPECTION": "Capi che aspettano il controllo finale",
+      "HURT_REPORT": "Chiamate per una persona ferita senza segnalazione",
+      "LEFT_SIGN_IN_OPEN": "Chi è uscito e può ancora entrare"
     },
     "severity": {
       "HIGH": "Urgente",
@@ -713,7 +715,13 @@
       "FINAL_INSPECTION.OPEN_one": "{number}: il controllo finale è aperto per {count} capo ({style}).",
       "FINAL_INSPECTION.OPEN_other": "{number}: il controllo finale è aperto per {count} capi ({style}).",
       "FINAL_INSPECTION.blocks": "Niente parte prima della firma di questo controllo.",
-      "why.FINAL_INSPECTION.quality_inspections_record": "Controlli i capi di questo stabilimento, per questo cliente."
+      "why.FINAL_INSPECTION.quality_inspections_record": "Controlli i capi di questo stabilimento, per questo cliente.",
+      "HURT_REPORT.WAITS": "{place}: il {calledAt} qualcuno ha chiamato per una persona ferita. Non c’è ancora una segnalazione.",
+      "HURT_REPORT.blocks": "La legge conta dall’infortunio: fai la segnalazione, o di’ perché non serve.",
+      "LEFT_SIGN_IN_OPEN.OPEN": "L’ultimo giorno di {name} è stato il {day}. L’accesso all’ufficio funziona ancora.",
+      "LEFT_SIGN_IN_OPEN.blocks": "Può ancora leggere quello che legge l’ufficio: chiudi l’accesso.",
+      "why.HURT_REPORT.safety_incidents_manage": "Tieni tu gli incidenti di questa sede.",
+      "why.LEFT_SIGN_IN_OPEN.users_deactivate": "Tieni tu gli accessi."
     },
     "actions": {
       "menu": "Azioni su {record}",
@@ -1117,6 +1125,10 @@
       "forbidden": "Non puoi smistare la posta di questa azienda.",
       "notFound": "Questa email non c'è più.",
       "unavailable": "Il server della fabbrica non ha risposto. Controlla la connessione e riprova."
+    },
+    "putAway": {
+      "short": "Società messa via",
+      "body": "Risponde a una nostra conversazione, ma questa società è messa via: lì nessuno guarda. Assegnala a un record di un’altra società, riapri la società, o butta l’email."
     }
   },
   "myProjects": {

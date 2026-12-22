@@ -82,7 +82,9 @@ export async function answerProblem(caller: CommandCaller, problemId: string, bo
     if (item.actions.done === 0) {
       const added = await addAction(caller, problemId, { version, kind: 'OTHER', description: `Answered at once: ${words}`.slice(0, 500) }, at(key, 'action'))
       const action = added.record.containment.find((row) => row.status === 'OPEN')!
-      const done = await doneAction(caller, problemId, action.id, { version: action.version, evidenceNote: 'The goods wait for this answer.' }, at(key, 'action-done'))
+      // Only what is true: goods wait only where a stop of this problem stands.
+      const waits = await caller.withClient((client) => client.qualityHold.count({ where: { ncrId: problemId, status: 'ACTIVE' } }))
+      const done = await doneAction(caller, problemId, action.id, { version: action.version, evidenceNote: waits > 0 ? 'The goods wait for this answer.' : 'Nothing was stopped.' }, at(key, 'action-done'))
       version = done.record.ncr.version
     }
     const code = await caller.withClient((client) =>

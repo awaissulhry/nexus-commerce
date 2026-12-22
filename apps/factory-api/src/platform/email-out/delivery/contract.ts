@@ -48,6 +48,8 @@ export const deliveryView = output({
   mayStop: z.boolean(),
   /** Only of a mail this reader can stop or send again, and whose conversation they read: two mails to one person are told apart. Else null. */
   subject: z.string().nullable(),
+  /** The same was sent anew by somebody (the same paper, or the same words): nothing to send again. */
+  anew: z.boolean(),
   /** Of a mail this reader can send again: whose address is another one now. "Send again" asks for the new one, and never uses the old one. */
   moved: z.array(output({ from: z.string(), to: z.string() })),
   /** The mail carried a one-off link (a document link, the deposit page, a quote to accept): its purpose. */
@@ -132,8 +134,8 @@ export const unblockContract = defineContract({
 export const sendAgainContract = defineContract({
   params: input({ mailId: id() }),
   /** `twice`: the person read that this mail may have arrived already (its failure code NOT_SURE). */
-  /** `newAddress`: the person saw that somebody has another address now (`moved`), and sends it there. */
-  body: input({ twice: z.boolean().optional(), newAddress: z.boolean().optional() }),
+  /** `newAddresses`: the person saw that somebody has another address now (`moved`), and sends it there: exactly to these. */
+  body: input({ twice: z.boolean().optional(), newAddresses: z.array(z.string().max(320)).min(1).max(50).optional() }),
   response: { 200: output({ id: id(), from: z.string() }) },
 })
 

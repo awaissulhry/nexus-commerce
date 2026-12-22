@@ -83,8 +83,15 @@ const KNOWN: ReadonlySet<string> = new Set(FLOOR_REFUSALS)
 export const PHONE_REFUSALS = ['leaderBack', 'packFirst', 'STAY', 'PHOTO', 'TAKE_OVER'] as const
 const PHONE: ReadonlySet<string> = new Set(PHONE_REFUSALS)
 
+/**
+ * What a release still waits for, when its press was refused for it: said by its name ("Not released yet: the garment label is missing"),
+ * and the page reads the basket again, so the way out stands on it. GARMENT_LABELS_OUTSIDE: the press said no reason for the missing label.
+ */
+const RELEASE_LACKS: Readonly<Record<string, string>> = Object.freeze({ DOCUMENTS: 'DOCUMENTS', CERTIFICATE: 'CERTIFICATE', COMPLIANCE: 'COMPLIANCE', LOTS: 'LOTS', LABELS: 'LABELS', GARMENT_LABELS_OUTSIDE: 'LABELS' })
+
 /** A refusal's code in the floor's words; a code it does not know: "This cannot be done now. Ask your team leader." */
 export function refusalWordsOf(code: string, tb: Translate): string {
+  if (Object.hasOwn(RELEASE_LACKS, code)) return tb('check.notReleased', { count: 1, missing: tb(`check.missing.${RELEASE_LACKS[code]!}`) })
   return KNOWN.has(code) ? tb(`refused.${code}`) : tb('refused.other')
 }
 

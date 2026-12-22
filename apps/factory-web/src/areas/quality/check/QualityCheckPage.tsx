@@ -11,12 +11,13 @@ import { companyPrefix } from '../../../lib/session/session'
 import { undoRefusalSaid } from '../../../lib/undo/model'
 import { useUndo } from '../../../lib/undo/use-undo'
 import { useUndoWords } from '../../../lib/undo/words'
+import { LabelsOwed } from '../../../record-panels/labels-owed/LabelsOwed'
 import { StandardLabelAct } from '../../../record-panels/standard-label/StandardLabelAct'
 import { isStepUpCancelled, liveMatches, useLive, useStepUp } from '../_shared/hooks'
 import { failedAgain, failedRead, problemKey, qualityCan, ready, reading, type Notice, type Read } from '../_shared/model'
 import { QualityMessages, StepUpDialog } from '../_shared/parts'
 import { passBaskets, readCheckBasket, readChecks, sendBack, undoRelease, type CheckBasket, type Checks } from './api'
-import { aheadOf, allOf, askedPieces, backMoves, CHECK_EVENTS, CHECK_NS, draftFor, groupsOf, kindOf, labelReasonOf, NEW_DRAFT, outcomeOf, passBody, readsFor, SHOW_ALL, stillThere, tabOf, toggled, type Draft, type Outcome, type Show } from './model'
+import { aheadOf, allOf, askedPieces, backMoves, CHECK_EVENTS, CHECK_NS, draftFor, groupsOf, kindOf, labelReasonOf, NEW_DRAFT, orderOf, outcomeOf, passBody, readsFor, SHOW_ALL, stillThere, tabOf, toggled, type Draft, type Outcome, type Show } from './model'
 import type { BackState, NotGoodState, QualityCheckAction } from './view/model'
 import { QualityCheckView } from './view/QualityCheckView'
 
@@ -79,6 +80,11 @@ function QualityCheckContainer() {
     setChosen(next)
     setLabelReason(null)
     setDraft((current) => draftFor(current, before, next))
+    // The piece stands in the address: back from the page that solves what it waits for, it is still the one chosen.
+    const url = new URL(window.location.href)
+    if (next.length === 1) url.searchParams.set('open', next[0]!)
+    else url.searchParams.delete('open')
+    window.history.replaceState(null, '', url)
   }, [])
 
   // ---- the lists ----
@@ -294,8 +300,11 @@ function QualityCheckContainer() {
           outcome,
           notice,
           signer: session.user.displayName,
+          // Garments released before their label was on them: of the whole company, said above the lists until it is printed.
+          labelsOwed: <LabelsOwed on={{ ...(session.company ? { companyId: session.company.id } : {}) }} guard={guard} version={now.getTime()} />,
           // The label made, the lists and the piece are read again: the wait is gone.
-          labelAct: (styleId) => <StandardLabelAct key={styleId} styleId={styleId} onMade={() => void load()} />,
+          labelAct: (styleId) => <StandardLabelAct key={styleId} styleId={styleId} orderId={orderOf(rows)} papersSaid={(baskets.value ?? []).some(({ check }) => (check?.standing?.waits ?? check?.rights?.waits ?? []).some((wait) => wait.code === 'DOCUMENTS'))} onMade={() => void load()} />,
+          mayLabel: { printers: holds.has('print.manage'), sizes: holds.has('product.styles.manage'), labels: holds.has('compliance.labels.manage'), certificates: holds.has('compliance.certificates.manage') },
           can: { orders: holds.has('orders.view') || holds.has('orders.view.own'), workOrders: quality.workOrdersView, bundles: holds.has('production.bundles.view'), record: quality.inspectionsRecord, reverse: quality.garmentsReverse },
         }}
         onAction={onAction}

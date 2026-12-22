@@ -33,8 +33,7 @@ import {
   softLocked,
   stepLine,
   sureOf,
-  writeProblem,
-} from './model'
+  writeProblem, TAKE_BACK_REFUSALS } from './model'
 
 /** B-W2b-406 — Finance › Bank: the lists equal factory-domain's, the page's rules, every code worded in both languages. */
 
@@ -78,6 +77,7 @@ describe('the lists equal factory-domain’s', () => {
       ...NUMBER_FORMATS.map((code) => `import.numbers.${code}`),
       ...LINE_STATES.map((code) => `figures.state.${code}`),
       ...FIGURES_REFUSALS.map((code) => `figures.refusal.${code}`),
+      ...TAKE_BACK_REFUSALS.map((code) => `reverse.refusal.${code}`),
     ]
     expect(keys.filter((key) => !worded(key))).toEqual([])
     expect(Object.keys(EN).sort()).toEqual(Object.keys(IT).sort())
@@ -144,6 +144,7 @@ describe('refusals in the page’s words', () => {
     expect(writeProblem(refused(400, ['file/header.Importo']))).toEqual([{ key: 'import.file.sheet' }])
     expect(writeProblem(refused(409, ['writeOff/OVER_TOLERANCE']))).toEqual([{ key: 'writeOff.refusal.OVER_TOLERANCE' }])
     expect(writeProblem(refused(409, ['line/RECORDED_ALREADY']))).toEqual([{ key: 'match.refusal.recorded' }])
+    expect(writeProblem(refused(409, ['refusal/DEPOSIT_INVOICE_ISSUED']))).toEqual([{ key: 'reverse.refusal.DEPOSIT_INVOICE_ISSUED' }])
     expect(writeProblem(refused(409, ['period/SOFT_LOCKED', 'matchId']))).toEqual([{ key: 'period.soft' }, { key: 'problem.write.moved' }])
     expect(softLocked(refused(409, ['period/SOFT_LOCKED']))).toBe(true)
     expect(writeProblem(refused(409, ['figures/NOT_A_CUSTOMER']))).toEqual([{ key: 'figures.refusal.NOT_A_CUSTOMER' }])

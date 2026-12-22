@@ -31,8 +31,10 @@ import { documentCurrencyProblem } from './language-currency/language-currency'
  * anyway: the invoice (or credit note) is issued with the person's reason (`override/PARTY_BLOCKED`, in the audit row).
  * owr-s2-ov3 (BLOCKS A17): PO_NUMBER_REQUIRED — an order of the invoice was made without the PO number its customer's terms want
  * (passed with a reason then): "Order N: the customer's PO number is still to follow", asked again here.
+ * DEPOSIT_NOT_OFF — the deposit of its goods has an invoice of its own (or money that waits for one) and this invoice does not take it off:
+ * the customer would be asked for it twice. A person may take it off the next invoice of the order instead: they say so.
  */
-export const ISSUE_WARNING_CODES: readonly string[] = Object.freeze(['PARTY_BLOCKED', 'PO_NUMBER_REQUIRED'])
+export const ISSUE_WARNING_CODES: readonly string[] = Object.freeze(['PARTY_BLOCKED', 'PO_NUMBER_REQUIRED', 'DEPOSIT_NOT_OFF'])
 
 /** owr-ov-d1 (BLOCKS D54): the problems of an issue, split — the warnings the override kit passes, and the stops. */
 export function issueStops<Problem extends IssueProblem>(problems: readonly Problem[]): { readonly stops: Problem[]; readonly warnings: CheckResult[] } {

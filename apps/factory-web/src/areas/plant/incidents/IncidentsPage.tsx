@@ -8,8 +8,9 @@ import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { useOfficeScope } from '../../../shell/scope/scope-context'
 import { useCoalesced, useLive } from '../_shared/hooks'
 import { markSeen, readCounts, readIncidents, readMachines, readPeople, readPlaces, reportIncident, showPeople, uploadPhoto, type CountsAnswer, type IncidentRow } from './api'
-import { addressOf, addressTerms, incidentOfChange, incidentsCan, INCIDENTS_PATH, listQueryOf, newReportDraft, problemOf, readProblemOf, reportBody, reportHeld, INCIDENTS_BAR, reportHeldFirst, tilePress, todayIn, withAddress, type IncidentsAddress } from './model'
+import { addressOf, addressTerms, draftFromCall, incidentOfChange, incidentsCan, INCIDENTS_PATH, listQueryOf, newReportDraft, problemOf, readProblemOf, reportBody, reportHeld, INCIDENTS_BAR, reportHeldFirst, tilePress, todayIn, withAddress, type IncidentsAddress } from './model'
 import type { ListState, PageNotice, Read, ReportDialogState, ShowPeople } from './view-model'
+import { HurtCallsBlock } from './hurt-calls/use-hurt-calls'
 import { IncidentsView } from './view/IncidentsView'
 
 /**
@@ -43,6 +44,7 @@ export function IncidentsPage() {
   const [selected, setSelected] = useState<string[]>([])
   const [bulkBusy, setBulkBusy] = useState(false)
   const [report, setReport] = useState<ReportDialogState | null>(null)
+  const [callsTurn, setCallsTurn] = useState(0)
   const turns = useRef({ counts: 0, list: 0 })
   const query = useMemo(() => listQueryOf(address, siteId), [address, siteId])
   // N33: the tiles count under the whole bar; the API leaves out, for each tile, the fields it sets itself.
@@ -92,6 +94,7 @@ export function IncidentsPage() {
   const reread = useCoalesced(() => {
     void readCountsNow()
     void readListNow()
+    setCallsTurn((turn) => turn + 1)
   }, 800)
   useLive(
     (change) => {
@@ -106,13 +109,14 @@ export function IncidentsPage() {
   // ---- the Report dialog: opened by the address, its pickers read once when it opens ------------------------------------------
   const heldFirst = reportHeldFirst(can, companyId)
   const reportSite = scope.siteId ?? (scope.sites.length === 1 ? scope.sites[0]!.id : null)
+  const emptyReport = useCallback((forSite: string | null): ReportDialogState => ({ draft: newReportDraft(new Date().toISOString()), places: can.plantView ? { status: 'loading' } : null, machines: null, people: can.pickPeople ? { status: 'loading' } : null, peopleQuery: '', photos: [], capturing: false, busy: false, problem: null, siteId: forSite }), [can.plantView, can.pickPeople])
   useEffect(() => {
     if (!address.report || heldFirst) {
       setReport(null)
       return
     }
-    setReport((current) => current ?? { draft: newReportDraft(new Date().toISOString()), places: can.plantView ? { status: 'loading' } : null, machines: null, people: can.pickPeople ? { status: 'loading' } : null, peopleQuery: '', photos: [], capturing: false, busy: false, problem: null, siteId: reportSite })
-  }, [address.report, heldFirst, can.plantView, can.pickPeople, reportSite])
+    setReport((current) => current ?? emptyReport(reportSite))
+  }, [address.report, heldFirst, emptyReport, reportSite])
 
   const reportOpen = report !== null
   const reportSiteId = report?.siteId ?? null
@@ -233,6 +237,19 @@ export function IncidentsPage() {
 
   return (
     <IncidentsView
+      calls={
+        can.view ? (
+          <HurtCallsBlock
+            siteId={siteId}
+            turn={callsTurn}
+            onReport={(call, came) => {
+              setReport({ ...emptyReport(call.site.id), draft: draftFromCall(call, came) })
+              go({ report: true })
+            }}
+            onChanged={reread}
+          />
+        ) : null
+      }
       model={{
         prefix,
         can,

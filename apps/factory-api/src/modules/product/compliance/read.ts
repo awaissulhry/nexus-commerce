@@ -33,6 +33,7 @@ import { actorOf, type RequestContext } from '../../../core/context'
 import { serverClock, type Clock } from '../../../core/time'
 import { officeOf } from '../../compliance/certificates/certificates'
 import { gateRequestFor } from '../../compliance/certificates/gate'
+import { ownLabelOf } from '../../compliance/labels/own-label'
 import { coloursOfOthers } from '../styles/colours-of-others'
 import { styleScope } from '../styles/store' // B-PR-10
 
@@ -308,7 +309,9 @@ export async function styleCompliance(caller: CommandCaller, styleId: string, qu
     const revisions = await client.styleRevision.findMany({ where: { styleId }, select: REVISION_SELECT, orderBy: { revision: 'asc' } })
     const revision = chosenRevision(revisions, query.revisionId)
     const released = revisions.find((entry) => entry.status === 'RELEASED') ?? null
-    const label = await readLabel(client, revision?.labelTemplateId ?? null)
+    // A revision that was released without a label is frozen: its garments use the label made for the product afterwards, so it is read here too.
+    const own = revision && !revision.labelTemplateId ? await ownLabelOf(client, styleId, revision.id) : null
+    const label = await readLabel(client, revision?.labelTemplateId ?? own?.id ?? null)
 
     // Coverage: rows = the style's colourways (archived ones too, so a gap on them stays visible), columns = its range.
     const others = customerCopy ? await coloursOfOthers(client, { styleId }, customerCopy.partyId) : new Set<string>()

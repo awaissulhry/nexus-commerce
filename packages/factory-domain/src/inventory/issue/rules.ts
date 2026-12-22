@@ -282,11 +282,12 @@ export interface PickedMove {
 /**
  * Why these moves (one issue or one return: the moves of one command) cannot be reversed, or null. `reversed`: some
  * of them have a reversal already. For an issue of a hide, `hide` gives what the work order holds of it and what was
- * cut: giving the issue back to stock must leave what was cut.
+ * cut: giving the issue back to stock must leave what was cut. `short`: goods of an issue the work order holds less of than goes back
+ * (a part came back already): the shelf would hold more than there ever was.
  */
 export function reversalRefusal(
   moves: readonly PickedMove[],
-  facts: { readonly reversed: boolean; readonly workOrderNumber: string; readonly hide?: { readonly code: string; readonly atWorkOrder: DecimalInput; readonly cut: DecimalInput; readonly baseUom: string } | null },
+  facts: { readonly reversed: boolean; readonly workOrderNumber: string; readonly hide?: { readonly code: string; readonly atWorkOrder: DecimalInput; readonly cut: DecimalInput; readonly baseUom: string } | null; readonly short?: { readonly label: string; readonly atWorkOrder: DecimalInput; readonly giving: DecimalInput; readonly baseUom: string } | null },
 ): Refusal | null {
   // B-W2b-100: a REMNANT (a part of a hide that came back with its own tag) is RETURN's twin here.
   if (moves.length === 0 || moves.some((move) => move.reversalOfId !== null || !PICKED_REASONS.includes(move.reason) || move.workOrderId === null)) {
@@ -297,11 +298,18 @@ export function reversalRefusal(
   if (hide && moves[0]!.reason === 'ISSUE') {
     const giving = moves.reduce((sum, move) => sum.plus(dec(move.baseQuantity)), ZERO)
     const stays = dec(hide.atWorkOrder).minus(giving)
-    if (stays.lt(dec(hide.cut))) {
+    if (dec(hide.cut).gt(0) && stays.lt(dec(hide.cut))) {
       return {
         code: 'ALREADY_CUT',
         message: `${text(hide.cut)} ${hide.baseUom} of hide ${hide.code} was already cut for work order ${facts.workOrderNumber}; the issue is not taken back. Return the remnant instead.`,
       }
+    }
+  }
+  const short = facts.short
+  if (short && moves[0]!.reason === 'ISSUE') {
+    return {
+      code: 'MORE_THAN_AT_WORK_ORDER',
+      message: `Work order ${facts.workOrderNumber} holds ${text(dec(short.atWorkOrder))} ${short.baseUom} of ${short.label}; this gave it ${text(dec(short.giving))}, and a part came back already. Return what is left of it instead.`,
     }
   }
   return null

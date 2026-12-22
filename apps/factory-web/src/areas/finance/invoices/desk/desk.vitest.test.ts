@@ -4,9 +4,10 @@ import { describe, expect, it } from 'vitest'
 import { LOCALES } from '../../../../lib/i18n/locales'
 import { createTranslator, messagesFor } from '../../../../lib/i18n/messages'
 import { I18nProvider } from '../../../../lib/i18n/provider'
+import { HELD_REASONS } from '../../receivables/api'
 import type { Asked, Press } from './api'
 import { designScreen, LOOK, PRESS, UNSENT, WORK } from './demo/fixtures'
-import { answerOf, beforeOf, deskAddressOf, groupsOf, mayTick, picksOf, pressProblemOf, rowOf, saidOf, tabShown, waitingCount, warningsOf, type Row } from './model'
+import { answerOf, beforeOf, deskAddressOf, groupsOf, hardHolds, mayTick, picksOf, pressProblemOf, rowOf, saidOf, tabShown, waitingCount, warningsOf, type Row } from './model'
 
 /** Finance › Invoices: what waits and in which order, what may be picked and what it becomes, what a press answers, and every state drawn in both languages. */
 const drawn = (id: string, locale: (typeof LOCALES)[number] = 'en'): string => {
@@ -16,7 +17,7 @@ const drawn = (id: string, locale: (typeof LOCALES)[number] = 'en'): string => {
 }
 const rows = (presses: readonly Press[] = []): Row[] => groupsOf(WORK, presses).flatMap((group) => [...group.rows])
 const kinds = (presses: readonly Press[] = []) => groupsOf(WORK, presses).map((group) => group.kind)
-const EMPTY = { ...WORK, goods: { count: 0, rows: [] }, refused: { count: 0, rows: [] }, said: { count: 0, rows: [] }, late: { count: 0, rows: [] }, drafts: { count: 0, rows: [] } }
+const EMPTY = { ...WORK, goods: { count: 0, rows: [] }, refused: { count: 0, rows: [] }, notSent: { count: 0, rows: [] }, said: { count: 0, rows: [] }, late: { count: 0, rows: [] }, drafts: { count: 0, rows: [] } }
 
 describe('what waits', () => {
   it('goods first, then a no of the tax office, "I paid", late ones, drafts; an empty group is not there', () => {
@@ -52,11 +53,22 @@ describe('picking several', () => {
     const picks = picksOf(twice.filter((row) => mayTick(row, can)))
     expect(picks.invoices).toHaveLength(2)
     expect(picks.invoices[0]!.ddtIds).toEqual([first!.ddtId, 'another'])
+    // The sum the rows showed goes with it; who sees no sums sends none.
+    expect(picks.invoices[0]!.seen).toEqual({ goods: first!.amount! * 2 })
+    const blind = picksOf([{ kind: 'goods', key: 'b', row: { ...first!, amount: undefined } }])
+    expect(blind.invoices[0]).not.toHaveProperty('seen')
     expect(picks.reminders).toHaveLength(1)
   })
 })
 
 describe('before and after the press', () => {
+  it('"I paid" may be passed with a reason, a recorded stop may not: it is lifted; every hold has its words', () => {
+    const held = (code: string) => ({ code, words: '' }) as Parameters<typeof hardHolds>[0][number]
+    expect(hardHolds([held('SAID_PAID'), held('UNPLACED_PAYMENT')])).toEqual([])
+    expect(hardHolds([held('SAID_PAID'), held('STOP_DISPUTE'), held('CHANGED')]).map((entry) => entry.code)).toEqual(['STOP_DISPUTE', 'CHANGED'])
+    for (const locale of LOCALES) for (const code of HELD_REASONS) expect(createTranslator(locale, messagesFor(locale, ['finance-desk'])['finance-desk']!)(`late.why.${code}`), code).not.toContain('late.why')
+  })
+
   it('the mail is ticked when there is somebody to write to, the tax office only with a connection', () => {
     expect(beforeOf(LOOK)).toMatchObject({ mail: true, taxOffice: true, contactId: LOOK.mail.contacts[0]!.id })
     expect(beforeOf({ ...LOOK, taxOffice: 'none', mail: { contacts: [], problem: 'NO_CONTACT' } })).toMatchObject({ mail: false, taxOffice: false, contactId: null })
@@ -77,6 +89,9 @@ describe('before and after the press', () => {
     expect(pressProblemOf(refused[0]!.problems[0]!)).toEqual({ from: 'finance-desk', key: 'why.PRESSED_ALREADY' })
     expect(pressProblemOf({ code: 'BUYER', path: 'party', message: '' })).toEqual({ from: 'finance', key: 'check.BUYER' })
     expect(pressProblemOf({ code: 'version', path: 'body/version', message: '' }).key).toBe('why.VERSION')
+    // What holds a reminder is said in the words of its own side; one row that broke says so, the others went.
+    expect(pressProblemOf({ code: 'HOLD_SAID_PAID', path: 'override/HOLD_SAID_PAID', message: '' })).toEqual({ from: 'finance-desk', key: 'late.why.SAID_PAID' })
+    expect(pressProblemOf({ code: 'INTERNAL_ERROR', path: '', message: '' })).toEqual({ from: 'finance-desk', key: 'why.INTERNAL_ERROR' })
   })
 })
 
@@ -86,11 +101,31 @@ describe('the page', () => {
       for (const locale of LOCALES) {
         const html = drawn(id, locale).replace(/\b[\w-]+\.(?:pdf|com)\b/g, '')
         expect(html.length, id).toBeGreaterThan(500)
-        expect(html.match(/\b(?:side|goods|late|said|unsent|owing|group|bar|tick|until|find|mail|tax|go|held|why|numbers|remind)\.[a-z]\w+(?:\.\w+)?\b/)?.[0] ?? null, `${id} (${locale})`).toBeNull()
+        expect(html.match(/\b(?:side|goods|notSent|late|said|unsent|owing|group|bar|tick|until|find|mail|tax|go|held|why|numbers|remind)\.[a-z]\w+(?:\.\w+)?\b/)?.[0] ?? null, `${id} (${locale})`).toBeNull()
         expect(html, `${id} (${locale})`).not.toMatch(/\{\w+|plural/)
         expect(html, `${id} (${locale})`).not.toMatch(/\b(?:invoices|receivables|payments|money)\.(?:view|manage|issue|price|record)\b/)
       }
   })
+  it('an invoice that is not at the tax office: why, its day and one press; without a connection the file and "It is sent"', () => {
+    const linked = drawn('not-at-tax-office')
+    expect(linked).toContain('Not at the tax office yet · 2')
+    expect(linked).toContain('The tax office did not get it')
+    expect(linked).toContain('Send it now')
+    expect(linked).toContain('Nobody sent it to the tax office')
+    const byHand = drawn('for-the-bookkeeper')
+    expect(byHand).toContain('Your bookkeeper sends it to the tax office')
+    expect(byHand).toContain('It is sent')
+    expect(byHand).not.toContain('Send it now')
+  })
+
+  it('a late invoice asks for its late part, says what is not due yet; while reminders are off, that it goes only by hand', () => {
+    const page = drawn('late')
+    expect(page).toMatch(/€\s350\.00 late/)
+    expect(page).toMatch(/€\s700\.00 more is not due yet/)
+    expect(page).not.toContain('This one goes only because you send it')
+    expect(drawn('late-none')).toContain('This one goes only because you send it')
+  })
+
   it('says before the press that the number is final, and names no tax office that is not there', () => {
     expect(drawn('todo')).toContain('only a credit note repairs it')
     expect(drawn('no-link')).toContain('No connection to the tax office')

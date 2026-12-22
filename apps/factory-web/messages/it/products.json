@@ -895,6 +895,7 @@
     "style_not_made_to_measure": "Il prodotto non è su misura.",
     "made_to_measure_not_allowed": "Il certificato non consente capi su misura.",
     "body_measures_missing": "La taglia non ha misure del corpo.",
+    "body_measures_not_looked_at": "Le taglie hanno le misure del corpo usuali da uomo, e nessuno le ha ancora guardate.",
     "measurement_missing": "Manca una misura.",
     "measurement_invalid": "Una misura non è valida.",
     "measurement_outside": "Una misura è fuori da ciò che il certificato copre."

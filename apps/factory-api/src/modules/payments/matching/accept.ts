@@ -13,14 +13,17 @@ import { PAYMENTS_RECORD, PAYMENTS_VIEW, PAYMENTS_VOID } from '@nexus/factory-do
 import { PAYMENTS_WRITE_OFF } from '@nexus/factory-domain/payments/write-offs/permissions'
 import { noteOf, WRITE_OFF_REFUSAL_WORDS, type WriteOffReason } from '@nexus/factory-domain/payments/write-offs/write-offs'
 import { PAYABLES_VIEW } from '@nexus/factory-domain/payables/permissions'
+import { UNDO_HELD_WORDS } from '@nexus/factory-domain/sales/orders/money-plan'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf, SYSTEM_ACTOR_ID, type OfficeContext } from '../../../core/context'
 import { honourPeriodLocks } from '../../accounting/period-guard'
 import { ordersOfInvoices, ordersOfRequests, settleOrders } from '../../invoicing/from-shipment/settlement'
+import { reopenDepositInCommand } from '../../sales/deposits/deposits'
 import { LINE_COLUMNS, MATCH_COLUMNS, type LineRow, type MatchRow } from '../bank/store'
 import { lockAll, lockMoney } from '../locks'
 import { allocateInCommand, insertPayment, isUniqueViolation, type Allocated } from '../payments'
 import { officeContextOf, readPayment } from '../store'
+import { depositUndoVerdict } from '../undo'
 import { toleranceOf } from '../write-offs/sums'
 import { reverseWriteOffInCommand, writeOffInCommand } from '../write-offs/write-offs'
 import { openItemsOf, partiesOf } from './facts'
@@ -46,7 +49,8 @@ import { linesNaming, lockMatching, refreshSuggestions } from './suggest'
  * (the reconciliation of today's manual work) is accepted as it is; money out names the supplier invoice it paid (its
  * PAID stays payables' action). The line's other suggestions go, and the suggestions of other lines that named the same
  * items or payment are looked at again. Taking back an acceptance that recorded its payment takes back its write-offs and
- * allocations and voids the payment first (W1's rules: a PAID deposit request keeps its money), in the same command.
+ * allocations and voids the payment first, in the same command; a deposit request it had paid in full is asked for again, unless an
+ * invoice of it stands (payments/undo depositUndoVerdict).
  *
  * Who: payments.bank.match over the company; money in also payments.record (and payments.writeOff to write off) over
  * the company and the party; money out payables.view; taking a recorded payment back payments.void.
@@ -86,6 +90,8 @@ function assertMayAccept(context: OfficeContext, line: Pick<LineRow, 'companyId'
   } else mayOn(context, PAYABLES_VIEW, line.companyId, match.partyId)
 }
 
+/** Why the money stays, with the code the page words (the same codes as POST /payments/:id/take-back). */
+const takeBackRefusal = (code: string, words: { readonly en: string; readonly it: string }): DomainError => new DomainError('conflict', words.en, [{ path: `refusal/${code}`, message: words.en, words }])
 const writeOffRefused = (code: keyof typeof WRITE_OFF_REFUSAL_WORDS): DomainError => new DomainError('conflict', WRITE_OFF_REFUSAL_WORDS[code], [{ path: `writeOff/${code}`, message: WRITE_OFF_REFUSAL_WORDS[code] }])
 
 /** The bank reference the recorded payment carries: the line's (one form), else one made of the line's id. */
@@ -374,18 +380,24 @@ async function reverseInCommand(caller: CommandCaller, match: MatchRow, line: Li
     if (recordedPayment) {
       const paymentId = current.paymentId!
       await lockMoney(tx, tools.context, 'payment', paymentId)
-      const allocations = await tx.paymentAllocation.findMany({ where: { paymentId }, select: { id: true, amount: true, invoiceId: true, depositRequestId: true, reversalOfId: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
+      const allocations = await tx.paymentAllocation.findMany({ where: { paymentId }, select: { id: true, amount: true, invoiceId: true, depositRequestId: true, reversalOfId: true, carriedFromId: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
       const reversedIds = new Set(allocations.flatMap((row) => (row.reversalOfId ? [row.reversalOfId] : [])))
       const live = allocations.filter((row) => row.reversalOfId === null && !reversedIds.has(row.id))
       await lockAll(tx, tools.context, 'deposit', live.flatMap((row) => (row.depositRequestId ? [row.depositRequestId] : [])))
       await lockAll(tx, tools.context, 'invoice', live.flatMap((row) => (row.invoiceId ? [row.invoiceId] : [])))
-      if ((await tx.refund.count({ where: { paymentId, status: { in: ['DUE', 'PAID'] } } })) > 0) throw new InvalidStateError('Part of this payment is refunded or due to be: cancel or void the refund first, then take the acceptance back.')
-      const paidRequests = await tx.depositRequest.findMany({ where: { id: { in: live.flatMap((row) => (row.depositRequestId ? [row.depositRequestId] : [])) }, status: 'PAID' }, select: { id: true } })
-      if (paidRequests.length > 0) throw new InvalidStateError('A deposit request this payment paid is PAID: its money stays (a refund is a credit note and a refund).')
+      if ((await tx.refund.count({ where: { paymentId, status: { in: ['DUE', 'PAID'] } } })) > 0) throw takeBackRefusal('REFUNDED', { en: 'Part of this payment is refunded or due to be: cancel or void the refund first, then take the acceptance back.', it: 'Parte di questo pagamento è rimborsata o lo sarà: prima annulla il rimborso, poi riprendi la conferma.' })
+      if (live.some((row) => row.carriedFromId !== null)) throw takeBackRefusal('CARRIED', UNDO_HELD_WORDS.CARRIED)
+      // A deposit this money had paid in full: asked for again while no invoice of it stands (the one rule of every way back of money).
+      const paidRequests = await tx.depositRequest.findMany({ where: { id: { in: live.flatMap((row) => (row.depositRequestId ? [row.depositRequestId] : [])) }, status: 'PAID' }, select: { id: true, status: true, fiscalDocument: true }, orderBy: { id: 'asc' } })
+      for (const request of paidRequests) {
+        const verdict = await depositUndoVerdict(tx, request, false)
+        if (!verdict.may) throw takeBackRefusal(verdict.code!, verdict.why!)
+      }
       // Its write-offs still standing, then its allocations, are taken back (append-only rows), then the payment is voided.
       for (const writeOff of await tx.paymentWriteOff.findMany({ where: { paymentId, reversalOfId: null, reversals: { none: {} } }, select: { id: true } })) {
         await reverseWriteOffInCommand(tools, writeOff.id, `The bank line's acceptance was taken back: ${reason}`)
       }
+      for (const request of paidRequests) await reopenDepositInCommand(tools, request.id, reason)
       for (const allocation of live) {
         const id = newId()
         await tx.paymentAllocation.create({ data: { id, companyId: line.companyId, partyId: current.partyId, paymentId, invoiceId: allocation.invoiceId, depositRequestId: allocation.depositRequestId, amount: -allocation.amount, reversalOfId: allocation.id, note: reason, createdAt: tools.now, createdById: actorIdOf(tools) }, select: { id: true } })

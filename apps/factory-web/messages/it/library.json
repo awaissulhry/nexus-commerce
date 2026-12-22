@@ -988,6 +988,16 @@
       "missing_one": "{point}: {count} taglia non ha ancora la misura.",
       "missing_other": "{point}: {count} taglie non hanno ancora la misura."
     },
+    "usual": {
+      "title": "Queste sono le misure del corpo usuali da uomo. Sono giuste per i tuoi capi?",
+      "body": "Finché non lo dici, nessuna etichetta di un capo di protezione si stampa con queste. Per donna, per ragazzi o per modelli tuoi: cambia la taglia.",
+      "right": "Sono giuste",
+      "said": "Le misure del corpo sono giuste.",
+      "none": "Le taglie non dicono per quale corpo sono.",
+      "noneBody": "Senza, l'etichetta di un capo di protezione non si stampa.",
+      "fill": "Scrivi quelle usuali da uomo",
+      "filled": "Le misure del corpo usuali da uomo sono scritte. Guardale: le etichette aspettano finché non dici che sono giuste."
+    },
     "points": {
       "title": "Punti di misura",
       "intro": "Le misure del corpo delle sue taglie, ognuna in un’unica unità per tutta la scala.",
@@ -1047,7 +1057,7 @@
       "offered": "Offerta nelle nuove gamme",
       "offeredHint": "No: archiviata, resta dove è usata.",
       "measures": "Misure del corpo",
-      "measuresHint": "L’intervallo di ogni punto a cui corrisponde questa taglia; basta un estremo. Lascia vuoti entrambi per togliere un punto da questa taglia.",
+      "measuresHint": "Per quali corpi è questa taglia: da e a. L'etichetta stampa tutti e due. Lascia vuoti entrambi per togliere il punto da questa taglia.",
       "min": "{point} da",
       "max": "{point} a",
       "unit": "Unità",
@@ -1060,6 +1070,8 @@
       "held": {
         "point": "Non è un codice punto: {point} (lettere minuscole, cifre e _).",
         "number": "{point}: numeri sopra 0 con al massimo 2 decimali.",
+        "from": "{point}: scrivi anche il valore più piccolo.",
+        "to": "{point}: scrivi anche il valore più grande.",
         "order": "{point}: l’inizio è al massimo la fine.",
         "unit": "{point}: la scala lo misura in un’altra unità.",
         "tooMany": "Al massimo 30 punti per taglia."

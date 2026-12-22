@@ -84,7 +84,8 @@
     "DEBIT_NOTE_TARGET": "La fattura a cui si aggiunge questa nota di debito non può averne una.",
     "SELF_INVOICE_OFF": "Le autofatture attendono il commercialista: il loro interruttore è spento (Impostazioni amministrazione › Impostazione fiscale).",
     "SELF_INVOICE_KIND": "L’app non può fare questo tipo di autofattura.",
-    "SELF_INVOICE_MISSING": "Questa autofattura non ha la registrazione del suo acquisto dall'estero."
+    "SELF_INVOICE_MISSING": "Questa autofattura non ha la registrazione del suo acquisto dall'estero.",
+    "DEPOSIT_NOT_OFF": "L’acconto di questa merce non è tolto da questa fattura: il cliente lo pagherebbe due volte. Elimina questa bozza e rifalla dalla merce: l’acconto si toglie da solo."
   },
   "checks": {
     "allPass": "Tutti i controlli sono superati. Avrà il numero {number} con la data di oggi.",
@@ -744,7 +745,10 @@
       "sdiNotConnected": "Lo SDI non è collegato: da qui non si può inviare nulla. La fattura tiene il suo numero e il suo PDF. La fattura elettronica la invia il tuo commercialista.",
       "sdiPaused": "Il collegamento SDI è in pausa: non si invia nulla finché un amministratore non lo riattiva (Sistema › Connessioni e API).",
       "step_up": "Serve un nuovo codice dell’app di autenticazione.",
-      "unavailable": "Il server non ha risposto: riprova tra poco."
+      "unavailable": "Il server non ha risposto: riprova tra poco.",
+      "DEPOSIT_INVOICE_WAITS": "L’acconto è appena stato pagato: la sua fattura va prima, da sola, entro dieci minuti. Fai questa dopo, o chiedi a chi può emettere fatture.",
+      "DEPOSIT_INVOICE_DRAFT": "C’è una bozza della fattura d’acconto: prima emettila o eliminala.",
+      "DEPOSIT_INVOICE_FIRST": "La fattura d’acconto va prima, e ora non si può fare. Guarda l’acconto."
     }
   },
   "record": {
@@ -1198,7 +1202,8 @@
       "issue": "Emettere una fattura le assegna il numero per sempre: scrivi il codice della tua app di autenticazione.",
       "reminders": "Da ora i tuoi clienti possono ricevere solleciti: scrivi il codice della tua app di autenticazione.",
       "sdi": "Inviare una fattura allo SDI la rende valida: scrivi il codice della tua app di autenticazione.",
-      "td02": "Emettere la fattura di acconto le assegna il numero per sempre: scrivi il codice della tua app di autenticazione."
+      "td02": "Emettere la fattura di acconto le assegna il numero per sempre: scrivi il codice della tua app di autenticazione.",
+      "differences": "Questo dice quanto di un debito si può chiudere senza i soldi: scrivi il codice della tua app di autenticazione."
     },
     "title": "Conferma che sei tu"
   },

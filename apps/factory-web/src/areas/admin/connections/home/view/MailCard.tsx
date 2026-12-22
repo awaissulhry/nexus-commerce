@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { CheckCircle2, Clock3, Gauge, Reply, Send } from 'lucide-react'
 import { Card, Disclosure, Field } from '@nexus/ui/components'
 import { Button, Input } from '@nexus/ui/primitives'
@@ -8,7 +8,7 @@ import { MIN_DAILY_LIMIT } from '@nexus/factory-domain/email/mailbox'
 import { formatNumber } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import type { MailboxState, Waited } from '../api'
-import { firstNames, NS, waitedCount, waitedNames } from '../model'
+import { firstNames, NS, waitedCount, waitedNames, nearlyFull } from '../model'
 import { timeOf } from './ConnectionsHomeView'
 import '../home.css'
 
@@ -35,6 +35,15 @@ export function MailCard({ model, actions }: { readonly model: MailCardModel; re
   const t = useT(NS)
   const locale = useLocale()
   const { mailbox, queue, canManage, status } = model.state
+  const raised = nearlyFull(model.state)
+  // The button goes with its press: the focus goes to the day's line, which says the new number.
+  const day = useRef<HTMLSpanElement>(null)
+  const pressed = useRef(false)
+  useEffect(() => {
+    if (raised !== null || !pressed.current) return
+    pressed.current = false
+    day.current?.focus()
+  }, [raised])
   if (!mailbox || !queue) return null
   const first = firstNames(waitedNames(model.waited))
   const waited = waitedCount(model.waited)
@@ -69,7 +78,7 @@ export function MailCard({ model, actions }: { readonly model: MailCardModel; re
         </div>
         <div className="fw-cnx-row">
           {queue.waiting ? <Clock3 size={18} aria-hidden /> : <Gauge size={18} aria-hidden />}
-          <span className="fw-cnx-cell">
+          <span className="fw-cnx-cell" ref={day} tabIndex={-1}>
             <b>{t('card.day', { used: number(queue.used), limit: number(queue.dailyLimit) })}</b>
             <span className="fw-cnx-sub">
               {queue.waiting
@@ -82,6 +91,18 @@ export function MailCard({ model, actions }: { readonly model: MailCardModel; re
             </span>
           </span>
         </div>
+        {raised !== null && (
+          <div className="fw-cnx-row">
+            <Gauge size={18} aria-hidden />
+            <span className="fw-cnx-cell">
+              <b>{t('card.nearlyFull')}</b>
+              <span className="fw-cnx-sub">{t('card.nearlyFullLine')}</span>
+            </span>
+            <Button size="sm" disabled={model.busy} onClick={() => ((pressed.current = true), actions?.onLimit?.(raised))}>
+              {t('card.raise', { limit: number(raised) })}
+            </Button>
+          </div>
+        )}
         <div className="fw-cnx-row">
           <Reply size={18} aria-hidden />
           <span className="fw-cnx-cell">

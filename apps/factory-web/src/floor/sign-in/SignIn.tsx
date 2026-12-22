@@ -5,6 +5,7 @@ import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { useConfirmFeedback } from '@nexus/ui/floor'
 import type { OverrideWarning } from '../../lib/window-shell/override'
 import { badgeChoosesPin, changePin, chooseFirstPin, signIn, type Credentials, type SignInRoute } from '../api'
+import { zxingCamera } from '../camera'
 import { useFloor, useFloorRouter } from '../FloorApp'
 import { useFloorKeys } from '../keys'
 import { isBadgeCode, newPinProblem, ownPersonOf } from '../model'
@@ -49,6 +50,7 @@ function SignInScreen() {
   const feedback = useConfirmFeedback()
   const { device, me, crewStep } = store
   const switching = Boolean(me && store.pendingSwitch)
+  const phone = device?.device.mode === 'PHONE'
   const adding = Boolean(me && crewStep?.kind === 'join')
   const member = crewStep?.kind === 'switch' ? crewStep : null
   const onCrew = adding || Boolean(me && member)
@@ -347,6 +349,7 @@ function SignInScreen() {
         step,
         badgeOnly: Boolean(device?.signIn.badgeOnly),
         roster: (device?.roster ?? []).map((entry) => ({ id: entry.id, name: entry.displayName })),
+        phoneFirst: phone && device?.roster.length === 0,
         problem,
         changeProblem,
         busy,
@@ -360,6 +363,7 @@ function SignInScreen() {
       }}
       onFrame={onFrame}
       onAction={(action) => void onAction(action)}
+      camera={phone ? zxingCamera : undefined}
     />
   )
 }

@@ -9,3 +9,9 @@
   display: block;
   color: var(--nds-text-2);
 }
+.fw-stdlabel-asks {
+  display: grid;
+  gap: var(--nds-space-4);
+  margin: 0;
+  padding-inline-start: var(--nds-space-16);
+}

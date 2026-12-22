@@ -1,12 +1,19 @@
 import { createElement, type ReactElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { I18nProvider } from '../../../../lib/i18n/provider'
 import { opensStockList, stockRights, stockTabsFor } from '../model'
 import { cameRow, comingRow, customerRow, deliveries, deliveryFacts, dueLine, leatherLine } from './fixtures'
-import { bodyOf, cameHeld, draftOf, groupsOf, hidesFromList, leatherOpen, newHide, numberOf, stateOf, supplierReads, troubleOf, type CameDraft } from './model'
+import { cannotGo, asJpegs } from './photos'
+import { CustomerWindow, type CustomerState } from './view/CustomerWindow'
+import { bodyOf, cameHeld, comesShort, draftOf, groupsOf, hidesFromList, leatherOpen, newHide, numberOf, stateOf, supplierReads, troubleOf, type CameDraft } from './model'
 import { compareDecimals, multiplyDecimals, subtractDecimals, sumDecimals } from './numbers'
 import { DeliveriesView, type DeliveriesModel } from './view/DeliveriesView'
+
+// The window's own place in the page is not drawn on a server: what it holds is.
+vi.mock('../../../../lib/window-shell/view/WindowShell', () => ({
+  WindowShell: ({ title, subtitle, act, more, children }: { title: string; subtitle?: string; act?: { words: string; held?: string | null } | null; more?: unknown; children: unknown }) => createElement('section', null, title, ' ', subtitle, children as never, more as never, act ? createElement('button', null, act.words, ' | ', act.held ?? 'goes') : null),
+}))
 
 /** Stock › Deliveries: the groups of the list, what the window "It came…" fills in, sends and tells, and who sees which button. */
 const nothing = () => undefined
@@ -60,6 +67,14 @@ describe('the list', () => {
     expect(render(createElement(DeliveriesView, { model: model([...PLANNER, 'purchasing.send']), onAction: nothing }))).toContain('Ask them…')
   })
 
+  it('"that is all" stands last with who and when, and only with its way back', () => {
+    const said = (over = {}) => render(createElement(DeliveriesView, { model: model(WAREHOUSE, { list: deliveries({ coming: [], fromCustomers: [customerRow({ saidAll: { at: '2026-12-22T10:00:00.000Z', by: 'Seed Walter' }, ...over })] }) }), onAction: nothing }))
+    for (const text of ['That is all, said Seed Walter on', 'nothing more comes', 'More comes after all']) expect(said()).toContain(text)
+    expect(said()).not.toContain('It came…')
+    expect(said({ mayReceive: false })).not.toContain('More comes after all')
+    expect(said({ saidAll: { at: '2026-12-22T10:00:00.000Z', by: null } })).toContain('That is all, said on')
+  })
+
   it('nothing waits: one sentence and the first button', () => {
     const html = render(createElement(DeliveriesView, { model: model(WAREHOUSE, { list: deliveries({ coming: [] }) }), onAction: nothing }))
     expect(html).toContain('No delivery is on its way.')
@@ -85,8 +100,8 @@ describe('"It came…"', () => {
     expect(stateOf(facts.lines[1]!, wrong.lines[1]!)).toMatchObject({ came: '280', missing: '20', more: null, bad: null })
     expect(troubleOf(facts, wrong)).toEqual({ notGood: [expect.objectContaining({ quantity: '12', fault: 'BROKEN' })], missing: [expect.objectContaining({ quantity: '20', name: 'Puller' })] })
     const reads = supplierReads(facts, wrong)!
-    expect(reads).toContain('- 12 PCS Zip red, 40 cm (code Z-40): broken or faulty. The slider falls off.')
-    expect(reads).toContain('- 20 PCS Puller')
+    expect(reads).toContain('- 12 pcs Zip red, 40 cm (code Z-40): broken or faulty. The slider falls off.')
+    expect(reads).toContain('- 20 pcs Puller')
     const body = bodyOf(facts, wrong, 2)
     expect(body).toMatchObject({ tell: 'MAIL', photos: 2, lines: [{ came: '60', notGood: { fault: 'BROKEN', quantity: '12', word: 'The slider falls off.' } }, { came: '280' }] })
   })
@@ -136,5 +151,33 @@ describe('leather', () => {
     expect(cameHeld(facts, withLine({ way: 'SUM', sum: { area: '12', hides: '' } }))?.key).toBe('came.held.hides')
     const list = hidesFromList('T-1 4,12 A\nT-2 3.96 Z', facts.grades, true)
     expect(list.hides.map(({ supplierCode, area, grade }) => [supplierCode, area, grade])).toEqual([['T-1', '4,12', 'A'], ['T-2', '3,96', null]])
+  })
+})
+
+describe('a customer who sends less', () => {
+  const lines = [{ item: { id: 'it-logo', code: 'LOGO', name: 'Their logo', tracking: 'LOT' }, colour: null, uom: 'ROLL' as const, open: '50.0000', place: null }]
+  const state = (over: Partial<CustomerState> = {}): CustomerState => ({ orderId: 'so-112', facts: { order: { id: 'so-112', number: 'SEED-SO-0112', companyId: 'co-a' }, customer: { id: 'cu-1', name: 'Seed Racing' }, site: { id: 's-1', code: 'A1', name: 'Seed plant' }, lines, places: [{ id: 'p-1', code: 'A4-1', name: 'Rack' }] }, readFailed: false, came: ['48'], thatIsAll: false, placeId: 'p-1', paper: '', busy: false, problem: null, ...over })
+  const html = (over: Partial<CustomerState> = {}, locale: 'en' | 'it' = 'en') => {
+    const now = state(over)
+    return render(createElement(CustomerWindow, { state: now, held: null, short: comesShort(lines, now.came), onCame: nothing, onNext: nothing, onPress: nothing, onRetry: nothing, onClose: nothing }), locale)
+  }
+  it('is asked only when less is typed than was due', () => {
+    expect([['48'], ['50'], ['50,0'], [''], ['60'], ['x']].map((came) => comesShort(lines, came))).toEqual([true, false, false, true, false, true])
+    expect(html()).toContain('That is all: nothing more comes for this order')
+    expect(html({ came: ['50'] })).not.toContain('That is all')
+    expect(html({}, 'it')).toContain('È tutto: per questo ordine non arriva altro')
+  })
+  it('with nothing today the button says what it does', () => {
+    expect(html({ came: [''], thatIsAll: true })).toContain('That is all, go on')
+    expect(html({ came: ['48'], thatIsAll: true })).not.toContain('That is all, go on')
+  })
+})
+
+describe('photos that do not open here', () => {
+  const photo = (name: string, type: string) => new File(['made-up'], name, { type })
+  it('are counted, whatever the phone calls them; one that no browser opens stays as it was', async () => {
+    const photos = [photo('a.jpg', 'image/jpeg'), photo('IMG_1.HEIC', ''), photo('b', 'image/heif')]
+    expect(cannotGo(photos)).toBe(2)
+    expect(await asJpegs(photos)).toEqual(photos)
   })
 })

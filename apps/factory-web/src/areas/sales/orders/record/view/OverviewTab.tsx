@@ -86,6 +86,7 @@ function FlowOverview({ order, model, actions, customFields, waiting }: { order:
       {/* s3-after-print (N11): the customer changed a file after the print — on top until Seen, as on Files. */}
       <OrderAfterPrintNotice order={order} model={model} actions={actions} />
       <BeforePrintPart order={order} prefix={model.prefix} mayPrint={!!model.can.printStart} version={order.version} />
+      {model.labelsOwed ?? null}
       {/* Five cards: where it is (with its pieces) and the customer's message | what waits, the dates, the facts and links. The people stand in the band. */}
       <div className="fw-flow-two">
         <div className="fw-flow-col">

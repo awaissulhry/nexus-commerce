@@ -8,7 +8,7 @@ import { assertMayCall, assertVersion, bodyIssue, contextOf, officeOf, refuse, t
 import { comeToHurt, isComerMove } from './comers'
 import { answersAsFirstAider } from './heard'
 import { stepInCommand } from './station'
-import { callRecord, lockCall, readCall, scopeOfCall, type CallRow, type Reader } from './store'
+import { callForReceipt, callAfter, callRecord, lockCall, readCall, scopeOfCall, type CallRow, type Reader } from './store'
 // owr-s5-15: Answered on the locked basket's ask gives the basket to the one who asked — Give to…'s own preparation and command body.
 import { ACCESS_REFUSALS, isAccessAskCode } from '@nexus/factory-domain/production/baskets/signals'
 import { assignInCommand, prepareAssign, type PreparedAssign } from '../dispatch/assignments'
@@ -128,14 +128,14 @@ export async function answerCall(caller: CommandCaller, callId: string, step: Ca
     })
     // owr-s5-15: the give in the same command (a refusal rolls the answer back: the ask stays open).
     if (give && !(await givenAlready(tools.tx, give, tools.now))) await assignInCommand(tools, give.prepared)
-    return { call: await callRecord(tools.tx, after, context, tools.now) }
+    return { call: await callForReceipt(tools.tx, after, context, tools.now) }
   }).catch(async (error: unknown) => {
     // The two taps came in one moment: the first one was written while this one waited for the call.
     const said = await saidAlready()
     if (said) return { result: { call: said.call }, replayed: true }
     throw error
   })
-  return { ...result, replayed }
+  return { ...(await callAfter(caller, context, result)), replayed }
 }
 
 /** The outcome record must exist at the call's site (a task: of the site, or of its company with no site). */
@@ -170,7 +170,7 @@ export async function nameOutcome(caller: CommandCaller, callId: string, body: {
     const scope = scopeOfCall(call)
     tools.audit({ recordType: 'HelpCall', recordId: callId, ...scope, before: { outcomeRecordType: null, outcomeRecordId: null }, after: { outcomeRecordType: body.recordType, outcomeRecordId: body.recordId } })
     tools.emit({ type: 'help_call.changed', subject: callId, ...scope, payload: { callId, stationId: call.stationId, lineId: call.lineId, change: 'OUTCOME', outcomeRecordType: body.recordType } })
-    return { call: await callRecord(tx, (await readCall(tx, callId))!, context, now) }
+    return { call: await callForReceipt(tx, (await readCall(tx, callId))!, context, now) }
   })
-  return { ...result, replayed }
+  return { ...(await callAfter(caller, context, result)), replayed }
 }

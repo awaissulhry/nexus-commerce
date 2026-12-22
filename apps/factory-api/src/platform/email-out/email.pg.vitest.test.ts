@@ -132,32 +132,49 @@ async function notify(tenantId: string, accountId: string, body: string): Promis
 /** The bytes of the shared quote PDF (made up). */
 const QUOTE_PDF = Buffer.concat([Buffer.from('%PDF-1.7\n% made-up quote for the email tests\n'), Buffer.from([0x00, 0xff, 0x10, 0x80])])
 
+/** A real JPEG, 24 × 16 pixels, with a made-up camera and a made-up GPS place (45°27'51"N 9°11'24"E) in it. */
+const PHONE_PHOTO = Buffer.from(
+  'ffd8ffe000104a46494600010100000100010000ffe100c24578696600004d4d002a000000080004010f00020000000c0000003e01100002000000090000004a01120003000000010006000088250004' +
+  '0000000100000054000000004d616465557050686f6e65004d6f64656c2031320000000400010002000000024e00000000020005000000030000008a0003000200000002450000000004000500000003' +
+  '000000a2000000000000002d000000010000001b00000001000004fe0000001900000009000000010000000b000000010000001800000001ffdb0043000d090a0b0a080d0b0a0b0e0e0d0f1320151312' +
+  '1213271c1e17202e2931302e292d2c333a4a3e333646372c2d405741464c4e525352323e5a615a50604a51524fffdb0043010e0e0e131113261515264f352d354f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f' +
+  '4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4fffc00011080010001803012200021101031101ffc4001f0000010501010101010100000000000000000102030405' +
+  '060708090a0bffc400b5100002010303020403050504040000017d01020300041105122131410613516107227114328191a1082342b1c11552d1f02433627282090a161718191a25262728292a343536' +
+  '3738393a434445464748494a535455565758595a636465666768696a737475767778797a838485868788898a92939495969798999aa2a3a4a5a6a7a8a9aab2b3b4b5b6b7b8b9bac2c3c4c5c6c7c8c9ca' +
+  'd2d3d4d5d6d7d8d9dae1e2e3e4e5e6e7e8e9eaf1f2f3f4f5f6f7f8f9faffc4001f0100030101010101010101010000000000000102030405060708090a0bffc400b51100020102040403040705040400' +
+  '010277000102031104052131061241510761711322328108144291a1b1c109233352f0156272d10a162434e125f11718191a262728292a35363738393a434445464748494a535455565758595a636465' +
+  '666768696a737475767778797a82838485868788898a92939495969798999aa2a3a4a5a6a7a8a9aab2b3b4b5b6b7b8b9bac2c3c4c5c6c7c8c9cad2d3d4d5d6d7d8d9dae2e3e4e5e6e7e8e9eaf2f3f4f5' +
+  'f6f7f8f9faffda000c03010002110311003f00e4a1d3fdaafc3a7fb56e43a7ff00b357e1d3ff00d9adaa634e4c1661b6a6143a7ffb3457590e9ffecd15c52c6ebb9f4f4730f7773fffd9',
+  'hex',
+)
+
 /**
  * An AVAILABLE file of a quote, written straight into the table (the files flow is tested in platform/files); with
  * `bytes`, its object is put in the local store first (one files.put), so the worker can attach it.
  */
-async function file(recordId: string, sharedWith: string | null, bytes?: Buffer, sizeBytes = bytes?.byteLength ?? 100): Promise<string> {
+async function file(recordId: string, sharedWith: string | null, bytes?: Buffer, sizeBytes = bytes?.byteLength ?? 100, as: { readonly name: string; readonly contentType: string } = { name: sharedWith ? 'Preventivo giacche.pdf' : 'Costi interni.pdf', contentType: 'application/pdf' }): Promise<string> {
   const id = newId()
   const store = (await first(`SELECT id FROM "IntegrationAccount" WHERE "tenantId" = $1 AND provider = 'R2'`, [tenant.id])).id
   const key = `t/${tenant.id}/c/${tenant.companies[0]!.id}/2026/${newId()}`
   const sha256 = createHash('sha256').update(bytes ?? id).digest('hex')
-  if (bytes) await h.files.storage.put(system(), store, { key, contentType: 'application/pdf', body: bytes, sha256 })
+  if (bytes) await h.files.storage.put(system(), store, { key, contentType: as.contentType, body: bytes, sha256 })
   await admin(
     `INSERT INTO "StoredFile" (id, "tenantId", "companyId", "recordType", "recordId", kind, "originalName", "contentType", "sizeBytes", sha256,
        "storeAccountId", "storageKey", status, visibility, "partyId", "availableAt")
-     VALUES ($1, $2, $3, 'Quote', $4, 'DOCUMENT', $5, 'application/pdf', $11, $6, $7, $8, 'AVAILABLE', $9::"FileAudience"[], $10, now())`,
+     VALUES ($1, $2, $3, 'Quote', $4, 'DOCUMENT', $5, $12, $11, $6, $7, $8, 'AVAILABLE', $9::"FileAudience"[], $10, now())`,
     [
       id,
       tenant.id,
       tenant.companies[0]!.id,
       recordId,
-      sharedWith ? 'Preventivo giacche.pdf' : 'Costi interni.pdf',
+      as.name,
       sha256,
       store,
       key,
       sharedWith ? ['OFFICE', 'PARTNER'] : ['OFFICE'],
       sharedWith,
       sizeBytes,
+      as.contentType,
     ],
   )
   return id
@@ -357,7 +374,7 @@ describe('sending from a record thread (COL-024)', () => {
     expect(mail.raw).not.toContain('archive@mail-a.example.com')
     const text = textOf(mail.raw)
     expect(text).toContain('Buongiorno,\necco il preventivo per le giacche.')
-    expect(text).toContain('Allegati:\n- Preventivo giacche.pdf')
+    expect(text).toContain('Allegati:\n- File 1.pdf')
     expect(text).toContain('Test company C1 in liquidazione\nSede legale: Via Esempio 1, 50100 Firenze (FI)')
     expect(text).toContain('P. IVA IT00000000000 · C.F. 00000000000')
     expect(text).toContain('Registro Imprese di FI n. 00000000000 · REA FI-123456')
@@ -366,8 +383,8 @@ describe('sending from a record thread (COL-024)', () => {
 
     // The attachment's bytes and name travel in the MIME, read once through the file store (worker, not the command).
     expect(mail.raw).toContain('Content-Type: multipart/mixed; boundary=')
-    expect(mail.raw).toContain('Content-Disposition: attachment; filename="Preventivo giacche.pdf"')
-    const part = /filename="Preventivo giacche\.pdf"\r\n\r\n([A-Za-z0-9+/=\r\n]+?)\r\n--/.exec(mail.raw)?.[1] ?? ''
+    expect(mail.raw).toContain('Content-Disposition: attachment; filename="File 1.pdf"')
+    const part = /filename="File 1\.pdf"\r\n\r\n([A-Za-z0-9+/=\r\n]+?)\r\n--/.exec(mail.raw)?.[1] ?? ''
     expect(Buffer.from(part.replace(/\r\n/g, ''), 'base64').equals(QUOTE_PDF)).toBe(true)
     const { storageKey } = await first(`SELECT "storageKey" FROM "StoredFile" WHERE id = $1`, [sharedFile])
     expect(await admin(`SELECT status FROM "IntegrationCall" WHERE operation = 'files.read' AND "requestSummary"->>'key' = $1`, [storageKey])).toEqual([{ status: 'SUCCEEDED' }])
@@ -631,5 +648,40 @@ describe('s3-files: an attachment marked priced since the mail was written', () 
     } finally {
       for (const { id } of ended) await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "RoleAssignment" SET "validTo" = NULL WHERE id = '${id}'; COMMIT;`)
     }
+  })
+})
+
+describe('a photo that leaves with a mail', () => {
+  it('sends a photo without the place and the camera it was taken with, by a neutral name; a kind that cannot be cleaned is refused in words', async () => {
+    const photo = await file(quote, partyOne, PHONE_PHOTO, undefined, { name: 'Other Brand jacket.jpg', contentType: 'image/jpeg' })
+    const has = (bytes: Buffer) => ({ camera: bytes.includes('MadeUpPhone'), place: bytes.includes(Buffer.from([0x25, 0x88])) || bytes.includes(Buffer.from([0x88, 0x25])), jpeg: bytes.subarray(0, 2).toString('hex') === 'ffd8' && bytes.subarray(-2).toString('hex') === 'ffd9' })
+    expect(has(PHONE_PHOTO)).toEqual({ camera: true, place: true, jpeg: true })
+    const answer = await send(sales, quote, { to: ['buyer@example.com'], subject: 'La foto', body: 'Ecco la foto.', attachments: [photo] })
+    expect(answer.status, JSON.stringify(answer.body)).toBe(201)
+    await work(answer.body.email.id)
+    const { raw } = h.ses.mails.at(-1)!
+    expect(raw).not.toContain('Other Brand')
+    const part = /filename="Foto 1\.jpg"\r\n\r\n([A-Za-z0-9+/=\r\n]+?)\r\n--/.exec(raw)?.[1] ?? ''
+    const got = Buffer.from(part.replace(/\r\n/g, ''), 'base64')
+    expect(has(got)).toEqual({ camera: false, place: false, jpeg: true })
+    // The picture itself is the same, to the byte; and the office's own file keeps everything.
+    const scan = (bytes: Buffer) => bytes.subarray(bytes.lastIndexOf(Buffer.from([0xff, 0xda])))
+    expect(scan(got).equals(scan(PHONE_PHOTO))).toBe(true)
+    const kept = await first(`SELECT "storeAccountId", "storageKey" FROM "StoredFile" WHERE id = $1`, [photo])
+    expect((await h.files.storage.read(system(), kept.storeAccountId, kept.storageKey, 10_000))!.equals(PHONE_PHOTO)).toBe(true)
+
+    const heic = await file(quote, partyOne, undefined, 100, { name: 'collo.heic', contentType: 'image/heic' })
+    const check = await sales.post(`/threads/Quote/${quote}/emails/check`, { to: ['buyer@example.com'], subject: 'La foto', body: 'Ecco la foto.', attachments: [heic] })
+    expect(check.body.warnings, JSON.stringify(check.body)).toContainEqual({ code: 'PHOTO_PLACE', items: ['collo.heic'] })
+    const refused = await send(sales, quote, { to: ['buyer@example.com'], subject: 'La foto', body: 'Ecco la foto.', attachments: [heic] })
+    expect([refused.status, refused.body.error.issues]).toEqual([400, [{ path: 'body/attachments/0', message: expect.stringContaining('keeps where it was taken') }]])
+    const film = await file(quote, partyOne, undefined, 100, { name: 'cucitura.mp4', contentType: 'video/mp4' })
+    expect((await send(sales, quote, { to: ['buyer@example.com'], subject: 'Il video', body: 'Ecco.', attachments: [film] })).body.error.issues[0].message).toContain('photo or film')
+    // A damaged one is found when it leaves: its mail does not go, and says why.
+    const damaged = await file(quote, partyOne, Buffer.from('not a picture at all'), undefined, { name: 'rotta.jpg', contentType: 'image/jpeg' })
+    const mails = h.ses.mails.length
+    const broken = (await send(sales, quote, { to: ['buyer@example.com'], subject: 'La foto', body: 'Ecco la foto.', attachments: [damaged] })).body.email.id
+    await work(broken)
+    expect([(await outboundOf(broken)).status, (await outboundOf(broken)).failureCode, h.ses.mails.length]).toEqual(['FAILED', 'PHOTO_PLACE', mails])
   })
 })

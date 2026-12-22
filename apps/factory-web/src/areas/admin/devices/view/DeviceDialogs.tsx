@@ -1,14 +1,14 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { Banner, Field, Stepper } from '@nexus/ui/components'
+import { Banner, Disclosure, Field, Stepper } from '@nexus/ui/components'
 import { phraseMatches } from '@nexus/ui/components'
 import { QrCode } from '@nexus/ui/components/QrCode/index'
 import { Button, Input, RadioCard, Select, Spinner } from '@nexus/ui/primitives'
 import { Countdown, Modal } from '../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../lib/i18n/provider'
 import { DEVICE_KINDS, FLOOR_DEVICE_MODES, PRINTER_KINDS, PRINTER_STATUSES, type Device, type DeviceKind, type FloorDeviceMode, type Printer, type PrinterKind, type PrinterStatus } from '../../shared/api'
-import { enrolProblems, printerDraft, printerProblems, showsLine, suggestDeviceName, type EnrolDraft, type EnrolModel, type PersonChoice, type PrinterDialog, type PrinterDraft, type SiteChoice } from '../model'
+import { enrolProblems, nextPrinter, printerDraft, printerProblems, TECHNICAL_FIELDS, showsLine, suggestDeviceName, type EnrolDraft, type EnrolModel, type PersonChoice, type PrinterDialog, type PrinterDraft, type SiteChoice } from '../model'
 
 /**
  * The Devices dialogs (design 02 admin.devices pop-ups): Enrol a device (a stepper: where it will work and what it is for
@@ -57,10 +57,6 @@ export function EnrolWizard({
     }
     // The dialog opens fresh for each enrolment.
   }, [model?.step])
-  // The sites may arrive after the dialog opened (`?enrol=1`): the draft takes the one the select shows.
-  useEffect(() => {
-    if (model?.step === 'where' && !draft.siteId && sites[0]) setDraft((current) => ({ ...current, siteId: model.siteId ?? sites[0]!.id }))
-  }, [model, sites, draft.siteId])
   useEffect(() => {
     if (model?.step === 'where' && draft.mode === 'PHONE' && draft.siteId) onPeople?.(draft.siteId)
     // Asked once per site while the phone is being set up.
@@ -87,7 +83,7 @@ export function EnrolWizard({
         model.step === 'where' ? (
           <>
             <Button onClick={onClose}>{t('common.cancel')}</Button>
-            <Button variant="primary" onClick={submit} heldReason={tried && !ready ? t('form.fixFirst', { count: Object.keys(problems).length }) : busy ? t('common.saving') : null}>
+            <Button variant="primary" onClick={submit} heldReason={sites.length === 0 ? t('devices.held.noSite') : tried && !ready ? t('form.fixFirst', { count: Object.keys(problems).length }) : busy ? t('common.saving') : null}>
               {t('devices.enrolCreate')}
             </Button>
           </>
@@ -283,20 +279,25 @@ export function PrinterModal({
   const t = useT('admin')
   const printer = dialog?.kind === 'edit' ? (printers.find((item) => item.id === dialog.printerId) ?? null) : null
   const [draft, setDraft] = useState<PrinterDraft>(() => printerDraft(printer, (dialog?.kind === 'new' ? dialog.siteId : null) ?? sites[0]?.id ?? ''))
+  // What was typed for a new printer; not typed: the app's own code and name stand there.
+  const [typed, setTyped] = useState<{ readonly code?: string; readonly name?: string }>({})
   const [tried, setTried] = useState(false)
   useEffect(() => {
     setDraft(printerDraft(printer, (dialog?.kind === 'new' ? dialog.siteId : null) ?? sites[0]?.id ?? ''))
+    setTyped({})
     setTried(false)
   }, [dialog])
   if (!dialog) return null
   const creating = dialog.kind === 'new'
   const taken = printers.filter((item) => item.siteId === draft.siteId).map((item) => item.code)
-  const problems = printerProblems(draft, taken, creating)
+  const next = nextPrinter(draft.kind, taken)
+  const now: PrinterDraft = creating ? { ...draft, code: typed.code ?? next.code, name: typed.name ?? t(`printers.form.new.${draft.kind}`, { n: next.number }) } : draft
+  const problems = printerProblems(now, taken, creating)
   const ready = Object.keys(problems).length === 0
   const shown = (field: string) => (tried && problems[field] ? t(problems[field]!) : undefined)
   const submit = () => {
     setTried(true)
-    if (ready && !busy) void onSave?.({ ...draft, code: draft.code.trim().toUpperCase() }, printer)
+    if (ready && !busy) void onSave?.({ ...now, code: now.code.trim().toUpperCase() }, printer)
   }
   return (
     <Modal
@@ -308,7 +309,7 @@ export function PrinterModal({
       footer={
         <>
           <Button onClick={onClose}>{t('common.cancel')}</Button>
-          <Button variant="primary" onClick={submit} heldReason={tried && !ready ? t('form.fixFirst', { count: Object.keys(problems).length }) : busy ? t('common.saving') : null}>
+          <Button variant="primary" onClick={submit} heldReason={sites.length === 0 ? t('devices.held.noSite') : tried && !ready ? t('form.fixFirst', { count: Object.keys(problems).length }) : busy ? t('common.saving') : null}>
             {t('printers.save')}
           </Button>
         </>
@@ -330,7 +331,7 @@ export function PrinterModal({
         {problem && <Banner tone="danger" title={t(problem)} />}
         <div className="fw-adm-form">
           <Field label={t('devices.field.site')} required error={shown('siteId')}>
-            <Select value={draft.siteId} disabled={!creating} onChange={(event) => setDraft({ ...draft, siteId: event.target.value })}>
+            <Select value={now.siteId} disabled={!creating} onChange={(event) => setDraft({ ...draft, siteId: event.target.value })}>
               {sites.map((item) => (
                 <option key={item.id} value={item.id}>
                   {item.name}
@@ -338,14 +339,8 @@ export function PrinterModal({
               ))}
             </Select>
           </Field>
-          <Field label={t('org.field.code')} required error={shown('code')} hint={creating ? t('printers.form.codeHint') : undefined}>
-            <Input autoFocus={creating} className="fw-adm-code" readOnly={!creating} value={draft.code} onChange={(event) => setDraft({ ...draft, code: event.target.value.toUpperCase() })} />
-          </Field>
-          <Field label={t('org.col.name')} required error={shown('name')}>
-            <Input autoFocus={!creating} value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} />
-          </Field>
-          <Field label={t('org.col.kind')} hint={creating ? undefined : t('printers.form.kindFixed')}>
-            <Select value={draft.kind} disabled={!creating} onChange={(event) => setDraft({ ...draft, kind: event.target.value as PrinterKind })}>
+          <Field label={t('printers.form.prints')} hint={creating ? undefined : t('printers.form.kindFixed')}>
+            <Select value={now.kind} disabled={!creating} onChange={(event) => setDraft({ ...draft, kind: event.target.value as PrinterKind })}>
               {PRINTER_KINDS.map((kind) => (
                 <option key={kind} value={kind}>
                   {t(`printers.kind.${kind}`)}
@@ -353,34 +348,22 @@ export function PrinterModal({
               ))}
             </Select>
           </Field>
-          <Field label={t('printers.col.relay')} hint={t('printers.form.relayHint')}>
-            <Input value={t('printers.relay.FAKE')} readOnly />
+          <Field label={t('org.col.name')} required error={shown('name')}>
+            <Input autoFocus value={now.name} onChange={(event) => (creating ? setTyped({ ...typed, name: event.target.value }) : setDraft({ ...draft, name: event.target.value }))} />
           </Field>
-          <Field label={t('printers.form.target')} required hint={t('printers.form.targetHint')} error={shown('relayTarget')}>
-            <Input value={draft.relayTarget} placeholder="label-printer-1:9100" onChange={(event) => setDraft({ ...draft, relayTarget: event.target.value })} />
-          </Field>
-          {draft.kind === 'LABEL_ZPL' && (
+          {now.kind === 'LABEL_ZPL' && (
             <>
-              <Field label={t('printers.form.width')} error={shown('labelWidthMm')}>
-                <Input inputMode="numeric" value={draft.labelWidthMm} suffix="mm" onChange={(event) => setDraft({ ...draft, labelWidthMm: event.target.value })} />
+              <Field label={t('printers.form.width')} hint={t('printers.form.sizeHint')} error={shown('labelWidthMm')}>
+                <Input inputMode="numeric" value={now.labelWidthMm} suffix="mm" onChange={(event) => setDraft({ ...draft, labelWidthMm: event.target.value })} />
               </Field>
               <Field label={t('printers.form.height')} error={shown('labelHeightMm')}>
-                <Input inputMode="numeric" value={draft.labelHeightMm} suffix="mm" onChange={(event) => setDraft({ ...draft, labelHeightMm: event.target.value })} />
-              </Field>
-              <Field label={t('printers.form.dpiLabel')} error={shown('dpi')}>
-                <Select value={draft.dpi} onChange={(event) => setDraft({ ...draft, dpi: event.target.value })}>
-                  {['203', '300', '600'].map((dpi) => (
-                    <option key={dpi} value={dpi}>
-                      {dpi} dpi
-                    </option>
-                  ))}
-                </Select>
+                <Input inputMode="numeric" value={now.labelHeightMm} suffix="mm" onChange={(event) => setDraft({ ...draft, labelHeightMm: event.target.value })} />
               </Field>
             </>
           )}
           {!creating && (
             <Field label={t('org.col.status')} hint={t('printers.form.statusHint')}>
-              <Select value={draft.status} onChange={(event) => setDraft({ ...draft, status: event.target.value as PrinterStatus })}>
+              <Select value={now.status} onChange={(event) => setDraft({ ...draft, status: event.target.value as PrinterStatus })}>
                 {PRINTER_STATUSES.map((status) => (
                   <option key={status} value={status}>
                     {t(`printers.status.${status}`)}
@@ -390,6 +373,29 @@ export function PrinterModal({
             </Field>
           )}
         </div>
+        {/* It prints nothing while only the practice connection is there: nobody waits at a printer for a label that never comes. */}
+        <p className="fw-adm-hint">{t('printers.form.practice')}</p>
+        <Disclosure summary={t('printers.form.technician')} {...(tried && TECHNICAL_FIELDS.some((field) => problems[field]) ? { open: true } : {})}>
+          <div className="fw-adm-form">
+            <Field label={t('org.field.code')} required error={shown('code')} hint={creating ? t('printers.form.codeHint') : undefined}>
+              <Input className="fw-adm-code" readOnly={!creating} value={now.code} onChange={(event) => setTyped({ ...typed, code: event.target.value.toUpperCase() })} />
+            </Field>
+            {now.kind === 'LABEL_ZPL' && (
+              <Field label={t('printers.form.dpiLabel')} error={shown('dpi')}>
+                <Select value={now.dpi} onChange={(event) => setDraft({ ...draft, dpi: event.target.value })}>
+                  {['203', '300', '600'].map((dpi) => (
+                    <option key={dpi} value={dpi}>
+                      {dpi} dpi
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+            )}
+            <Field label={t('printers.form.target')} hint={t('printers.form.targetHint')} error={shown('relayTarget')}>
+              <Input value={now.relayTarget} placeholder="192.168.1.50" onChange={(event) => setDraft({ ...draft, relayTarget: event.target.value })} />
+            </Field>
+          </div>
+        </Disclosure>
       </form>
     </Modal>
   )

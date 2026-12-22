@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { INVOICE_DOC_TYPES } from '@nexus/factory-domain/invoicing/invoices'
+import { NOT_AT_TAX_OFFICE } from '@nexus/factory-domain/invoicing/sdi/transmit'
 import { money, notMoney } from '@nexus/factory-domain/money/marked'
 
 /** What waits on the page Invoices, the four numbers on top of the money pages, and the search by number (./work.ts, ./numbers.ts, ./find.ts). */
@@ -42,6 +43,8 @@ export const workContract = defineContract({
       ),
       /** The tax office said no, or the file did not get there. */
       refused: group(output({ id: id(), number: z.string().nullable(), companyId: id(), party, gross: money.price(z.number().int()), currency: z.string(), state: z.enum(['REJECTED', 'ERROR']), code: z.string().nullable(), words: z.string().nullable(), until: businessDate().nullable() })),
+      /** It has its number and is not at the tax office: no connection, nobody asked for it, or the sending was refused before it began. */
+      notSent: group(output({ id: id(), number: z.string().nullable(), companyId: id(), party, docType: z.enum(INVOICE_DOC_TYPES), gross: money.price(z.number().int()), currency: z.string(), issueDate: businessDate(), why: z.enum(NOT_AT_TAX_OFFICE), problem: z.string().nullable(), until: businessDate(), daysLeft: z.number().int() })),
       /** A customer says "I paid" (payments.view). */
       said: group(output({ id: id(), version: z.number().int(), companyId: id(), party, order, amount: money.price(z.number().int()), currency: z.string(), paidOn: businessDate(), method: z.string().nullable(), note: z.string().nullable(), hasFile: z.boolean(), at: instant() })),
       /** Invoices past their day (receivables.view), the oldest first, with the reminder that is ready. */
@@ -53,6 +56,8 @@ export const workContract = defineContract({
           party,
           order: order.nullable(),
           open: money.price(z.number().int()),
+          /** What of it is past its day: a reminder asks for this and no more. */
+          lateOpen: money.price(z.number().int()),
           currency: z.string(),
           dueDate: businessDate(),
           daysLate: z.number().int(),
@@ -97,4 +102,10 @@ export const findPapersContract = defineContract({
       more: z.boolean(),
     }),
   },
+})
+
+/** "It went another way" (the bookkeeper sent the file): the row leaves To do; `sent: false` takes the word back. */
+export const sentElsewhereContract = defineContract({
+  body: input({ invoiceIds: z.array(id()).min(1).max(MAX_WORK_ROWS), sent: z.boolean() }),
+  response: { 200: output({ changed: z.array(id()) }) },
 })

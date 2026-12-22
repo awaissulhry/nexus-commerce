@@ -508,7 +508,10 @@
     "STAYS_INJURY": "Resta un infortunio finché una persona vi risulta ferita.",
     "TRAINER_NOT_ACTIVE": "Il formatore è una persona dell’azienda in servizio, o un formatore esterno per nome.",
     "WHERE_MISSING": "Indica dove è successo: una postazione, una macchina o un luogo a parole.",
-    "WHERE_OTHER_SITE": "La postazione o la macchina deve essere di questo sito."
+    "WHERE_OTHER_SITE": "La postazione o la macchina deve essere di questo sito.",
+    "CALL_HAS_REPORT": "Questa chiamata ha già la sua segnalazione.",
+    "HAS_OTHER_CALL": "Questa segnalazione viene da un’altra chiamata.",
+    "CALL_OPEN": "La chiamata è ancora aperta: prima ci va qualcuno."
   },
   "reopen": {
     "body": "Torna aperto: azioni e denunce si possono cambiare.",
@@ -666,6 +669,39 @@
     "title": "Cosa è successo",
     "what": "Cosa",
     "when": "Quando",
-    "where": "Dove"
+    "where": "Dove",
+    "fromCall": "Viene da",
+    "calledAt": "Una chiamata di aiuto del {at}"
+  },
+  "hurtCall": {
+    "title": "{count, plural, one {Una chiamata per una persona ferita è senza segnalazione} other {# chiamate per una persona ferita sono senza segnalazione}}",
+    "calledAt": "Chiamata del {at} · {place}",
+    "called": "Chiamata del {at}",
+    "late": "In ritardo",
+    "dueLaw": "Segnalazione entro {at} (24 ore: {law})",
+    "dueOwn": "Segnalazione entro {at} (24 ore: regola della fabbrica)",
+    "make": "Fai la segnalazione…",
+    "is": "È la {number}",
+    "none": "Nessuna segnalazione…",
+    "noneOf": "Nessuna segnalazione per la chiamata del {at}: di’ perché",
+    "reason": {
+      "NOBODY_HURT": "Nessuno si è fatto male",
+      "BY_MISTAKE": "Chiamata per errore",
+      "NOT_FROM_WORK": "Non viene dal lavoro",
+      "REPORTED_ELSEWHERE": "Segnalata fuori da questo sistema"
+    },
+    "more": "Ce ne sono altre: qui stanno prima le più vecchie.",
+    "saidNone": "Nessuna segnalazione per questa chiamata.",
+    "saidIs": "La {number} è la segnalazione di questa chiamata.",
+    "callerHurt": "Si è fatto male chi ha chiamato",
+    "callerHurtHint": "Il nome entra nella segnalazione dalla chiamata. Qui non si vede.",
+    "byNobody": "Nessuno l’ha chiusa",
+    "calledOff": "Un’altra persona l’ha chiusa come errore",
+    "came": "Sono venuti: {people}",
+    "cameAt": "{name} {at}",
+    "cameThere": "{name} {at} (lì alle {there})",
+    "officePerson": "una persona dell’ufficio",
+    "floorPerson": "una persona del reparto",
+    "cameInReport": "Sono venuti ad aiutare: {people}."
   }
 }

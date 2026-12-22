@@ -94,6 +94,12 @@ export const OWNER_ONLY = Object.freeze({
   message: 'Only an Owner changes the access of an Owner.',
 } as const)
 
+/** Who opens somebody's account ends up inside it (a link in the hand): so only over people who work where one's own right reaches, whole. */
+export const ACCOUNT_OUT_OF_REACH = Object.freeze({
+  code: 'accountOutOfReach',
+  message: 'This person also works where you do not look after the accounts: whoever looks after that company does it, or the Owner.',
+})
+
 /** A login that sees money is opened again only by who sees the same money, or the Owner (moneyNotHeld). */
 export const ONLY_OWNER_SEES_MONEY = Object.freeze({
   code: 'onlyOwnerSeesMoney',
@@ -226,10 +232,11 @@ export function sessionGrants(user: { readonly requireMfa: boolean }, held: read
  *   some companies, no site limit      per company, a grant that reaches it with every site
  *   some companies, some sites         per company a grant that reaches it; per site a grant that reaches its company
  *                                      and the site
- * `siteCompanies` maps each site of the new scope to its company. Empty: the assigner may give it.
+ * `siteCompanies` maps each site of the new scope to its company. Empty: the assigner may give it. `right`: another right than giving roles
+ * whose reach is asked (who makes a link into somebody's account: users.resetPassword).
  */
-export function uncoveredScope(assignerGrants: readonly Grant[], scope: AssignmentScope, siteCompanies: ReadonlyMap<string, string>): Issue[] {
-  return notReached(assignerGrants.filter((grant) => grant.permissions.includes(ADMIN_PERMISSION)), scope, siteCompanies)
+export function uncoveredScope(assignerGrants: readonly Grant[], scope: AssignmentScope, siteCompanies: ReadonlyMap<string, string>, right: Permission = ADMIN_PERMISSION): Issue[] {
+  return notReached(assignerGrants.filter((grant) => grant.permissions.includes(right)), scope, siteCompanies)
 }
 
 /**

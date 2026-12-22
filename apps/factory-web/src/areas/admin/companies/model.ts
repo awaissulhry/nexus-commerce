@@ -1,5 +1,6 @@
 import { companyCountry } from '@nexus/factory-domain/documents/legal'
 import { allZones, zoneOfCountry, zonesOfCountry } from '@nexus/factory-domain/parties/zones'
+import { whenRead } from '../../../lib/when-read'
 import type { Address, Company, CompanyWithSites, Site, SiteKind } from '../shared/api'
 import { ORG_CODE } from '../shared/api'
 import { matches, type Loaded, type Notice } from '../shared/model'
@@ -150,7 +151,7 @@ export const siteAtCompany = (draft: NewSiteDraft, company: SiteCompany | undefi
 export const siteInCountry = (draft: NewSiteDraft, country: string, company: SiteCompany | undefined): NewSiteDraft => ({ ...draft, country, timezone: clockIn(country, draft.timezone, company) })
 
 /** The window that is open now: "New site" waits for the companies, because it starts with the country and the clock of one. */
-export const dialogToShow = (dialog: OrgDialog | null, companies: Loaded<CompanyWithSites>): OrgDialog | null => (dialog === 'new-site' && !companies.items ? null : dialog)
+export const dialogToShow = (dialog: OrgDialog | null, companies: Loaded<CompanyWithSites>): OrgDialog | null => whenRead(dialog, dialog === 'new-site' ? companies.items : true)
 
 /** A site that says Italy while its company stands elsewhere (a window once wrote Italy by itself): the two countries to ask about; null: no doubt. */
 export function siteCountryDoubt(site: Pick<Site, 'address'>, company: string): { readonly site: string; readonly company: string } | null {

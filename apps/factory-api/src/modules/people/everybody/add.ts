@@ -9,6 +9,7 @@ import { templateOf } from '@nexus/factory-domain/auth/roles/templates'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { endSessions } from '../../../platform/auth/floor/store'
+import { languageOnForWorker } from '../../../platform/admin/org/floor-languages'
 import { addWorkerInCommand, floorRoles, type TellPin } from '../../../platform/auth/floor/workers'
 import { assertMay, dateOf, officeOf, problemsError, refuse, scopeOf, todayOf } from '../employees/access'
 import { lockEmployee, nameOf, readEmployee, type EmployeeRow } from '../employees/store'
@@ -110,6 +111,8 @@ export async function addPeople(caller: CommandCaller, body: AddBody, stepUp: St
       }
       people.push({ name, employeeId: record?.id ?? null, workerId })
     }
+    // The first one of the site who reads this language: it comes on for the floor, when the letter to the workers has it.
+    if (signIns) await languageOnForWorker(tools, { id: place.siteId, companyId: place.companyId }, body.locale)
     if (body.teamId) await teamChanged(tools, body.teamId, people.flatMap((person) => (person.employeeId ? [person.employeeId] : [])))
     return { people, badges, records, signIns }
   })
@@ -262,6 +265,7 @@ export async function giveFloorSignIn(caller: CommandCaller, employeeId: string,
     const worker = { id: newId(), companyId: record.companyId, siteId: record.siteId, displayName: record.displayName }
     // One person, one account: the sign-in names the office login of the record, as the database asks.
     await addWorkerInCommand(tools, context.actorId, { ...worker, locale: record.locale, employeeCode: record.employeeCode, userId: record.userId, employeeId }, roles)
+    await languageOnForWorker(tools, { id: record.siteId, companyId: record.companyId }, record.locale)
     const badge = await badgeInCommand(tools, context.actorId, { ...worker, name: nameOf(record) }, site.name, minted[0]!, told[0]!)
     tools.audit({ action: 'people.linkWorker', recordType: 'Employee', recordId: employeeId, companyId: record.companyId, siteId: record.siteId, after: { workerId: worker.id } })
     tools.emit({ type: 'employee.updated', subject: employeeId, companyId: record.companyId, siteId: record.siteId, payload: { employeeId, change: 'WORKER_LINKED', fields: [], workerId: worker.id, by: 'OFFICE' } })

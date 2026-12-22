@@ -3,6 +3,7 @@ import { INCIDENT_LIMITS, lockHazardWords } from '@nexus/factory-domain/safety/i
 import { command, type CommandCaller } from '../../../core/command'
 import { SYSTEM_ACTOR_ID } from '../../../core/context'
 import { defineHandler, type EventHandler } from '../../../platform/outbox/dispatch'
+import { hurtCallHandlers } from './hurt-calls'
 import { insertReportInCommand } from './report'
 
 /**
@@ -75,6 +76,7 @@ export async function hazardOnLock(caller: CommandCaller, payload: LockedPayload
 
 export function incidentHandlers(): EventHandler[] {
   return [
+    ...hurtCallHandlers(),
     defineHandler({
       name: 'safety.hazardOnLock',
       events: ['maintenance_request.locked'],

@@ -1,7 +1,17 @@
+import { createElement, type ComponentType } from 'react'
+import { renderToString } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import { createApiClient } from '../../../lib/api/client'
+import { messagesFor } from '../../../lib/i18n/messages'
+import { I18nProvider } from '../../../lib/i18n/provider'
 import { answerProblem, assignMail, findRecords, getMail, listMail, rejectMail, releaseMail, RECORD_FINDERS, type RecordFinder } from './api'
+import { designScreen } from './fixtures'
 import { isMailChange, matchCandidates, mailActions, mailDocument, releaseTarget, remotePictureCount, senderLine, verdictWarnings, type RecordCandidate } from './model'
+
+// The mail opens in a window over the page: here in place, so its words can be read.
+vi.mock('react-dom', async (orig) => ({ ...(await orig<typeof import('react-dom')>()), createPortal: (node: unknown) => node }))
+vi.mock('@nexus/ui/components/useHydrated', () => ({ useHydrated: () => true }))
+vi.stubGlobal('document', { body: null, activeElement: null })
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
 
@@ -291,3 +301,12 @@ describe('the "Mail to sort" tile (B-TH-239)', () => {
   })
 })
 // ── end B-TH-239 ──
+
+describe('an answer to a company that was put away', () => {
+  it('says why it waits, in the list and in the mail, in both languages; no other mail says it', () => {
+    const draw = (id: string, locale: 'en' | 'it') => renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['shell', 'home', 'ds-words', 'window-shell']) } as never, createElement(designScreen.view as ComponentType<{ model: unknown }>, { model: designScreen.cases.find((entry) => entry.id === id)!.model })))
+    for (const words of ['Company put away', 'this company is put away: nobody looks there']) expect(draw('put-away', 'en'), words).toContain(words)
+    expect(draw('put-away', 'it')).toContain('Società messa via')
+    expect(draw('triage', 'en')).not.toContain('put away')
+  })
+})

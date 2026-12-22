@@ -67,6 +67,7 @@ export function NotSentList({ model, actions }: { readonly model: NotSentModel; 
               <span key="why" className="fw-cnx-cell">
                 {mail.waitingFor && <Pill tone="warning">{t('notSent.waits')}</Pill>}
                 {t(`why.${whyKey(mail)}`)}
+                {mail.anew && mail.code !== 'SENT_ANEW' && <span className="fw-cnx-sub">{t('notSent.anew')}</span>}
               </span>,
               timeOf(mail.at, model.now, locale),
               <span key="acts" className="fw-cnx-acts">

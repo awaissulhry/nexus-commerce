@@ -5,7 +5,7 @@ import { carrierNameFor } from '@nexus/factory-domain/shipping/labels/labels'
 import { courierCodeOf, transportByOf } from '@nexus/factory-domain/shipping-packages/transport'
 import { markMoney } from '@nexus/factory-domain/money/marked'
 import type { CommandTools, CommandTx } from '../../../core/command'
-import { draftLabelsDue } from '../cartons/store'
+import { movedLabelsDue } from '../mark-values/store'
 import { cellCounts, lockCells, tenantOf } from '../cells'
 import { joinOrderOf, joinOrdersOf, ordersChanged, ordersOfShipment, type JoinOrderRow } from '../shipments/orders-of'
 import { addGarments, cancelInCommand, cellsFor, draftInCommand, packingChanged } from '../shipments/shipments'
@@ -192,7 +192,7 @@ async function alignHeaders(tools: CommandTools, pack: PackageRow, open: readonl
       },
       select: { id: true },
     })
-    if (moves) await draftLabelsDue(tx, { shipmentId: box.shipmentId }) // the box label says where it goes
+    if (moves) await movedLabelsDue(tx, { id: box.shipmentId }, 'SHIP_TO') // the box label says where it goes
     tools.audit({
       recordType: 'Shipment',
       recordId: box.shipmentId,

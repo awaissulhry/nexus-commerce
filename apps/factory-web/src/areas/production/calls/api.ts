@@ -38,6 +38,8 @@ export const callSchema = z.object({
   bundle: z.object({ id: z.string(), code: z.string() }).nullable(),
   responderTeam: place.nullable(),
   note: z.string().nullable(),
+  /** A closed call for a person hurt: its words, its answer and who called are for the safety people. */
+  healthHidden: z.boolean().optional(),
   /** B-W2b-81 (MES-137): what a material call asks. */
   reasonCode: z.string().nullable(),
   requestedQuantity: z.string().nullable(),
@@ -64,6 +66,9 @@ export const callRecordSchema = callSchema.extend({
   resolutionNote: z.string().nullable(),
   /** A person hurt: everybody who comes, since when, and since when they are there. `me`: the reader. */
   comers: z.array(z.object({ by: person.nullable(), me: z.boolean(), at: z.string(), here: z.string().nullable() })).optional(),
+  /** A person hurt: everybody who came, also who could not come after all; and the accident's report made of the call. */
+  came: z.array(z.object({ by: person, at: z.string(), here: z.string().nullable(), ended: z.enum(['WITHDREW', 'CLOSED']).nullable(), endedAt: z.string().nullable() })).optional(),
+  report: z.object({ id: z.string(), number: z.string() }).nullable().optional(),
   waiting: z.object({ blockId: z.string(), code: z.string(), status: z.string(), startedAt: z.string(), endedAt: z.string().nullable() }).nullable(),
   bookWaiting: z.boolean(),
 })

@@ -853,7 +853,7 @@ export function attachDocuments(api: ApiClient, shipmentId: string): Promise<{ a
 }
 
 export const sentLinksSchema = z.object({
-  links: z.array(z.object({ linkId: z.string(), email: z.string(), expiresAt: instant, maxUses: z.number(), delivery: z.string() })),
+  links: z.array(z.object({ linkId: z.string(), email: z.string().nullable(), expiresAt: instant, maxUses: z.number(), delivery: z.string(), url: z.string().nullable() })),
   skipped: z.array(z.object({ email: z.string(), reason: z.enum(['SUPPRESSED', 'ALREADY_SENT', 'ASKED_RECENTLY']) })),
   attached: z.number(),
   documents: documentsSchema,

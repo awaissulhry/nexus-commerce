@@ -209,6 +209,8 @@ export function openAddress(notification: Pick<Notification, 'anchor' | 'record'
   const at = anchor.indexOf(':')
   const kind = at < 0 ? '' : anchor.slice(0, at)
   const id = at < 0 ? '' : anchor.slice(at + 1)
+  // A call for a hurt person that waits for its report: the list of incidents, where the three presses are.
+  if (kind === 'hurt-call' && built.has('/plant/incidents')) return '/plant/incidents'
   if (kind === 'task' && id) return recordAddress({ type: 'Task', id }, built)
   if (kind === 'today' && id && built.has('/home/today')) return `/home/today?open=${encodeURIComponent(id)}`
   if (kind === 'approval' && id && built.has('/home/approvals')) return approvalNoticeHref('', id, notification.record.type)

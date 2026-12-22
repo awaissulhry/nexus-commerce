@@ -37,6 +37,7 @@ import { systemContext } from '../../../platform/outbox/system'
 import { testRedis, type TestRedis } from '../../../platform/outbox/testing'
 import { createSecretsService } from '../../../platform/secrets/envelope'
 import { localKeyProvider } from '../../../platform/secrets/local'
+import { SLOW_TEST_TIMEOUT_MS } from '../../../testing/timeouts'
 import { shipDocumentsHandler } from './handler'
 import { shipmentDocumentBlockers, useShipmentDocumentsClock } from './read'
 
@@ -102,11 +103,11 @@ const admin = async <T = Json>(sql: string, values: unknown[] = []): Promise<T[]
 const run = randomBytes(4).toString('hex')
 let keys = 0
 const key = () => `shipdocs-${run}-${++keys}`
-const call = (session: string, method: Method, url: string, payload?: unknown) =>
+const call = (session: string, method: Method, url: string, payload?: unknown, headers: Record<string, string> = {}) =>
   app.inject({
     method,
     url,
-    headers: { 'x-test-session': session, ...(SESSIONS[session]?.audience === 'floor' && method !== 'GET' ? { 'idempotency-key': key() } : {}) },
+    headers: { 'x-test-session': session, ...(SESSIONS[session]?.audience === 'floor' && method !== 'GET' ? { 'idempotency-key': key() } : {}), ...headers },
     ...(payload === undefined ? {} : { payload: payload as object }),
   })
 async function ok(session: string, method: Method, url: string, payload?: unknown, status = 200): Promise<Json> {
@@ -482,7 +483,8 @@ describe('the party opens its link (SCR-101)', () => {
     expect(documents.documents.at(-1)).toMatchObject({ kind: 'PACKING_LIST', state: 'ON_FILE', byLink: false })
   })
 
-  it('another party\'s link sees nothing of it, even one made at the database level for this very shipment', async () => {
+  // It lists the files of the tenant through row-level security (5 s on a full machine).
+  it('another party\'s link sees nothing of it, even one made at the database level for this very shipment', { timeout: SLOW_TEST_TIMEOUT_MS }, async () => {
     const linkId = newId()
     const forged = mintLinkToken({ tenantId: A.tenant, partyId: A.P2, linkId })
     await admin(
@@ -607,3 +609,59 @@ describe('a link that no longer opens (ask for a new link)', () => {
     expect(ses.mails.slice(mails).map((mail) => mail.to)).toEqual([[BUYER]])
   })
 })
+
+describe('no mail can carry the link', () => {
+  const tasks = () => admin<{ status: string; title: string; description: string; who: string | null }>(`SELECT t.status::text AS status, t.title, t.description, u."displayName" AS who FROM "Task" t LEFT JOIN "User" u ON u.id = t."assigneeId" WHERE t."recordType" = 'Shipment' AND t."recordId" = $1 ORDER BY t."createdAt"`, [sh2()])
+  const mailOff = (off: boolean) => admin(`UPDATE "EmailIdentity" SET status = $1::"EmailIdentityStatus" WHERE "companyId" = (SELECT "companyId" FROM "Shipment" WHERE id = $2) AND status::text = $3`, [off ? 'DISABLED' : 'ACTIVE', sh2(), off ? 'ACTIVE' : 'DISABLED'])
+
+  it('tells who marked the goods handed over, once, instead of failing where nobody looks', async () => {
+    await mailOff(true)
+    // The one of the warehouse who pressed "Mark handed over", with a role that keeps tasks.
+    const { actorId } = SESSIONS.warehouse as { actorId: string }
+    const role = newId()
+    await admin(`INSERT INTO "User" (id, "tenantId", email, "displayName", status, locale) VALUES ($1, $2, 'walter.warehouse@example.com', 'Walter Warehouse', 'ACTIVE', 'en')`, [actorId, A.tenant])
+    await admin(`INSERT INTO "Role" (id, "tenantId", key, name, audience, permissions) VALUES ($1, $2, 'made_up_warehouse', 'Made up', 'OFFICE', '{home.view,tasks.manage,threads.read,shipping.view,shipping.manage}')`, [role, A.tenant])
+    await admin(`INSERT INTO "RoleAssignment" (id, "tenantId", "userId", "roleId", "allCompanies", "validFrom") VALUES ($1, $2, $3, $4, true, now() - interval '1 day')`, [newId(), A.tenant, actorId, role])
+    // As when it left: no link was made yet.
+    await admin(`UPDATE "OneOffLink" SET "revokedAt" = now(), "revokedById" = $2 WHERE "recordId" = $1 AND "revokedAt" IS NULL`, [sh2(), SYSTEM_ACTOR_ID])
+    const mails = ses.mails.length
+    await shipped(sh2())
+    await shipped(sh2())
+    expect(await tasks()).toEqual([expect.objectContaining({ status: 'OPEN', who: 'Walter Warehouse', title: expect.stringMatching(/^Give the customer the link to the papers: SEED-SH-/), description: expect.stringMatching(/WhatsApp\. The tracking link did not go either: send it from the same shipment/) })])
+    expect(ses.mails.length).toBe(mails)
+  })
+
+  it('makes the link for the office to give: answered once, kept nowhere, opens the papers, and the task is done', async () => {
+    const key = newId()
+    const press = () => call('warehouse', 'POST', `${documentsUrl(sh2())}/link`, { expiresInDays: 30 }, { 'idempotency-key': key })
+    const made = await press()
+    expect(made.statusCode, made.body).toBe(201)
+    const [link] = made.json().links
+    expect(link).toMatchObject({ email: BUYER, delivery: 'BY_HAND', outboundId: null, url: expect.stringContaining(`${WEB_ORIGIN}/l#token=`) })
+    const token = decodeURIComponent(link.url.split('#token=')[1])
+    expect((await asLink(token, 'GET', '/shipping/link/documents')).statusCode).toBe(200)
+    expect((await tasks()).map((task) => task.status)).toEqual(['DONE'])
+    // The same press again (a lost answer): no second link, and the link is in no answer any more.
+    const again = (await press()).json().links
+    expect(again).toEqual([expect.objectContaining({ linkId: link.linkId, url: null })])
+    const secret = token.split('.').at(-1)!
+    for (const [table, column] of [['AuditLog', 'after::text'], ['OutboxEvent', 'payload::text'], ['IdempotencyReceipt', 'response::text'], ['OneOffLink', 'note'], ['Task', 'description']] as const)
+      expect(await admin(`SELECT count(*)::int AS n FROM "${table}" WHERE ${column} LIKE $1`, [`%${secret}%`]), table).toEqual([{ n: 0 }])
+  })
+
+  it('makes one link for a customer nobody of whom has an address, and only who may manage shipping makes it', async () => {
+    await mailOff(false)
+    await admin(`UPDATE "PartyContact" SET status = 'ARCHIVED' WHERE "partyId" = $1`, [A.P1])
+    const [link] = (await ok('warehouse', 'POST', `${documentsUrl(sh2())}/link`, {}, 201)).links
+    expect(link).toMatchObject({ email: null, delivery: 'BY_HAND', url: expect.stringContaining('#token=') })
+    expect((await call('viewer', 'POST', `${documentsUrl(sh2())}/link`, {})).statusCode).toBe(403)
+    const token = decodeURIComponent(link.url.split('#token=')[1])
+    expect((await asLink(token, 'GET', '/shipping/link/documents')).statusCode).toBe(200)
+    // Somebody has an address now and gets the papers by mail: the link that named nobody ends.
+    await admin(`UPDATE "PartyContact" SET status = 'ACTIVE' WHERE "partyId" = $1`, [A.P1])
+    const [mailed] = (await ok('warehouse', 'POST', `${documentsUrl(sh2())}/link`, {}, 201)).links
+    expect(mailed).toMatchObject({ email: BUYER, delivery: 'SENT', url: null })
+    expect((await asLink(token, 'GET', '/shipping/link/documents')).statusCode).toBe(404)
+  })
+})
+

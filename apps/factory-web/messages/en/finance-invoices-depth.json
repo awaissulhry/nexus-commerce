@@ -747,7 +747,21 @@
     "stepUpNote": "A fresh authenticator code is asked next.",
     "stepUp": "Change how the company sends its e-invoices: type the code from your authenticator app.",
     "wentLive": "The company is live: invoices now go to SDI for real.",
-    "backInTest": "The company is back in test mode: nothing goes to SDI."
+    "backInTest": "The company is back in test mode: nothing goes to SDI.",
+    "days": {
+      "title": "By when is it at the tax office?",
+      "explain": "To do shows every invoice that has its number and is not there yet, with its last day. A monthly invoice always has the 15th of the next month.",
+      "label": "Days after the goods left",
+      "hint": "The usual is 12. Ask your adviser before you change it.",
+      "wrong": "Type a number from 1 to 30.",
+      "same": "This is what counts now.",
+      "save": "Save",
+      "now_one": "{count} day after the goods left",
+      "now_other": "{count} days after the goods left",
+      "ask": "The Owner changes this with your adviser.",
+      "saved_one": "{count} day from now on.",
+      "saved_other": "{count} days from now on."
+    }
   },
   "swap": {
     "title": "Swap intermediary",

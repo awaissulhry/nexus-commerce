@@ -33,6 +33,7 @@ export interface LoginRights {
   readonly pause: boolean
   readonly reopen: boolean
   readonly newPhone: boolean
+  readonly close: boolean
 }
 
 export const loginRights = (context: OfficeContext): LoginRights => ({
@@ -41,6 +42,7 @@ export const loginRights = (context: OfficeContext): LoginRights => ({
   pause: everyCustomer(context, 'users.suspend'),
   reopen: everyCustomer(context, 'users.reactivate'),
   newPhone: everyCustomer(context, 'users.resetPassword'),
+  close: everyCustomer(context, 'users.deactivate'),
 })
 
 /** The list opens for who reads any of the three registers. */

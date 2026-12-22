@@ -163,13 +163,23 @@
   },
   "wait": {
     "DOCUMENTS": "The EU declaration or the paper for the user is missing.",
+    "PAPERS_IN": "Missing in {languages}: {papers}.",
     "CERTIFICATE": "The certificate is missing.",
     "COMPLIANCE": "A safety paper is missing.",
     "LOTS": "A material waits for its own release.",
     "LABELS": "The garment label is missing.",
     "SECOND_PERSON": "A second person must release it.",
     "NO_TEMPLATE": "This order was started without a garment label.",
-    "NO_PRINTER": "No label printer here prints its garment label.",
+    "NO_PRINTER": "There is no label printer here.",
+    "PRINTER_TOO_SMALL": "The label printer {printer} holds {holds} mm, this label is {label} mm.",
+    "NO_MEASURES": "Size {size} does not say which body it is for, and the label must say it.",
+    "MEASURES_TO_CHECK": "Size {size} has the usual body measures for men, and nobody has looked at them yet.",
+    "OPEN_MEASURES": "Size {size} says one end only of: {points}. The label needs from and to.",
+    "NO_LANGUAGE": "The label is not in the language of the customer: {languages}.",
+    "NO_ROOM": "The words do not fit on the label.",
+    "RETIRED": "The garment label of this order was put away.",
+    "LABEL_CERTIFICATE": "Its certificate must be looked at first: a change waits for its answer.",
+    "RULE": "A rule stops its garment label.",
     "NOT_PRINTABLE": "Its garment label cannot be printed."
   },
   "do": {
@@ -177,7 +187,13 @@
     "DECLARATION": "Make the EU declaration",
     "USER_INFORMATION": "Make the paper for the user",
     "COMPLIANCE": "Open the safety papers",
-    "LOTS": "Open the material lots"
+    "LOTS": "Open the material lots",
+    "PRINTER_ADD": "Add a printer",
+    "PRINTER_CHANGE": "Change the printer",
+    "MEASURES": "Fill in the body measures",
+    "MEASURES_TO_CHECK": "Look at them",
+    "LABEL": "Open the label",
+    "CHANGE": "Open the change"
   },
   "page": {
     "PLAN": "This piece is checked with a sampling plan: one check for the order, on its own page. Nothing of it is shipped before.",
@@ -215,5 +231,9 @@
     "title": "Without the label: why?",
     "own": "In your words",
     "number": "Each garment of this product has its own number, and the label carries it."
+  },
+  "paper": {
+    "DECLARATION_OF_CONFORMITY": "the EU declaration",
+    "USER_INFORMATION": "the paper for the user"
   }
 }

@@ -120,7 +120,8 @@ export async function takeBackComeBack(caller: CommandCaller, employeeId: string
     for (const worker of workers) {
       const ended = await endSessions(tx, { workerId: worker.id }, 'WORKER_DEACTIVATED', now)
       const stopped = await tx.badge.updateMany({ where: { workerId: worker.id, status: 'ACTIVE' }, data: { status: 'REVOKED', revokedAt: now, revokedById: context.actorId, version: { increment: 1 } } })
-      await tx.worker.update({ where: { id: worker.id }, data: { status: 'INACTIVE', version: { increment: 1 } }, select: { id: true } })
+      // A PIN chosen or told since they came back stops with it, as at every leaving.
+      await tx.worker.update({ where: { id: worker.id }, data: { status: 'INACTIVE', pinHash: null, pinMustChange: false, pinChangedAt: now, failedPinAttempts: 0, pinLockedUntil: null, version: { increment: 1 } }, select: { id: true } })
       tools.audit({ action: 'people.takeBackComeBack', recordType: 'Worker', recordId: worker.id, companyId: worker.companyId, siteId: worker.siteId, before: { status: 'ACTIVE' }, after: { status: 'INACTIVE', badgesStopped: stopped.count, sessionsEnded: ended.length } })
     }
     // The team of the new time: it began with the coming back, so its row goes as a move of today goes; an older membership had ended.

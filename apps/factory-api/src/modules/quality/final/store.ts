@@ -2,6 +2,7 @@ import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import type { DecidedCheck } from '@nexus/factory-domain/quality/release/rules'
 import type { CommandTx } from '../../../core/command'
+import { labelledPerCell } from '../../production/serials/label-log'
 
 /**
  * The final inspection's reads and locks (B-W1-45; factory-db quality.prisma Inspection, InspectionDefect, QualityRelease,
@@ -193,10 +194,10 @@ export async function releasedFrom(db: Reader, inspectionId: string): Promise<nu
   return (await db.qualityRelease.aggregate({ where: { inspectionId }, _sum: { quantity: true } }))._sum.quantity ?? 0
 }
 
-/** A cell's garment labels: BATCH printed (PRINT entries), the serials a PRINT entry named (SERIAL). */
+/** A cell's garment labels: the garments of a BATCH style that have one (printed here, or from elsewhere), the serials a PRINT entry named (SERIAL). */
 export async function labelsOfCell(db: Reader, cellId: string): Promise<{ printed: number; serialIds: Set<string> }> {
-  const rows = await db.garmentLabelPrint.findMany({ where: { workOrderSizeId: cellId, kind: 'PRINT' }, select: { quantity: true, serialIds: true } })
-  return { printed: rows.reduce((sum, row) => sum + row.quantity, 0), serialIds: new Set(rows.flatMap((row) => row.serialIds ?? [])) }
+  const rows = await db.garmentLabelPrint.findMany({ where: { workOrderSizeId: cellId, kind: 'PRINT' }, select: { serialIds: true } })
+  return { printed: (await labelledPerCell(db, [cellId])).get(cellId) ?? 0, serialIds: new Set(rows.flatMap((row) => row.serialIds ?? [])) }
 }
 
 /** A cell's garments on shipments by the shipment's state: DRAFT, PACKED, gone (SHIPPED, DELIVERED, RETURNED); CANCELLED apart. */

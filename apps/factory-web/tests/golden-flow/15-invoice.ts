@@ -8,7 +8,6 @@ export default defineStage({
   async run(flow) {
     const finance = await flow.desk('finance')
     const { page } = finance
-    const ddt = flow.state.ddt as { id: string; number: string }
     const td02 = flow.state.td02 as { id: string; number: string }
     const order = flow.state.order as { id: string; number: string }
 
@@ -26,10 +25,8 @@ export default defineStage({
       expect(asked.refused ?? []).toEqual([])
       await expect(page.getByRole('button', { name: t('undo.go'), exact: true }).first()).toBeVisible()
       await flow.settle()
-      const { rows } = (await flow.read(page, `/invoicing/invoices?q=${encodeURIComponent(ddt.number)}`)) as { rows: { id: string; number: string | null; docType: string; status: string }[] }
-      const made = rows.filter((row) => row.docType !== 'TD02')
+      const { invoices: made } = (await flow.read(page, `/invoicing/invoices?partyId=${flow.state.party.id}&docType=TD24`)) as { invoices: { id: string }[] }
       expect(made).toHaveLength(1)
-      expect(made[0]).toMatchObject({ docType: 'TD24' })
       const id = made[0]!.id
       await finance.go(`/finance/invoices/${id}?tab=lines`)
       await expect(page.getByText(new RegExp(`Deposit deducted: deposit invoice ${td02.number}`)).first()).toBeVisible()

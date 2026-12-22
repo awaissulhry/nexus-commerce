@@ -670,6 +670,19 @@ function AddWorkerModal({ model, open, onClose, actions }: { model: UsersViewMod
       >
         <div className="fw-adm-modal-body">
           <WorkerLanguageLine language={made.language} letterHref={model.can.writeLetter ? writeHref(model.prefix, model.sites.find((site) => site.id === made.siteId)?.companyId ?? null, 'WORKER_FLOOR') : null} />
+          {made.sameName ? (
+            <Banner
+              tone="warning"
+              title={t('users.worker.sameName', { name: made.sameName.name })}
+              action={
+                <Button size="sm" asChild>
+                  <Link href={`${model.prefix}/people/employees?who=${encodeURIComponent(made.id)}`}>{t('users.worker.join')}</Link>
+                </Button>
+              }
+            >
+              {t('users.worker.sameNameBody')}
+            </Banner>
+          ) : null}
           <p className="fw-adm-intro">{t('users.worker.madeBody')}</p>
           {/* fix round 21 Dec (FR-4, R3 #9): the table's name is the sentence people see above it (it said "Next steps" to a screen
               reader only). */}
