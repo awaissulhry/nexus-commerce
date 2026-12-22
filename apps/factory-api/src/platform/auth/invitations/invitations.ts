@@ -5,6 +5,7 @@ import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, Valida
 import { newId } from '@nexus/factory-domain/core/ids'
 import { holds } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
+import { mailRefused } from '@nexus/factory-domain/email/mailbox'
 import { assertTransition } from '@nexus/factory-domain/state/machine'
 import { StaleVersionError } from '../../../core/command'
 import { actorOf, requireContext, type OfficeContext } from '../../../core/context'
@@ -149,14 +150,14 @@ export async function invite(auth: OfficeAuth, request: FastifyRequest, body: In
 export async function sendInvitationAgain(auth: OfficeAuth, request: FastifyRequest, invitationId: string, idempotencyKey?: string) {
   const context = requireContext(request) as OfficeContext
   requireStepUp(auth, request)
-  if (!(await auth.mailReady(context.tenantId))) throw new InvalidStateError('No mail can go now: connect your mailbox first.')
+  if (!(await auth.mailReady(context.tenantId))) throw mailRefused('NO_MAIL')
   const open = await request.withClient((client) => client.invitation.findUnique({ where: { id: invitationId }, select: { userId: true, audience: true, user: { select: { email: true } } } }))
   if (!open || open.audience !== 'OFFICE') throw new NotFoundError('Invitation not found.')
   await request.withClient((client) => refuseBlockedAddress(client, open.user.email))
   const token = mintToken(context.tenantId, open.userId)
   const outcome = await auth.command(context, { name: 'users.inviteAgain', idempotencyKey, input: { invitationId } }, async ({ tx, now, audit }) => {
     const before = await tx.invitation.findUniqueOrThrow({ where: { id: invitationId }, select: { email: true, acceptedAt: true, revokedAt: true, user: { select: { status: true, email: true } } } })
-    if (before.acceptedAt !== null || before.revokedAt !== null || before.user.status !== 'INVITED') throw new InvalidStateError('This invitation was already accepted or stopped.')
+    if (before.acceptedAt !== null || before.revokedAt !== null || before.user.status !== 'INVITED') throw mailRefused('INVITATION_OVER')
     const { count } = await tx.invitation.updateMany({ where: { userId: open.userId, acceptedAt: null, revokedAt: null }, data: { revokedAt: now } })
     const id = newId()
     const expiresAt = toUtcIso(new Date(now.getTime() + INVITATION_TTL_MS))

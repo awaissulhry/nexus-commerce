@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { useToast } from '@nexus/ui/components'
 import type { MailboxProblem, MailboxService } from '@nexus/factory-domain/email/mailbox'
-import { isApiError } from '../../../../lib/api/errors'
+import { isApiError, issuePath } from '../../../../lib/api/errors'
 import { useT } from '../../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { companyPrefix } from '../../../../lib/session/session'
@@ -17,7 +17,7 @@ import { stepUpProblem } from '../../shared/model'
 import { listAccounts, setPaused, type IntegrationAccount } from '../api'
 import { listBlocked, unblockAddress, type BlockedAddress } from '../delivery/api'
 import { checkAccount, connectMailbox, disconnectMailbox, readMailbox, readNotGone, readWaited, sendAgain, sendPaper, sendPerson, setDailyLimit, testMailbox, type MailboxState, type NotGoneMail, type Tried, type Waited } from './api'
-import { checkable, draftProblems, EMPTY_DRAFT, linesOf, NS, serviceWord, tickedAtFirst, waitedCount, type CompanyRow, type DraftProblems, type Line, type LineAct, type MailboxDraft, type View } from './model'
+import { checkable, draftProblems, EMPTY_DRAFT, linesOf, NS, refusalKey, serviceWord, tickedAtFirst, waitedCount, type CompanyRow, type DraftProblems, type Line, type LineAct, type MailboxDraft, type View } from './model'
 import { ConnectionsHomeView } from './view/ConnectionsHomeView'
 import { MailCard } from './view/MailCard'
 import { BlockedList, HowToWindow, LetWindow, NotSentList, TwiceWindow } from './view/MailLists'
@@ -86,6 +86,8 @@ function Home({ view }: { readonly view: View }) {
     (error: unknown): string => {
       if (!isApiError(error)) return t('failed')
       if (error.kind === 'forbidden') return t('noRight')
+      const known = refusalKey(error.issues.map(issuePath))
+      if (known) return t(known)
       if (error.kind === 'conflict' || error.kind === 'invalid') return t('refused', { why: error.message })
       return t('failed')
     },

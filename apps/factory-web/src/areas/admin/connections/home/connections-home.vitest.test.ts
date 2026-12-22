@@ -1,14 +1,14 @@
 import { createElement, type ComponentType, type ReactNode } from 'react'
 import { renderToString } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
-import { EMAIL_FAILURE_CODES, EMAIL_WAIT_REASONS, MAILBOX_PROBLEMS } from '@nexus/factory-domain/email/mailbox'
+import { EMAIL_FAILURE_CODES, EMAIL_WAIT_REASONS, MAIL_REFUSALS, MAILBOX_PROBLEMS } from '@nexus/factory-domain/email/mailbox'
 import { messagesFor } from '../../../../lib/i18n/messages'
 import { I18nProvider, useT } from '../../../../lib/i18n/provider'
 import { MailNowProvider, type MailNow } from '../../../../lib/mail-now/context'
 import { MailNowLine } from '../../../../lib/mail-now/view/MailNowLine'
 import type { IntegrationAccount } from '../api'
 import type { MailboxState, NotGoneMail, Waited } from './api'
-import { checkable, draftProblems, EMPTY_DRAFT, firstNames, linesOf, mailLine, passwordHint, tickedAtFirst, viewOf, waitedCount, whyKey } from './model'
+import { checkable, draftProblems, EMPTY_DRAFT, firstNames, linesOf, mailLine, passwordHint, refusalKey, tickedAtFirst, viewOf, waitedCount, whyKey } from './model'
 import { ConnectionsHomeView, type HomeModel } from './view/ConnectionsHomeView'
 import { MailboxWindow, type MailboxWindowModel } from './view/MailboxWindow'
 import { MailCard } from './view/MailCard'
@@ -133,6 +133,15 @@ describe('the window', () => {
     const done = window({ done: { test: { to: 'olga@seed-a.example', at: NOW }, problem: null, gone: 1, state: BOX }, waited: 3 })
     for (const words of ['Mail works', 'olga@seed-a.example', '1 mail waited. It leaves now.', 'Look at the 3…', 'Answers come to the same mailbox']) expect(done, words).toContain(words)
     expect(done).not.toContain('abcd efgh')
+  })
+})
+
+describe('what the app refuses', () => {
+  it('is said in the words of the page, in both languages, for every code', () => {
+    const Says = ({ say }: { say: string }) => useT('connections-home')(say)
+    for (const locale of ['en', 'it'] as const) for (const code of Object.keys(MAIL_REFUSALS)) expect(draw(createElement(Says, { say: refusalKey([`refusal/${code}`])! }), locale), `${locale} ${code}`).not.toContain('refusal.')
+    expect(refusalKey(['body/x', 'refusal/PAUSED'])).toBe('refusal.PAUSED')
+    expect(refusalKey(['refusal/SOMETHING_NEW'])).toBeNull()
   })
 })
 

@@ -1,11 +1,12 @@
 import type { Prisma } from '@nexus/factory-db'
 import { EMAIL_SEND } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { DomainError, ForbiddenError, InvalidStateError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { EMAIL_DELIVERY_VIEW } from '@nexus/factory-domain/email-delivery/permissions'
 import { events as emailEvents } from '@nexus/factory-domain/email/events'
 import { fromLine } from '@nexus/factory-domain/email/headers'
+import { mailRefused } from '@nexus/factory-domain/email/mailbox'
 import { isAddress } from '@nexus/factory-domain/email/rules'
 import { eventFor } from '@nexus/factory-domain/events/define'
 import { command, type CommandCaller } from '../../../core/command'
@@ -38,16 +39,10 @@ export async function sendAgain(caller: CommandCaller, mailId: string, body: { r
     const { tx } = tools
     await tx.$queryRaw`SELECT id FROM "EmailOutbound" WHERE id = ${mailId}::uuid FOR UPDATE`
     const row = await tx.emailOutbound.findUniqueOrThrow({ where: { id: mailId }, select: ROW })
-    if (!canGoAgain(row)) throw new InvalidStateError('Only a mail that did not go can be sent again.')
-    if (row.failureCode === 'NOT_SURE' && body.twice !== true) {
-      const words = 'The mail service gave no answer: this mail may have arrived. Send it again only if it did not.'
-      throw new DomainError('conflict', words, [{ path: 'refusal/MAY_ARRIVE_TWICE', message: words }])
-    }
+    if (!canGoAgain(row)) throw mailRefused('WENT_ALREADY')
+    if (row.failureCode === 'NOT_SURE' && body.twice !== true) throw mailRefused('MAY_ARRIVE_TWICE')
     const blocked = await suppressedAmong(tx, [...row.to, ...row.cc, ...row.bcc])
-    if (blocked.size > 0) {
-      const words = 'An address of this mail is blocked. Let it go first, under Blocked addresses.'
-      throw new DomainError('conflict', words, [{ path: 'refusal/BLOCKED_ADDRESS', message: words }])
-    }
+    if (blocked.size > 0) throw mailRefused('BLOCKED_ADDRESS')
     const identity = await sendingIdentity(tx, row.companyId, null, 'CONVERSATION')
     const message = await tx.message.findUnique({ where: { id: row.messageId! }, select: { authorId: true, authorName: true, authorKind: true } })
     const writer = message?.authorKind === 'USER' && message.authorId ? await tx.user.findUnique({ where: { id: message.authorId }, select: { displayName: true, email: true } }) : null

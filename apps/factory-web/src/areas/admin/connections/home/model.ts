@@ -1,4 +1,4 @@
-import { looksLikeAppPassword, mailboxAddressOf, mailboxServerOf, type MailboxPort, type MailboxProblem, type MailboxService } from '@nexus/factory-domain/email/mailbox'
+import { looksLikeAppPassword, MAIL_REFUSALS, mailboxAddressOf, mailboxServerOf, type MailboxPort, type MailboxProblem, type MailboxService } from '@nexus/factory-domain/email/mailbox'
 import type { IntegrationAccount, IntegrationProvider } from '../api'
 import type { MailboxState, NotGoneMail, Waited } from './api'
 
@@ -147,3 +147,9 @@ export const mayArriveTwice = (mail: Pick<NotGoneMail, 'code'>): boolean => mail
 
 /** Whose words the page uses for the mail service ("Google says…"). */
 export const serviceWord = (service: MailboxService): 'google' | 'microsoft' | 'other' => (service === 'GMAIL' ? 'google' : service === 'OUTLOOK' ? 'microsoft' : 'other')
+
+/** The page's own words for what the app refused, by its code (`refusal/<CODE>`); null: a refusal this page does not know. */
+export function refusalKey(paths: readonly string[]): string | null {
+  const code = paths.find((path) => path.startsWith('refusal/'))?.slice('refusal/'.length)
+  return code !== undefined && code in MAIL_REFUSALS ? `refusal.${code}` : null
+}

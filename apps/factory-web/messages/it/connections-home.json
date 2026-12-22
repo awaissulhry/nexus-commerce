@@ -465,6 +465,19 @@
       "later": "Servono il contratto con il corriere e il tuo codice cliente. Tienili pronti."
     }
   },
+  "refusal": {
+    "NO_LOGIN_ADDRESS": "Il tuo accesso non ha un indirizzo email. L’email di prova non sa dove andare.",
+    "NO_COMPANY": "Prima crea la tua società. Le email partono a suo nome.",
+    "PAUSED": "La posta è in pausa. Prima premi “Riprendi”.",
+    "CHANGED": "Qualcuno ha cambiato la casella nel frattempo. Riguardala.",
+    "SOMEBODY_ELSE": "Un’altra persona sta collegando una casella adesso. Riguarda.",
+    "NOT_CONNECTED": "Nessuna casella è collegata.",
+    "NO_MAIL": "Ora nessuna email può partire. Prima collega la tua casella.",
+    "BLOCKED_ADDRESS": "A questo indirizzo non parte nessuna email: è bloccato. Prima sbloccalo in “Indirizzi bloccati”.",
+    "MAY_ARRIVE_TWICE": "Questa email forse è arrivata. Rimandala solo se non è arrivata.",
+    "WENT_ALREADY": "Questa email intanto è partita. Non viene mandata due volte.",
+    "INVITATION_OVER": "Questo invito è finito: la persona è entrata, o è stato fermato."
+  },
   "refused": "Non ha funzionato: {why}",
   "failed": "Non ha funzionato. Riprova.",
   "changed": "Qualcuno l’ha cambiato intanto. Guarda di nuovo.",

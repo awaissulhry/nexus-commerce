@@ -465,6 +465,19 @@
       "later": "Your contract with the carrier and its customer number are needed. Keep them ready."
     }
   },
+  "refusal": {
+    "NO_LOGIN_ADDRESS": "Your login has no mail address. The test mail has nowhere to go.",
+    "NO_COMPANY": "Make your company first. Mails go out in its name.",
+    "PAUSED": "Mail is paused. Press “Go on” first.",
+    "CHANGED": "Somebody changed the mailbox meanwhile. Look at it again.",
+    "SOMEBODY_ELSE": "Somebody else connects a mailbox at this moment. Look again.",
+    "NOT_CONNECTED": "No mailbox is connected.",
+    "NO_MAIL": "No mail can go now. Connect your mailbox first.",
+    "BLOCKED_ADDRESS": "No mail goes to this address: it is blocked. Let it go first, under “Blocked addresses”.",
+    "MAY_ARRIVE_TWICE": "This mail may have arrived. Send it again only if it did not.",
+    "WENT_ALREADY": "This mail went meanwhile. It is not sent twice.",
+    "INVITATION_OVER": "This invitation is over: the person came in, or it was stopped."
+  },
   "refused": "This did not work: {why}",
   "failed": "This did not work. Try again.",
   "changed": "Somebody changed it meanwhile. Look again.",

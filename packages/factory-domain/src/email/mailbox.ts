@@ -1,3 +1,4 @@
+import { DomainError } from '../core/errors'
 import { addressDomain, domainOf, isAddress, normalizeAddress } from './rules'
 
 /**
@@ -194,3 +195,24 @@ export const isMailboxIdentity = (identity: { readonly replyDomain: string }): b
 
 /** The domain a mailbox's identity keeps (its address's: the Message-ID needs one). */
 export const mailboxDomainOf = (address: string): string => addressDomain(address)
+
+/**
+ * Why the app itself says no about the mailbox or a mail sent again: the path `refusal/<CODE>` of a 409. The words beside it are the
+ * server's (English); a page has its own for each code.
+ */
+export const MAIL_REFUSALS = {
+  NO_LOGIN_ADDRESS: 'Your login has no mail address: the test mail has nowhere to go.',
+  NO_COMPANY: 'Make your company first: mails go out in its name.',
+  PAUSED: 'The mailbox is paused. Let it go on first.',
+  CHANGED: 'The mailbox changed meanwhile. Look at it again.',
+  SOMEBODY_ELSE: 'Somebody else is connecting a mailbox at this moment. Look again.',
+  NOT_CONNECTED: 'No mailbox is connected.',
+  NO_MAIL: 'No mail can go now: connect your mailbox first.',
+  BLOCKED_ADDRESS: 'No mail goes to this address: it is blocked. Let it go first, under Blocked addresses.',
+  MAY_ARRIVE_TWICE: 'The mail service gave no answer: this mail may have arrived. Send it again only if it did not.',
+  WENT_ALREADY: 'Only a mail that did not go can be sent again.',
+  INVITATION_OVER: 'This invitation was already accepted or stopped.',
+} as const
+export type MailRefusal = keyof typeof MAIL_REFUSALS
+
+export const mailRefused = (code: MailRefusal): DomainError => new DomainError('conflict', MAIL_REFUSALS[code], [{ path: `refusal/${code}`, message: MAIL_REFUSALS[code] }])

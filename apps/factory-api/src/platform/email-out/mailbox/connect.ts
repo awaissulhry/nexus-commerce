@@ -1,5 +1,5 @@
 import { INTEGRATIONS_MANAGE, INTEGRATIONS_VIEW } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { ConflictError, ForbiddenError, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { ForbiddenError, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can, holds, type Actor } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -16,6 +16,7 @@ import {
   mailboxDomainOf,
   mailboxPasswordOf,
   mailboxServerOf,
+  mailRefused,
   type MailboxProblem,
   type MailboxService,
 } from '@nexus/factory-domain/email/mailbox'
@@ -143,8 +144,8 @@ async function testMail(runtime: EmailRuntime, caller: CommandCaller, userId: st
   const facts = await caller.withClient(async (client) => {
     const user = await client.user.findUnique({ where: { id: userId }, select: { email: true, locale: true } })
     const company = await client.company.findFirst({ where: { status: 'ACTIVE' }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { id: true, legalName: true, tradeName: true } })
-    if (!user?.email) throw new InvalidStateError('Your login has no mail address: the test mail has nowhere to go.')
-    if (!company) throw new InvalidStateError('Make your company first: mails go out in its name.')
+    if (!user?.email) throw mailRefused('NO_LOGIN_ADDRESS')
+    if (!company) throw mailRefused('NO_COMPANY')
     return { user, company, legal: (await companyLegalIn(client, company.id))! }
   })
   const factory = facts.company.tradeName ?? facts.company.legalName
@@ -204,7 +205,7 @@ export async function connectMailbox(runtime: EmailRuntime, secrets: SecretsServ
     ...(password ? [] : [{ path: 'body/password', message: 'Type the app password.' }]),
   ]
   if (!address || !server || !password) throw new ValidationError('The mailbox is not valid.', issues)
-  if (before?.status === 'PAUSED') throw new ConflictError('The mailbox is paused. Let it go on first.')
+  if (before?.status === 'PAUSED') throw mailRefused('PAUSED')
 
   const mail = await testMail(runtime, caller, context.actorId, address)
   const fresh = { way: 'SMTP' as const, service: body.service, address, host: server.host, port: server.port }
@@ -220,7 +221,7 @@ export async function connectMailbox(runtime: EmailRuntime, secrets: SecretsServ
   const { result } = await command(caller, { name: 'email.connectMailbox', idempotencyKey, input: { service: body.service, address, host: server.host, port: server.port, key: 'given' }, record: { type: 'IntegrationAccount', id: accountId } }, async (tools) => {
     const { tx, now } = tools
     const current = await mailboxOf(tx)
-    if (!current || current.id !== accountId || current.status !== 'ACTIVE') throw new ConflictError('The mailbox changed meanwhile. Look at it again.')
+    if (!current || current.id !== accountId || current.status !== 'ACTIVE') throw mailRefused('CHANGED')
     const stored = await storeSecret(tools, secrets, { purpose: SECRET_PURPOSES.credentials, plaintext: JSON.stringify({ password }) })
     const settings: MailboxSettings = { ...fresh, dailyLimit: current.settings.dailyLimit, ...EMPTY, connectedAt: toUtcIso(now), testedAt: toUtcIso(now), limitHitAt: current.settings.address === address ? current.settings.limitHitAt : null }
     await tx.integrationAccount.update({ where: { id: accountId }, data: { mode: runtime.mailboxMode, label: address, settings, credentialsSecretId: stored.id, lastErrorAt: null, lastError: null }, select: { id: true } })
@@ -255,7 +256,7 @@ async function prepare(runtime: EmailRuntime, caller: CommandCaller, before: Mai
     else {
       // Two people at the same moment: the database lets one mailbox be made, the other is told.
       await tx.integrationAccount.create({ data: { id, provider: 'MAILBOX', code: MAILBOX_CODE, ...data, createdAt: now, updatedAt: now, createdById: context.audience === 'office' ? context.actorId : null }, select: { id: true } }).catch((error: unknown) => {
-        if ((error as { code?: string }).code === 'P2002') throw new ConflictError('Somebody else is connecting a mailbox at this moment. Look again.')
+        if ((error as { code?: string }).code === 'P2002') throw mailRefused('SOMEBODY_ELSE')
         throw error
       })
     }
@@ -275,7 +276,7 @@ async function putAway(caller: CommandCaller, accountId: string, problem: Mailbo
 }
 
 function connected(mailbox: Mailbox | null): Mailbox {
-  if (!mailbox || mailbox.status === 'DISABLED' || mailbox.settings.connectedAt === null) throw new InvalidStateError('No mailbox is connected.')
+  if (!mailbox || mailbox.status === 'DISABLED' || mailbox.settings.connectedAt === null) throw mailRefused('NOT_CONNECTED')
   return mailbox
 }
 
@@ -283,7 +284,7 @@ function connected(mailbox: Mailbox | null): Mailbox {
 export async function testMailboxAgain(runtime: EmailRuntime, caller: CommandCaller): Promise<TriedMailbox> {
   const { context, mailbox: found } = await manager(caller)
   const mailbox = connected(found)
-  if (mailbox.status === 'PAUSED') throw new ConflictError('The mailbox is paused. Let it go on first.')
+  if (mailbox.status === 'PAUSED') throw mailRefused('PAUSED')
   const mail = await testMail(runtime, caller, context.actorId, mailbox.settings.address)
   const problem = await tryMailbox(runtime, caller, mailbox.id, mail, null)
   const { result } = await command(caller, { name: 'email.testMailbox', input: { accountId: mailbox.id } }, async (tools) => {
