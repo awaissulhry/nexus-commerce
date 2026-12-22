@@ -423,8 +423,6 @@
       "TECHNICIANSHint": "Only a technician who checked it signs the machine safe; the office asks a fresh code.",
       "TECHNICIANS_AND_SAFETY_OFFICER": "A technician or the safety officer"
     },
-    "heldByH1": "This cannot be changed: it keeps people safe.",
-    "h1Title": "This part cannot be changed",
     "hazard": "A lock asks for a hazard report",
     "hazardHint": "Each lock opens a hazard report in the plant’s Incidents, naming the machine and the request.",
     "looserTitle": "This loosens a safety rule",

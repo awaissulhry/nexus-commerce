@@ -423,8 +423,6 @@
       "TECHNICIANSHint": "Solo un tecnico che l’ha controllata firma la sicurezza della macchina; l’ufficio chiede un codice nuovo.",
       "TECHNICIANS_AND_SAFETY_OFFICER": "Un tecnico o il responsabile della sicurezza"
     },
-    "heldByH1": "Non si può cambiare: protegge le persone.",
-    "h1Title": "Questa parte non si può cambiare",
     "hazard": "Un blocco chiede una segnalazione di pericolo",
     "hazardHint": "Ogni blocco apre una segnalazione di pericolo negli Incidenti dello stabilimento, con la macchina e la richiesta.",
     "looserTitle": "Questo allenta una regola di sicurezza",
