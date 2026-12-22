@@ -1,6 +1,10 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import sharp from 'sharp'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { callerFor } from '../../../core/command'
+import { processFiles, useFiles } from '../../../platform/files/service'
+import { smallKeyOf } from '../../../platform/files/thumbs/small'
+import { makeStrippedCopy } from '../../../platform/files/thumbs/strip-copy'
 import { systemContext } from '../../../platform/outbox/system'
 import { purgeBoxPhotosOf } from './photo-term'
 import { packingWorld, sha256, type Json, type World } from './testing/world'
@@ -102,6 +106,46 @@ describe('"Open the box again" after a colleague took the box over', () => {
   })
 })
 
+describe('a packed box opened again by a colleague', () => {
+  it('is theirs at once: the one who packed it is not the packer any more', { timeout: SLOW }, async () => {
+    const order = await w.order(1)
+    const box = await w.shipment(order, 1)
+    await w.ok('pia', 'POST', `/shipping/packer/${box.id}/open`, {})
+    const one = (await scan('pia', box.id, order.baskets[0]!.code)).scan.parcelId as string
+    expect(await close('pia', box.id, one)).toMatchObject({ packed: true })
+    const opened = await w.ok('omar', 'POST', `/floor/packing/${box.id}/boxes/${one}/open-again`, {})
+    expect(opened.box).toMatchObject({ status: 'DRAFT', packer: { mine: true } })
+    expect((await boxOf('pia', box.id)).box.packer).toMatchObject({ mine: false })
+  })
+})
+
+describe('many packed boxes that wait for a driver', () => {
+  it('never hide what waits to be packed: the count and the first boxes are right on every page', { timeout: SLOW }, async () => {
+    const box = await w.shipment(await w.order(1), 1)
+    const before = (await w.ok('pia', 'GET', '/floor/packing?at=home')).waiting as number
+    expect(before).toBeGreaterThan(0)
+    // 45 packed ones, all older than every box to pack.
+    await w.force(
+      `WITH made AS (SELECT gen_random_uuid() AS id, n FROM generate_series(1, 45) n),
+            ships AS (INSERT INTO "Shipment" SELECT (jsonb_populate_record(NULL::"Shipment", to_jsonb(s) || jsonb_build_object('id', m.id, 'number', 'SEED-SH-8' || lpad(m.n::text, 4, '0'), 'status', 'PACKED', 'createdAt', now() - interval '400 days'))).* FROM "Shipment" s, made m WHERE s.id = $1 RETURNING id)
+       INSERT INTO "ShipmentLine" SELECT (jsonb_populate_record(NULL::"ShipmentLine", to_jsonb(l) || jsonb_build_object('id', gen_random_uuid(), 'shipmentId', m.id))).* FROM "ShipmentLine" l, made m WHERE l."shipmentId" = $1`,
+      [box.id],
+    )
+    try {
+      const home = await w.ok('pia', 'GET', '/floor/packing?at=home')
+      expect(home.waiting).toBe(before)
+      expect(home.toPack).toHaveLength(Math.min(3, before))
+      const page = await w.ok('pia', 'GET', '/floor/packing')
+      expect(page).toMatchObject({ waiting: before, more: true })
+      expect(page.toPack.some((row: Json) => row.shipmentId === box.id)).toBe(true)
+      expect(page.toPack.slice(0, 3).map((row: Json) => row.shipmentId)).toEqual(home.toPack.map((row: Json) => row.shipmentId))
+    } finally {
+      await w.force(`DELETE FROM "ShipmentLine" WHERE "shipmentId" IN (SELECT id FROM "Shipment" WHERE number LIKE 'SEED-SH-8____')`)
+      await w.force(`DELETE FROM "Shipment" WHERE number LIKE 'SEED-SH-8____'`)
+    }
+  })
+})
+
 describe('a basket Quality found bad', () => {
   it('does not go in by its card, although the rest of the lot was released; it is not named as one to look for', { timeout: SLOW }, async () => {
     const order = await w.order(2)
@@ -151,16 +195,32 @@ describe('three boxes, three labels', () => {
 })
 
 describe('a photo of the box that shows too much', () => {
+  /** A real picture, so its copies are made as in the factory. */
+  const picture = () => sharp({ create: { width: 900, height: 700, channels: 3, background: { r: 200, g: 180, b: 150 } } }).jpeg().toBuffer()
+  const photoOf = async (shipmentId: string): Promise<string> => {
+    const bytes = await picture()
+    const announced = await w.ok('pia', 'POST', `/floor/packing/${shipmentId}/photos`, { originalName: 'box.jpg', contentType: 'image/jpeg', sizeBytes: bytes.length, sha256: sha256(bytes) }, 201)
+    await w.app.inject({ method: 'PUT', url: announced.upload.url, headers: announced.upload.headers, payload: bytes })
+    await w.ok('pia', 'POST', `/floor/packing/${shipmentId}/photos/${announced.file.id}/complete`)
+    return announced.file.id as string
+  }
+  const system = () => callerFor(w.h.database, systemContext(w.ids.tenant, 'purge-test'))
+  const standing = async (photos: Record<string, string>) => {
+    const rows = await w.admin<{ id: string }>(`SELECT id::text AS id FROM "StoredFile" WHERE id = ANY($1::uuid[]) AND status = 'AVAILABLE'`, [Object.values(photos)])
+    return Object.keys(photos).filter((name) => rows.some((row) => row.id === photos[name])).sort()
+  }
+  const age = (ids: readonly string[], months = 13) => w.force(`UPDATE "StoredFile" SET "createdAt" = now() - make_interval(months => $2), "availableAt" = now() - make_interval(months => $2) WHERE id = ANY($1::uuid[])`, [ids, months])
+  /** What of a photo the store still holds: the original, the copy without its data, the copy's small preview. */
+  const inStore = async (fileId: string) => {
+    const [row] = await w.admin<{ account: string; key: string; copy: string | null }>(`SELECT "storeAccountId"::text AS account, "storageKey" AS key, "thumbnailKey" AS copy FROM "StoredFile" WHERE id = $1`, [fileId])
+    const keys = [row!.key, ...(row!.copy ? [row!.copy, smallKeyOf(row!.copy)] : [])]
+    return (await Promise.all(keys.map((key) => processFiles().storage.head(system(), row!.account, key)))).filter((found) => found !== null).length
+  }
+
   it('its maker takes it back within the hour; nobody else, and not later', { timeout: SLOW }, async () => {
     const order = await w.order(1)
     const box = await w.shipment(order, 1)
-    const make = async (): Promise<string> => {
-      const bytes = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4])
-      const announced = await w.ok('pia', 'POST', `/floor/packing/${box.id}/photos`, { originalName: 'box.jpg', contentType: 'image/jpeg', sizeBytes: bytes.length, sha256: sha256(bytes) }, 201)
-      await w.app.inject({ method: 'PUT', url: announced.upload.url, headers: announced.upload.headers, payload: bytes })
-      await w.ok('pia', 'POST', `/floor/packing/${box.id}/photos/${announced.file.id}/complete`)
-      return announced.file.id as string
-    }
+    const make = () => photoOf(box.id)
     const photo = await make()
     expect((await boxOf('pia', box.id)).box).toMatchObject({ photos: 1, lastPhoto: { id: photo } })
     expect((await boxOf('omar', box.id)).box.lastPhoto).toBeNull()
@@ -170,30 +230,62 @@ describe('a photo of the box that shows too much', () => {
     await w.force(`UPDATE "StoredFile" SET "availableAt" = now() - interval '61 minutes', "createdAt" = now() - interval '61 minutes' WHERE id = $1`, [old])
     await w.refusedFor('pia', 'DELETE', `/floor/packing/${box.id}/photos/${old}`, undefined, 'TOO_LATE')
     expect((await boxOf('pia', box.id)).box).toMatchObject({ photos: 1, lastPhoto: null })
+    // One the office gave to the customer, or put down as the proof of delivery, is the office's: also within the hour, also for its maker.
+    const [given, proof] = [await make(), await make()]
+    await w.force(`UPDATE "StoredFile" SET "partyId" = $2, visibility = '{OFFICE,FLOOR,PARTNER}' WHERE id = $1`, [given, w.ids.brand])
+    await w.force(`UPDATE "Shipment" SET "podFileId" = $1 WHERE id = $2`, [proof, box.id])
+    for (const fileId of [given, proof]) await w.refusedFor('pia', 'DELETE', `/floor/packing/${box.id}/photos/${fileId}`, undefined, 'OFFICE_USES')
+    expect((await boxOf('pia', box.id)).box.lastPhoto).toBeNull()
   })
 
-  it('is deleted a year after it was made, but not while somebody still argues about the shipment, and never one the customer has', { timeout: SLOW }, async () => {
-    const [quiet, argued, shared] = [await w.shipment(await w.order(1), 1), await w.shipment(await w.order(1), 1), await w.shipment(await w.order(1), 1)]
-    const photoOf = async (shipmentId: string): Promise<string> => {
-      const bytes = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4])
-      const announced = await w.ok('pia', 'POST', `/floor/packing/${shipmentId}/photos`, { originalName: 'box.jpg', contentType: 'image/jpeg', sizeBytes: bytes.length, sha256: sha256(bytes) }, 201)
-      await w.app.inject({ method: 'PUT', url: announced.upload.url, headers: announced.upload.headers, payload: bytes })
-      await w.ok('pia', 'POST', `/floor/packing/${shipmentId}/photos/${announced.file.id}/complete`)
-      return announced.file.id as string
-    }
-    const photos = { quiet: await photoOf(quiet.id), argued: await photoOf(argued.id), shared: await photoOf(shared.id), young: await photoOf(quiet.id) }
-    const old = `now() - interval '13 months'`
-    await w.force(`UPDATE "StoredFile" SET "createdAt" = ${old}, "availableAt" = ${old} WHERE id = ANY($1::uuid[])`, [[photos.quiet, photos.argued, photos.shared]])
+  it('taken back, nothing of it is left in the store: not the picture, not its copies', { timeout: SLOW }, async () => {
+    const box = await w.shipment(await w.order(1), 1)
+    const photo = await photoOf(box.id)
+    expect((await makeStrippedCopy(processFiles(), system(), photo)).outcome).toBe('made')
+    expect(await inStore(photo)).toBe(3)
+    await w.ok('pia', 'DELETE', `/floor/packing/${box.id}/photos/${photo}`)
+    expect(await inStore(photo)).toBe(0)
+  })
+
+  it('a store that is down keeps it for an hour: the job tries again until all of it is gone', { timeout: SLOW }, async () => {
+    const box = await w.shipment(await w.order(1), 1)
+    const photo = await photoOf(box.id)
+    await makeStrippedCopy(processFiles(), system(), photo)
+    const files = processFiles()
+    const asked = vi.fn(files.storage.remove)
+    asked.mockRejectedValue(new Error('the store is down'))
+    useFiles({ ...files, storage: { ...files.storage, remove: asked } })
+    await w.ok('pia', 'DELETE', `/floor/packing/${box.id}/photos/${photo}`)
+    expect(await standing({ photo })).toEqual([])
+    expect(await purgeBoxPhotosOf(system(), new Date())).toMatchObject({ inStore: 1 })
+    asked.mockImplementation(files.storage.remove)
+    expect(await inStore(photo)).toBe(3)
+    expect(await purgeBoxPhotosOf(system(), new Date())).toMatchObject({ inStore: 0 })
+    expect(await inStore(photo)).toBe(0)
+    // Done is done: the next hour asks the store for nothing.
+    asked.mockClear()
+    await purgeBoxPhotosOf(system(), new Date())
+    expect(asked).not.toHaveBeenCalled()
+    useFiles(files)
+  })
+
+  it('is deleted a year after it was made; never while somebody argues about the shipment nor in the 30 days after, never one the office uses, never a picture no packer took', { timeout: SLOW }, async () => {
+    const boxes = { quiet: await w.shipment(await w.order(1), 1), argued: await w.shipment(await w.order(1), 1), other: await w.shipment(await w.order(1), 1) }
+    const photos = { quiet: await photoOf(boxes.quiet.id), argued: await photoOf(boxes.argued.id), shared: await photoOf(boxes.other.id), proof: await photoOf(boxes.other.id), office: await photoOf(boxes.quiet.id), young: await photoOf(boxes.quiet.id) }
+    await age([photos.quiet, photos.argued, photos.shared, photos.proof, photos.office])
     await w.force(`UPDATE "StoredFile" SET "partyId" = $2, visibility = '{OFFICE,FLOOR,PARTNER}' WHERE id = $1`, [photos.shared, w.ids.brand])
+    await w.force(`UPDATE "Shipment" SET "podFileId" = $1 WHERE id = $2`, [photos.proof, boxes.other.id])
+    // The same kind of file at the same site, given to the floor by the office: the history names no packer for it.
+    await w.force(`DELETE FROM "AuditLog" WHERE action = 'shipping.boxPhoto' AND after->>'fileId' = $1`, [photos.office])
     const complaint = newId()
-    await w.force(`INSERT INTO "Complaint" (id, "tenantId", "companyId", "partyId", number, channel, "receivedAt", description, "shipmentId", status, "updatedAt") VALUES ($1, $2, $3, $4, 'SEED-CMP-BOX', (enum_range(NULL::"ComplaintChannel"))[1], now(), 'Made-up: one piece was not in the box', $5, 'NEW', now())`, [complaint, w.ids.tenant, w.ids.companyA, w.ids.brand, argued.id])
-    const system = callerFor(w.h.database, systemContext(w.ids.tenant, 'purge-test'))
-    const standing = async () => (await w.admin<{ id: string }>(`SELECT id::text AS id FROM "StoredFile" WHERE id = ANY($1::uuid[]) AND status = 'AVAILABLE'`, [Object.values(photos)])).map((row) => row.id).sort()
-    expect(await purgeBoxPhotosOf(system, new Date())).toEqual({ deleted: 1, kept: 1 })
-    expect(await standing()).toEqual([photos.argued, photos.shared, photos.young].sort())
-    // The complaint is closed: now it goes too.
-    await w.force(`UPDATE "Complaint" SET status = 'CLOSED', "closedAt" = now() WHERE id = $1`, [complaint])
-    expect(await purgeBoxPhotosOf(system, new Date())).toEqual({ deleted: 1, kept: 0 })
-    expect(await standing()).toEqual([photos.shared, photos.young].sort())
+    await w.force(`INSERT INTO "Complaint" (id, "tenantId", "companyId", "partyId", number, channel, "receivedAt", description, "shipmentId", status, "updatedAt") VALUES ($1, $2, $3, $4, 'SEED-CMP-BOX', (enum_range(NULL::"ComplaintChannel"))[1], now(), 'Made-up: one piece was not in the box', $5, 'NEW', now())`, [complaint, w.ids.tenant, w.ids.companyA, w.ids.brand, boxes.argued.id])
+    expect(await purgeBoxPhotosOf(system(), new Date())).toMatchObject({ deleted: 1, kept: 1 })
+    expect(await standing(photos)).toEqual(['argued', 'office', 'proof', 'shared', 'young'])
+    // The complaint is closed: it may be opened again, so the photo stays 30 days more.
+    await w.force(`UPDATE "Complaint" SET status = 'CLOSED', "closedAt" = now() - interval '29 days' WHERE id = $1`, [complaint])
+    expect(await purgeBoxPhotosOf(system(), new Date())).toMatchObject({ deleted: 0, kept: 1 })
+    await w.force(`UPDATE "Complaint" SET "closedAt" = now() - interval '31 days' WHERE id = $1`, [complaint])
+    expect(await purgeBoxPhotosOf(system(), new Date())).toMatchObject({ deleted: 1, kept: 0 })
+    expect(await standing(photos)).toEqual(['office', 'proof', 'shared', 'young'])
   })
 })

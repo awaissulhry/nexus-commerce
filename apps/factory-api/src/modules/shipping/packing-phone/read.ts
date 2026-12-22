@@ -1,3 +1,4 @@
+import { packerHolds } from '@nexus/factory-domain/shipping-packages/rules'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
@@ -50,6 +51,7 @@ import { ownLastPhoto } from './photo'
 const MOST = 40
 const SHOWN_PICTURES = 4
 const FIRST_FEW = 3
+const ASKED = 200
 
 const SHIPMENT = {
   id: true,
@@ -143,7 +145,6 @@ async function rowsOf(caller: CommandCaller, context: FloorContext, shipments: r
     const contents = [...cells.values()]
     const waits = pack?.lines.filter((line) => line.waits > 0) ?? []
     const packer: PackerView | null = read.packers.get(shipment.id) ?? null
-    const days = shipment.lines.flatMap((line) => read.promised(line.salesOrderLineId, line.size) ?? [])
     return {
       shipmentId: shipment.id,
       number: shipment.number,
@@ -152,7 +153,7 @@ async function rowsOf(caller: CommandCaller, context: FloorContext, shipments: r
       package: pack ? { id: pack.id, seq: pack.seq } : null,
       courier: courierName({ asked: pack?.courier ?? null, carrierName: shipment.carrierName, carrierCode: shipment.carrierCode }),
       way: pack?.collects ? 'COLLECTS' : wayOf(shipment.transportBy),
-      day: pack ? pack.leavesOn : days.length > 0 ? days.reduce((first, day) => (day < first ? day : first)) : null,
+      day: pack ? pack.leavesOn : firstDay(shipment, read.promised),
       pieces: contents.reduce((sum, piece) => sum + piece.quantity, 0),
       packed: contents.reduce((sum, piece) => sum + piece.packed, 0),
       boxes: shipment.parcels.length,
@@ -214,22 +215,53 @@ export async function phoneHome(caller: CommandCaller, query: { readonly at?: 'h
     return { here: at === null ? packing.length === 0 : packing.some((department) => department.id === at), nowhere: at === null }
   })
   if (query.at === 'home' && !here && !nowhere) return { today: businessDate(now), here, toPack: [], packed: [], waiting: 0, more: false }
-  const shipments = await asTenantSystem(caller, context).withClient((db: Reader) =>
-    db.shipment.findMany({ where: { siteId: context.siteId, status: { in: ['DRAFT', 'PACKED'] }, lines: { some: {} } }, select: SHIPMENT, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take: 200 }),
-  )
-  const mine = shipments.filter((shipment) => mayPack(context, shipment))
+  const system = asTenantSystem(caller, context)
+  // The first page of a device that stands nowhere asks only for what waits to be packed.
+  const first = query.at === 'home' && !here
+  const found = await system.withClient(async (db: Reader) => {
+    const of = (status: 'DRAFT' | 'PACKED') => db.shipment.findMany({ where: { siteId: context.siteId, status, lines: { some: {} } }, select: SHIPMENT, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take: ASKED })
+    return { toPack: await of('DRAFT'), packed: first ? [] : await of('PACKED') }
+  })
+  const mine = [...found.toPack, ...found.packed].filter((shipment) => mayPack(context, shipment))
   const { packages } = mine.some((shipment) => shipment.packageId) ? await floorPackages(caller) : { packages: [] }
   const shown = new Set(packages.flatMap((pack) => pack.shipments.map((box) => box.shipmentId)))
-  const listed = mine.filter((shipment) => shipment.packageId === null || shown.has(shipment.id))
-  const made = new Map(listed.map((shipment) => [shipment.id, toUtcIso(shipment.createdAt)]))
-  const rows = await rowsOf(caller, context, listed.slice(0, MOST), packages, now)
-  const sorted = [...rows].sort((a, b) => compareBoxes({ day: a.day, mine: a.packer?.mine ?? false, packed: a.packed, createdAt: made.get(a.shipmentId)! }, { day: b.day, mine: b.packer?.mine ?? false, packed: b.packed, createdAt: made.get(b.shipmentId)! }))
+  const listed = await inOrder(system, context, mine.filter((shipment) => shipment.packageId === null || shown.has(shipment.id)), packages, now)
+  // The packed ones that wait for a driver never push out what waits to be packed; the count is made before the list is cut.
+  const drafts = listed.filter((shipment) => shipment.status === 'DRAFT')
+  const packed = listed.filter((shipment) => shipment.status === 'PACKED')
+  const rows = await rowsOf(caller, context, [...drafts.slice(0, first ? FIRST_FEW : MOST), ...packed.slice(0, MOST)], packages, now)
   // The list draws a few pictures of each box; the box itself shows every piece.
   const short = (row: PhoneBoxRow): PhoneBoxRow => ({ ...row, contents: row.contents.slice(0, SHOWN_PICTURES) })
-  const toPack = sorted.filter((row) => row.status === 'DRAFT').map(short)
-  // The first page of a device that stands nowhere: how many wait, and the first few, each one press away.
-  if (query.at === 'home' && !here) return { today: businessDate(now), here, toPack: toPack.slice(0, FIRST_FEW), packed: [], waiting: toPack.length, more: toPack.length > FIRST_FEW }
-  return { today: businessDate(now), here, toPack, packed: sorted.filter((row) => row.status === 'PACKED').map(short), waiting: toPack.length, more: listed.length > MOST || shipments.length === 200 }
+  const more = first ? drafts.length > FIRST_FEW : drafts.length > MOST || packed.length > MOST || found.toPack.length === ASKED || found.packed.length === ASKED
+  return { today: businessDate(now), here, toPack: rows.filter((row) => row.status === 'DRAFT').map(short), packed: rows.filter((row) => row.status === 'PACKED').map(short), waiting: drafts.length, more }
+}
+
+/** The boxes as a packer takes them (compareBoxes), known from the little that the order needs: the whole rows are read for the ones that are shown. */
+async function inOrder(system: CommandCaller, context: FloorContext, shipments: readonly ShipmentRow[], packages: readonly FloorPackageView[], now: Date): Promise<ShipmentRow[]> {
+  if (shipments.length < 2) return [...shipments]
+  const leaves = new Map(packages.flatMap((pack) => pack.shipments.map((box) => [box.shipmentId, pack.leavesOn] as const)))
+  const { promised, scanned } = await system.withClient(async (db: Reader) => ({
+    promised: await shipByLookup(db, shipments.flatMap((shipment) => (shipment.packageId ? [] : shipment.lines))),
+    scanned: new Map((await db.parcelLine.groupBy({ by: ['shipmentId'], where: { shipmentId: { in: shipments.map((shipment) => shipment.id) } }, _sum: { quantity: true } })).map((entry) => [entry.shipmentId, entry._sum.quantity ?? 0])),
+  }))
+  return shipments
+    .map((shipment) => ({
+      shipment,
+      facts: {
+        day: shipment.packageId ? (leaves.get(shipment.id) ?? null) : firstDay(shipment, promised),
+        mine: shipment.status === 'DRAFT' && shipment.packerWorkerId === context.actorId && shipment.packerSince !== null && packerHolds(shipment.packerSince, now),
+        packed: scanned.get(shipment.id) ?? 0,
+        createdAt: toUtcIso(shipment.createdAt),
+      },
+    }))
+    .sort((a, b) => compareBoxes(a.facts, b.facts))
+    .map((entry) => entry.shipment)
+}
+
+/** The first of the days promised for what is in a shipment. */
+function firstDay(shipment: ShipmentRow, promised: Awaited<ReturnType<typeof shipByLookup>>): BusinessDate | null {
+  const days = shipment.lines.flatMap((line) => promised(line.salesOrderLineId, line.size) ?? [])
+  return days.length === 0 ? null : days.reduce((first, day) => (day < first ? day : first))
 }
 
 /** GET /floor/packing/:shipmentId */

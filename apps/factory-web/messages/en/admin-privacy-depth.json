@@ -705,7 +705,7 @@
         },
         "boxPhotos": {
           "what": "Photos packers took of closed boxes (the label shows the receiver)",
-          "when": "12 months after they were made (not one the office shared with the customer, nor while a complaint, a return or a carrier problem is open)",
+          "when": "12 months after they were made (not one the office shared with the customer, nor while a complaint, a return or a carrier problem is open and 30 days after)",
           "why": "GDPR art. 5(1)(e): kept as long as somebody may say what was in the box"
         }
       },

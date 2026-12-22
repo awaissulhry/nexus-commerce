@@ -8,7 +8,7 @@ import type { PackCallers } from '../cells'
 import { finishRefused } from '../finish/boxes'
 import { finishBox, type FinishDeps } from '../finish/finish'
 import { liveDdtOf } from '../ddt/store'
-import { whoPacks } from '../packages/packer'
+import { openBox, whoPacks } from '../packages/packer'
 import { moveInCommand, packCommand } from '../packing/packing'
 import { finishBaskets, reopenBaskets, type BasketsFinished } from './baskets'
 import { phoneBox, phoneShipment } from './read'
@@ -93,5 +93,7 @@ export async function openBoxAgain(callers: PackCallers, shipmentId: string, par
     tools.audit({ action: 'shipping.openBoxAgain', recordType: 'Parcel', recordId: parcel.id, companyId: shipment.companyId, siteId: shipment.siteId, before: { cartonNumber: parcel.cartonNumber, cartonCount: parcel.cartonCount }, after: { shipmentId: shipment.id, seq: parcel.seq, cartonNumber: null } })
   })
   await reopenBaskets(caller, system, parcelId, key)
+  // Who opens it again packs it: a packed box still names the one who packed it.
+  await openBox(caller, shipmentId, true, `${key}.packer`)
   return phoneBox(callers, shipmentId)
 }
