@@ -456,6 +456,7 @@
     "failed": "The design could not be sent. Try again.",
     "linkOnce": "Asked in the customer’s portal. No e-mail went (no address on file, or no sending address yet): pass this link on if they do not use the portal.",
     "question": "Please approve the design of order {number}. The work goes on meanwhile; your approval makes it sure.",
+    "questionNew": "Please approve the design of your new order. The work goes on meanwhile; your approval makes it sure.",
     "state": {
       "HELP": "Design: the designer helps",
       "WAITS": "Design: waits for the customer’s approval",

@@ -15,9 +15,13 @@ export const OVER_BELOW = 1240
 export const PHONE_BELOW = 720
 export const KEY_STEP = 24
 
-export type ChatLayout = 'beside' | 'over' | 'phone'
+/** The big view needs this much window: the list, a chat you can read, and the facts. */
+export const BIG_FROM = 1180
 
-export const layoutOf = (viewport: number): ChatLayout => (viewport < PHONE_BELOW ? 'phone' : viewport < OVER_BELOW ? 'over' : 'beside')
+/** `big`: the list, the chat and its facts side by side, in the page's place (a person's own choice, ./use-chat-panel.ts). */
+export type ChatLayout = 'beside' | 'over' | 'phone' | 'big'
+
+export const layoutOf = (viewport: number, big = false): ChatLayout => (big && viewport >= BIG_FROM ? 'big' : viewport < PHONE_BELOW ? 'phone' : viewport < OVER_BELOW ? 'over' : 'beside')
 
 /** The room the panel may take beside the page: the body less the rail strip less the page's 600 px. */
 export function roomOf({ body, padStart }: { readonly body: number; readonly padStart: number }): number {
@@ -39,6 +43,25 @@ export function stepOf(key: string): number {
 export const widthKey = (personId: string): string => `factory.chat.width.${personId}`
 
 type Storage = Pick<globalThis.Storage, 'getItem' | 'setItem'>
+
+export const bigKey = (personId: string): string => `factory.chat.big.${personId}`
+/** Whether this person last had the chat big on this device. */
+export function readBig(storage: Storage | null | undefined, personId: string | null): boolean {
+  if (!storage || !personId) return false
+  try {
+    return storage.getItem(bigKey(personId)) === '1'
+  } catch {
+    return false
+  }
+}
+export function keepBig(storage: Storage | null | undefined, personId: string | null, big: boolean): void {
+  if (!storage || !personId) return
+  try {
+    storage.setItem(bigKey(personId), big ? '1' : '0')
+  } catch {
+    // Only a convenience of this device.
+  }
+}
 
 /** The person's width on this device, or null (none kept, a closed storage, a value out of 320–760). */
 export function readWidth(storage: Storage | null | undefined, personId: string | null): number | null {

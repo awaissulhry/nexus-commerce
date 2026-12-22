@@ -61,9 +61,9 @@
   },
   "floor": {
     "on": "I tablet di {record} la mostrano: niente prezzi, i primi {limit} caratteri, per 14 giorni, nessun file, nessun nome. Nessuno registra chi l'ha letta.",
+    "onOrder": "I tablet lo mostrano: niente prezzi, i primi {limit} caratteri, per 14 giorni, con le tue foto e i tuoi file, mai il tuo nome. Nessuno registra chi l’ha letto.",
     "long": "Il tablet mostra i primi {limit} caratteri.",
     "locked": "La nota che correggi è sui tablet: anche la correzione va lì.",
-    "onOrder": "I tablet lo mostrano: niente prezzi, i primi {limit} caratteri, per 14 giorni, con le tue foto e i tuoi file, mai il tuo nome. Nessuno registra chi l’ha letto.",
     "toOffice": "All’ufficio",
     "notStarted": "Inizia con “Stampa e avvia il lavoro”.",
     "over": "Il lavoro di questo ordine è finito: il reparto non legge più note nuove."
@@ -140,27 +140,21 @@
     "NO_WORK_ORDER": "Questo ordine non ha ancora un ordine di lavoro: al reparto non è arrivato nulla.",
     "WORK_ORDER_OVER": "Questo lavoro è finito: il reparto non legge più note nuove.",
     "FLOOR_PRICE": "Il reparto non legge mai un prezzo. Togli l'importo dal testo.",
+    "FLOOR_FILE_STAYS": "Un file con prezzi o con le misure di una persona resta in ufficio. Toglilo per inviare il resto.",
     "VOICE_TOO_LONG": "Un messaggio vocale dura al massimo 2 minuti.",
     "TOO_MANY_VOICE": "Questa chat contiene già tutti i messaggi vocali possibili.",
     "GROUP_DELETED": "Questo gruppo è stato eliminato: non si può più scrivere.",
+    "ALREADY_WENT": "È già partito. Puoi eliminarlo per tutti.",
+    "undo": "Non è stato possibile riprenderlo. Riprova.",
     "other": "Non è stato possibile inviarlo. Riprova.",
     "SOLVED": "Qualcuno ha già risposto a questa domanda.",
     "CANCELLED": "L’operaio ha ritirato questa domanda.",
     "ANSWER_NOT_A_PICTURE": "Sul telefono dell’operaio arriva solo una foto. Togli l’altro file.",
     "ANSWER_NOT_FOR_THE_FLOOR": "Questo file non va mai in reparto: contiene prezzi o le misure di una persona. Toglilo.",
     "ANSWER_NOT_YOURS": "Invia una foto aggiunta da te.",
-    "ANSWER_OTHER_SITE": "Questa foto è già nel reparto di un’altra sede. Aggiungila di nuovo.",
-    "FLOOR_FILE_STAYS": "Un file con prezzi o con le misure di una persona resta in ufficio. Toglilo per inviare il resto."
+    "ANSWER_OTHER_SITE": "Questa foto è già nel reparto di un’altra sede. Aggiungila di nuovo."
   },
   "placeholderBridge": "Scrivi al cliente e al reparto…",
-  "ask": {
-    "label": "La domanda a cui rispondi",
-    "who": "Risposta all’operaio",
-    "drop": "Non rispondere qui a questa domanda",
-    "hint": "L’operaio la legge sul cesto per cui ha chiesto. Puoi aggiungere una foto. Il cliente non la vede.",
-    "sent": "L’operaio legge la tua risposta sul cesto {basket}.",
-    "sentPlain": "L’operaio legge la tua risposta sul suo cesto."
-  },
   "crossed": {
     "yes": "Sì, invia",
     "no": "No"
@@ -177,5 +171,13 @@
   "plus": {
     "label": "Altro: un file, un nome",
     "mention": "Nomina qualcuno"
+  },
+  "ask": {
+    "label": "La domanda a cui rispondi",
+    "who": "Risposta all’operaio",
+    "drop": "Non rispondere qui a questa domanda",
+    "hint": "L’operaio la legge sul cesto per cui ha chiesto. Puoi aggiungere una foto. Il cliente non la vede.",
+    "sent": "L’operaio legge la tua risposta sul cesto {basket}.",
+    "sentPlain": "L’operaio legge la tua risposta sul suo cesto."
   }
 }

@@ -1,5 +1,7 @@
 import { APPROVAL_KINDS } from '@nexus/factory-domain/approvals-out/kinds'
 import { z } from 'zod'
+import { oksSchema } from '../../lib/record-thread/oks'
+import { CHAT_WAIT_PROBLEMS, CHAT_WAIT_STATES } from '@nexus/factory-domain/threads/chat/waiting'
 import { partnerSearchAnswer, type PartnerSearchAnswer } from '@nexus/factory-domain/search/partner/contracts'
 import { newIdempotencyKey, type ApiClient } from '../../lib/api/client'
 
@@ -190,15 +192,36 @@ const partnerMessage = z.object({
   fileWaits: z.literal(true).optional().catch(undefined),
   // Somebody of the factory opened the chat since (the company, never who).
   seen: z.literal(true).optional().catch(undefined),
+  oks: oksSchema.optional().catch(undefined), // "OK" and "Later" with one tap: colleagues by name, the factory's people only counted
   // owr-s1-7b (S1-contract § 4 "Mentions"): the people of this chat the message names, as faces (a hidden face carries no name).
   mentions: z.array(z.object({ name: z.string().nullable().catch(null), you: z.boolean().catch(false), hidden: z.boolean().catch(false) }).passthrough()).optional().catch(undefined),
 })
 export type PartnerMessageRead = z.infer<typeof partnerMessage>
+/** One message of the person in its ten seconds on the server (lib/record-thread/waiting). */
+const partnerWaiting = z.object({
+  id: z.string(),
+  state: z.enum(CHAT_WAIT_STATES),
+  body: z.string(),
+  attachments: z.array(z.object({ id: z.string(), originalName: z.string(), contentType: z.string(), sizeBytes: z.number(), seconds: z.number().optional() })),
+  at: z.string(),
+  inMs: z.number(),
+  problem: z.enum(CHAT_WAIT_PROBLEMS).nullable().catch('OTHER'),
+  messageId: z.string().nullable(),
+  replyToMessageId: z.string().nullable(),
+})
+export interface PartnerWaiting extends z.infer<typeof partnerWaiting> {
+  /** The moment it goes, by this screen's clock. */
+  readonly until: number
+}
+export const partnerWaitingFrom = (read: z.infer<typeof partnerWaiting>, now: number = Date.now()): PartnerWaiting => ({ ...read, until: now + read.inMs })
+
 export const partnerThreadSchema = z.object({
   record: partnerRecord,
   thread: z.object({ id: z.string(), status: z.string() }).nullable(),
   messages: z.array(partnerMessage),
   nextCursor: z.string().nullable(),
+  /** The person's own messages that have not gone yet (absent: none). */
+  waiting: z.array(partnerWaiting).optional().catch(undefined),
   composer: z.object({ canPost: z.boolean(), reason: z.string().nullable(), words: z.string().nullable(), replyByEmail: z.boolean(), hint: z.string().nullable() }),
   // B-TH-229 (B-TH-027): the person's own reading — what is new to them since their own last visit (never anyone else's).
   reading: z.object({ lastReadMessageId: z.string().nullable(), newCount: z.number().int(), firstNewMessageId: z.string().nullable() }).nullable().optional(),
@@ -213,15 +236,57 @@ export const THREAD_PAGE = 50
 /** A page of the conversation, newest first (pt-w2 W2.3: a jump reads pages of 200, the API's most). */
 export const fetchThread = (api: ApiClient, type: string, id: string, cursor?: string | null, signal?: AbortSignal, limit: number = THREAD_PAGE) =>
   api.get(recordPath(type, id), { query: { limit, ...(cursor ? { cursor } : {}) }, schema: partnerThreadSchema, signal })
-export const postMessage = (api: ApiClient, type: string, id: string, body: string, idempotencyKey: string, options: { askFactoryDesigner?: boolean; replyToMessageId?: string | null; mentions?: readonly string[] } = {}) =>
+export const postMessage = (api: ApiClient, type: string, id: string, body: string, idempotencyKey: string, options: { askFactoryDesigner?: boolean; replyToMessageId?: string | null; mentions?: readonly string[]; /** The files that stand in the box, already up. */ attachments?: readonly string[] } = {}) =>
   api.post(`${recordPath(type, id)}/messages`, {
     // F-CP-156 (B-CP-079): the ask rides on the post only when ticked (the body names no person: the slot is the office's).
     // pt-w2 W2.3 (S.6): Reply sends the message it answers (a refusal is a 409 in words, nothing written); never a correction.
     // owr-s1-7b: the people of the chat the text names (ids still written in it, at most 20); none: no key.
-    body: { body, ...(options.askFactoryDesigner ? { askFactoryDesigner: true } : {}), ...(options.replyToMessageId ? { replyToMessageId: options.replyToMessageId } : {}), ...(options.mentions && options.mentions.length > 0 ? { mentions: [...options.mentions] } : {}) },
+    body: { body, ...(options.askFactoryDesigner ? { askFactoryDesigner: true } : {}), ...(options.replyToMessageId ? { replyToMessageId: options.replyToMessageId } : {}), ...(options.mentions && options.mentions.length > 0 ? { mentions: [...options.mentions] } : {}), ...(options.attachments && options.attachments.length > 0 ? { attachments: [...options.attachments] } : {}) },
     schema: z.object({ message: partnerMessage, designerAsk: designerAskSchema.nullable().optional() }),
     idempotencyKey,
   })
+/** What a post says beside its words. */
+export type PostOptions = Parameters<typeof postMessage>[5]
+const waitingAnswer = z.object({ waiting: partnerWaiting })
+const waitingPath = (id: string, act: 'undo' | 'send') => `/portal/threads/waiting/${encodeURIComponent(id)}/${act}`
+/** The box's Send: checked as a post, then it waits its ten seconds on the server before the factory reads it. */
+export const writeMessage = async (api: ApiClient, type: string, id: string, body: string, idempotencyKey: string, options: NonNullable<PostOptions> = {}) => {
+  const answer = await api.post(`${recordPath(type, id)}/messages/waiting`, {
+    body: { body, ...(options.askFactoryDesigner ? { askFactoryDesigner: true } : {}), ...(options.replyToMessageId ? { replyToMessageId: options.replyToMessageId } : {}), ...(options.mentions && options.mentions.length > 0 ? { mentions: [...options.mentions] } : {}), ...(options.attachments && options.attachments.length > 0 ? { attachments: [...options.attachments] } : {}) },
+    schema: waitingAnswer.extend({ designerAsk: designerAskSchema.nullable().optional() }),
+    idempotencyKey,
+  })
+  return { waiting: partnerWaitingFrom(answer.waiting), designerAsk: answer.designerAsk ?? null }
+}
+export const takeBackMessage = async (api: ApiClient, id: string, idempotencyKey: string): Promise<PartnerWaiting> => partnerWaitingFrom((await api.post(waitingPath(id, 'undo'), { body: {}, schema: waitingAnswer, idempotencyKey })).waiting)
+export const sendWaitingMessage = async (api: ApiClient, id: string): Promise<PartnerWaiting> => partnerWaitingFrom((await api.post(waitingPath(id, 'send'), { body: {}, schema: waitingAnswer })).waiting)
+
+// ---- what waits for the customer's answer in a chat, as cards; one tap says yes (some seconds with Undo) -----------------
+const chatCard = z.object({
+  id: z.string(),
+  kind: z.enum(['DESIGN', 'CHANGE', 'PRICE', 'DATE', 'OTHER']).catch('OTHER'),
+  requests: z.array(z.object({ id: z.string(), version: z.number() })),
+  about: z.object({ it: z.string(), en: z.string() }).nullable(),
+  question: z.string().nullable(),
+  facts: z.array(z.object({ label: z.string(), value: z.string() })),
+  pictures: z.array(z.object({ id: z.string(), originalName: z.string(), contentType: z.string() })),
+  files: z.number(),
+  priced: z.boolean(),
+  /** Absent: this person sees no prices (the API leaves it out). */
+  money: z.object({ currency: z.string(), now: z.number(), before: z.number().nullable(), extra: z.boolean() }).nullable().optional(),
+  answers: z.enum(['YOU', 'COLLEAGUE']),
+  who: z.array(z.string()),
+  oneTap: z.boolean(),
+  dueAt: z.string(),
+})
+export type ChatCardRead = z.infer<typeof chatCard>
+const cardsPath = (type: string, id: string) => `/portal/chat/threads/${encodeURIComponent(type)}/${encodeURIComponent(id)}/cards`
+const chatSaid = z.object({ holdIds: z.array(z.string()), yes: z.number(), change: z.number(), inMs: z.number() })
+export type ChatSaidRead = z.infer<typeof chatSaid>
+/** The open questions of the chat, and what this person answered there a moment ago (the answer itself: customer/answers, one way for every page). */
+export const fetchChatCards = (api: ApiClient, type: string, id: string, signal?: AbortSignal): Promise<{ cards: ChatCardRead[]; said: ChatSaidRead | null }> =>
+  api.get(cardsPath(type, id), { schema: z.object({ cards: z.array(chatCard), said: chatSaid.nullable().default(null) }), signal })
+
 // ---- F-CP-156 (customer page plan C7, D12; 12 §5; B-CP-078, B-CP-079): "Ask <name>, factory designer" ------------------------------
 // GET /portal/factory-designer → the ONE name the customer may ask (the designer while active, else the backup; null: none) — never an
 // id, an e-mail, a role, or whether two names exist (W-CP-5). A post's answer says whether the designer was asked (asked: the name;

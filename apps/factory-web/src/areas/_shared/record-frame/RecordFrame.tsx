@@ -16,7 +16,7 @@ import type { DockWidth } from '../../../lib/record-thread/head/model'
 import { useThreadWidth } from '../../../lib/record-thread/head/use-thread-width'
 import { arrivalOf, dockWidth } from './model'
 import { DOCK_COLUMNS, DOCK_FROM, FRAME_NS, frameMode, isThreadKey, PHONE_BELOW, type FrameMode } from '../../../lib/record-frame/model' // pp-k1 k1.2: the frame's core
-import { showsOnArrival } from './model' // F-SA-263
+import { namesMessage, showsOnArrival } from './model' // F-SA-263
 import type { DockDefault } from '../../../lib/record-frame/model' // F-SA-263 (pp-k1 k1.2: the core's)
 import { viewOpenOf } from './model' // F-SA-262
 import type { DiscussAsk, FrameDoor, ShowInThreadAsk } from './model' // F-SA-265
@@ -464,6 +464,7 @@ function Frame({ recordType, personId, band, thread, threadLabel, defaultWidth /
     // F-SA-263: any `?thread=` (a dock scope, the narrow view's `open`) shows a docked thread the person had hidden.
     if (!asked.openThread && showsOnArrival(window.location.search) && window.matchMedia(`(min-width: ${DOCK_FROM}px)`).matches) sizes.show()
     if (!asked.openThread && toPanel && showsOnArrival(window.location.search)) openPanel() // owr-b-3 (item 3): the panel at the record
+    else if (!asked.openThread && toPanel && namesMessage(window.location.search)) openPanel() // at the message a notice names
     if (!asked.openThread) return
     const next = new URLSearchParams(window.location.search)
     if (next.get('tab') === 'activity') next.delete('tab')

@@ -1,6 +1,7 @@
 import { partnerFeedOf, partnerUnreadOf, type PartnerNames, type PortalQuote, type PortalThreadMessage } from '../../lib/record-thread/partner/model'
 import { senderTone, tonesFor, type SenderTone } from '../../lib/record-thread/parts/tones'
-import type { PartnerLinkRead, PartnerMessageRead } from './api'
+import type { PartnerLinkRead, PartnerMessageRead, PartnerWaiting } from './api'
+import { WAIT_REASON, waitingCardId } from '../../lib/record-thread/waiting'
 import { MAX_BODY } from '../../lib/record-thread/composer/model'
 
 /**
@@ -141,11 +142,43 @@ export function portalMessageOf(message: PartnerMessageRead, locale: string): Po
     ...(message.floorKind ? { floorKind: message.floorKind } : {}), // session 5 N24
     ...(message.fileWaits ? { fileWaits: true } : {}), // session 5 N23
     ...(message.seen ? { seen: true } : {}),
+    ...(message.oks ? { oks: message.oks } : {}),
     ...(message.authorFaceKey ? { authorFaceKey: message.authorFaceKey } : {}), // owr-s1-5 (r19, r20)
     // owr-s1-7b: whom it names (a hidden face never by name), the reader as `you`.
     ...(message.mentions && message.mentions.length > 0 ? { mentions: message.mentions.map((face) => ({ name: face.hidden ? null : face.name, you: face.you })) } : {}),
   }
 }
+
+/** The person's own message that has not gone yet, as the chat draws it at its end: with the message it answers, where the page has that one. */
+export function waitingMessageOf(item: PartnerWaiting, locale: string, loaded: readonly PartnerMessageRead[] = []): PortalThreadMessage {
+  const answers = item.replyToMessageId ? loaded.find((message) => message.id === item.replyToMessageId && !message.erased && !message.deleted) : undefined
+  return {
+    id: waitingCardId(item.id),
+    ...(answers
+      ? {
+          replyTo: {
+            id: answers.id,
+            authorName: answers.author.name,
+            authorKind: answers.side === 'COMPANY' ? ('USER' as const) : ('PARTY' as const),
+            excerpt: answers.body.trim().slice(0, 200),
+            at: answers.at,
+            ...(answers.author.mine ? { mine: true } : {}),
+            fileCount: answers.attachments.length,
+          },
+        }
+      : {}),
+    side: 'partner',
+    channel: 'portal',
+    author: { name: null, mine: true },
+    body: item.body,
+    attachments: item.attachments.map((file) => ({ id: file.id, name: file.originalName, sizeBytes: file.sizeBytes, size: sizeText(file.sizeBytes, locale), contentType: file.contentType, href: `/api/files/${encodeURIComponent(file.id)}/download`, ...(file.seconds !== undefined ? { seconds: file.seconds } : {}) })),
+    at: item.at,
+    unsent: item.state === 'FAILED' ? { state: 'failed', reason: WAIT_REASON[item.problem ?? 'OTHER'] } : item.state === 'WAITS' ? { state: 'waiting', until: item.until } : { state: 'sending' },
+  }
+}
+
+/** What was taken back stands before what was typed since. */
+export const backInText = (taken: string, now: string): string => [taken.trim(), now.trim()].filter(Boolean).join('\n')
 
 /** S.6: the API refused a reply (409, nothing written: the text and the reply bar stay) by its issues' paths, as the words' key. */
 export function replyRefusalKey(issuePaths: readonly string[]): string | null {

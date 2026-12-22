@@ -67,6 +67,8 @@ const partyIdIn = (answer: ChatInfoAnswer | null): string | null => answer?.part
 export interface ChatInfoProps extends ChatSlotProps {
   /** Bump to read everything again (the live thread change, a reconnect). */
   readonly refresh?: number
+  /** It stands beside its chat (the big view). */
+  readonly beside?: boolean
 }
 
 export function ChatInfo(props: ChatInfoProps) {
@@ -78,7 +80,7 @@ export function ChatInfo(props: ChatInfoProps) {
   )
 }
 
-function ChatInfoContainer({ door, chat, api, refresh = 0 }: ChatInfoProps & { readonly chat: NonNullable<ChatSlotProps['chat']> }) {
+function ChatInfoContainer({ door, chat, api, refresh = 0, beside = false }: ChatInfoProps & { readonly chat: NonNullable<ChatSlotProps['chat']> }) {
   const t = useT(CHAT_PROFILE_NS)
   const panelT = useT(CHAT_PANEL_NS)
   const life = useT('order-life')
@@ -269,6 +271,7 @@ function ChatInfoContainer({ door, chat, api, refresh = 0 }: ChatInfoProps & { r
     info: answer,
     photoUrl,
     // The order's picture as the panel's head draws it (web A's ChatPicture, through the panel place), grown to the hero's 92.
+    beside,
     orderPicture: answer?.picture.kind === 'ORDER' ? (place?.picture ?? undefined) : undefined,
     rename,
     picEditOpen,

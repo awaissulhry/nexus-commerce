@@ -19,9 +19,11 @@ import { chatRefusal, OFFICE_DOOR, type RefusedDoor } from './refusals'
  * "Delete for everyone" and "Delete for me" (owr- S1 THE CHAT, owr-s1-2 step 3; R18, D1 a; core.js mayDelMe / mayDelAll 473-474, the
  * lead's settle; LF2 plan/S1-contract.md § 1 "Message reads change", § 3):
  *
- *   POST /chat/messages/:messageId/delete          office · threads.erased.read (the Owner: any message, for me or for everyone)
- *   POST /portal/chat/messages/:messageId/delete   portal · portal.chatGroups.manage (the customer's buyer: its own messages for
- *                                                  everyone; any message it reads for me) · nobody else gets the bin · never the floor
+ *   POST /chat/messages/:messageId/delete          office · everybody: their own message for everyone · the Owner (threads.erased.read): any
+ *                                                  message, for me or for everyone
+ *   POST /portal/chat/messages/:messageId/delete   portal · everybody: their own message for everyone · the customer's buyer
+ *                                                  (portal.chatGroups.manage): also any message it reads for me
+ *   the floor deletes its own by its own route (../floor/write.ts deleteFloorMessage)
  *
  *   body { for: 'EVERYONE' | 'ME' } → { messageId, for, mailed, words }: `mailed` true for an OUTBOUND e-mail (it went out — "The email was
  *   sent already."); it is deleted here anyway. EVERYONE writes ONE MessageErasure (the text stays in the database: D1 a), ME ONE
@@ -102,7 +104,7 @@ function refuse(answer: ReturnType<typeof messageDeleteAnswer>, door: RefusedDoo
 
 const THREAD_PLACE = { select: { recordType: true, recordId: true, companyId: true, siteId: true, partyId: true } } as const
 
-/** POST /chat/messages/:messageId/delete (office): the Owner deletes any message it reads, for itself or for everyone. */
+/** POST /chat/messages/:messageId/delete (office): one's own message for everyone; the Owner any message it reads, for itself or for everyone. */
 export async function deleteOfficeMessage(caller: CommandCaller, messageId: string, deleteFor: DeleteFor, idempotencyKey?: string): Promise<DeleteAnswer> {
   const context = contextOf(caller)
   if (context.audience !== 'office') throw new ForbiddenError()
@@ -120,7 +122,7 @@ export async function deleteOfficeMessage(caller: CommandCaller, messageId: stri
   return deleteInCommand(caller, row, deleteFor, office.actorId, 'OFFICE', scope, idempotencyKey)
 }
 
-/** POST /portal/chat/messages/:messageId/delete (portal): the customer's buyer, its own message for everyone, any it reads for itself. */
+/** POST /portal/chat/messages/:messageId/delete (portal): one's own message for everyone; the customer's buyer also any it reads for itself. */
 export async function deletePortalMessage(request: FastifyRequest, messageId: string, deleteFor: DeleteFor, idempotencyKey?: string): Promise<DeleteAnswer> {
   const { caller, reader } = portalWriterOf(request)
   const door: RefusedDoor = { door: 'PORTAL', locale: caller.session.person.locale }

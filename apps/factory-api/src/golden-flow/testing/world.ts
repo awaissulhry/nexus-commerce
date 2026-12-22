@@ -47,6 +47,7 @@ import { partnerCallers, type EventHandler } from '../../platform/outbox/dispatc
 import { RELAY_SETTINGS, relayTenant } from '../../platform/outbox/relay'
 import { systemContext } from '../../platform/outbox/system'
 import { printDispatchHandler } from '../../platform/print/handler'
+import { chatWaitHandler } from '../../platform/threads/chat/waiting'
 import { printRelays, usePrintRelays } from '../../platform/print/service'
 import { useSecrets } from '../../platform/secrets/service'
 import { addUser, Browser, enrolTotp, startHarness, stepUp, type Answer, type Harness, type TestTenant } from '../../platform/auth/sessions/testing/harness'
@@ -68,9 +69,9 @@ const BACKGROUND = fileURLToPath(new URL('../../background.ts', import.meta.url)
 
 /** The worker's handlers, built from the same factories as background.ts HANDLERS (same order). */
 export function workerHandlers(): readonly EventHandler[] {
-  return [inboundHandler(), ...importHandlers(), printDispatchHandler(), emailSendHandler(), ...emailInHandlers(), floorMoveValuationHandler(), startOnIssueHandler(), invoiceFilesHandler(), sdiPollHandler(), sdiArchiveHandler(), sdiCourtesyCopyHandler(), trackingPollHandler(), afterAcceptanceHandler(), shipDocumentsHandler(), ...orderHandlers(), ...structureHandlers(), tellBuyerHandler(), ...costingHandlers(), ...exportHandlers()]
+  return [inboundHandler(), ...importHandlers(), printDispatchHandler(), emailSendHandler(), ...emailInHandlers(), floorMoveValuationHandler(), startOnIssueHandler(), chatWaitHandler(), invoiceFilesHandler(), sdiPollHandler(), sdiArchiveHandler(), sdiCourtesyCopyHandler(), trackingPollHandler(), afterAcceptanceHandler(), shipDocumentsHandler(), ...orderHandlers(), ...structureHandlers(), tellBuyerHandler(), ...costingHandlers(), ...exportHandlers()]
 }
-const HANDLER_FACTORIES = ['inboundHandler', 'importHandlers', 'printDispatchHandler', 'emailSendHandler', 'emailInHandlers', 'floorMoveValuationHandler', 'startOnIssueHandler', 'invoiceFilesHandler', 'sdiPollHandler', 'sdiArchiveHandler', 'sdiCourtesyCopyHandler', 'trackingPollHandler', 'afterAcceptanceHandler', 'shipDocumentsHandler', 'orderHandlers', 'structureHandlers', 'tellBuyerHandler', 'costingHandlers', 'exportHandlers']
+const HANDLER_FACTORIES = ['inboundHandler', 'importHandlers', 'printDispatchHandler', 'emailSendHandler', 'emailInHandlers', 'floorMoveValuationHandler', 'startOnIssueHandler', 'chatWaitHandler', 'invoiceFilesHandler', 'sdiPollHandler', 'sdiArchiveHandler', 'sdiCourtesyCopyHandler', 'trackingPollHandler', 'afterAcceptanceHandler', 'shipDocumentsHandler', 'orderHandlers', 'structureHandlers', 'tellBuyerHandler', 'costingHandlers', 'exportHandlers']
 
 /** background.ts lists exactly the factories above: a handler the worker gains fails the golden flow until it runs here too. */
 export function assertWorkerHandlers(): void {

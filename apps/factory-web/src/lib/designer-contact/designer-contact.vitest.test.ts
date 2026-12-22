@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { LOCALES } from '../i18n/locales'
 import { CATALOGUE, messagesFor } from '../i18n/messages'
 import { I18nProvider } from '../i18n/provider'
-import { changed, DESIGNER_CONTACT_NS, formOf, marksOf, passableTo, passStateKey, saidKey, stripOf, untilsOf, usualEnd, type ContactForm } from './model'
+import { changed, DESIGNER_CONTACT_NS, formOf, marksOf, passableTo, passStateKey, saidKey, stripOf, unansweredOf, untilsOf, usualEnd, type ContactForm } from './model'
 import { passSchema, type Contact, type Pass } from './schemas'
 import { ContactMenuView } from './view/ContactMenuView'
 import { PassCards, PassTo, WallBand, WallMarks } from './view/PassCards'
@@ -132,6 +132,14 @@ describe('on the messages', () => {
     const designers = [{ id: 'd-1', name: 'Dina Designer' }, { id: 'd-2', name: 'Dora Colori' }]
     expect(passableTo([{ kind: 'shown', pass: shown }], designers).map((one) => one.id)).toEqual(['d-2'])
     expect(html(createElement(PassTo, { designers, busy: false, onPass: () => undefined }))).toMatch(/Pass to Dina.*Pass to Dora/s)
+  })
+
+  it('"Pass to Dina" stands on what the customer waits for an answer to; answered, an older message has it in its menu', () => {
+    const chat = [{ id: 'a', kind: 'theirs' }, { id: 'b', kind: 'ours' }, { id: 'c', kind: 'theirs' }, { id: 'n', kind: 'note' }, { id: 'd', kind: 'theirs' }]
+    expect([...unansweredOf(chat)].sort()).toEqual(['c', 'd'])
+    expect([...unansweredOf([...chat, { id: 'x', kind: 'theirs', deleted: { at: 'now' } }])].sort()).toEqual(['c', 'd'])
+    expect(unansweredOf([...chat, { id: 'e', kind: 'ours' }]).size).toBe(0)
+    expect(unansweredOf([]).size).toBe(0)
   })
 
   it('the band says who does not read the chat, with one press to ask; asked once, no second ask', () => {

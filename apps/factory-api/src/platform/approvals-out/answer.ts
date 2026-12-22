@@ -222,6 +222,88 @@ async function answer(app: FastifyInstance, request: FastifyRequest, who: Answer
   return { ...(await partnerPage(prepared.system, row, who.locale, clockOf(app).now())), receipt: settled.receipt }
 }
 
+// ---- the questions of a chat (platform/threads/chat/cards.ts): what waits for the customer there, and who of theirs answers it ---------------
+
+/** What a question is to this reader now: may they answer it, and if not, who of theirs does. Never an amount. */
+export interface Answerable {
+  readonly mine: boolean
+  /** Held for everybody (answered, withdrawn, the record moved on): in words. */
+  readonly held: string | null
+  /** The customer's named approver answers it. */
+  readonly named: string | null
+  /** An amount goes with it … */
+  readonly priced: boolean
+  /** … and this reader sees none. */
+  readonly needsPrice: boolean
+}
+async function answerableBy(request: FastifyRequest, row: PartnerRow, who: Answerer & { readonly preview: boolean }, now: Date): Promise<Answerable> {
+  const system = systemCallerOf(request)(who.tenantId)
+  const adapter = adapterOf(row.kind as ApprovalKind, row.recordType)
+  const sees = seesPricesOf(request, who)
+  const held = answerHeld({ status: row.status as ApprovalStatus, dueAt: row.dueAt, answeredAt: row.answeredAt, withdrawnAt: row.withdrawnAt }, who.locale) ?? (adapter?.answerHeld ? await system.withClient((client) => adapter.answerHeld!(client, refOf(row), who.locale)) : null)
+  const named = await system.withClient((client) => approverVerdict(client, row, who, who.locale, now))
+  const priced = KIND_RULES[row.kind as ApprovalKind].price || (await answererHeldOf(system, row, who, false, who.locale)) !== null
+  const needsPrice = priced && !sees
+  const right = can(actorOf(requireContext(request)), PORTAL_APPROVE, { companyId: row.companyId, partyId: row.partyId })
+  return { mine: right && !who.preview && held === null && (named === null || named.may) && !needsPrice, held, named: named && !named.may ? named.name : null, priced, needsPrice }
+}
+
+/** One question that waits for the customer in a chat, as its reader may see it (`page`: null when an amount goes with it and they see none). */
+export interface ChatQuestion {
+  readonly row: PartnerRow
+  readonly may: Answerable
+  readonly page: Awaited<ReturnType<typeof partnerPage>> | null
+}
+
+/** An answer of this reader that waits its seconds (./hold.ts): its question is in this chat. */
+export interface ChatAnswer {
+  readonly holdId: string
+  readonly decision: ApprovalDecision
+  readonly finalAt: Date
+}
+
+/**
+ * The open questions whose answer belongs into this record's chat, the first due first, and the reader's own answers to them that can still be taken
+ * back. One with an answer that waits is not asked again. The reader's own walls: the customer's (row-level security), the page's rights.
+ */
+export async function questionsOfChat(request: FastifyRequest, chat: { readonly type: string; readonly id: string }, now: Date): Promise<{ questions: ChatQuestion[]; answered: ChatAnswer[] }> {
+  const who = portalWho(request)
+  const system = systemCallerOf(request)(who.tenantId)
+  const { ids, holds } = await request.withClient(async (client) => ({
+    ids: await client.approvalRequest.findMany({ where: { companyId: who.companyId, status: 'OPEN' }, orderBy: [{ dueAt: 'asc' }, { id: 'asc' }], take: 100, select: { id: true } }),
+    holds: await client.approvalAnswerHold.findMany({ where: { companyId: who.companyId, state: 'WAITING' }, select: { id: true, requestId: true, decision: true, heldById: true, finalAt: true } }),
+  }))
+  const held = new Map(holds.map((hold) => [hold.requestId, hold] as const))
+  const questions: ChatQuestion[] = []
+  const answered: ChatAnswer[] = []
+  for (const { id } of ids) {
+    const hold = held.get(id)
+    if (hold && hold.heldById !== who.userId) continue // a colleague's: only they take it back
+    const row = await request.withClient((client) => readPartner(client, id))
+    if (!row) continue
+    const kind = row.kind as ApprovalKind
+    const adapter = adapterOf(kind, row.recordType)
+    const record = adapter ? await system.withClient((client) => adapter.read(client, row.recordId, kind, { partyId: row.partyId, now })) : null
+    if (!record?.thread || record.partyId !== row.partyId || record.thread.type !== chat.type || record.thread.id !== chat.id) continue
+    if (hold) {
+      answered.push({ holdId: hold.id, decision: hold.decision as ApprovalDecision, finalAt: hold.finalAt })
+      continue
+    }
+    const may = await answerableBy(request, row, who, now)
+    if (may.held !== null) continue
+    if (may.needsPrice) questions.push({ row, may, page: null })
+    else if (sees(request, row)) questions.push({ row, may, page: await partnerPage(system, row, who.locale, now) })
+  }
+  return { questions, answered }
+}
+
+/** Whether this portal person reads the page of a question of their own customer (its pictures too): the page's rights; one with an amount: who sees prices. */
+export async function readsQuestion(request: FastifyRequest, requestId: string): Promise<boolean> {
+  const row = isUuid(requestId) ? await request.withClient((client) => readPartner(client, requestId)) : null
+  return row !== null && row.companyId === portalWho(request).companyId && sees(request, row) && (!KIND_RULES[row.kind as ApprovalKind].price || heldGrains(actorOf(requireContext(request))).has('price'))
+}
+// ---- end the questions of a chat
+
 // ---- B-PR-26: the answerer's own hold (an adapter's `answererHeld`: a priced counter-offer) ------------------------------------
 
 /** Whether the answerer sees prices: the portal person's role holds the price grain; a link answers for no role. */

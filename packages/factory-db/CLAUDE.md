@@ -918,6 +918,13 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
    `…_portal_answer_holds_schema` — NEW `ApprovalAnswerHold`: one WAITING per request, ends once, never deleted; it redefines
    `factory_payment_notice_guard` (the customer takes "I paid" back while OPEN; the invoice it names is issued) and
    `factory_agreed_price_guard` (a yes that waits some seconds); only a DRAFT order request waits for its deletion),
+   `…_chat_wait_guards` (a message in its ten seconds, 2026-12-23, after its generated `…_chat_wait_schema`: ChatWait — written by an office person,
+   or by one of the customer's own people (`fromPortal`), its words never change, WAITS → GOING → SENT (a message between the same two) or FAILED,
+   UNDONE from WAITS and FAILED —, MessageOk (one OK of one person under a message they may read), and MessageErasure's `byWorkerId`: it redefines
+   `factory_message_erasure_check`, whole, with a branch for a worker's own message),
+   `…_packing_baskets_in_boxes_guards` (which basket lies in which carton, after its generated `…_packing_baskets_in_boxes_schema`:
+   ParcelBasket — written and removed only while its shipment is a DRAFT, never updated, of a live basket and of a cell the shipment
+   carries, over the cartons still going never more than the basket's garments (advisory lock per basket); refusals 'packing: …'),
    `…_people_past_stays_guards`
    (EmployeePastStay: written while the person is LEFT, its days fixed, taken back once; `Employee.addedByMistakeAt` set once on a LEFT record; its
    own functions only), `…_people_past_stays_stricter_guards` (it redefines both functions of `…_people_past_stays_guards`: the days are the
@@ -933,9 +940,6 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
    too but goes the other way: keep it IN `prisma/migrations`, under a timestamp before its schema folder, while
    `npm run migration` runs (the generated index needs the extension). A guards folder with no schema folder of its own (…_inventory_issue_work_order_guards) still gets a policy
    folder after it (the generator's output again): the policy folder is always the last migration.
-   `…_packing_baskets_in_boxes_guards` (which basket lies in which carton, after its generated `…_packing_baskets_in_boxes_schema`:
-   ParcelBasket — written and removed only while its shipment is a DRAFT, never updated, of a live basket and of a cell the shipment
-   carries, over the cartons still going never more than the basket's garments (advisory lock per basket); refusals 'packing: …').
 
 ## Rules
 - Run the Prisma CLI only from this folder. `prisma.config.ts` reads only `packages/factory-db/.env`

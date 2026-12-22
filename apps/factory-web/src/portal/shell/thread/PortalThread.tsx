@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useRouter } from 'next/navigation'
 import { newIdempotencyKey } from '../../../lib/api/client'
 import { isApiError } from '../../../lib/api/errors'
 import { useLocale, useReader, useT } from '../../../lib/i18n/provider'
@@ -8,7 +9,13 @@ import { useLocale, useReader, useT } from '../../../lib/i18n/provider'
 import { JUMP_LIMIT, JUMP_PAGE, jumpRefusal, lightRow, pageBackOrNow } from '../../../lib/record-thread/jump'
 import { useJumpAsk } from '../../../lib/chat-panel/search/jump-ask'
 import type { PortalThreadMessage } from '../../../lib/record-thread/partner/model'
-import { fetchThread, postMessage, type PartnerMessageRead, type PartnerRecord, type PartnerThreadRead } from '../api'
+import { partnerCardOf } from '../../../lib/record-thread/partner/cards'
+import { useBegunText } from '../../../lib/record-thread/partner/begun-text'
+import { useKeptBox, wentAlready, type KeptParts } from '../../../lib/record-thread/partner/kept-box'
+import type { MessageOks } from '../../../lib/record-thread/card/view/OkPills'
+import { oksAfter, sayOk, withOksOf } from '../../../lib/record-thread/oks'
+import { AFTER_UNDO_MS, useWaitingClock, waitingIdOf, withWaiting } from '../../../lib/record-thread/waiting'
+import { fetchChatCards, fetchThread, partnerWaitingFrom, sendWaitingMessage, takeBackMessage, writeMessage, type ChatCardRead, type ChatSaidRead, type PartnerMessageRead, type PartnerRecord, type PartnerThreadRead, type PartnerWaiting } from '../api'
 // B-TH-229: reading marks the conversation read for this portal person.
 import { markThreadRead } from '../api'
 // B-TH-286: the pins of messages shared with this customer (never an office note's, never who pinned).
@@ -21,7 +28,7 @@ import { usePortalRecordFrame } from '../record/PortalRecordFrame'
 import { frameNewCount, jumpWordsKey, portalMessageOf, replyRefusalKey, THREAD_BODY_LIMIT, threadHeldKey } from '../thread-model'
 import { mentionRefusalKey } from '../thread-model' // owr-s1-7b
 import { bridgePriceKey } from '../thread-model' // session 5 N23
-import { deleteCardTone, listToNewest } from '../thread-model' // owr-s1-10
+import { backInText, deleteCardTone, listToNewest, waitingMessageOf } from '../thread-model' // owr-s1-10
 import { ThreadView } from '../view/ThreadView'
 // ---- F-CP-156 (customer page plan C7, D12; B-CP-078, B-CP-079): "Ask <name>, factory designer" — the one name, the chip, the "@".
 import { issuePath } from '../../../lib/api/errors'
@@ -36,14 +43,22 @@ import { mayDelete, portalDeleteRight } from '../../../lib/record-thread/card/mo
 import { ThreadMediaContext } from '../../../lib/record-thread/card/use-thumbnails'
 import { timeOf } from '../../../lib/record-thread/parts/time'
 import { voiceContentType, voiceName } from '../../../lib/record-thread/voice/model'
-import { portalMediaPort, sendPortalFiles, type PortalUpload } from './chat-media'
+import { addDropped, dropPreview, previewOf, type DraftFile } from '../../../lib/record-thread/attachments/model'
+// The customer's answer to what the factory asks: one way and one window for every page.
+import { sendAnswers, takeAnswersBack } from '../../customer/answers/api'
+import { asksOf, isTyped, NS as ANSWERS_NS } from '../../customer/answers/model'
+import { useAnswers } from '../../customer/answers/use-answers'
+import { NS as HOME_NS } from '../../customer/home/model'
+import { fetchWaiting } from '../../customer/waiting/api'
+import { WithMessages } from '../../../record-panels/i18n'
+import { portalMediaPort, uploadPortalFile, type PortalUpload } from './chat-media'
 // owr-s1-7b (7.2): in the chat panel a post names the people of the chat the text names (the host's ChatMentions).
 import { chatMentionsFor, chatMentionsIn, useChatMentions } from '../../../lib/record-thread/helpers/view/MentionInput'
 import './thread.css'
 
 /**
  * The conversation about one record (or the account, `Party`) as the partner sees it: GET /portal/threads/:type/:id, a post
- * = POST …/messages under one key per draft (a retry after a lost answer posts once). Typed text is guarded: leaving asks
+ * = POST …/messages/waiting under one key per draft (a retry after a lost answer posts once): ten seconds on the server with Undo, then it goes. Typed text is guarded: leaving asks
  * first (Leave without sending?). New messages arrive by the live channel's hints; the box keeps the focus after Send.
  * pt-w2 W2.3 (lane pt-; ONE SHARED THREAD): drawn by the ONE partner face (the office's row, list, composer row, pinned bar) through
  * ThreadView: Reply answers a message (`replyToMessageId`; refused: the words say why, nothing written, the text and the bar stay); a
@@ -70,8 +85,22 @@ export interface PortalThreadProps {
   choose?: ((width: string) => void) | null
 }
 
-export function PortalThread({ type, id, focus = false, title, onRecord, onMissing, onMessages, help, width, choose }: PortalThreadProps) {
+/** The chats the factory asks its customer in. */
+const CARD_RECORDS: ReadonlySet<string> = new Set(['SalesOrder', 'PortalOrderRequest'])
+
+export function PortalThread(props: PortalThreadProps) {
+  // The window that answers a question of the factory brings its own words.
+  return (
+    <WithMessages namespaces={ANSWER_WORDS}>
+      <Conversation {...props} />
+    </WithMessages>
+  )
+}
+const ANSWER_WORDS: readonly string[] = [ANSWERS_NS, HOME_NS, 'shell', 'ds-words']
+
+function Conversation({ type, id, focus = false, title, onRecord, onMissing, onMessages, help, width, choose }: PortalThreadProps) {
   const frame = usePortalFrame()
+  const router = useRouter()
   const t = useT('portal')
   const locale = useLocale()
   const [read, setRead] = useState<PartnerThreadRead | null>(null)
@@ -103,6 +132,15 @@ export function PortalThread({ type, id, focus = false, title, onRecord, onMissi
   const [flash, setFlash] = useState<{ id: string; seq: number } | null>(null)
   const [arrival, setArrival] = useState<{ firstNewId: string | null; newCount: number } | null>(null)
   const key = useRef<string | null>(null)
+  // The person's own messages in their ten seconds, and what each held in the box (its files stay on this device until it went).
+  const [waits, setWaits] = useState<readonly PartnerWaiting[]>([])
+  // What the factory asks in this chat, as cards (none on a supplier's or a workshop's record: their questions stand on their pages).
+  const [cards, setCards] = useState<readonly ChatCardRead[]>([])
+  // What the person answered here a moment ago, and until when Undo stands (by this screen's clock).
+  const [answered, setAnswered] = useState<(ChatSaidRead & { readonly until: number | null; readonly busy?: boolean; readonly problem?: string | null }) | null>(null)
+  const [cardBusy, setCardBusy] = useState<string | null>(null)
+  const [cardProblem, setCardProblem] = useState<string | null>(null)
+  const kept = useRef(new Map<string, { readonly files: readonly DraftFile[]; readonly replyTo: string | null; readonly ask: boolean; readonly voice?: boolean }>())
   const box = useRef<HTMLDivElement>(null)
   // owr-s1-10 (item 5, look r6 phone): after Reply and after a send the list shows its newest message (asked by a count, done once drawn).
   const [toNewest, setToNewest] = useState(0)
@@ -140,11 +178,26 @@ export function PortalThread({ type, id, focus = false, title, onRecord, onMissi
   }, [state, read, older, reportNew])
   // ---- end B-TH-273
 
+  const asksHere = customer && CARD_RECORDS.has(type) && frame.me.permissions.includes('threads.read')
+  // A failed read keeps what stood.
+  const loadCards = useCallback(
+    (signal?: AbortSignal) =>
+      fetchChatCards(frame.api, type, id, signal).then(
+        (now) => {
+          setCards(now.cards)
+          setAnswered(now.said ? { ...now.said, until: now.said.inMs > 0 ? Date.now() + now.said.inMs : null } : null)
+        },
+        () => undefined,
+      ),
+    [frame.api, type, id],
+  )
   const load = useCallback(
     async (signal?: AbortSignal) => {
       try {
         const answer = await fetchThread(frame.api, type, id, null, signal)
         setRead(answer)
+        setWaits((answer.waiting ?? []).map((item) => partnerWaitingFrom(item)))
+        if (asksHere) void loadCards(signal)
         told.current.onRecord?.(answer.record)
         // A7: the newest page MERGES into what is loaded — the older pages read stay (minus what the newest page holds now).
         const newest = new Set(answer.messages.map((message) => message.id))
@@ -162,22 +215,26 @@ export function PortalThread({ type, id, focus = false, title, onRecord, onMissi
         setState('error')
       }
     },
-    [frame.api, type, id],
+    [frame.api, type, id, asksHere, loadCards],
   )
 
   useEffect(() => {
     const abort = new AbortController()
+    setCards([])
+    setAnswered(null)
+    setCardProblem(null)
     setState('loading')
     setOlder([])
     olderRead.current = false
     setArrival(null)
     setReplyTo(null)
+    setWaits([])
     void load(abort.signal)
     return () => abort.abort()
   }, [load])
 
   // A new message on this record (ours by mail or in the app, a colleague's in the portal): read the newest page again.
-  usePortalLive({ onChange: (change) => (change.type.startsWith('thread.') || change.type === 'partner_notification.created' ? void load() : undefined), onReconnect: () => void load() })
+  usePortalLive({ onChange: (change) => (change.type.startsWith('thread.') || change.type.startsWith('approval_request.') || change.type === 'partner_notification.created' ? void load() : undefined), onReconnect: () => void load() })
 
   // B-TH-229 (B-TH-027, T1-F04, PL3-F08): reading marks the conversation read for this person — after the messages were on screen a
   // second while the page is in view, up to the newest one read; once per read (a re-read after it has nothing new). Only the
@@ -217,25 +274,108 @@ export function PortalThread({ type, id, focus = false, title, onRecord, onMissi
   const boxShows = designerBoxShows({ name: designerName, type, canPost: read?.composer.canPost ?? false })
   // owr-s1-7b: the chat panel's @ for THIS chat (none on a record page, a link, or another chat).
   const chatMentions = chatMentionsFor(useChatMentions(), { type, id })
+  // ---- pictures and files stand in the box with their look until Send: words beside them, more of them, one taken off. They stay on this device
+  // until then (the factory sees nothing that was not sent).
+  const [files, setFiles] = useState<readonly DraftFile[]>([])
+  const filesRef = useRef(files)
+  filesRef.current = files
+  const blobs = useRef(new Map<string, File>())
+  const addFiles = (dropped: readonly File[]) => {
+    key.current = null
+    setFailed(null)
+    let now = [...filesRef.current]
+    for (const file of dropped) {
+      const result = addDropped(now, [{ name: file.name || 'photo.jpg', type: file.type, size: file.size }], 'PARTY', () => `box-${newIdempotencyKey()}`)
+      for (const row of result.added) {
+        blobs.current.set(row.key, file)
+        now = [...now, row.phase === 'uploading' ? { ...row, phase: 'done' as const, ...previewOf(file) } : row]
+      }
+    }
+    setFiles(now)
+  }
+  const removeFile = (fileKey: string) => {
+    key.current = null
+    blobs.current.delete(fileKey)
+    dropPreview(filesRef.current.find((file) => file.key === fileKey))
+    setFiles((now) => now.filter((file) => file.key !== fileKey))
+  }
+  // Words that came back into the box and went all the same (the page closed in that moment, an answer lost): out of the box once the chat is read.
+  const cameBack = useRef<KeptParts | null>(null)
+  useEffect(() => {
+    const was = cameBack.current
+    if (!read || !was) return
+    cameBack.current = null
+    const mine = [...read.messages.filter((message) => message.author.mine), ...(read.waiting ?? []).filter((one) => one.state !== 'FAILED' && one.state !== 'UNDONE')]
+    if (wentAlready(was, mine)) setDraft((now) => (now === was.draft ? '' : now))
+  }, [read])
+  // What stands in the box unsent is kept: another chat, another page, the browser closed. A preview of the portal by the office keeps nothing.
+  useKeptBox(frame.me.preview ? null : frame.me.user.id, { type, id }, { draft, files, replyTo }, blobs, (parts) => {
+    cameBack.current = parts
+    setDraft(parts.draft)
+    setFiles(parts.files)
+    setReplyTo(parts.replyTo)
+  })
+  // Words a page began for the person ("We paid: …"): into an empty box, for them to read and send.
+  useBegunText({ type, id }, state === 'ready', (text) => {
+    setDraft((now) => (now === '' ? text : now))
+    box.current?.querySelector<HTMLTextAreaElement>('textarea.fw-rt-cx-text')?.focus()
+  })
+  /** Each file up, once: their ids; null: one did not make it (it says so in the box). */
+  const putUp = useCallback(
+    async (rows: readonly DraftFile[]): Promise<string[] | null> => {
+      const ids: string[] = []
+      let broke = false
+      const set = (fileKey: string, change: Partial<DraftFile>) => setFiles((now) => now.map((file) => (file.key === fileKey ? { ...file, ...change } : file)))
+      for (const row of rows) {
+        const blob = blobs.current.get(row.key)
+        if (row.fileId || !blob) {
+          if (row.fileId) ids.push(row.fileId)
+          continue
+        }
+        set(row.key, { phase: 'uploading', problem: undefined })
+        try {
+          const fileId = await uploadPortalFile(frame.api, type, id, { blob, name: row.name, contentType: row.contentType })
+          if (!fileId) throw new Error('held')
+          ids.push(fileId)
+          set(row.key, { phase: 'done', fileId })
+        } catch (error) {
+          broke = true
+          set(row.key, { phase: 'failed', problem: { key: isApiError(error) ? (error.kind === 'forbidden' ? 'failed.forbidden' : 'failed.refused') : error instanceof Error && error.message === 'held' ? 'failed.quarantined' : 'failed.failed' } })
+        }
+      }
+      return broke ? null : ids
+    },
+    [frame.api, type, id],
+  )
   const send = useCallback(async (): Promise<boolean> => {
     const body = draft.trim()
-    if (!body || sending) return false
+    const standing = filesRef.current.filter((file) => file.phase !== 'refused')
+    if ((!body && standing.length === 0) || sending) return false
     key.current ??= newIdempotencyKey()
     setSending(true)
     setFailed(null)
+    // The pictures and files of the box go up first, each once (one that did not make it stays, with Retry); then ONE message carries them.
+    const attachments = await putUp(standing)
+    if (attachments === null) {
+      setSending(false)
+      setFailed(t('thread.files.failed'))
+      return false
+    }
     const asking = boxShows && askDesigner // F-CP-156
     const mentions = chatMentions ? chatMentionsIn(body, chatMentions).map((person) => person.id) : [] // owr-s1-7b: ids still in the text, ≤ 20
     try {
-      const answer = await postMessage(frame.api, type, id, body, key.current, { askFactoryDesigner: asking, replyToMessageId: replyTo, mentions })
+      const answer = await writeMessage(frame.api, type, id, body, key.current, { askFactoryDesigner: asking, replyToMessageId: replyTo, mentions, attachments })
       key.current = null
+      kept.current.set(answer.waiting.id, { files: standing, replyTo, ask: asking })
+      setWaits((now) => withWaiting(now, answer.waiting))
       setDraft('')
+      setFiles([])
       setReplyTo(null)
       // ---- F-CP-156: "We asked Giulia Verdi." (or: the day's asks are used up, the message reached the team) in the box's ONE bar.
       setAskDesigner(false)
       const asked = asking ? designerAskedOf(answer.designerAsk) : null
       setSaid(asked ? t(asked.key, asked.name ? { name: asked.name } : undefined) : null)
       // ---- end F-CP-156
-      await load()
       setToNewest((n) => n + 1) // owr-s1-10 (item 5)
       return true
     } catch (error) {
@@ -276,18 +416,145 @@ export function PortalThread({ type, id, focus = false, title, onRecord, onMissi
     } finally {
       setSending(false)
     }
-  }, [draft, sending, frame.api, type, id, load, t, boxShows, askDesigner, replyTo, chatMentions])
+  }, [draft, sending, frame.api, type, id, load, t, boxShows, askDesigner, replyTo, chatMentions, putUp])
 
-  usePortalUnsaved(`thread:${type}:${id}`, { dirty: draft.trim() !== '', what: t('unsaved.message'), save: send })
+  // ---- the ten seconds: when one's time is over the page asks the server to send it (the server does it too, with the page closed); Undo takes it back.
+  const letGo = (waitId: string) => {
+    for (const file of kept.current.get(waitId)?.files ?? []) {
+      dropPreview(file)
+      blobs.current.delete(file.key)
+    }
+    kept.current.delete(waitId)
+  }
+  const waitMoved = (item: PartnerWaiting) => {
+    setWaits((now) => withWaiting(now, item))
+    if (item.state !== 'SENT') return
+    // "We asked Giulia Verdi." once it went.
+    if (kept.current.get(item.id)?.ask && designerName) {
+      const asked = designerAskedOf({ asked: true, name: designerName })
+      if (asked) setSaid(t(asked.key, asked.name ? { name: asked.name } : undefined))
+    }
+    letGo(item.id)
+    void load()
+  }
+  useWaitingClock(waits, (waitId) => sendWaitingMessage(frame.api, waitId), waitMoved)
+  const undo = async (messageId: string) => {
+    const waitId = waitingIdOf(messageId)
+    if (!waitId) return
+    setFailed(null)
+    try {
+      const taken = await takeBackMessage(frame.api, waitId, newIdempotencyKey())
+      const was = kept.current.get(waitId)
+      kept.current.delete(waitId)
+      key.current = null
+      setWaits((now) => withWaiting(now, taken))
+      if (was?.voice) {
+        setSaid(t('thread.undo.voice'))
+        return
+      }
+      setDraft((now) => backInText(taken.body, now))
+      // Its files are gone from the factory: the ones this device still holds stand in the box again, to go up anew with the next Send.
+      if (was) setFiles((now) => [...was.files.filter((file) => !now.some((one) => one.key === file.key)).map((file) => ({ ...file, phase: 'done' as const, fileId: undefined, problem: undefined })), ...now])
+      else if (taken.attachments.length > 0) setFailed(t('thread.undo.files'))
+      setReplyTo(was?.replyTo ?? taken.replyToMessageId)
+      if (was?.ask) setAskDesigner(true)
+      box.current?.querySelector<HTMLTextAreaElement>('textarea.fw-rt-cx-text')?.focus()
+    } catch (error) {
+      const late = isApiError(error) && error.issues.some((issue) => issuePath(issue) === 'refusal/ALREADY_WENT')
+      setFailed(t(late ? 'thread.undo.late' : 'thread.undo.failed'))
+      if (late) void load()
+    }
+  }
+
+  // ---- the cards: a question is answered the portal's one way (customer/answers): one tap says yes, anything else opens its window here; the answer
+  // waits its seconds on the server, and its Undo stands at the end of the chat. Then the cards are read again: it is the factory's.
+  const { refreshTasks } = frame
+  const answersMoved = useCallback(() => {
+    void loadCards()
+    refreshTasks()
+  }, [loadCards, refreshTasks])
+  const windows = useAnswers({ held: frame.me.preview ? t('preview.held') : null, onChanged: answersMoved, saysItself: true })
+  const goes = answered ? (answered.until ?? 0) : null
+  useEffect(() => {
+    if (goes === null) return
+    const timer = setTimeout(answersMoved, Math.max(0, goes - Date.now()) + AFTER_UNDO_MS + 1_000)
+    return () => clearTimeout(timer)
+  }, [goes, answersMoved])
+  const asking = useMemo(() => {
+    const words = !answered
+      ? ''
+      : answered.change === 0
+        ? partnerWords('card.said', { count: answered.yes })
+        : answered.yes === 0
+          ? partnerWords('card.saidChange', { count: answered.change })
+          : partnerWords('card.saidBoth', { yes: answered.yes, change: answered.change })
+    return {
+      cards: cards.map((card) => partnerCardOf(card, locale)),
+      said: answered ? { id: answered.holdIds.join(','), words, until: answered.until, busy: answered.busy === true, problem: answered.problem ?? null } : null,
+      busy: cardBusy,
+      problem: cardProblem,
+    }
+  }, [cards, answered, locale, cardBusy, cardProblem, partnerWords])
+  const undoAnswer = async () => {
+    if (!answered || answered.busy) return
+    setAnswered({ ...answered, busy: true })
+    try {
+      const { refused } = await takeAnswersBack(frame.api, answered.holdIds, newIdempotencyKey())
+      if (refused !== null) return setAnswered({ ...answered, until: null, problem: refused })
+    } catch {
+      return setAnswered({ ...answered, problem: partnerWords('card.failedYes') })
+    }
+    answersMoved()
+  }
+  // One tap under a message: it reads so at once, then as the server says; it could not be said: as it was.
+  const okMessage = async (messageId: string, word: 'OK' | 'LATER' | null) => {
+    const was = [...(read?.messages ?? []), ...older].find((message) => message.id === messageId)?.oks ?? null
+    const show = (oks: MessageOks | null) => {
+      setRead((now) => (now ? { ...now, messages: withOksOf(now.messages, messageId, oks) } : now))
+      setOlder((now) => withOksOf(now, messageId, oks))
+    }
+    show(oksAfter(was, word))
+    try {
+      show(await sayOk(frame.api, 'portal', messageId, word, newIdempotencyKey()))
+    } catch {
+      show(was)
+      setFailed(t('thread.failed.other'))
+    }
+  }
+  const sayYes = async (cardId: string) => {
+    const card = cards.find((one) => one.id === cardId)
+    if (!card || cardBusy) return
+    setCardBusy(cardId)
+    setCardProblem(null)
+    try {
+      const { rows } = await sendAnswers(frame.api, card.requests.map((request) => ({ requestId: request.id, version: request.version, decision: 'APPROVED' as const, answer: null })), newIdempotencyKey())
+      // One of several that takes no answer any more: its card stands again and says why; the others wait their seconds.
+      if (!rows.some((row) => row.held)) setCardProblem(rows.find((row) => row.refusal)?.refusal?.message ?? partnerWords('card.failedYes'))
+      await loadCards()
+      setToNewest((n) => n + 1)
+      refreshTasks()
+    } catch {
+      setCardProblem(partnerWords('card.failedYes'))
+      void loadCards() // answered or changed meanwhile: the cards as they are now
+    } finally {
+      setCardBusy(null)
+    }
+  }
+  /** Its window, in the chat; one the law signs by hand (a typed name), or gone meanwhile: its own page. */
+  const answerCard = async (cardId: string) => {
+    const ids = new Set(cards.find((one) => one.id === cardId)?.requests.map((request) => request.id) ?? [cardId])
+    const asks = await fetchWaiting(frame.api).then(({ items }) => asksOf(items, locale).filter((ask) => ids.has(ask.id)), () => [])
+    if (asks.length > 0 && !asks.some((ask) => isTyped(ask.kind))) return windows.open(asks)
+    router.push(`${frame.prefix}/waiting?decide=${encodeURIComponent(cardId)}`)
+  }
+
+  usePortalUnsaved(`thread:${type}:${id}`, { dirty: draft.trim() !== '' || files.length > 0, what: t('unsaved.message'), save: send })
 
   const messages = useMemo<PortalThreadMessage[]>(() => {
     const all = [...(read?.messages ?? []), ...older]
     // The API pages newest first; a conversation reads down, oldest first.
-    return all
-      .slice()
-      .reverse()
-      .map((message) => portalMessageOf(message, locale))
-  }, [read, older, locale])
+    return [...all.slice().reverse().map((message) => portalMessageOf(message, locale)), ...waits.map((item) => waitingMessageOf(item, locale, all))]
+  }, [read, older, locale, waits])
 
   // B-TH-222
   useEffect(() => {
@@ -353,14 +620,21 @@ export function PortalThread({ type, id, focus = false, title, onRecord, onMissi
   const isAccount = type === 'Party'
   const helpLines = [...(read?.designers ?? []).map((name) => t('thread.designer.writesWithYou', { name })), ...(help ?? [])]
 
-  // ---- owr-s1-5 (5.2, 5.3): photos and files (the camera, the paperclip) and a voice note go up, then ONE message carries them.
+  // ---- owr-s1-5 (5.2): a voice note goes up, then ONE message carries it.
   const sendUploads = async (uploads: readonly PortalUpload[]) => {
     if (uploads.length === 0) return
     setSending(true)
     setFailed(null)
     try {
-      await sendPortalFiles(frame.api, type, id, uploads)
-      await load()
+      const ids: string[] = []
+      for (const upload of uploads) {
+        const fileId = await uploadPortalFile(frame.api, type, id, upload)
+        if (fileId) ids.push(fileId)
+      }
+      if (ids.length === 0) throw new Error('no file available')
+      const { waiting } = await writeMessage(frame.api, type, id, '', newIdempotencyKey(), { attachments: ids })
+      kept.current.set(waiting.id, { files: [], replyTo: null, ask: false, voice: true })
+      setWaits((now) => withWaiting(now, waiting))
       setToNewest((n) => n + 1) // owr-s1-10 (item 5)
     } catch (error) {
       setFailed(t(isApiError(error) && error.issues.some((issue) => issuePath(issue) === 'refusal/TOO_MANY_VOICE') ? 'thread.voice.tooMany' : isApiError(error) && error.issues.some((issue) => issuePath(issue) === 'refusal/VOICE_TOO_LONG') ? 'thread.voice.tooLong' : 'thread.files.failed'))
@@ -414,10 +688,12 @@ export function PortalThread({ type, id, focus = false, title, onRecord, onMissi
           record: read ? { theirs: read.record.theirRef ?? (isAccount ? frame.me.party.name : null), ours: read.record.ourRef } : null,
           companyName: frame.me.company.name,
           messages,
+          ...(asking.cards.length > 0 || asking.said ? { cards: asking } : {}),
           composer: composer
             ? {
                 value: draft,
                 busy: sending,
+                ...(files.length > 0 ? { files } : {}),
                 heldReason: heldKey ? t(heldKey) : null,
                 hint: composer.replyByEmail ? t('thread.hint') : null,
                 limit: THREAD_BODY_LIMIT,
@@ -482,10 +758,17 @@ export function PortalThread({ type, id, focus = false, title, onRecord, onMissi
         }}
         // ---- owr-s1-5 (5.2 – 5.4)
         onVoice={(take) => void sendUploads([{ blob: take.blob, name: voiceName(take.type, new Date()), contentType: voiceContentType(take.type), durationSeconds: take.seconds }])}
-        onFiles={(files) => void sendUploads(files.map((file) => ({ blob: file, name: file.name || 'photo.jpg', contentType: file.type || 'application/octet-stream' })))}
+        onFiles={addFiles}
+        onRemoveFile={removeFile}
+        onUndo={(messageId) => void undo(messageId)}
+        onYes={(cardId) => void sayYes(cardId)}
+        {...(frame.me.preview ? {} : { onOk: (messageId: string, word: 'OK' | 'LATER' | null) => void okMessage(messageId, word) })}
+        onAnswer={(cardId) => void answerCard(cardId)}
+        onUndoAnswer={() => void undoAnswer()}
         onDelete={(messageId) => setDeleting(messageId)}
         mayDelete={(message) => mayDelete(deleteRight, message.author.mine)}
       />
+      {windows.window}
     </div>
     </ThreadMediaContext.Provider>
   )

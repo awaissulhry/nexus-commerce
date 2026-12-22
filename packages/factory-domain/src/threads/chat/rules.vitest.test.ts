@@ -117,10 +117,11 @@ describe('deleting a message (mayDelMe / mayDelAll)', () => {
     expect(mayDeleteMessage(buyer, at, text, false, 'ME')).toBe(true)
   })
 
-  it('sales and the designer delete nothing; a Viewer nothing', () => {
+  it('everybody deletes their own message for everyone, of both sides; nobody else’s, and none reads what one said', () => {
     for (const actor of [sales, designer, viewer]) {
-      expect(messageDeleteAnswer(actor, at, text, true, 'ME')).toBe('NO_RIGHT')
-      expect(messageDeleteAnswer(actor, at, text, true, 'EVERYONE')).toBe('NO_RIGHT')
+      expect(messageDeleteAnswer(actor, at, text, true, 'EVERYONE')).toBe('YES')
+      expect(messageDeleteAnswer(actor, at, text, false, 'EVERYONE')).toBe('NO_RIGHT')
+      expect(messageDeleteAnswer(actor, at, text, false, 'ME')).toBe('NO_RIGHT')
       expect(readsErasedText(actor, at)).toBe(false)
     }
   })

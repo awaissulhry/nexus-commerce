@@ -96,7 +96,8 @@
   "outbox": {
     "sending": "Invio in corso…",
     "failed": "Non inviato · {reason}. Il tuo testo resta.",
-    "retry": "Riprova"
+    "retry": "Riprova",
+    "back": "Torna nella casella"
   },
   "reason": {
     "network": "la connessione è caduta",
@@ -106,7 +107,13 @@
     "conflict": "il thread è cambiato nel frattempo",
     "unavailable": "Nexus non è raggiungibile",
     "outside": "un indirizzo è di un altro cliente",
-    "failed": "qualcosa non è andato"
+    "failed": "qualcosa non è andato",
+    "closed": "la chat è chiusa",
+    "noPortal": "nessuno del cliente può leggere qui adesso",
+    "noParty": "questo record non ha un cliente",
+    "namesOther": "il testo nomina un altro cliente",
+    "noRight": "non puoi più scrivere qui",
+    "files": "uno dei suoi file non può partire"
   },
   "link": {
     "replyTo": "In risposta a {who}, {when}: “{excerpt}”",
@@ -117,8 +124,9 @@
     "line": "Importo {amount}"
   },
   "undo": {
-    "button": "Annulla ({seconds})",
-    "label": "Riprendi la mail: restano {seconds} secondi"
+    "goes": "Parte tra {seconds} s",
+    "button": "Annulla",
+    "label": "Riprendilo: parte tra {seconds} secondi"
   },
   "erased": {
     "line": "Messaggio rimosso dopo una richiesta di privacy"
@@ -177,7 +185,6 @@
     "corrected": "Corretto",
     "floor": "Anche in reparto",
     "fromFloor": "Dal reparto",
-    "sending": "Invio",
     "followUp": "Te lo ricorda il {date} se non rispondono",
     "sent": "Inviato",
     "seen": "{party} l’ha aperto"
@@ -235,7 +242,8 @@
   "voice": {
     "play": "Ascolta il messaggio vocale",
     "stop": "Ferma il messaggio vocale",
-    "label": "Messaggio vocale"
+    "label": "Messaggio vocale",
+    "speed": "Velocità {speed}×. Premi per {next}×"
   },
   "photo": "Foto",
   "deleted": "Questo messaggio è stato eliminato",
@@ -264,5 +272,18 @@
   "hide": {
     "brand": "Nascondi al cliente",
     "floor": "Nascondi al reparto"
+  },
+  "oks": {
+    "ok": "OK",
+    "later": "Dopo",
+    "count": "{word} · {count}",
+    "say": "Di’ OK: l’hai letto",
+    "saidWord": "Hai detto {word}. Premi per toglierlo",
+    "who": "{word}: {names}",
+    "whoMore": "{word}: {names} e altri {count}",
+    "counted": "{count} hanno detto {word}"
+  },
+  "sheet": {
+    "of": "{author}, {time}"
   }
 }

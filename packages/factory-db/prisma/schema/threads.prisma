@@ -239,6 +239,8 @@ model Message {
   // designer-contact.prisma: the office note of a finished design, or this message of the customer passed on to a designer.
   designerPasses DesignerPass[] @relation("DesignerPassMessage")
   designerSent   DesignerPass[] @relation("DesignerPassSentMessage")
+  waited         ChatWait[]     @relation("ChatWaitMessage")
+  oks            MessageOk[]    @relation("MessageOkMessage")
   // B-SA-005 (portal-sales.prisma): the customer's change request it asked (OrderChangeRequest.askMessageId, the ask's own
   // message in the order's conversation, P21).
   askedChangeRequests OrderChangeRequest[] @relation("OrderChangeRequestAskMessage")
@@ -310,7 +312,8 @@ enum MessageAuthorKind {
 /// removed by "Mark unread" on a whole thread and with the person's erasure (GDPR art. 17). An office person, or a portal
 /// person of the thread's party (whose row names that party: the partner policy's key); never a floor worker (Statuto dei
 /// Lavoratori art. 4: no read record of the floor). Nobody reads another person's marks: no "seen by" list (the API keeps
-/// each person to their own; a portal session sees only its own party's people's rows, the floor none).
+/// each person to their own; a portal session sees only its own party's people's rows, the floor none). The API answers one thing
+/// from them about others: whether anybody of the other SIDE (the customer; the factory) opened the chat since, as a yes or no.
 model ThreadRead {
   id                String   @id @db.Uuid
   tenantId          String   @default(dbgenerated("(NULLIF(current_setting('factory.tenant_id'::text, true), ''::text))::uuid")) @db.Uuid
