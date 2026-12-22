@@ -69,24 +69,24 @@
   },
   "documents": {
     "open": "Labels and documents",
-    "title": "DDT and packing list",
-    "ddt": "DDT",
+    "title": "Delivery note and packing list",
+    "ddt": "Delivery note",
     "date": "Date",
     "cartons": "Cartons",
     "packingList": "Packing list",
     "yes": "Yes",
     "no": "Not made",
-    "readyBoth": "The DDT and the packing list print on the station's printer.",
-    "readyDdt": "The DDT prints on the station's printer.",
+    "readyBoth": "The delivery note and the packing list print on the station's printer.",
+    "readyDdt": "The delivery note prints on the station's printer.",
     "noPreview": "The documents are read in the office; the tablet prints them.",
     "print": "Print documents",
     "finish": "Done",
     "held": {
-      "officeIssues": "The office issues the DDT: it shows here as soon as it is issued.",
-      "pdfMissing": "The DDT's PDF is not stored yet: the office prints it again.",
-      "noPrinter": "No document printer at this station: the office prints the DDT.",
-      "nothing": "Nothing to print yet: the office issues the DDT and buys the labels.",
-      "nothingTest": "Nothing to print yet: the office issues the DDT and makes the test labels."
+      "officeIssues": "The office issues the delivery note: it shows here as soon as it is issued.",
+      "pdfMissing": "The delivery note's PDF is not stored yet: the office prints it again.",
+      "noPrinter": "No document printer at this station: the office prints the delivery note.",
+      "nothing": "Nothing to print yet: the office issues the delivery note and buys the labels.",
+      "nothingTest": "Nothing to print yet: the office issues the delivery note and makes the test labels."
     }
   },
   "labels": {
@@ -117,7 +117,7 @@
     "title": "Print jobs",
     "label": "Label · carton {seq}",
     "labelTest": "Test label · carton {seq}",
-    "DDT": "DDT",
+    "DDT": "Delivery note",
     "PACKING_LIST": "Packing list",
     "retry": "Print the {what} again",
     "retryLabel": "Print the label of carton {seq} again",
@@ -132,7 +132,7 @@
   "unpack": {
     "held": {
       "labelled": "A carton has a carrier label: the office voids it first.",
-      "ddt": "The DDT is issued: the office cancels it first."
+      "ddt": "The delivery note is issued: the office cancels it first."
     }
   }
 }

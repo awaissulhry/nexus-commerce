@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useToast } from '@nexus/ui/components'
 import { usePathname, useSearchParams } from 'next/navigation'
 import { newIdempotencyKey } from '../../../../lib/api/client'
 import { isApiError } from '../../../../lib/api/errors'
@@ -184,6 +185,11 @@ function RecordContainer({ shipmentId }: { shipmentId: string }) {
   dialogRef.current = dialog
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState<ShipmentRecordModel['notice']>(null)
+  const { toast } = useToast()
+  // A refusal stands on top of a long page and its button may be far below: it is said where the person looks too.
+  useEffect(() => {
+    if (notice?.tone === 'danger') toast([t(notice.words.key, notice.words.params), notice.detail].filter(Boolean).join(' '), 'danger')
+  }, [notice]) // once for each notice
   const [dialogProblem, setDialogProblem] = useState<ShipmentRecordModel['dialogProblem']>(null)
   const [changed, setChanged] = useState<{ at: string } | null>(null)
   const [ddtForm, setDdtForm] = useState<DdtForm | null>(null)

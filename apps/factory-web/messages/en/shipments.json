@@ -59,8 +59,8 @@
     "TRANSFER": "Transfer"
   },
   "freight": {
-    "FREE": "Free (franco)",
-    "FORWARD": "Forward (assegnato)"
+    "FREE": "Paid by the sender",
+    "FORWARD": "Paid by the receiver"
   },
   "ref": {
     "CUSTOMER_ORDER": "Customer order",
@@ -69,7 +69,7 @@
     "RETURN_AUTHORISATION": "Customer return",
     "PURCHASE_ORDER": "Purchase order",
     "SUPPLIER_QUOTE": "Supplier quote",
-    "DDT": "DDT",
+    "DDT": "Delivery note",
     "INVOICE": "Invoice"
   },
   "trackingStatus": {
@@ -87,7 +87,7 @@
     "FAILED": "Failed"
   },
   "docKind": {
-    "DDT": "DDT",
+    "DDT": "Delivery note",
     "PACKING_LIST": "Packing list",
     "DECLARATION_OF_CONFORMITY": "Declaration of Conformity",
     "USER_INFORMATION": "User information"
@@ -113,7 +113,7 @@
     "carrier": "Carrier",
     "parcels": "Parcels",
     "weight": "Weight kg",
-    "ddt": "DDT",
+    "ddt": "Delivery note",
     "tracking": "Tracking",
     "shipped": "Shipped at",
     "freight": "Freight charged",
@@ -127,7 +127,7 @@
     "carrier": "Carrier",
     "parcels": "Parcels",
     "weight": "Weight",
-    "ddt": "DDT",
+    "ddt": "Delivery note",
     "tracking": "Tracking",
     "when": "Ship by",
     "more": "More",
@@ -188,8 +188,8 @@
   "bulk": {
     "export_one": "Export {count} (CSV)",
     "export_other": "Export {count} (CSV)",
-    "printDdts_one": "Print {count} DDT",
-    "printDdts_other": "Print {count} DDTs"
+    "printDdts_one": "Print {count} delivery note",
+    "printDdts_other": "Print {count} delivery notes"
   },
   "cutoff": {
     "label": "Carrier cut-offs today",
@@ -266,22 +266,22 @@
     "noPack": "Needs the right to pack",
     "packing_one": "{count} packing check open: see Cartons",
     "packing_other": "{count} packing checks open: see Cartons",
-    "noIssue": "Needs the right to issue DDTs",
+    "noIssue": "Needs the right to issue delivery notes",
     "noBuy": "Needs the right to buy labels",
     "documents_one": "{count} document must be on file before the goods leave",
     "documents_other": "{count} documents must be on file before the goods leave",
-    "noAnnul": "Needs the right to annul DDTs",
-    "annulDelivered": "Delivered or returned: the DDT stays as issued",
+    "noAnnul": "Needs the right to annul delivery notes",
+    "annulDelivered": "Delivered or returned: the delivery note stays as issued",
     "cancelLabels": "A parcel has a carrier label: void it first",
-    "cancelDdt": "A live DDT names it: annul the DDT first",
-    "deliveryDdt": "The DDT names the carrier: annul it to change who carries",
+    "cancelDdt": "A live delivery note names it: annul the delivery note first",
+    "deliveryDdt": "The delivery note names the carrier: annul it to change who carries",
     "deliveryLeft": "The goods left",
-    "unpackDdt": "A live DDT names the packing: annul it first",
+    "unpackDdt": "A live delivery note names the packing: annul it first",
     "unpackLabels": "A parcel has a carrier label",
-    "ddtState": "A DDT is issued once the shipment is packed",
+    "ddtState": "A delivery note is issued once the shipment is packed",
     "ddtChecks_one": "{count} check open",
     "ddtChecks_other": "{count} checks open",
-    "previewFirst": "Check the DDT first",
+    "previewFirst": "Check the delivery note first",
     "buyState": "Labels are bought once packed, before the goods leave",
     "allLabelled": "Every parcel has its label",
     "byHand": "The carrier is booked by hand (its tracking number typed): no label is needed",
@@ -302,7 +302,7 @@
     "voidCollected_one": "The carrier has the labelled parcel already: ask the carrier to stop or return it",
     "voidCollected_other": "The carrier has every labelled parcel already: ask the carrier to stop or return them",
     "noPrintDdt": "Needs the right to pack (it prints the shipments' papers)",
-    "noDdtSelected": "None of the selected shipments has a live DDT",
+    "noDdtSelected": "None of the selected shipments has a live delivery note",
     "noEvidence": "Needs the right to file the transport evidence",
     "noUpload": "Needs the right to upload files",
     "evidenceNotLeft": "Decided and filed once the goods left",
@@ -316,7 +316,7 @@
   },
   "step": {
     "pack": "Mark packed",
-    "issueDdt": "Issue DDT {number}",
+    "issueDdt": "Issue delivery note {number}",
     "buyLabels_one": "Buy {count} label",
     "buyLabels_other": "Buy {count} labels",
     "buyLabelsTest_one": "Make {count} test label",
@@ -328,7 +328,7 @@
   },
   "action": {
     "delivery": "Change delivery",
-    "annul": "Annul DDT {number}…",
+    "annul": "Annul delivery note {number}…",
     "unpack": "Unpack",
     "cancel": "Cancel shipment",
     "openOrder": "Open order {number}",
@@ -389,8 +389,8 @@
     "changed": "Someone changed this shipment at {time}",
     "reload": "Reload",
     "cancelled": "Cancelled: {reason}",
-    "shipped": "Left {when}: lines, cartons and the DDT stay as they left.",
-    "needsDdt": "The goods left without a live DDT: issue the replacement DDT now.",
+    "shipped": "Left {when}: lines, cartons and the delivery note stay as they left.",
+    "needsDdt": "The goods left without a live delivery note: issue the replacement delivery note now.",
     "trackingProblem": "The carrier's news needs a person",
     "readOnly": "Read-only: your role sees shipments but does not change them."
   },
@@ -427,8 +427,8 @@
       "open_other": "{count} things still to pack"
     },
     "ddt": {
-      "name": "DDT issued",
-      "ok": "DDT {number}",
+      "name": "Delivery note issued",
+      "ok": "Delivery note {number}",
       "open": "Not issued yet",
       "notNeeded": "An immediate invoice travels instead"
     },
@@ -454,7 +454,7 @@
     "title": "Lines",
     "count": "{count} garments in {lines} lines",
     "add": "Add garments",
-    "locked": "Packed: the lines change only after Unpack (no label, no live DDT).",
+    "locked": "Packed: the lines change only after Unpack (no label, no live delivery note).",
     "empty": {
       "title": "No garments yet",
       "body": "Add the garments quality released for this order.",
@@ -512,22 +512,22 @@
   },
   "docs": {
     "ddt": {
-      "title": "DDT (documento di trasporto)",
+      "title": "Delivery note",
       "issued": "Issued · {number}",
       "draft": "Draft",
-      "notRequired": "No DDT: an immediate invoice travels with the goods.",
-      "frozen": "DDT {number} is issued: it never changes and its number is never used again. It is kept 10 years in the fiscal archive. A mistake is fixed by annulling it and issuing a new one.",
+      "notRequired": "No delivery note: an immediate invoice travels with the goods.",
+      "frozen": "Delivery note {number} is issued: it never changes and its number is never used again. It is kept 10 years in the fiscal archive. A mistake is fixed by annulling it and issuing a new one.",
       "download": "Download PDF",
       "printAgain": "Print the PDF again",
       "previewFailed": "The draft could not be checked",
       "previewLoading": "Checking the draft…",
-      "none": "No DDT was issued.",
+      "none": "No delivery note was issued.",
       "checksOpen_one": "{count} check open before it can be issued",
       "checksOpen_other": "{count} checks open before it can be issued",
       "readyToIssue": "Every field is there: issuing takes number {number}.",
       "sampleNote": "Draft with the SAMPLE banner: nothing is stored, no number is used.",
-      "pdfTitle": "DDT {number}",
-      "sampleTitle": "DDT draft",
+      "pdfTitle": "Delivery note {number}",
+      "sampleTitle": "Delivery note draft",
       "vat": "VAT {vat}",
       "net": "net {value} kg",
       "carrier": "Carrier: {name}",
@@ -540,7 +540,7 @@
         "number": "Number",
         "numberLater": "Taken when issued",
         "date": "Date",
-        "sender": "Sender (c.c. art. 2250)",
+        "sender": "Sender",
         "recipient": "Recipient",
         "destination": "Place of delivery",
         "reason": "Reason for transport",
@@ -563,7 +563,7 @@
       "draftHeld": "The draft's PDF shows once the shipment is packed and its checks pass"
     },
     "annulled": {
-      "title": "Annulled DDTs",
+      "title": "Annulled delivery notes",
       "col": {
         "number": "Number",
         "date": "Date",
@@ -571,7 +571,7 @@
         "state": "State"
       },
       "state": "Annulled",
-      "note": "An annulled DDT keeps its number and its reason; it is never deleted."
+      "note": "An annulled delivery note keeps its number and its reason; it is never deleted."
     },
     "travel": {
       "title": "Declaration of Conformity and user information",
@@ -599,7 +599,7 @@
       "title": "The customer's document link",
       "send": "Send link",
       "resend": "Send again",
-      "what": "One link to the DDT, the Declaration of Conformity and the user information, for the customer's orders and quality contacts.",
+      "what": "One link to the delivery note, the Declaration of Conformity and the user information, for the customer's orders and quality contacts.",
       "none": "No link sent yet.",
       "automatic": "Sent by itself when the goods leave.",
       "byShipping": "Sent when the goods left",
@@ -627,8 +627,8 @@
     "account": "Labels are bought through the company's own Sendcloud account; the carrier charges it.",
     "accountTest": "Test mode: the test carrier makes the labels, marked TEST; nothing is bought or charged.",
     "noLabel": {
-      "SENDER": "Own van: the goods leave with the DDT, no carrier label.",
-      "RECIPIENT": "The customer collects: the goods leave with the DDT, no carrier label."
+      "SENDER": "Own van: the goods leave with the delivery note, no carrier label.",
+      "RECIPIENT": "The customer collects: the goods leave with the delivery note, no carrier label."
     },
     "labels": "Labels",
     "print": "Print labels",
@@ -695,15 +695,15 @@
     "trackOnCarrierOf": "Track parcel {seq} on the carrier's site"
   },
   "issue": {
-    "title": "Issue DDT",
+    "title": "Issue delivery note",
     "subtitle": "Shipment {number}",
-    "frozen": "Number {number} is taken and kept for 10 years; the DDT cannot change after this. A mistake is fixed by annulling it and issuing a new one.",
-    "frozenNoNumber": "The DDT takes the next number of the company's DDT series; it cannot change after this.",
+    "frozen": "Number {number} is taken and kept for 10 years; the delivery note cannot change after this. A mistake is fixed by annulling it and issuing a new one.",
+    "frozenNoNumber": "The delivery note takes the next number of the company's delivery note series; it cannot change after this.",
     "checks_one": "{count} check open",
     "checks_other": "{count} checks open",
     "reason": "Reason for transport",
     "reasonText": "The reason, in words",
-    "carrier": "Carrier on the DDT",
+    "carrier": "Carrier on the delivery note",
     "carrierHint": "Empty: the shipment's carrier.",
     "appearance": "Appearance of the goods",
     "appearanceHint": "Empty: the site's default (e.g. cardboard boxes).",
@@ -717,8 +717,8 @@
       "RECIPIENT": "The customer collects now: issue and mark handed over together"
     },
     "check": "Check again",
-    "go": "Issue DDT {number}",
-    "goShip": "Issue DDT {number} and hand over",
+    "go": "Issue delivery note {number}",
+    "goShip": "Issue delivery note {number} and hand over",
     "reasonHint": {
       "SALE": "Goods sold to the customer (the usual reason).",
       "RETURN_FROM_WORK": "The customer's goods going back after we worked on them.",
@@ -727,20 +727,20 @@
       "SAMPLE": "Samples for the customer, not sold.",
       "OTHER": "Say the reason in words below; it is printed as typed."
     },
-    "otherReasons": "Processing on account and returns to a supplier travel with the DDT of their own record (Subcontracting, the supplier claim), never on a shipment to a customer."
+    "otherReasons": "Processing on account and returns to a supplier travel with the delivery note of their own record (Subcontracting, the supplier claim), never on a shipment to a customer."
   },
   "annul": {
-    "title": "Annul DDT {number}",
-    "what": "DDT {number} will read Annulled with your reason.",
+    "title": "Annul delivery note {number}",
+    "what": "Delivery note {number} will read Annulled with your reason.",
     "keeps": "Its number stays with it and is never used again.",
-    "packed": "The shipment stays packed: issue a new DDT for the correction.",
-    "shipped": "The goods left: issue the replacement DDT right after.",
-    "invoice": "An invoiced DDT cannot be annulled: a credit note corrects the invoice.",
+    "packed": "The shipment stays packed: issue a new delivery note for the correction.",
+    "shipped": "The goods left: issue the replacement delivery note right after.",
+    "invoice": "An invoiced delivery note cannot be annulled: a credit note corrects the invoice.",
     "reason": "Reason",
-    "go": "Annul DDT",
+    "go": "Annul delivery note",
     "held": {
       "reason": "Say why (3 characters or more)",
-      "phrase": "Type the DDT number exactly"
+      "phrase": "Type the delivery note number exactly"
     }
   },
   "buy": {
@@ -766,10 +766,10 @@
   "handOver": {
     "title": "Mark handed over",
     "stock": "{count} garments leave the finished goods.",
-    "ddt": "DDT {number}, transport started {start}.",
-    "noDdt": "No DDT travels (an immediate invoice does).",
+    "ddt": "Delivery note {number}, transport started {start}.",
+    "noDdt": "No delivery note travels (an immediate invoice does).",
     "documents": "The documents are attached and the link is mailed to the customer.",
-    "final": "The shipment's lines, cartons and DDT stay as they left."
+    "final": "The shipment's lines, cartons and delivery note stay as they left."
   },
   "cancel": {
     "title": "Cancel shipment {number}",
@@ -781,7 +781,7 @@
   "delivery": {
     "title": "Change delivery",
     "go": "Save",
-    "note": "Who carries it is printed on the DDT: change it before the DDT is issued.",
+    "note": "Who carries it is printed on the delivery note: change it before the delivery note is issued.",
     "serviceHint": "Sendcloud's shipping option code: labels need one."
   },
   "addLines": {
@@ -804,7 +804,7 @@
   },
   "link": {
     "title": "Send the document link",
-    "what": "The customer reads and downloads the DDT, the Declaration of Conformity and the user information; every download is logged.",
+    "what": "The customer reads and downloads the delivery note, the Declaration of Conformity and the user information; every download is logged.",
     "to": "To",
     "days": "Works for (days)",
     "daysHint": "At most {max} days and 100 opens.",
@@ -837,11 +837,11 @@
     "parcelAdded": "Carton added.",
     "parcelRemoved": "Carton removed.",
     "packingList": "Packing list made: the packing station prints it.",
-    "ddtIssued": "DDT issued.",
-    "ddtShipped": "DDT issued and the goods marked handed over.",
-    "ddtNoPdf": "DDT {number} is issued; its PDF is not stored yet: print it again.",
-    "ddtAnnulled": "DDT annulled. Issue the new one.",
-    "ddtPdf": "The DDT's PDF is stored.",
+    "ddtIssued": "Delivery note issued.",
+    "ddtShipped": "Delivery note issued and the goods marked handed over.",
+    "ddtNoPdf": "Delivery note {number} is issued; its PDF is not stored yet: print it again.",
+    "ddtAnnulled": "Delivery note annulled. Issue the new one.",
+    "ddtPdf": "The delivery note's PDF is stored.",
     "attached": "Documents attached for the customer.",
     "delivery": "Delivery saved.",
     "labelsPrinted": "Labels sent to the printer.",
@@ -872,7 +872,7 @@
       "internal": "Something went wrong on our side."
     },
     "write": {
-      "ddtNotNeeded": "This shipment travels without a DDT: put the DDT back first (More actions › Put back the DDT…).",
+      "ddtNotNeeded": "This shipment travels without a delivery note: put the delivery note back first (More actions › Put back the delivery note…).",
       "moved": "Someone changed this shipment meanwhile: it was read again, check and try again.",
       "state": "The shipment's state does not allow it now.",
       "invalid": "Something in what was sent is not valid.",
@@ -975,8 +975,8 @@
   },
   "invoice": {
     "title": "Invoice",
-    "fromDdt": "Finance invoices these goods from DDT {number} (Finance › Invoices, Shipped, not invoiced): its number, SDI state and total are on the invoice.",
-    "noDdt": "No DDT yet: the invoice follows the DDT.",
+    "fromDdt": "Finance invoices these goods from delivery note {number} (Finance › Invoices, Shipped, not invoiced): its number, state and total are on the invoice.",
+    "noDdt": "No delivery note yet: the invoice follows the delivery note.",
     "noDdtNeeded": "Finance invoices these goods from the shipment (Finance › Invoices).",
     "freightLine": "The freight charged above is the invoice's freight line.",
     "open": "Open Finance › Invoices"
@@ -1014,20 +1014,20 @@
     "others": "Other shipments of the order:"
   },
   "printDdts": {
-    "title_one": "Print {count} DDT",
-    "title_other": "Print {count} DDTs",
+    "title_one": "Print {count} delivery note",
+    "title_other": "Print {count} delivery notes",
     "subtitle_one": "{count} shipment selected",
     "subtitle_other": "{count} shipments selected",
-    "what": "Each live DDT goes to its site's document printer (Carriers & shipping), one print job each:",
-    "printer": "A site with no document printer is said per shipment; its DDT's PDF can be downloaded from the shipment.",
-    "skipped_one": "{numbers} has no live DDT yet: skipped.",
-    "skipped_other": "{numbers} have no live DDT yet: skipped.",
-    "go_one": "Print {count} DDT",
-    "go_other": "Print {count} DDTs",
+    "what": "Each live delivery note goes to its site's document printer (Carriers & shipping), one print job each:",
+    "printer": "A site with no document printer is said per shipment; its delivery note's PDF can be downloaded from the shipment.",
+    "skipped_one": "{numbers} has no live delivery note yet: skipped.",
+    "skipped_other": "{numbers} have no live delivery note yet: skipped.",
+    "go_one": "Print {count} delivery note",
+    "go_other": "Print {count} delivery notes",
     "busy": "Sending to the printers…",
-    "done_one": "{count} DDT sent to its printer.",
-    "done_other": "{count} DDTs sent to their printers.",
-    "ddt": "DDT {number}",
+    "done_one": "{count} delivery note sent to its printer.",
+    "done_other": "{count} delivery notes sent to their printers.",
+    "ddt": "Delivery note {number}",
     "state": {
       "queued": "Queued",
       "refused": "Not printed",
@@ -1036,12 +1036,12 @@
     "why": {
       "queued": "the print job is queued.",
       "noPrinter": "its site has no document printer: set it in Carriers & shipping.",
-      "state": "the DDT's PDF is not stored yet, or the printer takes no jobs now.",
+      "state": "the delivery note's PDF is not stored yet, or the printer takes no jobs now.",
       "forbidden": "your role does not print at its site.",
       "notFound": "it no longer exists.",
       "internal": "something went wrong: try again.",
       "cancelled": "the shipment is cancelled.",
-      "noDdt": "no live DDT yet."
+      "noDdt": "no live delivery note yet."
     }
   },
   "other": {
@@ -1081,7 +1081,7 @@
       "recipient": "Recipient",
       "destination": "Deliver to",
       "carrier": "Carrier",
-      "ddt": "DDT",
+      "ddt": "Delivery note",
       "start": "Transport starts",
       "parcels": "Parcels",
       "order": "Order"
@@ -1231,9 +1231,9 @@
     "what": {
       "italy": "Not needed: delivered in Italy.",
       "eu": "Inside the EU no customs papers are needed; a zero-rated sale keeps its transport evidence (above).",
-      "outside": "Goods leaving the EU need export papers and the proof of exit (art. 8 DPR 633/72).",
+      "outside": "Goods leaving the EU need export papers and the proof of exit: it keeps the sale free of VAT.",
       "unknown": "The ship-to has no country.",
-      "special": "Outside the EU's VAT area: the goods need export papers and the proof of exit (art. 8 DPR 633/72), even inside the EU's customs territory.",
+      "special": "Outside the EU's VAT area: the goods need export papers and the proof of exit, even inside the EU's customs territory.",
       "home": "It stays in the country: no customs papers.",
       "border": "It crosses a customs border: it needs customs papers."
     }
