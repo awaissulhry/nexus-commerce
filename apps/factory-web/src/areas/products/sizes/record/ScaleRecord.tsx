@@ -3,7 +3,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useSearchParams } from 'next/navigation'
 import { isApiError } from '../../../../lib/api/errors'
+import { useT } from '../../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
+import { useUndo } from '../../../../lib/undo/use-undo'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { useLiveChanges } from '../../../../record-panels/live'
 import { failed, libraryCan, readProblem, ready, reading, writeProblem, type Notice, type WriteProblem } from '../../library/model'
@@ -30,6 +32,8 @@ export function ScaleRecord({ scaleId }: { scaleId: string }) {
 
 function Container({ scaleId }: { scaleId: string }) {
   const api = useOfficeApi()
+  const t = useT('library')
+  const { doneWithUndo } = useUndo()
   const session = useOfficeSession()
   const pathname = usePathname()
   const params = useSearchParams()
@@ -128,6 +132,19 @@ function Container({ scaleId }: { scaleId: string }) {
         onSize: (size, patch) => write(() => updateSize(api, scaleId, size, patch)),
         onArchive: (reason) => write((value) => archiveScale(api, value, reason || undefined), { key: 'scale.notice.archived', tone: 'success' }),
         onReactivate: () => void write((value) => reactivateScale(api, value), { key: 'scale.notice.reactivated', tone: 'success' }),
+        onUsual: (act) =>
+          void write((value) => updateScale(api, value, { usualMeasures: act })).then((done) => {
+            if (!done) return
+            if (act === 'FILL_IN') return setNotice({ key: 'scale.usual.filled', tone: 'success' })
+            doneWithUndo({
+              message: t('scale.usual.said'),
+              undo: async () => {
+                const now = await getScale(api, scaleId)
+                await updateScale(api, now, { usualMeasures: 'TO_CHECK' })
+              },
+              onAnswer: () => void load(),
+            })
+          }),
         onDialog: setDialog,
         onDismissNotice: () => setNotice(null),
         // B-W2b-240

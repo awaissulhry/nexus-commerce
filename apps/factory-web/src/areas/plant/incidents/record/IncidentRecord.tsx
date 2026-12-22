@@ -37,6 +37,7 @@ import {
 } from '../api'
 import { editBody, filingDraftOf, filingPeople, filingPlan, incidentOfChange, incidentsCan, makeBodyOf, newActionBody, newActionDraft, problemOf, readProblemOf } from '../model'
 import { RECORD_TABS, type FilingsOpen, type IncidentRecordModel, type PageNotice, type Protected, type RecordDialog, type RecordTab } from '../view-model'
+import { HurtCallWindow } from '../hurt-calls/HurtCallWindow'
 import { IncidentRecordView } from './view/IncidentRecordView'
 
 type Loaded = IncidentRecordModel['loaded']
@@ -108,6 +109,8 @@ export function IncidentRecord({ incidentId }: { incidentId: string }) {
     )
   }, [api, incident, read])
 
+  /** The call for the hurt person this report was made of, open in its window. */
+  const [callOpen, setCallOpen] = useState<string | null>(null)
   const reread = useCoalesced(() => void read(), 600)
   // owr-b-6c (W12): the band says no Live any more; the stream still reads the incident again on its changes and on a reconnect.
   useLive(
@@ -352,77 +355,81 @@ export function IncidentRecord({ incidentId }: { incidentId: string }) {
   }
 
   return (
-    <IncidentRecordView
-      model={{
-        prefix,
-        can,
-        tab,
-        loaded,
-        people,
-        filings,
-        edit,
-        dialog,
-        notice,
-        photoUrls: {},
-        selected,
-        bulkBusy,
-        locale,
-        userId: session.user.id,
-      }}
-      actions={{
-        onRetry: () => {
-          setLoaded({ status: 'loading' })
-          void read()
-        },
-        onDismissNotice: () => setNotice(null),
-        onOpenPeople: () => void openPeopleNow(),
-        onHidePeople: () => setPeople({ state: 'closed' }),
-        onOpenFilings: () => void openFilingsNow(),
-        onHideFilings: () => setFilings({ state: 'closed' }),
-        onConfirmNote: () => void confirmNote(),
-        onEdit: (draft) => {
-          fresh()
-          setEdit(draft ? { draft, busy: false, problem: null } : null)
-        },
-        onSaveEdit: () => void saveEdit(),
-        onDialog: (next) => {
-          fresh()
-          // A filing needs the protected reads first: the note says so; with both open the dialog opens at once.
-          if (next?.kind === 'peopleNote' && filings.state === 'open' && people.state === 'open') {
-            const first = filings.value.filings.find((filing) => filing.status === 'DUE') ?? filings.value.filings.find((filing) => filing.status === 'WAITING_CERTIFICATE') ?? null
-            setDialog({ kind: 'filing', draft: filingDraftOf(first, filingPeople(people.value)), busy: false, problem: null, done: [] })
-            return
-          }
-          setDialog(next)
-        },
-        onClose: () => void move('close'),
-        onReopen: () => void move('reopen'),
-        onCancel: () => void cancel(),
-        onCancelReason: (reason) => setDialog((current) => (current?.kind === 'cancel' ? { ...current, reason } : current)),
-        onActionDraft: (draft) => setDialog((current) => (current?.kind === 'action' ? { ...current, draft, problem: null } : current)),
-        onActionMode: (mode, into) => {
-          fresh()
-          setDialog((current) => {
-            if (current?.kind !== 'action') return current
-            const action = incident?.actions.find((entry) => entry.id === current.actionId)
-            const draft = mode === 'make' ? { ...newActionDraft(into ?? 'MAINTENANCE_JOB', incident?.machine?.id ?? null), title: action?.title ?? '' } : mode === 'edit' ? { ...current.draft, title: action?.title ?? current.draft.title, dueOn: action?.dueOn ?? '' } : current.draft
-            return { ...current, mode, draft, problem: null }
-          })
-        },
-        onActionSave: () => void saveAction(),
-        onBulkDone: bulkDone,
-        onSelected: setSelected,
-        onFilingDraft: (draft) => setDialog((current) => (current?.kind === 'filing' ? { ...current, draft, problem: null } : current)),
-        onFilingSave: () => void saveFiling(),
-        onFilingNeeded: (filing, needed) => void setNeeded(filing, needed),
-        onOpenReceipt: (filing) => {
-          if (incident && filing.receipt) void openAddress(receiptAddress(api, incident.id, filing.id, filing.receipt.fileId))
-        },
-        onPhoto: (photo) => void addPhoto(photo),
-        onPhotoOpen: (fileId) => {
-          if (incident) void openAddress(photoAddress(api, incident.id, fileId))
-        },
-      }}
-    />
+    <>
+      <IncidentRecordView
+        model={{
+          prefix,
+          can,
+          tab,
+          loaded,
+          people,
+          filings,
+          edit,
+          dialog,
+          notice,
+          photoUrls: {},
+          selected,
+          bulkBusy,
+          locale,
+          userId: session.user.id,
+        }}
+        actions={{
+          onRetry: () => {
+            setLoaded({ status: 'loading' })
+            void read()
+          },
+          onDismissNotice: () => setNotice(null),
+          onOpenPeople: () => void openPeopleNow(),
+          onHidePeople: () => setPeople({ state: 'closed' }),
+          onOpenFilings: () => void openFilingsNow(),
+          onHideFilings: () => setFilings({ state: 'closed' }),
+          onConfirmNote: () => void confirmNote(),
+          onEdit: (draft) => {
+            fresh()
+            setEdit(draft ? { draft, busy: false, problem: null } : null)
+          },
+          onSaveEdit: () => void saveEdit(),
+          onDialog: (next) => {
+            fresh()
+            // A filing needs the protected reads first: the note says so; with both open the dialog opens at once.
+            if (next?.kind === 'peopleNote' && filings.state === 'open' && people.state === 'open') {
+              const first = filings.value.filings.find((filing) => filing.status === 'DUE') ?? filings.value.filings.find((filing) => filing.status === 'WAITING_CERTIFICATE') ?? null
+              setDialog({ kind: 'filing', draft: filingDraftOf(first, filingPeople(people.value)), busy: false, problem: null, done: [] })
+              return
+            }
+            setDialog(next)
+          },
+          onClose: () => void move('close'),
+          onReopen: () => void move('reopen'),
+          onCancel: () => void cancel(),
+          onCancelReason: (reason) => setDialog((current) => (current?.kind === 'cancel' ? { ...current, reason } : current)),
+          onActionDraft: (draft) => setDialog((current) => (current?.kind === 'action' ? { ...current, draft, problem: null } : current)),
+          onActionMode: (mode, into) => {
+            fresh()
+            setDialog((current) => {
+              if (current?.kind !== 'action') return current
+              const action = incident?.actions.find((entry) => entry.id === current.actionId)
+              const draft = mode === 'make' ? { ...newActionDraft(into ?? 'MAINTENANCE_JOB', incident?.machine?.id ?? null), title: action?.title ?? '' } : mode === 'edit' ? { ...current.draft, title: action?.title ?? current.draft.title, dueOn: action?.dueOn ?? '' } : current.draft
+              return { ...current, mode, draft, problem: null }
+            })
+          },
+          onActionSave: () => void saveAction(),
+          onBulkDone: bulkDone,
+          onSelected: setSelected,
+          onFilingDraft: (draft) => setDialog((current) => (current?.kind === 'filing' ? { ...current, draft, problem: null } : current)),
+          onFilingSave: () => void saveFiling(),
+          onFilingNeeded: (filing, needed) => void setNeeded(filing, needed),
+          onOpenReceipt: (filing) => {
+            if (incident && filing.receipt) void openAddress(receiptAddress(api, incident.id, filing.id, filing.receipt.fileId))
+          },
+          onPhoto: (photo) => void addPhoto(photo),
+          onPhotoOpen: (fileId) => {
+            if (incident) void openAddress(photoAddress(api, incident.id, fileId))
+          },
+          onCallOpen: () => setCallOpen(incident?.fromCall?.id ?? null),
+        }}
+      />
+      {callOpen ? <HurtCallWindow callId={callOpen} onClose={() => setCallOpen(null)} /> : null}
+    </>
   )
 }

@@ -7,7 +7,9 @@
     "uploadingOf": "Caricamento di {name}",
     "failed": "Caricamento non riuscito: {reason}",
     "retry": "Riprova",
-    "remove": "Togli {name}"
+    "remove": "Togli {name}",
+    "pictures_one": "{count} foto in questo messaggio",
+    "pictures_other": "{count} foto in questo messaggio"
   },
   "audience": {
     "office": "Solo ufficio",
@@ -41,6 +43,7 @@
     "failed_other": "{count} file non caricati · Riprova o toglili",
     "tooMany": "Al massimo {max} file in un messaggio",
     "officeFile": "Prima condividi o togli il file solo ufficio",
+    "stay": "Questi file sono dell’ufficio. Per mostrarli a {party} serve il diritto di condividere i file: toglili, o scrivi in “Solo ufficio”",
     "mailLimit": "Oltre 10 MB di file insieme non partono per email — inviane meno"
   },
   "clip": {
@@ -51,6 +54,7 @@
     "record": "Da questo record",
     "noRight": "Per aggiungere file serve il permesso di caricare o leggere file",
     "noUpload": "serve il permesso di caricare file",
+    "stay": "Per mostrare un file al cliente serve il diritto di condividere i file",
     "noRead": "serve il permesso di leggere file",
     "sheet": "Scheda misure…",
     "sheetHint": "un PDF o una foto; dati del corpo: la apre solo chi ha il permesso sulle misure"

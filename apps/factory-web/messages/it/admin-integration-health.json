@@ -239,6 +239,10 @@
         "scanPending": {
           "name": "Scansione antivirus dei caricamenti in attesa",
           "what": "Ogni 5 minuti: si scansionano i caricamenti ancora in attesa della scansione antivirus."
+        },
+        "sweepDeleted": {
+          "name": "Contenuto dei file eliminati rimosso",
+          "what": "Ogni notte alle 03:35: si rimuove dall’archivio ciò che i file eliminati hanno lasciato."
         }
       },
       "imports": {
@@ -514,6 +518,12 @@
       "unknown": {
         "name": "{code}",
         "what": "Un processo ancora senza descrizione: non è nel catalogo dei processi."
+      },
+      "threads": {
+        "chatWaitSweep": {
+          "name": "Messaggi della chat non ancora partiti",
+          "what": "Ogni minuto: un messaggio della chat i cui dieci secondi sono passati e che nulla ha inviato parte ora."
+        }
       }
     },
     "jobState": {

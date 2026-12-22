@@ -1,6 +1,8 @@
 {
   "panel": {
-    "label": "Chat"
+    "label": "Chat",
+    "pick": "Scegli una chat",
+    "facts": "L’ordine"
   },
   "office": {
     "close": "Chiudi la chat",
@@ -45,7 +47,9 @@
     },
     "none": "Nessuna chat qui.",
     "failed": "Non è stato possibile leggere le chat.",
-    "newGroup": "Nuovo gruppo"
+    "newGroup": "Nuovo gruppo",
+    "big": "Grande: l’elenco, la chat e l’ordine affiancati",
+    "small": "Piccola: accanto alla pagina"
   },
   "row": {
     "noMessage": "Ancora nessun messaggio",

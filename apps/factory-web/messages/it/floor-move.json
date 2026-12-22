@@ -5,7 +5,7 @@
     "body": "Gli spostamenti chiedono il permesso di spostare la merce. Chiedi al tuo capo squadra."
   },
   "offline": {
-    "line": "Niente rete: lo spostamento resta su questo tablet e parte quando torna la rete. Annulla aspetta la rete."
+    "line": "Niente rete: lo spostamento resta su questo tablet e parte quando torna la rete."
   },
   "asOf": "Da questo tablet, alle {time}",
   "what": {
@@ -151,6 +151,7 @@
     }
   },
   "last": {
+    "notSent": "Annullato: {code}. Non era stato inviato",
     "moved": "{code} · {quantity} → {to}",
     "movedWhole": "{code} → {to}",
     "movedFrom": "{quantity} da {from}",

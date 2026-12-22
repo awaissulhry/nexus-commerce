@@ -28,6 +28,7 @@ const open = page({ contents: [SUIT(1), GLOVE(), JERSEY()] }, [carton(1, 1)])
 describe('the pieces of a box', () => {
   it('a scan kept on the phone counts as in, by the card or by the name a person typed; never more than the box needs', () => {
     const rows = pieceRows(open.box, [kept('BN-DEMO-0467J1-7'), kept('b-0468j1')])
+    expect(pieceRows(open.box, [kept('BN-DEMO-0467J1-7'), kept('0468j1')])).toEqual(rows)
     expect(rows.map((row) => [row.name, row.packed, row.saved, row.done])).toEqual([
       ['Racing suit', 1, 0, true],
       ['Racing gloves', 0, 1, true],

@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import type { Read } from '../../_shared/model'
 import type { LiveState, Notice } from '../../_shared/model'
 import type { CheckBasket, Checks, ReleasedRow, WaitingRow } from '../api'
-import type { CheckTab, Draft, GroupId, Outcome, Show } from '../model'
+import type { CheckTab, Draft, GroupId, LabelRights, Outcome, Show } from '../model'
 
 /** What the Quality check page draws, and what a person can do on it. */
 
@@ -42,6 +42,10 @@ export interface QualityCheckModel {
   readonly signer: string
   /** "Make the standard label" of a product, drawn beside the wait that names it. */
   readonly labelAct?: ((styleId: string) => ReactNode) | undefined
+  /** The labels that released garments still need (record-panels/labels-owed); nothing to say draws nothing. */
+  readonly labelsOwed?: ReactNode
+  /** What this reader may put right for a label that cannot print. */
+  readonly mayLabel?: LabelRights | undefined
   readonly can: { readonly orders: boolean; readonly workOrders: boolean; readonly bundles: boolean; readonly record: boolean; readonly reverse: boolean }
 }
 

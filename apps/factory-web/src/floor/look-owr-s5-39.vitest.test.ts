@@ -181,8 +181,9 @@ describe('step 5 — Report an incident\'s arrows point the reading way (S5-9 (3
 describe('step 6 — the worker notice screen in Urdu (S5-8): floor.notice.*', () => {
   const keys = Object.keys(CATALOGUE.en.floor ?? {}).filter((key) => key.startsWith('notice.'))
 
-  it('the 25 English keys, each with an Urdu draft: not empty, Urdu letters, the same {placeholders}', () => {
-    expect(keys).toHaveLength(25)
+  // 24: "This is the first page." is gone, because the first page has no button back any more.
+  it('the 24 English keys, each with an Urdu draft: not empty, Urdu letters, the same {placeholders}', () => {
+    expect(keys).toHaveLength(24)
     for (const key of keys) {
       const ur = URDU.floor?.[key]
       expect(ur, key).toBeTruthy()

@@ -9,7 +9,7 @@ import type { TransportBy } from '@nexus/factory-domain/shipping/shipments'
 import { command, type CommandCaller, type CommandTx } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { assertMay, officeContextOf } from '../access'
-import { draftLabelsDue } from '../cartons/store'
+import { movedLabelsDue, sameKept } from '../mark-values/store'
 import type { SettingsView } from './contract'
 
 /**
@@ -176,8 +176,8 @@ export async function saveSettings(caller: CommandCaller, siteId: string, body: 
         if (count !== 1) throw new ConflictError('The shipping settings of this site were just saved by someone else; reload them and save again.')
       }
       const after = (await readSettings(tools.tx, site.id))!
-      // The box label says the sender: one printed in a DRAFT is due again (box labels, 2026-12-22).
-      if (JSON.stringify(before?.senderAddress) !== JSON.stringify(after.senderAddress)) await draftLabelsDue(tools.tx, { drafts: { siteId: site.id } })
+      // The box label may say the sender: those printed of boxes that are still here are due again (box labels, 2026-12-22).
+      if (!sameKept(before?.senderAddress, after.senderAddress)) await movedLabelsDue(tools.tx, { siteId: site.id }, 'SENDER')
       const strip = (settings: SettingsView | null) => {
         if (!settings) return null
         const { version: _version, updatedAt: _updatedAt, ...rest } = settings

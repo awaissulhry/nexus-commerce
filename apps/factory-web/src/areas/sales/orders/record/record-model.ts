@@ -377,6 +377,8 @@ export interface OrderRecordModel {
   lineCost?: (line: Order['lines'][number]) => ReactNode
   /** B-W2b-368 (XF1:02): "Waits for the factory review" (./review-banner), drawn by the container; absent: nothing to say. */
   reviewBanner?: ReactNode
+  /** The labels its released garments still need (record-panels/labels-owed): nothing to say draws nothing; absent: a design case. */
+  labelsOwed?: ReactNode
   /** B-TH-256: what points at the order (./links) — its complaints and returns, planning's open re-promises, the gates' refusals; absent: not read. */
   links?: LinksModel | null
   /** owr-s2-7 step 1: "Deliver directly to …" — the brand's delivery name + address on this order (S3's copy); null or absent: no row. */

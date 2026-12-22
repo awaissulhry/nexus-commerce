@@ -626,13 +626,18 @@ p.fw-sh-hint[role='status'] {
     display: inline;
   }
 
-  .fw-sh-pack-sheet {
+  /* A new sheet only before something: after the last page nothing follows, so no empty sheet does. */
+  .fw-sh-pack-sheet:not(:last-child) {
     break-after: page;
   }
 
   .fw-sh-pack-page {
     max-width: 100%;
     border: 0;
+  }
+
+  .fw-sh-pack-page:not(:last-child),
+  .fw-sh-pack-document:not(:last-child) {
     break-after: page;
   }
 }

@@ -333,6 +333,7 @@
         "WorkerNoticeAck": "Prese visione dell'informativa lavoratori",
         "StaffNoticeAck": "Prese visione dell'informativa personale",
         "Message": "Messaggi scritti dalla persona",
+        "ChatWait": "Loro messaggi della chat non partiti",
         "InboundEmail": "Mail ricevute dalla persona",
         "EmailOutbound": "Mail inviate alla persona",
         "AuditLog": "Storico della sua scheda",

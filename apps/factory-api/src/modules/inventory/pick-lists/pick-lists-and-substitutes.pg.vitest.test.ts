@@ -326,8 +326,12 @@ describe('use a substitute (MES-139; PK1:01)', () => {
   })
 
   it('issues an approved substitute with its own move; the tablet queues one and a second is refused in words', async () => {
+    // The warehouse's phone: an approved substitute that nobody brought is a thing to give; once it is given it is one less.
+    const thingsOnPhone = async () => ((await ok('tablet', 'GET', '/inventory/warehouse-phone')).give.rows as Json[]).find((row) => row.workOrderId === W.wo1)!.things as number
+    const before = await thingsOnPhone()
     const issued = await ok('boss', 'POST', `/inventory/substitutions/${protectorSub.id}/issue`, { version: (await ok('picker', 'GET', `/inventory/substitutions/${protectorSub.id}`)).substitution.version }, 201)
     expect(issued).toMatchObject({ issued: '4.0000', substitution: { status: 'ISSUED' }, line: { toIssue: '0.0000' } })
+    expect(await thingsOnPhone()).toBe(before - 1)
     const moves = await admin<Json>(`SELECT reason::text, "itemId", "lotId", "workOrderId", "baseQuantity"::text AS q FROM "StockMove" WHERE id = ANY($1::uuid[])`, [issued.moveIds])
     expect(moves).toEqual([{ reason: 'ISSUE', itemId: I.protectorAlt, lotId: L.altProtector, workOrderId: W.wo1, q: '4.0000' }])
     const walk = await ok('picker', 'GET', `/inventory/pick-lists/work-orders/${W.wo1}`)

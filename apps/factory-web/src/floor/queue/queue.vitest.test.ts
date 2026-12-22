@@ -278,6 +278,22 @@ describe('the queue at run time', () => {
     expect(queue.getSnapshot().items.find((entry) => entry.clientEventId === two.clientEventId)!.state).toBe('discarded')
   })
 
+  it('takes out what never left the device; not what a send named, also when no answer came', async () => {
+    const { queue, calls } = queueWith((call) => (call.path === '/floor/sync' && call.method === 'POST' ? new ApiError('unavailable', 0, 'unavailable', 'No answer.') : mine))
+    await queue.start()
+    queue.setContext({ deviceId: DEVICE, workerId: ADA, numberKinds: [] })
+    queue.setOnline(false)
+    const never = await queue.enqueue('production.scan.report', { code: 'BN-7K-000123-M', good: 1 })
+    const tried = await queue.enqueue('production.scan.report', { code: 'BN-7K-000124-P', good: 1 })
+    expect(await queue.takeOut(never.clientEventId)).toBe(true)
+    expect(queue.getSnapshot().items.map((entry) => entry.clientEventId)).toEqual([tried.clientEventId])
+    queue.setOnline(true)
+    await queue.sync()
+    expect(JSON.stringify(calls)).not.toContain(never.clientEventId)
+    expect(await queue.takeOut(tried.clientEventId)).toBe(false)
+    expect(queue.getSnapshot().items).toHaveLength(1)
+  })
+
   it('a session that ended stops the send (signed out), the actions stay', async () => {
     const { queue } = queueWith((call) => (call.path === '/floor/sync' && call.method === 'POST' ? new ApiError('signed_out', 401, 'unauthenticated', 'Sign in first.') : mine))
     await queue.start()

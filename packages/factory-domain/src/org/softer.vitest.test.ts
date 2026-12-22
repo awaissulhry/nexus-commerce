@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { MESSAGE_TEMPLATES } from '../notifications/rules'
 import { RULE_IDS } from './rules'
-import { softerRules, WATCHED_RULES } from './softer'
+import { NEWS_OF_A_PART, ruleOfNews, softerRules, WATCHED_RULES } from './softer'
 
 const change = (recordType: string, before: unknown, after: unknown, group: unknown = null) => softerRules({ recordType, before, after }, group)
 
@@ -10,6 +10,10 @@ describe('a rule of law, of safety or of money gets softer', () => {
     for (const rule of WATCHED_RULES) {
       expect(RULE_IDS).toContain(rule.id)
       expect(MESSAGE_TEMPLATES, rule.id).toHaveProperty([`notifications.rules.softer.${rule.id}`])
+    }
+    for (const [news, rule] of Object.entries(NEWS_OF_A_PART)) {
+      expect(RULE_IDS).toContain(rule)
+      expect(MESSAGE_TEMPLATES, news).toHaveProperty([`notifications.rules.softer.${news}`])
     }
   })
 
@@ -40,6 +44,47 @@ describe('a rule of law, of safety or of money gets softer', () => {
     // The selling rules of a company hold whole: an empty deposit there is no deposit.
     expect(change('SalesSettings', null, { discountLimitPct: '20', defaultDepositPct: null }, { discountLimitPct: 20, defaultDepositPct: 30 })).toEqual(['quoteDeposit'])
     expect(change('SalesSettings', null, { discountLimitPct: '20', defaultDepositPct: '30' }, { discountLimitPct: 20, defaultDepositPct: 30 })).toEqual([])
+  })
+
+  it('a return’s fee stands in the history by another name, and an empty one follows the group’s', () => {
+    const group = { returnRestockingFeePct: 20 }
+    expect(change('SalesSettings', { restockingFeePct: '20' }, { restockingFeePct: '5' })).toEqual(['returnFee'])
+    expect(change('SalesSettings', { restockingFeePct: null }, { restockingFeePct: '5' }, group)).toEqual(['returnFee'])
+    expect(change('SalesSettings', { restockingFeePct: '10' }, { restockingFeePct: null }, group)).toEqual([])
+    expect(change('SalesSettings', { restockingFeePct: '10' }, { restockingFeePct: null })).toEqual(['returnFee'])
+  })
+
+  it('the lowest margin of ONE role: lower than it was, or a first one under the company’s', () => {
+    const floors = (value: unknown) => ({ marginFloorByRole: { $money: 'margin', value } })
+    const now = { marginFloorPct: 20 }
+    const softer = (before: unknown, after: unknown, group: unknown = null) => softerRules({ recordType: 'SalesSettings', before: floors(before), after: floors(after) }, group, now)
+    expect(softer({ sales: '20' }, { sales: '0' })).toEqual(['quoteMarginRole'])
+    expect(softer(null, { sales: '10' })).toEqual(['quoteMarginRole'])
+    expect(softer(null, { sales: '30' })).toEqual([])
+    expect(softer({ sales: '10' }, { sales: '15' })).toEqual([])
+    // A company without floors of its own holds its roles to the group's.
+    expect(softer(null, { sales: '10' }, { marginFloorByRole: { sales: '10' } })).toEqual([])
+    expect(softer({ sales: '10' }, null, { marginFloorByRole: { sales: '5' } })).toEqual(['quoteMarginRole'])
+    expect(ruleOfNews('quoteMarginRole')).toBe('quoteMargin')
+  })
+
+  it('a second person less often: a customer off the list, a case that no longer asks; what the card itself found softer counts', () => {
+    const list = (before: string[], after: string[], group: unknown = null) => change('QualitySettings', { releaseFourEyes: null, secondPersonPartyIds: before }, { releaseFourEyes: null, secondPersonPartyIds: after }, group)
+    expect(list(['a', 'b'], ['a'])).toEqual(['whoReleases'])
+    expect(list(['a'], ['a', 'b'])).toEqual([])
+    expect(list(['a'], [], { secondPersonPartyIds: ['a'] })).toEqual([])
+    const duties = (loosened: string[]) => change('QualitySettings', { releaseFourEyes: null, fourEyesConditions: [], secondPersonPartyIds: ['a'], placerMayRelease: null }, { releaseFourEyes: null, fourEyesConditions: [], secondPersonPartyIds: [], placerMayRelease: null, loosened })
+    expect(duties(['OVERRIDE_ALONE'])).toEqual(['whoReleases'])
+    expect(duties(['PLACER_RELEASES', 'RELEASE_ALONE'])).toEqual(['whoReleases', 'whoLetsGo'])
+    // The customers are not asked at all: taking one off changes nothing.
+    expect(duties([])).toEqual([])
+  })
+
+  it('one more role sees the figures of one person', () => {
+    const roles = (before: string[], after: string[]) => change('PeopleSettings', { minimumGroupSize: 5, figureRoleKeys: before }, { minimumGroupSize: 5, figureRoleKeys: after })
+    expect(roles(['owner'], ['owner', 'planner'])).toEqual(['figureRoles'])
+    expect(roles(['owner', 'planner'], ['owner'])).toEqual([])
+    expect(ruleOfNews('figureRoles')).toBe('smallestGroup')
   })
 
   it('another card of the same row says nothing of it', () => {

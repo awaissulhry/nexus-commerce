@@ -5,7 +5,7 @@ import { filterTerm } from '../../views/filters/term' // N33
 import { WORK_ORDER_KINDS, WORK_ORDER_STATUSES } from '../../production/work-orders/machine'
 import { SALES_ORDER_STATUSES } from '../../sales/orders/orders'
 import { COSTING_METHODS } from '../ledger/entries'
-import { WATERFALL_REASONS } from './rules'
+import { BOOKED_PARTS, WATERFALL_REASONS } from './rules'
 // B-W2b-416: the floor an order is held to and its flag (the margin grain).
 import { floorView } from '../profitability/contracts'
 import { ORDER_COST_LINE_KINDS } from './hand-lines' // B-OM-021
@@ -227,6 +227,8 @@ export const orderMarginView = orderMarginRowView.extend({
       actualCost: money.cost(z.number().int()),
       method: z.enum(COSTING_METHODS),
       provisional: z.boolean(),
+      /** It is finished, and these parts were planned but nothing is booked on them: so its cost is not known. */
+      notBooked: z.array(z.enum(BOOKED_PARTS)),
     }),
   ),
   words: z.string(),

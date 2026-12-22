@@ -1,8 +1,14 @@
+import type { FastifyRequest } from 'fastify'
 import { idempotencyKeyFrom } from '../../../core/command'
 import { defineRoutes } from '../../../core/manifest'
-import { labelsViewContract, printLabelsContract, reprintCellContract, reprintSerialContract, scanContract, voidSerialContract, workOrderSerialsContract } from './contract'
+import { serverClock } from '../../../core/time'
+import { requireFloorStepUp } from '../../../platform/auth/floor/step-up'
+import { requireStepUp } from '../../../platform/auth/office/account'
+import { officeAuthOf } from '../../../platform/auth/sessions/office-auth'
+import { elsewhereContract, elsewhereUndoContract, labelsOwedContract, labelsViewContract, printLabelsContract, printOwedContract, reprintCellContract, reprintSerialContract, scanContract, voidSerialContract, workOrderSerialsContract } from './contract'
 import { printLabels, reprintCellLabels, reprintSerial, voidSerial } from './labels'
 import { manifest } from './manifest'
+import { printOwed, readLabelsOwed, sayElsewhere, takeBackElsewhere } from './owed'
 import { labelsOfWorkOrder, scanForLabels, workOrderSerials } from './views'
 
 /**
@@ -13,6 +19,17 @@ import { labelsOfWorkOrder, scanForLabels, workOrderSerials } from './views'
  * (./labels.ts); a repeated Idempotency-Key answers 200 from its receipt and queues the same jobs.
  */
 export default defineRoutes('production.serials', manifest, async (app) => {
+  // A release's own signature: the PIN on the floor, the app's code in the office.
+  const sign = (request: FastifyRequest) => () => (request.factoryContext?.audience === 'floor' ? requireFloorStepUp(officeAuthOf(app), request) : requireStepUp(officeAuthOf(app), request))
+
+  app.get('/production/serials/owed', { schema: labelsOwedContract }, async (request) => readLabelsOwed(request, request.query, serverClock.now()))
+
+  app.post('/production/serials/owed/print', { schema: printOwedContract }, async (request) => printOwed(request, request.body, idempotencyKeyFrom(request)))
+
+  app.post('/production/serials/owed/elsewhere', { schema: elsewhereContract }, async (request, reply) => reply.code(201).send(await sayElsewhere(request, request.body, { sign: sign(request), idempotencyKey: idempotencyKeyFrom(request) })))
+
+  app.post('/production/serials/owed/elsewhere/:noteId/undo', { schema: elsewhereUndoContract }, async (request) => takeBackElsewhere(request, request.params.noteId, idempotencyKeyFrom(request)))
+
   app.get('/production/serials/work-orders/:workOrderId', { schema: labelsViewContract }, async (request) => labelsOfWorkOrder(request, request.params.workOrderId, request.query))
 
   app.get('/production/serials/scan', { schema: scanContract }, async (request) => scanForLabels(request, request.query.code))

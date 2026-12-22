@@ -75,11 +75,15 @@
     "asked": "L’ufficio legge la tua richiesta.",
     "design": "{customer} deve approvare la grafica.",
     "stopped_one": "{count} contatto fermato.",
-    "stopped_other": "{count} contatti fermati."
+    "stopped_other": "{count} contatti fermati.",
+    "putAway": "Messa via."
   },
   "cards": {
     "label": "Cosa aspetta tra il designer e il cliente",
-    "words": "Le parole per il cliente"
+    "words": "Le parole per il cliente",
+    "more_one": "+ {count} altra",
+    "more_other": "+ {count} altre",
+    "less": "Mostrane una"
   },
   "card": {
     "CHANGE": "{customer} chiede di cambiare la grafica",
@@ -99,7 +103,8 @@
     "ask": "Chiedi di scrivere",
     "takeBack": "Riprendilo",
     "passTo": "Passa a {name}",
-    "undoShown": "Riprendi"
+    "undoShown": "Riprendi",
+    "putAway": "Metti via"
   },
   "held": {
     "busy": "Un momento…",

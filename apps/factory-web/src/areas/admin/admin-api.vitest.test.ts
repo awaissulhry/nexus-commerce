@@ -109,7 +109,7 @@ describe('people, roles and the floor (platform/auth)', () => {
 
   it('a badge and a PIN reset answer their secret once; a repeat answers null', async () => {
     const { api, calls } = mockApi([
-      { status: 200, body: { badge: { id: 'b1', hint: '4821', issuedAt: '2026-10-29T09:00:00.000Z' }, code: 'DEMOCODE', printed: 'DEMO-CODE' } },
+      { status: 200, body: { badge: { id: 'b1', hint: '4821', issuedAt: '2026-10-29T09:00:00.000Z' }, code: 'DEMOCODE', printed: 'DEMO-CODE', signs: false, pin: null } },
       { status: 200, body: { pin: null, pinMustChange: true } },
     ])
     expect((await issueBadge(api, WORKERS[0]!.id, 'k-badge')).code).toBe('DEMOCODE')

@@ -250,7 +250,7 @@ async function collect(db: Reader, pack: Pack, file: FileRow) {
     addSection('Final inspections and releases', 'inspections.json', 'TechnicalFile', file.id, paper.inspections)
   }
   if (include.has('LABELS')) {
-    const prints = orderIds.length ? await db.garmentLabelPrint.findMany({ where: { workOrderId: { in: orderIds } }, select: { workOrderId: true, quantity: true } }) : []
+    const prints = orderIds.length ? await db.garmentLabelPrint.findMany({ where: { workOrderId: { in: orderIds }, kind: { in: ['PRINT', 'REPRINT'] } }, select: { workOrderId: true, quantity: true } }) : []
     const templates = new Map((await db.labelTemplate.findMany({ where: { id: { in: orders.map((order) => order.labelTemplateId).filter((value): value is string => value !== null) } }, select: { id: true, code: true, revision: true } })).map((row) => [row.id, `${row.code} r${row.revision}`]))
     paper.labels = orders.map((order) => {
       const own = prints.filter((row) => row.workOrderId === order.id)

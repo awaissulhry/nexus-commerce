@@ -19,3 +19,282 @@
 .fw-desk-code {
   font-family: var(--nds-font-mono);
 }
+
+/* ── the day on one page: the work on the left, what waits on the right; one column in a narrow room ── */
+.fw-desk {
+  container: fw-desk / inline-size;
+}
+.fw-desk-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--nds-space-16);
+  align-items: start;
+}
+@container fw-desk (min-width: 60rem) {
+  .fw-desk-cols {
+    grid-template-columns: minmax(0, 13fr) minmax(20rem, 7fr);
+  }
+}
+.fw-desk-jobs,
+.fw-desk-side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-16);
+  min-width: 0;
+  scroll-margin-top: var(--nds-space-24);
+}
+.fw-desk-none,
+.fw-desk-work {
+  min-width: 0;
+  padding: var(--nds-space-16) var(--nds-space-18);
+  border: 1px solid var(--nds-border-subtle);
+  border-radius: var(--nds-radius-xl);
+  background: var(--nds-surface);
+  box-shadow: var(--nds-shadow-card);
+}
+
+/* ── one job ── */
+.fw-desk-work {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-12);
+}
+.fw-desk-work-h {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--nds-space-12);
+}
+.fw-desk-pic {
+  flex: none;
+  inline-size: 4rem;
+}
+.fw-desk-pic.is-small {
+  inline-size: 2.625rem;
+}
+.fw-desk-big {
+  display: block;
+  inline-size: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: var(--nds-radius-lg);
+  background: none;
+  cursor: zoom-in;
+}
+.fw-desk-big:focus-visible,
+.fw-desk-file:focus-visible,
+.fw-desk-pick:focus-visible {
+  outline: 2px solid var(--nds-focus-ring);
+  outline-offset: 2px;
+}
+.fw-desk-work-t {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+.fw-desk-work-t h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8);
+  margin: 0;
+  font-size: var(--nds-font-size-md);
+  overflow-wrap: anywhere;
+}
+.fw-desk-work-t h3 a,
+.fw-desk-line-w a {
+  color: inherit;
+  font-weight: var(--nds-font-weight-semibold);
+  text-decoration: none;
+}
+.fw-desk-work-t h3 a:hover,
+.fw-desk-line-w a:hover {
+  text-decoration: underline;
+}
+.fw-desk-work-t p,
+.fw-desk-nofiles {
+  margin: var(--nds-space-2) 0 0;
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+}
+.fw-desk-told {
+  margin: 0;
+  padding: var(--nds-space-10) var(--nds-space-12);
+  border-radius: var(--nds-radius-lg);
+  background: var(--nds-surface-sunken);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.fw-desk-hands {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--nds-space-12);
+}
+@container fw-desk (min-width: 44rem) {
+  .fw-desk-hands {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+.fw-desk-files {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  align-items: center;
+  gap: var(--nds-space-8);
+  min-width: 0;
+}
+.fw-desk-file {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-8);
+  max-inline-size: 100%;
+  min-block-size: 2.5rem;
+  padding: var(--nds-space-4) var(--nds-space-10);
+  border: 1px solid var(--nds-border-subtle);
+  border-radius: var(--nds-radius-lg);
+  background: var(--nds-surface);
+  color: var(--nds-text);
+  font: inherit;
+  font-size: var(--nds-font-size-sm);
+  text-align: start;
+  cursor: pointer;
+}
+.fw-desk-file:hover {
+  background: var(--nds-surface-hover);
+}
+.fw-desk-file svg {
+  flex: none;
+  color: var(--nds-text-2);
+}
+.fw-desk-file > span,
+.fw-desk-drop-w,
+.fw-desk-line-w {
+  display: grid;
+  min-width: 0;
+}
+.fw-desk-file b,
+.fw-desk-drop-w b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fw-desk-file span span,
+.fw-desk-drop-w span,
+.fw-desk-line-w > span {
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+}
+
+/* where the design is dropped: dashed while it is empty, whole once a design stands in it */
+.fw-desk-drop {
+  display: flex;
+  align-items: center;
+  align-self: start;
+  gap: var(--nds-space-12);
+  min-width: 0;
+  min-block-size: 4.5rem;
+  border: 2px dashed var(--nds-border-strong);
+  border-radius: var(--nds-radius-xl);
+  background: var(--nds-surface-sunken);
+}
+.fw-desk-drop[data-over],
+.fw-desk-drop[data-full] {
+  border-color: var(--nds-primary);
+  background: var(--nds-primary-soft);
+}
+.fw-desk-drop[data-full] {
+  padding: var(--nds-space-8) var(--nds-space-12);
+  border-style: solid;
+}
+.fw-desk-drop[data-full] .fw-desk-drop-w {
+  flex: 1 1 auto;
+}
+.fw-desk-pick {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  align-self: stretch;
+  gap: var(--nds-space-12);
+  min-width: 0;
+  padding: var(--nds-space-12) var(--nds-space-16);
+  border: 0;
+  border-radius: inherit;
+  background: none;
+  color: var(--nds-text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.fw-desk-pick .fw-desk-drop-w b,
+.fw-desk-pick .fw-desk-drop-w span {
+  white-space: normal;
+}
+.fw-desk-look {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  inline-size: 3.25rem;
+  block-size: 3.25rem;
+  overflow: hidden;
+  border-radius: var(--nds-radius-lg);
+  background: var(--nds-surface);
+}
+.fw-desk-look img {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: contain;
+}
+.fw-desk-problem {
+  margin: 0;
+  color: var(--nds-danger-text);
+}
+.fw-desk-send {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: flex-end;
+  gap: var(--nds-space-12);
+}
+.fw-desk-send > :first-child:not(:last-child) {
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+
+/* ── the right column: one line each ── */
+.fw-desk-lines {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.fw-desk-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8) var(--nds-space-12);
+  min-width: 0;
+  padding-block: var(--nds-space-10);
+}
+.fw-desk-line + .fw-desk-line {
+  border-block-start: 1px solid var(--nds-border-subtle);
+}
+.fw-desk-line-w {
+  flex: 1 1 9rem;
+  overflow-wrap: anywhere;
+}
+.fw-desk-line-end {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8);
+}
+.fw-desk-more {
+  margin: var(--nds-space-12) 0 0;
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+}
+@media (pointer: coarse) {
+  .fw-desk-file {
+    min-block-size: 2.75rem;
+  }
+}

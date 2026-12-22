@@ -18,7 +18,7 @@ import { I18nProvider, useT } from '../lib/i18n/provider'
 import { endCrew, fetchFloorState, leaveCrew, pingSession, setStaySignedIn, signIn, signOut as apiSignOut, type CrewView, type DeviceInfo, type FloorMe, type FloorProblem } from './api'
 import { FloorFrameView, type FrameAction, type FrameModel } from './frame/view/FloorFrameView'
 import { FloorState } from './frame/view/FloorState'
-import { floorLocale, floorLocalesOf, IDLE_WARN_MS, idleWarnAfterMs, modeOf, ownPersonOf, signedOutLocale } from './model'
+import { floorLocale, floorLocalesOf, IDLE_WARN_MS, idleWarnAfterMs, mayBeAtWarehouse, modeOf, ownPersonOf, signedOutLocale } from './model'
 import { forgetSessionLocales, keepSessionLocale, readSessionLocale, sessionKeyOf, sessionLocaleMemory } from './session-locale'
 import { FLOOR_PAGES, FloorMoves, PREFETCH_EVERY_MS, serverAnswers } from './moves'
 import { numberKindsOf } from './queue/actions'
@@ -882,7 +882,7 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
       <FloorWordsProvider locale={spoken}>
         <FloorContext.Provider value={store}>
           {load.status === 'ready' ? children : <Starting status={load.status} onRetry={() => void reload()} frame={frame('start.title')} />}
-          <PhoneHeadHost api={api} person={workingPersonOf(me)} on={phoneOn} online={online} locale={spoken} sessionEnded={sessionEnded} leader={Boolean(me?.permissions.includes('floor.lead'))} sessionKey={sessionKey} />
+          <PhoneHeadHost api={api} person={workingPersonOf(me)} on={phoneOn} online={online} locale={spoken} sessionEnded={sessionEnded} warehouse={mayBeAtWarehouse(me)} leader={Boolean(me?.permissions.includes('floor.lead'))} sessionKey={sessionKey} />
           <PinAskHost gate={pinGate} api={api} sessionEnded={sessionEnded} />
           {me?.permissions.includes('production.scan') ? <CorrectHost /> : null}
           <FloorChatHost api={api} person={me?.worker.id ?? null} on={Boolean(me?.permissions.includes('floor.work'))} online={online} navigate={router.push} sessionEnded={sessionEnded} />

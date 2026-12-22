@@ -151,6 +151,20 @@ describe('B-TH-027 each person’s own read mark (office)', () => {
     expect(await admin('SELECT "userId" FROM "ThreadRead" WHERE "tenantId" = $1', [T])).toEqual([])
   })
 
+  it('two pages of one person say "read" in the same moment: both are answered, the mark stands once', async () => {
+    await ok('bruno', 'POST', `/threads/Inquiry/${inquiry}/read`, { messageId: M.question })
+    for (const messageId of [M.answer, M.brunoNote]) {
+      const said = await Promise.all(Array.from({ length: 5 }, () => ok('bruno', 'POST', `/threads/Inquiry/${inquiry}/read`, { messageId })))
+      expect(said.map((one) => one.reading.lastReadMessageId)).toEqual(Array(5).fill(messageId))
+    }
+    expect(await admin('SELECT count(*)::int AS n FROM "ThreadRead" WHERE "tenantId" = $1', [T])).toEqual([{ n: 1 }])
+    // A first mark of all, said five times at once.
+    await ok('bruno', 'POST', `/threads/Inquiry/${inquiry}/unread`, { messageId: M.adaNote })
+    const first = await Promise.all(Array.from({ length: 5 }, () => ok('bruno', 'POST', `/threads/Inquiry/${inquiry}/read`, { messageId: M.answer })))
+    expect(first.map((one) => one.reading.lastReadMessageId)).toEqual(Array(5).fill(M.answer))
+    await ok('bruno', 'POST', `/threads/Inquiry/${inquiry}/unread`, { messageId: M.adaNote })
+  })
+
   it('no route takes a person: a body naming one is refused; a page holds at most 200 records; another record counts 0', async () => {
     expect((await call('ada', 'POST', `/threads/Inquiry/${inquiry}/read`, { userId: PEOPLE.bruno })).statusCode).toBe(400)
     expect((await call('ada', 'POST', '/threads/unread', { records: [{ recordType: 'Inquiry', recordId: inquiry }], userId: PEOPLE.bruno })).statusCode).toBe(400)

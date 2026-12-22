@@ -48,8 +48,8 @@
   "scan": {
     "loading": "Cerco il reso…",
     "label": "Scansiona il reso",
-    "hint": "Il foglio RMA nella scatola, o l'etichetta della scatola.",
-    "where": "Apri il collo alla banchina: il suo numero RMA apre il reso giusto."
+    "hint": "Il foglio nella scatola, o la sua etichetta.",
+    "where": "È tornata una scatola? Aprila. Il suo foglio dice di quale ordine è."
   },
   "condition": {
     "INTACT": "Scatola integra",
@@ -185,7 +185,7 @@
     "scanHint": "L'etichetta di {code}.",
     "noPlaceBody": "Questo stabilimento non ha un posto di ispezione: chiedi al responsabile del magazzino dove attendono i resi.",
     "placed": "La merce è in {code}.",
-    "noLabel": "Dal tablet non si stampa ancora un'etichetta: tieni il foglio RMA con la merce."
+    "noLabel": "Da qui non si stampa ancora un'etichetta: tieni il foglio con la merce."
   },
   "done": {
     "title": "Reso {number} ricevuto",

@@ -35,6 +35,6 @@ describe('gh-b-12 (B34) — the floor reads the departments only once someone is
 
   it('the host stands on every floor page, sign-in and enrol too, with the working person', () => {
     expect(src('./FloorApp.tsx')).toContain('<PhoneHeadHost api={api} person={workingPersonOf(me)} on={phoneOn}')
-    expect(src('./frame/PhoneHeadHost.tsx')).toContain('useDepartmentPickWith({ api, online, sessionEnded, locale, person, leader }')
+    expect(src('./frame/PhoneHeadHost.tsx')).toContain('useDepartmentPickWith({ api, online, sessionEnded, locale, person, leader, warehouse }')
   })
 })

@@ -28,6 +28,8 @@ import { sdiPollCron, sdiPollHandler } from './modules/invoicing/sdi/poll'
 import { shipDocumentsHandler } from './modules/shipping/documents/handler'
 import { trackingPollCron, trackingPollHandler } from './modules/shipping/labels/poll'
 import { emailInHandlers } from './platform/email-in/handlers'
+import { chatWaitHandler } from './platform/threads/chat/waiting'
+import { chatWaitSweepCron } from './platform/threads/chat/waiting-sweep'
 import { emailSendHandler } from './platform/email-out/outbound'
 import { digestCron } from './platform/email-out/digest/digest'
 import { instantMailHandler, notificationsHandler } from './platform/notifications/fan-out'
@@ -133,6 +135,7 @@ import { linkDraftPurgeCron } from './platform/links/drafts'
 // B-W2b-160: a picture's stripped copy after its scan (file.available); uploads in parts given up after seven days.
 import { stripPicturesHandler } from './platform/files/thumbs/handler'
 import { largeUploadExpiryCron } from './platform/files/multipart/expiry'
+import { sweepDeletedCron } from './platform/files/gone'
 // B-W2b-162: partner people whose access ends within 7 days are told once (PLT-022).
 import { accessEndingCron } from './platform/auth/partners/access-ending'
 // B-W2b-167: partner notifications (fan-out + instant mails), the partner summaries, the partner task reminders.
@@ -270,7 +273,7 @@ const MODES = ['worker', 'scheduler'] as const
 type Mode = (typeof MODES)[number]
 
 /** The handlers of published events, one list for the worker. Modules add theirs here (dispatch.ts defineHandler). */
-const HANDLERS: readonly EventHandler[] = [inboundHandler(), ...importHandlers(), printDispatchHandler(), emailSendHandler(), ...emailInHandlers(), floorMoveValuationHandler(), startOnIssueHandler(), invoiceFilesHandler(), sdiPollHandler(), sdiArchiveHandler(), sdiCourtesyCopyHandler(), trackingPollHandler(), afterAcceptanceHandler(), shipDocumentsHandler(), ...orderHandlers(), ...structureHandlers(), tellBuyerHandler(), ...costingHandlers(), ...exportHandlers()]
+const HANDLERS: readonly EventHandler[] = [inboundHandler(), ...importHandlers(), printDispatchHandler(), emailSendHandler(), ...emailInHandlers(), floorMoveValuationHandler(), startOnIssueHandler(), chatWaitHandler(), invoiceFilesHandler(), sdiPollHandler(), sdiArchiveHandler(), sdiCourtesyCopyHandler(), trackingPollHandler(), afterAcceptanceHandler(), shipDocumentsHandler(), ...orderHandlers(), ...structureHandlers(), tellBuyerHandler(), ...costingHandlers(), ...exportHandlers()]
 // B-W2a-20: the notification centre's fan-out (mentions, followed records, assignments, approvals).
 const W2A_20_HANDLERS: readonly EventHandler[] = [notificationsHandler()]
 // B-W2a-32: the search index follows the record events its indexers name (platform/search/indexing.ts).
@@ -515,7 +518,8 @@ if (mode === 'worker') {
   crons.push(portalCodePurgeCron({ database, log }))
   // B-W2b-163: hourly, the drafts of link forms (measurements, claims, questionnaires) 7 days after their link expired.
   crons.push(linkDraftPurgeCron({ database, log }))
-  crons.push(largeUploadExpiryCron({ database, log }))
+  // Every night at 03:35: what deleted files left in the store (the file, its stripped copy, its small preview).
+  crons.push(largeUploadExpiryCron({ database, log }), sweepDeletedCron({ database, log }))
   // B-W2b-162: daily, the partner people whose end of access is within 7 days are told once per end (PLT-022).
   crons.push(accessEndingCron({ database, log }))
   // B-W2b-167: the partner summaries (every 15 minutes, from 08:00 on working days) and the reminders of partner requests (hourly).
@@ -523,6 +527,8 @@ if (mode === 'worker') {
   // B-W2b-177: document expiry reminders (daily 06:40 Europe/Rome).
   crons.push(expiryRemindersCron({ database, log }))
   // B-W2b-184: approval requests (expiry and settle catch-up, every 10 minutes); Home › Approvals by e-mail (every 5 minutes).
+  // Every minute: a chat message whose time is over and that no job is left for goes now.
+  crons.push(chatWaitSweepCron({ database, log }))
   crons.push(approvalsSweepCron({ database, log }), officeApprovalsMailCron({ database, log, cookieSecret: env.FACTORY_COOKIE_SECRET }))
   // B-W2b-171: hourly, the body photos' deletion day (90 days after the garment ships) and their deletion when it passes.
   crons.push(measurementPhotosCron({ database, log }))

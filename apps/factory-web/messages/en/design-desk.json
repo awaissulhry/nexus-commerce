@@ -6,70 +6,25 @@
     "production": "The owner lets you see and manage production."
   },
   "tile": {
-    "floor": "The floor asks you",
-    "asked": "Asked for graphics help",
-    "change": "A change is asked",
-    "approvals": "Waits for approval",
-    "codes": "Place the scan code",
-    "print": "Ready for the print"
+    "draw": "To draw",
+    "office": "The office looks",
+    "customer": "The customer looks",
+    "floor": "The floor asks"
   },
   "retry": "Try again",
   "failed": "The design desk could not be read. Try again.",
   "busy": "Working on it…",
-  "open": "Open ›",
   "pieces_one": "{count} piece",
   "pieces_other": "{count} pieces",
-  "since": "since {date}",
-  "sent": "sent {date}",
   "asked": {
-    "title": "Asked for graphics help",
-    "count_one": "{count} order asks for you",
-    "count_other": "{count} orders ask for you",
-    "info": "Orders and sent orders where help with the graphics is asked of you, the graphics were given to you, or you are on them.",
-    "none": "Nobody asks for help now.",
-    "newOrder": "New order",
-    "noSubject": "no subject"
-  },
-  "why": {
-    "HELP_ASKED": "help is asked",
-    "GIVEN": "the graphics were given to you",
-    "ON_IT": "you are on it",
-    "CONFIRMED": "confirmed"
-  },
-  "approvals": {
-    "title": "Waits for approval",
-    "count_one": "{count} design waits for the customer",
-    "count_other": "{count} designs wait for the customer",
-    "info": "The customer is asked to approve the design. The work goes on meanwhile.",
-    "none": "No design waits for approval.",
-    "sub": "The customer is asked to approve the design."
-  },
-  "kind": {
-    "PROOF": "Design proof",
-    "ARTWORK": "Artwork"
-  },
-  "state": {
-    "OPEN": "Waits",
-    "APPROVED": "Approved",
-    "APPROVED_WITH_CHANGES": "Approved with changes",
-    "REFUSED": "A change is asked",
-    "OTHER": "Closed"
+    "newOrder": "New order"
   },
   "codes": {
-    "title": "Place the scan code",
-    "info": "Confirmed orders before the print: where the scan code sits on each design page. A page without a place gets the usual one (top right, 20 mm).",
-    "notYet": "The scan code places come with the print part. Nothing to place here yet.",
-    "none": "No confirmed order waits for the print.",
     "placed": "{placed} of {pages} placed",
-    "place": "Place the scan code…",
-    "sub": "Confirmed orders, before the print.",
     "print": "Print and start the work…"
   },
   "floor": {
     "title": "The floor asks you",
-    "count_one": "{count} ask from the floor",
-    "count_other": "{count} asks from the floor",
-    "info": "A worker asked you with one tap. Take it, do it, tell the worker.",
     "none": "No worker waits for you.",
     "state": {
       "ASKED": "Asked",
@@ -77,12 +32,10 @@
       "WITH_CUSTOMER": "With the customer"
     },
     "take": "I take it",
-    "done": "Done — tell the worker…",
-    "window": "Done — tell the worker",
-    "send": "Done — tell the worker",
+    "window": "Answer the worker",
+    "send": "Send",
     "words": "An answer for the worker",
-    "wordsHint": "One line, if you want. The worker reads it on the basket.",
-    "sub": "A worker asked with one tap. Take it, do it, tell the worker.",
+    "wordsHint": "One line, if you want. The worker reads it on the basket, with the file.",
     "clear": "It is clear now",
     "what": {
       "ASK_LOGO": "Logo missing",
@@ -91,24 +44,81 @@
       "ASK_UNCLEAR": "Design not clear",
       "ASK_OTHER": "Something else (voice)",
       "other": "A question from the floor"
-    }
+    },
+    "answer": "Send the answer…",
+    "drop": "Drop the file for the worker",
+    "dropHint": "PDF, JPG or PNG · or press to pick a file",
+    "fileSent": "Here is the file: {name}"
   },
   "tileTip": "Go to this part of the page",
   "design": {
     "sent": "The customer is asked to approve the design.",
-      "linkOnce": "Asked in the customer’s portal. No e-mail went from here: pass this link on if they do not use the portal.",
-    "help": "The designer helps",
-    "change": "The customer asks a change",
-    "waiting": "Waits for the customer’s approval",
-    "send": "Send the design for approval",
+    "linkOnce": "Asked in the customer’s portal. No e-mail went from here: pass this link on if they do not use the portal.",
     "look": "Look and send…",
-    "sendOffice": "Send the design to the office",
     "withOffice": "The office has the design. It sends it to the customer.",
-    "waitsOffice": "Waits for the office",
     "takeBack": "Take it back",
-    "takenBack": "Taken back. The office does not send it.",
-    "changeWords": "“{words}”"
+    "takenBack": "Taken back. The office does not send it."
   },
   "chat": "Chat",
-  "mockup": "Mockup"
+  "mockup": "Mockup",
+  "when": {
+    "today": "today {time}",
+    "yesterday": "yesterday {time}"
+  },
+  "work": {
+    "title": "To draw",
+    "none": "Nothing to draw now.",
+    "chat": "Chat with the office",
+    "big": "See the picture of {order} big",
+    "passedBy": "{name} passed on:",
+    "passed": "The office passed on:",
+    "customerAsks": "The customer asks:",
+    "back": "back since {when}",
+    "givenBy": "given by {name}, {when}",
+    "since": "since {when}",
+    "changeIt": "Change it",
+    "files": "Files of the order",
+    "lookAt": "Look at {name}",
+    "noFiles": "No file yet. Ask the office in the chat.",
+    "moreFiles_one": "{count} more file",
+    "moreFiles_other": "{count} more files",
+    "downloadAll": "Download all {count}",
+    "downloadFailed": "A file could not be saved. Try again.",
+    "drop": "Drop the design here",
+    "dropHint": "PDF, JPG or PNG · or press to pick a file",
+    "takeOut": "Take the file out",
+    "word": "A word to the office (if you want)",
+    "sendOffice": "Send to the office",
+    "going": "Sending…",
+    "gone": "{name}: sent to the office.",
+    "bad": {
+      "type": "Only a PDF, a JPG or a PNG is a design here.",
+      "big": "This file is too big: 25 MB at most.",
+      "empty": "This file is empty."
+    },
+    "says": "{name} says:",
+    "officeSays": "The office says:",
+    "notSent": "Not sent"
+  },
+  "way": {
+    "title": "On the way to a yes",
+    "none": "No design is on its way.",
+    "since": "since {when}",
+    "OFFICE": "The office looks",
+    "CUSTOMER": "The customer looks"
+  },
+  "yes": {
+    "title": "Yes, this week",
+    "none": "No yes this week.",
+    "on": "Yes {when}",
+    "toPlace": "place the scan code",
+    "placed": "the scan code is placed",
+    "ready": "Ready",
+    "place": "Place it…",
+    "others": "Other orders before the print"
+  },
+  "day": {
+    "today": "today",
+    "yesterday": "yesterday"
+  }
 }

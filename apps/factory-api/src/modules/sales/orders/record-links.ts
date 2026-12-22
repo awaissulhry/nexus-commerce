@@ -189,7 +189,7 @@ async function passedSince(db: Reader, row: { readonly gate: string; readonly su
       return !!workOrder?.releasedAt && workOrder.releasedAt.getTime() >= row.createdAt.getTime()
     }
     case 'LABEL_PRINT':
-      return (await db.garmentLabelPrint.count({ where: { workOrderId: row.subjectId, createdAt: { gte: row.createdAt } } })) > 0
+      return (await db.garmentLabelPrint.count({ where: { workOrderId: row.subjectId, kind: { in: ['PRINT', 'REPRINT'] }, createdAt: { gte: row.createdAt } } })) > 0
     case 'FINAL_RELEASE':
       return (await db.qualityRelease.count({ where: { workOrderId: row.subjectId, releasedAt: { gte: row.createdAt } } })) > 0
     case 'SHIPMENT': {

@@ -9,6 +9,16 @@ import { ORDER_LIFE } from '@nexus/factory-domain/sales/order-life' // owr-s1-f1
  */
 
 const picture = output({ fileId: id(), contentType: z.string(), small: z.boolean() })
+/** This reader's own design that waits for the office's look (null: none does): "Take it back"; since when. */
+const waits = output({ passId: id(), version: z.number().int(), since: instant() }).nullable()
+/** What a card carries to work from: the newest word of the customer the office passed on to this designer, and the files (the first ones; how many in all). */
+const work = {
+  passed: output({ by: z.string().nullable(), at: instant(), words: z.string() }).nullable(),
+  /** Their last design: the office did not send it, and why (null: no design came back). */
+  sentBack: output({ by: z.string().nullable(), at: instant(), words: z.string().nullable() }).nullable(),
+  files: z.array(output({ id: id(), name: z.string(), contentType: z.string(), sizeBytes: z.number().int() })),
+  fileCount: z.number().int(),
+}
 
 export const designDeskContract = defineContract({
   response: {
@@ -17,6 +27,8 @@ export const designDeskContract = defineContract({
         output({
           kind: z.enum(['ORDER', 'REQUEST']),
           id: id(),
+          /** Whose company's: a design dropped on the card is a file of the order, of this company. */
+          companyId: id(),
           number: z.string().nullable(),
           subject: z.string().nullable(),
           party: output({ code: z.string(), name: z.string() }),
@@ -31,12 +43,20 @@ export const designDeskContract = defineContract({
           send: output({ pictureFileId: id(), language: z.enum(['it', 'en']) }).nullable(),
           /** The designer's wall: this reader's design goes to the office, which sends it to the customer (false: it goes to the customer at once). */
           toOffice: z.boolean(),
-          /** This reader's own design waits for the office's look (null: none does): "Take it back". */
-          waits: output({ passId: id(), version: z.number().int() }).nullable(),
+          waits,
+          /** Who gave them the work, by name (null: they are on it by their own choice, or it is not known). */
+          givenBy: z.string().nullable(),
+          /** The customer's language: what it is asked in. */
+          language: z.enum(['it', 'en']),
+          /** When the customer said yes to its newest design (null: not yet). Help asked after it is work again. */
+          approvedAt: instant().nullable(),
+          ...work,
         }),
       ),
       /** owr-s1-r5-3: `record` — ORDER, or REQUEST: a Draft / Sent order's own design request (`orderId` is then the request's id). */
-      approvals: z.array(output({ record: z.enum(['ORDER', 'REQUEST']), approvalId: id(), orderId: id(), number: z.string(), subject: z.string().nullable(), kind: z.enum(['PROOF', 'ARTWORK']), sentAt: instant(), state: z.string(), /* owr-s1-f12a */ party: output({ code: z.string(), name: z.string() }), pieces: z.number().int(), life: z.enum(ORDER_LIFE), /* owr-s1-f12b */ send: output({ pictureFileId: id(), language: z.enum(['it', 'en']) }).nullable(), toOffice: z.boolean(), /** What the customer asks to change, for whoever may read it (a designer: once the office passed it on). */ change: z.string().nullable(), waits: output({ passId: id(), version: z.number().int() }).nullable() })),
+      approvals: z.array(output({ record: z.enum(['ORDER', 'REQUEST']), approvalId: id(), orderId: id(), companyId: id(), language: z.enum(['it', 'en']), /** When the customer asked the change (null: it waits). */ answeredAt: instant().nullable(), number: z.string(), subject: z.string().nullable(), kind: z.enum(['PROOF', 'ARTWORK']), sentAt: instant(), state: z.string(), /* owr-s1-f12a */ party: output({ code: z.string(), name: z.string() }), pieces: z.number().int(), life: z.enum(ORDER_LIFE), /* owr-s1-f12b */ send: output({ pictureFileId: id(), language: z.enum(['it', 'en']) }).nullable(), toOffice: z.boolean(), /** What the customer asks to change, for whoever may read it (a designer: once the office passed it on). */ change: z.string().nullable(), waits, ...work })),
+      /** The designs the customers approved in the last seven days, newest first; `code`: its scan codes (null: none to place, or printed already). */
+      done: z.array(output({ record: z.enum(['ORDER', 'REQUEST']), approvalId: id(), orderId: id(), number: z.string(), subject: z.string().nullable(), party: output({ code: z.string(), name: z.string() }), at: instant(), code: output({ placed: z.number().int(), pages: z.number().int() }).nullable() })),
       /** "n of m placed" per confirmed order — null until S3's placement read is on main (the web says one quiet line). */
       codes: z.array(output({ orderId: id(), number: z.string(), subject: z.string().nullable(), placed: z.number().int(), pages: z.number().int() })).nullable(),
       /**
@@ -50,6 +70,10 @@ export const designDeskContract = defineContract({
         output({
           callId: id(),
           orderId: id().nullable(),
+          companyId: id().nullable(),
+          /** Where a file for the worker goes: the work order, and the basket (null: the ask names none). */
+          workOrderId: id().nullable(),
+          basketId: id().nullable(),
           orderNumber: z.string().nullable(),
           basketCode: z.string().nullable(),
           what: z.string(),

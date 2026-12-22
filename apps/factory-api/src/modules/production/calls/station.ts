@@ -4,7 +4,7 @@ import { can } from '@nexus/factory-domain/core/permissions'
 import { parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
 import { decimalText } from '@nexus/factory-domain/product/units/units'
 import { CLOSED_TOLD_MS } from '@nexus/factory-domain/production/calls/closed'
-import { answersNextPress, isPerPersonCode, placeOfDepartment, placeOfStation, placeText } from '@nexus/factory-domain/production/calls/place'
+import { WAREHOUSE_PLACE, answersNextPress, isPerPersonCode, placeOfDepartment, placeOfStation, placeText } from '@nexus/factory-domain/production/calls/place'
 import { CALL_LIMITS, CALL_REFUSALS, isOpenCall, isPressedNow, otherStationCheck, requestRefusal, sentAtOf, stepChange, stepRefusal, type CallKind, type CallStatus, type CallStep } from '@nexus/factory-domain/production/calls/rules'
 import { historyWords } from '@nexus/factory-domain/safety/incidents/hurt-calls'
 import { OverrideNeededError, overrideOutcome } from '@nexus/factory-domain/core/overrides'
@@ -85,14 +85,15 @@ async function placeOf(caller: CommandCaller, context: FloorContext) {
 }
 
 /**
- * The place a call from no station names: the department they picked (with the station they picked in it by hand), the line of a line's
+ * The place a call from no station names: the warehouse, the department they picked (with the station they picked in it by hand), the line of a line's
  * tablet, else null, not said yet. In the company's language (its people read it). A call for help never waits for this: whatever goes wrong
  * here, it goes out as "not said yet".
  */
-export async function knownPlaceOf(caller: CommandCaller, companyId: string, from: Pick<Whereabouts, 'departmentId' | 'lineId'> & { readonly picked?: Whereabouts['picked'] | undefined }): Promise<string | null> {
-  if (from.departmentId === null && from.lineId === null) return null
+export async function knownPlaceOf(caller: CommandCaller, companyId: string, from: Pick<Whereabouts, 'departmentId' | 'lineId'> & { readonly picked?: Whereabouts['picked'] | undefined; readonly atWarehouse?: boolean | undefined }): Promise<string | null> {
+  if (from.departmentId === null && from.lineId === null && !from.atWarehouse) return null
   try {
     return await caller.withClient(async (db) => {
+      if (from.atWarehouse) return WAREHOUSE_PLACE.nameI18n[(await placeLocalesOf(db, [companyId]))(companyId)]
       const department = from.departmentId ? await departmentNameOf(db, companyId, from.departmentId) : null
       if (department !== null) return placeOfDepartment(department, from.picked)
       // The line beside a department is only the way to its leaders.
@@ -444,7 +445,7 @@ export async function raiseCallInCommand(tools: CommandTools, input: RaiseInput)
     recordType: 'HelpCall',
     recordId: id,
     ...scope,
-    after: { typeId: type.id, code: type.code, stationId: station.id, lineId: station.lineId, ...(isPerPersonCode(type.code) ? { named: named !== null } : { workerId: named?.workerId ?? null }), workOrderId: body.workOrderId ?? null, bundleId: body.bundleId ?? null, note: historyWords(isPerPersonCode(type.code), body.note), ...(input.elsewhere ? { standsElsewhere: true, place: input.elsewhere.place } : {}), ...(input.pressedBy === undefined ? {} : { savedByAnother: true }), reasonCode: body.reasonCode ?? null, requestedQuantity: body.requestedQuantity ?? null, askTo, sentAt: toUtcIso(sentAt), deviceId: context.deviceId, ...(input.sentFromStationId !== undefined ? { sentFromStationId: input.sentFromStationId } : {}) },
+    after: { typeId: type.id, code: type.code, stationId: station.id, lineId: station.lineId, ...(isPerPersonCode(type.code) ? { named: named !== null } : { workerId: named?.workerId ?? null }), workOrderId: body.workOrderId ?? null, bundleId: body.bundleId ?? null, note: historyWords(isPerPersonCode(type.code), body.note), ...(input.elsewhere ? { standsElsewhere: true, place: input.elsewhere.place } : {}), ...(input.pressedBy === undefined ? {} : { savedByAnother: true }), reasonCode: body.reasonCode ?? null, requestedQuantity: body.requestedQuantity ?? null, askTo, sentAt: toUtcIso(sentAt), ...(isPerPersonCode(type.code) ? {} : { deviceId: context.deviceId }), ...(input.sentFromStationId !== undefined ? { sentFromStationId: input.sentFromStationId } : {}) },
   })
   tools.emit({
     type: 'help_call.raised',

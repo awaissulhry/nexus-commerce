@@ -333,6 +333,7 @@
         "WorkerNoticeAck": "Worker notice acknowledgements",
         "StaffNoticeAck": "Staff notice acknowledgements",
         "Message": "Messages they wrote",
+        "ChatWait": "Chat messages of theirs that did not go",
         "InboundEmail": "Mails received from them",
         "EmailOutbound": "Mails sent to them",
         "AuditLog": "History of their record",

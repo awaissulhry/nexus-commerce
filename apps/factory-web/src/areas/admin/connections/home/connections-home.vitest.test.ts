@@ -114,7 +114,7 @@ describe('the lines', () => {
 })
 
 describe('the window', () => {
-  const model: MailboxWindowModel = { draft: { ...EMPTY_DRAFT, address: 'orders@seed-a.example', password: 'abcd efgh ijkl mnop' }, again: false, mode: 'LIVE', wrong: {}, help: false, asksCode: false, code: '', codeProblem: null, problem: null, refused: null, busy: false, done: null, now: NOW, waited: 0 }
+  const model: MailboxWindowModel = { draft: { ...EMPTY_DRAFT, address: 'orders@seed-a.example', password: 'abcd efgh ijkl mnop' }, again: false, only: null, connected: null, waiting: 0, mode: 'LIVE', wrong: {}, help: false, asksCode: false, code: '', codeProblem: null, problem: null, refused: null, busy: false, done: null, now: NOW, waited: 0 }
   const window = (change: Partial<MailboxWindowModel>, locale?: 'en' | 'it') => draw(createElement(MailboxWindow as ComponentType<{ model: MailboxWindowModel }>, { model: { ...model, ...change } }), locale)
 
   it('asks two things for Gmail and two more for another service', () => {
@@ -129,6 +129,24 @@ describe('the window', () => {
     expect(gmail).not.toContain('Mail server')
     expect(gmail).toContain('Use a mailbox that only you open. Who can read it can sign in as your people and customers.')
     expect(window({ draft: { ...model.draft, service: 'OTHER' } })).toContain('Mail server for sending')
+  })
+
+  it('takes a new password for the same mailbox alone, and says that what waits goes on', () => {
+    const key = { only: 'KEY' as const, again: true, connected: 'orders@seed-a.example' }
+    const asks = window({ ...key, waiting: 3 })
+    for (const words of ['New password for your mailbox', 'orders@seed-a.example', '3 mails wait: they go with the new password.']) expect(asks, words).toContain(words)
+    expect(asks.match(/<input(?![^>]*hidden)/g)).toHaveLength(1)
+    expect(asks).not.toContain('Which mailbox?')
+    expect(window(key)).toContain('Until the new password works, the old one is used.')
+    expect(window({ ...key, waiting: 3 }, 'it')).toContain('3 email aspettano: partono con la nuova password.')
+    // The old one still opens the mailbox at Google: said when the new one works.
+    expect(window({ ...key, done: { test: { to: 'olga@seed-a.example', at: NOW }, problem: null, gone: 3, state: BOX } })).toContain('Now delete the old password at Google')
+  })
+
+  it('says before the press that what waits does not go from another address', () => {
+    const typed = (address: string, waiting = 2) => window({ connected: 'orders@seed-a.example', waiting, draft: { ...model.draft, address } })
+    expect(typed('sales@seed-a.example')).toContain('2 mails wait for orders@seed-a.example')
+    for (const [address, waiting] of [['Orders@seed-a.example', 2], ['sales@', 2], ['', 2], ['sales@seed-a.example', 0]] as const) expect(typed(address, waiting), address).not.toContain('wait for orders@')
   })
 
   it('shows the three steps when asked, and the code only when the last one no longer holds', () => {

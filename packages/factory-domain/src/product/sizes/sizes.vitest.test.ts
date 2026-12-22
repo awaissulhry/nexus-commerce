@@ -37,14 +37,16 @@ describe('a size (PRD-047)', () => {
     for (const code of ['S-M', '-1', '1.', 'xl', 'ABCDEFGHIJK', '', '44/46']) expect(sizeProblems({ code, label: null, bodyMeasures: null }).map((issue) => issue.path)).toEqual(['code'])
   })
 
-  it('checks body measures: a point name, a unit, at least one end, numbers above 0, min ≤ max', () => {
+  it('checks body measures: a point name, a unit, both ends, numbers above 0, min ≤ max', () => {
     expect(bodyMeasuresProblems({ chest: { min: '100', max: '104', unit: 'cm' } })).toEqual([])
     expect(bodyMeasuresProblems({ Chest: { min: '100', max: '104', unit: 'cm' } })[0]!.path).toBe('bodyMeasures/Chest')
-    expect(bodyMeasuresProblems({ chest: { min: null, max: null, unit: 'cm' } })).toEqual([{ path: 'bodyMeasures/chest', message: 'Give at least the smallest or the largest value.' }])
+    expect(bodyMeasuresProblems({ chest: { min: null, max: null, unit: 'cm' } })).toEqual([{ path: 'bodyMeasures/chest', message: 'Give the smallest and the largest value.' }])
+    // The missing end is named: a label prints from which measure to which.
+    expect(bodyMeasuresProblems({ chest: { min: '100', max: null, unit: 'cm' } })).toEqual([{ path: 'bodyMeasures/chest/max', message: 'Give the largest value too: the label of the garment prints from which measure to which.' }])
     expect(bodyMeasuresProblems({ chest: { min: '0', max: '104', unit: 'cm' } }).map((issue) => issue.path)).toEqual(['bodyMeasures/chest/min'])
     expect(bodyMeasuresProblems({ chest: { min: '106', max: '104', unit: 'cm' } })).toEqual([{ path: 'bodyMeasures/chest/max', message: 'The largest value is at least the smallest.' }])
-    expect(bodyMeasuresProblems({ chest: { min: '100.123', max: null, unit: 'cm' } }).map((issue) => issue.path)).toEqual(['bodyMeasures/chest/min'])
-    expect(bodyMeasuresProblems({ chest: { min: '100', max: null, unit: 'ft' as 'cm' } }).map((issue) => issue.path)).toEqual(['bodyMeasures/chest/unit'])
+    expect(bodyMeasuresProblems({ chest: { min: '100.123', max: '104', unit: 'cm' } }).map((issue) => issue.path)).toEqual(['bodyMeasures/chest/min'])
+    expect(bodyMeasuresProblems({ chest: { min: '100', max: '104', unit: 'ft' as 'cm' } }).map((issue) => issue.path)).toEqual(['bodyMeasures/chest/unit'])
   })
 
   it('keeps one unit per measurement point across the scale', () => {

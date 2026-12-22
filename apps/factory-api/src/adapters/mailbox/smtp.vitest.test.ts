@@ -161,7 +161,7 @@ describe('the adapter', () => {
     server.reset({ afterMail: '550-5.4.5 Daily user sending limit exceeded.\r\n550 5.4.5 made-up - msmtp' })
     expect(await said(adapter().send(call('LIVE').made, mail))).toMatchObject({ problem: 'DAILY_LIMIT', retryable: false, answered: true })
     server.reset({ afterMail: '421 4.7.0 Try again later' })
-    expect(await said(adapter().send(call('LIVE').made, mail))).toMatchObject({ problem: 'TOO_MANY_TRIES', retryable: true })
+    expect(await said(adapter().send(call('LIVE').made, mail))).toMatchObject({ problem: 'NOT_NOW', retryable: true })
     server.reset({ afterMail: null })
     expect(await said(mailboxAdapter({ road: server.road(), visitMs: 200 }).send(call('LIVE').made, mail))).toMatchObject({ problem: 'NOT_SURE', retryable: false })
     expect(await said(adapter().send(call('LIVE', null).made, mail))).toMatchObject({ problem: 'WRONG_PASSWORD' })

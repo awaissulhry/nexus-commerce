@@ -96,6 +96,10 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
   write that somebody knows before they do. The red button (`tasks/help/hurt.ts` `pressHurt`) asks nothing of the device and goes by the code SAFETY.
 - `src/floor/moves.ts` (B-W2b-F6) — a floor move with the network gone. A screen moves with `useFloorRouter()` (FloorApp), never Next's `useRouter` (a test holds it). A move needs no network between `FLOOR_PAGES` (Home, every tile, what the frame and the menu open): FloorApp prefetches them whole while online and `experimental.staleTimes.static` keeps that a day; a page once on screen, which Next does not prefetch, stays by its `export const unstable_dynamicStaleTime = 86_400`. `experimental.useOffline` makes Next wait instead of falling back to a full page load (the browser's error page: a kiosk has no reload button). A page the tablet does not hold: `FloorMoves` takes the waiting move back, the frame says why (`frame.moveHeld`). A new floor page joins `FLOOR_PAGES` and exports the stale time. `tasks/scans/left.ts`: what a person typed on Operation comes back with the bundle after a move, and an offline Home offers Continue. No service worker and no offline shell (B-W0-30): a real reload offline ends on the browser's error page. A check of any of this needs `next start` behind a TCP proxy: `next dev` has no prefetch, and Playwright's `setOffline` alone leaves sockets open.
 - `src/floor/tasks/pack/phone/` — SCR-098 pack a box, for a phone and a table's tablet (the same page in two columns, `[data-wide]`; catalogue `floor-box`; the API is `modules/shipping/packing-phone`): `PackPhone.tsx` the live container of `/floor/pack[?box=<shipment>]` — opens the box to this packer, each code of the camera or the hand scanner = ONE `POST /shipping/packing/:id/scan`, offline the floor-sync kind `shipping.carton.scan` through `queue/online-first.ts` (same body and id), an answer that does not come in 8 seconds counts as offline (the kept scan has the same key), the last scan opens the weight, one press closes and prints under one key until the office answered or the page reads that its box is closed (`pressIsOver`); with two open boxes the packer picks one and every scan names it; `model.ts` the rules (`stageOf` says what the page is), `view/` drawing only, `fixtures.ts` every case for `/design`. `use-boxes.ts` + `view/BoxesPart.tsx`: the boxes to pack first on the basket home for who stands at packing; on the first page of a device that stands nowhere (tile home and basket home, `BoxesWait`) how many wait and the first three, one tap into each. A size in words ("Made to measure") gets a line of its own on every card (`basket/check/SizeChip.tsx isSizeCode`); a basket's number is never cut. `../carton/`: the bench's shape, the labels as a PDF made here and printed. `src/floor/tasks/scan/result/carton/` — Scan anything's carton card (`GET /shipping/cartons/scan`; the lookup `carton`, shipping.pack, only for a code shaped like marks, last); its "Open its shipment in Pack" hands the marks code to the bench, which opens the shipment.
+- `src/floor/warehouse/` — the warehouse on a person's phone (catalogue `floor-warehouse`, CSS `fw-wh-`). "Warehouse" stands last in the window
+  Department (`phoneHead.warehouse`, kept for the session by `place-kept.ts`, the office asked once); then `/floor` is `WarehouseHome`: ONE list, `model.ts`
+  `todoOf` says its order; a part with nothing in it is not there, one that could not be read says so. `give/` = `/floor/give?work=<id>`: a scan gives at once
+  (`giveScan`; the walk, the issue and its queue are `tasks/issue/picklist`'s); `takenHere` takes what still waits on the phone off the list.
 - `src/floor/tasks/myday/` — SCR-171 My day (B-W2b-68; `/floor/myday`, catalogue `floor-myday`): the one floor screen with money, the worker's own, on a tablet other people can see. The figures live in the container's state only (never `AsOfMemory`, a cache, the queue or storage; the only thing kept is the ids of answers opened, for the tile's badge), and leave with another person (`key`), the tab out of view, the network, Done, and 60 s without a touch (the last 10 hide them). It always opens on the PIN.
 - `src/floor/tasks/scans/` — SCR-090 Operation, the screen every operator uses all shift (B-W2b-69; `/floor/operation`, catalogue
   `floor-scans`): `model.ts` (W1: counts, report, undo, correction), `timing.ts` (the bundle's clock, what the tablet knows after a
@@ -340,6 +344,8 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
 - `src/shell/` — the frames: `office/` (SCR-003), `switcher/` (SCR-002), `palette/` (SCR-004), `links/` (SCR-028),
   `nav/office-nav.ts` (assembles the area manifests). `src/areas/<area>/nav.ts` — one navigation declaration per area.
 - `src/lib/` — shared by every view: `api/` (the client), `session/`, `i18n/`, `theme/`, `pdf/`, `links/`, `design/`.
+- A window opened by its address (`?new=…`, `?enrol=…`, `?change=…`) goes through `whenRead` (`lib/when-read.ts`): it opens when the lists it starts from
+  are read. `areas/admin/overview/doors.vitest.test.ts` walks every window "Get the factory ready" opens.
 - A stored file's picture is drawn with `lib/store-address` (`StoreImage`, `StoreThumbnail`), never a plain `<img>`: it renews an address that ran out, and it draws the first page of a PDF (`lib/pdf/held-pdf.ts`, once per file, two at a time), because a design is often a PDF.
 - A page that shows a PDF prints the file, never itself: `printPdf` (`lib/print-pdf.ts`; bytes, an address, or several files in one
   print). `window.print()` is for a page that is real HTML; `lib/print-pdf.vitest.test.ts` holds it.
@@ -480,7 +486,7 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
   no thread print (owr-b-21, owr-s2-25, owr-b-25: no `printThread`, no ThreadPrint; owr-b-27: no `printHref`); its custom fields are the frame's
   `fields` slot on its first tab.
 - Connections (`src/areas/admin/connections/home/`, catalogue `connections-home`): `/admin/connections` in plain words: one line for each
-  outside thing, "Connect your mailbox" (the password lives in the window's draft only), the mail card, `?view=not-sent|blocked`; the page
+  outside thing, "Connect your mailbox" (the password lives in the window's draft only; "New password…" for the same mailbox keeps the limit and every waiting mail, another address is said before the press to leave them behind), the mail card, `?view=not-sent|blocked`; the page
   of before is `?view=technician` (`#mail` and `#capture` lead there). `?connect=1` opens the window that repairs it (Today, the bell). Classes `fw-cnx-…`; `refusal.<CODE>` are the words of `MAIL_REFUSALS`. `src/lib/mail-now/`: `<MailNowLine hand="link|paper|message" />` in
   every window that sends mail: from whose address, or that it is not sent and what to do (from `GET /shell/notices`, given by OfficeShell).
   Beside "sent" on a record: `<PaperMailState record />` (`src/record-panels/`), silent while it is true, else why the mail waits or did not go.
@@ -976,6 +982,24 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
   What must be answered before the words go stands above the tabs with the button that solves it (`AskBar`), never as a line under the box.
   The chat list names an order by what it is about (`chat-panel/model.ts` titleOf), the number and the brand beside it (`refOf`); one "New",
   one search, one row of filters. Ticks: one = sent, two = somebody of the other SIDE opened it (`seen`: the company; never who, never the floor).
+  Every Send between the office and the customer waits TEN SECONDS on the server (`lib/record-thread/waiting.ts`, both doors: `/threads/…/replies/waiting`,
+  `/portal/threads/…/messages/waiting`): its row "Goes in 7 s · Undo" (`card/view/WaitFoot.tsx`), the page asks the server to send when the time is
+  over, Undo puts the words and files back into the box. Photos and files stand in the box first with their look (`AttachmentTray`); nothing goes by
+  itself. Everybody deletes their own message for everyone; the owner reads what it said.
+  "OK" · "Later" under somebody else's message (`lib/record-thread/oks.ts`, `card/view/OkPills.tsx`; one word per person, names in the office, counts on the
+  floor); in the customer's chat the open questions stand as cards with a one-tap yes where a yes is one tap (`partner/{cards.ts,view/PartnerCards.tsx}`; no
+  sum and no button for a reader without prices). A voice message plays at 1, 1.5 or 2 times.
+  On a touch screen NOTHING stands beside a bubble: a finger held on a message opens its sheet (`card/{use-hold.ts,view/MessageSheet.tsx}`), at every door;
+  its buttons stay in the page for a screen reader and a keyboard. A new act of a message goes into `menu.rows`, never beside the bubble.
+  The worker's box (`src/floor/chat/view/{Composer,Answers}.tsx`): camera · words · hand · voice; the hand and "Problem" open the floor's ONE help window
+  (`floor/basket/help/HelpWindow`), where a chat calls nobody a paper takes the hand's place.
+  A photo or a voice taken with no network waits on the device (`src/floor/chat/media-kept.ts`, IndexedDB, at most 20) and goes with the next waiting
+  text; a file the device lost says so and is never sent as an empty message.
+  Big (`chat-panel/width.ts` BIG_FROM, `use-chat-panel.ts` `offersBig`; the office only): the list, the chat and its facts side by side in the page's
+  place; the page under it is `inert` and keeps its state; another page puts the chat beside it. A slot in the facts gets `beside`.
+- `src/areas/home/design-desk/` — the designer's day on one page: `work.ts` (pure: to draw, on the way, approved; a tile counts the cards of its part),
+  `use-desk-send.ts` (a dropped design stands on the card until Send; Send = the file onto the order + the ONE ask of a design with a word to the office;
+  Undo takes it back; a file for the worker = the basket's floor note + the answered ask), `view/{WorkCard,SideCards}.tsx`.
 - An answer to a message for the floor in an order's chat goes to the floor (`composer/model` answersFloor; POST …/floor-notes with
   `replyToMessageId`: the server finds the work order and the basket); `message.floor.open` false: Send waits, said before the press.
 

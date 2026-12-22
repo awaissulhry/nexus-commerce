@@ -4,7 +4,7 @@ import { can, holds, type Permission } from '@nexus/factory-domain/core/permissi
 import { HOME_VIEW } from '@nexus/factory-domain/insights/permissions'
 import type { MessageKey } from '@nexus/factory-domain/notifications/rules'
 import type { RuleId } from '@nexus/factory-domain/org/rules'
-import { RULE_TABLES, softerRules, type RuleTable } from '@nexus/factory-domain/org/softer'
+import { ruleOfNews, RULE_TABLES, softerRules, type RuleTable, type SofterNews } from '@nexus/factory-domain/org/softer'
 import type { CommandTx } from '../../../core/command'
 import { liveAssignment } from '../../auth/roles/access'
 import type { Draft, FanOutRule, RuleContext } from '../../notifications/fan-out'
@@ -26,20 +26,26 @@ const EVENTS = [
   'inventory.rules_changed',
   'quality.rules_changed',
   'quality.settings_changed',
+  'quality.release_rule_changed',
+  'quality.hold_rule_changed',
   'people_settings.privacy_changed',
   'production.floor_rules_changed',
   'plant_settings.changed',
 ] as const
+
+/** The card of who may do what sends these beside `quality.rules_changed`, for the pages that wait for them: that one rings, once. */
+const BESIDE: ReadonlySet<string> = new Set(['quality.release_rule_changed', 'quality.hold_rule_changed'])
+const CARD_EVENT = 'quality.rules_changed'
 
 /** A rule about money is told to who sees that money. */
 const MONEY: Partial<Record<RuleId, Permission>> = { quoteMargin: 'money.margin', costKeeper: 'money.cost', adjustYes: 'money.cost', smallRest: 'money.price' }
 
 const isTable = (value: string): value is RuleTable => (RULE_TABLES as readonly string[]).includes(value)
 
-/** The row for every company of one of these tables, as it is now (its id is the tenant's own). */
-async function groupRow(tx: CommandTx, table: RuleTable, tenantId: string): Promise<unknown> {
+/** A row of one of these tables as it is now; the one for every company has the tenant's own id. */
+async function rowOf(tx: CommandTx, table: RuleTable, id: string): Promise<unknown> {
   // The name is one of RULE_TABLES, never a word from outside.
-  const rows = await tx.$queryRawUnsafe<{ row: unknown }[]>(`SELECT to_jsonb(r) AS row FROM "${table}" r WHERE r.id = $1::uuid`, tenantId)
+  const rows = await tx.$queryRawUnsafe<{ row: unknown }[]>(`SELECT to_jsonb(r) AS row FROM "${table}" r WHERE r.id = $1::uuid`, id)
   return rows[0]?.row ?? null
 }
 
@@ -61,17 +67,18 @@ export const SOFTER_RULE_NOTICES: readonly FanOutRule[] = Object.freeze([
     async drafts(context: RuleContext): Promise<Draft[]> {
       const { event, tx } = context
       if (!event) return []
+      if (BESIDE.has(event.type) && (await tx.outboxEvent.findFirst({ where: { type: CARD_EVENT, subject: event.subject, correlationId: event.correlationId }, select: { id: true } }))) return []
       const lines = await tx.auditLog.findMany({
         where: { recordType: { in: [...RULE_TABLES] }, recordId: event.subject, requestId: event.correlationId },
         orderBy: [{ at: 'desc' }, { id: 'desc' }],
         take: 5,
         select: { recordType: true, recordId: true, companyId: true, siteId: true, actorId: true, before: true, after: true },
       })
-      const found: RuleId[] = []
+      const found: SofterNews[] = []
       for (const line of lines) {
         if (!isTable(line.recordType)) continue
-        const group = line.recordId === context.tenantId || line.siteId !== null ? null : await groupRow(tx, line.recordType, context.tenantId)
-        found.push(...softerRules(line, group))
+        const group = line.recordId === context.tenantId || line.siteId !== null ? null : await rowOf(tx, line.recordType, context.tenantId)
+        found.push(...softerRules(line, group, await rowOf(tx, line.recordType, line.recordId)))
       }
       const softer = [...new Set(found)]
       const place = softer.length > 0 ? await placeOf(context, lines[0]!) : null
@@ -82,7 +89,10 @@ export const SOFTER_RULE_NOTICES: readonly FanOutRule[] = Object.freeze([
         const reader = await context.reader(userId)
         const scope = { companyId: place.companyId }
         if (!reader || !holds(reader.actor, HOME_VIEW) || !can(reader.actor, COMPANIES_VIEW, scope)) continue
-        const seen = softer.filter((rule) => MONEY[rule] === undefined || can(reader.actor, MONEY[rule], scope))
+        const seen = softer.filter((news) => {
+          const money = MONEY[ruleOfNews(news)]
+          return money === undefined || can(reader.actor, money, scope)
+        })
         if (seen.length === 0) continue
         const actorId = lines[0]!.actorId
         drafts.push({
@@ -90,7 +100,7 @@ export const SOFTER_RULE_NOTICES: readonly FanOutRule[] = Object.freeze([
           category: 'ALERT',
           record: { type: 'Company', id: place.companyId, label: place.label },
           companyId: place.companyId,
-          anchor: seen.length === 1 ? `rule:${seen[0]}` : 'rule:changed',
+          anchor: seen.length === 1 ? `rule:${ruleOfNews(seen[0]!)}` : 'rule:changed',
           messageKey: (seen.length === 1 ? `notifications.rules.softer.${seen[0]}` : 'notifications.rules.softerMany') as MessageKey,
           params: { actorId, ...(seen.length === 1 ? {} : { count: seen.length }) },
           actorId,

@@ -156,6 +156,11 @@
   margin: 0;
   padding-inline-start: var(--nds-space-20);
 }
+/* One sentence is enough: the ready answers stand first. */
+.fw-leaving textarea {
+  min-height: 4.5rem;
+}
+
 .fw-leaving-chips {
   display: flex;
   flex-wrap: wrap;

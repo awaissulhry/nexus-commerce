@@ -114,6 +114,21 @@ export const events = [
     payload: z.strictObject({ messageId: z.uuid(), recordType: z.string(), recordId: z.uuid(), userId: z.uuid(), partyId: livePartyId() }),
   }),
   // ---- end the designer's wall
+  // What the office wrote for a customer waits ten seconds on the server (threads/chat/waiting): its own handler sends it when its time comes.
+  // Ids and the time only; no live rule (its writer's page knows it, nobody else reads it).
+  defineEvent({
+    type: 'thread.message_waits',
+    context: 'threads',
+    description: 'A message for the customer of a chat waits its ten seconds: it goes at `goesAt`, unless its writer takes it back.',
+    payload: z.strictObject({ waitId: z.uuid(), recordType: z.string(), recordId: z.uuid(), goesAt: z.string() }),
+  }),
+  // It could not go when its time came (the chat closed, its writer lost the right …): its writer is told, whoever of the two sides they are.
+  defineEvent({
+    type: 'thread.message_not_sent',
+    context: 'threads',
+    description: 'A message of a chat that waited its ten seconds could not go: its words wait for their writer, who is told.',
+    payload: z.strictObject({ waitId: z.uuid() }),
+  }),
   defineEvent({
     type: 'thread.followers_changed',
     context: 'threads',
@@ -153,4 +168,12 @@ export const events = [
     live: { permission: 'threads.read', fields: ['threadId', 'messageId', 'recordType', 'recordId'] },
   }),
   // ---- end owr-s1-2
+  // One tap under a message ("OK", "Later"; or taken back). Ids only: the open screens read the chat again. No bell and no mail.
+  defineEvent({
+    type: 'thread.message_ok',
+    context: 'threads',
+    description: 'Somebody said OK or Later under a message, or took it back.',
+    payload: z.strictObject({ threadId: z.uuid(), messageId: z.uuid(), recordType: z.string(), recordId: z.uuid(), partyId: livePartyId() }),
+    live: { permission: 'threads.read', fields: ['threadId', 'messageId', 'recordType', 'recordId'] },
+  }),
 ] as const

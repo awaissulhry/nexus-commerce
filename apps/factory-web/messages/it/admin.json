@@ -223,8 +223,7 @@
     "yes": "Permesso",
     "no": "Non permesso"
   },
-  "overview": {
-  },
+  "overview": {},
   "status": {
     "ACTIVE": "Attivo",
     "ARCHIVED": "Archiviato"
@@ -1386,12 +1385,12 @@
     "editTitle": "Stampante {code}",
     "tableLabel": "Stampanti",
     "col": {
-      "relay": "Relay",
+      "relay": "Collegamento",
       "size": "Formato etichetta"
     },
     "kind": {
-      "LABEL_ZPL": "Etichette (ZPL)",
-      "A4_PDF": "A4 (PDF)"
+      "LABEL_ZPL": "Etichette",
+      "A4_PDF": "Carta, A4"
     },
     "status": {
       "ACTIVE": "Attiva",
@@ -1399,23 +1398,30 @@
       "ARCHIVED": "Archiviata"
     },
     "relay": {
-      "FAKE": "Relay di prova (non stampa nulla)"
+      "FAKE": "Prova (non stampa niente)"
     },
     "empty": {
       "title": "Nessuna stampante",
-      "body": "Finché non ne aggiungi una, le etichette si stampano dal browser in PDF."
+      "body": "Senza una stampante di etichette ogni capo chiede un motivo al controllo finale. Le altre etichette si aprono in PDF."
     },
     "form": {
       "code": "Usa fino a 24 lettere maiuscole, cifre o trattini.",
       "codeHint": "Unico nello stabilimento; non si può cambiare dopo.",
       "kindFixed": "Il tipo di una stampante non cambia.",
-      "relayHint": "Finché il titolare non sceglie un relay di stampa, qui funziona solo il relay di prova.",
-      "target": "Dove il relay la raggiunge",
-      "targetHint": "Il suo indirizzo di rete o nome di coda, come lo conosce il relay.",
+      "prints": "Che cosa stampa",
+      "new": {
+        "LABEL_ZPL": "Stampante di etichette {n}",
+        "A4_PDF": "Stampante ufficio {n}"
+      },
+      "practice": "Per ora è una prova: le etichette si registrano, e dalla stampante non esce niente.",
+      "technician": "Per il tecnico",
+      "target": "Indirizzo della stampante",
+      "targetHint": "Il suo indirizzo o nome in rete. Vuoto: il suo codice.",
       "width": "Larghezza etichetta",
+      "sizeHint": "La misura di un'etichetta sul rotolo.",
       "height": "Altezza etichetta",
       "dpi": "Scegli 203, 300 o 600 dpi.",
-      "dpiLabel": "Risoluzione",
+      "dpiLabel": "Punti per pollice",
       "statusHint": "In pausa: i lavori attendono. Archiviata: per sempre."
     },
     "done": {

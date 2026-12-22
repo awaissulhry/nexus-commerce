@@ -144,7 +144,7 @@ export interface UndoFacts {
   /** The reader holds payments.record AND payments.void over the order (else no door at all). */
   readonly mayAct: boolean
   readonly request: { readonly status: string; readonly fiscalDocument: 'TD02' | 'NONE' }
-  /** A TD02 of the request issued (not a draft, not rejected) and not credited in full. */
+  /** What stays on the request would be less than its issued TD02s (their credit notes taken off) say (depositInvoiceHolds). */
   readonly depositInvoiceIssued: boolean
   /** A TD02 draft of the request. */
   readonly depositInvoiceDraft: boolean
@@ -175,6 +175,9 @@ export interface UndoVerdict {
   readonly why: Words | null
   readonly code: UndoHeld | null
 }
+
+/** What its deposit invoices say must stay on the deposit: money comes off while the rest still covers them (a wrong second part goes back). */
+export const depositInvoiceHolds = (deposit: { readonly paid: number; readonly taking: number; readonly invoiced: number }): boolean => deposit.paid - deposit.taking < deposit.invoiced
 
 /** Whether a payment on a deposit request may be undone here, and why not (the first reason, in this order). */
 export function undoVerdictOf(facts: UndoFacts): UndoVerdict {

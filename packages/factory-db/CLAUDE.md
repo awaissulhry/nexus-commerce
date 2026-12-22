@@ -929,14 +929,30 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
    `…_portal_answer_holds_schema` — NEW `ApprovalAnswerHold`: one WAITING per request, ends once, never deleted; it redefines
    `factory_payment_notice_guard` (the customer takes "I paid" back while OPEN; the invoice it names is issued) and
    `factory_agreed_price_guard` (a yes that waits some seconds); only a DRAFT order request waits for its deletion),
+   `…_chat_wait_guards` (a message in its ten seconds, 2026-12-23, after its generated `…_chat_wait_schema`: ChatWait — written by an office person,
+   or by one of the customer's own people (`fromPortal`), its words never change, WAITS → GOING → SENT (a message between the same two) or FAILED,
+   UNDONE from WAITS and FAILED —, MessageOk (one OK of one person under a message they may read), and MessageErasure's `byWorkerId`: it redefines
+   `factory_message_erasure_check`, whole, with a branch for a worker's own message),
+   `…_packing_baskets_in_boxes_guards` (which basket lies in which carton, after its generated `…_packing_baskets_in_boxes_schema`:
+   ParcelBasket — written and removed only while its shipment is a DRAFT, never updated, of a live basket and of a cell the shipment
+   carries, over the cartons still going never more than the basket's garments (advisory lock per basket); refusals 'packing: …'),
+   `…_box_label_count_guards` (how many boxes a printed label said, `Parcel.marksCount`, after its generated `…_box_label_count_schema`: labels
+   printed before it get the count they said, past the guards: the rows of boxes that left are shut; empty, or 1 to 9999),
    `…_people_past_stays_guards`
    (EmployeePastStay: written while the person is LEFT, its days fixed, taken back once; `Employee.addedByMistakeAt` set once on a LEFT record; its
    own functions only), `…_people_past_stays_stricter_guards` (it redefines both functions of `…_people_past_stays_guards`: the days are the
    record's own, "added by mistake" only for somebody new; LEFT opens again only with that row),
+   `…_incident_from_call_guards` (after its generated schema: the report made of a call for a hurt person, and the call's health erased once after its term),
+   `…_hurt_call_erased_whole_guards` (redefines its `factory_help_call_erase_guard`: whole, only after the term of the rule in force),
+   `…_hurt_call_people_guards` (after its generated enum value; redefines `factory_protected_view_check` (HURT_CALL) and `factory_help_call_erase_guard` (every
+   call of an accident stays with the report of the last); a closed refused call for a hurt person goes after the same term, through NEW
+   `factory_refused_hurt_calls_away(ids)`; `FloorRefusedAction_guard` split: `FloorRefusedAction_away` asks a delete),
    `…_buying_request_back_guards` (2026-12-23: a request to buy made into a line of a DRAFT purchase order opens again, CONVERTED → OPEN,
    when the line or the draft goes; it redefines the buying depth's `factory_purchase_request_guard`, every other rule word for word),
-   `…_order_and_price_rules_together_guards` (after all of them: the five functions two of them both redefined, each with the rules of
-   both; a folder that redefines one of them again starts from this text, and `rules-together.pg` says so)):
+   `…_order_and_price_rules_together_guards` (after all of them: the four functions two of them both redefined, each with the rules of
+   both; a folder that redefines one of them again starts from this text, and `rules-together.pg` says so),
+   `…_floor_warehouse_place_guards` (a person who said "I am at the warehouse" on their phone, `FloorSession.atWarehouse`, stands at no
+   department and no station, so a call for help never names the table they stood at before)):
    triggers, partial unique indexes and deferred
    constraint triggers) are not regenerated: `git mv` the branch's one, unchanged, to a timestamp between its new schema and policy folders; keep it
    out of `prisma/migrations` while `npm run migration` runs (it replays every folder, and the triggers need the new
@@ -944,11 +960,6 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
    too but goes the other way: keep it IN `prisma/migrations`, under a timestamp before its schema folder, while
    `npm run migration` runs (the generated index needs the extension). A guards folder with no schema folder of its own (…_inventory_issue_work_order_guards) still gets a policy
    folder after it (the generator's output again): the policy folder is always the last migration.
-   `…_packing_baskets_in_boxes_guards` (which basket lies in which carton, after its generated `…_packing_baskets_in_boxes_schema`:
-   ParcelBasket — written and removed only while its shipment is a DRAFT, never updated, of a live basket and of a cell the shipment
-   carries, over the cartons still going never more than the basket's garments (advisory lock per basket); refusals 'packing: …').
-   `…_box_label_count_guards` (how many boxes a printed label said, `Parcel.marksCount`, after its generated `…_box_label_count_schema`: labels
-   printed before it get the count they said, past the guards: the rows of boxes that left are shut; empty, or 1 to 9999).
 
 ## Rules
 - Run the Prisma CLI only from this folder. `prisma.config.ts` reads only `packages/factory-db/.env`
