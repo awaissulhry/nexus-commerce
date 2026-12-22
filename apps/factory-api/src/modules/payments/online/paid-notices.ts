@@ -1,4 +1,5 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
+import { besideTransaction } from '@nexus/factory-db'
 import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
 import { DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
@@ -191,13 +192,14 @@ export async function tellPaid(app: FastifyInstance, request: FastifyRequest, bo
     // Two people of one customer press at the same moment: one after the other, and the second reads the first's notice. Everything is
     // checked in here: the same press sent again answers from its receipt, before any of it.
     await lockPaidNotices(tools.tx, session.partyId)
-    const { open, facts } = await system.withClient(async (db) => {
+    // The account is the tenant's to read, not the customer's role's: beside this transaction, which holds the lock.
+    const { open, facts } = await besideTransaction(() => system.withClient(async (db) => {
       const found = await openOf(db, scope, readsInvoices ? body.items : body.items.filter((item) => 'depositRequestId' in item), today)
       return {
         open: found,
         facts: await payFactsOf(db, { ...scope, locale, invoiceIds: body.items.flatMap((item) => ('invoiceId' in item && found.has(item.invoiceId) ? [item.invoiceId] : [])), deposits: body.items.flatMap((item) => ('depositRequestId' in item && found.has(item.depositRequestId) ? [{ id: item.depositRequestId, orderId: found.get(item.depositRequestId)!.orderId }] : [])) }),
       }
-    })
+    }))
     const issues = body.items.flatMap((item, index): { path: string; code: PaidRefusal; message: string }[] => {
       const paper = facts.get(idOf(item))
       const code = paidRefusal(paper ? { orderId: paper.orderId, told: paper.told !== null } : undefined)

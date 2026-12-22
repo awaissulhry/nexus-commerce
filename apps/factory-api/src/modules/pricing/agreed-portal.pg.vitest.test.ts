@@ -317,7 +317,7 @@ describe('Orders › Agreed prices in the portal (owr-s4-2 step 2.2)', { timeout
   it('the database: an agreed price keeps no price that stood before; one that stood is the agreed one, with its yes', async () => {
     const price = seeded.prices.jkt01From101
     await expect(admin(`UPDATE "AgreedPrice" SET "standingPrice" = 5, "standingAgreedAt" = now(), "standingAgreedById" = $2 WHERE id = $1`, [price, userIds.buyer])).rejects.toThrow(/AgreedPrice_standing_check|stood before/)
-    await expect(admin(`UPDATE "AgreedPrice" SET "unitPrice" = 390, state = 'OFFER', "offeredAt" = now() + interval '1 hour', "agreedAt" = NULL, "agreedById" = NULL, "standingPrice" = 1, "standingAgreedAt" = "agreedAt", "standingAgreedById" = "agreedById", version = version + 1 WHERE id = $1`, [price])).rejects.toThrow(/the one that was agreed/)
+    await expect(admin(`UPDATE "AgreedPrice" SET "unitPrice" = 390, state = 'OFFER', "offeredAt" = now() + interval '1 hour', "agreedAt" = NULL, "agreedById" = NULL, "standingPrice" = 1, "standingAgreedAt" = "agreedAt", "standingAgreedById" = "agreedById", version = version + 1 WHERE id = $1`, [price])).rejects.toThrow(/AgreedPrice_standing_check|the one that was agreed/)
   })
 
   it('Yes on a cell that is no offer is refused (409 in words), a changed one too; nothing is written', async () => {

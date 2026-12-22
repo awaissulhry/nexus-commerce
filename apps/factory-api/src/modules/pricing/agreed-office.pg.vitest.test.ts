@@ -432,7 +432,7 @@ describe('a new price waits, the one agreed before counts until the customer say
     expect(await at()).toMatchObject({ price: agreed.price, state: 'AGREED', standing: null })
     expect((await no('owner', 'POST', '/pricing/agreed/cells/take-back', { ...body, version: (await at()).version }, 409)).message).toBe('Nothing was agreed before this price: type another price instead.')
     // The database holds it: nothing stands beside a price that is agreed.
-    await expect(admin(`UPDATE "AgreedPrice" SET "standingPrice" = 1, "standingAgreedAt" = now(), "standingAgreedById" = $1 WHERE "partyId" = $2 AND state = 'AGREED'`, [OWNER, P1])).rejects.toThrow(/only while a new one waits/)
+    await expect(admin(`UPDATE "AgreedPrice" SET "standingPrice" = 1, "standingAgreedAt" = now(), "standingAgreedById" = $1 WHERE "partyId" = $2 AND state = 'AGREED'`, [OWNER, P1])).rejects.toThrow(/AgreedPrice_standing_check|only while a new one waits/)
   })
 
   it('a yes to an asked price taken back: the price is what it was and the ask waits again', async () => {

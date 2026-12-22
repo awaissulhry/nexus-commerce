@@ -187,8 +187,10 @@ function eachCell<T extends Cell>(cells: readonly T[]): T[] {
 }
 const PRICE = { id: true, companyId: true, state: true, version: true, yesHeldUntil: true, yesHeldById: true } as const
 /** The partner scope: only the customer's own prices are found (another customer's is as unknown as a wrong id). */
-const ownPrice = (request: FastifyRequest, partyId: string, year: number, cell: Cell) =>
-  request.withClient((client) => client.agreedPrice.findFirst({ where: { partyId, year, styleId: cell.ref.styleId, materialValueId: cell.ref.materialValueId!, stepId: cell.stepId }, select: PRICE }))
+const ownPrice = (request: FastifyRequest, partyId: string, year: number, cell: Cell) => request.withClient((client) => priceOfParty(client, partyId, year, cell))
+/** The same inside a command, on its own transaction: always of this party. */
+const priceOfParty = (db: Pick<CommandTools['tx'], 'agreedPrice'>, partyId: string, year: number, cell: Cell) =>
+  db.agreedPrice.findFirst({ where: { partyId, year, styleId: cell.ref.styleId, materialValueId: cell.ref.materialValueId!, stepId: cell.stepId }, select: PRICE })
 
 /** POST /portal/pricing/agreed/yes (see the module's head). */
 export async function sayYes(app: FastifyInstance, request: FastifyRequest, body: YesBody, idempotencyKey?: string): Promise<{ agreed: number; undoSeconds: number | null; sheet: AgreedSheetView }> {
@@ -205,7 +207,7 @@ export async function sayYes(app: FastifyInstance, request: FastifyRequest, body
     const finalAt = finalAtOf(tools.now)
     const rowIds: string[] = []
     for (const cell of cells) {
-      const price = await ownPrice(request, scope.party.id, body.year, cell)
+      const price = await priceOfParty(tools.tx, scope.party.id, body.year, cell)
       if (!price) throw new NotFoundError(words('gone', scope.locale))
       if (price.yesHeldUntil !== null) throw new ConflictError(words('yesWaits', scope.locale))
       if (price.version !== cell.version) throw new ConflictError(words('stale', scope.locale))
