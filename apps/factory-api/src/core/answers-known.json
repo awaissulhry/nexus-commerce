@@ -293,7 +293,6 @@
   "PATCH /portal/brand-book/payments/:paymentId · portal/customer/book/api.ts changePayment · .customer.money.received is left out: wants number",
   "PATCH /portal/brand-book/payments/:paymentId · portal/customer/book/api.ts changePayment · .customer.money.sold is left out: wants number",
   "PATCH /portal/brand-book/payments/:paymentId · portal/customer/book/api.ts changePayment · .customer.payments[].amount is left out: wants number",
-  "PATCH /sales/quotes/:quoteId · areas/planning/promise/api.ts promiseOnQuote · always: .quote.promiseDate wants string",
   "PATCH /sales/quotes/:quoteId · areas/sales/quotes/api.ts updateQuote · .quote.current.depositKind is CAPARRA_PENITENZIALE: does not know that word",
   "PATCH /sales/quotes/:quoteId/lines/:lineId · areas/sales/quotes/api.ts editLine · .quote.current.depositKind is CAPARRA_PENITENZIALE: does not know that word",
   "POST /costing/styles/:styleId/other-costs · areas/products/styles/cost/now/api.ts addOtherCost · .otherCosts[].amount is left out: wants string",
