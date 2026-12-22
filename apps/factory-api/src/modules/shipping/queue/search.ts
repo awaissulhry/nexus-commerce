@@ -54,7 +54,7 @@ function matchWhere(term: string): Prisma.ShipmentWhereInput {
       { parcels: { some: { trackingNumber: contains(term) } } },
       { manualTrackingNumber: contains(term) },
       { lines: { some: { serials: { some: { serial: { equals: term, mode: 'insensitive' } } } } } },
-      ...(carton ? [{ number: { equals: carton.shipmentNumber, mode: 'insensitive' as const }, parcels: { some: { cartonNumber: carton.cartonNumber } } }] : []),
+      ...(carton ? [{ number: { equals: carton.shipmentNumber, mode: 'insensitive' as const }, parcels: { some: { OR: [{ cartonNumber: carton.cartonNumber }, { cartonNumber: null, seq: carton.cartonNumber }] } } }] : []),
     ],
   }
 }
@@ -132,7 +132,7 @@ export async function searchShipments(caller: CommandCaller, query: SearchQuery)
           ? (
               [
                 has(row.number) ? 'NUMBER' : null,
-                carton && row.number.toLowerCase() === carton.shipmentNumber.toLowerCase() && row.parcels.some((parcel) => parcel.cartonNumber === carton.cartonNumber) ? 'CARTON' : null,
+                carton && row.number.toLowerCase() === carton.shipmentNumber.toLowerCase() && row.parcels.some((parcel) => (parcel.cartonNumber ?? parcel.seq) === carton.cartonNumber) ? 'CARTON' : null,
                 serials.length > 0 ? 'SERIAL' : null,
                 trackingNumbers.some(has) ? 'TRACKING' : null,
                 has(row.salesOrder.number) || orders.some((ref) => has(ref.number)) ? 'ORDER' : null,

@@ -1,8 +1,10 @@
 import type { Prisma } from '@nexus/factory-db'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
-import { benchProblems, marksCurrent, openCarton, renumbered, sizeGrid, type CartonLine, type CartonParcel } from '@nexus/factory-domain/shipping/cartons/rules'
+import { benchProblems, labelPrintable, marksCurrent, openCarton, renumbered, sizeGrid, type CartonLine, type CartonParcel } from '@nexus/factory-domain/shipping/cartons/rules'
 import { bestDefault, netWeightKg, PARCEL_PACKAGING_KINDS, type LiveDefault } from '@nexus/factory-domain/shipping/packaging/rules'
 import type { CommandTools, CommandTx } from '../../../core/command'
+import type { MarkContent } from '@nexus/factory-domain/shipping/cartons/marks'
+import type { ShipmentStatus } from '@nexus/factory-domain/shipping/shipments'
 import type { ShipmentHeader } from '../store'
 
 /**
@@ -23,7 +25,7 @@ const LINE_SELECT = {
   workOrderSize: {
     select: {
       colourway: { select: { id: true, code: true, name: true } },
-      workOrder: { select: { number: true, batchNumber: true, style: { select: { id: true, code: true, name: true, garmentTracking: true, sizeScaleId: true, originCountry: true } } } },
+      workOrder: { select: { number: true, batchNumber: true, style: { select: { id: true, code: true, name: true, garmentTracking: true, sizeScaleId: true, originCountry: true, sizes: true } } } },
     },
   },
   serials: { select: { id: true, serial: true, parcelId: true, packedAt: true }, orderBy: { serial: 'asc' } },
@@ -103,6 +105,51 @@ export const cartonParcelsOf = (bench: Bench): CartonParcel[] =>
   bench.parcels.map((parcel) => ({ id: parcel.id, seq: parcel.seq, closed: parcel.cartonNumber !== null, labelled: parcel.trackingNumber !== null || parcel.labelledAt !== null }))
 
 export const numberedOf = (parcel: BenchParcel) => ({ id: parcel.id, seq: parcel.seq, cartonNumber: parcel.cartonNumber, cartonCount: parcel.cartonCount, marksPrinted: parcel.marksPrintedAt !== null })
+
+/** What is in a box for its label: the garments placed in it, scanned at the bench or not (a closed box's are all scanned). */
+export function labelContentsOf(bench: Bench, parcelId: string): (MarkContent & { readonly lineId: string; readonly salesOrderLineId: string })[] {
+  return bench.lines
+    .filter((line) => line.parcelId === parcelId)
+    .map((line) => {
+      const { style, batchNumber } = line.workOrderSize.workOrder
+      const { colourway } = line.workOrderSize
+      return { lineId: line.id, salesOrderLineId: line.salesOrderLineId, styleCode: style.code, styleName: style.name, colourwayCode: colourway.code, colourwayName: colourway.name, size: line.size, quantity: line.quantity, batchNumber, originCountry: style.originCountry, range: style.sizes }
+    })
+}
+
+/** Whether a box's label prints now (factory-domain labelPrintable, with what is placed and scanned in it). */
+export function labelPrints(bench: Bench, parcel: BenchParcel, asked: { readonly status: string; readonly office: boolean }): boolean {
+  const garments = bench.lines.filter((line) => line.parcelId === parcel.id).reduce((sum, line) => sum + line.quantity, 0)
+  const scanned = bench.contents.filter((content) => content.parcelId === parcel.id).reduce((sum, content) => sum + content.quantity, 0)
+  return labelPrintable({ cartonNumber: parcel.cartonNumber, garments, scanned }, { status: asked.status as ShipmentStatus, office: asked.office })
+}
+
+/** The boxes whose label is to be printed: it prints now, and none printed says what the box is now. */
+export const labelsDue = (bench: Bench, asked: { readonly status: string; readonly office: boolean }): BenchParcel[] =>
+  bench.parcels.filter((parcel) => labelPrints(bench, parcel, asked) && !marksCurrent(numberedOf(parcel), bench.parcels.length))
+
+/**
+ * Inside the command that marks the shipment packed: a box with goods that was never closed at the bench (the office packed it) takes
+ * its place and the count, so that its label is due, is found by its code and is printed again like any other.
+ */
+export async function numberPackedBoxes(tools: Pick<CommandTools, 'tx'>, shipmentId: string): Promise<string[]> {
+  const bench = await readBench(tools.tx, shipmentId)
+  const unnumbered = bench.parcels.filter((parcel) => parcel.cartonNumber === null && bench.lines.some((line) => line.parcelId === parcel.id))
+  for (const parcel of unnumbered) {
+    await tools.tx.parcel.update({ where: { id: parcel.id }, data: { cartonNumber: parcel.seq, cartonCount: bench.parcels.length, marksPrintedAt: null, version: { increment: 1 } }, select: { id: true } })
+  }
+  return unnumbered.map((parcel) => parcel.id)
+}
+
+/** Inside the command that unpacks it: a box not wholly scanned is open again, so the bench scans into it and the office changes it. */
+export async function reopenUnscannedBoxes(tools: Pick<CommandTools, 'tx'>, shipmentId: string): Promise<string[]> {
+  const bench = await readBench(tools.tx, shipmentId)
+  const open = bench.parcels.filter((parcel) => parcel.cartonNumber !== null && bench.lines.some((line) => line.parcelId === parcel.id && scannedOf(bench, line.id) < line.quantity))
+  for (const parcel of open) {
+    await tools.tx.parcel.update({ where: { id: parcel.id }, data: { cartonNumber: null, cartonCount: null, marksPrintedAt: null, version: { increment: 1 } }, select: { id: true } })
+  }
+  return open.map((parcel) => parcel.id)
+}
 
 /** The hold in force on the shipment (the oldest), its reason only (the floor never reads the words). */
 export async function holdInForce(db: CommandTx, shipmentId: string): Promise<{ reason: string; placedAt: Date } | null> {

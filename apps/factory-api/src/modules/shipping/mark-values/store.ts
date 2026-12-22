@@ -13,9 +13,23 @@ export async function storedMarkValues(db: CommandTx, shipmentId: string): Promi
   return markValuesOf((await db.shipment.findUnique({ where: { id: shipmentId }, select: { markValues: true } }))?.markValues)
 }
 
-/** Every closed box's label is due again, printed or not: its version tells a print under way (cartons/marks.ts) it is out of date. */
+/**
+ * The boxes whose label was printed once the goods had left: their rows are shut then, so the shipment's history says it
+ * (cartons/marks.ts). Read for boxes without a number only: one printed while PACKED has its number.
+ */
+export async function boxesPrintedAfterLeaving(db: CommandTx, shipmentId: string): Promise<ReadonlySet<string>> {
+  const rows = await db.auditLog.findMany({ where: { recordType: 'Shipment', recordId: shipmentId, action: { in: ['shipping.printMarks', 'shipping.marksPdf'] } }, select: { after: true } })
+  return new Set(
+    rows.flatMap((row) => {
+      const after = row.after as { status?: unknown; cartons?: unknown } | null
+      return after?.status === 'SHIPPED' && Array.isArray(after.cartons) ? (after.cartons as { parcelId: string }[]).map((carton) => carton.parcelId) : []
+    }),
+  )
+}
+
+/** The label of every box, closed or packed by the office, is due again, printed or not: its version tells a print under way (cartons/marks.ts) it is out of date. */
 export async function markLabelsDue(tx: CommandTx, shipmentId: string): Promise<number> {
-  return (await tx.parcel.updateMany({ where: { shipmentId, cartonNumber: { not: null } }, data: { marksPrintedAt: null, version: { increment: 1 } } })).count
+  return (await tx.parcel.updateMany({ where: { shipmentId, OR: [{ cartonNumber: { not: null } }, { lines: { some: {} } }] }, data: { marksPrintedAt: null, version: { increment: 1 } } })).count
 }
 
 /**
