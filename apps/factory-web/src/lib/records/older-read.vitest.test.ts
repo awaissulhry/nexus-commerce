@@ -52,6 +52,7 @@ const NO_RECORD_VERSION: Readonly<Record<string, string>> = {
   'planning/mrp/PlanPage.tsx': 'the latest plan run and its lines (the newest read asked wins)',
   'plant/requests/RequestsPage.tsx': 'a list (the newest read asked wins)',
   'production/dispatch/DispatchPage.tsx': "a day's board, set only by its reads (the newest read asked wins)",
+  'production/now/NowPage.tsx': 'every read of the page has a number (readId); only the one that started last lands, so an older one never replaces it',
   'production/reports/ReportsPage.tsx': 'a daily report, read only',
   'production/wip/FloorNowPage.tsx': 'counts and lists',
   'warehouse/receipts/inbound/InboundBoard.tsx': 'a board (the newest read asked wins)',

@@ -230,7 +230,8 @@ describe('navigation, pages and record links', () => {
 const AREA = fileURLToPath(new URL('..', import.meta.url))
 const FOLDERS = ['library', 'materials', 'operations', 'sizes']
 // B-W2b-238: materials in depth speak their own catalogue (products-materials-depth; its own key test in materials/approval).
-const OWN_CATALOGUE = new Set(['approval', 'properties', 'whereused'])
+// quick: the small window that makes a material where it is missing speaks `products` (its words are checked in materials/quick).
+const OWN_CATALOGUE = new Set(['approval', 'properties', 'whereused', 'quick'])
 // B-W2b-235: operations in depth speak their own catalogue (products-operations-depth; its own key test in operations/depth).
 const OWN_OPERATIONS_CATALOGUE = new Set(['depth'])
 // B-W2b-240: sizes in depth speak their own catalogue (products-sizes-depth; its own key test in sizes/depth).

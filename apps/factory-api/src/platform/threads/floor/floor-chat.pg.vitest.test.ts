@@ -310,8 +310,9 @@ describe('the gate ON at A1', () => {
     expect(first.ask).toMatchObject({ existing: false })
     expect(await callsOf(A.bundle1, 'ASK_UNCLEAR')).toBe(before + 1)
     const [callRow] = await admin('SELECT note, "stationId", "standsElsewhere", place, "workOrderId", "bundleId", status::text AS status FROM "HelpCall" WHERE id = $1', [first.ask.callId])
-    // The phone picked a department with a station: the ask is sent from there.
-    expect(callRow).toMatchObject({ note: 'Made-up: is the logo on the left or the right?', stationId: A.sew1, standsElsewhere: false, place: null, workOrderId: A.wo1, bundleId: A.bundle1, status: 'SENT' })
+    // The phone picked a department, and a station by hand in it: the place is the department in words with the station behind it, and the
+    // ask hangs on that station.
+    expect(callRow).toMatchObject({ note: 'Made-up: is the logo on the left or the right?', stationId: A.sew1, standsElsewhere: true, place: 'Stampaggio a iniezione · SEW-01 · Sewing station 1', workOrderId: A.wo1, bundleId: A.bundle1, status: 'SENT' })
     const [message] = await admin('SELECT "floorMention" FROM "Message" WHERE id = $1', [first.messageId])
     expect(message!.floorMention).toBe('DESIGNER')
     expect((await messagesOf('worker', A.bundle1)).messages.find((one: Json) => one.id === first.messageId).mention).toBe('DESIGNER')

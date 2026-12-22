@@ -105,8 +105,9 @@ describe('step 5 — a run\'s first chat face: 30 px, letters 0.38 × 30, 8 px b
     expect(face).toContain('top: 1px;')
     expect(face).not.toContain('40px')
     // S1's row (read only): the bubbles 52 px in, the face placed from the row's start — the floor rule moves only the face
+    // (`fw-rt-avb`: the face as a button, in the office only: the floor gives no way to open a person)
     const card = readFileSync(new URL('../lib/record-thread/card/card.css', import.meta.url), 'utf8')
     expect(card).toContain('.fw-rt-msg.is-others {\n  padding-inline-start: 52px;\n}')
-    expect(card).toContain('.fw-rt-msg > .fw-rt-av.is-run {\n  position: absolute;\n  top: 0;\n  inset-inline-start: 16px;\n}')
+    expect(card).toContain('.fw-rt-msg > .fw-rt-av.is-run,\n.fw-rt-msg > .fw-rt-avb {\n  position: absolute;\n  top: 0;\n  inset-inline-start: 16px;\n}')
   })
 })
