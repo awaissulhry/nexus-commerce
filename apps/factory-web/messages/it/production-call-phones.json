@@ -1,0 +1,63 @@
+{
+  "title": "Telefoni che suonano quando qualcuno ha bisogno di aiuto",
+  "loading": "Leggo i telefoni…",
+  "failed": "Non è stato possibile leggere i telefoni.",
+  "retry": "Riprova",
+  "notReady": "Gli allarmi sui telefoni che dormono non sono ancora attivi. Fino ad allora una chiamata si vede solo su un telefono con la pagina aperta.",
+  "all_one": "Il telefono di {count} persona che viene chiamata può suonare.",
+  "all_other": "Tutti i {count} telefoni di chi viene chiamato possono suonare.",
+  "some": "{broken} telefoni su {count} non possono suonare: {names}",
+  "someMore": "{broken} telefoni su {count} non possono suonare: {names} e altri {more}",
+  "none": "Nessuno di chi viene chiamato ha ancora un telefono suo qui.",
+  "now_zero": "In questo momento non suona nessun telefono: nessuno di chi viene chiamato è al lavoro con il suo.",
+  "now_one": "In questo momento suona {count} telefono (la persona è al lavoro).",
+  "now_other": "In questo momento suonano {count} telefoni (le persone sono al lavoro).",
+  "without_one": "{count} altra persona può essere chiamata e non ha un telefono suo.",
+  "without_other": "Altre {count} persone possono essere chiamate e non hanno un telefono loro.",
+  "devices": "Assegna un telefono",
+  "list": {
+    "open": "Vedi ogni telefono",
+    "title": "Ogni telefono di {site}",
+    "person": "Di chi è",
+    "state": "Può suonare",
+    "do": "Cosa fare",
+    "close": "Chiudi",
+    "notCalled": "A questa persona non va nessuna chiamata di aiuto.",
+    "titleAll": "Ogni telefono"
+  },
+  "state": {
+    "READY": "Suona",
+    "NEVER": "Non configurato",
+    "OFF": "Disattivato",
+    "BLOCKED": "Bloccato nel telefono",
+    "NEEDS_HOME_SCREEN": "Non nella schermata Home",
+    "NOT_SUPPORTED": "Browser non adatto",
+    "LOST": "Perso",
+    "UNPROVEN": "Mai confermato",
+    "NOT_REACHED": "L’ultimo squillo non è arrivato",
+    "NOT_SEEN": "Non visto da 3 giorni"
+  },
+  "do": {
+    "READY": "Niente.",
+    "NEVER": "Chiedi di entrare dal suo telefono e di premere “Fai suonare questo telefono”.",
+    "OFF": "Chiedi di attivarlo: Profilo › Suona per aiuto.",
+    "BLOCKED": "Nelle impostazioni del telefono consenti le notifiche della pagina, con il suono.",
+    "NEEDS_HOME_SCREEN": "iPhone: metti la pagina nella schermata Home, aprila da lì e configura di nuovo il telefono.",
+    "NOT_SUPPORTED": "Usa Chrome su Android, o la pagina nella schermata Home di un iPhone.",
+    "LOST": "Si riattiva da solo quando apre la pagina.",
+    "UNPROVEN": "Chiedi di premere Profilo › Suona per aiuto › Fai suonare di nuovo, e di guardare il telefono.",
+    "NOT_REACHED": "Il telefono era spento o senza rete. Riprova: Profilo › Suona per aiuto.",
+    "NOT_SEEN": "Nessuno apre la pagina lì da 3 giorni. Chiedi se ha ancora il telefono."
+  },
+  "mine": {
+    "on": "Questo dispositivo suona per te.",
+    "press": "Fai suonare questo dispositivo",
+    "again": "Fallo suonare di nuovo",
+    "busy": "Suona…",
+    "rang": "È arrivato su questo dispositivo. Nessun suono? Attiva il suono delle sue notifiche.",
+    "silent": "Non è arrivato niente. Consenti le notifiche di questa pagina nelle impostazioni del dispositivo, togli “Non disturbare”, poi riprova.",
+    "denied": "Questo dispositivo non consente le notifiche di questa pagina. Consentile nelle impostazioni, poi premi di nuovo.",
+    "browser": "Questo browser non può suonare. Su un iPhone metti prima la pagina nella schermata Home.",
+    "failed": "Non ha funzionato. Riprova."
+  }
+}

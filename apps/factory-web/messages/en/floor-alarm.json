@@ -1,0 +1,68 @@
+{
+  "title": "Ring this phone when somebody needs help",
+  "lead": "The phone then rings in your pocket too, also when the screen is off. Only while you are at work.",
+  "on": "Ring this phone",
+  "notNow": "Not now",
+  "goOn": "Go on",
+  "close": "Close",
+  "asking": "The phone asks: may this page send notifications? Press Allow.",
+  "waiting": "Ringing this phone now…",
+  "rang": {
+    "title": "This phone showed it. Did you hear it?",
+    "yes": "Yes, I heard it",
+    "no": "No sound"
+  },
+  "silent": {
+    "title": "No ring came to this phone",
+    "text": "Look at these three things, then ring again.",
+    "sound": "Turn the sound of the phone up, and silent mode off.",
+    "disturb": "Turn “Do not disturb” off.",
+    "allow": "In the phone’s settings, open the notifications of this page: allow them, with sound."
+  },
+  "noSound": {
+    "title": "It came, but without sound"
+  },
+  "again": "Ring again",
+  "denied": {
+    "title": "This phone does not let the page ring",
+    "text": "In the phone’s settings, open the notifications of this page and allow them. Then come back and press again."
+  },
+  "cannot": {
+    "title": "This browser cannot ring a sleeping phone",
+    "text": "Open the page in Chrome on an Android phone, or from the home screen on an iPhone. Until then keep the page open: the calls show here."
+  },
+  "home": {
+    "title": "iPhone: first put this page on the home screen",
+    "one": "Press Share (the square with the arrow).",
+    "two": "Press “Add to Home Screen”.",
+    "three": "Open Nexus Floor from the home screen and scan a set-up code there.",
+    "why": "Only a page on the home screen can ring an iPhone."
+  },
+  "homeFirst": {
+    "title": "iPhone: put this page on the home screen before the set-up",
+    "text": "The code works once. Use it in the page on the home screen, then this iPhone can ring.",
+    "go": "Set up here, without ringing"
+  },
+  "notReady": "Alarms on sleeping phones are not switched on yet. Keep the page open: the calls show here.",
+  "failed": "It did not work. Try again.",
+  "offline": "No network. Try again when it is back.",
+  "isOn": {
+    "title": "This phone rings when somebody needs help",
+    "text": "Only while you are at work. It stops when you sign out and when your shift ends.",
+    "off": "Turn it off"
+  },
+  "notCalled": "Calls for help do not go to you, so this phone does not ring.",
+  "tile": {
+    "label": "Ring for help",
+    "on": "On",
+    "off": "Off",
+    "broken": "Does not ring"
+  },
+  "opened": {
+    "comes": "{name} is coming.",
+    "someone": "Somebody is coming.",
+    "over": "It is over. Nobody needs to come.",
+    "at": "Place: {name}",
+    "close": "Close"
+  }
+}

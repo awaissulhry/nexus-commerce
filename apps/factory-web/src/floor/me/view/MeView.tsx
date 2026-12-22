@@ -1,7 +1,7 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { ArrowRight, Check, CheckCheck, CircleCheck, Hand, History, Languages, Lightbulb, Lock, Maximize2, Play, TriangleAlert, User, UserCheck, Users, Volume2, VolumeX, WifiOff } from 'lucide-react'
+import { ArrowRight, BellOff, BellRing, Check, CheckCheck, CircleCheck, Hand, History, Languages, Lightbulb, Lock, Maximize2, Play, TriangleAlert, User, UserCheck, Users, Volume2, VolumeX, WifiOff } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
 import { departmentIconOf } from '../../../lib/department/icons'
 import { departmentToneClass, type Department } from '../../../lib/department/model'
@@ -58,6 +58,8 @@ export type MeAction =
   | { readonly type: 'tell' }
   | { readonly type: 'large' }
   | { readonly type: 'sound' }
+  /** This phone rings when somebody needs help: its window. */
+  | { readonly type: 'alarm' }
   | { readonly type: 'person' }
   | { readonly type: 'language' }
   | { readonly type: 'job'; readonly key: TileKey }
@@ -75,6 +77,8 @@ export interface MeModel {
   /** The language spoken now, in its own words (the Language tile's value). */
   readonly languageName: string
   readonly settings: FloorDeviceSettings
+  /** Does this phone ring when somebody needs help; absent: a shared tablet, a person no call goes to, or not switched on for the factory. */
+  readonly alarm?: 'on' | 'off' | 'broken' | null
   /** owr-s5-4 F6: this person's last 12 actions on this phone, newest first (me/record.ts). */
   readonly record: readonly RecordRow[]
   /** The floor's own language (Urdu where offered): the rows' times. */
@@ -128,6 +132,8 @@ export function MeView({ model, onAction }: { model: MeModel; onAction: (action:
   // owr-s5-40 step 2: the page's words as the floor's two lines in Urdu (one word in Italian and English)
   const fw = useFloorWords('floor-help2')
   const fwf = useFloorWords('floor')
+  const ta = useT('floor-alarm')
+  const fa = useFloorWords('floor-alarm')
   const urdu = useFloorLanguage() === 'ur'
   const send = (action: MeAction) => onAction(action)
   const { profile } = model
@@ -245,6 +251,7 @@ export function MeView({ model, onAction }: { model: MeModel; onAction: (action:
           <SetTile icon={<Languages />} label={fw('me.language')} value={model.languageName} onPress={() => send({ type: 'language' })} />
           <SetTile icon={<Maximize2 />} label={fw('me.large')} value={t(model.settings.large ? 'me.on' : 'me.off')} pressed={model.settings.large} onPress={() => send({ type: 'large' })} />
           <SetTile icon={model.settings.sound ? <Volume2 /> : <VolumeX />} label={fw('me.sound')} value={t(model.settings.sound ? 'me.on' : 'me.off')} pressed={model.settings.sound} onPress={() => send({ type: 'sound' })} />
+          {model.alarm ? <SetTile icon={model.alarm === 'on' ? <BellRing /> : <BellOff />} label={fa('tile.label')} value={ta(`tile.${model.alarm}`)} pressed={model.alarm === 'on'} onPress={() => send({ type: 'alarm' })} /> : null}
         </div>
       </HomeSection>
       <div className="fw-me-tiles">

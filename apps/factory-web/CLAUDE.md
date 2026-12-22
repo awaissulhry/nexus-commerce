@@ -67,7 +67,7 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
   a SHIPMENT_TRACK link opens `links/tracking` (SCR-194, task `track-order`).
 - `src/app/(floor)/` + `src/floor/` — the Floor view (SCR-020 … 025): `/floor` (tile home), `/floor/enrol`,
   `/floor/sign-in`, `/floor/notice`, `/floor/scan`, `/floor/sync` (Waiting to send, SCR-023), the web app manifest
-  `/floor/manifest.webmanifest` and icon (no service worker yet). The offline queue (B-W0-30, `floor/queue/`): every
+  `/floor/manifest.webmanifest` and icon. The web's one service worker (`src/sw/push.ts`) only shows pushes; a person's own phone registers it for `/floor` (`floor/alarm/`: "Ring this phone when somebody needs help", after a sign-in and from Me; `lib/push/browser.ts` is the browser's half for office and floor). The offline queue (B-W0-30, `floor/queue/`): every
   floor action that may queue (factory-domain floor-sync QUEUED_ACTIONS) is saved in IndexedDB first (queue.ts:
   `store.queue.enqueue(kind, payload)`; a bundle's ticket numbered from the tablet's own BUNDLE block) and sent in
   order to `POST /floor/sync` when the network is back, on view, after each action and every 20 s; receipts,

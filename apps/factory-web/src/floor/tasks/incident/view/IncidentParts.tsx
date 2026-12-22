@@ -35,7 +35,7 @@ export interface FirstAider {
 export type HelpButton =
   | { readonly kind: 'send'; readonly label: string; readonly busy?: boolean; readonly failed?: boolean }
   | { readonly kind: 'queued'; readonly label: string; readonly ticks: TickState; readonly refusal: string | null }
-  | { readonly kind: 'open'; readonly label: string; readonly status: 'SENT' | 'SEEN' | 'ON_THE_WAY'; readonly place?: 'ask' | 'busy' | 'failed' | null; readonly heard?: HeardWords | null }
+  | { readonly kind: 'open'; readonly label: string; readonly status: 'SENT' | 'SEEN' | 'ON_THE_WAY'; readonly place?: 'ask' | 'busy' | 'failed' | null; readonly heard?: HeardWords | null ; readonly sentAt?: string}
 
 /** Where the page says what became of the red button. */
 export const HURT_STATE_ID = 'fw-in-hurt-state'
@@ -150,7 +150,7 @@ function HelpCall({ model, t, onAction }: { model: EmergencyModel; t: Translate;
           <p className="fw-in-emergency-line">
             <strong>{t(`emergency.helpOpen.${help.status}`, { call: help.label })}</strong>
           </p>
-          {help.status === 'SENT' ? <HeardLine call={{ status: help.status, heard: help.heard }} /> : null}
+          {help.status === 'SENT' ? <HeardLine call={{ status: help.status, heard: help.heard }} hurtSince={help.sentAt ?? null} emergency={model.number} /> : null}
           {help.place ? <WhereAreYou departments={model.departments ?? []} placing={help.place === 'ask' ? null : help.place} online={model.online ?? true} send={({ departmentId }) => onAction({ type: 'hurtPlace', departmentId })} t={th} /> : null}
           <FloorButton size="md" variant="secondary" icon={<Footprints />} onClick={() => onAction({ type: 'openHelp' })}>
             {t('emergency.helpFollow')}

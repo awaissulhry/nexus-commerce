@@ -1,0 +1,21 @@
+/* The step "Ring this phone when somebody needs help" (view/AlarmView.tsx): its list of things to do, and the window's buttons. */
+.fw-alarm-list {
+  display: grid;
+  gap: var(--nds-space-12);
+  margin: 0;
+  padding-inline-start: var(--nds-space-24);
+  text-align: start;
+}
+
+.fw-alarm-acts {
+  display: grid;
+  gap: var(--nds-space-12);
+  margin-block-start: var(--nds-space-20);
+}
+
+.fw-alarm-opened {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--nds-space-8);
+}

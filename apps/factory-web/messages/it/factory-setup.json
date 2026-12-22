@@ -41,7 +41,8 @@
     "workData": "Documento sui dati del lavoro",
     "device": "Un tablet o telefono",
     "printer": "Una stampante per etichette",
-    "people": "Le tue persone"
+    "people": "Le tue persone",
+    "phones": "Telefoni che suonano quando qualcuno ha bisogno di aiuto"
   },
   "detail": {
     "checking": "Controllo in corso…",
@@ -167,6 +168,12 @@
         "notMine_other": "Mancano {count} pulsanti di aiuto a {names}. Li crea il responsabile di produzione"
       },
       "done": "Pronti a {names}"
+    },
+    "phones": {
+      "off": "Gli allarmi sui telefoni che dormono non sono ancora attivi: il server non ha le chiavi. Fino ad allora una chiamata si vede solo su una pagina aperta.",
+      "none": "Nessuno di chi viene chiamato ha ancora un telefono suo qui.",
+      "some": "{broken} telefoni su {count} non possono suonare: {names}",
+      "done": "{count} telefoni possono suonare, anche quando dormono."
     }
   },
   "size": {

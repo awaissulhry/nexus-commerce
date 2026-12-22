@@ -6,6 +6,7 @@ import { newIdempotencyKey } from '../../../lib/api/client'
 import { isApiError } from '../../../lib/api/errors'
 import { companyPrefix } from '../../../lib/session/session'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
+import { CallPhones } from '../../production/calls/phones/CallPhones'
 import { changeUser, createWorker, invite, listCompanies, listRoles, listUsers, listWorkers, setWorkerStatus, type Role, type User, type Worker } from '../shared/api'
 import { runBulk, type BulkResult } from '../shared/bulk'
 import { bulkNotice } from '../shared/reach'
@@ -223,6 +224,9 @@ export function UsersPage() {
     )
 
   return (
+    <>
+    {/* Which of these people's phones ring when somebody needs help. */}
+    {audience === 'floor' ? <CallPhones siteId={null} siteName={null} prefix={prefix} /> : null}
     <UsersView
       model={{ prefix, audience, users, workers, roles, companies, sites, tile, f: address.f, query, pages, asOf, me: session.user.id, can, notice, dialog, busy, dialogProblem, inviteResults, workerMade, stepUp, partners: partners.model }}
       actions={{
@@ -263,5 +267,6 @@ export function UsersPage() {
         partners: partners.actions,
       }}
     />
+    </>
   )
 }

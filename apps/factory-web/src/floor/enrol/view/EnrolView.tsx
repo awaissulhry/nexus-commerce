@@ -11,6 +11,7 @@ import type { FloorMode } from '../../model'
 import { FloorFrameView, type FrameAction, type FrameModel } from '../../frame/view/FloorFrameView'
 import { FloorFacts } from '../../frame/view/FloorFacts'
 import { FloorState } from '../../frame/view/FloorState'
+import '../../alarm/alarm.css'
 
 /**
  * SCR-020 — set up this tablet (design floor.enrol; PLT-056, PLT-227, PLT-236, MES-175, MES-183, MES-181, MES-186): scan the
@@ -58,6 +59,8 @@ export interface Checks {
 
 export type EnrolStep =
   | { kind: 'scan'; problem?: EnrolProblem | null; busy?: boolean }
+  /** An iPhone's browser tab opened the office's code: used there, the page on the home screen (the only one that can ring) has none. */
+  | { kind: 'homeFirst' }
   | { kind: 'replace'; current: { device: string; station: string | null; site: string } }
   | { kind: 'binding'; binding: Binding }
   | { kind: 'install'; binding: Binding; install: InstallState; checks: Checks }
@@ -80,6 +83,8 @@ export type EnrolAction =
   | { type: 'replace' }
   | { type: 'keep' }
   | { type: 'retry' }
+  /** Set up in this tab all the same. */
+  | { type: 'here' }
   | { type: 'continue' }
   | { type: 'install' }
   | { type: 'keep-data' }
@@ -95,7 +100,7 @@ export interface EnrolViewProps {
   camera?: CameraScanner
 }
 
-const STEP_NO: Record<EnrolStep['kind'], number> = { scan: 1, replace: 1, binding: 2, install: 3, kiosk: 4, done: 5 }
+const STEP_NO: Record<EnrolStep['kind'], number> = { scan: 1, homeFirst: 1, replace: 1, binding: 2, install: 3, kiosk: 4, done: 5 }
 
 /** Where the step sits: a phone has no kiosk step, so it is one step shorter. */
 function stepOf(step: EnrolStep): { n: number; total: number } {
@@ -105,6 +110,7 @@ function stepOf(step: EnrolStep): { n: number; total: number } {
 
 export function EnrolView({ model, onAction, onFrame, camera }: EnrolViewProps) {
   const t = useT('floor')
+  const ta = useT('floor-alarm')
   const { step } = model
   const send = (action: EnrolAction) => onAction?.(action)
 
@@ -114,6 +120,18 @@ export function EnrolView({ model, onAction, onFrame, camera }: EnrolViewProps) 
     case 'scan':
       body = <ScanStep step={step} camera={camera} onCode={(code) => send({ type: 'code', code })} />
       if (step.problem) actions = [{ label: t('enrol.scanAgain'), icon: <RotateCcw />, onPress: () => send({ type: 'retry' }) }]
+      break
+    case 'homeFirst':
+      body = (
+        <FloorState tone="info" icon={<Smartphone />} title={ta('homeFirst.title')} text={ta('homeFirst.text')}>
+          <ol className="fw-alarm-list">
+            <li>{ta('home.one')}</li>
+            <li>{ta('home.two')}</li>
+            <li>{ta('home.three')}</li>
+          </ol>
+        </FloorState>
+      )
+      actions = [{ label: ta('homeFirst.go'), icon: <ArrowRight className="fw-mirror" />, onPress: () => send({ type: 'here' }), variant: 'secondary' }]
       break
     case 'replace':
       body = (

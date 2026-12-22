@@ -335,7 +335,7 @@ export function FloorIncident() {
     const view = helpSent ? queuedView(queueSnapshot, helpSent.clientEventId) : null
     const open = hurtCallOf(help, new Date(), view?.item?.result?.id ?? null)
     if (open && (open.status === 'SENT' || open.status === 'SEEN' || open.status === 'ON_THE_WAY') && (!view || view.ticks === 'recorded')) {
-      return { kind: 'open', label, status: open.status, place: asksPlace(open) ? (placing ?? 'ask') : null, heard: open.heard ?? null }
+      return { kind: 'open', label, status: open.status, place: asksPlace(open) ? (placing ?? 'ask') : null, heard: open.heard ?? null, sentAt: open.sentAt }
     }
     if (view) return { kind: 'queued', label, ticks: view.ticks, refusal: view.refusal?.message ?? null }
     if (hurtQueued) return { kind: 'queued', label, ticks: queuedView(queueSnapshot, hurtQueued.clientEventId)?.ticks ?? 'saved', refusal: null }

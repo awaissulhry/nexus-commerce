@@ -41,7 +41,8 @@
     "workData": "Paper on work data",
     "device": "A tablet or phone",
     "printer": "A printer for labels",
-    "people": "Your people"
+    "people": "Your people",
+    "phones": "Phones that ring when somebody needs help"
   },
   "detail": {
     "checking": "Checking…",
@@ -167,6 +168,12 @@
         "notMine_other": "{count} help buttons are missing at {names}. The production manager makes them"
       },
       "done": "Ready at {names}"
+    },
+    "phones": {
+      "off": "Alarms on sleeping phones are not switched on yet: the server has no keys for them. Until then a call shows only on an open page.",
+      "none": "Nobody who is called for help has a phone of their own here yet.",
+      "some": "{broken} of {count} phones cannot ring: {names}",
+      "done": "{count} phones can ring, also when they sleep."
     }
   },
   "size": {

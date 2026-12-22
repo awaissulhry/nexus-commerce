@@ -12,6 +12,7 @@ import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { OFFICE_PAGES } from '../../../shell/nav/office-nav'
 import { addDepartment, addReadyDepartments, sayWork, setDepartmentOpen } from '../../products/styles/routing/builder/departments-api'
 import { refusalOf } from '../../products/styles/routing/builder/model'
+import { phonesLineOf, readPhones } from '../../production/calls/phones/model'
 import { listAccounts } from '../connections/api'
 import { readAttention, type Attention } from '../security/api'
 import type { Read as SecurityRead } from '../security/model'
@@ -38,7 +39,7 @@ export function AdminOverview() {
   const locale = useLocale()
   const held = useMemo(() => new Set(session.permissions), [session.permissions])
   const prefix = companyPrefix(session.company?.code ?? '')
-  const [facts, setFacts] = useState<OverviewFacts>({ companies: CHECKING, setup: CHECKING, identities: CHECKING, devices: CHECKING, printers: CHECKING, privacy: CHECKING, accounts: CHECKING, workers: CHECKING })
+  const [facts, setFacts] = useState<OverviewFacts>({ companies: CHECKING, setup: CHECKING, identities: CHECKING, devices: CHECKING, printers: CHECKING, privacy: CHECKING, accounts: CHECKING, workers: CHECKING, phones: CHECKING })
   // B-W2a-36: Needs attention (any office session; each kind only where the person may read it).
   const [attention, setAttention] = useState<SecurityRead<Attention>>({ state: 'loading' })
   const [ticks, setTicks] = useState<readonly number[] | null>(null)
@@ -74,6 +75,7 @@ export function AdminOverview() {
         privacy: () => privacyOverview(api),
         accounts: () => listAccounts(api, { provider: 'SDI' }),
         workers: () => listWorkers(api),
+        phones: () => readPhones(api, null).then((answer) => ({ switchedOn: answer.ready, line: phonesLineOf(answer) })),
       }
       try {
         const value = await work[name]()

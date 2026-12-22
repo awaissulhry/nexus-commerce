@@ -1,0 +1,63 @@
+{
+  "title": "Phones that ring when somebody needs help",
+  "loading": "Reading the phones…",
+  "failed": "The phones could not be read.",
+  "retry": "Try again",
+  "notReady": "Alarms on sleeping phones are not switched on yet. Until then a call shows only on a phone whose page is open.",
+  "all_one": "The phone of {count} person who is called can ring.",
+  "all_other": "All {count} phones of the people who are called can ring.",
+  "some": "{broken} of {count} phones cannot ring: {names}",
+  "someMore": "{broken} of {count} phones cannot ring: {names} and {more} more",
+  "none": "Nobody who is called has a phone of their own here yet.",
+  "now_zero": "No phone rings at this moment: nobody who is called is at work with one.",
+  "now_one": "{count} phone rings at this moment (its person is at work).",
+  "now_other": "{count} phones ring at this moment (their people are at work).",
+  "without_one": "{count} more person can be called and has no phone of their own.",
+  "without_other": "{count} more people can be called and have no phone of their own.",
+  "devices": "Give a phone",
+  "list": {
+    "open": "See every phone",
+    "title": "Every phone at {site}",
+    "person": "Whose phone",
+    "state": "Can it ring",
+    "do": "What to do",
+    "close": "Close",
+    "notCalled": "No call for help goes to this person.",
+    "titleAll": "Every phone"
+  },
+  "state": {
+    "READY": "Rings",
+    "NEVER": "Not set up",
+    "OFF": "Turned off",
+    "BLOCKED": "Blocked in the phone",
+    "NEEDS_HOME_SCREEN": "Not on the home screen",
+    "NOT_SUPPORTED": "Browser cannot",
+    "LOST": "Lost",
+    "UNPROVEN": "Never heard from",
+    "NOT_REACHED": "Last ring did not arrive",
+    "NOT_SEEN": "Not seen for 3 days"
+  },
+  "do": {
+    "READY": "Nothing.",
+    "NEVER": "Ask them to sign in on their phone and press “Ring this phone”.",
+    "OFF": "Ask them to turn it on: Me › Ring for help.",
+    "BLOCKED": "In the phone’s settings, allow the notifications of the page, with sound.",
+    "NEEDS_HOME_SCREEN": "iPhone: put the page on the home screen, open it there and set the phone up again.",
+    "NOT_SUPPORTED": "Use Chrome on Android, or the page on the home screen of an iPhone.",
+    "LOST": "It turns on again by itself when they open the page.",
+    "UNPROVEN": "Ask them to press Me › Ring for help › Ring again, and to look at the phone.",
+    "NOT_REACHED": "The phone was off or had no network. Try again: Me › Ring for help.",
+    "NOT_SEEN": "Nobody opened the page on it for 3 days. Ask if they still have the phone."
+  },
+  "mine": {
+    "on": "This device rings for you.",
+    "press": "Ring this device",
+    "again": "Ring it again",
+    "busy": "Ringing…",
+    "rang": "It came to this device. No sound? Turn the sound of its notifications on.",
+    "silent": "Nothing came. Allow the notifications of this page in the device’s settings, turn “Do not disturb” off, then try again.",
+    "denied": "This device does not allow notifications of this page. Allow them in its settings, then press again.",
+    "browser": "This browser cannot ring. On an iPhone put the page on the home screen first.",
+    "failed": "It did not work. Try again."
+  }
+}

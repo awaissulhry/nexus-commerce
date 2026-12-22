@@ -1,6 +1,7 @@
 'use client'
 
 import type { ReactNode } from 'react'
+import { isPerPersonCode } from '@nexus/factory-domain/production/calls/place'
 import { ArrowLeft, Camera, Check, CircleAlert, ClipboardPen, Flag, HardHat, House, MapPin, MessageSquarePlus, Package, RotateCw, ShieldAlert, ShieldCheck, TriangleAlert, Users, WifiOff, Wrench, X } from 'lucide-react'
 import { Field } from '@nexus/ui/components'
 import { FloorActionBar, FloorButton, FloorList, FloorListRow, FloorTile, FloorTileGrid, QuantityPad, qtyHeldReason, type FloorActions, type FloorTone } from '@nexus/ui/floor'
@@ -399,7 +400,7 @@ function CallCard({ call, step, asOf, online, departments, send, t, locale, time
   return (
     <div className="fw-floor-stack">
       {/* What a waiting person looks for stands over the card: who has it (or that nobody has), then the one question. */}
-      <HeardLine call={{ status: call.status, heard: call.heard, seenBy: call.coming?.step === 'SEEN' ? (call.coming.by?.name ?? null) : null }} />
+      <HeardLine call={{ status: call.status, heard: call.heard, seenBy: call.coming?.step === 'SEEN' ? (call.coming.by?.name ?? null) : null }} hurtSince={isPerPersonCode(call.type.code) ? call.sentAt : null} />
       {step.done ? <TaskLine tone="success" icon={<Check />}>{t(step.done === 'ask' ? 'ask.done' : step.done === 'place' ? 'place.done' : 'details.done')}</TaskLine> : null}
       {asksPlace(call) ? <WhereAreYou departments={departments} placing={step.placing ?? null} online={online} send={send} t={t} /> : null}
       <FloorCard

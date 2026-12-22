@@ -25,6 +25,14 @@ export function buttonsOf(call: Pick<CallForMe, 'group' | 'mine' | 'type'>, sent
 /** The calls on the screen: one solved here goes at once (it comes back when the office did not take that). */
 export const shownCalls = (calls: readonly CallForMe[], sent: SentAnswers): CallForMe[] => calls.filter((call) => sent[call.id]?.step !== 'SOLVED' || sent[call.id]?.ticks === 'refused')
 
+/** The call whose notice was touched first; a person hurt still stands before every other call. */
+export function firstOf(calls: readonly CallForMe[], tapped: string | null): readonly CallForMe[] {
+  const one = tapped === null ? undefined : calls.find((call) => call.id === tapped)
+  if (!one) return calls
+  const rest = calls.filter((call) => call !== one)
+  return one.hurt ? [one, ...rest] : [...rest.filter((call) => call.hurt), one, ...rest.filter((call) => !call.hurt)]
+}
+
 /** The number on the tab: the calls that wait for somebody, not those I am on the way to. */
 export const waitingOf = (calls: readonly CallForMe[], sent: SentAnswers): number => shownCalls(calls, sent).filter((call) => !call.mine && sent[call.id]?.step !== 'ON_THE_WAY').length
 

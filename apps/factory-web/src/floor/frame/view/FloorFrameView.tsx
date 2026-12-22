@@ -19,6 +19,8 @@ import { topCardShows } from '../offline'
 import { headDepartmentOf, phoneHead, usePhoneHead } from '../phone-head'
 import type { PhoneNav, PhonePage } from '../phone-nav'
 import type { AnswerStep } from '../../basket/help/api'
+import type { OpenedCall } from '../../alarm/api'
+import { OpenedLine } from '../../alarm/view/OpenedLine'
 import type { CallForMe } from '../../calls/api'
 import { waitingOf, type SentAnswers } from '../../calls/model'
 import { CallsStrip } from '../../calls/view/CallsStrip'
@@ -96,7 +98,7 @@ export interface FrameModel {
   /** owb-fl-lm1: the phone's floor frame (a PHONE of the basket world): its pages, and whose head it is (the worker's id). */
   phone?: { readonly nav: PhoneNav; readonly person: string } | null
   /** The open calls the person signed in here hears: first on every page (floor/calls). Left out: they answer none. */
-  calls?: { readonly list: readonly CallForMe[]; readonly sent: SentAnswers } | null
+  calls?: { readonly list: readonly CallForMe[]; readonly sent: SentAnswers; readonly opened?: OpenedCall | null; readonly closeOpened?: () => void } | null
 }
 
 export type FrameAction =
@@ -153,7 +155,7 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
   const all = phone ? head.allDepartments : false
   const department = phone && !all ? headDepartmentOf(head, locale) : null
   // owb-fl6: ONE Undo bar at the foot of every floor page (design § 5zg), above the screen's own actions.
-  const calls = frame.operator && frame.calls && frame.calls.list.length > 0 ? frame.calls : null
+  const calls = frame.operator && frame.calls && (frame.calls.list.length > 0 || frame.calls.opened) ? frame.calls : null
   const waiting = calls ? waitingOf(calls.list, calls.sent) : 0
   const undoBar = frame.undo ? (
     <UndoBar model={frame.undo} onUndo={() => send({ type: 'undo' })} onClose={() => send({ type: 'undo-close' })} onAnyway={(override) => send({ type: 'undo-anyway', override })} onAnywayClose={() => send({ type: 'undo-anyway-close' })} />
@@ -309,6 +311,7 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
       }
     >
       <div id="main-content" tabIndex={-1} className="fw-floor-job">
+        {calls?.opened && calls.closeOpened ? <OpenedLine call={calls.opened} onClose={calls.closeOpened} /> : null}
         {calls ? <CallsStrip calls={calls.list} sent={calls.sent} onAnswer={(callId, step) => send({ type: 'call', callId, step })} onBasket={(code) => send({ type: 'call-basket', code })} /> : null}
         {frame.crew ? <CrewStrip crew={frame.crew} signedIn={Boolean(frame.operator)} lead={Boolean(frame.crewLead)} onAdd={() => send({ type: 'crew-add' })} onChip={(workerId, name) => send({ type: 'crew-chip', workerId, name })} /> : null}
         {frame.moveHeld ? (

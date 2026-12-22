@@ -1,3 +1,4 @@
+import type { PhonesLine } from '../../production/calls/phones/model'
 import { createElement } from 'react'
 import { USUAL_PLACES } from '@nexus/factory-domain/inventory/locations/usual'
 import { START_FISCAL_KINDS, START_KINDS, usualPattern } from '@nexus/factory-domain/numbering/start'
@@ -62,6 +63,8 @@ export const EMPTY_SETUP: SetupAnswer = {
   machines: { may: true, types: 0, missing: 14 },
 }
 /** The parts that are about sites, while there is none. */
+/** Nobody has a phone of their own yet. */
+export const NO_PHONES: PhonesLine = { count: 0, broken: 0, names: [], more: 0, withoutPhone: 0, ringNow: 0, phones: [] }
 export const NO_SITES = { baskets: { sites: [] }, places: { sites: [] }, morningRun: { usual: USUAL_RUN_TIME, sites: [] }, helpCalls: { sites: [] } } satisfies Partial<SetupAnswer>
 export const FULL_SETUP: SetupAnswer = {
   numbers: { companies: [{ ...EMPTY_SETUP.numbers!.companies[0]!, missing: [] }] },
@@ -90,6 +93,7 @@ const FACTS: OverviewFacts = {
   privacy: privacy(false),
   accounts: ok([]),
   workers: ok([]),
+  phones: ok({ switchedOn: false, line: NO_PHONES }),
 }
 const DONE: OverviewFacts = {
   companies: ok([COMPANIES[0]!]),
@@ -100,6 +104,7 @@ const DONE: OverviewFacts = {
   privacy: privacy(true),
   accounts: sdi('LIVE'),
   workers: ok(WORKERS),
+  phones: ok({ switchedOn: true, line: { ...NO_PHONES, count: 4, ringNow: 3 } }),
 }
 
 /** The page's model, as the container builds it from the reads. */
@@ -170,7 +175,7 @@ export const designScreen = defineDesignScreen<OverviewCase>({
   cases: [
     { id: 'normal', label: 'First day: the company and its site are there', model: model(FACTS), note: 'Each state is read from the API. The six departments are ticked and not made yet; "Fill in" shows its list first.' },
     { id: 'started', label: 'Filled in; the floor still waits', model: started, note: 'Nothing is left to fill in, so the band is gone. The e-invoice is connected as a test, one tablet waits for its code.' },
-    { id: 'checking', label: 'Checking', model: model({ companies: checking, setup: checking, identities: checking, devices: checking, printers: checking, privacy: checking, accounts: checking, workers: checking }) },
+    { id: 'checking', label: 'Checking', model: model({ companies: checking, setup: checking, identities: checking, devices: checking, printers: checking, privacy: checking, accounts: checking, workers: checking, phones: checking }) },
     { id: 'first-day', label: 'No company yet', model: model({ ...FACTS, companies: ok([]), privacy: ok([]), setup: ok({ ...EMPTY_SETUP, numbers: { companies: [] }, ...NO_SITES }) }) },
     { id: 'outside-italy', label: 'A company outside Italy', model: model({ ...FACTS, companies: ok([{ ...COMPANIES[0]!, country: 'DE' }]) }), note: 'No e-invoice and no tax rule of Italy.' },
     { id: 'two-companies', label: 'Two companies, the second one bare', model: model({ ...DONE, companies: ok(COMPANIES) }) },

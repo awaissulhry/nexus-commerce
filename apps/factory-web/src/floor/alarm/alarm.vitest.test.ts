@@ -1,0 +1,112 @@
+import { createElement } from 'react'
+import { renderToString } from 'react-dom/server'
+import { describe, expect, it } from 'vitest'
+import { I18nProvider } from '../../lib/i18n/provider'
+import { messagesFor } from '../../lib/i18n/messages'
+import { FloorWordsProvider } from '../../lib/floor-words/provider'
+import type { FloorLocale } from '../../lib/i18n/locales'
+import type { CallForMe } from '../calls/api'
+import { phonesLineOf } from '../calls/heard'
+import { firstOf } from '../calls/model'
+import { HeardLine } from '../calls/view/HeardLine'
+import { FLOOR_NAMESPACES } from '../tasks/routes'
+import type { PhoneAlarm } from './api'
+import { comesBySelf, standingOf, tellsOf, tileOf, type AlarmStanding, type PhoneFacts } from './model'
+import { AlarmBody, type AlarmModel } from './view/AlarmView'
+import { OpenedLine } from './view/OpenedLine'
+
+/** "Ring this phone when somebody needs help": what a phone can do, what it tells the office, and the words of each moment. Every name is made up. */
+
+const phone = (over: Partial<PhoneAlarm> = {}): PhoneAlarm => ({ ready: true, publicKey: 'k', own: true, called: true, alarm: null, ...over })
+const alarm = (state: NonNullable<PhoneAlarm['alarm']>['state']) => ({ state, turnedOnAt: null, lastSentAt: null, lastShownAt: null })
+const can: PhoneFacts = { browser: 'ready', permission: 'default' }
+const granted: PhoneFacts = { browser: 'ready', permission: 'granted' }
+const html = (node: ReturnType<typeof createElement>, locale: FloorLocale = 'en') =>
+  renderToString(createElement(I18nProvider, { locale: locale === 'ur' ? 'en' : locale, messages: messagesFor(locale, ['floor-alarm', 'floor-calls']) }, createElement(FloorWordsProvider, { locale, children: node }))).replace(/<!-- -->/g, '')
+
+describe('what this phone can do', () => {
+  it('is offered only to who can be called, on their own phone, where the factory has it switched on', () => {
+    const of = (over: Partial<PhoneAlarm>, facts = can) => standingOf(phone(over), facts)
+    expect(of({})).toBe('offer')
+    expect(of({ own: false })).toBe('none')
+    expect(of({ called: false })).toBe('none')
+    expect(of({ ready: false })).toBe('notReady')
+    expect(of({}, { browser: 'ios-install', permission: null })).toBe('home')
+    expect(of({}, { browser: 'unsupported', permission: null })).toBe('cannot')
+    expect(of({}, { browser: 'ready', permission: 'denied' })).toBe('denied')
+    expect(of({ alarm: alarm('ON') }, granted)).toBe('on')
+    // On in the office's book, and the phone says no: it is not on.
+    expect(of({ alarm: alarm('ON') }, can)).toBe('offer')
+    expect(standingOf(null, granted)).toBe('none')
+  })
+
+  it('comes by itself once a day, and only where the person can do something', () => {
+    const states: AlarmStanding[] = ['none', 'notReady', 'on', 'offer', 'denied', 'home', 'cannot']
+    expect(states.filter((state) => comesBySelf(state, null, '2026-12-22'))).toEqual(['offer', 'denied', 'home'])
+    expect(states.some((state) => comesBySelf(state, '2026-12-22', '2026-12-22'))).toBe(false)
+    expect(comesBySelf('offer', '2026-12-21', '2026-12-22')).toBe(true)
+  })
+
+  it('tells the office why it cannot ring, once, and takes it back when it can', () => {
+    expect(tellsOf(phone(), can)).toBeNull()
+    expect(tellsOf(phone(), { browser: 'ready', permission: 'denied' })).toBe('BLOCKED')
+    expect(tellsOf(phone({ alarm: alarm('BLOCKED') }), { browser: 'ready', permission: 'denied' })).toBeNull()
+    expect(tellsOf(phone({ alarm: alarm('BLOCKED') }), can)).toBe('OFF')
+    expect(tellsOf(phone(), { browser: 'ios-install', permission: null })).toBe('NEEDS_HOME_SCREEN')
+    expect(tellsOf(phone(), { browser: 'unsupported', permission: null })).toBe('NOT_SUPPORTED')
+    expect(tellsOf(phone({ alarm: alarm('ON') }), can)).toBe('OFF')
+    expect(tellsOf(phone({ alarm: alarm('ON') }), granted)).toBeNull()
+  })
+
+  it('Me has a tile only where there is something to say', () => {
+    expect((['none', 'notReady', 'on', 'offer', 'denied', 'home', 'cannot'] as const).map(tileOf)).toEqual([null, null, 'on', 'off', 'broken', 'broken', 'broken'])
+  })
+})
+
+describe('the words of each moment', () => {
+  it('says what is true: it came, came without sound, or did not come', () => {
+    const body = (model: AlarmModel) => html(createElement(AlarmBody, { model }))
+    expect(body({ standing: 'offer', step: { kind: 'standing' } })).toContain('Only while you are at work')
+    expect(body({ standing: 'on', step: { kind: 'rang' } })).toContain('Did you hear it?')
+    expect(body({ standing: 'on', step: { kind: 'noSound' } })).toContain('Do not disturb')
+    expect(body({ standing: 'on', step: { kind: 'silent' } })).toContain('No ring came to this phone')
+    expect(body({ standing: 'notReady', step: { kind: 'standing' } })).toContain('Alarms on sleeping phones are not switched on yet')
+    expect(body({ standing: 'home', step: { kind: 'standing' } })).toContain('Add to Home Screen')
+  })
+
+  it('a touched notice of a call that somebody else has: who comes, or that it is over', () => {
+    const line = (over: object) => html(createElement(OpenedLine, { call: { id: 'c', status: 'ON_THE_WAY', hurt: true, place: 'Stitching', comes: 'Seed Tariq', mine: false, ...over }, onClose: () => undefined }))
+    expect(line({})).toContain('Seed Tariq is coming.')
+    expect(line({})).toContain('Place: Stitching')
+    expect(line({ comes: null })).toContain('Somebody is coming.')
+    expect(line({ status: 'SOLVED' })).toContain('It is over.')
+  })
+
+  it('has every word in the three languages, and the floor loads them', () => {
+    expect(FLOOR_NAMESPACES).toContain('floor-alarm')
+    const keys = (locale: 'en' | 'it' | 'ur') => Object.keys(messagesFor(locale, ['floor-alarm'])['floor-alarm'] ?? {}).sort()
+    expect(keys('it')).toEqual(keys('en'))
+    expect(keys('ur')).toEqual(keys('en'))
+  })
+})
+
+describe('what the caller reads of the phones', () => {
+  const call = (phones: { sent: number; shown: number; nobody: boolean } | undefined, status = 'SENT') => ({ status, heard: { at: 'FLOOR' as const, now: true, names: [], ...(phones ? { phones } : {}) } })
+  it('"sent to" until a phone says itself that it shows the call; nobody: no phone was reached; nothing where nothing rang', () => {
+    expect(phonesLineOf(call({ sent: 2, shown: 0, nobody: false }))).toMatchObject({ key: 'heard.rung', count: 2 })
+    expect(phonesLineOf(call({ sent: 2, shown: 1, nobody: false }))).toMatchObject({ key: 'heard.rang', count: 1 })
+    expect(phonesLineOf(call({ sent: 0, shown: 0, nobody: true }))).toMatchObject({ key: 'heard.noPhone', tone: 'danger' })
+    expect(phonesLineOf(call(undefined))).toBeNull()
+    expect(phonesLineOf(call({ sent: 2, shown: 1, nobody: false }, 'ON_THE_WAY'))).toBeNull()
+    expect(html(createElement(HeardLine, { call: call({ sent: 2, shown: 0, nobody: false }) }))).toContain('Sent to 2 phones in pockets. None has answered yet.')
+  })
+})
+
+it('the call of a touched notice stands first, but never before a person who is hurt', () => {
+  const one = (id: string, hurt = false) => ({ id, hurt }) as unknown as CallForMe
+  const calls = [one('hurt', true), one('a'), one('b')]
+  expect(firstOf(calls, 'b').map((call) => call.id)).toEqual(['hurt', 'b', 'a'])
+  expect(firstOf([one('h1', true), one('h2', true)], 'h2').map((call) => call.id)).toEqual(['h2', 'h1'])
+  expect(firstOf(calls, 'gone')).toBe(calls)
+  expect(firstOf(calls, null)).toBe(calls)
+})

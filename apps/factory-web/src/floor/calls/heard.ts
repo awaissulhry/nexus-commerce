@@ -1,7 +1,7 @@
 import { z } from 'zod'
 
 /** Who has a call now, as the office says it to its caller (apps/factory-api calls/heard.ts). Null: not known. */
-export const heardSchema = z.object({ at: z.enum(['FLOOR', 'DESIGN_DESK', 'OFFICE']), now: z.boolean(), names: z.array(z.string()), more: z.number().optional() })
+export const heardSchema = z.object({ at: z.enum(['FLOOR', 'DESIGN_DESK', 'OFFICE']), now: z.boolean(), names: z.array(z.string()), more: z.number().optional(), phones: z.object({ sent: z.number(), shown: z.number(), nobody: z.boolean() }).optional() })
 export type HeardWords = z.infer<typeof heardSchema>
 
 export interface HeardCallLine {
@@ -29,4 +29,21 @@ export function heardLineOf(call: HeardCallLine): HeardSentence | null {
   if (!heard.now) return { key: 'heard.nobody', tone: 'danger' }
   if (heard.names.length > 0 && (heard.more ?? 0) > 0) return { key: 'heard.sentToMore', names: heard.names.join(', '), count: heard.more!, tone: 'info' }
   return heard.names.length > 0 ? { key: 'heard.sentTo', names: heard.names.join(', '), tone: 'info' } : { key: 'heard.sentFloor', tone: 'info' }
+}
+
+export interface PhonesSentence {
+  readonly key: 'heard.rang' | 'heard.rung' | 'heard.noPhone'
+  readonly count: number
+  readonly tone: 'info' | 'danger'
+}
+
+/**
+ * What the alarm of the call did on the phones that sleep: how many of them said themselves that they show it, else how many it was sent to;
+ * or that no phone could be reached. Null: it did not ring, or somebody comes.
+ */
+export function phonesLineOf(call: HeardCallLine): PhonesSentence | null {
+  const phones = call.heard?.phones
+  if (!phones || (call.status !== 'SENT' && call.status !== 'SEEN')) return null
+  if (phones.nobody) return { key: 'heard.noPhone', count: 0, tone: 'danger' }
+  return phones.shown > 0 ? { key: 'heard.rang', count: phones.shown, tone: 'info' } : { key: 'heard.rung', count: phones.sent, tone: 'info' }
 }

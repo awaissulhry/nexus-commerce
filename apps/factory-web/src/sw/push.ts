@@ -1,10 +1,16 @@
 /**
- * The office's push service worker (B-W2b-388; design home.notifications popup push-enrol "Get urgent items on this phone";
- * PLT-140): the only service worker of factory-web, served at `/push-sw.js` (src/app/push-sw.js/route.ts) with scope `/`. It
- * shows the pushes B-W2b-385's API sends — JSON `{ v: 1, title, body, url, tag, notificationId }` (factory-domain
- * notifications/preferences/push PushMessage: the words already cut to the reader's grains, no price for whom has none) — and
- * a click opens the push's page of THIS web (any other address opens Home › Notifications). It caches nothing and handles no
- * fetch: the office stays online-only (the floor's offline queue is its own, without a worker).
+ * The push service worker (B-W2b-388; design home.notifications popup push-enrol "Get urgent items on this phone"; PLT-140): the
+ * only service worker of factory-web, served at `/push-sw.js` (src/app/push-sw.js/route.ts). The office registers it for the whole
+ * web (scope `/`), a person's own floor phone for the floor (scope `/floor`): one worker, two registrations. It shows the pushes the
+ * API sends — JSON `{ v: 1, title, body, url, tag, … }` (factory-domain notifications/preferences/push PushMessage: the words
+ * already cut to the reader's grains, no price for whom has none) — and a click opens the push's page of THIS web (any other
+ * address opens the start of its scope). It caches nothing and handles no fetch: the office stays online-only, and the floor's
+ * offline queue is its own, without a worker.
+ *
+ * An alarm (a call for help) says more: `again` rings though its line is on the screen already, `stay` keeps it there until it is
+ * touched, `quiet` only changes the words (somebody comes), and `shown` is the word this worker sends back when the line is on the
+ * screen, so that who called reads that the phone really showed it. That answer needs no sign-in and never stands in the way of
+ * the alarm. The open page of this phone is told too (a test ring says at once "it rang").
  *
  * The worker is ONE self-contained function (no import, no outside name): the route sends its source text, so whatever it
  * needs is defined inside it. Called without a scope it hands back its two rules, for the tests.
@@ -13,14 +19,32 @@
 /** The parts of a service worker's global scope this worker uses (the DOM lib has no worker types here). */
 export interface PushWorkerScope {
   addEventListener(type: string, listener: (event: PushWorkerEvent) => void): void
-  readonly registration: { showNotification(title: string, options: { readonly body: string; readonly tag?: string; readonly data: { readonly url: string } }): Promise<void> }
+  readonly registration: { readonly scope?: string; showNotification(title: string, options: PushOptions): Promise<void> }
   readonly clients: {
-    matchAll(options: { readonly type: 'window'; readonly includeUncontrolled: boolean }): Promise<readonly { readonly url: string; focus(): Promise<unknown> }[]>
+    matchAll(options: { readonly type: 'window'; readonly includeUncontrolled: boolean }): Promise<readonly PushPage[]>
     openWindow(url: string): Promise<unknown>
     claim(): Promise<void>
   }
   readonly location: { readonly origin: string }
+  fetch?(url: string, init: { readonly method: 'POST'; readonly headers: Readonly<Record<string, string>>; readonly body: string; readonly credentials: 'omit'; readonly keepalive: boolean }): Promise<unknown>
   skipWaiting(): Promise<void>
+}
+
+/** An open page of this web. */
+export interface PushPage {
+  readonly url: string
+  focus(): Promise<unknown>
+  navigate?(url: string): Promise<unknown>
+  postMessage?(message: unknown): void
+}
+
+export interface PushOptions {
+  readonly body: string
+  readonly tag?: string
+  readonly renotify?: boolean
+  readonly requireInteraction?: boolean
+  readonly silent?: boolean
+  readonly data: { readonly url: string }
 }
 
 export interface PushWorkerEvent {
@@ -34,17 +58,30 @@ export interface PushShown {
   readonly body: string
   readonly tag: string | undefined
   readonly url: string
+  readonly again: boolean
+  readonly stay: boolean
+  readonly quiet: boolean
+  readonly shown: string | null
 }
 
 export interface PushWorkerRules {
   /** A push's text as the worker shows it, or a quiet fallback when it is not one of ours. */
   readonly readMessage: (text: string | null, origin: string) => PushShown
-  /** Where a click goes: the push's page on this web's origin, else Home › Notifications' entry. */
+  /** Where a click goes: the push's page on this web's origin, else the start of the worker's scope. */
   readonly target: (url: unknown, origin: string) => string
+  /** How the browser is asked to show it. */
+  readonly optionsOf: (shown: PushShown) => PushOptions
 }
 
 export function pushWorker(scope: PushWorkerScope | null): PushWorkerRules | undefined {
-  const FALLBACK_PATH = '/'
+  const SHOWN_PATH = '/api/production/calls/phone/shown'
+  const FALLBACK_PATH = (() => {
+    try {
+      return scope && scope.registration.scope ? new URL(scope.registration.scope).pathname : '/'
+    } catch {
+      return '/'
+    }
+  })()
   const target = (url: unknown, origin: string): string => {
     if (typeof url !== 'string' || url === '') return origin + FALLBACK_PATH
     try {
@@ -69,9 +106,35 @@ export function pushWorker(scope: PushWorkerScope | null): PushWorkerRules | und
       body: message ? words(message.body, 240) : '',
       tag: message && typeof message.tag === 'string' && message.tag !== '' ? message.tag.slice(0, 64) : undefined,
       url: target(message ? message.url : null, origin),
+      again: message?.again === true,
+      stay: message?.stay === true,
+      quiet: message?.quiet === true,
+      shown: message && typeof message.shown === 'string' && message.shown.length <= 300 ? message.shown : null,
     }
   }
-  if (scope === null) return { readMessage, target }
+  const optionsOf = (shown: PushShown): PushOptions => ({
+    body: shown.body,
+    ...(shown.tag ? { tag: shown.tag } : {}),
+    // The browser refuses to ring again without the line it rings for.
+    ...(shown.again && shown.tag && !shown.quiet ? { renotify: true } : {}),
+    ...(shown.stay ? { requireInteraction: true } : {}),
+    ...(shown.quiet ? { silent: true } : {}),
+    data: { url: shown.url },
+  })
+  if (scope === null) return { readMessage, target, optionsOf }
+
+  const pages = () => scope.clients.matchAll({ type: 'window', includeUncontrolled: true })
+  // The phone's own word that the line is on its screen. Three tries: a phone that just woke may have no network for a moment.
+  const answer = async (word: string): Promise<void> => {
+    for (let turn = 0; turn < 3; turn += 1) {
+      try {
+        if (scope.fetch) await scope.fetch(SHOWN_PATH, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ shown: word }), credentials: 'omit', keepalive: true })
+        return
+      } catch {
+        await new Promise((done) => setTimeout(done, 1500 * (turn + 1)))
+      }
+    }
+  }
 
   scope.addEventListener('install', () => {
     void scope.skipWaiting()
@@ -81,7 +144,12 @@ export function pushWorker(scope: PushWorkerScope | null): PushWorkerRules | und
   })
   scope.addEventListener('push', (event) => {
     const shown = readMessage(event.data ? event.data.text() : null, scope.location.origin)
-    event.waitUntil?.(scope.registration.showNotification(shown.title, { body: shown.body, ...(shown.tag ? { tag: shown.tag } : {}), data: { url: shown.url } }))
+    event.waitUntil?.(
+      scope.registration.showNotification(shown.title, optionsOf(shown)).then(async () => {
+        if (shown.tag) for (const page of await pages().catch(() => [])) page.postMessage?.({ type: 'push-shown', tag: shown.tag })
+        if (shown.shown) await answer(shown.shown)
+      }),
+    )
   })
   scope.addEventListener('notificationclick', (event) => {
     const notification = event.notification
@@ -89,9 +157,16 @@ export function pushWorker(scope: PushWorkerScope | null): PushWorkerRules | und
     notification.close()
     const url = target(notification.data ? notification.data.url : null, scope.location.origin)
     event.waitUntil?.(
-      scope.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((open) => {
+      pages().then((open) => {
         const same = open.find((client) => client.url === url)
-        return same ? same.focus() : scope.clients.openWindow(url)
+        if (same) return same.focus()
+        // A phone has one floor page open: it goes to the call in it, instead of a second one over it.
+        const floor = new URL(url).pathname.startsWith('/floor') ? open.find((client) => client.navigate && new URL(client.url).pathname.startsWith('/floor')) : undefined
+        if (!floor?.navigate) return scope.clients.openWindow(url)
+        return floor
+          .focus()
+          .then(() => floor.navigate!(url))
+          .catch(() => scope.clients.openWindow(url))
       }),
     )
   })

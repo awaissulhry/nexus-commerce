@@ -1,0 +1,68 @@
+{
+  "title": "Fai suonare questo telefono quando qualcuno ha bisogno di aiuto",
+  "lead": "Così il telefono suona anche in tasca, anche con lo schermo spento. Solo mentre sei al lavoro.",
+  "on": "Fai suonare questo telefono",
+  "notNow": "Non ora",
+  "goOn": "Avanti",
+  "close": "Chiudi",
+  "asking": "Il telefono chiede: questa pagina può inviare notifiche? Premi Consenti.",
+  "waiting": "Faccio suonare questo telefono…",
+  "rang": {
+    "title": "Il telefono l’ha mostrato. L’hai sentito?",
+    "yes": "Sì, l’ho sentito",
+    "no": "Nessun suono"
+  },
+  "silent": {
+    "title": "A questo telefono non è arrivato niente",
+    "text": "Controlla queste tre cose, poi riprova.",
+    "sound": "Alza il volume del telefono e togli il silenzioso.",
+    "disturb": "Togli “Non disturbare”.",
+    "allow": "Nelle impostazioni del telefono apri le notifiche di questa pagina: consentile, con il suono."
+  },
+  "noSound": {
+    "title": "È arrivato, ma senza suono"
+  },
+  "again": "Fai suonare di nuovo",
+  "denied": {
+    "title": "Questo telefono non lascia suonare la pagina",
+    "text": "Nelle impostazioni del telefono apri le notifiche di questa pagina e consentile. Poi torna qui e premi di nuovo."
+  },
+  "cannot": {
+    "title": "Questo browser non può far suonare un telefono che dorme",
+    "text": "Apri la pagina in Chrome su un telefono Android, o dalla schermata Home su un iPhone. Fino ad allora tieni aperta la pagina: le chiamate si vedono qui."
+  },
+  "home": {
+    "title": "iPhone: prima metti questa pagina nella schermata Home",
+    "one": "Premi Condividi (il quadrato con la freccia).",
+    "two": "Premi “Aggiungi alla schermata Home”.",
+    "three": "Apri Nexus Floor dalla schermata Home e scansiona lì un codice di configurazione.",
+    "why": "Solo una pagina nella schermata Home può far suonare un iPhone."
+  },
+  "homeFirst": {
+    "title": "iPhone: metti questa pagina nella schermata Home prima della configurazione",
+    "text": "Il codice funziona una volta. Usalo nella pagina della schermata Home, così questo iPhone può suonare.",
+    "go": "Configura qui, senza suoneria"
+  },
+  "notReady": "Gli allarmi sui telefoni che dormono non sono ancora attivi. Tieni aperta la pagina: le chiamate si vedono qui.",
+  "failed": "Non ha funzionato. Riprova.",
+  "offline": "Nessuna rete. Riprova quando torna.",
+  "isOn": {
+    "title": "Questo telefono suona quando qualcuno ha bisogno di aiuto",
+    "text": "Solo mentre sei al lavoro. Smette quando esci e quando finisce il turno.",
+    "off": "Disattiva"
+  },
+  "notCalled": "Le chiamate di aiuto non vanno a te, quindi questo telefono non suona.",
+  "tile": {
+    "label": "Suona per aiuto",
+    "on": "Attivo",
+    "off": "Non attivo",
+    "broken": "Non suona"
+  },
+  "opened": {
+    "comes": "{name} sta arrivando.",
+    "someone": "Qualcuno sta arrivando.",
+    "over": "È finito. Non serve più nessuno.",
+    "at": "Luogo: {name}",
+    "close": "Chiudi"
+  }
+}

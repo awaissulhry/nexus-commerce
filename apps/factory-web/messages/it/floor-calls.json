@@ -40,6 +40,12 @@
     "desk": "È sulla scrivania del disegnatore, in ufficio. Non ancora vista.",
     "nobody": "Adesso nessuno ha questa chiamata sul telefono. Vai in ufficio o chiama a voce.",
     "seen": "Qualcuno l’ha vista.",
-    "seenBy": "Vista da {names}."
+    "seenBy": "Vista da {names}.",
+    "rang_one": "{count} telefono mostra la tua chiamata. Nessuno ha ancora detto che viene.",
+    "rang_other": "{count} telefoni mostrano la tua chiamata. Nessuno ha ancora detto che viene.",
+    "rung_one": "Inviata a {count} telefono in tasca. Non ha ancora risposto.",
+    "rung_other": "Inviata a {count} telefoni in tasca. Nessuno ha ancora risposto.",
+    "noPhone": "Nessun telefono è stato raggiunto.",
+    "unanswered": "Nessuno ha ancora risposto. Chiama aiuto a voce adesso e chiama il {number}."
   }
 }

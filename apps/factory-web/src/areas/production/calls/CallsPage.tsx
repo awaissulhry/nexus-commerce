@@ -28,6 +28,7 @@ import {
   type CallRecord,
 } from './api'
 import { addressOf, addressText, CALL_BAR, CALLS_NAMESPACE, CALLS_NAMESPACES, callsCanOf, isCallChange, readProblem, solveBody, typeLabel, writeProblem, type CallsAddress, type ChartBy, type Phrase } from './model'
+import { CallPhones } from './phones/CallPhones' // which phones ring when somebody needs help
 import { CallsView, type CallDialog, type CallsModel } from './view/CallsView'
 // F-PR-02: the customer of the address.
 import { useProductionParty } from '../_shared/customer/use-customers'
@@ -341,6 +342,7 @@ function Container() {
   return (
     <CallsView
       model={model}
+      phones={chartSite ? <CallPhones siteId={chartSite.id} siteName={chartSite.name} prefix={prefix} /> : null}
       actions={{
         onAddress: (next) => {
           setNotice(null)

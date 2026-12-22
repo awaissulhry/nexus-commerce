@@ -10,6 +10,7 @@ import { readCookie, writeCookie } from '../../lib/cookies'
 import { LOCALE_COOKIE } from '../../lib/i18n/locales'
 import { useLocale } from '../../lib/i18n/provider'
 import { OfficeSessionProvider } from '../../lib/session/context'
+import { HurtScreen } from '../../areas/production/calls/alarm/HurtScreen'
 import { recallScope, rememberScope, SCOPE_COOKIE } from '../../lib/session/scope-memory'
 import { companyPrefix, permissionCheck, splitOfficePath, type OfficeSession } from '../../lib/session/session'
 import { recordAddress } from '../../lib/records/record-links'
@@ -220,6 +221,8 @@ function OfficeShellInside({ session, company, site: initialSite = null, childre
             {/* N33: every list's filter bar. */}
             <ListFilterProvider>{children}</ListFilterProvider>
           </ListToolsProvider>
+          {/* A person is hurt on the floor and nobody answers: over whatever page is open. */}
+          <HurtScreen />
         </OfficeScopeProvider>
       </OfficeShellView>
     </OfficeSessionProvider>

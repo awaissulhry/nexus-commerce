@@ -122,15 +122,15 @@ export interface CallsActions {
  * times by kind beside it) and Who is called (type · group · members count, read here; "Edit who is called" in Floor rules & codes).
  * Response times per call, kind and line only: never a person's (Owner F2).
  */
-export function CallsView({ model, actions }: { model: CallsModel; actions?: CallsActions }) {
+export function CallsView({ model, actions, phones }: { model: CallsModel; actions?: CallsActions; /** The phones that ring (../phones), under the calls. */ phones?: ReactNode }) {
   return (
     <WithMessages namespaces={CALLS_NAMESPACES}>
-      <Page model={model} actions={actions} />
+      <Page model={model} actions={actions} phones={phones} />
     </WithMessages>
   )
 }
 
-function Page({ model, actions }: { model: CallsModel; actions?: CallsActions }) {
+function Page({ model, actions, phones }: { model: CallsModel; actions?: CallsActions; phones?: ReactNode }) {
   const t = useCallsT()
   const locale = useLocale()
   const place = { locale, timeZone: model.timeZone }
@@ -197,6 +197,8 @@ function Page({ model, actions }: { model: CallsModel; actions?: CallsActions })
       <section ref={listRef} className="fw-cl-first" aria-label={t('list.label')}>
         <CallsList model={model} actions={actions} filtered={filtered} selected={selected} onSelected={setSelected} acks={acks} solves={solves} />
       </section>
+
+      {phones}
 
       <section aria-label={t('tiles.label')}>
         <MetricStrip
