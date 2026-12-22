@@ -16,8 +16,8 @@ import { addLabelFile } from '../pack-window/api'
 import { stoppedOf } from '../leaving/model'
 import { BorderPapers } from '../papers-needed/BorderPapers'
 import { PAPERS_NS } from '../papers-needed/model'
-import { piecesPapers, readPieces, sendPieces, takePiecesBack, type Pieces, type Sent } from './api'
-import { bodyOf, draftOf, piecesHeld, piecesProblem, PIECES_NS, withWeight, type PiecesDraft, type PiecesProblem } from './model'
+import { makeCustomsPaper, piecesPapers, readPieces, sendPieces, takePiecesBack, type Pieces, type Sent } from './api'
+import { bodyOf, crossesBorder, draftOf, piecesHeld, piecesProblem, PIECES_NS, withWeight, type PiecesDraft, type PiecesProblem } from './model'
 import { SendPiecesView } from './view/SendPiecesView'
 
 /**
@@ -74,12 +74,15 @@ function Window({ shipmentId, onClose, onDone }: { readonly shipmentId: string; 
     setAsk(null)
     let sent: Sent | null = null
     let failed: unknown = null
+    let noInvoice: PiecesProblem | null = null
     const run = async (): Promise<Uint8Array> => {
       if (file && label.current?.file !== file) label.current = { file, id: await addLabelFile(api, shipmentId, file) }
       const body = { ...bodyOf(facts, draft, file ? label.current!.id : null), ...(override ? { override } : {}) }
       const text = JSON.stringify(body)
       if (key.current?.body !== text) key.current = { body: text, key: newIdempotencyKey() }
       sent = await sendPieces(api, shipmentId, body, key.current.key)
+      // Over a customs border, and the reader makes our customs papers: the invoice is made in the same press and printed with the rest.
+      if (facts.customs.mine && crossesBorder(facts, draft)) await makeCustomsPaper(api, sent.partId, 'customs-invoice').catch((error: unknown) => (noInvoice = piecesProblem(error)))
       return piecesPapers(api, sent.partId)
     }
     const printed = facts.note || file !== null
@@ -101,10 +104,13 @@ function Window({ shipmentId, onClose, onDone }: { readonly shipmentId: string; 
       if (said.reload) load()
       return
     }
+    // Over a customs border: what became of its customs invoice, or who still makes it.
+    const missing = noInvoice as PiecesProblem | null
+    const border = !crossesBorder(facts, draft) ? null : missing ? `${t('customs.notMade')} ${missing.detail ?? t(missing.key)}` : facts.customs.mine ? null : t('customs.after')
     // It left, whatever became of the print; Undo takes all of it back.
     onDone?.()
     onClose()
-    const words = [t(done.left > 0 ? 'done.sent' : 'done.last', { count: done.pieces, left: t('pieces', { count: done.left }) }), done.note ? t('done.note', { number: done.note }) : null, failed ? t('done.notOpened') : null].filter(Boolean).join(' ')
+    const words = [t(done.left > 0 ? 'done.sent' : 'done.last', { count: done.pieces, left: t('pieces', { count: done.left }) }), done.note ? t('done.note', { number: done.note }) : null, failed ? t('done.notOpened') : null, border].filter(Boolean).join(' ')
     doneWithUndo({
       message: words,
       undo: async (undoKey) => void (await takePiecesBack(api, done.partId, t('back.undo'), undoKey)),

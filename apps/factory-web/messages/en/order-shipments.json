@@ -138,7 +138,7 @@
     "chip": {
       "splitFrom": "Split from {number}",
       "mergedInto": "Merged into {number}",
-      "noDdt": "Travels without a DDT · Set by hand"
+      "noDdt": "Travels without a delivery note · Set by hand"
     },
     "carries": {
       "pieces_one": "{count} pc",
@@ -153,15 +153,15 @@
     },
     "next": {
       "pack": "Next: pack it ›",
-      "ddt": "Next: issue the DDT ›",
+      "ddt": "Next: issue the delivery note ›",
       "labels": "Next: buy the labels ›",
       "hand": "Next: hand it over ›",
       "ddtMissing": {
         "legalName": "legal name",
         "address": "registered office",
         "vatNumber": "Italian VAT number (partita IVA)",
-        "fiscalCode": "codice fiscale",
-        "rea": "REA number",
+        "fiscalCode": "tax code",
+        "rea": "company register number",
         "shareCapital": "share capital",
         "currency": "currency"
       }
@@ -178,8 +178,8 @@
       "takeOff": "Take this order off…",
       "unpack": "Unpack…",
       "releaseHold": "Release the hold: {reason}…",
-      "ddtOff": "This shipment travels without a DDT…",
-      "ddtBack": "Put back the DDT…",
+      "ddtOff": "This shipment travels without a delivery note…",
+      "ddtBack": "Put back the delivery note…",
       "cancel": "Cancel shipment…",
       "eta": "Set expected arrival…",
       "delivered": "Mark delivered…",
@@ -189,9 +189,9 @@
       "held": {
         "splitPacked": "Only a draft can be split: unpack it first.",
         "movePacked": "Only a draft gives or takes garments: unpack it first.",
-        "ddtLive": "A live DDT names it: annul the DDT first.",
+        "ddtLive": "A live delivery note names it: annul the delivery note first.",
         "labelled": "A parcel has a carrier label: void the labels first.",
-        "ddtCarrier": "The DDT names the carrier: annul it to change who carries.",
+        "ddtCarrier": "The delivery note names the carrier: annul it to change who carries.",
         "carrierFed": "The carrier's own tracking follows it: nothing to type.",
         "proofKept": "Every part of the proof is kept: it never changes.",
         "received": "The garments were received back already."
@@ -213,7 +213,7 @@
     "told": {
       "draft": "The customer is not told: a draft is never shown.",
       "portal": "The customer is not e-mailed; their portal shows it at once.",
-      "ddtOff": "The customer sees the shipment from Packed on, without a DDT.",
+      "ddtOff": "The customer sees the shipment from Packed on, without a delivery note.",
       "tracking": "The customer sees the numbers in their portal at once; no e-mail.",
       "noticeSent": "The shipping notice went to the customer again.",
       "noticeHeld": "The shipping notice did not go; the shipment's Customer notice in Warehouse says why."
@@ -284,7 +284,7 @@
       "unpack": "Unpack",
       "cancel": "Cancel the shipment",
       "takeOff": "Take this order off",
-      "ddtRequired": "Travels without a DDT",
+      "ddtRequired": "Travels without a delivery note",
       "receiveBack": "Receive the garments back"
     },
     "takeOff": {
@@ -297,30 +297,30 @@
       "future": "The time is in the future.",
       "tooOld": "At most {days} days back.",
       "beforePacked": "The time is before the goods were packed.",
-      "beforeDdt": "The time is before the DDT was issued.",
+      "beforeDdt": "The time is before the delivery note was issued.",
       "why": "Say why the goods are recorded as handed over at another time (3 to 500 characters)."
     },
     "ddt": {
-      "title": "{number} travels without a DDT",
-      "backTitle": "Put back the DDT of {number}",
-      "go": "Travel without a DDT",
-      "backGo": "Put back the DDT",
-      "what": "No DDT number is taken (no gap). It is handed over with its parcels and their typed numbers; aggregator labels still need a DDT (book the carrier by hand). The invoice is made by hand in Finance.",
-      "tick": "No DDT travels with these goods.",
+      "title": "{number} travels without a delivery note",
+      "backTitle": "Put back the delivery note of {number}",
+      "go": "Travel without a delivery note",
+      "backGo": "Put back the delivery note",
+      "what": "No delivery note number is taken (no gap). It is handed over with its parcels and their typed numbers; aggregator labels still need a delivery note (book the carrier by hand). The invoice is made by hand in Finance.",
+      "tick": "No delivery note travels with these goods.",
       "hint": "For an Italian company this is allowed only when an immediate invoice travels with the goods (the same rule as “Record a shipment made elsewhere”).",
-      "told": "The customer sees the shipment from Packed on, without a DDT.",
-      "never": "A shipment with a live DDT never takes it; only released garments ship; it reads no country.",
-      "backWhat": "From now on it leaves only with a DDT again: issue it in Warehouse before the hand-over.",
+      "told": "The customer sees the shipment from Packed on, without a delivery note.",
+      "never": "A shipment with a live delivery note never takes it; only released garments ship; it reads no country.",
+      "backWhat": "From now on it leaves only with a delivery note again: issue it in Warehouse before the hand-over.",
       "held": {
         "elsewhere": "A shipment made elsewhere has its own choice.",
         "left": "The goods have left or it is cancelled: this is decided before they leave.",
-        "tick": "Tick “No DDT travels with these goods.”"
+        "tick": "Tick “No delivery note travels with these goods.”"
       },
       "refusal": {
         "ELSEWHERE": "A shipment made elsewhere has its own choice.",
         "LEFT": "The goods have left: this is decided before they leave.",
         "CANCELLED": "The shipment is cancelled.",
-        "DDT_LIVE": "A live DDT names it: annul the DDT first.",
+        "DDT_LIVE": "A live delivery note names it: annul the delivery note first.",
         "SAME": "Nothing to change: it is so already."
       }
     },
@@ -372,8 +372,8 @@
       "unpacked": "{number} is unpacked: it is a draft again.",
       "cancelled": "{number} is cancelled.",
       "takenOff": "This order's garments are off {number}.",
-      "ddtOff": "{number} travels without a DDT.",
-      "ddtBack": "{number} leaves with a DDT again.",
+      "ddtOff": "{number} travels without a delivery note.",
+      "ddtBack": "{number} leaves with a delivery note again.",
       "received": "{count} garments of {number} are back in finished goods."
     },
     "tracking": {
@@ -401,7 +401,7 @@
       "notify": "Send the shipping notice again",
       "notifyHint": "Off by default: the customer sees the new numbers in the portal and on the tracking page at once; an e-mail goes only when ticked.",
       "toldPacked": "The customer sees the numbers in their portal; no e-mail from this window.",
-      "never": "A number from a carrier label is never typed over. The DDT is not touched. The history keeps every old number; the thread gets one office line.",
+      "never": "A number from a carrier label is never typed over. The delivery note is not touched. The history keeps every old number; the thread gets one office line.",
       "done": "The tracking numbers are saved.",
       "doneNotice": "The tracking numbers are saved and the shipping notice went again.",
       "doneNoticeHeld": "The tracking numbers are saved; the shipping notice did not go.",

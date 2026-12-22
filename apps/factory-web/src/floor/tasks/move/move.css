@@ -38,3 +38,8 @@
   width: 100%;
   max-width: 760px;
 }
+
+/* A phone's card is headed by the name of the thing, not by its code. */
+.fw-move[data-phone='true'] .nds-floor-card-code {
+  font-family: var(--nds-font-sans);
+}

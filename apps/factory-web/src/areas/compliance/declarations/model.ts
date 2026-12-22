@@ -743,7 +743,7 @@ export const packCodeKey = (code: string): string => (PACK_CODES.has(code) ? `pa
 
 /** The live events that change this page: the generator's, the leaflet builder's and W1's signed uploads. */
 export const isDeclarationsChange = (change: { readonly type: string }): boolean =>
-  change.type.startsWith('compliance_declarations.') || change.type.startsWith('compliance_user_information.') || change.type === 'style.compliance_document_issued' || change.type === 'style.compliance_document_replaced'
+  change.type.startsWith('compliance_declarations.') || change.type.startsWith('compliance_user_information.') || change.type === 'style.compliance_document_issued' || change.type === 'style.compliance_document_replaced' || change.type === 'style.compliance_document_taken_back'
 
 /** A language's name in the page's language ("Deutsch" → "Tedesco"), else its tag. */
 export function languageName(tag: string, locale: string): string {

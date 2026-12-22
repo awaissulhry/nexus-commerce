@@ -127,3 +127,11 @@
   flex-direction: column;
   gap: var(--nds-space-6);
 }
+
+/* On a phone an alert is a card: what is wrong is read whole. */
+@media (max-width: 760px) {
+  .fw-alerts-title {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}

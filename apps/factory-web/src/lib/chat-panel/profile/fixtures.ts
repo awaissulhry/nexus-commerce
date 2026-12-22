@@ -175,6 +175,13 @@ const personChats = (door: 'office' | 'portal'): ConversationRow[] => [
 ]
 const person = (door: 'office' | 'portal', answer: PersonAnswer | null, more: Partial<PersonProfileModel> = {}): PersonProfileModel => ({ door, state: answer ? 'ready' : 'loading', errorKey: null, answer, canFind: true, ...more })
 
+/** An office order chat's facts as the server answers them (the panel's big design case): made-up people, two pictures. */
+export const DEMO_FACTS = {
+  info: orderInfo('office', { may: may({ openOrder: true, addPeople: true }) }),
+  people: { kind: 'ORDER' as const, people: [...orderOffice], everybody: false, may: { addPeople: true } },
+  media: { items: [file(41, DEMO_PEOPLE.bianca, 'back_logo_v3.png', 'image/png', '2026-12-08T09:00:00Z'), file(42, DEMO_PEOPLE.sam, 'front.png', 'image/png', '2026-12-07T09:00:00Z')], nextCursor: null },
+}
+
 export type ProfileCase = { readonly kind: 'info'; readonly model: ChatInfoModel } | { readonly kind: 'person'; readonly model: PersonProfileModel } | { readonly kind: 'faces'; readonly model: PeopleFacesModel }
 
 function ProfileDesign({ model }: { readonly model: ProfileCase }): ReactElement {

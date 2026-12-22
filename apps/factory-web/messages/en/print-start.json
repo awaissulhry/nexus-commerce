@@ -55,7 +55,7 @@
     "reasonAnyway": "Why do you start anyway?",
     "reasonHint": "The history keeps these words with the start.",
     "problem": {
-      "REVISION": "No released style version: release one in Products › Products › Versions.",
+      "REVISION": "No released version yet: release it on the product’s page, under Versions.",
       "LABEL_TEMPLATE": "The garment label is missing or not active: set it in Compliance › Labels & marking.",
       "WORK_CENTRES": "The site lacks an active work centre for some operations.",
       "BOM": "The BOM does not cover every size and colourway: a new version is needed.",
@@ -97,6 +97,7 @@
       "WAY_TWICE": "Line {line}: its way goes to {department} twice. A basket stops there once.",
       "WAY_LAST_STAYS": "Line {line}: its way does not end at {department}. Every basket ends there all the same.",
       "WAY_AT_CUTTING": "Line {lines} has its own way. This site makes the baskets at cutting: give them this way there.",
+      "CUSTOMER_ASKS": "The customer asked for something else. Answer it first.",
       "PRICE_YES_WAITS": "A second person was asked about the price and has not answered yet.",
       "PRICE_YES_NO": "A second person said no to the price.",
       "NO_LINES": "It has no list of materials yet.",
@@ -141,12 +142,14 @@
       "line": "Line {line}",
       "size_one": "{piece}: {count} piece has no size yet. Pick its size on Lines; its work starts then.",
       "size_other": "{piece}: {count} pieces have no size yet. Pick their size on Lines; their work starts then.",
-      "yes_one": "{piece}: {count} piece waits for the customer’s yes to the first piece. Then press “Make the rest”.",
-      "yes_other": "{piece}: {count} pieces wait for the customer’s yes to the first piece. Then press “Make the rest”.",
       "nothing_one": "{piece}: nothing is made of it now. Look at its sizes on Lines.",
-      "nothing_other": "{piece}: nothing is made of it now. Look at its sizes on Lines."
+      "nothing_other": "{piece}: nothing is made of it now. Look at its sizes on Lines.",
+      "yes_one": "{piece}: {count} piece waits for the customer’s yes to the first piece. Then press “Make the rest”.",
+      "yes_other": "{piece}: {count} pieces wait for the customer’s yes to the first piece. Then press “Make the rest”."
     },
+    "answerIt": "Answer it",
     "ask": {
+      "CUSTOMER": "The customer asked for something else",
       "open_one": "One thing to say yes to",
       "open_other": "{count} things to say yes to",
       "none": "All is said. You can print.",
@@ -176,7 +179,12 @@
       "atCutting": "Printed. The basket cards print at cutting.",
       "undone": "The start is taken back. The papers you printed are not valid any more."
     },
-    "alsoOpen": "Also open: you say yes to it when nothing stops it any more"
+    "alsoOpen": "Also open: you say yes to it when nothing stops it any more",
+    "teams": {
+      "to": "The work goes to: {names}.",
+      "inCharge": "{name} (in charge)",
+      "none": "No team has this order yet: each team can take it."
+    }
   },
   "held": {
     "noRight": "Your role does not print and start the work",

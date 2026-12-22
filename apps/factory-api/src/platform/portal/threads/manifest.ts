@@ -10,6 +10,10 @@ export const manifest = defineManifest({
   'GET /portal/threads': { audiences: ['partner'], permission: 'threads.read', scope: 'party' },
   'GET /portal/threads/:recordType/:recordId': { audiences: ['partner'], permission: 'threads.read', scope: 'party' },
   'POST /portal/threads/:recordType/:recordId/messages': { audiences: ['partner'], permission: 'portal.comment', scope: 'party' },
+  'POST /portal/threads/:recordType/:recordId/messages/waiting': { audiences: ['partner'], permission: 'portal.comment', scope: 'party' },
+  'GET /portal/chat/threads/:recordType/:recordId/cards': { audiences: ['partner'], permission: 'threads.read', scope: 'party' },
+  'POST /portal/threads/waiting/:waitId/undo': { audiences: ['partner'], permission: 'portal.comment', scope: 'party' },
+  'POST /portal/threads/waiting/:waitId/send': { audiences: ['partner'], permission: 'portal.comment', scope: 'party' },
   // B-TH-027: the person's own read mark (whoever reads the conversation).
   'POST /portal/threads/:recordType/:recordId/read': { audiences: ['partner'], permission: 'threads.read', scope: 'party' },
   // ---- B-TH-085: the composer's files — whoever may write here (portal.comment); the handler also asks the upload capability

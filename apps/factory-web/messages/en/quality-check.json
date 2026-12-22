@@ -163,7 +163,6 @@
   },
   "wait": {
     "DOCUMENTS": "The EU declaration or the paper for the user is missing.",
-    "PAPERS_IN": "Missing in {languages}: {papers}.",
     "CERTIFICATE": "The certificate is missing.",
     "COMPLIANCE": "A safety paper is missing.",
     "LOTS": "A material waits for its own release.",
@@ -171,6 +170,10 @@
     "SECOND_PERSON": "A second person must release it.",
     "NO_TEMPLATE": "This order was started without a garment label.",
     "NO_PRINTER": "There is no label printer here.",
+    "NOT_PRINTABLE": "Its garment label cannot be printed.",
+    "DECLARATION_OF_CONFORMITY": "The EU declaration is missing.",
+    "USER_INFORMATION": "The paper for the user is missing.",
+    "PAPERS_IN": "Missing in {languages}: {papers}.",
     "PRINTER_TOO_SMALL": "The label printer {printer} holds {holds} mm, this label is {label} mm.",
     "NO_MEASURES": "Size {size} does not say which body it is for, and the label must say it.",
     "MEASURES_TO_CHECK": "Size {size} has the usual body measures for men, and nobody has looked at them yet.",
@@ -179,8 +182,7 @@
     "NO_ROOM": "The words do not fit on the label.",
     "RETIRED": "The garment label of this order was put away.",
     "LABEL_CERTIFICATE": "Its certificate must be looked at first: a change waits for its answer.",
-    "RULE": "A rule stops its garment label.",
-    "NOT_PRINTABLE": "Its garment label cannot be printed."
+    "RULE": "A rule stops its garment label."
   },
   "do": {
     "CERTIFICATE": "Add the certificate",

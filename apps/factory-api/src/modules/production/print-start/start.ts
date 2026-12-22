@@ -39,7 +39,7 @@ import { checklistOf, readBasics, readReleaseFacts } from '../work-orders/facts'
 import { releaseInCommand, releaseRightsOf } from '../work-orders/release'
 import { hasSeries, readWorkOrder } from '../work-orders/store'
 import { createWorkOrderInCommand, todayOfCommand, type ChangeWorkOrderSource } from '../work-orders/work-orders'
-import { basketsAtPrintBySite, designFilesOf, designWaitsOf, draftGroupsOf, goodsLinesOf, orderNow, priceYesProblems, printOrder, printsOf, sizesToFollowProblems, workOrdersOf } from './store'
+import { basketsAtPrintBySite, customerAsksProblems, designFilesOf, designWaitsOf, draftGroupsOf, goodsLinesOf, orderNow, priceYesProblems, printOrder, printsOf, sizesToFollowProblems, workOrdersOf } from './store'
 import { layOwnWaysInCommand, ownWaysOf, wayAtCutting } from './own-ways'
 import { keepStructuresInCommand } from '../structures/keep' // owb-ss6 6.4 (b)
 import { dropMaterialMemo } from '../dispatch/material-memo'
@@ -149,7 +149,7 @@ export async function printAndStart(caller: CommandCaller, orderId: string, body
         const refusals = [...found.refusals, ...yes]
         // owr-s2-ov2b (BLOCKS A11, A13): a line whose sizes are still to follow prints its known sizes — the rest a warning, kept in the
         // print's audit (`warnings`). vid PR-17: a work order the print cannot make — its cause, a stop (STRUCTURE).
-        const answer = printProblems(checks, [...refusals, ...(await sizesToFollowProblems(tx, lines)), ...(await waysAtPrint(tx, current.id, lines, drafts)).problems, ...(await priceYesProblems(tx, current.id))], releaseRightsOf(context, current.companyId))
+        const answer = printProblems(checks, [...refusals, ...(await customerAsksProblems(tx, current.id)), ...(await sizesToFollowProblems(tx, lines)), ...(await waysAtPrint(tx, current.id, lines, drafts)).problems, ...(await priceYesProblems(tx, current.id))], releaseRightsOf(context, current.companyId))
         const issuesOf = (problems: typeof answer.problems): Issue[] => problems.map((problem) => ({ path: `problem/${problem.code}`, message: problem.workOrderNumber ? `${problem.workOrderNumber}: ${problem.words}` : problem.words, ...(problem.said ? { words: problem.said } : {}) }))
         if (answer.refused) throw new DomainError('conflict', PRINT_REFUSED_WORDS.en, issuesOf(answer.problems))
         if (options.kit) {
@@ -166,10 +166,11 @@ export async function printAndStart(caller: CommandCaller, orderId: string, body
         // What the whole order asks (the yes to its first piece, its certificate): passed here, once; each release passes its own below.
         const asked = await passChecks(tools, refusals.flatMap((problem) => (problem.override ? [{ code: problem.override, words: problem.words, overridable: true }] : [])), body.override)
         if (asked.some((check) => check.code === REST_WITHOUT_YES)) keepWithoutYes(tools, at.ask.map(({ piece }) => piece))
-        const priceYes = answer.overrideCodes.filter((code) => code.startsWith('PRICE_YES_'))
-        if (priceYes.length > 0) tools.overridden({ codes: priceYes, reason: body.override!.reason })
+        const wordedCodes = answer.overrideCodes.filter((code) => code.startsWith('PRICE_YES_') || code === 'CUSTOMER_ASKS')
         // The material shortage gone past with its reason: the override kit's note on every audit row of the print.
         if (answer.needsMaterialReason) tools.overridden(reason === null ? { codes: ['MATERIAL'], reason: '', ticked: ['MATERIAL'] } : { codes: ['MATERIAL'], reason })
+        // After the material (its words stand on the print too): why the work starts although the customer, or a second person, has not answered.
+        if (wordedCodes.length > 0) tools.overridden({ codes: wordedCodes, reason: body.override!.reason })
 
         // 5. Each DRAFT released, today's release (a shortage passes with its reason; the passable stops with the kit's).
         const overrides = { ...(reason !== null || materialTicked ? { materialOverride: { reason: reason ?? TICKED_WORDS } } : {}), ...(answer.overrideCodes.length > 0 && body.override ? { override: body.override } : {}) }

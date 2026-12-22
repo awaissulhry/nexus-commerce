@@ -8,7 +8,9 @@ import { lookupHide, lookupLocation, lookupWorkOrder } from '../api'
 import { zxingCamera } from '../camera'
 import { useFloor, useFloorRouter } from '../FloorApp'
 import { useFloorKeys } from '../keys'
+import { usePhoneHead } from '../frame/phone-head'
 import { modeOf } from '../model'
+import { warehouseOpen } from '../warehouse/scan-open'
 import { lookupMachine } from '../tasks/machine/api'
 import { lookupCarton } from '../tasks/scan/result/carton/api'
 import { TASK_ROUTES } from '../tasks/routes'
@@ -28,7 +30,7 @@ import { ScanView, type RecentScan } from './view/ScanView'
  * card here, as before. owr-s5-4 (R6 D8): a tablet at a production station has the same Scan page; any other tablet keeps today's Scan
  * anything page. owr-s5-12 (W-5): a typed basket number is read as the card is (scan/basket-open.ts): a free code is asked as a basket
  * first, and only a code that is no basket goes on to Scan anything. The code of a printed design page (its work order's number) opens its
- * basket, or lists its baskets to tap: first on a phone; on a station's tablet after its lookups (a cutter's card of the work order stays).
+ * basket (at the warehouse a scan first opens what is done with the thing there: ../warehouse/scan-open), or lists its baskets to tap: first on a phone; on a station's tablet after its lookups (a cutter's card of the work order stays).
  */
 
 const MAX_RECENT = 5
@@ -46,6 +48,19 @@ export function FloorScan() {
   // owr-s5-12: one code asked at a time (a second Open while a typed number is asked does nothing).
   const asking = useRef(false)
   const { me, api, sessionEnded } = store
+  const { warehouse } = usePhoneHead(me?.worker.id ?? null)
+  /** At the warehouse a scan opens what is done with the thing there; false: Scan anything answers. */
+  const openedAtWarehouse = useCallback(
+    async (code: string): Promise<boolean> => {
+      if (!warehouse || !me) return false
+      const open = await warehouseOpen(api, readScan(code, me.scanTag), { give: me.permissions.includes('inventory.issue'), move: me.permissions.includes('inventory.transfer') }, navigator.onLine)
+      if (!open) return false
+      if (open.code === null) router.push(open.page)
+      else store.openWith(open.page, open.code)
+      return true
+    },
+    [api, me, router, store, warehouse],
+  )
 
   const look = useCallback(
     async (code: string) => {
@@ -145,8 +160,8 @@ export function FloorScan() {
       // owr-s5-4 (R6 D8): a tablet at a production station opens the basket page too. owr-s5-12 (W-5): the typed basket number is read
       // as the card is (scan/basket-open.ts, one reader): a basket's label at once, a free code asked as a basket first.
       asking.current = true
-      void basketOpenFor(api, me.device.mode, read, modeOf(me.device.station, me.device.mode))
-        .then((open) => (open ? store.openWith(open.page, open.code) : look(code)))
+      void openedAtWarehouse(code)
+        .then((opened) => (opened ? undefined : basketOpenFor(api, me.device.mode, read, modeOf(me.device.station, me.device.mode)).then((open) => (open ? store.openWith(open.page, open.code) : look(code)))))
         .finally(() => {
           asking.current = false
         })

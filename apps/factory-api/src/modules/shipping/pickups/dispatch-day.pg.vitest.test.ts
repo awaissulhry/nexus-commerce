@@ -374,7 +374,7 @@ describe("the customer's own carrier collects (LOG-053; EXW / FCA)", () => {
     // owr-ov-d2 (BLOCKS D43): a warning of the override kit now ("Let it go, the signature follows": the next test passes it).
     const blocked = await refused('desk', 'POST', `/shipping/shipments/${sc.id}/ship`, {}, 409)
     expect(blocked.issues[0].path).toBe('override/COLLECTION_INCOMPLETE')
-    expect(blocked.message).toMatch(/Still missing: who collected, the vehicle's plate, the DDT signed by the driver\.$/)
+    expect(blocked.message).toMatch(/Still missing: who collected, the vehicle's plate, the delivery note signed by the driver\.$/)
 
     expect((await refused('desk', 'PUT', url, { vehiclePlate: 'AB/12' }, 400)).issues[0].path).toBe('body/vehiclePlate')
     expect((await refused('desk', 'PUT', url, { signatureFileId: newId() }, 400)).issues[0].path).toBe('body/signatureFileId')
@@ -408,7 +408,7 @@ describe("owr-ov-d2 (BLOCKS D43): the customer's carrier collects without who, t
     const collect = await packedShipment('RED-50', { transportBy: 'RECIPIENT' })
     const ship = `/shipping/shipments/${collect.id}/ship`
     const warned = await refused('desk', 'POST', ship, {}, 409)
-    expect(warned).toMatchObject({ code: 'conflict', issues: [{ path: 'override/COLLECTION_INCOMPLETE', message: expect.stringMatching(/Still missing: who collected, the vehicle's plate, the DDT signed by the driver\.$/) }] })
+    expect(warned).toMatchObject({ code: 'conflict', issues: [{ path: 'override/COLLECTION_INCOMPLETE', message: expect.stringMatching(/Still missing: who collected, the vehicle's plate, the delivery note signed by the driver\.$/) }] })
     expect((await refused('desk', 'POST', ship, { override: { reason: 'ok', codes: ['COLLECTION_INCOMPLETE'] } }, 400)).issues[0].path).toBe('body/override/reason')
     const reason = "The driver left in a hurry: his name and the signed DDT follow by mail (made-up)."
     expect((await ok('desk', 'POST', ship, { override: { reason, codes: ['COLLECTION_INCOMPLETE'] } })).shipment.status).toBe('SHIPPED')

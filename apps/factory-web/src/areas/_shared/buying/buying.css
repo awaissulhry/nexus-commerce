@@ -468,3 +468,12 @@ p.fw-by-hint[role='status'] {
     display: none;
   }
 }
+
+/* On a phone a row is a card and grows: its lines say all of themselves ("202.16 − 0 − 0 = 202.16 ft²": the number that counts stands last). */
+@media (max-width: 760px) {
+  .fw-by-ellipsis,
+  .fw-by-cell-sub {
+    white-space: normal;
+    overflow-wrap: break-word;
+  }
+}

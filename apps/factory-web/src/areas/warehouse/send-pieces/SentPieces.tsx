@@ -12,7 +12,9 @@ import { WindowShell } from '../../../lib/window-shell/view/WindowShell'
 import { WithMessages } from '../../../record-panels/i18n'
 import { openPdfWhenMade } from '../box-labels/open-pdf'
 import { useLive } from '../shipments/hooks'
-import { piecesPapers, readPieces, takePiecesBack, type Pieces, type SentPart } from './api'
+import { customsPaperPdf } from '../shipments/export/api'
+import { askForPaper } from '../papers-needed/api'
+import { makeCustomsPaper, piecesPapers, readPieces, takePiecesBack, type CustomsPaper, type Pieces, type SentPart } from './api'
 import { piecesProblem, PIECES_NS } from './model'
 import { SendPieces } from './SendPieces'
 import { SentPiecesView } from './view/SentPiecesView'
@@ -57,6 +59,34 @@ function Body({ shipmentId, onChanged }: { readonly shipmentId: string; readonly
       toast(said.detail ?? t(said.key), 'danger')
     })
   }
+  // Its own customs paper: made once and opened; the same contents open the one that is there.
+  const customs = (part: SentPart, paper: CustomsPaper) => {
+    if (busy) return
+    setBusy(true)
+    openPdfWhenMade(async () => customsPaperPdf(api, shipmentId, (await makeCustomsPaper(api, part.id, paper)).document.documentId), `${facts?.shipment.number ?? 'pieces'}.pdf`)
+      .catch((error: unknown) => {
+        const said = piecesProblem(error)
+        toast(said.detail ?? t(said.key), 'danger')
+      })
+      .finally(() => {
+        setBusy(false)
+        load()
+      })
+  }
+  const ask = (part: SentPart) => {
+    if (busy) return
+    setBusy(true)
+    askForPaper(api, { paper: 'CUSTOMS_INVOICE', shipmentId, partId: part.id })
+      .then(({ name }) => toast(name ? t('customs.askedNow', { name }) : t('customs.askedNobody'), name ? 'success' : 'warning'))
+      .catch((error: unknown) => {
+        const said = piecesProblem(error)
+        toast(said.detail ?? t(said.key), 'danger')
+      })
+      .finally(() => {
+        setBusy(false)
+        load()
+      })
+  }
   const takeBack = async () => {
     if (!back || busy) return
     setBusy(true)
@@ -80,6 +110,9 @@ function Body({ shipmentId, onChanged }: { readonly shipmentId: string; readonly
     <>
       <SentPiecesView
         facts={facts}
+        busy={busy}
+        onCustoms={customs}
+        onAsk={ask}
         onSend={() => setSending(true)}
         onPrint={print}
         onBack={(part) => {
@@ -102,9 +135,6 @@ function Body({ shipmentId, onChanged }: { readonly shipmentId: string; readonly
             <Banner tone="info" title={t('back.what')}>
               {t(back.note?.live ? 'back.note' : 'back.told', { number: back.note?.number ?? '' })}
             </Banner>
-            <Field label={t('back.why')}>
-              <Textarea rows={2} maxLength={300} value={why} onChange={(event) => setWhy(event.target.value)} />
-            </Field>
             <span className="fw-pww-chips">
               {(['rider', 'piece', 'stays'] as const).map((key) => (
                 <FilterChip key={key} pressed={why === t(`back.ready.${key}`)} onClick={() => setWhy(t(`back.ready.${key}`))}>
@@ -112,6 +142,9 @@ function Body({ shipmentId, onChanged }: { readonly shipmentId: string; readonly
                 </FilterChip>
               ))}
             </span>
+            <Field label={t('back.why')}>
+              <Textarea rows={2} maxLength={300} value={why} onChange={(event) => setWhy(event.target.value)} />
+            </Field>
             {problem ? <Banner tone="danger" title={problem} /> : null}
           </div>
         </WindowShell>

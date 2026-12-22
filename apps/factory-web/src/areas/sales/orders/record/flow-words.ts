@@ -28,7 +28,10 @@ export function flowWordsFor(locale: Locale, reader: Reader): Translate {
  * The question of a design that asks for approval, in both languages of the app: who reads it reads their own one, whatever the customer's language is
  * (the customer's page and the mail take it apart with `inLanguage`, as the office's pages do).
  */
-export const designQuestion = (number: string): string => twoLanguages({ it: flowWordsFor('it', 'outside')('design.question', { number }), en: flowWordsFor('en', 'outside')('design.question', { number }) })
+export const designQuestion = (number: string): string => {
+  const key = number ? 'design.question' : 'design.questionNew' // a new order has no number yet: its question names none
+  return twoLanguages({ it: flowWordsFor('it', 'outside')(key, { number }), en: flowWordsFor('en', 'outside')(key, { number }) })
+}
 
 /** The flow's words in the page's language. */
 export function useFlowWords(): Translate {

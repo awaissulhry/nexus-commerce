@@ -46,6 +46,8 @@ export interface QualityCheckModel {
   readonly labelsOwed?: ReactNode
   /** What this reader may put right for a label that cannot print. */
   readonly mayLabel?: LabelRights | undefined
+  /** "Add the paper…" of a product, for who keeps the declarations. */
+  readonly paperAct?: ((styleId: string) => ReactNode) | undefined
   readonly can: { readonly orders: boolean; readonly workOrders: boolean; readonly bundles: boolean; readonly record: boolean; readonly reverse: boolean }
 }
 

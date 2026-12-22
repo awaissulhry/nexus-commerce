@@ -21,7 +21,8 @@ export interface PanelPlace {
   readonly sub: string | null
   /** The 40 px picture (order picture, group tile, General letters). */
   readonly picture: ReactNode
-  readonly onBack: () => void
+  /** Null: the list stands beside the chat (the big view). */
+  readonly onBack: (() => void) | null
   /** Close the panel; null on the floor (its Chat is a page). */
   readonly onClose: (() => void) | null
   /** The title block opens the chat info; null while the profile part is not built (then plain words, no button). */

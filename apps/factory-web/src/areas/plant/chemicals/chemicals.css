@@ -278,3 +278,10 @@
     break-inside: avoid;
   }
 }
+
+/* On a phone the file's name wraps in its card. */
+@media (max-width: 760px) {
+  .fw-ch-ellipsis {
+    white-space: normal;
+  }
+}

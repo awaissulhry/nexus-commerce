@@ -1,7 +1,7 @@
 import { FILES_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { DomainError } from '@nexus/factory-domain/core/errors'
 import { can } from '@nexus/factory-domain/core/permissions'
-import { isMeasurementSheet } from '@nexus/factory-domain/files/measurements'
+import { isBodyData } from '@nexus/factory-domain/files/measurements'
 import { chatDoorWords } from '@nexus/factory-domain/threads/chat/words'
 import { command, type CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
@@ -15,7 +15,7 @@ import { contextOf } from '../threads'
  * work order's own files, shared with its site's floor: the order's file gets a copy there (the same bytes, its source named, OFFICE + FLOOR), and
  * the note carries the copy. The order's own file stays as it was: nothing of the order opens to the floor.
  *
- *   never     a file with prices, or with a person's measurements: 409 refusal/FLOOR_FILE_STAYS, nothing is copied and nothing is written
+ *   never     a file with prices, with a person's measurements, or of a person's body: 409 refusal/FLOOR_FILE_STAYS, nothing is copied and nothing is written
  *   once      a copy this work order's floor has already is taken again (a press repeated after a lost answer, "everybody")
  *   the rest  a file that is not this order's, or not readable here, keeps its id: the note's own check names it, as for every note
  */
@@ -27,7 +27,7 @@ export async function filesForTheFloor(caller: CommandCaller, orderId: string, w
     copies: await client.storedFile.findMany({ where: { sourceFileId: { in: [...fileIds] }, recordType: 'WorkOrder', recordId: workOrder.id, status: 'AVAILABLE', visibility: { has: 'FLOOR' }, floorSiteId: workOrder.siteId }, orderBy: { id: 'asc' }, select: { id: true, sourceFileId: true } }),
   }))
   const ours = new Map(rows.filter((row) => can(actor, FILES_READ, { companyId: row.companyId })).map((row) => [row.id, row] as const))
-  if ([...ours.values()].some((row) => row.priced || isMeasurementSheet(row))) {
+  if ([...ours.values()].some((row) => row.priced || isBodyData(row))) {
     const words = chatDoorWords('FLOOR_FILE_STAYS', 'office', 'en')
     throw new DomainError('conflict', words, [{ path: 'refusal/FLOOR_FILE_STAYS', message: words }])
   }

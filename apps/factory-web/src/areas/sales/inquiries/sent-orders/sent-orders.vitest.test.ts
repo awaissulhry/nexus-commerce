@@ -6,7 +6,7 @@ import { I18nProvider } from '../../../../lib/i18n/provider'
 import { LOCALES } from '../../../../lib/i18n/locales'
 import { CATALOGUE, catalogueFor, createTranslator, messagesFor } from '../../../../lib/i18n/messages'
 import { SENT_ROW, TEXT_ROW, readRow } from '../../orders/list/office-sheet/fixtures'
-import { incomingMoreItems, showsTodayList, sentFactsOf } from './model'
+import { incomingMoreItems, othersOf, showsTodayList, sentFactsOf, waitingOf } from './model'
 import { SentOrdersView } from './SentOrders'
 
 /**
@@ -18,7 +18,7 @@ const view = (rows: Parameters<typeof SentOrdersView>[0]['read'], mayConfirm = t
 
 describe('owb-of-lm1 — Incoming is the prototype’s card of the Sent orders', () => {
   it('the card head, a row per Sent order with its line, and ONE door Confirm the order…', () => {
-    const drawn = view({ status: 'ready', rows: [SENT_ROW, TEXT_ROW] })
+    const drawn = view({ status: 'ready', rows: [SENT_ROW, TEXT_ROW], others: {} })
     expect(drawn).toContain('Every order that a customer sent, in one list.')
     expect(drawn).toContain('RQ-0042 · ')
     expect(drawn).toContain('2 details still open')
@@ -36,10 +36,27 @@ describe('owb-of-lm1 — Incoming is the prototype’s card of the Sent orders',
     expect(source).not.toContain('nds-btn sm ghost')
     for (const locale of LOCALES) for (const key of ['incoming.face.more', 'incoming.face.moreLabel']) expect(CATALOGUE[locale]['orders-sheet']?.[key], `${locale} ${key}`).toBeTruthy()
   })
+  it('the requests and the changes that wait have a line each, which opens exactly those; the card’s number is the number in the menu', () => {
+    const others = othersOf({ REQUEST: 2, CHANGE_REQUEST: 1 })
+    const drawn = view({ status: 'ready', rows: [SENT_ROW, TEXT_ROW], others })
+    expect(waitingOf(2, others)).toBe(5)
+    expect(drawn).toMatch(/>5</)
+    expect(drawn).toContain('2 requests to answer')
+    expect(drawn).toContain('1 change to answer')
+    expect(drawn).toContain('/w/demo/sales/incoming?tile=TO_ANSWER&amp;kind=REQUEST')
+    expect(drawn).toContain('/w/demo/sales/incoming?tile=TO_ANSWER&amp;kind=CHANGE_REQUEST')
+    // None of a kind: no line. Only requests wait: the card does not say "Nothing waits for you."
+    expect(othersOf({ REQUEST: 0, CHANGE_REQUEST: null })).toEqual({})
+    expect(view({ status: 'ready', rows: [], others: { REQUEST: 1 } })).not.toContain('Nothing waits for you.')
+    // Not read: no number, and it says so.
+    const failed = view({ status: 'ready', rows: [SENT_ROW], others: null })
+    expect(failed).toContain('The other requests could not be read now')
+    expect(failed).not.toMatch(/>1</)
+  })
   it('no door without orders.manage; all details given; empty says it calmly', () => {
-    expect(view({ status: 'ready', rows: [SENT_ROW] }, false)).not.toContain('Confirm the order…')
-    expect(view({ status: 'ready', rows: [readRow({ kind: 'REQUEST', id: 'r9', life: 'SENT', may: { confirm: true, deleteDraft: false, editLines: null } })] })).toContain('all details given')
-    expect(view({ status: 'ready', rows: [] })).toContain('Nothing waits for you.')
+    expect(view({ status: 'ready', rows: [SENT_ROW], others: {} }, false)).not.toContain('Confirm the order…')
+    expect(view({ status: 'ready', rows: [readRow({ kind: 'REQUEST', id: 'r9', life: 'SENT', may: { confirm: true, deleteDraft: false, editLines: null } })], others: {} })).toContain('all details given')
+    expect(view({ status: 'ready', rows: [], others: {} })).toContain('Nothing waits for you.')
     expect(sentFactsOf(TEXT_ROW)).toEqual({ text: true, open: 0 })
   })
   it('today’s list opens with ?all=1 or any of its own terms (deep links: ?open=, ?new=1, ?mail=); the page keeps both', () => {
@@ -54,12 +71,12 @@ describe('owb-of-lm1 — Incoming is the prototype’s card of the Sent orders',
   // owr-s2-39b step 1 (look round 7 M-2: the cards' sub line said the legal name; design "Volta Riders · 1 piece · …"): the customer's SHORT
   // name through the ONE rule (lib/order-cells/customer-name.ts), and the title through the ONE "<number> · <subject>" rule.
   it('the card says the customer’s short name, never the legal one; no subject: the number alone (PR-22)', () => {
-    const named = view({ status: 'ready', rows: [readRow({ ...SENT_ROW, party: { id: 'p-1', code: 'C-ALPHA', name: 'Alpha Racing S.r.l.', tradeName: 'Alpha Racing' } })] })
+    const named = view({ status: 'ready', rows: [readRow({ ...SENT_ROW, party: { id: 'p-1', code: 'C-ALPHA', name: 'Alpha Racing S.r.l.', tradeName: 'Alpha Racing' } })], others: {} })
     expect(named).toContain('Alpha Racing · ')
     expect(named).not.toContain('S.r.l.')
-    const plain = view({ status: 'ready', rows: [readRow({ ...SENT_ROW, party: { id: 'p-1', code: 'C-ALPHA', name: 'Alpha Racing S.r.l.', tradeName: null } })] })
+    const plain = view({ status: 'ready', rows: [readRow({ ...SENT_ROW, party: { id: 'p-1', code: 'C-ALPHA', name: 'Alpha Racing S.r.l.', tradeName: null } })], others: {} })
     expect(plain).toContain('Alpha Racing S.r.l. · ')
-    const blank = view({ status: 'ready', rows: [readRow({ ...SENT_ROW, number: 'RQ-0042', subject: '  ' })] })
+    const blank = view({ status: 'ready', rows: [readRow({ ...SENT_ROW, number: 'RQ-0042', subject: '  ' })], others: {} })
     expect(blank).toContain('RQ-0042')
     expect(blank).not.toContain('RQ-0042 · New order')
     expect(blank).not.toContain('No subject yet')

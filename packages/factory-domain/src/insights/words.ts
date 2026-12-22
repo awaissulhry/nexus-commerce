@@ -39,7 +39,7 @@ export const CODE_WORDS: Readonly<Record<string, Readonly<Record<string, string>
   complianceChecks: { REVISION: 'no released revision', LABEL_TEMPLATE: 'garment label', CERTIFICATE: 'certificate coverage', DECLARATION_OF_CONFORMITY: 'Declaration of Conformity', USER_INFORMATION: 'user information leaflet' },
   steps: { PRODUCTION: 'production', LABELS: 'garment labels', SHIPPING: 'shipping' },
   heldReason: {
-    DMARC_FAIL: "its sender's address failed the DMARC check",
+    DMARC_FAIL: 'we could not prove who sent it',
     SPAM: 'it looks like spam',
     UNKNOWN_SENDER: 'its sender is not a contact of the record',
     THREAD_CLOSED: 'the thread it answers is closed',
@@ -260,9 +260,14 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'HURT_REPORT.blocks': 'The law counts from the accident: make the report, or say why there is none.',
   'LEFT_SIGN_IN_OPEN.OPEN': 'The last day of {name} was {day}. Their office sign-in still works.',
   'LEFT_SIGN_IN_OPEN.blocks': 'They can still read what the office reads: close the sign-in.',
+  'PAPER_MISSING.DECLARATION': 'The EU declaration of {style} is missing.',
+  'PAPER_MISSING.USER_INFORMATION': 'The paper for the user of {style} is missing.',
+  'PAPER_MISSING.BOTH': 'The EU declaration and the paper for the user of {style} are missing.',
+  'PAPER_MISSING.CERTIFICATE': 'No certificate covers {style}.',
+  'PAPER_MISSING.blocks': 'Checked and waiting for it: {baskets}.',
   'CHANGE_ORDER.SUBMITTED': 'Change order {number} for {style} waits for your approval: {title}.',
   'CHANGE_ORDER.blocks': 'Its new revision is not released until every required approver says yes.',
-  'SMV_CHANGE.PROPOSED': 'Operation {code}: an SMV change to {minutes} minutes from {effectiveDate} waits for your approval.',
+  'SMV_CHANGE.PROPOSED': 'Operation {code}: the time for one piece changes to {minutes} minutes from {effectiveDate}. It waits for your yes.',
   'SMV_CHANGE.blocks': 'Routings, piece rates and costs keep the current minutes until a second person approves it.',
   'PLAN_VERSION.SUBMITTED': 'Inspection plan {code} version {number} waits for your approval.',
   'PLAN_VERSION.blocks': 'Inspections keep using the approved version until a second person approves this one.',
@@ -319,6 +324,8 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'why.MAIL_STOPPED.integrations_manage': 'You manage the connections of the factory.',
   'why.HURT_REPORT.safety_incidents_manage': "You keep this site's incidents.",
   'why.LEFT_SIGN_IN_OPEN.users_deactivate': 'You look after the sign-ins.',
+  'why.PAPER_MISSING.compliance_declarations_manage': 'You add the declarations and the papers for the user.',
+  'why.PAPER_MISSING.compliance_certificates_manage': 'You keep the certificates.',
   'why.SMV_CHANGE.product_smv_approve': "You approve this company's SMV changes, and someone else proposed it.",
   'why.PLAN_VERSION.quality_plans_approve': "You approve this company's inspection plans, and someone else wrote this version.",
   'why.APPROVAL_TASK.approvals_decide': 'Its approval rule names you or your role here, and someone else asked for it.',
@@ -578,6 +585,11 @@ export function customerRequestWords(facts: {
 /** B-W2b-F13b: a delivery address a customer added in the portal, waiting for our check (`address`: street and city). */
 export function deliveryAddressWords(facts: { readonly customer: string; readonly address: string }): RowWords {
   return { sentence: phrase('DELIVERY_ADDRESS.WAITING', { customer: facts.customer, address: facts.address }), blocks: phrase('DELIVERY_ADDRESS.blocks') }
+}
+
+/** A paper that checked pieces wait for: the product, which paper, and the baskets that lie still. */
+export function paperMissingWords(facts: { readonly papers: 'DECLARATION' | 'USER_INFORMATION' | 'BOTH' | 'CERTIFICATE'; readonly style: string; readonly baskets: string }): RowWords {
+  return { sentence: phrase(`PAPER_MISSING.${facts.papers}`, { style: facts.style }), blocks: phrase('PAPER_MISSING.blocks', { baskets: facts.baskets }) }
 }
 
 /** What a factory designer handed over for a customer and waits for the office (`what`: words, a finished design, the wish to write). */

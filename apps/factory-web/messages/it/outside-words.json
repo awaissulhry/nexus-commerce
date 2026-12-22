@@ -116,6 +116,24 @@
     },
     "body": {
       "showAll": "Mostrate tutto ({count} righe)"
+    },
+    "outbox": {
+      "failed": "Non inviato · {reason}. Il vostro testo resta.",
+      "back": "Tornate nella casella"
+    },
+    "undo": {
+      "button": "Annullate",
+      "label": "Riprendetelo: parte tra {seconds} secondi"
+    },
+    "reason": {
+      "noRight": "non potete più scrivere qui"
+    },
+    "voice": {
+      "speed": "Velocità {speed}×. Premete per {next}×"
+    },
+    "oks": {
+      "say": "Dite OK: l’avete letto",
+      "saidWord": "Avete detto {word}. Premete per toglierlo"
     }
   },
   "record-thread-composer": {
@@ -505,5 +523,22 @@
     "again": "Riprovate",
     "leave": "Lasciate com'è",
     "changed": "Nel frattempo è cambiato. Guardate com'è ora prima di continuare."
+  },
+  "record-thread-attach": {
+    "tray": {
+      "retry": "Riprovate",
+      "remove": "Togliete {name}"
+    },
+    "failed": {
+      "failed": "riprovate",
+      "forbidden": "non potete caricare file qui"
+    },
+    "refused": {
+      "page": "un file SVG, HTML o uno script non è mai accettato (il browser lo eseguirebbe): inviate un PDF o un PNG"
+    },
+    "held": {
+      "failed_one": "{count} file non caricato · Riprovate o toglietelo",
+      "failed_other": "{count} file non caricati · Riprovate o toglieteli"
+    }
   }
 }

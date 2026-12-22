@@ -124,7 +124,7 @@ describe('who a row is for (whyMine: the right to act, four eyes, the grain, the
     // B-W2b-190: the order requests customers sent from the portal (orders.manage).
     // B-W2b-183: customers' change and cancel requests (orders.manage).
     // B-W2b-307: + change orders asked of me (product.changes.approve), inspection plan versions to approve, the engine's requests.
-    expect(tileKindsFor(roleActor('quality_inspector'))).toEqual(['LOT_HOLD', 'REGISTER_DUTY', 'STYLE_COMPLIANCE', 'TASK_DUE', 'MENTION', 'RULE_ALERT', 'NCR_DECISION', 'SUPPLIER_DOCUMENT', 'CHANGE_ORDER', 'PLAN_VERSION', 'APPROVAL_TASK', 'REMINDER', /* garments waiting for the final inspection of their order */ 'FINAL_INSPECTION'])
+    expect(tileKindsFor(roleActor('quality_inspector'))).toEqual(['LOT_HOLD', 'REGISTER_DUTY', 'STYLE_COMPLIANCE', 'TASK_DUE', 'MENTION', 'RULE_ALERT', 'NCR_DECISION', 'SUPPLIER_DOCUMENT', 'CHANGE_ORDER', 'PLAN_VERSION', 'APPROVAL_TASK', 'REMINDER', 'FINAL_INSPECTION' /* garments that wait for the final inspection of their order */, 'PAPER_MISSING'])
     // B-W2b-307: the production manager also approves SMV changes (product.smv.approve).
     // B-PR-26: + customers' requests it answers (production.brand.manage: urgent, pause, resume; sales.samples.manage: a sample round).
     // B-SA-044: + the work-order changes it may apply (workorders.manage).
@@ -281,7 +281,7 @@ describe('the states that put a record on Today', () => {
     expect(whyMine(viewerOf(roleActor('quality_inspector')), mail)).toBeNull()
     expect([mailSeverity('TRIAGE'), mailSeverity('HELD'), mailSeverity('FAILED')]).toEqual(['MEDIUM', 'MEDIUM', 'LOW'])
     expect(mailToSortWords({ sender: 'Anna Demo', subject: 'Order 200 jackets', state: 'HELD', heldReason: 'DMARC_FAIL' }).sentence.text).toBe(
-      '"Order 200 jackets" from Anna Demo is held: its sender\'s address failed the DMARC check.',
+      '"Order 200 jackets" from Anna Demo is held: we could not prove who sent it.',
     )
     expect(mailToSortWords({ sender: 'a@example.com', subject: null, state: 'TRIAGE', heldReason: null }).sentence).toMatchObject({ key: 'MAIL_TO_SORT.TRIAGE_NO_SUBJECT', params: { sender: 'a@example.com' }, text: 'Mail from a@example.com reached no record: sort it.' })
   })

@@ -255,6 +255,18 @@ describe('the weekly payment proposal (FIN-140, FIN-142; PQ1:01, PQ1:02)', () =>
     expect(candidates.items.find((item: Json) => item.invoiceId === p2Big.id).inProposal).toEqual({ id: proposal.id, status: 'APPROVED' })
   })
 
+  it('what stands in the approved list is not paid a second time by hand; in a list that is a draft it leaves the list', async () => {
+    const byHand = (invoice: Json) => call('clerk', 'POST', `/payables/invoices/${invoice.id}/pay`, { version: invoice.version, paidOn: TODAY })
+    expect(await refusal(byHand(await current(p2Small.id)), 409)).toEqual(['refusal/IN_PAYMENT_LIST'])
+    expect((await ok(call('clerk', 'GET', `/payables/to-pay?companyId=${A.company}`))).rows.find((row: Json) => row.id === p2Small.id)).toMatchObject({ state: 'RIGHT', inList: { id: proposal.id, approved: true } })
+    const early = (await ok(approve('approverA', await sdiInvoice('T403-0956', [{ description: 'Campioni ter', quantity: '1', unitPrice: '40.00' }])))).invoice
+    const draft = (await ok(call('clerk', 'POST', '/payables/proposals', { companyId: A.company, lines: [{ invoiceId: early.id }] }), 201)).proposal
+    expect((await ok(call('clerk', 'GET', `/payables/to-pay?companyId=${A.company}`))).rows.find((row: Json) => row.id === early.id)).toMatchObject({ inList: { id: draft.id, approved: false } })
+    expect((await ok(byHand(early))).invoice.status).toBe('PAID')
+    expect((await ok(call('clerk', 'GET', `/payables/proposals/${draft.id}`))).proposal).toMatchObject({ status: 'DRAFT', totals: { lines: 0 }, version: draft.version + 1 })
+    await ok(call('clerk', 'POST', `/payables/proposals/${draft.id}/cancel`, { version: draft.version + 1, reason: 'Paid by hand.' }))
+  })
+
   it('recorded paid once the transfers left the bank: every invoice PAID; no remittance while the switch is off', async () => {
     expect(await refusal(call('clerk', 'POST', `/payables/proposals/${proposal.id}/paid`, { version: proposal.version, paidOn: '2099-01-01', paymentRef: 'CRO 0000-TEST' }), 400)).toEqual(['body/paidOn'])
     const paid = await ok(call('clerk', 'POST', `/payables/proposals/${proposal.id}/paid`, { version: proposal.version, paidOn: TODAY, paymentRef: 'CRO 0000-TEST-403' }))

@@ -626,12 +626,14 @@ describe('the W2b-6 golden flow: a cost sheet approved, an order packed by scan 
     for (const serial of serialsOf('52').slice(1)) carton = (await scan(serial.serial)).parcelId
     const closed2 = await ok(P.warehouse, 'POST', `${url}/cartons/${carton}/close`, { grossWeightKg: '6.4', printerId: G.labelPrinter })
     expect(closed2.marks).toMatchObject({ printed: true })
-    // The second carton made the first "1 of 2": its marks are due again (the bench says so) and print once more.
-    let bench = await ok(P.warehouse, 'GET', `${url}/cartons`)
-    expect((bench.cartons as Json[]).map((entry) => entry.marksCurrent)).toEqual([false, true])
-    expect(JSON.stringify(bench.problems)).toContain('MARKS_NOT_PRINTED')
-    await ok(P.warehouse, 'POST', `${url}/cartons/marks/print`, { printerId: G.labelPrinter }, 201)
-    bench = await ok(P.warehouse, 'GET', `${url}/cartons`)
+    // A box closed while pieces still wait says its number alone, for nobody knows the count yet; the last one says "2 / 2". So both
+    // labels are true, none is due again and nothing prints twice.
+    const boxOnLabel = async (closed: Json) => {
+      const [job] = await admin<{ zpl: string }>(w, `SELECT zpl FROM "PrintJob" WHERE id = $1`, [closed.marks.jobIds[0]])
+      return /\^FDBox\^FS[^]*?\^FD([^^]*)\^FS/.exec(job!.zpl)?.[1]
+    }
+    expect([await boxOnLabel(closed1), await boxOnLabel(closed2)]).toEqual(['1', '2 / 2'])
+    const bench = await ok(P.warehouse, 'GET', `${url}/cartons`)
     expect((bench.cartons as Json[]).map((entry) => [entry.closed, entry.marksCurrent])).toEqual([
       [true, true],
       [true, true],

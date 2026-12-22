@@ -442,6 +442,12 @@ type StoredReceipt = { readonly requestHash: string; readonly response: unknown 
 const findReceipt = (client: Pick<CommandTx, 'idempotencyReceipt'>, scope: string, key: string): Promise<StoredReceipt | null> =>
   client.idempotencyReceipt.findFirst({ where: { scope, key }, select: { requestHash: true, response: true } })
 
+/**
+ * Whether this very press was answered before (the same command, the same Idempotency-Key): what is checked before the command to say no in
+ * better words must let it through then, so that the command gives the first answer again. A lost answer never reads as a refusal.
+ */
+export const answeredBefore = async (caller: CommandCaller, scope: string, key: string | undefined): Promise<boolean> => key !== undefined && (await caller.withClient((client) => findReceipt(client, scope, key))) !== null
+
 function answerFrom<Result>(stored: StoredReceipt, hash: string): CommandOutcome<Result> {
   if (stored.requestHash !== hash) throw new IdempotencyKeyReusedError()
   return { result: (stored.response as { result: Result }).result, replayed: true }

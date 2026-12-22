@@ -211,6 +211,9 @@ export function openAddress(notification: Pick<Notification, 'anchor' | 'record'
   const id = at < 0 ? '' : anchor.slice(at + 1)
   // A call for a hurt person that waits for its report: the list of incidents, where the three presses are.
   if (kind === 'hurt-call' && built.has('/plant/incidents')) return '/plant/incidents'
+  // A checked basket that waits for a paper or for a second person: Quality check with that basket open; or the window that adds the paper.
+  if (kind === 'basket-check' && id && built.has('/quality/check')) return `/quality/check?open=${encodeURIComponent(id)}`
+  if (kind === 'add-paper' && id && built.has('/compliance/declarations')) return `/compliance/declarations?add=${encodeURIComponent(id)}`
   if (kind === 'task' && id) return recordAddress({ type: 'Task', id }, built)
   if (kind === 'today' && id && built.has('/home/today')) return `/home/today?open=${encodeURIComponent(id)}`
   if (kind === 'approval' && id && built.has('/home/approvals')) return approvalNoticeHref('', id, notification.record.type)

@@ -67,6 +67,8 @@ export const previewSchema = z.object({
   placed: z.object({ done: z.number(), of: z.number() }),
   /** owb-ss-lm2a: the design still waits for the customer's yes ("You can print now"). */
   designWaits: z.boolean().default(false),
+  /** The teams the order was given to, the one in charge first; empty: none yet; absent: an older read says nothing. */
+  teams: z.array(z.object({ name: z.string(), inCharge: z.boolean() })).optional(),
   /** owb-ss-lm2b: Print again's "Printed again before": the last three prints again, newest first. */
   printedAgain: z.array(z.object({ at: z.string(), by: z.string().nullable(), reason: z.enum(['LOST', 'DAMAGED', 'SMALL_CHANGE', 'ONE_MORE_COPY']), note: z.string().nullable(), pages: z.number(), cards: z.number() })).default([]),
   /** owb-ss-lm2a: what the sample basket card prints: the customer's CODE, never the name; the due day. */

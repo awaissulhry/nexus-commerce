@@ -1012,6 +1012,17 @@
       "pieces_other": "{count} pieces",
       "all": "All requests",
       "allHint": "Every request: phone calls, mail, prospects, change requests and quotes",
+      "others": {
+        "REQUEST_one": "{count} request to answer",
+        "REQUEST_other": "{count} requests to answer",
+        "CHANGE_REQUEST_one": "{count} change to answer",
+        "CHANGE_REQUEST_other": "{count} changes to answer"
+      },
+      "othersSub": {
+        "REQUEST": "By phone, by mail or from somebody new",
+        "CHANGE_REQUEST": "A customer wants to change or cancel an order"
+      },
+      "othersFailed": "The other requests could not be read now: open the list",
       "more": "More",
       "moreLabel": "More for Incoming"
     }

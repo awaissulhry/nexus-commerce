@@ -53,7 +53,7 @@
 }
 .fw-md-tile[data-on],
 .fw-md-tile[data-over] {
-  outline: 2px solid var(--nds-focus-ring);
+  outline: 2px solid var(--nds-primary);
   outline-offset: 2px;
 }
 .fw-md-tile-face {
@@ -79,7 +79,7 @@ button.fw-md-tile-face:focus-visible,
 .fw-md-tile-x:focus-visible,
 .fw-md-all:focus-visible,
 .fw-md-more-row:focus-visible {
-  outline: 2px solid var(--nds-focus-ring);
+  outline: 2px solid var(--nds-primary);
   outline-offset: 2px;
 }
 .fw-md-tile-i {

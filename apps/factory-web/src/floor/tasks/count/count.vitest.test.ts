@@ -3,7 +3,7 @@ import { ApiError } from '../../../lib/api/errors'
 import { readScan } from '../../scan/scan-model'
 import { countProblemOf } from './api'
 import { designScreen } from './fixtures'
-import { binCounted, binOfCode, differenceRows, knownRefusal, lineTally, openBins, padBounds, padLines, passOf, quantityText, unitOfScan, unitsScanned, withLine, type BinLine, type BinRead, type Difference, type ToCount } from './model'
+import { binCounted, binOfCode, differenceRows, endsAtOnce, knownRefusal, lineTally, openBins, padBounds, padLines, passOf, quantityText, unitOfScan, unitsScanned, withLine, type BinLine, type BinRead, type Difference, type ToCount } from './model'
 
 /** SCR-178 Count (B-W2b-310): the rules without a screen, and how the API's refusals read. Made-up bins, hides and lots. */
 
@@ -101,5 +101,14 @@ describe('SCR-178\'s design cases', () => {
   it('cover every state the brief names, each id once', () => {
     const ids = designScreen.cases.map((item) => item.id)
     for (const id of ['what', 'what-empty', 'what-loading', 'what-error', 'what-offline', 'choose', 'bin', 'bin-already', 'bin-pad-line', 'bin-offline', 'differences', 'differences-none', 'differences-moved', 'finished', 'finished-recounts', 'finished-kept', 'refused-own-recount', 'error', 'notice-held', 'no-permission']) expect(ids).toContain(id)
+  })
+})
+
+describe('one press at the end on a phone', () => {
+  it('only where nothing differs and nothing moved meanwhile; a tablet always shows the differences', () => {
+    expect(endsAtOnce({ none: true, movedSinceStart: 0 }, true)).toBe(true)
+    expect(endsAtOnce({ none: false, movedSinceStart: 0 }, true)).toBe(false)
+    expect(endsAtOnce({ none: true, movedSinceStart: 2 }, true)).toBe(false)
+    expect(endsAtOnce({ none: true, movedSinceStart: 0 }, false)).toBe(false)
   })
 })

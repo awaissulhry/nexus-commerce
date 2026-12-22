@@ -3,7 +3,7 @@ import { countingPrice } from '@nexus/factory-domain/pricing/standing'
 import { NO_ROWS, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { PRICE_LISTS_VIEW } from '@nexus/factory-domain/sales/pricelists/permissions'
-import { yearOfDay } from '@nexus/factory-domain/sales/pricing/agreed-or-list-price'
+import { countingFactsOf, yearOfDay, type AgreedPriceFact } from '@nexus/factory-domain/sales/pricing/agreed-or-list-price'
 import { Dec, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import type { CommandTx } from '../../core/command'
 
@@ -58,12 +58,19 @@ export async function agreedCellsOf(db: Reader, actor: Actor, input: { readonly 
     where: { AND: [reach as Prisma.AgreedPriceWhereInput, { styleId: { in: [...new Set(input.styleIds)] }, year: { lte: yearOfDay(input.day) }, ...(input.partyIds ? { partyId: { in: [...new Set(input.partyIds)] } } : {}) }] },
     select: { companyId: true, partyId: true, styleId: true, materialValueId: true, year: true, unitPrice: true, state: true, standingPrice: true, currency: true, step: { select: { fromQty: true } }, materialValue: { select: { name: true } } },
   })
-  const latest = new Map<string, number>()
-  for (const row of rows) latest.set(keyOf(row), Math.max(latest.get(keyOf(row)) ?? row.year, row.year))
-  return rows
-    .filter((row) => row.year === latest.get(keyOf(row)))
-    .map((row) => ({ row, counts: countingPrice({ unitPrice: row.unitPrice.toString(), state: row.state, standingPrice: row.standingPrice?.toString() ?? null }) }))
-    .map(({ row, counts }) => ({ companyId: row.companyId, partyId: row.partyId, styleId: row.styleId, materialValueId: row.materialValueId, material: row.materialValue.name, year: row.year, fromQty: row.step.fromQty, unitPrice: new Dec(counts.unitPrice), state: counts.state, currency: row.currency }))
+  const facts = rows.map((row) => ({
+    row,
+    fact: { styleId: row.styleId, materialValueId: row.materialValueId, year: row.year, fromQuantity: row.step.fromQty, ...countingPrice({ unitPrice: row.unitPrice.toString(), state: row.state, standingPrice: row.standingPrice?.toString() ?? null }) } satisfies AgreedPriceFact,
+  }))
+  const byKey = new Map<string, AgreedPriceFact[]>()
+  for (const { row, fact } of facts) byKey.set(keyOf(row), [...(byKey.get(keyOf(row)) ?? []), fact])
+  const counting = new Map([...byKey].flatMap(([key, ofKey]) => countingFactsOf(ofKey, input.day).map((fact) => [`${key}|${fact.year}|${fact.fromQuantity}`, fact] as const)))
+  return facts.flatMap(({ row, fact }) => {
+    const counts = counting.get(`${keyOf(row)}|${fact.year}|${fact.fromQuantity}`)
+    return counts
+      ? [{ companyId: row.companyId, partyId: row.partyId, styleId: row.styleId, materialValueId: row.materialValueId, material: row.materialValue.name, year: row.year, fromQty: row.step.fromQty, unitPrice: new Dec(counts.unitPrice), state: counts.state, currency: row.currency }]
+      : []
+  })
 }
 
 /**

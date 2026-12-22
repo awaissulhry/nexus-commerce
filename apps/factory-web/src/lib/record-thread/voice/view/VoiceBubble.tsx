@@ -6,6 +6,7 @@ import { useT } from '../../../i18n/provider'
 import { useFileLink } from '../../card/use-thumbnails'
 import { useStoreMedia } from '../../../store-address/StoreMedia' // FR-10 (R3 #4): the link lives 60 s — renewed before a play
 import { landedLength, mss, PROBE_AT, progressOf } from '../model'
+import { SpeedButton } from './SpeedButton'
 import '../voice.css'
 
 /**
@@ -35,6 +36,7 @@ export function VoiceBubble({ fileId, door = 'office', seconds }: { fileId: stri
   const kept = typeof seconds === 'number' && Number.isFinite(seconds) && seconds > 0 ? seconds : null
   const [length, setLength] = useState<number | null>(kept)
   const [at, setAt] = useState(0)
+  // A renewed address starts at the element's default speed: atSpeed sets both.
   // FR-24 (review N11): this note in the page's set; its `stop` uses this draw's rule.
   const note = useRef<{ stop: () => void }>({ stop: () => undefined })
   note.current.stop = () => {
@@ -121,6 +123,7 @@ export function VoiceBubble({ fileId, door = 'office', seconds }: { fileId: stri
           }}
         />
       ) : null}
+      {link ? <SpeedButton audio={audio} words={{ t, key: 'voice.speed' }} /> : null}
     </div>
   )
 }

@@ -55,9 +55,11 @@ function Head({ place, tools, line, lock }: { place: PanelPlace; tools?: ReactNo
   const closeWords = t(place.bridge && form === 'office' ? 'office.closePanel' : `${form}.close`)
   return (
     <div className={`fw-cp-head is-chat${place.band ? ' is-bridge' : ''}`} role="group" aria-label={place.title}>
-      <Button size="sm" variant="quiet" className="icon fw-cp-hbtn" aria-label={backWords} title={backWords} onClick={place.onBack}>
-        <ChevronLeft size={18} aria-hidden />
-      </Button>
+      {place.onBack ? (
+        <Button size="sm" variant="quiet" className="icon fw-cp-hbtn" aria-label={backWords} title={backWords} onClick={place.onBack}>
+          <ChevronLeft size={18} aria-hidden />
+        </Button>
+      ) : null}
       {place.onInfo ? (
         <button type="button" className="fw-cp-headb" aria-label={`${t(`${form}.info`)}: ${place.title}`} title={t('head.infoTitle')} onClick={place.onInfo}>
           {block}
@@ -67,7 +69,7 @@ function Head({ place, tools, line, lock }: { place: PanelPlace; tools?: ReactNo
       )}
       {place.onFind ? (
         // owr-s1-14 (look r26; prototype chat.js:121, app.js:113): pressed while the chat's search shows; a second press goes back to the chat.
-        <Button size="sm" variant="quiet" className="icon fw-cp-hbtn" aria-label={searchWords} title={searchWords} aria-pressed={place.finding === true} aria-keyshortcuts={place.door === 'office' ? '/' : undefined /* the office thread's "/" (RecordThread) */} onClick={place.finding ? place.onBack : place.onFind}>
+        <Button size="sm" variant="quiet" className="icon fw-cp-hbtn" aria-label={searchWords} title={searchWords} aria-pressed={place.finding === true} aria-keyshortcuts={place.door === 'office' ? '/' : undefined /* the office thread's "/" (RecordThread) */} onClick={(place.finding ? place.onBack : null) ?? place.onFind}>
           <Search size={18} aria-hidden />
         </Button>
       ) : null}

@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { businessDate, defineContract, id, input, output, overrideField } from '@nexus/factory-domain/core/contracts'
 import { takeBackDoorOut } from '@nexus/factory-domain/core/take-back'
-import { acceptContract } from '../portal-ordering/contract'
+import { acceptContract, addressShown } from '../portal-ordering/contract'
 import { AHEAD_CODES } from './ahead'
 
 /**
@@ -30,6 +30,8 @@ const look = output({
   sizes: z.array(sizeQuestion),
   questions: z.array(question),
   notes: z.array(note),
+  /** The delivery addresses the customer added that this yes is the yes to: the press names each with its version (`addressesRead`). */
+  newAddresses: z.array(addressShown),
   /** A line still lacks something the window asks in its own fields (a product, a colour, its pieces): in words. */
   held: z.string().nullable(),
   /** Every stop at once, and what would stop the Print after the Confirm, each with the record where it is solved (./ahead). */
@@ -89,6 +91,8 @@ export const takeBacksContract = defineContract({
       acts: z.array(act),
       /** What a take-back of the confirm leaves and names before the press. */
       confirm: output({ paperSent: z.array(z.string()), depositAsked: z.boolean(), teamsStay: z.boolean(), draftWorkOrders: z.array(z.string()) }),
+      /** The questions that ended with the order when it closed: they stay ended, who opens it again asks anew what is still needed. */
+      asksEnded: z.number().int(),
     }),
   },
 })

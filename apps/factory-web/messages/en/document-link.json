@@ -16,13 +16,13 @@
     "notShipped": "not shipped yet"
   },
   "kind": {
-    "DDT": "Transport document (DDT)",
+    "DDT": "Delivery note",
     "DECLARATION_OF_CONFORMITY": "EU Declaration of Conformity",
     "USER_INFORMATION": "User information",
     "OTHER": "Document"
   },
   "row": {
-    "ddt": "DDT {number}",
+    "ddt": "Delivery note {number}",
     "styled": "{kind} · {style}",
     "revision": "{name} · revision {revision}",
     "file": "File shared by the sender"

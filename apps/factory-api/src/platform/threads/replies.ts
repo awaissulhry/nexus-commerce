@@ -1,19 +1,25 @@
-import { THREADS_POST, THREADS_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import type { Prisma } from '@nexus/factory-db'
+import { FILES_MANAGE, THREADS_POST, THREADS_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
+import { DomainError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
-import { can, type ScopedRecord } from '@nexus/factory-domain/core/permissions'
+import { can, type Actor, type Permission, type ScopedRecord } from '@nexus/factory-domain/core/permissions'
+import { eventFor } from '@nexus/factory-domain/events/define'
+import { mayOwnFileGo } from '@nexus/factory-domain/threads/chat/waiting'
+import { chatDoorWords } from '@nexus/factory-domain/threads/chat/words'
+import { events as threadEvents } from '@nexus/factory-domain/threads/events'
 import { REPLY_REFUSAL_WORDS, type ReplyRefusalCode } from '@nexus/factory-domain/threads/replies'
 import { cleanBody, noteProblems, uniqueIds } from '@nexus/factory-domain/threads/rules'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../core/command'
-import { actorOf } from '../../core/context'
+import { actorOf, type OfficeContext } from '../../core/context'
+import { contentWalledFor } from '../files/content-wall'
 import { partyReaders } from '../portal/tasks/people'
 import type { MessageView, ThreadView } from './contract'
-import { designerStepOf, mayOnThread, mayShare, notShareableRefusal, wallScopeOf } from './records'
+import { designerStepOf, mayOnThread, mayShare, notShareableRefusal, wallScopeOf, type WallScope } from './records'
 import { threadPlaceOf } from './records' // B-SA-048
 import { assertTellsCustomer } from './designer-wall' // the designer's wall
 import { hideFiles, showFiles } from './designer/show-files'
 import { orderWallHolds } from './order-wall'
-import { attachmentProblems, contextOf, ensureThread, messageViewOf, officeRecord, scopeOfThread, THREAD_OFFICE, threadViewOf, visibleAttachments, writeMessage, type RecordRef, type ThreadRow } from './threads'
+import { attachmentProblems, CONTENT_WALL_WORDS, contextOf, ensureThread, messageViewOf, officeRecord, scopeOfThread, THREAD_OFFICE, threadViewOf, visibleAttachments, writeMessage, type RecordRef, type ThreadRow } from './threads'
 // B-TH-050: a reply names the shared message it answers, or corrects a portal reply of ours.
 import { messageLinkProblems, messageLinksOf } from './threads'
 // B-TH-092: the sender's draft of the record goes with the reply.
@@ -128,11 +134,74 @@ async function portalReaderExists(tx: CommandTx, tenantId: string, thread: Threa
   return false
 }
 
-/** POST /threads/<type>/<id>/replies (threads.postReply): the reply, the thread made with it when the record has none yet. */
-export async function postPortalReply(caller: CommandCaller, record: RecordRef, input: ReplyInput, idempotencyKey?: string): Promise<{ thread: ThreadView; message: MessageView }> {
+const messageWaits = threadEvents.find((event) => event.type === 'thread.message_waits')!
+
+/** A reply that passed every check, inside its own command. */
+interface ReadyReply {
+  readonly context: OfficeContext
+  readonly actor: Actor
+  readonly record: RecordRef
+  readonly thread: ThreadRow
+  readonly wall: WallScope
+  readonly draft: { readonly bodyText: string; readonly attachments: readonly string[] }
+  readonly mentions: readonly string[]
+  readonly links: { readonly replyToMessageId: string | null; readonly correctsMessageId: string | null }
+}
+
+const sharedFilesProblems = (tx: CommandTx, context: OfficeContext, thread: ThreadRow, _wall: WallScope, fileIds: readonly string[], _now: Date): Promise<Issue[]> => attachmentProblems(tx, context, thread, fileIds, 'PARTNER')
+
+/**
+ * The files of a message that waits: files of this record its writer may open, whose content is this customer's to see, and that the customer has
+ * already — or that the writer may share (files.manage over the customer; a designer the office lets write: their own), as every share asks; or their own
+ * new file of a moment ago, once the factory allows it (factory-domain threads/chat/waiting CHAT_SWITCHES).
+ */
+async function filesToShowProblems(tx: CommandTx, context: OfficeContext, thread: ThreadRow, wall: WallScope, fileIds: readonly string[], now: Date): Promise<Issue[]> {
+  const issues = await attachmentProblems(tx, context, thread, fileIds, 'OFFICE')
+  if (issues.length > 0 || fileIds.length === 0 || thread.partyId === null) return issues
+  const actor = actorOf(context)
+  const rows = await tx.storedFile.findMany({
+    where: { id: { in: [...fileIds] } },
+    select: { id: true, companyId: true, partyId: true, visibility: true, createdById: true, createdAt: true, kind: true, category: true, documentTypeCode: true, priced: true, sourceFileId: true, seriesId: true, sha256: true },
+  })
+  const walled = await contentWalledFor(tx, thread.partyId, fileIds)
+  // The writer's own new file (below) is new in its bytes too: not one that another message carries, not the bytes of another customer's file.
+  const carried = new Set((await tx.message.findMany({ where: { attachmentFileIds: { hasSome: [...fileIds] } }, select: { attachmentFileIds: true } })).flatMap((message) => message.attachmentFileIds))
+  const twins = await tx.storedFile.findMany({ where: { sha256: { in: rows.map((row) => row.sha256) }, id: { notIn: [...fileIds] } }, select: { id: true, sha256: true } })
+  const twinWalled = await contentWalledFor(tx, thread.partyId, twins.map((twin) => twin.id))
+  const anothers = new Set(twins.filter((twin) => twinWalled.has(twin.id)).map((twin) => twin.sha256))
+  const own = designerStepOf(actor, thread.recordType, wall) === 'WRITE'
+  const byId = new Map(rows.map((row) => [row.id, row] as const))
+  return fileIds.flatMap((fileId, index): Issue[] => {
+    const file = byId.get(fileId)!
+    const path = `body/attachments/${index}`
+    if (walled.has(fileId) || (file.partyId !== null && file.partyId !== thread.partyId)) return [{ path, message: CONTENT_WALL_WORDS }]
+    if (file.visibility.includes('PARTNER')) return []
+    if ((own && file.createdById === context.actorId) || can(actor, FILES_MANAGE, { companyId: file.companyId, siteId: null, partyId: thread.partyId })) return []
+    if (!anothers.has(file.sha256) && mayOwnFileGo({ ...file, onAMessage: carried.has(fileId) }, context.actorId, now)) return []
+    const words = chatDoorWords('NO_SHARE_RIGHT', 'office', 'en')
+    return [{ path: 'refusal/NO_SHARE_RIGHT', message: words }, { path, message: words }]
+  })
+}
+
+/**
+ * The files of a message that waited, asked again by its writer's rights of NOW, before one of them is shown (chat/waiting.ts). `writtenAt`: "a file of a
+ * moment ago" is meant at the press, however late it goes. One that is shown already (a try after a crash) is not asked twice.
+ */
+export async function mayShowFiles(caller: CommandCaller, record: RecordRef, fileIds: readonly string[], writtenAt: Date): Promise<void> {
+  if (fileIds.length === 0) return
+  const context = contextOf(caller) as OfficeContext
+  const issues = await caller.withClient(async (client) => {
+    const thread = (await client.thread.findFirst({ where: { recordType: record.type, recordId: record.id }, select: THREAD_OFFICE })) as ThreadRow | null
+    if (!thread) throw new NotFoundError('Record not found.') // made when it was written
+    return filesToShowProblems(client as unknown as CommandTx, context, thread, await wallScopeOf(client as unknown as CommandTx, thread), fileIds, writtenAt)
+  })
+  if (issues.length > 0) throw new ValidationError('The reply is not valid.', issues)
+}
+
+/** Every check of a message to the customer (this file's head), in one command that then writes it (`write`): the message now, or what waits. */
+async function checkedReply<T>(caller: CommandCaller, asked: RecordRef, input: ReplyInput, act: { readonly name: Permission; readonly idempotencyKey?: string | undefined; /** Its files may still be the office's own: they are shown when it goes. */ readonly toShow?: boolean }, write: (tools: CommandTools, ready: ReadyReply) => Promise<T>): Promise<T> {
   // ---- B-SA-048 (review F-6): a reply about a change request goes into its order's conversation (one place to talk).
-  const place = await caller.withClient((client) => threadPlaceOf(client, record))
-  if (place) return postPortalReply(caller, place, input, idempotencyKey)
+  const record = (await caller.withClient((client) => threadPlaceOf(client, asked))) ?? asked
   // ---- end B-SA-048
   const context = contextOf(caller)
   if (context.audience !== 'office') throw new ForbiddenError()
@@ -168,7 +237,7 @@ export async function postPortalReply(caller: CommandCaller, record: RecordRef, 
 
   // The designer's wall: a designer who may write shows their own pictures with the message (they hold no right over sharing); not sent, they are
   // the office's again.
-  const own = designerStepOf(actor, record.type, scope) === 'WRITE' && draft.attachments.length > 0 && scope.partyId ? { shownFor: newId(), record, partyId: scope.partyId, fileIds: draft.attachments } : null
+  const own = !act.toShow && designerStepOf(actor, record.type, scope) === 'WRITE' && draft.attachments.length > 0 && scope.partyId ? { shownFor: newId(), record, partyId: scope.partyId, fileIds: draft.attachments } : null
   if (own) await showFiles(caller, context, own, (file) => file.createdById === context.actorId)
   const notSent = async (error: unknown): Promise<never> => {
     if (own) {
@@ -183,7 +252,7 @@ export async function postPortalReply(caller: CommandCaller, record: RecordRef, 
 
   const { result } = await command(
     caller,
-    { name: 'threads.postReply', idempotencyKey, input: { recordType: record.type, recordId: record.id, bodyText: draft.bodyText, attachments: draft.attachments, batchId: input.batchId ?? null, replyToMessageId: input.replyToMessageId ?? null, correctsMessageId: input.correctsMessageId ?? null, /* B-SA-073 */ namesNoOtherCustomer: input.namesNoOtherCustomer === true, /* B-SA-061 */ about: input.about ?? null, /* B-CP-020 */ pricesInWordsOk: input.pricesInWordsOk === true, /* owr-s1-3 */ ...(mentions.length === 0 ? {} : { mentions }) } },
+    { name: act.name, idempotencyKey: act.idempotencyKey, input: { recordType: record.type, recordId: record.id, bodyText: draft.bodyText, attachments: draft.attachments, batchId: input.batchId ?? null, replyToMessageId: input.replyToMessageId ?? null, correctsMessageId: input.correctsMessageId ?? null, /* B-SA-073 */ namesNoOtherCustomer: input.namesNoOtherCustomer === true, /* B-SA-061 */ about: input.about ?? null, /* B-CP-020 */ pricesInWordsOk: input.pricesInWordsOk === true, /* owr-s1-3 */ ...(mentions.length === 0 ? {} : { mentions }) } },
     async (tools) => {
       const { thread } = await ensureThread(tools, record, context.actorId)
       // The thread as it is now (made by this command or a racing one): its scope decides — with its wall party, as the note route
@@ -200,38 +269,66 @@ export async function postPortalReply(caller: CommandCaller, record: RecordRef, 
       // ---- end B-SA-073
       const links = { replyToMessageId: input.replyToMessageId ?? null, correctsMessageId: input.correctsMessageId ?? null } // B-TH-050
       const issues = [
-        ...(await attachmentProblems(tools.tx, context, thread, draft.attachments, 'PARTNER')),
+        ...(await (act.toShow ? filesToShowProblems : sharedFilesProblems)(tools.tx, context as OfficeContext, thread, wall, draft.attachments, tools.now)),
         ...(await messageLinkProblems(tools.tx, thread, links, { direction: 'OUTBOUND', channel: 'PORTAL' })),
         ...(await aboutProblems(tools.tx, actor, thread, input.about, 'PARTNER')), // B-SA-061
       ]
       if (issues.length > 0) throw new ValidationError('The reply is not valid.', issues)
-      const author = await tools.tx.user.findUnique({ where: { id: context.actorId }, select: { displayName: true } })
-      const message = await writeMessage(tools, thread, {
-        direction: 'OUTBOUND',
-        channel: 'PORTAL',
-        author: { kind: 'USER', id: context.actorId, name: author?.displayName ?? null },
-        bodyText: draft.bodyText,
-        attachments: draft.attachments,
-        ...(input.batchId ? { batchId: input.batchId } : {}),
-        ...links, // B-TH-050
-        ...(input.about ? { about: input.about } : {}), // B-SA-061
-        ...(input.undoable ? { undoable: true } : {}),
-      })
-      await input.within?.(tools, message.id)
-      // ---- owr-s1-3 s3.2: the ChatMention rows and the bell, as each named office person's own walls allow (an order's: the order wall).
-      const plan = await mentionPlanIn(tools.tx, context.tenantId, mentions, record, wall, tools.now)
-      await writeChatMentions(tools, { id: message.id, threadId: thread.id, partyId: thread.partyId, recordType: thread.recordType, recordId: thread.recordId, companyId: thread.companyId, siteId: thread.siteId, authorId: context.actorId }, plan)
-      // ---- end owr-s1-3
-      // The designer's wall: a designer the office lets write is never alone with the customer: the office is told.
-      if (designerStepOf(actor, record.type, wall) !== null) tools.emit({ type: 'thread.designer_wrote', subject: thread.recordId, companyId: thread.companyId, payload: { messageId: message.id, recordType: thread.recordType, recordId: thread.recordId, userId: context.actorId, partyId: thread.partyId } })
-      if (!input.keepDraft) await clearDraftInCommand(tools, context.actorId, record) // B-TH-092
-      const current = await tools.tx.thread.findUniqueOrThrow({ where: { id: thread.id }, select: THREAD_OFFICE })
-      const attachments = await visibleAttachments(tools.tx, context, message.attachmentFileIds)
-      // tw-s S.1: the quote counts the files of what it answers through the writer's own file walls.
-      const linked = await messageLinksOf(tools.tx, thread.id, [message], { sharedOnly: false, workerShown: true, visibleFiles: (fileIds) => visibleAttachments(tools.tx, context, fileIds) })
-      const view = messageViewOf(message, attachments, true, linked)
-      return { thread: threadViewOf(current), message: plan.written.length === 0 ? view : { ...view, mentions: plan.written } } // owr-s1-3: whom it named
+      return write(tools, { context: context as OfficeContext, actor, record, thread, wall, draft, mentions, links })
     },
   ).catch(notSent)
   return result
 }
+
+/** POST /threads/<type>/<id>/replies (threads.postReply): the reply, the thread made with it when the record has none yet. */
+export async function postPortalReply(caller: CommandCaller, record: RecordRef, input: ReplyInput, idempotencyKey?: string): Promise<{ thread: ThreadView; message: MessageView }> {
+  return checkedReply(caller, record, input, { name: 'threads.postReply', idempotencyKey }, async (tools, { context, actor, record: at, thread, wall, draft, mentions, links }) => {
+    const author = await tools.tx.user.findUnique({ where: { id: context.actorId }, select: { displayName: true } })
+    const message = await writeMessage(tools, thread, {
+      direction: 'OUTBOUND',
+      channel: 'PORTAL',
+      author: { kind: 'USER', id: context.actorId, name: author?.displayName ?? null },
+      bodyText: draft.bodyText,
+      attachments: draft.attachments,
+      ...(input.batchId ? { batchId: input.batchId } : {}),
+      ...links, // B-TH-050
+      ...(input.about ? { about: input.about } : {}), // B-SA-061
+      ...(input.undoable ? { undoable: true } : {}),
+    })
+    await input.within?.(tools, message.id)
+    // ---- owr-s1-3 s3.2: the ChatMention rows and the bell, as each named office person's own walls allow (an order's: the order wall).
+    const plan = await mentionPlanIn(tools.tx, context.tenantId, mentions, at, wall, tools.now)
+    await writeChatMentions(tools, { id: message.id, threadId: thread.id, partyId: thread.partyId, recordType: thread.recordType, recordId: thread.recordId, companyId: thread.companyId, siteId: thread.siteId, authorId: context.actorId }, plan)
+    // ---- end owr-s1-3
+    // The designer's wall: a designer the office lets write is never alone with the customer: the office is told.
+    if (designerStepOf(actor, at.type, wall) !== null) tools.emit({ type: 'thread.designer_wrote', subject: thread.recordId, companyId: thread.companyId, payload: { messageId: message.id, recordType: thread.recordType, recordId: thread.recordId, userId: context.actorId, partyId: thread.partyId } })
+    if (!input.keepDraft) await clearDraftInCommand(tools, context.actorId, at) // B-TH-092
+    const current = await tools.tx.thread.findUniqueOrThrow({ where: { id: thread.id }, select: THREAD_OFFICE })
+    const attachments = await visibleAttachments(tools.tx, context, message.attachmentFileIds)
+    // tw-s S.1: the quote counts the files of what it answers through the writer's own file walls.
+    const linked = await messageLinksOf(tools.tx, thread.id, [message], { sharedOnly: false, workerShown: true, visibleFiles: (fileIds) => visibleAttachments(tools.tx, context, fileIds) })
+    const view = messageViewOf(message, attachments, true, linked)
+    return { thread: threadViewOf(current), message: plan.written.length === 0 ? view : { ...view, mentions: plan.written } } // owr-s1-3: whom it named
+  })
+}
+
+/**
+ * The same message, not gone yet: it waits on the server until its time (./chat/waiting.ts), with what it says as it was written. Checked now, and
+ * once more when it goes.
+ */
+export async function replyWaits(caller: CommandCaller, record: RecordRef, input: ReplyInput, wait: { readonly goesInMs: number; readonly extra: Prisma.InputJsonObject }, idempotencyKey?: string): Promise<{ waitId: string }> {
+  return checkedReply(caller, record, input, { name: 'threads.chatWait', idempotencyKey, toShow: true }, async (tools, { context, record: at, thread, draft }) => {
+    const id = newId()
+    const goesAt = new Date(tools.now.getTime() + wait.goesInMs)
+    await tools.tx.chatWait.create({
+      data: { id, companyId: thread.companyId, partyId: thread.partyId!, recordType: at.type, recordId: at.id, authorId: context.actorId, bodyText: draft.bodyText, attachmentFileIds: [...draft.attachments], extra: wait.extra, state: 'WAITS', goesAt, createdAt: tools.now, updatedAt: tools.now },
+      select: { id: true },
+    })
+    // Never its words: they are nobody's but its writer's until it goes.
+    tools.audit({ recordType: 'ChatWait', recordId: id, companyId: thread.companyId, siteId: thread.siteId, after: { recordType: at.type, recordId: at.id, state: 'WAITS', goesAt: goesAt.toISOString(), attachments: draft.attachments.length } })
+    tools.emit(eventFor(messageWaits, { subject: at.id, companyId: thread.companyId, siteId: thread.siteId, payload: { waitId: id, recordType: at.type, recordId: at.id, goesAt: goesAt.toISOString() } }))
+    await clearDraftInCommand(tools, context.actorId, at)
+    return { waitId: id }
+  })
+}
+

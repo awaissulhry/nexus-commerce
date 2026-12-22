@@ -319,6 +319,18 @@ export function wayTo(wait: Pick<Wait, 'code' | 'mine' | 'styleId' | 'papers'>, 
   }
 }
 
+/**
+ * The work order whose pieces wait for this product's paper: of the baskets chosen, else of what the last press left waiting. The window asks
+ * exactly what THAT release waits for (its revision, its label's languages); null: the product's own answer.
+ */
+export function orderWaitingFor(styleId: string, rows: readonly Pick<WaitingRow, 'bundleId' | 'workOrderId'>[], baskets: readonly CheckBasket[], outcome: Outcome | null, waiting: readonly Pick<WaitingRow, 'bundleId' | 'workOrderId'>[]): string | null {
+  const names = (waits: readonly Pick<Wait, 'styleId'>[] | undefined) => (waits ?? []).some((wait) => wait.styleId === styleId)
+  const chosen = baskets.find((basket) => names(basket.check?.standing?.waits) || names(basket.check?.rights?.waits))
+  if (chosen && rows.some((row) => row.workOrderId === chosen.basket.workOrderId)) return chosen.basket.workOrderId
+  const left = outcome?.waits.find((row) => names(row.waits))
+  return waiting.find((row) => row.bundleId === left?.bundleId)?.workOrderId ?? null
+}
+
 /** What the press did, basket by basket. */
 export interface Outcome {
   readonly released: readonly { readonly bundleId: string; readonly code: string; readonly releaseId: string }[]
@@ -341,6 +353,7 @@ export const WAIT_CODES = ['DOCUMENTS', 'CERTIFICATE', 'COMPLIANCE', 'LOTS', 'LA
 /** The key of a wait's words: a missing label says why there is none. */
 export function waitWords(wait: Pick<Wait, 'code' | 'label' | 'labelWhy' | 'languages' | 'papers'>): string {
   if (wait.code === 'DOCUMENTS' && (wait.languages ?? []).length > 0 && (wait.papers ?? []).length > 0) return 'wait.PAPERS_IN'
+  if (wait.code === 'DOCUMENTS' && wait.papers?.length === 1) return `wait.${wait.papers[0]}`
   if (wait.code !== 'LABELS' || !(LABEL_WAITS as readonly string[]).includes(wait.label ?? '')) return `wait.${wait.code}`
   if (wait.label === 'CERTIFICATE') return 'wait.LABEL_CERTIFICATE'
   return wait.label === 'NO_MEASURES' && (wait.labelWhy?.open ?? []).length > 0 ? 'wait.OPEN_MEASURES' : `wait.${wait.label}`

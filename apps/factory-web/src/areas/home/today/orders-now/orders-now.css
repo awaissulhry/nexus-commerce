@@ -84,3 +84,21 @@
   color: var(--nds-text-2);
   font-size: var(--nds-font-size-sm);
 }
+/* The other points of one order, under its row: they stand in, so they read as its own. */
+.fw-onow-same {
+  display: grid;
+  gap: var(--nds-space-8);
+  padding-inline-start: var(--nds-space-16);
+}
+.fw-onow-same[hidden] {
+  display: none;
+}
+/* "then: Print and start the work SO-1": what comes after, small and quiet; its links are pressed over the card's own. */
+.fw-onow-then {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--nds-space-4) var(--nds-space-8);
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+}

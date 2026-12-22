@@ -100,20 +100,14 @@ describe('a file takes the audience of its message (T6-F04, B-TH-003)', () => {
     expect(noRight).toContain('Sharing it needs the right to manage files.')
   })
 
-  it('the tray says each file’s audience, its progress and why it was refused', () => {
-    const tray = textOf(
-      render(
-        createElement(AttachmentTray, {
-          files: [file({ name: 'back.jpg', contentType: 'image/jpeg', phase: 'uploading', progress: 42 }), file({ name: 'chart.pdf', audience: 'PARTY' }), file({ name: 'logo.svg', phase: 'refused', problem: { key: 'refused.type' } })],
-          partyName: BRAND_ALPHA.tradeName,
-          onRemove: () => undefined,
-          onRetry: () => undefined,
-        }),
-      ),
-    )
-    expect(tray).toContain('back.jpg Photo · 1 KB Uploading 42 % Office only')
-    expect(tray).toContain(`chart.pdf PDF · 1 KB Shared with ${BRAND_ALPHA.tradeName}`)
-    expect(tray).toContain('logo.svg Not added: this type is not accepted')
+  it('the tray: a picture by its look with its progress, a file by name; an e-mail’s say who may see them; one refused says why', () => {
+    const files = [file({ name: 'back.jpg', contentType: 'image/jpeg', phase: 'uploading', progress: 42 }), file({ name: 'chart.pdf', audience: 'PARTY' }), file({ name: 'logo.svg', phase: 'refused', problem: { key: 'refused.type' } })]
+    const draw = (mode: 'note' | 'reply') => render(createElement(AttachmentTray, { files, mode, partyName: BRAND_ALPHA.tradeName, onRemove: () => undefined, onRetry: () => undefined }))
+    expect(draw('note')).toContain('fw-rt-look-bar')
+    expect(textOf(draw('note'))).toContain('back.jpg')
+    const mail = textOf(draw('reply'))
+    expect(mail).toContain(`chart.pdf PDF · 1 KB Shared with ${BRAND_ALPHA.tradeName}`)
+    expect(mail).toContain('logo.svg Not added: this type is not accepted')
   })
 })
 

@@ -164,7 +164,7 @@
 .fw-cs-cell:focus-visible,
 .fw-cs-linkbutton:focus-visible,
 .fw-cs-chip:focus-visible {
-  outline: var(--nds-focus-ring);
+  outline: 2px solid var(--nds-primary);
 }
 
 /* What expires next: twelve months side by side as the width allows, each with its chips. */

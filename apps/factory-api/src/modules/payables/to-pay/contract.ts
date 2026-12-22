@@ -20,7 +20,7 @@ const base = {
   /** What it is for: its first line's words, and the orders it names. */
   what: z.string().nullable(),
   orders: z.array(output({ kind: z.enum(['PURCHASE', 'SUBCONTRACT']), id: id(), number: z.string() })),
-  /** What is transferred: its total less the tax held back. */
+  /** What it asks: its total less the tax held back. */
   amount: money.cost(z.number().int()),
   currency: z.string(),
   dueDate: businessDate().nullable(),
@@ -45,7 +45,11 @@ export const toPayContract = defineContract({
           /** The supplier's checked account, its number covered; null: none (nothing is transferred to an unchecked one). */
           account: output({ id: id(), masked: z.string(), holder: z.string() }).nullable(),
           /** It lies in a payment list that is not paid yet. */
-          inList: output({ id: id(), weekStart: businessDate() }).nullable(),
+          inList: output({ id: id(), weekStart: businessDate(), /** Approved: it is paid there; a draft: paid by hand it leaves the list. */ approved: z.boolean() }).nullable(),
+          /** The open credit notes that name it. With their yes they come off what is transferred. */
+          creditNotes: z.array(output({ id: id(), number: z.string(), amount: money.cost(z.number().int()), hasYes: z.boolean() })),
+          /** What is transferred now: `amount` less those with a yes. */
+          transfer: money.cost(z.number().int()),
         }),
       ),
       /** The last ones said paid, newest first: a wrong one is taken back from here. */
@@ -67,7 +71,7 @@ const refusal = output({ code: z.string(), message: z.string() })
 const row = { id: id(), status: z.enum(INVOICE_STATUSES).nullable(), version: z.number().int().nullable(), refusals: z.array(refusal) }
 
 export const payManyContract = defineContract({
-  body: input({ items, paidOn: businessDate(), paymentRef: z.string().trim().max(PAYABLES_LIMITS.paymentRef).nullish(), periodLockOverride: periodLockOverride.optional() }),
+  body: input({ items, paidOn: businessDate(), paymentRef: z.string().trim().max(PAYABLES_LIMITS.paymentRef).nullish(), /** Paid as they are although a credit note for one is open. */ whole: z.boolean().optional(), periodLockOverride: periodLockOverride.optional() }),
   response: { 200: output({ results: z.array(output({ ...row, paid: z.boolean() })), paid: z.number().int(), refused: z.number().int() }) },
 })
 

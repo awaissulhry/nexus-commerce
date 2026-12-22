@@ -587,7 +587,7 @@ fieldset.fw-so-colours {
   cursor: pointer;
 }
 .fw-so-lineopen:focus-visible {
-  outline: 2px solid var(--nds-focus-ring);
+  outline: 2px solid var(--nds-primary);
   outline-offset: 2px;
   border-radius: var(--nds-radius-sm);
 }

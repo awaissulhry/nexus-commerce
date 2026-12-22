@@ -19,14 +19,14 @@ import { pictureKindOf, type PictureChoice } from './order-picture'
 export type PictureUpload = (file: File) => Promise<PictureChoice>
 
 /** A confirmed order's picture from the office: a file of the order (its company), shared with its customer for who may share. */
-export function officeOrderPictureUpload(api: ApiClient, input: { readonly orderId: string; readonly companyId: string | null; readonly partyId: string | null; readonly share: boolean; readonly onDone?: () => void }): PictureUpload {
+export function officeOrderPictureUpload(api: ApiClient, input: { /** Absent: a confirmed order; else the sent order the file is of (`orderId` is its id). */ readonly record?: 'SalesOrder' | 'PortalOrderRequest'; readonly orderId: string; readonly companyId: string | null; readonly partyId: string | null; readonly share: boolean; readonly onDone?: () => void }): PictureUpload {
   return async (file) => {
     const contentType = contentTypeOf(file)
     const bytes = await file.arrayBuffer()
     const shared = input.share && input.partyId !== null
     const { file: announced, upload } = await requestUpload(api, {
       companyId: input.companyId,
-      record: { type: 'SalesOrder', id: input.orderId },
+      record: { type: input.record ?? 'SalesOrder', id: input.orderId },
       kind: 'ATTACHMENT',
       name: file.name,
       contentType,

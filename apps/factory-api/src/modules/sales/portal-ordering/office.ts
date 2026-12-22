@@ -27,7 +27,7 @@ import { assertMay, assertSees, officeContextOf } from '../orders/access'
 // owb- po2.4 (S2's ask; plan.md § 5 D R20): the designer reads the Draft and Sent orders it is on — S2's ONE rule, imported.
 import { ownOrdersOf } from '../orders/on-the-order'
 import { duplicateInto, type Dropped } from '../quotes/duplicate'
-import { approveWaitingInCommand } from './address-check'
+import { addressIdsOfRequest, addressUnreadError, approveReadAddresses, waitingAddresses } from './address-check'
 import { factsOf, factsOfLine, readCatalogue, type CustomerCatalogue } from './catalogue'
 // owr-s4-1 (S4's price swap, S2's yes 2026-11-30): the office reads a request line's ONE price (its leather, the pieces of its key).
 import { requestLinePricesOf } from '../../pricing/portal'
@@ -75,7 +75,8 @@ import type { CommandTools } from '../../../core/command'
 import { carryOwnColumns } from '../own-columns/carry'
 import { requestMadeInCommand } from '../inquiries/order' // owr-s2-ov1c (BLOCKS A3): the request a draft came from, ORDERED (or QUOTED) at Confirm
 // owr-s2-ov2a (BLOCKS A8, A9, A12 + S4's A20 / A21; the override kit): the Confirm's checks, asked in ONE 409 before anything is written.
-import { overrideOutcome, OVERRIDE_REASON, type CheckResult, type OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { overrideIssues, overrideOutcome, OVERRIDE_REASON, type CheckResult, type OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { addressesUnread, type AddressRead, type AddressShown } from '@nexus/factory-domain/parties/address-approval'
 import { confirmSendChecks, dateClearedWords, MTM_AS_ORDER, mtmAsOrderCheck } from '@nexus/factory-domain/sales/portal-ordering/office'
 import type { Words } from '@nexus/factory-domain/sales/change-requests/rules' // s2-lines-tabs: the answer's warnings in both languages
 import { isIssueList } from '@nexus/factory-domain/sales/quotes/quotes'
@@ -441,6 +442,8 @@ export async function officeRequestView(caller: CommandCaller, requestId: string
   const catalogue = await caller.withClient((client) => readCatalogue(client, { companyId: row.companyId, partyId: row.partyId, day, styleIds: listed.map((line) => line.styleId) }))
   const party = await caller.withClient((client) => client.party.findUnique({ where: { id: row.partyId }, select: { id: true, code: true, legalName: true, tradeName: true } }))
   const shipTo = row.shipToAddressId && sees.address ? await caller.withClient((client) => client.partyAddress.findUnique({ where: { id: row.shipToAddressId! }, select: { id: true, name: true, line1: true, line2: true, postalCode: true, city: true, province: true, country: true, status: true, approvalStatus: true } })) : null
+  // The addresses a yes to it is the yes to (Accept shows and names them): only where this reader may see where it goes.
+  const newAddresses = sees.address && (row.status === 'SENT' || row.status === 'DRAFT') ? await caller.withClient(async (client) => waitingAddresses(client, row.partyId, await addressIdsOfRequest(client, row))) : []
   const names = await namesOf(caller, [row.sentById, row.decidedById, row.createdById])
   const salesOrder = row.salesOrderId ? await caller.withClient((client) => client.salesOrder.findUnique({ where: { id: row.salesOrderId! }, select: { id: true, number: true } })) : null
   const quote = row.quoteId ? await caller.withClient((client) => client.quote.findUnique({ where: { id: row.quoteId! }, select: { id: true, number: true } })) : null
@@ -528,6 +531,7 @@ export async function officeRequestView(caller: CommandCaller, requestId: string
       currency: row.currency,
       shipTo,
       ...(sees.address ? {} : { shipToHidden: true }), // N22
+      newAddresses,
       sentAt: iso(row.sentAt),
       sentBy: row.sentById ? (names.get(row.sentById) ?? null) : null,
       decidedAt: iso(row.decidedAt),
@@ -569,6 +573,8 @@ export interface AcceptBody {
   readonly sizePicks?: readonly SizePick[] | undefined
   /** ORDER: the customer's own number typed at the Confirm (the request keeps what it said). */
   readonly customerRef?: string | undefined
+  /** The new delivery addresses the window showed, each at the version it showed: this yes is the yes to them, and to no other. */
+  readonly addressesRead?: readonly AddressRead[] | undefined
   /** s2-lines-tabs: never sent — the colour the Confirm made for a row the map does not name (its own draft design had none), by the row's id. */
   readonly madeColours?: ReadonlyMap<string, string> | undefined
 }
@@ -903,9 +909,10 @@ export async function acceptInCommand(tools: CommandTools, current: RequestRow, 
   let ownColumns = { uses: 0, values: 0 } // owb- po1.5: the customer's own columns the order took over
   let moved: MovedFile[] = [] // s2-lines-tabs (N8): the request's files the order took over
   // end B-CP-077
-  // B-W2b-F13b: a delivery address the customer added for this request waits for our check: accepting the request
-  // approves it first, in this command (the order or quote may then use it).
-  if (current.shipToAddressId) await approveWaitingInCommand(tools, current.shipToAddressId, { type: 'PortalOrderRequest', id: current.id, number: current.number })
+  // B-W2b-F13b: a delivery address the customer added for this request (or for a line of it) waits for our check: accepting the request
+  // approves it first, in this command (the order or quote may then use it): only one that was read as it is now. The Confirm approved them already.
+  const { unread } = await approveReadAddresses(tools, { ...(await addressesOf(tx, current)), read: body.addressesRead })
+  if (unread.length > 0) throw addressUnreadError(unread)
   let salesOrderId: string | null = null
   let quoteId: string | null = null
   let made: { number: string; dropped: Dropped[]; warnings: Words[] }
@@ -1169,14 +1176,24 @@ async function sendChecksOf(tx: CommandTx, current: RequestRow, day: BusinessDat
  * problem nobody passes (a price to type, an address) answers after, as today.
  */
 async function passConfirmChecks(tools: CommandTools, current: RequestRow, body: AcceptBody, made: readonly CheckResult[]): Promise<void> {
-  await passChecks(tools, (await confirmChecksOf(tools, current, body, made)).checks, body.override)
+  const { checks, newAddresses } = await confirmChecksOf(tools, current, body, made)
+  const unread = addressesUnread(newAddresses, body.addressesRead)
+  // An address nobody read is asked with everything else this press still lacks: ONE refusal.
+  if (unread.length > 0) throw addressUnreadError(unread, overrideIssues(overrideOutcome(checks, body.override).refused))
+  await passChecks(tools, checks, body.override)
 }
 
+/** The addresses this request goes to, and why a yes to one is given. */
+const addressesOf = async (tx: CommandTx, current: RequestRow) => ({ partyId: current.partyId, addressIds: await addressIdsOfRequest(tx, current), because: { type: 'PortalOrderRequest', id: current.id, number: current.number } })
+
 /** The checks themselves, one for each code, and the sizes the window asks at their lines: the Confirm passes them, its look only reads them. */
-async function confirmChecksOf(tools: CommandTools, current: RequestRow, body: AcceptBody, made: readonly CheckResult[]): Promise<{ readonly checks: readonly CheckResult[]; readonly sizeQuestions: readonly SizeQuestion[]; readonly problems: readonly Issue[] }> {
+async function confirmChecksOf(tools: CommandTools, current: RequestRow, body: AcceptBody, made: readonly CheckResult[]): Promise<{ readonly checks: readonly CheckResult[]; readonly sizeQuestions: readonly SizeQuestion[]; readonly problems: readonly Issue[]; /** The addresses the customer added that this order goes to, as they were before this yes. */ readonly newAddresses: readonly AddressShown[] }> {
   const { tx, now } = tools
   const checks: CheckResult[] = [...made, ...(current.status === 'DRAFT' ? await sendChecksOf(tx, current, businessDate(now)) : [])]
   const problems: Issue[] = []
+  // The yes to the order is the yes to an address the customer added for it, so the order is planned with it (a look is rolled back, it approves nothing).
+  // The press refuses one that was not read (passConfirmChecks), and nothing of this stays.
+  const { waiting: newAddresses } = await approveReadAddresses(tools, { ...(await addressesOf(tx, current)), read: 'LOOK' })
   const { read, plan, mtm, sizes, sizeQuestions } = await acceptPlanIn(tx, current, body, true)
   if (mtm) checks.push(mtm)
   if (sizes) checks.push(sizes) // s2-lines-tabs: "as the sample" names no size
@@ -1197,7 +1214,7 @@ async function confirmChecksOf(tools: CommandTools, current: RequestRow, body: A
       }
     }
   }
-  return { checks: oneByCode(checks), sizeQuestions, problems }
+  return { checks: oneByCode(checks), sizeQuestions, problems, newAddresses }
 }
 // ---- end owr-s2-ov2a
 
@@ -1261,11 +1278,11 @@ export async function lookAtConfirmIn(tools: CommandTools, requestId: string, ve
   const { body, warnings, checks } = await madeConfirmBodyIn(tools, current, sent)
   // What its lines still lack is said beside everything else that can be known already, not before it.
   const held = await confirmHold(tools.tx, current, body).then(() => null, heldWords)
-  const met = await confirmChecksOf(tools, current, body, checks).catch((error: unknown) => {
+  const met = await confirmChecksOf(tools, current, body, checks).catch(async (error: unknown) => {
     // A line without its product cannot be planned: its own words above say so.
     if (held === null) throw error
     heldWords(error)
-    return { checks, sizeQuestions: [], problems: [] }
+    return { checks, sizeQuestions: [], problems: [], newAddresses: await waitingAddresses(tools.tx, current.partyId, await addressIdsOfRequest(tools.tx, current)) }
   })
   return { current, warnings, held, ...met, about: held === null && body.as === 'ORDER' ? await aboutOrderOf(tools, current, body, met.checks) : null }
 }

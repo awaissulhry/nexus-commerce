@@ -13,7 +13,7 @@ import { workOrderGate } from '../../compliance/gates/at-steps'
 import { planCredit } from '../../sales/credit/check'
 import { FILES_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { floorFilesAtPrint } from '../../sales/orders/floor-designs'
-import { basketsAtPrintBySite, basketsOfCell, codeNumberOf, codeWordsOf, designFilesOf, draftGroupsOf, garmentPicturesOf, goodsLinesOf, measurementFilesOf, orderNow, priceYesProblems, designWaitsOf, printOrder, printsOf, sizesToFollowProblems, workOrdersOf } from './store'
+import { basketsAtPrintBySite, basketsOfCell, codeNumberOf, codeWordsOf, customerAsksProblems, designFilesOf, draftGroupsOf, garmentPicturesOf, goodsLinesOf, measurementFilesOf, orderNow, priceYesProblems, designWaitsOf, printOrder, printsOf, sizesToFollowProblems, workOrdersOf } from './store'
 import { printChecksInCommand, waysAtPrint } from './start'
 import { onlyTeamAt } from '../order-teams/no-team'
 // owb-ss2b: the saved places of the scan code.
@@ -69,7 +69,7 @@ export async function printStartPreview(caller: CommandCaller, orderId: string) 
     if (credit?.result === 'HOLD') extras.push({ code: 'CREDIT_HOLD', workOrderNumber: null, words: credit.words })
     else if (credit?.result === 'WARN') extras.push({ code: 'CREDIT_WARN', workOrderNumber: null, words: credit.words })
     // owr-s2-ov2b (BLOCKS A11, A13): a line whose sizes are still to follow prints its known sizes — the rest, a warning.
-    if (!first) extras.push(...(await sizesToFollowProblems(db, lines)), ...(await priceYesProblems(db, order.id)))
+    if (!first) extras.push(...(await customerAsksProblems(db, order.id)), ...(await sizesToFollowProblems(db, lines)), ...(await priceYesProblems(db, order.id)))
 
     // The baskets, where the making site makes them at print (a work order still to make: its group's site).
     const switches = await basketsAtPrintBySite(db, [...workOrders.map((workOrder) => workOrder.siteId), ...groups.flatMap((group) => (group.siteId ? [group.siteId] : []))])
@@ -125,6 +125,8 @@ export async function printStartPreview(caller: CommandCaller, orderId: string) 
         picture: pictureOf(line.id),
       }
     })
+    // Who gets the work: the teams this order was given to, the one in charge first. None: each team of the site can take it.
+    const teams = await db.orderTeam.findMany({ where: { salesOrderId: order.id, endedAt: null }, select: { inCharge: true, team: { select: { name: true } } }, orderBy: [{ inCharge: 'desc' }, { createdAt: 'asc' }, { id: 'asc' }] })
     const designWaits = await designWaitsOf(db, order.id, lines.map((line) => line.id))
     // owb-ss-lm2b: "Printed again before" — the last three prints again, newest first (who, when, why, how many pages and cards).
     const agains = prints.filter((row) => row.kind === 'AGAIN').slice(-3).reverse()
@@ -155,6 +157,7 @@ export async function printStartPreview(caller: CommandCaller, orderId: string) 
       placed: placedCount(pages.filter((page) => page.fileId !== null)),
       floorFiles: floorFiles.map((file) => ({ ...file, lineIds: [...file.lineIds], name: opensFiles ? file.name : null })),
       designWaits,
+      teams: teams.map((row) => ({ name: row.team.name, inCharge: row.inCharge })),
       printedAgain: agains.map((row) => ({ at: toUtcIso(row.createdAt), by: row.createdById ? (printers.get(row.createdById) ?? null) : null, reason: row.reason ?? 'ONE_MORE_COPY', note: row.note, pages: row.pages.length, cards: row.cards.length })),
       card: { customerCode: floorCustomer(party ? [party] : []) ?? '', dueDate: due ? due.toISOString().slice(0, 10) : null },
       onlyTeam: onlyTeam ? { id: onlyTeam.id, name: onlyTeam.name } : null,

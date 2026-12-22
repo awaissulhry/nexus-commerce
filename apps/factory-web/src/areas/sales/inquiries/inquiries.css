@@ -275,6 +275,8 @@
   justify-content: flex-end;
   gap: var(--nds-space-8);
 }
+/* What the yes is also the yes to: its own row over the buttons. */
+.fw-inq-buttons > .fw-new-address { flex: 1 0 100%; max-height: 40vh; overflow-y: auto; }
 
 .fw-inq-people {
   min-height: 160px;

@@ -7,7 +7,7 @@ import type { ChatNav } from './nav'
 import type { ChatDoor } from './door'
 import { onChatInfoAsk } from './profile/bus'
 import { chatOfView, chatReducer, CLOSED, isOpenView, type ChatView } from './state'
-import { CHAT_DEFAULT, CHAT_MAX, clampWidth, deviceStorage, keepWidth, layoutOf, readWidth, roomOf, type ChatLayout } from './width'
+import { BIG_FROM, CHAT_DEFAULT, CHAT_MAX, clampWidth, deviceStorage, keepBig, keepWidth, layoutOf, readBig, readWidth, roomOf, type ChatLayout } from './width'
 
 /**
  * owr-s1-4 — what both doors' containers share (the office's areas/_shared/chat-panel, the portal's pc/PortalChatPanel): the panel's state
@@ -41,10 +41,14 @@ export interface ChatPanelCore {
   readonly refreshSeq: number
   readonly readMore: () => void
   readonly onWidth: (width: number, keep: boolean) => void
+  /** The big view: null where the window or the door has none; `on`: it is big now. */
+  readonly big: { readonly on: boolean; readonly set: (on: boolean) => void } | null
+  /** Another page: the chat stands beside it again, and stays big the next time it is opened. */
+  readonly makeRoom: () => void
   readonly relabel: (chat: ChatTarget) => void
 }
 
-export function useChatPanelCore({ api, door, personId, panelId, enabled }: { readonly api: ChatPanelApi | null; readonly door: ChatDoor; readonly personId: string | null; readonly panelId: string; readonly enabled: boolean }): ChatPanelCore {
+export function useChatPanelCore({ api, door, personId, panelId, enabled, offersBig = false }: { readonly api: ChatPanelApi | null; readonly door: ChatDoor; readonly personId: string | null; readonly panelId: string; /** The door has a big view. */ readonly offersBig?: boolean; readonly enabled: boolean }): ChatPanelCore {
   const [view, dispatch] = useReducer(chatReducer, CLOSED)
   const [tab, setTabState] = useState<ChatTab>('ALL')
   const [list, setList] = useState<ListState>({ state: 'loading' })
@@ -137,7 +141,24 @@ export function useChatPanelCore({ api, door, personId, panelId, enabled }: { re
     window.addEventListener('resize', measure)
     return () => window.removeEventListener('resize', measure)
   }, [roomNow, isOpen])
-  const layout = layoutOf(viewport)
+  // Big: the person's own choice, kept on this device; `aside` puts it beside the page for this page alone.
+  const [wantsBig, setWantsBig] = useState(false)
+  const [asideNow, setAsideNow] = useState(false)
+  useEffect(() => setWantsBig(offersBig && readBig(deviceStorage(), personId)), [offersBig, personId])
+  const setBig = useCallback(
+    (on: boolean) => {
+      setAsideNow(false)
+      setWantsBig(on)
+      keepBig(deviceStorage(), personId, on)
+    },
+    [personId],
+  )
+  const makeRoom = useCallback(() => {
+    if (isOpenView(viewRef.current)) setAsideNow(true)
+  }, [])
+  const layout = layoutOf(viewport, offersBig && wantsBig && !asideNow)
+  const mayBig = offersBig && viewport >= BIG_FROM
+  const big = useMemo(() => (mayBig ? { on: layout === 'big', set: setBig } : null), [mayBig, layout, setBig])
   const width = clampWidth(chosen, room, layout !== 'beside')
   const onWidth = useCallback(
     (want: number, keep: boolean) => {
@@ -168,6 +189,7 @@ export function useChatPanelCore({ api, door, personId, panelId, enabled }: { re
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const close = useCallback(() => {
     dispatch({ type: 'close' })
+    setAsideNow(false)
     setNewGroup(false)
     const back = opener.current
     opener.current = null
@@ -221,7 +243,7 @@ export function useChatPanelCore({ api, door, personId, panelId, enabled }: { re
     unreadMessages: unreadMessagesOf(rows, count),
     width,
     layout,
-    narrow: layout === 'phone' ? viewport < 400 : width < 400,
+    narrow: layout === 'phone' ? viewport < 400 : layout === 'big' ? false : width < 400,
     focusSeq,
     nav,
     openList,
@@ -233,6 +255,8 @@ export function useChatPanelCore({ api, door, personId, panelId, enabled }: { re
     refreshSeq,
     readMore,
     onWidth,
+    big,
+    makeRoom,
     relabel,
   }
 }

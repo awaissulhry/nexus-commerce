@@ -40,6 +40,11 @@ export function showsOnArrival(search: string | { get(name: string): string | nu
 }
 // ---- end F-SA-263
 
+/** The address names one message (a notice about it, a copied link): the chat panel opens at it — a chat that stays shut answers no notice. */
+export function namesMessage(search: string | null | undefined): boolean {
+  return Boolean(new URLSearchParams(search ?? '').get('message'))
+}
+
 // ---- F-SA-262 (10-order-page §6.1): the narrow page's full-width conversation is open while the address names it — `?thread=open`,
 // or a dock scope the page's pick keeps there (`general`, `project:<id>`, `wo:<id>`, `all`); `new` is an arrival the frame takes.
 export function viewOpenOf(value: string | null | undefined): boolean {

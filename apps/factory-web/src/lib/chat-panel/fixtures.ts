@@ -1,6 +1,8 @@
 import { defineDesignScreen } from '../design/design-screen'
 import { DESIGN_CHAT_API } from './design-api'
 import type { ConversationRow, ListState } from './model'
+import type { ChatPanelApi } from './index'
+import { DEMO_FACTS } from './profile/fixtures'
 import { PanelCase, type PanelCaseModel } from './view/PanelCase'
 
 export { DESIGN_CHAT_API } from './design-api'
@@ -34,6 +36,9 @@ export const PORTAL_ROWS: readonly ConversationRow[] = [
 const ready = (rows: readonly ConversationRow[]): ListState => ({ state: 'ready', rows, nextCursor: null })
 const base = { tab: 'ALL', unreadMessages: 0, width: 400, layout: 'beside', api: DESIGN_CHAT_API } as const
 
+/** The facts beside the chat are read, from made-up answers. */
+const BIG_API: ChatPanelApi = { ...DESIGN_CHAT_API, info: async () => DEMO_FACTS.info, people: async () => DEMO_FACTS.people, media: async () => DEMO_FACTS.media }
+
 export const designScreen = defineDesignScreen<PanelCaseModel>({
   screen: 'SCR-006-panel',
   title: 'Chat panel · the ONE chat panel (office, portal, floor door)',
@@ -48,6 +53,8 @@ export const designScreen = defineDesignScreen<PanelCaseModel>({
     { id: 'failed', label: 'The chats could not be read', model: { ...base, door: 'portal', view: { kind: 'list' }, list: { state: 'error' } } },
     { id: 'empty', label: 'No chat here', model: { ...base, door: 'office', view: { kind: 'list' }, tab: 'UNREAD', list: ready([]) } },
     { id: 'office-chat', label: 'Office · one chat (the head ONE row)', model: { ...base, door: 'office', view: { kind: 'chat', chat: { type: 'SalesOrder', id: 'so-0107', label: 'SEED-SO-0107' } }, list: ready(OFFICE_ROWS) }, note: 'Back · picture + "SEED-SO-0107 · Race suits 2027" / "Seed Racing · Confirmed" · the thread\'s tools · Open the order · close.' },
+    { id: 'big', label: 'Office · big: the list, the chat and its facts side by side', model: { ...base, api: BIG_API, layout: 'big', door: 'office', view: { kind: 'chat', chat: { type: 'SalesOrder', id: 'so-0107', label: 'SEED-SO-0107' } }, list: ready(OFFICE_ROWS) }, note: 'From 1180 px; Small puts it beside the page again. The chat has no Back, no close and no ⓘ: the list and the facts stand beside it.' },
+    { id: 'big-empty', label: 'Office · big, no chat picked yet', model: { ...base, layout: 'big', door: 'office', view: { kind: 'list' }, list: ready(OFFICE_ROWS) } },
     { id: 'narrow', label: 'Office · 320 px', model: { ...base, door: 'office', view: { kind: 'list' }, list: ready(OFFICE_ROWS), width: 320 } },
     { id: 'wide', label: 'Office · 760 px', model: { ...base, door: 'office', view: { kind: 'list' }, list: ready(OFFICE_ROWS), width: 760 } },
     { id: 'floor-list', label: 'Floor door · bigger targets, no tabs, no close', model: { ...base, door: 'floor', view: { kind: 'list' }, list: ready(PORTAL_ROWS) } },

@@ -138,7 +138,11 @@ describe('sales', () => {
       expect(await close(null)).toBe(1)
       expect(await reopen()).toBe(1)
     } finally {
-      await admin(`UPDATE "SalesOrder" SET status = 'CONFIRMED' WHERE id = $1`, [order])
+      // The test's own way back, with the rules off: a shipped order follows only an undone shipment back (202612231414).
+      await db.admin.query('BEGIN')
+      await db.admin.query("SET LOCAL session_replication_role = 'replica'")
+      await db.admin.query(`UPDATE "SalesOrder" SET status = 'CONFIRMED' WHERE id = $1`, [order])
+      await db.admin.query('COMMIT')
     }
   })
 
@@ -349,8 +353,8 @@ describe('platform', () => {
   it("knows the scanner and the error-tracking providers, and a device's network and time in use", async () => {
     const providers = await admin(`SELECT unnest(enum_range(NULL::"IntegrationProvider"))::text AS provider`)
     // W2b wave 21/22 (B-W2b-157) adds the card payment providers after them.
-    // B-W2b-369 (W2b schema wave 49) adds ECB, the exchange-rate source, after them.
-    expect(providers.map((row) => row.provider)).toEqual(['SES', 'R2', 'SDI', 'SENDCLOUD', 'VIES', 'CLAMAV', 'ERROR_TRACKING', 'PAYMENT_FAKE', 'STRIPE', 'ECB'])
+    // B-W2b-369 (W2b schema wave 49) adds ECB, the exchange-rate source, after them; the factory's own mailbox and the alarm on a phone come last.
+    expect(providers.map((row) => row.provider)).toEqual(['SES', 'R2', 'SDI', 'SENDCLOUD', 'VIES', 'CLAMAV', 'ERROR_TRACKING', 'PAYMENT_FAKE', 'STRIPE', 'ECB', 'MAILBOX', 'WEB_PUSH'])
     // The floor reports its own state (the device's row, its site).
     expect(await run(floor(), `UPDATE "Device" SET network = 'WIFI', "inUseSince" = now() WHERE id = $1::uuid`, tablet)).toBe(1)
     expect(await sql(office(), `SELECT network::text AS network, "inUseSince" IS NOT NULL AS "inUse" FROM "Device" WHERE id = $1::uuid`, tablet)).toEqual([{ network: 'WIFI', inUse: true }])

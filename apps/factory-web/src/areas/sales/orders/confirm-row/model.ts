@@ -8,7 +8,8 @@ import type { StyleDetail } from '../../inquiries/api'
  *
  *   its product   one that is there ("did you mean …?" picked by itself when its words are the same), or "Make it a new product for
  *                 <brand>" with its kind; lines of equal words are ONE new product (`groupOf`);
- *   its colour    never holds the Confirm: the product's own, the customer's words added to it, or "as asked". A design of the customer's
+ *   its colour    the product's own, the customer's words added to it, or "as asked"; only who may add none to the product picks one of its
+ *                 own before the Confirm. A design of the customer's
  *                 own that has none yet gets it from the Confirm itself, so nothing is sent for it (`DESIGN`);
  *   its size      one size and its pieces; a draft's line of several sizes, or of people, keeps its size run.
  */
@@ -248,8 +249,8 @@ export function priceOf(typed: string): string | null {
 }
 
 // ---- what still holds the Confirm ------------------------------------------------------------------------------------------------------
-/** Never a colour. `run`: pieces by size that do not read. */
-export type LineNeed = 'product' | 'name' | 'kind' | 'size' | 'pieces' | 'run' | 'price'
+/** `colour`: only for who may add none to the product (the server would name the line). `run`: pieces by size that do not read. */
+export type LineNeed = 'product' | 'colour' | 'name' | 'kind' | 'size' | 'pieces' | 'run' | 'price'
 export function needsOf(ask: LineAsk, entries: LinesEntry, facts: LineFacts): LineNeed[] {
   const entry = entries.lines[ask.id]
   if (!entry) return []
@@ -260,6 +261,7 @@ export function needsOf(ask: LineAsk, entries: LinesEntry, facts: LineFacts): Li
     if (productWordsKey(product?.name ?? '') === '') out.push('name')
     if (!kindNowOf(product, facts.kinds)) out.push('kind')
   }
+  if (entry.make === 'OLD' && !facts.mayMake && colourNowOf(ask, entry, facts)?.by === 'ASKED') out.push('colour')
   const onlySize = onlySizeOf(ask, entry, entries, facts)
   if (shapeOf(ask, onlySize) === 'ONE') {
     if (entry.size.trim() === '' && onlySize === null && !ask.madeToMeasure) out.push('size')

@@ -116,12 +116,13 @@
       "REMINDER": "Reminders that came back",
       "WORK_ORDER_CHANGE": "Work order changes to apply",
       "DESIGNER_WAITS": "Words and designs of designers to look at and send",
+      "PAPER_MISSING": "Papers that checked pieces wait for",
+      "MACHINE_BROKEN": "Machines that wait for somebody",
+      "HURT_REPORT": "Calls for a hurt person without a report",
+      "LEFT_SIGN_IN_OPEN": "People who left and can still sign in",
       "FLOOR_ASK": "Questions of the floor to answer",
       "MAIL_STOPPED": "No mail leaves the factory",
-      "MACHINE_BROKEN": "Machines that wait for somebody",
-      "FINAL_INSPECTION": "Garments that wait for their final inspection",
-      "HURT_REPORT": "Calls for a hurt person without a report",
-      "LEFT_SIGN_IN_OPEN": "People who left and can still sign in"
+      "FINAL_INSPECTION": "Garments that wait for their final inspection"
     },
     "severity": {
       "HIGH": "Urgent",
@@ -137,15 +138,15 @@
       "on": "Due {date}"
     },
     "row": {
+      "openRecord": "Open {record} (⌘-click: a new tab)",
+      "ageToday": "Waiting since today",
+      "age_one": "Waiting {count} day",
+      "age_other": "Waiting {count} days",
       "mail": {
         "SIGN_IN": "Connect again…",
         "LIMIT": "Look at it",
         "NO_ANSWER": "Look at it"
-      },
-      "openRecord": "Open {record} (⌘-click: a new tab)",
-      "ageToday": "Waiting since today",
-      "age_one": "Waiting {count} day",
-      "age_other": "Waiting {count} days"
+      }
     },
     "flow": {
       "title": "Where the work is",
@@ -497,7 +498,7 @@
       "DELIVERY_ADDRESS.blocks": "No order or shipment goes there until you approve it; accepting a request of the customer that names it approves it too.",
       "CHANGE_ORDER.SUBMITTED": "Change order {number} for {style} waits for your approval: {title}.",
       "CHANGE_ORDER.blocks": "Its new revision is not released until every required approver says yes.",
-      "SMV_CHANGE.PROPOSED": "Operation {code}: an SMV change to {minutes} minutes from {effectiveDate} waits for your approval.",
+      "SMV_CHANGE.PROPOSED": "Operation {code}: the time for one piece changes to {minutes} minutes from {effectiveDate}. It waits for your yes.",
       "SMV_CHANGE.blocks": "Routings, piece rates and costs keep the current minutes until a second person approves it.",
       "PLAN_VERSION.SUBMITTED": "Inspection plan {code} version {number} waits for your approval.",
       "PLAN_VERSION.blocks": "Inspections keep using the approved version until a second person approves this one.",
@@ -566,9 +567,9 @@
           "register": "the record of processing activities",
           "publicNotice": "the public privacy notice",
           "staffNotice": "the staff notice",
+          "portalTerms": "the portal rules",
           "workerNotice": "the worker notice",
-          "dpia": "the signed DPIA",
-          "portalTerms": "the portal rules"
+          "dpia": "the signed DPIA"
         },
         "complianceChecks": {
           "REVISION": "no released revision",
@@ -583,7 +584,7 @@
           "SHIPPING": "shipping"
         },
         "heldReason": {
-          "DMARC_FAIL": "its sender's address failed the DMARC check",
+          "DMARC_FAIL": "we could not prove who sent it",
           "SPAM": "it looks like spam",
           "UNKNOWN_SENDER": "its sender is not a contact of the record",
           "THREAD_CLOSED": "the thread it answers is closed"
@@ -688,6 +689,25 @@
       "DESIGNER_WAITS.blocks": "The customer gets nothing of it until you answer.",
       "why.DESIGNER_WAITS.threads_groups_manageOwn": "You look after what goes to this customer.",
       "why.DESIGNER_WAITS.threads_groups_manage": "You look after what goes to this customer.",
+      "PAPER_MISSING.DECLARATION": "The EU declaration of {style} is missing.",
+      "PAPER_MISSING.USER_INFORMATION": "The paper for the user of {style} is missing.",
+      "PAPER_MISSING.BOTH": "The EU declaration and the paper for the user of {style} are missing.",
+      "PAPER_MISSING.CERTIFICATE": "No certificate covers {style}.",
+      "PAPER_MISSING.blocks": "Checked and waiting for it: {baskets}.",
+      "why.PAPER_MISSING.compliance_declarations_manage": "You add the declarations and the papers for the user.",
+      "why.PAPER_MISSING.compliance_certificates_manage": "You keep the certificates.",
+      "MACHINE_BROKEN.NOT_SAFE": "{machine} is not safe and is locked: {wrong}. Nobody goes there yet.",
+      "MACHINE_BROKEN.REPORTED": "{machine} is broken: {wrong}. Nobody goes there yet.",
+      "MACHINE_BROKEN.CALLED": "{machine} calls for help with a machine: {wrong}.",
+      "MACHINE_BROKEN.blocks": "The work at this machine waits.",
+      "why.MACHINE_BROKEN.plant_jobs_work": "You repair the machines here.",
+      "why.MACHINE_BROKEN.plant_requests_triage": "You answer what the benches report about machines.",
+      "HURT_REPORT.WAITS": "{place}: somebody called for a person who is hurt on {calledAt}. There is no report yet.",
+      "HURT_REPORT.blocks": "The law counts from the accident: make the report, or say why there is none.",
+      "LEFT_SIGN_IN_OPEN.OPEN": "The last day of {name} was {day}. Their office sign-in still works.",
+      "LEFT_SIGN_IN_OPEN.blocks": "They can still read what the office reads: close the sign-in.",
+      "why.HURT_REPORT.safety_incidents_manage": "You keep this site's incidents.",
+      "why.LEFT_SIGN_IN_OPEN.users_deactivate": "You look after the sign-ins.",
       "FLOOR_ASK.ASK_LOGO": "The floor asks: the logo is missing · {number} · {about}",
       "FLOOR_ASK.ASK_PATCH": "The floor asks: the patch is missing · {number} · {about}",
       "FLOOR_ASK.ASK_TO_PATCH": "The floor asks: it goes to the patch team · {number} · {about}",
@@ -704,24 +724,12 @@
       "MAIL_STOPPED.LIMIT": "Today's mails from {address} are used up.",
       "MAIL_STOPPED.LIMIT.blocks": "New mails wait and go by themselves. You can raise the limit on Connections.",
       "why.MAIL_STOPPED.integrations_manage": "You manage the connections of the factory.",
-      "MACHINE_BROKEN.NOT_SAFE": "{machine} is not safe and is locked: {wrong}. Nobody goes there yet.",
-      "MACHINE_BROKEN.REPORTED": "{machine} is broken: {wrong}. Nobody goes there yet.",
-      "MACHINE_BROKEN.CALLED": "{machine} calls for help with a machine: {wrong}.",
-      "MACHINE_BROKEN.blocks": "The work at this machine waits.",
-      "why.MACHINE_BROKEN.plant_jobs_work": "You repair the machines here.",
-      "why.MACHINE_BROKEN.plant_requests_triage": "You answer what the benches report about machines.",
       "FINAL_INSPECTION.NOT_STARTED_one": "{number}: {count} piece waits for its final inspection ({style}).",
       "FINAL_INSPECTION.NOT_STARTED_other": "{number}: {count} pieces wait for their final inspection ({style}).",
       "FINAL_INSPECTION.OPEN_one": "{number}: the final inspection is open for {count} piece ({style}).",
       "FINAL_INSPECTION.OPEN_other": "{number}: the final inspection is open for {count} pieces ({style}).",
       "FINAL_INSPECTION.blocks": "Nothing of it is shipped before this check is signed.",
-      "why.FINAL_INSPECTION.quality_inspections_record": "You check garments at this site, for this customer.",
-      "HURT_REPORT.WAITS": "{place}: somebody called for a person who is hurt on {calledAt}. There is no report yet.",
-      "HURT_REPORT.blocks": "The law counts from the accident: make the report, or say why there is none.",
-      "LEFT_SIGN_IN_OPEN.OPEN": "The last day of {name} was {day}. Their office sign-in still works.",
-      "LEFT_SIGN_IN_OPEN.blocks": "They can still read what the office reads: close the sign-in.",
-      "why.HURT_REPORT.safety_incidents_manage": "You keep this site's incidents.",
-      "why.LEFT_SIGN_IN_OPEN.users_deactivate": "You look after the sign-ins."
+      "why.FINAL_INSPECTION.quality_inspections_record": "You check garments at this site, for this customer."
     },
     "actions": {
       "menu": "Actions on {record}",
@@ -949,7 +957,7 @@
     "heldReason": {
       "DMARC_FAIL": {
         "short": "Sender not confirmed",
-        "body": "The sender's domain did not pass its DMARC check: the mail may not come from who it says. Release it only if you know it is genuine."
+        "body": "We could not prove who sent this mail: it may not come from who it says. Release it only if you know it is genuine."
       },
       "SPAM": {
         "short": "Looks like spam",

@@ -282,7 +282,7 @@ function barOf(model: AuditViewModel, actions: AuditActions | undefined, words: 
     labels: { who: t('audit.filter.who'), surface: t('audit.filter.surface'), area: t('audit.filter.area') },
     own: {
       // Without the right to see people a link's person is named as the rows name them.
-      who: model.people ? model.people.map((person) => ({ value: person.id, label: person.name })) : rowChoices(rows, (entry) => (entry.actorName ? { value: entry.actorId, label: entry.actorName } : null)),
+      who: model.people ? model.people.map((person) => ({ value: person.id, label: person.name })) : rowChoices(rows, (entry) => (entry.actorName && entry.actorId ? { value: entry.actorId, label: entry.actorName } : null)),
       recordType: types.map((value) => ({ value, label: type(value) })).sort((a, b) => a.label.localeCompare(b.label)),
       company: model.companies.map((company) => ({ value: company.id, label: company.name })),
       site: sites,

@@ -99,7 +99,7 @@ const refuse = (codes: readonly ProposalRefusal[]) => new RefusedError(codes.map
 const mayAt = (context: OfficeContext, permission: Parameters<typeof can>[1], companyId: string, partyId?: string): boolean => can(actorOf(context), permission, partyId ? { companyId, partyId } : { companyId })
 
 /** The company's proposal lock (the same key as the database's factory_money_lock('payment-proposal', …)). */
-async function lockProposals(tools: Pick<CommandTools, 'tx' | 'context'>, companyId: string): Promise<void> {
+export async function lockProposals(tools: Pick<CommandTools, 'tx' | 'context'>, companyId: string): Promise<void> {
   const tenantId = (tools.context as OfficeContext).tenantId
   await tools.tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(concat_ws('|', 'factory.money.payment-proposal'::text, ${tenantId}::uuid, ${companyId}::uuid), 0))`
 }
@@ -386,7 +386,7 @@ async function writeLines(tools: CommandTools, proposal: Pick<ProposalRow, 'id' 
   return { lines: inputs.length, held }
 }
 
-function changed(tools: CommandTools, proposal: Pick<ProposalRow, 'id' | 'companyId' | 'weekStart'>, status: ProposalStatus, change: 'CREATED' | 'LINES_CHANGED' | 'FIRST_APPROVED' | 'APPROVED' | 'SENT_BACK' | 'CANCELLED' | 'PAID', counts: { lines: number; held: number; remitted?: number }) {
+export function proposalChanged(tools: CommandTools, proposal: Pick<ProposalRow, 'id' | 'companyId' | 'weekStart'>, status: ProposalStatus, change: 'CREATED' | 'LINES_CHANGED' | 'FIRST_APPROVED' | 'APPROVED' | 'SENT_BACK' | 'CANCELLED' | 'PAID', counts: { lines: number; held: number; remitted?: number }) {
   tools.emit({ type: 'payment_proposal.changed', subject: proposal.id, companyId: proposal.companyId, payload: { proposalId: proposal.id, companyId: proposal.companyId, weekStart: dayOf(proposal.weekStart)!, status, change, lines: counts.lines, held: counts.held, remitted: counts.remitted ?? 0 } })
 }
 
@@ -411,7 +411,7 @@ export async function createProposal(caller: CommandCaller, input: CreateProposa
     const proposal = await tools.tx.paymentProposal.create({ data: { id, companyId: input.companyId, weekStart: dayDate(weekStart), currency, note: input.note?.trim() || null, createdAt: tools.now, updatedAt: tools.now, createdById: context.actorId }, select: PROPOSAL_COLUMNS })
     const counts = await writeLines(tools, proposal, lines, context)
     tools.audit({ action: 'payables.proposals.create', recordType: PROPOSAL_RECORD, recordId: id, companyId: input.companyId, after: { weekStart, currency, lines: counts.lines, held: counts.held } })
-    changed(tools, proposal, 'DRAFT', 'CREATED', counts)
+    proposalChanged(tools, proposal, 'DRAFT', 'CREATED', counts)
     return { proposal: await proposalView(tools.tx, context, proposal) }
   })
   return result
@@ -428,7 +428,7 @@ export async function putProposalLines(caller: CommandCaller, proposalId: string
     const counts = await writeLines(tools, proposal, input.lines, context)
     if (input.note !== undefined) await tools.tx.paymentProposal.update({ where: { id: proposalId }, data: { note: input.note?.trim() || null }, select: { id: true } })
     tools.audit({ action: 'payables.proposals.lines', recordType: PROPOSAL_RECORD, recordId: proposalId, companyId: proposal.companyId, after: { lines: counts.lines, held: counts.held } })
-    changed(tools, proposal, 'DRAFT', 'LINES_CHANGED', counts)
+    proposalChanged(tools, proposal, 'DRAFT', 'LINES_CHANGED', counts)
     return { proposal: await proposalView(tools.tx, context, (await readProposal(tools.tx, proposalId))!) }
   })
   return result
@@ -484,13 +484,13 @@ export async function approveProposal(caller: CommandCaller, proposalId: string,
       } else {
         await historyLine(tools, { companyId: proposal.companyId, recordType: PROPOSAL_RECORD, recordId: proposal.id, action: 'REQUESTED', byId: context.actorId, words: note ? `${FIRST_APPROVAL_LINE} ${note}` : FIRST_APPROVAL_LINE })
         tools.audit({ action: FIRST_PROPOSAL_APPROVAL_ACTION, recordType: PROPOSAL_RECORD, recordId: proposal.id, companyId: proposal.companyId, after: { version: tools.record?.version ?? proposal.version, lines: counts.lines, lapsed: first !== null, accountsReadAgain: refreshed } })
-        changed(tools, proposal, 'DRAFT', 'FIRST_APPROVED', counts)
+        proposalChanged(tools, proposal, 'DRAFT', 'FIRST_APPROVED', counts)
         return { step: 'FIRST' as const }
       }
     }
     await tools.tx.paymentProposal.update({ where: { id: proposalId }, data: { status: 'APPROVED', approvedAt: tools.now, approvedById: context.actorId }, select: { id: true } })
     tools.audit({ action: 'payables.proposals.approve', recordType: PROPOSAL_RECORD, recordId: proposalId, companyId: proposal.companyId, before: { status: 'DRAFT' }, after: { status: 'APPROVED', lines: counts.lines, note, accountsReadAgain: refreshed } })
-    changed(tools, proposal, 'APPROVED', 'APPROVED', counts)
+    proposalChanged(tools, proposal, 'APPROVED', 'APPROVED', counts)
     return { step: needsSecondApproval(total, proposal.currency) ? ('SECOND' as const) : ('SINGLE' as const) }
   })
   // Read after the commit: the first yes is read from its audit row, written with the command.
@@ -507,7 +507,7 @@ export async function sendBackProposal(caller: CommandCaller, proposalId: string
     await tools.tx.paymentProposal.update({ where: { id: proposalId }, data: { status: 'DRAFT', approvedAt: null, approvedById: null }, select: { id: true } })
     const lines = await tools.tx.paymentProposalLine.count({ where: { proposalId } })
     tools.audit({ action: 'payables.proposals.sendBack', recordType: PROPOSAL_RECORD, recordId: proposalId, companyId: proposal.companyId, reason: input.reason.trim(), before: { status: 'APPROVED', approvedById: proposal.approvedById }, after: { status: 'DRAFT' } })
-    changed(tools, proposal, 'DRAFT', 'SENT_BACK', { lines, held: 0 })
+    proposalChanged(tools, proposal, 'DRAFT', 'SENT_BACK', { lines, held: 0 })
     return { proposal: await proposalView(tools.tx, context, (await readProposal(tools.tx, proposalId))!) }
   })
   return result
@@ -523,7 +523,7 @@ export async function cancelProposal(caller: CommandCaller, proposalId: string, 
     await tools.tx.paymentProposal.update({ where: { id: proposalId }, data: { status: 'CANCELLED', cancelledAt: tools.now, cancelReason: input.reason.trim().slice(0, 500) }, select: { id: true } })
     const lines = await tools.tx.paymentProposalLine.count({ where: { proposalId } })
     tools.audit({ action: 'payables.proposals.cancel', recordType: PROPOSAL_RECORD, recordId: proposalId, companyId: proposal.companyId, reason: input.reason.trim(), before: { status: proposal.status }, after: { status: 'CANCELLED' } })
-    changed(tools, proposal, 'CANCELLED', 'CANCELLED', { lines, held: 0 })
+    proposalChanged(tools, proposal, 'CANCELLED', 'CANCELLED', { lines, held: 0 })
     return { proposal: await proposalView(tools.tx, context, (await readProposal(tools.tx, proposalId))!) }
   })
   return result
@@ -567,7 +567,7 @@ export async function recordProposalPaid(caller: CommandCaller, proposalId: stri
     }
     await tools.tx.paymentProposal.update({ where: { id: proposalId }, data: { status: 'PAID', paidAt: tools.now }, select: { id: true } })
     tools.audit({ action: 'payables.proposals.paid', recordType: PROPOSAL_RECORD, recordId: proposalId, companyId: proposal.companyId, before: { status: 'APPROVED' }, after: { status: 'PAID', paidOn: input.paidOn, paymentRef: reference, invoices: invoices.length } })
-    changed(tools, proposal, 'PAID', 'PAID', { lines: lines.length, held: 0 })
+    proposalChanged(tools, proposal, 'PAID', 'PAID', { lines: lines.length, held: 0 })
     return { id: proposalId }
   })
   // The remittance advices: one per supplier, each its own command, only while the company's switch is on (./remittance.ts).

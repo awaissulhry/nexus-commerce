@@ -210,3 +210,14 @@ describe('owr-b-33 — two companies: a chat row opens in ITS company, never the
     expect(source).not.toContain('openHrefOf(chat, prefix)')
   })
 })
+
+describe('big: the office alone has it, and it makes room for a page', () => {
+  it('the office offers it; another page, and "Open the order" also of the page under it, put the chat beside the page', () => {
+    const source = readFileSync(new URL('./OfficeChatPanel.tsx', import.meta.url), 'utf8')
+    expect(source).toContain('offersBig: true')
+    expect(source).toMatch(/lastPath\.current = path\s*coreRef\.current\.makeRoom\(\)/)
+    expect(source).toMatch(/\(href: string\) => \{\s*makeRoom\(\)\s*router\.push\(href\)/)
+    const portal = readFileSync(new URL('../../../portal/shell/chat/PortalChatPanel.tsx', import.meta.url), 'utf8')
+    expect(portal).not.toContain('big={')
+  })
+})

@@ -109,7 +109,7 @@
 }
 
 .fw-rt-cx-tab:focus-visible {
-  outline: 2px solid var(--nds-focus-ring);
+  outline: 2px solid var(--nds-text);
   outline-offset: -2px;
 }
 
@@ -480,7 +480,8 @@
    button tiers give way here only. Send is grey while it waits. */
 .fw-rt-composer .fw-rt-cx-row > .fw-rt-clip .nds-btn,
 .fw-rt-composer .fw-rt-cx-row > .fw-rt-clip-menu > .nds-btn,
-.fw-rt-composer .fw-rt-cx-row > .nds-btn {
+.fw-rt-composer .fw-rt-cx-row > .nds-btn,
+.fw-rt-composer .fw-rt-cx-row .fw-rt-cx-send.nds-btn {
   width: 40px;
   min-width: 40px;
   height: 40px;

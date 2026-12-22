@@ -51,6 +51,16 @@ describe('owr-s3-fin2 row 48 (app.js:166): after the first print the order opens
     expect(source('../view/OrderRecordView.tsx')).toContain('onPrintStarted={actions?.onPrintStarted}')
   })
 
+  it('from the scan code window the print stands in its place, above every window; "Printed … Undo" is said once, whoever closes the window', () => {
+    const place = source('./PlaceScanCodeWindow.tsx')
+    expect(place).toContain('open: open && !printing')
+    expect(place).toContain('if (printStarted.current) onClose()')
+    expect(source('./sheet/print-sheet.css')).toContain('z-index: calc(var(--nds-z-overlay) + 5)')
+    const window = source('./PrintStartWindow.tsx')
+    expect(window).toContain('useEffect(() => sayIt, [sayIt])')
+    expect(window.match(/\bsaid\(\{/g)).toHaveLength(1)
+  })
+
   it('the order page reads again and opens Production (where the reader has it); the message says where the baskets start, with Undo', () => {
     const page = source('../OrderRecord.tsx')
     expect(page).toContain("if (recordTabs(can).includes('production')) router.replace(tabAddress(pathname, window.location.search, 'production', { narrow: narrowNow() }), { scroll: false })")

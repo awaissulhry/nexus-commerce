@@ -106,7 +106,7 @@ describe('its words', () => {
   it('every one the part, its model and its refusals say is in both languages, with the same names in it', () => {
     const sources = ['./view/ConfirmLines.tsx', './why.ts', './use-lines.ts', '../draft/view/ConfirmOrderWindowView.tsx'].map((path) => readFileSync(new URL(path, import.meta.url), 'utf8')).join('\n')
     const said = [...sources.matchAll(/'(cr\.[A-Za-z.]+)'/g)].map((found) => found[1]!)
-    const built = [...['product', 'name', 'kind', 'size', 'pieces', 'run', 'price'].map((need) => `cr.need.${need}`), ...['suit', 'jacket', 'gloves', 'hoodie', 'tee', 'molded', 'goods'].map((kind) => `cr.kinds.${kind}`)]
+    const built = [...['product', 'colour', 'name', 'kind', 'size', 'pieces', 'run', 'price'].map((need) => `cr.need.${need}`), ...['suit', 'jacket', 'gloves', 'hoodie', 'tee', 'molded', 'goods'].map((kind) => `cr.kinds.${kind}`)]
     const catalogue = (locale: Locale) => Object.entries(CATALOGUE[locale][ORDER_FLOW_NS] ?? {}).filter(([key]) => key.startsWith('cr.'))
     const plain = (key: string) => key.replace(/_(one|other)$/, '')
     for (const locale of LOCALES) {

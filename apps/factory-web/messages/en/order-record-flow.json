@@ -59,7 +59,10 @@
     "printed": "Printed and started: the order turns to In production by itself.",
     "onHold": "The order is on hold. Lift the hold on the Production tab to go on.",
     "toWarehouse": "It travels to our warehouse.",
-    "waitsLabel": "It waits for the customer’s shipping label."
+    "waitsLabel": "It waits for the customer’s shipping label.",
+    "printStops_one": "First: {count} thing stops the print. It stands on top, with who solves it.",
+    "printStops_other": "First: {count} things stop the print. They stand on top, with who solves them.",
+    "printReading": "We check what the print still needs…"
   },
   "warehouse": {
     "labelHere": "The label is here. Send it on.",
@@ -251,6 +254,13 @@
       "title": "A second person is asked when the price is there",
       "who": "The order goes on until then. {who} is asked about the sum.",
       "nobody": "The order goes on until then."
+    },
+    "newAddress": {
+      "title": "New delivery address",
+      "words_one": "This button says yes to this address too.",
+      "words_other": "This button says yes to these addresses too.",
+      "readFirst_one": "Nothing was sent yet. Read this address, then press again: the button says yes to it too.",
+      "readFirst_other": "Nothing was sent yet. Read these addresses, then press again: the button says yes to them too."
     }
   },
   "cr": {
@@ -278,6 +288,7 @@
     },
     "need": {
       "product": "pick its product",
+      "colour": "pick its colour",
       "name": "type the name of the new product",
       "kind": "choose the kind of the new product",
       "size": "type its size",
@@ -288,6 +299,10 @@
     "notYet_one": "Not confirmed yet: one point to put right.",
     "notYet_other": "Not confirmed yet: {count} points to put right.",
     "held": "{line}: {need}.",
+    "heldMore_one": "{count} more line waits too.",
+    "heldMore_other": "{count} more lines wait too.",
+    "needs_one": "{count} line needs something before you can confirm",
+    "needs_other": "{count} lines need something before you can confirm",
     "product": "Product",
     "makeNew": "Make it a new product for {customer}",
     "existing": "An existing product",
@@ -478,6 +493,7 @@
     "failed": "The design could not be sent. Try again.",
     "linkOnce": "Asked in the customer’s portal. No e-mail went (no address on file, or no sending address yet): pass this link on if they do not use the portal.",
     "question": "Please approve the design of order {number}. The work goes on meanwhile; your approval makes it sure.",
+    "questionNew": "Please approve the design of your new order. The work goes on meanwhile; your approval makes it sure.",
     "state": {
       "HELP": "Design: the designer helps",
       "WAITS": "Design: waits for the customer’s approval",
@@ -526,7 +542,8 @@
       "waitYou_one": "{count} thing waits for you.",
       "waitYou_other": "{count} things wait for you.",
       "nothing": "Nothing waits.",
-      "all": "All changes"
+      "all": "All changes",
+      "noQuestion": "No question waits. What is open stands below."
     },
     "people": {
       "nobody": "Nobody is on this order yet."
@@ -1032,7 +1049,9 @@
       "deposit": "The deposit is not asked any more. The next yes asks it again.",
       "teams": "The teams stay on the order.",
       "drafts": "The draft work orders stay: {numbers}.",
-      "cancelled": "The order has the step it had, with the same deposit and payments. Draft work orders, and what was asked of us on it, stay closed: make or answer them again."
+      "cancelled": "The order has the step it had, with the same deposit and payments. Draft work orders, and what was asked of us on it, stay closed: make or answer them again.",
+      "asks_one": "{count} question ended with the order and stays ended. Ask it again if you still need it.",
+      "asks_other": "{count} questions ended with the order and stay ended. Ask again what you still need."
     },
     "why": "Why",
     "whyHint": "It stays in the history, with your name.",
@@ -1074,7 +1093,8 @@
       "madeFrom": "Made from",
       "quote": "Quote {number}",
       "office": "Typed by the office",
-      "more": "More facts and links"
+      "more": "More facts and links",
+      "portal": "Sent in the portal by {name}"
     },
     "ended": {
       "CANCEL": "{number} is cancelled.",

@@ -119,7 +119,8 @@ describe('FR-4 R3 #11 — the no-network line says this tablet or this phone', (
 
   it('the frame passes the device\'s word from its mode and kind (FloorApp), never from `phone`', () => {
     const app = readFileSync(new URL('../../floor/FloorApp.tsx', import.meta.url), 'utf8')
-    expect(app).toContain('device: floorDeviceOf({ mode: me?.device.mode ?? device?.device.mode ?? null, kind: device?.device.kind ?? null }),')
+    expect(app).toContain('const word = floorDeviceOf({ mode: me?.device.mode ?? device?.device.mode ?? null, kind: device?.device.kind ?? null })')
+    expect(app).toContain('device: word,')
     const view = readFileSync(new URL('../../floor/frame/view/FloorFrameView.tsx', import.meta.url), 'utf8')
     expect(view).toContain("<FloorOfflineLine online={reachable} waiting={frame.pending} device={frame.device ?? 'device'} />")
   })

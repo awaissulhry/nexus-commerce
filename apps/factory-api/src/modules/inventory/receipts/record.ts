@@ -235,6 +235,9 @@ export interface RecordOptions {
   readonly places?: ReadonlyMap<string, LinePlace> | undefined
 }
 
+/** The code on the receipt's move of an untracked part that was not good at the delivery (StockMove.reasonCode). */
+export const DELIVERY_NOT_GOOD = 'DELIVERY_NOT_GOOD'
+
 export interface LinePlace {
   readonly id: string
   readonly code: string
@@ -507,7 +510,8 @@ export async function recordReceiptInCommand(tools: CommandTools, body: ReceiptB
       if (!split) drafts.push(move({ lotId: null, hideId: null, ...whole }, place))
       else {
         if (split.good) drafts.push(move({ lotId: null, hideId: null, ...split.good }, place))
-        if (split.bad) drafts.push(move({ lotId: null, hideId: null, ...split.bad }, own!.hold!))
+        // The app's own mark, in no language and never typed by a person: this part was found not good at the delivery.
+        if (split.bad) drafts.push({ ...move({ lotId: null, hideId: null, ...split.bad }, own!.hold!), reasonCode: DELIVERY_NOT_GOOD })
       }
       continue
     }
