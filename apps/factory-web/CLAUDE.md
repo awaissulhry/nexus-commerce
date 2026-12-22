@@ -145,7 +145,7 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
   `view/` (its cards, the addresses list, its pop-ups, `AccountCase` for the design review). `RECORD_PAGES.PartyAddress`
   opens `/account?address=<id>#addresses`.
 - `src/areas/warehouse/packages/` — the office's side (catalogue `office-packages`, CSS prefix `fw-opk-`): `PackagesOnTop` is ONE part another
-  page shows with one line (today Ready to ship; `?package=<id>` opens a notice's package there): the cards that wait for an answer, those to
+  page shows with one line (today Ready to ship; `?package=<id>` opens a notice's package there; `OrderPackages`: the order's Shipments tab, only its own): the cards that wait for an answer, those to
   pack, their windows and "New package…"; `model.ts` the ways for a missing piece (`Choice`: the first way, those not offered, the office's
   own); `PackagesSettings` the company's switch, the couriers and the products without a kind, a card of Carriers & shipping.
 - `src/portal/customer/packages/` — the customer's Packages (`/p/<party>/packages?tab=mine|arrived&order=&change=&again=` and

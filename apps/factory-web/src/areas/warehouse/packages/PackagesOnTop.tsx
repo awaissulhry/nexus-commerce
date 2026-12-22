@@ -12,6 +12,7 @@ import { useUndo } from '../../../lib/undo/use-undo'
 import { WithMessages } from '../../../record-panels/i18n'
 import { getParty, type Party } from '../../parties/_shared/api'
 import { useLive } from '../../sales/orders/hooks'
+import { useOfficeSessionIfAny } from '../../sales/orders/record/shipments/legs/use-legs'
 import {
   answerStop,
   fetchFull,
@@ -44,12 +45,14 @@ import './packages.css'
  *
  * It is its own part, so another page shows it with one line. `customers`: who has pieces to send (for "New package…"); `onPackages` hears
  * what is asked, so the page can say on its rows that pieces are promised; `onMoved`: a shipment was made or cancelled, read yours again.
- * `?package=<id>` (a notice) shows that package first, also when it is over.
+ * `?package=<id>` (a notice) shows that package first, also when it is over. `order`: on an order's page, only packages with a piece of it,
+ * and nothing at all while there is none.
  */
 export interface PackagesOnTopProps {
   readonly customers: readonly Customer[]
   readonly onPackages?: (packs: readonly OfficePackage[]) => void
   readonly onMoved?: () => void
+  readonly order?: { readonly id: string; readonly companyId: string }
 }
 export function PackagesOnTop(props: PackagesOnTopProps) {
   return (
@@ -59,11 +62,17 @@ export function PackagesOnTop(props: PackagesOnTopProps) {
   )
 }
 
+/** The same on an order's page; drawn without the office's session (the render tests): nothing is read. */
+export function OrderPackages({ order }: { readonly order: { readonly id: string; readonly companyId: string } }) {
+  return useOfficeSessionIfAny() ? <PackagesOnTop customers={NO_CUSTOMERS} order={order} /> : null
+}
+const NO_CUSTOMERS: readonly Customer[] = []
+
 type Todo = { readonly state: 'reading' | 'failed' } | { readonly state: 'ready'; readonly answer: readonly OfficePackage[]; readonly pack: readonly OfficePackage[] }
 type Window = { readonly kind: 'change' | 'no' | 'back'; readonly id: string } | { readonly kind: 'new' }
 const LIVE = new Set(['package.moved', 'package.reminded', 'shipment.status_changed', 'shipment.packing_changed', 'shipment.packer_changed'])
 
-function Container({ customers, onPackages, onMoved }: PackagesOnTopProps) {
+function Container({ customers, onPackages, onMoved, order }: PackagesOnTopProps) {
   const api = useOfficeApi()
   const session = useOfficeSession()
   const words = useOfficeWords()
@@ -71,7 +80,8 @@ function Container({ customers, onPackages, onMoved }: PackagesOnTopProps) {
   const { toast } = useToast()
   const { doneWithUndo } = useUndo()
   const wanted = useSearchParams()?.get('package') ?? null
-  const companyId = session.company?.id ?? null
+  const companyId = order?.companyId ?? session.company?.id ?? null
+  const orderId = order?.id
   const prefix = session.company ? companyPrefix(session.company.code) : ''
   const sees = session.permissions.includes('shipping.view')
   const mayAnswer = session.permissions.includes('shipping.plan') || session.permissions.includes('shipping.manage')
@@ -92,7 +102,7 @@ function Container({ customers, onPackages, onMoved }: PackagesOnTopProps) {
   const load = useCallback(() => {
     if (!sees || !companyId) return
     const mine = ++turn.current
-    fetchToDo(api, companyId).then(
+    fetchToDo(api, { companyId, orderId }).then(
       (value) => {
         if (mine !== turn.current) return
         setTodo({ state: 'ready', ...value })
@@ -101,7 +111,7 @@ function Container({ customers, onPackages, onMoved }: PackagesOnTopProps) {
       () => (mine === turn.current ? setTodo((now) => (now.state === 'ready' ? now : { state: 'failed' })) : undefined),
     )
     if (wanted) fetchFull(api, wanted).then((value) => setAsked(value.package), () => setAsked(null))
-  }, [api, companyId, sees, wanted])
+  }, [api, companyId, orderId, sees, wanted])
   useEffect(() => load(), [load])
   useLive((change) => (LIVE.has(change.type) ? load() : undefined), load)
 
@@ -217,8 +227,9 @@ function Container({ customers, onPackages, onMoved }: PackagesOnTopProps) {
 
   const now = useMemo(() => new Date(), [todo])
   if (!sees || !companyId) return null
+  if (order && (todo.state !== 'ready' || answer.length + pack.length === 0) && !over) return null
   const card = (entry: OfficePackage) => <PackageCard key={entry.id} words={words} prefix={prefix} pack={entry} choices={own(entry)} busy={busy === entry.id} mayAnswer={mayAnswer} mayPack={mayPack} late={kindOf(entry) !== 'WAITS' && isLate(entry.askedAt, now)} marked={entry.id === wanted} actions={actions} />
-  const newButton = mayAnswer ? (
+  const newButton = mayAnswer && !order ? (
     <Button
       onClick={() => {
         setCustomer(null)

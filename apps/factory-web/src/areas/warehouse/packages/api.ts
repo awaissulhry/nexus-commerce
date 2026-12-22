@@ -63,8 +63,9 @@ const ROOT = '/shipping/packages'
 const at = (packageId: string, act = ''): string => `${ROOT}/${encodeURIComponent(packageId)}${act}`
 const answered = (work: Promise<z.infer<typeof one>>): Promise<OfficePackage> => work.then((value) => value.package)
 
-export const fetchToDo = async (api: ApiClient, companyId: string, signal?: AbortSignal): Promise<{ readonly answer: readonly OfficePackage[]; readonly pack: readonly OfficePackage[] }> => {
-  const read = (tab: 'toAnswer' | 'toPack') => api.get(ROOT, { query: { companyId, tab }, schema: list, signal }).then((value) => value.packages)
+/** `orderId`: only packages with a piece of this order. */
+export const fetchToDo = async (api: ApiClient, place: { readonly companyId: string; readonly orderId?: string | undefined }, signal?: AbortSignal): Promise<{ readonly answer: readonly OfficePackage[]; readonly pack: readonly OfficePackage[] }> => {
+  const read = (tab: 'toAnswer' | 'toPack') => api.get(ROOT, { query: { companyId: place.companyId, salesOrderId: place.orderId, tab }, schema: list, signal }).then((value) => value.packages)
   const [toAnswer, toPack] = await Promise.all([read('toAnswer'), read('toPack')])
   const asked = new Set(toAnswer.map((pack) => pack.id))
   return { answer: toAnswer, pack: toPack.filter((pack) => !asked.has(pack.id)) }
