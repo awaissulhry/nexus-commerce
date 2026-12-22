@@ -14,7 +14,7 @@ import { command, type CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { asTenantSystem } from '../../production/bundles/codes'
-import { planCame, type CameLine } from '../deliveries/came'
+import { notGoodWords, planCame, type CameLine } from '../deliveries/came'
 import { holdPlaceInCommand, holdPlaceOf, materialPlaces, placeKey } from '../deliveries/places'
 import { blockersOf } from '../receipts/read'
 import { recordReceiptInCommand, type LinePlace } from '../receipts/record'
@@ -123,7 +123,12 @@ export async function takeIn(caller: CommandCaller & { readonly log?: { warn(det
       const bad = planned.badQuantity.get(line.id)
       if (place) places.set(line.id, { id: place.id, code: place.code, ...(hold ? { hold } : {}), ...(bad ? { badQuantity: bad } : {}) })
     }
-    const recorded = await recordReceiptInCommand(tools, { purchaseOrderId: order.id, lines: planned.lines }, `inventory.takeIn:${idempotencyKey}`, { expectedVersion: body.version, heldLocation: hold, places }).catch((error: unknown) => {
+    // A thing without lots has nothing that says why it is on hold: its own line of the receipt does, written with the receipt itself.
+    const noted = planned.lines.map((line) => {
+      const part = planned.badQuantity.has(line.purchaseOrderLineId) ? planned.bad.find((entry) => entry.line.id === line.purchaseOrderLineId) : undefined
+      return part ? { ...line, note: `${notGoodWords(locale, part.fault, part.word)} (${part.quantity} ${part.uom})` } : line
+    })
+    const recorded = await recordReceiptInCommand(tools, { purchaseOrderId: order.id, lines: noted }, `inventory.takeIn:${idempotencyKey}`, { expectedVersion: body.version, heldLocation: hold, places }).catch((error: unknown) => {
       // More than the order allows: the door never decides that, and the phone says so in its own words.
       if (error instanceof DomainError && error.code === 'conflict' && (error.issues ?? []).length > 0 && error.issues!.every((issue) => /^body\/lines\/\d+\/(quantity|differenceReason)$/.test(issue.path))) throw deliveryRefused('MORE', error.message)
       throw error

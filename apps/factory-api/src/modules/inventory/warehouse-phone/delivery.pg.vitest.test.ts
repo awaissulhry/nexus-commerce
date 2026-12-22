@@ -77,6 +77,26 @@ describe('a delivery at the door', { timeout: 120_000 }, () => {
     expect((await faultsOf(answer.receiptId)).map((row) => row.status)).toEqual(['CLOSED', 'CLOSED'])
   })
 
+  it('what is not good stands on the receipt itself, so Deliveries shows it also when the fault was not written apart', async () => {
+    const broken = async () => {
+      const order = await w.makeOrder([{ itemId: ZIP, quantity: '12', uom: 'PCS' }])
+      const page = await read(order.id)
+      return (await w.ok('phone', 'POST', at(order.id), { version: page.order.version, lines: [{ purchaseOrderLineId: page.lines[0].id, came: '12', notGood: { fault: 'BROKEN', quantity: '3', word: 'teeth missing' } }] })).receiptId as string
+    }
+    const inOffice = async (receiptId: string) => ((await w.ok('office', 'GET', '/inventory/deliveries')).came as Json[]).find((row) => row.receiptId === receiptId)
+    // The server stopped between the two steps: the receipt alone says it.
+    const alone = await broken()
+    await w.admin(`DELETE FROM "ReceiptDiscrepancy" WHERE "receiptId" = $1`, [alone])
+    expect(await inOffice(alone)).toMatchObject({ state: 'NOT_GOOD', notGood: 1 })
+    const [line] = await w.admin<{ note: string }>(`SELECT note FROM "GoodsReceiptLine" WHERE "receiptId" = $1`, [alone])
+    expect(line!.note).toMatch(/teeth missing \(3\.0000 PCS\)$/)
+    // Written apart and settled by the office: it is not shown as open again because of the note.
+    const settled = await broken()
+    expect(await inOffice(settled)).toMatchObject({ state: 'NOT_GOOD', notGood: 1 })
+    await w.admin(`UPDATE "ReceiptDiscrepancy" SET status = 'CLOSED', "closedAt" = now(), "resolutionNote" = 'Made-up: a credit note' WHERE "receiptId" = $1`, [settled])
+    expect(await inOffice(settled)).toMatchObject({ state: 'IN_STOCK', notGood: 0 })
+  })
+
   it('more came than was ordered: nothing is taken in, and the answer says why by its code', async () => {
     const order = await w.makeOrder([{ itemId: ZIP, quantity: '10', uom: 'PCS' }])
     const page = await read(order.id)
