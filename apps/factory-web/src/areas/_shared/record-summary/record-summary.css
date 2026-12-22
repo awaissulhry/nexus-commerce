@@ -42,6 +42,13 @@
   color: var(--nds-text-2);
 }
 
+/* On a phone the band has one line: the record's name keeps it. What the record is part of stands in its details, one press away. */
+@media (max-width: 760px) {
+  .fw-rcf-meta-more:has(> .fw-rsum-part) {
+    display: none;
+  }
+}
+
 /* Reading: the thread's place and the summary's, as the page will stand (one column below 1280 px). */
 .fw-rsum-reading {
   display: grid;
