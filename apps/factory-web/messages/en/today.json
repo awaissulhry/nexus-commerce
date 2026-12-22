@@ -64,6 +64,8 @@
     "bellOpen": "Read it",
     "alerts_one": "{count} alert for everybody",
     "alerts_other": "{count} alerts for everybody",
+    "moreOnOrder_one": "+ {count} more on this order",
+    "moreOnOrder_other": "+ {count} more on this order",
     "moreMine": "More of yours",
     "ready": {
       "title": "Get the factory ready",

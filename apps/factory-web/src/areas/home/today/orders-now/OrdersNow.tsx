@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { Factory, Hand, History, Kanban } from 'lucide-react'
 import { WithMessages } from '../../../../record-panels/i18n'
@@ -25,11 +25,14 @@ import { sentenceText } from '../words'
 import { TILE_LOOK } from '../../../sales/orders/list/office-sheet/tile-look'
 import { LAST_CHANGES, NEED_TONE, TODAY_NS, basketProblemsOf, basketsByDepartmentOf, doesOrderActs, mailCardOf, needHrefOf, needKeyOf, needsOf, needsOfReader, needSubOf, numberedDeptOf, piecesByDepartmentOf, problemKindOf, readsBoard, readsTodayQueue, rowToneOf, todayTilesOf, type Need } from './model'
 import { LastChanges, type LastChangesRead } from './LastChanges'
-import { PriceCards, usePriceCards } from '../price-cards/PriceCards'
-import { PrintNeedCards, usePrintNeeds } from '../print-needs/PrintNeedCards'
+import type { PriceWaiting } from '../../../sales/orders/price/api'
+import { PriceCard, PriceWindow, usePriceCards } from '../price-cards/PriceCards'
+import { PrintNeedCard, usePrintNeeds } from '../print-needs/PrintNeedCards'
 import { fetchCounts } from '../../notifications/api'
 import { FactoryReadyCard, mayReady, useFactoryReady } from './FactoryReady'
 import { readMyQueue, type MyQueue } from './my-queue'
+import { onePerOrder, orderKey, pointsOf, type Point } from './one-order'
+import { OneOrder } from './OneOrder'
 import './orders-now.css'
 import { useMailNow } from '../../../../lib/mail-now/context'
 
@@ -51,7 +54,8 @@ type Read<T> = { readonly status: 'loading' } | { readonly status: 'ready'; read
  *
  * "Needs you" counts everything that only THIS person can solve: the orders' next acts they have the right for, the prices they set, what the
  * confirmed orders lack before the print and they solve (print-needs), what they are asked to decide, their tasks and where they were named
- * (./my-queue). The alerts are everybody's: one line with their number. It never says "Nothing waits" while the bell has a new line for them, and
+ * (./my-queue). ONE row for one order (./one-order): its next act, and "+ 3 more on this order" with the other points in place; the number of the
+ * card is the number of its rows. The alerts are everybody's: one line with their number. It never says "Nothing waits" while the bell has a new line for them, and
  * a factory without an order says what is still to do before the first one. "The factory now": each tile names
  * its department's number ("7 · Design", office.js:49) and an empty tile says "—". The tiles are the board's columns — the six and every
  * department on a running basket's route (S5's boardColumns = the prototype's usedStages): Design and Molding show when a basket goes
@@ -161,11 +165,16 @@ function Now() {
   const needs = rows ? needsOfReader(needsOf(rows, baskets), session.permissions) : []
   // The factory's mailbox lets no mail out: first of all, for who can repair it (the queue of everyone else has its own row of it).
   const mailStopped = mailCardOf(mail, acts)
-  const rowsNeeding = (queued ? (queue.status === 'ready' ? queue.value.items : []) : mine.status === 'ready' ? mine.value.items : []).map((item) => queueItem(item, prefix))
+  // One row for one order: what several lists say about the same one stands together, its next step first (./one-order).
+  const asked = queued ? (queue.status === 'ready' ? queue.value.items : []) : mine.status === 'ready' ? mine.value.items : []
+  const numbers = new Map((rows ?? []).flatMap((row) => (row.number ? [[row.number, orderKey(row.kind === 'ORDER' ? 'ORDER' : 'REQUEST', row.id)] as const] : [])))
+  const orderRows = onePerOrder(pointsOf({ prices: prices.rows, lacks: lacks ?? [], needs, needKey: needKeyOf, items: asked, numbers }))
+  const [pricing, setPricing] = useState<PriceWaiting | null>(null)
   // A factory without any order yet: the next step is to get it ready.
   const empty = orders && first.status === 'ready' && first.value.rows.length === 0
   const toReady = useFactoryReady(empty && mayReady(session.permissions), session.permissions, prefix)
-  const waiting = needs.length + rowsNeeding.length + prices.rows.length + (lacks?.length ?? 0) + (toReady ? 1 : 0) + (mailStopped ? 1 : 0)
+  // The number of the card is the number of its rows: what is seen is what is counted.
+  const waiting = orderRows.length + (toReady ? 1 : 0) + (mailStopped ? 1 : 0)
   // Ready: who does the orders' acts when the sheet and the board answered (a problem is a basket's); everyone else when the queue did.
   const ready = (acts ? first.status !== 'loading' && board.status !== 'loading' && mine.status !== 'loading' : queue.status !== 'loading') && lacks !== null && toReady !== null
   const needsFailed = acts ? first.status === 'failed' || mine.status === 'failed' : queue.status === 'failed'
@@ -225,6 +234,26 @@ function Now() {
     )
   })()
 
+  // One point of "Needs you" as its card; `more`: "+ 3 more on this order", in the order's first card.
+  const cardOf = (point: Point, more?: ReactNode): ReactNode => {
+    if (point.of === 'price') return <PriceCard key={point.key} row={point.price} onOpen={setPricing} more={more} />
+    if (point.of === 'lack') return <PrintNeedCard key={point.key} row={point.lack} prefix={prefix} more={more} />
+    if (point.of === 'need') {
+      const { need } = point
+      return (
+        <RowCard key={point.key} tone={NEED_TONE[need.kind]} picture={needPicture(need)} href={needHrefOf(prefix, need)} plain title={needTitle(need)} sub={needSubOf(need, sheet('part.noNumber')) || undefined}>
+          {more}
+        </RowCard>
+      )
+    }
+    const item = queueItem(point.item, prefix)
+    return (
+      <RowCard key={point.key} tone={rowToneOf(item.severity)} href={item.href} plain title={sentenceText(item, home, locale)} sub={`${item.record.label} · ${home(`today.severity.${item.severity}`)}`}>
+        {more}
+      </RowCard>
+    )
+  }
+
   return (
     <section className="fw-onow" aria-label={t('orders.label')}>
       {orders &&
@@ -277,14 +306,9 @@ function Now() {
           ) : (
             <RowCards>
               {toReady ? <FactoryReadyCard count={toReady} prefix={prefix} /> : null}
-              <PriceCards cards={prices} />
               {mailStopped && <RowCard tone="red" href={mailStopped.href} plain title={t(mailStopped.silent ? 'orders.mailSilent' : 'orders.mailStopped')} sub={t(mailStopped.silent ? 'orders.mailSilentDo' : 'orders.mailStoppedDo')} />}
-              <PrintNeedCards rows={lacks ?? []} prefix={prefix} />
-              {needs.map((need) => (
-                <RowCard key={needKeyOf(need)} tone={NEED_TONE[need.kind]} picture={needPicture(need)} href={needHrefOf(prefix, need)} plain title={needTitle(need)} sub={needSubOf(need, sheet('part.noNumber')) || undefined} />
-              ))}
-              {rowsNeeding.map((item) => (
-                <RowCard key={item.key} tone={rowToneOf(item.severity)} href={item.href} plain title={sentenceText(item, home, locale)} sub={`${item.record.label} · ${home(`today.severity.${item.severity}`)}`} />
+              {orderRows.map((row) => (
+                <OneOrder key={row.key} row={row} card={cardOf} />
               ))}
             </RowCards>
           )}
@@ -310,6 +334,7 @@ function Now() {
           </OfficeCard>
         )}
       </div>
+      <PriceWindow of={pricing} onClose={() => setPricing(null)} onDone={prices.reload} />
     </section>
   )
 }

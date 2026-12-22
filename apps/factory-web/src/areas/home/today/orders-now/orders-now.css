@@ -84,3 +84,12 @@
   color: var(--nds-text-2);
   font-size: var(--nds-font-size-sm);
 }
+/* The other points of one order, under its row: they stand in, so they read as its own. */
+.fw-onow-same {
+  display: grid;
+  gap: var(--nds-space-8);
+  padding-inline-start: var(--nds-space-16);
+}
+.fw-onow-same[hidden] {
+  display: none;
+}

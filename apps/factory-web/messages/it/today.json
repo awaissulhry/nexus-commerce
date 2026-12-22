@@ -64,6 +64,8 @@
     "bellOpen": "Leggi",
     "alerts_one": "{count} avviso per tutti",
     "alerts_other": "{count} avvisi per tutti",
+    "moreOnOrder_one": "+ {count} altra cosa su questo ordine",
+    "moreOnOrder_other": "+ {count} altre cose su questo ordine",
     "moreMine": "Altro per te",
     "ready": {
       "title": "Prepara la fabbrica",
