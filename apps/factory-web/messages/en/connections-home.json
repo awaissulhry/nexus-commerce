@@ -147,8 +147,10 @@
     "look": "Look",
     "more": "More for the mailbox",
     "test": "Send a test mail",
+    "newKey": "New password…",
+    "newKeyHint": "Same mailbox. Mails that wait go on",
     "other": "Another mailbox…",
-    "otherHint": "A new address or a new app password",
+    "otherHint": "Another address. Mails that wait do not go from there",
     "disconnect": "Disconnect…",
     "disconnectHint": "The password is thrown away"
   },
@@ -160,6 +162,15 @@
   "connect": {
     "title": "Connect your mailbox",
     "titleAgain": "Connect your mailbox again",
+    "titleKey": "New password for your mailbox",
+    "keyKeeps_one": "Your address and your limit stay. 1 mail waits: it goes with the new password.",
+    "keyKeeps_other": "Your address and your limit stay. {count} mails wait: they go with the new password.",
+    "keyStays": "Your address and your limit stay. Until the new password works, the old one is used.",
+    "other": {
+      "title_one": "1 mail waits for {address}",
+      "title_other": "{count} mails wait for {address}",
+      "body": "What waits does not go from another mailbox. You find it under “Mails that did not go”, to send it again."
+    },
     "subtitle": "Mails leave from your own address",
     "locked": "Kept locked. Nobody can read it again.",
     "go": "Connect and test",
@@ -242,6 +253,7 @@
     "from": "From now on mails leave from {address}. Answers come to the same mailbox.",
     "gone_one": "1 mail waited. It leaves now.",
     "gone_other": "{count} mails waited. They leave now.",
+    "oldKey": "Now delete the old password at {service}: until then it still opens your mailbox.",
     "waited_one": "1 thing was made while there was no mail. Look at it, then send it.",
     "waited_other": "{count} things were made while there was no mail. Look at them, then send them.",
     "sendWaited_one": "Look at it…",

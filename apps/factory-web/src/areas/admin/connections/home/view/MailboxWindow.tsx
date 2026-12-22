@@ -12,7 +12,7 @@ import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WindowShell } from '../../../../../lib/window-shell/view/WindowShell'
 import '../../../../sales/customers/new-brand/new-brand.css'
 import type { MailboxState, Tried } from '../api'
-import { NS, passwordHint, serviceWord, type DraftProblems, type MailboxDraft } from '../model'
+import { NS, otherAddress, passwordHint, serviceWord, type DraftProblems, type MailboxDraft } from '../model'
 import { AppPasswordSteps } from './AppPasswordSteps'
 import { timeOf } from './ConnectionsHomeView'
 import '../home.css'
@@ -27,6 +27,11 @@ export interface MailboxWindowModel {
   readonly draft: MailboxDraft
   /** The mailbox that is connected already, or was: "Connect again". */
   readonly again: boolean
+  /** KEY: only a new password for the mailbox that is connected. */
+  readonly only: 'KEY' | null
+  /** The address that is connected now, and how many mails wait for it: from another address they do not go. */
+  readonly connected: string | null
+  readonly waiting: number
   readonly mode: MailboxState['mode']
   readonly wrong: DraftProblems
   readonly help: boolean
@@ -87,19 +92,21 @@ export function MailboxWindow({ model, actions }: { readonly model: MailboxWindo
           </Banner>
           <p>{t('done.from', { address: done.state.mailbox?.address ?? '' })}</p>
           {done.gone > 0 && <p>{t('done.gone', { count: done.gone })}</p>}
+          {model.only === 'KEY' && model.mode !== 'FAKE' && <p>{t('done.oldKey', { service: t(`service.${serviceWord(draft.service)}`) })}</p>}
           {model.waited > 0 && <p>{t('done.waited', { count: model.waited })}</p>}
         </div>
       </WindowShell>
     )
   }
 
+  const leaves = otherAddress(draft, model.connected) && model.waiting > 0
   const service = (id: string | null) => id && set({ service: id as MailboxService })
   return (
     <WindowShell
       open
       onClose={() => actions?.onClose?.()}
-      title={t(model.again ? 'connect.titleAgain' : 'connect.title')}
-      subtitle={t('connect.subtitle')}
+      title={t(model.only === 'KEY' ? 'connect.titleKey' : model.again ? 'connect.titleAgain' : 'connect.title')}
+      subtitle={model.only === 'KEY' ? draft.address : t('connect.subtitle')}
       icon={Mail}
       tone="blue"
       more={<span className="fw-cnx-sub">{t('connect.locked')}</span>}
@@ -116,20 +123,26 @@ export function MailboxWindow({ model, actions }: { readonly model: MailboxWindo
         <div ref={top} role="alert" className="fw-cnx-said">
           {model.refused ? <Banner tone="danger" title={model.refused} /> : model.problem && <ProblemSaid service={draft.service} problem={model.problem} />}
         </div>
-        <SelectableCardGroup
-          label={t('connect.which')}
-          mode="single"
-          minCardWidth="9rem"
-          value={draft.service}
-          onChange={service}
-          labels={ds.selectableCard}
-          options={MAILBOX_SERVICES.map((id) => ({ id, title: t(`connect.service.${id}.title`), children: t(`connect.service.${id}.line`) }))}
-        />
+        {model.only === 'KEY' && <p>{model.waiting > 0 ? t('connect.keyKeeps', { count: model.waiting }) : t('connect.keyStays')}</p>}
+        {model.only !== 'KEY' && (
+          <SelectableCardGroup
+            label={t('connect.which')}
+            mode="single"
+            minCardWidth="9rem"
+            value={draft.service}
+            onChange={service}
+            labels={ds.selectableCard}
+            options={MAILBOX_SERVICES.map((id) => ({ id, title: t(`connect.service.${id}.title`), children: t(`connect.service.${id}.line`) }))}
+          />
+        )}
         {draft.service === 'OUTLOOK' && <Banner tone="warning" title={t('connect.outlook.title')}>{t('connect.outlook.body')}</Banner>}
-        <Field label={t('connect.address')} hint={t('connect.onlyYou')} error={wrong.address ? t(`connect.wrong.${wrong.address}`) : undefined}>
-          <Input type="email" inputMode="email" autoComplete="off" autoFocus={!known} value={draft.address} onChange={(event) => set({ address: event.target.value })} />
-        </Field>
-        {draft.service === 'OTHER' && (
+        {model.only !== 'KEY' && (
+          <Field label={t('connect.address')} hint={t('connect.onlyYou')} error={wrong.address ? t(`connect.wrong.${wrong.address}`) : undefined}>
+            <Input type="email" inputMode="email" autoComplete="off" autoFocus={!known} data-autofocus={!known || undefined} value={draft.address} onChange={(event) => set({ address: event.target.value })} />
+          </Field>
+        )}
+        {leaves && <Banner tone="warning" title={t('connect.other.title', { count: model.waiting, address: model.connected ?? '' })}>{t('connect.other.body')}</Banner>}
+        {draft.service === 'OTHER' && model.only !== 'KEY' && (
           <div className="fw-cnx-fields">
             <Field label={t('connect.host')} hint={t('connect.hostHint')} error={wrong.host ? t(`connect.wrong.${wrong.host}`) : undefined}>
               <Input autoComplete="off" spellCheck={false} value={draft.host} onChange={(event) => set({ host: event.target.value })} />
@@ -150,7 +163,7 @@ export function MailboxWindow({ model, actions }: { readonly model: MailboxWindo
           hint={t(passwordHint(draft) ? 'connect.passwordLength' : draft.service === 'GMAIL' ? 'connect.passwordHint' : draft.service === 'OUTLOOK' ? 'connect.passwordHintOutlook' : 'connect.passwordHintOther', { count: draft.password.replace(/\s/g, '').length })}
           error={wrong.password ? t(`connect.wrong.${wrong.password}`) : undefined}
         >
-          <Input type="password" autoComplete="new-password" autoFocus={known} spellCheck={false} value={draft.password} onChange={(event) => set({ password: event.target.value })} />
+          <Input type="password" autoComplete="new-password" autoFocus={known} data-autofocus={known || undefined} spellCheck={false} value={draft.password} onChange={(event) => set({ password: event.target.value })} />
         </Field>
         {draft.service === 'GMAIL' && (
           <div className="fw-cnx-ask">
