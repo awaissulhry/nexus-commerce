@@ -14,6 +14,7 @@ import { addressOwnership } from '../mis-send/check'
  * mail older than ten minutes leaves (outbound.ts, in the claim), and before "Send again" (delivery/again.ts).
  *
  *   CONTACT_GONE     the person is no active contact (nor portal person) of this customer any more, and was one
+ *   ADDRESS_CHANGED  the person is still a contact, with another address now (a typing mistake put right)
  *   OTHER_CUSTOMER   the address belongs to somebody else's contact now, and nobody allowed exactly that when it was written
  *   NOT_DUE          a payment reminder: paid, partly paid or called off meanwhile
  *   OLD_PAPER        a newer version of the attached paper was made after the mail was written
@@ -54,17 +55,19 @@ async function peopleOf(db: Db, mail: WrittenMail): Promise<NotTrueAnyMore | nul
   ])
   const rows = [...contacts.map((row) => ({ email: row.email, active: row.status === 'ACTIVE' })), ...users.map((row) => ({ email: row.email, active: row.status !== 'DEACTIVATED' }))]
   if (addresses.some((address) => rows.some((row) => row.email === address) && !rows.some((row) => row.email === address && row.active))) return 'CONTACT_GONE'
+  const written = await writtenDown(db, mail.id)
+  const meant = await db.partyContact.findMany({ where: { id: { in: [...written.contactIds] }, partyId }, select: { email: true, status: true } })
+  if (meant.some((contact) => contact.status === 'ACTIVE' && !addresses.includes(normalizeAddress(contact.email ?? '')))) return 'ADDRESS_CHANGED'
   const { outside, hiddenOutside } = recipientRule({ recordParty: partyId, to: mail.to, cc: mail.cc, bcc: mail.bcc, ownership })
   const others = [...outside, ...hiddenOutside]
-  if (others.length === 0) return null
-  const allowed = await allowedOutside(db, mail.id)
-  return others.some((other) => !other.parties.every((party) => allowed.has(`${normalizeAddress(other.address)}|${party}`))) ? 'OTHER_CUSTOMER' : null
+  return others.some((other) => !other.parties.every((party) => written.outside.has(`${normalizeAddress(other.address)}|${party}`))) ? 'OTHER_CUSTOMER' : null
 }
 
-/** The addresses of somebody else a person let through when the mail was written ("Send outside this customer"), as its audit row kept them. */
-async function allowedOutside(db: Db, mailId: string): Promise<ReadonlySet<string>> {
+/** What the mail's first audit row kept when it was written: the contacts it was for, and the addresses of somebody else a person let through. */
+async function writtenDown(db: Db, mailId: string): Promise<{ readonly contactIds: readonly string[]; readonly outside: ReadonlySet<string> }> {
   const first = await db.auditLog.findFirst({ where: { recordType: 'EmailOutbound', recordId: mailId }, orderBy: [{ at: 'asc' }, { id: 'asc' }], select: { after: true } })
-  return knownAddressesOf((first?.after as { sentOutside?: unknown } | null)?.sentOutside)
+  const after = first?.after as { contactIds?: unknown; sentOutside?: unknown } | null | undefined
+  return { contactIds: Array.isArray(after?.contactIds) ? after.contactIds.filter((id): id is string => typeof id === 'string') : [], outside: knownAddressesOf(after?.sentOutside) }
 }
 
 async function recordOf(db: Db, mail: WrittenMail, now: Date): Promise<NotTrueAnyMore | null> {

@@ -121,6 +121,15 @@ describe('a mail that waited', () => {
     await rows(`UPDATE "PartyContact" SET status = 'ACTIVE' WHERE "tenantId" = $1 AND email = $2`, [key('tenant'), CONTACT])
   })
 
+  it('does not go to the old address of a person whose address was put right', async () => {
+    const id = await waits(await order(), CONTACT)
+    await rows(`UPDATE "PartyContact" SET email = 'accounts.right@example.com' WHERE "tenantId" = $1 AND email = $2`, [key('tenant'), CONTACT])
+    expect(await dayOpens(id)).toMatchObject({ status: 'FAILED', failureCode: 'ADDRESS_CHANGED' })
+    expect(await again(id)).toEqual([409, 'refusal/ADDRESS_CHANGED'])
+    expect(server.taken).toEqual([])
+    await rows(`UPDATE "PartyContact" SET email = $2 WHERE "tenantId" = $1 AND email = 'accounts.right@example.com'`, [key('tenant'), CONTACT])
+  })
+
   it('never goes to an address that is another customer\'s now, unless a person had allowed exactly that', async () => {
     const id = await waits(await order(), 'moved@example.com')
     await rows(`INSERT INTO "PartyContact" (id, "tenantId", "partyId", name, email) VALUES ($1, $2, $3, 'Mo Moved', 'moved@example.com')`, [newId(), key('tenant'), key('party:P2')])

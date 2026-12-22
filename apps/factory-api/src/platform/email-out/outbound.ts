@@ -361,6 +361,7 @@ export async function sendEmail(tools: SendTools, input: ThreadMailInput): Promi
   if (problems.length > 0) throw new ValidationError('The mail is not valid.', problems)
   // B-TH-004: one recipient rule for every mail on a party's record (the thread's party is the record's).
   const sentOutside = await checkRecipientRule(tx, { recordParty: thread.partyId, to: recipients.to, cc: recipients.cc, bcc: recipients.bcc, sendOutside: input.sendOutside })
+  const contactIds = thread.partyId ? (await tx.partyContact.findMany({ where: { partyId: thread.partyId, status: 'ACTIVE', email: { in: allRecipients(recipients) } }, select: { id: true }, orderBy: { id: 'asc' } })).map((contact) => contact.id) : []
 
   const earlier = await tx.message.findMany({
     where: { threadId: thread.id, emailMessageId: { not: null } },
@@ -429,6 +430,8 @@ export async function sendEmail(tools: SendTools, input: ThreadMailInput): Promi
       attachments: attachments.length,
       status: 'QUEUED',
       ...(sendAfter ? { sendAfter: toUtcIso(sendAfter) } : {}), // B-TH-048
+      // Whose addresses these are now: a mail that waits is asked again whether the person still has it (mailbox/still-true.ts).
+      ...(contactIds.length > 0 ? { contactIds } : {}),
       // B-TH-004: what the person's "Send outside this customer" let through, and whose each address is.
       ...(sentOutside.length > 0 ? { sentOutside: sentOutside.map((address) => ({ address: address.address, parties: address.parties })) } : {}),
     },

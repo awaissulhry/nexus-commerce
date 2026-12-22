@@ -1327,7 +1327,7 @@ B-W2b-124 `modules/plant/statutory` (QHS-205; D.Lgs. 81/2008 art. 71: results ke
   minutes it is said (status NO_ANSWER, senders FAILED, the bell). `recordStop` takes the key the try was made with: an answer to an old key
   says nothing about a mailbox connected again. After the service took a mail only our note can fail: tried again, then `NOT_SURE`; a
   SENDING whose claim lapsed is `NOT_SURE` too, never sent a second time by itself. A mail older than ten minutes is asked again before it
-  leaves, and before "Send again" (`still-true.ts`: contact gone, another customer's address, nothing due, older paper, order cancelled): a
+  leaves, and before "Send again" (`still-true.ts`: contact gone or with a new address, another customer's address, nothing due, older paper, order cancelled): a
   new kind of record that mails something that can become untrue adds its question there. `POST /email/delivery/:id/stop` = "Do not send" on
   a waiting mail (WITHDRAWN). Turn PUBLIC (asked for without a login) never uses the last 20 of a day, at most 10 to one person. What a
   person did (connect, pause, disconnect: all with a fresh code) rings the others. `GET /email/paper-mail/:type/:id`: what became of the mail

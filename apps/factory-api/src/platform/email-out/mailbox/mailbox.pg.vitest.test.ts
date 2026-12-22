@@ -8,6 +8,7 @@ import { MadeUpMailServer } from '../../../adapters/mailbox/testing'
 import { headerOf, textOf } from '../../../adapters/ses/fake'
 import { callerFor, COMMAND_SETTINGS, runCommand, type CommandCaller } from '../../../core/command'
 import { addTenant, addUser, Browser, enrolTotp, startHarness, stepUp, type Harness, type TestTenant } from '../../auth/sessions/testing/harness'
+import { GatewayCallFailed } from '../../gateway/gateway'
 import { fanOut } from '../../notifications/fan-out'
 import { systemContext } from '../../outbox/system'
 import { useSecrets } from '../../secrets/service'
@@ -242,6 +243,17 @@ describe('mails through the mailbox', () => {
     expect((await owner.post(`/email/delivery/${id}/again`, { twice: true })).status).toBe(200)
     await work(id)
     expect((await mailOf(id)).status).toBe('SENT')
+  })
+
+  it('that the mail service had in its hands when our own wait ended are not sure, and not tried again by themselves', async () => {
+    server.reset()
+    const id = await write('carla@customer.example', 'Our wait ended.')
+    const silent = { ...h.email, mail: { ...h.email.mail, send: async () => Promise.reject(new GatewayCallFailed('timeout', 'made up: no answer', true, null, 1)) } }
+    expect(await deliverOutbound(silent, system(), id, { retry: true, clock: LATER, build: threadMailBuilder(h.email, system(), LATER) })).toBe('failed')
+    expect(await mailOf(id)).toMatchObject({ status: 'FAILED', failureCode: 'NOT_SURE', textKept: true, waitingFor: null })
+    expect((await state()).status).toBe('WORKS') // it says nothing about the mailbox itself
+    const refused = await owner.post(`/email/delivery/${id}/again`, {})
+    expect([refused.status, refused.body.error.issues[0].path]).toEqual([409, 'refusal/MAY_ARRIVE_TWICE'])
   })
 
   it('that went are never said not to have gone, when only our own note of it fails', async () => {

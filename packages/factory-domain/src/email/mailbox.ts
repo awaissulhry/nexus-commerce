@@ -221,10 +221,10 @@ export type EmailWaitReason = (typeof EMAIL_WAIT_REASONS)[number]
 
 /**
  * What was true when a mail was written and is not any more, asked again before a mail that waited leaves and before one is sent again:
- * the person is no contact any more · the address belongs to another customer now · nothing is due (any more, or not this amount) · a newer
+ * the person is no contact any more · the person has another address now · the address belongs to another customer now · nothing is due (any more, or not this amount) · a newer
  * paper was made · the record is over (cancelled).
  */
-export const NOT_TRUE_ANY_MORE = ['CONTACT_GONE', 'OTHER_CUSTOMER', 'NOT_DUE', 'OLD_PAPER', 'RECORD_OVER'] as const
+export const NOT_TRUE_ANY_MORE = ['CONTACT_GONE', 'ADDRESS_CHANGED', 'OTHER_CUSTOMER', 'NOT_DUE', 'OLD_PAPER', 'RECORD_OVER'] as const
 export type NotTrueAnyMore = (typeof NOT_TRUE_ANY_MORE)[number]
 /** `address|party` for each address outside the customer that an audit row says a person let through; an empty set for anything else. */
 export function knownAddressesOf(kept: unknown): ReadonlySet<string> {
@@ -273,6 +273,7 @@ export const MAIL_REFUSALS = {
   TOO_OLD: 'This mail is older than 30 days: write a new one.',
   NOT_WAITING: 'This mail does not wait any more: it went, or it did not go.',
   CONTACT_GONE: 'This person is no longer a contact of the customer: write to somebody else.',
+  ADDRESS_CHANGED: 'This person has another address now: write a new mail.',
   OTHER_CUSTOMER: 'This address belongs to another customer now.',
   NOT_DUE: 'Nothing is due any more, or not this amount: look at the invoices first.',
   OLD_PAPER: 'A newer version of this paper was made: send that one from its own page.',
