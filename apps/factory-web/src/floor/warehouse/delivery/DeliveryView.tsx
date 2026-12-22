@@ -10,7 +10,7 @@ import { useFloorWindowLabels } from '../../basket/parts'
 import { floorDate, floorNumber } from '../../format'
 import { FloorFrameView, type FrameAction, type FrameModel } from '../../frame/view/FloorFrameView'
 import { FloorState } from '../../frame/view/FloorState'
-import { amount, WAREHOUSE_NS } from '../view/parts'
+import { amount, unitAlone, WAREHOUSE_NS } from '../view/parts'
 import type { DeliveryLine, DeliveryPage, TakenIn } from './api'
 import { cameState, decimalsOf, mayBeBad, NOT_GOOD_FAULTS, openCount, readyCounts, unitOf, type Came, type NotGoodFault } from './model'
 
@@ -214,7 +214,7 @@ function PadWindow({ line, count, locale, onAction, onClose }: { readonly line: 
   const labels = useFloorWindowLabels()
   const [value, setValue] = useState<number | null>(count)
   const decimals = decimalsOf(line)
-  const unit = amount(tu, value ?? 0, unitOf(line), locale).replace(/^[\d.,\s]+/, '')
+  const unit = unitAlone(tu, value ?? 0, unitOf(line), locale)
   return (
     <Modal open onClose={onClose} title={nameOf(line)} size="sm" sheet className="fw-floor-dialog" labels={labels}>
       <div className="fw-floor-dialog-body">

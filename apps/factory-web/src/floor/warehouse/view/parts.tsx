@@ -28,6 +28,9 @@ export function amount(tu: Translate, value: number | string, uom: string, local
   return locale === 'ur' ? `\u2068${words}\u2069` : words
 }
 
+/** The unit alone, as `amount` says it beside this number. */
+export const unitAlone = (tu: Translate, value: number, uom: string, locale: string): string => amount(tu, value, uom, locale).replace(/[\u2068\u2069]/g, '').replace(/^[\d.,\s]+/, '')
+
 /** The shelf: always the black box, the same look as the label on the shelf. */
 export function Shelf({ code }: { readonly code: string }) {
   const t = useT(WAREHOUSE_NS)

@@ -17,7 +17,7 @@ import { FLOOR_NAMESPACES } from '../tasks/routes'
 import { BUSY, call, CUTTING, give, NOTHING, phoneFrame } from './fixtures'
 import { GiveView, type GiveViewModel } from './give/GiveView'
 import { callsInOrder, doneOf, giveLines, giveScan, linesInOrder, refusedWords, takenHere, todoOf, worksToHold } from './model'
-import { amount } from './view/parts'
+import { amount, unitAlone } from './view/parts'
 import { DepartmentTiles } from '../basket/home/view/DepartmentPick'
 import { warehouseOpen } from './scan-open'
 import { WarehouseHomeView, type WarehouseHomeModel } from './view/WarehouseHomeView'
@@ -218,5 +218,6 @@ describe('"I am at the warehouse", the office\'s word after a new start of the a
     const tu = createTranslator('en', catalogueFor('en', 'floor-issue', 'office'))
     expect([amount(tu, '1.0000', 'PAIR', 'en'), amount(tu, 2, 'PAIR', 'en'), amount(tu, 1, 'SET', 'en'), amount(tu, 1, 'PCS', 'en')]).toEqual(['1 pair', '2 pairs', '1 set', '1 pcs'])
     expect(amount(tu, '2.4000', 'M', 'ur')).toBe('\u20682.4 m\u2069')
+    for (const locale of ['en', 'ur']) expect(unitAlone(tu, 200, 'PCS', locale)).toBe('pcs')
   })
 })
