@@ -17,7 +17,9 @@
     "BASKET": "With basket {name}",
     "UNKNOWN": "Place not said yet"
   },
+  "onceMore": "Press once more",
   "moved": "They are in another place now, not at {name} any more.",
+  "from": "From the device “{name}”",
   "act": {
     "coming": "I am coming",
     "here": "I am here",
@@ -46,9 +48,17 @@
   "tab_one": "{count} call for you",
   "tab_other": "{count} calls for you",
   "numberToo": "Badly hurt? Call {number} too.",
-  "callAgain": "Call again: everybody hears it",
+  "callAgain": "Call again: it rings once more",
   "alone": {
-    "called": "Help is called."
+    "called": "Help is called.",
+    "place": "They read: near {name}.",
+    "change": "Not there? Change",
+    "mistake": "By mistake: stop this call",
+    "askMistake": "Did somebody press it by mistake? After “Yes” nobody comes for this call.",
+    "noMistake": "No, help must come",
+    "yesMistake": "Yes, by mistake",
+    "another": "Another person is hurt: call for them too",
+    "rests": "One moment: the last call has only just gone out."
   },
   "notSent": {
     "title": "NOT SENT YET",
@@ -80,6 +90,22 @@
     "nobody": "Nobody has this on the phone now. Go to the office, or call out loud.",
     "seen": "Somebody has seen it.",
     "seenBy": "Seen by {names}.",
-    "office": "Sent to the office. Not seen yet."
+    "office": "Sent to the office. Not seen yet.",
+    "to": "Sent to {names}.",
+    "toMore": "Sent to {names} and {count} more.",
+    "rang_one": "{count} phone shows your call.",
+    "rang_other": "{count} phones show your call.",
+    "rung_one": "Sent to {count} phone in a pocket. It has not answered yet.",
+    "rung_other": "Sent to {count} phones in pockets. None has answered yet.",
+    "rungToo_one": "{count} phone in a pocket has not answered yet.",
+    "rungToo_other": "{count} phones in pockets have not answered yet.",
+    "inOffice_one": "{count} device in the office shows it.",
+    "inOffice_other": "{count} devices in the office show it.",
+    "noneYet": "Nobody has said yet that they come.",
+    "noFloorPhone": "No phone on the floor could be reached.",
+    "noPhone": "No phone could be reached.",
+    "comes": "{name} is coming.",
+    "comesSomeone": "Somebody is coming.",
+    "unanswered": "Nobody has answered yet. Shout for help now, and call {number}."
   }
 }

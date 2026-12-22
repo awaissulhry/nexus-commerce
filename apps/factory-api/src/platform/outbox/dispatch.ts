@@ -33,6 +33,8 @@ export interface HandlerTools {
   readonly attempt: number
   // B-W2b-F46: the worker's log, for a handler's structured line (absent where a test or the golden flow runs a handler).
   readonly log?: Log
+  /** The worker's database, for a handler that finishes a portal person's own act in that person's scope (absent where a test runs a handler by itself). */
+  readonly database?: FactoryDatabase
   /** command() as a portal person of the event's tenant, for an act of theirs that waited its seconds; absent where a test runs a handler. */
   readonly asPartner?: (who: { readonly actorId: string; readonly partyId: string }) => CommandCaller
 }
@@ -49,6 +51,8 @@ export interface EventHandler {
   readonly delayMs?: (event: EventEnvelope, now: Date) => number
   /** The queue its jobs run in. Default `event-handlers`. */
   readonly queue?: HandlerQueue
+  /** Its job goes to the front of the jobs that wait (a person may be hurt). For nothing else. */
+  readonly first?: boolean
   handle(event: EventEnvelope, tools: HandlerTools): Promise<void>
 }
 
@@ -62,7 +66,7 @@ export function defineHandler(spec: Omit<EventHandler, 'attempts'> & { readonly 
   if (!Array.isArray(spec.events) || spec.events.length === 0) throw new HandlerConfigError(`Handler ${spec.name} handles no event type`)
   const attempts = spec.attempts ?? 5
   if (!Number.isSafeInteger(attempts) || attempts < 1 || attempts > 25) throw new HandlerConfigError(`Handler ${spec.name}: attempts must be 1 to 25`)
-  return Object.freeze({ name: spec.name, events: Object.freeze([...spec.events]), attempts, handle: spec.handle, ...(spec.delayMs ? { delayMs: spec.delayMs } : {}), ...(spec.queue ? { queue: spec.queue } : {}) })
+  return Object.freeze({ name: spec.name, events: Object.freeze([...spec.events]), attempts, handle: spec.handle, ...(spec.delayMs ? { delayMs: spec.delayMs } : {}), ...(spec.queue ? { queue: spec.queue } : {}), ...(spec.first ? { first: true } : {}) })
 }
 
 export interface DispatchSettings {
@@ -92,6 +96,7 @@ export async function dispatchEvent(event: EventEnvelope, settings: DispatchSett
       attempts: handler.attempts,
       backoff: { type: 'exponential', delay: settings.handlerBackoffMs ?? 1_000 },
       ...(Number.isFinite(wait) && wait > 0 ? { delay: Math.round(wait) } : {}),
+      ...(handler.first ? { lifo: true } : {}),
     })
   }
   const catalogue = settings.catalogue ?? EVENT_CATALOGUE
@@ -119,7 +124,7 @@ export async function runHandler(job: Job<EventEnvelope>, handlers: readonly Eve
   if (!handler) throw new HandlerConfigError(`No handler ${job.name} in this worker`)
   const event = eventEnvelope.parse(job.data)
   const caller = callerFor(database, systemContext(event.tenantId, event.correlationId))
-  await handler.handle(event, { caller, attempt: job.attemptsMade + 1, asPartner: partnerCallers(database, event), ...(log ? { log } : {}) })
+  await handler.handle(event, { caller, attempt: job.attemptsMade + 1, database, asPartner: partnerCallers(database, event), ...(log ? { log } : {}) })
 }
 
 export interface EventWorkers {

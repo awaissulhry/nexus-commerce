@@ -1,5 +1,6 @@
 import { Dec } from '@nexus/factory-domain/tax/decimal'
 import { productWordsKey } from '@nexus/factory-domain/sales/other-products/rules'
+import { addressesNow, type AddressShown } from '@nexus/factory-domain/parties/address-approval'
 import { INT_MAX, isMinorUnits, toMinorUnits } from '@nexus/factory-domain/core/money'
 import type { AgreedSheet } from '../../../../lib/agreed-grid/schema'
 import { isApiError } from '../../../../lib/api/errors'
@@ -140,3 +141,6 @@ export function keepOf(ask: NewLine, line: LineAsk, entries: LinesEntry, sheet: 
   const row = sheet.rows.find((found) => found.styleId === choice.styleId && found.materialValueId === choice.materialValueId)
   return { startsOn: !row?.cells.some((cell) => cell.price !== null) }
 }
+
+/** The delivery addresses that the yes to these lines is the yes to, each once; `named`: those a refusal asked to read. */
+export const newAddressesOf = (lines: readonly Pick<NewLine, 'newAddress'>[], named: readonly AddressShown[]): AddressShown[] => addressesNow(lines.flatMap((line) => line.newAddress ?? []), named)

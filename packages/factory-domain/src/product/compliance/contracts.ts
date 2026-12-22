@@ -89,6 +89,14 @@ export const complianceDocumentView = output({
   pendingUpload: z.boolean(),
 })
 
+export const takenBackFileView = output({
+  documentId: id(),
+  kind: z.enum(DOCUMENT_KINDS),
+  language: z.string(),
+  revision: z.number().int(),
+  file: documentFileView,
+})
+
 export const languageStatusView = output({
   kind: z.enum(DOCUMENT_KINDS),
   language: z.string(),
@@ -157,6 +165,8 @@ export const styleComplianceView = output({
     expectedLanguages: z.array(z.string()),
     declarations: z.array(languageStatusView),
     leaflets: z.array(languageStatusView),
+    /** Files taken back, the newest first: each can be opened and put back. */
+    takenBack: z.array(takenBackFileView),
     /** The maker a new DoC row names (Annex IX 2): the label's, else the brand's, else the company's; null when unknown. */
     maker: output({ makerPartyId: id().nullable(), makerName: z.string(), makerAddress: z.string() }).nullable(),
   }),
@@ -223,5 +233,7 @@ export const uploadDocumentBody = input({
   sizeBytes: z.number().int().min(1),
   /** SHA-256 of the content, 64 lower-case hex digits: the store refuses a body that does not match. */
   sha256: z.string().regex(/^[0-9a-f]{64}$/, { message: 'Expected the SHA-256 of the content, 64 lower-case hex digits.' }),
+  /** "This PDF holds both papers": the same file is the declaration and the user information; kept in the history. */
+  holdsBoth: z.boolean().optional(),
 })
 export type UploadDocumentBody = z.output<typeof uploadDocumentBody>

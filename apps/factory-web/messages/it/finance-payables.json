@@ -145,6 +145,13 @@
     "times": "{quantity} × {price}",
     "receipt": "Ultimo ricevimento {number}",
     "receiptDdt": "Ultimo ricevimento {number} · DDT {ddt} del {date}",
+    "notGood": "Non buono: {quantity}, {what} ({number})",
+    "fault": {
+      "DAMAGED": "rotto",
+      "WRONG_ITEM": "articolo sbagliato",
+      "WRONG_COLOUR": "colore sbagliato",
+      "OTHER": "altro"
+    },
     "nothingReceived": "Nulla ricevuto finora",
     "difference": "Differenza {amount}",
     "accepted": "Accettata",

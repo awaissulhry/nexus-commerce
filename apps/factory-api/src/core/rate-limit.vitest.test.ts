@@ -1,7 +1,9 @@
 import type { FastifyInstance } from 'fastify'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { Grant } from '@nexus/factory-domain/core/permissions'
+import { withProof } from '@nexus/factory-domain/auth/token-proof'
 import { LOCAL_COOKIE_SECRET } from '../env'
+import { SESSION_COOKIE } from '../platform/auth/sessions/cookies'
 import { buildApp, type AppConfig } from './app'
 import { testAuthenticator, type RequestContext, type SessionContext } from './context'
 import { defineManifest, defineRoutes, PUBLIC, SIGNED_IN } from './manifest'
@@ -34,7 +36,9 @@ const SESSIONS: Record<string, SessionContext> = {
 }
 const sessions = testAuthenticator((request) => {
   const name = request.headers['x-test-session']
-  return typeof name === 'string' ? (SESSIONS[name] ?? null) : null
+  if (typeof name !== 'string') return null
+  const guest = /^house-(\d+)$/.exec(name)
+  return guest ? office(100 + Number(guest[1])) : (SESSIONS[name] ?? null)
 })
 
 const probe = defineRoutes(
@@ -92,10 +96,10 @@ describe('whose budget a request spends (the key rule)', () => {
   })
 
   it("keeps the Owner's numbers, and a test's budget gets ten budgets as its ceiling unless it names one", () => {
-    expect(requestLimitsOf()).toEqual({ max: 300, perAddressMax: 3000, timeWindowMs: 60_000 })
-    expect(DEFAULT_REQUEST_LIMITS.perAddressMax).toBe(DEFAULT_REQUEST_LIMITS.max * CEILING_IN_BUDGETS)
-    expect(requestLimitsOf({ max: 5, timeWindowMs: 1_000 })).toEqual({ max: 5, perAddressMax: 50, timeWindowMs: 1_000 })
-    expect(requestLimitsOf({ max: 5, timeWindowMs: 1_000, perAddressMax: 8 })).toEqual({ max: 5, perAddressMax: 8, timeWindowMs: 1_000 })
+    expect(requestLimitsOf()).toEqual({ max: 600, anonymousMax: 300, perAddressMax: 3000, timeWindowMs: 60_000 })
+    expect(DEFAULT_REQUEST_LIMITS.perAddressMax).toBe(DEFAULT_REQUEST_LIMITS.anonymousMax * CEILING_IN_BUDGETS)
+    expect(requestLimitsOf({ max: 5, timeWindowMs: 1_000 })).toEqual({ max: 5, anonymousMax: 5, perAddressMax: 50, timeWindowMs: 1_000 })
+    expect(requestLimitsOf({ max: 5, timeWindowMs: 1_000, perAddressMax: 8 })).toEqual({ max: 5, anonymousMax: 5, perAddressMax: 8, timeWindowMs: 1_000 })
   })
 })
 
@@ -118,6 +122,24 @@ describe('the request limits through the app', () => {
     expect((await call(app, ELSEWHERE, '/me', 'planner')).message).toBe(LIMIT_WORDS.person)
     expect(await statuses(app, ELSEWHERE, '/me', 'buyer', 3)).toEqual([200, 200, 200])
   })
+
+  it('with the real numbers: sixty people of one house open their pages in the same minute, and the address without the proof stops at 3,000', async () => {
+    const app = await boot({ rateLimit: undefined })
+    const cookieOf = (n: number) => `${SESSION_COOKIE}=${withProof('office-session', `${TENANT}.${PERSON(n % 100)}.house-${n}-${'x'.repeat(30)}`)}`
+    const open = (n: number) => app.inject({ method: 'GET', url: '/me', remoteAddress: NAT, headers: { 'x-test-session': `house-${n}`, cookie: cookieOf(n) } })
+    // Home, the orders and one order: what these pages ask for as they open.
+    const PAGES = 27 + 15 + 54
+    const answers = new Map<number, number>()
+    for (let n = 0; n < 60; n++) for (const { statusCode } of await Promise.all(Array.from({ length: PAGES }, () => open(n)))) answers.set(statusCode, (answers.get(statusCode) ?? 0) + 1)
+    expect([...answers]).toEqual([[200, 60 * PAGES]])
+    const strangers: (string | null)[] = []
+    for (let n = 0; n <= DEFAULT_REQUEST_LIMITS.perAddressMax; n++) strangers.push((await call(app, NAT, '/open')).message)
+    expect(strangers.filter((message) => message === null)).toHaveLength(DEFAULT_REQUEST_LIMITS.anonymousMax)
+    expect(strangers.slice(-2)).toEqual([LIMIT_WORDS.anonymous, LIMIT_WORDS.ceiling])
+    expect((await open(0)).statusCode).toBe(200)
+    // One person alone: nine orders in a minute, the tenth not.
+    expect(DEFAULT_REQUEST_LIMITS.max).toBeGreaterThan(9 * 66)
+  }, 60_000)
 
   it('keeps the per-address budget for a caller without a session, apart from the people at that address', async () => {
     // A ceiling well above the 8 requests here (this case is about the budgets).
@@ -176,9 +198,10 @@ describe('the request limits through the app', () => {
     expect(await statuses(app, ELSEWHERE, '/no-such-route', undefined, 4)).toEqual([404, 404, 404, 429])
   })
 
-  it("runs on the Owner's numbers when the config names none (300 a person)", async () => {
+  it("runs on the Owner's numbers when the config names none (600 a person, 300 without a session)", async () => {
     const app = await boot({ rateLimit: undefined })
     const first = await call(app, NAT, '/me', 'planner')
-    expect(first.response.headers['x-ratelimit-limit']).toBe('300')
+    expect(first.response.headers['x-ratelimit-limit']).toBe('600')
+    expect((await call(app, NAT, '/open')).response.headers['x-ratelimit-limit']).toBe('300')
   })
 })

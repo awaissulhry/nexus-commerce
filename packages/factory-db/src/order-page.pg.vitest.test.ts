@@ -73,17 +73,21 @@ const insert = (scope: FactoryScope, table: string, row: Record<string, unknown>
 /** INSERT a copy of row `id` of `table` with `changes`, as the office (it reads every column of these tables). */
 const copyRow = (table: string, id: string, changes: Record<string, unknown>, scope: FactoryScope = office()) =>
   run(scope, `INSERT INTO "${table}" SELECT * FROM jsonb_populate_record(NULL::"${table}", (SELECT to_jsonb(r) || $1::jsonb FROM "${table}" r WHERE r.id = $2::uuid))`, JSON.stringify(changes), id)
-/** The same copy as the owner with every trigger off (set-up only: another order of P1, a shipment that already left). */
-async function plant(table: string, id: string, changes: Record<string, unknown>): Promise<void> {
+/** Set-up only: one statement as the owner with every trigger off. */
+async function force(text: string, values: unknown[]): Promise<void> {
   await db.admin.query('BEGIN')
   try {
     await db.admin.query("SET LOCAL session_replication_role = 'replica'")
-    await db.admin.query(`INSERT INTO "${table}" SELECT * FROM jsonb_populate_record(NULL::"${table}", (SELECT to_jsonb(r) || $1::jsonb FROM "${table}" r WHERE r.id = $2::uuid))`, [JSON.stringify(changes), id])
+    await db.admin.query(text, values)
     await db.admin.query('COMMIT')
   } catch (error) {
     await db.admin.query('ROLLBACK')
     throw error
   }
+}
+/** The same copy as the owner with every trigger off (set-up only: another order of P1, a shipment that already left). */
+async function plant(table: string, id: string, changes: Record<string, unknown>): Promise<void> {
+  await force(`INSERT INTO "${table}" SELECT * FROM jsonb_populate_record(NULL::"${table}", (SELECT to_jsonb(r) || $1::jsonb FROM "${table}" r WHERE r.id = $2::uuid))`, [JSON.stringify(changes), id])
 }
 /** The database server's clock, `ms` later (the container's clock drifts from the host's). */
 const serverNow = async (ms = 0): Promise<string> =>
@@ -170,11 +174,11 @@ const onShipment = async (orderId: string, shipmentId: string): Promise<boolean>
 /** The office records `shipmentId` as SHIPPED `back` ago (an interval), packed at the same time. */
 const ship = (shipmentId: string, back: string) =>
   run(office(), `UPDATE "Shipment" SET status = 'SHIPPED', "packedAt" = now() - $2::interval, "shippedAt" = now() - $2::interval, version = version + 1 WHERE id = $1::uuid`, shipmentId, back)
-/** A shipment of F that already left (`status`, three days ago) with one line of each fixture (set-up, planted); its id. */
-async function gone(status: 'SHIPPED' | 'DELIVERED', fixtures: readonly OrderFixture[]): Promise<string> {
+/** A shipment of F (or `under` another first order) that already left (`status`, three days ago) with one line of each fixture (set-up, planted); its id. */
+async function gone(status: 'SHIPPED' | 'DELIVERED', fixtures: readonly OrderFixture[], under: OrderFixture = F): Promise<string> {
   const id = randomUUID()
   const at = await serverNow(-3 * 86_400_000)
-  await plant('Shipment', await draft(), { id, number: tag('T-SH'), status, packedAt: at, shippedAt: at, deliveredAt: status === 'DELIVERED' ? at : null })
+  await plant('Shipment', await draft(), { id, salesOrderId: under.order, number: tag('T-SH'), status, packedAt: at, shippedAt: at, deliveredAt: status === 'DELIVERED' ? at : null })
   for (const fixture of fixtures) {
     await plant('ShipmentLine', shipping.draftLineId, { id: randomUUID(), shipmentId: id, parcelId: null, workOrderId: prod().workOrderId, workOrderSizeId: fixture.cell, salesOrderLineId: fixture.line, size: fixture.size, quantity: 1 })
   }
@@ -306,6 +310,39 @@ describe('an order is DELIVERED through its lines (N6)', () => {
     await gone('DELIVERED', [both])
     await gone('SHIPPED', [both])
     await expect(delivered(both)).rejects.toThrow(/none still travels \(1 delivered, 1 on the way\)/)
+  })
+
+  it('one shipment for two orders: both are delivered when it arrives, and each goes back with it when that was too early', async () => {
+    const [first, second] = [await order('SHIPPED'), await order('SHIPPED')]
+    const s = await gone('DELIVERED', [first, second], first)
+    for (const one of [first, second]) expect(await delivered(one)).toBe(1)
+
+    // "Undo delivered": the shipment travels again; each order goes back only by the command that follows it.
+    const back = (fixture: OrderFixture, code?: string) =>
+      as(office(), (client) =>
+        client.$transaction(async (tx) => {
+          if (code) await tx.$queryRawUnsafe('SELECT "factory_override_allow"(ARRAY[$1]::text[], $2) AS ok', code, 'Made-up: pressed too early.')
+          return tx.$executeRawUnsafe(`UPDATE "SalesOrder" SET status = 'SHIPPED', "deliveredAt" = NULL WHERE id = $1::uuid`, fixture.order)
+        }),
+      )
+    await force(`UPDATE "Shipment" SET status = 'SHIPPED', "deliveredAt" = NULL WHERE id = $1::uuid`, [s])
+    for (const one of [first, second]) {
+      await expect(back(one)).rejects.toThrow(/cannot move from DELIVERED to SHIPPED/)
+      expect(await back(one, 'SHIPMENT_UNDONE')).toBe(1)
+      await expect(delivered(one)).rejects.toThrow(/none still travels \(0 delivered, 1 on the way\)/)
+    }
+    // It arrives again: both take their time anew.
+    await force(`UPDATE "Shipment" SET status = 'DELIVERED', "deliveredAt" = "shippedAt" WHERE id = $1::uuid`, [s])
+    for (const one of [first, second]) expect(await delivered(one)).toBe(1)
+  })
+
+  it('an order is not delivered while a part of it still travels in a shipment that stands under the other order', async () => {
+    const [first, second] = [await order('SHIPPED'), await order('SHIPPED')]
+    await gone('DELIVERED', [second], second)
+    await gone('SHIPPED', [second], first)
+    await expect(delivered(second)).rejects.toThrow(/none still travels \(1 delivered, 1 on the way\)/)
+    // The other order has that shipment too, by its head alone.
+    await expect(delivered(first)).rejects.toThrow(/none still travels \(0 delivered, 1 on the way\)/)
   })
 })
 

@@ -319,3 +319,42 @@ describe('a photo of the box that shows too much', () => {
     expect(await standing(photos)).toEqual(['office', 'proof', 'shared', 'young'])
   })
 })
+
+describe('the label says what the printer said, and a full box that waits for its paper stands last', () => {
+  it('sent is not printed: the box reads its print job, on every phone; a PDF and an old label have none', { timeout: SLOW }, async () => {
+    const order = await w.order(1)
+    const box = await w.shipment(order, 1)
+    const put = (await scan('pia', box.id, order.baskets[0]!.code)).scan
+    const closed = await close('pia', box.id, put.parcelId)
+    const jobId: string = closed.label.jobs[0].jobId
+    const seen = async (session: Who) => (await boxOf(session, box.id)).bench.cartons[0].marksJob
+    expect(closed.bench.cartons[0].marksJob).toMatchObject({ id: jobId, status: 'QUEUED' })
+    expect(await seen('omar')).toMatchObject({ id: jobId, status: 'QUEUED' })
+    await w.force(`UPDATE "PrintJob" SET status = 'PRINTED', "sentAt" = now(), "printedAt" = now() WHERE id = $1`, [jobId])
+    expect(await seen('omar')).toMatchObject({ id: jobId, status: 'PRINTED' })
+    const pdf = await w.call('pia', 'POST', `/shipping/packing/${box.id}/cartons/marks/pdf`, { parcelIds: [put.parcelId] })
+    expect(pdf.status).toBe(200)
+    expect(await seen('pia')).toBeNull()
+    await w.ok('pia', 'POST', `/floor/packing/${box.id}/boxes/${put.parcelId}/open-again`, {})
+    expect(await seen('pia')).toBeNull()
+  })
+
+  it('nothing is left to do for a packer there: the boxes that need hands come first, also when it is mine', { timeout: SLOW }, async () => {
+    const [full, begun] = [await w.order(1), await w.order(2)]
+    const [waits, hands] = [await w.shipment(full, 1), await w.shipment(begun, 2)]
+    await scan('pia', waits.id, full.baskets[0]!.code)
+    const places = async () => {
+      const list = (await w.ok('pia', 'GET', '/floor/packing')).toPack.map((row: Json) => row.shipmentId) as string[]
+      return [list.indexOf(waits.id), list.indexOf(hands.id)] as const
+    }
+    const [before, other] = await places()
+    expect(before).toBeLessThan(other)
+    await w.force(`UPDATE "ComplianceDocument" SET "styleId" = $2 WHERE "styleId" = $1`, [w.ids.style, begun.workOrder.id])
+    try {
+      const [last, first] = await places()
+      expect(first).toBeLessThan(last)
+    } finally {
+      await w.force(`UPDATE "ComplianceDocument" SET "styleId" = $1 WHERE "styleId" = $2`, [w.ids.style, begun.workOrder.id])
+    }
+  })
+})

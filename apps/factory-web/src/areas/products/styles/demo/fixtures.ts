@@ -692,6 +692,7 @@ export function demoCompliance(options: { revision?: Revision; docs?: 'current' 
       expectedLanguages: notPpe ? [] : languages,
       declarations,
       leaflets,
+      takenBack: [],
       maker: notPpe ? null : { makerPartyId: null, makerName: 'Officina Demo S.r.l.', makerAddress: 'Via dell’Esempio 1, 00000 Città Demo (IT)' },
     },
     checks,

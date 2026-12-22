@@ -96,7 +96,7 @@
 
 a.fw-q-name:focus-visible,
 a.fw-q-link:focus-visible {
-  outline: var(--nds-focus-ring);
+  outline: 2px solid var(--nds-primary);
   outline-offset: 2px;
   border-radius: var(--nds-radius-sm);
 }

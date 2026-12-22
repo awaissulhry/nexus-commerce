@@ -9,9 +9,10 @@ import { problemGroupsOf, startStateOf, type Said } from './model'
  *   it does not     the pieces of the order this press leaves out (their size is not known yet): said in red, before the press
  *   a tick          the material, the sizes and measures, the product that is not finished, the floor: one tick for each, no words
  *   words           what somebody kept back on purpose, or a protective product lacks: the person who goes on says why
+ *   the customer    what they asked and nobody answered yet: first of all, with the way to the answer; going on all the same needs the words too
  *   good to know    a warning that asks nothing
  */
-export const ASK_KEYS = ['MATERIAL', 'SIZES', 'PRODUCT', 'FLOOR', 'WORDS'] as const
+export const ASK_KEYS = ['CUSTOMER', 'MATERIAL', 'SIZES', 'PRODUCT', 'FLOOR', 'WORDS'] as const
 export type AskKey = (typeof ASK_KEYS)[number]
 
 export interface StartAsk {
@@ -27,7 +28,7 @@ export interface StartAnswers {
 export const NO_ANSWERS: StartAnswers = Object.freeze({ ticks: Object.freeze({}), words: '' })
 
 const askOf = (code: string): AskKey =>
-  !tickPasses(code) ? 'WORDS' : code === 'MATERIAL' ? 'MATERIAL' : code === 'SIZE_RANGE' || code === 'MEASUREMENTS' ? 'SIZES' : code === 'NO_WORK_CENTRE' ? 'FLOOR' : 'PRODUCT'
+  code === 'CUSTOMER_ASKS' ? 'CUSTOMER' : !tickPasses(code) ? 'WORDS' : code === 'MATERIAL' ? 'MATERIAL' : code === 'SIZE_RANGE' || code === 'MEASUREMENTS' ? 'SIZES' : code === 'NO_WORK_CENTRE' ? 'FLOOR' : 'PRODUCT'
 
 type Asked = Pick<PrintPreview, 'state' | 'refused' | 'problems' | 'needsMaterialReason'> & { readonly overrideCodes?: readonly string[] }
 
@@ -42,8 +43,11 @@ export function startAsksOf(preview: Asked): StartAsk[] {
   })
 }
 
+/** Answered with the words, not with a tick. */
+export const asksWords = (key: AskKey): boolean => key === 'WORDS' || key === 'CUSTOMER'
+
 export const wordsReady = (words: string): boolean => words.trim().length >= OVERRIDE_REASON.min && words.trim().length <= OVERRIDE_REASON.max
-export const askAnswered = (ask: Pick<StartAsk, 'key'>, answers: StartAnswers): boolean => (ask.key === 'WORDS' ? wordsReady(answers.words) : answers.ticks[ask.key] === true)
+export const askAnswered = (ask: Pick<StartAsk, 'key'>, answers: StartAnswers): boolean => (asksWords(ask.key) ? wordsReady(answers.words) : answers.ticks[ask.key] === true)
 export const openAsks = (asks: readonly StartAsk[], answers: StartAnswers): number => asks.filter((ask) => !askAnswered(ask, answers)).length
 
 /** Why "Print and start the work" waits (null: it may go): the right, the order's state, what stops it, a point without its yes, a run. */
@@ -56,7 +60,7 @@ export function startHeldOf(input: { readonly may: boolean; readonly preview: Pr
   if (state === 'notConfirmed') return { key: 'held.notConfirmed' }
   if (state === 'refused') return { key: 'held.refused', params: { count: problemGroupsOf(preview.problems).mustFix.length } }
   const open = startAsksOf(preview).filter((ask) => !askAnswered(ask, input.answers))
-  if (open.some((ask) => ask.key !== 'WORDS')) return { key: 'held.tick', params: { count: open.length } }
+  if (open.some((ask) => !asksWords(ask.key))) return { key: 'held.tick', params: { count: open.length } }
   if (open.length > 0) return { key: 'held.reason', params: { min: OVERRIDE_REASON.min } }
   if (input.busy) return { key: 'held.busy' }
   return null

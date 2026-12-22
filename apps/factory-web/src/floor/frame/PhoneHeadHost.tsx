@@ -8,6 +8,8 @@ import { problemsOf } from '../board/model'
 import { DepartmentPickWindow } from '../basket/home/view/DepartmentPick'
 import { keptProfileOf, wantProfile } from '../me/api'
 import { allDepartmentsKept, keepAllDepartments } from './all-departments'
+import { readAtWarehouse } from '../warehouse/api'
+import { keepWarehouse, warehouseKept } from '../warehouse/place-kept'
 import { headDepartmentOf, phoneHead, useDepartmentPickWith, usePhoneHead } from './phone-head'
 
 /**
@@ -21,7 +23,7 @@ import { headDepartmentOf, phoneHead, useDepartmentPickWith, usePhoneHead } from
  * N27 (2026-12-17): a leader's All departments is kept for the session (`sessionKey`, frame/all-departments.ts): read back once when
  * the page opens, kept on each change.
  */
-export function PhoneHeadHost({ api, person, on, online, locale, sessionEnded, leader = false, sessionKey = null }: { readonly api: ApiClient; readonly person: string | null; readonly on: boolean; readonly online: boolean; readonly locale: string; readonly sessionEnded: () => Promise<void>; readonly leader?: boolean; readonly sessionKey?: string | null }) {
+export function PhoneHeadHost({ api, person, on, online, locale, sessionEnded, leader = false, sessionKey = null, warehouse = false }: { readonly api: ApiClient; readonly person: string | null; readonly on: boolean; readonly online: boolean; readonly locale: string; readonly sessionEnded: () => Promise<void>; readonly leader?: boolean; readonly sessionKey?: string | null; /** This person may stand at the warehouse. */ readonly warehouse?: boolean }) {
   const head = usePhoneHead(person)
   const asked = useRef<{ department: string | null; team: string | null; problems: string | null }>({ department: null, team: null, problems: null })
   const restored = useRef<string | null>(null)
@@ -36,6 +38,28 @@ export function PhoneHeadHost({ api, person, on, online, locale, sessionEnded, l
     }
     keepAllDepartments(sessionKey, head.allDepartments)
   }, [leader, person, sessionKey, head.allDepartments])
+
+  // "I am at the warehouse": what this device kept for the session at once, then the office's own word, once for each session.
+  const place = useRef<string | null>(null)
+  const asksPlace = useRef<string | null>(null)
+  useEffect(() => {
+    if (!warehouse || !person || !sessionKey) return
+    if (place.current !== sessionKey) {
+      place.current = sessionKey
+      if (warehouseKept(sessionKey)) phoneHead.noteWarehouse(person, true)
+      return
+    }
+    keepWarehouse(sessionKey, head.warehouse && !head.warehouseAsks)
+  }, [warehouse, person, sessionKey, head.warehouse, head.warehouseAsks])
+  useEffect(() => {
+    if (!warehouse || !person || !sessionKey || !online || asksPlace.current === sessionKey) return
+    asksPlace.current = sessionKey
+    const picks = phoneHead.get().picks
+    void readAtWarehouse(api).then((answer) => {
+      if (answer.ok) phoneHead.answerWarehouse(person, answer.value.atWarehouse || answer.value.lastTime === true, picks, !answer.value.atWarehouse)
+      if (!answer.ok) asksPlace.current = null
+    })
+  }, [api, warehouse, person, sessionKey, online])
 
   useEffect(() => {
     if (!on || !person || !online) return
@@ -72,7 +96,7 @@ export function PhoneHeadHost({ api, person, on, online, locale, sessionEnded, l
     }
   }, [api, on, person, online, head.known, leader])
 
-  const pick = useDepartmentPickWith({ api, online, sessionEnded, locale, person, leader }, headDepartmentOf(head, locale), () => undefined, {
+  const pick = useDepartmentPickWith({ api, online, sessionEnded, locale, person, leader, warehouse }, headDepartmentOf(head, locale), () => undefined, {
     open: head.open,
     setOpen: (open) => (open ? phoneHead.openPick() : phoneHead.closePick()),
   })

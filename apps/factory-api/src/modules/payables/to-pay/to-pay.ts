@@ -13,6 +13,7 @@ import type { CommandCaller } from '../../../core/command'
 import { serverClock } from '../../../core/time'
 import { payableAccountOf } from '../../purchasing/bank/store'
 import { firstYesOf } from '../approve'
+import { openCreditsOf, transferOf } from '../pay-with'
 import { weekEnd } from '../invoices'
 import { dayDate, dayOf, INVOICE_COLUMNS, officeOf, peopleNames, scopeOf, type InvoiceRow, type Reader } from '../store'
 import { unacceptedOf } from '../views'
@@ -61,7 +62,8 @@ export async function toPay(caller: CommandCaller, query: { readonly companyId?:
     const suppliers = new Map((await db.party.findMany({ where: { id: { in: [...new Set([...shown, ...paid].map((row) => row.partyId))] } }, select: { id: true, legalName: true } })).map((row) => [row.id, row.legalName]))
     const unaccepted = await unacceptedOf(db, ids)
     const differences = new Map((ids.length === 0 ? [] : await db.supplierInvoiceMatch.groupBy({ by: ['invoiceId'], where: { invoiceId: { in: ids }, withinTolerance: false, acceptedAt: null }, _sum: { differenceAmount: true } })).map((row) => [row.invoiceId, row._sum.differenceAmount ?? 0]))
-    const lists = new Map((ids.length === 0 ? [] : await db.paymentProposalLine.findMany({ where: { supplierInvoiceId: { in: ids }, proposal: { status: { in: ['DRAFT', 'APPROVED'] } } }, select: { supplierInvoiceId: true, proposal: { select: { id: true, weekStart: true } } } })).map((row) => [row.supplierInvoiceId, { id: row.proposal.id, weekStart: dayOf(row.proposal.weekStart)! }]))
+    const lists = new Map((ids.length === 0 ? [] : await db.paymentProposalLine.findMany({ where: { supplierInvoiceId: { in: ids }, proposal: { status: { in: ['DRAFT', 'APPROVED'] } } }, select: { supplierInvoiceId: true, proposal: { select: { id: true, weekStart: true, status: true } } } })).map((row) => [row.supplierInvoiceId, { id: row.proposal.id, weekStart: dayOf(row.proposal.weekStart)!, approved: row.proposal.status === 'APPROVED' }]))
+    const creditNotes = await openCreditsOf(db, ids)
     // The first of two yeses: only of the large ones that wait for one.
     const firstYes = new Map<string, string>()
     for (const row of shown.filter((entry) => entry.status === 'RECEIVED' && needsSecondApproval(entry.grossTotal, entry.currency))) {
@@ -104,6 +106,8 @@ export async function toPay(caller: CommandCaller, query: { readonly companyId?:
             mine: row.createdById === context.actorId,
             account: accounts.get(`${row.partyId}|${row.currency}`) ?? null,
             inList: lists.get(row.id) ?? null,
+            creditNotes: (creditNotes.get(row.id) ?? []).map((credit) => ({ ...credit, amount: asMoney('cost', credit.amount) })),
+            transfer: asMoney('cost', transferOf(row, creditNotes.get(row.id) ?? [])),
           },
         ]
       })

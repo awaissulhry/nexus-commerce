@@ -85,6 +85,8 @@ export class FloorQueue {
   private sends = 0
   /** When the refused list was last read from the server (ms). */
   private refreshedAt = 0
+  /** The actions a send has named: the office may hold them, whatever became of its answer. */
+  private readonly named = new Set<string>()
   private readonly now: () => Date
   private readonly newId: () => string
   private readonly lock: <T>(work: () => Promise<T>) => Promise<T>
@@ -215,13 +217,13 @@ export class FloorQueue {
     return item
   }
 
-  /** The call for a person hurt, pressed on the page where nobody is signed in: kept like every action, sent by the device alone. */
-  async keepHurt(): Promise<QueueItem> {
+  /** The call for a person hurt, pressed on the page where nobody is signed in: kept like every action, sent by the device alone. `another`: somebody else is hurt too. */
+  async keepHurt(another = false): Promise<QueueItem> {
     const { deviceId } = this.context
     if (!deviceId) throw new Error('A call is kept on an enrolled device.')
     const item = await this.lock(async () => {
       await this.freshMeta()
-      return this.keep('andon.call.send', { code: SAFETY_CODE }, undefined, deviceId, NOBODY)
+      return this.keep('andon.call.send', { code: SAFETY_CODE, ...(another ? { another } : {}) }, undefined, deviceId, NOBODY)
     })
     void this.sync()
     return item
@@ -261,6 +263,20 @@ export class FloorQueue {
     return item
   }
 
+  /**
+   * Takes an action out again that never left this phone (its Undo before the network came back): true, and it is gone. False once a send
+   * named it, also when no answer came: the office may have it, so only the act's own Undo there is true.
+   */
+  takeOut(clientEventId: string): Promise<boolean> {
+    return this.lock(async () => {
+      const item = this.snapshot.items.find((entry) => entry.clientEventId === clientEventId)
+      if (!item || item.state !== 'waiting' || item.attempts > 0 || this.named.has(clientEventId)) return false
+      this.set({ items: this.snapshot.items.filter((entry) => entry !== item) })
+      await this.storage.remove([clientEventId])
+      return true
+    })
+  }
+
   /** Sends the queue now: the calls for a person hurt at once and beside everything, the rest one send at a time. */
   sync(): Promise<void> {
     return Promise.all([this.sendHurt(), this.sendRest()]).then(() => undefined)
@@ -298,7 +314,7 @@ export class FloorQueue {
       const named = this.context.workerId !== null && item.workerId !== NOBODY
       const answer = named ? await sendQueue(this.api, { sentAt: this.now().toISOString(), events: [eventOf(item)] }, SEND_LIMIT_MS).catch((error: unknown) => (isSignedOut(error) ? null : Promise.reject(error))) : null
       if (answer === null) {
-        const alone = await sendDeviceHurt(this.api, { clientEventId: item.clientEventId, occurredAt: item.occurredAt }, SEND_LIMIT_MS)
+        const alone = await sendDeviceHurt(this.api, { clientEventId: item.clientEventId, occurredAt: item.occurredAt, ...(item.payload.another === true ? { another: true } : {}) }, SEND_LIMIT_MS)
         const at = this.now().toISOString()
         const items = applyAnswers(this.snapshot.items, [{ clientEventId: item.clientEventId, status: 'accepted', serverTime: at, result: { type: 'HelpCall', id: alone.call.id }, refusal: null }])
         await this.persist(items.filter((entry, index) => entry !== this.snapshot.items[index]), { lastSentAt: at })
@@ -362,6 +378,7 @@ export class FloorQueue {
         if (batch.length === 0 && (rest > 0 || blocks.length === 0)) break
         if (calls) for (const item of batch) called.add(item.clientEventId)
         else rest++
+        for (const item of batch) this.named.add(item.clientEventId)
         const sent = sendQueue(this.api, {
           sentAt: this.now().toISOString(),
           events: batch.map(eventOf),

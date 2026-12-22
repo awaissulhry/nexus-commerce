@@ -35,13 +35,17 @@ export function classFamilyOf(style: PpeFields): ClassFamily {
 /** The level of an EN 13594 class ("2KP" → "2"), or null. */
 export const levelOf = (ppeClass: string | null): string | null => (ppeClass === null ? null : (/^([12])(KP)?$/.exec(ppeClass)?.[1] ?? null))
 
-/** The answer line (prototype answerLine 'shield'): its tone and its words (a key of products-overview and its params). */
-export function complianceAnswerOf(style: PpeFields): { tone: 'slate' | 'emerald' | 'yellow'; key: string; params?: Record<string, string> } {
+/**
+ * The answer line (prototype answerLine 'shield'): its tone and its words (a key of products-overview and its params). `stops`: how many of the
+ * product's checks stop something; with one the line is never green, whatever the class is.
+ */
+export function complianceAnswerOf(style: PpeFields, stops = 0): { tone: 'slate' | 'emerald' | 'yellow'; key: string; params?: Record<string, string> } {
   const family = classFamilyOf(style)
   if (family === 'NONE') return { tone: 'slate', key: 'compliance.answer.notPpe' }
   if (style.ppeClass === null) return { tone: 'yellow', key: 'compliance.answer.none' }
   const level = family === 'EN_13594' ? levelOf(style.ppeClass) : null
-  return level ? { tone: 'emerald', key: 'compliance.answer.level', params: { level } } : { tone: 'emerald', key: 'compliance.answer.class', params: { class: style.ppeClass } }
+  const tone = stops > 0 ? 'yellow' : 'emerald'
+  return level ? { tone, key: 'compliance.answer.level', params: { level } } : { tone, key: 'compliance.answer.class', params: { class: style.ppeClass } }
 }
 
 /** One chip of the Protection class section: what it sends, its words and whether it is the product's class now. */

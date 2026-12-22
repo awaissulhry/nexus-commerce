@@ -321,10 +321,10 @@ describe('not good', () => {
     const mail = textOf(sent.raw)
     for (const text of [order.number, 'DN 4472', '12 pz Seed zip red, 40 cm (cod. Z-40): rotto o difettoso', 'Il cursore si stacca (made-up).', 'colore sbagliato', 'Vi chiediamo di mandarci pezzi nuovi.']) expect(mail).toContain(text)
     expect(mail).not.toMatch(/€|EUR|SEED-SO-/)
-    // The picture alone: not how our file was called, nor where it was taken.
+    // The picture alone, by a name in the supplier's language: not how our file was called, nor where it was taken.
     const raw = sent.raw.toString()
     expect(raw).not.toContain('Brand_0104')
-    const part = /photo-1\.jpg[\s\S]*?\r?\n\r?\n([A-Za-z0-9+/=\r\n]+)/.exec(raw.slice(raw.lastIndexOf('photo-1.jpg')))!
+    const part = /Foto 1\.jpg[\s\S]*?\r?\n\r?\n([A-Za-z0-9+/=\r\n]+)/.exec(raw.slice(raw.lastIndexOf('Foto 1.jpg')))!
     const picture = await sharp(Buffer.from(part[1]!, 'base64')).metadata()
     expect(picture).toMatchObject({ format: 'jpeg', width: 320, height: 200 })
     expect(picture.exif).toBeUndefined()

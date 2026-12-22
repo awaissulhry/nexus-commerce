@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { hurtCallState, hurtReportDueAt, hurtReportLaw, hurtTimerPlan, isHurtTimer, historyWords, readsCallHealth, WORDS_WRITTEN } from './hurt-calls'
+import { asksForReport, calledOffByAnother, historyWords, hurtCallState, hurtReportDueAt, hurtReportLaw, hurtTimerPlan, isHurtTimer, readsCallHealth, takenBackWithHelp, WORDS_WRITTEN } from './hurt-calls'
 
 const called = new Date('2026-12-01T08:00:00Z')
 const hours = (count: number) => new Date(called.getTime() + count * 3_600_000)
@@ -21,6 +21,20 @@ describe('the report of a call for a person who is hurt', () => {
     // Closed three days later: one bell, at once.
     expect(hurtTimerPlan(hours(24), hours(72))).toEqual([{ timerKey: 'HURT_CALL_REPORT:-24h', fireAt: hours(72) }])
     expect([isHurtTimer('HURT_CALL_REPORT'), isHurtTimer('HURT_CALL_REPORT:-4h'), isHurtTimer('INAIL_FILING_DUE:-4h')]).toEqual([true, true, false])
+  })
+
+  it('asks for a report unless the one who called took it back before anybody stood there', () => {
+    const solved = { status: 'SOLVED', lapsed: false, callerId: 'a', closedById: null, helped: false }
+    const back = { ...solved, status: 'CANCELLED', closedById: 'a' }
+    expect(asksForReport(solved)).toBe(true)
+    expect(asksForReport(back)).toBe(false)
+    expect([asksForReport({ ...back, helped: true }), takenBackWithHelp({ ...back, helped: true }), calledOffByAnother(back)]).toEqual([true, true, false])
+    // Somebody else, the system, or nobody known.
+    expect([asksForReport({ ...back, closedById: 'b' }), takenBackWithHelp({ ...back, closedById: 'b', helped: true })]).toEqual([true, false])
+    expect(asksForReport({ ...back, lapsed: true })).toBe(true)
+    expect(asksForReport({ ...back, callerId: null, closedById: null })).toBe(true)
+    // Still open: nothing yet.
+    expect(asksForReport({ ...solved, status: 'SENT', helped: true })).toBe(false)
   })
 
   it('waits until a report names it or somebody says why not', () => {

@@ -111,6 +111,9 @@ enum IntegrationProvider {
   /// tenant, for all its companies (companyId null); its credentials are sealed, and thrown away when it is disconnected
   /// (DISABLED: no secret), …_mailbox_guards.
   MAILBOX
+  /// The push services of the browsers (Google, Apple, Mozilla, Microsoft): an urgent notice or an alarm for a phone (Web Push). No
+  /// account of theirs: the server signs with its own key pair (FACTORY_VAPID_…, the environment's), and each phone gives its address.
+  WEB_PUSH
 }
 
 /// Which system an account's calls reach.
@@ -162,6 +165,8 @@ model SecretValue {
   webhookSecretOf IntegrationAccount[] @relation("IntegrationAccountWebhookSecret")
   // W2b notify-depth.prisma (wave 47/57): the push subscription whose keys it seals (purpose `notifications.push`).
   pushSubscription PushSubscription?
+  // phone-alarm.prisma: the floor phone whose alarm keys it seals (the same purpose).
+  phoneAlarm       PhoneAlarm?
 
   // The target of the accounts' tenant-safe references.
   @@unique([tenantId, id])

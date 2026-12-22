@@ -258,6 +258,10 @@
       "fix": "Scan a place of this site in use (not a workshop's)."
     }
   },
+  "unitOne": {
+    "PAIR": "pair",
+    "SET": "set"
+  },
   "unit": {
     "PCS": "pcs",
     "PAIR": "pairs",

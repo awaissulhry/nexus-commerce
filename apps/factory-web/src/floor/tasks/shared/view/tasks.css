@@ -68,6 +68,12 @@
   font-weight: var(--nds-font-weight-semibold);
   overflow-wrap: anywhere;
 }
+.fw-task-undo-note {
+  display: block;
+  color: var(--nds-text-2);
+  font-size: var(--nds-density-font-sm, 16px);
+  font-weight: var(--nds-font-weight-regular, 400);
+}
 .fw-task-undo-actions {
   display: inline-flex;
   flex-wrap: wrap;

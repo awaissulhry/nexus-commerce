@@ -649,7 +649,10 @@ function Docked({ host, model, actions, base, reminder, wall }: { host: DockedHo
   const clearCompose = frame?.clearCompose
   const feedReady = model.feed.state === 'ready'
   // owr-s1-7: a search hit of the chat panel opens this chat AT its message (jumpInView: the View back to All when it hides it).
-  useJumpAsk(key, feedReady, jumpInView)
+  useJumpAsk(key, feedReady, (messageId) => {
+    actions.onCameTo?.(messageId)
+    return jumpInView(messageId)
+  })
   const latestCompose = useRef({ onReply: actions.onReply, jumpTo: jumpInView, messages: base.server.messages })
   latestCompose.current = { onReply: actions.onReply, jumpTo: jumpInView, messages: base.server.messages }
   useEffect(() => {

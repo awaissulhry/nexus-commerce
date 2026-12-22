@@ -142,6 +142,8 @@ model Device {
   floorSuggestions     FloorSuggestion[]  @relation("FloorSuggestionDevice")
   // owb-fl-lm4 baskets.prisma (S5 LM round): the teams' "People missing today" set on it.
   teamDayMissing       TeamDayMissing[]   @relation("TeamDayMissingDevice")
+  // phone-alarm.prisma: can this phone ring when somebody calls for help.
+  alarm                PhoneAlarm?
 
   @@unique([tenantId, siteId, id])
   @@index([tenantId, siteId])
@@ -294,6 +296,8 @@ model Worker {
   dispatchAssignments    DispatchAssignment[]
   crewMemberships        CrewMember[]
   helpCalls              HelpCall[]
+  // phone-alarm.prisma: their own phone's alarm.
+  phoneAlarms            PhoneAlarm[]
   // quality.prisma: the final inspections the worker made as the inspector.
   inspections    Inspection[]   @relation("InspectionInspector")
   // W2a (wave 6/7) quality.prisma, holds.prisma, ncr.prisma, plant.prisma: the inspections assigned to the worker, the
@@ -444,6 +448,9 @@ model FloorSession {
   /// (else the device's); scans never read it (they keep the device's station). Set by the floor on its own session.
   departmentId  String?                @db.Uuid
   stationId     String?                @db.Uuid
+  /// The person said "I am at the warehouse" on their phone. It is no department of the factory (no basket passes it, no customer sees it),
+  /// so it stands here: then there is no department and no station (…_floor_warehouse_place_guards), and a call for help names no other place.
+  atWarehouse   Boolean                @default(false)
 
   device          Device   @relation("DeviceSessions", fields: [tenantId, siteId, deviceId], references: [tenantId, siteId, id], onDelete: Restrict, onUpdate: Restrict)
   worker          Worker   @relation(fields: [tenantId, siteId, workerId], references: [tenantId, siteId, id], onDelete: Restrict, onUpdate: Restrict)

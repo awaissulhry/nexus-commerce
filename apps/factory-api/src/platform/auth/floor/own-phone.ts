@@ -31,12 +31,13 @@ export async function setStaySignedIn(auth: OfficeAuth, request: FastifyRequest,
 
 /**
  * Where the person stood when they last used their own phone: a new session starts there, so the morning asks the PIN and nothing more (the
- * department stands in the head of every page, one tap changes it). Only a department that is still open, and its station while it is one.
+ * department stands in the head of every page, one tap changes it). The last place they SAID counts: who stood at the warehouse after a
+ * department starts with none, so a call for help asks where they are and never names the table of before. Only a department that is still open, and its station while it is one.
  * A shared tablet starts with none: who comes next stands somewhere else.
  */
 export async function lastPlaceOf(tx: CommandTx, device: Pick<FloorDevice, 'id' | 'siteId' | 'mode' | 'personalWorkerId'>, workerId: string): Promise<{ readonly departmentId: string; readonly stationId: string | null } | null> {
   if (device.mode !== 'PHONE' || device.personalWorkerId !== workerId) return null
-  const last = await tx.floorSession.findFirst({ where: { deviceId: device.id, workerId, departmentId: { not: null } }, orderBy: [{ startedAt: 'desc' }, { id: 'desc' }], select: { departmentId: true, stationId: true } })
+  const last = await tx.floorSession.findFirst({ where: { deviceId: device.id, workerId, OR: [{ departmentId: { not: null } }, { atWarehouse: true }] }, orderBy: [{ startedAt: 'desc' }, { id: 'desc' }], select: { departmentId: true, stationId: true } })
   if (!last?.departmentId) return null
   const department = await tx.department.findFirst({ where: { id: last.departmentId, status: 'ACTIVE' }, select: { id: true, workCentreKind: true } })
   if (!department) return null

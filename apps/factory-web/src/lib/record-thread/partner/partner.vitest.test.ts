@@ -22,7 +22,7 @@ describe('pt-w2 W2.1 — the partner model', () => {
 
   it('WALL: the portal thread’s message map has no audience, note, author id or office field', () => {
     // owr-s1-7b: `mentions` — whom the message names, by the face rule (a name or null, and `you`): no author id, no audience.
-    expectTypeOf<keyof PortalThreadMessage>().toEqualTypeOf<'id' | 'side' | 'channel' | 'author' | 'body' | 'attachments' | 'at' | 'atText' | 'replyTo' | 'correctedBy' | 'erased' | 'event' | 'deleted' | 'authorFaceKey' | 'mentions' | 'authorRole' | 'floorKind' | 'seen' | 'fileWaits' /* session 5 N23 N24: what a floor post is; that a paper waits (never its name) */>()
+    expectTypeOf<keyof PortalThreadMessage>().toEqualTypeOf<'id' | 'side' | 'channel' | 'author' | 'body' | 'attachments' | 'at' | 'atText' | 'replyTo' | 'correctedBy' | 'erased' | 'event' | 'deleted' | 'authorFaceKey' | 'mentions' | 'authorRole' | 'floorKind' | 'seen' | 'unsent' | 'oks' | 'fileWaits' /* session 5 N23 N24: what a floor post is; that a paper waits (never its name) */>()
     // owr-s1-c2 (walk W3): + `authorRole` — a NAMED factory writer's role in words (no id, no person field).
     // owr-s1-2/-5: `authorFaceKey` is the profile key the face rule gives (`u:` only for a person the brand may see, else `factory:<n>`), never the author id field.
     expectTypeOf<keyof PortalQuote>().toEqualTypeOf<'id' | 'authorName' | 'authorKind' | 'excerpt' | 'at' | 'erased' | 'deleted' | 'mine' | 'fileCount' | 'firstFile'>()
@@ -284,14 +284,16 @@ describe('owr-s1-5: the partner face — voice, photos, files, the buyer’s bin
     expect(render(createElement(PartnerComposer, { model }))).not.toContain('Take a photo')
     expect(render(createElement(PartnerComposer, { model, actions: { onFiles: () => undefined } }), 'it')).toContain('aria-label="Scattate una foto"')
   })
-  it('the bin: the buyer’s own messages for everyone, any for me; a deleted message has no menu', async () => {
+  it('the bin: everybody’s own messages for everyone, the buyer any for me; a deleted message has no menu', async () => {
     const { partnerMenuOf } = await import('./model')
     const { portalDeleteRight, mayDelete, mayDeleteForAll } = await import('../card/model')
     const buyer = portalDeleteRight(['portal.chatGroups.manage'])
     expect(mayDeleteForAll(buyer, true)).toBe(true)
     expect(mayDeleteForAll(buyer, false)).toBe(false)
     expect(mayDelete(buyer, false)).toBe(true) // for me
-    expect(mayDelete(portalDeleteRight(['portal.comment']), true)).toBe(false)
+    // Everybody else of the customer: their own, for everyone.
+    expect(mayDeleteForAll(portalDeleteRight(['portal.comment']), true)).toBe(true)
+    expect(mayDelete(portalDeleteRight(['portal.comment']), false)).toBe(false)
     expect(partnerMenuOf({ body: 'x' }, { reply: true, delete: true })).toContain('delete')
     expect(partnerMenuOf({ body: 'x', deleted: true }, { reply: true, delete: true })).toEqual([])
   })

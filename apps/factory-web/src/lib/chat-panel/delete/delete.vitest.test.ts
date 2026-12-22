@@ -26,21 +26,23 @@ vi.mock('../../i18n/ds-parts', async (original) => {
 
 /**
  * owr-s1-5 step 5.4 — the delete windows: the may-rule per door and right (office owner: any message, for me or for everyone; portal
- * buyer: for everyone its own, for me any; nobody else), the words per scope (en + it; office "tu", portal "voi"), the `mailed` words, the
+ * buyer: for everyone its own, for me any; everybody else: their own, for everyone), the words per scope (en + it; office "tu", portal "voi"), the `mailed` words, the
  * owner's "What it said", the group window and its 409 / 403 words.
  */
 const refused = (code: string, status = 409) => new ApiError('conflict', status, 'refused', 'refused', undefined, [{ path: `refusal/${code}`, message: code }])
 
 describe('who gets which button', () => {
-  it('office: only the owner (threads.erased.read), any message, both buttons; sales: none', () => {
+  it('office: the owner (threads.erased.read) any message, both buttons; everybody else their own, for everyone', () => {
     expect(deleteScopeOf(officeDeleteRight(['threads.erased.read']), false)).toEqual({ forAll: true, forMe: true })
-    expect(deleteScopeOf(officeDeleteRight(['threads.read', 'threads.post']), true)).toEqual({ forAll: false, forMe: false })
+    expect(deleteScopeOf(officeDeleteRight(['threads.read', 'threads.post']), true)).toEqual({ forAll: true, forMe: false })
+    expect(deleteScopeOf(officeDeleteRight(['threads.read', 'threads.post']), false)).toEqual({ forAll: false, forMe: false })
   })
-  it('portal: the buyer (portal.chatGroups.manage) — for everyone on its own messages, for me on any; others: none', () => {
+  it('portal: the buyer (portal.chatGroups.manage) — for everyone on its own messages, for me on any; everybody else their own, for everyone', () => {
     const buyer = portalDeleteRight(['portal.chatGroups.manage'])
     expect(deleteScopeOf(buyer, true)).toEqual({ forAll: true, forMe: true })
     expect(deleteScopeOf(buyer, false)).toEqual({ forAll: false, forMe: true })
-    expect(deleteScopeOf(portalDeleteRight(['portal.comment']), true)).toEqual({ forAll: false, forMe: false })
+    expect(deleteScopeOf(portalDeleteRight(['portal.comment']), true)).toEqual({ forAll: true, forMe: false })
+    expect(deleteScopeOf(portalDeleteRight(['portal.comment']), false)).toEqual({ forAll: false, forMe: false })
   })
   it('the muted line, the done words, the excerpt', () => {
     expect(lineKeyOf({ forAll: true, forMe: true })).toBe('del.all')

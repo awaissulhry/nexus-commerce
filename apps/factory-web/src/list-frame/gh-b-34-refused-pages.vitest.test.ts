@@ -76,17 +76,18 @@ describe('gh-b-34 — VS9: each page says the refusal once, with no data and no 
     expect(draw(InvoicesListView, { model: finance })).toContain(word('en', 'finance', 'list.title'))
   })
 
-  it('V03-P13#1 Finance › Payments without payments.view: no tiles, no Refund… / Record payment, no "Couldn\'t load the payments"', () => {
+  it('V03-P13#1 Finance › Payments without payments.view: no tiles, no Refund… / "Money came in", no "Couldn\'t load the payments"', () => {
     const entry = caseOf(paymentsScreen, 'finance')
     if (entry.kind !== 'list') throw new Error('a list case')
     const finance = entry.list
     for (const locale of LOCALES) {
       const refused = draw(PaymentsListView, { model: { ...finance, can: { ...finance.can, viewPayments: false } } }, locale)
       expect(refused, locale).toContain(word(locale, 'lists', 'refused.pageTitle'))
-      for (const key of ['step.recordPayment', 'payTile.month', 'payments.title']) expect(refused, `${locale} ${key}`).not.toContain(word(locale, 'finance', key))
+      for (const key of ['payTile.month', 'payments.title']) expect(refused, `${locale} ${key}`).not.toContain(word(locale, 'finance', key))
+      expect(refused, locale).not.toContain(word(locale, 'finance-money', 'in.open'))
       expect(refused, locale).not.toContain('<button')
     }
-    expect(draw(PaymentsListView, { model: finance })).toContain(word('en', 'finance', 'step.recordPayment'))
+    expect(draw(PaymentsListView, { model: finance })).toContain(word('en', 'finance-money', 'in.open'))
   })
 
   it('V09-P02#2 Planning › Lines & subcontractors and V09-P03#3 the planning board: the board\'s own "forbidden" words alone', () => {

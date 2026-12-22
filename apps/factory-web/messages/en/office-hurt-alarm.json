@@ -1,0 +1,16 @@
+{
+  "title": "Someone is hurt",
+  "where": "Where: {place}",
+  "unknown": "Nobody knows yet where. Ask on the floor.",
+  "who": "{name} called.",
+  "since": "Nobody has answered for {time}.",
+  "sinceThere": "Somebody said that they come. Nobody is there yet.",
+  "come": "I am coming",
+  "open": "Open the call",
+  "close": "Close here",
+  "closeHint": "It stays open on the floor.",
+  "sound": "No sound? Press anywhere on this page once.",
+  "failed": "It did not go. Press again.",
+  "call": "Badly hurt? Call {number} first.",
+  "busy": "Sending…"
+}

@@ -39,7 +39,7 @@
 
 /* An address opened from a notification: its section is the target. */
 .fw-pacc-section:target > .nds-card {
-  outline: 2px solid var(--nds-focus-ring);
+  outline: 2px solid var(--nds-primary);
   outline-offset: 2px;
 }
 

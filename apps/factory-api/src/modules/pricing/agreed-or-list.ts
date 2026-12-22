@@ -3,7 +3,7 @@ import { countingPrice } from '@nexus/factory-domain/pricing/standing'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import type { ChainLevel } from '@nexus/factory-domain/sales/pricelists/pricelists'
-import { agreedOrListPrice, piecesByKey, priceKeyOf, yearOfDay, type AgreedPriceFact, type AgreedStepFact, type UnitPrice } from '@nexus/factory-domain/sales/pricing/agreed-or-list-price'
+import { agreedBefore, agreedOrListPrice, piecesByKey, priceKeyOf, yearOfDay, type AgreedPriceFact, type AgreedStepFact, type UnitPrice } from '@nexus/factory-domain/sales/pricing/agreed-or-list-price'
 import type { CommandTx } from '../../core/command'
 
 /**
@@ -75,6 +75,33 @@ export async function agreedSourcesOf(db: Reader, input: { readonly companyId: s
     agreed: rows.map((row) => ({ styleId: row.styleId, materialValueId: row.materialValueId, year: row.year, fromQuantity: row.step.fromQty, ...countingPrice({ unitPrice: row.unitPrice.toString(), state: row.state, standingPrice: row.standingPrice?.toString() ?? null }) })),
     steps: steps.map((step) => ({ year: step.year, fromQuantity: step.fromQty })),
   }
+}
+
+/** A price that waits for the customer's yes and has none agreed before in its own year. */
+export interface OfferRow {
+  readonly id: string
+  readonly companyId: string
+  readonly partyId: string
+  readonly styleId: string
+  readonly materialValueId: string
+  readonly year: number
+  readonly fromQuantity: number
+}
+
+/** The price of an earlier year that counts on while each of these offers waits (by the offer's id; the pure rule: agreedBefore). */
+export async function agreedBeforeOffers(db: Reader, offers: readonly OfferRow[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>()
+  for (const scope of new Set(offers.map((offer) => `${offer.companyId}|${offer.partyId}`))) {
+    const [companyId, partyId] = scope.split('|') as [string, string]
+    const own = offers.filter((offer) => offer.companyId === companyId && offer.partyId === partyId)
+    const day = `${Math.max(...own.map((offer) => offer.year)) - 1}-12-31`
+    const { agreed, steps } = await agreedSourcesOf(db, { companyId, partyId, day, styleIds: own.map((offer) => offer.styleId) })
+    for (const offer of own) {
+      const before = agreedBefore(offer, offer.year, offer.fromQuantity, agreed, steps)
+      if (before) out.set(offer.id, before.unitPrice)
+    }
+  }
+  return out
 }
 
 /** The ONE price of every line of one order or request, by its `id` (null: nothing prices it). */

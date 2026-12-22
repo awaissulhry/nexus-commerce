@@ -8,7 +8,9 @@ import { formatDate } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import type { MarginHandLine, OrderMargin } from '../../../margins/api'
 import { bridgeOf, moneyText, orderHref, pctText, type MarginsCan } from '../../../margins/model'
-import { earnTone, isOver, withoutCost } from '../model'
+import { earnTone, isOver, notBookedOf, withoutCost } from '../model'
+
+const PART_WORDS = { material: 'MATERIAL', labour: 'LABOUR', subcontract: 'SUBCONTRACT', overhead: 'OVERHEAD' } as const
 
 export interface CostPaneProps {
   readonly prefix: string
@@ -42,6 +44,7 @@ export function CostPane({ prefix, can, detail, problem, busy, onAdd, onGoal, on
     )
   const rows = bridgeOf(detail, can)
   const missing = withoutCost(detail)
+  const notBooked = notBookedOf(detail)
   const over = isOver(detail)
   const lines = new Map((detail.handLines ?? []).map((line) => [`hand-${line.id}`, line]))
   const minus = (amount: number | null) => (amount === null ? t('pane.notKnown') : `− ${moneyText(Math.abs(amount), detail.currency, locale)}`)
@@ -114,7 +117,17 @@ export function CostPane({ prefix, can, detail, problem, busy, onAdd, onGoal, on
             )}
           </dl>
         )}
-        {can.cost && missing.length > 0 && <Banner tone="info" title={t('pane.missing', { products: missing.join(', ') })} />}
+        {can.cost && missing.length > 0 && (
+          <Banner tone="info" title={t('pane.missing', { products: missing.join(', ') })}>
+            {notBooked.length > 0 && (
+              <ul className="fw-fin-list">
+                {notBooked.map((row) => (
+                  <li key={row.number}>{t('pane.notBooked', { number: row.number, parts: row.parts.map((part) => t(`pane.${PART_WORDS[part]}`)).join(', ') })}</li>
+                ))}
+              </ul>
+            )}
+          </Banner>
+        )}
         {detail.target && <p className="fw-fin-hint">{t('pane.goalIs', { pct: pctText(detail.target.pct, locale) })}</p>}
         {!detail.final && can.cost && detail.estimateCost !== null && <p className="fw-fin-hint">{t('pane.estimate')}</p>}
         {over && can.add && <p className="fw-fin-hint">{t('no.CLOSED')}</p>}

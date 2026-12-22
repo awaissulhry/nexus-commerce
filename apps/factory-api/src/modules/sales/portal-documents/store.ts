@@ -2,8 +2,8 @@ import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { SHOWN_INVOICE_STATUSES } from '@nexus/factory-domain/sales/portal-documents/library'
 // B-W2b-401: never a self-invoice in the portal.
 import { SELF_INVOICE_DOC_TYPES } from '@nexus/factory-domain/invoicing/self-invoices/self-invoices'
-import { STYLE_SELECT } from '../../product/compliance/read'
-import { plainFloorNames } from '../../../platform/files/content-wall' // session 5 N23
+import { documentsInForce, STYLE_SELECT } from '../../product/compliance/read'
+import { namesForCustomer } from '../../../platform/files/chat-names' // session 5 N23
 
 /**
  * The reads of a customer's documents in the portal (B-W2b-178). Two kinds, never mixed in one query:
@@ -45,7 +45,7 @@ export const SHARED_FILE_SELECT = {
   seriesId: true,
   supersededAt: true,
   expiresOn: true,
-  visibility: true, // session 5 N23: plainFloorNames
+  visibility: true, // session 5 N23: plain names
 } as const satisfies Prisma.StoredFileSelect
 export type SharedFileRow = Prisma.StoredFileGetPayload<{ select: typeof SHARED_FILE_SELECT }>
 
@@ -56,13 +56,13 @@ export type SharedFileRow = Prisma.StoredFileGetPayload<{ select: typeof SHARED_
  * proforma filed as a plain document) named itself in the Documents page, the order's Files and the zip.
  * Session 5 N23 (the brand wall): a paper of a floor person in a chat with the brand, let out by the office, has its plain name.
  */
-export const readSharedFiles = async (db: Reader, companyId: string, seesPrices: boolean): Promise<SharedFileRow[]> =>
-  plainFloorNames(db, await db.storedFile.findMany({
+export const readSharedFiles = async (db: Reader, companyId: string, seesPrices: boolean, locale: string | null = null): Promise<SharedFileRow[]> =>
+  namesForCustomer(db, await db.storedFile.findMany({
     where: { status: 'AVAILABLE', visibility: { has: 'PARTNER' }, kind: { notIn: ['PHOTO', 'AUDIO'] }, ...(seesPrices ? {} : { priced: false }), OR: [{ companyId }, { companyId: null }] },
     select: SHARED_FILE_SELECT,
     orderBy: [{ availableAt: 'desc' }, { id: 'desc' }],
     take: FILES_MAX,
-  }))
+  }), locale)
 
 export const INVOICE_SELECT = {
   id: true,
@@ -143,9 +143,13 @@ export type ComplianceRow = Prisma.ComplianceDocumentGetPayload<{ select: typeof
 export const readComplianceDocuments = (db: Reader, ids: readonly string[]): Promise<ComplianceRow[]> =>
   ids.length === 0 ? Promise.resolve([]) : db.complianceDocument.findMany({ where: { id: { in: [...ids] } }, select: COMPLIANCE_SELECT })
 
-/** The issued declarations and leaflets of these styles (to name the newer one of a withdrawn revision). */
-export const readIssuedDocumentsOfStyles = (db: Reader, styleIds: readonly string[]): Promise<ComplianceRow[]> =>
-  styleIds.length === 0 ? Promise.resolve([]) : db.complianceDocument.findMany({ where: { styleId: { in: [...styleIds] }, status: 'ISSUED' }, select: COMPLIANCE_SELECT, orderBy: [{ revision: 'desc' }] })
+/** The issued declarations and leaflets of these styles with their signed file in force (to name the newer one of a withdrawn revision). */
+export async function readIssuedDocumentsOfStyles(db: Reader, styleIds: readonly string[]): Promise<ComplianceRow[]> {
+  if (styleIds.length === 0) return []
+  const rows = await db.complianceDocument.findMany({ where: { styleId: { in: [...styleIds] }, status: 'ISSUED' }, select: COMPLIANCE_SELECT, orderBy: [{ revision: 'desc' }] })
+  const inForce = await documentsInForce(db, rows.map((row) => row.id))
+  return rows.filter((row) => inForce.has(row.id))
+}
 
 export const GENERATED_SELECT = { fileId: true, kind: true, version: true, language: true, number: true, recordType: true, recordId: true } as const satisfies Prisma.GeneratedDocumentSelect
 export type GeneratedRow = Prisma.GeneratedDocumentGetPayload<{ select: typeof GENERATED_SELECT }>
@@ -239,11 +243,11 @@ export async function openedBy(db: Reader, userId: string, action: string): Prom
 }
 
 /** A file as the store is asked for it (the download): its object, type and name. */
-export const STORE_SELECT = { id: true, status: true, storeAccountId: true, storageKey: true, contentType: true, originalName: true, thumbnailKey: true, sha256: true, recordType: true, recordId: true, visibility: true, seriesId: true /* session 5 N23: plainFloorNames */ } as const satisfies Prisma.StoredFileSelect
+export const STORE_SELECT = { id: true, kind: true, status: true, storeAccountId: true, storageKey: true, contentType: true, originalName: true, thumbnailKey: true, sha256: true, recordType: true, recordId: true, visibility: true, seriesId: true /* session 5 N23: plain names */ } as const satisfies Prisma.StoredFileSelect
 export type StoreRow = Prisma.StoredFileGetPayload<{ select: typeof STORE_SELECT }>
-export async function readForStore(db: Reader, fileId: string): Promise<StoreRow | null> {
+export async function readForStore(db: Reader, fileId: string, locale: string | null = null): Promise<StoreRow | null> {
   const row = await db.storedFile.findUnique({ where: { id: fileId }, select: STORE_SELECT })
-  return row ? (await plainFloorNames(db, [row]))[0]! : null
+  return row ? (await namesForCustomer(db, [row], locale))[0]! : null
 }
 
 /** A file the party may once have been shown (a copy withdrawn since): read in the tenant's scope. */

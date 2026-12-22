@@ -248,10 +248,13 @@ export const pieceRef = (piece: PackagePiece) => ({ salesOrderLineId: piece.sale
 export const nameOf = (person: Person | null): string | null => person?.name ?? null
 export const samePerson = (a: Person | null, b: Person | null): boolean => a !== null && b !== null && a.name === b.name && a.others === 0 && b.others === 0
 
-export type LabelState = 'printing' | 'printed' | 'failed'
-export function labelState(input: { readonly current: boolean; readonly job: JobStatus | null; readonly problem: boolean }): LabelState {
+/** `slow`: it waits at the printer (off, or nobody serves it); `sent`: the printer has it and says no more. */
+export type LabelState = 'printing' | 'slow' | 'sent' | 'printed' | 'failed'
+/** A label comes out in a few seconds; after this the page says what to look at. */
+export const LABEL_COMES_MS = 20_000
+export function labelState(input: { readonly current: boolean; readonly job: JobStatus | null; readonly problem: boolean; /** How long the job is on its way. */ readonly ms?: number }): LabelState {
   if (input.problem || input.job === 'FAILED') return 'failed'
-  if (input.job === 'QUEUED' || input.job === 'SENT') return 'printing'
+  if (input.job === 'QUEUED' || input.job === 'SENT') return (input.ms ?? 0) < LABEL_COMES_MS ? 'printing' : input.job === 'QUEUED' ? 'slow' : 'sent'
   return input.job === 'PRINTED' || input.current ? 'printed' : 'failed'
 }
 

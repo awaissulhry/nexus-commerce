@@ -12,6 +12,9 @@ export const manifest = defineManifest({
   'POST /threads/:recordType/:recordId/notes': { audiences: ['office'], permission: 'threads.post', scope: 'record' },
   // ---- B-TH-044 (G15): a reply the record's party reads in its portal, with no mail — whoever may write on the record (threads.post).
   'POST /threads/:recordType/:recordId/replies': { audiences: ['office'], permission: 'threads.post', scope: 'record' },
+  'POST /threads/:recordType/:recordId/replies/waiting': { audiences: ['office'], permission: 'threads.post', scope: 'record' },
+  'POST /threads/waiting/:waitId/undo': { audiences: ['office'], permission: 'threads.post', scope: 'record' },
+  'POST /threads/waiting/:waitId/send': { audiences: ['office'], permission: 'threads.post', scope: 'record' },
   'GET /threads/:recordType/:recordId/people': { audiences: ['office'], permission: 'threads.post', scope: 'record' },
   'PUT /threads/:recordType/:recordId/status': { audiences: ['office'], permission: 'threads.manage', scope: 'record' },
   // B-W2a-20 (COL-011): followers. Reading and my own follow need threads.read over the record; adding a colleague
@@ -86,8 +89,10 @@ export const manifest = defineManifest({
   'DELETE /portal/chat/threads/:recordType/:recordId/people/:userId': { audiences: ['partner'], permission: 'threads.read', scope: 'party' },
   // Delete for everyone / for me (R18, D1 a): the Owner any message (threads.erased.read); the customer's buyer its own for everyone and
   // any it reads for itself (portal.chatGroups.manage); nobody else gets the bin; never the floor or a link.
-  'POST /chat/messages/:messageId/delete': { audiences: ['office'], permission: 'threads.erased.read', scope: 'record' },
-  'POST /portal/chat/messages/:messageId/delete': { audiences: ['partner'], permission: 'portal.chatGroups.manage', scope: 'party' },
+  'POST /chat/messages/:messageId/ok': { audiences: ['office'], permission: 'threads.post', scope: 'record' },
+  'POST /portal/chat/messages/:messageId/ok': { audiences: ['partner'], permission: 'portal.comment', scope: 'party' },
+  'POST /chat/messages/:messageId/delete': { audiences: ['office'], permission: 'threads.read', scope: 'record' },
+  'POST /portal/chat/messages/:messageId/delete': { audiences: ['partner'], permission: 'threads.read', scope: 'party' },
   // ---- end owr-s1-2
   // ---- session 5 (Owner round 2026-12-17, N23; Q1 = A): a chat the office opens with a brand AND its team leaders (chat/bridges.ts) —
   // the group rights (threads.groups.manageOwn; the owner's .manage and "its own bridge" asked by the handler, behind the group wall).

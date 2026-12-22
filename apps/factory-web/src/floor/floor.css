@@ -701,6 +701,14 @@
 .nds-floor-frame .nds-floor-operator-name {
   unicode-bidi: plaintext;
 }
+/* On a phone the person's name is read whole, on two lines when it must. */
+@container nds-floor-frame (max-width: 479.98px) {
+  .nds-floor-frame .nds-floor-operator-name {
+    overflow: visible;
+    line-height: 1.1;
+    white-space: normal;
+  }
+}
 @container nds-floor-frame (max-width: 759.98px) {
   /* VS20 — the field never wrapped: the input shrank to nothing and the two buttons broke their words one letter a line. Now the
      icon and the input take line 1, the two buttons share line 2, and a label breaks between words, never inside one. */

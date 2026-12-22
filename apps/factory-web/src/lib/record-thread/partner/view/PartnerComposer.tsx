@@ -1,6 +1,6 @@
 'use client'
 
-import { useId, useRef, useState, type ChangeEvent, type KeyboardEvent, type ReactNode } from 'react'
+import { useId, useRef, useState, type ChangeEvent, type ClipboardEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { AtSign, Camera, Check, Lock, Paperclip, Plus, X } from 'lucide-react'
 import { Menu, type MenuItemDef } from '@nexus/ui/components'
 import { FilterChip, Textarea, Tooltip } from '@nexus/ui/primitives'
@@ -8,7 +8,8 @@ import { useLocale, useT } from '../../../i18n/provider'
 import { ComposerHeld, ComposerRow, composerKeys, LinkBar, ReplyLine, useBoxGrow } from '../../composer/view/ComposerRow'
 import { dayOf, shortDateOf } from '../../parts/time'
 import type { SenderTone } from '../../parts/tones'
-import { CameraButton, photosOnly } from '../../attachments/view/AttachmentTray'
+import type { DraftFile } from '../../attachments/model'
+import { AttachmentTray, CameraButton, photosOnly } from '../../attachments/view/AttachmentTray'
 import { showsMic } from '../../voice/model'
 import { useComposerVoice } from '../../voice/view/VoiceBar'
 import type { VoiceTake } from '../../../voice'
@@ -55,6 +56,8 @@ export interface PartnerComposerModel {
   readonly said?: string | null | undefined
   readonly designer?: PartnerDesigner | null | undefined
   readonly attach?: PartnerAttach | null | undefined
+  /** Pictures and files that stand in the box until Send. */
+  readonly files?: readonly DraftFile[] | undefined
   /** "Now" for the reply bar's date (ISO); absent: the clock. */
   readonly now?: string | undefined
 }
@@ -70,8 +73,9 @@ export interface PartnerComposerActions {
   readonly onEscape?: (() => void) | undefined
   /** owr-s1-5 (5.2): a voice note recorded here (120 s) — the host uploads it (`durationSeconds`) and sends it. Absent: no mic. */
   readonly onVoice?: ((take: VoiceTake) => void) | undefined
-  /** owr-s1-5 (5.3): photos (the camera) and files (the paperclip: PDF, Excel) the host uploads and sends. Absent: no camera, no paperclip. */
+  /** Photos (the camera) and files (the "+", a paste): they stand in the box with their look; Send sends them with the words. Absent: none. */
   readonly onFiles?: ((files: File[]) => void) | undefined
+  readonly onRemoveFile?: ((key: string) => void) | undefined
 }
 
 /** owr-s1-5 (5.3): the paperclip's kinds — a PDF, an Excel sheet, a CSV, a picture (prototype "Send a file (PDF, Excel)"). */
@@ -112,7 +116,8 @@ export function PartnerComposer({ model, actions }: { model: PartnerComposerMode
   }
 
   // Send is held while there is nothing to send, or while it is sending (the portal box's words).
-  const attached = model.attach?.attached.length ?? 0
+  const standing = model.files ?? []
+  const attached = (model.attach?.attached.length ?? 0) + standing.filter((file) => file.phase !== 'refused').length
   const sendHeld = model.busy ? words('sending') : model.value.trim() === '' && attached === 0 ? words('emptyHeld') : null
   const send = () => {
     if (sendHeld) {
@@ -190,6 +195,12 @@ export function PartnerComposer({ model, actions }: { model: PartnerComposerMode
       : []),
     ...(chat ? [{ id: 'mention', label: box('plus.mention'), icon: <AtSign size={14} aria-hidden />, onSelect: () => requestAnimationFrame(() => mentionBox.current?.startMention()) }] : []),
   ]
+  const onPaste = (event: ClipboardEvent<HTMLTextAreaElement>) => {
+    const files = [...event.clipboardData.files]
+    if (!onFiles || files.length === 0) return
+    event.preventDefault()
+    onFiles(files)
+  }
   const take = (input: HTMLInputElement) => {
     const files = [...(input.files ?? [])]
     input.value = ''
@@ -211,7 +222,7 @@ export function PartnerComposer({ model, actions }: { model: PartnerComposerMode
       bar={bar}
       chips={chips}
       plus={plus ?? clip}
-      camera={onFiles && model.value.trim() === '' ? <CameraButton canUpload onFiles={(files) => onFiles(photosOnly(files))} label={box('photo.portal')} /> : null}
+      camera={onFiles && model.value.trim() === '' && standing.length === 0 ? <CameraButton canUpload onFiles={(files) => onFiles(photosOnly(files))} label={box('photo.portal')} /> : null}
       mic={mic}
       recording={voice.bar}
       box={{
@@ -228,6 +239,7 @@ export function PartnerComposer({ model, actions }: { model: PartnerComposerMode
             label={words('box')}
             placeholder={empty}
             onKeyDown={onKeyDown}
+            onPaste={onPaste}
           />
         ) : (
           <div className="fw-rtm">
@@ -239,10 +251,12 @@ export function PartnerComposer({ model, actions }: { model: PartnerComposerMode
               placeholder={empty}
               onChange={(event: ChangeEvent<HTMLTextAreaElement>) => actions?.onChange?.(event.target.value)}
               onKeyDown={onKeyDown}
+              onPaste={onPaste}
             />
           </div>
         ),
         ref: boxRef,
+        tray: standing.length > 0 ? <AttachmentTray files={standing} partyName="" onRemove={(key) => actions?.onRemoveFile?.(key)} onRetry={send} /> : undefined,
       }}
       send={{ label: words('send'), held: sendHeld, onSend: send }}
       length={[...model.value].length}

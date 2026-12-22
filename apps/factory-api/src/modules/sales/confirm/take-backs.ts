@@ -13,7 +13,7 @@ import { officeContextOf } from '../orders/access'
 import { officeOrder } from '../orders/moves'
 import type { OrderRow, Reader } from '../orders/store'
 import { confirmBackFactsOf, toldOfConfirm } from './back'
-import { cancelBackFactsOf, closeBackFactsOf, endedBy, toldOfCancel } from './end-back'
+import { asksEndedWith, cancelBackFactsOf, closeBackFactsOf, endedBy, toldOfCancel } from './end-back'
 
 /**
  * GET /sales/orders/:orderId/take-backs — "Take back…" of an order: what was done by hand that has a way back, newest first, each with its door
@@ -121,6 +121,7 @@ export async function takeBacksOf(caller: CommandCaller, orderId: string) {
         teamsStay: (await db.orderTeam.count({ where: { salesOrderId: order.id, endedAt: null } })) > 0,
         draftWorkOrders: drafts.map((row) => row.number),
       },
+      asksEnded: await asksEndedWith(db, order),
     }
   })
 }

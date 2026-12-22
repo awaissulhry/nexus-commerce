@@ -9,7 +9,7 @@ import { GIVE_COMMAND } from '@nexus/factory-domain/inventory/stock-now/acts'
 import { shareGive, type GiveStock } from '@nexus/factory-domain/inventory/stock-now/give'
 import type { Uom } from '@nexus/factory-domain/product/units/units'
 import { Dec, parseDecimal, ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
-import { COMMAND_SETTINGS, runCommand, type CommandCaller, type CommandTools } from '../../../core/command'
+import { COMMAND_SETTINGS, runCommand, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { lockReservations, orderLinesOf, readKeyFacts } from '../reservations/store'
 import { issueInCommand } from '../issue/issue'
@@ -87,6 +87,17 @@ export async function stillNeeds(db: Reader, work: Pick<GiveWork, 'id' | 'siteId
   return new Dec(planned._sum.baseQuantity?.toString() ?? '0').minus(given)
 }
 
+/**
+ * What lies here of a material for this work, on hold or not. Another customer's own lots are for none of it, so they are left out before
+ * anything is counted: neither how much of them lies here nor that they are on hold is said.
+ */
+async function lyingFor(tx: CommandTx, siteId: string, material: { readonly itemId: string; readonly itemColourId: string | null }, work: readonly GiveWork[]): Promise<Lying[]> {
+  const all = await lyingAt(tx, siteId, material)
+  const others: Set<string>[] = []
+  for (const row of work) others.push(await otherCustomersLotIds(tx, row, all.map((entry) => entry.balance.lotId)))
+  return all.filter(({ balance: { lotId } }) => lotId === null || !others.every((lots) => lots.has(lotId)))
+}
+
 /** What of the usable stock a work order may take, the oldest lot first: less what other work holds. */
 async function freeFor(tools: CommandTools, work: GiveWork, baseUom: string, itemId: string, itemColourId: string | null, usable: readonly Lying[]): Promise<GiveStock[]> {
   const { tx } = tools
@@ -138,7 +149,7 @@ export async function giveToOrder(caller: CommandCaller, body: GiveBody, idempot
       if (!item) throw new NotFoundError('Material not found.')
       if (item.tracking === 'HIDE' && hideIds.length === 0) throw new ValidationError('This leather is given hide by hide: choose the hides.', [{ path: 'body/hideIds', message: 'Choose the hides.' }])
       if (item.tracking !== 'HIDE' && hideIds.length > 0) throw new ValidationError('This material is not kept hide by hide.', [{ path: 'body/hideIds', message: 'Give a quantity.' }])
-      const lying = (await lyingAt(tx, site.id, { itemId: item.id, itemColourId })).filter((entry) => !entry.place.away)
+      const lying = (await lyingFor(tx, site.id, { itemId: item.id, itemColourId }, work)).filter((entry) => !entry.place.away)
       let part = 0
       let given = ZERO
       let over = ZERO
@@ -189,7 +200,7 @@ export async function giveToOrder(caller: CommandCaller, body: GiveBody, idempot
           if (!needs.gt(0) && !last) continue
           // What the work orders before this one got of this press is gone: read again what lies here.
           if (read !== moves.length) {
-            usable = usableOf(await lyingAt(tx, site.id, { itemId: item.id, itemColourId }))
+            usable = usableOf(await lyingFor(tx, site.id, { itemId: item.id, itemColourId }, work))
             read = moves.length
           }
           const taken = new Map<string, Decimal>()

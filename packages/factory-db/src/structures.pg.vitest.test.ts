@@ -89,6 +89,7 @@ const OVERRIDE_KEPT = /an order's structure by hand is ended, never deleted/
 // OrderLineStructureKept
 const APPEND_ONLY = (op: string, table: string): RegExp => new RegExp(`append-only: ${op} on "${table}" is refused`)
 const KEPT_LINE = /a line keeps its structure on its own order/
+const KEPT_PRINT = /a line keeps its structure at the standing first print of its own order/
 const KEPT_FROM = /a structure kept from a RULE names the rule and its structure, one by hand on the ORDER names no rule, and the NORMAL way names neither/
 const KEPT_RULE = /a structure kept from a rule is the structure that rule gives/
 const KEPT_SNAPSHOT = /a kept structure keeps what it was as one object/
@@ -467,6 +468,27 @@ describe('OrderLineStructureKept: append-only, and what an insert says', () => {
     const other = await anotherOrderOfP1()
     expect(await refusalOf(insert(office(), 'OrderLineStructureKept', keptRow(os.orderId, other.lineId, { keptFrom: 'NORMAL' })))).toMatch(KEPT_LINE)
     expect(await insert(office(), 'OrderLineStructureKept', keptRow(other.orderId, other.lineId, { keptFrom: 'NORMAL' }))).toBe(1)
+  })
+
+  it('once for each first print that stands: a print can be taken back, and the order printed again', async () => {
+    const { orderId, lineId } = await anotherOrderOfP1()
+    const print = async (kind: string, takesBackId: string | null = null) => {
+      const id = randomUUID()
+      expect(await insert(office(), 'OrderPrint', { id, companyId: companyA, partyId: P1, salesOrderId: orderId, kind, takesBackId, pages: [], cards: [], createdById: a.actorId })).toBe(1)
+      return id
+    }
+    const keep = (printId: string, line = lineId) => insert(office(), 'OrderLineStructureKept', keptRow(orderId, line, { keptFrom: 'NORMAL', printId }))
+    const first = await print('FIRST')
+    expect(await keep(first)).toBe(1)
+    expect(await refusalOf(keep(first))).toMatch(UNIQUE)
+    await print('TAKEN_BACK', first)
+    const second = await print('FIRST')
+    expect(await keep(second)).toBe(1)
+    // Never at the print that was taken back: another line of the order.
+    const another = randomUUID()
+    await plant('SalesOrderLine', os.orderLineIds[0], { id: another, orderId, seq: 990 })
+    expect(await refusalOf(keep(first, another))).toMatch(KEPT_PRINT)
+    expect(await keep(second, another)).toBe(1)
   })
 
   it('RULE names the rule and the structure it gives; ORDER no rule; NORMAL neither; the snapshot one object', async () => {

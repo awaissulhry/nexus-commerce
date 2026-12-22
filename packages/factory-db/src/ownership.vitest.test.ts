@@ -78,6 +78,8 @@ describe('model ownership', () => {
       'BundleCoupon',
       'BundleReprint',
       'CalendarDay',
+      'CallAlarm',
+      'CallRing',
       'Capa',
       'CapaAction',
       'CapaSource',
@@ -97,6 +99,7 @@ describe('model ownership', () => {
       'ChatGroup', // owr-b-1 DB-A: a chat group of a customer (chat.json)
       'ChatGroupMember', // owr-b-1 DB-A (chat.json)
       'ChatMention', // owr-b-1 DB-A (chat.json)
+      'ChatWait', // chat-wait.json
       'Chemical',
       'ClaimUse',
       'ClickingDie',
@@ -316,6 +319,7 @@ describe('model ownership', () => {
       'MessageErasure', // owr-b-1 DB-A: a message deleted for everyone (chat.json)
       'MessageHide', // owr-b-1 DB-A: a message deleted for me (chat.json)
       'MessageMention',
+      'MessageOk', // chat-wait.json
       'MessageTemplate',
       'MoneyPress', // a press about money that waits some seconds (money-presses.json)
       'MoqRule',
@@ -417,6 +421,7 @@ describe('model ownership', () => {
       'PeopleLegalGate',
       'PeopleSettings',
       'PeriodLock',
+      'PhoneAlarm',
       'Phrase',
       'PhraseTranslation',
       'Picklist',

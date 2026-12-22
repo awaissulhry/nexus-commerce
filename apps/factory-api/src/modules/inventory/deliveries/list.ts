@@ -1,4 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
+import { DELIVERY_NOT_GOOD } from '../receipts/record'
 import { can, reachesEveryParty, scopeWhere, type Permission } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { OPEN_COUNT_STATUSES } from '@nexus/factory-domain/inventory/counts/rules'
@@ -180,11 +181,11 @@ async function cameLately(client: Reader, actor: Actor, query: { readonly compan
   const items = byId(await client.item.findMany({ where: { id: { in: ids(lines.map((line) => line.itemId)) } }, select: { id: true, name: true, kind: true } }))
   const colours = byId(await client.itemColour.findMany({ where: { id: { in: ids(lines.map((line) => line.itemColourId)) } }, select: { id: true, name: true } }))
   const lots = await client.lot.findMany({ where: { receiptLineId: { in: lines.map((line) => line.id) } }, select: { receiptLineId: true, qualityStatus: true, qualityNote: true } })
-  const moves = await client.stockMove.findMany({ where: { reason: 'RECEIPT', reversalOfId: null, receiptLineId: { in: lines.map((line) => line.id) } }, select: { receiptLineId: true, toLocationId: true }, distinct: ['receiptLineId', 'toLocationId'] })
+  const moves = await client.stockMove.findMany({ where: { reason: 'RECEIPT', reversalOfId: null, receiptLineId: { in: lines.map((line) => line.id) } }, select: { receiptLineId: true, toLocationId: true, reasonCode: true }, distinct: ['receiptLineId', 'toLocationId', 'reasonCode'] })
   const places = byId(await client.location.findMany({ where: { id: { in: ids(moves.map((move) => move.toLocationId)) } }, select: { id: true, code: true } }))
   const parties = byId(await client.party.findMany({ where: { id: { in: ids(receipts.map((row) => row.supplierId)) } }, select: { id: true, legalName: true, tradeName: true } }))
   const orders = byId(await client.purchaseOrder.findMany({ where: { id: { in: ids(receipts.map((row) => row.purchaseOrderId)) } }, select: { id: true, number: true } }))
-  const faults = await client.receiptDiscrepancy.findMany({ where: { receiptId: { in: receiptIds }, kind: { in: [...NOT_GOOD_KINDS] }, status: { not: 'CLOSED' } }, select: { receiptId: true, receiptLineId: true } })
+  const faults = await client.receiptDiscrepancy.findMany({ where: { receiptId: { in: receiptIds }, kind: { in: [...NOT_GOOD_KINDS] } }, select: { receiptId: true, receiptLineId: true, status: true } })
   const claims = await client.supplierClaim.findMany({ where: { goodsReceiptId: { in: receiptIds }, status: { not: 'CANCELLED' } }, orderBy: { createdAt: 'desc' }, select: { id: true, number: true, status: true, goodsReceiptId: true } })
   const authors = receipts.map((row) => row.postedById ?? row.createdById)
   const workers = await workersAmong(client, authors)
@@ -197,7 +198,10 @@ async function cameLately(client: Reader, actor: Actor, query: { readonly compan
     const own = lines.filter((line) => line.receiptId === row.id)
     const ownLots = lots.filter((lot) => own.some((line) => line.id === lot.receiptLineId))
     const held = new Set(ownLots.filter((lot) => ['QUARANTINE', 'BLOCKED'].includes(lot.qualityStatus) && lot.qualityNote !== null).map((lot) => lot.receiptLineId!))
-    for (const fault of faults) if (fault.receiptId === row.id) held.add(fault.receiptLineId ?? row.id)
+    for (const fault of faults) if (fault.receiptId === row.id && fault.status !== 'CLOSED') held.add(fault.receiptLineId ?? row.id)
+    // A thing without lots carries the app's own mark on its move to the hold place. It counts while nobody wrote the fault apart (the
+    // warehouse's phone writes it a moment after the receipt); once it is written, the fault says when it is settled.
+    for (const line of own) if (moves.some((move) => move.receiptLineId === line.id && move.reasonCode === DELIVERY_NOT_GOOD) && !faults.some((fault) => fault.receiptLineId === line.id)) held.add(line.id)
     const claim = claims.find((entry) => entry.goodsReceiptId === row.id) ?? null
     const state: CameState =
       row.status === 'OPEN' ? (row.kind === 'UNPLANNED' ? 'NO_ORDER' : 'WAITS_YES') : held.size > 0 ? 'NOT_GOOD' : ownLots.some((lot) => lot.qualityStatus === 'QUARANTINE') ? 'WAITS_CHECK' : 'IN_STOCK'

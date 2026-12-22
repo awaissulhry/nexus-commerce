@@ -60,14 +60,14 @@ const sentOf = (): DraftRecord => {
 const DRAFTS: DraftRow[] = []
 
 /** What the server asks of the order before the press: nothing here (made up). */
-const LOOK: ConfirmLook = { usualDay: { day: '2026-12-22', days: 28, orders: 5, of: 'FACTORY' }, sizes: [], questions: [], notes: [], held: null, ahead: [] }
+const LOOK: ConfirmLook = { usualDay: { day: '2026-12-22', days: 28, orders: 5, of: 'FACTORY' }, sizes: [], questions: [], notes: [], newAddresses: [], held: null, ahead: [] }
 
 /** Session 2 PR 4: the Confirm window as it opens on this order, with what the server says of the line that names no product. */
 function confirmOf(record: DraftRecord, locale: Locale, mayMake: boolean, over: Partial<ConfirmState> = {}): Pick<OfficeDraftModel, 'record' | 'confirm' | 'confirmLines'> {
   const others: OtherRows = { mayMake, rows: [{ lineId: gloves.id, words: gloves.description, kind: 'gloves', close: [{ styleId: '0194f0e2-1940-7000-8000-00000000c502', code: 'ALPHA-GLV-01', name: 'Alpha race gloves', same: false }] }] }
   const asks = linesAskedOf(productRowsOf(record.request, locale), others)
   const confirmLines: ConfirmOrderLines = { asks, entries: linesStartOf(asks, mayMake), facts: { mayMake, details: {}, kinds: kindOptionsOf([], (kind) => flowWordsFor(locale, 'office')(`cr.kinds.${kind}`), locale) }, unread: [], ready: true }
-  return { record, confirm: { promise: '2026-12-22', noDate: false, busy: false, failed: null, look: LOOK, reading: false, sizes: [], answers: NO_ANSWERS, ...over }, confirmLines }
+  return { record, confirm: { promise: '2026-12-22', noDate: false, busy: false, failed: null, look: LOOK, reading: false, sizes: [], answers: NO_ANSWERS, addresses: [], ...over }, confirmLines }
 }
 
 function model(over: Partial<OfficeDraftModel> = {}): OfficeDraftModel {
