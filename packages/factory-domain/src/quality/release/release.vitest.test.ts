@@ -93,6 +93,23 @@ describe('the release gate', () => {
     expect(releaseStops([check!], { papers: true, labelsOutside: true, unpassed: true, overCell: true }).stops).toHaveLength(1)
   })
 
+  it('a passed check whose signature the records no longer carry releases nothing: it says why, and to check the garments again', () => {
+    const signed = (unsound: 'MADE' | 'SENTENCE', status = 'PASSED') => facts({ inspection: { label: 'INS-8', status, lotSize: 6, releasedFrom: 0, unsound } })
+    const all = { papers: true, labelsOutside: true, unpassed: true, overCell: true }
+    for (const [why, words, fix] of [
+      ['SENTENCE', /do not name everybody who made the garments of work order WO-0007/, /new check of the work order\. Sign it with 'I did not make these garments'\./],
+      ['MADE', /now name its inspector among those who made garments of work order WO-0007/, /An inspector who made none of them signs it\./],
+    ] as const) {
+      const check = releaseChecks(signed(why)).find((entry) => entry.code === 'INSPECTION')!
+      expect(check).toMatchObject({ state: 'OPEN', message: expect.stringMatching(words), fix: expect.stringMatching(fix) })
+      expect(releaseStops([check], all).stops).toHaveLength(1)
+      expect(releasable(signed(why))).toBe(0)
+      // Not signed yet: "sign it first" is the way out, and no reason passes over it.
+      const open = releaseChecks(signed(why, 'OPEN')).find((entry) => entry.code === 'INSPECTION')!
+      expect([open.fix, open.override]).toEqual(['Sign the inspection first.', undefined])
+    }
+  })
+
   it('owr-ov-d (BLOCKS D9, D11): an OPEN or FAILED inspection and overs above the cell are warnings for who may pass them; the lot cap and a CANCELLED inspection stay stops', () => {
     const inspection = (status: string) => ({ label: 'WO-0007 · inspection 1', status, lotSize: 6, releasedFrom: 0 })
     const all = { papers: false, labelsOutside: false, unpassed: true, overCell: true }

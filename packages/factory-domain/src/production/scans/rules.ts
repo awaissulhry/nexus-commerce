@@ -152,6 +152,7 @@ export const SCAN_REFUSALS = [
   'CHECK_POINTS',
   'BASKET_RELEASED',
   'CHECK_SIGNED',
+  'NOTHING_TO_CHECK',
   'RELEASE_UNDO_LATE',
   // B-W2b-82 (MES-086): an unplanned operation counts good garments only.
   'UNPLANNED_GOOD_ONLY',

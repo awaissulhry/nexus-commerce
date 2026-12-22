@@ -8,7 +8,7 @@ import { readOperationsOf } from '../../production/scans/store'
 import type { LabelHeader } from '../../production/serials/store'
 import { checklistAnswers } from './inspections'
 import { finalPlans, workOrderFacts } from './plan'
-import type { Reader } from './store'
+import { makersOf, type Reader } from './store'
 
 /**
  * The final check of ONE basket, as the basket's page and the Quality check page read it (production/baskets/check-once.ts writes it).
@@ -33,14 +33,20 @@ export async function planApplies(db: Reader, header: Pick<LabelHeader, 'id' | '
   return plans.length > 0 && applicablePlans(plans, (await workOrderFacts(db, header)).facts).suggestedId !== null
 }
 
-/** The check of the whole lot that is under way: open, or passed with garments of it still to release. Null: none. */
+/**
+ * The check of the whole lot that is under way: open, or passed with garments of it still to release. Null: none — also where the passed one
+ * releases nothing any more (its sentence was not signed and the records no longer name every maker: ./facts.ts unsoundSignature): its
+ * garments are checked again, on the basket's page too.
+ */
 export async function lotCheckOf(db: Reader, workOrderId: string): Promise<{ readonly why: 'OPEN_CHECK' | 'PASSED_CHECK'; readonly inspectionId: string } | null> {
-  const lots = await db.inspection.findMany({ where: { workOrderId, bundleId: null, status: { in: ['OPEN', 'PASSED'] } }, select: { id: true, status: true, lotSize: true }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }] })
+  const lots = await db.inspection.findMany({ where: { workOrderId, bundleId: null, status: { in: ['OPEN', 'PASSED'] } }, select: { id: true, status: true, lotSize: true, notMakerStatement: true }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }] })
   const open = lots.find((row) => row.status === 'OPEN')
   if (open) return { why: 'OPEN_CHECK', inspectionId: open.id }
   if (lots.length === 0) return null
   const released = new Map((await db.qualityRelease.groupBy({ by: ['inspectionId'], where: { inspectionId: { in: lots.map((row) => row.id) } }, _sum: { quantity: true } })).map((row) => [row.inspectionId, row._sum.quantity ?? 0]))
-  const left = lots.find((row) => row.lotSize > (released.get(row.id) ?? 0))
+  const waiting = lots.filter((row) => row.lotSize > (released.get(row.id) ?? 0))
+  const unnamed = waiting.some((row) => !row.notMakerStatement) && (await makersOf(db, workOrderId)).unnamed
+  const left = waiting.find((row) => row.notMakerStatement || !unnamed)
   return left ? { why: 'PASSED_CHECK', inspectionId: left.id } : null
 }
 
@@ -48,10 +54,11 @@ export async function lotCheckOf(db: Reader, workOrderId: string): Promise<{ rea
  * The baskets that were released with a check of the whole order (it names no basket) and came back to be mended since, while that release
  * still counts their garments: each with the check it was released from. Released again, a garment would be released twice; so the office
  * takes the old release back first, then the basket is checked on its own page. A release that names no basket says only how many: what
- * was taken back of the cell is counted against every basket of it that came back.
+ * was taken back of the cell is counted against every basket of it that came back, each with the garments its quality step called good; when
+ * nothing of the cell stays released, none of them waits.
  */
 export async function oldReleasesOf(db: Reader, workOrderId: string): Promise<Map<string, string>> {
-  const releases = await db.qualityRelease.findMany({ where: { workOrderId, bundleId: null }, select: { id: true, workOrderSizeId: true, inspectionId: true, releasedAt: true, inspection: { select: { decidedAt: true } } }, orderBy: [{ releasedAt: 'desc' }, { id: 'desc' }] })
+  const releases = await db.qualityRelease.findMany({ where: { workOrderId, bundleId: null }, select: { id: true, workOrderSizeId: true, inspectionId: true, quantity: true, releasedAt: true, inspection: { select: { decidedAt: true } } }, orderBy: [{ releasedAt: 'desc' }, { id: 'desc' }] })
   if (releases.length === 0) return new Map()
   const reversed = await db.qualityReleaseReversal.groupBy({ by: ['workOrderSizeId'], where: { releaseId: { in: releases.map((release) => release.id) } }, _sum: { quantity: true } })
   const bundles = await db.bundle.findMany({ where: { workOrderId, status: 'ACTIVE', part: null, workOrderSizeId: { in: [...new Set(releases.map((release) => release.workOrderSizeId))] } }, select: { id: true, workOrderSizeId: true, quantity: true } })
@@ -59,19 +66,21 @@ export async function oldReleasesOf(db: Reader, workOrderId: string): Promise<Ma
   const moves = await readMoves(db, ids)
   const edits = await readEdits(db, ids)
   const operations = (await readOperationsOf(db, [workOrderId])).get(workOrderId) ?? []
-  const reports = ids.length === 0 ? [] : await db.operationScan.findMany({ where: { bundleId: { in: ids }, kind: 'REPORT' }, select: { bundleId: true, workOrderOperationId: true, serverTime: true } })
+  const reports = ids.length === 0 ? [] : await db.operationScan.findMany({ where: { bundleId: { in: ids }, kind: 'REPORT' }, select: { bundleId: true, workOrderOperationId: true, serverTime: true, goodQuantity: true } })
   const back = bundles.flatMap((bundle) => {
     const { passStepId, since } = checkedBasketOf(bundle.id, basketRoute(operations, edits.get(bundle.id) ?? []), moves.get(bundle.id) ?? [])
-    const first = reports.filter((report) => report.bundleId === bundle.id && report.workOrderOperationId === passStepId).map((report) => report.serverTime.getTime())
+    const own = reports.filter((report) => report.bundleId === bundle.id && report.workOrderOperationId === passStepId)
+    const first = own.map((report) => report.serverTime.getTime())
     // It had passed the quality step when that check was signed, and it went back after the release.
     const old = since === null || first.length === 0 ? undefined : releases.find((release) => release.workOrderSizeId === bundle.workOrderSizeId && release.releasedAt.getTime() < since.getTime() && Math.min(...first) <= (release.inspection.decidedAt ?? release.releasedAt).getTime())
-    return old ? [{ ...bundle, inspectionId: old.inspectionId }] : []
+    return old ? [{ ...bundle, quantity: Math.min(bundle.quantity, Math.max(...own.map((report) => report.goodQuantity))), inspectionId: old.inspectionId }] : []
   })
   return new Map(
     back.flatMap((bundle) => {
       const asked = back.filter((other) => other.workOrderSizeId === bundle.workOrderSizeId).reduce((sum, other) => sum + other.quantity, 0)
       const taken = reversed.find((row) => row.workOrderSizeId === bundle.workOrderSizeId)?._sum.quantity ?? 0
-      return taken < asked ? [[bundle.id, bundle.inspectionId] as const] : []
+      const released = releases.reduce((sum, release) => sum + (release.workOrderSizeId === bundle.workOrderSizeId ? release.quantity : 0), 0)
+      return taken < Math.min(asked, released) ? [[bundle.id, bundle.inspectionId] as const] : []
     }),
   )
 }
@@ -91,6 +100,8 @@ export interface StandingCheck {
   readonly decidedAt: Date
   readonly inspectorWorkerId: string | null
   readonly inspectorUserId: string | null
+  /** The garments it judged. */
+  readonly lotSize: number
   /** Passed over a point that was not quite good, in words. */
   readonly overrideReason: string | null
   readonly answersPackaging: boolean
@@ -102,7 +113,7 @@ export async function standingChecksOf(db: Reader, baskets: readonly CheckedBask
   if (ids.length === 0) return new Map()
   const checks = await db.inspection.findMany({
     where: { bundleId: { in: ids }, status: 'PASSED' },
-    select: { id: true, number: true, bundleId: true, decidedAt: true, inspectorWorkerId: true, inspectorUserId: true, overrideReason: true, checklist: true },
+    select: { id: true, number: true, bundleId: true, decidedAt: true, inspectorWorkerId: true, inspectorUserId: true, lotSize: true, overrideReason: true, checklist: true },
     orderBy: [{ decidedAt: 'desc' }, { id: 'desc' }],
   })
   if (checks.length === 0) return new Map()

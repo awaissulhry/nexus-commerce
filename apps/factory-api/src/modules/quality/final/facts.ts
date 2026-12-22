@@ -204,7 +204,7 @@ export async function cellGate(db: Reader, input: GateInput): Promise<CellGate> 
   const reasons = secondPersonReasons({ overridden: Boolean(inspection?.overrideReason), rule: rule.rule, customerListed: cell.partyId !== null && rule.partyIds.includes(cell.partyId), conditions: rule.conditions, unpassed: inspection !== null && inspection.status !== 'PASSED' })
   const facts: ReleaseFacts = {
     workOrder: { number: header.number, status: header.status },
-    inspection: inspection ? { label: inspectionLabel(header.number, seq, inspection.number), status: inspection.status, lotSize: inspection.lotSize, releasedFrom: fromIt, outdated: await outdatedCheckOf(db, inspection) } : null,
+    inspection: inspection ? { label: inspectionLabel(header.number, seq, inspection.number), status: inspection.status, lotSize: inspection.lotSize, releasedFrom: fromIt, outdated: await outdatedCheckOf(db, inspection), unsound: unsoundSignature(inspection, input.inspector, makers) } : null,
     cell: { label: cellText(cell), pieces: cell.quantity, netReleased },
     quantity: input.quantity,
     tracking,
@@ -217,6 +217,15 @@ export async function cellGate(db: Reader, input: GateInput): Promise<CellGate> 
     secondPerson: { reasons, releaserIsInspector: input.releaser && input.inspector ? samePerson(input.releaser, input.inspector) : null },
   }
   return { cell, facts, checks: releaseChecks(facts), certificate, reasons, rule, makers, readySerials: ready.map((serial) => ({ id: serial.id, serial: serial.serial })) }
+}
+
+/**
+ * What the records say of the check's own signature now, as the database asks it at the release (factory_quality_release_check): said in
+ * words here first. The passed check of ONE basket is not asked the sentence again: a hand that moves another basket says nothing of it.
+ */
+export function unsoundSignature(inspection: Pick<InspectionRow, 'bundleId' | 'status' | 'notMakerStatement'>, inspector: Identity | null, makers: Makers): 'MADE' | 'SENTENCE' | null {
+  if (inspector && madeAny(inspector, makers)) return 'MADE'
+  return makers.unnamed && !inspection.notMakerStatement && !(inspection.bundleId !== null && inspection.status === 'PASSED') ? 'SENTENCE' : null
 }
 
 /** A refused release: 409 with `checks/<CODE>` and its fix, every open check at once. */

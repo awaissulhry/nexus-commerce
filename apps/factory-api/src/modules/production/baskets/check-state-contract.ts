@@ -14,6 +14,8 @@ export const checkRights = output({
   statementNeeded: z.boolean(),
   /** The rule of the company or of this customer asks a second person for every release: a check passed here is released by another. */
   secondName: z.boolean(),
+  /** The garments a press here signs: fewer than the basket's when some were found bad after the check, or left the house already. */
+  garments: z.number().int(),
 })
 export type CheckRights = z.infer<typeof checkRights>
 
@@ -21,6 +23,8 @@ export const checkStanding = output({
   inspectionId: id(),
   passedAt: instant(),
   mine: z.boolean(),
+  /** The garments it judged, all of them released together. */
+  garments: z.number().int(),
   /** What it was passed over, in the inspector's words. */
   faults: z.string().nullable(),
   release: output({ id: id() }).nullable(),

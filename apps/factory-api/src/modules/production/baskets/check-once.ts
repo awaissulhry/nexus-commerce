@@ -4,15 +4,17 @@ import { newId } from '@nexus/factory-domain/core/ids'
 import { basketPlace, lastMove } from '@nexus/factory-domain/production/baskets/place'
 import { basketRoute } from '@nexus/factory-domain/production/baskets/route'
 import { checklistHold, openSteps } from '@nexus/factory-domain/production/checklists/rules'
-import { capAt, standingScans } from '@nexus/factory-domain/production/scans/rules'
+import { standingScans } from '@nexus/factory-domain/production/scans/rules'
 import { PRODUCTION_SCAN } from '@nexus/factory-domain/production/scans/permissions'
 import { QUALITY_GARMENTS_RELEASE, QUALITY_INSPECTIONS_RECORD } from '@nexus/factory-domain/quality/final/permissions'
 import { CHECKLIST_ITEMS } from '@nexus/factory-domain/quality/final/rules'
 import { checkAnswers, checkedBasketOf, NOT_ON_IT, pointsTicked, type CheckAnswers, type PointAnswers } from '@nexus/factory-domain/quality/final/tiles'
 import {
   changedMeanwhileRefusal,
+  garmentsAtCheck,
   isPaperWait,
   notAtTheCheckRefusal,
+  nothingToCheckRefusal,
   onItsPageRefusal,
   pointsOpenRefusal,
   releasedAlreadyRefusal,
@@ -58,6 +60,8 @@ import { NOT_A_BASKET_WORDS, readEdits, readMoves } from './store'
  *                   the garments. Goods on a sampling plan, or with a check of the whole order under way, are finished on its page.
  *   behind the lock the basket is read again (one scan, move or route edit of a basket at a time): where it stands, its newest move, its
  *                   garments and the check that stands must be what was looked at, else nothing is written and the words say so.
+ *   how many        the garments that reached the step and that its own later reports still call good (quality/release garmentsAtCheck): what
+ *                   Packing found bad before the basket came back is neither signed nor released.
  *   all fine        released. A paper, a label or the second person a rule asks for is missing: the step's report and the signed check
  *                   stand, nothing is released, and the answer says what is missing and who can clear it. Nothing half-done: the next
  *                   press on the basket (theirs or another's) does the labels and the release from the signed check.
@@ -86,12 +90,13 @@ async function basketNow(db: Reader, header: Pick<FinalHeader, 'id'>, bundle: Bu
   const route = basketRoute(operations, (await readEdits(db, [bundle.id])).get(bundle.id) ?? [])
   const place = basketPlace(route, flow.standing, bundle.id, moves)
   const checked = checkedBasketOf(bundle.id, route, moves)
-  return { flow, moves, route, place, passStepId: checked.passStepId, check: (await standingChecksOf(db, [checked])).get(bundle.id) ?? null, released: (await releasedBaskets(db, [bundle.id])).has(bundle.id), out: await netReleasedOf(db, bundle.id) }
+  const good = checked.passStepId === null ? flow.quantity : garmentsAtCheck(bundle, route, checked.passStepId, flow)
+  return { flow, moves, route, place, good, passStepId: checked.passStepId, check: (await standingChecksOf(db, [checked])).get(bundle.id) ?? null, released: (await releasedBaskets(db, [bundle.id])).has(bundle.id), out: await netReleasedOf(db, bundle.id) }
 }
 type BasketNow = Awaited<ReturnType<typeof basketNow>>
 
 /** What must be the same behind the lock as it was in the look. */
-const markOf = (now: BasketNow): string => JSON.stringify([now.place.operationId, now.passStepId, lastMove(now.moves)?.id ?? null, now.flow.quantity, now.check?.inspectionId ?? null, now.check?.release?.id ?? null, now.released, now.out])
+const markOf = (now: BasketNow): string => JSON.stringify([now.place.operationId, now.passStepId, lastMove(now.moves)?.id ?? null, now.flow.quantity, now.good, now.check?.inspectionId ?? null, now.check?.release?.id ?? null, now.released, now.out])
 
 interface Looked {
   readonly mark: string
@@ -175,11 +180,9 @@ async function look(caller: CommandCaller, context: Inspector, bundleId: string,
     // The step's own list holds its Done (the report's rule): said before the signature.
     const held = checklistHold(openSteps(at.steps.filter((step) => !step.tile && !ownSteps.some((own) => own.code === step.code)), ticks), { bundleCode: bundle.code })
     if (held) return refuse(held)
-    const operation = facts.route.find((step) => step.id === operationId)!
-    const cap = capAt(facts.route, operation, { code: bundle.code, quantity: facts.flow.quantity }, facts.flow.standing, bundle.id)
-    garments = cap.ok ? Math.min(cap.cap, facts.flow.quantity) : facts.flow.quantity
+    if (facts.good < 1) return refuse(nothingToCheckRefusal(bundle.code))
     // Its release was taken back while a part of it is on a shipment: what is still in the house is looked at, and released again.
-    if (facts.out > 0) garments = Math.min(garments, facts.flow.quantity - facts.out)
+    garments = facts.good - facts.out
     if (garments < 1) return refuse(releasedBasketRefusal(bundle.code))
     stage = { kind: 'PASS', operationId, answers, ownSteps }
   }

@@ -171,6 +171,12 @@ export interface ReleaseFacts {
     readonly releasedFrom: number
     /** A check of ONE basket that no longer speaks of its garments (they went back to be worked on, were checked again, or its release was taken back): the basket. */
     readonly outdated?: string | null | undefined
+    /**
+     * Why its signature carries no release now, for what the records say since: they name its inspector among the makers (MADE), or they
+     * no longer name every maker and the inspector did not sign that they made none (SENTENCE: asked of a check of a lot only; the passed
+     * check of ONE basket was asked it when it was signed).
+     */
+    readonly unsound?: 'MADE' | 'SENTENCE' | null | undefined
   } | null
   readonly cell: { readonly label: string; readonly pieces: number; readonly netReleased: number }
   /** Garments asked; null: the gate as it stands (a read: how many could be released now). */
@@ -201,9 +207,19 @@ const notNeeded = (code: ReleaseCheckCode, message: string): ReleaseCheck => ({ 
 /** How many garments of the cell the inspection may still release: the cell's room and the lot's. */
 export function releasable(facts: Pick<ReleaseFacts, 'inspection' | 'cell'>): number {
   const cellRoom = Math.max(0, facts.cell.pieces - facts.cell.netReleased)
-  if (!facts.inspection || facts.inspection.status !== 'PASSED' || facts.inspection.outdated) return 0
+  if (!facts.inspection || facts.inspection.status !== 'PASSED' || facts.inspection.outdated || facts.inspection.unsound) return 0
   return Math.min(cellRoom, Math.max(0, facts.inspection.lotSize - facts.inspection.releasedFrom))
 }
+
+const UNSOUND_WORDS: Readonly<Record<'MADE' | 'SENTENCE', (label: string, workOrder: string) => string>> = Object.freeze({
+  MADE: (label: string, workOrder: string) => `${label}: the records now name its inspector among those who made garments of work order ${workOrder}.`,
+  SENTENCE: (label: string, workOrder: string) => `${label}: the records do not name everybody who made the garments of work order ${workOrder} (a basket was moved on by hand, or the site records the station), and its inspector did not sign 'I did not make these garments'.`,
+})
+const CHECK_AGAIN = 'Check the garments again: each basket at its quality step (the team leader sends one that went on back to it), or with a new check of the work order.'
+const UNSOUND_FIX: Readonly<Record<'MADE' | 'SENTENCE', string>> = Object.freeze({
+  MADE: `${CHECK_AGAIN} An inspector who made none of them signs it.`,
+  SENTENCE: `${CHECK_AGAIN} Sign it with 'I did not make these garments'.`,
+})
 
 /** Every check of the release, in a fixed order (OPEN ones refuse it; the record shows them all). */
 export function releaseChecks(facts: ReleaseFacts): ReleaseCheck[] {
@@ -221,13 +237,16 @@ export function releaseChecks(facts: ReleaseFacts): ReleaseCheck[] {
       : inspection.outdated
         ? open('INSPECTION', `${inspection.label} no longer counts for basket ${inspection.outdated}: since it was signed the basket went back, was checked again, or its release was taken back.`, 'Check the basket again at its quality step: it is released from that new check.')
         : inspection.status === 'PASSED'
-          ? ok('INSPECTION', `${inspection.label} PASSED.`)
+          ? inspection.unsound
+            ? open('INSPECTION', UNSOUND_WORDS[inspection.unsound](inspection.label, wo.number), UNSOUND_FIX[inspection.unsound])
+            : ok('INSPECTION', `${inspection.label} PASSED.`)
           : open(
               'INSPECTION',
               `${inspection.label} is ${inspection.status}: only a PASSED inspection releases garments (QHS-058).`,
               inspection.status === 'OPEN' ? 'Sign the inspection first.' : 'Rework the garments, then inspect them again.',
-              // owr-ov-d (BLOCKS D9): an OPEN or FAILED inspection may be released over with a reason; a CANCELLED one never.
-              inspection.status === 'OPEN' || inspection.status === 'FAILED' ? RELEASE_WITHOUT_PASSED : undefined,
+              // owr-ov-d (BLOCKS D9): an OPEN or FAILED inspection may be released over with a reason; a CANCELLED one never, nor one whose
+              // inspector is a maker or did not sign the sentence (the database refuses it, whatever the reason).
+              (inspection.status === 'OPEN' || inspection.status === 'FAILED') && !inspection.unsound ? RELEASE_WITHOUT_PASSED : undefined,
             ),
   )
 

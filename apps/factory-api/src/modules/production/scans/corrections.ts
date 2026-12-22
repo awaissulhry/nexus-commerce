@@ -143,18 +143,19 @@ const decidesOwn = (request: CorrectionRequest, decider: Decider): Promise<boole
 
 /**
  * A count corrected while the basket's final check stands: the check, and its release, speaks of the garments as they were counted. A new
- * count up to the quality step, or more scrap or rework after it, waits until the release is taken back (or the basket sent back).
+ * count up to the quality step, or after it more scrap or rework or fewer good garments, waits until the release is taken back (or the
+ * basket sent back).
  */
 async function checkedCount(db: Reader, work: { readonly workOrderId: string; readonly bundle: { readonly id: string; readonly code: string }; readonly operations: readonly OperationRow[]; readonly target: ScanRow; readonly counts: { readonly good: number; readonly scrap: number; readonly rework: number } }): Promise<ScanRefusal | null> {
   const { bundle, operations, target, counts } = work
-  const bad = counts.scrap + counts.rework
-  if (counts.good === target.goodQuantity && bad <= target.scrapQuantity + target.reworkQuantity) return null
+  const worse = counts.scrap + counts.rework > target.scrapQuantity + target.reworkQuantity
+  if (counts.good === target.goodQuantity && !worse) return null
   const stops = await checkStopsParting(db, { ...bundle, workOrderId: work.workOrderId })
   if (!stops) return null
   const checkedAt = passStepOf(basketRoute(operations, (await readEdits(db, [bundle.id])).get(bundle.id) ?? []))
   const step = operations.find((operation) => operation.id === target.workOrderOperationId)
   const upToCheck = checkedAt !== null && step !== undefined && step.seq <= checkedAt.seq
-  return upToCheck || bad > target.scrapQuantity + target.reworkQuantity ? stops : null
+  return upToCheck || worse || counts.good < target.goodQuantity ? stops : null
 }
 
 /** The approval's facts and rule on the reader given: under the command's locks, and once on the floor before a PIN is asked. */

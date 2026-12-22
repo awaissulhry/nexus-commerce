@@ -1,6 +1,6 @@
 import type { Permission } from '../../core/permissions'
 import type { BothWords, StandsOn } from '../../core/take-back'
-import type { ScanRefusal } from '../../production/scans/rules'
+import { capAt, scannedOperations, standingKey, type ScanFact, type ScanOperation, type ScanRefusal } from '../../production/scans/rules'
 import { openChecks, type ReleaseCheck, type ReleaseCheckCode } from './rules'
 
 /**
@@ -62,6 +62,27 @@ const PAGE_WORDS: Readonly<Record<PageWhy, string>> = {
 export const onItsPageRefusal = (basket: string, why: PageWhy): ScanRefusal => refused('CHECK_ON_ITS_PAGE', `Basket ${basket}: ${PAGE_WORDS[why]}.`, why === 'PART' ? 'Press Done: the garment is checked when it is whole.' : why === 'OLD_RELEASE' ? 'Take the old release back first (Quality check › Released in the office), then check it here.' : 'Finish it on the page of the check.')
 
 export const pointsOpenRefusal = (basket: string, message: string, fix: string): ScanRefusal => refused('CHECK_POINTS', `Basket ${basket}: ${message}`, fix)
+
+/**
+ * The garments of ONE basket that its check signs: what the step before passed on to the quality step, and never more than its own standing
+ * reports from the quality step on call good. A garment that was found bad there (scrap, or rework that is not finished) is no good garment
+ * because the rest of the basket came back; back from a finished rework it is one again, and a corrected count counts as corrected.
+ * `flow` is the basket's flow (production/bundles/split bundleFlow), `route` its own route.
+ */
+export function garmentsAtCheck(basket: { readonly id: string; readonly code: string }, route: readonly ScanOperation[], passStepId: string, flow: { readonly quantity: number; readonly standing: ReadonlyMap<string, ScanFact> }): number {
+  const step = route.find((operation) => operation.id === passStepId)
+  if (!step) return flow.quantity
+  const cap = capAt(route, step, { code: basket.code, quantity: flow.quantity }, flow.standing, basket.id)
+  const good = scannedOperations(route).flatMap((operation) => {
+    const report = operation.seq >= step.seq ? flow.standing.get(standingKey(basket.id, operation.id)) : undefined
+    return report ? [report.goodQuantity] : []
+  })
+  return Math.max(0, Math.min(flow.quantity, ...(cap.ok ? [cap.cap] : []), ...good))
+}
+
+/** Every garment of the basket is counted as scrap or waits in a rework: there is none to sign for. */
+export const nothingToCheckRefusal = (basket: string): ScanRefusal =>
+  refused('NOTHING_TO_CHECK', `Basket ${basket}: no garment is left to pass. Its counts say scrap, or rework that is not finished.`, 'Finish the rework, or have the count corrected if it is wrong; then check the basket.')
 
 export const statementRefusal = (basket: string): ScanRefusal =>
   refused('CHECK_POINTS', `Basket ${basket}: this site records the station, not the worker, so nobody can tell from the records who made it.`, "Say 'I did not make these garments', then pass it.")

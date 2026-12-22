@@ -8,12 +8,12 @@ import { FLOOR_REFUSALS, problemWordsOf, refusalWordsOf } from './refusal'
  * left to tick. The quality check's three refusals (CHECKLIST_OPEN, CHECKLIST_REPORTED, CHECKLIST_STEP_UNKNOWN) now say what happened
  * and what to do, in en, it and ur — never the office's English, a bundle code or the code.
  */
-const CODES = ['CHECKLIST_OPEN', 'CHECKLIST_REPORTED', 'CHECKLIST_STEP_UNKNOWN'] as const
+const CODES = ['CHECKLIST_OPEN', 'CHECKLIST_REPORTED', 'CHECKLIST_STEP_UNKNOWN', 'NOTHING_TO_CHECK'] as const
 const RAW = 'Bundle BN-EX-0001J2-2: 2 steps are not ticked yet (Seams, Zip).'
 const translators = (['en', 'it', 'ur'] as const).map((locale) => [locale, createTranslator(locale === 'ur' ? 'en' : locale, messagesFor(locale, ['floor-basket'])['floor-basket']!)] as const)
 
 describe('FR-4 R3 #2 — the quality check\'s refusals in the floor\'s own words', () => {
-  it('the three codes are floor refusals', () => {
+  it('the codes are floor refusals', () => {
     for (const code of CODES) expect(FLOOR_REFUSALS, code).toContain(code)
   })
 

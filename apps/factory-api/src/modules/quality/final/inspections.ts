@@ -31,7 +31,8 @@ import {
   type InspectionResult,
   type SamplingPlan,
 } from '@nexus/factory-domain/quality/final/rules'
-import { finalOperationOf, standingScans, type ScanFact } from '@nexus/factory-domain/production/scans/rules'
+import { basketRoute } from '@nexus/factory-domain/production/baskets/route'
+import { finalOperationOf, NOT_MAKING_KINDS, scannedOperations, standingKey, standingScans, stepsFromChecked, type ScanFact } from '@nexus/factory-domain/production/scans/rules'
 import { answersPackaging, lotAsksPackaging, passStepOf } from '@nexus/factory-domain/quality/final/tiles'
 import { RELEASE_STATUSES } from '@nexus/factory-domain/quality/release/rules'
 // B-W2b-97: the final inspection by plan (QHS-014, QHS-023, QHS-049, QHS-052, QHS-053, QHS-054).
@@ -58,6 +59,7 @@ import { allocateNumber, assertNumberUniqueInTenant } from '../../../platform/nu
 // owr-ov-d1 (BLOCKS D2): the override kit — a lot above the garments scanned as finished is a warning passed with a reason.
 import { passChecks } from '../../../platform/overrides/overrides'
 import { asTenantSystem, assertFloorReady } from '../../production/serials/facts'
+import { readEdits } from '../../production/baskets/store'
 import { readCells, type LabelHeader } from '../../production/serials/store'
 import { scanProgressOf } from '../../production/scans/progress'
 import { readOperations, SCAN_COLUMNS } from '../../production/scans/store'
@@ -183,8 +185,26 @@ async function finishedOf(db: Reader, header: LabelHeader): Promise<number | nul
   const progress = await scanProgressOf(db, header)
   const values = [...progress.values()].map((cell) => cell.checked)
   if (values.length === 0 || values.some((value) => value === null)) return values.length === 0 ? 0 : null
-  return values.reduce<number>((sum, value) => sum + (value ?? 0), 0)
+  const good = values.reduce<number>((sum, value) => sum + (value ?? 0), 0)
+  return Math.max(0, good - (await stillMade(db, header.id)))
 }
+
+/** Garments the quality step calls good whose basket has a step of making added after it that nobody did yet: they are not finished. */
+async function stillMade(db: Reader, workOrderId: string): Promise<number> {
+  const added = await db.basketRouteEdit.findMany({ where: { workOrderId, kind: 'ADD', bundle: { is: { status: 'ACTIVE', part: null } } }, select: { bundleId: true }, distinct: ['bundleId'] })
+  if (added.length === 0) return 0
+  const ids = added.map((row) => row.bundleId)
+  const operations = await readOperations(db, workOrderId)
+  const edits = await readEdits(db, ids)
+  const standing = standingScans((await db.operationScan.findMany({ where: { bundleId: { in: ids }, kind: { in: ['REPORT', 'CORRECTION', 'UNDO'] } }, select: SCAN_COLUMNS, orderBy: [{ serverTime: 'asc' }, { id: 'asc' }] })) as unknown as ScanFact[])
+  return ids.reduce((sum, id) => {
+    const waits = scannedOperations(basketRoute(operations, edits.get(id) ?? [])).some((step) => step.added && !NOT_MAKING.has(step.workCentreKind) && !standing.has(standingKey(id, step.id)))
+    // As the finished garments are counted: the good of the latest step the basket was reported at, from the quality step on.
+    const last = waits ? stepsFromChecked(operations).flatMap((step) => standing.get(standingKey(id, step.id)) ?? []).at(-1) : undefined
+    return sum + (last?.goodQuantity ?? 0)
+  }, 0)
+}
+const NOT_MAKING: ReadonlySet<string> = new Set(NOT_MAKING_KINDS)
 
 /**
  * Whether this decision must answer the packaging's three points too (quality/final/tiles lotAsksPackaging): never for a basket's own

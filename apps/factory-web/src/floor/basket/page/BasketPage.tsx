@@ -858,7 +858,7 @@ export function BasketPage({ code }: { readonly code: string }) {
         points: steps.find((step) => step.code === pointsCode) ?? null,
         notGood: notGood === 'words' && back && view ? { code: basketNameOf(view.basket.code), to: deptOf(back.department, locale)?.shortName ?? back.name, busy, language: locale } : null,
         notGoodPhoto: notGood === 'photo',
-        sign: sign && view ? { act: sign.act, stage: sign.stage, busy: sign.busy, pinProblem: sign.pinProblem, code: basketNameOf(view.basket.code), size: view.basket.words.size, pieces: tb('facts.pieces', { count: view.basket.quantity }), name: me.worker.displayName, secondName: view.check?.rights?.secondName ?? false } : null,
+        sign: sign && view ? { act: sign.act, stage: sign.stage, busy: sign.busy, pinProblem: sign.pinProblem, code: basketNameOf(view.basket.code), size: view.basket.words.size, pieces: tb('facts.pieces', { count: view.check?.standing?.garments ?? view.check?.rights?.garments ?? view.basket.quantity }), name: me.worker.displayName, secondName: view.check?.rights?.secondName ?? false } : null,
         sentBack: view?.sentBack ? faultOfNote(view.sentBack.note, locale) : null,
       }}
       onFrame={onFrame}

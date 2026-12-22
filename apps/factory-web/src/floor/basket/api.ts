@@ -155,11 +155,12 @@ export type ReleaseWaitRead = z.infer<typeof releaseWaitSchema>
 /** The final check of the basket, for who may read inspections: how it is done here, what this reader may do, the check that stands. */
 const checkSchema = z.object({
   way: z.object({ way: z.enum(['TILES', 'PAGE']), why: z.string().nullable() }).nullable(),
-  rights: z.object({ mayPass: z.boolean(), statementNeeded: z.boolean(), /** The rule asks another person for the release. */ secondName: z.boolean().optional() }).nullable(),
+  rights: z.object({ mayPass: z.boolean(), statementNeeded: z.boolean(), /** The rule asks another person for the release. */ secondName: z.boolean().optional(), /** How many garments a press here signs. */ garments: z.number().int().optional() }).nullable(),
   standing: z
     .object({
       passedAt: z.string(),
       mine: z.boolean(),
+      garments: z.number().int().optional(),
       faults: z.string().nullable(),
       release: z.object({ id: z.string() }).nullable(),
       waits: z.array(releaseWaitSchema),

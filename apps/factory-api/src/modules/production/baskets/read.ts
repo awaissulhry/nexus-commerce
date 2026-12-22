@@ -13,6 +13,7 @@ import { PRODUCTION_BUNDLES_VIEW } from '@nexus/factory-domain/production/bundle
 import { PRODUCTION_SCAN_OVERRIDE } from '@nexus/factory-domain/production/guards/permissions'
 import { standingTicks } from '@nexus/factory-domain/production/checklists/rules'
 import { checkedBasketOf, pointsTicked, stepDone } from '@nexus/factory-domain/quality/final/tiles'
+import { garmentsAtCheck } from '@nexus/factory-domain/quality/release/basket'
 import { PRODUCTION_SCAN } from '@nexus/factory-domain/production/scans/permissions'
 import { QUALITY_INSPECTIONS_RECORD, QUALITY_INSPECTIONS_VIEW } from '@nexus/factory-domain/quality/final/permissions'
 import { standingKey, standingScans, voidedIds, type ScanOperation } from '@nexus/factory-domain/production/scans/rules'
@@ -32,7 +33,7 @@ import { readBundle } from '../bundles/store'
 import { bundleFlowOf } from '../bundles/flow'
 import { readTicks } from '../checklists/store'
 import { basketStepsAt, ticksThatCount } from '../checklists/tiles'
-import { standingChecksOf } from '../../quality/final/basket-check'
+import { netReleasedOf, standingChecksOf } from '../../quality/final/basket-check'
 import { checkRightsOf, checkStandingOf, readFinalHeader } from './check-state'
 import { myWorkMessages } from '../dispatch/mywork-messages'
 import { floorOrOffice, systemView } from '../scans/access'
@@ -241,7 +242,10 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
     const at = place.operationId && header ? await basketStepsAt(db, { workOrder: { id: workOrderId, styleId: header.styleId, companyId: header.companyId }, route, operationId: place.operationId, bundleId, moves }) : null
     const steps = at?.steps ?? []
     const ticks = at && place.operationId && steps.length > 0 ? ticksThatCount(at, await readTicks(db, bundleId, place.operationId)) : []
-    const standingCheck = own.part === null ? ((await standingChecksOf(db, [checkedBasketOf(bundleId, route, moves)])).get(bundleId) ?? null) : null
+    const checked = checkedBasketOf(bundleId, route, moves)
+    const standingCheck = own.part === null ? ((await standingChecksOf(db, [checked])).get(bundleId) ?? null) : null
+    // What a press here would sign (./check-once.ts).
+    const garments = checked.passStepId === null ? flow.quantity : Math.max(0, garmentsAtCheck(bundle, route, checked.passStepId, flow) - (await netReleasedOf(db, bundleId)))
     const finalHeader = await readFinalHeader(db, workOrderId)
     const workerTeam = floor && scanSubject === 'WORKER' ? await teamOfWorker(db, floor.actorId, new Date(`${businessDate(now, await siteTimeZone(db, card.workOrder.siteId))}T00:00:00.000Z`)) : null
     // S5 N25 (G1): given to this worker TODAY (dispatch/gives.ts): a give of another day opens nothing (need to know, another team's basket).
@@ -251,7 +255,7 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
     // owb-fl-lm8: what the basket is (the product's name, the part it carries) and who holds it now (the open stretch at its step).
     const label = (await basketWordsFor(db, [{ id: bundleId, workOrderId, quantity: card.bundle.quantity, part: own.part }])).get(bundleId)?.label ?? null
     const holderId = timing && timing.state !== 'NOT_STARTED' && timing.state !== 'REPORTED' ? (openStretchOf(stretchesOf(timingRows))?.workerId ?? null) : null
-    return { bundle, own, operations, scans, flow, moves, edits, route, place, departments, stepDepartment, header, here, calls, late, first, timing, timingRows, subject, steps, ticks, way: at?.way ?? null, standingCheck, finalHeader, workerTeam, given, helps, scanSubject, label, holderId }
+    return { bundle, own, operations, scans, flow, moves, edits, route, place, departments, stepDepartment, header, here, calls, late, first, timing, timingRows, subject, steps, ticks, way: at?.way ?? null, standingCheck, garments, finalHeader, workerTeam, given, helps, scanSubject, label, holderId }
   })
   // owr-s5-2 step 5b: small parts by its product type or its profile's mark (a molded part) — the profile through the system view
   // (the floor role reads none); a yes or no of the basket the card already reached.
@@ -372,7 +376,7 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
       ? null
       : {
           way: facts.way ? { way: facts.way.way, why: facts.way.way === 'PAGE' ? facts.way.why : null } : null,
-          rights: facts.way && !facts.standingCheck ? await checkRightsOf(caller, facts.finalHeader, facts.own) : null,
+          rights: facts.way && !facts.standingCheck ? await checkRightsOf(caller, facts.finalHeader, { workOrderSizeId: facts.own.workOrderSizeId, garments: facts.garments }) : null,
           standing: facts.standingCheck ? await checkStandingOf(caller, facts.finalHeader, facts.own, facts.standingCheck) : null,
         }
 
