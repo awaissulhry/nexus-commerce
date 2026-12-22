@@ -97,7 +97,7 @@ describe('the card draws the prototype\'s table', () => {
   // owr-s4-6 (C11): moved — none kept and no rough standard says so honestly (no table); with a rough standard its row is "in use".
   it('none kept and no rough standard: the answer says so, no table', () => {
     const html = render(createElement(KeptCard, { model: { ...model, rows: [], waiting: [], answer: { key: 'kept.none' } } }))
-    expect(textOf(html)).toContain('No version is kept yet, and its kind has no rough standard (Products › Settings › Types).')
+    expect(textOf(html)).toContain('No version is kept yet, and its kind has no rough standard (Products › Product set-up › Kinds of product).')
     expect(html).not.toContain('<table')
   })
   it('none kept with a rough standard: "…the rough standard of a race suit: €160.00." and the row "Rough standard · in use"', () => {

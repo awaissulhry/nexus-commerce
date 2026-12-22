@@ -12,14 +12,13 @@ import { overrideWarningsOf, type OverrideWarning } from '../../../../lib/window
 import { DoItAnywayWindow } from '../../../../lib/window-shell/view/DoItAnywayWindow'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { useToast } from '@nexus/ui/components'
-import { stopsSaid } from '../../../production/one-first/model'
 import { findMaterials, type BomView, type MaterialRow, type RoutingView, type StyleView } from '../api'
 import { decimalText, revisionInView } from '../model'
 import type { PatternFileView } from '../record/files-w2b/api'
 import type { Part } from '../record/record-model'
 import { readTemplates, type RouteTemplate } from '../routing/builder/api'
 import { readWhoGetsIt, saveAndUse, versionAgain, type Saved, type WhoGetsIt } from './api'
-import { added, changesOf, MADE_NS, moved, NO_CHANGE, placed, saveOut, taken, tilesOf, without, wrongRows, type Draft } from './model'
+import { added, changesOf, MADE_NS, moved, NO_CHANGE, placed, refusedBecause, saveOut, taken, tilesOf, without, wrongRows, type Draft } from './model'
 import { MadeView, type MadeActions } from './view/MadeView'
 
 export interface MadeTabProps {
@@ -50,15 +49,17 @@ export function MadeTab(props: MadeTabProps) {
 }
 
 /** One press for a version: its key stays after a lost answer, what may be passed asks in the one window, what stops it is said in words. */
-export function useVersionPress() {
+export function useVersionPress(onNewer?: () => void) {
   const t = useT(MADE_NS)
   const locale = useLocale()
   const [busy, setBusy] = useState(false)
   const [stops, setStops] = useState<readonly string[]>([])
   const [held, setHeld] = useState<{ readonly words: string; readonly warnings: readonly OverrideWarning[]; readonly go: (override: OverrideInput) => void } | null>(null)
   const keys = useRef(new ActKeys())
+  const newer = useRef(onNewer)
+  newer.current = onNewer
   const press = useCallback(
-    async (name: string, body: Readonly<Record<string, unknown>>, words: string, send: (key: string, override: OverrideInput | null) => Promise<Saved>, done: (answer: Saved) => void, override: OverrideInput | null = null): Promise<void> => {
+    async (name: string, body: Readonly<Record<string, unknown>>, words: string, send: (key: string, override: OverrideInput | null) => Promise<Saved>, done: (answer: Saved) => void, sent: Parameters<typeof refusedBecause>[2] = null, override: OverrideInput | null = null): Promise<void> => {
       const request = keys.current.keyed({ method: 'POST' as const, path: name, body: { ...body, override }, schema: undefined as never })
       setBusy(true)
       setStops([])
@@ -73,10 +74,13 @@ export function useVersionPress() {
         const warnings = overrideWarningsOf(error)
         if (warnings) {
           const codes = [...new Set([...(override?.codes ?? []), ...warnings.map((warning) => warning.code)])]
-          return setHeld({ words, warnings, go: (next) => void press(name, body, words, send, done, { ...next, reason: next.reason || (override?.reason ?? ''), codes }) })
+          return setHeld({ words, warnings, go: (next) => void press(name, body, words, send, done, sent, { ...next, reason: next.reason || (override?.reason ?? ''), codes }) })
         }
         setHeld(null)
-        setStops(stopsSaid(error, locale) ?? [t(lost ? 'lost' : 'failed')])
+        const because = refusedBecause(error, locale, sent)
+        setStops(because?.map((one) => (typeof one === 'string' ? one : t(one.key, one.params))) ?? [t(lost ? 'lost' : 'failed')])
+        // Somebody was faster: the page shows theirs; what was typed stays while it is the same version.
+        if (because?.some((one) => typeof one !== 'string' && one.key === 'newer')) newer.current?.()
       } finally {
         setBusy(false)
       }
@@ -92,7 +96,7 @@ export function useVersionAgain(host: { readonly styleId: string; readonly onCha
   const api = useOfficeApi()
   const t = useT(MADE_NS)
   const { doneWithUndo } = useUndo()
-  const { busy, stops, press, window } = useVersionPress()
+  const { busy, stops, press, window } = useVersionPress(host.onChanged)
   const { styleId, onChanged } = host
   const said = (answer: Saved, revision: number): void => {
     onChanged()
@@ -118,7 +122,7 @@ function Made({ style, revisionId, bom, routing, patterns, prefix, companyId, on
   const { toast } = useToast()
   const { doneWithUndo } = useUndo()
   const departments = useDepartments(api, { locale }).departments
-  const { busy, stops, press, window: passing, clear } = useVersionPress()
+  const { busy, stops, press, window: passing, clear } = useVersionPress(onChanged)
   const back = useVersionAgain({ styleId: style.id, onChanged: onVersion })
   const [draft, setDraft] = useState<Draft>(NO_CHANGE)
   const [who, setWho] = useState<WhoGetsIt | null>(null)
@@ -174,7 +178,7 @@ function Made({ style, revisionId, bom, routing, patterns, prefix, companyId, on
       const was = answer.was
       if (!was) return toast(words, 'success')
       doneWithUndo({ message: words, undo: async (key) => void (await versionAgain(api, style.id, was.id, t('note.again', { version: was.revision }), null, key)), undone: t('said.again', { version: was.revision, now: version + 1 }), onAnswer: onVersion })
-    })
+    }, { out: body, nameOf: (lineId) => bomValue?.lines.find((line) => line.id === lineId)?.item.name ?? '', added: draft.add.map((row) => row.name) })
   }
 
   const actions: MadeActions = {
