@@ -1,8 +1,9 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { ArrowRight, Check, CheckCheck, CircleCheck, Hand, History, Languages, Lightbulb, Lock, Maximize2, Play, TriangleAlert, User, UserCheck, Users, Volume2, VolumeX, WifiOff } from 'lucide-react'
+import { ArrowRight, Check, CheckCheck, CircleCheck, Hand, History, Languages, Lightbulb, Lock, LogOut, Maximize2, Play, TriangleAlert, User, UserCheck, Users, Volume2, VolumeX, WifiOff } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
+import { Toggle } from '@nexus/ui/primitives'
 import { departmentIconOf } from '../../../lib/department/icons'
 import { departmentToneClass, type Department } from '../../../lib/department/model'
 import { useFloorWords } from '../../../lib/floor-words/FloorWords'
@@ -59,6 +60,8 @@ export type MeAction =
   | { readonly type: 'large' }
   | { readonly type: 'sound' }
   | { readonly type: 'person' }
+  /** The own phone's switch: stay signed in until the shift ends. */
+  | { readonly type: 'stay'; readonly on: boolean }
   | { readonly type: 'language' }
   | { readonly type: 'job'; readonly key: TileKey }
   | { readonly type: 'retry' }
@@ -75,6 +78,8 @@ export interface MeModel {
   /** The language spoken now, in its own words (the Language tile's value). */
   readonly languageName: string
   readonly settings: FloorDeviceSettings
+  /** A person's own phone and its switch; null: a shared device (it has no such row, and "Change person" stays). */
+  readonly stay?: StayModel | null
   /** owr-s5-4 F6: this person's last 12 actions on this phone, newest first (me/record.ts). */
   readonly record: readonly RecordRow[]
   /** The floor's own language (Urdu where offered): the rows' times. */
@@ -88,6 +93,18 @@ export interface MeModel {
    * under the person's card, so the safety tiles are on the first screen; a phone keeps the prototype's order (after Tell the office).
    */
   readonly jobsFirst?: boolean
+}
+
+/** The switch "Stay signed in" of a person's own phone. */
+export interface StayModel {
+  readonly on: boolean
+  /** Until when the phone keeps them signed in, by the site's clock. */
+  readonly until: string
+  /** The site's minutes without a touch (what counts while it is off). */
+  readonly minutes: number
+  readonly busy: boolean
+  readonly failed: boolean
+  readonly online: boolean
 }
 
 /** owb-fl-lm8: My day's tiles — the icon and the word of each (P/floor.js floorMe `day`; owb-fl-lm10 row 14: Problems wears the
@@ -125,6 +142,7 @@ function MeDeptChip({ dept }: { readonly dept: Department }) {
 
 export function MeView({ model, onAction }: { model: MeModel; onAction: (action: MeAction) => void }) {
   const t = useT('floor-help2')
+  const phone = useT('floor-phone')
   // owr-s5-40 step 2: the page's words as the floor's two lines in Urdu (one word in Italian and English)
   const fw = useFloorWords('floor-help2')
   const fwf = useFloorWords('floor')
@@ -240,6 +258,19 @@ export function MeView({ model, onAction }: { model: MeModel; onAction: (action:
         </button>
       </HomeSection>
 
+      {model.stay ? (
+        <label className="fw-me-switch">
+          <Lock aria-hidden />
+          <span className="fw-me-switch-words">
+            <span className="fw-me-switch-title">{phone('stay.title')}</span>
+            <span className="fw-me-switch-note" data-tone={model.stay.failed ? 'danger' : undefined} role={model.stay.failed ? 'alert' : undefined}>
+              {model.stay.failed ? phone('stay.failed') : !model.stay.online ? phone('stay.offline') : model.stay.on ? phone('stay.on', { time: model.stay.until }) : phone('stay.off', { minutes: model.stay.minutes })}
+            </span>
+          </span>
+          <Toggle size="floor" checked={model.stay.on} aria-label={phone('stay.title')} disabled={model.stay.busy || !model.stay.online} onChange={(on) => send({ type: 'stay', on })} />
+        </label>
+      ) : null}
+
       <HomeSection id="fw-me-settings" words={fw('me.settings')} count={null} tone="slate">
         <div className="fw-me-tiles" role="group" aria-labelledby="fw-me-settings">
           <SetTile icon={<Languages />} label={fw('me.language')} value={model.languageName} onPress={() => send({ type: 'language' })} />
@@ -251,8 +282,8 @@ export function MeView({ model, onAction }: { model: MeModel; onAction: (action:
         <FloorButton size="lg" variant="secondary" className="fw-me-tile" icon={<Lightbulb />} aria-haspopup="dialog" onClick={() => send({ type: 'tell' })}>
           {fw('me.tell')}
         </FloorButton>
-        <FloorButton size="lg" variant="secondary" className="fw-me-tile" icon={<Users />} onClick={() => send({ type: 'person' })}>
-          {fw('me.person')}
+        <FloorButton size="lg" variant="secondary" className="fw-me-tile" icon={model.stay ? <LogOut /> : <Users />} onClick={() => send({ type: 'person' })}>
+          {model.stay ? phone('me.signOut') : fw('me.person')}
         </FloorButton>
       </div>
       {model.jobsFirst ? null : jobs}

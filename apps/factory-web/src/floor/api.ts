@@ -75,6 +75,8 @@ export const floorMeSchema = z.object({
   scanTag: z.string(),
   session,
   pinMustChange: z.boolean(),
+  /** The person's own phone and its switch (own-phone/); null: a shared device. Optional: an older API's answer parses. */
+  phone: z.object({ staySignedIn: z.boolean() }).nullable().optional(),
   notice: noticeGate,
   permissions: z.array(z.string()),
 })
@@ -216,6 +218,17 @@ export async function pingSession(api: ApiClient, timeoutMs: number): Promise<Se
     return { status: 'live', idleMinutes: typeof minutes === 'number' && Number.isFinite(minutes) && minutes > 0 ? minutes : null }
   } catch (error) {
     return isApiError(error) && error.kind === 'signed_out' ? { status: 'ended' } : { status: 'unreachable' }
+  }
+}
+
+/** The switch of a person's own phone: stay signed in until the shift ends, or sign out after the site's minutes without a touch. */
+export async function setStaySignedIn(api: ApiClient, on: boolean): Promise<'done' | 'failed' | 'signedOut'> {
+  try {
+    await csrf(api)
+    await api.post('/floor/phone/stay-signed-in', { body: { on } })
+    return 'done'
+  } catch (error) {
+    return isApiError(error) && error.kind === 'signed_out' ? 'signedOut' : 'failed'
   }
 }
 

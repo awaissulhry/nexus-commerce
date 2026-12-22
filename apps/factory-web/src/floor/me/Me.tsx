@@ -15,6 +15,7 @@ import { problemWords } from '../basket/help/view/HelpWindowView'
 import { headDepartmentOf, usePhoneHead } from '../frame/phone-head'
 import { FloorFrameView } from '../frame/view/FloorFrameView'
 import { useFloor, useFloorRouter } from '../FloorApp'
+import { floorTime } from '../format'
 import { useFloorKeys } from '../keys'
 import { queuedView } from '../tasks/shared/queued'
 import { TASK_ROUTES, taskOfTile } from '../tasks/routes'
@@ -48,6 +49,7 @@ export function FloorMe() {
   // owb-fl7: the floor's own language (Urdu where offered): the department names and the language buttons.
   const { api, me, online, floorLocale: locale, queue, queueSnapshot, sessionEnded } = store
   const settings = useFloorDeviceSettings()
+  const [stay, setStay] = useState<{ readonly busy: boolean; readonly failed: boolean }>({ busy: false, failed: false })
   // owr-s5-20 step 14: the actions this phone sent at once, kept on this device for My record.
   const sent = useSentLog()
   const person = me?.worker.id ?? null
@@ -186,6 +188,13 @@ export function FloorMe() {
         return void setFloorSetting('sound', !settings.sound)
       case 'person':
         return onFrame({ type: 'sign-out' })
+      case 'stay':
+        if (stay.busy || !online) return
+        setStay({ busy: true, failed: false })
+        return void store.setStaySignedIn(action.on).then((done) => {
+          feedback(done ? 'success' : 'error')
+          setStay({ busy: false, failed: !done })
+        })
       case 'language': {
         // The frame's language: two → the other one at once; more → the language window (as the head's button).
         const locales = frame.locales ?? []
@@ -217,6 +226,7 @@ export function FloorMe() {
           department: headDepartmentOf(head, locale),
           languageName: FLOOR_LOCALE_NAMES[locale],
           settings,
+          stay: me.phone ? { on: me.phone.staySignedIn, until: floorTime(me.session.endsAt, { locale }), minutes: me.session.idleMinutes, busy: stay.busy, failed: stay.failed, online } : null,
           // owr-s5-4 F6: this person's last 12 actions on this phone (the queue), with their ticks; the rows' times in the floor's language.
           // owr-s5-20 step 14 (F6): and the ones that went at once, kept on this device ("✓✓ At the office").
           // owr-s5-39 step 8 (look S5-8): each kept department in the floor's language of now (an older record keeps its stored words).

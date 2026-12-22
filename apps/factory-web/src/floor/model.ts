@@ -231,6 +231,12 @@ export function floorLocalesOf(site: readonly string[] | null | undefined): Floo
   return FLOOR_LOCALES.filter((locale) => locale !== 'ur' || (site ?? []).includes('ur'))
 }
 
+/** Whose own phone this is: only one person may sign in on it. Null: a shared device, or their PIN was never set (the badge step says it). */
+export function ownPersonOf(device: { readonly device: { readonly mode?: string | undefined }; readonly roster: readonly { readonly id: string; readonly displayName: string }[] } | null): { readonly id: string; readonly name: string } | null {
+  const [only, other] = device?.device.mode === 'PHONE' ? device.roster : []
+  return only && !other ? { id: only.id, name: only.displayName } : null
+}
+
 // ---- badges (factory-domain auth/floor/badge: 128 bits as 26 Crockford base32 characters) ----
 
 const BADGE_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'

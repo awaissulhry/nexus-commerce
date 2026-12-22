@@ -1,0 +1,22 @@
+{
+  "pin": {
+    "title": "Is it you?",
+    "why": "You go past a stop. Type your PIN, then it is done.",
+    "leave": "Not now",
+    "offline": "This needs the network. Try again when it is back."
+  },
+  "stay": {
+    "title": "Stay signed in",
+    "on": "Until {time} at the latest",
+    "off": "Signs out after {minutes} minutes without a touch",
+    "failed": "Not changed. Try again.",
+    "offline": "Needs the network"
+  },
+  "hello": {
+    "title": "Hello {name}",
+    "body": "This is your phone. Type your PIN."
+  },
+  "me": {
+    "signOut": "Sign out"
+  }
+}

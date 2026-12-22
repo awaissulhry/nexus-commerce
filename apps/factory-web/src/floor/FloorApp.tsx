@@ -14,7 +14,7 @@ import { FloorWordsProvider } from '../lib/floor-words/provider'
 import { floorDeviceOf } from '../lib/floor-offline/FloorOfflineLine'
 import type { LocaleMessages } from '../lib/i18n/messages'
 import { I18nProvider, useT } from '../lib/i18n/provider'
-import { endCrew, fetchFloorState, leaveCrew, pingSession, signIn, signOut as apiSignOut, type CrewView, type DeviceInfo, type FloorMe, type FloorProblem } from './api'
+import { endCrew, fetchFloorState, leaveCrew, pingSession, setStaySignedIn, signIn, signOut as apiSignOut, type CrewView, type DeviceInfo, type FloorMe, type FloorProblem } from './api'
 import { FloorFrameView, type FrameAction, type FrameModel } from './frame/view/FloorFrameView'
 import { FloorState } from './frame/view/FloorState'
 import { floorLocale, floorLocalesOf, IDLE_WARN_MS, idleWarnAfterMs, modeOf } from './model'
@@ -51,6 +51,8 @@ import { crewAddHeld } from './sign-in/crew-anyway' // owr-s5-ov-c3b-web (C23)
 import { useFloorChatTab } from './chat/store'
 // Fix round 21 Dec (FR-8): the screen's touches reach the server's idle end; a 401 for idle says the idle words.
 import { listenForTouches, SessionHeartbeat, watchSignedOut } from './session-heartbeat'
+import { PinGate, withPinGate } from './own-phone/pin-gate'
+import { PinAskHost } from './own-phone/PinAskHost'
 
 /**
  * The floor app (SCR-020 … 025): one client root under `/floor` that knows the device and the signed-in operator,
@@ -93,6 +95,8 @@ export interface FloorStore {
   setDevice: (device: DeviceInfo) => void
   setMe: (me: FloorMe | null, why?: SignedOutWhy) => void
   signOut: (why: Exclude<SignedOutWhy, null>) => Promise<void>
+  /** The person's switch on their own phone: stay signed in until the shift ends. False: not changed (the screen says so). */
+  setStaySignedIn: (on: boolean) => Promise<boolean>
   /** Why the last operator left (the sign-in screen says it once). */
   signedOut: SignedOutWhy
   /** A code scanned on Home (or on Scan anything), for the screen it opens to take. */
@@ -223,12 +227,17 @@ async function storageState(): Promise<{ persisted: boolean | null; freeMb: numb
 export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVersion: string; catalogues: Readonly<Record<FloorLocale, LocaleMessages>>; /** owb-fl7: the Urdu font's family (next/font, the floor layout). */ urduFont?: string; children: ReactNode }) {
   // Fix round 21 Dec (FR-8, F4): why the server last ended the session (the last 401's own reason), for the sign-in screen's words.
   const lastEnd = useRef<'idle' | 'ended' | null>(null)
+  // An own phone stays signed in for a whole shift: "do it anyway" asks its person's PIN, one window for every screen (own-phone/pin-gate).
+  const pinGate = useMemo(() => new PinGate(), [])
   const api = useMemo(
     () =>
-      watchSignedOut(browserApi(), (why) => {
-        lastEnd.current = why
-      }),
-    [],
+      withPinGate(
+        watchSignedOut(browserApi(), (why) => {
+          lastEnd.current = why
+        }),
+        pinGate,
+      ),
+    [pinGate],
   )
   const nextRouter = useRouter()
   const [moveHeld, setMoveHeld] = useState(false)
@@ -737,6 +746,15 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
     setDevice,
     setMe,
     signOut,
+    setStaySignedIn: async (on) => {
+      const answer = await setStaySignedIn(api, on)
+      if (answer === 'signedOut') await sessionEnded()
+      if (answer !== 'done') return false
+      // The minutes the heartbeat said belong to the switch as it was.
+      setMinutesSaid(null)
+      await reload()
+      return true
+    },
     signedOut,
     takeScan: () => {
       const code = scan.current
@@ -806,6 +824,7 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
         <FloorContext.Provider value={store}>
           {load.status === 'ready' ? children : <Starting status={load.status} onRetry={() => void reload()} frame={frame('start.title')} />}
           <PhoneHeadHost api={api} person={workingPersonOf(me)} on={phoneOn} online={online} locale={spoken} sessionEnded={sessionEnded} leader={Boolean(me?.permissions.includes('floor.lead'))} sessionKey={sessionKey} />
+          <PinAskHost gate={pinGate} api={api} sessionEnded={sessionEnded} />
           <FloorChatHost api={api} person={me?.worker.id ?? null} on={Boolean(me?.permissions.includes('floor.work'))} online={online} navigate={router.push} sessionEnded={sessionEnded} />
         </FloorContext.Provider>
       </FloorWordsProvider>
