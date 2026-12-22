@@ -113,6 +113,7 @@ export const ACTS: readonly FindAct[] = Object.freeze([
   { id: 'newQuote', page: '/sales/quotes', href: '/sales/quotes?new=1', needs: ['quotes.manage'] },
   { id: 'newProduct', page: '/products/styles', href: '/products/styles?new=1', needs: ['product.styles.manage'] },
   { id: 'newPurchaseOrder', page: '/purchasing/orders', href: '/purchasing/orders?new=1', needs: ['purchasing.manage'] },
+  { id: 'askToBuy', page: '/purchasing/requests', href: '/purchasing/requests?new=1', needs: ['purchasing.requests.ask'] },
   { id: 'newMaterial', page: '/products/materials', href: '/products/materials?new=1', needs: ['product.materials.manage'] },
   { id: 'newSupplier', page: '/purchasing/suppliers', href: '/purchasing/suppliers?new=1', needs: ['parties.manage'] },
   { id: 'newShipment', page: '/warehouse/shipments', href: '/warehouse/shipments?new=1', needs: ['shipping.manage'] },

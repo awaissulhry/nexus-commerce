@@ -93,6 +93,14 @@ export const designScreen = defineDesignScreen<OfficeShellViewModel>({
       model: { ...at({ ...owner, nav: sales }, firstOfficePage(sales, { areaId: 'sales' })), areaNavOpen: true },
       note: 'A sales person: Home, Sales and the areas it reads; nothing of Admin.',
     },
+    ...(['owner', 'sales'] as const).flatMap((role) =>
+      ([['receipts', '/warehouse/receipts'], ['floor', '/production/floor'], ['promise', '/planning/promise']] as const).map(([id, path]) => ({
+        id: `short-${role}-${id}`,
+        label: `The short menu: ${role}, ${path}`,
+        model: { ...at({ ...owner, nav: navOf(role) }, path), catalogue: OFFICE_NAV, areaNavOpen: true, short: { rights: [...rolePermissions(role), ...(role === 'owner' ? ['money.price', 'money.cost', 'money.margin'] : [])], parts: [] } },
+        note: 'Eleven areas, at most four rows in one, small words under each; the pages of a row are tabs. Not switched on yet (nav/short-menu.ts).',
+      })),
+    ),
     {
       id: 'bell',
       label: 'The bell: 4 unread (B-W2a-40)',

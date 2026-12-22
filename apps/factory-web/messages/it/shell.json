@@ -622,6 +622,203 @@
     "now": "Ora inizi da {page}",
     "said": "Dalla prossima volta inizi da {page}."
   },
+  "short": {
+    "another": "Un’altra pagina? Scrivi il suo nome",
+    "tabs": "Pagine di {row}",
+    "area": {
+      "home": "Oggi",
+      "sales": "Vendite",
+      "products": "Prodotti",
+      "production": "Produzione",
+      "design": "Design",
+      "finance": "Amministrazione",
+      "people": "Persone",
+      "shipping": "Spedizioni",
+      "warehouse": "Magazzino",
+      "quality": "Qualità",
+      "admin": "Sistema"
+    },
+    "row": {
+      "today": {
+        "label": "Oggi",
+        "sub": "che cosa aspetta te adesso"
+      },
+      "reports": {
+        "label": "Report",
+        "sub": "com’è andata, in numeri"
+      },
+      "orders": {
+        "label": "Ordini",
+        "sub": "tutti gli ordini e le offerte"
+      },
+      "incoming": {
+        "label": "In arrivo",
+        "sub": "che cosa hanno mandato i clienti"
+      },
+      "customers": {
+        "label": "Clienti",
+        "sub": "marchi, le loro persone, gli accessi"
+      },
+      "afterSales": {
+        "label": "Post-vendita",
+        "sub": "qualcosa non va in una tuta"
+      },
+      "riderFiles": {
+        "label": "Schede dei piloti",
+        "sub": "misure e prove"
+      },
+      "products": {
+        "label": "Prodotti",
+        "sub": "che cosa facciamo"
+      },
+      "materials": {
+        "label": "Materiali e accessori",
+        "sub": "con che cosa lo facciamo"
+      },
+      "productSetup": {
+        "label": "Impostazione prodotti",
+        "sub": "taglie, colori, scelte"
+      },
+      "samples": {
+        "label": "Campioni e progetti",
+        "sub": "fatti una volta, prima dell’ordine"
+      },
+      "production": {
+        "label": "Produzione",
+        "sub": "in ritardo, perché, chi, che cosa fare"
+      },
+      "waysOfWorking": {
+        "label": "Modi di lavorare",
+        "sub": "reparti, percorsi, regole"
+      },
+      "workOrders": {
+        "label": "Ordini di produzione",
+        "sub": "materiale, costo, documenti"
+      },
+      "machinesSafety": {
+        "label": "Macchine e sicurezza",
+        "sub": "guasti, controlli in scadenza"
+      },
+      "chains": {
+        "label": "Linee di produzione",
+        "sub": "chi lavora dove, il piano di una linea"
+      },
+      "cuttingRoom": {
+        "label": "Sala taglio",
+        "sub": "che cosa si taglia e da quale pelle"
+      },
+      "designDesk": {
+        "label": "Tavolo design",
+        "sub": "immagini da disegnare e da approvare"
+      },
+      "prices": {
+        "label": "Prezzi",
+        "sub": "diciamo entrambi lo stesso"
+      },
+      "invoices": {
+        "label": "Fatture",
+        "sub": "fare, inviare, chi non ha pagato"
+      },
+      "money": {
+        "label": "Denaro",
+        "sub": "incassato, banca, da pagare"
+      },
+      "costs": {
+        "label": "Costi e margini",
+        "sub": "ci abbiamo guadagnato"
+      },
+      "bookkeeper": {
+        "label": "File per il commercialista",
+        "sub": "che cosa serve ogni mese"
+      },
+      "structure": {
+        "label": "Struttura della fabbrica",
+        "sub": "chi guida, chi fa che cosa"
+      },
+      "people": {
+        "label": "Persone",
+        "sub": "tutti quelli che lavorano qui"
+      },
+      "piecePay": {
+        "label": "Paga a pezzo",
+        "sub": "tariffe, lavoro fatto, giorni di paga"
+      },
+      "clock": {
+        "label": "Timbratura, turni e competenze",
+        "sub": "chi c’è, chi sa fare che cosa"
+      },
+      "shipping": {
+        "label": "Spedizioni",
+        "sub": "da spedire, in viaggio, arrivate"
+      },
+      "boxLabels": {
+        "label": "Etichette scatole",
+        "sub": "che cosa c’è scritto su una scatola"
+      },
+      "stock": {
+        "label": "Giacenze",
+        "sub": "che cosa abbiamo, che cosa è arrivato"
+      },
+      "buying": {
+        "label": "Acquisti",
+        "sub": "da comprare, ordinato, fornitori"
+      },
+      "outsideWork": {
+        "label": "Altri laboratori",
+        "sub": "lavoro dato a chi lavora fuori"
+      },
+      "giveOut": {
+        "label": "Liste di prelievo",
+        "sub": "materiale al reparto e a un altro stabilimento"
+      },
+      "check": {
+        "label": "Controllo qualità",
+        "sub": "in attesa, non buono, rilasciato"
+      },
+      "problems": {
+        "label": "Problemi",
+        "sub": "da decidere, bloccati, da rifare"
+      },
+      "certificates": {
+        "label": "Certificati e documenti",
+        "sub": "mancanti, certificati, etichette"
+      },
+      "fullQuality": {
+        "label": "Qualità completa",
+        "sub": "cause, piani, istruzioni"
+      },
+      "settings": {
+        "label": "Impostazioni",
+        "sub": "società, accessi, regole"
+      }
+    },
+    "tab": {
+      "byArea": "Per area",
+      "offers": "Offerte",
+      "now": "Adesso",
+      "byCustomer": "Per cliente",
+      "repairs": "Riparazioni",
+      "checksDue": "Controlli in scadenza",
+      "safetyPapers": "Documenti di sicurezza",
+      "doWeAgree": "Siamo d’accordo?",
+      "notPaid": "Non pagate",
+      "cameIn": "Incassato",
+      "weMustPay": "Da pagare",
+      "planAgainstReal": "Previsto e reale",
+      "everybody": "Tutti",
+      "toSend": "Da spedire",
+      "inOurWarehouse": "Nel nostro magazzino",
+      "deliveries": "Consegne",
+      "history": "Storico",
+      "toBuy": "Da comprare",
+      "asked": "Richiesto",
+      "ordered": "Ordinato",
+      "badDeliveries": "Consegne sbagliate",
+      "toDecide": "Da decidere",
+      "onHold": "Bloccati",
+      "missing": "Mancanti"
+    }
+  },
   "bell": {
     "title": "Novità per te",
     "allRead": "Segna tutto letto",
