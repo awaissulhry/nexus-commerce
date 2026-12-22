@@ -511,6 +511,22 @@ describe('a person was hurt: first on Today, for who keeps it', () => {
   }
   const rowsOf = (answer: Json, id: string, list: 'items' | 'first' = 'items') => (answer[list] as Json[]).filter((item) => item.record.id === id)
   const HOUR = 3_600_000
+  const person = async (incidentId: string, from: 'HERE' | 'OUTSIDE' = 'HERE') => {
+    const id = newId()
+    await force(`INSERT INTO "IncidentPerson" (id, "tenantId", "siteId", "incidentId", involvement, "employeeId", "outsideName") VALUES ($1, $2, $3, $4, 'INJURED', $5, $6)`, [id, T, siteA, incidentId, from === 'HERE' ? newId() : null, from === 'HERE' ? null : 'Seed Visitor'])
+    return id
+  }
+  const filingOf = async (incidentId: string, personId: string, type: string, status: string, dueAt: Date | null) => {
+    const id = newId()
+    await force(`INSERT INTO "InailFiling" (id, "tenantId", "siteId", "incidentId", "incidentPersonId", key, type, status, "certificateReceivedAt", "dueAt") VALUES ($1, $2, $3, $4, $5, $6, $7::text::"InailFilingType", $8::text::"InailFilingStatus", CASE WHEN $8::text = 'DUE' THEN now() END, $9)`, [id, T, siteA, incidentId, personId, `seed:${id}`, type, status, dueAt])
+    return id
+  }
+  const judge = (id: string, severity: string) => force(`UPDATE "Incident" SET "seenAt" = now(), severity = $2::text::"IncidentSeverity" WHERE id = $1`, [id, severity])
+  const wipe = async (id: string) => {
+    for (const table of ['InailFiling', 'IncidentPerson']) await force(`DELETE FROM "${table}" WHERE "incidentId" = $1`, [id])
+    await force(`DELETE FROM "Incident" WHERE id = $1`, [id])
+  }
+  const stateOf = async (session: string, id: string) => rowsOf(await today(session), id).map((row) => [row.state, row.words.sentence.key, row.severity])
 
   it('nobody opened it: the safety person and the Owner read of it, at the very top of every answer; not a word of what was written', async () => {
     const id = await accident('SEED-INC-T1')
@@ -541,13 +557,9 @@ describe('a person was hurt: first on Today, for who keeps it', () => {
   it('the hours of the report to INAIL: one row for one accident by the nearest hour, late in words, gone when it is sent', async () => {
     const id = await accident('SEED-INC-T3')
     await force(`UPDATE "Incident" SET "seenAt" = now(), severity = 'LOST_DAYS' WHERE id = $1`, [id])
-    const filing = async (type: string, dueAt: Date) => {
-      const filingId = newId()
-      await force(`INSERT INTO "InailFiling" (id, "tenantId", "siteId", "incidentId", "incidentPersonId", key, type, status, "certificateReceivedAt", "dueAt") VALUES ($1, $2, $3, $4, $5, $8, $6::text::"InailFilingType", 'DUE', now(), $7)`, [filingId, T, siteA, id, newId(), type, dueAt, `seed:${type}`])
-      return filingId
-    }
-    const near = await filing('INSURANCE', new Date(Date.now() + 11 * HOUR + 60_000))
-    const far = await filing('STATISTICAL', new Date(Date.now() + 40 * HOUR))
+    const hurt = await person(id)
+    const near = await filingOf(id, hurt, 'INSURANCE', 'DUE', new Date(Date.now() + 11 * HOUR + 60_000))
+    const far = await filingOf(id, hurt, 'STATISTICAL', 'DUE', new Date(Date.now() + 40 * HOUR))
     for (const session of ['safety', 'owner', 'hr']) {
       const rows = rowsOf(await today(session), id)
       expect(rows, session).toMatchObject([{ kind: 'INAIL_DEADLINE', state: 'DUE', severity: 'HIGH', words: { sentence: { key: 'INAIL_DEADLINE.DUE', params: { number: 'SEED-INC-T3', count: 11 } } } }])
@@ -558,8 +570,66 @@ describe('a person was hurt: first on Today, for who keeps it', () => {
     expect(rowsOf(await today('safety'), id)).toMatchObject([{ state: 'LATE', words: { sentence: { key: 'INAIL_DEADLINE.LATE' } } }])
     await force(`UPDATE "InailFiling" SET status = 'FILED' WHERE id = ANY($1::uuid[])`, [[near, far]])
     expect(rowsOf(await today('safety'), id)).toEqual([])
-    await force(`DELETE FROM "InailFiling" WHERE "incidentId" = $1`, [id])
-    await force(`DELETE FROM "Incident" WHERE id = $1`, [id])
+    await wipe(id)
+  })
+
+  it('"lost days" is never the end of it: the row asks for the days until a report answers them, then for the certificate', async () => {
+    const id = await accident('SEED-INC-T4')
+    await judge(id, 'LOST_DAYS')
+    // Nobody is written down, so nobody can write the days.
+    expect(await stateOf('safety', id)).toEqual([['NOBODY', 'INAIL_DEADLINE.NOBODY', 'HIGH']])
+    // A person from outside is reported by their own company.
+    const visitor = await person(id, 'OUTSIDE')
+    expect(await stateOf('safety', id)).toEqual([])
+    await force(`DELETE FROM "IncidentPerson" WHERE id = $1`, [visitor])
+    const hurt = await person(id)
+    for (const session of ['safety', 'owner', 'hr']) expect(await stateOf(session, id), session).toEqual([['NO_DAYS', 'INAIL_DEADLINE.NO_DAYS', 'HIGH']])
+    expect(await stateOf('production', id)).toEqual([])
+    const filing = await filingOf(id, hurt, 'STATISTICAL', 'WAITING_CERTIFICATE', null)
+    expect(await stateOf('safety', id)).toEqual([['CERTIFICATE', 'INAIL_DEADLINE.CERTIFICATE', 'MEDIUM']])
+    // Somebody decided that it is not needed: that is an answer too.
+    await force(`UPDATE "InailFiling" SET status = 'NOT_NEEDED' WHERE id = $1`, [filing])
+    expect(await stateOf('safety', id)).toEqual([])
+    // Another severity ends it, and so does closing the accident.
+    await force(`DELETE FROM "InailFiling" WHERE id = $1`, [filing])
+    await judge(id, 'FIRST_AID')
+    expect(await stateOf('safety', id)).toEqual([])
+    await judge(id, 'LOST_DAYS')
+    await force(`UPDATE "Incident" SET status = 'CLOSED' WHERE id = $1`, [id])
+    expect(await stateOf('safety', id)).toEqual([])
+    await wipe(id)
+  })
+
+  it('a fatal accident has its 24 hours from the accident, also while nobody wrote whose report it is', async () => {
+    const id = await accident('SEED-INC-T5')
+    await judge(id, 'FATAL')
+    expect(rowsOf(await today('safety'), id)).toMatchObject([{ state: 'DUE', severity: 'HIGH', words: { sentence: { key: 'INAIL_DEADLINE.FATAL', params: { number: 'SEED-INC-T5', count: 22 } } } }])
+    // Of two hurt people nobody but a person can say whose life it is.
+    const [one] = [await person(id), await person(id)]
+    expect(await stateOf('safety', id)).toEqual([['DUE', 'INAIL_DEADLINE.FATAL', 'HIGH']])
+    await force(`UPDATE "Incident" SET "occurredAt" = now() - interval '25 hours' WHERE id = $1`, [id])
+    expect(await stateOf('safety', id)).toEqual([['LATE', 'INAIL_DEADLINE.FATAL_LATE', 'HIGH']])
+    const filing = await filingOf(id, one!, 'FATAL', 'DUE', new Date(Date.now() - HOUR))
+    expect(await stateOf('safety', id)).toEqual([['LATE', 'INAIL_DEADLINE.LATE', 'HIGH']])
+    await force(`UPDATE "InailFiling" SET status = 'FILED' WHERE id = $1`, [filing])
+    expect(await stateOf('safety', id)).toEqual([])
+    await wipe(id)
+  })
+
+  it('nobody takes such a row away by hand: neither resolved nor put aside, for anybody', async () => {
+    const id = await accident('SEED-INC-T6')
+    const [row] = rowsOf(await today('safety'), id)
+    expect(row!.actions).toMatchObject({ verbs: ['ASSIGN', 'ACKNOWLEDGE'], snoozable: false })
+    const press = (verb: string, body: Json) => app.inject({ method: 'POST', url: `/home/today/rows/${encodeURIComponent(row!.key)}/${verb}`, headers: { 'x-test-session': 'safety', 'idempotency-key': `hurt-${verb}-${id}` }, payload: { condition: row!.condition, version: 0, ...body } })
+    for (const [verb, body] of [['resolve', { note: 'Made-up: done' }], ['snooze', { until: new Date(Date.now() + HOUR).toISOString() }]] as const) {
+      const answer = await press(verb, body)
+      expect(answer.statusCode, answer.body).toBe(409)
+      expect(answer.body, verb).toContain('A person was hurt')
+    }
+    // "I have seen it" stays theirs to say; the row stands.
+    expect((await press('acknowledge', {})).statusCode).toBe(200)
+    expect(rowsOf(await today('owner'), id)).toHaveLength(1)
+    await wipe(id)
   })
 })
 

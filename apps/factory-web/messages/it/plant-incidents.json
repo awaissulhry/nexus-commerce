@@ -482,6 +482,7 @@
     "CERTIFICATE_IN_FUTURE": "Il certificato è arrivato al più tardi adesso.",
     "CERTIFICATE_MISSING": "Registra prima quando è arrivato il certificato medico: fa partire le 48 ore.",
     "COURSE_NOT_ACTIVE": "Il corso non è un corso attivo dell’azienda.",
+    "FATAL_IS_INJURY": "Solo un infortunio può essere mortale: di’ prima che una persona si è fatta male.",
     "FATAL_NO_CERTIFICATE": "Un infortunio mortale si denuncia entro 24 ore dall’infortunio, non dal certificato: niente certificato né assenza.",
     "FILED_BEFORE_CERTIFICATE": "La denuncia si invia dopo la ricezione del certificato.",
     "FILED_BEFORE_EVENT": "La denuncia si invia dopo che l’incidente è avvenuto.",
@@ -594,6 +595,7 @@
     "title": "Cosa chiede la legge"
   },
   "severity": {
+    "FATAL": "Mortale, o in pericolo di vita",
     "FIRST_AID": "Primo soccorso",
     "LOST_DAYS": "Giorni persi",
     "NONE": "Nessuna lesione",

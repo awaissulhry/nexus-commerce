@@ -5,6 +5,7 @@ import { INCIDENT_LIMITS, personProblems, refusalOf, type BodyPart, type BodySid
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { assertVersion } from '../../people/employees/access'
 import { actorIdOf, assertMay, assertMayWrite, officeOf, problemsError, refuse } from './access'
+import { startFatalReport } from './filings'
 
 /**
  * The people involved, corrected in the office (B-W2b-125; QHS-270; design plant.incidents record "People involved": "Injured
@@ -41,7 +42,7 @@ async function placeOf(caller: CommandCaller, incidentId: string) {
 
 async function lockedOpen(tx: CommandTx, incidentId: string) {
   await tx.$queryRaw`SELECT id FROM "Incident" WHERE id = ${incidentId}::uuid FOR UPDATE`
-  const row = await tx.incident.findUnique({ where: { id: incidentId }, select: { id: true, number: true, companyId: true, siteId: true, kind: true, status: true } })
+  const row = await tx.incident.findUnique({ where: { id: incidentId }, select: { id: true, number: true, companyId: true, siteId: true, kind: true, status: true, severity: true, occurredAt: true } })
   if (!row) throw new NotFoundError('Incident not found.')
   if (row.status !== 'OPEN') refuse(refusalOf('NOT_OPEN'))
   return row
@@ -93,6 +94,7 @@ export async function addPerson(caller: CommandCaller, incidentId: string, body:
     await checkPerson(tools.tx, incident, body, null)
     await tools.tx.incidentPerson.create({ data: { id, siteId: incident.siteId, incidentId, ...rowData(body), createdAt: tools.now, updatedAt: tools.now, createdById: actorIdOf(tools.context) }, select: { id: true } })
     tools.audit({ action: 'safety.addIncidentPerson', recordType: 'IncidentPerson', recordId: id, companyId: incident.companyId, siteId: incident.siteId, after: { incidentId, involvement: body.involvement, of: body.employeeId ? 'EMPLOYEE' : 'OUTSIDE' } })
+    if (incident.severity === 'FATAL') await startFatalReport(tools, incident)
     peopleChanged(tools, incident)
     return { person: { id, version: 1 } }
   })
@@ -117,6 +119,7 @@ export async function editPerson(caller: CommandCaller, incidentId: string, pers
     const changedFields = (Object.keys(data) as (keyof typeof data)[]).filter((field) => JSON.stringify(data[field]) !== JSON.stringify((before as Record<string, unknown>)[field]))
     await tools.tx.incidentPerson.update({ where: { id: personId }, data: { ...data, version: before.version + 1, updatedAt: tools.now }, select: { id: true } })
     tools.audit({ action: 'safety.editIncidentPerson', recordType: 'IncidentPerson', recordId: personId, companyId: incident.companyId, siteId: incident.siteId, after: { changed: changedFields } })
+    if (incident.severity === 'FATAL') await startFatalReport(tools, incident)
     peopleChanged(tools, incident)
     return { person: { id: personId, version: before.version + 1 } }
   })

@@ -6,7 +6,7 @@ import { command, type CommandCaller, type CommandTools, type CommandTx } from '
 import { assertVersion } from '../../people/employees/access'
 import { actorIdOf, assertMay, assertMayWrite, officeOf, refuse } from './access'
 // B-W2b-GF2: a fatal accident's deadline follows the incident's time.
-import { moveFatalDeadlines } from './filings'
+import { endFatalReport, moveFatalDeadlines, startFatalReport } from './filings'
 import { callWaitsAgainInCommand, takeCallInCommand } from './hurt-calls'
 
 /**
@@ -26,7 +26,7 @@ import { callWaitsAgainInCommand, takeCallInCommand } from './hurt-calls'
 
 const MANAGE_WORDS = 'Incidents are kept by the safety roles.'
 
-const LOCK_SELECT = { id: true, number: true, companyId: true, siteId: true, kind: true, status: true, version: true, seenAt: true, seenById: true, occurredAt: true, reportedAt: true, areaId: true, stationId: true, machineId: true, place: true } as const
+const LOCK_SELECT = { id: true, number: true, companyId: true, siteId: true, kind: true, status: true, version: true, seenAt: true, seenById: true, occurredAt: true, reportedAt: true, areaId: true, stationId: true, machineId: true, place: true, severity: true } as const
 
 async function placeOf(caller: CommandCaller, incidentId: string) {
   if (!isUuid(incidentId)) throw new NotFoundError('Incident not found.')
@@ -100,6 +100,8 @@ export function editIncident(caller: CommandCaller, incidentId: string, body: Ed
       const injured = await tx.incidentPerson.count({ where: { incidentId: row.id, involvement: 'INJURED' } })
       if (injured > 0) refuse(refusalOf('STAYS_INJURY', 'kind'))
     }
+    const severity = body.severity !== undefined ? body.severity : row.severity
+    if (severity === 'FATAL' && (body.kind ?? row.kind) !== 'INJURY') refuse(refusalOf('FATAL_IS_INJURY', body.severity !== undefined ? 'severity' : 'kind'))
     const data = {
       ...(body.kind !== undefined ? { kind: body.kind } : {}),
       ...(occurredAt ? { occurredAt } : {}),
@@ -116,6 +118,10 @@ export function editIncident(caller: CommandCaller, incidentId: string, body: Ed
     await tx.incident.update({ where: { id: row.id }, data: { ...data, version: row.version + 1, updatedAt: now }, select: { id: true } })
     // B-W2b-GF2: a fatal accident's report is due 24 hours after the corrected time.
     if (occurredAt && occurredAt.getTime() !== row.occurredAt.getTime()) await moveFatalDeadlines(tools, row, occurredAt)
+    // The 24 hours of a fatal accident start with the word, not with the first thought of the report.
+    const accident = { ...row, occurredAt: occurredAt ?? row.occurredAt }
+    if (severity === 'FATAL' && row.severity !== 'FATAL') await startFatalReport(tools, accident)
+    if (severity !== 'FATAL' && row.severity === 'FATAL') await endFatalReport(tools, accident)
     tools.audit({ action: 'safety.editIncident', recordType: 'Incident', recordId: row.id, companyId: row.companyId, siteId: row.siteId, after: { ...data, ...(occurredAt ? { occurredAt: occurredAt.toISOString() } : {}) } })
     changed(tools, row, 'EDITED', 'OPEN')
     return { incident: { id: row.id, version: row.version + 1 } }

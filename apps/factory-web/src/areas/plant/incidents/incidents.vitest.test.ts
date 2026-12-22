@@ -162,6 +162,8 @@ describe('incidents: the record’s holds, the actions and the filing', () => {
   // B-W2b-GF2 (Owner G505 A): a fatal or presumed fatal accident.
   it('the fatal accident: the person only, no absence or certificate, filed after the accident; the API makes it due in 24 hours', () => {
     const facts = { occurredAt: '2026-10-31T08:00:00.000Z', now: NOW }
+    // The severity says it already: the tick is set, and the person may take it away.
+    expect([filingDraftOf(null, PEOPLE, true).fatal, filingDraftOf(null, PEOPLE).fatal]).toEqual([true, false])
     const fatal = { ...filingDraftOf(null, PEOPLE), fatal: true }
     expect(filingDraftHeld(fatal, null, facts)).toBeNull()
     expect(filingPlan(fatal, null)).toEqual({ add: { incidentPersonId: PEOPLE[0]!.id, fatal: true }, edit: null, file: null, receipt: null })

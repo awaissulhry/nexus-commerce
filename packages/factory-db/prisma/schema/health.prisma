@@ -372,6 +372,8 @@ enum IncidentSeverity {
   NONE
   FIRST_AID
   LOST_DAYS
+  /// Fatal, or a life in danger: INAIL must have the report within 24 hours of the accident.
+  FATAL
 }
 
 enum IncidentStatus {

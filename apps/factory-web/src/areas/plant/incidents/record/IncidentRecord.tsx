@@ -163,7 +163,7 @@ export function IncidentRecord({ incidentId }: { incidentId: string }) {
     if (then !== 'filings' || !openedFilings) return
     const first = openedFilings.filings.find((filing) => filing.status === 'DUE') ?? openedFilings.filings.find((filing) => filing.status === 'WAITING_CERTIFICATE') ?? null
     fresh()
-    setDialog({ kind: 'filing', draft: filingDraftOf(first, filingPeople(openedPeople ?? [])), busy: false, problem: null, done: [] })
+    setDialog({ kind: 'filing', draft: filingDraftOf(first, filingPeople(openedPeople ?? []), incident?.severity === 'FATAL'), busy: false, problem: null, done: [] })
   }
 
   // ---- the actions ---------------------------------------------------------------------------------------------------------
@@ -394,7 +394,7 @@ export function IncidentRecord({ incidentId }: { incidentId: string }) {
             // A filing needs the protected reads first: the note says so; with both open the dialog opens at once.
             if (next?.kind === 'peopleNote' && filings.state === 'open' && people.state === 'open') {
               const first = filings.value.filings.find((filing) => filing.status === 'DUE') ?? filings.value.filings.find((filing) => filing.status === 'WAITING_CERTIFICATE') ?? null
-              setDialog({ kind: 'filing', draft: filingDraftOf(first, filingPeople(people.value)), busy: false, problem: null, done: [] })
+              setDialog({ kind: 'filing', draft: filingDraftOf(first, filingPeople(people.value), incident?.severity === 'FATAL'), busy: false, problem: null, done: [] })
               return
             }
             setDialog(next)

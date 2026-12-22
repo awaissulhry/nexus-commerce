@@ -258,6 +258,15 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'INAIL_DEADLINE.DUE_other': 'INAIL must have the report of accident {number} by {dueAt}: {count} hours left.',
   'INAIL_DEADLINE.LAST_HOUR': 'INAIL must have the report of accident {number} by {dueAt}: less than one hour left.',
   'INAIL_DEADLINE.LATE': 'The report of accident {number} to INAIL is late: it was due {dueAt}. Send it now.',
+  'INAIL_DEADLINE.FATAL_one': 'Accident {number} is fatal, or a life is in danger: INAIL must have the report by {dueAt}, {count} hour left. Write whose report it is.',
+  'INAIL_DEADLINE.FATAL_other': 'Accident {number} is fatal, or a life is in danger: INAIL must have the report by {dueAt}, {count} hours left. Write whose report it is.',
+  'INAIL_DEADLINE.FATAL_LAST_HOUR': 'Accident {number} is fatal, or a life is in danger: INAIL must have the report by {dueAt}, less than one hour left. Write whose report it is.',
+  'INAIL_DEADLINE.FATAL_LATE': 'Accident {number} is fatal, or a life is in danger, and INAIL has no report: it was due {dueAt}. Send it now.',
+  'INAIL_DEADLINE.NO_DAYS': 'Accident {number}, lost days: write how many days the person stays away.',
+  'INAIL_DEADLINE.NO_DAYS.blocks': 'From one day on INAIL must know, and the hours for it start only when the days and the certificate are written there.',
+  'INAIL_DEADLINE.NOBODY': 'Accident {number}, lost days: write who was hurt, and how many days they stay away.',
+  'INAIL_DEADLINE.CERTIFICATE': 'Accident {number}: the report to INAIL waits for the medical certificate. Write when it came.',
+  'INAIL_DEADLINE.CERTIFICATE.blocks': 'The 48 hours for the report count from the certificate.',
   'INAIL_DEADLINE.blocks': 'Send it on the INAIL portal, then write its protocol number at the accident.',
   'HURT_REPORT.WAITS': '{place}: somebody called for a person who is hurt on {calledAt}. There is no report yet.',
   'HURT_REPORT.blocks': 'The law counts from the accident: make the report, or say why there is none.',
@@ -620,10 +629,21 @@ export function accidentWords(facts: { readonly seen: boolean; readonly place: s
 }
 
 /** The report to INAIL and the hours that are left (`minutesLeft`, negative: late): the accident's number, never the person or the kind of report. */
-export function inailDeadlineWords(facts: { readonly number: string; readonly dueAt: string; readonly minutesLeft: number }): RowWords {
-  const { minutesLeft, ...base } = facts
+export function inailDeadlineWords(facts: { readonly number: string; readonly dueAt: string; readonly minutesLeft: number; /** Nobody wrote the report of a fatal accident yet: its hours run all the same. */ readonly fatal?: boolean }): RowWords {
+  const { minutesLeft, fatal = false, ...base } = facts
   const hours = Math.floor(minutesLeft / 60)
-  return { sentence: minutesLeft < 0 ? phrase('INAIL_DEADLINE.LATE', base) : hours < 1 ? phrase('INAIL_DEADLINE.LAST_HOUR', base) : phrase('INAIL_DEADLINE.DUE', { ...base, count: hours }), blocks: phrase('INAIL_DEADLINE.blocks') }
+  const sentence =
+    minutesLeft < 0
+      ? phrase(fatal ? 'INAIL_DEADLINE.FATAL_LATE' : 'INAIL_DEADLINE.LATE', base)
+      : hours < 1
+        ? phrase(fatal ? 'INAIL_DEADLINE.FATAL_LAST_HOUR' : 'INAIL_DEADLINE.LAST_HOUR', base)
+        : phrase(fatal ? 'INAIL_DEADLINE.FATAL' : 'INAIL_DEADLINE.DUE', { ...base, count: hours })
+  return { sentence, blocks: phrase('INAIL_DEADLINE.blocks') }
+}
+
+/** What is missing before the hours of a report to INAIL can run: the days of absence, who was hurt, or the medical certificate. */
+export function inailMissingWords(missing: 'NO_DAYS' | 'NOBODY' | 'CERTIFICATE', number: string): RowWords {
+  return { sentence: phrase(`INAIL_DEADLINE.${missing}`, { number }), blocks: phrase(missing === 'CERTIFICATE' ? 'INAIL_DEADLINE.CERTIFICATE.blocks' : 'INAIL_DEADLINE.NO_DAYS.blocks') }
 }
 
 /** A closed call for a hurt person that has no report: where and when, never who. */
