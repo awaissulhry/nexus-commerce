@@ -143,6 +143,7 @@
     "saveFailed": "The line was not saved. Try again in a moment.",
     "strip": {
       "asks": "Confirmed. You can still add lines and change them. Each new line and each change is an {ask} (amber): the factory confirms it before anything changes.",
+      "asksSome": "Confirmed. You can still add lines, and change what is not fixed yet: a fixed cell says why. Each new line and each change is an {ask} (amber): the factory confirms it before anything changes.",
       "ownPrice": "Your own price saves at once.",
       "reads": "You can read these lines. Prices and changes are for the buyers of {customer}.",
       "readsPrices": "You can read these lines. Changes are for the buyers of {customer}.",

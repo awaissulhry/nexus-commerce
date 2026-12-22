@@ -143,6 +143,7 @@
     "saveFailed": "La riga non è stata salvata. Riprovate tra un momento.",
     "strip": {
       "asks": "Confermato. Potete ancora aggiungere righe e cambiarle. Ogni riga nuova e ogni modifica è una {ask} (ambra): la fabbrica la conferma prima che cambi qualcosa.",
+      "asksSome": "Confermato. Potete ancora aggiungere righe e cambiare ciò che non è ancora fissato: una cella bloccata dice il perché. Ogni riga nuova e ogni modifica è una {ask} (ambra): la fabbrica la conferma prima che cambi qualcosa.",
       "ownPrice": "Il vostro prezzo si salva subito.",
       "reads": "Potete leggere queste righe. Prezzi e modifiche sono per i compratori di {customer}.",
       "readsPrices": "Potete leggere queste righe. Le modifiche sono per i compratori di {customer}.",

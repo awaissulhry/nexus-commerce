@@ -17,14 +17,14 @@ import { Loading, ReadFailed } from './parts'
 
 /**
  * One ask about the whole order in one small window: another day (sooner or later), or another address (one of the own addresses, or a new
- * one typed here). It goes at the first press; only when something would be lost or cost does a second step say so first. Draws only.
+ * one typed here). One page, one press: what would be lost or cost stands under the answer before it goes. Draws only.
  */
 export interface WholeAskModel {
   readonly id: WholeAskId
   readonly number: string
   readonly state: 'loading' | 'error' | 'ready'
   readonly draft: WholeDraft
-  readonly step: 'edit' | 'impact'
+  /** What it means; null: nothing to know. */
   readonly impact: AskImpactModel | null
   readonly busy: boolean
   /** Why Send waits, in words; null: it can go. */
@@ -47,6 +47,7 @@ export interface WholeAskActions {
   readonly onBack?: () => void
   readonly onClose?: () => void
   readonly onRetry?: () => void
+  readonly onRetryImpact?: () => void
 }
 
 export const addressLine = (address: Pick<LineShipTo, 'line1' | 'postalCode' | 'city' | 'country'>): string => [address.line1, [address.postalCode, address.city].filter(Boolean).join(' '), address.country].filter(Boolean).join(', ')
@@ -87,13 +88,6 @@ export function WholeAskBody({ model, actions }: { readonly model: WholeAskModel
   const put = (part: Partial<WholeDraft>) => actions?.onDraft?.({ ...draft, ...part })
   if (model.state === 'loading') return <Loading rows={2} height={56} />
   if (model.state === 'error') return <ReadFailed title={order('ask.failed')} onRetry={actions?.onRetry} />
-  if (model.step === 'impact' && model.impact)
-    return (
-      <div className="fw-pord-stack">
-        <AskImpact model={model.impact} />
-        {model.problem ? <Banner tone="danger" title={model.problem} /> : null}
-      </div>
-    )
   return (
     <div className="fw-pord-stack">
       {model.id === 'DAY' ? (
@@ -137,6 +131,7 @@ export function WholeAskBody({ model, actions }: { readonly model: WholeAskModel
       <Field label={t('wholeAsk.note')}>
         <Textarea value={draft.note} rows={2} limit={MAX_NOTE} onChange={(event) => put({ note: event.target.value })} />
       </Field>
+      {model.impact ? <AskImpact model={model.impact} onRetry={actions?.onRetryImpact} /> : null}
       {model.problem ? <Banner tone="danger" title={model.problem} /> : null}
     </div>
   )

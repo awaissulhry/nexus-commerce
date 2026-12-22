@@ -4,24 +4,23 @@ import { useRef, useState, type ReactNode } from 'react'
 import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
 import { isApiError } from '../../../lib/api/errors'
 import { askRequest, fetchImpact, type ChangeRequest, type ChangeRules, type OrderLine } from './api'
-import { impactViewOf, productionAskRefusal, type AskChoice, type ImpactView } from './ask-model'
+import { impactHeld, impactShown, impactViewOf, productionAskRefusal, type AskChoice } from './ask-model'
 import { usePageWords } from './page-words'
-import { daysMoved, EMPTY_WHOLE, goesAtOnce, ownAddressLines, leftAlready, wholeAskOf, type WholeAskId, type WholeDraft } from './whole-ask'
+import { useLiveImpact } from './use-live-impact'
+import { daysMoved, EMPTY_WHOLE, nothingNew, ownAddressLines, leftAlready, wholeAskOf, type WholeAskId, type WholeDraft } from './whole-ask'
 import { WholeAskWindow } from './view/WholeAskWindow'
 import { useOrderWords } from './words'
 
 interface Open {
   readonly id: WholeAskId
   readonly draft: WholeDraft
-  readonly step: 'edit' | 'impact'
-  readonly view: ImpactView | null
   readonly busy: boolean
   readonly problem: string | null
 }
 
 /**
- * "Another day" and "Another address" of one order: what it means is read at the press; with nothing to say it goes at once, else that is
- * shown first. One key for the same ask, so a lost answer never asks twice.
+ * "Another day" and "Another address" of one order: what it means is read while it is filled in and stands under it, so the first press
+ * sends. One key for the same ask, so a lost answer never asks twice.
  */
 export function useWholeAsk(input: {
   readonly api: ApiClient
@@ -45,22 +44,23 @@ export function useWholeAsk(input: {
   const slot = useRef<{ readonly body: string; readonly key: string } | null>(null)
   const facts = { today: input.today, promise: input.promise, choices: input.choices, lines: input.lines }
   const ask = state ? wholeAskOf(state.id, state.draft, facts) : null
-  const refused = (error: unknown) => {
+  // A value the server names is said in its own words; everything else as the other asks say it.
+  const wordsOf = (error: unknown): string => {
     const refusal = productionAskRefusal(error)
-    // A value the server names is said in its own words; everything else as the other asks say it.
-    const own = isApiError(error) && error.kind === 'invalid' ? (error.issues[0]?.message ?? null) : null
-    setState((now) => (now ? { ...now, busy: false, step: 'edit', problem: own ?? words.t(refusal.key) } : now))
     if (refusal.reread) input.onReread()
+    return (isApiError(error) && error.kind === 'invalid' ? (error.issues[0]?.message ?? null) : null) ?? words.t(refusal.key)
   }
+  const { impact, again } = useLiveImpact({
+    body: ask && !('missing' in ask) ? ask.body : null,
+    read: (body, signal) =>
+      fetchImpact(input.api, input.orderId, body, signal).then((read) => impactViewOf(body.kind, read.impact, { seesPrices: input.seesPrices, fee: null, money: (minor) => words.money(minor, input.currency), sizesAsked: false })),
+    refused: (error) => (isApiError(error) && (error.kind === 'conflict' || error.kind === 'invalid') ? wordsOf(error) : null),
+  })
+  const held = impact?.problem ?? (impact ? impactHeld(impact) : null)
   const send = async () => {
-    if (!state || state.busy || !ask || 'missing' in ask) return
+    if (!state || state.busy || !ask || 'missing' in ask || held) return
     setState({ ...state, busy: true, problem: null })
     try {
-      if (state.step === 'edit') {
-        const read = await fetchImpact(input.api, input.orderId, ask.body)
-        const view = impactViewOf(ask.kind, read.impact, { seesPrices: input.seesPrices, fee: null, money: (minor) => words.money(minor, input.currency), sizesAsked: false })
-        if (!goesAtOnce(state.id, view)) return setState((now) => (now ? { ...now, busy: false, step: 'impact', view } : now))
-      }
       const body = JSON.stringify(ask.body)
       if (slot.current?.body !== body) slot.current = { body, key: newIdempotencyKey() }
       const { request } = await askRequest(input.api, input.orderId, ask.body, slot.current.key)
@@ -68,15 +68,15 @@ export function useWholeAsk(input: {
       setState(null)
       input.onSent(request)
     } catch (error) {
-      refused(error)
+      const problem = wordsOf(error)
+      setState((now) => (now ? { ...now, busy: false, problem } : now))
     }
   }
   const own = ownAddressLines(input.lines)
-  const blocked = state?.step === 'impact' && state.view?.headline.tone === 'danger' ? words.t(state.view.headline.key) : null
   return {
     open: (id) => {
       slot.current = null
-      setState({ id, draft: EMPTY_WHOLE, step: 'edit', view: null, busy: false, problem: null })
+      setState({ id, draft: EMPTY_WHOLE, busy: false, problem: null })
     },
     window: state ? (
       <WholeAskWindow
@@ -85,11 +85,10 @@ export function useWholeAsk(input: {
           number: input.number,
           state: input.rules.read ? 'ready' : input.rules.state === 'error' ? 'error' : 'loading',
           draft: state.draft,
-          step: state.step,
-          impact: state.view ? { state: 'ready', view: state.view } : null,
+          impact: impactShown(impact, (view) => nothingNew(state.id, view)),
           busy: state.busy,
-          held: state.busy ? words.t('held.busy') : !input.rules.read ? words.t('held.busy') : ask && 'missing' in ask ? t(ask.missing) : blocked,
-          problem: state.problem,
+          held: state.busy ? words.t('held.busy') : !input.rules.read ? words.t('held.busy') : ask && 'missing' in ask ? t(ask.missing) : impact?.problem ? impact.problem : held ? words.t(held) : null,
+          problem: state.problem ?? impact?.problem ?? null,
           today: input.today,
           promise: input.promise,
           moved: state.id === 'DAY' ? daysMoved(state.draft.day, input.promise) : null,
@@ -101,12 +100,12 @@ export function useWholeAsk(input: {
           onDraft: (draft) => setState((now) => (now && !now.busy ? { ...now, draft, problem: null } : now)),
           onSend: () => void send(),
           onBack: () => {
-            if (state.step === 'impact') return setState({ ...state, step: 'edit', view: null })
             setState(null)
             input.onBack()
           },
           onClose: () => setState((now) => (now?.busy ? now : null)),
           onRetry: input.onReread,
+          onRetryImpact: again,
         }}
       />
     ) : null,

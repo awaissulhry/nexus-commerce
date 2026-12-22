@@ -389,11 +389,9 @@
     "cancel": "Cancel"
   },
   "change": {
-    "reviewStep": "Step 2 of 2: check and send",
     "failed": "What may change could not be read",
     "line": "Line {seq} · {style} · {colour}",
-    "back": "Back",
-    "sendKeys": "⌘ Enter sends."
+    "back": "Back"
   },
   "cancel": {
     "title": "Ask to cancel · {number}",
@@ -703,12 +701,6 @@
       "why": "Why do you want to pause?",
       "whyHint": "A few words are enough."
     },
-    "review": {
-      "hint": "Check what you ask and what it means. Nothing changes until we answer.",
-      "what": "You ask",
-      "first": "Ships first",
-      "cell": "Line {seq}, size {size}: {count}"
-    },
     "impact": {
       "title": "What it means",
       "nothingFrozen": "All you ask can still be changed.",
@@ -739,7 +731,7 @@
       "failed": "We could not read what it means.",
       "reading": "Still reading what it means…",
       "failedHeld": "Read what it means first: Try again above.",
-      "blockedHeld": "Part of what you ask cannot change any more: go back and change your request."
+      "blockedHeld": "A part of what you ask is fixed: the note above says which one and why."
     },
     "design": {
       "lines": "Lines",
@@ -778,15 +770,14 @@
         "fileGone": "A file you picked cannot go with the request now: take it off and send again."
       },
       "impact": {
-        "priced": "Frozen since cutting: a design change is priced.",
+        "priced": "Cutting started: a change of the design has a price.",
         "notCut": "Nothing of these lines is cut yet.",
         "date": "We tell you the date with our answer.",
         "linesLabel": "Where each line is"
       },
       "review": {
         "files_one": "{count} file",
-        "files_other": "{count} files",
-        "noFiles": "No files"
+        "files_other": "{count} files"
       }
     }
   },

@@ -389,11 +389,9 @@
     "cancel": "Annulla"
   },
   "change": {
-    "reviewStep": "Passo 2 di 2: controllate e inviate",
     "failed": "Non è stato possibile leggere cosa si può cambiare",
     "line": "Riga {seq} · {style} · {colour}",
-    "back": "Indietro",
-    "sendKeys": "⌘ Invio invia."
+    "back": "Indietro"
   },
   "cancel": {
     "title": "Chiedete di annullare · {number}",
@@ -703,12 +701,6 @@
       "why": "Perché volete mettere in pausa?",
       "whyHint": "Bastano poche parole."
     },
-    "review": {
-      "hint": "Controllate cosa chiedete e cosa comporta. Nulla cambia finché non rispondiamo.",
-      "what": "Chiedete",
-      "first": "Parte prima",
-      "cell": "Riga {seq}, taglia {size}: {count}"
-    },
     "impact": {
       "title": "Cosa comporta",
       "nothingFrozen": "Tutto quello che chiedete si può ancora cambiare.",
@@ -739,7 +731,7 @@
       "failed": "Non siamo riusciti a leggere cosa comporta.",
       "reading": "Stiamo ancora leggendo cosa comporta…",
       "failedHeld": "Prima leggete cosa comporta: riprovate qui sopra.",
-      "blockedHeld": "Una parte di ciò che chiedete non si può più cambiare: tornate indietro e cambiate la richiesta."
+      "blockedHeld": "Una parte di ciò che chiedete è fissata: la nota qui sopra dice quale e perché."
     },
     "design": {
       "lines": "Righe",
@@ -778,15 +770,14 @@
         "fileGone": "Un file scelto ora non può andare con la richiesta: toglietelo e inviate di nuovo."
       },
       "impact": {
-        "priced": "Bloccato dal taglio: una modifica del design ha un prezzo.",
+        "priced": "Il taglio è iniziato: una modifica del design ha un costo.",
         "notCut": "Niente di queste righe è ancora tagliato.",
         "date": "Vi diamo la data con la nostra risposta.",
         "linesLabel": "A che punto è ogni riga"
       },
       "review": {
         "files_one": "{count} file",
-        "files_other": "{count} file",
-        "noFiles": "Nessun file"
+        "files_other": "{count} file"
       }
     }
   },
