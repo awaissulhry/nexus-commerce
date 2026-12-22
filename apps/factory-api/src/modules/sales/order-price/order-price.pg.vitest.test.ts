@@ -484,6 +484,20 @@ describe('the order goes on', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     expect(await holdsOf([before[2]!.id])).toEqual({ [before[2]!.id]: 'TOO_HIGH' })
   })
 
+  it('an order split in two: what the customer is asked about the other half later is no question about this one', async () => {
+    const orderId = await confirmed(await sentOrder('Made-up suits, split and asked again', 2))
+    const before = await linesNow(orderId)
+    await toFollow(before.map((line) => line.id))
+    await priced(orderId, ['600', '620'], true)
+    await answer((await asksOn(orderId)).at(-1)!.id, 'REFUSED', 'Made-up: too high.')
+    const split = await as(owner, 'POST', `/sales/orders/${orderId}/split`, { version: await orderVersion(orderId), parts: [{ lines: [{ lineId: before[0]!.id }] }] }, 201)
+    const partId = split.orders[0].id as string
+    const stateOf = async (id: string) => (await as(sales, 'GET', `${priceUrl('ORDER', id)}/state`)).state as string
+    expect([await stateOf(orderId), await stateOf(partId)]).toEqual(['TOO_HIGH', 'TOO_HIGH'])
+    await priced(orderId, ['580'], true)
+    expect([await stateOf(orderId), await stateOf(partId)]).toEqual(['WAITS', 'TOO_HIGH'])
+  })
+
   it('the lines changed at their own page count too: up without asking waits, the customer’s yes to the changed order frees it, its no holds it', async () => {
     const orderId = await confirmed(await sentOrder('Made-up suits, changed at their lines'))
     const [line] = await linesNow(orderId)
