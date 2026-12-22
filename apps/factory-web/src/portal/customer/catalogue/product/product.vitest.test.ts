@@ -627,7 +627,7 @@ describe('owr-s4-33 — the customer\'s AGREED price as the design, and none whe
 
   const read = catalogueRead()
   const groups = (seesPrices: boolean, locale: 'en' | 'it' = 'en') =>
-    render(createElement(ProductGroups, { styles: seesPrices ? read.styles : catalogueRead({}, false).styles, pictures: {}, currency: read.currency, seesPrices, addHeld: null }), locale)
+    render(createElement(ProductGroups, { styles: seesPrices ? read.styles : catalogueRead({}, false).styles, pictures: {}, prefix: '/p/SEED', currency: read.currency, seesPrices, addHeld: null }), locale)
   it('the Products cards: a green flag with the agreed price or range; a product with nothing agreed has NO price; never "from"', () => {
     const html = groups(true)
     const pills = [...html.matchAll(/<span class="[^"]*nds-pill[^"]*success[^"]*"[^>]*>([^<]*)</g)].map((match) => match[1])

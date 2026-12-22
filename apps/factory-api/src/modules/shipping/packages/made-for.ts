@@ -51,6 +51,9 @@ export async function madeForOf(db: Reader, partyId: string, lineIds: readonly s
   return out
 }
 
+/** At most this many files get an address for one page, as on the office's (production/baskets/pictures.ts); the rest shows the product's picture. */
+const FILES_MOST = 200
+
 /** The picture of a piece on the customer's pages. */
 export type PiecePicture = { readonly url: string; readonly expiresAt: string }
 
@@ -72,7 +75,7 @@ export async function customerPicturesOf(
     const current = await currentPictures(client, orders.map((order) => order.pictureFileId!))
     const chosen = new Map(orders.map((order) => [order.id, current.get(order.pictureFileId!)!]))
     const fileOf = new Map(lineIds.flatMap((lineId) => { const fileId = designs.get(lineId)?.fileId ?? chosen.get(names.get(lineId)!.orderId); return fileId ? [[lineId, fileId] as const] : [] }))
-    const ids = [...new Set(fileOf.values())]
+    const ids = [...new Set(fileOf.values())].slice(0, FILES_MOST)
     const files = ids.length === 0 ? [] : await client.storedFile.findMany({ where: { id: { in: ids }, partyId, status: 'AVAILABLE', priced: false, visibility: { has: 'PARTNER' } }, select: { id: true, contentType: true, originalName: true, storeAccountId: true, thumbnailKey: true, storageKey: true, status: true } })
     const walled = files.length === 0 ? new Set<string>() : await contentWalledFor(client, partyId, files.map((file) => file.id))
     return { fileOf, files: files.filter((file) => !walled.has(file.id)) }

@@ -372,7 +372,8 @@ describe('what the customer is offered and reads', { timeout: SLOW_TEST_TIMEOUT_
     for (const [act, body] of [['no', { code: 'OTHER' }], ['change', {}]] as const) {
       const held = await world.office('answerer', 'POST', `/shipping/packages/${pack.id}/${act}`, { ...body, words })
       expect([held.status, pathsOf(held.body)], act).toEqual([409, ['refusal/NAMES_A_PRICE']])
-      expect(held.text).not.toContain('50')
+      // The words of the answer; its request id is a random one and may hold any digits.
+      expect(JSON.stringify({ ...held.body.error, requestId: null })).not.toContain('50')
     }
     const { package: no } = await office('POST', `/shipping/packages/${pack.id}/no`, { code: 'OTHER', words, pricesInWordsOk: true })
     expect(no.refusal.words).toBe(words)
