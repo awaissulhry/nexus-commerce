@@ -289,9 +289,9 @@ export function helpCallName(type: Pick<CallType, 'code' | 'labelIt' | 'labelEn'
 }
 
 /** What the one tap does: shows the station's open call of that type, the one still on this tablet, or sends (help/model). */
-export function helpPress(station: HelpStation, type: CallType, queued: readonly QueuedCall[]): TilePress {
+export function helpPress(station: HelpStation, type: CallType, queued: readonly QueuedCall[], now: Date): TilePress {
   const tile = station.tiles.find((entry) => entry.type.id === type.id) ?? { type, open: null }
-  return tilePress(tile, queued)
+  return tilePress(tile, queued, now)
 }
 
 // ---- refusals ----------------------------------------------------------------------------------------------------------------

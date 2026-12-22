@@ -12,7 +12,7 @@ import { AsOfMemory } from '../shared/as-of'
 import { queuedView } from '../shared/queued'
 import type { TaskProblem } from '../shared/task-api'
 import { addDetails, readHelpStation, type HelpCall, type HelpStation } from './api'
-import { askOf, CALL_ANSWER, CALL_SEND, callWords, closePayload, detailsHeld, detailsOf, newlyOnTheWay, ownQueued, queuedCalls, reasonPicked, sendPayload, tilePress } from './model'
+import { askOf, CALL_ANSWER, CALL_SEND, callOfPress, callWords, closePayload, detailsHeld, detailsOf, freeIn, heldBy, looseCalls, newlyOnTheWay, ownQueued, queuedCalls, reasonPicked, sendPayload, tilePress } from './model'
 import { keepHelp, keptHelp } from './kept'
 import { HelpView, type HelpAction, type HelpStep } from './view/HelpView'
 
@@ -118,7 +118,7 @@ export function FloorHelp() {
     void read().then((value) => {
       const now = current.current
       if (now.kind !== 'queued' || now.clientEventId !== shown.clientEventId) return
-      const call = value?.open.find((entry) => entry.type.id === shown.typeId)
+      const call = callOfPress(value?.open ?? [], view.item.result, shown.typeId)
       if (call) setStep({ kind: 'call', callId: call.id })
     })
   }, [queueSnapshot, read])
@@ -127,10 +127,23 @@ export function FloorHelp() {
   const workerId = me?.worker.id ?? null
   const queued = useMemo(() => ownQueued(queuedCalls(queueSnapshot.items), station?.value ?? null, workerId), [queueSnapshot.items, station, workerId])
 
+  // A tile that a call with no name holds is free again after the moment (model.ts heldBy): drawn again then.
+  const [now, setNow] = useState(() => new Date())
+  useEffect(() => {
+    const at = new Date()
+    setNow(at)
+    const wait = station ? freeIn(station.value, at) : null
+    if (wait === null) return
+    const timer = setTimeout(() => setNow(new Date()), wait)
+    return () => clearTimeout(timer)
+  }, [station])
+  const shownStation = useMemo(() => (station ? { ...station.value, tiles: station.value.tiles.map((tile) => ({ ...tile, open: heldBy(tile, now) })) } : null), [station, now])
+  const loose = useMemo(() => (station ? looseCalls(station.value, now) : []), [station, now])
+
   const press = async (typeId: string) => {
     const tile = station?.value.tiles.find((entry) => entry.type.id === typeId)
     if (!tile) return
-    const what = tilePress(tile, queued)
+    const what = tilePress(tile, queued, new Date())
     feedback('success')
     if (what.kind === 'open') return setStep({ kind: 'call', callId: what.callId })
     if (what.kind === 'queued') return setStep({ kind: 'queued', clientEventId: what.clientEventId, typeId, ticks: 'saved', refusal: null })
@@ -216,6 +229,8 @@ export function FloorHelp() {
     switch (action.type) {
       case 'tile':
         return void press(action.typeId)
+      case 'call':
+        return setStep({ kind: 'call', callId: action.callId })
       case 'back':
         return back()
       case 'home':
@@ -266,5 +281,5 @@ export function FloorHelp() {
   useFloorKeys({ escape: back })
 
   if (!me) return null
-  return <HelpView model={{ frame, online, step, station: station?.value ?? null, asOf: station?.asOf ?? null, queued, departments }} onAction={onAction} onFrame={onFrame} />
+  return <HelpView model={{ frame, online, step, station: shownStation, loose, asOf: station?.asOf ?? null, queued, departments }} onAction={onAction} onFrame={onFrame} />
 }

@@ -3,7 +3,7 @@ import type { ScanIdKind } from '@nexus/factory-domain/numbering/kinds'
 import type { ApiClient } from '../../lib/api/client'
 import { isApiError } from '../../lib/api/errors'
 import { discardRefused, fetchMine, sendQueue, type MineAnswer } from './api'
-import { applyAnswers, applyClosed, isLow, nextSend, pruned, remainingOf, takeNumber, withBlocks, type ClockCheck, type Numbers, type QueueItem, type StorageState } from './model'
+import { applyAnswers, applyClosed, isCall, isLow, nextSend, pruned, remainingOf, takeNumber, withBlocks, type ClockCheck, type Numbers, type QueueItem, type StorageState } from './model'
 import { EMPTY_META, mergeMeta, type Meta, type QueueStorage } from './storage'
 import { addSent, sentEntryOf, type SentNote } from '../me/sent-log' // owr-s5-20 step 14: My record keeps what went at once, on the device
 
@@ -11,7 +11,8 @@ import { addSent, sentEntryOf, type SentNote } from '../me/sent-log' // owr-s5-2
  * The tablet's offline queue at run time (B-W0-30; PLT-237, PLT-239, PLT-240, PLT-242; design floor.sync): every floor
  * action that may queue (factory-domain floor-sync QUEUED_ACTIONS) is saved here first — "Saved on this tablet", one
  * tick — and sent in the queue's order when the network is there; the server's answer moves it to "Recorded by the
- * office" (two ticks), or to the refused list with its reason and one fix. Sends happen when the network comes back,
+ * office" (two ticks), or to the refused list with its reason and one fix. A call for help goes before everything else, in
+ * a send of its own. Sends happen when the network comes back,
  * when the screen comes back into view, after each new action, and on a timer while anything waits; one at a time.
  * A label the action prints offline takes its number from the tablet's own block (the queue tops the blocks up with
  * each send). Actions that need a number from the office at once (receipts, inspections, releases) never come here:
@@ -19,6 +20,10 @@ import { addSent, sentEntryOf, type SentNote } from '../me/sent-log' // owr-s5-2
  */
 
 export type QueueProblem = 'signedOut' | 'unavailable' | null
+
+const isSignedOut = (error: unknown): boolean => isApiError(error) && error.kind === 'signed_out'
+/** The office answered, with a failure; false: the network failed, so nothing else gets through either. */
+const isAnswered = (error: unknown): boolean => isApiError(error) && error.status > 0
 
 /** With nothing to send, the person's refused list is read again at most this often (the office may discard one). */
 const REFRESH_EVERY_MS = 5 * 60_000
@@ -265,29 +270,49 @@ export class FloorQueue {
       return
     }
     this.set({ sending: true })
+    // The calls for help this run sent: they go first, in a send of their own (model.ts nextSend); one that failed holds nothing else.
+    const called = new Set<string>()
+    let failedCall = false
+    /** After a failed send of several, each call goes alone: what one of them does is never said of the others. */
+    let alone = false
+    let rest = 0
     try {
       for (let round = 0; round < 20; round++) {
-        const batch = nextSend(this.snapshot.items, deviceId, undefined, workerId)
+        const next = nextSend(this.snapshot.items, deviceId, undefined, workerId, called)
+        const calls = next.some(isCall)
+        const batch = calls && alone ? next.filter(isCall).slice(0, 1) : next
         // The tablet's own counts only for the kinds running low (or before it knows its blocks): each top-up is audited.
-        const blocks = due(this.meta.numbers).map((kind) => ({ kind, remaining: remainingOf(this.meta.numbers, kind) }))
-        if (batch.length === 0 && (round > 0 || blocks.length === 0)) break
-        const answer = await sendQueue(this.api, {
+        const blocks = calls ? [] : due(this.meta.numbers).map((kind) => ({ kind, remaining: remainingOf(this.meta.numbers, kind) }))
+        if (batch.length === 0 && (rest > 0 || blocks.length === 0)) break
+        if (calls) for (const item of batch) called.add(item.clientEventId)
+        else rest++
+        const sent = sendQueue(this.api, {
           sentAt: this.now().toISOString(),
           events: batch.map((item) => ({ clientEventId: item.clientEventId, seq: item.seq, kind: item.kind, occurredAt: item.occurredAt, workerId: item.workerId, payload: item.payload })),
           ...(blocks.length > 0 ? { blocks } : {}),
         })
+        const answer = calls ? await sent.catch((error: unknown) => (isSignedOut(error) || !isAnswered(error) ? Promise.reject(error) : null)) : await sent
+        if (answer === null) {
+          if (batch.length > 1) {
+            alone = true
+            for (const item of batch) called.delete(item.clientEventId)
+          } else failedCall = true
+          continue
+        }
         const items = applyAnswers(this.snapshot.items, answer.events)
         const changed = items.filter((item, index) => item !== this.snapshot.items[index])
         const numbers = answer.blocks ? withBlocks(this.meta.numbers, answer.blocks.scanTag, answer.blocks.blocks) : this.meta.numbers
         await this.persist(changed, { lastSentAt: answer.serverTime, numbers })
         this.set({ clock: answer.clock, problem: null })
-        // Everything answered was taken; another round only when the send was full.
+        // Everything answered was taken; another round after the calls, and when the send was full.
+        if (calls) continue
         if (batch.length < 50 || answer.events.every((event) => event.status === 'waiting')) break
       }
+      if (failedCall) this.set({ problem: 'unavailable' })
       // owr-a-gh3 (glitch hunt A13): the refused list read after a send that landed — its failure is no "the office did not answer".
       await this.refresh().catch(() => undefined)
     } catch (error) {
-      this.set({ problem: isApiError(error) && error.kind === 'signed_out' ? 'signedOut' : 'unavailable' })
+      this.set({ problem: isSignedOut(error) ? 'signedOut' : 'unavailable' })
     } finally {
       this.set({ sending: false })
     }

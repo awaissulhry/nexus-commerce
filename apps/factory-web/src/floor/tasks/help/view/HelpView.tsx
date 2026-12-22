@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react'
 import { ArrowLeft, Camera, Check, CircleAlert, ClipboardPen, Flag, HardHat, House, MapPin, MessageSquarePlus, Package, RotateCw, ShieldAlert, ShieldCheck, TriangleAlert, Users, WifiOff, Wrench, X } from 'lucide-react'
 import { Field } from '@nexus/ui/components'
-import { FloorActionBar, FloorButton, FloorTile, FloorTileGrid, QuantityPad, qtyHeldReason, type FloorActions, type FloorTone } from '@nexus/ui/floor'
+import { FloorActionBar, FloorButton, FloorList, FloorListRow, FloorTile, FloorTileGrid, QuantityPad, qtyHeldReason, type FloorActions, type FloorTone } from '@nexus/ui/floor'
 import { FloorCard } from '@nexus/ui/floor/FloorCard/index'
 import { FloorElapsed } from '@nexus/ui/floor/FloorElapsed/index'
 import { ReasonGrid, type ReasonTile } from '@nexus/ui/floor/ReasonGrid/index'
@@ -34,7 +34,8 @@ import { useDataLanguage } from '../../../../lib/floor-words/data-words'
  *
  *   Who do you need?  the site's call types (icon + colour + word): one tap sends, on every device, also where no station and no
  *                     department is known: a call for help never waits for a question. A tile with
- *                     an open call or one still on this tablet shows it, never a second call. Offline, honestly: the call
+ *                     an open call or one still on this tablet shows it, never a second call (a SAFETY call that names nobody:
+ *                     only for a minute, then the tile is the next person's and the call stands in a list under the tiles). Offline, honestly: the call
  *                     waits on this tablet, so call out loud or use the line lamp
  *   Where are you?    asked on the call's own card AFTER it went out, only when its sender stood at no station: one tap
  *   Your call         type, sent time, the elapsed time big, who acknowledged ("Paolo · Line 1 team · on the way")
@@ -65,6 +66,8 @@ export interface HelpViewModel {
   readonly online: boolean
   readonly step: HelpStep
   readonly station: HelpStation | null
+  /** The open calls no tile shows (a SAFETY call that names nobody: its tile is free for the next person). */
+  readonly loose?: readonly HelpCall[]
   /** The station as this tablet read it, with the time (offline). */
   readonly asOf: string | null
   /** The calls saved on this tablet and not yet recorded. */
@@ -76,6 +79,8 @@ export interface HelpViewModel {
 
 export type HelpAction =
   | { type: 'tile'; typeId: string }
+  /** An open call no tile shows: its card. */
+  | { type: 'call'; callId: string }
   | { type: 'back' }
   | { type: 'home' }
   | { type: 'solved' }
@@ -179,6 +184,13 @@ export function HelpView({ model, onAction, onFrame }: HelpViewProps) {
               </FloorTileGrid>
             )}
           </section>
+          {(model.loose ?? []).length > 0 ? (
+            <FloorList label={t('tiles.stillOpen')}>
+              {model.loose!.map((call) => (
+                <FloorListRow key={call.id} icon={callIcon(call.type)} title={t('tiles.sentAt', { type: callWords(call.type, lang), time: time(call.sentAt) })} meta={t(`status.${call.status}`)} onPress={() => send({ type: 'call', callId: call.id })} />
+              ))}
+            </FloorList>
+          ) : null}
         </div>
       )
       break
