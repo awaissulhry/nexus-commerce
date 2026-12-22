@@ -297,6 +297,8 @@ export const homeView = output({
   }).nullable(),
   /** How many baskets of another team wait in this department for hands ("Help: take it"): a number only, never which ones. */
   otherTeam: z.number().int().nonnegative(),
+  /** How many baskets stand in this department that only the people they were given to may open: a number only, never which ones. */
+  onlyNamed: z.number().int().nonnegative(),
 })
 export type HomeView = z.infer<typeof homeView>
 

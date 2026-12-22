@@ -1,7 +1,7 @@
 import type { Permission } from '../../core/permissions'
 import type { BothWords, StandsOn } from '../../core/take-back'
 import { capAt, scannedOperations, standingKey, type ScanFact, type ScanOperation, type ScanRefusal } from '../../production/scans/rules'
-import { openChecks, type ReleaseCheck, type ReleaseCheckCode } from './rules'
+import { openChecks, releaseChecks, type ReleaseCheck, type ReleaseCheckCode, type ReleaseFacts } from './rules'
 
 /**
  * One basket passed and released in ONE press at the quality step (pure; API modules/production/baskets/check-once.ts). The press looks
@@ -41,6 +41,17 @@ export const releaseWaits = (checks: readonly ReleaseCheck[]): ReleaseWait[] =>
   openChecks(checks)
     .filter((check) => check.code !== 'LABELS' && check.code !== 'SERIALS')
     .map((check) => ({ code: check.code, message: check.message, fix: check.fix ?? '' }))
+
+/**
+ * What the release would wait for if the check were signed now, said BEFORE anybody signs: the same rules over the same facts, with the check
+ * as it will stand (passed, of these garments). Who releases it is not among them: the second person a rule asks for is said by its own
+ * words, and a maker's press is refused before the signature.
+ */
+export const releaseWaitsAhead = (facts: ReleaseFacts, garments: number): ReleaseWait[] =>
+  releaseWaits(releaseChecks({ ...facts, quantity: garments, inspection: { label: 'The final check', status: 'PASSED', lotSize: garments, releasedFrom: 0 } })).filter((wait) => wait.code !== 'MAKER' && wait.code !== 'SECOND_PERSON')
+
+/** Whether the press has labels to print for these garments (a release needs one for each). */
+export const labelsMissing = (facts: ReleaseFacts, garments: number): boolean => (facts.tracking === 'SERIAL' ? facts.serials.available < garments : facts.labels.printed < facts.cell.netReleased + garments)
 
 const refused = (code: ScanRefusal['code'], message: string, fix: string): ScanRefusal => ({ code, message, fix, final: true })
 

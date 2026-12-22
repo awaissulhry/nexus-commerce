@@ -23,7 +23,7 @@ import { HELP_READY } from '../help'
 // The final check on this page: its points, the press and its PIN, "Not good" with one word.
 import { faultOfNote } from '@nexus/factory-domain/quality/final/tiles'
 import { followed } from '../../queue/online-first'
-import { checkedOnItsPage, signAfter, signOpened, takenOff, ticked, type SignHeld } from '../check/model'
+import { checkedOnItsPage, notReleasedWords, signAfter, signOpened, takenOff, ticked, waitsAheadOf, type SignHeld } from '../check/model'
 import { phoneJobsOf } from '../home/home-kit'
 import { BASKET_HOME, basketNameOf, deptOf, dockOf, elsewhereOf, putFlash, qualityOf, startRouteOf, stepBarOf, stepDone, viewOf, type BasketView, type DoneFlash } from '../model'
 import { BASKET_NS } from '../parts'
@@ -157,6 +157,7 @@ export function BasketPage({ code }: { readonly code: string }) {
   const [pointsCode, setPointsCode] = useState<string | null>(null)
   const [notGood, setNotGood] = useState<'words' | 'photo' | null>(null)
   const [sign, setSign] = useState<SignHeld | null>(null)
+  const [justPassed, setJustPassed] = useState(false)
   const [gotIt, setGotIt] = useState<readonly string[]>(() => gotItHere())
   // owb-fl-lm6 row 8: the dock's short message (P's floor toast, 2.6 s).
   const [qcSaid, setQcSaid] = useState<string | null>(null)
@@ -589,7 +590,8 @@ export function BasketPage({ code }: { readonly code: string }) {
       if (answer.problem.kind === 'signedOut') return void sessionEnded()
       const next = signAfter(held, answer.problem)
       setSign(next)
-      if (next) return
+      // The PIN is asked: what they sign is read again now (a paper added, or missing, since the page was opened).
+      if (next) return void read(scanned)
       feedback('error')
       setProblem(said(answer.problem))
       return void read(scanned)
@@ -602,7 +604,8 @@ export function BasketPage({ code }: { readonly code: string }) {
       undoStore.put(me.worker.id, { kind: 'release', releaseId: release.id, bundleId: view.basket.id, code: view.basket.code, ...(labels.problem ? { labelProblem: true } : {}), pic })
       return goHome()
     }
-    // Checked and signed; its release waits: the page says what for.
+    // Checked and signed; its release waits: the page says so first, and what for.
+    setJustPassed(true)
     await read(scanned)
   }
 
@@ -858,7 +861,8 @@ export function BasketPage({ code }: { readonly code: string }) {
         points: steps.find((step) => step.code === pointsCode) ?? null,
         notGood: notGood === 'words' && back && view ? { code: basketNameOf(view.basket.code), to: deptOf(back.department, locale)?.shortName ?? back.name, busy, language: locale } : null,
         notGoodPhoto: notGood === 'photo',
-        sign: sign && view ? { act: sign.act, stage: sign.stage, busy: sign.busy, pinProblem: sign.pinProblem, code: basketNameOf(view.basket.code), size: view.basket.words.size, pieces: tb('facts.pieces', { count: view.check?.standing?.garments ?? view.check?.rights?.garments ?? view.basket.quantity }), name: me.worker.displayName, secondName: view.check?.rights?.secondName ?? false } : null,
+        sign: sign && view ? { act: sign.act, stage: sign.stage, busy: sign.busy, pinProblem: sign.pinProblem, code: basketNameOf(view.basket.code), size: view.basket.words.size, pieces: tb('facts.pieces', { count: view.check?.standing?.garments ?? view.check?.rights?.garments ?? view.basket.quantity }), name: me.worker.displayName, secondName: view.check?.rights?.secondName ?? false, missing: notReleasedWords(tb, waitsAheadOf(view.check), locale) } : null,
+        justPassed,
         sentBack: view?.sentBack ? faultOfNote(view.sentBack.note, locale) : null,
       }}
       onFrame={onFrame}

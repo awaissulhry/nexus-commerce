@@ -7,7 +7,7 @@ import { departmentOfAnswer } from '../../../../lib/department/model'
 import { Modal } from '../../../../lib/i18n/ds-parts'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { basketNameOf } from '../../../../lib/production/basket-name'
-import { backMoves, backStepsOf, CHECK_NS, faulted, pointsOf } from '../model'
+import { backMoves, backStepsOf, CHECK_NS, faulted, onePerOrder, pointsOf } from '../model'
 import { usePointWords } from './CheckPane'
 import type { OnAction, QualityCheckModel } from './model'
 
@@ -78,7 +78,7 @@ export function SendBackDialog({ model, onAction }: { readonly model: QualityChe
   const state = model.back
   const rows = (model.checks.value?.waiting ?? []).filter((row) => state?.bundleIds.includes(row.bundleId))
   const orders = new Set(rows.map((row) => row.workOrderId))
-  const baskets = (model.baskets.value ?? []).filter((basket) => orders.has(basket.basket.workOrderId))
+  const baskets = onePerOrder((model.baskets.value ?? []).filter((basket) => orders.has(basket.basket.workOrderId)))
   const steps = baskets.length === 1 ? backStepsOf(baskets[0]!) : []
   const nameOf = (step: (typeof steps)[number]) => (step.department ? departmentOfAnswer(step.department, locale).name : step.name)
   const word = state?.word !== null || (state?.note.trim().length ?? 0) > 0

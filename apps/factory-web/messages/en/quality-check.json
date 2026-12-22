@@ -107,7 +107,10 @@
     "second": "Passed. Ask for the second name",
     "both": "Release {now} · Ask for {second}",
     "only": "Release",
-    "onlyMany": "Release {count}"
+    "onlyMany": "Release {count}",
+    "passed": "Passed",
+    "passedMany": "Passed: {count}",
+    "partly": "Passed {count}, release {now}"
   },
   "sendBack": "Not good: send back…",
   "sendBackTitle": "Not good: send back",
@@ -144,12 +147,17 @@
   "passedOver": "Passed with a small fault: {words}",
   "openCheck": "See the check",
   "whoCan": "Who can: {people}.",
+  "youCan": "You can solve this.",
+  "forSizes": "Size {sizes}:",
   "where": {
     "OFFICE": "{name} (in the office)",
     "SIGNED_IN": "{name} (signed in on the floor)"
   },
   "anInspector": "an inspector",
   "toldAt": "Told at {time}.",
+  "ahead": {
+    "title": "The check can be done now. The release waits:"
+  },
   "wait": {
     "DOCUMENTS": "The EU declaration or the paper for the user is missing.",
     "CERTIFICATE": "The certificate is missing.",
@@ -157,6 +165,13 @@
     "LOTS": "A material waits for its own release.",
     "LABELS": "The garment label is missing.",
     "SECOND_PERSON": "A second person must release it."
+  },
+  "do": {
+    "CERTIFICATE": "Add the certificate",
+    "DECLARATION": "Make the EU declaration",
+    "USER_INFORMATION": "Make the paper for the user",
+    "COMPLIANCE": "Open the safety papers",
+    "LOTS": "Open the material lots"
   },
   "page": {
     "PLAN": "This piece is checked with a sampling plan, on the check's own page.",
