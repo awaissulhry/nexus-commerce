@@ -9,7 +9,7 @@ import { BASKET_NS, BasketPic, RowFlags, StateFlag, ToneFlag } from '../../parts
 import { BasketSub, subLineOf, usePiecesWord, WorkerMark } from '../../row-words'
 import { HoldFlag, RestrictedFlag } from '../../hold-flags'
 import { HELP2_NAMESPACE } from '../../help/words'
-import { SizeChip } from '../../check/SizeChip'
+import { isSizeCode, SizeChip } from '../../check/SizeChip'
 import './home.css'
 
 /**
@@ -31,6 +31,8 @@ export function BasketCard({ row, locale, now, newDesign, savedHere = false, rtl
   const fwh = useFloorWords(HELP2_NAMESPACE)
   const dept = deptOf(row.step.department, locale)
   const sub = subLineOf({ code: row.customerCode, label: row.label ?? null, pieces: row.pieces ?? null }, usePiecesWord())
+  // Made to measure has its own words in the chip; any other size that is words stands on a line of its own
+  const inChip = Boolean(row.toMeasure) || isSizeCode(row.size)
   return (
     <button type="button" className={`fw-bkc ${dept ? departmentToneClass(dept.tone) : ''}`} data-problem={row.flags.problem ? 'true' : undefined} onClick={onOpen}>
       <span className="fw-bkc-pic">
@@ -40,6 +42,7 @@ export function BasketCard({ row, locale, now, newDesign, savedHere = false, rtl
         {/* owr-s5-17 (look row W-82 (4)): the basket's name "B-0001J1" (the paper's), never the card code */}
         <bdi className="fw-bkc-id">{basketNameOf(row.code)}</bdi>
         {sub ? <BasketSub sub={sub} className="fw-bkc-sub" /> : null}
+        {row.size && !inChip ? <bdi className="fw-bkc-size">{row.size}</bdi> : null}
         <span className="fw-bkc-chips">
           {row.flags.first ? <RowFlags first /> : null}
           {/* Quality sent it back: said on the list, before anybody opens it */}
@@ -86,7 +89,7 @@ export function BasketCard({ row, locale, now, newDesign, savedHere = false, rtl
           {row.worker ? <WorkerMark name={row.worker.name} mine={row.worker.mine} /> : null}
         </span>
       </span>
-      {row.size ? (
+      {row.size && inChip ? (
         <SizeChip size={row.size} toMeasure={Boolean(row.toMeasure)} stacked />
       ) : (
         <span className="fw-bkc-go" aria-hidden="true">

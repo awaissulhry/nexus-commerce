@@ -493,6 +493,10 @@
         "trackingPoll": {
           "name": "Parcel tracking check",
           "what": "Every hour: the carrier is asked where travelling parcels are."
+        },
+        "purgeBoxPhotos": {
+          "name": "Photos of boxes deleted on time",
+          "what": "Every hour: a photo of a packed box is deleted 12 months after it was made."
         }
       },
       "tasks": {

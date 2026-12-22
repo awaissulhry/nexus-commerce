@@ -2,7 +2,7 @@ import type { QueueItem } from '../../../queue/model'
 import type { TaskProblem } from '../../shared/task-api'
 import type { Bench, BenchPackaging } from '../carton/api'
 import { basketNameOf } from '../../../basket/model'
-import type { Box, BoxPage, BoxRow, JobStatus, Package, PackageLine, PackagePiece, Person, TypedSize } from './api'
+import type { Box, Boxes, BoxPage, BoxRow, JobStatus, Package, PackageLine, PackagePiece, Person, TypedSize } from './api'
 
 /**
  * Packing on the phone, as rules without fetching or React (the container asks, these decide, the tests hold them):
@@ -81,8 +81,20 @@ export function pieceRows(box: Pick<Box, 'contents' | 'baskets' | 'noCard'>, kep
   })
 }
 
-/** The box the next scan goes into, else the last one that is closed. */
-export const openBoxOf = (bench: Pick<Bench, 'cartons' | 'openCartonId'>) => bench.cartons.find((carton) => carton.id === bench.openCartonId) ?? null
+/** The box on the screen: the one the packer picked while it is open, else the one the server names. Every scan and every "Take out" names it. */
+export const openBoxOf = (bench: Pick<Bench, 'cartons' | 'openCartonId'>, picked: string | null = null) =>
+  bench.cartons.find((carton) => carton.id === picked && !carton.closed) ?? bench.cartons.find((carton) => carton.id === bench.openCartonId) ?? null
+/** The boxes that are open, when there is more than one (box 1 opened again while box 2 is begun): the packer says which one the pieces go into. */
+export const openBoxes = (bench: Pick<Bench, 'cartons'>) => {
+  const open = bench.cartons.filter((carton) => !carton.closed && !carton.labelled).sort((a, b) => a.seq - b.seq)
+  return open.length > 1 ? open : []
+}
+/** The press "Close and print" did what it was for, whatever its answer: its box is closed, or is no box any more. */
+export const pressIsOver = (boxId: string | null, bench: Pick<Bench, 'cartons'>): boolean => boxId !== null && !bench.cartons.some((carton) => carton.id === boxId && !carton.closed)
+/** The box a press was for, once it is closed; null: it is open, or it is no box any more. */
+export const closedBoxOf = (boxId: string, bench: Pick<Bench, 'cartons'>) => bench.cartons.find((carton) => carton.id === boxId && carton.closed) ?? null
+/** The box was closed with another weight than the one typed last: an earlier press went through, and its answer was lost. */
+export const otherWeight = (carton: { readonly grossWeightKg: string | null }, typedKg: string | null): boolean => typedKg !== null && carton.grossWeightKg !== null && Number(carton.grossWeightKg) !== Number(typedKg)
 /** The boxes that are closed, the newest first. */
 export const closedBoxes = (bench: Pick<Bench, 'cartons'>) => [...bench.cartons].filter((carton) => carton.closed && carton.garments > 0).sort((a, b) => b.seq - a.seq)
 
@@ -106,6 +118,19 @@ export function progressOf(row: Pick<BoxRow, 'pieces' | 'packed' | 'waits'>, sav
 }
 
 export type Stage = 'taken' | 'hold' | 'pack' | 'full' | 'waiting' | 'packed' | 'gone'
+
+/** The first boxes that wait to be packed, for a first page; null: none waits. */
+export function firstBoxes(boxes: Boxes | null): Boxes | null {
+  return boxes !== null && boxes.waiting > 0 ? { ...boxes, toPack: boxes.toPack.slice(0, 3) } : null
+}
+
+/** What the weight window says of the box it closes: its pieces with the scans still kept for it, and whether the whole order lies in this one box. */
+export function boxNow(page: BoxPage, openBox: Pick<BoxPage['bench']['cartons'][number], 'id' | 'garments'> | null, kept: readonly QueueItem[]): { readonly pieces: number; readonly all: boolean } {
+  if (!openBox) return { pieces: 0, all: false }
+  const mine = kept.filter((item) => item.payload.parcelId === undefined || item.payload.parcelId === openBox.id)
+  const pieces = openBox.garments + pieceRows(page.box, mine).reduce((sum, row) => sum + row.saved, 0)
+  return { pieces, all: pieces >= page.box.pieces }
+}
 
 /**
  * Where the packer is with this box. `full`: every piece is in, the open box asks its weight. `waiting`: what is here is in, a piece that
@@ -184,7 +209,7 @@ export function tooHeavy(kg: string | null, type: BenchPackaging | undefined): s
 // ---- a scan that does not go in ----------------------------------------------------------------------------------------------------
 
 /** The codes with words of their own on the phone; any other reads as "Not for this box. Put it back." */
-export const WRONG_CODES = ['BASKET_IN_CARTON', 'BASKET_ELSEWHERE', 'NOT_RELEASED', 'BEYOND_RELEASE', 'UNKNOWN_CODE', 'EXTRA_PIECE', 'SERIAL_NEEDED', 'SIZE_NEEDED', 'QUALITY_HOLD', 'ON_HOLD', 'OTHER_SHIPMENT', 'ALREADY_PACKED', 'NOT_DRAFT', 'CARTON_LABELLED'] as const
+export const WRONG_CODES = ['BASKET_IN_CARTON', 'BASKET_ELSEWHERE', 'NOT_RELEASED', 'BEYOND_RELEASE', 'UNKNOWN_CODE', 'EXTRA_PIECE', 'SERIAL_NEEDED', 'SIZE_NEEDED', 'QUALITY_HOLD', 'ON_HOLD', 'OTHER_SHIPMENT', 'ALREADY_PACKED', 'NOT_DRAFT', 'CARTON_LABELLED', 'CARD_NEEDED', 'CARTON_CLOSED'] as const
 export type WrongCode = (typeof WRONG_CODES)[number] | 'other' | 'offline' | 'unavailable'
 
 /** Not wrong at all: the piece is in, the packer goes on. */

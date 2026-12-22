@@ -932,6 +932,8 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
    `…_packing_baskets_in_boxes_guards` (which basket lies in which carton, after its generated `…_packing_baskets_in_boxes_schema`:
    ParcelBasket — written and removed only while its shipment is a DRAFT, never updated, of a live basket and of a cell the shipment
    carries, over the cartons still going never more than the basket's garments (advisory lock per basket); refusals 'packing: …'),
+   `…_box_label_count_guards` (how many boxes a printed label said, `Parcel.marksCount`, after its generated `…_box_label_count_schema`: labels
+   printed before it get the count they said, past the guards: the rows of boxes that left are shut; empty, or 1 to 9999),
    `…_people_past_stays_guards`
    (EmployeePastStay: written while the person is LEFT, its days fixed, taken back once; `Employee.addedByMistakeAt` set once on a LEFT record; its
    own functions only), `…_people_past_stays_stricter_guards` (it redefines both functions of `…_people_past_stays_guards`: the days are the

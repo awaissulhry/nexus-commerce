@@ -219,6 +219,7 @@ import { collectPackageHandlers } from './platform/privacy/requests/package'
 import { retentionSweepCron } from './platform/privacy/retention/sweep'
 // B-W2b-GF1 (G274): a person's data package deleted on its date (hourly).
 import { purgePackagesCron } from './platform/privacy/requests/purge'
+import { purgeBoxPhotosCron } from './modules/shipping/packing-phone/photo-term'
 // B-W2b-395: pickups and the day's close (the customer's collection delivered when it leaves; the day closed by the system).
 import { collectionDeliveredHandler } from './modules/shipping/collection/delivered'
 // B-W2b-GB02 (G148): an order's settlement announced after a shipment moved or the order was amended, split or closed short.
@@ -560,6 +561,7 @@ if (mode === 'worker') {
   crons.push(retentionSweepCron({ database, log }))
   // B-W2b-GF1 (G274): hourly at minute 41, a person's data package whose delete date came is deleted.
   crons.push(purgePackagesCron({ database, log }))
+  crons.push(purgeBoxPhotosCron({ database, log }))
   // B-W2b-395: hourly at minute 50, the day sheets nobody closed are closed by the system once the site's day ended (the dock closes every day).
   crons.push(closeDaysCron({ database, log }))
   // B-W2b-435: every 15 minutes, the morning e-mails due (only while the person's AND the company's switches are on: both OFF by

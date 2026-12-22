@@ -1,4 +1,4 @@
-import { countryName } from '../../documents/i18n'
+import { countryNameAnywhere } from '../../documents/i18n'
 import { parseDecimal } from '../../tax/decimal'
 import { bySizeRange } from '../size-order'
 import { rowsOfFields, type MarkTemplate, type MarkTemplateRow, type ShippingMarkField } from '../packaging/rules'
@@ -120,7 +120,8 @@ export interface MarkFacts {
   readonly orderNumber: string
   readonly shipmentNumber: string
   readonly cartonNumber: number
-  readonly cartonCount: number
+  /** How many boxes there are; null while nobody knows it (another box follows): the label then says its own number only. */
+  readonly cartonCount: number | null
   readonly contents: readonly MarkContent[]
   readonly grossWeightKg: string | null
   readonly netWeightKg: string | null
@@ -164,13 +165,16 @@ export interface CartonMarks {
   readonly link: string | null
   /** 0 to 2, left then right. */
   readonly logos: readonly { readonly fileId: string }[]
-  readonly box: { readonly number: number; readonly count: number }
+  readonly box: { readonly number: number; readonly count: number | null }
   readonly pieces: number
   /** One per style and colour in the box, in the box's order. */
   readonly groups: readonly MarkGroup[]
   /** In the template's order: only rows that are on and have something to show. */
   readonly rows: readonly MarkRow[]
 }
+
+/** A row whose lines are an address: each stands on a line of its own, whole, over the label's width. */
+export const isAddress = (row: Pick<MarkRow, 'field'>): boolean => row.field === 'SHIP_TO' || row.field === 'SENDER'
 
 /**
  * Almost nothing on the label (the approved picture's third one): no address in large, no sizes, no other row in large, and at most
@@ -202,13 +206,14 @@ function decimalWords(value: string, language: MarkLanguage): string {
 
 const distinct = (values: readonly string[]): string[] => [...new Set(values.filter((value) => value !== ''))]
 
+/** The lines of an address as the post reads them: the country last, in capitals. */
 const addressLines = (address: MarkAddress, language: MarkLanguage): string[] =>
   [
     address.name ?? '',
     address.line1 ?? '',
     address.line2 ?? '',
     [address.postalCode, address.city, address.province ? `(${address.province})` : null].filter((part) => part).join(' '),
-    address.country ? countryName(address.country, language) : '',
+    address.country ? countryNameAnywhere(address.country, language).toLocaleUpperCase(language) : '',
   ]
     .map(markText)
     .filter((line) => line !== '')
@@ -261,7 +266,7 @@ function linesOf(field: ShippingMarkField, facts: MarkFacts, language: MarkLangu
     case 'QUANTITY':
       return [String(piecesOf(facts.contents))]
     case 'CARTON_NUMBER':
-      return [`${facts.cartonNumber} / ${facts.cartonCount}`]
+      return [facts.cartonCount === null ? String(facts.cartonNumber) : `${facts.cartonNumber} / ${facts.cartonCount}`]
     case 'GROSS_WEIGHT':
       return facts.grossWeightKg ? [`${decimalWords(facts.grossWeightKg, language)} kg`] : []
     case 'NET_WEIGHT':
@@ -276,7 +281,7 @@ function linesOf(field: ShippingMarkField, facts: MarkFacts, language: MarkLangu
     }
     case 'ORIGIN': {
       const origins = distinct(facts.contents.map((content) => content.originCountry ?? ''))
-      return origins.length > 0 ? [origins.map((code) => countryName(code, language)).join(', ')] : []
+      return origins.length > 0 ? [origins.map((code) => countryNameAnywhere(code, language)).join(', ')] : []
     }
   }
 }

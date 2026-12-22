@@ -171,9 +171,9 @@ describe('one part, chosen on the label or in the list', () => {
 
   it('every row that prints is a part of the picture with its own id', () => {
     const { blocks } = pictureOf(form, 'Seed Customer One', 'Sample')
-    expect(blocks.map((block) => block.kind)).toEqual(['hero', 'big', 'tables', 'facts', 'framed'])
+    expect(blocks.map((block) => block.kind)).toEqual(['hero', 'address', 'tables', 'facts', 'framed'])
     expect(blocks[0]).toMatchObject({ box: { id: 'CARTON_NUMBER' }, pieces: { id: 'QUANTITY' } })
-    expect(blocks[1]).toMatchObject({ part: { id: 'SHIP_TO', text: 'Seed Customer One' }, deliverTo: true })
+    expect(blocks[1]).toMatchObject({ part: { id: 'SHIP_TO' }, lines: ['Seed Customer One', expect.any(String), expect.any(String), 'ITALY'], big: true, deliverTo: true })
     expect(blocks[2]).toEqual({ kind: 'tables', sizes: 'SIZES', title: null, style: 'STYLE', colour: 'COLOUR', bigHead: false, big: false })
     expect(blocks[3]).toMatchObject({ parts: [{ id: 'CUSTOMER_ORDER', label: 'PO' }, { id: 'season', label: 'Season', text: 'SS27' }] })
     expect(blocks[4]).toMatchObject({ part: { id: 'care', label: '', text: 'Keep dry. Max 5 boxes high.' } })

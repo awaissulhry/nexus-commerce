@@ -9,7 +9,7 @@ import { messagesFor } from '../../../../lib/i18n/messages'
 import { I18nProvider } from '../../../../lib/i18n/provider'
 import { labelsPdf, printLabels, readBoxLabel, saveBoxLabel } from './api'
 import { designScreen, DUE, seedLabel, seedPanel } from './fixtures'
-import { allOutdated, changedValues, dueKind, hasPanel, madeOutdated, needsPrinter, nothingToPrint, panelOf, pdfHeld, printHeld, saveHeld, shownValue, unreadWords } from './model'
+import { againOf, allOutdated, changedValues, dueKind, hasPanel, madeOutdated, needsPrinter, nothingToPrint, panelOf, pdfHeld, printHeld, saveHeld, shownValue, unreadWords } from './model'
 import { BOX_LABEL_NS, BoxLabelUnread, BoxLabelView } from './view/BoxLabelView'
 
 /** The shipment's "Box label" panel (box labels, 2026-12-22; preview.html 3b). Made-up data only (Seed …). */
@@ -74,7 +74,7 @@ describe('print their labels again', () => {
   })
 
   it('says why there is no label to print: no box, one still open at the bench, an empty one, or all printed', () => {
-    const box = (seq: number, over: object = {}) => ({ seq, closed: false, garments: 0, marksCurrent: false, marksPrintedBefore: false, marksPrintedAt: null, ...over })
+    const box = (seq: number, over: object = {}) => ({ id: `box-${seq}`, seq, closed: false, garments: 0, marksCurrent: false, marksPrintedBefore: false, marksPrintedAt: null, ...over })
     const label = seedLabel()
     expect(nothingToPrint({ label, boxes: null })).toBeNull()
     expect(nothingToPrint({ label, boxes: [] })?.key).toBe('none')
@@ -88,7 +88,7 @@ describe('print their labels again', () => {
 
   it('a draft: a label printed there stays good; one printed and out of date since says so, not only that it can be printed', () => {
     const label = seedLabel({ shipment: { ...seedLabel().shipment, status: 'DRAFT' }, due: DUE.slice(0, 1) })
-    const box = (over: object = {}) => ({ seq: 1, closed: false, garments: 0, marksCurrent: false, marksPrintedBefore: false, marksPrintedAt: null, ...over })
+    const box = (over: object = {}) => ({ id: 'box-1', seq: 1, closed: false, garments: 0, marksCurrent: false, marksPrintedBefore: false, marksPrintedAt: null, ...over })
     expect(dueKind({ label, outdated: [], boxes: [box()] })).toBe('draft')
     expect(dueKind({ label, outdated: [], boxes: [box({ marksPrintedBefore: true })] })).toBe('before')
     expect(dueKind({ label: { ...label, due: DUE }, outdated: [], boxes: [box({ marksPrintedBefore: true }), box({ seq: 2 })] })).toBe('other')
@@ -150,7 +150,8 @@ describe('the panel', () => {
     expect(draw('no-box')).toContain('the labels print once the boxes are packed')
     expect(draw('open')).toContain('Box 1 is still open')
     expect(draw('empty')).toContain('Box 1 has nothing in it yet')
-    expect(draw('current', 'it')).toContain('niente da stampare')
+    expect(draw('current', 'it')).toContain('è stampata e aggiornata')
+    expect(draw('current', 'it')).toContain('Ristampa')
   })
 
   it('with nothing to type it is there for the labels to print alone: no field, no Save', () => {
@@ -167,6 +168,21 @@ describe('the panel', () => {
     expect(draw('draft-again')).toContain('Print again')
     expect(draw('left-due')).toContain('Print the labels')
     expect(printHeld(designScreen.cases.find((entry) => entry.id === 'left-due')!.model)).toBeNull()
+  })
+
+  it('a printed label prints again until the goods leave: the panel stays for it, with all of them or one', () => {
+    const printed = (seq: number) => ({ id: `box-${seq}`, seq, closed: true, garments: 2, marksCurrent: true, marksPrintedBefore: true, marksPrintedAt: '2026-12-22T10:00:00.000Z' })
+    const label = seedLabel({ values: [] })
+    const boxes = [printed(1), printed(2), { ...printed(3), marksPrintedAt: null, marksCurrent: false }]
+    expect(againOf({ label, boxes })).toEqual([{ parcelId: 'box-1', number: 1 }, { parcelId: 'box-2', number: 2 }])
+    // One that is due is not printed "again" here: the panel's own button prints it.
+    expect(againOf({ label: { ...label, due: [{ parcelId: 'box-2', number: 2 }] }, boxes })).toEqual([{ parcelId: 'box-1', number: 1 }])
+    expect(againOf({ label: { ...label, editable: false }, boxes })).toEqual([])
+    expect(panelOf({ manage: true, label, unread: null, boxes })).toBe('rows')
+    expect(panelOf({ manage: true, label, unread: null, boxes: [boxes[2]!] })).toBe('hidden')
+    expect(draw('again')).toContain('Print all 3 again')
+    expect(draw('again')).toContain('Print the label of box 2 again')
+    expect(draw('current')).toContain('Print again')
   })
 
   it('the last label printed here: the panel stays to say so', () => {
