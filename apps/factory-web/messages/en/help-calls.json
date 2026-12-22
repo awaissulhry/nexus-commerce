@@ -67,7 +67,8 @@
     "SEEN": "Acknowledged",
     "ON_THE_WAY": "On the way",
     "SOLVED": "Resolved",
-    "CANCELLED": "Cancelled"
+    "CANCELLED": "Cancelled",
+    "LAPSED": "Not closed by anybody"
   },
   "chart": {
     "title": "Calls by hour · {site}",
@@ -197,6 +198,10 @@
     "job": "Open a maintenance job",
     "cancel": "Cancel call",
     "coming": "On my way",
+    "here": "I am here",
+    "cannotCome": "I cannot come",
+    "thereSince": "There since {time}",
+    "comesSince": "On the way since {time}, not there yet",
     "ack": "Acknowledge",
     "done": "Done",
     "timeline": "What happened",
@@ -308,6 +313,10 @@
     "acked_other": "{count} calls acknowledged.",
     "coming_one": "The station sees that you are on the way.",
     "coming_other": "The stations see that you are on the way.",
+    "here_one": "The caller reads that you are there.",
+    "here_other": "The caller reads that you are there.",
+    "cannotCome_one": "Taken back. If nobody else comes, everybody hears the call again.",
+    "cannotCome_other": "Taken back. If nobody else comes, everybody hears the call again.",
     "solved_one": "{count} call solved.",
     "solved_other": "{count} calls solved.",
     "cancelled_one": "The call is cancelled.",

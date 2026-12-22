@@ -2,8 +2,9 @@ import { QUEUED_ACTIONS, type FloorSyncKind } from '@nexus/factory-domain/floor-
 import type { ScanIdKind } from '@nexus/factory-domain/numbering/kinds'
 import type { ApiClient } from '../../lib/api/client'
 import { isApiError } from '../../lib/api/errors'
-import { discardRefused, fetchMine, sendQueue, type MineAnswer, type SentEvent } from './api'
-import { applyAnswers, applyClosed, HURT_AGAIN_MS, isCall, isHurt, isLow, nextSend, pruned, SEND_LIMIT_MS, sendLimitOf, remainingOf, takeNumber, withBlocks, type ClockCheck, type Numbers, type QueueItem, type StorageState } from './model'
+import { SAFETY_CODE } from '@nexus/factory-domain/production/calls/place'
+import { discardRefused, fetchMine, sendDeviceHurt, sendQueue, type MineAnswer, type SentEvent } from './api'
+import { applyAnswers, applyClosed, HURT_AGAIN_MS, isCall, isHurt, isLow, nextSend, NOBODY, pruned, SEND_LIMIT_MS, sendLimitOf, remainingOf, takeNumber, withBlocks, type ClockCheck, type Numbers, type QueueItem, type StorageState } from './model'
 import { EMPTY_META, mergeMeta, type Meta, type QueueStorage } from './storage'
 import { addSent, sentEntryOf, type SentNote } from '../me/sent-log' // owr-s5-20 step 14: My record keeps what went at once, on the device
 
@@ -137,7 +138,8 @@ export class FloorQueue {
   setContext(context: QueueContext): void {
     const changed = context.deviceId !== this.context.deviceId || context.workerId !== this.context.workerId
     this.context = context
-    if (changed && context.workerId) void this.sync()
+    // Also when the person signed out: a call for a person hurt that waits goes on by the device alone.
+    if (changed) void this.sync()
   }
 
   setOnline(online: boolean): void {
@@ -213,6 +215,18 @@ export class FloorQueue {
     return item
   }
 
+  /** The call for a person hurt, pressed on the page where nobody is signed in: kept like every action, sent by the device alone. */
+  async keepHurt(): Promise<QueueItem> {
+    const { deviceId } = this.context
+    if (!deviceId) throw new Error('A call is kept on an enrolled device.')
+    const item = await this.lock(async () => {
+      await this.freshMeta()
+      return this.keep('andon.call.send', { code: SAFETY_CODE }, undefined, deviceId, NOBODY)
+    })
+    void this.sync()
+    return item
+  }
+
   /** The action saved with the next place (and a ticket number from the tablet's block). Inside the lock. */
   private async keep(kind: FloorSyncKind, payload: Readonly<Record<string, unknown>>, clientEventId: string | undefined, deviceId: string, workerId: string): Promise<QueueItem> {
     let body: Record<string, unknown> = { ...payload }
@@ -259,11 +273,12 @@ export class FloorQueue {
 
   /**
    * The calls for a person hurt, each in a request of its own. They wait for nothing: not for a send that hangs on weak Wi-Fi, not for each
-   * other. One that does not get through is tried again every few seconds until the office has it.
+   * other, and not for a person who signs in: with nobody signed in, or when the session ended, the enrolled device sends it by itself and it
+   * names nobody. One that does not get through is tried again every few seconds until the office has it.
    */
   private async sendHurt(): Promise<void> {
     const { deviceId, workerId } = this.context
-    if (!this.snapshot.ready || !this.snapshot.online || !deviceId || !workerId) return
+    if (!this.snapshot.ready || !this.snapshot.online || !deviceId) return
     const now = nextSend(this.snapshot.items.filter(isHurt), deviceId, undefined, workerId, this.hurt)
     if (now.length === 0) return
     for (const item of now) this.hurt.add(item.clientEventId)
@@ -280,7 +295,15 @@ export class FloorQueue {
   /** False: the office gave no answer, so it is sent again. */
   private async sendOneHurt(item: QueueItem): Promise<boolean> {
     try {
-      const answer = await sendQueue(this.api, { sentAt: this.now().toISOString(), events: [eventOf(item)] }, SEND_LIMIT_MS)
+      const named = this.context.workerId !== null && item.workerId !== NOBODY
+      const answer = named ? await sendQueue(this.api, { sentAt: this.now().toISOString(), events: [eventOf(item)] }, SEND_LIMIT_MS).catch((error: unknown) => (isSignedOut(error) ? null : Promise.reject(error))) : null
+      if (answer === null) {
+        const alone = await sendDeviceHurt(this.api, { clientEventId: item.clientEventId, occurredAt: item.occurredAt }, SEND_LIMIT_MS)
+        const at = this.now().toISOString()
+        const items = applyAnswers(this.snapshot.items, [{ clientEventId: item.clientEventId, status: 'accepted', serverTime: at, result: { type: 'HelpCall', id: alone.call.id }, refusal: null }])
+        await this.persist(items.filter((entry, index) => entry !== this.snapshot.items[index]), { lastSentAt: at })
+        return true
+      }
       const items = applyAnswers(this.snapshot.items, answer.events)
       await this.persist(items.filter((entry, index) => entry !== this.snapshot.items[index]), { lastSentAt: answer.serverTime })
       this.set({ clock: answer.clock, problem: null })

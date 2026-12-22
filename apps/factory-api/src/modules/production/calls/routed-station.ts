@@ -9,6 +9,9 @@ import { systemView } from '../scans/access'
 import { siteTimeZone, type Reader } from '../scans/store'
 import { callPlaceOf } from './store'
 
+/** Who sends the call, and where: a person signed in on a device, or the device alone. */
+export type CallSender = Pick<FloorContext, 'siteId' | 'deviceId' | 'actorId'>
+
 /**
  * owr-s5-ov-c1 (design/finish-audit-2026-12-03/BLOCKS.md § 2 row C51, a BUG; the Owner 2026-12-04) — an andon call always reaches
  * someone. A call whose sender has no station (a phone with no department pick, a department with no station at the site, a tablet
@@ -30,7 +33,7 @@ import { callPlaceOf } from './store'
  * The call only HANGS there: it says that its sender stands elsewhere (HelpCall.standsElsewhere, factory-domain calls/place), so any number
  * of calls may hang on one station and none takes the place of the call of who stands there.
  */
-export async function routedStationOf(caller: CommandCaller, context: FloorContext, call: { readonly bundleId: string | null; readonly typeId?: string | undefined; /** The line to try first (a team leader's ask: the team's). */ readonly lineId?: string | null | undefined }): Promise<string> {
+export async function routedStationOf(caller: CommandCaller, context: CallSender, call: { readonly bundleId: string | null; readonly typeId?: string | undefined; /** The line to try first (a team leader's ask: the team's). */ readonly lineId?: string | null | undefined }): Promise<string> {
   const stations = await stationsFor(caller, context, call)
   const { bundleId, typeId } = call
   // A site with no station at all (every new factory), or a basket whose team has none and every other station is another team's: the call
@@ -43,7 +46,7 @@ export async function routedStationOf(caller: CommandCaller, context: FloorConte
 }
 
 /** The stations a call may hang on, in the order above. */
-async function stationsFor(caller: CommandCaller, context: FloorContext, call: { readonly bundleId: string | null; readonly lineId?: string | null | undefined }): Promise<readonly string[]> {
+async function stationsFor(caller: CommandCaller, context: CallSender, call: { readonly bundleId: string | null; readonly lineId?: string | null | undefined }): Promise<readonly string[]> {
   const basketTeam = call.bundleId ? await basketTeamIdOf(caller, call.bundleId) : null
   return caller.withClient(async (db: Reader) => {
     const stations = await db.station.findMany({ where: { siteId: context.siteId, status: 'ACTIVE' }, orderBy: [{ code: 'asc' }, { id: 'asc' }], select: { id: true, lineId: true } })

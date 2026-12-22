@@ -67,7 +67,8 @@
     "SEEN": "Presa in carico",
     "ON_THE_WAY": "In arrivo",
     "SOLVED": "Risolta",
-    "CANCELLED": "Annullata"
+    "CANCELLED": "Annullata",
+    "LAPSED": "Chiusa da nessuno"
   },
   "chart": {
     "title": "Chiamate per ora · {site}",
@@ -197,6 +198,10 @@
     "job": "Apri un intervento di manutenzione",
     "cancel": "Annulla chiamata",
     "coming": "Sto arrivando",
+    "here": "Sono qui",
+    "cannotCome": "Non posso venire",
+    "thereSince": "Lì dalle {time}",
+    "comesSince": "In arrivo dalle {time}, non è ancora lì",
     "ack": "Prendi in carico",
     "done": "Fatto",
     "timeline": "Cosa è successo",
@@ -308,6 +313,10 @@
     "acked_other": "{count} chiamate prese in carico.",
     "coming_one": "La postazione vede che stai arrivando.",
     "coming_other": "Le postazioni vedono che stai arrivando.",
+    "here_one": "Chi chiama legge che sei lì.",
+    "here_other": "Chi chiama legge che sei lì.",
+    "cannotCome_one": "Ritirato. Se non viene nessun altro, tutti sentono di nuovo la chiamata.",
+    "cannotCome_other": "Ritirato. Se non viene nessun altro, tutti sentono di nuovo la chiamata.",
     "solved_one": "{count} chiamata risolta.",
     "solved_other": "{count} chiamate risolte.",
     "cancelled_one": "La chiamata è annullata.",

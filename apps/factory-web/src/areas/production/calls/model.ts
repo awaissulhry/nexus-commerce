@@ -1,3 +1,4 @@
+import { SAFETY_CODE } from '@nexus/factory-domain/production/calls/place'
 import { CALL_KINDS, CALL_LIMITS, CALL_TILES, CALL_VIEWS, OPEN_CALL_STATUSES, RESOLUTION_CODE, type CallKind, type CallStatus, type CallTile, type CallView } from '@nexus/factory-domain/production/calls/rules'
 // N33: the filter bar above the list.
 import { CALL_FILTERS } from '@nexus/factory-domain/views/filters/lists/production'
@@ -206,10 +207,11 @@ export function ackHeld(call: Pick<Call, 'status'>, state: StepState): string | 
 }
 
 /** Why "On my way" is held. */
-export function comeHeld(call: Pick<Call, 'status'>, state: StepState): string | null {
+export function comeHeld(call: Pick<Call, 'status'> & { readonly type?: Pick<Call['type'], 'code'> }, state: StepState): string | null {
   if (!state.canAnswer) return 'held.noAnswer'
   if (call.status === 'SOLVED' || call.status === 'CANCELLED') return 'held.closed'
-  if (call.status === 'ON_THE_WAY') return 'held.comingAlready'
+  // Several people may come to a person hurt.
+  if (call.status === 'ON_THE_WAY' && call.type?.code !== SAFETY_CODE) return 'held.comingAlready'
   return state.busy ? 'held.busy' : null
 }
 

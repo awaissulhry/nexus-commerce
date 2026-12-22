@@ -161,10 +161,11 @@ export function FloorHelp() {
     if (!tile) return
     const what = tilePress(tile, queued, new Date())
     feedback('success')
-    if (what.kind === 'open') return setStep({ kind: 'call', callId: what.callId })
+    // A person hurt who presses again is heard again: the press always goes out.
+    if (what.kind === 'open' && tile.type.code !== SAFETY_CODE) return setStep({ kind: 'call', callId: what.callId })
     if (what.kind === 'queued') return setStep({ kind: 'queued', clientEventId: what.clientEventId, typeId, ticks: 'saved', refusal: null })
     try {
-      const item = await queue.enqueue(CALL_SEND, sendPayload(what.type))
+      const item = await queue.enqueue(CALL_SEND, sendPayload(tile.type))
       setStep({ kind: 'queued', clientEventId: item.clientEventId, typeId, ticks: 'saved', refusal: null })
     } catch {
       feedback('error')
