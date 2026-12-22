@@ -200,6 +200,7 @@
     "use": "Use it…",
     "stays": "A version that was put into use never changes: papers were made with it.",
     "newVersion": "Change it into a new version…",
+    "paying": "These words speak of paying. The bank account of the company stands under “How to pay”.",
     "began": "This draft was begun before. Last change: {time}.",
     "startWith": "Start with “{look}”"
   },
@@ -215,6 +216,7 @@
     "mine": "Keep mine",
     "foot": "Not saved: too much at the foot. Put some of it under the lines.",
     "account": "Not saved: the words name a bank account that is not yours",
+    "pictures": "Not saved: the pictures are too large together. Take one off, or use smaller ones.",
     "picture": "Not saved: a picture is not there any more"
   },
   "wait": {

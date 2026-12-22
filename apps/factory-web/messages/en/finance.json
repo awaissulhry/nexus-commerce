@@ -61,6 +61,7 @@
     "LINE": "A line is not complete (description, quantity, price or VAT).",
     "NO_LINES": "The invoice has no lines.",
     "NO_VIES_PROOF": "An EU sale without VAT needs a valid VIES check of the customer’s VAT number.",
+    "PAYMENT_ACCOUNT": "The bank account on the draft is not the company's.",
     "OTHER": "A check does not pass.",
     "PARTY_ARCHIVED": "The customer is archived.",
     "PARTY_BLOCKED": "The customer is blocked: no invoice can go to them.",

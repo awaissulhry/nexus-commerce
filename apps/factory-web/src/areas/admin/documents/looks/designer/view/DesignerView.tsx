@@ -15,7 +15,7 @@ import { WithMessages } from '../../../../../../record-panels/i18n'
 import { adminHref } from '../../../../shared/model'
 import { RecordProblem } from '../../../../shared/view/parts'
 import { paperOnScreen, pictureSrcOf } from '../../paper/on-screen'
-import { mayLand, moveThing, placeOf } from '../model'
+import { mayLand, moveThing, paysInWords, placeOf } from '../model'
 import type { DesignerActions, DesignerModel } from '../state'
 import { usePull } from '../use-pull'
 import { PaperCanvas } from './PaperCanvas'
@@ -167,6 +167,7 @@ function Ready({ model, actions, back }: { model: DesignerModel; actions?: Desig
           }
         />
       )}
+      {may.change && paysInWords(design, paper, language, model.invoice ? model.words : {}) && <Banner tone="warning" title={t('designer.paying')} />}
       <div className={`fw-lkd-grid${may.change ? '' : ' still'}`}>
         {may.change && (
           <aside className="fw-lkd-left" aria-label={t('tools.title')}>

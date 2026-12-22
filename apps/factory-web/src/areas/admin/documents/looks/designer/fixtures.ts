@@ -23,6 +23,7 @@ const MINE = ((): PaperDesign => {
 })()
 const text = addThing(MINE, 'INVOICE', 'text', { part: 'top', index: 5 })!
 const WITH_TEXT = changeThing<'text'>(text.design, 'INVOICE', text.id, { words: { en: 'Dear {{party.name}}, this is the invoice for your two race suits.\nThey left our factory on {{shipping.day}} with {{shipping.courier}}.', it: '' } })
+const PAYING = changeThing<'text'>(WITH_TEXT, 'INVOICE', text.id, { words: { en: 'Please pay by PayPal, or to our bank account.', it: '' } })
 
 const page = (over: Partial<LookPage> = {}): LookPage => ({ basics: basics(), look: look(5, { usedAt: null, usedBy: null, papers: [], dresses: [], design: MINE }), before: { id: lookId(4), revision: 4 }, issuedInvoices: 46, may: { change: true, manage: true }, ...over })
 const base = (over: Partial<DesignerModel> = {}): DesignerModel => ({
@@ -76,6 +77,7 @@ export const designScreen = defineDesignScreen<DesignerModel>({
     { id: 'not-saved', label: 'The save got no answer', model: base({ save: { state: 'failed', why: 'kept.failed' } }) },
     { id: 'other-window', label: 'Changed in another window: take that one, or keep this one', model: base({ save: { state: 'failed', why: 'kept.stale' } }) },
     { id: 'foot-full', label: 'Too much at the foot', model: base({ save: { state: 'failed', why: 'kept.foot' } }) },
+    { id: 'paying', label: 'Its own words speak of paying: where the account of the company stands', model: base({ design: PAYING, selected: { kind: 'thing', id: text.id } }) },
     { id: 'began', label: 'The draft was begun before, with another look', model: base({ began: 'LETTER', canUndo: false }) },
     { id: 'use-everybody', label: 'Made for one customer, used for everybody: what it says to them', model: base({ read: { status: 'ready', page: page({ look: look(2, { scope: 'CUSTOMER', party: RACING, usedAt: null, usedBy: null, papers: [], dresses: [], design: WITH_TEXT }), before: null }) }, design: WITH_TEXT, dialog: { whom: 'EVERYBODY', papers: [...PAPERS], problem: null } }) },
     { id: 'in-use', label: 'A version that was put into use: it never changes', model: base({ read: { status: 'ready', page: page({ look: look(4, { design: MINE }), may: { change: false, manage: true } }) }, canUndo: false }) },

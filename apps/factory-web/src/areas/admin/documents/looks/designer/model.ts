@@ -1,3 +1,4 @@
+import { speaksOfPaying, wordsOfColumns, wordsOn } from '@nexus/factory-domain/documents/look/accounts'
 import { DESIGN_LIMITS, fittedWidths, lockedColumn, lockOf, lookPlaceholders, mayStandIn, partRows, readyDesign, rowsOn, smallestSpan, smallestWidth, withWordsOf, type Cell, type DesignColumn, type LockReason, type Part, type PaperDesign, type ReadyLook, type Row, type Thing, type ThingKind, type ThingOf } from '@nexus/factory-domain/documents/look/design'
 import { isOwnColumn, mainColumnOf, OFFERED_COLUMNS, PAPERS, takesOwnColumns, type LookColumnKey, type Paper } from '@nexus/factory-domain/documents/look/papers'
 import type { DocumentLanguage } from '@nexus/factory-domain/documents/model'
@@ -436,11 +437,16 @@ export function saysOf(design: PaperDesign, papers: readonly Paper[], language: 
   return { words: words ? (words.length > 90 ? `${words.slice(0, 89).trimEnd()}…` : words) : null, pictures: things.some((thing) => thing.kind === 'picture') }
 }
 
+/** Whether the words a person wrote on this paper speak of paying: the designer then says where the company's own account stands. It stops nobody. */
+export const paysInWords = (design: PaperDesign, paper: Paper, language: DocumentLanguage, words: Readonly<Record<string, Readonly<Record<string, string>>>>): boolean =>
+  speaksOfPaying([wordsOn(design, paper, language), ...(takesOwnColumns(paper) ? wordsOfColumns(words) : [])].join('\n'))
+
 /** Why the server did not keep the design, by the path of what it names. */
 export function refusedWords(path: string): string {
   if (/\/foot$/.test(path)) return 'kept.foot'
   if (/\/account$/.test(path)) return 'kept.account'
   if (/\/pictures$/.test(path)) return 'kept.picture'
+  if (/\/pictures\/points$/.test(path)) return 'kept.pictures'
   return 'kept.refused'
 }
 

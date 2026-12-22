@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { designProblems, readyDesign, type PaperDesign } from '@nexus/factory-domain/documents/look/design'
 import { PAPERS } from '@nexus/factory-domain/documents/look/papers'
-import { addColumn, addThing, changeSheet, changeThing, columnLetter, fitsEveryPaper, historyOf, mayLand, moveColumn, moveThing, nudgeThing, ownColumnKey, placeOf, pullEdge, putIn, redone, refusedWords, saysOf, sheetOf, shownRows, shownWords, spanThing, startAgain, stepped, takeColumn, takeOff, toolHeld, typedWords, undone, usualPlace, valuesFor, widthColumn } from './model'
+import { addColumn, addThing, changeSheet, changeThing, columnLetter, fitsEveryPaper, historyOf, mayLand, moveColumn, moveThing, nudgeThing, ownColumnKey, paysInWords, placeOf, pullEdge, putIn, redone, refusedWords, saysOf, sheetOf, shownRows, shownWords, spanThing, startAgain, stepped, takeColumn, takeOff, toolHeld, typedWords, undone, usualPlace, valuesFor, widthColumn } from './model'
 import { columnAt, landingAt, type PaperBoxes } from './pull'
 
 /** The designer's acts: every one gives a design the server takes, nothing covers anything, nothing the law wants goes. */
@@ -121,7 +121,14 @@ describe('words with values', () => {
 
 describe('what the server refuses, in words', () => {
   it('by what it names', () => {
-    expect(['body/design/foot', 'body/design/account', 'body/design/pictures', 'body/version'].map(refusedWords)).toEqual(['kept.foot', 'kept.account', 'kept.picture', 'kept.refused'])
+    // Words that speak of paying: a line says where the company's own account stands.
+    const added = addThing(CLEAR, 'INVOICE', 'text', { part: 'top', index: 3 })!
+    const withWords = (en: string) => changeThing<'text'>(added.design, 'INVOICE', added.id, { words: { en, it: '' } })
+    expect(paysInWords(withWords('Please pay by PayPal'), 'INVOICE', 'en', {})).toBe(true)
+    expect(paysInWords(withWords('Please pay by PayPal'), 'INVOICE', 'it', {})).toBe(false)
+    expect(paysInWords(withWords('Thank you for riding with us'), 'INVOICE', 'en', {})).toBe(false)
+    expect(paysInWords(withWords('Thank you for riding with us'), 'INVOICE', 'en', { 'own:c1': { a: 'Account 12 34' } })).toBe(true)
+    expect(['body/design/foot', 'body/design/account', 'body/design/pictures', 'body/design/pictures/points', 'body/version'].map(refusedWords)).toEqual(['kept.foot', 'kept.account', 'kept.picture', 'kept.pictures', 'kept.refused'])
   })
 })
 

@@ -200,6 +200,7 @@
     "use": "Usalo…",
     "stays": "Una versione messa in uso non cambia più: ci sono documenti fatti con questa.",
     "newVersion": "Modifica in una nuova versione…",
+    "paying": "Queste parole parlano di pagamento. Il conto bancario dell’azienda sta sotto “Come pagare”.",
     "began": "Questa bozza era già iniziata. Ultima modifica: {time}.",
     "startWith": "Inizia da “{look}”"
   },
@@ -215,6 +216,7 @@
     "mine": "Tieni il mio",
     "foot": "Non salvato: troppo a piè di pagina. Mettine una parte sotto le righe.",
     "account": "Non salvato: le parole indicano un conto bancario che non è il vostro",
+    "pictures": "Non salvato: le immagini insieme sono troppo grandi. Togline una, o usane di più piccole.",
     "picture": "Non salvato: un’immagine non c’è più"
   },
   "wait": {
