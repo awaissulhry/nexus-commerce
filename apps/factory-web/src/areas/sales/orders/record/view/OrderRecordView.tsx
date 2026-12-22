@@ -458,8 +458,6 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
         ...(model.elsewhere ? [{ id: 'elsewhere', label: t('elsewhere.title'), disabled: !!model.elsewhere.held, description: held(model.elsewhere.held), onSelect: () => actions?.onRecordElsewhere?.() }] : []),
         // owr-a-f15 (W8; no function lost): Close order… for a shipped-in-full order whose main act is not Close (a delivered one has none, as P).
         ...(closeInMenuOf(order, step) ? [{ id: 'close', label: t('step.close'), disabled: !!closeHeld(order, model.can), description: held(closeHeld(order, model.can)), onSelect: () => actions?.onDialog?.({ kind: 'close' }) }] : []),
-        // The way back from a closing, by the rights that close.
-        ...(order.status === 'CLOSED' && (model.can.manage || model.can.close) ? [{ id: 'openAgain', label: t('openAgain.menu'), onSelect: () => actions?.onDialog?.({ kind: 'openAgain' }) }] : []),
         // N16 (owner round 2026-12-17, Session 3; D4): Move to a step… — orders.step (the Owner only for now), an order that may move.
         ...(stepOffered(!!model.can.step, order.status) ? [{ id: 'step', label: t('stepByHand.menu'), onSelect: () => setStepOpen(true) }] : []),
     ],

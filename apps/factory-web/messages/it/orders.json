@@ -960,16 +960,8 @@
     "reason": "Perché chiuderlo ora",
     "reasonHint": "Resta nella cronologia dell'ordine.",
     "reasonNeeded": "Indica perché si chiude prima di essere saldato",
-    "final": "Puoi riaprirlo dopo, dal menu dell’ordine.",
+    "final": "Un ordine chiuso non cambia mai.",
     "go": "Chiudi l'ordine"
-  },
-  "openAgain": {
-    "menu": "Riapri l’ordine…",
-    "title": "Riapri l’ordine {number}",
-    "body": "Torna dov’era prima della chiusura. L’app non lo chiude più da sola: lo chiudi tu quando hai finito.",
-    "reason": "Perché",
-    "reasonNeeded": "Scrivi perché.",
-    "go": "Riapri"
   },
   "settlement": {
     "ORDER_CANCELLED": "L'ordine è annullato.",
@@ -1017,8 +1009,7 @@
     "healthRaised": "Portato a A rischio: il cliente lo legge con il motivo.",
     "healthCleared": "Segnalazione tolta: parlano di nuovo le date.",
     "amendedNotTold": "Modifica {revision} applicata; le parole non sono state scritte nella conversazione dell'ordine: scrivile lì.",
-    "amendedNotReached": "Modifica {revision} applicata; nessun modo di raggiungere {customer}: aggiungi un contatto.",
-    "openedAgain": "L’ordine è di nuovo aperto."
+    "amendedNotReached": "Modifica {revision} applicata; nessun modo di raggiungere {customer}: aggiungi un contatto."
   },
   "stepUp": {
     "title": "Conferma che sei tu",

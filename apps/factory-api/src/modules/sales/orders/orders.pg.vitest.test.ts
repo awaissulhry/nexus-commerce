@@ -714,7 +714,7 @@ describe('closing (PLAN §4.7: the close command asks whether every line is ship
     await refused('b.sales', 'POST', `${orderUrl(so)}/close`, { version: record.version, reason: 'Small balance written off.' }, 403)
     expect(await statusOf(so)).toBe('SHIPPED')
     const closed = (await ok('b.finance', 'POST', `${orderUrl(so)}/close`, { version: record.version, reason: 'Small balance written off.' })).order
-    expect(closed).toMatchObject({ status: 'CLOSED', actions: [{ action: 'openAgain', allowed: true, needsReason: true }] })
+    expect(closed).toMatchObject({ status: 'CLOSED', actions: [] })
     expect(closed.closedAt).not.toBeNull()
     const row = (await auditsOf(so)).find((entry) => entry.action === 'orders.close')!
     expect(row).toMatchObject({ reason: 'Small balance written off.', before: { status: 'SHIPPED' }, after: { status: 'CLOSED', settled: false, missing: codes, settlementSource: 'invoicing' } })
@@ -722,26 +722,6 @@ describe('closing (PLAN §4.7: the close command asks whether every line is ship
     await refused('b.sales', 'PUT', `${orderUrl(so)}/promise`, { version: closed.version, promiseDate: addDays(TODAY, 10), reason: 'Again.' }, 409)
     await refused('b.finance', 'POST', `${orderUrl(so)}/close`, { version: closed.version, reason: 'Again.' }, 409)
     await expect(admin(`UPDATE "SalesOrder" SET priority = 3 WHERE id = $1`, [so])).rejects.toThrow(/is CLOSED; it never changes/)
-  })
-
-  it('open again: with why, by the rights that close, back to where it was closed from; from then on a person closes it', async () => {
-    const so = seeded.b.quality.production.salesOrderId
-    const { order: record } = await ok('b.sales', 'GET', orderUrl(so))
-    await refused('b.sales', 'POST', `${orderUrl(so)}/open-again`, { version: record.version, reason: '' }, 400)
-    // Nothing else of a closed order changes on the way, for any login.
-    await expect(admin(`UPDATE "SalesOrder" SET status = 'SHIPPED', "closedAt" = NULL, priority = 3 WHERE id = $1`, [so])).rejects.toThrow(/is CLOSED; it never changes/)
-    const opened = (await ok('b.sales', 'POST', `${orderUrl(so)}/open-again`, { version: record.version, reason: 'A parcel came back.' })).order
-    expect(opened).toMatchObject({ status: 'SHIPPED', closedAt: null })
-    expect((await auditsOf(so)).find((entry) => entry.action === 'orders.openAgain')).toMatchObject({ reason: 'A parcel came back.', before: { status: 'CLOSED' }, after: { status: 'SHIPPED' } })
-    await refused('b.sales', 'POST', `${orderUrl(so)}/open-again`, { version: opened.version, reason: 'Again.' }, 409)
-    settledForTest([so])
-    try {
-      await settledEvent('b', so)
-      expect(await statusOf(so)).toBe('SHIPPED')
-      expect((await ok('b.sales', 'POST', `${orderUrl(so)}/close`, { version: opened.version })).order.status).toBe('CLOSED')
-    } finally {
-      useOrderSettlement(undefined)
-    }
   })
 
   it('the settle event is only the trigger: the system closes what the port calls settled, and only that', async () => {
@@ -752,6 +732,19 @@ describe('closing (PLAN §4.7: the close command asks whether every line is ship
     await settledEvent('c', so)
     expect(await statusOf(so)).toBe('SHIPPED')
     expect((await auditsOf(so)).filter((row) => row.action === 'orders.follow').map((row) => row.after.status)).toEqual(['IN_PRODUCTION', 'SHIPPED'])
+    // A person took its closing back, and nobody closed it since: the app leaves it to a person.
+    const opened = newId()
+    await admin(`INSERT INTO "AuditLog" (id, "tenantId", at, audience, "actorId", action, "recordType", "recordId", "requestId") VALUES ($1, $2, now(), 'OFFICE', $4, 'orders.closeBack', 'SalesOrder', $3, 'test-close-back')`, [opened, idIn('c', 'tenant'), so, newId()])
+    settledForTest([so])
+    try {
+      await settledEvent('c', so)
+      expect(await statusOf(so)).toBe('SHIPPED')
+    } finally {
+      useOrderSettlement(undefined)
+    }
+    await admin('ALTER TABLE "AuditLog" DISABLE TRIGGER USER')
+    await admin('DELETE FROM "AuditLog" WHERE id = $1', [opened])
+    await admin('ALTER TABLE "AuditLog" ENABLE TRIGGER USER')
     settledForTest([so])
     try {
       await settledEvent('c', so)
@@ -764,22 +757,6 @@ describe('closing (PLAN §4.7: the close command asks whether every line is ship
     expect((await statusEvents(so)).at(-1)!.payload).toMatchObject({ from: 'SHIPPED', to: 'CLOSED', by: 'system' })
     await settledEvent('c', so) // a repeat: nothing more
     expect((await auditsOf(so)).filter((row) => row.action === 'orders.follow')).toHaveLength(3)
-    // Its money is taken back: closed as settled, it is open again by itself, and closes again once the money is there.
-    const unsettled = () => handler('sales.ordersFollowSettlement').handle(envelope('c', 'order.unsettled', { orderId: so, partyId: idIn('c', 'party:P1'), missing: ['BALANCE_DUE'] }), { caller: systemCaller('c'), attempt: 1 })
-    await unsettled()
-    expect(await statusOf(so)).toBe('SHIPPED')
-    expect((await statusEvents(so)).at(-1)!.payload).toMatchObject({ from: 'CLOSED', to: 'SHIPPED', by: 'system' })
-    await unsettled() // a repeat: nothing more
-    settledForTest([so])
-    try {
-      await settledEvent('c', so)
-      expect(await statusOf(so)).toBe('CLOSED')
-      // Late news while the money is there: it stays closed.
-      await unsettled()
-      expect(await statusOf(so)).toBe('CLOSED')
-    } finally {
-      useOrderSettlement(undefined)
-    }
   })
 
   it('settled: a person with orders.manage closes it without a reason', async () => {
@@ -827,7 +804,7 @@ describe('closing a delivered order (F-SA-201: DELIVERED → CLOSED; the record 
       const { order: settledRecord } = await ok('e.sales', 'GET', orderUrl(so))
       expect(settledRecord.actions.find((action: Json) => action.action === 'close')).toEqual({ action: 'close', allowed: true, needsReason: false, held: null })
       const closed = (await ok('e.sales', 'POST', `${orderUrl(so)}/close`, { version: settledRecord.version })).order
-      expect(closed).toMatchObject({ status: 'CLOSED', actions: [{ action: 'openAgain', allowed: true, needsReason: true }] })
+      expect(closed).toMatchObject({ status: 'CLOSED', actions: [] })
     } finally {
       useOrderSettlement(undefined)
     }
