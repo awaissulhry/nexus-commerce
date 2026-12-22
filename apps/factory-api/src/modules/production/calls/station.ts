@@ -20,7 +20,7 @@ import { routedStationOf } from './routed-station' // owr-s5-ov-c1 (C51)
 import { callByClientEvent, callPlaceOf, callRecord, lockCall, openCallOf, placeLocalesOf, readCall, readType, siteOf, stationOf, typesOfSite, typeViews, wasSignedIn, type CallRow, type Reader, type SiteRow, type StationRow, type TypeRow } from './store'
 // owb-fl3 (S5 server B; settle 2): a phone's call goes to its department pick's station; its words when there is none.
 // owr-s5-15: the locked basket's one-tap ask (ASK_ACCESS): it names its basket and its asker; only the team leader answers it.
-import { ACCESS_REFUSALS, isAccessAskCode, isFloorAskCode, noStationRefusal } from '@nexus/factory-domain/production/baskets/signals'
+import { ACCESS_REFUSALS, isAccessAskCode, isFloorAskCode } from '@nexus/factory-domain/production/baskets/signals'
 // owb-fl-lm4 (S5 LM round): a team leader's ask is sent from the Team card only — never a tile of the station's help screen.
 import { isTeamAskCode, TEAM_DAY_REFUSALS } from '@nexus/factory-domain/production/baskets/team-day'
 
@@ -205,8 +205,7 @@ export async function sendCall(caller: CommandCaller, body: SendBody, key?: stri
   const type = body.code !== undefined || (byId && byId.siteId === context.siteId && isPerPersonCode(byId.code) && !byId.active) ? await hurt() : byId
   if (!type || type.siteId !== context.siteId) throw new NotFoundError('Help-call type not found at this site.')
   const stationId = standsAt ?? (await routedStationOf(caller, context, { bundleId: basketId, typeId: type.id }))
-  if (!stationId) refuse(basketId === null ? CALL_REFUSALS.SITE_WITHOUT_STATION : noStationRefusal(place, CALL_REFUSALS.NO_STATION))
-  const station = await caller.withClient((db) => stationOf(db, stationId!))
+  const station = await caller.withClient((db) => stationOf(db, stationId))
   if (!station || station.siteId !== context.siteId || station.status !== 'ACTIVE') throw new NotFoundError('Station not found at this site.')
   // Another station NAMED by the sender: the team leader's at once (MES-137); a routed call names none. owr-ov-c5 (BLOCKS.md C52; the
   // Owner's override rule): anyone else with a reason — asked before anything is read or sent (the kit's 409 override/OTHER_STATION);

@@ -11,6 +11,7 @@ import { useLiveChanges } from '../../../record-panels/live'
 import { useFloor, useFloorRouter } from '../../FloorApp'
 import { useFloorKeys } from '../../keys'
 import { addDetails, readHelpStation, type HelpStation } from '../help/api'
+import { followCall, SEEN_CALLS } from '../help/follow'
 import { hurtWaiting, pressHurt } from '../help/hurt'
 import { asksPlace, CALL_ANSWER, closePayload, queuedCalls } from '../help/model'
 import { TASK_ROUTES } from '../routes'
@@ -47,7 +48,8 @@ import {
   type Stage,
   type UploadState,
 } from './model'
-import type { HelpButton } from './view/IncidentParts'
+import { HURT_STATE_ID, type HelpButton } from './view/IncidentParts'
+import { bringIntoView } from '../../frame/into-view'
 import { IncidentView, type IncidentAction, type IncidentStep, type SentReport } from './view/IncidentView'
 
 /**
@@ -70,7 +72,6 @@ import { IncidentView, type IncidentAction, type IncidentStep, type SentReport }
  */
 
 const STARTS = new AsOfMemory<IncidentStart>(1)
-const HELP = new AsOfMemory<HelpStation>(1)
 const BEAT_MS = 30_000
 const RETRY_MS = 15_000
 
@@ -109,7 +110,7 @@ export function FloorIncident() {
     const kept = STARTS.get('start')
     return kept ? { value: kept.value, asOf: kept.asOf } : null
   })
-  const [help, setHelp] = useState<HelpStation | null>(() => HELP.get('station')?.value ?? null)
+  const [help, setHelp] = useState<HelpStation | null>(() => SEEN_CALLS.get('station')?.value ?? null)
   /** The call for help this screen saved on the tablet (its two ticks). */
   const [helpSent, setHelpSent] = useState<{ clientEventId: string } | null>(null)
   /** The call could neither be kept here nor sent; where the person is: being told, or it did not go. */
@@ -143,7 +144,7 @@ export function FloorIncident() {
       setStart({ value: answer.value, asOf: null })
     } else if (ended(answer.problem)) return
     if (calls.ok) {
-      HELP.keep('station', calls.value)
+      SEEN_CALLS.keep('station', calls.value)
       setHelp(calls.value)
     }
   }, [api, ended])
@@ -359,14 +360,18 @@ export function FloorIncident() {
     setHelpFailed(false)
     const pressed = await pressHurt({ api, queue, waiting: hurtQueued })
     feedback(pressed.kind === 'failed' ? 'error' : 'success')
+    bringIntoView(HURT_STATE_ID)
     if (pressed.kind === 'kept') return setHelpSent({ clientEventId: pressed.clientEventId })
     setHelpFailed(pressed.kind === 'failed')
     if (pressed.kind === 'sent') await readAll()
   }
 
+  /** The open call this page speaks of. */
+  const openHurt = () => hurtCallOf(help, new Date(), helpSent ? (queuedView(queueSnapshot, helpSent.clientEventId)?.item?.result?.id ?? null) : null)
+
   /** Where the person is, told on the call that is out already: a failure only says to tap again. */
   const sayPlace = async (departmentId: string) => {
-    const call = hurtCallOf(help, new Date(), helpSent ? (queuedView(queueSnapshot, helpSent.clientEventId)?.item?.result?.id ?? null) : null)
+    const call = openHurt()
     if (!call || !online || placing === 'busy') return
     setPlacing('busy')
     const answer = await addDetails(api, call, { departmentId }, newIdempotencyKey())
@@ -374,6 +379,7 @@ export function FloorIncident() {
     feedback(answer.ok ? 'success' : 'error')
     if (answer.ok) await readAll()
     setPlacing(answer.ok ? null : 'failed')
+    if (answer.ok) bringIntoView(HURT_STATE_ID)
   }
 
   /** "By mistake": the call is taken back, in one press, and the red button is there again. */
@@ -530,8 +536,11 @@ export function FloorIncident() {
         return void takeBack()
       case 'hurtPlace':
         return void sayPlace(action.departmentId)
-      case 'openHelp':
+      case 'openHelp': {
+        const call = openHurt()
+        if (call) followCall(call.id)
         return router.push(TASK_ROUTES.help)
+      }
     }
   }
 

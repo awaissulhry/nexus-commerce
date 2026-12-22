@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
 import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
@@ -7,7 +8,7 @@ import { I18nProvider } from '../../lib/i18n/provider'
 import { PhoneBar } from '../frame/view/PhoneBars'
 import { FLOOR_NAMESPACES } from '../tasks/routes'
 import type { CallForMe } from './api'
-import { buttonsOf, minutesSince, placeKey, soundFor, toneOf, waitingOf, type SentAnswers } from './model'
+import { agoOf, buttonsOf, minutesSince, placeKey, soundFor, toneOf, waitingOf, type SentAnswers } from './model'
 import { CallsStrip } from './view/CallsStrip'
 
 const NOW = Date.now()
@@ -42,6 +43,24 @@ describe('somebody calls me', () => {
     expect(draw([call('a')], pressed)).toContain('Solved')
     expect(waitingOf([call('a')], pressed)).toBe(0)
     expect(waitingOf([call('a', { mine: true })], {})).toBe(0)
+  })
+
+  it('how long: minutes, then hours, then days, never fifty thousand minutes', () => {
+    expect([agoOf(3), agoOf(59), agoOf(60), agoOf(119), agoOf(1439), agoOf(50496)]).toEqual([
+      { key: 'since', count: 3 }, { key: 'since', count: 59 }, { key: 'sinceHours', count: 1 }, { key: 'sinceHours', count: 1 }, { key: 'sinceHours', count: 23 }, { key: 'sinceDays', count: 35 },
+    ])
+    expect(draw([call('a', { sentAt: new Date(NOW - 50_496 * 60_000).toISOString() })])).toContain('35 days ago')
+  })
+
+  it('every person of the floor asks for their calls: a first aider hears a person hurt whatever their role answers', () => {
+    const hook = readFileSync(new URL('./use-calls.ts', import.meta.url), 'utf8')
+    expect(hook).toContain("input.permissions.includes('floor.work')")
+    expect(hook).not.toContain('answersCalls')
+  })
+
+  it('a word of a button is never cut inside', () => {
+    const css = readFileSync(new URL('../floor.css', import.meta.url), 'utf8')
+    expect(css).toMatch(/\.nds-floor-btn-label \{\s*min-width: min-content;\s*overflow-wrap: break-word;\s*hyphens: manual;/)
   })
 
   it('a person hurt is red and always on the screen, also the third one; other calls wait behind one press', () => {

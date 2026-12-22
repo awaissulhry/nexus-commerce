@@ -17,7 +17,7 @@ export function HeardLine({ call }: { readonly call: HeardCallLine }) {
   if (!line) return null
   return (
     <TaskLine tone={line.tone} icon={line.tone === 'danger' ? <Megaphone /> : line.key === 'heard.seen' || line.key === 'heard.seenBy' ? <Eye /> : <Smartphone />} alert={line.tone === 'danger'}>
-      {line.names ? t(line.key, { names: line.names }) : fw(line.key)}
+      {line.names ? t(line.key, { names: line.names, ...(line.count === undefined ? {} : { count: line.count }) }) : fw(line.key)}
     </TaskLine>
   )
 }

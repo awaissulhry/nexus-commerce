@@ -2,7 +2,7 @@ import { holds } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { hearersOf, type FloorEar, type Heard, type HeardAt, type HeardCall } from '@nexus/factory-domain/production/calls/hearers'
 import { isPerPersonCode, toldPlaceOf, type ToldPlace } from '@nexus/factory-domain/production/calls/place'
-import { OPEN_CALL_STATUSES, type CallKind, type CallStatus } from '@nexus/factory-domain/production/calls/rules'
+import { OPEN_CALL_STATUSES, type CallKind, type CallStatus, type CallStep } from '@nexus/factory-domain/production/calls/rules'
 import { floorGroupOf, minutesOpen, type FloorCallGroup } from '@nexus/factory-domain/production/baskets/signals'
 import { PRODUCTION_CALLS_ANSWER } from '@nexus/factory-domain/production/calls/permissions'
 import type { CommandCaller } from '../../../core/command'
@@ -33,7 +33,37 @@ const OPEN = [...OPEN_CALL_STATUSES]
 /** The most open calls of a site one screen reads: a person hurt comes first, so none of those is ever cut off. */
 const CALLS_MAX = 200
 
-/** The people of the site who may answer calls, with their teams today and whether they are signed in now. */
+/**
+ * The site's first aiders in force today who sign in on its floor (Safety › the organisation: a person of the company, for this site or for all
+ * of it). A call for a person hurt is theirs whatever their role answers: they read it, and say that they come and that it is solved.
+ */
+async function firstAidersOf(db: Reader, siteId: string, day: Date): Promise<{ readonly id: string; readonly employeeId: string | null }[]> {
+  const site = await db.site.findUnique({ where: { id: siteId }, select: { companyId: true } })
+  if (!site) return []
+  const named = await db.safetyAppointment.findMany({
+    where: { companyId: site.companyId, role: 'FIRST_AID', employeeId: { not: null }, fromDate: { lte: day }, AND: [{ OR: [{ siteId }, { siteId: null }] }, { OR: [{ untilDate: null }, { untilDate: { gte: day } }] }] },
+    select: { employeeId: true },
+  })
+  const employeeIds = [...new Set(named.flatMap((row) => row.employeeId ?? []))]
+  return employeeIds.length === 0 ? [] : db.worker.findMany({ where: { siteId, status: 'ACTIVE', employeeId: { in: employeeIds } }, orderBy: { id: 'asc' }, select: { id: true, employeeId: true } })
+}
+
+const dayAt = async (db: Reader, siteId: string, now: Date): Promise<Date> => new Date(`${businessDate(now, await siteTimeZone(db, siteId))}T00:00:00.000Z`)
+
+/** May this person of the floor answer this call as a first aider: it is for a person hurt at their site, not their own, and never to cancel it. */
+export async function answersAsFirstAider(caller: CommandCaller, call: Pick<CallRow, 'siteId' | 'perPerson' | 'workerId'>, step: CallStep): Promise<boolean> {
+  const context = caller.factoryContext
+  if (context?.audience !== 'floor' || context.siteId !== call.siteId || !call.perPerson || step === 'CANCELLED' || call.workerId === context.actorId) return false
+  return systemView(caller).withClient(async (db: Reader) => (await firstAidersOf(db, call.siteId, await dayAt(db, call.siteId, new Date()))).some((worker) => worker.id === context.actorId))
+}
+
+/** The same for a step that names its call by the id (a device's queue). */
+export async function answersThisAsFirstAider(caller: CommandCaller, callId: string, step: CallStep): Promise<boolean> {
+  const call = await caller.withClient((db) => readCall(db, callId))
+  return call !== null && answersAsFirstAider(caller, call, step)
+}
+
+/** The people of the site who may answer calls, and its first aiders, with their teams today and whether they are signed in now. */
 async function earsOf(db: Reader, siteId: string, day: Date, now: Date): Promise<FloorEar[]> {
   const roles = await db.workerRole.findMany({
     where: { siteId, endedAt: null, role: { audience: 'FLOOR', permissions: { has: PRODUCTION_CALLS_ANSWER } }, worker: { siteId, status: 'ACTIVE' } },
@@ -46,6 +76,9 @@ async function earsOf(db: Reader, siteId: string, day: Date, now: Date): Promise
     for (const permission of row.role.permissions) person.permissions.add(permission)
     people.set(row.workerId, person)
   }
+  const answering = new Set(people.keys())
+  const aiders = await firstAidersOf(db, siteId, day)
+  for (const aider of aiders) if (!people.has(aider.id)) people.set(aider.id, { employeeId: aider.employeeId, permissions: new Set() })
   if (people.size === 0) return []
   const employeeIds = [...people.values()].flatMap((person) => (person.employeeId ? [person.employeeId] : []))
   const members = employeeIds.length === 0
@@ -56,6 +89,8 @@ async function earsOf(db: Reader, siteId: string, day: Date, now: Date): Promise
     const own = members.filter((member) => member.employeeId === person.employeeId)
     return {
       workerId,
+      answers: answering.has(workerId),
+      firstAider: aiders.some((aider) => aider.id === workerId),
       on: live.has(workerId),
       leader: person.permissions.has('floor.lead'),
       inspector: person.permissions.has('quality.inspections.record'),
@@ -71,7 +106,7 @@ type HeardRow = Pick<CallRow, 'id' | 'workerId' | 'deviceId' | 'lineId' | 'askTo
 /** Who hears each of these open calls of the site. */
 export async function heardOf(db: Reader, siteId: string, calls: readonly HeardRow[], now: Date): Promise<Map<string, Heard>> {
   if (calls.length === 0) return new Map()
-  const day = new Date(`${businessDate(now, await siteTimeZone(db, siteId))}T00:00:00.000Z`)
+  const day = await dayAt(db, siteId, now)
   const ears = await earsOf(db, siteId, day, now)
   // Whose call it is, for their team: the person it names; it names nobody: the one whose own phone sent it.
   const phones = new Map(
@@ -139,12 +174,15 @@ export interface CallForMe {
 export async function callsForMe(caller: CommandCaller): Promise<{ readonly calls: CallForMe[] }> {
   const context = floorOf(caller)
   const now = new Date()
-  const rows = await caller.withClient((db) => db.helpCall.findMany({ where: { siteId: context.siteId, teamId: null, status: { in: OPEN } }, orderBy: [{ perPerson: 'desc' }, { sentAt: 'asc' }, { id: 'asc' }], take: CALLS_MAX, select: CALL_COLUMNS }))
+  // Whose role answers no call can only be a first aider: they read the calls for a person hurt, and mostly there is none.
+  const answers = holds(actorOf(context), PRODUCTION_CALLS_ANSWER)
+  const rows = await caller.withClient((db) => db.helpCall.findMany({ where: { siteId: context.siteId, teamId: null, status: { in: OPEN }, ...(answers ? {} : { perPerson: true }) }, orderBy: [{ perPerson: 'desc' }, { sentAt: 'asc' }, { id: 'asc' }], take: CALLS_MAX, select: CALL_COLUMNS }))
   if (rows.length === 0) return { calls: [] }
   return systemView(caller).withClient(async (db: Reader) => {
+    if (!answers && !(await firstAidersOf(db, context.siteId, await dayAt(db, context.siteId, now))).some((worker) => worker.id === context.actorId)) return { calls: [] }
     const heard = await heardOf(db, context.siteId, rows, now)
     const comes = (row: CallRow) => row.status === 'ON_THE_WAY' && row.onTheWayById === context.actorId
-    const mine = rows.filter((row) => mayCall(context, PRODUCTION_CALLS_ANSWER, row) && (row.status === 'ON_THE_WAY' ? comes(row) : heard.get(row.id)!.workerIds.includes(context.actorId)))
+    const mine = rows.filter((row) => (!answers || row.perPerson || mayCall(context, PRODUCTION_CALLS_ANSWER, row)) && (row.status === 'ON_THE_WAY' ? comes(row) : heard.get(row.id)!.workerIds.includes(context.actorId)))
     if (mine.length === 0) return { calls: [] }
     const words = await codeWordsOf(db, mine.map((row) => row.type.code))
     // The place in the language of who goes there.
@@ -186,8 +224,9 @@ export interface HeardWords {
   readonly at: HeardAt
   /** Somebody of the floor who is signed in now has it on their screen. */
   readonly now: boolean
-  /** Their names, where the site names workers (else none). */
+  /** Their names, where the site names workers (else none), and how many more there are than are named. */
   readonly names: string[]
+  readonly more: number
 }
 
 const NAMES_MAX = 3
@@ -202,7 +241,8 @@ export async function heardWords(caller: CommandCaller, call: Pick<CallRow, 'sit
     return await systemView(caller).withClient(async (db: Reader) => {
       const heard = (await heardOf(db, call.siteId, [call], new Date())).get(call.id)!
       const named = heard.now.length > 0 && (await scanSubjectFor(db, call.siteId)) === 'WORKER' ? await namesOf(db, heard.now.slice(0, NAMES_MAX)) : new Map<string, string>()
-      return { at: heard.at, now: heard.now.length > 0, names: heard.now.slice(0, NAMES_MAX).flatMap((id) => named.get(id) ?? []) }
+      const names = heard.now.slice(0, NAMES_MAX).flatMap((id) => named.get(id) ?? [])
+      return { at: heard.at, now: heard.now.length > 0, names, more: names.length === 0 ? 0 : heard.now.length - names.length }
     })
   } catch {
     return null

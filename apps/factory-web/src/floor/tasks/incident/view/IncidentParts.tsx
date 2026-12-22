@@ -38,6 +38,9 @@ export type HelpButton =
   | { readonly kind: 'queued'; readonly label: string; readonly ticks: TickState; readonly refusal: string | null }
   | { readonly kind: 'open'; readonly label: string; readonly status: 'SENT' | 'SEEN' | 'ON_THE_WAY'; readonly place?: 'ask' | 'busy' | 'failed' | null; readonly heard?: HeardWords | null }
 
+/** Where the page says what became of the red button. */
+export const HURT_STATE_ID = 'fw-in-hurt-state'
+
 export interface EmergencyModel {
   /** 112: factory-domain's, so it shows before any read and with no network. */
   readonly number: string
@@ -131,7 +134,7 @@ function HelpCall({ model, t, onAction }: { model: EmergencyModel; t: Translate;
       )
     case 'queued':
       return (
-        <div className="fw-in-help" role="status">
+        <div className="fw-in-help" role="status" id={HURT_STATE_ID}>
           <p className="fw-in-emergency-line">
             <strong>{help.ticks === 'refused' ? t('emergency.helpRefused', { call: help.label }) : t('emergency.helpCalled', { call: help.label })}</strong> <Ticks state={help.ticks} />
           </p>
@@ -145,7 +148,7 @@ function HelpCall({ model, t, onAction }: { model: EmergencyModel; t: Translate;
       )
     case 'open':
       return (
-        <div className="fw-in-help" role="status">
+        <div className="fw-in-help" role="status" id={HURT_STATE_ID}>
           <p className="fw-in-emergency-line">
             <strong>{t(`emergency.helpOpen.${help.status}`, { call: help.label })}</strong>
           </p>

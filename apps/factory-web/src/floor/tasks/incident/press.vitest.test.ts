@@ -15,7 +15,7 @@ import { FLOOR_NAMESPACES } from '../routes'
 type Press = () => unknown
 const { buttons, world } = vi.hoisted(() => ({
   buttons: new Map<string, Press>(),
-  world: { station: null as unknown, items: [] as unknown[], enqueued: [] as { kind: string; payload: unknown }[], asked: [] as unknown[][], pushed: [] as string[] },
+  world: { station: null as unknown, items: [] as unknown[], enqueued: [] as { kind: string; payload: unknown }[], asked: [] as unknown[][], pushed: [] as string[], shown: [] as string[] },
 }))
 const wordsOf = (node: ReactNode): string => (typeof node === 'string' || typeof node === 'number' ? String(node) : Array.isArray(node) ? node.map(wordsOf).join('') : isValidElement<{ children?: ReactNode }>(node) ? wordsOf(node.props.children) : '')
 
@@ -25,7 +25,11 @@ vi.mock('@nexus/ui/floor', async (original) => {
     buttons.set(wordsOf(words(props)), () => (props.heldReason ? undefined : (props[press] as Press | undefined)?.()))
     return createElement(kit[name] as ComponentType<Record<string, unknown>>, props)
   }
-  return { ...kit, FloorButton: seen('FloorButton', (props) => props.children as ReactNode, 'onClick'), FloorTile: seen('FloorTile', (props) => props.label as ReactNode, 'onPress'), useConfirmFeedback: () => () => undefined }
+  const bar = (props: Record<string, unknown>) => {
+    for (const action of props.actions as { label: string; heldReason?: string | null; onPress: Press }[]) buttons.set(action.label, () => (action.heldReason ? undefined : action.onPress()))
+    return createElement(kit.FloorActionBar as ComponentType<Record<string, unknown>>, props)
+  }
+  return { ...kit, FloorActionBar: bar, FloorButton: seen('FloorButton', (props) => props.children as ReactNode, 'onClick'), FloorTile: seen('FloorTile', (props) => props.label as ReactNode, 'onPress'), useConfirmFeedback: () => () => undefined }
 })
 vi.mock('../../FloorApp', async () => {
   const { signedInFrame } = await import('../../frame/fixtures')
@@ -48,13 +52,16 @@ vi.mock('../../FloorApp', async () => {
 })
 // What the phone read before: nothing, or the station's calls.
 vi.mock('../shared/as-of', () => ({ AsOfMemory: class { get(key: string) { return key === 'station' && world.station ? { value: world.station, asOf: null } : null } keep() {} } }))
+vi.mock('../../frame/into-view', () => ({ bringIntoView: (id = 'main-content') => world.shown.push(id) }))
 vi.mock('../../../lib/department/use-departments', () => ({ useDepartments: () => ({ departments: [{ id: 'dep-7', no: 7, code: 'STITCH', name: 'Stitching', shortName: 'Stitching', icon: null, tone: 'blue', closed: false }] }) }))
 
 const { FloorIncident } = await import('./Incident')
+const { FloorHelp } = await import('../help/Help')
+const { followTaken } = await import('../help/follow')
 
-const draw = (): string => {
+const draw = (page: ComponentType = FloorIncident): string => {
   buttons.clear()
-  return renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', FLOOR_NAMESPACES) }, createElement(FloorWordsProvider, { locale: 'en', children: createElement(FloorIncident) }))).replace(/<!-- -->/g, '')
+  return renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', FLOOR_NAMESPACES) }, createElement(FloorWordsProvider, { locale: 'en', children: createElement(page) }))).replace(/<!-- -->/g, '')
 }
 const press = async (words: string): Promise<void> => {
   const button = buttons.get(words)
@@ -67,7 +74,7 @@ const outCall = (place: string | null) => ({ id: 'call-1', version: 1, status: '
 const stationWith = (...open: HelpStation['open'][number][]): HelpStation => ({ station: null, tiles: [], open })
 
 beforeEach(() => {
-  Object.assign(world, { station: null, items: [], enqueued: [], asked: [], pushed: [] })
+  Object.assign(world, { station: null, items: [], enqueued: [], asked: [], pushed: [], shown: [] })
 })
 
 describe('the red button and the place, pressed on the page', () => {
@@ -91,6 +98,8 @@ describe('the red button and the place, pressed on the page', () => {
     expect(writes).toHaveLength(1)
     expect(writes[0]).toMatchObject(['POST', '/production/calls/station/call-1/details', { body: { departmentId: 'dep-7' } }])
     expect(world.enqueued).toEqual([])
+    // Who comes is in view after it, not the empty foot of the page.
+    expect(world.shown).toEqual(['fw-in-hurt-state'])
     // And the page reads the station again, so the place shows.
     expect(world.asked.some(([method, path]) => method === 'GET' && path === '/production/calls/station')).toBe(true)
   })
@@ -107,5 +116,24 @@ describe('the red button and the place, pressed on the page', () => {
     draw()
     expect(buttons.has('Stitching')).toBe(false)
     expect(buttons.has('Call for help: Safety')).toBe(false)
+  })
+
+  it('"Follow the call" opens that very call: who has it, and no list of whom to call; Back is the red button again', async () => {
+    const other = { ...outCall('Cutting'), id: 'call-of-another', type: { ...type, id: 't-material', code: 'MATERIAL' } } as never
+    const tile = { type: { ...type, id: 't-material', code: 'MATERIAL', labelEn: 'Material' }, open: null } as never
+    world.station = { ...stationWith(other, outCall('Stitching')), tiles: [tile] }
+    draw()
+    await press('Follow the call')
+    expect(world.pushed).toEqual(['/floor/help'])
+    const card = draw(FloorHelp)
+    expect(card).toContain('Sent to Seed Red. Not seen yet.')
+    expect(card).not.toContain('Who do you need?')
+    expect(buttons.has('Material')).toBe(false)
+    expect(world.enqueued).toEqual([])
+    await press('Back')
+    expect(world.pushed).toEqual(['/floor/help', '/floor/incident'])
+    // Opened by itself later, the help screen is the list again (its effects do not run here: the screen took the call).
+    followTaken()
+    expect(draw(FloorHelp)).not.toContain('Sent to Seed Red. Not seen yet.')
   })
 })

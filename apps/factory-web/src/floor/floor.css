@@ -64,8 +64,13 @@
 .nds-floor-frame .nds-floor-tiles[data-columns] .nds-floor-tile-label {
   align-self: start;
 }
-/* A word is never cut in the middle ("Maintenan-ce", "Ho/me"): a button is never narrower than its longest word, and no word gets a hyphen. */
-.nds-floor-frame :is(.nds-floor-btn-label, .nds-floor-tile-label) {
+/* A word is never cut in the middle ("Answer-ed", "Ho-me"): a button is never narrower than its longest word, and no word gets a hyphen. */
+:is(.nds-floor-frame, .fw-floor-dialog) .nds-floor-btn-label {
+  min-width: min-content;
+  overflow-wrap: break-word;
+  hyphens: manual;
+}
+.nds-floor-frame .nds-floor-tile-label {
   overflow-wrap: break-word;
   hyphens: manual;
 }

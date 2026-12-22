@@ -119,6 +119,14 @@ export const WORK_CENTRE_OF_KIND: Readonly<Record<Exclude<WorkCentreKind, 'SUBCO
   PACKING: { code: 'PACK', name: 'Packing' },
 })
 
+/** A station's code of the site that is free: the kind's own with a number, SEW-01, SEW-02 … */
+export function freeStationCode(kind: Exclude<WorkCentreKind, 'SUBCONTRACT'>, taken: ReadonlySet<string>): string {
+  for (let n = 1; ; n++) {
+    const code = `${WORK_CENTRE_OF_KIND[kind].code}-${String(n).padStart(2, '0')}`
+    if (!taken.has(code)) return code
+  }
+}
+
 /** A code of the site that is free: the kind's own, else with -2, -3 … (a code is given once at a site). */
 export function freeCentreCode(kind: Exclude<WorkCentreKind, 'SUBCONTRACT'>, taken: ReadonlySet<string>): string {
   const { code } = WORK_CENTRE_OF_KIND[kind]

@@ -7,6 +7,10 @@
   "now": "adesso",
   "since_one": "{count} min fa",
   "since_other": "{count} min fa",
+  "sinceHours_one": "{count} ora fa",
+  "sinceHours_other": "{count} ore fa",
+  "sinceDays_one": "{count} giorno fa",
+  "sinceDays_other": "{count} giorni fa",
   "place": {
     "STATION": "A {name}",
     "NEAR": "Vicino a {name}",
@@ -31,6 +35,7 @@
   "heard": {
     "sent": "Inviata. Nessuno l’ha ancora vista.",
     "sentTo": "Inviata a {names}. Non ancora vista.",
+    "sentToMore": "Inviata a {names} e ad altri {count}. Non ancora vista.",
     "sentFloor": "Inviata a chi può aiutare ed è qui adesso. Non ancora vista.",
     "desk": "È sulla scrivania del disegnatore, in ufficio. Non ancora vista.",
     "nobody": "Adesso nessuno ha questa chiamata sul telefono. Vai in ufficio o chiama a voce.",

@@ -54,7 +54,7 @@ export const NAMED_CALLS = USUAL_CALLS.map(({ code }) => {
 export const EMPTY_SETUP: SetupAnswer = {
   numbers: { companies: [{ companyId: COMPANIES[0]!.id, code: COMPANIES[0]!.code, name: 'Officina Demo', may: true, needed: START_KINDS.length, missing: missingSeries }] },
   sizes: { may: true, lists: 0, missing: USUAL_SCALES.map(({ code, name }) => ({ code, name })) },
-  departments: { may: true, departments: [], missingCentres: [] },
+  departments: { may: true, departments: [], missingCentres: [], missingStations: [] },
   baskets: { sites: [{ ...plant, on: false, may: true }] },
   places: { sites: [{ ...plant, places: 0, missing: USUAL_PLACES.map(({ kind, name }) => ({ kind, name: name.en })), may: true }] },
   morningRun: { usual: USUAL_RUN_TIME, sites: [{ ...plant, at: null, may: true }] },
@@ -67,7 +67,7 @@ export const NO_SITES = { baskets: { sites: [] }, places: { sites: [] }, morning
 export const FULL_SETUP: SetupAnswer = {
   numbers: { companies: [{ ...EMPTY_SETUP.numbers!.companies[0]!, missing: [] }] },
   sizes: { may: true, lists: 2, missing: [] },
-  departments: { may: true, departments: SIX, missingCentres: [] },
+  departments: { may: true, departments: SIX, missingCentres: [], missingStations: [] },
   baskets: { sites: [{ ...plant, on: true, may: true }] },
   places: { sites: [{ ...plant, places: 4, missing: [], may: true }] },
   morningRun: { usual: USUAL_RUN_TIME, sites: [{ ...plant, at: USUAL_RUN_TIME, may: true }] },
@@ -152,7 +152,7 @@ function OverviewDesign({ model: { open, ...viewModel } }: { model: OverviewCase
 }
 
 const handMade = departmentRow(READY_DEPARTMENTS[4], { id: '0190f0e2-7070-7000-8000-000000000011', number: 11, name: 'Quality', shortName: 'Quality', nameI18n: null, workCentreKind: 'ASSEMBLY', floorReady: false })
-const wrongKind = model(setupWith({ departments: { may: true, departments: [SIX[1]!, SIX[3]!, handMade], missingCentres: [{ siteId: plant.siteId, siteCode: 'DN1', kind: 'SEWING' }] } }))
+const wrongKind = model(setupWith({ departments: { may: true, departments: [SIX[1]!, SIX[3]!, handMade], missingCentres: [{ siteId: plant.siteId, siteCode: 'DN1', kind: 'SEWING' }], missingStations: [] } }))
 // Two sites that had help calls already: one lacks most of them, the other switched SAFETY off.
 export const SHORT_OF_CALLS: SetupAnswer = {
   ...FULL_SETUP,
@@ -190,8 +190,8 @@ export const designScreen = defineDesignScreen<OverviewCase>({
       }),
       note: 'A read the person may not make is "Not checked" with the right it needs, never a guess. "Fill in" makes only their part.',
     },
-    { id: 'made', label: 'After "Fill in"', model: { ...started, notice: { kind: 'made', answer: { made: { numbers: START_KINDS.length, sizes: 2, departments: 6, workCentres: 6, baskets: 1, places: 4, morningRun: 1, helpCalls: USUAL_CALLS.length, machines: 14 }, helpCalls: [{ siteId: plant.siteId, name: plant.name, added: NAMED_CALLS, safetyOn: false }], left: [] } } } },
-    { id: 'made-part', label: 'After "Fill in": a part was left', model: { ...started, notice: { kind: 'made', answer: { made: { numbers: 0, sizes: 2, departments: 0, workCentres: 0, baskets: 0, places: 0, morningRun: 0, helpCalls: 0, machines: 0 }, helpCalls: [], left: ['numbers', 'departments'] } } } },
+    { id: 'made', label: 'After "Fill in"', model: { ...started, notice: { kind: 'made', answer: { made: { numbers: START_KINDS.length, sizes: 2, departments: 6, workCentres: 6, stations: 6, baskets: 1, places: 4, morningRun: 1, helpCalls: USUAL_CALLS.length, machines: 14 }, helpCalls: [{ siteId: plant.siteId, name: plant.name, added: NAMED_CALLS, safetyOn: false }], left: [] } } } },
+    { id: 'made-part', label: 'After "Fill in": a part was left', model: { ...started, notice: { kind: 'made', answer: { made: { numbers: 0, sizes: 2, departments: 0, workCentres: 0, stations: 0, baskets: 0, places: 0, morningRun: 0, helpCalls: 0, machines: 0 }, helpCalls: [], left: ['numbers', 'departments'] } } } },
     { id: 'refused', label: 'A department that cannot be closed now', model: { ...wrongKind, notice: { kind: 'said', tone: 'danger', key: 'refusal.WORK_BASKETS', params: { names: 'B-0001' } } } },
     { id: 'window-fill', label: 'The list of "Fill in"', model: { ...model(FACTS), open: 'fill' } },
     { id: 'window-calls', label: 'The list of "Fill in": a site with four help calls, one with SAFETY switched off', model: { ...callsShort, open: 'fill' }, note: 'What a site has stays; the calls it lacks are named, SAFETY first. Only a SAFETY call that is off is switched on again, and the window says so.' },

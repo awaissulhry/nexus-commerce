@@ -6,8 +6,8 @@ import { callTimes, isOpenCall, secondsOpen, typeOrder, type CallKind, type Call
 import type { CommandTx } from '../../../core/command'
 import { basketNameOfCode } from '../baskets/name'
 import type { CallContext } from './access'
-import type { HeardWords } from './heard'
 import { placeReaderOf } from './place-words'
+import type { HeardWords } from './heard'
 
 /**
  * Reading help calls and their types (B-W2b-35), for the office and the floor alike (each reads in its own scope: the

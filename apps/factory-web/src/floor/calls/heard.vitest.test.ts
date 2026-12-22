@@ -13,6 +13,8 @@ const floor = (now: boolean, names: string[] = []) => ({ at: 'FLOOR' as const, n
 describe('what the caller may believe', () => {
   it('who has it, and that nobody has seen it yet; who has seen it; never "they know"', () => {
     expect(say({ status: 'SENT', heard: floor(true, ['Seed Red', 'Seed Line']) })).toContain('Sent to Seed Red, Seed Line. Not seen yet.')
+    // More than are named: the number says how many.
+    expect(say({ status: 'SENT', heard: { ...floor(true, ['Seed Red', 'Seed Line', 'Seed Green']), more: 2 } })).toContain('Sent to Seed Red, Seed Line, Seed Green and 2 more. Not seen yet.')
     expect(say({ status: 'SENT', heard: floor(true) })).toContain('Sent to people who can help and are here now. Not seen yet.')
     expect(say({ status: 'SENT', heard: { at: 'DESIGN_DESK', now: false, names: [] } })).toContain('designer’s desk')
     expect(say({ status: 'SEEN', seenBy: 'Seed Red' })).toContain('Seen by Seed Red.')

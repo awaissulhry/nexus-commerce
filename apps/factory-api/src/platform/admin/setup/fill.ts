@@ -18,6 +18,7 @@ import { addStarterInCommand } from '../../../modules/plant/lists/lists'
 import { mayWrite } from '../../../modules/product/materials/store'
 import { writeScaleInCommand } from '../../../modules/product/styles/scales'
 import { ensureWorkCentres, writeReady } from '../../../modules/production/departments/make'
+import { ensureStations } from '../../../modules/production/departments/stations'
 import { basketsAtPrintOnInCommand } from '../../../modules/production/settings/floor-rules'
 import { missingSeriesInCommand } from '../../numbering/start'
 import type { FillBody, FillPart, FillResult } from './contract'
@@ -32,7 +33,7 @@ import { mayKeepPlaces, missingMachines, missingScales, officeContextOf } from '
  *
  *   numbers      numbering.manage for the company
  *   sizes        product.styles.manage over every company (the lists are the whole factory's)
- *   departments  production.departments.manage over every company; the work centres they need come with them
+ *   departments  production.departments.manage over every company; the work centres and the stations they need come with them
  *   baskets      production.settings.manage at the site
  *   places       inventory.locations.manage at the site, over every customer
  *   morningRun   planning.settings.manage at the site
@@ -61,6 +62,7 @@ export async function fillIn(caller: CommandCaller, body: FillBody, idempotencyK
   const keepsDepartments = mayWrite(actor, PRODUCTION_DEPARTMENTS_MANAGE, null)
   const ticked = allowed('departments', body.departments ?? [], () => keepsDepartments)
   const centres = allowed('departments', body.workCentres ? [true] : [], () => keepsDepartments).length > 0
+  const stations = allowed('departments', body.stations ? [true] : [], () => keepsDepartments).length > 0
   const at = (ids: readonly string[] | undefined) => sites.filter((site) => ids?.includes(site.id))
   const mayAt = (right: Permission) => (site: { readonly id: string; readonly companyId: string }) => can(actor, right, { companyId: site.companyId, siteId: site.id })
   const baskets = allowed('baskets', at(body.baskets), mayAt(PRODUCTION_SETTINGS_MANAGE))
@@ -68,13 +70,13 @@ export async function fillIn(caller: CommandCaller, body: FillBody, idempotencyK
   const morningRun = allowed('morningRun', at(body.morningRun), mayAt(PLANNING_SETTINGS_MANAGE))
   const helpCalls = allowed('helpCalls', at(body.helpCalls), mayAt(PRODUCTION_CALLS_MANAGE))
   const machines = allowed('machines', body.machines ? [true] : [], () => mayManageLists(office)).length > 0
-  if (left.size > 0 && numbers.length === 0 && !sizes && ticked.length === 0 && !centres && [baskets, places, morningRun, helpCalls].every((part) => part.length === 0) && !machines) {
+  if (left.size > 0 && numbers.length === 0 && !sizes && ticked.length === 0 && !centres && !stations && [baskets, places, morningRun, helpCalls].every((part) => part.length === 0) && !machines) {
     throw new ForbiddenError('Filling in needs the right to keep the number series, the products, the departments, the floor rules, the places, the plan, the help calls or the machines.')
   }
 
   const { result } = await command(caller, { name: 'setup.fill', idempotencyKey, input: body }, async (tools) => {
     const { tx } = tools
-    const made = { numbers: 0, sizes: 0, departments: 0, workCentres: 0, baskets: 0, places: 0, morningRun: 0, helpCalls: 0, machines: 0 }
+    const made = { numbers: 0, sizes: 0, departments: 0, workCentres: 0, stations: 0, baskets: 0, places: 0, morningRun: 0, helpCalls: 0, machines: 0 }
 
     for (const { companyId, starts } of [...numbers].sort((a, b) => (a.companyId < b.companyId ? -1 : 1))) {
       if (!(await tx.company.findUnique({ where: { id: companyId }, select: { id: true } }))) throw new NotFoundError('Company not found.')
@@ -91,12 +93,15 @@ export async function fillIn(caller: CommandCaller, body: FillBody, idempotencyK
     }
 
     if (ticked.length > 0) made.departments = (await writeReady(tools, ticked)).size
+    const tickedKinds = READY_DEPARTMENTS.filter((entry) => ticked.includes(entry.number)).map((entry) => entry.kind)
     if (ticked.length > 0 || centres) {
       const kinds = centres
         ? (await tx.department.findMany({ where: { status: 'ACTIVE' }, select: { workCentreKind: true } })).map((row) => row.workCentreKind)
-        : READY_DEPARTMENTS.filter((entry) => ticked.includes(entry.number)).map((entry) => entry.kind)
+        : tickedKinds
       made.workCentres = await ensureWorkCentres(tools, kinds)
     }
+    // A new department brings its station too: from the first day its people can stand there, and call for help from there.
+    if (ticked.length > 0 || stations) made.stations = await ensureStations(tools, stations ? undefined : tickedKinds)
 
     for (const site of baskets) if (await basketsAtPrintOnInCommand(tools, site)) made.baskets++
     for (const site of places) made.places += await usualPlacesInCommand(tools, site)

@@ -1,7 +1,7 @@
 import { z } from 'zod'
 
 /** Who has a call now, as the office says it to its caller (apps/factory-api calls/heard.ts). Null: not known. */
-export const heardSchema = z.object({ at: z.enum(['FLOOR', 'DESIGN_DESK', 'OFFICE']), now: z.boolean(), names: z.array(z.string()) })
+export const heardSchema = z.object({ at: z.enum(['FLOOR', 'DESIGN_DESK', 'OFFICE']), now: z.boolean(), names: z.array(z.string()), more: z.number().optional() })
 export type HeardWords = z.infer<typeof heardSchema>
 
 export interface HeardCallLine {
@@ -12,8 +12,10 @@ export interface HeardCallLine {
 }
 
 export interface HeardSentence {
-  readonly key: 'heard.sent' | 'heard.sentTo' | 'heard.sentFloor' | 'heard.desk' | 'heard.nobody' | 'heard.seen' | 'heard.seenBy'
+  readonly key: 'heard.sent' | 'heard.sentTo' | 'heard.sentToMore' | 'heard.sentFloor' | 'heard.desk' | 'heard.nobody' | 'heard.seen' | 'heard.seenBy'
   readonly names?: string
+  /** How many have it besides those named. */
+  readonly count?: number
   readonly tone: 'info' | 'danger'
 }
 
@@ -25,5 +27,6 @@ export function heardLineOf(call: HeardCallLine): HeardSentence | null {
   if (!heard || heard.at === 'OFFICE') return { key: 'heard.sent', tone: 'info' }
   if (heard.at === 'DESIGN_DESK') return { key: 'heard.desk', tone: 'info' }
   if (!heard.now) return { key: 'heard.nobody', tone: 'danger' }
+  if (heard.names.length > 0 && (heard.more ?? 0) > 0) return { key: 'heard.sentToMore', names: heard.names.join(', '), count: heard.more!, tone: 'info' }
   return heard.names.length > 0 ? { key: 'heard.sentTo', names: heard.names.join(', '), tone: 'info' } : { key: 'heard.sentFloor', tone: 'info' }
 }
