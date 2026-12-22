@@ -38,6 +38,11 @@ import { undoMove } from './basket/api'
 import { basketPath } from './basket/model'
 import { useCallsForMe } from './calls/use-calls' // somebody calls the person signed in here
 import { AlarmKeeper } from './alarm/AlarmKeeper' // their own phone rings for a call, also when it sleeps
+import { hurtWaiting } from './tasks/help/hurt'
+import { numberHere } from './tasks/help/kept'
+import { queuedCalls } from './tasks/help/model'
+import { TASK_ROUTES } from './tasks/routes'
+import { queuedView } from './tasks/shared/queued'
 import { undoGroupsOf, undoStore } from './basket/undo/store'
 import { forPersonSaid, runGiveUndo, runStartForUndo, runTakeBackUndo } from './basket/undo/hand' // S5 N25: the leader's hand acts
 // owr-s5-10 step 2: a worker's Done on the same bar.
@@ -205,6 +210,8 @@ const CLOCK = '/floor/clock'
 const MY_DAY = '/floor/myday'
 /** B-W2b-70: Call for help (SCR-172), the frame's Help button; the Line view (SCR-168), where a LINE tablet lands. */
 const HELP = '/floor/help'
+/** The pages that say themselves where the call for a person hurt stands. */
+const SAYS_UNSENT: ReadonlySet<string> = new Set([TASK_ROUTES.help, TASK_ROUTES.incident])
 const LINE_VIEW = '/floor/lineview'
 /** B-W2b-66: a DISPLAY device's page (SCR-173). */
 const DISPLAY = '/floor/display'
@@ -632,6 +639,11 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
 
   // Somebody calls the person signed in here: on every page, by itself.
   const callsForMe = useCallsForMe({ api, queue, snapshot: queueSnapshot, person: workingPersonOf(me), permissions: me?.permissions ?? NO_PERMISSIONS, online, sessionEnded })
+  // This person's own call for a person hurt that waits on the device: every page says that nobody knows of it yet.
+  const unsentHurt = useMemo(() => {
+    const waits = me ? hurtWaiting(queuedCalls(queueSnapshot.items), me.worker.id, null) : null
+    return waits ? (queuedView(queueSnapshot, waits.clientEventId)?.ticks ?? 'saved') : null
+  }, [me, queueSnapshot])
   const calledIds = useMemo<ReadonlySet<string>>(() => new Set(callsForMe.calls.map((call) => call.id)), [callsForMe.calls])
   const frame = useCallback(
     (titleKey: string, options: { showHome?: boolean; queue?: boolean; crew?: boolean } = {}) => {
@@ -668,7 +680,7 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
         // owb-fl-lm1 (row 24, P/fsteps.js fundoBar): not on Me, Scan and Chains; the frame places it at the foot, above the dock and the bar.
         // owr-s5-17 (look rows W-92 (2), W-14 (2)): `at` — when the change was put: the bar's short floating line stands a moment after it.
         undo: me && undoShownOn(pathname) && ((undo.entry && undo.entry.personId === me.worker.id) || undo.said) ? { entry: undo.entry, busy: undo.busy, said: undo.said, at: undo.entry?.at ?? null, asks: undo.asks } : null,
-        calls: { list: callsForMe.calls, sent: callsForMe.sent, opened: callsForMe.opened, closeOpened: callsForMe.closeOpened },
+        calls: { list: callsForMe.calls, sent: callsForMe.sent, cards: callsForMe.cards, number: numberHere(device?.device.id ?? null), unsent: SAYS_UNSENT.has(pathname) ? null : unsentHurt, opened: callsForMe.opened, closeOpened: callsForMe.closeOpened },
         phone: me && phoneOn ? { nav: phoneNavOf({ leader: me.permissions.includes('floor.lead'), onChain: Boolean(me.line?.id ?? device?.line?.id), path: pathname, from: lastPage.current, chat: chatTab }), person: me.worker.id } : null,
       }
       const onFrame = (action: FrameAction) => {
@@ -726,7 +738,9 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
           case 'undo-anyway-close':
             return undoStore.leaveAsk()
           case 'call':
-            return callsForMe.answer(action.callId, action.step)
+            return callsForMe.press(action.callId, action.word)
+          case 'call-drawn':
+            return callsForMe.drawn(action.callId)
           case 'call-basket':
             return router.push(basketPath(action.code))
           case 'nav':
@@ -737,7 +751,7 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
       }
       return { frame: model, onFrame }
     },
-    [device, me, online, queue, queueSnapshot.problem, callsForMe, moveHeld, ui, idle, heartbeat, router, signOut, endTheCrew, crewLeft, shellQueue.pending, shellQueue.refused, shellQueue.lastSentAt, undo, spoken, siteLocales, phoneOn, pathname, chatTab, sessionMemory],
+    [device, me, online, queue, queueSnapshot.problem, callsForMe, unsentHurt, moveHeld, ui, idle, heartbeat, router, signOut, endTheCrew, crewLeft, shellQueue.pending, shellQueue.refused, shellQueue.lastSentAt, undo, spoken, siteLocales, phoneOn, pathname, chatTab, sessionMemory],
   )
 
   const store: FloorStore = {

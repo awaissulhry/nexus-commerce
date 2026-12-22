@@ -68,7 +68,7 @@ const station = (open: readonly HelpCall[] = [], extra: Partial<HelpStation> = {
   ...extra,
 })
 
-const model = (step: HelpStep, here: HelpStation | null = station(), extra: Partial<HelpViewModel> = {}): HelpViewModel => ({ frame: frame(extra.online === false ? { online: false, pending: 1 } : {}), online: true, step, station: here, asOf: null, queued: [], ...extra })
+const model = (step: HelpStep, here: HelpStation | null = station(), extra: Partial<HelpViewModel> = {}): HelpViewModel => ({ frame: frame(extra.online === false ? { online: false, pending: 1 } : {}), online: true, number: '112', step, station: here, asOf: null, queued: [], ...extra })
 const openCall = (entry: HelpCall, extra: Partial<Extract<HelpStep, { kind: 'call' }>> = {}) => model({ kind: 'call', callId: entry.id, ...extra }, station([entry]))
 
 export const designScreen = defineDesignScreen<HelpViewModel>({

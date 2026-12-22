@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { lockPlaceOf, lockWordsOf, mustRing, nextRingAt, officeIsQuiet, phoneReadiness, rangOf, RING, ringKindOf, ringsNow, type AlarmFacts } from './ring'
+import { lockPlaceOf, lockWordsOf, mustRing, nextRingAt, officeHoursOf, officeIsQuiet, phoneReadiness, rangOf, RING, ringKindOf, ringsNow, type AlarmFacts } from './ring'
 
 /** How a call for help rings on a phone that sleeps: when, how often, until when, and the words of the lock screen. */
 
@@ -88,6 +88,15 @@ it('the office is left alone at night, by its own clock, and on a day it does no
   expect(officeIsQuiet(new Date('2026-12-22T01:30:00Z'), zone, true)).toBe(true)
   expect(officeIsQuiet(new Date('2026-12-22T02:00:00Z'), zone, true)).toBe(false)
   expect(officeIsQuiet(new Date('2026-12-22T10:00:00Z'), zone, false)).toBe(true)
+  // The company keeps its own hours: they win. A night shift is the floor's.
+  const shift = (start: string, end: string) => ({ start: new Date(`2026-12-22T${start}:00Z`), end: new Date(end.length > 5 ? end : `2026-12-22T${end}:00Z`) })
+  const dayEnd = new Date('2026-12-22T19:00:00Z')
+  const hours = officeHoursOf([shift('03:30', '08:00'), shift('08:30', '12:30'), shift('17:00', '2026-12-23T01:00:00Z')], dayEnd)
+  expect(hours).toEqual(shift('03:30', '12:30'))
+  expect(officeIsQuiet(new Date('2026-12-22T03:00:00Z'), zone, true, hours)).toBe(true)
+  expect(officeIsQuiet(new Date('2026-12-22T08:15:00Z'), zone, true, hours)).toBe(false)
+  expect(officeIsQuiet(new Date('2026-12-22T12:30:00Z'), zone, true, hours)).toBe(true)
+  expect(officeHoursOf([shift('17:00', '2026-12-23T01:00:00Z')], dayEnd)).toBeNull()
 })
 
 it('a ring counts as sent when a push service took it, as shown when the phone said so; none of both: nobody was reached', () => {

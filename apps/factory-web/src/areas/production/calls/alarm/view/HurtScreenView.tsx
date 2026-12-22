@@ -1,7 +1,6 @@
 'use client'
 
 import { Ambulance, CircleAlert, Footprints, VolumeX } from 'lucide-react'
-import { EMERGENCY_NUMBER } from '@nexus/factory-domain/safety/incidents/rules'
 import { Banner } from '@nexus/ui/components'
 import { Button } from '@nexus/ui/primitives'
 import { Modal } from '../../../../../lib/i18n/ds-parts'
@@ -14,6 +13,8 @@ export interface HurtScreenModel {
   /** Who called, where the site names workers. */
   readonly who: string | null
   readonly elapsed: string
+  /** The emergency number of the site. */
+  readonly number: string
   readonly nobodyThere: boolean
   /** "I am coming" is offered (somebody has said it already: the call says how to go on). */
   readonly mayCome: boolean
@@ -54,7 +55,7 @@ export function HurtScreenView({ model, actions }: { model: HurtScreenModel; act
         <p className="fw-hurt-where">{model.place === null ? t('unknown') : t('where', { place: model.place })}</p>
         {model.who ? <p className="fw-hurt-line">{t('who', { name: model.who })}</p> : null}
         <p className="fw-hurt-line">{model.nobodyThere ? t('sinceThere') : t('since', { time: model.elapsed })}</p>
-        <p className="fw-hurt-line">{t('call', { number: EMERGENCY_NUMBER })}</p>
+        <p className="fw-hurt-line">{t('call', { number: model.number })}</p>
         {model.failed ? <Banner tone="danger" icon={<CircleAlert size={16} aria-hidden />} title={t('failed')} /> : null}
         {model.silent ? <Banner tone="warning" icon={<VolumeX size={16} aria-hidden />} title={t('sound')} /> : null}
         <p className="fw-hurt-note">{t('closeHint')}</p>

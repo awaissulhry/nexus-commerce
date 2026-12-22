@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { COMMON_EMERGENCY_NUMBER } from '@nexus/factory-domain/safety/incidents/emergency'
 import { companyPrefix } from '../../../../lib/session/session'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { WithMessages } from '../../../../record-panels/i18n'
@@ -85,7 +86,7 @@ function Watch({ prefix }: { prefix: string }) {
   return (
     <WithMessages namespaces={['office-hurt-alarm', 'ds-words']}>
       <HurtScreenView
-        model={{ place: call.saidPlace ? call.saidPlace.name : `${call.station.name} · ${call.station.code}`, who: call.calledBy ?? null, elapsed: elapsedOf(call.sentAt, now), nobodyThere: alarm.nobodyThere, mayCome: !alarm.nobodyThere, busy, failed, silent }}
+        model={{ place: call.saidPlace ? call.saidPlace.name : `${call.station.name} · ${call.station.code}`, who: call.calledBy ?? null, elapsed: elapsedOf(call.sentAt, now), number: call.emergency ?? COMMON_EMERGENCY_NUMBER, nobodyThere: alarm.nobodyThere, mayCome: !alarm.nobodyThere, busy, failed, silent }}
         actions={{
           onCome: () => void come(),
           onOpen: () => {

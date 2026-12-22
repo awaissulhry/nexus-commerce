@@ -17,6 +17,7 @@ import {
 // owb-fl3 (S5 server B): the floor's problem and ask windows, photo and voice on a call.
 import { ASK_TO_KINDS, CALL_FILE_LIMITS, CALL_SPOTS, FLOOR_CALL_GROUPS } from '@nexus/factory-domain/production/baskets/signals'
 import { SAFETY_CODE, TOLD_PLACES } from '@nexus/factory-domain/production/calls/place'
+import { CALL_CLOSERS } from '@nexus/factory-domain/production/calls/closed'
 import { heardOut } from './heard-contract'
 import { fileView, presignedView } from '../../../platform/files/contract'
 import { floorFileView } from '../../../platform/files/floor-view' // owr-f1-wall3
@@ -86,6 +87,8 @@ export const callOut = output({
   saidPlace: output({ name: z.string().nullable() }).nullable(),
   /** The office's list, a person hurt only: who calls, where the site names workers (as the bell says it). Null for every other kind. */
   calledBy: z.string().nullable(),
+  /** The office's list, a person hurt only: the emergency number of the country the site stands in. Null for every other kind. */
+  emergency: z.string().nullable(),
   line: place.nullable(),
   workOrder: output({ id: id(), number: z.string() }).nullable(),
   bundle: output({ id: id(), code: z.string() }).nullable(),
@@ -134,11 +137,15 @@ export const stationStateContract = defineContract({
     200: output({
       /** Who a call names at the site: WORKER (the signed-in worker, once they acknowledged the notice) or STATION. */
       subject: z.enum(['WORKER', 'STATION']),
+      /** The emergency number of the country the site stands in. */
+      emergency: z.string(),
       station: stationOut.nullable(),
       /** The tiles: the site's active types in their order, each with this station's open call of it. */
       tiles: z.array(output({ type: typeOut.pick({ id: true, code: true, kind: true, labelIt: true, labelEn: true, labelI18n: true, icon: true, colour: true, sortOrder: true }), open: callRecordOut.nullable() })),
       /** This station's open calls (an inactive type's still open call too). */
       open: z.array(callRecordOut),
+      /** This person's call for a person hurt that somebody closed a short time ago, and by whom (a role): they may press again. */
+      closedHurt: output({ id: id(), by: z.enum(CALL_CLOSERS) }).nullable(),
     }),
   },
 })

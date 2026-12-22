@@ -212,12 +212,24 @@ export function lockPlaceOf(told: ToldPlace, name: string | null, known: readonl
 // ---- when the office is left alone --------------------------------------------------------------------------------------------------------
 
 /**
- * A person of the office has no shift in the app, so their phone is quiet at night and on days off: outside these hours of the site's own
- * clock, and on a day the company does not work. (The floor's phones ring only in their person's shift.)
+ * A person of the office has no shift in the app, so their phone is quiet at night and on days off: outside the hours the company keeps for
+ * the day in its calendar (`hours`: from its first shift to the end of its last one), or, when it keeps none, outside these hours of its own
+ * clock; and on a day it does not work. (The floor's phones ring only in their person's shift.)
  */
 export const OFFICE_HOURS = Object.freeze({ from: 7, to: 20 })
 
-export function officeIsQuiet(now: Date, timeZone: string, worksToday: boolean): boolean {
+/**
+ * The hours of the office on a day, from the shifts that the company's calendar keeps for it: the start of the first to the end of the last. A
+ * shift that runs over midnight is the floor's, never the office's. Null: it keeps none.
+ */
+export function officeHoursOf(shifts: readonly { readonly start: Date; readonly end: Date }[], dayEnd: Date): { readonly start: Date; readonly end: Date } | null {
+  const own = shifts.filter((shift) => shift.end.getTime() <= dayEnd.getTime())
+  if (own.length === 0) return null
+  return { start: new Date(Math.min(...own.map((shift) => shift.start.getTime()))), end: new Date(Math.max(...own.map((shift) => shift.end.getTime()))) }
+}
+
+export function officeIsQuiet(now: Date, timeZone: string, worksToday: boolean, hours: { readonly start: Date; readonly end: Date } | null = null): boolean {
+  if (hours) return now.getTime() < hours.start.getTime() || now.getTime() >= hours.end.getTime()
   if (!worksToday) return true
   const hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', hourCycle: 'h23' }).format(now))
   return hour < OFFICE_HOURS.from || hour >= OFFICE_HOURS.to

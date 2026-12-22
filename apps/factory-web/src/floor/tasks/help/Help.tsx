@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { SAFETY_CODE } from '@nexus/factory-domain/production/calls/place'
 import { useConfirmFeedback } from '@nexus/ui/floor'
 import { useLiveChanges } from '../../../record-panels/live'
 import { newIdempotencyKey } from '../../../lib/api/client'
@@ -13,8 +14,9 @@ import { queuedView } from '../shared/queued'
 import type { TaskProblem } from '../shared/task-api'
 import { addDetails, HURT_TILE, hurtFirst, readHelpStation, type HelpCall, type HelpStation } from './api'
 import { askOf, CALL_ANSWER, CALL_SEND, callOfPress, callWords, closePayload, detailsHeld, detailsOf, freeIn, heldBy, looseCalls, newlyOnTheWay, ownQueued, queuedCalls, reasonPicked, sendPayload, tilePress } from './model'
+import { hurtWaiting } from './hurt'
 import { callToFollow, followTaken, SEEN_CALLS } from './follow'
-import { keepHelp, keptHelp } from './kept'
+import { keepHelp, keptHelp, numberHere } from './kept'
 import { HelpView, type HelpAction, type HelpStep } from './view/HelpView'
 
 /**
@@ -136,6 +138,10 @@ export function FloorHelp() {
   const workerId = me?.worker.id ?? null
   const queued = useMemo(() => ownQueued(queuedCalls(queueSnapshot.items), station?.value ?? null, workerId), [queueSnapshot.items, station, workerId])
 
+  // A person hurt, called from here, and the office has it not yet: said over everything until it has.
+  const waits = hurtWaiting(queued, workerId, station?.value ?? null)
+  const unsent = waits ? (queuedView(queueSnapshot, waits.clientEventId)?.ticks ?? ('saved' as const)) : null
+
   // A tile that a call with no name holds is free again after the moment (model.ts heldBy): drawn again then.
   const [now, setNow] = useState(() => new Date())
   useEffect(() => {
@@ -250,12 +256,14 @@ export function FloorHelp() {
       case 'home':
         return router.push('/floor')
       case 'solved':
+        // A person hurt: asked once if they are helped, before nobody comes any more.
+        if (shown.kind === 'call' && !shown.solving && callOf(shown.callId)?.type.code === SAFETY_CODE) return setStep({ ...shown, solving: true })
         return void close('SOLVED')
       case 'askCancel':
         if (shown.kind === 'call') setStep({ ...shown, cancelling: true })
         return
       case 'keep':
-        if (shown.kind === 'call') setStep({ ...shown, cancelling: false })
+        if (shown.kind === 'call') setStep({ ...shown, cancelling: false, solving: false })
         return
       case 'cancel':
         return void close('CANCELLED')
@@ -295,5 +303,5 @@ export function FloorHelp() {
   useFloorKeys({ escape: back })
 
   if (!me) return null
-  return <HelpView model={{ frame, online, step, station: shownStation, loose, asOf: station?.asOf ?? null, queued, departments }} onAction={onAction} onFrame={onFrame} />
+  return <HelpView model={{ frame, online, number: station?.value.emergency ?? numberHere(deviceId), unsent, step, station: shownStation, loose, asOf: station?.asOf ?? null, queued, departments }} onAction={onAction} onFrame={onFrame} />
 }

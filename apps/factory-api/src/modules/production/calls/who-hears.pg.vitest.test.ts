@@ -129,8 +129,11 @@ const onDesk = async (callId: string): Promise<boolean> =>
 /** Ends every open call, so each case starts with a quiet hall. */
 const quiet = () => replica(`UPDATE "HelpCall" SET status = 'CANCELLED', "cancelledAt" = now() WHERE "tenantId" = $1 AND status IN ('SENT', 'SEEN', 'ON_THE_WAY')`, [A.tenant])
 
+/** Signed in as the real sign-in does it: the device knows its session, so the department picked there is this person's place. */
 const signIn = async (who: Who, deviceId = P[who].phone) => {
-  await admin(`INSERT INTO "FloorSession" (id, "tenantId", "siteId", "deviceId", "workerId", "tokenHash", "startedAt", "lastSeenAt", "idleExpiresAt", "endsAt") VALUES ($1, $2, $3, $4, $5, $6, now(), now(), now() + interval '2 hours', now() + interval '8 hours')`, [newId(), A.tenant, A.siteA1, deviceId, P[who].worker, randomBytes(32).toString('hex')])
+  const session = newId()
+  await admin(`INSERT INTO "FloorSession" (id, "tenantId", "siteId", "deviceId", "workerId", "tokenHash", "startedAt", "lastSeenAt", "idleExpiresAt", "endsAt") VALUES ($1, $2, $3, $4, $5, $6, now(), now(), now() + interval '2 hours', now() + interval '8 hours')`, [session, A.tenant, A.siteA1, deviceId, P[who].worker, randomBytes(32).toString('hex')])
+  await admin('UPDATE "Device" SET "currentSessionId" = $2 WHERE id = $1', [deviceId, session])
 }
 const signOut = (...people: Who[]) => admin(`UPDATE "FloorSession" SET "endedAt" = now(), "endReason" = 'SIGNED_OUT' WHERE "workerId" = ANY($1::uuid[]) AND "endedAt" IS NULL`, [people.map((who) => P[who].worker)])
 /** Only these people are signed in now (and the caller). */
@@ -416,12 +419,36 @@ describe('who is here decides who hears it', () => {
   it('"I am coming": it stays with who comes, leaves the others, and the caller reads who; solved it is gone', async () => {
     await onShift('red', 'line', 'green')
     const sent = await send('caller', SAFETY_CODE)
-    await ok('line', 'POST', `/production/calls/${sent.id}/on-the-way`, {})
+    // A double tap: both at one moment, then once more. The person comes once, and no tap is refused.
+    const said = await Promise.all([call('line', 'POST', `/production/calls/${sent.id}/on-the-way`, {}), call('line', 'POST', `/production/calls/${sent.id}/on-the-way`, {})])
+    for (const answer of [...said, await call('line', 'POST', `/production/calls/${sent.id}/on-the-way`, {})]) expect(answer.statusCode, answer.body).toBe(200)
+    expect(await admin(`SELECT count(*)::int AS n FROM "AuditLog" WHERE "recordId" = $1 AND action = 'production.comeToCall'`, [sent.id])).toEqual([{ n: 1 }])
+    expect((await call('green', 'POST', `/production/calls/${sent.id}/on-the-way`, {})).statusCode).toBe(409)
     expect(await screensOf(sent.id)).toEqual(['line'])
     expect((await ok('line', 'GET', '/production/calls/for-me')).calls[0]).toMatchObject({ mine: true, status: 'ON_THE_WAY' })
     expect((await ok('caller', 'GET', '/production/calls/station')).open.find((row: Json) => row.id === sent.id)).toMatchObject({ coming: { step: 'ON_THE_WAY', by: { name: 'Seed Line' } } })
     await ok('line', 'POST', `/production/calls/${sent.id}/solve`, {})
     expect(await screensOf(sent.id)).toEqual([])
+  })
+
+  it('somebody closed the call of a person hurt: its caller reads who, as a role; closed by themself, or open again: nothing', async () => {
+    await admin(`UPDATE "Worker" SET locale = 'en' WHERE id = $1`, [P.caller.worker])
+    await onShift('red', 'line', 'aider')
+    const closed = async () => (await ok('caller', 'GET', '/production/calls/station')).closedHurt
+    const all: string[] = []
+    for (const [session, by] of [['line', 'LEADER'], ['manager', 'OFFICE']] as const) {
+      const sent = await send('caller', SAFETY_CODE)
+      all.push(sent.id)
+      expect(await closed(), 'an open one').toBeNull()
+      await ok(session, 'POST', `/production/calls/${sent.id}/solve`, {})
+      expect(await closed(), session).toEqual({ id: sent.id, by })
+    }
+    const own = await send('caller', SAFETY_CODE)
+    await ok('caller', 'POST', `/production/calls/station/${own.id}/solve`, {})
+    expect(await closed()).toEqual({ id: own.id, by: 'YOU' })
+    // Half an hour later it is told no more: all three, because the newest one that was closed is the one told.
+    await replica(`UPDATE "HelpCall" SET "sentAt" = now() - interval '50 minutes', "seenAt" = NULL, "solvedAt" = now() - interval '31 minutes' WHERE id = ANY($1::uuid[])`, [[...all, own.id]])
+    expect(await closed()).toBeNull()
   })
 
   it('nobody came in its minutes: every leader has it', async () => {

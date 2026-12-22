@@ -10,6 +10,7 @@ import { INCIDENT_FILTERS } from '@nexus/factory-domain/views/filters/lists/plan
 import type { CommandCaller } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { asksOf, dayWhere, filterWhere } from '../../../platform/list-filters/where'
+import { siteNumberOf } from '../../production/calls/emergency'
 import { asTenantSystem } from '../../production/serials/facts'
 import { workerGateFor } from '../../people/privacy/worker-gate'
 import { assertMay, floorOf, may, officeOf, scopeOf, todayOf } from './access'
@@ -254,7 +255,7 @@ export async function floorStart(request: FastifyRequest) {
     const machines = station ? await db.machine.findMany({ where: { stationId: station.id, siteId: context.siteId }, select: { id: true, assetNumber: true }, orderBy: { assetNumber: 'asc' }, take: 20 }) : []
     const areas = await db.orgArea.findMany({ where: { siteId: context.siteId, status: 'ACTIVE' }, select: { id: true, code: true, name: true }, orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }], take: 100 })
     const site = await db.site.findUnique({ where: { id: context.siteId }, select: { companyId: true } })
-    return { station, machines, areas, companyId: site?.companyId ?? null }
+    return { station, machines, areas, companyId: site?.companyId ?? null, number: await siteNumberOf(db, context.siteId) }
   })
   // The site's first aiders in force (the organisation register: names for the notice board; the floor reads no appointment).
   const day = new Date(`${today}T00:00:00.000Z`)
@@ -269,7 +270,7 @@ export async function floorStart(request: FastifyRequest) {
       )
     : []
   return {
-    emergency: { number: EMERGENCY_NUMBER, firstAiders: firstAiders.map((row) => ({ name: row.employee?.displayName ?? row.outsideName ?? '', shift: row.shiftPattern?.name ?? null })) },
+    emergency: { number: local.number, firstAiders: firstAiders.map((row) => ({ name: row.employee?.displayName ?? row.outsideName ?? '', shift: row.shiftPattern?.name ?? null })) },
     here: local.station ? { station: local.station, machines: local.machines } : null,
     areas: local.areas,
     anonymousKinds: [...ANONYMOUS_KINDS],

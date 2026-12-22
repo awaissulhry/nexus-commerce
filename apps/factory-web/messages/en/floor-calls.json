@@ -19,12 +19,18 @@
   },
   "act": {
     "coming": "I am coming",
+    "here": "I am here",
     "solved": "Solved",
+    "helped": "Yes, helped",
+    "notYet": "No, not yet",
     "takeIt": "I take it",
     "answered": "Answered"
   },
   "youCome": "They read: you are coming.",
   "youTook": "They read: you have it.",
+  "notKnownYet": "They do not know yet that you are coming.",
+  "askHelped": "Is the person helped?",
+  "helpedMeans": "After “Yes” nobody comes any more.",
   "nobodyCame": "Nobody has come yet.",
   "failed": "It did not go. Press again.",
   "more_one": "{count} more call",
@@ -32,6 +38,20 @@
   "less": "Show less",
   "tab_one": "{count} call for you",
   "tab_other": "{count} calls for you",
+  "numberToo": "Badly hurt? Call {number} too.",
+  "notSent": {
+    "title": "NOT SENT YET",
+    "do": "Call {number}. Call out loud.",
+    "goes": "Nobody knows of it. It goes by itself when the network is there."
+  },
+  "closed": {
+    "FIRST_AIDER": "A first aider closed this call.",
+    "LEADER": "A team leader closed this call.",
+    "FLOOR": "Somebody on the floor closed this call.",
+    "OFFICE": "The office closed this call.",
+    "HERE": "Somebody closed this call here.",
+    "again": "Still hurt? Press again."
+  },
   "heard": {
     "sent": "Sent. Nobody has seen it yet.",
     "sentTo": "Sent to {names}. Not seen yet.",
@@ -50,6 +70,8 @@
     "rungToo_one": "{count} phone in a pocket has not answered yet.",
     "rungToo_other": "{count} phones in pockets have not answered yet.",
     "noPhone": "No phone could be reached.",
+    "comes": "{name} is coming.",
+    "comesSomeone": "Somebody is coming.",
     "unanswered": "Nobody has answered yet. Shout for help now, and call {number}."
   }
 }

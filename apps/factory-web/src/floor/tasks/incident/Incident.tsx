@@ -13,6 +13,7 @@ import { useFloorKeys } from '../../keys'
 import { addDetails, readHelpStation, type HelpStation } from '../help/api'
 import { followCall, SEEN_CALLS } from '../help/follow'
 import { hurtWaiting, pressHurt } from '../help/hurt'
+import { numberHere } from '../help/kept'
 import { asksPlace, queuedCalls } from '../help/model'
 import { TASK_ROUTES } from '../routes'
 import { AsOfMemory } from '../shared/as-of'
@@ -21,7 +22,6 @@ import type { TaskProblem } from '../shared/task-api'
 import { readReport, readStart, sendWithoutName, uploadPhoto, type IncidentStart } from './api'
 import { takeIncidentOffer, type IncidentOffer } from './handoff'
 import {
-  EMERGENCY,
   EMPTY_DRAFT,
   helpCallName,
   hurtCallOf,
@@ -115,6 +115,8 @@ export function FloorIncident() {
   const [helpSent, setHelpSent] = useState<{ clientEventId: string } | null>(null)
   /** The call could neither be kept here nor sent; where the person is: being told, or it did not go. */
   const [helpFailed, setHelpFailed] = useState(false)
+  /** The saved call the station was read for once the office had it: what that read does not show is closed. */
+  const [readSince, setReadSince] = useState<string | null>(null)
   const [placing, setPlacing] = useState<'busy' | 'failed' | null>(null)
   const { departments } = useDepartments(api, { locale: store.floorLocale })
   /** The call whose recording made the station be read again (once per call). */
@@ -142,11 +144,12 @@ export function FloorIncident() {
     if (answer.ok) {
       STARTS.keep('start', answer.value)
       setStart({ value: answer.value, asOf: null })
-    } else if (ended(answer.problem)) return
+    } else if (ended(answer.problem)) return false
     if (calls.ok) {
       SEEN_CALLS.keep('station', calls.value)
       setHelp(calls.value)
     }
+    return calls.ok
   }, [api, ended])
 
   useEffect(() => {
@@ -337,10 +340,13 @@ export function FloorIncident() {
     if (open && (open.status === 'SENT' || open.status === 'SEEN' || open.status === 'ON_THE_WAY') && (!view || view.ticks === 'recorded')) {
       return { kind: 'open', label, status: open.status, place: asksPlace(open) ? (placing ?? 'ask') : null, heard: open.heard ?? null, sentAt: open.sentAt }
     }
-    if (view) return { kind: 'queued', label, ticks: view.ticks, refusal: view.refusal?.message ?? null }
+    // The office has it, and the read after that shows it no more: it is over. Never "called" for a call nobody comes to any more.
+    const over = view?.ticks === 'recorded' && readSince === helpSent?.clientEventId
+    if (view && !over) return { kind: 'queued', label, ticks: view.ticks, refusal: view.refusal?.message ?? null }
     if (hurtQueued) return { kind: 'queued', label, ticks: queuedView(queueSnapshot, hurtQueued.clientEventId)?.ticks ?? 'saved', refusal: null }
+    if (help?.closedHurt && help.closedHurt.by !== 'YOU') return { kind: 'closed', label, by: help.closedHurt.by }
     return { kind: 'send', label, failed: helpFailed }
-  }, [help, helpType, helpSent, helpFailed, placing, queueSnapshot, hurtQueued, locale, urdu, ti])
+  }, [help, helpType, helpSent, readSince, helpFailed, placing, queueSnapshot, hurtQueued, locale, urdu, ti])
 
   // Once the office has the call, the station is read again: "Help is called · seen · on the way".
   useEffect(() => {
@@ -348,7 +354,7 @@ export function FloorIncident() {
     const view = queuedView(queueSnapshot, helpSent.clientEventId)
     if (view?.ticks !== 'recorded' || helpFollowed.current === helpSent.clientEventId) return
     helpFollowed.current = helpSent.clientEventId
-    void readAll()
+    void readAll().then((read) => (read ? setReadSince(helpSent.clientEventId) : undefined))
   }, [helpSent, queueSnapshot, online, readAll])
 
   const callHelp = async () => {
@@ -529,7 +535,7 @@ export function FloorIncident() {
 
   const kept = start ? (start.asOf ?? null) : null
   const emergency = {
-    number: start?.value.emergency.number ?? EMERGENCY,
+    number: start?.value.emergency.number ?? numberHere(me.device.id),
     dials: (me.device.mode ?? store.device?.device.mode) === 'PHONE',
     firstAiders: start?.value.emergency.firstAiders ?? null,
     asOf: online ? null : kept,

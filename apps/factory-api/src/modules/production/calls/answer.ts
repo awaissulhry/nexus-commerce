@@ -99,8 +99,13 @@ const givenAlready = async (tx: CommandTx, give: AccessGive, now: Date): Promise
 export async function answerCall(caller: CommandCaller, callId: string, step: CallStep, body: AnswerBody, idempotencyKey?: string) {
   const context = contextOf(caller)
   const known = await knownCall(caller, context, callId, step)
+  // Said twice by the same person (a double tap, a press sent again): they are coming, and that is the answer.
+  const saidAlready = async () => {
+    const call = step === 'ON_THE_WAY' ? await caller.withClient((db) => readCall(db, callId)) : null
+    return call?.status === 'ON_THE_WAY' && call.onTheWayById === context.actorId ? { call: await caller.withClient((db) => callRecord(db, call, context, new Date())), replayed: true } : null
+  }
   const early = stepRefusal({ status: known.status as CallStatus, sentAt: known.sentAt, seenAt: known.seenAt, onTheWayAt: known.onTheWayAt }, step)
-  if (early) refuse(early)
+  if (early) return (await saidAlready()) ?? refuse(early)
   // owr-s5-15: Answered on the locked basket's ask gives it to the one who asked (see the file's head); checked before the command.
   const give = step === 'SOLVED' && isAccessAskCode(known.type.code) ? await accessGiveOf(caller, context, known) : null
   // A queued answer from a tablet keeps the tablet's time when believable; the office answers now.
@@ -118,6 +123,11 @@ export async function answerCall(caller: CommandCaller, callId: string, step: Ca
     // owr-s5-15: the give in the same command (a refusal rolls the answer back: the ask stays open).
     if (give && !(await givenAlready(tools.tx, give, tools.now))) await assignInCommand(tools, give.prepared)
     return { call: await callRecord(tools.tx, after, context, tools.now) }
+  }).catch(async (error: unknown) => {
+    // The two taps came in one moment: the first one was written while this one waited for the call.
+    const said = await saidAlready()
+    if (said) return { result: { call: said.call }, replayed: true }
+    throw error
   })
   return { ...result, replayed }
 }
