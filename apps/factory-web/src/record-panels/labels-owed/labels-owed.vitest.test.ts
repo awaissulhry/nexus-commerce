@@ -30,7 +30,7 @@ const line = (extra: Partial<OwedLine> = {}): OwedLine => ({
 const every = owedRightsOf(['print.manage', 'product.styles.manage', 'compliance.labels.manage', 'compliance.certificates.manage', 'sales.measurements.view', 'sales.mtm.record', 'sales.mtm.review'])
 const draw = (lines: readonly OwedLine[], extra: Partial<LabelsOwedModel> = {}, locale: 'en' | 'it' = 'en') =>
   renderToStaticMarkup(
-    createElement(I18nProvider, { locale, messages: messagesFor(locale, [LABELS_OWED_NS]) }, createElement(LabelsOwedView, { model: { read: { total: lines.reduce((sum, one) => sum + one.owed, 0), lines: [...lines] }, prefix: '/w/SEED', rights: every, busy: null, draft: null, waits: [], problem: null, ...extra }, onAction: () => undefined })),
+    createElement(I18nProvider, { locale, messages: messagesFor(locale, [LABELS_OWED_NS]) }, createElement(LabelsOwedView, { model: { read: { total: lines.reduce((sum, one) => sum + one.owed, 0), toLook: lines.reduce((sum, one) => sum + one.toLook, 0), lines: [...lines] }, prefix: '/w/SEED', rights: every, busy: null, draft: null, waits: [], problem: null, ...extra }, onAction: () => undefined })),
   )
     .replaceAll('&#x27;', "'")
     .replaceAll('&amp;', '&')

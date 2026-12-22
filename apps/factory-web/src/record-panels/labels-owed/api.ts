@@ -25,7 +25,7 @@ const lineSchema = z.object({
   may: z.object({ print: z.boolean(), elsewhere: z.boolean(), look: z.boolean() }),
 })
 export type OwedLine = z.infer<typeof lineSchema>
-export const labelsOwedSchema = z.object({ total: z.number(), lines: z.array(lineSchema) })
+export const labelsOwedSchema = z.object({ total: z.number(), /** Still to be looked at: where goods leave, nothing is done before both are 0. */ toLook: z.number(), lines: z.array(lineSchema) })
 export type LabelsOwedRead = z.infer<typeof labelsOwedSchema>
 
 export interface OwedSubject {
@@ -48,9 +48,9 @@ export const owedPrintedSchema = z.object({ printed: z.number(), problem: z.bool
 export type OwedPrinted = z.infer<typeof owedPrintedSchema>
 
 /** The labels of one size, or of the whole work order. */
-export const printLabelsOwed = (api: ApiClient, body: { readonly workOrderId: string; readonly workOrderSizeId?: string }, idempotencyKey: string): Promise<OwedPrinted> => api.request('POST', '/production/serials/owed/print', { body, schema: owedPrintedSchema, idempotencyKey })
+export const printLabelsOwed = (api: ApiClient, body: { readonly workOrderId: string; readonly workOrderSizeId?: string; readonly shipmentId?: string }, idempotencyKey: string): Promise<OwedPrinted> => api.request('POST', '/production/serials/owed/print', { body, schema: owedPrintedSchema, idempotencyKey })
 
-export const sayFromElsewhere = (api: ApiClient, body: { readonly workOrderSizeId: string; readonly bundleId?: string; readonly quantity: number; readonly reason: string }, idempotencyKey: string): Promise<{ id: string; quantity: number }> =>
+export const sayFromElsewhere = (api: ApiClient, body: { readonly workOrderSizeId: string; readonly bundleId?: string; readonly shipmentId?: string; readonly quantity: number; readonly reason: string }, idempotencyKey: string): Promise<{ id: string; quantity: number }> =>
   api.request('POST', '/production/serials/owed/elsewhere', { body, schema: z.object({ id: z.string(), quantity: z.number() }), idempotencyKey })
 
 /** "The label is on and good", for the garments on the card that went without it. */
@@ -58,6 +58,7 @@ export const lookedSchema = z.object({ quantity: z.number(), at: z.string() })
 export interface LookedBody {
   readonly workOrderSizeId: string
   readonly bundleId?: string
+  readonly shipmentId?: string
   /** As it stands on the card: the server refuses when it is another one by now. */
   readonly quantity: number
 }

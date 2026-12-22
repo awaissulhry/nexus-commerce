@@ -35,6 +35,7 @@ import { scanProgressOf } from '../scans/progress'
 import { readOperations, readWorkOrderBundles, readWorkOrderScans } from '../scans/store'
 import { labelledPerCell, readLabelLog, type LabelLogEntry } from './label-log'
 import { reachesWorkOrder, type WorkOrderReach } from '../work-orders/scope' // B-PR-05
+import { byBasket, GONE, partsOf } from './parts'
 import { buyerLanguages, liveSerialsPerCell, readCells, readHeader, readLabelPrinters, readStyle, readTemplateSize, type CellRow, type LabelHeader, type LabelPrinterRow, type Reader, type SerialRow, type StyleFacts } from './store'
 
 /**
@@ -270,15 +271,18 @@ export interface ForWhom {
   readonly languages: ReadonlyMap<string, string>
   /** The measures of the garments made to one person (measurementProfileId → its revisions); of a garment in a size: none. */
   readonly persons: ReadonlyMap<string, readonly PersonMeasures[]>
+  /** Of the baskets of these sizes: how many of their garments left already (no label goes on them any more). */
+  readonly gone: ReadonlyMap<string, number>
 }
 
 /** For whom these cells are made: the office reads it, the floor through the tenant's system context. */
-export async function forWhomOf(caller: CommandCaller, cells: readonly Pick<CellRow, 'partyId' | 'size' | 'measurementProfileId'>[]): Promise<ForWhom> {
+export async function forWhomOf(caller: CommandCaller, cells: readonly Pick<CellRow, 'id' | 'partyId' | 'size' | 'measurementProfileId'>[]): Promise<ForWhom> {
   const context = workerOf(caller)
   const reader = context.audience === 'office' ? caller : asTenantSystem(caller)
   return reader.withClient(async (client) => ({
     languages: await buyerLanguages(client, cells.flatMap((cell) => (cell.partyId === null ? [] : [cell.partyId]))),
     persons: await personsOnLabels(client, cells.flatMap((cell) => cell.measurementProfileId ?? [])),
+    gone: byBasket([...(await partsOf(client, cells.map((cell) => cell.id), GONE)).values()].flat()),
   }))
 }
 

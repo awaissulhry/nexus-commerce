@@ -71,7 +71,7 @@ function Owed({ api, on, language, version, onChanged }: LabelsOwedFloorProps) {
     const act = signing.current
     if (!act) return
     setSheet({ ...now, busy: true, pinProblem: null })
-    const answer = await sayElsewhere(api, { workOrderSizeId: now.line.workOrderSizeId, ...(bundleId ? { bundleId } : {}), quantity: now.quantity, reason: act.reason }, act.key)
+    const answer = await sayElsewhere(api, { workOrderSizeId: now.line.workOrderSizeId, ...(bundleId ? { bundleId } : {}), ...(shipmentId ? { shipmentId } : {}), quantity: now.quantity, reason: act.reason }, act.key)
     if (!answer.ok && answer.problem.kind === 'stepUp') return setSheet({ ...now, stage: 'pin', busy: false, pinProblem: null })
     signing.current = null
     setSheet(null)
@@ -87,7 +87,7 @@ function Owed({ api, on, language, version, onChanged }: LabelsOwedFloorProps) {
       // The key stays until an answer came: pressed again after a lost one, it is the same act, and prints no second set.
       const key = keys.current.get(action.line.workOrderSizeId) ?? newIdempotencyKey()
       keys.current.set(action.line.workOrderSizeId, key)
-      const answer = await printOwed(api, { workOrderId: action.line.workOrder.id, workOrderSizeId: action.line.workOrderSizeId }, key)
+      const answer = await printOwed(api, { workOrderId: action.line.workOrder.id, workOrderSizeId: action.line.workOrderSizeId, ...(shipmentId ? { shipmentId } : {}) }, key)
       if (answer.ok || !['offline', 'unavailable'].includes(answer.problem.kind)) keys.current.delete(action.line.workOrderSizeId)
       setWaits(answer.ok ? answer.value.waits : [])
       setSaid(answer.ok ? (answer.value.problem ? { key: 'printer', count: 0 } : answer.value.printed > 0 ? { key: 'printed', count: answer.value.printed } : null) : saidOf(answer.problem))
@@ -106,7 +106,7 @@ function Owed({ api, on, language, version, onChanged }: LabelsOwedFloorProps) {
       if (busy) return
       const { workOrderSizeId } = action.line
       setBusy(`${workOrderSizeId}.look`)
-      const answer = action.type === 'look' ? await sayLooked(api, { workOrderSizeId, ...(bundleId ? { bundleId } : {}), quantity: action.line.toLook }, newIdempotencyKey()) : await undoLooked(api, { workOrderSizeId, at: action.at }, newIdempotencyKey())
+      const answer = action.type === 'look' ? await sayLooked(api, { workOrderSizeId, ...(bundleId ? { bundleId } : {}), ...(shipmentId ? { shipmentId } : {}), quantity: action.line.toLook }, newIdempotencyKey()) : await undoLooked(api, { workOrderSizeId, at: action.at }, newIdempotencyKey())
       setSaid(answer.ok ? null : saidOf(answer.problem))
       await again()
       return setBusy(null)

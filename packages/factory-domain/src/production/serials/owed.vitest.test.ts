@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { elsewhereWords, basketsOfPrint, labelledOf, labelledReleased, labelledThen, labelsOfBasket, labelsOwed, leftBare, notesTakenBack, openFailures, owedAmong, owedWhere, saysItIsOnIt, type LabelTally, asksNoLabelPoints, labelsToLookAt, ELSEWHERE_REASONS, saysItWasSewnIn } from './owed'
+import { elsewhereWords, basketsOfPrint, labelledOf, labelledReleased, labelledThen, labelsOfBasket, labelsOwed, notesTakenBack, openFailures, owedAmong, saysItIsOnIt, type LabelTally, asksNoLabelPoints, labelsToLookAt, ELSEWHERE_REASONS, saysItWasSewnIn, owedOnShipment, releasedAsTheyLeft, standingOf, type Leaving, type OfBasket } from './owed'
 
 /** A tally of labels of no basket, all printed at once; `log` for those that say when, and of which basket. */
 const tally = ({ printed = 0, elsewhere = 0, missing = 0, ...extra }: Partial<LabelTally> & { readonly printed?: number; readonly elsewhere?: number; readonly missing?: number } = {}): LabelTally => ({
@@ -13,6 +13,7 @@ const tally = ({ printed = 0, elsewhere = 0, missing = 0, ...extra }: Partial<La
 const owed = (released: number, extra: Parameters<typeof tally>[0] = {}) => labelsOwed(released, labelledOf(tally(extra)))
 const job = (id: string, at: number, quantity: number, basketId: string | null = null) => ({ id, at, quantity, basketId })
 const lot = (at: number, quantity: number) => ({ at, quantity, basketId: null })
+const out = (at: number, quantity: number, basketId: string | null = null, shipmentId = 'ship') => ({ at, quantity, basketId, shipmentId })
 
 describe('labels still to print', () => {
   it('a garment released without its label is owed one, until it is printed or has one from elsewhere', () => {
@@ -48,8 +49,7 @@ describe('labels still to print', () => {
       const bare = labelledThen({ released: 40, releasedThen: 40, printed: 0 })
       expect([owed(40, { then: bare }), owed(42, { then: bare }), owed(42, { then: bare, printed: 2 })]).toEqual([0, 2, 0])
       // Gone long ago: nothing is said of it.
-      const gone = leftBare({ tally: tally({ then: bare }), released: [lot(1, 40)], left: [{ at: 2, quantity: 40 }] })
-      expect(owedWhere({ released: 40, labelled: labelledOf(tally({ then: bare })), gone: 40, leftBare: gone })).toEqual({ here: 0, left: 0 })
+      expect(standingOf({ tally: tally({ then: bare }), released: [lot(1, 40)], leavings: [out(2, 40)] })).toMatchObject({ here: 0, left: 0 })
     })
 
     it('the labels of the old garments do not pay for the new ones', () => {
@@ -75,7 +75,8 @@ describe('labels still to print', () => {
   it('says how many are here and how many left without; of one shipment it asks as many as may be without', () => {
     const cell = (printed: number, gone: number, later: { readonly printed?: number; readonly elsewhere?: number } = {}) => {
       const own = tally({ log: [lot(20, printed), lot(40, (later.printed ?? 0) + (later.elsewhere ?? 0))] })
-      return owedWhere({ released: 10, labelled: labelledOf(own), gone, leftBare: leftBare({ tally: own, released: [lot(10, 10)], left: gone > 0 ? [{ at: 30, quantity: gone }] : [] }) })
+      const { here, left } = standingOf({ tally: own, released: [lot(10, 10)], leavings: gone > 0 ? [out(30, gone)] : [] })
+      return { here, left }
     }
     expect(cell(8, 0)).toEqual({ here: 2, left: 0 })
     // Those with a label are taken to leave first.
@@ -89,7 +90,7 @@ describe('labels still to print', () => {
     expect(cell(0, 4, { printed: 6, elsewhere: 4 })).toEqual({ here: 0, left: 0 })
     // A print that failed was on none of them.
     const failed = tally({ log: [lot(20, 4)], failed: [job('job', 21, 4)] })
-    expect(leftBare({ tally: failed, released: [lot(10, 10)], left: [{ at: 30, quantity: 4 }] })).toBe(4)
+    expect(standingOf({ tally: failed, released: [lot(10, 10)], leavings: [out(30, 4)] }).left).toBe(4)
     expect([owedAmong(2, 1), owedAmong(2, 5), owedAmong(0, 5)]).toEqual([1, 2, 0])
   })
 
@@ -142,11 +143,6 @@ describe('labels still to print', () => {
       expect(owedOf([of('A', 10, 2), of('B', 11, 2)], [of('A', 20, 2)], { failed: [job('of A', 12, 2, 'A')] })).toBe(2)
     })
 
-    it('what left bare is counted basket by basket too', () => {
-      expect(leftBare({ tally: tally({ log: [of('B', 10, 5)] }), released: [of('A', 20, 5)], left: [{ at: 30, quantity: 5 }] })).toBe(5)
-      expect(leftBare({ tally: tally({ log: [of('B', 10, 5)] }), released: [of('A', 20, 5), of('B', 25, 5)], left: [{ at: 30, quantity: 5 }] })).toBe(0)
-    })
-
     it('a print names its baskets: the one of the press, those released without, the finished ones; the rest is of none', () => {
       const baskets = [
         { basketId: 'old', finished: 2, released: 2, labelled: 0 },
@@ -157,6 +153,11 @@ describe('labels still to print', () => {
       expect(basketsOfPrint({ count: 6, press: { basketId: 'here', garments: 4 }, baskets })).toEqual([{ basketId: 'here', count: 4 }, { basketId: 'old', count: 2 }])
       expect(basketsOfPrint({ count: 9, press: null, baskets })).toEqual([{ basketId: 'old', count: 2 }, { basketId: 'waits', count: 2 }, { basketId: 'here', count: 4 }, { basketId: null, count: 1 }])
       expect(basketsOfPrint({ count: 1, press: null, baskets })).toEqual([{ basketId: 'old', count: 1 }])
+      // The one that left without gets none: they are for the ones that are here.
+      const parted = [{ basketId: 'left', finished: 3, released: 3, labelled: 0, gone: 3 }, { basketId: 'stays', finished: 3, released: 3, labelled: 0, gone: 1 }]
+      expect(basketsOfPrint({ count: 3, press: null, baskets: parted })).toEqual([{ basketId: 'stays', count: 3 }])
+      // The one in the box that leaves now, before all others.
+      expect(basketsOfPrint({ count: 2, press: null, leaves: new Map([['new', 2]]), baskets: [...parted, { basketId: 'new', finished: 2, released: 0, labelled: 0 }] })).toEqual([{ basketId: 'new', count: 2 }])
       expect(basketsOfPrint({ count: 2, press: null, baskets: [] })).toEqual([{ basketId: null, count: 2 }])
     })
   })
@@ -212,5 +213,98 @@ describe('labels to look at', () => {
     expect(asksNoLabelPoints(true, 'The label goes on before it leaves.')).toBe(true)
     expect(asksNoLabelPoints(true, 'The label is on the garment already.')).toBe(false)
     expect([asksNoLabelPoints(false, null), asksNoLabelPoints(undefined, null)]).toEqual([false, false])
+  })
+})
+
+describe('where goods leave: whose labels are missing', () => {
+  const of = (basketId: string, at: number, quantity: number) => ({ at, quantity, basketId })
+  const box = (id: string, boxes: Record<string, number>, rest = 0, gone = false) => ({ id, gone, rest, boxes: new Map(Object.entries(boxes)) })
+  const stand = (log: LabelTally['log'], released: readonly OfBasket[], leavings: readonly Leaving[] = []) => standingOf({ tally: tally({ log }), released: releasedAsTheyLeft(released, leavings), leavings })
+  /** A shipment that is here: its garments leave last. */
+  const door = (log: LabelTally['log'], released: readonly OfBasket[], shipment: ReturnType<typeof box>, leavings: readonly Leaving[] = []) => {
+    const parts = [...[...shipment.boxes].map(([basketId, quantity]) => out(99, quantity, basketId, shipment.id)), ...(shipment.rest > 0 ? [out(99, shipment.rest, null, shipment.id)] : [])]
+    return owedOnShipment(standingOf({ tally: tally({ log }), released: releasedAsTheyLeft(released, [...leavings, ...parts]), leavings }), shipment)
+  }
+
+  it('two baskets of one size, one with its labels: each box answers for the basket in it', () => {
+    const labels = [of('A', 10, 5)]
+    const released = [of('A', 20, 5), of('B', 21, 5)]
+    expect([door(labels, released, box('s1', { A: 5 })), door(labels, released, box('s2', { B: 5 })), door(labels, released, box('s3', { A: 5, B: 5 })), door(labels, released, box('s4', { B: 2 }))]).toEqual([0, 5, 5, 2])
+    // B left first with a reason: A is not asked for it.
+    expect(door(labels, released, box('s1', { A: 5 }), [out(30, 5, 'B', 's2')])).toBe(0)
+    // No box names a basket: by size, as many as may be without.
+    expect(door(labels, released, box('s5', {}, 7))).toBe(5)
+    // A label of no basket is good for any of them.
+    expect(door([...labels, lot(11, 3)], released, box('s2', { B: 5 }))).toBe(2)
+  })
+
+  it('garments that leave before their release are asked for their label too', () => {
+    expect(door([], [], box('s1', { A: 5 }))).toBe(5)
+    expect(door([], [], box('s1', {}, 5))).toBe(5)
+    // Ten released with labels, and five that nobody released.
+    expect(door([of('A', 10, 10)], [of('A', 20, 10)], box('s1', { A: 10, C: 5 }))).toBe(5)
+    expect(door([of('A', 10, 10)], [of('A', 20, 10)], box('s1', {}, 15))).toBe(5)
+    // Their labels lie on them already, printed before the check.
+    expect(door([of('C', 10, 5)], [], box('s1', { C: 5 }))).toBe(0)
+    // Five of them left first; then five that were released bare go.
+    expect(door([], [of('B', 40, 5)], box('s2', { B: 5 }), [out(30, 5, 'C', 's1')])).toBe(5)
+    expect(door([], [of('B', 40, 5)], box('s2', {}, 5), [out(30, 5, null, 's1')])).toBe(5)
+    // Their release comes later: they are not counted twice.
+    const later = releasedAsTheyLeft([of('C', 40, 5)], [out(30, 5, 'C')])
+    expect(later.reduce((sum, event) => sum + event.quantity, 0)).toBe(5)
+    expect(stand([], [of('C', 40, 5)], [out(30, 5, 'C')])).toMatchObject({ here: 0, left: 5 })
+  })
+
+  it('what left answers for itself: a good shipment is not stopped because another one left bare', () => {
+    const labels = [of('A', 10, 5)]
+    const released = [of('A', 20, 5), of('B', 21, 5)]
+    const left = [out(30, 5, 'B', 'bare'), out(31, 5, 'A', 'good')]
+    const now = stand(labels, released, left)
+    expect([owedOnShipment(now, box('good', { A: 5 }, 0, true)), owedOnShipment(now, box('bare', { B: 5 }, 0, true))]).toEqual([0, 5])
+    // Its labels are printed now, for it lies in a warehouse of ours: they are on it, and on no other one.
+    const more = [out(29, 4, 'D', 'other'), ...left]
+    const paid = stand([...labels, of('B', 50, 5)], [...released, of('D', 22, 4)], more)
+    expect([owedOnShipment(paid, box('bare', { B: 5 }, 0, true)), owedOnShipment(paid, box('other', { D: 4 }, 0, true)), paid.left]).toEqual([0, 4, 4])
+    // By size: of two shipments the first took the labels.
+    const sizes = stand([lot(10, 5)], [lot(20, 10)], [out(30, 5, null, 'first'), out(31, 5, null, 'second')])
+    expect([owedOnShipment(sizes, box('first', {}, 5, true)), owedOnShipment(sizes, box('second', {}, 5, true))]).toEqual([0, 5])
+  })
+
+  it('says of every basket what is true, whatever happens in between', () => {
+    // A small factory whose garments we can see: each one knows its basket, its label and its shipment.
+    let seed = 7
+    const next = (most: number) => (seed = (seed * 48_271) % 2_147_483_647) % most
+    for (let run = 0; run < 400; run += 1) {
+      const garments: { basketId: string; label: boolean; released: boolean; shipmentId: string | null }[] = []
+      const log: OfBasket[] = []
+      const released: OfBasket[] = []
+      const leavings: Leaving[] = []
+      for (const basketId of ['A', 'B', 'C']) for (let count = next(4) + 1; count > 0; count -= 1) garments.push({ basketId, label: false, released: false, shipmentId: null })
+      for (let at = 1; at <= 9; at += 1) {
+        const basketId = ['A', 'B', 'C'][next(3)]!
+        const own = garments.filter((garment) => garment.basketId === basketId)
+        const here = own.filter((garment) => garment.shipmentId === null)
+        const act = next(3)
+        if (act === 0 && own.some((garment) => !garment.released)) {
+          released.push({ at, quantity: own.filter((garment) => !garment.released).length, basketId })
+          for (const garment of own) garment.released = true
+        } else if (act === 1) {
+          // A print is for the garments of the basket that are here without one.
+          const bare = here.filter((garment) => !garment.label)
+          if (bare.length > 0) log.push({ at, quantity: bare.length, basketId })
+          for (const garment of bare) garment.label = true
+        } else if (act === 2 && here.length > 0 && own.every((garment) => garment.released)) {
+          // Those with a label go first: nobody can say it of a batch.
+          const go = [...here].sort((a, b) => Number(b.label) - Number(a.label)).slice(0, next(here.length) + 1)
+          leavings.push({ at, quantity: go.length, basketId, shipmentId: `s${at}` })
+          for (const garment of go) garment.shipmentId = `s${at}`
+        }
+      }
+      const now = standingOf({ tally: tally({ log }), released, leavings })
+      const bare = garments.filter((garment) => garment.released && !garment.label)
+      expect([now.here, now.left], `run ${run}`).toEqual([bare.filter((garment) => garment.shipmentId === null).length, bare.filter((garment) => garment.shipmentId !== null).length])
+      for (const { shipmentId } of leavings) expect(now.leftOn.get(shipmentId) ?? 0, `run ${run} ${shipmentId}`).toBe(bare.filter((garment) => garment.shipmentId === shipmentId).length)
+      for (const basketId of ['A', 'B', 'C']) expect(now.lacks(basketId), `run ${run} ${basketId}`).toBe(bare.filter((garment) => garment.basketId === basketId && garment.shipmentId === null).length)
+    }
   })
 })

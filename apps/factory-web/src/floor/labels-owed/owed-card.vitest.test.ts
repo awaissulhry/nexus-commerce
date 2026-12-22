@@ -38,7 +38,7 @@ const line = (extra: Partial<OwedLine> = {}): OwedLine => ({
   ...extra,
 })
 const card = (lines: OwedLine[], extra: Partial<OwedCardModel> = {}, locale: (typeof LOCALES)[number] = 'en') =>
-  draw(createElement(OwedCard, { model: { read: { total: lines.reduce((sum, one) => sum + one.owed, 0), lines }, language: locale, busy: null, waits: [], said: null, sheet: null, ...extra }, onAction: () => undefined }), locale)
+  draw(createElement(OwedCard, { model: { read: { total: lines.reduce((sum, one) => sum + one.owed, 0), toLook: lines.reduce((sum, one) => sum + one.toLook, 0), lines }, language: locale, busy: null, waits: [], said: null, sheet: null, ...extra }, onAction: () => undefined }), locale)
 
 describe('labels still to print, on the floor', () => {
   it('nothing owed draws nothing; what left without is the office\'s to read', () => {

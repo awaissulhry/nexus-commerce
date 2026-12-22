@@ -95,7 +95,7 @@ function Owed({ on, guard, version, onChanged }: LabelsOwedProps) {
       let lost = false
       const open: OwedWait[] = []
       for (const id of workOrders) {
-        const answer = await printLabelsOwed(api, { workOrderId: id, ...(line ? { workOrderSizeId: line.workOrderSizeId } : {}) }, `${key}.${id}`)
+        const answer = await printLabelsOwed(api, { workOrderId: id, ...(line ? { workOrderSizeId: line.workOrderSizeId } : {}), ...(shipmentId ? { shipmentId } : {}) }, `${key}.${id}`)
         printed += answer.printed
         lost ||= answer.problem
         open.push(...answer.waits)
@@ -108,7 +108,7 @@ function Owed({ on, guard, version, onChanged }: LabelsOwedProps) {
 
   const say = (line: OwedLine, quantity: number, reason: string) =>
     act(`${line.workOrderSizeId}.elsewhere`, async (key) => {
-      const note = await guard(t('sentence'), () => sayFromElsewhere(api, { workOrderSizeId: line.workOrderSizeId, ...(bundleId ? { bundleId } : {}), quantity, reason }, key))
+      const note = await guard(t('sentence'), () => sayFromElsewhere(api, { workOrderSizeId: line.workOrderSizeId, ...(bundleId ? { bundleId } : {}), ...(shipmentId ? { shipmentId } : {}), quantity, reason }, key))
       setDraft(null)
       doneWithUndo({ message: t('said.elsewhere', { count: quantity }), undo: async (undoKey) => void (await takeBackElsewhere(api, note.id, undoKey)), onAnswer: () => void changed() })
       await changed()
@@ -117,7 +117,7 @@ function Owed({ on, guard, version, onChanged }: LabelsOwedProps) {
   const look = (line: OwedLine) =>
     act(`${line.workOrderSizeId}.look`, async (key) => {
       const { workOrderSizeId } = line
-      const { quantity, at } = await sayLookedAt(api, { workOrderSizeId, ...(bundleId ? { bundleId } : {}), quantity: line.toLook }, key)
+      const { quantity, at } = await sayLookedAt(api, { workOrderSizeId, ...(bundleId ? { bundleId } : {}), ...(shipmentId ? { shipmentId } : {}), quantity: line.toLook }, key)
       doneWithUndo({ message: t('looked', { count: quantity }), undo: async (undoKey) => void (await takeBackLookedAt(api, { workOrderSizeId, at }, undoKey)), onAnswer: () => void changed() })
       await changed()
     })
