@@ -3,6 +3,7 @@ import { templateOf } from '@nexus/factory-domain/auth/roles/templates'
 import { defineDesignScreen } from '../../../lib/design/design-screen'
 import { DEMO_COMPANIES, OWNER_PERMISSIONS } from '../../../shell/design-data'
 import { inShell } from '../shared/fixtures'
+import { sampleTexts } from '@nexus/factory-domain/privacy/samples'
 import { peopleDataFacts } from '@nexus/factory-domain/people/privacy/decisions'
 import { PEOPLE_DATA_PURPOSES } from '@nexus/factory-domain/people/privacy/purposes'
 import type { Activity, AckPerson, CompanyOverview, Dpia, DpiaList, Notice, NoticeAcks, PeopleRules } from './api'
@@ -46,7 +47,10 @@ const WORKER_OLD = notice(2, { kind: 'WORKER_FLOOR', label: '2026-04', status: '
 const WORKER_DRAFT = notice(3, { kind: 'WORKER_FLOOR', label: '2026-11', status: 'DRAFT', versionNo: 3, languages: [language('it', SAMPLE_IT)], version: 1 })
 const STAFF_NOW = notice(4, { kind: 'OFFICE_STAFF', label: '2026-10', status: 'PUBLISHED', versionNo: 1, acknowledgements: { active: 14, acknowledged: 12, notAcknowledged: 2 } })
 const PUBLIC_NOW = notice(5, { kind: 'PRIVACY_PUBLIC', label: '2026-10', status: 'PUBLISHED', versionNo: 1, languages: [language('it', SAMPLE_IT.replace('Informativa ai lavoratori', 'Informativa privacy'))] })
-const NOTICES: Notice[] = [WORKER_DRAFT, WORKER_NOW, WORKER_OLD, STAFF_NOW, PUBLIC_NOW]
+const PORTAL_NOW = notice(6, { kind: 'PORTAL_TERMS', label: '2026-10', status: 'PUBLISHED', versionNo: 1 })
+/** The first portal rules of a new company, as "Make the draft" starts them. */
+const PORTAL_DRAFT = notice(7, { kind: 'PORTAL_TERMS', label: '2026-10', status: 'DRAFT', versionNo: 1, version: 1, languages: sampleTexts('PORTAL_TERMS', 'Officina Demo').map((text, n) => language(text.locale, text.body, null, n + 1)) })
+const NOTICES: Notice[] = [WORKER_DRAFT, WORKER_NOW, WORKER_OLD, STAFF_NOW, PUBLIC_NOW, PORTAL_NOW]
 
 const SITES = [
   { id: uid('2222', 1), code: 'DN1', name: 'Stabilimento Demo Nord', readyForFloor: true },
@@ -119,10 +123,11 @@ const overviewOf = (company: { id: string; code: string; name: string }, extra: 
     { key: 'register', done: true },
     { key: 'publicNotice', done: true },
     { key: 'staffNotice', done: true },
+    { key: 'portalTerms', done: true },
     { key: 'workerNotice', done: true },
     { key: 'dpia', done: true },
   ],
-  notices: { WORKER_FLOOR: { id: WORKER_NOW.id, label: '2026-10', publishedAt: at(1, 10) }, OFFICE_STAFF: { id: STAFF_NOW.id, label: '2026-10', publishedAt: at(1, 10) }, PRIVACY_PUBLIC: { id: PUBLIC_NOW.id, label: '2026-10', publishedAt: at(1, 10) } },
+  notices: { WORKER_FLOOR: { id: WORKER_NOW.id, label: '2026-10', publishedAt: at(1, 10) }, OFFICE_STAFF: { id: STAFF_NOW.id, label: '2026-10', publishedAt: at(1, 10) }, PRIVACY_PUBLIC: { id: PUBLIC_NOW.id, label: '2026-10', publishedAt: at(1, 10) }, PORTAL_TERMS: { id: PORTAL_NOW.id, label: '2026-10', publishedAt: at(1, 10) } },
   dpia: { id: STORED.id, versionNo: 1, signedOn: STORED.signedOn, reviewDueOn: STORED.reviewDueOn },
   activities: 3,
   sites: SITES,
@@ -135,10 +140,11 @@ const EMPTY_OVERVIEW = [
       { key: 'register', done: false },
       { key: 'publicNotice', done: false },
       { key: 'staffNotice', done: false },
+      { key: 'portalTerms', done: false },
       { key: 'workerNotice', done: false },
       { key: 'dpia', done: false },
     ],
-    notices: { WORKER_FLOOR: null, OFFICE_STAFF: null, PRIVACY_PUBLIC: null },
+    notices: { WORKER_FLOOR: null, OFFICE_STAFF: null, PRIVACY_PUBLIC: null, PORTAL_TERMS: null },
     dpia: null,
     activities: 0,
     sites: SITES.map((site) => ({ ...site, readyForFloor: false })),
@@ -269,6 +275,9 @@ export const designScreen = defineDesignScreen<Case>({
     { id: 'notice-replaced', label: 'A replaced version', model: base({ dialog: noticeDialog(WORKER_OLD, { acks: { value: { ...ACKS_COUNTS, counts: WORKER_OLD.acknowledgements }, problem: null } }) }) },
     { id: 'notice-public', label: 'The public notice', model: base({ dialog: noticeDialog(PUBLIC_NOW) }) },
     { id: 'new-notice', label: 'New notice version', model: base({ dialog: { kind: 'newNotice', draft: { kind: 'OFFICE_STAFF', label: '2026-11', copyTexts: true }, busy: false, problem: null } }) },
+    { id: 'new-portal-rules', label: 'A new company: the window of its first portal rules', model: base({ overview: { value: EMPTY_OVERVIEW, problem: null }, notices: { value: [], problem: null }, dialog: { kind: 'newNotice', draft: { kind: 'PORTAL_TERMS', label: '2026-10', copyTexts: true }, busy: false, problem: null } }), note: 'Opened by “Read and publish…” of a page that wants to invite. Nothing is in force: it starts with a sample.' },
+    { id: 'portal-rules-draft', label: 'The first portal rules: the sample, ready to change or to publish', model: base({ overview: { value: EMPTY_OVERVIEW, problem: null }, notices: { value: [PORTAL_DRAFT], problem: null }, dialog: noticeDialog(PORTAL_DRAFT) }), note: 'One press takes the line “Sample …” out of both languages.' },
+    { id: 'portal-rules', label: 'The portal rules in force', model: base({ dialog: noticeDialog(PORTAL_NOW) }) },
     { id: 'new-notice-held', label: 'New version held: a draft exists', model: base({ dialog: { kind: 'newNotice', draft: { kind: 'WORKER_FLOOR', label: '2026-12', copyTexts: true }, busy: false, problem: null } }), note: 'Open draft 2026-11 instead: one draft per notice.' },
     { id: 'dpia-stored', label: 'DPIA: stored, a new draft with its signed PDF', model: base({ view: 'dpia', dpia: { value: DPIA_WITH_DRAFT, problem: null }, dpiaForm: { signedByName: 'Alex Demo (legale rappresentante)', signedOn: '2026-10-29', reviewDueOn: '2027-10-29' } }) },
     { id: 'dpia-none', label: 'DPIA: none stored, a draft without its PDF', model: base({ view: 'dpia', dpia: { value: DPIA_NONE, problem: null }, overview: { value: [overviewOf(demo, { dpia: null, duties: overviewOf(demo).duties.map((duty) => (duty.key === 'dpia' ? { ...duty, done: false } : duty)), sites: SITES.map((site) => ({ ...site, readyForFloor: false })) })], problem: null } }), note: 'Store is held until the signed PDF is uploaded. The floor stays off until a DPIA is stored.' },
@@ -286,4 +295,4 @@ export const designScreen = defineDesignScreen<Case>({
   ],
 })
 
-export { NOTICES, REGISTER, WORKER_DRAFT, WORKER_NOW, ACKS_NAMED }
+export { NOTICES, PORTAL_DRAFT, PORTAL_NOW, REGISTER, WORKER_DRAFT, WORKER_NOW, ACKS_NAMED }
