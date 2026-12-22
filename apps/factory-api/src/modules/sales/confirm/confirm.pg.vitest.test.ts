@@ -252,6 +252,9 @@ describe('what confirmed orders lack before their print, for who solves it', () 
     try {
       const [row] = await mine('certificates')
       expect(row!.count).toBeGreaterThanOrEqual(2)
+      // Every order that waits is named (Today says "then: print" for each), and the print cannot start without it.
+      expect(row).toMatchObject({ stopsPrint: true })
+      expect(row!.orders.map((order: Json) => order.id)).toEqual(expect.arrayContaining([one, two]))
       expect(JSON.stringify(row)).not.toMatch(/amount":\{|unitPrice|partyId/)
       // Sales confirms and prints, and does not keep the certificates: it is not asked.
       expect(await mine('sales')).toEqual([])

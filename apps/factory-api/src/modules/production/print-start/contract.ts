@@ -100,6 +100,8 @@ export const printNeedsContract = defineContract({
           amount: notMoney(output({ quantity: z.string(), uom: z.string() }).nullable()), // of a material: 12.5 m²
           orders: z.array(output({ id: id(), number: z.string() })),
           count: z.number().int(),
+          /** The print cannot start without it; a short material passes with a reason. */
+          stopsPrint: z.boolean(),
         }),
       ),
     }),

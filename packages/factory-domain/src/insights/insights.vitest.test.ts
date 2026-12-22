@@ -281,7 +281,7 @@ describe('the states that put a record on Today', () => {
     expect(whyMine(viewerOf(roleActor('quality_inspector')), mail)).toBeNull()
     expect([mailSeverity('TRIAGE'), mailSeverity('HELD'), mailSeverity('FAILED')]).toEqual(['MEDIUM', 'MEDIUM', 'LOW'])
     expect(mailToSortWords({ sender: 'Anna Demo', subject: 'Order 200 jackets', state: 'HELD', heldReason: 'DMARC_FAIL' }).sentence.text).toBe(
-      '"Order 200 jackets" from Anna Demo is held: its sender\'s address failed the DMARC check.',
+      '"Order 200 jackets" from Anna Demo is held: we could not prove who sent it.',
     )
     expect(mailToSortWords({ sender: 'a@example.com', subject: null, state: 'TRIAGE', heldReason: null }).sentence).toMatchObject({ key: 'MAIL_TO_SORT.TRIAGE_NO_SUBJECT', params: { sender: 'a@example.com' }, text: 'Mail from a@example.com reached no record: sort it.' })
   })

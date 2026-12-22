@@ -17,6 +17,8 @@ export type Point =
 export interface OrderRow {
   readonly key: string
   readonly first: Point
+  /** What comes after it, once the first point is solved: the print of the orders it holds back. */
+  readonly then: readonly Need[]
   readonly more: readonly Point[]
 }
 
@@ -51,15 +53,23 @@ export function pointsOf(lists: { readonly prices: readonly PriceWaiting[]; read
   ]
 }
 
-/** One row for each order, where its first point stood; its next act (Confirm, Print …) is what the row shows, else its first point. */
+/**
+ * One row for each order, where its first point stood. It shows what can be done NOW: a thing that stops the order's print stands first, with the
+ * print after it (`then`); with nothing in the way its next act (Confirm, Print …), else its first point. A thing that stops the print of several
+ * orders is one row with the print of each after it. What stops a print the server says (`stopsPrint`), never this page.
+ */
 export function onePerOrder(points: readonly Point[]): OrderRow[] {
+  const stops = points.filter((point) => point.of === 'lack' && point.lack.stopsPrint)
+  const heldBy = (point: Point) => stops.filter((stop) => stop.of === 'lack' && stop.lack.orders.some((order) => orderKey('ORDER', order.id) === point.order))
+  const held = new Map(points.filter((point) => point.of === 'need' && point.need.kind === 'print' && heldBy(point).length > 0).map((point) => [point, heldBy(point)] as const))
   const rows = new Map<string, Point[]>()
   for (const point of points) {
+    if (held.has(point)) continue
     const at = point.order ?? point.key
     rows.set(at, [...(rows.get(at) ?? []), point])
   }
   return [...rows].map(([key, own]) => {
-    const first = own.find((point) => point.of === 'need') ?? own[0]!
-    return { key, first, more: own.filter((point) => point !== first) }
+    const first = own.find((point) => stops.includes(point)) ?? own.find((point) => point.of === 'need') ?? own[0]!
+    return { key, first, then: [...held].flatMap(([print, by]) => (by.includes(first) && print.of === 'need' ? [print.need] : [])), more: own.filter((point) => point !== first) }
   })
 }

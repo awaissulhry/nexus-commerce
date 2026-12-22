@@ -31,8 +31,12 @@ const KEEPS_ROLES: Permission = 'roles.assign'
 
 /** The orders one read looks through, those with the nearest day first. */
 export const NEED_ORDERS_MAX = 40
-/** The orders a row names; the others are counted. */
-const NAMED = 3
+
+/**
+ * What the print cannot start without: the certificate the law asks and a released version. A material that is short passes with a reason (./start).
+ * Today asks it here to say what can be done now: the thing that stops the print, or the print.
+ */
+export const stopsThePrint = (kind: PrintNeed): boolean => kind !== 'MATERIAL'
 
 export interface PrintNeedRow {
   readonly kind: PrintNeed
@@ -42,6 +46,7 @@ export interface PrintNeedRow {
   readonly amount: { readonly quantity: string; readonly uom: string } | null
   readonly orders: { id: string; number: string }[]
   readonly count: number
+  readonly stopsPrint: boolean
 }
 
 const COLUMNS = { company: 'companyId', party: 'partyId' } as const
@@ -88,7 +93,7 @@ class Rows {
     this.found.set(on.id, known)
   }
   all(): PrintNeedRow[] {
-    return [...this.found.values()].map(({ row, amount, orders }) => ({ ...row, amount, orders: [...orders].slice(0, NAMED).map(([id, number]) => ({ id, number })), count: orders.size }))
+    return [...this.found.values()].map(({ row, amount, orders }) => ({ ...row, amount, orders: [...orders].map(([id, number]) => ({ id, number })), count: orders.size, stopsPrint: stopsThePrint(row.kind) }))
   }
 }
 

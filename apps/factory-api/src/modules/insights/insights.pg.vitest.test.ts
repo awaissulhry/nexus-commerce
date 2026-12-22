@@ -446,7 +446,7 @@ describe('each role gets what it acts on, and nothing it cannot', () => {
       expect(row.severity).toBe(row.state === 'FAILED' ? 'LOW' : 'MEDIUM')
     }
     expect(rows.find((row) => row.state === 'TRIAGE')!.sentence).toMatch(/reached no record: sort it\.$/)
-    expect(rows.find((row) => row.state === 'HELD')!.sentence).toMatch(/is held: its sender's address failed the DMARC check\.$/)
+    expect(rows.find((row) => row.state === 'HELD')!.sentence).toMatch(/is held: we could not prove who sent it\.$/)
     expect(answer.live.events).toContain('email.inbound_sorted')
     // The inspector does not sort mail; the owner limited to company B does not sort company A's.
     expect(kindsOf(await today('inspector'))).not.toContain('MAIL_TO_SORT')

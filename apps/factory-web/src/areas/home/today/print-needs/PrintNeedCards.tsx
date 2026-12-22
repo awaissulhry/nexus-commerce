@@ -21,13 +21,14 @@ export function usePrintNeeds(): readonly PrintNeedRow[] | null {
 }
 
 /** One card of Today: "Race suit: the certificate is missing · SO-1, SO-2 wait for it", with the door to the place where it is solved. */
-export function PrintNeedCard({ row, prefix, more: also }: { readonly row: PrintNeedRow; readonly prefix: string; readonly more?: ReactNode }) {
+export function PrintNeedCard({ row, prefix, picture, more: also }: { readonly row: PrintNeedRow; readonly prefix: string; readonly picture?: ReactNode; readonly more?: ReactNode }) {
   const t = useT('today')
   const { named, more } = ordersOf(row)
   const href = needHref(prefix, row)
   return (
     <RowCard
-      tone={row.kind === 'CERTIFICATE' ? 'red' : 'yellow'}
+      tone={row.stopsPrint ? 'red' : 'yellow'}
+      picture={picture}
       href={href}
       plain
       title={t(`orders.lacks.${row.kind}`, { name: row.on.name, amount: row.amount ? `${plainAmount(row.amount.quantity)} ${row.amount.uom}` : '' })}

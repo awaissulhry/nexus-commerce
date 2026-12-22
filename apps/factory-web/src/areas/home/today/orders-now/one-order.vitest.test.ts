@@ -18,7 +18,7 @@ const row = (id: string, life: SheetRowRead['life'], over: object = {}) =>
   ({ kind: life === 'SENT' ? 'REQUEST' : 'ORDER', id, number: `SEED-${id}`, life, news: { design: null, problems: 0, label: null }, party: { name: 'Seed Racing' }, ...over }) as unknown as SheetRowRead
 const item = (kind: string, record: TodayItem['record'], params: Record<string, string> = {}) => ({ key: `${kind}:${record.id}`, kind, category: 'APPROVAL', record, words: { sentence: { key: kind, params } } }) as unknown as TodayItem
 const price = (kind: PriceWaiting['kind'], recordId: string) => ({ kind, recordId, number: `SEED-${recordId}`, subject: '', state: 'MISSING' }) as unknown as PriceWaiting
-const lack = (id: string, ...orders: string[]): PrintNeedRow => ({ kind: 'CERTIFICATE', on: { id, name: 'Seed suit' }, amount: null, orders: orders.map((order) => ({ id: order, number: `SEED-${order}` })), count: orders.length })
+const lack = (id: string, ...orders: string[]): PrintNeedRow => ({ kind: 'CERTIFICATE', stopsPrint: true, on: { id, name: 'Seed suit' }, amount: null, orders: orders.map((order) => ({ id: order, number: `SEED-${order}` })), count: orders.length })
 const show = (over: { rows?: SheetRowRead[]; baskets?: BasketProblem[]; prices?: PriceWaiting[]; lacks?: PrintNeedRow[]; items?: TodayItem[] }) => {
   const rows = over.rows ?? []
   const numbers = new Map(rows.map((entry) => [entry.number!, orderKey(entry.kind === 'ORDER' ? 'ORDER' : 'REQUEST', entry.id)] as const))
@@ -44,24 +44,39 @@ describe('one order, one row', () => {
     expect(new Set(rows.flatMap((entry) => [entry.first, ...entry.more]).map((point) => point.key)).size).toBe(16)
   })
 
-  it('what an order lacks, a wish of the customer and an approval that only says its number stand with it; its next act is what it shows', () => {
+  it('the row shows what can be done NOW: what stops the print stands first, and says what comes after it', () => {
     const rows = show({
-      rows: [row('O4', 'CONFIRMED'), row('O5', 'CONFIRMED')],
-      lacks: [lack('s1', 'O4'), lack('s2', 'O4', 'O5')],
+      rows: [row('O4', 'CONFIRMED'), row('O6', 'CONFIRMED')],
+      lacks: [lack('s1', 'O4'), { ...lack('m1', 'O6'), kind: 'MATERIAL', stopsPrint: false }],
       items: [
         item('ORDER_CHANGE_REQUEST', { type: 'SalesOrder', id: 'O4', label: 'SEED-O4' }),
-        item('APPROVAL_TASK', { type: 'ApprovalTask', id: 't1', label: 'SEED-O5 · revision 1' }),
         item('WORK_ORDER_CHANGE', { type: 'WorkOrder', id: 'w1', label: 'SEED-WO-1' }, { order: 'SEED-O4' }),
         item('SCAN_CORRECTION', { type: 'ScanCorrectionRequest', id: 'c1', label: 'SEED-WO-1' }),
       ],
     })
-    expect(rows.map((entry) => [said(entry.first), entry.more.map(said)])).toEqual([
-      ['print', ['lack', 'ORDER_CHANGE_REQUEST', 'WORK_ORDER_CHANGE']],
-      // Two orders wait for the same certificate: that is a row of its own.
-      ['lack', []],
-      ['print', ['APPROVAL_TASK']],
-      ['SCAN_CORRECTION', []],
+    expect(rows.map((entry) => [said(entry.first), entry.then.map((need) => `${need.kind} ${need.row!.id}`), entry.more.map(said)])).toEqual([
+      ['lack', ['print O4'], ['ORDER_CHANGE_REQUEST', 'WORK_ORDER_CHANGE']],
+      // A material that is short does not stop the print (it goes on with a reason): the print is what can be done now.
+      ['print', [], ['lack']],
+      ['SCAN_CORRECTION', [], []],
     ])
+  })
+
+  it('one missing certificate for several orders is one row, with the print of each after it; what else waits on them keeps a row', () => {
+    const rows = show({
+      rows: [row('O4', 'CONFIRMED'), row('O5', 'CONFIRMED'), row('O8', 'CONFIRMED')],
+      lacks: [lack('s2', 'O4', 'O5')],
+      items: [item('APPROVAL_TASK', { type: 'ApprovalTask', id: 't1', label: 'SEED-O5 · revision 1' })],
+    })
+    expect(rows.map((entry) => [said(entry.first), entry.then.map((need) => need.row!.id), entry.more.map(said)])).toEqual([
+      ['lack', ['O4', 'O5'], []],
+      ['print', [], []],
+      ['APPROVAL_TASK', [], []],
+    ])
+  })
+
+  it('a confirm waits for no price: Confirm stays what the row shows', () => {
+    expect(show({ rows: [row('R1', 'SENT')], prices: [price('REQUEST', 'R1')] }).map((entry) => said(entry.first))).toEqual(['confirm'])
   })
 
   it('a row that names two orders belongs to none of them', () => {
@@ -71,9 +86,9 @@ describe('one order, one row', () => {
 })
 
 describe('the row opens in place', () => {
-  const points = show({ rows: [row('O4', 'CONFIRMED')], lacks: [lack('s1', 'O4')], items: [item('ORDER_CHANGE_REQUEST', { type: 'SalesOrder', id: 'O4', label: 'SEED-O4' })] })[0]!
+  const points = show({ rows: [row('O4', 'CONFIRMED')], lacks: [{ ...lack('s1', 'O4'), kind: 'MATERIAL', stopsPrint: false }], items: [item('ORDER_CHANGE_REQUEST', { type: 'SalesOrder', id: 'O4', label: 'SEED-O4' })] })[0]!
   const card = (point: Point, more?: ReactNode) => createElement('p', { key: point.key }, `[${said(point)}]`, more)
-  const draw = (locale: 'en' | 'it', opened: boolean) => renderToStaticMarkup(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['shell', 'today']) }, createElement(OneOrder, { row: points, card, opened })))
+  const draw = (locale: 'en' | 'it', opened: boolean, drawn = points) => renderToStaticMarkup(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['shell', 'today']) }, createElement(OneOrder, { row: drawn, card, after: (held) => `then ${held.map((need) => need.kind).join()}`, opened })))
   it('says how many more, in both languages, to the ear too; opened, all of them stand under it', () => {
     expect(draw('en', false)).toContain('+ 2 more on this order')
     expect(draw('it', false)).toContain('+ 2 altre cose su questo ordine')
@@ -83,6 +98,12 @@ describe('the row opens in place', () => {
     expect(open).toMatch(/aria-expanded="true"/)
     for (const word of ['[print]', '[lack]', '[ORDER_CHANGE_REQUEST]']) expect(open).toContain(word)
     for (const locale of LOCALES) expect(createTranslator(locale, catalogueFor(locale, 'today', 'office'))('orders.moreOnOrder', { count: 1 })).toContain('1')
+  })
+  it('what stops the print says what comes after it, also when nothing else waits on the order', () => {
+    const [blocked] = show({ rows: [row('O4', 'CONFIRMED')], lacks: [lack('s1', 'O4')] })
+    expect(draw('en', false, blocked)).toBe('<p>[lack]then print</p>')
+    expect(draw('en', false)).not.toContain('then')
+    for (const locale of LOCALES) expect(createTranslator(locale, catalogueFor(locale, 'today', 'office'))('orders.then', { act: 'Seed' })).toMatch(/: Seed$/)
   })
   it('the number of the card is the number of its rows', () => {
     expect(readFileSync(new URL('./OrdersNow.tsx', import.meta.url), 'utf8')).toContain('const waiting = orderRows.length +')

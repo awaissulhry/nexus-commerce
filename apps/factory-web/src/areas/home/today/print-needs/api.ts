@@ -10,6 +10,8 @@ const needsSchema = z.object({
       amount: z.object({ quantity: z.string(), uom: z.string() }).nullable(),
       orders: z.array(z.object({ id: z.string(), number: z.string() })),
       count: z.number().int(),
+      /** The print cannot start without it (the server says so); a material that is short passes with a reason. */
+      stopsPrint: z.boolean(),
     }),
   ),
 })

@@ -28,6 +28,7 @@ import { LastChanges, type LastChangesRead } from './LastChanges'
 import type { PriceWaiting } from '../../../sales/orders/price/api'
 import { PriceCard, PriceWindow, usePriceCards } from '../price-cards/PriceCards'
 import { PrintNeedCard, usePrintNeeds } from '../print-needs/PrintNeedCards'
+import { NAMED } from '../print-needs/model'
 import { fetchCounts } from '../../notifications/api'
 import { FactoryReadyCard, mayReady, useFactoryReady } from './FactoryReady'
 import { readMyQueue, type MyQueue } from './my-queue'
@@ -234,10 +235,26 @@ function Now() {
     )
   })()
 
+  // "then: Print and start the work": what comes when the row's point is solved, as a link; for several orders the first three by their number.
+  const afterOf = (held: readonly Need[]): ReactNode => (
+    <span className="fw-onow-then">
+      {t('orders.then', { act: held.length === 1 ? '' : needTitle(held[0]!) }).trim()}{' '}
+      {held.slice(0, NAMED).map((need) => (
+        <Link key={needKeyOf(need)} href={needHrefOf(prefix, need)}>
+          {held.length === 1 ? needTitle(need) : (need.row?.number ?? sheet('part.noNumber'))}
+        </Link>
+      ))}
+      {held.length > NAMED ? ` + ${held.length - NAMED}` : null}
+    </span>
+  )
   // One point of "Needs you" as its card; `more`: "+ 3 more on this order", in the order's first card.
   const cardOf = (point: Point, more?: ReactNode): ReactNode => {
     if (point.of === 'price') return <PriceCard key={point.key} row={point.price} onOpen={setPricing} more={more} />
-    if (point.of === 'lack') return <PrintNeedCard key={point.key} row={point.lack} prefix={prefix} more={more} />
+    if (point.of === 'lack') {
+      // One order waits for it: the row is that order's, so it has its picture.
+      const [order] = point.order ? point.lack.orders : []
+      return <PrintNeedCard key={point.key} row={point.lack} prefix={prefix} more={more} picture={order ? <RecordPicture source="order" recordId={order.id} number={order.number} size="phone" read={pictures} /> : undefined} />
+    }
     if (point.of === 'need') {
       const { need } = point
       return (
@@ -308,7 +325,7 @@ function Now() {
               {toReady ? <FactoryReadyCard count={toReady} prefix={prefix} /> : null}
               {mailStopped && <RowCard tone="red" href={mailStopped.href} plain title={t(mailStopped.silent ? 'orders.mailSilent' : 'orders.mailStopped')} sub={t(mailStopped.silent ? 'orders.mailSilentDo' : 'orders.mailStoppedDo')} />}
               {orderRows.map((row) => (
-                <OneOrder key={row.key} row={row} card={cardOf} />
+                <OneOrder key={row.key} row={row} card={cardOf} after={afterOf} />
               ))}
             </RowCards>
           )}
