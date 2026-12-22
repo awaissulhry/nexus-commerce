@@ -11,7 +11,8 @@ import { actorOf, type OfficeContext } from '../../../core/context'
 import { postFactoryMessage } from '../../../platform/threads/factory-message'
 import { answerCall } from '../../production/calls/answer'
 import { ASK_ANSWERED } from '../../production/calls/asks'
-import { mayOnThread } from '../../../platform/threads/records' // owr-s3-asks
+import { mayOnThread, readsCustomerWords, wallScopeOf, type WallScope } from '../../../platform/threads/records' // owr-s3-asks
+import { onlyOffice } from '../../../platform/threads/designer-wall'
 import { openTaskInCommand } from '../../../platform/portal/tasks/store' // owr-s3-asks
 import { floorAskKey } from './ask-sources' // owr-s3-asks
 import { mayOn, officeContextOf } from './access'
@@ -48,7 +49,9 @@ import { basketNameOfCode } from '../../production/baskets/name'
  * Who: the order's wall (orders.view over its company and customer, or orders.view.own while on it: on-the-order.ts) for every route;
  * the two steps for sales (orders.manage over the order) or the designer on the order (orders.view.own, on it) — the prototype's
  * maySell() || isDesigner(); the answer also needs S5's right (production.calls.answer: answerCall's own check). The calls of THIS
- * order only (its baskets' or work orders' lines name it), of its customer only.
+ * order only (its baskets' or work orders' lines name it), of its customer only. The designer's wall: the question to the customer and
+ * the customer's reply are the office's — a factory designer asks and reads them only where the office lets them write to the customer;
+ * giving the answer to the floor stays theirs.
  * S5 (owner of the calls module) was asked in LF2/shared-asks.md 2026-11-29 23:10; no answer: S2 builds here and calls S5's exports.
  */
 
@@ -84,9 +87,14 @@ async function readAsks(db: Reader, order: Pick<OrderRow, 'id' | 'partyId'>, cal
   })
 }
 
-/** Sales (orders.manage over the order) or the designer on it (it passed the order's wall with orders.view.own alone). */
-/** Sales (orders.manage over the order) or the designer on it passes a question to the customer (owr-s5-f1: the Design desk reads it too). */
+/** Sales (orders.manage over the order) or the designer on it (it passed the order's wall with orders.view.own alone) gives the floor its answer. */
 export const mayRelay = (context: OfficeContext, order: Pick<OrderRow, 'companyId' | 'partyId'>): boolean => mayOn(context, ORDERS_MANAGE, order) || seesOnlyWhileOn(context, order)
+
+/** Where the order's conversation stands for the designer's wall (its contacts with it). */
+export const orderWords = (db: Reader, order: Pick<OrderRow, 'id' | 'companyId' | 'partyId'>): Promise<WallScope> => wallScopeOf(db, { recordType: 'SalesOrder', recordId: order.id, companyId: order.companyId, siteId: null, partyId: order.partyId })
+
+/** Who passes a question to the customer: who may relay, and whose words reach the customer (never a designer without the office's yes; the Design desk reads it too). */
+export const mayAskCustomer = (context: OfficeContext, order: Pick<OrderRow, 'companyId' | 'partyId'>, scope: WallScope): boolean => mayRelay(context, order) && readsCustomerWords(actorOf(context), 'SalesOrder', scope)
 
 /** What the ask is about in words: the product's code and name, its colour, its size (never the basket's number). */
 function aboutOf(row: CallRow): string | null {
@@ -127,16 +135,18 @@ type CustomerReply = NonNullable<FloorAskView['customerReply']>
  * owr-s3-asks (N14 item 3): the customer's reply to each question passed to it (the call's history names the message: ./asks-follow.ts) —
  * for who passes questions and reads the order's conversation.
  */
-async function repliesOf(db: Reader, context: OfficeContext, order: Pick<OrderRow, 'companyId' | 'partyId'>, rows: readonly CallRow[]): Promise<Map<string, CustomerReply>> {
+async function repliesOf(db: Reader, context: OfficeContext, order: Pick<OrderRow, 'id' | 'companyId' | 'partyId'>, rows: readonly CallRow[]): Promise<Map<string, CustomerReply>> {
   const asked = rows.filter((row) => row.customerAskedAt !== null).map((row) => row.id)
-  if (asked.length === 0 || !mayRelay(context, order) || !mayOnThread(actorOf(context), THREADS_READ, 'SalesOrder', { companyId: order.companyId, siteId: null, partyId: order.partyId })) return new Map()
+  if (asked.length === 0) return new Map()
+  const scope = await orderWords(db, order)
+  if (!mayAskCustomer(context, order, scope) || !mayOnThread(actorOf(context), THREADS_READ, 'SalesOrder', scope)) return new Map()
   const rowsOf = await db.auditLog.findMany({ where: { action: 'orders.floorAsk.customerReplied', recordType: 'HelpCall', recordId: { in: asked } }, select: { recordId: true, after: true }, orderBy: { at: 'asc' } })
   const messageOf = new Map(rowsOf.flatMap((row) => { const id = (row.after as { replyMessageId?: unknown } | null)?.replyMessageId; return typeof id === 'string' && row.recordId ? [[row.recordId, id] as const] : [] }))
   const messages = await db.message.findMany({ where: { id: { in: [...messageOf.values()] }, partyId: order.partyId, direction: 'INBOUND', audience: 'PARTNER', held: false }, select: { id: true, bodyText: true, at: true } })
   return new Map([...messageOf].flatMap(([callId, id]) => { const found = messages.find((row) => row.id === id); return found ? [[callId, { messageId: found.id, text: found.bodyText.slice(0, 2000), at: toUtcIso(found.at) }] as const] : [] }))
 }
 
-function viewOf(row: CallRow, may: boolean, picture: AskPicture | null = null, customerReply: CustomerReply | null = null): FloorAskView {
+function viewOf(row: CallRow, may: { readonly ask: boolean; readonly answer: boolean }, picture: AskPicture | null = null, customerReply: CustomerReply | null = null): FloorAskView {
   const code = row.type.code as FloorAskCode
   const withCustomer = row.customerAskedAt !== null
   return {
@@ -149,7 +159,7 @@ function viewOf(row: CallRow, may: boolean, picture: AskPicture | null = null, c
     basketCode: row.bundle ? basketNameOfCode(row.bundle.code) : null,
     about: aboutOf(row),
     customerAskedAt: row.customerAskedAt ? toUtcIso(row.customerAskedAt) : null,
-    may: { askCustomer: may && !withCustomer, giveAnswer: may && withCustomer },
+    may: { askCustomer: may.ask && !withCustomer, giveAnswer: may.answer && withCustomer },
     picture, // owr-s2-9c
     customerReply, // owr-s3-asks
   }
@@ -159,7 +169,7 @@ function viewOf(row: CallRow, may: boolean, picture: AskPicture | null = null, c
 export async function orderFloorAsks(caller: CommandCaller, orderId: string): Promise<{ asks: FloorAskView[] }> {
   const context = officeContextOf(caller)
   const order = await officeOrder(caller, orderId)
-  const may = mayRelay(context, order)
+  const may = { answer: mayRelay(context, order), ask: mayAskCustomer(context, order, await caller.withClient((db) => orderWords(db, order))) }
   const rows = (await caller.withClient((db) => readAsks(db, order))).filter((row) => isFloorAskCode(row.type.code))
   const pictures = await picturesOf(caller, context, rows) // owr-s2-9c
   const replies = await caller.withClient((db) => repliesOf(db, context, order, rows)) // owr-s3-asks
@@ -195,6 +205,7 @@ async function stepOf(caller: CommandCaller, orderId: string, callId: string): P
 /** POST /sales/orders/:orderId/floor-asks/:callId/ask-customer (see the file's head). */
 export async function askCustomer(caller: CommandCaller, orderId: string, callId: string, idempotencyKey?: string): Promise<{ ask: FloorAskView; messageId: string }> {
   const { context, order, row } = await stepOf(caller, orderId, callId)
+  if (!mayAskCustomer(context, order, await caller.withClient((db) => orderWords(db, order)))) throw onlyOffice('ONLY_OFFICE_ASKS')
   if (row.customerAskedAt !== null) throw new InvalidStateError('The customer was asked already: give its answer to the floor when it comes.')
   const party = await caller.withClient((db) => db.party.findUnique({ where: { id: order.partyId }, select: { language: true } }))
   const bodyText = customerQuestionOf(row.type.code as FloorAskCode, aboutOf(row), party?.language ?? null)
@@ -210,7 +221,7 @@ export async function askCustomer(caller: CommandCaller, orderId: string, callId
   })
   const fresh = await caller.withClient((db) => readAsks(db, order, row.id))
   const asked = fresh[0] ?? { ...row, customerAskedAt: new Date() }
-  return { ask: viewOf(asked, true, (await picturesOf(caller, context, [asked])).get(asked.id) ?? null), messageId: result }
+  return { ask: viewOf(asked, { ask: true, answer: true }, (await picturesOf(caller, context, [asked])).get(asked.id) ?? null), messageId: result }
 }
 
 /** POST /sales/orders/:orderId/floor-asks/:callId/customer-answer { answer } (see the file's head). */

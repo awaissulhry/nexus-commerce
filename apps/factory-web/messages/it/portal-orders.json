@@ -109,7 +109,7 @@
     "verdict": "{words}"
   },
   "designHelp": {
-    "done": "Abbiamo chiesto al designer della fabbrica. Scrivete nella chat."
+    "done": "La fabbrica l’ha ricevuto. La risposta arriva nella chat."
   },
   "record": {
     "missing": "Ordine non trovato",
@@ -1071,7 +1071,8 @@
       "deposit": "L'acconto è aperto",
       "depositPart": "L'acconto è pagato in parte",
       "reads": "La fabbrica legge il vostro ordine e lo conferma",
-      "designHelp": "Il designer della fabbrica lavora alle vostre grafiche",
+      "designHelp": "La fabbrica lavora alle vostre grafiche",
+      "designAsked": "La fabbrica ha la vostra richiesta di aiuto con la grafica",
       "openFiles": "Apri File",
       "openMoney": "Apri Importi",
       "label": "Inviateci l'etichetta di spedizione",
@@ -1123,10 +1124,12 @@
     },
     "help": {
       "title": "Vi serve aiuto con la grafica?",
-      "line": "Il nostro designer prepara il rendering con voi, nella chat.",
-      "ask": "Chiedete al designer della fabbrica",
-      "helps": "Il designer della fabbrica vi aiuta con la grafica.",
-      "helpsLine": "Scrivete nella chat di questo ordine.",
+      "line": "La fabbrica prepara il rendering con voi. Alla fine dite voi di sì.",
+      "ask": "Chiedete aiuto con la grafica",
+      "asked": "La fabbrica ha la vostra richiesta di aiuto con la grafica.",
+      "askedLine": "La risposta arriva nella chat di questo ordine.",
+      "helps": "La fabbrica lavora al vostro disegno.",
+      "helpsLine": "Alla fine dite voi di sì. Scrivete nella chat di questo ordine.",
       "chat": "Chat"
     },
     "notice": {

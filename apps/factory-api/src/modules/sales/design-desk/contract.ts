@@ -28,10 +28,14 @@ export const designDeskContract = defineContract({
           /** owr-s1-f12b: an order's "Send the design for approval" at once — its picture and language; null: no picture yet. owr-s1-r5-3: a
            *  Draft / Sent order's too (its own picture, its customer's language). */
           send: output({ pictureFileId: id(), language: z.enum(['it', 'en']) }).nullable(),
+          /** The designer's wall: this reader's design goes to the office, which sends it to the customer (false: it goes to the customer at once). */
+          toOffice: z.boolean(),
+          /** This reader's own design waits for the office's look (null: none does): "Take it back". */
+          waits: output({ passId: id(), version: z.number().int() }).nullable(),
         }),
       ),
       /** owr-s1-r5-3: `record` — ORDER, or REQUEST: a Draft / Sent order's own design request (`orderId` is then the request's id). */
-      approvals: z.array(output({ record: z.enum(['ORDER', 'REQUEST']), approvalId: id(), orderId: id(), number: z.string(), subject: z.string().nullable(), kind: z.enum(['PROOF', 'ARTWORK']), sentAt: instant(), state: z.string(), /* owr-s1-f12a */ party: output({ code: z.string(), name: z.string() }), pieces: z.number().int(), life: z.enum(ORDER_LIFE), /* owr-s1-f12b */ send: output({ pictureFileId: id(), language: z.enum(['it', 'en']) }).nullable() })),
+      approvals: z.array(output({ record: z.enum(['ORDER', 'REQUEST']), approvalId: id(), orderId: id(), number: z.string(), subject: z.string().nullable(), kind: z.enum(['PROOF', 'ARTWORK']), sentAt: instant(), state: z.string(), /* owr-s1-f12a */ party: output({ code: z.string(), name: z.string() }), pieces: z.number().int(), life: z.enum(ORDER_LIFE), /* owr-s1-f12b */ send: output({ pictureFileId: id(), language: z.enum(['it', 'en']) }).nullable(), toOffice: z.boolean(), /** What the customer asks to change, for whoever may read it (a designer: once the office passed it on). */ change: z.string().nullable(), waits: output({ passId: id(), version: z.number().int() }).nullable() })),
       /** "n of m placed" per confirmed order — null until S3's placement read is on main (the web says one quiet line). */
       codes: z.array(output({ orderId: id(), number: z.string(), subject: z.string().nullable(), placed: z.number().int(), pages: z.number().int() })).nullable(),
       /**

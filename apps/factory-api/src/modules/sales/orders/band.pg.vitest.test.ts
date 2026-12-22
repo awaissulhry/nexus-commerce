@@ -152,11 +152,12 @@ describe('BA-6 owr-s2-f1 — Customer on hold, "The designer helps", Give the gr
   ]
   const partyOf = async (orderId: string) => (await w.admin<{ partyId: string }>(`SELECT "partyId" FROM "SalesOrder" WHERE id = $1`, [orderId]))[0]!.partyId
 
-  it('the order read says withDesigner while the customer\'s Factory designer follows it (BA-4 put the designer on SEED-SO-0001)', async () => {
+  it('the order read says withDesigner while the customer\'s Factory designer, or who the office gave it to, follows it (BA-4 put the designer on SEED-SO-0001)', async () => {
     await w.planted(designerOf(await partyOf(w.ids.so1), w.people.designer))
     expect((await w.get('sales', `/sales/orders/${w.ids.so1}`)).json().order.withDesigner).toBe(true)
+    // The office gave it by hand (BA-4): with the designer whether or not they are the customer's own (designer-helps.ts `given`).
     await w.planted(designerOf(await partyOf(w.ids.so1), null))
-    expect((await w.get('sales', `/sales/orders/${w.ids.so1}`)).json().order.withDesigner).toBe(false)
+    expect((await w.get('sales', `/sales/orders/${w.ids.so1}`)).json().order.withDesigner).toBe(true)
   })
 
   it('ONE press (no person): the order goes to its customer\'s Factory designer; a customer with none refuses in words, nothing written', async () => {

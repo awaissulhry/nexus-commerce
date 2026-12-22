@@ -1,0 +1,60 @@
+import { ConflictError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { command, type CommandCaller, type CommandTools } from '../../../core/command'
+import type { OfficeContext } from '../../../core/context'
+import { readOfficeReached, withRecordParty, type OfficeRow } from '../../files/files'
+import { fileLivePartyId } from '../../files/record-scope'
+import { normaliseVisibility } from '../../files/rules'
+
+/**
+ * The pictures that go with a message to the customer in the designer's wall: this one step, for these files of the order and its customer alone,
+ * without the right to manage every file's sharing — the office's send of what a designer handed over (./passes.ts), and the own files of a
+ * designer who may write (../replies.ts). Each is audited as every share, with what it was shown for, so the same act can hide it again.
+ */
+export interface FilesToShow {
+  /** What they are shown for: the thing handed over, or the reply's own id. */
+  readonly shownFor: string
+  readonly record: { readonly type: string; readonly id: string }
+  readonly partyId: string
+  readonly fileIds: readonly string[]
+}
+
+/** Shows these files of the record to its customer; one that is no current file of it, or not this customer's, refuses all. `only`: the others stay as they are. */
+export async function showFiles(caller: CommandCaller, context: OfficeContext, input: FilesToShow, only: (file: OfficeRow) => boolean = () => true): Promise<void> {
+  const { record, partyId } = input
+  const show: { readonly file: OfficeRow; readonly visibility: string[] }[] = []
+  for (const [index, fileId] of input.fileIds.entries()) {
+    const file = await readOfficeReached(caller, fileId)
+    if (file.recordType !== record.type || file.recordId !== record.id || file.status !== 'AVAILABLE') throw new ValidationError('A picture is no longer a file of this order.', [{ path: `body/attachments/${index}`, message: 'This picture is no longer a file of this order.' }])
+    if ((file.visibility.includes('PARTNER') && file.partyId === partyId) || !only(file)) continue
+    const sharing = await withRecordParty(caller, file, { visibility: normaliseVisibility([...file.visibility, 'PARTNER']), companyId: file.companyId, floorSiteId: file.floorSiteId, partyId }, 'body')
+    if (sharing.partyId !== partyId) throw new ValidationError('A picture is not this customer’s.', [{ path: `body/attachments/${index}`, message: 'This picture is not of this customer.' }])
+    show.push({ file, visibility: [...sharing.visibility] })
+  }
+  if (show.length === 0) return
+  await command(caller, { name: 'threads.designerPass.show', input: { shownFor: input.shownFor, fileIds: show.map(({ file }) => file.id) } }, async (tools) => {
+    for (const { file, visibility } of show) {
+      const moved = await tools.tx.storedFile.updateMany({ where: { id: file.id, version: file.version, status: 'AVAILABLE' }, data: { visibility: visibility as OfficeRow['visibility'], partyId, version: { increment: 1 }, updatedAt: tools.now } })
+      if (moved.count === 0) throw new ConflictError('A picture changed meanwhile. Read it again.')
+      tools.audit({ action: 'files.setVisibility', recordType: 'StoredFile', recordId: file.id, companyId: file.companyId, before: { visibility: file.visibility, partyId: file.partyId }, after: { visibility, partyId, shownFor: input.shownFor } })
+      tools.emit({ type: 'file.visibility_changed', subject: file.id, companyId: file.companyId, payload: { fileId: file.id, recordType: file.recordType, recordId: file.recordId, audiences: visibility, partyId: await fileLivePartyId(tools.tx, context.tenantId, file) } })
+    }
+    return null
+  })
+}
+
+/** What this act showed is the office's again — but for a file that another message to the customer carries. */
+export async function hideFiles(tools: CommandTools, input: FilesToShow & { readonly companyId: string | null; readonly exceptMessageId?: string | null }): Promise<void> {
+  const { tx } = tools
+  if (input.fileIds.length === 0) return
+  const shares = await tx.auditLog.findMany({ where: { action: 'files.setVisibility', recordType: 'StoredFile', recordId: { in: [...input.fileIds] }, after: { path: ['shownFor'], equals: input.shownFor } }, orderBy: { at: 'desc' }, select: { recordId: true, before: true } })
+  const done = new Set<string>()
+  for (const share of shares) {
+    const before = (share.before ?? {}) as { visibility?: OfficeRow['visibility']; partyId?: string | null }
+    const fileId = share.recordId
+    if (!fileId || !before.visibility || done.has(fileId)) continue
+    done.add(fileId)
+    if (await tx.message.findFirst({ where: { audience: 'PARTNER', attachmentFileIds: { has: fileId }, ...(input.exceptMessageId ? { id: { not: input.exceptMessageId } } : {}) }, select: { id: true } })) continue
+    const hidden = await tx.storedFile.updateMany({ where: { id: fileId, partyId: input.partyId, visibility: { has: 'PARTNER' } }, data: { visibility: before.visibility, partyId: before.partyId ?? null, version: { increment: 1 }, updatedAt: tools.now } })
+    if (hidden.count > 0) tools.audit({ action: 'files.setVisibility', recordType: 'StoredFile', recordId: fileId, companyId: input.companyId, after: { visibility: before.visibility, partyId: before.partyId ?? null, hiddenAgainFor: input.shownFor } })
+  }
+}

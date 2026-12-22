@@ -326,6 +326,9 @@
   },
   "design": {
     "send": "Send the design for approval",
+    "look": "Look and send…",
+    "sendOffice": "Send the design to the office",
+    "withOffice": "The office has the design. It sends it to the customer.",
     "busy": "Sending…",
     "noPicture": "Choose the order’s picture (the mockup) first: it is what the customer approves.",
     "waits": "The customer already has the design to approve.",
@@ -345,7 +348,7 @@
     "count_one": "{count} person of the factory works for this customer",
     "count_other": "{count} people of the factory work for this customer",
     "door": "People by customer ›",
-    "info": "The office people given to this customer: they are put on its orders, and the customer reads their names.",
+    "info": "The office people given to this customer: they are put on its orders, and the customer reads their names (a designer’s name only when you allow the contact).",
     "none": "Nobody of the factory is given to this customer yet."
   },
   "lm": {

@@ -386,8 +386,8 @@ describe('the cards: People, Next dates, Requests & changes, Linked records, Cus
     expect(valueOf(row('backup'))).toBe(OFFICE_PEOPLE.carlo.name)
     expect(valueOf(row('designer'))).toBe(`${DESIGNERS.giulia.name} · backup ${DESIGNERS.elena.name}`)
     expect(valueOf(row('designer'), 'it')).toBe(`${DESIGNERS.giulia.name} · sostituto ${DESIGNERS.elena.name}`)
-    expect(said(row('designer').tag!.say)).toBe('Seed Racing sees this name')
-    expect(row('designer').under!.map((line) => said(line))).toEqual(["Seed Racing sees only this person's name when it asks for design help."])
+    expect(said(row('designer').tag!.say)).toBe('Gets the graphics of Seed Racing first')
+    expect(row('designer').under!.map((line) => said(line))).toEqual(["Who gets the graphics of Seed Racing first. Seed Racing sees a designer's name only when you allow the contact."])
     expect(row('designer').doors!.map((door) => door.door)).toEqual([{ kind: 'act', act: 'changeDesigner' }])
     expect(valueOf(row('portal'))).toBe('On · Portal settings')
     expect(valueOf(row('portal'), 'it')).toBe('Attivo · Impostazioni del portale')
@@ -415,7 +415,7 @@ describe('the cards: People, Next dates, Requests & changes, Linked records, Cus
     expect(rowOf(peopleOf(input({ looksAfter: looks({ designer: DESIGNER_CASES.loading }) })).rows, 'designer').state).toBe('reading')
     // F-CO-301: after a change of the designer, its receipt stays under the row (as the card drew it under its rows).
     const saved = rowOf(peopleOf(input({ looksAfter: looks({ designer: designerModel({ notice: { key: 'customers.designer.done' } }) }) })).rows, 'designer')
-    expect(saved.under!.map((line) => said(line))).toEqual(["Seed Racing sees only this person's name when it asks for design help.", "Seed Racing's factory designer is saved."])
+    expect(saved.under!.map((line) => said(line))).toEqual(["Who gets the graphics of Seed Racing first. Seed Racing sees a designer's name only when you allow the contact.", "Seed Racing's factory designer is saved."])
     expect(row('designer').under).toHaveLength(1)
     // Office names to the office only: without partners.view nothing is read — the customer's own contacts, no Portal row.
     expect(peopleOf(input()).rows.every((each) => each.key.startsWith('contact-') || each.key.startsWith('nobody'))).toBe(true)

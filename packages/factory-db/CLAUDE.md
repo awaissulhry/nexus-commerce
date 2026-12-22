@@ -847,6 +847,11 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
    left one, its NEW `factory_shipping_mark_logo_guard` (a logo is an available PNG or JPEG of the template's company or of its own
    customer, never another customer's), a shipment's typed label values an object; it redefines the packing wave's
    `factory_shipping_mark_template_guard`: word for word, a template with rows may show no field),
+   `…_designer_contact_guards` (a factory designer's contact with a customer, 2026-12-22, after its generated
+   `…_designer_contact_schema`: NEW `factory_designer_contact_office_person`, `factory_designer_contact_guard` (born open, for an order of its
+   own customer or all of them, only ended, once) and `factory_designer_pass_guard` (what goes through the office only moves, a version at a
+   time), and the partial uniques `DesignerContact_one_open_all` / `DesignerContact_one_open_record`, `DesignerPass_one_ask_waits` /
+   `DesignerPass_shown_once`; no earlier function redefined),
    `…_quality_check_once_guards` (one check at the quality step, 2026-12-22, after its generated `…_quality_check_once_schema`: NEW
    `factory_quality_scan_is_making` (a scan at an INSPECTION or PACKING step is no making), `factory_production_office_check` (the
    office's own check of a basket names no worker), `factory_quality_basket_check` (an inspection and a release of one basket) and the

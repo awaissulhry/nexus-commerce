@@ -63,5 +63,6 @@ export async function portalSees(client: Client, reader: { readonly actor: Actor
 
 /** What a factory person sees of a customer's order (or of the customer as a whole). */
 export async function officeSees(client: Client, context: OfficeContext, scope: { readonly companyId: string; readonly partyId: string }, record?: PrivacyRecord): Promise<DesignerSees> {
-  return seesOnlyWhileOn(context, scope) ? sharedWith(client, scope.partyId, record) : SEES_ALL
+  // The designer's wall: a share opens an address to the factory's designer, never a person of the customer.
+  return seesOnlyWhileOn(context, scope) ? { ...(await sharedWith(client, scope.partyId, record)), people: false } : SEES_ALL
 }

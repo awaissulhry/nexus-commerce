@@ -153,7 +153,7 @@ const partnerMessage = z.object({
   id: z.string(),
   side: z.enum(['COMPANY', 'PARTNER']),
   channel: z.string(),
-  author: z.object({ name: z.string().nullable(), mine: z.boolean() }),
+  author: z.object({ name: z.string().nullable(), mine: z.boolean(), /** The factory wrote it for one of its designers (never who). */ fromDesigner: z.boolean().optional().catch(undefined) }),
   body: z.string(),
   attachments: z.array(
     z.object({

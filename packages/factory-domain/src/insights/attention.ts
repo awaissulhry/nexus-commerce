@@ -36,6 +36,7 @@ import { HOME_VIEW } from './permissions'
 // B-PR-26: a customer's request goes to the people who answer its kind.
 import { PRODUCTION_BRAND_MANAGE } from '../production-brand/permissions'
 import { SALES_SAMPLES_MANAGE } from '../sales/samples/permissions'
+import { THREADS_GROUPS_MANAGE, THREADS_GROUPS_MANAGE_OWN } from '../threads/chat/permissions'
 import { phrase, whyKey, type Phrase, type WordParams } from './words'
 
 /**
@@ -122,6 +123,9 @@ export const ATTENTION_KINDS = [
   // B-SA-044 (sales page plan R1, P5; review F-8, C-11): a work-order change an accepted change of a sales order proposed, waiting
   // for who may apply it (workorders.manage over the work order's site and customer); applied or left as is on the work order.
   'WORK_ORDER_CHANGE',
+  // The designer's wall: what a factory designer handed over for a customer (words, a finished design, the wish to write) and waits for one
+  // press of whoever may pass it on; answered in the order's chat.
+  'DESIGNER_WAITS',
 ] as const
 export type AttentionKind = (typeof ATTENTION_KINDS)[number]
 
@@ -425,6 +429,16 @@ export const KIND_RULES: Readonly<Record<AttentionKind, KindRule>> = Object.free
     act: [WORKORDERS_MANAGE],
     decide: 'OPEN',
     live: ['work_order_change.proposed', 'work_order_change.applied', 'work_order_change.declined', 'work_order_change.stale'],
+  }),
+  // What a factory designer handed over for a customer (modules/insights/sources/designer-waits.ts), answered on the card in the order's chat.
+  DESIGNER_WAITS: rule({
+    kind: 'DESIGNER_WAITS',
+    category: 'APPROVAL',
+    label: 'Words and designs of designers to look at and send',
+    view: ORDERS_VIEW,
+    act: [THREADS_GROUPS_MANAGE_OWN, THREADS_GROUPS_MANAGE],
+    decide: 'OPEN',
+    live: ['thread.designer_waits', 'thread.designer_answered', 'thread.designer_contact'],
   }),
   // B-W2b-307: an SMV change proposed by someone else, waiting for a second person (never its proposer).
   SMV_CHANGE: rule({

@@ -10,6 +10,8 @@ import type { CommandCaller } from '../../../core/command'
 import { walledForOutside } from '../../files/content-wall'
 import type { AttachmentView } from '../contract'
 import { partnerVisibleAttachments, POST_ACTION } from '../partner/service'
+import { heldThreadIds } from '../designer-wall' // the designer's wall
+import { knownToCustomerOf } from './known-people'
 import { visibleAttachments } from '../threads'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { SearchKind, SearchQuery } from './contract'
@@ -127,7 +129,7 @@ async function fromIdsOf(reader: ChatReader, from: string | undefined, threadIds
       const user = await client.user.findUnique({ where: { id: userId }, select: { audience: true, partyId: true } })
       if (!user) return false
       if (user.audience === 'PARTNER') return user.partyId === reader.partyId
-      return (await client.partyOfficePerson.findFirst({ where: { partyId: reader.partyId, userId, endedAt: null }, select: { id: true } })) !== null
+      return (await knownToCustomerOf(client, reader.partyId, [userId])).has(userId)
     })
     if (!named) return { ids: [], senderHash: null, hidden: false }
   }
@@ -143,7 +145,7 @@ async function fromIdsOf(reader: ChatReader, from: string | undefined, threadIds
 async function hiddenAuthoredIds(reader: ChatReader, threadIds: readonly string[]): Promise<string[]> {
   if (reader.door === 'office') return []
   return inTenant(reader, async (client) => {
-    const pool = new Set((await client.partyOfficePerson.findMany({ where: { partyId: reader.partyId, endedAt: null }, select: { userId: true } })).map((row) => row.userId))
+    const pool = await knownToCustomerOf(client, reader.partyId)
     const ours = await client.message.findMany({ where: { threadId: { in: [...threadIds] }, audience: 'PARTNER', direction: 'OUTBOUND', authorKind: 'USER' }, select: { id: true, authorId: true }, take: 5000 })
     return ours.filter((row) => !row.authorId || !pool.has(row.authorId)).map((row) => row.id)
   })
@@ -186,6 +188,8 @@ export async function searchChats(request: CommandCaller, query: SearchQuery) {
   const after = cursor ? { at: cursor.at, id: cursor.id } : null
   const take = query.limit + 1
 
+  // The designer's wall (../designer-wall): the chats of which this reader reads the office's words alone (none but for a designer).
+  const held = reader.door === 'office' ? await asReader(reader, (client) => heldThreadIds(client, reader.actor, threadIds)) : []
   // ---- ONE message read (two statements, never one with both: the partner role holds no grant on MessageMention).
   const candidates = await asReader(reader, (client) =>
     portal
@@ -213,6 +217,7 @@ export async function searchChats(request: CommandCaller, query: SearchQuery) {
           SELECT m."id"::text AS id, m."threadId"::text AS "threadId", m."at"
             FROM "Message" m
            WHERE m."threadId" = ANY(${threadIds}::uuid[])
+             AND (m."audience" = 'OFFICE' OR NOT (m."threadId" = ANY(${held}::uuid[])) OR m."authorId" = ${reader.userId}::uuid)
              AND m."eventKey" IS NULL
              AND m."authorKind" <> 'SYSTEM'
              AND NOT EXISTS (SELECT 1 FROM "MessageErasure" e WHERE e."messageId" = m."id")
@@ -285,12 +290,12 @@ export async function searchChats(request: CommandCaller, query: SearchQuery) {
   }
 
   // ---- "From anybody": the faces who wrote in the scope (one message of each, its author's face; hidden faces are one).
-  const fromFaces = await writersOf(reader, threadIds)
+  const fromFaces = await writersOf(reader, threadIds, held)
   return { chats, hits, from: fromFaces, nextCursor, capped }
 }
 
 /** The people who wrote in these threads (one message each as the face reads it), newest first; hidden faces collapse to one. */
-async function writersOf(reader: ChatReader, threadIds: readonly string[]): Promise<Face[]> {
+async function writersOf(reader: ChatReader, threadIds: readonly string[], held: readonly string[]): Promise<Face[]> {
   const portal = reader.door === 'portal'
   const reps = await asReader(reader, (client) =>
     (client as unknown as Prisma.TransactionClient).$queryRaw<{ id: string; authorKind: string; authorName: string | null; channel: string }[]>`
@@ -300,6 +305,7 @@ async function writersOf(reader: ChatReader, threadIds: readonly string[]): Prom
          AND m."eventKey" IS NULL
          AND m."authorKind" <> 'SYSTEM'
          AND (${portal}::boolean = false OR m."audience" = 'PARTNER')
+         AND (m."audience" = 'OFFICE' OR NOT (m."threadId" = ANY(${[...held]}::uuid[]))) -- the designer's wall
        GROUP BY m."authorKind", m."authorName", m."channel"
        ORDER BY max(m."at") DESC
        LIMIT ${FROM_MAX * 3}`,

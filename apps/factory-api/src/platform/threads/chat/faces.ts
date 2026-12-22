@@ -10,6 +10,7 @@ import type { CommandCaller, CommandTx } from '../../../core/command'
 import { liveAssignment } from '../../auth/roles/access'
 import { ROLE_WORDS } from '../../../modules/sales/portal-orders/factory-people'
 import { systemCallerOf } from '../../files/files'
+import { knownToCustomerOf } from './known-people' // the designer's wall: the pool less the factory's designers
 
 /**
  * The faces of the chat (owr- S1 THE CHAT, owr-s1-1 step 2; THE one face rule: factory-domain threads/chat/faces). The API's half:
@@ -59,7 +60,8 @@ export async function facesOf(client: Reader, reader: FaceReader, userIds: reado
   // face rule's "The factory" (FACTORY_ROLE). Read only for the people the reader may name (the portal's own scope read nothing of these).
   const officeRoles = officeIds.length === 0 ? [] : await client.roleAssignment.findMany({ where: { userId: { in: officeIds }, ...liveAssignment(now), role: { audience: 'OFFICE' } }, select: { userId: true, role: { select: { key: true, name: true } } }, orderBy: [{ validFrom: 'asc' }, { id: 'asc' }] })
   // The owner's pool of the portal reader's customer: the only factory names its people read.
-  const pooled = new Set(reader.door === 'PORTAL' && reader.partyId && officeIds.length > 0 ? (await client.partyOfficePerson.findMany({ where: { partyId: reader.partyId, userId: { in: officeIds }, endedAt: null }, select: { userId: true } })).map((row) => row.userId) : [])
+  // The designer's wall: a factory designer in it is hidden too, unless the office lets them write to this customer.
+  const pooled = reader.door === 'PORTAL' && reader.partyId && officeIds.length > 0 ? await knownToCustomerOf(client, reader.partyId, officeIds, now) : new Set<string>()
   // Never a floor person: a User linked to a floor Worker (Worker.userId) who holds no live office role works on the floor only.
   const linked = officeIds.length === 0 ? [] : unique((await client.worker.findMany({ where: { userId: { in: officeIds }, status: 'ACTIVE' }, select: { userId: true } })).map((worker) => worker.userId))
   const withOffice = new Set(linked.length === 0 ? [] : (await client.roleAssignment.findMany({ where: { userId: { in: linked }, ...liveAssignment(now), role: { audience: 'OFFICE' } }, select: { userId: true } })).map((row) => row.userId))
@@ -110,7 +112,7 @@ export async function shownFactoryAuthors(db: Reader, partyId: string, messageId
   const named = rows.filter((row) => row.authorKind === 'USER' && row.authorId !== null && (row.authorName ?? '').trim() !== '')
   const authors = unique(named.map((row) => row.authorId))
   if (authors.length === 0) return new Set(floor.keys())
-  const pooled = new Set((await db.partyOfficePerson.findMany({ where: { partyId, userId: { in: authors }, endedAt: null }, select: { userId: true } })).map((row) => row.userId))
+  const pooled = await knownToCustomerOf(db, partyId, authors)
   return new Set([...named.filter((row) => pooled.has(row.authorId!)).map((row) => row.id), ...floor.keys()])
 }
 

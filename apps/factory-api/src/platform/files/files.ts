@@ -15,6 +15,7 @@ import { ApiError } from '../../core/errors'
 import { GatewayCallFailed, GatewayRefusal } from '../gateway/gateway'
 import { systemContext } from '../outbox/system'
 import { resolveRecord } from '../threads/records' // B-TH-003 (B-TH-029's record read: ./record-scope.ts)
+import { holdsFile, passedFile } from '../threads/designer-wall' // the designer's wall
 import { mayOnThread } from '../threads/records' // owr-s1-2: the group wall on a group's files for a portal reader too
 import { CHAT_GROUP_RECORD } from '@nexus/factory-domain/threads/chat/group-wall' // owr-s1-2
 import { writeQuietLine } from '../threads/quiet-lines' // owb- (F1): a file shared with the customer speaks one quiet line
@@ -128,12 +129,12 @@ const PRICED = { priced: true } as const satisfies Prisma.StoredFileSelect
 
 /** What each audience's role may read (its hidden columns left out: a forgotten one would fail loudly). */
 export const SELECT_FOR = {
-  office: { ...COMMON, ...DEPTH, ...CATEGORY, ...PRICED, floorSiteId: true, partyId: true, legalHold: true, scanEngine: true, scanFinding: true, seriesId: true, sourceFileId: true },
+  office: { ...COMMON, ...DEPTH, ...CATEGORY, ...PRICED, /* the designer's wall: whose file */ createdById: true, floorSiteId: true, partyId: true, legalHold: true, scanEngine: true, scanFinding: true, seriesId: true, sourceFileId: true },
   floor: { ...COMMON, ...DEPTH, ...CATEGORY, ...PRICED, floorSiteId: true },
   partner: { ...COMMON, ...DEPTH, ...CATEGORY, ...PRICED, partyId: true, seriesId: true },
 } as const satisfies Record<string, Prisma.StoredFileSelect>
 
-export type Row = Prisma.StoredFileGetPayload<{ select: typeof COMMON }> & { floorSiteId?: string | null; partyId?: string | null; legalHold?: boolean; scanEngine?: string | null; scanFinding?: string | null } & DepthColumns
+export type Row = Prisma.StoredFileGetPayload<{ select: typeof COMMON }> & { createdById?: string | null; floorSiteId?: string | null; partyId?: string | null; legalHold?: boolean; scanEngine?: string | null; scanFinding?: string | null } & DepthColumns
 /** B-W2b-160: the depth columns, read by the selects above (a module's own select may leave them out). */
 type DepthColumns = { versionNo?: number; supersededAt?: Date | null; thumbnailKey?: string | null; seriesId?: string | null; sourceFileId?: string | null; category?: FileCategory | null; /* B-CP-014 */ priced?: boolean }
 export type OfficeRow = Prisma.StoredFileGetPayload<{ select: (typeof SELECT_FOR)['office'] }>
@@ -295,11 +296,23 @@ export const seesPricesOf = (context: RequestContext): boolean => seesPrices(act
  * ./record-scope.ts — a line through its order or quote, a work order's record through its customer, any table naming its
  * party through that party; a customer-carrying record whose customer cannot be read opens only for every-customer readers.
  */
-async function officeReachesRecord(caller: CommandCaller, record: { readonly recordType: string; readonly recordId: string; readonly companyId?: string | null }): Promise<boolean> {
+// The designer's wall (platform/threads/designer-wall holdsFile): a file named with its `kind` and `visibility` that is the customer's
+// words (a voice note, a file of its general conversation) is as unknown to a factory designer as a wrong id.
+async function officeReachesRecord(caller: CommandCaller, record: { readonly recordType: string; readonly recordId: string; readonly companyId?: string | null; readonly id?: string } & Partial<WordsFile>): Promise<boolean> {
   const context = contextOf(caller)
   if (context.audience !== 'office') return true
   const found = await caller.withClient((client) => fileRecordScope(client, context.tenantId, record))
-  return reachesFileRecord(actorOf(context), FILES_READ, found, record.companyId ?? null)
+  if (!reachesFileRecord(actorOf(context), FILES_READ, found, record.companyId ?? null)) return false
+  if (record.kind === undefined || record.visibility === undefined || found.kind !== 'record' || !holdsFile(actorOf(context), found.recordType, found.scope, { kind: record.kind, visibility: record.visibility, createdById: record.createdById ?? null })) return true
+  // A word of the customer the office passed on to this designer brings its own file.
+  const { id: fileId } = record
+  return fileId !== undefined && (await caller.withClient((client) => passedFile(client, context.actorId, fileId)))
+}
+/** What the wall asks of a file. */
+interface WordsFile {
+  readonly kind: string
+  readonly visibility: readonly string[]
+  readonly createdById?: string | null
 }
 // ---- end B-TH-029
 
@@ -1004,7 +1017,9 @@ export async function listFiles(caller: CommandCaller, record: { readonly record
   )) as Row[]
   // fix-wall-1: outside the office a file whose content is another customer's is left out, uncounted (none for the office).
   const walled = await walledForOutside(caller, listed.map((row) => row.id))
-  const open = listed.filter((row) => !walled.has(row.id))
+  // The designer's wall: a customer's voice notes (and the files of its general conversation) are its words: left out, unannounced.
+  const words = context.audience === 'office' && listed.some((row) => row.kind === 'AUDIO' || record.recordType === 'Party') ? await caller.withClient((client) => fileRecordScope(client, context.tenantId, record)) : null
+  const open = listed.filter((row) => !walled.has(row.id) && !(words?.kind === 'record' && holdsFile(actorOf(context), words.recordType, words.scope, { kind: row.kind, visibility: row.visibility, createdById: row.createdById ?? null })))
   // Session 5 N23: outside the office a floor person's file of a chat with the brand has its plain name.
   const rows = outsidePartyOf(context) === null ? open : await caller.withClient((client) => plainFloorNames(client, open))
   // B-TH-083: an office reader without sales.measurements.view sees a record's sheets locked (counted, never named).

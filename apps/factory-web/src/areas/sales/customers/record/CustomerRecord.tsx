@@ -65,6 +65,8 @@ import { useCustomerTerms } from '../depth/CustomerDepth'
 import { useCustomerHold } from '../depth/CustomerDepth' // owr-s2-20: the ONE hold window, mounted once per record
 import { mayKeepPeopleByCustomer, mayReadFactoryPeople, useFactoryPeople } from './people/factory-people' // owb-of7 step 3: the card "Factory people"
 import { FactoryPeopleCard } from './view/people/FactoryPeopleCard'
+import { useDesignersHere } from './people/use-designers-here' // the designer's wall: each designer's contact with this customer
+import { mayOpenContacts } from '../../../../lib/designer-contact/use-party-contacts'
 // F-CT-405: end
 import { useBandHold } from './use-band-hold' // owr-b-5a (D12 sample band 1): the band's ONE status says On hold
 import { tileOf } from './use-customer-work' // owr-b-5a: the band's need chips read the Work band's own reads
@@ -235,10 +237,11 @@ function CustomerPage({ partyId, prefix, money }: { partyId: string; prefix: str
   // owr-s2-32 step 3: read on every tab — the People & addresses tab counts the factory's people too (as its answer line).
   // gh-c (glitch hunt C17, BASE's sweep): only for who holds the read's own right (parties.view) — never a refused read (a planner).
   const factoryPeople = useFactoryPeople(api, partyId, mayReadFactoryPeople(session.permissions), mayKeepPeopleByCustomer(session.permissions))
+  const designersHere = useDesignersHere(api, partyId, tab === 'people' && mayOpenContacts(session.permissions)) // the designer's wall
   const peopleTab =
     named && record.party && tab === 'people' ? (
       <PeopleTab
-        factory={factoryPeople ? <FactoryPeopleCard card={factoryPeople} prefix={prefix} /> : null}
+        factory={factoryPeople ? <FactoryPeopleCard card={factoryPeople} prefix={prefix} designers={designersHere} /> : null}
         factoryPeople={factoryPeople ? factoryPeople.people : null}
         byCustomerHref={factoryPeople?.door ? `${prefix}/people/by-customer` : null /* owr-s2-18 (S2-23): the answer line's door, for who keeps the page */}
         model={people.model}

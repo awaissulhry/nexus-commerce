@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { partnerTemplateOf } from '../auth/roles/templates'
-import { addressFor, designerSees, HIDDEN_ADDRESS, isBrandPaper, isDesignerShareWhat, isHiddenAddress, PRIVACY_WORDS, readsAsDesigner, SEES_ALL, SEES_NOTHING, type DesignerShareFact } from './rules'
+import { addressFor, designerSees, HIDDEN_ADDRESS, isBrandPaper, isDesignerShareWhat, isHiddenAddress, PRIVACY_WORDS, readsAsDesigner, SEES_ALL, SEES_NOTHING, withoutPerson, type DesignerShareFact } from './rules'
 
 /** N22 (owner round 2026-12-17, session 6): what a designer sees, in every case. */
 const ORDER = { recordType: 'SalesOrder', recordId: 'order-1' } as const
@@ -60,6 +60,15 @@ describe('the marker of a hidden address', () => {
     expect(addressFor(address, SEES_ALL)).toBe(address)
     expect(addressFor(address, SEES_NOTHING)).toBe(HIDDEN_ADDRESS)
     expect(addressFor(null, SEES_NOTHING)).toBeNull()
+  })
+
+  it('a shared address read without its person (the factory\'s designer, whatever is shared): never who receives, a phone, an e-mail, the driver\'s words', () => {
+    const address = { name: 'Seed Racing', contactName: 'Made-up Rita', phone: '+39 000 0000', email: 'rita@brand.example', deliveryNotes: 'Ring Rita', line1: 'Via Esempio 1', city: 'Modena' }
+    const bare = { name: 'Seed Racing', contactName: null, phone: null, email: null, deliveryNotes: null, line1: 'Via Esempio 1', city: 'Modena' }
+    expect(addressFor(address, { address: true, people: false })).toEqual(bare)
+    expect(withoutPerson({ city: 'Modena' })).toEqual({ city: 'Modena' }) // a field it does not have stays out
+    expect(withoutPerson(null)).toBeNull()
+    expect(addressFor(address, { address: false, people: false })).toBe(HIDDEN_ADDRESS)
   })
 
   it('is known only by its whole shape: a real address with a field of that name is an address', () => {

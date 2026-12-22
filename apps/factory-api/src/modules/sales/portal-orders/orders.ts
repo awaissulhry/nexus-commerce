@@ -48,6 +48,7 @@ import { claimsOf } from './shipments' // owr-s1-p3 (FINISH PORTAL H5): the Ship
 import { orderIdsOfShipments } from '../../shipping/shipments/orders-of' // B-OP-044: the orders a shipment carries
 // owr-s2-1: P4 "Designer helps" (the ONE rule), the remake rule in ONE place, the lines' front + back pair (P11 c).
 import { designerHelpsOf } from '../orders/designer-helps'
+import { graphicsHelpWaiting } from '../orders/graphics-help'
 import { linePairsFor } from './line-pictures'
 import { remakesOf } from './remakes'
 import { orderLineLeatherNames } from '../../pricing/agreed-or-list' // owr-b-83 (F16, S6): a line's leather, the ONE reader
@@ -710,14 +711,16 @@ async function recordMoreOf(reader: ReturnType<typeof portalReader>, order: { re
     const remake = (await remakesOf(client, partyId, { orderIds: [order.id], requestIds: [] })).get(order.id) ?? null
     // owr-s2-1 P4: the customer's Factory designer helps (the office sheet's rule) — only when no design waits for the person.
     const fromRequests = waiting > 0 ? [] : await client.portalOrderRequest.findMany({ where: { salesOrderId: order.id, partyId }, select: { id: true } })
-    const helps = waiting > 0 ? false : (await designerHelpsOf(client, [{ id: order.id, partyId, orderId: order.id, requestIds: fromRequests.map((row) => row.id) }])).has(order.id)
+    const own = { id: order.id, partyId, orderId: order.id, requestIds: fromRequests.map((row) => row.id) }
+    const helps = waiting > 0 ? false : (await designerHelpsOf(client, [own])).has(order.id)
+    const asked = waiting === 0 && !helps && (await graphicsHelpWaiting(client, [own])).has(order.id) // the customer asked: the office has it
     const legs = shipments.length > 0 ? await atWarehouseOf(client, { partyId, shipmentIds: shipments.map((row) => row.id) }) : new Map()
     const carried = shipments.length > 0 ? await orderIdsOfShipments(client, shipments.map((row) => ({ id: row.id, salesOrderId: row.salesOrderId }))) : new Map<string, string[]>()
     const delivery: ShipWay | null = shipments.length === 0 ? null : legs.size > 0 ? 'WAREHOUSE' : [...carried.values()].some((ids) => ids.some((id) => id !== order.id)) ? 'TOGETHER' : 'ALONE'
     // owr-s1-p3 (FINISH PORTAL H5; P/rec.js waitingOf 'Send us the shipping label'): its shipments at the warehouse that wait for the label.
     const labelWaits = [...legs.values()].filter((leg) => waitsForLabel(leg)).length
     return {
-      design: waiting > 0 ? ('WAITING_YOU' as const) : helps ? ('HELP' as const) : null,
+      design: waiting > 0 ? ('WAITING_YOU' as const) : helps ? ('HELP' as const) : asked ? ('ASKED' as const) : null,
       designApproval: waitingApproval ? { requestId: waitingApproval.id } : null, // owr-s2-2
       mockupOf,
       remakeOf: remake,

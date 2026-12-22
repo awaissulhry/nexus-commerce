@@ -326,6 +326,9 @@
   },
   "design": {
     "send": "Invia la grafica per l’approvazione",
+    "look": "Guarda e invia…",
+    "sendOffice": "Manda la grafica all’ufficio",
+    "withOffice": "L’ufficio ha la grafica. La manda al cliente.",
     "busy": "Invio…",
     "noPicture": "Scegli prima l’immagine dell’ordine (il mockup): è ciò che il cliente approva.",
     "waits": "Il cliente ha già la grafica da approvare.",
@@ -345,7 +348,7 @@
     "count_one": "{count} persona della fabbrica lavora per questo cliente",
     "count_other": "{count} persone della fabbrica lavorano per questo cliente",
     "door": "Persone per cliente ›",
-    "info": "Le persone dell’ufficio affidate a questo cliente: sono messe sui suoi ordini, e il cliente legge i loro nomi.",
+    "info": "Le persone dell’ufficio affidate a questo cliente: sono messe sui suoi ordini, e il cliente legge i loro nomi (quello di un designer solo quando permetti il contatto).",
     "none": "Ancora nessuno della fabbrica è affidato a questo cliente."
   },
   "lm": {

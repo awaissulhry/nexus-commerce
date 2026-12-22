@@ -1,0 +1,21 @@
+{
+  "$comment": "Who may read and write each model of prisma/schema/designer-contact.prisma (rules: src/ownership.ts; roles: src/roles.ts). The office alone decides which of its designers has a contact with which customer, and passes each thing on: a portal session reads neither table (it learns only what the office sent it), and no floor or platform role holds a grant. No one deletes a row: a contact is ended once, a thing that waited keeps its last move. After a change run `npm run policies -w @nexus/factory-db -- <folder>`.",
+  "models": {
+    "DesignerContact": {
+      "about": "One contact the office opened between one of its designers and one customer, for all orders or one: the step (passed on, or may write), until when, who opened and who ended it. Read on every request of a designer (the API asks threads.groups.manageOwn to change it).",
+      "kind": "tenant",
+      "keyColumns": { "tenant": "tenantId", "party": "partyId" },
+      "access": {
+        "factory_runtime": { "privileges": ["select", "insert", "update"] }
+      }
+    },
+    "DesignerPass": {
+      "about": "One thing between a designer and a customer that goes through the office: words or a design that wait for one press, the wish to write, and the customer's words the office passed on to the designer. The customer never reads it.",
+      "kind": "tenant",
+      "keyColumns": { "tenant": "tenantId", "party": "partyId" },
+      "access": {
+        "factory_runtime": { "privileges": ["select", "insert", "update"] }
+      }
+    }
+  }
+}

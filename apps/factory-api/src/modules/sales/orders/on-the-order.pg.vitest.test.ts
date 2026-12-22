@@ -22,7 +22,7 @@ import { putPeopleOnOrder } from './people-writer'
  *
  *   OTO-1  a follow row on the order → on it (muted too)
  *   OTO-2  a follow row on its request → on the order made from it; a follow row on the order → on that request
- *   OTO-3  the customer's Factory designer slot (designer or backup) → on every order and request of that customer
+ *   OTO-3  the customer's Factory designer slot (designer or backup) is no key: on no order and no request because of it (the designer's wall)
  *   OTO-4  another person → not on it; maySeeOrder: orders.view sees, orders.view.own only while on it
  *   OTO-5  ordersUserIsOn lists both kinds, both ways
  *   OTO-6  putPeopleOnOrder: office people put on once (ADDED, by whom), kept not doubled, a portal or unknown id skipped
@@ -129,11 +129,21 @@ describe('OTO-1/2: a follow row puts the person on the order and on its request,
   })
 })
 
-describe('OTO-3: the Factory designer slot', () => {
-  it('the customer\'s Factory designer and its backup are on every order and request of that customer', async () => {
+describe('OTO-3: the Factory designer slot opens nothing', () => {
+  it('the customer\'s Factory designer and its backup are on no order and no request, nor a draft, of that customer because of the slot', async () => {
     for (const userId of [PEOPLE.designer, PEOPLE.backup]) {
-      for (const salesOrderId of [seeded.so1, seeded.so2, seeded.so3]) expect(await read((client) => isOnOrder(client, { tenantId: tenant, userId, salesOrderId }))).toBe(true)
-      expect(await read((client) => isOnOrder(client, { tenantId: tenant, userId, requestId: seeded.rq1 }))).toBe(true)
+      for (const salesOrderId of [seeded.so1, seeded.so2, seeded.so3]) expect(await read((client) => isOnOrder(client, { tenantId: tenant, userId, salesOrderId }))).toBe(false)
+      expect(await read((client) => isOnOrder(client, { tenantId: tenant, userId, requestId: seeded.rq1 }))).toBe(false)
+    }
+  })
+
+  it('given an order by the office, the same designer is on that one, and on no other', async () => {
+    await planted([follow('SalesOrder', seeded.so3, PEOPLE.designer)])
+    try {
+      expect(await read((client) => isOnOrder(client, { tenantId: tenant, userId: PEOPLE.designer, salesOrderId: seeded.so3 }))).toBe(true)
+      expect(await read((client) => isOnOrder(client, { tenantId: tenant, userId: PEOPLE.designer, salesOrderId: seeded.so1 }))).toBe(false)
+    } finally {
+      await admin(`DELETE FROM "RecordFollower" WHERE "tenantId" = $1 AND "userId" = $2`, [tenant, PEOPLE.designer])
     }
   })
 })
@@ -159,15 +169,13 @@ describe('OTO-4: another person, and maySeeOrder', () => {
 })
 
 describe('OTO-5: ordersUserIsOn', () => {
-  it('lists orders and requests, both ways, and every order and request of a customer the person designs for', async () => {
+  it('lists orders and requests, both ways; nothing because of the designer slot', async () => {
     const requestSide = await read((client) => ordersUserIsOn(client, { tenantId: tenant, userId: PEOPLE.requestFollower }))
     expect(requestSide.requestIds).toEqual([seeded.rq2])
     expect(requestSide.salesOrderIds).toEqual([seeded.so2])
     const orderSide = await read((client) => ordersUserIsOn(client, { tenantId: tenant, userId: PEOPLE.follower }))
     expect(orderSide.salesOrderIds).toEqual([seeded.so1])
-    const designer = await read((client) => ordersUserIsOn(client, { tenantId: tenant, userId: PEOPLE.designer }))
-    expect(designer.salesOrderIds).toEqual(expect.arrayContaining([seeded.so1, seeded.so2, seeded.so3]))
-    expect(designer.requestIds).toEqual(expect.arrayContaining([seeded.rq1, seeded.rq2]))
+    expect(await read((client) => ordersUserIsOn(client, { tenantId: tenant, userId: PEOPLE.designer }))).toEqual({ salesOrderIds: [], requestIds: [] })
     expect(await read((client) => ordersUserIsOn(client, { tenantId: tenant, userId: PEOPLE.stranger }))).toEqual({ salesOrderIds: [], requestIds: [] })
   })
 })

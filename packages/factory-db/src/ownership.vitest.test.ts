@@ -148,6 +148,8 @@ describe('model ownership', () => {
       'Department', // owb-b1: a department of the factory (product.json)
       'DepositCancellationRule',
       'DepositRequest',
+      'DesignerContact', // a factory designer's contact with a customer (designer-contact.json)
+      'DesignerPass', // what goes between them through the office
       'DesignerShare', // N22: what the brand shares with the designers (brand-privacy.json)
       'Device',
       'DeviceEnrolment',

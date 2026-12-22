@@ -217,7 +217,21 @@
         "releaseSecond": "Il cesto {record} ha superato il controllo. Una seconda persona deve rilasciarlo"
       },
       "mentioned": "{actor} ti ha menzionato su {record}",
-      "designerAsked": "{customer} chiede a te, designer della fabbrica, su {record}",
+      "designerAsked": "{customer} chiede aiuto con la grafica di {record}",
+      "designer": {
+        "waits": "{actor} ha scritto qualcosa per {customer} ({record}): guarda e invia",
+        "asksToWrite": "{actor} chiede di scrivere a {customer} ({record})",
+        "wrote": "{actor} scrive a {customer} ({record}): puoi leggere anche tu",
+        "sent": "{actor} ha mandato le tue parole al cliente ({record})",
+        "declined": "{actor} non ha mandato le tue parole ({record})",
+        "designSent": "{actor} ha mandato la tua grafica al cliente ({record})",
+        "designDeclined": "{actor} non ha mandato la tua grafica ({record})",
+        "askDeclined": "{actor} non ha aperto il contatto con il cliente ({record})",
+        "shown": "{actor} ti ha passato un messaggio del cliente ({record})",
+        "contactPass": "{actor}: scrivi per il cliente, l’ufficio passa avanti ({record})",
+        "contactWrite": "{actor}: ora puoi scrivere al cliente ({record})",
+        "contactNone": "{actor} ha chiuso il contatto con il cliente ({record})"
+      },
       "mentionedOn": "{actor} ti ha menzionato su {records} ordini",
       "following": {
         "note": "{actor} ha scritto una nota su {record}, che segui",

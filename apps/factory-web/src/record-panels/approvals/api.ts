@@ -52,10 +52,13 @@ export const recordRequestsSchema = z.object({
   kinds: z.array(z.enum(APPROVAL_KINDS)),
   held: z.string().nullable(),
   requests: z.array(officeRequestSchema),
+  /** The designer's wall: a factory designer's design goes to the office, which sends it to the customer; absent: no designer. */
+  toOffice: z.boolean().optional().catch(undefined),
 })
 export type RecordRequests = z.infer<typeof recordRequestsSchema>
 
-export const askAnswerSchema = z.object({ request: officeRequestSchema, url: z.string().nullable(), delivery: z.enum(['SENT', 'FAILED', 'QUEUED']).nullable() })
+/** `request` null: a factory designer's design went to the office (`withOffice`), nothing to the customer. */
+export const askAnswerSchema = z.object({ request: officeRequestSchema.nullable(), withOffice: z.object({ messageId: z.string(), told: z.number() }).optional().catch(undefined), url: z.string().nullable(), delivery: z.enum(['SENT', 'FAILED', 'QUEUED']).nullable() })
 export type AskAnswer = z.infer<typeof askAnswerSchema>
 
 export interface AskBody {

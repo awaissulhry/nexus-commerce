@@ -3,6 +3,7 @@ import type { Actor } from '@nexus/factory-domain/core/permissions'
 import type { FactoryClient } from '@nexus/factory-db'
 import type { CommandTx } from '../../../core/command'
 import { mayOnThread } from '../../threads/records'
+import { readsMessage } from '../../threads/designer-wall' // the designer's wall
 import { wallScopesOf } from '../../threads/records' // B-PR-08a part 2: a work order's, hold's or NCR's message is quoted through its customer
 import { shownFactoryAuthors } from '../../threads/chat/faces' // owr-s1-1: THE face rule on the portal's mail
 import { deletionsOf } from '../../threads/chat/deleted' // owr-s1-2 (R18): a deleted message is quoted by no mail
@@ -50,7 +51,7 @@ export async function officeQuotes(db: Reader, actor: Actor, notifications: read
   if (wanted.length === 0) return new Map()
   const messages = await db.message.findMany({
     where: { id: { in: [...new Set(wanted.map((entry) => entry.messageId))] } },
-    select: { id: true, bodyText: true, thread: { select: { recordType: true, /* B-PR-08a */ recordId: true, companyId: true, siteId: true, partyId: true } } },
+    select: { id: true, bodyText: true, /* the designer's wall */ audience: true, eventKey: true, authorId: true, thread: { select: { recordType: true, /* B-PR-08a */ recordId: true, companyId: true, siteId: true, partyId: true } } },
   })
   const byId = new Map(messages.map((message) => [message.id, message]))
   const scopeOf = await wallScopesOf(db, messages.map((message) => message.thread)) // B-PR-08a part 2
@@ -59,7 +60,7 @@ export async function officeQuotes(db: Reader, actor: Actor, notifications: read
   const quotes = new Map<string, string>()
   for (const entry of wanted) {
     const message = byId.get(entry.messageId)
-    if (!message || gone.has(message.id) || !mayOnThread(actor, THREADS_READ, message.thread.recordType, scopeOf(message.thread))) continue
+    if (!message || gone.has(message.id) || !mayOnThread(actor, THREADS_READ, message.thread.recordType, scopeOf(message.thread)) || !readsMessage(actor, message.thread.recordType, scopeOf(message.thread), message)) continue
     const quote = quoteOf(message.bodyText)
     if (quote) quotes.set(entry.id, quote)
   }

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { CONTACT_STEPS } from '@nexus/factory-domain/threads/designer/contact' // the designer's wall
 
 /**
  * owr-s1-4 — the chat's answers as the contract names them (design/order-workflow-rest-2026-11-29/plan/S1-contract.md § 1–4; names exact).
@@ -89,7 +90,7 @@ export const chatCountSchema = z.object({ unread: z.number(), mentions: z.number
 
 export const peopleSchema = z.object({
   kind: z.enum(['ORDER', 'GROUP', 'GENERAL']),
-  people: z.array(faceSchema.extend({ madeIt: z.boolean(), mentionable: z.boolean(), mayTakeOut: z.boolean() })),
+  people: z.array(faceSchema.extend({ madeIt: z.boolean(), mentionable: z.boolean(), mayTakeOut: z.boolean(), /* the designer's wall (the office's read, a factory designer's row): their contact with this chat's customer */ contact: z.enum(CONTACT_STEPS).optional().catch(undefined) })),
   everybody: z.boolean(),
   may: z.object({ addPeople: z.boolean() }),
   /** Session 5 N23: a chat the office opened with the floor; the order as THIS reader knows it (null: all orders). Absent: any other chat. */
