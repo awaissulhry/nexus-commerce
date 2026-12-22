@@ -8,8 +8,8 @@
  *   │  └ tenant tag: 2 symbols from the tenant's id, so a label from another factory is refused, not misread
  *   └ type: what the thing is (SCAN_TYPES)
  *
- * The reference and tenant tag use Crockford's base 32 (0-9 and A-Z without I, L, O, U): typed in any case, with or
- * without the hyphens, and with O for 0 or I and L for 1, it reads the same. Only uppercase letters, digits and `-`,
+ * The reference and tenant tag use Crockford's base 32 (0-9 and A-Z without I, L, O, U): typed in any case, with the
+ * hyphens as printed or with none, and with O for 0 or I and L for 1, it reads the same. Only uppercase letters, digits and `-`,
  * so the code fits QR's alphanumeric mode and Code 128.
  *
  * The reference is what the code points at; the module that prints a label chooses it and keeps it unique per tenant
@@ -122,10 +122,22 @@ export interface ParseScanIdOptions {
 
 const refuse = (problem: ScanIdProblem, message: string): ScanIdResult => ({ ok: false, problem, message })
 
+/** The four parts as a label prints them: type, tenant tag, reference, check symbol. */
+const PRINTED_PARTS = /^[A-Z]{2}-[0-9A-Z]{2}-[0-9A-Z]{6,8}-[0-9A-Z]$/
+
+/**
+ * Hyphens stand where a label prints them, or nowhere (typed without them). An office number starts with the same letters as some
+ * labels and holds as many signs (work order `WO-2026-03942`, batch `BT-2026-04417`, cut ticket `CT-2026-00001`), but its hyphens stand
+ * elsewhere: it is no label code, so nobody is told that a number printed on paper is misread.
+ */
+export const splitAsPrinted = (text: string): boolean => !text.includes('-') || PRINTED_PARTS.test(text)
+
 /** Reads a scanned or typed code. Never throws; a refusal says what is wrong, for the person at the scanner. */
 export function parseScanId(input: unknown, options: ParseScanIdOptions = {}): ScanIdResult {
   if (typeof input !== 'string') return refuse('format', 'This is not a label code.')
-  const compact = input.toUpperCase().replace(/[\s-]+/g, '')
+  const text = input.toUpperCase().replace(/\s+/g, '')
+  if (!splitAsPrinted(text)) return refuse('format', 'This is not a label code: its hyphens stand elsewhere.')
+  const compact = text.replace(/-/g, '')
   if (compact.length < 2 + 2 + REF_MIN_SYMBOLS + 1 || compact.length > 2 + 2 + REF_MAX_SYMBOLS + 1) {
     return refuse('format', 'This code is too short or too long for a label code.')
   }

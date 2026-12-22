@@ -1,7 +1,7 @@
 'use client'
 
 import { Fragment, type ReactElement, type ReactNode } from 'react'
-import { AlertTriangle, CircleAlert, Printer, ScanLine } from 'lucide-react'
+import { AlertTriangle, CircleAlert, Printer, ScanLine, Users } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
 import { Note } from '../../../../../../lib/note/Note'
 import { Textarea } from '../../../../../../lib/i18n/ds-parts'
@@ -60,12 +60,16 @@ export interface PrintStartViewModel {
   readonly sampleSteps: readonly Department[]
   /** owb-ss-lm2a: a tap on a design page opens Place the scan code (production.print.start). */
   readonly mayPlace: boolean
+  /** The person said no to the one team the order goes to (the preview's `onlyTeam`). */
+  readonly leaveNoTeam?: boolean
 }
 
 export interface PrintStartViewActions {
   readonly onClose: () => void
   readonly onReason?: (reason: string) => void
   readonly onStart?: () => void
+  /** Give the order to the site's only team at the press, or leave it without one. */
+  readonly onLeaveNoTeam?: (leave: boolean) => void
   /** owb-ss-lm2a: Place the scan code, at this piece. */
   /** Place the scan code at this piece, on this page (owr-s3-6: its measurement page too). */
   readonly onPlace?: (salesOrderLineId: string, kind: 'DESIGN' | 'MEASUREMENTS') => void
@@ -177,6 +181,17 @@ export function PrintStartReady({ preview, model, actions = NO_ACTIONS }: { prev
         </Field>
       ) : null}
       <p className="fw-print-sum">{withParts(sentence, parts)}</p>
+      {/* An order without a team goes to its site's only team at the press: said before it, and one press leaves it without. */}
+      {preview.onlyTeam ? (
+        <Note
+          tone="info"
+          icon={<Users aria-hidden />}
+          lead={model.leaveNoTeam ? t('start.onlyTeam.left') : t('start.onlyTeam.goes', { team: preview.onlyTeam.name })}
+          door={{ label: model.leaveNoTeam ? t('start.onlyTeam.give', { team: preview.onlyTeam.name }) : t('start.onlyTeam.leave'), onClick: () => actions.onLeaveNoTeam?.(!model.leaveNoTeam) }}
+        >
+          {model.leaveNoTeam ? null : t('start.onlyTeam.why')}
+        </Note>
+      ) : null}
       {preview.pages.length > 0 && model.pieces.length === 0 && sum.pages > 0 ? <PartReading rows={2} height={120} /> : null}
       {sum.pages === 0 ? <p className="fw-print-mu">{t('start.noPages')}</p> : null}
       {model.pieces.map((piece) => (

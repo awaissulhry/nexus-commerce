@@ -1015,3 +1015,39 @@ describe('FR-2 — a making site that is not active and an obsolete revision: th
   })
 })
 // ── end FR-2 ──
+
+describe('an order without a team goes to the only team of its site at the press (../order-teams/no-team.ts)', () => {
+  const teamsOf = (id: string) => admin<{ teamId: string; givenBy: string; inCharge: boolean; createdById: string | null }>(`SELECT "teamId"::text AS "teamId", "givenBy"::text AS "givenBy", "inCharge", "createdById"::text AS "createdById" FROM "OrderTeam" WHERE "salesOrderId" = $1 AND "endedAt" IS NULL`, [id])
+  const copy = async (number: string): Promise<string> => {
+    await admin(copyOrderSql(seedA.quality.production.salesOrderId, number))
+    return orderId(number)
+  }
+  const TEAM = newId()
+
+  it('the window names it; the press gives it with the work and the baskets; a no leaves the order without; two teams: nobody is named', async () => {
+    const [company] = await admin<{ id: string }>(`SELECT "companyId"::text AS id FROM "Site" WHERE id = $1`, [A.siteA1])
+    const before = await admin<{ id: string }>(`SELECT id::text AS id FROM "Team" WHERE "siteId" = $1 AND status = 'ACTIVE' AND "takesOrders"`, [A.siteA1])
+    await force(`UPDATE "Team" SET "takesOrders" = false WHERE id = ANY($1::uuid[])`, [before.map((row) => row.id)])
+    await force(`INSERT INTO "Team" (id, "tenantId", "companyId", "siteId", code, name) VALUES ($1, $2, $3, $4, 'PRINT-1', 'Seed Print Team')`, [TEAM, A.tenant, company!.id, A.siteA1])
+    try {
+      const given = await copy('SO-PRINT-TEAM')
+      const left = await copy('SO-PRINT-NO-TEAM')
+      expect((await ok('sales', 'GET', `/production/orders/${given}/print-start`)).onlyTeam).toEqual({ id: TEAM, name: 'Seed Print Team' })
+      await ok('sales', 'POST', start(given), { version: await versionOf(given), materialReason: 'Test: leather on its way' })
+      expect(await teamsOf(given)).toEqual([{ teamId: TEAM, givenBy: 'USER', inCharge: true, createdById: (SESSIONS.sales as { actorId: string }).actorId }])
+      expect((await basketsOf(given)).length).toBeGreaterThan(0)
+      expect((await ok('planner', 'GET', `/production/orders/${given}/teams`)).rows).toHaveLength(1)
+      // Printed: the window has nothing more to give.
+      expect((await ok('sales', 'GET', `/production/orders/${given}/print-start`)).onlyTeam).toBeNull()
+
+      await ok('sales', 'POST', start(left), { version: await versionOf(left), materialReason: 'Test: leather on its way', noTeam: true })
+      expect(await teamsOf(left)).toEqual([])
+
+      await force(`UPDATE "Team" SET "takesOrders" = true WHERE id = $1`, [before[0]?.id ?? TEAM])
+      if (before.length > 0) expect((await ok('sales', 'GET', `/production/orders/${await copy('SO-PRINT-TWO-TEAMS')}/print-start`)).onlyTeam).toBeNull()
+    } finally {
+      await force(`UPDATE "Team" SET "takesOrders" = true WHERE id = ANY($1::uuid[])`, [before.map((row) => row.id)])
+      await force(`UPDATE "Team" SET "takesOrders" = false WHERE id = $1`, [TEAM])
+    }
+  })
+})

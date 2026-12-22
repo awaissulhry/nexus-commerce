@@ -69,7 +69,8 @@ export function groupsOf(team: Pick<BasketTeam, 'orders'>, filter: TeamFilter | 
         .sort((a, b) => Number(b.flags.first) - Number(a.flags.first) || a.code.localeCompare(b.code)),
     }))
     .filter((group) => group.rows.length > 0)
-    .sort((a, b) => groupRank(a.rows) - groupRank(b.rows) || a.order.customerCode.localeCompare(b.order.customerCode))
+    // The team's own orders first, then the ones no team has.
+    .sort((a, b) => Number(a.order.noTeam ?? false) - Number(b.order.noTeam ?? false) || groupRank(a.rows) - groupRank(b.rows) || a.order.customerCode.localeCompare(b.order.customerCode))
 }
 
 /** Every basket of the team (the Baskets part's count). */
@@ -132,8 +133,11 @@ export const namedPeopleOf = (team: Pick<BasketTeam, 'people'>): number => team.
 /** The asks that wait for the leader (For you's ASK lines): the Team part's "Asks n". */
 export const asksOf = (team: Pick<BasketTeam, 'forYou'>): number => team.forYou.filter((item) => item.kind === 'ASK').length
 
-/** The team's orders and baskets (the team card's "🛍 n · 📦 n"). */
-export const loadOf = (team: Pick<BasketTeam, 'orders'>): { readonly orders: number; readonly baskets: number } => ({ orders: team.orders.length, baskets: teamBasketsOf(team) })
+/** The team's own orders and baskets (the team card's "🛍 n · 📦 n"): an order no team has is nobody's load. */
+export const loadOf = (team: Pick<BasketTeam, 'orders'>): { readonly orders: number; readonly baskets: number } => {
+  const orders = team.orders.filter((order) => !order.noTeam)
+  return { orders: orders.length, baskets: teamBasketsOf({ orders }) }
+}
 
 // ---- owb-fl-lm7 (look match: P/fsteps.js fsEditModal `sibs`, P/fplus.js handCard) --------------------------------------------------
 

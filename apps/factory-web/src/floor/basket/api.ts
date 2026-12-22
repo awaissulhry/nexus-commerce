@@ -346,6 +346,14 @@ export function fetchBasket(api: ApiClient, code: string, scanned: boolean): Pro
   return floorRead(api, `/production/baskets/${seg(code)}`, { query: scanned ? { via: 'scan' } : {}, schema: basketReadSchema })
 }
 
+const ofPageSchema = z.object({ number: z.string(), baskets: z.array(rowSchema) })
+export type PageBaskets = z.infer<typeof ofPageSchema>
+
+/** The baskets made from a printed design page: the code on the page is its work order's number (`GET /production/baskets/of-page`). */
+export function fetchPageBaskets(api: ApiClient, number: string): Promise<TaskOutcome<PageBaskets>> {
+  return floorRead(api, '/production/baskets/of-page', { query: { number }, schema: ofPageSchema })
+}
+
 export function fetchBasketHome(api: ApiClient): Promise<TaskOutcome<BasketHome>> {
   return floorRead(api, BASKET_HOME_PATH, { schema: basketHomeSchema })
 }
@@ -546,6 +554,8 @@ const teamOrderSchema = z.object({
   subject: z.string().nullable().optional(),
   number: z.string().nullable().optional(),
   due: z.string().nullable().optional(),
+  /** No team has this order: every team leader of the site lists it and may give its baskets (an older server: absent). */
+  noTeam: z.boolean().optional(),
 })
 export type TeamOrder = z.infer<typeof teamOrderSchema>
 

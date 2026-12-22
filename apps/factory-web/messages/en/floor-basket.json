@@ -339,7 +339,8 @@
     "teamOrders_other": "{count} orders",
     "teamPeople_one": "{count} person",
     "teamPeople_other": "{count} people",
-    "keptRead": "No network: your team as read at {time}. Start for and Done for still work."
+    "keptRead": "No network: your team as read at {time}. Start for and Done for still work.",
+    "noTeamYet": "No team yet"
   },
   "scanPage": {
     "typeNo": "No camera? Type the basket number",

@@ -66,6 +66,8 @@ export const printStartPreviewContract = defineContract({
       printedAgain: z.array(output({ at: instant(), by: z.string().nullable(), reason: z.enum(PRINT_AGAIN_REASONS), note: z.string().nullable(), pages: z.number().int(), cards: z.number().int() })),
       /** owb-ss-lm2a: what the sample basket card prints — the customer's CODE, never the name; the due day. */
       card: output({ customerCode: z.string(), dueDate: z.string().nullable() }),
+      /** The team the order goes to at the press: it has none yet, and its site has only this one; null: nothing is given by itself. */
+      onlyTeam: output({ id: id(), name: z.string() }).nullable(),
     }),
   },
 })
@@ -77,6 +79,8 @@ export const printAndStartContract = defineContract({
     materialReason: z.string().trim().min(3).max(500).optional(),
     /** owr-ov-b1 (the override kit): the preview's `overrideCodes` passed with one reason (3 to 500 characters). */
     override: overrideField().optional(),
+    /** Not to the preview's `onlyTeam`: the order stays without a team. */
+    noTeam: z.boolean().optional(),
   }),
   response: { 200: output({ printId: id(), orderId: id(), workOrders: z.array(output({ id: id(), number: z.string() })), baskets: z.number().int(), version: z.number().int() }) },
 })
