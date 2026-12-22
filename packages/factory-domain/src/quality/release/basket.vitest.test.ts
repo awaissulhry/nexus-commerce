@@ -63,6 +63,8 @@ describe('a garment label nobody can print', () => {
 
   it('is passed with a reason, for a style traced by batch only, and nothing else is passed with it', () => {
     expect([waitPassedBy('LABELS', 'BATCH'), waitPassedBy('LABELS', 'SERIAL'), waitPassedBy('CERTIFICATE', 'BATCH')]).toEqual(['GARMENT_LABELS_OUTSIDE', null, null])
+    // A certificate or a rule holds the garment itself: no reason passes that.
+    expect(waitPassedBy('LABELS', 'BATCH', true)).toBeNull()
     expect([goesWithoutLabel('BATCH', without('It is on it.')), goesWithoutLabel('SERIAL', without('It is on it.')), goesWithoutLabel('BATCH', without(' a ')), goesWithoutLabel('BATCH', without('It is on it.', ['RELEASE_OVER_CELL'])), goesWithoutLabel('BATCH', undefined)]).toEqual([true, false, false, false, false])
   })
 

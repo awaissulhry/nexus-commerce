@@ -61,8 +61,11 @@ export const LABEL_WAITS = ['NO_TEMPLATE', 'NO_PRINTER', 'NOT_PRINTABLE'] as con
 export type LabelWait = (typeof LABEL_WAITS)[number]
 export const labelWaitOf = (refusalCode: string, named: boolean): LabelWait => (!named ? 'NO_TEMPLATE' : refusalCode === 'NO_PRINTER' ? 'NO_PRINTER' : 'NOT_PRINTABLE')
 
-/** The override code a wait is passed with, by how the style traces its garments; null: no reason passes it. */
-export const waitPassedBy = (code: ReleaseWait['code'], tracking: 'BATCH' | 'SERIAL'): string | null => (code === 'LABELS' && tracking === 'BATCH' ? LABELS_OUTSIDE : null)
+/**
+ * The override code a wait is passed with, by how the style traces its garments; null: no reason passes it. `held`: a certificate or a rule
+ * holds the garment, not only its label.
+ */
+export const waitPassedBy = (code: ReleaseWait['code'], tracking: 'BATCH' | 'SERIAL', held = false): string | null => (code === 'LABELS' && tracking === 'BATCH' && !held ? LABELS_OUTSIDE : null)
 
 /** The press says why its garments go without a label printed here. */
 export const goesWithoutLabel = (tracking: 'BATCH' | 'SERIAL', override: OverrideInput | null | undefined): boolean =>

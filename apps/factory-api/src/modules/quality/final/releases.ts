@@ -12,6 +12,7 @@ import { inspectionLabel } from '@nexus/factory-domain/quality/final/rules'
 import {
   fourEyesWords,
   judgedAgain,
+  openChecks,
   releasable,
   releaseStops,
   releaseSummary,
@@ -25,6 +26,7 @@ import { passChecks } from '../../../platform/overrides/overrides'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { asTenantSystem, assertFloorReady } from '../../production/serials/facts'
+import { labelHeldBy } from '../../production/serials/held'
 import { readCells, type LabelHeader } from '../../production/serials/store'
 import { lockBundleForScan } from '../../production/bundles/store'
 import { lockBundleScans, scanWorkOrderLock } from '../../production/scans/store'
@@ -143,11 +145,15 @@ export async function releaseGarments(caller: CommandCaller, body: ReleaseBody, 
   // and overs above the cell's pieces within the lot (quality.garments.overs.override).
   const mayUnpassed = mayOn(context, QUALITY_GARMENTS_RELEASE_OVERRIDE, header)
   const mayOverCell = mayOn(context, QUALITY_GARMENTS_OVERS_OVERRIDE, header)
-  const may: ReleaseMay = (tracking) => ({ papers: mayPassPapers, labelsOutside: tracking === 'BATCH', unpassed: mayUnpassed, overCell: mayOverCell })
-  const split = releaseStops(before.checks, may(before.facts.tracking))
+  // A label that is not there is passed with a reason; a certificate or a rule that holds the garment is not (serials/held).
+  const lacksLabel = before.facts.tracking === 'BATCH' && openChecks(before.checks).some((check) => check.code === 'LABELS')
+  const held = lacksLabel ? await labelHeldBy(caller, header, body.workOrderSizeId) : null
+  const checks = held ? before.checks.map((check) => (check.code === 'LABELS' ? { ...check, message: held.message, fix: held.fix } : check)) : before.checks
+  const may: ReleaseMay = (tracking) => ({ papers: mayPassPapers, labelsOutside: tracking === 'BATCH' && held === null, unpassed: mayUnpassed, overCell: mayOverCell })
+  const split = releaseStops(checks, may(before.facts.tracking))
   if (split.stops.length > 0) {
     await recordRefusals(caller, compliance.pending, options.idempotencyKey)
-    throw new ReleaseRefusedError(before.checks)
+    throw new ReleaseRefusedError(checks)
   }
   const unpassed = overrideOutcome(split.warnings, body.override).refused
   if (unpassed.length > 0) throw new OverrideNeededError(unpassed)
