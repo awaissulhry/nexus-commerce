@@ -216,7 +216,7 @@
     "accept": "Accept the hide",
     "reject": "Reject the hide",
     "remove": "Take it out of the sample",
-    "offline": "Offline: a hide is saved on this tablet and sent when the network is back."
+    "offline": "Offline: a hide is saved on this device and sent when the network is back."
   },
   "map": {
     "title": "Hide map of {code}",
