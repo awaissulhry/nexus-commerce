@@ -1,3 +1,5 @@
+import { UNDO_NOTICE_WAIT_MS } from '../../portal/notifications/undo-wait'
+
 /**
  * What the office writes for a customer waits ten seconds on the SERVER before it goes: its writer takes it back with one press, and nobody of the
  * customer has read it — also when the page is closed in the meantime (then it goes by itself). Never for the office's own notes and the floor.
@@ -9,7 +11,12 @@
  *   FAILED   it could not go; its writer reads why, and takes the words back into the box
  */
 
-export const CHAT_WAIT_MS = 10_000
+/** How long the server waits: as every act with an Undo, a little longer than the button stands, so a press in its last second still finds it. */
+export const CHAT_WAIT_MS = UNDO_NOTICE_WAIT_MS
+/** How long the page shows Undo. */
+export const CHAT_UNDO_MS = 10_000
+/** How long the page still shows Undo for one that waits until `goesAt` (0: no more). */
+export const undoLeftMs = (goesAt: Date, now: Date): number => Math.max(0, goesAt.getTime() - (CHAT_WAIT_MS - CHAT_UNDO_MS) - now.getTime())
 /** A GOING one nobody finished in this time is taken up again (the one who had it is gone). */
 export const CHAT_WAIT_STUCK_MS = 60_000
 

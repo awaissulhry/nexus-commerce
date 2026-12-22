@@ -1,0 +1,82 @@
+{
+  "menu": "More for {name}",
+  "acts": {
+    "SOONER": "I need it sooner",
+    "NOT_URGENT": "It is not urgent any more",
+    "WAIT": "Wait with this order…",
+    "GO_ON": "Go on with this order…",
+    "WRONG": "Something is wrong…",
+    "CHANGE": "Change a line…",
+    "CHAT": "Chat about it",
+    "AGAIN": "Order again",
+    "SEND": "Send…",
+    "TAKE_BACK": "Take it back",
+    "SEND_AGAIN": "Change it and send again",
+    "DELETE": "Delete the draft"
+  },
+  "why": {
+    "askedSooner": "You asked for it already. The factory answers.",
+    "notStarted": "You can do this when the factory starts it."
+  },
+  "waits": {
+    "YES": "Yes?",
+    "yesFor_one": "{name}: {count} answer needed",
+    "yesFor_other": "{name}: {count} answers needed",
+    "SEND": "Send…",
+    "sendFor": "Send {name}",
+    "PACKAGE": "Send…",
+    "packageFor_one": "{name}: {count} piece is ready to send",
+    "packageFor_other": "{name}: {count} pieces are ready to send",
+    "AGAIN": "Send again…",
+    "againFor": "Change {name} and send it again",
+    "FOR_YOU": "{count} for you",
+    "forYouFor": "{name}: {count} for you"
+  },
+  "said": {
+    "sooner": "{name} is urgent now. The factory knows it.",
+    "soonerMany": "{count} orders are urgent now. The factory knows it.",
+    "regular": "{name} is not urgent any more.",
+    "undone": "Undone.",
+    "failed": "It did not work. Nothing changed.",
+    "again": "Your new order is ready. Check it and send it.",
+    "againLeft_one": "Your new order is ready. {count} line is not in it: the factory does not make it any more.",
+    "againLeft_other": "Your new order is ready. {count} lines are not in it: the factory does not make them any more.",
+    "againFiles_one": "Your new order is ready. {count} file stays with the first order: add it again if you need it.",
+    "againFiles_other": "Your new order is ready. {count} files stay with the first order: add them again if you need them.",
+    "takenBack": "{name} is a draft again.",
+    "deleted_one": "The draft is deleted.",
+    "deleted_other": "{count} drafts are deleted.",
+    "broughtBack": "It is there again.",
+    "making": "Making your new order…"
+  },
+  "bulk": {
+    "sooner": "I need them sooner",
+    "wait": "Wait with them…",
+    "yes_one": "Yes to {count} design…",
+    "yes_other": "Yes to {count} designs…",
+    "yesThings_one": "Answer {count}…",
+    "yesThings_other": "Answer {count}…",
+    "yesNone": "Yes to the designs…",
+    "files": "Download the files"
+  },
+  "look": {
+    "label": "Show your orders as",
+    "where": "Where it is",
+    "list": "List",
+    "sheet": "Sheet"
+  },
+  "board": {
+    "notStarted": "Not started",
+    "ready": "Ready to send",
+    "here": "{count} of {of}",
+    "all_one": "{count} piece",
+    "all_other": "{count} pieces",
+    "hereFor": "{count} of {of} pieces are here",
+    "package": "Send a package",
+    "urgentOrder": "Urgent orders, in your order",
+    "urgentUse": "{used} of {max} urgent used.",
+    "failed": "We could not read where your pieces are.",
+    "again": "Try again",
+    "empty": "No order is in work now."
+  }
+}

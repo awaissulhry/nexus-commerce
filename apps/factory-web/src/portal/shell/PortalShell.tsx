@@ -647,7 +647,7 @@ function PortalShellInside({ me, branding, children }: PortalShellProps) {
   }, [band?.chat])
 
   // ── keys: / search, ? shortcuts, g + a letter goes to an area ──
-  const chords = useMemo(() => portalChords(nav), [nav])
+  const chords = useMemo(() => portalChords(nav, (permission) => can.has(permission)), [nav, can])
   const chordOpen = useRef<number | null>(null)
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {

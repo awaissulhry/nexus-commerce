@@ -161,9 +161,11 @@
     "morePictures": "{count} more",
     "picture": "Picture {name}",
     "said_one": "You said yes",
-    "said_other": "You said yes to {count} designs",
-    "saidDismiss": "OK",
+    "said_other": "You said yes to {count}",
     "label": "Waits for your answer",
-    "failedYes": "It could not be sent. Try again."
+    "failedYes": "It could not be sent. Try again.",
+    "saidChange_one": "You asked for a change",
+    "saidChange_other": "You asked for {count} changes",
+    "saidBoth": "Yes to {yes}, change {change}"
   }
 }

@@ -2,7 +2,7 @@ import type { Locale } from '../../i18n/locales'
 import { currencyPlaces, formatMoney } from '../../i18n/format'
 
 /**
- * What waits for the customer's answer, as cards at the end of its chat, and what it just said yes to (in its ten seconds). Pure: how a card reads.
+ * What waits for the customer's answer, as cards at the end of its chat, and what it just answered (some seconds with Undo). Pure: how a card reads.
  *
  * A person who sees no prices gets a card with an amount as `sum: null, hidden: true`: that there is a new price and who of theirs answers it. The server
  * leaves everything else of it out; nothing here can bring it back.
@@ -26,16 +26,19 @@ export interface PartnerCard {
   readonly oneTap: boolean
 }
 
-/** A yes in its ten seconds: how many it answers, and how it stands. */
-export interface PartnerYes {
+/** What the person just answered, in words ("You said yes to 3 designs"), and until when Undo stands; `null`: it is on its way. */
+export interface PartnerSaid {
   readonly id: string
-  readonly count: number
-  readonly unsent: { readonly state: 'waiting'; readonly until: number } | { readonly state: 'sending' } | { readonly state: 'failed'; readonly reason: string }
+  readonly words: string
+  readonly until: number | null
+  /** Undo is on its way, or it came too late (in words). */
+  readonly busy?: boolean
+  readonly problem?: string | null
 }
 
 export interface PartnerCards {
   readonly cards: readonly PartnerCard[]
-  readonly said: readonly PartnerYes[]
+  readonly said: PartnerSaid | null
   /** The card whose answer is on its way (its buttons rest). */
   readonly busy?: string | null
   readonly problem?: string | null
@@ -76,9 +79,4 @@ export function partnerCardOf(read: CardRead, locale: Locale): PartnerCard {
     who: read.who,
     oneTap: read.oneTap,
   }
-}
-
-/** The cards that still ask: one whose every question was just answered here stands as its line, not as a card. */
-export function openCards<T extends { readonly requests: readonly { readonly id: string }[] }>(cards: readonly T[], answered: ReadonlySet<string>): T[] {
-  return cards.filter((card) => !card.requests.every((request) => answered.has(request.id)))
 }

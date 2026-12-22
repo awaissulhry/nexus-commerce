@@ -4,7 +4,7 @@ import { DomainError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { eventFor } from '@nexus/factory-domain/events/define'
-import { CHAT_WAIT_MS, mayUndoWait, type ChatWaitProblem, type ChatWaitState } from '@nexus/factory-domain/threads/chat/waiting'
+import { CHAT_WAIT_MS, mayUndoWait, undoLeftMs, type ChatWaitProblem, type ChatWaitState } from '@nexus/factory-domain/threads/chat/waiting'
 import { chatDoorWords } from '@nexus/factory-domain/threads/chat/words'
 import { events as threadEvents } from '@nexus/factory-domain/threads/events'
 import { command, type CommandTx } from '../../../core/command'
@@ -29,8 +29,6 @@ export interface PortalWaitingView {
   readonly id: string
   readonly state: ChatWaitState
   readonly body: string
-  /** The questions it says yes to (a card of the chat, ./cards.ts); empty: a message. */
-  readonly answers: string[]
   readonly attachments: { id: string; originalName: string; contentType: string; sizeBytes: number; seconds?: number }[]
   readonly at: string
   readonly inMs: number
@@ -51,13 +49,12 @@ async function viewsOf(client: Reader, caller: PartnerCaller, rows: readonly Wai
     id: row.id,
     state: row.state,
     body: row.bodyText,
-    answers: [...row.answers],
     attachments: row.attachmentFileIds.flatMap((id) => {
       const file = files.get(id)
       return file ? [{ id: file.id, originalName: file.originalName, contentType: file.contentType, sizeBytes: file.sizeBytes, ...(typeof file.seconds === 'number' ? { seconds: file.seconds } : {}) }] : []
     }),
     at: toUtcIso(row.createdAt),
-    inMs: row.state === 'WAITS' ? Math.max(0, row.goesAt.getTime() - now.getTime()) : 0,
+    inMs: row.state === 'WAITS' ? undoLeftMs(row.goesAt, now) : 0,
     problem: row.problem as ChatWaitProblem | null,
     messageId: row.messageId,
     replyToMessageId: portalExtra.parse(row.extra).replyToMessageId ?? null,

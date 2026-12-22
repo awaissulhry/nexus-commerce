@@ -5,9 +5,9 @@ import { sheetChipOf } from '../list-view-model'
 
 /** The Export file of Orders & requests holds the rows of the tab shown (B-TH-246: "the group shown"), as the server's chip says them. */
 describe('the Export file follows the tab shown', () => {
-  it('each tab asks the server chip of its own name', () => {
+  it('each tab asks the server chip of its own name (the drafts are never in the file: their tab asks for every order)', () => {
     for (const tab of PORTAL_SHEET_FILTERS) expect(ORDER_CHIPS, tab).toContain(fileChipOf(tab))
-    expect(PORTAL_SHEET_FILTERS.map(fileChipOf)).toEqual(['ALL', 'OPEN', 'SHIPPED', 'DELIVERED'])
+    expect(PORTAL_SHEET_FILTERS.map(fileChipOf)).toEqual(['OPEN', 'SHIPPED', 'DELIVERED', 'ALL', 'ALL'])
   })
 
   it('under All the file holds delivered and cancelled orders too (the chip it asked before left them out)', () => {

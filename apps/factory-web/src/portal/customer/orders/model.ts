@@ -8,7 +8,6 @@ import { isApiError, issuePath } from '../../../lib/api/errors'
 import type {
   ApprovalPage,
   CancelBody,
-  ChangeBody,
   ChangeRules,
   CustomerOrderStatus,
   DepositRead,
@@ -253,7 +252,7 @@ export function cancelledPartsOf(lines: readonly Pick<OrderLine, 'kind' | 'taken
   return { pieces: parts.pieces, charges: parts.fees }
 }
 
-// ── the change request (pop:change-request) ────────────────────────────────────────────────────────────────────────────
+// ── the asks ──
 export interface ChangeDraft {
   /** Line → size → pieces wanted (only what the person touched; everything else stays as ordered). */
   cells: Readonly<Record<string, Readonly<Record<string, number>>>>
@@ -275,91 +274,12 @@ export const MAX_NOTE = 2000
 /** The line's sizes as ordered (size → pieces). */
 export const orderedSizes = (line: RuleLine): Record<string, number> => Object.fromEntries(line.sizes.map((size) => [size.size, size.quantity]))
 
-/** A line's sizes as the person wants them now: ordered, with what they touched over it. */
-export function wantedSizes(line: RuleLine, draft: Pick<ChangeDraft, 'cells'>): Record<string, number> {
-  return { ...orderedSizes(line), ...(draft.cells[line.lineId] ?? {}) }
-}
-
-/** The cells that differ from the order (what is asked), in line and size order. */
-export function changedCells(rules: Pick<ChangeRules, 'lines'>, draft: Pick<ChangeDraft, 'cells'>): { lineId: string; seq: number; size: string; before: number; after: number }[] {
-  const out: { lineId: string; seq: number; size: string; before: number; after: number }[] = []
-  for (const line of rules.lines) {
-    const touched = draft.cells[line.lineId]
-    if (!touched) continue
-    for (const size of line.sizes) {
-      const after = touched[size.size]
-      if (after !== undefined && after !== size.quantity) out.push({ lineId: line.lineId, seq: line.seq, size: size.size, before: size.quantity, after })
-    }
-  }
-  return out
-}
-
-/** A line every piece of which would go: "ask to cancel that line instead" (the API refuses it). */
-export function emptiedLines(rules: Pick<ChangeRules, 'lines'>, draft: Pick<ChangeDraft, 'cells'>): number[] {
-  return rules.lines.filter((line) => draft.cells[line.lineId] && Object.values(wantedSizes(line, draft)).every((pieces) => pieces === 0)).map((line) => line.seq)
-}
-
-// ---- F-PR-23b (B-PR-27a #1626): a line in another colourway of its style (the API takes it; Sales accepts it as a new line) ----
-/** The colourways asked, only of the order's own lines and only one its style offers (the wall: nothing else is named). */
-export function colourwaysAsked(rules: Pick<ChangeRules, 'lines'>, draft: Pick<ChangeDraft, 'colourways'>): { lineId: string; colourwayId: string }[] {
-  const asked = draft.colourways ?? {}
-  return rules.lines.flatMap((line) => {
-    const id = asked[line.lineId]
-    return id && (line.colourways ?? []).some((colourway) => colourway.id === id) ? [{ lineId: line.lineId, colourwayId: id }] : []
-  })
-}
-
-/** The sizes a picked colourway is not made in that the line would still hold pieces of ("set it to 0 or pick another"). */
-export function colourSizeProblems(rules: Pick<ChangeRules, 'lines'>, draft: Pick<ChangeDraft, 'cells' | 'colourways'>): { seq: number; size: string }[] {
-  return colourwaysAsked(rules, draft).flatMap((asked) => {
-    const line = rules.lines.find((entry) => entry.lineId === asked.lineId)
-    const colourway = line?.colourways?.find((entry) => entry.id === asked.colourwayId)
-    if (!line || !colourway) return []
-    return Object.entries(wantedSizes(line, draft))
-      .filter(([size, pieces]) => pieces > 0 && !colourway.sizes.includes(size))
-      .map(([size]) => ({ seq: line.seq, size }))
-  })
-}
-// ---- end F-PR-23b
-
-/** What "Send request" sends (only what changed). */
-export function changeBodyOf(rules: ChangeRules, draft: ChangeDraft): ChangeBody {
-  const note = draft.note.trim()
-  const colourways = colourwaysAsked(rules, draft) // F-PR-23b
-  return {
-    kind: 'CHANGE',
-    cells: changedCells(rules, draft).map((cell) => ({ lineId: cell.lineId, size: cell.size, quantity: cell.after })),
-    ...(draft.requestedDate && draft.requestedDate !== (rules.order.requestedDate ?? '') ? { requestedDate: draft.requestedDate } : {}),
-    ...(draft.shipToAddressId ? { shipToAddressId: draft.shipToAddressId } : {}),
-    ...(note ? { note } : {}),
-    ...(colourways.length > 0 ? { colourways } : {}),
-  }
-}
-
-/** Something to ask: a size, the date, the address or (F-PR-23b) a colourway. */
-export const changeAsksSomething = (body: ChangeBody): boolean => body.cells.length > 0 || body.requestedDate !== undefined || body.shipToAddressId !== undefined || (body.colourways?.length ?? 0) > 0
-
 export interface AskFacts {
   /** The person may ask (portal.salesOrders.ask), and this is not an office preview. */
   mayAsk: boolean
   preview: boolean
   offline: boolean
   busy: boolean
-}
-
-/** Why the change cannot go now (a message key), in the order the person fixes it; null when it may. */
-export function changeHeld(rules: ChangeRules | null, draft: ChangeDraft, facts: AskFacts): string | null {
-  if (facts.preview) return 'held.preview'
-  if (!facts.mayAsk) return 'held.mayAsk'
-  if (!rules) return 'held.reading'
-  if (!rules.change.possible) return 'held.verdict'
-  if (facts.offline) return 'held.offline'
-  if (facts.busy) return 'held.busy'
-  if (emptiedLines(rules, draft).length > 0) return 'change.problem.emptied'
-  if (colourSizeProblems(rules, draft).length > 0) return 'change.problem.colourSizes' // F-PR-23b
-  if (draft.note.length > MAX_NOTE) return 'change.problem.long'
-  if (!changeAsksSomething(changeBodyOf(rules, draft))) return 'change.problem.nothing'
-  return null
 }
 
 // ── the cancel request (pop:cancel-request) ───────────────────────────────────────────────────────────────────────────

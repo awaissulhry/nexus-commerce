@@ -6,12 +6,11 @@ import { sessionGrants } from '@nexus/factory-domain/auth/roles/roles'
 import { DomainError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
-import { CHAT_WAIT_MS, chatWaitProblemOf, mayUndoWait, waitIsDue, type ChatWaitProblem, type ChatWaitState } from '@nexus/factory-domain/threads/chat/waiting'
+import { CHAT_WAIT_MS, chatWaitProblemOf, mayUndoWait, undoLeftMs, waitIsDue, type ChatWaitProblem, type ChatWaitState } from '@nexus/factory-domain/threads/chat/waiting'
 import { chatDoorWords } from '@nexus/factory-domain/threads/chat/words'
 import { command, type CommandCaller, type CommandTx } from '../../../core/command'
 import type { OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
-import { giveYes } from '../../approvals-out/answer'
 import { portalPersonNow } from '../../auth/portal/authenticator'
 import { heldRoles } from '../../auth/roles/access'
 import { defineHandler, type EventHandler } from '../../outbox/dispatch'
@@ -52,13 +51,11 @@ const extraShape = z.object({
 })
 type Extra = Pick<ReplyInput, 'replyToMessageId' | 'correctsMessageId' | 'mentions' | 'about' | 'namesNoOtherCustomer' | 'pricesInWordsOk'>
 
-export const WAIT = { id: true, version: true, companyId: true, partyId: true, recordType: true, recordId: true, authorId: true, fromPortal: true, portalCompanyId: true, answers: true, bodyText: true, attachmentFileIds: true, extra: true, state: true, goesAt: true, messageId: true, problem: true, createdAt: true, updatedAt: true } as const satisfies Prisma.ChatWaitSelect
+export const WAIT = { id: true, version: true, companyId: true, partyId: true, recordType: true, recordId: true, authorId: true, fromPortal: true, portalCompanyId: true, bodyText: true, attachmentFileIds: true, extra: true, state: true, goesAt: true, messageId: true, problem: true, createdAt: true, updatedAt: true } as const satisfies Prisma.ChatWaitSelect
 export type WaitRow = Prisma.ChatWaitGetPayload<{ select: typeof WAIT }>
 type Row = WaitRow
 
-/** What a customer's yes carries (./cards.ts): their name, the question's version they read, where they pressed. */
-const yesExtra = z.object({ typedName: z.string(), versions: z.record(z.string(), z.number().int()), evidence: z.object({ ipHash: z.string().nullable(), userAgent: z.string().nullable() }) })
-/** The same of a customer's own message (./portal-waiting.ts). */
+/** What a customer's own message says beside its words and files (./portal-waiting.ts). */
 export const portalExtra = z.object({ replyToMessageId: z.uuid().optional(), mentions: z.array(z.uuid()).optional(), askFactoryDesigner: z.boolean().optional() })
 
 export interface WaitingView {
@@ -67,7 +64,7 @@ export interface WaitingView {
   readonly body: string
   readonly attachments: AttachmentView[]
   readonly at: string
-  /** How long it still waits, by the server's clock (0: it is going). */
+  /** How long Undo still stands, by the server's clock (0: no more). */
   readonly inMs: number
   /** FAILED: why it could not go. */
   readonly problem: ChatWaitProblem | null
@@ -82,7 +79,7 @@ const viewOf = (row: Row, files: ReadonlyMap<string, AttachmentView>, now: Date)
   body: row.bodyText,
   attachments: row.attachmentFileIds.flatMap((id) => (files.has(id) ? [files.get(id)!] : [])),
   at: toUtcIso(row.createdAt),
-  inMs: row.state === 'WAITS' ? Math.max(0, row.goesAt.getTime() - now.getTime()) : 0,
+  inMs: row.state === 'WAITS' ? undoLeftMs(row.goesAt, now) : 0,
   problem: row.problem as ChatWaitProblem | null,
   messageId: row.messageId,
   replyToMessageId: extraShape.parse(row.extra).replyToMessageId ?? null,
@@ -164,28 +161,10 @@ async function postAsWriter(system: CommandCaller, row: Row, record: RecordRef, 
 }
 
 /** The portal person's own post. */
-async function postAsPerson(row: Row, record: RecordRef, person: ((row: WaitRow) => Promise<FastifyRequest | null>) | undefined): Promise<{ readonly id: string | null }> {
+async function postAsPerson(row: Row, record: RecordRef, person: ((row: WaitRow) => Promise<FastifyRequest | null>) | undefined): Promise<{ readonly id: string }> {
   if (!person) throw new Error(`chat message ${row.id} was written on the portal: this caller cannot send it`)
   const request = await person(row)
   if (!request) throw new ForbiddenError()
-  // One tap on a card: their yes to each question. One that somebody else of theirs answered in these seconds is settled: nothing more to do.
-  if (row.answers.length > 0) {
-    const yes = yesExtra.parse(row.extra)
-    let refusal: DomainError | null = null
-    let given = 0
-    for (const requestId of row.answers) {
-      try {
-        await giveYes(request, requestId, { typedName: yes.typedName, version: yes.versions[requestId] ?? 0, evidence: yes.evidence }, `chat-wait-${row.id}-${requestId}`)
-        given += 1
-      } catch (error) {
-        if (!(error instanceof DomainError)) throw error
-        refusal ??= error
-      }
-    }
-    // One of several that takes no answer any more: its card still stands in the chat and says why; the others are answered.
-    if (refusal && given === 0) throw refusal
-    return { id: null }
-  }
   return (await postPartnerMessage(request, record, { ...portalExtra.parse(row.extra), body: row.bodyText, attachments: row.attachmentFileIds }, `chat-wait-${row.id}`)).message
 }
 

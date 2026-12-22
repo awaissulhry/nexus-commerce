@@ -27,6 +27,7 @@ const partnerStatusOf = (status: string, declineReason: string | null = null): s
 export default definePartnerView({
   recordType: 'Inquiry',
   group: 'orders',
+  rights: ['portal.salesOrders.view'],
   kinds: ['CUSTOMER'],
   async read(client, ids, reader?: PartnerReader): Promise<PartnerRecord[]> {
     const rows = await client.inquiry.findMany({

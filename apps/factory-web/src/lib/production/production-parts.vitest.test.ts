@@ -112,12 +112,7 @@ describe('F-OO-102: the office strip state — waiting all to come, production o
     expect(draw('en', createElement(StageStrip, { face: 'customer', stage: null }))).toContain('Stage not known yet')
   })
 
-  it("source: the portal's only strip passes no state, so its strip does not change; the office card's state is the domain's", () => {
-    const portal = readFileSync(new URL('../../portal/customer/production/view/ProductionListView.tsx', import.meta.url), 'utf8')
-    const at = portal.indexOf('<StageStrip')
-    expect(at).toBeGreaterThan(-1)
-    expect(portal.slice(at, portal.indexOf('/>', at))).not.toMatch(/\bstate=/)
-    expect(portal).not.toContain('officeStripStateOf')
+  it("source: the office card's state is the domain's", () => {
     const where = readFileSync(new URL('../../areas/sales/orders/record/overview/where.ts', import.meta.url), 'utf8')
     expect(where).toContain("from '@nexus/factory-domain/production-brand/stages'")
     expect(where).toMatch(/export function stageStripOf\([^)]*\): StageStripInput \{\s*const state = officeStripStateOf\(order\.status\)/)

@@ -697,11 +697,16 @@ export async function readOfficeNotEqual(caller: CommandCaller, query: { readonl
   return { notEqual: await caller.withClient((client) => notEqualCount(client, scope, officeDay())) }
 }
 
-/** GET /portal/pricing/prices/not-equal (the portal's red count). */
-export async function readPortalNotEqual(app: FastifyInstance, request: FastifyRequest): Promise<{ notEqual: number }> {
+/** GET /portal/pricing/prices/not-equal (the portal's red count), with the new agreed prices that wait for this customer's yes. */
+export async function readPortalNotEqual(app: FastifyInstance, request: FastifyRequest): Promise<{ notEqual: number; offers: { count: number; year: number } | null }> {
   const reader = portalReader(app, request)
   const scope = portalPricesScope(reader)
-  return { notEqual: await reader.inTenant((client) => notEqualCount(client, scope, portalDay(app))) }
+  const notEqual = await reader.inTenant((client) => notEqualCount(client, scope, portalDay(app)))
+  // The partner's own scope: its own party's prices only. A yes that can still be taken back waits for nobody.
+  const waiting = await request.withClient((client) =>
+    client.agreedPrice.groupBy({ by: ['year'], where: { companyId: reader.session.company.id, state: 'OFFER', yesHeldUntil: null, year: { gte: Number(portalDay(app).slice(0, 4)) } }, orderBy: { year: 'asc' }, _count: { _all: true } }),
+  )
+  return { notEqual, offers: waiting[0] ? { count: waiting[0]._count._all, year: waiting[0].year } : null }
 }
 
 // ---- N33 F1: the choices of the portal's Prices bar ------------------------------------------------------------------------------

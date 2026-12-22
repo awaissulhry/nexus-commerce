@@ -82,7 +82,7 @@ describe('item 4 — the design’s phone band (+ S1-webA’s ask: an option on 
     expect(read('./frame.tsx')).toContain("phone?: 'band' | 'bar'")
     const shell = read('./view/PortalShellView.tsx')
     expect(shell).toContain("const barred = actions.find((action) => action.variant === 'primary' && (action.phone ?? 'bar') === 'bar') ?? null")
-    expect(shell).toContain("<span className={barred ? 'fw-pband-buttons is-barred' : 'fw-pband-buttons'}>")
+    expect(shell).toContain("<span className={barred ? 'fw-pband-buttons is-barred' : phoneAway ? 'fw-pband-buttons is-phone-away' : 'fw-pband-buttons'}>")
     expect(shell).toMatch(/\{barred \? \(\s*<PortalActionBar/)
     const request = read('../customer/orders/RequestOrderPage.tsx')
     expect(request.match(/size: 'lg' as const, phone: 'band' as const,/g)).toHaveLength(2)
@@ -91,8 +91,18 @@ describe('item 4 — the design’s phone band (+ S1-webA’s ask: an option on 
   it('on a phone the band’s buttons step aside only for a barred primary; Chat and People keep their words', () => {
     const phone = read('./portal-shell.css').slice(read('./portal-shell.css').indexOf('@media (max-width: 719px)'))
     expect(phone).not.toMatch(/\.fw-pband-(buttons|thread-words) \{\s*display: none;/)
-    expect(phone).toContain('.fw-pband-buttons.is-barred {\n    display: none;')
+    expect(phone).toMatch(/\.fw-pband-buttons\.is-barred,[^{}]*\{\s*display: none;/)
     expect(phone).toContain('.fw-pband-actions,\n  .fw-pband-buttons {\n    flex-wrap: wrap;\n    justify-content: flex-start;\n  }')
+  })
+
+  // An order can do many things: on a phone its band is one line — what waits, else the page's own button; the chat as its icon; ⋯.
+  it('a page of one button (onePhone) hides the rest of the band on a phone only; every other page keeps its words', () => {
+    const css = read('./portal-shell.css')
+    const phone = css.slice(css.indexOf('@media (max-width: 719px)'))
+    expect(css.slice(0, css.indexOf('@media (max-width: 719px)'))).not.toContain('is-one-phone')
+    expect(phone).toContain('.fw-pband.is-one-phone .fw-pband-thread-words,')
+    expect(phone).toContain('.fw-pband.is-one-phone .fw-pband-actions:has(> .fw-ow-head > .fw-ow-btn) > .fw-pband-buttons,')
+    expect(read('./view/PortalShellView.tsx')).toContain("model.band?.onePhone ? 'is-one-phone' : ''")
   })
 })
 
@@ -117,9 +127,10 @@ describe('item 6 (+ owb-po-lm6d) — no ⋯ on the Home, Orders or the order pag
     // owr-s1-14 (look r34; prototype portal.js Your people: "Invite a person" alone): Your people as the Home and Orders — no ⋯.
     expect(shell).toContain(": (place?.area.id === 'home' && !place.card) || place?.item?.id === 'orders.list' || (place?.area.id === 'people' && !place.card)")
     expect(shell).toContain('const showMore = moreItems.length > 0')
-    // The order page: its Chat opens the order's chat, nothing else is in the ⋯ (no problem to report here) — so no ⋯.
+    // The order page: its Chat opens the order's chat; its ⋯ holds what can be done with the order, never "Ask a question" once more.
     const order = drawRecord('overview')
     expect(order).toContain('fw-pband-thread')
-    expect(order).not.toContain('fw-pmore')
+    expect(order).toContain('fw-pmore')
+    expect(textOf(order)).not.toContain('Ask a question')
   })
 })

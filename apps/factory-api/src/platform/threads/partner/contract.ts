@@ -132,8 +132,6 @@ export const partnerWaitingView = output({
   id: id(),
   state: z.enum(CHAT_WAIT_STATES),
   body: z.string(),
-  /** The questions it says yes to (a card of the chat); empty: a message. */
-  answers: z.array(id()),
   attachments: z.array(output({ id: id(), originalName: z.string(), contentType: z.string(), sizeBytes: z.number().int(), seconds: z.number().int().optional() })),
   at: instant(),
   inMs: z.number().int(),
@@ -255,9 +253,7 @@ export const chatCardView = output({
   dueAt: instant(),
 })
 /** GET /portal/chat/threads/:recordType/:recordId/cards (threads.read). */
-export const chatCardsContract = defineContract({ params: recordParams, response: { 200: output({ cards: z.array(chatCardView) }) } })
-/** POST /portal/chat/threads/:recordType/:recordId/cards/yes (portal.approve): checked now, given in ten seconds (Undo until then: …/threads/waiting/:waitId/undo). */
-export const sayYesContract = defineContract({ params: recordParams, body: input({ requests: z.array(input({ id: id(), version: z.number().int().min(1) })).min(1).max(20) }), response: { 201: output({ waiting: partnerWaitingView }) } })
+export const chatCardsContract = defineContract({ params: recordParams, response: { 200: output({ cards: z.array(chatCardView), /** What this reader answered here a moment ago and can still take back (POST /portal/approvals/holds/undo). */ said: output({ holdIds: z.array(id()), yes: z.number().int(), change: z.number().int(), inMs: z.number().int() }).nullable() }) } })
 
 /** The party's conversations, newest message first (the Messages list; Home's "recent messages from us"). */
 export const listPartnerThreadsContract = defineContract({

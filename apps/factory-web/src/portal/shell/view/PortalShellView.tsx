@@ -204,6 +204,8 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
   // On a phone the primary moves to the action bar above the bottom bar (the band's buttons step aside), unless it stays in the band
   // (`phone: 'band'`, owb-po-lm6b: the design's phone band).
   const barred = actions.find((action) => action.variant === 'primary' && (action.phone ?? 'bar') === 'bar') ?? null
+  // On a phone these acts are tabs of the bar below: the band draws them on a wider screen only.
+  const phoneAway = actions.length > 0 && actions.every((action) => action.phone === 'none')
   const homeName = brand?.name || model.companyName
   const bell = model.bell
   const bellLabel = bell ? (bell.unread > 0 ? t(bell.complete ? 'bell.unread' : 'bell.unreadMore', { count: bell.unread }) : t('bell.none')) : t('bell.label')
@@ -323,17 +325,17 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
               <Users size={14} aria-hidden /> <span className="fw-pband-thread-words">{t('band.people', { count: band.people.count })}</span>
             </Button>
           ) : null}
-          <span className={barred ? 'fw-pband-buttons is-barred' : 'fw-pband-buttons'}>
+          <span className={barred ? 'fw-pband-buttons is-barred' : phoneAway ? 'fw-pband-buttons is-phone-away' : 'fw-pband-buttons'}>
             {actions.map((action) =>
               action.href ? (
-                <Button key={action.id} asChild size={action.size ?? 'sm'} variant={action.variant ?? 'secondary'} heldReason={action.heldReason ?? null}>
+                <Button key={action.id} asChild className={band.onePhone && action.phone === 'none' ? 'fw-pband-away' : undefined} size={action.size ?? 'sm'} variant={action.variant ?? 'secondary'} heldReason={action.heldReason ?? null}>
                   <Link href={action.href} onClick={(event) => follow(event, action.href!)}>
                     {action.icon}
                     {action.label}
                   </Link>
                 </Button>
               ) : (
-                <Button key={action.id} size={action.size ?? 'sm'} variant={action.variant ?? 'secondary'} onClick={action.onClick} heldReason={action.heldReason ?? null}>
+                <Button key={action.id} className={band.onePhone && action.phone === 'none' ? 'fw-pband-away' : undefined} size={action.size ?? 'sm'} variant={action.variant ?? 'secondary'} onClick={action.onClick} heldReason={action.heldReason ?? null}>
                   {action.icon}
                   {action.label}
                 </Button>
@@ -476,7 +478,7 @@ export function PortalShellView({ model, children, onNavigate, onOpen, onAsk, on
           {/* owr-s1-17 (look r35, r11, r12; prototype ui.js:164-168 `bandHTML` + rec.js:77 `orderBand`, v2.css:951-952 "the title of a page is
               never cut: … its buttons go to a second row"): an order's band — the one that opens its chat — is TWO rows: the title row
               (‹ Orders · picture · title · chip) and under it "Chat · n new" · the people · the ONE filled act; every other band keeps one row. */}
-          <div ref={bandRef} className={['fw-pband', twoRows ? 'is-two-rows' : ''].filter(Boolean).join(' ')}>
+          <div ref={bandRef} className={['fw-pband', twoRows ? 'is-two-rows' : '', model.band?.onePhone ? 'is-one-phone' : ''].filter(Boolean).join(' ')}>
             {area && pages.length >= 2 ? (
               <WorkspaceSubheader
                 chrome={chrome}

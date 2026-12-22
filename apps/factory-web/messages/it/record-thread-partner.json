@@ -161,9 +161,11 @@
     "morePictures": "altre {count}",
     "picture": "Foto {name}",
     "said_one": "Avete detto sì",
-    "said_other": "Avete detto sì a {count} design",
-    "saidDismiss": "OK",
+    "said_other": "Avete detto sì a {count}",
     "label": "Aspetta la vostra risposta",
-    "failedYes": "Non è stato possibile inviarlo. Riprovate."
+    "failedYes": "Non è stato possibile inviarlo. Riprovate.",
+    "saidChange_one": "Avete chiesto una modifica",
+    "saidChange_other": "Avete chiesto {count} modifiche",
+    "saidBoth": "Sì a {yes}, {change} da cambiare"
   }
 }

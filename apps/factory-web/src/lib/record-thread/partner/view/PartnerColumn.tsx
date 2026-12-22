@@ -182,7 +182,7 @@ function Column({ model, actions }: { model: PartnerColumnModel; actions?: Partn
   const target = model.replyTo ? feed.find((message) => message.id === model.replyTo) : undefined
   const replyBar = target ? { who: partnerWho(target.source, names), line: target.source.erased ? card('quote.removed') : excerptOf(target.source.body), tone: tones.get(target.senderKey) ?? 'slate', at: target.at } : null
 
-  const cards = model.cards && (model.cards.cards.length > 0 || model.cards.said.length > 0) ? model.cards : null
+  const cards = model.cards && (model.cards.cards.length > 0 || model.cards.said) ? model.cards : null
   const label = words(`kind.${model.kind}`, { record: model.recordName })
   const body =
     model.state === 'loading' ? (

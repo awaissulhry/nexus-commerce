@@ -1,4 +1,3 @@
-import type { FastifyRequest } from 'fastify'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides' // owr-s2-ov1a
 import { PORTAL_UPLOAD } from '@nexus/factory-domain/auth/partners/permissions'
 import { FILES_DELETE, FILES_UPLOAD } from '@nexus/factory-domain/auth/permissions/catalogue'
@@ -272,7 +271,7 @@ export async function moveDraftFile(writer: DraftWriter, requestId: string, file
  * replaced version too when it goes on its own — a sheet (body data: every version deleted) or one that is not there; the others go
  * with their version in force (removeOrphanFile takes the whole series).
  */
-async function filesToDrop(uploader: CommandCaller, row: RequestRow): Promise<DroppedFile[]> {
+export async function filesOfDraft(uploader: CommandCaller, row: Pick<RequestRow, 'id' | 'partyId'>): Promise<DroppedFile[]> {
   const lines = (await uploader.withClient((client) => readAllLines(client, [row.id]))).map((line) => line.id)
   return uploader.withClient((client) => client.storedFile.findMany({ where: { AND: [everyDraftFileWhere([row.id], lines), { partyId: row.partyId }, { OR: [{ supersededAt: null }, { category: DRAFT_FILE_CATEGORY.SHEET }, { status: { not: 'AVAILABLE' } }] }] }, select: { id: true, status: true, category: true } }))
 }
@@ -284,13 +283,13 @@ type DroppedFile = { readonly id: string; readonly status: string; readonly cate
  * s3-files (owner round 2026-12-17, N11; contract § 1): a file that is there is REMOVED (the bytes stay); a measurement sheet (body
  * data, B-CP-075) and an upload that never arrived are still deleted.
  */
-async function dropFiles(files: () => FilesRuntime, request: FastifyRequest, remover: CommandCaller, dropped: readonly DroppedFile[]): Promise<void> {
+export async function removeFilesOfDraft(files: () => FilesRuntime, remover: CommandCaller, dropped: readonly DroppedFile[], failed: (error: unknown, fileId: string) => void = () => undefined): Promise<void> {
   for (const file of dropped) {
     try {
       if (file.status === 'AVAILABLE' && file.category !== DRAFT_FILE_CATEGORY.SHEET) await removeOrphanFile(remover, file.id, 'Its draft order was discarded.')
       else await deleteFile(files(), remover, file.id, { reason: 'Its draft order was discarded.' })
     } catch (error) {
-      request.log.warn({ err: error, fileId: file.id }, 'a file of a discarded draft order could not be taken out')
+      failed(error, file.id)
     }
   }
 }
@@ -303,8 +302,8 @@ export async function discardDraftWithFiles(files: () => FilesRuntime, writer: D
   const row = await ownDraft(writer, requestId)
   if (row.number !== null) return discardDraft(writer, requestId, version, idempotencyKey, override)
   const remover = uploaderOf(writer, row, [FILES_DELETE])
-  const doomed = await filesToDrop(remover, row)
+  const doomed = await filesOfDraft(remover, row)
   const answer = await discardDraft(writer, requestId, version, idempotencyKey, override) // owr-s2-ov1a: a 409 (the customer's draft) drops nothing
-  await dropFiles(files, writer.request, remover, doomed)
+  await removeFilesOfDraft(files, remover, doomed, (error, fileId) => writer.request.log.warn({ err: error, fileId }, 'a file of a discarded draft order could not be taken out'))
   return answer
 }

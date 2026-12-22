@@ -24,6 +24,7 @@ import { PORTAL_ORDER_DRAFTS_EDIT } from '@nexus/factory-domain/sales/portal-ord
 export default definePartnerView({
   recordType: 'PortalOrderRequest',
   group: 'orders',
+  rights: ['portal.salesOrders.view', 'portal.orderDrafts.edit'],
   kinds: ['CUSTOMER'],
   async read(client, ids, reader?: PartnerReader) {
     const rows = await client.portalOrderRequest.findMany({

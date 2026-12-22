@@ -886,6 +886,10 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
    nobody is refused, as `HelpCall_one_open_per_moment`, only within a minute of another of its device), one open call per device, type
    and person for a call that hangs elsewhere, and per person for SAFETY; the wave 2 guards' two
    `HelpCall_one_open_per_station_type…` indexes made again narrower; first it moves the app's own place lines of old notes to `place`),
+   `…_portal_answer_holds_guards` (a customer's answer that can be taken back for a minute at most, after its generated
+   `…_portal_answer_holds_schema` — NEW `ApprovalAnswerHold`: one WAITING per request, ends once, never deleted; it redefines
+   `factory_payment_notice_guard` (the customer takes "I paid" back while OPEN; the invoice it names is issued) and
+   `factory_agreed_price_guard` (a yes that waits some seconds); only a DRAFT order request waits for its deletion),
    `…_chat_wait_guards` (a message in its ten seconds, 2026-12-23, after its generated `…_chat_wait_schema`: ChatWait — written by an office person,
    or by one of the customer's own people (`fromPortal`), its words never change, WAITS → GOING → SENT (a message between the same two) or FAILED,
    UNDONE from WAITS and FAILED —, MessageOk (one OK of one person under a message they may read), and MessageErasure's `byWorkerId`: it redefines

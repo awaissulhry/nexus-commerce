@@ -307,6 +307,8 @@ export type PricesView = z.output<typeof pricesView>
 /** GET /pricing/prices/not-equal · GET /portal/pricing/prices/not-equal — the ONE red count (lines whose own price ≠ the factory's). */
 export const officeNotEqualQuery = input({ partyId: z.uuid({ error: 'Name the customer.' }).optional() })
 export const notEqualView = output({ notEqual: z.number().int() })
+/** The portal's also counts the new agreed prices that wait for the customer's yes, and names their year (the soonest); null: none. */
+export const portalNotEqualView = notEqualView.extend({ offers: output({ count: z.number().int(), year: z.number().int() }).nullable() })
 
 /** POST /portal/pricing/prices/take-factory — the factory price taken as the customer's own, on one or many lines. */
 export const takeFactoryBody = input({

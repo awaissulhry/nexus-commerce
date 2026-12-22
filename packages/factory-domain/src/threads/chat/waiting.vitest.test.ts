@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CHAT_WAIT_MS, CHAT_WAIT_STATES, CHAT_WAIT_STUCK_MS, chatWaitProblemOf, mayUndoWait, waitIsDue } from './waiting'
+import { CHAT_UNDO_MS, CHAT_WAIT_MS, CHAT_WAIT_STATES, CHAT_WAIT_STUCK_MS, chatWaitProblemOf, mayUndoWait, undoLeftMs, waitIsDue } from './waiting'
 
 /** Ten seconds before a message goes to the other side: when it goes, until when it is taken back, and what a refusal is called. */
 describe('a message in its ten seconds', () => {
@@ -12,6 +12,12 @@ describe('a message in its ten seconds', () => {
     expect(waitIsDue(wait('GOING'), later(CHAT_WAIT_STUCK_MS - 1))).toBe(false)
     expect(waitIsDue(wait('GOING'), later(CHAT_WAIT_STUCK_MS))).toBe(true)
     for (const state of ['SENT', 'UNDONE', 'FAILED'] as const) expect(waitIsDue(wait(state), later(1_000_000))).toBe(false)
+  })
+  it('Undo stands ten seconds; the server waits a little longer, so a press in the last second still finds it', () => {
+    expect(CHAT_WAIT_MS).toBeGreaterThan(CHAT_UNDO_MS)
+    expect(undoLeftMs(later(CHAT_WAIT_MS), at)).toBe(CHAT_UNDO_MS)
+    expect(undoLeftMs(later(CHAT_WAIT_MS), later(CHAT_UNDO_MS - 1))).toBe(1)
+    expect(undoLeftMs(later(CHAT_WAIT_MS), later(CHAT_UNDO_MS + 500))).toBe(0)
   })
   it('is taken back while it waits, and when it could not go; never when it is going or went', () => {
     expect(CHAT_WAIT_STATES.filter(mayUndoWait)).toEqual(['WAITS', 'FAILED'])

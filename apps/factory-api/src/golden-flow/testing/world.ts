@@ -43,7 +43,7 @@ import { createGateway, type Gateway } from '../../platform/gateway/gateway'
 import { useGateway } from '../../platform/gateway/service'
 import { importHandlers } from '../../platform/imports/worker'
 import { inboundHandler } from '../../platform/inbound/process'
-import type { EventHandler } from '../../platform/outbox/dispatch'
+import { partnerCallers, type EventHandler } from '../../platform/outbox/dispatch'
 import { RELAY_SETTINGS, relayTenant } from '../../platform/outbox/relay'
 import { systemContext } from '../../platform/outbox/system'
 import { printDispatchHandler } from '../../platform/print/handler'
@@ -264,7 +264,7 @@ export async function drain(world: World, handlers: readonly EventHandler[] = wo
       // As BullMQ runs a handler job: up to its attempts (here without the backoff); only the last failure counts.
       for (let attempt = 1; attempt <= handler.attempts; attempt++) {
         try {
-          await handler.handle(event, { caller: callerFor(world.h.database, systemContext(event.tenantId, event.correlationId)), attempt })
+          await handler.handle(event, { caller: callerFor(world.h.database, systemContext(event.tenantId, event.correlationId)), attempt, asPartner: partnerCallers(world.h.database, event) })
           break
         } catch (error) {
           world.retried.push(`${handler.name} on ${event.type} (try ${attempt}): ${(error as Error).name}: ${(error as Error).message}`)

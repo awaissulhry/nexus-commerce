@@ -108,27 +108,8 @@ describe('V13-P26 the prices sheet\'s foot: Live only while connected', () => {
   })
 })
 
-describe('V13-P27 the customer\'s My production', () => {
-  const view = source('./customer/production/view/ProductionListView.tsx')
-  const css = source('./customer/production/production.css')
-
-  it('the Waiting-on pill whole ("Waiting on you · 12 d", 147 px + 26), the urgency pill whole ("Urgente – richiesto" 118 + 26)', () => {
-    expect(view).toContain("WaitingCell, { flex: 1, minWidth: 180 }")
-    expect(view).toContain("UrgencyCell, { flex: 0.8, minWidth: 128 }")
-    expect(view).toContain("SentCell, { flex: 0.55, minWidth: 100 }")
-  })
-
-  it('who set the urgency and why on up to two lines, all of it on hover', () => {
-    expect(view).toContain('<span className="fw-pprod-sub fw-pprod-clip2" title={cell.note}>')
-    expect(css).toMatch(/\.fw-pprod-clip2 \{[^}]*-webkit-line-clamp: 2;[^}]*white-space: normal;/)
-  })
-
-  it('on a phone the chips wrap — never a row scrolled past the edge with nothing to say so', () => {
-    expect(css).not.toMatch(/\.fw-pprod-chips \{[^}]*flex-wrap: nowrap/)
-    expect(css).toMatch(/\.fw-pprod-chips \{\s*display: flex;\s*flex-wrap: wrap;/)
-  })
-
-  it('a grouped list on a phone: the search, the whole count and the tools come before the first group, and stay when it folds', () => {
+describe('a grouped list on a phone', () => {
+  it('the search, the whole count and the tools come before the first group, and stay when it folds', () => {
     const frame = source('../list-frame/ListFrame.tsx')
     const start = frame.indexOf('// ── B-TH-241: a grouped list on a phone')
     const grouped = frame.slice(start, frame.indexOf('// ── end B-TH-241 ──', start))

@@ -19,7 +19,6 @@ CREATE TABLE "ChatWait" (
     "authorId" UUID NOT NULL,
     "fromPortal" BOOLEAN NOT NULL DEFAULT false,
     "portalCompanyId" UUID,
-    "answers" UUID[] DEFAULT ARRAY[]::UUID[],
     "bodyText" TEXT NOT NULL DEFAULT '',
     "attachmentFileIds" UUID[] DEFAULT ARRAY[]::UUID[],
     "extra" JSONB NOT NULL DEFAULT '{}',

@@ -9,11 +9,11 @@ import { useLocale, useReader, useT } from '../../../lib/i18n/provider'
 import { JUMP_LIMIT, JUMP_PAGE, jumpRefusal, lightRow, pageBackOrNow } from '../../../lib/record-thread/jump'
 import { useJumpAsk } from '../../../lib/chat-panel/search/jump-ask'
 import type { PortalThreadMessage } from '../../../lib/record-thread/partner/model'
-import { openCards, partnerCardOf } from '../../../lib/record-thread/partner/cards'
+import { partnerCardOf } from '../../../lib/record-thread/partner/cards'
 import type { MessageOks } from '../../../lib/record-thread/card/view/OkPills'
 import { oksAfter, sayOk, withOksOf } from '../../../lib/record-thread/oks'
-import { useWaitingClock, waitingCardId, waitingIdOf, withWaiting } from '../../../lib/record-thread/waiting'
-import { fetchChatCards, fetchThread, partnerWaitingFrom, sayYesOnCard, sendWaitingMessage, takeBackMessage, writeMessage, type ChatCardRead, type PartnerMessageRead, type PartnerRecord, type PartnerThreadRead, type PartnerWaiting } from '../api'
+import { AFTER_UNDO_MS, useWaitingClock, waitingIdOf, withWaiting } from '../../../lib/record-thread/waiting'
+import { fetchChatCards, fetchThread, partnerWaitingFrom, sendWaitingMessage, takeBackMessage, writeMessage, type ChatCardRead, type ChatSaidRead, type PartnerMessageRead, type PartnerRecord, type PartnerThreadRead, type PartnerWaiting } from '../api'
 // B-TH-229: reading marks the conversation read for this portal person.
 import { markThreadRead } from '../api'
 // B-TH-286: the pins of messages shared with this customer (never an office note's, never who pinned).
@@ -42,6 +42,13 @@ import { ThreadMediaContext } from '../../../lib/record-thread/card/use-thumbnai
 import { timeOf } from '../../../lib/record-thread/parts/time'
 import { voiceContentType, voiceName } from '../../../lib/record-thread/voice/model'
 import { addDropped, dropPreview, previewOf, type DraftFile } from '../../../lib/record-thread/attachments/model'
+// The customer's answer to what the factory asks: one way and one window for every page.
+import { sendAnswers, takeAnswersBack } from '../../customer/answers/api'
+import { asksOf, isTyped, NS as ANSWERS_NS } from '../../customer/answers/model'
+import { useAnswers } from '../../customer/answers/use-answers'
+import { NS as HOME_NS } from '../../customer/home/model'
+import { fetchWaiting } from '../../customer/waiting/api'
+import { WithMessages } from '../../../record-panels/i18n'
 import { portalMediaPort, uploadPortalFile, type PortalUpload } from './chat-media'
 // owr-s1-7b (7.2): in the chat panel a post names the people of the chat the text names (the host's ChatMentions).
 import { chatMentionsFor, chatMentionsIn, useChatMentions } from '../../../lib/record-thread/helpers/view/MentionInput'
@@ -79,7 +86,17 @@ export interface PortalThreadProps {
 /** The chats the factory asks its customer in. */
 const CARD_RECORDS: ReadonlySet<string> = new Set(['SalesOrder', 'PortalOrderRequest'])
 
-export function PortalThread({ type, id, focus = false, title, onRecord, onMissing, onMessages, help, width, choose }: PortalThreadProps) {
+export function PortalThread(props: PortalThreadProps) {
+  // The window that answers a question of the factory brings its own words.
+  return (
+    <WithMessages namespaces={ANSWER_WORDS}>
+      <Conversation {...props} />
+    </WithMessages>
+  )
+}
+const ANSWER_WORDS: readonly string[] = [ANSWERS_NS, HOME_NS, 'shell', 'ds-words']
+
+function Conversation({ type, id, focus = false, title, onRecord, onMissing, onMessages, help, width, choose }: PortalThreadProps) {
   const frame = usePortalFrame()
   const router = useRouter()
   const t = useT('portal')
@@ -117,6 +134,8 @@ export function PortalThread({ type, id, focus = false, title, onRecord, onMissi
   const [waits, setWaits] = useState<readonly PartnerWaiting[]>([])
   // What the factory asks in this chat, as cards (none on a supplier's or a workshop's record: their questions stand on their pages).
   const [cards, setCards] = useState<readonly ChatCardRead[]>([])
+  // What the person answered here a moment ago, and until when Undo stands (by this screen's clock).
+  const [answered, setAnswered] = useState<(ChatSaidRead & { readonly until: number | null; readonly busy?: boolean; readonly problem?: string | null }) | null>(null)
   const [cardBusy, setCardBusy] = useState<string | null>(null)
   const [cardProblem, setCardProblem] = useState<string | null>(null)
   const kept = useRef(new Map<string, { readonly files: readonly DraftFile[]; readonly replyTo: string | null; readonly ask: boolean; readonly voice?: boolean }>())
@@ -158,13 +177,25 @@ export function PortalThread({ type, id, focus = false, title, onRecord, onMissi
   // ---- end B-TH-273
 
   const asksHere = customer && CARD_RECORDS.has(type) && frame.me.permissions.includes('threads.read')
+  // A failed read keeps what stood.
+  const loadCards = useCallback(
+    (signal?: AbortSignal) =>
+      fetchChatCards(frame.api, type, id, signal).then(
+        (now) => {
+          setCards(now.cards)
+          setAnswered(now.said ? { ...now.said, until: now.said.inMs > 0 ? Date.now() + now.said.inMs : null } : null)
+        },
+        () => undefined,
+      ),
+    [frame.api, type, id],
+  )
   const load = useCallback(
     async (signal?: AbortSignal) => {
       try {
         const answer = await fetchThread(frame.api, type, id, null, signal)
         setRead(answer)
         setWaits((answer.waiting ?? []).map((item) => partnerWaitingFrom(item)))
-        if (asksHere) void fetchChatCards(frame.api, type, id, signal).then(setCards).catch(() => undefined) // a failed read keeps what stood
+        if (asksHere) void loadCards(signal)
         told.current.onRecord?.(answer.record)
         // A7: the newest page MERGES into what is loaded — the older pages read stay (minus what the newest page holds now).
         const newest = new Set(answer.messages.map((message) => message.id))
@@ -182,12 +213,13 @@ export function PortalThread({ type, id, focus = false, title, onRecord, onMissi
         setState('error')
       }
     },
-    [frame.api, type, id, asksHere],
+    [frame.api, type, id, asksHere, loadCards],
   )
 
   useEffect(() => {
     const abort = new AbortController()
     setCards([])
+    setAnswered(null)
     setCardProblem(null)
     setState('loading')
     setOlder([])
@@ -376,7 +408,7 @@ export function PortalThread({ type, id, focus = false, title, onRecord, onMissi
     if (item.state !== 'SENT') return
     // "We asked Giulia Verdi." once it went.
     if (kept.current.get(item.id)?.ask && designerName) {
-      const asked = designerAskedOf({ asked: true, name: designerName, words: '' })
+      const asked = designerAskedOf({ asked: true, name: designerName })
       if (asked) setSaid(t(asked.key, asked.name ? { name: asked.name } : undefined))
     }
     letGo(item.id)
@@ -393,10 +425,6 @@ export function PortalThread({ type, id, focus = false, title, onRecord, onMissi
       kept.current.delete(waitId)
       key.current = null
       setWaits((now) => withWaiting(now, taken))
-      if (taken.answers.length > 0) {
-        void load() // its cards stand again
-        return
-      }
       if (was?.voice) {
         setSaid(t('thread.undo.voice'))
         return
@@ -415,17 +443,46 @@ export function PortalThread({ type, id, focus = false, title, onRecord, onMissi
     }
   }
 
-  // ---- the cards: one tap says yes (checked now, given in ten seconds, Undo until then); anything else opens the question's own window.
-  const answered = useMemo(() => new Set(waits.filter((item) => item.state !== 'FAILED').flatMap((item) => item.answers)), [waits])
-  const asking = useMemo(
-    () => ({
-      cards: openCards(cards, answered).map((card) => partnerCardOf(card, locale)),
-      said: waits.filter((item) => item.answers.length > 0).map((item) => ({ id: waitingCardId(item.id), count: item.answers.length, unsent: waitingMessageOf(item, locale).unsent! })),
+  // ---- the cards: a question is answered the portal's one way (customer/answers): one tap says yes, anything else opens its window here; the answer
+  // waits its seconds on the server, and its Undo stands at the end of the chat. Then the cards are read again: it is the factory's.
+  const { refreshTasks } = frame
+  const answersMoved = useCallback(() => {
+    void loadCards()
+    refreshTasks()
+  }, [loadCards, refreshTasks])
+  const windows = useAnswers({ held: frame.me.preview ? t('preview.held') : null, onChanged: answersMoved, saysItself: true })
+  const goes = answered ? (answered.until ?? 0) : null
+  useEffect(() => {
+    if (goes === null) return
+    const timer = setTimeout(answersMoved, Math.max(0, goes - Date.now()) + AFTER_UNDO_MS + 1_000)
+    return () => clearTimeout(timer)
+  }, [goes, answersMoved])
+  const asking = useMemo(() => {
+    const words = !answered
+      ? ''
+      : answered.change === 0
+        ? partnerWords('card.said', { count: answered.yes })
+        : answered.yes === 0
+          ? partnerWords('card.saidChange', { count: answered.change })
+          : partnerWords('card.saidBoth', { yes: answered.yes, change: answered.change })
+    return {
+      cards: cards.map((card) => partnerCardOf(card, locale)),
+      said: answered ? { id: answered.holdIds.join(','), words, until: answered.until, busy: answered.busy === true, problem: answered.problem ?? null } : null,
       busy: cardBusy,
       problem: cardProblem,
-    }),
-    [cards, answered, waits, locale, cardBusy, cardProblem],
-  )
+    }
+  }, [cards, answered, locale, cardBusy, cardProblem, partnerWords])
+  const undoAnswer = async () => {
+    if (!answered || answered.busy) return
+    setAnswered({ ...answered, busy: true })
+    try {
+      const { refused } = await takeAnswersBack(frame.api, answered.holdIds, newIdempotencyKey())
+      if (refused !== null) return setAnswered({ ...answered, until: null, problem: refused })
+    } catch {
+      return setAnswered({ ...answered, problem: partnerWords('card.failedYes') })
+    }
+    answersMoved()
+  }
   // One tap under a message: it reads so at once, then as the server says; it could not be said: as it was.
   const okMessage = async (messageId: string, word: 'OK' | 'LATER' | null) => {
     const was = [...(read?.messages ?? []), ...older].find((message) => message.id === messageId)?.oks ?? null
@@ -447,15 +504,25 @@ export function PortalThread({ type, id, focus = false, title, onRecord, onMissi
     setCardBusy(cardId)
     setCardProblem(null)
     try {
-      const waiting = await sayYesOnCard(frame.api, type, id, card.requests, newIdempotencyKey())
-      setWaits((now) => withWaiting(now, waiting))
+      const { rows } = await sendAnswers(frame.api, card.requests.map((request) => ({ requestId: request.id, version: request.version, decision: 'APPROVED' as const, answer: null })), newIdempotencyKey())
+      // One of several that takes no answer any more: its card stands again and says why; the others wait their seconds.
+      if (!rows.some((row) => row.held)) setCardProblem(rows.find((row) => row.refusal)?.refusal?.message ?? partnerWords('card.failedYes'))
+      await loadCards()
       setToNewest((n) => n + 1)
+      refreshTasks()
     } catch {
       setCardProblem(partnerWords('card.failedYes'))
-      void load() // answered or changed meanwhile: the cards as they are now
+      void loadCards() // answered or changed meanwhile: the cards as they are now
     } finally {
       setCardBusy(null)
     }
+  }
+  /** Its window, in the chat; one the law signs by hand (a typed name), or gone meanwhile: its own page. */
+  const answerCard = async (cardId: string) => {
+    const ids = new Set(cards.find((one) => one.id === cardId)?.requests.map((request) => request.id) ?? [cardId])
+    const asks = await fetchWaiting(frame.api).then(({ items }) => asksOf(items, locale).filter((ask) => ids.has(ask.id)), () => [])
+    if (asks.length > 0 && !asks.some((ask) => isTyped(ask.kind))) return windows.open(asks)
+    router.push(`${frame.prefix}/waiting?decide=${encodeURIComponent(cardId)}`)
   }
 
   usePortalUnsaved(`thread:${type}:${id}`, { dirty: draft.trim() !== '' || files.length > 0, what: t('unsaved.message'), save: send })
@@ -463,7 +530,7 @@ export function PortalThread({ type, id, focus = false, title, onRecord, onMissi
   const messages = useMemo<PortalThreadMessage[]>(() => {
     const all = [...(read?.messages ?? []), ...older]
     // The API pages newest first; a conversation reads down, oldest first.
-    return [...all.slice().reverse().map((message) => portalMessageOf(message, locale)), ...waits.filter((item) => item.answers.length === 0).map((item) => waitingMessageOf(item, locale))]
+    return [...all.slice().reverse().map((message) => portalMessageOf(message, locale)), ...waits.map((item) => waitingMessageOf(item, locale))]
   }, [read, older, locale, waits])
 
   // B-TH-222
@@ -598,7 +665,7 @@ export function PortalThread({ type, id, focus = false, title, onRecord, onMissi
           record: read ? { theirs: read.record.theirRef ?? (isAccount ? frame.me.party.name : null), ours: read.record.ourRef } : null,
           companyName: frame.me.company.name,
           messages,
-          ...(asking.cards.length > 0 || asking.said.length > 0 ? { cards: asking } : {}),
+          ...(asking.cards.length > 0 || asking.said ? { cards: asking } : {}),
           composer: composer
             ? {
                 value: draft,
@@ -673,10 +740,12 @@ export function PortalThread({ type, id, focus = false, title, onRecord, onMissi
         onUndo={(messageId) => void undo(messageId)}
         onYes={(cardId) => void sayYes(cardId)}
         {...(frame.me.preview ? {} : { onOk: (messageId: string, word: 'OK' | 'LATER' | null) => void okMessage(messageId, word) })}
-        onAnswer={(cardId) => router.push(`${frame.prefix}/waiting?decide=${encodeURIComponent(cardId)}`)}
+        onAnswer={(cardId) => void answerCard(cardId)}
+        onUndoAnswer={() => void undoAnswer()}
         onDelete={(messageId) => setDeleting(messageId)}
         mayDelete={(message) => mayDelete(deleteRight, message.author.mine)}
       />
+      {windows.window}
     </div>
     </ThreadMediaContext.Provider>
   )

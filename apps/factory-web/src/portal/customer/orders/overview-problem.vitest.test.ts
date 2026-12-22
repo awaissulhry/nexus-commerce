@@ -10,10 +10,6 @@ import type { ProductionOrder } from '../production/api'
 import { problemChipOf } from '../production/problem/model'
 import { useProductionPageWords } from '../production/words'
 import { orderBandOf } from './band'
-import { askHeld, isProductionKind, takesSteps } from './ask-model' // owr-s2-6 (P2): Report a problem, the Ask's last choice
-import { AskDialogBody, type AskDialogModel } from './view/AskDialog'
-import { EMPTY_ASK } from './ask-model'
-import { rulesOf, TODAY } from './design-data'
 import { at, dayAt, ORDER_ID, orderRecord, orderWords, progressRead, requestsOf, shipmentsRead } from './design-data'
 import type { OrderRecord } from './api'
 import type { OrderRecordActions, OrderRecordViewModel } from './view/OrderRecordView'
@@ -70,7 +66,6 @@ function model(record: OrderRecord, over: Partial<OrderRecordViewModel> = {}): O
     progress: { state: 'ready', read: progressRead() },
     requests: { state: 'ready', items: requestsOf().map((item) => ({ ...item, orderNumber: BRAND_BETA.numbers.order, customerRef: BRAND_BETA.customerRef })) },
     withdrawHeld: null,
-    changeHeld: null,
     pay: {},
     shipments: { state: 'ready', read: shipmentsRead() },
     fileHeld: null,
@@ -128,33 +123,9 @@ describe('the problems it reported on this order, and Report a problem', () => {
     expect(textOf(render(createElement(OverviewTab, { model: model(record, { production: { state: 'hidden', read: null }, problem: { chip: null, report: { held: null } } }), record, actions: ACTIONS })))).not.toContain('Report a problem')
   })
 
-  // owr-s2-6 (P2; moved on purpose — was "the band's ⋯ offers it too"): the design's band has no ⋯; "Report a problem" is the Ask's last
-  // first-step choice (as Cancel is), drawn only where the page offers it, and it goes on in its own window (no request kind).
-  it('the Ask’s first step offers it last — never the band’s ⋯; held only by a preview or the lost connection; no request kind', () => {
-    const record = betaRecord()
-    const band = orderBandOf({ words: orderWords('en'), record, prefix: PREFIX, facts: { ask: { held: null } } })
-    expect(band.more).toEqual([])
-    const facts = { mayAsk: true, preview: false, offline: false, busy: false }
-    expect(askHeld('PROBLEM', null, [], facts, true)).toBeNull()
-    expect(askHeld('PROBLEM', null, [], { ...facts, mayAsk: false }, true)).toBeNull() // no ask right needed, no rules read
-    expect(askHeld('PROBLEM', null, [], { ...facts, offline: true }, true)).toBe('held.offline')
-    expect(askHeld('PROBLEM', null, [], { ...facts, preview: true }, true)).toBe('held.preview')
-    expect(askHeld('PROBLEM', null, [], facts, false)).toBe('ask.held.closed') // not offered (not in production)
-    expect(isProductionKind('PROBLEM')).toBe(false)
-    expect(takesSteps('PROBLEM')).toBe(false)
-    const dialog = (over: Partial<AskDialogModel>, locale: Locale = 'en') =>
-      textOf(render(createElement(AskDialogBody, { model: { state: 'ready', number: 'Your order 4', rules: rulesOf(), step: 'what', kind: null, choices: [], draft: EMPTY_ASK, held: null, impact: null, busy: false, problem: null, waitingHref: `${PREFIX}/waiting`, withdrawHeld: null, withdrawing: null, today: TODAY, ...over } }), locale))
-    expect(dialog({ reportProblem: true })).toContain('Report a problem')
-    expect(dialog({ reportProblem: true })).toContain('Something is wrong with this order. We answer in its chat.')
-    expect(dialog({ reportProblem: true }, 'it')).toContain('Segnalate un problema')
-    expect(dialog({ reportProblem: false })).not.toContain('Report a problem')
-    // A person who may report but not ask: no rules, the one choice, and why the others are not there.
-    const alone = dialog({ rules: null, reportProblem: true })
-    expect(alone).toContain('Report a problem')
-    expect(alone).toContain('Only colleagues who may order can ask for changes')
-    const page = readFileSync(new URL('./OrderPage.tsx', import.meta.url), 'utf8')
-    expect(page).toContain("if (dialog.ask === 'PROBLEM') {")
-    expect(page).not.toContain('onProblem: openProblem')
+  it('the ⋯ and the window of asks offer it; the band never has a button of its own for it while the order is in work', () => {
+    const band = orderBandOf({ words: orderWords('en'), record: betaRecord(), prefix: PREFIX, facts: { ask: { held: null } }, onWrong: () => undefined })
+    expect(band.actions?.map((action) => action.id)).toEqual(['ask'])
   })
 })
 

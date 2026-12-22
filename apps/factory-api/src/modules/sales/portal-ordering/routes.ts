@@ -46,6 +46,9 @@ import {
   copyLineContract, // owb- po1.3
   bulkDeleteContract, // owb- po2.1
   bulkSendContract,
+  againContract,
+  bringBackContract,
+  holdDiscardContract,
   putBackLineContract,
   // B-CP-075: described and made-to-measure lines, and the people of a by-person line.
   addCustomLineContract,
@@ -77,6 +80,8 @@ import { takeBackRequest } from './requests' // owb- po1.2
 import { copyLine, putBackLine, removeLine } from './requests' // owb- po1.3
 import { officeCopyLine, officePutBackLine } from './office-drafts' // owb- po1.3
 import { bulkDeleteDrafts, bulkSendDrafts } from './bulk' // owb- po2.1
+import { draftAgain } from './again'
+import { bringBack, holdDiscards } from './discard-held'
 import { ordersReader } from '../orders/access' // owb- po2.4
 import { addCustomLine, addPeople, changeCustomLine, changePerson, removePerson } from './requests' // B-CP-075
 // B-CP-072: the draft's files; a discarded draft and a line taken out take theirs with them.
@@ -109,6 +114,9 @@ export default defineRoutes('portal-ordering', manifest, async (app) => {
   // owb- po2.1 (order workflow): delete many drafts, send many (one command per item, an answer per item).
   app.post('/portal/order-requests/bulk-delete', { schema: bulkDeleteContract }, async (request) => bulkDeleteDrafts(app, request, request.body.items, idempotencyKeyFrom(request)))
   app.post('/portal/order-requests/bulk-send', { schema: bulkSendContract }, async (request) => bulkSendDrafts(app, request, request.body.items, idempotencyKeyFrom(request)))
+  app.post('/portal/order-requests/discard', { schema: holdDiscardContract }, async (request) => holdDiscards(app, request, request.body.items, idempotencyKeyFrom(request)))
+  app.post('/portal/order-requests/bring-back', { schema: bringBackContract }, async (request) => bringBack(app, request, request.body.ids, idempotencyKeyFrom(request)))
+  app.post('/portal/order-requests/:requestId/again', { schema: againContract }, async (request, reply) => reply.code(201).send(await draftAgain(app, request, request.params.requestId, idempotencyKeyFrom(request))))
   app.get('/portal/order-requests/:requestId', { schema: getRequestContract }, async (request) => getRequest(portalWriter(app, request), request.params.requestId))
   app.patch('/portal/order-requests/:requestId', { schema: changeRequestContract }, async (request) => changeHeader(portalWriter(app, request), request.params.requestId, request.body, idempotencyKeyFrom(request)))
   app.delete('/portal/order-requests/:requestId', { schema: discardContract }, async (request) => discardDraftWithFiles(processFiles, portalWriter(app, request), request.params.requestId, request.query.version, idempotencyKeyFrom(request)))

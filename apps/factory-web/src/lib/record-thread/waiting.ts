@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import type { ChatWaitProblem, ChatWaitState } from '@nexus/factory-domain/threads/chat/waiting'
+import { CHAT_UNDO_MS, CHAT_WAIT_MS, type ChatWaitProblem, type ChatWaitState } from '@nexus/factory-domain/threads/chat/waiting'
 
 /**
  * A message in its ten seconds, the same at both doors (what the office writes for a customer; what a customer's person writes for the factory): it stands
@@ -12,7 +12,7 @@ export interface Waiting {
   readonly state: ChatWaitState
   /** When it was written (ISO). */
   readonly at: string
-  /** The moment it goes, by this screen's clock. */
+  /** Until when Undo stands, by this screen's clock; it goes a moment later (a press in the last second still counts). */
   readonly until: number
 }
 
@@ -29,8 +29,8 @@ export function withWaiting<T extends Waiting>(list: readonly T[], item: T): T[]
   return item.state === 'SENT' || item.state === 'UNDONE' ? rest : [...rest, item].sort((a, b) => (a.at === b.at ? a.id.localeCompare(b.id) : a.at < b.at ? -1 : 1))
 }
 
-/** How soon the page asks again: just after its time; while the server has it on its way, or the network is gone, every few seconds. */
-const AFTER_MS = 150
+/** How soon the page asks: just after the moment it goes; while the server has it on its way, or the network is gone, every few seconds. */
+export const AFTER_UNDO_MS = CHAT_WAIT_MS - CHAT_UNDO_MS + 150
 const AGAIN_MS = 3_000
 
 /** Asks the server to send each one when its time is over. */
@@ -56,7 +56,7 @@ export function useWaitingClock<T extends Waiting>(list: readonly T[], send: (id
       }, inMs)
       timers.add(timer)
     }
-    for (const item of due) ask(item, item.state === 'GOING' ? AGAIN_MS : Math.max(0, item.until - Date.now()) + AFTER_MS)
+    for (const item of due) ask(item, item.state === 'GOING' ? AGAIN_MS : Math.max(0, item.until - Date.now()) + AFTER_UNDO_MS)
     return () => {
       gone = true
       for (const timer of timers) clearTimeout(timer)

@@ -12,7 +12,6 @@ export const manifest = defineManifest({
   'POST /portal/threads/:recordType/:recordId/messages': { audiences: ['partner'], permission: 'portal.comment', scope: 'party' },
   'POST /portal/threads/:recordType/:recordId/messages/waiting': { audiences: ['partner'], permission: 'portal.comment', scope: 'party' },
   'GET /portal/chat/threads/:recordType/:recordId/cards': { audiences: ['partner'], permission: 'threads.read', scope: 'party' },
-  'POST /portal/chat/threads/:recordType/:recordId/cards/yes': { audiences: ['partner'], permission: 'portal.approve', scope: 'party' },
   'POST /portal/threads/waiting/:waitId/undo': { audiences: ['partner'], permission: 'portal.comment', scope: 'party' },
   'POST /portal/threads/waiting/:waitId/send': { audiences: ['partner'], permission: 'portal.comment', scope: 'party' },
   // B-TH-027: the person's own read mark (whoever reads the conversation).

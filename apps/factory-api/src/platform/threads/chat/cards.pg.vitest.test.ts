@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { newId } from '@nexus/factory-domain/core/ids'
-import { CHAT_WAIT_MS } from '@nexus/factory-domain/threads/chat/waiting'
+import { HOLD_MS } from '@nexus/factory-domain/approvals-out/hold'
 import { command, type CommandCaller } from '../../../core/command'
 import { useServerClock } from '../../../core/time'
 import { OFFICE_REQUEST_COLUMNS } from '../../../modules/sales/change-requests/store'
@@ -9,13 +9,14 @@ import { SLOW_TEST_TIMEOUT_MS } from '../../../testing/timeouts'
 import { useAbuseGuard } from '../../abuse/guard'
 import { usePortalOptions } from '../../auth/portal/service'
 import { freshGuard } from '../../auth/portal/testing/portal'
+import { giveHeld } from '../../approvals-out/hold-give'
 import { startHarness, type Browser, type Harness } from '../../auth/sessions/testing/harness'
+import { partnerCallers } from '../../outbox/dispatch'
 import { systemContext } from '../../outbox/system'
 import { partnerFanOut } from '../../portal/notifications/fan-out'
 import { unsubscribeKeyOf } from '../../portal/notifications/mail'
 import { inTenant } from '../../search/partner/testing/world'
 import { readThread } from '../threads'
-import { chatWaitHandler } from './waiting'
 import { adminOf, everywhere, idOf, officeAs, OWNER, planted, portalAs, s3World, type S3World } from './testing/s3-world'
 
 /**
@@ -47,12 +48,15 @@ const cardsOf = async (browser: Browser): Promise<Card[]> => {
   expect(answer.status, JSON.stringify(answer.body)).toBe(200)
   return answer.body.cards
 }
-const yes = (browser: Browser, requests: { id: string; version: number }[]) => browser.post(`${at()}/yes`, { requests }, { headers: { 'idempotency-key': `yes-${newId()}` } })
-const statusOf = async (id: string) => (await adminOf(h)<{ status: string; typedName: string | null; answeredByUserId: string | null }>(`SELECT status::text AS status, "typedName", "answeredByUserId"::text AS "answeredByUserId" FROM "ApprovalRequest" WHERE id = $1`, [id]))[0]!
-const byWorker = async (waitId: string) => {
-  const [event] = await adminOf(h)<{ payload: { waitId: string; goesAt: string } }>(`SELECT payload FROM "OutboxEvent" WHERE type = 'thread.message_waits' AND payload->>'waitId' = $1`, [waitId])
-  await chatWaitHandler({ sleep: async (ms) => later(ms) }).handle({ type: 'thread.message_waits', tenantId: world.tenantId, payload: event!.payload } as never, { caller: system(), attempt: 1, database: h.database })
+/** One tap: the portal's one way to answer, for this chat's card. */
+const yes = async (browser: Browser, requests: { id: string; version: number }[]) => {
+  const answer = await browser.post('/portal/approvals/hold', { answers: requests.map((one) => ({ requestId: one.id, version: one.version, decision: 'APPROVED' })) }, { headers: { 'idempotency-key': `yes-${newId()}` } })
+  return { status: answer.status, body: answer.body, rows: (answer.body.rows ?? []) as { requestId: string; holdId: string | null; held: boolean; refusal: { code: string; message: string } | null }[] }
 }
+const saidIn = async (browser: Browser) => (await browser.get(at())).body.said as { holdIds: string[]; yes: number; change: number; inMs: number } | null
+const statusOf = async (id: string) => (await adminOf(h)<{ status: string; typedName: string | null; answeredByUserId: string | null }>(`SELECT status::text AS status, "typedName", "answeredByUserId"::text AS "answeredByUserId" FROM "ApprovalRequest" WHERE id = $1`, [id]))[0]!
+const byWorker = (holdId: string) =>
+  giveHeld({ system: system(), asPartner: partnerCallers(h.database, { tenantId: world.tenantId, correlationId: newId() }) }, holdId, h.clock)
 async function askDesign(name: string): Promise<string> {
   const id = newId()
   await planted(h, [{ sql: `INSERT INTO "ApprovalRequest" (id, "tenantId", "companyId", "recordType", "recordId", "partyId", kind, question, "dueAt", "createdById", "createdAt", "updatedAt") VALUES ($1, $2, $3, 'SalesOrder', $4, $5, 'ARTWORK', $6, $8::timestamptz + interval '5 days', $7, $8, $8)`, values: [id, world.tenantId, world.companyA, order, world.p1, `Made-up: ${name}, is it right?`, world.office.owner, before()] }])
@@ -111,8 +115,8 @@ describe('the cards of the customer’s chat', { timeout: SLOW_TEST_TIMEOUT_MS }
     // The designs are theirs to answer.
     expect(cards.find((one) => one.kind === 'DESIGN')).toMatchObject({ answers: 'YOU', oneTap: true })
     const refused = await yes(designer, card.requests)
-    expect(refused.status).toBe(403)
-    expect((await adminOf(h)<{ n: number }>(`SELECT count(*)::int AS n FROM "ChatWait" WHERE $1 = ANY (answers)`, [priced]))[0]!.n).toBe(0)
+    expect(refused.rows.filter((row) => row.held)).toEqual([])
+    expect((await adminOf(h)<{ n: number }>(`SELECT count(*)::int AS n FROM "ApprovalAnswerHold" WHERE "requestId" = $1`, [priced]))[0]!.n).toBe(0)
     expect((await statusOf(priced)).status).toBe('OPEN')
     expect(JSON.stringify(refused.body) + JSON.stringify(cards)).not.toMatch(/480|48[.,]?000|four hundred/)
   })
@@ -142,43 +146,48 @@ describe('the cards of the customer’s chat', { timeout: SLOW_TEST_TIMEOUT_MS }
   it('one tap: checked now, ten seconds with Undo, nothing answered before; taken back, the card is still there', async () => {
     const card = (await cardsOf(designer)).find((one) => one.kind === 'DESIGN')!
     const pressed = await yes(designer, card.requests)
-    expect(pressed.status, JSON.stringify(pressed.body)).toBe(201)
-    expect(pressed.body.waiting).toMatchObject({ state: 'WAITS', body: '', answers: expect.arrayContaining(designs) })
+    expect(pressed.rows, JSON.stringify(pressed.body)).toEqual(designs.map(() => expect.objectContaining({ held: true, refusal: null })))
     expect((await statusOf(designs[0]!)).status).toBe('OPEN')
-    // Its writer's page holds it; the office reads nothing of it.
-    expect((await designer.get(`/portal/threads/SalesOrder/${order}`)).body.waiting).toEqual([expect.objectContaining({ id: pressed.body.waiting.id })])
-    expect(JSON.stringify(await readThread(owner(), { type: 'SalesOrder', id: order }, { limit: 50 }))).not.toContain(pressed.body.waiting.id)
-    expect((await designer.post(`/portal/threads/waiting/${pressed.body.waiting.id}/undo`, {})).body.waiting.state).toBe('UNDONE')
-    later(CHAT_WAIT_MS + 1)
-    await byWorker(pressed.body.waiting.id)
+    // The chat says it to who pressed, with Undo, and asks no more; to a colleague it asks nothing either, and offers no Undo; the office reads nothing.
+    const said = await saidIn(designer)
+    expect(said).toMatchObject({ yes: 2, change: 0, holdIds: expect.arrayContaining(pressed.rows.map((row) => row.holdId)) })
+    expect(said!.inMs).toBeGreaterThan(8_000)
+    expect(said!.inMs).toBeLessThanOrEqual(10_000)
+    expect((await cardsOf(designer)).some((one) => one.kind === 'DESIGN')).toBe(false)
+    expect((await cardsOf(buyer)).some((one) => one.kind === 'DESIGN')).toBe(false)
+    expect(await saidIn(buyer)).toBeNull()
+    expect(JSON.stringify(await readThread(owner(), { type: 'SalesOrder', id: order }, { limit: 50 }))).not.toContain(said!.holdIds[0]!)
+    const back = await designer.post('/portal/approvals/holds/undo', { holdIds: said!.holdIds }, { headers: { 'idempotency-key': `undo-${newId()}` } })
+    expect(back.body.rows.every((row: { takenBack: boolean }) => row.takenBack), JSON.stringify(back.body)).toBe(true)
+    later(HOLD_MS + 1)
+    for (const holdId of said!.holdIds) expect(await byWorker(holdId)).toBe('NOTHING')
     expect((await statusOf(designs[0]!)).status).toBe('OPEN')
+    expect(await saidIn(designer)).toBeNull()
     expect((await cardsOf(designer)).some((one) => one.kind === 'DESIGN')).toBe(true)
   })
 
-  it('it goes by the worker with the page closed: every design answered once, in that person’s name; a colleague who had said it meanwhile changes nothing', async () => {
+  it('it goes by the worker with the page closed: every design answered once, in that person’s name; a colleague cannot answer beside it', async () => {
     const card = (await cardsOf(designer)).find((one) => one.kind === 'DESIGN')!
-    const mine = (await yes(designer, card.requests)).body.waiting as { id: string }
-    const theirs = (await yes(buyer, card.requests)).body.waiting as { id: string }
-    later(CHAT_WAIT_MS + 1)
-    await byWorker(mine.id)
-    await byWorker(theirs.id)
+    const mine = (await yes(designer, card.requests)).rows
+    expect((await yes(buyer, card.requests)).rows.map((row) => row.held)).toEqual([false, false])
+    later(HOLD_MS + 1)
+    for (const row of mine) expect(await byWorker(row.holdId!)).toBe('GIVEN')
     for (const id of designs) expect(await statusOf(id)).toEqual({ status: 'APPROVED', typedName: world.p1Designer.name, answeredByUserId: world.p1Designer.id })
-    const waits = await adminOf(h)<{ state: string; problem: string | null }>(`SELECT state::text AS state, problem FROM "ChatWait" WHERE id = ANY ($1::uuid[]) ORDER BY "createdAt"`, [[mine.id, theirs.id]])
-    expect(waits).toEqual([{ state: 'SENT', problem: null }, { state: 'SENT', problem: null }])
+    expect(await saidIn(designer)).toBeNull()
     expect((await cardsOf(buyer)).map((one) => one.kind)).toEqual(['CHANGE'])
-    // Answered: no card, and a yes again is refused in words.
-    expect((await yes(buyer, card.requests)).status).toBe(400)
+    // Answered: no card, and a yes again goes nowhere, in words.
+    expect((await yes(buyer, card.requests)).rows.every((row) => !row.held && (row.refusal?.message ?? '') !== '')).toBe(true)
   })
 
   it('the priced change is the buyer’s yes; another customer finds no chat and no card', async () => {
     const card = (await cardsOf(buyer))[0]!
-    const { waiting } = (await yes(buyer, card.requests)).body as { waiting: { id: string } }
-    later(CHAT_WAIT_MS + 1)
-    expect((await buyer.post(`/portal/threads/waiting/${waiting.id}/send`, {})).body.waiting.state).toBe('SENT')
+    const [row] = (await yes(buyer, card.requests)).rows
+    later(HOLD_MS + 1)
+    expect(await byWorker(row!.holdId!)).toBe('GIVEN')
     expect((await statusOf(priced))).toMatchObject({ status: 'APPROVED', typedName: world.people.buyer.name })
     const other = await portalAs(h, world, world.p3Buyer)
     expect((await other.get(at())).status).toBe(404)
-    // This buyer's role says no yes at all: refused before anything of the chat is read, whatever the id.
+    // This buyer's role says no yes at all: refused before anything is read, whatever the id.
     expect((await yes(other, card.requests)).status).toBe(403)
   })
 })

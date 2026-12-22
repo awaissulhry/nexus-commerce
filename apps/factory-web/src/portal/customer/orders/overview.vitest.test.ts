@@ -47,7 +47,6 @@ function modelOf(record: OrderRecord, over: Partial<OrderRecordViewModel> = {}):
     progress: { state: 'ready', read: progressRead() },
     requests: { state: 'ready', items: requestsOf() },
     withdrawHeld: null,
-    changeHeld: null,
     pay: {},
     shipments: { state: 'ready', read: shipmentsRead() },
     fileHeld: null,
@@ -145,7 +144,7 @@ describe('w2.1 the other cards: progress (L7), dates, requests (ONE Withdraw), w
     expect(model.groups[2]!.rows[0]!.withdraw).toBeNull()
     expect(requestsModelOf(inputOf(IN_PRODUCTION(), { requests: { state: 'ready', items: [] } }), NOW)!.groups).toEqual([])
     expect(requestsModelOf(inputOf(IN_PRODUCTION(), { requests: { state: 'noAccess', items: [] } }), NOW)).toBeNull()
-    expect(textOf(draw(IN_PRODUCTION(), { requests: { state: 'ready', items: [rush] } }))).toContain('Withdraw')
+    expect(textOf(draw(IN_PRODUCTION(), { requests: { state: 'ready', items: [rush] } }))).toContain('Take it back')
   })
 
   it('What you pay: price holders only; the order total, a deposit’s part payment (O1-B5), paid, still to pay; cancelled: still to pay 0', () => {

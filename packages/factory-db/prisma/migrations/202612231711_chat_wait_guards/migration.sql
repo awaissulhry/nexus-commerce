@@ -6,7 +6,7 @@
 --               seconds. Born waiting at version 1, by such a person, with words or files, for at most a minute. What it says never changes: only its state, and what came of it. WAITS → GOING or
 --               UNDONE; GOING → GOING (taken up again when nobody finished), SENT with the message it became (of the same customer, shared, by
 --               the same writer) or FAILED with why; FAILED → UNDONE (its writer took the words back). Every move is a version. SENT and UNDONE
---               are the end. Or it answers questions of the factory (`answers`, of its own customer): it is sent when they are answered.
+--               are the end. (A customer's yes to a question of the factory waits by its own table: ApprovalAnswerHold.)
 --   MessageOk   one person's OK under one message. By a customer's person: under a message shared with their own customer, and it names the
 --               customer. By the office or the floor: it names none. Never under a system line. Never changed: taken back is deleted.
 --   MessageErasure   everybody deletes their OWN message for everyone: a worker too (one they wrote; byWorkerId). As before for
@@ -17,16 +17,13 @@
 
 -- ---- ChatWait -----------------------------------------------------------------------------------------------------------------------------
 ALTER TABLE "ChatWait" ADD CONSTRAINT "ChatWait_content_check"
-  CHECK (btrim("bodyText") <> '' OR cardinality("attachmentFileIds") > 0 OR cardinality("answers") > 0);
--- An answer is the customer's: "yes" to questions the factory asked it. It becomes those answers, not a message of its own.
-ALTER TABLE "ChatWait" ADD CONSTRAINT "ChatWait_answers_check"
-  CHECK (cardinality("answers") = 0 OR ("fromPortal" AND "messageId" IS NULL AND cardinality("answers") <= 20));
+  CHECK (btrim("bodyText") <> '' OR cardinality("attachmentFileIds") > 0);
 ALTER TABLE "ChatWait" ADD CONSTRAINT "ChatWait_door_check"
   CHECK ("fromPortal" = ("portalCompanyId" IS NOT NULL));
 ALTER TABLE "ChatWait" ADD CONSTRAINT "ChatWait_time_check"
   CHECK ("goesAt" >= "createdAt" AND "goesAt" <= "createdAt" + interval '1 minute');
 ALTER TABLE "ChatWait" ADD CONSTRAINT "ChatWait_ended_check"
-  CHECK (("state" = 'SENT') = ("messageId" IS NOT NULL OR (cardinality("answers") > 0 AND "state" = 'SENT')) AND ("problem" IS NULL OR "state" IN ('FAILED', 'UNDONE')) AND ("state" <> 'FAILED' OR "problem" IS NOT NULL));
+  CHECK (("state" = 'SENT') = ("messageId" IS NOT NULL) AND ("problem" IS NULL OR "state" IN ('FAILED', 'UNDONE')) AND ("state" <> 'FAILED' OR "problem" IS NOT NULL));
 
 CREATE FUNCTION "factory_chat_wait_guard"() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
@@ -40,10 +37,6 @@ BEGIN
     IF NOT EXISTS (SELECT 1 FROM "User" u WHERE u."tenantId" = NEW."tenantId" AND u."id" = NEW."authorId"
                       AND CASE WHEN NEW."fromPortal" THEN u."audience" = 'PARTNER' AND u."partyId" = NEW."partyId" ELSE u."audience" = 'OFFICE' END) THEN
       RAISE EXCEPTION 'chat wait: message % is written by an office person, or by one of its own customer''s people', NEW."id"
-        USING ERRCODE = 'check_violation';
-    END IF;
-    IF cardinality(NEW."answers") > 0 AND (SELECT count(*) FROM "ApprovalRequest" a WHERE a."tenantId" = NEW."tenantId" AND a."partyId" = NEW."partyId" AND a."id" = ANY (NEW."answers")) <> cardinality(NEW."answers") THEN
-      RAISE EXCEPTION 'chat wait: answer % answers questions asked of its own customer, each once', NEW."id"
         USING ERRCODE = 'check_violation';
     END IF;
     RETURN NULL;
@@ -61,7 +54,7 @@ BEGIN
     RAISE EXCEPTION 'chat wait: message % only moves on: going, sent, taken back, or not sent', OLD."id"
       USING ERRCODE = 'check_violation';
   END IF;
-  IF NEW."state" = 'SENT' AND cardinality(NEW."answers") = 0 AND NOT EXISTS (
+  IF NEW."state" = 'SENT' AND NOT EXISTS (
        SELECT 1 FROM "Message" m JOIN "Thread" t ON t."tenantId" = m."tenantId" AND t."id" = m."threadId"
         WHERE m."tenantId" = NEW."tenantId" AND m."id" = NEW."messageId" AND m."audience" = 'PARTNER' AND m."partyId" = NEW."partyId"
           AND CASE WHEN NEW."fromPortal" THEN m."direction" = 'INBOUND' ELSE m."direction" = 'OUTBOUND' AND m."authorId" = NEW."authorId" END

@@ -29,8 +29,6 @@ model ChatWait {
   fromPortal        Boolean       @default(false)
   /// fromPortal: the company whose portal they wrote it in.
   portalCompanyId   String?       @db.Uuid
-  /// fromPortal: one tap on a card of the chat — the questions (approval requests of this customer) it says yes to. Empty: a message. Never changes.
-  answers           String[]      @default([]) @db.Uuid
   bodyText          String        @default("")
   /// The chat's own files that go with it; the office's until it goes.
   attachmentFileIds String[]      @default([]) @db.Uuid

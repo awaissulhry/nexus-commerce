@@ -6,31 +6,29 @@ import { Button } from '@nexus/ui/primitives'
 import { useLocale, useT } from '../../../i18n/provider'
 import { useThumbnail } from '../../card/use-thumbnails'
 import { UndoFoot } from '../../card/view/WaitFoot'
-import type { PartnerCard, PartnerCards as PartnerCardsModel, PartnerYes } from '../cards'
+import type { PartnerCard, PartnerCards as PartnerCardsModel, PartnerSaid } from '../cards'
 import '../cards.css'
 
 /**
  * What waits for the customer's answer, at the end of its chat: one card per question with its buttons (a design, a change the factory answered, a new
- * price, a new day, anything else), and one small line for what it just said yes to, with Undo for ten seconds. A card with an amount says to a person who
+ * price, a new day, anything else), and one small line for what it just answered, with Undo for ten seconds. A card with an amount says to a person who
  * sees no prices only that there is one and who of theirs answers it: no sum and no button.
  */
 export interface PartnerCardsActions {
   readonly onYes?: ((cardId: string) => void) | undefined
   /** Its own window: a change to ask for, a no, or anything that needs more than one tap. */
   readonly onAnswer?: ((cardId: string) => void) | undefined
-  readonly onUndo?: ((id: string) => void) | undefined
+  readonly onUndoAnswer?: (() => void) | undefined
 }
 
 const ICON = { DESIGN: ImageIcon, CHANGE: ArrowLeftRight, PRICE: Tag, DATE: CalendarDays, OTHER: CircleHelp } as const
 
 export function PartnerCards({ model, actions }: { model: PartnerCardsModel; actions?: PartnerCardsActions | undefined }): ReactNode {
   const t = useT('record-thread-partner')
-  if (model.cards.length === 0 && model.said.length === 0) return null
+  if (model.cards.length === 0 && !model.said) return null
   return (
     <div className="fw-rtp-cards" role="group" aria-label={t('card.label')}>
-      {model.said.map((yes) => (
-        <SaidLine key={yes.id} yes={yes} onUndo={() => actions?.onUndo?.(yes.id)} />
-      ))}
+      {model.said ? <SaidLine said={model.said} onUndo={() => actions?.onUndoAnswer?.()} /> : null}
       {model.cards.map((card) => (
         <Card key={card.id} card={card} busy={model.busy === card.id} problem={model.busy === null || model.busy === undefined ? (model.problem ?? null) : null} actions={actions} />
       ))}
@@ -117,25 +115,14 @@ function Picture({ id, name, more }: { id: string; name: string; more: number })
 }
 
 /** "You said yes to 3 designs · Goes in 7 s · Undo". */
-function SaidLine({ yes, onUndo }: { yes: PartnerYes; onUndo: () => void }): ReactNode {
-  const t = useT('record-thread-partner')
+function SaidLine({ said, onUndo }: { said: PartnerSaid; onUndo: () => void }): ReactNode {
   const card = useT('record-thread-card')
+  const going = <span>{card('outbox.sending')}</span>
   return (
     <p className="fw-rtp-said" role="status">
       <CircleCheck size={14} aria-hidden />
-      <span>{t('card.said', { count: yes.count })}</span>
-      {yes.unsent.state === 'waiting' ? (
-        <UndoFoot until={yes.unsent.until} onUndo={onUndo} done={<span>{card('outbox.sending')}</span>} />
-      ) : yes.unsent.state === 'sending' ? (
-        <span>{card('outbox.sending')}</span>
-      ) : (
-        <>
-          <span className="is-bad">{card('outbox.failed', { reason: card(yes.unsent.reason) })}</span>
-          <Button size="sm" onClick={onUndo}>
-            {t('card.saidDismiss')}
-          </Button>
-        </>
-      )}
+      <span>{said.words}</span>
+      {said.problem ? <span className="is-bad">{said.problem}</span> : said.until === null || said.busy ? going : <UndoFoot until={said.until} onUndo={onUndo} done={going} />}
     </p>
   )
 }

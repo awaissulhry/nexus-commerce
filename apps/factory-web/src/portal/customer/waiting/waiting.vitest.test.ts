@@ -27,7 +27,7 @@ let seq = 0
 const uuid = () => `b2b2b2b2-0000-4000-8000-${String(++seq).padStart(12, '0')}`
 
 function approval(kind: ApprovalKind, over: Partial<WaitingApproval> = {}): WaitingApproval {
-  return { id: uuid(), kind, words: say(`${BRAND_BETA.numbers.style} · ${kind.toLowerCase()}`), question: 'Made-up: please look at it.', dueAt: '2026-11-21T16:00:00Z', status: 'OPEN', waitingFor: null, waitingForBuyer: false, ...over }
+  return { id: uuid(), kind, words: say(`${BRAND_BETA.numbers.style} · ${kind.toLowerCase()}`), question: 'Made-up: please look at it.', dueAt: '2026-11-21T16:00:00Z', status: 'OPEN', waitingFor: null, waitingForBuyer: false, files: [], ...over }
 }
 
 const task = (approvalId: string, over: Partial<TaskLink> = {}): TaskLink => ({ href: `${PREFIX}/open/ApprovalRequest/${approvalId}`, askedBy: 'Bea Esempio', due: { at: '2026-11-21T16:00:00Z', state: 'soon' }, ...over })

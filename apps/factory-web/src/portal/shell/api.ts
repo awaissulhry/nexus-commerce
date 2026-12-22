@@ -202,8 +202,6 @@ const partnerWaiting = z.object({
   id: z.string(),
   state: z.enum(CHAT_WAIT_STATES),
   body: z.string(),
-  /** The questions it says yes to (a card of the chat); empty: a message. */
-  answers: z.array(z.string()).optional().default([]),
   attachments: z.array(z.object({ id: z.string(), originalName: z.string(), contentType: z.string(), sizeBytes: z.number(), seconds: z.number().optional() })),
   at: z.string(),
   inMs: z.number(),
@@ -263,7 +261,7 @@ export const writeMessage = async (api: ApiClient, type: string, id: string, bod
 export const takeBackMessage = async (api: ApiClient, id: string, idempotencyKey: string): Promise<PartnerWaiting> => partnerWaitingFrom((await api.post(waitingPath(id, 'undo'), { body: {}, schema: waitingAnswer, idempotencyKey })).waiting)
 export const sendWaitingMessage = async (api: ApiClient, id: string): Promise<PartnerWaiting> => partnerWaitingFrom((await api.post(waitingPath(id, 'send'), { body: {}, schema: waitingAnswer })).waiting)
 
-// ---- what waits for the customer's answer in a chat, as cards; one tap says yes (ten seconds with Undo, as a message) -----------------
+// ---- what waits for the customer's answer in a chat, as cards; one tap says yes (some seconds with Undo) -----------------
 const chatCard = z.object({
   id: z.string(),
   kind: z.enum(['DESIGN', 'CHANGE', 'PRICE', 'DATE', 'OTHER']).catch('OTHER'),
@@ -283,8 +281,11 @@ const chatCard = z.object({
 })
 export type ChatCardRead = z.infer<typeof chatCard>
 const cardsPath = (type: string, id: string) => `/portal/chat/threads/${encodeURIComponent(type)}/${encodeURIComponent(id)}/cards`
-export const fetchChatCards = async (api: ApiClient, type: string, id: string, signal?: AbortSignal): Promise<ChatCardRead[]> => (await api.get(cardsPath(type, id), { schema: z.object({ cards: z.array(chatCard) }), signal })).cards
-export const sayYesOnCard = async (api: ApiClient, type: string, id: string, requests: ChatCardRead['requests'], idempotencyKey: string): Promise<PartnerWaiting> => partnerWaitingFrom((await api.post(`${cardsPath(type, id)}/yes`, { body: { requests }, schema: waitingAnswer, idempotencyKey })).waiting)
+const chatSaid = z.object({ holdIds: z.array(z.string()), yes: z.number(), change: z.number(), inMs: z.number() })
+export type ChatSaidRead = z.infer<typeof chatSaid>
+/** The open questions of the chat, and what this person answered there a moment ago (the answer itself: customer/answers, one way for every page). */
+export const fetchChatCards = (api: ApiClient, type: string, id: string, signal?: AbortSignal): Promise<{ cards: ChatCardRead[]; said: ChatSaidRead | null }> =>
+  api.get(cardsPath(type, id), { schema: z.object({ cards: z.array(chatCard), said: chatSaid.nullable().default(null) }), signal })
 
 // ---- F-CP-156 (customer page plan C7, D12; 12 §5; B-CP-078, B-CP-079): "Ask <name>, factory designer" ------------------------------
 // GET /portal/factory-designer → the ONE name the customer may ask (the designer while active, else the backup; null: none) — never an

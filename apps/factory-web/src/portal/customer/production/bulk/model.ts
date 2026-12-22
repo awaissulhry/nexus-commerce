@@ -13,7 +13,7 @@ import type { ChangeRules } from '../../orders/api' // F-PR-23b
  * F-PR-23a — the bulk bar on My production (production plan §1 "Bulk", §3 "Customer urgency", §5 Portal › Production; 17-web-r2
  * §1.5; lead picks L25; review fixes R-49, R-50, R-64; walls PW-11, PW-12), pure. The rows the customer picked (box, x, Shift-click;
  * on a phone Select on the cards), the bar on the first pick: how many, Select all, at most five actions — Mark urgent · Mark regular
- * · Move to top (· Approve · Ask ▾ with F-PR-23b) — and More ▾ Report a problem · Download files · Export; at most 50 at a time.
+ * · Move to top (· Ask ▾) — and More ▾ Report a problem · Download files · Export; at most 50 at a time.
  * Before Send a review names each order and what will happen (urgent now with its own place in its list; asked of us: over its
  * limit or from Cutting; cannot, and why); after Send one result per row, and Undo puts the urgency and the order back (and
  * withdraws what Mark urgent asked of us).
@@ -46,7 +46,7 @@ export const keepPicked = (selected: readonly string[], rows: readonly Productio
 export const allIdsOf = (rows: readonly ProductionRow[]): string[] => rows.map((row) => row.id)
 
 // ── the bar ─────────────────────────────────────────────────────────────────────────────────────────────────────────
-export const BULK_ACTIONS = ['URGENT', 'REGULAR', 'TOP', 'APPROVE', 'ASK_HOLD', 'ASK_CANCEL', 'ASK_RESUME', 'REPORT', 'FILES', 'EXPORT'] as const
+export const BULK_ACTIONS = ['URGENT', 'REGULAR', 'TOP', 'ASK_HOLD', 'ASK_CANCEL', 'ASK_RESUME', 'REPORT', 'FILES', 'EXPORT'] as const
 export type BulkActionId = (typeof BULK_ACTIONS)[number]
 
 export interface BulkFacts {
@@ -65,10 +65,6 @@ export interface BulkFacts {
   /** A bulk action is being sent or a file made. */
   readonly busy: boolean
   // ---- F-PR-23b
-  /** portal.approvals.view: Approve (absent: not drawn). */
-  readonly mayApprove?: boolean
-  /** portal.approve: the role answers approvals (else Approve is held with why). */
-  readonly mayAnswer?: boolean
   /** The kinds the customer's limits open for Ask ▾ (null: being read; absent: no Ask ▾). Drawn only with `mayAsk`. */
   readonly askKinds?: readonly BulkAskKind[] | null
   // ---- end F-PR-23b
@@ -88,7 +84,7 @@ export interface BulkBar {
   readonly count: number
   /** "Select all 12" while some rows are not picked; null when every row is. */
   readonly selectAll: string | null
-  /** The bar's own actions, in order (at most five: the marks, Move to top, then Approve and Ask with F-PR-23b). */
+  /** The bar's own actions, in order (the marks, Move to top). */
   readonly actions: readonly BulkAction[]
   /** More ▾: Report a problem, Download files, Export. */
   readonly more: readonly BulkAction[]
@@ -118,11 +114,6 @@ export function bulkBarOf(picked: readonly ProductionRow[], total: number, facts
     actions.push({ id: 'URGENT', label: t('bulk.markUrgent'), hint: null, held: common ?? (urgent === count ? t('bulk.held.allUrgent') : null) })
     actions.push({ id: 'REGULAR', label: t('bulk.markRegular'), hint: null, held: common ?? (urgent === 0 ? t('bulk.held.allRegular') : null) })
     actions.push({ id: 'TOP', label: t('bulk.toTop'), hint: null, held: common ?? (urgent === 0 ? t('bulk.held.markFirst') : null) })
-  }
-  // ---- F-PR-23b: Approve (the approvals waiting on the picked orders) and Ask ▾
-  if (facts.mayApprove) {
-    const waiting = picked.filter((row) => row.waiting.code === 'YOU').length
-    actions.push({ id: 'APPROVE', label: waiting > 0 ? t('bulk.approve.action', { count: waiting }) : t('bulk.approve.actionNone'), hint: null, held: common ?? (waiting === 0 ? t('bulk.held.nothingWaits') : !facts.mayAnswer ? t('bulk.approve.heldRole') : null) })
   }
   const ask = facts.mayAsk && facts.askKinds !== undefined ? askItemsOf(count, facts.askKinds, facts, t) : null
   // ---- end F-PR-23b

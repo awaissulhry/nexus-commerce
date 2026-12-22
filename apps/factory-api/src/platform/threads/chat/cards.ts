@@ -1,25 +1,17 @@
 import type { FastifyRequest } from 'fastify'
-import type { Prisma } from '@nexus/factory-db'
+import { undoShownUntil } from '@nexus/factory-domain/approvals-out/hold'
 import type { ApprovalKind } from '@nexus/factory-domain/approvals-out/kinds'
 import { PORTAL_APPROVALS_VIEW } from '@nexus/factory-domain/approvals-out/permissions'
 import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
 import { PORTAL_APPROVE } from '@nexus/factory-domain/auth/partners/permissions'
-import { ValidationError } from '@nexus/factory-domain/core/errors'
 import { asMoney, type Money } from '@nexus/factory-domain/money/marked'
-import { newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
-import { eventFor } from '@nexus/factory-domain/events/define'
-import { CHAT_WAIT_MS } from '@nexus/factory-domain/threads/chat/waiting'
-import { events as threadEvents } from '@nexus/factory-domain/threads/events'
-import { command } from '../../../core/command'
 import { serverClock } from '../../../core/time'
-import { checkYes, evidenceOf, questionsOfChat, type ChatQuestion } from '../../approvals-out/answer'
-import { systemCallerOf } from '../../files/files'
+import { questionsOfChat, type ChatAnswer, type ChatQuestion } from '../../approvals-out/answer'
 import { partyReaders } from '../../portal/tasks/people'
-import { partnerCallerOf, partnerReaderOf, type PartnerCaller } from '../../search/partner/session'
+import { partnerCallerOf, partnerReaderOf } from '../../search/partner/session'
 import type { CardKind } from './card-kinds'
 import { chatReaderOf, openChat, type ChatKey } from './chat-reader'
-import { ownPortalWaiting, type PortalWaitingView } from './portal-waiting'
 
 /**
  * What waits for the customer's answer in this chat, as cards with their buttons (GET /portal/chat/threads/:type/:id/cards): a design to look at, a
@@ -29,11 +21,9 @@ import { ownPortalWaiting, type PortalWaitingView } from './portal-waiting'
  *   the money wall   a question with an amount shows a person who sees no prices that there IS one and who of theirs answers it: no sum, no words of
  *                    the question (they may name it), no picture, no button. The sums that do stand here carry the price mark, so the API's own filter
  *                    takes them out of every answer to a reader without that right a second time.
- *   one tap          "Yes" to designs, and to a change the factory answered: POST …/cards/yes. It waits its ten seconds on the server like a message
- *                    (ChatWait `answers`), then it is that person's own answer, with their name. Everything else opens the question's own window.
+ *   one tap          "Yes" to designs, and to a change the factory answered: the portal's one way to answer (POST /portal/approvals/hold), which waits its
+ *                    seconds with Undo and then is that person's own answer. One whose answer waits already is no card. Everything else opens its window.
  */
-
-const messageWaits = threadEvents.find((event) => event.type === 'thread.message_waits')!
 
 /** The kinds that are a drawing to look at: several of one chat are one card. */
 const DESIGN: ReadonlySet<ApprovalKind> = new Set(['PROOF', 'ARTWORK'])
@@ -66,13 +56,29 @@ export interface ChatCard {
 
 const kindOf = (kind: ApprovalKind, priced: boolean): CardKind => (DESIGN.has(kind) ? 'DESIGN' : kind === 'COUNTER_OFFER' ? 'CHANGE' : priced ? 'PRICE' : kind === 'REPROMISE' ? 'DATE' : 'OTHER')
 
+/** What this reader answered here a moment ago and can still take back, all of it with one Undo. */
+export interface ChatSaid {
+  readonly holdIds: string[]
+  /** How many got a yes, how many a wish to change. */
+  readonly yes: number
+  readonly change: number
+  /** How long Undo still stands, by the server's clock (0: it is on its way to the factory). */
+  readonly inMs: number
+}
+function saidOf(answered: readonly ChatAnswer[], now: Date): ChatSaid | null {
+  if (answered.length === 0) return null
+  const change = answered.filter((one) => one.decision === 'REFUSED').length
+  return { holdIds: answered.map((one) => one.holdId), yes: answered.length - change, change, inMs: Math.min(...answered.map((one) => Math.max(0, (undoShownUntil({ state: 'WAITING', finalAt: one.finalAt }, now)?.getTime() ?? 0) - now.getTime()))) }
+}
+
 /** GET /portal/chat/threads/:recordType/:recordId/cards */
-export async function chatCards(request: FastifyRequest, key: ChatKey): Promise<{ cards: ChatCard[] }> {
+export async function chatCards(request: FastifyRequest, key: ChatKey): Promise<{ cards: ChatCard[]; said: ChatSaid | null }> {
   const caller = partnerCallerOf(request)
   await openChat(chatReaderOf(request), key) // the chat's own walls: not theirs, not found
   const now = serverClock.now()
-  const questions = await questionsOfChat(request, key, now)
-  if (questions.length === 0) return { cards: [] }
+  const { questions, answered } = await questionsOfChat(request, key, now)
+  const said = saidOf(answered, now)
+  if (questions.length === 0) return { cards: [], said }
   const colleagues = questions.every((question) => question.may.mine) ? [] : await partnerReaderOf(request, caller).inTenant((client) => partyReaders(client, caller.context.tenantId, caller.context.partyId, caller.session.company.id, now))
   const at = { companyId: caller.session.company.id, partyId: caller.context.partyId }
   /** Who of theirs answers it: the approver they named, else everybody who may (and sees prices, when an amount goes with it). */
@@ -86,7 +92,7 @@ export async function chatCards(request: FastifyRequest, key: ChatKey): Promise<
     return new Map(rows.flatMap((row) => (orders.has(row.orderId) ? [[row.id, { currency: orders.get(row.orderId)!, fee: row.counterFee! }] as const] : [])))
   })
   const cards = questions.map((question) => cardOf(question, whoAnswers, fees.get(question.row.recordId) ?? null))
-  return { cards: together(cards) }
+  return { cards: together(cards), said }
 }
 
 /** What a counter-offer asks on top of the order (minor units), for a reader who sees prices. */
@@ -130,39 +136,4 @@ function together(cards: readonly ChatCard[]): ChatCard[] {
     files: designs.reduce((sum, card) => sum + card.files, 0),
   }
   return cards.flatMap((card) => (card === first ? [all] : designs.includes(card) ? [] : [card]))
-}
-
-/** POST /portal/chat/threads/:recordType/:recordId/cards/yes: every check now, then it waits its ten seconds. */
-export async function sayYesInChat(request: FastifyRequest, key: ChatKey, input: { readonly requests: readonly { readonly id: string; readonly version: number }[] }, idempotencyKey?: string): Promise<{ waiting: PortalWaitingView }> {
-  const caller = partnerCallerOf(request)
-  const opened = await openChat(chatReaderOf(request), key)
-  const requests = [...new Map(input.requests.map((one) => [one.id, one])).values()]
-  const now = serverClock.now()
-  const here = new Map((await questionsOfChat(request, key, now)).map((question) => [question.row.id, question]))
-  const strange = requests.findIndex((one) => !here.has(one.id) || !ONE_TAP.has(here.get(one.id)!.row.kind as ApprovalKind))
-  if (requests.length === 0 || strange !== -1) throw new ValidationError('Answered or changed meanwhile: read the chat again.', [{ path: `body/requests/${Math.max(strange, 0)}`, message: 'Answered or changed meanwhile: read the chat again.' }])
-  const typedName = caller.session.person.displayName
-  for (const one of requests) await checkYes(request, one.id, { typedName, version: one.version }, now)
-  const waitId = await waits(request, caller, key, opened.companyId, { requests, typedName }, idempotencyKey)
-  return { waiting: await ownPortalWaiting(request, waitId) }
-}
-
-async function waits(request: FastifyRequest, caller: PartnerCaller, key: ChatKey, companyId: string | null, yes: { readonly requests: readonly { readonly id: string; readonly version: number }[]; readonly typedName: string }, idempotencyKey: string | undefined): Promise<string> {
-  const extra = { typedName: yes.typedName, versions: Object.fromEntries(yes.requests.map((one) => [one.id, one.version])), evidence: { ...evidenceOf(request) } }
-  const { result } = await command(
-    systemCallerOf(request)(caller.context.tenantId),
-    { name: 'portal.chatYes', idempotencyKey: idempotencyKey ? `${caller.context.actorId}.${idempotencyKey}` : undefined, input: { recordType: key.type, recordId: key.id, personId: caller.context.actorId, requests: yes.requests.map((one) => ({ ...one })) } },
-    async (tools) => {
-      const id = newId()
-      const goesAt = new Date(tools.now.getTime() + CHAT_WAIT_MS)
-      await tools.tx.chatWait.create({
-        data: { id, companyId, partyId: caller.context.partyId, recordType: key.type, recordId: key.id, authorId: caller.context.actorId, fromPortal: true, portalCompanyId: caller.session.company.id, answers: yes.requests.map((one) => one.id), bodyText: '', attachmentFileIds: [], extra: extra as Prisma.InputJsonObject, state: 'WAITS', goesAt, createdAt: tools.now, updatedAt: tools.now },
-        select: { id: true },
-      })
-      tools.audit({ recordType: 'ChatWait', recordId: id, companyId, after: { recordType: key.type, recordId: key.id, byPortalPerson: caller.context.actorId, state: 'WAITS', goesAt: goesAt.toISOString(), yesTo: yes.requests.map((one) => one.id) } })
-      tools.emit(eventFor(messageWaits, { subject: key.id, companyId, siteId: null, payload: { waitId: id, recordType: key.type, recordId: key.id, goesAt: goesAt.toISOString() } }))
-      return { waitId: id }
-    },
-  )
-  return result.waitId
 }

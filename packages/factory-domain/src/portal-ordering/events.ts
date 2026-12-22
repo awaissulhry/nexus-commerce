@@ -14,6 +14,8 @@ import { defineEvent } from '../events/define'
  *   portal_order_request.refused    the office refused it in words
  *   portal_order_request.withdrawn  the customer withdrew it before the office decided
  *   portal_order_request.draft_changed  B-CP-071: a customer changed one of its drafts (the office reads drafts, read-only)
+ *   portal_order_request.discard_held  the customer deleted a draft and may still bring it back for some seconds: the worker deletes
+ *                                    it at `discardAt`; no screen of the office hears it
  *   portal_order_request.taken_back  owb- po1.2: the customer took a sent request back to its draft (number kept) before the
  *                                    office decided it
  *   portal_order_request.picture_set  N9: the order's picture was chosen or cleared on a Draft or Sent order, from either door
@@ -69,6 +71,12 @@ export const events = [
     live: { permission: 'orders.view', fields: ['requestId'] },
   }),
   // ---- end B-CP-071
+  defineEvent({
+    type: 'portal_order_request.discard_held',
+    context: 'portal-ordering',
+    description: 'A customer deleted a draft order in its portal and can bring it back for some seconds; the worker deletes it at `discardAt`.',
+    payload: z.strictObject({ requestId: z.uuid(), partyId: z.uuid(), discardAt: z.string() }),
+  }),
   // ---- owb- po1.2 (order workflow, "Take it back"; design § 5zi): a SENT request went back to its DRAFT before the office decided it
   // (its number kept). The office's Incoming reads it again (it lists no draft) and the customer's sheet and draft page read again.
   // Ids only; the party only ROUTES the message (as draft_changed).

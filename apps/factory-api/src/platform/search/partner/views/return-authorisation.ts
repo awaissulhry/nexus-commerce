@@ -11,6 +11,7 @@ import { definePartnerView, holdsTyped, idsOf, ownNumberTyped } from '../view'
 export default definePartnerView({
   recordType: 'ReturnAuthorisation',
   group: 'returns',
+  rights: ['portal.returns.view'],
   kinds: ['CUSTOMER'],
   async read(client, ids) {
     const rows = await client.returnAuthorisation.findMany({
