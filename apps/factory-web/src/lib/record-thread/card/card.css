@@ -953,7 +953,7 @@ button.fw-rt-corr {
 }
 
 .fw-rt-quick:focus-visible {
-  outline: 2px solid var(--nds-focus-ring);
+  outline: 2px solid var(--nds-text);
   outline-offset: 1px;
 }
 
@@ -1178,7 +1178,7 @@ button.fw-rt-ok::after {
 }
 
 button.fw-rt-ok:focus-visible {
-  outline: 2px solid var(--nds-focus-ring);
+  outline: 2px solid var(--nds-text);
   outline-offset: 2px;
 }
 
@@ -1215,7 +1215,7 @@ button.fw-rt-ok:focus-visible {
 }
 
 .fw-rt-sheet-row:focus-visible {
-  outline: 2px solid var(--nds-focus-ring);
+  outline: 2px solid var(--nds-text);
   outline-offset: -2px;
 }
 
