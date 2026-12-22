@@ -132,7 +132,7 @@ export function DraftSendModal({ groups, make, notes, suppliers, heldReason, onQ
           stackOnPhone
           columns={['PO', 'Supplier', 'Lines', 'Value', 'Send to the supplier']}
           align={['left', 'left', 'left', 'left', 'left']}
-          widths={['110px', '22%', '22%', '16%', undefined]}
+          widths={['140px', '20%', '22%', '12%', undefined]}
           rows={pos.map(m => {
             const g = groups.find(x => x.supplierId === answer.createdPos.find(p => p.id === m.id)?.supplierId)
             // With a raise the supplier's lines are on two rows or partly there already: only the euros are worked out per PO.
@@ -180,7 +180,7 @@ export function DraftSendModal({ groups, make, notes, suppliers, heldReason, onQ
           <span className={s.cardSub}>{units.toLocaleString('en-GB')} units · {euros(cents)} · lines at 0 are skipped and listed</span>
           <span className={s.rowActions}>
             <Button onClick={onClose} heldReason={creating ? 'The drafts are being made' : null}>Cancel</Button>
-            <Button variant="primary" onClick={() => void create()} heldReason={held} aria-busy={creating || undefined}>
+            <Button wrap variant="primary" onClick={() => void create()} heldReason={held} aria-busy={creating || undefined}>
               {creating ? 'Drafting…' : createLabel(draftTotals(draftGroupsNow()), 'Draft')}
             </Button>
           </span>
@@ -202,7 +202,7 @@ export function DraftSendModal({ groups, make, notes, suppliers, heldReason, onQ
                 <span className={s.cardSub}>{[supplierMeta(g), `${go} ${go === 1 ? 'SKU' : 'SKUs'}`, `${g.units.toLocaleString('en-GB')} u`, valueWords(g)].filter(Boolean).join(' · ')}</span>
                 {open && (
                   <span className={s.skipNote}>
-                    <Info size={13} aria-hidden /> Has draft <Link href={`/fulfillment/purchase-orders/${encodeURIComponent(open.purchaseOrderId)}`} className="nds-cell-title-link">{open.poNumber}</Link> already. {openDraftWords(toDraftGroups([g])[0])}
+                    <Info size={13} aria-hidden /> <span>Has draft <Link href={`/fulfillment/purchase-orders/${encodeURIComponent(open.purchaseOrderId)}`} className="nds-cell-title-link">{open.poNumber}</Link> already. {openDraftWords(toDraftGroups([g])[0])}</span>
                   </span>
                 )}
               </div>

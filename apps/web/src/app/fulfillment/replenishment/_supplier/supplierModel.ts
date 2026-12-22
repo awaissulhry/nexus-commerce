@@ -21,7 +21,7 @@
 import { SUPPLY_LEVELS, supplySeverity, type SupplyLevel } from '@nexus/shared/supply-status'
 import { waitsForOrder } from '../_lib/dismissed'
 import { lineStart, orders, stepQty, type DraftGroup, type DraftLine } from '../_suggestions/bulkModel'
-import { euros, joinDraftOf, openDraftOf, raiseWords, rowValueCents, type ContainerFill, type OpenPoRef, type SuggestionRow } from '../_suggestions/suggestionsModel'
+import { euros, joinDraftOf, openDraftOf, raiseWords, rowValueCents, supplierDrafts, type ContainerFill, type OpenPoRef, type SuggestionRow } from '../_suggestions/suggestionsModel'
 import { LEVEL_WORDS, ladderCounts, levelOf, type LevelCounts } from '../_suggestions/supplyModel'
 import { levelsFromUrgency, type Urgency } from '../_lib/replParams'
 import { toParams, type SearchInput } from '../../_area/window/windowParam'
@@ -359,7 +359,8 @@ export type SupplierStep = { kind: 'set' } | { kind: 'open'; draft: OpenPoRef } 
 
 /**
  * The supplier's one button. "Open PO-…" only when nothing is left to send; while a line still needs an order it says what
- * the press does to the open draft: "Raise PO-9 1 → 22", "Add 2 lines to PO-9", "Update PO-9 · 3 lines".
+ * the press does to the open draft: "Raise PO-9 1 → 22", "Add 2 lines to PO-9", "Update PO-9 · 3 lines". With several open
+ * drafts it names one only when every line goes to it.
  */
 export function supplierStep(g: Pick<SupplierGroup, 'supplierId' | 'lines' | 'openDraft'>, fresh = 'Draft PO'): SupplierStep {
   if (!g.supplierId) return { kind: 'set' }
@@ -372,7 +373,11 @@ export function supplierStep(g: Pick<SupplierGroup, 'supplierId' | 'lines' | 'op
   const lines = `${go.length} ${go.length === 1 ? 'line' : 'lines'}`
   if (raises.length === 1 && go.length === 1) return { kind: 'draft', label: raiseWords(raises[0], raises[0].qty) }
   if (!g.openDraft) return { kind: 'draft', label: fresh }
-  return { kind: 'draft', label: raises.length ? `Update ${g.openDraft.poNumber} · ${lines}` : `Add ${lines} to ${g.openDraft.poNumber}` }
+  const one = supplierDrafts(g.lines.map(l => l.row), g.supplierId).length === 1
+  if (!raises.length) return { kind: 'draft', label: `Add ${lines} to ${one ? g.openDraft.poNumber : 'the newest draft'}` }
+  const onto = new Set(raises.map(r => r.poNumber))
+  const to = one || (raises.length === go.length && onto.size === 1) ? raises[0].poNumber : 'the open drafts'
+  return { kind: 'draft', label: `Update ${to} · ${lines}` }
 }
 
 /** Under the quantity: "PO-9 has 1" (the press raises it) · "suggested 48" · "suggested 48 · 12 on a draft". */

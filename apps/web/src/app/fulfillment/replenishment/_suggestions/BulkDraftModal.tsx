@@ -17,7 +17,7 @@
 import { useMemo, useState } from 'react'
 import { Copy, ExternalLink, FileText, Mail, ShoppingCart } from 'lucide-react'
 import { Banner, Modal, ProgressBar, SummaryTable, useToast } from '@/design-system/components'
-import { IdentityCell, SkuTag } from '@/design-system/grid'
+import { IdentityCell } from '@/design-system/grid'
 import { Button, Checkbox, Pill, Textarea } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
 import { commandConflictMessage, sendCommand, useCommandKey } from '@/lib/command-key'
@@ -115,7 +115,7 @@ export function BulkDraftModal({ rows, fills, heldReason, windowHref, onClose, o
                     : <span>{m.ref}</span>}
                   <Pill tone={m.kind === 'po' ? 'neutral' : 'info'}>{m.kind === 'po' ? 'Draft' : 'Planned'}</Pill>
                 </span>,
-                <div key="for" className={s.cellStack}><span>{m.forWhom}</span><span className={s.cellSub}>{m.detail}</span></div>,
+                <div key="for" className={s.cellStack}><span>{m.forWhom}</span><span className={s.groupMeta}>{m.detail}</span></div>,
                 m.valueCents == null ? '—' : euros(m.valueCents),
                 m.kind === 'po' ? (
                   <div key="next" className={s.groupActions}>
@@ -128,7 +128,7 @@ export function BulkDraftModal({ rows, fills, heldReason, windowHref, onClose, o
                       </Button>
                     )}
                   </div>
-                ) : <span key="next" className={s.cellSub}>Work orders: Purchase orders › Work orders</span>,
+                ) : <span key="next" className={s.groupMeta}>Work orders: Purchase orders › Work orders</span>,
               ],
             }
           })}
@@ -154,7 +154,7 @@ export function BulkDraftModal({ rows, fills, heldReason, windowHref, onClose, o
           <span className={s.groupMeta}>{totalsWords(totals)}</span>
           <span className={s.groupActions}>
             <Button onClick={onClose} heldReason={creating ? 'The drafts are being created' : null}>Cancel</Button>
-            <Button variant="primary" onClick={() => void create()} heldReason={held} aria-busy={creating || undefined}>
+            <Button wrap variant="primary" onClick={() => void create()} heldReason={held} aria-busy={creating || undefined}>
               <ShoppingCart size={13} aria-hidden /> {creating ? 'Creating…' : createLabel(totals)}
             </Button>
           </span>
@@ -228,14 +228,15 @@ function GroupCard({ g, gi, edit, setLine, windowHref }: {
             cells: [
               <Checkbox key="on" aria-label={`Include ${l.row.sku}`} checked={l.on && !l.leftOut} disabled={off} onChange={e => setLine(gi, li, { on: e.currentTarget.checked })} />,
               <div key="sku" className={`${s.cellStack}${cls ? ` ${cls}` : ''}`}>
-                <IdentityCell image={l.row.thumbnailUrl ?? l.row.parentThumbnailUrl ?? null} title={<span title={l.row.name}>{l.row.name}</span>} sub={<><SkuTag>{l.row.sku}</SkuTag>{l.leftOut ? <span>· {l.leftOut}</span> : null}</>} />
+                <IdentityCell image={l.row.thumbnailUrl ?? l.row.parentThumbnailUrl ?? null} title={<span title={l.row.name}>{l.row.name}</span>} sub={<span className={s.wholeSku}>{l.row.sku}</span>} />
+                {l.leftOut && <span className={s.groupMeta}>{l.leftOut}</span>}
                 {l.raise && (
-                  <span className={s.cellSub}>
+                  <span className={s.groupMeta}>
                     {orders(l) ? `raises ${l.raise.poNumber} ${l.raise.from} → ${l.qty}` : `${l.raise.poNumber} keeps ${l.raise.from}: a raise never lowers a draft`}
                   </span>
                 )}
                 {raise && !l.leftOut && (
-                  <span className={s.cellSub}>
+                  <span className={s.groupMeta}>
                     {moqRaiseWords(raise)}{' '}
                     <Button size="xs" variant="link" heldReason={off ? 'Left out' : null} onClick={() => setLine(gi, li, { qty: raise.from })}>Order {raise.from} anyway</Button>
                   </span>
@@ -265,7 +266,7 @@ function FillLine({ fill }: { fill: ContainerFill }) {
   return (
     <div className={s.cellStack}>
       {pct != null && <ProgressBar ariaLabel={`Container fill ${Math.round(pct)} %`} value={Math.min(100, Math.max(0, pct))} />}
-      <span className={s.cellSub}>{fillWords(fill)}</span>
+      <span className={s.groupMeta}>{fillWords(fill)}</span>
     </div>
   )
 }

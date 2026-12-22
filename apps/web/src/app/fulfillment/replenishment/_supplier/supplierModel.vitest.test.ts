@@ -92,6 +92,15 @@ describe('supplier groups', () => {
       expect(g).toMatchObject({ openDraft: null, onDraft: 0, units: 22 })
       expect(supplierStep(g)).toEqual({ kind: 'draft', label: 'Draft PO' })
     })
+    it('two open drafts: the button names a draft only when every line goes to it', () => {
+      const newest = { ...po(12, 's2'), purchaseOrderId: 'po-10', poNumber: 'PO-10' }
+      const full = row({ sku: 'FULL', preferredSupplierId: 's2', reorderQuantity: 12, openPurchaseOrders: [newest], orderGap: { ...gap, need: 12, held: 12, covered: true, ask: 0, raise: null, draft: { poId: 'po-10', poNumber: 'PO-10' } } })
+      const also = row({ sku: 'BAG-2', preferredSupplierId: 's2', reorderQuantity: 22, openPurchaseOrders: [po(1, 's2')], orderGap: gap })
+      const label = (list: SuggestionRow[]) => supplierStep(one(list))
+      expect(label([small, other, full])).toEqual({ kind: 'draft', label: 'Update the open drafts · 2 lines' })
+      expect(label([other, full, row({ sku: 'KEPT', preferredSupplierId: 's2', openPurchaseOrders: [po(1, 's2')], orderGap: { ...gap, covered: true, ask: 0, raise: null } })])).toEqual({ kind: 'draft', label: 'Add 1 line to the newest draft' })
+      expect(label([full, small, also])).toEqual({ kind: 'draft', label: 'Update PO-9 · 2 lines' })
+    })
     it('one press per state of the draft: a raise is another command than a new line', () => {
       const plain = one([row({ sku: 'BAG', preferredSupplierId: 's2', reorderQuantity: 22 })])
       expect(supplierDraftIntent(one([small]))).not.toBe(supplierDraftIntent(plain))

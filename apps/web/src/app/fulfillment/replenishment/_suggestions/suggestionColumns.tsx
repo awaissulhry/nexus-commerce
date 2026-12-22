@@ -266,17 +266,24 @@ function orderWords(r: SuggestionRow, step: Exclude<OrderStep, { kind: 'open' | 
   return { label: `${what} · ${step.ask}`, aria: `${what} for ${step.ask} × ${r.sku}` }
 }
 
+/** Button words that wrap on a narrow card, with the PO number kept in one piece. */
+function WholePo({ text, po }: { text: string; po: string }) {
+  const [before, after = ''] = text.split(po)
+  return <span>{before}<span className={s.wholePo}>{po}</span>{after}</span>
+}
+
 /** The phone card's action, 44 px. */
 export function RowAction({ r, v }: { r: SuggestionRow; v: RowVerbs }) {
   const step = orderStepOf(r)
   const held = v.busy.has(r.productId) ? 'Working…' : v.heldReason
   if (r.dismissed) return <Button touch heldReason={held} onClick={() => v.bringBack([r])} aria-label={`Bring back ${r.sku}`}><Undo2 size={13} aria-hidden /> Bring back</Button>
-  if (step.kind === 'open') return <Button touch asChild><Link href={poHref(step.draft.purchaseOrderId)}>Open {step.draft.poNumber}</Link></Button>
+  if (step.kind === 'open') return <Button touch wrap asChild><Link href={poHref(step.draft.purchaseOrderId)}><WholePo text={`Open ${step.draft.poNumber}`} po={step.draft.poNumber} /></Link></Button>
   if (step.kind === 'supplier') return <Button touch asChild><Link href={v.windowHref(r.sku, 'supplier')} scroll={false}>Set supplier</Link></Button>
   const words = orderWords(r, step)
   return (
-    <Button touch variant="primary" heldReason={held} onClick={() => v.draft(r)} aria-label={words.aria}>
-      {step.kind === 'make' ? <Wrench size={13} aria-hidden /> : <ShoppingCart size={13} aria-hidden />} {words.label}
+    <Button touch wrap variant="primary" heldReason={held} onClick={() => v.draft(r)} aria-label={words.aria}>
+      {step.kind === 'raise' ? <WholePo text={words.label} po={step.raise.poNumber} />
+        : <>{step.kind === 'make' ? <Wrench size={13} aria-hidden /> : <ShoppingCart size={13} aria-hidden />} {words.label}</>}
     </Button>
   )
 }
@@ -357,7 +364,7 @@ export function suggestionColumns(verbs: RefObject<RowVerbs>): ColDef<DisplayRow
     { colId: 'urgency', headerName: 'Supply status', width: 190, minWidth: 176, cellRenderer: SupplyStatusCell, suppressKeyboardEvent: rendererOwnsKeyboard, sortable: false },
     { colId: 'orderBy', headerName: 'Order by', width: 118, cellRenderer: OrderByCell, sortable: false },
     { colId: 'cover', headerName: 'Cover · sales', width: 128, cellRenderer: CoverCell, cellRendererParams: p, sortable: false },
-    { colId: 'stock', headerName: 'Stock · coming', width: 145, cellRenderer: StockCell, sortable: false, headerClass: 'ag-right-aligned-header' },
+    { colId: 'stock', headerName: 'Stock · coming', width: 178, cellRenderer: StockCell, sortable: false, headerClass: 'ag-right-aligned-header' },
     { colId: 'suggested', headerName: 'Suggested · value', width: 150, cellRenderer: SuggestedCell, cellRendererParams: p, sortable: false, headerClass: 'ag-right-aligned-header' },
     { colId: 'supplier', headerName: 'Supplier', minWidth: 170, flex: 1, cellRenderer: SupplierCell, sortable: false },
     { colId: 'math', headerName: 'Safety stock · EOQ', width: 180, cellRenderer: MathCell, sortable: false, hide: true },

@@ -477,7 +477,7 @@ export function supplierColumns(verbs: RefObject<SupplierVerbs>): ColDef<Supplie
   return [
     { colId: 'supplier', headerName: 'Supplier', minWidth: 305, flex: 1.6, pinned: 'left', lockPinned: true, cellRenderer: SupplierCell, sortable: false },
     { colId: 'worst', headerName: 'Worst · SKUs', width: 156, cellRenderer: WorstCell, sortable: false },
-    { colId: 'units', headerName: 'To order', width: 125, cellRenderer: ToOrderCell, sortable: false, headerClass: 'ag-right-aligned-header' },
+    { colId: 'units', headerName: 'To order', width: 155, cellRenderer: ToOrderCell, sortable: false, headerClass: 'ag-right-aligned-header' },
     { colId: 'value', headerName: 'Value', width: 100, cellRenderer: ValueCell, sortable: false, headerClass: 'ag-right-aligned-header' },
     { colId: 'moq', headerName: 'MOQ', width: 110, cellRenderer: MoqGridCell, sortable: false },
     { colId: 'lead', headerName: 'Lead time · on time', minWidth: 180, flex: 1, // takes the free room: the two edges are fixed

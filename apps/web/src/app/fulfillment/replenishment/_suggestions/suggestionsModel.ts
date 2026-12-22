@@ -338,6 +338,15 @@ export function openDraftOf<P extends DraftRef>(r: Pick<OrderStepRow<P>, 'openPu
 export const joinDraftOf = (r: Pick<SuggestionRow, 'openPurchaseOrders'>, supplierId: string): OpenPoRef | null =>
   (r.openPurchaseOrders ?? []).find(p => p.status === 'DRAFT' && (p.supplierId === undefined || p.supplierId === supplierId)) ?? null
 
+/**
+ * The supplier's open drafts these SKUs are on, once each. With more than one, new lines join the newest: the server picks
+ * it, and this read does not say which one that is.
+ */
+export function supplierDrafts(rows: ReadonlyArray<Pick<SuggestionRow, 'openPurchaseOrders'>>, supplierId: string): OpenPoRef[] {
+  const all = rows.flatMap(r => (r.openPurchaseOrders ?? []).filter(p => p.status === 'DRAFT' && (p.supplierId === undefined || p.supplierId === supplierId)))
+  return [...new Map(all.map(p => [p.purchaseOrderId, p])).values()]
+}
+
 export type OrderRaise = NonNullable<SupplyOrderGap['raise']>
 
 /** Units one press orders: the suggestion less what the drafts hold (a raise: the draft line's new number). */

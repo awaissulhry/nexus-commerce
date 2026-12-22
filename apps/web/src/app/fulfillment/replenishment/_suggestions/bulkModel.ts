@@ -11,7 +11,7 @@
  *   dismissReason              the dismiss dialog's reason list + words → the route's free-text reason
  */
 import {
-  euros, joinDraftOf, orderAsk, orderStepOf, rowValueCents, supplierWords,
+  euros, joinDraftOf, orderAsk, orderStepOf, rowValueCents, supplierDrafts, supplierWords,
   type ContainerFill, type OpenPoRef, type OrderRaise, type SuggestionRow,
 } from './suggestionsModel'
 
@@ -88,10 +88,11 @@ export function draftGroups(rows: readonly SuggestionRow[], fills: readonly Cont
 }
 
 /** Under "Draft PO-… is already open": what happens to it. */
-export function openDraftWords(g: Pick<DraftGroup, 'openDraft' | 'lines'>): string {
+export function openDraftWords(g: Pick<DraftGroup, 'openDraft' | 'lines' | 'supplierId'>): string {
   const po = g.openDraft?.poNumber
+  const several = !!g.supplierId && supplierDrafts(g.lines.map(l => l.row), g.supplierId).length > 1
   const parts: string[] = []
-  if (g.lines.some(l => l.on && !l.raise && orders(l))) parts.push('New lines join that draft (no second PO).')
+  if (g.lines.some(l => l.on && !l.raise && orders(l))) parts.push(`New lines join ${several ? 'the supplier\'s newest' : 'that'} draft (no second PO).`)
   const raised = g.lines.flatMap(l => (l.on && l.raise && orders(l) ? [{ sku: l.row.sku, qty: l.qty, ...l.raise }] : []))
   if (raised.length > 3) parts.push(`${raised.length} lines that are on a draft go up to the number here.`)
   else for (const l of raised) parts.push(`${l.sku} goes from ${l.from} to ${l.qty} on ${l.poNumber === po ? 'it' : l.poNumber}.`)

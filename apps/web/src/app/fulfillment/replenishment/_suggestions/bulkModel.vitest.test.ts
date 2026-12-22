@@ -146,6 +146,11 @@ describe('a draft that is too small is raised, never skipped and never lowered',
       const same = { ...answer, raised: [{ ...raised[0], purchaseOrderId: '2', poNumber: 'PO-2' }] }
       expect(listed(same, { id: '2', ref: 'PO-2' })).toEqual(['- NEW · NEW: 10 units', '- BAG · BAG: 24 units'])
     })
+    it('before the press: new lines join the newest draft, not the first one named', () => {
+      const on2 = row({ sku: 'ON-2', preferredSupplierId: 's1', openPurchaseOrders: [draftPo('2', 48)] })
+      const [g] = draftGroups([small, fresh, on2])
+      expect(openDraftWords(g)).toBe(`New lines join the supplier's newest draft (no second PO). BAG goes from 1 to 22 on it.`)
+    })
     it('the value beside each PO counts the same lines', () => {
       expect(resultRows(answer, gs).map(r => [r.ref, r.valueCents])).toEqual([['PO-2', 10_000], ['PO-1', 24_000]])
     })
