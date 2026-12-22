@@ -98,7 +98,9 @@ export function ChangeWindow({
 }: WindowProps & { readonly choices: Choices; readonly couriers: readonly string[]; readonly onFirst: (lineId: string, index: number) => void; readonly onOther: (line: OfficeLine) => void; readonly onSend: (change: ChangeInput) => void }) {
   const { t } = words
   const missing = new Set(missingLines(pack).map((line) => line.id))
-  const seesPrice = pack.transport.price !== undefined
+  // A first box is on its way with its address, its courier and its price: only the pieces of the rest can change.
+  const left = pack.shipments.some((shipment) => shipment.stage === 'ON_THE_WAY' || shipment.stage === 'ARRIVED' || shipment.stage === 'CAME_BACK')
+  const seesPrice = pack.transport.price !== undefined && !left
   const [counts, setCounts] = useState<Readonly<Record<string, number>>>({})
   const [courier, setCourier] = useState(pack.courier)
   const [day, setDay] = useState<string | null>(pack.leavesOn ?? pack.wantedOn)
@@ -204,9 +206,11 @@ export function ChangeWindow({
             )
           })}
         </div>
-        <WindowPart title={t('change.courier')}>
-          <CourierPick words={words} courier={courier} couriers={couriers} onPick={setCourier} />
-        </WindowPart>
+        {left ? null : (
+          <WindowPart title={t('change.courier')}>
+            <CourierPick words={words} courier={courier} couriers={couriers} onPick={setCourier} />
+          </WindowPart>
+        )}
         <div className="fw-opk-two">
           <Field label={t('change.leaves')}>
             <DateField value={day ?? ''} min={new Date().toISOString().slice(0, 10)} placeholder={t('change.leavesAny')} ariaLabel={t('change.leaves')} clearable onChange={(value) => setDay(value === '' ? null : value)} />
@@ -217,7 +221,7 @@ export function ChangeWindow({
             </Field>
           ) : null}
         </div>
-        {courier.kind === 'COLLECTS' ? null : to ? (
+        {courier.kind === 'COLLECTS' || left ? null : to ? (
           <AddressFields words={words} to={to} onChange={setTo} />
         ) : (
           <div className="fw-opk-to">

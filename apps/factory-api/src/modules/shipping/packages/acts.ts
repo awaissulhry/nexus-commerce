@@ -4,7 +4,7 @@ import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time
 import { addressLine, addressProblems, afterPicks, asksCustomer, changesOf, lineAnswerProblems, somethingGoes, type AddressInput, type CustomerPick, type HeaderNow, type LineAnswerInput } from '@nexus/factory-domain/shipping-packages/answers'
 import { isSameKind, isSamePiece, needsCustomer, type OwnPiece } from '@nexus/factory-domain/shipping-packages/proposals'
 import type { PackagePicture } from '@nexus/factory-domain/shipping-packages/picture'
-import { benchPieces, customerMay, isPacked, keptOf, officeMay, pieceKey, sendsNow, waitsFor, type PackageAddressFrom, type PackageCourier, type PackageLineFacts, type PackageMaker, type PackagePayer, type PackageStage, type PackageState, type PieceShare, type RefusalCode } from '@nexus/factory-domain/shipping-packages/rules'
+import { benchPieces, customerMay, hasLeft, isPacked, keptOf, officeMay, pieceKey, sendsNow, stillHere, waitsFor, type PackageAddressFrom, type PackageCourier, type PackageLineFacts, type PackageMaker, type PackagePayer, type PackageStage, type PackageState, type PieceShare, type RefusalCode } from '@nexus/factory-domain/shipping-packages/rules'
 import type { PackageRule } from '@nexus/factory-domain/shipping-packages/transport'
 import { namesAnotherCustomer, PACKAGE_REFUSALS } from '@nexus/factory-domain/shipping-packages/words'
 import type { CommandTools } from '../../../core/command'
@@ -211,9 +211,11 @@ function ownAnswer(pack: PackageRow, outlook: LineOutlook): LineAnswerInput | nu
  * it, all else is true at once. The pieces that go must be there; a piece in our warehouse goes on as it is.
  */
 export async function answerPackage(tools: CommandTools, packageId: string, body: AnswerBody, how: 'YES' | 'CHANGE', by: Actor): Promise<PackageRow> {
-  const { pack, stage, packed, steps } = await standOf(tools, packageId)
-  const may = officeMay(stage, packed)
+  const { pack, stage, packed, steps, boxes } = await standOf(tools, packageId)
+  const may = officeMay(stage, packed, stillHere(boxes))
   if (how === 'YES' ? !may.yes : !may.change) refused('NOT_NOW')
+  // A first box is on its way with its address, its courier and its price: only the pieces of the rest can change.
+  if (hasLeft(boxes) && (body.to !== undefined || body.courier !== undefined || body.payer !== undefined || body.transportPrice !== undefined)) refused('LEFT')
   const { pieces, outlooks, rule } = await lookAt(tools, pack)
   const given = body.lines ?? []
   const own = outlooks.filter((outlook) => !given.some((answer) => answer.lineId === outlook.line.id)).map((outlook) => ownAnswer(pack, outlook) ?? refused('NOT_READY'))
@@ -273,8 +275,8 @@ async function currencyOf(tools: CommandTools, pack: PackageRow): Promise<string
 
 /** The factory says no, with a ready reason or words of its own. */
 export async function refusePackage(tools: CommandTools, packageId: string, body: { readonly code: RefusalCode; readonly words?: string | null | undefined }, by: Actor): Promise<PackageRow> {
-  const { pack, stage, packed } = await standOf(tools, packageId)
-  if (!officeMay(stage, packed).no) refused('NOT_NOW')
+  const { pack, stage, packed, boxes } = await standOf(tools, packageId)
+  if (!officeMay(stage, packed, stillHere(boxes)).no) refused('NOT_NOW')
   await assertNoOtherName(tools, pack.partyId, body.words)
   const words = body.words?.trim() || null
   if (body.code === 'OTHER' && words === null) throw new ValidationError('Write the reason: the customer reads it.', [{ path: 'body/words', message: 'The customer reads it.' }])
@@ -330,8 +332,8 @@ export async function takeBackAsk(tools: CommandTools, packageId: string, by: Ac
  * again, its shipments are cancelled (also with pieces in a box; not once a label was bought, a delivery note issued, or it left).
  */
 export async function takeBackAnswer(tools: CommandTools, packageId: string, words: string | null, by: Actor): Promise<PackageRow> {
-  const { pack, stage, packed, steps } = await standOf(tools, packageId)
-  if (!officeMay(stage, packed).takeBack) refused(stage === 'ON_THE_WAY' || stage === 'ARRIVED' || stage === 'CAME_BACK' ? 'LEFT' : 'NOT_NOW')
+  const { pack, stage, packed, steps, boxes } = await standOf(tools, packageId)
+  if (!officeMay(stage, packed, stillHere(boxes)).takeBack) refused(stage === 'ON_THE_WAY' || stage === 'ARRIVED' || stage === 'CAME_BACK' ? 'LEFT' : 'NOT_NOW')
   await assertNoOtherName(tools, pack.partyId, words)
   if (pack.state === 'CHANGED') {
     const agreed = agreedOf(steps)
@@ -346,8 +348,8 @@ export async function takeBackAnswer(tools: CommandTools, packageId: string, wor
 
 /** "Open it again": a no becomes the customer's ask again. */
 export async function openAgain(tools: CommandTools, packageId: string, by: Actor): Promise<PackageRow> {
-  const { pack, stage, packed } = await standOf(tools, packageId)
-  if (!officeMay(stage, packed).openAgain) refused('NOT_NOW')
+  const { pack, stage, packed, boxes } = await standOf(tools, packageId)
+  if (!officeMay(stage, packed, stillHere(boxes)).openAgain) refused('NOT_NOW')
   await tools.tx.packageLine.updateMany({ where: { packageId: pack.id, takenOutAt: null }, data: { ...NO_ANSWER } })
   await closeOffers(tools, pack.id)
   await tools.tx.package.update({ where: { id: pack.id }, data: { ...NOT_ANSWERED, state: 'ASKED' }, select: { id: true } })
@@ -450,8 +452,7 @@ async function restore(
   })
   const now = (await readPackage(tx, pack.id))!
   if (pack.state === 'TAKEN_BACK' || pack.state === 'REFUSED') await assertStillFree(tools, now, act.locale)
-  const agreed = act.agreed?.toState === 'CONFIRMED' ? act.agreed.picture!.lines : []
-  await settleShipments(tools, pack.id, { strict: false, align: true, ...(act.locale ? { locale: act.locale } : {}), ...(header.state === 'CHANGED' ? { agreed } : {}) })
+  await settleShipments(tools, pack.id, { strict: false, align: true, ...(act.locale ? { locale: act.locale } : {}), ...(header.state === 'CHANGED' ? { agreed: act.agreed ?? null } : {}) })
   return (await recordStep(tools, pack.id, { kind: act.kind, by: act.by, from: pack.state, words: act.words ?? null, undoesId: act.undoesId ?? null })).pack
 }
 

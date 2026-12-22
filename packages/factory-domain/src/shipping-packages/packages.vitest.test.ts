@@ -209,9 +209,9 @@ describe('where a package is, and who may do what', () => {
     expect(customerMay('CONFIRMED', false)).toMatchObject({ takeBack: true, change: true, stop: false })
     expect(customerMay('PACKING', true)).toMatchObject({ takeBack: false, change: false, stop: true })
     expect(isPacked([box({ labelled: true })])).toBe(true)
-    expect(officeMay('PACKING', true)).toMatchObject({ takeBack: true, no: false })
-    expect(officeMay('ON_THE_WAY', true)).toEqual({ yes: false, change: false, no: false, takeBack: false, openAgain: false })
-    expect(officeMay('REFUSED', false).openAgain).toBe(true)
+    expect(officeMay('PACKING', true, true)).toMatchObject({ takeBack: true, change: true, no: false })
+    expect(officeMay('ON_THE_WAY', true, false)).toEqual({ yes: false, change: false, no: false, takeBack: false, openAgain: false })
+    expect(officeMay('REFUSED', false, false).openAgain).toBe(true)
   })
 
   it('the moves of the stored state', () => {

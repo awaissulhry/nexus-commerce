@@ -136,10 +136,13 @@ export async function pieceNames(db: Reader, partyId: string, lineIds: readonly 
   )
 }
 
-/** Every piece of the customer's open orders in the company, with what is free of it and who holds the rest. */
-export async function customerPieces(db: Reader, place: { readonly companyId: string; readonly partyId: string }): Promise<CustomerPieces> {
+/**
+ * Every piece of the customer's open orders in the company, with what is free of it and who holds the rest. `packageId`: this package counts
+ * whatever its shipments say: while its pieces are laid anew it can have none that is still here.
+ */
+export async function customerPieces(db: Reader, place: { readonly companyId: string; readonly partyId: string; readonly packageId?: string }): Promise<CustomerPieces> {
   const orders = await db.salesOrder.findMany({ where: { companyId: place.companyId, partyId: place.partyId, status: { in: [...JOIN_ORDER_STATUSES] } }, select: { id: true } })
-  const packages = await readPackages(db, { companyId: place.companyId, partyId: place.partyId, ...STILL_HOLDS }, MAX_OPEN, [{ askedAt: 'asc' }, { id: 'asc' }])
+  const packages = await readPackages(db, { companyId: place.companyId, partyId: place.partyId, OR: [STILL_HOLDS, ...(place.packageId ? [{ id: place.packageId }] : [])] }, MAX_OPEN, [{ askedAt: 'asc' }, { id: 'asc' }])
   const boxes = await boxesOfPackages(db, packages)
   const back = await readBackorders(db, orders.map((order) => order.id), null)
   const sized = [...back.values()].flat()

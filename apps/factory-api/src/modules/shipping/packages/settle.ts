@@ -11,7 +11,7 @@ import { joinOrderOf, joinOrdersOf, ordersChanged, ordersOfShipment, type JoinOr
 import { addGarments, cancelInCommand, cellsFor, draftInCommand, packingChanged } from '../shipments/shipments'
 import { readShipment, shipmentFacts } from '../store'
 import { customerPieces } from './pieces'
-import { boxesOfPackages, lineFacts, readPackage, refused, shipToOfPackage, type BoxRow, type Locale, type PackageRow } from './store'
+import { agreedOf, asIn, boxesOfPackages, lineFacts, readPackage, refused, shipToOfPackage, stepsOf, type BoxRow, type Locale, type PackageRow, type StepRow } from './store'
 
 /**
  * A package's shipments follow the package: ONE function, run inside every command that changes it, makes them agree. A confirmed package
@@ -30,13 +30,14 @@ export interface SettleOptions {
   /** Every piece that goes now must be there (the office presses Yes): else NOT_ENOUGH. False: what is not there yet joins later. */
   readonly strict: boolean
   readonly locale?: Locale
-  /** The address, the courier or the price may have changed: its open shipments take them too. */
+  /** The address or the courier may have changed: its open shipments take them too. */
   readonly align?: boolean
   /**
-   * A change that waits for the customer's yes again after an undo: how the package stood when both sides agreed last (a confirmed one's
-   * lines, or none). Without it the shipments of a changed package are left alone.
+   * A change that waits for the customer's yes again after an undo: the step both sides agreed on last. A yes: its shipments are as they were
+   * agreed then, pieces, address, courier and price; an ask, or none: it has no shipment. Without it the shipments of a changed package are
+   * left alone.
    */
-  readonly agreed?: readonly PackageLineFacts[]
+  readonly agreed?: StepRow | null
 }
 
 export interface Settled {
@@ -65,10 +66,13 @@ async function assertNotDeclared(tx: CommandTx, shipmentId: string, locale: Loca
 export async function settleShipments(tools: CommandTools, packageId: string, options: SettleOptions): Promise<Settled> {
   const { tx } = tools
   const locale = options.locale ?? 'en'
-  const pack = (await readPackage(tx, packageId))!
-  if (pack.state === 'CHANGED' && options.agreed === undefined) return { pack, joined: 0, short: 0 }
+  const stored = (await readPackage(tx, packageId))!
+  if (stored.state === 'CHANGED' && options.agreed === undefined) return { pack: stored, joined: 0, short: 0 }
+  // Never by what is only offered: the customer has not said yes to that address, courier or price.
+  const last = stored.state === 'CHANGED' && options.agreed?.toState === 'CONFIRMED' ? options.agreed : null
+  const pack = last ? asIn(stored, last) : stored
   const boxes = ((await boxesOfPackages(tx, [pack])).get(pack.id) ?? []).filter((box) => box.place === 'FACTORY')
-  const basis = pack.state === 'CONFIRMED' ? pack.lines.map(lineFacts) : pack.state === 'CHANGED' ? options.agreed! : []
+  const basis: readonly PackageLineFacts[] = pack.state === 'CONFIRMED' ? pack.lines.map(lineFacts) : (last?.picture?.lines ?? [])
   const lines = basis.filter((line) => line.place === 'FACTORY')
   if (lines.length === 0) {
     for (const box of boxes) {
@@ -95,7 +99,7 @@ export async function settleShipments(tools: CommandTools, packageId: string, op
   const now = ((await boxesOfPackages(tx, [pack])).get(pack.id) ?? []).filter((box) => box.place === 'FACTORY')
   const on = new Map<string, number>()
   for (const box of now) for (const line of box.lines) on.set(pieceKey(line), (on.get(pieceKey(line)) ?? 0) + line.quantity)
-  const pieces = await customerPieces(tx, { companyId: pack.companyId, partyId: pack.partyId })
+  const pieces = await customerPieces(tx, { companyId: pack.companyId, partyId: pack.partyId, packageId: pack.id })
 
   const budget = new Map(on)
   const take = (key: string, quantity: number): number => {
@@ -115,6 +119,7 @@ export async function settleShipments(tools: CommandTools, packageId: string, op
   }
 
   const placed = await place(tools, pack, needs, now, pieces.readyFor, on)
+  await chargeOnce(tools, pack)
   let joined = 0
   let short = 0
   for (const [index, need] of needs.entries()) {
@@ -137,26 +142,53 @@ export async function settleShipments(tools: CommandTools, packageId: string, op
   return { pack: (await readPackage(tx, pack.id))!, joined, short }
 }
 
-/** The address, the courier and the price of its shipments that have not left, as the package says them now. */
+/**
+ * The price of the transport was agreed once, for the whole package, and each shipment that leaves is billed its own: so what its live
+ * shipments charge together is that price. What a shipment that left charges stands; the rest is on the first one that is still here in the
+ * currency of the price. Shared by hand over several, with the right sum, it stays so.
+ */
+export async function chargeOnce(tools: CommandTools, pack: PackageRow): Promise<void> {
+  const { tx } = tools
+  const rows = await tx.shipment.findMany({ where: { packageId: pack.id, status: { not: 'CANCELLED' } }, select: { id: true, number: true, siteId: true, status: true, freightCharge: true, freightBasis: true, salesOrder: { select: { currency: true } } }, orderBy: { id: 'asc' } })
+  const open = rows.filter((row) => row.status === 'DRAFT' || row.status === 'PACKED')
+  const sum = (some: readonly { readonly freightCharge: number | null }[]) => some.reduce((total, row) => total + (row.freightCharge ?? 0), 0)
+  const rest = Math.max(0, (pack.payer === 'CUSTOMER' ? (pack.transportPrice ?? 0) : 0) - sum(rows.filter((row) => !open.includes(row))))
+  const typed = (row: (typeof rows)[number]) => row.freightCharge !== null && row.freightBasis === 'MANUAL' // else the site's own freight rule would add its price when it leaves
+  if (open.length === 0 || (open.every(typed) && sum(open) === rest)) return
+  const carries = open.find((row) => row.salesOrder.currency === pack.transportCurrency) ?? open[0]!
+  for (const row of open) {
+    const charge = row.id === carries.id ? rest : 0
+    if (typed(row) && row.freightCharge === charge) continue
+    await tx.shipment.update({ where: { id: row.id }, data: { freightCharge: charge, freightBasis: 'MANUAL' }, select: { id: true } })
+    tools.audit({ recordType: 'Shipment', recordId: row.id, companyId: pack.companyId, siteId: row.siteId, before: { freightCharge: markMoney('price', row.freightCharge) }, after: { freightCharge: markMoney('price', charge), packageId: pack.id } })
+    packingChanged(tools, { id: row.id, number: row.number, companyId: pack.companyId, siteId: row.siteId, partyId: pack.partyId }, row.status, 'details')
+  }
+}
+
+/** The garments of its shipments were moved by hand (merged, moved): the agreed price is still charged once. */
+export async function chargeOnceOf(tools: CommandTools, packageId: string): Promise<void> {
+  const pack = await readPackage(tools.tx, packageId)
+  if (!pack) return
+  const last = pack.state === 'CHANGED' ? agreedOf((await stepsOf(tools.tx, [pack.id])).get(pack.id) ?? []) : null
+  await chargeOnce(tools, last?.picture ? asIn(pack, last) : pack)
+}
+
+/** The address and the courier of its shipments that have not left, as the package says them now. */
 async function alignHeaders(tools: CommandTools, pack: PackageRow, open: readonly BoxRow[], locale: Locale): Promise<void> {
   const { tx } = tools
   const shipTo = shipToOfPackage(pack)
   const carriage = carriageOf(pack)
-  const price = pack.payer === 'CUSTOMER' ? (pack.transportPrice ?? 0) : 0
-  for (const [index, box] of open.entries()) {
-    const row = await tx.shipment.findUniqueOrThrow({ where: { id: box.shipmentId }, select: { shipTo: true, shipToAddressId: true, transportBy: true, carrierCode: true, carrierName: true, serviceCode: true, freightCharge: true } })
+  for (const box of open) {
+    const row = await tx.shipment.findUniqueOrThrow({ where: { id: box.shipmentId }, select: { shipTo: true, shipToAddressId: true, transportBy: true, carrierCode: true, carrierName: true, serviceCode: true } })
     const moves = shipTo !== null && JSON.stringify(sorted(row.shipTo)) !== JSON.stringify(sorted(shipTo))
     const other = carriage !== null && (row.transportBy !== carriage.transportBy || row.carrierCode !== carriage.carrierCode || row.carrierName !== carriage.carrierName)
-    const charge = index === 0 ? price : 0
-    if (!moves && !other && row.freightCharge === charge) continue
-    if (moves || other) await assertNotDeclared(tx, box.shipmentId, locale)
+    if (!moves && !other) continue
+    await assertNotDeclared(tx, box.shipmentId, locale)
     await tx.shipment.update({
       where: { id: box.shipmentId },
       data: {
         ...(moves ? { shipTo: shipTo as Prisma.InputJsonValue, shipToAddressId: null } : {}),
         ...(other ? { ...carriage, serviceCode: null } : {}),
-        freightCharge: charge,
-        freightBasis: 'MANUAL',
       },
       select: { id: true },
     })
@@ -166,8 +198,8 @@ async function alignHeaders(tools: CommandTools, pack: PackageRow, open: readonl
       recordId: box.shipmentId,
       companyId: pack.companyId,
       siteId: box.siteId,
-      before: { transportBy: row.transportBy, carrierName: row.carrierName, freightCharge: markMoney('price', row.freightCharge) },
-      after: { ...(moves ? { shipTo: 'the address of its package' } : {}), ...(other ? { transportBy: carriage!.transportBy, carrierName: carriage!.carrierName } : {}), freightCharge: markMoney('price', charge), packageId: pack.id },
+      before: { transportBy: row.transportBy, carrierName: row.carrierName },
+      after: { ...(moves ? { shipTo: 'the address of its package' } : {}), ...(other ? { transportBy: carriage!.transportBy, carrierName: carriage!.carrierName } : {}), packageId: pack.id },
     })
     packingChanged(tools, { id: box.shipmentId, number: box.number, companyId: pack.companyId, siteId: box.siteId, partyId: pack.partyId }, box.status, 'details')
   }
@@ -269,7 +301,6 @@ async function place(tools: CommandTools, pack: PackageRow, needs: readonly { re
     return start - left
   })
 
-  let priced = boxes.length > 0
   for (const group of groups) {
     if (group.byCell.size === 0) continue
     const salesOrderIds = [group.first.id, ...[...group.orders].filter((id) => id !== group.first.id)]
@@ -303,12 +334,12 @@ async function place(tools: CommandTools, pack: PackageRow, needs: readonly { re
         internalNote: null,
         severalOrders: salesOrderIds.length > 1,
         packageId: pack.id,
-        freightCharge: priced ? 0 : pack.payer === 'CUSTOMER' ? (pack.transportPrice ?? 0) : 0,
+        // chargeOnce puts the agreed price on one of them when all pieces lie where they go.
+        freightCharge: 0,
       },
       group.byCell,
       found,
     )
-    priced = true
   }
   return placed
 }
