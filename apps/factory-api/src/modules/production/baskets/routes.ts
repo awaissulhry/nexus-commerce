@@ -42,6 +42,8 @@ import { officeAuthOf } from '../../../platform/auth/sessions/office-auth'
 import { passAndRelease, passMany } from './check-once'
 import { passAndReleaseContract, passManyContract, undoReleaseContract } from './check-once-contract'
 import { undoRelease } from './check-undo'
+import { basketChecks } from './check-list'
+import { checksContract } from './check-list-contract'
 // S5 N25 (owner round 2026-12-17): who has what, for the office.
 import { officeHands } from './hands'
 import { handsContract } from './hands-contract'
@@ -54,6 +56,9 @@ export default defineRoutes('production.baskets', manifest, async (app) => {
   // ---- server A (owb-fl1/fl2): the basket read, the home, the department pick, the quality photo ----
   // The home first: a static path, never read as a basket's code.
   app.get('/production/baskets/home', { schema: homeContract }, async (request) => basketHome(request))
+
+  // The office's Quality check: static too, before the basket's own read.
+  app.get('/production/baskets/checks', { schema: checksContract }, async (request) => basketChecks(request))
 
   app.get('/production/baskets/:bundleId', { schema: basketContract }, async (request) => readBasket(request, request.params.bundleId, request.query))
 

@@ -139,6 +139,7 @@ export function rowOf(fact: BasketFact, pictures: ReadonlyMap<string, PictureRef
     flags: { first: fact.first, late: fact.late !== null, problem: fact.problem, newDesign: fact.newDesign },
     salesOrderId: fact.salesOrderId,
     label: fact.label,
+    size: fact.size,
     pieces: fact.pieces,
     worker,
     // owr-s5-6 (F5): the Restricted chip and ONE On hold chip in the place of the state.

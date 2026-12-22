@@ -69,6 +69,8 @@ export interface BasketFact {
   readonly companyId: string
   readonly workOrderId: string
   readonly workOrderNumber: string
+  /** The cell (colour and size of the work order) it belongs to. */
+  readonly workOrderSizeId: string
   readonly partyId: string | null
   readonly salesOrderId: string | null
   /** owr-ord-fin1 (P/rec.js:71 whereTable): the order line its cell belongs to (the order page's "Progress by line"); null: none. */
@@ -98,6 +100,8 @@ export interface BasketFact {
    * by ./store basketTeamsOf, the rule "My team" keeps its own baskets by (owr-s5-43). In charge first. None: [].
    */
   readonly teams: readonly BasketTeamLook[]
+  /** The size of its garments (its cell's). */
+  readonly size: string
   /** owb-fl-lm8: what the basket is (the product's name and the part it carries) and its pieces when not one garment. */
   readonly label: string | null
   readonly pieces: number | null
@@ -184,7 +188,7 @@ const BUNDLE = {
   workOrderSizeId: true,
   createdAt: true,
   workOrder: { select: { number: true, companyId: true, partyId: true, status: true } },
-  workOrderSize: { select: { salesOrderLine: { select: { id: true, orderId: true, order: { select: { floorRestricted: true } } } } } },
+  workOrderSize: { select: { size: true, salesOrderLine: { select: { id: true, orderId: true, order: { select: { floorRestricted: true } } } } } },
 } as const satisfies Prisma.BundleSelect
 
 const SCAN = {
@@ -342,6 +346,7 @@ export async function basketFacts(db: Reader, where: Prisma.BundleWhereInput, no
       companyId: bundle.workOrder.companyId,
       workOrderId: bundle.workOrderId,
       workOrderNumber: bundle.workOrder.number,
+      workOrderSizeId: bundle.workOrderSizeId,
       partyId: bundle.workOrder.partyId,
       salesOrderId,
       salesOrderLineId: bundle.workOrderSize.salesOrderLine?.id ?? null,
@@ -360,6 +365,7 @@ export async function basketFacts(db: Reader, where: Prisma.BundleWhereInput, no
       problem: problem ? { callId: problem.id, typeCode: problem.type.code, minutes: minutesOpen(problem.sentAt, now), escalated: problem.escalatedAt !== null } : null,
       team: team ? teamLookOf(team) : null,
       teams,
+      size: bundle.workOrderSize.size,
       label: words.get(bundle.id)?.label ?? null,
       pieces: words.get(bundle.id)?.pieces ?? null,
       newDesign: changed.has(bundle.workOrderId),

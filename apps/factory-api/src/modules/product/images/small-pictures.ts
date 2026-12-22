@@ -287,6 +287,13 @@ export async function pictureAddress(caller: CommandCaller, file: PresignFile & 
   const whole = await wholePictureAddress(processFiles(), caller, file)
   return { url: whole.url, expiresAt: whole.expiresAt }
 }
+/** `pictureAddress` for the few pictures of one screen (a phone's list): each file's small preview, else the picture itself. */
+export async function pictureAddresses(caller: CommandCaller, files: readonly Parameters<typeof pictureAddress>[1][]): Promise<Map<string, { url: string; expiresAt: string }>> {
+  const small = await smallAddresses(caller, files)
+  const rest = await Promise.all(files.filter((file) => !small.has(file.id)).map(async (file) => [file.id, await pictureAddress(caller, file)] as const))
+  return new Map([...small, ...rest.flatMap(([fileId, address]) => (address ? [[fileId, address] as const] : []))])
+}
+
 /** The pictures a browser draws. */
 const SHOWN_TYPES: ReadonlySet<string> = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif'])
 

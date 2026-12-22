@@ -47,6 +47,8 @@ export const basketRow = output({
   salesOrderId: id().nullable(),
   /** owb-fl-lm8 (G6): what the basket is — the product's name and the part it carries (factory-domain baskets/label); null: none. */
   label: z.string().nullable(),
+  /** The size of its garments. */
+  size: z.string(),
   /** owb-fl-lm8 (G6): its pieces when that is not one garment; null: one garment. */
   pieces: z.number().int().nullable(),
   /**

@@ -73,6 +73,7 @@ export const manifest = defineManifest({
   // ---- the final check of one basket in one press, and its quick undo: who may release garments, over the work order (its customer
   // too: the brand wall); a basket not checked yet also asks the right to record a check (the handler). No right to move baskets: the
   // press is the step's own Done. ./check-once.ts, ./check-undo.ts ----
+  'GET /production/baskets/checks': { audiences: ['office'], permission: 'quality.inspections.view', scope: 'company' },
   'POST /production/baskets/pass-and-release': { audiences: ['office'], permission: 'quality.garments.release', scope: 'record' },
   'POST /production/baskets/:bundleId/pass-and-release': { audiences: ['office', 'floor'], permission: 'quality.garments.release', scope: 'record' },
   'POST /production/baskets/:bundleId/release/undo': { audiences: ['office', 'floor'], permission: 'quality.garments.release', scope: 'record' },

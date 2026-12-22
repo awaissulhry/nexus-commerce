@@ -259,6 +259,14 @@ export const homeRowView = output({
   onHold: z.boolean(),
   /** S5 N25 (G1): the team leader gave it to this worker today ("Given to you"). */
   givenToYou: z.boolean(),
+  /** The size of its garments. */
+  size: z.string(),
+  /**
+   * For who checks (quality.inspections.view): TO_CHECK it stands at the quality step, not checked yet; SECOND_PERSON its check is signed
+   * and a second person must release it (`mine`: this reader signed it, so another person releases); RELEASE its check is signed and
+   * its release waits for something else (a paper). Null: anything else, and for every other reader.
+   */
+  check: output({ state: z.enum(['TO_CHECK', 'SECOND_PERSON', 'RELEASE']), mine: z.boolean() }).nullable(),
 })
 
 export const homeView = output({
@@ -275,6 +283,14 @@ export const homeView = output({
   given: z.array(homeRowView),
   here: z.array(homeRowView),
   comingNext: z.array(homeRowView),
+  /**
+   * For who checks: `waits` — the baskets whose signed check waits for its release, wherever they stand; `released` — the releases this
+   * person made today and that stand, newest first (`undo`: the quick undo is still open). Null for every other reader.
+   */
+  checks: output({
+    waits: z.array(homeRowView),
+    released: z.array(output({ releaseId: id(), bundleId: id(), code: z.string(), size: z.string(), garments: z.number().int(), releasedAt: instant(), undo: z.boolean() })),
+  }).nullable(),
 })
 export type HomeView = z.infer<typeof homeView>
 

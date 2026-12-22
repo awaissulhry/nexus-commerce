@@ -1,15 +1,19 @@
 import { ForbiddenError } from '@nexus/factory-domain/core/errors'
 import { holds } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { businessDate, businessDayStart, toUtcIso } from '@nexus/factory-domain/core/time'
 import { floorGroupOf, minutesOpen } from '@nexus/factory-domain/production/baskets/signals'
 import { nextOfPlace, type DepartmentLook } from '@nexus/factory-domain/production/baskets/steps'
 import { PRODUCTION_SCAN } from '@nexus/factory-domain/production/scans/permissions'
 import { SCAN_KINDS, standingScans, type ScanFact } from '@nexus/factory-domain/production/scans/rules'
+import { QUALITY_INSPECTIONS_VIEW } from '@nexus/factory-domain/quality/final/permissions'
+import { passStepOf, sentBackAt } from '@nexus/factory-domain/quality/final/tiles'
 import { openStretchOf, stretchesOf } from '@nexus/factory-domain/production/terminal/rules'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf, type FloorContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
-import { smallAddresses } from '../../product/images/small-pictures'
+import { pictureAddresses } from '../../product/images/small-pictures'
+import { standingChecksOf, type StandingCheck } from '../../quality/final/basket-check'
+import { needSecondPerson, ownReleases } from './check-list-store'
 import { floorOf, systemView } from '../scans/access'
 import { deviceStationOf, SCAN_COLUMNS, siteTimeZone, workerNames, type Reader } from '../scans/store'
 import { scanSubjectFor } from '../settings/subject'
@@ -83,6 +87,7 @@ export async function basketHome(caller: CommandCaller): Promise<HomeView> {
   const actor = actorOf(context)
   if (!holds(actor, PRODUCTION_SCAN)) throw new ForbiddenError('The baskets are read on a floor device signed in to scan.')
   const lead = holds(actor, 'floor.lead')
+  const checksReader = holds(actor, QUALITY_INSPECTIONS_VIEW)
   const now = serverClock.now()
 
   const read = await caller.withClient(async (db: Reader) => {
@@ -92,7 +97,7 @@ export async function basketHome(caller: CommandCaller): Promise<HomeView> {
     const workOrders = await db.workOrder.findMany({ where: { siteId: context.siteId, status: { in: [...OPEN_WORK_ORDERS] } }, select: { id: true, status: true }, orderBy: [{ dueDate: 'asc' }, { id: 'asc' }], take: HOME_LIMITS.workOrders })
     const workOrderIds = workOrders.map((row) => row.id)
     const held = new Set(workOrders.filter((row) => row.status === 'ON_HOLD').map((row) => row.id))
-    const bundles = workOrderIds.length === 0 ? [] : await db.bundle.findMany({ where: { workOrderId: { in: workOrderIds }, status: 'ACTIVE' }, select: { id: true, code: true, workOrderId: true, workOrderSizeId: true, quantity: true, part: true } })
+    const bundles = workOrderIds.length === 0 ? [] : await db.bundle.findMany({ where: { workOrderId: { in: workOrderIds }, status: 'ACTIVE' }, select: { id: true, code: true, workOrderId: true, workOrderSizeId: true, quantity: true, part: true, workOrderSize: { select: { size: true } } } })
     const bundleIds = bundles.map((row) => row.id)
     const operations = await operationsOf(db, workOrderIds)
     const stepDepartment = await stepDepartmentsOf(db, workOrderIds, [...operations.values()].flat(), departments)
@@ -113,7 +118,12 @@ export async function basketHome(caller: CommandCaller): Promise<HomeView> {
     // owr-s5-43 step 2: the reader's team today, as the basket read reads it (./read.ts: a site that names workers; the team leader sees
     // every team's basket, so theirs is not read).
     const workerTeam = !lead && scanSubject === 'WORKER' ? await teamOfWorker(db, context.actorId, new Date(`${businessDate(now, await siteTimeZone(db, context.siteId))}T00:00:00.000Z`)) : null
-    return { department, bundles, operations, stepDepartment, scansOf, moves, edits, first, late, openCalls, siteCalls, gives, stationId, scanSubject, held, workerTeam }
+    // The final checks, for who reads them: the check that stands for each basket, and why its release waits for a second person.
+    const checks = checksReader ? await standingChecksOf(db, bundles.map((row) => ({ bundleId: row.id, sentBackAt: sentBackAt(moves.get(row.id) ?? [], passStepOf(operations.get(row.workOrderId) ?? [])?.id) }))) : new Map<string, StandingCheck>()
+    const secondPerson = await needSecondPerson(db, context.tenantId, bundles.flatMap((row) => { const check = checks.get(row.id); return check && !check.release ? [{ bundleId: row.id, workOrderSizeId: row.workOrderSizeId, workOrderId: row.workOrderId, overridden: check.overrideReason !== null }] : [] }))
+    const siteZone = await siteTimeZone(db, context.siteId)
+    const released = checksReader ? await ownReleases(db, { workerId: context.actorId, userId: null }, businessDayStart(businessDate(now, siteZone), siteZone)) : []
+    return { checks, secondPerson, released, department, bundles, operations, stepDepartment, scansOf, moves, edits, first, late, openCalls, siteCalls, gives, stationId, scanSubject, held, workerTeam }
   })
 
   // Each open basket's place and next step on its own route.
@@ -129,7 +139,9 @@ export async function basketHome(caller: CommandCaller): Promise<HomeView> {
     return [{ bundle, operationId: place.operationId, given: read.gives.some((row) => rowGives(row, here)), opened: read.gives.some((row) => rowOpens(row, here)), list: departmentId === null ? null : at === departmentId ? ('here' as const) : next === departmentId ? ('comingNext' as const) : null }]
   })
   // S5 N25 (G1): a basket given to the worker today is listed wherever it stands ("Given to you"), not only in this department.
-  const listed = placed.filter((entry) => entry.list !== null || entry.given)
+  // One whose signed check waits for its release is listed for who checks, wherever it stands.
+  const waitsRelease = (bundleId: string) => read.checks.get(bundleId)?.release === null
+  const listed = placed.filter((entry) => entry.list !== null || entry.given || waitsRelease(entry.bundle.id))
   // The basket read's rule (./read.ts `given`): a give of today opens it all day, also after its step is done.
   const opened = new Set(placed.filter((entry) => entry.opened).map((entry) => entry.bundle.id))
 
@@ -223,14 +235,20 @@ export async function basketHome(caller: CommandCaller): Promise<HomeView> {
     if (bundle) await factsOf(bundle)
   }
   const fileIds = [...new Set([...orderOf.values()].flatMap((facts) => (facts.picture ? [facts.picture.fileId] : [])))]
-  const files = fileIds.length === 0 ? [] : await system.withClient((db: Reader) => db.storedFile.findMany({ where: { id: { in: fileIds } }, select: { id: true, contentType: true, originalName: true, storeAccountId: true, thumbnailKey: true } }))
-  const addresses = await smallAddresses(system, files)
+  const files = fileIds.length === 0 ? [] : await system.withClient((db: Reader) => db.storedFile.findMany({ where: { id: { in: fileIds } }, select: { id: true, contentType: true, originalName: true, storeAccountId: true, thumbnailKey: true, storageKey: true, status: true } }))
+  const addresses = await pictureAddresses(system, files)
   const pictureOf = (bundle: { readonly id: string; readonly workOrderId: string } | undefined): Row['picture'] => {
     const fileId = bundle && !hiddenFrom(bundle) ? orderOf.get(bundle.workOrderId)?.picture?.fileId : undefined
     const address = fileId ? addresses.get(fileId) : undefined
     return fileId && address ? { fileId, src: address.url, expiresAt: address.expiresAt } : null
   }
 
+  const checkOf = (entry: (typeof shown)[number]): Row['check'] => {
+    if (!checksReader) return null
+    const check = read.checks.get(entry.bundle.id)
+    if (check) return check.release ? null : { state: read.secondPerson.has(entry.bundle.id) ? 'SECOND_PERSON' : 'RELEASE', mine: check.inspectorWorkerId === context.actorId }
+    return passStepOf(read.operations.get(entry.bundle.workOrderId) ?? [])?.id === entry.operationId ? { state: 'TO_CHECK', mine: false } : null
+  }
   const row = (entry: (typeof shown)[number]): Row => ({
     bundleId: entry.bundle.id,
     code: entry.bundle.code,
@@ -246,6 +264,8 @@ export async function basketHome(caller: CommandCaller): Promise<HomeView> {
     restricted: restrictedOf(entry.bundle),
     onHold: read.held.has(entry.bundle.workOrderId),
     givenToYou: entry.given,
+    size: entry.bundle.workOrderSize.size,
+    check: checkOf(entry),
   })
   // S5 N25 (G1): given to the worker today first, then "Do this first", then as the work orders come (due first).
   const rank = (entry: (typeof shown)[number]): number => (entry.given ? 0 : 2) + (read.first.has(entry.bundle.id) ? 0 : 1)
@@ -258,5 +278,6 @@ export async function basketHome(caller: CommandCaller): Promise<HomeView> {
     given: sorted(shown.filter((entry) => entry.given)),
     here: ordered('here'),
     comingNext: ordered('comingNext'),
+    checks: checksReader ? { waits: sorted(shown.filter((entry) => waitsRelease(entry.bundle.id))), released: read.released } : null,
   }
 }

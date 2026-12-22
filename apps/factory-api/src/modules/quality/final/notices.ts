@@ -1,6 +1,6 @@
 import { can, holds } from '@nexus/factory-domain/core/permissions'
 import { HOME_VIEW } from '@nexus/factory-domain/insights/permissions'
-import { qualityEvents } from '@nexus/factory-domain/quality/events'
+import { events as qualityEvents } from '@nexus/factory-domain/quality/events'
 import { clearedBy, isPaperWait, type ReleaseWait } from '@nexus/factory-domain/quality/release/basket'
 import type { Draft, FanOutRule, RuleContext } from '../../../platform/notifications/fan-out'
 
