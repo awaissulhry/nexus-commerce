@@ -521,7 +521,7 @@ describe('handover notes (MES-033)', () => {
     const list = await ok('supervisor', 'GET', `/production/dispatch/handover?lineId=${lineL1}`)
     expect(list).toMatchObject({ line: { id: lineL1 }, shift: first.note.shiftLabel, current: { id: first.note.id }, mayWrite: true })
     expect(JSON.stringify(list)).not.toContain(lead)
-    expect((await outbox('dispatch.handover_written')).at(-1)!.payload).toEqual({ noteId: first.note.id, siteId: siteA1, lineId: lineL1, shiftDate: DAY, shiftLabel: first.note.shiftLabel, topics: ['MACHINES'], by: 'OFFICE' })
+    expect((await outbox('dispatch.handover_written')).at(-1)!.payload).toEqual({ noteId: first.note.id, siteId: siteA1, lineId: lineL1, teamId: null, shiftDate: DAY, shiftLabel: first.note.shiftLabel, topics: ['MACHINES'], by: 'OFFICE' })
   })
 
   it('shows the next person what is new since their last session, not their own note', async () => {

@@ -6,7 +6,7 @@ import { FloorButton } from '@nexus/ui/floor'
 import { departmentToneClass, type DepartmentTone } from '../../../../lib/department/model'
 import { useT } from '../../../../lib/i18n/provider'
 import { PeoplePicture } from '../../../../lib/people-picture/view/PeoplePicture'
-import type { LeaderDayRead, TeamRow } from '../../../basket/api'
+import type { HandoverRead, LeaderDayRead, TeamRow } from '../../../basket/api'
 import { SizeChip } from '../../../basket/check/SizeChip'
 import { basketNameOf, deptOf } from '../../../basket/model'
 import { BASKET_NS, BasketPic } from '../../../basket/parts'
@@ -35,7 +35,7 @@ export interface DayModel {
   readonly keptCount: number
   readonly refused: { readonly id: string; readonly code: string; readonly count: number } | null
   readonly answers: readonly OfficeAnswer[]
-  /** Told to the office, not answered: the newest told from this phone can be taken back while it is so. */
+  /** Told to the office, not answered. */
   readonly told: readonly { readonly id: string; readonly code: string }[]
   readonly late: readonly LateCard[]
   readonly free: readonly SharePerson[]
@@ -46,6 +46,10 @@ export interface DayModel {
   readonly total: number
   readonly canGive: boolean
   readonly canHandover: boolean
+  /** The note this leader wrote for the running shift; null: not yet. */
+  readonly handedOver: HandoverRead | null
+  /** When the next leader read this leader's note of the shift before; null: nobody did, or there is none. */
+  readonly read: string | null
   readonly online: boolean
   /** A tap is on its way: its basket. */
   readonly busy: string | null
@@ -59,7 +63,6 @@ export type DayAction =
   | { readonly type: 'shareAway' }
   | { readonly type: 'dropRefused'; readonly id: string }
   | { readonly type: 'answerSeen'; readonly answer: OfficeAnswer }
-  | { readonly type: 'takeLateBack'; readonly id: string }
   | { readonly type: 'first'; readonly bundleId: string; readonly on: boolean }
   | { readonly type: 'tellLate'; readonly bundleId: string }
   | { readonly type: 'giveBasket'; readonly bundleId: string }
@@ -95,6 +98,7 @@ function DayCard({ model, onAction }: { readonly model: DayModel; readonly onAct
   const t = useT(DAY_NS)
   const { day } = model
   const Face = FACE[day.moment]
+  const clock = (at: string) => (isOfToday(at, day.today, floorTimeZone()) ? floorTime(at, { locale: model.locale }) : floorDayTime(at, { locale: model.locale }))
   const planned = day.plan.done + day.plan.open
   const title = day.moment === 'START' ? (model.name ? t('card.hello', { name: model.name }) : t('card.helloNoName')) : t(day.moment === 'MIDDLE' ? 'card.today' : 'card.end')
   return (
@@ -118,6 +122,12 @@ function DayCard({ model, onAction }: { readonly model: DayModel; readonly onAct
             <Stat tone="blue" n={planned} words={t('card.forToday')} />
           </div>
           <ShareButton model={model} onAction={onAction} primary />
+          {model.read ? (
+            <p className="fw-dy-handed">
+              <Check aria-hidden="true" />
+              <span>{t('handover.read', { time: clock(model.read) })}</span>
+            </p>
+          ) : null}
         </>
       ) : null}
       {day.moment === 'MIDDLE' ? (
@@ -145,9 +155,17 @@ function DayCard({ model, onAction }: { readonly model: DayModel; readonly onAct
             <Stat tone={model.problems > 0 ? 'red' : 'slate'} n={model.problems} words={t('card.problems', { count: model.problems })} />
           </div>
           {model.canHandover ? (
-            <FloorButton size="lg" variant="primary" block icon={<ArrowLeftRight />} onClick={() => onAction({ type: 'dayHandover' })}>
-              {t('handover.open')}
-            </FloorButton>
+            <>
+              {model.handedOver ? (
+                <p role="status" className="fw-dy-handed">
+                  <Check aria-hidden="true" />
+                  <span>{model.handedOver.seenAt ? t('handover.read', { time: clock(model.handedOver.seenAt) }) : t('handover.written', { time: clock(model.handedOver.writtenAt) })}</span>
+                </p>
+              ) : null}
+              <FloorButton size={model.handedOver ? 'md' : 'lg'} variant={model.handedOver ? 'secondary' : 'primary'} block icon={<ArrowLeftRight />} onClick={() => onAction({ type: 'dayHandover' })}>
+                {t(model.handedOver ? 'handover.change' : 'handover.open')}
+              </FloorButton>
+            </>
           ) : null}
         </>
       ) : null}

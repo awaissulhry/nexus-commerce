@@ -128,7 +128,7 @@ export type LeaderHomeAction =
   | { readonly type: 'chain' }
   | { readonly type: 'handover' }
   // owr-s5-6 (F3): the note's Voice chip plays its voice.
-  | { readonly type: 'playVoice' }
+  | { readonly type: 'playVoice'; readonly noteId?: string | null }
   // owb-fl-lm7: "✓ Seen" on a handover note (For you's line, or the Team part's note): hidden on this device only.
   | { readonly type: 'seen'; readonly item: ForYouItem }
   | { readonly type: 'handoverSeen' }
@@ -195,6 +195,11 @@ function DayHome({ model, day, onAction }: { readonly model: LeaderHomeViewModel
   return (
     <>
       {calls ? list : null}
+      {model.handoverSaid ? (
+        <p role="status" className="fw-floor-notice" data-tone={model.handoverSaid.tone}>
+          {model.handoverSaid.words}
+        </p>
+      ) : null}
       <DayPart model={day} onAction={onAction} handover={calls ? null : list} />
       <FreeBasketsLines people={model.freeBaskets ?? []} />
     </>
@@ -213,7 +218,12 @@ function ForYou({ model, onAction }: { readonly model: LeaderHomeViewModel; read
       onAnswer={model.answers ? (item, step) => onAction({ type: 'answer', item, step }) : undefined}
       pending={model.pending ?? null}
       // owr-s5-6 (F3; P/fplus.js handCard 'new'): the new note's topic chips and Voice, as on the Team part.
-      chipsOf={(item) => (item.kind === 'HANDOVER' && model.team?.handover ? <HandChips note={model.team.handover} voiceHeld={model.voiceHeld ?? null} onPlay={() => onAction({ type: 'playVoice' })} /> : null)}
+      chipsOf={(item) => {
+        if (item.kind !== 'HANDOVER') return null
+        const left = model.team?.handovers?.notes.find((one) => one.id === item.noteId) ?? null
+        const note = left ?? model.team?.handover
+        return note ? <HandChips note={note} team={left?.team ?? null} voiceHeld={model.voiceHeld ?? null} onPlay={() => onAction({ type: 'playVoice', noteId: item.noteId ?? null })} /> : null
+      }}
       // owb-fl-lm8 (look rows 1, 17): the line's basket picture (the team read sends it).
       pictureOf={(item) => (item.bundleId && item.picture ? <BasketPic id={item.bundleId} code={item.code ?? ''} picture={item.picture} size="lineLarge" now={model.readAt} /> : null)}
     />
@@ -488,12 +498,17 @@ function personSaid(person: LeaderPerson, tb: Translate): string {
  * then the Voice chip (slate, the mic): it plays the note's voice, so it is a 48 px button in the chip's look. Nothing when the note has
  * neither.
  */
-function HandChips({ note, voiceHeld, onPlay }: { readonly note: NonNullable<BasketTeam['handover']>; readonly voiceHeld: string | null; readonly onPlay: () => void }) {
+function HandChips({ note, team = null, voiceHeld, onPlay }: { readonly note: Pick<NonNullable<BasketTeam['handover']>, 'topics' | 'voice'>; /** Another team wrote it: its name. */ readonly team?: string | null; readonly voiceHeld: string | null; readonly onPlay: () => void }) {
   const th = useT(HAND_NS)
   const topics = handTopicsOf(note.topics)
-  if (topics.length === 0 && !note.voice) return null
+  if (topics.length === 0 && !note.voice && !team) return null
   return (
     <span className="fw-ld-chips">
+      {team ? (
+        <ToneChip tone="slate" icon={<Users />}>
+          <bdi>{team}</bdi>
+        </ToneChip>
+      ) : null}
       {topics.map((topic) => {
         const Icon = HAND_ICONS[HAND_ICON[topic]]
         return (

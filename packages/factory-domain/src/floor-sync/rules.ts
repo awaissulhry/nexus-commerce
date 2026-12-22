@@ -340,6 +340,8 @@ export function summaryOf(kind: FloorSyncKind, payload: unknown): EventSummary {
       return { ...(whole(p.missing) !== undefined ? { quantity: whole(p.missing) } : {}) }
     case 'production.team.ask':
       return { code: text(p.kind, 20) }
+    case 'andon.handover.seen':
+      return { target: text(p.noteId, 40) }
     // How many baskets went; never to whom.
     case 'production.dispatch.give':
       return { quantity: (Array.isArray(p.gives) ? p.gives : []).reduce<number>((sum, give) => sum + (Array.isArray((give as { bundleIds?: unknown } | null)?.bundleIds) ? (give as { bundleIds: unknown[] }).bundleIds.length : 0), 0) }

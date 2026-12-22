@@ -70,14 +70,18 @@
   margin: 0;
   color: var(--nds-text-2);
 }
+.fw-dy-handed,
 .fw-dy-kept {
   display: flex;
   align-items: center;
   gap: var(--nds-space-8);
   margin: 0;
-  color: var(--nds-warning-text, var(--nds-text));
   font-weight: var(--nds-font-weight-semibold);
 }
+.fw-dy-kept {
+  color: var(--nds-warning-text);
+}
+.fw-dy-handed > svg,
 .fw-dy-kept > svg {
   flex: none;
   width: 1.25rem;

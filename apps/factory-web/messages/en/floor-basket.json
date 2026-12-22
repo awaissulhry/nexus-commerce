@@ -264,7 +264,13 @@
       "shared_one": "is given",
       "shared_other": "are given",
       "sharedKept_one": "waits on this phone",
-      "sharedKept_other": "wait on this phone"
+      "sharedKept_other": "wait on this phone",
+      "told": {
+        "late": "the office is told",
+        "lateKept": "not sent yet",
+        "handover": "is handed over",
+        "handoverKept": "not sent yet"
+      }
     },
     "float": {
       "takenBack": "{code}: taken back from {name}",
@@ -274,10 +280,19 @@
       "shared_one": "{count} basket is given",
       "shared_other": "{count} baskets are given",
       "sharedKept_one": "{count} basket is not sent yet: it goes when the network is back",
-      "sharedKept_other": "{count} baskets are not sent yet: they go when the network is back"
+      "sharedKept_other": "{count} baskets are not sent yet: they go when the network is back",
+      "told": {
+        "late": "{code}: the office is told",
+        "lateKept": "{code}: not sent yet. It goes when the network is back",
+        "handover": "Handed over. The next leader sees it first",
+        "handoverKept": "The note is not sent yet. It goes when the network is back"
+      }
     },
     "releaseLate": "Too late to undo here. Quality takes the release back in the office.",
-    "labelNotPrinted": "Its garment label did not print. Print it again from Labels."
+    "labelNotPrinted": "Its garment label did not print. Print it again from Labels.",
+    "handover": "The note",
+    "answered": "The office has answered already. Read its answer.",
+    "read": "The next leader has read it already. Change the note and hand over again."
   },
   "give": {
     "whom": "Give it to whom?",

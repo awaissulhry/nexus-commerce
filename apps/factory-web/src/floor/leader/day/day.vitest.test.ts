@@ -8,13 +8,15 @@ import { messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
 import { basketTeamSchema, type BasketTeam, type LeaderDayRead, type TeamRow } from '../../basket/api'
 import { basketHome, STITCHING } from '../../basket/fixtures'
-import { runKeptShareUndo } from '../../basket/undo/hand'
-import { UndoStore, type GiveEntry } from '../../basket/undo/store'
+import { runKeptShareUndo, runToldUndo } from '../../basket/undo/hand'
+import { UndoStore, type GiveEntry, type ToldEntry } from '../../basket/undo/store'
 import type { QueueItem } from '../../queue/model'
 import { FloorQueue } from '../../queue/queue'
 import { memoryStorage } from '../../queue/storage'
+import { handFrom, handPayload, HAND_NS } from '../handover'
+import { HandoverBody } from '../view/HandoverWindowView'
 import { shareOut } from './api'
-import { answersOf, awayWhy, dayWord, forTomorrowOf, freeNow, fromNames, halfDoneOf, holderNow, keptBaskets, lateCardsOf, lateChoicesOf, pressOf, refusedShare, SHARE_KIND, shareCount, sharePeopleOf, shareRowsOf, withPerson, withStops } from './model'
+import { answersOf, awayWhy, dayWord, forTomorrowOf, freeNow, fromNames, halfDoneOf, handFactsOf, holderNow, keptBaskets, lateCardsOf, lateChoicesOf, pressOf, refusedShare, SHARE_KIND, shareCount, sharePeopleOf, shareRowsOf, withPerson, withStops } from './model'
 import { DayPart, type DayModel } from './view/DayPart'
 import { ShareBody } from './view/ShareWindowView'
 
@@ -135,9 +137,9 @@ describe('midday and evening', () => {
 
 const dayModel = (more: Partial<DayModel> = {}, day: Partial<LeaderDayRead> = {}): DayModel => {
   const read = team(day)
-  return { day: read.day!, name: 'Tilde', shares: 3, away: { names: ['Petra'], count: 1, why: 'yet' }, keptCount: 0, refused: null, answers: [], told: [], late: lateCardsOf(read), free: freeNow(read, 'tilde', 3), half: halfDoneOf(read), tomorrow: forTomorrowOf(read), problems: 1, total: 5, canGive: true, canHandover: true, online: true, busy: null, said: null, readAt: Date.parse('2026-12-22T12:10:00.000Z'), locale: 'en', ...more }
+  return { day: read.day!, name: 'Tilde', shares: 3, away: { names: ['Petra'], count: 1, why: 'yet' }, keptCount: 0, refused: null, answers: [], told: [], late: lateCardsOf(read), free: freeNow(read, 'tilde', 3), half: halfDoneOf(read), tomorrow: forTomorrowOf(read), problems: 1, total: 5, canGive: true, canHandover: true, handedOver: null, read: null, online: true, busy: null, said: null, readAt: Date.parse('2026-12-22T12:10:00.000Z'), locale: 'en', ...more }
 }
-const NAMESPACES = ['floor', 'floor-basket', 'floor-board', 'floor-day', 'hand-acts'] as const
+const NAMESPACES = ['floor', 'floor-basket', 'floor-board', 'floor-day', 'hand-acts', HAND_NS, 'floor-machine'] as const
 const draw = (node: Parameters<typeof renderToString>[0], locale: (typeof LOCALES)[number] = 'en') => renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, [...NAMESPACES]) }, node)).replace(/<!-- -->/g, '')
 const page = (model: DayModel, locale?: (typeof LOCALES)[number]) => draw(createElement(DayPart, { model, onAction: () => undefined }), locale)
 const taps = (html: string) => (html.match(/<button/g) ?? []).length
@@ -246,6 +248,59 @@ describe('with no network', () => {
     const queue = { takeOut: async () => false, sync: async () => undefined, enqueue: async () => kept(), getSnapshot: () => ({ items: [kept({ state: 'recorded', result: { type: 'GiveGroup', id: 'grp-9' } })] }) as unknown as ReturnType<FloorQueue['getSnapshot']> }
     expect(await runKeptShareUndo(api, queue, true, { ...entry, kept: { clientEventId: 'evt-1', mayBeThere: false } })).toBe('undone')
     expect(calls.map((call) => call.path)).toEqual(['/production/dispatch/give-groups/grp-9/undo'])
+  })
+})
+
+describe('told, and taken back', () => {
+  const told: ToldEntry = { kind: 'told', what: 'late', toldId: 'late-1', code: 'BN-7K-1-M' }
+  const queue = (items: QueueItem[] = [], out = false) => ({ takeOut: async () => out, sync: async () => undefined, enqueue: async () => kept(), getSnapshot: () => ({ items }) as unknown as ReturnType<FloorQueue['getSnapshot']> })
+  it('each by its own way back: the warning, the note', async () => {
+    const { api, calls } = office(() => ({}))
+    expect(await runToldUndo(api, queue(), true, told)).toBe('undone')
+    expect(await runToldUndo(api, queue(), true, { ...told, what: 'handover', toldId: 'note-1', code: null })).toBe('undone')
+    expect(calls.map((call) => call.path)).toEqual(['/production/baskets/late/late-1/take-back', '/production/baskets/team/handover/note-1/take-back'])
+  })
+  it('too late is said as what happened: the office answered, the next leader read it', async () => {
+    const no = (code: string) => office(() => new ApiError('conflict', 409, 'conflict', 'English', null, [{ path: `refusal/${code}`, message: 'English' }])).api
+    expect(await runToldUndo(no('LATE_ANSWERED'), queue(), true, told)).toBe('answered')
+    expect(await runToldUndo(no('NOTE_READ'), queue(), true, { ...told, what: 'handover' })).toBe('read')
+    expect(await runToldUndo(office(() => networkError(new Error('down'))).api, queue(), true, told)).toBe('failed')
+  })
+  it('kept here: thrown away while it never left; written since: taken back there', async () => {
+    const { api, calls } = office(() => ({}))
+    const waits: ToldEntry = { ...told, toldId: null, kept: { clientEventId: 'evt-1', mayBeThere: false } }
+    expect(await runToldUndo(api, queue([], true), false, waits)).toBe('undone')
+    expect(calls).toEqual([])
+    expect(await runToldUndo(api, queue([kept({ state: 'recorded', result: { type: 'FloorLateWarning', id: 'late-7' } })]), true, waits)).toBe('undone')
+    expect(calls.map((call) => call.path)).toEqual(['/production/baskets/late/late-7/take-back'])
+  })
+})
+
+describe('the handover', () => {
+  const problem = { kind: 'PROBLEM' as const, bundleId: 'b-2', code: 'BN-7K-2-M', words: 'Machine', at: '2026-12-22T10:00:00.000Z' }
+  const facts = handFactsOf({ ...team(), forYou: [problem] }, 0, () => 'Machine is broken')
+  it('is filled in with what lies there; the note saved before keeps its words', () => {
+    expect(handFrom(facts, null)).toEqual({ topics: ['PROBLEMS', 'HALF_DONE_BUNDLES'], text: '', voice: null })
+    expect(handFrom(facts, { topics: ['MACHINES'], text: 'Needle 3 is slow.' })).toMatchObject({ topics: ['PROBLEMS', 'HALF_DONE_BUNDLES', 'MACHINES'], text: 'Needle 3 is slow.' })
+    // Nothing lies there: said in words the leader may change, so one press is still enough.
+    expect(handFrom({ half: [], problems: [], readAt: 0 }, null, 'Nothing is open.')).toEqual({ topics: [], text: 'Nothing is open.', voice: null })
+  })
+  it('a team without a line names none; a line is named as before', () => {
+    expect(handPayload(null, handFrom(facts, null))).toEqual({ topics: ['PROBLEMS', 'HALF_DONE_BUNDLES'], text: null })
+    expect(handPayload('line-1', handFrom(facts, null))).toMatchObject({ lineId: 'line-1' })
+  })
+  it('the window lists the baskets and the problem, and one press hands over', () => {
+    const html = draw(createElement(HandoverBody, { draft: handFrom(facts, null), step: { recording: false, busy: false, failed: null }, online: true, facts, onAction: () => undefined }))
+    expect(html).toContain('The next leader sees it first.')
+    expect(html).toContain('Stan Demo')
+    expect(html).toContain('Machine is broken')
+    expect(html).toContain('Hand over')
+  })
+  it('the card says when it was handed over and when it was read, never by whom', () => {
+    const note = { id: 'n', shiftDate: '2026-12-22', shiftLabel: 'Day', topics: [], text: null, writtenAt: '2026-12-22T17:02:00.000Z', voice: null, team: null, mine: true, seenAt: null }
+    expect(page(dayModel({ handedOver: note }, { moment: 'END' }))).toContain('Not read yet.')
+    expect(page(dayModel({ handedOver: { ...note, seenAt: '2026-12-22T21:05:00.000Z' } }, { moment: 'END' }))).toContain('Your note was read at 22:05.')
+    expect(page(dayModel({ read: '2026-12-22T05:05:00.000Z' }))).toContain('Your note was read at 06:05.')
   })
 })
 

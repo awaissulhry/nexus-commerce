@@ -806,7 +806,8 @@
       "suggestion": "Di' all'ufficio",
       "teamMissing": "Assenti oggi",
       "teamAsk": "Chiedi aiuto all'ufficio",
-      "shareOut": "Cesti distribuiti"
+      "shareOut": "Cesti distribuiti",
+      "handoverSeen": "Nota di passaggio letta"
     },
     "refusal": {
       "UNKNOWN_BUNDLE": {

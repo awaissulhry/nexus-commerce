@@ -1,8 +1,9 @@
 import { plusDays } from '@nexus/factory-domain/calendars/dates'
 import { businessDate } from '@nexus/factory-domain/core/time'
-import { LATE_DAYS, LATE_REASONS, type BasketTeam, type LateReason, type LeaderDayRead, type TeamRow, type TeamShareRead } from '../../basket/api'
+import { LATE_DAYS, LATE_REASONS, type BasketTeam, type ForYouItem, type LateReason, type LeaderDayRead, type TeamRow, type TeamShareRead } from '../../basket/api'
 import { seenKeyOf, type SeenItem } from '../../basket/home/seen'
 import type { QueueItem } from '../../queue/model'
+import type { HandFacts } from '../handover'
 import { handShortName } from '../../../lib/team-hand/model'
 import type { ShareGiveBody, StoppedBasket } from '../../../lib/team-hand/give-many'
 
@@ -170,6 +171,12 @@ export const forTomorrowOf = (team: Pick<BasketTeam, 'orders'>): TeamRow[] =>
 
 /** The baskets the first button shares out now (without the ones that wait on this phone). */
 export const waitingShares = (team: BasketTeam, kept: ReadonlySet<string>): number => shareRowsOf(team, { kind: 'waiting' }, kept).length
+
+/** What the next leader finds: the work somebody began, and the problems that are open, each in the floor's words. */
+export function handFactsOf(team: Pick<BasketTeam, 'orders' | 'forYou'>, readAt: number, words: (item: ForYouItem) => string | null): HandFacts {
+  const rows = rowMap(team)
+  return { half: halfDoneOf(team), problems: team.forYou.filter((item) => item.kind === 'PROBLEM').map((item) => ({ key: `${item.bundleId ?? ''}:${item.at}`, row: item.bundleId ? (rows.get(item.bundleId) ?? null) : null, words: words(item) ?? item.words })), readAt }
+}
 
 // ---- will be late ------------------------------------------------------------------------------------------------------------------------
 

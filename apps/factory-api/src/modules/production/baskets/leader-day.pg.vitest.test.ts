@@ -308,6 +308,39 @@ describe('the leader’s day: the read', () => {
   })
 })
 
+describe('“Will be late” taken back', () => {
+  const tell = async (bundleId: string, session = 'lead') => (await ok(session, 'POST', '/production/baskets/late', { bundleIds: [bundleId], days: 1, reason: 'MACHINE', clientEventId: eventId() }, 201)).warnings[0].id as string
+  const back = (id: string, session = 'lead', key = eventId()) => call(session, 'POST', `/production/baskets/late/${id}/take-back`, {}, key)
+
+  it('by who told it, while the office has not answered; the same tap twice is one act; nobody reads it any more', async () => {
+    const one = await basket()
+    const id = await tell(one.id)
+    const key = eventId()
+    expect((await back(id, 'lead', key)).json()).toMatchObject({ late: { id, state: 'TAKEN_BACK' }, replayed: false })
+    expect((await back(id, 'lead', key)).json()).toMatchObject({ replayed: true })
+    expect((await day()).late.map((row: Json) => row.id)).not.toContain(id)
+    expect((await call('salesOffice', 'POST', `/production/baskets/late/${id}/answer`, { state: 'KEPT' })).statusCode).toBe(409)
+    // Written by the tenant's system (the floor's role changes no warning), with who took it back.
+    expect((await admin(`SELECT after FROM "AuditLog" WHERE action = 'production.takeLateBack' AND after->>'lateId' = $1 ORDER BY at DESC LIMIT 1`, [id]))[0]!.after).toMatchObject({ workerId: A.lead, deviceId: A.leadPhone })
+    // Told again, it is another warning.
+    expect(await tell(one.id)).not.toBe(id)
+  })
+
+  it('REFUSED: an answered one (409), another leader’s (409), a worker (403), another site (404)', async () => {
+    const one = await basket()
+    const id = await tell(one.id)
+    expect((await back(id, 'worker')).statusCode).toBe(403)
+    expect((await back(id, 'otherSite')).statusCode).toBe(404)
+    await replica('UPDATE "FloorLateWarning" SET "workerId" = $2 WHERE id = $1', [id, A.second])
+    expect((await back(id)).statusCode).toBe(409)
+    await replica('UPDATE "FloorLateWarning" SET "workerId" = $2 WHERE id = $1', [id, A.lead])
+    await ok('salesOffice', 'POST', `/production/baskets/late/${id}/answer`, { state: 'CHANGED' })
+    const refused = await back(id)
+    expect(refused.statusCode).toBe(409)
+    expect(refused.body).toContain('LATE_ANSWERED')
+  })
+})
+
 describe('share out: one press, one act, one Undo', () => {
   it('the proposal goes as it stands; the same tap twice is one act; one Undo takes all of it back', async () => {
     const pair = [await basket(), await basket()]

@@ -20,7 +20,8 @@ export const homeReadsAgainOn = (type: string): boolean => (HOME_LIVE_TYPES as r
  * give changed (with the workers' home, above): before, a call reached the leader's phone only with the next tap or reload. Each
  * is a declared event the floor receives (floor.work), at its own site only.
  */
-export const LEADER_LIVE_TYPES = [...HOME_LIVE_TYPES, 'help_call.raised', 'help_call.answered', 'help_call.changed'] as const
+export const LEADER_LIVE_TYPES = [...HOME_LIVE_TYPES, 'help_call.raised', 'help_call.answered', 'help_call.changed', 'production.basket_late_changed', 'dispatch.handover_written', 'dispatch.handover_changed'] as const
 
+// The office answered "will be late", and the next leader read the note: the leader's phone says it at once.
 /** True for a live change the team leader's home reads its lists again on. */
 export const leaderReadsAgainOn = (type: string): boolean => (LEADER_LIVE_TYPES as readonly string[]).includes(type)

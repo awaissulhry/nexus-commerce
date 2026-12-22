@@ -444,7 +444,8 @@ export const floorLineContract = defineContract({
 
 const noteView = output({
   id: id(),
-  lineId: id(),
+  /** The line it is of; null: a team's that has no line. */
+  lineId: id().nullable(),
   shiftDate: businessDate(),
   shiftLabel: z.string(),
   topics: z.array(output({ topic: z.enum(HANDOVER_TOPICS), icon: z.string(), tone: z.string(), labelIt: z.string(), labelEn: z.string() })),
@@ -460,7 +461,8 @@ export const handoverContract = defineContract({
 })
 
 export const writeHandoverBody = input({
-  lineId: id(),
+  /** The line; absent: the team the signed-in leader leads, when it has no line (the floor only). */
+  lineId: id().optional(),
   date: businessDate().optional(),
   shiftLabel: z.string().trim().min(1).max(HANDOVER_LIMITS.shiftLabel).optional(),
   topics: z.array(z.enum(HANDOVER_TOPICS)).max(HANDOVER_TOPICS.length),

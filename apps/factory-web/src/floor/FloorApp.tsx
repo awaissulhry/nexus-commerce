@@ -44,7 +44,7 @@ import { numberHere } from './tasks/help/kept'
 import { TASK_ROUTES } from './tasks/routes'
 import { queuedView } from './tasks/shared/queued'
 import { undoGroupsOf, undoStore } from './basket/undo/store'
-import { forPersonSaid, runGiveUndo, runKeptShareUndo, runStartForUndo, runTakeBackUndo } from './basket/undo/hand' // S5 N25: the leader's hand acts
+import { forPersonSaid, runGiveUndo, runKeptShareUndo, runStartForUndo, runToldUndo, runTakeBackUndo } from './basket/undo/hand' // S5 N25: the leader's hand acts
 // owr-s5-10 step 2: a worker's Done on the same bar.
 import { runReleaseUndo } from './basket/undo/release'
 import { runDoneUndo } from './basket/undo/done'
@@ -312,8 +312,8 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
   const undoPerson = me?.worker.id ?? null
   // owb-fl6: another person on the device sees nothing of the one before.
   useEffect(() => undoStore.forget(undoPerson), [undoPerson])
-  // A share-out that waited here has its answer: the bar never goes on saying that it waits.
-  const keptShare = undo.entry?.kind === 'give' ? (undo.entry.kept?.clientEventId ?? null) : null
+  // A share-out, or something told, that waited here has its answer: the bar never goes on saying that it waits.
+  const keptShare = undo.entry?.kind === 'give' || undo.entry?.kind === 'told' ? (undo.entry.kept?.clientEventId ?? null) : null
   const keptAnswer = keptShare === null ? undefined : queueSnapshot.items.find((item) => item.clientEventId === keptShare)
   useEffect(() => {
     if (keptShare === null || !keptAnswer) return
@@ -936,6 +936,7 @@ async function runUndo(api: ApiClient, queue: FloorQueue, online: boolean): Prom
     }
     return undoStore.finish(undone > 0 ? 'undone' : kept > 0 ? 'kept' : failed ? 'failed' : 'moved')
   }
+  if (entry.kind === 'told') return undoStore.finish(await runToldUndo(api, queue, online, entry).catch(() => 'failed' as const))
   if (entry.kind === 'release') return undoStore.finish(await runReleaseUndo(api, online, entry).catch(() => 'failed' as const))
   const hand = entry.kind === 'give' ? (entry.kept ? runKeptShareUndo(api, queue, online, entry) : runGiveUndo(api, entry)) : entry.kind === 'takeBack' ? runTakeBackUndo(api, entry) : runStartForUndo(api, queue, online, entry)
   const result = await hand.catch(() => 'failed' as const)

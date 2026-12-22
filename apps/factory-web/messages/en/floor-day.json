@@ -97,9 +97,7 @@
     "lead": "The office reads it at once and answers here.",
     "send": "Tell the office",
     "pickWhy": "Say why first.",
-    "offline": "No network. It waits on this phone and goes when the network is back.",
-    "told": "{code}: the office is told.",
-    "kept": "{code}: not sent yet. It goes when the network is back."
+    "offline": "No network. It waits on this phone and goes when the network is back."
   },
   "free": {
     "one": "{name} is free",
@@ -115,7 +113,14 @@
     "title": "For tomorrow"
   },
   "handover": {
-    "open": "Hand over"
+    "open": "Hand over",
+    "change": "Change the note",
+    "written": "Handed over at {time}. Not read yet.",
+    "read": "Your note was read at {time}.",
+    "lead": "The next leader sees it first.",
+    "facts": "What the next leader finds",
+    "openCall": "open",
+    "nothing": "All done. Nothing is open."
   },
   "first": "Do it first",
   "firstOn": "First now",

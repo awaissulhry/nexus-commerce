@@ -8,6 +8,7 @@ import type { SeenItem } from '../../basket/home/seen'
 import { basketNameOf } from '../../basket/model'
 import { BASKET_NS } from '../../basket/parts'
 import { problemWordsOf } from '../../basket/refusal'
+import { undoStore } from '../../basket/undo/store'
 import { useFloor } from '../../FloorApp'
 import { floorIntlOf } from '../../format'
 import type { TaskProblem } from '../../tasks/shared/task-api'
@@ -97,6 +98,7 @@ export function useLeaderDay({ team, readAt, seen, mark, onChanged, onGive }: { 
   const sendLate = async () => {
     if (!late || late.reason === null || busy) return
     setBusy(late.bundleId)
+    const asked = online
     const sent = await tellLate(api, queue, online, [late.bundleId], late.days, late.reason).catch(() => null)
     setBusy(null)
     if (!sent) {
@@ -109,7 +111,7 @@ export function useLeaderDay({ team, readAt, seen, mark, onChanged, onGive }: { 
     }
     feedback('success')
     setLate(null)
-    setSaid({ words: t(sent.kept ? 'when.kept' : 'when.told', { code: basketNameOf(late.code) }), tone: 'success' })
+    if (meKey) undoStore.put(meKey, { kind: 'told', what: 'late', code: late.code, toldId: sent.kept || !sent.answer.ok ? null : (sent.answer.value.warnings[0]?.id ?? null), ...(sent.kept ? { kept: { clientEventId: sent.kept.clientEventId, mayBeThere: asked } } : {}) })
     onChanged()
   }
 
@@ -138,6 +140,8 @@ export function useLeaderDay({ team, readAt, seen, mark, onChanged, onGive }: { 
       total: rowsOf(team).length,
       canGive,
       canHandover,
+      handedOver: team.handovers?.mine ?? null,
+      read: team.handovers?.readAt ?? null,
       online,
       busy,
       said,

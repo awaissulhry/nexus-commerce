@@ -14,8 +14,8 @@ import { pickDepartment } from './session'
 // ---- end server A imports ----
 // ---- server B (owb-fl3/fl4) imports ----
 import { setFlags } from './flags'
-import { sayLate } from './late'
-import { flagsContract, lateContract } from './signals-contract'
+import { sayLate, takeLateBack } from './late'
+import { flagsContract, lateContract, lateTakeBackContract } from './signals-contract'
 import { basketsBoard, basketsOnBoard } from './board'
 import { boardContract, boardCountContract, fromTheFloorContract, keepPhotoContract, lateAnswerContract, ofPageContract, sharePhotoContract, teamContract } from './board-contract'
 import { answerLate, fromTheFloor, keepPhotoInside, shareFloorPhoto } from './from-the-floor'
@@ -26,8 +26,9 @@ import { askContract, missingContract, teamAsksContract } from './team-day-contr
 // ---- owr-s5-6 imports ----
 import { helpTake } from './help-take'
 import { helpTakeContract } from './help-take-contract'
+import { seeHandover, takeHandoverBack } from './handovers'
 import { announceHandoverVoice, completeHandoverVoice, handoverVoiceDownload } from './handover-voice'
-import { handoverVoiceAnnounceContract, handoverVoiceCompleteContract, handoverVoiceDownloadContract } from './handover-voice-contract'
+import { handoverChangeContract, handoverVoiceAnnounceContract, handoverVoiceCompleteContract, handoverVoiceDownloadContract } from './handover-voice-contract'
 // ---- end owr-s5-6 imports ----
 // ---- owr-s5-20 imports ----
 import { basketDesignContract } from './contract'
@@ -119,6 +120,8 @@ export default defineRoutes('production.baskets', manifest, async (app) => {
 
   app.get('/production/baskets/from-the-floor', { schema: fromTheFloorContract }, async (request) => fromTheFloor(request, request.query))
 
+  app.post('/production/baskets/late/:id/take-back', { schema: lateTakeBackContract }, async (request) => takeLateBack(request, request.params.id, idempotencyKeyFrom(request)))
+
   app.post('/production/baskets/late/:id/answer', { schema: lateAnswerContract }, async (request) => answerLate(request, request.params.id, request.body, idempotencyKeyFrom(request)))
 
   // owr-s5-29 step 4: Keep inside, stored (the office; once; the same right as Share with the customer, checked in the handler).
@@ -150,6 +153,10 @@ export default defineRoutes('production.baskets', manifest, async (app) => {
     const { replayed, ...answer } = await helpTake(request, request.params.bundleId, request.body, idempotencyKeyFrom(request))
     return reply.code(replayed ? 200 : 201).send(answer)
   })
+
+  // The next leader read the note; its writer takes it back before that (./handovers.ts).
+  app.post('/production/baskets/team/handover/:noteId/seen', { schema: handoverChangeContract }, async (request) => seeHandover(request, request.params.noteId, idempotencyKeyFrom(request)))
+  app.post('/production/baskets/team/handover/:noteId/take-back', { schema: handoverChangeContract }, async (request) => takeHandoverBack(request, request.params.noteId, idempotencyKeyFrom(request)))
 
   // ---- owr-s5-6 (F3): the handover note's voice — announced (presigned PUT), confirmed, and played back on the leader's phone ----
   app.post('/production/baskets/team/handover/:noteId/voice', { schema: handoverVoiceAnnounceContract }, async (request, reply) =>

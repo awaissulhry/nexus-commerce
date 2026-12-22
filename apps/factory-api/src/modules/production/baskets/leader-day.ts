@@ -1,6 +1,7 @@
 import { dayOf as calendarDayOf } from '@nexus/factory-domain/calendars/working-time'
 import { localInstant, plusDays } from '@nexus/factory-domain/calendars/dates'
 import { BUSINESS_TIME_ZONE, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import type { LateState } from '@nexus/factory-domain/production/baskets/signals'
 import { kindKey, mayBeLate, momentOf, proposeTeamShares, shiftLeft, shiftOf, type LeaderShift, type TeamHand, type TeamWaiting } from '@nexus/factory-domain/production/baskets/leader-day'
 import { ownerKey, workingCalendarsFor } from '../../../platform/calendars/service'
 import { qualificationCheck } from '../../people/skills/check'
@@ -46,6 +47,7 @@ export interface LeaderDayInput {
   readonly dayStart: Date
   readonly now: Date
   readonly leaderId: string
+  readonly deviceId: string
   /** The team's own baskets; `nobodys`: the ones of orders no team has (they are shared out from here too). */
   readonly own: readonly BasketFact[]
   readonly nobodys: readonly BasketFact[]
@@ -188,7 +190,7 @@ async function completedToday(db: Reader, input: LeaderDayInput): Promise<number
   return facts.filter((fact) => fact.finishedAt !== null && fact.finishedAt.getTime() >= input.dayStart.getTime() && (fact.teams.length === 0 || fact.teams.some((team) => team.id === input.team.id))).length
 }
 
-const LATE = { id: true, workOrderId: true, bundleId: true, days: true, reason: true, state: true, answeredAt: true, createdAt: true } as const
+const LATE = { id: true, workOrderId: true, bundleId: true, days: true, reason: true, state: true, answeredAt: true, createdAt: true, workerId: true, deviceId: true } as const
 
 const lookOf = (department: BoardDepartment) => ({ id: department.id, number: department.number, name: department.name, shortName: department.shortName, tone: department.tone, icon: department.icon, nameI18n: department.nameI18n })
 
@@ -233,7 +235,7 @@ export async function leaderDay(db: Reader, input: LeaderDayInput) {
     late: warnings.flatMap((warning) => {
       const fact = newest.get(warning.id)
       if (!fact) return []
-      return [{ id: warning.id, bundleId: fact.bundleId, whole: warning.bundleId === null, code: fact.code, days: warning.days, reason: warning.reason, state: warning.state, day: fact.promised, toldAt: toUtcIso(warning.createdAt), answeredAt: warning.answeredAt ? toUtcIso(warning.answeredAt) : null }]
+      return [{ id: warning.id, bundleId: fact.bundleId, whole: warning.bundleId === null, code: fact.code, days: warning.days, reason: warning.reason, state: warning.state as LateState, mine: warning.workerId !== null ? warning.workerId === input.leaderId : warning.deviceId === input.deviceId, day: fact.promised, toldAt: toUtcIso(warning.createdAt), answeredAt: warning.answeredAt ? toUtcIso(warning.answeredAt) : null }]
     }),
   }
 }

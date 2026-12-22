@@ -355,7 +355,7 @@ export async function fromTheFloor(caller: CommandCaller, query: { readonly sale
     const facts = await photoFacts(db, photos.filter((photo) => photo.recordType === 'WorkOrder').map((photo) => photo.id), floor)
 
     // Will be late: each warning, about its basket or the whole work order (then the work order's live baskets).
-    const lates = await db.floorLateWarning.findMany({ where: { workOrderId: { in: workOrderIds } }, orderBy: [{ createdAt: 'desc' }, { id: 'asc' }], take: MAX_ROWS, select: { id: true, siteId: true, workOrderId: true, bundleId: true, days: true, reason: true, state: true, createdAt: true, version: true, workerId: true } })
+    const lates = await db.floorLateWarning.findMany({ where: { workOrderId: { in: workOrderIds }, state: { not: 'TAKEN_BACK' } }, orderBy: [{ createdAt: 'desc' }, { id: 'asc' }], take: MAX_ROWS, select: { id: true, siteId: true, workOrderId: true, bundleId: true, days: true, reason: true, state: true, createdAt: true, version: true, workerId: true } })
 
     // Who told: the worker only through the site's worker gate (owr-s5-29's late `by`); closed or nobody named: null.
     const gates = await workerGatesFor(db, lates.map((row) => row.siteId))
@@ -411,7 +411,7 @@ export async function fromTheFloor(caller: CommandCaller, query: { readonly sale
 export async function answerLate(caller: CommandCaller, lateId: string, body: { readonly state: LateState; readonly version?: number | undefined }, idempotencyKey?: string) {
   const context = officeOf(caller)
   const known = isUuid(lateId)
-    ? await caller.withClient((db) => db.floorLateWarning.findUnique({ where: { id: lateId }, select: { id: true, state: true, version: true, workOrder: { select: { id: true, companyId: true, siteId: true, partyId: true } } } }))
+    ? await caller.withClient((db) => db.floorLateWarning.findUnique({ where: { id: lateId }, select: { id: true, state: true, version: true, bundleId: true, workOrder: { select: { id: true, companyId: true, siteId: true, partyId: true } } } }))
     : null
   // The brand wall: a warning on a work order of a customer the reader does not reach is not found.
   if (!known || !reachesWorkOrder(actorOf(context), ORDERS_MANAGE, known.workOrder)) throw new NotFoundError('Late warning not found.')
@@ -421,11 +421,14 @@ export async function answerLate(caller: CommandCaller, lateId: string, body: { 
     const { tx, now } = tools
     await tx.$queryRaw`SELECT "id" FROM "FloorLateWarning" WHERE "id" = ${lateId}::uuid FOR UPDATE`
     const row = await tx.floorLateWarning.findUnique({ where: { id: lateId }, select: { state: true, version: true } })
+    if (row?.state === 'TAKEN_BACK') refuse({ code: 'TAKEN_BACK', message: 'The team leader took this back: there is nothing to answer.', fix: 'Read the order again.' })
     if (!row || row.state === body.state) refuse(answered)
     if (body.version !== undefined && body.version !== row!.version) refuse({ code: 'STALE', message: `This warning changed since you read it (version ${row!.version}).`, fix: 'Read it again.' })
     await tx.floorLateWarning.update({ where: { id: lateId }, data: { state: body.state, ...(body.state === 'OPEN' ? { answeredAt: null, answeredById: null } : { answeredAt: now, answeredById: context.actorId }), version: { increment: 1 }, updatedAt: now }, select: { id: true } })
     const answeredAt = body.state === 'OPEN' ? null : toUtcIso(now)
     tools.audit({ action: 'production.answerLate', recordType: 'WorkOrder', recordId: known.workOrder.id, companyId: known.workOrder.companyId, siteId: known.workOrder.siteId, before: { lateId, state: row!.state }, after: { lateId, state: body.state, answeredAt } })
+    // The leader's phone reads the answer at once.
+    tools.emit({ type: 'production.basket_late_changed', subject: known.workOrder.id, companyId: known.workOrder.companyId, siteId: known.workOrder.siteId, payload: { workOrderId: known.workOrder.id, partyId: known.workOrder.partyId, warningId: lateId, bundleId: known.bundleId } })
     return { late: { id: lateId, state: body.state, answeredAt } }
   })
   return { ...result, replayed }

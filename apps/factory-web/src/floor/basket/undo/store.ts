@@ -124,6 +124,17 @@ export type UndoEntry =
     }
 
   | {
+      /** Something the team leader told: "Will be late" to the office, or the handover note to the next leader. Taken back until it is answered or read. */
+      readonly kind: 'told'
+      readonly what: 'late' | 'handover'
+      /** The warning or the note the office wrote; null: it waits on this phone (`kept`). */
+      readonly toldId: string | null
+      readonly kept?: { readonly clientEventId: string; readonly mayBeThere: boolean }
+      readonly code: string | null
+      readonly pic?: UndoPicture | null
+    }
+
+  | {
       /** A basket this person passed and released: their quick undo, until the next step is reported (the server keeps the rule). */
       readonly kind: 'release'
       readonly releaseId: string
@@ -139,6 +150,7 @@ export type DoneEntry = Extract<UndoEntry, { readonly kind: 'done' }>
 /** S5 N25: the hand acts' entries. */
 export type GiveEntry = Extract<UndoEntry, { readonly kind: 'give' }>
 export type TakeBackEntry = Extract<UndoEntry, { readonly kind: 'takeBack' }>
+export type ToldEntry = Extract<UndoEntry, { readonly kind: 'told' }>
 export type ReleaseEntry = Extract<UndoEntry, { readonly kind: 'release' }>
 export type StartForEntry = Extract<UndoEntry, { readonly kind: 'startFor' }>
 
@@ -167,13 +179,13 @@ export interface UndoState {
   readonly asks: readonly string[] | null
 }
 
-export type UndoSaid = 'moved' | 'failed' | 'kept' | 'waiting' | 'doneLate' | 'lateFor' | 'releaseLate'
+export type UndoSaid = 'answered' | 'read' | 'moved' | 'failed' | 'kept' | 'waiting' | 'doneLate' | 'lateFor' | 'releaseLate'
 export type UndoResult = 'undone' | UndoSaid
 
 const EMPTY: UndoState = Object.freeze({ entry: null, busy: false, said: null, changes: 0, asks: null })
 
 /** What leaves nothing to undo: the bar goes and says it (owr-s5-10: a Done too late). */
-const GONE: readonly UndoResult[] = ['moved', 'kept', 'doneLate', 'lateFor', 'releaseLate']
+const GONE: readonly UndoResult[] = ['answered', 'read', 'moved', 'kept', 'doneLate', 'lateFor', 'releaseLate']
 
 export class UndoStore {
   private state: UndoState = EMPTY
@@ -209,16 +221,17 @@ export class UndoStore {
   }
 
   /**
-   * The queue answered for a share-out that waited on this phone: written there (its group: the bar says given, its Undo is the group's), or
-   * refused (null: nothing was given, so the bar goes; the leader's home says why).
+   * The queue answered for an act of the leader that waited on this phone (a share-out, something told): written there (`writtenId`: the bar
+   * stops saying that it waits, and its Undo is the act's own), or refused (null: nothing happened, so the bar goes; the home says why).
    */
-  readonly settle = (clientEventId: string, groupId: string | null): void => {
+  readonly settle = (clientEventId: string, writtenId: string | null): void => {
     const shown = this.state.entry
-    if (shown?.kind !== 'give' || shown.kept?.clientEventId !== clientEventId || this.state.busy) return
-    if (groupId === null || !shown.group) return this.close()
+    if ((shown?.kind !== 'give' && shown?.kind !== 'told') || shown.kept?.clientEventId !== clientEventId || this.state.busy) return
+    if (writtenId === null) return this.close()
     const { kept: _kept, ...entry } = shown
     void _kept
-    this.set({ ...this.state, entry: { ...entry, group: { ...shown.group, id: groupId } }, said: null })
+    if (entry.kind === 'told') return this.set({ ...this.state, entry: { ...entry, toldId: writtenId }, said: null })
+    if (entry.group) this.set({ ...this.state, entry: { ...entry, group: { ...entry.group, id: writtenId } }, said: null })
   }
 
   /** The cross: the bar goes; the change stays. */

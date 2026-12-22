@@ -97,9 +97,7 @@
     "lead": "L’ufficio lo legge subito e risponde qui.",
     "send": "Dillo all’ufficio",
     "pickWhy": "Prima di’ perché.",
-    "offline": "Niente rete. Aspetta su questo telefono e parte quando torna la rete.",
-    "told": "{code}: l’ufficio lo sa.",
-    "kept": "{code}: non ancora inviato. Parte quando torna la rete."
+    "offline": "Niente rete. Aspetta su questo telefono e parte quando torna la rete."
   },
   "free": {
     "one": "{name} non ha lavoro",
@@ -115,7 +113,14 @@
     "title": "Per domani"
   },
   "handover": {
-    "open": "Passa il turno"
+    "open": "Passa il turno",
+    "change": "Cambia la nota",
+    "written": "Turno passato alle {time}. Non ancora letta.",
+    "read": "La tua nota è stata letta alle {time}.",
+    "lead": "Il prossimo capo squadra la vede per prima.",
+    "facts": "Cosa trova il prossimo capo squadra",
+    "openCall": "aperto",
+    "nothing": "Tutto fatto. Non c’è niente di aperto."
   },
   "first": "Fallo per primo",
   "firstOn": "Ora è primo",

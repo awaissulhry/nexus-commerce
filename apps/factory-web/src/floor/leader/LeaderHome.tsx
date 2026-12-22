@@ -5,7 +5,7 @@ import { useConfirmFeedback } from '@nexus/ui/floor'
 import { useFloor, useFloorRouter } from '../FloorApp'
 import { queuedView } from '../tasks/shared/queued'
 import type { TickState } from '../tasks/shared/view/TaskParts'
-import { fetchTeam, type BasketTeam } from '../basket/api'
+import { fetchTeam, type BasketTeam, type ForYouItem } from '../basket/api'
 import { onBasketDevice, useDepartmentPick, useSeen } from '../basket/home/home-kit'
 import { basketPath } from '../basket/model'
 import { BASKET_NS } from '../basket/parts'
@@ -35,7 +35,11 @@ import { askTeamOffice, isAskOpen, nextMissing, setTeamMissing, teamCardOf, type
 import { TeamAskWindowView } from './view/TeamAskWindowView'
 // owr-s5-6 (F3): the handover WINDOW (6 topics, Voice, words) in place of the old Line view page; the note's Voice plays here.
 import { HandoverWindow } from './HandoverWindow'
-import { HAND_NS, handoverVoiceUrl } from './handover'
+import { HAND_NS, handoverVoiceUrl, seeHandoverNote } from './handover'
+import { handFactsOf } from './day/model'
+import { undoStore } from '../basket/undo/store'
+import { forYouWordsOf } from '../basket/for-you'
+import { HELP2_NAMESPACE } from '../basket/help/words'
 import { useLeaderDay } from './day/use-leader-day'
 
 /**
@@ -92,6 +96,7 @@ export function LeaderHome() {
   const [handSaid, setHandSaid] = useState<{ readonly words: string; readonly tone: 'success' | 'danger' } | null>(null)
   const playing = useRef<HTMLAudioElement | null>(null)
   const th = useT(HAND_NS)
+  const thelp = useT(HELP2_NAMESPACE)
   const [allOpen, setAllOpen] = useState(false)
   /** The head's picks when every basket was opened (frame/phone-head: it moves with each pick). */
   const [wholeTeam, setWholeTeam] = useState<number | null>(null)
@@ -212,11 +217,12 @@ export function LeaderHome() {
   const people: LeaderPerson[] = team ? handPeopleOf(team, me.worker.id) : []
   // owr-s5-6 (F3): the note goes to the team's line, written with today's right for handover notes.
   const handLine = team?.team?.lineId ?? null
-  const canHandover = handLine !== null && me.permissions.includes('production.dispatch.handover')
+  // A team that has no line hands over too (a server that sends the handovers knows how).
+  const canHandover = (handLine !== null || (team?.team != null && team.handovers !== undefined)) && me.permissions.includes('production.dispatch.handover')
 
   // owr-s5-6 (F3): the note's Voice chip plays its voice (online; a second tap stops it).
-  const playVoice = async () => {
-    const note = team?.handover
+  const playVoice = async (noteId?: string | null) => {
+    const note = team?.handovers?.notes.find((one) => one.id === noteId) ?? team?.handover
     if (!note?.id || !note.voice) return
     if (playing.current && !playing.current.paused) return void playing.current.pause()
     const answer = await handoverVoiceUrl(api, note.id, note.voice.fileId)
@@ -228,6 +234,7 @@ export function LeaderHome() {
     playing.current = audio
     void audio.play().catch(() => setHandSaid({ words: th('playFailed'), tone: 'danger' }))
   }
+  const wordsOfCall = (item: ForYouItem) => forYouWordsOf(item, thelp)
   const teamCard = team?.team ? teamCardOf(team, tap) : null
 
   /** A refusal or a failure of a team card tap, in the floor's own words (owr-s5-24 step 9 (b): never the office's English). */
@@ -316,7 +323,6 @@ export function LeaderHome() {
       case 'shareAway':
       case 'dropRefused':
       case 'answerSeen':
-      case 'takeLateBack':
       case 'first':
       case 'tellLate':
       case 'giveBasket':
@@ -337,7 +343,10 @@ export function LeaderHome() {
         return group ? setSteps({ kind: 'order', salesOrderId: group.order.salesOrderId, label: group.order.customerCode, number: group.order.number ?? null, subject: group.order.subject ?? null, picture: group.order.picture, codes: group.order.baskets.map((row) => row.code) }) : undefined
       }
       case 'seen':
-        return mark(action.item)
+        mark(action.item)
+        // Its writer learns that it was read (never by whom); with no network it goes later.
+        if (action.item.kind === 'HANDOVER' && action.item.noteId && team?.handovers) void seeHandoverNote(api, queue, online, action.item.noteId).catch(() => undefined)
+        return
       case 'handoverSeen': {
         const item = team ? handoverSeenItemOf(team) : null
         return item ? mark(item) : undefined
@@ -353,7 +362,7 @@ export function LeaderHome() {
       case 'handover':
         return canHandover ? setHandOpen(true) : undefined
       case 'playVoice':
-        return void playVoice()
+        return void playVoice(action.noteId)
       case 'retry':
         setLoad({ state: 'loading' })
         return void read()
@@ -414,14 +423,18 @@ export function LeaderHome() {
       {personKey && team && load.state === 'ready' ? <PersonWindow key={personKey} personKey={personKey} team={team} readAt={load.at} onClose={() => setPersonKey(null)} onChanged={() => void read()} onPassOn={theDay.passOn(personKey, () => setPersonKey(null))} /> : null}
       {theDay.windows}
       {giveFrom ? <GiveWindow open onClose={() => setGiveFrom(null)} from={giveFrom} team={team} onChanged={() => void read()} /> : null}
-      {canHandover && handLine ? (
+      {canHandover ? (
         <HandoverWindow
           open={handOpen}
           lineId={handLine}
+          facts={team?.day ? handFactsOf(team, load.state === 'ready' ? load.at : 0, wordsOfCall) : null}
+          saved={team?.handovers?.mine ?? null}
           onClose={() => setHandOpen(false)}
-          onSaved={(words) => {
+          onSaved={(words, note) => {
             setHandOpen(false)
-            setHandSaid({ words, tone: 'success' })
+            // The bar at the foot says it, with its Undo. A note that stood already was changed: an Undo would take all of it back, so only the line says it.
+            if (note && team?.day && !team.handovers?.mine) undoStore.put(me.worker.id, { kind: 'told', what: 'handover', code: null, toldId: 'noteId' in note ? note.noteId : null, ...('kept' in note ? { kept: note.kept } : {}) })
+            else setHandSaid({ words, tone: 'success' })
             void read()
           }}
         />

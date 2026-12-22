@@ -1,12 +1,13 @@
+import { z } from 'zod'
 import type { ApiClient } from '../../../lib/api/client'
 import { newIdempotencyKey } from '../../../lib/api/client'
 import { giveBasketRequest, giveStepRequest, reassignRequest, takeBackRequest, undoGiveOrderRequest, undoStartForRequest, type HandRequest } from '../../../lib/team-hand/requests'
 import { undoAsksOf } from '../../leader/give'
-import type { TaskProblem } from '../../tasks/shared/task-api'
+import { floorWrite, seg, type TaskProblem } from '../../tasks/shared/task-api'
 import { answerLost, sendHand } from '../api'
 import type { FloorQueue } from '../../queue/queue'
 import type { DoneUndoQueue } from './done'
-import { doneTargetOf, doneUndoSaid, type GiveEntry, type StartForEntry, type TakeBackEntry, type UndoResult, type UndoSaid } from './store'
+import { doneTargetOf, doneUndoSaid, type GiveEntry, type StartForEntry, type TakeBackEntry, type ToldEntry, type UndoResult, type UndoSaid } from './store'
 
 /**
  * S5 N25 (owner round 2026-12-17; session-5 plan.md § 2 N25 "One Undo for each act") — the Undo of the team leader's hand acts, run by
@@ -43,20 +44,44 @@ const withKey = <T>(request: HandRequest<T>, actKey: string | undefined, part?: 
 /** Why an Undo of a give or a take back did not go: somebody changed it after you (any rule's no, a changed version, gone), else it failed. */
 export const handUndoSaid = (problem: TaskProblem): UndoSaid => (problem.kind === 'refused' || problem.kind === 'conflict' || problem.kind === 'notFound' ? 'moved' : 'failed')
 
+type KeptQueue = DoneUndoQueue & Pick<FloorQueue, 'takeOut'>
+
 /**
- * A share-out this phone kept: taken out of the queue while it never left (nobody has the baskets yet); once the office wrote it, its group;
- * between the two it waits. One the office refused gave nothing, so there is nothing to take back.
+ * Where an act stands that this phone kept: taken out of the queue while it never left (`gone`: it never happened); written by the office
+ * (`written`: its own id); between the two it `waits`. One the office refused never happened either.
  */
-export async function runKeptShareUndo(api: ApiClient, queue: DoneUndoQueue & Pick<FloorQueue, 'takeOut'>, online: boolean, entry: Kept<GiveEntry>): Promise<HandUndoResult> {
-  if (!entry.kept || !entry.group) return 'failed'
-  const { clientEventId, mayBeThere } = entry.kept
-  const find = () => queue.getSnapshot().items.find((item) => item.clientEventId === clientEventId)
-  if (!mayBeThere && (await queue.takeOut(clientEventId))) return 'undone'
+async function keptStands(queue: KeptQueue, online: boolean, kept: { readonly clientEventId: string; readonly mayBeThere: boolean }): Promise<'gone' | 'waits' | 'lost' | { readonly written: string }> {
+  const find = () => queue.getSnapshot().items.find((item) => item.clientEventId === kept.clientEventId)
+  if (!kept.mayBeThere && (await queue.takeOut(kept.clientEventId))) return 'gone'
   if (find()?.state === 'waiting' && online) await queue.sync().catch(() => undefined)
   const item = find()
-  if (item?.state === 'waiting') return 'waiting'
-  if (item?.state === 'refused') return 'undone'
-  return item?.state === 'recorded' && item.result ? runGiveUndo(api, { ...entry, kept: undefined, group: { ...entry.group, id: item.result.id } }) : 'failed'
+  if (item?.state === 'waiting') return 'waits'
+  if (item?.state === 'refused') return 'gone'
+  return item?.state === 'recorded' && item.result ? { written: item.result.id } : 'lost'
+}
+
+/** A share-out this phone kept: nobody has the baskets yet, or its group is taken back. */
+export async function runKeptShareUndo(api: ApiClient, queue: KeptQueue, online: boolean, entry: Kept<GiveEntry>): Promise<HandUndoResult> {
+  if (!entry.kept || !entry.group) return 'failed'
+  const stands = await keptStands(queue, online, entry.kept)
+  if (typeof stands === 'object') return runGiveUndo(api, { ...entry, kept: undefined, group: { ...entry.group, id: stands.written } })
+  return stands === 'gone' ? 'undone' : stands === 'waits' ? 'waiting' : 'failed'
+}
+
+/** "Will be late" taken back while the office has not answered; the handover note while the next leader has not read it. */
+export async function runToldUndo(api: ApiClient, queue: KeptQueue, online: boolean, entry: Kept<ToldEntry>): Promise<UndoResult> {
+  let { toldId } = entry
+  if (entry.kept) {
+    const stands = await keptStands(queue, online, entry.kept)
+    if (typeof stands !== 'object') return stands === 'gone' ? 'undone' : stands === 'waits' ? 'waiting' : 'failed'
+    toldId = stands.written
+  }
+  if (toldId === null) return 'failed'
+  const path = entry.what === 'late' ? `/production/baskets/late/${seg(toldId)}/take-back` : `/production/baskets/team/handover/${seg(toldId)}/take-back`
+  const answer = await floorWrite(api, 'POST', path, { schema: z.unknown(), ...(entry.actKey ? { idempotencyKey: entry.actKey } : {}) })
+  if (answer.ok) return 'undone'
+  if (answer.problem.kind !== 'refused') return 'failed'
+  return answer.problem.code === 'LATE_ANSWERED' ? 'answered' : answer.problem.code === 'NOTE_READ' ? 'read' : 'failed'
 }
 
 export async function runGiveUndo(api: ApiClient, entry: Kept<GiveEntry>): Promise<HandUndoResult> {

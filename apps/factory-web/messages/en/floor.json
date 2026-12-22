@@ -806,7 +806,8 @@
       "suggestion": "Tell the office",
       "teamMissing": "People missing today",
       "teamAsk": "Ask the office for help",
-      "shareOut": "Baskets shared out"
+      "shareOut": "Baskets shared out",
+      "handoverSeen": "Handover note read"
     },
     "refusal": {
       "UNKNOWN_BUNDLE": {

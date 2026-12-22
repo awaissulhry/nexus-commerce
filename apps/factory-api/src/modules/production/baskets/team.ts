@@ -29,8 +29,7 @@ import { missingShown } from '@nexus/factory-domain/production/baskets/team-day'
 import { missingTodayOf, openTeamAskOf } from './team-day-read'
 import { leaderDay } from './leader-day'
 // owr-s5-6 (F3): the handover note's topics and voice.
-import type { HandoverTopic } from '@nexus/factory-domain/production/dispatch/handover'
-import { voicesOf } from './handover-voice-read'
+import { handoversOf } from './handovers'
 
 /**
  * The team leader's home on a phone (owb- order workflow, S5 fl4 step 1; `_owb-fl-common.md` § 3 "fl2 (built in fl4)"; design
@@ -61,6 +60,8 @@ import { voicesOf } from './handover-voice-read'
  *   ask         owb-fl-lm4: the team's open "Ask the office for help" (its kind and when), or null — the card then says
  *               "The office is told" until the office says Done
  *   doneToday   the team's baskets reported at their route's last step today
+ *   handovers   what the leader before left for this one, and this leader's own note with when it was read (./handovers.ts): also of a team
+ *               that has no line. `handover` is the first of them, as the Team part shows it
  *   handover    the line's newest handover note (today's GET /production/dispatch/handover reads the same rows); owr-s5-6 (F3): with
  *               its topics and its newest voice (an AUDIO file of the note: ./handover-voice-read.ts), never who wrote it; owr-s5-25: of a
  *               shift that has begun (never a row dated ahead of today)
@@ -111,7 +112,7 @@ export async function teamHome(caller: CommandCaller) {
   const here = await caller.withClient(async (db: Reader) => hereOfDevice(db, context.deviceId, await departmentLooks(db)))
   return systemView(caller).withClient(async (db) => {
     const zero = { working: 0, given: 0, waiting: 0, late: 0, problem: 0 }
-    const nothing = { forYou: [], orders: [], people: [], missing: 0, missingSet: false, ask: null, doneToday: 0, handover: null, more: false, day: null }
+    const nothing = { forYou: [], orders: [], people: [], missing: 0, missingSet: false, ask: null, doneToday: 0, handover: null, handovers: { notes: [], mine: null, readAt: null }, more: false, day: null }
     const team = await leaderTeam(db, context, now)
     if (!team) return { team: null, empty: NO_TEAM, numbers: zero, ...nothing }
     const teamLook = { id: team.id, name: team.name, pictureKind: team.pictureKind as string, pictureIcon: team.pictureIcon, pictureColour: team.pictureColour, lineId: team.lineId }
@@ -120,14 +121,11 @@ export async function teamHome(caller: CommandCaller) {
     const dayStart = businessDayStart(today, site?.timezone)
     const day = new Date(`${today}T00:00:00.000Z`)
 
-    // owr-s5-25 step 8: the newest note of a shift that has begun (shiftDate up to today at the site) — the write's own rule (dispatch/
-    // handover.ts: "A note is written in its shift, not ahead of it."). A row dated later (only the seeds' calendar makes one: seed/andon's
-    // note of 17 November moves on with the seeds' future) never hides the note written today.
-    const handoverRow = team.lineId ? await db.handoverNote.findFirst({ where: { lineId: team.lineId, shiftDate: { lte: day } }, orderBy: [{ shiftDate: 'desc' }, { updatedAt: 'desc' }, { id: 'asc' }], select: { id: true, shiftDate: true, shiftLabel: true, topics: true, text: true, createdAt: true, updatedAt: true } }) : null
-    // owr-s5-6 (F3; P/fplus.js handCard): the note's topics (each its chip) and its newest voice (the Voice chip; played on the phone).
-    // owr-f1-wall4 (row 17): only a voice shared with this site's floor.
-    const voiceId = handoverRow ? ((await voicesOf(db, [handoverRow.id], context.siteId)).get(handoverRow.id) ?? null) : null
-    const handover = handoverRow ? { id: handoverRow.id, shiftDate: handoverRow.shiftDate.toISOString().slice(0, 10), shiftLabel: handoverRow.shiftLabel, topics: [...(handoverRow.topics as HandoverTopic[])], text: handoverRow.text, writtenAt: toUtcIso(handoverRow.createdAt), voice: voiceId ? { fileId: voiceId } : null } : null
+    // owr-s5-25 step 8: the newest note of a shift that has begun, for this leader (./handovers.ts): its line's, or a team's without one; with
+    // its topics (each its chip) and its newest voice shared with this site's floor (played on the phone).
+    const handovers = await handoversOf(db, { team, siteId: context.siteId, today, now, leaderId: context.actorId })
+    const note = handovers.notes[0] ?? handovers.mine
+    const handover = note ? { id: note.id, shiftDate: note.shiftDate, shiftLabel: note.shiftLabel, topics: note.topics, text: note.text, writtenAt: note.writtenAt, voice: note.voice } : null
 
     // The team's people and who of them is signed in now.
     const subject = await scanSubjectFor(db, context.siteId)
@@ -248,7 +246,8 @@ export async function teamHome(caller: CommandCaller) {
           by: call.workerId ? (askers.get(call.workerId) ?? null) : null,
         },
       })),
-      ...(handover ? [{ kind: 'HANDOVER' as const, bundleId: null, code: null, words: handover.text ?? handover.shiftLabel, at: handover.writtenAt, picture: null, call: null }] : []),
+      // The leader's own note is no news to them, and one the next leader has read is done.
+      ...handovers.notes.filter((one) => !one.mine && one.seenAt === null).map((one) => ({ kind: 'HANDOVER' as const, bundleId: null, code: null, words: one.text ?? one.shiftLabel, at: one.writtenAt, picture: null, call: null, noteId: one.id })),
     ]
 
     // Who has what: a name and a basket only where the site names workers (the names read above).
@@ -292,6 +291,7 @@ export async function teamHome(caller: CommandCaller) {
       dayStart,
       now,
       leaderId: context.actorId,
+      deviceId: context.deviceId,
       own,
       nobodys: nobodys.facts,
       departments,
@@ -314,6 +314,7 @@ export async function teamHome(caller: CommandCaller) {
       ask,
       doneToday: facts.filter((fact) => fact.finishedAt !== null && fact.finishedAt.getTime() >= dayStart.getTime()).length,
       handover,
+      handovers,
       more,
       day: theDay,
     }

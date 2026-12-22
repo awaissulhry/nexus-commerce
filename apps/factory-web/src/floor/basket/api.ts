@@ -589,9 +589,12 @@ const leaderDaySchema = z.object({
   waits: z.number().int(),
   offers: z.array(z.object({ workerId: z.string(), away: z.boolean(), shares: z.array(teamShareSchema) })),
   mayBeLate: z.array(z.object({ bundleId: z.string(), why: z.enum(MAY_BE_LATE_WHYS), then: z.array(departmentLookSchema) })),
-  late: z.array(z.object({ id: z.string(), bundleId: z.string(), whole: z.boolean(), code: z.string(), days: z.number().int(), reason: z.enum(['MATERIAL', 'MACHINE', 'PEOPLE', 'REDO']), state: z.string(), day: z.string().nullable(), toldAt: z.string(), answeredAt: z.string().nullable() })),
+  late: z.array(z.object({ id: z.string(), bundleId: z.string(), whole: z.boolean(), code: z.string(), days: z.number().int(), reason: z.enum(['MATERIAL', 'MACHINE', 'PEOPLE', 'REDO']), state: z.string(), /** Told by this leader. */ mine: z.boolean().optional(), day: z.string().nullable(), toldAt: z.string(), answeredAt: z.string().nullable() })),
 })
 export type LeaderDayRead = z.infer<typeof leaderDaySchema>
+
+const handoverNoteSchema = z.object({ id: z.string(), shiftDate: z.string(), shiftLabel: z.string(), topics: z.array(z.string()), text: z.string().nullable(), writtenAt: z.string(), voice: z.object({ fileId: z.string() }).nullable(), /** Another team's: its name. */ team: z.string().nullable(), mine: z.boolean(), /** When it was read, never by whom. */ seenAt: z.string().nullable() })
+export type HandoverRead = z.infer<typeof handoverNoteSchema>
 
 /** `GET /production/baskets/team` (floor.lead; server B's fl4): the leader's home. Numbers of the TEAM, never of one person. */
 export const basketTeamSchema = z.object({
@@ -610,6 +613,8 @@ export const basketTeamSchema = z.object({
   doneToday: z.number().int(),
   /** S5 N27: the team has more baskets than one read carries (600): the tab says so in words. */
   more: z.boolean().optional(),
+  /** What the leader before left for this one, and this leader's own note of the running shift. */
+  handovers: z.object({ notes: z.array(handoverNoteSchema), mine: handoverNoteSchema.nullable(), /** When this leader's note of the shift before was read. */ readAt: z.string().nullable() }).optional(),
   /** The leader's day; null or absent (no team, an older server): the home as it was. */
   day: leaderDaySchema.nullable().optional(),
   /** owr-s5-6 (F3): + the note's id and its voice (an AUDIO file of the note; the Voice chip plays it). */
@@ -672,7 +677,7 @@ export function tellLate(api: ApiClient, queue: KeepsActions, online: boolean, b
     online,
     kind: 'production.baskets.late',
     payload: body,
-    attempt: (clientEventId) => floorWrite(api, 'POST', '/production/baskets/late', { body: { ...body, clientEventId }, schema: z.unknown(), idempotencyKey: clientEventId }),
+    attempt: (clientEventId) => floorWrite(api, 'POST', '/production/baskets/late', { body: { ...body, clientEventId }, schema: z.object({ warnings: z.array(z.object({ id: z.string() })) }), idempotencyKey: clientEventId }),
   })
 }
 

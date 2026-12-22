@@ -117,6 +117,7 @@ export const WHAT_KEY = {
   'production.team.ask': 'teamAsk',
   // The team leader's share-out: baskets to several people in one press.
   'production.dispatch.give': 'shareOut',
+  'andon.handover.seen': 'handoverSeen',
 } as const
 
 export type WhatKey = (typeof WHAT_KEY)[keyof typeof WHAT_KEY]

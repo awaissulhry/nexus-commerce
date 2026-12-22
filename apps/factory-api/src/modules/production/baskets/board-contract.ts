@@ -189,7 +189,7 @@ const forYouItem = output({
   picture: basketPictureView.nullable(),
   /** owr-s5-14 (W-83, W-19): a PROBLEM or ASK line's help call, so the leader answers it on the line (./contract.ts forYouCallView); null on a HANDOVER line. */
   call: forYouCallView.nullable(),
-  /** owr-s5-19 step 12 (W-82 (1)): a CHANGED_DESIGN line's note id (the device's "Got it" hides the line; ./contract.ts homeView). */
+  /** owr-s5-19 step 12 (W-82 (1)): a CHANGED_DESIGN line's note id; a HANDOVER line's note (its "Seen" is told to its writer) (the device's "Got it" hides the line; ./contract.ts homeView). */
   noteId: id().nullable().optional(),
 })
 
@@ -214,7 +214,22 @@ const leaderDayView = output({
   offers: z.array(output({ workerId: id(), away: z.boolean(), shares: z.array(teamShare) })),
   mayBeLate: z.array(output({ bundleId: id(), why: z.enum(MAY_BE_LATE_WHYS), /** The departments that still follow. */ then: z.array(departmentLook) })),
   /** "Will be late" on the team's baskets: waiting for the office, or answered in the last two days. `whole`: said of the whole work order. */
-  late: z.array(output({ id: id(), bundleId: id(), whole: z.boolean(), code: z.string(), days: z.number().int(), reason: z.enum(LATE_REASONS), state: z.enum(LATE_STATES), /** The promised day now. */ day: businessDate().nullable(), toldAt: instant(), answeredAt: instant().nullable() })),
+  late: z.array(output({ id: id(), bundleId: id(), whole: z.boolean(), code: z.string(), days: z.number().int(), reason: z.enum(LATE_REASONS), state: z.enum(LATE_STATES), /** Told by this leader: it may be taken back while it is OPEN. */ mine: z.boolean(), /** The promised day now. */ day: businessDate().nullable(), toldAt: instant(), answeredAt: instant().nullable() })),
+})
+
+const handoverForLeader = output({
+  id: id(),
+  shiftDate: z.string(),
+  shiftLabel: z.string(),
+  topics: z.array(z.enum(HANDOVER_TOPICS)),
+  text: z.string().nullable(),
+  writtenAt: instant(),
+  voice: output({ fileId: id() }).nullable(),
+  /** The team that wrote it, when it is another one. */
+  team: z.string().nullable(),
+  mine: z.boolean(),
+  /** When it was read; never by whom. */
+  seenAt: instant().nullable(),
 })
 
 export const teamContract = defineContract({
@@ -263,6 +278,8 @@ export const teamContract = defineContract({
       doneToday: z.number().int(),
       /** owr-s5-6 (F3): + the note's topics and its newest voice (an AUDIO file of the note; played through …/voice/:fileId/download). */
       handover: output({ id: id(), shiftDate: z.string(), shiftLabel: z.string(), topics: z.array(z.enum(HANDOVER_TOPICS)), text: z.string().nullable(), writtenAt: instant(), voice: output({ fileId: id() }).nullable() }).nullable(),
+      /** The notes left for this leader (another team's too, when that team had the shift before), and the one they wrote for the running shift. */
+      handovers: output({ notes: z.array(handoverForLeader), mine: handoverForLeader.nullable(), /** When this leader's note of the shift before was read; never by whom. */ readAt: instant().nullable() }),
       /** The team has more baskets than one read lists (board-store BASKETS_MAX): the rows and the tiles are of the oldest ones (S5 N27: say it). */
       more: z.boolean(),
       /** The leader's day; null: they lead no team. */

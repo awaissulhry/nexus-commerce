@@ -64,6 +64,7 @@ export function undoAnywayOf(entry: UndoEntry, codes: readonly string[], tb: Tra
  */
 /** What the entry is about: the basket's name, or how many baskets (a move of many, a whole order given, all of a person taken back). */
 export const undoNameOf = (entry: UndoEntry, tb: Translate): string =>
+  entry.kind === 'told' && entry.what === 'handover' ? tb('undo.handover') :
   entry.code ? basketNameOf(entry.code) : tb('undo.baskets', { count: entry.kind === 'give' ? (entry.group?.count ?? 1) : entry.kind === 'move' || entry.kind === 'takeBack' ? entry.count : 1 })
 
 /** owr-s5-19 step 14: a person's first name, as the prototype's toast and the bar's person mark (row-words WorkerMark) say it. */
@@ -74,6 +75,7 @@ export function undoFloatWords(entry: UndoEntry, tb: Translate): string | null {
   // owr-s5-19 step 14 (P/fplus.js:229 `toast(\`${bid} → ${tPerson(who).name.split(' ')[0]}\`)`): a give names who has it by the FIRST name.
   if (entry.kind === 'give' && entry.shared) return tb(entry.kept ? 'undo.float.sharedKept' : 'undo.float.shared', { count: entry.group?.count ?? 1 })
   if (entry.kind === 'give') return tb('homePage.flash.done', { code: name, dept: firstNameOf(entry.to) })
+  if (entry.kind === 'told') return entry.kept ? tb(`undo.float.told.${entry.what}Kept`, { code: name }) : tb(`undo.float.told.${entry.what}`, { code: name })
   if (entry.kind === 'takeBack') return tb('undo.float.takenBack', { code: name, name: firstNameOf(entry.from) })
   if (entry.kind === 'release') return tb('undo.float.released', { code: name })
   if (entry.kind === 'startFor') return entry.kept ? tb('homePage.flash.saved', { code: name }) : tb('undo.float.startedFor', { code: name, name: firstNameOf(entry.to) })
@@ -148,6 +150,8 @@ function UndoWay({ entry }: { readonly entry: UndoEntry }) {
           <WorkerMark name={entry.to} />
         </>
       )
+    case 'told':
+      return <span>{tb(`undo.way.told.${entry.what}${entry.kept ? 'Kept' : ''}`)}</span>
     case 'takeBack':
       return (
         <>
