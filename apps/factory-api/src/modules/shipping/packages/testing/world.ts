@@ -97,41 +97,45 @@ export async function packagesWorld(namespace: string): Promise<World> {
   const beta = portal.partyId
   await admin(`UPDATE "Party" SET "legalName" = 'Brand Beta GmbH', "tradeName" = 'Beta Riders', code = 'BRAND-BETA' WHERE id = $1`, [beta])
 
-  // Two orders of the same product: copies of SEED-SO-0002 with new ids, one for each customer, their pieces in the same work order.
+  // Two orders of the same product: copies of SEED-SO-0002 with new ids, one for each customer, each with a work order of its own.
   const so2 = seed.quality.production.salesOrderId
   const soLines = Object.fromEntries((await admin<{ id: string; code: Colour }>(`SELECT l.id::text AS id, c.code FROM "SalesOrderLine" l JOIN "Colourway" c ON c.id = l."colourwayId" WHERE l."orderId" = $1`, [so2])).map((row) => [row.code, row.id])) as Record<Colour, string>
+  const madeIn = new Map<string, string>(Object.values(soLines).map((line) => [line, seed.quality.production.workOrderId]))
   const copyOrder = async (number: string, partyId: string): Promise<{ order: string; lines: Record<Colour, string> }> => {
     const order = newId()
     await force(`INSERT INTO "SalesOrder" SELECT * FROM jsonb_populate_record(NULL::"SalesOrder", (SELECT to_jsonb(o) || jsonb_build_object('id', $1::uuid, 'number', $2::text, 'partyId', $3::uuid, 'customerRef', $2::text, 'quoteVersionId', NULL, 'customerSeq', $4::int, 'status', 'CONFIRMED') FROM "SalesOrder" o WHERE o.id = $5))`, [order, number, partyId, partyId === alpha ? 77 : 1, so2])
+    const workOrder = newId()
+    await force(`INSERT INTO "WorkOrder" SELECT * FROM jsonb_populate_record(NULL::"WorkOrder", (SELECT to_jsonb(w) || jsonb_build_object('id', $1::uuid, 'number', $2::text, 'batchNumber', $2::text, 'partyId', CASE WHEN w."partyId" IS NULL THEN NULL ELSE $3::uuid END) FROM "WorkOrder" w WHERE w.id = $4))`, [workOrder, `WO-${number}`, partyId, seed.quality.production.workOrderId])
     const lines = {} as Record<Colour, string>
     for (const colour of ['BLK', 'RED'] as const) {
       const line = newId()
       lines[colour] = line
+      madeIn.set(line, workOrder)
       await force(`INSERT INTO "SalesOrderLine" SELECT * FROM jsonb_populate_record(NULL::"SalesOrderLine", (SELECT to_jsonb(l) || jsonb_build_object('id', $1::uuid, 'orderId', $2::uuid, 'partyId', $3::uuid, 'quoteLineId', NULL, 'styleRevisionId', NULL) FROM "SalesOrderLine" l WHERE l.id = $4))`, [line, order, partyId, soLines[colour]])
       for (const size of await admin<{ id: string }>(`SELECT id::text AS id FROM "SalesOrderLineSize" WHERE "lineId" = $1`, [soLines[colour]])) {
         await force(`INSERT INTO "SalesOrderLineSize" SELECT * FROM jsonb_populate_record(NULL::"SalesOrderLineSize", (SELECT to_jsonb(s) || jsonb_build_object('id', $1::uuid, 'lineId', $2::uuid, 'partyId', $3::uuid) FROM "SalesOrderLineSize" s WHERE s.id = $4))`, [newId(), line, partyId, size.id])
       }
       for (const cell of await admin<{ id: string }>(`SELECT id::text AS id FROM "WorkOrderSize" WHERE "salesOrderLineId" = $1 AND "workOrderId" = $2`, [soLines[colour], seed.quality.production.workOrderId])) {
-        await force(`INSERT INTO "WorkOrderSize" SELECT * FROM jsonb_populate_record(NULL::"WorkOrderSize", (SELECT to_jsonb(c) || jsonb_build_object('id', $1::uuid, 'salesOrderLineId', $2::uuid, 'partyId', $3::uuid) FROM "WorkOrderSize" c WHERE c.id = $4))`, [newId(), line, partyId, cell.id])
+        await force(`INSERT INTO "WorkOrderSize" SELECT * FROM jsonb_populate_record(NULL::"WorkOrderSize", (SELECT to_jsonb(c) || jsonb_build_object('id', $1::uuid, 'salesOrderLineId', $2::uuid, 'partyId', $3::uuid, 'workOrderId', $5::uuid) FROM "WorkOrderSize" c WHERE c.id = $4))`, [newId(), line, partyId, cell.id, workOrder])
       }
     }
     return { order, lines }
   }
   const alpha2 = await copyOrder('SEED-ALPHA-2', alpha)
   const beta1 = await copyOrder('SEED-BETA-1', beta)
-  const cellOf = async (lineId: string, size: string): Promise<string> => (await admin<{ id: string }>(`SELECT id::text AS id FROM "WorkOrderSize" WHERE "salesOrderLineId" = $1 AND size = $2 AND "workOrderId" = $3`, [lineId, size, seed.quality.production.workOrderId]))[0]!.id
+  const cellOf = async (lineId: string, size: string): Promise<string> => (await admin<{ id: string }>(`SELECT id::text AS id FROM "WorkOrderSize" WHERE "salesOrderLineId" = $1 AND size = $2 AND "workOrderId" = $3`, [lineId, size, madeIn.get(lineId)]))[0]!.id
   let releases = 0
   const release = async (lineId: string, size: string, quantity: number): Promise<string> => {
     const cell = await cellOf(lineId, size)
     releases++
     await force(
-      `INSERT INTO "QualityRelease" SELECT * FROM jsonb_populate_record(NULL::"QualityRelease", (SELECT to_jsonb(r) || jsonb_build_object('id', $1::uuid, 'number', $2::text, 'workOrderSizeId', $3::uuid, 'quantity', $4::int) FROM "QualityRelease" r WHERE r.id = $5))`,
-      [newId(), `SEED-REL-PACK-${releases}`, cell, quantity, seed.quality.releaseIds['BLK-52']],
+      `INSERT INTO "QualityRelease" SELECT * FROM jsonb_populate_record(NULL::"QualityRelease", (SELECT to_jsonb(r) || jsonb_build_object('id', $1::uuid, 'number', $2::text, 'workOrderSizeId', $3::uuid, 'quantity', $4::int, 'workOrderId', $6::uuid) FROM "QualityRelease" r WHERE r.id = $5))`,
+      [newId(), `SEED-REL-PACK-${releases}`, cell, quantity, seed.quality.releaseIds['BLK-52'], madeIn.get(lineId)],
     )
     return cell
   }
   const betaBasket = 'BN-SEED-BETA-1'
-  await force(`INSERT INTO "Bundle" SELECT * FROM jsonb_populate_record(NULL::"Bundle", (SELECT to_jsonb(b) || jsonb_build_object('id', $1::uuid, 'code', $2::text, 'workOrderSizeId', $3::uuid, 'cutLogIds', '[]'::jsonb, 'clientEventId', NULL) FROM "Bundle" b WHERE b.id = $4))`, [newId(), betaBasket, await cellOf(beta1.lines.BLK, '54'), seed.quality.production.bundleIds[0]])
+  await force(`INSERT INTO "Bundle" SELECT * FROM jsonb_populate_record(NULL::"Bundle", (SELECT to_jsonb(b) || jsonb_build_object('id', $1::uuid, 'code', $2::text, 'workOrderSizeId', $3::uuid, 'workOrderId', $5::uuid, 'cutLogIds', '[]'::jsonb, 'clientEventId', NULL) FROM "Bundle" b WHERE b.id = $4))`, [newId(), betaBasket, await cellOf(beta1.lines.BLK, '54'), seed.quality.production.bundleIds[0], madeIn.get(beta1.lines.BLK)])
 
   // The portal's people, signed in for real.
   freshGuard(h)

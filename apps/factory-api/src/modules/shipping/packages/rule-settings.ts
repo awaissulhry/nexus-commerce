@@ -61,7 +61,7 @@ async function rulesView(db: Reader, context: OfficeContext, companyId: string, 
   const both = ruleFor(rowOf(company), rowOf(customer))
   const currency = (await db.company.findUnique({ where: { id: companyId }, select: { currency: true } }))?.currency ?? 'EUR'
   const unknown = holds(actorOf(context), PRODUCT_STYLES_VIEW) ? await db.style.count({ where: withoutKind(context, companyId) }) : null
-  return { companyId, partyId, currency, withoutKind: unknown, company: ruleView(company), customer: partyId ? ruleView(customer) : null, now: { ...both, transportPrice: asMoney('price', both.transportPrice), portalOn: company?.portalOn ?? false } }
+  return { companyId, partyId, currency, withoutKind: unknown, company: ruleView(company), customer: partyId ? ruleView(customer) : null, now: { ...both, couriers: [...both.couriers], transportPrice: asMoney('price', both.transportPrice), portalOn: company?.portalOn ?? false } }
 }
 
 /** GET /shipping/package-rules */

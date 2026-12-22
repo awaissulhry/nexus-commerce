@@ -142,7 +142,7 @@ const portalPackage = output({
   steps: z.array(output({ id: id(), kind: z.enum(STEP_KINDS), side: z.enum(PACKAGE_SIDES), to: z.enum(PACKAGE_STATES), at: instant(), by: z.string().nullable(), mine: z.boolean() })),
   may: output({ change: z.boolean(), takeBack: z.boolean(), answer: z.boolean(), stop: z.boolean(), sendAgain: z.boolean() }),
 })
-export type PortalPackageView = z.input<typeof portalPackage>
+export type PortalPackageView = z.infer<typeof portalPackage>
 
 /** A delivery of the customer that nobody asked for as a package: "the factory sent it by itself". */
 const portalSent = output({
@@ -297,7 +297,7 @@ const officePackage = output({
   steps: z.array(output({ id: id(), kind: z.enum(STEP_KINDS), side: z.enum(PACKAGE_SIDES), to: z.enum(PACKAGE_STATES), at: instant(), by: z.string().nullable(), byHidden: z.boolean(), words: z.string().nullable() })),
   may: output({ yes: z.boolean(), change: z.boolean(), no: z.boolean(), takeBack: z.boolean(), openAgain: z.boolean() }),
 })
-export type OfficePackageView = z.input<typeof officePackage>
+export type OfficePackageView = z.infer<typeof officePackage>
 
 const oneOffice = { 200: output({ package: officePackage }) }
 export const officeListContract = defineContract({
@@ -412,7 +412,7 @@ const floorPackage = output({
   asked: z.enum(['OFFICE', 'CUSTOMER']).nullable(),
   lastStep: output({ id: id(), kind: z.enum(STEP_KINDS), at: instant(), floor: z.boolean() }).nullable(),
 })
-export type FloorPackageView = z.input<typeof floorPackage>
+export type FloorPackageView = z.infer<typeof floorPackage>
 const oneFloor = { 200: output({ package: floorPackage }) }
 export const floorListContract = defineContract({ response: { 200: output({ packages: z.array(floorPackage) }) } })
 export const floorSwapContract = defineContract({ params: packageParams, body: input({ lineId: id(), salesOrderLineId: id(), size: z.string().max(40), /** Left out: all of the line that lie in no box yet. */ quantity: quantity.optional() }), response: oneFloor })
