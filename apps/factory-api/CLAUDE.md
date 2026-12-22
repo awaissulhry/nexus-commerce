@@ -809,6 +809,15 @@ B-W2b-124 `modules/plant/statutory` (QHS-205; D.Lgs. 81/2008 art. 71: results ke
   never "enough": what the customer sends itself (from the list of materials, planned or not; sent back or on hold is not here), a line of another plant.
 - Closing an outside job asks when nobody booked what the workshop used (`override/USE_NOT_BOOKED`, passed with a reason).
 
+## The warehouse on a phone (`src/modules/inventory/warehouse-phone/`)
+- `GET /inventory/warehouse-phone` (floor, own site) = "what now?": the workers' open calls for material (only read: nobody at the warehouse answers a
+  call; `givenAt` = material that went to that work after it), `give` (open work that still needs material, worked out from the work's own list less what
+  it got; the stock shared out in the order of the work, factory-domain `inventory/warehouse-phone/give`), deliveries due, put away, boxes, counts. Each
+  part is its own module's answer and is null without the act's right; one that fails is named in `unread`. No act of its own: a give is the issue of
+  `../issue` (queued as `inventory.pick.issue`), its way back `POST /inventory/now/acts/:moveId/back`. Never a price, a cost or a customer.
+- `POST /floor/session/warehouse` = "I am at the warehouse" (a PHONE only): `FloorSession.atWarehouse`. It is no department: it clears the department and
+  the station, picking a department ends it, `GET` says it.
+
 ## Integrations (`src/platform/{gateway,secrets,inbound}/`, plan A1 §4, §5.4)
 - `gateway/`: EVERY call to an outside service is `processGateway().call(gatewayAccount(caller, accountId),
   { name, idempotent, idempotencyKey?, request? }, async (call) => …)`. It re-reads the IntegrationAccount (office or

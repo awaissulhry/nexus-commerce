@@ -444,6 +444,9 @@ model FloorSession {
   /// (else the device's); scans never read it (they keep the device's station). Set by the floor on its own session.
   departmentId  String?                @db.Uuid
   stationId     String?                @db.Uuid
+  /// The person said "I am at the warehouse" on their phone. It is no department of the factory (no basket passes it, no customer sees it),
+  /// so it stands here: then there is no department and no station (…_floor_warehouse_place_guards), and a call for help names no other place.
+  atWarehouse   Boolean                @default(false)
 
   device          Device   @relation("DeviceSessions", fields: [tenantId, siteId, deviceId], references: [tenantId, siteId, id], onDelete: Restrict, onUpdate: Restrict)
   worker          Worker   @relation(fields: [tenantId, siteId, workerId], references: [tenantId, siteId, id], onDelete: Restrict, onUpdate: Restrict)

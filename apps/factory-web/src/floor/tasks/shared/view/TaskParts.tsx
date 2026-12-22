@@ -121,6 +121,7 @@ export function Ticks({ state }: { state: TickState }) {
 
 export function UndoStrip({
   text,
+  note = null,
   ticks,
   onUndo,
   undoHeld,
@@ -129,6 +130,8 @@ export function UndoStrip({
 }: {
   /** The last action, short: "BN-… · Op 30 · 20 good". */
   text: string
+  /** Its number, small under it. */
+  note?: string | null
   ticks?: TickState | null
   onUndo?: (() => void) | null
   /** Why Undo cannot run now (offline for an online-only undo …). */
@@ -144,7 +147,10 @@ export function UndoStrip({
         <span className="fw-floor-inline-icon" aria-hidden="true">
           <Undo2 />
         </span>
-        <span className="fw-task-undo-what">{text}</span>
+        <span className="fw-task-undo-what">
+          {text}
+          {note ? <small className="fw-task-undo-note">{note}</small> : null}
+        </span>
         {ticks ? <Ticks state={ticks} /> : null}
       </span>
       <span className="fw-task-undo-actions">

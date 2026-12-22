@@ -197,6 +197,8 @@ export interface MoveLast {
   readonly kind: 'moved' | 'quarantined' | 'undone'
   /** What moved ("LOT-0031", the hide's tag). */
   readonly code: string
+  /** Its name ("Lining · Grey"); null: a label this device never read. */
+  readonly name?: string | null
   readonly purpose: MovePurpose | null
   readonly quantity: string | null
   readonly uom: string | null
@@ -205,6 +207,8 @@ export interface MoveLast {
   readonly ticks: Ticks
   /** Kept in the queue under this id (null: the office answered). */
   readonly clientEventId: string | null
+  /** Kept with no network at all: Undo takes it out of the device again. */
+  readonly unsent?: boolean
   /** The first move's id (Undo); from the queue once the office recorded it. */
   readonly moveId: string | null
   /** When the office recorded it (the undo window starts there). */
@@ -221,6 +225,9 @@ export function undoOpen(last: MoveLast | null, now: Date): boolean {
   if (!last || last.kind !== 'moved' || last.ticks !== 'recorded' || !last.moveId || !last.at) return false
   return now.getTime() - new Date(last.at).getTime() < UNDO_WINDOW_MS
 }
+
+/** Undo of a move nobody was asked about yet: it waits on this device and leaves it, no network needed. */
+export const undoKept = (last: MoveLast | null): boolean => last !== null && last.kind === 'moved' && last.ticks === 'saved' && last.unsent === true && last.clientEventId !== null
 
 /** When the undo window shuts (ms from now), or null. */
 export function undoLeftMs(last: MoveLast | null, now: Date): number | null {

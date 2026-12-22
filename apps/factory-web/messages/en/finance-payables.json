@@ -145,6 +145,13 @@
     "times": "{quantity} × {price}",
     "receipt": "Last receipt {number}",
     "receiptDdt": "Last receipt {number} · delivery note {ddt} of {date}",
+    "notGood": "Not good: {quantity}, {what} ({number})",
+    "fault": {
+      "DAMAGED": "broken",
+      "WRONG_ITEM": "the wrong thing",
+      "WRONG_COLOUR": "the wrong colour",
+      "OTHER": "something else"
+    },
     "nothingReceived": "Nothing received yet",
     "difference": "Difference {amount}",
     "accepted": "Accepted",

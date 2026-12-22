@@ -14,7 +14,7 @@ import { changedTasks, codeOfTask, moveTasks, type WarehouseTask } from '../mywo
 import { useTaskInbox } from '../mywork/warehouse/use-inbox'
 import { forgetHand, keptHand, moveOrKeep, scanForMove, undoMove } from './api'
 import { takeHandedTask } from './handoff'
-import { fromOf, moveBody, padOf, placeActOf, placeHeld, taskOfMove, undoLeftMs, undoOpen, type MoveLast, type MoveScan } from './model'
+import { fromOf, moveBody, padOf, placeActOf, placeHeld, taskOfMove, undoKept, undoLeftMs, undoOpen, type MoveLast, type MoveScan } from './model'
 import { MoveView, type MoveAction, type MoveProblem, type MoveStep } from './view/MoveView'
 
 /**
@@ -157,9 +157,9 @@ export function FloorMove() {
       setBusy(true)
       try {
         const outcome = await moveOrKeep(api, queue, online, deviceId, act.purpose, body)
-        const base = { kind: 'moved' as const, code, purpose: act.purpose, quantity: body.quantity ?? from?.onHand ?? null, uom: scan?.hand.uom ?? null, from: from?.code ?? null, to: placeCode.trim().toUpperCase() }
+        const base = { kind: 'moved' as const, code, name: scan ? [scan.hand.item.name, scan.hand.colour?.name].filter(Boolean).join(' · ') : null, purpose: act.purpose, quantity: body.quantity ?? from?.onHand ?? null, uom: scan?.hand.uom ?? null, from: from?.code ?? null, to: placeCode.trim().toUpperCase() }
         if (outcome.kept) {
-          setLast({ ...base, ticks: 'saved', clientEventId: outcome.kept.clientEventId, moveId: null, at: null })
+          setLast({ ...base, ticks: 'saved', clientEventId: outcome.kept.clientEventId, unsent: !online, moveId: null, at: null })
           return finished(code)
         }
         if (outcome.answer.ok) {
@@ -176,6 +176,12 @@ export function FloorMove() {
   )
 
   const undo = useCallback(async () => {
+    if (last && undoKept(last) && !undoBusy) {
+      if (!(await queue.takeOut(last.clientEventId!))) return
+      forgetHand(last.code)
+      setLast({ ...last, kind: 'undone', clientEventId: null })
+      return void feedback('success')
+    }
     if (!last || !undoOpen(last, new Date()) || !online || undoBusy || !last.moveId) return
     setUndoBusy(true)
     const answer = await undoMove(api, last.moveId, newIdempotencyKey())
@@ -185,7 +191,7 @@ export function FloorMove() {
     setLast({ ...last, kind: 'undone', clientEventId: null })
     feedback('success')
     void inbox.read(true)
-  }, [api, fail, feedback, inbox, last, online, undoBusy])
+  }, [api, fail, feedback, inbox, last, online, queue, undoBusy])
 
   // A move kept on the tablet: once the office recorded it, its move id (for Undo) and its time; a refusal says so.
   const queued = last?.clientEventId ? queuedView(queueSnapshot, last.clientEventId) : null
@@ -334,7 +340,7 @@ export function FloorMove() {
         busy,
         problem,
         last: shownLast,
-        undo: undoOpen(shownLast, now) ? (undoBusy ? 'busy' : 'open') : null,
+        undo: undoOpen(shownLast, now) || undoKept(shownLast) ? (undoBusy ? 'busy' : 'open') : null,
       }}
       onFrame={onFrame}
       onAction={onAction}

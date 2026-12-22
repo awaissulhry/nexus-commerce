@@ -7,6 +7,7 @@ import { freshMatch, matchSettingsFor } from './matching'
 // B-W2b-299 (SCM-293)
 import { receiverRefusals } from './matching'
 import { sdiRuleRefusals } from './settings'
+import { notGoodOf } from './not-good'
 import { dayOf, peopleNames, preparationOf, readLines, readMatches, type InvoiceRow, type LineRow, type Reader } from './store'
 
 /**
@@ -209,6 +210,7 @@ export async function detailOf(db: Reader, invoice: InvoiceRow, viewer: { readon
           ? { kind: 'SUBCONTRACT_ORDER' as const, id: fresh.subcontract.order.id, number: fresh.subcontract.order.number, lineSeq: null, item: null }
           : null,
       receipt: receipt ? { receiptLineId: receipt.id, receiptId: receipt.receipt.id, number: receipt.receipt.number, supplierDdtNumber: receipt.receipt.supplierDdtNumber, supplierDdtDate: dayOf(receipt.receipt.supplierDdtDate) } : null,
+      notGood: await notGoodOf(db, row.purchaseOrderLineId),
       unit,
       orderedQuantity: fresh?.match.orderedQuantity ?? null,
       orderedUnitPrice: asMoney('cost', stored.orderedUnitPrice),
