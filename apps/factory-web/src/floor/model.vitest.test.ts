@@ -6,7 +6,7 @@ import { templateOf } from '@nexus/factory-domain/auth/roles/templates'
 import { formatScanId, tenantTag } from '@nexus/factory-domain/numbering/scan-id'
 import { readScan } from './scan/scan-model'
 import { taskForScan } from './tasks/routes'
-import { enrolmentCodeOf, floorLocale, homeTiles, IDLE_WARN_MS, idleWarnAfterMs, isBadgeCode, MAX_TILES, modeOf, newPinProblem, noticePages, tilePage, NOTICE_PAGE_CHARS, rosterLetters, TILE_RULES } from './model'
+import { enrolmentCodeOf, floorLocale, signedOutLocale, homeTiles, IDLE_WARN_MS, idleWarnAfterMs, isBadgeCode, MAX_TILES, modeOf, newPinProblem, noticePages, tilePage, NOTICE_PAGE_CHARS, rosterLetters, TILE_RULES } from './model'
 
 const OPERATOR = ['floor.work', 'print.view', 'print.labels', 'inventory.locations.view', 'inventory.transfer', 'inventory.issue', 'production.cut', 'production.bundles', 'production.scan', 'shipping.pack']
 
@@ -259,6 +259,22 @@ describe('the screen\'s language (PLT-062)', () => {
     expect(floorLocale({ picked: 'en', tenant: 'it' })).toBe('en')
     expect(floorLocale({ tenant: 'it-IT' })).toBe('it')
     expect(floorLocale({})).toBe('it')
+  })
+
+  it('nobody signed in: an own phone speaks its person\'s language, a new phone its own, a shared tablet the factory\'s', () => {
+    const site = ['it', 'en', 'ur']
+    // Every morning on the own phone: Urdu for who reads Urdu, whatever this browser was used in before.
+    expect(signedOutLocale({ own: 'ur', used: 'it', phone: ['en-GB'], tenant: 'it', site })).toBe('ur')
+    // Chosen on the screen now: that one.
+    expect(signedOutLocale({ chosen: 'en', own: 'ur', tenant: 'it', site })).toBe('en')
+    // Not enrolled yet: the phone's own language, else the factory's; one we do not speak is passed over.
+    expect(signedOutLocale({ used: 'it', phone: ['ur-PK', 'en'], site: null })).toBe('ur')
+    expect(signedOutLocale({ phone: ['pa', 'en-GB'], site: null })).toBe('en')
+    expect(signedOutLocale({ phone: ['pa'], site: null })).toBe('it')
+    // A shared tablet: the phone's own language says nothing about who comes next.
+    expect(signedOutLocale({ phone: ['ur-PK'], tenant: 'en', site })).toBe('en')
+    // Urdu only where the site has it.
+    expect(signedOutLocale({ own: 'ur', tenant: 'en', site: ['it', 'en'] })).toBe('en')
   })
 })
 

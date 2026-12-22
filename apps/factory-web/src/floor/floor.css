@@ -64,6 +64,10 @@
 .nds-floor-frame .nds-floor-tiles[data-columns] .nds-floor-tile-label {
   align-self: start;
 }
+/* What stands where the last press was, for the moment it cannot be pressed (frame/same-place.ts): pale, then there again. */
+[data-not-yet] {
+  opacity: 0.45;
+}
 /* A word is never cut in the middle ("Answer-ed", "Ho-me"): a button is never narrower than its longest word, and no word gets a hyphen. */
 :is(.nds-floor-frame, .fw-floor-dialog) .nds-floor-btn-label {
   min-width: min-content;

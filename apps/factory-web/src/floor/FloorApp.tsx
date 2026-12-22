@@ -18,7 +18,7 @@ import { I18nProvider, useT } from '../lib/i18n/provider'
 import { endCrew, fetchFloorState, leaveCrew, pingSession, setStaySignedIn, signIn, signOut as apiSignOut, type CrewView, type DeviceInfo, type FloorMe, type FloorProblem } from './api'
 import { FloorFrameView, type FrameAction, type FrameModel } from './frame/view/FloorFrameView'
 import { FloorState } from './frame/view/FloorState'
-import { floorLocale, floorLocalesOf, IDLE_WARN_MS, idleWarnAfterMs, modeOf } from './model'
+import { floorLocale, floorLocalesOf, IDLE_WARN_MS, idleWarnAfterMs, modeOf, ownPersonOf, signedOutLocale } from './model'
 import { forgetSessionLocales, keepSessionLocale, readSessionLocale, sessionKeyOf, sessionLocaleMemory } from './session-locale'
 import { FLOOR_PAGES, FloorMoves, PREFETCH_EVERY_MS, serverAnswers } from './moves'
 import { numberKindsOf } from './queue/actions'
@@ -47,6 +47,7 @@ import { runDoneUndo } from './basket/undo/done'
 import { backPathOf, phoneFrameOn, phoneNavOf, phonePageOf, PHONE_PATHS, undoShownOn, type PhonePage } from './frame/phone-nav'
 import { PhoneHeadHost } from './frame/PhoneHeadHost'
 import { helpDoor } from './frame/help-door'
+import { guardSamePlace } from './frame/same-place'
 import { CorrectHost } from './basket/counts/CorrectHost'
 import { correctDoor } from './basket/counts/correct-door'
 import { forgetAllDepartments } from './frame/all-departments'
@@ -257,7 +258,10 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
   const pathname = usePathname()
   const online = useOnline()
   const [load, setLoad] = useState<Load>({ status: 'loading' })
-  const [picked, setPicked] = useState<FloorLocale | null>(null)
+  // The language this browser was used in (the cookie), the phone's own, and the one chosen on this screen while nobody is signed in.
+  const [used, setUsed] = useState<FloorLocale | null>(null)
+  const [phoneSpeaks, setPhoneSpeaks] = useState<readonly string[]>([])
+  const [chosen, setChosen] = useState<FloorLocale | null>(null)
   const [sessionLocale, setSessionLocale] = useState<FloorLocale | null>(null)
   // owr-s5-f4 (look18 N6): the session's language is kept in the tab for THIS session (./session-locale), so a reload keeps it.
   const sessionMemory = useMemo(() => sessionLocaleMemory(), [])
@@ -319,7 +323,8 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
   }, [api])
 
   useEffect(() => {
-    setPicked(((value) => (isFloorLocale(value) ? value : null))(readCookie(LOCALE_COOKIE)))
+    setUsed(((value) => (isFloorLocale(value) ? value : null))(readCookie(LOCALE_COOKIE)))
+    setPhoneSpeaks(navigator.languages ?? [])
     void reload()
     const keep = (event: Event) => {
       event.preventDefault()
@@ -486,6 +491,8 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
     await reload()
   }, [reload, setMe])
 
+  // "Done" pressed twice never meets the "Undo" that stands there now.
+  useEffect(() => guardSamePlace(), [])
   // B-W2b-F6: the pages a worker moves between, held whole while online (moves.ts): from the start, as a kiosk's clock opens with
   // nobody signed in. A line board has no moves.
   const holdsPages = device !== null && device.rules?.landing !== 'LINE_BOARD'
@@ -514,7 +521,7 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
   // The screen's language: the operator's (or the one they chose for this session), else the one picked here, else the tenant's.
   // owb-fl7 (pick J): Urdu only where the site's floor languages list it; its words are Urdu over English (`locale` = the base).
   const siteLocales = me?.site.floorLocales ?? device?.site.floorLocales ?? null
-  const spoken = me ? (sessionLocale ?? floorLocale({ person: me.worker.locale, tenant: device?.defaultLocale, site: siteLocales })) : floorLocale({ picked, tenant: device?.defaultLocale, site: siteLocales })
+  const spoken = me ? (sessionLocale ?? floorLocale({ person: me.worker.locale, tenant: device?.defaultLocale, site: siteLocales })) : signedOutLocale({ chosen, own: load.status === 'ready' ? ownPersonOf(device)?.locale : used, used, phone: phoneSpeaks, tenant: device?.defaultLocale, site: device ? (siteLocales ?? []) : null })
   const locale = baseLocaleOf(spoken)
   // "This phone" on a phone: from the device's own mode and kind; before it is known (the enrolment), a phone's narrow screen says it.
   const [narrow, setNarrow] = useState(false)
@@ -708,7 +715,7 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
               return setSessionLocale(action.locale)
             }
             writeCookie(LOCALE_COOKIE, action.locale)
-            return setPicked(action.locale)
+            return setChosen(action.locale)
           case 'sign-out':
             return void signOut('self')
           case 'clock':

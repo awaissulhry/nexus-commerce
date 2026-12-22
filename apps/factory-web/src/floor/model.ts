@@ -226,15 +226,29 @@ export function floorLocale(input: { person?: string | null; picked?: string | n
   return offered(floorLocaleOf(input.person)) ?? offered(isFloorLocale(input.picked) ? input.picked : null) ?? offered(floorLocaleOf(input.tenant)) ?? 'it'
 }
 
+/**
+ * The screen's language while nobody is signed in: the one chosen on this screen now; on a person's own phone their language (never the
+ * factory's: they would meet a page they cannot read every morning); else the one this browser was used in; before the device is known (the
+ * enrolment) the phone's own language; else the factory's. `site`: null while no site is known, so the phone's own language decides alone.
+ */
+export function signedOutLocale(input: { chosen?: string | null; own?: string | null; used?: string | null; phone?: readonly string[]; tenant?: string | null; site: readonly string[] | null }): FloorLocale {
+  const offered = (value: string | null | undefined): FloorLocale | null => {
+    const locale = floorLocaleOf(value)
+    return locale === 'ur' && input.site !== null && !input.site.includes('ur') ? null : locale
+  }
+  const phone = input.site === null ? (input.phone ?? []) : []
+  return [input.chosen, input.own, ...phone, input.used, input.tenant].map(offered).find((locale) => locale !== null) ?? 'it'
+}
+
 /** The floor languages a site offers on its picker: Italian and English always (the app's own words), Urdu where the site lists it. */
 export function floorLocalesOf(site: readonly string[] | null | undefined): FloorLocale[] {
   return FLOOR_LOCALES.filter((locale) => locale !== 'ur' || (site ?? []).includes('ur'))
 }
 
 /** Whose own phone this is: only one person may sign in on it. Null: a shared device, or their PIN was never set (the badge step says it). */
-export function ownPersonOf(device: { readonly device: { readonly mode?: string | undefined }; readonly roster: readonly { readonly id: string; readonly displayName: string }[] } | null): { readonly id: string; readonly name: string } | null {
+export function ownPersonOf(device: { readonly device: { readonly mode?: string | undefined }; readonly roster: readonly { readonly id: string; readonly displayName: string; readonly locale?: string }[] } | null): { readonly id: string; readonly name: string; readonly locale?: string | undefined } | null {
   const [only, other] = device?.device.mode === 'PHONE' ? device.roster : []
-  return only && !other ? { id: only.id, name: only.displayName } : null
+  return only && !other ? { id: only.id, name: only.displayName, locale: only.locale } : null
 }
 
 // ---- badges (factory-domain auth/floor/badge: 128 bits as 26 Crockford base32 characters) ----
