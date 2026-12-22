@@ -7,7 +7,7 @@ import { Button, Input, Spinner } from '@nexus/ui/primitives'
 import { MARK_VALUE_MAX } from '@nexus/factory-domain/shipping/packaging/rules'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { DEPTH_NS, type Words } from '../../queue/shared/depth'
-import { allOutdated, pdfHeld, printHeld, saveHeld, shownValue, type BoxLabelActions, type BoxLabelModel } from '../model'
+import { allOutdated, dueKind, nothingToPrint, pdfHeld, printHeld, saveHeld, shownValue, type BoxLabelActions, type BoxLabelModel } from '../model'
 import '../../shipments.css'
 import '../box-label.css'
 
@@ -56,7 +56,9 @@ export function BoxLabelView({ model, actions }: { model: BoxLabelModel; actions
   const locale = useLocale()
   const say = (value: Words | null): string | null => (value ? t(value.key, value.params) : null)
   const { label } = model
-  const boxes = new Intl.ListFormat(locale, { type: 'conjunction' }).format(label.due.map((box) => String(box.number)))
+  const listed = (numbers: readonly number[]): string => new Intl.ListFormat(locale, { type: 'conjunction' }).format(numbers.map(String))
+  const boxes = listed(label.due.map((box) => box.number))
+  const nothing = nothingToPrint(model)
   const submit = (event: FormEvent) => {
     event.preventDefault()
     if (!saveHeld(model)) actions?.onSave?.()
@@ -68,6 +70,7 @@ export function BoxLabelView({ model, actions }: { model: BoxLabelModel; actions
           <h2 className="fw-sh-h2">{t('title')}</h2>
         </div>
         {model.unread && <Unread why={model.unread} {...(actions?.onRead ? { onRead: actions.onRead } : {})} />}
+        {label.values.length > 0 && (
         <div className="fw-sbl-rows">
           {label.values.map((row) => (
             <Field key={row.rowId} label={row.name}>
@@ -75,8 +78,10 @@ export function BoxLabelView({ model, actions }: { model: BoxLabelModel; actions
             </Field>
           ))}
         </div>
-        <p className="fw-sh-hint">{label.editable ? t('hint') : t('held.left')}</p>
-        {label.due.length > 0 && <Banner tone="warning" title={t(allOutdated(model) ? 'due.before' : 'due.other', { count: label.due.length, boxes })} />}
+        )}
+        {label.values.length > 0 && <p className="fw-sh-hint">{label.editable ? t('hint') : t('held.left')}</p>}
+        {label.due.length > 0 && <Banner tone={dueKind(model) === 'draft' ? 'info' : 'warning'} title={t(`due.${dueKind(model)}`, { count: label.due.length, boxes })} />}
+        {nothing && <p className="fw-sh-hint">{t(`nothing.${nothing.key}`, { count: nothing.boxes.length, boxes: listed(nothing.boxes) })}</p>}
         {model.noPrinter && (
           <Banner
             tone="warning"
@@ -98,9 +103,11 @@ export function BoxLabelView({ model, actions }: { model: BoxLabelModel; actions
               {model.busy === 'print' ? <Spinner size={14} /> : <Printer size={14} aria-hidden />} {t(allOutdated(model) ? 'printAgain' : 'print')}
             </Button>
           )}
+          {label.values.length > 0 && (
           <Button type="submit" variant="primary" heldReason={say(saveHeld(model))}>
             {model.busy === 'save' && <Spinner size={14} />} {t('save')}
           </Button>
+          )}
         </div>
       </form>
     </Card>

@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { boxLink, type BoxSignIn } from '@nexus/factory-domain/shipping/cartons/marks'
 import { StoreImage } from '../../../../lib/store-address/StoreImage'
 import { createScopedTranslator, messagesFor } from '../../../../lib/i18n/messages'
 import type { Translate } from '../../../../lib/i18n/messages'
@@ -24,6 +25,7 @@ export interface LabelPictureProps {
   readonly form: LabelForm
   readonly picture: Picture
   readonly pictures: Readonly<Record<string, string>>
+  readonly signIn: BoxSignIn | null
   readonly chosen: string | null
   /** What the group is called for a screen reader, and what each part's button says it does. */
   readonly label: string
@@ -37,7 +39,7 @@ export interface LabelPictureProps {
 
 const SCALES = [1, 0.95, 0.9, 0.85, 0.8, 0.75, 0.7]
 
-export function LabelPicture({ form, picture, pictures, chosen, label, partLabel, logoLabel, codeLabel, onChoose, onFits }: LabelPictureProps) {
+export function LabelPicture({ form, picture, pictures, signIn, chosen, label, partLabel, logoLabel, codeLabel, onChoose, onFits }: LabelPictureProps) {
   const t = useLabelWords(form.language)
   const body = useRef<HTMLDivElement>(null)
   const { marks, blocks } = picture
@@ -182,7 +184,7 @@ export function LabelPicture({ form, picture, pictures, chosen, label, partLabel
               text: codeLabel,
               children: (
                 <>
-                  <Code code={marks.code} />
+                  <Code code={marks.code} signIn={signIn} />
                   <span>
                     <b>{marks.code}</b>
                     <span>{t('label.scan')}</span>
@@ -210,19 +212,21 @@ const Pieces = ({ count, word }: { count: number; word: string }) => (
   </span>
 )
 
-/** The QR of the sample box's own address on this server; the encoder loads with the picture, not with the page. */
-function Code({ code }: { code: string }) {
+/** The QR of the sample box's address, as a printed one has it, on this server; the encoder loads with the picture, not with the page. */
+function Code({ code, signIn }: { code: string; signIn: BoxSignIn | null }) {
+  const tenant = signIn?.tenant
+  const company = signIn?.company
   const [drawn, setDrawn] = useState<{ path: string; side: number } | null>(null)
   useEffect(() => {
     let live = true
     void import('@nexus/ui/components/QrCode/qrCodeModel').then(({ qrMatrix, qrPath }) => {
-      const matrix = qrMatrix(`${window.location.origin}/box/${encodeURIComponent(code)}`)
+      const matrix = qrMatrix(boxLink(window.location.origin, code, tenant && company ? { tenant, company } : null))
       if (live) setDrawn({ path: qrPath(matrix, 0), side: matrix.size })
     })
     return () => {
       live = false
     }
-  }, [code])
+  }, [code, tenant, company])
   return (
     <svg className="fw-bxl-qr" viewBox={`0 0 ${drawn?.side ?? 1} ${drawn?.side ?? 1}`} shapeRendering="crispEdges" aria-hidden>
       {drawn && <path d={drawn.path} />}

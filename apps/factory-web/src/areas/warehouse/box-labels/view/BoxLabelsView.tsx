@@ -12,6 +12,7 @@ import {
   addable,
   addField,
   addOwn,
+  choiceOf,
   chosenOf,
   CODE_PART,
   customerName,
@@ -20,6 +21,7 @@ import {
   logoPart,
   mayRemove,
   moveRows,
+  nameNotPrinted,
   ownLabels,
   ownRowsLeft,
   pictureOf,
@@ -52,6 +54,7 @@ import '../box-labels.css'
  */
 const ALL = 'all'
 const headId = (part: string): string => `fw-bxl-head-${part.replace(':', '-')}`
+const fieldId = (row: string, field: 'name' | 'text'): string => `fw-bxl-field-${row}-${field}`
 const ADD_ID = 'fw-bxl-add'
 const ON_ID = 'fw-bxl-on'
 
@@ -97,6 +100,16 @@ function Editor({ model, actions }: { model: BoxLabelsModel; actions?: BoxLabels
     next.current = null
     element?.focus()
   })
+  // A press refused for a row: once the question about unsaved changes (if it was there) is gone, its field has the focus, in view.
+  const seen = useRef(model.refused)
+  const asking = model.leaving !== null
+  useEffect(() => {
+    if (asking || !model.refused || seen.current === model.refused) return
+    seen.current = model.refused
+    const field = document.getElementById(fieldId(model.refused.id, model.refused.field))
+    field?.scrollIntoView({ block: 'center' })
+    field?.focus({ preventScroll: true })
+  }, [model.refused, asking])
   // An own label switched off: its button went with it, so the focus goes to what is on the label now shown.
   const asked = useRef(false)
   useEffect(() => {
@@ -168,6 +181,7 @@ function Editor({ model, actions }: { model: BoxLabelsModel; actions?: BoxLabels
             form={form}
             picture={picture}
             pictures={model.pictures}
+            signIn={model.signIn}
             chosen={chosen}
             label={t('live')}
             partLabel={(text) => t('partOf', { text })}
@@ -213,7 +227,7 @@ function Editor({ model, actions }: { model: BoxLabelsModel; actions?: BoxLabels
                       <>
                         <RowHead part={id} name={nameOfField(row)} mark={row.big ? t('row.big') : null} open={chosen === id} onChoose={choose} />
                         {chosen === id && can.manage && (
-                          <RowEditor row={row} language={form.language} {...(problems[id] ? { problem: problems[id] } : {})} onForm={(edit) => change(edit(form))} onTakeOff={() => gone(takeOff(form, id))} />
+                          <RowEditor row={row} nameNotPrinted={nameNotPrinted(form, row)} language={form.language} {...(problems[id] ? { problem: problems[id] } : {})} onForm={(edit) => change(edit(form))} onTakeOff={() => gone(takeOff(form, id))} />
                         )}
                       </>
                     )
@@ -378,7 +392,7 @@ function Bar({ model, actions }: { model: BoxLabelsModel; actions?: BoxLabelsAct
         actionsLabel={t('who.more')}
         actions={
           model.can.manage
-            ? [{ id: 'new', label: t('who.for'), icon: <Plus size={14} aria-hidden />, onSelect: () => actions?.onChooser?.({ partyId: null }), ...(model.customers === null ? { heldReason: t('who.noCustomers') } : {}) }]
+            ? [{ id: 'new', label: t('who.for'), icon: <Plus size={14} aria-hidden />, onSelect: () => actions?.onChooser?.({ partyId: null }), ...(model.can.customers ? {} : { heldReason: t('who.noCustomers') }) }]
             : []
         }
       />
@@ -403,9 +417,9 @@ function Bar({ model, actions }: { model: BoxLabelsModel; actions?: BoxLabelsAct
 /** "Label for a customer…": the customers and brands without a label of their own. */
 function Chooser({ model, actions }: { model: BoxLabelsModel; actions?: BoxLabelsActions }) {
   const t = useT(NS)
+  const read = useT(DEPTH_NS)
+  const choice = choiceOf(model)
   if (!model.chooser) return null
-  const taken = new Set(model.templates.state === 'ready' ? ownLabels(model.templates.value).map((template) => template.partyId) : [])
-  const options = (model.customers ?? []).filter((customer) => !taken.has(customer.id)).map((customer) => ({ value: customer.id, label: customer.legalName, searchText: customer.code }))
   const picked = model.chooser.partyId
   return (
     <Modal
@@ -418,15 +432,30 @@ function Chooser({ model, actions }: { model: BoxLabelsModel; actions?: BoxLabel
           <Button variant="quiet" onClick={() => actions?.onChooser?.(null)}>
             {t('chooser.cancel')}
           </Button>
-          <Button variant="primary" heldReason={picked ? null : t('chooser.pickFirst')} onClick={() => picked && actions?.onOpenLabel?.(picked)}>
-            {t('chooser.go')}
-          </Button>
+          {choice.state === 'choose' && (
+            <Button variant="primary" heldReason={picked ? null : t('chooser.pickFirst')} onClick={() => picked && actions?.onOpenLabel?.(picked)}>
+              {t('chooser.go')}
+            </Button>
+          )}
         </>
       }
     >
+      {choice.state === 'loading' && (
+        <p role="status">
+          <Spinner size={14} /> {t('chooser.loading')}
+        </p>
+      )}
+      {choice.state === 'error' && (
+        <Banner tone="danger" title={t('chooser.failed')} action={<Button size="sm" onClick={() => actions?.onReadCustomers?.()}>{t('again')}</Button>}>
+          {read(choice.problem.key, choice.problem.params)}
+        </Banner>
+      )}
+      {(choice.state === 'none' || choice.state === 'nobody') && <p>{t(`chooser.${choice.state}`)}</p>}
+      {choice.state === 'choose' && (
       <Field label={t('chooser.customer')} hint={t('chooser.hint')}>
-        <Listbox options={options} value={picked ?? ''} placeholder={t('chooser.pick')} emptyLabel={t('chooser.none')} onChange={(partyId) => actions?.onChooser?.({ partyId })} />
+        <Listbox options={choice.customers.map((customer) => ({ value: customer.id, label: customer.legalName, searchText: customer.code }))} value={picked ?? ''} placeholder={t('chooser.pick')} onChange={(partyId) => actions?.onChooser?.({ partyId })} />
       </Field>
+      )}
     </Modal>
   )
 }
@@ -452,7 +481,7 @@ const Add = ({ label, heldReason = null, onClick }: { label: string; heldReason?
 
 type Edit = (form: BoxLabelsModel['form']) => BoxLabelsModel['form']
 
-function RowEditor({ row, language, problem, onForm, onTakeOff }: { row: MarkTemplateRow; language: string; problem?: { readonly name?: Words; readonly text?: Words }; onForm: (edit: Edit) => void; onTakeOff: () => void }) {
+function RowEditor({ row, nameNotPrinted: unprinted, language, problem, onForm, onTakeOff }: { row: MarkTemplateRow; nameNotPrinted: boolean; language: string; problem?: { readonly name?: Words; readonly text?: Words }; onForm: (edit: Edit) => void; onTakeOff: () => void }) {
   const t = useT(NS)
   const print = useLabelWords(language)
   const say = (value: Words | undefined): string | undefined => (value ? t(value.key, value.params) : undefined)
@@ -472,8 +501,9 @@ function RowEditor({ row, language, problem, onForm, onTakeOff }: { row: MarkTem
           onChange={(value) => onForm((form) => setPerShipment(form, row.id, value === 'typed'))}
         />
       )}
-      <Field label={row.kind === 'OWN' && !row.perShipment ? t('own.nameOptional') : t('row.name')} error={say(problem?.name)}>
+      <Field label={row.kind === 'OWN' && !row.perShipment ? t('own.nameOptional') : t('row.name')} error={say(problem?.name)} hint={unprinted ? t('row.nameNotPrinted') : undefined}>
         <Input
+          id={fieldId(row.id, 'name')}
           size="sm"
           maxLength={MARK_ROW_NAME_MAX}
           value={row.kind === 'FIELD' ? (row.name ?? usual ?? '') : row.name}
@@ -483,7 +513,7 @@ function RowEditor({ row, language, problem, onForm, onTakeOff }: { row: MarkTem
       </Field>
       {row.kind === 'OWN' && !row.perShipment && (
         <Field label={t('own.text')} error={say(problem?.text)}>
-          <Input size="sm" maxLength={MARK_ROW_TEXT_MAX} value={row.text ?? ''} placeholder={t('own.textPlaceholder')} onChange={(event) => onForm((form) => setText(form, row.id, event.target.value))} />
+          <Input id={fieldId(row.id, 'text')} size="sm" maxLength={MARK_ROW_TEXT_MAX} value={row.text ?? ''} placeholder={t('own.textPlaceholder')} onChange={(event) => onForm((form) => setText(form, row.id, event.target.value))} />
         </Field>
       )}
       {row.kind === 'OWN' && row.perShipment && <p className="fw-bxl-hint">{t('own.typedHint')}</p>}

@@ -1,5 +1,6 @@
 import { isApiError, issuePath } from '../../../../lib/api/errors'
 import { readWords, words, writeWords, type DepthAbilities, type Words } from '../queue/shared/depth'
+import type { Carton } from '../cartons/api'
 import type { BoxLabel } from './api'
 
 /** The shipment's "Box label" panel (box labels, 2026-12-22; preview.html 3b), its rules. Pure. */
@@ -19,6 +20,8 @@ export interface BoxLabelModel {
   readonly unread: Words | null
   /** The site has no label printer that takes the labels: the PDF is the way. */
   readonly noPrinter: boolean
+  /** The shipment's boxes; null: not read (the panel then claims nothing about them). */
+  readonly boxes: readonly LabelledBox[] | null
   readonly done: Words | null
 }
 export interface BoxLabelActions {
@@ -30,8 +33,8 @@ export interface BoxLabelActions {
 }
 
 /**
- * What stands on the shipment: nothing without shipping.manage, before the first read, and when the label has no row to type; the
- * rows; or that they could not be read (with rows read before, the panel stays and says it too).
+ * What stands on the shipment: nothing without shipping.manage, before the first read, and when there is no row to type and no label
+ * to print; the panel; or that they could not be read (with rows read before, the panel stays and says it too).
  */
 export function panelOf(read: { readonly manage: boolean; readonly label: BoxLabel | null; readonly unread: Words | null }): 'hidden' | 'unread' | 'rows' {
   if (!read.manage) return 'hidden'
@@ -41,8 +44,25 @@ export function panelOf(read: { readonly manage: boolean; readonly label: BoxLab
 /** Why the rows were not read; null: this person may not see them (nothing to say, no panel). */
 export const unreadWords = (error: unknown): Words | null => (isApiError(error) && error.kind === 'forbidden' ? null : readWords(error))
 
-/** Nothing to type on this customer's label: no panel. */
-export const hasPanel = (label: BoxLabel | null): label is BoxLabel => label !== null && label.values.length > 0
+export type LabelledBox = Pick<Carton, 'seq' | 'closed' | 'garments' | 'marksCurrent' | 'marksPrintedAt'>
+/**
+ * Why some or all labels cannot be printed now (factory-domain labelPrintable; the API's `due` names those that can): no box, boxes the
+ * bench has begun and not closed, boxes with nothing in them; or that all are printed. Null: nothing to say, or nothing known of the boxes.
+ */
+export function nothingToPrint(model: Pick<BoxLabelModel, 'label' | 'boxes'>): { readonly key: 'none' | 'open' | 'empty' | 'current'; readonly boxes: readonly number[] } | null {
+  const { label } = model
+  if (!model.boxes || !label.editable) return null
+  if (model.boxes.length === 0) return { key: 'none', boxes: [] }
+  const due = new Set(label.due.map((box) => box.number))
+  const left = model.boxes.filter((box) => !box.closed && box.marksPrintedAt === null && !due.has(box.seq))
+  const begun = left.filter((box) => box.garments > 0)
+  if (begun.length > 0) return { key: 'open', boxes: begun.map((box) => box.seq) }
+  if (left.length > 0) return { key: 'empty', boxes: left.map((box) => box.seq) }
+  return due.size === 0 ? { key: 'current', boxes: [] } : null
+}
+
+/** A row to type, or a label to print; neither: no panel. */
+export const hasPanel = (label: BoxLabel | null): label is BoxLabel => label !== null && (label.values.length > 0 || label.due.length > 0)
 
 export const shownValue = (model: Pick<BoxLabelModel, 'label' | 'typed'>, rowId: string): string => model.typed[rowId] ?? model.label.values.find((row) => row.rowId === rowId)?.value ?? ''
 
@@ -78,6 +98,16 @@ export const madeOutdated = (before: BoxLabel, after: BoxLabel, already: readonl
 }
 /** True: every due box was printed before a change made here (else some may never have been printed). */
 export const allOutdated = (model: Pick<BoxLabelModel, 'label' | 'outdated'>): boolean => model.label.due.every((box) => model.outdated.includes(box.number))
+
+/**
+ * What the panel says of the labels to print: printed before a change made here; of boxes the office packed in a draft (they stay to be
+ * printed, for what is in them may still change); or not printed yet or out of date.
+ */
+export function dueKind(model: Pick<BoxLabelModel, 'label' | 'outdated' | 'boxes'>): 'before' | 'draft' | 'other' {
+  if (allOutdated(model)) return 'before'
+  const open = new Set((model.boxes ?? []).filter((box) => !box.closed).map((box) => box.seq))
+  return model.label.shipment.status === 'DRAFT' && model.label.due.every((box) => open.has(box.number)) ? 'draft' : 'other'
+}
 
 export const needsPrinter = (error: unknown): boolean => isApiError(error) && error.kind === 'invalid' && error.issues.some((issue) => issuePath(issue).replace(/\./g, '/') === 'body/printerId')
 

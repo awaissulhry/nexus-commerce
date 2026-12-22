@@ -66,14 +66,36 @@
 .fw-bxl-list {
   display: flex;
   flex-direction: column;
-  gap: var(--nds-space-6);
+  /* The grip of a row that moves (a 28 px button) and the space after it: the rows with a fixed place start their words there too. */
+  --fw-bxl-grip: calc(28px + var(--nds-space-8));
 }
 
-.fw-bxl-fixed {
-  padding: var(--nds-space-6);
-  border: 1px solid var(--nds-border);
-  border-radius: var(--nds-radius-sm);
+/* One list (the approved picture): a thin line under each row, no box around it; the logos and the QR code stand in it as rows. */
+.fw-bxl-list > .nds-ordered-list {
+  gap: 0;
+}
+
+.fw-bxl-fixed,
+.fw-bxl-list .nds-ordered-list > .nds-ordered-list-item {
+  align-items: flex-start;
+  padding: var(--nds-space-4) 0;
+  border: 0;
+  border-bottom: 1px solid var(--nds-border);
+  border-radius: 0;
   color: var(--nds-text);
+}
+
+.fw-bxl-fixed,
+.fw-bxl-list .nds-ordered-list > .nds-ordered-list-item:not(:has(.nds-ordered-list-grip)) {
+  padding-left: var(--fw-bxl-grip);
+}
+
+/* The open row: the blue ground of the picture. */
+.fw-bxl-fixed:has(.fw-bxl-row[data-open]),
+.fw-bxl-list .nds-ordered-list > .nds-ordered-list-item:has(.fw-bxl-row[data-open]) {
+  border-bottom-color: transparent;
+  border-radius: var(--nds-radius-md);
+  background: var(--nds-wash-primary);
 }
 
 .fw-bxl-row {
@@ -141,7 +163,8 @@
   background: #fff;
   color: #000;
   color-scheme: light;
-  font-family: 'Helvetica Neue', Arial, sans-serif;
+  /* The PDF's own face. */
+  font-family: var(--nds-font-sans);
   line-height: 1.3;
 }
 
@@ -190,11 +213,22 @@
   gap: calc(14 * var(--fw-bxl-u));
 }
 
+/* Alone a logo may take the whole width, two take half each: the first at the left edge, the second at the right. */
+.fw-bxl-logos > div {
+  min-width: 0;
+}
+
+.fw-bxl-logos > div:not(:only-child) {
+  max-width: calc(50% - 7 * var(--fw-bxl-u));
+}
+
+/* Black and white, as it prints: a shade darker than 160 of 255 is ink (logo-ink.ts did it already where it could read the picture). */
 .fw-bxl-logos img {
   display: block;
   max-width: 100%;
   height: calc(28 * var(--fw-bxl-u));
   object-fit: contain;
+  filter: grayscale(1) brightness(0.8) contrast(100);
 }
 
 /* Room for the 2px line around a chosen part, which the body would cut. */
