@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import type { FastifyInstance } from 'fastify'
+import sharp from 'sharp'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
@@ -63,12 +64,15 @@ const PEOPLE: Record<string, readonly Permission[]> = {
   viewer: ['inventory.stock.view'],
   buyer: ['inventory.stock.view', 'inventory.unplanned.decide', 'purchasing.view', 'threads.read', 'home.view', 'tasks.manage'],
 }
+const OTHER_PLANT = newId()
 const IDS: Record<string, string> = Object.fromEntries(Object.keys(PEOPLE).map((key) => [key, newId()]))
 const grantOf = (permissions: readonly Permission[], parties: Grant['parties'] = 'all'): Grant => ({ permissions: [...permissions], companies: 'all', sites: 'all', parties })
 const SESSIONS: Record<string, SessionContext> = {
   ...Object.fromEntries(Object.entries(PEOPLE).map(([key, permissions]) => [key, { audience: 'office', tenantId: A.tenant, actorId: IDS[key]!, grants: [grantOf(permissions)] } satisfies SessionContext])),
   /** Kept to another party: this supplier does not exist for them. */
   otherParty: { audience: 'office', tenantId: A.tenant, actorId: newId(), grants: [grantOf([...RECEIVE, 'inventory.reverse'], [A.brand])] },
+  /** Works in another plant of the same company. */
+  otherPlant: { audience: 'office', tenantId: A.tenant, actorId: newId(), grants: [{ ...grantOf(RECEIVE), sites: [OTHER_PLANT] }] },
   /** Kept to this supplier: no order of a customer is named. */
   kept: { audience: 'office', tenantId: A.tenant, actorId: newId(), grants: [grantOf(RECEIVE, [A.supplier])] },
 }
@@ -180,7 +184,7 @@ describe('the window', () => {
   it('fills in what is still to come, where it goes and who reads our message; no price anywhere', async () => {
     const order = await makeOrder([zips('60'), lining('30'), leather('100', 2)])
     const seen = await windowOf(order)
-    expect(seen).toMatchObject({ order: { number: order.number, version: 3 }, supplier: { id: A.supplier }, contact: { id: A.orderDesk, email: expect.stringContaining('@') }, language: 'it', mail: { ready: true, why: null }, holdPlace: 'A1-QUA', may: { tell: true, takeBack: true, photos: true } })
+    expect(seen).toMatchObject({ order: { number: order.number, version: 3 }, supplier: { id: A.supplier }, contact: { id: A.orderDesk, email: expect.stringContaining('@') }, language: 'it', mail: { ready: true, why: null }, holdPlace: 'A1-QUA', may: { tell: true, takeBack: true, photos: true, letter: true } })
     expect(seen.lines.map((line: Json) => [line.item.tracking, line.open, line.uom, line.hides, line.waitsTest])).toEqual([['NONE', '60.0000', 'PCS', null, false], ['LOT', '30.0000', 'M', null, false], ['HIDE', '100.0000', 'FT2', 2, true]])
     // The seed's lining and leather lie on the leather rack; the zip was never here: the store.
     expect(seen.lines.map((line: Json) => line.place.why)).toEqual(['STORE', 'LAST', 'LAST'])
@@ -264,9 +268,13 @@ describe('put in stock', () => {
 
 /** A picture's bytes (made up) announced on the bad delivery, sent to the local store and confirmed. */
 async function photo(claimId: string): Promise<void> {
-  const body = Buffer.from(`made-up jpeg bytes ${newId()}`)
+  // As a phone writes it: with the place and the camera in it.
+  const body = await sharp({ create: { width: 320, height: 200, channels: 3, background: { r: 120, g: 30, b: counter % 200 } } })
+    .withExif({ IFD0: { Make: 'Made-up phone' }, IFD3: { GPSLatitudeRef: 'N', GPSLatitude: '45/1 27/1 0/1', GPSLongitudeRef: 'E', GPSLongitude: '9/1 11/1 0/1' } })
+    .jpeg()
+    .toBuffer()
   const url = `/purchasing/claims/${claimId}/photos`
-  const announced = await ok('warehouse', 'POST', url, { originalName: 'zip.jpg', contentType: 'image/jpeg', sizeBytes: body.length, sha256: createHash('sha256').update(body).digest('hex') }, 201)
+  const announced = await ok('warehouse', 'POST', url, { originalName: 'Brand_0104_zip.jpg', contentType: 'image/jpeg', sizeBytes: body.length, sha256: createHash('sha256').update(body).digest('hex') }, 201)
   const sent = await app.inject({ method: 'PUT', url: announced.upload.url, headers: announced.upload.headers, payload: body })
   expect(sent.statusCode, sent.body).toBe(200)
   await ok('warehouse', 'POST', `${url}/${announced.file.id}/complete`)
@@ -301,7 +309,14 @@ describe('not good', () => {
     const mail = textOf(sent.raw)
     for (const text of [order.number, 'DN 4472', '12 PCS Seed zip red, 40 cm (cod. Z-40): rotto o difettoso', 'Il cursore si stacca (made-up).', 'colore sbagliato', 'Vi chiediamo di mandarci pezzi nuovi.']) expect(mail).toContain(text)
     expect(mail).not.toMatch(/€|EUR|SEED-SO-/)
-    expect(sent.raw.toString()).toContain('zip.jpg')
+    // The picture alone: not how our file was called, nor where it was taken.
+    const raw = sent.raw.toString()
+    expect(raw).not.toContain('Brand_0104')
+    const part = /photo-1\.jpg[\s\S]*?\r?\n\r?\n([A-Za-z0-9+/=\r\n]+)/.exec(raw.slice(raw.lastIndexOf('photo-1.jpg')))!
+    const picture = await sharp(Buffer.from(part[1]!, 'base64')).metadata()
+    expect(picture).toMatchObject({ format: 'jpeg', width: 320, height: 200 })
+    expect(picture.exif).toBeUndefined()
+    expect(await admin(`SELECT "originalName" AS name FROM "StoredFile" WHERE "recordId" = $1 AND kind = 'ATTACHMENT' AND 'PARTNER' = ANY(visibility::text[])`, [done.badDelivery.id])).toEqual([{ name: 'photo-1.jpg' }])
     expect(await admin(`SELECT DISTINCT status::text AS status FROM "ReceiptDiscrepancy" WHERE "receiptId" = $1`, [done.receipt.id])).toEqual([{ status: 'SENT' }])
     // The same job once more tells nobody twice.
     const mails = h.ses.mails.length
@@ -327,7 +342,7 @@ describe('not good', () => {
   it('a person who may not write to a supplier: the part is on hold, nobody is told, telling is refused', async () => {
     const order = await makeOrder([lining('20')])
     const line = { purchaseOrderLineId: order.lines[0], came: '20', notGood: { fault: 'BROKEN', quantity: '4' } }
-    expect((await windowOf(order, 'operator')).may).toEqual({ tell: false, takeBack: false, photos: false })
+    expect((await windowOf(order, 'operator')).may).toEqual({ tell: false, takeBack: false, photos: false, letter: false })
     await press(order, { lines: [line], tell: 'MAIL' }, 'operator', 403)
     const done = await press(order, { lines: [line] }, 'operator')
     expect(done).toMatchObject({ onHold: [{ quantity: '4.0000' }], badDelivery: null, telling: null })
@@ -423,5 +438,31 @@ describe('the tab', () => {
     expect((await ok('viewer', 'GET', '/inventory/deliveries')).coming.every((entry: Json) => entry.mayReceive === false)).toBe(true)
     expect((await ok('warehouse', 'GET', '/inventory/deliveries/counts')).deliveries).toBeGreaterThanOrEqual(2)
     expect((await ok('warehouse', 'GET', `/inventory/deliveries?q=${late.number}`)).coming.map((entry: Json) => entry.purchaseOrderId)).toEqual([late.id])
+  })
+})
+
+describe('what customers send themselves', () => {
+  it('is named only to who works where it is made; what no plant makes yet, to every plant of the company', async () => {
+    await admin(`INSERT INTO "Site" SELECT (jsonb_populate_record(NULL::"Site", to_jsonb(s) || jsonb_build_object('id', $1::text, 'code', 'A9', 'name', 'Made-up second plant'))).* FROM "Site" s WHERE s.id = $2`, [OTHER_PLANT, A.siteA1])
+    const [line] = await admin<{ id: string; order: string; party: string; number: string; bom: string; revision: string }>(
+      `SELECT l.id, o.id AS "order", o."partyId" AS party, o.number, b.id AS bom, b."revisionId" AS revision FROM "SalesOrderLine" l JOIN "SalesOrder" o ON o.id = l."orderId" CROSS JOIN LATERAL (SELECT * FROM "BomLine" LIMIT 1) b WHERE o.number = 'SEED-SO-0002' ORDER BY l.seq LIMIT 1`,
+    )
+    const asSeed = async (sql: string, values: unknown[]) => {
+      await admin('BEGIN')
+      try {
+        await admin('SET LOCAL session_replication_role = replica')
+        await admin(sql, values)
+      } finally {
+        await admin('COMMIT')
+      }
+    }
+    await asSeed(`INSERT INTO "CustomerMaterial" (id, "tenantId", "companyId", "partyId", "orderId", "orderLineId", "bomRevisionId", "bomLineId", "itemId", "itemColourId", uom, "expectedQuantity", "receivedQuantity", "updatedAt") VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'M', 7, 3, now())`, [newId(), A.tenant, A.companyA, line!.party, line!.order, line!.id, line!.revision, line!.bom, A.lining, A.liningGRY])
+    const seen = async (session: string) => ((await ok(session, 'GET', '/inventory/deliveries')).fromCustomers as Json[]).map((row) => [row.number, row.mayReceive])
+    await asSeed(`UPDATE "SalesOrderLine" SET "siteId" = $2 WHERE id = $1`, [line!.id, A.siteA1])
+    expect(await seen('operator')).toEqual([[line!.number, true]])
+    expect(await seen('viewer')).toEqual([[line!.number, false]])
+    expect(await seen('otherPlant')).toEqual([])
+    await asSeed(`UPDATE "SalesOrderLine" SET "siteId" = NULL WHERE id = $1`, [line!.id])
+    expect(await seen('otherPlant')).toEqual([[line!.number, true]])
   })
 })

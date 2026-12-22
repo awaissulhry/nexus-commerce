@@ -12,12 +12,13 @@ import { command, type CommandCaller, type CommandTools } from '../../../core/co
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { companyLegalOf } from '../../../platform/documents/documents'
 import { sendEmail } from '../../../platform/email-out/outbound'
-import { prepareFileCopy, recordGeneratedFile, type PreparedGeneratedFile } from '../../../platform/files/files'
+import { NotCopiedError, prepareFileCopy, recordGeneratedFile, type PreparedGeneratedFile } from '../../../platform/files/files'
 import type { FilesRuntime } from '../../../platform/files/service'
 import { actorIdOf, senderOf, type Reader } from '../store'
 import { detailInCommand } from './claims'
 import { followDiscrepancies } from './follow'
 import { keepLetterInCommand, prepareLetter, type PreparedLetter } from './letter'
+import { plainPhoto } from './plain-photo'
 import { CLAIM_RECORD, claimInCommand, factsOf, officeClaim, readLines, type ClaimRow } from './store'
 import type { ClaimDetailView } from './views'
 import { recipientRank } from '@nexus/factory-domain/purchasing/suppliers-depth/routing'
@@ -232,8 +233,9 @@ const PHOTOS_AT_MOST = 5
 const PHOTO_BYTES = 8 * 1024 * 1024
 
 /**
- * The claim's own photos as copies for the supplier (prepareFileCopy: the bytes are checked and put once more, shared with its party). The
- * claim's photos stay the office's. Too many or too big: the first that fit go, the others stay on the claim.
+ * The claim's own photos as copies for the supplier (prepareFileCopy, shared with its party): the picture alone, named "photo-1.jpg" and so
+ * on. What our file was called and what the camera wrote into it (where, when) stays here, and so do the claim's photos. Too many, too big
+ * or not to be opened: the first that fit go, the others stay on the claim.
  */
 async function photosToSend(files: FilesRuntime, caller: CommandCaller, claim: ClaimRow): Promise<PreparedGeneratedFile[]> {
   const rows = await caller.withClient((client) => client.storedFile.findMany({ where: { recordType: CLAIM_RECORD, recordId: claim.id, kind: 'PHOTO', category: 'CLAIM_PHOTO', status: 'AVAILABLE' }, select: { id: true, sizeBytes: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] }))
@@ -241,8 +243,26 @@ async function photosToSend(files: FilesRuntime, caller: CommandCaller, claim: C
   let bytes = 0
   for (const row of rows) {
     if (copies.length >= PHOTOS_AT_MOST || bytes + row.sizeBytes > PHOTO_BYTES) continue
-    bytes += row.sizeBytes
-    copies.push(await prepareFileCopy(files, caller, row.id, { companyId: claim.companyId, recordType: CLAIM_RECORD, recordId: claim.id, kind: 'ATTACHMENT', visibility: ['OFFICE', 'PARTNER'], partyId: claim.partyId }))
+    try {
+      copies.push(
+        await prepareFileCopy(files, caller, row.id, {
+          companyId: claim.companyId,
+          recordType: CLAIM_RECORD,
+          recordId: claim.id,
+          kind: 'ATTACHMENT',
+          visibility: ['OFFICE', 'PARTNER'],
+          partyId: claim.partyId,
+          originalName: `photo-${copies.length + 1}.jpg`,
+          rewrite: async (body) => {
+            const plain = await plainPhoto(body)
+            return plain ? { body: plain, contentType: 'image/jpeg' } : null
+          },
+        }),
+      )
+      bytes += row.sizeBytes
+    } catch (error) {
+      if (!(error instanceof NotCopiedError)) throw error
+    }
   }
   return copies
 }

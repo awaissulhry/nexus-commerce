@@ -134,7 +134,7 @@ export const windowContract = defineContract({
       contact: output({ id: id(), name: z.string(), email: z.string() }).nullable(),
       language: z.enum(DOCUMENT_LANGUAGES),
       mail: output({ ready: z.boolean(), why: z.enum(['NO_MAILBOX', 'NO_CONTACT', 'NO_COMPANY']).nullable() }),
-      may: output({ /** Put it on the supplier's account and tell them. */ tell: z.boolean(), takeBack: z.boolean(), photos: z.boolean() }),
+      may: output({ /** Put it on the supplier's account and tell them. */ tell: z.boolean(), takeBack: z.boolean(), photos: z.boolean(), /** The letter of a bad delivery (PDF) goes with its mail. */ letter: z.boolean() }),
     }),
   },
 })

@@ -91,6 +91,6 @@ export const deliveryFacts = (extra: Partial<DeliveryFacts> = {}): DeliveryFacts
   contact: { id: 'ct-1', name: 'Seed Zoe', email: 'quality@seedzips.example.com' },
   language: 'en',
   mail: { ready: true, why: null },
-  may: { tell: true, takeBack: true, photos: true },
+  may: { tell: true, takeBack: true, photos: true, letter: true },
   ...extra,
 })

@@ -100,7 +100,7 @@ describe('"It came…"', () => {
   })
 
   it('a person who may not write to the supplier tells nobody; without an address the way is "I told them"', () => {
-    expect(draftOf(deliveryFacts({ may: { tell: false, takeBack: false, photos: false } }), false).tell).toBe('LATER')
+    expect(draftOf(deliveryFacts({ may: { tell: false, takeBack: false, photos: false, letter: false } }), false).tell).toBe('LATER')
     expect(draftOf(deliveryFacts({ mail: { ready: false, why: 'NO_CONTACT' }, contact: null }), false).tell).toBe('OUTSIDE')
   })
 })

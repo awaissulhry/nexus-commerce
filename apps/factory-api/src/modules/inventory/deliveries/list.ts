@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { can, reachesEveryParty, scopeWhere } from '@nexus/factory-domain/core/permissions'
+import { can, reachesEveryParty, scopeWhere, type Permission } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { OPEN_COUNT_STATUSES } from '@nexus/factory-domain/inventory/counts/rules'
 import { quantityText } from '@nexus/factory-domain/inventory/ledger/moves'
@@ -127,9 +127,13 @@ async function fromCustomers(client: Reader, actor: Actor, query: { readonly com
     },
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     take: 500,
-    select: { orderId: true, companyId: true, partyId: true, expectedQuantity: true, receivedQuantity: true, uom: true, item: { select: { name: true, kind: true } }, itemColour: { select: { name: true } }, order: { select: { number: true, promiseDate: true } } },
+    select: { orderId: true, companyId: true, partyId: true, orderLine: { select: { siteId: true } }, expectedQuantity: true, receivedQuantity: true, uom: true, item: { select: { name: true, kind: true } }, itemColour: { select: { name: true } }, order: { select: { number: true, promiseDate: true } } },
   })
-  const open = rows.filter((row) => row.expectedQuantity.gt(row.receivedQuantity))
+  // Where it is made: the line's plant, or (not chosen yet) any plant of the company. Only what a plant of the reader makes is shown.
+  const plants = await client.site.findMany({ where: { companyId: { in: ids(rows.map((row) => row.companyId)) }, kind: 'PLANT', status: 'ACTIVE' }, select: { id: true, companyId: true } })
+  const mayAtPlantOf = (permission: Permission, row: (typeof rows)[number]): boolean =>
+    (row.orderLine.siteId ? [row.orderLine.siteId] : query.siteId ? [query.siteId] : plants.filter((plant) => plant.companyId === row.companyId).map((plant) => plant.id)).some((siteId) => can(actor, permission, { companyId: row.companyId, siteId, partyId: row.partyId }))
+  const open = rows.filter((row) => row.expectedQuantity.gt(row.receivedQuantity) && mayAtPlantOf(INVENTORY_STOCK_VIEW, row))
   const names = byId(await client.party.findMany({ where: { id: { in: ids(open.map((row) => row.partyId)) } }, select: { id: true, legalName: true, tradeName: true } }))
   return [...new Set(open.map((row) => row.orderId))].map((orderId) => {
     const own = open.filter((row) => row.orderId === orderId)
@@ -143,7 +147,7 @@ async function fromCustomers(client: Reader, actor: Actor, query: { readonly com
       things: own.length,
       first: own.slice(0, FIRST).map((row) => ({ name: row.item.name, kind: row.item.kind, colour: row.itemColour?.name ?? null, quantity: quantityText(row.expectedQuantity.minus(row.receivedQuantity).toString()), uom: row.uom, hides: null })),
       wantedBy: dayOf(order.promiseDate),
-      mayReceive: can(actor, INVENTORY_RECEIVE, { companyId, ...(query.siteId ? { siteId: query.siteId } : {}), partyId }),
+      mayReceive: own.some((row) => mayAtPlantOf(INVENTORY_RECEIVE, row)),
     }
   })
 }
