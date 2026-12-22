@@ -176,7 +176,7 @@
       "done_other": "{count} connected"
     },
     "printer": {
-      "none": "Until then labels print as a PDF",
+      "none": "Without a printer each piece asks for a reason",
       "done_one": "1 printer",
       "done_other": "{count} printers"
     },

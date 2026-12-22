@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import { newIdempotencyKey } from '../../../lib/api/client'
 import { companyPrefix } from '../../../lib/session/session'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
+import { whenRead } from '../../../lib/when-read'
 import { createDevice, createPrinter, failedJobs, getSite, listCompanies, listDevices, listPrinters, listWorkers, renewEnrolment, revokeDevice, updatePrinter, type Device, type Printer } from '../shared/api'
 import { runBulk, type BulkResult } from '../shared/bulk'
 import { bulkNotice } from '../shared/reach'
@@ -76,7 +77,9 @@ export function useEnrolWatch(api: ReturnType<typeof useOfficeApi>, enrol: Enrol
  * `/w/<company>/admin/devices` (SCR-013): the devices (`GET /auth/floor/devices`), the printers (`GET /print/printers`,
  * archived too) and the printers with a failed job (`GET /print/jobs?status=FAILED`). Revoke, Pause and Resume over
  * the ticked rows are one call per row (`POST /auth/floor/devices/:id/revoke`, `PATCH /print/printers/:id` with each
- * one's version: the API has no bulk route). `?mode=printers` opens the printers; `?enrol=1` or `?enrol=<site id>` the enrol dialog; `?new=printer&site=<id>` the printer dialog.
+ * one's version: the API has no bulk route). `?mode=printers` opens the printers; `?enrol=1` or `?enrol=<site id>` the enrol dialog;
+ * `?new=printer&site=<id>` the window of a new printer, `?change=<printer id>` the one of a printer that is there. They open when the lists
+ * they start from are read (lib/when-read).
  */
 export function DevicesPage() {
   const api = useOfficeApi()
@@ -90,7 +93,7 @@ export function DevicesPage() {
   const [devices, setDevices] = useState<Loaded<Device>>(loading())
   const [printers, setPrinters] = useState<Loaded<Printer>>(loading())
   const [failedPrinters, setFailedPrinters] = useState<number | null>(null)
-  const [sites, setSites] = useState<SiteChoice[]>([])
+  const [sites, setSites] = useState<SiteChoice[] | null>(null)
   const [tile, setTile] = useState<DeviceTile | null>(null)
   const [query, setQuery] = useState('')
   const [pages, setPages] = useState(1)
@@ -101,7 +104,8 @@ export function DevicesPage() {
   const asked = params?.get('enrol') ?? null
   const [enrol, setEnrol] = useState<EnrolModel | null>(asked ? { step: 'where', siteId: asked === '1' ? null : asked } : null)
   const [people, setPeople] = useState<readonly PersonChoice[] | null>(null)
-  const [printer, setPrinter] = useState<PrinterDialog | null>(params?.get('new') === 'printer' ? { kind: 'new', siteId: params?.get('site') ?? null } : null)
+  const change = params?.get('change') ?? null
+  const [printer, setPrinter] = useState<PrinterDialog | null>(params?.get('new') === 'printer' ? { kind: 'new', siteId: params?.get('site') ?? null } : change ? { kind: 'edit', printerId: change } : null)
   const [busy, setBusy] = useState(false)
   const [dialogProblem, setDialogProblem] = useState<string | null>(null)
   const [notice, setNotice] = useState<Notice | null>(null)
@@ -122,7 +126,11 @@ export function DevicesPage() {
           )
         : Promise.resolve(),
       held.has('print.view') ? failedJobs(api).then((jobs) => setFailedPrinters(new Set(jobs.map((job) => job.printerId)).size), () => setFailedPrinters(null)) : Promise.resolve(),
-      siteChoices(api, held).then(setSites, () => undefined),
+      siteChoices(api, held).then(setSites, (error: unknown) => {
+        // A window that waits for them opens all the same, and says why it cannot be filled in.
+        setSites((now) => now ?? [])
+        setDialogProblem(problemKey(error))
+      }),
       fetchFloorVersion().then(setCurrentVersion),
     ])
     setAsOf(new Date().toISOString())
@@ -142,7 +150,7 @@ export function DevicesPage() {
   useEnrolWatch(api, enrol, onReady, onExpired)
 
   const clearParams = () => {
-    if (params?.get('enrol') || params?.get('new')) router.replace(`${adminHref(prefix, '/devices')}${mode === 'printers' ? '?mode=printers' : ''}`)
+    if (params?.get('enrol') || params?.get('new') || change) router.replace(`${adminHref(prefix, '/devices')}${mode === 'printers' ? '?mode=printers' : ''}`)
   }
 
   /** A bulk run: one call per row, one after the other (the API acts on one row per call); its ONE notice; read again. */
@@ -163,7 +171,7 @@ export function DevicesPage() {
 
   return (
     <DevicesView
-      model={{ prefix, mode, devices, printers, failedPrinters, sites, tile, query, pages, asOf, now, currentVersion, can, enrol, people, peopleHeld: !held.has('workers.view'), printer, busy, dialogProblem, notice }}
+      model={{ prefix, mode, devices, printers, failedPrinters, sites: sites ?? [], tile, query, pages, asOf, now, currentVersion, can, enrol: whenRead(enrol, sites), people, peopleHeld: !held.has('workers.view'), printer: whenRead(printer, sites, printer?.kind === 'edit' ? printers.items : true), busy, dialogProblem, notice }}
       actions={{
         onMode: (next) => {
           setMode(next)
