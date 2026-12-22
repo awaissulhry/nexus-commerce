@@ -13,22 +13,22 @@ import type { Passed } from '../leaving/door'
 import { useDoor } from '../leaving/use-door'
 import { PAPERS_NS } from '../papers-needed/model'
 import { makeCustomsPaper, piecesPapers, readPieces, sendPieces, takePiecesBack, type Pieces, type Sent } from './api'
-import { bodyOf, crossesBorder, draftOf, piecesHeld, piecesProblem, PIECES_NS, withWeight, type PiecesDraft, type PiecesProblem } from './model'
+import { bodyOf, crossesBorder, draftOf, packageOf, piecesHeld, piecesProblem, PIECES_NS, withWeight, type PiecesDraft, type PiecesProblem } from './model'
 import { SendPiecesView } from './view/SendPiecesView'
 
 /**
  * "Send pieces…": one piece out of our warehouse to one rider, the others stay. The pieces, to whom, who brings it, one press; the
  * courier's label and the delivery note open as one PDF, and the message has Undo. Mounted only while open.
  */
-export function SendPieces({ shipmentId, onClose, onDone }: { readonly shipmentId: string; readonly onClose: () => void; readonly onDone?: () => void }): ReactElement {
+export function SendPieces({ shipmentId, packageId = null, onClose, onDone }: { readonly shipmentId: string; /** The customer's package that waits for some of them. */ readonly packageId?: string | null; readonly onClose: () => void; readonly onDone?: () => void }): ReactElement {
   return (
     <WithMessages namespaces={[PIECES_NS, PAPERS_NS]}>
-      <Window {...{ shipmentId, onClose, onDone }} />
+      <Window {...{ shipmentId, packageId, onClose, onDone }} />
     </WithMessages>
   )
 }
 
-function Window({ shipmentId, onClose, onDone }: { readonly shipmentId: string; readonly onClose: () => void; readonly onDone?: () => void }): ReactElement {
+function Window({ shipmentId, packageId, onClose, onDone }: { readonly shipmentId: string; readonly packageId: string | null; readonly onClose: () => void; readonly onDone?: () => void }): ReactElement {
   const api = useOfficeApi()
   const t = useT(PIECES_NS)
   const locale = useLocale()
@@ -51,11 +51,11 @@ function Window({ shipmentId, onClose, onDone }: { readonly shipmentId: string; 
     readPieces(api, shipmentId).then(
       (next) => {
         setFacts(next)
-        setDraft(draftOf(next, locale))
+        setDraft(draftOf(next, locale, packageId))
       },
       () => setReadFailed(true),
     )
-  }, [api, locale, shipmentId])
+  }, [api, locale, packageId, shipmentId])
   useEffect(() => load(), [load])
 
   const held = facts && draft ? piecesHeld(facts, draft) : null
@@ -79,7 +79,7 @@ function Window({ shipmentId, onClose, onDone }: { readonly shipmentId: string; 
       if (facts.customs.mine && crossesBorder(facts, draft)) await makeCustomsPaper(api, sent.partId, 'customs-invoice').catch((error: unknown) => (noInvoice = piecesProblem(error)))
       return piecesPapers(api, sent.partId)
     }
-    const printed = facts.note || file !== null
+    const printed = facts.note || file !== null || packageOf(facts, draft)?.ownLabel?.came === true
     try {
       if (printed) await openPdfWhenMade(run, `${facts.shipment.number}.pdf`)
       else await run().catch((error: unknown) => (sent ? undefined : Promise.reject(error)))

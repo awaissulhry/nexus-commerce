@@ -62,14 +62,16 @@ export interface WarehouseRow {
   readonly where: 'here' | 'way'
   /** Pieces that left it on their own: the rest follows the same way, never whole. */
   readonly gone: number
+  /** Single pieces of it that a customer's package waits for: they leave with that package, so the box does not go whole. */
+  readonly asked: number
   /** What it meets on its way to the customer (null: neither a customs border nor another state of the EU). */
   readonly border: AtWarehouseRow['border']
 }
 
 export function rowsOf(section: Pick<WarehouseSection, 'at' | 'onTheWay'>): WarehouseRow[] {
   return [
-    ...section.at.map((row) => ({ shipmentId: row.shipmentId, number: row.number, customer: row.customer, salesOrders: row.salesOrders, pieces: row.pieces, label: row.label, where: 'here' as const, gone: row.gone ?? 0, border: row.border ?? null })),
-    ...section.onTheWay.map((row) => ({ shipmentId: row.shipmentId, number: row.number, customer: row.customer, salesOrders: row.salesOrders, pieces: row.pieces, label: row.labelSentAt !== null, where: 'way' as const, gone: 0, border: null })),
+    ...section.at.map((row) => ({ shipmentId: row.shipmentId, number: row.number, customer: row.customer, salesOrders: row.salesOrders, pieces: row.pieces, label: row.label, where: 'here' as const, gone: row.gone ?? 0, asked: row.asked ?? 0, border: row.border ?? null })),
+    ...section.onTheWay.map((row) => ({ shipmentId: row.shipmentId, number: row.number, customer: row.customer, salesOrders: row.salesOrders, pieces: row.pieces, label: row.labelSentAt !== null, where: 'way' as const, gone: 0, asked: 0, border: null })),
   ]
 }
 

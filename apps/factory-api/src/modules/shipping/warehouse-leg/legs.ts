@@ -21,9 +21,10 @@ import { markAwaitedInCommand } from '../documents/evidence'
 import { lawHoldsFor } from '../documents/law'
 import { askAtTheDoor } from '../leaving/door'
 import { orderRefsOfShipments, ordersOfShipment, shipmentsOfOrderWhere } from '../shipments/orders-of'
-import { askedAddressesOf } from '../packages/store'
+import { askedAddressesOf, askedPiecesOf, piecesAskedOf } from '../packages/store'
 import { officeShipment, shipmentToPlan } from '../shipments/shipments'
 import { readShipment, type ShipmentHeader } from '../store'
+import { holdPackages } from '../warehouse-parts/package'
 import { goneOf, partRefused, partsStand } from '../warehouse-parts/store'
 import { leavingWarningsOf } from './payment'
 import { customerAddressOf } from './way'
@@ -101,6 +102,9 @@ export async function sendOn(caller: CommandCaller, shipmentId: string, body: Fo
     if (!leg) refusedLeg('NO_LEG')
     // Once pieces left on their own the rest goes the same way (../warehouse-parts), each with its own note.
     if (leg.forwardedAt === null && (await partsStand(tools.tx, current.id))) partRefused('PARTS_LEFT')
+    // Nor while a package waits for some pieces of it: those leave with that package.
+    await holdPackages(tools, current.partyId)
+    if (leg.forwardedAt === null && (await piecesAskedOf(tools.tx, current.id)).length > 0) partRefused('WHOLE_ASKED')
     // The newest live DDT (../ddt/store.ts liveDdtOf): the sale DDT of Send on once issued (a second live one, after the transfer).
     const live = await liveDdtOf(tools.tx, current.id)
     refuseFirst(legProblems('FORWARD', { ...factsOf(current, leg), ddtRequired: current.ddtRequired, liveDdtReason: live?.reason ?? null }))
@@ -216,6 +220,7 @@ export async function orderLegs(caller: CommandCaller, query: { readonly salesOr
     // owr-s3-4 step 1 (R6 B3): a payment step due before shipping still open on an order of the shipment — the row shows the yellow
     // line BEFORE "Send on" is pressed (the same rule Send on itself warns with: ./payment.ts leavingWarningsOf).
     const gone = await goneOf(client, shipments.map((shipment) => shipment.id))
+    const wanted = await askedPiecesOf(client, shipments.map((shipment) => shipment.id))
     const asks = new Map<string, OrderWarningKind[]>()
     for (const shipment of shipments) if (legs.has(shipment.id)) asks.set(shipment.id, await leavingWarningsOf(client, { id: shipment.id, salesOrderId: shipment.salesOrderId }, { toOurWarehouse: false }))
     const borders = await bordersOf(client, shipments.flatMap((shipment) => { const leg = legs.get(shipment.id); return leg?.arrivedAt && leg.forwardedAt === null ? [{ shipmentId: shipment.id, warehouseSiteId: leg.warehouseSiteId, salesOrderId: shipment.salesOrderId }] : [] }))
@@ -238,8 +243,9 @@ export async function orderLegs(caller: CommandCaller, query: { readonly salesOr
             paymentDue: asks.get(shipment.id)?.includes('PAYMENT_DUE_AT_SHIP') ?? false, // owr-s3-4 (B3)
             leavingAsks: asks.get(shipment.id) ?? [],
             gone: gone.get(shipment.id) ?? 0,
+            asked: wanted.get(shipment.id) ?? 0,
             border: borders.get(shipment.id) ?? null,
-            may: wholeMayGo(legMayOf({ shipmentStatus: shipment.status, arrived: leg.arrivedAt !== null, forwarded: leg.forwardedAt !== null }, { manage: mayOn(context, SHIPPING_MANAGE, scope), plan: mayOn(context, SHIPPING_PLAN, scope) }), gone.get(shipment.id) ?? 0),
+            may: wholeMayGo(legMayOf({ shipmentStatus: shipment.status, arrived: leg.arrivedAt !== null, forwarded: leg.forwardedAt !== null }, { manage: mayOn(context, SHIPPING_MANAGE, scope), plan: mayOn(context, SHIPPING_PLAN, scope) }), (gone.get(shipment.id) ?? 0) + (wanted.get(shipment.id) ?? 0)),
           },
         ]
       }),
@@ -263,8 +269,8 @@ async function bordersOf(client: CommandTx, here: readonly { readonly shipmentId
   )
 }
 
-/** Pieces that left on their own end "Send on" for the whole. */
-const wholeMayGo = <M extends { readonly sendOn: boolean }>(may: M, gone: number): M => (gone > 0 ? { ...may, sendOn: false } : may)
+/** Pieces that left on their own, or that a package waits for, end "Send on" for the whole. */
+const wholeMayGo = <M extends { readonly sendOn: boolean }>(may: M, single: number): M => (single > 0 ? { ...may, sendOn: false } : may)
 
 const cityOf = (address: unknown): string | null => {
   if (address === null || typeof address !== 'object') return null
@@ -311,6 +317,7 @@ export async function ourWarehouses(caller: CommandCaller) {
     )
     // What is still there: the pieces that left on their own are not.
     const gone = await goneOf(client, shipments.map((shipment) => shipment.id))
+    const wanted = await askedPiecesOf(client, shipments.map((shipment) => shipment.id))
     for (const [shipmentId, count] of gone) pieces.set(shipmentId, (pieces.get(shipmentId) ?? 0) - count)
     const borders = await bordersOf(client, legs.filter((leg) => leg.arrivedAt !== null).map((leg) => ({ shipmentId: leg.shipmentId, warehouseSiteId: leg.warehouseSiteId, salesOrderId: leg.shipment.salesOrderId })))
     const customerOf = (partyId: string) => {
@@ -335,6 +342,7 @@ export async function ourWarehouses(caller: CommandCaller) {
               salesOrders: (orders.get(leg.shipment.id) ?? []).map((order) => ({ id: order.id, number: order.number })),
               pieces: pieces.get(leg.shipment.id) ?? 0,
               gone: gone.get(leg.shipment.id) ?? 0,
+              asked: wanted.get(leg.shipment.id) ?? 0,
               arrivedAt: iso(leg.arrivedAt!),
               border: borders.get(leg.shipmentId) ?? null,
               labelSentAt: leg.customerLabelAt ? iso(leg.customerLabelAt) : null,

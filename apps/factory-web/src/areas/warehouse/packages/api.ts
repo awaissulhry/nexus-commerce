@@ -46,7 +46,8 @@ export const officePackageSchema = z.object({
   lines: z.array(z.object({ id: z.string(), place: z.enum(PACKAGE_PLACES), piece, quantity: z.number(), ready: z.number(), readyOn: z.string().nullable(), where: both.nullable(), answered: z.object({ ...answer, offers: z.array(z.object({ answer: z.enum(OFFER_ANSWERS), instead: share.nullable(), waitUntil: z.string().nullable() })) }).nullable(), proposals: z.array(proposal) })),
   warnings: z.array(z.object({ code: z.enum(PACKAGE_WARNINGS), order: order.nullable(), value: z.string().nullable() })),
   main: z.enum(['YES', 'YES_WITH', 'SEND_CHANGE', 'PICK']).nullable(),
-  shipments: z.array(z.object({ shipmentId: z.string(), number: z.string(), status: z.string().optional(), stage: z.enum(['WAITS', 'PACKING', 'ON_THE_WAY', 'ARRIVED', 'CAME_BACK']), pieces: z.number(), boxed: z.number().optional(), packer: z.object({ name: z.string().nullable(), hidden: z.boolean(), mine: z.boolean() }).nullable() })),
+  /** `some`: only single pieces of that box in our warehouse; they leave on their own (`partId`: with which sending they did). */
+  shipments: z.array(z.object({ shipmentId: z.string(), number: z.string(), status: z.string().optional(), some: z.boolean().optional(), partId: z.string().nullable().optional(), stage: z.enum(['WAITS', 'PACKING', 'ON_THE_WAY', 'ARRIVED', 'CAME_BACK']), pieces: z.number(), boxed: z.number().optional(), packer: z.object({ name: z.string().nullable(), hidden: z.boolean(), mine: z.boolean() }).nullable() })),
   proposal: z.object({ stepId: z.string(), by: z.string().nullable(), words: z.string().nullable(), at: z.string(), lines: z.array(z.object({ lineId: z.string(), ...answer })) }).nullable(),
   news: z.object({ added: z.array(z.string()), gone: z.array(share), fields: z.array(z.string()) }).nullable(),
   stopAskedAt: z.string().nullable(),
@@ -116,7 +117,7 @@ export const undoAnswer = (api: ApiClient, packageId: string, stepId: string, ke
 
 const piecesSchema = z.object({
   rows: z.array(z.object({ piece, ready: z.number(), soon: z.number(), readyOn: z.string().nullable() })),
-  boxes: z.array(z.object({ shipmentId: z.string(), placeName: z.string(), placeCity: z.string().nullable(), shares: z.array(share), inPackage: z.object({ id: z.string(), seq: z.number().nullable() }).nullable() })),
+  boxes: z.array(z.object({ shipmentId: z.string(), placeName: z.string(), placeCity: z.string().nullable(), whole: z.boolean(), shares: z.array(share.extend({ free: z.number() })), inPackage: z.object({ id: z.string(), seq: z.number().nullable() }).nullable() })),
   couriers: z.array(z.string()),
   last: z.object({ to: address, courier: z.object({ kind: z.enum(PACKAGE_COURIERS), name: z.string().nullable() }) }).nullable(),
 })
@@ -128,6 +129,7 @@ export interface NewPackage {
   readonly partyId: string
   readonly lines: readonly { readonly salesOrderLineId: string; readonly size: string; readonly quantity: number }[]
   readonly boxes: readonly string[]
+  readonly boxPieces: readonly { readonly shipmentId: string; readonly salesOrderLineId: string; readonly size: string; readonly quantity: number }[]
   readonly to: OfficeAddress
   readonly courier: { readonly kind: PackageCourier; readonly name: string | null }
   readonly whenNotReady: 'ASK'

@@ -189,7 +189,8 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
   is asked with the read's `leavesFrom`, never with Italy.
 - `src/areas/warehouse/send-pieces/` — "Send pieces…" (catalogue `send-pieces`, CSS `fw-spc-`): `SendPieces`, one piece out of our warehouse to one
   person (what, to whom, who brings it; one press, one PDF, Undo), opened from Shipping › In our warehouse and from the shipment; `SentPieces`, the
-  shipment's card of what is still there and what left, each with its paper and "Take back…".
+  shipment's card of what is still there and what left, each with its paper, "It arrived" and "Take back…". Pieces a customer's package waits for (`packageId`, or picked at the
+  top of the window) come with their address and courier; without a package only the free ones go. The package's card opens it with "Send pieces…".
 - `src/areas/warehouse/leaving/` — "It left" (catalogue `leaving`): `useLeaving` for one row or many with Undo and "Take back…";
   `useLeftNotice` = the message with Undo for a window that lets goods leave itself.
   `door.ts` + `DoorWindow.tsx` = the ONE window of what is asked before goods leave (papers of the law, labels, who fetched them, a payment, a price; each line with its
@@ -205,7 +206,7 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
   `/packages/<id>`; catalogue `portal-packages`, CSS prefix `fw-ppk-`): `model.ts` the rules (ticks, places, the ask, one act per state),
   `use-packages.ts` the reads and every act with its Undo, `view/` the list, the form, the address window, one package. Only where
   `GET /portal/me` says `packages` (the company's switch; the nav's `needs: 'packages'`): the menu row, Home's card (`HomePackages`) and the
-  order's "Send a package" all read `readsPackages`. A warehouse row is a whole box.
+  order's "Send a package" all read `readsPackages`. A box in our warehouse goes whole with one tick, or single pieces of it with a tick each (`model.ts pickShare`; all of them are the box again).
 - `src/portal/shared/account/` — the account parts every partner kind shares (lifted from the customer's Account by B-W2b-193;
   words `portal-account`, CSS `account.css` `fw-pacc-`): `api.ts` (colleagues, hand-over, step-up, sessions), `model.ts` (pure),
   `usePortalPeople.ts` (the colleagues and the admin's acts behind the e-mail step-up — asked first and again on 403 `stepUp`;

@@ -64,6 +64,8 @@ const legView = output({
   leavingAsks: z.array(z.enum(ORDER_WARNING_KINDS)),
   /** Pieces of it that left our warehouse on their own (../warehouse-parts): the rest follows the same way, so `sendOn` is off. */
   gone: z.number().int(),
+  /** Single pieces of it that a customer's package waits for (../packages): they leave with that package, so `sendOn` is off. */
+  asked: z.number().int(),
   /** What Send on meets, said before it is pressed (null: nothing, or it is not in the warehouse). */
   border,
   /** arrived and sendOn: shipping.manage; label: shipping.plan or shipping.manage (and only while it may happen). */
@@ -88,7 +90,7 @@ export const ourWarehousesContract = defineContract({
           city: z.string().nullable(),
           country: z.string(),
           atWarehouse: z.array(
-            output({ shipmentId: id(), number: z.string(), customer, salesOrders: z.array(output({ id: id(), number: z.string() })), pieces: z.number().int(), /** Those that left it on their own already. */ gone: z.number().int(), arrivedAt: instant(), border, labelSentAt: instant().nullable() }),
+            output({ shipmentId: id(), number: z.string(), customer, salesOrders: z.array(output({ id: id(), number: z.string() })), pieces: z.number().int(), /** Those that left it on their own already. */ gone: z.number().int(), /** Single pieces a package waits for. */ asked: z.number().int(), arrivedAt: instant(), border, labelSentAt: instant().nullable() }),
           ),
           // owb-ss-lm1a (look match, office.js officeWarehouse): a shipment on its way names its orders and whether the label came too.
           onTheWay: z.array(output({ shipmentId: id(), number: z.string(), customer, salesOrders: z.array(output({ id: id(), number: z.string() })), pieces: z.number().int(), shippedAt: instant(), labelSentAt: instant().nullable() })),

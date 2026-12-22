@@ -13,6 +13,8 @@ import {
   askOf,
   barOf,
   boxHeld,
+  pickShare,
+  singlesOf,
   customersByOrder,
   draftFrom,
   EMPTY,
@@ -104,12 +106,36 @@ describe('ready to send', () => {
     expect([boxHeld(own!, 'order-14'), boxHeld(mixed!, 'order-14'), boxHeld(mixed!, null)]).toEqual([null, 'OTHER_ORDERS', null])
     expect(boxHeld({ ...own!, inPackage: { id: 'p', seq: 1 } }, null)).toBe('IN_PACKAGE')
   })
+  it('single pieces of a box: one tick each, never with the whole box; all of them are the box again', () => {
+    const box = PIECES.boxes[1]!
+    const [suit4, club] = box.shares
+    let draft = pickShare(EMPTY, box, club!, 5)
+    expect(draft.some).toEqual({ 'box-2|clubM|M': 2 })
+    const picked = pickedOf(draft, PIECES)
+    expect([picked.pieces, picked.boxes.length, picked.orders.map((order) => order.id)]).toEqual([2, 0, ['order-16']])
+    expect(askOf(draft, picked, SHOP, null)).toMatchObject({ lines: [], boxes: [], boxPieces: [{ shipmentId: 'box-2', salesOrderLineId: 'clubM', size: 'M', quantity: 2 }] })
+    // The last one of it: the whole box goes, with one line of the ask.
+    draft = pickShare(draft, box, suit4!, 1)
+    expect([draft.boxes, draft.some]).toEqual([['box-2'], {}])
+    expect(pickShare(draft, box, club!, 1)).toMatchObject({ boxes: [], some: { 'box-2|clubM|M': 1 } })
+    // Some of it is gone or asked for: no whole box any more, and never more than are free.
+    const part = { ...box, whole: false, shares: [suit4!, { ...club!, free: 1, asked: [{ id: 'pack-9', seq: 9, quantity: 1 }] }] }
+    expect([boxHeld(part, null), pickShare(EMPTY, part, part.shares[1]!, 2).some]).toEqual(['PART', { 'box-2|clubM|M': 1 }])
+    expect(pickedOf({ ...EMPTY, boxes: ['box-2'], some: { 'box-2|clubM|M': 2 } }, { rows: [], boxes: [part] }).pieces).toBe(1)
+    // A box with one piece is that piece; for one order only its own pieces are offered.
+    expect([singlesOf({ ...box, pieces: 1 }, null), singlesOf(box, 'order-16').map((share) => share.sizeKey), singlesOf({ ...box, inPackage: { id: 'p', seq: 1 } }, null)]).toEqual([[], ['M'], []])
+  })
+  it('the form of a package that is changed has its single pieces ticked again', () => {
+    const line = { ...pack().lines[0]!, place: 'OUR_WAREHOUSE' as const, boxId: 'box-2', boxPieces: true, salesOrderLineId: 'clubM', sizeKey: 'M', quantity: 1 }
+    expect(draftFrom(pack({ lines: [line] }), PIECES)).toMatchObject({ boxes: [], some: { 'box-2|clubM|M': 1 } })
+    expect(draftFrom(pack({ lines: [{ ...line, boxPieces: false }] }), PIECES)).toMatchObject({ boxes: ['box-2'], some: {} })
+  })
   it('a piece without a day stands apart: it is not "ready soon"', () => {
     const late = row('vest', piece('Team vest', 'M', 14), 'SOON', 2, { readyOn: null })
     const list = shownList({ rows: [...PIECES.rows, late], boxes: [] }, { query: '', filter: 'ALL', order: null }, () => null)
     expect([list.soon.map((entry) => entry.salesOrderLineId), list.late.map((entry) => entry.salesOrderLineId), list.counts.SOON]).toEqual([['hoodie'], ['vest'], 2])
     expect(shownList({ rows: [late], boxes: [] }, { query: '', filter: 'READY', order: null }, () => null).shown).toBe(0)
-    const html = draw(createElement(ReadyView, { words: wordsFor('en'), prefix: '/p/SEED', list, ask: { query: '', filter: 'ALL', order: null }, draft: EMPTY, orderWords: null, onAsk: none, onPick: none, onBox: none, nameOf: () => null, mayPick: true }), 'en')
+    const html = draw(createElement(ReadyView, { words: wordsFor('en'), prefix: '/p/SEED', list, ask: { query: '', filter: 'ALL', order: null }, draft: EMPTY, orderWords: null, onAsk: none, onPick: none, onBox: none, onShare: none, nameOf: () => null, mayPick: true }), 'en')
     expect(html.indexOf('Not ready yet')).toBeGreaterThan(html.indexOf('Ready soon'))
     expect(html).toContain('No day yet')
   })
@@ -217,7 +243,7 @@ describe('drawn', () => {
     const words = wordsFor(locale)
     const page = (value: ReturnType<typeof pack>) => draw(createElement(PackageView, { words, prefix: '/p/SEED', pack: value, chosen: {}, busy: null, onChoose: none, onCopy: none, onReceived: none, onLabel: none }), locale)
     return {
-      ready: draw(createElement(ReadyView, { words, prefix: '/p/SEED', list: shownList(PIECES, { query: '', filter: 'ALL', order: 'order-14' }, () => null), ask: { query: '', filter: 'ALL', order: 'order-14' }, draft: pickRow(EMPTY, jacket, 2), orderWords: null, onAsk: none, onPick: none, onBox: none, nameOf: () => null, mayPick: true }), locale),
+      ready: draw(createElement(ReadyView, { words, prefix: '/p/SEED', list: shownList(PIECES, { query: '', filter: 'ALL', order: 'order-14' }, () => null), ask: { query: '', filter: 'ALL', order: 'order-14' }, draft: pickRow(EMPTY, jacket, 2), orderWords: null, onAsk: none, onPick: none, onBox: none, onShare: none, nameOf: () => null, mayPick: true }), locale),
       list: draw(createElement(PackageListView, { words, prefix: '/p/SEED', tab: 'mine', read: LIST, busy: null, onTakeBack: none, onStop: none, onAgain: none, onCopy: none }), locale),
       changed: page(pack()),
       agreed: page(agreed()),

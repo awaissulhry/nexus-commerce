@@ -4,7 +4,7 @@ import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import type { OfferInput } from '@nexus/factory-domain/shipping-packages/answers'
 import { isPicture, type PackagePicture, type PictureHeader, type PictureLine } from '@nexus/factory-domain/shipping-packages/picture'
-import { pieceKey, stageOf, type OfferAnswer, type PackageBox, type PackageLineFacts, type PieceShare, type PackageSide, type PackageStage, type PackageState, type RefusalCode, type StepKind } from '@nexus/factory-domain/shipping-packages/rules'
+import { pieceKey, stageOf, type OfferAnswer, type PackageBox, type PackageLineFacts, type PieceRef, type PieceShare, type PackageSide, type PackageStage, type PackageState, type RefusalCode, type StepKind } from '@nexus/factory-domain/shipping-packages/rules'
 import { PACKAGE_REFUSALS, packageRefusalPath, type PackageRefusal } from '@nexus/factory-domain/shipping-packages/words'
 import type { ShipmentStatus } from '@nexus/factory-domain/shipping/shipments'
 import type { CommandTools, CommandTx } from '../../../core/command'
@@ -33,6 +33,8 @@ const LINE_SELECT = {
   seq: true,
   place: true,
   warehouseShipmentId: true,
+  boxPieces: true,
+  warehousePartId: true,
   salesOrderLineId: true,
   size: true,
   quantity: true,
@@ -120,14 +122,14 @@ export const shipToOfPackage = (pack: Pick<PackageRow, 'toName' | 'toLines' | 't
 
 /**
  * Where the confirmed package that asks for this shipment in our warehouse wants it; null: none asks, or the customer collects. It wins
- * over the order's address when the shipment is sent on, also on its delivery note.
+ * over the order's address when the shipment is sent on, also on its delivery note. Some pieces of it only (`boxPieces`) say nothing of the rest.
  */
 export async function askedAddressOf(db: Reader, shipmentId: string): Promise<Record<string, string> | null> {
   return (await askedAddressesOf(db, [shipmentId])).get(shipmentId) ?? null
 }
 export async function askedAddressesOf(db: Reader, shipmentIds: readonly string[]): Promise<Map<string, Record<string, string> | null>> {
   if (shipmentIds.length === 0) return new Map()
-  const lines = await db.packageLine.findMany({ where: { warehouseShipmentId: { in: [...shipmentIds] }, takenOutAt: null, answer: 'KEEP', package: { state: 'CONFIRMED' } }, select: { warehouseShipmentId: true, package: { select: { toName: true, toLines: true, toPostcode: true, toCity: true, toCountry: true, toPhone: true } } } })
+  const lines = await db.packageLine.findMany({ where: { warehouseShipmentId: { in: [...shipmentIds] }, boxPieces: false, takenOutAt: null, answer: 'KEEP', package: { state: 'CONFIRMED' } }, select: { warehouseShipmentId: true, package: { select: { toName: true, toLines: true, toPostcode: true, toCity: true, toCountry: true, toPhone: true } } } })
   return new Map(lines.map((line) => [line.warehouseShipmentId!, shipToOfPackage(line.package)]))
 }
 
@@ -146,6 +148,10 @@ export interface BoxRow extends PackageBox {
   readonly freightCharge: number | null
   /** Who has it open to pack it: a user or a worker. */
   readonly packer: { readonly userId: string | null; readonly workerId: string | null; readonly since: Date } | null
+  /** Some pieces of a box in our warehouse, that left on their own: with whom. Null: they are still there, or it is a whole shipment. */
+  readonly part: { readonly id: string; readonly carrierName: string | null; readonly trackingNumber: string | null; readonly arrivedAt: Date | null } | null
+  /** Only some pieces of that shipment. */
+  readonly some: boolean
   readonly lines: readonly { readonly id: string; readonly parcelId: string | null; readonly workOrderSizeId: string; readonly salesOrderLineId: string; readonly size: string; readonly quantity: number }[]
 }
 
@@ -168,23 +174,58 @@ const BOX_SELECT = {
 
 /**
  * The live shipments of these packages: those the yes made, and those that lie in our warehouse once the package that asks for them is
- * confirmed (until then they are nobody's).
+ * confirmed (until then they are nobody's): the whole shipment, or some pieces of it, which leave on their own (../warehouse-parts).
  */
 export async function boxesOfPackages(db: Reader, packages: readonly PackageRow[]): Promise<Map<string, BoxRow[]>> {
   const out = new Map<string, BoxRow[]>(packages.map((pack) => [pack.id, []]))
   if (packages.length === 0) return out
   const asksFor = new Map<string, string[]>()
+  // Some pieces of a box: what of it this package takes. The rest of the box is nobody's here.
+  const some: { readonly packageId: string; readonly shipmentId: string; readonly lines: LineRow[] }[] = []
   for (const pack of packages) {
+    for (const line of pack.lines) {
+      if (line.warehouseShipmentId === null || !line.boxPieces || line.answer === 'LEFT_OUT') continue
+      // What left stays gone while a change of the rest waits for the customer.
+      if (pack.state !== 'CONFIRMED' && line.warehousePartId === null) continue
+      const known = some.find((entry) => entry.packageId === pack.id && entry.shipmentId === line.warehouseShipmentId)
+      if (known) known.lines.push(line)
+      else some.push({ packageId: pack.id, shipmentId: line.warehouseShipmentId, lines: [line] })
+    }
     if (pack.state !== 'CONFIRMED') continue
-    for (const line of pack.lines) if (line.warehouseShipmentId !== null && line.answer !== 'LEFT_OUT') asksFor.set(line.warehouseShipmentId, [...new Set([...(asksFor.get(line.warehouseShipmentId) ?? []), pack.id])])
+    for (const line of pack.lines) if (line.warehouseShipmentId !== null && !line.boxPieces && line.answer !== 'LEFT_OUT') asksFor.set(line.warehouseShipmentId, [...new Set([...(asksFor.get(line.warehouseShipmentId) ?? []), pack.id])])
   }
   const rows = await db.shipment.findMany({
-    where: { status: { not: 'CANCELLED' }, OR: [{ packageId: { in: packages.map((pack) => pack.id) } }, { id: { in: [...asksFor.keys()] } }] },
+    where: { status: { not: 'CANCELLED' }, OR: [{ packageId: { in: packages.map((pack) => pack.id) } }, { id: { in: [...asksFor.keys(), ...some.map((entry) => entry.shipmentId)] } }] },
     select: BOX_SELECT,
     orderBy: { id: 'asc' },
   })
+  const partIds = some.flatMap((entry) => entry.lines.flatMap((line) => (line.warehousePartId ? [line.warehousePartId] : [])))
+  const parts = new Map((partIds.length === 0 ? [] : await db.shipmentWarehousePart.findMany({ where: { id: { in: [...new Set(partIds)] } }, select: { id: true, sentAt: true, arrivedAt: true, carrierName: true, trackingNumber: true } })).map((part) => [part.id, part]))
   for (const row of rows) {
+    for (const entry of some.filter((one) => one.shipmentId === row.id)) {
+      const sent = entry.lines.every((line) => line.warehousePartId !== null)
+      const part = parts.get(entry.lines[0]!.warehousePartId ?? '') ?? null
+      out.get(entry.packageId)?.push({
+        shipmentId: row.id,
+        number: row.number,
+        siteId: row.siteId,
+        salesOrderId: row.salesOrderId,
+        status: sent && part?.arrivedAt ? 'DELIVERED' : row.status,
+        leftAt: sent ? (part?.sentAt ?? null) : null,
+        freightCharge: null,
+        packer: null,
+        place: 'OUR_WAREHOUSE',
+        boxed: 0,
+        labelled: false,
+        sentOn: sent,
+        some: true,
+        part: sent && part ? { id: part.id, carrierName: part.carrierName, trackingNumber: part.trackingNumber, arrivedAt: part.arrivedAt } : null,
+        lines: entry.lines.map((line) => ({ id: line.id, parcelId: null, workOrderSizeId: '', salesOrderLineId: line.salesOrderLineId, size: line.size, quantity: line.quantity })),
+      })
+    }
     const fromWarehouse = asksFor.get(row.id)
+    // Only some pieces of it were asked for: the shipment itself is in no package.
+    if (!fromWarehouse && row.packageId === null) continue
     const box: BoxRow = {
       shipmentId: row.id,
       number: row.number,
@@ -198,6 +239,8 @@ export async function boxesOfPackages(db: Reader, packages: readonly PackageRow[
       boxed: row.lines.reduce((sum, line) => sum + (line.parcelId === null ? 0 : line.quantity), 0),
       labelled: row.parcels.length > 0,
       sentOn: (row.warehouseLeg?.forwardedAt ?? null) !== null,
+      some: false,
+      part: null,
       lines: row.lines,
     }
     for (const packageId of fromWarehouse ?? (row.packageId ? [row.packageId] : [])) out.get(packageId)?.push(box)
@@ -213,6 +256,32 @@ export function inBoxes(boxes: readonly BoxRow[]): Map<string, number> {
 }
 
 export const stageOfPackage = (pack: Pick<PackageRow, 'state'>, boxes: readonly PackageBox[]): PackageStage => stageOf(pack.state, boxes)
+
+/** Single pieces of one box in our warehouse that a package waits for. */
+export interface AskedPiece extends PieceRef {
+  readonly lineId: string
+  readonly packageId: string
+  readonly seq: number | null
+  readonly state: PackageState
+  readonly quantity: number
+}
+/** A line that asks for single pieces of a box and that nobody answered with a no, while they are still there. */
+const STILL_ASKED = { boxPieces: true, warehousePartId: null, takenOutAt: null, package: { state: { in: ['ASKED', 'CHANGED', 'CONFIRMED'] } }, OR: [{ answer: null }, { answer: { not: 'LEFT_OUT' } }] } satisfies Prisma.PackageLineWhereInput
+export async function piecesAskedOf(db: Reader, shipmentId: string): Promise<AskedPiece[]> {
+  const lines = await db.packageLine.findMany({
+    where: { ...STILL_ASKED, warehouseShipmentId: shipmentId },
+    select: { id: true, packageId: true, salesOrderLineId: true, size: true, quantity: true, package: { select: { customerSeq: true, state: true } } },
+    orderBy: { id: 'asc' },
+  })
+  return lines.map((line) => ({ lineId: line.id, packageId: line.packageId, seq: line.package.customerSeq, state: line.package.state, salesOrderLineId: line.salesOrderLineId, size: line.size, quantity: line.quantity }))
+}
+
+/** How many single pieces of each of these boxes a package waits for (absent: none): such a box does not go whole. */
+export async function askedPiecesOf(db: Reader, shipmentIds: readonly string[]): Promise<Map<string, number>> {
+  if (shipmentIds.length === 0) return new Map()
+  const rows = await db.packageLine.groupBy({ by: ['warehouseShipmentId'], where: { ...STILL_ASKED, warehouseShipmentId: { in: [...new Set(shipmentIds)] } }, _sum: { quantity: true } })
+  return new Map(rows.flatMap((row) => (row.warehouseShipmentId ? [[row.warehouseShipmentId, row._sum.quantity ?? 0] as const] : [])))
+}
 
 // ---- what is offered beside the first way ----------------------------------------------------------------------------------------
 
@@ -261,7 +330,7 @@ const headerOf = (pack: PackageRow): PictureHeader => ({
   refusalWords: pack.refusalWords,
 })
 
-const pictureLineOf = (line: LineRow): PictureLine => ({ ...lineFacts(line), warehouseShipmentId: line.warehouseShipmentId, answeredBy: line.answeredBy })
+const pictureLineOf = (line: LineRow): PictureLine => ({ ...lineFacts(line), warehouseShipmentId: line.warehouseShipmentId, boxPieces: line.boxPieces, answeredBy: line.answeredBy })
 
 export const pictureOf = (pack: PackageRow): PackagePicture => ({ header: headerOf(pack), lines: pack.lines.map(pictureLineOf) })
 

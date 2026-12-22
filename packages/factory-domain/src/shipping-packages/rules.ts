@@ -39,7 +39,7 @@ export const PACKAGE_MOVES: Readonly<Record<PackageState, readonly PackageState[
 export const mayMove = (from: PackageState, to: PackageState): boolean => from === to || PACKAGE_MOVES[from].includes(to)
 
 export const PACKAGE_PLACES = ['FACTORY', 'OUR_WAREHOUSE'] as const
-/** Where a line's pieces are: at the factory that made them, or in one of our warehouses (then the whole shipment goes on). */
+/** Where a line's pieces are: at the factory that made them, or in one of our warehouses (the whole shipment goes on, or some pieces of it on their own). */
 export type PackagePlace = (typeof PACKAGE_PLACES)[number]
 
 export const PACKAGE_MAKERS = ['CUSTOMER', 'OFFICE'] as const
@@ -113,7 +113,7 @@ export interface PackageBox {
   readonly boxed: number
   /** A carrier label was bought for one of its boxes. */
   readonly labelled: boolean
-  /** From our warehouse: it was sent on to the customer. */
+  /** From our warehouse: it was sent on to the customer, whole or these pieces of it. */
   readonly sentOn: boolean
 }
 

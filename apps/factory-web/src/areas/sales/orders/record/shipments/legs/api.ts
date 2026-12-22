@@ -66,6 +66,7 @@ export const ourWarehouseSchema = z.object({
       pieces: z.number(),
       /** Pieces that left it on their own (absent on an older answer). */
       gone: z.number().optional(),
+      asked: z.number().optional(),
       arrivedAt: z.string(),
       border: borderSchema.optional(),
       labelSentAt: z.string().nullable(),

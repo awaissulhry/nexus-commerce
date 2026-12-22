@@ -42,9 +42,9 @@ describe('which pieces go', () => {
 
 describe('back, weight and words', () => {
   it('is taken back once, and never after the shipment arrived', () => {
-    expect(partBackHeld({ takenBack: false }, 'SHIPPED')).toBeNull()
-    expect(partBackHeld({ takenBack: true }, 'SHIPPED')).toBe('TAKEN_BACK')
-    expect(partBackHeld({ takenBack: false }, 'DELIVERED')).toBe('OVER')
+    expect(partBackHeld({ takenBack: false, arrived: false }, 'SHIPPED')).toBeNull()
+    expect(partBackHeld({ takenBack: true, arrived: false }, 'SHIPPED')).toBe('TAKEN_BACK')
+    expect(partBackHeld({ takenBack: false, arrived: false }, 'DELIVERED')).toBe('OVER')
   })
   it('its share of the weight, rounded up to a tenth', () => {
     expect(partWeightKg(24_000, 12, 1)).toBe('2.0')

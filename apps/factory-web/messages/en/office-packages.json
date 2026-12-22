@@ -110,7 +110,9 @@
     "noRight": "Ask Sales, the production manager or the warehouse to answer it.",
     "packRight": "Ask the warehouse to pack it.",
     "PART_one": "{count} of {all} boxes is packed.",
-    "PART_other": "{count} of {all} boxes are packed."
+    "PART_other": "{count} of {all} boxes are packed.",
+    "PIECES_one": "{count} piece lies in our warehouse, in the box {number}.",
+    "PIECES_other": "{count} pieces lie in our warehouse, in the box {number}."
   },
   "bench": {
     "title": "The packing table proposes something else",
@@ -135,7 +137,8 @@
     "tooLate": "Too late",
     "again": "Open it again",
     "cancel": "Cancel",
-    "close": "Close"
+    "close": "Close",
+    "pieces": "Send pieces…"
   },
   "held": {
     "busy": "One moment…",
@@ -259,7 +262,12 @@
     "courier": "Courier",
     "day": "Leaves on",
     "make_one": "Make it with {count} piece",
-    "make_other": "Make it with {count} pieces"
+    "make_other": "Make it with {count} pieces",
+    "boxPieces_one": "{count} piece",
+    "boxPieces_other": "{count} pieces. Or pick single ones below.",
+    "boxPart": "Not whole any more: pick single pieces below.",
+    "there_one": "{count} is there",
+    "there_other": "{count} are there"
   },
   "settings": {
     "title": "Packages customers ask for",

@@ -4,10 +4,44 @@
   "notOpen": "I pacchi non sono ancora attivi qui.",
   "name": "Pacco {seq}",
   "nameNone": "Il vostro pacco",
-  "tab": { "label": "I vostri pacchi", "ready": "Pronti da spedire", "mine": "I miei pacchi", "arrived": "Arrivati" },
-  "band": { "send": "Spedisci un pacco", "back": "Pacchi", "yes": "Sì, spedite così", "takeBack": "Ritira", "again": "Spedisci di nuovo…", "stop": "Chiedi di fermarlo", "change": "Modifica…", "sendChange": "Invia la modifica", "leaveChange": "Lascia com’era" },
-  "stage": { "ASKED": "Inviato", "CHANGED": "Modificato: il vostro sì?", "CONFIRMED": "La fabbrica ha detto sì", "REFUSED": "No", "TAKEN_BACK": "Ritirato", "PACKING": "In preparazione", "ON_THE_WAY": "In viaggio", "ARRIVED": "Arrivato", "CAME_BACK": "Tornato indietro" },
-  "bar": { "label": "Dove si trova il pacco", "sent": "Inviato", "yes": "Sì", "changed": "Modificato", "yourYes": "il vostro sì?", "packed": "Imballato", "way": "In viaggio", "arrived": "Arrivato" },
+  "tab": {
+    "label": "I vostri pacchi",
+    "ready": "Pronti da spedire",
+    "mine": "I miei pacchi",
+    "arrived": "Arrivati"
+  },
+  "band": {
+    "send": "Spedisci un pacco",
+    "back": "Pacchi",
+    "yes": "Sì, spedite così",
+    "takeBack": "Ritira",
+    "again": "Spedisci di nuovo…",
+    "stop": "Chiedi di fermarlo",
+    "change": "Modifica…",
+    "sendChange": "Invia la modifica",
+    "leaveChange": "Lascia com’era"
+  },
+  "stage": {
+    "ASKED": "Inviato",
+    "CHANGED": "Modificato: il vostro sì?",
+    "CONFIRMED": "La fabbrica ha detto sì",
+    "REFUSED": "No",
+    "TAKEN_BACK": "Ritirato",
+    "PACKING": "In preparazione",
+    "ON_THE_WAY": "In viaggio",
+    "ARRIVED": "Arrivato",
+    "CAME_BACK": "Tornato indietro"
+  },
+  "bar": {
+    "label": "Dove si trova il pacco",
+    "sent": "Inviato",
+    "yes": "Sì",
+    "changed": "Modificato",
+    "yourYes": "il vostro sì?",
+    "packed": "Imballato",
+    "way": "In viaggio",
+    "arrived": "Arrivato"
+  },
   "pieces_one": "{count} pezzo",
   "pieces_other": "{count} pezzi",
   "boxes_one": "{count} scatola",
@@ -39,21 +73,26 @@
     "late": "Non ancora pronti",
     "lateNote": "non c’è ancora un giorno: potete chiederli lo stesso",
     "warehouse": "Nel nostro magazzino {place}",
-    "warehouseNote": "ognuno riparte nella sua scatola, intera",
+    "warehouseNote": "tutta la scatola, o singoli pezzi",
     "chip": "Pronto",
     "chipSoon": "Pronto il {day}",
     "chipLate": "Ancora senza giorno",
     "chipHere": "A {place}",
     "inPackage": "nel {name}",
     "packing": "La fabbrica lo sta già imballando",
-    "whole": "Riparte intera: un solo pezzo non può uscire dalla scatola.",
-    "partOther": "Contiene anche pezzi di altri ordini e riparte intera. Mostrate tutti i pezzi per sceglierla.",
+    "whole": "Un segno: parte tutta la scatola. Oppure scegliete i singoli pezzi qui sotto.",
+    "partOther": "Contiene anche pezzi di altri ordini: scegliete qui sotto quelli che volete.",
     "tick": "Metti {name} nel pacco",
     "noneTitle": "Ora non c’è nulla di pronto",
     "none": "Quando un pezzo è pronto o ha una data, compare qui e dite voi dove va.",
     "noHit": "Nessun pezzo trovato.",
     "clear": "Mostra tutti",
-    "onlyOrder": "Solo i pezzi del {order}"
+    "onlyOrder": "Solo i pezzi del {order}",
+    "part": "Alcuni pezzi sono partiti o già chiesti: scegliete qui sotto quelli che volete.",
+    "oneThere": "È l’unico pezzo nella sua scatola.",
+    "tickBox": "Metti tutta la scatola nel pacco: {name}",
+    "singles": "Singoli pezzi ({count} diversi)",
+    "someIn": "{count} nel {name}"
   },
   "form": {
     "title": "Il vostro pacco",
@@ -118,7 +157,15 @@
     "none": "Nessun indirizzo trovato. Scrivetene uno nuovo.",
     "back": "Torna all’elenco"
   },
-  "held": { "preview": "Un’anteprima del portale non invia nulla.", "right": "Il vostro accesso legge i pacchi. Per spedirne uno chiedete a {admins}.", "rightNobody": "Il vostro accesso legge i pacchi, ma non li spedisce.", "pick": "Prima spuntate un pezzo.", "place": "Prima dite dove va.", "busy": "Lo stiamo inviando…", "offline": "Nessuna connessione." },
+  "held": {
+    "preview": "Un’anteprima del portale non invia nulla.",
+    "right": "Il vostro accesso legge i pacchi. Per spedirne uno chiedete a {admins}.",
+    "rightNobody": "Il vostro accesso legge i pacchi, ma non li spedisce.",
+    "pick": "Prima spuntate un pezzo.",
+    "place": "Prima dite dove va.",
+    "busy": "Lo stiamo inviando…",
+    "offline": "Nessuna connessione."
+  },
   "list": {
     "byItself": "spedito dalla fabbrica di sua iniziativa",
     "from": "da {place}",
@@ -202,10 +249,61 @@
     "leavesSoon": "Tutto parte appena imballato",
     "pick": "Che cosa facciamo con: {asked}?"
   },
-  "header": { "COURIER": "Corriere", "DAY": "Giorno", "PRICE": "Trasporto", "ADDRESS": "A" },
-  "step": { "ASKED": "L’avete inviato", "ASKED_office": "La fabbrica l’ha preparato per voi", "CHANGED": "La fabbrica l’ha modificato", "YES": "Avete detto sì", "YES_office": "La fabbrica ha detto sì", "NO": "La fabbrica ha detto no", "TAKEN_BACK": "L’avete ritirato", "TAKEN_BACK_office": "La fabbrica lo guarda di nuovo", "UNDONE": "Annullato", "SWAPPED": "La fabbrica ha preso lo stesso pezzo da un altro ordine", "JOINED": "È dentro un pezzo che aspettava", "LEFT_WITHOUT": "È partito senza un pezzo che non era pronto", "STOP_ASKED": "Avete chiesto di fermarlo", "STOP_TOO_LATE": "Era troppo tardi per fermarlo", "LABEL": "È arrivata la vostra etichetta", "factory": "La fabbrica" },
-  "done": { "sent": "{name} è inviato alla fabbrica.", "changed": "{name} è modificato. La fabbrica risponde di nuovo.", "takenBack": "{name} è ritirato. I pezzi sono di nuovo liberi.", "yes": "Sì. La fabbrica lo imballa.", "stop": "Abbiamo chiesto alla fabbrica di fermarlo.", "copied": "Il link di tracciamento è copiato.", "received": "La scatola è segnata come ricevuta.", "label": "La vostra etichetta è in fabbrica.", "labelFailed": "{name} è inviato, ma l’etichetta non è partita. Inviatela di nuovo dal pacco." },
-  "error": { "read": "I pacchi ora non si possono leggere.", "again": "Riprova", "send": "Non è partito. Riprovate.", "gone": "Questo pacco non è qui.", "goneText": "Forse è di un’altra azienda, o l’indirizzo è sbagliato." },
-  "home": { "changed_one": "{name}: la fabbrica ha modificato {count} cosa", "changed_other": "{name}: la fabbrica ha modificato {count} cose", "to": "a {place}", "look": "Guarda", "ready_one": "{count} pezzo è pronto. Dove va?", "ready_other": "{count} pezzi sono pronti. Dove vanno?", "from": "Dai {orders}", "send": "Spedisci un pacco", "title": "I vostri pacchi" },
-  "keys": { "send": "Invia il pacco", "tab": "Scheda successiva" }
+  "header": {
+    "COURIER": "Corriere",
+    "DAY": "Giorno",
+    "PRICE": "Trasporto",
+    "ADDRESS": "A"
+  },
+  "step": {
+    "ASKED": "L’avete inviato",
+    "ASKED_office": "La fabbrica l’ha preparato per voi",
+    "CHANGED": "La fabbrica l’ha modificato",
+    "YES": "Avete detto sì",
+    "YES_office": "La fabbrica ha detto sì",
+    "NO": "La fabbrica ha detto no",
+    "TAKEN_BACK": "L’avete ritirato",
+    "TAKEN_BACK_office": "La fabbrica lo guarda di nuovo",
+    "UNDONE": "Annullato",
+    "SWAPPED": "La fabbrica ha preso lo stesso pezzo da un altro ordine",
+    "JOINED": "È dentro un pezzo che aspettava",
+    "LEFT_WITHOUT": "È partito senza un pezzo che non era pronto",
+    "STOP_ASKED": "Avete chiesto di fermarlo",
+    "STOP_TOO_LATE": "Era troppo tardi per fermarlo",
+    "LABEL": "È arrivata la vostra etichetta",
+    "factory": "La fabbrica"
+  },
+  "done": {
+    "sent": "{name} è inviato alla fabbrica.",
+    "changed": "{name} è modificato. La fabbrica risponde di nuovo.",
+    "takenBack": "{name} è ritirato. I pezzi sono di nuovo liberi.",
+    "yes": "Sì. La fabbrica lo imballa.",
+    "stop": "Abbiamo chiesto alla fabbrica di fermarlo.",
+    "copied": "Il link di tracciamento è copiato.",
+    "received": "La scatola è segnata come ricevuta.",
+    "label": "La vostra etichetta è in fabbrica.",
+    "labelFailed": "{name} è inviato, ma l’etichetta non è partita. Inviatela di nuovo dal pacco."
+  },
+  "error": {
+    "read": "I pacchi ora non si possono leggere.",
+    "again": "Riprova",
+    "send": "Non è partito. Riprovate.",
+    "gone": "Questo pacco non è qui.",
+    "goneText": "Forse è di un’altra azienda, o l’indirizzo è sbagliato."
+  },
+  "home": {
+    "changed_one": "{name}: la fabbrica ha modificato {count} cosa",
+    "changed_other": "{name}: la fabbrica ha modificato {count} cose",
+    "to": "a {place}",
+    "look": "Guarda",
+    "ready_one": "{count} pezzo è pronto. Dove va?",
+    "ready_other": "{count} pezzi sono pronti. Dove vanno?",
+    "from": "Dai {orders}",
+    "send": "Spedisci un pacco",
+    "title": "I vostri pacchi"
+  },
+  "keys": {
+    "send": "Invia il pacco",
+    "tab": "Scheda successiva"
+  }
 }

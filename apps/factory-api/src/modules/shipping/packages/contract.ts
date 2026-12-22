@@ -40,6 +40,8 @@ const courier = input({ kind: z.enum(PACKAGE_COURIERS), name: text(L.courier).nu
 const askShape = {
   lines: z.array(input({ salesOrderLineId: id(), size: z.string().max(40), quantity })).max(L.lines),
   boxes: z.array(id()).max(50),
+  /** Some pieces of a box in our warehouse: they go on their own, the rest stays there. */
+  boxPieces: z.array(input({ shipmentId: id(), salesOrderLineId: id(), size: z.string().max(40), quantity })).max(L.lines).optional(),
   to: address,
   courier,
   whenNotReady: z.enum(WHEN_NOT_READY),
@@ -51,6 +53,7 @@ const askShape = {
 const addressOut = output({ from: z.enum(PACKAGE_ADDRESS_FROM), name: z.string(), lines: z.string(), postcode: z.string().nullable(), city: z.string(), country: z.string().nullable(), phone: z.string().nullable() })
 const courierOut = output({ kind: z.enum(PACKAGE_COURIERS), name: z.string().nullable() })
 const transportOut = output({ payer: z.enum(PACKAGE_PAYERS), /** Minor units; null: no price is known yet. Left out for who sees no price. */ price: money.price(amountMinor().nullable()), currency: currency() })
+const boxShare = { salesOrderLineId: id(), sizeKey: z.string(), free: z.number().int(), asked: z.array(output({ id: id(), seq: z.number().int().nullable(), quantity: z.number().int() })) }
 const refusal = output({ code: z.enum(REFUSAL_CODES), words: z.string().nullable() }).nullable()
 
 // ---- the customer ---------------------------------------------------------------------------------------------------------------------
@@ -99,6 +102,8 @@ const portalPackage = output({
       id: id(),
       place: z.enum(PACKAGE_PLACES),
       boxId: id().nullable(),
+      /** Only these pieces of that box. */
+      boxPieces: z.boolean(),
       salesOrderLineId: id(),
       /** The size as the order keys it (what an ask sends back). */
       sizeKey: z.string(),
@@ -180,7 +185,8 @@ export const portalPiecesContract = defineContract({
           inPackage: output({ id: id(), seq: z.number().int().nullable() }).nullable(),
         }),
       ),
-      boxes: z.array(output({ shipmentId: id(), placeName: z.string(), placeCity: z.string().nullable(), since: instant(), pieces: z.number().int(), shares: z.array(portalShare), inPackage: output({ id: id(), seq: z.number().int().nullable() }).nullable() })),
+      /** `whole`: the box may go as it is; a share's `free`: how many of it may go on their own, `asked`: what other packages take of it. */
+      boxes: z.array(output({ shipmentId: id(), placeName: z.string(), placeCity: z.string().nullable(), since: instant(), pieces: z.number().int(), whole: z.boolean(), shares: z.array(portalShare.extend(boxShare)), inPackage: output({ id: id(), seq: z.number().int().nullable() }).nullable() })),
       couriers: z.array(z.string()),
       /** The address and the courier of last time; null: the first package (or the reader sees no address). */
       last: output({ to: addressOut, courier: courierOut }).nullable(),
@@ -277,6 +283,8 @@ const officePackage = output({
       id: id(),
       place: z.enum(PACKAGE_PLACES),
       boxId: id().nullable(),
+      /** Only these pieces of that box. */
+      boxPieces: z.boolean(),
       piece: officePiece,
       quantity: z.number().int(),
       ready: z.number().int(),
@@ -292,7 +300,8 @@ const officePackage = output({
   warnings: z.array(output({ code: z.enum(PACKAGE_WARNINGS), order: output({ id: id(), number: z.string() }).nullable(), value: z.string().nullable() })),
   /** What the main button does now (a change goes with every way the app proposes, unless the office takes one off): yes as asked, yes with the app's pick, or a change the customer must agree to. */
   main: z.enum(['YES', 'YES_WITH', 'SEND_CHANGE', 'PICK']).nullable(),
-  shipments: z.array(output({ shipmentId: id(), number: z.string(), status: z.string(), place: z.enum(PACKAGE_PLACES), stage: z.enum(['WAITS', 'PACKING', 'ON_THE_WAY', 'ARRIVED', 'CAME_BACK']), pieces: z.number().int(), boxed: z.number().int(), packer: packer.nullable(), boxes: officeBoxesView.nullable() })),
+  /** `some`: only some pieces of that box; they leave on their own (`part`: the sending they left with). */
+  shipments: z.array(output({ shipmentId: id(), number: z.string(), status: z.string(), place: z.enum(PACKAGE_PLACES), some: z.boolean(), partId: id().nullable(), stage: z.enum(['WAITS', 'PACKING', 'ON_THE_WAY', 'ARRIVED', 'CAME_BACK']), pieces: z.number().int(), boxed: z.number().int(), packer: packer.nullable(), boxes: officeBoxesView.nullable() })),
   /** The packing bench proposes something else for a line. */
   proposal: output({ stepId: id(), by: z.string().nullable(), byHidden: z.boolean(), words: z.string().nullable(), at: instant(), lines: z.array(output({ lineId: id(), ...answerOut })) }).nullable(),
   /** The customer changed its ask after the last answer: only what is new. */
@@ -329,7 +338,7 @@ export const officePiecesContract = defineContract({
   response: {
     200: output({
       rows: z.array(output({ piece: officePiece, ready: z.number().int(), soon: z.number().int(), packing: z.number().int(), readyOn: businessDate().nullable(), inPackages: z.array(output({ id: id(), seq: z.number().int().nullable(), quantity: z.number().int() })) })),
-      boxes: z.array(output({ shipmentId: id(), placeName: z.string(), placeCity: z.string().nullable(), since: instant(), shares: z.array(officeShare), inPackage: output({ id: id(), seq: z.number().int().nullable() }).nullable() })),
+      boxes: z.array(output({ shipmentId: id(), placeName: z.string(), placeCity: z.string().nullable(), since: instant(), whole: z.boolean(), shares: z.array(officeShare.extend(boxShare)), inPackage: output({ id: id(), seq: z.number().int().nullable() }).nullable() })),
       couriers: z.array(z.string()),
       last: output({ to: addressOut, courier: courierOut }).nullable(),
     }),

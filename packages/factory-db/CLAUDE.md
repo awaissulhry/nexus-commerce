@@ -913,6 +913,10 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
    line has, by number, each once) and the deferred `factory_shipment_warehouse_part_adds_up`; it redefines the quality and plant wave's
    `factory_ddt_check` (a part is a source of a note, always a SALE, from the warehouse) and the removed files' `factory_shipment_warehouse_leg_guard`
    (with parts the leg ends when the last garment left and opens again only when one was taken back)),
+   `…_shipping_package_pieces_guards` (a customer's package asks for single pieces of a box in our warehouse, after its generated
+   `…_shipping_package_pieces_schema`: whether the whole box or some pieces were asked never changes, a line names only a sending of its own box
+   that stands; a sending arrived, and is said not to have, while it is not taken back, and names once who fetched it; it redefines
+   `factory_package_line_guard` and `factory_shipment_warehouse_part_guard`, word for word but for the marked lines),
    `…_production_help_call_place_guards` (a call for help never waits behind another person's, after its generated
    `…_designer_packages_looks_help_schema` — HelpCall's `standsElsewhere`, `place`, `perPerson`: NEW `factory_help_call_place_check` (a
    SAFETY call is `perPerson`, set by the database; whether the sender stands at the station never changes; a SAFETY call that names

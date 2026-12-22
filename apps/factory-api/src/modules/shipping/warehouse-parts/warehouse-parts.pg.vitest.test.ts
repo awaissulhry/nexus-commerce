@@ -1,31 +1,21 @@
-import { randomBytes } from 'node:crypto'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import type { Redis } from 'ioredis'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { periodOfMonth } from '@nexus/factory-domain/accounting/periods'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
 import { businessDate } from '@nexus/factory-domain/core/time'
-import { localFileStore } from '../../../adapters/local-files/local'
 import { callerFor } from '../../../core/command'
-import { createFilesRuntime, processFiles, useFiles } from '../../../platform/files/service'
-import { createGateway } from '../../../platform/gateway/gateway'
+import { processFiles } from '../../../platform/files/service'
 import { partnerFanOut } from '../../../platform/portal/notifications/fan-out'
 import { unsubscribeKeyOf } from '../../../platform/portal/notifications/mail'
 import { systemContext } from '../../../platform/outbox/system'
-import { testRedis, type TestRedis } from '../../../platform/outbox/testing'
-import { createSecretsService } from '../../../platform/secrets/envelope'
-import { localKeyProvider } from '../../../platform/secrets/local'
 import { readPeriodFacts } from '../../accounting/facts'
 import { fromDdtsCandidates } from '../../invoicing/from-shipment/candidates'
 import { createFromDdts } from '../../invoicing/from-shipment/draft'
 import { shippedNotInvoiced } from '../../invoicing/from-shipment/queue'
 import { createRun } from '../../invoicing/runs/runs'
 import { datedFor } from '../../../platform/alerts/evaluators'
-import { warehouseBoxes } from '../packages/pieces'
-import { packagesWorld, type Json, type World } from '../packages/testing/world'
+import { warehouseBoxes, wholeIsFree } from '../packages/pieces'
+import type { Json } from '../packages/testing/world'
 import { atWarehouseOf } from '../warehouse-leg/portal'
 import { getExport } from '../customs/export'
 import { customsFactsOf } from '../customs/facts'
@@ -35,17 +25,16 @@ import { packState } from '../shipment-pack/pack'
 import { readShipment } from '../store'
 import { partCustomsPaper, partPapers } from './papers'
 import { pieceOnItsWay } from './store'
+import { warehouseWorld, type WarehouseWorld } from './testing/world'
 
 /**
  * One piece out of our warehouse, with the real routes on a real database (PostgreSQL 17, the runtime login, every guard): a box of three
  * lies in a made-up warehouse; one goes to one rider with its own note, the others stay; the last one ends the leg; every one comes back.
  */
 
-let w: World
-let redis: TestRedis
-let connection: Redis
-let localRoot: string
-const WAREHOUSE = newId()
+let w: WarehouseWorld
+let WAREHOUSE: string
+let boxInWarehouse: WarehouseWorld['boxInWarehouse']
 
 type Session = 'warehouse' | 'sales' | 'reader' | 'betaOnly'
 const post = (session: Session, url: string, body: Json = {}) => w.office(session, 'POST', url, body)
@@ -66,40 +55,14 @@ const notesToBill = async (): Promise<Json[]> => {
   return ((await shippedNotInvoiced(person('invoices.view', 'invoices.manage', PRICE), { partyId: w.alpha })) as unknown as Json).customers.flatMap((customer: Json) => customer.ddts)
 }
 
-/** Three garments of the customer's second order, left with the way to our warehouse, arrived there. */
-async function boxInWarehouse(arrives = true, withNote = true): Promise<string> {
-  const cells = [await w.release(w.lines.alpha2.BLK, '50', 2), await w.release(w.lines.alpha2.RED, '52', 1)]
-  const made = await post('warehouse', '/shipping/shipments', { salesOrderId: w.orders.alpha2, lines: [{ workOrderSizeId: cells[0]!, quantity: 2 }, { workOrderSizeId: cells[1]!, quantity: 1 }], destination: { kind: 'OUR_WAREHOUSE', siteId: WAREHOUSE } })
-  expect(made.status, made.text).toBe(201)
-  const id = made.body.shipment.id as string
-  if (!withNote) expect((await w.office('warehouse', 'PUT', `/shipping/shipments/${id}/ddt-required`, { required: false, reason: 'an immediate invoice travels' })).status).toBe(200)
-  const left = await post('warehouse', `/shipping/packing/${id}/finish`, { boxes: [{ grossWeightKg: '6' }], transport: { kind: 'OUR_DRIVER' }, leaves: true })
-  expect(left.status, left.text).toBe(200)
-  if (arrives) expect((await post('warehouse', `/shipping/shipments/${id}/arrived`)).status).toBe(200)
-  return id
-}
-
 beforeAll(async () => {
-  w = await packagesWorld('warehouse-parts')
-  await w.admin(`INSERT INTO "IntegrationAccount" (id, "tenantId", provider, code, label, mode, "rateLimitPerMinute", "rateLimitBurst") VALUES ($1, $2, 'R2', 'files', 'Files', 'FAKE', 6000, 1000)`, [newId(), w.tenantId])
-  await w.admin(`UPDATE "NumberSeries" SET "lastIssuedDate" = NULL WHERE "tenantId" = $1 AND kind = 'DDT'`, [w.tenantId])
-  await w.force(`INSERT INTO "Site" SELECT * FROM jsonb_populate_record(NULL::"Site", (SELECT to_jsonb(s) || jsonb_build_object('id', $1::uuid, 'code', 'WH-DEMO', 'name', 'Demo warehouse', 'kind', 'WAREHOUSE', 'address', '{"line1": "Demo Street 9", "postalCode": "20100", "city": "Milano", "country": "IT"}'::jsonb) FROM "Site" s WHERE s.id = $2))`, [WAREHOUSE, w.siteId])
-  redis = testRedis()
-  connection = redis.connect()
-  localRoot = mkdtempSync(join(tmpdir(), 'warehouse-parts-'))
-  const secrets = createSecretsService({ providers: [localKeyProvider({ masterKey: randomBytes(32), environment: 'test' })] })
-  const gateway = createGateway({ environment: 'test', redis: connection, prefix: redis.prefix, secrets, sleep: async () => {}, log: { info() {}, warn() {}, error() {} } })
-  useFiles(createFilesRuntime({ gateway, local: localFileStore({ root: localRoot, environment: 'test' }) }))
-  await w.force(`UPDATE "SalesOrderLineSize" SET quantity = 40 WHERE "lineId" = ANY ($1::uuid[])`, [Object.values(w.lines.alpha2)])
-  await w.admin(`UPDATE "Company" SET "vatNumber" = 'IT12345670009', "fiscalCode" = '12345670009', "reaOffice" = 'MI', "reaNumber" = '0000001' WHERE id = $1`, [w.companyId])
-  await w.filePapers()
+  w = await warehouseWorld('warehouse-parts')
+  WAREHOUSE = w.warehouseId
+  boxInWarehouse = w.boxInWarehouse
 }, 600_000)
 
 afterAll(async () => {
-  useFiles(undefined)
   await w?.close()
-  await redis?.cleanup()
-  if (localRoot) rmSync(localRoot, { recursive: true, force: true })
 }, 60_000)
 
 describe('one piece to one rider, the others stay', () => {
@@ -142,7 +105,9 @@ describe('one piece to one rider, the others stay', () => {
     expect(refusal((await post('warehouse', `/shipping/shipments/${id}/forward`, { carrier: null, trackingNumber: null })).body)).toBe('refusal/PARTS_LEFT')
     expect(refusal((await post('warehouse', `/shipping/shipments/${id}/ddt`, {})).body)).toBe('refusal/PARTS_LEFT')
     const boxes = await person().withClient((client) => warehouseBoxes(client, { companyId: w.companyId, partyId: w.alpha }, []))
-    expect(boxes.map((box) => box.shipmentId)).not.toContain(id)
+    // Only what is still there is offered, and never as the whole box.
+    const here = boxes.find((box) => box.shipmentId === id)!
+    expect([wholeIsFree(here), here.lines.reduce((sum, line) => sum + line.quantity, 0)]).toEqual([false, 2])
   })
 
   it('the shipment stays whole for the order; only the piece that left is to be invoiced', async () => {

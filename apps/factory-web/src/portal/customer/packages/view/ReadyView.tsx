@@ -1,16 +1,17 @@
 import { Clock, Factory, Hourglass, MapPin, Search } from 'lucide-react'
 import Link from 'next/link'
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Button, Checkbox, FilterChip, Input, NumberStepper } from '@nexus/ui/primitives'
 import { Card, EmptyState } from '@nexus/ui/components'
-import type { PieceRow, WarehouseRow } from '../api'
-import { boxHeld, canTick, FILTERS, orderHref, orderName, ordersName, packageHref, packName, pieceName, pieceUnder, rowKey, type Draft, type Filter, type ListAsk, type ShownList } from '../model'
+import type { PieceRow, WarehouseRow, WarehouseShare } from '../api'
+import { boxHeld, canTick, FILTERS, orderHref, orderName, ordersName, packageHref, packName, pieceName, pieceUnder, rowKey, shareKey, singlesOf, type Draft, type Filter, type ListAsk, type ShownList } from '../model'
 import type { PackageWords } from '../words'
 import { PiecePicture, Pictures, ReadyChip } from './parts'
 
 /**
  * "Ready to send": every piece of this customer that can go now or soon, and its boxes in our warehouse. A tick puts it in the package;
- * what is in a package already says in which. A box goes on whole: when only a part of it is asked for it has no tick, and says why.
+ * what is in a package already says in which. A box goes on whole with one tick, or single pieces of it, each with a tick of its own: the
+ * others stay there. A long box shows its pieces when it is asked.
  */
 export interface ReadyViewProps {
   readonly words: PackageWords
@@ -22,12 +23,13 @@ export interface ReadyViewProps {
   readonly onAsk: (next: Partial<ListAsk>) => void
   readonly onPick: (row: PieceRow, quantity: number) => void
   readonly onBox: (box: WarehouseRow, on: boolean) => void
+  readonly onShare: (box: WarehouseRow, share: WarehouseShare, quantity: number) => void
   /** The customer's own customer an order is for; null: none is linked, or this person does not read the book. */
   readonly nameOf: (orderId: string) => string | null
   readonly mayPick: boolean
 }
 
-export function ReadyView({ words, prefix, list, ask, draft, orderWords, onAsk, onPick, onBox, nameOf, mayPick }: ReadyViewProps) {
+export function ReadyView({ words, prefix, list, ask, draft, orderWords, onAsk, onPick, onBox, onShare, nameOf, mayPick }: ReadyViewProps) {
   const { t } = words
   const nothing = list.counts.ALL === 0 && list.factory.length === 0 && ask.query === '' && ask.order === null
   return (
@@ -86,7 +88,7 @@ export function ReadyView({ words, prefix, list, ask, draft, orderWords, onAsk, 
       {list.warehouses.map(({ place, boxes }) => (
         <Group key={place} icon={<MapPin size={16} aria-hidden />} title={t('ready.warehouse', { place })} note={t('ready.warehouseNote')}>
           {boxes.map((box) => (
-            <BoxTick key={box.shipmentId} {...{ words, prefix, box, place, onBox, mayPick }} order={ask.order} picked={draft.boxes.includes(box.shipmentId)} />
+            <BoxRows key={box.shipmentId} {...{ words, prefix, box, place, onBox, onShare, nameOf, mayPick, draft }} order={ask.order} />
           ))}
         </Group>
       ))}
@@ -141,6 +143,70 @@ function PieceTick({ words, prefix, row, picked, onPick, nameOf, mayPick }: { re
   )
 }
 
+/** So many different pieces of a box stand in the list at once; a longer one opens with one press. */
+const SHOWN_SINGLES = 6
+
+/** A box in our warehouse: the whole of it with one tick, or single pieces of it below. */
+function BoxRows({ draft, onShare, nameOf, ...box }: { readonly words: PackageWords; readonly prefix: string; readonly box: WarehouseRow; readonly place: string; readonly order: string | null; readonly draft: Draft; readonly onBox: ReadyViewProps['onBox']; readonly onShare: ReadyViewProps['onShare']; readonly nameOf: ReadyViewProps['nameOf']; readonly mayPick: boolean }) {
+  const { t } = box.words
+  const singles = singlesOf(box.box, box.order)
+  const pickedHere = singles.some((share) => (draft.some[shareKey(box.box.shipmentId, share)] ?? 0) > 0)
+  const [open, setOpen] = useState(false)
+  const shown = singles.length <= SHOWN_SINGLES || open || pickedHere
+  return (
+    <>
+      <BoxTick {...box} picked={draft.boxes.includes(box.box.shipmentId)} />
+      {shown ? (
+        singles.map((share) => <ShareTick key={shareKey(box.box.shipmentId, share)} {...{ words: box.words, prefix: box.prefix, share, nameOf, mayPick: box.mayPick }} picked={draft.some[shareKey(box.box.shipmentId, share)] ?? 0} onPick={(quantity) => onShare(box.box, share, quantity)} />)
+      ) : (
+        <li className="fw-ppk-row is-single is-more">
+          <Button size="sm" variant="link" onClick={() => setOpen(true)}>
+            {t('ready.singles', { count: singles.length })}
+          </Button>
+        </li>
+      )}
+    </>
+  )
+}
+
+/** One piece of a box in our warehouse: it goes on its own, the others stay there. */
+function ShareTick({ words, prefix, share, picked, onPick, nameOf, mayPick }: { readonly words: PackageWords; readonly prefix: string; readonly share: WarehouseShare; readonly picked: number; readonly onPick: (quantity: number) => void; readonly nameOf: ReadyViewProps['nameOf']; readonly mayPick: boolean }) {
+  const { t } = words
+  const name = pieceName(t, share.piece)
+  const forWhom = nameOf(share.piece.order.id)
+  return (
+    <li className={`fw-ppk-row is-single${picked > 0 ? ' is-picked' : ''}${share.free > 0 ? '' : ' is-shut'}`}>
+      <span className="fw-ppk-tick">{share.free > 0 && mayPick ? <Checkbox checked={picked > 0} aria-label={t('ready.tick', { name })} onChange={(event) => onPick(event.target.checked ? share.free : 0)} /> : null}</span>
+      <PiecePicture piece={share.piece} />
+      <span className="fw-ppk-what">
+        <strong>{share.piece.name}</strong>
+        <span>{pieceUnder(t, share.piece)}</span>
+      </span>
+      <span className="fw-ppk-whose">
+        <Link href={orderHref(prefix, share.piece.order.id)}>{orderName(t, share.piece.order)}</Link>
+        {forWhom ? <span>{t('for', { name: forWhom })}</span> : null}
+      </span>
+      <span className="fw-ppk-state">
+        {share.asked.map((entry) => (
+          <Link key={entry.id} href={packageHref(prefix, entry.id)}>
+            {t('ready.someIn', { count: entry.quantity, name: packName(t, entry.seq) })}
+          </Link>
+        ))}
+      </span>
+      <span className="fw-ppk-many">
+        {picked > 0 && share.free > 1 ? (
+          <>
+            <NumberStepper size="sm" value={picked} min={1} max={share.free} onChange={(next) => onPick(next)} aria-label={t('pickPieces', { name })} decrementLabel={t('fewer')} incrementLabel={t('more')} />
+            <span>{t('of', { count: share.free })}</span>
+          </>
+        ) : (
+          t('pieces', { count: share.free > 0 ? share.free : share.quantity })
+        )}
+      </span>
+    </li>
+  )
+}
+
 function BoxTick({ words, prefix, box, place, picked, order, onBox, mayPick }: { readonly words: PackageWords; readonly prefix: string; readonly box: WarehouseRow; readonly place: string; readonly picked: boolean; readonly order: string | null; readonly onBox: ReadyViewProps['onBox']; readonly mayPick: boolean }) {
   const { t } = words
   const held = boxHeld(box, order)
@@ -148,11 +214,11 @@ function BoxTick({ words, prefix, box, place, picked, order, onBox, mayPick }: {
   const orders = [...new Map(box.shares.map((share) => [share.piece.order.id, share.piece.order])).values()]
   return (
     <li className={`fw-ppk-row is-box${picked ? ' is-picked' : ''}${held ? ' is-shut' : ''}`}>
-      <span className="fw-ppk-tick">{!held && mayPick ? <Checkbox checked={picked} aria-label={t('ready.tick', { name: names.join(', ') })} onChange={(event) => onBox(box, event.target.checked)} /> : null}</span>
+      <span className="fw-ppk-tick">{!held && mayPick ? <Checkbox checked={picked} aria-label={t('ready.tickBox', { name: names.join(', ') })} onChange={(event) => onBox(box, event.target.checked)} /> : null}</span>
       <Pictures shares={box.shares} />
       <span className="fw-ppk-what">
         <strong>{names.join(', ')}</strong>
-        <span>{held === 'OTHER_ORDERS' ? t('ready.partOther') : t('ready.whole')}</span>
+        <span>{held === 'OTHER_ORDERS' ? t('ready.partOther') : held === 'PART' ? t('ready.part') : box.pieces === 1 ? t('ready.oneThere') : t('ready.whole')}</span>
       </span>
       <span className="fw-ppk-whose">{orders.length === 1 ? <Link href={orderHref(prefix, orders[0]!.id)}>{orderName(t, orders[0]!)}</Link> : ordersName(t, orders)}</span>
       <span className="fw-ppk-state">{box.inPackage ? <Link href={packageHref(prefix, box.inPackage.id)}>{t('ready.inPackage', { name: packName(t, box.inPackage.seq) })}</Link> : <ReadyChip>{t('ready.chipHere', { place })}</ReadyChip>}</span>
