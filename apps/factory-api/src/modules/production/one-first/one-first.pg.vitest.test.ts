@@ -322,6 +322,21 @@ describe('the series waits for the yes, by every door', () => {
     expect(again.body).not.toContain('REST_WITHOUT_YES')
   })
 
+  it('the piece left the house though nobody scanned its basket to the end: it is made, it stands nowhere any more, and its answer can be written', async () => {
+    const id = await order()
+    const { piece: first, workOrder } = await started(id)
+    expect((await rowOf(id)).first.step).toBe('MAKING')
+    const shipment = newId()
+    await force(`INSERT INTO "Shipment" SELECT (jsonb_populate_record(NULL::"Shipment", to_jsonb(s) || jsonb_build_object('id', $1::text, 'number', $2::text, 'status', 'SHIPPED', 'salesOrderId', $3::text))).* FROM "Shipment" s LIMIT 1`, [shipment, `SH-ONE-${run}`, id])
+    await force(`INSERT INTO "ShipmentLine" SELECT (jsonb_populate_record(NULL::"ShipmentLine", to_jsonb(l) || jsonb_build_object('id', $1::text, 'shipmentId', $2::text, 'quantity', 1, 'workOrderSizeId', (SELECT c.id FROM "WorkOrderSize" c WHERE c."workOrderId" = $3)))).* FROM "ShipmentLine" l LIMIT 1`, [newId(), shipment, workOrder.id])
+    await force(`UPDATE "SalesOrder" SET status = 'PARTLY_SHIPPED' WHERE id = $1`, [id])
+    expect(await rowOf(id)).toMatchObject({ reason: 'FIRST_WAITS', baskets: [], first: { step: 'WAITS' } })
+    // Nobody left it out of the order: the customer has it.
+    expect((await piece(id)).another.counts).toBe('WITH_CUSTOMER')
+    await ok('sales', 'POST', `/production/one-first/${first.id}/answer`, { version: 1, answer: 'SAID_YES' })
+    expect((await piece(id)).step).toBe('YES')
+  })
+
   it('they wanted a change and the piece itself was changed: the yes asks once which piece they saw, and then the rest says nothing about it', async () => {
     const id = await order()
     const { piece: first, basket } = await started(id)

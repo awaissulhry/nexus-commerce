@@ -416,7 +416,7 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
   // (anyone who may change the style) or the edit rule (product.styles.editRule.override) — opens the ONE "Do it anyway…" window; its
   // button sends the same write again with `override`. Another stop, or one this person may not pass, is the refusal as before.
   const [anyway, setAnyway] = useState<{ warnings: OverrideWarning[]; words: string; send: (override: OverrideInput) => void } | null>(null)
-  const passable = (warnings: readonly OverrideWarning[]): boolean => warnings.every((warning) => warning.code === 'SIZES_FROZEN' || (EDIT_RULE_CODES.has(warning.code) && can.editRuleOverride === true))
+  const passable = (warnings: readonly OverrideWarning[]): boolean => warnings.every((warning) => warning.code === 'SIZES_FROZEN' || warning.code === 'SIZE_ADDED' || (EDIT_RULE_CODES.has(warning.code) && can.editRuleOverride === true))
 
   /** One write; true when the server took it. A 409 reads the style again and says why. `anyway`: the act's words, sent again with a reason. */
   const run = useCallback(

@@ -58,6 +58,7 @@ export const OVERRIDE_CODES_MAX = 20
  *   NO_LINES … COLOUR_MISSING   a product goes into use with a part still empty: materials, their amounts and colours, a route, the minutes of
  *                          a step. The app then cannot say what to buy, and the work takes the normal route; it is asked again on its page.
  *   OLD_VERSION            an order keeps the version of a product that it was made for: "Make it as version 2". Each print of it asks.
+ *   SIZE_ADDED             a product in use gets one more size: nothing that is there changes. Taking one out, or another base, asks for words.
  *   PACKAGE_CHANGE_WAITS   the customer has not answered our change of its package, and the goods leave: "Send as last agreed". What both
  *                          sides agreed on goes, our change ends, and the customer is told.
  *
@@ -78,6 +79,7 @@ export const OVERRIDE_TICK_CODES: readonly string[] = Object.freeze([
   'SIZE_QUANTITIES_ALL_ZERO',
   'COLOUR_MISSING',
   'OLD_VERSION',
+  'SIZE_ADDED',
 ])
 /** Whether a tick alone passes a stop (no typed words). */
 export const tickPasses = (code: string): boolean => OVERRIDE_TICK_CODES.includes(code)

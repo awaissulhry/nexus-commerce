@@ -1,4 +1,4 @@
-import type { FactoryClient } from '@nexus/factory-db'
+import type { FactoryClient, ShipmentStatus } from '@nexus/factory-db'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
@@ -88,19 +88,28 @@ export async function firstStepsOf(db: ScanReader, orderIds: readonly string[]):
 
 /** Whether the piece that is there may be left out of the order when another one is made first; it must count once it was packed or its work is over. */
 export async function oldPieceCounts(db: Reader, piece: Pick<PieceRow, 'workOrderId' | 'workOrder'>): Promise<ReturnType<typeof mustCount>> {
-  const packed = await db.shipmentLine.count({ where: { workOrderSize: { is: { workOrderId: piece.workOrderId } }, shipment: { is: { status: { not: 'CANCELLED' } } } } })
-  return mustCount({ packedOrShipped: packed > 0, workOver: MADE.includes(piece.workOrder.status) })
+  const packed = await sentPieces(db, [piece.workOrderId], ['DRAFT', 'PACKED', 'SHIPPED', 'DELIVERED', 'RETURNED'])
+  return mustCount({ packedOrShipped: packed.size > 0, workOver: MADE.includes(piece.workOrder.status) })
 }
 
-/** The pieces that are made: their basket passed its last step, or their work is over. */
+/** Of these work orders, the ones with a garment on a shipment that stands so. */
+async function sentPieces(db: ScanReader, workOrderIds: readonly string[], states: readonly ShipmentStatus[]): Promise<Set<string>> {
+  const cells = new Map((await db.workOrderSize.findMany({ where: { workOrderId: { in: [...workOrderIds] } }, select: { id: true, workOrderId: true } })).map((cell) => [cell.id, cell.workOrderId]))
+  if (cells.size === 0) return new Set()
+  const lines = await db.shipmentLine.findMany({ where: { workOrderSizeId: { in: [...cells.keys()] }, shipment: { status: { in: [...states] } } }, select: { workOrderSizeId: true } })
+  return new Set(lines.flatMap((line) => (line.workOrderSizeId ? [cells.get(line.workOrderSizeId)!] : [])))
+}
+
+/** The pieces that are made: their basket passed its last step, their work is over, or the piece left the house (the customer has it). */
 export async function readyPieces(db: ScanReader, pieces: readonly Pick<PieceRow, 'id' | 'workOrderId' | 'workOrder'>[]): Promise<Set<string>> {
   const baskets = await db.bundle.findMany({ where: { workOrderId: { in: pieces.map((piece) => piece.workOrderId) }, status: 'ACTIVE' }, select: { id: true, workOrderId: true } })
   const places = await basketPlacesOf(db, baskets.map((basket) => basket.id))
+  const left = await sentPieces(db, pieces.map((piece) => piece.workOrderId), ['SHIPPED', 'DELIVERED'])
   return new Set(
     pieces
       .filter((piece) => {
         const own = baskets.filter((basket) => basket.workOrderId === piece.workOrderId)
-        return MADE.includes(piece.workOrder.status) || (own.length > 0 && own.every((basket) => places.get(basket.id)?.operationId === null))
+        return MADE.includes(piece.workOrder.status) || left.has(piece.workOrderId) || (own.length > 0 && own.every((basket) => places.get(basket.id)?.operationId === null))
       })
       .map((piece) => piece.id),
   )

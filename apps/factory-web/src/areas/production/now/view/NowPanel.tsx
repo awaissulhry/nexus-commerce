@@ -240,8 +240,8 @@ function FirstPiece({ model, row, first, say, actions }: { readonly model: NowMo
     <section className="fw-pn-answer">
       <Banner tone={first.other || first.lost || first.step === 'CHANGE' ? 'warning' : first.step === 'YES' ? 'success' : 'info'} icon={<Sparkles size={16} aria-hidden />} title={t(first.lost && first.step === 'MAKING' ? 'first.lost' : first.other ? 'why.FIRST_OTHER' : first.step === 'YES' ? 'first.yes' : first.step === 'CHANGE' ? 'first.change' : 'first.waits')}>
         {first.other ? <p>{first.other[say.locale === 'it' ? 'it' : 'en']}</p> : null}
-        {first.ask && !first.lost ? <p>{first.ask[say.locale === 'it' ? 'it' : 'en']}</p> : null}
         {first.note ? <p>{first.note}</p> : null}
+        {first.ask && !first.lost ? <p>{first.ask[say.locale === 'it' ? 'it' : 'en']}</p> : null}
       </Banner>
       {model.restStops.length > 0 ? (
         <Banner tone="danger" title={t('first.stopped')}>

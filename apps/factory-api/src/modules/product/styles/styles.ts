@@ -335,6 +335,14 @@ export async function makeStyleInCommand(tools: CommandTools, body: CreateStyleB
 
 /** owr-s4-f10 (W4): the fields that say how a product is sized; frozen once its newest revision is released. */
 const SIZE_FIELDS: ReadonlySet<string> = new Set(['mtmAllowed', 'sizes', 'sizeScaleId', 'baseSize'])
+/** A product in use with more sizes than before and nothing else of how it is sized changed: a tick is enough. */
+const onlyMoreSizes = (before: StyleFields, after: StyleFields, changed: readonly string[]): boolean =>
+  changed.every((field) => !SIZE_FIELDS.has(field) || field === 'sizes') && before.sizes.length > 0 && before.sizes.every((size) => after.sizes.includes(size))
+function sizeAdded(before: StyleFields, after: StyleFields): CheckResult {
+  const added = after.sizes.filter((size) => !before.sizes.includes(size)).join(', ')
+  const said = { en: `${added}: new on a product that is in use. Its materials, its pattern and its certificate have to fit too.`, it: `${added}: nuova su un prodotto in uso. Anche i materiali, il cartamodello e il certificato devono andare bene.` }
+  return { code: 'SIZE_ADDED', words: said.en, said, overridable: true }
+}
 const SIZES_FROZEN = 'Its revision is released: how the product is sized is frozen. Start the next revision, or change it anyway with a reason.'
 
 /**
@@ -376,7 +384,7 @@ export async function updateStyle(caller: CommandCaller, styleId: string, body: 
       // B-W2b-221: the edit rule of the style's lifecycle state (its words, or its spec), and the database's style rules in words.
       // owr-s4-eb (BLOCKS.md E12): its CHANGE_ORDER / BLOCKED stops pass with the frozen sizes in ONE pass of the kit.
       const rule = await editRuleCheck(tx, styleId, editKindOfFields(changed))
-      const checks: CheckResult[] = [...(frozenSizes ? [{ code: 'SIZES_FROZEN', words: SIZES_FROZEN, overridable: true }] : []), ...(rule ? [rule] : [])]
+      const checks: CheckResult[] = [...(!frozenSizes ? [] : onlyMoreSizes(current, next, changed) ? [sizeAdded(current, next)] : [{ code: 'SIZES_FROZEN', words: SIZES_FROZEN, overridable: true }]), ...(rule ? [rule] : [])]
       await passChecks(tools, checks, body.override)
       const guarded = await styleRowRefusal(tx, styleId, next, changed)
       if (guarded) throw new ConflictError(guarded)

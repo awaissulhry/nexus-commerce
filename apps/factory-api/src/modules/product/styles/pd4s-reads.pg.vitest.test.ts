@@ -198,6 +198,18 @@ describe('owr-s4-f10 W4 a released product\'s sizes are frozen (PATCH /product/s
     const audit = (await db.admin.query(`SELECT after FROM "AuditLog" WHERE "recordId" = $1 AND "recordType" = 'Style' ORDER BY at DESC LIMIT 1`, [trousers.id])).rows as { after: Json }[]
     expect(audit[0]!.after.overridden).toEqual({ codes: ['SIZES_FROZEN'], reason })
   })
+  it('one more size and nothing else is a tick: no words, in both languages', async () => {
+    const trousers = (await ok('owner', 'GET', `/product/styles/${seed.trousers.styleId}`)).style
+    const scale = ((await ok('owner', 'GET', '/product/size-scales?limit=200')).scales as Json[]).find((one) => one.id === trousers.sizeScale.id)!
+    const added = (scale.codes as string[]).find((size) => !trousers.sizes.includes(size))!
+    const body = { version: trousers.version, sizes: [...trousers.sizes, added] }
+    const asked = await call('owner', 'PATCH', `/product/styles/${trousers.id}`, body)
+    expect(asked.json().error.issues).toEqual([{ path: 'override/SIZE_ADDED', message: expect.stringContaining(`${added}: new`), words: { en: expect.any(String), it: expect.stringContaining(`${added}: nuova`) } }])
+    const more = (await ok('owner', 'PATCH', `/product/styles/${trousers.id}`, { ...body, override: { reason: '', codes: ['SIZE_ADDED'], ticked: ['SIZE_ADDED'] } })).style
+    expect(more.sizes).toContain(added)
+    // With another base size it is no plain "one more".
+    expect((await call('owner', 'PATCH', `/product/styles/${trousers.id}`, { version: more.version, sizes: trousers.sizes })).json().error.issues[0].path).toBe('override/SIZES_FROZEN')
+  })
 })
 
 // owr-s4-f10 (finish walk W2; prototype cost.js:55-56, :75): a made-to-measure product is costed in ONE size, the middle of its scale.
