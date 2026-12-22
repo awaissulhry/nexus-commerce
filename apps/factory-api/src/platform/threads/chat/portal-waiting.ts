@@ -13,7 +13,7 @@ import { systemCallerOf } from '../../files/files'
 import { partnerCallerOf, partnerReaderOf, type PartnerCaller } from '../../search/partner/session'
 import { clearDraftInCommand } from '../draft-keys'
 import { partnerPostWaits, partnerVisibleAttachments, type PartnerPostInput } from '../partner/service'
-import { portalExtra, sendDue, WAIT, type WaitRow } from './waiting'
+import { NO_WORDS, portalExtra, sendDue, WAIT, withWords, type WaitRow } from './waiting'
 
 /**
  * The customer's own message in its ten seconds (./waiting.ts is the office's side of the same table): checked as every post of the portal the moment it
@@ -115,7 +115,7 @@ export async function undoPortalWaiting(request: FastifyRequest, waitId: string)
   await command(systemCallerOf(request)(caller.context.tenantId), { name: 'portal.chatWaitUndo', input: { waitId, personId: caller.context.actorId } }, async (tools) => {
     const row = await tools.tx.chatWait.findFirst({ where: { id: waitId, ...mine(caller) }, select: WAIT })
     if (!row || !mayUndoWait(row.state)) throw gone()
-    const { count } = await tools.tx.chatWait.updateMany({ where: { id: waitId, version: row.version, state: row.state }, data: { state: 'UNDONE', version: { increment: 1 }, updatedAt: tools.now } })
+    const { count } = await tools.tx.chatWait.updateMany({ where: { id: waitId, version: row.version, state: row.state }, data: { state: 'UNDONE', ...NO_WORDS, version: { increment: 1 }, updatedAt: tools.now } })
     if (count === 0) throw gone() // taken up in this very moment
     tools.audit({ recordType: 'ChatWait', recordId: waitId, companyId: row.companyId, before: { state: row.state }, after: { state: 'UNDONE', byPortalPerson: caller.context.actorId } })
     // Its pictures and files go too: the factory never had them (the box still holds them on the person's own device).
@@ -127,12 +127,12 @@ export async function undoPortalWaiting(request: FastifyRequest, waitId: string)
     }
     return { undone: true }
   })
-  return { waiting: await ownPortalWaiting(request, waitId) }
+  return { waiting: withWords(await ownPortalWaiting(request, waitId), seen) }
 }
 
 /** POST /portal/threads/waiting/:waitId/send: the writer's open page, when the time is over (the worker may have been first). The post is made by THIS request: its own session. */
 export async function sendPortalWaiting(request: FastifyRequest, waitId: string): Promise<{ waiting: PortalWaitingView }> {
-  await ownPortalWaiting(request, waitId)
+  const seen = await ownPortalWaiting(request, waitId)
   await sendDue(systemCallerOf(request)(partnerCallerOf(request).context.tenantId), waitId, { person: async () => request })
-  return { waiting: await ownPortalWaiting(request, waitId) }
+  return { waiting: withWords(await ownPortalWaiting(request, waitId), seen) }
 }

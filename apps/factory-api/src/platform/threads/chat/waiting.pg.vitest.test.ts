@@ -13,6 +13,7 @@ import { processFiles } from '../../files/service'
 import { systemContext } from '../../outbox/system'
 import { readThread } from '../threads'
 import { chatWaitHandler, sendDue, sendWaiting, undoWaiting, writeToCustomer } from './waiting'
+import { sweepChatWaits } from './waiting-sweep'
 import { adminOf, DESIGNER, everywhere, idOf, officeAs, onlyParty, OWNER, planted, portalAs, SALES, s3World, written, type S3World } from './testing/s3-world'
 
 /**
@@ -237,10 +238,99 @@ describe('ten seconds before the customer reads it', { timeout: SLOW_TEST_TIMEOU
   it('one that was taken up and never finished is taken up again; never two messages', async () => {
     const { waiting } = await writeToCustomer(owner(), ORDER(), { body: 'Made-up: after a crash.' }, `wait-${newId()}`)
     await planted(h, [{ sql: `UPDATE "ChatWait" SET state = 'GOING', version = version + 1, "updatedAt" = $2 WHERE id = $1`, values: [waiting.id, h.clock.now()] }])
-    expect(await sendDue(system(), waiting.id)).toBe('SETTLED') // somebody has it
+    expect(await sendDue(system(), waiting.id)).toBe('GOING') // somebody has it: nobody may call that done
     later(61_000)
     expect(await sendDue(system(), waiting.id)).toBe('SENT')
     expect((await adminOf(h)<{ n: number }>(`SELECT count(*)::int AS n FROM "Message" WHERE "bodyText" = 'Made-up: after a crash.'`))[0]!.n).toBe(1)
+  })
+})
+
+/** The tenant's system as the worker calls it, over a database that is away while `away` says so. */
+const shaky = (away: () => boolean): CommandCaller => {
+  const base = system()
+  return { factoryContext: base.factoryContext, withClient: (work) => (away() ? Promise.reject(new Error('the database is away')) : base.withClient(work)) }
+}
+const log = { debug: () => undefined, info: () => undefined, warn: () => undefined, error: () => undefined } as never
+const howMany = async (body: string) => (await adminOf(h)<{ n: number }>(`SELECT count(*)::int AS n FROM "Message" WHERE "bodyText" = $1`, [body]))[0]!.n
+const rowOf = async (id: string) => (await adminOf(h)<{ state: string; bodyText: string; extra: unknown }>(`SELECT state::text AS state, "bodyText", extra FROM "ChatWait" WHERE id = $1`, [id]))[0]!
+
+describe('no message is lost without a word', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  const jobOf = async (id: string) => {
+    const [event] = await adminOf(h)<{ payload: { waitId: string; goesAt: string } }>(`SELECT payload FROM "OutboxEvent" WHERE type = 'thread.message_waits' AND payload->>'waitId' = $1`, [id])
+    const handler = chatWaitHandler({ sleep: async () => undefined })
+    return (caller: CommandCaller) => handler.handle({ type: 'thread.message_waits', tenantId: world.tenantId, payload: event!.payload } as never, { caller, attempt: 1, database: h.database })
+  }
+
+  it('the database is away while it goes, for longer than the job tries: no try ends as done, and the sweep sends it, once', async () => {
+    const { waiting } = await writeToCustomer(owner(), ORDER(), { body: 'Made-up: through the storm.' }, `wait-${newId()}`)
+    const job = await jobOf(waiting.id)
+    later(CHAT_WAIT_MS + 1)
+    // Away from the moment it was taken up: the post fails, and letting it go fails too.
+    let asked = 0
+    await expect(job(shaky(() => ++asked > 2))).rejects.toThrow('the database is away')
+    expect((await rowOf(waiting.id)).state).toBe('GOING')
+    // The next tries come within the minute: not over, so the job says so instead of ending.
+    for (let n = 0; n < 3; n += 1) await expect(job(system())).rejects.toThrow('is not over yet (GOING)')
+    expect(await sweepChatWaits({ database: h.database, log })).toEqual({ sent: 0, failed: 0 }) // a moment ago: somebody may have it
+    later(61_000)
+    // Nobody opened the chat.
+    expect(await sweepChatWaits({ database: h.database, log })).toEqual({ sent: 1, failed: 0 })
+    expect(await sweepChatWaits({ database: h.database, log })).toEqual({ sent: 0, failed: 0 })
+    await job(system()) // a late try of the job: over
+    expect(await howMany('Made-up: through the storm.')).toBe(1)
+    expect(await portalPage()).toContain('through the storm')
+  })
+
+  it('one failure of ours: it is let go, so the job’s next try sends it at once; the message was written already: still one', async () => {
+    const { waiting } = await writeToCustomer(owner(), ORDER(), { body: 'Made-up: one hiccup.' }, `wait-${newId()}`)
+    const job = await jobOf(waiting.id)
+    later(CHAT_WAIT_MS + 1)
+    let failed = false
+    // It fails once, right after the message was written and before the row says so.
+    const once = shaky(() => false)
+    const hiccup: CommandCaller = {
+      factoryContext: once.factoryContext,
+      withClient: async (work) => {
+        if (!failed && (await howMany('Made-up: one hiccup.')) === 1) {
+          failed = true
+          throw new Error('the database is away')
+        }
+        return once.withClient(work)
+      },
+    }
+    await expect(job(hiccup)).rejects.toThrow('the database is away')
+    await job(system())
+    expect((await rowOf(waiting.id)).state).toBe('SENT')
+    expect(await howMany('Made-up: one hiccup.')).toBe(1)
+  })
+
+  it('a customer’s message the same: the sweep sends it as their own post', async () => {
+    const pressed = await buyer.post(`/portal/threads/SalesOrder/${order}/messages/waiting`, { body: 'Made-up: from our side.' }, { headers: { 'idempotency-key': `portal-wait-${newId()}` } })
+    const { waiting } = pressed.body as { waiting: { id: string } }
+    later(31_000 + CHAT_WAIT_MS) // its job is gone: nothing took it up
+    expect(await sweepChatWaits({ database: h.database, log })).toEqual({ sent: 1, failed: 0 })
+    expect((await rowOf(waiting.id)).state).toBe('SENT')
+    expect(await howMany('Made-up: from our side.')).toBe(1)
+  })
+
+  it('its words are kept once: sent or taken back, they leave the table — both answers still say them', async () => {
+    const link = await written(h, world, ORDER(), { bodyText: 'Made-up: asked first', direction: 'INBOUND', channel: 'PORTAL' })
+    const { waiting } = await writeToCustomer(owner(), ORDER(), { body: 'Made-up: kept once', replyToMessageId: link.messageId }, `wait-${newId()}`)
+    expect(await rowOf(waiting.id)).toMatchObject({ state: 'WAITS', bodyText: 'Made-up: kept once' })
+    later(CHAT_WAIT_MS + 1)
+    expect((await sendWaiting(owner(), waiting.id)).waiting).toMatchObject({ state: 'SENT', body: 'Made-up: kept once', replyToMessageId: link.messageId })
+    expect(await rowOf(waiting.id)).toEqual({ state: 'SENT', bodyText: '', extra: {} })
+    const back = (await writeToCustomer(owner(), ORDER(), { body: 'Made-up: taken back whole', replyToMessageId: link.messageId }, `wait-${newId()}`)).waiting
+    expect((await undoWaiting(owner(), back.id)).waiting).toMatchObject({ state: 'UNDONE', body: 'Made-up: taken back whole', replyToMessageId: link.messageId })
+    expect(await rowOf(back.id)).toEqual({ state: 'UNDONE', bodyText: '', extra: {} })
+    expect((await undoWaiting(owner(), back.id)).waiting.state).toBe('UNDONE')
+    // The database itself refuses a second copy, and a change of what a waiting one says.
+    const refused = (sql: string, id: string) => expect(adminOf(h)(sql, [id])).rejects.toMatchObject({ code: '23514' })
+    await refused(`UPDATE "ChatWait" SET "bodyText" = 'again' WHERE id = $1`, back.id)
+    const third = (await writeToCustomer(owner(), ORDER(), { body: 'Made-up: as it was written' }, `wait-${newId()}`)).waiting
+    await refused(`UPDATE "ChatWait" SET "bodyText" = 'other words', version = version + 1, state = 'GOING' WHERE id = $1`, third.id)
+    await refused(`UPDATE "ChatWait" SET version = version + 1, state = 'UNDONE' WHERE id = $1`, third.id)
+    await undoWaiting(owner(), third.id)
   })
 })
 

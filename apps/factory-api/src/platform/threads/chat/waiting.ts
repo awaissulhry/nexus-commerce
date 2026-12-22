@@ -1,14 +1,14 @@
 import { notMoney } from '@nexus/factory-domain/money/marked'
 import type { FastifyRequest } from 'fastify'
 import { z } from 'zod'
-import type { FactoryClient, Prisma } from '@nexus/factory-db'
+import type { FactoryClient, FactoryDatabase, Prisma } from '@nexus/factory-db'
 import { sessionGrants } from '@nexus/factory-domain/auth/roles/roles'
 import { DomainError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { holds } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { HOME_VIEW } from '@nexus/factory-domain/insights/permissions'
-import { CHAT_WAIT_MS, chatWaitProblemOf, mayUndoWait, undoLeftMs, waitIsDue, type ChatWaitProblem, type ChatWaitState } from '@nexus/factory-domain/threads/chat/waiting'
+import { CHAT_WAIT_MS, CHAT_WAIT_STUCK_MS, chatWaitProblemOf, mayUndoWait, undoLeftMs, waitIsDue, type ChatWaitProblem, type ChatWaitState } from '@nexus/factory-domain/threads/chat/waiting'
 import { chatDoorWords } from '@nexus/factory-domain/threads/chat/words'
 import { command, type CommandCaller, type CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
@@ -109,6 +109,10 @@ export async function writeToCustomer(caller: CommandCaller, record: { readonly 
   return { waiting: await ownWaiting(caller, waitId) }
 }
 
+/** How it stands now, with what it said: a row that is over gave its words up (NO_WORDS), and the page draws or takes back what was read a moment before. */
+export const withWords = <T extends { readonly state: ChatWaitState; readonly inMs: number; readonly problem: ChatWaitProblem | null; readonly messageId: string | null; readonly attachments: unknown }>(now: T, seen: T): T =>
+  now.state === 'SENT' || now.state === 'UNDONE' ? { ...seen, state: now.state, inMs: now.inMs, problem: now.problem, messageId: now.messageId, attachments: now.attachments } : now
+
 /** One of the reader's own (else not found). */
 async function ownWaiting(caller: CommandCaller, waitId: string): Promise<WaitingView> {
   const context = contextOf(caller)
@@ -132,12 +136,12 @@ export async function undoWaiting(caller: CommandCaller, waitId: string, idempot
   await command(caller, { name: 'threads.chatWaitUndo', ...(idempotencyKey ? { idempotencyKey } : {}), input: { waitId } }, async (tools) => {
     const row = await tools.tx.chatWait.findUniqueOrThrow({ where: { id: waitId }, select: WAIT })
     if (!mayUndoWait(row.state)) throw gone()
-    const { count } = await tools.tx.chatWait.updateMany({ where: { id: waitId, version: row.version, state: row.state }, data: { state: 'UNDONE', version: { increment: 1 }, updatedAt: tools.now } })
+    const { count } = await tools.tx.chatWait.updateMany({ where: { id: waitId, version: row.version, state: row.state }, data: { state: 'UNDONE', ...NO_WORDS, version: { increment: 1 }, updatedAt: tools.now } })
     if (count === 0) throw gone() // taken up in this very moment
     tools.audit({ recordType: 'ChatWait', recordId: waitId, companyId: row.companyId, before: { state: row.state }, after: { state: 'UNDONE' } })
     return { undone: true }
   })
-  return { waiting: await ownWaiting(caller, waitId) }
+  return { waiting: withWords(await ownWaiting(caller, waitId), seen) }
 }
 
 /** The writer, as their live roles make them now, over the system's client (one who left: no rights, so it does not go). */
@@ -192,21 +196,34 @@ async function postAsPerson(row: Row, record: RecordRef, person: ((row: WaitRow)
   return (await postPartnerMessage(request, record, { ...portalExtra.parse(row.extra), body: row.bodyText, attachments: row.attachmentFileIds }, `chat-wait-${row.id}`)).message
 }
 
+/** The words leave this table when the message is one of the chat, or its writer has them back: they are kept once (guard …_chat_wait_guards). */
+export const NO_WORDS = { bodyText: '', extra: {} } as const
+
+/** The portal person as the request they would make now (null: they may not use the portal any more), for who has the database at hand. */
+export const personNow =
+  (database: FactoryDatabase, tenantId: string) =>
+  (row: WaitRow): Promise<FastifyRequest | null> =>
+    portalPersonNow(database, { tenantId, userId: row.authorId, partyId: row.partyId, companyId: row.portalCompanyId! }, serverClock.now(), `chat-wait-${row.id}`)
+
+/** WAITS: not its time yet. GOING: somebody has it right now, or had it a moment ago (nobody may call that done). SETTLED: it is over. */
+export type SendOutcome = 'WAITS' | 'GOING' | 'SENT' | 'FAILED' | 'SETTLED'
+
 /**
- * Sends one whose time came. One of two who come together takes it up; the other finds it settled. Repeated after a crash it goes on where it was:
- * the reply's own key makes it one message.
+ * Sends one whose time came. One of two who come together takes it up; the other finds it on its way. Repeated after a crash it goes on where it was:
+ * the reply's own key makes it one message. When something of ours fails (no refusal: the database away for a moment), it is let go, so the next try has
+ * it at once; where even that fails, it is free again a minute later, and the sweep finds it (./waiting-sweep.ts).
  */
-export async function sendDue(system: CommandCaller, waitId: string, options: { /** The portal person as the request they would make now; null: they may not use the portal any more. */ readonly person?: (row: WaitRow) => Promise<FastifyRequest | null> } = {}): Promise<'SENT' | 'FAILED' | 'WAITS' | 'SETTLED'> {
+export async function sendDue(system: CommandCaller, waitId: string, options: { /** See `personNow`; a message of the portal cannot go without it. */ readonly person?: (row: WaitRow) => Promise<FastifyRequest | null> } = {}): Promise<SendOutcome> {
   const row = await system.withClient((client) => client.chatWait.findUnique({ where: { id: waitId }, select: WAIT }))
   if (!row || !['WAITS', 'GOING'].includes(row.state)) return 'SETTLED'
   const now = serverClock.now()
-  if (!waitIsDue(row, now)) return row.state === 'WAITS' ? 'WAITS' : 'SETTLED'
+  if (!waitIsDue(row, now)) return row.state === 'WAITS' ? 'WAITS' : 'GOING'
   const taken = await command(system, { name: 'threads.chatWaitTake', input: { waitId } }, async (tools) => {
     const { count } = await tools.tx.chatWait.updateMany({ where: { id: waitId, version: row.version, state: row.state }, data: { state: 'GOING', version: { increment: 1 }, updatedAt: tools.now } })
     tools.audit({ recordType: 'ChatWait', recordId: waitId, companyId: row.companyId, after: { state: 'GOING', taken: count === 1 } })
     return { taken: count === 1 }
   })
-  if (!taken.result.taken) return 'SETTLED'
+  if (!taken.result.taken) return 'GOING'
   const version = row.version + 1
   const record = { type: row.recordType, id: row.recordId }
   // The office's files are shown to the customer with the message; the customer's own are both sides' already.
@@ -214,13 +231,16 @@ export async function sendDue(system: CommandCaller, waitId: string, options: { 
   try {
     const message = row.fromPortal ? await postAsPerson(row, record, options.person) : await postAsWriter(system, row, record, shown, now)
     await command(system, { name: 'threads.chatWaitSent', input: { waitId, messageId: message.id } }, async (tools) => {
-      await tools.tx.chatWait.updateMany({ where: { id: waitId, version, state: 'GOING' }, data: { state: 'SENT', messageId: message.id, version: { increment: 1 }, updatedAt: tools.now } })
+      await tools.tx.chatWait.updateMany({ where: { id: waitId, version, state: 'GOING' }, data: { state: 'SENT', messageId: message.id, ...NO_WORDS, version: { increment: 1 }, updatedAt: tools.now } })
       tools.audit({ recordType: 'ChatWait', recordId: waitId, companyId: row.companyId, after: { state: 'SENT', messageId: message.id } })
       return { sent: true }
     })
     return 'SENT'
   } catch (error) {
-    if (!(error instanceof DomainError)) throw error // nobody's refusal: the worker tries again
+    if (!(error instanceof DomainError)) {
+      await letGo(system, row, version).catch(() => undefined)
+      throw error // nobody's refusal: it is tried again
+    }
     const problem = chatWaitProblemOf({ code: error.code, paths: (error.issues ?? []).map((issue) => issue.path) })
     await command(system, { name: 'threads.chatWaitFailed', input: { waitId, problem } }, async (tools) => {
       await hideFiles(tools, { ...shown, companyId: row.companyId })
@@ -232,14 +252,25 @@ export async function sendDue(system: CommandCaller, waitId: string, options: { 
   }
 }
 
+/** Taken up and not finished: free for the next try at once, not a minute later. */
+async function letGo(system: CommandCaller, row: Row, version: number): Promise<void> {
+  await command(system, { name: 'threads.chatWaitLetGo', input: { waitId: row.id } }, async (tools) => {
+    const { count } = await tools.tx.chatWait.updateMany({ where: { id: row.id, version, state: 'GOING' }, data: { version: { increment: 1 }, updatedAt: new Date(tools.now.getTime() - CHAT_WAIT_STUCK_MS) } })
+    tools.audit({ recordType: 'ChatWait', recordId: row.id, companyId: row.companyId, after: { state: 'GOING', letGo: count === 1 } })
+    return { letGo: count === 1 }
+  })
+}
+
 /** POST /threads/waiting/:waitId/send: the writer's open page, when the time is over (the worker may have been first): how it stands now. */
 export async function sendWaiting(caller: CommandCaller, waitId: string): Promise<{ waiting: WaitingView }> {
-  await ownWaiting(caller, waitId)
+  const seen = await ownWaiting(caller, waitId)
   await sendDue(systemOver(caller), waitId)
-  return { waiting: await ownWaiting(caller, waitId) }
+  return { waiting: withWords(await ownWaiting(caller, waitId), seen) }
 }
 
 export const CHAT_WAIT_HANDLER = 'threads.chatWait'
+/** How long the worker leaves one that somebody else has before it looks again. */
+const GOING_LOOK_MS = 3_000
 const waitsPayload = z.object({ waitId: z.uuid(), goesAt: z.string() })
 
 /** The worker's: held back until its time; one that runs early (a retry, another clock) waits the rest here, at most the ten seconds. */
@@ -248,6 +279,7 @@ export function chatWaitHandler(options: { readonly sleep?: (ms: number) => Prom
   return defineHandler({
     name: CHAT_WAIT_HANDLER,
     events: ['thread.message_waits'],
+    attempts: 8, // 1, 2, 4 … 64 s: longer than the minute after which one that was taken up is free again
     delayMs(event, now) {
       const goesAt = (event.payload as { goesAt?: unknown } | null)?.goesAt
       return typeof goesAt === 'string' ? Math.min(Math.max(new Date(goesAt).getTime() - now.getTime(), 0), CHAT_WAIT_MS) : 0
@@ -256,7 +288,7 @@ export function chatWaitHandler(options: { readonly sleep?: (ms: number) => Prom
       const { waitId, goesAt } = waitsPayload.parse(event.payload)
       const { database } = tools
       const person = database
-        ? (row: WaitRow) => portalPersonNow(database, { tenantId: event.tenantId, userId: row.authorId, partyId: row.partyId, companyId: row.portalCompanyId! }, serverClock.now(), `chat-wait-${row.id}`)
+        ? personNow(database, event.tenantId)
         : undefined
       const send = () => sendDue(tools.caller, waitId, { ...(person ? { person } : {}) })
       let outcome = await send()
@@ -264,7 +296,12 @@ export function chatWaitHandler(options: { readonly sleep?: (ms: number) => Prom
         await sleep(Math.min(Math.max(new Date(goesAt).getTime() - serverClock.now().getTime(), 0), CHAT_WAIT_MS) + 50)
         outcome = await send()
       }
-      if (outcome === 'WAITS') throw new Error(`chat message ${waitId} was not due yet; it will be tried again`)
+      // Somebody else has it (the writer's open page, mostly): looked at once more; a job never ends while the message is not over.
+      if (outcome === 'GOING') {
+        await sleep(GOING_LOOK_MS)
+        outcome = await send()
+      }
+      if (outcome === 'WAITS' || outcome === 'GOING') throw new Error(`chat message ${waitId} is not over yet (${outcome}); it will be tried again`)
     },
   })
 }

@@ -3,10 +3,11 @@
 -- earlier function redefined: "factory_message_erasure_check" (…_owr_chat_rest_guards), whole and unchanged but for one more person who may delete.
 --
 --   ChatWait    one message of one office person for the customer of a chat, or of one of the customer's people for the factory, in its ten
---               seconds. Born waiting at version 1, by such a person, with words or files, for at most a minute. What it says never changes: only its state, and what came of it. WAITS → GOING or
+--               seconds. Born waiting at version 1, by such a person, with words or files, for at most a minute. What it says never
+--               changes: only its state, and what came of it. WAITS → GOING or
 --               UNDONE; GOING → GOING (taken up again when nobody finished), SENT with the message it became (of the same customer, shared, by
 --               the same writer) or FAILED with why; FAILED → UNDONE (its writer took the words back). Every move is a version. SENT and UNDONE
---               are the end. (A customer's yes to a question of the factory waits by its own table: ApprovalAnswerHold.)
+--               are the end, and hold no words any more: a message is kept once. (A customer's yes to a question of the factory waits by its own table: ApprovalAnswerHold.)
 --   MessageOk   one person's OK under one message. By a customer's person: under a message shared with their own customer, and it names the
 --               customer. By the office or the floor: it names none. Never under a system line. Never changed: taken back is deleted.
 --   MessageErasure   everybody deletes their OWN message for everyone: a worker too (one they wrote; byWorkerId). As before for
@@ -16,8 +17,10 @@
 -- first). USED AS IT IS: "factory_brand_book_refuse_truncate" (…_owr_book_prices_guards).
 
 -- ---- ChatWait -----------------------------------------------------------------------------------------------------------------------------
+-- Words or files while it waits; none of its words once it is over: they are a message of the chat then, or back with their writer, and are kept once.
 ALTER TABLE "ChatWait" ADD CONSTRAINT "ChatWait_content_check"
-  CHECK (btrim("bodyText") <> '' OR cardinality("attachmentFileIds") > 0);
+  CHECK (CASE WHEN "state" IN ('SENT', 'UNDONE') THEN "bodyText" = '' AND "extra" = '{}'::jsonb
+              ELSE btrim("bodyText") <> '' OR cardinality("attachmentFileIds") > 0 END);
 ALTER TABLE "ChatWait" ADD CONSTRAINT "ChatWait_door_check"
   CHECK ("fromPortal" = ("portalCompanyId" IS NOT NULL));
 ALTER TABLE "ChatWait" ADD CONSTRAINT "ChatWait_time_check"
@@ -27,7 +30,7 @@ ALTER TABLE "ChatWait" ADD CONSTRAINT "ChatWait_ended_check"
 
 CREATE FUNCTION "factory_chat_wait_guard"() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
-  moved CONSTANT text[] := ARRAY['state', 'messageId', 'problem', 'version', 'updatedAt'];
+  moved text[] := ARRAY['state', 'messageId', 'problem', 'version', 'updatedAt'];
 BEGIN
   IF TG_OP = 'INSERT' THEN
     IF NEW."version" <> 1 OR NEW."state" <> 'WAITS' THEN
@@ -43,6 +46,10 @@ BEGIN
   END IF;
   IF NEW IS NOT DISTINCT FROM OLD THEN
     RETURN NULL;
+  END IF;
+  -- Sent or taken back: its words go with it (the content check asks that they are gone).
+  IF NEW."state" IN ('SENT', 'UNDONE') THEN
+    moved := moved || ARRAY['bodyText', 'extra'];
   END IF;
   IF (to_jsonb(NEW) - moved) IS DISTINCT FROM (to_jsonb(OLD) - moved) OR NEW."version" <> OLD."version" + 1
      OR NOT (CASE OLD."state"

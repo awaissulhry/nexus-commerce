@@ -13,7 +13,8 @@ enum ChatWaitState {
   FAILED
 }
 
-/// One message between the office and the customer of a chat, written by one person of either side, before it goes.
+/// One message between the office and the customer of a chat, written by one person of either side, before it goes. Once it is over (SENT, UNDONE) it
+/// holds no words any more: a message is kept once.
 model ChatWait {
   id                String        @id @db.Uuid
   tenantId          String        @default(dbgenerated("(NULLIF(current_setting('factory.tenant_id'::text, true), ''::text))::uuid")) @db.Uuid

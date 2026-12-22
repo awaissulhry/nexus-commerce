@@ -502,6 +502,12 @@
       "unknown": {
         "name": "{code}",
         "what": "Un processo ancora senza descrizione: non è nel catalogo dei processi."
+      },
+      "threads": {
+        "chatWaitSweep": {
+          "name": "Messaggi della chat non ancora partiti",
+          "what": "Ogni minuto: un messaggio della chat i cui dieci secondi sono passati e che nulla ha inviato parte ora."
+        }
       }
     },
     "jobState": {
