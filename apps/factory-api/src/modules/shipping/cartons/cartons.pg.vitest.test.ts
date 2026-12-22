@@ -10,6 +10,7 @@ import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
 import { templateOf } from '@nexus/factory-domain/auth/roles/templates'
 // The factory-db seeds are no package export: a test reads them where they live.
 import { seed as seedCore } from '../../../../../../packages/factory-db/seed/_core'
+import { seed as seedFiles } from '../../../../../../packages/factory-db/seed/files'
 import { seed as seedPacking, type PackingSeed } from '../../../../../../packages/factory-db/seed/packing'
 import { seed as seedShipping, type ShippingSeed } from '../../../../../../packages/factory-db/seed/shipping'
 import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
@@ -31,6 +32,8 @@ import { testRedis, type TestRedis } from '../../../platform/outbox/testing'
  *               counted per size; a wrong style, colour or size, an unknown code, an extra piece refused with their codes
  *   close       contents, the default packaging, the weight, "1 of 1", the marks on a 100 × 150 label printer (the customer's
  *               English template); a second carton makes it "1 of 2" and its marks due; a garment taken out reopens a carton
+ *   box labels  (2026-12-22) a template's rows, own rows, logos and QR switch; the values typed on a shipment print and make the
+ *               closed boxes' labels due again; the brand wall over templates, logos and values
  *   hold        a shipment on hold takes nothing into its cartons (its reason in words), then packs once released
  *   serial      SH-0002 (W1's serial route leaves the serial out of its carton): W1's pack is a 409 in words, never a 500;
  *               the serial's scan puts it into its carton with when and who, and the shipment packs
@@ -63,6 +66,10 @@ const SESSIONS: Record<string, SessionContext> = {
   settingsViewer: office([grant(['shipping.settings.view'])]),
   companyB: office([grant(['shipping.settings.view', 'shipping.packaging.manage'], [A.companyB])]),
   packer: floor(['floor.work', 'shipping.pack', 'print.view', 'print.labels']),
+  // Box labels: the office of one other customer only, another tenant's office, and the customer's own portal.
+  otherCustomer: office([{ permissions: [...SHIPPING, 'shipping.packaging.manage'], companies: 'all', sites: 'all', parties: [idOf('party:P4')] }]),
+  otherTenant: { audience: 'office', tenantId: newId(), actorId: newId(), grants: [grant([...SHIPPING, 'shipping.packaging.manage'])] },
+  portal: { audience: 'partner', tenantId: A.tenant, actorId: newId(), partyId: A.brand, grants: [] },
   // The role templates as they are (unchanged by B-W2b-GF6): the administrator keeps Carriers & shipping (shipping.settings.view,
   // no shipping.view); the planner sees shipments (shipping.view) but not the shipping settings.
   administrator: office([grant([...templateOf('admin')!.permissions])]),
@@ -113,6 +120,8 @@ beforeAll(async () => {
   await seedCore({ db: database, namespace: ns })
   shippingA = await seedShipping({ db: database, namespace: ns })
   packingA = await seedPacking({ db: database, namespace: ns })
+  // The tenant's file store (fake), for the label logos of the box labels tests.
+  await seedFiles({ db: database, namespace: ns })
   await admin(`INSERT INTO "NumberSeries" (id, "tenantId", "companyId", kind, code, "scopeKey", reset, pattern, fiscal) VALUES ($1, $2, $3, 'SHIPMENT', 'MAIN', 'ALL', 'NEVER', 'SH-{N:5}', false) ON CONFLICT DO NOTHING`, [newId(), A.tenant, A.companyA])
   // Made-up releases (the seed's facts, past the guards): what SEED-SO-0002 still orders of WO-0001 (SH-0001 took BLK 50 and
   // RED 52; one of BLK 52's two releases was reversed) is released: BLK 52 one more, BLK 54, RED 50 and RED 54 one each.
@@ -320,6 +329,113 @@ describe('Close carton: its contents, packaging, weight, "n of N" and marks (LOG
     const closed = await ok('packer', 'POST', `${url()}/cartons/${ids.carton2}/close`, { printerId: ids.printer })
     expect(closed.closed).toMatchObject({ cartonNumber: 2, cartonCount: 2, packagingTypeId: packingA.packagingTypeIds.carton })
     expect(closed.marks.printed).toBe(true)
+  })
+})
+
+describe('box labels (2026-12-22): rows, own rows, logos, the QR code, the values typed on a shipment; the brand wall', () => {
+  const templateUrl = () => `/shipping/packaging/mark-templates/${packingA.markTemplateIds.brandP1}`
+  const valuesUrl = () => `/shipping/shipments/${ids.shipment}/mark-values`
+  const P4 = idOf('party:P4')
+  const LOGO = 'Choose a PNG or JPEG picture'
+  /** A made-up stored picture (a copy of the seed's office file, past the guards; no bytes: a label leaves it out). */
+  async function picture(changes: Json): Promise<string> {
+    const id = newId()
+    await admin('SET session_replication_role = replica')
+    try {
+      await admin(`INSERT INTO "StoredFile" SELECT * FROM jsonb_populate_record(NULL::"StoredFile", (SELECT to_jsonb(f) || $1::jsonb FROM "StoredFile" f WHERE f.id = $2))`, [
+        JSON.stringify({ id, storageKey: `t/${A.tenant}/c/${A.companyA}/2026/${newId()}`, kind: 'PHOTO', originalName: 'seed-logo.png', contentType: 'image/png', sizeBytes: 2048, status: 'AVAILABLE', companyId: A.companyA, partyId: null, ...changes }),
+        idOf('files:office'),
+      ])
+    } finally {
+      await admin('SET session_replication_role = DEFAULT')
+    }
+    return id
+  }
+  const field = (name: string, more: Json = {}) => ({ kind: 'FIELD', field: name, on: true, name: null, big: false, ...more })
+
+  it('keeps rows in order, own rows with ids of their own, logos and the switch; the fields follow; `fields` alone still works', async () => {
+    ids.ownLogo = await picture({ recordType: 'Company', recordId: A.companyA })
+    ids.brandLogo = await picture({ recordType: 'Party', recordId: A.brand })
+    const rows = [field('CARTON_NUMBER', { big: true }), { kind: 'OWN', on: true, name: 'Season', text: null, perShipment: true, big: false }, { kind: 'OWN', on: true, name: '', text: 'Keep dry. Max 5 boxes high.', perShipment: false, big: false }, field('CUSTOMER_ORDER', { name: ' PO ' }), field('BATCH', { on: false }), field('SIZES')]
+    const { template } = await ok('warehouse', 'PATCH', templateUrl(), { rows, logos: [{ fileId: ids.ownLogo }, { fileId: ids.brandLogo }], showCode: false })
+    expect(template).toMatchObject({ fields: ['CARTON_NUMBER', 'CUSTOMER_ORDER', 'SIZES'], logos: [{ fileId: ids.ownLogo, name: 'seed-logo.png' }, { fileId: ids.brandLogo, name: 'seed-logo.png' }], showCode: false, language: 'en' })
+    expect(template.rows.map((row: Json) => [row.kind, row.field ?? row.name, row.name])).toEqual([['FIELD', 'CARTON_NUMBER', null], ['OWN', 'Season', 'Season'], ['OWN', '', ''], ['FIELD', 'CUSTOMER_ORDER', 'PO'], ['FIELD', 'BATCH', null], ['FIELD', 'SIZES', null]])
+    ids.season = template.rows[1].id
+    expect(ids.season).toMatch(/^[A-Za-z0-9_-]{1,40}$/)
+    // Another change keeps the rows, the ids and the logos.
+    const on = (await ok('warehouse', 'PATCH', templateUrl(), { showCode: true })).template
+    expect(on).toMatchObject({ rows: template.rows, logos: template.logos, showCode: true })
+    // As before the rows (an old screen): the fields, all on.
+    const old = (await ok('warehouse', 'POST', '/shipping/packaging/mark-templates', { companyId: A.companyA, partyId: P4, fields: ['SHIP_TO', 'STYLE'], language: 'it' }, 201)).template
+    expect(old).toMatchObject({ fields: ['SHIP_TO', 'STYLE'], logos: [], showCode: true, rows: [{ id: 'SHIP_TO', kind: 'FIELD', on: true, name: null, big: false }, { id: 'STYLE', kind: 'FIELD', on: true, name: null, big: false }] })
+    ids.otherTemplate = old.id
+    // Nothing is required.
+    expect((await ok('warehouse', 'PATCH', `/shipping/packaging/mark-templates/${old.id}`, { rows: [], showCode: false })).template).toMatchObject({ rows: [], fields: [], showCode: false })
+    // A template kept before the rows existed reads as its fields.
+    await admin(`UPDATE "ShippingMarkTemplate" SET rows = NULL, fields = ARRAY['SHIP_TO']::"ShippingMarkField"[] WHERE id = $1`, [old.id])
+    const listed = (await ok('settingsViewer', 'GET', `/shipping/packaging/mark-templates?companyId=${A.companyA}&active=true`)).templates as Json[]
+    expect(listed.find((entry) => entry.id === old.id)!.rows).toEqual([{ id: 'SHIP_TO', ...field('SHIP_TO') }])
+  })
+
+  it('refuses in words, at its place, a field twice, an own row without text or name, both shapes at once', async () => {
+    const paths = async (body: Json) => (await refused('warehouse', 'PATCH', templateUrl(), body, 400)).issues.map((issue: Json) => issue.path)
+    expect(await paths({ rows: [field('STYLE', { id: 'a' }), field('STYLE', { id: 'b' })] })).toEqual(['body/rows/1/field'])
+    expect(await paths({ rows: [{ kind: 'OWN', on: true, name: '', text: null, perShipment: true, big: false }] })).toEqual(['body/rows/0/name'])
+    expect(await paths({ rows: [{ kind: 'OWN', on: true, name: 'Care', text: ' ', perShipment: false, big: false }] })).toEqual(['body/rows/0/text'])
+    expect(await paths({ rows: [], fields: ['STYLE'] })).toEqual(['body/fields'])
+  })
+
+  it("the brand wall: a customer's logo never goes on another customer's label or the default; no other company's, no document", async () => {
+    const pdf = await picture({ recordType: 'Company', recordId: A.companyA, contentType: 'application/pdf' })
+    const companyB = await picture({ recordType: 'Company', recordId: A.companyB, companyId: A.companyB })
+    for (const [template, fileId] of [[ids.otherTemplate, ids.brandLogo], [packingA.markTemplateIds.defaultA, ids.brandLogo], [ids.otherTemplate, pdf], [ids.otherTemplate, companyB], [ids.otherTemplate, newId()]]) {
+      const error = await refused('warehouse', 'PATCH', `/shipping/packaging/mark-templates/${template}`, { logos: [{ fileId }] }, 400)
+      expect(error.issues).toEqual([{ path: 'body/logos/0/fileId', message: expect.stringContaining(LOGO) }])
+    }
+    // The database says it too, whoever writes.
+    await expect(admin(`UPDATE "ShippingMarkTemplate" SET "logoFileId" = $1 WHERE id = $2`, [ids.brandLogo, ids.otherTemplate])).rejects.toThrow(/its company's own or its own customer's/)
+  })
+
+  it('a value typed on the shipment prints on its boxes and makes every closed box due again; the same value again changes nothing', async () => {
+    const before = await ok('warehouse', 'GET', valuesUrl())
+    expect(before).toMatchObject({ shipment: { id: ids.shipment, number: ids.number }, editable: true, values: [{ rowId: ids.season, name: 'Season', value: null }], due: [] })
+    const saved = await ok('warehouse', 'PUT', valuesUrl(), { version: before.shipment.version, values: [{ rowId: ids.season, value: ' SS27 ' }] })
+    expect(saved.values).toEqual([{ rowId: ids.season, name: 'Season', value: 'SS27' }])
+    expect(saved.due).toEqual([{ parcelId: ids.carton1, number: 1 }, { parcelId: ids.carton2, number: 2 }])
+    expect((await ok('packer', 'GET', `/shipping/packing/${ids.shipment}/cartons`)).problems).toEqual(['MARKS_NOT_PRINTED'])
+    const audit = await admin<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE action = 'shipping.saveMarkValues' AND "recordId" = $1`, [ids.shipment])
+    expect(audit.map((row) => row.after)).toEqual([expect.objectContaining({ markValues: { [ids.season!]: 'SS27' }, changed: [ids.season], boxesDue: 2 })])
+    // The floor prints what the office typed (it never reads the values themselves).
+    const printed = await ok('packer', 'POST', `/shipping/packing/${ids.shipment}/cartons/marks/print`, { printerId: ids.printer }, 201)
+    expect(printed.jobs).toHaveLength(2)
+    const zpl = (await admin<{ zpl: string }>(`SELECT zpl FROM "PrintJob" WHERE id = $1`, [printed.jobs[0].jobId]))[0]!.zpl
+    expect(zpl).toContain('SS27')
+    expect(zpl).toContain('Keep dry')
+    expect((await ok('warehouse', 'PUT', valuesUrl(), { values: [{ rowId: ids.season, value: 'SS27' }] })).due).toEqual([])
+    expect((await refused('warehouse', 'PUT', valuesUrl(), { version: before.shipment.version, values: [] }, 409)).code).toBeTruthy()
+  })
+
+  it('refuses a value of no such row and one too long', async () => {
+    expect((await refused('warehouse', 'PUT', valuesUrl(), { values: [{ rowId: 'nope', value: 'x' }] }, 400)).issues[0].path).toBe('body/values/0/rowId')
+    expect((await refused('warehouse', 'PUT', valuesUrl(), { values: [{ rowId: ids.season, value: 'x'.repeat(121) }] }, 400)).issues[0].path).toBe('body/values/0/value')
+  })
+
+  it('walls: a viewer, the floor and the portal are refused; another customer, company or tenant finds nothing', async () => {
+    const body = { values: [{ rowId: ids.season, value: 'x' }] }
+    for (const [session, status] of [['viewer', 403], ['packer', 403], ['portal', 403], ['otherCustomer', 404], ['otherTenant', 404]] as const) {
+      await refused(session, 'GET', valuesUrl(), undefined, status)
+      await refused(session, 'PUT', valuesUrl(), body, status)
+    }
+    for (const session of ['packer', 'portal']) {
+      await refused(session, 'GET', `/shipping/packaging/mark-templates?companyId=${A.companyA}`, undefined, 403)
+      await refused(session, 'PATCH', templateUrl(), { rows: [] }, 403)
+    }
+    for (const session of ['otherCustomer', 'otherTenant', 'companyB']) expect((await refused(session, 'PATCH', templateUrl(), { rows: [] }, 404)).message).toBe('Mark template not found.')
+    const seen = (await ok('otherCustomer', 'GET', `/shipping/packaging/mark-templates?companyId=${A.companyA}`)).templates as Json[]
+    expect(seen.some((template) => template.partyId === A.brand)).toBe(false)
+    expect(JSON.stringify(seen)).not.toContain(ids.brandLogo)
+    // The column itself is closed to the floor.
+    await expect(database.withScope({ audience: 'floor', tenantId: A.tenant, actorId: A.operator, siteId: A.siteA1 }, (client) => client.shipment.findFirst({ select: { markValues: true } }))).rejects.toThrow()
   })
 })
 
