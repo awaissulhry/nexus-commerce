@@ -81,7 +81,7 @@ describe('a draft: one list, one press', () => {
     const form = startForm(sendDraft)
     const parts = {
       draft: sendDraft, form, summary: summarize(sendDraft, form), reading: false, disabled: false, onForm: noop, need: { facts: null, error: null, again: noop },
-      onFrom: noop, onMarket: noop, onAdd: noop, onRemove: noop,
+      onFrom: noop, onMarket: noop, onAdd: noop, onRemove: noop, weights: { fields: [], typed: {}, onTyped: noop, onSplit: noop, blocked: null, asking: false },
     }
     const out = html(createElement(SendQuantities, { plan: draft, parts, now: 0 } as never))
     for (const words of ['From', 'To', 'Ready', 'Add SKUs', 'We prep and label', 'Loose units go in', '2 SKUs · 29 units']) expect(out).toContain(words)

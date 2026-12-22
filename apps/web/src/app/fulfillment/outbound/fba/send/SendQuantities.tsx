@@ -44,6 +44,8 @@ import {
 } from './sendQuantitiesModel'
 import { BoxSizePicker } from './BoxSizePicker'
 import { SendRows } from './SendRows'
+import { SendUnitWeight, type SendUnitWeightParts } from './SendUnitWeight'
+import { addressLinks } from './unitWeightModel'
 import type { NeedFacts, NeedRead } from './useNeedFacts'
 import s from './sendQuantities.module.css'
 
@@ -55,6 +57,8 @@ export interface SendQuantitiesParts {
   /** Sending or deleting: the steppers are held. */
   disabled: boolean
   onForm: (change: (form: SendForm) => SendForm) => void
+  /** The SKUs whose product has no unit weight. */
+  weights: SendUnitWeightParts
   /** The need of From and the market (`useNeedFacts`). */
   need: NeedRead
   onFrom: (code: string) => void
@@ -220,8 +224,16 @@ export function SendQuantities({ plan, parts, now }: { plan: FbaPlanView; parts:
   const changed = change ? changeWords(change, form.lines[change.productId], rows.find((r) => r.id === change.productId), plan.skuUnitsLimit) : null
 
   const asked = ownersAsked(draft)
-  const banners = summary ? problemBanners(summary.problems) : []
-  const bannersOf = (whole: boolean) => banners.filter((b) => b.whole === whole).map((b) => <Banner key={b.code} tone={b.tone} title={b.title}>{b.messages.join(' · ')}</Banner>)
+  // A missing unit weight has its own field, in place of a banner.
+  const banners = summary ? problemBanners(summary.problems).filter((b) => b.code !== 'NO_UNIT_WEIGHT') : []
+  const bannersOf = (whole: boolean) => banners.filter((b) => b.whole === whole).map((b) => (
+    <Banner key={b.code} tone={b.tone} title={b.title}
+      action={b.code === 'NO_ADDRESS'
+        ? <span className={s.line}>{addressLinks(draft.address.missing).map((l) => <Button key={l.href} size="sm" asChild><Link href={l.href} target="_blank">{l.label}</Link></Button>)}</span>
+        : undefined}>
+      {b.messages.join(' · ')}
+    </Banner>
+  ))
   const working = disabled ? 'Working…' : null
 
   return (
@@ -254,6 +266,7 @@ export function SendQuantities({ plan, parts, now }: { plan: FbaPlanView; parts:
         <SendRows label={QTY_COPY.list} columns={columns} rows={rows} footer={['send', 'why']} emptyState={<p className={s.note}>{QTY_COPY.empty}</p>} />
       </div>
       {openId && <WhyPanel row={rows.find((r) => r.id === openId) ?? null} facts={facts} line={form.lines[openId]} from={from ?? ''} now={now} caps={caps} />}
+      <SendUnitWeight parts={parts.weights} disabled={disabled} />
       {bannersOf(false)}
       <div className={s.options}>
         <Button ref={addRef} size="sm" heldReason={working} onClick={parts.onAdd}><Plus size={14} aria-hidden /> {FBA_SEND_COPY.addSkus}</Button>

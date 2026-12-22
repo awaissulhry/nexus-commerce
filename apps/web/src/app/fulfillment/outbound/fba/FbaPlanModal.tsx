@@ -465,7 +465,7 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
     left.push(<Button key="back" className={s.touch} onClick={() => { setPackFor(null); toTop() }}><ChevronLeft size={14} aria-hidden /> Back</Button>, ...parts.left)
     right.push(...parts.right)
   } else if (plan && acts?.draft) {
-    before = priceWords({ units: draft.send.units, from: draft.send.from, writesOn })
+    before = priceWords({ units: draft.send.units, from: draft.send.from, writesOn, saves: draft.send.saves })
     left.push(<Button key="del" className={s.touch} variant="danger-outline" heldReason={writeHeld} onClick={() => { setAskError(null); setAsk({ kind: 'delete' }) }}>{FBA_SEND_COPY.deleteDraft}</Button>)
     right.push(<span key="saved" className={s.saved} role="status" aria-live="polite">{draft.saveWord}</span>)
     right.push(<Button key="price" className={s.touch} variant="primary" heldReason={writeHeld ?? draft.send.held} onClick={() => { void draft.sendNow().then((sent) => { if (!sent) toTop() }) }}>{draft.busy ?? PRICE_COPY.button}</Button>)

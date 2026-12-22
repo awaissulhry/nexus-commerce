@@ -349,6 +349,26 @@ describe('several case sizes: one Cases stepper per size', () => {
   })
 })
 
+describe('the unit weight and size with where they come from (easy send, slice 8)', () => {
+  const weight = { kg: 1.9, source: 'AMAZON_LISTING', words: 'From your Amazon listing: package' }
+  const read = (unitFacts: unknown) => parseSendDraft({ skus: [{ productId: 'p-s', sku: 'GALE-S', unitFacts }] }).skus[0].unitFacts
+  it('the server’s facts are kept; the product’s own weight stays what the boxes are counted with', () => {
+    const d = parseSendDraft({ unitFactsBlocked: 'Ask someone who may edit products', skus: [{ productId: 'p-s', unitWeightKg: null, unitFacts: { weight, weightUnclear: null, size: null, sizeUnclear: '45 (no unit)' } }] })
+    expect(d.skus[0].unitFacts).toEqual({ weight, weightUnclear: null, size: null, sizeUnclear: '45 (no unit)' })
+    expect(d.skus[0].unitWeightKg).toBeNull()
+    expect(d.unitFactsBlocked).toBe('Ask someone who may edit products')
+  })
+  it('a server that does not send them: not known, never empty facts', () => {
+    expect(read(undefined)).toBeUndefined()
+    expect(parseSendDraft({ skus: [] }).unitFactsBlocked ?? null).toBeNull()
+  })
+  it('a weight of 0, a wrong source or a side missing is no fact', () => {
+    expect(read({ weight: { ...weight, kg: 0 } })?.weight).toBeNull()
+    expect(read({ weight: { ...weight, source: 'GUESS' } })?.weight).toBeNull()
+    expect(read({ size: { lengthCm: 4, widthCm: 5, source: 'PRODUCT', words: 'x' } })?.size).toBeNull()
+  })
+})
+
 describe('the routes', () => {
   afterEach(() => { vi.unstubAllGlobals() })
 
@@ -356,6 +376,7 @@ describe('the routes', () => {
     expect(draftUrl('https://api', { productIds: ['a', 'b'], from: 'IT-MAIN', market: 'DE' })).toBe('https://api/api/fba/inbound/send-draft?productIds=a%2Cb&from=IT-MAIN&market=DE')
     expect(draftUrl('', { productIds: ['a'] })).toBe('/api/fba/inbound/send-draft?productIds=a')
     expect(draftUrl('', { productIds: [], planId: 'd1' })).toBe('/api/fba/inbound/send-draft?planId=d1')
+    expect(draftUrl('', { productIds: [], planId: 'd1', readListing: true })).toBe('/api/fba/inbound/send-draft?planId=d1&readListing=1')
     const seen: string[] = []
     const ok = (async (url: string) => { seen.push(url); return new Response(JSON.stringify(draftOf()), { status: 200 }) }) as unknown as typeof fetch
     const draft = await fetchSendDraft({ productIds: ['p-m', 'p-l'] }, { fetchImpl: ok, baseUrl: '' })

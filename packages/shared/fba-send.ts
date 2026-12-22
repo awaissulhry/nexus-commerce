@@ -1262,7 +1262,7 @@ const ADDRESS_LABEL: Record<FbaAddressField, string> = {
   name: 'company name', addressLine1: 'street', city: 'town', postalCode: 'postal code', countryCode: 'country', phoneNumber: 'phone',
 }
 /** Company fields live in Settings › Company; the rest is the warehouse's address (Locations). */
-const COMPANY_FIELDS: readonly FbaAddressField[] = ['name', 'phoneNumber']
+export const COMPANY_ADDRESS_FIELDS: readonly FbaAddressField[] = ['name', 'phoneNumber']
 const sizeText = (b: { lengthCm: number; widthCm: number; heightCm: number }) => `${b.lengthCm} × ${b.widthCm} × ${b.heightCm} cm`
 
 export const FBA_SEND_COPY = {
@@ -1408,8 +1408,8 @@ export const FBA_SEND_COPY = {
     noAccount: (market: string) => `No Amazon account sells in ${market}`,
     noAddress: (missing: readonly FbaAddressField[], fromCode: string | null) => {
       const where: string[] = []
-      if (missing.some(f => !COMPANY_FIELDS.includes(f))) where.push(fromCode ? `Locations › ${fromCode}` : 'Locations')
-      if (missing.some(f => COMPANY_FIELDS.includes(f))) where.push('Settings › Company')
+      if (missing.some(f => !COMPANY_ADDRESS_FIELDS.includes(f))) where.push(fromCode ? `Locations › ${fromCode}` : 'Locations')
+      if (missing.some(f => COMPANY_ADDRESS_FIELDS.includes(f))) where.push('Settings › Company')
       return `The ship-from address needs: ${missing.map(f => ADDRESS_LABEL[f]).join(', ')}. Fill ${where.join(' and ')}.`
     },
     readyDate: 'The ready day must be today or later',

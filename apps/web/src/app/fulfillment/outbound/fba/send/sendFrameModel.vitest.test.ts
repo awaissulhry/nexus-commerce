@@ -141,6 +141,11 @@ describe('the draft: one list and one button, nothing asked twice', () => {
       off: true, text: 'Nothing goes to Amazon: sending is switched off on the server. The button only holds 36 units at IT-MAIN; the send waits.',
     })
   })
+  it('a weight that will be saved on the product is said first, also while sending is switched off', () => {
+    const saves = 'Saves 1.9 kg as the unit weight of 4 SKUs.'
+    expect(priceWords({ units: 36, from: 'IT-MAIN', writesOn: true, saves })?.text).toBe(`${saves} Holds 36 units at IT-MAIN. Free to cancel until you book.`)
+    expect(priceWords({ units: 36, from: 'IT-MAIN', writesOn: false, saves })?.text).toContain(saves)
+  })
   it('no units yet: nothing to say about a hold', () => {
     expect(priceWords({ units: 0, from: 'IT-MAIN', writesOn: true })).toBeNull()
   })

@@ -331,12 +331,13 @@ export const PRICE_COPY = { button: 'Get Amazon’s price', asking: 'Asking Amaz
  * What "Get Amazon's price" does, said above it (no pop-up asks). `writesOn` false = the server sends nothing to Amazon
  * now: said before the press; null = not read, the server says it after the press as before. null = nothing to send yet.
  */
-export function priceWords(o: { units: number; from: string | null; writesOn: boolean | null }): { off: boolean; text: string } | null {
+export function priceWords(o: { units: number; from: string | null; writesOn: boolean | null; /** The unit weights the press saves first (`saveWords`). */ saves?: string | null }): { off: boolean; text: string } | null {
   if (o.units <= 0) return null
   const hold = `${plural(o.units, 'unit')}${o.from ? ` at ${o.from}` : ''}`
+  const saves = o.saves ? `${o.saves} ` : ''
   return o.writesOn === false
-    ? { off: true, text: `Nothing goes to Amazon: sending is switched off on the server. The button only holds ${hold}; the send waits.` }
-    : { off: false, text: `Holds ${hold}. Free to cancel until you book.` }
+    ? { off: true, text: `${saves}Nothing goes to Amazon: sending is switched off on the server. The button only holds ${hold}; the send waits.` }
+    : { off: false, text: `${saves}Holds ${hold}. Free to cancel until you book.` }
 }
 
 /** What Amazon refused, by the failed step (F59 "Amazon refused the boxes"). */

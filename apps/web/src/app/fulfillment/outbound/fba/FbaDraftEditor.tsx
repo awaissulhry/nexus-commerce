@@ -29,6 +29,7 @@ import { takeNeedNote, type NeedNote } from './send/fromNeed'
 import { SendQuantities } from './send/SendQuantities'
 import { PRICE_COPY } from './send/sendFrameModel'
 import { needLine } from './send/sendQuantitiesModel'
+import { WEIGHT_COPY, askListingFor, carryFacts, keepTyped, keptTyped, saveWeights, saveWords, shownFacts, takeFacts, weightFields, weightHeld, withFacts, type TypedFacts } from './send/unitWeightModel'
 import { useNeedFacts } from './send/useNeedFacts'
 
 const PICK_NOUN = { one: 'SKU', other: 'SKUs' }
@@ -53,8 +54,8 @@ export interface FbaDraftEditorOptions {
 export interface FbaDraftEditorParts {
   /** The one list; null without a draft. */
   body: ReactNode
-  /** Why "Get Amazon's price" is held (null = it may be pressed), and what it would hold. */
-  send: { held: string | null; units: number; from: string | null }
+  /** Why "Get Amazon's price" is held (null = it may be pressed), what it would hold and which unit weights it saves. */
+  send: { held: string | null; units: number; from: string | null; saves: string | null }
   /** The press; false = it did not go (the body shows why). */
   sendNow: () => Promise<boolean>
   /** Runs the delete (after the window asked); the error sentence, or null when it is gone. */
@@ -89,19 +90,23 @@ export function useFbaDraftEditor({ plan, now, onSent, onDeleted, onSaved, onUnk
   const [addNote, setAddNote] = useState<string | null>(null)
   /** What the "Send 36 units" press could not do as its button said (other units, SKUs left out). */
   const [needNote, setNeedNote] = useState<{ planId: string; note: NeedNote } | null>(null)
+  /** The unit weights typed here (nothing is saved before the press), one field for all or one a SKU. */
+  const [typed, setTyped] = useState<TypedFacts>({})
+  const [split, setSplit] = useState(false)
+  const [asking, setAsking] = useState(false)
 
   /* ── reading the draft (on opening, after From / To, after SKUs were added or removed) ─────────── */
 
   const seq = useRef(0)
-  const read = useCallback(async (keepTyped: boolean) => {
+  const read = useCallback(async (keep: boolean) => {
     if (!planId) return
     const mine = ++seq.current
     setReading(true); setReadError(null)
     try {
       const next = await fetchSendDraft({ productIds: [], planId })
       if (mine !== seq.current) return
-      setDraft(next)
-      setForm((f) => (f && keepTyped ? { ...f, lines: startLines(next, f.lines) } : { ...startForm(next), lines: startLines(next) }))
+      setDraft((was) => (was && keep ? carryFacts(next, was) : next))
+      setForm((f) => (f && keep ? { ...f, lines: startLines(next, f.lines) } : { ...startForm(next), lines: startLines(next) }))
     } catch (e) {
       if (mine !== seq.current) return
       setReadError(e instanceof Error ? e.message : String(e))
@@ -112,6 +117,7 @@ export function useFbaDraftEditor({ plan, now, onSent, onDeleted, onSaved, onUnk
 
   useEffect(() => {
     setDraft(null); setForm(null); setSave({ state: 'idle' }); setFailure(null)
+    setTyped(planId ? keptTyped(planId) : {}); setSplit(false); setAsking(false)
     if (planId) void read(false)
     const note = planId ? takeNeedNote(planId) : null
     setNeedNote((was) => (note && planId ? { planId, note } : was?.planId === planId ? was : null))
@@ -242,11 +248,36 @@ export function useFbaDraftEditor({ plan, now, onSent, onDeleted, onSaved, onUnk
     }
   }, [draft, form, need.facts, saveLines])
 
+  /* ── a missing unit weight: asked once, here ──────────────────────────────────────────────────── */
+
+  const blocked = draft?.unitFactsBlocked ?? null
+  const fields = useMemo(() => (draft && form ? weightFields(draft, form.lines, split) : []), [draft, form, split])
+  const values = useMemo(() => (blocked ? new Map() as ReturnType<typeof shownFacts> : shownFacts(fields, typed)), [blocked, fields, typed])
+  /** The draft with the weights on screen: the boxes are counted with them. */
+  const weighed = useMemo(() => (draft ? withFacts(draft, values) : null), [draft, values])
+
+  // Only for a weight still missing, once a SKU: the Amazon listing answers in up to 8 s, and the window does not wait.
+  const asked = useRef<{ planId: string | null; ids: Set<string> }>({ planId: null, ids: new Set() })
+  const listingKey = draft && form ? askListingFor(draft, form.lines).join(',') : ''
+  useEffect(() => {
+    if (asked.current.planId !== planId) asked.current = { planId, ids: new Set() }
+    const ids = listingKey.split(',').filter((id) => id && !asked.current.ids.has(id))
+    if (!planId || ids.length === 0) return
+    for (const id of ids) asked.current.ids.add(id)
+    const mine = asked.current
+    setAsking(true)
+    fetchSendDraft({ productIds: [], planId, readListing: true })
+      .then((next) => { if (mine === asked.current) setDraft((d) => (d ? takeFacts(d, next) : d)) })
+      .catch(() => {}) // no suggestion: the weight is typed
+      .finally(() => { if (mine === asked.current) setAsking(false) })
+  }, [planId, listingKey])
+
   /* ── Get Amazon's price, Delete draft ───────────────────────────────────────────────────────────── */
 
-  const summary = useMemo(() => (draft && form ? summarize(draft, form) : null), [draft, form])
+  const summary = useMemo(() => (weighed && form ? summarize(weighed, form) : null), [weighed, form])
   const held = !summary ? readError ?? 'Reading the warehouse…'
-    : sending ? PRICE_COPY.asking : reading ? 'Reading the warehouse…' : save.state === 'saving' ? 'Saving the draft…' : summary.held
+    : sending ? PRICE_COPY.asking : reading ? 'Reading the warehouse…' : save.state === 'saving' ? 'Saving the draft…'
+      : weightHeld(summary, fields, typed, blocked, asking)
 
   const sendNow = useCallback(async (): Promise<boolean> => {
     if (!planId || !draft || !form || held !== null) return false
@@ -258,6 +289,13 @@ export function useFbaDraftEditor({ plan, now, onSent, onDeleted, onSaved, onUnk
     }
     try {
       if (!(await flush())) return false
+      if (values.size > 0) {
+        const refused = await saveWeights(values, getBackendUrl())
+        if (refused) { setFailure({ tone: 'danger', title: WEIGHT_COPY.notSaved, message: refused, problems: [] }); return false }
+        // They are the products' own now: the fields go, also when Amazon is not asked after all.
+        setDraft((d) => (d ? withFacts(d, values) : d))
+        setTyped({}); keepTyped(planId, {})
+      }
       // One key per draft: walking to another plan never reuses this one's pending key.
       const slot = commandKeyFor(`fba-send:${planId}`)
       let answer: CommandResponse<Record<string, unknown>>
@@ -282,7 +320,7 @@ export function useFbaDraftEditor({ plan, now, onSent, onDeleted, onSaved, onUnk
     } finally {
       setSending(false)
     }
-  }, [planId, draft, form, held, flush, onSent, onUnknown])
+  }, [planId, draft, form, held, values, flush, onSent, onUnknown])
 
   /** DELETE the draft: null when it is gone; else what to say (refused, or the outcome unknown). */
   const deleteNow = useCallback(async (): Promise<Notice | null> => {
@@ -308,7 +346,7 @@ export function useFbaDraftEditor({ plan, now, onSent, onDeleted, onSaved, onUnk
 
   const busyWord = sending ? 'Sending…' : deleting ? 'Deleting…' : null
   const saveWord = save.state === 'saving' ? 'Saving…' : save.state === 'saved' ? 'Saved' : ''
-  const send = { held, units: summary?.units ?? 0, from: draft?.from?.code ?? null }
+  const send = { held, units: summary?.units ?? 0, from: draft?.from?.code ?? null, saves: blocked ? null : saveWords(fields, typed) }
   const busy = sending || deleting
   if (!plan) return { body: null, send, sendNow, deleteNow, busy: busyWord, saveWord, summary }
 
@@ -340,6 +378,11 @@ export function useFbaDraftEditor({ plan, now, onSent, onDeleted, onSaved, onUnk
         plan={plan} now={now}
         parts={{
           draft, form, summary, reading, disabled: busy, onForm, need,
+          weights: {
+            fields, typed, blocked, asking,
+            onTyped: (next) => { setFailure(null); setTyped(next); if (planId) keepTyped(planId, next) },
+            onSplit: () => setSplit(true),
+          },
           onFrom: (code) => { void move({ from: code }) },
           onMarket: (market) => { void move({ market }) },
           onAdd: () => { setPickQuery(''); setPickChoices([]); setPicking(true) },

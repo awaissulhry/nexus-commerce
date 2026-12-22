@@ -165,3 +165,38 @@
   font-size: var(--nds-font-size-sm);
   font-weight: 600;
 }
+
+/* The missing unit weight: the weight first, the size (never needed) beside it; a phone puts it under. */
+.weights {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-12);
+  padding: var(--nds-space-16);
+  border: 1px solid var(--nds-warning-border);
+  border-radius: var(--nds-radius-md);
+  background: var(--nds-warning-soft);
+}
+
+.weight {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  gap: var(--nds-space-20);
+}
+
+.sides {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-content: start;
+  gap: var(--nds-space-6) var(--nds-space-12);
+}
+
+.sides > p {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 720px) {
+  .weight {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--nds-space-12);
+  }
+}
