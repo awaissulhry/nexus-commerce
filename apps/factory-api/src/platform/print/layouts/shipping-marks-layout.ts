@@ -1,4 +1,4 @@
-import type { CartonMarks, MarkRow } from '@nexus/factory-domain/shipping/cartons/marks'
+import { fewMarks, type CartonMarks, type MarkRow } from '@nexus/factory-domain/shipping/cartons/marks'
 import type { LogoArt, MarkLogoArt } from './shipping-marks-logos'
 
 /**
@@ -8,7 +8,8 @@ import type { LogoArt, MarkLogoArt } from './shipping-marks-logos'
  *
  * The unit is the approved picture's pixel: 330 across a 100 mm label, 495 down its 150 mm, so the numbers here are the
  * picture's own. The body shrinks in steps down to `floor` when it is too long; then products go behind "+ N more products",
- * then the last rows behind "…". The logos and the QR never shrink.
+ * then the last rows behind "…". The logos and the QR never shrink. A label with almost nothing on it (`fewMarks`) gets the very big
+ * box number, the pieces under it and the bigger QR, as long as nothing is left off for them.
  */
 
 export const PAGE = Object.freeze({ width: 330, height: 495 })
@@ -19,9 +20,9 @@ const GAP = 7
 const LOGO_BAND = 26
 const LOGO_HEIGHT = 22
 const FOOT_GAP = 14
-/** The QR's side without its quiet zone; and when it is all the label has. */
+/** The QR's side without its quiet zone; and on a label with almost nothing else. */
 export const QR_SIDE = 112
-const QR_SIDE_ALONE = 150
+const QR_SIDE_FEW = 150
 /** The white a QR needs around it, in its own modules. */
 export const QUIET_MODULES = 4
 const MAX_LINES = 3
@@ -121,6 +122,8 @@ export function wrapped(pen: Pen, text: string, size: number, bold: boolean, wid
 }
 
 interface Cut {
+  /** The very big box number, the pieces under it. */
+  readonly few: boolean
   readonly scale: number
   readonly products: number
   readonly strips: number
@@ -145,14 +148,14 @@ function bodyBlocks(pen: Pen, marks: CartonMarks, inner: number, cut: Cut): Bloc
     return { height, draw: (top: number) => placed.map((part) => text(part.value, x, top + part.at, part.size, part.bold, width)) }
   }
 
-  /** The black tile "Box 2 of 3"; `big` = the label's only content. */
+  /** The black tile "Box 2 of 3"; `big` = on a label with almost nothing else. */
   const tile = (word: string, big: boolean, room: number) => {
     const at = (factor: number) => {
       const small = (big ? 30 : 17) * k * factor
       const large = (big ? 104 : 44) * k * factor
       const pad = { x: 14 * k * factor, y: 5 * k * factor }
       const gap = 8 * k * factor
-      const before = wrapped(pen, word, small, true, 120 * k * factor, 1)[0] ?? ''
+      const before = wrapped(pen, word, small, true, (120 / 17) * small, 1)[0] ?? ''
       const number = String(marks.box.number)
       const after = `${words.of} ${marks.box.count}`
       const wide = { before: pen.measure(before, small, true), number: pen.measure(number, large, true), after: pen.measure(after, small, true) }
@@ -187,11 +190,18 @@ function bodyBlocks(pen: Pen, marks: CartonMarks, inner: number, cut: Cut): Bloc
     }
   }
 
+  /** The box number and the pieces: on one line when both fit, else (and always when the number is very big) one under the other. */
+  const hero = (box: ReturnType<typeof tile> | null, count: ReturnType<typeof pieces> | null): void => {
+    if (box && count && !cut.few && box.width + 14 * k + count.width <= inner) {
+      push(box.height, (top) => [...box.draw(LEFT, top), ...count.draw(LEFT + inner - count.width, top + (box.height - count.height) / 2, 'right')], { keep: true })
+      return
+    }
+    if (box) push(box.height, (top) => box.draw(LEFT, top), { keep: true })
+    if (count) push(count.height, (top) => count.draw(LEFT, top), { keep: true, tail: 10 * k, ...(box && cut.few ? { gap: 14 * k } : {}) })
+  }
+
   if (marks.rows.length === 0) {
-    const box = tile(words.box, true, inner)
-    const count = pieces(words.pieces(marks.pieces))
-    push(box.height, (top) => box.draw(LEFT, top), { keep: true })
-    push(count.height, (top) => count.draw(LEFT, top), { keep: true, gap: 14 * k, tail: 10 * k })
+    hero(tile(words.box, cut.few, inner), pieces(words.pieces(marks.pieces)))
     return blocks
   }
 
@@ -306,14 +316,7 @@ function bodyBlocks(pen: Pen, marks: CartonMarks, inner: number, cut: Cut): Bloc
       const both = next?.big === true && next.field === (row.field === 'QUANTITY' ? 'CARTON_NUMBER' : 'QUANTITY')
       const boxRow = row.field === 'CARTON_NUMBER' ? row : both ? next : undefined
       const piecesRow = row.field === 'QUANTITY' ? row : both ? next : undefined
-      const box = boxRow ? tile(boxRow.label, false, inner) : null
-      const count = piecesRow ? pieces(piecesRow.named ? piecesRow.label : words.pieces(marks.pieces)) : null
-      if (box && count && box.width + 14 * k + count.width <= inner) {
-        push(box.height, (top) => [...box.draw(LEFT, top), ...count.draw(LEFT + inner - count.width, top + (box.height - count.height) / 2, 'right')], { keep: true })
-      } else {
-        if (box) push(box.height, (top) => box.draw(LEFT, top), { keep: true })
-        if (count) push(count.height, (top) => count.draw(LEFT, top), { keep: true, tail: 10 * k })
-      }
+      hero(boxRow ? tile(boxRow.label, cut.few, inner) : null, piecesRow ? pieces(piecesRow.named ? piecesRow.label : words.pieces(marks.pieces)) : null)
       if (both) at++
       continue
     }
@@ -340,8 +343,8 @@ function bodyBlocks(pen: Pen, marks: CartonMarks, inner: number, cut: Cut): Bloc
 const heightOf = (blocks: readonly Block[]): number => blocks.reduce((sum, block, at) => sum + block.height + (at > 0 ? block.gap : 0), 0) - (blocks.at(-1)?.tail ?? 0)
 
 /** The body that fits `room`: shrunk in steps to `floor`, then fewer products, then fewer rows, then fewer sizes. */
-function fittedBody(pen: Pen, marks: CartonMarks, inner: number, room: number, floor: number): Block[] {
-  const all = { products: marks.groups.length, strips: Number.MAX_SAFE_INTEGER }
+function fittedBody(pen: Pen, marks: CartonMarks, inner: number, room: number, floor: number, few: boolean): Block[] {
+  const all = { few, products: marks.groups.length, strips: Number.MAX_SAFE_INTEGER }
   for (let step = 0; ; step++) {
     const scale = Math.max(floor, 1 - step * 0.05)
     const blocks = bodyBlocks(pen, marks, inner, { ...all, scale })
@@ -363,10 +366,10 @@ function fittedBody(pen: Pen, marks: CartonMarks, inner: number, room: number, f
     }
     return blocks.length < from.length ? [...blocks, dots] : blocks
   }
-  let blocks = withoutRows(bodyBlocks(pen, marks, inner, { scale: floor, products: 1, strips: all.strips }))
+  let blocks = withoutRows(bodyBlocks(pen, marks, inner, { ...all, scale: floor, products: 1 }))
   // One product of very many sizes: as many of them as fit, and how many more there are.
   for (let strips = Math.max(0, ...marks.groups.slice(0, 1).map((group) => group.sizes.length)) - 1; strips >= 1 && heightOf(blocks) > room; strips--) {
-    blocks = withoutRows(bodyBlocks(pen, marks, inner, { scale: floor, products: 1, strips }))
+    blocks = withoutRows(bodyBlocks(pen, marks, inner, { ...all, scale: floor, products: 1, strips }))
   }
   return blocks
 }
@@ -387,26 +390,31 @@ export function placeMarks(pen: Pen, marks: CartonMarks, art: MarkLogoArt | unde
   })
   if (logos.length > 0) top += LOGO_BAND + GAP
 
-  let bottom = page.height - TOP
-  if (marks.link !== null) {
-    const alone = marks.rows.length === 0
-    const qr = pen.qr(marks.link, alone ? QR_SIDE_ALONE : QR_SIDE)
+  const footOf = (link: string, big: boolean) => {
+    const qr = pen.qr(link, big ? QR_SIDE_FEW : QR_SIDE)
     const quiet = (QUIET_MODULES * qr.side) / qr.modules
-    const x = Math.max(LEFT, quiet)
     const y = page.height - Math.max(TOP, quiet) - qr.slack - qr.side
+    return { qr, quiet, y, bottom: y - Math.max(GAP, quiet) }
+  }
+  const bottomOf = (big: boolean): number => (marks.link === null ? page.height - TOP : footOf(marks.link, big).bottom)
+  const smallest = { few: true, scale: floor, products: marks.groups.length, strips: Number.MAX_SAFE_INTEGER }
+  const few = fewMarks(marks) && heightOf(bodyBlocks(pen, marks, inner, smallest)) <= bottomOf(true) - top
+
+  if (marks.link !== null) {
+    const { qr, quiet, y } = footOf(marks.link, few)
+    const x = Math.max(LEFT, quiet)
     items.push({ kind: 'qr', x, y, side: qr.side, link: marks.link })
     const beside = x + qr.side + Math.max(FOOT_GAP, quiet)
     const width = page.width - LEFT - beside
-    const natural = alone ? 18 : 21
+    const natural = few ? 18 : 21
     const size = Math.max(13, Math.min(natural, (natural * width) / pen.measure(marks.code, natural, true)))
     const scan = wrapped(pen, WORDS[marks.language].scan, 12, false, width, 5)
     const start = y + (qr.side - 1.5 * size - scan.length * 16.2) / 2
     items.push({ kind: 'text', x: beside, baseline: start + baselineIn(1.5 * size, size), size, bold: true, value: marks.code, width, align: 'left', white: false })
     scan.forEach((value, at) => items.push({ kind: 'text', x: beside, baseline: start + 1.5 * size + at * 16.2 + baselineIn(16.2, 12), size: 12, bold: false, value, width, align: 'left', white: false }))
-    bottom = y - Math.max(GAP, quiet)
   }
 
-  for (const [at, block] of fittedBody(pen, marks, inner, bottom - top, floor).entries()) {
+  for (const [at, block] of fittedBody(pen, marks, inner, bottomOf(few) - top, floor, few).entries()) {
     if (at > 0) top += block.gap
     items.push(...block.draw(top))
     top += block.height

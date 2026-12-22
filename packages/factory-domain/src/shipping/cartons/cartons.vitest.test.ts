@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { rowsOfFields, type MarkTemplate, type MarkTemplateRow } from '../packaging/rules'
-import { boxLink, cartonMarkCode, cartonMarks, DEFAULT_MARK_ROWS, markGroups, type MarkFacts } from './marks'
+import { boxLink, cartonMarkCode, cartonMarks, DEFAULT_MARK_ROWS, fewMarks, markGroups, type MarkFacts, type MarkRow } from './marks'
 import { databasePackingRefusal } from './refusals'
 import { sampleMarkFacts, sampleMarkValues } from './sample'
 import { benchProblems, cellsOfPiece, labelPrintable, marksCheck, marksCurrent, openCarton, renumbered, sizeGrid, takeInto, takeOutOf, type CartonLine, type CartonParcel, type ScannedPiece } from './rules'
@@ -148,6 +148,19 @@ describe("whether a box's label prints now (box labels, 2026-12-22)", () => {
     expect(labelPrintable(box({ scanned: 1 }), { status: 'DRAFT', office: true })).toBe(false)
     for (const status of ['PACKED', 'SHIPPED'] as const) expect(labelPrintable(box({ scanned: 1 }), { status, office: false })).toBe(true)
     expect(labelPrintable(box({ garments: 0 }), { status: 'PACKED', office: true })).toBe(false)
+  })
+})
+
+describe('a label with almost nothing on it (its box number then prints very big)', () => {
+  const row = (field: MarkRow['field'], big = false, source: MarkRow['source'] = 'FIELD'): MarkRow => ({ key: field ?? 'own', field, label: '', lines: ['x'], big, source, named: false })
+  const hero = [row('CARTON_NUMBER', true), row('QUANTITY', true)]
+  const few = (...rows: MarkRow[]) => fewMarks({ rows })
+  it('nothing, the box and its pieces, and up to two lines of small rows', () => {
+    expect([few(), few(...hero), few(...hero, row('CUSTOMER_ORDER'), row('ORIGIN'), row(null, false, 'TEXT'))]).toEqual([true, true, true])
+    expect(few(...hero, row('CUSTOMER_ORDER'), row('ORIGIN'), row('BATCH'), row(null, false, 'TEXT'))).toBe(false)
+  })
+  it('never with sizes, or an address or another row in large', () => {
+    expect([few(...hero, row('SIZES')), few(...hero, row('SHIP_TO', true)), few(...hero, row(null, true, 'TEXT'))]).toEqual([false, false, false])
   })
 })
 
