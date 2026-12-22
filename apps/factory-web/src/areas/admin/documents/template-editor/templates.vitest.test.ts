@@ -9,47 +9,23 @@ import { ApiError } from '../../../../lib/api/errors'
 import { LOCALES } from '../../../../lib/i18n/locales'
 import { CATALOGUE, messagesFor, placeholdersOf } from '../../../../lib/i18n/messages'
 import { I18nProvider } from '../../../../lib/i18n/provider'
-import { createDocumentTemplate, deleteDocumentTemplate, documentTemplatePreviewHref, listDocumentTemplates, printsNowHref, publishDocumentTemplate, saveDocumentTemplate } from '../doc-templates/api'
-import { DOCUMENT_TEMPLATE_KINDS, MANDATORY_PARTS } from '@nexus/factory-domain/templates/documents'
-import { answerOf, COMMERCIAL_EN_V1, DEMO_TEMPLATES, PO_IT_V1, PROFORMA_IT_V1, QUOTE_IT_V2, QUOTE_IT_V3 } from '../doc-templates/fixtures'
-import { designScreen as docListScreen } from '../doc-templates/fixtures'
-import { bulkReach, counts, openTarget, rowHeld, rowId, rowsOf, startHeld } from '../doc-templates/model'
 import { createEmailTemplate, previewEmailTemplate, saveEmailTemplate } from '../mail-templates/api'
 import { EVENTS, MAIL_TEMPLATES, mailAnswerOf, SERVICE_IT_V3 } from '../mail-templates/fixtures'
 import { designScreen as mailListScreen } from '../mail-templates/fixtures'
 import { draftsOf, mailBulkReach, mailOpenTarget, mailRowHeld, mailRowId, mailRowsOf, mailStarts } from '../mail-templates/model'
 import { languageUnread } from '../mail-templates/model' // th-backend-g step 3
-import { designScreen as editorScreen } from './fixtures'
 // B-TH-279: Saved replies (Admin › Documents › E-mail templates › Saved replies).
 import { REPLY_RECORD_TYPES } from '@nexus/factory-domain/templates/replies'
 import { createSavedReply, deleteSavedReply, listSavedReplies, updateSavedReply } from '../mail-templates/replies/api'
 import { REPLIES, repliesAnswer } from '../mail-templates/replies/fixtures'
 import { deleteReach, draftBody, draftOf, draftProblems, mailPartOf, newDraft, NO_FILTER, replyPreview, replyRowHeld, replyRowsOf, saveHeld as replySaveHeld } from '../mail-templates/replies/model'
 import { designScreen as mailEditorScreen } from './mail/fixtures'
-import {
-  documentChanges,
-  documentDraftOf,
-  documentProblems,
-  documentSaveBody,
-  droppedColumns,
-  insertAt,
-  layoutColumns,
-  mailProblems,
-  newVersionHeld,
-  partWhyKey,
-  publishHeld,
-  refusalOf,
-  refusalReloads,
-  saveHeld,
-  toggleColumn,
-  wordProblems,
-} from './model'
+import { insertAt, mailProblems, newVersionHeld, publishHeld, refusalOf, refusalReloads, saveHeld, wordProblems } from './model'
 
 /**
- * B-W2b-432 — Admin › Documents' templates: the words' problems in this web's words, the draft and what a save sends, what
- * each button waits for, a refusal said by its code, the document and e-mail lists' rows, opens and bulk reaches, the calls
- * to platform/templates, the `admin-templates` catalogue, and every design case of SCR-630 to SCR-633 in both languages
- * with no key left on screen.
+ * B-W2b-432 — Admin › Documents' mails: the words' problems in this web's words, the draft and what a save sends, what each
+ * button waits for, a refusal said by its code, the e-mail list's rows, opens and bulk reaches, the calls to platform/templates,
+ * the `admin-templates` catalogue, and every design case of SCR-632 and SCR-633 in both languages with no key left on screen.
  */
 
 const QUOTE_PLACEHOLDERS = ['quote.number', 'party.name']
@@ -80,38 +56,7 @@ describe('the words of a template', () => {
   })
 })
 
-describe('a document template draft', () => {
-  const draft = documentDraftOf(QUOTE_IT_V3)
-
-  it('keeps the optional columns in the layout order whatever order they are ticked in', () => {
-    expect(toggleColumn('QUOTE', ['unitPrice'], 'code', true)).toEqual(['code', 'unitPrice'])
-    expect(toggleColumn('QUOTE', ['code', 'unitPrice', 'discount'], 'unitPrice', false)).toEqual(['code', 'discount'])
-    expect(layoutColumns('QUOTE', { mandatoryColumns: ['description', 'quantity', 'amount'], optionalColumns: ['code', 'uom', 'unitPrice', 'discount'] }).map((column) => `${column.key}${column.mandatory ? '!' : ''}`)).toEqual(['code', 'description!', 'quantity!', 'uom', 'unitPrice', 'discount', 'amount!'])
-  })
-
-  it('leaves out a column the kind’s layout lacks (as the seed’s draft lists one) and counts it as a change to save', () => {
-    const saved = { ...QUOTE_IT_V3, fieldsShown: ['code', 'unitPrice', 'delivery'] }
-    expect(documentDraftOf(saved).fieldsShown).toEqual(['code', 'unitPrice'])
-    expect(droppedColumns(saved)).toEqual(['delivery'])
-    expect(documentChanges(saved, documentDraftOf(saved))).toEqual(['fieldsShown'])
-    expect(documentSaveBody(saved, documentDraftOf(saved))).toEqual({ fieldsShown: ['code', 'unitPrice'] })
-  })
-
-  it('sends only what changed, an emptied text as null (the company’s own footer)', () => {
-    expect(documentChanges(QUOTE_IT_V3, draft)).toEqual([])
-    const next = { ...draft, footer: '  ', fieldsShown: ['code'] }
-    expect(documentChanges(QUOTE_IT_V3, next)).toEqual(['footer', 'fieldsShown'])
-    expect(documentSaveBody(QUOTE_IT_V3, next)).toEqual({ footer: null, fieldsShown: ['code'] })
-  })
-
-  it('finds the problems of each text with the kind’s placeholders and limits', () => {
-    const kind = { placeholders: QUOTE_PLACEHOLDERS, limits: { header: 20, terms: 100, footer: 5 } }
-    expect(documentProblems(kind, { ...draft, header: '{{quote.number}}', terms: '', footer: '' })).toEqual({})
-    const problems = documentProblems(kind, { ...draft, header: '{{ordine}}', terms: '', footer: 'troppo lungo' })
-    expect(Object.keys(problems)).toEqual(['header', 'footer'])
-    expect(documentProblems(null, draft)).toEqual({})
-  })
-
+describe('what the editor’s buttons wait for', () => {
   it('Save, Publish and New version wait with a reason', () => {
     const state = { status: 'DRAFT' as const, mayManage: true, busy: false, changed: 0, problems: 0 }
     expect(saveHeld(state)).toBe('tpl.held.nothingChanged')
@@ -134,51 +79,6 @@ describe('an e-mail template draft', () => {
     expect(mailProblems(offered, { subject: SERVICE_IT_V3.subject, body: SERVICE_IT_V3.body })).toEqual({})
     expect(mailProblems(offered, { subject: '', body: ' ' })).toEqual({ subject: [{ key: 'tpl.problem.subjectEmpty' }], body: [{ key: 'tpl.problem.bodyEmpty' }] })
     expect(mailProblems(offered, { subject: 'a\nb', body: '{{order.number}}' })).toEqual({ subject: [{ key: 'tpl.problem.oneLine' }], body: [{ key: 'tpl.problem.notOffered', params: { name: '{{order.number}}' } }] })
-  })
-})
-
-describe('the document templates list', () => {
-  const rows = rowsOf(answerOf(DEMO_TEMPLATES))
-  const row = (id: string) => rows.find((entry) => entry.id === id)!
-
-  it('one row per kind and language; a row opens its draft, else its version in use, else nothing', () => {
-    // B-W2b-F60: eight documents in two languages, the proforma and the commercial invoice last.
-    expect(rows).toHaveLength(16)
-    expect(rows.map((entry) => entry.id).slice(-4)).toEqual([rowId('PROFORMA', 'it'), rowId('PROFORMA', 'en'), rowId('COMMERCIAL_INVOICE', 'it'), rowId('COMMERCIAL_INVOICE', 'en')])
-    expect(row(rowId('QUOTE', 'it')).active?.id).toBe(QUOTE_IT_V2.id)
-    expect(openTarget(row(rowId('QUOTE', 'it')))).toBe(QUOTE_IT_V3.id)
-    expect(openTarget(row(rowId('PURCHASE_ORDER', 'it')))).toBe(PO_IT_V1.id)
-    expect(openTarget(row(rowId('DDT', 'it')))).toBeNull()
-    expect(openTarget(row(rowId('PROFORMA', 'it')))).toBe(PROFORMA_IT_V1.id)
-    expect(row(rowId('COMMERCIAL_INVOICE', 'en')).active?.id).toBe(COMMERCIAL_EN_V1.id)
-    expect(row(rowId('COMMERCIAL_INVOICE', 'en')).slot.layout).toBe('COMMERCIAL_INVOICE/1+t1')
-    expect(rowHeld(row(rowId('COMMERCIAL_INVOICE', 'it')), true)).toBe('tpl.list.nothingToDo')
-    expect(counts(rows)).toEqual({ inUse: 3, drafts: 3, fixed: 13 })
-  })
-
-  it('names every kind in both languages, and says in its own words what the proforma and the commercial invoice always print (B-W2b-F60)', () => {
-    for (const locale of LOCALES) {
-      const words = CATALOGUE[locale]['admin-templates'] ?? {}
-      for (const kind of DOCUMENT_TEMPLATE_KINDS) {
-        expect(words[`tpl.kind.${kind}`], `${locale} ${kind}`).toBeTruthy()
-        for (const part of MANDATORY_PARTS) expect(words[partWhyKey(kind, part)], `${locale} ${kind} ${part}`).toBeTruthy()
-      }
-    }
-    expect(partWhyKey('COMMERCIAL_INVOICE', 'FACTS')).toBe('tpl.partWhyOf.COMMERCIAL_INVOICE.FACTS')
-    expect(partWhyKey('PROFORMA', 'NOTICES')).toBe('tpl.partWhyOf.PROFORMA.NOTICES')
-    expect(partWhyKey('QUOTE', 'FACTS')).toBe('tpl.partWhy.FACTS')
-    expect(partWhyKey('COMMERCIAL_INVOICE', 'COMPANY_LEGAL')).toBe('tpl.partWhy.COMPANY_LEGAL')
-  })
-
-  it('a fixed-layout row without a draft cannot be ticked; bulk actions say their reach', () => {
-    expect(rowHeld(row(rowId('DDT', 'it')), true)).toBe('tpl.list.nothingToDo')
-    expect(rowHeld(row(rowId('QUOTE', 'it')), false)).toBe('tpl.held.noRight')
-    const chosen = [row(rowId('QUOTE', 'it')), row(rowId('PURCHASE_ORDER', 'it')), row(rowId('INVOICE_COPY', 'en'))]
-    expect(bulkReach(chosen, 'publish').applies.map((entry) => entry.id)).toEqual([rowId('QUOTE', 'it'), rowId('INVOICE_COPY', 'en')])
-    expect(bulkReach(chosen, 'retire').applies.map((entry) => entry.id)).toEqual([rowId('QUOTE', 'it'), rowId('PURCHASE_ORDER', 'it')])
-    expect(bulkReach(chosen, 'delete').left.map((entry) => entry.why)).toEqual(['tpl.bulk.left.noDraft'])
-    expect(startHeld(false, false)).toBe('tpl.held.noRight')
-    expect(startHeld(true, true)).toBe('tpl.held.busy')
   })
 })
 
@@ -243,38 +143,6 @@ function mockApi(answers: Array<{ status: number; body: unknown }>) {
 }
 
 describe('the template calls (platform/templates)', () => {
-  it('documents: list, a new draft with its key, save at the version read, publish, delete a draft', async () => {
-    const { api, calls } = mockApi([
-      { status: 200, body: answerOf(DEMO_TEMPLATES) },
-      { status: 201, body: { template: QUOTE_IT_V3 } },
-      { status: 200, body: { template: QUOTE_IT_V3 } },
-      { status: 200, body: { template: { ...QUOTE_IT_V3, status: 'ACTIVE' }, retired: { id: QUOTE_IT_V2.id, revision: 2 } } },
-      { status: 200, body: { deleted: QUOTE_IT_V3.id } },
-    ])
-    expect((await listDocumentTemplates(api, { companyId: 'c1' })).slots).toHaveLength(16)
-    await createDocumentTemplate(api, { companyId: 'c1', kind: 'QUOTE', language: 'it', from: QUOTE_IT_V2.id }, 'key-1')
-    await saveDocumentTemplate(api, QUOTE_IT_V3, { footer: null })
-    expect((await publishDocumentTemplate(api, QUOTE_IT_V3)).retired?.revision).toBe(2)
-    expect(await deleteDocumentTemplate(api, QUOTE_IT_V3)).toBe(QUOTE_IT_V3.id)
-    expect(calls.map((call) => `${call.method} ${call.url}`)).toEqual([
-      'GET /api/templates/documents?companyId=c1',
-      'POST /api/templates/documents',
-      `PUT /api/templates/documents/${QUOTE_IT_V3.id}`,
-      `POST /api/templates/documents/${QUOTE_IT_V3.id}/publish`,
-      `DELETE /api/templates/documents/${QUOTE_IT_V3.id}?version=${QUOTE_IT_V3.version}`,
-    ])
-    expect(calls[1]!.headers.get('idempotency-key')).toBe('key-1')
-    expect(calls[1]!.body).toEqual({ companyId: 'c1', kind: 'QUOTE', language: 'it', from: QUOTE_IT_V2.id })
-    expect(calls[2]!.body).toEqual({ version: QUOTE_IT_V3.version, footer: null })
-    expect(calls[3]!.body).toEqual({ version: QUOTE_IT_V3.version })
-    expect(calls[2]!.headers.get('x-csrf-token')).toBe('csrf-demo')
-  })
-
-  it('the PDFs are plain addresses through /api: a version’s preview, what prints now', () => {
-    expect(documentTemplatePreviewHref('t1')).toBe('/api/templates/documents/t1/preview')
-    expect(printsNowHref('c1', 'ORDER_CONFIRMATION', 'en')).toBe('/api/documents/sample?companyId=c1&type=ORDER_CONFIRMATION&language=en')
-  })
-
   it('mail: a new every-company draft, save, the preview (nothing sent)', async () => {
     const { api, calls } = mockApi([
       { status: 201, body: { template: { ...SERVICE_IT_V3, companyId: null } } },
@@ -291,7 +159,7 @@ describe('the template calls (platform/templates)', () => {
 })
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url))
-const FOLDERS = ['documents/doc-templates', 'documents/mail-templates', 'documents/template-editor', 'languages/partner', '../_shared/document-send/language', '../_shared/document-send/template']
+const FOLDERS = ['documents/mail-templates', 'documents/template-editor', 'languages/partner', '../_shared/document-send/language', '../_shared/document-send/template']
 const sources = (dir: string): string[] =>
   readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const path = join(dir, entry.name)
@@ -304,7 +172,7 @@ describe('the admin-templates catalogue', () => {
   const itc = CATALOGUE.it['admin-templates'] ?? {}
 
   it('the same keys and placeholders in it and en, all under tpl., none empty', () => {
-    expect(Object.keys(en).length).toBeGreaterThan(250)
+    expect(Object.keys(en).length).toBeGreaterThan(180)
     expect(Object.keys(itc).sort()).toEqual(Object.keys(en).sort())
     for (const key of Object.keys(en)) {
       expect(key.startsWith('tpl.'), key).toBe(true)
@@ -324,15 +192,15 @@ describe('the admin-templates catalogue', () => {
 })
 
 const LEFT_KEY = /\b(?:tpl|docs|problem|common|list|held)\.[a-zA-Z]+(?:\.[a-zA-Z_]+)*\b/
-const SCREENS = [docListScreen, editorScreen, mailListScreen, mailEditorScreen]
+const SCREENS = [mailListScreen, mailEditorScreen]
 
 function render(view: ComponentType<{ model: unknown }>, model: unknown, locale: (typeof LOCALES)[number]): string {
   return renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['shell']) }, createElement(view, { model })))
 }
 
-describe('SCR-630 to SCR-633 draw every case in both languages with no key left on screen', () => {
+describe('SCR-632 and SCR-633 draw every case in both languages with no key left on screen', () => {
   it('are the step’s screens, with their states', () => {
-    expect(SCREENS.map((screen) => screen.screen)).toEqual(['SCR-630', 'SCR-631', 'SCR-632', 'SCR-633'])
+    expect(SCREENS.map((screen) => screen.screen)).toEqual(['SCR-632', 'SCR-633'])
     for (const screen of SCREENS) {
       const ids = screen.cases.map((item) => item.id)
       expect(ids.some((id) => id === 'loading'), screen.screen).toBe(true)
@@ -351,22 +219,6 @@ describe('SCR-630 to SCR-633 draw every case in both languages with no key left 
     })
   }
 
-  it('says the editor’s words: the title, the locked parts, the held Publish, the placeholders’ problems', () => {
-    const draw = (id: string, locale: (typeof LOCALES)[number] = 'en') => render(editorScreen.view as ComponentType<{ model: unknown }>, editorScreen.cases.find((item) => item.id === id)!.model, locale).replace(/<!-- -->/g, '')
-    expect(draw('draft')).toContain('Template: Quote (Italiano)')
-    expect(draw('draft', 'it')).toContain('Modello: Preventivo (Italiano)')
-    expect(draw('draft')).toContain('Always printed')
-    expect(draw('draft')).toContain('The company&#x27;s legal data')
-    expect(draw('problems')).toContain('{{ordine.numero}} is not offered here')
-    expect(draw('in-use-draft-open')).toContain('Open draft version 3')
-    // B-W2b-F60: the commercial invoice's own lines, and the proforma's, in both languages.
-    expect(draw('commercial-invoice')).toContain('Template: Commercial invoice (for customs) (English)')
-    expect(draw('commercial-invoice')).toContain('The exporter&#x27;s EORI, the reason for the export, the destination country')
-    expect(draw('commercial-invoice', 'it')).toContain('Modello: Fattura commerciale (uso doganale) (English)')
-    expect(draw('commercial-invoice', 'it')).toContain('non imponibile (art. 8 DPR 633/1972)')
-    expect(draw('proforma-draft')).toContain('That it is not a tax document')
-    expect(draw('proforma-draft', 'it')).toContain('Che non è un documento fiscale')
-  })
 })
 
 // ---- B-TH-279 (threads plan TH-6, O-ADM-MAILTPL.replies-F01; back end B-W2b-422 + B-TH-046): Saved replies ------------------------------

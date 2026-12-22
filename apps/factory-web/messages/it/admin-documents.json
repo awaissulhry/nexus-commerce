@@ -6,20 +6,17 @@
     "count_other": "{count} serie",
     "keys": {
       "numbers": "Mostra le serie di numerazione",
-      "documents": "Mostra i modelli dei documenti",
       "mail": "Mostra i modelli e-mail",
-      "branding": "Mostra il marchio",
       "newSeries": "Nuova serie",
-      "required": "Mostra i documenti richiesti"
+      "required": "Mostra i documenti richiesti",
+      "looks": "Mostra l’aspetto dei documenti"
     },
-    "preview": "Anteprima di un documento",
     "views": {
       "label": "Quale elenco",
+      "looks": "Aspetto dei documenti",
       "numbers": "Numerazioni",
-      "documents": "Documenti",
       "mail": "E-mail",
-      "branding": "Marchio",
-      "required": "Documenti richiesti"
+      "required": "Documenti che devono esserci"
     },
     "company": {
       "label": "Società",

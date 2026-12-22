@@ -1,11 +1,11 @@
 'use client'
 
-import { useEffect, useId, type ReactNode } from 'react'
-import { ExternalLink, FileText, ImageOff, Mail, Palette, Store } from 'lucide-react'
+import { useId, type ReactNode } from 'react'
+import { ChevronLeft, ExternalLink, FileText, ImageOff, Mail, Palette, Store } from 'lucide-react'
 import type { BrandingView as Branding } from '@nexus/factory-domain/branding/contracts'
 import { LOGO_MAX_BYTES } from '@nexus/factory-domain/branding/rules'
 import { Banner, Card, EmptyState, Field, KeyValue } from '@nexus/ui/components'
-import { Button, Input, Pill, SegmentedControl, Select } from '@nexus/ui/primitives'
+import { Button, Input, Pill } from '@nexus/ui/primitives'
 import { brandingAttrs, checkBranding } from '@nexus/ui/tokens/branding'
 import '@nexus/ui/styles/branding.css'
 import { EditModeBar, FileDropzone } from '../../../../../lib/i18n/ds-parts'
@@ -15,6 +15,7 @@ import type { ListKey } from '../../../../../list-frame/model'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import { ListState, PageHead, StepUp } from '../../../shared/view/parts'
 import { sampleHref } from '../../api'
+import { CompanySelect, DocumentsTabs, usePageViewKeyList, usePageViewKeys, type PageView } from '../../view/DocumentsTabs'
 import {
   accentUses,
   changesOf,
@@ -26,7 +27,6 @@ import {
   shownOf,
   tokensOf,
   type BrandingDraft,
-  type BrandingPageView,
   type BrandingSectionModel,
   type LogoSlot,
 } from '../model'
@@ -35,7 +35,7 @@ import '../branding.css'
 export type { BrandingSectionModel } from '../model'
 
 export interface BrandingActions {
-  onView?: (view: BrandingPageView) => void
+  onView?: (view: PageView) => void
   onCompany?: (companyId: string) => void
   /** The form changed (null: back to what is saved). */
   onDraft?: (draft: BrandingDraft | null) => void
@@ -55,7 +55,7 @@ const NAMESPACES = ['admin', 'records', 'lists', 'admin-documents', 'admin-brand
  * company's logo and logo for dark pages, its accent colour (judged by the design system's contrast rule, per theme, in
  * words), the name its mail to partners goes out under and the name of its portal; beside them what partners will see —
  * the portal's head in the design system's branding tokens, the From line of a mail, the documents. Saved with the
- * EditModeBar (⌘S) and a fresh code. 1 / 2 / 5 switch the page's lists. Fetches nothing (BrandingSection.tsx reads the API).
+ * EditModeBar (⌘S) and a fresh code. Reached from How papers look, where the logo and the colour are one press. Fetches nothing (BrandingSection.tsx reads the API).
  */
 export function BrandingView({ model, actions }: { model: BrandingSectionModel; actions?: BrandingActions }) {
   return (
@@ -65,71 +65,22 @@ export function BrandingView({ model, actions }: { model: BrandingSectionModel; 
   )
 }
 
-function useViewKeys(model: BrandingSectionModel, actions?: BrandingActions) {
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.metaKey || event.ctrlKey || event.altKey || model.stepUp?.open) return
-      const target = event.target as HTMLElement | null
-      if (target && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.closest('[role="dialog"]'))) return
-      if (event.key === '1') actions?.onView?.('numbers')
-      else if (event.key === '2') actions?.onView?.('documents')
-      // B-W2b-432: the e-mail templates.
-      else if (event.key === '3') actions?.onView?.('mail')
-      // B-W2b-177: Required documents.
-      else if (event.key === '6') actions?.onView?.('required')
-      else return
-      event.preventDefault()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [model.stepUp?.open, actions])
-}
-
 function BrandingPage({ model, actions }: { model: BrandingSectionModel; actions?: BrandingActions }) {
   const t = useT('admin-branding')
   const td = useT('admin-documents')
   const ta = useT('admin')
-  useViewKeys(model, actions)
-  const active = model.companies.filter((company) => company.status === 'ACTIVE')
-  const keys: ListKey[] = [
-    { keys: ['1'], does: td('docs.keys.numbers') },
-    { keys: ['2'], does: td('docs.keys.documents') },
-    // B-W2b-432: the e-mail templates.
-    { keys: ['3'], does: td('docs.keys.mail') },
-    // 5: Branding's place among the design's six lists (E-mails and Labels, 3 and 4, come with their steps).
-    { keys: ['5'], does: td('docs.keys.branding') },
-    { keys: ['6'], does: td('docs.keys.required') },
-    { keys: ['⌘', 'S'], does: t('brand.keys.save') },
-  ]
+  usePageViewKeys(actions?.onView, model.stepUp?.open === true)
+  const keys: ListKey[] = [...usePageViewKeyList(), { keys: ['⌘', 'S'], does: t('brand.keys.save') }]
   return (
     <div className="fw-adm fw-adm-docs fw-brand">
-      <PageHead intro={t('brand.intro')} />
+      <DocumentsTabs view="looks" onView={actions?.onView} />
       <div className="fw-brand-band">
-        <SegmentedControl
-          ariaLabel={td('docs.views.label')}
-          size="sm"
-          value="branding"
-          onChange={(value) => actions?.onView?.(value as BrandingPageView)}
-          options={[
-            { value: 'numbers', label: td('docs.views.numbers') },
-            { value: 'documents', label: td('docs.views.documents') },
-            // B-W2b-432: the e-mail templates.
-            { value: 'mail', label: td('docs.views.mail') },
-            { value: 'branding', label: td('docs.views.branding') },
-            // B-W2b-177: Required documents.
-            { value: 'required', label: td('docs.views.required') },
-          ]}
-        />
-        {active.length > 1 && model.companyId && (
-          <Select size="sm" aria-label={td('docs.company.label')} value={model.companyId} onChange={(event) => actions?.onCompany?.(event.target.value)}>
-            {active.map((company) => (
-              <option key={company.id} value={company.id}>
-                {company.name}
-              </option>
-            ))}
-          </Select>
-        )}
+        <Button size="sm" variant="quiet" onClick={() => actions?.onView?.('looks')}>
+          <ChevronLeft size={14} aria-hidden /> {td('docs.views.looks')}
+        </Button>
+        <CompanySelect companies={model.companies} companyId={model.companyId} onCompany={actions?.onCompany} />
       </div>
+      <PageHead intro={t('brand.intro')} />
       {model.notice && (
         <Banner tone={model.notice.tone} onDismiss={actions?.onDismissNotice}>
           {t(model.notice.key, model.notice.params)}

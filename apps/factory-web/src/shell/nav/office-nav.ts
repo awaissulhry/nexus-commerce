@@ -461,7 +461,9 @@ export const OFFICE_PAGES: ReadonlySet<string> = new Set([
   // B-W0-28 Admin: Documents & numbering, Languages & formats, Connections & API (and a connection), Import & export,
   // Audit log.
   '/admin/documents',
-  // B-W2b-432: a document template's and an e-mail template's version (the builder pages SCR-631, SCR-633).
+  // The designer of the papers' look; B-W2b-432: an e-mail template's version (SCR-633). An old address of a document template opens
+  // How papers look.
+  '/admin/documents/looks/[lookId]',
   '/admin/documents/templates/[templateId]',
   '/admin/documents/mail/[templateId]',
   '/admin/languages',

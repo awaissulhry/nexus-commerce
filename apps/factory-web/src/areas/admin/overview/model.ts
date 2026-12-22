@@ -200,7 +200,7 @@ export function readyLists(facts: OverviewFacts, picked: number, prefix: string,
     if (setup.state !== 'ok') return point('numbers', pending(setup))
     if (!setup.value.numbers) return point('numbers', notYours('numbering.view'))
     const own = setup.value.numbers.companies
-    const door = admin('/documents')
+    const door = admin('/documents?view=numbers')
     if (own.length === 0) return point('numbers', said('blocked', 'detail.blocked.company'), door)
     const first = own.find((entry) => entry.missing.length > 0)
     if (!first) return point('numbers', said('done', 'detail.numbers.done', { count: own[0]!.needed }), door)
