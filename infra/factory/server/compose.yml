@@ -168,10 +168,10 @@ services:
       <<: *program-env
       FACTORY_HOST: 0.0.0.0
       FACTORY_PORT: '8190'
-      # The API holds about 2 GB at rest. The measurement (GOLIVE 12-02, sha-eb12843245, --trace-gc): live heap after a
-      # full GC 1973 MB idle, 2125 MB after the first webhook request. Node's default limit on an 8 GB machine is
-      # ~2096 MB, and there the first made-up request to POST /inbound/... ended the process (heap out of memory). The
-      # worker and the scheduler hold ~0.6 GB and keep the default.
+      # Measured 2026-12-22 (live heap after a full GC): 1.64 GB before any database client, about 165 MB for the one database
+      # engine, and a few MB at most for each database scope that asks (each customer, supplier and floor site; the office of
+      # each company). Node's own limit, ~2096 MB, is too low for that. apps/factory-api's
+      # core/memory-budget.vitest.test.ts reads the three limits of this file and fails when a process no longer fits.
       NODE_OPTIONS: '--max-old-space-size=3584'
     healthcheck:
       # /ready: 200 when the database and Redis both answer (apps/factory-api/src/core/app.ts), else 503.
@@ -184,10 +184,18 @@ services:
   factory-worker:
     <<: *program
     command: ['node', 'dist/background.js', 'worker']
+    environment:
+      <<: *program-env
+      # Node's own limit, written down so that it does not change with the machine: about 0.4 GB before any database
+      # engine, then as the API above.
+      NODE_OPTIONS: '--max-old-space-size=2048'
 
   factory-scheduler:
     <<: *program
     command: ['node', 'dist/background.js', 'scheduler']
+    environment:
+      <<: *program-env
+      NODE_OPTIONS: '--max-old-space-size=2048'
 
   factory-web:
     image: '${FACTORY_REGISTRY:?set FACTORY_REGISTRY to ghcr.io/OWNER}/factory-web:${FACTORY_IMAGE_TAG:?set FACTORY_IMAGE_TAG to sha-COMMIT or main}'

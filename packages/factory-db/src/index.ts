@@ -3,6 +3,9 @@
 // Only the scoped client is exported, never the PrismaClient class: every query runs through a scope (db-kit's
 // TenantPg). The types and enums of the generated client are exported for the code that uses it.
 export {
+  CLIENT_HEAP_BOUND_MB,
+  DEFAULT_CLIENT_CAPACITY,
+  ENGINE_HEAP_BOUND_MB,
   openFactoryDatabase,
   RUNTIME_LOGIN_AUDIT,
   type FactoryClient,
