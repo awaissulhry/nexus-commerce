@@ -249,6 +249,21 @@ export interface ResultRow {
   raisedOnly: boolean
 }
 
+type PoLine = Pick<DraftLine, 'row' | 'qty'>
+
+/** What this press put on that PO: the new lines the server took, then the lines it raised there, at the server's number. */
+export function poLines(answer: DraftAnswer, groups: readonly DraftGroup[], poId: string): PoLine[] {
+  const po = answer.createdPos.find(p => p.id === poId)
+  const skipped = new Set(answer.skipped.map(s => s.productId))
+  const g = po && groups.find(x => x.kind === 'supplier' && x.supplierId === po.supplierId)
+  const added = g ? sending(g).filter(l => !l.raise && !skipped.has(l.row.productId)) : []
+  const raised = (answer.raised ?? []).filter(r => r.purchaseOrderId === poId).flatMap(r => {
+    const row = groups.flatMap(x => x.lines).find(l => l.row.productId === r.productId)?.row
+    return row ? [{ row, qty: r.to }] : []
+  })
+  return [...added, ...raised]
+}
+
 /** "1 draft PO made · 2 lines raised". */
 export function madeWords(a: DraftAnswer): string {
   const made: string[] = []
@@ -262,19 +277,18 @@ export function madeWords(a: DraftAnswer): string {
 export function resultRows(answer: DraftAnswer, groups: readonly DraftGroup[]): ResultRow[] {
   const rows: ResultRow[] = []
   const lines = groups.flatMap(g => g.lines)
-  const raisedOn = (poId: string) => (answer.raised ?? []).filter(r => r.purchaseOrderId === poId).map(r => {
-    const row = lines.find(l => l.row.productId === r.productId)?.row
-    return { ...r, words: `${row?.sku ?? r.productId} ${r.from} → ${r.to}`, cents: row ? rowValueCents(row, r.to) ?? 0 : 0 }
-  })
-  const sum = (list: ReadonlyArray<{ cents: number }>) => list.reduce((n, x) => n + x.cents, 0)
+  const raisedOn = (poId: string) => (answer.raised ?? []).filter(r => r.purchaseOrderId === poId)
+  const raisedWords = (list: NonNullable<DraftAnswer['raised']>) =>
+    `raised: ${list.map(r => `${lines.find(l => l.row.productId === r.productId)?.row.sku ?? r.productId} ${r.from} → ${r.to}`).join(', ')}`
+  /** Each PO's own value: the lines this press put on it. */
+  const valueOf = (poId: string) => poLines(answer, groups, poId).reduce((n, l) => n + (rowValueCents(l.row, l.qty) ?? 0), 0)
   for (const po of answer.createdPos) {
     const up = raisedOn(po.id)
     const g = groups.find(x => x.supplierId === po.supplierId)
     rows.push({
       kind: 'po', id: po.id, ref: po.poNumber, forWhom: po.supplierName ?? g?.name ?? 'Supplier',
-      detail: `${po.itemCount} ${po.itemCount === 1 ? 'line' : 'lines'} · ${po.totalUnits} units${po.addedToExisting ? ' · added to the open draft' : ''}${up.length ? ` · raised: ${up.map(u => u.words).join(', ')}` : ''}`,
-      // Each PO's own value: its new lines and the lines raised on it.
-      valueCents: g ? sum(sending(g).filter(l => !l.raise).map(l => ({ cents: rowValueCents(l.row, l.qty) ?? 0 }))) + sum(up) : null,
+      detail: `${po.itemCount} ${po.itemCount === 1 ? 'line' : 'lines'} · ${po.totalUnits} units${po.addedToExisting ? ' · added to the open draft' : ''}${up.length ? ` · ${raisedWords(up)}` : ''}`,
+      valueCents: g ? valueOf(po.id) : null,
       email: po.supplierEmail, added: po.addedToExisting, raisedOnly: false,
     })
   }
@@ -283,7 +297,7 @@ export function resultRows(answer: DraftAnswer, groups: readonly DraftGroup[]): 
     const up = raisedOn(poId)
     rows.push({
       kind: 'po', id: poId, ref: up[0].poNumber, forWhom: up[0].supplierName ?? groups.find(g => g.supplierId === up[0].supplierId)?.name ?? 'Supplier',
-      detail: `raised: ${up.map(u => u.words).join(', ')}`, valueCents: sum(up), email: null, added: true, raisedOnly: true,
+      detail: raisedWords(up), valueCents: valueOf(poId), email: null, added: true, raisedOnly: true,
     })
   }
   const make = groups.find(g => g.kind === 'make')
@@ -310,7 +324,7 @@ export function skippedWords(answer: DraftAnswer, rows: readonly SuggestionRow[]
  * The mail to the supplier: subject and body with the PO lines (sent by the person's own mail app; Nexus sends nothing).
  * No link to the factory PDF: it needs a Nexus sign-in, and a mail app cannot be handed a file. The person attaches it.
  */
-export function supplierMail(poNumber: string, supplierName: string, lines: readonly DraftLine[]): { subject: string; body: string } {
+export function supplierMail(poNumber: string, supplierName: string, lines: readonly PoLine[]): { subject: string; body: string } {
   const body = [
     `Hello ${supplierName},`,
     '',
@@ -321,6 +335,10 @@ export function supplierMail(poNumber: string, supplierName: string, lines: read
   ].join('\n')
   return { subject: `Purchase order ${poNumber}`, body }
 }
+
+/** The mail of one PO of the answer: only the lines that are on that PO (a supplier can have two open drafts). */
+export const poMail = (answer: DraftAnswer, groups: readonly DraftGroup[], m: Pick<ResultRow, 'id' | 'ref' | 'forWhom'>): { subject: string; body: string } =>
+  supplierMail(m.ref, m.forWhom, poLines(answer, groups, m.id))
 
 export function mailtoHref(email: string | null, mail: { subject: string; body: string }): string {
   return `mailto:${email ?? ''}?subject=${encodeURIComponent(mail.subject)}&body=${encodeURIComponent(mail.body)}`

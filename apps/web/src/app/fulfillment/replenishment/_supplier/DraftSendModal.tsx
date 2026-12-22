@@ -22,7 +22,7 @@ import { getBackendUrl } from '@/lib/backend-url'
 import { commandConflictMessage, commandKeyFor, sendCommand } from '@/lib/command-key'
 import Link from '@/lib/workspaces/Link'
 import {
-  createLabel, draftAnswerFrom, draftRequest, draftTotals, mailtoHref, openDraftWords, resultRows, skippedWords, supplierMail, type DraftAnswer, type DraftGroup, type ResultRow,
+  createLabel, draftAnswerFrom, draftRequest, draftTotals, mailtoHref, openDraftWords, poMail, resultRows, skippedWords, type DraftAnswer, type DraftGroup, type ResultRow,
 } from '../_suggestions/bulkModel'
 import { orderAsk, rowValueCents, type SuggestionRow } from '../_suggestions/suggestionsModel'
 import {
@@ -102,7 +102,7 @@ export function DraftSendModal({ groups, make, notes, suppliers, heldReason, onQ
     }
   }
 
-  if (mailFor) {
+  if (mailFor && done) {
     return <MailPreview row={mailFor} done={done} suppliers={suppliers} onClose={() => setMailFor(null)} onCopied={() => toast('E-mail copied.', 'success')} />
   }
 
@@ -137,7 +137,7 @@ export function DraftSendModal({ groups, make, notes, suppliers, heldReason, onQ
             const g = groups.find(x => x.supplierId === answer.createdPos.find(p => p.id === m.id)?.supplierId)
             // With a raise the supplier's lines are on two rows or partly there already: only the euros are worked out per PO.
             const foreign = g && !answer.raised?.some(r => r.supplierId === g.supplierId) ? foreignValueWords(g) : null
-            const mail = mailOf(m, draftGroups, answer)
+            const mail = poMail(answer, draftGroups, m)
             return {
               id: m.id,
               cells: [
@@ -231,12 +231,6 @@ export function DraftSendModal({ groups, make, notes, suppliers, heldReason, onQ
   )
 }
 
-function mailOf(m: ResultRow, groups: readonly DraftGroup[], answer: DraftAnswer | null): { subject: string; body: string } {
-  const supplierId = answer?.createdPos.find(p => p.id === m.id)?.supplierId ?? null
-  const g = groups.find(x => x.kind === 'supplier' && x.supplierId === supplierId)
-  return supplierMail(m.ref, m.forWhom, g?.lines.filter(l => l.on && !l.leftOut) ?? [])
-}
-
 function mailText(m: ResultRow, mail: { subject: string; body: string }): string {
   return `${m.email ? `To: ${m.email}\n` : ''}Subject: ${mail.subject}\n\n${mail.body}`
 }
@@ -244,13 +238,13 @@ function mailText(m: ResultRow, mail: { subject: string; body: string }): string
 /** R10 step 3: the e-mail to the supplier, previewed. Only "Open in mail app" leaves Nexus, into the person's own mail app. */
 function MailPreview({ row, done, suppliers, onClose, onCopied }: {
   row: ResultRow
-  done: { answer: DraftAnswer; draftGroups: DraftGroup[] } | null
+  done: { answer: DraftAnswer; draftGroups: DraftGroup[] }
   suppliers: ReadonlyMap<string, SupplierInfo>
   onClose: () => void
   onCopied: () => void
 }) {
-  const mail = mailOf(row, done?.draftGroups ?? [], done?.answer ?? null)
-  const po = done?.answer.createdPos.find(p => p.id === row.id)
+  const mail = poMail(done.answer, done.draftGroups, row)
+  const po = done.answer.createdPos.find(p => p.id === row.id)
   const info = po?.supplierId ? suppliers.get(po.supplierId) ?? null : null
   const email = row.email ?? info?.email ?? null
   const phone = info?.phone?.trim() || null

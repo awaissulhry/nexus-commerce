@@ -24,7 +24,7 @@ import { commandConflictMessage, sendCommand, useCommandKey } from '@/lib/comman
 import Link from '@/lib/workspaces/Link'
 import {
   createLabel, draftAnswerFrom, draftGroups, draftRequest, draftTotals, fillWords, groupValueCents, madeWords, mailtoHref, moqRaise, moqRaiseWords,
-  openDraftWords, orders, resultRows, skippedWords, supplierMail, totalsWords, type DraftAnswer, type DraftGroup,
+  openDraftWords, orders, poMail, resultRows, skippedWords, totalsWords, type DraftAnswer, type DraftGroup,
 } from './bulkModel'
 import { PackStepper } from '../_lib/PackStepper'
 import { euros, rowValueCents, type ContainerFill, type SuggestionRow } from './suggestionsModel'
@@ -105,8 +105,7 @@ export function BulkDraftModal({ rows, fills, heldReason, windowHref, onClose, o
           align={['left', 'left', 'right', 'left']}
           widths={['22%', '30%', '14%', undefined]}
           rows={made.map(m => {
-            const g = groups.find(x => x.supplierId && m.kind === 'po' && answer.createdPos.find(p => p.id === m.id)?.supplierId === x.supplierId)
-            const mail = m.kind === 'po' ? supplierMail(m.ref, m.forWhom, g?.lines.filter(l => l.on && !l.leftOut) ?? []) : null
+            const mail = m.kind === 'po' && !m.raisedOnly ? poMail(answer, groups, m) : null
             return {
               id: m.id,
               cells: [
@@ -121,8 +120,8 @@ export function BulkDraftModal({ rows, fills, heldReason, windowHref, onClose, o
                 m.kind === 'po' ? (
                   <div key="next" className={s.groupActions}>
                     <Button size="sm" asChild><a href={pdfUrl(m.id)} target="_blank" rel="noopener"><FileText size={13} aria-hidden /> Factory PDF</a></Button>
-                    {mail && !m.raisedOnly && <Button size="sm" asChild><a href={mailtoHref(m.email, mail)}><Mail size={13} aria-hidden /> E-mail supplier</a></Button>}
-                    {mail && !m.raisedOnly && (
+                    {mail && <Button size="sm" asChild><a href={mailtoHref(m.email, mail)}><Mail size={13} aria-hidden /> E-mail supplier</a></Button>}
+                    {mail && (
                       <Button size="sm" variant="quiet" className="icon" aria-label={`Copy the e-mail for ${m.ref}`}
                         onClick={() => { void navigator.clipboard?.writeText(`${mail.subject}\n\n${mail.body}`).then(() => toast('E-mail copied.', 'success')) }}>
                         <Copy size={13} aria-hidden />

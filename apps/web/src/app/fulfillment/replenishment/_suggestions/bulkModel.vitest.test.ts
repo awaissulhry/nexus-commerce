@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { CommandKey } from '@/lib/command-key'
 import {
-  createLabel, dismissReason, draftGroups, draftRequest, draftTotals, madeWords, moqRaise, moqRaiseWords, openDraftWords, resultRows, skippedWords, stepQty,
+  createLabel, dismissReason, draftGroups, draftRequest, draftTotals, madeWords, moqRaise, moqRaiseWords, openDraftWords, poMail, resultRows, skippedWords, stepQty,
   supplierMail, totalsWords,
 } from './bulkModel'
 import { draftIntent, pressGate, rowDraftWords } from './draftPress'
@@ -126,6 +126,29 @@ describe('a draft that is too small is raised, never skipped and never lowered',
     expect(madeWords({ ...base, createdPos: [created], raised })).toBe('1 draft PO made · 1 line raised')
     expect(madeWords({ ...base, createdPos: [], raised })).toBe('1 line raised')
     expect(madeWords({ ...base, createdPos: [], raised: [] })).toBe('Nothing new was made')
+  })
+  describe('two open drafts at one supplier: each mail lists the lines that are on that PO', () => {
+    // BAG is raised on the older PO-1; NEW joins the newest draft PO-2; TWICE was put on PO-1 by somebody else first.
+    const fresh = row({ sku: 'NEW', preferredSupplierId: 's1', reorderQuantity: 10 })
+    const twice = row({ sku: 'TWICE', preferredSupplierId: 's1', reorderQuantity: 7 })
+    const gs = draftGroups([small, fresh, twice])
+    const po2 = { id: '2', poNumber: 'PO-2', supplierId: 's1', supplierName: 'Shenzhen', supplierEmail: null, itemCount: 4, totalUnits: 10, addedToExisting: true }
+    // The server's number wins: somebody had raised the line to 24 in the meantime.
+    const raised = [{ productId: 'p-BAG', purchaseOrderId: '1', poNumber: 'PO-1', supplierId: 's1', supplierName: 'Shenzhen', from: 1, to: 24 }]
+    const answer = { createdPos: [po2], raised, createdWorkOrders: [], itemsAccepted: 2, skipped: [{ productId: 'p-TWICE', reason: 'ALREADY_ON_DRAFT' as const, purchaseOrderId: '1', poNumber: 'PO-1' }] }
+    const listed = (a: typeof answer, m: { id: string; ref: string }) => poMail(a, gs, { ...m, forWhom: 'Shenzhen' }).body.split('\n').filter(l => l.startsWith('- '))
+
+    it('the new line on its PO, the raised line on the other one with the server\'s number', () => {
+      expect(listed(answer, { id: '2', ref: 'PO-2' })).toEqual(['- NEW · NEW: 10 units'])
+      expect(listed(answer, { id: '1', ref: 'PO-1' })).toEqual(['- BAG · BAG: 24 units'])
+    })
+    it('new and raised lines on the same draft are in one mail', () => {
+      const same = { ...answer, raised: [{ ...raised[0], purchaseOrderId: '2', poNumber: 'PO-2' }] }
+      expect(listed(same, { id: '2', ref: 'PO-2' })).toEqual(['- NEW · NEW: 10 units', '- BAG · BAG: 24 units'])
+    })
+    it('the value beside each PO counts the same lines', () => {
+      expect(resultRows(answer, gs).map(r => [r.ref, r.valueCents])).toEqual([['PO-2', 10_000], ['PO-1', 24_000]])
+    })
   })
   it('a draft that changed meanwhile is named', () => {
     expect(skippedWords({ createdPos: [], createdWorkOrders: [], itemsAccepted: 0, skipped: [{ productId: 'p-BAG', reason: 'DRAFT_CHANGED', poNumber: 'PO-1' }] }, [small]))
