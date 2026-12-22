@@ -1,5 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
+import { isUuid } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { QUALITY_NCR_MANAGE, QUALITY_NCR_RAISE } from '@nexus/factory-domain/quality/ncr/permissions'
 import type { NcrStage } from '@nexus/factory-domain/quality/ncr/rules'
@@ -7,7 +8,7 @@ import { ANSWER_RIGHTS, answerHeld, CLOSE_RIGHT, mayAnswer, PROBLEM_ANSWERS, tab
 import type { CommandCaller } from '../../../core/command'
 import { workerGatesFor } from '../../people/privacy/worker-gate'
 import { workerNames } from '../../production/scans/store'
-import { officeOf, visibleNcr } from '../ncr/ncr'
+import { officeOf } from '../ncr/ncr'
 import { listNcrs } from '../ncr/reads'
 import { NCR_RECORD, type NcrSummaryView, type Reader } from '../ncr/store'
 import { holdersReader, mayAt } from './access'
@@ -47,9 +48,13 @@ async function factsOf(db: Reader, items: readonly NcrSummaryView[]) {
   return { rows, decisions, answers, basketOf, baskets, holds, orders, photos, gates, users, workers }
 }
 
-/** The standing answer: the newest decision, and what the person picked (kept on the answer's audit row). */
+/**
+ * The standing answer, and what the person picked (kept on the answer's audit row). A problem answered in parts on its own page has several
+ * decisions: the one that waits for a yes stands first, then one not carried out, then the newest.
+ */
 export function answeredOf(facts: NonNullable<Facts>, ncrId: string) {
-  const decision = facts.decisions.find((row) => row.ncrId === ncrId) ?? null
+  const own = facts.decisions.filter((row) => row.ncrId === ncrId)
+  const decision = own.find((row) => row.doneAt === null && row.approvalRequired && row.approvedAt === null) ?? own.find((row) => row.doneAt === null) ?? own[0] ?? null
   if (!decision) return null
   const picked = facts.answers.map((row) => ({ ncrId: row.recordId, ...((row.after ?? {}) as { answer?: ProblemAnswer; decisionId?: string; stepId?: string | null }) })).find((row) => row.ncrId === ncrId && row.decisionId === decision.id) ?? null
   return { decision, answer: picked?.answer ?? null, stepId: picked?.stepId ?? null }
@@ -134,13 +139,9 @@ export async function listProblems(caller: CommandCaller, query: { readonly site
 /** One problem as the list shows it, with the facts behind its answers (the wall is the nonconformance's own). */
 export async function problemFacts(caller: CommandCaller, problemId: string) {
   const context = officeOf(caller)
-  const { row } = await visibleNcr(caller, problemId, QUALITY_NCR_MANAGE).catch(async (error: unknown) => {
-    // A reader who may not manage still reads it: the list's own wall says whether it is there.
-    const list = await listNcrs(caller, { stage: 'OPEN,CONTAINED,DECIDED,CLOSED,CANCELLED' } as Parameters<typeof listNcrs>[1])
-    const found = list.items.find((item) => item.id === problemId)
-    if (!found) throw error
-    return { context, row: { siteId: found.siteId, number: found.number } }
-  })
+  // Its number, then the list's own walls on it: one the reader may not see is not found, as a made-up id is.
+  const row = isUuid(problemId) ? await caller.withClient((client) => client.nonconformance.findUnique({ where: { id: problemId }, select: { siteId: true, number: true } })) : null
+  if (!row) throw new NotFoundError('Problem not found.')
   const list = await listNcrs(caller, { siteId: row.siteId, q: row.number, stage: 'OPEN,CONTAINED,DECIDED,CLOSED,CANCELLED' } as Parameters<typeof listNcrs>[1])
   const item = list.items.find((one) => one.id === problemId)
   if (!item) throw new NotFoundError('Problem not found.')

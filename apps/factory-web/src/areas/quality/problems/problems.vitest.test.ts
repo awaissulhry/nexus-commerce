@@ -6,7 +6,8 @@ import { ApiError } from '../../../lib/api/errors'
 import { LOCALES } from '../../../lib/i18n/locales'
 import { createTranslator, messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
-import { problemTabsFor } from '../_tabs/ProblemTabs'
+import { queueItem } from '../../home/today/links'
+import { PROBLEMS_PAGE, problemTabsFor } from '../_tabs/ProblemTabs'
 import { designScreen } from './fixtures'
 import { chipsOf, departmentsOf, NEW_PROBLEM, NO_DRAFT, NS, ownTab, piecesOf, problemOf, raiseHeld, showsIn, stepOf } from './model'
 
@@ -64,6 +65,11 @@ it('a plain hold is let go in one press; a quality hold goes to its own checks, 
   expect(html).toContain('/w/SEED-A/quality/holds?open=h3')
   expect(html).not.toContain('/w/SEED-A/quality/holds?open=h4')
   expect(html).toContain('Quality lets it go')
+})
+
+it('Today opens an answer that waits for a yes at the page where the yes is one press', () => {
+  const row = { kind: 'NCR_DECISION', key: 'k', decide: null, companyId: 'c', siteId: 's', record: { type: 'Nonconformance', id: 'n 1', label: 'SEED-NCR-1' } }
+  expect(queueItem(row as never, '/w/SEED-A', new Set([PROBLEMS_PAGE])).href).toBe('/w/SEED-A/quality/ncr/decide?problem=n%201')
 })
 
 it('the new problem asks one line; to stop something it asks its code', () => {

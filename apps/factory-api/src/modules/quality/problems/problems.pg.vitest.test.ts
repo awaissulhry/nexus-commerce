@@ -13,6 +13,7 @@ import { buildApp } from '../../../core/app'
 import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/auth/roles/system-roles'
+import { answeredOf } from './read'
 import { addUser, Browser, enrolTotp, startHarness, stepUp, type Harness, type TestTenant } from '../../../platform/auth/sessions/testing/harness'
 
 /**
@@ -270,4 +271,13 @@ describe('what the floor tells the office', () => {
     await ok('quinn', 'POST', `/quality/problems/told/${plain}/bring-back`, {})
     expect((await ok('quinn', 'GET', '/quality/problems/told')).told.find((row: Json) => row.id === plain).away).toBeNull()
   })
+})
+
+it('of a problem answered in parts, the part that waits for a yes stands first, then the one not made, then the newest', () => {
+  const part = (id: string, over: Json = {}) => ({ id, ncrId: 'n', approvalRequired: false, approvedAt: null, doneAt: new Date(), ...over })
+  const standing = (...decisions: Json[]) => answeredOf({ decisions, answers: [] } as never, 'n')?.decision.id
+  expect(standing(part('new'), part('open', { doneAt: null }), part('waits', { doneAt: null, approvalRequired: true }))).toBe('waits')
+  expect(standing(part('new'), part('open', { doneAt: null }))).toBe('open')
+  expect(standing(part('new'), part('old'))).toBe('new')
+  expect(standing()).toBeUndefined()
 })
