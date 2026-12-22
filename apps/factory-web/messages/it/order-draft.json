@@ -340,6 +340,8 @@
   },
   "still": {
     "none": "Niente è ancora aperto.",
+    "count_one": "{count} cosa ancora aperta",
+    "count_other": "{count} cose ancora aperte",
     "row": "{product} · riga {seq}",
     "title": "Ancora aperto",
     "subject": "Un oggetto — basta una parola",

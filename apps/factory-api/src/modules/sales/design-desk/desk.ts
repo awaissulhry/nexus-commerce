@@ -64,6 +64,8 @@ type Why = keyof typeof WHY_RANK
 const whyOf = (reason: string): Why => (reason === 'MENTIONED' ? 'HELP_ASKED' : reason === 'ADDED' ? 'GIVEN' : 'ON_IT')
 
 const unique = <T>(values: readonly T[]): T[] => [...new Set(values)]
+/** The customer as every other page names it. */
+const nameOf = (party: { readonly legalName: string; readonly tradeName: string | null }): string => party.tradeName ?? party.legalName
 
 /** The order's conversation, as the designer's wall asks it. */
 type Place = { readonly recordType: string; readonly recordId: string; readonly companyId: string; readonly siteId: null; readonly partyId: string }
@@ -79,13 +81,13 @@ export async function designDesk(caller: CommandCaller): Promise<DesignDeskView>
     const own = await ownOrdersOf(client, context)
     const orders = await client.salesOrder.findMany({
       where: { AND: [seenOrdersWhere(context, own), { status: { in: [...DESK_ORDER_STATUSES] } }] },
-      select: { id: true, number: true, companyId: true, partyId: true, status: true, createdAt: true, pictureFileId: true, language: true /* owr-s1-f12b */, party: { select: { code: true, legalName: true } }, portalOrderRequests: { select: { subject: true }, orderBy: { createdAt: 'asc' }, take: 1 } },
+      select: { id: true, number: true, companyId: true, partyId: true, status: true, createdAt: true, pictureFileId: true, language: true /* owr-s1-f12b */, party: { select: { code: true, legalName: true, tradeName: true } }, portalOrderRequests: { select: { subject: true }, orderBy: { createdAt: 'asc' }, take: 1 } },
       orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
       take: SEEN_MAX,
     })
     const requests = await client.portalOrderRequest.findMany({
       where: { AND: [seenRequestsWhere(context, own), { status: { in: ['DRAFT', 'SENT'] } }] },
-      select: { id: true, number: true, companyId: true, partyId: true, status: true /* owr-s1-f12a */, createdAt: true, subject: true, pictureFileId: true, party: { select: { code: true, legalName: true, language: true /* owr-s1-r5-3: its send's language */ } } },
+      select: { id: true, number: true, companyId: true, partyId: true, status: true /* owr-s1-f12a */, createdAt: true, subject: true, pictureFileId: true, party: { select: { code: true, legalName: true, tradeName: true, language: true /* owr-s1-r5-3: its send's language */ } } },
       orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
       take: SEEN_MAX,
     })
@@ -251,7 +253,7 @@ export async function designDesk(caller: CommandCaller): Promise<DesignDeskView>
           id: record.id,
           number: record.order?.number ?? record.request?.number ?? null,
           subject: record.order ? (record.order.portalOrderRequests[0]?.subject ?? null) : (record.request?.subject ?? null),
-          party: { code: party.code, name: party.legalName },
+          party: { code: party.code, name: nameOf(party) },
           why: record.row.why,
           since: toUtcIso(record.row.since),
           picture: pictures.get(record.id) ?? null,
@@ -268,14 +270,14 @@ export async function designDesk(caller: CommandCaller): Promise<DesignDeskView>
         const request = approval.recordType === REQUEST_RECORD ? requestOf.get(approval.recordId) : undefined
         if (request) {
           return [{ record: 'REQUEST' as const, approvalId: approval.id, orderId: request.id, number: request.number ?? '', subject: request.subject, kind: approval.kind as 'PROOF' | 'ARTWORK', sentAt: toUtcIso(approval.createdAt), state: approval.status,
-            party: { code: request.party.code, name: request.party.legalName }, pieces: requestPieces.get(request.id) ?? 0, life: orderLifeOf({ request: { status: request.status } }).life, send: requestSendOf(request), ...toOffice(requestPlaceOf(request)), change: changeOf(approval), waits: waiting.get(request.id) ?? null }]
+            party: { code: request.party.code, name: nameOf(request.party) }, pieces: requestPieces.get(request.id) ?? 0, life: orderLifeOf({ request: { status: request.status } }).life, send: requestSendOf(request), ...toOffice(requestPlaceOf(request)), change: changeOf(approval), waits: waiting.get(request.id) ?? null }]
         }
         const orderId = designRecords.orderOf(approval) // owr-s1-r5-2
         const order = orderId ? orderOf.get(orderId) : undefined
         if (!order) return []
         return [{ record: 'ORDER' as const, approvalId: approval.id, orderId: order.id, number: order.number, subject: order.portalOrderRequests[0]?.subject ?? null, kind: approval.kind as 'PROOF' | 'ARTWORK', sentAt: toUtcIso(approval.createdAt), state: approval.status,
           // owr-s1-f12a (P office.js:81): the card's "customer · N pieces · state", as the asked cards.
-          party: { code: order.party.code, name: order.party.legalName }, pieces: orderPieces.get(order.id) ?? 0, life: lifeOfOrder(order) /* N16 */, send: sendOf(order) /* owr-s1-f12b */, ...toOffice(placeOf(order)), change: changeOf(approval), waits: waiting.get(order.id) ?? null }]
+          party: { code: order.party.code, name: nameOf(order.party) }, pieces: orderPieces.get(order.id) ?? 0, life: lifeOfOrder(order) /* N16 */, send: sendOf(order) /* owr-s1-f12b */, ...toOffice(placeOf(order)), change: changeOf(approval), waits: waiting.get(order.id) ?? null }]
       }),
       codes,
       floor,

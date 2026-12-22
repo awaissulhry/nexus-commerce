@@ -1,0 +1,38 @@
+import { createElement } from 'react'
+import { renderToString } from 'react-dom/server'
+import { describe, expect, it } from 'vitest'
+import { messagesFor } from '../../lib/i18n/messages'
+import { I18nProvider } from '../../lib/i18n/provider'
+import { FLOOR_NAMESPACES } from '../tasks/routes'
+import { heardLineOf, type HeardCallLine } from './heard'
+import { HeardLine } from './view/HeardLine'
+
+const say = (call: HeardCallLine) => renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['floor-calls']) }, createElement(HeardLine, { call }))).replace(/<!-- -->/g, '')
+const floor = (now: boolean, names: string[] = []) => ({ at: 'FLOOR' as const, now, names })
+
+describe('what the caller may believe', () => {
+  it('who has it, and that nobody has seen it yet; who has seen it; never "they know"', () => {
+    expect(say({ status: 'SENT', heard: floor(true, ['Seed Red', 'Seed Line']) })).toContain('Sent to Seed Red, Seed Line. Not seen yet.')
+    expect(say({ status: 'SENT', heard: floor(true) })).toContain('Sent to people who can help and are here now. Not seen yet.')
+    expect(say({ status: 'SENT', heard: { at: 'DESIGN_DESK', now: false, names: [] } })).toContain('designer’s desk')
+    expect(say({ status: 'SEEN', seenBy: 'Seed Red' })).toContain('Seen by Seed Red.')
+    expect(say({ status: 'SEEN' })).toContain('Somebody has seen it.')
+  })
+
+  it('nobody has it: said as an alarm, with what to do; not known who has it: only that it went out', () => {
+    const nobody = say({ status: 'SENT', heard: floor(false) })
+    expect(nobody).toContain('Nobody has this on the phone now. Go to the office, or call out loud.')
+    expect(nobody).toContain('role="alert"')
+    for (const heard of [null, undefined, { at: 'OFFICE' as const, now: false, names: [] }]) expect(heardLineOf({ status: 'SENT', heard })?.key).toBe('heard.sent')
+  })
+
+  it('somebody comes, or it is closed: nothing more to say', () => {
+    for (const status of ['ON_THE_WAY', 'SOLVED', 'CANCELLED']) expect(say({ status, heard: floor(false) }), status).toBe('')
+  })
+
+  it('no word of the floor says that somebody knows, before anybody has seen it; its words are loaded everywhere', () => {
+    expect(FLOOR_NAMESPACES).toContain('floor-calls')
+    const words = JSON.stringify(messagesFor('en', ['floor-help', 'floor-help2', 'floor-incident', 'floor-calls']))
+    for (const comfort of ['They know where you are', 'are told.', 'the team leader comes.']) expect(words, comfort).not.toContain(comfort)
+  })
+})

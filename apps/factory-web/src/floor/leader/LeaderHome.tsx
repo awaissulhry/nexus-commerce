@@ -348,7 +348,8 @@ export function LeaderHome() {
           numbers: team ? numbersOf(team, department) : null,
           filter,
           // owr-s5-19 step 12 (W-82 (1)): a changed design got on this device leaves For you.
-          forYou: team ? leaderForYouOf(team, seen, gotItHere()) : [],
+          // A call that stands first on the page (floor/calls) is not said again here.
+          forYou: team ? leaderForYouOf(team, seen, gotItHere()).filter((item) => !item.call || !store.calledIds.has(item.call.callId)) : [],
           groups: looks,
           total: team ? basketsOf(team, department) : 0,
           // N27: the department picked (its name in the empty sentence); null: All departments.

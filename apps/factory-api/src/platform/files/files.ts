@@ -58,6 +58,7 @@ import { MissingFileError } from './missing'
 import { sharingNarrows, supersedeEarlierVersions } from './versions/supersede'
 // B-PR-44: a file's record read through its own resolver, its parent's, its work order's or its party (fail closed for limited people).
 import { fileRecordScope, reachesFileRecord } from './record-scope'
+import { opensPackageFiles, PACKAGE_RECORD } from './package-files'
 import { fileLivePartyId } from './record-scope' // B-SA-002
 import { fileRecordParty } from './record-scope' // B-OF-014 (c): a line's file is shared through its order's customer
 import { EVERY_PARTY_MARKER } from '../../modules/quality/wall' // B-OF-014 (c)
@@ -305,6 +306,9 @@ async function officeReachesRecord(caller: CommandCaller, record: { readonly rec
   if (context.audience !== 'office') return true
   const found = await caller.withClient((client) => fileRecordScope(client, context.tenantId, record))
   if (!reachesFileRecord(actorOf(context), FILES_READ, found, record.companyId ?? null)) return false
+  // The label a customer sends for its package names who receives it: for the people who plan or pack shipments, nobody else (a designer of
+  // the factory reads files too).
+  if (record.recordType === PACKAGE_RECORD && !(await opensPackageFiles(caller, actorOf(context), record.recordId))) return false
   // An order's files open to a factory designer only while they are on it (its thread, its page and its files are one thing).
   if (found.kind === 'record' && designsSomewhere(actorOf(context)) && !(await caller.withClient(async (client) => ownOrderHolds(client, context, await orderOfFile(client, record), found.scope)))) return false
   if (record.kind === undefined || record.visibility === undefined || found.kind !== 'record' || !holdsFile(actorOf(context), found.recordType, found.scope, { kind: record.kind, visibility: record.visibility, createdById: record.createdById ?? null })) return true

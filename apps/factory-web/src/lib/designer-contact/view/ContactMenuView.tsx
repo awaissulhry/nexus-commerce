@@ -28,6 +28,8 @@ export interface ContactMenuModel {
   readonly state: 'reading' | 'ready' | 'saving' | 'failed'
   /** Why a pick did not count, in words. */
   readonly problem: string | null
+  /** The order's design is approved already: no end that can still come. */
+  readonly approved?: boolean
   readonly mayChange: boolean
   readonly today: string
 }
@@ -101,7 +103,7 @@ export function ContactMenuView({ model, onOpen, onChange }: { readonly model: C
               {t('menu.until')}
             </label>
             <Select id={`${name}-until`} size="sm" value={form.until} disabled={busy} onChange={(event) => onChange({ until: event.currentTarget.value as ContactUntil })}>
-              {untilsOf(form.scope).map((until) => (
+              {untilsOf(form.scope, model.approved).map((until) => (
                 <option key={until} value={until}>
                   {t(`until.${until}`)}
                 </option>

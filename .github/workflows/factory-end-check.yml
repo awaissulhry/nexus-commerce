@@ -184,7 +184,7 @@ jobs:
           retention-days: 7
 
   units:
-    name: Unit tests — ${{ matrix.part }}
+    name: Unit tests — ${{ matrix.part }}${{ matrix.shard && format(' ({0})', matrix.shard) }}
     needs: setup
     if: inputs.parts == 'all' || inputs.parts == 'fast'
     runs-on: ubuntu-latest
@@ -209,9 +209,30 @@ jobs:
             args: --exclude '**/*.pg.vitest.test.ts'
             redis: 'true'
             database-url: postgresql://factory_app@127.0.0.1:5442/factory_test_ci
+          # 2026-12-22: the web's unit tests took 43 minutes in one job, longer than every other part (21 at most), so each run waited for
+          # them. Four shards, as pg-api's; the summary checks that 1..4 each reported once and adds them up against the one floor.
           - part: unit-web
+            shard: 1/4
             dir: apps/factory-web
-            args: ''
+            args: --shard=1/4
+            redis: 'false'
+            heap: '8192'
+          - part: unit-web
+            shard: 2/4
+            dir: apps/factory-web
+            args: --shard=2/4
+            redis: 'false'
+            heap: '8192'
+          - part: unit-web
+            shard: 3/4
+            dir: apps/factory-web
+            args: --shard=3/4
+            redis: 'false'
+            heap: '8192'
+          - part: unit-web
+            shard: 4/4
+            dir: apps/factory-web
+            args: --shard=4/4
             redis: 'false'
             heap: '8192'
     steps:
@@ -235,11 +256,12 @@ jobs:
           rc=$?; echo "$rc" > "$RUNNER_TEMP/exit"; exit "$rc"
       - name: Record
         if: always()
-        run: node scripts/factory/ci-report.mjs record --part "${{ matrix.part }}" --kind vitest --input "$RUNNER_TEMP/report.json" --exit-file "$RUNNER_TEMP/exit" --out "$RUNNER_TEMP/results"
+        run: node scripts/factory/ci-report.mjs record --part "${{ matrix.part }}" ${{ matrix.shard && format('--shard {0}', matrix.shard) }} --kind vitest --input "$RUNNER_TEMP/report.json" --exit-file "$RUNNER_TEMP/exit" --out "$RUNNER_TEMP/results"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: factory-result-${{ matrix.part }}
+          # strategy.job-index keeps the four web shards apart (an artifact's name may hold no slash).
+          name: factory-result-${{ matrix.part }}-${{ strategy.job-index }}
           path: ${{ runner.temp }}/results/
           if-no-files-found: warn
           overwrite: true

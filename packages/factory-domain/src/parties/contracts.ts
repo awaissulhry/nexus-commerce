@@ -166,7 +166,7 @@ export type PartyAttention = (typeof PARTY_ATTENTION)[number]
 
 // ── B-CL-002 (customers list): where each customer's work stands — the band's groups, the `work` term, the list's order ──
 /**
- * The band's groups and the `work` term: NEEDS_US (a request to answer, a reply waiting or a late order: something waits on us),
+ * The band's groups and the `work` term: NEEDS_US (something waits on us: a request, a reply, a late order, something to confirm, a yes, a price asked, a hold),
  * then the order phases except CANCELLED (production-brand/stages ORDER_PHASES, written out here: no import edge from parties to
  * production-brand; a unit test pins them equal).
  */
@@ -179,7 +179,8 @@ export type PartySort = (typeof PARTY_SORTS)[number]
 export const partyWorkBand = output({
   /** The 7 groups in order, 0 as 0: customers with ≥ 1 order in it (NEEDS_US: something waits on us); orders = that phase's orders (NEEDS_US: null). */
   groups: z.array(output({ group: z.enum(PARTY_WORK_GROUPS), customers: z.number().int(), orders: z.number().int().nullable() })),
-  needsUs: output({ requests: z.number().int(), replies: z.number().int(), late: z.number().int(), repliesComplete: z.boolean() }),
+  /** `others`: to confirm, waiting for a yes, prices asked and holds, together. */
+  needsUs: output({ requests: z.number().int(), replies: z.number().int(), late: z.number().int(), others: z.number().int(), repliesComplete: z.boolean() }),
   notSent: output({ waitsForYes: z.number().int() }), // owr-s2-f15dep: an open deposit is never a why
   /** Every grant of the reader's orders.view names its customers: the band reads "Your customers". */
   limited: z.boolean(),

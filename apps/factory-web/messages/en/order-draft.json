@@ -340,6 +340,8 @@
   },
   "still": {
     "none": "Nothing is open.",
+    "count_one": "{count} still open",
+    "count_other": "{count} still open",
     "row": "{product} · row {seq}",
     "title": "Still open",
     "subject": "A subject — one word is enough",

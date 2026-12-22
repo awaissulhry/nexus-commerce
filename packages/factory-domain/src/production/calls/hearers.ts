@@ -1,0 +1,107 @@
+import { askTo, isAccessAskCode, type AskTo } from '../baskets/signals'
+import { isTeamAskCode } from '../baskets/team-day'
+import { isPerPersonCode } from './place'
+import type { CallKind } from './rules'
+
+/**
+ * Who hears an open help call, now. One rule for the three places that need it: the calls on a person's own floor screen, the words the caller
+ * reads (who has it, or that nobody has it), and the office's bell. Pure.
+ *
+ *   to the office      a team leader's ask of the Team card: the people who keep the site's help calls
+ *   to the Design desk an ask the designer answers, about a basket of an order (the desk lists it with its order)
+ *   to the floor       everything else: only people who may answer a call there
+ *
+ * On the floor, one group after the other until somebody who is signed in now has it:
+ *
+ *   1. who the kind is for: the team the site named for it; no team named: the inspectors for a quality call, the technicians for a
+ *      machine or maintenance call
+ *   2. the leaders of the caller's team, and of the team the basket is with
+ *   3. the leaders of the place (the teams of the line the call is on)
+ *   4. every team leader of the site
+ *   5. everybody who may answer a call
+ *
+ * A leader always hears it, unless somebody of the team the site named is signed in. A group that is asked keeps the call also while its
+ * people are away: it is the first thing they see when they sign in. A person hurt (SAFETY) and a call nobody came to in its minutes go to
+ * every team leader at once. The caller never hears their own call.
+ */
+
+/** A person of the floor who may answer calls. */
+export interface FloorEar {
+  readonly workerId: string
+  /** Signed in on a device now. */
+  readonly on: boolean
+  /** May act as a team leader (floor.lead). */
+  readonly leader: boolean
+  readonly inspector: boolean
+  readonly technician: boolean
+  /** The teams they are in today, and those they lead. */
+  readonly teamIds: readonly string[]
+  readonly leads: readonly string[]
+}
+
+export interface HeardCall {
+  readonly code: string
+  readonly kind: CallKind
+  /** Whom the worker picked for an ask; null: by its code. */
+  readonly chosen: AskTo | null
+  /** It is about a basket of an order: the Design desk lists it there. A basket made for stock has no desk. */
+  readonly onOrder: boolean
+  readonly callerId: string | null
+  /** The team the site named for this kind; null: none. */
+  readonly responderTeamId: string | null
+  readonly callerTeamId: string | null
+  readonly basketTeamId: string | null
+  /** The teams of the line the call is on. */
+  readonly placeTeamIds: readonly string[]
+  readonly escalated: boolean
+}
+
+export const HEARD_AT = ['FLOOR', 'DESIGN_DESK', 'OFFICE'] as const
+export type HeardAt = (typeof HEARD_AT)[number]
+
+export interface Heard {
+  readonly at: HeardAt
+  /** The people of the floor whose screen shows it, in the order they are asked. */
+  readonly workerIds: readonly string[]
+  /** Those of them signed in now. None: nobody on the floor has it now. */
+  readonly now: readonly string[]
+}
+
+const NOBODY = { workerIds: [], now: [] } as const
+
+/** The people a kind is for when the site named no team. */
+function kindsOwn(kind: CallKind): (ear: FloorEar) => boolean {
+  if (kind === 'QUALITY') return (ear) => ear.inspector
+  if (kind === 'MACHINE' || kind === 'MAINTENANCE') return (ear) => ear.technician
+  return () => false
+}
+
+export function hearersOf(call: HeardCall, ears: readonly FloorEar[]): Heard {
+  if (isTeamAskCode(call.code)) return { at: 'OFFICE', ...NOBODY }
+  if (call.onOrder && askTo(call.code, call.chosen) === 'DESIGNER') return { at: 'DESIGN_DESK', ...NOBODY }
+
+  // Only a team leader answers the ask for a locked basket.
+  const able = ears.filter((ear) => ear.workerId !== call.callerId && (ear.leader || !isAccessAskCode(call.code)))
+  const asked = new Map<string, FloorEar>()
+  const ask = (who: (ear: FloorEar) => boolean): boolean => {
+    const group = able.filter(who)
+    for (const ear of group) asked.set(ear.workerId, ear)
+    return group.length > 0
+  }
+  const somebody = () => [...asked.values()].some((ear) => ear.on)
+  const leadsOneOf = (teamIds: readonly (string | null)[]) => (ear: FloorEar) => ear.leads.some((id) => teamIds.includes(id))
+  const answer = (): Heard => ({ at: 'FLOOR', workerIds: [...asked.keys()], now: [...asked.values()].filter((ear) => ear.on).map((ear) => ear.workerId) })
+
+  const everyLeader = isPerPersonCode(call.code) || call.escalated
+  const team = call.responderTeamId
+  ask(team !== null ? (ear) => ear.teamIds.includes(team) : kindsOwn(call.kind))
+  if (team !== null && !everyLeader && somebody()) return answer()
+
+  let leaderAsked = false
+  for (const group of [leadsOneOf([call.callerTeamId, call.basketTeamId]), leadsOneOf(call.placeTeamIds), (ear: FloorEar) => ear.leader || ear.leads.length > 0]) {
+    if (ask(group)) leaderAsked = true
+    if (leaderAsked && !everyLeader && somebody()) return answer()
+  }
+  if (!somebody()) ask(() => true)
+  return answer()
+}

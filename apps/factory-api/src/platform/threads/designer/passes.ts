@@ -277,7 +277,8 @@ export async function sendPass(caller: CommandCaller, passId: string, body: { re
   await showFiles(caller, context, shown)
   // The office's own message, by its one way to the customer (every check of it: the mis-send text, a price in words, the portal's readers). The
   // key is the thing's own: pressed twice, or again after a lost answer, the customer reads it once.
-  const sent = await postPortalReply(caller, place.at, { body: body.body ?? row.bodyText, attachments: row.attachmentFileIds, namesNoOtherCustomer: body.namesNoOtherCustomer, pricesInWordsOk: body.pricesInWordsOk, keepDraft: true }, `designer-pass:${row.id}:${row.version}`).catch(async (error: unknown) => {
+  // Claimed in the message's own step: taken back, declined or stopped meanwhile, the customer reads nothing.
+  await postPortalReply(caller, place.at, { body: body.body ?? row.bodyText, attachments: row.attachmentFileIds, namesNoOtherCustomer: body.namesNoOtherCustomer, pricesInWordsOk: body.pricesInWordsOk, keepDraft: true, undoable: true, within: (tools, messageId) => moveIn(tools, row, place.companyId, context.actorId, { state: 'SENT', sentMessageId: messageId }) }, `designer-pass:${row.id}:${row.version}`).catch(async (error: unknown) => {
     // Not sent (a warning first, the chat closed meanwhile): its pictures are the office's again.
     await command(caller, { name: 'threads.designerPass.hideAgain', input: { passId: row.id } }, async (tools) => {
       await hideFiles(tools, { ...shown, companyId: place.companyId })
@@ -285,11 +286,6 @@ export async function sendPass(caller: CommandCaller, passId: string, body: { re
       return null
     })
     throw error
-  })
-  const { message } = sent
-  await command(caller, { name: 'threads.designerPass.sent', input: { passId, messageId: message.id } }, async (tools) => {
-    await moveIn(tools, row, place.companyId, context.actorId, { state: 'SENT', sentMessageId: message.id })
-    return null
   })
   return readBack(caller, passId)
 }
@@ -328,6 +324,8 @@ export async function undoPass(caller: CommandCaller, passId: string, version: n
       await moveIn(tools, row, place.companyId, context.actorId, { state: 'TAKEN_BACK' })
       return null
     }
+    // Asked anew meanwhile: that wish waits already, one at a time.
+    if (row.kind === 'ASK' && (await tools.tx.designerPass.findFirst({ where: { kind: 'ASK', state: 'WAITS', userId: row.userId, recordType: row.recordType, recordId: row.recordId }, select: { id: true } }))) throw new ConflictError(PASS_WORDS.CHANGED.en)
     if (row.sentMessageId !== null) await unsend(tools, context, row, place)
     await moveIn(tools, row, place.companyId, context.actorId, { state: 'WAITS', sentMessageId: null })
     return null
@@ -419,20 +417,24 @@ export async function designWaits(tools: CommandTools, input: { readonly at: Pla
 }
 
 /** The office asked the customer to approve a design of this order: the designs that waited are sent with it. */
-export async function designSent(tools: CommandTools, at: Place, requestId: string, byId: string): Promise<void> {
+export async function designSent(tools: CommandTools, at: Place, requestId: string, byId: string): Promise<string[]> {
+  const whose: string[] = []
   const linked = await linkedTo(tools.tx, at)
   for (const row of await tools.tx.designerPass.findMany({ where: { OR: [{ recordType: at.type, recordId: at.id }, ...linked], kind: 'DESIGN', state: 'WAITS' }, select: PASS })) {
     const moved = await tools.tx.designerPass.updateMany({ where: { id: row.id, version: row.version }, data: { state: 'SENT', approvalRequestId: requestId, movedById: byId, movedAt: tools.now, version: { increment: 1 }, updatedAt: tools.now } })
-    if (moved.count > 0) tools.emit({ type: 'thread.designer_answered', subject: row.recordId, payload: { passId: row.id, kind: 'DESIGN', state: 'SENT', recordType: row.recordType, recordId: row.recordId, userId: row.userId, byId, partyId: row.partyId } })
+    if (moved.count === 0) continue
+    whose.push(row.userId)
+    tools.emit({ type: 'thread.designer_answered', subject: row.recordId, payload: { passId: row.id, kind: 'DESIGN', state: 'SENT', recordType: row.recordType, recordId: row.recordId, userId: row.userId, byId, partyId: row.partyId } })
   }
+  return whose
 }
 
-/** A designer the office lets write sent a design to the customer: the office reads it in the order's chat, and who follows the order is told. */
-export async function designerSentDesign(tools: CommandTools, at: Place, designerId: string): Promise<void> {
+/** A design a designer made went to the customer: one line in the order's chat says who sent it (the office, or a designer it lets write), and who follows the order is told; `told`: heard it another way. */
+export async function designGone(tools: CommandTools, at: Place, byId: string, told: readonly string[] = []): Promise<void> {
   const { thread } = await ensureThread(tools, at, null)
   if (thread.status !== 'OPEN') return
-  const name = (await tools.tx.user.findUnique({ where: { id: designerId }, select: { displayName: true } }))?.displayName ?? ''
-  await writeMessage(tools, thread, { direction: 'INTERNAL_NOTE', channel: 'APP', author: { kind: 'SYSTEM', id: null, name: null }, bodyText: designSentLine(name), alreadyTold: [designerId] })
+  const name = (await tools.tx.user.findUnique({ where: { id: byId }, select: { displayName: true } }))?.displayName ?? ''
+  await writeMessage(tools, thread, { direction: 'INTERNAL_NOTE', channel: 'APP', author: { kind: 'SYSTEM', id: null, name: null }, bodyText: designSentLine(name), alreadyTold: [byId, ...told] })
 }
 
 /** The ask was taken back before the customer answered: the design that went with it waits for the office again. */

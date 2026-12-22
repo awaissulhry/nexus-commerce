@@ -20,6 +20,15 @@ describe('where a login stands', () => {
     expect(state({ status: 'DEACTIVATED', everCameIn: false })).toBe('NO_LINK')
     expect(state({ status: 'DEACTIVATED' })).toBeNull()
   })
+  it('never says "signs in" of somebody who did not come in yet', () => {
+    expect(state({ everCameIn: false })).toBe('NEVER_IN')
+    expect(state({ everCameIn: false, accessUntil: new Date(NOW.getTime() + 5 * DAY) })).toBe('NEVER_IN')
+    // A link that waits, an ask, a pause and a closed door say more.
+    expect(state({ everCameIn: false, linkOpen: true })).toBe('LINK_WAITS')
+    expect(state({ everCameIn: false, asks: true })).toBe('ASKS')
+    expect(state({ everCameIn: false, status: 'SUSPENDED' })).toBe('PAUSED')
+    expect(state({ everCameIn: false, door: 'OFF' })).toBe('DOOR_CLOSED')
+  })
   it('never "signs in" behind a closed door; a pause and an ended access keep their own words', () => {
     for (const door of ['OFF', 'BLOCKED'] as const) {
       expect(state({ door })).toBe('DOOR_CLOSED')
@@ -40,6 +49,7 @@ describe('the link the office can give', () => {
   it('afterwards only while no mail can go: a new password for a customer, 15 minutes for the others; never for a paused or ended login', () => {
     expect(way({})).toBe('PASSWORD')
     expect(way({ kind: 'SUPPLIER' })).toBe('SIGN_IN')
+    expect(way({ everCameIn: false, state: 'NEVER_IN' })).toBe('PASSWORD')
     expect(way({}, true)).toBeNull()
     expect(way({ status: 'SUSPENDED' })).toBeNull()
     expect(way({ state: 'ENDED' })).toBeNull()

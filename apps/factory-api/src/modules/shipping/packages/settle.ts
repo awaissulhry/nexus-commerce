@@ -10,7 +10,7 @@ import { cellCounts, lockCells, tenantOf } from '../cells'
 import { joinOrderOf, joinOrdersOf, ordersChanged, ordersOfShipment, type JoinOrderRow } from '../shipments/orders-of'
 import { addGarments, cancelInCommand, cellsFor, draftInCommand, packingChanged } from '../shipments/shipments'
 import { readShipment, shipmentFacts } from '../store'
-import { customerPieces } from './pieces'
+import { customerPieces, heldByQuality } from './pieces'
 import { agreedOf, asIn, boxesOfPackages, lineFacts, readPackage, refused, shipToOfPackage, stepsOf, type BoxRow, type Locale, type PackageRow, type StepRow } from './store'
 
 /**
@@ -258,11 +258,13 @@ async function place(tools: CommandTools, pack: PackageRow, needs: readonly { re
   const lineIds = [...new Set(needs.map((need) => need.piece.salesOrderLineId))]
   const cells = await tx.workOrderSize.findMany({
     where: { salesOrderLineId: { in: lineIds }, partyId: pack.partyId, workOrder: { kind: { not: 'REPAIR' } } },
-    select: { id: true, siteId: true, size: true, salesOrderLineId: true, salesOrderLine: { select: { orderId: true } } },
+    select: { id: true, siteId: true, size: true, workOrderId: true, salesOrderLineId: true, salesOrderLine: { select: { orderId: true } } },
     orderBy: { id: 'asc' },
   })
   await lockCells(tx, tenantOf(tools.context), cells.map((cell) => cell.id))
   const free = new Map([...(await cellCounts(tx, cells.map((cell) => cell.id)))].map(([id, count]: [string, CellCount]) => [id, shippable(count)]))
+  // A piece quality holds again would never be packed: another one of the same goes.
+  for (const [id, quantity] of await heldByQuality(tx, cells)) free.set(id, Math.max(0, (free.get(id) ?? 0) - quantity))
   const orders = await joinOrdersOf(tx, [...cells.flatMap((cell) => (cell.salesOrderLine ? [cell.salesOrderLine.orderId] : [])), ...boxes.map((box) => box.salesOrderId)])
   const siteCompanies = new Map((await tx.site.findMany({ where: { id: { in: [...new Set(cells.map((cell) => cell.siteId))] } }, select: { id: true, companyId: true } })).map((site) => [site.id, site.companyId]))
 

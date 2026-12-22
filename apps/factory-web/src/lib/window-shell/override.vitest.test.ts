@@ -56,11 +56,11 @@ describe('owr-b-61: the window (pins) and its words', () => {
     expect(card(false)).toContain('<span>Without it</span>')
   })
   it('every word in English and Italian, and in Urdu', () => {
-    for (const code of ['PO_NUMBER_REQUIRED', 'MATERIAL', 'PACK_WITHOUT_WEIGHTS', 'SIZES_TO_FOLLOW', 'ADDRESS_LATER']) expect(OVERRIDE_TICK_CODES, code).toContain(code)
-    for (const code of ['PO_NUMBER_REQUIRED', 'MATERIAL', 'PACK_WITHOUT_WEIGHTS', 'SIZES_TO_FOLLOW', 'ADDRESS_LATER']) expect(tickKeyOf(code), code).not.toBe('override.goOn')
+    for (const code of ['PO_NUMBER_REQUIRED', 'MATERIAL', 'PACK_WITHOUT_WEIGHTS', 'PACKAGE_CHANGE_WAITS', 'SIZES_TO_FOLLOW', 'ADDRESS_LATER']) expect(OVERRIDE_TICK_CODES, code).toContain(code)
+    for (const code of ['PO_NUMBER_REQUIRED', 'MATERIAL', 'PACK_WITHOUT_WEIGHTS', 'PACKAGE_CHANGE_WAITS', 'SIZES_TO_FOLLOW', 'ADDRESS_LATER']) expect(tickKeyOf(code), code).not.toBe('override.goOn')
     const urdu = JSON.parse(readFileSync(new URL('../../../messages/ur/window-shell.json', import.meta.url), 'utf8')) as { override: Record<string, string> }
-    for (const key of ['goOn', 'withoutIt', 'startAnyway', 'withoutWeight', 'comesLater', 'tickFirst']) expect(urdu.override[key], key).toBeTruthy()
-    for (const locale of ['en', 'it'] as const) for (const key of ['title', 'lead', 'reason', 'reasonHint', 'reasonFirst', 'goOn', 'withoutIt', 'startAnyway', 'withoutWeight', 'comesLater', 'tickFirst']) expect(CATALOGUE[locale][WINDOW_SHELL_NS]?.[`override.${key}`], `${locale} ${key}`).toBeTruthy()
+    for (const key of ['goOn', 'withoutIt', 'startAnyway', 'withoutWeight', 'asAgreed', 'comesLater', 'tickFirst']) expect(urdu.override[key], key).toBeTruthy()
+    for (const locale of ['en', 'it'] as const) for (const key of ['title', 'lead', 'reason', 'reasonHint', 'reasonFirst', 'goOn', 'withoutIt', 'startAnyway', 'withoutWeight', 'asAgreed', 'comesLater', 'tickFirst']) expect(CATALOGUE[locale][WINDOW_SHELL_NS]?.[`override.${key}`], `${locale} ${key}`).toBeTruthy()
   })
 })
 
