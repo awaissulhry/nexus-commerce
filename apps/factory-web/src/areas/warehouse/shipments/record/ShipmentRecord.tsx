@@ -91,6 +91,7 @@ import { PART_LOADING, type Loaded, type Part, type PdfPart, type RecordDialog, 
 import { ShipmentRecordView } from './view/ShipmentRecordView'
 // B-W2b-170
 import { TrackingLinkCard } from '../tracking-link/TrackingLinkCard'
+import { BoxesCard } from '../boxes/BoxesCard' // box labels with a QR: each box received, on Carrier & tracking
 // B-W2b-410
 import { useRecordDepth } from '../queue/record-depth'
 import { DEPTH_NS } from '../queue/shared/depth'
@@ -705,7 +706,7 @@ function RecordContainer({ shipmentId }: { shipmentId: string }) {
         ) : null
       }
       // B-W2b-170: the customer's tracking page (links.tracking) on Carrier & tracking.
-      trackingLink={value ? <TrackingLinkCard shipmentId={value.id} /> : null}
+      trackingLink={value ? <><BoxesCard shipmentId={value.id} /><TrackingLinkCard shipmentId={value.id} /></> : null}
       // owb-ss3 step 3.3: to our warehouse first — where it is, and It arrived at the warehouse / Send on to the customer (the
       // server's `may` and pack and send), in the SAME window as the order's Shipments tab.
       leg={

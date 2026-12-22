@@ -5,6 +5,7 @@ import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { reversalOf } from '@nexus/factory-domain/inventory/ledger/moves'
 import { SHIPPING_DELIVERY_UNDO, SHIPPING_SHIP_UNDO } from '@nexus/factory-domain/shipping/overrides/permissions'
+import { BOX_RECEIVED_UNDONE_CODE, reopenedByDeliveryUndo, withoutUndoneReceipts } from '@nexus/factory-domain/shipping/box-receipt/rules'
 import { collectedProblems } from '@nexus/factory-domain/shipping/shipments/void'
 import { deliveryUndoCheck, deliveryUndoStops, shipUndoCheck, shipUndoStops, undoLineOf } from '@nexus/factory-domain/shipping/undo'
 import { cleanBody } from '@nexus/factory-domain/threads/rules'
@@ -19,6 +20,7 @@ import { latestStatuses, readTracking, statusMap } from '../labels/store'
 import { ordersOfShipment } from '../shipments/orders-of'
 import { officeShipment } from '../shipments/shipments'
 import { readShipment, type ShipmentHeader } from '../store'
+import { legOf } from '../warehouse-leg/store'
 
 /**
  * owr-ov-dundo — the office's undos of a shipment's moves (design/finish-audit-2026-12-03 BLOCKS D44, D47; the Owner 2026-12-04:
@@ -69,7 +71,7 @@ async function shipUndoFactsOf(tx: CommandTx, tenantId: string, shipment: Shipme
   })
   const [invoiced] = await tx.$queryRaw<{ invoiced: boolean }[]>`SELECT "factory_shipment_invoiced"(${tenantId}::uuid, ${shipment.id}::uuid) AS invoiced`
   const parcels = await tx.parcel.findMany({ where: { shipmentId: shipment.id }, select: { id: true, seq: true }, orderBy: { seq: 'asc' } })
-  const latest = statusMap(latestStatuses(await readTracking(tx, shipment.id)))
+  const latest = statusMap(latestStatuses(withoutUndoneReceipts(await readTracking(tx, shipment.id)))) // a box taken back is not scanned
   const scanned = parcels.filter((parcel) => collectedProblems({ seq: parcel.seq, latest: latest.get(parcel.id) ?? null }).length > 0).map((parcel) => parcel.seq)
   return {
     row,
@@ -212,11 +214,14 @@ export async function undoDelivered(caller: CommandCaller, shipmentId: string, b
       })
       // A MANUAL line per labelled parcel (and one for the shipment), now: the newest of each parcel, so an older carrier event
       // never moves it again; a newer one does (labels/tracking.ts reads the latest per parcel).
-      const parcels = await tools.tx.parcel.findMany({ where: { shipmentId: current.id, trackingNumber: { not: null } }, select: { id: true }, orderBy: { seq: 'asc' } })
+      // Box labels with a QR: when the boxes made this delivery, those the last press received open again with it (their receipt's
+      // own "undone" line); the boxes received before stay received.
+      const reopened = what === 'DELIVERED' ? new Set(reopenedByDeliveryUndo(await readTracking(tools.tx, current.id), (await legOf(tools.tx, current.id))?.forwardedAt ?? null, current.deliveredAt)) : new Set<string>()
+      const parcels = await tools.tx.parcel.findMany({ where: { shipmentId: current.id, OR: [{ trackingNumber: { not: null } }, { id: { in: [...reopened] } }] }, select: { id: true }, orderBy: { seq: 'asc' } })
       const description = `${what === 'DELIVERED' ? 'Delivery' : 'Return'} undone: ${reason}`.slice(0, 500)
       for (const parcelId of [null, ...parcels.map((parcel) => parcel.id)]) {
         await tools.tx.trackingEvent.create({
-          data: { id: newId(), siteId: current.siteId, partyId: current.partyId, shipmentId: current.id, parcelId, status: 'IN_TRANSIT', description, location: null, occurredAt: tools.now, recordedAt: tools.now, source: 'MANUAL', externalEventId: null, createdById: null },
+          data: { id: newId(), siteId: current.siteId, partyId: current.partyId, shipmentId: current.id, parcelId, status: 'IN_TRANSIT', carrierStatusCode: parcelId !== null && reopened.has(parcelId) ? BOX_RECEIVED_UNDONE_CODE : null, description, location: null, occurredAt: tools.now, recordedAt: tools.now, source: 'MANUAL', externalEventId: null, createdById: null },
           select: { id: true },
         })
       }
@@ -232,7 +237,7 @@ export async function undoDelivered(caller: CommandCaller, shipmentId: string, b
           returnedAt: current.returnedAt?.toISOString() ?? null,
           pod: { signedBy: row.podSignedBy !== null, at: row.podAt?.toISOString() ?? null, fileId: row.podFileId },
         },
-        after: { status: 'SHIPPED' },
+        after: { status: 'SHIPPED', ...(reopened.size > 0 ? { boxesOpenAgain: reopened.size } : {}) },
         reason,
       })
       tools.emit({ type: 'shipment.status_changed', subject: current.id, companyId: current.companyId, siteId: current.siteId, payload: { shipmentId: current.id, number: current.number, from: what, to: 'SHIPPED', partyId: current.partyId } })

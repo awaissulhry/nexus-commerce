@@ -354,6 +354,7 @@
       }
     },
     "list": {
+      "boxesOf": "Boxes of shipment {seq}",
       "title": "Shipments",
       "info": "How your order travels. Each parcel has its own tracking number.",
       "none": "Nothing shipped yet. We tell you here when a parcel leaves.",

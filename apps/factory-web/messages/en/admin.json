@@ -2259,6 +2259,7 @@
     "portal_brandCustomers_manage": "Keep the organisation's own customers: add, change, archive or delete one, link orders, record payments (amounts only for roles that show prices), export the book or erase a customer",
     "portal_designerShares_manage": "Decide what the designers see: share prices, addresses or the contact details of the organisation's own customers with its designers and the factory's, always or on one order, and stop it at any time. The factory cannot switch it",
     "portal_privateDetails_view": "See the delivery and billing addresses of the organisation's orders and the contact details of its own customers. Without it (a Designer) a person sees them only when the customer's Admin shares them",
+    "portal_boxes_receive": "Mark the boxes of the organisation's shipments as received, and undo it. With the last box the shipment is delivered",
     "portal_addresses_view": "See your organisation's delivery addresses",
     "portal_addresses_manage": "Add or archive your organisation's delivery addresses and choose the default one",
     "portal_salesOrders_ask": "Ask the factory to change or cancel your organisation's orders within the cut-off rules, and withdraw a request while it waits",

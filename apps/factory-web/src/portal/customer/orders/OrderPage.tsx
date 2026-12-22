@@ -10,6 +10,8 @@ import { newIdempotencyKey } from '../../../lib/api/client'
 import { isApiError, issuePath } from '../../../lib/api/errors'
 import { WithMessages } from '../../../record-panels/i18n'
 import { readFromStore } from '../../../record-panels/store'
+import { BOX_NS } from '../../../lib/box-receipt/model'
+import { useBoxActs } from '../../../lib/box-receipt/use-boxes'
 import { usePortalApi, usePortalBand, usePortalChatAt, usePortalFrame, usePortalLive, usePortalUnsaved } from '../../shell/frame'
 // ---- B-TH-275: what the order was made from (the summary read, B-TH-076: its parent, only when the customer opens it too).
 // ---- end B-TH-275
@@ -178,7 +180,7 @@ import { useProductionPageWords } from '../production/words'
  */
 export function CustomerOrderPage({ id }: { id: string }) {
   return (
-    <WithMessages namespaces={[NS, ORDER_PAGE_NS /* owb-po5 */, 'ds-words', 'lists', PRODUCTION_NS /* F-PR-24: Report a problem */, COMPOSE_NS /* F-SA-246: a design change's files */, BOOK_NS /* owr-s2-28 step 6: For your customer's talk links (S3's words) */]}>
+    <WithMessages namespaces={[NS, ORDER_PAGE_NS /* owb-po5 */, BOX_NS /* the boxes of a shipment */, 'ds-words', 'lists', PRODUCTION_NS /* F-PR-24: Report a problem */, COMPOSE_NS /* F-SA-246: a design change's files */, BOOK_NS /* owr-s2-28 step 6: For your customer's talk links (S3's words) */]}>
       <Suspense fallback={null}>
         <OrderRoute id={id} />
       </Suspense>
@@ -1178,6 +1180,18 @@ function OrderContainer({ id }: { id: string }) {
       setLabelBusy(null)
     }
   }
+  // ── the boxes received one by one (lib/box-receipt; the right and what can be done now come with each shipment) ──────────────
+  const boxActs = useBoxActs({
+    api,
+    door: 'portal',
+    onBoxes: (boxes) => {
+      setShipments((current) => (current.read ? { ...current, read: { ...current.read, shipments: current.read.shipments.map((entry) => (entry.id === boxes.shipmentId ? { ...entry, boxes } : entry)) } } : current))
+      // The last box delivered the shipment: its place, the figures above it and the order read again.
+      void loadShipments()
+      void load()
+    },
+    onRefused: () => void loadShipments(),
+  })
   // ── owr-s2-6 (P7; P/ship.js claimModal): "Report a complaint or a return" — the order's own window (it was a link to the Returns
   // page), on the same commands (POST /portal/complaints, POST /portal/returns); the same door's rule (the returns' reading right).
   const claimDoor = can('portal.returns.view') && pageBuilt('returns')
@@ -1546,6 +1560,7 @@ function OrderContainer({ id }: { id: string }) {
         changes: changesOpen ? { open: true, log: changeLog, ask: mayAsk && !preview && record !== null && mayAskChangeOf(record.order.status) /* owr-s2-36 step 4: P/rec.js:603, never on a Sent order */ } : null,
         labelBusy,
         labelHeld,
+        boxActs: { busy: boxActs.busy, failure: boxActs.failure, held: preview ? t('held.preview') : offline ? t('held.offline') : null },
       }}
       actions={{
         priceCheck: priceCheck.actions, // F-CP-143
@@ -1611,6 +1626,7 @@ function OrderContainer({ id }: { id: string }) {
           }),
         onNoticeClose: () => setNoticeWindow((current) => (current?.busy ? current : null)),
         onSendLabel: (shipmentId, file) => void sendLabel(shipmentId, file), // owb-po6.3
+        onBox: boxActs.act,
         // owb-po-lm4: Files › "The picture of the order…" opens the same window; the Files tab's doors (Add a file…, Download all).
         ...(mayPicture ? { onOpenPicture: () => setPictureOpen(true) } : {}),
         ...filesActs.actions,

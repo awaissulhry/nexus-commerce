@@ -25,7 +25,8 @@ import { titleKeeper } from './title-keeper'
 /** The API's portal session cookie (apps/factory-api platform/auth/portal/cookies.ts). */
 export const PORTAL_COOKIE = '__Host-factory_portal'
 
-async function portalServerApi(): Promise<ApiClient> {
+/** The portal's own server client (the PORTAL cookie and the CSRF cookie only): also the box page's read (app/box). */
+export async function portalServerApi(): Promise<ApiClient> {
   const jar = await cookies()
   const cookie = [PORTAL_COOKIE, CSRF_COOKIE]
     .flatMap((name) => {
