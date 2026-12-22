@@ -2,7 +2,7 @@ import type { Issue } from '../core/errors'
 import { isCurrencyCode } from '../core/money'
 import { parseDecimal } from '../tax/decimal'
 import { formatMajorAmount } from './format'
-import { countryName, DOCUMENT_WORDS } from './i18n'
+import { countryNameAnywhere, DOCUMENT_WORDS } from './i18n'
 import type { CompanyLegal, DocumentLanguage, PostalAddress } from './model'
 
 /**
@@ -44,12 +44,15 @@ export const siteCountry = (site: { readonly address: unknown }, company: { read
 export const addressComplete = (address: PostalAddress | null | undefined): address is PostalAddress =>
   !!address && filled(address.line1) && filled(address.city) && filled(address.country) && (filled(address.postalCode) || address.country.trim().toUpperCase() !== 'IT')
 
-/** An address on one line: "Via Esempio 1, 20121 Milano (MI)", the country added when it is not Italy. */
-export function addressLine(address: PostalAddress, language: DocumentLanguage): string {
+/**
+ * An address on one line: "Via Esempio 1, 20121 Milano (MI)". The country is left out only between two addresses in Italy: `home` is the country of
+ * whoever writes the paper (null: the paper goes over a border, every address on it names its country).
+ */
+export function addressLine(address: PostalAddress, language: DocumentLanguage, home: string | null = 'IT'): string {
   const street = [address.line1, address.line2].filter((part): part is string => typeof part === 'string' && part.trim() !== '').map((part) => part.trim())
   const province = address.province?.trim() ? ` (${address.province.trim()})` : ''
   const place = `${address.postalCode?.trim() ?? ''} ${address.city.trim()}${province}`.trim()
-  const country = address.country.toUpperCase() === 'IT' ? [] : [countryName(address.country, language)]
+  const country = address.country.toUpperCase() === 'IT' && home === 'IT' ? [] : [countryNameAnywhere(address.country, language)]
   return [...street, place, ...country].join(', ')
 }
 

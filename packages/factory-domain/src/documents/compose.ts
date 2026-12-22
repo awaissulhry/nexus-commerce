@@ -11,7 +11,7 @@ import { fillPlaceholders, type PlaceholderValues } from '../templates/placehold
 import { optionWords, withOptions } from './options-block'
 // B-W2b-409: the commercial invoice's reasons and EORI.
 import { EORI_PATTERN, EXPORT_REASONS } from '../shipping/customs/rules'
-import { addressComplete, addressLine, inItaly, legalFooter, legalLines, legalName, legalProblems } from './legal'
+import { companyCountry, addressComplete, addressLine, inItaly, legalFooter, legalLines, legalName, legalProblems } from './legal'
 import { isPaymentMethod, PAYMENT_METHODS } from '../sales/terms/terms'
 import { lookOf, type AttachedLook } from './look/attached'
 import { withRequired, type DesignColumn } from './look/design'
@@ -313,9 +313,9 @@ function validZone(zone: string): boolean {
   }
 }
 
-function partyLines(party: DocumentParty, type: DocumentType, words: DocumentWords, language: DocumentLanguage): string[] {
+function partyLines(party: DocumentParty, type: DocumentType, words: DocumentWords, language: DocumentLanguage, home: string | null): string[] {
   const lines = [party.name.trim()]
-  if (party.address) lines.push(addressLine(party.address, language))
+  if (party.address) lines.push(addressLine(party.address, language, home))
   const tax = [filled(party.vatNumber) ? `${words.party.vat} ${party.vatNumber.trim()}` : null, filled(party.fiscalCode) ? `${words.party.fiscalCode} ${party.fiscalCode.trim()}` : null].filter(
     (part): part is string => part !== null,
   )
@@ -327,9 +327,9 @@ function partyLines(party: DocumentParty, type: DocumentType, words: DocumentWor
   return lines
 }
 
-const namedAddress = (place: PostalAddress & { readonly name?: string | null }, language: DocumentLanguage): string[] => [
+const namedAddress = (place: PostalAddress & { readonly name?: string | null }, language: DocumentLanguage, home: string | null): string[] => [
   ...(filled(place.name) ? [place.name.trim()] : []),
-  addressLine(place, language),
+  addressLine(place, language, home),
 ]
 
 function cell(key: ColumnKey, line: DocumentLine, currency: string, language: DocumentLanguage, printsOptions = false): string {
@@ -533,22 +533,24 @@ function blocks(input: DocumentInput, words: DocumentWords, look = false): Compo
   // W2b (B-W2b-19): a DDT's party is the "cessionario" only when the goods are sold to it (i18n ddtPartyHeading).
   // B-W2b-GB02 (G150): a self-invoice's party is its supplier, the seller.
   const heading = input.type === 'DDT' ? ddtPartyHeading(words, input.transport!.reason) : isSelfInvoiceCopy(input) ? words.headings.issuer.INVOICE_COPY : look && input.type === 'INVOICE_COPY' ? (input.invoice?.kind === 'TD04' ? LOOK_WORDS[language].creditNoteTo : LOOK_WORDS[language].invoiceTo) : words.headings.party[input.type]
-  const result: ComposedBlock[] = [{ heading, lines: partyLines(input.party, input.type, words, language) }]
-  if ((input.type === 'PURCHASE_ORDER' || input.type === 'ORDER_CONFIRMATION' /* B-W2b-303 */ || input.type === 'PROFORMA' /* B-W2b-391 */ || input.type === 'COMMERCIAL_INVOICE' /* B-W2b-409 */) && input.deliverTo) result.push({ heading: words.headings.deliverTo, lines: namedAddress(input.deliverTo, language) })
+  // A company abroad names Italy too; a paper of the customs names every country.
+  const home = input.type === 'COMMERCIAL_INVOICE' ? null : companyCountry(input.company)
+  const result: ComposedBlock[] = [{ heading, lines: partyLines(input.party, input.type, words, language, home) }]
+  if ((input.type === 'PURCHASE_ORDER' || input.type === 'ORDER_CONFIRMATION' /* B-W2b-303 */ || input.type === 'PROFORMA' /* B-W2b-391 */ || input.type === 'COMMERCIAL_INVOICE' /* B-W2b-409 */) && input.deliverTo) result.push({ heading: words.headings.deliverTo, lines: namedAddress(input.deliverTo, language, home) })
   if (input.type === 'DDT') {
     const transport = input.transport!
-    if (transport.destination) result.push({ heading: words.headings.destination, lines: namedAddress(transport.destination, language) })
+    if (transport.destination) result.push({ heading: words.headings.destination, lines: namedAddress(transport.destination, language, home) })
     if (transport.transportBy === 'CARRIER' && transport.carrier) {
       const carrier = transport.carrier
       result.push({
         heading: words.headings.carrier,
-        lines: [carrier.name.trim(), ...(carrier.address ? [addressLine(carrier.address, language)] : []), ...(filled(carrier.vatNumber) ? [`${words.party.vat} ${carrier.vatNumber.trim()}`] : [])],
+        lines: [carrier.name.trim(), ...(carrier.address ? [addressLine(carrier.address, language, home)] : []), ...(filled(carrier.vatNumber) ? [`${words.party.vat} ${carrier.vatNumber.trim()}`] : [])],
       })
     }
   }
   // A look says on a bill where the goods went, when that is another place.
-  if (look && input.type === 'INVOICE_COPY' && input.deliverTo) result.push({ heading: LOOK_WORDS[language].goodsTo, lines: namedAddress(input.deliverTo, language) })
-  if (input.type === 'PACKING_LIST' && input.packing?.shipTo) result.push({ heading: words.headings.destination, lines: namedAddress(input.packing.shipTo, language) })
+  if (look && input.type === 'INVOICE_COPY' && input.deliverTo) result.push({ heading: LOOK_WORDS[language].goodsTo, lines: namedAddress(input.deliverTo, language, home) })
+  if (input.type === 'PACKING_LIST' && input.packing?.shipTo) result.push({ heading: words.headings.destination, lines: namedAddress(input.packing.shipTo, language, home) })
   return result
 }
 

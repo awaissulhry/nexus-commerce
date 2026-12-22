@@ -46,7 +46,7 @@ export type EvidenceStatus = (typeof EVIDENCE_STATUSES)[number]
 export const EVIDENCE_KINDS = ['CMR', 'CARRIER_INVOICE', 'POD', 'OTHER'] as const
 export type EvidenceKind = (typeof EVIDENCE_KINDS)[number]
 /** B-W2a-48 (LOG-105): factory-domain shipping/shipments/freight FREIGHT_BASES (why the site's rule gives what it gives). */
-export const FREIGHT_BASES = ['NO_SETTINGS', 'CUSTOMER_COLLECTS', 'BUYER_INCOTERM', 'NO_PRICE', 'OTHER_CURRENCY', 'RULE_NONE', 'FREE_FROM', 'PER_SHIPMENT', 'PER_PARCEL', 'NO_PARCELS'] as const
+export const FREIGHT_BASES = ['NO_SETTINGS', 'CUSTOMER_COLLECTS', 'BUYER_INCOTERM', 'PRICE_TO_FOLLOW', 'NO_PRICE', 'OTHER_CURRENCY', 'RULE_NONE', 'FREE_FROM', 'PER_SHIPMENT', 'PER_PARCEL', 'NO_PARCELS'] as const
 export type FreightBasis = (typeof FREIGHT_BASES)[number]
 /** DOCUMENT_VIEW's longest (packages/factory-domain links/purposes). */
 export const LINK_EXPIRY_DAYS = 365

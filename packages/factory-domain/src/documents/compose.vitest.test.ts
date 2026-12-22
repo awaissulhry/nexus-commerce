@@ -357,10 +357,17 @@ describe('a company outside Italy', () => {
     expect(paper.title).toBe('Invoice')
     expect(paper.notices).toEqual([])
     expect(JSON.stringify(paper)).not.toMatch(/courtesy|SdI |exchange system|TD01|REA |DPR/)
-    expect(paper.issuer.lines).toEqual(['Registered office: Plot 0, Made-up Road, Sialkot, PK', 'Tax no. 0000000-0', 'Company register SECP-0'])
-    expect(paper.footer.legal).toBe('Seed Leather Works (made up) · Registered office: Plot 0, Made-up Road, Sialkot, PK · Tax no. 0000000-0 · Company register SECP-0')
+    expect(paper.issuer.lines).toEqual(['Registered office: Plot 0, Made-up Road, Sialkot, Pakistan', 'Tax no. 0000000-0', 'Company register SECP-0'])
+    expect(paper.footer.legal).toBe('Seed Leather Works (made up) · Registered office: Plot 0, Made-up Road, Sialkot, Pakistan · Tax no. 0000000-0 · Company register SECP-0')
     expect(composeDocument(invoice({ language: 'en', company: abroad, invoice: { kind: 'TD04' } })).title).toBe('Credit note')
     expect(composeDocument(ddt({ language: 'en', company: abroad })).title).toBe('Delivery note')
+    // Its note names the country of a customer in Italy; between two addresses in Italy nobody needs it.
+    const italy = { ...CUSTOMER, address: { line1: 'Via Esempio 9', postalCode: '20121', city: 'Milano', province: 'MI', country: 'IT' } }
+    const partyOf = (company: CompanyLegal) => composeDocument(ddt({ language: 'en', company, party: italy })).blocks[0]!.lines.join(' ')
+    expect(partyOf(abroad)).toContain('Via Esempio 9, 20121 Milano (MI), Italy')
+    expect(partyOf(COMPANY)).not.toContain('Italy')
+    // Any country has its name, not only the ones of the short list.
+    expect(composeDocument(ddt({ language: 'en', party: { ...italy, address: { ...italy.address, country: 'PK' } } })).blocks[0]!.lines.join(' ')).toContain('Pakistan')
   })
 
   it('a proforma and a customs invoice of it name no Italian law', () => {
