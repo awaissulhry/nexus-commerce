@@ -314,10 +314,10 @@
   },
   "said": {
     "gave": "{baskets}: {name} has them now.",
-    "stay_one": "{count} stays where it is.",
-    "stay_other": "{count} stay where they are.",
     "andMore_one": "{names} and {count} more",
     "andMore_other": "{names} and {count} more",
+    "undonePart_one": "Taken back. {count} basket changed since: it stays.",
+    "undonePart_other": "Taken back. {count} baskets changed since: they stay.",
     "team": "{order}: {name} has it now.",
     "moved_one": "{count} basket moved to {name}.",
     "moved_other": "{count} baskets moved to {name}.",

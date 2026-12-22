@@ -11,7 +11,7 @@ import { useLocale, useT } from '../../../lib/i18n/provider'
 import { useChatPanel } from '../../../lib/record-frame/chat-panel'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { ActKeys } from '../../../lib/team-hand/act-keys'
-import { SKILL_WARN } from '../../../lib/team-hand/requests'
+import { stoppedBasketsOf } from '../../../lib/team-hand/give-many'
 import { useUndo } from '../../../lib/undo/use-undo'
 import { overrideWarningsOf, type OverrideWarning } from '../../../lib/window-shell/override'
 import { DoItAnywayWindow } from '../../../lib/window-shell/view/DoItAnywayWindow'
@@ -172,16 +172,30 @@ function Container() {
           setHeld({ words: input.words, warnings: handWarningWords(warnings, th), go: (next) => void act(rowOfAct, input, { ...next, reason: next.reason || (override?.reason ?? ''), codes }) })
         } else {
           setHeld(null)
-          setSaid(handRefusalWords(error, th))
+          // A share out is all or nothing: each basket that stopped it is named, with why.
+          const stopped = stoppedBasketsOf(error)
+          setSaid(stopped ? stopped.map((one) => one.words[locale === 'it' ? 'it' : 'en']).join(' ') : handRefusalWords(error, th))
           if (!lost) void load()
         }
       } finally {
         setBusy(false)
       }
     },
-    [load, th],
+    [load, th, locale],
   )
-  const undoable = (message: string, undo: (key: string) => Promise<unknown>) => doneWithUndo({ message, undo: async (key) => void (await undo(key)), refusal: (error) => handRefusalWords(error, th), onAnswer: () => void load() })
+  /** `left`: how many baskets the Undo could not take back (worked on, moved or given on since): said, never hidden. */
+  const undoable = <T,>(message: string, undo: (key: string) => Promise<T>, left: (answer: T) => number = () => 0) =>
+    doneWithUndo({
+      message,
+      undo: async (key) => {
+        const stayed = left(await undo(key))
+        if (stayed === 0) return 'undone'
+        toast(t('said.undonePart', { count: stayed }), 'warning')
+        return 'said'
+      },
+      refusal: (error) => handRefusalWords(error, th),
+      onAnswer: () => void load(),
+    })
   const named = (baskets: readonly NowBasket[]): string => {
     const { names, more } = basketNames(baskets)
     return more > 0 ? t('said.andMore', { names, count: more }) : names
@@ -194,11 +208,10 @@ function Container() {
       name: 'give',
       body: { workerId: person.workerId, bundleIds: ticks },
       words: t('give.to', { name: person.name }),
-      send: (key, override) => giveMany(api, person.workerId, ticked.map((basket) => basket.bundleId), giveAsk(override), key),
+      send: (key, override) => giveMany(api, person.workerId, ticked.map((basket) => basket.bundleId), ticked.filter((basket) => basket.given !== null || basket.state !== 'WAITING').map((basket) => basket.bundleId), override, key),
       done: (answer) => {
         const went = new Set(answer.gives.flatMap((one) => one.bundleIds))
-        const stay = ticked.length - went.size
-        undoable([t('said.gave', { baskets: named(ticked.filter((basket) => went.has(basket.bundleId))), name: person.name }), ...(stay > 0 ? [t('said.stay', { count: stay })] : [])].join(' '), (key) => undoGive(api, answer.groupId, key))
+        undoable(t('said.gave', { baskets: named(ticked.filter((basket) => went.has(basket.bundleId))), name: person.name }), (key) => undoGive(api, answer.groupId, key), (back) => back.changed.length)
       },
     })
   }
@@ -232,7 +245,7 @@ function Container() {
   }
 
   const routed = (answer: { readonly groupId: string; readonly changed: number; readonly stayWords?: readonly string[] }) =>
-    answer.changed === 0 ? setSaid((answer.stayWords ?? []).join(' ') || t('said.nothing')) : undoable([t('said.routed', { count: answer.changed }), ...(answer.stayWords ?? [])].join(' '), (key) => undoRoute(api, answer.groupId, key))
+    answer.changed === 0 ? setSaid((answer.stayWords ?? []).join(' ') || t('said.nothing')) : undoable([t('said.routed', { count: answer.changed }), ...(answer.stayWords ?? [])].join(' '), (key) => undoRoute(api, answer.groupId, key), (back) => back.stay)
   const saveRoute = (reason: RouteReason) => {
     const edits = editsOf(route)
     if (!row || ticked.length === 0 || edits.length === 0) return
@@ -416,11 +429,3 @@ function Container() {
 }
 
 const isForbidden = (error: unknown): boolean => (error as { kind?: unknown } | null)?.kind === 'forbidden'
-
-/** The reason of "Do it anyway…" as a give takes it: the skills rule asks its own `overrideReason`, the other warnings the kit's `override`. */
-function giveAsk(override: OverrideInput | null): Readonly<Record<string, unknown>> {
-  if (!override) return {}
-  if (!override.codes.includes(SKILL_WARN)) return { override }
-  const codes = override.codes.filter((code) => code !== SKILL_WARN)
-  return { overrideReason: override.reason, ...(codes.length > 0 ? { override: { ...override, codes } } : {}) }
-}

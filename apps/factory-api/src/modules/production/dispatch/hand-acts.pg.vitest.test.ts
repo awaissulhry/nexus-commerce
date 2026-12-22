@@ -783,42 +783,100 @@ describe('one press for baskets of several work orders and steps (the office’s
   }
   const give3 = { override: pass('NOT_QUALIFIED', 'TAKE_OVER_RUNNING') }
 
+  /** A share out: each person with their baskets. */
+  const share = (gives: readonly (readonly [string, readonly string[]])[], more: Json = {}): Json => ({ gives: gives.map(([workerId, bundleIds]) => ({ workerId, bundleIds })), ...more })
+  /** The baskets that stopped a press: "TAKEN:B-…". */
+  const stopped = async (session: string, body: Json): Promise<string[]> => {
+    const response = await call(session, 'POST', '/production/dispatch/give', body)
+    expect(response.statusCode, response.body).toBe(409)
+    return ((response.json() as Json).error.issues as { path: string }[]).map((issue) => issue.path)
+  }
+
   it('gives them all in one group, each at the step it stands at; ONE Undo takes them all back', async () => {
     const { atCut, atSew, ofOther } = await mixed()
     const wanted = [atCut.id, atSew.id, ofOther]
     // A give of single baskets refuses them together; this one takes them.
     expect((await call('supervisor', 'POST', '/production/dispatch/assignments', { workerId: A.operator, bundleIds: wanted })).statusCode).toBe(400)
     const key = eventId()
-    const answer = (await call('supervisor', 'POST', '/production/dispatch/give', { workerId: A.operator, bundleIds: wanted, ...give3 }, key)).json() as Json
+    const body = share([[A.operator, wanted]], give3)
+    const answer = (await call('supervisor', 'POST', '/production/dispatch/give', body, key)).json() as Json
     expect(answer.gives).toHaveLength(3)
     expect((answer.gives as Json[]).flatMap((row) => row.bundleIds as string[]).sort()).toEqual([...wanted].sort())
     // A lost answer sent again: the same answer, one act.
-    expect(((await call('supervisor', 'POST', '/production/dispatch/give', { workerId: A.operator, bundleIds: wanted, ...give3 }, key)).json() as Json).groupId).toBe(answer.groupId)
+    expect(((await call('supervisor', 'POST', '/production/dispatch/give', body, key)).json() as Json).groupId).toBe(answer.groupId)
     for (const bundleId of wanted) {
       expect((await gives(bundleId)).map((row) => row.workerId)).toEqual([A.operator])
       expect((await tracks(bundleId)).at(-1)).toMatchObject({ act: 'GIVEN', to: A.operator, group: answer.groupId })
     }
-    expect(await no('supervisor', '/production/dispatch/give', { workerId: A.operator, bundleIds: wanted, ...give3 })).toEqual(['refusal/NOTHING_TO_GIVE'])
+    expect(await no('supervisor', '/production/dispatch/give', body)).toEqual(['refusal/NOTHING_TO_GIVE'])
     const undone = await ok('supervisor', 'POST', `/production/dispatch/give-groups/${answer.groupId}/undo`)
     expect([...undone.undone].sort()).toEqual([...wanted].sort())
     for (const bundleId of wanted) expect(await gives(bundleId)).toEqual([])
   })
 
-  it('what cannot be given is said, not refused: ready to ship, theirs already; the team leader’s phone uses the same command', async () => {
-    const [one, two] = [await basket(), await basket()]
-    await give('lead', A.operator, [one.id])
-    const answer = await ok('lead', 'POST', '/production/dispatch/give', { workerId: A.operator, bundleIds: [one.id, two.id], ...give3 }, 201)
+  it('several people in one press, from the team leader’s phone too: one group, and its ONE Undo takes all of it back', async () => {
+    const [one, two, three] = [await basket(), await basket(), await basket()]
+    const answer = await ok('lead', 'POST', '/production/dispatch/give', share([[A.operator, [one.id, two.id]], [A.second, [three.id]]], give3), 201)
     floorSafe(JSON.stringify(answer))
+    expect((await gives(two.id)).map((row) => row.workerId)).toEqual([A.operator])
+    expect((await gives(three.id)).map((row) => row.workerId)).toEqual([A.second])
+    for (const bundleId of [one.id, two.id, three.id]) expect((await tracks(bundleId)).map((row) => row.group)).toEqual([answer.groupId])
+    const undone = await ok('lead', 'POST', `/production/dispatch/give-groups/${answer.groupId}/undo`)
+    expect([...undone.undone].sort()).toEqual([one.id, two.id, three.id].sort())
+    for (const bundleId of [one.id, two.id, three.id]) expect(await gives(bundleId)).toEqual([])
+  })
+
+  it('ALL OR NOTHING: a basket taken meanwhile stops the press and is named; nothing is given; shown as somebody’s, it goes on to the new person', async () => {
+    const [one, two] = [await basket(), await basket()]
+    await give('supervisor', A.second, [two.id])
+    expect(await stopped('lead', share([[A.operator, [one.id, two.id]]], give3))).toEqual([`basket/TAKEN/${two.id}`])
+    expect(await gives(one.id)).toEqual([])
+    expect((await gives(two.id)).map((row) => row.workerId)).toEqual([A.second])
+    const passed = await ok('lead', 'POST', '/production/dispatch/give', share([[A.operator, [one.id, two.id]]], { ...give3, passOn: [two.id] }), 201)
+    expect((await gives(two.id)).map((row) => row.workerId)).toEqual([A.operator])
+    // Its Undo gives that one back to the person who had it.
+    await ok('lead', 'POST', `/production/dispatch/give-groups/${passed.groupId}/undo`)
+    expect((await gives(two.id)).map((row) => row.workerId)).toEqual([A.second])
+    expect(await gives(one.id)).toEqual([])
+  })
+
+  it('one basket in two gives is refused in words, one that is done at its step too; what the person has already is said, not refused', async () => {
+    const [one, two] = [await basket(), await basket()]
+    expect(await stopped('supervisor', share([[A.operator, [one.id]], [A.second, [one.id, two.id]]], give3))).toEqual([`basket/TWICE/${one.id}`])
+    expect(await gives(two.id)).toEqual([])
+    const back = await basket()
+    await ok('supervisor', 'POST', '/production/on-behalf/report', { clientScanId: eventId(), bundleId: back.id, workOrderOperationId: A.cut, workerId: A.operator, reasonCode: 'TABLET_DOWN', good: 2 }, 201)
+    await ok('mover', 'POST', '/production/baskets/move', { bundleIds: [back.id], toOperationId: A.cut, kind: 'BACK', reason: 'MISTAKE', clientEventId: eventId() }, 201)
+    expect(await stopped('supervisor', share([[A.operator, [one.id, back.id]]], give3))).toEqual([`basket/DONE_HERE/${back.id}`])
+    await give('lead', A.operator, [one.id])
+    const answer = await ok('lead', 'POST', '/production/dispatch/give', share([[A.operator, [one.id, two.id]]], give3), 201)
     expect(answer.already).toEqual([one.id])
     expect((answer.gives as Json[]).flatMap((row) => row.bundleIds)).toEqual([two.id])
   })
 
-  it('WALLS: another customer’s office user, another site’s device, a worker, an unknown basket: nothing is written', async () => {
+  it('every warning of the press at once, each with its person: a reason never passes a missing skill nobody was told of', async () => {
+    const [one, two] = [await basket(), await basket()]
+    const response = await call('lead', 'POST', '/production/dispatch/give', share([[A.operator, [one.id]], [A.second, [two.id]]]))
+    expect(response.statusCode, response.body).toBe(409)
+    const issues = (response.json() as Json).error.issues as { path: string; label?: string }[]
+    // The operator is set up for cut, the second person is not.
+    expect(issues.map((issue) => [issue.path, issue.label])).toEqual([['override/NOT_QUALIFIED', 'Second Person']])
+    expect(await gives(one.id)).toEqual([])
+    expect(await gives(two.id)).toEqual([])
+    // The office of a site that shows no names is told the warning without the name.
+    const office = (await call('supervisor', 'POST', '/production/dispatch/give', share([[A.second, [two.id]]]))).json() as Json
+    expect(office.error.issues.map((issue: Json) => issue.label ?? null)).toEqual([null])
+  })
+
+  it('WALLS: another customer’s office user, another site’s device, a worker, an unknown basket or person: nothing is written', async () => {
     const one = await basket()
-    expect((await call('otherBrand', 'POST', '/production/dispatch/give', { workerId: A.operator, bundleIds: [one.id] })).statusCode).toBe(403)
-    expect((await call('otherSite', 'POST', '/production/dispatch/give', { workerId: A.operator, bundleIds: [one.id] })).statusCode).toBe(404)
-    expect((await call('worker', 'POST', '/production/dispatch/give', { workerId: A.operator, bundleIds: [one.id] })).statusCode).toBe(403)
-    expect((await call('supervisor', 'POST', '/production/dispatch/give', { workerId: A.operator, bundleIds: [one.id, newId()] })).statusCode).toBe(404)
+    const body = share([[A.operator, [one.id]]])
+    expect((await call('otherBrand', 'POST', '/production/dispatch/give', body)).statusCode).toBe(403)
+    expect((await call('otherSite', 'POST', '/production/dispatch/give', body)).statusCode).toBe(404)
+    expect((await call('worker', 'POST', '/production/dispatch/give', body)).statusCode).toBe(403)
+    expect((await call('supervisor', 'POST', '/production/dispatch/give', share([[A.operator, [one.id, newId()]]]))).statusCode).toBe(404)
+    expect((await call('supervisor', 'POST', '/production/dispatch/give', share([[A.operator, [one.id]], [newId(), [one.id]]]))).statusCode).toBe(404)
+    expect((await call('supervisor', 'POST', '/production/dispatch/give', share([[A.operator, [one.id]], [A.operator, [one.id]]]))).statusCode).toBe(400)
     expect(await gives(one.id)).toEqual([])
   })
 

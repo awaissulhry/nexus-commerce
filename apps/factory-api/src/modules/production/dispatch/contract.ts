@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { businessDate, defineContract, id, input, instant, output, overrideField } from '@nexus/factory-domain/core/contracts'
 import { DISPATCH_STATES } from '@nexus/factory-domain/planning/schedule/dispatch'
 import { READINESS_WORDS } from '@nexus/factory-domain/planning/readiness/readiness'
+import { SHARE_PEOPLE_MAX } from '@nexus/factory-domain/production/dispatch/share-out'
 import { MAX_BASKETS_PER_ACT } from '@nexus/factory-domain/production/baskets/moves'
 import { HANDOVER_LIMITS, HANDOVER_TOPICS } from '@nexus/factory-domain/production/dispatch/handover'
 import { LOAD_SOURCES, LOAD_STATES, PRESENCE_STATES } from '@nexus/factory-domain/production/dispatch/load'
@@ -331,10 +332,27 @@ export const orderGiveContract = defineContract({
   response: { 201: groupGiven },
 })
 
-/** Baskets named, at any steps and of any work orders, to one person in one press (./give-many.ts); its Undo is the group's. */
+/**
+ * Work shared out in one press: baskets named, at any steps and of any work orders, to one person or several (./give-many.ts). All or nothing;
+ * a 409 names each basket that cannot go (`basket/<STOP>/<bundleId>`, factory-domain production/dispatch/share-out). Its one Undo is the group's.
+ */
 export const giveManyContract = defineContract({
-  body: input({ workerId: id(), bundleIds: z.array(id()).min(1).max(MAX_BASKETS_PER_ACT), overrideReason: overrideReason.optional(), note: z.string().trim().max(DISPATCH_LIMITS.note).optional(), override: overrideField().optional() }),
-  response: { 201: groupGiven },
+  body: input({
+    gives: z.array(input({ workerId: id(), bundleIds: z.array(id()).min(1).max(MAX_BASKETS_PER_ACT) })).min(1).max(SHARE_PEOPLE_MAX),
+    /** The baskets that somebody has and the person pressing saw it: they go on to the new person. Any other basket that somebody has stops the press. */
+    passOn: z.array(id()).max(MAX_BASKETS_PER_ACT).optional(),
+    note: z.string().trim().max(DISPATCH_LIMITS.note).optional(),
+    override: overrideField().optional(),
+  }),
+  response: {
+    201: output({
+      /** The history group: the one Undo of the whole press (POST /production/dispatch/give-groups/:groupId/undo). */
+      groupId: id(),
+      gives: z.array(output({ workerId: id(), operationId: id(), bundleIds: z.array(id()), assignment: assignmentView, backTo: id().nullable() })),
+      /** Baskets their person has today already: nothing to do. */
+      already: z.array(id()),
+    }),
+  },
 })
 
 export const orderWithdrawContract = defineContract({

@@ -69,7 +69,7 @@ export interface ReassignBody {
   readonly override?: OverrideInput | undefined
 }
 
-const DISPATCHED: readonly string[] = ['RELEASED', 'IN_PROGRESS', 'ON_HOLD']
+export const DISPATCHED: readonly string[] = ['RELEASED', 'IN_PROGRESS', 'ON_HOLD']
 
 export const assignmentView = (row: AssignmentRow) => ({
   id: row.id,

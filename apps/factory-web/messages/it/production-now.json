@@ -314,10 +314,10 @@
   },
   "said": {
     "gave": "{baskets}: adesso ce li ha {name}.",
-    "stay_one": "{count} resta dov’è.",
-    "stay_other": "{count} restano dove sono.",
     "andMore_one": "{names} e {count} altro",
     "andMore_other": "{names} e altri {count}",
+    "undonePart_one": "Annullato. {count} cesto è cambiato dopo: resta così.",
+    "undonePart_other": "Annullato. {count} cesti sono cambiati dopo: restano così.",
     "team": "{order}: adesso ce l’ha {name}.",
     "moved_one": "{count} cesto spostato a {name}.",
     "moved_other": "{count} cesti spostati a {name}.",

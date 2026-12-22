@@ -5,7 +5,10 @@ import { WORK_LEFT_UNITS } from '@nexus/factory-domain/production/now/pace'
 import { NOW_ACTS, NOW_FILTERS, NOW_GROUPS, NOW_REASONS } from '@nexus/factory-domain/production/now/rows'
 import type { ApiClient } from '../../../lib/api/client'
 import { lateSchema } from '../../../lib/production/late'
+import { shareOutRequest, type SharedOut } from '../../../lib/team-hand/give-many'
+import { undoGiveOrderRequest } from '../../../lib/team-hand/requests'
 import { departmentSchema } from '../baskets/api'
+import { sendHand } from '../hand/api'
 
 /**
  * Production › Now: ONE read (GET /production/now) and the commands its panel sends. Every command is the module's own that does it (give,
@@ -118,11 +121,9 @@ const seg = (value: string): string => encodeURIComponent(value)
 const send = <T>(api: ApiClient, path: string, body: Readonly<Record<string, unknown>> | undefined, schema: ZodType<T>, key: string): Promise<T> => api.post(path, { ...(body ? { body } : {}), schema, idempotencyKey: key })
 const passed = (override: OverrideInput | null) => (override ? { override } : {})
 
-const givenSchema = z.object({ groupId: z.string(), gives: z.array(z.object({ bundleIds: z.array(z.string()) })), ready: z.array(z.string()), already: z.array(z.string()), doneHere: z.array(z.string()) })
-export type Given = z.infer<typeof givenSchema>
-/** Baskets of any steps and work orders to one person: one act, one Undo. `ask`: the reason of "Do it anyway…", in the body's own shape. */
-export const giveMany = (api: ApiClient, workerId: string, bundleIds: readonly string[], ask: Readonly<Record<string, unknown>>, key: string): Promise<Given> => send(api, '/production/dispatch/give', { workerId, bundleIds, ...ask }, givenSchema, key)
-export const undoGive = (api: ApiClient, groupId: string, key: string) => send(api, `/production/dispatch/give-groups/${seg(groupId)}/undo`, undefined, z.object({ undone: z.array(z.string()), changed: z.array(z.string()) }), key)
+/** Baskets of any steps and work orders to people, all or nothing: one act, one Undo (lib/team-hand/give-many: the phone sends the same). */
+export const giveMany = (api: ApiClient, workerId: string, bundleIds: readonly string[], passOn: readonly string[], override: OverrideInput | null, key: string): Promise<SharedOut> => sendHand(api, { ...shareOutRequest([{ workerId, bundleIds }], { passOn }, override), idempotencyKey: key })
+export const undoGive = (api: ApiClient, groupId: string, key: string) => sendHand(api, { ...undoGiveOrderRequest(groupId), idempotencyKey: key })
 
 const movedSchema = z.object({ groupId: z.string(), moved: z.number(), stay: z.number(), stayWords: z.array(z.string()) })
 export type Moved = z.infer<typeof movedSchema>
