@@ -1,7 +1,7 @@
 import type { Part } from '@nexus/factory-domain/org/parts'
 import { FACTORY_RULES, type FactoryRule, type RuleId } from '@nexus/factory-domain/org/rules'
 import { cardOf } from '../../areas/admin/rules/cards'
-import { navPages, OFFICE_NAV, officeNavFor } from '../nav/office-nav'
+import { navAddresses, OFFICE_NAV, officeNavFor } from '../nav/office-nav'
 
 /**
  * What a person looks for by plain words: a SETTING ("holiday", "vat", "customer login") and an ACT ("new customer"). One list for the
@@ -141,7 +141,7 @@ export function actsFor(can: (right: string) => boolean): Findable[] {
   return ACTS.filter((act) => open.has(act.page) && act.needs.every(can)).map((act) => ({ id: act.id, kind: 'act' as const, place: act.id, href: act.href, listed: false }))
 }
 
-const openPages = (can: (right: string) => boolean): ReadonlySet<string> => new Set(navPages(officeNavFor(can, OFFICE_NAV)).map((page) => page.href))
+const openPages = (can: (right: string) => boolean): ReadonlySet<string> => navAddresses(officeNavFor(can, OFFICE_NAV))
 
 /** One entry a person may open: its id, where it stands, its address in the reader's company. */
 export interface Findable {

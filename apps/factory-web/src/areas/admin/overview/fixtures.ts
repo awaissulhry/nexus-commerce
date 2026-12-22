@@ -10,7 +10,7 @@ import { standardReasonsOf } from '@nexus/factory-domain/reasons/standard'
 import { READY_DEPARTMENTS, readyNames, type ReadyDepartment } from '@nexus/factory-domain/production/departments/ready'
 import { defineDesignScreen } from '../../../lib/design/design-screen'
 import type { DepartmentAnswer } from '../../../lib/department/model'
-import { navPages, OFFICE_NAV, OFFICE_PAGES, officeNavFor } from '../../../shell/nav/office-nav'
+import { navAddresses, OFFICE_NAV, OFFICE_PAGES, officeNavFor } from '../../../shell/nav/office-nav'
 import { GROUPS, settingsFor } from '../../../shell/palette/find-list'
 import { brand, login, MOTO, VERA } from '../../sales/customers/logins/fixtures'
 import type { SettingsFacts } from '../settings/api'
@@ -154,7 +154,7 @@ export const LOGINS = { mailReady: false, codeUntil: null, rulesMissing: [], bra
 
 /** The owner holds every right. */
 const every = (): boolean => true
-export const contextOf = (can: (right: string) => boolean = every, locale = 'en'): CardContext => ({ can, prefix: PREFIX, opens: new Set(navPages(officeNavFor(can, OFFICE_NAV)).map((page) => page.href)), locale, now: new Date(NOW) })
+export const contextOf = (can: (right: string) => boolean = every, locale = 'en'): CardContext => ({ can, prefix: PREFIX, opens: navAddresses(officeNavFor(can, OFFICE_NAV)), locale, now: new Date(NOW) })
 
 /** The page's model, as the container builds it from the reads. */
 function model(facts: OverviewFacts, extra: Partial<OverviewViewModel> = {}, more: SettingsFacts = BARE, can: (right: string) => boolean = every, logins: typeof LOGINS = { ...LOGINS, brands: [] }): OverviewViewModel {
@@ -259,6 +259,6 @@ export const designScreen = defineDesignScreen<OverviewCase>({
     { id: 'attention', label: 'Something went wrong since', model: { ...allReady, attention: { count: 2, critical: false, first: 'Restore drill due in 8 days', href: `${PREFIX}/admin/security#attention` } }, note: 'One line; the list stands on Security.' },
     { id: 'asks', label: 'A customer asks for a new link', model: model(DONE, {}, RUNNING, every, { ...LOGINS, brands: [RACING, brand('p9', 'Seed Vries', [VERA])] }) },
     { id: 'supervisor', label: 'The floor supervisor', model: model({ ...DONE, setup: ok({ ...FULL_SETUP, departments: { ...FULL_SETUP.departments!, may: false } }) }, {}, { ...RUNNING, bank: null, mail: null, office: null, roles: null, papers: null }, ofRole('floor_supervisor')), note: 'Only the cards they may change something on.' },
-    { id: 'buyer', label: 'The buyer', model: model({ ...DONE, companies: { state: 'no-right', need: 'companies.view' }, setup: ok({ numbers: null, sizes: null, departments: null, baskets: null, places: null, morningRun: null, helpCalls: null, machines: null, emergency: null, cartons: null, packages: null, products: null, prices: null, customers: null, teams: null, floorNames: null }) }, {}, { bank: null, mail: null, office: null, roles: null, papers: null, floorLanguages: null, prints: null }, ofRole('buyer'), LOGINS) },
+    { id: 'buyer', label: 'The buyer', model: model({ ...DONE, companies: { state: 'no-right', need: 'companies.view' }, setup: ok({ numbers: null, sizes: null, departments: null, baskets: null, places: null, morningRun: null, helpCalls: null, machines: null, emergency: null, cartons: null, packages: null, products: null, prices: null, customers: null, teams: null, floorNames: null, languages: null }) }, {}, { bank: null, mail: null, office: null, roles: null, papers: null, floorLanguages: null, prints: null }, ofRole('buyer'), LOGINS) },
   ],
 })
