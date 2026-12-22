@@ -1,0 +1,117 @@
+'use client'
+
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { newIdempotencyKey } from '../../../../lib/api/client'
+import { useOfficeApi } from '../../../../lib/session/context'
+import { WithMessages } from '../../../../record-panels/i18n'
+import { openPdfWhenMade } from '../../box-labels/open-pdf'
+import { useLive } from '../hooks'
+import { DEPTH_NS, touchesShipment, words, type DepthAbilities, type Words } from '../queue/shared/depth'
+import { labelsPdf, printLabels, readBoxLabel, saveBoxLabel, type BoxLabel } from './api'
+import { changedValues, hasPanel, madeOutdated, needsPrinter, panelProblem, pdfHeld, printHeld, saveHeld, type BoxLabelModel, type Typed } from './model'
+import { BOX_LABEL_NS, BoxLabelView } from './view/BoxLabelView'
+
+/**
+ * The shipment record's "Box label" panel (Lines & cartons; box labels, 2026-12-22): the values its label asks for on each shipment.
+ * Nothing is drawn without shipping.manage, when the label asks for none, or when it cannot be read (the shipment does not need it). What
+ * is typed stays when the shipment is read again.
+ */
+export function BoxLabelPanel({ shipmentId, version, can, onChanged }: { shipmentId: string; version: number; can: DepthAbilities; onChanged: () => void }) {
+  const api = useOfficeApi()
+  const [label, setLabel] = useState<BoxLabel | null>(null)
+  const [typed, setTyped] = useState<Typed>({})
+  const [outdated, setOutdated] = useState<readonly number[]>([])
+  const [busy, setBusy] = useState<BoxLabelModel['busy']>(null)
+  const [problem, setProblem] = useState<Words | null>(null)
+  const [noPrinter, setNoPrinter] = useState(false)
+  const [done, setDone] = useState<Words | null>(null)
+  const key = useRef<string | null>(null)
+
+  const load = useCallback(() => {
+    if (can.manage) readBoxLabel(api, shipmentId).then(setLabel, () => undefined)
+  }, [api, shipmentId, can.manage])
+  useEffect(() => load(), [load, version])
+  useLive((change) => {
+    if (touchesShipment(change, shipmentId)) load()
+  }, load)
+
+  if (!hasPanel(label)) return null
+  const model: BoxLabelModel = { label, typed, can, outdated, busy, problem, noPrinter, done }
+
+  const start = (what: 'save' | 'print') => {
+    setBusy(what)
+    setProblem(null)
+    setNoPrinter(false)
+    setDone(null)
+  }
+  const save = () => {
+    if (saveHeld(model)) return
+    start('save')
+    key.current ??= newIdempotencyKey()
+    saveBoxLabel(api, shipmentId, changedValues(label, typed), key.current)
+      .then((after) => {
+        key.current = null
+        setOutdated(madeOutdated(label, after, outdated))
+        setLabel(after)
+        setTyped({})
+        setDone(words('saved'))
+        onChanged()
+      })
+      .catch((error: unknown) => setProblem(panelProblem(error)))
+      .finally(() => setBusy(null))
+  }
+  const printed = () => {
+    setOutdated([])
+    load()
+    onChanged()
+  }
+  const print = () => {
+    if (printHeld(model)) return
+    start('print')
+    printLabels(
+      api,
+      shipmentId,
+      label.due.map((box) => box.parcelId),
+    )
+      .then((count) => {
+        setDone(words('sent', { count }))
+        printed()
+      })
+      .catch((error: unknown) => (needsPrinter(error) ? setNoPrinter(true) : setProblem(panelProblem(error))))
+      .finally(() => setBusy(null))
+  }
+  const pdf = () => {
+    if (pdfHeld(model)) return
+    start('print')
+    openPdfWhenMade(
+      () =>
+        labelsPdf(
+          api,
+          shipmentId,
+          label.due.map((box) => box.parcelId),
+        ),
+      `${label.shipment.number}-box-labels.pdf`,
+    )
+      .then(printed)
+      .catch((error: unknown) => setProblem(panelProblem(error)))
+      .finally(() => setBusy(null))
+  }
+
+  return (
+    <WithMessages namespaces={[BOX_LABEL_NS, DEPTH_NS]}>
+      <BoxLabelView
+        model={model}
+        actions={{
+          onType: (rowId, value) => {
+            key.current = null
+            setDone(null)
+            setTyped((held) => ({ ...held, [rowId]: value }))
+          },
+          onSave: save,
+          onPrint: print,
+          onPdf: pdf,
+        }}
+      />
+    </WithMessages>
+  )
+}

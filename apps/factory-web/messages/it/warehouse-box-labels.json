@@ -1,0 +1,156 @@
+{
+  "noView": {
+    "title": "Etichette dei colli",
+    "body": "Il tuo ruolo non permette di vederle."
+  },
+  "readFailed": "Non è stato possibile leggere le etichette dei colli",
+  "again": "Riprova",
+  "loadAgain": "Ricarica",
+  "reading": "Lettura delle etichette dei colli",
+  "live": "Anteprima dell’etichetta",
+  "liveNote": "Anteprima dal vivo · dati di esempio",
+  "partOf": "{text}. Modifica questa parte.",
+  "tooMuch": "È più di quanto l’etichetta può contenere: le ultime righe potrebbero mancare. Togli qualcosa o rimpicciolisci una riga.",
+  "newForAll": "Non è ancora impostata nessuna etichetta. Questa è quella che si stampa oggi; Salva conserva le tue modifiche.",
+  "newFor": "{name} non ha ancora un’etichetta propria. Questa è una copia di quella per tutti i clienti; Salva la crea.",
+  "print": "Stampa un’etichetta di prova",
+  "save": "Salva",
+  "saved": "Etichetta salvata",
+  "language": "Lingua dell’etichetta",
+  "who": {
+    "label": "Etichetta di",
+    "all": "Tutti i clienti",
+    "own": "etichetta propria",
+    "new": "non ancora salvata",
+    "for": "Etichetta per un cliente…",
+    "more": "Altro",
+    "noCustomers": "Non è stato possibile leggere i clienti, o il tuo ruolo non li mostra."
+  },
+  "chooser": {
+    "title": "Etichetta per un cliente",
+    "customer": "Cliente",
+    "hint": "La sua etichetta parte da una copia di quella per tutti i clienti.",
+    "pick": "Scegli un cliente",
+    "none": "Ogni cliente ha già un’etichetta propria.",
+    "pickFirst": "Scegli prima un cliente.",
+    "cancel": "Annulla",
+    "go": "Imposta la sua etichetta"
+  },
+  "on": {
+    "title": "Sull’etichetta",
+    "none": "Nessuna riga: l’etichetta mostra il numero del collo e i pezzi."
+  },
+  "add": {
+    "title": "Aggiungi all’etichetta",
+    "own": "Una tua riga",
+    "ownFull": "Un’etichetta può avere al massimo 20 righe tue."
+  },
+  "field": {
+    "CARTON_NUMBER": "Numero del collo",
+    "QUANTITY": "Pezzi",
+    "SHIP_TO": "Consegnare a",
+    "SIZES": "Taglie",
+    "STYLE": "Modello",
+    "COLOUR": "Colore",
+    "CUSTOMER_ORDER": "PO",
+    "SENDER": "Mittente",
+    "ORDER_NUMBER": "N. nostro ordine",
+    "SHIPMENT_NUMBER": "N. spedizione",
+    "CUSTOMER_STYLE": "Loro codice modello",
+    "GROSS_WEIGHT": "Peso lordo",
+    "NET_WEIGHT": "Peso netto",
+    "DIMENSIONS": "Misure del collo",
+    "BATCH": "Lotto",
+    "ORIGIN": "Paese di origine"
+  },
+  "row": {
+    "name": "Nome",
+    "big": "Grande",
+    "makeBig": "Ingrandisci",
+    "makeSmall": "Rimpicciolisci",
+    "takeOff": "Togli",
+    "typed": "{name}, scritto su ogni spedizione",
+    "typedNoName": "Scritto su ogni spedizione",
+    "quoted": "“{text}”",
+    "newOwn": "Una tua riga",
+    "nothingYet": "Nexus non conserva ancora il loro codice modello: per ora questa riga non stampa nulla.",
+    "problem": {
+      "name": "Una riga scritta su ogni spedizione ha bisogno di un nome.",
+      "nameLong": "Al massimo 40 caratteri su una riga.",
+      "text": "Scrivi il testo, oppure scegli “Scritto su ogni spedizione”.",
+      "textLong": "Al massimo 120 caratteri su una riga."
+    }
+  },
+  "own": {
+    "kind": "Che cosa contiene questa riga",
+    "same": "Uguale su ogni collo",
+    "typed": "Scritto su ogni spedizione",
+    "nameOptional": "Nome (facoltativo)",
+    "namePlaceholder": "Maneggiare con cura",
+    "namePlaceholderTyped": "Stagione",
+    "text": "Testo",
+    "textPlaceholder": "Tenere all’asciutto. Massimo 5 colli in altezza.",
+    "typedHint": "Lo scrivi nella pagina della spedizione, sotto Etichetta dei colli. Vuoto = la riga non compare sull’etichetta."
+  },
+  "logo": {
+    "row": "Logo: {name}",
+    "first": "Logo",
+    "second": "Secondo logo",
+    "ours": "Il nostro logo",
+    "add": "Aggiungi un’immagine",
+    "change": "Cambia",
+    "remove": "Togli",
+    "cancel": "Annulla",
+    "hint": "PNG o JPEG, al massimo 1 MB.",
+    "noOurs": "L’azienda non ha ancora un logo: aggiungilo in Sistema › Documenti e numerazioni.",
+    "oursOn": "Il nostro logo è già sull’etichetta.",
+    "problem": {
+      "type": "Scegli un’immagine PNG o JPEG.",
+      "size": "L’immagine supera 1 MB.",
+      "checking": "L’immagine è ancora in controllo: riprova tra un momento.",
+      "closed": "Su questo server non si possono ancora aggiungere immagini.",
+      "failed": "L’immagine non è stata aggiunta: riprova."
+    }
+  },
+  "code": {
+    "row": "Codice QR e codice del collo",
+    "warning": "Puoi toglierlo. Allora nessuno potrà inquadrare il collo e il link “Ricevuto” non ci sarà.",
+    "off": "Il codice QR è tolto: nessuno può inquadrare il collo e il link “Ricevuto” non c’è."
+  },
+  "held": {
+    "readOnly": "Puoi vedere le etichette; per modificarle serve il diritto di gestire gli imballaggi.",
+    "busy": "Attendi: l’ultima operazione è ancora in corso.",
+    "logo": "Attendi: l’immagine si sta aggiungendo.",
+    "nothing": "Niente da salvare.",
+    "noUpload": "Per aggiungere un’immagine serve il diritto di aggiungere file."
+  },
+  "problem": {
+    "rows": "Una riga non è completa: la trovi nell’elenco.",
+    "internal": "Non è stato salvato: qualcosa è andato storto da parte nostra.",
+    "moved": "Nel frattempo l’etichetta è stata modificata. Ricaricala per continuare; le modifiche fatte qui si perdono.",
+    "logo": "Uno dei loghi non si può usare qui: scegli un’altra immagine.",
+    "invalid": "Qualcosa sull’etichetta non va: controlla le righe.",
+    "print": "L’etichetta di prova non è stata creata: riprova.",
+    "signed_out": "La sessione è terminata: accedi di nuovo.",
+    "forbidden": "Il tuo ruolo non lo permette.",
+    "not_found": "Non c’è più: ricarica la pagina.",
+    "rate_limited": "Troppe richieste: attendi un momento.",
+    "unavailable": "Il server non è raggiungibile: non è stato cambiato nulla.",
+    "step_up": "Serve un nuovo codice dal tuo autenticatore."
+  },
+  "leave": {
+    "title": "Modifiche non salvate",
+    "body": "Hai modificato questa etichetta e non l’hai salvata.",
+    "stay": "Resta",
+    "discard": "Scarta"
+  },
+  "label": {
+    "box": "Collo",
+    "of": "di",
+    "pieces_one": "pezzo",
+    "pieces_other": "pezzi",
+    "deliverTo": "Consegnare a",
+    "scan": "Inquadra il codice per vedere cosa c'è dentro e segnarlo come ricevuto.",
+    "sample": "Esempio"
+  }
+}

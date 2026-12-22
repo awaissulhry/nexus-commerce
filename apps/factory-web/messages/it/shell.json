@@ -282,6 +282,7 @@
       "main": "Principali",
       "readyToShip": "Pronto da spedire",
       "ourWarehouses": "I nostri magazzini",
+      "boxLabels": "Etichette dei colli",
       "readyToShipCount_one": "Pronto da spedire, {count} ordine",
       "readyToShipCount_other": "Pronto da spedire, {count} ordini",
       "ourWarehousesCount_one": "I nostri magazzini, {count} spedizione nel nostro magazzino",

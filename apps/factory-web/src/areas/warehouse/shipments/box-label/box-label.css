@@ -1,0 +1,24 @@
+/* A shipment's Box label panel (box labels, 2026-12-22): layout only. */
+.fw-sbl-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-14);
+}
+
+.fw-sbl-rows {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: var(--nds-space-12) var(--nds-space-16);
+}
+
+.fw-sbl-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--nds-space-8);
+}
+
+.fw-sbl-foot > [role='status'] {
+  margin-right: auto;
+}

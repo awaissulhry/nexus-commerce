@@ -333,6 +333,8 @@ export const OFFICE_PAGES: ReadonlySet<string> = new Set([
   // owb- S3 (ss3): Warehouse › Outbound › Ready to ship and Our warehouses (flipped from DECLARED_PAGES at the lead's end PR).
   '/warehouse/ready-to-ship',
   '/warehouse/our-warehouses',
+  // Shipping › Box labels (the Owner, 2026-12-22).
+  '/warehouse/box-labels',
   // F-PR-04: Production › Overview, the area's first page (`/production` opens it).
   '/production/overview',
   '/production/floor',
