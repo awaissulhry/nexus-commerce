@@ -42,7 +42,7 @@ export interface AuthRateLimits {
   readonly signIn: AuthRateLimit
   /** Asking for a reset link (each one may mean an email). */
   readonly resetRequest: AuthRateLimit
-  /** Using a link: accept an invitation, set a new password, preview. */
+  /** Using a link or an enrolment code (long random tokens): accept an invitation, set a new password, preview, set up a tablet. */
   readonly tokenUse: AuthRateLimit
   /** Step-up and two-factor codes: per signed-in person, over all their sessions. */
   readonly codes: AuthRateLimit
@@ -61,7 +61,7 @@ export const SIGN_IN_PEOPLE_OF_A_NETWORK = 12
 export const AUTH_RATE_LIMITS: AuthRateLimits = Object.freeze({
   signIn: { max: 10, timeWindowMs: 60_000 },
   resetRequest: { max: 5, timeWindowMs: 15 * 60_000 },
-  tokenUse: { max: 20, timeWindowMs: 15 * 60_000 },
+  tokenUse: { max: 120, timeWindowMs: 15 * 60_000 },
   codes: { max: 10, timeWindowMs: 5 * 60_000 },
   linkUse: { max: 30, timeWindowMs: 60_000 },
   floorSignIn: { max: 30, timeWindowMs: 60_000 },
