@@ -1,6 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { APPROVALS_DECIDE } from '@nexus/factory-domain/approvals/permissions'
-import { chooseRules } from '@nexus/factory-domain/approvals/rules'
+import { chooseRules, parseCondition } from '@nexus/factory-domain/approvals/rules'
 import { DomainError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { can } from '@nexus/factory-domain/core/permissions'
@@ -11,6 +11,7 @@ import { TAKEN_BACK_WORDS } from '@nexus/factory-domain/sales/orders/confirm-bac
 import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf } from '../../../core/context'
+import { serverClock } from '../../../core/time'
 import { askApproval, withdrawPending } from '../../../platform/approvals/engine'
 import type { TaskRef } from '../../../platform/approvals/kinds/kind'
 import { passChecks } from '../../../platform/overrides/overrides'
@@ -76,6 +77,30 @@ export async function orderRuleOf(db: Reader, input: { readonly companyId: strin
   const askers = [...new Set([requesterId, input.actorId].filter((id): id is string => id !== null))]
   const choice = chooseRules(rules, { companyId: input.companyId, facts: salesOrderFacts(input.shape), askers }, SALES_ORDER_FIELDS, now)
   return { waits: choice.matched.length > 0, askable: choice.deciding !== null && requesterId !== null, requesterId, approver: choice.deciding ? { roleId: choice.deciding.approverRoleId, userId: choice.deciding.approverUserId } : null }
+}
+
+/**
+ * THE SECOND PERSON'S YES TO A PRICE THAT CAME LATER: the order went on meanwhile, so what it still lacks is asked where the work starts and where
+ * the goods leave — its words, never a stop. WAITS: asked, no answer yet (also one that was taken back while its rule still holds). NO: refused.
+ * Null: nobody was asked, or the yes is there.
+ */
+export async function priceYesOpen(db: Reader, orderId: string): Promise<'WAITS' | 'NO' | null> {
+  const task = await db.approvalTask.findFirst({ where: { kind: 'SALES_ORDER', recordType: 'SalesOrder', recordId: orderId }, orderBy: [{ requestedAt: 'desc' }, { id: 'desc' }], select: { status: true } })
+  if (!task || task.status === 'APPROVED') return null
+  const order = await db.salesOrder.findUnique({ where: { id: orderId }, select: { id: true, companyId: true, partyId: true, status: true, currency: true, netAmount: true, priorityLevel: true, quoteVersionId: true } })
+  if (!order || order.status === 'PENDING_APPROVAL' || order.status === 'CANCELLED') return null
+  if (task.status === 'REJECTED') return 'NO'
+  if (task.status === 'PENDING') return 'WAITS'
+  const rule = await orderRuleOf(db, { companyId: order.companyId, shape: await orderShapeOf(db, order), requesterId: null, actorId: null }, serverClock.now())
+  return rule.waits ? 'WAITS' : null
+}
+
+/** A rule on the money of an order that has no price yet: who is asked once the price is there. Null: no such rule. */
+export async function yesWhenPriced(db: Reader, companyId: string, now: Date): Promise<{ readonly roleId: string | null; readonly userId: string | null } | null> {
+  const money = new Set(SALES_ORDER_FIELDS.filter((field) => field.grain === 'price').map((field) => field.id))
+  const rules = await db.approvalRule.findMany({ where: { kind: 'SALES_ORDER', active: true, effectiveFrom: { lte: now }, OR: [{ companyId: null }, { companyId }] }, select: RULE_COLUMNS, orderBy: [{ sequence: 'asc' }, { createdAt: 'asc' }] })
+  const rule = rules.find((row) => parseCondition(row.condition)?.rows.some((entry) => money.has(entry.field)))
+  return rule ? { roleId: rule.approverRoleId, userId: rule.approverUserId } : null
 }
 
 /** The request after the order row (see the file's head): the task's id, or null when nobody could ask. */

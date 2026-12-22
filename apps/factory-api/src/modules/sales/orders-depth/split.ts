@@ -6,7 +6,7 @@ import { markMoney } from '@nexus/factory-domain/money/marked'
 import { splitNotAcceptedWords, splitReasonWords } from '@nexus/factory-domain/sales/amendments/reasons' // s2-lines-tabs
 import { asksItself, linesToAccept } from '@nexus/factory-domain/sales/amendments/waiting' // s2-lines-tabs
 import { addressUseProblem } from '@nexus/factory-domain/parties/address-approval'
-import { planSplit, ORDERS_DEPTH_LIMITS, type SplitLineInput, type SplitPlan } from '@nexus/factory-domain/sales/orders-depth/rules'
+import { planSplit, ORDERS_DEPTH_LIMITS, SPLIT_OFF_ACTION, type SplitLineInput, type SplitPlan } from '@nexus/factory-domain/sales/orders-depth/rules'
 import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
 import { MAX_TEXT, priceBasisOf, priceText, type SizeRow } from '@nexus/factory-domain/sales/quotes/quotes'
 import { shipToSnapshot } from '@nexus/factory-domain/sales/quotes/send'
@@ -16,7 +16,7 @@ import { amendInCommand } from '../orders/amend'
 import { officeContextOf } from '../orders/access'
 import { askAgainStep } from '../orders/ask-again' // s2-lines-tabs
 import { officeOrder, recordAfter } from '../orders/moves'
-import { priceLines, scaledCost, type LineDraft } from '../orders/pricing'
+import { PRICE_TO_FOLLOW, priceLines, scaledCost, type LineDraft } from '../orders/pricing'
 import { makeScheduleInCommand } from '../orders/schedule'
 import { asDay, hasOrderSeries, lockOrder, readLines, readOrder, type LineRecord } from '../orders/store'
 import { waitingWithPrices } from '../orders/waiting-changes' // s2-lines-tabs
@@ -93,7 +93,7 @@ async function sourceOf(tools: CommandTools, lines: readonly LineRecord[]) {
   const ids = lines.map((line) => line.id)
   const deliveries = ids.length === 0 ? [] : await tools.tx.salesOrderLineDelivery.findMany({ where: { lineId: { in: ids } }, select: { lineId: true, deliveryDate: true, sizeQuantities: true, quantity: true, note: true }, orderBy: [{ deliveryDate: 'asc' }, { id: 'asc' }] })
   const options = ids.length === 0 ? [] : await tools.tx.salesOrderLineOption.findMany({ where: { lineId: { in: ids } }, select: { lineId: true } })
-  const steps = new Map((ids.length === 0 ? [] : await tools.tx.salesOrderLine.findMany({ where: { id: { in: ids } }, select: { id: true, priceSteps: true } })).map((row) => [row.id, row.priceSteps]))
+  const steps = new Map((ids.length === 0 ? [] : await tools.tx.salesOrderLine.findMany({ where: { id: { in: ids } }, select: { id: true, priceSteps: true, priceSource: true, agreedUnitPrice: true } })).map((row) => [row.id, row]))
   return { deliveries, options: new Set(options.map((row) => row.lineId)), steps }
 }
 
@@ -133,6 +133,9 @@ export async function splitOrder(caller: CommandCaller, orderId: string, body: S
     const stamp = { createdAt: now, updatedAt: now, createdById: actorId }
     const made: { id: string; number: string }[] = []
     const carries: SplitCarry[] = [] // B-CP-024
+
+    const toFollow = lines.filter((line) => line.priceToFollow && (plan as SplitPlan).parts.some((part) => part.some((entry) => entry.lineId === line.id)))
+    if (toFollow.length > 0) await tx.$queryRaw`SELECT "factory_override_allow"(ARRAY[${PRICE_TO_FOLLOW}]::text[], ${`Split from ${fresh.number}: its price is still to come.`}) AS ok`
 
     // 2. the new orders.
     for (const [index, part] of body.parts.entries()) {
@@ -210,7 +213,7 @@ export async function splitOrder(caller: CommandCaller, orderId: string, body: S
       for (const [lineIndex, line] of priced.lines.entries()) {
         const source = byId.get(planned[lineIndex]!.lineId)!
         const lineId = newId()
-        const steps = facts.steps.get(source.id)
+        const { priceSteps: steps, priceSource, agreedUnitPrice } = facts.steps.get(source.id)!
         await tx.salesOrderLine.create({
           data: {
             id: lineId,
@@ -228,6 +231,10 @@ export async function splitOrder(caller: CommandCaller, orderId: string, body: S
             note: line.note,
             quantity: line.quantity,
             unitPrice: line.unitPrice,
+            // Its price goes with it as it stands: one that is still to come stays to come, never a price of 0.
+            priceToFollow: source.priceToFollow,
+            priceSource,
+            agreedUnitPrice,
             netAmount: line.netAmount,
             vatRatePct: line.vatRatePct,
             vatNature: line.vatNature,
@@ -256,11 +263,11 @@ export async function splitOrder(caller: CommandCaller, orderId: string, body: S
       }
       const steps = await makeScheduleInCommand(tools, { id, number: number.formatted, companyId: fresh.companyId, partyId: fresh.partyId, currency: fresh.currency, grossAmount: priced.grossAmount, promiseDate: promise, paymentTermsId: fresh.paymentTermsId }, null)
       tools.audit({
-        action: 'orders.splitOff',
+        action: SPLIT_OFF_ACTION,
         recordType: 'SalesOrder',
         recordId: id,
         companyId: fresh.companyId,
-        after: { number: number.formatted, splitFrom: fresh.id, splitFromNumber: fresh.number, quoteVersionId: fresh.quoteVersionId, status: 'CONFIRMED', lines: priced.lines.length, pieces: priced.lines.reduce((sum, line) => sum + line.quantity, 0), netAmount: markMoney('price', priced.netAmount), grossAmount: markMoney('price', priced.grossAmount), costAmount: markMoney('cost', priced.costAmount), milestoneIds: steps },
+        after: { number: number.formatted, splitFrom: fresh.id, splitFromNumber: fresh.number, lineFrom: carries.filter((carry) => carry.toOrderId === id).map((carry) => ({ from: carry.fromLineId, to: carry.toLineId })), quoteVersionId: fresh.quoteVersionId, status: 'CONFIRMED', lines: priced.lines.length, pieces: priced.lines.reduce((sum, line) => sum + line.quantity, 0), netAmount: markMoney('price', priced.netAmount), grossAmount: markMoney('price', priced.grossAmount), costAmount: markMoney('cost', priced.costAmount), milestoneIds: steps },
       })
       const quoteId = fresh.quoteVersionId ? ((await tx.quoteVersion.findUnique({ where: { id: fresh.quoteVersionId }, select: { quoteId: true } }))?.quoteId ?? null) : null
       tools.emit({ type: 'sales_order.created', subject: id, companyId: fresh.companyId, payload: { orderId: id, number: number.formatted, quoteId, versionId: fresh.quoteVersionId, partyId: fresh.partyId, depositRequestIds: [] } })
