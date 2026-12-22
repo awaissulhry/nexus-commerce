@@ -292,6 +292,11 @@ describe('TOLD', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     expect(drafts.map((draft) => draft.userId)).not.toContain(designerId)
     expect(drafts.every((draft) => draft.messageKey === 'notifications.designer.waits' && draft.category === 'APPROVAL')).toBe(true)
     expect(text(drafts)).not.toContain('WAITINGWORDS')
+    // On Today, for who may pass it on: who and for whom, never the words; the designer has no such row.
+    const today = await ok(sales.get('/home/today?limit=200'))
+    expect((today.items as Json[]).filter((item) => item.kind === 'DESIGNER_WAITS')).toMatchObject([{ record: { type: 'SalesOrder', id: R.order }, category: 'APPROVAL', decide: 'OPEN' }])
+    expect(text(today)).not.toContain('WAITINGWORDS')
+    expect(text((await designer.get('/home/today?limit=200')).body)).not.toContain('DESIGNER_WAITS')
     await ok(sales.post(`/designer-passes/${pass.id}/decline`, { version: pass.version }, key()))
     expect(await draftsOf('thread.designer_waits', payload)).toEqual([])
     const told = await draftsOf('thread.designer_answered', { ...payload, state: 'DECLINED', byId: salesId })

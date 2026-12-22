@@ -2126,7 +2126,7 @@
     "portal_payments_notify": "Tell the factory you paid for an order (how much, when, how, with the receipt); the factory checks it",
     "production_baskets_takeBackOwn": "Take back the give this floor device just made (a basket given to a person who held none), within the Undo time and while nobody changed it",
     "threads_groups_manage": "Start, rename, re-picture and delete any chat group of the customers the person reaches, add or take out its people, and read every group",
-    "threads_groups_manageOwn": "Start a chat group with a customer's people; rename, re-picture and add or take out the people of a group the person started, never delete one; read every group of the customers the person reaches; in a chat with the factory floor, show a waiting file to the customer or to the floor",
+    "threads_groups_manageOwn": "Start a chat group with a customer's people; rename, re-picture and add or take out the people of a group the person started, never delete one; read every group of the customers the person reaches; in a chat with the factory floor, show a waiting file to the customer or to the floor; open and stop the contact of a factory designer with a customer, and pass on what goes between them",
     "threads_erased_read": "Read the old text of a message deleted for everyone; every reading is written down",
     "portal_chatGroups_manage": "Start, rename and re-picture the organisation's chat groups, add or take out people, delete a group one started before the factory wrote in it; read every group of the organisation",
     "portal_chatGroups_start": "Start a chat group of your organisation with only you in it (a Buyer adds people); read only the groups you are in",
