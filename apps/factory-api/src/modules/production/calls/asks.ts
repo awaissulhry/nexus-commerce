@@ -12,6 +12,7 @@ import { readCall, type Reader } from './store'
 // owr-s5-f1 (FLOOR finish audit rows 1-2): the department each asking basket stands at now (the desk card's sub line).
 import type { DepartmentLook } from '@nexus/factory-domain/production/baskets/steps'
 import { stepNowOf } from '../baskets/step-now'
+import { basketWordsOf } from '@nexus/factory-domain/production/baskets/label'
 // owr-s5-15 (W-19 (2)): an ask goes to the person the worker picked (HelpCall.askTo), else by its code.
 import { asksRoutedTo } from './routing'
 
@@ -50,6 +51,9 @@ export interface DesignerAsk {
   readonly workOrderId: string | null
   readonly bundleId: string | null
   readonly basketCode: string | null
+  /** The basket's cell (its picture: ../baskets/pictures.ts) and what it is ("Race suit"); null: no basket. */
+  readonly cellId: string | null
+  readonly label: string | null
   readonly typeCode: FloorAskCode
   readonly to: AskTo
   /** When the worker asked (UTC ISO). */
@@ -96,7 +100,7 @@ async function openCallsOf(db: Reader, input: DesignerCallsInput, which: Prisma.
       type: { select: { code: true } },
       askTo: true,
       customerAskedAt: true,
-      bundle: { select: { code: true, workOrderId: true, workOrderSize: { select: { salesOrderLine: { select: { orderId: true } } } } } },
+      bundle: { select: { code: true, part: true, quantity: true, workOrderId: true, workOrderSizeId: true, workOrder: { select: { style: { select: { name: true } } } }, workOrderSize: { select: { salesOrderLine: { select: { orderId: true } } } } } },
       workOrder: { select: { sizes: { where: { salesOrderLineId: { not: null } }, take: 1, select: { salesOrderLine: { select: { orderId: true } } } } } },
     },
   })
@@ -129,6 +133,8 @@ export async function openDesignerAsks(db: Reader, input: DesignerCallsInput): P
       workOrderId,
       bundleId,
       basketCode,
+      cellId: row.bundle?.workOrderSizeId ?? null,
+      label: row.bundle ? basketWordsOf({ styleName: row.bundle.workOrder.style.name, part: row.bundle.part, quantity: row.bundle.quantity, smallParts: false }).label : null,
       typeCode: row.type.code as FloorAskCode,
       to: 'DESIGNER' as const,
       since,

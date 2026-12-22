@@ -1,4 +1,5 @@
 import type { BusinessDate } from '../core/time'
+import type { FloorAskCode } from '../production/baskets/signals'
 
 /**
  * The words of Today's rows (B-W1-52; A2 SCR-029 "Needs me now": one sentence, why it is mine, what waits on it). Each is
@@ -231,6 +232,14 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'DESIGNER_WAITS.DESIGN': 'The design of {name} for {customer} is ready ({number}): look and send it.',
   'DESIGNER_WAITS.ASK': '{name} asks to write to {customer} ({number}).',
   'DESIGNER_WAITS.blocks': 'The customer gets nothing of it until you answer.',
+  // A worker's question to the designer: what is asked (or the worker's own words), the order, what the basket is.
+  'FLOOR_ASK.ASK_LOGO': 'The floor asks: the logo is missing · {number} · {about}',
+  'FLOOR_ASK.ASK_PATCH': 'The floor asks: the patch is missing · {number} · {about}',
+  'FLOOR_ASK.ASK_TO_PATCH': 'The floor asks: it goes to the patch team · {number} · {about}',
+  'FLOOR_ASK.ASK_UNCLEAR': 'The floor asks: the design is not clear · {number} · {about}',
+  'FLOOR_ASK.ASK_OTHER': 'The floor asks something · {number} · {about}',
+  'FLOOR_ASK.SAID': 'The floor asks: "{said}" · {number} · {about}',
+  'FLOOR_ASK.blocks': 'The worker waits for the answer.',
   'MACHINE_BROKEN.NOT_SAFE': '{machine} is not safe and is locked: {wrong}. Nobody goes there yet.',
   'MACHINE_BROKEN.REPORTED': '{machine} is broken: {wrong}. Nobody goes there yet.',
   'MACHINE_BROKEN.CALLED': '{machine} calls for help with a machine: {wrong}.',
@@ -291,6 +300,8 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'why.CHANGE_ORDER.product_changes_approve': 'You were asked to approve this change order, and someone else wrote it.',
   // B-SA-044
   'why.WORK_ORDER_CHANGE.workorders_manage': 'You manage this work order at its site, for its customer.',
+  'why.FLOOR_ASK.orders_manage': 'No designer is on this order: answer it, or give it to one.',
+  'why.FLOOR_ASK.production_calls_answer': 'You are the designer on this order.',
   'why.DESIGNER_WAITS.threads_groups_manageOwn': 'You look after what goes to this customer.',
   'why.DESIGNER_WAITS.threads_groups_manage': 'You look after what goes to this customer.',
   'why.MACHINE_BROKEN.plant_jobs_work': 'You repair the machines here.',
@@ -561,6 +572,17 @@ export function deliveryAddressWords(facts: { readonly customer: string; readonl
 export function designerWaitsWords(facts: { readonly what: 'MESSAGE' | 'DESIGN' | 'ASK'; readonly name: string; readonly customer: string; readonly number: string }): RowWords {
   const { what, ...base } = facts
   return { sentence: phrase(what === 'MESSAGE' ? 'DESIGNER_WAITS.MESSAGE' : what === 'DESIGN' ? 'DESIGNER_WAITS.DESIGN' : 'DESIGNER_WAITS.ASK', base), blocks: phrase('DESIGNER_WAITS.blocks') }
+}
+
+/** The most of a worker's own words a row says. */
+const SAID_MAX = 60
+
+/** A worker's question to the designer: its first words (`said`: typed; else what its button says), on which order, about which basket. */
+export function floorAskWords(facts: { readonly code: FloorAskCode; readonly said: string | null; readonly number: string; readonly about: string }): RowWords {
+  const { number, about } = facts
+  const said = facts.said?.replace(/\s+/g, ' ').trim() ?? ''
+  const base = { number, about }
+  return { sentence: said === '' ? phrase(`FLOOR_ASK.${facts.code}`, base) : phrase('FLOOR_ASK.SAID', { ...base, said: said.length > SAID_MAX ? `${said.slice(0, SAID_MAX - 1).trimEnd()}…` : said }), blocks: phrase('FLOOR_ASK.blocks') }
 }
 
 /** A broken machine nobody goes to yet: `machine` its number, or the bench of a call that names no machine yet. */
