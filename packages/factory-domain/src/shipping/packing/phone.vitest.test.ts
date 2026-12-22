@@ -27,8 +27,8 @@ describe('the card of a basket scanned into a box', () => {
   it('is of one kind of piece: a shipment without it takes nothing', () => {
     const line: CartonLine = { id: 'l1', cellId: 'c52', workOrderId: 'wo1', styleId: 'jkt', styleCode: 'JKT-01', colourwayId: 'blk', colourwayCode: 'BLK', size: '52', quantity: 3, parcelId: null, scanned: 0, serialIds: [], serialsInCarton: 0, serialTracked: false }
     const card: ScannedPiece = { kind: 'BASKET', bundleId: 'b1', code: 'B-0466-J1', workOrderId: 'wo1', cellId: 'c52', styleId: 'jkt', styleCode: 'JKT-01', colourwayId: 'blk', colourwayCode: 'BLK', size: '52', quantity: 1 }
-    expect(cellsOfPiece(card, [line], null)).toEqual({ ok: true, cellIds: ['c52'] })
-    expect(cellsOfPiece({ ...card, cellId: 'c54', size: '54' }, [line], null).ok).toBe(false)
+    expect(cellsOfPiece(card, [line], () => null)).toEqual({ ok: true, cellIds: ['c52'] })
+    expect(cellsOfPiece({ ...card, cellId: 'c54', size: '54' }, [line], () => null).ok).toBe(false)
   })
 })
 
