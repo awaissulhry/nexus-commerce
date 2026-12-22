@@ -48,7 +48,8 @@
   "numberToo": "È grave? Chiama anche il {number}.",
   "callAgain": "Chiama di nuovo: lo sentono tutti",
   "alone": {
-    "called": "L’aiuto è stato chiamato."
+    "called": "L’aiuto è stato chiamato.",
+    "nobody": "Nessuno l’ha ancora"
   },
   "notSent": {
     "title": "NON ANCORA INVIATO",

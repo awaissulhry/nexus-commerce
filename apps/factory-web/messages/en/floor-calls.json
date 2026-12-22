@@ -48,7 +48,8 @@
   "numberToo": "Badly hurt? Call {number} too.",
   "callAgain": "Call again: everybody hears it",
   "alone": {
-    "called": "Help is called."
+    "called": "Help is called.",
+    "nobody": "Nobody has it yet"
   },
   "notSent": {
     "title": "NOT SENT YET",

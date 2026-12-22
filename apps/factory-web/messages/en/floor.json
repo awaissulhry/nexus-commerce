@@ -21,7 +21,8 @@
     "helpDialog": {
       "title": "Help",
       "body": "Call out loud now, or use the line lamp.",
-      "later": "To call from this tablet: sign in, then press Help. One tap calls."
+      "later": "To call from this tablet: sign in, then press Help. One tap calls.",
+      "else": "For everything else: sign in, then press Help."
     },
     "languageDialog": {
       "title": "Language",
@@ -220,7 +221,8 @@
       "backspace": "Back",
       "notYou": "Not you?",
       "forgot": "Forgot your PIN?",
-      "none": "Never had a PIN? Ask the office for one."
+      "none": "Never had a PIN? Ask the office for one.",
+      "wrong": "It did not open. Type your PIN again."
     },
     "forgot": {
       "title": "Forgot your PIN?",

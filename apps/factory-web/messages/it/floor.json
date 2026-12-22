@@ -21,7 +21,8 @@
     "helpDialog": {
       "title": "Aiuto",
       "body": "Chiama subito a voce, o usa la lampada di linea.",
-      "later": "Per chiamare da questo tablet: accedi, poi premi Aiuto. Un tocco chiama."
+      "later": "Per chiamare da questo tablet: accedi, poi premi Aiuto. Un tocco chiama.",
+      "else": "Per tutto il resto: accedi, poi premi Aiuto."
     },
     "languageDialog": {
       "title": "Lingua",
@@ -220,7 +221,8 @@
       "backspace": "Indietro",
       "notYou": "Non sei tu?",
       "forgot": "Hai dimenticato il PIN?",
-      "none": "Non hai mai avuto un PIN? Chiedilo in ufficio."
+      "none": "Non hai mai avuto un PIN? Chiedilo in ufficio.",
+      "wrong": "Non si è aperto. Digita di nuovo il PIN."
     },
     "forgot": {
       "title": "Hai dimenticato il PIN?",
