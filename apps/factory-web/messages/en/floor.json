@@ -226,7 +226,7 @@
       "body": "Your team leader or the office resets it. You choose a new one at your next sign-in."
     },
     "problem": {
-      "wrong": "This badge or PIN does not open this tablet. After 5 wrong PINs a person is locked for a few minutes. Ask your team leader.",
+      "wrong": "This badge or PIN does not open this tablet. After 5 wrong PINs a person is locked for a few minutes. Ask your team leader. Did you never choose a PIN? Then go to the office.",
       "rateLimited": "Too many tries on this tablet. Wait a minute.",
       "unavailable": "The factory server does not answer. Try again.",
       "operatorActive": "Someone else is signed in on this tablet. Ask them to sign out.",

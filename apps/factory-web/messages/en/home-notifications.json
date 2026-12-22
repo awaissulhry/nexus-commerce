@@ -440,6 +440,9 @@
         "customerSentMeasurements": "{customer} marked the measurements we asked for on {record} as sent",
         "customerAnsweredMessage": "{customer} marked our message on {record} as answered",
         "customerDidTask": "{customer} marked our request on {record} as done"
+      },
+      "people": {
+        "freeBaskets": "{record}: {title} left. Baskets free now: {count}"
       }
     },
     "fallback": "News on {record}",

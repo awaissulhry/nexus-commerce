@@ -151,6 +151,19 @@ export const paperLocale = (locale: string): FloorLocale => (locale === 'it' || 
 /** The refusals this page has words for; any other is said in one plain sentence. */
 export const REFUSALS = ['SIGNS', 'BADGE_UNUSED', 'LEFT', 'ALREADY_LEAVING', 'BEFORE_START', 'TOO_FAR', 'NOT_OPEN', 'PAST_LAST_DAY', 'SIGNED_IN', 'TOO_LATE', 'LEAVING', 'IN_USE', 'NOTHING', 'TOO_EARLY', 'AGENCY_END', 'MISTAKE', 'NOT_LEFT', 'HAS_SIGN_IN', 'SIGN_IN_OFF', 'TEAM_NOT_OPEN', 'DEPARTMENT_NOT_OPEN', 'SITE_ARCHIVED', 'MOVES_REFUSED', 'WORKER_LINKED', 'ACCOUNT_TAKEN'] as const
 
+/** The people of one press of "Add people…", while the whole of it can still be taken back (a day). */
+export interface AddedGroup {
+  readonly at: string
+  readonly people: readonly Person[]
+}
+export function addedGroups(people: readonly Person[]): readonly AddedGroup[] {
+  const groups = new Map<string, Person[]>()
+  for (const person of people) if (person.addedAt) groups.set(person.addedAt, [...(groups.get(person.addedAt) ?? []), person])
+  return [...groups].map(([at, group]) => ({ at, people: group })).sort((a, b) => b.at.localeCompare(a.at))
+}
+/** Who signed in already is no mistake any more: they stay when the others go. */
+export const staysAdded = (person: Person): boolean => person.floor?.everIn === true
+
 /** What the server said no to, as a key of the page's words. */
 export function problemOf(error: unknown): string {
   if (!isApiError(error)) return 'problem.internal'

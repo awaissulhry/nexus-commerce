@@ -31,7 +31,7 @@ export const person = (key: string, name: string, over: Partial<Person> = {}): P
   leftOn: null,
   letter: 'ACKNOWLEDGED',
   leaving: null,
-  cameBack: null,
+  addedAt: null, cameBack: null,
   state: 'WORKS',
   needs: [],
   act: null,
@@ -107,6 +107,8 @@ const FACTS = { steps: [], consequences: { floorSignIns: 1, officeAccount: false
 const Still = ({ model: shown }: { readonly model: EverybodyModel }) => createElement(EverybodyView, { model: shown, onAction: () => undefined })
 
 /** Each window once, by its kind. */
+/** One of two people added in one press an hour ago. */
+const ADDED = person('otto', 'Otto Other', { addedAt: '2026-12-22T13:02:00.000Z', floor: { ...floor()!, everIn: false, pin: 'TO_CHOOSE', pinChosen: null } })
 export const DIALOGS: readonly Dialog[] = [
   add(),
   add({ place: 'office', officeName: 'Otto Office', email: 'otto@example.com' }),
@@ -128,6 +130,7 @@ export const DIALOGS: readonly Dialog[] = [
   { kind: 'newPhone', person: of('sara') },
   { kind: 'openLogin', person: of('eva') },
   { kind: 'link', name: 'Sara Sales', link: 'https://factory.example/accept-invitation#token=made-up' },
+  { kind: 'takeBack', at: '2026-12-22T13:02:00.000Z', people: [ADDED, { ...ADDED, key: 'ida', name: 'Ida Inside', floor: { ...ADDED.floor!, everIn: true } }] },
   { kind: 'officePin', pins: [{ name: 'Petra Printer', pin: '482913' }] },
   { kind: 'officePin', pins: [{ name: 'Tessa Technician', pin: '482913' }, { name: 'Ina Inspector', pin: '730561' }] },
   { kind: 'phoneCode', name: 'Sara Sales', code: '482913' },

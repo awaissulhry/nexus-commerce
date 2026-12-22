@@ -226,7 +226,7 @@
       "body": "Lo azzera il tuo capo squadra o l'ufficio. Ne scegli uno nuovo al prossimo accesso."
     },
     "problem": {
-      "wrong": "Questo badge o PIN non apre questo tablet. Dopo 5 PIN sbagliati la persona è bloccata per qualche minuto. Chiedi al tuo capo squadra.",
+      "wrong": "Questo badge o PIN non apre questo tablet. Dopo 5 PIN sbagliati la persona è bloccata per qualche minuto. Chiedi al tuo capo squadra. Non hai mai scelto un PIN? Allora vai in ufficio.",
       "rateLimited": "Troppi tentativi su questo tablet. Attendi un minuto.",
       "unavailable": "Il server della fabbrica non risponde. Riprova.",
       "operatorActive": "Un'altra persona è entrata su questo tablet. Chiedile di uscire.",

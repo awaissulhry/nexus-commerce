@@ -6,13 +6,13 @@ import { Banner, Field } from '@nexus/ui/components'
 import { Button, Checkbox, Input, Select, Spinner } from '@nexus/ui/primitives'
 import { SelectableCard } from '@nexus/ui/components/SelectableCard/index'
 import { DateField, Modal, Textarea } from '../../../../lib/i18n/ds-parts'
-import { formatDate } from '../../../../lib/i18n/format'
+import { formatDate, formatTime } from '../../../../lib/i18n/format'
 import { useDsLabels } from '../../../../lib/i18n/ds-labels'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { useRoleWords } from '../../../admin/shared/view/parts'
 import { CopyLink } from '../../../admin/users/view/CopyLink'
 import { LANGUAGES, languageText } from '../../_shared/parts'
-import { badgeless, nameIn, NS, readNames, type AddDraft } from '../model'
+import { badgeless, nameIn, NS, readNames, staysAdded, type AddDraft } from '../model'
 import type { Dialog, EverybodyModel, OnAction } from './model'
 
 /** The windows of People › Everybody: each asks only what the app cannot know, says what happens, and has one button. */
@@ -303,7 +303,7 @@ function LeavesWindow({ dialog, model, onAction }: Of<'leaves'>) {
     said && said.shiftsAfter > 0 ? t('leaves.shifts', { count: said.shiftsAfter }) : null,
     said?.openBaskets ? t('leaves.baskets', { count: said.openBaskets }) : null,
     said && said.openTasks + said.openMaintenanceJobs > 0 ? t('leaves.tasks', { count: said.openTasks + said.openMaintenanceJobs }) : null,
-    person.office?.status === 'ACTIVE' ? t('leaves.office') : null,
+    person.office?.status === 'ACTIVE' ? t('leaves.office') : person.office?.status === 'INVITED' ? t('leaves.invitation') : null,
   ].filter((line): line is string => line !== null)
   return (
     <Window model={model} onAction={onAction} title={t('leaves.title', { name: person.name })} sub={t(lastDay < today ? 'leaves.subPast' : 'leaves.sub')} act={t('leaves.go')} held={facts?.refusal ? t(`refusal.${facts.refusal.code}`) : lastDay === '' ? t('leaves.held') : null} foot={lastDay >= today ? t('leaves.foot') : t('leaves.footPast')}>
@@ -336,6 +336,17 @@ function SmallWindow({ dialog, model, onAction }: { readonly dialog: Exclude<Dia
   const day = (value: string) => formatDate(`${value}T12:00:00Z`, { locale, timeZone: model.timeZone })
   const site = (siteId: string | undefined) => model.options?.sites.find((one) => one.id === siteId) ?? null
   switch (dialog.kind) {
+    case 'takeBack': {
+      const stay = dialog.people.filter(staysAdded)
+      const go = dialog.people.filter((person) => !staysAdded(person))
+      return (
+        <Window {...frame} title={t('takeBack.title', { count: dialog.people.length })} sub={t('takeBack.sub', { time: formatTime(dialog.at, { locale, timeZone: model.timeZone }) })} act={t(stay.length > 0 ? 'takeBack.goOthers' : 'takeBack.go', { count: go.length })} held={go.length === 0 ? t('takeBack.nobody') : null}>
+          <p>{go.map((person) => person.name).join(', ')}</p>
+          {stay.length > 0 ? <Note>{t('takeBack.stay', { names: stay.map((person) => person.name).join(', ') })}</Note> : null}
+          <p className="fw-ev-hint">{t('takeBack.what')}</p>
+        </Window>
+      )
+    }
     case 'badge':
       return (
         <Window {...frame} title={t('badge.title', { name: dialog.person.name })} icon={<Printer size={14} aria-hidden />} act={t('badge.go')}>

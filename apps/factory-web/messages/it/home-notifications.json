@@ -440,6 +440,9 @@
         "customerSentMeasurements": "{customer} ha segnato come inviate le misure richieste su {record}",
         "customerAnsweredMessage": "{customer} ha segnato come risposto il nostro messaggio su {record}",
         "customerDidTask": "{customer} ha segnato come fatta la nostra richiesta su {record}"
+      },
+      "people": {
+        "freeBaskets": "{record}: {title} non lavora più qui. Ceste libere ora: {count}"
       }
     },
     "fallback": "Novità su {record}",

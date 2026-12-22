@@ -11,7 +11,9 @@
     "register": "Schede del personale",
     "registerSub": "L'elenco lungo con matricola, contratto e linea",
     "teams": "Squadre",
-    "import": "Importa un elenco…"
+    "import": "Importa un elenco…",
+    "takeBack_one": "Annulla: 1 persona aggiunta alle {time}…",
+    "takeBack_other": "Annulla: {count} persone aggiunte alle {time}…"
   },
   "retry": "Riprova",
   "close": "Chiudi",
@@ -254,7 +256,8 @@
     "baskets_other": "{count} cestini sono nelle sue mani. Dalli a qualcuno.",
     "tasks_one": "{count} compito è aperto. Passalo a qualcuno.",
     "tasks_other": "{count} compiti sono aperti. Passali a qualcuno.",
-    "office": "L'accesso ufficio resta aperto finché qualcuno non lo chiude."
+    "office": "L'accesso ufficio resta aperto finché qualcuno non lo chiude.",
+    "invitation": "Ha un invito aperto per l’ufficio. Ritiralo in Utenti."
   },
   "back": {
     "title": "{name} è tornato",
@@ -361,7 +364,11 @@
     "openedNoBadge": "{name} può accedere di nuovo. Non c'è un badge: stampane uno.",
     "sent": "L'e-mail per {name} è partita.",
     "notSent": "L'e-mail per {name} non è partita. Prova «Invia di nuovo».",
-    "rolesLeft": "Questi ruoli non sono tornati: {roles}."
+    "rolesLeft": "Questi ruoli non sono tornati: {roles}.",
+    "takenBack_one": "1 persona tolta.",
+    "takenBack_other": "{count} persone tolte.",
+    "takenBackSome_one": "1 persona tolta. Restano: {names}.",
+    "takenBackSome_other": "{count} persone tolte. Restano: {names}."
   },
   "reason": {
     "stays": "Resta"
@@ -421,5 +428,17 @@
     "title": "Il codice per {name}",
     "body": "Di’ questo codice alla persona. Lo scrive nella pagina del link. Lo vedi una volta sola.",
     "why": "Dillo a voce, non per e-mail: la sola e-mail non deve aprire l’accesso."
+  },
+  "takeBack": {
+    "title_one": "Togliere 1 persona?",
+    "title_other": "Togliere {count} persone?",
+    "sub": "Aggiunte alle {time}. Si può fare per un giorno.",
+    "go_one": "Togline 1",
+    "go_other": "Togli {count} persone",
+    "goOthers_one": "Togli l’altra",
+    "goOthers_other": "Togli le altre {count}",
+    "nobody": "Sono già entrate tutte.",
+    "stay": "Sono già entrate, quindi restano: {names}. Quando vanno via, usa “Esce…”.",
+    "what": "Escono da ogni lista. I loro badge si fermano."
   }
 }

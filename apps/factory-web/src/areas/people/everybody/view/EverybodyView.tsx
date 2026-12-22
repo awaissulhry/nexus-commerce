@@ -7,12 +7,12 @@ import { Banner, Card, EmptyState, Menu, useNarrow, type MenuItemDef } from '@ne
 import { Button, FilterChip, Input, Skeleton, Tag } from '@nexus/ui/primitives'
 import type { PersonAct } from '@nexus/factory-domain/people/everybody/rules'
 import { Modal } from '../../../../lib/i18n/ds-parts'
-import { formatDate, formatDateTime } from '../../../../lib/i18n/format'
+import { formatDate, formatDateTime, formatTime } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { PeoplePicture } from '../../../../lib/people-picture/view/PeoplePicture'
 import { StepUp } from '../../../admin/shared/view/parts'
 import type { Person } from '../api'
-import { hrefs, KEEPER, nameIn, NS, SAID_BY_CHIPS, SHOWS, STATE_TONE } from '../model'
+import { addedGroups, hrefs, KEEPER, nameIn, NS, SAID_BY_CHIPS, SHOWS, STATE_TONE } from '../model'
 import { BadgePapers } from './BadgePapers'
 import { Dialogs } from './dialogs'
 import type { EverybodyModel, OnAction } from './model'
@@ -27,6 +27,7 @@ import '../everybody.css'
  */
 export function EverybodyView({ model, onAction }: { readonly model: EverybodyModel; readonly onAction: OnAction }) {
   const t = useT(NS)
+  const locale = useLocale()
   const narrow = useNarrow()
   const { all } = model
   const open = model.people.find((person) => person.key === model.openKey) ?? all?.people.find((person) => person.key === model.openKey) ?? null
@@ -34,6 +35,8 @@ export function EverybodyView({ model, onAction }: { readonly model: EverybodyMo
   const more: MenuItemDef[] = [
     ...(model.register ? [{ id: 'register', label: t('more.register'), description: t('more.registerSub'), href: to.register }, { id: 'teams', label: t('more.teams'), href: to.teams }] : []),
     ...(all?.mayAdd.records ? [{ id: 'import', label: t('more.import'), href: to.importList }] : []),
+    // The way back of "Add people…" for the whole day, not only while its notice stands.
+    ...addedGroups(all?.people ?? []).slice(0, 3).map((group) => ({ id: `added-${group.at}`, label: t('more.takeBack', { count: group.people.length, time: formatTime(group.at, { locale, timeZone: model.timeZone }) }), onSelect: () => onAction({ type: 'dialog', dialog: { kind: 'takeBack', at: group.at, people: group.people } }) })),
   ]
   const side = open ? <PersonSide person={open} model={model} onAction={onAction} /> : null
   return (

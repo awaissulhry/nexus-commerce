@@ -45,7 +45,7 @@ import {
   type PinToTell,
   type Person,
 } from './api'
-import { badgeless, EVENTS, newDraft, NS, problemOf, readNames, shownPeople, showOf } from './model'
+import { badgeless, EVENTS, newDraft, NS, problemOf, readNames, shownPeople, showOf, staysAdded } from './model'
 import { EverybodyView } from './view/EverybodyView'
 import type { Dialog, EverybodyAction, EverybodyModel, OfficeRole } from './view/model'
 
@@ -273,10 +273,16 @@ function Container() {
           setDialog(null)
           print(made.badges, draft.locale, () => {
             tell(made.pins)
-            undoOf(t('said.added', { count: made.people.length }), (undoKey) => takeBackAdded(api, made, undoKey))
+            undoOf(t('said.added', { count: made.people.length }), (undoKey) => takeBackAdded(api, made.people, false, undoKey))
           })
         })
       }
+      case 'takeBack':
+        return run('stepUp.sentence.badge', async () => {
+          const answer = await takeBackAdded(api, dialog.people.map((person) => ({ employeeId: person.employeeId, workerId: person.floor?.workerId ?? null })), dialog.people.some(staysAdded), key)
+          setDialog(null)
+          toast(answer.stayed.length > 0 ? t('said.takenBackSome', { count: answer.takenBack, names: answer.stayed.map((one) => one.name).join(', ') }) : t('said.takenBack', { count: answer.takenBack }), 'success')
+        })
       case 'badge':
         return run('stepUp.sentence.badge', async () => {
           const { badges, pins } = await printBadges(api, [dialog.person.floor!.workerId], key)
