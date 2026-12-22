@@ -138,6 +138,8 @@ describe('navigation filtered by permission (areaNavForPerson, fail closed per r
     // owr-b-2 (pick E): Finance (5) before Warehouse (7).
     expect(ids(officeNavFor(permissionCheck(['inventory.stock.view', 'inventory.locations.view', 'shipping.settings.view'])))).toEqual([
       ['finance', ['finance-reports-page']],
+      // Box labels (2026-12-22): Shipping › Box labels reads with shipping.settings.view, as Shipping settings does.
+      ['shipping', ['shipping-box-labels']],
       ['warehouse', ['warehouse-stock', 'warehouse-hides', 'warehouse-lots', 'warehouse-moves', 'warehouse-receipts', 'warehouse-picking', 'warehouse-transfers', 'warehouse-locations', 'warehouse-shipping', 'warehouse-rules']],
     ])
   })

@@ -1,0 +1,30 @@
+/* The Undo bar inside the design system's message (lib/undo/view/UndoBar.tsx). The message keeps its own look; these are its parts. */
+.fw-undo {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-12);
+}
+
+/* On a phone the message may take the width of the screen, not half of it: it holds a sentence and a button. */
+.nds-toasts:has(.fw-undo) {
+  width: max-content;
+  max-width: calc(100vw - 2 * var(--nds-space-12));
+}
+
+/* The bar is over: the message round it goes too (the design system takes it out of the page later). */
+.nds-toast:has(.fw-undo-over) {
+  display: none;
+}
+
+/* Not undone yet: it is not a "done" any more. */
+.nds-toast:has(.fw-undo-lost) .dot {
+  background: var(--nds-warning);
+}
+
+/* The message is dark on a light page and light on a dark one: a link in it takes the message's own colour. */
+.nds-toast .fw-undo-link,
+.nds-btn.link.fw-undo-leave {
+  color: inherit;
+  text-decoration: underline;
+}

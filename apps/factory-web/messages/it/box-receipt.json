@@ -1,9 +1,9 @@
 {
   "box": "Collo {seq}",
   "empty": "Nessun contenuto indicato",
-  "pieces_one": "{count} capo",
-  "pieces_other": "{count} capi",
-  "piecesWord": "capi",
+  "pieces_one": "{count} pezzo",
+  "pieces_other": "{count} pezzi",
+  "piecesWord": "pezzi",
   "count_one": "{received} di {count} collo ricevuto",
   "count_other": "{received} di {count} colli ricevuti",
   "receive": "Ricevuto",
@@ -18,6 +18,7 @@
   },
   "markAll_one": "Segna {count} ricevuto",
   "markAll_other": "Segna tutti i {count} colli ricevuti",
+  "markBoth": "Segna entrambi ricevuti",
   "markOther_one": "Segna l'altro {count} ricevuto",
   "markOther_other": "Segna gli altri {count} ricevuti",
   "showAll": "Mostra tutto ({count})",
@@ -28,6 +29,12 @@
   "toCome_other": "I colli {boxes} devono ancora arrivare.",
   "allReceived_one": "Il collo è ricevuto.",
   "allReceived_other": "Tutti i {count} colli sono ricevuti.",
+  "bothReceived": "Entrambi i colli sono ricevuti.",
+  "arrivedAtWarehouse": "La spedizione è arrivata nel nostro magazzino.",
+  "readOnly": {
+    "office": "Il tuo ruolo può vedere i colli ma non segnarli ricevuti. Chiedi a chi gestisce le spedizioni.",
+    "portal": "Il vostro accesso permette di vedere i colli ma non di segnarli ricevuti. Chiedete a chi gestisce il portale nella vostra azienda."
+  },
   "failed": "Non salvato. Riprovare.",
   "retry": "Riprova",
   "state": {
@@ -59,8 +66,8 @@
     "title": "Collo {seq} di {count}",
     "received": "Collo {seq} ricevuto",
     "shipment": "Spedizione {number}, {state}",
-    "inside_one": "capo all'interno",
-    "inside_other": "capi all'interno",
+    "inside_one": "pezzo all'interno",
+    "inside_other": "pezzi all'interno",
     "whole": "Apri tutta la spedizione",
     "alsoIn": "Anche un'altra azienda ha un collo con questo codice:"
   },
@@ -72,6 +79,7 @@
     "title": "Accesso per vedere questo collo",
     "text": "Dove si trova il vostro account?",
     "portal": "Ricevo la merce (portale clienti)",
+    "portalMail": "Aprite prima l'indirizzo del portale: è nella vostra e-mail di invito. Fate l'accesso lì, poi scansionate di nuovo il collo.",
     "office": "Lavoro in fabbrica (ufficio)"
   },
   "unavailable": {

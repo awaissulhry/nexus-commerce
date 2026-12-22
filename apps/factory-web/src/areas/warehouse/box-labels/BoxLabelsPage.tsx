@@ -13,6 +13,7 @@ import { DEPTH_NS, failed, LOADING, ready, words, type Read, type Words } from '
 import { changeTemplate, createTemplate, listCustomers, listTemplates, logoAddress, readOurLogo, switchOffTemplate, testLabel, uploadLogo, type Customer, type LabelTemplate, type OurLogo } from './api'
 import {
   bodyOf,
+  firstRefused,
   formOf,
   labelAbilitiesOf,
   labelProblem,
@@ -22,7 +23,6 @@ import {
   openForm,
   printHeld,
   removeHeld,
-  rowProblems,
   sameLabel,
   saveHeld,
   setLogo,
@@ -33,6 +33,7 @@ import {
   type BoxLabelsModel,
   type LabelForm,
 } from './model'
+import { inkPicture, inkPictureAt } from './logo-ink'
 import { openPdfWhenMade } from './open-pdf'
 import { BoxLabelsView } from './view/BoxLabelsView'
 import { NS } from './view/LabelPicture'
@@ -62,12 +63,13 @@ function Container() {
   const can = useMemo(() => labelAbilitiesOf(session.permissions), [session.permissions])
 
   const [templates, setTemplates] = useState<Read<readonly LabelTemplate[]>>(LOADING)
-  const [customers, setCustomers] = useState<readonly Customer[] | null>(null)
+  const [customers, setCustomers] = useState<Read<readonly Customer[]>>(LOADING)
   const [partyId, setPartyId] = useState<string | null>(null)
   const [form, setForm] = useState<LabelForm>(() => startForm(locale.current))
   const [saved, setSaved] = useState<LabelForm>(form)
   const [chosen, setChosen] = useState<string | null>(null)
   const [tried, setTried] = useState(false)
+  const [refused, setRefused] = useState<BoxLabelsModel['refused']>(null)
   const [busy, setBusy] = useState<BoxLabelsModel['busy']>(null)
   const [problem, setProblem] = useState<{ readonly words: Words; readonly stale: boolean } | null>(null)
   const [pictures, setPictures] = useState<Readonly<Record<string, string>>>({})
@@ -89,6 +91,7 @@ function Container() {
     setSaved(next)
     setChosen(null)
     setTried(false)
+    setRefused(null)
     setProblem(null)
     setChooser(null)
     setToLabel(null)
@@ -115,28 +118,34 @@ function Container() {
     void load(null)
   }, [load])
 
+  // Neither the customers nor our logo stops the page: "Label for a customer…" says what it waits for, and so does "Our logo".
+  const readCustomers = useCallback(() => {
+    if (!companyId || !can.view || !can.customers) return
+    setCustomers(LOADING)
+    listCustomers(api, companyId).then((list) => setCustomers(ready(list)), (error: unknown) => setCustomers(failed(error)))
+  }, [api, companyId, can.view, can.customers])
+  useEffect(() => readCustomers(), [readCustomers])
+
   useEffect(() => {
     if (!companyId || !can.view) return
     let live = true
-    // Neither stops the page: without the customers only "Label for a customer…" waits, without a logo only "Our logo".
-    if (can.customers) listCustomers(api, companyId).then((list) => live && setCustomers(list), () => undefined)
     readOurLogo(api, companyId).then((logo) => {
       if (!live || !logo) return
       setOurLogo(logo)
-      setPictures((held) => ({ ...held, [logo.fileId]: logo.src }))
+      void inkPictureAt(logo.src).then((src) => live && src && setPictures((held) => ({ ...held, [logo.fileId]: src })))
     }, () => undefined)
     return () => {
       live = false
     }
-  }, [api, companyId, can.view, can.customers])
+  }, [api, companyId, can.view])
 
-  // The picture of each logo on the label (one that cannot be read shows its name).
+  // The picture of each logo on the label, in black and white as it prints (one that cannot be read shows its name).
   const asked = useRef(new Set<string>())
   useEffect(() => {
     for (const { fileId } of form.logos) {
       if (pictures[fileId] || asked.current.has(fileId)) continue
       asked.current.add(fileId)
-      logoAddress(api, fileId).then((src) => setPictures((held) => ({ ...held, [fileId]: src })), () => undefined)
+      logoAddress(api, fileId).then(inkPictureAt).then((src) => src && setPictures((held) => ({ ...held, [fileId]: src })), () => undefined)
     }
   }, [api, form.logos, pictures])
 
@@ -149,26 +158,33 @@ function Container() {
     chosen,
     dirty,
     tried,
+    refused,
     busy,
     problem: problem?.words ?? null,
     stale: problem?.stale ?? false,
     pictures,
     ourLogo,
+    signIn: session.company ? { tenant: session.tenant.slug, company: session.company.code } : null,
     chooser,
     leaving: toLabel ? { kind: 'label', partyId: toLabel.partyId } : unsaved.pending ? { kind: 'page', href: unsaved.pending } : null,
     removing,
   }
 
+  /** An unfinished row stops Save and the test label: it opens, with the focus in the field that is missing. */
+  const stopped = (): boolean => {
+    const row = firstRefused(form)
+    if (!row) return false
+    setTried(true)
+    setChosen(row.id)
+    setRefused(row)
+    setProblem({ words: words('problem.rows'), stale: false })
+    return true
+  }
+
   /** Answers the labels as they are now, or null: it was not saved (the page says why). */
   const save = async (): Promise<readonly LabelTemplate[] | null> => {
     if (!companyId || templates.state !== 'ready' || saveHeld(model)) return null
-    setTried(true)
-    const wrong = Object.keys(rowProblems(form))
-    if (wrong.length > 0) {
-      setChosen(wrong[0]!)
-      setProblem({ words: words('problem.rows'), stale: false })
-      return null
-    }
+    if (stopped()) return null
     setBusy('save')
     setProblem(null)
     // A press again after a lost answer is the same save; a changed label is another one.
@@ -201,6 +217,9 @@ function Container() {
     try {
       const sent = await uploadLogo(api, companyId, partyId, file)
       if (!sent.available) return setProblem({ words: words('logo.problem.checking'), stale: false })
+      // The picked file is here already: its picture needs no read.
+      const src = await inkPicture(file).catch(() => null)
+      if (src) setPictures((held) => ({ ...held, [sent.fileId]: src }))
       edit((held) => setLogo(held, at, { fileId: sent.fileId, name: file.name }))
       setChosen(logoPart(at))
     } catch (error) {
@@ -241,10 +260,7 @@ function Container() {
 
   const print = () => {
     if (!companyId || printHeld(model)) return
-    if (Object.keys(rowProblems(form)).length > 0) {
-      setTried(true)
-      return setProblem({ words: words('problem.rows'), stale: false })
-    }
+    if (stopped()) return
     setBusy('print')
     setProblem(null)
     openPdfWhenMade(() => testLabel(api, companyId, partyId, bodyOf(form)), 'box-label-test.pdf')
@@ -257,6 +273,7 @@ function Container() {
 
   const actions: BoxLabelsActions = {
     onRetry: () => void load(partyId),
+    onReadCustomers: readCustomers,
     onForm: (next) => edit(() => next),
     onChoose: setChosen,
     onOpenLabel: (to) => {

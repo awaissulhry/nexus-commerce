@@ -289,6 +289,56 @@ describe('T06: the portal says "confirmed" only for a confirmed order (B-TH-006,
   })
 })
 
+// ── No news of what was undone: the rule reads the order again when its notice is made (portal/notifications/undo-wait) ────────────────
+describe('a yes taken back', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  /** An event as the worker hands it over, with the time of its act. */
+  const tell = (type: string, orderId: string, payload: Json, occurredAt: Date) =>
+    partnerFanOut(system(), { eventId: newId(), type, tenantId: T, companyId: companyA, siteId: null, subject: orderId, occurredAt: occurredAt.toISOString(), payload } as never, { clock: h.clock, unsubscribeKey: unsubscribeKeyOf(h.auth.secrets) })
+  const moved = (order: Json, from: string, to: string, at: Date) => tell('sales_order.status_changed', order.id, { orderId: order.id, number: order.number, from, to, by: 'person', partyId: partyA }, at)
+  /** The order's status moved with its audit row, past the state guard (test data: the act itself is not this test's). */
+  async function move(order: Json, from: string, to: string, at: Date): Promise<void> {
+    const source = await one<{ id: string }>('SELECT id FROM "AuditLog" WHERE "recordType" = \'SalesOrder\' AND "recordId" = $1 ORDER BY at LIMIT 1', [order.id])
+    await copyRow('AuditLog', source.id, { id: newId(), at, action: 'orders.test.move', before: JSON.stringify({ status: from }), after: JSON.stringify({ status: to }) })
+    await admin('SET session_replication_role = replica')
+    try {
+      await admin('UPDATE "SalesOrder" SET status = $2::"SalesOrderStatus" WHERE id = $1', [order.id, to])
+    } finally {
+      await admin('SET session_replication_role = DEFAULT')
+    }
+  }
+  const keysOf = async (orderId: string) => (await newsOf(ids.aBuyer, orderId)).map((row) => row.messageKey)
+
+  it('before its notice was made: nothing is told; given again: "confirmed" once; taken back later: "waiting again", to its own people only', async () => {
+    if ((await one<{ active: boolean }>('SELECT active FROM "ApprovalRule" WHERE id = $1', [ruleId])).active) await switchRule(false)
+    const order = await madeOrder('PO-UNDO-YES')
+    expect(order.status).toBe('CONFIRMED')
+    const made = await one<{ payload: Json; occurredAt: Date }>('SELECT payload, "occurredAt" FROM "OutboxEvent" WHERE type = \'sales_order.created\' AND subject = $1', [order.id])
+    const after = (ms: number) => new Date(made.occurredAt.getTime() + ms)
+
+    await move(order, 'CONFIRMED', 'PENDING_APPROVAL', after(5_000))
+    await tell('sales_order.created', order.id, made.payload, made.occurredAt)
+    await moved(order, 'CONFIRMED', 'PENDING_APPROVAL', after(5_000))
+    expect(await newsAbout(order.id)).toEqual([])
+
+    await move(order, 'PENDING_APPROVAL', 'CONFIRMED', after(9_000))
+    await tell('sales_order.created', order.id, made.payload, made.occurredAt)
+    expect(await newsAbout(order.id)).toEqual([])
+    await moved(order, 'PENDING_APPROVAL', 'CONFIRMED', after(9_000))
+    expect(await keysOf(order.id)).toEqual(['portal.order.confirmed'])
+
+    await move(order, 'CONFIRMED', 'PENDING_APPROVAL', after(3_600_000))
+    const before = h.ses.mails.length
+    await moved(order, 'CONFIRMED', 'PENDING_APPROVAL', after(3_600_000))
+    expect(await keysOf(order.id)).toEqual(['portal.order.confirmed', 'portal.order.waiting_again'])
+    expect(await newsOf(ids.bBuyer, order.id)).toEqual([])
+    const seq = (await one<{ customerSeq: number }>('SELECT "customerSeq" FROM "SalesOrder" WHERE id = $1', [order.id])).customerSeq
+    const mails = h.ses.mails.slice(before).filter((mail) => mail.to[0] === brandA.buyer)
+    expect(mails).toHaveLength(1)
+    expect(textOf(mails[0]!.raw)).toContain(`Your order ${seq} is waiting for our yes again`)
+    expect(textOf(mails[0]!.raw)).not.toContain(order.number)
+  })
+})
+
 // ── th3b follow-up 5 (threads plan §0.5, "counts do not leak"): a shipment notice and a customer's task list ─────────────────
 /** A copy of a seed row with some columns changed (test data past the guards: replica mode, one connection). */
 async function copyRow(table: string, sourceId: string, changes: Record<string, unknown>): Promise<void> {

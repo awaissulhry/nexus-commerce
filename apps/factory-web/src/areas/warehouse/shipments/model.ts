@@ -1,5 +1,7 @@
 import { isApiError, issuePath } from '../../../lib/api/errors'
-import type { Ddt, DdtPreview, DdtRequest, Documents, Labels, ShipmentRow, ShipmentStatus, Shipment, ShipmentQuery, SiteSettings, TransportBy } from './api'
+import type { Ddt, DdtPreview, DdtRequest, Documents, Labels, ShipmentRow, ShipmentStatus, Shipment, ShipmentQuery, SiteSettings, Tracking, TransportBy } from './api'
+// Box labels with a QR: the boxes people received, beside the carrier's news.
+import { ALL_BOXES_RECEIVED_CODE, BOX_RECEIVED_CODE, isBoxReceiptEvent } from '@nexus/factory-domain/shipping/box-receipt/rules'
 // F-OP-132 (order page N6): a shipment's several orders.
 import type { Backorder, ShipmentLine, ShipmentOrder } from './api'
 // F-OP-130 (order page N6): the hold of several orders in one shipment, said in the screen's words (B-OP-047 deletes both).
@@ -107,6 +109,36 @@ export const TRACKING_TONE: Record<string, Tone> = {
   DELIVERED: 'success',
   EXCEPTION: 'danger',
   RETURNED: 'warning',
+}
+
+/**
+ * The band's chip beside "Shipped": where the goods are now, while that says more than the status. The boxes people received first ("At
+ * our warehouse", "1 of 2 boxes received"), else the carrier's news. "Delivered" and "Returned" only when the carrier says it of EVERY
+ * parcel: one parcel's arrival is not the shipment's.
+ */
+export function trackingChip(status: ShipmentStatus, tracking: Pick<Tracking, 'parcels' | 'boxes'> | null): { readonly words: Phrase; readonly tone: Tone } | null {
+  if (!tracking || !hasLeft(status)) return null
+  const { boxes } = tracking
+  if (status === 'SHIPPED' && boxes) {
+    if (boxes.state === 'AT_OUR_WAREHOUSE') return { words: phrase('record.atOurWarehouse'), tone: 'info' }
+    if (boxes.received > 0) return { words: phrase('record.boxesReceived', { received: boxes.received, count: boxes.total }), tone: 'info' }
+  }
+  // Delivered box by box: the carrier's older news no longer says where the goods are.
+  if (status === 'DELIVERED' && boxes && boxes.received > 0) return null
+  const said = tracking.parcels.map((parcel) => parcel.status)
+  const ended = (value: (typeof said)[number]): boolean => value === 'DELIVERED' || value === 'RETURNED'
+  const latest = said.find((value) => value !== null && !ended(value)) ?? (said.every((value) => value === said[0]) ? (said[0] ?? null) : null)
+  return latest === null || latest === status ? null : { words: phrase(`trackingStatus.${latest}`), tone: TRACKING_TONE[latest] ?? 'neutral' }
+}
+
+/** What people said of the boxes, from the event's code in the reader's language (the stored text stays as written); null: another event. */
+export function boxEventWords(event: Pick<Tracking['events'][number], 'parcelId' | 'seq' | 'source' | 'carrierStatusCode'>): { readonly words: Phrase; readonly tone: Tone } | null {
+  const code = event.carrierStatusCode ?? null
+  if (event.source !== 'MANUAL' || code === null) return null
+  if (event.parcelId === null) return code === ALL_BOXES_RECEIVED_CODE ? { words: phrase('tracking.box.all'), tone: 'success' } : null
+  if (!isBoxReceiptEvent({ parcelId: event.parcelId, source: event.source, carrierStatusCode: code })) return null
+  const received = code === BOX_RECEIVED_CODE
+  return { words: phrase(received ? 'tracking.box.received' : 'tracking.box.undone', { seq: event.seq ?? '?' }), tone: received ? 'success' : 'neutral' }
 }
 
 export const isFinal = (status: ShipmentStatus): boolean => status === 'DELIVERED' || status === 'RETURNED' || status === 'CANCELLED'

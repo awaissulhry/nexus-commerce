@@ -239,6 +239,12 @@ describe('SCR-026 draws every case in both languages with no key left on screen'
     const it = renderToString(createElement(I18nProvider, { locale: 'it', messages: messagesFor('it', ['portal-signin', 'ds-words']) }, createElement(View, { model: paused.model })))
     expect(it).toContain('Il vostro accesso al portale Officina Demo è sospeso. Contattate ordini@officina-demo.example.com.')
     expect(it).toContain('href="mailto:ordini@officina-demo.example.com"')
+    // On the way to a box only: the office's sign-in, also where the portal is not known.
+    const drawn = (id: string, locale: 'en' | 'it', over = {}) => renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['portal-signin', 'ds-words']) }, createElement(View, { model: { ...designScreen.cases.find((item) => item.id === id)!.model, ...over } })))
+    expect(drawn('unknown-box', 'en')).toContain('<a href="/sign-in?next=%2Fbox%2FSH-48213-2">I work at the factory</a>')
+    expect(drawn('unknown-box', 'it')).toContain('>Lavoro in fabbrica</a>')
+    expect(drawn('code', 'en', { officeHref: '/sign-in' })).toContain('I work at the factory')
+    for (const id of ['unknown', 'unknown-not-found', 'code']) expect(drawn(id, 'en'), id).not.toContain('I work at the factory')
     const code = designScreen.cases.find((item) => item.id === 'code')!
     const en = renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['portal-signin', 'ds-words']) }, createElement(View, { model: code.model })))
     expect(en).toContain('If anna.demo@brand.example.com is invited, we sent a link and a code. They work for 15 minutes.')

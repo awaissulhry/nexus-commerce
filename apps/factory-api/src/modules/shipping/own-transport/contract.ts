@@ -77,6 +77,8 @@ const transportView = output({
       occurredAt: instant(),
       recordedAt: instant(),
       typedById: id().nullable(),
+      /** Nobody typed it: the last box received made it (../box-receipt). */
+      byBoxes: z.boolean(),
     }),
   ),
 })

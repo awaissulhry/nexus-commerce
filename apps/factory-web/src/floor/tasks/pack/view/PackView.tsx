@@ -16,6 +16,7 @@ import { HeldLine, ListFooter, ProblemState, TaskCard, TaskLine } from '../../sh
 import type { JobStatus } from '../api'
 import type { BenchPackaging } from '../carton/api'
 import type { BenchLeft, BenchMain, CloseChoice, HoldReason, KeptScan, MarksNote, PackCartonView, PackGrid, ScanFlash } from '../carton/model'
+import { marksLeft } from '../carton/model'
 import { CartonCard, KeptScans, LeftList, leftWords, ScanFlashLine } from '../carton/view/CartonParts'
 import { CloseCarton } from '../carton/view/CloseCarton'
 import { MarksResult, type MarksPreviewFacts } from '../carton/view/MarksResult'
@@ -75,6 +76,8 @@ export interface BenchStep {
   main: BenchMain
   /** The hold in force (scans stop), by its reason. */
   hold: HoldReason | null
+  /** Quality released every garment on the shipment. */
+  allReleased: boolean
   flash: ScanFlash | null
   /** The next scan takes a garment out of this carton. */
   takeOut: { cartonId: string; seq: number } | null
@@ -302,7 +305,7 @@ export function PackView({ model, onAction, onFrame, camera }: PackViewProps) {
               {holdWords}
             </TaskLine>
           ) : (
-            <ReleasedLine head={head} t={t} />
+            <ReleasedLine head={head} all={bench.allReleased} t={t} />
           )}
           <div className="fw-task-split fw-pack-split">
             <section className="fw-floor-stack" aria-labelledby="fw-pack-carton">
@@ -383,12 +386,12 @@ export function PackView({ model, onAction, onFrame, camera }: PackViewProps) {
           main.kind === 'close'
             ? { label: d('main.close', { seq: main.carton.seq }), icon: <Box />, onPress: () => send({ type: 'close-carton', cartonId: main.carton.id }), heldReason: held }
             : main.kind === 'marks'
-              ? { label: d('main.marks'), icon: <Printer />, onPress: () => send({ type: 'marks-print' }), heldReason: held }
+              ? { label: d(main.again ? 'main.marks' : 'main.marksFirst'), icon: <Printer />, onPress: () => send({ type: 'marks-print' }), heldReason: held }
               : main.kind === 'packed'
                 ? { label: d('main.packed'), icon: <PackageCheck />, onPress: () => send({ type: 'packed' }), heldReason: held }
                 : { label: bench.current ? d('main.close', { seq: bench.current.seq }) : d('main.packed'), icon: <Box />, onPress: () => undefined, heldReason: held ?? (main.why === null || main.why.kind === 'toScan' ? d('main.held.scan') : leftWords(main.why, d)) }
-        const marksDue = main.kind !== 'marks' && bench.left.find((item) => item.kind === 'marks')
-        bar = actions([back, marksDue ? { label: d('main.marks'), icon: <Printer />, variant: 'secondary', onPress: () => send({ type: 'marks-print' }), heldReason: held } : null, mainAction])
+        const marksDue = main.kind === 'marks' ? null : marksLeft(bench.left)
+        bar = actions([back, marksDue ? { label: d(marksDue.again ? 'main.marks' : 'main.marksFirst'), icon: <Printer />, variant: 'secondary', onPress: () => send({ type: 'marks-print' }), heldReason: held } : null, mainAction])
       }
       break
     }
@@ -534,8 +537,15 @@ function ShipmentStrip({ head, t, d, current }: { head: PackHead; t: Translate; 
   )
 }
 
-/** "Released?" (design gate): the API plans a shipment from released garments only; the batches it names. */
-function ReleasedLine({ head, t }: { head: PackHead; t: Translate }) {
+/** "Released?" (design gate): the batches it names; or that quality has not released every garment (put on with a reason, or taken back since). */
+function ReleasedLine({ head, all, t }: { head: PackHead; all: boolean; t: Translate }) {
+  if (!all) {
+    return (
+      <TaskLine tone="warning" icon={<ShieldAlert />}>
+        {t('released.notAll')}
+      </TaskLine>
+    )
+  }
   return (
     <TaskLine tone="success" icon={<ShieldCheck />}>
       {head.batches.length > 0 ? t('released.batches', { batches: head.batches.join(', ') }) : t('released.plain')}

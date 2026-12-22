@@ -123,13 +123,14 @@ describe('a carton by the code its marks carry (floor.scan "Carton", LOG-019)', 
       cartonCount: 1,
       cartons: 1,
       marksCurrent: true,
+      marksPrintedBefore: true,
       labelled: false,
       packagingType: { name: 'Seed carton 60x40x40', kind: 'CARTON' },
       garments: 1,
     })
     expect(carton.contents).toEqual([expect.objectContaining({ colourwayCode: 'BLK', size: '52', quantity: 1, serials: 0 })])
     // Nothing of the customer, the order, an address, a serial number or money reaches the floor.
-    expect(Object.keys(carton).sort()).toEqual(['cartonCount', 'cartonNumber', 'cartons', 'closed', 'contents', 'garments', 'grossWeightKg', 'hold', 'id', 'labelled', 'marksCurrent', 'netWeightKg', 'packagingType', 'seq', 'shipmentId', 'shipmentNumber', 'shipmentStatus'])
+    expect(Object.keys(carton).sort()).toEqual(['cartonCount', 'cartonNumber', 'cartons', 'closed', 'contents', 'garments', 'grossWeightKg', 'hold', 'id', 'labelled', 'marksCurrent', 'marksPrintedBefore', 'netWeightKg', 'packagingType', 'seq', 'shipmentId', 'shipmentNumber', 'shipmentStatus'])
     expect(Object.keys(carton.contents[0]).sort()).toEqual(['batchNumber', 'colourwayCode', 'colourwayName', 'quantity', 'serials', 'size', 'styleCode', 'styleName'])
     const office = await get('warehouse', 'SEED-SH-0002-1')
     expect(office.statusCode, office.body).toBe(200)

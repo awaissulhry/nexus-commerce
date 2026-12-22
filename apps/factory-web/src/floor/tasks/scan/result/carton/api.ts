@@ -17,6 +17,7 @@ const answer = z.object({
     cartonCount: z.number().nullable(),
     cartons: z.number(),
     marksCurrent: z.boolean(),
+    marksPrintedBefore: z.boolean(),
     labelled: z.boolean(),
     packagingType: z.object({ name: z.string(), kind: z.enum(['CARTON', 'BOX', 'PALLET', 'POLYBAG', 'HANGER']) }).nullable(),
     grossWeightKg: z.string().nullable(),

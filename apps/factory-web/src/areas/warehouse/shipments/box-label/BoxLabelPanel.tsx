@@ -5,6 +5,7 @@ import { newIdempotencyKey } from '../../../../lib/api/client'
 import { useOfficeApi } from '../../../../lib/session/context'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { openPdfWhenMade } from '../../box-labels/open-pdf'
+import { readCartons } from '../cartons/api'
 import { useLive } from '../hooks'
 import { DEPTH_NS, touchesShipment, words, type DepthAbilities, type Words } from '../queue/shared/depth'
 import { labelsPdf, printLabels, readBoxLabel, saveBoxLabel, type BoxLabel } from './api'
@@ -13,7 +14,7 @@ import { BOX_LABEL_NS, BoxLabelUnread, BoxLabelView } from './view/BoxLabelView'
 
 /**
  * The shipment record's "Box label" panel (Lines & cartons; box labels, 2026-12-22): the values its label asks for on each shipment.
- * Nothing is drawn without shipping.manage, or when the label asks for none; when they cannot be read, it says so with Try again. What is
+ * Nothing is drawn without shipping.manage, or when the label asks for none and no label is to be printed; when they cannot be read, it says so with Try again. What is
  * typed stays when the shipment is read again.
  */
 export function BoxLabelPanel({ shipmentId, version, can, onChanged }: { shipmentId: string; version: number; can: DepthAbilities; onChanged: () => void }) {
@@ -26,6 +27,8 @@ export function BoxLabelPanel({ shipmentId, version, can, onChanged }: { shipmen
   const [problem, setProblem] = useState<Words | null>(null)
   const [noPrinter, setNoPrinter] = useState(false)
   const [done, setDone] = useState<Words | null>(null)
+  const [boxes, setBoxes] = useState<BoxLabelModel['boxes']>(null)
+  const [wasPrinted, setWasPrinted] = useState(false)
   const key = useRef<string | null>(null)
 
   const load = useCallback(() => {
@@ -37,13 +40,15 @@ export function BoxLabelPanel({ shipmentId, version, can, onChanged }: { shipmen
       },
       (error: unknown) => setUnread(unreadWords(error)),
     )
+    // Its boxes, to say why there is no label to print. Not read: the panel says nothing of them.
+    readCartons(api, shipmentId).then((bench) => setBoxes(bench.cartons), () => setBoxes(null))
   }, [api, shipmentId, can.manage])
   useEffect(() => load(), [load, version])
   useLive((change) => {
     if (touchesShipment(change, shipmentId)) load()
   }, load)
 
-  const shown = panelOf({ manage: can.manage, label, unread })
+  const shown = panelOf({ manage: can.manage, label, unread, printed: wasPrinted })
   if (shown === 'unread' && unread) {
     return (
       <WithMessages namespaces={[BOX_LABEL_NS, DEPTH_NS]}>
@@ -52,7 +57,7 @@ export function BoxLabelPanel({ shipmentId, version, can, onChanged }: { shipmen
     )
   }
   if (shown !== 'rows' || !label) return null
-  const model: BoxLabelModel = { label, typed, can, outdated, busy, problem, unread, noPrinter, done }
+  const model: BoxLabelModel = { label, typed, can, outdated, busy, problem, unread, noPrinter, boxes, done }
 
   const start = (what: 'save' | 'print') => {
     setBusy(what)
@@ -78,6 +83,7 @@ export function BoxLabelPanel({ shipmentId, version, can, onChanged }: { shipmen
       .finally(() => setBusy(null))
   }
   const printed = () => {
+    setWasPrinted(true)
     setOutdated([])
     load()
     onChanged()

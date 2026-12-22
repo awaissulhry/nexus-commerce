@@ -47,7 +47,7 @@ export const transportSchema = z.object({
   // F-OS-203 (B-OS-015, B-OS-016): delivered or came back typed by hand (over a carrier's labels with a reason) and the expected arrival
   // typed by hand; absent in an older answer: those doors are hidden.
   may: z.object({ arrange: allowance, track: allowance, status: allowance, endByHand: allowance.optional(), eta: z.object({ allowed: z.boolean(), refusal: z.object({ code: z.enum(ETA_REFUSALS) }).nullable() }).optional() }),
-  events: z.array(z.object({ id: z.string(), status: z.enum(TRACKING_STATUSES), description: z.string().nullable(), location: z.string().nullable(), occurredAt: z.string(), recordedAt: z.string() })),
+  events: z.array(z.object({ id: z.string(), status: z.enum(TRACKING_STATUSES), description: z.string().nullable(), location: z.string().nullable(), occurredAt: z.string(), recordedAt: z.string(), /* the last box received made it */ byBoxes: z.boolean().optional() })),
   // ---- F-OS-301 (B-OS-022, order shipments 1/1): each parcel — its label's number (read only; `test`: a TEST label), or the number
   // typed for it by hand, and whether one may be typed now (the shipment's refusal first, then PARCEL_LABELLED / NOT_PACKED). Absent in
   // an older answer: the dialog keeps the one consignment number.

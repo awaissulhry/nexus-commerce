@@ -1,12 +1,16 @@
 import { readFileSync } from 'node:fs'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
+import { OVERRIDE_TICK_CODES } from '@nexus/factory-domain/core/overrides'
 import { ApiError } from '../api/errors'
 import { CATALOGUE } from '../i18n/messages'
 import { SIZE_ON_LINE_ONLY, sizeOnLineOnlyWords } from '@nexus/factory-domain/sales/other-products/custom-size'
 import { OWN_DESIGN_COMPLETED, ownDesignWords } from '@nexus/factory-domain/sales/other-products/own-design'
 import { SIZE_NOT_NAMED, sizeNotNamedWords } from '@nexus/factory-domain/sales/other-products/size-not-named'
 import { poNumberProblem, poNumberWords } from '@nexus/factory-domain/parties/company-terms/terms'
-import { overrideOf, overrideWarningsOf, reasonReady, warningWordsIn } from './override'
+import { anywayHeld, anywayOf, overrideOf, overrideWarningsOf, reasonReady, stopSaid, stopsOf, tickKeyOf, warningWordsIn } from './override'
+import { StopAnswer } from './view/StopAnswer'
 import { WINDOW_SHELL_NS } from './words'
 
 /** owr-b-61 — the override kit's web side: the ONE "Do it anyway…" window. */
@@ -34,14 +38,63 @@ describe('owr-b-61: which refusal opens "Do it anyway…"', () => {
 })
 
 describe('owr-b-61: the window (pins) and its words', () => {
-  it('the warnings, the reason box, the act\'s OWN button held until a reason', () => {
+  it('each stop with its tick, the reason box only when one needs words, the act\'s OWN button held until every stop has its yes', () => {
     const view = readFileSync(new URL('./view/DoItAnywayWindow.tsx', import.meta.url), 'utf8')
-    expect(view).toContain("act={{ words: act.words, onAct: () => (ready ? act.run(overrideOf(warnings, reason)) : undefined), held: ready ? null : t('override.reasonFirst'), busy: act.busy ?? false }}")
-    expect(view).toContain('<Banner tone="warning" title={t(\'override.lead\')}>')
+    expect(view).toContain('act={{ words: act.words, onAct: () => (held === null ? act.run(anywayOf(stops, reason)) : undefined), held: held === null ? null : t(held), busy: act.busy ?? false }}')
+    expect(view).toContain("<p className=\"fw-stop-lead\">{t('override.lead')}</p>")
+    expect(view).toContain('{stops.some(needsWords) ? (')
     expect(view).toContain('<Textarea rows={3} maxLength={OVERRIDE_REASON.max} value={reason}')
   })
-  it('every word in English and Italian', () => {
-    for (const locale of ['en', 'it'] as const) for (const key of ['title', 'lead', 'reason', 'reasonHint', 'reasonFirst']) expect(CATALOGUE[locale][WINDOW_SHELL_NS]?.[`override.${key}`], `${locale} ${key}`).toBeTruthy()
+  it('one stop as a card: open with its tick, answered with the green check; the tick is told what it passes', () => {
+    const card = (done: boolean) => renderToStaticMarkup(createElement(StopAnswer, { done, words: 'No order number (made-up).', tick: { words: 'Without it', checked: done, onTick: () => {} } }))
+    expect(card(false)).toContain('nds-banner warning fw-stop')
+    expect(card(false)).not.toContain('checked')
+    expect(card(true)).toContain('nds-banner success fw-stop')
+    expect(card(true)).toContain('checked=""')
+    const id = /aria-describedby="([^"]+)"/.exec(card(false))?.[1]
+    expect(card(false)).toContain(`<div id="${id}">No order number (made-up).</div>`)
+    expect(card(false)).toContain('<span>Without it</span>')
+  })
+  it('every word in English and Italian, and in Urdu', () => {
+    for (const code of OVERRIDE_TICK_CODES) expect(tickKeyOf(code), code).not.toBe('override.goOn')
+    const urdu = JSON.parse(readFileSync(new URL('../../../messages/ur/window-shell.json', import.meta.url), 'utf8')) as { override: Record<string, string> }
+    for (const key of ['goOn', 'withoutIt', 'startAnyway', 'withoutWeight', 'tickFirst']) expect(urdu.override[key], key).toBeTruthy()
+    for (const locale of ['en', 'it'] as const) for (const key of ['title', 'lead', 'reason', 'reasonHint', 'reasonFirst', 'goOn', 'withoutIt', 'startAnyway', 'withoutWeight', 'tickFirst']) expect(CATALOGUE[locale][WINDOW_SHELL_NS]?.[`override.${key}`], `${locale} ${key}`).toBeTruthy()
+  })
+})
+
+describe('a tick for each stop', () => {
+  const NUMBER = { code: 'PO_NUMBER_REQUIRED', words: 'No order number (made-up).' }
+  const HELD = { code: 'ACCOUNT_ON_HOLD', words: 'On hold (made-up).' }
+  const LATE = { code: 'ORDER_LATE', words: 'Late (made-up).' }
+
+  it('a stop that needs no words: its tick is enough, nothing typed is sent', () => {
+    const stops = stopsOf([NUMBER], 'en')
+    expect(anywayHeld(stops, '', {})).toBe('override.tickFirst')
+    // Words left in the box by the page do not tick it.
+    expect(anywayHeld(stops, 'Urgent', {})).toBe('override.tickFirst')
+    expect(anywayHeld(stops, '', { PO_NUMBER_REQUIRED: true })).toBeNull()
+    expect(anywayOf(stops, 'Urgent')).toEqual({ reason: '', codes: ['PO_NUMBER_REQUIRED'], ticked: ['PO_NUMBER_REQUIRED'] })
+  })
+  it('the only stop that needs words ticks itself when they are written (as many presses as before); the person may take the tick off', () => {
+    const stops = stopsOf([HELD], 'en')
+    expect(anywayHeld(stops, '', {})).toBe('override.reasonFirst')
+    expect(anywayHeld(stops, '', { ACCOUNT_ON_HOLD: true })).toBe('override.reasonFirst')
+    expect(stopSaid(stops[0]!, stops, 'They paid', {})).toBe(true)
+    expect(anywayHeld(stops, 'They paid', {})).toBeNull()
+    expect(anywayHeld(stops, 'They paid', { ACCOUNT_ON_HOLD: false })).toBe('override.tickFirst')
+    expect(anywayOf(stops, ' They paid ')).toEqual({ reason: 'They paid', codes: ['ACCOUNT_ON_HOLD'] })
+  })
+  it('several stops: each its own yes, the words for those that need them', () => {
+    const stops = stopsOf([HELD, LATE, NUMBER], 'en')
+    expect(anywayHeld(stops, 'They paid', {})).toBe('override.tickFirst')
+    expect(anywayHeld(stops, 'They paid', { ACCOUNT_ON_HOLD: true, ORDER_LATE: true })).toBe('override.tickFirst')
+    expect(anywayHeld(stops, '', { ACCOUNT_ON_HOLD: true, ORDER_LATE: true, PO_NUMBER_REQUIRED: true })).toBe('override.reasonFirst')
+    expect(anywayHeld(stops, 'They paid', { ACCOUNT_ON_HOLD: true, ORDER_LATE: true, PO_NUMBER_REQUIRED: true })).toBeNull()
+    expect(anywayOf(stops, 'They paid')).toEqual({ reason: 'They paid', codes: ['ACCOUNT_ON_HOLD', 'ORDER_LATE', 'PO_NUMBER_REQUIRED'], ticked: ['PO_NUMBER_REQUIRED'] })
+  })
+  it('one stop said for two lines is one card with one tick', () => {
+    expect(stopsOf([LATE, { ...LATE, words: 'Line 2 late (made-up).' }, LATE], 'en')).toEqual([{ code: 'ORDER_LATE', words: ['Late (made-up).', 'Line 2 late (made-up).'] }])
   })
 })
 

@@ -138,8 +138,8 @@ export interface PackCartonView {
   /** The shipment's cartons now. */
   readonly count: number
   readonly labelled: boolean
-  /** Its marks say what it is now (closed and printed since); `due`: closed, to print again; `none`: open. */
-  readonly marks: 'current' | 'due' | 'none'
+  /** Its marks say what it is now (closed and printed since); `first`: closed, never printed; `due`: to print again; `none`: open. */
+  readonly marks: 'current' | 'first' | 'due' | 'none'
   /** Scans without a carton named go into it. */
   readonly current: boolean
   readonly packaging: { readonly id: string; readonly name: string; readonly kind: string } | null
@@ -168,7 +168,7 @@ export function cartonsOf(bench: Pick<Bench, 'cartons' | 'openCartonId'>): PackC
         numbered: carton.closed && carton.cartonNumber !== null ? { n: carton.cartonNumber, of: carton.cartonCount ?? count } : null,
         count,
         labelled: carton.labelled,
-        marks: carton.closed ? (carton.marksCurrent ? 'current' : 'due') : 'none',
+        marks: carton.closed ? (carton.marksCurrent ? 'current' : carton.marksPrintedBefore ? 'due' : 'first') : 'none',
         current: carton.id === bench.openCartonId,
         packaging: carton.packagingType,
         grossKg: carton.grossWeightKg,
@@ -200,6 +200,7 @@ export type BenchLeft =
   | { readonly kind: 'open'; readonly seqs: readonly number[] }
   | { readonly kind: 'unweighed'; readonly seqs: readonly number[] }
   | { readonly kind: 'empty'; readonly seqs: readonly number[] }
+  | { readonly kind: 'marksFirst'; readonly seqs: readonly number[] }
   | { readonly kind: 'marks'; readonly seqs: readonly number[] }
 
 /** What the shipment needs before Packed (the bench's problems and the move to PACKED's: every carton weighed, none empty). */
@@ -215,6 +216,8 @@ export function benchLeft(bench: Pick<Bench, 'grid' | 'problems'>, cartons: read
   if (unweighed.length > 0) left.push({ kind: 'unweighed', seqs: unweighed })
   const empty = cartons.filter((carton) => carton.garments === 0 && !carton.labelled).map((carton) => carton.seq)
   if (empty.length > 0) left.push({ kind: 'empty', seqs: empty })
+  const first = cartons.filter((carton) => carton.marks === 'first' && carton.garments > 0).map((carton) => carton.seq)
+  if (first.length > 0) left.push({ kind: 'marksFirst', seqs: first })
   const marks = cartons.filter((carton) => carton.marks === 'due' && carton.garments > 0).map((carton) => carton.seq)
   if (marks.length > 0) left.push({ kind: 'marks', seqs: marks })
   return left
@@ -223,12 +226,20 @@ export function benchLeft(bench: Pick<Bench, 'grid' | 'problems'>, cartons: read
 export type BenchMain =
   /** Close the carton scans go into (it has garments): one tap after the pad. */
   | { readonly kind: 'close'; readonly carton: PackCartonView }
-  /** Every carton is closed but some marks show an old count: print them again. */
-  | { readonly kind: 'marks'; readonly seqs: readonly number[] }
+  /** Every carton is closed but some marks are not printed yet or out of date: print them (`again`: each was printed before). */
+  | { readonly kind: 'marks'; readonly seqs: readonly number[]; readonly again: boolean }
   /** Nothing left: the shipment is packed. */
   | { readonly kind: 'packed' }
   /** Nothing to do with one tap: why (the first thing left, or "scan a garment"). */
   | { readonly kind: 'none'; readonly why: BenchLeft | null }
+
+const isMarks = (item: BenchLeft): item is Extract<BenchLeft, { kind: 'marks' | 'marksFirst' }> => item.kind === 'marks' || item.kind === 'marksFirst'
+
+/** The marks to print, as one press: those not printed yet and those to print again. Null: none. */
+export function marksLeft(left: readonly BenchLeft[]): Extract<BenchMain, { kind: 'marks' }> | null {
+  const marks = left.filter(isMarks)
+  return marks.length === 0 ? null : { kind: 'marks', seqs: marks.flatMap((item) => item.seqs).sort((a, b) => a - b), again: marks.every((item) => item.kind === 'marks') }
+}
 
 export function benchMain(cartons: readonly PackCartonView[], left: readonly BenchLeft[]): BenchMain {
   const current = currentCartonOf(cartons)
@@ -236,10 +247,10 @@ export function benchMain(cartons: readonly PackCartonView[], left: readonly Ben
   // Another open carton with garments (one a take-out opened again): close that one.
   const open = cartons.find((carton) => !carton.closed && !carton.labelled && carton.garments > 0)
   if (open) return { kind: 'close', carton: open }
-  const marks = left.find((item) => item.kind === 'marks')
-  if (marks && left.every((item) => item.kind === 'marks')) return { kind: 'marks', seqs: marks.seqs }
+  const marks = marksLeft(left)
+  if (marks && left.every(isMarks)) return marks
   if (left.length === 0) return { kind: 'packed' }
-  return { kind: 'none', why: left.find((item) => item.kind !== 'marks') ?? left[0] ?? null }
+  return { kind: 'none', why: left.find((item) => !isMarks(item)) ?? left[0] ?? null }
 }
 
 // ---- a refused scan -----------------------------------------------------------------------------------------------------------
@@ -255,6 +266,7 @@ export const CARTON_REFUSALS = [
   'SERIAL_NEEDED',
   'SIZE_NEEDED',
   'NOT_RELEASED',
+  'BEYOND_RELEASE',
   'NOT_FOR_ORDER',
   'OTHER_SHIPMENT',
   'ALREADY_PACKED',

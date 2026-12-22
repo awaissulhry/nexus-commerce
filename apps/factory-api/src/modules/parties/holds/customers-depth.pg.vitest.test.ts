@@ -321,6 +321,10 @@ describe('account on hold (SAL-023)', () => {
     expect(order.customerRef).toBeNull()
     const [audit] = await admin<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE action = 'orders.makeManual' AND "recordId" = $1`, [order.id])
     expect(audit!.after).toMatchObject({ overridden: override })
+    // A tick is enough for the missing number: no words asked, and the history says it was ticked.
+    const ticked = await ok('owner', 'POST', '/sales/orders/manual', { companyId: A.companyA, partyId: A.p1, lines: manualLine(), override: { codes: ['PO_NUMBER_REQUIRED'] } }, 201)
+    const [tick] = await admin<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE action = 'orders.makeManual' AND "recordId" = $1`, [ticked.order.id])
+    expect(tick!.after.overridden).toEqual({ codes: ['PO_NUMBER_REQUIRED'], reason: '', ticked: ['PO_NUMBER_REQUIRED'] })
     const priced = await no('sales', 'POST', '/sales/orders/manual/preview', { companyId: A.companyA, partyId: A.p1, customerRef: 'PO-290-2', lines: manualLine() }, 403)
     expect(priced.message).toBe('This request sends money fields you may not see.')
   })

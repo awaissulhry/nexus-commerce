@@ -3,7 +3,7 @@ import type { FastifyRequest } from 'fastify'
 import type { FactoryClient, FactoryDatabase, Prisma } from '@nexus/factory-db'
 import { ConflictError, ForbiddenError, NotFoundError, UnauthenticatedError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
-import type { OverriddenNote } from '@nexus/factory-domain/core/overrides'
+import { mergeOverridden, type OverriddenNote } from '@nexus/factory-domain/core/overrides'
 import { isPermission, type Permission } from '@nexus/factory-domain/core/permissions'
 import { assertTransition, type Machine } from '@nexus/factory-domain/state/machine'
 import { outboxWriter } from '../platform/outbox/writer'
@@ -201,7 +201,8 @@ export interface CommandTools {
   emit(event: CommandEvent): void
   /**
    * owr-b-61 (the override kit): the act passed overridable checks with a reason (platform/overrides `passChecks` calls it).
-   * Every audit row of this command carries it: `after.overridden = { codes, reason }`, and the reason when the row has none.
+   * Every audit row of this command carries it: `after.overridden = { codes, reason, ticked? }` (`ticked`: the stops passed with a tick,
+   * no words), and the reason when the row has none.
    */
   overridden(note: OverriddenNote): void
 }
@@ -451,11 +452,13 @@ class ReceiptTaken extends Error {
   override name = 'ReceiptTaken'
 }
 
-/** owr-b-61: an audit row of an overridden act — `after.overridden = { codes, reason }`; the reason when the row has none. */
+/** owr-b-61: an audit row of an overridden act — `after.overridden = { codes, reason, ticked? }`; the reason, if any, when the row has none. */
 function withOverride(entry: AuditEntry, note: OverriddenNote): AuditEntry {
   const after = entry.after
   const base = after !== null && typeof after === 'object' && !Array.isArray(after) ? (after as Record<string, unknown>) : after === undefined ? {} : { value: after }
-  return { ...entry, after: { ...base, overridden: { codes: [...note.codes], reason: note.reason } }, reason: entry.reason ?? note.reason }
+  const overridden = { codes: [...note.codes], reason: note.reason, ...(note.ticked?.length ? { ticked: [...note.ticked] } : {}) }
+  const reason = entry.reason ?? (note.reason || undefined)
+  return { ...entry, after: { ...base, overridden }, ...(reason === undefined ? {} : { reason }) }
 }
 
 function auditRow(entry: AuditEntry, spec: CommandSpec<string, unknown>, writer: Writer, key: string | null, now: Date): Prisma.AuditLogCreateManyInput {
@@ -579,8 +582,7 @@ export async function runCommand<Result, State extends string = string, Facts = 
             },
             overridden(note) {
               if (!open) throw new ApiError('internal_error', 'overridden() was called after the command\'s work ended.')
-              const codes = [...new Set([...(overriddenNote?.codes ?? []), ...note.codes])]
-              overriddenNote = { codes, reason: note.reason }
+              overriddenNote = mergeOverridden(overriddenNote, note)
             },
           }
           let result: Result

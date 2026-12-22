@@ -222,7 +222,8 @@ function ShipmentRow({ shipment, seq, record, model, actions }: { shipment: Ship
       {shipment.parcels.map((parcel) => (
         <small key={parcel.seq} className="fw-pord-parcel-line">
           <span>
-            {page('ship.list.parcel', { order, seq: parcel.seq })} · {parcel.trackingNumber ? page('ship.list.tracking', { number: parcel.trackingNumber }) : page('ship.list.noTracking')}
+            {/* Its boxes are listed under it: the same word and number as there, and as on the label. */}
+            {shipment.boxes ? page('ship.list.box', { seq: parcel.seq }) : page('ship.list.parcel', { order, seq: parcel.seq })} · {parcel.trackingNumber ? page('ship.list.tracking', { number: parcel.trackingNumber }) : page('ship.list.noTracking')}
           </span>
           {parcel.trackingNumber ? (
             <Button size="sm" variant="quiet" onClick={() => actions?.onCopy?.(parcel.trackingNumber!)} aria-label={t('shipments.copyOf', { number: parcel.trackingNumber })}>

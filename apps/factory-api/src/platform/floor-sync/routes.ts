@@ -2,6 +2,7 @@ import { idempotencyKeyFrom } from '../../core/command'
 import { defineRoutes } from '../../core/manifest'
 import { requireFloorStepUp } from '../auth/floor/step-up'
 import { officeAuthOf } from '../auth/sessions/office-auth'
+import { systemCallerOf } from '../files/files'
 // B-W2b-52: offline conflicts to the lead (conflicts/).
 import { decideConflictContract, floorConflictContract, floorConflictsContract, officeConflictsContract } from './conflicts/contract'
 import { decideConflict, floorConflict, floorConflicts, officeConflicts } from './conflicts/conflicts'
@@ -18,7 +19,7 @@ import { discardMine, mine, syncQueue } from './sync'
  * too; keeping the recorded report is a signing act on the floor (the PIN, after every other check).
  */
 export default defineRoutes('floor-sync', manifest, async (app) => {
-  app.post('/floor/sync', { schema: syncContract }, async (request) => syncQueue(request, request.body, idempotencyKeyFrom(request)))
+  app.post('/floor/sync', { schema: syncContract }, async (request) => syncQueue({ caller: request, system: systemCallerOf(request) }, request.body, idempotencyKeyFrom(request)))
 
   app.get('/floor/sync', { schema: mineContract }, async (request) => mine(request))
 

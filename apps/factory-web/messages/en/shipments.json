@@ -352,6 +352,9 @@
     "invoice": "Invoice"
   },
   "record": {
+    "atOurWarehouse": "At our warehouse",
+    "boxesReceived_one": "{received} of {count} box received",
+    "boxesReceived_other": "{received} of {count} boxes received",
     "back": "Shipments",
     "title": "Shipment",
     "loading": "Reading the shipment…",
@@ -646,6 +649,12 @@
     "labelsMore": "More for the labels"
   },
   "tracking": {
+    "box": {
+      "chip": "Received",
+      "received": "Box {seq} received",
+      "undone": "Box {seq}: taken back, not received",
+      "all": "Every box was received"
+    },
     "title": "Tracking",
     "last": "Last event {when}",
     "noEvent": "No event yet",

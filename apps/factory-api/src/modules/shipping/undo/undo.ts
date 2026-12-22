@@ -37,7 +37,7 @@ import { legOf } from '../warehouse-leg/store'
  *                           typed by the office stays), the intra-EU evidence no longer awaited, an open day's sheet let go.
  *                           The DDT stays live: the goods are PACKED with it and leave again with it.
  *   POST …/undo-delivered   shipping.delivery.undo (DELIVERY_UNDO): DELIVERED or RETURNED back to SHIPPED, never once a carrier
- *                           return was received; the proof of delivery cleared (its image stays on the shipment); a MANUAL
+ *                           return was received, nor without the DDT a SHIPPED one needs (the database refuses it at commit); the proof of delivery cleared (its image stays on the shipment); a MANUAL
  *                           tracking line per parcel ("undone", now), so a carrier event older than the undo never delivers it
  *                           again and a newer one does.
  */
@@ -107,12 +107,16 @@ export async function undoRead(caller: CommandCaller, shipmentId: string): Promi
   return caller.withClient(async (client) => {
     const shipped: UndoDoor = mayShip ? { offered: true, held: shipUndoStops((await shipUndoFactsOf(client, tenantOf(context), shipment, serverClock.now())).facts)[0] ?? null } : { offered: false, held: null }
     let delivered: UndoDoor = { offered: false, held: null }
-    if (mayDeliver) {
-      const row = await client.shipment.findUniqueOrThrow({ where: { id: shipment.id }, select: { carrierReturnReceivedAt: true } })
-      delivered = { offered: true, held: deliveryUndoStops({ number: shipment.number, status: shipment.status, returnReceived: row.carrierReturnReceivedAt !== null })[0] ?? null }
-    }
+    if (mayDeliver) delivered = { offered: true, held: deliveryUndoStops(await deliveryUndoFactsOf(client, shipment))[0] ?? null }
     return { shipped, delivered }
   })
+}
+
+/** What "Undo delivered" reads of the shipment: the act's own facts, and the door's. An ELSEWHERE one left with its paper DDT's number. */
+async function deliveryUndoFactsOf(tx: CommandTx, shipment: ShipmentHeader) {
+  const row = await tx.shipment.findUniqueOrThrow({ where: { id: shipment.id }, select: { carrierReturnReceivedAt: true, origin: true, ddtRequired: true, externalDdtNumber: true } })
+  const hasDdt = row.origin === 'ELSEWHERE' ? row.externalDdtNumber !== null : (await tx.ddt.count({ where: { shipmentId: shipment.id, cancellations: { none: {} } } })) > 0
+  return { number: shipment.number, status: shipment.status, returnReceived: row.carrierReturnReceivedAt !== null, ddtMissing: row.ddtRequired && !hasDdt }
 }
 
 /** shipping.ship.undo: "Undo shipped…" (see the file's comment). */
@@ -200,8 +204,8 @@ export async function undoDelivered(caller: CommandCaller, shipmentId: string, b
     { name: 'shipping.undoDelivered', idempotencyKey, input: { shipmentId, ...body }, record: { type: 'Shipment', id: shipment.id, expectedVersion: body.version } },
     async (tools) => {
       const current = (await readShipment(tools.tx, shipment.id))!
-      const row = await tools.tx.shipment.findUniqueOrThrow({ where: { id: current.id }, select: { carrierReturnReceivedAt: true, podSignedBy: true, podAt: true, podFileId: true } })
-      const stops = deliveryUndoStops({ number: current.number, status: current.status, returnReceived: row.carrierReturnReceivedAt !== null })
+      const row = await tools.tx.shipment.findUniqueOrThrow({ where: { id: current.id }, select: { podSignedBy: true, podAt: true, podFileId: true } })
+      const stops = deliveryUndoStops(await deliveryUndoFactsOf(tools.tx, current))
       if (stops.length > 0) throw new ConflictError(stops.join(' '))
       await passChecks(tools, [deliveryUndoCheck(current.number, current.status)], body.override)
       const reason = body.override!.reason.trim()
@@ -214,14 +218,19 @@ export async function undoDelivered(caller: CommandCaller, shipmentId: string, b
       })
       // A MANUAL line per labelled parcel (and one for the shipment), now: the newest of each parcel, so an older carrier event
       // never moves it again; a newer one does (labels/tracking.ts reads the latest per parcel).
-      // Box labels with a QR: when the boxes made this delivery, those the last press received open again with it (their receipt's
-      // own "undone" line); the boxes received before stay received.
+      // Box labels with a QR: when the boxes made this delivery, those the last press received open again with it: their receipt's own
+      // "undone" line, beside the labelled parcel's. The boxes received before stay received.
       const reopened = what === 'DELIVERED' ? new Set(reopenedByDeliveryUndo(await readTracking(tools.tx, current.id), (await legOf(tools.tx, current.id))?.forwardedAt ?? null, current.deliveredAt)) : new Set<string>()
-      const parcels = await tools.tx.parcel.findMany({ where: { shipmentId: current.id, OR: [{ trackingNumber: { not: null } }, { id: { in: [...reopened] } }] }, select: { id: true }, orderBy: { seq: 'asc' } })
+      const parcels = await tools.tx.parcel.findMany({ where: { shipmentId: current.id, OR: [{ trackingNumber: { not: null } }, { id: { in: [...reopened] } }] }, select: { id: true, trackingNumber: true }, orderBy: { seq: 'asc' } })
+      const lines = [
+        { parcelId: null, code: null },
+        ...parcels.filter((parcel) => parcel.trackingNumber !== null).map((parcel) => ({ parcelId: parcel.id, code: null })),
+        ...parcels.filter((parcel) => reopened.has(parcel.id)).map((parcel) => ({ parcelId: parcel.id, code: BOX_RECEIVED_UNDONE_CODE })),
+      ]
       const description = `${what === 'DELIVERED' ? 'Delivery' : 'Return'} undone: ${reason}`.slice(0, 500)
-      for (const parcelId of [null, ...parcels.map((parcel) => parcel.id)]) {
+      for (const { parcelId, code } of lines) {
         await tools.tx.trackingEvent.create({
-          data: { id: newId(), siteId: current.siteId, partyId: current.partyId, shipmentId: current.id, parcelId, status: 'IN_TRANSIT', carrierStatusCode: parcelId !== null && reopened.has(parcelId) ? BOX_RECEIVED_UNDONE_CODE : null, description, location: null, occurredAt: tools.now, recordedAt: tools.now, source: 'MANUAL', externalEventId: null, createdById: null },
+          data: { id: newId(), siteId: current.siteId, partyId: current.partyId, shipmentId: current.id, parcelId, status: 'IN_TRANSIT', carrierStatusCode: code, description, location: null, occurredAt: tools.now, recordedAt: tools.now, source: 'MANUAL', externalEventId: null, createdById: null },
           select: { id: true },
         })
       }

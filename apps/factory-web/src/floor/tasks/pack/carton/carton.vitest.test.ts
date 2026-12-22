@@ -17,6 +17,7 @@ import {
   overweight,
   packGrid,
   problemRefusal,
+  marksLeft,
   refusalCodeOf,
   settledSince,
   sizeColumns,
@@ -48,6 +49,7 @@ const carton = (seq: number, contents: BenchContent[], extra: Partial<BenchCarto
   cartonCount: null,
   marksPrintedAt: null,
   marksCurrent: false,
+  marksPrintedBefore: false,
   labelled: false,
   packagingType: null,
   grossWeightKg: null,
@@ -56,7 +58,7 @@ const carton = (seq: number, contents: BenchContent[], extra: Partial<BenchCarto
   contents,
   ...extra,
 })
-const closed = (seq: number, of: number, contents: BenchContent[], extra: Partial<BenchCarton> = {}) => carton(seq, contents, { closed: true, cartonNumber: seq, cartonCount: of, marksCurrent: true, grossWeightKg: '4.0000', ...extra })
+const closed = (seq: number, of: number, contents: BenchContent[], extra: Partial<BenchCarton> = {}) => carton(seq, contents, { closed: true, cartonNumber: seq, cartonCount: of, marksCurrent: true, marksPrintedBefore: true, grossWeightKg: '4.0000', ...extra })
 const row = (packed: [number, number, number], extra: Partial<Bench['grid'][number]> = {}): Bench['grid'][number] => ({
   styleCode: 'GIA',
   styleName: 'Giacca',
@@ -80,6 +82,7 @@ const bench = (extra: Partial<Bench> = {}): Bench => ({
   hold: null,
   grid: [row([0, 0, 0])],
   cartons: [],
+  allReleased: true,
   openCartonId: null,
   packagingTypes: TYPES,
   suggestedPackagingTypeId: 'big',
@@ -159,11 +162,21 @@ describe('what packing still needs, and the main action', () => {
     const reopened = cartonsOf({ ...value, openCartonId: null })
     expect(benchMain(reopened, left)).toMatchObject({ kind: 'close', carton: { seq: 2 } })
   })
+  it('marks never printed (closed without a printer): print them, not "again"; with one printed before too, one press for both', () => {
+    const first = bench({ grid: [row([2, 4, 2])], cartons: [closed(1, 1, [content('50', 2)], { marksCurrent: false, marksPrintedBefore: false })], problems: ['MARKS_NOT_PRINTED'] })
+    expect(cartonsOf(first)[0]!.marks).toBe('first')
+    const left = benchLeft(first, cartonsOf(first))
+    expect(left).toEqual([{ kind: 'marksFirst', seqs: [1] }])
+    expect(benchMain(cartonsOf(first), left)).toEqual({ kind: 'marks', seqs: [1], again: false })
+    const both = [{ kind: 'marksFirst' as const, seqs: [3] }, { kind: 'marks' as const, seqs: [1] }]
+    expect(benchMain(cartonsOf(first), both)).toEqual({ kind: 'marks', seqs: [1, 3], again: false })
+    expect(marksLeft([{ kind: 'toScan', count: 1 }])).toBeNull()
+  })
   it('marks showing an old count: print them again; then Packed', () => {
     const due = bench({ grid: [row([2, 4, 2])], cartons: [closed(1, 2, [content('50', 2), content('52', 4)], { marksCurrent: false }), closed(2, 2, [content('54', 2)])], problems: ['MARKS_NOT_PRINTED'] })
     const left = benchLeft(due, cartonsOf(due))
     expect(left).toEqual([{ kind: 'marks', seqs: [1] }])
-    expect(benchMain(cartonsOf(due), left)).toEqual({ kind: 'marks', seqs: [1] })
+    expect(benchMain(cartonsOf(due), left)).toEqual({ kind: 'marks', seqs: [1], again: true })
     const done = bench({ ...due, cartons: due.cartons.map((entry) => ({ ...entry, marksCurrent: true })), problems: [] })
     expect(benchLeft(done, cartonsOf(done))).toEqual([])
     expect(benchMain(cartonsOf(done), [])).toEqual({ kind: 'packed' })

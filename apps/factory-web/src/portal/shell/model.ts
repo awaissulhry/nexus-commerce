@@ -2,6 +2,7 @@ import type { ActionDue } from '@nexus/ui/patterns/ActionList/index'
 import { DEFAULT_FREQUENCY, defaultFrequencyOf, isTopic } from '@nexus/factory-domain/portal/notifications/topics'
 import { formatDate, formatDateTime, formatTime } from '../../lib/i18n/format'
 import type { Locale } from '../../lib/i18n/locales'
+import type { PortalAddress } from '../signin/model'
 import type { EmailFrequency, EmailSettings, MyAccess, PortalMe, PortalTask } from './api'
 import { isPortalKind, PORTAL_KINDS, type PortalKind } from './nav/portal-nav'
 
@@ -41,10 +42,10 @@ export type SessionEnd = 'idle' | 'revoked'
 /**
  * Sign in first, then back to the page the person was going to (B-W2b-164 reads `next`; a mailed link keeps its anchor).
  * `ended`: the frame ended the session (idle) or found it ended (revoked): the sign-in says so, this tab's e-mail prefilled.
- * A person who chose to sign out, or who arrives with no session, gets no `ended`.
+ * A person who chose to sign out, or who arrives with no session, gets no `ended`. `address`: whose portal (a box's QR names it).
  */
-export function signInHref(next: string | null, ended: SessionEnd | null = null): string {
-  const query = [next ? `next=${encodeURIComponent(next)}` : null, ended ? `ended=${ended}` : null].filter((part) => part !== null).join('&')
+export function signInHref(next: string | null, ended: SessionEnd | null = null, address: PortalAddress | null = null): string {
+  const query = [address ? `tenant=${encodeURIComponent(address.tenant)}` : null, address?.company ? `company=${encodeURIComponent(address.company)}` : null, next ? `next=${encodeURIComponent(next)}` : null, ended ? `ended=${ended}` : null].filter((part) => part !== null).join('&')
   return query ? `/p/signin?${query}` : '/p/signin'
 }
 

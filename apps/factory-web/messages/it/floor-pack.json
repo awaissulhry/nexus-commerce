@@ -58,7 +58,8 @@
   },
   "released": {
     "batches": "Rilasciati dalla qualità: su questa spedizione ci sono solo capi rilasciati (lotto {batches}).",
-    "plain": "Rilasciati dalla qualità: su questa spedizione ci sono solo capi rilasciati."
+    "plain": "Rilasciati dalla qualità: su questa spedizione ci sono solo capi rilasciati.",
+    "notAll": "La qualità non ha ancora rilasciato tutti i capi di questa spedizione."
   },
   "pack": {
     "unpack": "Disimballa"

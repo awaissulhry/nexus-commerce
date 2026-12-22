@@ -18,6 +18,7 @@ import {
   reopenedByDeliveryUndo,
   statusBeforeReceipt,
   undoRefusal,
+  withoutBoxReceipts,
   withoutUndoneReceipts,
   type BoxFacts,
   type BoxPiece,
@@ -62,6 +63,13 @@ describe('a receipt is the newest word on its box', () => {
     expect(statusBeforeReceipt([received('box-1', 1)], 'box-1')).toBe('IN_TRANSIT')
     expect(withoutUndoneReceipts([carrier, received('box-1', 1), undone('box-1', 2)])).toEqual([carrier])
     expect(withoutUndoneReceipts([carrier, received('box-1', 1)])).toHaveLength(2)
+  })
+
+  it('the carrier\'s news holds no receipt, taken back or not; a line typed for the parcel or the shipment stays', () => {
+    const carrier = event({ source: 'WEBHOOK', carrierStatusCode: 'X', status: 'EXCEPTION' })
+    const typed = event({ carrierStatusCode: null, status: 'IN_TRANSIT' })
+    const whole = event({ parcelId: null, carrierStatusCode: ALL_BOXES_RECEIVED_CODE })
+    expect(withoutBoxReceipts([carrier, received('box-1', 1), undone('box-1', 2), received('box-2', 3), typed, whole])).toEqual([carrier, typed, whole])
   })
 })
 
