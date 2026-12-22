@@ -1,28 +1,28 @@
 import type { Prisma } from '@nexus/factory-db'
 import { LABELS_VIEW } from '@nexus/factory-domain/compliance/labels/permissions'
 import { activationProblems } from '@nexus/factory-domain/compliance/labels/render'
-import { DEFAULT_LAYOUT, defaultLabelCode, type CompositionPart } from '@nexus/factory-domain/compliance/labels/rules'
-import { computeComposition } from '@nexus/factory-domain/compliance/textile-rules/composition'
-import { ConflictError, DomainError, InvalidStateError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { defaultLabelCode } from '@nexus/factory-domain/compliance/labels/rules'
+import { ConflictError, DomainError, InvalidStateError, isDomainError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { businessDate } from '@nexus/factory-domain/core/time'
-import type { CommandCaller, CommandTx } from '../../../core/command'
+import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { bumpRevision, lockStyleRow } from '../../product/bom/store'
-import { readMaker } from '../../product/compliance/read'
-import { revisionLines } from '../textile-rules/facts'
-import { assertMayManage, factsOf, labelCommand, labelStyleOf, markingProblems, officeOf, readVisibleStyle, STYLE_SELECT, TEMPLATE_SELECT, type StyleRow, type TemplateRow } from './store'
+import { labelInUse, planStandardLabel, standardContent, type LabelQuestion, type StandardLabelPlan } from './plan'
+import { assertMayManage, factsOf, labelCommand, labelStyleOf, markingProblems, officeOf, readVisibleStyle, STYLE_SELECT, TEMPLATE_SELECT, type TemplateRow } from './store'
 
 /**
  * POST /compliance/labels/standard — "Make the standard label": the garment label of ONE product in one press, for the moment a work order
  * meets a product without one (Print and start the work; Quality check). Made from the product's own facts, so nobody types what the
  * factory knows: the maker (its brand's registered office, else the company), the fibres of each part from the revision's materials, the
  * phrase for parts of animal origin where the garment has both fabric and leather; the size, the class, the standard and the batch or
- * serial number come from the garment at each print. In Italian and English, 50 × 80 mm, the standard layout; ACTIVE at once, and named by
- * the product's draft revisions that name none (a released revision is frozen: labels/own-label serves it). A product that has a label
- * keeps it (its draft revisions get it; a revision that was released without one after the label was made asks for the label's next revision,
- * with the same content). What a label may not go without (the maker's address, a standard, a class) refuses with every problem and its path.
+ * serial number come from the garment at each print. In the languages of ./plan.ts (or the ones the person chose), 50 × 80 mm, the standard
+ * layout; ACTIVE at once, and named by the product's draft revisions that name none (a released revision is frozen: labels/own-label serves
+ * it). A product that has a label keeps it (its draft revisions get it; a revision that was released without one after the label was made
+ * asks for the label's next revision, with the same content). What a label may not go without (the maker's address, a standard, a class) refuses with every problem and its path.
+ * Named an order, the same press makes the label of every other product of it that has none; one that cannot be made yet says why and
+ * holds up no other. The answer says what the print will still ask (./plan.ts).
  */
 
 export interface StandardLabel {
@@ -31,34 +31,9 @@ export interface StandardLabel {
   readonly made: boolean
 }
 
-const SIZE = { widthMm: '50.00', heightMm: '80.00' } as const
-const LANGUAGES = ['it', 'en'] as const
-
-/** The fibres of each part that can be told from the materials, and whether the garment has parts of animal origin beside fabric. */
-async function compositionOfStyle(tx: CommandTx, styleId: string): Promise<{ readonly composition: CompositionPart[]; readonly animalOriginPhrase: boolean }> {
-  const revisions = await tx.styleRevision.findMany({ where: { styleId }, select: { id: true, status: true }, orderBy: { revision: 'desc' } })
-  const revision = revisions.find((row) => row.status === 'DRAFT') ?? revisions.find((row) => row.status === 'RELEASED') ?? null
-  if (!revision) return { composition: [], animalOriginPhrase: false }
-  const { colourways } = await revisionLines(tx, { styleId, revisionId: revision.id, size: null })
-  const computed = computeComposition(colourways[0]?.lines ?? [])
-  const composition = computed.parts.flatMap((part) => (part.fibres && part.fibres.length > 0 ? [{ part: part.part, fibres: part.fibres.map(({ fibre, percent }) => ({ fibre, percent })) }] : []))
-  return { composition, animalOriginPhrase: composition.length > 0 && computed.animalParts.length > 0 }
-}
-
-/** The label's content from the product's own facts. A product of the whole factory names no company: the maker is the one the work is for. */
-async function standardContent(tx: CommandTx, style: StyleRow, companyId: string | null) {
-  const maker = await readMaker(tx, { brandPartyId: style.brandPartyId, companyId: style.companyId ?? companyId }, null)
-  return {
-    name: `${style.name} garment label`.slice(0, 120),
-    languages: [...LANGUAGES],
-    makerPartyId: maker?.makerPartyId ?? null,
-    makerName: maker?.makerName ?? '',
-    makerAddress: maker?.makerAddress ?? '',
-    ...(await compositionOfStyle(tx, style.id)),
-    care: [],
-    layout: DEFAULT_LAYOUT as unknown as Prisma.InputJsonValue,
-    ...SIZE,
-  }
+export interface StandardLabelAnswer extends StandardLabel, Omit<StandardLabelPlan, 'label' | 'others'> {
+  /** The other products of the order: their labels, or the paths of what is missing on each. */
+  readonly others: { styleId: string; code: string; name: string; made: boolean; missing: string[] }[]
 }
 
 /** The content of a label the product has, for its next revision: as somebody typed it. */
@@ -82,19 +57,18 @@ const contentOf = (row: TemplateRow) => ({
   originClaimKey: row.originClaimKey,
 })
 
-export async function makeStandardLabel(caller: CommandCaller, input: { readonly styleId: string; readonly companyId?: string | undefined }, idempotencyKey?: string): Promise<StandardLabel> {
+async function makeOne(caller: CommandCaller, input: { readonly styleId: string; readonly companyId?: string | undefined }, languages: { readonly print: readonly string[]; readonly chosen?: readonly string[] | undefined }, idempotencyKey?: string): Promise<StandardLabel> {
   const context = officeOf(caller)
   const style = await caller.withClient((client) => readVisibleStyle(client, context, input.styleId))
   assertMayManage(context, style.companyId)
   if (input.companyId !== undefined && !can(actorOf(context), LABELS_VIEW, { companyId: input.companyId })) throw new ValidationError('The label is not valid.', [{ path: 'body/companyId', message: 'Not a company of the tenant.' }])
 
-  const { result } = await labelCommand(caller, { name: 'compliance.labels.standard', idempotencyKey, input }, async ({ tx, audit, emit, now }): Promise<StandardLabel> => {
+  const { result } = await labelCommand(caller, { name: 'compliance.labels.standard', idempotencyKey, input: { ...input, ...(languages.chosen ? { languages: [...languages.chosen] } : {}) } }, async ({ tx, audit, emit, now }): Promise<StandardLabel> => {
     const locked = await lockStyleRow(tx, style.id)
     if (locked.status === 'ARCHIVED') throw new InvalidStateError(`Style ${locked.code} is archived: reactivate it first.`)
     const fresh = await tx.style.findUniqueOrThrow({ where: { id: style.id }, select: STYLE_SELECT })
-    const released = await tx.styleRevision.findFirst({ where: { styleId: style.id, status: 'RELEASED', labelTemplateId: null, releasedAt: { not: null } }, orderBy: { revision: 'desc' }, select: { releasedAt: true } })
-    const own = await tx.labelTemplate.findFirst({ where: { styleId: style.id, status: 'ACTIVE', kind: 'PPE_GARMENT' }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: TEMPLATE_SELECT })
-    let label: { readonly id: string; readonly code: string; readonly revision: number } | null = own && (!released || own.createdAt > released.releasedAt!) ? own : null
+    const { own, inUse } = await labelInUse(tx, style.id)
+    let label: { readonly id: string; readonly code: string; readonly revision: number } | null = inUse
     const made = label === null
     if (!label) {
       const code = own?.code ?? defaultLabelCode(fresh.code)
@@ -111,7 +85,7 @@ export async function makeStandardLabel(caller: CommandCaller, input: { readonly
           companyId: fresh.companyId,
           styleId: fresh.id,
           status: 'DRAFT',
-          ...(own ? contentOf(own) : await standardContent(tx, fresh, input.companyId ?? null)),
+          ...(own ? contentOf(own) : await standardContent(tx, fresh, input.companyId ?? null, languages.chosen ?? languages.print)),
           createdAt: now,
           updatedAt: now,
           createdById: context.actorId,
@@ -140,4 +114,25 @@ export async function makeStandardLabel(caller: CommandCaller, input: { readonly
     return { label: { id: label.id, code: label.code, revision: label.revision }, made }
   })
   return result
+}
+
+/** The press: the product's label, then those of the order's other products, then what their print still asks. */
+export async function makeStandardLabel(caller: CommandCaller, input: LabelQuestion & { readonly languages?: readonly string[] | undefined }, idempotencyKey?: string): Promise<StandardLabelAnswer> {
+  const { styleId, companyId, orderId } = input
+  const one = { styleId, ...(companyId ? { companyId } : {}) }
+  const plan = await planStandardLabel(caller, input)
+  const { label, made } = await makeOne(caller, one, { print: plan.languages.print, chosen: input.languages }, idempotencyKey)
+  const others: { styleId: string; code: string; name: string; made: boolean; missing: string[] }[] = []
+  for (const other of plan.others) {
+    try {
+      const theirs = await planStandardLabel(caller, { ...one, styleId: other.styleId, ...(orderId ? { orderId } : {}) })
+      await makeOne(caller, { ...one, styleId: other.styleId }, { print: theirs.languages.print }, idempotencyKey ? `${idempotencyKey}.${other.styleId}` : undefined)
+      others.push({ ...other, made: true, missing: [] })
+    } catch (error) {
+      if (!isDomainError(error)) throw error
+      others.push({ ...other, made: false, missing: (error.issues ?? []).map((issue) => issue.path) })
+    }
+  }
+  const { languages, asks, missing } = await planStandardLabel(caller, input)
+  return { label, made, languages, asks, missing, others }
 }

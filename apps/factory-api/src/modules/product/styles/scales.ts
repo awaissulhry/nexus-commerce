@@ -24,6 +24,7 @@ import {
   type MasterStatus,
   type SizeFields,
 } from '@nexus/factory-domain/product/sizes/rules'
+import { usualMeasuresOf } from '@nexus/factory-domain/product/sizes/usual'
 import { PRODUCT_STYLES_MANAGE, PRODUCT_STYLES_VIEW } from '@nexus/factory-domain/product/styles/permissions'
 // B-W2b-224 (PRD-049): a scale of two dimensions (size and fit): every size names its fit, refused in words before the database does.
 import { fitProblems, normaliseFit } from '@nexus/factory-domain/product/grading/rules'
@@ -105,6 +106,7 @@ function scaleRowView(row: ScaleRowData, sizes: readonly Pick<SizeRowData, 'code
     code: row.code,
     name: row.name,
     dimensions: row.dimensions,
+    usualMeasures: row.usualMeasures,
     codes: scaleOrder(sizes.filter((size) => size.status === 'ACTIVE')),
     styleCount,
     status: row.status,
@@ -223,16 +225,16 @@ async function insertSizeRows(tools: CommandTools, scale: { id: string; companyI
 }
 
 /** The scale and its sizes written, audited and announced, inside the caller's command (its checks made before). Answers its id. */
-export async function writeScaleInCommand(tools: CommandTools, scale: { readonly companyId: string | null; readonly fields: ReturnType<typeof normaliseScale>; readonly dimensions: CreateScaleBody['dimensions']; readonly sizes: readonly SizeFields[]; readonly fits: readonly (string | null)[] }): Promise<string> {
+export async function writeScaleInCommand(tools: CommandTools, scale: { readonly companyId: string | null; readonly fields: ReturnType<typeof normaliseScale>; readonly dimensions: CreateScaleBody['dimensions']; readonly sizes: readonly SizeFields[]; readonly fits: readonly (string | null)[]; /** The body measures are the usual ones: somebody checks them. */ readonly usualMeasures?: boolean }): Promise<string> {
   const { tx, now } = tools
-  const { companyId, fields, dimensions, sizes, fits } = scale
+  const { companyId, fields, dimensions, sizes, fits, usualMeasures = false } = scale
   const id = newId()
   await tx.sizeScale.create({
-    data: { id, companyId, ...fields, dimensions, createdAt: now, updatedAt: now, createdById: tools.context.audience === 'office' ? tools.context.actorId : null },
+    data: { id, companyId, ...fields, dimensions, usualMeasures, createdAt: now, updatedAt: now, createdById: tools.context.audience === 'office' ? tools.context.actorId : null },
     select: { id: true },
   })
   await insertSizeRows(tools, { id, companyId }, sizes, sequenceOf(sizes.map((size) => size.code)), fits)
-  tools.audit({ recordType: 'SizeScale', recordId: id, companyId, after: { ...fields, dimensions, status: 'ACTIVE', sizes: sizes.map(audited) } })
+  tools.audit({ recordType: 'SizeScale', recordId: id, companyId, after: { ...fields, dimensions, ...(usualMeasures ? { usualMeasures } : {}), status: 'ACTIVE', sizes: sizes.map(audited) } })
   tools.emit({ type: 'size_scale.created', subject: id, companyId, payload: { sizeScaleId: id, code: fields.code } })
   return id
 }
@@ -266,7 +268,26 @@ export async function createScale(caller: CommandCaller, body: CreateScaleBody, 
   return result
 }
 
-/** product.styles.updateScale: its name; its code only while no style uses it (versioned). */
+/** The usual body measures into every size that has none; how many (0: they are not for this list). A measure somebody wrote is never touched. */
+async function fillUsualMeasures(tools: CommandTools, scale: ScaleRowData): Promise<number> {
+  const { tx, now } = tools
+  const sizes = await readSizes(tx, scale.id)
+  const units = measureUnitsOf(sizes.map((size) => ({ bodyMeasures: (size.bodyMeasures as BodyMeasures | null) ?? null })))
+  const bare = sizes.filter((size) => size.status === 'ACTIVE' && size.bodyMeasures === null)
+  const usual = bare.map((size) => normaliseSize({ code: size.code, label: size.label, bodyMeasures: usualMeasuresOf(size.code) }))
+  // Half a list is never filled: one size without a usual body, or a list in other units, is the maker's own list.
+  if (usual.some((size) => size.bodyMeasures === null) || measureUnitProblems(usual, units).length > 0) return 0
+  let filled = 0
+  for (const [index, size] of bare.entries()) {
+    const fields = usual[index]!
+    await tx.size.update({ where: { id: size.id }, data: { bodyMeasures: fields.bodyMeasures as unknown as Prisma.InputJsonValue, version: { increment: 1 }, updatedAt: now }, select: { id: true } })
+    tools.audit({ recordType: 'Size', recordId: size.id, companyId: scale.companyId, before: { bodyMeasures: null }, after: { bodyMeasures: fields.bodyMeasures } })
+    filled++
+  }
+  return filled
+}
+
+/** product.styles.updateScale: its name; its code only while no style uses it; what is said of its usual body measures (versioned). */
 export async function updateScale(caller: CommandCaller, scaleId: string, body: UpdateScaleBody, idempotencyKey?: string): Promise<ScaleView> {
   const context = contextOf(caller)
   const seen = await readScale(caller, scaleId)
@@ -288,8 +309,11 @@ export async function updateScale(caller: CommandCaller, scaleId: string, body: 
         if (styles > 0) throw new ConflictError(`${styles} style(s) use this scale: its code stays ${row.code}.`)
         if (await tx.sizeScale.findFirst({ where: { code: next.code, id: { not: scaleId } }, select: { id: true } })) throw codeConflict(next.code)
       }
-      await tx.sizeScale.update({ where: { id: scaleId }, data: next, select: { id: true } })
-      tools.audit({ recordType: 'SizeScale', recordId: scaleId, companyId: row.companyId, before: { code: row.code, name: row.name }, after: next })
+      const filled = body.usualMeasures === 'FILL_IN' ? await fillUsualMeasures(tools, row) : 0
+      if (body.usualMeasures === 'FILL_IN' && filled === 0) throw new ConflictError('The usual body measures are not for the sizes of this list: write their own.')
+      const usualMeasures = body.usualMeasures === undefined ? row.usualMeasures : body.usualMeasures !== 'ARE_RIGHT'
+      await tx.sizeScale.update({ where: { id: scaleId }, data: { ...next, usualMeasures }, select: { id: true } })
+      tools.audit({ recordType: 'SizeScale', recordId: scaleId, companyId: row.companyId, before: { code: row.code, name: row.name, usualMeasures: row.usualMeasures }, after: { ...next, usualMeasures } })
       changed(tools, { id: scaleId, code: next.code, companyId: row.companyId })
       return viewWith(tx, scaleId)
     },

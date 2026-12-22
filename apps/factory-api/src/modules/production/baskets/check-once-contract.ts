@@ -62,10 +62,22 @@ export const waitOut = output({
   /** The style whose paper it is, and (DOCUMENTS) which of its papers are not on file. */
   styleId: id(),
   papers: z.array(z.enum(PAPERS)),
+  /** DOCUMENTS: the languages those papers are not on file in; empty: there is no such paper at all. */
+  languages: z.array(z.string()),
   /** The override code this wait is passed with, by whoever may release the basket, with a reason; null: no reason passes it. */
   pass: z.string().nullable(),
   /** LABELS: why none can be printed. */
   label: z.enum(LABEL_WAITS).nullable(),
+  /** The facts behind it: the size without body measures, the languages it lacks, the printer whose labels are too small and the label's own size. */
+  labelWhy: output({
+    size: z.string().nullable(),
+    scaleId: id().nullable(),
+    /** Its body measures with one end only, and which end is missing. */
+    open: z.array(output({ point: z.string(), missing: z.enum(['min', 'max']) })),
+    languages: z.array(z.string()),
+    printer: output({ id: id(), code: z.string(), widthMm: z.number().int(), heightMm: z.number().int() }).nullable(),
+    label: output({ widthMm: z.string(), heightMm: z.string() }).nullable(),
+  }).nullable(),
 })
 
 export const passAndReleaseAnswer = output({

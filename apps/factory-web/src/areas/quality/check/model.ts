@@ -59,6 +59,9 @@ export interface Group<Row> {
 }
 
 /** The rows under their order, in the list's own order (the longest there first); "Late first" puts the orders with a late basket on top. */
+/** The one order all these pieces are of; null: of several, or of none. */
+export const orderOf = (rows: readonly Pick<WaitingRow, 'salesOrderId'>[]): string | null => (rows.length > 0 && rows.every((row) => row.salesOrderId === rows[0]!.salesOrderId) ? rows[0]!.salesOrderId : null)
+
 export function groupsOf<Row extends Pick<WaitingRow, 'customer' | 'orderNumber' | 'workOrderNumber' | 'salesOrderId' | 'workOrderId' | 'late'>>(rows: readonly Row[], show: Show): Group<Row>[] {
   const groups = new Map<string, Row[]>()
   for (const row of rows) {
@@ -197,7 +200,7 @@ export function aheadGroups(rows: readonly WaitingRow[], ahead: ReadonlyMap<stri
   const found = new Map<string, { wait: Wait; rows: WaitingRow[] }>()
   for (const row of rows) {
     for (const wait of ahead.get(row.bundleId) ?? []) {
-      const key = [wait.code, wait.styleId, ...(wait.papers ?? []), knownWait(wait.code) ? '' : wait.message].join('|')
+      const key = [wait.code, wait.styleId, ...(wait.papers ?? []), ...(wait.languages ?? []), wait.label ?? '', JSON.stringify(wait.labelWhy ?? null), knownWait(wait.code) ? '' : wait.message].join('|')
       const one = found.get(key)
       if (one) one.rows.push(row)
       else found.set(key, { wait, rows: [row] })
@@ -263,6 +266,34 @@ export function passBody(row: WaitingRow, basket: CheckBasket | undefined, draft
   }
 }
 
+/** What this reader may put right for a garment label: the printers, the size lists, the labels. */
+export interface LabelRights {
+  readonly printers: boolean
+  readonly sizes: boolean
+  readonly labels: boolean
+}
+
+/** Where the one thing that stops a garment label is put right, and the button's words (`do.<key>`); null: somebody else does it. */
+export function wayToLabel(wait: Pick<Wait, 'code' | 'label' | 'labelWhy' | 'styleId'>, prefix: string, may: LabelRights): { readonly key: string; readonly href: string } | null {
+  if (wait.code !== 'LABELS') return null
+  const enc = encodeURIComponent
+  switch (wait.label) {
+    case 'NO_PRINTER':
+      return may.printers ? { key: 'PRINTER_ADD', href: `${prefix}/admin/devices?mode=printers&new=printer` } : null
+    case 'PRINTER_TOO_SMALL':
+      return may.printers ? { key: 'PRINTER_CHANGE', href: `${prefix}/admin/devices?mode=printers${wait.labelWhy?.printer ? `&change=${enc(wait.labelWhy.printer.id)}` : ''}` } : null
+    case 'NO_MEASURES':
+      return may.sizes ? { key: 'MEASURES', href: `${prefix}/products/sizes${wait.labelWhy?.scaleId ? `/${enc(wait.labelWhy.scaleId)}` : ''}` } : null
+    case 'NO_LANGUAGE':
+    case 'NO_ROOM':
+    case 'RETIRED':
+    case 'NOT_PRINTABLE':
+      return may.labels ? { key: 'LABEL', href: `${prefix}/compliance/labels?${wait.styleId ? `new=1&style=${enc(wait.styleId)}` : ''}` } : null
+    default:
+      return null
+  }
+}
+
 /** Where whoever may do it adds what is missing, and the button's words (`do.<key>`); null: another person, or nothing to open. */
 export function wayTo(wait: Pick<Wait, 'code' | 'mine' | 'styleId' | 'papers'>, prefix: string): { readonly key: string; readonly href: string } | null {
   if (wait.mine !== true) return null
@@ -303,7 +334,24 @@ export function outcomeOf(results: readonly PassResult[], codeOf: (bundleId: str
 /** The waits the page has words for; another one is said with the API's own sentence. */
 export const WAIT_CODES = ['DOCUMENTS', 'CERTIFICATE', 'COMPLIANCE', 'LOTS', 'LABELS', 'SECOND_PERSON'] as const
 /** The key of a wait's words: a missing label says why there is none. */
-export const waitWords = (wait: Pick<Wait, 'code' | 'label'>): string => (wait.code === 'LABELS' && (LABEL_WAITS as readonly string[]).includes(wait.label ?? '') ? `wait.${wait.label}` : `wait.${wait.code}`)
+export function waitWords(wait: Pick<Wait, 'code' | 'label' | 'labelWhy' | 'languages' | 'papers'>): string {
+  if (wait.code === 'DOCUMENTS' && (wait.languages ?? []).length > 0 && (wait.papers ?? []).length > 0) return 'wait.PAPERS_IN'
+  if (wait.code !== 'LABELS' || !(LABEL_WAITS as readonly string[]).includes(wait.label ?? '')) return `wait.${wait.code}`
+  return wait.label === 'NO_MEASURES' && (wait.labelWhy?.open ?? []).length > 0 ? 'wait.OPEN_MEASURES' : `wait.${wait.label}`
+}
+/** The facts in those words; `named`: a language, a paper by its name. */
+export function waitFacts(wait: Pick<Wait, 'labelWhy' | 'languages' | 'papers'>, named: { readonly language: (code: string) => string; readonly paper: (code: string) => string; readonly list: (names: readonly string[]) => string }): Readonly<Record<string, string>> {
+  const { labelWhy: why } = wait
+  return {
+    size: why?.size ?? '',
+    points: named.list((why?.open ?? []).map((one) => one.point)),
+    languages: named.list((why?.languages.length ? why.languages : (wait.languages ?? [])).map(named.language)),
+    papers: named.list((wait.papers ?? []).map(named.paper)),
+    printer: why?.printer?.code ?? '',
+    holds: why?.printer ? `${why.printer.widthMm} × ${why.printer.heightMm}` : '',
+    label: why?.label ? `${why.label.widthMm} × ${why.label.heightMm}` : '',
+  }
+}
 export const knownWait = (code: string): boolean => (WAIT_CODES as readonly string[]).includes(code)
 
 // ---- not good: send back ----------------------------------------------------------------------------------------------------------

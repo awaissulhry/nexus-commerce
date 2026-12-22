@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import type { FastifyInstance } from 'fastify'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { USUAL_LABEL_STOCK } from '@nexus/factory-domain/labels/zpl'
 import { hashPin } from '@nexus/factory-domain/auth/floor/pin'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
@@ -73,6 +74,8 @@ const SESSIONS: Record<string, SessionContext> = {
   rules: office([grant(['quality.inspections.view', 'quality.settings.manage'])]),
   reverser: office([grant(['quality.inspections.view', 'quality.garments.reverse'])]),
   labels: office([grant(['compliance.certificates.view', 'compliance.labels.manage', 'product.styles.view'])]),
+  // Who sets the factory up on its first day.
+  setUp: office([grant(['product.styles.view', 'product.styles.manage', 'print.view', 'print.manage'])]),
   // Two people of the office who correct counts: one asks, the other decides.
   counter1: office([grant(['production.scan.correct'])]),
   counter2: office([grant(['production.scan.correct'])]),
@@ -224,7 +227,7 @@ async function salesOrderLine(pieces: number, number = 'SO'): Promise<string> {
   )
   return lineId
 }
-type Orders = 'papers' | 'floor' | 'office' | 'faults' | 'printed' | 'way' | 'back' | 'again' | 'old' | 'serial' | 'mended' | 'corrected' | 'ten' | 'hand' | 'bare'
+type Orders = 'start' | 'stuck' | 'papers' | 'floor' | 'office' | 'faults' | 'printed' | 'way' | 'back' | 'again' | 'old' | 'serial' | 'mended' | 'corrected' | 'ten' | 'hand' | 'bare'
 const WO = {} as Record<Orders, Json>
 const BASKETS = {} as Record<Orders, Json[]>
 const cellOf = (name: Orders): string => WO[name].cells[0].id
@@ -1126,6 +1129,64 @@ describe('an order that was started without a garment label: every release has a
   })
 })
 
+describe('a label that cannot print is no dead end: the screen says why before the press, and a reason passes it', () => {
+  const REASON = 'The label goes on before it leaves.'
+  const WITHOUT = { override: { reason: REASON, codes: ['GARMENT_LABELS_OUTSIDE'] } }
+  /** The one wait of a basket, as a screen reads it: why there is no label, with its facts, and the code a reason passes it with. */
+  const stuck = (label: string, why: Json | null) => [expect.objectContaining({ code: 'LABELS', pass: 'GARMENT_LABELS_OUTSIDE', label, labelWhy: why })]
+  const NOTHING = { size: null, scaleId: null, open: [], languages: [], printer: null, label: null }
+  const measures = (value: Json | null) => admin(`UPDATE "Size" s SET "bodyMeasures" = $2 FROM "Style" y WHERE y.id = $1 AND s."scaleId" = y."sizeScaleId" AND s.code = '50'`, [A.style, value === null ? null : JSON.stringify(value)])
+  const printerIs = (set: string) => admin(`UPDATE "Printer" SET ${set} WHERE id = $1`, [A.printer])
+  let usual: Json
+  let scale: string
+
+  beforeAll(async () => {
+    ;({ m: usual, scale } = (await admin<{ m: Json; scale: string }>(`SELECT s."bodyMeasures" AS m, s."scaleId"::text AS scale FROM "Size" s JOIN "Style" y ON y."sizeScaleId" = s."scaleId" WHERE y.id = $1 AND s.code = '50'`, [A.style]))[0]!)
+    await addLot('STUCK', ['H16'])
+    await sewnOrder('stuck', await salesOrderLine(14, 'SO-STUCK'), 4, 'H16')
+  }, 120_000)
+  afterAll(async () => {
+    await measures(usual)
+    await printerIs(`status = 'ACTIVE', "labelHeightMm" = 100`)
+  })
+
+  it('a size that says no body measures: said before the check, after it, and at the press; the phone and the office release with a reason', async () => {
+    await measures(null)
+    const [phone, desk] = BASKETS.stuck as [Json, Json]
+    const waits = stuck('NO_MEASURES', { ...NOTHING, size: '50', scaleId: scale })
+    expect((await basketRead(bench, phone)).check.rights.waits).toEqual(waits)
+    // A measure with one end only is not "no measure": the end that is missing is named.
+    await measures({ chest: { min: '98', max: null, unit: 'cm' } })
+    expect((await basketRead(bench, phone)).check.rights.waits).toEqual(stuck('NO_MEASURES', { ...NOTHING, size: '50', scaleId: scale, open: [{ point: 'chest', missing: 'max' }] }))
+    await measures(null)
+    await tickAll(phone)
+    expect(await pressBench(phone)).toMatchObject({ released: false, waits })
+    // The check stands and its page offers the way out: this person may release it, with a reason.
+    expect((await basketRead(bench, phone)).check.standing).toMatchObject({ release: null, waits, mayRelease: true })
+    // Without the reason the press says which one it needs, before the PIN is asked; never a refusal that names no way.
+    h.clock.advance(3 * 60_000)
+    const bare = await bench.send('POST', passUrl(phone), { clientEventId: press() })
+    expect([bare.status, pathsOf(bare.body.error)[0]]).toEqual([409, 'override/GARMENT_LABELS_OUTSIDE'])
+    expect(await pressBench(phone, WITHOUT)).toMatchObject({ released: true, resumed: true, waits: [], labels: { printed: 0 } })
+    expect(await pressOffice(inspector1, desk, WITHOUT)).toMatchObject({ released: true, waits: [], labels: { printed: 0 } })
+    await measures(usual)
+  })
+
+  it('a printer whose labels are smaller: the printer and both sizes are named; no printer at all is said as that', async () => {
+    const basket = BASKETS.stuck[2]!
+    await printerIs('"labelHeightMm" = 50')
+    const small = stuck('PRINTER_TOO_SMALL', { ...NOTHING, printer: { id: A.printer, code: 'LBL-CO', widthMm: 100, heightMm: 50 }, label: { widthMm: '50', heightMm: '80' } })
+    expect((await basketRead(bench, basket)).check.rights.waits).toEqual(small)
+    await printerIs(`status = 'PAUSED'`)
+    expect((await basketRead(bench, basket)).check.rights.waits).toEqual(stuck('NO_PRINTER', null))
+    await printerIs(`status = 'ACTIVE', "labelHeightMm" = 100`)
+    expect((await basketRead(bench, basket)).check.rights.waits).toEqual([])
+    await tickAll(basket)
+    // Its own label, and those of the two pieces of this size that went without one: they can still go on before the goods leave.
+    expect(await pressBench(basket)).toMatchObject({ released: true, waits: [], labels: { printed: 3, problem: null } })
+  })
+})
+
 // ---- work under way the old way ------------------------------------------------------------------------------------------------------
 
 describe('a check of the whole lot that was opened before is finished on its own page', () => {
@@ -1190,7 +1251,7 @@ describe('a style with a serial for every garment', () => {
     expect(label).toMatchObject({ code: 'SEED-LBL-JKT-02', revision: 2 })
     expect(row!.makerName).not.toBe('')
     // The same press again keeps the label it made.
-    expect(await ok('labels', 'POST', '/compliance/labels/standard', { styleId: A.style }, 201)).toEqual({ label, made: false })
+    expect(await ok('labels', 'POST', '/compliance/labels/standard', { styleId: A.style }, 201)).toMatchObject({ label, made: false, missing: [], asks: [] })
 
     expect((await basketRead(bench, basket)).check.standing).toMatchObject({ waits: [], mayRelease: true })
     expect(await pressBench(basket)).toMatchObject({ released: true, resumed: true, labels: { printed: 1 } })
@@ -1216,5 +1277,89 @@ describe('a style with a serial for every garment', () => {
     expect(taken.register).toMatchObject({ opened: true })
     expect(await registerOf()).toBe(register + 1)
     expect((await reversalsOf(basket)).map((row) => row.quiet).sort()).toEqual([false, true])
+  })
+})
+
+// ---- the whole way of a new factory ----------------------------------------------------------------------------------------------------
+
+describe('a new factory: from "Fill in" to the label that prints when the piece is released', () => {
+  const REASON = 'The label goes on before it leaves.'
+  const WITHOUT = { override: { reason: REASON, codes: ['GARMENT_LABELS_OUTSIDE'] } }
+  const OTHER_STYLE = idOf('product:style:JKT-01')
+  let orderId: string
+  let printerId: string
+  const plan = () => ok('labels', 'GET', `/compliance/labels/standard?styleId=${A.style}&companyId=${A.companyA}&orderId=${orderId}`)
+  const kindsOf = (answer: Json): string[] => (answer.asks as Json[]).map((ask) => (ask.kind === 'PAPER' ? `${ask.paper} ${ask.languages.join(' ')}` : ask.kind))
+
+  beforeAll(async () => {
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "Style" SET "garmentTracking" = 'BATCH' WHERE id = '${A.style}'; COMMIT;`)
+    await addLot('START', ['H18'])
+    const line = await salesOrderLine(13, 'SO-START')
+    orderId = (await admin<{ o: string }>('SELECT "orderId"::text AS o FROM "SalesOrderLine" WHERE id = $1', [line]))[0]!.o
+    await sewnOrder('start', line, 3, 'H18')
+    await withoutLabel('start')
+    // The order has another product, which has no label either.
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica;
+      INSERT INTO "SalesOrderLine" SELECT (jsonb_populate_record(l, jsonb_build_object('id', '${newId()}', 'seq', 20, 'styleId', '${OTHER_STYLE}', 'colourwayId', (SELECT id FROM "Colourway" WHERE "styleId" = '${OTHER_STYLE}' ORDER BY code LIMIT 1)))).* FROM "SalesOrderLine" l WHERE l.id = '${line}'; COMMIT;`)
+    // What a factory has on its first day: no size list, no label, no paper, no label printer. A fixture, not a path of the app.
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica;
+      UPDATE "SizeScale" SET status = 'ARCHIVED'; UPDATE "LabelTemplate" SET status = 'RETIRED' WHERE "styleId" = '${A.style}'; DELETE FROM "ComplianceDocument" WHERE "styleId" = '${A.style}'; UPDATE "Printer" SET status = 'ARCHIVED'; COMMIT;`)
+  }, 120_000)
+
+  it('without a label a piece is released with a reason, before anything is set up', async () => {
+    const basket = BASKETS.start[0]!
+    const revisionId = (await admin<{ r: string }>('SELECT "styleRevisionId"::text AS r FROM "WorkOrder" WHERE id = $1', [WO.start.id]))[0]!.r
+    await fileTravelDocuments(app, 'docs', A.style, revisionId, 'en')
+    await tickAll(basket)
+    expect(await pressBench(basket, WITHOUT)).toMatchObject({ released: true, waits: [], labels: { printed: 0 } })
+  })
+
+  it('"Fill in" makes the size lists with the body each size is for; the plan of the label names everything at once', async () => {
+    expect((await ok('setUp', 'POST', '/admin/setup/fill', { sizes: true })).made).toMatchObject({ sizes: 2 })
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "Style" SET "sizeScaleId" = (SELECT id FROM "SizeScale" WHERE code = 'EU-44-60') WHERE id = '${A.style}'; COMMIT;`)
+    const before = await plan()
+    // The papers on file are English; the customer reads Italian: both are on the label, and it is said why.
+    expect(before).toMatchObject({ label: null, languages: { print: ['en', 'it'], from: 'PAPERS', added: [{ language: 'it', country: null }] }, missing: [] })
+    expect(kindsOf(before)).toEqual(['MEASURES_TO_CHECK', 'DECLARATION_OF_CONFORMITY it', 'USER_INFORMATION it', 'NO_PRINTER'])
+    expect((before.others as Json[]).map((other) => other.styleId)).toEqual([OTHER_STYLE])
+  })
+
+  it('the printer as its window proposes it, the standard label, the papers: then nothing is open but the look at the measures', async () => {
+    const stock = { dpi: USUAL_LABEL_STOCK.dpi, labelWidthMm: USUAL_LABEL_STOCK.widthMm, labelHeightMm: USUAL_LABEL_STOCK.heightMm }
+    printerId = (await ok('setUp', 'POST', '/print/printers', { siteId: A.siteA1, code: 'LBL-1', name: 'Label printer 1', kind: 'LABEL_ZPL', relay: 'FAKE', relayTarget: 'LBL-1', ...stock }, 201)).printer.id
+    const made = await ok('labels', 'POST', '/compliance/labels/standard', { styleId: A.style, companyId: A.companyA, orderId }, 201)
+    expect(made).toMatchObject({ made: true, languages: { print: ['en', 'it'] } })
+    // The same press made the label of the order's other product.
+    expect((made.others as Json[]).map((other) => [other.styleId, other.made, other.missing])).toEqual([[OTHER_STYLE, true, []]])
+    expect((await plan()).others).toEqual([])
+    expect(kindsOf(made)).toEqual(['MEASURES_TO_CHECK', 'DECLARATION_OF_CONFORMITY it', 'USER_INFORMATION it'])
+    // The piece says the same as the plan: the language that is missing, by name.
+    const basket = BASKETS.start[1]!
+    expect((await basketRead(bench, basket)).check.rights.waits).toEqual([expect.objectContaining({ code: 'DOCUMENTS', languages: ['it'] })])
+    const revisionId = (await admin<{ r: string }>('SELECT "styleRevisionId"::text AS r FROM "WorkOrder" WHERE id = $1', [WO.start.id]))[0]!.r
+    await fileTravelDocuments(app, 'docs', A.style, revisionId, 'it')
+    expect(kindsOf(await plan())).toEqual(['MEASURES_TO_CHECK'])
+    // The product's own page reads the label its garments use.
+    const { compliance: page } = await ok('docs', 'GET', `/product/styles/${A.style}/compliance`)
+    expect(page.revision.labelTemplate).toMatchObject({ id: made.label.id, status: 'ACTIVE' })
+    expect((page.checks as Json[]).find((check) => check.code === 'LABEL_TEMPLATE')).toMatchObject({ state: 'OK' })
+  })
+
+  it('one press checks the piece, prints its label and releases it', async () => {
+    const basket = BASKETS.start[1]!
+    expect((await basketRead(bench, basket)).check.rights.waits).toEqual([])
+    await tickAll(basket)
+    // And the label of the first piece, which went without one.
+    expect(await pressBench(basket)).toMatchObject({ released: true, waits: [], labels: { printed: 2, problem: null } })
+    const jobs = await admin<Json>(`SELECT "printerId"::text AS printer, "labelKind"::text AS kind, copies FROM "PrintJob" WHERE "recordId" = $1`, [cellOf('start')])
+    expect(jobs).toEqual([{ printer: printerId, kind: 'GARMENT', copies: 2 }])
+  })
+
+  it('the printer goes away: the next piece says so, and is released with a reason', async () => {
+    const basket = BASKETS.start[2]!
+    await admin(`UPDATE "Printer" SET status = 'PAUSED' WHERE id = $1`, [printerId])
+    expect((await basketRead(bench, basket)).check.rights.waits).toEqual([expect.objectContaining({ code: 'LABELS', label: 'NO_PRINTER', pass: 'GARMENT_LABELS_OUTSIDE' })])
+    await tickAll(basket)
+    expect(await pressBench(basket, WITHOUT)).toMatchObject({ released: true, waits: [], labels: { printed: 0 } })
   })
 })

@@ -212,6 +212,10 @@
       "title": "Nessuna stampante qui prende questa etichetta",
       "body": "Chiedi all’ufficio di configurare una stampante di etichette per questa sede."
     },
+    "PRINTER_TOO_SMALL": {
+      "title": "La stampante contiene etichette più piccole",
+      "body": "Metti etichette più grandi e chiedi all'ufficio di scrivere la loro misura."
+    },
     "MORE_THAN_PRINTED": {
       "title": "Più ristampe delle etichette stampate",
       "body": "Abbassa il numero e riprova."

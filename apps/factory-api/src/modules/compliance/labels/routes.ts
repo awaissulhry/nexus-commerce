@@ -13,11 +13,13 @@ import {
   retireTemplateContract,
   reviseTemplateContract,
   standardLabelContract,
+  standardLabelPlanContract,
   testPrintContract,
   updateTemplateContract,
 } from './contract'
 import { manifest } from './manifest'
 import { previewLabel, previewPdf, testPrint } from './preview'
+import { planStandardLabel } from './plan'
 import { makeStandardLabel } from './standard'
 import { activateTemplate, createTemplate, getTemplate, listTemplates, retireTemplate, reviseTemplate, updateTemplate } from './templates'
 
@@ -45,6 +47,7 @@ export default defineRoutes('compliance.labels', manifest, async (app) => {
     return reply.code(201).send({ template: await createTemplate(request, request.body, idempotencyKeyFrom(request)) })
   })
 
+  app.get('/compliance/labels/standard', { schema: standardLabelPlanContract }, async (request) => planStandardLabel(request, request.query))
   app.post('/compliance/labels/standard', { schema: standardLabelContract }, async (request, reply) => reply.code(201).send(await makeStandardLabel(request, request.body, idempotencyKeyFrom(request))))
 
   app.patch('/compliance/labels/:templateId', { schema: updateTemplateContract }, async (request) => ({

@@ -1,0 +1,200 @@
+import type { Prisma } from '@nexus/factory-db'
+import { LABELS_VIEW } from '@nexus/factory-domain/compliance/labels/permissions'
+import { activationProblems, hasWholeRange } from '@nexus/factory-domain/compliance/labels/render'
+import { DEFAULT_LAYOUT, hundredthsOf, type CompositionPart } from '@nexus/factory-domain/compliance/labels/rules'
+import { STANDARD_LABEL_SIZE, standardLanguages, type StandardLanguages } from '@nexus/factory-domain/compliance/labels/standard'
+import { computeComposition } from '@nexus/factory-domain/compliance/textile-rules/composition'
+import { can, scopeWhere } from '@nexus/factory-domain/core/permissions'
+import { DOCUMENT_KINDS, documentStatus, type DocumentKind } from '@nexus/factory-domain/product/compliance/rules'
+import { usualMeasuresOf } from '@nexus/factory-domain/product/sizes/usual'
+import { printerTooSmall, type LabelWhy } from '@nexus/factory-domain/production/serials/rules'
+import { OPEN_STATUSES } from '@nexus/factory-domain/sales/orders/orders'
+import type { CommandCaller } from '../../../core/command'
+import { actorOf, type OfficeContext } from '../../../core/context'
+import { chosenRevision, readDocuments, readMaker, REVISION_SELECT, styleCompliance } from '../../product/compliance/read'
+import { stockHolds } from '../../production/serials/facts'
+import { readLabelPrinters } from '../../production/serials/store'
+import { labelMeasuresOf } from '../certificates/gate'
+import { countryOf } from '../gates/facts'
+import { revisionLines } from '../textile-rules/facts'
+import { ownLabelOf } from './own-label'
+import { assertMayManage, labelStyleOf, officeOf, readVisibleStyle, TEMPLATE_SELECT, todayOf, type Reader, type StyleRow } from './store'
+
+/**
+ * GET /compliance/labels/standard — what "Make the standard label" makes and what its print will ask, said BEFORE the press and all at
+ * once: the languages it prints and why these; what the label itself cannot go without (`missing`); and what the print, the check and the
+ * release of its garments ask beside it (`asks`), so that nobody solves one thing and then meets the next:
+ *
+ *   MEASURES            sizes that do not say which body they are for (`usual`: the usual ones can be written into the list in one press)
+ *   MEASURES_TO_CHECK   the sizes say the usual ones, and nobody of the maker looked at them yet: it stops nothing
+ *   PAPER               the declaration or the leaflet is not on file in a language the label prints
+ *   CERTIFICATE         no certificate covers every colour and size
+ *   NO_PRINTER          the site that makes the garments has no label printer; PRINTER_TOO_SMALL: it has one with smaller labels
+ *
+ * And the other products of the order that have no label: the same press makes theirs.
+ */
+
+export interface LabelQuestion {
+  readonly styleId: string
+  /** The company the work is made for: the maker of a product that names no company and no brand. */
+  readonly companyId?: string | undefined
+  /** The sales order whose garments wait for the label: where they go, and its other products. */
+  readonly orderId?: string | undefined
+}
+
+export type LabelAsk =
+  | { readonly kind: 'MEASURES'; readonly scaleId: string; readonly sizes: string[]; readonly usual: boolean }
+  | { readonly kind: 'MEASURES_TO_CHECK'; readonly scaleId: string }
+  | { readonly kind: 'PAPER'; readonly paper: DocumentKind; readonly languages: string[] }
+  | { readonly kind: 'CERTIFICATE' }
+  | { readonly kind: 'NO_PRINTER'; readonly siteId: string; readonly site: string }
+  | { readonly kind: 'PRINTER_TOO_SMALL'; readonly siteId: string; readonly site: string; readonly printer: NonNullable<LabelWhy['printer']>; readonly label: { readonly widthMm: string; readonly heightMm: string } }
+
+/** The fibres of each part that can be told from the materials, and whether the garment has parts of animal origin beside fabric. */
+async function compositionOfStyle(client: Reader, styleId: string): Promise<{ readonly composition: CompositionPart[]; readonly animalOriginPhrase: boolean }> {
+  const revisions = await client.styleRevision.findMany({ where: { styleId }, select: { id: true, status: true }, orderBy: { revision: 'desc' } })
+  const revision = revisions.find((row) => row.status === 'DRAFT') ?? revisions.find((row) => row.status === 'RELEASED') ?? null
+  if (!revision) return { composition: [], animalOriginPhrase: false }
+  const { colourways } = await revisionLines(client, { styleId, revisionId: revision.id, size: null })
+  const computed = computeComposition(colourways[0]?.lines ?? [])
+  const composition = computed.parts.flatMap((part) => (part.fibres && part.fibres.length > 0 ? [{ part: part.part, fibres: part.fibres.map(({ fibre, percent }) => ({ fibre, percent })) }] : []))
+  return { composition, animalOriginPhrase: composition.length > 0 && computed.animalParts.length > 0 }
+}
+
+/** The label's content from the product's own facts. A product of the whole factory names no company: the maker is the one the work is for. */
+export async function standardContent(client: Reader, style: StyleRow, companyId: string | null, languages: readonly string[]) {
+  const maker = await readMaker(client, { brandPartyId: style.brandPartyId, companyId: style.companyId ?? companyId }, null)
+  return {
+    name: `${style.name} garment label`.slice(0, 120),
+    languages: [...languages],
+    makerPartyId: maker?.makerPartyId ?? null,
+    makerName: maker?.makerName ?? '',
+    makerAddress: maker?.makerAddress ?? '',
+    ...(await compositionOfStyle(client, style.id)),
+    care: [],
+    layout: DEFAULT_LAYOUT as unknown as Prisma.InputJsonValue,
+    ...STANDARD_LABEL_SIZE,
+  }
+}
+
+/** The languages the declaration and the leaflet of this revision are on file in: those of both, else those of one. */
+async function paperLanguages(client: Reader, styleId: string, revision: number | null): Promise<string[]> {
+  if (revision === null) return []
+  const { facts } = await readDocuments(client, styleId)
+  const [declaration, leaflet] = DOCUMENT_KINDS.map((kind) => {
+    const spoken = [...new Set(facts.filter((document) => document.kind === kind).map((document) => document.language))].sort()
+    return spoken.filter((language) => documentStatus(kind, language, revision, facts).state === 'CURRENT')
+  }) as [string[], string[]]
+  const both = declaration.filter((language) => leaflet.includes(language))
+  return both.length > 0 ? both : [...new Set([...declaration, ...leaflet])].sort()
+}
+
+/** Where the garments go: the order's address, or those of every open order of the product this person reaches. */
+async function destinationsOf(client: Reader, context: OfficeContext, styleId: string, orderId: string | undefined) {
+  const reach = scopeWhere(actorOf(context), LABELS_VIEW, { company: 'companyId', party: 'partyId' }) as Prisma.SalesOrderWhereInput
+  const lines = await client.salesOrderLine.findMany({
+    where: { styleId, takenOut: false, closedShortAt: null, order: { AND: [reach, orderId ? { id: orderId } : { status: { in: [...OPEN_STATUSES] } }] } },
+    select: { partyId: true, shipTo: true, order: { select: { shipTo: true } } },
+    orderBy: { id: 'desc' },
+    take: 200,
+  })
+  const parties = await client.party.findMany({ where: { id: { in: [...new Set(lines.map((line) => line.partyId))] } }, select: { id: true, language: true } })
+  const language = new Map(parties.map((party) => [party.id, party.language]))
+  return lines.map((line) => ({ country: countryOf(line.shipTo) ?? countryOf(line.order.shipTo), language: language.get(line.partyId) ?? null }))
+}
+
+/** The product's garment label that its garments use now; null: this press makes one. */
+export async function labelInUse(client: Reader, styleId: string) {
+  const released = await client.styleRevision.findFirst({ where: { styleId, status: 'RELEASED', labelTemplateId: null, releasedAt: { not: null } }, orderBy: { revision: 'desc' }, select: { releasedAt: true } })
+  const own = await client.labelTemplate.findFirst({ where: { styleId, status: 'ACTIVE', kind: 'PPE_GARMENT' }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: TEMPLATE_SELECT })
+  return { own, inUse: own && (!released || own.createdAt > released.releasedAt!) ? own : null }
+}
+
+/** The other products of the order whose garments have no label to print. */
+async function othersOf(client: Reader, context: OfficeContext, question: LabelQuestion) {
+  if (!question.orderId) return []
+  const reach = scopeWhere(actorOf(context), LABELS_VIEW, { company: 'companyId', party: 'partyId' }) as Prisma.SalesOrderWhereInput
+  const lines = await client.salesOrderLine.findMany({ where: { orderId: question.orderId, takenOut: false, closedShortAt: null, styleId: { not: question.styleId }, order: reach }, select: { styleId: true }, distinct: ['styleId'], take: 60 })
+  const styles = await client.style.findMany({ where: { id: { in: lines.map((line) => line.styleId) }, status: { not: 'ARCHIVED' } }, select: { id: true, code: true, name: true, companyId: true, brandPartyId: true }, orderBy: { code: 'asc' } })
+  const out: { styleId: string; code: string; name: string }[] = []
+  for (const style of styles) {
+    if (!can(actorOf(context), LABELS_VIEW, { companyId: style.companyId }) || !can(actorOf(context), LABELS_VIEW, { partyId: style.brandPartyId })) continue
+    const revision = chosenRevision(await client.styleRevision.findMany({ where: { styleId: style.id }, select: REVISION_SELECT, orderBy: { revision: 'asc' } }), undefined)
+    if (revision && !revision.labelTemplateId && !(await ownLabelOf(client, style.id, revision.id))) out.push({ styleId: style.id, code: style.code, name: style.name })
+  }
+  return out
+}
+
+async function measureAsks(client: Reader, style: StyleRow): Promise<LabelAsk[]> {
+  const scale = await client.sizeScale.findUnique({ where: { id: style.sizeScaleId }, select: { id: true, usualMeasures: true } })
+  const sizes = await client.size.findMany({ where: { scaleId: style.sizeScaleId, code: { in: style.sizes } }, select: { code: true, bodyMeasures: true }, orderBy: { seq: 'asc' } })
+  const bare = sizes.filter((size) => !hasWholeRange(labelMeasuresOf(size.bodyMeasures)))
+  if (bare.length > 0) return [{ kind: 'MEASURES', scaleId: style.sizeScaleId, sizes: bare.map((size) => size.code), usual: bare.every((size) => size.bodyMeasures === null && usualMeasuresOf(size.code) !== null) }]
+  return scale?.usualMeasures ? [{ kind: 'MEASURES_TO_CHECK', scaleId: style.sizeScaleId }] : []
+}
+
+/** The label printers of the sites that make the product (its work, else the plants of the company), against the label's size. */
+async function printerAsks(client: Reader, style: StyleRow, question: LabelQuestion, label: { readonly widthMm: string; readonly heightMm: string }): Promise<LabelAsk[]> {
+  const work = await client.workOrder.findMany({
+    where: { styleId: style.id, status: { in: ['DRAFT', 'RELEASED', 'IN_PROGRESS', 'COMPLETED'] }, ...(question.orderId ? { sizes: { some: { salesOrderLine: { orderId: question.orderId } } } } : {}) },
+    select: { siteId: true },
+    distinct: ['siteId'],
+    take: 5,
+  })
+  const companyId = style.companyId ?? question.companyId ?? null
+  const sites = await client.site.findMany({ where: work.length > 0 ? { id: { in: work.map((row) => row.siteId) } } : { kind: 'PLANT', status: 'ACTIVE', ...(companyId ? { companyId } : {}) }, select: { id: true, name: true }, orderBy: { code: 'asc' }, take: 5 })
+  const size = { width: hundredthsOf(label.widthMm)!, height: hundredthsOf(label.heightMm)! }
+  const asks: LabelAsk[] = []
+  for (const site of sites) {
+    const printers = await readLabelPrinters(client, site.id)
+    if (printers.some((printer) => stockHolds(printer, size))) continue
+    const why = printers.length > 0 ? printerTooSmall(printers, label).why : undefined
+    asks.push(why?.printer && why.label ? { kind: 'PRINTER_TOO_SMALL', siteId: site.id, site: site.name, printer: { ...why.printer }, label: { ...why.label } } : { kind: 'NO_PRINTER', siteId: site.id, site: site.name })
+  }
+  return asks
+}
+
+export async function planStandardLabel(caller: CommandCaller, question: LabelQuestion) {
+  const context = officeOf(caller)
+  const read = await caller.withClient(async (client) => {
+    const style = await readVisibleStyle(client, context, question.styleId)
+    assertMayManage(context, style.companyId)
+    const revision = chosenRevision(await client.styleRevision.findMany({ where: { styleId: style.id }, select: REVISION_SELECT, orderBy: { revision: 'asc' } }), undefined)
+    const { own, inUse } = await labelInUse(client, style.id)
+    const companyId = style.companyId ?? question.companyId ?? null
+    const company = companyId ? await client.company.findUnique({ where: { id: companyId }, select: { country: true } }) : null
+    const plan: StandardLanguages = standardLanguages({ papers: await paperLanguages(client, style.id, revision?.revision ?? null), destinations: await destinationsOf(client, context, style.id, question.orderId), companyCountry: company?.country ?? null })
+    // A label somebody typed keeps its languages, also in its next revision.
+    const languages = [...(own?.languages ?? plan.languages)]
+    const isPpe = style.ppeCategory !== 'NOT_PPE'
+    const asks: LabelAsk[] = []
+    if (isPpe) {
+      asks.push(...(await measureAsks(client, style)))
+      const { facts } = await readDocuments(client, style.id)
+      for (const paper of DOCUMENT_KINDS) {
+        const open = languages.filter((language) => documentStatus(paper, language, revision?.revision ?? null, facts).state !== 'CURRENT')
+        if (open.length > 0) asks.push({ kind: 'PAPER', paper, languages: open })
+      }
+    }
+    const size = own ? { widthMm: own.widthMm.toFixed(2), heightMm: own.heightMm.toFixed(2) } : STANDARD_LABEL_SIZE
+    asks.push(...(await printerAsks(client, style, question, size)))
+    let missing: string[] = []
+    if (!own) {
+      const content = await standardContent(client, style, question.companyId ?? null, languages)
+      const facts = { id: style.id, code: style.code, revision: 1, status: 'DRAFT' as const, styleId: style.id, companyId: style.companyId, storedProblems: [], importerName: null, importerAddress: null, ...content, layout: DEFAULT_LAYOUT }
+      missing = activationProblems(facts, labelStyleOf(style), todayOf()).map((problem) => problem.path)
+    }
+    return { style, inUse, plan, languages, asks, missing, others: await othersOf(client, context, question) }
+  })
+  // One question of the compliance step, asked as its reader reads it; only whether a certificate is missing goes on.
+  const { blockers } = await styleCompliance(caller, read.style.id, {})
+  if (blockers.some((blocker) => blocker.code === 'CERTIFICATE')) read.asks.push({ kind: 'CERTIFICATE' })
+  return {
+    label: read.inUse ? { id: read.inUse.id, code: read.inUse.code, revision: read.inUse.revision } : null,
+    languages: { print: read.languages, from: read.plan.from, added: read.plan.added.map((one) => ({ ...one })), law: read.plan.law.filter((one) => !read.languages.includes(one.language)).map((one) => ({ ...one })) },
+    missing: read.missing,
+    asks: read.asks,
+    others: read.others,
+  }
+}
+export type StandardLabelPlan = Awaited<ReturnType<typeof planStandardLabel>>

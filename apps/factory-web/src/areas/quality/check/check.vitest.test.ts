@@ -4,10 +4,11 @@ import { describe, expect, it } from 'vitest'
 import type { ApiClient, HttpMethod, RequestOptions } from '../../../lib/api/client'
 import { messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
-import { passBaskets, sendBack } from './api'
+import { passBaskets, sendBack, type Wait } from './api'
 import { checkBasket, checksRead, releasedRow, waitingRow } from './fixtures'
 import { aheadGroups, aheadOf, allGood, allOf, backMoves, CHECK_NS, customersOf, draftFor, faulted, groupsOf, labelReasonOf, marked, NEW_DRAFT, outcomeOf, passBody, pointsOf, pressHeld, pressWords, readsFor, releaseHeldBy, sinceOf, splitOf, stillThere, stillWaits, toggled, wayTo, type Draft } from './model'
 import type { QualityCheckModel } from './view/model'
+import { WaitLine } from './view/Outcome'
 import { QualityCheckView } from './view/QualityCheckView'
 
 /**
@@ -23,6 +24,45 @@ const PLAN = waitingRow({ bundleId: 'bnd-4', code: 'B-000394', way: { way: 'PAGE
 const OTHER = waitingRow({ bundleId: 'bnd-5', code: 'B-000388', customer: { code: 'SEED-C2', name: 'Seed Riders' }, salesOrderId: 'so-2', orderNumber: 'SEED-SO-0107', workOrderId: 'wo-2', late: true })
 const POINTS = pointsOf([checkBasket()])
 const GOOD = allGood(POINTS, NEW_DRAFT)
+
+describe('a garment label that cannot print: why, and the one thing to do', () => {
+  const NOTHING = { size: null, scaleId: null, open: [], languages: [], printer: null, label: null }
+  const may = { printers: true, sizes: true, labels: true }
+  const line = (wait: Partial<Wait>, rights = may, locale: 'en' | 'it' = 'en') =>
+    renderToStaticMarkup(createElement(I18nProvider, { locale, messages: messagesFor(locale, [CHECK_NS]) }, createElement(WaitLine, { wait: { ...LABEL, ...wait }, prefix: '/w/A', may: rights }))).replaceAll('&amp;', '&').replaceAll('&#x27;', "'")
+
+  it('the printer is there and too small: the printer and both sizes, with "Change the printer"', () => {
+    const small = { label: 'PRINTER_TOO_SMALL', labelWhy: { ...NOTHING, printer: { id: 'p-1', code: 'LBL-1', widthMm: 100, heightMm: 50 }, label: { widthMm: '50', heightMm: '80' } } }
+    expect(line(small)).toContain('The label printer LBL-1 holds 100 × 50 mm, this label is 50 × 80 mm.')
+    expect(line(small)).toContain('You can release it without the label, with a reason.')
+    expect(line(small)).toContain('href="/w/A/admin/devices?mode=printers&change=p-1"')
+    expect(line(small, may, 'it')).toContain('La stampante di etichette LBL-1 contiene 100 × 50 mm, questa etichetta è 50 × 80 mm.')
+    // Who does not keep the printers reads why, and gets no button that says no.
+    expect(line(small, { ...may, printers: false })).not.toContain('<a')
+    expect(line({ label: 'NO_PRINTER' })).toContain('href="/w/A/admin/devices?mode=printers&new=printer"')
+  })
+
+  it('a size without body measures, and one with one end only: its list opens', () => {
+    const bare = { label: 'NO_MEASURES', labelWhy: { ...NOTHING, size: '50', scaleId: 'scale-1' } }
+    expect(line(bare)).toContain('Size 50 does not say which body it is for')
+    expect(line(bare)).toContain('href="/w/A/products/sizes/scale-1"')
+    expect(line({ ...bare, labelWhy: { ...bare.labelWhy, open: [{ point: 'chest', missing: 'max' }] } })).toContain('Size 50 says one end only of: chest.')
+  })
+
+  it("something this page has no words for: the server's sentence stands beside ours", () => {
+    expect(line({ label: 'NOT_PRINTABLE', message: 'Certificate 1 grants class AA.' })).toContain('Its garment label cannot be printed. Certificate 1 grants class AA.')
+  })
+
+  it('a paper that is missing in one language says the language', () => {
+    expect(line({ code: 'DOCUMENTS', label: null, pass: null, papers: ['DECLARATION_OF_CONFORMITY', 'USER_INFORMATION'], languages: ['it'] })).toContain('Missing in Italian: the EU declaration and the paper for the user.')
+    expect(line({ code: 'DOCUMENTS', label: null, pass: null, papers: ['DECLARATION_OF_CONFORMITY'], languages: [] })).toContain('The EU declaration or the paper for the user is missing.')
+  })
+
+  it('two sizes with two different reasons are two lines', () => {
+    const wait = (size: string) => ({ ...LABEL, label: 'NO_MEASURES', labelWhy: { ...NOTHING, size } })
+    expect(aheadGroups([L, XL], new Map([[L.bundleId, [wait('L')]], [XL.bundleId, [wait('XL')]]])).map((group) => group.wait.labelWhy?.size)).toEqual(['L', 'XL'])
+  })
+})
 
 describe('the list', () => {
   it('stands under its orders; "Late first" puts the order with a late basket on top; a customer shows alone', () => {

@@ -154,9 +154,29 @@ describe('the size scale library (PRD-047)', () => {
     const twice = await refused('maker', 'POST', '/product/size-scales', { code: 'X1', name: 'x', sizes: [{ code: 'S' }, { code: 's' }] }, 400)
     expect(twice.issues).toEqual([{ path: 'body/sizes/1/code', message: 'The scale has size S already.' }])
     expect((await refused('maker', 'POST', '/product/size-scales', { code: 'X2', name: 'x', sizes: [{ code: 'S-M' }] }, 400)).code).toBe('validation_failed')
-    const units = await refused('maker', 'POST', '/product/size-scales', { code: 'X3', name: 'x', sizes: [{ code: 'S', bodyMeasures: { chest: { min: '90', max: null, unit: 'cm' } } }, { code: 'M', bodyMeasures: { chest: { min: '38', max: null, unit: 'in' } } }] }, 400)
+    const units = await refused('maker', 'POST', '/product/size-scales', { code: 'X3', name: 'x', sizes: [{ code: 'S', bodyMeasures: { chest: { min: '90', max: '94', unit: 'cm' } } }, { code: 'M', bodyMeasures: { chest: { min: '38', max: '40', unit: 'in' } } }] }, 400)
     expect(units.issues).toEqual([{ path: 'body/sizes/1/bodyMeasures/chest/unit', message: 'The scale measures chest in cm: use cm in every size.' }])
     expect((await refused('maker', 'POST', '/product/size-scales', { ...EU, name: 'Again' }, 409)).message).toBe('The size scale code EU-46-58 is taken.')
+  })
+
+  it('the usual body measures: written in one press where they are for every size, said until somebody looked at them, and taken back', async () => {
+    const path = (id: string) => `/product/size-scales/${id}`
+    const made = (await ok('maker', 'POST', '/product/size-scales', { code: 'USUAL-1', name: 'Usual', sizes: [{ code: '50', bodyMeasures: { chest: { min: '99', max: '103', unit: 'cm' } } }, { code: '52' }] }, 201)).scale
+    expect(made.usualMeasures).toBe(false)
+    const filled = (await ok('maker', 'PATCH', path(made.id), { version: made.version, usualMeasures: 'FILL_IN' })).scale
+    // What somebody wrote stays; the size without any gets the usual ones.
+    expect(filled.usualMeasures).toBe(true)
+    expect(filled.sizes.map((size: { bodyMeasures: { chest: { min: string } } }) => size.bodyMeasures.chest.min)).toEqual(['99', '102'])
+    const right = (await ok('maker', 'PATCH', path(made.id), { version: filled.version, usualMeasures: 'ARE_RIGHT' })).scale
+    expect(right.usualMeasures).toBe(false)
+    expect((await ok('maker', 'PATCH', path(made.id), { version: right.version, usualMeasures: 'TO_CHECK' })).scale.usualMeasures).toBe(true)
+    // A list with a size these numbers are not for is the maker's own: nothing of it is filled.
+    const own = (await ok('maker', 'POST', '/product/size-scales', { code: 'USUAL-2', name: 'Own', sizes: [{ code: '38' }, { code: '50' }] }, 201)).scale
+    await refused('maker', 'PATCH', path(own.id), { version: own.version, usualMeasures: 'FILL_IN' }, 409)
+    expect((await ok('maker', 'GET', path(own.id))).scale.sizes.every((size: { bodyMeasures: unknown }) => size.bodyMeasures === null)).toBe(true)
+    // A measure with one end only is refused, and the end that is missing is named.
+    const half = await refused('maker', 'POST', '/product/size-scales', { code: 'USUAL-3', name: 'Half', sizes: [{ code: '50', bodyMeasures: { chest: { min: '98', max: null, unit: 'cm' } } }] }, 400)
+    expect(half.issues.map((issue: { path: string }) => issue.path)).toEqual(['body/sizes/0/bodyMeasures/chest/max'])
   })
 
   it('edits an unused scale freely: code, order, size codes', async () => {
@@ -367,7 +387,7 @@ describe('size codes in use (PRD-047)', () => {
     expect(renamed.sizes[0]).toMatchObject({ code: '46S', label: 'Slim 46', bodyMeasures: null })
     const added = (await ok('maker', 'POST', `/product/size-scales/${euScale.id}/sizes`, { version: renamed.version, before: '46S', sizes: [{ code: '44' }] }, 201)).scale
     expect(added.codes).toEqual(['44', '46S', '48', '50', '52', '54', '56', '58'])
-    expect((await refused('maker', 'POST', `/product/size-scales/${euScale.id}/sizes`, { version: added.version, sizes: [{ code: '60', bodyMeasures: { chest: { min: '40', max: null, unit: 'in' } } }] }, 400)).issues).toEqual([
+    expect((await refused('maker', 'POST', `/product/size-scales/${euScale.id}/sizes`, { version: added.version, sizes: [{ code: '60', bodyMeasures: { chest: { min: '40', max: '42', unit: 'in' } } }] }, 400)).issues).toEqual([
       { path: 'body/sizes/0/bodyMeasures/chest/unit', message: 'The scale measures chest in cm: use cm in every size.' },
     ])
     // An archived size stays in the styles that have it, but is not added to a range.

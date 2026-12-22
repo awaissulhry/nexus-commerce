@@ -188,7 +188,7 @@ export interface ReleaseFacts {
   readonly labels: { readonly printed: number }
   readonly certificate: { readonly allowed: boolean; readonly words: string }
   /** The compliance step's blockers of shipping (DoC, leaflet), in its words; empty: on file (or not PPE). */
-  readonly documents: readonly { readonly code: string; readonly message: string }[]
+  readonly documents: readonly { readonly code: string; readonly message: string; /** The languages it is not on file in; none named: in no language. */ readonly languages?: readonly string[] }[]
   readonly lotsOnHold: readonly LotOnHold[]
   /** The releaser's maker check: null when there is no releaser yet (a read for the record). */
   readonly maker: { readonly made: boolean; readonly words: string } | null

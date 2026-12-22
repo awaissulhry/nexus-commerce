@@ -14,5 +14,31 @@
     "started": "A label of this product is started already: finish it.",
     "forbidden": "Your role does not make a label for this product.",
     "failed": "No answer came. Try again."
-  }
+  },
+  "actMany": "Make the standard label for {count} products",
+  "prints": "It prints in {languages}.",
+  "added": "{language} is on it because the goods go to {country}.",
+  "addedReader": "{language} is on it because the customer reads it.",
+  "law": "The goods go to {country}. The law there may ask {language} too.",
+  "lawTick": "Print it in {language} too",
+  "asksTitle": "To print and release, it also needs:",
+  "ask": {
+    "measures": "Body measures for the sizes {sizes}.",
+    "measuresToCheck": "The body measures are the usual ones. Look at them once.",
+    "declaration": "The EU declaration in {languages}.",
+    "leaflet": "The paper for the user in {languages}.",
+    "certificate": "A certificate for every colour and size.",
+    "noPrinter": "A label printer at {site}.",
+    "printerSmall": "Bigger labels at {site}. The printer {printer} holds {holds} mm, this label is {label} mm."
+  },
+  "do": {
+    "fill": "Fill in the usual ones for men",
+    "sizes": "Open the size list",
+    "check": "Look at them",
+    "paper": "Add it",
+    "certificate": "Add it",
+    "printerAdd": "Add a printer",
+    "printerChange": "Change the printer"
+  },
+  "fillFailed": "The measures were not written. Open the size list."
 }

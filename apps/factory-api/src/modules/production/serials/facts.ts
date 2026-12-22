@@ -8,11 +8,14 @@ import { MAX_SCAN_REF, tenantTag } from '@nexus/factory-domain/numbering/scan-id
 import { checkedOperationOf } from '@nexus/factory-domain/production/scans/rules'
 import {
   finishedBundles,
+  gateRefusal,
   labelState,
   labelsReadyRefusal,
   printedPerCell,
+  printerTooSmall,
   serialText,
   type FinishedBundle,
+  type GarmentTracking,
   type LabelCell,
   type LabelRefusal,
   type LabelWorkOrder,
@@ -254,6 +257,21 @@ export async function languagesOf(caller: CommandCaller, cells: readonly Pick<Ce
   return reader.withClient((client) => buyerLanguages(client, cells.flatMap((cell) => (cell.partyId === null ? [] : [cell.partyId]))))
 }
 
+/**
+ * Why the label of this cell could not print now, rendered exactly as the print renders it: a size without body measures, a language of the
+ * buyer, words that do not fit. Asked BEFORE anybody signs, so that no press ends in a refusal the screen never spoke of. null: it prints.
+ */
+export async function cellLabelRefusal(caller: CommandCaller, header: LabelHeader, cellId: string, tracking: GarmentTracking, languages?: ReadonlyMap<string, string>): Promise<LabelRefusal | null> {
+  if (!header.labelTemplateId) return null
+  const cell = (await caller.withClient((client) => readCells(client, header.id))).find((row) => row.id === cellId)
+  if (!cell) return null
+  const needed = languages ?? (await languagesOf(caller, [cell]))
+  const identification = tracking === 'BATCH' ? batchIdentification(header) : probeIdentification(header, tenantOf(caller))
+  const label = await caller.withClient((client) => renderCell(client, header, cell, identification, printDay(serverClock.now()), needed))
+  return gateRefusal({ cellId: cell.id, colourwayCode: cell.colourwayCode, size: cell.size }, label)
+}
+const tenantOf = (caller: CommandCaller): string => workerOf(caller).tenantId
+
 // ---- the label printer ---------------------------------------------------------------------------------------------------------
 
 const NO_PRINTER: LabelRefusal = {
@@ -270,14 +288,16 @@ export function labelSize(template: { readonly widthMm: string; readonly heightM
   return width === null || height === null ? null : { width, height }
 }
 
+const sizeText = (size: { width: number; height: number }) => ({ widthMm: mmText(size.width), heightMm: mmText(size.height) })
+
 export const stockHolds = (printer: { readonly labelWidthMm: number | null; readonly labelHeightMm: number | null }, size: { width: number; height: number }): boolean =>
   printer.labelWidthMm !== null && printer.labelHeightMm !== null && printer.labelWidthMm * 100 >= size.width && printer.labelHeightMm * 100 >= size.height
 
 /**
  * The label printer the garment labels go to, checked BEFORE anything is written: the one asked (an ACTIVE label printer
  * of the work order's site whose stock holds the label, where the caller prints labels), or, when none is named, the
- * site's only ACTIVE label printer whose stock holds the label (several: the caller chooses). No printer: 409 NO_PRINTER
- * (no PDF fallback: every garment label is a logged print job).
+ * site's only ACTIVE label printer whose stock holds the label (several: the caller chooses). No printer: 409 NO_PRINTER; one that is
+ * there with smaller labels: 409 PRINTER_TOO_SMALL (no PDF fallback: every garment label is a logged print job).
  */
 export async function labelPrinter(caller: CommandCaller, header: LabelHeader, printerId: string | undefined): Promise<LabelPrinterRow> {
   const context = workerOf(caller)
@@ -290,7 +310,7 @@ export async function labelPrinter(caller: CommandCaller, header: LabelHeader, p
     if (printers.length === 0) refuse(NO_PRINTER)
     const fitting = size ? printers.filter((row) => stockHolds(row, size)) : []
     if (fitting.length === 1) printer = fitting[0]
-    else if (fitting.length === 0) throw new ValidationError(`No label printer of this site holds the garment label: ${words}.`, [{ path: 'body/printerId', message: 'Load a wider label stock, or ask the office to change the label size.' }])
+    else if (fitting.length === 0) return refuse(size ? printerTooSmall(printers, sizeText(size)) : NO_PRINTER)
     else throw new ValidationError(`This site has ${fitting.length} label printers that hold the garment label: choose one.`, [{ path: 'body/printerId', message: 'Name the label printer.' }])
   } else {
     printer = printers.find((row) => row.id === printerId)
@@ -316,8 +336,9 @@ export async function pressPrinter(caller: CommandCaller, header: LabelHeader, p
   if (printerId !== undefined) return { printer: await labelPrinter(caller, header, printerId), refusal: null }
   const template = header.labelTemplateId ? await caller.withClient((client) => readTemplateSize(client, header.labelTemplateId!)) : null
   const size = template ? labelSize(template) : null
-  const fitting = size ? (await caller.withClient((client) => readLabelPrinters(client, header.siteId))).filter((row) => stockHolds(row, size)) : []
-  if (fitting.length === 0) return { printer: null, refusal: NO_PRINTER }
+  const printers = await caller.withClient((client) => readLabelPrinters(client, header.siteId))
+  const fitting = size ? printers.filter((row) => stockHolds(row, size)) : []
+  if (fitting.length === 0) return { printer: null, refusal: size && printers.length > 0 ? printerTooSmall(printers, sizeText(size)) : NO_PRINTER }
   const last = fitting.length === 1 ? null : await caller.withClient((client) => client.garmentLabelPrint.findFirst({ where: { siteId: header.siteId, printerId: { in: fitting.map((row) => row.id) } }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { printerId: true } }))
   return { printer: await labelPrinter(caller, header, (fitting.find((row) => row.id === last?.printerId) ?? fitting[0]!).id), refusal: null }
 }

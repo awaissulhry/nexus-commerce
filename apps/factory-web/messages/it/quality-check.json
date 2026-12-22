@@ -162,13 +162,20 @@
   },
   "wait": {
     "DOCUMENTS": "Manca la dichiarazione UE o il foglio per chi la usa.",
+    "PAPERS_IN": "Da aggiungere in {languages}: {papers}.",
     "CERTIFICATE": "Manca il certificato.",
     "COMPLIANCE": "Manca un documento di sicurezza.",
     "LOTS": "Un materiale attende il suo rilascio.",
     "LABELS": "Manca l'etichetta del capo.",
     "SECOND_PERSON": "Deve rilasciarlo una seconda persona.",
     "NO_TEMPLATE": "Questo ordine è partito senza etichetta del capo.",
-    "NO_PRINTER": "Qui nessuna stampante stampa la sua etichetta.",
+    "NO_PRINTER": "Qui non c'è una stampante di etichette.",
+    "PRINTER_TOO_SMALL": "La stampante di etichette {printer} contiene {holds} mm, questa etichetta è {label} mm.",
+    "NO_MEASURES": "La taglia {size} non dice per quale corpo è, e l'etichetta deve dirlo.",
+    "OPEN_MEASURES": "La taglia {size} ha solo un estremo di: {points}. L'etichetta vuole da e a.",
+    "NO_LANGUAGE": "L'etichetta non è nella lingua del cliente: {languages}.",
+    "NO_ROOM": "Le parole non entrano nell'etichetta.",
+    "RETIRED": "L'etichetta del capo di questo ordine è stata messa via.",
     "NOT_PRINTABLE": "La sua etichetta non si può stampare."
   },
   "do": {
@@ -176,7 +183,11 @@
     "DECLARATION": "Crea la dichiarazione UE",
     "USER_INFORMATION": "Crea il foglio per chi la usa",
     "COMPLIANCE": "Apri i documenti di sicurezza",
-    "LOTS": "Apri i lotti di materiale"
+    "LOTS": "Apri i lotti di materiale",
+    "PRINTER_ADD": "Aggiungi una stampante",
+    "PRINTER_CHANGE": "Cambia la stampante",
+    "MEASURES": "Scrivi le misure del corpo",
+    "LABEL": "Apri l'etichetta"
   },
   "page": {
     "PLAN": "Questo capo si controlla con un piano di campionamento, sulla pagina del controllo.",
@@ -214,5 +225,9 @@
     "title": "Senza l'etichetta: perché?",
     "own": "Con parole tue",
     "number": "Ogni capo di questo prodotto ha il suo numero, e il numero è sull'etichetta."
+  },
+  "paper": {
+    "DECLARATION_OF_CONFORMITY": "la dichiarazione UE",
+    "USER_INFORMATION": "il foglio per chi la usa"
   }
 }

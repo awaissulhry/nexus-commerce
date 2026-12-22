@@ -212,6 +212,10 @@
       "title": "No label printer here takes this label",
       "body": "Tell the office to set up a label printer for this site."
     },
+    "PRINTER_TOO_SMALL": {
+      "title": "The label printer holds smaller labels",
+      "body": "Put bigger labels in it, and tell the office to write their size."
+    },
     "MORE_THAN_PRINTED": {
       "title": "More labels again than were printed",
       "body": "Lower the number and try again."

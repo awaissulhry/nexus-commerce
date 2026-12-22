@@ -988,6 +988,16 @@
       "missing_one": "{point}: {count} size has no measure yet.",
       "missing_other": "{point}: {count} sizes have no measure yet."
     },
+    "usual": {
+      "title": "These are the usual body measures for men. Look at them once.",
+      "body": "The label of a protective garment prints them. Change a size that your patterns make for another body.",
+      "right": "They are right",
+      "said": "The body measures are right.",
+      "none": "The sizes do not say which body they are for.",
+      "noneBody": "The label of a protective garment prints nothing without it.",
+      "fill": "Fill in the usual ones for men",
+      "filled": "The usual body measures are written. Look at them once."
+    },
     "points": {
       "title": "Measurement points",
       "intro": "The body measures its sizes carry, each in one unit for the whole scale.",
@@ -1047,7 +1057,7 @@
       "offered": "Offered in new ranges",
       "offeredHint": "No: archived, kept where it is used.",
       "measures": "Body measures",
-      "measuresHint": "The range of each point this size is for; one end is enough. Leave both empty to remove a point from this size.",
+      "measuresHint": "For which bodies this size is made: from and to. The label prints both. Leave both empty to take the point out of this size.",
       "min": "{point} from",
       "max": "{point} to",
       "unit": "Unit",
@@ -1060,6 +1070,8 @@
       "held": {
         "point": "Not a point code: {point} (small letters, digits and _).",
         "number": "{point}: numbers above 0 with at most 2 decimals.",
+        "from": "{point}: write the smallest value too.",
+        "to": "{point}: write the largest value too.",
         "order": "{point}: the start is at most the end.",
         "unit": "{point}: the scale measures it in another unit.",
         "tooMany": "At most 30 points per size."

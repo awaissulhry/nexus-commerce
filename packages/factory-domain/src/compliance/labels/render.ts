@@ -117,6 +117,10 @@ export interface RenderedLabel {
   readonly warnings: readonly Issue[]
   /** No problem: a garment label with these values may print. */
   readonly printable: boolean
+  /** The languages the buyer needs and the label does not print. */
+  readonly missingLanguages?: readonly string[]
+  /** The body measures of the size that say one end only. */
+  readonly openMeasures?: readonly { readonly point: string; readonly missing: 'min' | 'max' }[]
 }
 
 /** The template as the renderer reads it. `storedProblems`: what its stored JSON had wrong (unreadable layout…). */
@@ -247,6 +251,13 @@ export function bodyMeasuresText(measures: LabelBodyMeasures | null): string | n
   return entries.length === 0 ? null : entries.map(([point, range]) => `${point} ${rangeText(range)} ${range.unit}`).join(', ')
 }
 
+/** A label can say which body the size is for: at least one measure says from where to where. */
+export const hasWholeRange = (measures: LabelBodyMeasures | null): boolean => Object.values(measures ?? {}).some((range) => range.min !== null && range.max !== null)
+
+/** The measures that say one end only, and which end is missing. */
+export const openMeasures = (measures: LabelBodyMeasures | null): { readonly point: string; readonly missing: 'min' | 'max' }[] =>
+  Object.entries(measures ?? {}).flatMap(([point, range]) => (range.min === null) === (range.max === null) ? [] : [{ point, missing: range.min === null ? ('min' as const) : ('max' as const) }])
+
 const percentText = (percent: string): string => (/^\d{1,3}(?:\.\d{1,2})?$/.test(percent) ? new Decimal(percent).toString() : percent)
 
 /** The width of a character of the preset's text (0.55 of its height, as the printers' font 0), hundredths of a millimetre. */
@@ -368,8 +379,15 @@ export function buildBlocks(template: LabelTemplateFacts, values: LabelValues): 
       case 'bodyMeasures': {
         const size = values.size
         const text = size ? bodyMeasuresText(size.bodyMeasures) : null
-        if (size && text === null && classification.isPpe) {
-          problems.push({ path: 'bodyMeasures', message: `Size ${size.code} has no body measures in size scale ${size.scaleCode}: the PPE label shows the body measures the size is for (EN ISO 13688 size designation).` })
+        const open = openMeasures(size?.bodyMeasures ?? null)
+        if (size && classification.isPpe && !hasWholeRange(size.bodyMeasures)) {
+          problems.push({
+            path: 'bodyMeasures',
+            message:
+              open.length > 0
+                ? `Size ${size.code} in size scale ${size.scaleCode} gives one end only: ${open.map(({ point, missing }) => `${point} has no ${missing === 'min' ? 'smallest' : 'largest'} value`).join(', ')}. The PPE label shows from which body measure to which the size is for (EN ISO 13688 size designation).`
+                : `Size ${size.code} has no body measures in size scale ${size.scaleCode}: the PPE label shows the body measures the size is for (EN ISO 13688 size designation).`,
+          })
         }
         add({
           value: text,
@@ -645,6 +663,8 @@ export function renderLabel(template: LabelTemplateFacts, values: LabelValues): 
     problems,
     warnings,
     printable: problems.length === 0,
+    missingLanguages: missing,
+    openMeasures: openMeasures(values.size?.bodyMeasures ?? null),
   }
 }
 

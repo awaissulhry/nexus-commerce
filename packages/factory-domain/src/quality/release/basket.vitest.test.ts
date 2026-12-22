@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { bundleFlow } from '../../production/bundles/split'
 import { standingScans, type ScanFact, type ScanOperation } from '../../production/scans/rules'
 import { clearedBy, garmentsAtCheck, goesWithoutLabel, isPaperWait, LABEL_REASONS, labelReasonWords, labelsMissing, labelWaitOf, nothingToCheckRefusal, quietUndoRefusal, quietUndoStops, releaseWaits, releaseWaitsAhead, waitPassedBy } from './basket'
+import type { LabelCause, LabelRefusal } from '../../production/serials/rules'
 import type { ReleaseCheck, ReleaseFacts } from './rules'
 
 /** One basket passed and released in one press, and its quick undo: what the release waits for, and what ends the undo. Made-up data. */
@@ -67,7 +68,11 @@ describe('a garment label nobody can print', () => {
   })
 
   it('says why there is none', () => {
-    expect([labelWaitOf('LABEL_NOT_PRINTABLE', false), labelWaitOf('NO_PRINTER', true), labelWaitOf('LABEL_NOT_PRINTABLE', true)]).toEqual(['NO_TEMPLATE', 'NO_PRINTER', 'NOT_PRINTABLE'])
+    const refused = (code: LabelRefusal['code'], cause?: LabelCause) => ({ code, ...(cause ? { why: { cause } } : {}) })
+    expect([labelWaitOf(refused('LABEL_NOT_PRINTABLE'), false), labelWaitOf(refused('NO_PRINTER'), true), labelWaitOf(refused('LABEL_NOT_PRINTABLE'), true)]).toEqual(['NO_TEMPLATE', 'NO_PRINTER', 'NOT_PRINTABLE'])
+    // Each thing that can be put right is said by its own name, never only "it cannot be printed".
+    expect((['PRINTER', 'MEASURES', 'LANGUAGE', 'ROOM'] as const).map((cause) => labelWaitOf(refused('LABEL_NOT_PRINTABLE', cause), true))).toEqual(['PRINTER_TOO_SMALL', 'NO_MEASURES', 'NO_LANGUAGE', 'NO_ROOM'])
+    expect(labelWaitOf(refused('TEMPLATE_NOT_ACTIVE'), true)).toBe('RETIRED')
   })
 
   it('a fixed reason is read in the language of the reader; own words stay as they were written', () => {

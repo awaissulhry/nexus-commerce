@@ -14,6 +14,7 @@ import {
 } from '@nexus/factory-domain/compliance/labels/rules'
 import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { LABEL_DPIS } from '@nexus/factory-domain/labels/zpl'
+import { DOCUMENT_KINDS } from '@nexus/factory-domain/product/compliance/rules'
 import { printJobView } from '../../../platform/print/contract'
 
 /**
@@ -211,13 +212,58 @@ export const createTemplateContract = defineContract({
 })
 
 /** "Make the standard label" (./standard.ts): one product's label from its own facts, in one press. */
-export const standardLabelContract = defineContract({
-  body: input({
-    styleId: id(),
-    /** The company the work is made for: the maker of a product that names no company and no brand. */
-    companyId: id().optional(),
+const labelQuestion = {
+  styleId: id(),
+  /** The company the work is made for: the maker of a product that names no company and no brand. */
+  companyId: id().optional(),
+  /** The sales order whose garments wait for the label: where they go, and its other products without one. */
+  orderId: id().optional(),
+}
+const languageFor = output({ language: z.string(), country: z.string().nullable() })
+const labelMm = output({ widthMm: z.string(), heightMm: z.string() })
+/** What the label, its print and the release of its garments ask, all at once (./plan.ts says each). */
+const standardPlan = {
+  languages: output({
+    /** What it prints. */
+    print: z.array(z.string()),
+    from: z.enum(['PAPERS', 'DESTINATION', 'COMPANY']),
+    /** Printed because a customer of these garments reads it. */
+    added: z.array(languageFor),
+    /** Not printed: the language of a country the goods go to; its law may ask it. */
+    law: z.array(languageFor),
   }),
-  response: { 201: output({ label: output({ id: id(), code: z.string(), revision: z.number().int() }), /** false: the product had a label already. */ made: z.boolean() }) },
+  /** The paths of what the label itself cannot go without (the maker's address, a standard …). */
+  missing: z.array(z.string()),
+  asks: z.array(
+    z.discriminatedUnion('kind', [
+      output({ kind: z.literal('MEASURES'), scaleId: id(), sizes: z.array(z.string()), usual: z.boolean() }),
+      output({ kind: z.literal('MEASURES_TO_CHECK'), scaleId: id() }),
+      output({ kind: z.literal('PAPER'), paper: z.enum(DOCUMENT_KINDS), languages: z.array(z.string()) }),
+      output({ kind: z.literal('CERTIFICATE') }),
+      output({ kind: z.literal('NO_PRINTER'), siteId: id(), site: z.string() }),
+      output({ kind: z.literal('PRINTER_TOO_SMALL'), siteId: id(), site: z.string(), printer: output({ id: id(), code: z.string(), widthMm: z.number().int(), heightMm: z.number().int() }), label: labelMm }),
+    ]),
+  ),
+}
+const ownLabel = output({ id: id(), code: z.string(), revision: z.number().int() })
+
+export const standardLabelContract = defineContract({
+  body: input({ ...labelQuestion, /** The languages the person chose; absent: the ones the plan names. */ languages: z.array(z.string().regex(/^[a-z]{2}$/)).min(1).max(MAX_LANGUAGES).optional() }),
+  response: {
+    201: output({
+      label: ownLabel,
+      /** false: the product had a label already. */
+      made: z.boolean(),
+      ...standardPlan,
+      others: z.array(output({ styleId: id(), code: z.string(), name: z.string(), made: z.boolean(), missing: z.array(z.string()) })),
+    }),
+  },
+})
+
+/** The same, before the press. */
+export const standardLabelPlanContract = defineContract({
+  querystring: input(labelQuestion),
+  response: { 200: output({ /** The label the garments use already; null: the press makes one. */ label: ownLabel.nullable(), ...standardPlan, others: z.array(output({ styleId: id(), code: z.string(), name: z.string() })) }) },
 })
 
 export const updateTemplateContract = defineContract({
