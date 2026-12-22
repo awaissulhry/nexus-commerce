@@ -47,6 +47,8 @@ const DESIGNER = { name: 'Dora Alfieri', email: 'dora.alfieri.cp158@brand-alpha.
 const DRAFT_START = 'Made-up: team jackets CP-158 with the yellow piping'
 const DRAFT_WORDS = `${DRAFT_START} on the collar`
 const ASK_WORDS = 'Made-up: can our factory designer check the yellow of the piping?'
+/** What the office's note of the ask says (factory-domain threads/designer: never the customer's own words). */
+const ASKED_NOTE = 'asks for help with the graphics'
 
 /** The keyboard: focus a control and press a key (Enter: a button or a row; Space: a checkbox). */
 async function keyOn(control: Locator, key: 'Enter' | 'Space' = 'Enter'): Promise<void> {
@@ -244,10 +246,13 @@ export default defineStage({
       await seen(page.getByText(PT('thread.designer.asked', { name: set.designerName })).first(), 60_000)
       await seen(thread.getByText(ASK_WORDS).first(), 60_000)
       await flow.settle()
-      // The office reads the office-only note that mentions its designer; the portal never shows it.
-      const office = JSON.stringify(await flow.read(sales.page, `/threads/PortalOrderRequest/${draftId}`))
-      expect(office).toContain('asks the factory designer')
-      expect(await page.locator('body').innerText()).not.toContain('asks the factory designer')
+      // The office reads the office-only note that mentions its designer (never the customer's words in it); the portal never shows it.
+      const office = await flow.read(sales.page, `/threads/PortalOrderRequest/${draftId}`)
+      const note = (office.messages as Array<Record<string, any>>).find((message) => String(message.body).includes(ASKED_NOTE))
+      expect(note, 'the note of the ask').toBeDefined()
+      expect(JSON.stringify(note)).not.toContain(ASK_WORDS)
+      expect(note!.mentions, 'the designer is told').toContain(designerOfOffice.id)
+      expect(await page.locator('body').innerText()).not.toContain(ASKED_NOTE)
       await expectNothingOf(page, BRAND_BETA, [], 'Brand Alpha’s Designer: the draft’s conversation')
       await flow.shot(page, 'cp-draft-designer-asked')
     })
