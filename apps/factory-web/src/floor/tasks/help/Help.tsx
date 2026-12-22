@@ -8,6 +8,8 @@ import { newIdempotencyKey } from '../../../lib/api/client'
 import { useDepartments } from '../../../lib/department/use-departments'
 import { useFloor, useFloorRouter } from '../../FloorApp'
 import { helpDoor } from '../../frame/help-door'
+import { PHONE_PATHS } from '../../frame/phone-nav'
+import { standHere } from '../../frame/phone-head'
 import { bringIntoView } from '../../frame/into-view'
 import { useFloorKeys } from '../../keys'
 import { useT } from '../../../lib/i18n/provider'
@@ -315,6 +317,7 @@ export function FloorHelp() {
       return setStep({ ...shown, placing: 'failed' })
     }
     feedback('success')
+    if (me?.device.mode === 'PHONE') void standHere(api, workerId, departmentId)
     await read()
     setStep({ kind: 'call', callId: call.id, done: 'place' })
     // Who comes stands at the top; the places were under it.
@@ -353,6 +356,8 @@ export function FloorHelp() {
         return void callHurt()
       case 'danger':
         return router.push(TASK_ROUTES.incident)
+      case 'basket':
+        return router.push(PHONE_PATHS.scan)
       case 'picture':
         if (action.tile.picture === 'machine' && machines.length > 0) return setStep({ kind: 'machines' })
         // With no network a voice note cannot go: the call goes all the same.
@@ -436,5 +441,5 @@ export function FloorHelp() {
   useFloorKeys({ escape: back })
 
   if (!me) return null
-  return <HelpView model={{ frame, online, number: station?.value.emergency ?? siteNumberOf(me, store.device), unsent, step, station: shownStation, loose, asOf: station?.asOf ?? null, queued, departments, machines }} onAction={onAction} onFrame={onFrame} />
+  return <HelpView model={{ frame, online, number: station?.value.emergency ?? siteNumberOf(me, store.device), unsent, step, station: shownStation, loose, asOf: station?.asOf ?? null, queued, departments, machines, baskets: me?.device.mode === 'PHONE' && me.permissions.includes('production.scan') }} onAction={onAction} onFrame={onFrame} />
 }

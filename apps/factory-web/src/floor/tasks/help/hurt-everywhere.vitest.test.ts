@@ -19,7 +19,7 @@ const RED = 'data-hurt-button="true"'
 
 describe('the red button stands in every step', () => {
   const window = (step: WindowStep, online = true): string =>
-    draw(createElement(HelpWindowView, { model: { group: 'ALL', open: true, step, basket: { code: 'BN-NZ-0000CV-A', picture: null }, tiles: [], none: null, departments: [], online, whom: null, all: { offer: { six: [], more: [] }, names: {}, open: [], size: null } } satisfies HelpWindowModel, onAction: () => undefined }))
+    draw(createElement(HelpWindowView, { model: { group: 'ALL', open: true, step, basket: { code: 'BN-NZ-0000CV-A', picture: null }, tiles: [], none: null, departments: [], online, whom: null, all: { offer: { six: [], more: [], aboutBasket: false }, names: {}, open: [], size: null } } satisfies HelpWindowModel, onAction: () => undefined }))
 
   it('of Help over a basket: also while nothing was read, with no network, while another call goes, after a refusal', () => {
     const steps: WindowStep[] = [

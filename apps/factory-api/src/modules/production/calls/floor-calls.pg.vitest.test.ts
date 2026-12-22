@@ -118,7 +118,8 @@ const PERSON_KEYS = /^(workerId|employeeId|caller|seenBy|seenById|onTheWayById|s
 const at = (date: Date): Clock => ({ now: () => date }) as Clock
 const quiet = { info() {}, warn() {}, error() {} } as never
 const typeOf = async (code: string, siteId = A.siteA1) => (await admin<{ id: string }>('SELECT id FROM "HelpCallType" WHERE "siteId" = $1 AND code = $2', [siteId, code]))[0]!.id
-const pick = async (departmentId: string | null, stationId: string | null) => admin('UPDATE "FloorSession" SET "departmentId" = $2, "stationId" = $3 WHERE id = $1', [A.phoneSession, departmentId, stationId])
+/** `told` false: taken over from their last session, not said today. */
+const pick = async (departmentId: string | null, stationId: string | null, told = departmentId !== null) => admin('UPDATE "FloorSession" SET "departmentId" = $2, "stationId" = $3, "placeToldAt" = CASE WHEN $4 THEN now() END WHERE id = $1', [A.phoneSession, departmentId, stationId, told])
 const callRow = async (id: string) => (await admin('SELECT status::text AS status, "stationId", "escalatedAt", "resolutionNote", spot FROM "HelpCall" WHERE id = $1', [id]))[0]!
 /** owr-s5-ov-c1 (C51): the owner, with every trigger off for one statement (a fact the test sets: the team of an order). */
 async function replica(sql: string, values: unknown[] = []): Promise<void> {
@@ -544,6 +545,29 @@ describe('a call for help goes out at once from an own phone where no department
     const office = await ok('manager', 'GET', `/production/calls/${sent.call.id}`)
     expect(office.call).toMatchObject({ saidPlace: { name: place }, station: { code: place }, note: 'Made-up: the belt is loose' })
     await ok('phone', 'POST', `/production/calls/station/${sent.call.id}/cancel`, {})
+  })
+
+  it('the next morning the phone knows where they stood yesterday: no call names it, a person hurt least of all; it is asked, and what they say counts from then on', async () => {
+    await pick(A.sewing, A.sew1, false)
+    try {
+      const read = await ok('phone', 'GET', '/production/calls/station')
+      expect([read.station, read.stoodAt]).toEqual([null, A.sewing])
+      for (const body of [{ code: 'SAFETY' }, { typeId: await typeOf('MACHINE') }]) {
+        const sent = await ok('phone', 'POST', '/production/calls/station', { ...body, clientEventId: clientId() }, 201)
+        // Out at once; whoever comes reads that the place is not known, never the station of yesterday.
+        expect(sent.call).toMatchObject({ status: 'SENT', saidPlace: { name: null } })
+        expect(NOT_KNOWN).toContain(sent.call.station.code)
+        await ok('phone', 'POST', `/production/calls/station/${sent.call.id}/cancel`, {})
+      }
+      // Said today ("Still at Stitching? Yes", or a pick): it is their place again, and nobody asks once more.
+      await ok('phone', 'POST', '/floor/session/department', { departmentId: A.sewing, stationId: A.sew1 })
+      expect(await ok('phone', 'GET', '/production/calls/station')).toMatchObject({ station: { id: A.sew1 }, stoodAt: null })
+      const now = await ok('phone', 'POST', '/production/calls/station', { code: 'SAFETY', clientEventId: clientId() }, 201)
+      expect(now.call).toMatchObject({ saidPlace: null, station: { id: A.sew1 } })
+      await ok('phone', 'POST', `/production/calls/station/${now.call.id}/cancel`, {})
+    } finally {
+      await pick(null, null)
+    }
   })
 
   it('a call from a station says its station; telling it a place is refused', async () => {

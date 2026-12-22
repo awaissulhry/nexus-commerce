@@ -105,6 +105,17 @@ describe('the red button and the place, pressed on the page', () => {
     }
   })
 
+  it('where the person stood yesterday is asked first and never taken for granted', async () => {
+    world.station = { ...stationWith(outCall(null)), stoodAt: 'dep-7' }
+    const html = draw()
+    for (const words of ['Help is called: Safety.', 'Still at Stitching?', 'Or somewhere else:']) expect(html, words).toContain(words)
+    await press('Yes, Stitching')
+    expect(world.asked.filter(([method]) => method === 'POST')[0]).toMatchObject(['POST', '/production/calls/station/call-1/details', { body: { departmentId: 'dep-7' } }])
+    // Said already, or a phone that knows no yesterday: only "Where are you?".
+    world.station = stationWith(outCall(null))
+    expect(draw()).not.toContain('Still at')
+  })
+
   it('then the place: the tap reaches the same call, and nothing else', async () => {
     // What the phone reads once the office has the call: this one, and another person's.
     world.station = stationWith({ ...outCall(null), id: 'call-of-another', type: { ...type, id: 't-material', code: 'MATERIAL' } } as never, outCall(null))
@@ -113,8 +124,10 @@ describe('the red button and the place, pressed on the page', () => {
     expect(html).toContain('Sent to Seed Red. Not seen yet.')
     await press('Stitching')
     const writes = world.asked.filter(([method]) => method === 'POST')
-    expect(writes).toHaveLength(1)
+    // The call gets its place; then the phone itself stands there, so the next call of today names it and nobody is asked again.
+    expect(writes.map(([, path]) => path)).toEqual(['/production/calls/station/call-1/details', '/floor/session/department'])
     expect(writes[0]).toMatchObject(['POST', '/production/calls/station/call-1/details', { body: { departmentId: 'dep-7' } }])
+    expect(writes[1]).toMatchObject(['POST', '/floor/session/department', { body: { departmentId: 'dep-7' } }])
     expect(world.enqueued).toEqual([])
     // Who comes is in view after it, not the empty foot of the page.
     expect(world.shown).toEqual(['fw-in-hurt-state'])

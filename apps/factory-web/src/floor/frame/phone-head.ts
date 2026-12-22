@@ -102,6 +102,15 @@ export function usePhoneHead(person: string | null): PhoneHeadState {
   return person && now.person === person ? now : { ...EMPTY, person, open: now.open }
 }
 
+/**
+ * The person said where they are, on a call for help: the phone stands there from now on, as after a pick (their next call names it, and nobody
+ * asks again today). Nothing waits for it: a pick that fails is asked again with the next call.
+ */
+export async function standHere(api: ApiClient, person: string | null, departmentId: string): Promise<void> {
+  const answer = await pickDepartment(api, departmentId).catch(() => null)
+  if (answer?.ok && person) phoneHead.noteDepartment(person, answer.value.department, true)
+}
+
 /** This person's department in a language, or null. */
 export const headDepartmentOf = (head: PhoneHeadState, locale: string): Department | null => deptOf(head.look, locale)
 

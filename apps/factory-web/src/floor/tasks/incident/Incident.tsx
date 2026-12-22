@@ -13,6 +13,7 @@ import { useFloorKeys } from '../../keys'
 import { addDetails, readHelpStation, type HelpStation } from '../help/api'
 import { followCall, SEEN_CALLS } from '../help/follow'
 import { hurtWaiting, pressHurt } from '../help/hurt'
+import { standHere } from '../../frame/phone-head'
 import { siteNumberOf } from '../../frame/site-number'
 import { asksPlace, CALL_ANSWER, closePayload, queuedCalls } from '../help/model'
 import { TASK_ROUTES } from '../routes'
@@ -395,6 +396,7 @@ export function FloorIncident() {
     const answer = await addDetails(api, call, { departmentId }, newIdempotencyKey())
     if (!answer.ok && ended(answer.problem)) return
     feedback(answer.ok ? 'success' : 'error')
+    if (answer.ok && me?.device.mode === 'PHONE') void standHere(api, me.worker.id, departmentId)
     if (answer.ok) await readAll()
     setPlacing(answer.ok ? null : 'failed')
     if (answer.ok) bringIntoView(HURT_STATE_ID)
@@ -574,6 +576,7 @@ export function FloorIncident() {
     asOf: online ? null : kept,
     help: helpButton,
     departments,
+    stoodAt: help?.stoodAt ?? null,
     online,
   }
 

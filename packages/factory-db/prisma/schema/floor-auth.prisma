@@ -441,9 +441,13 @@ model FloorSession {
   /// session's site whose work centre has the department's kind (one: taken; several: the worker picks one of them; none:
   /// null). Both null on a tablet and before the pick; a new session
   /// starts with none, but on a person's own phone where they stood last (while that department is still open). Help calls read this station
-  /// (else the device's); scans never read it (they keep the device's station). Set by the floor on its own session.
+  /// (else the device's) once the person said it (`placeToldAt`); scans never read it (they keep the device's station). Set by the floor on
+  /// its own session.
   departmentId  String?                @db.Uuid
   stationId     String?                @db.Uuid
+  /// When the person said in THIS session that they stand there (a pick, or "Still at Cutting? Yes"). Null with a department: taken over from
+  /// their last session on their own phone and not said today: it opens their work, and no call for help ever names it as the place.
+  placeToldAt   DateTime?              @db.Timestamptz(3)
 
   device          Device   @relation("DeviceSessions", fields: [tenantId, siteId, deviceId], references: [tenantId, siteId, id], onDelete: Restrict, onUpdate: Restrict)
   worker          Worker   @relation(fields: [tenantId, siteId, workerId], references: [tenantId, siteId, id], onDelete: Restrict, onUpdate: Restrict)

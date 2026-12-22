@@ -166,6 +166,11 @@ export interface CallPlace {
   readonly deviceStationId: string | null
   /** The session's department pick (FloorSession.departmentId); null: none. */
   readonly departmentId: string | null
+  /**
+   * Where they stood in their last session on their own phone, and have not said today (FloorSession.placeToldAt): asked ("Still at Cutting?"),
+   * never named as the place of a call. Null: said, or none.
+   */
+  readonly notSaid: { readonly departmentId: string; readonly stationId: string | null } | null
   /** The device is a PHONE (its words when no station is known). */
   readonly phone: boolean
 }
@@ -174,13 +179,15 @@ export interface CallPlace {
  * The device's current session's department pick (FloorSession.departmentId, .stationId; set by POST /floor/session/department,
  * cleared with the session). Only the session of the worker signed in now counts; none → nulls.
  */
-export async function sessionPlaceOf(db: Reader, context: { readonly deviceId: string; readonly actorId: string }): Promise<{ readonly departmentId: string | null; readonly stationId: string | null; readonly phone: boolean }> {
+export async function sessionPlaceOf(db: Reader, context: { readonly deviceId: string; readonly actorId: string }): Promise<Pick<CallPlace, 'departmentId' | 'stationId' | 'notSaid' | 'phone'>> {
   const device = await db.device.findUnique({ where: { id: context.deviceId }, select: { mode: true, currentSessionId: true } })
   const phone = device?.mode === 'PHONE'
-  if (!device?.currentSessionId) return { departmentId: null, stationId: null, phone }
-  const session = await db.floorSession.findUnique({ where: { id: device.currentSessionId }, select: { workerId: true, endedAt: true, departmentId: true, stationId: true } })
-  if (!session || session.workerId !== context.actorId || session.endedAt !== null) return { departmentId: null, stationId: null, phone }
-  return { departmentId: session.departmentId ?? null, stationId: session.stationId ?? null, phone }
+  const nowhere = { departmentId: null, stationId: null, notSaid: null, phone }
+  if (!device?.currentSessionId) return nowhere
+  const session = await db.floorSession.findUnique({ where: { id: device.currentSessionId }, select: { workerId: true, endedAt: true, departmentId: true, stationId: true, placeToldAt: true } })
+  if (!session || session.workerId !== context.actorId || session.endedAt !== null) return nowhere
+  if (session.departmentId !== null && session.placeToldAt === null) return { ...nowhere, notSaid: { departmentId: session.departmentId, stationId: session.stationId } }
+  return { departmentId: session.departmentId, stationId: session.stationId, notSaid: null, phone }
 }
 
 /** How far a tablet's clock may be off, and a tap before its sign-in was kept, and the sign-in still counts. */
@@ -209,9 +216,9 @@ export async function callPlaceOf(db: Reader, context: { readonly deviceId: stri
   if (session.stationId) {
     const station = await db.station.findUnique({ where: { id: session.stationId }, select: { lineId: true, status: true } })
     // The office closed that station since: the person stands at none, and their call goes to who hears it all the same.
-    if (station?.status === 'ACTIVE') return { stationId: session.stationId, lineId: station?.lineId ?? null, deviceStationId: device.stationId, departmentId: session.departmentId, phone: session.phone }
+    if (station?.status === 'ACTIVE') return { stationId: session.stationId, lineId: station?.lineId ?? null, deviceStationId: device.stationId, departmentId: session.departmentId, notSaid: null, phone: session.phone }
   }
-  return { stationId: device.stationId, lineId: device.lineId, deviceStationId: device.stationId, departmentId: session.departmentId, phone: session.phone }
+  return { stationId: device.stationId, lineId: device.lineId, deviceStationId: device.stationId, departmentId: session.departmentId, notSaid: session.notSaid, phone: session.phone }
 }
 // ── end owb-fl3 ──
 

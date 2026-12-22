@@ -60,6 +60,8 @@ const stationState = z.object({
   station: z.object({ ...place.shape, line: place.nullable() }).nullable(),
   tiles: z.array(z.object({ type: z.object({ id: z.string(), kind: z.enum(CALL_KINDS), ...typeWords }), open: callSchema.nullable() })),
   open: z.array(callSchema),
+  /** The department they stood in last on their own phone and have not said today: "Still at Cutting?". */
+  stoodAt: z.string().nullable().optional(),
   /** This person's call for a person hurt that somebody closed a short time ago. */
   closedHurt: z.object({ id: z.string(), by: z.enum(CALL_CLOSERS) }).nullable().optional(),
 })

@@ -15,10 +15,10 @@ const WORDS = 'Enter your PIN first: this passes a stop.'
 /** The refusal: `stepUp` (the PIN opens it) and the issue that says the app may ask it by itself and send the act again. */
 export class OwnPhonePinError extends DomainError {
   override name = 'OwnPhonePinError'
-  constructor() {
-    super('forbidden', WORDS, [
+  constructor(words: string = WORDS) {
+    super('forbidden', words, [
       { path: 'stepUp', message: 'Required.' },
-      { path: OWN_PHONE_PIN_ISSUE, message: WORDS },
+      { path: OWN_PHONE_PIN_ISSUE, message: words },
     ])
   }
 }

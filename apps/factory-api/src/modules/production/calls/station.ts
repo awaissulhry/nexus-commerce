@@ -138,6 +138,8 @@ export async function stationState(caller: CommandCaller) {
       subject,
       /** Said on every card of a person hurt, also when the call could not go out. */
       emergency: await siteNumberOf(db, place.site.id),
+      /** The department they stood in last and have not said today: "Still at Cutting?" is asked after a call went out. */
+      stoodAt: place.notSaid?.departmentId ?? null,
       station: station ? { id: station.id, code: station.code, name: station.name, line: station.line ? { id: station.line.id, code: station.line.code, name: station.line.name } : null } : null,
       tiles: tiles.map((tile) => ({
         type: { id: tile.id, code: tile.code, kind: tile.kind, labelIt: tile.labelIt, labelEn: tile.labelEn, labelI18n: tile.labelI18n, icon: tile.icon, colour: tile.colour, sortOrder: tile.sortOrder },

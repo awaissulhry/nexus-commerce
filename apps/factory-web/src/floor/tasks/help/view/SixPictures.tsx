@@ -22,12 +22,14 @@ const ICON: Readonly<Record<Picture, ReactNode>> = { machine: <Wrench />, materi
 export interface MoreCall {
   readonly typeId: string
   readonly name: string
+  /** The same in English, small beside it, where the page is in another alphabet; absent: none. */
+  readonly english?: string | null
   readonly icon: ReactNode
   /** Its open call's state, in words; null: none. */
   readonly state: string | null
 }
 
-export function SixPictures({ six, more, stateOf, onHurt, onDanger, onPicture, onMore }: {
+export function SixPictures({ six, more, stateOf, onHurt, onDanger, onPicture, onMore, onBasket }: {
   readonly six: readonly PictureTile<CallOffer>[]
   readonly more: readonly MoreCall[]
   /** What is known of the call behind a picture ("Seen", "Saved on this tablet"); null: nothing yet. */
@@ -38,13 +40,15 @@ export function SixPictures({ six, more, stateOf, onHurt, onDanger, onPicture, o
   readonly onDanger: () => void
   readonly onPicture: (tile: PictureTile<CallOffer>) => void
   readonly onMore: (typeId: string) => void
+  /** What is about a basket: scan it first. Absent: the basket is known, or nothing here is about one. */
+  readonly onBasket?: (() => void) | undefined
 }) {
   const t = useT('floor-help')
   const fw = useFloorWords('floor-help')
   return (
     <div className="fw-floor-stack">
       <HurtButton onPress={onHurt} />
-      {six.length > 0 ? (
+      {six.length > 0 || onBasket ? (
         <div className="fw-six" role="group" aria-label={t('six.title')}>
           {six.map((tile) => {
             const state = tile.type ? stateOf(tile.type.id) : null
@@ -55,6 +59,11 @@ export function SixPictures({ six, more, stateOf, onHurt, onDanger, onPicture, o
               </FloorButton>
             )
           })}
+          {onBasket ? (
+            <FloorButton size="lg" variant="secondary" className={`fw-six-tile ${departmentToneClass('pink')}`} data-picture="basket" icon={<Shirt />} onClick={onBasket}>
+              <span className="fw-six-word">{fw('six.basket')}</span>
+            </FloorButton>
+          ) : null}
         </div>
       ) : (
         <p className="fw-floor-lead">{t('tiles.none')}</p>
@@ -66,7 +75,7 @@ export function SixPictures({ six, more, stateOf, onHurt, onDanger, onPicture, o
       {more.length > 0 ? (
         <FloorList label={t('six.more')}>
           {more.map((call) => (
-            <FloorListRow key={call.typeId} icon={call.icon} title={call.name} meta={call.state ?? t('tiles.oneTap')} onPress={() => onMore(call.typeId)} />
+            <FloorListRow key={call.typeId} icon={call.icon} title={call.name} meta={[call.english, call.state ?? t('tiles.oneTap')].filter(Boolean).join(' · ')} onPress={() => onMore(call.typeId)} />
           ))}
         </FloorList>
       ) : null}

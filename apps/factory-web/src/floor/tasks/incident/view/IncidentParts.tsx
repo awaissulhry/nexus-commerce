@@ -60,6 +60,8 @@ export interface EmergencyModel {
   readonly help: HelpButton
   /** The places to tap once the call is out. */
   readonly departments?: readonly Department[]
+  /** Where they stood last and have not said today. */
+  readonly stoodAt?: string | null
   readonly online?: boolean
 }
 
@@ -182,7 +184,7 @@ function HelpCall({ model, t, onAction }: { model: EmergencyModel; t: Translate;
           </p>
           <ComingLines comers={help.comers ?? []} />
           {help.status === 'SENT' ? <HeardLine call={{ status: help.status, heard: help.heard }} /> : null}
-          {help.place ? <WhereAreYou departments={model.departments ?? []} placing={help.place === 'ask' ? null : help.place} online={model.online ?? true} send={({ departmentId }) => onAction({ type: 'hurtPlace', departmentId })} t={th} /> : null}
+          {help.place ? <WhereAreYou departments={model.departments ?? []} last={model.stoodAt ?? null} placing={help.place === 'ask' ? null : help.place} online={model.online ?? true} send={({ departmentId }) => onAction({ type: 'hurtPlace', departmentId })} t={th} /> : null}
           <FloorButton size="lg" variant="danger" icon={<BellRing />} onClick={() => onAction({ type: 'callHelp' })}>
             {tc('callAgain')}
           </FloorButton>
