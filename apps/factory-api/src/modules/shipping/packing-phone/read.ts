@@ -6,11 +6,11 @@ import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain
 import { clearedBy } from '@nexus/factory-domain/quality/release/basket'
 import { trackingRefusal } from '@nexus/factory-domain/shipping/own-transport/rules'
 import { labelCurrent } from '@nexus/factory-domain/shipping/cartons/rules'
-import { compareBoxes, courierName, openAgainRefusal, wayOf, type PaperMissing } from '@nexus/factory-domain/shipping/packing/phone'
+import { compareBoxes, courierName, openAgainRefusal, wayOf } from '@nexus/factory-domain/shipping/packing/phone'
 import { TYPED_SIZES_SHOWN } from '@nexus/factory-domain/shipping/packaging/typed-sizes'
 import { isTestLabel } from '@nexus/factory-domain/shipping/test-mode/rules'
 import { SHIPPING_DDT_ISSUE, SHIPPING_MANAGE, SHIPPING_PACK } from '@nexus/factory-domain/shipping/permissions'
-import type { CommandCaller } from '../../../core/command'
+import type { CommandCaller, CommandTx } from '../../../core/command'
 import { actorOf, type FloorContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { basketPicturesOf } from '../../production/baskets/pictures'
@@ -22,7 +22,7 @@ import { holdInForce } from '../cartons/store'
 import { companyTypedSizes } from '../cartons/typed-sizes'
 import type { PackCallers } from '../cells'
 import { shippingContextOf } from '../access'
-import { shipmentDocumentBlockers } from '../documents/read'
+import { askedToMake, lawPapersMissing } from '../papers-needed/full-box'
 import { floorPackages } from '../packages/floor'
 import type { FloorPackageView } from '../packages/contract'
 import { packersOf, type PackerRow, type PackerView } from '../packages/packer'
@@ -100,8 +100,6 @@ const scannable = (shipment: ShipmentRow, liveDdts: number): boolean =>
   (shipment.status === 'DRAFT' || shipment.status === 'PACKED') &&
   trackingRefusal({ status: shipment.status, transportBy: shipment.transportBy, manualTrackingNumber: shipment.manualTrackingNumber, parcels: shipment.parcels.map((parcel) => ({ trackingNumber: parcel.trackingNumber, providerId: parcel.carrierParcelId })), liveDdts }) === null
 
-const PAPER_OF: Readonly<Partial<Record<string, PaperMissing>>> = { DECLARATION_OF_CONFORMITY: 'DECLARATION', USER_INFORMATION: 'LEAFLET' }
-
 async function rowsOf(caller: CommandCaller, context: FloorContext, shipments: readonly ShipmentRow[], packages: readonly FloorPackageView[], now: Date): Promise<PhoneBoxRow[]> {
   const system = asTenantSystem(caller, context)
   const packageOf = new Map(packages.flatMap((pack) => pack.shipments.map((box) => [box.shipmentId, pack] as const)))
@@ -176,8 +174,9 @@ const placeOf = (shipment: ShipmentRow) => ({ companyId: shipment.companyId, sit
 
 /** What the law wants with these goods and is not on file, and who makes it. */
 async function paperOf(db: Reader, shipment: ShipmentRow, who: WhoHolds): Promise<PhoneBoxRow['paper']> {
-  const missing = [...new Set((await shipmentDocumentBlockers(db, shipment.id)).flatMap((check) => PAPER_OF[check.code] ?? []))]
-  return missing.length === 0 ? null : { missing, who: who(clearedBy('DOCUMENTS'), placeOf(shipment)) }
+  const papers = await lawPapersMissing(db as CommandTx, shipment.id)
+  if (papers.length === 0) return null
+  return { missing: [...new Set(papers.map((entry) => entry.paper))], who: who(clearedBy('DOCUMENTS'), placeOf(shipment)), asked: await askedToMake(db as CommandTx, papers) }
 }
 
 const FILE = { id: true, contentType: true, originalName: true, storeAccountId: true, thumbnailKey: true, storageKey: true, status: true } as const
@@ -254,7 +253,7 @@ async function inOrder(system: CommandCaller, context: FloorContext, shipments: 
   const full = shipments.filter((shipment) => shipment.status === 'DRAFT' && (scanned.get(shipment.id) ?? 0) >= shipment.lines.reduce((sum, line) => sum + line.quantity, 0))
   const waits = new Set<string>()
   await system.withClient(async (db: Reader) => {
-    for (const shipment of full) if ((await shipmentDocumentBlockers(db, shipment.id)).some((check) => PAPER_OF[check.code])) waits.add(shipment.id)
+    for (const shipment of full) if ((await lawPapersMissing(db as CommandTx, shipment.id)).length > 0) waits.add(shipment.id)
   })
   const today = businessDate(now)
   const dayOf = (shipment: ShipmentRow) => (shipment.packageId ? (leaves.get(shipment.id) ?? null) : firstDay(shipment, promised))

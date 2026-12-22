@@ -23,6 +23,8 @@ const paper = output({
   /** What is missing for the law; the box cannot leave before it is there. */
   missing: z.array(z.enum(PAPERS_MISSING)),
   who: person.nullable(),
+  /** Who has the open task to make it (the app asks when the box is full, or the office did): their name. */
+  asked: z.string().nullable(),
 })
 
 const row = {

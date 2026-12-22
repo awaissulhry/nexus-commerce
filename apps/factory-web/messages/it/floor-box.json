@@ -18,6 +18,7 @@
     "paperOffice": "Manca un documento: ufficio",
     "paperWaits": "Tutto dentro. Manca il documento: chiedi a {name}",
     "paperWaitsOffice": "Tutto dentro. Manca il documento: chiedi all'ufficio",
+    "paperAsked": "Tutto dentro. Documento chiesto a {name}",
     "labelsDue_one": "Stampa l'etichetta del collo {boxes}",
     "labelsDue_other": "Stampa le etichette dei colli {boxes}",
     "hold": "In attesa",
@@ -285,6 +286,7 @@
   "paper": {
     "title": "Manca un documento: chiedi a {name}",
     "titleOffice": "Manca un documento: chiedi all'ufficio",
+    "titleAsked": "Manca un documento: chiesto a {name}",
     "body": "Manca: {papers}. Il collo non può partire prima. È la legge.",
     "DECLARATION": "dichiarazione di conformità",
     "LEAFLET": "foglio per chi la usa",

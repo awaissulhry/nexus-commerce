@@ -364,7 +364,7 @@ function StopCard({ icon, title, body, children }: { readonly icon: ReactNode; r
 
 function PaperCard({ model, t }: { readonly model: BoxViewModel; readonly t: Translate }) {
   const paper = model.page!.box.paper!
-  return <StopCard icon={<FileWarning />} title={paper.who ? t('paper.title', { name: paper.who.name }) : t('paper.titleOffice')} body={t('paper.body', { papers: paper.missing.map((code) => t(`paper.${code}`)).join(', ') })} />
+  return <StopCard icon={<FileWarning />} title={paper.asked ? t('paper.titleAsked', { name: paper.asked }) : paper.who ? t('paper.title', { name: paper.who.name }) : t('paper.titleOffice')} body={t('paper.body', { papers: paper.missing.map((code) => t(`paper.${code}`)).join(', ') })} />
 }
 
 function TakenCard({ model, page, t, onAction }: { readonly model: BoxViewModel; readonly page: BoxPage; readonly t: Translate; readonly onAction: (action: BoxAction) => void }) {

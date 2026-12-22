@@ -116,7 +116,9 @@ function StateFlagOf({ row, t }: { readonly row: BoxRow; readonly t: Translate }
     return (
       <ToneFlag tone="red" icon={<FileWarning />}>
         {row.status === 'DRAFT' && row.packed >= row.pieces
-          ? row.paper.who
+          ? row.paper.asked
+            ? t('home.paperAsked', { name: row.paper.asked })
+            : row.paper.who
             ? t('home.paperWaits', { name: row.paper.who.name })
             : t('home.paperWaitsOffice')
           : row.paper.who

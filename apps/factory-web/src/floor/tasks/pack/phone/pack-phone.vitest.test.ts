@@ -330,6 +330,9 @@ describe('every case draws in the floor\'s three languages', () => {
     const list = (packed: number) => draw(createElement(BoxesWait, { boxes: { ...BOXES_WAIT, toPack: [{ ...row, packed }] }, rtl: false, now: 0, onOpen: () => undefined, onAll: () => undefined }), 'en')
     expect(list(row.pieces)).toContain('All in. The paper is missing: ask Quinn Demo')
     expect(list(0)).toContain('Paper missing: Quinn Demo')
+    // The app asked, or the office: the packer has nobody to look for.
+    const asked = draw(createElement(BoxesWait, { boxes: { ...BOXES_WAIT, toPack: [{ ...row, packed: row.pieces, paper: { ...row.paper!, asked: 'Ada Demo' } }] }, rtl: false, now: 0, onOpen: () => undefined, onAll: () => undefined }), 'en')
+    expect(asked).toContain('All in. Ada Demo was asked for the paper')
   })
   it('a box closed but not marked packed asks for the one press that is left', () => {
     expect(html('not-marked')).toContain('It is packed')
