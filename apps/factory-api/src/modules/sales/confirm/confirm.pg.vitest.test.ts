@@ -246,6 +246,26 @@ describe('a confirm taken back', () => {
     expect(events.map((event) => event.type)).not.toContain('sales_order.promise_changed')
     expect((await ok('sales', 'GET', orderUrl(id))).order.promiseDate).toBe('2099-04-01')
   })
+  it('an urgent order that a rule holds asks its second person at the second yes too', async () => {
+    const urgent = await confirmedOrder()
+    const normal = await confirmedOrder()
+    for (const id of [urgent, normal]) await ok('sales', 'POST', `${orderUrl(id)}/confirm/take-back`, { version: (await orderNow(id)).version })
+    await admin(`UPDATE "SalesOrder" SET "priorityLevel" = 'URGENT', "urgentReason" = 'Made-up race on Sunday' WHERE id = $1`, [urgent])
+    const rule = newId()
+    // It names Sales itself, who may not say its own yes: the order waits, and nobody is asked (the test's people are no real users).
+    await force(`INSERT INTO "ApprovalRule" (id, "tenantId", "companyId", kind, name, condition, "approverUserId", active, "effectiveFrom", "updatedAt") VALUES ($1, $2, $3, 'SALES_ORDER', 'Made-up: urgent orders', $4, $5, true, now() - interval '1 day', now())`, [rule, A.tenant, A.companyA, JSON.stringify({ combinator: 'and', rows: [{ id: 'r1', field: 'priorityLevel', operator: 'eq', value: 'URGENT' }] }), SESSIONS.sales!.actorId])
+    try {
+      const again = async (id: string) => {
+        const look = await ok('sales', 'GET', `${orderUrl(id)}/confirm/look`)
+        return ok('sales', 'POST', `${orderUrl(id)}/confirm`, { version: look.version, promiseDate: '2099-04-01', ...answersOf(look) })
+      }
+      expect(await again(urgent)).toMatchObject({ confirmed: false, waitsFor: 'YES' })
+      expect(await orderNow(urgent)).toMatchObject({ status: 'PENDING_APPROVAL' })
+      expect(await again(normal)).toMatchObject({ confirmed: true, waitsFor: null })
+    } finally {
+      await force(`UPDATE "ApprovalRule" SET active = false WHERE id = $1`, [rule])
+    }
+  })
   it('an invoice or a payment stands on it, each by its name', async () => {
     const id = await confirmedOrder()
     const [order] = await admin<{ companyId: string; partyId: string }>(`SELECT "companyId", "partyId" FROM "SalesOrder" WHERE id = $1`, [id])

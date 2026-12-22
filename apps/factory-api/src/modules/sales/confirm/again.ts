@@ -88,7 +88,8 @@ export async function confirmWaiting(caller: CommandCaller, orderId: string, bod
     // The customer's credit and the rules for a second person, as for a new order.
     const credit = await planOrderCredit(tools, { step: 'ORDER', partyId: order.partyId, companyId: order.companyId, grossAmount: order.grossAmount, currency: order.currency })
     await recordOrderCredit(tools, credit.plan, order.id)
-    const approval = await planOrderApproval(tools, { companyId: order.companyId, shape: await orderShapeOf(tx, order) })
+    const { priorityLevel } = await tx.salesOrder.findUniqueOrThrow({ where: { id: order.id }, select: { priorityLevel: true } })
+    const approval = await planOrderApproval(tools, { companyId: order.companyId, shape: await orderShapeOf(tx, { ...order, priorityLevel }) })
     const held = credit.status === 'PENDING_APPROVAL' ? ('CREDIT' as const) : approval.waits ? ('YES' as const) : null
     if (approval.waits) await askOrderApproval(tools, order.id, approval)
     if (held) {
