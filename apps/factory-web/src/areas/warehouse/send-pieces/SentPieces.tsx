@@ -135,9 +135,6 @@ function Body({ shipmentId, onChanged }: { readonly shipmentId: string; readonly
             <Banner tone="info" title={t('back.what')}>
               {t(back.note?.live ? 'back.note' : 'back.told', { number: back.note?.number ?? '' })}
             </Banner>
-            <Field label={t('back.why')}>
-              <Textarea rows={2} maxLength={300} value={why} onChange={(event) => setWhy(event.target.value)} />
-            </Field>
             <span className="fw-pww-chips">
               {(['rider', 'piece', 'stays'] as const).map((key) => (
                 <FilterChip key={key} pressed={why === t(`back.ready.${key}`)} onClick={() => setWhy(t(`back.ready.${key}`))}>
@@ -145,6 +142,9 @@ function Body({ shipmentId, onChanged }: { readonly shipmentId: string; readonly
                 </FilterChip>
               ))}
             </span>
+            <Field label={t('back.why')}>
+              <Textarea rows={2} maxLength={300} value={why} onChange={(event) => setWhy(event.target.value)} />
+            </Field>
             {problem ? <Banner tone="danger" title={problem} /> : null}
           </div>
         </WindowShell>

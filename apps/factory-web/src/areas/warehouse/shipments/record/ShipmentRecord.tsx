@@ -827,7 +827,7 @@ function RecordContainer({ shipmentId }: { shipmentId: string }) {
         // Lines & cartons
         onPack: () => pack(),
         onPackWindow: () => setPacking(true),
-        onLeft: () => (value ? leaving.left([{ id: value.id, number: value.number, version: version(), noWayBack: value.invoiceTravels === true, noteDay: value.noteDay ?? null }]) : undefined),
+        onLeft: () => (value ? leaving.left([{ id: value.id, number: value.number, version: version(), noWayBack: value.invoiceTravels === true, noteDay: value.noteDay ?? null, customer: value.party.legalName }]) : undefined),
         onTakeBackPack: () => setOpening(true),
         onUnpack: () => void write(async () => void (await unpack(api, shipmentId, version())), 'notice.unpacked'),
         onLineQuantity: (lineId, quantity) => lineQuantity(lineId, quantity),
