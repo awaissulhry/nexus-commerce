@@ -449,13 +449,14 @@ export function openShipmentOf(order: { readonly progress: { readonly readyNow?:
 
 /**
  * "Open points": what somebody asked (the number of Changes), the steps still to do, what is open beside them, and what the first print waits
- * for — each once: the print itself is not counted beside the points that stop it, nor a missing price twice.
+ * for — each once: the print itself is not counted beside the points that stop it, nor a missing price or the sizes that come later twice.
  */
 export function openPointsOf(asked: number | null, card: { readonly todo: readonly { readonly kind: string }[]; readonly still: readonly unknown[]; readonly also: readonly { readonly kind: string }[]; readonly onUs?: readonly { readonly kind: string }[] } | null, before: Pick<BeforePrint, 'rows' | 'stops'> | null | undefined): number | null {
   if (asked === null || card === null) return asked
   const steps = [...card.todo, ...card.also]
   const priceSaid = [...steps, ...(card.onUs ?? [])].some((row) => row.kind === 'NO_PRICE')
-  const print = (before?.rows ?? []).filter((row) => !(row.code === 'PRICE' && priceSaid)).length
+  const linesSaid = steps.some((row) => row.kind === 'LINES_WAIT')
+  const print = (before?.rows ?? []).filter((row) => !(row.code === 'PRICE' && priceSaid) && !(row.code === 'SIZES_TO_FOLLOW' && linesSaid)).length
   return asked + steps.filter((row) => !(row.kind === 'NOT_PRINTED' && print > 0)).length + card.still.length + print
 }
 

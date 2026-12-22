@@ -5,13 +5,18 @@ import { LOCALES } from '../../../../lib/i18n/locales'
 import { CATALOGUE, createTranslator } from '../../../../lib/i18n/messages'
 import { ORDER_FLOW_NS } from '../record/flow-words'
 import type { ConfirmLook, Question, SizeAsked } from './look-api'
-import { answered, answersBody, NO_ANSWERS, openCount, PO_NUMBER, priceSaidOf, questionSaid, questionsShown, saidOnly, sizeKey, sizesShown, whoSaid, withLate } from './questions'
+import { answered, answersBody, linesElsewhereOf, NO_ANSWERS, openCount, PO_NUMBER, priceSaidOf, questionSaid, questionsShown, saidOnly, sizeKey, sizesShown, whoSaid, withLate } from './questions'
 
 const size: SizeAsked = { lineId: 'line-1', seq: 1, words: 'large boy', sizes: ['48', '50'] }
 const ask = (code: string, answer: Question['answer'], words = 'Line 1: made-up words.'): Question => ({ code, answer, words })
-const look = (over: Partial<ConfirmLook> = {}): ConfirmLook => ({ usualDay: null, sizes: [], questions: [], notes: [], newAddresses: [], held: null, ahead: [], ...over })
+const look = (over: Partial<ConfirmLook> = {}): ConfirmLook => ({ usualDay: null, sizes: [], questions: [], notes: [], newAddresses: [], lineAddresses: [], held: null, ahead: [], ...over })
 
 describe('the questions of the Confirm window', () => {
+  it('rows that go to one other place are said once, with their numbers', () => {
+    const place = (seq: number, words: string) => ({ seq, words })
+    expect(linesElsewhereOf(look({ lineAddresses: [place(1, 'Made-up pier 4'), place(2, 'Made-up road 9'), place(3, 'Made-up pier 4')] }))).toEqual([{ seqs: [1, 3], words: 'Made-up pier 4' }, { seqs: [2], words: 'Made-up road 9' }])
+    expect(linesElsewhereOf(null)).toEqual([])
+  })
   it('a size in words stays open until somebody picks one; the pick goes with the order, never a guess', () => {
     const sizes = sizesShown([], look({ sizes: [size] }))
     expect(openCount(sizes, [], NO_ANSWERS)).toBe(1)

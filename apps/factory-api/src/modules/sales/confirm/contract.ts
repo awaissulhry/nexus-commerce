@@ -41,6 +41,8 @@ const look = output({
   notes: z.array(note),
   /** The delivery addresses the customer added that this yes is the yes to: the press names each with its version (`addressesRead`). */
   newAddresses: z.array(addressShown),
+  /** The lines that do not go where the order goes: where, in full, as the order takes it. */
+  lineAddresses: z.array(output({ seq: z.number().int(), words: z.string() })),
   /** null: the order cannot be made yet. */
   prices: notMoney(prices.nullable()),
   /** A line still lacks something the window asks in its own fields (a product, a colour, its pieces): in words. */

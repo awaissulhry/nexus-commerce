@@ -10,7 +10,7 @@ import { StopAnswer } from '../../../../../lib/window-shell/view/StopAnswer'
 import { useFlowWords } from '../../record/flow-words'
 import { promiseHintOf } from '../confirm-model'
 import type { ConfirmLook, Question, SizeAsked } from '../look-api'
-import { answered, openCount, PO_NUMBER, priceSaidOf, questionSaid, saidOnly, sizeKey, whoSaid, type ConfirmAnswers, type Pick } from '../questions'
+import { answered, linesElsewhereOf, openCount, PO_NUMBER, priceSaidOf, questionSaid, saidOnly, sizeKey, whoSaid, type ConfirmAnswers, type Pick } from '../questions'
 import './confirm-questions.css'
 
 const dayWords = (day: string, locale: 'it' | 'en'): string => formatDate(`${day.slice(0, 10)}T12:00:00Z`, { locale })
@@ -70,6 +70,7 @@ export function ConfirmQuestions({ model, actions }: { readonly model: Questions
   const yesLater = look?.notes.find((note) => note.code === 'YES_WHEN_PRICED') ?? null
   const waits = (look?.notes ?? []).filter((note) => note.code !== 'PRICE_LATER' && note.code !== 'YES_WHEN_PRICED')
   const priceSaid = priceSaidOf(look)
+  const elsewhere = linesElsewhereOf(look)
   const stillOpen = model.stillOpen ?? []
   const known = saidOnly(look)
   return (
@@ -128,7 +129,12 @@ export function ConfirmQuestions({ model, actions }: { readonly model: Questions
           </Banner>
         )
       })}
-      {priceLater || stillOpen.length > 0 || known.length > 0 ? <p className="fw-stop-lead">{f('cf.goodToKnow')}</p> : null}
+      {priceLater || stillOpen.length > 0 || known.length > 0 || elsewhere.length > 0 ? <p className="fw-stop-lead">{f('cf.goodToKnow')}</p> : null}
+      {elsewhere.map((place) => (
+        <Banner key={place.words} className="fw-cf-note" tone="info" title={f('cf.elsewhere', { count: place.seqs.length, seqs: place.seqs.join(', ') })}>
+          {place.words}
+        </Banner>
+      ))}
       {priceLater ? <Banner className="fw-cf-note" tone="info" title={f('cf.price.title')}>{who ? f('cf.price.who', { who }) : f('cf.price.nobody')}</Banner> : null}
       {yesLater ? <Banner className="fw-cf-note" tone="info" title={f('cf.yesWhenPriced.title')}>{whoSaid(yesLater.who, f) ? f('cf.yesWhenPriced.who', { who: whoSaid(yesLater.who, f)! }) : f('cf.yesWhenPriced.nobody')}</Banner> : null}
       {known.map((question) => {

@@ -65,7 +65,8 @@
     "printReading": "Controlliamo che cosa manca ancora alla stampa…",
     "release": "La Qualità lo rilascia: poi è pronto da spedire.",
     "shipmentDraft": "La spedizione {number} c’è: prepara la scatola.",
-    "shipmentPacked": "La spedizione {number} è imballata: consegnala, poi di’ che è partita."
+    "shipmentPacked": "La spedizione {number} è imballata: consegnala, poi di’ che è partita.",
+    "printUnread": "Non siamo riusciti a leggere cosa manca per la stampa. Apri la stampa: controlla di nuovo prima di stampare."
   },
   "warehouse": {
     "labelHere": "L’etichetta è qui. Inoltralo.",
@@ -153,7 +154,8 @@
       "more_other": "e altri {count} prezzi",
       "unread": "{customer} non ha ancora letto un prezzo: glielo dice la conferma.",
       "theCustomer": "Il cliente",
-      "deposit": "Con la conferma si chiede un acconto di {amount}."
+      "deposit": "Con la conferma si chiede un acconto di {amount}.",
+      "OFFER": "la nostra offerta, non hanno ancora detto sì"
     },
     "stillOpen": {
       "title_one": "{count} dettaglio ancora aperto",
@@ -278,7 +280,9 @@
       "words_other": "Con questo pulsante dici sì anche a questi indirizzi.",
       "readFirst_one": "Non è ancora partito niente. Leggi questo indirizzo, poi premi di nuovo: il pulsante dice sì anche a lui.",
       "readFirst_other": "Non è ancora partito niente. Leggi questi indirizzi, poi premi di nuovo: il pulsante dice sì anche a loro."
-    }
+    },
+    "elsewhere_one": "La riga {seqs} va a un altro indirizzo",
+    "elsewhere_other": "Le righe {seqs} vanno a un altro indirizzo"
   },
   "cr": {
     "why": {

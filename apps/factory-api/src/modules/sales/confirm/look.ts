@@ -28,6 +28,7 @@ class LookAnswer extends Error {
     readonly waits: readonly WillWait[] = [],
     readonly newAddresses: readonly AddressShown[] = [],
     readonly prices: ConfirmPrices | null = null,
+    readonly lineAddresses: readonly { readonly seq: number; readonly addressId: string | null; readonly words: string }[] = [],
   ) {
     super('A look at the Confirm, rolled back.')
   }
@@ -66,6 +67,8 @@ export async function lookAtConfirm(caller: CommandCaller, requestId: string, bo
         ...met.waits.map((wait) => ({ ...wait, who: [...wait.who] })),
       ],
       newAddresses: met.newAddresses.map((address) => ({ ...address })),
+      // A new one stands above the button already.
+      lineAddresses: met.lineAddresses.flatMap(({ seq, addressId, words }) => (met.newAddresses.some((address) => address.id === addressId) ? [] : [{ seq, words }])),
       // What each line costs and where that comes from; the amounts only for who sees prices.
       prices: met.prices ? { currency: met.prices.currency, lines: met.prices.lines.map((line) => ({ ...line, price: asMoney('price', line.price) })), depositAmount: asMoney('price', met.prices.depositAmount) } : null,
       held: met.held,
@@ -80,7 +83,7 @@ async function meetConfirm(caller: CommandCaller, context: OfficeContext, reques
       const met = await lookAtConfirmIn(tools, requestId, body.version, body)
       // Every stop at once, and what would stop the Print after it: nobody comes back for the next one.
       const stops = await confirmStops(tools.tx, met.current, met.held, met.problems)
-      throw new LookAnswer(met.checks, met.sizeQuestions, stops[0]?.words ?? null, [...stops, ...(await printStops(tools.tx, met.current, tools.now))], met.about ? await willWaitFor(tools.tx, met.about, context, tools.now) : [], met.newAddresses, met.prices)
+      throw new LookAnswer(met.checks, met.sizeQuestions, stops[0]?.words ?? null, [...stops, ...(await printStops(tools.tx, met.current, tools.now))], met.about ? await willWaitFor(tools.tx, met.about, context, tools.now) : [], met.newAddresses, met.prices, met.lineAddresses)
     })
   } catch (error) {
     if (error instanceof LookAnswer) return error

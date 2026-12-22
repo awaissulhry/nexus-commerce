@@ -118,6 +118,8 @@ export interface NextFacts {
   /** What stops the first print (before-print): how many points; and whether they are still read. */
   readonly printStops?: number
   readonly printReading?: boolean
+  /** What the print needs could not be read here: never "print" as if nothing were missing. */
+  readonly printUnread?: boolean
   /** In production, every basket past its last department: Quality releases it now. */
   readonly release?: boolean
   /** The pieces that are ready stand on a shipment that did not leave yet: its number, and whether its box is packed. */
@@ -131,6 +133,7 @@ export function nextKeyOf(life: OrderLife, printsNot: boolean, next: NextFacts =
   if (life === 'CONFIRMED' && printsNot) return 'lm.next.salesPrints'
   if (life === 'CONFIRMED' && (next.printStops ?? 0) > 0) return 'next.printStops'
   if (life === 'CONFIRMED' && next.printReading) return 'next.printReading'
+  if (life === 'CONFIRMED' && next.printUnread) return 'next.printUnread'
   if (life === 'IN_PRODUCTION' && next.release) return 'next.release'
   if (life === 'READY_TO_SHIP' && next.shipment) return next.shipment.packed ? 'next.shipmentPacked' : 'next.shipmentDraft'
   if (life === 'SHIPPED' && next.toWarehouse) return 'next.toWarehouse'

@@ -77,8 +77,19 @@ describe('one answer on the whole page: what is next, and what waits', () => {
     expect(openPointsOf(0, card, before())).toBe(3)
     // A price that is missing is one point, also when a row of the list says it too.
     expect(openPointsOf(1, { ...card, onUs: [{ kind: 'NO_PRICE' }] }, stopped)).toBe(1 + 2 + 2)
+    // So are the sizes that come later: the lines that wait say them.
+    const sizes: BeforePrint = { ...before(), rows: missingRowsOf({ state: 'READY', problems: [problem('SIZES_TO_FOLLOW', 'STRUCTURE')] }, []) }
+    expect([openPointsOf(0, card, sizes), openPointsOf(0, { ...card, also: [] }, sizes)]).toEqual([3, 1])
     expect(openPointsOf(0, { todo: [], still: [], also: [] }, null)).toBe(0)
     expect(openPointsOf(null, null, null)).toBeNull()
+  })
+})
+
+describe('the check of the print could not be read', () => {
+  it('the next step says so, never "print" as if nothing were missing', () => {
+    expect(nextKeyOf('CONFIRMED', false, { printUnread: true })).toBe('next.printUnread')
+    expect(nextKeyOf('CONFIRMED', false, { printStops: 1, printUnread: true })).toBe('next.printStops')
+    expect(nextKeyOf('CONFIRMED', false, {})).toBe('next.CONFIRMED')
   })
 })
 

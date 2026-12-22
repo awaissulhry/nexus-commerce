@@ -244,7 +244,7 @@ function FlowWhere({ order, model, actions, waiting, x }: { order: Order; model:
   // owr-buildc-f5 (row 15; P rec.js:141 nextBox, :102): the next box says the hold (the production read's), the way to our warehouse and
   // the customer's label; at our warehouse the note under it.
   const legs = warehouseFactsOf(model.flow.legs)
-  const next = { onHold: !!readOf(state)?.headline?.held, toWarehouse: legs.toWarehouse, label: legs.here?.label ?? null, printed /* gh-s1-walk2-order (E19) */, printStops: model.beforePrint?.stops ?? 0, printReading: model.beforePrint?.checks === 'reading', release: waitsRelease, shipment: openShipmentOf(order) }
+  const next = { onHold: !!readOf(state)?.headline?.held, toWarehouse: legs.toWarehouse, label: legs.here?.label ?? null, printed /* gh-s1-walk2-order (E19) */, printStops: model.beforePrint?.stops ?? 0, printReading: model.beforePrint?.checks === 'reading', printUnread: model.beforePrint?.checks === 'failed', release: waitsRelease, shipment: openShipmentOf(order) }
   // owr-buildc-f5f6s (OFFICE-ORDERS row 21; P ui.js:234): "Attach a mockup" under the empty viewer — S2's ONE act (Files › Waiting, owr-s2-f3c:
   // given only with files.upload + orders.manage) on the first line Files › Waiting lists as waiting for its mockup.
   const onAttach = actions?.files?.onAttachMockup

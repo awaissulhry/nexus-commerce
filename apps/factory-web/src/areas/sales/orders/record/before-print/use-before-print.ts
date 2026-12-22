@@ -14,6 +14,8 @@ export function useBeforePrint(api: ApiClient, order: Order | null, mayPrint: bo
   const [preview, setPreview] = useState<PrintPreview | null>(null)
   const [materials, setMaterials] = useState<MaterialsRead | null>(null)
   const [checks, setChecks] = useState<BeforePrint['checks']>('reading')
+  // What the print needs changes on other pages too (a certificate, a hold, the credit): back on this one, it is asked again.
+  const [back, setBack] = useState(0)
   const asks = order !== null && saysWhatIsMissing(order)
   const id = order?.id ?? null
   const version = order?.version ?? null
@@ -30,7 +32,13 @@ export function useBeforePrint(api: ApiClient, order: Order | null, mayPrint: bo
     )
     readPrintMaterials(api, id, abort.signal).then(setMaterials, () => undefined)
     return () => abort.abort()
-  }, [api, id, version, asks, mayPrint])
+  }, [api, id, version, asks, mayPrint, back])
+  useEffect(() => {
+    if (!asks || !mayPrint) return
+    const again = () => setBack((now) => now + 1)
+    window.addEventListener('focus', again)
+    return () => window.removeEventListener('focus', again)
+  }, [asks, mayPrint])
   return useMemo(() => {
     if (!asks || order === null) return null
     const rows = missingRowsOf(mayPrint ? preview : null, order.lines, materials ? { planned: materials.planned } : {})

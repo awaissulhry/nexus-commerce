@@ -78,7 +78,8 @@ import { carryOwnColumns } from '../own-columns/carry'
 import { requestMadeInCommand } from '../inquiries/order' // owr-s2-ov1c (BLOCKS A3): the request a draft came from, ORDERED (or QUOTED) at Confirm
 // owr-s2-ov2a (BLOCKS A8, A9, A12 + S4's A20 / A21; the override kit): the Confirm's checks, asked in ONE 409 before anything is written.
 import { overrideIssues, overrideOutcome, OVERRIDE_REASON, type CheckResult, type OverrideInput } from '@nexus/factory-domain/core/overrides'
-import { addressesUnread, type AddressRead, type AddressShown } from '@nexus/factory-domain/parties/address-approval'
+import { addressesUnread, addressInFull, type AddressRead, type AddressShown } from '@nexus/factory-domain/parties/address-approval'
+import { lineShipToOf, type LineShipTo } from '@nexus/factory-domain/sales/portal-ordering/grid'
 import { confirmSendChecks, dateClearedWords, MTM_AS_ORDER, mtmAsOrderCheck } from '@nexus/factory-domain/sales/portal-ordering/office'
 import type { Words } from '@nexus/factory-domain/sales/change-requests/rules' // s2-lines-tabs: the answer's warnings in both languages
 import { isIssueList } from '@nexus/factory-domain/sales/quotes/quotes'
@@ -1044,16 +1045,31 @@ export async function carryLineLayout(tx: CommandTools['tx'], requestId: string,
   await tx.salesOrder.update({ where: { id: orderId }, data: { lineLayout: lineLayout as Prisma.InputJsonValue }, select: { id: true } })
 }
 
+const NO_WORDS = { name: null, line2: null, province: null, contactName: null, phone: null, deliveryNotes: null } as const
+/** Each line's own delivery address as an order takes it now: the card of the address book as it reads, else what was typed at the line. */
+async function lineAddressesNow(db: Reader, lines: readonly LineRow[]): Promise<Map<string, LineShipTo>> {
+  const own = lines.filter((line) => line.shipTo !== null)
+  const ids = [...new Set(own.flatMap((line) => (line.shipToAddressId ? [line.shipToAddressId] : [])))]
+  const cards = new Map((ids.length === 0 ? [] : await db.partyAddress.findMany({ where: { id: { in: ids }, status: 'ACTIVE' }, select: { id: true, name: true, line1: true, line2: true, postalCode: true, city: true, province: true, country: true, contactName: true, phone: true } })).map((card) => [card.id, card]))
+  return new Map(own.map((line) => {
+    const card = line.shipToAddressId ? cards.get(line.shipToAddressId) : undefined
+    return [line.id, card ? lineShipToOf(card) : (line.shipTo as unknown as LineShipTo)]
+  }))
+}
+
 /**
  * s2-grid (session 2 PR 1, the Owner's plan D8): a request line's own delivery address (its copy and its address-book entry) onto
  * every order line the accept's map made from it, in the accept's transaction. A line going "as the order" writes nothing.
+ * An address of the address book is taken as its card reads now, as the order's own is: a card corrected since is not shipped by its old words.
  */
 export async function carryLineAddresses(tx: CommandTools['tx'], read: readonly LineRow[], lineMap: readonly AcceptLineMapEntry[]): Promise<void> {
   const byId = new Map(read.map((line) => [line.id, line]))
+  const copies = await lineAddressesNow(tx, read)
   for (const entry of lineMap) {
     const line = byId.get(entry.requestLineId)
-    if (!line || line.shipTo === null) continue
-    for (const into of entry.into) await tx.salesOrderLine.update({ where: { id: into.lineId }, data: { shipTo: line.shipTo as Prisma.InputJsonValue, shipToAddressId: line.shipToAddressId }, select: { id: true } })
+    const copy = line ? copies.get(line.id) : undefined
+    if (!line || !copy) continue
+    for (const into of entry.into) await tx.salesOrderLine.update({ where: { id: into.lineId }, data: { shipTo: copy as unknown as Prisma.InputJsonValue, shipToAddressId: line.shipToAddressId }, select: { id: true } })
   }
 }
 
@@ -1286,7 +1302,14 @@ export async function lookAtConfirmIn(tools: CommandTools, requestId: string, ve
     heldWords(error)
     return { checks, sizeQuestions: [], problems: [], newAddresses: await waitingAddresses(tools.tx, current.partyId, await addressIdsOfRequest(tools.tx, current)) }
   })
-  return { current, warnings, held, ...met, ...(held === null && body.as === 'ORDER' ? await aboutOrderOf(tools, current, body, met.checks) : { about: null, prices: null }) }
+  // Where a line goes when it does not go with the order, in full, as the order takes it.
+  const lines = await readLines(tools.tx, [current.id])
+  const copies = await lineAddressesNow(tools.tx, lines)
+  const lineAddresses = lines.flatMap((line) => {
+    const copy = copies.get(line.id)
+    return copy ? [{ seq: line.seq, addressId: line.shipToAddressId, words: addressInFull({ ...NO_WORDS, ...copy }) }] : []
+  })
+  return { current, warnings, held, lineAddresses, ...met, ...(held === null && body.as === 'ORDER' ? await aboutOrderOf(tools, current, body, met.checks) : { about: null, prices: null }) }
 }
 /** What each line of the order this Confirm would make costs and where that comes from, and the deposit it asks: said before the press, never taken silently. */
 export interface ConfirmPrices {
@@ -1305,7 +1328,7 @@ async function aboutOrderOf(tools: CommandTools, current: RequestRow, body: Acce
   const lines = order.priced.lines.flatMap((line, place): ConfirmPrices['lines'][number][] => {
     const seq = plan.lines[place]?.requestSeq
     if (seq === undefined) return []
-    const from: PriceFrom = line.priceToFollow === true ? 'NONE' : (line.priceSource ?? 'LIST')
+    const from: PriceFrom = line.priceToFollow === true ? 'NONE' : line.yearPrice === 'OFFER' ? 'OFFER' : (line.priceSource ?? 'LIST')
     const shown = [asked.get(seq)?.unitPriceShown, asked.get(seq)?.brandUnitPrice].flatMap((value) => priceOrNull(value ?? null) ?? [])
     return [{ seq, from, price: from === 'NONE' ? null : priceText(line.unitPrice), pieces: line.quantity, seen: from === 'NONE' || from === 'AGREED' || shown.some((price) => samePrice(price, line.unitPrice)) }]
   })

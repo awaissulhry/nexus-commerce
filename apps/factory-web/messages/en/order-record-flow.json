@@ -65,7 +65,8 @@
     "printReading": "We check what the print still needs…",
     "release": "Quality releases it: then it is ready to ship.",
     "shipmentDraft": "Shipment {number} is made: pack its box.",
-    "shipmentPacked": "Shipment {number} is packed: hand it over, then say that it left."
+    "shipmentPacked": "Shipment {number} is packed: hand it over, then say that it left.",
+    "printUnread": "We could not read what the print still needs. Open the print: it checks again before anything prints."
   },
   "warehouse": {
     "labelHere": "The label is here. Send it on.",
@@ -153,7 +154,8 @@
       "more_other": "and {count} more prices",
       "unread": "{customer} read no price yet: the confirmation tells them.",
       "theCustomer": "The customer",
-      "deposit": "With the confirmation they are asked for a deposit of {amount}."
+      "deposit": "With the confirmation they are asked for a deposit of {amount}.",
+      "OFFER": "our offer, no yes from them yet"
     },
     "stillOpen": {
       "title_one": "{count} detail still open",
@@ -278,7 +280,9 @@
       "words_other": "This button says yes to these addresses too.",
       "readFirst_one": "Nothing was sent yet. Read this address, then press again: the button says yes to it too.",
       "readFirst_other": "Nothing was sent yet. Read these addresses, then press again: the button says yes to them too."
-    }
+    },
+    "elsewhere_one": "Row {seqs} goes to another address",
+    "elsewhere_other": "Rows {seqs} go to another address"
   },
   "cr": {
     "why": {
