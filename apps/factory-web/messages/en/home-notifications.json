@@ -446,6 +446,7 @@
         "softer": {
           "quoteDiscount": "{actor} changed a rule at {record}: more discount may be given without asking",
           "quoteMargin": "{actor} changed a rule at {record}: a quote may earn less before somebody must say yes",
+          "quoteMarginRole": "{actor} changed a rule at {record}: the quotes of one role may earn less before somebody must say yes",
           "quoteDeposit": "{actor} changed a rule at {record}: a customer pays less before we start",
           "cancelFee": "{actor} changed a rule at {record}: a cancelled order costs the customer less",
           "returnFee": "{actor} changed a rule at {record}: a return costs the customer less",
@@ -462,6 +463,7 @@
           "whoLetsGo": "{actor} changed a rule at {record}: who put goods on hold may also let them go",
           "leatherReport": "{actor} changed a rule at {record}: a report of the supplier is enough for leather again",
           "smallestGroup": "{actor} changed a rule at {record}: figures are shown for smaller groups of people",
+          "figureRoles": "{actor} changed a rule at {record}: one more role sees the figures of one person",
           "noSkill": "{actor} changed a rule at {record}: a worker without the skill for a step is held back less",
           "lockReport": "{actor} changed a rule at {record}: locking a machine reports no danger any more"
         },

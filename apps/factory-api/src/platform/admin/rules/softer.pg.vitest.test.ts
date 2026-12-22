@@ -10,11 +10,21 @@ import { buildApp } from '../../../core/app'
 import { callerFor } from '../../../core/command'
 import { testAuthenticator, type RequestContext, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
+import { sameAnswer } from '@nexus/factory-domain/org/rules'
+import { WATCHED_RULES } from '@nexus/factory-domain/org/softer'
 import { saveSeparation } from '../../../modules/inventory/counts-depth/separation'
 import { putPayablesSettings } from '../../../modules/payables/settings'
+import { changeSettings } from '../../../modules/people/privacy/privacy'
+import { saveReleaseRule } from '../../../modules/quality/final/rule'
+import { saveHoldSettings } from '../../../modules/quality/holds/settings'
+import { saveDuties } from '../../../modules/quality/rules/duties'
+import { saveCutoffs } from '../../../modules/sales/change-requests/settings'
+import { saveMarginFloors } from '../../../modules/sales/price-waterfall/floors'
+import { savePolicy } from '../../../modules/sales/returns/policy'
 import { saveSalesSettings } from '../../../modules/sales/quotes/settings'
 import { startHarness, type Harness } from '../../auth/sessions/testing/harness'
 import { fanOut, fanOutEvents } from '../../notifications/fan-out'
+import { foundOf } from './read'
 import { systemContext } from '../../outbox/system'
 await vi.hoisted(async () => (await import('@nexus/factory-db/testing')).seedsAsWritten())
 
@@ -23,7 +33,8 @@ await vi.hoisted(async () => (await import('@nexus/factory-db/testing')).seedsAs
  * rules' own parts, then the worker's fan-out on what they wrote.
  *   1. one line to each Owner who reaches the company, never to who did it; it says what is let through now, never an amount;
  *   2. a stricter answer, or the same again, is nobody's news;
- *   3. a limit for supplier invoices that goes up asks for a fresh code, one that goes down does not.
+ *   3. every page that changes such a rule is heard, once for one save;
+ *   4. a limit for supplier invoices that goes up asks for a fresh code, one that goes down does not.
  * Made-up names. Run with `node scripts/factory/run-pg-tests.mjs platform/admin/rules/softer`.
  */
 
@@ -73,7 +84,7 @@ beforeAll(async () => {
     { database: h.database, routesRoot: fileURLToPath(new URL('../../..', import.meta.url)), authenticate: testAuthenticator((request) => { const who = String(request.headers['x-test-session']); return who in PEOPLE ? contextOf(who as Person) : null }) },
   )
   site = (await admin('SELECT id FROM "Site" WHERE "companyId" = $1 ORDER BY code LIMIT 1', [A]))[0]!.id
-  for (const table of ['SalesSettings', 'PayablesSettings', 'InventorySettings', 'ProductionSettings']) await admin(`DELETE FROM "${table}"`)
+  for (const table of ['SalesSettings', 'PayablesSettings', 'InventorySettings', 'ProductionSettings', 'QualitySettings', 'PeopleSettings']) await admin(`DELETE FROM "${table}"`)
   for (const key of ['owner', 'finance'])
     if (!(await admin('SELECT id FROM "Role" WHERE key = $1', [key]))[0]) await admin(`INSERT INTO "Role" (id, "tenantId", key, name, audience, system, permissions, "requireMfa") VALUES ($1, $2, $3, $3, 'OFFICE', true, $4, false)`, [newId(), T, key, permissionsOf(key)])
   for (const [who, id] of Object.entries(PEOPLE)) {
@@ -109,7 +120,7 @@ describe('a rule gets softer', () => {
   })
 
   it('who did it hears nothing; the other Owner does; an Owner of another company does not', async () => {
-    const settings = { companyId: A, marginFloorPct: '20', discountLimitPct: '30', defaultValidityDays: 30, defaultDepositPct: null }
+    const settings = { companyId: A, marginFloorPct: '20', discountLimitPct: '30', defaultValidityDays: 30, defaultDepositPct: '30' }
     let codes = 0
     await saveSalesSettings(callerOf('otto'), settings as never, undefined, () => void (codes += 1))
     expect(codes).toBe(1)
@@ -133,5 +144,81 @@ describe('a rule gets softer', () => {
     const lines = await told()
     expect(Object.keys(lines)).toEqual(['olga'])
     expect(lines.olga).toMatchObject({ messageKey: 'notifications.rules.softerMany', params: { count: 2 }, anchor: 'rule:changed', recordLabel: (await admin('SELECT name FROM "Tenant" WHERE id = $1', [T]))[0]!.name })
+  })
+
+  const none = { stepUp: () => {} }
+  const versionOf = async (table: string, id: string) => (await admin(`SELECT version FROM "${table}" WHERE id = $1`, [id]))[0]?.version as number | undefined
+  const customer = async () => {
+    const id = newId()
+    await admin(`INSERT INTO "Party" (id, "tenantId", code, kind, roles, "legalName") VALUES ($1, $2, $3, 'ORGANISATION', '{CUSTOMER}', 'Seed Racing')`, [id, T, `SEED-${id.slice(-6)}`])
+    return id
+  }
+
+  it('who releases and who lets go, on each of the three pages that ask it: one line each time, also from the card that tells three pages', async () => {
+    const one = await customer()
+    const release = async (body: Json) => saveReleaseRule(callerOf('otto'), { companyId: A, version: (await versionOf('QualitySettings', A)) ?? 0, reason: 'Seed peak week', ...body } as never, none)
+    await release({ releaseFourEyes: 'ALWAYS', secondPersonPartyIds: [one] })
+    expect(await told()).toEqual({})
+    await release({ releaseFourEyes: 'WHEN_REQUIRED', secondPersonPartyIds: [one] })
+    expect(await told()).toMatchObject({ olga: { messageKey: 'notifications.rules.softer.whoReleases', anchor: 'rule:whoReleases' } })
+    // A customer off the list of those who always want a second person.
+    await release({ releaseFourEyes: 'WHEN_REQUIRED', secondPersonPartyIds: [] })
+    expect(await told()).toMatchObject({ olga: { messageKey: 'notifications.rules.softer.whoReleases' } })
+    await saveHoldSettings(callerOf('otto'), { companyId: A, version: (await versionOf('QualitySettings', A))!, placerMayRelease: true, reason: 'Seed peak week' }, none)
+    expect(await told()).toMatchObject({ olga: { messageKey: 'notifications.rules.softer.whoLetsGo' } })
+    const duties = async (body: Json) => saveDuties(callerOf('otto'), { companyId: B, version: (await versionOf('QualitySettings', B)) ?? 0, reason: 'Seed peak week', ...body } as never, none)
+    await duties({ releaseFourEyes: 'ALWAYS', fourEyesConditions: ['CUSTOMER', 'OVERRIDE'], secondPersonPartyIds: [one], placerMayRelease: false })
+    expect(await told()).toEqual({})
+    await duties({ releaseFourEyes: 'WHEN_REQUIRED', fourEyesConditions: ['OVERRIDE'], secondPersonPartyIds: [], placerMayRelease: true })
+    expect((await admin(`SELECT DISTINCT type FROM "OutboxEvent" WHERE subject = $1 AND type LIKE 'quality.%rule%'`, [B])).length).toBe(3)
+    const lines = await told()
+    expect(Object.keys(lines).sort()).toEqual(['bea', 'olga'])
+    expect(lines.olga).toMatchObject({ messageKey: 'notifications.rules.softerMany', params: { count: 2 } })
+  })
+
+  it('the lowest margin of one role, a return that costs less, one more role that sees a person’s figures: each has its line', async () => {
+    await saveMarginFloors(callerOf('otto'), { companyId: A, version: (await versionOf('SalesSettings', A))!, floors: { finance: '0' } })
+    const lines = await told()
+    expect(Object.keys(lines)).toEqual(['olga'])
+    expect(lines.olga).toMatchObject({ messageKey: 'notifications.rules.softer.quoteMarginRole', anchor: 'rule:quoteMargin' })
+    await saveMarginFloors(callerOf('otto'), { companyId: A, version: (await versionOf('SalesSettings', A))!, floors: { finance: '30' } })
+    expect(await told()).toEqual({})
+    const returns = async (restockingFeePct: string) => savePolicy(callerOf('otto'), { companyId: A, version: await versionOf('SalesSettings', A), windowDays: 14, goodsDueDays: 14, freightPaidBy: null, conditions: null, restockingFeePct })
+    await returns('20')
+    expect(await told()).toEqual({})
+    await returns('5')
+    expect(await told()).toMatchObject({ olga: { messageKey: 'notifications.rules.softer.returnFee' } })
+    const figures = async (figureRoleKeys: string[]) => changeSettings(callerOf('otto'), A, { minimumGroupSize: 5, figureRoleKeys, reason: 'Seed peak week', version: await versionOf('PeopleSettings', A) }, none)
+    await figures(['owner'])
+    await told()
+    await figures(['finance', 'owner'])
+    expect(await told()).toMatchObject({ olga: { messageKey: 'notifications.rules.softer.figureRoles', anchor: 'rule:smallestGroup' } })
+  })
+
+  it('the first own quote rules of a company take the fee and the limits of a cancel along: nothing gets softer unseen', async () => {
+    const quotes = { marginFloorPct: '20', discountLimitPct: '15', defaultValidityDays: 30, defaultDepositPct: '30' }
+    await saveSalesSettings(callerOf('otto'), quotes as never)
+    await saveCutoffs(callerOf('otto'), { version: (await versionOf('SalesSettings', T))!, cancelCutoffStatus: 'IN_PRODUCTION', cancelCutoffDays: 10, changeCutoffStatus: 'READY', cancelFeePct: '15' }, undefined, { now: () => new Date() })
+    await told()
+    expect(await versionOf('SalesSettings', B)).toBeUndefined()
+    const { settings } = await saveSalesSettings(callerOf('otto'), { companyId: B, ...quotes, discountLimitPct: '12' } as never)
+    expect(await told()).toEqual({})
+    expect((await admin('SELECT "cancelFeePct"::text AS fee, "cancelCutoffStatus" AS cancel, "cancelCutoffDays" AS days, "changeCutoffStatus" AS change, version FROM "SalesSettings" WHERE id = $1', [B]))[0]).toEqual({ fee: '15.0000', cancel: 'IN_PRODUCTION', days: 10, change: 'READY', version: (settings as Json).version })
+    // The next save with the answered version goes through.
+    await saveSalesSettings(callerOf('otto'), { companyId: B, ...quotes, version: (settings as Json).version } as never)
+    expect(await told()).toMatchObject({ olga: { messageKey: 'notifications.rules.softer.quoteDiscount' } })
+  })
+
+  it('every watched rule is looked for under the name its own part writes into the history, and held against the answer its part starts with', async () => {
+    const found = new Map((await foundOf(callerOf('otto'), { companyId: A, siteId: site })).map((rule) => [rule.id, rule]))
+    for (const rule of WATCHED_RULES) {
+      const own = found.get(rule.id)
+      expect(own?.trail.type, rule.id).toBe(rule.table)
+      // The sum beside the percent of one rule: the list shows the percent.
+      if (rule.path === 'differenceToleranceAmount') continue
+      expect(own?.trail.paths, rule.id).toContain(rule.written ?? rule.path)
+      const usual = own?.margin ? own.margin.usualPct : own?.usual
+      expect(sameAnswer(usual ?? null, rule.usual), `${rule.id}: ${String(usual)} is not ${String(rule.usual)}`).toBe(true)
+    }
   })
 })

@@ -446,6 +446,7 @@
         "softer": {
           "quoteDiscount": "{actor} ha cambiato una regola di {record}: si può dare più sconto senza chiedere",
           "quoteMargin": "{actor} ha cambiato una regola di {record}: un preventivo può rendere meno prima che serva un sì",
+          "quoteMarginRole": "{actor} ha cambiato una regola di {record}: i preventivi di un ruolo possono rendere meno prima che serva un sì",
           "quoteDeposit": "{actor} ha cambiato una regola di {record}: un cliente paga meno prima che iniziamo",
           "cancelFee": "{actor} ha cambiato una regola di {record}: un ordine annullato costa meno al cliente",
           "returnFee": "{actor} ha cambiato una regola di {record}: un reso costa meno al cliente",
@@ -462,6 +463,7 @@
           "whoLetsGo": "{actor} ha cambiato una regola di {record}: chi ha bloccato la merce può anche sbloccarla",
           "leatherReport": "{actor} ha cambiato una regola di {record}: per la pelle basta di nuovo il rapporto del fornitore",
           "smallestGroup": "{actor} ha cambiato una regola di {record}: i dati si vedono per gruppi di persone più piccoli",
+          "figureRoles": "{actor} ha cambiato una regola di {record}: un altro ruolo vede i dati di una sola persona",
           "noSkill": "{actor} ha cambiato una regola di {record}: un addetto senza la competenza per una fase è fermato di meno",
           "lockReport": "{actor} ha cambiato una regola di {record}: bloccare una macchina non segnala più un pericolo"
         },
