@@ -129,6 +129,8 @@ export const todayContract = defineContract({
       total: notMoney(z.number().int()),
       items: z.array(item),
       nextCursor: z.string().nullable(),
+      /** Where a person was hurt (attention FIRST_KINDS): under the company and site filters only, so a page of one category says them too. */
+      first: z.array(item),
       /** What I decided today (GET /home/today/handled lists it). */
       handled: output({ today: z.number().int() }),
       live,

@@ -1,6 +1,7 @@
 import { ValidationError } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import {
+  FIRST_KINDS,
   countsOf,
   isPersonalKind,
   liveEventsOf,
@@ -128,7 +129,9 @@ export async function today(caller: CommandCaller, query: TodayQuery) {
   // A tile's count is a lower bound when a source of one of its kinds stopped at its limit.
   const completeFor = (category: Category | null) => answers.every((answer) => answer.complete || (category !== null && KIND_RULES[answer.kind].category !== category))
   const page = pageOf(shown, cursor, query.limit)
-  const names = await caller.withClient((db) => peopleNames(db, page.items.flatMap((item) => [item.actions.assigned?.toId, item.actions.assigned?.byId, item.actions.acknowledged?.byId])))
+  // A person was hurt: every answer says it, whatever its category or page.
+  const first = mine.filter((item) => FIRST_KINDS.has(item.kind))
+  const names = await caller.withClient((db) => peopleNames(db, [...first, ...page.items].flatMap((item) => [item.actions.assigned?.toId, item.actions.assigned?.byId, item.actions.acknowledged?.byId])))
   return {
     asOf: toUtcIso(viewer.now),
     today: viewer.today,
@@ -154,6 +157,7 @@ export async function today(caller: CommandCaller, query: TodayQuery) {
     total: shown.length,
     items: page.items.map((item) => itemView(item, names, viewer.personId)),
     nextCursor: page.nextCursor,
+    first: first.map((item) => itemView(item, names, viewer.personId)),
     /** "Handled today: N" (what I decided today: GET /home/today/handled). */
     handled: { today: await handledCount(caller, viewer) },
     // The kinds the person acts on: their rows change after these events (every one has a live rule: GET /live).

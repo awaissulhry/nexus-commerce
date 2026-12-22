@@ -28,7 +28,7 @@ import { attentionFor, presentItem } from './present'
 import { FLOW_LENSES, LENS_RULES, lensesFor, orderStageOf, stagesOf, invoiceStageOf } from './flow'
 import { complianceActs, deadlineSeverity, heldWorkOrderSeverity, hoursUnconfirmed, mailSeverity, openDuties, orderPromiseState, privacySeverity, registerSeverity } from './states'
 import { WAITING_RULES, waitingFor, type WaitingCandidate } from './waiting'
-import { CODE_WORDS, EN_TEMPLATES, invoiceToIssueShipmentWords, invoiceToIssueWords, mailToSortWords, orderPromiseWords, phrase, render, styleComplianceWords, whyKey, workOrderHeldWords, type Phrase } from './words'
+import { CODE_WORDS, EN_TEMPLATES, inailDeadlineWords, invoiceToIssueShipmentWords, invoiceToIssueWords, mailToSortWords, orderPromiseWords, phrase, render, styleComplianceWords, whyKey, workOrderHeldWords, type Phrase } from './words'
 
 const TENANT = '01900000-0000-7000-8000-000000000001'
 const A = '01900000-0000-7000-8000-00000000000a'
@@ -189,6 +189,20 @@ describe('rank, groups, pages and tiles', () => {
     ])
     expect(attentionFor(viewer, [...rows].reverse()).map((item) => item.key)).toEqual(ranked.map((item) => item.key))
     expect([...ranked].sort(compareItems)).toEqual(ranked)
+  })
+
+  it('where a person was hurt stands before everything, also before what is late since longer', () => {
+    const hurt = [candidate('HURT_REPORT', { severity: 'HIGH', due: null }), candidate('INAIL_DEADLINE', { severity: 'HIGH', due: '2026-10-30' }), candidate('ACCIDENT_REPORTED', { severity: 'HIGH', due: null, since: new Date('2026-10-01T09:00:00.000Z') })]
+    const ranked = attentionFor(viewer, [...rows, ...hurt])
+    expect(ranked.slice(0, 4).map((item) => item.record.label)).toEqual([hurt[1]!, hurt[2]!, hurt[0]!, rows[3]!].map((row) => row.record.label))
+    // A page goes on after one of them without losing the next.
+    const page = pageOf(ranked, null, 1)
+    expect(pageOf(ranked, parseCursor(page.nextCursor!)!, 1).items[0]!.key).toBe(ranked[1]!.key)
+  })
+
+  it('the report to INAIL says its hours, and when it is late', () => {
+    const words = (minutesLeft: number) => inailDeadlineWords({ number: 'INC-1', dueAt: '30/10/2026 09:00', minutesLeft }).sentence
+    expect([words(11 * 60 + 5), words(59), words(-1)].map((phrase) => [phrase.key, phrase.params.count])).toEqual([['INAIL_DEADLINE.DUE', 11], ['INAIL_DEADLINE.LAST_HOUR', undefined], ['INAIL_DEADLINE.LATE', undefined]])
   })
 
   it('groups and due words', () => {

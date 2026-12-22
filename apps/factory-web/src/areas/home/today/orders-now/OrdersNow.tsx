@@ -19,7 +19,7 @@ import { cardPictureOf } from '../../../production/baskets/model'
 import { readSheet, type SheetRowRead, type SheetTiles } from '../../../sales/orders/list/office-sheet/api'
 import { Button } from '@nexus/ui/primitives'
 import { fetchToday } from '../api'
-import { TODAY_INCLUDE, type TodayItem } from '../model'
+import { TODAY_INCLUDE } from '../model'
 import { queueItem } from '../links'
 import { sentenceText } from '../words'
 import { TILE_LOOK } from '../../../sales/orders/list/office-sheet/tile-look'
@@ -56,7 +56,8 @@ type Read<T> = { readonly status: 'loading' } | { readonly status: 'ready'; read
  * "Needs you" counts everything that only THIS person can solve: the orders' next acts they have the right for, the prices they set, what the
  * confirmed orders lack before the print and they solve (print-needs), what they are asked to decide, their tasks and where they were named
  * (./my-queue). ONE row for one order (./one-order): its next act, and "+ 3 more on this order" with the other points in place; the number of the
- * card is the number of its rows. The alerts are everybody's: one line with their number. It never says "Nothing waits" while the bell has a new line for them, and
+ * card is the number of its rows. Where a person was hurt (an accident to read, the hours of the report to INAIL) stands first, for who keeps it. The
+ * other alerts are everybody's: one line with their number. It never says "Nothing waits" while the bell has a new line for them, and
  * a factory without an order says what is still to do before the first one. "The factory now": each tile names
  * its department's number ("7 · Design", office.js:49) and an empty tile says "—". The tiles are the board's columns — the six and every
  * department on a running basket's route (S5's boardColumns = the prototype's usedStages): Design and Molding show when a basket goes
@@ -82,7 +83,7 @@ function Now() {
   const [production, setProduction] = useState<Read<{ rows: readonly SheetRowRead[]; partial: boolean }>>({ status: 'loading' })
   const [board, setBoard] = useState<Read<Board>>({ status: 'loading' })
   // owb-of-lm11: every row that needs the person (approvals, alerts, tasks, mentions: today's queue), page by page ("Show more").
-  const [queue, setQueue] = useState<Read<{ items: readonly TodayItem[]; cursor: string | null; more: boolean }>>({ status: 'loading' })
+  const [queue, setQueue] = useState<Read<Pick<MyQueue, 'items' | 'first'> & { cursor: string | null; more: boolean }>>({ status: 'loading' })
   // owr-s2-5 (O5 b): the 7 newest log lines across the orders the reader sees.
   const [changes, setChanges] = useState<LastChangesRead>({ status: 'loading' })
   const home = useT('home')
@@ -114,17 +115,17 @@ function Now() {
     if (!queued) return
     const control = new AbortController()
     fetchToday(api, { include: TODAY_INCLUDE }, control.signal)
-      .then((answer) => !control.signal.aborted && setQueue({ status: 'ready', value: { items: answer.items, cursor: answer.nextCursor, more: false } }))
+      .then((answer) => !control.signal.aborted && setQueue({ status: 'ready', value: { items: answer.items, first: new Set(answer.first.map((item) => item.key)), cursor: answer.nextCursor, more: false } }))
       .catch(() => !control.signal.aborted && setQueue({ status: 'failed' }))
     return () => control.abort()
   }, [api, queued])
   const onMore = () => {
     if (queue.status !== 'ready' || !queue.value.cursor || queue.value.more) return
-    const { items, cursor } = queue.value
-    setQueue({ status: 'ready', value: { items, cursor, more: true } })
+    const { items, first, cursor } = queue.value
+    setQueue({ status: 'ready', value: { items, first, cursor, more: true } })
     fetchToday(api, { include: TODAY_INCLUDE, cursor })
-      .then((page) => setQueue({ status: 'ready', value: { items: [...items, ...page.items], cursor: page.nextCursor, more: false } }))
-      .catch(() => setQueue({ status: 'ready', value: { items, cursor, more: false } }))
+      .then((page) => setQueue({ status: 'ready', value: { items: [...items, ...page.items], first, cursor: page.nextCursor, more: false } }))
+      .catch(() => setQueue({ status: 'ready', value: { items, first, cursor, more: false } }))
   }
 
   useEffect(() => {
@@ -167,8 +168,8 @@ function Now() {
   // The factory's mailbox lets no mail out: first of all, for who can repair it (the queue of everyone else has its own row of it).
   const mailStopped = mailCardOf(mail, acts)
   // One row for one order: what several lists say about the same one stands together, its next step first (./one-order).
-  const asked = queued ? (queue.status === 'ready' ? queue.value.items : []) : mine.status === 'ready' ? mine.value.items : []
-  const orderRows = onePerOrder(pointsOf({ prices: prices.rows, lacks: lacks ?? [], needs, needKey: needKeyOf, items: asked, numbers: numbersOf(rows ?? []) }))
+  const asked = queued ? (queue.status === 'ready' ? queue.value : null) : mine.status === 'ready' ? mine.value : null
+  const orderRows = onePerOrder(pointsOf({ prices: prices.rows, lacks: lacks ?? [], needs, needKey: needKeyOf, items: asked?.items ?? [], ...(asked ? { first: asked.first } : {}), numbers: numbersOf(rows ?? []) }))
   const [pricing, setPricing] = useState<PriceWaiting | null>(null)
   // A factory without any order yet: the next step is to get it ready.
   const empty = orders && first.status === 'ready' && first.value.rows.length === 0

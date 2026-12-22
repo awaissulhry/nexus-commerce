@@ -127,6 +127,8 @@ export const todaySchema = z.object({
   total: z.number().int(),
   items: z.array(todayItemSchema),
   nextCursor: z.string().nullable(),
+  /** Where a person was hurt: they stand before everything, whatever category was asked. */
+  first: z.array(todayItemSchema).default([]),
   /** "Handled today: N" (what the person decided today). */
   handled: z.object({ today: z.number().int() }),
   live: z.object({ events: z.array(z.string()) }),

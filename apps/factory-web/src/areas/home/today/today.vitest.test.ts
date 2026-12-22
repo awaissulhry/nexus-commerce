@@ -373,7 +373,7 @@ describe('navigation, pages, words and the design fixtures', () => {
     used.add('today.kind.DESIGNER_WAITS')
     used.add('today.kind.FLOOR_ASK')
     used.add('today.kind.MACHINE_BROKEN')
-    used.add('today.kind.HURT_REPORT')
+    for (const kind of ['ACCIDENT_REPORTED', 'INAIL_DEADLINE', 'HURT_REPORT']) used.add(`today.kind.${kind}`)
     used.add('today.kind.LEFT_SIGN_IN_OPEN')
     // B-W2b-386: shipments at risk of missing their promise.
     used.add('today.kind.SHIPMENT_AT_RISK')

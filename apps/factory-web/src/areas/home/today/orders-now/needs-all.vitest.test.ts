@@ -8,7 +8,8 @@ import { mayReady } from './FactoryReady'
 import { queueOf } from './my-queue'
 
 const item = (key: string, category: TodayItem['category']) => ({ key, category }) as TodayItem
-const answer = (items: TodayItem[], alerts = 0, nextCursor: string | null = null): Pick<TodayAnswer, 'items' | 'nextCursor' | 'counts'> => ({
+const answer = (items: TodayItem[], alerts = 0, nextCursor: string | null = null, first: TodayItem[] = []): Pick<TodayAnswer, 'items' | 'nextCursor' | 'counts' | 'first'> => ({
+  first,
   items,
   nextCursor,
   counts: { total: items.length, now: 0, tiles: [{ tile: 'ALERT', count: alerts, complete: true }], byKind: [] },
@@ -19,14 +20,21 @@ describe('"Needs you" counts everything only this person can solve', () => {
     const mine = queueOf([answer([item('a', 'APPROVAL'), item('x', 'ALERT')], 4), answer([item('t', 'TASK'), item('a', 'APPROVAL')], 4), answer([item('m', 'MENTION')], 0, 'next')])
     expect(mine.items.map((row) => row.key)).toEqual(['a', 't', 'm'])
     expect([mine.alerts, mine.more]).toEqual([4, true])
-    expect(queueOf([answer([])])).toEqual({ items: [], more: false, alerts: 0 })
+    expect(queueOf([answer([])])).toEqual({ items: [], first: new Set(), more: false, alerts: 0 })
+  })
+
+  it('where a person was hurt is a row before everything, and no alert that is counted a second time', () => {
+    const accident = item('ACCIDENT_REPORTED:i-1', 'ALERT')
+    const mine = queueOf([answer([item('a', 'APPROVAL')], 4, null, [accident]), answer([item('t', 'TASK')], 4, null, [accident])])
+    expect(mine.items.map((row) => row.key)).toEqual(['ACCIDENT_REPORTED:i-1', 'a', 't'])
+    expect([[...mine.first], mine.alerts]).toEqual([['ACCIDENT_REPORTED:i-1'], 3])
   })
 
   it('a missing thing opens the place where it is solved', () => {
-    expect(needHref('/w/demo', { kind: 'CERTIFICATE', on: { id: 's-1', name: 'Seed suit' } })).toBe('/w/demo/products/styles/s-1?tab=compliance')
-    expect(needHref('/w/demo', { kind: 'PRODUCT', on: { id: 's-1', name: 'Seed suit' } })).toBe('/w/demo/products/styles/s-1?tab=bom')
-    expect(needHref('/w/demo', { kind: 'MATERIAL', on: { id: 'i-1:c-1', name: 'Seed leather · Red' } })).toBe('/w/demo/warehouse/stock?item=i-1&colour=c-1')
-    expect(needHref('/w/demo', { kind: 'MATERIAL', on: { id: 'i-1', name: 'Seed zip' } })).toBe('/w/demo/warehouse/stock?item=i-1')
+    expect(needHref('/w/demo', { kind: 'CERTIFICATE', on: { id: 's-1', name: 'Seed suit' }, orders: [] })).toBe('/w/demo/products/styles/s-1?tab=compliance')
+    expect(needHref('/w/demo', { kind: 'PRODUCT', on: { id: 's-1', name: 'Seed suit' }, orders: [] })).toBe('/w/demo/products/styles/s-1?tab=bom')
+    expect(needHref('/w/demo', { kind: 'MATERIAL', on: { id: 'i-1:c-1', name: 'Seed leather · Red' }, orders: [] })).toBe('/w/demo/warehouse/stock?item=i-1&colour=c-1')
+    expect(needHref('/w/demo', { kind: 'MATERIAL', on: { id: 'i-1', name: 'Seed zip' }, orders: [] })).toBe('/w/demo/warehouse/stock?item=i-1')
     expect(ordersOf({ orders: [{ id: '1', number: 'SEED-1' }, { id: '2', number: 'SEED-2' }], count: 5 })).toEqual({ named: 'SEED-1, SEED-2', more: 3 })
     expect([plainAmount('12.5000'), plainAmount('3.0000'), plainAmount('40')]).toEqual(['12.5', '3', '40'])
   })
