@@ -14,9 +14,11 @@
 --                    reason. Its own number (1, 2, 3 … per customer): factory_customer_seq_give, unchanged.
 --   PackageLine      never deleted; what was asked never changes; the answer whole or none; "the same piece" is the same product, colour
 --                    and size, never made to measure (it is the only one that goes without the customer's yes).
+--   PackageLineOffer never deleted; written once and closed once; another way for the missing pieces of a line (wait, another piece, without
+--                    them), never "the same piece" (nobody is asked for that one); its piece is of the package's company.
 --   PackageStep      append-only, one row for each act.
 --   PackageRule      one row for a company and one for each customer; the switch of the portal on the company's row only.
---   Shipment         names its package from the start and for ever.
+--   Shipment         names its package from the start and for ever; one person at most has it open to pack it.
 
 -- ---- Package ---------------------------------------------------------------------------------------------------------------------
 CREATE TRIGGER "Package_customer_seq" BEFORE INSERT OR UPDATE OF "partyId", "customerSeq" ON "Package"
@@ -160,6 +162,56 @@ $$;
 CREATE TRIGGER "PackageLine_guard" BEFORE INSERT OR UPDATE OR DELETE ON "PackageLine"
   FOR EACH ROW EXECUTE FUNCTION "factory_package_line_guard"();
 
+-- ---- PackageLineOffer --------------------------------------------------------------------------------------------------------------
+ALTER TABLE "PackageLineOffer" ADD CONSTRAINT "PackageLineOffer_check" CHECK (
+  "seq" >= 1 AND "answer" IN ('WAIT_UNTIL', 'REPLACED', 'LEFT_OUT')
+  AND ("insteadSalesOrderLineId" IS NULL) = ("insteadSize" IS NULL) AND ("insteadSalesOrderLineId" IS NULL) = ("insteadQuantity" IS NULL)
+  AND ("insteadSalesOrderLineId" IS NOT NULL) = ("answer" = 'REPLACED')
+  AND ("insteadQuantity" IS NULL OR "insteadQuantity" BETWEEN 1 AND 9999)
+  AND ("waitUntil" IS NULL OR "answer" = 'WAIT_UNTIL')
+);
+CREATE UNIQUE INDEX "PackageLineOffer_open_key" ON "PackageLineOffer" ("tenantId", "lineId", "seq") WHERE "closedAt" IS NULL;
+
+CREATE FUNCTION "factory_package_line_offer_guard"() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+  line record;
+  package_company uuid;
+  piece_company uuid;
+BEGIN
+  IF TG_OP = 'DELETE' THEN
+    RAISE EXCEPTION 'packages: offer % of a package is closed, never deleted', OLD."id"
+      USING ERRCODE = 'check_violation';
+  END IF;
+  IF TG_OP = 'UPDATE' THEN
+    IF (NEW."id", NEW."partyId", NEW."packageId", NEW."lineId", NEW."seq", NEW."answer", NEW."insteadSalesOrderLineId", NEW."insteadSize", NEW."insteadQuantity", NEW."waitUntil", NEW."createdAt")
+       IS DISTINCT FROM
+       (OLD."id", OLD."partyId", OLD."packageId", OLD."lineId", OLD."seq", OLD."answer", OLD."insteadSalesOrderLineId", OLD."insteadSize", OLD."insteadQuantity", OLD."waitUntil", OLD."createdAt")
+       OR (OLD."closedAt" IS NOT NULL AND NEW."closedAt" IS DISTINCT FROM OLD."closedAt") THEN
+      RAISE EXCEPTION 'packages: offer % never changes: it is closed, and another one is made', OLD."id"
+        USING ERRCODE = 'check_violation';
+    END IF;
+    RETURN NEW;
+  END IF;
+  SELECT l."place"::text AS place, l."quantity" AS quantity INTO line
+    FROM "PackageLine" l WHERE l."tenantId" = NEW."tenantId" AND l."partyId" = NEW."partyId" AND l."packageId" = NEW."packageId" AND l."id" = NEW."lineId";
+  IF line.place IS NOT NULL AND (line.place <> 'FACTORY' OR coalesce(NEW."insteadQuantity", 1) > line.quantity) THEN
+    RAISE EXCEPTION 'packages: offer % is for missing pieces of a line at the factory, never for more than were asked', NEW."id"
+      USING ERRCODE = 'check_violation';
+  END IF;
+  IF NEW."insteadSalesOrderLineId" IS NOT NULL THEN
+    SELECT p."companyId" INTO package_company FROM "Package" p WHERE p."tenantId" = NEW."tenantId" AND p."partyId" = NEW."partyId" AND p."id" = NEW."packageId";
+    SELECT l."companyId" INTO piece_company FROM "SalesOrderLine" l WHERE l."tenantId" = NEW."tenantId" AND l."partyId" = NEW."partyId" AND l."id" = NEW."insteadSalesOrderLineId";
+    IF package_company IS NOT NULL AND piece_company IS NOT NULL AND piece_company <> package_company THEN
+      RAISE EXCEPTION 'packages: offer % names a piece another company sold: a package holds the pieces of one company', NEW."id"
+        USING ERRCODE = 'check_violation';
+    END IF;
+  END IF;
+  RETURN NEW;
+END
+$$;
+CREATE TRIGGER "PackageLineOffer_guard" BEFORE INSERT OR UPDATE OR DELETE ON "PackageLineOffer"
+  FOR EACH ROW EXECUTE FUNCTION "factory_package_line_offer_guard"();
+
 -- ---- PackageStep: append-only -----------------------------------------------------------------------------------------------------
 CREATE TRIGGER "PackageStep_append_only" BEFORE UPDATE OR DELETE ON "PackageStep"
   FOR EACH ROW EXECUTE FUNCTION "factory_refuse_production_ledger_change"();
@@ -207,3 +259,9 @@ END
 $$;
 CREATE TRIGGER "Shipment_package_guard" BEFORE UPDATE OF "packageId" ON "Shipment"
   FOR EACH ROW EXECUTE FUNCTION "factory_shipment_package_guard"();
+
+-- One person packs one shipment: a user of the office or a worker, with the time it was opened; or nobody.
+ALTER TABLE "Shipment" ADD CONSTRAINT "Shipment_packer_check" CHECK (
+  ("packerSince" IS NOT NULL) = ("packerUserId" IS NOT NULL OR "packerWorkerId" IS NOT NULL)
+  AND ("packerUserId" IS NULL OR "packerWorkerId" IS NULL)
+);

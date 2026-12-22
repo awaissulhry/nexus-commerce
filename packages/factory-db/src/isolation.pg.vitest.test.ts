@@ -136,6 +136,7 @@ import { seedEmployeeDepartments } from './testing/employee-departments' // owr-
 import { seedChatFloorBridge } from './testing/chat-floor-bridge' // session 5 (Owner round 2026-12-17) N23/N24
 import { seedBasketTrack } from './testing/basket-track' // session 5 (Owner round 2026-12-17) N26
 import { seedDesignerShare } from './testing/designer-share' // session 6 (Owner round 2026-12-17) N22
+import { seedPackages } from './testing/packages' // packages a customer asks for
 import { loadOwnership, loadSchema } from './tools'
 
 /**
@@ -604,6 +605,18 @@ async function adjustCopy(model: string, copy: Record<string, unknown>): Promise
     return { ...copy, what: free!.what }
   }
   // ---- end N22
+  // One rule per company and customer (the guards' partial unique index): the copy goes to another customer of the company without one.
+  if (model === 'PackageRule') {
+    const [free] = await admin(
+      `SELECT p.id::text AS id FROM "Party" p
+        WHERE p."tenantId" = $1::uuid AND (p."companyId" IS NULL OR p."companyId" = $2::uuid)
+          AND NOT EXISTS (SELECT 1 FROM "PackageRule" r WHERE r."tenantId" = p."tenantId" AND r."companyId" = $2::uuid AND r."partyId" = p.id)
+        ORDER BY p.id LIMIT 1`,
+      [copy.tenantId, copy.companyId],
+    )
+    expect(free, 'another party of the company without a package rule (testing/packages.ts)').toBeDefined()
+    return { ...copy, partyId: free!.id }
+  }
   if (model !== 'OrderBrandPrice' || copy.salesOrderLineId === null || copy.salesOrderLineId === undefined) return copy
   const [free] = await admin(
     `SELECT l.id::text AS id FROM "SalesOrderLine" l
@@ -1114,6 +1127,10 @@ beforeAll(async () => {
   await seedDesignerShare({ db: factory, namespace: 'iso-a' })
   await seedDesignerShare({ db: factory, namespace: 'iso-b' })
   // ---- end N22
+  // Packages (…_packages_guards; no CLI seed change): P1's Package 1 on SEED-SO-0002 with its line, a closed offer, its steps and P1's
+  // rule, in each tenant (testing/packages.ts; the first rows the plain ones a copy may repeat).
+  await seedPackages({ db: factory, namespace: 'iso-a' })
+  await seedPackages({ db: factory, namespace: 'iso-b' })
   // Every seed of both tenants: under a full parallel run this takes more than a minute (B-TH-038: and over two on a machine
   // short of memory, 2026-11-17).
 }, 300_000)
@@ -1470,6 +1487,11 @@ it('covers every classified table and every runtime role', () => {
     'OvertimeAgreement',
     'OvertimeEntry',
     'OvertimeRequest',
+    'Package',
+    'PackageLine',
+    'PackageLineOffer',
+    'PackageRule',
+    'PackageStep',
     'PackagingDefault',
     'PackagingType',
     'Parcel',

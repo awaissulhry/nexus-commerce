@@ -19,6 +19,15 @@
         "factory_partner_runtime": { "privileges": ["select"], "scopedBy": ["party"] }
       }
     },
+    "PackageLineOffer": {
+      "about": "The other ways the factory offers for the missing pieces of a line (wait until a day, another piece of the customer's own orders: the reference carries the party, or without them); the customer picks one. Written once and closed once, never deleted. A portal session reads its own party's.",
+      "kind": "tenant",
+      "keyColumns": { "tenant": "tenantId", "party": "partyId" },
+      "access": {
+        "factory_runtime": { "privileges": ["select", "insert", "update"] },
+        "factory_partner_runtime": { "privileges": ["select"], "scopedBy": ["party"] }
+      }
+    },
     "PackageStep": {
       "about": "What happened with a package, one row for each act with a picture of the package after it (append-only: an act is taken back by a new row). A portal session reads its own party's rows, never the person of the factory, the worker or the picture (it may hold a proposal of the packing bench).",
       "kind": "tenant",

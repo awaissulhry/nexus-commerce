@@ -174,7 +174,7 @@ model Package {
 }
 
 /// A line of a package: pieces of one line and size of one of the customer's orders. What was asked never changes; the factory's answer is
-/// beside it. Each piece stays on its own order with its own price, so an answer never changes what is owed.
+/// beside it. Each piece stays on its own order with its own price: the invoice bills the pieces that left.
 model PackageLine {
   id               String         @id @db.Uuid
   tenantId         String         @default(dbgenerated("(NULLIF(current_setting('factory.tenant_id'::text, true), ''::text))::uuid")) @db.Uuid
@@ -214,12 +214,44 @@ model PackageLine {
   // Restrict, not Prisma's SetNull default for an optional relation: that would also clear tenantId and partyId.
   insteadLine       SalesOrderLine? @relation("PackageLineInstead", fields: [tenantId, partyId, insteadSalesOrderLineId], references: [tenantId, partyId, id], onDelete: Restrict, onUpdate: Restrict)
   warehouseShipment Shipment?       @relation("PackageLineWarehouse", fields: [tenantId, partyId, warehouseShipmentId], references: [tenantId, partyId, id], onDelete: Restrict, onUpdate: Restrict)
+  offers            PackageLineOffer[]
+
+  // The target of an offer's reference: a line of the same package and customer.
+  @@unique([tenantId, partyId, packageId, id])
 
   @@index([tenantId, packageId])
   // Who asks for these pieces already.
   @@index([tenantId, salesOrderLineId])
   @@index([tenantId, insteadSalesOrderLineId])
   @@index([tenantId, warehouseShipmentId])
+}
+
+/// Another way the factory offers for the missing pieces of a line, beside the first one, which stands on the line itself: the customer
+/// picks one of them. Never deleted, never changed: an offer that is answered, or replaced by a new answer of the factory, is closed.
+model PackageLineOffer {
+  id        String        @id @db.Uuid
+  tenantId  String        @default(dbgenerated("(NULLIF(current_setting('factory.tenant_id'::text, true), ''::text))::uuid")) @db.Uuid
+  /// The package's customer (the partner role's policy key), and of the piece named here (the reference).
+  partyId   String        @db.Uuid
+  packageId String        @db.Uuid
+  lineId    String        @db.Uuid
+  /// Its place after the first offer, from 1.
+  seq       Int
+  /// WAIT_UNTIL, REPLACED or LEFT_OUT: what would become of the missing pieces.
+  answer    PackageAnswer
+  insteadSalesOrderLineId String? @db.Uuid
+  insteadSize      String?
+  insteadQuantity  Int?
+  waitUntil DateTime?     @db.Date
+  closedAt  DateTime?     @db.Timestamptz(3)
+  createdAt DateTime      @default(now()) @db.Timestamptz(3)
+
+  line        PackageLine     @relation(fields: [tenantId, partyId, packageId, lineId], references: [tenantId, partyId, packageId, id], onDelete: Restrict, onUpdate: Restrict)
+  // Restrict, not Prisma's SetNull default for an optional relation: that would also clear tenantId and partyId.
+  insteadLine SalesOrderLine? @relation("PackageOfferInstead", fields: [tenantId, partyId, insteadSalesOrderLineId], references: [tenantId, partyId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([tenantId, lineId])
+  @@index([tenantId, insteadSalesOrderLineId])
 }
 
 /// What happened with a package: one row for each act, in order, with a picture of how the package stood after it (its header and lines,

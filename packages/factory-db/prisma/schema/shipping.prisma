@@ -338,6 +338,11 @@ model Shipment {
   /// The package a customer asked for that this shipment carries (packages.prisma), of the same customer (the reference): set when the yes
   /// makes it, or taken over by a shipment split from it; null: nobody asked, the office planned it.
   packageId                  String?        @db.Uuid
+  /// Who opened it to pack it, and when: a user of the office or a worker of the floor (never both; all null: nobody has it). One person
+  /// packs one box: the next one reads who has it, and takes it over with one press (written in the history). Said while it is DRAFT.
+  packerUserId               String?        @db.Uuid
+  packerWorkerId             String?        @db.Uuid
+  packerSince                DateTime?      @db.Timestamptz(3)
   version              Int            @default(1)
   createdAt            DateTime       @default(now()) @db.Timestamptz(3)
   updatedAt            DateTime       @default(now()) @updatedAt @db.Timestamptz(3)
