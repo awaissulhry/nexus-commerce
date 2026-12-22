@@ -55,15 +55,22 @@ export type Boxes = z.infer<typeof boxesSchema>
 
 export const OPEN_AGAIN = ['NOT_CLOSED', 'LEFT', 'NOTE_MADE', 'COURIER_LABEL'] as const
 
+const boxSizeSchema = z.object({ lengthCm: z.string(), widthCm: z.string(), heightCm: z.string() })
+export type TypedSize = z.infer<typeof boxSizeSchema>
+/** "Close and print": the weight, and the box — one of the company's types, or its own size. */
+export type CloseBody = { readonly grossWeightKg: string; readonly packagingTypeId?: string; readonly size?: TypedSize }
+
 const boxSchema = z.object({
   ...row,
   baskets: z.array(z.object({ cellId: z.string(), code: z.string(), quantity: z.number(), box: z.number().nullable() })),
+  noCard: z.array(z.object({ cellId: z.string(), code: z.string(), quantity: z.number() })),
   points: z.boolean(),
   note: z.object({ needed: z.boolean(), number: z.string().nullable(), printable: z.boolean(), who: personSchema.nullable() }),
   sends: personSchema.nullable(),
   courierNumber: z.object({ value: z.string().nullable(), scannable: z.boolean() }),
   courierLabels: z.object({ boxes: z.number(), test: z.boolean(), printable: z.boolean() }).nullable(),
   photos: z.number(),
+  typedSizes: z.array(boxSizeSchema),
   openAgain: z.enum(OPEN_AGAIN).nullable(),
 })
 export type Box = z.infer<typeof boxSchema>
@@ -146,7 +153,7 @@ export const scanInto = (api: ApiClient, shipmentId: string, body: ScanBody, key
 export const takeOut = (api: ApiClient, shipmentId: string, boxId: string, code: string, key: string) => floorWrite(api, 'POST', `/shipping/packing/${seg(shipmentId)}/cartons/${seg(boxId)}/take-out`, { body: { code }, schema: z.object({ takenOut: z.object({ quantity: z.number() }) }), idempotencyKey: key })
 
 /** One press: the box is closed and its label printed, its baskets are through packing; the last one marks the shipment packed. */
-export const closeBox = (api: ApiClient, shipmentId: string, boxId: string, body: { readonly grossWeightKg: string; readonly packagingTypeId?: string }, key: string) =>
+export const closeBox = (api: ApiClient, shipmentId: string, boxId: string, body: CloseBody, key: string) =>
   floorWrite(api, 'POST', `/floor/packing/${seg(shipmentId)}/boxes/${seg(boxId)}/close`, { body, schema: closedSchema, idempotencyKey: key })
 export const openBoxAgain = (api: ApiClient, shipmentId: string, boxId: string, key: string) => floorWrite(api, 'POST', `/floor/packing/${seg(shipmentId)}/boxes/${seg(boxId)}/open-again`, { body: {}, schema: boxPageSchema, idempotencyKey: key })
 export const sendCourierNumber = (api: ApiClient, shipmentId: string, code: string, key: string) => floorWrite(api, 'PUT', `/floor/packing/${seg(shipmentId)}/courier-number`, { body: { code }, schema: boxPageSchema, idempotencyKey: key })

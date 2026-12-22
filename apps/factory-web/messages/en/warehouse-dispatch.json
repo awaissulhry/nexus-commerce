@@ -948,6 +948,15 @@
       "noType": "Add a packaging type first.",
       "defaultOff": "Switch the default on first.",
       "sameType": "Choose another packaging."
+    },
+    "typed": {
+      "title": "Sizes typed at the packing table",
+      "intro": "These boxes are no box type yet. Keep one as a type, then the packer only taps it.",
+      "row_one": "{size} cm · {count} box",
+      "row_other": "{size} cm · {count} boxes",
+      "keep": "Keep as a box type",
+      "keepLabel": "Keep {size} cm as a box type",
+      "name": "Box {size}"
     }
   }
 }

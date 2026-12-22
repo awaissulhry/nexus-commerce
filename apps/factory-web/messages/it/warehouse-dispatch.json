@@ -948,6 +948,15 @@
       "noType": "Aggiungi prima un tipo di imballo.",
       "defaultOff": "Accendi prima il predefinito.",
       "sameType": "Scegli un altro imballo."
+    },
+    "typed": {
+      "title": "Misure scritte al tavolo di imballaggio",
+      "intro": "Questi colli non sono ancora un tipo di scatola. Tienine uno come tipo: chi imballa lo tocca e basta.",
+      "row_one": "{size} cm · {count} collo",
+      "row_other": "{size} cm · {count} colli",
+      "keep": "Tieni come tipo di scatola",
+      "keepLabel": "Tieni {size} cm come tipo di scatola",
+      "name": "Scatola {size}"
     }
   }
 }

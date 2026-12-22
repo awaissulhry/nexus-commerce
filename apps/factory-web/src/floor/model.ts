@@ -90,7 +90,8 @@ export const TILE_RULES: readonly TileRule[] = [
   { key: 'kits', permission: 'purchasing.subcontract.kit', modes: ['warehouse'], built: true, takesScans: true },
   // SCR-096: garment labels at the final operation (production.serials: the API's permission; the print goes through it).
   { key: 'labels', permission: 'production.serials', modes: ['packing'], built: true, takesScans: true },
-  { key: 'pack', permission: 'shipping.pack', modes: ['packing'], built: true, takesScans: true },
+  // SCR-098: no station is needed to pack (2026-12-22): a new factory has none, and its tablet or a packer's own phone packs all the same.
+  { key: 'pack', permission: 'shipping.pack', modes: ['packing', 'warehouse'], devices: ['LINE', 'PHONE'], built: true, takesScans: true },
   // SCR-175 (B-W2b-115): Incoming inspection at the inspection bench (design floor.incoming Modes: inspection; tile family Quality,
   // before Final inspection so it stays on Home's first page of an inspection tablet, B-W2b-73); its writes ask
   // quality.incoming.record (floor_inspector). Its scans read a lot's label, a hide tag or an inspection number.
@@ -158,11 +159,14 @@ const KEPT_LAST: readonly TileKey[] = ['incident', 'lineview', 'scan']
  * labels and Pack, so an operator's first page there is My work, Garment labels, Pack, Report an incident, Scan + More (a team
  * leader's: My work, Garment labels; Pack on page two). A bundle scanned at the bench still opens Operation, a serial or a pack
  * slip Pack.
+ * At the warehouse (a tablet with no station too) Pack comes right after Pick & issue, so it is the first tile of page two: page one stays
+ * My work, Receive, Pick & issue.
  */
 const MOVED_AFTER: Partial<Record<FloorMode, { readonly tile: TileKey; readonly after: readonly TileKey[] }>> = {
   inspection: { tile: 'operation', after: ['incoming', 'final', 'inline'] },
   // B-W2b-F50
   packing: { tile: 'operation', after: ['labels', 'pack'] },
+  warehouse: { tile: 'pack', after: ['receive', 'pick'] },
 }
 
 /** The station's order of the tiles a person has: TILE_RULES' order, with MOVED_AFTER's tile after the last of its tiles held. */

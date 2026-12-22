@@ -534,15 +534,67 @@ button.fw-px-line {
 .fw-px-pad .nds-floor-pin-key-word {
   display: none;
 }
+.fw-px-boxes {
+  display: grid;
+  gap: var(--nds-space-12);
+  min-width: 0;
+}
 .fw-px-sizes {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--nds-space-8);
 }
+/* The box's own size: four numbers, and the keys above type the one that is pressed. */
+.fw-px-sides {
+  display: grid;
+  gap: var(--nds-space-8);
+}
+.fw-px-sides > [role='group'] {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--nds-space-8);
+}
+.fw-px-side {
+  display: grid;
+  align-content: center;
+  gap: 2px;
+  min-width: 0;
+  min-height: 64px;
+  padding: var(--nds-space-6) var(--nds-space-4);
+  border: 2px solid var(--nds-border-strong);
+  border-radius: var(--nds-radius-lg);
+  background: var(--nds-surface);
+  color: var(--nds-text);
+  font: inherit;
+  text-align: center;
+  cursor: pointer;
+}
+.fw-px-side small {
+  color: var(--nds-text-2);
+  font-size: 13px;
+  line-height: 1.2;
+}
+.fw-px-side span {
+  font-size: 22px;
+  font-weight: var(--nds-font-weight-bold);
+  font-variant-numeric: tabular-nums;
+}
+.fw-px-side[aria-pressed='true'] {
+  border-color: var(--nds-primary);
+  box-shadow: inset 0 0 0 1px var(--nds-primary);
+}
+.fw-px-side:focus-visible {
+  outline: 3px solid var(--nds-focus-ring);
+  outline-offset: 2px;
+}
 .fw-px-sizes .nds-floor-btn {
   min-width: 0;
   padding-inline: var(--nds-space-10);
   font-size: 16px;
+}
+.fw-px-sizes bdi {
+  font-size: 15px;
+  white-space: nowrap;
 }
 .fw-px-press {
   display: grid;
@@ -580,10 +632,13 @@ button.fw-px-line {
     grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
     align-items: start;
   }
-  .fw-px-weight > .fw-px-sizes {
+  .fw-px-boxes > .fw-px-sizes {
     grid-template-columns: minmax(0, 1fr);
   }
-  .fw-px-weight > :not(.fw-px-pad, .fw-px-sizes) {
+  .fw-px-sides > [role='group'] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .fw-px-weight > :not(.fw-px-pad, .fw-px-boxes) {
     grid-column: 1 / -1;
   }
 }

@@ -16,7 +16,7 @@ import { FLOOR_NAMESPACES } from '../../routes'
 import type { BoxPage } from './api'
 import { BOXES, carton, designScreen, GLOVE, JERSEY, PACK, PACKAGING, page, shut, SUIT } from './fixtures'
 import { BOX_LIVE_TYPES, boxesReadAgainOn } from './live'
-import { boxSizes, dayWord, HARMLESS, keptScans, LABEL_PROBLEMS, labelProblemOf, labelState, lineOfPiece, nextBox, packageRows, pieceRows, progressOf, refusedScans, stageOf, tooHeavy, weightKg, WRONG_CODES, wrongOf } from './model'
+import { boxSizes, dayWord, HARMLESS, keptScans, LABEL_PROBLEMS, labelProblemOf, labelState, lineOfPiece, nextBox, NO_SIDES, packageRows, pickOf, pieceRows, progressOf, refusedScans, sizeText, stageOf, tooHeavy, typedSize, weightKg, WRONG_CODES, wrongOf } from './model'
 import { scannerGate } from './use-scanner-off'
 
 /** Packing on the phone: the page's rules, worked out by hand, and every case of its screen in the floor's three languages. */
@@ -38,6 +38,18 @@ describe('the pieces of a box', () => {
     const items = [kept('A'), kept('B', { recordedAt: '2026-12-22T09:00:00.000Z' } as Partial<QueueItem>), kept('C', { state: 'refused', refusal: { code: 'X' } } as unknown as Partial<QueueItem>), { ...kept('D'), payload: { shipmentId: 'box-2', code: 'D' } } as QueueItem, { ...kept('E'), kind: 'production.scan.report' } as unknown as QueueItem]
     expect(keptScans(items, 'box-1').map((item) => item.payload.code)).toEqual(['A'])
     expect(refusedScans(items, 'box-1').map((item) => item.payload.code)).toEqual(['C'])
+  })
+  it('from the list go: a basket whose card is not read, with what the box still needs of it, and a piece without a card, one at a time', () => {
+    const box = page({ contents: [JERSEY(1, 4)], baskets: [{ cellId: 'cell-jersey', code: 'BN-DEMO-0468J1-7', quantity: 5, box: null }], noCard: [{ cellId: 'cell-jersey', code: 'WO-2026-0012', quantity: 2 }] }, [carton(1, 1)]).box
+    expect(pieceRows(box)[0]!.put).toEqual([{ code: 'BN-DEMO-0468J1-7', quantity: 3, cellId: null }, { code: 'WO-2026-0012', quantity: 1, cellId: 'cell-jersey' }])
+    // Kept on the phone already, or all of them in: nothing to press.
+    expect(pieceRows(box, [kept('b-0468j1')])[0]!.put).toEqual([])
+    expect(pieceRows({ ...box, contents: [JERSEY(4, 4)] })[0]!.put).toEqual([])
+  })
+  it('a piece with a label of its own goes in by that label only', () => {
+    const grid = [{ styleCode: 'S', styleName: 'S', colourwayCode: 'C', colourwayName: 'C', serialTracked: true, batchNumbers: [], sizes: [{ size: 'M', cellIds: ['cell-jersey'], ordered: 1, packed: 0 }] }]
+    const row = pieceRows(open.box, [], grid).find((entry) => entry.cellId === 'cell-jersey')!
+    expect([row.ownLabel, row.put]).toEqual([true, []])
   })
   it('draws one bar for each piece, twelve at most, and a striped one for what waits', () => {
     expect(progressOf({ pieces: 3, packed: 1, waits: null }).bars).toEqual(['in', 'out', 'out'])
@@ -81,6 +93,24 @@ describe('the weight', () => {
     expect(boxSizes(PACKAGING, null, null).pickedId).toBeNull()
     expect(boxSizes([PACKAGING[0]!], null, null).pickedId).toBe('type-s')
     expect([tooHeavy('6.2', PACKAGING[0]), tooHeavy('5', PACKAGING[0]), tooHeavy('999', PACKAGING[3])]).toEqual(['5', null, null])
+  })
+})
+
+describe('a box that is none of the box types', () => {
+  const none = boxSizes([], null, null)
+  const before = [{ lengthCm: '40', widthCm: '30', heightCm: '20' }, { lengthCm: '60', widthCm: '40.5', heightCm: '40' }]
+  it('three sides make a size; some of them do not', () => {
+    expect(typedSize(NO_SIDES)).toEqual({ size: null, empty: true })
+    expect(typedSize({ lengthCm: 40, widthCm: null, heightCm: 20 })).toEqual({ size: null, empty: false })
+    expect(typedSize({ lengthCm: 40, widthCm: 30.24, heightCm: 20 })).toEqual({ size: { lengthCm: '40', widthCm: '30.2', heightCm: '20' }, empty: false })
+    expect([sizeText(before[1]!), sizeText(before[1]!, true)]).toEqual(['60 × 40.5 × 40', '60 × 40,5 × 40'])
+  })
+  it('a factory without box types: the last typed size is picked, the first box asks it; with types the packer says which', () => {
+    expect(pickOf(null, none, before)).toEqual({ kind: 'before', at: 0 })
+    expect(pickOf(null, none, [])).toEqual({ kind: 'own' })
+    expect(pickOf(null, boxSizes(PACKAGING, 'type-m', null), before)).toEqual({ kind: 'type', id: 'type-m' })
+    expect(pickOf(null, boxSizes(PACKAGING, null, null), before)).toBeNull()
+    expect(pickOf({ kind: 'own' }, boxSizes(PACKAGING, 'type-m', null), before)).toEqual({ kind: 'own' })
   })
 })
 

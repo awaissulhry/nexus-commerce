@@ -154,7 +154,6 @@
     "back": "Delete the last digit",
     "size": "Box",
     "other": "Other…",
-    "noSize": "No box size is set. The office adds them under Shipping.",
     "heavy": "This box carries {max} kg at most. Take a bigger one, or go on.",
     "points": "This press says: each piece has its",
     "tag": "Hang tag",
@@ -168,7 +167,19 @@
     "kept_other": "{count} scans are still on this phone. They go first.",
     "clear": "Clear",
     "range": "From 0.01 to 999 kg",
-    "scanned": "That scan was not taken. Close this box first."
+    "scanned": "That scan was not taken. Close this box first.",
+    "own": "Another size",
+    "ownHead": "Weight and size of this box",
+    "ownHint": "The size is for the courier. No measure here? Leave it out.",
+    "kgShort": "Weight, kg",
+    "cm": "cm",
+    "side": {
+      "lengthCm": "Length, cm",
+      "widthCm": "Width, cm",
+      "heightCm": "Height, cm"
+    },
+    "heldSides": "Type all three sides",
+    "rangeCm": "From 1 to 300 cm"
   },
   "done": {
     "title": "The box is closed",
@@ -278,6 +289,16 @@
     "sent": "The office is asked",
     "swapped": "{name} goes in instead",
     "failed": "It was not sent. Try again."
+  },
+  "put": {
+    "title": "{name}, size {size}",
+    "look": "Look at the size on the piece. Is it this one? Then press.",
+    "lookPlain": "Look at the piece. Is it this one? Then press.",
+    "basket_one": "Put it in: {code}",
+    "basket_other": "Put {count} in: {code}",
+    "noCard": "No card? Put 1 in",
+    "ownLabel": "Each piece has its own label. Scan the label.",
+    "nothing": "It is not here yet."
   },
   "out": {
     "title": "{name} in this box",

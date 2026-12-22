@@ -2,7 +2,7 @@ import type { QueueItem } from '../../../queue/model'
 import type { TaskProblem } from '../../shared/task-api'
 import type { Bench, BenchPackaging } from '../carton/api'
 import { basketNameOf } from '../../../basket/model'
-import type { Box, BoxPage, BoxRow, JobStatus, Package, PackageLine, PackagePiece, Person } from './api'
+import type { Box, BoxPage, BoxRow, JobStatus, Package, PackageLine, PackagePiece, Person, TypedSize } from './api'
 
 /**
  * Packing on the phone, as rules without fetching or React (the container asks, these decide, the tests hold them):
@@ -26,6 +26,10 @@ export interface PieceRow {
   /** Baskets in a box (with its number), then baskets still to find. */
   readonly inside: readonly { readonly code: string; readonly box: number }[]
   readonly find: readonly string[]
+  /** What goes in with a press on the list, without a scan: a basket whose card nobody can read here, or a piece that has no card (`cellId`). */
+  readonly put: readonly { readonly code: string; readonly quantity: number; readonly cellId: string | null }[]
+  /** Each garment has a label of its own: only its scan says which one lies in the box. */
+  readonly ownLabel: boolean
   readonly done: boolean
 }
 
@@ -40,15 +44,25 @@ export const refusedScans = (items: readonly QueueItem[], shipmentId: string): Q
 const upper = (code: unknown): string => String(code ?? '').trim().toUpperCase()
 const names = (code: string): readonly string[] => [upper(code), upper(basketNameOf(code))]
 
-export function pieceRows(box: Pick<Box, 'contents' | 'baskets'>, kept: readonly QueueItem[] = []): PieceRow[] {
+export function pieceRows(box: Pick<Box, 'contents' | 'baskets' | 'noCard'>, kept: readonly QueueItem[] = [], grid: Bench['grid'] = []): PieceRow[] {
   const codes = kept.map((item) => upper(item.payload.code))
   return box.contents.map((piece) => {
+    const ownLabel = grid.some((row) => row.serialTracked && row.sizes.some((size) => size.cellIds.includes(piece.cellId)))
     const own = box.baskets.filter((basket) => basket.cellId === piece.cellId)
     const waiting = own.filter((basket) => basket.box === null)
     const saved = Math.min(
       piece.quantity - piece.packed,
       waiting.filter((basket) => names(basket.code).some((name) => codes.includes(name))).reduce((sum, basket) => sum + basket.quantity, 0),
     )
+    const open = piece.quantity - piece.packed - saved
+    const isKept = (code: string) => names(code).some((name) => codes.includes(name))
+    const put =
+      ownLabel || open <= 0
+        ? []
+        : [
+            ...waiting.filter((basket) => !isKept(basket.code)).map((basket) => ({ code: basket.code, quantity: Math.min(open, basket.quantity), cellId: null })),
+            ...box.noCard.filter((entry) => entry.cellId === piece.cellId).map((entry) => ({ code: entry.code, quantity: 1, cellId: entry.cellId })),
+          ]
     return {
       cellId: piece.cellId,
       name: piece.name,
@@ -60,6 +74,8 @@ export function pieceRows(box: Pick<Box, 'contents' | 'baskets'>, kept: readonly
       picture: piece.picture,
       inside: own.flatMap((basket) => (basket.box === null ? [] : [{ code: basket.code, box: basket.box }])),
       find: waiting.map((basket) => basket.code),
+      put,
+      ownLabel,
       done: piece.packed + saved >= piece.quantity,
     }
   })
@@ -128,6 +144,36 @@ export function boxSizes(types: readonly BenchPackaging[], suggestedId: string |
   const from = Math.max(0, Math.min(at - 1, sorted.length - 3))
   const shown = sorted.slice(from, from + 3)
   return { shown, more: sorted.filter((type) => !shown.includes(type)), pickedId: sorted.some((type) => type.id === picked) ? picked : null }
+}
+
+// ---- a box that is none of the types --------------------------------------------------------------------------------------------------
+
+export const SIDES = ['lengthCm', 'widthCm', 'heightCm'] as const
+export type Side = (typeof SIDES)[number]
+export type Sides = Readonly<Record<Side, number | null>>
+export const NO_SIDES: Sides = { lengthCm: null, widthCm: null, heightCm: null }
+
+/** The size typed: all three sides (`size`), none (`empty`), or some of them (neither: it is not whole yet). */
+export function typedSize(sides: Sides): { readonly size: TypedSize | null; readonly empty: boolean } {
+  const values = SIDES.map((side) => sides[side])
+  if (values.every((value) => value === null)) return { size: null, empty: true }
+  const [lengthCm, widthCm, heightCm] = values.map((value) => (value !== null && Number.isFinite(value) && value > 0 ? String(Math.round(value * 10) / 10) : null))
+  return { size: lengthCm && widthCm && heightCm ? { lengthCm, widthCm, heightCm } : null, empty: false }
+}
+
+/** "40 × 30 × 20": digits only, the same in every language. */
+export const sizeText = (size: TypedSize, comma = false): string => SIDES.map((side) => String(Number(size[side])).replace('.', comma ? ',' : '.')).join(' × ')
+
+/**
+ * What "Close and print" says about the box: one of the types, a size typed for an earlier box, or its own size. A company with no box types
+ * may leave the size out: the box closes with its weight alone.
+ */
+export type BoxPick = { readonly kind: 'type'; readonly id: string } | { readonly kind: 'before'; readonly at: number } | { readonly kind: 'own' }
+export function pickOf(picked: BoxPick | null, types: SizeChoice, before: readonly TypedSize[]): BoxPick | null {
+  if (picked) return picked
+  if (types.pickedId) return { kind: 'type', id: types.pickedId }
+  if (types.shown.length > 0) return null
+  return before.length > 0 ? { kind: 'before', at: 0 } : { kind: 'own' }
 }
 
 export function tooHeavy(kg: string | null, type: BenchPackaging | undefined): string | null {

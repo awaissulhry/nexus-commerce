@@ -41,6 +41,7 @@ import {
   undoPackageStep,
   type Boxes,
   type BoxPage,
+  type CloseBody,
   type JobStatus,
   type Package,
   type PackageLine,
@@ -121,7 +122,7 @@ export function PackPhone() {
   const wrongRef = useRef<(code: WrongCode) => void>(() => undefined)
 
   const kept = useMemo(() => (shipmentId ? keptScans(queueSnapshot.items, shipmentId) : []), [queueSnapshot.items, shipmentId])
-  const rows = useMemo(() => (page ? pieceRows(page.box, kept) : []), [page, kept])
+  const rows = useMemo(() => (page ? pieceRows(page.box, kept, page.bench.grid) : []), [page, kept])
   const savedCount = rows.reduce((sum, row) => sum + row.saved, 0)
   const stage = page ? stageOf(page, savedCount) : null
   const say = useCallback((tone: CameraSaid['tone'], title: string, body: string | null = null) => setSaid({ tone, title, body, at: Date.now() }), [])
@@ -381,7 +382,7 @@ export function PackPhone() {
 
   const wordsOf = (problem: TaskProblem): string => (problem.kind === 'offline' ? `${t('wrong.offline.title')}. ${t('wrong.offline.body')}` : problem.kind === 'refused' || problem.kind === 'conflict' || problem.kind === 'invalid' ? (problem.message ?? t('wrong.unavailable.title')) : `${t('wrong.unavailable.title')}. ${t('wrong.unavailable.body')}`)
 
-  const close = async (body: { readonly grossWeightKg: string; readonly packagingTypeId?: string }) => {
+  const close = async (body: CloseBody) => {
     if (!shipmentId || !openBox || weight.busy) return
     const id = shipmentId
     const boxNo = openBox.seq
@@ -523,10 +524,14 @@ export function PackPhone() {
       case 'row': {
         if (choosing && !action.row.done) return void scanIn(choosing, action.row.cellId)
         if (stage !== 'pack' && stage !== 'full' && stage !== 'waiting') return
-        if (action.row.packed > 0) return setTakeOutRow(action.row)
+        // A piece the customer's package may swap, and nothing of it is here to press in: the way for another piece at once.
         const line = lineOfPiece(pack, action.row)
-        return line && !pack?.asked ? setOther({ line, busy: false, problem: null }) : undefined
+        if (action.row.packed === 0 && action.row.put.length === 0 && line && !pack?.asked) return setOther({ line, busy: false, problem: null })
+        return setTakeOutRow(action.row)
       }
+      case 'putIn':
+        setTakeOutRow(null)
+        return void scanIn(action.code, action.cellId ?? undefined)
       case 'takeOut': {
         const box = openBox
         if (!box) return
@@ -644,7 +649,7 @@ export function PackPhone() {
         choose: choosing !== null,
         resting: busy || weight.open || other.line !== null || takeOutRow !== null || courier.open || photo.open,
         next: boxes && shipmentId ? nextBox(boxes.toPack, shipmentId) : null,
-        weight: { open: weight.open && openBox !== null, pieces: openBox?.garments ?? 0, all: page ? page.box.packed >= page.box.pieces : false, types: page?.bench.packagingTypes ?? [], suggestedId: page?.bench.suggestedPackagingTypeId ?? null, points: page?.box.points ?? false, online, busy: weight.busy, kept: kept.length, problem: weight.problem },
+        weight: { open: weight.open && openBox !== null, pieces: openBox?.garments ?? 0, all: page ? page.box.packed >= page.box.pieces : false, types: page?.bench.packagingTypes ?? [], suggestedId: page?.bench.suggestedPackagingTypeId ?? null, before: page?.box.typedSizes ?? [], points: page?.box.points ?? false, online, busy: weight.busy, kept: kept.length, problem: weight.problem },
         other,
         takeOut: takeOutRow,
         courier,

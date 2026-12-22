@@ -127,4 +127,21 @@
 .fw-shipset-link {
   color: var(--nds-text-link);
 }
-
+/* Sizes typed at the packing table, each with its one press. */
+.fw-shipset-typed {
+  display: grid;
+  gap: var(--nds-space-6);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.fw-shipset-typed > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nds-space-8);
+  padding: var(--nds-space-8) var(--nds-space-12);
+  border: 1px solid var(--nds-border);
+  border-radius: var(--nds-radius-md);
+}
