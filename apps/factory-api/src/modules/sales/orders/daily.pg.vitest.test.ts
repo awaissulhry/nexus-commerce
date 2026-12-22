@@ -1094,6 +1094,35 @@ describe('owr-ov-a5: a line changed in place before print; an order cancelled wi
     expect(audit!.after).toMatchObject({ overridden: { codes: ['CANCEL_DRAFT_WORK_ORDERS'], reason } })
   })
 
+  it('the customer asks to cancel it: the yes is the same cancel — its drafts are the same warning, the typed reason stays on the order, the ask is accepted', async () => {
+    const order = (await ok('sales', 'POST', '/sales/orders/manual', { ...MANUAL, customerRef: 'PO-ASKED-CANCEL', lines: [MANUAL.lines[0]] }, 201)).order
+    const lineId = (await recordOf(order.id)).lines[0].id as string
+    const made = await ok('owner', 'POST', '/production/work-orders', { lines: [{ salesOrderLineId: lineId }] }, 201)
+    const askId = newId()
+    await h.db.admin.query('BEGIN')
+    try {
+      await h.db.admin.query("SET LOCAL session_replication_role = 'replica'")
+      await h.db.admin.query(
+        `INSERT INTO "OrderChangeRequest" (id, "tenantId", "companyId", "partyId", "orderId", kind, "reasonCode", reason, status, version, "createdAt", "updatedAt")
+         SELECT $1, o."tenantId", o."companyId", o."partyId", o.id, 'CANCEL', 'OTHER', 'Made-up: the event was called off.', 'OPEN', 1, o."createdAt", o."createdAt" FROM "SalesOrder" o WHERE o.id = $2`,
+        [askId, order.id],
+      )
+      await h.db.admin.query('COMMIT')
+    } catch (error) {
+      await h.db.admin.query('ROLLBACK')
+      throw error
+    }
+    expect((await ok('sales', 'GET', `/sales/change-requests/${askId}/apply-plan`)).request).toMatchObject({ kind: 'CANCEL', cancelsOrder: true })
+    const reason = 'Made-up: the event was called off, told on the phone.'
+    const warned = await refused('sales', 'POST', `/sales/change-requests/${askId}/accept`, { version: 1, reason }, 409)
+    expect(warned.issues).toEqual([{ path: 'override/CANCEL_DRAFT_WORK_ORDERS', message: expect.stringMatching(/They are cancelled with the order\./) }])
+    expect((await recordOf(order.id)).status).toBe('CONFIRMED')
+    const accepted = await ok('sales', 'POST', `/sales/change-requests/${askId}/accept`, { version: 1, reason, override: { reason: 'Made-up: nothing was started.', codes: ['CANCEL_DRAFT_WORK_ORDERS'] } })
+    expect(accepted).toMatchObject({ orderCancelled: true, request: { status: 'ACCEPTED' } })
+    expect(await recordOf(order.id)).toMatchObject({ status: 'CANCELLED', cancelReason: reason })
+    expect((await admin(`SELECT status::text AS status FROM "WorkOrder" WHERE id = $1`, [(made.workOrder ?? made).id]))[0]).toEqual({ status: 'CANCELLED' })
+  })
+
   it("owr-ov-a5 (BLOCKS A44; the lead's decision 12-04): a draft that also makes another order's lines stops the whole cancel; nothing written", async () => {
     // Order X: its black line on a draft of its own, its red line on a draft shared with order Y's red line (one customer, B-PR-02).
     const x = (await ok('sales', 'POST', '/sales/orders/manual', { ...MANUAL, customerRef: 'PO-OV5-A44X', lines: [MANUAL.lines[0], { styleId: JKT01, colourwayId: JKT01_RED, sizes: grid([['54', 1]]) }] }, 201)).order

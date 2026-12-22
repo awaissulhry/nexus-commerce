@@ -1273,6 +1273,7 @@
   },
   "cancel": {
     "title": "Annulla l'ordine {number}",
+    "asked": "{customer} ha chiesto di annullare questo ordine. “Annulla ordine” risponde di sì, e il cliente riceve la risposta.",
     "reading": "Verifica di cosa toccherebbe l'annullamento…",
     "failed": "Non è stato possibile leggere cosa toccherebbe l'annullamento: {problem}",
     "blocked": "Questo ordine non si può ancora annullare: prima sistema ciò che lo blocca.",

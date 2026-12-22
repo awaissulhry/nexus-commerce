@@ -1273,6 +1273,7 @@
   },
   "cancel": {
     "title": "Cancel order {number}",
+    "asked": "{customer} asked to cancel this order. “Cancel order” says yes, and they get the answer.",
     "reading": "Checking what the cancellation would touch…",
     "failed": "What the cancellation would touch could not be read: {problem}",
     "blocked": "This order cannot be cancelled yet: first deal with what stops it.",

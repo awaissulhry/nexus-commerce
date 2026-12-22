@@ -646,7 +646,9 @@ export async function acceptRequest(caller: CommandCaller, requestId: string, bo
       for (const line of (await closeLinesInCommand(tools, context, order, { reason, reasonCode: row.reasonCode ?? undefined, lineIds: [] }, later)).closed) touched.add(line.lineId)
     } else if (row.kind === 'CANCEL' && cells.length === 0) {
       // gh-s1-cancel-requests: this request is answered by its own accept; the cancel closes the others that still wait.
-      await cancelOrderInCommand(tools, context.tenantId, order, { reason }, { ...later, answering: requestId })
+      // The office sees the cancel's own window before it says yes, so its draft work orders are the same warning here as there: cancelled
+      // with the order when the person says why.
+      await cancelOrderInCommand(tools, context.tenantId, order, { reason }, { ...later, answering: requestId, drafts: { override: body.override ?? null } })
       for (const line of await tx.salesOrderLine.findMany({ where: { orderId: order.id }, select: { id: true } })) touched.add(line.id)
       orderCancelled = true
     } else if (row.kind === 'CANCEL') {
