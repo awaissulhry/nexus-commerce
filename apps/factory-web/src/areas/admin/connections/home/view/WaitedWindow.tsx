@@ -1,6 +1,6 @@
 'use client'
 
-import { Send } from 'lucide-react'
+import { Phone, Send } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
 import { CodeInput } from '@nexus/ui/components/CodeInput/index'
 import { Checkbox } from '@nexus/ui/primitives'
@@ -104,6 +104,30 @@ export function WaitedWindow({ model, actions }: { readonly model: WaitedWindowM
             <CodeInput value={model.code} onChange={(code) => actions?.onCode?.(code)} label={t('code.title')} hint={null} error={model.codeProblem} busy={model.busy} autoFocus labels={ds.codeInput} />
           </div>
         )}
+      </div>
+    </WindowShell>
+  )
+}
+
+export interface CodeToTell {
+  readonly name: string
+  readonly code: string
+}
+
+/** The codes that go with the invitations just mailed: the mail stays readable in this mailbox, so each person is told theirs by voice. Said once. */
+export function CodesWindow({ codes, onClose }: { readonly codes: readonly CodeToTell[]; readonly onClose?: () => void }) {
+  const t = useT(NS)
+  return (
+    <WindowShell open onClose={() => onClose?.()} title={t('codes.title', { count: codes.length })} subtitle={t('codes.subtitle')} icon={Phone} tone="orange" act={null}>
+      <div className="fw-cnx-window">
+        <p>{t('codes.why')}</p>
+        <ul className="fw-cnx-picks">
+          {codes.map((entry) => (
+            <li key={`${entry.name} ${entry.code}`}>
+              <span>{entry.name}</span> <strong dir="ltr">{entry.code}</strong>
+            </li>
+          ))}
+        </ul>
       </div>
     </WindowShell>
   )

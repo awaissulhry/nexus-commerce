@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest'
 import { FACTORY_PERMISSIONS } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { COMMON_REPLY_PLACEHOLDERS } from '@nexus/factory-domain/templates/replies'
 import type { DesignScreen } from '../../lib/design/design-screen'
-import { LOCALES } from '../../lib/i18n/locales'
+import { LOCALES, type Locale } from '../../lib/i18n/locales'
 import { CATALOGUE, messagesFor, placeholdersOf } from '../../lib/i18n/messages'
 import { I18nProvider } from '../../lib/i18n/provider'
 import { designScreen as companiesScreen } from './companies/fixtures'
@@ -23,6 +23,7 @@ import { designScreen as sitesScreen } from './sites/fixtures'
 import { designScreen as usersScreen } from './users/fixtures'
 import { FLOOR_LOCALES, FLOOR_TILES, OFFICE_TILES } from './users/model'
 import { designScreen as recordScreen } from './users/record/fixtures'
+import { InviteOutcome } from './users/view/UsersView'
 
 /**
  * Every Admin string exists in it and en (PLAN §4.6, PLT-127): the same keys and placeholders, every key the code names
@@ -171,5 +172,15 @@ describe('every Admin design case draws in both languages with no key left on sc
     expect(held).toContain('Needs the right: Enrol and change floor devices')
     expect(held).not.toMatch(/role="switch"/)
     expect(draw('calendars')).not.toContain('Coming with the floor step')
+  })
+
+  it('an invitation from the factory’s own mailbox: each person with the code to tell them, once', () => {
+    const told = (id: string, locale: Locale = 'en') => {
+      const { inviteResults } = usersScreen.cases.find((item) => item.id === id)!.model
+      return renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['shell', 'admin']) }, createElement(InviteOutcome, { results: inviteResults! }))).replace(/<!-- -->/g, '')
+    }
+    for (const words of ['2 of 2 invitations sent', 'nuovo.tre@example.com — sent. Tell them this code: <strong dir="ltr">482915</strong>', '100200', 'by voice, not by mail']) expect(told('invite-code'), words).toContain(words)
+    expect(told('invite-code', 'it')).toContain('Di’ a ogni persona il suo codice a voce')
+    expect(told('invite-by-hand')).not.toContain('by voice')
   })
 })

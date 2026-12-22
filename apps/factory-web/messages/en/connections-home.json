@@ -166,6 +166,7 @@
     "keyKeeps_one": "Your address and your limit stay. 1 mail waits: it goes with the new password.",
     "keyKeeps_other": "Your address and your limit stay. {count} mails wait: they go with the new password.",
     "keyStays": "Your address and your limit stay. Until the new password works, the old one is used.",
+    "keyAgain": "Your address and your limit stay. Mail goes again when the new password works.",
     "other": {
       "title_one": "1 mail waits for {address}",
       "title_other": "{count} mails wait for {address}",
@@ -253,7 +254,7 @@
     "from": "From now on mails leave from {address}. Answers come to the same mailbox.",
     "gone_one": "1 mail waited. It leaves now.",
     "gone_other": "{count} mails waited. They leave now.",
-    "oldKey": "Now delete the old password at {service}: until then it still opens your mailbox.",
+    "oldKey": "Now delete the old password at Google: until then it still opens your mailbox.",
     "waited_one": "1 thing was made while there was no mail. Look at it, then send it.",
     "waited_other": "{count} things were made while there was no mail. Look at them, then send them.",
     "sendWaited_one": "Look at it…",
@@ -294,6 +295,11 @@
       "title": "{service} says: enough mails for today",
       "do": "This mailbox sent its mails of 24 hours. Try again tomorrow.",
       "short": "enough mails for today"
+    },
+    "TOO_FAST": {
+      "title": "{service} asks us to go slower",
+      "do": "Too many mails went at once. Wait some minutes, then try again.",
+      "short": "too many mails at once, wait a little"
     },
     "NO_SUCH_SERVER": {
       "title": "This mail server does not exist",
@@ -441,6 +447,12 @@
     "ended_one": "1 invitation ended meanwhile. Invite that person again on their page.",
     "ended_other": "{count} invitations ended meanwhile. Invite those persons again on their page."
   },
+  "codes": {
+    "title_one": "Tell this person their code",
+    "title_other": "Tell each person their code",
+    "subtitle": "You see it once",
+    "why": "The invitation stays in this mailbox after it went, and who opens the mailbox can read it. So the link asks 6 numbers too. Tell them by voice, not by mail. A lost code: invite the person again."
+  },
   "notSent": {
     "to": "To",
     "about": "About",
@@ -482,6 +494,7 @@
       "NOT_REACHED": "The mail service did not answer.",
       "NOT_SAFE": "The mail server is not safe.",
       "NOT_NOW": "The mail service did not take this mail at that moment.",
+      "TOO_FAST": "Too many mails went at once. The mail service closed the line.",
       "ADDRESS_REFUSED": "The mail service did not take an address. Look for a wrong letter.",
       "TOO_BIG": "The mail is too big. Send the files as a link.",
       "MAIL_REFUSED": "The mail service did not take this mail.",

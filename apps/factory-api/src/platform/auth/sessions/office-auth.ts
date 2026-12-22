@@ -123,6 +123,8 @@ export interface OfficeAuth {
    * it reach that address too? False while the address is blocked (it came back, "spam", or we stopped it): the same link by hand.
    */
   mailReady(tenantId: string, to?: string): Promise<boolean>
+  /** Does a sign-in mail of this tenant stay readable in the factory's own mailbox (sessions/mail.ts leavesCopy)? */
+  mailLeavesCopy(tenantId: string): Promise<boolean>
   /** Work that must not delay the answer (so its time says nothing); a failure is logged. */
   afterAnswer(work: () => Promise<void>, log: FastifyBaseLogger): void
   /** Resolves when all `afterAnswer` work has ended (tests). */
@@ -156,6 +158,7 @@ export function createOfficeAuth(options: OfficeAuthOptions): OfficeAuth {
     command: (context, spec, work) => runCommand(callerFor(options.database, context), spec, work, settings),
     contextFor: (request, tenantId, userId, grants = []) => ({ audience: 'office', tenantId, actorId: userId, grants, requestId: String(request.id) }),
     link: (path, token) => `${origin}${path}#token=${encodeURIComponent(token)}`,
+    mailLeavesCopy: (tenantId) => (mailer.leavesCopy ? mailer.leavesCopy(tenantId) : Promise.resolve(false)),
     mailReady: (tenantId, to) => (mailer.canDeliver ? mailer.canDeliver(tenantId, to) : Promise.resolve(true)),
     async deliver(message, log) {
       try {

@@ -31,6 +31,7 @@ import {
   inviteByHand,
   invitees,
   inviteWent,
+  type InviteResult,
   nameFromEmail,
   OFFICE_TILES,
   officeReach,
@@ -438,6 +439,35 @@ function RoleCard({ role, checked, held, onChange }: { role: Role; checked: bool
   )
 }
 
+/** What the press did, person by person: sent, not sent, or what is given by hand once: a link, or the code that goes with a mailed one. */
+export function InviteOutcome({ results }: { readonly results: readonly InviteResult[] }) {
+  const t = useT('admin')
+  return (
+    <Banner
+      tone={!results.every(inviteWent) ? 'warning' : results.some((result) => inviteByHand(result) || result.code) ? 'info' : 'success'}
+      title={results.some(inviteByHand) ? t(results.filter(inviteByHand).every((result) => result.blocked) ? 'users.invite.byHand.titleBlocked' : 'users.invite.byHand.title') : t('users.invite.results', { sent: results.filter(inviteWent).length, total: results.length })}
+    >
+      <ul className="fw-adm-guards">
+        {results.map((result) => (
+          <li key={result.email}>
+            {result.email} — {t(result.blocked ? 'users.invite.outcome.link_blocked' : result.code ? 'users.invite.outcome.code' : `users.invite.outcome.${result.outcome}`)}
+            {result.problem ? ` (${t(result.problem)})` : ''}
+            {result.code && (
+              <>
+                : <strong dir="ltr">{result.code}</strong>
+              </>
+            )}
+            {result.link && <CopyLink link={result.link} label={t('users.invite.linkFor', { email: result.email })} />}
+          </li>
+        ))}
+      </ul>
+      {results.some((result) => result.outcome === 'not_sent') && <p>{t('users.invite.notSent')}</p>}
+      {results.some((result) => result.code) && <p>{t('users.invite.codes')}</p>}
+      {results.some(inviteByHand) && <p>{t('users.invite.byHand.body')}</p>}
+    </Banner>
+  )
+}
+
 function InviteModal({ model, open, onClose, actions }: { model: UsersViewModel; open: boolean; onClose: () => void; actions?: UsersActions }) {
   const t = useT('admin')
   const locale = useLocale()
@@ -514,22 +544,7 @@ function InviteModal({ model, open, onClose, actions }: { model: UsersViewModel;
         {!results && <MailNowLine />}
         {results && (
           <div ref={said} role="status">
-            <Banner
-              tone={!results.every(inviteWent) ? 'warning' : results.some(inviteByHand) ? 'info' : 'success'}
-              title={results.some(inviteByHand) ? t(results.filter(inviteByHand).every((result) => result.blocked) ? 'users.invite.byHand.titleBlocked' : 'users.invite.byHand.title') : t('users.invite.results', { sent: results.filter(inviteWent).length, total: results.length })}
-            >
-              <ul className="fw-adm-guards">
-                {results.map((result) => (
-                  <li key={result.email}>
-                    {result.email} — {t(result.blocked ? 'users.invite.outcome.link_blocked' : `users.invite.outcome.${result.outcome}`)}
-                    {result.problem ? ` (${t(result.problem)})` : ''}
-                    {result.link && <CopyLink link={result.link} label={t('users.invite.linkFor', { email: result.email })} />}
-                  </li>
-                ))}
-              </ul>
-              {results.some((result) => result.outcome === 'not_sent') && <p>{t('users.invite.notSent')}</p>}
-              {results.some(inviteByHand) && <p>{t('users.invite.byHand.body')}</p>}
-            </Banner>
+            <InviteOutcome results={results} />
           </div>
         )}
         <fieldset className="fw-adm-people">

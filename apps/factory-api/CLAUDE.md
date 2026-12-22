@@ -1445,7 +1445,7 @@ B-W2b-124 `modules/plant/statutory` (QHS-205; D.Lgs. 81/2008 art. 71: results ke
   whether mail can go NOW (SUCCESS, PENDING while paused, FAILED while the service does not let us in): every module keeps asking
   `companyMailReady` / `identityReady`. `GET /integrations/mailbox`, `POST …/connect` (a test mail to the person first; the key is kept
   only when it went; step-up) `…/test` `…/disconnect` (key deleted; step-up), `PUT …/limit`, `GET …/waited` (open invitations never mailed,
-  confirmations made and never sent, quotes and purchase orders marked sent with no mail; each is sent by its own command, never by itself).
+  confirmations made and never sent, quotes and purchase orders marked sent with no mail, invoices whose mail was asked for and did not go; each is sent by its own command, never by itself).
   Connecting tries port 465, then 587 (`portsToTry`). The limit starts careful (`startLimitOf`: 100, Google at work 500) and a person raises it
   up to `mostLimitOf`. It stopped, or the day is full (said once a day, `sayFull`): `mailbox/notices.ts` rings who holds integrations.manage and
   Today has the row MAIL_STOPPED (`insights/sources/mail-stopped.ts`); both end by themselves. Mode: FAKE on local and test (nothing
@@ -1457,7 +1457,7 @@ B-W2b-124 `modules/plant/statutory` (QHS-205; D.Lgs. 81/2008 art. 71: results ke
   /email/delivery/:id/again` sends a mail that never left once more (at most 30 days old), from the address of today, only when
   its whole text is kept (`EmailOutbound.textKept`, the database refuses the rest): a mail sent in the process once (`deliverOutbound` with
   `retry: false`) carried a link kept nowhere; `again: UNBLOCK` while one
-  of its addresses is blocked. An open invitation is never replaced by one to a blocked address (`auth/invitations/blocked.ts`); `auth.mailReady(tenant, to)` is false for one, so every door that
+  of its addresses is blocked. An office invitation from the factory's own mailbox (`auth.mailLeavesCopy`: its "Sent" keeps the link) asks a six-digit code too, answered once to who invited (`code`), five wrong ones end it. A sign-in mail that did not go throws in its mailer (`MailNotGoneError`), so the door answers `not_sent`. An open invitation is never replaced by one to a blocked address (`auth/invitations/blocked.ts`); `auth.mailReady(tenant, to)` is false for one, so every door that
   can give a link by hand does. Refusals carry
   a code of `MAIL_REFUSALS` (`refusal/<CODE>`), so a page says them in the reader's language. `GET /shell/notices` `mail`: can mail go,
   from where. Nobody answers there: settings.silence; mails wait (NO_ANSWER), the cron asks by a sign-in every 5 minutes, and after ten
@@ -1471,7 +1471,7 @@ B-W2b-124 `modules/plant/statutory` (QHS-205; D.Lgs. 81/2008 art. 71: results ke
   new kind of record that mails something that can become untrue adds its question there. `POST /email/delivery/:id/stop` = "Do not send" on
   a waiting mail (WITHDRAWN). Turn PUBLIC (asked for without a login: `createdById` null) is counted alone, at most 10 to one person; then the office gives a link by hand. What a
   person did (connect, pause, disconnect: all with a fresh code; another limit) rings the others. Three different mails in a row not taken (refused, or
-  "later"), none between: said too (`settings.notTaken`). A mail that did not go is a task for who sent it (`delivery-status/tasks.ts` notSentTask), done
+  "later"), none between: said too (`settings.notTaken`). 421 in the middle of a mail (TOO_FAST) rests the whole mailbox some minutes (`settings.slowUntil`). A mail that did not go is a task for who sent it (`delivery-status/tasks.ts` notSentTask), done
   when it goes or the same is sent anew; `absent: true` where nobody was at the screen. `GET /email/paper-mail/:type/:id`: what became of the mail
   a record's newest sending wrote down (its audit row's `outboundId`: every module that mails a paper keeps it there); an order's confirmation
   whose mail did not go is "not sent" again (`sales/orders-depth/confirmation-mail.ts`). Tests never leave this machine: `adapters/mailbox/testing.ts` MadeUpMailServer, `startHarness(label, { mailbox, mailboxMode })`.

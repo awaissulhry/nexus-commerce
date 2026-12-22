@@ -166,6 +166,7 @@
     "keyKeeps_one": "Indirizzo e limite restano. 1 email aspetta: parte con la nuova password.",
     "keyKeeps_other": "Indirizzo e limite restano. {count} email aspettano: partono con la nuova password.",
     "keyStays": "Indirizzo e limite restano. Finché la nuova password non funziona, si usa quella vecchia.",
+    "keyAgain": "Indirizzo e limite restano. La posta riparte quando la nuova password funziona.",
     "other": {
       "title_one": "1 email aspetta {address}",
       "title_other": "{count} email aspettano {address}",
@@ -253,7 +254,7 @@
     "from": "D’ora in poi le email partono da {address}. Le risposte arrivano nella stessa casella.",
     "gone_one": "1 email aspettava. Parte ora.",
     "gone_other": "{count} email aspettavano. Partono ora.",
-    "oldKey": "Ora cancella la vecchia password da {service}: fino ad allora apre ancora la tua casella.",
+    "oldKey": "Ora cancella la vecchia password da Google: fino ad allora apre ancora la tua casella.",
     "waited_one": "1 cosa è stata fatta quando non c’era posta. Guardala, poi mandala.",
     "waited_other": "{count} cose sono state fatte quando non c’era posta. Guardale, poi mandale.",
     "sendWaited_one": "Guardala…",
@@ -294,6 +295,11 @@
       "title": "{service} dice: basta email per oggi",
       "do": "Questa casella ha finito le email delle 24 ore. Riprova domani.",
       "short": "basta email per oggi"
+    },
+    "TOO_FAST": {
+      "title": "{service} chiede di andare più piano",
+      "do": "Sono partite troppe email insieme. Aspetta qualche minuto, poi riprova.",
+      "short": "troppe email insieme, aspetta un po’"
     },
     "NO_SUCH_SERVER": {
       "title": "Questo server di posta non esiste",
@@ -441,6 +447,12 @@
     "ended_one": "1 invito nel frattempo è scaduto. Invita di nuovo la persona dalla sua pagina.",
     "ended_other": "{count} inviti nel frattempo sono scaduti. Invita di nuovo le persone dalla loro pagina."
   },
+  "codes": {
+    "title_one": "Di’ a questa persona il suo codice",
+    "title_other": "Di’ a ogni persona il suo codice",
+    "subtitle": "Lo vedi una volta sola",
+    "why": "L’invito resta in questa casella dopo l’invio, e chi apre la casella può leggerlo. Per questo il link chiede anche 6 numeri. Dilli a voce, non per email. Codice perso: invita di nuovo la persona."
+  },
   "notSent": {
     "to": "A",
     "about": "Riguarda",
@@ -482,6 +494,7 @@
       "NOT_REACHED": "Il servizio di posta non ha risposto.",
       "NOT_SAFE": "Il server di posta non è sicuro.",
       "NOT_NOW": "Il servizio di posta non ha preso questa email in quel momento.",
+      "TOO_FAST": "Sono partite troppe email insieme. Il servizio di posta ha chiuso la linea.",
       "ADDRESS_REFUSED": "Il servizio di posta non ha accettato un indirizzo. Cerca una lettera sbagliata.",
       "TOO_BIG": "L’email è troppo grande. Manda i file con un link.",
       "MAIL_REFUSED": "Il servizio di posta non ha preso questa email.",

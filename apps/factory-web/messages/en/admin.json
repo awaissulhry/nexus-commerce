@@ -630,9 +630,11 @@
         "not_sent": "not sent: no mail went out",
         "refused": "refused",
         "link": "the link is below: give it yourself",
-        "link_given": "its link was shown before (not kept)"
+        "link_given": "its link was shown before (not kept)",
+        "code": "sent. Tell them this code"
       },
       "notSent": "Nobody got a link: no mail can go out now. They stay Invited.",
+      "codes": "The mail alone does not open the login. Tell each person their code by voice, not by mail. They type it on the page of the link. You see it once: write it down before you close. A lost code: invite the person again.",
       "done_one": "1 invitation sent.",
       "done_other": "{count} invitations sent.",
       "byHand": {

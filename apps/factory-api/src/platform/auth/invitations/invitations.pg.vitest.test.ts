@@ -63,7 +63,7 @@ describe('invite and accept', () => {
     const token = tokenOf('new.person@example.com')
     const guest = new Browser(h.app)
     const preview = await guest.post('/auth/invitations/preview', { token })
-    expect(preview.body).toEqual({ tenant: { name: 'Test group gamma' }, email: 'new.person@example.com', displayName: 'New Person', expiresAt: expect.any(String) })
+    expect(preview.body).toEqual({ tenant: { name: 'Test group gamma' }, email: 'new.person@example.com', displayName: 'New Person', expiresAt: expect.any(String), asksCode: false })
 
     expect((await guest.post('/auth/invitations/accept', { token, password: 'calm-meadow-river-91' })).status).toBe(403) // no CSRF token yet
     await guest.get('/auth/csrf')
