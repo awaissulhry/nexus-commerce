@@ -140,7 +140,7 @@ export const TRANSFER_REFUSAL_WORDS: Readonly<Record<TransferRefusal, string>> =
   TOO_MANY_LINES: 'A transfer has at most 200 lines.',
   NO_PICK_PLACE: 'Every line names the place it is picked from (or the transfer does).',
   NOT_ENOUGH_STOCK: 'A line takes more than its place holds; stock never goes below zero.',
-  LOT_NOT_SENT: 'A blocked or rejected lot does not travel.',
+  LOT_NOT_SENT: 'It is on hold: Quality releases it first.',
   LOT_REQUIRED: 'This material is tracked by lot: name the lot.',
   HIDE_REQUIRED: 'This material is tracked hide by hide: one line per hide.',
   NOT_TRACKED: 'This material has no lots: a line names none.',

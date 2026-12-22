@@ -35,6 +35,12 @@ const carrierProblems = (body: ShipBody) => {
   return fields
 }
 
+/** Goods put on hold since they were written on the transfer stay. */
+async function refuseHeld(client: Parameters<typeof heldAtPlaces>[0], row: { readonly fromLocationId: string | null }, lines: readonly { readonly seq: number; readonly fromLocationId: string | null; readonly lotId: string | null; readonly hideId: string | null }[]): Promise<void> {
+  const held = await heldAtPlaces(client, lines.map((line) => ({ locationId: (line.fromLocationId ?? row.fromLocationId)!, lotId: line.lotId, hideId: line.hideId })))
+  if (held.size > 0) refuse(lines.flatMap((line, index) => (held.has(index) ? [problem('LOT_NOT_SENT', `Line ${line.seq} is on hold: Quality releases it before it travels.`)] : [])))
+}
+
 export async function shipTransfer(files: FilesRuntime, caller: CommandCaller, transferId: string, body: ShipBody, idempotencyKey?: string, onPdfError?: (error: unknown) => void): Promise<ShipAnswer> {
   const context = wholeAnywhereContextOf(caller, INVENTORY_TRANSFERS_MANAGE) // FR-1f: visibleTransfer and mustManage ask at its ends
   const language: DocumentLanguage = body.language ?? 'it'
@@ -64,8 +70,7 @@ export async function shipTransfer(files: FilesRuntime, caller: CommandCaller, t
       ),
     )
     // Put on hold since it was written on the transfer: it stays.
-    const held = await heldAtPlaces(client, lines.map((line) => ({ locationId: (line.fromLocationId ?? row.fromLocationId)!, lotId: line.lotId, hideId: line.hideId })))
-    if (held.size > 0) refuse(lines.flatMap((line, index) => (held.has(index) ? [problem('LOT_NOT_SENT', `Line ${line.seq} is on hold: Quality releases it before it travels.`)] : [])))
+    await refuseHeld(client, row, lines)
     const settings = await client.shippingSettings.findFirst({ where: { siteId: row.fromSiteId }, select: { defaultGoodsAppearance: true } })
     const appearance = body.appearance?.trim() || settings?.defaultGoodsAppearance?.trim() || DEFAULT_APPEARANCE[language]
     const carrier = body.transportBy === 'CARRIER' && body.carrierName ? { name: body.carrierName.trim(), vatNumber: body.carrierVatNumber?.trim() || null } : null
@@ -106,6 +111,8 @@ export async function shipTransfer(files: FilesRuntime, caller: CommandCaller, t
       if (error instanceof InsufficientStockError) refuse([problem('NOT_ENOUGH_STOCK', error.message)])
       throw error
     }
+    // And once more with the stock locked: Quality may have put it on hold while this was asked.
+    await refuseHeld(tools.tx, row, lines)
     for (const line of lines) await tools.tx.transferLine.update({ where: { id: line.id }, data: { shippedQuantity: line.baseQuantity }, select: { id: true } })
     const number = await transferNumberOf(tools, row.companyId, 'DDT', { type: 'TransferOrder', id: transferId, date: day })
     const data: Prisma.TransferOrderUncheckedUpdateInput = {
