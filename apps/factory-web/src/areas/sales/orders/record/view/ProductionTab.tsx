@@ -12,6 +12,7 @@ import { MakeToSection } from './production/MakeToSection' // F-PT-401 / 402: ou
 import { MaterialsSection } from './production/MaterialsSection' // F-PT-303: the customer's goods and what we buy, missing first
 import { BasketWindowProvider } from './production/basket-window' // owr-a-f8b (row 26): the tab's ONE basket window
 import { TODAY_NS } from '../../../../home/today/orders-now/model' // owr-a-f8b (rows 29, 30): the floor's problem words (P core.js:69-75)
+import { PlanFold } from './production/PlanFold'
 import './production/production.css'
 // ---- end F-PT-101
 // ---- owb-b5 (w5.5): the slots other sessions fill (each draws nothing until its owner fills its own file)
@@ -40,26 +41,38 @@ export function ProductionTab({ order, model, actions }: { order: Order; model: 
       {/* owr-a-f8b (row 26; P rec.js:443, :450): Production now's "Open the problem" and a Baskets row open the SAME basket window. */}
       <BasketWindowProvider model={model} actions={actions}>
         <div className="fw-pt">
-          <NowSection order={order} model={model} actions={actions} />
-          <WorkOrdersSection order={order} model={model} actions={actions} />
-          <WhoHadItPart prefix={model.prefix} orderId={order.id} />
-          {/* owb-b5 (w5.5; design rec.js productionTab): From the floor, right after the baskets. */}
-          <FromTheFloorPart companyId={order.companyId} orderId={order.id} />
           {model.flow ? (
-            // owb-of-lm8 (LOOK MATCH; prototype rec.js productionTab): on the real page two columns, each from the top — Problems & holds
-            // over Dates & plan | What we make it to over Materials (one column under 900 px of the tab, in that order).
-            <div className="fw-pt-pairs fw-pt-cols">
-              <div className="fw-pt-col">
-                <ProblemsSection order={order} model={model} actions={actions} />
+            // The real page has four parts: where each basket is · problems and holds | the team and who had it · plan and material (folded; an
+            // address that points into it opens it).
+            <>
+              <div className="fw-pt-one">
+                <NowSection order={order} model={model} actions={actions} />
+                <WorkOrdersSection order={order} model={model} actions={actions} />
+              </div>
+              <div className="fw-pt-pairs fw-pt-cols">
+                <div className="fw-pt-col">
+                  <ProblemsSection order={order} model={model} actions={actions} />
+                </div>
+                <div className="fw-pt-col fw-pt-one">
+                  <OrderTeamPart companyId={order.companyId} orderId={order.id} />
+                  <WhoHadItPart prefix={model.prefix} orderId={order.id} />
+                </div>
+              </div>
+              <PlanFold>
                 <DatesSection order={order} model={model} actions={actions} />
-              </div>
-              <div className="fw-pt-col">
-                <MakeToSection order={order} model={model} actions={actions} />
                 <MaterialsSection order={order} model={model} actions={actions} />
-              </div>
-            </div>
+                <MakeToSection order={order} model={model} actions={actions} />
+                <RouteOfEachLinePart companyId={order.companyId} orderId={order.id} lineLabels={lineLabels} />
+                <OrderStructurePart companyId={order.companyId} orderId={order.id} />
+                <FromTheFloorPart companyId={order.companyId} orderId={order.id} />
+              </PlanFold>
+            </>
           ) : (
             <>
+              <NowSection order={order} model={model} actions={actions} />
+              <WorkOrdersSection order={order} model={model} actions={actions} />
+              <WhoHadItPart prefix={model.prefix} orderId={order.id} />
+              <FromTheFloorPart companyId={order.companyId} orderId={order.id} />
               <DatesSection order={order} model={model} actions={actions} />
               {/* F-PT-101 (L10): Problems & holds and What we make it to, a pair by the tab's room. */}
               <div className="fw-pt-pairs">
@@ -67,12 +80,11 @@ export function ProductionTab({ order, model, actions }: { order: Order; model: 
                 <MakeToSection order={order} model={model} actions={actions} />
               </div>
               <MaterialsSection order={order} model={model} actions={actions} />
+              <OrderStructurePart companyId={order.companyId} orderId={order.id} />
+              <OrderTeamPart companyId={order.companyId} orderId={order.id} />
+              <RouteOfEachLinePart companyId={order.companyId} orderId={order.id} lineLabels={lineLabels} />
             </>
           )}
-          {/* owb-b5 (w5.5; design rec.js orderBody › production): Order structure · Team · Route of each line, after the tab's sections. */}
-          <OrderStructurePart companyId={order.companyId} orderId={order.id} />
-          <OrderTeamPart companyId={order.companyId} orderId={order.id} />
-          <RouteOfEachLinePart companyId={order.companyId} orderId={order.id} lineLabels={lineLabels} />
         </div>
       </BasketWindowProvider>
     </WithMessages>

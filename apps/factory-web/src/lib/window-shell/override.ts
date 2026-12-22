@@ -60,7 +60,7 @@ export function stopsOf(warnings: readonly OverrideWarning[], locale: Locale): A
 export const needsWords = (stop: Pick<AnywayStop, 'code'>): boolean => !tickPasses(stop.code)
 
 /** The words beside a stop's tick (window-shell.json `override.…`): what going on means there; else "Go on anyway". */
-const TICK_KEYS: Readonly<Record<string, string>> = { PO_NUMBER_REQUIRED: 'override.withoutIt', MATERIAL: 'override.startAnyway', PACK_WITHOUT_WEIGHTS: 'override.withoutWeight' }
+const TICK_KEYS: Readonly<Record<string, string>> = { PO_NUMBER_REQUIRED: 'override.withoutIt', MATERIAL: 'override.startAnyway', PACK_WITHOUT_WEIGHTS: 'override.withoutWeight', SIZES_TO_FOLLOW: 'override.comesLater', ADDRESS_LATER: 'override.comesLater' }
 export const tickKeyOf = (code: string): string => TICK_KEYS[code] ?? 'override.goOn'
 
 /** The person's own ticks so far, by code (absent: not touched). */

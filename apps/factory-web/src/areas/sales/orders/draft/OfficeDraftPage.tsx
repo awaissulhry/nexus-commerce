@@ -34,6 +34,7 @@ import { DRAFT_AGAIN_TERM, DRAFT_FROM_TERM } from '../../inquiries/model' // owr
 import { listCustomerDrafts, type DraftRow } from '../../customers/record/drafts/api'
 import { officeDraftHref } from '../../customers/record/drafts/model'
 import { confirmDraft, createOfficeDraft, makeDraftStyle, officeDraftPort, readOfficeRequest, requestPreviewsRoute, restrictRequest, type ConfirmAnswer, type OfficeRead } from './api'
+import { useConfirmUndo } from './use-confirm-undo'
 import { useConfirmOrder } from './use-confirm-order' // owb-of5 step 4: the ONE Confirm window's state and send (the promised day)
 import { OfficeDraftView } from './view/OfficeDraftView'
 import { OfficeRecordThread } from '../../../_shared/record-thread/OfficeRecordThread'
@@ -629,6 +630,7 @@ function OfficeDraftContainer() {
   // ── Confirm (send if still a draft + the existing accept, ONE office command) ────────────────────────────────────────
   // owb-of5 step 4: the ONE window's hook (the sheet and Incoming mount the same window through ConfirmOrderWindow): the promised day,
   // a line without a product held (A-5); after it, the draft is read again and the page says what was made.
+  const confirmed = useConfirmUndo()
   const confirmOrder = useConfirmOrder({
     api,
     record,
@@ -642,6 +644,11 @@ function OfficeDraftContainer() {
       return enqueue(() => confirmDraft(api, current.request.id, { version: recordRef.current!.request.version, ...body }, keyFor('confirm', { id: current.request.id, body })))
     },
     onDone: (made) => {
+      if (made.as === 'ORDER' && made.salesOrderId !== null) {
+        // The order's own page, with the message and its Undo at its foot; only what the order made has to say is read here first.
+        confirmed({ orderId: made.salesOrderId, number: made.number, told: made.told })
+        if (made.warnings.length + made.dropped.length === 0) return router.replace(`${prefix}/sales/orders/${encodeURIComponent(made.salesOrderId)}`)
+      }
       setDone(made)
       const id = recordRef.current?.request.id
       if (id)

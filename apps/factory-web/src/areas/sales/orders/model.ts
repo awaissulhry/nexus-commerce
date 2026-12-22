@@ -732,7 +732,7 @@ export function askedOutsideTerms(order: Pick<Order, 'depositRequired' | 'chain'
 // ---- end F-OM-fx5w
 
 // F-OP-102: + PENDING_APPROVAL — the approver's Confirm the order (its task), anyone else's Ask for a yes / Take the request back.
-export type StepKind = 'makeWorkOrders' | 'changePromise' | 'close' | /* F-OP-121 */ 'createShipment' | 'confirmYes' | 'askYes' | /* owb-of5 */ BandActKind
+export type StepKind = 'makeWorkOrders' | 'changePromise' | 'close' | /* F-OP-121 */ 'createShipment' | 'confirmYes' | 'askYes' | /* waits for our yes, nobody else is asked */ 'confirmAgain' | /* owb-of5 */ BandActKind
 
 /**
  * owb-of5 (design plan § 5i; prototype office.js officeNext): the band's acts that open another session's window (S3's: the print,
@@ -773,6 +773,9 @@ export function nextStep(order: Order, can: OrderAbilities): NextStep {
       .map((task) => yesDoorOf(task))
       .find((door) => door.kind === 'decide')
     if (decide && decide.kind === 'decide') return { kind: 'confirmYes', held: decide.confirmHeld, taskId: decide.task.taskId }
+    // Nobody is asked: the office says yes itself, in the Confirm window (the server asks the credit's or the rule's yes when one is needed).
+    const asked = (order.openApprovals ?? []).some((task) => task.kind === 'SALES_ORDER' || task.kind === 'CREDIT_OVERRIDE') || (order.openApprovalsHidden ?? 0) > 0
+    if (!asked && can.manage) return { kind: 'confirmAgain', held: null }
     return { kind: 'askYes', held: can.manage ? null : phrase('held.noManage') }
   }
   // ---- end F-OP-102

@@ -818,6 +818,7 @@ export function useInquiriesList(host: InquiriesListHost): { model: InquiriesMod
       setRun(confirmRunOne(row.id))
     },
     onConfirmed,
+    onUndone: () => void load(),
     onConfirmClose,
     onDismissPageNotice: (key) =>
       setDismissed((now) => {

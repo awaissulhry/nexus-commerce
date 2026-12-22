@@ -81,6 +81,7 @@ function Sent({ allHref }: { allHref: string }) {
               setConfirm(null)
               void load()
             }}
+            onUndone={() => void load()}
           />
         ) : null
       }

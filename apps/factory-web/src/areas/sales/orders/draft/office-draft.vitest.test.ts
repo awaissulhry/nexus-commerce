@@ -10,7 +10,7 @@ import { DRAFT_NS, draftWordsFor } from '../../../../lib/order-draft/words'
 import { flowWordsFor } from '../record/flow-words'
 import { kindsRecord } from '../../../../portal/customer/neworder/design-data'
 import { linesStartOf } from '../confirm-row/model'
-import { confirmAsOf, confirmBodyOf, confirmHeldOf, linesAskedOf } from './confirm-model'
+import { hasMadeToMeasure, confirmBodyOf, confirmHeldOf, linesAskedOf } from './confirm-model'
 import { designScreen } from './fixtures'
 
 /**
@@ -98,11 +98,12 @@ describe('the Confirm window maps only what the rows left open', () => {
     const entries = linesStartOf(asks, false)
     expect(entries.lines[catalogue.id]!.open).toBe(false)
     expect(confirmHeldOf(asks, entries, facts)).not.toBeNull()
-    expect(confirmAsOf(asks)).toBe('QUOTE')
+    expect(hasMadeToMeasure(asks)).toBe(true)
     const typed = { ...entries, lines: Object.fromEntries(Object.entries(entries.lines).map(([id, entry]) => [id, entry.open ? { ...entry, styleId: 's1', colour: { by: 'ID' as const, id: 'c1' }, size: '48', pieces: '2', sizesText: '48:2' } : entry])) }
     expect(confirmHeldOf(asks, typed, facts)).toBeNull()
     const { body } = confirmBodyOf(asks, typed, facts, false)
-    expect(body.as).toBe('QUOTE')
+    // A made-to-measure row confirms as an order; the quote is the button beside it.
+    expect(body.as).toBe('ORDER')
     expect(body.map?.every((entry) => entry.into.length === 1 && entry.into[0]!.styleId === 's1')).toBe(true)
     expect(body.map?.some((entry) => entry.lineId === catalogue.id)).toBe(false)
     // No price key travels without the grain.

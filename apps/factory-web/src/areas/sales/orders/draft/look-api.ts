@@ -1,0 +1,53 @@
+import { z } from 'zod'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { takeBackDoorOut } from '@nexus/factory-domain/core/take-back'
+import { newIdempotencyKey, type ApiClient } from '../../../../lib/api/client'
+import type { ConfirmBody } from './api'
+
+/**
+ * The look at a Confirm: what the server would ask of this very body, before the press (it writes nothing), and the way back of a confirm and
+ * of the start of the work. The same window serves an order that waits for our yes again (its lines stand: none is asked).
+ */
+const lookSchema = z.object({
+  usualDay: z.object({ day: z.string(), days: z.number().int(), orders: z.number().int(), of: z.enum(['CUSTOMER', 'FACTORY']) }).nullable(),
+  sizes: z.array(z.object({ lineId: z.string(), seq: z.number().int(), words: z.string(), sizes: z.array(z.string()) })),
+  questions: z.array(z.object({ code: z.string(), words: z.string(), answer: z.enum(['TICK', 'WORDS', 'STOP']) })),
+  notes: z.array(z.object({ code: z.enum(['PRICE_LATER']), who: z.array(z.string()) })),
+  held: z.string().nullable(),
+})
+export type ConfirmLook = z.infer<typeof lookSchema>
+export type SizeAsked = ConfirmLook['sizes'][number]
+export type Question = ConfirmLook['questions'][number]
+
+export const lookAtConfirm = (api: ApiClient, requestId: string, body: ConfirmBody, signal?: AbortSignal): Promise<ConfirmLook> =>
+  api.request('POST', `/sales/order-requests/${encodeURIComponent(requestId)}/confirm/look`, { body, schema: lookSchema, signal })
+
+const order = (id: string) => `/sales/orders/${encodeURIComponent(id)}`
+const waitingSchema = lookSchema.extend({ version: z.number().int(), promiseDate: z.string().nullable() })
+export type WaitingLook = z.infer<typeof waitingSchema>
+export const lookAtWaiting = (api: ApiClient, orderId: string, signal?: AbortSignal): Promise<WaitingLook> => api.get(`${order(orderId)}/confirm/look`, { schema: waitingSchema, signal })
+
+const waitingAnswer = z.object({ orderId: z.string(), number: z.string(), confirmed: z.boolean(), waitsFor: z.enum(['CREDIT', 'YES', 'MEASUREMENTS']).nullable(), told: z.boolean() })
+export type WaitingAnswer = z.infer<typeof waitingAnswer>
+export const confirmWaiting = (api: ApiClient, orderId: string, body: { version: number; promiseDate?: string | null; override?: OverrideInput }, idempotencyKey: string = newIdempotencyKey()): Promise<WaitingAnswer> =>
+  api.post(`${order(orderId)}/confirm`, { body, schema: waitingAnswer, idempotencyKey })
+
+const backAnswer = z.object({ orderId: z.string(), number: z.string(), printTakenBack: z.boolean(), mailed: z.boolean().nullable() })
+export type ConfirmBackAnswer = z.infer<typeof backAnswer>
+export const takeConfirmBack = (api: ApiClient, orderId: string, body: { reason?: string }, idempotencyKey: string): Promise<ConfirmBackAnswer> =>
+  api.post(`${order(orderId)}/confirm/take-back`, { body, schema: backAnswer, idempotencyKey })
+
+const printBack = z.object({ orderId: z.string(), workOrders: z.number().int(), baskets: z.number().int() })
+export const takePrintBack = (api: ApiClient, orderId: string, body: { reason?: string }, idempotencyKey: string): Promise<z.infer<typeof printBack>> =>
+  api.post(`/production/orders/${encodeURIComponent(orderId)}/print-start/take-back`, { body, schema: printBack, idempotencyKey })
+
+const takeBacksSchema = z.object({
+  orderId: z.string(),
+  number: z.string(),
+  version: z.number().int(),
+  acts: z.array(z.object({ kind: z.enum(['PROMISE', 'PRIORITY', 'PRINT', 'CONFIRM']), at: z.string(), by: z.string().nullable(), from: z.string().nullable(), to: z.string().nullable(), told: z.boolean(), door: takeBackDoorOut() })),
+  confirm: z.object({ paperSent: z.array(z.string()), depositAsked: z.boolean(), teamsStay: z.boolean(), draftWorkOrders: z.array(z.string()) }),
+})
+export type TakeBacks = z.infer<typeof takeBacksSchema>
+export type TakeBackAct = TakeBacks['acts'][number]
+export const readTakeBacks = (api: ApiClient, orderId: string, signal?: AbortSignal): Promise<TakeBacks> => api.get(`${order(orderId)}/take-backs`, { schema: takeBacksSchema, signal })

@@ -1,0 +1,67 @@
+import { readFileSync } from 'node:fs'
+import { describe, expect, it } from 'vitest'
+import { CONFIRM_TICK_CODES } from '@nexus/factory-domain/core/overrides'
+import { LOCALES } from '../../../../lib/i18n/locales'
+import { CATALOGUE, createTranslator } from '../../../../lib/i18n/messages'
+import { ORDER_FLOW_NS } from '../record/flow-words'
+import type { ConfirmLook, Question, SizeAsked } from './look-api'
+import { answered, answersBody, NO_ANSWERS, openCount, PO_NUMBER, questionSaid, questionsShown, sizeKey, sizesShown, whoSaid, withLate } from './questions'
+
+const size: SizeAsked = { lineId: 'line-1', seq: 1, words: 'large boy', sizes: ['48', '50'] }
+const ask = (code: string, answer: Question['answer'], words = 'Line 1: made-up words.'): Question => ({ code, answer, words })
+const look = (over: Partial<ConfirmLook> = {}): ConfirmLook => ({ usualDay: null, sizes: [], questions: [], notes: [], held: null, ...over })
+
+describe('the questions of the Confirm window', () => {
+  it('a size in words stays open until somebody picks one; the pick goes with the order, never a guess', () => {
+    const sizes = sizesShown([], look({ sizes: [size] }))
+    expect(openCount(sizes, [], NO_ANSWERS)).toBe(1)
+    expect(answersBody(look({ sizes: [size] }), sizes, NO_ANSWERS)).toEqual({})
+    const picked = { ...NO_ANSWERS, picks: { [sizeKey(size)]: { size: '50' } } }
+    expect(openCount(sizes, [], picked)).toBe(0)
+    expect(answersBody(look(), sizes, picked)).toEqual({ sizePicks: [{ lineId: 'line-1', words: 'large boy', pick: { size: '50' } }] })
+    // The answered question stays drawn, with its pick, also when the server no longer asks it.
+    expect(sizesShown(sizes, look())).toEqual([size])
+  })
+  it('"Comes later" also says that the sizes follow, and that is not asked twice', () => {
+    const later = { ...NO_ANSWERS, picks: { [sizeKey(size)]: 'LATER' as const } }
+    expect(questionsShown(look({ sizes: [size], questions: [ask('SIZES_TO_FOLLOW', 'TICK')] }), later, [size])).toEqual([])
+    expect(answersBody(look(), [size], later).override).toEqual({ reason: '', codes: ['SIZES_TO_FOLLOW'], ticked: ['SIZES_TO_FOLLOW'] })
+  })
+  it('a normal stop needs its tick and no words; a decision needs words; what this person may not pass stays open', () => {
+    const tick = ask('ADDRESS_LATER', 'TICK')
+    const words = ask('PARTY_BLOCKED', 'WORDS')
+    expect(answered(tick, NO_ANSWERS)).toBe(false)
+    const said = { ...NO_ANSWERS, ticks: { ADDRESS_LATER: true }, words: 'Agreed with the seed customer.' }
+    expect([answered(tick, said), answered(words, said), answered(ask('CREDIT_STOP', 'STOP'), said)]).toEqual([true, true, false])
+    expect(answersBody(look({ questions: [tick, words] }), [], said).override).toEqual({ reason: 'Agreed with the seed customer.', codes: ['PARTY_BLOCKED', 'ADDRESS_LATER'], ticked: ['ADDRESS_LATER'] })
+  })
+  it('the customer’s number: typed it is sent as the number and passes nothing; ticked it is passed', () => {
+    const number = look({ questions: [ask(PO_NUMBER, 'TICK')] })
+    expect(answersBody(number, [], { ...NO_ANSWERS, number: ' PO-19 ' })).toEqual({ customerRef: 'PO-19' })
+    expect(answersBody(number, [], { ...NO_ANSWERS, ticks: { [PO_NUMBER]: true } }).override?.ticked).toEqual([PO_NUMBER])
+  })
+  it('a missing price is never asked: the body says that it comes later', () => {
+    const price = look({ notes: [{ code: 'PRICE_LATER', who: ['Seed Owner'] }] })
+    expect(openCount([], questionsShown(price, NO_ANSWERS, []), NO_ANSWERS)).toBe(0)
+    expect(answersBody(price, [], NO_ANSWERS)).toEqual({ priceLater: true })
+  })
+  it('a stop that comes with the press joins the others once', () => {
+    const now = look({ questions: [ask('ADDRESS_LATER', 'TICK')] })
+    expect(withLate(now, [ask('ADDRESS_LATER', 'TICK'), ask('STYLE_NOT_SOLD', 'TICK')])?.questions.map((question) => question.code)).toEqual(['ADDRESS_LATER', 'STYLE_NOT_SOLD'])
+  })
+  it('every stop that takes a tick has its words in English and Italian; none shows a key', () => {
+    for (const locale of LOCALES) {
+      const f = createTranslator(locale, CATALOGUE[locale][ORDER_FLOW_NS] ?? {})
+      for (const code of [...CONFIRM_TICK_CODES, PO_NUMBER]) {
+        const said = questionSaid(ask(code, 'TICK'), NO_ANSWERS, f, locale, 'Seed Racing')
+        expect(`${said.title ?? ''} ${said.words}`, `${locale} ${code}`).not.toMatch(/cf\.|[{}]/)
+      }
+      expect(whoSaid(['Seed Owner', 'Seed Admin', 'Third'], f)).toMatch(/^Seed Owner \S+ Seed Admin$/)
+    }
+  })
+  it('one window: no second one over it, and the way back is said at its foot', () => {
+    const view = readFileSync(new URL('./view/ConfirmOrderWindowView.tsx', import.meta.url), 'utf8')
+    expect(view).not.toContain('DoItAnywayWindow')
+    expect(view).toContain("{f('cf.backLater')}")
+  })
+})
