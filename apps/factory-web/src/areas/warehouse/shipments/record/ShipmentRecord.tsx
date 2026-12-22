@@ -94,6 +94,10 @@ import { TrackingLinkCard } from '../tracking-link/TrackingLinkCard'
 import { BoxesCard } from '../boxes/BoxesCard' // box labels with a QR: each box received, on Carrier & tracking
 // B-W2b-410
 import { useRecordDepth } from '../queue/record-depth'
+import { LEAVING_NS } from '../../leaving/model'
+import { useLeaving } from '../../leaving/use-leaving'
+import { takeBackPack } from '../../pack-window/api'
+import { PackWindow } from '../../pack-window/PackWindow'
 import { DEPTH_NS } from '../queue/shared/depth'
 import { DOOR_NS } from '../queue/shared/door-words' // F-OS-203
 // ---- B-TH-264: the docked thread on the shipment (RecordFrame; Activity's tools in its "⋯") ----
@@ -121,7 +125,7 @@ import { undoAsked, undoDoneKey, undoGoKey, type UndoKind } from './doors' // ow
  */
 export function ShipmentRecord({ shipmentId }: { shipmentId: string }) {
   return (
-    <WithMessages namespaces={['shipments', 'lists', 'records', DEPTH_NS, DOOR_NS /* F-OS-203: the dialogs it shares with the order's Shipments tab */, 'ship-ways' /* owb-ss3 */, 'order-life' /* owb-ss3: the At our warehouse chip */]}>
+    <WithMessages namespaces={['shipments', 'lists', 'records', DEPTH_NS, DOOR_NS /* F-OS-203: the dialogs it shares with the order's Shipments tab */, 'ship-ways' /* owb-ss3 */, 'order-life' /* owb-ss3: the At our warehouse chip */, LEAVING_NS]}>
       <RecordContainer shipmentId={shipmentId} />
     </WithMessages>
   )
@@ -182,6 +186,8 @@ function RecordContainer({ shipmentId }: { shipmentId: string }) {
     setOverrideAsk({ warnings, words, run })
     return true
   }
+  const packs = can.pack && can.manage
+  const [packing, setPacking] = useState(false)
   const keys = useRef<Record<string, string>>({})
   const keyOf = (name: string) => (keys.current[name] ??= newIdempotencyKey())
   const dropKey = (name: string) => delete keys.current[name]
@@ -419,6 +425,8 @@ function RecordContainer({ shipmentId }: { shipmentId: string }) {
     void load()
   }, [load])
 
+  const leaving = useLeaving({ onDone: () => void load() })
+
   // A tab opened later reads its own part (the first read did the tab it opened on).
   const seenTab = useRef<RecordTab | null>(null)
   useEffect(() => {
@@ -515,7 +523,8 @@ function RecordContainer({ shipmentId }: { shipmentId: string }) {
     personId: session.user.id, // B-TH-264
     changed,
     notice,
-    busy,
+    busy: busy || leaving.busy,
+    packs,
     dialog,
     dialogProblem,
     ddtForm,
@@ -750,6 +759,12 @@ function RecordContainer({ shipmentId }: { shipmentId: string }) {
         },
         // Lines & cartons
         onPack: () => pack(),
+        onPackWindow: () => setPacking(true),
+        onLeft: () => (value ? leaving.left([{ id: value.id, number: value.number, version: version() }]) : undefined),
+        onTakeBackPack: () => {
+          const key = keyOf('takeBackPack')
+          void write(async () => void (await takeBackPack(api, shipmentId, {}, key)), 'notice.packTakenBack', { key: 'takeBackPack' })
+        },
         onUnpack: () => void write(async () => void (await unpack(api, shipmentId, version())), 'notice.unpacked'),
         onLineQuantity: (lineId, quantity) => lineQuantity(lineId, quantity),
         onRemoveLine: (lineId) => void write(() => removeLine(api, shipmentId, lineId, version()), 'notice.lineRemoved'),
@@ -837,9 +852,12 @@ function RecordContainer({ shipmentId }: { shipmentId: string }) {
         onCompleteEvidence: (note) => void write(async () => void setEvidence(part(await completeEvidence(api, shipmentId, evidence.value?.version ?? version(), note.trim() || null))), 'notice.evidenceComplete'),
         onReopenEvidence: (reason) => void write(async () => void setEvidence(part(await reopenEvidence(api, shipmentId, evidence.value?.version ?? version(), reason))), 'notice.evidenceReopened'),
         onEvidenceNeeded: (needed, reason) => void write(async () => void setEvidence(part(await setEvidenceNeeded(api, shipmentId, evidence.value?.version ?? version(), needed, reason))), needed ? 'notice.evidenceNeeded' : 'notice.evidenceNotNeeded'),
-        onUndo: (kind) => undoIt(kind), // owr-b-69 (BLOCKS D44, D47)
+        // A leaving is taken back in the one window of every page (../../leaving); a delivery asks its reason here (owr-b-69, BLOCKS D47).
+        onUndo: (kind) => (kind === 'shipped' && value ? leaving.takeBack({ id: value.id, number: value.number, version: version() }) : undoIt(kind)),
       }}
     />
+    {leaving.windows}
+    {packing && value ? <PackWindow target={{ kind: 'shipment', shipmentId, name: value.number }} onClose={() => setPacking(false)} onDone={() => void load()} /> : null}
     <DoItAnywayWindow
       open={overrideAsk !== null}
       onClose={() => setOverrideAsk(null)}

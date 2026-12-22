@@ -142,16 +142,29 @@ export function chipQuery(chip: ShipmentChip): ShipmentQuery {
 /** A chip from the address (`?shipments=`), else Open. */
 export const chipOf = (value: string | null | undefined): ShipmentChip => (SHIPMENT_CHIPS as readonly string[]).includes(value ?? '') ? (value as ShipmentChip) : 'open'
 
-/** N33: the page's address: the filter bar's term over both parts, and the chip of the shipments. */
+/**
+ * The page's five tabs (`?tab=`): what is to send (the packages customers ask for, what is ready, what is packed) · what is on its way ·
+ * what waits in our warehouse · what arrived · everything. An address of before (`?shipments=onTheWay|arrived|all`) opens its tab.
+ */
+export const SHIPPING_TABS = ['send', 'way', 'warehouse', 'arrived', 'all'] as const
+export type ShippingTab = (typeof SHIPPING_TABS)[number]
+const OF_CHIP: Readonly<Record<ShipmentChip, ShippingTab>> = { open: 'send', onTheWay: 'way', arrived: 'arrived', all: 'all' }
+export const CHIP_OF: Readonly<Partial<Record<ShippingTab, ShipmentChip>>> = { send: 'open', way: 'onTheWay', arrived: 'arrived', all: 'all' }
+export const tabOf = (tab: string | null | undefined, chip: string | null | undefined, usual: ShippingTab = 'send'): ShippingTab =>
+  (SHIPPING_TABS as readonly string[]).includes(tab ?? '') ? (tab as ShippingTab) : chip ? OF_CHIP[chipOf(chip)] : usual
+
+/** N33: the page's address: the filter bar's term over every part, the tab, and what was typed into Find. */
 export interface ReadyAddress {
   readonly f: string
-  readonly chip: ShipmentChip
+  readonly tab: ShippingTab
+  readonly q: string
 }
-export const addressOf = (params: { get(name: string): string | null } | null): ReadyAddress => ({ f: termOfAddress(params), chip: chipOf(params?.get('shipments')) })
+export const addressOf = (params: { get(name: string): string | null } | null, usual: ShippingTab = 'send'): ReadyAddress => ({ f: termOfAddress(params), tab: tabOf(params?.get('tab'), params?.get('shipments'), usual), q: params?.get('q')?.trim() ?? '' })
 export function addressText(path: string, address: ReadyAddress): string {
   const query = new URLSearchParams()
   if (address.f) query.set('f', address.f)
-  if (address.chip !== 'open') query.set('shipments', address.chip)
+  if (address.tab !== 'send') query.set('tab', address.tab)
+  if (address.q) query.set('q', address.q)
   const text = query.toString()
   return text ? `${path}?${text}` : path
 }
@@ -168,6 +181,14 @@ export interface ShipmentLine {
   readonly carrier: string | null
   /** The day it left (SHIPPED, DELIVERED) or was made. */
   readonly at: string
+  /** The customer's package it carries ("Package 6"); null: the office planned it. */
+  readonly pack: { readonly id: string; readonly seq: number | null } | null
+  /** Its delivery note: there, still to make, or none travels. */
+  readonly paper: 'THERE' | 'MISSING' | 'NONE'
+  /** Kilograms of all its boxes; null: not all weighed. */
+  readonly weightKg: string | null
+  readonly packedAt: string | null
+  readonly version: number
   /**
    * owr-s3-fin2 (finish audit row 25; ship.js:56 destWord): where it goes — our warehouse, straight to the brand's customer, or the
    * customer (by its short name).
@@ -195,9 +216,14 @@ export function shipmentLinesOf(rows: readonly ShipmentRow[]): ShipmentLine[] {
     parcels: row.parcels,
     carrier: row.carrierName ?? row.carrierCode,
     at: row.shippedAt ?? row.createdAt,
+    pack: row.package ?? null,
+    paper: row.ddt ? 'THERE' : row.ddtRequired === false ? 'NONE' : 'MISSING',
+    weightKg: row.grossWeightKg ?? null,
+    packedAt: row.packedAt ?? null,
+    version: row.version ?? 1,
     to: row.leg ? { kind: 'warehouse', name: row.leg.warehouseName } : row.deliverDirectly && row.shipTo?.name ? { kind: 'direct', name: row.shipTo.name } : { kind: 'customer', name: row.partyTradeName ?? row.partyName },
     leftAt: row.shippedAt ?? null,
-    tracking: row.trackingNumbers ?? [],
+    tracking: [...(row.trackingNumbers ?? []), ...(row.typedTrackingNumbers ?? [])],
     held: row.held === true,
     leg: row.leg?.state ?? null,
     expectedAt: row.expectedDeliveryAt ?? null,
@@ -214,3 +240,31 @@ export interface ChipCount {
 export const CHIP_PAGE = 100
 export const chipCountOf = (page: { readonly shipments: readonly unknown[]; readonly nextCursor: string | null }): ChipCount => ({ n: page.shipments.length, more: page.nextCursor !== null })
 export const chipCountWords = (count: ChipCount | undefined): string | undefined => (count ? `${count.n}${count.more ? '+' : ''}` : undefined)
+
+
+// ---- what stands under "To send" and "On the way" ----------------------------------------------------------------------------------
+
+/** The rows of To send under what is ready: started (somebody packs or will pack) and packed (waits for the driver). A package's own card shows it while it is open. */
+export function toSendRows(rows: readonly ShipmentLine[]): { readonly started: readonly ShipmentLine[]; readonly packed: readonly ShipmentLine[] } {
+  return { started: rows.filter((row) => row.status === 'DRAFT' && row.pack === null), packed: rows.filter((row) => row.status === 'PACKED') }
+}
+/** On its way: not what already lies in our warehouse (that has its own tab). */
+export const onTheWayRows = (rows: readonly ShipmentLine[]): ShipmentLine[] => rows.filter((row) => row.leg !== 'AT_OUR_WAREHOUSE')
+
+/** A packed row leaves with one press once its paper is there; a held one waits. */
+export const mayLeave = (row: Pick<ShipmentLine, 'status' | 'held' | 'paper'>): boolean => row.status === 'PACKED' && !row.held && row.paper !== 'MISSING'
+
+/** What was typed into Find, in the orders: a number, a customer, a title. */
+export function foundIn(groups: readonly CustomerGroup[], q: string): CustomerGroup[] {
+  const text = q.trim().toLowerCase()
+  if (text === '') return [...groups]
+  const has = (...values: (string | null)[]): boolean => values.some((value) => value?.toLowerCase().includes(text))
+  return groups.flatMap((group) => {
+    const orders = has(group.name, group.code) ? group.orders : group.orders.filter((row) => has(row.number, row.customerRef, row.title))
+    return orders.length > 0 ? [{ ...group, orders, pieces: orders.reduce((sum, row) => sum + row.pieces, 0) }] : []
+  })
+}
+
+/** The ticked orders of ONE customer for the window "Pack…". */
+export const packOrdersOf = (orders: readonly ReadyOrder[], orderIds: readonly string[]): { readonly id: string; readonly number: string; readonly lines: { workOrderSizeId: string; quantity: number }[] }[] =>
+  orderIds.flatMap((id) => orders.filter((order) => order.salesOrderId === id)).slice(0, MAX_ORDERS).map((order) => ({ id: order.salesOrderId, number: order.number, lines: [...linesOf(order.cells)] }))

@@ -12,6 +12,7 @@ import { sendingIdentity, suppressedAmong } from '../../../platform/email-out/ou
 import type { EmailRuntime } from '../../../platform/email-out/service'
 import { deliverLinkMail } from '../../../platform/links/mail'
 import { mayOn, officeContextOf } from '../access'
+import { lastTakenBack } from './taken-back'
 import { officeShipment } from '../shipments/shipments'
 import { readContents, readShipment, type ShipmentHeader } from '../store'
 import { recipientsOf } from '../tracking-link/office'
@@ -41,7 +42,9 @@ async function noticeFactsOf(db: Reader, shipment: ShipmentHeader) {
   const parcels = await db.parcel.findMany({ where: { shipmentId: shipment.id }, select: { id: true, seq: true, carrierParcelId: true, trackingNumber: true, trackingUrl: true, manualTrackingNumber: true, manualTrackingUrl: true }, orderBy: { seq: 'asc' } })
   const extra = await db.shipment.findUnique({ where: { id: shipment.id }, select: { manualTrackingNumber: true } })
   const settings = await db.shippingSettings.findUnique({ where: { id: shipment.siteId }, select: { customerNoticeOn: true } })
-  const sent = await db.emailOutbound.count({ where: { recordType: 'Shipment', recordId: shipment.id, templateKey: NOTICE_TEMPLATE } })
+  // Told that it did not leave after all: the next leaving is news again.
+  const back = await lastTakenBack(db, shipment.id)
+  const sent = await db.emailOutbound.count({ where: { recordType: 'Shipment', recordId: shipment.id, templateKey: NOTICE_TEMPLATE, ...(back ? { queuedAt: { gt: back } } : {}) } })
   return { parcels, manualTrackingNumber: extra?.manualTrackingNumber ?? null, switchOn: settings?.customerNoticeOn === true, sentBefore: sent > 0 }
 }
 

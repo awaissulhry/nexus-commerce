@@ -32,7 +32,7 @@ import {
   type OfficePackage,
   type OfficePieces,
 } from './api'
-import { addPiece, benchLines, inOrder, isLate, kindOf, linesOf, NEW_DRAFT, newPackageOf, NS, offer, packName, pickFirst, refusalOf, SAID_REFUSALS, undoable, type Choices, type NewDraft } from './model'
+import { addPiece, allPacked, benchLines, inOrder, isLate, kindOf, linesOf, NEW_DRAFT, newPackageOf, NS, offer, packName, pickFirst, refusalOf, SAID_REFUSALS, undoable, type Choices, type NewDraft } from './model'
 import { NewPackageWindow, type Customer, type Known } from './view/NewPackageWindow'
 import { PackageCard, type CardActions } from './view/PackageCard'
 import { ChangeWindow, NoWindow, OtherPieceWindow, TakeBackWindow } from './view/windows'
@@ -53,6 +53,8 @@ export interface PackagesOnTopProps {
   readonly onPackages?: (packs: readonly OfficePackage[]) => void
   readonly onMoved?: () => void
   readonly order?: { readonly id: string; readonly companyId: string }
+  /** "Pack…" opens the page's window; without it the card links to the shipment. */
+  readonly onPack?: (shipmentId: string, name: string) => void
 }
 export function PackagesOnTop(props: PackagesOnTopProps) {
   return (
@@ -72,7 +74,7 @@ type Todo = { readonly state: 'reading' | 'failed' } | { readonly state: 'ready'
 type Window = { readonly kind: 'change' | 'no' | 'back'; readonly id: string } | { readonly kind: 'new' }
 const LIVE = new Set(['package.moved', 'package.reminded', 'shipment.status_changed', 'shipment.packing_changed', 'shipment.packer_changed'])
 
-function Container({ customers, onPackages, onMoved, order }: PackagesOnTopProps) {
+function Container({ customers, onPackages, onMoved, order, onPack }: PackagesOnTopProps) {
   const api = useOfficeApi()
   const session = useOfficeSession()
   const words = useOfficeWords()
@@ -106,7 +108,7 @@ function Container({ customers, onPackages, onMoved, order }: PackagesOnTopProps
       (value) => {
         if (mine !== turn.current) return
         setTodo({ state: 'ready', ...value })
-        told.current?.([...value.answer, ...value.pack])
+        told.current?.([...value.answer, ...value.pack.filter((entry) => !allPacked(entry))])
       },
       () => (mine === turn.current ? setTodo((now) => (now.state === 'ready' ? now : { state: 'failed' })) : undefined),
     )
@@ -116,7 +118,7 @@ function Container({ customers, onPackages, onMoved, order }: PackagesOnTopProps
   useLive((change) => (LIVE.has(change.type) ? load() : undefined), load)
 
   const answer = todo.state === 'ready' ? inOrder(todo.answer) : []
-  const pack = todo.state === 'ready' ? todo.pack : []
+  const pack = todo.state === 'ready' ? todo.pack.filter((entry) => !allPacked(entry)) : []
   const over = asked && ![...answer, ...pack].some((entry) => entry.id === asked.id) ? asked : null
   const find = (id: string): OfficePackage | null => [...answer, ...pack, ...(over ? [over] : [])].find((entry) => entry.id === id) ?? null
 
@@ -228,7 +230,7 @@ function Container({ customers, onPackages, onMoved, order }: PackagesOnTopProps
   const now = useMemo(() => new Date(), [todo])
   if (!sees || !companyId) return null
   if (order && (todo.state !== 'ready' || answer.length + pack.length === 0) && !over) return null
-  const card = (entry: OfficePackage) => <PackageCard key={entry.id} words={words} prefix={prefix} pack={entry} choices={own(entry)} busy={busy === entry.id} mayAnswer={mayAnswer} mayPack={mayPack} late={kindOf(entry) !== 'WAITS' && isLate(entry.askedAt, now)} marked={entry.id === wanted} actions={actions} />
+  const card = (entry: OfficePackage) => <PackageCard key={entry.id} words={words} prefix={prefix} pack={entry} choices={own(entry)} busy={busy === entry.id} mayAnswer={mayAnswer} mayPack={mayPack} late={kindOf(entry) !== 'WAITS' && isLate(entry.askedAt, now)} marked={entry.id === wanted} actions={actions} {...(onPack ? { onPack } : {})} />
   const newButton = mayAnswer && !order ? (
     <Button
       onClick={() => {

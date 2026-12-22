@@ -1,0 +1,165 @@
+import { DomainError, ForbiddenError } from '@nexus/factory-domain/core/errors'
+import { newId } from '@nexus/factory-domain/core/ids'
+import { finishRefusalPath, planBoxes, serialNeeds, serialPlan, serialsNeededWords, weightsNeededWords, type FinishPiece, type FinishRefusalCode, type FinishTransport } from '@nexus/factory-domain/shipping/finish/rules'
+import { arrangementProblems } from '@nexus/factory-domain/shipping/own-transport/rules'
+import { SHIPPING_MANAGE } from '@nexus/factory-domain/shipping/permissions'
+import { ValidationError } from '@nexus/factory-domain/core/errors'
+import type { CommandTools, CommandTx } from '../../../core/command'
+import { mayOn, type ShippingContext } from '../access'
+import { lockCells, tenantOf } from '../cells'
+import { arrangeInCommand, factsOf } from '../own-transport/own-transport'
+import { addParcelInCommand, changeParcelInCommand, packSerialInCommand, placeInCommand, refuseIfHeld, removeParcelInCommand } from '../packing/packing'
+import { packLineOf, readContents, type ShipmentHeader } from '../store'
+import type { FinishBody } from './contract'
+
+/** The steps of the one press inside its command (./finish.ts): the pieces into the boxes, their numbers, the weights, who brings it. */
+
+export function finishRefused(code: FinishRefusalCode, message: string): never {
+  throw new DomainError('conflict', message, [{ path: finishRefusalPath(code), message }])
+}
+
+type Contents = Awaited<ReturnType<typeof readContents>>
+type Line = Contents['lines'][number]
+
+export const pieceLabel = (line: Line): string => `${line.workOrderSize.workOrder.style.name} ${line.workOrderSize.colourway.name} ${line.size}`
+
+const countOf = (lines: readonly Line[]): Map<string, number> => {
+  const counts = new Map<string, number>()
+  for (const line of lines) counts.set(line.workOrderSizeId, (counts.get(line.workOrderSizeId) ?? 0) + line.quantity)
+  return counts
+}
+
+/** The kinds of piece of the shipment, over all their lines. */
+export function piecesOf(lines: readonly Line[]): FinishPiece[] {
+  const labels = new Map(lines.map((line) => [line.workOrderSizeId, pieceLabel(line)]))
+  return [...countOf(lines)].map(([cellId, quantity]) => ({ cellId, label: labels.get(cellId)!, quantity }))
+}
+
+/** The released garments with a number of their own that no shipment has, kind by kind. */
+export async function freeSerialsOf(tx: CommandTx, cellIds: readonly string[]): Promise<Map<string, string[]>> {
+  const free = new Map<string, string[]>()
+  if (cellIds.length === 0) return free
+  const rows = await tx.garmentSerial.findMany({ where: { workOrderSizeId: { in: [...new Set(cellIds)] }, status: 'RELEASED', shipmentLineId: null }, select: { serial: true, workOrderSizeId: true }, orderBy: { serial: 'asc' } })
+  for (const row of rows) free.set(row.workOrderSizeId, [...(free.get(row.workOrderSizeId) ?? []), row.serial])
+  return free
+}
+
+/** The pieces into the boxes the person said, and only those boxes stay (factory-domain planBoxes). */
+export async function putInBoxes(tools: CommandTools, shipment: ShipmentHeader, asked: FinishBody['boxes'], floorReason: string | null): Promise<void> {
+  const { tx } = tools
+  let { lines, parcels } = await readContents(tx, shipment.id)
+  // A cell's lines are locked in one order for the whole press, before the first is moved.
+  await lockCells(tx, tenantOf(tools.context), lines.map((line) => line.workOrderSizeId))
+  const boxes = asked ?? (parcels.length > 0 ? parcels.map((parcel) => ({ parcelId: parcel.id })) : [{}])
+  for (const box of boxes) if (box.parcelId && !parcels.some((parcel) => parcel.id === box.parcelId)) finishRefused('EMPTY_BOX', 'A box of this shipment is gone meanwhile: look at it again.')
+  const plan = planBoxes(
+    piecesOf(lines),
+    boxes.map((box) => ({
+      ...('contents' in box && box.contents ? { said: new Map(box.contents.map((entry) => [entry.cellId, entry.quantity])) } : {}),
+      now: countOf(box.parcelId ? lines.filter((line) => line.parcelId === box.parcelId) : []),
+    })),
+  )
+  if (!plan.ok) throw new DomainError('conflict', plan.problems[0]!.message, plan.problems.map(({ path, message }) => ({ path, message })))
+
+  const targets = new Map<string, ReadonlyMap<string, number>>()
+  for (const [index, box] of boxes.entries()) {
+    const parcelId = box.parcelId ?? newId()
+    if (!box.parcelId) await addParcelInCommand(tools, shipment, parcelId, {})
+    targets.set(parcelId, plan.boxes[index]!)
+  }
+
+  // The usual case at once: a loose line whose whole kind goes into one box.
+  const loose = new Map<string, Line[]>()
+  for (const line of lines) {
+    if (line.parcelId !== null || lines.some((other) => other.id !== line.id && other.workOrderSizeId === line.workOrderSizeId)) continue
+    const into = [...targets].find(([, contents]) => contents.get(line.workOrderSizeId) === line.quantity)
+    if (into) loose.set(into[0], [...(loose.get(into[0]) ?? []), line])
+  }
+  for (const [parcelId, whole] of loose) {
+    await refuseIfHeld(tools, shipment.id, { parcelIds: [parcelId], workOrderIds: whole.map((line) => line.workOrderId) })
+    for (const line of whole) {
+      await tx.shipmentLine.update({ where: { id: line.id }, data: { parcelId, version: { increment: 1 } }, select: { id: true } })
+      tools.audit({ action: 'shipping.placeLine', recordType: 'ShipmentLine', recordId: line.id, companyId: shipment.companyId, siteId: shipment.siteId, before: { parcelId: null }, after: { parcelId } })
+    }
+  }
+  // Whatever lies elsewhere, piece by piece of its kind: loose ones first, then those of a box that has too many or goes.
+  for (const [parcelId, contents] of targets) {
+    for (const [cellId, wanted] of contents) {
+      for (let guard = 0; guard < 1000; guard++) {
+        ;({ lines } = await readContents(tx, shipment.id))
+        const ofCell = lines.filter((line) => line.workOrderSizeId === cellId)
+        const missing = wanted - ofCell.filter((line) => line.parcelId === parcelId).reduce((sum, line) => sum + line.quantity, 0)
+        if (missing <= 0) break
+        const spare = (line: Line): number => (line.parcelId === null ? line.quantity : line.parcelId === parcelId ? 0 : Math.max(0, line.quantity - (targets.get(line.parcelId)?.get(cellId) ?? 0)))
+        const from = ofCell.filter((line) => spare(line) > 0).sort((a, b) => Number(a.parcelId !== null) - Number(b.parcelId !== null))[0]
+        if (!from) break
+        await placeInCommand(tools, shipment, { lineId: from.id, parcelId, quantity: Math.min(missing, spare(from)) }, floorReason)
+      }
+    }
+  }
+  ;({ parcels } = await readContents(tx, shipment.id))
+  for (const parcel of parcels.filter((entry) => !targets.has(entry.id))) await removeParcelInCommand(tools, shipment, parcel.id)
+
+  // The weights, in the order of the boxes said (a box made now has none yet).
+  for (const [index, parcelId] of [...targets.keys()].entries()) {
+    const weight = 'grossWeightKg' in boxes[index]! ? (boxes[index] as { grossWeightKg?: string | undefined }).grossWeightKg : undefined
+    if (weight !== undefined) await changeParcelInCommand(tools, shipment, parcelId, { grossWeightKg: weight })
+  }
+}
+
+/** Only the weights of boxes that are there (a floor device, and a shipment packed before its paper is made). */
+export async function weighBoxes(tools: CommandTools, shipment: ShipmentHeader, asked: FinishBody['boxes']): Promise<void> {
+  for (const box of asked ?? []) {
+    if (!box.parcelId) finishRefused('NOT_IN_A_BOX', 'Say which box: a new one is made at the packing.')
+    if (box.contents !== undefined) finishRefused('PACKED_ALREADY', 'What lies in the boxes is said at the packing, not here.')
+    if (box.grossWeightKg !== undefined) await changeParcelInCommand(tools, shipment, box.parcelId, { grossWeightKg: box.grossWeightKg })
+  }
+}
+
+/** The garments with a number of their own take it: those said, and those where there is no choice (`byItself`). */
+export async function takeSerials(tools: CommandTools, shipment: ShipmentHeader, said: readonly string[], byItself: boolean): Promise<void> {
+  const { lines } = await readContents(tools.tx, shipment.id)
+  const open = lines.filter((line) => line.workOrderSize.workOrder.style.garmentTracking === 'SERIAL' && line.serials.length < line.quantity)
+  if (open.length === 0) return
+  const needs = serialNeeds(open.map(packLineOf), new Map(open.map((line) => [line.workOrderSizeId, pieceLabel(line)])), await freeSerialsOf(tools.tx, open.map((line) => line.workOrderSizeId)))
+  const plan = serialPlan(needs, said)
+  const go = byItself ? plan.take : plan.take.filter((entry) => said.includes(entry.serial))
+  for (const { serial, lineId } of go) {
+    const parcelId = lines.find((line) => line.id === lineId)?.parcelId
+    await packSerialInCommand(tools, shipment, { serial, ...(parcelId ? { parcelId } : {}) })
+  }
+  if (byItself && plan.open.length > 0) finishRefused('SERIALS_NEEDED', serialsNeededWords(plan.open))
+}
+
+/** Every box weighed, in the words of the window (a delivery note always says the weight). */
+export async function assertWeighed(tx: CommandTx, shipmentId: string): Promise<void> {
+  const unweighed = await tx.parcel.findMany({ where: { shipmentId, grossWeightKg: null }, select: { seq: true } })
+  if (unweighed.length > 0) finishRefused('WEIGHT_NEEDED', weightsNeededWords(unweighed.map((parcel) => parcel.seq)))
+}
+
+const clean = (value: string | null | undefined): string | null => (value === undefined || value === null || value.trim() === '' ? null : value.trim())
+
+const TRANSPORT_OF = { COURIER: 'CARRIER', OUR_DRIVER: 'SENDER', THEY_COLLECT: 'RECIPIENT' } as const satisfies Record<FinishTransport, string>
+
+/** Who brings it, when the person said another than the shipment has (shipping.manage; never once a paper or a label names it). */
+export async function sayTransport(tools: CommandTools, context: ShippingContext, shipment: ShipmentHeader, asked: FinishBody['transport']): Promise<void> {
+  if (!asked) return
+  if (context.audience !== 'office' || !mayOn(context, SHIPPING_MANAGE, shipment)) throw new ForbiddenError()
+  const facts = await factsOf(tools.tx, shipment)
+  const code = clean(asked.courierCode)
+  const name = clean(asked.courierName)
+  const number = asked.trackingNumber === undefined ? facts.manualTrackingNumber : clean(asked.trackingNumber)
+  const transportBy = TRANSPORT_OF[asked.kind]
+  const sameCourier = shipment.transportBy === transportBy && (asked.kind !== 'COURIER' || (code === null && name === null) || (code === shipment.carrierCode && (name === null || name === shipment.carrierName)))
+  if (sameCourier && (asked.kind !== 'COURIER' || number === facts.manualTrackingNumber)) return
+  if (asked.kind === 'THEY_COLLECT') {
+    await tools.tx.shipment.update({ where: { id: shipment.id }, data: { transportBy: 'RECIPIENT', carrierCode: null, carrierName: null, serviceCode: null, integrationAccountId: null, manualTrackingNumber: null, manualTrackingUrl: null }, select: { id: true } })
+    tools.audit({ action: 'shipping.arrangeTransport', recordType: 'Shipment', recordId: shipment.id, companyId: shipment.companyId, siteId: shipment.siteId, before: { transportBy: shipment.transportBy, carrierCode: shipment.carrierCode, carrierName: shipment.carrierName }, after: { mode: 'CUSTOMER_COLLECTS', transportBy: 'RECIPIENT' } })
+    return
+  }
+  // A courier the site's own connection makes labels for keeps it while no number is typed; any other is booked by hand.
+  const body = asked.kind === 'OUR_DRIVER' ? { mode: 'OWN_VAN' as const } : { mode: 'MANUAL_CARRIER' as const, carrierCode: sameCourier ? shipment.carrierCode : code, carrierName: sameCourier ? shipment.carrierName : name, trackingNumber: number }
+  const problems = arrangementProblems(body)
+  if (problems.length > 0) throw new ValidationError(problems[0]!.message, problems)
+  await arrangeInCommand(tools, shipment.id, body)
+}

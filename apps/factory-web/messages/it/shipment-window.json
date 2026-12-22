@@ -140,7 +140,9 @@
     "planner": "Chi spedisce la imballa e la invia.",
     "close": "Chiudi",
     "undoDelivered": "Annulla la consegna…",
-    "undoReturned": "Annulla il reso…"
+    "undoReturned": "Annulla il reso…",
+    "packIt": "Prepara…",
+    "paper": "Fai il documento…"
   },
   "done": {
     "shipped": "{number} è partita.",

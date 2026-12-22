@@ -117,6 +117,8 @@ export const shipmentSchema = output({
    * (packing/contract.ts, also a floor device's) keeps the packers' lines: the floor reads no sales order line.
    */
   lines: z.array(lineSchema.extend({ salesOrderId: id() })),
+  /** Of its garments, how many quality released (a garment may be on it before its release, and a release may be taken back). */
+  releasedGarments: z.number().int().optional(),
   /** B-W2a-48 (LOG-105): the freight charged to the customer, in the order's currency (minor units). */
   freight: freightSchema,
   /** B-W2a-48 (LOG-090): the intra-EU transport evidence's state (GET …/evidence has the papers). */

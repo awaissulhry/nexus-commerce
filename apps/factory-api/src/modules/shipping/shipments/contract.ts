@@ -178,6 +178,10 @@ export const listShipmentsContract = defineContract({
           typedTrackingNumbers: z.array(z.string()),
           /** The live DDT (none: not issued, or cancelled and not replaced yet). */
           ddt: output({ id: id(), number: z.string() }).nullable(),
+          /** Whether a DDT travels with it (false: an immediate invoice does, or none is needed). */
+          ddtRequired: z.boolean(),
+          /** The package a customer asked for that it carries, by the customer's own number; null: the office planned it. */
+          package: output({ id: id(), seq: z.number().int().nullable() }).nullable(),
           packedAt: instant().nullable(),
           shippedAt: instant().nullable(),
           cancelledAt: instant().nullable(),

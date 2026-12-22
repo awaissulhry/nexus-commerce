@@ -321,7 +321,10 @@
     "buyLabels_other": "Compra {count} etichette",
     "buyLabelsTest_one": "Fai {count} etichetta di prova",
     "buyLabelsTest_other": "Fai {count} etichette di prova",
-    "handOver": "Segna come consegnata al vettore"
+    "handOver": "Segna come consegnata al vettore",
+    "packWindow": "Prepara…",
+    "paper": "Fai il documento…",
+    "left": "È partita"
   },
   "action": {
     "delivery": "Cambia consegna",
@@ -331,9 +334,11 @@
     "openOrder": "Apri ordine {number}",
     "copyNumber": "Copia il numero",
     "pack": "Documenti per l'autista (nuova scheda)",
-    "undoShipped": "Annulla la partenza…",
+    "undoShipped": "Riprendi…",
     "undoDelivered": "Annulla la consegna…",
-    "undoReturned": "Annulla il reso…"
+    "undoReturned": "Annulla il reso…",
+    "leftAt": "È partita a un’altra ora…",
+    "takeBackPack": "Annulla il documento, riapri la scatola"
   },
   "undo": {
     "go": {
@@ -401,6 +406,8 @@
       "name": "Rilasciati dalla qualità",
       "ok_one": "{count} capo, rilasciato al collaudo finale",
       "ok_other": "{count} capi, ognuno rilasciato al collaudo finale",
+      "some_one": "{released} di {count} capo rilasciato",
+      "some_other": "{released} di {count} capi rilasciati",
       "none": "Ancora nessun capo nella spedizione"
     },
     "documents": {
@@ -851,7 +858,8 @@
     "evidenceNeeded": "La spedizione ora richiede le prove del trasporto.",
     "evidenceNotNeeded": "La spedizione non richiede prove del trasporto.",
     "shipUndone": "{number} è di nuovo imballata.",
-    "deliveryUndone": "{number} è di nuovo in viaggio."
+    "deliveryUndone": "{number} è di nuovo in viaggio.",
+    "packTakenBack": "Il documento di trasporto è annullato e le scatole sono di nuovo aperte."
   },
   "problem": {
     "read": {

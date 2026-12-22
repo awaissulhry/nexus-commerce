@@ -8,8 +8,8 @@ import { sendNotice } from './notices'
 /**
  * The worker's handler of the goods leaving for the shipping notice (B-W2b-398; LOG-061): shipment.status_changed → SHIPPED
  * sends the notice to the customer's ACTIVE orders contacts only while the site's switch ShippingSettings.customerNoticeOn is
- * on (OFF by default: the Owner's rule of 11-13), never for a shipment with a TEST label, once per shipment (the command's
- * key is the shipment's; a held notice writes nothing). It waits the Undo's seconds (undoNoticeWaitMs) and reads the shipment again
+ * on (OFF by default: the Owner's rule of 11-13), never for a shipment with a TEST label, once per leaving (noticeHeld: SENT; the
+ * command's key is the event's; a held notice writes nothing). It waits the Undo's seconds (undoNoticeWaitMs) and reads the shipment again
  * (noticeHeld): one taken back by then has not left, and nothing is sent. FAKE e-mail locally and in tests.
  */
 
@@ -29,7 +29,7 @@ export function customerNoticeHandler(runtime: { readonly email?: () => EmailRun
       if (payload.to !== 'SHIPPED') return
       // owr-ov-dundo (BLOCKS D47): a delivery or a return undone is no leaving (the goods left before).
       if (payload.from === 'DELIVERED' || payload.from === 'RETURNED') return
-      await sendNotice({ caller: tools.caller, delivery: tools.caller, email: email(), clock, shipmentId: payload.shipmentId, automatic: true, sender: null, idempotencyKey: `customer-notice:${payload.shipmentId}`, causationId: event.eventId })
+      await sendNotice({ caller: tools.caller, delivery: tools.caller, email: email(), clock, shipmentId: payload.shipmentId, automatic: true, sender: null, idempotencyKey: `customer-notice:${payload.shipmentId}:${event.eventId}`, causationId: event.eventId })
     },
   })
 }

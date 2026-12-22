@@ -76,6 +76,8 @@ export const PARTNER_MESSAGE_TEMPLATES = {
   // ---- end B-PR-31
   // th3b follow-up 5 (§0.5): a delivery of the customer's own order ({yours}: "your order 12"), never the office's SH-… series.
   'portal.shipment.shipped': { topic: 'SHIPPED', category: 'FOLLOWING', en: 'A delivery of {yours} has shipped', it: 'È stata spedita una consegna per {yours}' },
+  // It was marked as left and is here still: only for who was told that it left.
+  'portal.shipment.not_left': { topic: 'SHIPPED', category: 'FOLLOWING', en: 'A delivery of {yours} has not left yet: we marked it too early. We tell you when it goes', it: 'Una consegna per {yours} non è ancora partita: l’abbiamo segnata troppo presto. Vi avvisiamo quando parte' },
   // A package of the customer ({label}: "Package 7", its own number, in the reader's language). A package that left is told here instead
   // of by its shipment. {leaves}, {carrier}, {comes}, {why}: factory-domain shipping-packages/words packageNoticeWords.
   'portal.package.yes': { topic: 'SHIPPED', category: 'FOLLOWING', en: 'We said yes to {label}{leaves}', it: 'Abbiamo detto sì a {label}{leaves}' },
@@ -88,6 +90,7 @@ export const PARTNER_MESSAGE_TEMPLATES = {
   'portal.package.stopped': { topic: 'SHIPPED', category: 'FOLLOWING', en: 'We stopped {label}, as you asked', it: 'Abbiamo fermato {label}, come avete chiesto' },
   'portal.package.left': { topic: 'SHIPPED', category: 'FOLLOWING', en: '{label} is on its way{carrier}{comes}', it: '{label} è in viaggio{carrier}{comes}' },
   'portal.package.box_left': { topic: 'SHIPPED', category: 'FOLLOWING', en: 'One box of {label} is on its way{carrier}{comes}', it: 'Una scatola di {label} è in viaggio{carrier}{comes}' },
+  'portal.package.not_left': { topic: 'SHIPPED', category: 'FOLLOWING', en: '{label} has not left yet: we marked it too early. We tell you when it goes', it: '{label} non è ancora partito: l’abbiamo segnato troppo presto. Vi avvisiamo quando parte' },
   'portal.package.arrived': { topic: 'SHIPPED', category: 'FOLLOWING', en: '{label} arrived', it: '{label} è arrivato' },
   'portal.invoice.issued': { topic: 'INVOICES', category: 'FOLLOWING', en: 'Invoice {label} was issued', it: 'È stata emessa la fattura {label}' },
   'portal.claim.sent': { topic: 'CLAIMS', category: 'FOLLOWING', en: 'New claim {label}', it: 'Nuovo reclamo {label}' },

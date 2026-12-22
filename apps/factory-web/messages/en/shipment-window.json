@@ -140,7 +140,9 @@
     "planner": "The shipping person packs and sends it.",
     "close": "Close",
     "undoDelivered": "Undo delivered…",
-    "undoReturned": "Undo returned…"
+    "undoReturned": "Undo returned…",
+    "packIt": "Pack…",
+    "paper": "Make the paper…"
   },
   "done": {
     "shipped": "{number} left.",
