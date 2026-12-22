@@ -3,7 +3,7 @@ import { asMoney } from '@nexus/factory-domain/money/marked'
 import { addressLine, afterPicks, waysOf } from '@nexus/factory-domain/shipping-packages/answers'
 import { differenceOf, type PictureHeader } from '@nexus/factory-domain/shipping-packages/picture'
 import { daysAfter, isSameKind, isSamePiece, SOON_DAYS, type Proposal } from '@nexus/factory-domain/shipping-packages/proposals'
-import { benchPieces, boxStage, customerMay, isPacked, keptOf, leavingDay, officeMay, pieceKey, sendsNow, STAGE_PLACE, waitsFor, type PackageLineFacts, type PieceRef, type PieceShare, type RefusalCode } from '@nexus/factory-domain/shipping-packages/rules'
+import { benchPieces, boxStage, customerMay, isPacked, keptOf, leavingDay, officeMay, pieceKey, sendsNow, stillHere, STAGE_PLACE, waitsFor, type PackageLineFacts, type PieceRef, type PieceShare, type RefusalCode } from '@nexus/factory-domain/shipping-packages/rules'
 import type { PackageRule } from '@nexus/factory-domain/shipping-packages/transport'
 import { REFUSAL_WORDS, type PackageWarning } from '@nexus/factory-domain/shipping-packages/words'
 import { trackingPageOf } from '@nexus/factory-domain/shipping/labels/tracking'
@@ -163,6 +163,7 @@ export function portalView(fact: PackageFacts, own: PortalFacts): PortalPackageV
     ...(was && to && addressLine(was.to) !== addressLine(to) ? (['ADDRESS'] as const) : []),
   ]
   const nameOf = (userId: string | null): string | null => (userId === null ? null : (own.people.get(userId) ?? null))
+  const takenBack = new Set(steps.flatMap((step) => (step.kind === 'UNDONE' && step.side !== 'CUSTOMER' && step.undoesId !== null ? [step.undoesId] : [])))
   const all = lines.flatMap((line) => [line, ...(line.instead ? [line.instead] : [])])
   return {
     id: pack.id,
@@ -235,9 +236,9 @@ export function portalView(fact: PackageFacts, own: PortalFacts): PortalPackageV
       }
     }),
     stopAsked: pack.stopAskedAt !== null,
-    // The bench's proposals and the app's own steps of the factory are not the customer's to read.
+    // The bench's proposals are not the customer's to read, nor an answer the factory took back at once: it was never told of it.
     steps: steps
-      .filter((step) => step.kind !== 'PROPOSED' && step.kind !== 'PROPOSAL_NO' && !(step.kind === 'UNDONE' && step.side !== 'CUSTOMER'))
+      .filter((step) => step.kind !== 'PROPOSED' && step.kind !== 'PROPOSAL_NO' && !(step.kind === 'UNDONE' && step.side !== 'CUSTOMER') && !takenBack.has(step.id))
       .map((step) => ({ id: step.id, kind: step.kind, side: step.side === 'FLOOR' ? ('OFFICE' as const) : step.side, to: step.toState, at: toUtcIso(step.at), by: nameOf(step.byUserId), mine: step.byUserId !== null && own.ownPeople.has(step.byUserId) })),
     may: own.maySend ? { ...may } : { change: false, takeBack: false, answer: false, stop: false, sendAgain: false },
   }
@@ -365,7 +366,7 @@ export function officeView(fact: PackageFacts, own: OfficeFacts): OfficePackageV
   const answerView = (line: Pick<PackageLineFacts, 'answer' | 'keeps' | 'instead' | 'waitUntil'>) => ({ answer: line.answer!, keeps: line.keeps ?? 0, instead: line.instead ? officeShareView(own.names, line.instead) : null, waitUntil: line.waitUntil })
   const proposal = pack.proposalId ? (steps.find((step) => step.id === pack.proposalId) ?? null) : null
   const ready = lines.reduce((sum, line) => sum + (outlook.get(line.id)?.ready ?? line.quantity), 0)
-  const may = own.mayAnswer(pack) ? officeMay(stage, packed) : { yes: false, change: false, no: false, takeBack: false, openAgain: false }
+  const may = own.mayAnswer(pack) ? officeMay(stage, packed, stillHere(boxes)) : { yes: false, change: false, no: false, takeBack: false, openAgain: false }
   return {
     id: pack.id,
     version: pack.version,

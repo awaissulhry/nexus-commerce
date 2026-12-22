@@ -159,6 +159,12 @@ export interface CustomerMay {
 /** A first piece lies in a box already (a change may wait for the customer's yes while the rest is packed). */
 export const isPacked = (boxes: readonly PackageBox[]): boolean => boxes.some((box) => box.status !== 'CANCELLED' && boxStage(box) !== 'WAITS')
 
+/** A shipment of the package is still at the factory: what lies on it can change. */
+export const stillHere = (boxes: readonly PackageBox[]): boolean => boxes.some((box) => box.place === 'FACTORY' && (box.status === 'DRAFT' || box.status === 'PACKED'))
+
+/** A first shipment of the package is on its way or there: its address, its courier and its price are what they were. */
+export const hasLeft = (boxes: readonly PackageBox[]): boolean => boxes.some((box) => box.status !== 'CANCELLED' && ['ON_THE_WAY', 'ARRIVED', 'CAME_BACK'].includes(boxStage(box)))
+
 /** What the customer may do now (`packed`: isPacked). Take back and change: until the first piece lies in a box; then it can only ask to stop it. */
 export function customerMay(stage: PackageStage, packed: boolean): CustomerMay {
   const open = !packed && (stage === 'ASKED' || stage === 'CHANGED' || stage === 'CONFIRMED')
@@ -173,11 +179,15 @@ export interface OfficeMay {
   readonly openAgain: boolean
 }
 
-/** What the office may do now. Its yes comes back until a courier has the goods (a bought label or a delivery note goes first). */
-export function officeMay(stage: PackageStage, packed: boolean): OfficeMay {
+/**
+ * What the office may do now. Its yes comes back until a courier has the goods (a bought label or a delivery note goes first). It changes the
+ * pieces as long as something of the package is still here (`here`: stillHere), also with a first piece in a box: the packing table proposes
+ * then most of all.
+ */
+export function officeMay(stage: PackageStage, packed: boolean, here: boolean): OfficeMay {
   return {
     yes: stage === 'ASKED',
-    change: stage === 'ASKED' || stage === 'CHANGED' || stage === 'CONFIRMED',
+    change: stage === 'ASKED' || stage === 'CHANGED' || stage === 'CONFIRMED' || stage === 'PACKING' || (stage === 'ON_THE_WAY' && here),
     no: !packed && (stage === 'ASKED' || stage === 'CHANGED'),
     takeBack: stage === 'CHANGED' || stage === 'CONFIRMED' || stage === 'PACKING',
     openAgain: stage === 'REFUSED',
