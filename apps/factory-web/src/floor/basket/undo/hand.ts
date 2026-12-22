@@ -7,7 +7,7 @@ import { floorWrite, seg, type TaskProblem } from '../../tasks/shared/task-api'
 import { answerLost, sendHand } from '../api'
 import type { FloorQueue } from '../../queue/queue'
 import type { DoneUndoQueue } from './done'
-import { doneTargetOf, doneUndoSaid, type GiveEntry, type StartForEntry, type TakeBackEntry, type ToldEntry, type UndoResult, type UndoSaid } from './store'
+import { doneTargetOf, doneUndoSaid, type GiveEntry, type StartForEntry, type TakeBackEntry, type ToldEntry, type UndoPart, type UndoResult, type UndoSaid } from './store'
 
 /**
  * S5 N25 (owner round 2026-12-17; session-5 plan.md § 2 N25 "One Undo for each act") — the Undo of the team leader's hand acts, run by
@@ -35,7 +35,7 @@ export interface UndoAsks {
   /** How many gives went already (the screens read again). */
   readonly went: number
 }
-export type HandUndoResult = UndoResult | UndoAsks
+export type HandUndoResult = UndoResult | UndoPart | UndoAsks
 
 /** An entry as the store keeps it: with the key of its one Undo. */
 type Kept<Entry> = Entry & { readonly actKey?: string }
@@ -87,8 +87,15 @@ export async function runToldUndo(api: ApiClient, queue: KeptQueue, online: bool
 export async function runGiveUndo(api: ApiClient, entry: Kept<GiveEntry>): Promise<HandUndoResult> {
   if (entry.group) {
     const answer = await sendHand(api, withKey(undoGiveOrderRequest(entry.group.id), entry.actKey))
-    if (!answer.ok) return handUndoSaid(answer.problem)
-    return answer.value.undone.length > 0 ? 'undone' : 'moved'
+    if (!answer.ok) {
+      const said = handUndoSaid(answer.problem)
+      return said === 'moved' && entry.shared ? 'stays' : said
+    }
+    const { undone, changed } = answer.value
+    if (undone.length === 0) return entry.shared ? 'stays' : 'moved'
+    // Never "all of it" when one stays: how many came back, and which one did not.
+    const { names } = entry.group
+    return changed.length === 0 ? 'undone' : { kind: 'part', done: undone.length, stay: changed.length, names: changed.flatMap((id) => (typeof id === 'string' && names?.[id] ? [names[id]] : [])) }
   }
   if (!entry.assignment || !entry.bundleId) return 'failed'
   const answer = entry.backTo

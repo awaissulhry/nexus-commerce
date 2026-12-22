@@ -8,13 +8,14 @@ import { newIdempotencyKey } from '../../../lib/api/client'
 import { useT } from '../../../lib/i18n/provider'
 import type { OverrideWarning } from '../../../lib/window-shell/override'
 import type { BasketTeam } from '../../basket/api'
+import { basketNameOf } from '../../basket/model'
 import { BASKET_NS } from '../../basket/parts'
 import { problemWordsOf } from '../../basket/refusal'
 import { undoStore } from '../../basket/undo/store'
 import { useFloor } from '../../FloorApp'
 import { FloorDoItAnyway } from '../../tasks/shared/view/FloorDoItAnyway'
 import { shareOut, shareOutAnyway, type ShareAnswer } from './api'
-import { DAY_NS, fromNames, holderNow, pressOf, shareCount, sharePeopleOf, shareRowsOf, withPerson, withStops, type ShareFrom, type ShareRow } from './model'
+import { DAY_NS, fromNames, holderKeyNow, holderNow, pressOf, shareCount, sharePeopleOf, shareRowsOf, withPerson, withStops, type ShareFrom, type ShareRow } from './model'
 import { ShareWindowView } from './view/ShareWindowView'
 
 /**
@@ -47,7 +48,7 @@ export function ShareWindow({ from, team, kept, onClose, onChanged }: { readonly
   const count = shareCount(rows)
   const ended = (share: { readonly groupId: string; readonly count: number; readonly kept?: { readonly clientEventId: string; readonly mayBeThere: boolean } }) => {
     feedback('success')
-    undoStore.put(me.worker.id, { kind: 'give', shared: true, code: null, from: null, to: '', backTo: null, group: { id: share.groupId, count: share.count }, ...(share.kept ? { kept: share.kept } : {}) })
+    undoStore.put(me.worker.id, { kind: 'give', shared: true, code: null, from: null, to: '', backTo: null, group: { id: share.groupId, count: share.count, names: Object.fromEntries(rows.flatMap((row) => (row.to !== null ? [[row.bundleId, basketNameOf(row.basket.code)]] : []))) }, ...(share.kept ? { kept: share.kept } : {}) })
     onChanged()
     onClose()
   }
@@ -101,7 +102,7 @@ export function ShareWindow({ from, team, kept, onClose, onChanged }: { readonly
   return (
     <>
       <ShareWindowView
-        model={{ open: asks === null, title, lead: t(from.kind === 'waiting' ? 'share.lead' : 'share.leadOf'), rows, people: sharePeopleOf(team, from, me.worker.id), picking, count, busy, said, online, today: team.day?.today ?? '', locale, readAt: Date.now(), holder: (bundleId) => holderNow(team, bundleId) }}
+        model={{ open: asks === null, title, lead: t(from.kind === 'waiting' ? 'share.lead' : 'share.leadOf'), rows, people: sharePeopleOf(team, from, me.worker.id), picking, count, busy, said, online, today: team.day?.today ?? '', locale, readAt: Date.now(), holder: (bundleId) => holderNow(team, bundleId), of: (row) => (row.from ? (fromNames(team, [row])[0] ?? null) : null) }}
         onAction={(action) => {
           switch (action.type) {
             case 'close':
@@ -111,7 +112,7 @@ export function ShareWindow({ from, team, kept, onClose, onChanged }: { readonly
             case 'person':
               setSaid(null)
               setPicking(null)
-              return setRows((now) => withPerson(now, action.bundleId, action.key))
+              return setRows((now) => withPerson(now, action.bundleId, action.key, holderKeyNow(team, action.bundleId)))
             case 'give':
               return void press()
           }

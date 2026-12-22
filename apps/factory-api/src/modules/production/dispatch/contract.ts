@@ -339,8 +339,8 @@ export const orderGiveContract = defineContract({
 export const giveManyContract = defineContract({
   body: input({
     gives: z.array(input({ workerId: id(), bundleIds: z.array(id()).min(1).max(MAX_BASKETS_PER_ACT) })).min(1).max(SHARE_PEOPLE_MAX),
-    /** The baskets that somebody has and the person pressing saw it: they go on to the new person. Any other basket that somebody has stops the press. */
-    passOn: z.array(id()).max(MAX_BASKETS_PER_ACT).optional(),
+    /** The baskets that somebody has and the person pressing saw it, each with whom they saw it (a bare id: not said): they go on to the new person. Any other basket that somebody has, or that somebody else has by now, stops the press. */
+    passOn: z.array(z.union([id(), input({ bundleId: id(), workerId: id() })])).max(MAX_BASKETS_PER_ACT).optional(),
     note: z.string().trim().max(DISPATCH_LIMITS.note).optional(),
     override: overrideField().optional(),
   }),

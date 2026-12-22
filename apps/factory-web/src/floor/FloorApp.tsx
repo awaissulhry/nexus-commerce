@@ -940,7 +940,7 @@ async function runUndo(api: ApiClient, queue: FloorQueue, online: boolean): Prom
   if (entry.kind === 'release') return undoStore.finish(await runReleaseUndo(api, online, entry).catch(() => 'failed' as const))
   const hand = entry.kind === 'give' ? (entry.kept ? runKeptShareUndo(api, queue, online, entry) : runGiveUndo(api, entry)) : entry.kind === 'takeBack' ? runTakeBackUndo(api, entry) : runStartForUndo(api, queue, online, entry)
   const result = await hand.catch(() => 'failed' as const)
-  if (typeof result === 'object') return undoStore.ask(result)
+  if (typeof result === 'object' && result.kind === 'asks') return undoStore.ask(result)
   undoStore.finish(result)
 }
 

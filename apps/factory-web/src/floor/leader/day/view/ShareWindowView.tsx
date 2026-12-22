@@ -6,7 +6,7 @@ import { departmentToneClass } from '../../../../lib/department/model'
 import { Modal } from '../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../lib/i18n/provider'
 import { PeoplePicture } from '../../../../lib/people-picture/view/PeoplePicture'
-import { basketNameOf } from '../../../basket/model'
+import { basketNameOf, deptOf } from '../../../basket/model'
 import { BASKET_NS, BasketPic } from '../../../basket/parts'
 import { DAY_NS, dayWord, type SharePerson, type ShareRow } from '../model'
 import '../../../basket/basket.css'
@@ -31,6 +31,8 @@ export interface ShareWindowModel {
   readonly readAt: number
   /** Who has a basket now (after a press that was stopped). */
   readonly holder: (bundleId: string) => string | null
+  /** Whose basket it is (passed on from them); null: nobody's. */
+  readonly of: (row: ShareRow) => string | null
 }
 export type ShareWindowAction = { readonly type: 'close' } | { readonly type: 'pick'; readonly bundleId: string } | { readonly type: 'person'; readonly bundleId: string; readonly key: string } | { readonly type: 'give' }
 
@@ -99,6 +101,9 @@ function Row({ row, model, onAction }: { readonly row: ShareRow; readonly model:
   const day = dayWord(basket.due, model.today)
   const to = model.people.find((person) => person.key === row.to) ?? null
   const open = model.picking === row.bundleId
+  // Taken by somebody else since: the line under it says who has it.
+  const of = row.stopped?.stop === 'TAKEN' ? null : model.of(row)
+  const dept = deptOf(basket.step.department, model.locale)?.shortName ?? null
   const holder = row.stopped ? model.holder(row.bundleId) : null
   return (
     <li className="fw-dy-row" data-stopped={row.stopped ? 'true' : undefined}>
@@ -110,6 +115,13 @@ function Row({ row, model, onAction }: { readonly row: ShareRow; readonly model:
             {basket.toMeasure ? t('toMeasure') : basket.size ? sizeWord(basket.size, t) : null}
             {day ? <> · {day.today ? t('today') : <bdi>{day.words}</bdi>}</> : null}
           </span>
+          {of || dept ? (
+            <span className="fw-dy-row-sub">
+              {of ? <bdi>{t('share.of', { name: of })}</bdi> : null}
+              {of && dept ? ' · ' : null}
+              {dept}
+            </span>
+          ) : null}
         </span>
         <FloorButton size="md" variant="secondary" className="fw-dy-who" aria-expanded={open} aria-label={t('share.change', { code: name, name: to ? personWord(to, t) : t('share.nobody') })} onClick={() => onAction({ type: 'pick', bundleId: row.bundleId })}>
           {to ? <PeoplePicture source={{ name: to.name }} size="sm" nameBeside /> : null}
@@ -126,7 +138,7 @@ function Row({ row, model, onAction }: { readonly row: ShareRow; readonly model:
               {person.key === row.to ? <Check aria-hidden="true" className="fw-dy-person-on" /> : <PeoplePicture source={{ name: person.name }} size="sm" nameBeside />}
               <span className="fw-dy-person-text">
                 <bdi>{personWord(person, t)}</bdi>
-                {person.here ? null : <small>{t(person.onLeave ? 'onLeave' : 'notHere')}</small>}
+                {person.here ? null : <small>{t('notHere')}</small>}
               </span>
             </FloorButton>
           ))}

@@ -30,10 +30,10 @@ export interface DayModel {
   /** The baskets the button shares out now; 0: none waits, or this person may not give. */
   readonly shares: number
   /** The people who are missing and have baskets, and how many baskets that is; null: nobody. */
-  readonly away: { readonly names: readonly string[]; readonly count: number; readonly why: 'leave' | 'yet' | 'both' } | null
+  readonly away: { readonly names: readonly string[]; readonly count: number } | null
   /** Share-outs that wait on this phone (their baskets), and the last one the office did not take. */
   readonly keptCount: number
-  readonly refused: { readonly id: string; readonly code: string; readonly count: number } | null
+  readonly refused: { readonly id: string; readonly code: string; readonly count: number; readonly names: readonly string[] } | null
   readonly answers: readonly OfficeAnswer[]
   /** Told to the office, not answered. */
   readonly told: readonly { readonly id: string; readonly code: string }[]
@@ -184,7 +184,8 @@ const Stat = ({ tone, n, words }: { readonly tone: DepartmentTone; readonly n: n
 function ShareButton({ model, onAction, primary = false }: { readonly model: DayModel; readonly onAction: Act; readonly primary?: boolean }) {
   const t = useT(DAY_NS)
   if (!model.canGive) return null
-  if (model.shares === 0) return primary && model.keptCount === 0 && !model.away ? <p className="fw-dy-quiet">{t('share.none')}</p> : null
+  // A site that names nobody has no proposal: that baskets wait is said all the same.
+  if (model.shares === 0) return primary && model.keptCount === 0 && !model.away ? <p className="fw-dy-quiet">{model.day.waits > 0 ? t('share.waits', { count: model.day.waits }) : t('share.none')}</p> : null
   return (
     <FloorButton size={primary ? 'lg' : 'md'} variant={primary ? 'primary' : 'secondary'} block icon={<Hand />} onClick={() => onAction({ type: 'share' })}>
       {t('share.open', { count: model.shares })}
@@ -238,7 +239,7 @@ function Notices({ model, onAction }: { readonly model: DayModel; readonly onAct
           <span className="fw-floor-inline-icon" aria-hidden="true">
             <CircleAlert />
           </span>
-          <span>{t(`refused.${['SHARE_STOPPED', 'SHARE_ASKS', 'GIVE_OF_ANOTHER_DAY'].includes(refused.code) ? refused.code : 'other'}`, { count: refused.count })}</span>
+          <span>{refused.code === 'SHARE_STOPPED' && refused.names.length > 0 ? t('refused.STOPPED_BY', { count: refused.count, names: refused.names.join(', ') }) : t(`refused.${['SHARE_STOPPED', 'SHARE_ASKS', 'GIVE_OF_ANOTHER_DAY'].includes(refused.code) ? refused.code : 'other'}`, { count: refused.count })}</span>
           <FloorButton size="md" variant="secondary" icon={<Check />} onClick={() => onAction({ type: 'dropRefused', id: refused.id })}>
             {t('seen')}
           </FloorButton>
@@ -273,7 +274,7 @@ function AwayLine({ model, onAction }: { readonly model: DayModel; readonly onAc
         <UserX />
       </span>
       <span className="fw-dy-item-text">
-        <b dir="auto">{t(`away.${model.away.why}`, { count: model.away.names.length, names: model.away.names.join(', ') })}</b>
+        <b dir="auto">{t('away.who', { count: model.away.names.length, names: model.away.names.join(', ') })}</b>
         <span>{t('away.baskets', { count: model.away.count })}</span>
       </span>
       <FloorButton size="md" variant="secondary" onClick={() => onAction({ type: 'shareAway' })}>

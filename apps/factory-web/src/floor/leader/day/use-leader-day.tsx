@@ -14,7 +14,7 @@ import { floorIntlOf } from '../../format'
 import type { TaskProblem } from '../../tasks/shared/task-api'
 import type { GiveFrom } from '../GiveWindow'
 import type { LeaderHomeAction } from '../view/LeaderHomeView'
-import { answerSeenItem, answersOf, awayWhy, DAY_NS, forTomorrowOf, freeNow, fromNames, halfDoneOf, keptBaskets, lateCardsOf, lateChoicesOf, refusedShare, rowsOf, SHARE_KIND, shareRowsOf, waitingShares, waitsForOffice, type LateChoice, type LateReason, type ShareFrom } from './model'
+import { answerSeenItem, answersOf, DAY_NS, forTomorrowOf, freeNow, fromNames, halfDoneOf, keptBaskets, lateCardsOf, lateChoicesOf, refusedShare, rowsOf, shareRowsOf, waitingShares, waitsForOffice, type LateChoice, type LateReason, type ShareFrom } from './model'
 import { ShareWindow } from './ShareWindow'
 import type { DayModel } from './view/DayPart'
 import { LateDayWindow } from './view/LateDayWindow'
@@ -49,13 +49,13 @@ export function useLeaderDay({ team, readAt, seen, mark, onChanged, onGive }: { 
   const t = useT(DAY_NS)
   const tb = useT(BASKET_NS)
   const feedback = useConfirmFeedback()
+  const meKey = me?.worker.id ?? null
   const [share, setShare] = useState<ShareFrom | null>(null)
   const [late, setLate] = useState<LateDraft | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [said, setSaid] = useState<DayModel['said']>(null)
   const [dropped, setDropped] = useState<readonly string[]>([])
-  const kept = useMemo(() => keptBaskets(queueSnapshot.items), [queueSnapshot.items])
-  const meKey = me?.worker.id ?? null
+  const kept = useMemo(() => keptBaskets(queueSnapshot.items, meKey), [queueSnapshot.items, meKey])
 
   useEffect(() => {
     if (!said || said.tone === 'danger') return
@@ -121,14 +121,14 @@ export function useLeaderDay({ team, readAt, seen, mark, onChanged, onGive }: { 
     const day = team?.day
     if (!me || !team || !day) return null
     const away = shareRowsOf(team, { kind: 'away' }, kept)
-    const refused = refusedShare(queueSnapshot.items, meKey)
+    const refused = refusedShare(queueSnapshot.items, meKey, team)
     const own = team.people.find((person) => person.key === meKey)?.name
     return {
       day,
       name: own?.trim().split(/\s+/)[0] ?? null,
       shares: canGive ? waitingShares(team, kept) : 0,
-      away: away.length > 0 ? { names: fromNames(team, away), count: away.length, why: awayWhy(team, away) } : null,
-      keptCount: queueSnapshot.items.filter((item) => item.kind === SHARE_KIND && item.state === 'waiting' && item.workerId === meKey).length === 0 ? 0 : kept.size,
+      away: away.length > 0 ? { names: fromNames(team, away), count: away.length } : null,
+      keptCount: kept.size,
       refused: refused && !dropped.includes(refused.id) ? refused : null,
       answers: answersOf(team, seen),
       told: waitsForOffice(team),

@@ -1,9 +1,6 @@
-import { dayOf as calendarDayOf } from '@nexus/factory-domain/calendars/working-time'
-import { localInstant, plusDays } from '@nexus/factory-domain/calendars/dates'
-import { BUSINESS_TIME_ZONE, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import type { LateState } from '@nexus/factory-domain/production/baskets/signals'
-import { kindKey, mayBeLate, momentOf, proposeTeamShares, shiftLeft, shiftOf, type LeaderShift, type TeamHand, type TeamWaiting } from '@nexus/factory-domain/production/baskets/leader-day'
-import { ownerKey, workingCalendarsFor } from '../../../platform/calendars/service'
+import { kindKey, mayBeLate, momentOf, proposeTeamShares, shiftLeft, type LeaderShift, type TeamHand, type TeamShare, type TeamWaiting } from '@nexus/factory-domain/production/baskets/leader-day'
 import { qualificationCheck } from '../../people/skills/check'
 import { holdsNow } from '../now/facts'
 import type { Reader } from '../scans/store'
@@ -14,9 +11,10 @@ import { basketFacts, type BasketFact, type BoardDepartment } from './board-stor
  *
  *   moment, shift   START · MIDDLE · END of the shift the leader is in: the team's line's calendar, else the site's; a day whose calendar
  *                   names no shift counts from 8:00 to 18:00 at the site
+ *                   A night shift is ONE day, the day it began: who came before midnight is here, what was given stays given (./work-day.ts)
  *   here, missing   who signed in on a device today, of the team (a number); where the site names nobody: who is signed in now
- *   onLeave         who of the missing is on leave today: the rest is "not here yet". Never which leave
  *   plan            the team's own baskets for today: promised for today or before and not finished, and the ones finished today
+ *                   Of who did not come nothing more is said: no reason, and not that one is known
  *   shares          who could take the baskets that wait and nobody has: a proposal, never a give. Left out: a basket on hold, and one
  *                   with an open problem (it cannot be worked on), and a restricted order of no team or another one (need to know)
  *   offers          the baskets of ONE person, proposed to the others: somebody who is missing today, or goes home. All of the people who
@@ -28,8 +26,6 @@ import { basketFacts, type BasketFact, type BoardDepartment } from './board-stor
  * leaves here (how many baskets somebody has only orders the proposal). No money, no customer.
  */
 
-/** The first hour and the last one of a day without a shift in the calendar. */
-const PLAIN_DAY = Object.freeze({ from: 8 * 60, to: 18 * 60 })
 /** How long an answer of the office stays on the leader's page (each phone hides it once it was seen there). */
 const ANSWER_MS = 2 * 86_400_000
 /** How far back "did this product before" looks, and the most rows it reads. */
@@ -44,7 +40,10 @@ export interface LeaderDayInput {
   readonly siteId: string
   readonly timezone: string | null
   readonly today: BusinessDate
+  /** The work day: the day the shift began (./work-day.ts), and from when on it counts. */
+  readonly workDay: BusinessDate
   readonly dayStart: Date
+  readonly shift: LeaderShift | null
   readonly now: Date
   readonly leaderId: string
   readonly deviceId: string
@@ -62,26 +61,6 @@ export interface LeaderDayInput {
   readonly signedInNow: ReadonlySet<string>
   /** The leader's own number of missing people today; null: not set. */
   readonly missingSet: number | null
-}
-
-async function shiftsOf(db: Reader, input: LeaderDayInput): Promise<LeaderShift[]> {
-  const owner = input.team.lineId ? ({ scope: 'LINE', id: input.team.lineId } as const) : ({ scope: 'SITE', id: input.siteId } as const)
-  const days = [plusDays(input.today, -1), input.today, plusDays(input.today, 1)]
-  const calendar = (await workingCalendarsFor(db, [owner], { from: days[0]!, to: days[2]! })).get(ownerKey(owner))?.calendar
-  const shifts = calendar ? days.flatMap((day) => calendarDayOf(calendar, day).shifts.map(({ start, end }) => ({ start, end }))) : []
-  const zone = input.timezone ?? BUSINESS_TIME_ZONE
-  const plain = { start: localInstant(input.today, PLAIN_DAY.from, zone), end: localInstant(input.today, PLAIN_DAY.to, zone) }
-  return shifts.some((shift) => shift.start < plain.end && plain.start < shift.end) ? shifts : [...shifts, plain]
-}
-
-/** When the leader came: their first sign-in of today, else the session that still runs (a night shift). */
-async function cameAtOf(db: Reader, input: LeaderDayInput): Promise<Date | null> {
-  const session = await db.floorSession.findFirst({
-    where: { siteId: input.siteId, workerId: input.leaderId, OR: [{ startedAt: { gte: input.dayStart } }, { endedAt: null, endsAt: { gt: input.now } }] },
-    orderBy: [{ startedAt: 'asc' }, { id: 'asc' }],
-    select: { startedAt: true },
-  })
-  return session?.startedAt ?? null
 }
 
 /** The products each of these people did before, with the department (kindKey). */
@@ -107,9 +86,10 @@ async function didBefore(db: Reader, input: LeaderDayInput, styleIds: readonly s
 /** Who has a basket now: the person who works on it (or paused it), else the one it was given to today. */
 const holderOf = (fact: BasketFact, input: LeaderDayInput): string | null => (fact.state !== 'WAITING' ? fact.workerId : null) ?? input.givenTo.get(fact.bundleId)?.workerId ?? null
 
+/** A person as the team's list names them everywhere: by their `key`. */
+const keyed = ({ bundleId, workerId, unfit }: TeamShare) => ({ bundleId, key: workerId, unfit })
+
 async function proposals(db: Reader, input: LeaderDayInput, facts: readonly BasketFact[]) {
-  if (!input.cameToday) return { shares: [], waits: 0, offers: [] }
-  const came = input.cameToday
   const mates = new Set(input.workers.map((worker) => worker.id))
   const { holds } = await holdsNow(db, [...new Set(facts.map((fact) => fact.workOrderId))], facts.map((fact) => fact.bundleId))
   const held = new Set(holds.flatMap((hold) => (hold.workOrderId ? [hold.workOrderId] : hold.bundleIds)))
@@ -118,7 +98,9 @@ async function proposals(db: Reader, input: LeaderDayInput, facts: readonly Bask
   const workable = facts.filter((fact) => known(fact) && !fact.ready && !fact.onHold && !held.has(fact.bundleId) && !held.has(fact.workOrderId))
   const free = workable.filter((fact) => fact.state === 'WAITING' && fact.problem === null && !input.givenTo.has(fact.bundleId))
   const theirs = workable.filter((fact) => mates.has(holderOf(fact, input) ?? ''))
-  if (free.length === 0 && theirs.length === 0) return { shares: [], waits: 0, offers: [] }
+  // Where the site names nobody there is no proposal; that baskets wait is said all the same.
+  if (!input.cameToday || (free.length === 0 && theirs.length === 0)) return { shares: [], waits: free.length, offers: [] }
+  const came = input.cameToday
 
   const styleOf = new Map((await db.workOrder.findMany({ where: { id: { in: [...new Set([...free, ...theirs].map((fact) => fact.workOrderId))] } }, select: { id: true, styleId: true } })).map((row) => [row.id, row.styleId]))
   const did = await didBefore(db, input, [...new Set([...styleOf.values()].filter((id): id is string => id !== null))])
@@ -163,25 +145,13 @@ async function proposals(db: Reader, input: LeaderDayInput, facts: readonly Bask
   for (const worker of input.workers) if (!away.has(worker.id)) offered.push(...(await offer(new Set([worker.id]))))
   const fromOf = new Map(theirs.map((fact) => [fact.bundleId, holderOf(fact, input)!]))
   return {
-    shares,
+    shares: shares.map(keyed),
     waits: free.length,
     offers: input.workers.flatMap((worker) => {
       const shares = offered.filter((share) => fromOf.get(share.bundleId) === worker.id)
-      return shares.length > 0 ? [{ workerId: worker.id, away: away.has(worker.id), shares }] : []
+      return shares.length > 0 ? [{ key: worker.id, away: away.has(worker.id), shares: shares.map(keyed) }] : []
     }),
   }
-}
-
-/** Less of a day than this off is an errand, not a day of leave. */
-const LEAVE_MINUTES = 240
-
-/** Who of the people that are not here is on leave today, and nothing of why: a kind of leave can say something of a person's health. */
-async function onLeaveOf(db: Reader, input: LeaderDayInput): Promise<string[]> {
-  if (!input.cameToday) return []
-  const away = input.workers.filter((worker) => !input.cameToday!.has(worker.id) && worker.employeeId !== null)
-  if (away.length === 0) return []
-  const rows = await db.absenceEntry.findMany({ where: { employeeId: { in: away.map((worker) => worker.employeeId!) }, date: new Date(`${input.today}T00:00:00.000Z`) }, select: { employeeId: true, minutes: true } })
-  return away.filter((worker) => rows.filter((row) => row.employeeId === worker.employeeId).reduce((sum, row) => sum + row.minutes, 0) >= LEAVE_MINUTES).map((worker) => worker.id)
 }
 
 /** The team's own baskets of work that was completed today: the day's list keeps them, though live work no longer does. */
@@ -195,12 +165,12 @@ const LATE = { id: true, workOrderId: true, bundleId: true, days: true, reason: 
 const lookOf = (department: BoardDepartment) => ({ id: department.id, number: department.number, name: department.name, shortName: department.shortName, tone: department.tone, icon: department.icon, nameI18n: department.nameI18n })
 
 export async function leaderDay(db: Reader, input: LeaderDayInput) {
-  const shift = shiftOf(await shiftsOf(db, input), await cameAtOf(db, input), input.now)
+  const { shift } = input
   const facts = [...input.own, ...input.nobodys]
   const here = input.cameToday ? input.workers.filter((worker) => input.cameToday!.has(worker.id)).length : input.workers.filter((worker) => input.signedInNow.has(worker.id)).length
 
   const done = input.own.filter((fact) => fact.finishedAt !== null && fact.finishedAt.getTime() >= input.dayStart.getTime()).length + (await completedToday(db, input))
-  const open = input.own.filter((fact) => !fact.ready && fact.promised !== null && fact.promised <= input.today).length
+  const open = input.own.filter((fact) => !fact.ready && fact.promised !== null && fact.promised <= input.workDay).length
 
   // Newest first: a warning told again after an answer stands before that answer.
   const warnings = facts.length === 0 ? [] : await db.floorLateWarning.findMany({ where: { siteId: input.siteId, workOrderId: { in: [...new Set(facts.map((fact) => fact.workOrderId))] }, OR: [{ state: 'OPEN' }, { answeredAt: { gte: new Date(input.now.getTime() - ANSWER_MS) } }] }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: LATE })
@@ -228,7 +198,6 @@ export async function leaderDay(db: Reader, input: LeaderDayInput) {
     today: input.today,
     here,
     missing: input.missingSet ?? input.workers.length - here,
-    onLeave: await onLeaveOf(db, input),
     plan: { done, open },
     ...(await proposals(db, input, facts)),
     mayBeLate: late.map(({ bundleId, why, then }) => ({ bundleId, why, then })),

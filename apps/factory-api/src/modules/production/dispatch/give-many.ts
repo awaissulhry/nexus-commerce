@@ -3,14 +3,15 @@ import { newId } from '@nexus/factory-domain/core/ids'
 import { OVERRIDE_ISSUE, onlyOverridable, OverrideNeededError, type CheckResult, type OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { MAX_BASKETS_PER_ACT } from '@nexus/factory-domain/production/baskets/moves'
-import { HAND_REFUSALS } from '@nexus/factory-domain/production/dispatch/hand'
+import { givenToOf, HAND_REFUSALS } from '@nexus/factory-domain/production/dispatch/hand'
 import { PRODUCTION_DISPATCH_MANAGE } from '@nexus/factory-domain/production/dispatch/permissions'
-import { SharedOutStoppedError, sharePlan, type ShareBasket, type ShareGive } from '@nexus/factory-domain/production/dispatch/share-out'
+import { SharedOutStoppedError, seenWithOf, sharePlan, type ShareBasket, type ShareGive } from '@nexus/factory-domain/production/dispatch/share-out'
 import { openStretchOf, stretchesOf } from '@nexus/factory-domain/production/terminal/rules'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { workerGatesFor } from '../../people/privacy/worker-gate'
 import { basketPlacesOf } from '../baskets/board-store'
 import { basketNameOfCode } from '../baskets/name'
+import { nightBefore } from '../baskets/work-day'
 import { prefetchTrack } from '../history/track'
 import { lockBundleScans, scanWorkOrderLock, type Reader } from '../scans/store'
 import { readOperationRows } from '../terminal/store'
@@ -34,8 +35,9 @@ import { bundleFlows } from './world'
  *
  * All or nothing (factory-domain production/dispatch/share-out, the rule): one basket that cannot go stops the press, and the 409 names each
  * such basket with why (`basket/<STOP>/<bundleId>`). That is asked INSIDE the command, under the day's lock and the basket's: two people
- * who share out at once never give one basket twice. A basket somebody has goes on to the new person only when `passOn` names it (the page
- * showed who has it).
+ * who share out at once never give one basket twice. A basket somebody has goes on to the new person only when `passOn` names it, and only from
+ * the person the page showed (`passOn: [{ bundleId, workerId }]`; a bare id: whoever has it). On the floor a give of before midnight counts
+ * while its night shift runs.
  *
  * The warnings (a missing skill, another team's basket or person, work that runs) are said ALL at once, each with the person it is about
  * (`label`; in the office only where the site shows names): one reason passes only what was said, never a person nobody was told of. The
@@ -44,7 +46,7 @@ import { bundleFlows } from './world'
 
 export interface ShareOutBody {
   readonly gives: readonly ShareGive[]
-  readonly passOn?: readonly string[] | undefined
+  readonly passOn?: readonly (string | { readonly bundleId: string; readonly workerId: string })[] | undefined
   readonly note?: string | undefined
   readonly override?: OverrideInput | undefined
 }
@@ -118,13 +120,14 @@ export async function giveBaskets(caller: CommandCaller, body: ShareOutBody, ide
   const skillReason = body.override?.codes.includes(SKILL_WARN) ? body.override.reason : undefined
   const codes = body.override?.codes.filter((code) => code !== SKILL_WARN) ?? []
   const passing = { overrideReason: skillReason, note: body.note, override: body.override && codes.length > 0 ? { ...body.override, codes } : undefined }
+  const before = context.audience === 'floor' ? await nightBefore(caller, context) : null
   const groupId = newId()
   const { result } = await command(caller, { name: 'production.giveBaskets', idempotencyKey, input: body }, async (tools) => {
     const { baskets, teamChecks, track } = held()
     const today = businessDate(tools.now, site.timezone)
     await lockDay(tools.tx, context.tenantId, site.id, today)
     const { standing, working } = await standingOf(tools, context.tenantId, site.id, baskets)
-    const plan = sharePlan({ gives: body.gives, baskets: standing, rows: await givesToday(tools.tx as unknown as Reader, site.id, today), working, passOn: new Set(body.passOn ?? []) })
+    const plan = sharePlan({ gives: body.gives, baskets: standing, rows: await givesToday(tools.tx as unknown as Reader, site.id, today), working, passOn: seenWithOf(body.passOn), givenBefore: before ? givenToOf(await givesToday(tools.tx as unknown as Reader, site.id, before), [...standing.values()]) : new Map() })
     if (plan.stops.length > 0) throw new SharedOutStoppedError(plan.stops)
     if (plan.gives.every((give) => give.steps.size === 0)) refuse(HAND_REFUSALS.NOTHING_TO_GIVE)
     const gives: { readonly workerId: string; readonly operationId: string; readonly bundleIds: string[]; readonly assignment: Awaited<ReturnType<typeof giveSteps>>[number]['assignment']; readonly backTo: string | null }[] = []

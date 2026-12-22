@@ -8,15 +8,17 @@ import { messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
 import { basketTeamSchema, type BasketTeam, type LeaderDayRead, type TeamRow } from '../../basket/api'
 import { basketHome, STITCHING } from '../../basket/fixtures'
-import { runKeptShareUndo, runToldUndo } from '../../basket/undo/hand'
+import { basketNameOf } from '../../basket/model'
+import { runKeptShareUndo, runGiveUndo, runToldUndo } from '../../basket/undo/hand'
 import { UndoStore, type GiveEntry, type ToldEntry } from '../../basket/undo/store'
+import { UndoBar } from '../../basket/undo/view/UndoBar'
 import type { QueueItem } from '../../queue/model'
 import { FloorQueue } from '../../queue/queue'
 import { memoryStorage } from '../../queue/storage'
 import { handFrom, handPayload, HAND_NS } from '../handover'
 import { HandoverBody } from '../view/HandoverWindowView'
 import { shareOut } from './api'
-import { answersOf, awayWhy, dayWord, forTomorrowOf, freeNow, fromNames, halfDoneOf, handFactsOf, holderNow, keptBaskets, lateCardsOf, lateChoicesOf, pressOf, refusedShare, SHARE_KIND, shareCount, sharePeopleOf, shareRowsOf, withPerson, withStops } from './model'
+import { answersOf, dayWord, forTomorrowOf, freeNow, fromNames, halfDoneOf, handFactsOf, holderKeyNow, holderNow, keptBaskets, lateCardsOf, lateChoicesOf, pressOf, refusedShare, SHARE_KIND, shareCount, sharePeopleOf, shareRowsOf, withPerson, withStops } from './model'
 import { countsWaitingOf } from './counts-wait'
 import { CountsWaitLines } from './view/CountsWaitLines'
 import { DayPart, type DayModel } from './view/DayPart'
@@ -32,11 +34,10 @@ const DAY: LeaderDayRead = {
   today: '2026-12-22',
   here: 3,
   missing: 1,
-  onLeave: [],
   plan: { done: 4, open: 5 },
-  shares: [{ bundleId: 'b-1', workerId: 'stan' }, { bundleId: 'b-2', workerId: 'omar' }, { bundleId: 'b-3', workerId: null }],
+  shares: [{ bundleId: 'b-1', key: 'stan' }, { bundleId: 'b-2', key: 'omar' }, { bundleId: 'b-3', key: null }],
   waits: 3,
-  offers: [{ workerId: 'petra', away: true, shares: [{ bundleId: 'b-4', workerId: 'stan' }] }, { workerId: 'stan', away: false, shares: [{ bundleId: 'b-5', workerId: 'omar' }] }],
+  offers: [{ key: 'petra', away: true, shares: [{ bundleId: 'b-4', key: 'stan' }] }, { key: 'stan', away: false, shares: [{ bundleId: 'b-5', key: 'omar' }] }],
   mayBeLate: [{ bundleId: 'b-1', why: 'MAY', then: [] }, { bundleId: 'b-5', why: 'DAY_OVER', then: [] }],
   late: [],
 }
@@ -70,7 +71,7 @@ describe('who gets which basket', () => {
   })
   it('the baskets of who is missing are passed on, named; the ones of a person who goes home alone', () => {
     const rows = shareRowsOf(team(), { kind: 'away' })
-    expect(pressOf(rows)).toEqual({ gives: [{ workerId: 'stan', bundleIds: ['b-4'] }], passOn: ['b-4'] })
+    expect(pressOf(rows)).toEqual({ gives: [{ workerId: 'stan', bundleIds: ['b-4'] }], passOn: [{ bundleId: 'b-4', workerId: 'petra' }] })
     expect(fromNames(team(), rows)).toEqual(['Petra'])
     expect(shareRowsOf(team(), { kind: 'person', key: 'stan' }).map((one) => one.bundleId)).toEqual(['b-5'])
   })
@@ -79,20 +80,23 @@ describe('who gets which basket', () => {
     expect(rows[0]).toMatchObject({ to: null, stopped: { stop: 'TAKEN' } })
     expect(pressOf(rows).gives).toEqual([{ workerId: 'omar', bundleIds: ['b-2'] }])
   })
-  it('who was quicker is named after a stopped press; on leave is told from not here yet', () => {
-    const read = team({ onLeave: ['petra'] })
+  it('who was quicker is named after a stopped press; picked again, the basket is taken from THAT person, not from the one the window showed first', () => {
+    const read = team()
     expect(holderNow(read, 'b-5')).toBe('Stan Demo')
     expect(holderNow(read, 'b-1')).toBeNull()
-    expect(awayWhy(read, shareRowsOf(read, { kind: 'away' }))).toBe('leave')
-    expect(awayWhy(team(), shareRowsOf(team(), { kind: 'away' }))).toBe('yet')
-    expect(sharePeopleOf(read, { kind: 'waiting' }, 'tilde').find((one) => one.key === 'petra')).toMatchObject({ here: false, onLeave: true })
+    expect([holderKeyNow(read, 'b-5'), holderKeyNow(read, 'b-4'), holderKeyNow(read, 'b-1')]).toEqual(['stan', 'petra', null])
+    const rows = withStops(shareRowsOf(read, { kind: 'away' }), [{ bundleId: 'b-4', name: 'B-4', stop: 'TAKEN', words: { en: '', it: '' } }])
+    expect(pressOf(withPerson(rows, 'b-4', 'stan', 'omar')).passOn).toEqual([{ bundleId: 'b-4', workerId: 'omar' }])
+    expect(pressOf(withPerson(shareRowsOf(read, { kind: 'away' }), 'b-4', 'omar', 'omar')).passOn).toEqual([{ bundleId: 'b-4', workerId: 'petra' }])
   })
   it('what waits on this phone is not shared out twice; what the office refused is told', () => {
-    expect(shareRowsOf(team(), { kind: 'waiting' }, keptBaskets([kept()])).map((one) => one.bundleId)).toEqual(['b-2', 'b-3'])
-    expect(keptBaskets([kept({ state: 'recorded' })]).size).toBe(0)
-    const refused = kept({ state: 'refused', refusal: { id: 'r', code: 'SHARE_STOPPED', message: '', fix: '', final: true } })
-    expect(refusedShare([refused], 'tilde')).toEqual({ id: 'evt-1', code: 'SHARE_STOPPED', count: 1 })
-    expect(refusedShare([refused], 'other')).toBeNull()
+    expect(shareRowsOf(team(), { kind: 'waiting' }, keptBaskets([kept()], 'tilde')).map((one) => one.bundleId)).toEqual(['b-2', 'b-3'])
+    expect(keptBaskets([kept({ state: 'recorded' })], 'tilde').size).toBe(0)
+    // Another leader's on a shared tablet hide nothing.
+    expect(keptBaskets([kept()], 'other').size).toBe(0)
+    const refused = kept({ state: 'refused', refusal: { id: 'r', code: 'SHARE_STOPPED', message: `Nothing was given. Somebody has ${basketNameOf('BN-7K-1-M')} now.`, fix: '', final: true } })
+    expect(refusedShare([refused], 'tilde', team())).toEqual({ id: 'evt-1', code: 'SHARE_STOPPED', count: 1, names: [basketNameOf('BN-7K-1-M')] })
+    expect(refusedShare([refused], 'other', team())).toBeNull()
   })
 })
 
@@ -139,7 +143,7 @@ describe('midday and evening', () => {
 
 const dayModel = (more: Partial<DayModel> = {}, day: Partial<LeaderDayRead> = {}): DayModel => {
   const read = team(day)
-  return { day: read.day!, name: 'Tilde', shares: 3, away: { names: ['Petra'], count: 1, why: 'yet' }, keptCount: 0, refused: null, answers: [], told: [], late: lateCardsOf(read), free: freeNow(read, 'tilde', 3), half: halfDoneOf(read), tomorrow: forTomorrowOf(read), problems: 1, total: 5, canGive: true, canHandover: true, handedOver: null, read: null, online: true, busy: null, said: null, readAt: Date.parse('2026-12-22T12:10:00.000Z'), locale: 'en', ...more }
+  return { day: read.day!, name: 'Tilde', shares: 3, away: { names: ['Petra'], count: 1 }, keptCount: 0, refused: null, answers: [], told: [], late: lateCardsOf(read), free: freeNow(read, 'tilde', 3), half: halfDoneOf(read), tomorrow: forTomorrowOf(read), problems: 1, total: 5, canGive: true, canHandover: true, handedOver: null, read: null, online: true, busy: null, said: null, readAt: Date.parse('2026-12-22T12:10:00.000Z'), locale: 'en', ...more }
 }
 const NAMESPACES = ['floor', 'floor-basket', 'floor-board', 'floor-day', 'hand-acts', HAND_NS, 'floor-machine'] as const
 const draw = (node: Parameters<typeof renderToString>[0], locale: (typeof LOCALES)[number] = 'en') => renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, [...NAMESPACES]) }, node)).replace(/<!-- -->/g, '')
@@ -151,8 +155,9 @@ describe('the first screen', () => {
     const start = page(dayModel())
     expect(start).toContain('Good morning, Tilde')
     expect(start).toContain('Share out 3 baskets')
-    expect(start).toContain('Petra is not here yet')
-    expect(page(dayModel({ away: { names: ['Petra'], count: 1, why: 'leave' } }))).toContain('Petra is on leave')
+    expect(start).toContain('Petra is not here today')
+    // A site that names nobody has no proposal, and says that baskets wait.
+    expect(page(dayModel({ shares: 0, away: null }, { waits: 3, shares: [] }))).toContain('3 baskets wait for a person.')
     expect(start).not.toContain('Hand over')
     const middle = page(dayModel({}, { moment: 'MIDDLE' }))
     expect(middle).toContain('4 of 9 are done')
@@ -177,7 +182,8 @@ describe('the first screen', () => {
   })
   it('kept on this phone is said as not sent; a refused one says that nothing was given', () => {
     expect(page(dayModel({ keptCount: 2 }))).toContain('2 baskets are not sent yet')
-    expect(page(dayModel({ refused: { id: 'e', code: 'SHARE_STOPPED', count: 2 } }))).toContain('2 baskets were not given')
+    expect(page(dayModel({ refused: { id: 'e', code: 'SHARE_STOPPED', count: 2, names: [] } }))).toContain('2 baskets were not given')
+    expect(page(dayModel({ refused: { id: 'e', code: 'SHARE_STOPPED', count: 2, names: ['B-12'] } }))).toContain('2 baskets were not given: somebody changed B-12 first.')
   })
   it('every word stands in every language, and no number of one person is on the page', () => {
     for (const locale of LOCALES)
@@ -186,7 +192,7 @@ describe('the first screen', () => {
         expect(html, locale).not.toMatch(/floor-day|(?:card|share|late|away|free)\.[a-z]+/)
       }
     const rows = shareRowsOf(team(), { kind: 'waiting' })
-    const html = draw(createElement(ShareBody, { model: { open: true, title: '', lead: '', rows, people: sharePeopleOf(team(), { kind: 'waiting' }, 'tilde'), picking: 'b-1', count: 2, busy: false, said: null, online: false, today: '2026-12-22', locale: 'en', readAt: 0, holder: () => null }, onAction: () => undefined }))
+    const html = draw(createElement(ShareBody, { model: { open: true, title: '', lead: '', rows, people: sharePeopleOf(team(), { kind: 'waiting' }, 'tilde'), picking: 'b-1', count: 2, busy: false, said: null, online: false, today: '2026-12-22', locale: 'en', readAt: 0, holder: () => null, of: (row) => (row.from ? 'Petra' : null) }, onAction: () => undefined }))
     expect(html).toContain('not here')
     expect(html).toContain('It waits on this phone')
     expect(html).not.toMatch(/Stan<\/bdi>[^<]*\d/)
@@ -246,6 +252,21 @@ describe('with no network', () => {
     store.put('tilde', waits)
     store.settle('evt-1', null)
     expect(store.getSnapshot().entry).toBeNull()
+  })
+  it('one of them stays: the Undo says how many came back and which one did not, never "all"', async () => {
+    const group = { id: 'grp-9', count: 2, names: { 'b-1': 'B-1', 'b-2': 'B-2' } }
+    const some = await runGiveUndo(office(() => ({ undone: ['b-1'], changed: ['b-2'] })).api, { ...entry, group })
+    expect(some).toEqual({ kind: 'part', done: 1, stay: 1, names: ['B-2'] })
+    expect(await runGiveUndo(office(() => ({ undone: ['b-1', 'b-2'], changed: [] })).api, { ...entry, group })).toBe('undone')
+    const store = new UndoStore()
+    store.put('tilde', { ...entry, group })
+    store.finish(some as Parameters<UndoStore['finish']>[0])
+    expect(store.getSnapshot()).toMatchObject({ entry: null, changes: 1, said: { stay: 1 } })
+    for (const locale of LOCALES) {
+      const bar = draw(createElement(UndoBar, { model: { entry: null, busy: false, said: store.getSnapshot().said }, onUndo: () => undefined, onClose: () => undefined }), locale)
+      expect(bar, locale).toContain('B-2')
+    }
+    expect(draw(createElement(UndoBar, { model: { entry: null, busy: false, said: some as never }, onUndo: () => undefined, onClose: () => undefined }))).toContain('1 taken back. B-2 stays')
   })
   it('once the office wrote it, Undo takes its group back', async () => {
     const { api, calls } = office(() => ({ undone: ['b-1'], changed: [] }))

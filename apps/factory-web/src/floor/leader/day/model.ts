@@ -2,10 +2,11 @@ import { plusDays } from '@nexus/factory-domain/calendars/dates'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { LATE_DAYS, LATE_REASONS, type BasketTeam, type ForYouItem, type LateReason, type LeaderDayRead, type TeamRow, type TeamShareRead } from '../../basket/api'
 import { seenKeyOf, type SeenItem } from '../../basket/home/seen'
+import { basketNameOf } from '../../basket/model'
 import type { QueueItem } from '../../queue/model'
 import type { HandFacts } from '../handover'
 import { handShortName } from '../../../lib/team-hand/model'
-import type { ShareGiveBody, StoppedBasket } from '../../../lib/team-hand/give-many'
+import type { SeenWith, ShareGiveBody, StoppedBasket } from '../../../lib/team-hand/give-many'
 
 /**
  * The team leader's day on the phone, without React or the network: what stands on the first screen at each moment of the shift, and the rows
@@ -32,14 +33,19 @@ export const isOfToday = (at: string, today: string, zone: string): boolean => b
 
 const givesIn = (item: Pick<QueueItem, 'payload'>): ShareGiveBody[] => (Array.isArray(item.payload.gives) ? (item.payload.gives as ShareGiveBody[]) : [])
 
-/** The baskets of the share-outs that wait on this phone: they are proposed to nobody a second time. */
-export const keptBaskets = (items: readonly Pick<QueueItem, 'kind' | 'state' | 'payload'>[]): ReadonlySet<string> =>
-  new Set(items.filter((item) => item.kind === SHARE_KIND && item.state === 'waiting').flatMap((item) => givesIn(item).flatMap((give) => give.bundleIds)))
+/** The baskets of this person's share-outs that wait on this phone: they are proposed to nobody a second time (another leader's on a shared tablet hide nothing: who sends first gives). */
+export const keptBaskets = (items: readonly Pick<QueueItem, 'kind' | 'state' | 'payload' | 'workerId'>[], me: string | null): ReadonlySet<string> =>
+  new Set(items.filter((item) => item.kind === SHARE_KIND && item.state === 'waiting' && item.workerId === me).flatMap((item) => givesIn(item).flatMap((give) => give.bundleIds)))
 
 /** The last share-out the office refused after it waited here: nothing of it was given, and the leader must hear it. null: none. */
-export function refusedShare(items: readonly Pick<QueueItem, 'kind' | 'state' | 'payload' | 'clientEventId' | 'refusal' | 'workerId'>[], me: string | null): { readonly id: string; readonly code: string; readonly count: number } | null {
+export function refusedShare(items: readonly Pick<QueueItem, 'kind' | 'state' | 'payload' | 'clientEventId' | 'refusal' | 'workerId'>[], me: string | null, team: Pick<BasketTeam, 'orders'>): { readonly id: string; readonly code: string; readonly count: number; /** The baskets that stopped it, by name. */ readonly names: readonly string[] } | null {
   const last = items.filter((item) => item.kind === SHARE_KIND && item.state === 'refused' && item.workerId === me).at(-1)
-  return last ? { id: last.clientEventId, code: last.refusal?.code ?? '', count: givesIn(last).reduce((sum, give) => sum + give.bundleIds.length, 0) } : null
+  if (!last) return null
+  const ids = givesIn(last).flatMap((give) => give.bundleIds)
+  // The office's words name each basket that stopped it: those of this press that stand in them.
+  const said = new Set((last.refusal?.message ?? '').split(/[\s.,:;]+/))
+  const rows = rowMap(team)
+  return { id: last.clientEventId, code: last.refusal?.code ?? '', count: ids.length, names: ids.flatMap((id) => (rows.has(id) ? [basketNameOf(rows.get(id)!.code)] : [])).filter((name) => said.has(name)) }
 }
 
 // ---- the window: who gets which basket ---------------------------------------------------------------------------------------------------
@@ -66,12 +72,10 @@ export interface SharePerson {
   readonly name: string
   readonly mine: boolean
   readonly here: boolean
-  /** Not here because they are on leave; false and not here: they did not come yet. */
-  readonly onLeave: boolean
 }
 
 const proposalOf = (day: LeaderDayRead, from: ShareFrom): readonly (TeamShareRead & { readonly from: string | null })[] =>
-  from.kind === 'waiting' ? day.shares.map((share) => ({ ...share, from: null })) : day.offers.filter((offer) => (from.kind === 'away' ? offer.away : offer.workerId === from.key)).flatMap((offer) => offer.shares.map((share) => ({ ...share, from: offer.workerId })))
+  from.kind === 'waiting' ? day.shares.map((share) => ({ ...share, from: null })) : day.offers.filter((offer) => (from.kind === 'away' ? offer.away : offer.key === from.key)).flatMap((offer) => offer.shares.map((share) => ({ ...share, from: offer.key })))
 
 /** The window's rows, as proposed; a basket that waits on this phone already, or that the list does not carry, is left out. */
 export function shareRowsOf(team: BasketTeam, from: ShareFrom, kept: ReadonlySet<string> = new Set()): ShareRow[] {
@@ -79,21 +83,22 @@ export function shareRowsOf(team: BasketTeam, from: ShareFrom, kept: ReadonlySet
   const rows = rowMap(team)
   return proposalOf(team.day, from).flatMap((share): ShareRow[] => {
     const basket = rows.get(share.bundleId)
-    return basket && !kept.has(share.bundleId) ? [{ bundleId: share.bundleId, basket, to: share.workerId, unfit: share.unfit ? share.workerId : null, from: share.from, stopped: null }] : []
+    return basket && !kept.has(share.bundleId) ? [{ bundleId: share.bundleId, basket, to: share.key, unfit: share.unfit ? share.key : null, from: share.from, stopped: null }] : []
   })
 }
 
 /** The people a basket may go to: who is here first, the reader last; never the ones the baskets come from. */
 export function sharePeopleOf(team: Pick<BasketTeam, 'people' | 'day'>, from: ShareFrom, meKey: string | null): SharePerson[] {
   const names = team.people.map((person) => person.name)
-  const leaves = (key: string) => (from.kind === 'person' ? key === from.key : from.kind === 'away' ? (team.day?.offers.some((offer) => offer.away && offer.workerId === key) ?? false) : false)
+  const leaves = (key: string) => (from.kind === 'person' ? key === from.key : from.kind === 'away' ? (team.day?.offers.some((offer) => offer.away && offer.key === key) ?? false) : false)
   return team.people
-    .flatMap((person): SharePerson[] => (person.name === null || leaves(person.key) ? [] : [{ key: person.key, name: person.name, label: handShortName(person.name, names), mine: person.key === meKey, here: person.signedIn === true, onLeave: team.day?.onLeave.includes(person.key) ?? false }]))
+    .flatMap((person): SharePerson[] => (person.name === null || leaves(person.key) ? [] : [{ key: person.key, name: person.name, label: handShortName(person.name, names), mine: person.key === meKey, here: person.signedIn === true }]))
     .sort((a, b) => Number(b.here) - Number(a.here) || Number(a.mine) - Number(b.mine))
 }
 
 /** Another person for one row; picking the one it has takes it out of the press. */
-export const withPerson = (rows: readonly ShareRow[], bundleId: string, key: string | null): ShareRow[] => rows.map((row) => (row.bundleId === bundleId ? { ...row, to: row.to === key ? null : key, stopped: null } : row))
+export const withPerson = (rows: readonly ShareRow[], bundleId: string, key: string | null, /** Who has it by now, when the row says so. */ holder: string | null = null): ShareRow[] =>
+  rows.map((row) => (row.bundleId === bundleId ? { ...row, to: row.to === key ? null : key, from: row.stopped?.stop === 'TAKEN' && holder !== null ? holder : row.from, stopped: null } : row))
 
 /** After a press that was stopped: each such basket says why and goes to nobody, so the next press gives the others. */
 export const withStops = (rows: readonly ShareRow[], stopped: readonly StoppedBasket[]): ShareRow[] =>
@@ -104,11 +109,11 @@ export const withStops = (rows: readonly ShareRow[], stopped: readonly StoppedBa
 
 export const shareCount = (rows: readonly ShareRow[]): number => rows.filter((row) => row.to !== null).length
 
-/** The press: each person once with all their baskets; the baskets the window showed with somebody are passed on. */
-export function pressOf(rows: readonly ShareRow[]): { readonly gives: ShareGiveBody[]; readonly passOn: string[] } {
+/** The press: each person once with all their baskets; the baskets the window showed with somebody are passed on, each from that person. */
+export function pressOf(rows: readonly ShareRow[]): { readonly gives: ShareGiveBody[]; readonly passOn: SeenWith[] } {
   const byPerson = new Map<string, string[]>()
   for (const row of rows) if (row.to !== null) byPerson.set(row.to, [...(byPerson.get(row.to) ?? []), row.bundleId])
-  return { gives: [...byPerson].map(([workerId, bundleIds]) => ({ workerId, bundleIds })), passOn: rows.flatMap((row) => (row.to !== null && row.from !== null ? [row.bundleId] : [])) }
+  return { gives: [...byPerson].map(([workerId, bundleIds]) => ({ workerId, bundleIds })), passOn: rows.flatMap((row) => (row.to !== null && row.from !== null ? [{ bundleId: row.bundleId, workerId: row.from }] : [])) }
 }
 
 /** The names of the people the baskets come from ("Omar", "Omar, Petra"). */
@@ -120,16 +125,17 @@ export const fromNames = (team: Pick<BasketTeam, 'people'>, rows: readonly Share
   })
 }
 
-/** Why the people these baskets come from are missing: all on leave, all not here yet, or some of each. */
-export function awayWhy(team: Pick<BasketTeam, 'day'>, rows: readonly ShareRow[]): 'leave' | 'yet' | 'both' {
-  const leave = new Set(rows.flatMap((row) => (row.from ? [team.day?.onLeave.includes(row.from) ?? false] : [])))
-  return leave.size === 2 ? 'both' : leave.has(true) ? 'leave' : 'yet'
-}
-
 /** Who has a basket now, by the newest read: the row of a stopped press says who was quicker. */
 export const holderNow = (team: Pick<BasketTeam, 'orders'>, bundleId: string): string | null => {
   const row = rowsOf(team).find((one) => one.bundleId === bundleId)
   return row?.worker?.name ?? row?.givenTo?.name ?? null
+}
+
+/** … and which person of the team that is; null: nobody of the team, or not known. */
+export const holderKeyNow = (team: Pick<BasketTeam, 'orders' | 'people'>, bundleId: string): string | null => {
+  const row = rowsOf(team).find((one) => one.bundleId === bundleId)
+  if (!row) return null
+  return team.people.find((person) => person.holds?.bundleId === bundleId || person.working?.includes(row.code))?.key ?? team.people.find((person) => person.given?.includes(row.code))?.key ?? null
 }
 
 // ---- the lists of the first screen -------------------------------------------------------------------------------------------------------

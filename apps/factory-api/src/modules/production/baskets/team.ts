@@ -1,6 +1,6 @@
 import { ForbiddenError } from '@nexus/factory-domain/core/errors'
 import { holds } from '@nexus/factory-domain/core/permissions'
-import { businessDate, businessDayStart, toUtcIso } from '@nexus/factory-domain/core/time'
+import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { NO_TEAM, NO_TEAM_ORDERS, teamTiles } from '@nexus/factory-domain/production/baskets/board'
 // owr-s5-15: the asks the team leader answers are the Ask window's five AND the locked basket's one-tap ask (FLOOR_ALL_ASK_CODES).
 import { FLOOR_ALL_ASK_CODES, FLOOR_PROBLEM_CODES, minutesOpen } from '@nexus/factory-domain/production/baskets/signals'
@@ -28,6 +28,7 @@ import { givenSince, givesToday, type GivenSince } from '../dispatch/gives'
 import { missingShown } from '@nexus/factory-domain/production/baskets/team-day'
 import { missingTodayOf, openTeamAskOf } from './team-day-read'
 import { leaderDay } from './leader-day'
+import { workDayOf } from './work-day'
 // owr-s5-6 (F3): the handover note's topics and voice.
 import { handoversOf } from './handovers'
 
@@ -118,7 +119,8 @@ export async function teamHome(caller: CommandCaller) {
     const teamLook = { id: team.id, name: team.name, pictureKind: team.pictureKind as string, pictureIcon: team.pictureIcon, pictureColour: team.pictureColour, lineId: team.lineId }
     const site = await db.site.findUnique({ where: { id: context.siteId }, select: { timezone: true } })
     const today = businessDate(now, site?.timezone)
-    const dayStart = businessDayStart(today, site?.timezone)
+    const work = await workDayOf(db, { siteId: context.siteId, lineId: team.lineId, timezone: site?.timezone ?? null, leaderId: context.actorId, now })
+    const dayStart = work.start
     const day = new Date(`${today}T00:00:00.000Z`)
 
     // owr-s5-25 step 8: the newest note of a shift that has begun, for this leader (./handovers.ts): its line's, or a team's without one; with
@@ -140,9 +142,10 @@ export async function teamHome(caller: CommandCaller) {
     // The first sign-in of today ("signed in 07:58"); a session of before today names no time.
     const firstIn = new Map<string, Date>()
     for (const row of sessionsToday ?? []) if (row.startedAt.getTime() >= dayStart.getTime() && !firstIn.has(row.workerId)) firstIn.set(row.workerId, row.startedAt)
-    const counted = workers.filter((worker) => !signedIn.has(worker.id)).length
+    // One meaning everywhere on the leader's phone: who did not come today. A site that names nobody knows only who is signed in now.
+    const counted = workers.filter((worker) => !(cameToday ?? signedIn).has(worker.id)).length
     // owb-fl-lm4: the leader's number for today, once set, in place of the counted one; the team's open ask.
-    const missingSetTo = (await missingTodayOf(db, [team.id], today)).get(team.id) ?? null
+    const missingSetTo = (await missingTodayOf(db, [team.id], today)).get(team.id) ?? (work.day < today ? (await missingTodayOf(db, [team.id], work.day)).get(team.id) : null) ?? null
     const shown = missingShown(missingSetTo, counted)
     const openAsk = await openTeamAskOf(db, team.id)
     const ask = openAsk ? { kind: openAsk.kind, at: toUtcIso(openAsk.at) } : null
@@ -162,7 +165,9 @@ export async function teamHome(caller: CommandCaller) {
     const more = moreOwn || nobodys.more
     const pictures = await shownPictures(systemView(caller), db, facts.map((fact) => fact.workOrderSizeId), 'floor')
     // S5 N25 (G1): who each basket was given to today.
-    const givenTo = givenRowsOf(await givesToday(db, context.siteId, today), facts.map((fact) => ({ bundleId: fact.bundleId, workOrderId: fact.workOrderId, operationId: fact.ready ? null : fact.operationId })))
+    const placed = facts.map((fact) => ({ bundleId: fact.bundleId, workOrderId: fact.workOrderId, operationId: fact.ready ? null : fact.operationId }))
+    // A give is of its work day: after midnight what the night shift was given before it still stands, under what was given since.
+    const givenTo = new Map([...(work.day < today ? givenRowsOf(await givesToday(db, context.siteId, work.day), placed) : []), ...givenRowsOf(await givesToday(db, context.siteId, today), placed)])
     // S5 N25: since when, and who gave it (the history; a name only where the site names workers).
     const since = subject === 'WORKER' ? await givenSince(db, { siteId: context.siteId, dayStart, given: givenTo }) : new Map<string, GivenSince>()
     // owb-fl-lm8: who holds each basket (a name only where the site names workers) and each order's group head.
@@ -288,7 +293,9 @@ export async function teamHome(caller: CommandCaller) {
       siteId: context.siteId,
       timezone: site?.timezone ?? null,
       today,
+      workDay: work.day,
       dayStart,
+      shift: work.shift,
       now,
       leaderId: context.actorId,
       deviceId: context.deviceId,

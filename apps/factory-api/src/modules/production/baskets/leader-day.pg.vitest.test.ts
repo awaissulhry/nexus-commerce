@@ -246,7 +246,7 @@ describe('the leader’s day: the read', () => {
       const response = await call('lead', 'GET', TEAM)
       floorSafe(response.body)
       const read = (response.json() as Json).day as Json
-      expect(read.shares).toEqual([{ bundleId: free.id, workerId: A.operator, unfit: false }])
+      expect(read.shares).toEqual([{ bundleId: free.id, key: A.operator, unfit: false }])
       expect(read.waits).toBe(1)
       await replica(`UPDATE "WorkOrder" SET status = 'ON_HOLD' WHERE id = $1`, [A.wo1])
       expect((await day()).shares).toEqual([])
@@ -272,20 +272,31 @@ describe('the leader’s day: the read', () => {
     await give('lead', A.second, [mine.id])
     await only([mine.id], async () => {
       const read = await day()
-      expect(read.offers).toEqual([{ workerId: A.second, away: true, shares: [{ bundleId: mine.id, workerId: A.operator, unfit: false }] }])
+      expect(read.offers).toEqual([{ key: A.second, away: true, shares: [{ bundleId: mine.id, key: A.operator, unfit: false }] }])
       expect(read.shares).toEqual([])
-      // On leave is told, never which leave; an hour off is no leave.
-      expect(read.onLeave).toEqual([])
+      // Not here today: an absence the office knows of changes no word of the answer (no kind, no reason, not that there is one).
       const leave = newId()
-      await replica(`INSERT INTO "AbsenceEntry" (id, "tenantId", "companyId", "employeeId", date, "codeId", minutes) SELECT $1, $2, $3, $4, current_date, gen_random_uuid(), 60`, [leave, A.tenant, A.companyA, A.secondEmployee])
-      expect((await day()).onLeave).toEqual([])
-      await replica('UPDATE "AbsenceEntry" SET minutes = 480 WHERE id = $1', [leave])
-      expect((await day()).onLeave).toEqual([A.second])
+      await replica(`INSERT INTO "AbsenceEntry" (id, "tenantId", "companyId", "employeeId", date, "codeId", minutes) SELECT $1, $2, $3, $4, current_date, gen_random_uuid(), 480`, [leave, A.tenant, A.companyA, A.secondEmployee])
+      expect(await day()).toEqual(read)
       await replica('DELETE FROM "AbsenceEntry" WHERE id = $1', [leave])
       // They came after all: the offer stays for "goes home", and is not called missing any more.
       const session = await signIn(A.second)
-      expect((await day()).offers).toMatchObject([{ workerId: A.second, away: false }])
+      expect((await day()).offers).toMatchObject([{ key: A.second, away: false }])
       await replica('DELETE FROM "FloorSession" WHERE id = $1', [session])
+    })
+  })
+
+  it('a site that names no workers: no proposal, and still how many baskets wait', async () => {
+    const one = await basket()
+    await only([one.id], async () => {
+      const [settings] = await admin('SELECT id FROM "ProductionSettings" WHERE id = $1', [A.siteA1])
+      if (settings) await replica(`UPDATE "ProductionSettings" SET "scanSubject" = 'STATION' WHERE id = $1`, [A.siteA1])
+      else await replica(`INSERT INTO "ProductionSettings" (id, "tenantId", "companyId", "siteId", "scanSubject") VALUES ($1, $2, $3, $1, 'STATION')`, [A.siteA1, A.tenant, A.companyA])
+      try {
+        expect(await day()).toMatchObject({ shares: [], offers: [], waits: 1 })
+      } finally {
+        await replica(`UPDATE "ProductionSettings" SET "scanSubject" = 'WORKER' WHERE id = $1`, [A.siteA1])
+      }
     })
   })
 
@@ -346,7 +357,7 @@ describe('share out: one press, one act, one Undo', () => {
     const pair = [await basket(), await basket()]
     await only(pair.map((one) => one.id), async () => {
       const read = await day()
-      expect((read.shares as Json[]).map((one) => one.workerId)).toEqual([A.operator, A.operator])
+      expect((read.shares as Json[]).map((one) => one.key)).toEqual([A.operator, A.operator])
       const body = { gives: [{ workerId: A.operator, bundleIds: (read.shares as Json[]).map((one) => one.bundleId) }] }
       const key = eventId()
       const first = await call('lead', 'POST', SHARE, body, key)
@@ -383,6 +394,28 @@ describe('share out: one press, one act, one Undo', () => {
     expect(await holderOf(mine.id)).toEqual([A.operator])
     await ok('lead', 'POST', `/production/dispatch/give-groups/${moved.groupId}/undo`, {})
     expect(await holderOf(mine.id)).toEqual([A.second])
+  })
+
+  it('a window that is old takes no basket from somebody else: it goes on only from the person it showed', async () => {
+    const mine = await basket()
+    await give('lead', A.second, [mine.id])
+    // The window showed it with the second person; meanwhile another leader passed it to the leader of this team.
+    await replica('UPDATE "DispatchAssignment" SET "workerId" = $2 WHERE $1 = ANY("bundleIds")', [mine.id, A.lead])
+    const body = { gives: [{ workerId: A.operator, bundleIds: [mine.id] }] }
+    const old = await call('lead', 'POST', SHARE, { ...body, passOn: [{ bundleId: mine.id, workerId: A.second }] })
+    expect(old.statusCode).toBe(409)
+    expect((old.json() as Json).error.issues[0].path).toBe(`basket/TAKEN/${mine.id}`)
+    expect(await holderOf(mine.id)).toEqual([A.lead])
+    await ok('lead', 'POST', SHARE, { ...body, passOn: [{ bundleId: mine.id, workerId: A.lead }] }, 201)
+    expect(await holderOf(mine.id)).toEqual([A.operator])
+  })
+
+  it('Undo of two when one was given further since: one comes back, the other is named', async () => {
+    const [one, two] = [await basket(), await basket()]
+    const given = await ok('lead', 'POST', SHARE, { gives: [{ workerId: A.operator, bundleIds: [one.id, two.id] }] }, 201)
+    await ok('lead', 'POST', SHARE, { gives: [{ workerId: A.lead, bundleIds: [two.id] }], passOn: [{ bundleId: two.id, workerId: A.operator }], override: pass('NOT_QUALIFIED') }, 201)
+    expect(await ok('lead', 'POST', `/production/dispatch/give-groups/${given.groupId}/undo`, {})).toEqual({ undone: [one.id], changed: [two.id] })
+    expect([await holderOf(one.id), await holderOf(two.id)]).toEqual([[], [A.lead]])
   })
 
   it('REFUSED: a worker (403), the leader of another site (404)', async () => {
@@ -433,5 +466,58 @@ describe('pressed with no network (production.dispatch.give)', () => {
     await replica('UPDATE "TeamMember" SET "teamId" = $1 WHERE "employeeId" = $2', [A.teamA, A.secondEmployee])
     expect(await send(eventId(), { gives: [{ workerId: A.operator, bundleIds: [free.id] }] }, new Date(Date.now() - 2 * 86_400_000).toISOString())).toMatchObject({ status: 'refused', refusal: { code: 'GIVE_OF_ANOTHER_DAY' } })
     expect(await holderOf(free.id)).toEqual([])
+  })
+})
+
+describe('a night shift is one day', () => {
+  // It is 1 o'clock at night at the site, in a shift from 22:00 to 6:00: a zone without summer time where it is so now.
+  const hour = new Date().getUTCHours()
+  const east = (((1 - hour) % 24) + 24) % 24
+  const zone = east <= 12 ? `Etc/GMT-${east}` : `Etc/GMT+${24 - east}`
+  const ids = { pattern: newId(), calendar: newId() }
+  let before = { zone: '' }
+
+  beforeAll(async () => {
+    before = (await admin<{ zone: string }>('SELECT timezone AS zone FROM "Site" WHERE id = $1', [A.siteA1]))[0]!
+    await replica('UPDATE "Site" SET timezone = $2 WHERE id = $1', [A.siteA1, zone])
+    await replica(`UPDATE "WorkCalendar" SET status = 'ARCHIVED' WHERE scope IN ('SITE', 'LINE') AND "siteId" = $1`, [A.siteA1])
+    await replica(`INSERT INTO "ShiftPattern" (id, "tenantId", code, name) VALUES ($1, $2, 'NIGHT-${run}', 'Night')`, [ids.pattern, A.tenant])
+    for (const weekday of [1, 2, 3, 4, 5, 6, 7]) await replica(`INSERT INTO "ShiftSegment" (id, "tenantId", "patternId", weekday, kind, label, "startMinute", "endMinute") VALUES ($1, $2, $3, $4, 'SHIFT', 'Night', 1320, 1800)`, [newId(), A.tenant, ids.pattern, weekday])
+    await replica(`INSERT INTO "WorkCalendar" (id, "tenantId", scope, "companyId", "siteId", name, "workingWeekdays", "shiftPatternId") VALUES ($1, $2, 'SITE', $3, $4, 'Night calendar', '{1,2,3,4,5,6,7}', $5)`, [ids.calendar, A.tenant, A.companyA, A.siteA1, ids.pattern])
+    for (const back of [0, 1]) await replica(`INSERT INTO "CalendarDay" (id, "tenantId", "calendarId", date, kind, name) VALUES ($1, $2, $3, (now() AT TIME ZONE '${zone}')::date - $4::int, 'WORKING', 'A made-up working day')`, [newId(), A.tenant, ids.calendar, back])
+  })
+  afterAll(async () => {
+    await replica('DELETE FROM "CalendarDay" WHERE "calendarId" = $1', [ids.calendar])
+    await replica('DELETE FROM "WorkCalendar" WHERE id = $1', [ids.calendar])
+    await replica(`UPDATE "WorkCalendar" SET status = 'ACTIVE' WHERE scope IN ('SITE', 'LINE') AND "siteId" = $1`, [A.siteA1])
+    await replica('UPDATE "Site" SET timezone = $2 WHERE id = $1', [A.siteA1, before.zone])
+  })
+
+  it('who signed out before midnight is not missing, and what was given before it is not proposed or given again', async () => {
+    const mine = await basket()
+    await give('lead', A.operator, [mine.id])
+    const session = await signIn(A.second)
+    await replica(`UPDATE "FloorSession" SET "startedAt" = now() - interval '150 minutes', "endedAt" = now() - interval '110 minutes' WHERE id = $1`, [session])
+    await replica(`UPDATE "DispatchAssignment" SET "workDate" = "workDate" - 1 WHERE $1 = ANY("bundleIds")`, [mine.id])
+    await only([mine.id], async () => {
+      const read = await day()
+      expect(new Date(read.shift.start).getTime()).toBeLessThan(Date.now() - 2 * 3_600_000)
+      expect(read.missing).toBe((await admin('SELECT 1 FROM "FloorSession" WHERE "workerId" = $1', [A.lead])).length > 0 ? 0 : 1)
+      expect(read.shares).toEqual([])
+      expect(read.offers).toMatchObject([{ key: A.operator, away: false }])
+      const body = { gives: [{ workerId: A.lead, bundleIds: [mine.id] }], override: pass('NOT_QUALIFIED') }
+      const taken = await call('lead', 'POST', SHARE, body)
+      expect(taken.statusCode).toBe(409)
+      expect((taken.json() as Json).error.issues[0].path).toBe(`basket/TAKEN/${mine.id}`)
+      await ok('lead', 'POST', SHARE, { ...body, passOn: [{ bundleId: mine.id, workerId: A.operator }] }, 201)
+    })
+    await replica('DELETE FROM "FloorSession" WHERE id = $1', [session])
+  })
+
+  it('a press that waited on the phone over midnight is of its shift; one of the evening before is not', async () => {
+    const one = await basket()
+    const send = async (hoursAgo: number): Promise<Json> => (await ok('lead', 'POST', '/floor/sync', { events: [{ clientEventId: eventId(), seq: 900 + hoursAgo, kind: 'production.dispatch.give', occurredAt: new Date(Date.now() - hoursAgo * 3_600_000).toISOString(), payload: { gives: [{ workerId: A.operator, bundleIds: [one.id] }] } }] })).events[0]
+    expect(await send(8)).toMatchObject({ status: 'refused', refusal: { code: 'GIVE_OF_ANOTHER_DAY' } })
+    expect(await send(2)).toMatchObject({ status: 'accepted' })
   })
 })

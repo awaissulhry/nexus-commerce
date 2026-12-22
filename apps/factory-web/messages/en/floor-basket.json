@@ -292,7 +292,14 @@
     "labelNotPrinted": "Its garment label did not print. Print it again from Labels.",
     "handover": "The note",
     "answered": "The office has answered already. Read its answer.",
-    "read": "The next leader has read it already. Change the note and hand over again."
+    "read": "The next leader has read it already. Change the note and hand over again.",
+    "stays": "Nothing was taken back: the work has begun, or somebody changed it.",
+    "part": {
+      "named_one": "{done} taken back. {names} stays: its work has begun, or somebody changed it.",
+      "named_other": "{done} taken back. {names} stay: their work has begun, or somebody changed them.",
+      "count_one": "{done} taken back. {count} basket stays: its work has begun, or somebody changed it.",
+      "count_other": "{done} taken back. {count} baskets stay: their work has begun, or somebody changed them."
+    }
   },
   "give": {
     "whom": "Give it to whom?",
@@ -365,7 +372,7 @@
     "more": "The team has more than 600 baskets: this list shows the first 600.",
     "tapPerson": "Tap a person: give, take back, start or finish their work. Names only, never a count of one person.",
     "you": "You",
-    "away": "Not signed in today",
+    "away": "Not here today",
     "hasWorking": "Working: {codes}",
     "hasPaused": "Paused: {codes}",
     "hasGiven": "Given: {codes}",

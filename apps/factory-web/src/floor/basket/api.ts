@@ -571,7 +571,7 @@ const teamOrderSchema = z.object({
 })
 export type TeamOrder = z.infer<typeof teamOrderSchema>
 
-const teamShareSchema = z.object({ bundleId: z.string(), workerId: z.string().nullable(), /** They are not set up for this step: the give asks for a reason. */ unfit: z.boolean().optional() })
+const teamShareSchema = z.object({ bundleId: z.string(), /** `people[].key`. */ key: z.string().nullable(), /** They are not set up for this step: the give asks for a reason. */ unfit: z.boolean().optional() })
 export type TeamShareRead = z.infer<typeof teamShareSchema>
 
 /** The team leader's day: the moment of their shift, counts of the TEAM, proposals and lists. Never a number of one person. */
@@ -582,12 +582,10 @@ const leaderDaySchema = z.object({
   today: z.string(),
   here: z.number().int(),
   missing: z.number().int(),
-  /** The missing people who are on leave today (never which leave). */
-  onLeave: z.array(z.string()),
   plan: z.object({ done: z.number().int(), open: z.number().int() }),
   shares: z.array(teamShareSchema),
   waits: z.number().int(),
-  offers: z.array(z.object({ workerId: z.string(), away: z.boolean(), shares: z.array(teamShareSchema) })),
+  offers: z.array(z.object({ key: z.string(), away: z.boolean(), shares: z.array(teamShareSchema) })),
   mayBeLate: z.array(z.object({ bundleId: z.string(), why: z.enum(MAY_BE_LATE_WHYS), then: z.array(departmentLookSchema) })),
   late: z.array(z.object({ id: z.string(), bundleId: z.string(), whole: z.boolean(), code: z.string(), days: z.number().int(), reason: z.enum(['MATERIAL', 'MACHINE', 'PEOPLE', 'REDO']), state: z.string(), /** Told by this leader. */ mine: z.boolean().optional(), day: z.string().nullable(), toldAt: z.string(), answeredAt: z.string().nullable() })),
 })

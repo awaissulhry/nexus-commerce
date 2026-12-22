@@ -13,7 +13,7 @@ import { BASKET_NS, BasketPic } from '../../parts'
 import { DockChip } from '../../dock/BasketDock'
 import { basketNameOf } from '../../model'
 import { WorkerMark } from '../../row-words'
-import type { UndoEntry, UndoSaid } from '../store'
+import type { UndoEntry, UndoPart, UndoSaid } from '../store'
 import '../../basket.css'
 
 /**
@@ -44,7 +44,7 @@ import '../../basket.css'
 export interface UndoBarModel {
   readonly entry: UndoEntry | null
   readonly busy: boolean
-  readonly said: UndoSaid | null
+  readonly said: UndoSaid | UndoPart | null
   /** owr-s5-17: when the entry was put (ms); null or absent: no floating line. */
   readonly at?: number | null
   /** PR-12: the warnings the Undo's give back asks (their codes); null or absent: no "Do it anyway". */
@@ -69,6 +69,9 @@ export const undoNameOf = (entry: UndoEntry, tb: Translate): string =>
 
 /** owr-s5-19 step 14: a person's first name, as the prototype's toast and the bar's person mark (row-words WorkerMark) say it. */
 export const firstNameOf = (name: string): string => name.trim().split(/\s+/)[0] || name
+
+/** What the last Undo said: "1 taken back. B-12 stays: …" when it left some of many. */
+export const undoSaidWords = (said: UndoSaid | UndoPart, tb: Translate): string => (typeof said === 'string' ? tb(`undo.${said}`) : tb(said.names.length === said.stay ? 'undo.part.named' : 'undo.part.count', { count: said.stay, done: said.done, names: said.names.join(', ') }))
 
 export function undoFloatWords(entry: UndoEntry, tb: Translate): string | null {
   const name = undoNameOf(entry, tb)
@@ -116,7 +119,7 @@ export function UndoBar({ model, onUndo, onClose, onCorrect, onAnyway, onAnywayC
           </span>
         ) : null}
         {entry?.kind === 'release' && entry.labelProblem && !model.said ? <span className="fw-bk-undo-said">{tb('undo.labelNotPrinted')}</span> : null}
-        {model.said ? <span className="fw-bk-undo-said">{tb(`undo.${model.said}`)}</span> : null}
+        {model.said ? <span className="fw-bk-undo-said">{undoSaidWords(model.said, tb)}</span> : null}
         <span className="fw-bk-undo-acts">
           {onCorrect && entry?.kind === 'done' && entry.scanId && !entry.forPerson ? (
             <FloorButton size="md" variant="secondary" className="fw-bk-inl" icon={<Pencil />} onClick={() => onCorrect(entry.scanId!)}>
