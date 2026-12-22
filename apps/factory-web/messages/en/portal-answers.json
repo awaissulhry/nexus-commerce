@@ -12,7 +12,8 @@
     "FABRIC": "Fabric",
     "TRIM": "Trim",
     "REPROMISE": "New date",
-    "COUNTER_OFFER": "Our suggestion"
+    "COUNTER_OFFER": "Our suggestion",
+    "ORDER_PRICE": "Price"
   },
   "strip": {
     "open": "Look at {name}, {about}",
@@ -31,6 +32,7 @@
   "row": {
     "REPROMISE": "A new date: is it fine for you?",
     "COUNTER_OFFER": "Our suggestion: is it fine for you?",
+    "ORDER_PRICE": "A new price: is it fine for you?",
     "REVISED_ORDER": "Your order changed: is it right so?",
     "CONCESSION": "A question about quality",
     "SIGNATURE": "A document to sign",

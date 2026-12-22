@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { APPROVAL_KINDS } from '@nexus/factory-domain/approvals-out/kinds'
 import { HELD_KINDS } from '@nexus/factory-domain/approvals-out/hold'
-import { messagesFor } from '../../../lib/i18n/messages'
+import { CATALOGUE, messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
 import { waitingApprovalSchema } from '../waiting/api'
 import { answersOf, asksOf, countsOf, isLook, isTyped, nounOf, NS, orderNoOf, pressesOf, saidOf, saidOfHolds, secondsOf, sendKeyOf, stepsOf, ticked, worded, writing, type Ask } from './model'
@@ -72,6 +72,17 @@ describe('what one window asks', () => {
 })
 
 describe('the words', () => {
+  it('every kind the factory can ask has its name, and every kind asked alone its sentence on Home, in both languages', () => {
+    // The price of one order is asked by the factory's newest page: it stands here by its name until the list of kinds has it.
+    const all = new Set<string>([...APPROVAL_KINDS, 'ORDER_PRICE'])
+    for (const locale of ['en', 'it'] as const) {
+      const words = CATALOGUE[locale]['portal-answers']!
+      for (const kind of all) {
+        expect(words[`kind.${kind}`], `${locale} kind.${kind}`).toBeTruthy()
+        if (!['ARTWORK', 'PROOF', 'SAMPLE', 'COLOUR', 'LEATHER', 'FABRIC', 'TRIM'].includes(kind)) expect(words[`row.${kind}`], `${locale} row.${kind}`).toBeTruthy()
+      }
+    }
+  })
   it('English and Italian have the same keys, and the strip names each thing with its order', () => {
     const keys = (value: unknown, path = ''): string[] => (value && typeof value === 'object' ? Object.entries(value).flatMap(([key, inner]) => keys(inner, path ? `${path}.${key}` : key)) : [path])
     const all = { en: messagesFor('en', [NS]), it: messagesFor('it', [NS]) }

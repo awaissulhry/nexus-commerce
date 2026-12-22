@@ -7,7 +7,7 @@ import { ArrowLeftRight, Check, ImageIcon, List } from 'lucide-react'
 import { Button } from '@nexus/ui/primitives'
 import type { OrderLine, OrderRecord } from '../api'
 import { bandHealthOf } from '../band'
-import { countedLinesOf, depositsDueNow, orderNameOf, recordHref } from '../model'
+import { countedLinesOf, depositsDueNow, orderNameOf, pricesToComeOf, recordHref } from '../model'
 import { lifeOf, lifeSteps, nextStepOf, whereAnswerOf, workCountsOf, type OrderLife } from '../overview/look'
 import { linesWaitRowShown, waitingLinesOf } from '../line-waits' // owr-s1-p3 (FINISH PORTAL H5)
 import { dueNowOf } from '../money' // owr-s1-p3 (FINISH PORTAL H5)
@@ -245,8 +245,9 @@ function placeOf(line: OrderLine, life: OrderLife, words: OrderWords): { readonl
  * grossAmount and Money's totals.order are both the order's gross + the VAT its invoices added (an order without tax details), in the API
  * (portal-orders/orders.ts, money.ts; pinned by fr21-one-total.pg). A VAT-later order says so after it, in both places.
  */
-export function paySentenceOf(record: OrderRecord, words: OrderWords): { readonly total: string; readonly cancelledPieces: string | null; readonly cancelledCharges: string | null; readonly paid: string; readonly still: string } | null {
+export function paySentenceOf(record: OrderRecord, words: OrderWords): { readonly total: string; readonly cancelledPieces: string | null; readonly cancelledCharges: string | null; readonly paid: string; readonly still: string; /** Every price is still to come: no total, nothing to pay yet. */ readonly toCome: boolean; /** Some are: said after the total. */ readonly waiting: number } | null {
   if (!record.seesPrices) return null
+  const prices = pricesToComeOf(record)
   const order = record.order
   const money = (minor: number | null) => (minor === null ? '—' : words.money(minor, order.currency))
   const gross = typeof order.grossAmount === 'number' ? order.grossAmount : null
@@ -254,7 +255,7 @@ export function paySentenceOf(record: OrderRecord, words: OrderWords): { readonl
   const paid = paidOfOrder(order) // next round A4: what was paid (the read's own figure), never the total less still to pay
   const cancelled = cancelledOfOrder(record) // next round Q1 = A: what was cancelled of the agreed total, by part
   const part = (minor: number | null | undefined) => (typeof minor === 'number' ? money(minor) : null)
-  return { total: order.vatLater ? `${money(gross)} (${words.t('look.pay.vatLater')})` : money(gross), cancelledPieces: part(cancelled?.pieces), cancelledCharges: part(cancelled?.charges), paid: money(paid), still: money(still) }
+  return { total: order.vatLater ? `${money(gross)} (${words.t('look.pay.vatLater')})` : money(gross), cancelledPieces: part(cancelled?.pieces), cancelledCharges: part(cancelled?.charges), paid: money(paid), still: money(still), toCome: prices.all, waiting: prices.count }
 }
 
 /** The delivery place in one short line: its name and its town (the address is the order's; nothing of an office note). */

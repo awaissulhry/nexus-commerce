@@ -1047,7 +1047,11 @@
       "noPrices": "Prices are not part of your access.",
       "notEqual": "Not equal to your price",
       "equal": "Equal to your price",
-      "answers": "The factory answers with its price."
+      "answers": "The factory answers with its price.",
+      "toFollow": "Price to follow",
+      "toFollowWhy": "The factory sets the price and tells you. Until then there is nothing to pay.",
+      "waiting_one": "{count} line still waits for its price.",
+      "waiting_other": "{count} lines still wait for their price."
     },
     "quality": {
       "info": "Photos and checks that the factory shares with you for this order.",

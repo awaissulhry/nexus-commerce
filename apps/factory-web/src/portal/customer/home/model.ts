@@ -1,5 +1,6 @@
 import type { ApprovalDecision, ApprovalKind, ApprovalStatus } from '@nexus/factory-domain/approvals-out/kinds'
 import type { OrderLife } from '@nexus/factory-domain/sales/order-life'
+import { IN_WORK } from '../orders/sheet/in-work'
 import type { Locale } from '../../../lib/i18n/locales'
 import { lifeOfStatus } from '../../../lib/order-cells/model'
 import { withWaitsOpen } from '../../../lib/order-waits/model' // N14 (owner round 2026-12-17, Session 3)
@@ -22,8 +23,8 @@ export { isPdf, isPicture, neighbourOf } from '../documents/preview/model'
 export const NS = 'portal-customer-home'
 
 // ── the orders' life ───────────────────────────────────────────────────────────────────────────────────────────────────
-/** In work = draft + sent + confirmed + in production + ready (the prototype's tab "In work"; the tile, the cards and the tab count the same). */
-export const WORK_LIVES: readonly OrderLife[] = Object.freeze(['DRAFT', 'SENT', 'CONFIRMED', 'IN_PRODUCTION', 'READY_TO_SHIP'])
+/** What has a card under the tiles: what is in work, and the drafts still to send (each says that it is one). */
+const CARD_LIVES: readonly OrderLife[] = Object.freeze(['DRAFT', ...IN_WORK])
 /** Shipped = on the way, or at the factory's warehouse. */
 export const SHIPPED_LIVES: readonly OrderLife[] = Object.freeze(['SHIPPED', 'AT_OUR_WAREHOUSE'])
 /** The leather and the sizes are asked only while they can still be used: not of a draft (its own window lists it), nor of pieces that are made. */
@@ -106,14 +107,13 @@ export function orderCountsOf(read: HomeOrdersRead | null): OrderCounts {
   const lives = read.items.map(lifeOfRow)
   const count = (set: readonly OrderLife[]) => lives.filter((life) => life !== null && set.includes(life)).length
   const listed = read.items.filter((row) => row.kind !== 'DRAFT').length
-  if (listed >= read.count) return { work: count(WORK_LIVES), shipped: count(SHIPPED_LIVES), delivered: count(['DELIVERED']) }
+  if (listed >= read.count) return { work: count(IN_WORK), shipped: count(SHIPPED_LIVES), delivered: count(['DELIVERED']) }
   const chip = (name: string): number | null => read.chips.find((entry) => entry.chip === name)?.count ?? null
   const open = ['REQUESTED', 'CONFIRMED', 'IN_PRODUCTION', 'READY'].reduce<number | null>((sum, name) => {
     const value = chip(name)
     return sum === null || value === null ? null : sum + value
   }, 0)
-  const drafts = read.items.filter((row) => row.kind === 'DRAFT').length
-  return { work: open === null ? null : open + drafts, shipped: chip('SHIPPED'), delivered: chip('DELIVERED') }
+  return { work: open, shipped: chip('SHIPPED'), delivered: chip('DELIVERED') }
 }
 
 /** The tab of Orders a tile opens. */
@@ -173,7 +173,7 @@ export function newestOf(read: HomeOrdersRead | null, prefix: string, locale: Lo
 export function workCardsOf(read: HomeOrdersRead | null, prefix: string, locale: Locale): WorkCard[] {
   return (read?.items ?? []).flatMap((row): WorkCard[] => {
     const life = lifeOfRow(row)
-    if (life === null || !WORK_LIVES.includes(life)) return []
+    if (life === null || !CARD_LIVES.includes(life)) return []
     return [{ key: `${row.kind}:${row.id}`, href: pageHrefOf(prefix, pageOfRow(row)), picture: pictureOfRow(row), number: numberOfRow(row, locale), draft: draftOfRow(row), subject: subjectOfRow(row), life, late: waits(row, 'LATE'), departments: row.kind === 'ORDER' && row.departments && row.departments.length > 0 ? row.departments : null }]
   })
 }

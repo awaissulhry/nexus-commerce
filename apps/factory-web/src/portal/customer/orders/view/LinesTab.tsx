@@ -2,7 +2,7 @@
 
 import { BarChart3, Tag } from 'lucide-react'
 import type { OrderRecord } from '../api'
-import { cancelledPartsOf, shownLinesOf } from '../model'
+import { cancelledPartsOf, pricesToComeOf, shownLinesOf } from '../model'
 import { piecesOfOrder } from '../overview/model' // next round: the list row's PIECES (ordered less closed short)
 import { chargesOf } from '../overview/look'
 import { useOrderWords } from '../words'
@@ -27,6 +27,8 @@ export function LinesTab({ model, record }: { model: OrderRecordViewModel; recor
   // factory-domain piecesKept); the pieces ordered only as a note beside it when some were closed short.
   const pieces = piecesOfOrder(record)
   const ordered = record.pieces.ordered
+  // Nobody set a price yet: the card says that it is to come, never 0.
+  const toCome = pricesToComeOf(record).all
   const linesTotal = money ? shownLinesOf(record.lines).reduce((sum, line) => sum + (typeof line.netAmount === 'number' ? line.netAmount : 0), 0) : null
   const chargesTotal = money ? charges.reduce((sum, charge) => sum + (charge.amount ?? 0), 0) : null
   // Next round 2026-12-18 (Owner Q1 = A): the Total stays the agreed one; what was cancelled of it (net, as this card) is under it, by part.
@@ -69,10 +71,10 @@ export function LinesTab({ model, record }: { model: OrderRecordViewModel; recor
                 two
                 rows={[
                   [t('look.totals.pieces'), pieces === ordered ? String(pieces) : `${pieces} · ${t('look.totals.ordered', { count: ordered })}`],
-                  [t('look.totals.lines'), words.money(linesTotal, currency)],
+                  [t('look.totals.lines'), toCome ? t('look.pay.toFollow') : words.money(linesTotal, currency)],
                   [t('look.totals.charges'), words.money(chargesTotal, currency)],
                   // owr-s2-17: the sum of the lines and the charges, as the design (no VAT line: Money says what is paid with VAT).
-                  [t('look.totals.total'), <strong key="total">{words.money(linesTotal !== null && chargesTotal !== null ? linesTotal + chargesTotal : null, currency)}</strong>],
+                  [t('look.totals.total'), <strong key="total">{toCome ? t('look.pay.toFollow') : words.money(linesTotal !== null && chargesTotal !== null ? linesTotal + chargesTotal : null, currency)}</strong>],
                   // Next round 2026-12-18 (Owner Q1 = A): "Cancelled pieces − € X", "Cancelled charges − € Y" under the total; none: no line.
                   cancelled && cancelled.pieces > 0 ? [t('look.totals.cancelled'), `− ${words.money(cancelled.pieces, currency)}`] : null,
                   cancelled && cancelled.charges > 0 ? [t('look.totals.cancelledCharges'), `− ${words.money(cancelled.charges, currency)}`] : null,

@@ -8,7 +8,7 @@ import { formatLegalMoney } from '../../../../lib/i18n/format'
 import { WindowShell } from '../../../../lib/window-shell/view/WindowShell'
 import { ChoiceCard } from '../../../../lib/order-claim/view/ChoiceCard'
 import type { OrderRecord } from '../api'
-import { countedLinesOf, orderTitleOf } from '../model'
+import { countedLinesOf, orderTitleOf, pricesToComeOf } from '../model'
 import { dueNowOf, dueStepOf, headPartsOf, invoicePayOf, moneyStandOf, moneyToneOf, planLineOf, stepDueOf, stepNameOf, stepOpen, stepPercentOf, stepsLeftOf, toldOn, type MoneyRead, type MoneyStand, type NoticeDraft, type PlanStep } from '../money'
 import { usePageWords } from '../page-words'
 import { useOrderWords } from '../words'
@@ -132,6 +132,7 @@ function MoneyHead({ read, stand, money, day }: { read: MoneyRead; stand: MoneyS
 function Totals({ read, record, stand, money }: { read: MoneyRead; record: OrderRecord; stand: MoneyStand; money: (minor: number) => string }) {
   const page = usePageWords()
   const [adds, setAdds] = useState(false)
+  const toCome = pricesToComeOf(record).all
   const notFinal = countedLinesOf(record.lines).filter((line) => line.unitPrice === null).length
   const left = stepsLeftOf(read.plan)
   const answer =
@@ -153,7 +154,7 @@ function Totals({ read, record, stand, money }: { read: MoneyRead; record: Order
   const dueNow = dueNowOf(read.plan).reduce((sum, step) => sum + stepOpen(step), 0)
   const still = read.totals.stillToPay
   const metrics: Metric[] = [
-    { label: page('money.order'), value: money(read.totals.order), hint: [charges !== 0 ? page('money.tile.withCharges', { pieces }) : pieces, ...(read.vatLater ? [page('money.vatLater')] : [])].join(' · ') },
+    { label: page('money.order'), value: toCome ? page('money.toFollow') : money(read.totals.order), hint: [charges !== 0 ? page('money.tile.withCharges', { pieces }) : pieces, ...(read.vatLater ? [page('money.vatLater')] : [])].join(' · ') },
     { label: page('money.invoiced'), value: money(read.totals.invoiced), hint: invoices > 0 ? page('money.tile.invoices', { count: invoices }) : depositInvoices > 0 ? page('money.tile.depositOnly') : page('money.tile.noInvoice') },
     {
       label: page('money.paid'),
@@ -162,8 +163,8 @@ function Totals({ read, record, stand, money }: { read: MoneyRead; record: Order
     },
     {
       label: page('money.stillToPay'),
-      value: <span className={still > 0 ? 'fw-pord-fig is-owed' : 'fw-pord-fig is-good'}>{money(still)}</span>,
-      hint: dueNow > 0 ? page('money.tile.dueNow', { amount: money(dueNow) }) : still > 0 ? page('money.tile.notDue') : page('money.tile.nothing'),
+      value: toCome ? <span className="fw-pord-fig">{page('money.toFollow')}</span> : <span className={still > 0 ? 'fw-pord-fig is-owed' : 'fw-pord-fig is-good'}>{money(still)}</span>,
+      hint: toCome ? page('money.toFollowWhy') : dueNow > 0 ? page('money.tile.dueNow', { amount: money(dueNow) }) : still > 0 ? page('money.tile.notDue') : page('money.tile.nothing'),
     },
   ]
   return (

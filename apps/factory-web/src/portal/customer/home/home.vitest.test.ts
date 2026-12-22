@@ -38,6 +38,7 @@ import {
   newestOf, workOf,
 } from './model'
 import type { Ask } from '../answers/model'
+import { tabHolds } from '../orders/sheet/adapter'
 
 /**
  * SCR-183 › the customer's Home: what waits first (what needs a yes, prices, deposits, what the orders still need, the frame's task list in
@@ -65,7 +66,7 @@ const row = (n: number, over: Partial<HomeOrder> = {}): HomeOrder => ({
 const readOf = (items: HomeOrder[], over: Partial<HomeOrdersRead> = {}): HomeOrdersRead => ({ asOf: '2026-11-28T09:00:00.000Z', chips: [], count: items.filter((item) => item.kind !== 'DRAFT').length, items, live: { events: [] }, ...over })
 
 describe('the three tiles', () => {
-  it('In work = draft + sent + confirmed + in production + ready; Shipped = on the way or at the factory’s warehouse; Delivered', () => {
+  it('In work = sent + confirmed + in production + ready, as the tab of Orders counts it: a draft still lies with the customer; Shipped = on the way or at the factory’s warehouse; Delivered', () => {
     const read = readOf([
       row(1, { kind: 'DRAFT', life: 'DRAFT', status: null }),
       row(2, { kind: 'REQUEST', life: 'SENT', status: 'REQUESTED' }),
@@ -77,7 +78,10 @@ describe('the three tiles', () => {
       row(8, { life: 'DELIVERED', status: 'DELIVERED' }),
       row(9, { life: 'WITHDRAWN', status: 'CANCELLED' }),
     ])
-    expect(orderCountsOf(read)).toEqual({ work: 5, shipped: 2, delivered: 1 })
+    expect(orderCountsOf(read)).toEqual({ work: 4, shipped: 2, delivered: 1 })
+    // One meaning, two pages: each tile counts what its tab of Orders holds.
+    const held = (tab: 'OPEN' | 'SHIPPED' | 'DELIVERED') => read.items.filter((entry) => tabHolds(tab, lifeOfRow(entry)!)).length
+    expect([held('OPEN'), held('SHIPPED'), held('DELIVERED')]).toEqual([4, 2, 1])
     expect(orderCountsOf(null)).toEqual({ work: null, shipped: null, delivered: null })
   })
 
@@ -89,7 +93,7 @@ describe('the three tiles', () => {
     expect(lifeOfRow({ kind: 'ORDER', status: null })).toBeNull()
   })
 
-  it('more orders than one read holds: the server’s chips count them (the drafts of the read added), a missing chip is a dash', () => {
+  it('more orders than one read holds: the server’s chips count them, never with the drafts of the read; a missing chip is a dash', () => {
     const read = readOf([row(1, { kind: 'DRAFT', life: 'DRAFT', status: null }), row(2)], {
       count: 250,
       chips: [
@@ -101,7 +105,7 @@ describe('the three tiles', () => {
         { chip: 'DELIVERED', count: 170 },
       ],
     })
-    expect(orderCountsOf(read)).toEqual({ work: 66, shipped: 9, delivered: 170 })
+    expect(orderCountsOf(read)).toEqual({ work: 65, shipped: 9, delivered: 170 })
     expect(orderCountsOf({ ...read, chips: read.chips.filter((chip) => chip.chip !== 'READY') }).work).toBeNull()
   })
 

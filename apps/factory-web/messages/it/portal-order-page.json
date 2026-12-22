@@ -332,7 +332,9 @@
     "toldSaid": "La fabbrica sa che avete pagato.",
     "backSaid": "Ritirato.",
     "copied": "Copiato.",
-    "notCopied": "Il browser non l’ha copiato. Selezionate il testo e copiatelo."
+    "notCopied": "Il browser non l’ha copiato. Selezionate il testo e copiatelo.",
+    "toFollow": "Il prezzo seguirà",
+    "toFollowWhy": "La fabbrica fissa il prezzo e ve lo dice. Fino ad allora non c’è nulla da pagare."
   },
   "shipments": {
     "report": "Segnalate un reclamo o un reso…"

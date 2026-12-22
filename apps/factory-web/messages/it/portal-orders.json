@@ -1047,7 +1047,11 @@
       "noPrices": "I prezzi non fanno parte del vostro accesso.",
       "notEqual": "Diverso dal vostro prezzo",
       "equal": "Uguale al vostro prezzo",
-      "answers": "La fabbrica risponde con il suo prezzo."
+      "answers": "La fabbrica risponde con il suo prezzo.",
+      "toFollow": "Il prezzo seguirà",
+      "toFollowWhy": "La fabbrica fissa il prezzo e ve lo dice. Fino ad allora non c’è nulla da pagare.",
+      "waiting_one": "{count} riga aspetta ancora il suo prezzo.",
+      "waiting_other": "{count} righe aspettano ancora il loro prezzo."
     },
     "quality": {
       "info": "Foto e controlli che la fabbrica condivide con voi per questo ordine.",
