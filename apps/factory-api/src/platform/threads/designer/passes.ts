@@ -208,7 +208,7 @@ export async function handOver(caller: CommandCaller, at: Place, body: { readonl
   const text = cleanBody(body.body)
   const attachments = body.kind === 'MESSAGE' ? uniqueIds(body.attachments) : []
   if (body.kind === 'MESSAGE') {
-    const problems = noteProblems({ bodyText: text, mentions: [], attachments, forFloor: false })
+    const problems = noteProblems({ bodyText: text, mentions: [], attachments })
     if (problems.length > 0) throw new ValidationError('The message is not valid.', problems)
   }
   const place = await caller.withClient((client) => opened(client, context, at))
