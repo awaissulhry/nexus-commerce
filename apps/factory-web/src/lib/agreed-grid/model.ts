@@ -466,4 +466,4 @@ export const AGREED_ADD_ROW_PX = 50
 export const AGREED_WAITS_ROW_PX = 66
 
 /** A row's height by its kind (the grid's `getRowHeight`; the agreed grid has no pinned row). */
-export const agreedRowHeightOf = (row: Pick<GridRow, 'kind'> & Partial<Pick<GridRow, 'row'>> | undefined): number => (row?.kind === 'N' ? AGREED_ADD_ROW_PX : row?.row?.cells.some((cell) => countsOf(cell) !== null) ? AGREED_WAITS_ROW_PX : AGREED_ROW_PX)
+export const agreedRowHeightOf = (row: Pick<GridRow, 'kind'> & Partial<Pick<GridRow, 'row'>> | undefined): number => (row?.kind === 'N' ? AGREED_ADD_ROW_PX : row?.row?.cells.some((cell) => countsOf(cell) !== null || mayAccept(cell)) ? AGREED_WAITS_ROW_PX : AGREED_ROW_PX)

@@ -165,13 +165,19 @@ interface CellProps {
 function Counts({ ctx, row, cell }: Omit<CellProps, 'step'>) {
   const { t, locale } = ctx
   const counts = countsOf(cell)
-  if (!counts) return null
-  const held = ctx.busy.has(cellKey(row, cell.stepId)) ? t('busy') : null
   const office = ctx.door === 'office' && ctx.may.price
+  const yes = office && mayAccept(cell)
+  if (!counts && !yes) return null
+  const held = ctx.busy.has(cellKey(row, cell.stepId)) ? t('busy') : null
   return (
     <span className="fw-agr-counts">
-      <span className="fw-agr-muted fw-agr-small">{t(`cell.counts.${counts.until}.${ctx.door}`, { price: euroWords(counts.price, locale) })}</span>
-      {office && counts.until === 'yes' && (
+      <span className="fw-agr-muted fw-agr-small">{counts && t(`cell.counts.${counts.until}.${ctx.door}`, { price: euroWords(counts.price, locale) })}</span>
+      {yes && (
+        <Button size="xs" variant="link" title={t('cell.accept', { price: euroWords(cell.ask?.wish, locale) })} heldReason={held} onClick={() => ctx.onAccept(row, cell)}>
+          {t('cell.sayYes', { price: euroWords(cell.ask?.wish, locale) })}
+        </Button>
+      )}
+      {office && !yes && counts?.until === 'yes' && (
         <Button size="xs" variant="link" heldReason={held} onClick={() => ctx.onTakeBack(row, cell)}>
           {t('cell.takeBack')}
         </Button>
@@ -185,18 +191,15 @@ function OfficeCell({ ctx, row, cell, step }: CellProps) {
   const { t, locale } = ctx
   const stepWords = stepWordsOf(step)
   const key = cellKey(row, cell.stepId)
+  // An ask waits: the line under it says which price counts, so "agreed" is not said beside it.
+  const chips = cellChipsOf(cell, 'office').filter((chip) => !(chip.id === 'agreed' && cell.ask))
   return (
     <span className="fw-agr-two">
       <span className="fw-agr-pcell">
         <span className="fw-agr-pmeta">
-          {cellChipsOf(cell, 'office').map((chip) => (
+          {chips.map((chip) => (
             <AgreedChip key={chip.id} chip={chip} t={t} locale={locale} />
           ))}
-          {ctx.may.price && mayAccept(cell) && (
-            <Button size="xs" variant="link" title={t('cell.accept', { price: euroWords(cell.ask?.wish, locale) })} heldReason={ctx.busy.has(key) ? t('busy') : null} onClick={() => ctx.onAccept(row, cell)}>
-              {t('cell.sayYes', { price: euroWords(cell.ask?.wish, locale) })}
-            </Button>
-          )}
         </span>
         <span className="fw-agr-pin">
           {ctx.may.price ? (

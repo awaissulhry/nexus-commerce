@@ -1,0 +1,326 @@
+/* Finance › Costs & margins: the orders with what we earn, and one order from its price to that number. DS tokens only. */
+.fw-cst-card .fw-split {
+  gap: 0;
+}
+
+/* Side by side only where there is room for two; below it the open one has the whole width. */
+@media (min-width: 1024px) {
+  .fw-cst-card .fw-split.is-open {
+    grid-template-columns: minmax(0, 6fr) minmax(0, 4fr);
+  }
+}
+
+.fw-cst-list {
+  container-type: inline-size;
+  min-width: 0;
+}
+
+.fw-cst-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8);
+  padding: var(--nds-space-10) var(--nds-space-12);
+  border-bottom: 1px solid var(--nds-border);
+}
+
+.fw-cst-show {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: var(--nds-space-6);
+}
+
+.fw-cst-find {
+  width: 13rem;
+}
+
+.fw-cst-pad {
+  margin: 0;
+  padding: var(--nds-space-12);
+}
+
+.fw-cst-news {
+  padding-block: var(--nds-space-6);
+  background: var(--nds-primary-soft);
+}
+
+.fw-cst-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fw-cst-head,
+.fw-cst-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) repeat(3, minmax(5.5rem, 7rem)) 4rem;
+  align-items: center;
+  gap: var(--nds-space-12);
+  padding: var(--nds-space-8) var(--nds-space-12);
+  border-bottom: 1px solid var(--nds-border);
+}
+
+.fw-cst-head[data-money='2'],
+.fw-cst-row[data-money='2'] {
+  grid-template-columns: minmax(0, 1fr) repeat(2, minmax(5.5rem, 7rem)) 4rem;
+}
+
+.fw-cst-head[data-money='1'],
+.fw-cst-row[data-money='1'] {
+  grid-template-columns: minmax(0, 1fr) minmax(5.5rem, 7rem) 4rem;
+}
+
+.fw-cst-head {
+  min-height: 34px;
+  padding-block: 0;
+  color: var(--nds-text-muted);
+  font-size: var(--nds-font-size-xs);
+  font-weight: var(--nds-font-weight-semibold);
+}
+
+.fw-cst-head > :not(:first-child),
+.fw-cst .is-num {
+  text-align: right;
+}
+
+.fw-cst .is-num {
+  font-variant-numeric: tabular-nums;
+}
+
+.fw-cst-row {
+  position: relative;
+  min-height: 54px;
+}
+
+.fw-cst-row:hover {
+  background: var(--nds-surface-hover);
+}
+
+.fw-cst-row.is-open {
+  background: var(--nds-primary-soft);
+}
+
+.fw-cst-who {
+  display: grid;
+  min-width: 0;
+}
+
+/* The number opens the order; the whole row is its place to press. */
+.fw-cst-open {
+  justify-self: start;
+  padding: 0;
+  color: var(--nds-text-strong);
+  font: inherit;
+  font-weight: var(--nds-font-weight-semibold);
+  text-align: left;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.fw-cst-open::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+}
+
+.fw-cst-open:focus-visible::after {
+  outline: 2px solid var(--nds-primary);
+  outline-offset: -2px;
+}
+
+.fw-cst-open:focus-visible {
+  outline: none;
+}
+
+.fw-cst-sub {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-8);
+  min-width: 0;
+}
+
+.fw-cst-pct {
+  white-space: nowrap;
+}
+
+.fw-cst-tone.is-good {
+  color: var(--nds-success-text);
+}
+
+.fw-cst-tone.is-bad {
+  color: var(--nds-danger-text);
+}
+
+/* The column's name in the row: read out on a wide screen, drawn on a phone. */
+.fw-cst-lab {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.fw-cst-pane {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-width: 0;
+  border-left: 1px solid var(--nds-border);
+}
+
+.fw-cst-pane-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nds-space-10);
+  padding: var(--nds-space-10) var(--nds-space-16);
+}
+
+.fw-cst-pane-head h2,
+.fw-cst-h {
+  margin: 0;
+  color: var(--nds-text-strong);
+  font-size: var(--nds-font-size-md);
+  font-weight: var(--nds-font-weight-semibold);
+}
+
+.fw-cst-pane-body {
+  display: grid;
+  flex: 1;
+  align-content: start;
+  gap: var(--nds-space-10);
+  padding: 0 var(--nds-space-16) var(--nds-space-16);
+}
+
+.fw-cst-pane-body p {
+  margin: 0;
+}
+
+.fw-cst-bridge {
+  display: grid;
+  margin: 0;
+}
+
+.fw-cst-bridge > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nds-space-12);
+  padding: var(--nds-space-10) 0;
+  border-bottom: 1px solid var(--nds-border);
+}
+
+.fw-cst-bridge dt {
+  display: grid;
+  justify-items: start;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.fw-cst-bridge dt .nds-btn {
+  padding-inline: 0;
+}
+
+.fw-cst-bridge dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.fw-cst-bridge > .is-value dd,
+.fw-cst-bridge > .is-margin {
+  font-weight: var(--nds-font-weight-semibold);
+}
+
+.fw-cst-bridge > .is-margin {
+  border-bottom: 0;
+}
+
+.fw-cst-pane-foot {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8);
+  padding: var(--nds-space-10) var(--nds-space-16);
+  background: var(--nds-surface);
+  border-top: 1px solid var(--nds-border);
+}
+
+.fw-cst-pane-foot .grow {
+  flex: 1;
+}
+
+.fw-cst-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(22rem, 100%), 1fr));
+  gap: var(--nds-space-16);
+}
+
+/* The big table of before, under the same tabs. */
+.fw-cst-table {
+  display: grid;
+  gap: var(--nds-space-12);
+  min-width: 0;
+}
+
+.fw-cst-table > p {
+  margin: 0;
+}
+
+@container (max-width: 620px) {
+  .fw-cst-show {
+    flex-basis: 100%;
+  }
+
+  .fw-cst-find {
+    flex: 1;
+    width: auto;
+  }
+
+  .fw-cst-head {
+    display: none;
+  }
+
+  .fw-cst-row,
+  .fw-cst-row[data-money] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--nds-space-6) var(--nds-space-12);
+  }
+
+  .fw-cst-row > .fw-cst-who {
+    grid-column: 1 / span 2;
+  }
+
+  .fw-cst-row > .fw-cst-pct {
+    grid-column: 3;
+    grid-row: 1;
+  }
+
+  .fw-cst-row > .is-num:not(.fw-cst-pct) {
+    text-align: left;
+  }
+
+  .fw-cst-lab {
+    position: static;
+    display: block;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip-path: none;
+    color: var(--nds-text-muted);
+    font-weight: var(--nds-font-weight-normal);
+    font-size: var(--nds-font-size-xs);
+  }
+}
+
+@media (max-width: 1023px) {
+  .fw-cst-pane {
+    border-left: 0;
+  }
+}

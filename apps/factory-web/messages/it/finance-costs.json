@@ -1,0 +1,127 @@
+{
+  "page": {
+    "title": "Costi e margini"
+  },
+  "tab": {
+    "order": "Per ordine",
+    "group": "Per cliente o prodotto",
+    "plan": "Previsto e reale"
+  },
+  "noRight": "Costi e margini non fanno parte del tuo accesso. Chiedi a chi dà i permessi.",
+  "show": {
+    "label": "Mostra",
+    "year": "Quest’anno",
+    "work": "In lavoro",
+    "goal": "Sotto il nostro obiettivo"
+  },
+  "find": "Trova un ordine…",
+  "export": {
+    "label": "Esporta",
+    "none": "Non c’è nessun ordine da esportare."
+  },
+  "col": {
+    "order": "Ordine",
+    "price": "Prezzo",
+    "cost": "Costo",
+    "earn": "Guadagno"
+  },
+  "row": {
+    "notAll": "non tutto noto",
+    "belowGoal": "sotto l’obiettivo"
+  },
+  "more": {
+    "label": "Altro",
+    "table": "La tabella grande",
+    "tableNote": "Tutte le colonne: al preventivo, ora, finora",
+    "rows": "Mostra altri",
+    "short": "Torna all’elenco breve"
+  },
+  "updates_one": "{count} modifica da quando è stato letto. Mostrala.",
+  "updates_other": "{count} modifiche da quando è stato letto. Mostrale.",
+  "reading": "Leggo i costi…",
+  "again": "Riprova",
+  "busy": "Un momento…",
+  "cancel": "Annulla",
+  "empty": {
+    "title": "Nessun ordine ha ancora un costo.",
+    "body": "I costi arrivano dal lavoro, dal materiale che consegni e da quello che aggiungi qui.",
+    "filtered": "Qui non c’è nessun ordine."
+  },
+  "pane": {
+    "label": "I costi dell’ordine",
+    "back": "Torna all’elenco",
+    "open": "Apri l’ordine",
+    "price": "Prezzo senza IVA",
+    "MATERIAL": "Pelle e materiale",
+    "LABOUR": "Lavoro",
+    "SUBCONTRACT": "Lavoro fatto fuori",
+    "OVERHEAD": "Costi generali della fabbrica",
+    "ADJUSTMENT": "Correzioni",
+    "freight": "Spedizione",
+    "noFreight": "ancora nessun costo del corriere",
+    "notKnown": "non noto",
+    "hand": "Aggiunti a mano",
+    "extra": "Extra: {name}",
+    "by": "aggiunto da {name}, {day}",
+    "off": "Toglilo",
+    "margin": "Guadagno",
+    "missing": "Non è ancora noto nessun costo per: {products}. Per questo non diciamo quanto guadagniamo.",
+    "estimate": "Quello che non è ancora fatto è contato come previsto.",
+    "goalIs": "Il nostro obiettivo su questo ordine: {pct}.",
+    "add": "Aggiungi un costo…",
+    "goal": "Obiettivo…",
+    "whole": "Tutto su questo ordine",
+    "wholeNote": "Dal preventivo a ora, ogni riga, ogni ordine di lavoro, i documenti"
+  },
+  "add": {
+    "title": "Aggiungi un costo a {number}",
+    "name": "Che cos’è?",
+    "nameHint": "Per esempio un cartamodello nuovo, una provvigione, un attrezzo.",
+    "amount": "Quanto?",
+    "amountHint": "Senza IVA.",
+    "go": "Aggiungi",
+    "done": "Costo “{name}” aggiunto a {number}.",
+    "undone": "Tolto di nuovo.",
+    "need": {
+      "name": "Scrivi che cos’è, con almeno 3 lettere.",
+      "amount": "Scrivi l’importo."
+    },
+    "undoWhy": "Aggiunto per errore"
+  },
+  "off": {
+    "done": "“{name}” è tolto da {number}.",
+    "why": "Tolto in Costi e margini",
+    "undone": "Conta di nuovo."
+  },
+  "goal": {
+    "title": "Il nostro obiettivo su {number}",
+    "label": "Vogliamo guadagnare",
+    "hint": "Percentuale del prezzo. Vuoto: l’obiettivo dell’azienda.",
+    "hintFloor": "Percentuale del prezzo. Vuoto: l’obiettivo dell’azienda, {pct}.",
+    "go": "Tieni l’obiettivo",
+    "need": "Scrivi una percentuale sopra 0 e sotto 100.",
+    "done": "L’obiettivo su {number} è {pct}.",
+    "cleared": "{number} segue di nuovo l’obiettivo dell’azienda.",
+    "why": "Impostato in Costi e margini"
+  },
+  "group": {
+    "noRight": "Questo elenco lo apre chi vede i margini.",
+    "average": "Guadagno medio",
+    "averageHint": "Tutti gli ordini qui, come previsto ora",
+    "unknown_one": "{count} ordine ha un costo non noto",
+    "unknown_other": "{count} ordini hanno un costo non noto",
+    "lost": "In meno del preventivo",
+    "lostHint": "Dai preventivi a ora",
+    "orders": "Ordini",
+    "customer": "Per cliente",
+    "product": "Per prodotto"
+  },
+  "no": {
+    "CLOSED": "Questo ordine è finito. I suoi costi e il suo obiettivo restano com’erano.",
+    "REMOVED_ALREADY": "Questo costo è già tolto.",
+    "TARGET_RANGE": "Scrivi una percentuale sopra 0 e sotto 100.",
+    "forbidden": "Non fa parte del tuo accesso.",
+    "offline": "Nessuna risposta. Riprova.",
+    "other": "Non è andato. Riprova."
+  }
+}

@@ -472,7 +472,7 @@ describe('owr-s4-13 — the agreed grid on the shared kit (look S4 K1 note, K4 r
     expect(AGREED_ROW_PX).toBe(46)
     expect(AGREED_ADD_ROW_PX).toBe(50)
     // A row with something that waits is higher: it says under its price which one counts until then.
-    expect(gridRowsOf(SEED_SHEET, true).map((row) => agreedRowHeightOf(row))).toEqual([...SEED_SHEET.rows.map((row) => (row.cells.some((cell) => cell.ask && cell.price !== null) ? AGREED_WAITS_ROW_PX : 46)), 50])
+    expect(gridRowsOf(SEED_SHEET, true).map((row) => agreedRowHeightOf(row))).toEqual([...SEED_SHEET.rows.map((row) => (row.cells.some((cell) => cell.ask && (cell.price !== null || cell.ask.wish !== null)) ? AGREED_WAITS_ROW_PX : 46)), 50])
     expect(agreedRowHeightOf(undefined)).toBe(46)
     expect(source).toContain('rowHeight={AGREED_ROW_PX}')
     expect(source).toContain('getRowHeight={ROW_HEIGHT}')

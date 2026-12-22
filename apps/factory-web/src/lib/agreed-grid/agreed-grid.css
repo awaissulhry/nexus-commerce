@@ -260,6 +260,13 @@
 .fw-agr-cell-waits {
   background: var(--nds-primary-soft);
 }
+/* its chip has the cell's own tint: the card's colour lifts it off */
+.fw-agr-cell-waits .fw-agr-chip {
+  background: var(--nds-surface);
+}
+.fw-agr-counts .nds-btn {
+  padding-inline: 0;
+}
 .fw-agr-cell-asked {
   background: var(--nds-warning-soft);
 }
