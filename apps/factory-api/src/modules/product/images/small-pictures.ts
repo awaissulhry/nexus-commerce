@@ -290,11 +290,11 @@ export async function pictureAddress(caller: CommandCaller, file: PresignFile & 
 }
 /**
  * The addresses of the files one screen shows as pictures: a photo as `pictureAddress`, a PDF by its own address (the browser draws its first page).
- * `whole`: a photo in its full size too (a design to work from).
+ * `whole`: a photo in its full size too (a design to work from). One whose store gives no address is left out: a page never fails for a picture.
  */
 export async function filePictures(caller: CommandCaller, files: readonly Parameters<typeof pictureAddress>[1][], whole = false): Promise<Map<string, { url: string; expiresAt: string }>> {
   const small = whole ? new Map<string, { url: string; expiresAt: string }>() : await smallAddresses(caller, files)
-  const rest = await Promise.all(files.filter((file) => !small.has(file.id)).map(async (file) => [file.id, await pictureAddress(caller, file, whole)] as const))
+  const rest = await Promise.all(files.filter((file) => !small.has(file.id)).map(async (file) => [file.id, await pictureAddress(caller, file, whole).catch(() => null)] as const))
   return new Map([...small, ...rest.flatMap(([fileId, address]) => (address ? [[fileId, address] as const] : []))])
 }
 
