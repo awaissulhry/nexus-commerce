@@ -1,9 +1,9 @@
-import type { CustomerRow, OpenItem, Payment, PaymentRow } from '../../_shared/api'
+import type { PaymentRow } from '../../_shared/api'
 import type { PaymentStatus } from '@nexus/factory-domain/payments/payments' // N33
 import { PAYMENT_FILTERS, REFUND_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance' // N33
 import { withAsk } from '@nexus/factory-domain/views/filters/spec' // N33
 import { termOfAddress, valuesIn, withOlder } from '../../../../list-frame/filters/model' // N33
-import type { LiveState, StepUpState } from '../../_shared/hooks'
+import type { LiveState } from '../../_shared/hooks'
 import type { FinanceAbilities, Phrase } from '../../_shared/model'
 import type { OpenRefunds, Refund, ToRefund } from '../refunds/api'
 import { REFUND_STATES_OF, type RefundAbilities, type RefundDraft, type RefundMove, type RefundRows, type RefundTarget } from '../refunds/model'
@@ -81,30 +81,6 @@ export function paymentsReads(can: Pick<FinanceAbilities, 'viewPayments'>): 'rea
   return can.viewPayments ? 'read' : 'held'
 }
 
-/** The customer a payment is recorded for, in the company it is recorded in. */
-export interface PickedCustomer {
-  id: string
-  name: string
-  companyId: string
-}
-
-/** "Record a payment": who paid (step 1), then where it goes (step 2), then what was recorded. */
-export interface RecordDialogState {
-  kind: 'record'
-  step: 1 | 2
-  customer: PickedCustomer | null
-  /** Opened from an invoice ("Record payment"): that invoice is chosen in step 2. */
-  invoiceId: string | null
-}
-
-export interface RecordedPayment {
-  payment: Payment
-  /** A deposit paid in full with its TD02 issued now (or not: why). */
-  depositInvoice: { required: boolean; number: string | null; filesPending: boolean } | null
-  /** B-W2b-425: the order whose deposit it paid in full (its production unlocked). */
-  depositOrder?: string | null
-}
-
 export interface PaymentsListModel {
   /** `/w/<company>`. */
   prefix: string
@@ -117,13 +93,10 @@ export interface PaymentsListModel {
   /** N33: the filter bar of the payments. */
   filter?: string
   list: { items: PaymentRow[] | null; more: boolean; problem: string | null }
-  /** Money in this month, from the latest 200 payments; null while unread or failed. */
-  tiles: { monthCount: number; monthAmount: number | null } | null
   asOf: string | null
   live: LiveState
   updates: number
   notice: { tone: 'success' | 'warning' | 'danger' | 'info'; words: Phrase } | null
-  dialog: RecordDialogState | null
   /** B-W2a-80: who may refund; the tile "Refunds to make"; the refunds rows (`?rows=refunds&refunds=`); the Refund dialog and a refund's move. */
   refundCan?: RefundAbilities
   openRefunds?: OpenRefunds | null
@@ -132,36 +105,16 @@ export interface PaymentsListModel {
   refundMove?: { refund: Refund; move: RefundMove; busy: boolean; problem: Phrase | null; start?: { reference?: string; reason?: string } } | null
   /**
    * B-W2b-425: the tile and rows "Not placed on an invoice" (the unapplied queue) and "Ri.Ba. unpaid"; why the band's ⋯ Ri.Ba.
-   * batch waits (a key a `finance`-scoped translator reads; null: it opens); whether the person sees work orders (a paid deposit's "Open its work orders").
+   * batch waits (a key a `finance`-scoped translator reads; null: it opens).
    */
   notPlaced?: NotPlacedListModel & { tile: { count: number; amount: number | null; others: number } | null }
   ribaUnpaid?: RibaUnpaidListModel & { tile: { count: number; open: number | null; currency: string; others: number } | null }
   ribaHeld?: string | null
-  workOrders?: boolean
-  /** Step 1's customer search. */
-  customers: { q: string; items: CustomerRow[] | null; problem: string | null }
-  /** Step 2's open items of the chosen customer, oldest first. */
-  items: { value: OpenItem[] | null; problem: string | null }
-  recorded: RecordedPayment | null
-  busy: boolean
-  dialogProblem: Phrase | null
-  stepUp: StepUpState
-  /** Design cases: the starting selection, the keys panel, what the dialog holds typed. */
+  /** The person may close a month: the ⋯ leads there. */
+  closeMonth?: boolean
+  /** Design cases: the starting selection, the keys panel. */
   selected?: string[]
   helpOpen?: boolean
-  draft?: { amount?: string; receivedOn?: string; reference?: string; plan?: Record<string, string>; issue?: boolean }
-}
-
-export interface RecordInput {
-  customer: PickedCustomer
-  amount: number
-  receivedOn: string
-  reference: string
-  note: string
-  /** Minor units by open item id. */
-  plan: Record<string, number>
-  /** One deposit request paid in full: issue its TD02 now. */
-  issueDepositInvoice: boolean
 }
 
 export interface PaymentsListActions {
@@ -174,14 +127,10 @@ export interface PaymentsListActions {
   onShowUpdates?: () => void
   onOpen?: (id: string) => void
   onExport?: (ids: string[]) => void
-  onDialog?: (dialog: RecordDialogState | null) => void
-  onSearchCustomers?: (q: string) => void
-  onPickCustomer?: (customer: PickedCustomer) => void
-  onRetryItems?: () => void
-  onRecord?: (input: RecordInput) => void
+  /** "Money came in…" opens; a payment is taken back whole. */
+  onCameIn?: () => void
+  onTakeBack?: (row: PaymentRow) => void
   onDismissNotice?: () => void
-  onStepUpSubmit?: (code: string) => void
-  onStepUpCancel?: () => void
   /** B-W2a-80: the refunds. */
   onRefundRows?: (rows: RefundRows) => void
   onRefundMore?: () => void

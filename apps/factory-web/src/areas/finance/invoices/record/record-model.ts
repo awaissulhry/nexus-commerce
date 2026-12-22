@@ -124,6 +124,8 @@ export interface InvoiceDepthSlots {
   front?: ReactNode
   /** A draft's one press that waits on the server (`run` null: not ready to be pressed), and its way back while it waits. */
   send?: { run: (() => void) | null; busy: boolean; undo: (() => void) | null }
+  /** "Money came in…" opens here; null: nothing is open, or not this person's. */
+  money?: (() => void) | null
   /** The company's way to the tax office; null: a company outside Italy; absent: not read yet. */
   taxOffice?: 'none' | 'practice' | 'linked' | null
 }

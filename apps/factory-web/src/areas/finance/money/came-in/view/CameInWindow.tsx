@@ -1,0 +1,218 @@
+'use client'
+
+import { useEffect, useRef, useState } from 'react'
+import { Check, FileText } from 'lucide-react'
+import { Banner, Field } from '@nexus/ui/components'
+import { Button, Input, Select, Spinner } from '@nexus/ui/primitives'
+import { formatDate } from '../../../../../lib/i18n/format'
+import { DateField, Modal } from '../../../../../lib/i18n/ds-parts'
+import { INTL_LOCALE } from '../../../../../lib/i18n/locales'
+import { useLocale, useT } from '../../../../../lib/i18n/provider'
+import type { OpenItem } from '../../../_shared/api'
+import { amountText, dayInstant, itemLabel, money, type Phrase } from '../../../_shared/model'
+import { Placement } from '../../../_shared/placement'
+import { cameInHeld, placedOf, placesOf, WAYS, withoutPlace, type CameInCustomer, type CameInDraft, type Way } from '../model'
+import { parseAmount } from '../../../_shared/model'
+import '../../../_shared/finance.css'
+import '../came-in.css'
+
+export interface CameInModel {
+  readonly draft: CameInDraft
+  readonly today: string
+  /** The paper the window was opened from. */
+  readonly first: string | null
+  readonly customers: { readonly q: string; readonly found: readonly (CameInCustomer & { readonly sub: string })[] | null; readonly problem: string | null }
+  readonly items: { readonly value: readonly OpenItem[] | null; readonly problem: string | null }
+  readonly price: boolean
+  readonly busy: boolean
+  readonly problem: Phrase | null
+  /** The two questions the server asks: is it other money; why does it go into a month that is closed softly. */
+  readonly asks: { readonly same: boolean; readonly lock: boolean }
+  readonly lockReason: string
+  readonly mayTakeBack: boolean
+}
+export interface CameInActions {
+  onChange?: (next: Partial<CameInDraft>) => void
+  onSearch?: (q: string) => void
+  onPick?: (customer: CameInCustomer | null) => void
+  onRetry?: () => void
+  onLockReason?: (text: string) => void
+  onBook?: () => void
+  onBookOther?: () => void
+  onClose?: () => void
+}
+
+/** "Money came in": who paid, how much, when, how; where the app places it; the bank's words if there are any; one press. Fetches nothing. */
+export function CameInWindow({ model, actions }: { readonly model: CameInModel; readonly actions?: CameInActions }) {
+  const t = useT('finance-money')
+  const f = useT('finance')
+  const locale = useLocale()
+  const { draft, items } = model
+  const [q, setQ] = useState(model.customers.q)
+  const typing = useRef(false)
+  const latest = useRef(actions)
+  latest.current = actions
+  useEffect(() => {
+    if (!typing.current) return
+    const timer = setTimeout(() => latest.current?.onSearch?.(q), 300)
+    return () => clearTimeout(timer)
+  }, [q])
+
+  const need = cameInHeld(draft, items.value, model.today, model.first)
+  const held = model.busy ? f('held.busy') : need ? t(need) : model.asks.lock && model.lockReason.trim().length < 3 ? t('in.lock.need') : null
+  const plan = items.value ? placedOf(draft, items.value, model.first) : {}
+  const places = items.value ? placesOf(items.value, plan, model.first) : []
+  const rest = withoutPlace(draft, plan)
+  const currency = items.value?.[0]?.currency ?? 'EUR'
+  const amount = parseAmount(draft.amount)
+  return (
+    <Modal
+      open
+      onClose={() => actions?.onClose?.()}
+      title={t('in.title')}
+      size="md"
+      footer={
+        <>
+          <span className="fw-fin-hint fw-mci-foot">{t(model.mayTakeBack ? 'in.later' : 'in.laterNo')}</span>
+          <Button onClick={() => actions?.onClose?.()}>{f('common.cancel')}</Button>
+          {model.asks.same ? (
+            <Button variant="primary" heldReason={held} onClick={() => actions?.onBookOther?.()}>
+              {t('in.same.go')}
+            </Button>
+          ) : (
+            <Button variant="primary" heldReason={held} aria-busy={model.busy || undefined} onClick={() => actions?.onBook?.()} aria-keyshortcuts="Meta+Enter Control+Enter">
+              <Check size={14} aria-hidden /> {t('in.go')}
+            </Button>
+          )}
+        </>
+      }
+    >
+      <form
+        className="fw-fin-dialog"
+        onSubmit={(event) => {
+          event.preventDefault()
+          if (!held && !model.asks.same) actions?.onBook?.()
+        }}
+      >
+        {model.problem && <Banner tone="danger" title={f(model.problem.key, model.problem.params)} />}
+        {model.asks.same && <Banner tone="warning" title={t('in.same.title')}>{t('in.same.body')}</Banner>}
+        <div className="fw-fin-two">
+          {draft.customer ? (
+            <Field label={t('in.customer')}>
+              <span className="fw-mci-who">
+                <b className="fw-fin-ellipsis">{draft.customer.name}</b>
+                <Button size="sm" variant="link" onClick={() => actions?.onPick?.(null)}>
+                  {t('in.other')}
+                </Button>
+              </span>
+            </Field>
+          ) : (
+            <Field label={t('in.customer')}>
+              <Input
+                type="search"
+                value={q}
+                placeholder={t('in.find')}
+                autoComplete="off"
+                onChange={(event) => {
+                  typing.current = true
+                  setQ(event.target.value)
+                }}
+              />
+            </Field>
+          )}
+          <Field label={t('in.amount')} error={draft.amount && amount === null ? t('in.need.amount') : undefined}>
+            <Input inputMode="decimal" value={draft.amount} onChange={(event) => actions?.onChange?.({ amount: event.target.value })} autoComplete="off" />
+          </Field>
+        </div>
+        {!draft.customer && (
+          <ul className="fw-mci-found" aria-label={t('in.found')}>
+            {model.customers.problem ? (
+              <li className="fw-fin-hint">{f(model.customers.problem)}</li>
+            ) : model.customers.found === null ? (
+              <li className="fw-fin-hint" role="status">
+                <Spinner size={12} /> {t('in.searching')}
+              </li>
+            ) : model.customers.found.length === 0 ? (
+              <li className="fw-fin-hint">{t('in.nobody')}</li>
+            ) : (
+              model.customers.found.map((row) => (
+                <li key={row.id}>
+                  <Button variant="quiet" className="fw-mci-pick" onClick={() => actions?.onPick?.({ id: row.id, name: row.name, companyId: row.companyId })}>
+                    <b className="fw-fin-ellipsis">{row.name}</b> <span className="fw-fin-hint">{row.sub}</span>
+                  </Button>
+                </li>
+              ))
+            )}
+          </ul>
+        )}
+        <div className="fw-fin-two">
+          <Field label={t('in.day')}>
+            <DateField value={draft.day} onChange={(day) => actions?.onChange?.({ day })} max={model.today} locale={INTL_LOCALE[locale]} ariaLabel={t('in.day')} />
+          </Field>
+          <Field label={t('in.way')}>
+            <Select value={draft.way} onChange={(event) => actions?.onChange?.({ way: event.target.value as Way })}>
+              {WAYS.map((way) => (
+                <option key={way} value={way}>
+                  {t(`way.${way}`)}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        </div>
+        {model.asks.lock && (
+          <Field label={t('in.lock.label')} hint={t('in.lock.hint')}>
+            <Input value={model.lockReason} onChange={(event) => actions?.onLockReason?.(event.target.value)} maxLength={500} autoComplete="off" />
+          </Field>
+        )}
+        {draft.customer && (
+          <section className="fw-mci-places" aria-label={t('in.places')}>
+            <div className="fw-mci-placehead">
+              <h3 className="fw-fin-h3">{t(draft.typed ? 'in.placesOwn' : 'in.places')}</h3>
+              {items.value && items.value.length > 0 && (
+                <Button
+                  size="sm"
+                  variant="link"
+                  onClick={() => actions?.onChange?.({ typed: draft.typed ? null : Object.fromEntries(Object.entries(plan).map(([id, value]) => [id, amountText(value, locale)])) })}
+                >
+                  {t(draft.typed ? 'in.byApp' : 'in.change')}
+                </Button>
+              )}
+            </div>
+            {draft.typed || items.problem || !items.value ? (
+              <Placement items={items.value} problem={items.problem} amount={amount ?? 0} currency={currency} typed={draft.typed ?? {}} setTyped={(typed) => actions?.onChange?.({ typed })} onRetry={() => actions?.onRetry?.()} price={model.price} />
+            ) : items.value.length === 0 ? (
+              <p className="fw-fin-hint">{t('in.nothingOpen')}</p>
+            ) : (
+              <ul className="fw-mci-list">
+                {places.map((place) => {
+                  const label = itemLabel(place.item)
+                  return (
+                    <li key={place.item.id}>
+                      {place.left === 0 ? <Check size={16} className="fw-fin-ico is-ok" aria-hidden /> : <FileText size={16} aria-hidden />}
+                      <span className="fw-mci-what">
+                        <b>
+                          {f(label.key, label.params)} · {money(place.item.openAmount, place.item.currency, locale)}
+                        </b>
+                        <span className="fw-fin-hint">
+                          {[place.item.dueDate ? t(place.item.dueDate < model.today ? 'in.late' : 'in.due', { day: formatDate(dayInstant(place.item.dueDate), { locale }) }) : null, place.left === 0 ? t('in.paidAfter') : t('in.stays', { amount: money(place.left, place.item.currency, locale) })].filter(Boolean).join(' ')}
+                        </span>
+                      </span>
+                      <b className="fw-fin-num">{money(place.amount, place.item.currency, locale)}</b>
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+            {rest > 0 && amount !== null && items.value && <p className="fw-fin-hint">{t('in.rest', { amount: money(rest, currency, locale) })}</p>}
+            {places.some((place) => place.item.target === 'DEPOSIT_REQUEST' && place.item.fiscalDocument === 'TD02') && <p className="fw-fin-hint">{t('in.deposit')}</p>}
+          </section>
+        )}
+        {draft.way === 'BANK_TRANSFER' && (
+          <Field label={t('in.words')}>
+            <Input value={draft.words} onChange={(event) => actions?.onChange?.({ words: event.target.value })} maxLength={200} autoComplete="off" />
+          </Field>
+        )}
+      </form>
+    </Modal>
+  )
+}

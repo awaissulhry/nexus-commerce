@@ -330,18 +330,18 @@ describe('?new=1&ddts= opens what waits with those delivery notes picked (B-TH-2
 // ── end B-TH-244 ──
 
 // ---- F-CM-204 (customer MONEY tab, cm-w2 W2.4; 13-backend §4.3): the customer's Money tab's "Record a payment ›" ----
-describe('?new=1&party= opens Record a payment with that customer chosen (F-CM-204)', () => {
+describe('?new=1&party= opens "Money came in" with that customer chosen (F-CM-204)', () => {
   const page = readFileSync(new URL('./payments/list/PaymentsPage.tsx', import.meta.url), 'utf8')
 
-  it('party alone: the customer read and chosen in the page\'s company, its open items read; an invoice wins over a party; unread: the empty dialog', () => {
+  it('party alone: the customer read and chosen in the page\'s company, an invoice wins over a party; unread: the empty window', () => {
     expect(page).toContain("const partyId = invoiceId ? null : params.get('party')")
     expect(page).toContain('const party = await getParty(api, partyId)')
-    expect(page).toContain('const customer = { id: party.id, name: party.legalName, companyId }')
-    // As the invoice's branch: the dialog at its first step with the customer, and its open items read.
-    const branch = page.slice(page.indexOf("const partyId = invoiceId ? null : params.get('party')"), page.indexOf('if (!invoiceId) {'))
-    expect(branch).toContain("setDialog({ kind: 'record', step: 1, customer, invoiceId: null })")
-    expect(branch).toContain('void readItems(customer)')
-    expect(branch).toContain("setDialog({ kind: 'record', step: 1, customer: null, invoiceId: null })")
+    // The invoice first: its customer, its company and itself; else the party in the page's company; what cannot be read: the empty window.
+    const branch = page.slice(page.indexOf("const invoiceId = params.get('invoice')"), page.indexOf('}, [params, can.recordPayments, api, companyId])'))
+    expect(branch).toContain('return cameIn.open({ customer: { id: invoice.buyerPartyId, name: invoice.party.legalName, companyId: invoice.companyId }, invoiceId })')
+    expect(branch).toContain('return cameIn.open({ customer: { id: party.id, name: party.legalName, companyId } })')
+    expect(branch.indexOf('if (invoiceId)')).toBeLessThan(branch.indexOf('if (partyId && companyId)'))
+    expect(branch).toMatch(/\} catch \{[\s\S]*\}\s*cameIn\.open\(\)/)
     // Only with new=1 and the right to record payments (the rule's own first line, unchanged).
     expect(page).toContain("if (opened.current || params?.get('new') !== '1' || !can.recordPayments) return")
   })

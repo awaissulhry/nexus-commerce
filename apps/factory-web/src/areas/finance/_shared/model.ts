@@ -150,6 +150,9 @@ export function parseQuantity(text: string): string | null {
 }
 
 /** Minor units as a plain number to type over ("1872.00" / "1872,00"). */
+/** A payment without the bank's words has a reference the app made: no word of the bank. */
+export { isOwnReference } from '@nexus/factory-domain/payments/payments'
+
 export const amountText = (minor: number, locale: Locale): string => (minor / 100).toFixed(2).replace('.', locale === 'it' ? ',' : '.')
 
 /** A decimal the API writes ("450.000000") as a plain number to type over, in the person's language. */

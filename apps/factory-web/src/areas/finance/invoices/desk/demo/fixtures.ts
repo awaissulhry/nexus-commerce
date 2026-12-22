@@ -35,7 +35,7 @@ export const WORK: Work = {
   remindersOn: [COMPANY],
   drafts: { count: 1, rows: [draft] },
 }
-const NUMBERS: MoneyNumbers = { asOf: TODAY, owed: { sums: [{ currency: 'EUR', amount: 942000 }], late: [{ currency: 'EUR', amount: 185000 }], invoices: 7, lateCustomers: 2 }, cameIn: { month: '2026-10', sums: [{ currency: 'EUR', amount: 380000 }], payments: 4 }, toPay: { by: '2026-11-01', sums: [{ currency: 'EUR', amount: 64000 }], invoices: 2 } }
+export const NUMBERS: MoneyNumbers = { asOf: TODAY, owed: { sums: [{ currency: 'EUR', amount: 942000 }], late: [{ currency: 'EUR', amount: 185000 }], invoices: 7, lateCustomers: 2 }, cameIn: { month: '2026-10', sums: [{ currency: 'EUR', amount: 380000 }], payments: 4 }, toPay: { by: '2026-11-01', sums: [{ currency: 'EUR', amount: 64000 }], invoices: 2 }, waiting: { cameIn: 1, bank: 3, toPay: 4 } }
 
 const FRAME: PaperFrame = { basics: basics({ logoFileId: null }), design: readyDesign(READY_LOOKS[0]) }
 export const LOOK: Look = { companyId: COMPANY, party: party(0), docType: 'TD01', currency: 'EUR', netTotal: 204000, vatTotal: 44880, grossTotal: 248880, issueDate: TODAY, dueDate: '2026-11-28', numberPreview: 'FT-2026-00046', orders: [{ id: uid('0a01', 4), number: 'SO-2026-014' }], problems: [], ready: true, mail: { contacts: [{ id: uid('c0a7', 1), name: 'Bianca Acquisti', email: 'bianca@example.com' }, { id: uid('c0a7', 2), name: 'Ugo Conti', email: 'ugo@example.com' }], problem: null }, taxOffice: 'linked', paper: { document: DOCUMENT, language: 'en', lookId: null } }
@@ -101,9 +101,9 @@ function sideOf(row: Row | null, model: DeskCase): ReactNode {
       return createElement(InvoicePanel, { model: { look, frame: FRAME, problem: null, before: beforeOf(look) }, busy: false, mayIssue: may, problem: null, openHref: row.kind === 'draft' ? nowhere : null, more: [{ id: 'order', label: 'Open order SO-2026-014', href: nowhere }], partyHref: nowhere, settingsHref: nowhere })
     }
     case 'late':
-      return createElement(LatePanel, { row: row.row, reminder: row.row.reminder ? REMINDER : null, reading: false, text: row.row.reminder ? { subject: REMINDER.text!.subject!, body: REMINDER.text!.body! } : null, busy: false, problem: null, mayRemind: may, mayWrite: may, invoiceHref: nowhere, moneyHref: nowhere, more: [{ id: 'list', label: 'Send a list…', href: nowhere }] })
+      return createElement(LatePanel, { row: row.row, reminder: row.row.reminder ? REMINDER : null, reading: false, text: row.row.reminder ? { subject: REMINDER.text!.subject!, body: REMINDER.text!.body! } : null, busy: false, problem: null, mayRemind: may, mayWrite: may, invoiceHref: nowhere, onMoney: () => undefined, more: [{ id: 'list', label: 'Send a list…', href: nowhere }] })
     case 'said':
-      return createElement(SaidPanel, { row: row.row, busy: false, problem: null, mayAnswer: may, moneyHref: nowhere, orderHref: nowhere })
+      return createElement(SaidPanel, { row: row.row, busy: false, problem: null, mayAnswer: may, onMoney: () => undefined, orderHref: nowhere })
     case 'refused':
       return createElement(RefusedPanel, { row: row.row, href: nowhere })
     case 'unsent':

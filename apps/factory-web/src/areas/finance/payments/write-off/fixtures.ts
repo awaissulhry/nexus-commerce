@@ -32,7 +32,6 @@ const base = (over: Partial<PaymentsListModel> = {}, price = true): Partial<Paym
   notPlaced: { prefix: PREFIX, price, items: price ? UNAPPLIED : UNAPPLIED.map((row) => ({ ...row, amount: undefined, unplacedAmount: undefined })), more: false, problem: null, tile: { ...NOT_PLACED_TILE, amount: price ? NOT_PLACED_TILE.amount : null } },
   ribaUnpaid: { prefix: PREFIX, price, items: price ? UNPAID : UNPAID.map((row) => ({ ...row, amount: undefined, unpaidFee: undefined, invoiceOpen: undefined })), problem: null, tile: { ...UNPAID_TILE, open: price ? UNPAID_TILE.open : null } },
   ribaHeld: null,
-  workOrders: true,
   ...over,
 })
 

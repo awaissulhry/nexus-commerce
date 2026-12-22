@@ -10,6 +10,7 @@ import { StepUpModal } from '../../../../lib/i18n/ds-parts'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { saveBytes } from '../../../../lib/order-lines/save-bytes'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
+import { useCameIn } from '../../money/came-in/use-came-in'
 import { useUndo } from '../../../../lib/undo/use-undo'
 import { waLink } from '../../../../lib/whatsapp'
 import type { OverrideWarning } from '../../../../lib/window-shell/override'
@@ -343,6 +344,9 @@ function Desk({ parts }: { readonly parts: InvoicesPageParts }) {
   const receivablesHref = `${prefix}/finance/receivables`
   const close = () => go({ pick: 'none' })
 
+  // Money that came in: written here, on the page where it is asked; the customer's "I paid" is answered with it.
+  const cameIn = useCameIn({ onBooked: () => void read() })
+
   const drawSide = () => {
     if (!picked) return null
     switch (picked.kind) {
@@ -387,7 +391,7 @@ function Desk({ parts }: { readonly parts: InvoicesPageParts }) {
             mayRemind={remind}
             mayWrite={receivablesCan.manage}
             invoiceHref={invoiceHref(row.id)}
-            moneyHref={can.recordPayments ? `${prefix}/finance/payments?new=1&invoice=${row.id}` : null}
+            onMoney={can.recordPayments ? () => cameIn.open({ customer: { id: row.party.id, name: row.party.name, companyId: row.companyId }, invoiceId: row.id }) : null}
             more={[
               { id: 'list', label: t('owing.send'), onSelect: () => openStatement({ companyId: row.companyId, partyId: row.party.id, currency: row.currency }) },
               { id: 'stop', label: t('more.stop'), href: receivablesHref },
@@ -425,7 +429,7 @@ function Desk({ parts }: { readonly parts: InvoicesPageParts }) {
             busy={busy !== null}
             problem={sideProblem}
             mayAnswer={can.recordPayments}
-            moneyHref={can.recordPayments ? `${prefix}/finance/payments?new=1&party=${row.party.id}` : null}
+            onMoney={can.recordPayments ? () => cameIn.open({ customer: { id: row.party.id, name: row.party.name, companyId: row.companyId }, amount: row.amount ?? null, day: row.paidOn, noticeId: row.id }) : null}
             orderHref={can.viewOrders ? `${prefix}/sales/orders/${row.order.id}?tab=money` : null}
             onAnswer={(state, words) =>
               void act('answer', async () => {
@@ -562,7 +566,12 @@ function Desk({ parts }: { readonly parts: InvoicesPageParts }) {
             }
           />
         }
-        windows={parts.windows}
+        windows={
+          <>
+            {parts.windows}
+            {cameIn.element}
+          </>
+        }
         actions={{
           onTab: (next: DeskTab) => go({ tab: next, q: null, by: null, pick: null, f: null, status: null, docType: null }),
           onBy: (customer) => go({ tab: 'unpaid', by: customer ? 'customer' : null }),

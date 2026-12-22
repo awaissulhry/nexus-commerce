@@ -1,0 +1,305 @@
+/* Finance › Money › We must pay: the list with its foot, and the invoice beside its order. DS tokens only. */
+.fw-mtp-tools {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--nds-space-8);
+  padding: var(--nds-space-8) var(--nds-space-12);
+  border-bottom: 1px solid var(--nds-border);
+}
+
+.fw-mtp-card .fw-split {
+  gap: 0;
+}
+
+.fw-mtp-card .fw-split.is-open {
+  grid-template-columns: minmax(0, 6fr) minmax(0, 4fr);
+}
+
+.fw-mtp-card .fw-split-back {
+  display: none;
+}
+
+.fw-mtp-list {
+  min-width: 0;
+}
+
+.fw-mtp-pad {
+  margin: 0;
+  padding: var(--nds-space-12);
+}
+
+.fw-mtp-part {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-10);
+  min-height: 34px;
+  padding: 0 var(--nds-space-12);
+  background: var(--nds-surface-sunken);
+  border-bottom: 1px solid var(--nds-border);
+}
+
+.fw-mtp-part h2,
+.fw-mtp-side-head h2 {
+  margin: 0;
+  color: var(--nds-text-strong);
+  font-size: var(--nds-font-size-sm);
+  font-weight: var(--nds-font-weight-semibold);
+}
+
+.fw-mtp-rows,
+.fw-mtp-lines {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fw-mtp-row {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) 7.5rem 6.5rem 13rem 9.5rem;
+  align-items: center;
+  gap: var(--nds-space-12);
+  min-height: 56px;
+  padding: var(--nds-space-8) var(--nds-space-12);
+  border-bottom: 1px solid var(--nds-border);
+}
+
+.fw-mtp-row.is-on,
+.fw-mtp-row.is-open {
+  background: var(--nds-primary-soft);
+}
+
+.fw-mtp-who {
+  display: grid;
+  min-width: 0;
+}
+
+.fw-mtp-for {
+  overflow-wrap: anywhere;
+}
+
+.fw-mtp-amount {
+  color: var(--nds-text-strong);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.fw-mtp-due {
+  display: grid;
+}
+
+.fw-mtp-due.is-late {
+  color: var(--nds-danger-text);
+  font-weight: var(--nds-font-weight-semibold);
+}
+
+.fw-mtp-state {
+  display: grid;
+  justify-items: start;
+  gap: var(--nds-space-2);
+}
+
+.fw-mtp-act,
+.fw-mtp-go {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--nds-space-8);
+}
+
+/* The foot never leaves the screen while something is ticked. */
+.fw-mtp-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-12);
+  padding: var(--nds-space-10) var(--nds-space-12);
+  background: var(--nds-surface);
+  border-top: 1px solid var(--nds-border-strong);
+}
+
+.fw-mtp-sum {
+  display: grid;
+  flex: 1;
+  min-width: 11rem;
+}
+
+.fw-mtp-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-8);
+}
+
+.fw-mtp-side {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-width: 0;
+  border-left: 1px solid var(--nds-border);
+}
+
+.fw-mtp-side-head {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-10);
+  padding: var(--nds-space-10) var(--nds-space-12);
+  border-bottom: 1px solid var(--nds-border);
+}
+
+.fw-mtp-side-head .fw-mtp-who {
+  flex: 1;
+}
+
+.fw-mtp-side-body {
+  display: grid;
+  flex: 1;
+  align-content: start;
+  gap: var(--nds-space-12);
+  padding: var(--nds-space-12);
+  overflow: auto;
+}
+
+.fw-mtp-side-body p {
+  margin: 0;
+}
+
+.fw-mtp-side-foot {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--nds-space-8);
+  padding: var(--nds-space-10) var(--nds-space-12);
+  background: var(--nds-surface);
+  border-top: 1px solid var(--nds-border);
+}
+
+.fw-mtp-wait {
+  flex-basis: 100%;
+  text-align: right;
+}
+
+.fw-mtp-lines > li {
+  display: grid;
+  gap: var(--nds-space-8);
+  padding: var(--nds-space-10) 0;
+  border-bottom: 1px solid var(--nds-border);
+}
+
+.fw-mtp-line {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: var(--nds-space-10);
+}
+
+.fw-mtp-beside {
+  display: grid;
+  justify-items: start;
+  gap: var(--nds-space-8);
+  padding: var(--nds-space-10);
+  background: var(--nds-surface-sunken);
+  border-radius: var(--nds-radius-md);
+}
+
+.fw-mtp-beside dl {
+  display: grid;
+  width: 100%;
+  margin: 0;
+  gap: var(--nds-space-4);
+}
+
+.fw-mtp-beside dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--nds-space-10);
+}
+
+.fw-mtp-beside dt {
+  color: var(--nds-text-muted);
+}
+
+.fw-mtp-beside dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.fw-mtp-take {
+  display: flex;
+  width: 100%;
+  gap: var(--nds-space-8);
+}
+
+.fw-mtp-no {
+  display: grid;
+  gap: var(--nds-space-8);
+}
+
+/* A phone, or the list beside an open invoice: whom and how much, then the day, where it stands and what to press. */
+@container (max-width: 820px) {
+  .fw-mtp-row {
+    grid-template-columns: 20px 5.5rem minmax(0, 1fr) auto;
+    gap: var(--nds-space-6) var(--nds-space-12);
+  }
+
+  .fw-mtp-row > .fw-mtp-who {
+    grid-column: 2 / span 2;
+  }
+
+  .fw-mtp-row > .fw-mtp-amount {
+    grid-column: 4;
+  }
+
+  .fw-mtp-row > .fw-mtp-due {
+    grid-column: 2;
+  }
+
+  .fw-mtp-row > .fw-mtp-state {
+    grid-column: 3;
+  }
+
+  .fw-mtp-row > .fw-mtp-act {
+    grid-column: 4;
+  }
+}
+
+/* A phone: where it stands has a line of its own. */
+@container (max-width: 480px) {
+  .fw-mtp-row > .fw-mtp-due {
+    grid-column: 2 / span 2;
+  }
+
+  .fw-mtp-row > .fw-mtp-state {
+    grid-row: 3;
+    grid-column: 2 / -1;
+  }
+}
+
+.fw-mtp-list {
+  container-type: inline-size;
+}
+
+@media (max-width: 720px) {
+  .fw-mtp-card .fw-split.is-open {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .fw-mtp-fields,
+  .fw-mtp-bar .fw-mtp-go {
+    flex: 1 1 100%;
+  }
+
+  .fw-mtp-fields > * {
+    flex: 1 1 100%;
+  }
+
+  .fw-mtp-side {
+    border-left: 0;
+  }
+}

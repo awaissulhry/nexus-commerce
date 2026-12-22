@@ -6,6 +6,9 @@ import { newIdempotencyKey } from '../../../lib/api/client'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { romeToday } from '../costing/model'
 import { useCoalesced, useLive } from '../_shared/hooks'
+import { MoneyTop } from '../money/top/MoneyTop'
+import { asksOldList } from '../money/to-pay/model'
+import { ToPayPage } from '../money/to-pay/ToPayPage'
 import {
   approveMany,
   createForeign,
@@ -54,7 +57,12 @@ const SEARCH_MS = 300
  * supplier, then ONE registration that copies it onto the invoice; the new record opens). Without payables.view it asks
  * the API nothing (the view says why).
  */
+/** What we must pay; every older address of the list of all supplier invoices (a filter, a search, a window) still opens that list. */
 export function PayablesPage() {
+  return asksOldList(useSearchParams()) ? <AllSupplierInvoices /> : <ToPayPage />
+}
+
+function AllSupplierInvoices() {
   const api = useOfficeApi()
   const session = useOfficeSession()
   const router = useRouter()
@@ -273,6 +281,7 @@ export function PayablesPage() {
   return (
     <PayablesListView
       model={model}
+      top={<MoneyTop tab="pay" />}
       selfInvoices={<SelfInvoices />}
       inbox={<SdiInbox />}
       proposal={<PaymentProposal prefix={prefix} />}
