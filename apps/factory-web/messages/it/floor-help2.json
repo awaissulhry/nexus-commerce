@@ -9,7 +9,7 @@
   },
   "problem": {
     "title": "Problema · {code}",
-    "lead": "Un tocco avvisa il capo squadra e l'ufficio. Il lavoro può continuare.",
+    "lead": "Un tocco lo invia. Qui vedi subito chi ce l’ha. Il lavoro può continuare.",
     "question": "Qual è il problema?",
     "none": "Questo stabilimento non ha ancora problemi da segnalare dal telefono. Chiedi al tuo capo squadra.",
     "code": {
@@ -55,7 +55,8 @@
   },
   "answer": {
     "title": "Una risposta per te",
-    "prefix": "Risposta:"
+    "prefix": "Risposta:",
+    "picture": "Foto con la risposta"
   },
   "window": {
     "loading": "Apertura…",
@@ -67,7 +68,7 @@
     "forbidden": "Qui non puoi farlo. Chiedi al tuo capo squadra.",
     "failed": "Non è partito. Riprova.",
     "already": "Già segnalato per {code}. Qui vedi chi arriva.",
-    "saved": "{what}: salvato qui. Arriva al capo squadra quando torna la rete.",
+    "saved": "{what}: salvato qui. Parte da solo quando torna la rete.",
     "savedUnanswered": "{what}: salvato qui. L'ufficio non ha risposto: riparte da solo.",
     "again": "Indietro",
     "voice": "Voce",
@@ -101,7 +102,7 @@
     "state": {
       "TOLD": "Segnalato",
       "SEEN": "Visto",
-      "COMES": "Il capo squadra arriva",
+      "COMES": "Qualcuno arriva",
       "OFFICE": "Ora è in mano all'ufficio",
       "SOLVED": "Risolto"
     },

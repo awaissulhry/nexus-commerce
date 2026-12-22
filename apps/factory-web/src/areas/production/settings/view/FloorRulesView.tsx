@@ -6,16 +6,18 @@ import { Scale, ShieldOff, SlidersHorizontal } from 'lucide-react'
 import { Banner, Card, EmptyState, Field, Tabs, type TabItem } from '@nexus/ui/components'
 import { saveKeyAction } from '@nexus/ui/patterns'
 import { Button, Input, NumberStepper, Pill, RadioCard, Select, Skeleton, Spinner } from '@nexus/ui/primitives'
-import { Modal, StepUpModal, Textarea } from '../../../../lib/i18n/ds-parts'
+import { DateField, Modal, StepUpModal, Textarea } from '../../../../lib/i18n/ds-parts'
 import type { BundleRules, FloorRules, FullLists } from '../w2b-api'
 import type { ChecksDraft, CouponsDraft } from '../w2b-model'
 import { CouponsCard, FloorChecksCard, FullListsNote } from './W2bCards'
-import { MONITORING_BASES } from '@nexus/factory-domain/production/settings/monitoring'
-import { formatDateTime, formatTime } from '../../../../lib/i18n/format'
+import { businessDate } from '@nexus/factory-domain/core/time'
+import { letterDayOf, MONITORING_BASES } from '@nexus/factory-domain/production/settings/monitoring'
+import { formatDate, formatDateTime, formatTime } from '../../../../lib/i18n/format'
+import { INTL_LOCALE, type Locale } from '../../../../lib/i18n/locales'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../record-panels/i18n'
 import type { BasisKind, NoticeAcks, RulesDetail, ScanSubject, SiteRules } from '../api'
-import { bundleHeld, draftOf, FLOOR_RULES_NAMESPACES, impactOf, MAX_BUNDLE, planOf, readinessOf, TABS, type FloorRulesCan, type Line, type SwitchDraft, type SwitchPlan, type Tab } from '../model'
+import { bundleHeld, draftOf, FLOOR_RULES_NAMESPACES, heldFor, impactOf, letterBasis, letterDayIn, MAX_BUNDLE, planOf, readinessOf, TABS, type FloorRulesCan, type Line, type SwitchDraft, type SwitchPlan, type Tab } from '../model'
 import '../floor-rules.css'
 
 export interface Part<T> {
@@ -232,6 +234,12 @@ function Failed({ actions, problem }: { actions?: FloorRulesActions; problem: st
 
 const BASIS_WORDS: Record<BasisKind, string> = { UNION_AGREEMENT: 'fr.basis.UNION_AGREEMENT', INL_AUTHORISATION: 'fr.basis.INL_AUTHORISATION', NOT_REQUIRED: 'fr.basis.NOT_REQUIRED' }
 
+/** The basis on record in words: outside Italy the day the workers got the letter, in Italy the kind and its reference. */
+function basisParts(t: ReturnType<typeof useT>, basis: { readonly kind: BasisKind; readonly reference: string }, locale: Locale): { kind: string; reference: string } {
+  const day = letterDayOf(basis.reference)
+  return day ? { kind: t('fr.basis.letter'), reference: formatDate(`${day}T12:00:00Z`, { locale }) } : { kind: t(BASIS_WORDS[basis.kind]), reference: basis.reference }
+}
+
 function Rules({ model, actions, detail }: { model: FloorRulesModel; actions?: FloorRulesActions; detail: RulesDetail }) {
   const t = useT('floor-rules')
   const locale = useLocale()
@@ -244,6 +252,7 @@ function Rules({ model, actions, detail }: { model: FloorRulesModel; actions?: F
   const plan = planOf(rules, draft)
   const editable = model.can.manage
   const busy = model.busy === 'switch'
+  const held = heldFor(plan.held, detail.inItaly)
   const readiness = readinessOf(detail, model.acks.value)
   const impact = impactOf(rules.scanSubject, draft.subject, detail.affected)
   const set = (change: Partial<SwitchDraft>) => setDraft((current) => ({ ...current, ...change }))
@@ -268,7 +277,7 @@ function Rules({ model, actions, detail }: { model: FloorRulesModel; actions?: F
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
   }, [editable])
-  const subjectWords = (subject: ScanSubject) => ({ title: t(`fr.subject.${subject}.title`), description: t(`fr.subject.${subject}.body`) })
+  const subjectWords = (subject: ScanSubject) => ({ title: t(`fr.subject.${subject}.title`), description: t(subject === 'WORKER' && !detail.inItaly ? 'fr.subject.WORKER.bodyLetter' : `fr.subject.${subject}.body`) })
   const naming = draft.subject === 'WORKER'
   const basis = rules.legalBasis
 
@@ -297,8 +306,12 @@ function Rules({ model, actions, detail }: { model: FloorRulesModel; actions?: F
 
           {naming && (
             <div className="fw-fr-basis">
-              <h3 className="fw-fr-subtitle">{t('fr.basis.title')}</h3>
-              {editable ? (
+              <h3 className="fw-fr-subtitle">{t(detail.inItaly ? 'fr.basis.title' : 'fr.basis.letterTitle')}</h3>
+              {editable && !detail.inItaly ? (
+                <Field label={t('fr.basis.letterDay')} required={!basis} hint={t('fr.basis.letterHint')}>
+                  <DateField value={letterDayIn(draft)} locale={INTL_LOCALE[locale]} max={businessDate(new Date(), model.timeZone)} disabled={busy} onChange={(day) => set(letterBasis(day))} />
+                </Field>
+              ) : editable ? (
                 <>
                   <Field label={t('fr.basis.kind')} required={!basis}>
                     <Select value={draft.basisKind} disabled={busy} onChange={(event) => set({ basisKind: event.target.value as BasisKind | '' })}>
@@ -317,7 +330,7 @@ function Rules({ model, actions, detail }: { model: FloorRulesModel; actions?: F
                   </Field>
                 </>
               ) : (
-                <p className="fw-fr-text">{basis ? t('fr.basis.onRecord', { kind: t(BASIS_WORDS[basis.kind]), reference: basis.reference }) : t('fr.basis.none')}</p>
+                <p className="fw-fr-text">{basis ? t('fr.basis.onRecord', basisParts(t, basis, locale)) : t(detail.inItaly ? 'fr.basis.none' : 'fr.basis.noLetter')}</p>
               )}
               {basis && (
                 <p className="fw-fr-sub">
@@ -355,7 +368,7 @@ function Rules({ model, actions, detail }: { model: FloorRulesModel; actions?: F
                   <Button size="sm" disabled={busy} onClick={() => setDraft(saved)}>
                     {t('fr.save.discard')}
                   </Button>
-                  <Button size="sm" variant="primary" heldReason={busy ? t('fr.busy') : plan.held ? t(plan.held) : null} onClick={apply} aria-keyshortcuts="Meta+S Control+S">
+                  <Button size="sm" variant="primary" heldReason={busy ? t('fr.busy') : held ? t(held) : null} onClick={apply} aria-keyshortcuts="Meta+S Control+S">
                     {busy ? <Spinner size={13} /> : null} {plan.stepUp ? t('fr.save.applyCode') : t('fr.save.apply')}
                   </Button>
                 </span>
@@ -475,12 +488,12 @@ function LegalBasisNote({ detail }: { detail: RulesDetail }) {
     <aside className="fw-fr-law" aria-label={t('fr.law.label')}>
       <Scale size={16} aria-hidden />
       <div className="fw-fr-section">
-        <span className="fw-fr-subtitle">{t('fr.law.title')}</span>
-        <p className="fw-fr-sub">{t('fr.law.body')}</p>
+        <span className="fw-fr-subtitle">{t(detail.inItaly ? 'fr.law.title' : 'fr.law.letterTitle')}</span>
+        <p className="fw-fr-sub">{t(detail.inItaly ? 'fr.law.body' : 'fr.law.letterBody')}</p>
         <p className="fw-fr-sub">
           {basis
-            ? t('fr.law.recorded', { kind: t(BASIS_WORDS[basis.kind]), reference: basis.reference, when: formatDateTime(basis.recordedAt, { locale, timeZone: 'Europe/Rome' }) })
-            : t('fr.law.none')}
+            ? t('fr.law.recorded', { ...basisParts(t, basis, locale), when: formatDateTime(basis.recordedAt, { locale, timeZone: 'Europe/Rome' }) })
+            : t(detail.inItaly ? 'fr.law.none' : 'fr.basis.noLetter')}
         </p>
       </div>
     </aside>

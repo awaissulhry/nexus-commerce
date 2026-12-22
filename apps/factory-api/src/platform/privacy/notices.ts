@@ -3,11 +3,12 @@ import { ConflictError, DomainError, ForbiddenError, InvalidStateError, NotFound
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { defaultLabel, isLocale, labelProblems, nextVersionNo, normaliseNoticeBody, publishProblems, textProblems, NOTICE_KIND_WORDS, type NoticeKind } from '@nexus/factory-domain/privacy/notices'
-import { sampleTexts } from '@nexus/factory-domain/privacy/samples'
+import { sampleTexts, stillSample, type SampleAnswer } from '@nexus/factory-domain/privacy/samples'
 import { noticeFingerprint } from '@nexus/factory-domain/privacy/notice-fingerprint'
 import { PRIVACY_MANAGE, PRIVACY_VIEW } from '@nexus/factory-domain/privacy/permissions'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../core/command'
 import type { OfficeContext } from '../../core/context'
+import { languagesOnWithNotice } from '../admin/org/floor-languages'
 import { retainFilesInCommand } from '../files/files'
 import { assertMay, companyFor, lockPrivacy, mayOn, officeOf, refuse } from './access'
 import type { NoticeView } from './contract'
@@ -78,6 +79,7 @@ export async function noticeViewOf(db: Reader, row: NoticeRow, withBodies: boole
     version: row.version,
     languages: row.texts.map((text) => ({ locale: text.locale, body: withBodies ? text.body : null, hasText: text.body !== null, fileId: text.fileId, sha256: text.sha256 })),
     acknowledgements: await ackCounts(db, row),
+    sample: row.texts.some((text) => stillSample(row.kind, text.body)),
   }
 }
 
@@ -199,6 +201,8 @@ export async function deleteNotice(caller: CommandCaller, noticeId: string, vers
   })
 }
 
+export const SAMPLE_QUESTION = 'This is a sample. Did an adviser read it?'
+
 const publishWords = (kind: NoticeKind, label: string): string[] => {
   if (kind === 'WORKER_FLOOR') return [`Version ${label} is in force. Every worker reads and acknowledges it on the tablet at their next sign-in; until then no scan or cut log names them (L. 300/1970 art. 4 c.3).`]
   if (kind === 'OFFICE_STAFF') return [`Version ${label} is in force. Each office person sees it once at their next sign-in.`]
@@ -209,13 +213,16 @@ const publishWords = (kind: NoticeKind, label: string): string[] => {
 
 /**
  * privacy.manage + a fresh code: the DRAFT comes into force. Its languages are checked first (400 with every missing one,
- * no code asked); then ONE command: the version in force is superseded, this one published and frozen, its PDFs kept.
+ * no code asked). While a text is still our sample one question is asked before the code — did an adviser read it — and the answer stays
+ * in the audit row: these texts have legal force. Then ONE command: the version in force is superseded, this one published and frozen, its PDFs kept.
  */
-export async function publishNotice(caller: CommandCaller, noticeId: string, body: { version: number }, options: { readonly stepUp: () => void; readonly idempotencyKey?: string | undefined }) {
+export async function publishNotice(caller: CommandCaller, noticeId: string, body: { version: number; sample?: SampleAnswer | undefined }, options: { readonly stepUp: () => void; readonly idempotencyKey?: string | undefined }) {
   const { context, row } = await readNotice(caller, noticeId, PRIVACY_MANAGE)
   const problems = publishProblems({ kind: row.kind, status: row.status, languages: row.texts.map((text) => ({ locale: text.locale, hasBody: text.body !== null, hasPdf: text.fileId !== null })) })
   if (row.status !== 'DRAFT') throw new InvalidStateError(problems[0]!.message)
   if (problems.length > 0) throw new DomainError('invalid_state', `Version ${row.label} cannot be published yet.`, problems)
+  const sample = row.texts.some((text) => stillSample(row.kind, text.body))
+  if (sample && body.sample === undefined) throw new DomainError('conflict', SAMPLE_QUESTION, [{ path: 'sample', message: SAMPLE_QUESTION }])
   options.stepUp()
   const { result } = await command(
     caller,
@@ -242,7 +249,7 @@ export async function publishNotice(caller: CommandCaller, noticeId: string, bod
         recordId: noticeId,
         companyId: row.companyId,
         before: { status: 'DRAFT' },
-        after: { status: 'PUBLISHED', kind: row.kind, label: now.label, languages: now.texts.map((text) => ({ locale: text.locale, sha256: text.sha256 })), superseded: previous?.id ?? null },
+        after: { status: 'PUBLISHED', kind: row.kind, label: now.label, languages: now.texts.map((text) => ({ locale: text.locale, sha256: text.sha256 })), superseded: previous?.id ?? null, ...(sample ? { adviserReadSample: body.sample === 'READ' } : {}) },
       })
       tools.emit({
         type: 'privacy.notice_published',
@@ -250,7 +257,9 @@ export async function publishNotice(caller: CommandCaller, noticeId: string, bod
         companyId: row.companyId,
         payload: { noticeId, companyId: row.companyId, kind: row.kind, versionNo: now.versionNo, label: now.label, supersededId: previous?.id ?? null },
       })
-      return { ...(await answer(tools.tx, noticeId)), superseded: previous ? { id: previous.id, label: previous.label } : null, words: publishWords(row.kind, now.label) }
+      // Somebody on the floor reads a language the letter brings: the tablets of their site speak it from now on.
+      const languagesOn = row.kind === 'WORKER_FLOOR' ? await languagesOnWithNotice(tools, row.companyId, now.texts.map((text) => text.locale)) : []
+      return { ...(await answer(tools.tx, noticeId)), superseded: previous ? { id: previous.id, label: previous.label } : null, words: publishWords(row.kind, now.label), languagesOn }
     },
   )
   return result

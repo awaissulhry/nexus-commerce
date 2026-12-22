@@ -25,7 +25,6 @@
     },
     "languageDialog": {
       "title": "Language",
-      "body": "For this screen only. After sign-in the screen speaks your own language.",
       "signedIn": "Your language here until you sign out."
     },
     "idle": {

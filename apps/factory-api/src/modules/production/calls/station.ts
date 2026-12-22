@@ -3,6 +3,7 @@ import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
 import { decimalText } from '@nexus/factory-domain/product/units/units'
+import { CLOSED_TOLD_MS } from '@nexus/factory-domain/production/calls/closed'
 import { answersNextPress, isPerPersonCode, placeOfStation, placeText } from '@nexus/factory-domain/production/calls/place'
 import { CALL_REFUSALS, isOpenCall, isPressedNow, otherStationCheck, requestRefusal, sentAtOf, stepChange, stepRefusal, type CallKind, type CallStatus, type CallStep } from '@nexus/factory-domain/production/calls/rules'
 import { OverrideNeededError, overrideOutcome } from '@nexus/factory-domain/core/overrides'
@@ -13,14 +14,15 @@ import { hasAcknowledgedNotice, scanSubjectFor } from '../settings/subject'
 import { bodyIssue, floorOf, refuse } from './access'
 import type { SendBody } from './contract'
 import { endWaitingInCommand, startWaitingInCommand } from './waiting'
-import { answeredSince, isPressersCall, ownOpenCall, shownAsOwn } from './own'
-import { heardWords } from './heard'
+import { answeredSince, closedSafetyOf, isPressersCall, ownOpenCall, shownAsOwn } from './own'
+import { siteNumberOf } from './emergency'
+import { closerOfCall, heardWords } from './heard'
 import { safetyTypeOf } from './hurt'
 import { routedStationOf } from './routed-station' // owr-s5-ov-c1 (C51)
 import { callByClientEvent, callPlaceOf, callRecord, lockCall, openCallOf, placeLocalesOf, readCall, readType, siteOf, stationOf, typesOfSite, typeViews, wasSignedIn, type CallRow, type Reader, type SiteRow, type StationRow, type TypeRow } from './store'
 // owb-fl3 (S5 server B; settle 2): a phone's call goes to its department pick's station; its words when there is none.
 // owr-s5-15: the locked basket's one-tap ask (ASK_ACCESS): it names its basket and its asker; only the team leader answers it.
-import { ACCESS_REFUSALS, isAccessAskCode, isFloorAskCode, noStationRefusal } from '@nexus/factory-domain/production/baskets/signals'
+import { ACCESS_REFUSALS, isAccessAskCode, isFloorAskCode } from '@nexus/factory-domain/production/baskets/signals'
 // owb-fl-lm4 (S5 LM round): a team leader's ask is sent from the Team card only — never a tile of the station's help screen.
 import { isTeamAskCode, TEAM_DAY_REFUSALS } from '@nexus/factory-domain/production/baskets/team-day'
 
@@ -120,8 +122,10 @@ export async function stationState(caller: CommandCaller) {
     const tiles = await typeViews(db, types)
     // The open calls of this station and this person's own (./own.ts). One that only hangs here, or another person's SAFETY call, holds no
     // tile: whoever stands here calls for themselves.
+    const who = { siteId: place.site.id, deviceId: context.deviceId, workerId: (await namedWorker(db, place.site.id, context.actorId))?.workerId ?? null }
+    const closed = await closedSafetyOf(db, who, new Date(now.getTime() - CLOSED_TOLD_MS))
     const open = await db.helpCall.findMany({
-      where: shownAsOwn({ siteId: place.site.id, deviceId: context.deviceId, workerId: (await namedWorker(db, place.site.id, context.actorId))?.workerId ?? null, stationId: station?.id ?? null }),
+      where: shownAsOwn({ ...who, stationId: station?.id ?? null }),
       orderBy: [{ sentAt: 'asc' }, { id: 'asc' }],
       select: { id: true },
     })
@@ -131,6 +135,8 @@ export async function stationState(caller: CommandCaller) {
     }))
     return {
       subject,
+      /** Said on every card of a person hurt, also when the call could not go out. */
+      emergency: await siteNumberOf(db, place.site.id),
       station: station ? { id: station.id, code: station.code, name: station.name, line: station.line ? { id: station.line.id, code: station.line.code, name: station.line.name } : null } : null,
       tiles: tiles.map((tile) => ({
         type: { id: tile.id, code: tile.code, kind: tile.kind, labelIt: tile.labelIt, labelEn: tile.labelEn, labelI18n: tile.labelI18n, icon: tile.icon, colour: tile.colour, sortOrder: tile.sortOrder },
@@ -138,6 +144,7 @@ export async function stationState(caller: CommandCaller) {
         open: records.find((record) => record.type.id === tile.id && answersNextPress({ code: tile.code, named: record.caller !== null, sentAt: new Date(record.sentAt) }, now)) ?? null,
       })),
       open: records,
+      closedHurt: closed ? { id: closed.id, by: await closerOfCall(caller, closed) } : null,
     }
   })
 }
@@ -205,8 +212,7 @@ export async function sendCall(caller: CommandCaller, body: SendBody, key?: stri
   const type = body.code !== undefined || (byId && byId.siteId === context.siteId && isPerPersonCode(byId.code) && !byId.active) ? await hurt() : byId
   if (!type || type.siteId !== context.siteId) throw new NotFoundError('Help-call type not found at this site.')
   const stationId = standsAt ?? (await routedStationOf(caller, context, { bundleId: basketId, typeId: type.id }))
-  if (!stationId) refuse(basketId === null ? CALL_REFUSALS.SITE_WITHOUT_STATION : noStationRefusal(place, CALL_REFUSALS.NO_STATION))
-  const station = await caller.withClient((db) => stationOf(db, stationId!))
+  const station = await caller.withClient((db) => stationOf(db, stationId))
   if (!station || station.siteId !== context.siteId || station.status !== 'ACTIVE') throw new NotFoundError('Station not found at this site.')
   // Another station NAMED by the sender: the team leader's at once (MES-137); a routed call names none. owr-ov-c5 (BLOCKS.md C52; the
   // Owner's override rule): anyone else with a reason — asked before anything is read or sent (the kit's 409 override/OTHER_STATION);

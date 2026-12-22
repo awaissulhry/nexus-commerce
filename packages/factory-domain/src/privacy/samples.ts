@@ -127,5 +127,73 @@ const firstLine = (body: string): string => body.trimStart().split('\n', 1)[0]!.
 /** The text still says in its first line that it is a sample. */
 export const isSampleText = (body: string | null | undefined): boolean => typeof body === 'string' && LINES.includes(firstLine(body))
 
+const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+/** The sample of a notice in one language as a pattern: any company's name in the place of the name. */
+const PATTERNS = new Map<NoticeKind, readonly RegExp[]>()
+const patternsOf = (kind: NoticeKind): readonly RegExp[] => {
+  const known = PATTERNS.get(kind)
+  if (known) return known
+  const made = Object.values(TEXTS[kind] ?? {}).map((lines) => new RegExp(`^${lines.map((line) => line.split('{company}').map(escaped).join('.+?')).join('\\s+')}$`, 'u'))
+  PATTERNS.set(kind, made)
+  return made
+}
+
+/**
+ * The text is still our sample: it has the line, or it is the sample word for word without it. Such a text has legal force once it is
+ * published, so publishing asks whether an adviser read it.
+ */
+export const stillSample = (kind: NoticeKind, body: string | null | undefined): boolean => isSampleText(body) || (typeof body === 'string' && patternsOf(kind).some((pattern) => pattern.test(body.trim())))
+
+/** What a person answers when they publish a sample: an adviser read it, or they publish it anyway. Kept in the history. */
+export const SAMPLE_ANSWERS = ['READ', 'ANYWAY'] as const
+export type SampleAnswer = (typeof SAMPLE_ANSWERS)[number]
+
 /** The text without that line (any other text comes back as it is). */
 export const withoutSampleLine = (body: string): string => (isSampleText(body) ? body.trimStart().slice(body.trimStart().split('\n', 1)[0]!.length).trimStart() : body)
+
+/**
+ * The paper on work data (the impact assessment, DPIA): a short text to print, fill in and sign, so nobody starts from an empty sheet. The
+ * same kind of text as the letters above: plain, a SAMPLE by its first line, and what a company has to decide is a line to write on.
+ */
+const DPIA_PAPER = Object.freeze({
+  it: {
+    title: 'Valutazione d’impatto sui dati di chi lavora in {company}',
+    parts: [
+      ['Che cosa facciamo', 'Chi lavora in reparto accede a un tablet o a un telefono con un badge o un codice. Il programma scrive chi ha iniziato e finito un lavoro, quando, e quanti pezzi. In ufficio scrive chi ha cambiato che cosa.'],
+      ['Perché serve', 'Per sapere come e da chi è stato fatto un capo di protezione, come chiede la legge, e per organizzare il lavoro. Senza il nome non si può fare lo stesso.'],
+      ['Che cosa può andare storto', 'Qualcuno guarda i dati per controllare una persona. Qualcuno che non deve li vede. I dati restano troppo a lungo. I dati si perdono.'],
+      ['Che cosa facciamo contro', 'Nessuna classifica e nessun voto delle persone. Ognuno vede solo quello che serve al suo lavoro. Ogni persona legge prima la lettera e la conferma. Ogni cambio resta nella storia. I dati si tolgono quando la legge lo permette.\nCopia di sicurezza, ogni quanto: ______________________'],
+      ['Che cosa resta', 'Rischio dopo queste misure (basso, medio, alto): ______________________'],
+      ['Con chi ne abbiamo parlato', 'I lavoratori o chi li rappresenta, il giorno: ______________________\nIl consulente, il giorno: ______________________'],
+    ],
+    sign: ['Per {company}, nome e ruolo: ______________________', 'Data: ______________________', 'Firma: ______________________', 'Si guarda di nuovo il: ______________________'],
+  },
+  en: {
+    title: 'Impact assessment on the data of the people who work at {company}',
+    parts: [
+      ['What we do', 'People on the floor sign in to a tablet or a phone with a badge or a code. The program writes who started and finished a job, when, and how many pieces. In the office it writes who changed what.'],
+      ['Why we need it', 'To know how, and by whom, a protective garment was made, as the law asks, and to organise the work. Without the name this is not possible.'],
+      ['What can go wrong', 'Somebody looks at the data to watch one person. Somebody who should not sees them. The data are kept too long. The data are lost.'],
+      ['What we do against it', 'No ranking and no marks for people. Everybody sees only what their own work needs. Each person reads the letter first and confirms it. Every change stays in the history. The data go when the law allows it.\nSafety copy, how often: ______________________'],
+      ['What is left', 'The risk after these measures (low, medium, high): ______________________'],
+      ['Whom we asked', 'The workers or who speaks for them, on: ______________________\nThe adviser, on: ______________________'],
+    ],
+    sign: ['For {company}, name and role: ______________________', 'Date: ______________________', 'Signature: ______________________', 'We look at it again on: ______________________'],
+  },
+} as const)
+
+export interface SamplePaper {
+  readonly locale: 'it' | 'en'
+  /** "Sample. Let your adviser read it …" */
+  readonly line: string
+  readonly title: string
+  readonly parts: readonly { readonly title: string; readonly text: string }[]
+  readonly sign: readonly string[]
+}
+
+/** The sample of that paper with the company's name in it. */
+export function sampleDpiaPaper(locale: 'it' | 'en', company: string): SamplePaper {
+  const named = (text: string) => text.replaceAll('{company}', company)
+  const paper = DPIA_PAPER[locale]
+  return { locale, line: SAMPLE_LINES[locale], title: named(paper.title), parts: paper.parts.map(([title, text]) => ({ title, text: named(text) })), sign: paper.sign.map(named) }
+}

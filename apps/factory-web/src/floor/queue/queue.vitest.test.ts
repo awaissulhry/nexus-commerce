@@ -260,9 +260,10 @@ describe('the queue at run time', () => {
     })
     await queue.start()
     queue.setContext({ deviceId: DEVICE, workerId: ADA, numberKinds: [] })
+    // The office keeps what it refuses before it answers.
+    serverRefused = [{ id: 'refused-1' }, { id: 'refused-2' }]
     const one = await queue.enqueue('production.scan.report', { code: 'BN-7K-000123-M', good: 1 })
     const two = await queue.enqueue('production.scan.report', { code: 'BN-7K-000124-P', good: 1 })
-    serverRefused = [{ id: 'refused-1' }, { id: 'refused-2' }]
     await queue.sync()
     expect(queue.getSnapshot().items.map((entry) => entry.state)).toEqual(['refused', 'refused'])
     queue.setOnline(false)

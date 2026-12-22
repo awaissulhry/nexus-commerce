@@ -244,7 +244,7 @@ export async function releaseInCommand(tools: CommandTools, context: { readonly 
     const sorted = releaseOverrides(checklist, rights)
     const blocked = sorted.hard.length === 0 ? null : new ReleaseBlockedError(releaseRefusal(current.number, checklist), checklist.blockers, blockingCodes(checklist.checks))
     // B-W2b-254: after W1's checklist (a repair checks no requirement, as it checks no certificate). W1's refusal stays the answer.
-    if (current.kind !== 'REPAIR') await releaseGate(tools, { id: current.id, number: current.number, companyId: current.companyId, siteId: current.siteId, styleId: current.styleId, labelTemplateId: facts.label?.id ?? null }, blocked)
+    if (current.kind !== 'REPAIR') await releaseGate(tools, { id: current.id, number: current.number, companyId: current.companyId, siteId: current.siteId, styleId: current.styleId, labelTemplateId: facts.label?.id ?? facts.ownLabel?.id ?? null }, blocked)
     else if (blocked) throw blocked
     // owr-ov-b1: without the reason (or a code not named) 409 `override/<CODE>`; with it the release goes on and every audit row of the
     // act carries `after.overridden = { codes, reason }` (core/command).
@@ -253,7 +253,8 @@ export async function releaseInCommand(tools: CommandTools, context: { readonly 
     // B-W2b-304: every customer whose order lines it makes, over its credit limit where the company holds: 409 in words.
     await creditGateInCommand(tools, { step: 'RELEASE', recordType: 'WorkOrder', recordId: current.id, label: `Work order ${current.number}`, companyId: current.companyId, partyIds: facts.cells.flatMap((cell) => (cell.partyId ? [cell.partyId] : [])) })
     const revision = facts.revision!
-    // owr-ov-b2 (BLOCKS B10): null — its revision names no label, passed with a reason (NO_LABEL); the database lets it carry none.
+    // owr-ov-b2 (BLOCKS B10): null — its revision names no label, passed with a reason (NO_LABEL); the database lets it carry none. Its
+    // garments use the product's own label when there is one (compliance/labels/own-label).
     const label = facts.label
     const overridden = checklist.checks.find((check) => check.code === 'MATERIAL' && check.state === 'OVERRIDDEN') ?? null
 

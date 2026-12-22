@@ -8,6 +8,7 @@ import { Button, SegmentedControl, Spinner } from '@nexus/ui/primitives'
 import { useDsWords } from '../../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../../lib/i18n/provider'
 import { pdfViewerLabels } from '../../../../../lib/pdf/labels'
+import { printPdf } from '../../../../../lib/print-pdf'
 import { WithMessages } from '../../../../../record-panels/i18n'
 // gh-b-23 (VS12): opened with no version named — what to do and the way back to Risk assessment.
 import { PrintNothingChosen, useOfficeHref } from '../../../../../lib/print-page/PrintPageState'
@@ -94,7 +95,7 @@ function Dvr({ model, actions }: { model: DvrTabModel; actions?: DvrTabActions |
               {model.keeping ? <Spinner size={14} /> : <Stamp size={13} aria-hidden />} {t('version.keepSeal')}
             </Button>
           )}
-          <Button size="sm" variant="primary" heldReason={model.bytes ? null : t('dvr.held')} onClick={() => window.print()}>
+          <Button size="sm" variant="primary" heldReason={model.bytes ? null : t('dvr.held')} onClick={() => void printPdf(model.bytes)}>
             <Printer size={13} aria-hidden /> {t('dvr.print')}
           </Button>
         </span>

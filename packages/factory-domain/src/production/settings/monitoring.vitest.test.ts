@@ -8,6 +8,8 @@ import {
   floorRecordSubject,
   floorRulesStatus,
   legalBasisProblems,
+  letterDayOf,
+  letterReference,
   monitoringChangeOf,
   monitoringImpact,
   REFERENCE_MAX,
@@ -118,5 +120,14 @@ describe('declared', () => {
     const payload = { siteId: '0195f0a0-0000-7000-8000-000000000001', scanSubject: 'STATION', previous: 'WORKER', change: 'NARROWED', basisOnRecord: true }
     expect(EVENT_CATALOGUE.parse('production.monitoring_changed', 1, payload)).toEqual(payload)
     expect(() => EVENT_CATALOGUE.parse('production.monitoring_changed', 1, { ...payload, reference: 'RSU 2027' })).toThrow(/reference/)
+  })
+})
+
+describe('a site outside Italy', () => {
+  it('has one plain basis: the day the workers got the letter, kept as "neither is needed"', () => {
+    const reference = letterReference('2026-12-20')
+    expect(legalBasisProblems({ kind: 'NOT_REQUIRED', reference })).toEqual([])
+    expect(letterDayOf(reference)).toBe('2026-12-20')
+    expect([letterDayOf('Opinion of a lawyer, 2026'), letterDayOf(letterReference('soon')), letterDayOf(null)]).toEqual([null, null, null])
   })
 })

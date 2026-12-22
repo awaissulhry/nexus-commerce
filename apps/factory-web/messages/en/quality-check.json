@@ -212,6 +212,7 @@
   "without": {
     "may": "You can release it without the label, with a reason.",
     "title": "Without the label: why?",
-    "own": "In your words"
+    "own": "In your words",
+    "number": "Each garment of this product has its own number, and the label carries it."
   }
 }

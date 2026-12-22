@@ -25,7 +25,6 @@
     },
     "languageDialog": {
       "title": "Lingua",
-      "body": "Solo per questa schermata. Dopo l'accesso la schermata parla la tua lingua.",
       "signedIn": "La tua lingua qui fino all'uscita."
     },
     "idle": {

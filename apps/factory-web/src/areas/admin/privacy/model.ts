@@ -1,5 +1,5 @@
 import { labelProblems, publishProblems, requiredLanguages } from '@nexus/factory-domain/privacy/notices'
-import { isSampleText, withoutSampleLine } from '@nexus/factory-domain/privacy/samples'
+import { isSampleText, stillSample, withoutSampleLine } from '@nexus/factory-domain/privacy/samples'
 import { activityProblems, cleanList, dpiaStoreProblems } from '@nexus/factory-domain/privacy/records'
 import { isApiError, issuePath } from '../../../lib/api/errors'
 import type { Activity, ActivityFields, AckPerson, CompanyOverview, CompanyRef, Dpia, DpiaList, DutyKey, Notice, NoticeAcks, NoticeKind, PeopleRules } from './api'
@@ -135,6 +135,13 @@ export function writeHref(prefix: string, companyId: string | null, kind: Notice
   const query = new URLSearchParams({ ...(companyId ? { company: companyId } : {}), write: kind })
   return `${prefix}/admin/privacy?${query.toString()}`
 }
+/** What the window says once a notice is in force; the letter to the workers also names the languages the floor speaks from now on. */
+export function publishedWords(notice: Pick<Notice, 'kind' | 'label'>, languagesOn: readonly { readonly site: string; readonly locales: readonly string[] }[]): Phrase {
+  if (languagesOn.length === 0) return { key: `pv.done.published.${notice.kind}`, params: { label: notice.label } }
+  const languages = [...new Set(languagesOn.flatMap((entry) => entry.locales))].map(languageName).join(', ')
+  return { key: 'pv.done.publishedLanguages', params: { label: notice.label, languages, sites: languagesOn.map((entry) => entry.site).join(', ') } }
+}
+
 /** What a link to write a notice opens: its draft, the version in force when there is one already, else the window of a new version. */
 export function writeTarget(notices: readonly Notice[], kind: NoticeKind): { readonly open: string } | { readonly fresh: NoticeKind } {
   const there = draftOf(notices, kind) ?? inForceOf(notices, kind)
@@ -213,8 +220,12 @@ const OLD_SAMPLE = /^\s*(?:SAMPLE|ESEMPIO)\b/
 /** What the draft's texts say of themselves: `line`: a text still has the line "Sample. Let your adviser read it …"; `old`: another sample. */
 export function sampleState(notice: Notice, typed: Readonly<Record<string, string>>): 'line' | 'old' | null {
   const bodies = [...new Set([...notice.languages.map((language) => language.locale), ...Object.keys(typed)])].map((locale) => typed[locale] ?? notice.languages.find((language) => language.locale === locale)?.body ?? '')
-  return bodies.some(isSampleText) ? 'line' : bodies.some((body) => OLD_SAMPLE.test(body)) ? 'old' : null
+  return bodies.some(isSampleText) ? 'line' : bodies.some((body) => stillSample(notice.kind, body) || OLD_SAMPLE.test(body)) ? 'old' : null
 }
+/** Publishing asks one thing first: a saved text is still our sample. */
+export const asksAdviser = (notice: Pick<Notice, 'kind' | 'languages'>): boolean => notice.languages.some((language) => stillSample(notice.kind, language.body))
+/** Publish was refused for that question (another window changed the texts meanwhile): the window asks it. */
+export const refusedForSample = (error: unknown): boolean => isApiError(error) && error.kind === 'conflict' && error.issues.some((issue) => issuePath(issue) === 'sample')
 /** The texts that lose the line, by language (what is typed counts before what is saved). */
 export function withoutLines(notice: Notice, typed: Readonly<Record<string, string>>): { readonly locale: string; readonly body: string }[] {
   return languagesInOrder(notice.languages).flatMap((locale) => {
@@ -458,6 +469,8 @@ export type PrivacyDialog =
       adding: { locale: string; as: 'text' | 'pdf' } | null
       paper: { workerId: string; locale: string }
       confirmDelete: boolean
+      /** Publish was pressed on a sample: did an adviser read it? */
+      askSample: boolean
       busy: boolean
       problem: Phrase | null
       done: Phrase | null
@@ -468,6 +481,8 @@ export type PrivacyDialog =
   | { kind: 'archive'; activityId: string; busy: boolean; problem: Phrase | null }
 
 export interface PrivacyViewModel {
+  /** The page was opened by a link to one of its lists: it shows that list, not its top. */
+  toLists?: boolean
   prefix: string
   can: PrivacyCan
   /** People data rules (read-only; absent without people.privacy.view). */

@@ -271,6 +271,7 @@ function ReadyRecord({ order, model, actions, thread, customFields }: { order: O
   const waitActs: WaitActs = {
     onAct: (act) => (act === 'printAgain' ? setAgainOpen(true) : setActOpen(act)),
     onFloorDone: (callId) => actions?.floorAsks?.onDoneOpen?.(callId),
+    onGiveDesigner: (person) => actions?.floorAsks?.onGiveDesigner?.(person),
   }
   const f = useFlowWords()
   // owr-buildc-f5 (row 11; P office.js:62 officeNext): the designer's main act while the design is with them or the customer asked a

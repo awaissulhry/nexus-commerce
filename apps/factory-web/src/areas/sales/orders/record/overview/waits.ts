@@ -22,7 +22,8 @@ import { lineNameOf } from './lines-progress'
  *   2  us     The order is on hold[: {why}]                                headline.held (ONE row)                 Open Production
  *   3  us     The designer helps with the graphics (gh-s1-walk E6)         design HELP (read)                      Send the design for approval
  *   4  us     The customer asks a change of the design                     design CHANGE                           Send the design for approval
- *   5  us     The floor asks the {to}: {what} ({basket})                   each open floor ask                     Done — tell the worker… (designer)
+ *   5  us     The floor asks the {to}: {what} ({basket})                   each open floor ask                     Done — tell the worker… (designer);
+ *                                                                                                                  no designer on it: Give it to <designer>
  *   6  us     A file arrived: check it · {who} uploads a file · The        files `asks` ARRIVED / OPEN,            Open Files
  *             customer asks for a file                                     `fromCustomer` OPEN
  *   7  us     The customer says it paid: check the bank and record it      each open "I paid" notice               Open Money
@@ -89,7 +90,7 @@ export interface WaitFacts {
   readonly hold?: { readonly held: boolean; readonly why: string | null; readonly since: string | null } | null
   /** The design's state as THIS reader reads it (`reads`: the order's ARTWORK / PROOF requests are read for them). */
   readonly design?: { readonly state: DesignState | null; readonly reads: boolean } | null
-  readonly floorAsks?: readonly { readonly callId: string; readonly typeCode: string; readonly to: string; readonly since: string; readonly basketCode: string | null }[] | null
+  readonly floorAsks?: readonly { readonly callId: string; readonly typeCode: string; readonly to: string; readonly since: string; readonly basketCode: string | null; readonly noDesigner?: { readonly giveTo: readonly { readonly id: string; readonly name: string }[] } | null | undefined }[] | null
   readonly fileAsks?: readonly { readonly id: string; readonly status: 'OPEN' | 'ARRIVED'; readonly words: string | null; readonly who: { readonly label: string }; readonly askedAt: string; readonly forMe: boolean; readonly may: { readonly answer: boolean; readonly decide: boolean } }[] | null
   readonly fromCustomer?: readonly CustomerOwnAsk[] | null
   readonly notices?: readonly { readonly id: string; readonly state: string; readonly at: string }[] | null
@@ -239,8 +240,10 @@ export function pWaitsOf(facts: WaitFacts, may: WaitMay): WaitingRow[] {
   // 5 — each open floor ask: the designer's has "Done — tell the worker…" (production.calls.answer); a team leader's none.
   for (const ask of facts.floorAsks ?? []) {
     const designer = ask.to === 'DESIGNER'
+    // No designer is on the order, so none sees it: who may put one on it does that first, with one press.
+    const give = ask.noDesigner?.giveTo[0]
     const nested: WaitingWordsNested = { to: { ns: 'flow', key: `owr.floorAsk.to.${ask.to}` }, what: { ns: 'flow', key: `owr.floorAsk.what.${ask.typeCode}` } }
-    add({ p: 5, kind: 'FLOOR_ASK', id: ask.callId, on: 'US', since: ask.since, words: ask.basketCode ? words('waits.row.floor', { basket: ask.basketCode }, nested) : words('waits.row.floorBare', undefined, nested), door: designer && may.answerFloor ? { kind: 'floorDone', callId: ask.callId } : NONE, mine: designer && may.answerFloor, icon: designer ? 'pencil' : 'usercheck' /* P core.js:390 ASK_TO */ })
+    add({ p: 5, kind: 'FLOOR_ASK', id: ask.callId, on: 'US', since: ask.since, words: ask.basketCode ? words('waits.row.floor', { basket: ask.basketCode }, nested) : words('waits.row.floorBare', undefined, nested), door: give ? { kind: 'giveDesigner', person: give } : designer && may.answerFloor ? { kind: 'floorDone', callId: ask.callId } : NONE, mine: give !== undefined || (designer && may.answerFloor), icon: designer ? 'pencil' : 'usercheck' /* P core.js:390 ASK_TO */ })
   }
   // owr-s2-waits2 (look L-7; P rec.js:507): "A line has no factory price yet" · Open Lines — once, while a goods line of a confirmed order
   // waits for its price (the order read's `priceToFollow`, ov4c), never once delivered or withdrawn; said only to who reads prices, the

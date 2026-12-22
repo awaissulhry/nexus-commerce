@@ -6,6 +6,7 @@ import { openFactoryDatabase, RUNTIME_LOGIN, type FactoryDatabase, type Prisma }
 import { migratedDatabase, type MigratedDatabase } from '@nexus/factory-db/testing'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
+import { formatScanId, tenantTag } from '@nexus/factory-domain/numbering/scan-id'
 // The factory-db seeds are no package export: a test reads them where they live.
 import { seed as seedCore } from '../../../../../../packages/factory-db/seed/_core'
 import { seed as seedNumbering } from '../../../../../../packages/factory-db/seed/numbering'
@@ -817,8 +818,11 @@ describe('walls: a tablet works at its own site, the office within its companies
     expect((await call('viewer', 'GET', '/production/scans/corrections')).statusCode).toBe(403)
     expect((await call('sew1', 'POST', '/production/scans', { code: BN.flow[0]!.code, good: 1 })).statusCode).toBe(400)
     // A hide tag (another kind of label) or another factory's ticket is a 400 in words (another site's bundle: 404, above).
-    const hideTag = await report('sew1', { clientScanId: clientId(), code: hides.H01!.code, good: 1 })
+    const hideTag = await report('sew1', { clientScanId: clientId(), code: formatScanId({ type: 'HIDE', tenantTag: tenantTag(A.tenant), ref: 4711 }), good: 1 })
     expect(hideTag.statusCode, hideTag.body).toBe(400)
+    // A code whose hyphens stand elsewhere is no label at all (a supplier's own tag, an office number): no such bundle here.
+    const ownTag = await report('sew1', { clientScanId: clientId(), code: hides.H01!.code, good: 1 })
+    expect(ownTag.statusCode, ownTag.body).toBe(404)
     expect((await report('sew1', { clientScanId: clientId(), code: 'BN-ZZ-000001-A', good: 1 })).statusCode).toBe(400)
     const header = await call('sew1', 'POST', '/production/scans', scanBody(BN.flow[0]!, 1), 'another-key-123')
     expect(header.statusCode).toBe(400)

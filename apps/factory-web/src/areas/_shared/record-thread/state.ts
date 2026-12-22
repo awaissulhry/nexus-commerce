@@ -322,3 +322,9 @@ export function untouchedStart(work: Pick<Work, 'draft' | 'files'>): boolean {
   const { draft } = work
   return draft.mode === 'note' && draft.body === '' && !draft.forFloor && !draft.link && !draft.about && draft.amount === undefined && work.files.length === 0
 }
+
+/** A box with nothing in it, whoever it is for: it may turn to the floor when the chat is opened beside a worker's question. */
+export function emptyBox(work: Pick<Work, 'draft' | 'files'>): boolean {
+  const { draft } = work
+  return draft.body.trim() === '' && !draft.link && !draft.about && draft.amount === undefined && work.files.length === 0
+}

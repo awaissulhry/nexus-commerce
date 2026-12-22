@@ -85,12 +85,13 @@ import { answerNoticeContract, answerPaymentNotice, orderPaymentNotices, payment
 import { orderFilesZip, orderFilesZipContract } from './files-zip'
 import { designerPeople, designerPeopleContract, giveToDesigner, giveToDesignerContract } from './designer'
 // owr-s2-9 (the walk gaps): G2 Ask <customer> to accept; G1 the order's floor asks and Ask the customer.
-import { addChargeContract, askAcceptanceContract, askCustomerContract, customerAnswerContract, floorAsksContract } from './walk-gaps-contract' // owr-s2-9b: + addChargeContract
+import { addChargeContract, askAcceptanceContract, askCustomerContract, answerFloorAskContract, customerAnswerContract, floorAsksContract } from './walk-gaps-contract' // owr-s2-9b: + addChargeContract
 import { addCharge } from './add-charge' // owr-s2-9b G3
 import { askAgainStep } from './ask-again'
 import { askMailerOf } from './ask-revised'
 import { appClock } from '../../../platform/portal/tasks/clock'
 import { askAcceptance } from './ask-acceptance'
+import { answerFloorAsk } from './floor-ask-answer'
 import { askCustomer, customerAnswer, orderFloorAsks } from './floor-asks'
 // owr-s2-9c (O9): what waits on one customer, per open order.
 import { customerWaitsContract } from './customer-waits-contract'
@@ -162,6 +163,8 @@ export default defineRoutes('sales.orders', manifest, async (app) => {
   app.get('/sales/customers/:partyId/order-worth', { schema: customerWorthContract }, async (request) => customerWorth(ordersReader(request), request.params.partyId, request.query)) // owr-s2-32
   app.post('/sales/orders/:orderId/floor-asks/:callId/ask-customer', { schema: askCustomerContract }, async (request) => askCustomer(ordersReader(request), request.params.orderId, request.params.callId, idempotencyKeyFrom(request)))
   app.post('/sales/orders/:orderId/floor-asks/:callId/customer-answer', { schema: customerAnswerContract }, async (request) => customerAnswer(ordersReader(request), request.params.orderId, request.params.callId, request.body, idempotencyKeyFrom(request)))
+  // A worker's question answered from the order's chat: on the basket that was asked for, with its pictures.
+  app.post('/sales/orders/:orderId/floor-asks/:callId/answer', { schema: answerFloorAskContract }, async (request) => answerFloorAsk(ordersReader(request), request.params.orderId, request.params.callId, request.body, idempotencyKeyFrom(request)))
 
   app.post('/sales/orders', { schema: makeOrderContract }, async (request, reply) => {
     const answer = await makeOrder(request, request.body, idempotencyKeyFrom(request))

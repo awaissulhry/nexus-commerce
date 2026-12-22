@@ -1,5 +1,7 @@
+import type { Prisma } from '@nexus/factory-db'
 import { holds } from '@nexus/factory-domain/core/permissions'
 import { rowOpens } from '@nexus/factory-domain/production/dispatch/hand'
+import { pageLineOf } from '@nexus/factory-domain/production/print-start/page-code'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
@@ -14,9 +16,10 @@ import { readingRight } from './read'
 import { departmentLooks, hereOfDevice } from './store'
 
 /**
- * GET /production/baskets/of-page?number= — the baskets of a printed design page. The scan code on a design page (and on the measurement
- * page and the traveller) is its WORK ORDER NUMBER (../prints/sheet.ts), which is no basket: the phone asks which baskets are made from
- * it, opens the one there is, or lets the person tap the one in their hands.
+ * GET /production/baskets/of-page?number= — the baskets of a printed design page. The page of a line with ONE basket carries that basket's
+ * own code (its card's: the phone opens it with no question here). Every other page, each page printed before that rule and the traveller
+ * carry the WORK ORDER NUMBER, with the line's number after it where the work order makes several lines (factory-domain
+ * print-start/page-code): the phone asks which baskets are made from it, opens the one there is, or lets the person tap the one in their hands.
  *
  *   who    the floor that may read a basket (./read.ts readingRight), at its device's own site
  *   what   the live baskets of the work order that are not ready to ship, each as a row of the phone's lists: the reader's own first, then
@@ -36,7 +39,10 @@ export async function basketsOfPage(caller: CommandCaller, query: { readonly num
   const numbers = bare ? [number, `${bare[1]}-${bare[2]}-${bare[3]}`] : [number]
   const here = await caller.withClient(async (db: Reader) => hereOfDevice(db, context.deviceId, await departmentLooks(db)))
   return systemView(caller).withClient(async (db: Reader) => {
-    const { facts } = await basketFacts(db, { siteId: context.siteId, workOrder: { is: { OR: numbers.map((one) => ({ number: { equals: one, mode: 'insensitive' as const } })) } } }, now, { profiles: true })
+    const named = (wanted: readonly string[]): Prisma.BundleWhereInput => ({ siteId: context.siteId, workOrder: { is: { OR: wanted.map((one) => ({ number: { equals: one, mode: 'insensitive' as const } })) } } })
+    let { facts } = await basketFacts(db, named(numbers), now, { profiles: true })
+    const line = facts.length === 0 ? pageLineOf(number) : null
+    if (line) facts = (await basketFacts(db, { AND: [named([line.workOrderNumber]), { workOrderSize: { salesOrderLine: { is: { seq: line.seq } } } }] }, now, { profiles: true })).facts
     const gives = await givesToday(db, context.siteId, await todayAt(db, context.siteId, now), context.actorId)
     const given = new Set(facts.filter((fact) => gives.some((row) => rowOpens(row, fact))).map((fact) => fact.bundleId))
     const lead = holds(actorOf(context), FLOOR_LEAD)
@@ -46,7 +52,7 @@ export async function basketsOfPage(caller: CommandCaller, query: { readonly num
     const mine = (fact: (typeof open)[number]): boolean => given.has(fact.bundleId) || (fact.state !== 'WAITING' && fact.workerId === context.actorId)
     const rank = (fact: (typeof open)[number]): number => (mine(fact) ? 0 : here.departmentId !== null && fact.department?.id === here.departmentId ? 1 : 2)
     return {
-      number: open[0]?.workOrderNumber ?? number,
+      number: line ? number : (open[0]?.workOrderNumber ?? number),
       baskets: open
         .sort((a, b) => rank(a) - rank(b) || a.code.localeCompare(b.code))
         .map((fact) => {

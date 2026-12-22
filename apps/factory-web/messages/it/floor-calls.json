@@ -7,6 +7,10 @@
   "now": "adesso",
   "since_one": "{count} min fa",
   "since_other": "{count} min fa",
+  "sinceHours_one": "{count} ora fa",
+  "sinceHours_other": "{count} ore fa",
+  "sinceDays_one": "{count} giorno fa",
+  "sinceDays_other": "{count} giorni fa",
   "place": {
     "STATION": "A {name}",
     "NEAR": "Vicino a {name}",
@@ -15,12 +19,18 @@
   },
   "act": {
     "coming": "Arrivo",
+    "here": "Sono qui",
     "solved": "Risolto",
+    "helped": "Sì, aiutata",
+    "notYet": "No, non ancora",
     "takeIt": "Lo prendo io",
     "answered": "Risposto"
   },
   "youCome": "Chi chiama legge: stai arrivando.",
   "youTook": "Chi chiede legge: lo hai preso tu.",
+  "notKnownYet": "Chi chiama non sa ancora che stai arrivando.",
+  "askHelped": "La persona è stata aiutata?",
+  "helpedMeans": "Dopo “Sì” non viene più nessuno.",
   "nobodyCame": "Non è ancora arrivato nessuno.",
   "failed": "Non è partito. Premi di nuovo.",
   "more_one": "Ancora {count} chiamata",
@@ -28,13 +38,29 @@
   "less": "Mostra meno",
   "tab_one": "{count} chiamata per te",
   "tab_other": "{count} chiamate per te",
+  "numberToo": "È grave? Chiama anche il {number}.",
+  "notSent": {
+    "title": "NON ANCORA INVIATO",
+    "do": "Chiama il {number}. Grida aiuto.",
+    "goes": "Nessuno lo sa. Parte da solo quando c’è la rete."
+  },
+  "closed": {
+    "FIRST_AIDER": "Un addetto al primo soccorso ha chiuso questa chiamata.",
+    "LEADER": "Un capo squadra ha chiuso questa chiamata.",
+    "FLOOR": "Qualcuno del reparto ha chiuso questa chiamata.",
+    "OFFICE": "L’ufficio ha chiuso questa chiamata.",
+    "HERE": "Qualcuno ha chiuso questa chiamata qui.",
+    "again": "Serve ancora aiuto? Premi di nuovo."
+  },
   "heard": {
     "sent": "Inviata. Nessuno l’ha ancora vista.",
     "sentTo": "Inviata a {names}. Non ancora vista.",
+    "sentToMore": "Inviata a {names} e ad altri {count}. Non ancora vista.",
     "sentFloor": "Inviata a chi può aiutare ed è qui adesso. Non ancora vista.",
     "desk": "È sulla scrivania del disegnatore, in ufficio. Non ancora vista.",
     "nobody": "Adesso nessuno ha questa chiamata sul telefono. Vai in ufficio o chiama a voce.",
     "seen": "Qualcuno l’ha vista.",
-    "seenBy": "Vista da {names}."
+    "seenBy": "Vista da {names}.",
+    "office": "Inviata all’ufficio. Non ancora vista."
   }
 }

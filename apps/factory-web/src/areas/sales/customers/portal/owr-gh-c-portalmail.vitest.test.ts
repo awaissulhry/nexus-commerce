@@ -99,19 +99,20 @@ describe('the words, en + it', () => {
     }
   })
 
-  // gh-c C16 (lead 43, 12-07): the 15-minute sign-in link (a person who joined; the accountant) is right; each window says it works once, for 15 minutes, AND that the office can
+  // gh-c C16 (lead 43, 12-07): the 15-minute sign-in link (a person who joined) is right; the accountant gets the invitation's own link, 7 days as every first visit; each window says it works once, how long, AND that the office can
   // make a new one at any time (so a link that ran out is never a stop).
-  it('every hand link says once, 15 minutes, and that a new one can be made at any time', () => {
+  it('every hand link says once, how long it works, and that a new one can be made at any time', () => {
     const lines = (locale: 'en' | 'it') => {
       const access = words(locale, 'portal-access').done
       return [access.signInLink, words(locale, 'portal-accountant').office.done.invitedLink] as string[]
     }
-    for (const line of lines('en')) {
-      expect(line).toMatch(/works once, for 15 minutes\./)
+    const long = { en: ['15 minutes', '7 days'], it: ['15 minuti', '7 giorni'] } as const
+    for (const [index, line] of lines('en').entries()) {
+      expect(line).toMatch(new RegExp(`works once, for ${long.en[index]}\\.`))
       expect(line).toMatch(/You can make (a new one|new ones) at any time\.$/)
     }
-    for (const line of lines('it')) {
-      expect(line).toMatch(/una volta, per 15 minuti\./)
+    for (const [index, line] of lines('it').entries()) {
+      expect(line).toMatch(new RegExp(`una volta, per ${long.it[index]}\\.`))
       expect(line).toMatch(/(Puoi|Potete) crearne (uno nuovo|di nuovi) in qualsiasi momento\.$/)
     }
   })

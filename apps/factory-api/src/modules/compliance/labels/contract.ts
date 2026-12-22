@@ -210,6 +210,16 @@ export const createTemplateContract = defineContract({
   response: { 201: output({ template: templateDetail }) },
 })
 
+/** "Make the standard label" (./standard.ts): one product's label from its own facts, in one press. */
+export const standardLabelContract = defineContract({
+  body: input({
+    styleId: id(),
+    /** The company the work is made for: the maker of a product that names no company and no brand. */
+    companyId: id().optional(),
+  }),
+  response: { 201: output({ label: output({ id: id(), code: z.string(), revision: z.number().int() }), /** false: the product had a label already. */ made: z.boolean() }) },
+})
+
 export const updateTemplateContract = defineContract({
   params: templateParams,
   body: input({ version: version(), styleId: id().nullish(), ...content }),

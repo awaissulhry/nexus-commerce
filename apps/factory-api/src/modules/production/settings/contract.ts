@@ -54,10 +54,14 @@ const affectedView = output({
 /** What moving the switch to the other subject would ask and mean (the confirm dialog's words). */
 const ifSwitchedView = output({ to: subject, needsStepUp: z.boolean(), needsReason: z.boolean(), needsLegalBasis: z.boolean(), words: z.array(z.string()) })
 
-const siteRules = output({ site: siteView, rules: rulesView, status: statusView })
-const siteRulesDetail = output({ site: siteView, rules: rulesView, status: statusView, affected: affectedView, ifSwitched: ifSwitchedView })
+/** The site stands in Italy: its basis is one of the three answers of the Italian article; elsewhere it is the day the workers got the letter. */
+const inItaly = z.boolean()
+
+const siteRules = output({ site: siteView, inItaly, rules: rulesView, status: statusView })
+const siteRulesDetail = output({ site: siteView, inItaly, rules: rulesView, status: statusView, affected: affectedView, ifSwitched: ifSwitchedView })
 export const changeResult = output({
   site: siteView,
+  inItaly,
   rules: rulesView,
   status: statusView,
   affected: affectedView,

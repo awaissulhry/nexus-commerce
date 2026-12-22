@@ -11,10 +11,9 @@ import { actorOf, type OfficeContext } from '../../core/context'
 import { ApiError } from '../../core/errors'
 import { asksOf, choiceOf } from '../list-filters/where' // N33
 // B-TH-097: each message hit is read again against its thread (the record type's gate, the thread's scope now).
-import { mayOnThread } from '../threads/records'
 import { designsSomewhere } from '@nexus/factory-domain/threads/designer/contact' // the designer's wall
 import { readsMessage } from '../threads/designer-wall'
-import { ORDER_THREAD_TYPES, orderWallFilter } from '../threads/order-wall'
+import { conversationFilter, ORDER_THREAD_TYPES } from '../threads/order-wall'
 import { wallScopesOf } from '../threads/records' // B-PR-08a part 2: a work order's, hold's or NCR's message hit through its customer
 // tw-s S.4: a message hit names its sender as its thread shows it — a floor worker only through the site's gate.
 import type { AuthorKind } from '@nexus/factory-domain/threads/rules'
@@ -177,10 +176,10 @@ async function messageRecords(client: FactoryClient, context: OfficeContext, ids
   const actor = actorOf(context)
   const rows = await client.message.findMany({ where: { id: { in: [...ids] } }, select: { id: true, /* tw-s S.4 */ at: true, authorKind: true, authorName: true, /* the designer's wall */ audience: true, eventKey: true, authorId: true, thread: { select: { recordType: true, recordId: true, companyId: true, siteId: true, partyId: true } } } })
   const scopeOf = await wallScopesOf(client, rows.map((row) => row.thread)) // B-PR-08a part 2: the thread's customer now
-  const orderWall = await orderWallFilter(client, context) // an order's conversation asks the right to see that order
+  const reads = await conversationFilter(client, context, THREADS_READ) // an order's conversation asks the right to see that order
   const readable = rows.filter((row) => {
     const scope = scopeOf(row.thread)
-    return mayOnThread(actor, THREADS_READ, row.thread.recordType, scope) && orderWall({ type: row.thread.recordType, id: row.thread.recordId }, scope) && readsMessage(actor, row.thread.recordType, scope, row)
+    return reads({ type: row.thread.recordType, id: row.thread.recordId }, scope) && readsMessage(actor, row.thread.recordType, scope, row)
   })
   // ---- tw-s S.4 (W-112, wall R10): a floor worker is named only while their thread's site's gate is open (each site read once).
   const gates = await workerGatesFor(client, readable.filter((row) => row.authorKind === 'WORKER').map((row) => row.thread.siteId))

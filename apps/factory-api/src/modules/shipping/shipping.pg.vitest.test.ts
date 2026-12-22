@@ -462,7 +462,21 @@ describe('shipping settings per site (LOG-117; SCR-068)', () => {
   const sender = { name: 'Seed Factory A S.r.l.', line1: 'Via Seed 1', postalCode: '00000', city: 'Seedtown', province: 'MI', country: 'IT' }
 
   it('lists the sites the grants reach with their settings, and saves a site whole with its version', async () => {
+    // A new site, with no settings yet.
+    const fresh = newId()
+    const own = { line1: 'Via Seed 9', postalCode: '00009', city: 'Seedtown', province: 'MI', country: 'IT' }
+    await admin(`INSERT INTO "Site" (id, "tenantId", "companyId", code, name, kind, address) SELECT $1, "tenantId", "companyId", 'FRESH', 'Seed fresh plant', 'PLANT', $3 FROM "Site" WHERE id = $2`, [fresh, A.siteA1, JSON.stringify(own)])
     const listed = (await ok('warehouse', 'GET', '/shipping/settings')).sites as Json[]
+    // A site without settings brings the address it has; one that has them brings none.
+    const startOf = (sites: Json[], id: string) => sites.find((entry) => entry.site.id === id)!.start
+    expect(listed.find((entry) => entry.site.id === fresh)!.settings).toBeNull()
+    expect(startOf(listed, A.siteA1)).toBeNull()
+    expect(startOf(listed, fresh)).toEqual({ ...own, line2: null, name: expect.stringMatching(/\S/) })
+    // Without one of its own: its company's.
+    await admin('UPDATE "Site" SET address = NULL WHERE id = $1', [fresh])
+    await admin('UPDATE "Company" SET address = $2 WHERE id = (SELECT "companyId" FROM "Site" WHERE id = $1)', [fresh, JSON.stringify({ ...own, line1: 'Via Seed 10' })])
+    expect(startOf((await ok('warehouse', 'GET', '/shipping/settings')).sites as Json[], fresh)).toMatchObject({ line1: 'Via Seed 10', city: 'Seedtown' })
+    await admin('DELETE FROM "Site" WHERE id = $1', [fresh])
     expect(listed.map((entry) => [entry.site.id, entry.settings?.cutOffTime ?? null])).toEqual(expect.arrayContaining([[A.siteA1, '16:00'], [A.siteB1, null]]))
     expect(((await ok('companyB', 'GET', '/shipping/settings')).sites as Json[]).map((entry) => entry.site.id)).toEqual([A.siteB1])
     const current = (await ok('warehouse', 'GET', `/shipping/settings/${A.siteA1}`)).settings

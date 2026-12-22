@@ -11,7 +11,7 @@ import { workOrderGate } from '../../compliance/gates/at-steps'
 import { planCredit } from '../../sales/credit/check'
 import { FILES_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { floorFilesAtPrint } from '../../sales/orders/floor-designs'
-import { basketsAtPrintBySite, basketsOfCell, codeNumberOf, designFilesOf, draftGroupsOf, garmentPicturesOf, goodsLinesOf, measurementFilesOf, orderNow, designWaitsOf, printOrder, printsOf, sizesToFollowProblems, workOrdersOf } from './store'
+import { basketsAtPrintBySite, basketsOfCell, codeNumberOf, codeWordsOf, designFilesOf, draftGroupsOf, garmentPicturesOf, goodsLinesOf, measurementFilesOf, orderNow, designWaitsOf, printOrder, printsOf, sizesToFollowProblems, workOrdersOf } from './store'
 import { printChecksInCommand } from './start'
 import { onlyTeamAt } from '../order-teams/no-team'
 // owb-ss2b: the saved places of the scan code.
@@ -40,8 +40,9 @@ import { actorOf } from '../../../core/context'
  * owr-s3-25 (25A, 26A; the Owner's yes of 2026-12-02 02:59): each page's `workOrderNumber` — the number its code WILL carry when the
  * line's work order is already made (the print sheet prints that work order's number as the page's code and under it); null: the
  * print makes it, so its number is not known yet · `codeNumber` — what the window writes under the code (store codeNumberOf: that
- * number, else the design's form, the order's number and the line's place) · each page's `picture` — the picture its basket cards will
- * carry (../baskets/pictures.ts); null: none.
+ * number, else the design's form, the order's number and the line's place) · each page's `picture` — the product's own FRONT picture
+ * in the line's colour version (store garmentPicturesOf), as its basket cards print it; a line with none: null when it has a design page (the
+ * window draws that page in its place, as the card does); null: none (never the order's picture).
  */
 export async function printStartPreview(caller: CommandCaller, orderId: string) {
   const { order, context } = await printOrder(caller, orderId)
@@ -92,15 +93,13 @@ export async function printStartPreview(caller: CommandCaller, orderId: string) 
     // owr-s3-25: the work order whose number a line's page carries — the first by number, as the print sheet takes it.
     const workOrderOfLine = new Map<string, string>()
     for (const workOrder of workOrders) for (const cell of workOrder.cells) if (cell.salesOrderLineId && !workOrderOfLine.has(cell.salesOrderLineId)) workOrderOfLine.set(cell.salesOrderLineId, workOrder.number)
+    const codeWords = await codeWordsOf(db, lines, workOrders)
     // What the floor will be able to open: the office reads it before the press (a drawing can hold a price or a name).
     const opensFiles = can(actorOf(context), FILES_READ, { companyId: order.companyId, partyId: order.partyId })
     const floorFiles = await floorFilesAtPrint(db, order, lines)
-    // The picture each basket card will carry (../baskets/pictures.ts), before a basket exists: what the floor gets, else the product's.
+    // owr-s3-25 (26A): the picture each basket card will carry, before a basket exists (../baskets/pictures.ts cardPicturesOf, the same order).
     const garments = await garmentPicturesOf(db, lines.map((line) => ({ key: line.id, styleId: line.styleId, styleRevisionId: line.styleRevisionId, colourwayId: line.colourwayId, tenantId: context.tenantId, companyId: order.companyId })))
-    const pictureOf = (lineId: string) => {
-      const file = floorFiles.find((one) => one.stays === null && one.lineIds.includes(lineId))
-      return file ? { fileId: file.fileId, contentType: file.contentType } : (garments.get(lineId) ?? null)
-    }
+    const pictureOf = (lineId: string) => garments.get(lineId) ?? null
     const pages = lines.map((line, index) => {
       const file = files.get(line.id)
       const measure = measures.get(line.id) ?? null
@@ -113,7 +112,7 @@ export async function printStartPreview(caller: CommandCaller, orderId: string) 
         contentType: file?.contentType ?? null,
         measurement: measure ? { fileId: measure.fileId, contentType: measure.contentType } : null,
         workOrderNumber: workOrderOfLine.get(line.id) ?? null,
-        codeNumber: codeNumberOf(order.number, index + 1, workOrderOfLine.get(line.id) ?? null),
+        codeNumber: codeNumberOf(order.number, index + 1, codeWords.get(line.id) ?? null),
         picture: pictureOf(line.id),
       }
     })

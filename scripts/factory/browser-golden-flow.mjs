@@ -140,6 +140,9 @@ const exited = (child, ms) => new Promise((done) => {
  * once with the child's last log lines (a stack that exits at start said only "did not come up in 240 s" four minutes later).
  */
 class Stopped extends Error {}
+/** Ended by itself, or by a signal: a server that runs out of memory aborts and leaves no exit code. */
+const ended = (child) => child.exitCode !== null || child.signalCode !== null
+const howEnded = (child) => (child.exitCode !== null ? `exit ${child.exitCode}` : `signal ${child.signalCode}`)
 const lastLines = (file, count = 20) => (existsSync(file) ? readFileSync(file, 'utf8').trimEnd().split('\n').slice(-count).join('\n') : '')
 
 async function waitFor(what, ms, check) {
@@ -193,13 +196,17 @@ async function startEverything() {
     FACTORY_SECRETS_MASTER_KEY: randomBytes(32).toString('base64'),
     FACTORY_BGF_CONTROL_PORT: String(PORTS.control),
     FACTORY_PG_TEST_RUN: run,
+    // The API and the worker in one process, from the sources: about 2.4 GB of heap at the start, and one more database client for each
+    // customer, supplier and site that signs in (packages/factory-db client.ts). Node's own limit (2 GB on some machines, 4 GB on a
+    // GitHub runner) ends it in the middle of the run.
+    NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ''} --max-old-space-size=6144`.trim(),
   }
   delete stackEnv.FACTORY_DATABASE_URL
   stack = start('stack', process.execPath, ['--import', 'tsx', join(HARNESS, 'stack.ts')], { cwd: API, env: stackEnv })
   // 2026-12-01 (end run 1b, run 46656358321): 240 s was too short on a GitHub runner — the stack first builds its template database
   // from every migration (481 of them took 153.5 s), then seeds and starts. 600 s gives it room; a stack that EXITS still fails at once.
   ready = await waitFor('the stack', 600_000, async () => {
-    if (stack.exitCode !== null) throw new Stopped(`the stack stopped (exit ${stack.exitCode}); see ${join(out, 'stack.log')}; its last lines:\n${lastLines(join(out, 'stack.log'))}`)
+    if (ended(stack)) throw new Stopped(`the stack stopped (${howEnded(stack)}); see ${join(out, 'stack.log')}; its last lines:\n${lastLines(join(out, 'stack.log'))}`)
     const line = readFileSync(join(out, 'stack.log'), 'utf8').split('\n').find((entry) => entry.startsWith('stack: ready '))
     return line ? JSON.parse(line.slice('stack: ready '.length)) : null
   })
@@ -208,7 +215,7 @@ async function startEverything() {
   const webEnv = { ...process.env, FACTORY_API_URL: ready.api, NEXT_TELEMETRY_DISABLED: '1' }
   web = start('web', join(BIN, 'next'), [nextStart ? 'start' : 'dev', '-p', String(PORTS.web)], { cwd: WEB, env: webEnv })
   await waitFor('the web', 180_000, async () => {
-    if (web.exitCode !== null) throw new Stopped(`the web stopped (exit ${web.exitCode}); see ${join(out, 'web.log')}; its last lines:\n${lastLines(join(out, 'web.log'))}`)
+    if (ended(web)) throw new Stopped(`the web stopped (${howEnded(web)}); see ${join(out, 'web.log')}; its last lines:\n${lastLines(join(out, 'web.log'))}`)
     const answer = await fetch(`http://localhost:${PORTS.web}/sign-in`, { redirect: 'manual' })
     return answer.status < 500
   })

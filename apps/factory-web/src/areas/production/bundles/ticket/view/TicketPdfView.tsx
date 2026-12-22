@@ -6,6 +6,7 @@ import { PdfViewer } from '@nexus/ui/components/PdfViewer/index'
 import { Button, Spinner } from '@nexus/ui/primitives'
 import { useScopedT, useT } from '../../../../../lib/i18n/provider'
 import { pdfViewerLabels } from '../../../../../lib/pdf/labels'
+import { printPdf } from '../../../../../lib/print-pdf'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import { BUNDLES_NAMESPACE, BUNDLES_NAMESPACES } from '../../model'
 import '../../bundles.css'
@@ -23,7 +24,7 @@ export interface TicketPdfModel {
 
 /**
  * tab:bd-tab-ticket — "Ticket PDF" (design production.bundles, printing from the browser): the bundle's current ticket in
- * the DS PdfViewer, made on request by the API and stored nowhere; Print prints it (the browser's print).
+ * the DS PdfViewer, made on request by the API and stored nowhere; Print prints the file itself (lib/print-pdf).
  */
 export function TicketPdfView({ model, onRetry }: { model: TicketPdfModel; onRetry?: () => void }) {
   return (
@@ -43,7 +44,7 @@ function Page({ model, onRetry }: { model: TicketPdfModel; onRetry?: () => void 
     <div className="fw-bd-pdf">
       <div className="fw-bd-band fw-bd-noprint">
         <span className="fw-pr-h2">{title}</span>
-        <Button size="sm" variant="primary" heldReason={model.pdf ? null : t('pdf.held')} onClick={() => window.print()}>
+        <Button size="sm" variant="primary" heldReason={model.pdf ? null : t('pdf.held')} onClick={() => void printPdf(model.pdf)}>
           <Printer size={13} aria-hidden /> {t('pdf.print')}
         </Button>
       </div>

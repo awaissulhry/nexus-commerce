@@ -801,6 +801,7 @@
     "title": "Imballi",
     "intro": "Tipi di cartone, scatola e bancale, e quale si propone per primo all'imballatore per modello o serie di taglie.",
     "types": "Tipi di imballo",
+    "usual": "{kind} · di sempre",
     "count_one": "{count} tipo",
     "count_other": "{count} tipi",
     "add": "Aggiungi un tipo",

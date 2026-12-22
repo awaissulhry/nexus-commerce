@@ -79,9 +79,16 @@ export interface SentEvent {
   readonly payload: Readonly<Record<string, unknown>>
 }
 
-export async function sendQueue(api: ApiClient, body: { sentAt: string; events: readonly SentEvent[]; blocks?: readonly { kind: string; remaining: number }[] }): Promise<SyncAnswer> {
-  await csrf(api)
-  return api.post('/floor/sync', { body, idempotencyKey: newIdempotencyKey(), schema: syncAnswer })
+/** Sends events of the queue; given up after `limitMs` (the answer of the office, or none: the same events are sent again under their ids). */
+export async function sendQueue(api: ApiClient, body: { sentAt: string; events: readonly SentEvent[]; blocks?: readonly { kind: string; remaining: number }[] }, limitMs: number): Promise<SyncAnswer> {
+  const limit = new AbortController()
+  const timer = setTimeout(() => limit.abort(new DOMException('The office did not answer in time.', 'TimeoutError')), limitMs)
+  try {
+    await api.get('/auth/csrf', { signal: limit.signal })
+    return await api.post('/floor/sync', { body, idempotencyKey: newIdempotencyKey(), schema: syncAnswer, signal: limit.signal })
+  } finally {
+    clearTimeout(timer)
+  }
 }
 
 export function fetchMine(api: ApiClient): Promise<MineAnswer> {

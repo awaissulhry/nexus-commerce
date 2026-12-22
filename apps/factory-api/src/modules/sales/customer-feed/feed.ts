@@ -15,7 +15,7 @@ import type { CommandCaller } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { erasedAmong, feedAudienceWhere, skippedPartsOf } from '../../../platform/threads/feed-depth'
 import { recordLabelOf } from '../../../platform/threads/labels'
-import { orderWallFilter } from '../../../platform/threads/order-wall'
+import { conversationFilter } from '../../../platform/threads/order-wall'
 import { mayOnThread, wallScopesOf } from '../../../platform/threads/records'
 import { afterCursor, cursorOf, messageViewOf, NO_LINKS, visibleAttachments } from '../../../platform/threads/threads'
 import { officeContextOf } from '../orders/access'
@@ -225,11 +225,8 @@ export async function readCustomerFeed(caller: CommandCaller, partyId: string, q
     // Each conversation as its own read checks it (its scope, its gate: a rider's measurements need sales.measurements.view).
     // An order's conversation asks the right to see that order too, as everywhere else (platform/threads/order-wall): who sees no orders reads
     // none of their words here either.
-    const orderWall = await orderWallFilter(client, context)
-    const readable = merged.filter((thread) => {
-      const scope = scopes(thread)
-      return customerFeedKindOf(thread.recordType) !== null && mayOnThread(actor, THREADS_READ, thread.recordType, scope) && orderWall({ type: thread.recordType, id: thread.recordId }, scope)
-    })
+    const reads = await conversationFilter(client, context, THREADS_READ)
+    const readable = merged.filter((thread) => customerFeedKindOf(thread.recordType) !== null && reads({ type: thread.recordType, id: thread.recordId }, scopes(thread)))
     const byId = new Map(readable.map((thread) => [thread.id, thread] as const))
 
     const viewWhere = feedAudienceWhere(audience)
