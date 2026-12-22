@@ -97,11 +97,7 @@ export function WaitedWindow({ model, actions }: { readonly model: WaitedWindowM
         {waited.ended > 0 && <p className="fw-cnx-sub">{t('waited.ended', { count: waited.ended })}</p>}
         {model.asksCode && (
           <div className="fw-nb-code">
-            <span className="fw-nb-login-words">
-              <b>{t('code.title')}</b>
-              <span>{t('code.hint')}</span>
-            </span>
-            <CodeInput value={model.code} onChange={(code) => actions?.onCode?.(code)} label={t('code.title')} hint={null} error={model.codeProblem} busy={model.busy} autoFocus labels={ds.codeInput} />
+            <CodeInput value={model.code} onChange={(code) => actions?.onCode?.(code)} label={t('code.title')} hint={t('code.hint')} error={model.codeProblem} busy={model.busy} autoFocus labels={ds.codeInput} />
           </div>
         )}
       </div>

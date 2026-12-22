@@ -197,11 +197,7 @@ function CodeAsked({ model, onCode }: { readonly model: { readonly code: string;
   const ds = useDsWords()
   return (
     <div className="fw-nb-code">
-      <span className="fw-nb-login-words">
-        <b>{t('code.title')}</b>
-        <span>{t('code.hint')}</span>
-      </span>
-      <CodeInput value={model.code} onChange={(code) => onCode?.(code)} label={t('code.title')} hint={null} error={model.codeProblem} busy={model.busy} autoFocus labels={ds.codeInput} />
+      <CodeInput value={model.code} onChange={(code) => onCode?.(code)} label={t('code.title')} hint={t('code.hint')} error={model.codeProblem} busy={model.busy} autoFocus labels={ds.codeInput} />
     </div>
   )
 }

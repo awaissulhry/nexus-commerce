@@ -324,7 +324,7 @@
     "file": "the e-invoice file",
     "name": "Tax office",
     "none": "No connection to the tax office. Your bookkeeper sends the e-invoice file: you find it on the invoice.",
-    "practice": "practice only: nothing leaves"
+    "practice": "not connected. Practice: nothing leaves"
   },
   "tick": {
     "all": "Pick all",
