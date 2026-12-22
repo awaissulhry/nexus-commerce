@@ -124,7 +124,7 @@ export function DeliveriesView({ model, onAction }: { readonly model: Deliveries
                 </thead>
                 <ComingRows title={t('deliveries.group.late', { count: groups.late.length })} rows={groups.late} model={model} onAction={onAction} />
                 <ComingRows title={t('deliveries.group.today', { count: groups.today.length })} rows={groups.today} model={model} onAction={onAction} />
-                <CustomerRows rows={groups.customers} model={model} onAction={onAction} />
+                <CustomerRows rows={groups.customers} onAction={onAction} />
                 <CameRows title={t('deliveries.group.waits', { count: groups.waits.length })} rows={groups.waits} model={model} onAction={onAction} />
                 <ComingRows title={t('deliveries.group.next', { count: groups.next.length })} rows={groups.next} model={model} onAction={onAction} />
                 <CameRows title={t('deliveries.group.came')} rows={groups.came} model={model} onAction={onAction} />
@@ -245,7 +245,7 @@ function ComingRows({ title, rows, model, onAction }: { readonly title: string; 
   )
 }
 
-function CustomerRows({ rows, model, onAction }: { readonly rows: readonly FromCustomer[]; readonly model: DeliveriesModel; readonly onAction: Act }) {
+function CustomerRows({ rows, onAction }: { readonly rows: readonly FromCustomer[]; readonly onAction: Act }) {
   const t = useStockWords()
   const locale = useLocale()
   const things = useThings()
