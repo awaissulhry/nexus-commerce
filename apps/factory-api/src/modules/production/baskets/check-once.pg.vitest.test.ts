@@ -68,6 +68,8 @@ const SESSIONS: Record<string, SessionContext> = {
   planner: office([grant(['workorders.view', 'workorders.manage', 'workorders.release'])]),
   cutter: floor(A.cutter),
   sew1: floor(A.sew1),
+  /** The same person, who may take a basket here by hand. */
+  taker: { ...floor(A.sew1), grants: [{ permissions: [...FLOOR, 'production.baskets.move'], companies: [A.companyA], sites: [A.siteA1], parties: 'all' }] } as SessionContext,
   pack: floor(A.pack),
   docs: office([grant(TRAVEL_DOCUMENT_PERMISSIONS)]),
   rules: office([grant(['quality.inspections.view', 'quality.settings.manage'])]),
@@ -224,7 +226,7 @@ async function salesOrderLine(pieces: number, number = 'SO'): Promise<string> {
   )
   return lineId
 }
-type Orders = 'papers' | 'floor' | 'office' | 'faults' | 'printed' | 'way' | 'back' | 'again' | 'old' | 'serial' | 'mended' | 'corrected' | 'ten' | 'hand' | 'bare' | 'lots'
+type Orders = 'papers' | 'floor' | 'office' | 'faults' | 'printed' | 'way' | 'back' | 'again' | 'old' | 'serial' | 'mended' | 'corrected' | 'ten' | 'hand' | 'bare' | 'lots' | 'round'
 const WO = {} as Record<Orders, Json>
 const BASKETS = {} as Record<Orders, Json[]>
 const cellOf = (name: Orders): string => WO[name].cells[0].id
@@ -1143,6 +1145,71 @@ describe('a check of the whole lot that was opened before is finished on its own
     expect([refused.status, pathsOf(refused.body.error)[0]]).toEqual([409, 'refusal/CHECK_ON_ITS_PAGE'])
     await as(inspector1.browser, 'POST', `/quality/inspections/${inspection.id}/cancel`, { version: inspection.version, reason: 'Checked basket by basket' })
     expect(await pressOffice(inspector2, basket)).toMatchObject({ released: true })
+  })
+})
+
+// ---- something bad in a basket that came back, after a later step found one bad ----------------------------------------------------
+
+describe('ten garments: one bad at the second step, back to the first, one more bad there', () => {
+  let basket: Json
+  let requestId: string
+  const scan = (session: string, seq: number, good: number, bad = 0) =>
+    call(session, 'POST', '/production/scans', { clientScanId: press(), code: basket.code, workOrderOperationId: opOf('round', seq), good, ...(bad > 0 ? { scrap: [{ reason: 'STAIN', quantity: bad }] } : {}) })
+  const move = (session: string, seq: number, more: Json = {}) => call(session, 'POST', '/production/baskets/move', { bundleIds: [basket.id], toOperationId: opOf('round', seq), kind: 'TAKEN_HERE', clientEventId: press(), ...more }, freshKey())
+  const page = () => basketRead(bench, basket)
+
+  beforeAll(async () => {
+    await addLot('ROUND', ['H17'])
+    await sewnOrder('round', await salesOrderLine(20, 'SO-ROUND'), 10, 'H17', { bundleSize: 10, untouched: 1 })
+    ;[basket] = BASKETS.round as [Json]
+    await report('cutter', 'round', basket, 10)
+    expect((await scan('sew1', 20, 9, 1)).statusCode).toBe(201)
+    await leaderMoves('round', basket, 10, 'BACK')
+  })
+
+  it('the ask keeps this step’s own count (nine of ten) and says what is left: eight', async () => {
+    expect((await page()).basket.atStep).toBe(9)
+    const asked = await scan('cutter', 10, 8, 1)
+    expect(asked.statusCode, asked.body).toBe(201)
+    expect(asked.json()).toMatchObject({ scan: null, moved: false, countAsked: true })
+    const [request] = await admin<Json>(`SELECT id::text, "goodQuantity" AS good, "scrapQuantity" AS scrap FROM "ScanCorrectionRequest" WHERE "bundleId" = $1 AND status = 'PENDING'`, [basket.id])
+    expect(request).toMatchObject({ good: 9, scrap: 1 })
+    requestId = request!.id
+    expect((await page()).countWaits).toMatchObject({ requestId, good: 8, scrap: 1 })
+  })
+
+  it('until the answer nobody carries it on: not "Take it here", not a Done of the next step; the team leader may, with a reason', async () => {
+    const taken = await move('taker', 20)
+    expect([taken.statusCode, taken.json().moved, taken.json().stayWords[0]]).toEqual([201, 0, expect.stringContaining('a new count waits for the team leader')])
+    const next = await scan('sew1', 20, 9)
+    expect([next.statusCode, pathsOf(next.json().error)[0]]).toEqual([409, 'refusal/ASKED_ALREADY'])
+    const asked = await move('leader', 20)
+    expect([asked.statusCode, pathsOf(asked.json().error)]).toEqual([409, ['override/COUNT_WAITS']])
+    const passed = await move('leader', 20, { override: { reason: 'It is needed at the machine now (made up).', codes: ['COUNT_WAITS'] } })
+    expect([passed.statusCode, passed.json().moved], passed.body).toEqual([201, 1])
+    // The page there still says that a count waits.
+    expect(await page()).toMatchObject({ place: { operationId: opOf('round', 20) }, countWaits: { requestId } })
+  })
+
+  it('there and back again frees nothing: the Done waits for the same answer', async () => {
+    await leaderMoves('round', basket, 10, 'BACK')
+    const again = await scan('cutter', 10, 9)
+    expect([again.statusCode, pathsOf(again.json().error)[0]]).toEqual([409, 'refusal/ASKED_ALREADY'])
+    expect((await page()).countWaits).toMatchObject({ requestId, good: 8 })
+  })
+
+  it('after the yes eight go on: at the next step, at Quality, and eight are released', async () => {
+    const yes = await call('counter1', 'POST', `/production/scans/corrections/${requestId}/approve`, {}, freshKey())
+    expect(yes.statusCode, yes.body).toBeLessThan(300)
+    expect(await page()).toMatchObject({ place: { operationId: opOf('round', 20) }, countWaits: null, basket: { atStep: 8 } })
+    const sewn = await scan('sew1', 20, 8)
+    expect(sewn.json(), sewn.body).toMatchObject({ scan: null, moved: true })
+    expect(await page()).toMatchObject({ place: { operationId: opOf('round', 30) }, basket: { atStep: 8 } })
+    await tickAll(basket)
+    // The team leader carried it by hand meanwhile, so the inspector says that they made none of it.
+    expect(await pressBench(basket, { notMakerStatement: true })).toMatchObject({ released: true })
+    expect((await releasesOf(basket)).map((row) => row.quantity)).toEqual([8])
+    expect((await page()).basket.atStep).toBe(8)
   })
 })
 

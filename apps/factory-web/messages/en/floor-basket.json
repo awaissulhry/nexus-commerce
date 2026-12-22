@@ -204,6 +204,7 @@
     },
     "leaderBack": "Only the team leader moves a basket back.",
     "packFirst": "Pack it first: Packed at Packing makes it ready to ship.",
+    "countWaits": "A new count waits for your yes or no: the basket’s page has it. Moved now, it goes with the old count.",
     "leaderRoute": "Only the team leader changes the route.",
     "stay_one": "{count} stays: this step is not on its route",
     "stay_other": "{count} stay: this step is not on their route",
@@ -393,6 +394,7 @@
     "ASKED_ALREADY": "The team leader has the new count of this basket already. It goes on after their yes.",
     "WAITS_INSPECTION": "This basket waits for its final inspection. When it passes, the basket goes on by itself.",
     "NOT_CHECKED": "Not checked yet. Bring the basket back to Quality.",
+    "COUNT_WAITS": "A new count waits for your yes or no: it stands on this page.",
     "OPEN_BY_OTHER": "Someone else is working on this basket. Ask your team leader.",
     "takeOver": "You cannot take over this basket now. Someone works on it, or it is with another team.",
     "ALREADY_RUNNING": "You are working on this basket already.",
@@ -421,7 +423,8 @@
       "PACK_FIRST": "Pack it first: Packed makes it ready to ship.",
       "NOT_A_BASKET": "This is not a basket of this site.",
       "HELD": "The basket is on hold. Ask your team leader.",
-      "RELEASED": "The basket is released. Take the release back first, then send it back."
+      "RELEASED": "The basket is released. Take the release back first, then send it back.",
+      "COUNT_WAITS": "A new count waits for the team leader. The basket stays until then."
     },
     "forbidden": "This is not open to you. Ask your team leader.",
     "other": "This cannot be done now. Ask your team leader.",
@@ -474,6 +477,7 @@
       "takeOver": "Take over",
       "takeOverRunning": "Pause for them and take over",
       "readyToShip": "Ready to ship anyway",
+      "move": "Move it anyway",
       "give": "Give it to {name}",
       "giveRunning": "Pause for them and give it to {name}",
       "noPhoto": "Sign: no photo"

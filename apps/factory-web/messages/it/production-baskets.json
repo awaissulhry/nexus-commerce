@@ -46,6 +46,7 @@
     "moveHint": "Avanti o indietro, a un reparto del suo percorso. Lo storico tiene chi l'ha spostato.",
     "why": "Perché indietro?",
     "packFirst": "Prima imballalo: Imballato in Imballaggio lo rende pronto da spedire.",
+    "countWaits": "Un nuovo conteggio di questo cesto aspetta un sì o un no. Spostato ora, va via con il conteggio vecchio.",
     "readyAnyway": "Pronto da spedire comunque",
     "backLeader": "Solo il responsabile di produzione o il capo squadra riporta indietro un cesto.",
     "moved": "{code}: spostato a {place}. Il reparto lo vede subito.",

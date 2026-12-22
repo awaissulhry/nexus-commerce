@@ -46,8 +46,7 @@ import { couponForScan } from '../bundles/coupons'
 import { newCountCall } from '../calls/new-count'
 import { floorRecordSubjectFor, hasAcknowledgedNotice, scanSubjectFor } from '../settings/subject'
 // W2b B-W2b-29: a bundle scanned ends the running off-standard block (MES-156).
-import { cameBackCounts, garmentsAt, newCountNote } from '@nexus/factory-domain/production/baskets/garments'
-import { lastMove } from '@nexus/factory-domain/production/baskets/place'
+import { cameBackCounts, newCountNote } from '@nexus/factory-domain/production/baskets/garments'
 import { believedTime } from '@nexus/factory-domain/production/offstandard/rules'
 import { endRunningBlock } from '../offstandard/writes'
 import { startOnFirstWork } from '../work-orders/moves'
@@ -55,6 +54,7 @@ import { stationBlock } from '../../plant/checks'
 import { basketHoldsOnScan } from '../../quality/holds/checks'
 import { checkStopsParting, releasedBaskets } from '../../quality/final/basket-check'
 // owr-s5-c15-fold (BLOCKS.md C12, C13, C19): an act of work on a passed basket declares the pass (the override kit).
+import { newCountWaits } from '../baskets/new-count-waits'
 import { declarePasses } from '../baskets/pass-declare'
 import { firstPieceAt } from '../terminal/first-piece'
 import { floorOf, mayScan, officeOf, ScanRefusedError, refuse, systemView } from './access'
@@ -591,25 +591,26 @@ export async function reportInCommand(tools: CommandTools, work: ReportWork): Pr
   // The second Done (where today's rule would refuse ALREADY_REPORTED): the step's report is older than the hand move that put
   // the basket back here → a FORWARD move to the next step of its route; no second scan, no pay, no cost (both triggers stay).
   const doneAt = named ?? (station ? ((found) => (found.ok ? found.operation.id : null))(operationFor({ operations: basket.route, station: { code: station.code, kind: station.kind }, standing: flow.standing, bundleId: locked.bundle.id, bundle: bundleFacts })) : null)
+  // A new count of this basket waits for the team leader: it leaves the step with the answer, by no Done of this step or of another.
+  const waiting = await newCountWaits(tx, standing)
+  if (waiting && waiting.workOrderOperationId === basket.place.operationId) refuse(countWaitsRefusal(locked.bundle.code))
   if (isOpenFor(workOrder.status, holdPassed) && locked.refusal === null && isSecondDone(basket, flow.standing, locked.bundle.id, doneAt)) {
     // The second Done writes no count: a garment found bad now would be lost with it. It becomes an ask to correct the count that stands, and the
     // basket waits here for the yes; the corrected count is newer than the move back, so it moves the basket on by itself.
     const counted = standing.get(standingKey(locked.bundle.id, doneAt!)) ?? null
     const bad = work.counts.scrap + work.counts.rework > 0
-    // The ask of such a Done holds the basket until its answer; any other (the first round's, the office's) holds only a second ask of the same count.
-    const cameBackAt = lastMove(basket.moves)?.serverTime.getTime() ?? 0
-    const pending = counted ? await readCorrectionRequests(tx, { scanIds: [counted.id], status: 'PENDING' }) : []
-    if (pending.some((request) => bad || (request.reason === CAME_BACK_REASON && Date.parse(request.serverTime) > cameBackAt))) refuse(countWaitsRefusal(locked.bundle.code))
+    // Another ask of the same count (the first round's, the office's) holds only a second ask of it.
+    if (bad && counted && (await readCorrectionRequests(tx, { scanIds: [counted.id], status: 'PENDING' })).length > 0) refuse(countWaitsRefusal(locked.bundle.code))
     if (bad) {
       if (!counted || onBehalf || context.deviceId === null) return refuse(countStandsRefusal(locked.bundle.code))
       // Behind the final check no count gets worse: the release is taken back first (as at the first Done), or nobody could say yes.
       const checked = await checkStopsParting(tx, { id: locked.bundle.id, code: locked.bundle.code, workOrderId: workOrder.id })
       if (checked) return refuse(checked)
-      const found = cameBackCounts({ standing: counted, standingLines: (await readDefects(tx, [counted.id])).get(counted.id) ?? [], here: garmentsAt(locked.bundle, basket.route, doneAt!, flow), found: work.lines })
+      const found = cameBackCounts({ basket: locked.bundle, route: basket.route, stepId: doneAt!, flow, standing: counted, standingLines: (await readDefects(tx, [counted.id])).get(counted.id) ?? [], found: work.lines })
       const counts = { good: found.good, scrap: found.scrap, rework: found.rework }
       const no = correctionAskRefusal({ workOrder, bundle: { code: locked.bundle.code, quantity: flow.quantity }, standing: flow.standing, target: counted, operations, scans, counts, lines: found.lines, targetLines: [], viewer: { scanSubject, workerId: person, stationId: work.stationId }, pending: false, forOther: true, guarded: true })
       if (no) refuse(no)
-      await work.callToCount?.(tools, counts.good, work.lines)
+      await work.callToCount?.(tools, found.left, work.lines)
       return { asked: await writeAsk(tools, { workOrder, target: counted, counts, lines: found.lines, reason: CAME_BACK_REASON, askedById: scanSubject === 'WORKER' ? context.actorId : null, stationId: work.stationId, deviceId: context.deviceId, clientRequestId: work.input.clientScanId, deviceTime: work.deviceTime, note: { cameBack: true } }) }
     }
     // owb-fl-lm16: the office's move names the person it counts for (the floor's, as before, its signed-in worker).

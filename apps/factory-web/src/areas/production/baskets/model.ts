@@ -119,7 +119,7 @@ export function movedTo(steps: readonly RouteStep[], toOperationId: string | nul
  * else the API's words.
  */
 export function basketAnywayWords(warnings: readonly OverrideWarning[], say: (key: string) => string): OverrideWarning[] {
-  const own: Readonly<Record<string, string>> = { PACK_FIRST: 'window.packFirst', NOT_QUALIFIED: 'window.notQualified' }
+  const own: Readonly<Record<string, string>> = { PACK_FIRST: 'window.packFirst', COUNT_WAITS: 'window.countWaits', NOT_QUALIFIED: 'window.notQualified' }
   return warnings.map((warning) => ({ code: warning.code, words: own[warning.code] ? say(own[warning.code]!) : warning.words }))
 }
 
