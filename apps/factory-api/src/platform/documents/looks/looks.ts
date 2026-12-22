@@ -5,7 +5,7 @@ import { COMPANIES_MANAGE, DOCUMENTS_VIEW, FILES_UPLOAD } from '@nexus/factory-d
 import { BRANDING_MANAGE } from '@nexus/factory-domain/branding/permissions'
 import { ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
-import { can, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
+import { can, scopeWhere, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso, type Clock } from '@nexus/factory-domain/core/time'
 import { composeDocument } from '@nexus/factory-domain/documents/compose'
 import { strangeAccounts, wordsOfDesign } from '@nexus/factory-domain/documents/look/accounts'
@@ -330,7 +330,11 @@ export async function insertLook(tools: CommandTools, look: NewLook): Promise<Lo
   return row
 }
 
-const actorIdOf = (tools: Pick<CommandTools, 'context'>): string => tools.context.actorId
+/** Only the office writes looks (officeOf at every door): anybody else has no name to write. */
+const actorIdOf = (tools: Pick<CommandTools, 'context'>): string => {
+  if (tools.context.audience !== 'office') throw new ForbiddenError()
+  return tools.context.actorId
+}
 
 /** POST /documents/looks: a draft for everybody or one customer; the open one of the same people instead. */
 export async function createLook(caller: CommandCaller, body: { readonly companyId: string; readonly partyId?: string | undefined; readonly from?: string | undefined; readonly ready?: ReadyLook | undefined }, idempotencyKey?: string): Promise<{ look: LookWithDesign; created: boolean }> {
@@ -450,7 +454,7 @@ export async function useLook(caller: CommandCaller, lookId: string, body: { rea
 }
 
 /** A design written as the next version of these people and used at once, in one command. */
-async function writeAndUse(caller: CommandCaller, name: string, look: NewLook, papers: readonly Paper[], input: unknown, idempotencyKey?: string): Promise<{ look: LookView }> {
+async function writeAndUse(caller: CommandCaller, name: Permission, look: NewLook, papers: readonly Paper[], input: unknown, idempotencyKey?: string): Promise<{ look: LookView }> {
   await refuseDesign(caller, look, look.design, look.design)
   const { result } = await command(caller, { name, idempotencyKey, input }, async (tools) => {
     const draft = await insertLook(tools, look)
