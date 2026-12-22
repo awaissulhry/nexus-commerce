@@ -6,7 +6,8 @@ import { STANDARD_LABEL_SIZE, standardLanguages, type StandardLanguages } from '
 import { computeComposition } from '@nexus/factory-domain/compliance/textile-rules/composition'
 import { can, scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { DOCUMENT_KINDS, documentStatus, type DocumentKind } from '@nexus/factory-domain/product/compliance/rules'
-import { usualMeasuresOf } from '@nexus/factory-domain/product/sizes/usual'
+import type { BodyMeasures } from '@nexus/factory-domain/product/sizes/rules'
+import { usualMeasuresOf, waitsForALook } from '@nexus/factory-domain/product/sizes/usual'
 import { printerTooSmall, type LabelWhy } from '@nexus/factory-domain/production/serials/rules'
 import { OPEN_STATUSES } from '@nexus/factory-domain/sales/orders/orders'
 import type { CommandCaller } from '../../../core/command'
@@ -26,7 +27,7 @@ import { assertMayManage, labelStyleOf, officeOf, readVisibleStyle, TEMPLATE_SEL
  * release of its garments ask beside it (`asks`), so that nobody solves one thing and then meets the next:
  *
  *   MEASURES            sizes that do not say which body they are for (`usual`: the usual ones can be written into the list in one press)
- *   MEASURES_TO_CHECK   the sizes say the usual ones, and nobody of the maker looked at them yet: it stops nothing
+ *   MEASURES_TO_CHECK   sizes that still say the usual ones for men: no label prints before somebody of the maker says that they are right
  *   PAPER               the declaration or the leaflet is not on file in a language the label prints
  *   CERTIFICATE         no certificate covers every colour and size
  *   NO_PRINTER          the site that makes the garments has no label printer; PRINTER_TOO_SMALL: it has one with smaller labels
@@ -44,37 +45,59 @@ export interface LabelQuestion {
 
 export type LabelAsk =
   | { readonly kind: 'MEASURES'; readonly scaleId: string; readonly sizes: string[]; readonly usual: boolean }
-  | { readonly kind: 'MEASURES_TO_CHECK'; readonly scaleId: string }
+  | { readonly kind: 'MEASURES_TO_CHECK'; readonly scaleId: string; readonly sizes: string[] }
   | { readonly kind: 'PAPER'; readonly paper: DocumentKind; readonly languages: string[] }
   | { readonly kind: 'CERTIFICATE' }
   | { readonly kind: 'NO_PRINTER'; readonly siteId: string; readonly site: string }
   | { readonly kind: 'PRINTER_TOO_SMALL'; readonly siteId: string; readonly site: string; readonly printer: NonNullable<LabelWhy['printer']>; readonly label: { readonly widthMm: string; readonly heightMm: string } }
 
-/** The fibres of each part that can be told from the materials, and whether the garment has parts of animal origin beside fabric. */
-async function compositionOfStyle(client: Reader, styleId: string): Promise<{ readonly composition: CompositionPart[]; readonly animalOriginPhrase: boolean }> {
-  const revisions = await client.styleRevision.findMany({ where: { styleId }, select: { id: true, status: true }, orderBy: { revision: 'desc' } })
-  const revision = revisions.find((row) => row.status === 'DRAFT') ?? revisions.find((row) => row.status === 'RELEASED') ?? null
-  if (!revision) return { composition: [], animalOriginPhrase: false }
-  const { colourways } = await revisionLines(client, { styleId, revisionId: revision.id, size: null })
-  const computed = computeComposition(colourways[0]?.lines ?? [])
-  const composition = computed.parts.flatMap((part) => (part.fibres && part.fibres.length > 0 ? [{ part: part.part, fibres: part.fibres.map(({ fibre, percent }) => ({ fibre, percent })) }] : []))
-  return { composition, animalOriginPhrase: composition.length > 0 && computed.animalParts.length > 0 }
+/**
+ * The versions the garments are made to, whose materials the label names: those the open work of this product stands on, else the released
+ * one, else the newest. Never a version somebody only started to write while another one is made.
+ */
+async function madeTo(client: Reader, styleId: string): Promise<string[]> {
+  const work = await client.workOrder.findMany({ where: { styleId, status: { in: ['RELEASED', 'IN_PROGRESS', 'ON_HOLD', 'COMPLETED'] }, styleRevisionId: { not: null } }, select: { styleRevisionId: true }, distinct: ['styleRevisionId'], orderBy: { styleRevisionId: 'asc' } })
+  const inWork = work.flatMap((row) => row.styleRevisionId ?? [])
+  if (inWork.length > 0) return inWork
+  const chosen = chosenRevision(await client.styleRevision.findMany({ where: { styleId }, select: REVISION_SELECT, orderBy: { revision: 'asc' } }), undefined)
+  return chosen ? [chosen.id] : []
+}
+
+/** The path of a label whose fibres are not the same in every colour (or in two versions that are made now): one label cannot say them. */
+export const COLOURS_DIFFER = 'composition/colours'
+
+/**
+ * The fibres of each part that can be told from the materials, and whether the garment has parts of animal origin beside fabric.
+ * `coloursDiffer`: another colour is made of something else, so no label made from one of them is true for the other.
+ */
+async function compositionOfStyle(client: Reader, styleId: string): Promise<{ readonly composition: CompositionPart[]; readonly animalOriginPhrase: boolean; readonly coloursDiffer: boolean }> {
+  const colourways: Awaited<ReturnType<typeof revisionLines>>['colourways'][number][] = []
+  for (const revisionId of await madeTo(client, styleId)) colourways.push(...(await revisionLines(client, { styleId, revisionId, size: null })).colourways)
+  const said = colourways.map(({ lines }) => {
+    const computed = computeComposition(lines)
+    const composition = computed.parts.flatMap((part) => (part.fibres && part.fibres.length > 0 ? [{ part: part.part, fibres: part.fibres.map(({ fibre, percent }) => ({ fibre, percent })) }] : []))
+    return { composition, animalOriginPhrase: composition.length > 0 && computed.animalParts.length > 0 }
+  })
+  const first = said[0] ?? { composition: [], animalOriginPhrase: false }
+  return { ...first, coloursDiffer: said.some((one) => JSON.stringify(one) !== JSON.stringify(first)) }
 }
 
 /** The label's content from the product's own facts. A product of the whole factory names no company: the maker is the one the work is for. */
 export async function standardContent(client: Reader, style: StyleRow, companyId: string | null, languages: readonly string[]) {
   const maker = await readMaker(client, { brandPartyId: style.brandPartyId, companyId: style.companyId ?? companyId }, null)
-  return {
+  const { coloursDiffer, ...composition } = await compositionOfStyle(client, style.id)
+  const content = {
     name: `${style.name} garment label`.slice(0, 120),
     languages: [...languages],
     makerPartyId: maker?.makerPartyId ?? null,
     makerName: maker?.makerName ?? '',
     makerAddress: maker?.makerAddress ?? '',
-    ...(await compositionOfStyle(client, style.id)),
+    ...composition,
     care: [],
     layout: DEFAULT_LAYOUT as unknown as Prisma.InputJsonValue,
     ...STANDARD_LABEL_SIZE,
   }
+  return { content, coloursDiffer }
 }
 
 /** The languages the declaration and the leaflet of this revision are on file in: those of both, else those of one. */
@@ -129,8 +152,9 @@ async function measureAsks(client: Reader, style: StyleRow): Promise<LabelAsk[]>
   const scale = await client.sizeScale.findUnique({ where: { id: style.sizeScaleId }, select: { id: true, usualMeasures: true } })
   const sizes = await client.size.findMany({ where: { scaleId: style.sizeScaleId, code: { in: style.sizes } }, select: { code: true, bodyMeasures: true }, orderBy: { seq: 'asc' } })
   const bare = sizes.filter((size) => !hasWholeRange(labelMeasuresOf(size.bodyMeasures)))
+  const waiting = sizes.filter((size) => waitsForALook({ usualMeasures: scale?.usualMeasures ?? false }, { code: size.code, bodyMeasures: labelMeasuresOf(size.bodyMeasures) as BodyMeasures | null }))
   if (bare.length > 0) return [{ kind: 'MEASURES', scaleId: style.sizeScaleId, sizes: bare.map((size) => size.code), usual: bare.every((size) => size.bodyMeasures === null && usualMeasuresOf(size.code) !== null) }]
-  return scale?.usualMeasures ? [{ kind: 'MEASURES_TO_CHECK', scaleId: style.sizeScaleId }] : []
+  return waiting.length > 0 ? [{ kind: 'MEASURES_TO_CHECK', scaleId: style.sizeScaleId, sizes: waiting.map((size) => size.code) }] : []
 }
 
 /** The label printers of the sites that make the product (its work, else the plants of the company), against the label's size. */
@@ -180,9 +204,9 @@ export async function planStandardLabel(caller: CommandCaller, question: LabelQu
     asks.push(...(await printerAsks(client, style, question, size)))
     let missing: string[] = []
     if (!own) {
-      const content = await standardContent(client, style, question.companyId ?? null, languages)
+      const { content, coloursDiffer } = await standardContent(client, style, question.companyId ?? null, languages)
       const facts = { id: style.id, code: style.code, revision: 1, status: 'DRAFT' as const, styleId: style.id, companyId: style.companyId, storedProblems: [], importerName: null, importerAddress: null, ...content, layout: DEFAULT_LAYOUT }
-      missing = activationProblems(facts, labelStyleOf(style), todayOf()).map((problem) => problem.path)
+      missing = [...(coloursDiffer ? [COLOURS_DIFFER] : []), ...activationProblems(facts, labelStyleOf(style), todayOf()).map((problem) => problem.path)]
     }
     return { style, inUse, plan, languages, asks, missing, others: await othersOf(client, context, question) }
   })

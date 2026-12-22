@@ -144,6 +144,17 @@ describe('the made-to-measure route (PRD-288)', () => {
     expect(codes(bare)).toEqual(['body_measures_missing'])
   })
 
+  it('the usual measures of a man, which nobody of the maker looked at, answer nothing: neither covered nor outside', () => {
+    const request = mtm([allowing], rider)
+    if (!('madeToMeasure' in request)) throw new Error('made to measure')
+    const waiting = { ...request, madeToMeasure: { ...request.madeToMeasure, notLookedAt: ['50'] } }
+    expect(certificateGate(request).allowed).toBe(true)
+    expect(codes(waiting)).toEqual(['body_measures_not_looked_at'])
+    expect(certificateGate(waiting)).toMatchObject({ reasons: [{ message: expect.stringContaining('50 say the usual measures for men: look at them first') }] })
+    // A size the certificate does not cover is not asked.
+    expect(certificateGate({ ...request, madeToMeasure: { ...request.madeToMeasure, notLookedAt: ['60'] } }).allowed).toBe(true)
+  })
+
   it('still refuses an expired certificate on the made-to-measure route', () => {
     expect(codes(mtm([cover({ allowsMadeToMeasure: true }, { status: 'EXPIRED' })], rider))).toEqual(['certificate_expired'])
   })

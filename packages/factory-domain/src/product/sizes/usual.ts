@@ -1,4 +1,4 @@
-import type { BodyMeasure, BodyMeasures } from './rules'
+import { normaliseBodyMeasures, type BodyMeasure, type BodyMeasures } from './rules'
 
 /**
  * The two size lists most clothes are made in: suits and jackets by number, shirts and knitwear by letter. "Fill in the usual things"
@@ -6,8 +6,9 @@ import type { BodyMeasure, BodyMeasures } from './rules'
  * The codes are the sizes as they are said.
  *
  * Each size comes with the body it is usually made for, because the label of a protective garment must say it and prints nothing without
- * it. These numbers are a start value for men's clothes, not the maker's own: the list says so (`SizeScale.usualMeasures`) until somebody
- * of the maker looked at them. Where they come from:
+ * it. These numbers are a start value for MEN's clothes, not the maker's own: the list says so (`SizeScale.usualMeasures`) until somebody
+ * of the maker looked at them. Until then a label with them waits, and whether a certificate covers a garment made to measure is not
+ * answered from them (`waitsForALook`). Where they come from:
  *
  *   chest    a size by number is half the chest it is for (50: 100 cm), in steps of 4 cm, so 2 cm to each side
  *   waist    12 cm less than the chest: the usual difference in the European size tables for men (EN 13402-3)
@@ -41,4 +42,13 @@ export function usualMeasuresOf(size: string): BodyMeasures | null {
   if (!pair) return null
   const [first, last] = pair
   return { chest: range(first * 2, last * 2), height: range(HEIGHT[first]!, HEIGHT[last]!), waist: range(first * 2 - WAIST_LESS, last * 2 - WAIST_LESS) }
+}
+
+/**
+ * This size of a list that nobody looked at yet still says the usual numbers of a man. A size with its own numbers is the maker's word at
+ * once, also in such a list.
+ */
+export function waitsForALook(scale: { readonly usualMeasures: boolean }, size: { readonly code: string; readonly bodyMeasures: BodyMeasures | null }): boolean {
+  const usual = scale.usualMeasures ? usualMeasuresOf(size.code) : null
+  return usual !== null && JSON.stringify(normaliseBodyMeasures(size.bodyMeasures)) === JSON.stringify(normaliseBodyMeasures(usual))
 }

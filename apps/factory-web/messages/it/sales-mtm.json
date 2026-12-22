@@ -432,6 +432,7 @@
     "certificateOk": "Il certificato {number} copre questo capo.",
     "certificateNo_one": "Il certificato non lo copre ({count} motivo; punti: {points}).",
     "certificateNo_other": "Il certificato non lo copre ({count} motivi; punti: {points}).",
+    "certificateLook": "Non si sa ancora: le taglie hanno le misure del corpo usuali da uomo, e nessuno le ha guardate. Prima guardale, nella lista delle taglie.",
     "outsideMeans": "Fuori: la riga del preventivo mostra un errore e «Crea ordine» resta in attesa finché un modellista non lo controlla.",
     "outsideQuote": "Fuori dall’intervallo certificato: la riga del preventivo mostrerà un errore e l’ordine resterà in attesa."
   },

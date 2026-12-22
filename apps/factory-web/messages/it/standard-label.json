@@ -10,6 +10,7 @@
     "ppeStandard": "Il prodotto non indica una norma di sicurezza.",
     "ppeClass": "Il prodotto non indica una classe di sicurezza.",
     "notifiedBodyNumber": "Un prodotto di categoria III vuole il numero del suo organismo notificato sull'etichetta.",
+    "colours": "I colori non sono fatti delle stesse fibre: un'etichetta sola non può nominarle per tutti. Scrivila tu: ogni parte con il suo colore.",
     "other": "Qualcosa sull'etichetta non è completo.",
     "started": "Un'etichetta di questo prodotto è già iniziata: finiscila.",
     "forbidden": "Il tuo ruolo non crea un'etichetta per questo prodotto.",
@@ -24,7 +25,7 @@
   "asksTitle": "Per la stampa e il rilascio serve anche:",
   "ask": {
     "measures": "Le misure del corpo per le taglie {sizes}.",
-    "measuresToCheck": "Le misure del corpo sono quelle usuali. Guardale una volta.",
+    "measuresToCheck": "Le taglie {sizes} hanno le misure del corpo usuali da uomo, e nessuno le ha ancora guardate: prima nessuna etichetta si stampa.",
     "declaration": "La dichiarazione UE in {languages}.",
     "leaflet": "Il foglio per chi la usa in {languages}.",
     "certificate": "Un certificato per ogni colore e taglia.",
@@ -40,5 +41,10 @@
     "printerAdd": "Aggiungi una stampante",
     "printerChange": "Cambia la stampante"
   },
-  "fillFailed": "Le misure non sono state scritte. Apri le taglie."
+  "fillFailed": "Le misure non sono state scritte. Apri le taglie.",
+  "said": {
+    "made_one": "Ora {count} prodotto ha la sua etichetta.",
+    "made_other": "Ora {count} prodotti hanno la loro etichetta.",
+    "open": "Non ancora: {name}. {why}"
+  }
 }

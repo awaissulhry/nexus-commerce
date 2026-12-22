@@ -153,6 +153,8 @@ export interface LabelSize {
   readonly scaleId: string
   readonly scaleCode: string
   readonly bodyMeasures: LabelBodyMeasures | null
+  /** Its body measures are the usual ones for men, and nobody of the maker said yet that they are right (product/sizes/usual). */
+  readonly waitsForALook?: boolean
 }
 
 /** The batch number (a work order's) or the garment's serial; value null in a preview. */
@@ -380,6 +382,9 @@ export function buildBlocks(template: LabelTemplateFacts, values: LabelValues): 
         const size = values.size
         const text = size ? bodyMeasuresText(size.bodyMeasures) : null
         const open = openMeasures(size?.bodyMeasures ?? null)
+        if (size && classification.isPpe && size.waitsForALook) {
+          problems.push({ path: 'bodyMeasuresToCheck', message: `The body measures of size ${size.code} in size scale ${size.scaleCode} are the usual ones for men, and nobody of the maker said yet that they are right: the label waits (EN ISO 13688 size designation).` })
+        }
         if (size && classification.isPpe && !hasWholeRange(size.bodyMeasures)) {
           problems.push({
             path: 'bodyMeasures',

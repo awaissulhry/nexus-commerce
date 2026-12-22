@@ -9,7 +9,7 @@ import { businessDate } from '@nexus/factory-domain/core/time'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { bumpRevision, lockStyleRow } from '../../product/bom/store'
-import { labelInUse, planStandardLabel, standardContent, type LabelQuestion, type StandardLabelPlan } from './plan'
+import { COLOURS_DIFFER, labelInUse, planStandardLabel, standardContent, type LabelQuestion, type StandardLabelPlan } from './plan'
 import { assertMayManage, factsOf, labelCommand, labelStyleOf, markingProblems, officeOf, readVisibleStyle, STYLE_SELECT, TEMPLATE_SELECT, type TemplateRow } from './store'
 
 /**
@@ -77,6 +77,11 @@ async function makeOne(caller: CommandCaller, input: { readonly styleId: string;
       if (taken.some((row) => row.styleId !== style.id)) throw new ConflictError(`Label ${code} exists already for another product: make this product's label in Compliance › Labels & marking.`)
       const draft = taken.find((row) => row.status === 'DRAFT')
       if (draft) throw new ConflictError(`Label ${code} revision ${draft.revision} is started already: finish it in Compliance › Labels & marking.`)
+      const fromFacts = own ? null : await standardContent(tx, fresh, input.companyId ?? null, languages.chosen ?? languages.print)
+      if (fromFacts?.coloursDiffer) {
+        const message = `The fibres of ${fresh.code} are not the same in every colour, and one label names them for all: make its labels by hand in Compliance › Labels & marking.`
+        throw new DomainError('invalid_state', message, [{ path: COLOURS_DIFFER, message }])
+      }
       const row = await tx.labelTemplate.create({
         data: {
           id: newId(),
@@ -85,7 +90,7 @@ async function makeOne(caller: CommandCaller, input: { readonly styleId: string;
           companyId: fresh.companyId,
           styleId: fresh.id,
           status: 'DRAFT',
-          ...(own ? contentOf(own) : await standardContent(tx, fresh, input.companyId ?? null, languages.chosen ?? languages.print)),
+          ...(fromFacts ? fromFacts.content : contentOf(own!)),
           createdAt: now,
           updatedAt: now,
           createdById: context.actorId,
@@ -121,12 +126,15 @@ export async function makeStandardLabel(caller: CommandCaller, input: LabelQuest
   const { styleId, companyId, orderId } = input
   const one = { styleId, ...(companyId ? { companyId } : {}) }
   const plan = await planStandardLabel(caller, input)
+  // The languages the person added for the country the goods go to are for all of them.
+  const added = (input.languages ?? []).filter((language) => !plan.languages.print.includes(language))
   const { label, made } = await makeOne(caller, one, { print: plan.languages.print, chosen: input.languages }, idempotencyKey)
   const others: { styleId: string; code: string; name: string; made: boolean; missing: string[] }[] = []
   for (const other of plan.others) {
     try {
       const theirs = await planStandardLabel(caller, { ...one, styleId: other.styleId, ...(orderId ? { orderId } : {}) })
-      await makeOne(caller, { ...one, styleId: other.styleId }, { print: theirs.languages.print }, idempotencyKey ? `${idempotencyKey}.${other.styleId}` : undefined)
+      const chosen = added.some((language) => !theirs.languages.print.includes(language)) ? [...new Set([...theirs.languages.print, ...added])] : undefined
+      await makeOne(caller, { ...one, styleId: other.styleId }, { print: theirs.languages.print, chosen }, idempotencyKey ? `${idempotencyKey}.${other.styleId}` : undefined)
       others.push({ ...other, made: true, missing: [] })
     } catch (error) {
       if (!isDomainError(error)) throw error

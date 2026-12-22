@@ -565,6 +565,7 @@
       "NO_PRINTER": "Qui non c'è una stampante di etichette.",
       "PRINTER_TOO_SMALL": "La stampante di etichette {printer} contiene {holds} mm, questa etichetta è {label} mm. La cambia l'ufficio.",
       "NO_MEASURES": "La taglia {size} non ha ancora le misure del corpo. Le scrive l'ufficio.",
+      "MEASURES_TO_CHECK": "Prima l'ufficio guarda le misure del corpo della taglia {size}.",
       "NO_LANGUAGE": "Non è nella lingua del cliente. L'aggiunge l'ufficio.",
       "NO_ROOM": "Le parole non ci entrano. L'ufficio la fa più grande.",
       "RETIRED": "È stata messa via. L'ufficio ne crea una nuova.",

@@ -24,7 +24,7 @@ import {
   type MasterStatus,
   type SizeFields,
 } from '@nexus/factory-domain/product/sizes/rules'
-import { usualMeasuresOf } from '@nexus/factory-domain/product/sizes/usual'
+import { usualMeasuresOf, waitsForALook } from '@nexus/factory-domain/product/sizes/usual'
 import { PRODUCT_STYLES_MANAGE, PRODUCT_STYLES_VIEW } from '@nexus/factory-domain/product/styles/permissions'
 // B-W2b-224 (PRD-049): a scale of two dimensions (size and fit): every size names its fit, refused in words before the database does.
 import { fitProblems, normaliseFit } from '@nexus/factory-domain/product/grading/rules'
@@ -287,6 +287,17 @@ async function fillUsualMeasures(tools: CommandTools, scale: ScaleRowData): Prom
   return filled
 }
 
+/** Somebody wrote a size's own body measures: the list is looked at once none of its sizes says the usual ones any more. */
+async function lookedAtOwn(tools: CommandTools, scaleId: string): Promise<void> {
+  const { tx } = tools
+  const scale = await tx.sizeScale.findUniqueOrThrow({ where: { id: scaleId }, select: { usualMeasures: true, companyId: true } })
+  if (!scale.usualMeasures) return
+  const sizes = (await readSizes(tx, scaleId)).filter((size) => size.status === 'ACTIVE')
+  if (sizes.some((size) => waitsForALook(scale, { code: size.code, bodyMeasures: (size.bodyMeasures as BodyMeasures | null) ?? null }))) return
+  await tx.sizeScale.update({ where: { id: scaleId }, data: { usualMeasures: false }, select: { id: true } })
+  tools.audit({ recordType: 'SizeScale', recordId: scaleId, companyId: scale.companyId, before: { usualMeasures: true }, after: { usualMeasures: false } })
+}
+
 /** product.styles.updateScale: its name; its code only while no style uses it; what is said of its usual body measures (versioned). */
 export async function updateScale(caller: CommandCaller, scaleId: string, body: UpdateScaleBody, idempotencyKey?: string): Promise<ScaleView> {
   const context = contextOf(caller)
@@ -454,6 +465,7 @@ export async function updateSize(caller: CommandCaller, scaleId: string, sizeId:
       select: { id: true },
     })
     if (next.bodyMeasures === null && before.bodyMeasures !== null) await clearBodyMeasures(tx, sizeId)
+    if (body.bodyMeasures !== undefined) await lookedAtOwn(tools, scaleId)
     const after = { ...audited(next), status: move ?? current.status, ...(fit !== current.fitCode ? { fitCode: fit } : {}) }
     tools.audit({ recordType: 'Size', recordId: sizeId, companyId: scale.companyId, before: { ...audited(before), status: current.status, ...(fit !== current.fitCode ? { fitCode: current.fitCode } : {}) }, after })
     tools.audit({ recordType: 'SizeScale', recordId: scaleId, companyId: scale.companyId, after: { size: { id: sizeId, ...after } } })

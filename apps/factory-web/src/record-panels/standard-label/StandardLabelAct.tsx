@@ -1,21 +1,40 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useToast } from '@nexus/ui/components'
 import { newIdempotencyKey } from '../../lib/api/client'
+import { useT } from '../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../lib/session/context'
 import { companyPrefix } from '../../lib/session/session'
 import { WithMessages } from '../i18n'
 import { fillUsualMeasures, makeStandardLabel, readLabelPlan, type LabelPlan } from './api'
-import { askLines, askRightsOf, chosenLanguages, labelProblems, labelsHref, mayMakeLabel, missingKeys, STANDARD_LABEL_NS } from './model'
+import { askLines, askRightsOf, chosenLanguages, labelProblems, labelsHref, mayMakeLabel, missingKeys, pressSaid, STANDARD_LABEL_NS } from './model'
 import { StandardLabelView } from './view/StandardLabelView'
 
 /**
  * "Make the standard label" for ONE product, on the page that stopped for it. Before the press it says in which languages it prints and
  * everything its print and its release will ask, each with its button, so that no second stop waits behind the first. One press makes the
  * label from the product's own facts (maker, fibres; size, class and number come at each print), and those of the order's other products
- * that have none (`orderId`); then the page goes on (`onMade`: it reads again). What a label may not go without is named, with the way to it.
+ * that have none (`orderId`); then the page goes on (`onMade`: it reads again), and a short message says for how many products there is a
+ * label now, and which have none yet and why. What a label may not go without is named, with the way to it.
  */
-export function StandardLabelAct({ styleId, orderId = null, onMade }: { readonly styleId: string; readonly orderId?: string | null; readonly onMade: () => void }) {
+export function StandardLabelAct(props: ActProps) {
+  return (
+    <WithMessages namespaces={[STANDARD_LABEL_NS]}>
+      <Act {...props} />
+    </WithMessages>
+  )
+}
+
+interface ActProps {
+  readonly styleId: string
+  readonly orderId?: string | null
+  readonly onMade: () => void
+}
+
+function Act({ styleId, orderId = null, onMade }: ActProps) {
+  const t = useT(STANDARD_LABEL_NS)
+  const { toast } = useToast()
   const api = useOfficeApi()
   const session = useOfficeSession()
   const may = mayMakeLabel(session.permissions)
@@ -49,7 +68,9 @@ export function StandardLabelAct({ styleId, orderId = null, onMade }: { readonly
     key.current ??= newIdempotencyKey()
     const languages = chosenLanguages(plan, extra)
     try {
-      await makeStandardLabel(api, { styleId, ...(companyId ? { companyId } : {}), ...(orderId ? { orderId } : {}), ...(languages ? { languages } : {}) }, key.current)
+      const said = pressSaid(await makeStandardLabel(api, { styleId, ...(companyId ? { companyId } : {}), ...(orderId ? { orderId } : {}), ...(languages ? { languages } : {}) }, key.current))
+      // One product that has its label now shows it by itself: the page goes on.
+      if (said.count + said.open.length > 1) toast([t('said.made', { count: said.count }), ...said.open.map((one) => t('said.open', { name: one.name, why: one.why.map((key) => t(`problem.${key}`)).join(' ') }))].join(' '), said.open.length > 0 ? 'warning' : 'success', said.open.length > 0 ? { duration: 12_000 } : undefined)
       onMade()
     } catch (error) {
       setProblems(labelProblems(error))
@@ -72,23 +93,21 @@ export function StandardLabelAct({ styleId, orderId = null, onMade }: { readonly
     }
   }
   return (
-    <WithMessages namespaces={[STANDARD_LABEL_NS]}>
-      <StandardLabelView
-        model={{
-          may,
-          busy,
-          problems: problems ?? missingKeys(plan?.missing ?? []),
-          href: labelsHref(prefix, styleId),
-          languages: plan?.languages ?? null,
-          extra,
-          asks: plan ? askLines(plan.asks, prefix, styleId, askRightsOf(session.permissions)) : [],
-          products: 1 + (plan?.others.length ?? 0),
-          fillFailed,
-        }}
-        onMake={() => void make()}
-        onFill={(scaleId) => void fill(scaleId)}
-        onExtra={(language, on) => setExtra((now) => new Set(on ? [...now, language] : [...now].filter((one) => one !== language)))}
-      />
-    </WithMessages>
+    <StandardLabelView
+      model={{
+        may,
+        busy,
+        problems: problems ?? missingKeys(plan?.missing ?? []),
+        href: labelsHref(prefix, styleId),
+        languages: plan?.languages ?? null,
+        extra,
+        asks: plan ? askLines(plan.asks, prefix, styleId, askRightsOf(session.permissions)) : [],
+        products: 1 + (plan?.others.length ?? 0),
+        fillFailed,
+      }}
+      onMake={() => void make()}
+      onFill={(scaleId) => void fill(scaleId)}
+      onExtra={(language, on) => setExtra((now) => new Set(on ? [...now, language] : [...now].filter((one) => one !== language)))}
+    />
   )
 }

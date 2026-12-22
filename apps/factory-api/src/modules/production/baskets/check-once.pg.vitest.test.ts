@@ -1336,8 +1336,12 @@ describe('a new factory: from "Fill in" to the label that prints when the piece 
   const REASON = 'The label goes on before it leaves.'
   const WITHOUT = { override: { reason: REASON, codes: ['GARMENT_LABELS_OUTSIDE'] } }
   const OTHER_STYLE = idOf('product:style:JKT-01')
+  const LOOK = expect.objectContaining({ code: 'LABELS', label: 'MEASURES_TO_CHECK', labelWhy: expect.objectContaining({ size: '50' }), pass: 'GARMENT_LABELS_OUTSIDE' })
   let orderId: string
   let printerId: string
+  /** The line of one colour only (a made-up material). */
+  const pocket = newId()
+  const labelOfOther = async () => (await admin<{ parts: { part: string; fibres: Json[] }[] }>(`SELECT composition AS parts FROM "LabelTemplate" WHERE "styleId" = $1 AND status = 'ACTIVE'`, [OTHER_STYLE]))[0]?.parts
   const plan = () => ok('labels', 'GET', `/compliance/labels/standard?styleId=${A.style}&companyId=${A.companyA}&orderId=${orderId}`)
   const kindsOf = (answer: Json): string[] => (answer.asks as Json[]).map((ask) => (ask.kind === 'PAPER' ? `${ask.paper} ${ask.languages.join(' ')}` : ask.kind))
 
@@ -1354,6 +1358,19 @@ describe('a new factory: from "Fill in" to the label that prints when the piece 
     // What a factory has on its first day: no size list, no label, no paper, no label printer. A fixture, not a path of the app.
     await admin(`BEGIN; SET LOCAL session_replication_role = replica;
       UPDATE "SizeScale" SET status = 'ARCHIVED'; UPDATE "LabelTemplate" SET status = 'RETIRED' WHERE "styleId" = '${A.style}'; DELETE FROM "ComplianceDocument" WHERE "styleId" = '${A.style}'; UPDATE "Printer" SET status = 'ARCHIVED'; COMMIT;`)
+    // The other product is made to its released version; somebody has started the next one, with a cotton lining. And one of its colours has a
+    // cotton pocket lining already.
+    const lines = (from: string, to: string, extra: string) => `INSERT INTO "BomLine" SELECT (jsonb_populate_record(b, jsonb_build_object('id', gen_random_uuid(), 'revisionId', '${to}') || ${extra})).* FROM "BomLine" b WHERE b."revisionId" = '${from}'`
+    const [made] = await admin<{ id: string; lining: string }>(`SELECT r.id::text, (SELECT b."itemId"::text FROM "BomLine" b WHERE b."revisionId" = r.id AND b.seq = 20) AS lining FROM "StyleRevision" r WHERE r."styleId" = $1`, [OTHER_STYLE])
+    const cotton = newId()
+    const next = newId()
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica;
+      INSERT INTO "Item" SELECT (jsonb_populate_record(i, jsonb_build_object('id', '${cotton}', 'code', 'SEED-LIN-201', 'composition', '[{"fibre":"cotton","percent":"100"}]'::jsonb))).* FROM "Item" i WHERE i.id = '${made!.lining}';
+      INSERT INTO "StyleRevision" SELECT (jsonb_populate_record(r, jsonb_build_object('id', '${next}', 'revision', 2, 'status', 'DRAFT'))).* FROM "StyleRevision" r WHERE r.id = '${made!.id}';
+      UPDATE "StyleRevision" SET status = 'RELEASED', "releasedAt" = '2026-10-01T08:00:00Z' WHERE id = '${made!.id}';
+      ${lines(made!.id, next, `CASE WHEN b.seq = 20 THEN jsonb_build_object('itemId', '${cotton}') ELSE '{}'::jsonb END`)};
+      ${lines(made!.id, made!.id, `jsonb_build_object('id', '${pocket}', 'seq', 40, 'placement', 'Pocket lining', 'itemId', '${cotton}', 'colourwayId', (SELECT id FROM "Colourway" WHERE "styleId" = '${OTHER_STYLE}' ORDER BY code LIMIT 1))`)} AND b.seq = 20;
+      COMMIT;`)
   }, 120_000)
 
   it('without a label a piece is released with a reason, before anything is set up', async () => {
@@ -1379,13 +1396,21 @@ describe('a new factory: from "Fill in" to the label that prints when the piece 
     printerId = (await ok('setUp', 'POST', '/print/printers', { siteId: A.siteA1, code: 'LBL-1', name: 'Label printer 1', kind: 'LABEL_ZPL', relay: 'FAKE', relayTarget: 'LBL-1', ...stock }, 201)).printer.id
     const made = await ok('labels', 'POST', '/compliance/labels/standard', { styleId: A.style, companyId: A.companyA, orderId }, 201)
     expect(made).toMatchObject({ made: true, languages: { print: ['en', 'it'] } })
-    // The same press made the label of the order's other product.
-    expect((made.others as Json[]).map((other) => [other.styleId, other.made, other.missing])).toEqual([[OTHER_STYLE, true, []]])
+    // The same press is for the order's other product too. Its colours are not made of the same fibres: that is said, and no wrong label is made.
+    expect((made.others as Json[]).map((other) => [other.styleId, other.made, other.missing])).toEqual([[OTHER_STYLE, false, ['composition/colours']]])
+    expect(await ok('labels', 'GET', `/compliance/labels/standard?styleId=${OTHER_STYLE}`)).toMatchObject({ missing: expect.arrayContaining(['composition/colours']) })
+    expect(await labelOfOther()).toBeUndefined()
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; DELETE FROM "BomLine" WHERE id = '${pocket}'; COMMIT;`)
+    // The next press makes it, with the fibres of the version its garments are made to, in the language of the law too that the person added.
+    const again = await ok('labels', 'POST', '/compliance/labels/standard', { styleId: A.style, companyId: A.companyA, orderId, languages: ['en', 'it', 'de'] }, 201)
+    expect((again.others as Json[]).map((other) => [other.styleId, other.made, other.missing])).toEqual([[OTHER_STYLE, true, []]])
+    expect((await labelOfOther())!.flatMap((part) => part.fibres.map((fibre) => fibre.fibre))).toEqual(['polyester'])
+    expect((await admin<{ l: string[] }>(`SELECT languages AS l FROM "LabelTemplate" WHERE "styleId" = $1 AND status = 'ACTIVE'`, [OTHER_STYLE]))[0]!.l).toContain('de')
     expect((await plan()).others).toEqual([])
     expect(kindsOf(made)).toEqual(['MEASURES_TO_CHECK', 'DECLARATION_OF_CONFORMITY it', 'USER_INFORMATION it'])
     // The piece says the same as the plan: the language that is missing, by name.
     const basket = BASKETS.start[1]!
-    expect((await basketRead(bench, basket)).check.rights.waits).toEqual([expect.objectContaining({ code: 'DOCUMENTS', languages: ['it'] })])
+    expect((await basketRead(bench, basket)).check.rights.waits).toEqual([expect.objectContaining({ code: 'DOCUMENTS', languages: ['it'] }), LOOK])
     const revisionId = (await admin<{ r: string }>('SELECT "styleRevisionId"::text AS r FROM "WorkOrder" WHERE id = $1', [WO.start.id]))[0]!.r
     await fileTravelDocuments(app, 'docs', A.style, revisionId, 'it')
     expect(kindsOf(await plan())).toEqual(['MEASURES_TO_CHECK'])
@@ -1393,6 +1418,14 @@ describe('a new factory: from "Fill in" to the label that prints when the piece 
     const { compliance: page } = await ok('docs', 'GET', `/product/styles/${A.style}/compliance`)
     expect(page.revision.labelTemplate).toMatchObject({ id: made.label.id, status: 'ACTIVE' })
     expect((page.checks as Json[]).find((check) => check.code === 'LABEL_TEMPLATE')).toMatchObject({ state: 'OK' })
+  })
+
+  it('nobody looked at the measures: no label prints with them; "They are right" is one press for the list', async () => {
+    const basket = BASKETS.start[1]!
+    expect((await basketRead(bench, basket)).check.rights.waits).toEqual([LOOK])
+    const scale = (await ok('setUp', 'GET', `/product/size-scales/${(await plan()).asks[0].scaleId}`)).scale
+    expect((await ok('setUp', 'PATCH', `/product/size-scales/${scale.id}`, { version: scale.version, usualMeasures: 'ARE_RIGHT' })).scale.usualMeasures).toBe(false)
+    expect(kindsOf(await plan())).toEqual([])
   })
 
   it('one press checks the piece, prints its label and releases it', async () => {

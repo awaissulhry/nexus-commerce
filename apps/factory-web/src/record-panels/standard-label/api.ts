@@ -9,7 +9,7 @@ import type { ApiClient } from '../../lib/api/client'
 const languageForSchema = z.object({ language: z.string(), country: z.string().nullable() })
 const askSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('MEASURES'), scaleId: z.string(), sizes: z.array(z.string()), usual: z.boolean() }),
-  z.object({ kind: z.literal('MEASURES_TO_CHECK'), scaleId: z.string() }),
+  z.object({ kind: z.literal('MEASURES_TO_CHECK'), scaleId: z.string(), sizes: z.array(z.string()) }),
   z.object({ kind: z.literal('PAPER'), paper: z.enum(['DECLARATION_OF_CONFORMITY', 'USER_INFORMATION']), languages: z.array(z.string()) }),
   z.object({ kind: z.literal('CERTIFICATE') }),
   z.object({ kind: z.literal('NO_PRINTER'), siteId: z.string(), site: z.string() }),

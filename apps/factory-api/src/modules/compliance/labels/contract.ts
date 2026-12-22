@@ -237,7 +237,7 @@ const standardPlan = {
   asks: z.array(
     z.discriminatedUnion('kind', [
       output({ kind: z.literal('MEASURES'), scaleId: id(), sizes: z.array(z.string()), usual: z.boolean() }),
-      output({ kind: z.literal('MEASURES_TO_CHECK'), scaleId: id() }),
+      output({ kind: z.literal('MEASURES_TO_CHECK'), scaleId: id(), sizes: z.array(z.string()) }),
       output({ kind: z.literal('PAPER'), paper: z.enum(DOCUMENT_KINDS), languages: z.array(z.string()) }),
       output({ kind: z.literal('CERTIFICATE') }),
       output({ kind: z.literal('NO_PRINTER'), siteId: id(), site: z.string() }),

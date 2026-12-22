@@ -565,6 +565,7 @@
       "NO_PRINTER": "There is no label printer here.",
       "PRINTER_TOO_SMALL": "The label printer {printer} holds {holds} mm, this label is {label} mm. The office changes it.",
       "NO_MEASURES": "Size {size} has no body measures yet. The office writes them.",
+      "MEASURES_TO_CHECK": "The office looks at the body measures of size {size} first.",
       "NO_LANGUAGE": "It is not in the language of the customer. The office adds it.",
       "NO_ROOM": "The words do not fit on it. The office makes it bigger.",
       "RETIRED": "It was put away. The office makes a new one.",

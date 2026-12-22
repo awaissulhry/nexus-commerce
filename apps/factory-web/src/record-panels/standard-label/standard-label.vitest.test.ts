@@ -5,7 +5,7 @@ import { ApiError } from '../../lib/api/errors'
 import { messagesFor } from '../../lib/i18n/messages'
 import { I18nProvider } from '../../lib/i18n/provider'
 import type { LabelAsk } from './api'
-import { askLines, askRightsOf, chosenLanguages, labelProblems, labelsHref, mayMakeLabel, missingKeys, STANDARD_LABEL_NS } from './model'
+import { askLines, askRightsOf, chosenLanguages, labelProblems, labelsHref, mayMakeLabel, missingKeys, pressSaid, STANDARD_LABEL_NS } from './model'
 import { StandardLabelView, type StandardLabelModel } from './view/StandardLabelView'
 
 /** "Make the standard label": who gets the button, and what is said when a fact of the product is missing. */
@@ -45,14 +45,14 @@ describe('the standard label of a product', () => {
     { kind: 'CERTIFICATE' },
     { kind: 'PRINTER_TOO_SMALL', siteId: 'site-1', site: 'Plant', printer: { id: 'p-1', code: 'LBL-1', widthMm: 100, heightMm: 50 }, label: { widthMm: '50', heightMm: '80' } },
     { kind: 'NO_PRINTER', siteId: 'site-2', site: 'Second plant' },
-    { kind: 'MEASURES_TO_CHECK', scaleId: 'scale-1' },
+    { kind: 'MEASURES_TO_CHECK', scaleId: 'scale-1', sizes: ['44', '46'] },
   ]
   const every = askRightsOf(['product.styles.manage', 'print.manage', 'compliance.declarations.manage', 'compliance.certificates.manage'])
   const words = (html: string) => html.replaceAll('&#x27;', "'").replaceAll('&amp;', '&')
 
   it('says before the press everything the print and the release will ask, each with its button', () => {
     const html = words(view({ asks: askLines(ASKS, '/w/SEED', 'style-1', every) }))
-    for (const line of ['Body measures for the sizes 50 and 52.', 'The EU declaration in Italian.', 'The paper for the user in English and Italian.', 'A certificate for every colour and size.', 'Bigger labels at Plant. The printer LBL-1 holds 100 × 50 mm, this label is 50 × 80 mm.', 'A label printer at Second plant.', 'The body measures are the usual ones. Look at them once.']) expect(html).toContain(line)
+    for (const line of ['Body measures for the sizes 50 and 52.', 'The EU declaration in Italian.', 'The paper for the user in English and Italian.', 'A certificate for every colour and size.', 'Bigger labels at Plant. The printer LBL-1 holds 100 × 50 mm, this label is 50 × 80 mm.', 'A label printer at Second plant.', 'The sizes 44 and 46 have the usual body measures for men, and nobody has looked at them yet: no label prints before.']) expect(html).toContain(line)
     for (const href of ['/w/SEED/compliance/declarations?new=1&style=style-1&newKind=DECLARATION_OF_CONFORMITY&lang=it', '/w/SEED/admin/devices?mode=printers&change=p-1', '/w/SEED/admin/devices?mode=printers&new=printer&site=site-2', '/w/SEED/products/sizes/scale-1']) expect(html).toContain(`href="${href}"`)
     // The usual measures are written right here, in one press; measures of another list open their list.
     expect(html).toContain('Fill in the usual ones for men')
@@ -74,5 +74,16 @@ describe('the standard label of a product', () => {
   it('one press for every product of the order that has none', () => {
     expect(view({ products: 3 })).toContain('Make the standard label for 3 products')
     expect(missingKeys(['makerAddress', 'style/ppeClass'])).toEqual(['makerAddress', 'ppeClass'])
+  })
+
+  it('after the press: how many have their label now, and each that has none yet with why', () => {
+    const other = (name: string, missing: string[] | null) => ({ styleId: name, code: name, name, made: missing === null, missing: missing ?? [] })
+    expect(pressSaid({ others: [] })).toEqual({ count: 1, open: [] })
+    expect(pressSaid({ others: [other('Trousers', null), other('Gloves', ['makerAddress', 'style/ppeClass']), other('Vest', ['composition/colours']), other('Boots', [])] })).toEqual({
+      count: 2,
+      open: [{ name: 'Gloves', why: ['makerAddress', 'ppeClass'] }, { name: 'Vest', why: ['colours'] }, { name: 'Boots', why: ['started'] }],
+    })
+    // Every key it may say has its words, in both languages.
+    for (const locale of ['en', 'it'] as const) expect(words(view({ problems: ['colours', 'started', 'other'] }, locale))).not.toContain('problem.')
   })
 })

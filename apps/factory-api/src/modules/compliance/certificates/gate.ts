@@ -14,6 +14,8 @@ import { CERTIFICATES_VIEW } from '@nexus/factory-domain/compliance/certificates
 import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { can } from '@nexus/factory-domain/core/permissions'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
+import type { BodyMeasures as SizeMeasures } from '@nexus/factory-domain/product/sizes/rules'
+import { waitsForALook } from '@nexus/factory-domain/product/sizes/usual'
 import type { CommandCaller, CommandTx } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { dayOf, officeOf, todayOf } from './certificates'
@@ -90,6 +92,16 @@ export function labelMeasuresOf(value: unknown): LabelBodyMeasures | null {
   )
 }
 
+/** The body measures of a style's sizes as the made-to-measure question asks them, and the sizes nobody of the maker looked at yet. */
+export async function sizeMeasuresFor(client: Reader, style: { readonly sizeScaleId: string; readonly sizes: readonly string[] }): Promise<{ readonly sizeMeasures: Record<string, BodyMeasures | null>; readonly notLookedAt: string[] }> {
+  const scale = await client.sizeScale.findUnique({ where: { id: style.sizeScaleId }, select: { usualMeasures: true } })
+  const sizes = await client.size.findMany({ where: { scaleId: style.sizeScaleId, code: { in: [...style.sizes] } }, select: { code: true, bodyMeasures: true } })
+  return {
+    sizeMeasures: Object.fromEntries(sizes.map((size) => [size.code, bodyMeasuresOf(size.bodyMeasures)])),
+    notLookedAt: sizes.filter((size) => waitsForALook({ usualMeasures: scale?.usualMeasures ?? false }, { code: size.code, bodyMeasures: labelMeasuresOf(size.bodyMeasures) as SizeMeasures | null })).map((size) => size.code),
+  }
+}
+
 /** MeasurementProfile.measurements as the gate reads it: an unreadable entry stays, so the gate names it. */
 export function measurementsOf(value: unknown): Measurements {
   const measurements: Record<string, { value: string; unit: string }> = {}
@@ -162,9 +174,7 @@ export async function gateRequestFor(client: Reader, question: GateQuestion, dat
 
   const profile = await client.measurementProfile.findUnique({ where: { id: question.measurementProfileId! }, select: { measurements: true } })
   if (!profile) throw new NotFoundError('Measurement profile not found.')
-  const sizes = await client.size.findMany({ where: { scaleId: style.sizeScaleId, code: { in: style.sizes } }, select: { code: true, bodyMeasures: true } })
-  const sizeMeasures = Object.fromEntries(sizes.map((size) => [size.code, bodyMeasuresOf(size.bodyMeasures)]))
-  return { request: { ...base, madeToMeasure: { measurements: measurementsOf(profile.measurements), sizeMeasures } }, companyId: style.companyId }
+  return { request: { ...base, madeToMeasure: { measurements: measurementsOf(profile.measurements), ...(await sizeMeasuresFor(client, style)) } }, companyId: style.companyId }
 }
 
 function answerOf(question: GateQuestion, date: BusinessDate, result: GateResult): GateAnswer {

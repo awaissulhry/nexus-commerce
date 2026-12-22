@@ -10,6 +10,7 @@
     "ppeStandard": "The product names no safety standard.",
     "ppeClass": "The product names no safety class.",
     "notifiedBodyNumber": "A product of category III needs the number of its notified body on the label.",
+    "colours": "The colours are not made of the same fibres, so one label cannot name them for all. Write it yourself: each part with its colour.",
     "other": "Something on the label is not complete.",
     "started": "A label of this product is started already: finish it.",
     "forbidden": "Your role does not make a label for this product.",
@@ -24,7 +25,7 @@
   "asksTitle": "To print and release, it also needs:",
   "ask": {
     "measures": "Body measures for the sizes {sizes}.",
-    "measuresToCheck": "The body measures are the usual ones. Look at them once.",
+    "measuresToCheck": "The sizes {sizes} have the usual body measures for men, and nobody has looked at them yet: no label prints before.",
     "declaration": "The EU declaration in {languages}.",
     "leaflet": "The paper for the user in {languages}.",
     "certificate": "A certificate for every colour and size.",
@@ -40,5 +41,10 @@
     "printerAdd": "Add a printer",
     "printerChange": "Change the printer"
   },
-  "fillFailed": "The measures were not written. Open the size list."
+  "fillFailed": "The measures were not written. Open the size list.",
+  "said": {
+    "made_one": "{count} product has its label now.",
+    "made_other": "{count} products have their label now.",
+    "open": "Not yet: {name}. {why}"
+  }
 }

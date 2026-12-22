@@ -172,6 +172,7 @@
     "NO_PRINTER": "Qui non c'è una stampante di etichette.",
     "PRINTER_TOO_SMALL": "La stampante di etichette {printer} contiene {holds} mm, questa etichetta è {label} mm.",
     "NO_MEASURES": "La taglia {size} non dice per quale corpo è, e l'etichetta deve dirlo.",
+    "MEASURES_TO_CHECK": "La taglia {size} ha le misure del corpo usuali da uomo, e nessuno le ha ancora guardate.",
     "OPEN_MEASURES": "La taglia {size} ha solo un estremo di: {points}. L'etichetta vuole da e a.",
     "NO_LANGUAGE": "L'etichetta non è nella lingua del cliente: {languages}.",
     "NO_ROOM": "Le parole non entrano nell'etichetta.",
@@ -189,6 +190,7 @@
     "PRINTER_ADD": "Aggiungi una stampante",
     "PRINTER_CHANGE": "Cambia la stampante",
     "MEASURES": "Scrivi le misure del corpo",
+    "MEASURES_TO_CHECK": "Guardale",
     "LABEL": "Apri l'etichetta",
     "CHANGE": "Apri la modifica"
   },

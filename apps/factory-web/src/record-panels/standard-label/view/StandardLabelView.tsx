@@ -53,7 +53,7 @@ export function StandardLabelView({ model, onMake, onFill, onExtra }: { readonly
       ))}
       {asks.length > 0 ? (
         <span className="fw-stdlabel-why">
-          {asks.some((ask) => ask.stops) ? t('asksTitle') : null}
+          {t('asksTitle')}
           <ul className="fw-stdlabel-asks">
             {asks.map((ask) => (
               <li key={ask.id}>
