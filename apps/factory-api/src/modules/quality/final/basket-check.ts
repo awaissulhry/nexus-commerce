@@ -8,7 +8,7 @@ import { readOperationsOf } from '../../production/scans/store'
 import type { LabelHeader } from '../../production/serials/store'
 import { checklistAnswers } from './inspections'
 import { finalPlans, workOrderFacts } from './plan'
-import { makersOf, type Reader } from './store'
+import type { Reader } from './store'
 
 /**
  * The final check of ONE basket, as the basket's page and the Quality check page read it (production/baskets/check-once.ts writes it).
@@ -33,20 +33,14 @@ export async function planApplies(db: Reader, header: Pick<LabelHeader, 'id' | '
   return plans.length > 0 && applicablePlans(plans, (await workOrderFacts(db, header)).facts).suggestedId !== null
 }
 
-/**
- * The check of the whole lot that is under way: open, or passed with garments of it still to release. Null: none — also where the passed one
- * releases nothing any more (its sentence was not signed and the records no longer name every maker: ./facts.ts unsoundSignature): its
- * garments are checked again, on the basket's page too.
- */
+/** The check of the whole lot that is under way: open, or passed with garments of it still to release. Null: none. */
 export async function lotCheckOf(db: Reader, workOrderId: string): Promise<{ readonly why: 'OPEN_CHECK' | 'PASSED_CHECK'; readonly inspectionId: string } | null> {
-  const lots = await db.inspection.findMany({ where: { workOrderId, bundleId: null, status: { in: ['OPEN', 'PASSED'] } }, select: { id: true, status: true, lotSize: true, notMakerStatement: true }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }] })
+  const lots = await db.inspection.findMany({ where: { workOrderId, bundleId: null, status: { in: ['OPEN', 'PASSED'] } }, select: { id: true, status: true, lotSize: true }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }] })
   const open = lots.find((row) => row.status === 'OPEN')
   if (open) return { why: 'OPEN_CHECK', inspectionId: open.id }
   if (lots.length === 0) return null
   const released = new Map((await db.qualityRelease.groupBy({ by: ['inspectionId'], where: { inspectionId: { in: lots.map((row) => row.id) } }, _sum: { quantity: true } })).map((row) => [row.inspectionId, row._sum.quantity ?? 0]))
-  const waiting = lots.filter((row) => row.lotSize > (released.get(row.id) ?? 0))
-  const unnamed = waiting.some((row) => !row.notMakerStatement) && (await makersOf(db, workOrderId)).unnamed
-  const left = waiting.find((row) => row.notMakerStatement || !unnamed)
+  const left = lots.find((row) => row.lotSize > (released.get(row.id) ?? 0))
   return left ? { why: 'PASSED_CHECK', inspectionId: left.id } : null
 }
 

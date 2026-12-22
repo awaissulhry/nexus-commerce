@@ -220,12 +220,13 @@ export async function cellGate(db: Reader, input: GateInput): Promise<CellGate> 
 }
 
 /**
- * What the records say of the check's own signature now, as the database asks it at the release (factory_quality_release_check): said in
- * words here first. The passed check of ONE basket is not asked the sentence again: a hand that moves another basket says nothing of it.
+ * What the records say of the check's inspector now, as the database asks it at the release (factory_quality_release_check): said in words
+ * here first. A signed check was asked the sentence at its signature, of the records as they stood, and is not asked again: another basket
+ * that is mended and moved on by hand after it says nothing of the garments that were judged.
  */
-export function unsoundSignature(inspection: Pick<InspectionRow, 'bundleId' | 'status' | 'notMakerStatement'>, inspector: Identity | null, makers: Makers): 'MADE' | 'SENTENCE' | null {
+export function unsoundSignature(inspection: Pick<InspectionRow, 'status' | 'notMakerStatement'>, inspector: Identity | null, makers: Makers): 'MADE' | 'SENTENCE' | null {
   if (inspector && madeAny(inspector, makers)) return 'MADE'
-  return makers.unnamed && !inspection.notMakerStatement && !(inspection.bundleId !== null && inspection.status === 'PASSED') ? 'SENTENCE' : null
+  return inspection.status === 'OPEN' && makers.unnamed && !inspection.notMakerStatement ? 'SENTENCE' : null
 }
 
 /** A refused release: 409 with `checks/<CODE>` and its fix, every open check at once. */

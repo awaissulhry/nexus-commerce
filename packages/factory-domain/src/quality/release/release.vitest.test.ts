@@ -93,20 +93,16 @@ describe('the release gate', () => {
     expect(releaseStops([check!], { papers: true, labelsOutside: true, unpassed: true, overCell: true }).stops).toHaveLength(1)
   })
 
-  it('a passed check whose signature the records no longer carry releases nothing: it says why, and to check the garments again', () => {
-    const signed = (unsound: 'MADE' | 'SENTENCE', status = 'PASSED') => facts({ inspection: { label: 'INS-8', status, lotSize: 6, releasedFrom: 0, unsound } })
-    const all = { papers: true, labelsOutside: true, unpassed: true, overCell: true }
-    for (const [why, words, fix] of [
-      ['SENTENCE', /do not name everybody who made the garments of work order WO-0007/, /new check of the work order\. Sign it with 'I did not make these garments'\./],
-      ['MADE', /now name its inspector among those who made garments of work order WO-0007/, /An inspector who made none of them signs it\./],
-    ] as const) {
-      const check = releaseChecks(signed(why)).find((entry) => entry.code === 'INSPECTION')!
-      expect(check).toMatchObject({ state: 'OPEN', message: expect.stringMatching(words), fix: expect.stringMatching(fix) })
-      expect(releaseStops([check], all).stops).toHaveLength(1)
-      expect(releasable(signed(why))).toBe(0)
-      // Not signed yet: "sign it first" is the way out, and no reason passes over it.
-      const open = releaseChecks(signed(why, 'OPEN')).find((entry) => entry.code === 'INSPECTION')!
-      expect([open.fix, open.override]).toEqual(['Sign the inspection first.', undefined])
+  it('a passed check whose inspector the records name as a maker since releases nothing: it says why, and who checks again', () => {
+    const signed = (unsound: 'MADE' | 'SENTENCE', status: string) => facts({ inspection: { label: 'INS-8', status, lotSize: 6, releasedFrom: 0, unsound } })
+    const check = releaseChecks(signed('MADE', 'PASSED')).find((entry) => entry.code === 'INSPECTION')!
+    expect(check).toMatchObject({ state: 'OPEN', message: expect.stringMatching(/now name its inspector among those who made garments of work order WO-0007/), fix: expect.stringMatching(/^An inspector who made none of the garments checks them again/) })
+    expect(releaseStops([check], { papers: true, labelsOutside: true, unpassed: true, overCell: true }).stops).toHaveLength(1)
+    expect(releasable(signed('MADE', 'PASSED'))).toBe(0)
+    // Nobody signed it yet: "sign it first" is the way out, and no reason passes over it.
+    for (const why of ['MADE', 'SENTENCE'] as const) {
+      const unsigned = releaseChecks(signed(why, 'OPEN')).find((entry) => entry.code === 'INSPECTION')!
+      expect([unsigned.fix, unsigned.override]).toEqual(['Sign the inspection first.', undefined])
     }
   })
 

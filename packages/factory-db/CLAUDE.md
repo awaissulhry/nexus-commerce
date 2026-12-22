@@ -856,10 +856,10 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
    overrides' `factory_operation_scan_check` and `factory_operation_checklist_result_check`),
    `…_quality_makers_guards` (who worked on the garments of a work order, 2026-12-22: NEW `factory_quality_makers` — the ONE answer,
    read by the four-eyes functions and by the API's `makersOf`: cuts, reports, part-counts and their teams at a step that works on the
-   garment, the Done of a mended basket (for good), baskets made by hand; a row with no name when nobody is named or a hand took a basket
-   over such a step unreported (a cut log answers for the cutting) — and `factory_quality_route_step_seq` (a step's place on ONE basket's own route); it redefines the check once's
-   `factory_quality_worker_made` and `factory_quality_makers_unnamed` to read it, and the overrides' `factory_quality_release_check`: the
-   passed check of ONE basket is asked the inspector's sentence at its signature, not again at its release)):
+   garment, the Done of a mended basket (for good), baskets made by hand; a row with no name when a record names nobody, or a basket that
+   came back was moved on by a hand that is not its mender's (a scan only forgotten says nothing) — and `factory_quality_route_step_seq` (a step's place on ONE basket's own route); it redefines the check once's
+   `factory_quality_worker_made` and `factory_quality_makers_unnamed` to read it, and the overrides' `factory_quality_release_check`: a
+   signed check was asked the inspector's sentence at its signature, and is not asked again at the release)):
    triggers, partial unique indexes and deferred
    constraint triggers) are not regenerated: `git mv` the branch's one, unchanged, to a timestamp between its new schema and policy folders; keep it
    out of `prisma/migrations` while `npm run migration` runs (it replays every folder, and the triggers need the new

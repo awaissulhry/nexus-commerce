@@ -794,34 +794,45 @@ describe('after the release: packed, taken back, mended, checked and packed agai
     for (const basket of [mended, corrected]) expect(await pressOffice(inspector2, basket)).toMatchObject({ released: true })
   })
 
-  it('a hand that moves another basket on makes no signed check of one basket useless; a check of the whole order says it in words, with the way out', async () => {
+  it('a mended basket the office moves on by hand makes no signed check useless, of one basket or of the whole order; the next signature says the sentence', async () => {
     const [signed, lot, moved] = BASKETS.hand as [Json, Json, Json]
     const unnamed = async () => (await admin<{ unnamed: boolean }>('SELECT "factory_quality_makers_unnamed"($1, $2) AS unnamed', [A.tenant, WO.hand.id]))[0]!.unnamed
+    const lotCheck = async () => (await as(inspector1.browser, 'POST', '/quality/inspections', { workOrderId: WO.hand.id, lotSize: 1, sampleSize: 1, inspectionLevel: 'II', aqlMajor: '2.5', aqlMinor: '4.0', acceptMajor: 0, acceptMinor: 0 }, 201)).inspection as Json
+    const releaseOf = (inspectionId: string, codes: string[]) => ({ inspectionId, workOrderSizeId: cellOf('hand'), quantity: 1, override: { codes, reason: 'Labels sewn in before (made up).' } })
     // One basket is passed over a small fault and waits for the second person; another one waits with a check of the whole order.
     await tickAll(signed, ['ZIPS'])
     const waits = await pressBench(signed, { faults: [{ code: 'ZIPS', note: 'One zip was stiff; waxed, it runs well now.' }] })
     expect(waits).toMatchObject({ released: false, waits: [expect.objectContaining({ code: 'SECOND_PERSON' })] })
     await tickAll(lot)
     await as(bench, 'POST', '/production/scans', { clientScanId: press(), code: lot.code, workOrderOperationId: opOf('hand', 30), good: 1 }, 201)
-    const opened = (await as(inspector1.browser, 'POST', '/quality/inspections', { workOrderId: WO.hand.id, lotSize: 1, sampleSize: 1, inspectionLevel: 'II', aqlMajor: '2.5', aqlMinor: '4.0', acceptMajor: 0, acceptMinor: 0 }, 201)).inspection
+    const opened = await lotCheck()
+    const decide = (inspection: Json, more: Json = {}, status = 200) => as(inspector1.browser, 'POST', `/quality/inspections/${inspection.id}/decide`, { version: inspection.version, result: 'PASS', checklist: POINTS.map((code) => ({ code, ok: true })), ...more }, status)
     await stepped(inspector1)
-    await as(inspector1.browser, 'POST', `/quality/inspections/${opened.id}/decide`, { version: opened.version, result: 'PASS', checklist: POINTS.map((code) => ({ code, ok: true })) })
+    await decide(opened)
     expect(await unnamed()).toBe(false)
-    // Over the cutting: the cut log says who cut. Over the sewing: nobody says who sewed.
-    expect(await leaderMoves('hand', moved, 20, 'FORWARD')).toMatchObject({ moved: 1 })
+    // Nobody scanned this one: the office moves it on, as it does every day. No record says anything of who made it, and nothing is asked.
+    expect(await leaderMoves('hand', moved, 30, 'FORWARD')).toMatchObject({ moved: 1 })
+    expect(await unnamed()).toBe(false)
+    // It comes back to be mended, and the office moves it on: somebody mended it, and nobody says who.
+    expect(await leaderMoves('hand', moved, 20, 'BACK')).toMatchObject({ moved: 1 })
     expect(await unnamed()).toBe(false)
     expect(await leaderMoves('hand', moved, 30, 'FORWARD')).toMatchObject({ moved: 1 })
     expect(await unnamed()).toBe(true)
 
+    // Both were signed before it: both are released.
     expect(await pressOffice(inspector2, signed)).toMatchObject({ released: true, resumed: true, inspection: { id: waits.inspection.id } })
-    const refused = await inspector1.browser.post('/quality/releases', { inspectionId: opened.id, workOrderSizeId: cellOf('hand'), quantity: 1, override: { codes: ['GARMENT_LABELS_OUTSIDE'], reason: 'Labels sewn in before (made up).' } })
-    expect([refused.status, pathsOf(refused.body.error)[0]]).toEqual([409, 'checks/INSPECTION'])
-    expect((refused.body.error.issues as Json[]).slice(0, 2).map((issue) => issue.message)).toEqual([expect.stringMatching(/do not name everybody who made the garments/), expect.stringMatching(/each basket at its quality step/)])
-    // The way out it names: back at the quality step the basket is checked on its own page, with the sentence.
-    expect(await leaderMoves('hand', lot, 30, 'BACK')).toMatchObject({ moved: 1 })
-    expect((await basketRead(bench, lot)).check).toMatchObject({ way: { way: 'TILES' }, rights: { statementNeeded: true } })
-    await tickAll(lot)
-    expect(await pressBench(lot, { notMakerStatement: true })).toMatchObject({ released: true })
+    await stepped(inspector1)
+    await as(inspector1.browser, 'POST', '/quality/releases', releaseOf(opened.id, ['GARMENT_LABELS_OUTSIDE']), 201)
+
+    // The next check is signed with the sentence, or not at all; and nobody releases from it before, whatever the reason.
+    await tickAll(moved)
+    expect(pathsOf((await pressBench(moved, {}, 409)).error)[0]).toBe('refusal/CHECK_POINTS')
+    const next = await lotCheck()
+    const early = await inspector2.browser.post('/quality/releases', releaseOf(next.id, ['GARMENT_LABELS_OUTSIDE', 'RELEASE_WITHOUT_PASSED_INSPECTION']))
+    expect([early.status, pathsOf(early.body.error)[0]]).toEqual([409, 'checks/INSPECTION'])
+    await stepped(inspector1)
+    expect(pathsOf((await decide(next, {}, 409)).error)).toEqual(['maker'])
+    await decide(next, { notMakerStatement: true })
   })
 
   it('who sewed a part of it, or in the team of somebody else, is a maker too: refused by the app and by the database', async () => {

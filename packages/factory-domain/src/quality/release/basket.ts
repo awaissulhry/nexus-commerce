@@ -85,7 +85,7 @@ export const nothingToCheckRefusal = (basket: string): ScanRefusal =>
   refused('NOTHING_TO_CHECK', `Basket ${basket}: no garment is left to pass. Its counts say scrap, or rework that is not finished.`, 'Finish the rework, or have the count corrected if it is wrong; then check the basket.')
 
 export const statementRefusal = (basket: string): ScanRefusal =>
-  refused('CHECK_POINTS', `Basket ${basket}: this site records the station, not the worker, so nobody can tell from the records who made it.`, "Say 'I did not make these garments', then pass it.")
+  refused('CHECK_POINTS', `Basket ${basket}: the records do not name everybody who worked on the garments of its order (the site records the station, or a mended basket was moved on by hand).`, "Say 'I did not make these garments', then pass it.")
 
 export const releasedAlreadyRefusal = (basket: string): ScanRefusal => refused('BASKET_RELEASED', `Basket ${basket} is passed and released already.`, 'Nothing to do: it goes on to Packing.')
 
