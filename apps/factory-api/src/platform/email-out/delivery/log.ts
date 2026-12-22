@@ -28,6 +28,7 @@ import { eventFor } from '@nexus/factory-domain/events/define'
 import { BLOCKED_ADDRESS_FILTERS, MAIL_LOG_FILTERS } from '@nexus/factory-domain/views/filters/lists/admin' // N33
 import { asksOf, choiceOf, dayWhere, filterWhere } from '../../list-filters/where'
 import { recordLabelOf } from '../../threads/labels'
+import { suppressedAmong } from '../outbound'
 import { canGoAgain } from './again'
 import type { BlockedView, DeliveryView } from './contract'
 
@@ -224,11 +225,14 @@ async function linksOf(client: Client, rows: readonly OutboundRow[]): Promise<Ma
 /** Mails that reached nobody: failed, came back, or wait for the factory's own mailbox. */
 const NOT_GONE: Prisma.EmailOutboundWhereInput = { OR: [{ status: { in: ['FAILED', 'BOUNCED', 'COMPLAINED'] } }, { status: 'QUEUED', waitingFor: { not: null } }] }
 
+const recipientsOf = (row: OutboundRow): string[] => [...row.to, ...row.cc, ...row.bcc]
+
 /** What a person can do about it (again.ts): a mail on a record is kept with its text; a sign-in mail is not, so its person gets a new link. */
-function againOf(actor: Actor, row: OutboundRow): DeliveryView['again'] {
+function againOf(actor: Actor, row: OutboundRow, blocked: ReadonlySet<string>): DeliveryView['again'] {
   if (row.status !== 'FAILED') return null
-  if (canGoAgain(row)) return can(actor, EMAIL_SEND, { companyId: row.companyId }) ? 'SEND' : null
-  return row.templateKey === 'auth.invitation' ? 'NEW_LINK' : null
+  const act = canGoAgain(row) ? (can(actor, EMAIL_SEND, { companyId: row.companyId }) ? 'SEND' : null) : row.templateKey === 'auth.invitation' ? 'NEW_LINK' : null
+  // It would fail again while one of its addresses is blocked: that comes first.
+  return act && recipientsOf(row).some((address) => blocked.has(address.toLowerCase())) ? 'UNBLOCK' : act
 }
 
 /** GET /email/delivery. */
@@ -268,6 +272,7 @@ export async function listDelivery(caller: CommandCaller, query: DeliveryQuery, 
     const digests = shown.filter((row) => row.templateKey === 'notifications.digest').map((row) => row.id)
     const carried = digests.length === 0 ? [] : await client.notificationDelivery.groupBy({ by: ['emailOutboundId'], where: { emailOutboundId: { in: digests } }, _count: { _all: true } })
     const carriedBy = new Map(carried.map((row) => [row.emailOutboundId, row._count._all]))
+    const blockedOf = await suppressedAmong(client, shown.filter((row) => row.status === 'FAILED').flatMap((row) => recipientsOf(row).map((address) => address.toLowerCase())))
     const mails: DeliveryView[] = []
     for (const row of shown) {
       const full = can(actor, EMAIL_MANAGE, { companyId: row.companyId })
@@ -290,7 +295,7 @@ export async function listDelivery(caller: CommandCaller, query: DeliveryQuery, 
         problem: row.status === 'FAILED' || row.status === 'BOUNCED' || row.status === 'COMPLAINED' || row.lastError ? row.lastError : null,
         code: row.status === 'FAILED' ? failureCodeOf(row) : null,
         waitingFor: row.waitingFor,
-        again: againOf(actor, row),
+        again: againOf(actor, row, blockedOf),
         link,
         notifications: row.templateKey === 'notifications.digest' ? (carriedBy.get(row.id) ?? 0) : null,
       })

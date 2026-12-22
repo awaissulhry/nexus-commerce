@@ -19,6 +19,7 @@ import { sessionPlaceOf } from '../sessions/place'
 import { mintSessionSecrets, startSession, type StartedSession } from '../sessions/session-store'
 import { emailOrThrow } from '../users/email'
 import { adminFacts, userStatus } from '../users/status'
+import { refuseBlockedAddress } from './blocked'
 import type { AcceptInvitationBody, InviteBody } from './contract'
 import { clientAddressOf } from '../../../core/client-address'
 
@@ -142,14 +143,16 @@ export async function invite(auth: OfficeAuth, request: FastifyRequest, body: In
 /**
  * POST /auth/invitations/:invitationId/again — the open invitation goes out once more, with a NEW link (the one given before stops):
  * the person, their roles and their name stay as they are (POST /auth/invitations would end the roles and ask for them again).
- * Only by mail: while no mail can go, the answer is 409 and nothing changes (the link made then is given by hand).
+ * Only by mail: while no mail can go, or its address is blocked, the answer is 409 and nothing changes (the link made then is given by
+ * hand).
  */
 export async function sendInvitationAgain(auth: OfficeAuth, request: FastifyRequest, invitationId: string, idempotencyKey?: string) {
   const context = requireContext(request) as OfficeContext
   requireStepUp(auth, request)
   if (!(await auth.mailReady(context.tenantId))) throw new InvalidStateError('No mail can go now: connect your mailbox first.')
-  const open = await request.withClient((client) => client.invitation.findUnique({ where: { id: invitationId }, select: { userId: true, audience: true } }))
+  const open = await request.withClient((client) => client.invitation.findUnique({ where: { id: invitationId }, select: { userId: true, audience: true, user: { select: { email: true } } } }))
   if (!open || open.audience !== 'OFFICE') throw new NotFoundError('Invitation not found.')
+  await request.withClient((client) => refuseBlockedAddress(client, open.user.email))
   const token = mintToken(context.tenantId, open.userId)
   const outcome = await auth.command(context, { name: 'users.inviteAgain', idempotencyKey, input: { invitationId } }, async ({ tx, now, audit }) => {
     const before = await tx.invitation.findUniqueOrThrow({ where: { id: invitationId }, select: { email: true, acceptedAt: true, revokedAt: true, user: { select: { status: true, email: true } } } })

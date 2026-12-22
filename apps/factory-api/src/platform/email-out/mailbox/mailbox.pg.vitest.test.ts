@@ -420,7 +420,8 @@ describe('what was made while no mail could go', () => {
     const first = await invite('vera')
     const second = await invite('lars')
     expect([first.delivery, second.delivery]).toEqual(['link', 'link'])
-    await rows(`UPDATE "Invitation" SET "expiresAt" = now() - interval '1 minute' WHERE id = $1`, [second.invitation.id])
+    await rows(`UPDATE "Invitation" SET "expiresAt" = "createdAt" + interval '1 second' WHERE id = $1`, [second.invitation.id])
+    h.clock.advance(5_000)
     const listed = (await boss.browser.get('/integrations/mailbox/waited')).body as Json
     expect(listed).toMatchObject({ people: [{ invitationId: first.invitation.id, kind: 'OFFICE', name: 'vera', email: 'vera@example.com', party: null }], ended: 1, papers: [] })
     expect(JSON.stringify(listed)).not.toContain('#token')
@@ -435,6 +436,14 @@ describe('what was made while no mail could go', () => {
     expect((await connect(boss.browser, { address: 'hello@seed-c.example' })).body.problem).toBeNull()
     expect(server.taken).toHaveLength(1) // the test mail only: nothing that waited goes by itself
     expect(await says(seller.browser)).toEqual({ ready: true, from: 'hello@seed-c.example', ownMailbox: true, because: null, canConnect: false })
+    // Its address is blocked: said in the list, refused before anything changes; the link given by hand still opens.
+    await rows(`INSERT INTO "Suppression" (id, "tenantId", address, reason, at) VALUES (gen_random_uuid(), $1, 'vera@example.com', 'BOUNCE', now())`, [c.id])
+    expect((await boss.browser.get('/integrations/mailbox/waited')).body.people).toMatchObject([{ email: 'vera@example.com', blocked: true }])
+    const refused = await again(first.invitation.id)
+    expect([refused.status, JSON.stringify(refused.body).includes('refusal/BLOCKED_ADDRESS')]).toEqual([409, true])
+    expect([await opens(first.link), server.taken.length]).toEqual([200, 1])
+    await rows(`UPDATE "Suppression" SET "liftedAt" = now(), "liftedById" = $2, "liftReason" = 'It works again' WHERE "tenantId" = $1`, [c.id, (await rows(`SELECT id FROM "User" WHERE email = 'carla.owner@box-c.example.com'`))[0]!.id])
+    expect((await boss.browser.get('/integrations/mailbox/waited')).body.people).toMatchObject([{ blocked: false }])
     const sent = await again(first.invitation.id)
     expect([sent.status, sent.body.delivery]).toEqual([200, 'sent'])
     expect(JSON.stringify(sent.body)).not.toContain('token')

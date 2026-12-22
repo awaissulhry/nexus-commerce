@@ -16,6 +16,7 @@ import { URGENT_MAX } from '@nexus/factory-domain/production-brand/urgency'
 import { dormantMarksWords, overQuotaWords, PRODUCTION_ROLE_NOT_OFFERED_WORDS } from '@nexus/factory-domain/production-brand/words'
 import { StaleVersionError } from '../../../core/command'
 import { actorOf, requireContext, type OfficeContext } from '../../../core/context'
+import { refuseBlockedAddress } from '../invitations/blocked'
 import { requireFreshStepUp, requireStepUp } from '../office/account'
 import { setPortalCookies } from '../portal/cookies'
 import { mayHavePassword } from '../portal/password-set'
@@ -515,6 +516,8 @@ export async function resendInvitation(auth: OfficeAuth, request: FastifyRequest
   const person = await reachPerson(auth, request, party, userId)
   const stopped = person.status === 'DEACTIVATED' && person.lastSignInAt === null
   if ((person.status !== 'INVITED' && !stopped) || person.kind === null) throw new InvalidStateError('Only a person who never came in is sent the invitation again.')
+  // By mail only where it can arrive (invitations/blocked.ts); without mail the answer is a link by hand, as before.
+  if (await auth.mailReady(context.tenantId)) await request.withClient((client) => refuseBlockedAddress(client, person.email))
   const latest = await request.withClient((client) =>
     client.invitation.findFirst({ where: { userId, audience: 'PARTNER' }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { partnerRoleKeys: true, accessUntil: true } }),
   )

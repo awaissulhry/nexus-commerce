@@ -7,7 +7,7 @@ import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { ApiError } from '../../../core/errors'
-import { serverClock } from '../../../core/time'
+import { suppressedAmong } from '../outbound'
 import type { WaitedView } from './contract'
 
 /**
@@ -19,6 +19,7 @@ import type { WaitedView } from './contract'
  *             given by hand stops: the list says it. An invitation that ended is only counted: it is made again on its own page.
  *   papers    order confirmations that were made and never sent, of orders still open (orders.manage, and who sees prices): they may
  *             have been given by hand, so the page never ticks them by itself.
+ *   blocked   no mail goes to that address: it stands in the list with its reason, and is not sent.
  */
 
 type Client = Prisma.TransactionClient
@@ -27,18 +28,21 @@ const OPEN_ORDERS = ['CONFIRMED', 'IN_PRODUCTION', 'READY'] as const
 const PAPERS_SINCE_MS = 60 * 24 * 3_600_000
 const MOST = 200
 
-export async function whatWaited(caller: CommandCaller, now: Date = serverClock.now()): Promise<WaitedView> {
+export async function whatWaited(caller: CommandCaller, now: Date): Promise<WaitedView> {
   const context = caller.factoryContext
   if (!context) throw new ApiError('unauthenticated')
   if (context.audience !== 'office') throw new ForbiddenError()
   const actor = actorOf(context)
   return caller.withClient(async (client) => {
     const { people, ended } = await peopleOf(client, actor, now)
-    return { people, ended, papers: await papersOf(client, actor, now) }
+    const papers = await papersOf(client, actor, now)
+    const blocked = await suppressedAmong(client, [...people.map((person) => person.email.toLowerCase()), ...papers.flatMap((paper) => (paper.to ? [paper.to.toLowerCase()] : []))])
+    const isBlocked = (address: string | null) => address !== null && blocked.has(address.toLowerCase())
+    return { people: people.map((person) => ({ ...person, blocked: isBlocked(person.email) })), ended, papers: papers.map((paper) => ({ ...paper, blocked: isBlocked(paper.to) })) }
   })
 }
 
-async function peopleOf(client: Client, actor: Actor, now: Date): Promise<{ people: WaitedView['people']; ended: number }> {
+async function peopleOf(client: Client, actor: Actor, now: Date): Promise<{ people: Omit<WaitedView['people'][number], 'blocked'>[]; ended: number }> {
   const office = holds(actor, 'users.invite' satisfies Permission)
   const partners = holds(actor, 'partners.invite' satisfies Permission)
   if (!office && !partners) return { people: [], ended: 0 }
@@ -74,7 +78,7 @@ async function peopleOf(client: Client, actor: Actor, now: Date): Promise<{ peop
   }
 }
 
-async function papersOf(client: Client, actor: Actor, now: Date): Promise<WaitedView['papers']> {
+async function papersOf(client: Client, actor: Actor, now: Date): Promise<Omit<WaitedView['papers'][number], 'blocked'>[]> {
   if (!holds(actor, ORDERS_MANAGE) || !seesPrices(actor)) return []
   const orders = await client.salesOrder.findMany({
     where: { AND: [scopeWhere(actor, ORDERS_MANAGE, { company: 'companyId', party: 'partyId' }) as Prisma.SalesOrderWhereInput, { status: { in: [...OPEN_ORDERS] }, confirmationSentAt: null, createdAt: { gte: new Date(now.getTime() - PAPERS_SINCE_MS) } }] },

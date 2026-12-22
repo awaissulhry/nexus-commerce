@@ -26,7 +26,7 @@ const tries = { rateLimit: { max: 20, timeWindow: 10 * 60_000 } }
 export default defineRoutes('admin-mailbox', manifest, async (app) => {
   app.get('/integrations/mailbox', { schema: readMailboxContract }, async (request) => readMailbox(processEmail(), request))
 
-  app.get('/integrations/mailbox/waited', { schema: waitedContract }, async (request) => whatWaited(request))
+  app.get('/integrations/mailbox/waited', { schema: waitedContract }, async (request) => whatWaited(request, officeAuthOf(app).clock.now())) // the clock that dates an invitation
 
   app.post('/integrations/mailbox/connect', { schema: connectMailboxContract, config: tries }, async (request) => {
     requireStepUp(officeAuthOf(app), request)

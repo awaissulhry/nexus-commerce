@@ -95,12 +95,14 @@ export const waitedView = output({
       party: output({ id: id(), name: z.string() }).nullable(),
       since: instant(),
       until: instant(),
+      /** No mail goes to this address (under Blocked addresses): it is not sent from here. */
+      blocked: z.boolean(),
     }),
   ),
   /** Invitations never mailed whose link ended meanwhile: not sent from here. */
   ended: z.number().int(),
   /** Order confirmations made and never sent, of open orders. `to`: the customer's orders contact; null: it has none with an address. */
-  papers: z.array(output({ orderId: id(), number: z.string(), customer: z.string(), to: z.string().nullable(), since: instant() })),
+  papers: z.array(output({ orderId: id(), number: z.string(), customer: z.string(), to: z.string().nullable(), since: instant(), blocked: z.boolean() })),
 })
 export type WaitedView = z.infer<typeof waitedView>
 export const waitedContract = defineContract({ response: { 200: waitedView } })

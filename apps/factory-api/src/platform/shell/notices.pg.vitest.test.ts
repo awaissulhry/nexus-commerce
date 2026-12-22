@@ -72,8 +72,11 @@ const call = (session: string | null, url: string) => app.inject({ method: 'GET'
 async function answerOf(session: string, companyId?: string): Promise<Answer> {
   const response = await call(session, `/shell/notices${companyId ? `?companyId=${companyId}` : ''}`)
   expect(response.statusCode, response.body).toBe(200)
-  return response.json()
+  // Whether mail can go is read by its own test below.
+  const { mail: _mail, ...answer } = response.json() as Answer & { mail: unknown }
+  return answer
 }
+const mailOf = async (session: string, companyId?: string) => (await call(session, `/shell/notices${companyId ? `?companyId=${companyId}` : ''}`)).json().mail as Record<string, unknown>
 /** The test modes named (off the local test server: the bar shows and there is no mailbox, B-W2b-F58). */
 async function notices(session: string, companyId?: string): Promise<Notices> {
   const { testModes, localMailbox: mailbox, ...rest } = await answerOf(session, companyId)
@@ -209,5 +212,20 @@ describe('every office person reads the test modes where they work (B-W2b-F49)',
   it('refuses floor, partner and link sessions (403) and a request without a session (401)', async () => {
     for (const session of ['floor', 'partner', 'link']) expect((await call(session, '/shell/notices')).statusCode, session).toBe(403)
     expect((await call(null, '/shell/notices')).statusCode).toBe(401)
+  })
+
+  it('says to every office person whether mail can go from the company, and only our own address', async () => {
+    const none = { ready: false, from: null, ownMailbox: false, because: 'NOT_CONNECTED', canConnect: false }
+    expect(await mailOf('buyer', T.companyA)).toEqual(none)
+    const [account, identity] = [newId(), newId()]
+    await admin(`INSERT INTO "IntegrationAccount" (id, "tenantId", "companyId", provider, code, label, mode) VALUES ($1, $2, NULL, 'SES', 'ses', 'ses', 'FAKE')`, [account, T.tenant])
+    await admin(
+      `INSERT INTO "EmailIdentity" (id, "tenantId", "companyId", kind, domain, "fromAddress", "displayName", "replyDomain", "accountId", "verificationStatus", "dkimStatus", "isDefault")
+       VALUES ($1, $2, $3, 'CONVERSATION', 'mail.seed-a.example', 'noreply@mail.seed-a.example', 'Made-up', 'reply.seed-a.example', $4, 'SUCCESS', 'SUCCESS', true)`,
+      [identity, T.tenant, T.companyA, account],
+    )
+    expect(await mailOf('buyer', T.companyA)).toEqual({ ready: true, from: 'noreply@mail.seed-a.example', ownMailbox: false, because: null, canConnect: false })
+    // The other company of the same factory still has none.
+    expect(await mailOf('buyer', T.companyB)).toEqual(none)
   })
 })

@@ -42,8 +42,8 @@ export const deliveryView = output({
   code: z.enum(EMAIL_FAILURE_CODES).nullable(),
   /** In the queue, and why it must wait there (the factory's own mailbox); null: it does not wait. */
   waitingFor: z.enum(EMAIL_WAIT_REASONS).nullable(),
-  /** What a person can do about a mail that did not go: SEND it again as it was (this reader may), or a NEW_LINK for the person. */
-  again: z.enum(['SEND', 'NEW_LINK']).nullable(),
+  /** What a person can do about a mail that did not go: SEND it again as it was (this reader may), a NEW_LINK for the person, or first UNBLOCK an address. */
+  again: z.enum(['SEND', 'NEW_LINK', 'UNBLOCK']).nullable(),
   /** The mail carried a one-off link (a document link, the deposit page, a quote to accept): its purpose. */
   link: z.string().nullable(),
   /** Notifications the digest carried (DIGEST only). */

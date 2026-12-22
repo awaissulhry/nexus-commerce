@@ -176,7 +176,7 @@ export const EMAIL_WAIT_REASONS = ['DAILY_LIMIT', 'PAUSED', 'SIGN_IN'] as const
 export type EmailWaitReason = (typeof EMAIL_WAIT_REASONS)[number]
 
 /** Why a mail did not go (EmailOutbound.failureCode): the codes of the mail service, and our own. */
-export const EMAIL_FAILURE_CODES = [...MAILBOX_PROBLEMS, 'BLOCKED_ADDRESS', 'NO_MAILBOX', 'DISCONNECTED', 'PAUSED', 'WAITED_TOO_LONG', 'NOT_OUTSIDE'] as const
+export const EMAIL_FAILURE_CODES = [...MAILBOX_PROBLEMS, 'BLOCKED_ADDRESS', 'NO_MAILBOX', 'DISCONNECTED', 'PAUSED', 'WAITED_TOO_LONG'] as const
 export type EmailFailureCode = (typeof EMAIL_FAILURE_CODES)[number]
 export const isFailureCode = (value: string | null | undefined): value is EmailFailureCode => (EMAIL_FAILURE_CODES as readonly string[]).includes(value ?? '')
 
