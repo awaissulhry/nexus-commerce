@@ -146,6 +146,8 @@ beforeAll(async () => {
     picker: { audience: 'office', tenantId: A.tenant, actorId: PEOPLE.picker, grants: [grant(OFFICE)] },
     approver: { audience: 'office', tenantId: A.tenant, actorId: PEOPLE.approver, grants: [grant(OFFICE)] },
     boss: { audience: 'office', tenantId: A.tenant, actorId: PEOPLE.boss, grants: [grant([...OFFICE, 'inventory.issue.over'])] },
+    /** Takes back what others gave. */
+    taker: { audience: 'office', tenantId: A.tenant, actorId: newId(), grants: [grant([...OFFICE, 'inventory.reverse'])] },
     viewer: { audience: 'office', tenantId: A.tenant, actorId: newId(), grants: [grant(['inventory.stock.view'])] },
     // owr-ov-f (BLOCKS F27): may use a material that is no alternate of the line, with a reason.
     overrider: { audience: 'office', tenantId: A.tenant, actorId: PEOPLE.overrider, grants: [grant([...OFFICE, 'inventory.issue.over', 'inventory.substitution.override'])] },
@@ -344,6 +346,31 @@ describe('use a substitute (MES-139; PK1:01)', () => {
     expect(await applyQueued(floorCaller(), pick, { key: `${A.device}.${pick.clientEventId}` })).toMatchObject({ status: 'accepted', result: { type: 'StockMove' } })
     // Another site's tablet does not find the substitute.
     await no('b1tablet', 'POST', `/inventory/substitutions/${lining.id}/issue`, {}, 404)
+    // The same person at the same tablet takes back what they gave a moment ago, and only that.
+    const gave = (await one<{ moves: string[] }>(`SELECT "moveIds" AS moves FROM "MaterialSubstitution" WHERE id = $1`, [lining.id])).moves
+    await no('tablet', 'POST', `/inventory/now/acts/${issued.moveIds[0]}/back`, {}, 403)
+    await ok('tablet', 'POST', `/inventory/now/acts/${gave[0]}/back`, {}, 200)
+    expect(await one<Json>(`SELECT status::text, "moveIds" FROM "MaterialSubstitution" WHERE id = $1`, [lining.id])).toEqual({ status: 'APPROVED', moveIds: [] })
+  })
+
+  it('a given substitute is taken back by the office: it lies where it was, and the work order asks for it again', async () => {
+    const seen = async () => (await ok('picker', 'GET', `/inventory/substitutions/${protectorSub.id}`)).substitution as Json
+    const lies = async () => (await admin<{ at: string; q: string }>(`SELECT place AS at, sum(q)::text AS q FROM (SELECT "toLocationId" AS place, "baseQuantity" AS q FROM "StockMove" WHERE "lotId" = $1 AND "toLocationId" IS NOT NULL UNION ALL SELECT "fromLocationId", -"baseQuantity" FROM "StockMove" WHERE "lotId" = $1 AND "fromLocationId" IS NOT NULL) x GROUP BY place HAVING sum(q) > 0 ORDER BY place`, [L.altProtector]))
+    const stops = async () => (await ok('picker', 'GET', `/inventory/pick-lists/work-orders/${W.wo1}`)).stops.filter((stop: Json) => stop.source === 'SUBSTITUTE' && stop.itemCode === 'SEED-PRO-310')
+    const given = await seen()
+    expect(given.status).toBe('ISSUED')
+    expect(await stops()).toEqual([])
+    const without = await lies()
+    await ok('taker', 'POST', `/inventory/now/acts/${given.moveIds[0]}/back`, { note: 'The wrong box (made-up).' }, 200)
+    expect(await seen()).toMatchObject({ status: 'APPROVED', issuedAt: null, moveIds: [] })
+    const back = await lies()
+    expect(back.reduce((sum, row) => sum + Number(row.q), 0)).toBe(without.reduce((sum, row) => sum + Number(row.q), 0) + 4)
+    // The one who picks is sent to it again, and it is given again without a new yes.
+    expect(await stops()).toHaveLength(1)
+    const again = await ok('boss', 'POST', `/inventory/substitutions/${protectorSub.id}/issue`, { version: (await seen()).version }, 201)
+    expect(again).toMatchObject({ issued: '4.0000', substitution: { status: 'ISSUED' } })
+    expect(await lies()).toEqual(without)
+    expect((await admin<{ action: string }>(`SELECT action FROM "AuditLog" WHERE "recordId" = $1 ORDER BY at, id`, [protectorSub.id])).map((row) => row.action).slice(-3)).toEqual(['inventory.issueSubstitute', 'inventory.substituteBack', 'inventory.issueSubstitute'])
   })
 })
 
@@ -376,5 +403,31 @@ describe('a substitute that is no alternate, with a reason (owr-ov-f, F27)', () 
     expect(issued).toMatchObject({ issued: '0.5000', substitution: { status: 'ISSUED' } })
     expect(await one<Json>(`SELECT status::text, "toLotId" FROM "MaterialSubstitution" WHERE id = $1`, [asked.substitution.id])).toEqual({ status: 'ISSUED', toLotId: threadLot })
     expect(await admin<Json>(`SELECT "lotId" FROM "StockMove" WHERE id = ANY($1::uuid[])`, [issued.moveIds])).toEqual([{ lotId: threadLot }])
+    // Taken back, it is good for any lot again: the one given may have been the wrong one.
+    await expect(admin(`UPDATE "MaterialSubstitution" SET status = 'APPROVED', "issuedAt" = NULL, "moveIds" = '{}' WHERE id = $1`, [asked.substitution.id])).rejects.toThrow(/once all its moves are reversed/)
+    await ok('taker', 'POST', `/inventory/now/acts/${issued.moveIds[0]}/back`, {}, 200)
+    expect(await one<Json>(`SELECT status::text, "toLotId", "moveIds" FROM "MaterialSubstitution" WHERE id = $1`, [asked.substitution.id])).toEqual({ status: 'APPROVED', toLotId: null, moveIds: [] })
+  })
+
+  it('a substitute of two hides is one act: it goes back whole, never one hide alone', async () => {
+    const leather = await one<{ id: string; colour: string; lot: string }>(`SELECT l."itemId" AS id, l."itemColourId" AS colour, l.id AS lot FROM "Lot" l JOIN "Item" i ON i.id = l."itemId" WHERE l."siteId" = $1 AND i.tracking = 'HIDE' AND l."qualityStatus" = 'RELEASED' AND l."ownerPartyId" IS NULL ORDER BY l.code LIMIT 1`, [A.siteA1])
+    const hides = [newId(), newId()]
+    for (const [index, hide] of hides.entries()) {
+      // Of the shade the work order is cut from already.
+      await admin(`INSERT INTO "Hide" (id, "tenantId", "siteId", "lotId", "itemId", code, area, "areaUom", "baseArea", shade, "shadeGroupId") SELECT $1, h."tenantId", h."siteId", h."lotId", h."itemId", $2, 20, 'FT2', 20, h.shade, h."shadeGroupId" FROM "Hide" h JOIN "StockMove" m ON m."hideId" = h.id AND m."workOrderId" = $4 WHERE h."lotId" = $3 LIMIT 1`, [hide, `T-${run}-${index}`, leather.lot, W.wo1])
+      await admin(`INSERT INTO "StockMove" (id, "tenantId", "companyId", "siteId", reason, "itemId", "itemColourId", "lotId", "hideId", "toLocationId", quantity, uom, "baseQuantity", "idempotencyKey", "occurredAt") VALUES ($1, $2, $3, $4, 'OPENING', $5, $6, $7, $8, $9, 20, 'FT2', 20, $10, now() - interval '30 days')`, [newId(), A.tenant, A.companyA, A.siteA1, leather.id, leather.colour, leather.lot, hide, P.bulk, `two-hides-${run}-${index}`])
+    }
+    // An approved one for that leather, as the test before made one for a thread.
+    const id = newId()
+    await admin('BEGIN')
+    await admin('SET LOCAL session_replication_role = replica')
+    await admin(`UPDATE "Reservation" SET status = 'RELEASED', "releasedAt" = now(), "releaseReason" = 'Made-up.' WHERE "itemId" = $1 AND status = 'ACTIVE'`, [leather.id])
+    await admin(`INSERT INTO "MaterialSubstitution" SELECT (jsonb_populate_record(NULL::"MaterialSubstitution", to_jsonb(m) || jsonb_build_object('id', $1::text, 'toItemId', $2::text, 'toItemColourId', $3::text, 'toLotId', NULL, 'quantity', '40', 'baseQuantity', '40', 'uom', 'FT2', 'version', 1))).* FROM "MaterialSubstitution" m WHERE m."workOrderId" = $4 AND m.status = 'APPROVED' AND m."alternateId" IS NULL LIMIT 1`, [id, leather.id, leather.colour, W.wo1])
+    await admin('COMMIT')
+    const issued = await ok('overrider', 'POST', `/inventory/substitutions/${id}/issue`, { version: 1, hideIds: hides }, 201)
+    expect(issued.moveIds).toHaveLength(2)
+    expect(paths(await no('taker', 'POST', `/inventory/picking/moves/${issued.moveIds[0]}/reverse`, { note: 'One of them (made-up).' }, 409))).toEqual(['refusal/PART_OF_SUBSTITUTE'])
+    expect(await ok('taker', 'POST', `/inventory/now/acts/${issued.moveIds[1]}/back`, {}, 200)).toMatchObject({ kind: 'GIVEN', moves: 2 })
+    expect(await one<Json>(`SELECT status::text, "moveIds" FROM "MaterialSubstitution" WHERE id = $1`, [id])).toEqual({ status: 'APPROVED', moveIds: [] })
   })
 })

@@ -764,6 +764,8 @@ B-W2b-124 `modules/plant/statutory` (QHS-205; D.Lgs. 81/2008 art. 71: results ke
   never "enough": what the customer sends itself (from the list of materials, planned or not; sent back or on hold is not here), a line of another plant.
 - Closing an outside job asks when nobody booked what the workshop used (`override/USE_NOT_BOOKED`, passed with a reason). Its kit takes no other customer's
   lot (`assertOwnGoods`; `GET /inventory/stock?forWorkOrderId=` lists what a work order may take) and nothing Quality holds; nor does a transfer (`heldAtPlaces`).
+- A given substitute taken back (`substitutions/give-back.ts`, inside the pick's own reversal) is APPROVED again (the database: only once all its moves are
+  reversed), so its work order asks for it again; given as two hides it is one act and goes back whole (`refusal/PART_OF_SUBSTITUTE`).
 - A count that waits tells who may say the second yes (`counts/notices.ts`: never who counted; also who may correct when the counter may not), until it is applied.
 - A unit in a letter, a paper or a chat is `purchasing/document.ts uomText(uom, language)`, never the code.
 

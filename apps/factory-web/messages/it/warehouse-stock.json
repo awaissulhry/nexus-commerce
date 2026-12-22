@@ -360,6 +360,8 @@
       "used": "Giacenza già usata da movimenti successivi: questo movimento non si può stornare ora. Storna prima i movimenti successivi, o rettifica.",
       "notNow": "Questo movimento non si storna dal libro (un ricevimento si storna con il suo ricevimento merci).",
       "cut": "Una parte di questa pelle è già tagliata per il suo ordine di lavoro: il prelievo non si annulla. Rendi invece quello che resta della pelle.",
+      "partBack": "Una parte è già tornata sullo scaffale: riporta il resto da Prelievi e kit.",
+      "substitute": "È stato dato come un solo sostituto con altre pelli: riportalo indietro tutto insieme in Giacenze › Storia.",
       "changed": "È cambiato nel frattempo (forse già stornato). Chiudi e rileggilo.",
       "forbidden": "Il tuo ruolo non può stornare movimenti.",
       "offline": "Nessuna connessione: non è stato registrato nulla. Riprova quando torna la rete.",

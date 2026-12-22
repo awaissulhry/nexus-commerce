@@ -9,6 +9,8 @@
 export const GIVE_COMMAND = 'inventory.give'
 export const MOVE_COMMAND = 'inventory.moveStock'
 export const ACT_BACK_COMMAND = 'inventory.takeActBack'
+/** An approved substitute given to its work: one part for each hide. */
+export const SUBSTITUTE_COMMAND = 'inventory.issueSubstitute'
 
 /** The person who did it takes it back themselves this long, with the right of the act; later it needs the right to reverse moves. */
 export const OWN_UNDO_MINUTES = 5
@@ -16,8 +18,8 @@ export const OWN_UNDO_MINUTES = 5
 /** How many moves one act of these pages may hold (the ledger's own limit of one post). */
 export const ACT_MOVES = 500
 
-/** Both are written in parts, each with its own moves: `<command>:<key>:<part>:<n>`. */
-const PARTED = new RegExp(`^((?:${[GIVE_COMMAND, ACT_BACK_COMMAND].map((name) => name.replaceAll('.', '\\.')).join('|')}):.+):\\d+:\\d+$`)
+/** These are written in parts, each with its own moves: `<command>:<key>:<part>:<n>`. */
+const PARTED = new RegExp(`^((?:${[GIVE_COMMAND, ACT_BACK_COMMAND, SUBSTITUTE_COMMAND].map((name) => name.replaceAll('.', '\\.')).join('|')}):.+):\\d+:\\d+$`)
 
 /** The front of the keys an act's moves share; null: a move alone. */
 export function actPrefixOf(idempotencyKey: string): string | null {

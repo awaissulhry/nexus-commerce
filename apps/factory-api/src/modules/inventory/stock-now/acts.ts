@@ -326,7 +326,7 @@ async function workBack(tools: CommandTools, context: StockContext, permission: 
   for (const [index, move] of sorted.entries()) {
     const header = await readPickHeader(tools.tx, move.workOrderId!)
     if (!header || !mayPick(context, permission, header)) throw new NotFoundError('Nothing of this kind happened here.')
-    const { reversal } = await reverseGroup(tools, move, { undo: false, note, key: `${base}:${index}`, own })
+    const { reversal } = await reverseGroup(tools, move, { undo: false, note, key: `${base}:${index}`, own, whole: true })
     out.push(...reversal.moves.map((row) => row.id))
   }
   return out

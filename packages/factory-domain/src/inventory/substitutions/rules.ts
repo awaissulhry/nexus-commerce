@@ -38,7 +38,7 @@ export type SubstitutionStatus = (typeof SUBSTITUTION_STATUSES)[number]
 export const STANDING_STATUSES = ['WAITING', 'APPROVED', 'ISSUED'] as const satisfies readonly SubstitutionStatus[]
 
 /** What happened to a substitution (its event's `change`). */
-export const SUBSTITUTION_CHANGES = ['ASKED', 'APPROVED', 'REFUSED', 'WITHDRAWN', 'ISSUED'] as const
+export const SUBSTITUTION_CHANGES = ['ASKED', 'APPROVED', 'REFUSED', 'WITHDRAWN', 'ISSUED', 'TAKEN_BACK'] as const
 export type SubstitutionChange = (typeof SUBSTITUTION_CHANGES)[number]
 
 export const SUBSTITUTE_KINDS = ['OWN_MATERIAL', 'ALTERNATE'] as const

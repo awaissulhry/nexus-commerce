@@ -24,6 +24,7 @@ import type { PeriodLockOverride } from '@nexus/factory-domain/accounting/contra
 import { latestMoveOf, mayPick, PickRefusedError, pickingWorkOrder, readGroup } from './picking'
 import { giveBackIssue, reservedForIssue, ReservedForOtherError } from '../reservations/consume'
 import { otherCustomersLotIds } from '../trace/wall' // FR-1g
+import { assertWholeSubstitute, givenBy, reopenGiven } from '../substitutions/give-back'
 import { otherWorkFor } from '../reservations/store'
 import type { OtherWorkStock } from '@nexus/factory-domain/inventory/reservations/rules'
 import { issueHoldOf } from '../../quality/holds/checks'
@@ -649,7 +650,7 @@ async function pickedMove(caller: CommandCaller, moveId: string, permission: typ
 }
 
 /** Reverses one issue or return (all the moves its command posted), inside the caller's command, after the checks (also an act of the page Stock taken back, part by part: ../stock-now/acts). */
-export async function reverseGroup(tools: CommandTools, original: LedgerRow, options: { readonly undo: boolean; readonly note: string; readonly key: string; /** The one who did it takes it back at once. */ readonly own?: boolean }) {
+export async function reverseGroup(tools: CommandTools, original: LedgerRow, options: { readonly undo: boolean; readonly note: string; readonly key: string; /** The one who did it takes it back at once. */ readonly own?: boolean; /** All of the act goes back, part after part. */ readonly whole?: boolean }) {
   const context = contextOf(tools)
   const workOrder = await lockedWorkOrder(tools, original.workOrderId!)
   const { tx } = tools
@@ -669,6 +670,8 @@ export async function reverseGroup(tools: CommandTools, original: LedgerRow, opt
   const picked = moves.map((move) => ({ ...move, baseQuantity: move.baseQuantity.toString() }))
   const [short] = original.reason === 'ISSUE' ? shortAtWork(picked, await readAtWorkOrder(tx, workOrder.siteId, workOrder.id, { itemId: { in: [...new Set(moves.map((move) => move.itemId))] } })) : []
   const shortOf = short ? (await readItems(tx, [short.itemId])).get(short.itemId) : undefined
+  const given = original.reason === 'ISSUE' ? await givenBy(tools, moves.map((move) => move.id)) : null
+  if (given) await assertWholeSubstitute(tools, given, moves.map((move) => move.id), options.whole === true)
   const refusal = reversalRefusal(picked, { reversed, workOrderNumber: workOrder.number, hide: hideFacts, short: short ? { label: shortOf?.code ?? short.itemId, baseUom: shortOf?.baseUom ?? '', ...short } : null })
   if (refusal) refused(refusal)
   if (options.undo) {
@@ -707,6 +710,7 @@ export async function reverseGroup(tools: CommandTools, original: LedgerRow, opt
   // B-W2b-100: the hide's tagged pieces follow (after the mirror moves: a piece goes VOID only once its move is reversed).
   if (original.hideId && original.reason === 'ISSUE') await remnantsOnIssueReversed(tools, original.hideId, workOrder.id)
   else if (original.hideId) for (const move of moves) await remnantsOnMoveReversed(tools, move)
+  if (given) await reopenGiven(tools, given, workOrder.companyId, options.note)
   tools.audit({
     action: options.undo ? 'inventory.undoIssue' : 'inventory.reverseIssue',
     recordType: 'WorkOrder',

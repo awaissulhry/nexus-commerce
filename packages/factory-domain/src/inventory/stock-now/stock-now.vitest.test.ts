@@ -14,6 +14,8 @@ describe('an act is all the moves one press made', () => {
     expect(actPrefixOf('inventory.count:4f0c:7')).toBe('inventory.count:4f0c')
     expect(actPrefixOf('move:0199')).toBe(null)
     expect(actPrefixOf(`${ACT_BACK_COMMAND}:k-1:0:3`)).toBe(`${ACT_BACK_COMMAND}:k-1`)
+    // A substitute given hide by hide was one press.
+    expect(actPrefixOf('inventory.issueSubstitute:k-1:1:1')).toBe('inventory.issueSubstitute:k-1')
   })
 
   const facts = (over: Partial<ActFacts> = {}): ActFacts => ({ kind: 'GIVEN', isReversal: false, takenBack: false, ofRecord: false, cut: false, partBack: false, signed: false, second: null, offHold: false, mayReverse: true, ownNow: false, ...over })
