@@ -1,4 +1,7 @@
+import { pageTitle } from '../../../../lib/i18n/page-title'
 import { PortalSignIn } from '../../../../portal/signin/PortalSignIn'
+
+export const generateMetadata = pageTitle('portal-signin:meta.welcomeTitle')
 
 /**
  * `/p/welcome#token=…` — the first visit of one invited person, by the invitation's own link (given by hand or by mail; it lives as long

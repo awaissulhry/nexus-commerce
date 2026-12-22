@@ -309,9 +309,9 @@ describe('the gate ON at A1', () => {
     const first = await post('worker', A.bundle1, { text: 'Made-up: is the logo on the left or the right?', mention: 'DESIGNER' })
     expect(first.ask).toMatchObject({ existing: false })
     expect(await callsOf(A.bundle1, 'ASK_UNCLEAR')).toBe(before + 1)
-    const [callRow] = await admin('SELECT note, "standsElsewhere", place, "workOrderId", "bundleId", status::text AS status FROM "HelpCall" WHERE id = $1', [first.ask.callId])
-    // The phone picked no department: the ask says that its sender stands at no station.
-    expect(callRow).toMatchObject({ note: 'Made-up: is the logo on the left or the right?', standsElsewhere: true, place: null, workOrderId: A.wo1, bundleId: A.bundle1, status: 'SENT' })
+    const [callRow] = await admin('SELECT note, "stationId", "standsElsewhere", place, "workOrderId", "bundleId", status::text AS status FROM "HelpCall" WHERE id = $1', [first.ask.callId])
+    // The phone picked a department with a station: the ask is sent from there.
+    expect(callRow).toMatchObject({ note: 'Made-up: is the logo on the left or the right?', stationId: A.sew1, standsElsewhere: false, place: null, workOrderId: A.wo1, bundleId: A.bundle1, status: 'SENT' })
     const [message] = await admin('SELECT "floorMention" FROM "Message" WHERE id = $1', [first.messageId])
     expect(message!.floorMention).toBe('DESIGNER')
     expect((await messagesOf('worker', A.bundle1)).messages.find((one: Json) => one.id === first.messageId).mention).toBe('DESIGNER')
