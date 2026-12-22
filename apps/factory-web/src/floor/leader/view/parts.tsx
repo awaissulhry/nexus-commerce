@@ -188,9 +188,13 @@ export function PersonChips({ person }: { readonly person: Pick<HandPersonRow, '
           <bdi>{basketNameOf(code)}</bdi>
         </ToneChip>
       ))}
-      {person.elsewhere ? <ToneChip tone="slate">{tb('give.elsewhere')}</ToneChip> : null}
+      {person.elsewhere ? (
+        <ToneChip tone="slate" className="is-words">
+          {tb('give.elsewhere')}
+        </ToneChip>
+      ) : null}
       {person.away ? (
-        <ToneChip tone="slate" className="is-away">
+        <ToneChip tone="slate" className="is-words is-away">
           {tb('leader.away')}
         </ToneChip>
       ) : person.free ? (

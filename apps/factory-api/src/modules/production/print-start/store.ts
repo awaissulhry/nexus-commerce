@@ -136,13 +136,14 @@ export interface GarmentAsk {
  * 22:30; ../baskets/design-sheet designFileOk + designImageOf, S5's design sheet reads the same): the card is printed for the floor, so
  * only a file of the tenant, of no company or of the work order's company (never another company's), AVAILABLE, the current version,
  * never priced, never body data or a sound — and a picture (an image). The window draws the same picture the card prints. None: the
- * caller keeps the line's design page.
+ * caller keeps the line's design page; `side` null asks for the last picture before the empty shirt: the main one of those whose side nobody marked, as
+ * the office's lists show it (a back or a detail never stands for the product).
  */
-export async function garmentPicturesOf(db: Reader, asks: readonly GarmentAsk[]): Promise<Map<string, { fileId: string; contentType: string }>> {
+export async function garmentPicturesOf(db: Reader, asks: readonly GarmentAsk[], side: 'FRONT' | null = 'FRONT'): Promise<Map<string, { fileId: string; contentType: string }>> {
   const out = new Map<string, { fileId: string; contentType: string }>()
   if (asks.length === 0) return out
   const images = await db.styleImage.findMany({
-    where: { styleId: { in: [...new Set(asks.map((ask) => ask.styleId))] }, view: 'FRONT' },
+    where: { styleId: { in: [...new Set(asks.map((ask) => ask.styleId))] }, ...(side ? { view: side } : { view: null, OR: [{ isMain: true }, { kind: { not: 'PAGE' } }] }) },
     select: { styleId: true, fileId: true, view: true, revisionId: true, colourwayId: true, isMain: true, seq: true, createdAt: true },
   })
   if (images.length === 0) return out
@@ -154,7 +155,7 @@ export async function garmentPicturesOf(db: Reader, asks: readonly GarmentAsk[])
   for (const ask of asks) {
     const shown = new Set(files.filter((file) => designFileOk(file, { tenantId: ask.tenantId, companyId: ask.companyId }) && file.contentType.startsWith('image/')).map((file) => file.id))
     const own: DesignImageRow[] = images.filter((image) => image.styleId === ask.styleId)
-    const fileId = designImageOf(own, 'FRONT', { revisionId: ask.styleRevisionId, colourwayId: ask.colourwayId }, shown)
+    const fileId = designImageOf(own, side, { revisionId: ask.styleRevisionId, colourwayId: ask.colourwayId }, shown)
     const file = fileId ? fileOf.get(fileId) : undefined
     if (file) out.set(ask.key, { fileId: file.id, contentType: file.contentType })
   }

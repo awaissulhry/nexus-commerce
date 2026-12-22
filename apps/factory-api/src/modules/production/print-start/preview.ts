@@ -98,8 +98,10 @@ export async function printStartPreview(caller: CommandCaller, orderId: string) 
     const opensFiles = can(actorOf(context), FILES_READ, { companyId: order.companyId, partyId: order.partyId })
     const floorFiles = await floorFilesAtPrint(db, order, lines)
     // owr-s3-25 (26A): the picture each basket card will carry, before a basket exists (../baskets/pictures.ts cardPicturesOf, the same order).
-    const garments = await garmentPicturesOf(db, lines.map((line) => ({ key: line.id, styleId: line.styleId, styleRevisionId: line.styleRevisionId, colourwayId: line.colourwayId, tenantId: context.tenantId, companyId: order.companyId })))
-    const pictureOf = (lineId: string) => garments.get(lineId) ?? null
+    const garmentAsk = (line: (typeof lines)[number]) => ({ key: line.id, styleId: line.styleId, styleRevisionId: line.styleRevisionId, colourwayId: line.colourwayId, tenantId: context.tenantId, companyId: order.companyId })
+    const garments = await garmentPicturesOf(db, lines.map(garmentAsk))
+    const unmarked = await garmentPicturesOf(db, lines.filter((line) => !garments.has(line.id) && !files.has(line.id)).map(garmentAsk), null)
+    const pictureOf = (lineId: string) => garments.get(lineId) ?? unmarked.get(lineId) ?? null
     const pages = lines.map((line, index) => {
       const file = files.get(line.id)
       const measure = measures.get(line.id) ?? null
