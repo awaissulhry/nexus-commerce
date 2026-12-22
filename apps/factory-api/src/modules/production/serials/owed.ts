@@ -4,7 +4,7 @@ import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { ConflictError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
-import { labelledOf, labelsOwed, notesTakenBack, openFailures, owedAmong, owedWhere } from '@nexus/factory-domain/production/serials/owed'
+import { labelledOf, labelsOwed, leftBare, notesTakenBack, openFailures, owedAmong, owedWhere, type At } from '@nexus/factory-domain/production/serials/owed'
 import { PRODUCTION_SERIALS } from '@nexus/factory-domain/production/serials/permissions'
 import { MAX_BATCH_LABELS, type GarmentTracking } from '@nexus/factory-domain/production/serials/rules'
 import { PRODUCTION_SCAN } from '@nexus/factory-domain/production/scans/permissions'
@@ -17,11 +17,10 @@ import { actorOf } from '../../../core/context'
 import { labelPrintGate } from '../../compliance/gates/at-steps'
 import { derivedId } from '../../inventory/unplanned/store'
 import { finalWorkOrder, inspectorOf, mayOn } from '../../quality/final/access'
-import { releasedPerCell } from '../../quality/final/store'
 import { reachesWorkOrder } from '../work-orders/scope'
 import { scanWorkOrderLock } from '../scans/store'
 import { asTenantSystem, languagesOf, pressPrinter } from './facts'
-import { CELL_JOBS, countedFrom, FAILED_JOB, labelledPerCell, labelTallies, recordLabelLog } from './label-log'
+import { CELL_JOBS, countedFrom, FAILED_JOB, labelTallies, recordLabelLog } from './label-log'
 import { gatedLabel, namedBy, printInCommand, printLines, reprintSerial, type PrintedLine } from './labels'
 import { labelStopOf, labelWhyOf } from './stop'
 import { lockLabelCells, readCells, readHeader, readStyle, type LabelHeader, type Reader } from './store'
@@ -74,12 +73,34 @@ export const noteOfRelease = (releaseId: string): string => derivedId(`label-els
 const takenBackId = (noteId: string): string => derivedId(`label-elsewhere-back|${noteId}`)
 const wentWithId = (reversalId: string, noteId: string): string => derivedId(`label-elsewhere-reversal|${reversalId}|${noteId}`)
 
-const GONE = ['SHIPPED', 'DELIVERED', 'RETURNED'] as const
+/** A shipment whose garments are not in the house: brought back by the carrier and received, they are here again (as shipping/cells counts them). */
+const GONE = { status: { in: ['SHIPPED', 'DELIVERED', 'RETURNED'] }, NOT: { status: 'RETURNED', carrierReturnReceivedAt: { not: null } } } satisfies Prisma.ShipmentWhereInput
 
-/** The garments of each cell that have left the house. */
-async function goneOf(db: Reader, cellIds: readonly string[]): Promise<Map<string, number>> {
-  const rows = await db.shipmentLine.groupBy({ by: ['workOrderSizeId'], where: { workOrderSizeId: { in: [...cellIds] }, shipment: { status: { in: [...GONE] } } }, _sum: { quantity: true } })
-  return new Map(rows.map((row) => [row.workOrderSizeId, row._sum.quantity ?? 0]))
+/** What has left the house of each cell, each time with its moment. */
+async function goneOf(db: Reader, cellIds: readonly string[]): Promise<Map<string, At[]>> {
+  const rows = await db.shipmentLine.findMany({ where: { workOrderSizeId: { in: [...cellIds] }, shipment: GONE }, select: { workOrderSizeId: true, quantity: true, createdAt: true, shipment: { select: { shippedAt: true } } } })
+  const out = new Map<string, At[]>()
+  for (const row of rows) out.set(row.workOrderSizeId, [...(out.get(row.workOrderSizeId) ?? []), { at: (row.shipment.shippedAt ?? row.createdAt).getTime(), quantity: row.quantity }])
+  return out
+}
+
+/** Of BATCH cells: the garments released, labelled and without a label, here and gone (factory-domain owedWhere). */
+async function standOf(db: Reader, cellIds: readonly string[], gone: ReadonlyMap<string, readonly At[]>) {
+  const ids = [...cellIds]
+  const tallies = await labelTallies(db, ids)
+  const releases = await db.qualityRelease.findMany({ where: { workOrderSizeId: { in: ids } }, select: { workOrderSizeId: true, quantity: true, releasedAt: true } })
+  const reversals = await db.qualityReleaseReversal.findMany({ where: { workOrderSizeId: { in: ids } }, select: { workOrderSizeId: true, quantity: true, reversedAt: true } })
+  return new Map(
+    ids.map((id) => {
+      const tally = tallies.get(id)!
+      const released: At[] = [...releases.filter((row) => row.workOrderSizeId === id).map((row) => ({ at: row.releasedAt.getTime(), quantity: row.quantity })), ...reversals.filter((row) => row.workOrderSizeId === id).map((row) => ({ at: row.reversedAt.getTime(), quantity: -row.quantity }))]
+      const left = gone.get(id) ?? []
+      const sum = (events: readonly At[]) => events.reduce((total, event) => total + event.quantity, 0)
+      const net = sum(released)
+      const labelled = labelledOf(tally)
+      return [id, { ...owedWhere({ released: net, labelled, gone: sum(left), leftBare: leftBare({ tally, released, left }) }), unlabelled: labelsOwed(net, labelled), printerFailed: openFailures(tally).length > 0 }]
+    }),
+  )
 }
 
 /** The cells asked about, and how many garments of each (null: all that are released). */
@@ -110,7 +131,7 @@ async function askedCells(db: Reader, on: OwedOn, companyId: string | null): Pro
     HAVING bool_or(c."labelsCountedFrom" IS NULL OR r."releasedAt" >= c."labelsCountedFrom")
        AND sum(r."quantity")
          - coalesce((SELECT sum(v."quantity") FROM "QualityReleaseReversal" v WHERE v."workOrderSizeId" = c."id"), 0)
-         - coalesce((SELECT sum(l."quantity") FROM "ShipmentLine" l JOIN "Shipment" s ON s."id" = l."shipmentId" WHERE l."workOrderSizeId" = c."id" AND s."status"::text IN ('SHIPPED', 'DELIVERED', 'RETURNED')), 0) > 0`
+         - coalesce((SELECT sum(l."quantity") FROM "ShipmentLine" l JOIN "Shipment" s ON s."id" = l."shipmentId" WHERE l."workOrderSizeId" = c."id" AND s."status"::text IN ('SHIPPED', 'DELIVERED', 'RETURNED') AND NOT (s."status"::text = 'RETURNED' AND s."carrierReturnReceivedAt" IS NOT NULL)), 0) > 0`
   return new Map(cells.map((cell) => [cell.id, null]))
 }
 
@@ -153,9 +174,7 @@ export async function labelsOwedOn(db: Reader, on: OwedOn, companyId: string | n
     select: { id: true, size: true, colourway: { select: { code: true, name: true } }, workOrder: { select: { id: true, number: true, status: true, companyId: true, siteId: true, partyId: true, style: { select: { id: true, code: true, name: true, garmentTracking: true } } } } },
   })
   const batch = cells.filter((cell) => cell.workOrder.style.garmentTracking === 'BATCH').map((cell) => cell.id)
-  const counts = await releasedPerCell(db, batch)
-  const tallies = await labelTallies(db, batch)
-  const gone = await goneOf(db, batch)
+  const stands = await standOf(db, batch, await goneOf(db, batch))
   const since = await countedFrom(db, cellIds)
   const elsewhere = await elsewhereNotes(db, batch, since)
   const others = cells.filter((cell) => cell.workOrder.style.garmentTracking === 'SERIAL').map((cell) => cell.id)
@@ -170,18 +189,14 @@ export async function labelsOwedOn(db: Reader, on: OwedOn, companyId: string | n
       const here = own.filter((serial) => serial.status !== 'SHIPPED' || on.shipmentId)
       return { ...base, owed: here.length, left: own.filter((serial) => serial.status === 'SHIPPED').length, unlabelled: own.length, printerFailed: own.length > 0, serials: here.map(({ id, serial }) => ({ id, serial })), elsewhere: [] }
     }
-    const count = counts.get(cell.id) ?? { released: 0, reversed: 0 }
-    const released = count.released - count.reversed
-    const tally = tallies.get(cell.id)!
-    const has = labelledOf(tally)
-    const where = owedWhere({ released, labelled: has, left: gone.get(cell.id) ?? 0 })
+    const stand = stands.get(cell.id)!
     return {
       ...base,
       // One shipment, one basket: also what has left already is said of it.
-      owed: on.shipmentId ? owedAmong(labelsOwed(released, has), garments ?? 0) : garments === null ? where.here : owedAmong(where.here, garments),
-      left: where.left,
-      unlabelled: labelsOwed(released, has),
-      printerFailed: openFailures(tally).length > 0,
+      owed: on.shipmentId ? owedAmong(stand.unlabelled, garments ?? 0) : garments === null ? stand.here : owedAmong(stand.here, garments),
+      left: stand.left,
+      unlabelled: stand.unlabelled,
+      printerFailed: stand.printerFailed,
       serials: [],
       elsewhere: elsewhere.get(cell.id) ?? [],
     }
@@ -298,13 +313,11 @@ async function lockCells(tools: CommandTools, header: LabelHeader, cellIds: read
 }
 
 /** Of BATCH cells, the garments without a label at this moment; `gone`: only those still in the house. */
-async function owedNow(db: Reader, cellIds: readonly string[], gone?: ReadonlyMap<string, number>): Promise<{ workOrderSizeId: string; count: number }[]> {
-  const counts = await releasedPerCell(db, cellIds)
-  const labelled = await labelledPerCell(db, cellIds)
+async function owedNow(db: Reader, cellIds: readonly string[], gone?: ReadonlyMap<string, readonly At[]>): Promise<{ workOrderSizeId: string; count: number }[]> {
+  const stands = await standOf(db, cellIds, gone ?? new Map())
   return cellIds.flatMap((id) => {
-    const released = (counts.get(id)?.released ?? 0) - (counts.get(id)?.reversed ?? 0)
-    const has = labelled.get(id) ?? 0
-    const count = gone ? owedWhere({ released, labelled: has, left: gone.get(id) ?? 0 }).here : labelsOwed(released, has)
+    const stand = stands.get(id)!
+    const count = gone ? stand.here : stand.unlabelled
     return count > 0 ? [{ workOrderSizeId: id, count }] : []
   })
 }

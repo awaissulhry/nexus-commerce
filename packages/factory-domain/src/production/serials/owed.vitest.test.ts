@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { elsewhereWords, labelledOf, labelledThen, labelsOwed, notesTakenBack, openFailures, owedAmong, owedWhere, saysItIsOnIt, type LabelTally } from './owed'
+import { elsewhereWords, labelledOf, labelledThen, labelsOwed, leftBare, notesTakenBack, openFailures, owedAmong, owedWhere, saysItIsOnIt, type LabelTally } from './owed'
 
-const tally = (extra: Partial<LabelTally> = {}): LabelTally => ({ printed: 0, again: [], failed: [], elsewhere: 0, missing: 0, then: 0, ...extra })
+const tally = (extra: Partial<LabelTally> = {}): LabelTally => ({ printed: 0, again: [], failed: [], elsewhere: 0, missing: 0, then: 0, log: [], ...extra })
 const owed = (released: number, extra: Partial<LabelTally> = {}) => labelsOwed(released, labelledOf(tally(extra)))
 
 describe('labels still to print', () => {
@@ -38,7 +38,8 @@ describe('labels still to print', () => {
       const bare = labelledThen({ released: 40, releasedThen: 40, printed: 0 })
       expect([owed(40, { then: bare }), owed(42, { then: bare }), owed(42, { then: bare, printed: 2 })]).toEqual([0, 2, 0])
       // Gone long ago: nothing is said of it.
-      expect(owedWhere({ released: 40, labelled: labelledOf(tally({ then: bare })), left: 40 })).toEqual({ here: 0, left: 0 })
+      const gone = leftBare({ tally: tally({ then: bare }), released: [{ at: 1, quantity: 40 }], left: [{ at: 2, quantity: 40 }] })
+      expect(owedWhere({ released: 40, labelled: labelledOf(tally({ then: bare })), gone: 40, leftBare: gone })).toEqual({ here: 0, left: 0 })
     })
 
     it('the labels of the old garments do not pay for the new ones', () => {
@@ -62,9 +63,24 @@ describe('labels still to print', () => {
   })
 
   it('says how many are here and how many left without; of one shipment it asks as many as may be without', () => {
-    expect(owedWhere({ released: 5, labelled: 3, left: 0 })).toEqual({ here: 2, left: 0 })
-    expect(owedWhere({ released: 5, labelled: 3, left: 4 })).toEqual({ here: 1, left: 1 })
-    expect(owedWhere({ released: 5, labelled: 5, left: 5 })).toEqual({ here: 0, left: 0 })
+    const cell = (printed: number, gone: number, later: { readonly printed?: number; readonly elsewhere?: number } = {}) => {
+      const log = [{ at: 20, quantity: printed }, { at: 40, quantity: (later.printed ?? 0) + (later.elsewhere ?? 0) }]
+      const own = tally({ printed: printed + (later.printed ?? 0), elsewhere: later.elsewhere ?? 0, log })
+      return owedWhere({ released: 10, labelled: labelledOf(own), gone, leftBare: leftBare({ tally: own, released: [{ at: 10, quantity: 10 }], left: gone > 0 ? [{ at: 30, quantity: gone }] : [] }) })
+    }
+    expect(cell(8, 0)).toEqual({ here: 2, left: 0 })
+    // Those with a label are taken to leave first.
+    expect(cell(8, 4)).toEqual({ here: 2, left: 0 })
+    expect(cell(8, 9)).toEqual({ here: 1, left: 1 })
+    expect(cell(10, 10)).toEqual({ here: 0, left: 0 })
+    // Four left bare, six labels are printed for the six that are here: the four are not forgotten, and nobody prints four spare ones.
+    expect(cell(0, 4)).toEqual({ here: 6, left: 4 })
+    expect(cell(0, 4, { printed: 6 })).toEqual({ here: 0, left: 4 })
+    // Somebody says that the four had one from elsewhere.
+    expect(cell(0, 4, { printed: 6, elsewhere: 4 })).toEqual({ here: 0, left: 0 })
+    // A print that failed was on none of them.
+    const failed = tally({ printed: 4, log: [{ at: 20, quantity: 4 }], failed: [{ id: 'job', at: 21, quantity: 4 }] })
+    expect(leftBare({ tally: failed, released: [{ at: 10, quantity: 10 }], left: [{ at: 30, quantity: 4 }] })).toBe(4)
     expect([owedAmong(2, 1), owedAmong(2, 5), owedAmong(0, 5)]).toEqual([1, 2, 0])
   })
 

@@ -1160,6 +1160,28 @@ describe('an order that was started without a garment label: every release has a
     expect([total, (lines as Json[]).flatMap((line) => line.elsewhere as Json[]).length]).toEqual([1, 2])
   })
 
+  it('taken back while the order is on hold, by the office and with the quick undo: both go through as before, and the next garments are asked for their label', async () => {
+    const orderIs = (set: string) => admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "WorkOrder" SET ${set} WHERE id = '${WO.bare.id}'; COMMIT;`)
+    const notes = async () => ((await owedOf({ workOrderId: WO.bare.id })).lines as Json[]).flatMap((line) => line.elsewhere as Json[]).length
+    expect(await notes()).toBe(2)
+    const [state] = await admin<{ status: string }>('SELECT status::text FROM "WorkOrder" WHERE id = $1', [WO.bare.id])
+    await orderIs(`status = 'ON_HOLD', "heldFromStatus" = '${state!.status}', "holdReason" = 'A seam opened (made up)'`)
+    try {
+      await ok('reverser', 'POST', `/quality/releases/${(await releasesOf(second)).at(-1)!.id}/reverse`, { quantity: 1, reasonCode: 'DEFECT_FOUND_LATER', reason: 'A seam opened on the table (made up).' }, 201)
+      expect(await notes()).toBe(1)
+      const own = (await releasesOf(first)).at(-1)!
+      const undone = await inspector2.browser.post(`/production/baskets/${first.id}/release/undo`, { clientEventId: press(), releaseId: own.id })
+      expect(undone.status, JSON.stringify(undone.body)).toBe(201)
+      expect(await notes()).toBe(0)
+    } finally {
+      await orderIs(`status = '${state!.status}', "heldFromStatus" = NULL, "holdReason" = NULL`)
+    }
+    // Checked again without a word of a label: the press asks for one.
+    const asked = await inspector2.browser.post(passUrl(first), { clientEventId: press(), points: POINTS })
+    expect([asked.status, asked.body.released ?? pathsOf(asked.body.error)[0]]).toEqual(asked.status === 201 ? [201, false] : [409, 'override/GARMENT_LABELS_OUTSIDE'])
+    expect(((await basketRead(bench, first)).check.standing ?? (await basketRead(bench, first)).check.rights).waits).toEqual([LABELS])
+  })
+
   it('an order from before labels were counted here: nothing of it is still to print, in the house or gone; what is released from then on is', async () => {
     await countedFromNow('bare')
     expect(await owedOf({ workOrderId: WO.bare.id })).toEqual({ total: 0, lines: [] })
@@ -1582,6 +1604,22 @@ describe('a new factory: from "Fill in" to the label that prints when the piece 
     // The answer was lost: the same press says the same, from its receipt.
     expect(await print()).toEqual({ printed: 1, problem: false, waits: [] })
     expect([await jobs(), (await owedOf({ orderId })).total]).toEqual([before + 1, 0])
+  })
+
+  it('some left without a label: "Print now" prints for those that are here, once, and the order does not forget the ones that left; brought back, they are here again', async () => {
+    const cell = `'${cellOf('start')}'`
+    // As if none of the three had ever been printed; one of them has left.
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; DELETE FROM "PrintJob" WHERE "recordId" = ${cell}; DELETE FROM "GarmentLabelPrint" WHERE "workOrderSizeId" = ${cell};
+      UPDATE "ShipmentLine" SET quantity = 1 WHERE "shipmentId" = '${shipment}'; UPDATE "Shipment" SET status = 'SHIPPED', "shippedAt" = now() WHERE id = '${shipment}'; COMMIT;`)
+    expect(await owedLine({ orderId })).toMatchObject({ total: 2, line: { owed: 2, left: 1 } })
+    const print = () => as(inspector1.browser, 'POST', '/production/serials/owed/print', { workOrderId: WO.start.id }, 200, freshKey())
+    expect(await print()).toMatchObject({ printed: 2 })
+    expect(await owedLine({ orderId })).toMatchObject({ total: 0, line: { owed: 0, left: 1 } })
+    expect(await print()).toMatchObject({ printed: 0 })
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "Shipment" SET status = 'RETURNED', "carrierReturnReceivedAt" = now() WHERE id = '${shipment}'; COMMIT;`)
+    expect(await owedLine({ orderId })).toMatchObject({ total: 1, line: { owed: 1, left: 0 } })
+    expect(await print()).toMatchObject({ printed: 1 })
+    expect((await owedOf({ orderId })).total).toBe(0)
   })
 
   it('a stranger to the customer reads nothing of it', async () => {

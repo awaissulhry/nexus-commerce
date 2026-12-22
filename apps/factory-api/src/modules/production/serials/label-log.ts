@@ -149,8 +149,10 @@ export async function labelTallies(db: Reader, cellIds: readonly string[]): Prom
   const then = await labelledUntil(db, since)
   const log = (await db.garmentLabelPrint.findMany({ where: { workOrderSizeId: { in: ids } }, select: { id: true, workOrderSizeId: true, kind: true, quantity: true, createdAt: true } })).filter((row) => counts(row.workOrderSizeId, row.createdAt))
   const noted = new Set(log.filter((row) => row.kind === 'MISSING').map((row) => row.id))
-  const jobs = await db.printJob.findMany({ where: { ...CELL_JOBS, ...FAILED_JOB, recordId: { in: ids } }, select: { id: true, recordId: true, copies: true, createdAt: true } })
-  const failed = jobs.filter((job) => counts(job.recordId, job.createdAt) && !noted.has(failureNoteId(job.id)))
+  const jobs = (await db.printJob.findMany({ where: { ...CELL_JOBS, recordId: { in: ids } }, select: { id: true, recordId: true, copies: true, createdAt: true, status: true, reprints: { where: { status: { not: 'FAILED' } }, select: { id: true }, take: 1 } } })).filter((job) => counts(job.recordId, job.createdAt))
+  // A failed job that a new print paid for: its labels were missing from its own moment on.
+  const paidAt = new Map(jobs.filter((job) => noted.has(failureNoteId(job.id))).map((job) => [failureNoteId(job.id), job.createdAt.getTime()]))
+  const failed = jobs.filter((job) => job.status === 'FAILED' && job.reprints.length === 0 && !noted.has(failureNoteId(job.id)))
   return new Map(
     ids.map((id) => {
       const own = log.filter((row) => row.workOrderSizeId === id)
@@ -164,6 +166,7 @@ export async function labelTallies(db: Reader, cellIds: readonly string[]): Prom
           elsewhere: sum('ELSEWHERE'),
           missing: sum('MISSING'),
           then: then.get(id) ?? 0,
+          log: own.filter((row) => row.kind !== 'REPRINT').map((row) => ({ at: paidAt.get(row.id) ?? row.createdAt.getTime(), quantity: row.kind === 'MISSING' ? -row.quantity : row.quantity })),
         },
       ]
     }),

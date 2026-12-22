@@ -44,6 +44,7 @@ function Owed({ api, on, language, version, onChanged }: LabelsOwedFloorProps) {
   const [sheet, setSheet] = useState<OwedSheet | null>(null)
   /** What the PIN signs: the reason chosen, and the key of the act (the same one after the PIN). */
   const signing = useRef<{ reason: string; key: string } | null>(null)
+  const keys = useRef(new Map<string, string>())
   const { orderId, workOrderId, shipmentId, bundleId } = on
   const subject = useMemo<OwedSubject>(() => ({ ...(orderId ? { orderId } : {}), ...(workOrderId ? { workOrderId } : {}), ...(shipmentId ? { shipmentId } : {}), ...(bundleId ? { bundleId } : {}) }), [orderId, workOrderId, shipmentId, bundleId])
 
@@ -83,7 +84,11 @@ function Owed({ api, on, language, version, onChanged }: LabelsOwedFloorProps) {
       if (busy) return
       setBusy(action.line.workOrderSizeId)
       setSaid(null)
-      const answer = await printOwed(api, { workOrderId: action.line.workOrder.id, workOrderSizeId: action.line.workOrderSizeId }, newIdempotencyKey())
+      // The key stays until an answer came: pressed again after a lost one, it is the same act, and prints no second set.
+      const key = keys.current.get(action.line.workOrderSizeId) ?? newIdempotencyKey()
+      keys.current.set(action.line.workOrderSizeId, key)
+      const answer = await printOwed(api, { workOrderId: action.line.workOrder.id, workOrderSizeId: action.line.workOrderSizeId }, key)
+      if (answer.ok || !['offline', 'unavailable'].includes(answer.problem.kind)) keys.current.delete(action.line.workOrderSizeId)
       setWaits(answer.ok ? answer.value.waits : [])
       setSaid(answer.ok ? (answer.value.problem ? { key: 'printer', count: 0 } : answer.value.printed > 0 ? { key: 'printed', count: answer.value.printed } : null) : saidOf(answer.problem))
       await again()

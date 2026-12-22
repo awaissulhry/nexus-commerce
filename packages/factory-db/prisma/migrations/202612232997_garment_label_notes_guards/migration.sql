@@ -2,6 +2,9 @@
 -- 202612232996_garment_label_notes_schema: each says why, a garment with its own serial has no label from elsewhere, and a note is written
 -- as long as a reprint is. A first print is taken on a CLOSED work order too, for a size that has a release: its garments may lie in the house
 -- without the label they are owed. Everything else is the same rule in the same words.
+-- A MISSING note only takes labels away: it is taken in every state of the order, also while it is ON_HOLD. Quality holds the order and takes the
+-- released garments back, and what was said of their labels goes with them in the same command. So the hold's gate on this table
+-- (202610305001_production_w2a_guards) asks every entry but this one.
 CREATE OR REPLACE FUNCTION "factory_garment_label_print_check"() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
   order_state text;
@@ -51,7 +54,7 @@ BEGIN
       RAISE EXCEPTION 'production: work order % is %; its garment labels are printed while it is RELEASED, IN_PROGRESS or COMPLETED', NEW."workOrderId", order_state
         USING ERRCODE = 'check_violation';
     END IF;
-    IF NEW."kind" <> 'PRINT' AND order_state NOT IN ('RELEASED', 'IN_PROGRESS', 'COMPLETED', 'CLOSED') THEN
+    IF NEW."kind"::text IN ('REPRINT', 'ELSEWHERE') AND order_state NOT IN ('RELEASED', 'IN_PROGRESS', 'COMPLETED', 'CLOSED') THEN
       RAISE EXCEPTION 'production: work order % is %; its garment labels are not printed again', NEW."workOrderId", order_state
         USING ERRCODE = 'check_violation';
     END IF;
@@ -87,3 +90,7 @@ BEGIN
   RETURN NEW;
 END
 $$;
+
+DROP TRIGGER "GarmentLabelPrint_awaits_hold" ON "GarmentLabelPrint";
+CREATE TRIGGER "GarmentLabelPrint_awaits_hold" BEFORE INSERT ON "GarmentLabelPrint"
+  FOR EACH ROW WHEN (NEW."kind" <> 'MISSING') EXECUTE FUNCTION "factory_work_order_gate_check"();

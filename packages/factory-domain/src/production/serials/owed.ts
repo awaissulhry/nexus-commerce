@@ -12,7 +12,7 @@ import { LABEL_REASONS } from '../../quality/release/basket'
 export const LABEL_NOTE_KINDS = ['ELSEWHERE', 'MISSING'] as const
 export type LabelNoteKind = (typeof LABEL_NOTE_KINDS)[number]
 
-interface At {
+export interface At {
   readonly at: number
   readonly quantity: number
 }
@@ -31,6 +31,8 @@ export interface LabelTally {
   readonly missing: number
   /** Garments that count as labelled from the time before labels were counted here (labelledThen); 0 for a new work order. */
   readonly then: number
+  /** The same labels one by one, each with its moment: a print and one from elsewhere more, a missing one less. */
+  readonly log: readonly At[]
 }
 
 /**
@@ -70,11 +72,35 @@ export const labelledOf = (tally: LabelTally): number =>
 /** The garments of a cell that are released and have none. */
 export const labelsOwed = (released: number, labelled: number): number => Math.max(0, released - labelled)
 
-/** Of those: the ones still in the house (a label can go on), and the ones that left without. */
-export function owedWhere(cell: { readonly released: number; readonly labelled: number; readonly left: number }): { readonly here: number; readonly left: number } {
+/**
+ * The garments that left without a label, each time as it stood when they left: a label that is printed later is on none of them. Those with a
+ * label are taken to leave first (nobody can say it of a batch), so it is never more than must have been.
+ */
+export function leftBare(cell: { readonly tally: Pick<LabelTally, 'then' | 'log' | 'again' | 'failed'>; /** The releases, and (less) what was taken back. */ readonly released: readonly At[]; readonly left: readonly At[] }): number {
+  const order = { released: 0, labelled: 1, left: 2 } as const
+  const events = [
+    ...cell.released.map((event) => ({ ...event, kind: 'released' as const })),
+    ...cell.tally.log.map((event) => ({ ...event, kind: 'labelled' as const })),
+    ...openFailures(cell.tally).map((job) => ({ at: job.at, quantity: -job.quantity, kind: 'labelled' as const })),
+    ...cell.left.map((event) => ({ ...event, kind: 'left' as const })),
+  ].sort((a, b) => a.at - b.at || order[a.kind] - order[b.kind])
+  const now = { released: 0, labelled: cell.tally.then, left: 0 }
+  let bare = 0
+  for (const { kind, quantity } of events) {
+    if (kind === 'left') {
+      const labelledHere = Math.max(0, now.labelled - (now.left - bare))
+      bare += Math.max(0, quantity - labelledHere)
+    }
+    now[kind] += quantity
+  }
+  return bare
+}
+
+/** Of the garments without a label: the ones still in the house (it can go on), and the ones that left without. */
+export function owedWhere(cell: { readonly released: number; readonly labelled: number; readonly gone: number; readonly leftBare: number }): { readonly here: number; readonly left: number } {
   const owed = labelsOwed(cell.released, cell.labelled)
-  const here = Math.min(owed, Math.max(0, cell.released - cell.left))
-  return { here, left: owed - here }
+  const left = Math.min(cell.leftBare, owed)
+  return { here: Math.min(owed - left, Math.max(0, cell.released - cell.gone)), left }
 }
 
 /** Of `garments` of a cell (one basket's, one shipment's): as many as may be without a label. The labels name no garment, so it is asked of all. */
