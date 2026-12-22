@@ -79,7 +79,7 @@ const SESSIONS: Record<string, SessionContext> = {
 }
 
 type Json = Record<string, any>
-type Method = 'GET' | 'POST'
+type Method = 'GET' | 'POST' | 'PATCH'
 const admin = async <T = Json>(sql: string, values: unknown[] = []): Promise<T[]> => (await db.admin.query(sql, values)).rows as T[]
 const run = randomBytes(4).toString('hex')
 let keys = 0
@@ -643,6 +643,24 @@ describe('the hold shelf has no side door', { timeout: 120_000 }, () => {
     await ok('warehouse', 'POST', '/inventory/adjustments', { ...out, direction: 'IN', quantity: '1' })
     await ok('owner', 'POST', '/inventory/adjustments', { ...out, quantity: '31' })
     expect(await zipsAt(A.hold)).toBe(0)
+  })
+
+  it('the place itself does not become a shelf while goods without a lot lie there; empty, it may', async () => {
+    await adjust(A.hold, '30')
+    const placeNow = async () => (await admin<{ kind: string; version: number; name: string }>(`SELECT kind::text AS kind, version, name FROM "Location" WHERE id = $1`, [A.hold]))[0]!
+    const before = await placeNow()
+    const retype = async (kind: string, status = 200) => {
+      const body = { version: (await placeNow()).version, kind }
+      return status === 200 ? ok('warehouse', 'PATCH', `/inventory/locations/${A.hold}`, body, 200) : refused('warehouse', 'PATCH', `/inventory/locations/${A.hold}`, body, status)
+    }
+    expect((await retype('BIN', 409)).paths).toContain('refusal/HOLD_GOODS_THERE')
+    expect(await placeNow()).toEqual(before)
+    // Another name is not another kind.
+    await ok('warehouse', 'PATCH', `/inventory/locations/${A.hold}`, { version: before.version, name: `${before.name} 2` }, 200)
+    await ok('owner', 'POST', '/inventory/adjustments', { siteId: A.siteA1, itemId: ZIP, locationId: A.hold, direction: 'OUT', quantity: '30', note: 'They are good (made-up).' })
+    await retype('BIN')
+    await retype('QUARANTINE')
+    expect((await placeNow()).kind).toBe('QUARANTINE')
   })
 
   it('what was put on hold comes back to the shelf only by Quality, or by the one who put it there a moment ago', async () => {

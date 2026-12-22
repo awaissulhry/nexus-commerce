@@ -12,7 +12,7 @@ import { checkWorkshops, workshopCodesOf, workshopForWrite } from '../../../plat
 import { checkCustomers, customerForWrite } from '../../../platform/imports/importers/locations-customer'
 import { LOCATION_KIND_PROFILES } from '@nexus/factory-domain/inventory/locations-depth/kinds'
 import type { ImportAdapter, ImportScope } from '../../../platform/imports/registry'
-import { locationChanged } from './locations'
+import { keepsItsHold, locationChanged } from './locations'
 
 /**
  * The locations import's adapter (factory-domain inventory/locations/importer.ts; platform/imports): finds a row's
@@ -119,7 +119,8 @@ export const locationsImportAdapter: ImportAdapter = Object.freeze({
       locationChanged(tools.emit, made, 'CREATED')
       return { recordId: id }
     }
-    const current = await tx.location.findUniqueOrThrow({ where: { id: row.recordId! }, select: { id: true, companyId: true, siteId: true, code: true, status: true } })
+    const current = await tx.location.findUniqueOrThrow({ where: { id: row.recordId! }, select: { id: true, companyId: true, siteId: true, code: true, status: true, kind: true } })
+    if (values.kind !== undefined) await keepsItsHold(tx, current, String(values.kind))
     const parentCode = text(values.parent)
     await tx.location.update({
       where: { id: current.id },

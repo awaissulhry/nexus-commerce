@@ -65,8 +65,8 @@ export async function tellAskers(tools: CommandTools, order: { readonly id: stri
 
 /**
  * The way back of `markConverted`: what somebody asked for is to buy again, because the line that bought it leaves a draft (removed from it,
- * or the draft taken back) or its order is cancelled. Called before the line is deleted. The database lets a request open again only while its
- * line is on a draft or a cancelled order.
+ * or the draft taken back) or its order, or only its line, is cancelled. Called before the line is deleted. The database lets a request open again only while its
+ * line is on a draft or a cancelled order, or is cancelled itself.
  */
 export async function reopenAsked(tools: CommandTools, order: { readonly id: string; readonly companyId: string; readonly siteId: string }, lineIds?: readonly string[]): Promise<string[]> {
   const rows = await tools.tx.purchaseRequest.findMany({
