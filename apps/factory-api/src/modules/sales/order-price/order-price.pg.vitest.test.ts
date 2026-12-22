@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { newId } from '@nexus/factory-domain/core/ids'
+import { AGREED_WORDS } from '@nexus/factory-domain/pricing/agreed'
 import { PRICE_CHANGED_AGAIN, PRICE_GIVEN_ACTION } from '@nexus/factory-domain/sales/order-price/rules'
 import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
 import { callerFor } from '../../../core/command'
@@ -551,6 +552,101 @@ describe('the order goes on', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     expect([await openQuestions(orderId), await orderWaits(orderId)]).toEqual([[], false])
     // Nobody said yes to these prices: no invoice goes on them.
     expect(Object.keys(await holdsOf([first!.id, second!.id])).sort()).toEqual([first!.id, second!.id].sort())
+  })
+
+  /** An order of two lines at 100 each, accepted; its first line then goes up in the sheet, so a changed order waits for the customer. */
+  async function changedAndWaiting(subject: string): Promise<{ readonly orderId: string; readonly lineIds: readonly string[] }> {
+    const orderId = await confirmed(await sentOrder(subject, 2))
+    const lineIds = (await linesNow(orderId)).map((line) => line.id)
+    await priced(orderId, ['100', '100'], true)
+    await answer((await asksOn(orderId)).at(-1)!.id, 'APPROVED')
+    await onTheSheet(orderId, lineIds[0]!, '130')
+    expect([(await openQuestions(orderId)).map((ask) => ask.kind), await orderWaits(orderId)]).toEqual([['REVISED_ORDER'], true])
+    return { orderId, lineIds }
+  }
+
+  it('a changed order waits, then a price is set in the window: its newest version is asked, alone, and that yes frees the order and the invoice', async () => {
+    for (const ask of [true, false]) {
+      const { orderId, lineIds } = await changedAndWaiting(`Made-up suits, changed and then priced, asked ${ask}`)
+      const [before] = await openQuestions(orderId)
+      await priced(orderId, ['130', '140'], ask)
+      const open = await openQuestions(orderId)
+      expect(open.map((one) => one.kind)).toEqual(['REVISED_ORDER'])
+      expect(open[0]!.id).not.toBe(before!.id)
+      expect((await as(buyer, 'GET', `/portal/approvals/${open[0]!.id}`)).may.answer).toBe(true)
+      // The window says that the customer has it.
+      expect((await as(sales, 'GET', `${priceUrl('ORDER', orderId)}/state`)).state).toBe('WAITS')
+      await answer(open[0]!.id, 'APPROVED')
+      expect([await openQuestions(orderId), await orderWaits(orderId), await holdsOf(lineIds)]).toEqual([[], false, {}])
+      expect((await as(sales, 'GET', `${priceUrl('ORDER', orderId)}/state`)).state).toBe('YES')
+    }
+  })
+
+  it('their no to that version is a no to the prices in it; taken back in time, the version before the price is asked again', async () => {
+    const { orderId, lineIds } = await changedAndWaiting('Made-up suits, changed, priced and refused')
+    const made = await priced(orderId, ['130', '140'], true)
+    await as(owner, 'POST', `${priceUrl('ORDER', orderId)}/take-back`, { givenId: made.givenId })
+    const [again, ...more] = await openQuestions(orderId)
+    expect([again!.kind, more, (await linesNow(orderId)).map((line) => line.price)]).toEqual(['REVISED_ORDER', [], ['130', '100']])
+    expect((await as(buyer, 'GET', `/portal/approvals/${again!.id}`)).may.answer).toBe(true)
+    await priced(orderId, ['130', '150'], true)
+    await answer((await openQuestions(orderId))[0]!.id, 'REFUSED', 'Made-up: too much for us.')
+    expect([await openQuestions(orderId), await holdsOf(lineIds)]).toEqual([[], { [lineIds[0]!]: 'TOO_HIGH', [lineIds[1]!]: 'TOO_HIGH' }])
+    expect(await as(owner, 'GET', `${priceUrl('ORDER', orderId)}/state`)).toMatchObject({ state: 'TOO_HIGH', words: 'Made-up: too much for us.' })
+  })
+
+  it('a price is asked, then the lines change at their own page: the changed order is asked in its place, and its yes is a yes to every price', async () => {
+    const orderId = await confirmed(await sentOrder('Made-up suits, asked and then changed', 2))
+    const lineIds = (await linesNow(orderId)).map((line) => line.id)
+    await priced(orderId, ['100', '150'], true)
+    expect((await openQuestions(orderId)).map((ask) => ask.kind)).toEqual(['ORDER_PRICE'])
+    await as(owner, 'POST', `/sales/orders/${orderId}/amendments`, { version: await orderVersion(orderId), reason: 'Made-up: another price', askCustomer: true, lines: [{ id: lineIds[0]!, unitPrice: '130' }, { id: lineIds[1]! }] }, 201)
+    await as(owner, 'POST', `/sales/orders/${orderId}/ask-acceptance`, { version: await orderVersion(orderId) })
+    const open = await openQuestions(orderId)
+    expect(open.map((ask) => ask.kind)).toEqual(['REVISED_ORDER'])
+    await answer(open[0]!.id, 'APPROVED')
+    expect([await openQuestions(orderId), await orderWaits(orderId), await holdsOf(lineIds)]).toEqual([[], false, {}])
+  })
+
+  it('a price is asked, pieces are added, then a price is typed in the sheet: the newest version is asked, and its yes ends the wait', async () => {
+    const orderId = await confirmed(await sentOrder('Made-up suits, asked, more pieces, priced again', 2))
+    const lineIds = (await linesNow(orderId)).map((line) => line.id)
+    await priced(orderId, ['100', '150'], true)
+    await as(owner, 'POST', `/sales/orders/${orderId}/amendments`, { version: await orderVersion(orderId), reason: 'Made-up: two pieces more', askCustomer: true, lines: [{ id: lineIds[0]!, sizes: [{ size: '50', quantity: 4 }] }, { id: lineIds[1]! }] }, 201)
+    await as(owner, 'POST', `/sales/orders/${orderId}/ask-acceptance`, { version: await orderVersion(orderId) })
+    await onTheSheet(orderId, lineIds[1]!, '160')
+    const [open, ...more] = await openQuestions(orderId)
+    const [newest] = await admin<{ id: string }>('SELECT id FROM "SalesOrderAmendment" WHERE "orderId" = $1 ORDER BY revision DESC LIMIT 1', [orderId])
+    expect([open!.kind, (await one<{ recordId: string }>('SELECT "recordId" FROM "ApprovalRequest" WHERE id = $1', [open!.id])).recordId, more]).toEqual(['REVISED_ORDER', newest!.id, []])
+    expect((await as(buyer, 'GET', `/portal/approvals/${open!.id}`)).may.answer).toBe(true)
+    await answer(open!.id, 'APPROVED')
+    expect([await openQuestions(orderId), await orderWaits(orderId), await holdsOf(lineIds)]).toEqual([[], false, {}])
+  })
+
+  it('their answer lands in the moment another price is typed in the sheet: nothing is written, the page is read again', async () => {
+    const orderId = await confirmed(await sentOrder('Made-up suits, answered in that moment'))
+    const [line] = await linesNow(orderId)
+    await toFollow([line!.id])
+    await onTheSheet(orderId, line!.id, '150')
+    const [ask] = await openQuestions(orderId)
+    const { version } = (await linesNow(orderId))[0]!
+    await admin('BEGIN')
+    let typing: Promise<Json> | null = null
+    try {
+      // The answer is written and not yet there for others to read; the price finds the question open, and waits for its row.
+      await admin('SET LOCAL session_replication_role = replica')
+      await admin(`UPDATE "ApprovalRequest" SET status = 'WITHDRAWN', "withdrawnAt" = now() WHERE id = $1`, [ask!.id])
+      typing = as(owner, 'PUT', `/pricing/prices/lines/${line!.id}`, { orderId, version, price: '175' }, 409)
+      for (let turn = 0; turn < 100; turn += 1) {
+        const [{ n }] = (await admin<{ n: number }>(`SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`)) as [{ n: number }]
+        if (n > 0) break
+        await new Promise((resolve) => setTimeout(resolve, 100))
+      }
+    } finally {
+      await admin('COMMIT')
+    }
+    expect((await typing!).error.message).toBe(AGREED_WORDS.stale.en)
+    expect([(await linesNow(orderId)).map((row) => row.price), await openQuestions(orderId)]).toEqual([['150'], []])
   })
 
   it('the lines changed at their own page count too: up without asking waits, the customer’s yes to the changed order frees it, its no holds it', async () => {
