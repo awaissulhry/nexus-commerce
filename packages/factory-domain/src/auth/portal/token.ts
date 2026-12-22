@@ -1,5 +1,6 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import { isUuid } from '../../core/ids'
+import { tokenSecret } from '../token-proof'
 
 /**
  * The portal tokens (B-W2b-159; the shape of A1 §3.10's office tokens and W0's link tokens): random, long, never
@@ -18,7 +19,8 @@ import { isUuid } from '../../core/ids'
  *   reset    `pr1.<tenantId>.<companyId>.<userId>.<secret>`, on the same page (`/p/welcome#token=…`): a customer's person who was here
  *            before chooses a new password with a link the office gave by hand. Its hash is PasswordReset.tokenHash; 7 days, once.
  *
- * The secret is 256 random bits (base64url, 43 characters): there is nothing to guess, so SHA-256, not a slow hash.
+ * The secret is 32 bytes (base64url, 43 characters), at least 128 bits of them random and the rest the server's own proof
+ * (auth/token-proof.ts): there is nothing to guess, so SHA-256, not a slow hash.
  */
 
 export type PortalTokenKind = 'session' | 'link' | 'invite' | 'reset'
@@ -45,12 +47,13 @@ export function mintPortalToken(
   random: (size: number) => Uint8Array = randomBytes,
 ): PortalToken {
   for (const [name, value] of Object.entries(ids)) if (!isUuid(value)) throw new Error(`A portal token needs a UUID ${name}.`)
-  const bytes = random(SECRET_BYTES)
-  if (bytes.length !== SECRET_BYTES) throw new Error(`A portal token's secret is ${SECRET_BYTES} random bytes.`)
   const tenantId = ids.tenantId.toLowerCase()
   const scopeId = ids.scopeId.toLowerCase()
   const userId = ids.userId.toLowerCase()
-  return { kind, tenantId, scopeId, userId, value: `${PREFIX[kind]}.${tenantId}.${scopeId}.${userId}.${Buffer.from(bytes).toString('base64url')}` }
+  const head = `${PREFIX[kind]}.${tenantId}.${scopeId}.${userId}`
+  const bytes = tokenSecret(head, random)
+  if (bytes.length !== SECRET_BYTES) throw new Error(`A portal token's secret is ${SECRET_BYTES} random bytes.`)
+  return { kind, tenantId, scopeId, userId, value: `${head}.${Buffer.from(bytes).toString('base64url')}` }
 }
 
 /** Reads a token a client sent; null for anything that is not one of this kind (never an error). */

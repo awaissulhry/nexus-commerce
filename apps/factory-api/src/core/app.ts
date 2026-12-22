@@ -18,6 +18,7 @@ import { requestIdFor } from './ids'
 import { loggerOptions, type LoggerSettings } from './logger'
 import { installGrainFilter } from '../platform/auth/roles/grain-filter'
 import { installReadLog } from '../platform/audit/reads/hooks'
+import { installTokenGate, settleTokens } from '../platform/auth/token-gate'
 import { installSecurityEvents } from '../platform/audit/security-events/hooks'
 import { CORE_MANIFEST, defineRoutes, installRouteManifest, isRoutesPlugin, manifestOfRoutes, RouteManifestError, undeclaredPermissions } from './manifest'
 import { requestLimitsOf } from './rate-limit'
@@ -180,8 +181,13 @@ export async function buildApp(config: AppConfig, dependencies: AppDependencies 
     },
   })
   await app.register(cookie, { secret: config.cookieSecret })
+  // A session is checked before its scope is opened (platform/auth/token-gate.ts).
+  installTokenGate(app, config.cookieSecret)
   // B-W2b-GF6: the request budget counts once the access check knows the session (the person, else the address).
-  installRouteManifest(app, authenticate, limiter.budget)
+  installRouteManifest(app, authenticate, async (request, reply) => {
+    settleTokens(request, reply)
+    await limiter.budget(request, reply)
+  })
   installGrainFilter(app)
   // B-W2b-399: the security events (refusals; the request's address for its commands' events) and the read log.
   installSecurityEvents(app)

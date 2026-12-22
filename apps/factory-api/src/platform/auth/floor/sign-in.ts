@@ -24,6 +24,7 @@ import { floorStepUpUntil } from './step-up'
 import { badgeOnlySignIn, endSessions, floorCommand, floorContext, liveDevice, SESSION_SELECT, siteCrewSize, siteScope, siteTiming, type FloorDevice } from './store'
 import { floorHash, mintSessionToken, parseSessionToken, parseSiteToken } from './tokens'
 import { floorSignInRefused } from '../../audit/security-events/sign-in'
+import { admitted } from '../token-gate'
 
 /**
  * Signing in and out on an enrolled device (plan A1 §3.10 "Floor"; features PLT-057, PLT-058, PLT-060, PLT-062; MES-276):
@@ -315,7 +316,7 @@ export async function switchOperator(auth: OfficeAuth, request: FastifyRequest, 
 
 export async function floorSignOut(auth: OfficeAuth, request: FastifyRequest, reply: FastifyReply) {
   assertCsrf(request)
-  const deviceToken = parseSiteToken(deviceCookieOf(request))
+  const deviceToken = admitted(request, parseSiteToken(deviceCookieOf(request)), 'device')
   const sessionToken = parseSessionToken(floorCookieOf(request))
   if (deviceToken && sessionToken) {
     const now = auth.clock.now()

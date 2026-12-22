@@ -25,7 +25,9 @@ import { trustedProxies, TrustedProxiesError } from '@nexus/factory-domain/core/
  *                             `factory` by default on Railway (each environment has its own Redis)
  *   FACTORY_HOST, FACTORY_PORT
  *   FACTORY_WEB_ORIGIN        the factory web's origin, the only one allowed cross-origin (local: http://localhost:3200)
- *   FACTORY_COOKIE_SECRET     signs cookies; local and test fall back to a fixed placeholder
+ *   FACTORY_COOKIE_SECRET     signs cookies and proves the server's own tokens (factory-domain auth/token-proof.ts); local and
+ *                             test fall back to a fixed placeholder. After a change nobody is signed out by the proof: each browser and
+ *                             device is looked up once more and gets a new one (platform/auth/token-gate.ts)
  *   FACTORY_PIN_PEPPER        the server-side pepper of floor PIN hashes (HMAC before scrypt, never stored), at least
  *                             32 characters; local and test fall back to a fixed placeholder
  *   FACTORY_PIN_PEPPER_PREVIOUS  optional: the pepper before a rotation, so older PIN hashes still open (each is

@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url'
 import { openFactoryDatabase, type FactoryDatabase } from '@nexus/factory-db'
+import { setTokenProofKey } from '@nexus/factory-domain/auth/token-proof'
 import { checkTestDatabaseUrl, readWorktree, worktreeDatabaseNames } from '@nexus/factory-db/test-database'
 import { startCrons, type CronJob } from './core/cron'
 import { redact } from './core/logger'
@@ -421,6 +422,8 @@ try {
 } catch (error) {
   refuse((error as Error).message)
 }
+// The links the worker and the scheduler mail carry the server's proof, as the API's do (platform/auth/token-gate.ts).
+setTokenProofKey(env.FACTORY_COOKIE_SECRET)
 const prefix = env.FACTORY_QUEUE_PREFIX
 if (env.FACTORY_ENV === 'local' || env.FACTORY_ENV === 'test') {
   const own = checkTestDatabaseUrl(env.FACTORY_DATABASE_URL, worktreeDatabaseNames(readWorktree(fileURLToPath(new URL('.', import.meta.url)))))

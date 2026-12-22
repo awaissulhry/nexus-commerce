@@ -17,6 +17,7 @@ import { deliverLinkMail, LINK_MAIL_TEMPLATES, queueLinkMail } from './mail'
 import { payProblemOf } from './pay'
 import { linkLiveCheck } from './records'
 import { linkCommand } from './use'
+import { admitted } from '../auth/token-gate'
 
 /**
  * "Ask for a new link" for every purpose (B-W2b-163; factory-domain links/renew; design links.frame): public `POST
@@ -93,7 +94,7 @@ const LINK_FACTS = {
 
 /** The work behind "Ask for a new link" (see above). */
 export async function renewLink(email: EmailRuntime, request: FastifyRequest, header: unknown): Promise<string> {
-  const token = parseLinkToken(typeof header === 'string' ? header.trim() : undefined)
+  const token = admitted(request, parseLinkToken(typeof header === 'string' ? header.trim() : undefined))
   if (!token) return 'NOT_A_TOKEN'
   const requestId = String(request.id)
   const platform = asContext(request, { audience: 'platform', actorId: SYSTEM_ACTOR_ID, grants: [], requestId })
