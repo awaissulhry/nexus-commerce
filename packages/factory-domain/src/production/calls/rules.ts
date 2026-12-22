@@ -156,6 +156,7 @@ export const otherStationCheck = (): CheckResult => ({ code: 'OTHER_STATION', wo
 
 export const CALL_REFUSALS = Object.freeze({
   NO_STATION: refusal('NO_STATION', 'This tablet stands at no station, so a call cannot say where help is needed.', 'An administrator places the tablet at a station (Admin › Devices); call out loud or use the line lamp meanwhile.'),
+  ALL_OPEN: refusal('ALL_OPEN', 'Your call did not go out: every station already carries an open call of this kind.', 'Call out loud now, or use the line lamp. Then try again, or tap another kind of help.'),
   TYPE_INACTIVE: refusal('TYPE_INACTIVE', 'This kind of call is switched off at the site.', 'Pick another tile, or ask the office to switch it on again (Floor rules & codes).'),
   NOT_THIS_STATION: refusal('NOT_THIS_STATION', 'This call was sent from another station: only that station closes it here.', 'A team leader or the office answers it from the line view or Help calls.'),
   SOLVED: refusal('SOLVED', 'This call is solved already.', 'Send a new call if help is still needed.'),

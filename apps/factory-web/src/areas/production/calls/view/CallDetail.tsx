@@ -126,8 +126,12 @@ export function CallDetailBody({ model, call, place }: { model: CallsModel; call
     detail:
       entry.step === 'SENT'
         ? call.caller
-          ? t('step.sentBy', { who: who(call.caller), station: call.station.code })
-          : t('step.sentFrom', { station: call.station.code })
+          ? call.saidPlace
+            ? t('step.sentByPlace', { who: who(call.caller), place: call.station.code })
+            : t('step.sentBy', { who: who(call.caller), station: call.station.code })
+          : call.saidPlace
+            ? t('step.sentPlace', { place: call.station.code })
+            : t('step.sentFrom', { station: call.station.code })
         : entry.by
           ? who(entry.by)
           : undefined,

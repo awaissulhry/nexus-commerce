@@ -311,6 +311,16 @@ describe('every design case draws in both languages with no key left on screen',
     expect(render(designScreen.cases.find((item) => item.id === 'inbox')!.model, 'en')).not.toContain('Marta Esempio')
   })
 
+  it('a call from no station never says "station": it says the place, or that nobody knows it yet', () => {
+    const model = (designScreen.cases.find((item) => item.id === 'detail-named')!.model as unknown as { model: CallsModel }).model
+    if (model.detail!.loaded.status !== 'ready') throw new Error('detail-named')
+    const call = { ...model.detail!.loaded.value.call, station: { id: 's', code: 'Place not known', name: 'Ask the person' }, saidPlace: { name: null }, line: null }
+    const html = renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['help-calls', 'ds-words', 'lists']) }, createElement(CallDetailBody, { model, call, place: { locale: 'en', timeZone: 'Europe/Rome' } })))
+    expect(html).toContain('Marta Esempio')
+    expect(html).toContain('Place not known')
+    expect(html).not.toMatch(/station Place|at Place/)
+  })
+
   it('every literal key the page says exists in both catalogues (the dialogs draw only in a browser)', () => {
     const dir = __dirname
     const files = ['model.ts', 'CallsPage.tsx', 'view/CallsView.tsx', 'view/CallDetail.tsx', 'view/CallDialogs.tsx', 'view/parts.tsx', 'fixtures.ts']

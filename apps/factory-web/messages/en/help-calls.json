@@ -231,7 +231,9 @@
     "SOLVED": "Solved",
     "CANCELLED": "Cancelled",
     "sentBy": "By {who} at {station}",
-    "sentFrom": "From station {station}"
+    "sentFrom": "From station {station}",
+    "sentByPlace": "By {who} · {place}",
+    "sentPlace": "{place}"
   },
   "coming": {
     "SEEN": "{who} · {team} · has seen it",
@@ -290,7 +292,8 @@
     "problemHint": "What the technician needs to know. No names.",
     "prefill": "Help call from station {station} ({line}): {type}.",
     "prefillNoLine": "Help call from station {station}: {type}.",
-    "do": "Open job"
+    "do": "Open job",
+    "prefillPlace": "Help call, {place}: {type}."
   },
   "machine": {
     "RUNNING": "running",

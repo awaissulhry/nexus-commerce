@@ -139,6 +139,10 @@
     "REQUEST_WORDS": {
       "message": "Di' in poche parole che cosa ti serve.",
       "fix": "Aggiungi le parole, poi invia di nuovo."
+    },
+    "ALL_OPEN": {
+      "message": "La tua chiamata non è partita: ci sono troppe chiamate di questo tipo aperte.",
+      "fix": "Chiama subito a voce, o usa la lampada di linea. Poi riprova, o tocca un altro tipo di aiuto."
     }
   },
   "place": {

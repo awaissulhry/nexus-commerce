@@ -10,10 +10,10 @@ import { CALL_FILTERS } from '@nexus/factory-domain/views/filters/lists/producti
 import type { Ask } from '@nexus/factory-domain/views/filters/spec'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
-import { asksOf, dayWhere, filterWhere } from '../../../platform/list-filters/where'
+import { asksOf, choiceOf, dayWhere, filterWhere } from '../../../platform/list-filters/where'
 import { workOrderWhere } from '../work-orders/scope'
 import { assertMay, assertMayCall, callWall, contextOf, may, mayCall, officeOf, siteScopeOf, type CallContext } from './access'
-import { answeredOf, CALL_COLUMNS, callRecord, callViews, devicePlaceOf, readCall, siteOf, type Reader } from './store'
+import { answeredOf, CALL_COLUMNS, callRecord, callViews, devicePlaceOf, FROM_ITS_STATION, maybeFromLines, ofLines, ofStations, readCall, sendersOf, siteOf, type Reader } from './store'
 
 /**
  * The reads of help calls (B-W2b-35; MES-144, MES-145, MES-147; design production.calls SCR-142 "Call tiles", "Calls",
@@ -71,14 +71,17 @@ export const callsOf = (actor: Actor): Prisma.HelpCallWhereInput => ({
 })
 
 /** The filter bar's where, beside the sites and the brand wall. `zone`: the days a call was sent on are the site's. */
-function barWhere(asks: ReadonlyMap<string, Ask>, today: BusinessDate, zone: string): Prisma.HelpCallWhereInput {
+async function barWhere(db: Reader, asks: ReadonlyMap<string, Ask>, today: BusinessDate, zone: string): Promise<Prisma.HelpCallWhereInput> {
+  // Where the sender stands, not the station a call only hangs on (./store.ts).
+  const lines = await ofLines(db, choiceOf(asks, 'line') ?? [])
+  const stations = await ofStations(db, choiceOf(asks, 'station') ?? [])
   return filterWhere<typeof CALL_FILTERS, Prisma.HelpCallWhereInput>(CALL_FILTERS, asks, {
     customer: ({ values }) => ({ workOrder: { is: { partyId: { in: [...values] } } } }),
     status: ({ values }) => ({ status: { in: [...values] as CallStatus[] } }),
     kind: ({ values }) => ({ type: { is: { kind: { in: [...values] as CallKind[] } } } }),
     type: ({ values }) => ({ type: { is: { code: { in: [...values] } } } }),
-    line: ({ values }) => ({ lineId: { in: [...values] } }),
-    station: ({ values }) => ({ stationId: { in: [...values] } }),
+    line: () => lines,
+    station: () => stations,
     opened: (ask) => dayWhere<Prisma.HelpCallWhereInput>(ask, { today, zone, column: (sentAt) => (sentAt ? { sentAt } : { id: { in: [] } }) }),
   })
 }
@@ -92,7 +95,7 @@ async function searchWhere(db: Reader, q: string | undefined): Promise<Prisma.He
   const codes = words.filter((row) => [row.labelIt, row.labelEn, ...Object.values((row.labelI18n ?? {}) as Record<string, string>)].some((text) => String(text).toLowerCase().includes(needle))).map((row) => row.code)
   const has = { contains: typed, mode: 'insensitive' as const }
   const named = { OR: [{ code: has }, { name: has }] }
-  return { OR: [{ type: { is: { OR: [{ code: has }, { code: { in: codes } }, { responderTeam: { is: named } }] } } }, { station: { is: named } }, { line: { is: named } }, { workOrder: { is: { number: has } } }, { bundle: { is: { code: has } } }] }
+  return { OR: [{ type: { is: { OR: [{ code: has }, { code: { in: codes } }, { responderTeam: { is: named } }] } } }, { AND: [FROM_ITS_STATION, { OR: [{ station: { is: named } }, { line: { is: named } }] }] }, { AND: [{ NOT: FROM_ITS_STATION }, { note: has }] }, { workOrder: { is: { number: has } } }, { bundle: { is: { code: has } } }] }
 }
 // ── end N33 ──
 
@@ -118,9 +121,9 @@ export async function listCalls(caller: CommandCaller, query: ListQuery) {
     const zone = await zoneOf(db, query.siteId)
     // B-PR-04a (the brand wall): a call on a work order the caller does not reach is left out.
     const filters: Prisma.HelpCallWhereInput[] = [{ siteId: { in: query.siteId ? sites.filter((id) => id === query.siteId) : sites } }, callWall(context, PRODUCTION_CALLS_VIEW, query.partyId)]
-    filters.push(barWhere(asks, businessDate(now, zone), zone), await searchWhere(db, query.q)) // N33
-    if (query.lineId) filters.push({ lineId: query.lineId })
-    if (query.stationId) filters.push({ stationId: query.stationId })
+    filters.push(await barWhere(db, asks, businessDate(now, zone), zone), await searchWhere(db, query.q)) // N33
+    if (query.lineId) filters.push(await ofLines(db, [query.lineId]))
+    if (query.stationId) filters.push(await ofStations(db, [query.stationId]))
     if (query.typeId) filters.push({ typeId: query.typeId })
     if (query.kind && query.kind.length > 0) filters.push({ type: { kind: { in: [...query.kind] } } })
     if (query.status && query.status.length > 0) filters.push({ status: { in: [...query.status] } })
@@ -152,7 +155,7 @@ export async function callCounts(caller: CommandCaller, query: { readonly siteId
     const zone = await zoneOf(db, query.siteId)
     const today = businessDayRange(businessDate(now, zone), zone)
     // B-PR-04a (the brand wall): the tiles count only the calls the caller reaches. N33: under the bar and the search, so a tile's number is what its press shows.
-    const base: Prisma.HelpCallWhereInput = { AND: [{ siteId: { in: query.siteId ? sites.filter((id) => id === query.siteId) : sites }, ...(query.lineId ? { lineId: query.lineId } : {}) }, callWall(context, PRODUCTION_CALLS_VIEW, query.partyId), barWhere(asks, businessDate(now, zone), zone), await searchWhere(db, query.q)] }
+    const base: Prisma.HelpCallWhereInput = { AND: [{ siteId: { in: query.siteId ? sites.filter((id) => id === query.siteId) : sites } }, query.lineId ? await ofLines(db, [query.lineId]) : {}, callWall(context, PRODUCTION_CALLS_VIEW, query.partyId), await barWhere(db, asks, businessDate(now, zone), zone), await searchWhere(db, query.q)] }
     const count = (tile: CallTile) => db.helpCall.count({ where: { AND: [base, tileWhere(tile, now, today)] } })
     const answered = await db.helpCall.findMany({ where: { AND: [base, tileWhere('ANSWERED_TODAY', now, today)] }, select: { sentAt: true, seenAt: true } })
     return {
@@ -173,7 +176,10 @@ export async function callsByHourOf(caller: CommandCaller, query: { readonly sit
     const date = query.date ?? businessDate(new Date(), site.timezone)
     const day = businessDayRange(date, site.timezone)
     // B-PR-04a (the brand wall): only the calls the caller reaches.
-    const rows = await db.helpCall.findMany({ where: { AND: [{ siteId: site.id, sentAt: { gte: day.start, lt: day.end }, ...(query.lineId ? { lineId: query.lineId } : {}) }, callWall(context, PRODUCTION_CALLS_VIEW)] }, select: { sentAt: true, seenAt: true, lineId: true, type: { select: { kind: true } } } })
+    const sent = await db.helpCall.findMany({ where: { AND: [{ siteId: site.id, sentAt: { gte: day.start, lt: day.end } }, query.lineId ? maybeFromLines(site.id, [query.lineId]) : {}, callWall(context, PRODUCTION_CALLS_VIEW)] }, select: { siteId: true, stationId: true, note: true, sentAt: true, seenAt: true, lineId: true, type: { select: { kind: true } } } })
+    // The line of who sent it: a call that only hangs on a line's station is counted on no line.
+    const senderOf = await sendersOf(db, sent)
+    const rows = sent.map((row) => ({ ...row, lineId: senderOf(row).lineId })).filter((row) => !query.lineId || row.lineId === query.lineId)
     const result = callsByHour(rows.map((row) => ({ sentAt: row.sentAt, seenAt: row.seenAt, lineId: row.lineId, kind: row.type.kind as CallKind })), site.timezone)
     const lineIds = [...new Set(rows.map((row) => row.lineId).filter((id): id is string => id !== null))]
     const lines = lineIds.length === 0 ? [] : await db.line.findMany({ where: { id: { in: lineIds } }, orderBy: { code: 'asc' }, select: { id: true, code: true, name: true } })
@@ -208,12 +214,14 @@ export async function lineBoard(caller: CommandCaller, query: { readonly lineId?
     assertMay(context, PRODUCTION_CALLS_VIEW, scope, 'Line')
     const stations = await db.station.findMany({ where: { lineId: line.id, status: 'ACTIVE' }, orderBy: [{ code: 'asc' }, { id: 'asc' }], select: { id: true, code: true, name: true } })
     // B-PR-04a (the brand wall): the line's open calls the caller reaches (a call on another customer's work order is left out).
-    const open = await db.helpCall.findMany({ where: { AND: [{ lineId: line.id, status: { in: OPEN } }, callWall(context, PRODUCTION_CALLS_VIEW)] }, orderBy: [{ sentAt: 'asc' }, { id: 'asc' }], select: CALL_COLUMNS })
+    // Also those from no station that went to this line's team leaders: in the list with the place their words say, and on no station.
+    const open = await db.helpCall.findMany({ where: { AND: [await ofLines(db, [line.id]), { status: { in: OPEN } }, callWall(context, PRODUCTION_CALLS_VIEW)] }, orderBy: [{ sentAt: 'asc' }, { id: 'asc' }], select: CALL_COLUMNS })
+    const senderOf = await sendersOf(db, open)
     return {
       line: { id: line.id, code: line.code, name: line.name },
       asOf: toUtcIso(now),
       stations: stations.map((station) => {
-        const calls = open.filter((call) => call.stationId === station.id)
+        const calls = open.filter((call) => senderOf(call).stationId === station.id)
         return {
           id: station.id,
           code: station.code,

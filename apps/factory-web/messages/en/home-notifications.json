@@ -262,7 +262,14 @@
       },
       "calls": {
         "raised": "Help call from station {record}: {title}",
-        "escalated": "Help call at station {record} still open: {title}"
+        "escalated": "Help call at station {record} still open: {title}",
+        "raisedNear": "Help call near {record}: {title}",
+        "raisedBasket": "Help call about basket {record}: {title}",
+        "raisedTeam": "{record} asks the office for help: {title}",
+        "raisedUnknown": "Help call, place not known. Ask the person: {title}",
+        "escalatedNear": "Help call near {record} still open: {title}",
+        "escalatedBasket": "Help call about basket {record} still open: {title}",
+        "escalatedUnknown": "Help call still open, place not known. Ask the person: {title}"
       },
       "planning": {
         "schedulePublished": "New schedule {record} for line {title}: check the dispatch list",
