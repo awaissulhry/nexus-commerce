@@ -49,7 +49,7 @@ import {
   type PieceInHand,
 } from './api'
 import { BOXES_PAUSE_MS, boxesReadAgainOn } from './live'
-import { CARTON_SCAN, closedBoxes, HARMLESS, keptScans, labelProblemOf, labelState, lineOfPiece, nextBox, openBoxOf, pressIsOver, pieceRef, pieceRows, refusedScans, stageOf, wrongOf, wrongOfCode, type PieceRow, type WrongCode } from './model'
+import { boxNow, CARTON_SCAN, closedBoxes, HARMLESS, keptScans, labelProblemOf, labelState, lineOfPiece, nextBox, openBoxOf, pressIsOver, pieceRef, pieceRows, refusedScans, stageOf, wrongOf, wrongOfCode, type PieceRow, type WrongCode } from './model'
 import type { CameraSaid } from './view/PackCamera'
 import { BOX_NS } from './view/parts'
 import { BoxView, type BoxAction, type BoxViewModel } from './view/BoxView'
@@ -698,7 +698,7 @@ export function PackPhone() {
         choose: choosing !== null,
         resting: busy || weight.open || other.line !== null || takeOutRow !== null || courier.open || photo.open,
         next: boxes && shipmentId ? nextBox(boxes.toPack, shipmentId) : null,
-        weight: { open: weight.open && openBox !== null, pieces: openBox?.garments ?? 0, all: page ? page.box.packed >= page.box.pieces : false, types: page?.bench.packagingTypes ?? [], suggestedId: page?.bench.suggestedPackagingTypeId ?? null, before: page?.box.typedSizes ?? [], points: page?.box.points ?? false, online, busy: weight.busy, kept: kept.length, problem: weight.problem },
+        weight: { open: weight.open && openBox !== null, ...(page ? boxNow(page, openBox, kept) : { pieces: 0, all: false }), types: page?.bench.packagingTypes ?? [], suggestedId: page?.bench.suggestedPackagingTypeId ?? null, before: page?.box.typedSizes ?? [], points: page?.box.points ?? false, online, busy: weight.busy, kept: kept.length, problem: weight.problem },
         other,
         takeOut: takeOutRow,
         courier,

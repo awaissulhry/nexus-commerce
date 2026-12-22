@@ -50,7 +50,7 @@ const row = {
 export const boxRowSchema = z.object(row)
 export type BoxRow = z.infer<typeof boxRowSchema>
 
-export const boxesSchema = z.object({ today: z.string(), here: z.boolean(), toPack: z.array(boxRowSchema), packed: z.array(boxRowSchema), more: z.boolean() })
+export const boxesSchema = z.object({ today: z.string(), here: z.boolean(), toPack: z.array(boxRowSchema), packed: z.array(boxRowSchema), waiting: z.number(), more: z.boolean() })
 export type Boxes = z.infer<typeof boxesSchema>
 
 export const OPEN_AGAIN = ['NOT_CLOSED', 'LEFT', 'NOTE_MADE', 'COURIER_LABEL'] as const
@@ -137,7 +137,7 @@ export const undoPackageStep = (api: ApiClient, packageId: string, stepId: strin
 
 // ---- the boxes ---------------------------------------------------------------------------------------------------------------------
 
-/** `home`: only for who stands at packing now (else the answer is empty). */
+/** `home`: every box for who stands at packing; the first few and how many wait for a device that stands nowhere; nothing at another department. */
 export const readBoxes = (api: ApiClient, at: 'home' | 'page') => floorRead(api, '/floor/packing', { ...(at === 'home' ? { query: { at } } : {}), schema: boxesSchema })
 export const readBox = (api: ApiClient, shipmentId: string) => floorRead(api, `/floor/packing/${seg(shipmentId)}`, { schema: boxPageSchema })
 

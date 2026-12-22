@@ -1,9 +1,9 @@
 'use client'
 
-import type { ReactNode } from 'react'
+import { Fragment, type ReactNode } from 'react'
 import { Check, CloudUpload, Hourglass, Truck } from 'lucide-react'
 import type { Translate } from '../../../../../lib/i18n/messages'
-import { SizeChip } from '../../../../basket/check/SizeChip'
+import { isSizeCode, SizeChip } from '../../../../basket/check/SizeChip'
 import { basketNameOf } from '../../../../basket/model'
 import { BasketPic } from '../../../../basket/parts'
 import type { BoxPiece, BoxRow } from '../api'
@@ -55,11 +55,28 @@ export function BoxHead({ row, t, saved, end }: { readonly row: BoxRow; readonly
   )
 }
 
-/** Where to look: the names of the baskets still to find; those in the box once all of them are. */
-function codesLine(t: Translate, row: PieceRow): string {
-  const list = (codes: readonly string[]) => codes.slice(0, 3).map(basketNameOf).join(' · ') + (codes.length > 3 ? ' …' : '')
-  if (!row.done && row.find.length > 0) return row.quantity === 1 ? list(row.find) : t('box.look', { codes: list(row.find) })
-  return row.inside.length > 0 ? (row.quantity === 1 ? list(row.inside.map((basket) => basket.code)) : t('box.inside', { codes: list(row.inside.map((basket) => basket.code)) })) : row.colour
+/** Stands for the codes in a sentence, until they are drawn. */
+const CODES = '\u0000'
+
+/** Where to look: the names of the baskets still to find; those in the box once all of them are. A name is read aloud: it is never cut, nor broken over two lines. */
+function CodesLine({ t, row }: { readonly t: Translate; readonly row: PieceRow }) {
+  const looks = !row.done && row.find.length > 0
+  const codes = looks ? row.find : row.inside.map((basket) => basket.code)
+  if (codes.length === 0) return <>{row.colour}</>
+  const [before = '', after = ''] = row.quantity === 1 ? [] : t(looks ? 'box.look' : 'box.inside', { codes: CODES }).split(CODES)
+  return (
+    <>
+      {before}
+      {codes.slice(0, 3).map((code, index) => (
+        <Fragment key={code}>
+          {index > 0 ? ' · ' : null}
+          <span className="fw-px-name">{basketNameOf(code)}</span>
+        </Fragment>
+      ))}
+      {codes.length > 3 ? ' …' : null}
+      {after}
+    </>
+  )
 }
 
 /** One kind of piece: its picture, where to find it, its size, and whether it is in. A tap opens what is in the box. */
@@ -72,9 +89,12 @@ export function PieceLine({ row, t, now, choose, onOpen }: { readonly row: Piece
         <PiecePic piece={row} size="lineLarge" now={now} />
         <span className="fw-px-piece-text">
           <strong>{row.name}</strong>
-          <bdi className="fw-px-piece-codes">{codesLine(t, row)}</bdi>
+          <bdi className="fw-px-piece-codes">
+            <CodesLine t={t} row={row} />
+          </bdi>
+          {isSizeCode(row.size) ? null : <span className="fw-px-mtm">{row.size ? <bdi>{row.size}</bdi> : t('madeToMeasure')}</span>}
         </span>
-        {row.size ? <SizeChip size={row.size} stacked /> : <span className="fw-px-mtm">{t('madeToMeasure')}</span>}
+        {isSizeCode(row.size) ? <SizeChip size={row.size} stacked /> : null}
         <span className="fw-px-tick" aria-hidden="true">
           {state === 'in' ? <Check /> : state === 'saved' ? <CloudUpload /> : row.quantity > 1 ? <small>{`${inside}/${row.quantity}`}</small> : null}
         </span>
@@ -92,9 +112,10 @@ export function WaitingLine({ name, size, where, until, t }: { readonly name: st
       </span>
       <span className="fw-px-piece-text">
         <strong>{name}</strong>
+        {size && !isSizeCode(size) ? <bdi className="fw-px-mtm">{size}</bdi> : null}
         <span className="fw-px-piece-note">{[where ? t('box.at', { where }) : null, until ? t('box.waitsUntil', { day: until }) : t('box.waitsAgreed')].filter(Boolean).join('. ')}</span>
       </span>
-      {size ? <SizeChip size={size} stacked /> : null}
+      {isSizeCode(size) ? <SizeChip size={size} stacked /> : null}
     </li>
   )
 }

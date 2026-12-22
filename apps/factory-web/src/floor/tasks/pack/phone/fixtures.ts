@@ -68,8 +68,12 @@ export const BOXES: Boxes = {
     row({ shipmentId: 'box-5', customer: 'SEED-A6', package: { id: 'pack-4', seq: 4 }, contents: [SUIT(1), GLOVE()], waits: { quantity: 1, until: '2026-12-29' }, day: '2026-12-29' }),
   ],
   packed: [row({ shipmentId: 'box-6', customer: 'SEED-T5', package: null, status: 'PACKED', contents: [JERSEY(2, 2)] })],
+  waiting: 4,
   more: false,
 }
+
+/** What the first page of a device that stands nowhere reads: the first three, and how many wait. */
+export const BOXES_WAIT: Boxes = { ...BOXES, here: false, toPack: BOXES.toPack.slice(0, 3), packed: [], more: BOXES.toPack.length > 3 }
 
 const basket = (cellId: string, code: string, box: number | null, quantity = 1): Box['baskets'][number] => ({ cellId, code, quantity, box })
 const BASKETS = [basket('cell-suit', 'BN-DEMO-0466J1-7', null), basket('cell-glove', 'BN-DEMO-0467J1-7', null), basket('cell-jersey', 'BN-DEMO-0468J1-7', null)]
@@ -209,7 +213,7 @@ export const designScreen = defineDesignScreen<BoxViewModel>({
   view: onFloor(PackDesign),
   cases: [
     { id: 'list', label: 'Boxes to pack', model: model(null) },
-    { id: 'list-empty', label: 'Nothing to pack', model: model(null, { boxes: { today: TODAY, here: true, toPack: [], packed: [], more: false } }) },
+    { id: 'list-empty', label: 'Nothing to pack', model: model(null, { boxes: { today: TODAY, here: true, toPack: [], packed: [], waiting: 0, more: false } }) },
     { id: 'loading', label: 'Loading', model: model(null, { state: 'loading', boxes: null }) },
     { id: 'offline', label: 'No network, nothing read yet', model: model(null, { state: 'offline', boxes: null, frame: offline }) },
     { id: 'unavailable', label: 'The office does not answer', model: model(null, { state: 'unavailable' }) },

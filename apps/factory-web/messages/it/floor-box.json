@@ -23,7 +23,10 @@
     "manyMore": "Ci sono altri colli. Scansiona l'etichetta di un collo per aprirlo.",
     "empty": "Nessun collo da imballare ora",
     "emptyHow": "Un collo arriva qui quando l'ufficio lo prepara e la Qualità ha approvato i capi.",
-    "baskets": "Ai cesti"
+    "baskets": "Ai cesti",
+    "wait_one": "{count} collo da imballare",
+    "wait_other": "{count} colli da imballare",
+    "waitAll": "Vedi tutti e {count}"
   },
   "day": {
     "today": "Oggi",
@@ -51,6 +54,7 @@
     "look": "Cerca {codes}",
     "inside": "Dentro: {codes}",
     "nextNo": "Collo {n}",
+    "closeNo": "Chiudi il collo {n}",
     "left_one": "Ancora {count} da scansionare",
     "left_other": "Ancora {count} da scansionare",
     "weigh": "Pesa e chiudi",

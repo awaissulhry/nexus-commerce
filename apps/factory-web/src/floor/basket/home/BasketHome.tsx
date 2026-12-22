@@ -137,6 +137,8 @@ export function BasketHome() {
         return router.push(basketPath(action.code))
       case 'openBox':
         return router.push(`/floor/pack?box=${action.row.shipmentId}`)
+      case 'allBoxes':
+        return router.push('/floor/pack')
       case 'retry':
         setLoad({ state: 'loading' })
         return void read()
@@ -166,6 +168,7 @@ export function BasketHome() {
         scanField: me.device.mode !== 'PHONE',
         boxes: packing.boxes,
         boxesReadAt: packing.readAt,
+        boxesWait: packing.waiting,
       }}
       onFrame={onFrame}
       onAction={onAction}

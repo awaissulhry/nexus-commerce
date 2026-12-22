@@ -8,6 +8,8 @@ import { FloorCard } from '@nexus/ui/floor/FloorCard/index'
 import { useDsWords } from '../../../lib/i18n/ds-parts'
 import { formatTime } from '../../../lib/i18n/format'
 import { useLocale, useT } from '../../../lib/i18n/provider'
+import type { Boxes } from '../../tasks/pack/phone/api'
+import { BoxesWait } from '../../tasks/pack/phone/view/BoxesPart'
 import type { OpenItem } from '../../tasks/scans/timing'
 import type { FloorMode, HomeTile, TileKey } from '../../model'
 import { FloorFrameView, type FrameAction, type FrameModel } from '../../frame/view/FloorFrameView'
@@ -42,12 +44,14 @@ export interface HomeViewModel {
   resume?: { items: readonly OpenItem[]; asOf: string | null } | null
   /** B-W2b-68: answers to the person's disputes not opened yet (the My day tile's badge). */
   mydayAnswers?: number
+  /** Boxes that wait to be packed, for who may pack, on a device that stands nowhere. */
+  boxes?: { readonly read: Boxes; readonly now: number; readonly rtl: boolean } | null
   /** B-W2b-308: what waits per tile at the warehouse (the Move tile's put-aways, moves and quarantine moves; My work's tasks). */
   tileCounts?: Partial<Record<TileKey, number>>
   timeZone?: string
 }
 
-export type HomeAction = { type: 'tile'; key: TileKey } | { type: 'more' } | { type: 'scan'; code: string } | { type: 'notice' } | { type: 'continue'; code: string }
+export type HomeAction = { type: 'tile'; key: TileKey } | { type: 'more' } | { type: 'scan'; code: string } | { type: 'notice' } | { type: 'continue'; code: string } | { type: 'openBox'; shipmentId: string } | { type: 'boxes' }
 
 export interface HomeViewProps {
   model: HomeViewModel
@@ -193,6 +197,7 @@ export function HomeView({ model, onAction, onFrame, camera }: HomeViewProps) {
             })}
           </section>
         ) : null}
+        {model.boxes ? <BoxesWait boxes={model.boxes.read} rtl={model.boxes.rtl} now={model.boxes.now} onOpen={(shipmentId) => send({ type: 'openBox', shipmentId })} onAll={() => send({ type: 'boxes' })} /> : null}
         {model.tiles.length === 0 ? (
           <FloorState tone="info" icon={<ShieldCheck />} title={t('home.empty.title')} text={t('home.empty.body')} />
         ) : (

@@ -4,7 +4,7 @@ import { Hourglass, MinusCircle, Repeat2, TriangleAlert, Users } from 'lucide-re
 import { FloorButton } from '@nexus/ui/floor'
 import { Modal } from '../../../../../lib/i18n/ds-parts'
 import type { Translate } from '../../../../../lib/i18n/messages'
-import { SizeChip } from '../../../../basket/check/SizeChip'
+import { isSizeCode, SizeChip } from '../../../../basket/check/SizeChip'
 import { useFloorWindowLabels } from '../../../../basket/parts'
 import { TaskLine } from '../../../shared/view/TaskParts'
 import type { PackageLine, PackagePiece } from '../api'
@@ -66,9 +66,9 @@ function PickWords({ title, note, size }: { readonly title: string; readonly not
     <span className="fw-px-pick-words">
       <span>
         <strong>{title}</strong>
-        <small>{note}</small>
+        <small>{size && !isSizeCode(size) ? `${size} · ${note}` : note}</small>
       </span>
-      {size ? <SizeChip size={size} stacked /> : null}
+      {isSizeCode(size) ? <SizeChip size={size} stacked /> : null}
     </span>
   )
 }

@@ -899,6 +899,8 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
    `…_packing_baskets_in_boxes_guards` (which basket lies in which carton, after its generated `…_packing_baskets_in_boxes_schema`:
    ParcelBasket — written and removed only while its shipment is a DRAFT, never updated, of a live basket and of a cell the shipment
    carries, over the cartons still going never more than the basket's garments (advisory lock per basket); refusals 'packing: …').
+   `…_box_label_count_guards` (how many boxes a printed label said, `Parcel.marksCount`, after its generated `…_box_label_count_schema`: labels
+   printed before it get the count they said; empty, or 1 to 9999).
 
 ## Rules
 - Run the Prisma CLI only from this folder. `prisma.config.ts` reads only `packages/factory-db/.env`

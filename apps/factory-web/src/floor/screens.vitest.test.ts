@@ -120,7 +120,7 @@ const LEFT_KEY = new RegExp(`(?:^|[\\s>"])(?:${PREFIXES.filter((prefix) => prefi
 
 function render(screen: DesignScreen<unknown>, model: unknown, locale: (typeof LOCALES)[number]): string {
   const View = screen.view as ComponentType<{ model: unknown }>
-  return renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['floor', /* B-W2b-387: the carton card */ 'floor-pack', 'floor-pack-depth', /* owr-s5-25: the no-network foot line */ 'floor-offline']) }, createElement(View, { model })))
+  return renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['floor', /* the boxes that wait, on the first page */ 'floor-box', /* B-W2b-387: the carton card */ 'floor-pack', 'floor-pack-depth', /* owr-s5-25: the no-network foot line */ 'floor-offline']) }, createElement(View, { model })))
 }
 
 describe('every floor design case draws in both languages', () => {

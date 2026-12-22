@@ -9,7 +9,7 @@ import { BASKET_NS, BasketPic, RowFlags, StateFlag, ToneFlag } from '../../parts
 import { BasketSub, subLineOf, usePiecesWord, WorkerMark } from '../../row-words'
 import { HoldFlag, RestrictedFlag } from '../../hold-flags'
 import { HELP2_NAMESPACE } from '../../help/words'
-import { SizeChip } from '../../check/SizeChip'
+import { isSizeCode, SizeChip } from '../../check/SizeChip'
 import './home.css'
 
 /**
@@ -40,6 +40,7 @@ export function BasketCard({ row, locale, now, newDesign, savedHere = false, rtl
         {/* owr-s5-17 (look row W-82 (4)): the basket's name "B-0001J1" (the paper's), never the card code */}
         <bdi className="fw-bkc-id">{basketNameOf(row.code)}</bdi>
         {sub ? <BasketSub sub={sub} className="fw-bkc-sub" /> : null}
+        {row.size && !isSizeCode(row.size) ? <bdi className="fw-bkc-size">{row.size}</bdi> : null}
         <span className="fw-bkc-chips">
           {row.flags.first ? <RowFlags first /> : null}
           {/* S5 N25 (owner round 2026-12-17): given to the reader today (violet, the hand: as the leader's "Given"). */}
@@ -80,7 +81,7 @@ export function BasketCard({ row, locale, now, newDesign, savedHere = false, rtl
           {row.worker ? <WorkerMark name={row.worker.name} mine={row.worker.mine} /> : null}
         </span>
       </span>
-      {row.size ? (
+      {isSizeCode(row.size) ? (
         <SizeChip size={row.size} stacked />
       ) : (
         <span className="fw-bkc-go" aria-hidden="true">

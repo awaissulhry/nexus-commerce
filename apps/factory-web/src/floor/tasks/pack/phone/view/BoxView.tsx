@@ -395,9 +395,11 @@ function Dock({ model, t, onAction }: { readonly model: BoxViewModel; readonly t
       {t('done.list')}
     </FloorButton>
   )
+  const several = openBoxes(page.bench).length > 1
   const second = open && open.garments > 0 && left > 0 ? (
-    <FloorButton size="lg" variant="secondary" className="fw-px-second" icon={<Plus />} onClick={() => onAction({ type: 'weigh' })}>
-      {t('box.nextNo', { n: page.bench.cartons.length + 1 })}
+    <FloorButton size="lg" variant="secondary" className="fw-px-second" icon={several ? <PackageIcon /> : <Plus />} onClick={() => onAction({ type: 'weigh' })}>
+      {/* Another box stands open already: closing this one begins no new one. */}
+      {several ? t('box.closeNo', { n: open.seq }) : t('box.nextNo', { n: page.bench.cartons.length + 1 })}
     </FloorButton>
   ) : null
   const asked = (model.pack?.asked ?? null) !== null

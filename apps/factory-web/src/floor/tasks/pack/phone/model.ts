@@ -2,7 +2,7 @@ import type { QueueItem } from '../../../queue/model'
 import type { TaskProblem } from '../../shared/task-api'
 import type { Bench, BenchPackaging } from '../carton/api'
 import { basketNameOf } from '../../../basket/model'
-import type { Box, BoxPage, BoxRow, JobStatus, Package, PackageLine, PackagePiece, Person, TypedSize } from './api'
+import type { Box, Boxes, BoxPage, BoxRow, JobStatus, Package, PackageLine, PackagePiece, Person, TypedSize } from './api'
 
 /**
  * Packing on the phone, as rules without fetching or React (the container asks, these decide, the tests hold them):
@@ -114,6 +114,19 @@ export function progressOf(row: Pick<BoxRow, 'pieces' | 'packed' | 'waits'>, sav
 }
 
 export type Stage = 'taken' | 'hold' | 'pack' | 'full' | 'waiting' | 'packed' | 'gone'
+
+/** The first boxes that wait to be packed, for a first page; null: none waits. */
+export function firstBoxes(boxes: Boxes | null): Boxes | null {
+  return boxes !== null && boxes.waiting > 0 ? { ...boxes, toPack: boxes.toPack.slice(0, 3) } : null
+}
+
+/** What the weight window says of the box it closes: its pieces with the scans still kept for it, and whether the whole order lies in this one box. */
+export function boxNow(page: BoxPage, openBox: Pick<BoxPage['bench']['cartons'][number], 'id' | 'garments'> | null, kept: readonly QueueItem[]): { readonly pieces: number; readonly all: boolean } {
+  if (!openBox) return { pieces: 0, all: false }
+  const mine = kept.filter((item) => item.payload.parcelId === undefined || item.payload.parcelId === openBox.id)
+  const pieces = openBox.garments + pieceRows(page.box, mine).reduce((sum, row) => sum + row.saved, 0)
+  return { pieces, all: pieces >= page.box.pieces }
+}
 
 /**
  * Where the packer is with this box. `full`: every piece is in, the open box asks its weight. `waiting`: what is here is in, a piece that

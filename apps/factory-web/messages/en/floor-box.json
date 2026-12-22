@@ -23,7 +23,10 @@
     "manyMore": "More boxes wait. Scan the label of a box to open it.",
     "empty": "No box to pack now",
     "emptyHow": "A box comes here when the office plans it and Quality passed the pieces.",
-    "baskets": "To the baskets"
+    "baskets": "To the baskets",
+    "wait_one": "{count} box waits to be packed",
+    "wait_other": "{count} boxes wait to be packed",
+    "waitAll": "See all {count}"
   },
   "day": {
     "today": "Today",
@@ -51,6 +54,7 @@
     "look": "Look for {codes}",
     "inside": "In: {codes}",
     "nextNo": "Box {n}",
+    "closeNo": "Close box {n}",
     "left_one": "{count} more to scan",
     "left_other": "{count} more to scan",
     "weigh": "Weigh and close",

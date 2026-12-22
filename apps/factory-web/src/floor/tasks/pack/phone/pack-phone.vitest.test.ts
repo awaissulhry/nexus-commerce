@@ -10,13 +10,14 @@ import { basketHome, PACKING } from '../../../basket/fixtures'
 import { BasketHomeView, type BasketHomeViewModel } from '../../../basket/home/view/BasketHomeView'
 import { deptOf, homeOf } from '../../../basket/model'
 import { signedInFrame } from '../../../frame/fixtures'
+import { HomeView } from '../../../home/view/HomeView'
 import { phoneNavOf } from '../../../frame/phone-nav'
 import type { QueueItem } from '../../../queue/model'
 import { FLOOR_NAMESPACES } from '../../routes'
 import { answered, PRESS_WAIT_MS, SCAN_WAIT_MS, type BoxPage } from './api'
-import { BOXES, carton, designScreen, GLOVE, JERSEY, PACK, PACKAGING, page, shut, SUIT } from './fixtures'
+import { BOXES, BOXES_WAIT, carton, designScreen, GLOVE, JERSEY, PACK, PACKAGING, page, shut, SUIT } from './fixtures'
 import { BOX_LIVE_TYPES, boxesReadAgainOn } from './live'
-import { boxSizes, dayWord, HARMLESS, keptScans, LABEL_PROBLEMS, labelProblemOf, labelState, lineOfPiece, nextBox, NO_SIDES, openBoxes, openBoxOf, pressIsOver, packageRows, pickOf, pieceRows, progressOf, refusedScans, sizeText, stageOf, tooHeavy, typedSize, weightKg, WRONG_CODES, wrongOf } from './model'
+import { boxNow, boxSizes, dayWord, firstBoxes, HARMLESS, keptScans, LABEL_PROBLEMS, labelProblemOf, labelState, lineOfPiece, nextBox, NO_SIDES, openBoxes, openBoxOf, pressIsOver, packageRows, pickOf, pieceRows, progressOf, refusedScans, sizeText, stageOf, tooHeavy, typedSize, weightKg, WRONG_CODES, wrongOf } from './model'
 import { scannerGate } from './use-scanner-off'
 
 /** Packing on the phone: the page's rules, worked out by hand, and every case of its screen in the floor's three languages. */
@@ -107,6 +108,17 @@ describe('two boxes, and an answer that never came', () => {
     expect(openBoxOf({ cartons: [two], openCartonId: two.id }, one.id)?.id).toBe(two.id)
     expect(openBoxes(both).map((carton) => carton.seq)).toEqual([1, 2])
     expect(openBoxes({ cartons: [{ ...one, closed: true }, two] })).toEqual([])
+  })
+  it('the weight window counts this box: with the scans still kept for it, without the ones for the other box; "all" only when the whole order lies in it', () => {
+    const [one, two] = [carton(1, 1, { closed: false }), carton(2, 1, { closed: false })]
+    const both = page({ contents: [SUIT(1), GLOVE(1), JERSEY()] }, [one, two])
+    const forBox = (parcelId?: string) => kept('BN-DEMO-0468J1-7', parcelId ? { payload: { shipmentId: 'box-1', code: 'BN-DEMO-0468J1-7', parcelId } } : {})
+    expect(boxNow(both, one, [])).toEqual({ pieces: 1, all: false })
+    expect(boxNow(both, one, [forBox(one.id)])).toEqual({ pieces: 2, all: false })
+    expect(boxNow(both, two, [forBox(one.id)])).toEqual({ pieces: 1, all: false })
+    expect(boxNow(page({ contents: [SUIT(1), GLOVE(1), JERSEY()] }, [carton(1, 2)]), carton(1, 2), [forBox()])).toEqual({ pieces: 3, all: true })
+    // The last piece of the order, in the second box.
+    expect(boxNow(page({ contents: [SUIT(1), GLOVE(1), JERSEY(1)] }, [{ ...one, closed: true }, carton(2, 2)]), carton(2, 2), [])).toEqual({ pieces: 2, all: false })
   })
   it('"Close and print" is over when its box is closed or gone, whatever became of the answer', () => {
     expect(pressIsOver(one.id, both)).toBe(false)
@@ -243,6 +255,17 @@ describe('every case draws in the floor\'s three languages', () => {
   })
 
   const html = (id: string) => draw(createElement(View, { model: designScreen.cases.find((item) => item.id === id)!.model }), 'en')
+
+  it('the first page takes the first three boxes; with none to pack it says nothing', () => {
+    expect(firstBoxes(BOXES)).toMatchObject({ waiting: 4, toPack: BOXES.toPack.slice(0, 3) })
+    expect(firstBoxes({ ...BOXES, toPack: [], waiting: 0 })).toBeNull()
+    expect(firstBoxes(null)).toBeNull()
+  })
+  it('two boxes open: the lower button closes the one the pieces go into, it begins no third one', () => {
+    expect(html('two-open')).toMatch(/Close box \d/)
+    expect(html('two-open')).not.toContain('Box 3')
+    expect(html('scan-in')).toContain('Box 2')
+  })
   it('a phone has the camera on; a tablet has its hand scanner\'s field and two columns', () => {
     expect(html('scan-in')).toContain('fw-px-cam')
     expect(html('tablet')).not.toContain('fw-px-cam')
@@ -280,6 +303,20 @@ describe('the packing home', () => {
     expect(at.every((place) => place > 0)).toBe(true)
     expect([...at].sort((a, b) => a - b)).toEqual(at)
     expect(drawn).toContain('Pack 3 pieces')
+  })
+  it('a phone that did not say where it stands: how many wait, the first few with one tap each, and the way to all', () => {
+    for (const drawn of [
+      draw(createElement(BasketHomeView, { model: home({ boxesWait: BOXES_WAIT, boxesReadAt: 0 }), onAction: () => undefined }), 'en'),
+      draw(createElement(HomeView, { model: { frame: signedInFrame('home.title', { showHome: false }), mode: null, tiles: [], notice: { due: false, blocksScans: false }, boxes: { read: BOXES_WAIT, now: 0, rtl: false } } }), 'en'),
+    ]) {
+      expect(drawn).toContain('4 boxes wait to be packed')
+      expect(BOXES_WAIT.toPack.map((row) => drawn.includes(row.customer))).toEqual([true, true, true])
+      expect(drawn).toContain('See all 4')
+      expect(drawn).not.toContain('Boxes to pack')
+    }
+    const one = draw(createElement(BasketHomeView, { model: home({ boxesWait: { ...BOXES_WAIT, toPack: BOXES_WAIT.toPack.slice(0, 1), waiting: 1 }, boxesReadAt: 0 }), onAction: () => undefined }), 'en')
+    expect(one).toContain('1 box waits to be packed')
+    expect(one).not.toContain('See all')
   })
   it('anywhere else: no such part', () => {
     expect(draw(createElement(BasketHomeView, { model: home({ boxes: null }), onAction: () => undefined }), 'en')).not.toContain('Boxes to pack')
