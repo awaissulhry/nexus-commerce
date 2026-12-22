@@ -26,13 +26,13 @@ import { TILE_LOOK } from '../../../sales/orders/list/office-sheet/tile-look'
 import { LAST_CHANGES, NEED_TONE, TODAY_NS, basketProblemsOf, basketsByDepartmentOf, doesOrderActs, mailCardOf, needHrefOf, needKeyOf, needsOf, needsOfReader, needSubOf, numberedDeptOf, piecesByDepartmentOf, problemKindOf, readsBoard, readsTodayQueue, rowToneOf, todayTilesOf, type Need } from './model'
 import { LastChanges, type LastChangesRead } from './LastChanges'
 import type { PriceWaiting } from '../../../sales/orders/price/api'
-import { PriceCard, PriceWindow, usePriceCards } from '../price-cards/PriceCards'
+import { PriceButton, PriceCard, PriceWindow, usePriceCards } from '../price-cards/PriceCards'
 import { PrintNeedCard, usePrintNeeds } from '../print-needs/PrintNeedCards'
 import { NAMED } from '../print-needs/model'
 import { fetchCounts } from '../../notifications/api'
 import { FactoryReadyCard, mayReady, useFactoryReady } from './FactoryReady'
 import { readMyQueue, type MyQueue } from './my-queue'
-import { onePerOrder, orderKey, pointsOf, type Point } from './one-order'
+import { numbersOf, onePerOrder, pointsOf, type Point } from './one-order'
 import { OneOrder } from './OneOrder'
 import './orders-now.css'
 import { useMailNow } from '../../../../lib/mail-now/context'
@@ -168,8 +168,7 @@ function Now() {
   const mailStopped = mailCardOf(mail, acts)
   // One row for one order: what several lists say about the same one stands together, its next step first (./one-order).
   const asked = queued ? (queue.status === 'ready' ? queue.value.items : []) : mine.status === 'ready' ? mine.value.items : []
-  const numbers = new Map((rows ?? []).flatMap((row) => (row.number ? [[row.number, orderKey(row.kind === 'ORDER' ? 'ORDER' : 'REQUEST', row.id)] as const] : [])))
-  const orderRows = onePerOrder(pointsOf({ prices: prices.rows, lacks: lacks ?? [], needs, needKey: needKeyOf, items: asked, numbers }))
+  const orderRows = onePerOrder(pointsOf({ prices: prices.rows, lacks: lacks ?? [], needs, needKey: needKeyOf, items: asked, numbers: numbersOf(rows ?? []) }))
   const [pricing, setPricing] = useState<PriceWaiting | null>(null)
   // A factory without any order yet: the next step is to get it ready.
   const empty = orders && first.status === 'ready' && first.value.rows.length === 0
@@ -263,7 +262,7 @@ function Now() {
     if (point.of === 'need') {
       const { need } = point
       return (
-        <RowCard key={point.key} tone={NEED_TONE[need.kind]} picture={needPicture(need)} href={needHrefOf(prefix, need)} plain title={needTitle(need)} sub={needSubOf(need, sheet('part.noNumber')) || undefined}>
+        <RowCard key={point.key} tone={point.urgent ? 'red' : NEED_TONE[need.kind]} picture={needPicture(need)} href={needHrefOf(prefix, need)} plain title={needTitle(need)} sub={[needSubOf(need, sheet('part.noNumber')), point.urgent ? home('today.severity.HIGH') : null].filter(Boolean).join(' · ') || undefined}>
           {more}
         </RowCard>
       )
@@ -330,7 +329,7 @@ function Now() {
               {toReady ? <FactoryReadyCard count={toReady} prefix={prefix} /> : null}
               {mailStopped && <RowCard tone="red" href={mailStopped.href} plain title={t(mailStopped.silent ? 'orders.mailSilent' : 'orders.mailStopped')} sub={t(mailStopped.silent ? 'orders.mailSilentDo' : 'orders.mailStoppedDo')} />}
               {orderRows.map((row) => (
-                <OneOrder key={row.key} row={row} card={cardOf} after={afterOf} />
+                <OneOrder key={row.key} row={row} card={cardOf} after={afterOf} price={(waiting) => <PriceButton row={waiting} onOpen={setPricing} beside />} />
               ))}
             </RowCards>
           )}

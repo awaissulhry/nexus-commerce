@@ -44,11 +44,19 @@ export function PriceCard({ row, onOpen, more }: { readonly row: PriceWaiting; r
       sub={p('card.sub', { number: row.number ?? p('noNumber'), customer: row.customer, count: row.pieces })}
       href={row.kind === 'ORDER' ? orderHref(prefix, { id: row.recordId }) : officeDraftHref(prefix, row.recordId)}
     >
-      <Button size="sm" variant="primary" onClick={() => onOpen(row)}>
-        {p(row.state === 'NOT_AGREED' ? 'card.look' : 'card.press')}
-      </Button>
+      <PriceButton row={row} onOpen={onOpen} />
       {more}
     </RowCard>
+  )
+}
+
+/** "Set the price…": on its own card, or in the row of its order beside the next act. */
+export function PriceButton({ row, onOpen, beside = false }: { readonly row: PriceWaiting; readonly onOpen: (row: PriceWaiting) => void; readonly beside?: boolean }) {
+  const p = usePriceWords()
+  return (
+    <Button size="sm" variant={beside ? 'secondary' : 'primary'} onClick={() => onOpen(row)}>
+      {p(row.state === 'NOT_AGREED' ? 'card.look' : 'card.press')}
+    </Button>
   )
 }
 

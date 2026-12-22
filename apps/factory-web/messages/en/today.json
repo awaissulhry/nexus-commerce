@@ -54,11 +54,13 @@
       "waitsMore_one": "{orders} and {count} more wait for it before the print",
       "waitsMore_other": "{orders} and {count} more wait for it before the print",
       "byOffice": {
+        "CUSTOMER_ASKS": "The office answers it.",
         "CERTIFICATE": "The office adds it.",
         "PRODUCT": "The office releases it.",
         "MATERIAL": "The office orders it."
       },
       "press": {
+        "CUSTOMER_ASKS": "Answer it",
         "CERTIFICATE": "Add the certificate",
         "PRODUCT": "Open the product",
         "MATERIAL": "Order it"
@@ -72,6 +74,8 @@
     "then": "then: {act}",
     "moreOnOrder_one": "+ {count} more on this order",
     "moreOnOrder_other": "+ {count} more on this order",
+    "moreUrgent_one": "{count} urgent",
+    "moreUrgent_other": "{count} urgent",
     "moreMine": "More of yours",
     "ready": {
       "title": "Get the factory ready",

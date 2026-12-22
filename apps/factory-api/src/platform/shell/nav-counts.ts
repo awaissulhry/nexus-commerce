@@ -158,7 +158,8 @@ async function readyToShipCount(client: FactoryClient, context: OfficeContext): 
   const scope = looseScope(actorOf(context), SHIPPING_VIEW)
   if (!scope) return 0
   // The page's own rule (modules/shipping/shipments/ready.ts): releases less their reversals less the garments on shipments that
-  // are not CANCELLED (nor RETURNED and received back) > 0; a repair never ships here; a cell names its line and its customer.
+  // are not CANCELLED (nor RETURNED and received back) > 0; a repair never ships here, nor a line that was closed short; a cell names its line
+  // and its customer.
   const cells = await client.$queryRaw<{ orderId: string; companyId: string; siteId: string; partyId: string }[]>`
     SELECT DISTINCT o.id AS "orderId", w."companyId" AS "companyId", c."siteId" AS "siteId", c."partyId" AS "partyId"
       FROM "SalesOrder" o
@@ -167,7 +168,8 @@ async function readyToShipCount(client: FactoryClient, context: OfficeContext): 
       JOIN "WorkOrder" w ON w.id = c."workOrderId"
      WHERE o.status::text NOT IN ('CANCELLED', 'CLOSED')
        AND w.kind::text <> 'REPAIR'
-        AND NOT l."takenOut"
+       AND NOT l."takenOut"
+       AND l."closedShortQuantity" IS NULL
        AND c."partyId" IS NOT NULL
        AND (${scope.companies === null}::boolean OR w."companyId" = ANY(${scope.companies ?? []}::uuid[]))
        AND (${scope.sites === null}::boolean OR c."siteId" = ANY(${scope.sites ?? []}::uuid[]))

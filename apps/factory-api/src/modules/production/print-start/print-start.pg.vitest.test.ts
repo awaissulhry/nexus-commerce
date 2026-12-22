@@ -63,6 +63,8 @@ const SESSIONS: Record<string, SessionContext> = {
   sales: office([grant(fromTemplate('sales'))]),
   designer: office([grant(fromTemplate('designer'))]),
   planner: office([grant(['workorders.view', 'workorders.manage', 'workorders.release', 'orders.view'])]),
+  // Starts the work and answers no customer.
+  printer: office([grant(['home.view', 'orders.view', 'production.print.start'])]),
   labels: office([grant(['compliance.certificates.view', 'compliance.labels.manage', 'product.styles.view'])]),
 }
 
@@ -1122,5 +1124,62 @@ describe('an order without a team goes to the only team of its site at the press
       await force(`UPDATE "Team" SET "takesOrders" = true WHERE id = ANY($1::uuid[])`, [before.map((row) => row.id)])
       await force(`UPDATE "Team" SET "takesOrders" = false WHERE id = $1`, [TEAM])
     }
+  })
+})
+
+describe('a wish of the customer that nobody settled: printed now, the old sizes are cut (customerAsksProblems)', () => {
+  const copy = async (number: string): Promise<string> => {
+    await admin(copyOrderSql(seedA.quality.production.salesOrderId, number))
+    return orderId(number)
+  }
+  const asks = async (order: string, kind: string, sizes = 0): Promise<string> => {
+    const id = newId()
+    const [row] = await admin<{ companyId: string; partyId: string }>(`SELECT "companyId", "partyId" FROM "SalesOrder" WHERE id = $1`, [order])
+    await force(`INSERT INTO "OrderChangeRequest" (id, "tenantId", "companyId", "partyId", "orderId", kind, status) VALUES ($1, $2, $3, $4, $5, $6::text::"OrderChangeRequestKind", 'OPEN')`, [id, A.tenant, row!.companyId, row!.partyId, order, kind])
+    const cells = await admin<{ lineId: string; size: string; quantity: number }>(`SELECT s."lineId", s.size, s.quantity FROM "SalesOrderLineSize" s JOIN "SalesOrderLine" l ON l.id = s."lineId" WHERE l."orderId" = $1 AND s.quantity > 0 ORDER BY l.seq, s.size LIMIT $2`, [order, sizes])
+    expect(cells).toHaveLength(sizes)
+    for (const cell of cells) await force(`INSERT INTO "OrderChangeRequestLine" (id, "tenantId", "partyId", "requestId", "orderLineId", size, "quantityBefore", quantity) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`, [newId(), A.tenant, row!.partyId, id, cell.lineId, cell.size, cell.quantity, cell.quantity + 1])
+    return id
+  }
+  const ANYWAY = 'Made-up: the customer said on the phone that the sizes stay'
+
+  it('the window says it first; the press without words is refused and nothing is made; with words it goes on, and the history says past what', async () => {
+    const order = await copy('SO-PRINT-ASKS')
+    const request = await asks(order, 'CHANGE', 2)
+    const preview = await ok('sales', 'GET', `/production/orders/${order}/print-start`)
+    const problem = (preview.problems as Json[]).find((row) => row.code === 'CUSTOMER_ASKS')
+    expect(problem).toMatchObject({ class: 'WARN', said: { en: 'The customer asks to change 2 sizes. Answer it first.', it: 'Il cliente chiede di cambiare 2 taglie. Prima rispondi.' }, params: { orderId: order, requestId: request } })
+    expect(preview).toMatchObject({ refused: false, overrideCodes: ['CUSTOMER_ASKS'] })
+
+    const version = await versionOf(order)
+    const material = { materialReason: 'Test: leather on its way' }
+    const no = await refused('sales', 'POST', start(order), { version, ...material }, 409)
+    expect(no.issues.map((issue: Json) => issue.path)).toContain('problem/CUSTOMER_ASKS')
+    // A tick is not enough for it.
+    await refused('sales', 'POST', start(order), { version, ...material, override: { reason: '', codes: ['CUSTOMER_ASKS'], ticked: ['CUSTOMER_ASKS'] } }, 400)
+    expect(await workOrdersOf(order)).toEqual([])
+    expect(await basketsOf(order)).toEqual([])
+
+    await ok('sales', 'POST', start(order), { version, ...material, override: { reason: ANYWAY, codes: ['CUSTOMER_ASKS'] } })
+    expect((await workOrdersOf(order)).length).toBeGreaterThan(0)
+    const [kept] = await admin<{ after: Json }>(`SELECT "after" FROM "AuditLog" WHERE "recordId" = $1 AND action = 'production.printAndStart'`, [order])
+    expect(kept!.after.overridden).toMatchObject({ codes: expect.arrayContaining(['CUSTOMER_ASKS']), reason: ANYWAY })
+    expect(kept!.after.warnings).toEqual(expect.arrayContaining([expect.objectContaining({ code: 'CUSTOMER_ASKS' })]))
+  })
+
+  it('a cancel stops it too; an urgent wish, and one that is answered, do not', async () => {
+    const order = await copy('SO-PRINT-ASKS-2')
+    const codes = async () => ((await ok('sales', 'GET', `/production/orders/${order}/print-start`)).problems as Json[]).map((row) => row.code)
+    await asks(order, 'RUSH')
+    expect(await codes()).not.toContain('CUSTOMER_ASKS')
+    const cancel = await asks(order, 'CANCEL')
+    expect(await codes()).toContain('CUSTOMER_ASKS')
+    // Today of whoever prints says the same, and who answers it; nothing of who asked.
+    const today = async (session: string) => ((await ok(session, 'GET', '/production/print-start/needs')).rows as Json[]).filter((row) => row.kind === 'CUSTOMER_ASKS' && row.orders[0].id === order)
+    expect(await today('sales')).toEqual([{ kind: 'CUSTOMER_ASKS', on: { id: cancel, name: '' }, said: { en: 'The customer asks to cancel the order. Answer it first.', it: 'Il cliente chiede di annullare l’ordine. Prima rispondi.' }, amount: null, orders: [{ id: order, number: 'SO-PRINT-ASKS-2' }], count: 1, stopsPrint: true, maySolve: true }])
+    expect(await today('printer')).toMatchObject([{ stopsPrint: true, maySolve: false }])
+    await force(`UPDATE "OrderChangeRequest" SET status = 'REFUSED' WHERE id = $1`, [cancel])
+    expect(await codes()).not.toContain('CUSTOMER_ASKS')
+    expect(await today('sales')).toEqual([])
   })
 })

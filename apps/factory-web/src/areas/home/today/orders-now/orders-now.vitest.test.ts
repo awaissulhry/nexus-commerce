@@ -229,7 +229,7 @@ describe('owr-s2-18 — look round 2 (S2-21): Needs you as the prototype, the de
     // … and beside the orders' acts, what only this person can solve (needs-all.vitest.test).
     expect(part).toContain("const asked = queued ? (queue.status === 'ready' ? queue.value.items : []) : mine.status === 'ready' ? mine.value.items : []")
     // Both lists stand in one row for each order (one-order.vitest.test).
-    expect(part).toContain('items: asked, numbers }))')
+    expect(part).toContain('items: asked, numbers: numbersOf(rows ?? []) }))')
     expect(part).toContain("{queued && queue.status === 'ready' && queue.value.cursor ? (")
     // ready and failed by what the reader reads: the sheet + the board, or the queue
     expect(part).toContain("const ready = (acts ? first.status !== 'loading' && board.status !== 'loading' && mine.status !== 'loading' : queue.status !== 'loading') && lacks !== null && toReady !== null")

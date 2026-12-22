@@ -54,11 +54,13 @@
       "waitsMore_one": "{orders} e {count} altro lo aspettano prima della stampa",
       "waitsMore_other": "{orders} e altri {count} lo aspettano prima della stampa",
       "byOffice": {
+        "CUSTOMER_ASKS": "L’ufficio risponde.",
         "CERTIFICATE": "L’ufficio lo aggiunge.",
         "PRODUCT": "L’ufficio lo rilascia.",
         "MATERIAL": "L’ufficio lo ordina."
       },
       "press": {
+        "CUSTOMER_ASKS": "Rispondi",
         "CERTIFICATE": "Aggiungi il certificato",
         "PRODUCT": "Apri il prodotto",
         "MATERIAL": "Ordinalo"
@@ -72,6 +74,8 @@
     "then": "poi: {act}",
     "moreOnOrder_one": "+ {count} altra cosa su questo ordine",
     "moreOnOrder_other": "+ {count} altre cose su questo ordine",
+    "moreUrgent_one": "{count} urgente",
+    "moreUrgent_other": "{count} urgenti",
     "moreMine": "Altro per te",
     "ready": {
       "title": "Prepara la fabbrica",

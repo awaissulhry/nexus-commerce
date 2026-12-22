@@ -105,6 +105,7 @@ export const PROBLEM_WORD_CODES = [
   'CHANGE_ORDER_NOT_APPROVED',
   'CHANGE_ORDER_NOT_EFFECTIVE',
   // Said by the server in both languages (`said`); these stand in when it does not.
+  'CUSTOMER_ASKS',
   'OLD_VERSION',
   'REST_WITHOUT_YES',
   'CERTIFICATE_CHECK',

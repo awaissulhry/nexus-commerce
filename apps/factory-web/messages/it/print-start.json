@@ -97,6 +97,7 @@
       "WAY_TWICE": "Riga {line}: il suo percorso va a {department} due volte. Un cesto ci si ferma una volta.",
       "WAY_LAST_STAYS": "Riga {line}: il suo percorso non finisce a {department}. Ogni cesto finisce lì comunque.",
       "WAY_AT_CUTTING": "La riga {lines} ha un suo percorso. Questa sede fa i cesti al taglio: dai loro questo percorso lì.",
+      "CUSTOMER_ASKS": "Il cliente ha chiesto un’altra cosa. Prima rispondi.",
       "PRICE_YES_WAITS": "A una seconda persona è stato chiesto del prezzo e non ha ancora risposto.",
       "PRICE_YES_NO": "Una seconda persona ha detto no al prezzo.",
       "NO_LINES": "Non ha ancora una distinta dei materiali.",
@@ -144,7 +145,9 @@
       "nothing_one": "{piece}: ora non se ne fa niente. Guarda le sue taglie nelle righe.",
       "nothing_other": "{piece}: ora non se ne fa niente. Guarda le sue taglie nelle righe."
     },
+    "answerIt": "Rispondi",
     "ask": {
+      "CUSTOMER": "Il cliente ha chiesto un’altra cosa",
       "open_one": "Una cosa a cui dire sì",
       "open_other": "{count} cose a cui dire sì",
       "none": "È tutto detto. Puoi stampare.",

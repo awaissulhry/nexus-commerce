@@ -97,6 +97,7 @@
       "WAY_TWICE": "Line {line}: its way goes to {department} twice. A basket stops there once.",
       "WAY_LAST_STAYS": "Line {line}: its way does not end at {department}. Every basket ends there all the same.",
       "WAY_AT_CUTTING": "Line {lines} has its own way. This site makes the baskets at cutting: give them this way there.",
+      "CUSTOMER_ASKS": "The customer asked for something else. Answer it first.",
       "PRICE_YES_WAITS": "A second person was asked about the price and has not answered yet.",
       "PRICE_YES_NO": "A second person said no to the price.",
       "NO_LINES": "It has no list of materials yet.",
@@ -144,7 +145,9 @@
       "nothing_one": "{piece}: nothing is made of it now. Look at its sizes on Lines.",
       "nothing_other": "{piece}: nothing is made of it now. Look at its sizes on Lines."
     },
+    "answerIt": "Answer it",
     "ask": {
+      "CUSTOMER": "The customer asked for something else",
       "open_one": "One thing to say yes to",
       "open_other": "{count} things to say yes to",
       "none": "All is said. You can print.",

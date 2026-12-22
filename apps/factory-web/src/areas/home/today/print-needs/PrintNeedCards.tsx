@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from 'react'
 import Link from 'next/link'
-import { useT } from '../../../../lib/i18n/provider'
+import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { RowCard } from '../../../../lib/orders-sheet/view/OfficeCards'
 import { useOfficeApi } from '../../../../lib/session/context'
 import { readPrintNeeds, type PrintNeedRow } from './api'
@@ -26,6 +26,7 @@ export function usePrintNeeds(): readonly PrintNeedRow[] | null {
  */
 export function PrintNeedCard({ row, prefix, picture, more: also }: { readonly row: PrintNeedRow; readonly prefix: string; readonly picture?: ReactNode; readonly more?: ReactNode }) {
   const t = useT('today')
+  const locale = useLocale()
   const { named, more } = ordersOf(row)
   const place = needHref(prefix, row)
   const href = row.maySolve ? place : row.count === 1 && row.orders[0] ? `${prefix}/sales/orders/${encodeURIComponent(row.orders[0].id)}` : undefined
@@ -35,7 +36,7 @@ export function PrintNeedCard({ row, prefix, picture, more: also }: { readonly r
       picture={picture}
       href={href}
       plain
-      title={t(`orders.lacks.${row.kind}`, { name: row.on.name, amount: row.amount ? `${plainAmount(row.amount.quantity)} ${row.amount.uom}` : '' })}
+      title={row.said ? row.said[locale === 'it' ? 'it' : 'en'] : t(`orders.lacks.${row.kind}`, { name: row.on.name, amount: row.amount ? `${plainAmount(row.amount.quantity)} ${row.amount.uom}` : '' })}
       sub={more > 0 ? t('orders.lacks.waitsMore', { orders: named, count: more }) : t('orders.lacks.waits', { orders: named, count: row.count })}
     >
       {row.maySolve ? (
