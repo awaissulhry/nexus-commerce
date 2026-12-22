@@ -259,8 +259,6 @@
   "org": {
     "intro": "The legal companies of the group with their tax and e-invoicing data, and their plants, warehouses and offices. Open a site to build its lines and stations.",
     "newCompany": "New company",
-    "newCompanyHint": "Legal name and VAT number are enough to start; the rest is on Legal & tax.",
-    "createCompany": "Create company",
     "newSite": "New site",
     "newSiteHint": "A plant, a warehouse or an office of a company.",
     "createSite": "Create site",
@@ -316,9 +314,7 @@
     "field": {
       "legalName": "Legal name",
       "vatNumber": "VAT number",
-      "vatHint": "With the country prefix: IT and 11 digits.",
       "code": "Code",
-      "codeHint": "Short; used in the Office address and in document numbers. It cannot change later.",
       "siteCodeHint": "Short; used in numbers and on labels. It cannot change later.",
       "country": "Country",
       "company": "Company",
@@ -402,18 +398,6 @@
     "notReady_one": "Can't issue invoices yet: 1 thing missing",
     "notReady_other": "Can't issue invoices yet: {count} things missing",
     "saved": "Saved.",
-    "archived": "The company is archived.",
-    "archive": {
-      "title": "Archive this company",
-      "body": "Only when none of its sites is active. Its documents and history stay.",
-      "action": "Archive company",
-      "confirmTitle": "Archive {name}?",
-      "confirmBody": "Nothing new can be made for it; its documents, numbers and history stay. Archived master data is kept, never deleted.",
-      "held_one": "1 site is still active: archive or move it first.",
-      "held_other": "{count} sites are still active: archive them first.",
-      "inUse_one": "Still in use: 1 active site.",
-      "inUse_other": "Still in use: {count} active sites."
-    },
     "sites": {
       "empty": "No sites yet",
       "label": "Sites of {name}",

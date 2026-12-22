@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { MapPin } from 'lucide-react'
 import { Banner, Card, Field, KeyValue, Tabs, type TabItem } from '@nexus/ui/components'
 import { Button, Input, Pill, Select, Skeleton, Tag, Toggle } from '@nexus/ui/primitives'
-import { EditModeBar, Modal, Textarea } from '../../../../lib/i18n/ds-parts'
+import { EditModeBar, Textarea } from '../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../lib/i18n/provider'
 import type { Company, Site } from '../../shared/api'
 import { adminHref, STATUS_TONE } from '../../shared/model'
@@ -36,8 +36,9 @@ export type { CompanyRecordModel } from '../model'
 export interface CompanyRecordActions {
   /** Resolve true when saved. */
   onSave?: (before: CompanyDraft, after: CompanyDraft, fields: ReadonlyArray<keyof CompanyDraft>) => Promise<boolean>
-  onArchive?: (archive: boolean) => void
-  onArchiveConfirm?: () => Promise<boolean>
+  /** "Put it away…" and "Open it again" (companies.manage and sites.manage). */
+  onPutAway?: () => void
+  onOpenAgain?: () => void
   onNewSite?: () => void
   /** Enter on a site's row: open the Site record. */
   onOpen?: (href: string) => void
@@ -59,7 +60,7 @@ export interface CompanyRecordActions {
 export function CompanyRecordView({ model, actions, thread, calendars }: { model: CompanyRecordModel; actions?: CompanyRecordActions; thread?: ReactNode; calendars?: ReactNode }) {
   return (
     // AdminMessages' catalogues and, for the Calendars tab's label (B-W2a-59), the tab's own.
-    <WithMessages namespaces={['admin', 'records', 'admin-calendars']}>
+    <WithMessages namespaces={['admin', 'records', 'admin-calendars', 'new-company']}>
       <CompanyRecord model={model} actions={actions} thread={thread} calendars={calendars} />
     </WithMessages>
   )
@@ -68,6 +69,7 @@ export function CompanyRecordView({ model, actions, thread, calendars }: { model
 function CompanyRecord({ model, actions, thread, calendars }: { model: CompanyRecordModel; actions?: CompanyRecordActions; thread?: ReactNode; calendars?: ReactNode }) {
   const t = useT('admin')
   const tc = useT('admin-calendars')
+  const tn = useT('new-company')
   const href = (path: string) => adminHref(model.prefix, path)
   const back = { href: href('/companies'), label: t('nav.companies') }
   const company = model.company
@@ -115,7 +117,7 @@ function CompanyRecord({ model, actions, thread, calendars }: { model: CompanyRe
         band={{
           back: backLink,
           // owr-b-6a (plan § 3 D12; the band rule ui.js:164-168): ‹ Companies · the legal name · its code in plain words · ONE pill · the
-          // chip (invoicing missing), outlined in its tone · New site · ⋯ (the shell's Print INSIDE it, Keyboard).
+          // chip (invoicing missing), outlined in its tone · New site · ⋯ (Put it away, the shell's Print INSIDE it, Keyboard).
           title: company.legalName,
           ref: company.code,
           status: <Pill tone={STATUS_TONE[company.status] ?? 'neutral'} className={chipClassOf(STATUS_TONE[company.status] ?? 'neutral')}>{t(`status.${company.status}`)}</Pill>,
@@ -130,6 +132,8 @@ function CompanyRecord({ model, actions, thread, calendars }: { model: CompanyRe
               {t('org.newSite')}
             </Button>
           ) : undefined,
+          // The way out of a company: its own window says what still stands in it (../../new-company/PutAway).
+          ...(model.can.manageCompanies && model.can.manageSites && !archived ? { more: [{ id: 'putAway', label: tn('away.cardGo'), tone: 'danger' as const, onSelect: () => actions?.onPutAway?.() }] } : {}),
           moreLabel: t('common.moreFor', { name: company.legalName }),
           design: true, // owr-b-6a
         }}
@@ -139,7 +143,19 @@ function CompanyRecord({ model, actions, thread, calendars }: { model: CompanyRe
           {/* B-TH-269: ONE notice in the body column, the most serious first; the rest behind "N more notices". */}
           <RecordNotices>
             {model.notice && <NoticeBanner notice={model.notice} onDismiss={actions?.onDismissNotice} />}
-            {archived && <Banner tone="info" title={t('company.archivedBanner')} />}
+            {archived && (
+              <Banner
+                tone="info"
+                title={t('company.archivedBanner')}
+                action={
+                  model.can.manageCompanies && model.can.manageSites ? (
+                    <Button size="sm" onClick={() => actions?.onOpenAgain?.()}>
+                      {tn('away.openAgain')}
+                    </Button>
+                  ) : undefined
+                }
+              />
+            )}
             {!model.can.manageCompanies && !archived && <Banner tone="info" title={t('record.readOnly')} />}
           </RecordNotices>
           {model.tab === 'legal' && <LegalTab model={model} company={company} actions={actions} />}
@@ -148,7 +164,6 @@ function CompanyRecord({ model, actions, thread, calendars }: { model: CompanyRe
           {model.tab === 'calendars' && model.can.viewCalendars && calendars}
         </div>
       </RecordFrame>
-      <ArchiveConfirm model={model} company={company} actions={actions} />
     </>
   )
 }
@@ -277,7 +292,6 @@ function LegalTab({ model, company, actions }: { model: CompanyRecordModel; comp
         </Field>
         <p className="fw-adm-hint">{t('company.legal.logoWhere')}</p>
       </Card>
-      <ArchiveCard actions={actions} />
       {changed.length > 0 && (
         <EditModeBar
           count={changed.length}
@@ -312,50 +326,6 @@ function Readiness({ company }: { company: Company }) {
         })}
       </ul>
     </Banner>
-  )
-}
-
-function ArchiveCard({ actions }: { actions?: CompanyRecordActions }) {
-  const t = useT('admin')
-  return (
-    <Card header={t('record.dangerZone')} headingLevel={2} padded>
-      <div className="fw-adm-danger-row">
-        <div>
-          <strong>{t('company.archive.title')}</strong>
-          <span className="fw-adm-hint">{t('company.archive.body')}</span>
-        </div>
-        <Button variant="danger-outline" size="sm" onClick={() => actions?.onArchive?.(true)}>
-          {t('company.archive.action')}
-        </Button>
-      </div>
-    </Card>
-  )
-}
-
-function ArchiveConfirm({ model, company, actions }: { model: CompanyRecordModel; company: Company; actions?: CompanyRecordActions }) {
-  const t = useT('admin')
-  const sites = (model.sites.items ?? []).filter((site) => site.status === 'ACTIVE').length
-  return (
-    <Modal
-      open={!!model.archiving}
-      onClose={() => actions?.onArchive?.(false)}
-      title={t('company.archive.confirmTitle', { name: company.legalName })}
-      size="sm"
-      busy={model.busy}
-      footer={
-        <>
-          <Button onClick={() => actions?.onArchive?.(false)}>{t('common.cancel')}</Button>
-          <Button variant="danger" heldReason={sites > 0 ? t('company.archive.held', { count: sites }) : null} onClick={() => void actions?.onArchiveConfirm?.()}>
-            {t('company.archive.action')}
-          </Button>
-        </>
-      }
-    >
-      <div className="fw-adm-modal-body">
-        <p className="fw-adm-intro">{t('company.archive.confirmBody')}</p>
-        {sites > 0 && <Banner tone="warning" title={t('company.archive.inUse', { count: sites })} />}
-      </div>
-    </Modal>
   )
 }
 

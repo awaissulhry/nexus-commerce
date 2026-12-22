@@ -48,7 +48,7 @@ describe('the two lists', () => {
     const none = lists({ companies: ok([]), privacy: ok([]), setup: ok({ ...EMPTY_SETUP, numbers: { companies: [] }, ...NO_SITES }) })
     const state = Object.fromEntries([...none.order, ...none.floor].map((each) => [each.id, each.state]))
     expect(state).toEqual({ company: 'open', site: 'blocked', numbers: 'blocked', sizes: 'open', departments: 'open', mail: 'open', baskets: 'blocked', places: 'blocked', morningRun: 'blocked', helpCalls: 'blocked', letter: 'blocked', workData: 'blocked', device: 'open', printer: 'open', people: 'open' })
-    expect(none.order[0]!.action).toEqual({ label: 'add', href: `${PREFIX}/admin/companies?new=company` })
+    expect(none.order[0]!.action).toEqual({ label: 'add', href: `${PREFIX}/admin?new=company` })
     expect(doneCount(none).done).toBe(0)
   })
 

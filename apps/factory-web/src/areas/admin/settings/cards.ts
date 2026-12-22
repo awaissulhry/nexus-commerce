@@ -22,6 +22,8 @@ export type RowState = 'ok' | 'warn' | 'bad' | 'waits' | 'plain' | 'checking'
 export type CardAct =
   | { readonly kind: 'points' }
   | { readonly kind: 'fill' }
+  /** The bank account of one company, in its window. */
+  | { readonly kind: 'bank'; readonly companyId: string; readonly name: string }
   | { readonly kind: 'login'; readonly act: 'newLink' | 'invite'; readonly partyId: string; readonly personId: string | null }
 
 /** Words of the catalogue `settings-page`; `times` are moments the view says in the reader's language. */
@@ -141,7 +143,15 @@ const footOf = (all: { readonly key: string; readonly href: string | undefined }
 export function companiesCard(facts: CardFacts, context: CardContext): CardModel {
   const { admin, link, go, at } = linksOf(context)
   const { can, locale } = context
-  const foot = footOf({ key: 'companies.all', href: admin('/companies') }, can('companies.manage') ? { key: 'companies.add', href: admin('/companies?new=company', '/admin/companies') } : null)
+  /** The first account that is missing, else the only one; several that are all set are changed on the page of the money. */
+  const bankPress = (all: NonNullable<SettingsFacts['bank']>): Pick<CardRow, 'action'> => {
+    const mine = all.filter((row) => row.may)
+    const missing = mine.find((row) => !row.set)
+    const one = missing ?? (all.length === 1 ? mine[0] : undefined)
+    if (one) return { action: { label: missing ? 'add' : 'change', act: { kind: 'bank', companyId: one.companyId, name: one.name } } }
+    return mine.length > 0 ? go('change', link('/finance/settings')) : {}
+  }
+  const foot = footOf({ key: 'companies.all', href: admin('/companies') }, can('companies.manage') ? { key: 'companies.add', href: admin('?new=company', '/admin') } : null)
   const { companies } = facts
   if (companies.state !== 'ok') {
     const row = pendingRow('companies', { key: 'companies.title' }, companies)
@@ -184,7 +194,7 @@ export function companiesCard(facts: CardFacts, context: CardContext): CardModel
     const set = bank.filter((row) => row.set).map((row) => row.name)
     const none = bank.filter((row) => !row.set).map((row) => row.name)
     const detail = none.length === 0 ? said(single ? 'bank.set' : 'bank.setFor', { names: listed(set, locale) }) : set.length === 0 ? said(single ? 'bank.none' : 'bank.noneFor', { names: listed(none, locale) }) : said('bank.some', { set: listed(set, locale), none: listed(none, locale) })
-    shown.push({ id: 'bank', state: none.length === 0 ? 'ok' : 'warn', title: { key: 'bank.title' }, detail, ...(bank.some((row) => row.may) ? go(set.length === 0 ? 'add' : 'change', link('/finance/settings')) : {}) })
+    shown.push({ id: 'bank', state: none.length === 0 ? 'ok' : 'warn', title: { key: 'bank.title' }, detail, ...bankPress(bank) })
   }
   return { id: 'companies', count: active.length > 1 ? said('companies.count', { count: active.length }) : null, rows: shown, foot }
 }

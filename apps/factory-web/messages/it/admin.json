@@ -259,8 +259,6 @@
   "org": {
     "intro": "Le società del gruppo con i loro dati fiscali e di fatturazione elettronica, e i loro reparti produttivi, magazzini e uffici. Apri uno stabilimento per costruirne linee e postazioni.",
     "newCompany": "Nuova società",
-    "newCompanyHint": "Bastano ragione sociale e partita IVA per iniziare; il resto è in Dati legali e fiscali.",
-    "createCompany": "Crea la società",
     "newSite": "Nuovo stabilimento",
     "newSiteHint": "Un reparto produttivo, un magazzino o un ufficio di una società.",
     "createSite": "Crea lo stabilimento",
@@ -316,9 +314,7 @@
     "field": {
       "legalName": "Ragione sociale",
       "vatNumber": "Partita IVA",
-      "vatHint": "Con il prefisso del paese: IT e 11 cifre.",
       "code": "Codice",
-      "codeHint": "Breve; usato nell'indirizzo dell'Ufficio e nei numeri dei documenti. Non si può cambiare dopo.",
       "siteCodeHint": "Breve; usato nei numeri e sulle etichette. Non si può cambiare dopo.",
       "country": "Paese",
       "company": "Società",
@@ -402,18 +398,6 @@
     "notReady_one": "Non può ancora emettere fatture: manca 1 dato",
     "notReady_other": "Non può ancora emettere fatture: mancano {count} dati",
     "saved": "Salvato.",
-    "archived": "La società è archiviata.",
-    "archive": {
-      "title": "Archivia questa società",
-      "body": "Solo quando nessuno dei suoi stabilimenti è attivo. Documenti e cronologia restano.",
-      "action": "Archivia la società",
-      "confirmTitle": "Archiviare {name}?",
-      "confirmBody": "Non si potrà creare nulla di nuovo per lei; documenti, numeri e cronologia restano. I dati archiviati si conservano, non si cancellano.",
-      "held_one": "Uno stabilimento è ancora attivo: prima archivialo o spostalo.",
-      "held_other": "{count} stabilimenti sono ancora attivi: prima archiviali.",
-      "inUse_one": "Ancora in uso: 1 stabilimento attivo.",
-      "inUse_other": "Ancora in uso: {count} stabilimenti attivi."
-    },
     "sites": {
       "empty": "Ancora nessuno stabilimento",
       "label": "Stabilimenti di {name}",

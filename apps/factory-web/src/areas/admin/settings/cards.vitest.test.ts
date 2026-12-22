@@ -63,7 +63,8 @@ describe('my companies', () => {
   it('no button to a page the person cannot open, and none for what they may not change', () => {
     const card = companiesCard(facts({ companies: ok([{ ...first, address: null }]) }), only('companies.view', 'companies.bank.manage'))
     expect([words(card.rows[0]), card.foot.add]).toEqual([['warn', 'companies.noAddress', null], null])
-    expect(row(card, 'bank')?.action).toBeUndefined()
+    // The account has its window on this page: no other page is needed for it.
+    expect(row(card, 'bank')?.action).toEqual({ label: 'change', act: { kind: 'bank', companyId: first.id, name: 'Officina Demo' } })
   })
 
   it('a read that failed or runs says so; a hidden one draws nothing', () => {

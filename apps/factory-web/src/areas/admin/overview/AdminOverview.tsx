@@ -13,6 +13,8 @@ import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { navPages, OFFICE_NAV, OFFICE_PAGES, officeNavFor } from '../../../shell/nav/office-nav'
 import { GROUPS, settingsFor, type CardId } from '../../../shell/palette/find-list'
 import { NewBrand } from '../../sales/customers/new-brand/NewBrand'
+import { BankWindow, type BankOf } from '../new-company/BankWindow'
+import { NewCompany } from '../new-company/NewCompany'
 import { addDepartment, addReadyDepartments, sayWork, setDepartmentOpen } from '../../products/styles/routing/builder/departments-api'
 import { refusalOf } from '../../products/styles/routing/builder/model'
 import { listAccounts } from '../connections/api'
@@ -44,7 +46,7 @@ const ON_A_CARD: Readonly<Partial<Record<AttentionItem['kind'], CardId>>> = { in
  * the right (a read they may not make says so instead of failing), and again when the tab comes back into view and after a press here.
  * "Fill in the usual things" shows its list first (FillWindow), then makes it in one command; the departments card ticks, opens, closes
  * and adds one at a time with the departments' own commands. "New brand…", "New link…" and "Invite…" open the windows of Customers here.
- * `?show=points` opens the points.
+ * "New company…" and the bank account have their windows here too. `?show=points` opens the points, `?new=company` the new company.
  */
 export function AdminOverview() {
   const api = useOfficeApi()
@@ -66,6 +68,8 @@ export function AdminOverview() {
   const [departmentProblem, setDepartmentProblem] = useState<DepartmentWindowProps['problem']>(null)
   const [points, setPoints] = useState<boolean | undefined>(params?.get('show') === 'points' ? true : undefined)
   const [brand, setBrand] = useState(false)
+  const [company, setCompany] = useState(false)
+  const [bank, setBank] = useState<BankOf | null>(null)
   const [logins, setLogins] = useState<LoginsHandle | null>(null)
   const router = useRouter()
   const readAttentionList = useCallback(() => {
@@ -146,6 +150,7 @@ export function AdminOverview() {
   const act = (press: CardAct) => {
     if (press.kind === 'login') logins?.act(press)
     else if (press.kind === 'fill') openFill()
+    else if (press.kind === 'bank') setBank({ id: press.companyId, name: press.name })
     else {
       setPoints(true)
       requestAnimationFrame(() => document.getElementById('departments')?.scrollIntoView({ behavior: 'smooth', block: 'center' }))
@@ -256,11 +261,31 @@ export function AdminOverview() {
         onPoints: setPoints,
         onOpen: (href) => router.push(href),
         onNewBrand: () => setBrand(true),
-        cards: { onAct: act },
+        cards: {
+          onAct: act,
+          onAdd: (card) => {
+            if (card !== 'companies') return false
+            setCompany(true)
+            return true
+          },
+        },
       }}
     >
       {seesLogins && <LoginsCard context={context} onReady={setLogins} />}
       {held.has('parties.manage') && <NewBrand open={brand} onClose={() => setBrand(false)} onChanged={() => logins?.again()} />}
+      {held.has('companies.manage') && (
+        <NewCompany
+          open={company || params?.get('new') === 'company'}
+          onClose={() => {
+            setCompany(false)
+            if (params?.get('new') === 'company') router.replace(`${prefix}/admin`)
+          }}
+          onChanged={() => {
+            for (const name of ['companies', 'setup', 'more'] as const) void readOne(name, true)
+          }}
+        />
+      )}
+      {bank && <BankWindow company={bank} undo onClose={() => setBank(null)} onSaved={() => void readOne('more', true)} />}
       {filling && plan && <FillWindow plan={plan} busy={busy} problem={fillProblem} onClose={() => setFilling(false)} onFill={(body) => void fill(body)} />}
       {dialog && (
         <DepartmentWindow

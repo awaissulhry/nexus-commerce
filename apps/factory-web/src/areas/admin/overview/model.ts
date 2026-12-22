@@ -179,7 +179,7 @@ export function readyLists(facts: OverviewFacts, picked: number, prefix: string,
 
   const company = (): Point => {
     if (companies.state !== 'ok') return point('company', pending(companies))
-    if (active.length === 0) return point('company', { ...said('open', 'detail.company.none'), ...act('add', admin('/companies?new=company')) }, admin('/companies'))
+    if (active.length === 0) return point('company', { ...said('open', 'detail.company.none'), ...act('add', admin('?new=company')) }, admin('/companies'))
     const bare = active.find((entry) => entry.address === null)
     if (bare) return point('company', { ...said('open', 'detail.company.noAddress', { name: nameOf(bare) }), ...act('open', admin(`/companies/${bare.id}?tab=legal`, '/companies/[companyId]')) }, admin('/companies'))
     return point('company', said('done', 'detail.company.done', { names: namesOf(active.map(nameOf)) }), admin('/companies'))

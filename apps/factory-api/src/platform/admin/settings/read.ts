@@ -4,7 +4,7 @@ import { can, holds, reachesEveryParty, scopeWhere, type Permission } from '@nex
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { identityReady } from '@nexus/factory-domain/email/rules'
 import { COMPANY_BANK_MANAGE, COMPANY_BANK_VIEW } from '@nexus/factory-domain/sales/deposits/permissions'
-import type { CommandCaller } from '../../../core/command'
+import type { CommandCaller, CommandTx } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock, type Clock } from '../../../core/time'
 import { mayManage } from '../../documents/looks/rights'
@@ -44,17 +44,8 @@ export async function readSettingsFacts(caller: CommandCaller, clock: Clock = se
     let mail: SettingsFacts['mail'] = null
     if (holds(actor, INTEGRATIONS_VIEW)) {
       const companies = await companiesFor(INTEGRATIONS_VIEW)
-      // The address the company's mails leave from (as email-out companyMailReady finds it), and what its service reaches.
-      const senders = await client.emailIdentity.findMany({
-        where: { companyId: { in: companies.map((company) => company.id) }, kind: 'CONVERSATION', isDefault: true, status: 'ACTIVE' },
-        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-        select: { companyId: true, status: true, verificationStatus: true, dkimStatus: true, account: { select: { mode: true, status: true } } },
-      })
-      mail = companies.map((company) => {
-        const sender = senders.find((row) => row.companyId === company.id)
-        const state = !sender || !identityReady(sender) ? 'NONE' : sender.account.status !== 'ACTIVE' ? 'PAUSED' : sender.account.mode === 'LIVE' ? 'WORKS' : 'TEST'
-        return { companyId: company.id, name: nameOf(company), state }
-      })
+      const states = await mailStatesOf(client, companies.map((company) => company.id))
+      mail = companies.map((company) => ({ companyId: company.id, name: nameOf(company), state: states.get(company.id)! }))
     }
 
     let office: SettingsFacts['office'] = null
@@ -108,4 +99,22 @@ export async function readSettingsFacts(caller: CommandCaller, clock: Clock = se
 
     return { bank, mail, office, roles, papers, floorLanguages, prints }
   })
+}
+
+type MailState = NonNullable<SettingsFacts['mail']>[number]['state']
+
+/** What happens to a mail of each of these companies (./contract says the four states). */
+export async function mailStatesOf(client: Pick<CommandTx, 'emailIdentity'>, companyIds: readonly string[]): Promise<Map<string, MailState>> {
+  // The address the company's mails leave from (as email-out companyMailReady finds it), and what its service reaches.
+  const senders = await client.emailIdentity.findMany({
+    where: { companyId: { in: [...companyIds] }, kind: 'CONVERSATION', isDefault: true, status: 'ACTIVE' },
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    select: { companyId: true, status: true, verificationStatus: true, dkimStatus: true, account: { select: { mode: true, status: true } } },
+  })
+  return new Map(
+    companyIds.map((companyId): [string, MailState] => {
+      const sender = senders.find((row) => row.companyId === companyId)
+      return [companyId, !sender || !identityReady(sender) ? 'NONE' : sender.account.status !== 'ACTIVE' ? 'PAUSED' : sender.account.mode === 'LIVE' ? 'WORKS' : 'TEST']
+    }),
+  )
 }
