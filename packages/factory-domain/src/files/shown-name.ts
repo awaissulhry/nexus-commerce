@@ -59,5 +59,23 @@ export function shownFileName(file: { readonly contentType: string; readonly ori
   return `${NOUNS[noun][language]} ${nth}${of}${endingOf(file.contentType, file.originalName)}`
 }
 
+const MAKER_NOUNS: Readonly<Record<'PHOTO' | 'VOICE' | 'DRAWING', Words>> = Object.freeze({
+  PHOTO: { en: 'photo', it: 'foto' },
+  VOICE: { en: 'voice message', it: 'messaggio vocale' },
+  DRAWING: { en: 'drawing', it: 'disegno' },
+})
+export type MakerNoun = keyof typeof MAKER_NOUNS
+export const makerNounOf = (file: { readonly kind: string; readonly contentType: string }): MakerNoun => (/^audio\//i.test(file.contentType) ? 'VOICE' : file.kind === 'PHOTO' ? 'PHOTO' : 'DRAWING')
+
+/**
+ * How a supplier or a workshop reads a file a CUSTOMER sent us and we passed on ("BX-204, drawing 2.pdf"): our own code of the product and which one it
+ * is. A maker never learns from a file whose product it is; two drawings still differ to the eye. A file our people named keeps its name there.
+ */
+export function makerFileName(file: { readonly contentType: string; readonly originalName: string }, noun: MakerNoun, nth: number, product: string | null, locale: string | null): string {
+  const language = locale?.toLowerCase().startsWith('it') ? 'it' : 'en'
+  const what = MAKER_NOUNS[noun][language]
+  return `${product ? `${product}, ${what}` : what.charAt(0).toUpperCase() + what.slice(1)} ${nth}${endingOf(file.contentType, file.originalName)}`
+}
+
 /** A text that reads like a file's name: an ending with a letter in it ("jacket.jpg"; never "12.50"). */
 export const looksLikeFileName = (text: string): boolean => text.length <= 400 && /\.(?=[a-z0-9]*[a-z])[a-z0-9]{2,8}$/i.test(text)

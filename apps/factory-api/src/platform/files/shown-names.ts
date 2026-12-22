@@ -3,7 +3,7 @@ import type { FactoryClient } from '@nexus/factory-db'
 import { kindFits } from '@nexus/factory-domain/auth/partners/kinds'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { dispositionOf } from '@nexus/factory-domain/files/preview/rules'
-import { looksLikeFileName, shownFileName, shownNounOf, type ShownPlace } from '@nexus/factory-domain/files/shown-name'
+import { looksLikeFileName, makerFileName, makerNounOf, shownFileName, shownNounOf, type ShownPlace } from '@nexus/factory-domain/files/shown-name'
 import { floorFileName } from '@nexus/factory-domain/threads/chat/floor-chat'
 import type { CommandCaller, CommandTx } from '../../core/command'
 import type { RequestContext } from '../../core/context'
@@ -26,7 +26,8 @@ import { attachmentDisposition } from './rules'
  *             customer knows the first, and the second carries a name of the app's.
  *   which     the how-manieth of its kind among our files shared outside on that record, oldest first.
  *
- * For a customer (the party's role CUSTOMER or BRAND). A supplier, a workshop and an adviser read the names of the drawings and papers they work with.
+ * That is for a customer (the party's role CUSTOMER or BRAND). A supplier, a workshop and an adviser read the names OUR people gave: they work with them;
+ * a file a CUSTOMER sent us reads there by our product's code and a number ("BX-204, drawing 2.pdf"): a maker never learns from a file whose product it is.
  */
 
 type Reader = FactoryClient | CommandTx
@@ -46,6 +47,7 @@ const FILE = {
   contentType: true,
   originalName: true,
   visibility: true,
+  partyId: true,
   createdById: true,
   createdAt: true,
   availableAt: true,
@@ -61,6 +63,7 @@ interface Row {
   readonly contentType: string
   readonly originalName: string
   readonly visibility: readonly string[]
+  readonly partyId: string | null
   readonly createdById: string | null
   readonly createdAt: Date
   readonly availableAt: Date | null
@@ -81,7 +84,7 @@ const MAX_FILES = 2_000
 /** Made by the app: the row was born with its bytes (an upload is confirmed later, by its own command). */
 const bornWhole = (file: Row): boolean => file.availableAt !== null && file.availableAt.getTime() === file.createdAt.getTime()
 
-/** The shown names of those of these files that are ours. `client`: the tenant's scope (it reads who uploaded a file; a portal's own role cannot). */
+/** The shown names of those of these files that need one: for a customer ours, for a maker a customer's. `client`: the tenant's scope (it reads who uploaded a file; a portal's own role cannot). */
 export async function shownNamesIn(client: Reader, fileIds: Iterable<string>, reader: OutsideReader): Promise<Map<string, ShownName>> {
   const out = new Map<string, ShownName>()
   const ids = [...new Set([...fileIds].filter((id) => isUuid(id)))]
@@ -89,7 +92,8 @@ export async function shownNamesIn(client: Reader, fileIds: Iterable<string>, re
   const asked = (await client.storedFile.findMany({ where: { id: { in: ids } }, select: FILE })) as Row[]
   if (asked.length === 0) return out
   const party = await client.party.findUnique({ where: { id: reader.partyId }, select: { roles: true, language: true } })
-  if (!party || !kindFits('CUSTOMER', party.roles)) return out
+  if (!party) return out
+  if (!kindFits('CUSTOMER', party.roles)) return makerNamesIn(client, asked, reader.partyId, reader.locale ?? party.language)
 
   // Every file of ours on those records that goes outside: which one of them it is.
   const records = [...new Map(asked.map((file) => [`${file.recordType}:${file.recordId}`, { recordType: file.recordType, recordId: file.recordId }] as const)).values()]
@@ -124,6 +128,53 @@ export async function shownNamesIn(client: Reader, fileIds: Iterable<string>, re
     out.set(file.id, { own: file.originalName, shown: shownFileName(file, nounOf(file), number, places.get(`${file.recordType}:${file.recordId}`)?.place ?? null, reader.locale ?? party.language) })
   }
   return out
+}
+
+/** For a supplier, a workshop, an adviser: only what a customer of ours sent, by our product and which one it is. */
+async function makerNamesIn(client: Reader, asked: readonly Row[], partyId: string, locale: string): Promise<Map<string, ShownName>> {
+  const out = new Map<string, ShownName>()
+  const records = [...new Map(asked.map((file) => [`${file.recordType}:${file.recordId}`, { recordType: file.recordType, recordId: file.recordId }] as const)).values()]
+  const beside = (await client.storedFile.findMany({ where: { OR: records, partyId, visibility: { hasSome: ['PARTNER', 'LINK'] }, status: 'AVAILABLE' }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take: MAX_FILES, select: FILE })) as Row[]
+  const all = [...new Map([...beside, ...asked].map((file) => [file.id, file] as const)).values()]
+  const origins = await originsOf(client, all)
+  // Whose it was first: no office person put it there, and it stood under another party — a customer's.
+  const owners = [...new Set([...origins.values()].flatMap((origin) => (origin.createdById === null && origin.partyId !== null && origin.partyId !== partyId ? [origin.partyId] : [])))]
+  if (owners.length === 0) return out
+  const customers = new Set((await client.party.findMany({ where: { id: { in: owners } }, select: { id: true, roles: true } })).filter((owner) => kindFits('CUSTOMER', owner.roles)).map((owner) => owner.id))
+  const theirs = (file: Row): boolean => {
+    const origin = origins.get(file.id) ?? file
+    return origin.createdById === null && origin.partyId !== null && customers.has(origin.partyId)
+  }
+  const products = await productsOf(client, records)
+  const counted = new Map<string, number>()
+  for (const file of all) {
+    if (!theirs(file)) continue
+    const noun = makerNounOf(file)
+    const key = `${file.recordType}:${file.recordId}|${noun}`
+    counted.set(key, (counted.get(key) ?? 0) + 1)
+    if (asked.some((one) => one.id === file.id)) out.set(file.id, { own: file.originalName, shown: makerFileName(file, noun, counted.get(key)!, products.get(`${file.recordType}:${file.recordId}`) ?? null, locale) })
+  }
+  return out
+}
+
+/** Our code of the product a maker's record is about; none: the name says only what it is. */
+async function productsOf(client: Reader, records: readonly { readonly recordType: string; readonly recordId: string }[]): Promise<Map<string, string>> {
+  const idsOf = (type: string) => records.filter((record) => record.recordType === type).map((record) => record.recordId)
+  const works = new Map<string, string>(idsOf('WorkOrder').map((id) => [`WorkOrder:${id}`, id]))
+  const styles = new Map<string, string>(idsOf('Style').map((id) => [`Style:${id}`, id]))
+  const jobs = idsOf('SubcontractOrder')
+  if (jobs.length > 0) for (const row of await client.subcontractOrder.findMany({ where: { id: { in: jobs } }, select: { id: true, workOrderId: true } })) works.set(`SubcontractOrder:${row.id}`, row.workOrderId)
+  const back = idsOf('SubcontractReceipt')
+  if (back.length > 0) for (const row of await client.subcontractReceipt.findMany({ where: { id: { in: back } }, select: { id: true, workOrderId: true } })) works.set(`SubcontractReceipt:${row.id}`, row.workOrderId)
+  const revisions = idsOf('StyleRevision')
+  if (revisions.length > 0) for (const row of await client.styleRevision.findMany({ where: { id: { in: revisions } }, select: { id: true, styleId: true } })) styles.set(`StyleRevision:${row.id}`, row.styleId)
+  if (works.size > 0) {
+    const styleOf = new Map((await client.workOrder.findMany({ where: { id: { in: [...new Set(works.values())] } }, select: { id: true, styleId: true } })).map((row) => [row.id, row.styleId] as const))
+    for (const [key, id] of works) if (styleOf.has(id)) styles.set(key, styleOf.get(id)!)
+  }
+  if (styles.size === 0) return new Map()
+  const codes = new Map((await client.style.findMany({ where: { id: { in: [...new Set(styles.values())] } }, select: { id: true, code: true } })).map((row) => [row.id, row.code] as const))
+  return new Map([...styles].flatMap(([key, id]) => (codes.has(id) ? [[key, codes.get(id)!] as const] : [])))
 }
 
 /** The file each one was copied from, at the end of its chain (itself: no copy). */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { looksLikeFileName, shownFileName, shownNounOf } from './shown-name'
+import { looksLikeFileName, makerFileName, makerNounOf, shownFileName, shownNounOf } from './shown-name'
 
 describe('the name a customer reads of a file we put there', () => {
   const jpg = { kind: 'PHOTO', contentType: 'image/jpeg', originalName: 'Seed Brand B jacket.JPG' }
@@ -18,6 +18,12 @@ describe('the name a customer reads of a file we put there', () => {
     expect(doc('application/postscript', 'logo.ai')).toBe('Document 1.ai')
     expect(doc('application/pdf', 'jacket.brandb')).toBe('Document 1.pdf')
     expect(doc('application/octet-stream', 'jacket.brandb')).toBe('Document 1')
+  })
+  it('to a maker: a customer’s file by our product code and which one it is; two drawings stay different', () => {
+    const drawing = { kind: 'ATTACHMENT', contentType: 'application/pdf', originalName: 'Seed Brand B front.PDF' }
+    expect(makerFileName(drawing, makerNounOf(drawing), 1, 'BX-204', 'en')).toBe('BX-204, drawing 1.pdf')
+    expect(makerFileName(drawing, makerNounOf(drawing), 2, 'BX-204', 'it')).toBe('BX-204, disegno 2.pdf')
+    expect(makerFileName(jpg, makerNounOf(jpg), 1, null, 'en')).toBe('Photo 1.jpg')
   })
   it('knows a file’s name from an amount, a sentence and a number', () => {
     for (const name of ['jacket.jpg', 'Front v3.PDF', 'logo.ai', 'a.b.mp3']) expect(looksLikeFileName(name), name).toBe(true)
