@@ -13,6 +13,7 @@ import { assertTellsCustomer } from '../../../platform/threads/designer-wall'
 import { readsCustomerWords } from '../../../platform/threads/records'
 import { asTenantSystem } from '../../production/bundles/codes'
 import { piecePicturesOf, pictureViews } from '../../production/baskets/pictures'
+import { linePicturesFor } from '../../sales/portal-orders/line-pictures'
 import { assertMay, mayOn, mayPlanShipments, officeContextOf } from '../access'
 import { tenantOf } from '../cells'
 import { answerPackage, answerStop, makePackage, openAgain, refusePackage, refuseProposal, takeBackAnswer, undoLast, type AnswerBody } from './acts'
@@ -58,11 +59,26 @@ async function viewsOf(caller: CommandCaller, packs: readonly PackageRow[]) {
   return packs.map((pack) => asRead(context, officeView(read.facts.get(pack.id)!, own)))
 }
 
-/** The same names, each with its picture (production/baskets/pictures.ts: the design of its own line first), read after the other read is over. */
+/**
+ * The same names, each with its picture: the design of its own line (production/baskets/pictures.ts), else its product's, read for its own customer.
+ * After the other read is over.
+ */
 async function pictured(caller: CommandCaller, names: Names, partyOf: (lineId: string) => string | null): Promise<Names> {
-  const ids = [...names.keys()].filter((id) => partyOf(id) !== null)
-  const pictures = await pictureViews(asTenantSystem(caller, officeContextOf(caller)), await caller.withClient((client) => piecePicturesOf(client, ids)))
-  return new Map([...names].map(([id, name]) => { const picture = pictures.get(id); return [id, picture ? { ...name, picture: { small: { url: picture.src, expiresAt: picture.expiresAt }, fileId: picture.fileId } } : name] }))
+  const byParty = new Map<string, { id: string; styleId: string; colourwayId: string }[]>()
+  for (const [id, name] of names) {
+    const partyId = partyOf(id)
+    if (partyId) byParty.set(partyId, [...(byParty.get(partyId) ?? []), { id, styleId: name.styleId, colourwayId: name.colourwayId }])
+  }
+  const system = asTenantSystem(caller, officeContextOf(caller))
+  const ids = [...byParty.values()].flatMap((lines) => lines.map((line) => line.id))
+  const designs = await pictureViews(system, await caller.withClient((client) => piecePicturesOf(client, ids)))
+  const out = new Map(names)
+  for (const [partyId, lines] of byParty) {
+    const bare = lines.filter((line) => !designs.has(line.id))
+    for (const [id, picture] of await linePicturesFor((work) => caller.withClient(work), system, partyId, bare)) out.set(id, { ...names.get(id)!, picture })
+  }
+  for (const [id, design] of designs) out.set(id, { ...names.get(id)!, picture: { small: { url: design.src, expiresAt: design.expiresAt }, fileId: design.fileId } })
+  return out
 }
 const oneView = async (caller: CommandCaller, packageId: string) => ({ package: (await viewsOf(caller, [await visible(caller, packageId)]))[0]! })
 

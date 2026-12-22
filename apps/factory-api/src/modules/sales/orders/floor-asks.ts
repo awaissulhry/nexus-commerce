@@ -2,7 +2,9 @@ import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
-import { THREADS_READ } from '@nexus/factory-domain/auth/permissions/catalogue' // owr-s3-asks
+import { holds } from '@nexus/factory-domain/core/permissions'
+import { FILES_READ, THREADS_READ } from '@nexus/factory-domain/auth/permissions/catalogue' // owr-s3-asks
+import { piecePicturesOf, pictureViews, type BasketPicture } from '../../production/baskets/pictures'
 import { askTo, FLOOR_ASK_CODES, isFloorAskCode, type FloorAskCode } from '@nexus/factory-domain/production/baskets/signals'
 import { OPEN_CALL_STATUSES } from '@nexus/factory-domain/production/calls/rules'
 import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
@@ -66,7 +68,7 @@ const CALL_COLUMNS = {
   // owr-s5-15 (S2's yes, shared-asks 15:20): who the worker picked; null = by the ask's code.
   askTo: true,
   type: { select: { code: true } },
-  bundle: { select: { code: true, workOrderSize: { select: { size: true, salesOrderLine: { select: { orderId: true, styleId: true, colourwayId: true, style: { select: { code: true, name: true } }, colourway: { select: { name: true } } } } } } } },
+  bundle: { select: { code: true, workOrderSize: { select: { size: true, salesOrderLine: { select: { id: true, orderId: true, styleId: true, colourwayId: true, style: { select: { code: true, name: true } }, colourway: { select: { name: true } } } } } } } },
 } as const satisfies Prisma.HelpCallSelect
 type CallRow = Prisma.HelpCallGetPayload<{ select: typeof CALL_COLUMNS }>
 
@@ -117,12 +119,22 @@ async function picturesOf(caller: CommandCaller, context: OfficeContext, rows: r
     return line ? [{ styleId: line.styleId, colourwayId: line.colourwayId }] : []
   })
   if (lines.length === 0) return new Map()
-  const files = await caller.withClient((db) => linePictureFiles(db, actorOf(context), lines))
-  if (files.size === 0) return new Map()
+  // The picture its basket shows comes first: the design of the line (production/baskets/pictures.ts), for a reader who opens files.
+  const { files, own } = await caller.withClient(async (db) => ({
+    files: await linePictureFiles(db, actorOf(context), lines),
+    own: holds(actorOf(context), FILES_READ) ? await piecePicturesOf(db, rows.flatMap((row) => (row.bundle?.workOrderSize?.salesOrderLine ? [row.bundle.workOrderSize.salesOrderLine.id] : []))) : new Map<string, BasketPicture>(),
+  }))
+  if (files.size + own.size === 0) return new Map()
+  const designs = await pictureViews(caller, own)
   const addresses = await smallAddresses(caller, [...new Map([...files.values()].map((file: LinePictureFile) => [file.id, file])).values()])
   const out = new Map<string, AskPicture>()
   for (const row of rows) {
     const line = row.bundle?.workOrderSize?.salesOrderLine
+    const design = line ? designs.get(line.id) : undefined
+    if (design) {
+      out.set(row.id, { fileId: design.fileId, contentType: design.contentType, small: { url: design.src, expiresAt: design.expiresAt } })
+      continue
+    }
     const file = line ? files.get(linePictureKey({ styleId: line.styleId, colourwayId: line.colourwayId })) : undefined
     if (file) out.set(row.id, { fileId: file.id, contentType: file.contentType, small: addresses.get(file.id) ?? null })
   }

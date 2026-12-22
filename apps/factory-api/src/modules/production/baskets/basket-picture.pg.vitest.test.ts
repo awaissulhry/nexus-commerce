@@ -304,6 +304,9 @@ describe('one order, two products and two colours: every place shows the right o
     }
     shows('office board', await ok('manager', 'GET', `/production/baskets/board?salesOrderId=${order.id}`))
     shows('leader’s board', await ok('lead', 'GET', `/production/baskets/board?scope=floor`))
+    // The order's page: "Progress by line" and each basket of it take the picture of the line.
+    const lines = picturesIn(await ok('sales', 'GET', `/sales/orders/${order.id}`), 'id')
+    for (const [lineId, fileId] of [[order.red, designs.red], [order.black, designs.black], [jackets, jacket]] as const) expect(['order page', lineId, [...(lines.get(lineId) ?? [])]]).toEqual(['order page', lineId, [fileId]])
     // The printed card (its field is the file's id).
     const sheet = await ok('sales', 'GET', `/production/orders/${order.id}/print-sheet`)
     shows('card', (sheet.cards as Json[]).map((card) => ({ bundleId: card.bundleId, picture: { fileId: card.pictureFileId } })))
