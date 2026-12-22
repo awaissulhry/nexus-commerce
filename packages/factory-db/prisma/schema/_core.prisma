@@ -264,6 +264,8 @@ model Company {
   // W2b-6 bank.prisma (schema wave 50/57): its own bank accounts, customers' own figures, payment proposals, account
   // mapping, the accountant's bridge settings and integrity check runs.
   bankAccounts             BankAccount[]
+  // money-presses.prisma: the presses about its money that wait on the server.
+  moneyPresses             MoneyPress[] @relation("MoneyPressCompany")
   customerStatementFigures CustomerStatementFigures[]
   paymentProposals         PaymentProposal[]
   accountMappings          AccountMapping[]

@@ -17,6 +17,8 @@ export const manifest = defineManifest({
   'POST /payments/:paymentId/allocations/:allocationId/reverse': { audiences: ['office'], permission: 'payments.record', scope: 'record' },
   'POST /payments/:paymentId/void': { audiences: ['office'], permission: 'payments.void', scope: 'record' },
   // B-OM-017 (order money tab): undo a payment on a deposit request (payments.void too when it then pays nothing: the handler's).
+  // The whole payment taken back in one press (the handler asks payments.record too, for what it comes off).
+  'POST /payments/:paymentId/take-back': { audiences: ['office'], permission: 'payments.void', scope: 'record' },
   'POST /payments/:paymentId/undo': { audiences: ['office'], permission: 'payments.record', scope: 'record' },
   'POST /payments/deposit-requests/:depositRequestId/link': { audiences: ['office'], permission: 'payments.record', scope: 'record' },
   'GET /payments/link/deposit': { audiences: ['link'], permission: 'links.open', scope: 'record' },

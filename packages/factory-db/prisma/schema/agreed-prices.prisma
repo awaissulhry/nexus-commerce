@@ -88,6 +88,12 @@ model AgreedPrice {
   /// OFFER. When the time is over the worker makes it the yes (AGREED); Undo, or a new price of ours, clears both.
   yesHeldUntil    DateTime?        @db.Timestamptz(3)
   yesHeldById     String?          @db.Uuid
+  /// While state is OFFER: the price the customer said yes to before, which counts until they say yes to this one, with that yes.
+  /// All three or none; none when nothing was agreed before, and none when AGREED.
+  /// @grain price
+  standingPrice      Decimal?  @db.Decimal(18, 6)
+  standingAgreedAt   DateTime? @db.Timestamptz(3)
+  standingAgreedById String?   @db.Uuid
   version         Int              @default(1)
   createdAt       DateTime         @default(now()) @db.Timestamptz(3)
   updatedAt       DateTime         @default(now()) @updatedAt @db.Timestamptz(3)

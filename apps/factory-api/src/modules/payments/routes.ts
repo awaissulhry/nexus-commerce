@@ -25,6 +25,7 @@ import {
   releaseOverpaymentContract,
   reverseContract,
   sendDepositLinkContract,
+  takeBackContract,
   voidContract,
   undoPaymentContract, // B-OM-017
   voidRefundContract,
@@ -36,6 +37,7 @@ import { depositReceived } from './deposits'
 import { manifest } from './manifest'
 import { openItems } from './open-items'
 import { allocatePayment, getPayment, listPayments, recordPayment, reverseAllocation, voidPayment } from './payments'
+import { takeBackPayment } from './take-back'
 import { undoDepositPayment } from './undo' // B-OM-017
 import { cancelRefund, changeRefund, getRefund, listRefunds, openRefunds, payRefund, recordRefund, voidRefund } from './refunds'
 // B-W2b-185: paying online (card and SEPA through the payment provider; ./online).
@@ -114,6 +116,8 @@ export default defineRoutes('payments', manifest, async (app) => {
   )
 
   app.post('/payments/:paymentId/void', { schema: voidContract }, async (request) => voidPayment(request, request.params.paymentId, request.body, idempotencyKeyFrom(request)))
+  // The whole payment taken back in one press.
+  app.post('/payments/:paymentId/take-back', { schema: takeBackContract }, async (request) => takeBackPayment(request, request.params.paymentId, request.body, idempotencyKeyFrom(request)))
   // B-OM-017 (order money tab): undo a payment on a deposit request.
   app.post('/payments/:paymentId/undo', { schema: undoPaymentContract }, async (request) => undoDepositPayment(request, request.params.paymentId, request.body, idempotencyKeyFrom(request)))
 

@@ -301,6 +301,8 @@ model Party {
   // packages.prisma: the packages it asked for, and how its packages are sent.
   packages              Package[]     @relation("PackageParty")
   packageRules          PackageRule[] @relation("PackageRuleParty")
+  // money-presses.prisma: the presses about its money that wait on the server.
+  moneyPresses MoneyPress[] @relation("MoneyPressParty")
 
   // calendar.prisma: as a supplier or subcontractor, its calendar (its closed days).
   workCalendars       WorkCalendar[]

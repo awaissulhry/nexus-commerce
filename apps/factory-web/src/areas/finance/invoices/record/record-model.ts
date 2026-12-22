@@ -34,8 +34,6 @@ export const tabOf = (value: string | null | undefined): RecordTab => {
 // ---- end B-TH-268
 
 export type RecordDialog =
-  /** Check and issue (P1: a confirm dialog after the checks pass), then send to SDI. */
-  | { kind: 'issue' }
   /** Send an issued (or failed) invoice to SDI. */
   | { kind: 'send' }
   /** Fix and resend a rejected invoice: same number and date. */
@@ -56,7 +54,8 @@ export interface InvoiceRecordModel {
   can: FinanceAbilities
   /** Today in the site's zone (YYYY-MM-DD). */
   today: string
-  tab: RecordTab
+  /** The part that stands open under the front (`?tab=`); null: none. */
+  tab: RecordTab | null
   invoice: Loaded<Invoice>
   /** The checks before issue (a draft only); null for an issued invoice. */
   checks: Part<Checks> | null
@@ -88,10 +87,10 @@ export interface InvoiceRecordActions {
   onReload?: () => void
   onDismissNotice?: () => void
   onDialog?: (dialog: RecordDialog | null) => void
-  onIssue?: (input: { send: boolean }) => void
   onSend?: () => void
   onFixAndResend?: (input: { lines: LineDraft[] | null; causale: string | null }) => void
-  onCreditNote?: (input: { reason: CreditReason; reasonText: string | null } & CreditAsk) => void
+  /** `send`: it is made and goes, in the same press; else it is kept as a draft and opened. */
+  onCreditNote?: (input: { reason: CreditReason; reasonText: string | null } & CreditAsk, send: boolean) => void
   onSaveLines?: (lines: LineDraft[]) => void
   onSaveDetails?: (input: { causale: string | null; dueDate: string | null }) => void
   onDelete?: () => void
@@ -121,6 +120,10 @@ export interface InvoiceDepthSlots {
   creditWarning?: (reason: CreditReason | null) => ReactNode
   more?: MenuItemDef[]
   dialogs?: ReactNode
-  /** A draft's paper: its look, and the words of the look's own columns (areas/admin/documents/looks). */
-  paper?: ReactNode
+  /** The paper in front and what a person does with the invoice (./front). */
+  front?: ReactNode
+  /** A draft's one press that waits on the server (`run` null: not ready to be pressed), and its way back while it waits. */
+  send?: { run: (() => void) | null; busy: boolean; undo: (() => void) | null }
+  /** The company's way to the tax office; null: a company outside Italy; absent: not read yet. */
+  taxOffice?: 'none' | 'practice' | 'linked' | null
 }

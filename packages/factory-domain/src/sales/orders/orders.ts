@@ -38,6 +38,8 @@ import { piecesToFollow } from './sizes-to-follow' // owr-s2-ov2b
  *   CLOSED           the close command: settled (every line shipped, invoiced and paid: the money module's port, its
  *                    order.fully_settled event) by the system or a person; not settled only with a reason, by a person
  *                    with orders.close
+ *                    Open again (`openAgainTo`): a person with a reason, or the system when a settled order's money is taken
+ *                    back; one a person opened again is closed by a person
  *   CANCELLED        by a person, with a reason, while CONFIRMED, IN_PRODUCTION or READY (B-W2a-30, SAL-211: the cancel
  *                    impact check, ./daily `cancelImpact`): nothing shipped, no draft work order left on its lines, no
  *                    shipment being packed and no invoice of it; released work orders, cut leather, reservations,
@@ -112,6 +114,8 @@ export interface SalesOrderFacts {
   readonly releasedPieces?: ReleasedPieces
   /** Is it settled? (CLOSED) */
   readonly settlement?: SettlementAnswer
+  /** A person opened it again after it was closed: only a person closes it now. */
+  readonly openedAgain?: boolean
   /** The reason a person gave: a cancellation, a ready by hand (kept; B-OO-002: it never opens READY), a close while not settled. */
   readonly reason?: string | null
   /**
@@ -225,9 +229,17 @@ export function followMoves(status: SalesOrderStatus, facts: SalesOrderFacts): S
   else if (shipped === 'PARTLY') step('PARTLY_SHIPPED')
   // B-W2b-398 (LOG-067): delivered before it closes, so the delivery time (and the terms that run from it) is kept.
   if (current === 'SHIPPED' && facts.delivered === true) step('DELIVERED')
-  if ((current === 'SHIPPED' || current === 'DELIVERED') && facts.settlement?.settled === true) step('CLOSED')
+  // An order a person opened again is closed by a person: what they opened it for is not in these facts.
+  if ((current === 'SHIPPED' || current === 'DELIVERED') && facts.settlement?.settled === true && facts.openedAgain !== true) step('CLOSED')
   return moves
 }
+
+/**
+ * Where a closed order goes when it is open again: to where it was closed from. No move of the machine (CLOSED stays its end: nothing of a
+ * closed order changes by itself), but an act of its own: a person's, with why; or the app's, when the money of an order it had closed as
+ * settled was taken back.
+ */
+export const openAgainTo = (order: { readonly deliveredAt: Date | string | null }): 'DELIVERED' | 'SHIPPED' => (order.deliveredAt === null ? 'SHIPPED' : 'DELIVERED')
 
 /**
  * B-OO-001 (order overview N4, Owner D2): the one move back, planned ONLY when quality takes a release back
@@ -647,7 +659,7 @@ export function orderFromVersion(version: AcceptedVersion, lines: readonly Accep
 
 // ---- what a person may do next --------------------------------------------------------------------------------------
 
-export const ORDER_ACTIONS = ['changePromise', 'markReady', 'cancel', 'close'] as const
+export const ORDER_ACTIONS = ['changePromise', 'markReady', 'cancel', 'close', 'openAgain'] as const
 export type OrderAction = (typeof ORDER_ACTIONS)[number]
 
 export interface ActionView {
@@ -686,5 +698,6 @@ export function orderActions(status: SalesOrderStatus, facts: SalesOrderFacts): 
       held: settled ? null : `Not settled: ${missingWords(facts.settlement)} Closing it anyway needs a reason and the right to close unsettled orders.`,
     })
   }
+  if (status === 'CLOSED') actions.push({ action: 'openAgain', allowed: true, needsReason: true, held: null })
   return actions
 }

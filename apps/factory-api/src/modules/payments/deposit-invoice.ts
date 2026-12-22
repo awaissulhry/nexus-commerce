@@ -1,6 +1,6 @@
 import { DomainError } from '@nexus/factory-domain/core/errors'
 import { businessDate } from '@nexus/factory-domain/core/time'
-import { depositInvoiceDecision } from '@nexus/factory-domain/invoicing/deposit'
+import { depositInvoiceDecision, depositInvoiceWaitMs } from '@nexus/factory-domain/invoicing/deposit'
 import { command, type CommandCaller, type CommandTx } from '../../core/command'
 import { defineHandler, type EventHandler } from '../../platform/outbox/dispatch'
 import { depositNotInvoiced, readDepositRequest } from '../invoicing/drafts'
@@ -35,8 +35,11 @@ import { shipmentsOfOrderWhere } from '../shipping/shipments/orders-of'
  * DRAFT deposit invoice is left to the person drafting it. When the checks refuse (no tax identity, no series, a locked
  * month) the refusal is audited on the request (…DepositInvoiceHeld) and the office issues it (deposit-draft, then issue).
  *
+ * Money a person wrote down, or a line of the bank a person accepted, waits ten minutes before its TD02 takes a number (domain
+ * `depositInvoiceWaitMs`): taken back in that time, there is no invoice. Money paid online is no mistake of a hand: at once.
+ *
  * A bank line's acceptance taken back (matching/accept.ts reverseMatch, B-W2b-406's "Take back") follows the office's
- * reversal (payments.ts reverseAllocation): a PAID request keeps its money, so its acceptance is not taken back at all; a
+ * reversal (payments.ts reverseAllocation): a PAID request whose TD02 went keeps its money; a
  * part payment's is (allocation reversed, payment voided) and the TD02 made for it STAYS ISSUED — an issued invoice never
  * changes or goes (DPR 633/1972 art. 26): a credit note is a person's decision. Until then the kept TD02 counts as
  * invoiced, so a later payment of the same request gets a TD02 only for what passes it (never two for the same money).
@@ -136,6 +139,7 @@ export function bankDepositInvoiceHandler(): EventHandler {
   return defineHandler({
     name: 'payments.bankDepositInvoice',
     events: ['bank_match.accepted'],
+    delayMs: (event, now) => depositInvoiceWaitMs(event.occurredAt, now),
     async handle(event, tools) {
       await afterBankAcceptance(tools.caller, event.payload as { matchId: string; paymentId: string | null; recorded: boolean }, event.eventId)
     },
@@ -174,6 +178,8 @@ export function allocatedDepositInvoiceHandler(): EventHandler {
   return defineHandler({
     name: 'payments.allocatedDepositInvoice',
     events: ['payment.allocated'],
+    // Only the money of a deposit has an invoice of its own: the rest is looked at and left at once.
+    delayMs: (event, now) => ((event.payload as { target?: string }).target === 'DEPOSIT_REQUEST' ? depositInvoiceWaitMs(event.occurredAt, now) : 0),
     async handle(event, tools) {
       const payload = event.payload as { paymentId: string; allocationId: string; target: string; targetId: string }
       await afterDepositAllocation(tools.caller, { ...payload, placedBy: event.source }, event.eventId)

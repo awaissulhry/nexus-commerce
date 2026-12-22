@@ -72,14 +72,14 @@ describe('owr-gh-s2-held-reads — Finance › Invoices without invoices.view', 
   const page = source('./finance/invoices/list/InvoicesPage.tsx')
   const banner = source('./finance/invoices/test-mode/TestModeBanner.tsx')
 
-  it('the list and the shipped goods start held; the list, the tiles, the shipped goods, the deferred invoices and a return\'s credit notes are never asked', () => {
+  it('the list starts held; the list and a return\'s credit notes are never asked, and neither is what waits', () => {
     expect(page).toContain('const mayRead = can.viewInvoices')
     expect(page).toContain("const NOT_YOURS = 'problem.read.forbidden'")
     expect(page).toContain("useState<InvoicesListModel['list']>({ items: null, more: false, problem: mayRead ? null : NOT_YOURS })")
-    expect(page).toContain("useState<InvoicesListModel['queue']>({ value: null, problem: mayRead ? null : NOT_YOURS })")
-    for (const name of ['readTiles', 'readQueue', 'load']) expect(callbackOf(page, name), name).toMatch(/async \(\) => \{\n {4}if \(!mayRead\) return\n/)
+    expect(callbackOf(page, 'load')).toMatch(/async \(\) => \{\n {4}if \(!mayRead\) return\n/)
     expect(page).toMatch(/async \(id: string\) => \{\n {6}if \(!mayRead\) \{\n {8}setReturnCredit\(\{ value: null, problem: NOT_YOURS \}\)\n {8}return/)
-    expect(page).toMatch(/useEffect\(\(\) => \{\n {4}if \(!mayRead\) return\n {4}setList\(\{ items: null, more: false, problem: null \}\)\n {4}void load\(\)/)
+    expect(page).toMatch(/useEffect\(\(\) => \{\n {4}if \(!mayRead\) return\n {4}setList\(\{ items: null, more: false, problem: null \}\)\n/)
+    expect(callbackOf(source('./finance/invoices/desk/InvoicesDesk.tsx'), 'read')).toMatch(/async \(\) => \{\n {4}if \(!companyId \|\| !can\.viewInvoices\) return\n/)
   })
 
   it('the test-mode banner (Invoices, an invoice, Finance settings) asks for the e-invoicing settings only with invoices.view', () => {
@@ -87,11 +87,10 @@ describe('owr-gh-s2-held-reads — Finance › Invoices without invoices.view', 
     expect(callbackOf(banner, 'read')).toMatch(/async \(\) => \{\n {4}if \(!may\) return\n/)
   })
 
-  it('the held list and shipped goods offer no Retry (it would ask again for a 403)', () => {
+  it('the held list offers no Retry (it would ask again for a 403)', () => {
     const view = source('./finance/invoices/list/view/InvoicesListView.tsx')
     expect(view).toContain("const NOT_YOURS = 'problem.read.forbidden'")
     expect(view).toContain('action={model.list.problem === NOT_YOURS ? undefined : <Button')
-    expect(view).toContain('action={model.queue.problem === NOT_YOURS ? undefined : <Button')
   })
 
   it('the held words exist in both languages (finance problem.read.forbidden)', () => {

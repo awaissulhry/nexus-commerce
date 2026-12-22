@@ -4,11 +4,11 @@ import { EVENT_CATALOGUE } from '../events/catalogue'
 import { FACTORY_PERMISSIONS } from '../auth/permissions/catalogue'
 import { templateOf } from '../auth/roles/templates'
 import { letterDocument, movementLabel, statementDocument } from './documents'
-import { effectiveSettings, interestProblems, ladderOf, ladderProblems, numberedLadder, stepWords, switchBlockers, switchWords, type LadderStep } from './ladder'
+import { effectiveSettings, interestProblems, ladderJson, ladderOf, ladderProblems, numberedLadder, READY_STEPS, stepWords, switchBlockers, switchWords, type LadderStep } from './ladder'
 import { addToAgeing, bucketOf, emptyAgeing, firstOpenDueDate, instalmentsOf, openInstalments, statementOf, type Movement } from './ledger'
 import { RECEIVABLES_PERMISSIONS } from './permissions'
 import { halfYearStartOf, missingHalfYears, rateProblems, statutoryInterest, statutoryRateOf, statutoryRateWords, type ReferenceRate } from './interest'
-import { agreedInterest, claimNow, coveredLevel, HELD_REASONS, instalmentCoveredLevel, planLadder, reachedStep, reminderByHand, WAIT_REASONS, type KnownReminder, type OpenInvoice } from './reminders'
+import { agreedInterest, claimNow, coveredLevel, HELD_REASONS, instalmentCoveredLevel, mayLeave, planLadder, reachedStep, reminderByHand, WAIT_REASONS, type KnownReminder, type OpenInvoice } from './reminders'
 import { reminderLanguageOf, reminderText } from './wording'
 
 const LADDER: LadderStep[] = [
@@ -188,7 +188,10 @@ describe('the reminder ladder', () => {
   it('a reminder by hand: the next level of the chosen invoices, all that is open on them', () => {
     const planned = reminderByHand(LADDER, [invoice('a', '2026-12-31', 300), invoice('b', '2026-10-20', 200)], [reminder('r1', 1, 'SENT', ['b'], 200)], '2026-10-30', NONE)
     expect(planned).toMatchObject({ level: 2, action: 'EMAIL', invoiceIds: ['a', 'b'], amountDue: 500, offsetDays: null })
-    expect(reminderByHand([], [invoice('a', '2026-12-31', 300)], [], '2026-10-30', NONE)).toBeNull()
+    // Without steps a person still reminds: a mail, the second time in the firmer words.
+    expect(reminderByHand([], [invoice('a', '2026-12-31', 300)], [], '2026-10-30', NONE)).toMatchObject({ level: 1, action: 'EMAIL', template: null, amountDue: 300 })
+    expect(reminderByHand([], [invoice('a', '2026-12-31', 300)], [reminder('r1', 1, 'SENT', ['a'], 300)], '2026-10-30', NONE)).toMatchObject({ level: 2, action: 'EMAIL', template: 'LATE_30' })
+    expect(reminderByHand([], [], [], '2026-10-30', NONE)).toBeNull()
     expect(reminderByHand(LADDER, [invoice('a', '2026-12-31', 300)], [reminder('r1', 3, 'SENT', ['a'], 300)], '2026-10-30', NONE)?.level).toBe(3)
   })
 })
@@ -342,5 +345,40 @@ describe('catalogues', () => {
     for (const type of ['payment_reminder.prepared', 'payment_reminder.approved', 'payment_reminder.sent', 'payment_reminder.skipped', 'payment_reminder.cancelled', 'payment_reminder.changed', 'receivables_settings.changed', 'customer_statement.sent', 'interest_rate.recorded', 'interest_rate.changed']) {
       expect(EVENT_CATALOGUE.find(type, 1)?.context).toBe('receivables')
     }
+  })
+})
+
+describe('own words for a step, the ready steps, and who the switch holds back', () => {
+  const facts = { customerName: 'Seed Customer', companyName: 'Seed Company', currency: 'EUR', action: 'EMAIL' as const, offsetDays: 7, lines: [{ number: 'FT-1', issueDate: '2026-10-01', dueDate: '2026-10-20', claimed: 200, daysLate: 10 }], amountDue: 200, interestAmount: null, interestMode: 'NONE' as const, recoveryChargeAmount: null, iban: null }
+
+  it('the ready steps are a valid ladder: 7 and 21 days by mail, 45 days a call', () => {
+    expect(ladderProblems(READY_STEPS)).toEqual([])
+    expect(READY_STEPS.map((step) => [step.offsetDays, step.action])).toEqual([[7, 'EMAIL'], [21, 'EMAIL'], [45, 'CALL']])
+    expect(switchBlockers({ ladder: numberedLadder(READY_STEPS), lateInterestMode: 'NONE' })).toEqual([])
+  })
+
+  it('own words take the place of the opening sentence in their own language only; the invoices, the sum and the names stay', () => {
+    const own = reminderText('LATE_7', { ...facts, language: 'en', ownText: { en: 'Maybe you forgot it?', it: null } })
+    expect(own.body).toContain('Dear Seed Customer,\n\nMaybe you forgot it?\n\n- Invoice FT-1')
+    expect(own.body).not.toContain('according to our records')
+    expect(own.body).toContain('Total:')
+    expect(reminderText('LATE_7', { ...facts, language: 'it', ownText: { en: 'Maybe you forgot it?', it: null } }).body).toContain('dai nostri registri')
+  })
+
+  it('are kept with the step and read back; empty words are none; too long ones are refused with their place', () => {
+    const stored = ladderJson(numberedLadder([{ offsetDays: 7, action: 'EMAIL', ownText: { en: '  Hello  ', it: ' ' } }, { offsetDays: 21, action: 'EMAIL', ownText: { en: '', it: null } }]))
+    expect(stored).toEqual([{ level: 1, offsetDays: 7, action: 'EMAIL', ownText: { en: 'Hello', it: null } }, { level: 2, offsetDays: 21, action: 'EMAIL' }])
+    expect(ladderOf(stored)[0]!.ownText).toEqual({ en: 'Hello', it: null })
+    expect(ladderProblems([{ offsetDays: 7, action: 'EMAIL', ownText: { it: 'x'.repeat(1001) } }]).map((issue) => issue.path)).toEqual(['body/ladder/0/ownText/it'])
+  })
+
+  it('the ladder carries the own words of the step that is due', () => {
+    const ladder = numberedLadder([{ offsetDays: 7, action: 'EMAIL', ownText: { en: 'Hello', it: null } }])
+    const plan = planLadder({ ladder, today: '2026-10-30', invoices: [invoice('b', '2026-10-20', 200)], reminders: [], minimumAmount: null, interest: NONE, prepare: true })
+    expect(plan.prepare[0]!.ownText).toEqual({ en: 'Hello', it: null })
+  })
+
+  it('the switch holds back the ladder, never what a person wrote by hand', () => {
+    expect([mayLeave(false, false), mayLeave(false, true), mayLeave(true, false), mayLeave(true, true)]).toEqual([false, true, true, true])
   })
 })

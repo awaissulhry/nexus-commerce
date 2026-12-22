@@ -960,8 +960,16 @@
     "reason": "Why close it now",
     "reasonHint": "Kept on the order's history.",
     "reasonNeeded": "Say why it closes before it is settled",
-    "final": "A closed order never changes.",
+    "final": "You can open it again later, from the menu of the order.",
     "go": "Close the order"
+  },
+  "openAgain": {
+    "menu": "Open the order again…",
+    "title": "Open order {number} again",
+    "body": "It goes back to where it was before it was closed. The app does not close it by itself any more: you close it when you are done.",
+    "reason": "Why",
+    "reasonNeeded": "Say why.",
+    "go": "Open it again"
   },
   "settlement": {
     "ORDER_CANCELLED": "The order is cancelled.",
@@ -1009,7 +1017,8 @@
     "healthRaised": "Raised to At risk: the customer reads it with its reason.",
     "healthCleared": "The raise is cleared: the dates speak again.",
     "amendedNotTold": "Amendment {revision} applied; the words were not written in the order's conversation: write them there.",
-    "amendedNotReached": "Amendment {revision} applied; no way to reach {customer}: add a contact."
+    "amendedNotReached": "Amendment {revision} applied; no way to reach {customer}: add a contact.",
+    "openedAgain": "The order is open again."
   },
   "stepUp": {
     "title": "Confirm it's you",
@@ -3385,7 +3394,9 @@
       "method": {
         "BANK_TRANSFER": "Bank transfer",
         "CARD": "Card",
-        "SEPA_DEBIT": "SEPA direct debit"
+        "SEPA_DEBIT": "SEPA direct debit",
+        "CASH": "Cash",
+        "BY_HAND": "Came another way"
       },
       "earlier": {
         "step": "replaced or removed",

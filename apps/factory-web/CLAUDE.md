@@ -589,6 +589,7 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
   `invoices/balance/` (Balance before shipping on Deposits & payments), `payables/self-invoices/` (the TD17/18/19 section),
   `settings/{tax,sdi-test,terms-skip,deposit-cancel}/` (tax set-up with the accountant's switches and codes; test mode, Leave test
   mode? and Swap intermediary; skipped months in the terms dialog; refund on cancellation).
+- `src/areas/finance/settings/` (SCR-083): the topics on the left with what is true about each (`topics/model.ts topicRows`), the picked one on the right (`?topic=`); each panel is its own container (`reminders/`, `differences/`, `terms/`, `tax/`, …) or a card of the view. Reminders: the ready steps are a proposal until saved or switched on; Switch on is the Owner's, everybody else reads whom to ask. Catalogue `finance-setup`.
 - `src/areas/production/` — Production (SCR-069 … SCR-073): `work-orders/` the list (list frame; Export N, Release N) and
   New work order (`?new=1`); F-PR-03 `work-orders/list/model.ts`: sorted by risk (`?sort=risk|due|newest`, always written; the export
   is given `sort=risk` when the address names none), `?waitingOn=` `?risk=` `?blockedBy=` (quick filter `choice` kind) `?party=`

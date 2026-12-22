@@ -3,7 +3,7 @@
 import { useEffect, type ReactNode } from 'react'
 import Link from 'next/link'
 import { FileX, Mail, ShieldOff } from 'lucide-react'
-import { Banner, Card, EmptyState, Tabs, type MenuItemDef, type TabItem } from '@nexus/ui/components'
+import { Banner, Card, Disclosure, EmptyState, type MenuItemDef } from '@nexus/ui/components'
 import { Button, Pill, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
 import { StepUpModal } from '../../../../../lib/i18n/ds-parts'
 import { formatDate, formatTime } from '../../../../../lib/i18n/format'
@@ -12,8 +12,7 @@ import { hasRecordPage, recordAddress } from '../../../../../lib/records/record-
 import { WithMessages } from '../../../../../record-panels/i18n'
 import { OFFICE_PAGES } from '../../../../../shell/nav/office-nav'
 import type { Invoice } from '../../../_shared/api'
-import { creditHeld, dayInstant, journeyOf, nextStepOf, PAY_TONE, payStateOf, SDI_TONE, sdiCodeOf, STATUS_TONE, dueDateOf, type JourneyStep } from '../../../_shared/model'
-import { JourneyStrip } from '../../../_shared/parts'
+import { creditHeld, dayInstant, nextStepOf, PAY_TONE, payStateOf, SDI_TONE, sdiCodeOf, STATUS_TONE, dueDateOf } from '../../../_shared/model'
 import { refundHref, xmlHref } from '../../daily/model'
 import { RECORD_TABS, type InvoiceDepthSlots, type InvoiceRecordActions, type InvoiceRecordModel, type RecordTab } from '../record-model'
 import { DEPTH } from '../../test-mode/depth'
@@ -30,22 +29,17 @@ import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
 export type { InvoiceDepthSlots, InvoiceRecordActions, InvoiceRecordModel } from '../record-model'
 
 /**
- * SCR-081 — the invoice record (design finance.invoices "Record: Invoice"), on RecordFrame (B-TH-268; the rule of picture 38, the tabs
- * of 08-tabs O-FIN-INV): the band in the shell's band row (‹ Invoices, "<number or Draft> · <customer>", ONE pill — a draft's state,
- * else where it is at SDI —, in its details the type in words with its code, whether it is paid, SDI's deadline to resend, the
- * customer and its orders; the next step by state as the primary — a draft: Check and issue, held until the checks pass; issued:
- * Send to SDI; rejected: Fix and resend with the same number and date; delivered and open: Record payment —; the Thread button ⌘J,
- * the frame's; ⋯ the files, the credit note, the debit note, Delete a draft, Copy number, its Keyboard line), the docked thread
- * beside every tab (the customer's own; Activity's tools in its "⋯", R-ACT), the journey (Draft → Checks → Issued → SDI → Delivered
- * → Paid) above the tabs 5 → 3: Lines & VAT (the checks before issue, the lines with the VAT in words, the totals bridge), Deposits
- * & payments, SDI & documents (the timeline in words, the rejection and its fix, then the legal XML, the courtesy PDF, the DDTs and
- * the copies e-mailed — Make the files when they are pending). Every banner in the ONE notice of the body column; when SDI could
- * not deliver it, the notice offers Send copy (the thread, to the customer). An issued invoice never changes.
+ * SCR-081 — one invoice, on RecordFrame (B-TH-268): the band in the shell's band row (‹ Invoices, the number or "Draft", its customer, ONE
+ * pill, in its details the type, whether it is paid, the deadlines; ONE main by state — a draft: "Invoice and send", or Undo while it is
+ * on its way; rejected: Fix and resend with the same number and date; open: Record payment —; ⋯ the files, the credit note, the debit
+ * note, Delete a draft, Copy number), the docked thread, the ONE notice, and the front (../front): the paper with everything a person does
+ * with the invoice beside it. Its parts one by one stand under it, closed, open where the address names one (`?tab=lines|money|sdi`): lines
+ * and tax with the checks and the totals, deposits and payments, the tax office and the files. An issued invoice never changes.
  */
 // B-TH-268: `thread` the docked thread (the office's OfficeRecordThread, or a design case's).
 export function InvoiceRecordView({ model, actions, thread, depth }: { model: InvoiceRecordModel; actions?: InvoiceRecordActions; thread?: ReactNode; /** B-W2b-417. */ depth?: InvoiceDepthSlots }) {
   return (
-    <WithMessages namespaces={['finance', 'finance-daily', DEPTH, 'lists', 'records']}>
+    <WithMessages namespaces={['finance', 'finance-daily', 'finance-desk', DEPTH, 'lists', 'records']}>
       <InvoiceRecord model={model} actions={actions} thread={thread} depth={depth} />
     </WithMessages>
   )
@@ -106,14 +100,19 @@ function InvoiceRecord({ model, actions, thread, depth }: { model: InvoiceRecord
 function ReadyRecord({ invoice, model, actions, thread, depth }: { invoice: Invoice; model: InvoiceRecordModel; actions?: InvoiceRecordActions; thread?: ReactNode; depth?: InvoiceDepthSlots }) {
   const t = useT('finance')
   const d = useT('finance-daily')
+  const desk = useT('finance-desk')
   const locale = useLocale()
-  const recordHref = `${model.prefix}/finance/invoices/${invoice.id}`
   const checks = model.checks?.value ?? null
   const sdi = model.sdi?.value ?? null
-  const step = nextStepOf(invoice, sdi, model.can, checks)
+  // Without a connection to the tax office nothing is sent there from here: the next step is the money.
+  const noTaxOffice = depth?.taxOffice === 'none' || depth?.taxOffice === null
+  const step = nextStepOf(invoice, sdi, model.can, checks, noTaxOffice)
   const stepHeld = step.held ? t(step.held.key, step.held.params) : model.busy ? t('held.busy') : null
   const payHref = `${model.prefix}/finance/payments?new=1&invoice=${invoice.id}`
   const day = (value: string | null) => (value ? formatDate(dayInstant(value), { locale }) : '—')
+
+  /** A draft goes with one press that waits on the server; the others ask first. */
+  const goStep = () => (step.kind === 'issue' ? depth?.send?.run?.() : actions?.onDialog?.({ kind: step.kind === 'fix' ? 'fix' : 'send' }))
 
   // Keys: ⌘↵ the next step (never while typing or inside a dialog, nor from inside the docked thread, whose ⌘↵ sends); ⌘J is the
   // frame's (the thread).
@@ -125,7 +124,7 @@ function ReadyRecord({ invoice, model, actions, thread, depth }: { invoice: Invo
       if ((event.metaKey || event.ctrlKey) && event.key === 'Enter' && !typing && step.kind && !stepHeld) {
         event.preventDefault()
         if (step.kind === 'recordPayment') window.location.assign(payHref)
-        else actions?.onDialog?.({ kind: step.kind === 'issue' ? 'issue' : step.kind === 'fix' ? 'fix' : 'send' })
+        else goStep()
       }
     }
     window.addEventListener('keydown', onKey)
@@ -133,29 +132,8 @@ function ReadyRecord({ invoice, model, actions, thread, depth }: { invoice: Invo
   })
 
   const rejected = invoice.status === 'REJECTED'
-  // B-TH-268: the merged tab says both its jobs ("SDI & documents"; R-6); its address stays `sdi`.
-  const tabWords = (tab: RecordTab) => t(tab === 'sdi' ? 'tab.sdiDocuments' : `tab.${tab}`)
-  const tabs: TabItem[] = RECORD_TABS.map((tab: RecordTab) => ({
-    id: tab,
-    href: `${recordHref}?tab=${tab}`,
-    label:
-      tab === 'sdi' && rejected ? (
-        <span className="fw-fin-tablabel">
-          {tabWords(tab)}
-          <span className="fw-fin-dot" aria-label={t('tab.rejected')} role="img" />
-        </span>
-      ) : tab === 'lines' && invoice.status === 'DRAFT' && checks && !checks.ready ? (
-        <span className="fw-fin-tablabel">
-          {tabWords(tab)}
-          <span className="fw-fin-dot" aria-label={t('tab.checksFail')} role="img" />
-        </span>
-      ) : (
-        tabWords(tab)
-      ),
-    count: tab === 'lines' ? invoice.lines.length : tab === 'money' ? (model.related.value ? model.related.value.payments.length + model.related.value.depositRequests.length : null) : null,
-  }))
-
-  const primaryLabel = step.kind ? t(`step.${step.kind}`) : null
+  const sectionWords = (tab: RecordTab) => t(tab === 'sdi' ? (noTaxOffice ? 'tab.documentsOnly' : 'tab.sdiDocuments') : `tab.${tab}`)
+  const primaryLabel = step.kind === 'issue' ? desk(invoice.docType === 'TD04' ? 'go.credit' : 'go.send') : step.kind === 'recordPayment' ? desk('late.money') : step.kind ? t(`step.${step.kind}`) : null
   const primary =
     step.kind === 'recordPayment' ? (
       stepHeld ? (
@@ -167,8 +145,13 @@ function ReadyRecord({ invoice, model, actions, thread, depth }: { invoice: Invo
           <Link href={payHref}>{primaryLabel}</Link>
         </Button>
       )
+    ) : step.kind === 'issue' && depth?.send?.undo ? (
+      // It is on its way: the main is the way back.
+      <Button size="sm" variant="primary" disabled={depth.send.busy} onClick={depth.send.undo}>
+        {desk('undo.go')}
+      </Button>
     ) : step.kind ? (
-      <Button size="sm" variant="primary" heldReason={stepHeld} onClick={() => actions?.onDialog?.({ kind: step.kind === 'issue' ? 'issue' : step.kind === 'fix' ? 'fix' : 'send' })} aria-keyshortcuts="Meta+Enter Control+Enter">
+      <Button size="sm" variant="primary" heldReason={stepHeld ?? (step.kind === 'issue' && !depth?.send?.run ? t('held.checksReading') : null)} disabled={step.kind === 'issue' && depth?.send?.busy} aria-busy={(step.kind === 'issue' && depth?.send?.busy) || undefined} onClick={goStep} aria-keyshortcuts="Meta+Enter Control+Enter">
         {primaryLabel}
       </Button>
     ) : null
@@ -207,12 +190,6 @@ function ReadyRecord({ invoice, model, actions, thread, depth }: { invoice: Invo
 
   const pay = payStateOf({ ...invoice, dueDate: dueDateOf(invoice) }, model.today)
   const sdiCode = sdi?.state.code ?? sdiCodeOf(invoice.status)
-  const journeyWords = (journey: JourneyStep): string => {
-    if (journey.key === 'issued' && invoice.number) return t('journey.issuedNumber', { number: invoice.number })
-    if (journey.key === 'delivered' && journey.state === 'problem') return t('journey.notDelivered')
-    if (journey.key === 'sdi' && invoice.status === 'REJECTED') return t('journey.rejected')
-    return t(`journey.${journey.key}`)
-  }
   const copyWanted = sdi?.state.next.action === 'CHECK_COPY'
 
   return (
@@ -239,7 +216,7 @@ function ReadyRecord({ invoice, model, actions, thread, depth }: { invoice: Invo
               invoice.party.legalName
             ),
           // ONE pill: a draft's state, else where it is at SDI.
-          status: draft ? <Pill tone={STATUS_TONE[invoice.status]}>{t(`invoiceStatus.${invoice.status}`)}</Pill> : <Pill tone={SDI_TONE[sdiCode]}>{t(`sdi.state.${sdiCode}`)}</Pill>,
+          status: draft || (noTaxOffice && invoice.status === 'ISSUED') ? <Pill tone={draft ? STATUS_TONE[invoice.status] : 'success'}>{t(`invoiceStatus.${invoice.status}`)}</Pill> : <Pill tone={SDI_TONE[sdiCode]}>{t(`sdi.state.${sdiCode}`)}</Pill>,
           // owr-b-5a: today's details as the band's chips — the type, paid / late, the deadlines.
           // owr-b-12 (12.3; BASE look B-8 (3); the design's band rule: ONE status + its flags, ONE row at 1440): "Issued <date>" and the
           // order links left the chips — the issue day stands in the body already (Lines & VAT's "Issued <date>: it cannot change" notice,
@@ -275,9 +252,6 @@ function ReadyRecord({ invoice, model, actions, thread, depth }: { invoice: Invo
           design: true, // owr-b-5a
         }}
       >
-        <JourneyStrip steps={journeyOf(invoice, checks)} words={journeyWords} />
-        <Tabs ariaLabel={t('record.tabsLabel')} tabs={tabs} active={model.tab} size="sm" overflow="scroll" />
-
         {/* B-TH-268: ONE notice in the body column, the most serious first; the rest behind "N more notices". */}
         <RecordNotices>
           {/* End check (B-TH-268): the answer to the person's own action first, as on every other record (a refusal never waits
@@ -313,16 +287,23 @@ function ReadyRecord({ invoice, model, actions, thread, depth }: { invoice: Invo
           {!model.can.manageInvoices && !model.can.issueInvoices && !model.can.recordPayments && <Banner tone="info" title={t('record.readOnly')} />}
         </RecordNotices>
 
-        <div className="fw-fin-main">
-          {model.tab === 'lines' && <LinesTab invoice={invoice} model={model} actions={actions} depth={depth} />}
-          {model.tab === 'money' && <MoneyTab invoice={invoice} model={model} actions={actions} depth={depth} />}
-          {/* B-TH-268: SDI & documents — where it is at SDI, then its files (both tabs' work, in that order). */}
-          {model.tab === 'sdi' && (
-            <div className="fw-fin-stack">
-              <SdiTab invoice={invoice} model={model} actions={actions} />
-              <DocumentsTab invoice={invoice} model={model} actions={actions} />
-            </div>
-          )}
+        {/* The paper and everything a person does with the invoice; its parts one by one stand under it, open where the address names one. */}
+        {depth?.front}
+        <div className="fw-fin-stack">
+          {RECORD_TABS.map((tab) => (
+            <Disclosure key={`${tab}|${model.tab === tab}`} open={model.tab === tab || undefined} summary={sectionWords(tab)}>
+              {tab === 'lines' && <LinesTab invoice={invoice} model={model} actions={actions} depth={depth} />}
+              {tab === 'money' && <MoneyTab invoice={invoice} model={model} actions={actions} depth={depth} />}
+              {/* B-TH-268: SDI & documents — where it is at SDI, then its files (both tabs' work, in that order). */}
+              {tab === 'sdi' && (
+                <div className="fw-fin-stack">
+                  {/* A company without a connection to the tax office reads nothing of sending there. */}
+                  {noTaxOffice ? depth?.taxOffice === 'none' && <p className="fw-fin-hint">{desk('tax.none')}</p> : <SdiTab invoice={invoice} model={model} actions={actions} />}
+                  <DocumentsTab invoice={invoice} model={model} actions={actions} />
+                </div>
+              )}
+            </Disclosure>
+          ))}
         </div>
       </RecordFrame>
 

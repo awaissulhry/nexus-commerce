@@ -45,17 +45,6 @@ describe('owr-gh-s2-visual — tables that fit their card at 1440', () => {
     expect(Object.values(widths).reduce((sum, width) => sum + width, 0) + 56).toBeLessThanOrEqual(ROOM_1440 - 26)
   })
 
-  it('Invoices › Shipped, not invoiced (with money): the columns fit, so the pinned "More" covers nothing; an order number, the type and "Open the draft" fit', () => {
-    const view = source('./finance/invoices/list/view/InvoicesListView.tsx')
-    // N12 (2026-12-17): the ⋯ is the design system's actionsColumn, last, pinned right, 56 px (28 + 2 × 14 padding).
-    const widths = minWidths(view, 'owr-gh-s2-visual (V03-P09)', 'actionsColumn<ShippedRow>({ items: shippedMenu')
-    expect(Object.keys(widths)).toEqual(['customer', 'ddt', 'orders', 'pieces', 'value', 'deposit', 'type', 'deadline', 'draft'])
-    expect(Object.values(widths).reduce((sum, width) => sum + width, 0) + 56).toBeLessThanOrEqual(ROOM_1440)
-    expect(widths.orders).toBeGreaterThanOrEqual(128)
-    expect(widths.draft).toBeGreaterThanOrEqual(122)
-    expect(view).toContain('<span className="fw-fin-ellipsis" title={t(`shipType.${type}`)}>')
-  })
-
   it('Receivables: "Credit limit used" has room for its header', () => {
     expect(source('./finance/receivables/view/ReceivablesView.tsx')).toMatch(/colId: 'creditUsed',\n {14}headerName: t\('col\.creditUsed'\),\n[^\n]*\n {14}minWidth: 160,/)
   })

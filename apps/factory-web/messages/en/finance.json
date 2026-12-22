@@ -11,7 +11,7 @@
   "bank": {
     "bic": "BIC",
     "edit": "Edit",
-    "explain": "Printed on every invoice and on the customer’s deposit page.",
+    "explain": "It stands on your invoices and on the customer’s deposit page.",
     "holder": "Account holder",
     "iban": "IBAN",
     "name": "Bank",
@@ -168,7 +168,10 @@
     "textHint": "Printed after the reason on the credit note",
     "title": "Credit note for {number}",
     "unitPrice": "Unit price",
-    "unitPriceHint": "The invoiced price or lower"
+    "unitPriceHint": "The invoiced price or lower",
+    "goSend": "Make it and send",
+    "keepDraft": "Keep it as a draft",
+    "afterSend": "10 seconds Undo. After that the credit note has its number for good and goes to the customer."
   },
   "creditReason": {
     "BILLING_ERROR": "Billing error",
@@ -698,7 +701,9 @@
     "method": {
       "BANK_TRANSFER": "Bank transfer",
       "CARD": "Card",
-      "SEPA_DEBIT": "SEPA Direct Debit"
+      "SEPA_DEBIT": "SEPA Direct Debit",
+      "CASH": "Cash",
+      "BY_HAND": "Came another way"
     },
     "nothingPlaced": "Not placed yet",
     "rowMenu": "More for {reference}",
@@ -960,6 +965,7 @@
     "titleAgain": "Send {number} again?"
   },
   "settings": {
+    "topics": "What is set",
     "accountant": {
       "explain": "These points are our reading, not yet confirmed. Invoices follow them now; the accountant’s answer changes a setting, not the code.",
       "point": {
@@ -1030,7 +1036,7 @@
       },
       "title": "Deposits"
     },
-    "explain": "What every invoice takes, per company, read where invoicing reads it.",
+    "explain": "All that is set once about money. The list says what is ready and what is missing.",
     "failed": "Couldn't load the finance settings",
     "loading": "Loading the finance settings…",
     "missing": {
@@ -1186,10 +1192,11 @@
       "wrong": "That code was not accepted: type the newest one."
     },
     "sentence": {
-      "bank": "The bank account is printed on every invoice: type the code from your authenticator app.",
+      "bank": "This account goes on your invoices: type the code from your authenticator app.",
       "costing": "Choosing the costing method for this company is the accountant’s decision: type the code from your authenticator app.",
       "fix": "Correcting a rejected invoice and sending it again: type the code from your authenticator app.",
       "issue": "Issuing an invoice gives it its number for good: type the code from your authenticator app.",
+      "reminders": "From now on your customers can get reminders: type the code from your authenticator app.",
       "sdi": "Sending an invoice to SDI makes it legal: type the code from your authenticator app.",
       "td02": "Issuing the deposit invoice gives it its number for good: type the code from your authenticator app."
     },
@@ -1201,7 +1208,8 @@
     "money": "Deposits & payments",
     "rejected": "Rejected by SDI",
     "sdi": "SDI status",
-    "sdiDocuments": "SDI & documents"
+    "sdiDocuments": "SDI & documents",
+    "documentsOnly": "Files"
   },
   "tile": {
     "atSdi": "Waiting at SDI",

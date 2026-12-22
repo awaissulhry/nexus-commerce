@@ -3,7 +3,7 @@ import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/over
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { cancelBlocksOf, cancelImpact } from '@nexus/factory-domain/sales/orders/daily'
-import { followMoves, promiseDayChecksAt, promiseProblems, promiseStateProblem, reversalMoves, salesOrderMachine, type SalesOrderFacts, type SalesOrderStatus } from '@nexus/factory-domain/sales/orders/orders'
+import { followMoves, openAgainTo, promiseDayChecksAt, promiseProblems, promiseStateProblem, reversalMoves, salesOrderMachine, type SalesOrderFacts, type SalesOrderStatus } from '@nexus/factory-domain/sales/orders/orders'
 import { ORDERS_CLOSE, ORDERS_MANAGE, ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
 import { assertTransition } from '@nexus/factory-domain/state/machine'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
@@ -19,7 +19,7 @@ import { assertSeesPage } from './access' // owr-s2-1 O16: the order page's "not
 import { impactView, readCancelFacts } from './impact'
 import { cancelScheduleInCommand } from './schedule'
 import { orderSettlement } from './settlement'
-import { asDay, dayOrNull, lockOrder, moveFactsOf, readLines, readOrder, readOrderFacts, type OrderRow } from './store'
+import { asDay, dayOrNull, lockOrder, moveFactsOf, readLines, readOrder, readOrderFacts, type OrderRow, type Reader } from './store'
 import { orderView, withLinePictures, type OrderView } from './views'
 // B-SA-035: the lines' pictures (read with the order, presigned after the read).
 import { linePictureFiles, smallAddresses, type LinePictureFile } from '../../product/images/small-pictures'
@@ -432,6 +432,67 @@ export async function closeOrder(caller: CommandCaller, orderId: string, body: {
   return { order: await recordAfter(caller, order.id) }
 }
 
+// ---- open again ------------------------------------------------------------------------------------------------------------
+
+/** The rows of an order's history that say it was closed or opened again, newest first. */
+const CLOSING_ACTIONS = ['orders.close', 'orders.openAgain'] as const
+
+/** A person opened the order again and nobody closed it since: the system leaves its closing to a person. */
+async function openedByPerson(db: Reader, orderId: string): Promise<boolean> {
+  const row = await db.auditLog.findFirst({ where: { recordType: 'SalesOrder', recordId: orderId, action: { in: [...CLOSING_ACTIONS] } }, orderBy: { id: 'desc' }, select: { action: true } })
+  return row?.action === 'orders.openAgain'
+}
+
+/** CLOSED → where it was closed from; the history says who and why, and what the closing had said. */
+async function openAgainInCommand(tools: CommandTools, order: OrderRow, reason: string, by: 'person' | 'system'): Promise<SalesOrderStatus> {
+  const { deliveredAt } = await tools.tx.salesOrder.findUniqueOrThrow({ where: { id: order.id }, select: { deliveredAt: true } })
+  const to = openAgainTo({ deliveredAt })
+  await tools.tx.salesOrder.update({ where: { id: order.id }, data: { status: to, closedAt: null, updatedAt: tools.now, version: { increment: 1 } }, select: { id: true } })
+  tools.audit({ recordType: 'SalesOrder', recordId: order.id, companyId: order.companyId, reason, before: { status: 'CLOSED', closedAt: order.closedAt ? toUtcIso(order.closedAt) : null }, after: { status: to } })
+  statusChanged(tools, order, 'CLOSED', to, by)
+  return to
+}
+
+/**
+ * CLOSED → DELIVERED or SHIPPED by a person, with why: the way back from a closing (the app's own, or a person's). By the rights that close:
+ * orders.manage or orders.close. From then on a person closes it.
+ */
+export async function openAgain(caller: CommandCaller, orderId: string, body: { readonly version?: number | undefined; readonly reason: string }, idempotencyKey?: string): Promise<{ order: OrderView }> {
+  const context = officeContextOf(caller)
+  const order = await officeOrder(caller, orderId, ORDERS_VIEW)
+  if (!mayOn(context, ORDERS_MANAGE, order) && !mayOn(context, ORDERS_CLOSE, order)) throw new ForbiddenError()
+  await command(caller, { name: 'orders.openAgain', idempotencyKey, input: { orderId, ...body } }, async (tools) => {
+    const locked = await lockOrder(tools.tx, order.id, body.version)
+    if (locked.status !== 'CLOSED') throw new InvalidStateError('Only a closed order is opened again.')
+    const to = await openAgainInCommand(tools, (await readOrder(tools.tx, order.id))!, reasonOf(body.reason)!, 'person')
+    return { orderId: order.id, status: to }
+  })
+  return { order: await recordAfter(caller, order.id) }
+}
+
+/**
+ * The money of a settled order was taken back (order.unsettled): an order that was closed as settled is open again by itself, and closes
+ * again once the money is there. One a person closed though it was not settled stays closed: they knew.
+ */
+export async function openAgainUnsettled(caller: CommandCaller, orderId: string, causationId: string): Promise<boolean> {
+  const wasSettled = async (db: Reader): Promise<boolean> => {
+    const row = await db.auditLog.findFirst({ where: { recordType: 'SalesOrder', recordId: orderId, action: { in: ['orders.close', 'orders.follow'] }, after: { path: ['status'], equals: 'CLOSED' } }, orderBy: { id: 'desc' }, select: { after: true } })
+    return (row?.after as { settled?: unknown } | null)?.settled === true
+  }
+  const due = async (db: Reader): Promise<boolean> => {
+    const order = await readOrder(db, orderId)
+    return order?.status === 'CLOSED' && (await wasSettled(db)) && !(await orderSettlement().settlementOf(db, order)).settled
+  }
+  if (!(await caller.withClient(due))) return false
+  const { result } = await command(caller, { name: 'orders.openAgainUnsettled', input: { orderId }, causationId }, async (tools) => {
+    await lockOrder(tools.tx, orderId)
+    if (!(await due(tools.tx))) return { opened: false }
+    await openAgainInCommand(tools, (await readOrder(tools.tx, orderId))!, 'Followed: its money was taken back.', 'system')
+    return { opened: true }
+  })
+  return result.opened
+}
+
 // ---- the system follows the facts ------------------------------------------------------------------------------------------
 
 class NothingToFollow extends DomainError {
@@ -462,7 +523,7 @@ export async function followOrder(caller: CommandCaller, orderId: string, cause:
   const planned = await caller.withClient(async (client) => {
     const order = await readOrder(client, orderId)
     if (!order) return []
-    return plan(order.status, moveFactsOf(await readOrderFacts(client, order), await orderSettlement().settlementOf(client, order)))
+    return plan(order.status, { ...moveFactsOf(await readOrderFacts(client, order), await orderSettlement().settlementOf(client, order)), openedAgain: await openedByPerson(client, orderId) })
   })
   if (planned.length === 0) return { moved: [] }
   try {
@@ -470,7 +531,7 @@ export async function followOrder(caller: CommandCaller, orderId: string, cause:
       const { tx, now } = tools
       const locked = await lockOrder(tx, orderId)
       const order = (await readOrder(tx, orderId))!
-      const facts = moveFactsOf(await readOrderFacts(tx, order), await orderSettlement().settlementOf(tx, order))
+      const facts = { ...moveFactsOf(await readOrderFacts(tx, order), await orderSettlement().settlementOf(tx, order)), openedAgain: await openedByPerson(tx, orderId) }
       const moves = plan(locked.status, facts)
       if (moves.length === 0) throw new NothingToFollow()
       let from = locked.status

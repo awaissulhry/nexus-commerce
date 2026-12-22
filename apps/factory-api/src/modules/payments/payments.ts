@@ -5,7 +5,7 @@ import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { businessDate, isBusinessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { markMoney, asMoney } from '@nexus/factory-domain/money/marked'
-import { bankReferenceProblem, manualMethodRefusal, normaliseBankReference, openOnDeposit, openOnInvoice, PAYMENT_REFUSALS, planAllocations, voidProblems, type AllocationAsk, type AllocationTarget, type PaymentMethod, type PaymentStatus } from '@nexus/factory-domain/payments/payments'
+import { bankReferenceProblem, manualMethodRefusal, isOwnReference, normaliseBankReference, ownReference, openOnDeposit, openOnInvoice, PAYMENT_REFUSALS, planAllocations, voidProblems, type AllocationAsk, type AllocationTarget, type PaymentMethod, type PaymentStatus } from '@nexus/factory-domain/payments/payments'
 import { PAYMENTS_RECORD, PAYMENTS_VIEW, PAYMENTS_VOID } from '@nexus/factory-domain/payments/permissions'
 import { command, type CommandCaller, type CommandTools } from '../../core/command'
 import { actorOf } from '../../core/context'
@@ -15,6 +15,7 @@ import { honourPeriodLocks } from '../accounting/period-guard'
 import type { PeriodLockOverride } from '@nexus/factory-domain/accounting/contracts'
 import { markDepositPaid } from '../sales/deposits/deposits'
 import { lockAll, lockMoney } from './locks'
+import { answerNoticeWith } from './notices'
 import { refundedOf } from './refunds'
 import { overpaymentsWrittenOff, overpaymentWrittenOff, underpaymentWrittenOff } from './write-offs/sums'
 import { PAYMENT_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance' // N33
@@ -162,16 +163,23 @@ export interface RecordPaymentInput {
   readonly amount?: number | undefined
   readonly currency?: string | undefined
   readonly receivedOn: string
-  readonly externalRef: string
-  /** B-W2b-F7: BANK_TRANSFER (absent: the same) only; CARD and SEPA_DEBIT come from a payment intent, refused here in words. */
+  /** The bank's words of the transfer (CRO / TRN); absent: cash, or the words are not at hand. The payment then gets a reference of its own. */
+  readonly externalRef?: string | null | undefined
+  /** BANK_TRANSFER (absent: the same), CASH or BY_HAND; B-W2b-F7: CARD and SEPA_DEBIT come from a payment intent, refused here in words. */
   readonly method?: PaymentMethod | undefined
+  /** Without the bank's words: this is other money than the payment of the same customer, day and amount that is booked already. */
+  readonly notTheSame?: boolean | undefined
   readonly internalNote?: string | null | undefined
   readonly allocations?: readonly AllocationInput[] | undefined
+  /** The customer's "I paid" this money answers. */
+  readonly noticeId?: string | undefined
   /** B-W2a-F8: the reason a payment dated inside a SOFT-locked month goes in anyway. */
   readonly periodLockOverride?: PeriodLockOverride | undefined
 }
 
 export interface CheckedPayment {
+  /** The payment's id, when its own reference is made of it. */
+  readonly id?: string
   readonly companyId: string
   readonly partyId: string
   readonly amount: number
@@ -183,9 +191,11 @@ export interface CheckedPayment {
 }
 
 /**
- * The facts of a payment to record, checked (400 / 404 / 409 for a reference counted already). B-W2b-F7: the office types
- * bank transfers only; a card or SEPA debit payment comes only from a succeeded payment intent (B-W2b-185), so typed by
- * hand it is refused in words before anything else (400, issue `body/method/PROVIDER_ONLY`).
+ * The facts of a payment to record, checked (400 / 404 / 409 for a reference counted already). B-W2b-F7: a card or SEPA debit payment
+ * comes only from a succeeded payment intent (B-W2b-185), so typed by hand it is refused in words before anything else (400, issue
+ * `body/method/PROVIDER_ONLY`). Money without the bank's words (cash, or a transfer whose words are not at hand) is held to its customer, day
+ * and amount instead: the same three booked already is asked about first (409, `body/externalRef/SAME_MONEY`), so two people who book one
+ * envelope book it once.
  */
 export async function checkPayment(caller: CommandCaller, body: Omit<RecordPaymentInput, 'allocations'>): Promise<CheckedPayment> {
   const method = body.method ?? 'BANK_TRANSFER'
@@ -194,21 +204,24 @@ export async function checkPayment(caller: CommandCaller, body: Omit<RecordPayme
   const issues: Issue[] = []
   if (body.amount === undefined) issues.push({ path: 'body/amount', message: 'Send the amount received.' })
   else if (!Number.isSafeInteger(body.amount) || body.amount <= 0) issues.push({ path: 'body/amount', message: 'An amount above 0, in minor units (cents).' })
-  const referenceProblem = bankReferenceProblem(body.externalRef)
+  const bankWords = normaliseBankReference(body.externalRef)
+  const referenceProblem = bankWords === null ? null : bankReferenceProblem(bankWords)
   if (referenceProblem) issues.push({ path: 'body/externalRef', message: referenceProblem })
   const today = businessDate(serverClock.now())
   if (!isBusinessDate(body.receivedOn)) issues.push({ path: 'body/receivedOn', message: 'Expected the value date, YYYY-MM-DD.' })
   else if (body.receivedOn > today) issues.push({ path: 'body/receivedOn', message: 'The money arrived on a day that has not come yet: check the value date.' })
   if (issues.length > 0) throw new ValidationError(issues[0]!.message, issues)
-  const externalRef = normaliseBankReference(body.externalRef)!
+  const id = newId()
+  const externalRef = bankWords ?? ownReference(id)
   return caller.withClient(async (client) => {
     const [company, party] = [await client.company.findUnique({ where: { id: body.companyId }, select: { id: true, currency: true } }), await client.party.findUnique({ where: { id: body.partyId }, select: { id: true, companyId: true } })]
     if (!company) throw new NotFoundError('Company not found.')
     if (!party || (party.companyId !== null && party.companyId !== company.id)) throw new NotFoundError('Customer not found.')
     const currency = body.currency ?? company.currency
     if (currency !== 'EUR') throw new ValidationError('Payments are recorded in euro (W1).', [{ path: 'body/currency', message: 'Expected EUR.' }])
-    await refuseCountedReference(client, company.id, externalRef)
-    return { companyId: company.id, partyId: party.id, amount: body.amount!, currency, receivedOn: body.receivedOn, externalRef, method, internalNote: blankToNull(body.internalNote) }
+    if (bankWords !== null) await refuseCountedReference(client, company.id, externalRef)
+    else if (!body.notTheSame) await refuseSameMoney(client, { companyId: company.id, partyId: party.id, amount: body.amount!, currency, receivedOn: body.receivedOn })
+    return { id, companyId: company.id, partyId: party.id, amount: body.amount!, currency, receivedOn: body.receivedOn, externalRef, method, internalNote: blankToNull(body.internalNote) }
   })
 }
 
@@ -222,12 +235,18 @@ async function refuseCountedReference(db: Reader, companyId: string, externalRef
   }
 }
 
+/** Money without the bank's words that looks like money booked already: asked about, never taken for granted. */
+async function refuseSameMoney(db: Reader, money: { readonly companyId: string; readonly partyId: string; readonly amount: number; readonly currency: string; readonly receivedOn: string }): Promise<void> {
+  const same = await db.payment.findFirst({ where: { companyId: money.companyId, partyId: money.partyId, amount: money.amount, currency: money.currency, receivedOn: dateValue(money.receivedOn), status: 'RECEIVED' }, select: { id: true, externalRef: true } })
+  if (same) throw new DomainError('conflict', `Money of this customer, this day and this amount is booked already (${same.externalRef}).`, [{ path: 'body/externalRef/SAME_MONEY', message: `Booked already: ${same.externalRef}.` }])
+}
+
 /** Inside a command: the Payment row RECEIVED, audited, with its event. */
 export async function insertPayment(tools: CommandTools, payment: CheckedPayment, periodLockOverride?: PeriodLockOverride | null): Promise<PaymentRow> {
-  const id = newId()
+  const id = payment.id ?? newId()
   // B-W2a-F1/F8: a day inside a HARD period lock is refused in words (409) before the database's Payment_period_lock; inside a SOFT one it needs the override reason.
   await honourPeriodLocks(tools, [
-    { companyId: payment.companyId, day: payment.receivedOn, refused: `the payment received on ${dayWords(payment.receivedOn)} (bank reference ${payment.externalRef}) is not recorded`, path: 'body/receivedOn', record: { type: 'Payment', id } },
+    { companyId: payment.companyId, day: payment.receivedOn, refused: `the payment received on ${dayWords(payment.receivedOn)} (${isOwnReference(payment.externalRef) ? payment.externalRef : `bank reference ${payment.externalRef}`}) is not recorded`, path: 'body/receivedOn', record: { type: 'Payment', id } },
   ], periodLockOverride)
   await tools.tx.payment.create({
     data: { id, companyId: payment.companyId, partyId: payment.partyId, method: payment.method, amount: payment.amount, currency: payment.currency, receivedOn: dateValue(payment.receivedOn), externalRef: payment.externalRef, internalNote: payment.internalNote, createdAt: tools.now, updatedAt: tools.now, createdById: actorIdOf(tools) },
@@ -257,6 +276,7 @@ export async function recordPayment(caller: CommandCaller, body: RecordPaymentIn
     const { result } = await command(caller, { name: 'payments.record', idempotencyKey, input: body }, async (tools) => {
       const payment = await insertPayment(tools, checked, body.periodLockOverride)
       await allocateInCommand(tools, payment, body.allocations ?? [])
+      await answerNoticeWith(tools, payment, body.noticeId)
       return { payment: await paymentDetail(tools.tx, (await readPayment(tools.tx, payment.id))!) }
     })
     return result

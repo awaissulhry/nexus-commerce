@@ -74,5 +74,5 @@ export function stateKey(type: keyof typeof STATES, state: string | null): strin
 }
 
 /** The payment methods (factory-db PaymentMethod) for their words. */
-export const PAYMENT_METHODS = ['BANK_TRANSFER', 'CARD', 'SEPA_DEBIT'] as const
+export const PAYMENT_METHODS = ['BANK_TRANSFER', 'CARD', 'SEPA_DEBIT', 'CASH', 'BY_HAND'] as const
 export const methodKey = (method: string): string => ((PAYMENT_METHODS as readonly string[]).includes(method) ? `method.${method}` : 'method.other')

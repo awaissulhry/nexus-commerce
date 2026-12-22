@@ -68,7 +68,7 @@ const TEXT = {
 const dateText = (day: string, language: 'it' | 'en'): string => (language === 'it' ? `${day.slice(8, 10)}/${day.slice(5, 7)}/${day.slice(0, 4)}` : day)
 
 /** Shares the invoice's PDF with its customer (the partner audience and its party key), inside the command. */
-async function shareWithParty(tools: CommandTools, fileId: string, partyId: string): Promise<void> {
+export async function shareWithParty(tools: CommandTools, fileId: string, partyId: string): Promise<void> {
   const file = await tools.tx.storedFile.findUniqueOrThrow({ where: { id: fileId }, select: { visibility: true, partyId: true, floorSiteId: true, companyId: true } })
   if (file.partyId === partyId && file.visibility.includes('PARTNER')) return
   const visibility = normaliseVisibility([...file.visibility, 'PARTNER'])

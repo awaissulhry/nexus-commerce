@@ -2,8 +2,8 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
-import { Banner, Field, KeyValue } from '@nexus/ui/components'
-import { Checkbox, Input, RadioCard, Select, Spinner } from '@nexus/ui/primitives'
+import { Banner, Field } from '@nexus/ui/components'
+import { Button, Checkbox, Input, RadioCard, Select, Spinner } from '@nexus/ui/primitives'
 import { DateField, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { formatDate } from '../../../../../lib/i18n/format'
 import { INTL_LOCALE } from '../../../../../lib/i18n/locales'
@@ -45,8 +45,6 @@ export function InvoiceDialogs({ invoice, model, actions, depth }: { invoice: In
   const dialog = model.dialog
   if (!dialog) return null
   switch (dialog.kind) {
-    case 'issue':
-      return <IssueDialog invoice={invoice} model={model} actions={actions} />
     case 'send':
       return <SendDialog invoice={invoice} model={model} actions={actions} />
     case 'fix':
@@ -80,47 +78,6 @@ export function InvoiceDialogs({ invoice, model, actions, depth }: { invoice: In
 }
 
 const close = (actions?: InvoiceRecordActions) => () => actions?.onDialog?.(null)
-
-function IssueDialog({ invoice, model, actions }: { invoice: Invoice; model: InvoiceRecordModel; actions?: InvoiceRecordActions }) {
-  const t = useT('finance')
-  const locale = useLocale()
-  const checks = model.checks?.value ?? null
-  const [send, setSend] = useState(true)
-  const held = model.busy ? t('held.busy') : !model.can.issueInvoices ? t('held.noIssue') : !checks ? t('held.checksReading') : !checks.ready ? t('held.checksFail', { count: checks.problems.length }) : null
-  return (
-    <DialogFrame title={t(send ? 'issue.title' : 'issue.titleOnly')} held={held} go={() => actions?.onIssue?.({ send })} goLabel={model.busy ? t('common.working') : t(send ? 'issue.go' : 'issue.goOnly')} onClose={close(actions)} problem={model.dialogProblem}>
-      <KeyValue
-        dense
-        labelCase="sentence"
-        columns={2}
-        items={[
-          { label: t('issue.number'), value: checks?.numberPreview ?? '—', hint: t('issue.numberHint') },
-          { label: t('issue.date'), value: checks ? formatDate(dayInstant(checks.issueDate), { locale }) : '—' },
-          { label: t('issue.customer'), value: invoice.party.legalName },
-          ...(model.can.price ? [{ label: t('issue.total'), value: money(invoice.grossTotal, invoice.currency, locale) }] : []),
-        ]}
-      />
-      {checks && (
-        <CheckList
-          label={t('checks.title')}
-          items={checks.ready ? [{ id: 'ok', ok: true, words: t('issue.checksPass') }] : checks.problems.map((problem, index) => ({ id: `${problem.code}-${index}`, ok: false, words: t(checkOf(problem).key) }))}
-        />
-      )}
-      <ul className="fw-fin-list">
-        <li>{t('issue.what.locked')}</li>
-        {send && <li>{t('issue.what.sdi')}</li>}
-        {send && <li>{t('issue.what.copy')}</li>}
-      </ul>
-      <Checkbox checked={send} onChange={(event) => setSend(event.target.checked)} label={t('issue.alsoSend')} />
-      <Banner tone="warning" title={t('issue.final')} />
-      {model.busy && (
-        <p className="fw-fin-hint" role="status">
-          <Spinner size={12} /> {t(send ? 'issue.working' : 'issue.workingOnly')}
-        </p>
-      )}
-    </DialogFrame>
-  )
-}
 
 function SendDialog({ invoice, model, actions }: { invoice: Invoice; model: InvoiceRecordModel; actions?: InvoiceRecordActions }) {
   const t = useT('finance')
@@ -234,6 +191,8 @@ function FixDialog({ invoice, model, actions }: { invoice: Invoice; model: Invoi
   )
 }
 
+const USUAL_REASON: Readonly<Record<CreditMode, CreditReason>> = { full: 'BILLING_ERROR', lines: 'RETURN', amount: 'PRICE_REDUCTION' }
+
 function CreditDialog({ invoice, model, actions, creditWarning }: { invoice: Invoice; model: InvoiceRecordModel; actions?: InvoiceRecordActions; creditWarning?: InvoiceDepthSlots['creditWarning'] }) {
   const t = useT('finance')
   const locale = useLocale()
@@ -241,7 +200,9 @@ function CreditDialog({ invoice, model, actions, creditWarning }: { invoice: Inv
   const creditable = creditableOf(invoice)
   const goods = invoice.lines.filter((line) => line.kind !== 'DEPOSIT_DEDUCTION')
   const [mode, setMode] = useState<CreditMode>(model.draft?.mode ?? (creditedBefore > 0 ? 'amount' : 'full'))
-  const [reason, setReason] = useState<CreditReason | ''>(model.draft?.reason ?? '')
+  // Why, as it most often is for what is given back; the person sees it and may choose another.
+  const [reason, setReason] = useState<CreditReason | ''>(model.draft?.reason ?? USUAL_REASON[mode])
+  const [chosen, setChosen] = useState(model.draft?.reason !== undefined)
   const [text, setText] = useState(model.draft?.text ?? '')
   const [amount, setAmount] = useState(model.draft?.amount ?? '')
   const [picked, setPicked] = useState<Record<string, { quantity: string; unitPrice: string }>>({})
@@ -249,19 +210,20 @@ function CreditDialog({ invoice, model, actions, creditWarning }: { invoice: Inv
   const first = problems.reason ?? problems.full ?? problems.lines ?? problems.amount ?? null
   const lineBad = Object.values(picked).some((entry) => parseQuantity(entry.quantity) === null || parsePrice(entry.unitPrice) === null)
   const held = model.busy ? t('held.busy') : !model.can.manageInvoices ? t('held.noManage') : first ? t(first) : lineBad ? t('credit.problem.lineValues') : null
-  const go = () => {
+  const go = (send: boolean) => {
     if (reason === '') return
     const base = { reason, reasonText: text.trim() || null }
-    if (mode === 'full') actions?.onCreditNote?.({ ...base, full: true })
-    else if (mode === 'lines') actions?.onCreditNote?.({ ...base, lines: Object.entries(picked).map(([lineId, entry]) => ({ lineId, quantity: parseQuantity(entry.quantity) ?? undefined, unitPrice: parsePrice(entry.unitPrice) ?? '0' })) })
+    if (mode === 'full') actions?.onCreditNote?.({ ...base, full: true }, send)
+    else if (mode === 'lines') actions?.onCreditNote?.({ ...base, lines: Object.entries(picked).map(([lineId, entry]) => ({ lineId, quantity: parseQuantity(entry.quantity) ?? undefined, unitPrice: parsePrice(entry.unitPrice) ?? '0' })) }, send)
     else {
       const value = parseAmount(amount)
       const treatment = invoice.vatSummary?.[0]
-      if (value !== null) actions?.onCreditNote?.({ ...base, amount: value, amountBasis: 'GROSS', ...(treatment ? { vatRatePct: treatment.rate ?? '0', vatNature: treatment.nature, vatLegalRef: treatment.legalRef } : {}) })
+      if (value !== null) actions?.onCreditNote?.({ ...base, amount: value, amountBasis: 'GROSS', ...(treatment ? { vatRatePct: treatment.rate ?? '0', vatNature: treatment.nature, vatLegalRef: treatment.legalRef } : {}) }, send)
     }
   }
+  const maySend = model.can.issueInvoices
   return (
-    <DialogFrame title={t('credit.title', { number: invoice.number ?? '—' })} held={held} go={go} goLabel={model.busy ? t('common.working') : t('credit.go')} onClose={close(actions)} problem={model.dialogProblem} size="lg">
+    <DialogFrame title={t('credit.title', { number: invoice.number ?? '—' })} held={held} go={() => go(maySend)} goLabel={model.busy ? t('common.working') : t(maySend ? 'credit.goSend' : 'credit.go')} onClose={close(actions)} problem={model.dialogProblem} size="lg">
       <p className="fw-fin-hint">{t('credit.body')}</p>
       {model.can.price && creditable !== null && <p className="fw-fin-hint">{t('credit.creditable', { amount: money(creditable, invoice.currency, locale) })}</p>}
       <fieldset className="fw-fin-choices">
@@ -274,7 +236,10 @@ function CreditDialog({ invoice, model, actions, creditWarning }: { invoice: Inv
             checked={mode === option}
             selected={mode === option}
             disabled={option === 'full' && creditedBefore > 0}
-            onChange={() => setMode(option)}
+            onChange={() => {
+              setMode(option)
+              if (!chosen) setReason(USUAL_REASON[option])
+            }}
             title={t(`credit.modes.${option}`)}
             description={option === 'full' && creditedBefore > 0 ? t('credit.problem.fullAfterPart') : t(`credit.modes.${option}Hint`)}
           />
@@ -322,7 +287,13 @@ function CreditDialog({ invoice, model, actions, creditWarning }: { invoice: Inv
       )}
       <div className="fw-fin-two">
         <Field label={t('credit.reason')}>
-          <Select value={reason} onChange={(event) => setReason(event.target.value as CreditReason)}>
+          <Select
+            value={reason}
+            onChange={(event) => {
+              setChosen(true)
+              setReason(event.target.value as CreditReason)
+            }}
+          >
             <option value="">{t('credit.pickReason')}</option>
             {CREDIT_REASONS.map((entry) => (
               <option key={entry} value={entry}>
@@ -337,7 +308,14 @@ function CreditDialog({ invoice, model, actions, creditWarning }: { invoice: Inv
       </div>
       {/* B-W2b-417: the VAT time-limit warning for the reason picked (design pop:credit-note, W2b). */}
       {creditWarning?.(reason || null)}
-      <p className="fw-fin-hint">{t('credit.after')}</p>
+      <p className="fw-fin-hint">{t(maySend ? 'credit.afterSend' : 'credit.after')}</p>
+      {maySend && (
+        <span>
+          <Button size="sm" variant="link" heldReason={held} onClick={() => go(false)}>
+            {t('credit.keepDraft')}
+          </Button>
+        </span>
+      )}
     </DialogFrame>
   )
 }

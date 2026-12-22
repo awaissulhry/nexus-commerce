@@ -2,7 +2,7 @@ import type { MinorUnits } from '../core/money'
 import { Dec } from '../tax/decimal'
 import type { BusinessDate } from '../core/time'
 import { statutoryInterest, type ReferenceRate } from './interest'
-import type { LadderStep, LateInterestMode, ReminderAction } from './ladder'
+import type { LadderStep, LateInterestMode, OwnText, ReminderAction } from './ladder'
 import { addDays, daysBetween, type OpenInstalment } from './ledger'
 
 /**
@@ -92,6 +92,8 @@ export interface PlannedReminder {
   readonly level: number
   readonly action: ReminderAction
   readonly template: string | null
+  /** The step's own words (the company's), when it has them. */
+  readonly ownText?: OwnText | null
   readonly offsetDays: number | null
   readonly currency: string
   readonly invoiceIds: readonly string[]
@@ -209,7 +211,7 @@ export function claimLine(invoice: OpenInvoice, step: Pick<LadderStep, 'level'> 
   }
 }
 
-function reminderOf(step: Pick<LadderStep, 'level' | 'action' | 'template'> & { readonly offsetDays: number | null }, lines: readonly ReminderLine[], currency: string): PlannedReminder {
+function reminderOf(step: Pick<LadderStep, 'level' | 'action' | 'template' | 'ownText'> & { readonly offsetDays: number | null }, lines: readonly ReminderLine[], currency: string): PlannedReminder {
   // STATUTORY with a half-year left without its rate: no interest amount at all (never a partial one).
   const missing = [...new Set(lines.flatMap((line) => line.interestMissing ?? []))].sort()
   const interest = missing.length === 0 && lines.some((line) => line.interest !== null) ? lines.reduce((sum, line) => sum + (line.interest ?? 0), 0) : null
@@ -217,6 +219,7 @@ function reminderOf(step: Pick<LadderStep, 'level' | 'action' | 'template'> & { 
     level: step.level,
     action: step.action,
     template: step.template,
+    ...(step.ownText ? { ownText: step.ownText } : {}),
     offsetDays: step.offsetDays,
     currency,
     invoiceIds: lines.map((line) => line.invoiceId),
@@ -354,13 +357,15 @@ export function planLadder(input: LadderPlanInput): LadderPlan {
 
 /** A reminder a person asks for by hand (the ageing row, the order's schedule): the next level of the chosen invoices, all that is open on them. */
 export function reminderByHand(ladder: readonly LadderStep[], invoices: readonly OpenInvoice[], reminders: readonly KnownReminder[], today: BusinessDate, interest: InterestRule): PlannedReminder | null {
-  if (ladder.length === 0 || invoices.length === 0) return null
+  if (invoices.length === 0) return null
   const live = reminders.filter((reminder) => reminder.status !== 'CANCELLED')
   const covered = Math.max(0, ...invoices.map((invoice) => coveredLevel(invoice.id, live)))
-  const step = ladder.find((entry) => entry.level === Math.min(covered + 1, ladder.length)) ?? ladder.at(-1)!
+  // Without steps a person still reminds: a mail in the app's words, the second time in the firmer ones.
+  const step: Pick<LadderStep, 'level' | 'action' | 'template' | 'ownText'> =
+    ladder.length === 0 ? { level: covered + 1, action: 'EMAIL', template: covered === 0 ? null : 'LATE_30' } : (ladder.find((entry) => entry.level === Math.min(covered + 1, ladder.length)) ?? ladder.at(-1)!)
   const lines = invoices.map((invoice) => claimLine(invoice, null, ladder, today, interest)).filter((line): line is ReminderLine => line !== null)
   if (lines.length === 0) return null
-  return reminderOf({ level: step.level, action: step.action, template: step.template, offsetDays: null }, lines, invoices[0]!.currency)
+  return reminderOf({ level: step.level, action: step.action, template: step.template, ownText: step.ownText ?? null, offsetDays: null }, lines, invoices[0]!.currency)
 }
 
 // ---- what holds a reminder back, and the refusals -----------------------------------------------------------------------------
@@ -371,7 +376,7 @@ export const HELD_REASONS = {
   CREDIT_NOTE_DRAFT: 'A credit note is being prepared for one of its invoices.',
   CHANGED: 'Paid or credited since it was prepared: cancel it, the ladder prepares it again.',
   NO_CONTACT: 'No active contact of the customer receives invoices with an e-mail address.',
-  SWITCHED_OFF: "Reminders are switched off for the company (the Owner's switch): it can be approved, not sent.",
+  SWITCHED_OFF: "Reminders are switched off for the company (the Owner's switch): it can be approved, not sent. One written by hand still goes.",
   DEPOSIT_TO_CARRY: 'A deposit paid without a deposit invoice (an EU business, no TD02) is not placed on one of its invoices yet: carry it onto the invoice in Payments first, the customer may owe less than this asks.',
   // B-W2b-402 (FIN-112; receivables/stops): a stop a person recorded on one of its invoices (it is not approved or sent while
   // the stop holds: the database refuses it too), and what the factory knows by itself.
@@ -389,7 +394,7 @@ export const REMINDER_REFUSALS = {
   NOT_APPROVED: 'A person approves a reminder before it is sent.',
   FINAL: 'This reminder is sent, skipped or cancelled: it never changes.',
   SWITCHED_OFF:
-    "Reminders are switched off for this company: nothing is sent to a customer until the Owner switches them on (after the go-live, once the accountant decided the late-payment rule). The reminder can be approved and waits.",
+    "Reminders are switched off for this company: nothing is sent to a customer until the Owner switches them on (after the go-live, once the accountant decided the late-payment rule). The reminder can be approved and waits; one written by hand still goes.",
   NO_CONTACT: 'Add an active contact of the customer who receives invoices (role Invoices) with an e-mail address: the reminder goes to them.',
   CHANGED: 'Something was paid or credited since this reminder was prepared: what it asks is no longer what is due. Cancel it; the ladder prepares it again.',
   NO_TEXT: 'An e-mail or a letter is approved with its subject and text.',
@@ -400,6 +405,9 @@ export const REMINDER_REFUSALS = {
   NOT_A_CALL: 'Only a call is recorded with what was said.',
 } as const
 export type ReminderRefusal = keyof typeof REMINDER_REFUSALS
+
+/** Whether a reminder may leave: the Owner's switch holds the ladder's ones back; one a person wrote by hand is that person's own act. The database holds the same rule. */
+export const mayLeave = (remindersEnabled: boolean, byHand: boolean): boolean => remindersEnabled || byHand
 
 /** At most this many reminders in one bulk approval. */
 export const MAX_BULK_REMINDERS = 50

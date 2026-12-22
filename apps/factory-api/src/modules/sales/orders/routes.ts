@@ -8,7 +8,8 @@ import { copyOrderAsQuoteContract } from '../quotes/contract'
 import { copyOrderAsQuote } from '../quotes/duplicate'
 import { applyAmendment, listAmendments, previewAmendment } from './amend'
 import { closeLines, previewCloseLines, reopenLines } from './close-lines'
-import { boardContract, closeContract, customersContract, getOrderContract, listOrdersContract, makeOrderContract, promiseContract, readyContract, summaryContract } from './contract'
+import { boardContract, closeContract,
+  openAgainContract, customersContract, getOrderContract, listOrdersContract, makeOrderContract, promiseContract, readyContract, summaryContract } from './contract'
 import {
   applyAmendmentContract,
   cancelCheckContract,
@@ -37,7 +38,7 @@ import { officeOrderLogContract, officeRequestLogContract, orderPictureContract,
 import { officeOrderLog, officeRequestLog } from './log'
 import { setOrderPicture, setRequestPicture } from './picture-set'
 import { createManualOrder, nextOrderNumber, previewManualOrder } from './manual'
-import { cancelOrder, changePromise, closeOrder, markReady, officeOrder } from './moves'
+import { cancelOrder, changePromise, closeOrder, openAgain, markReady, officeOrder } from './moves'
 import { getOrder, listOrders, makeOrder, orderBoard } from './orders'
 import { getSchedule, requestStep, waiveDeposit } from './schedule'
 import { applyMoneyPlan, previewMoneyPlan } from './money-plan' // B-OM-011
@@ -173,6 +174,7 @@ export default defineRoutes('sales.orders', manifest, async (app) => {
 
   app.post('/sales/orders/:orderId/cancel', { schema: cancelContract }, async (request) => cancelOrder(request, request.params.orderId, request.body, idempotencyKeyFrom(request)))
 
+  app.post('/sales/orders/:orderId/open-again', { schema: openAgainContract }, async (request) => openAgain(request, request.params.orderId, request.body, idempotencyKeyFrom(request)))
   app.post('/sales/orders/:orderId/close', { schema: closeContract }, async (request) => closeOrder(request, request.params.orderId, request.body, idempotencyKeyFrom(request)))
 
   // B-W2a-30: orders every day.
