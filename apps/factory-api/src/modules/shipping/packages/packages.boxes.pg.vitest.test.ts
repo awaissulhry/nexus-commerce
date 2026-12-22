@@ -156,7 +156,18 @@ describe('packages in boxes', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
 })
 
 describe('the transport is charged once, whatever happens to the shipments', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
-  it('a swap and its Undo at the second box, after the first one left', async () => {
+  it('one of two pieces in the second box is swapped and put back, after the first box left', async () => {
+    const id = await agreed([{ salesOrderLineId: one, size: '52', quantity: 1 }, { salesOrderLineId: two, size: '52', quantity: 2 }])
+    const [first] = await live(id)
+    await leave(first!.id)
+    const bench = ((await floor('GET', '/floor/packages')).packages as Json[]).find((entry) => entry.id === id)!
+    const { package: swapped } = await floor('POST', `/floor/packages/${id}/swap`, { lineId: lineOf(bench, two).id, quantity: 1, salesOrderLineId: one, size: '52' })
+    expect(await charged(id)).toBe(PRICE)
+    await floor('POST', `/floor/packages/${id}/undo`, { stepId: swapped.lastStep.id })
+    expect(await charged(id)).toBe(PRICE)
+  })
+
+  it('the only piece of the second box is swapped and put back, after the first box left', async () => {
     const id = await agreed([{ salesOrderLineId: one, size: '52', quantity: 1 }, { salesOrderLineId: two, size: '52', quantity: 1 }])
     const [first] = await live(id)
     expect([await charged(id), first!.charge]).toEqual([PRICE, PRICE])

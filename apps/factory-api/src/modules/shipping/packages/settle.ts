@@ -99,7 +99,7 @@ export async function settleShipments(tools: CommandTools, packageId: string, op
   const now = ((await boxesOfPackages(tx, [pack])).get(pack.id) ?? []).filter((box) => box.place === 'FACTORY')
   const on = new Map<string, number>()
   for (const box of now) for (const line of box.lines) on.set(pieceKey(line), (on.get(pieceKey(line)) ?? 0) + line.quantity)
-  const pieces = await customerPieces(tx, { companyId: pack.companyId, partyId: pack.partyId })
+  const pieces = await customerPieces(tx, { companyId: pack.companyId, partyId: pack.partyId, packageId: pack.id })
 
   const budget = new Map(on)
   const take = (key: string, quantity: number): number => {
