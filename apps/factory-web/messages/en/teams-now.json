@@ -4,7 +4,7 @@
     "free_one": "{count} person has no basket now.",
     "free_other": "{count} people have no basket now."
   },
-  "noNames": "This factory shows no names of workers here, so you see the teams only. The team leader gives baskets on the phone.",
+  "noNames": "Who holds which basket stays on the phones of the floor here. The team leader gives the baskets there.",
   "person": {
     "since": "since {when}",
     "paused": "paused, {when}",

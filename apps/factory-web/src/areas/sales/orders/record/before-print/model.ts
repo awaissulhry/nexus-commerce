@@ -1,3 +1,4 @@
+import { materialSaidOf } from '@nexus/factory-domain/production/print-start/material'
 import type { Order } from '../../api'
 import type { PrintPreview } from '../print/api'
 import { isMeasured } from '../print/model'
@@ -42,6 +43,8 @@ export interface MissingNames {
   readonly certificates?: readonly string[]
   /** false: the products have no released list of materials — nobody can say what is short, so never "nothing is missing". */
   readonly planned?: boolean
+  /** How many materials the read of the stock names as short. */
+  readonly short?: number
 }
 
 export function missingRowsOf(preview: Pick<PrintPreview, 'state' | 'problems'> | null, lines: Pick<Order, 'lines'>['lines'], names: MissingNames = {}): MissingRow[] {
@@ -56,7 +59,10 @@ export function missingRowsOf(preview: Pick<PrintPreview, 'state' | 'problems'> 
     const products = [...(now?.products ?? []), ...(product && !now?.products.some((one) => one.id === product.id) ? [product] : [])]
     byCode.set(key, now ? { ...now, count: now.count + 1, products } : { code: problem.code, solver: solverOfProblem(problem), stops: problem.class !== 'WARN', problem, names: named ?? [], count: 1, products })
   }
-  if (names.planned === false && !byCode.has('MATERIAL|')) byCode.set('NO_MATERIAL_LIST', { code: 'NO_MATERIAL_LIST', solver: 'PRODUCTS', stops: false, problem: null, names: [], count: 1, products: [] })
+  // One sentence about the material (factory-domain print-start/material): what is short by name, that something is, or that there is no list.
+  const material = materialSaidOf({ codes: problems.map((problem) => problem.code), missing: names.short ?? null, planned: names.planned ?? null })
+  if (material?.kind === 'SHORT' && !problems.some((problem) => problem.code === 'MATERIAL')) byCode.set('MATERIAL|', { code: 'MATERIAL', solver: 'WAREHOUSE', stops: false, problem: null, names: [], count: material.count, products: [] })
+  if (material?.kind === 'NO_LIST') byCode.set('NO_MATERIAL_LIST', { code: 'NO_MATERIAL_LIST', solver: 'PRODUCTS', stops: false, problem: null, names: [], count: 1, products: [] })
   const open = lines.filter((line) => line.priceToFollow === true && !line.closedShort)
   const price: MissingRow[] = open.length > 0 ? [{ code: 'PRICE', solver: 'FINANCE', stops: false, problem: null, names: open.map((line) => String(line.seq)), count: open.length, products: [] }] : []
   return [...[...byCode.values()].sort((a, b) => Number(b.stops) - Number(a.stops)), ...price]

@@ -44,7 +44,7 @@ export function BeforePrintPart({ order, prefix, mayPrint, version, names }: { r
   if (!asks) return null
   return (
     <WithMessages namespaces={[...PRINT_NS]}>
-      <BeforePrintView rows={missingRowsOf(preview, order.lines, { ...names, ...(materials ? { planned: materials.planned } : {}) })} prefix={prefix} materials={materials} checks={mayPrint ? checks : 'read'} />
+      <BeforePrintView rows={missingRowsOf(preview, order.lines, { ...names, ...(materials ? { planned: materials.planned, short: materials.missing.length } : {}) })} prefix={prefix} materials={materials} checks={mayPrint ? checks : 'read'} />
     </WithMessages>
   )
 }
@@ -73,7 +73,7 @@ export function BeforePrintView({ rows, prefix, materials = null, checks = 'read
           const words =
             row.code === 'PRICE' ? f('bp.price', { lines: row.names.join(', '), count: row.count })
             : row.names.length > 0 ? row.names.join(' · ')
-            : row.code === 'MATERIAL' ? f('bp.material', { count: materials && materials.missing.length > 0 ? materials.missing.length : row.count })
+            : row.code === 'MATERIAL' && materials && materials.missing.length > 0 ? f('bp.material', { count: materials.missing.length })
             : row.code === 'NO_MATERIAL_LIST' ? f('bp.noList')
             : phrase ? p(phrase.key, phrase.params)
             : (row.problem?.words ?? '')

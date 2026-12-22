@@ -18,7 +18,7 @@ import { teamFaces } from '../../people/teams/faces'
 import { workerGatesFor } from '../../people/privacy/worker-gate'
 import type { BasketFact, BoardDepartment } from '../baskets/board-store'
 import { basketNameOfCode } from '../baskets/name'
-import { orderPicturesOf, pictureViews } from '../baskets/pictures'
+import { orderLooksOf, pictureViews } from '../baskets/pictures'
 import { callWall, officeOf } from '../calls/access'
 import { CALL_COLUMNS, callViews, placeLocalesOf } from '../calls/store'
 import { orderLatesOf } from '../order-teams/late'
@@ -92,7 +92,7 @@ export async function productionNow(caller: CommandCaller, query: { readonly sit
     const nameAt = (siteId: string, workerId: string | null) => gates.at(siteId).name(workerId, names)
     const parties = await partiesOf(db, [...orders.map((order) => order.partyId), ...facts.flatMap((fact) => (fact.partyId ? [fact.partyId] : []))])
     // No file right is asked: `orders` holds only what this reader's right to the work orders reaches (./facts.ts: site, company and customer).
-    const pictures = await pictureViews(systemView(caller), await orderPicturesOf(db, orders.map((order) => order.id)))
+    const pictures = await pictureViews(systemView(caller), await orderLooksOf(db, orders.map((order) => ({ id: order.id, lineId: order.lines[0]?.id ?? null }))))
     const teams = await db.team.findMany({ where: { siteId: { in: siteIds }, status: 'ACTIVE', takesOrders: true }, orderBy: [{ name: 'asc' }, { id: 'asc' }], select: { id: true, siteId: true } })
     const faces = await teamFaces(db, teams.map((team) => team.id))
     const teamFacts = await teamFactsOf(db, faces, today)

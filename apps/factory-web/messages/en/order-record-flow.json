@@ -1111,7 +1111,7 @@
       "OFFICE": "You, on this order",
       "DECIDER": "The second person, in Approvals"
     },
-    "noList": "No list of materials yet: nobody can say what is short",
+    "noList": "No list of materials yet, so nobody can say what is short. Write it on the product’s page.",
     "reading": "We are checking what else it needs…",
     "notRead": "We could not check what else it needs. The print window asks it again."
   },

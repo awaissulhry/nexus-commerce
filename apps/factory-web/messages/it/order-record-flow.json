@@ -1111,7 +1111,7 @@
       "OFFICE": "Tu, su questo ordine",
       "DECIDER": "La seconda persona, nelle Approvazioni"
     },
-    "noList": "Manca la lista dei materiali: nessuno può dire cosa manca",
+    "noList": "Non c’è ancora una distinta dei materiali: nessuno può dire cosa manca. Scrivila nella pagina del prodotto.",
     "reading": "Controlliamo che cos’altro serve…",
     "notRead": "Non abbiamo potuto controllare che cos’altro serve. La finestra di stampa lo chiede di nuovo."
   },
