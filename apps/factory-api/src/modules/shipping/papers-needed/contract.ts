@@ -17,6 +17,8 @@ export const neededView = output({
   state: z.enum(PAPER_STATES),
   by: z.enum(PAPER_MAKERS),
   stops: z.boolean(),
+  /** A paper of the EU's law that is missing for goods that go outside the EU: they may leave without it, with a reason. */
+  passable: z.boolean(),
   mine: z.boolean(),
   product: output({ styleId: id(), code: z.string(), name: z.string(), revision: z.number().int().nullable() }).nullable(),
   number: z.string().nullable(),
@@ -28,7 +30,8 @@ export const papersView = output({
   papers: z.array(neededView),
   /** How many of them stop it now. */
   stops: z.number().int(),
-  customs: output({ from: z.string(), to: z.string().nullable(), destination: z.enum(DESTINATION_CLASSES).nullable(), by: z.enum(CUSTOMS_PAPERS_BY) }),
+  /** `fromSaid` false: the site (`site`) does not say its country, the company's is taken. */
+  customs: output({ from: z.string(), fromSaid: z.boolean(), site: z.string().nullable(), to: z.string().nullable(), destination: z.enum(DESTINATION_CLASSES).nullable(), by: z.enum(CUSTOMS_PAPERS_BY) }),
 })
 export type PapersView = z.infer<typeof papersView>
 

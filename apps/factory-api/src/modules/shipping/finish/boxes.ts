@@ -1,11 +1,12 @@
 import { DomainError, ForbiddenError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { finishRefusalPath, planBoxes, serialNeeds, serialPlan, serialsNeededWords, weightsNeededWords, type FinishPiece, type FinishRefusalCode, type FinishTransport } from '@nexus/factory-domain/shipping/finish/rules'
-import { arrangementProblems } from '@nexus/factory-domain/shipping/own-transport/rules'
+import { arrangementProblems, arrangeRefusal } from '@nexus/factory-domain/shipping/own-transport/rules'
 import { SHIPPING_MANAGE } from '@nexus/factory-domain/shipping/permissions'
 import { ValidationError } from '@nexus/factory-domain/core/errors'
 import type { CommandTools, CommandTx } from '../../../core/command'
 import { mayOn, type ShippingContext } from '../access'
+import { settleBoxes } from '../cartons/store'
 import { lockCells, tenantOf } from '../cells'
 import { arrangeInCommand, factsOf } from '../own-transport/own-transport'
 import { addParcelInCommand, changeParcelInCommand, packSerialInCommand, placeInCommand, refuseIfHeld, removeParcelInCommand } from '../packing/packing'
@@ -82,6 +83,8 @@ export async function putInBoxes(tools: CommandTools, shipment: ShipmentHeader, 
       tools.audit({ action: 'shipping.placeLine', recordType: 'ShipmentLine', recordId: line.id, companyId: shipment.companyId, siteId: shipment.siteId, before: { parcelId: null }, after: { parcelId } })
     }
   }
+  // As every other move does: a box that was closed before and got more pieces is not the box its label says.
+  if (loose.size > 0) await settleBoxes(tools, shipment.id, [...loose.keys()])
   // Whatever lies elsewhere, piece by piece of its kind: loose ones first, then those of a box that has too many or goes.
   for (const [parcelId, contents] of targets) {
     for (const [cellId, wanted] of contents) {
@@ -153,6 +156,9 @@ export async function sayTransport(tools: CommandTools, context: ShippingContext
   const sameCourier = shipment.transportBy === transportBy && (asked.kind !== 'COURIER' || (code === null && name === null) || (code === shipment.carrierCode && (name === null || name === shipment.carrierName)))
   if (sameCourier && (asked.kind !== 'COURIER' || number === facts.manualTrackingNumber)) return
   if (asked.kind === 'THEY_COLLECT') {
+    // A note or a bought label names the courier: first take that back, as for any other change of who brings it.
+    const refusal = arrangeRefusal(facts)
+    if (refusal) throw new DomainError('conflict', refusal.message, [{ path: `refusal/${refusal.code}`, message: refusal.message }])
     await tools.tx.shipment.update({ where: { id: shipment.id }, data: { transportBy: 'RECIPIENT', carrierCode: null, carrierName: null, serviceCode: null, integrationAccountId: null, manualTrackingNumber: null, manualTrackingUrl: null }, select: { id: true } })
     tools.audit({ action: 'shipping.arrangeTransport', recordType: 'Shipment', recordId: shipment.id, companyId: shipment.companyId, siteId: shipment.siteId, before: { transportBy: shipment.transportBy, carrierCode: shipment.carrierCode, carrierName: shipment.carrierName }, after: { mode: 'CUSTOMER_COLLECTS', transportBy: 'RECIPIENT' } })
     return

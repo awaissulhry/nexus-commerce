@@ -1,3 +1,4 @@
+import { hasPostalCodes } from '../../parties/postal-codes'
 import { parseDecimal } from '../../tax/decimal'
 import { carrierNameFor } from '../labels/labels'
 
@@ -216,7 +217,7 @@ const plain = (value: string): string => {
 
 function addressProblems(value: unknown, who: 'sender' | 'recipient', at: string, problems: CheckProblem[]): void {
   const address = record(value)
-  const missing = (['name', 'line1', 'postalCode', 'city', 'country'] as const).filter((key) => text(address[key]) === '')
+  const missing = (['name', 'line1', 'postalCode', 'city', 'country'] as const).filter((key) => text(address[key]) === '' && (key !== 'postalCode' || hasPostalCodes(text(address.country))))
   if (missing.length > 0) {
     const names: Record<string, string> = { name: 'who it is', line1: 'the street', postalCode: 'the postal code', city: 'the city', country: 'the country' }
     const params = { fields: missing.map((key) => names[key]).join(', ') }

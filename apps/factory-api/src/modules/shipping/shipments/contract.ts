@@ -178,6 +178,8 @@ export const listShipmentsContract = defineContract({
           trackingNumbers: z.array(z.string()),
           /** B-OS-023: the numbers typed by hand where no label tracks it — the shipment's, then its parcels' (the first three). */
           typedTrackingNumbers: z.array(z.string()),
+          /** The courier's page that follows it (https only); null: none is known. */
+          trackingLink: z.string().nullable(),
           /** The live DDT (none: not issued, or cancelled and not replaced yet). */
           ddt: output({ id: id(), number: z.string() }).nullable(),
           /** Whether a DDT travels with it (false: an immediate invoice does, or none is needed). */

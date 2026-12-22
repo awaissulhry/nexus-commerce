@@ -15,6 +15,12 @@ export interface Said {
   readonly params?: Readonly<Record<string, string | number>>
 }
 
+/** Who takes a box away: a courier by its name, our own driver, or the customer. */
+export interface Bringer {
+  readonly kind: 'COURIER' | 'OUR_DRIVER' | 'THEY_COLLECT'
+  readonly name: string | null
+}
+
 export interface ReadyRow {
   readonly salesOrderId: string
   readonly number: string
@@ -54,7 +60,7 @@ export function byCustomer(orders: readonly ReadyOrder[]): CustomerGroup[] {
   for (const order of orders) {
     const pieces = piecesOf(order)
     if (pieces <= 0) continue
-    const group = groups.get(order.partyId) ?? { partyId: order.partyId, code: order.party.code, name: order.party.legalName, orders: [] }
+    const group = groups.get(order.partyId) ?? { partyId: order.partyId, code: order.party.code, name: order.party.tradeName?.trim() || order.party.legalName, orders: [] }
     group.orders.push({ salesOrderId: order.salesOrderId, number: order.number, customerRef: order.customerRef, title: titleOf(order), pieces, ordered: order.ordered ?? null, promised: order.shipBy?.day ?? null })
     groups.set(order.partyId, group)
   }
@@ -179,6 +185,8 @@ export interface ShipmentLine {
   readonly garments: number
   readonly parcels: number
   readonly carrier: string | null
+  /** Who brings it: the ones of one kind leave with one press (null: a courier nobody named). */
+  readonly by: Bringer
   /** The day it left (SHIPPED, DELIVERED) or was made. */
   readonly at: string
   /** The customer's package it carries ("Package 6"); null: the office planned it. */
@@ -197,6 +205,8 @@ export interface ShipmentLine {
   /** owb-ss-lm1a (ship.js `shRow`): when it left, its tracking numbers. */
   readonly leftAt: string | null
   readonly tracking: readonly string[]
+  /** The courier's own page of it (https), when one is known. */
+  readonly trackingLink: string | null
   /** owr-s3-fin2 (ship.js:136-140): a hold in force; the leg to our warehouse (null: none); the days it is expected, arrived, delivered. */
   readonly held: boolean
   readonly leg: 'ON_THE_WAY' | 'AT_OUR_WAREHOUSE' | 'SENT_ON' | null
@@ -215,11 +225,12 @@ export function shipmentLinesOf(rows: readonly ShipmentRow[]): ShipmentLine[] {
     id: row.id,
     number: row.number,
     status: row.status,
-    customer: row.partyName,
+    customer: row.partyTradeName ?? row.partyName,
     orders: (row.salesOrders ?? [{ id: row.salesOrderId, number: row.salesOrderNumber, customerRef: null }]).map((order) => order.number),
     garments: row.garments,
     parcels: row.parcels,
     carrier: row.carrierName ?? row.carrierCode,
+    by: row.transportBy === 'SENDER' ? { kind: 'OUR_DRIVER', name: null } : row.transportBy === 'RECIPIENT' ? { kind: 'THEY_COLLECT', name: row.partyTradeName ?? row.partyName } : { kind: 'COURIER', name: row.carrierName ?? row.carrierCode },
     at: row.shippedAt ?? row.createdAt,
     pack: row.package ?? null,
     paper: row.ddt ? 'THERE' : row.ddtRequired === false ? 'NONE' : 'MISSING',
@@ -229,6 +240,7 @@ export function shipmentLinesOf(rows: readonly ShipmentRow[]): ShipmentLine[] {
     to: row.leg ? { kind: 'warehouse', name: row.leg.warehouseName } : row.deliverDirectly && row.shipTo?.name ? { kind: 'direct', name: row.shipTo.name } : { kind: 'customer', name: row.partyTradeName ?? row.partyName },
     leftAt: row.shippedAt ?? null,
     tracking: [...(row.trackingNumbers ?? []), ...(row.typedTrackingNumbers ?? [])],
+    trackingLink: row.trackingLink ?? null,
     held: row.held === true,
     leg: row.leg?.state ?? null,
     expectedAt: row.expectedDeliveryAt ?? null,
@@ -261,6 +273,21 @@ export const onTheWayRows = (rows: readonly ShipmentLine[]): ShipmentLine[] => r
 
 /** A packed row leaves with one press once its paper is there; a held one waits. */
 export const mayLeave = (row: Pick<ShipmentLine, 'status' | 'held' | 'paper'>): boolean => row.status === 'PACKED' && !row.held && row.paper !== 'MISSING'
+
+/**
+ * "All 6 with DHL left": those that wait for the same one leave with one press, a truck each; a single one has its own button on its row.
+ * Goods customers fetch go one customer at a time: each comes on their own.
+ */
+export function leaveTogether(rows: readonly ShipmentLine[]): readonly { readonly key: string; readonly by: Bringer; readonly rows: readonly ShipmentLine[] }[] {
+  const groups = new Map<string, { by: Bringer; rows: ShipmentLine[] }>()
+  for (const row of rows.filter(mayLeave)) {
+    const key = `${row.by.kind}|${(row.by.name ?? '').trim().toLowerCase()}`
+    const group = groups.get(key) ?? { by: row.by, rows: [] }
+    group.rows.push(row)
+    groups.set(key, group)
+  }
+  return [...groups].filter(([, group]) => group.rows.length > 1).map(([key, group]) => ({ key, ...group }))
+}
 
 /** What was typed into Find, in the orders: a number, a customer, a title. */
 export function foundIn(groups: readonly CustomerGroup[], q: string): CustomerGroup[] {

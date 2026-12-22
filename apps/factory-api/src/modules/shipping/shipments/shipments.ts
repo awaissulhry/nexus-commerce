@@ -17,6 +17,7 @@ import { joinOrderOf, joinOrdersOf, joinShipmentFacts, orderRefsOfShipment, orde
 import { repairCellWords } from '@nexus/factory-domain/shipping/shipments/backorder'
 import { transportModeProblems, type TransportMode } from '@nexus/factory-domain/shipping/shipments/transport'
 import { assertTransition } from '@nexus/factory-domain/state/machine'
+import { trackingPageOf } from '@nexus/factory-domain/shipping/labels/tracking'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { allocateNumber } from '../../../platform/numbering/allocate'
@@ -195,6 +196,7 @@ export async function listShipments(caller: CommandCaller, query: ListShipmentsQ
         freightCharge: true,
         transportEvidence: true,
         manualTrackingNumber: true, // B-OS-023 (an office list)
+        manualTrackingUrl: true,
         // The package a customer asked for that it carries, and whether a delivery note travels with it (the Shipping page's rows).
         ddtRequired: true,
         package: { select: { id: true, customerSeq: true } },
@@ -206,7 +208,7 @@ export async function listShipments(caller: CommandCaller, query: ListShipmentsQ
         deliveredAt: true,
         expectedDeliveryAt: true,
         lines: { select: { quantity: true } },
-        parcels: { select: { seq: true, grossWeightKg: true, trackingNumber: true, labelledAt: true, /* B-OS-023 */ manualTrackingNumber: true }, orderBy: { seq: 'asc' } },
+        parcels: { select: { seq: true, grossWeightKg: true, trackingNumber: true, trackingUrl: true, labelledAt: true, /* B-OS-023 */ manualTrackingNumber: true }, orderBy: { seq: 'asc' } },
         ddts: { where: { cancellations: { none: {} } }, select: { id: true, number: true }, take: 1 },
       },
     }),
@@ -265,7 +267,7 @@ export async function listShipments(caller: CommandCaller, query: ListShipmentsQ
       carrierName: row.carrierName,
       serviceCode: row.serviceCode,
       shipTo: place(row.shipTo),
-      leavesFrom: from.get(row.siteId) ?? 'IT',
+      leavesFrom: from.get(row.siteId)!,
       lines: row.lines.length,
       garments: row.lines.reduce((garments, line) => garments + line.quantity, 0),
       parcels: row.parcels.length,
@@ -273,6 +275,8 @@ export async function listShipments(caller: CommandCaller, query: ListShipmentsQ
       labelled: row.parcels.filter((parcel) => parcel.trackingNumber !== null && parcel.labelledAt !== null).length,
       trackingNumbers: row.parcels.flatMap((parcel) => (parcel.trackingNumber ? [parcel.trackingNumber] : [])).slice(0, 3),
       // B-OS-023 (order shipments 1/1): the numbers typed by hand — the shipment's, then its parcels' (the first three).
+      // The courier's own page of it: a label's, else the one typed with the number.
+      trackingLink: trackingPageOf(row.parcels.find((parcel) => parcel.trackingUrl !== null)?.trackingUrl ?? row.manualTrackingUrl),
       typedTrackingNumbers: [...(row.manualTrackingNumber ? [row.manualTrackingNumber] : []), ...row.parcels.flatMap((parcel) => (parcel.manualTrackingNumber ? [parcel.manualTrackingNumber] : []))].slice(0, 3),
       ddt: row.ddts[0] ? { id: row.ddts[0].id, number: row.ddts[0].number } : null,
       ddtRequired: row.ddtRequired,

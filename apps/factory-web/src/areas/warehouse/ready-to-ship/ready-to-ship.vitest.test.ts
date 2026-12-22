@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ReadyOrder, ShipmentRow } from '../shipments/api'
-import { addLinesOf, addressOf, addressText, byCustomer, chipCountOf, chipCountWords, chipOf, chipQuery, oneShipmentBody, oneShipmentHeld, oneShipmentWords, rowActOf, selectionOf, SHIPMENT_CHIPS, shipmentLinesOf, tabOf, toggled, toggledCustomer, foundIn, onTheWayRows, packOrdersOf, toSendRows, type ShipmentLine } from './model'
+import { leaveTogether, addLinesOf, addressOf, addressText, byCustomer, chipCountOf, chipCountWords, chipOf, chipQuery, oneShipmentBody, oneShipmentHeld, oneShipmentWords, rowActOf, selectionOf, SHIPMENT_CHIPS, shipmentLinesOf, tabOf, toggled, toggledCustomer, foundIn, onTheWayRows, packOrdersOf, toSendRows, type ShipmentLine } from './model'
 import { titleOf } from '../../sales/orders/record/shipments/ways/model'
 // N33
 import { READY_FILTERS, SHIPMENT_FILTERS } from '@nexus/factory-domain/views/filters/lists/shipping'
@@ -122,7 +122,7 @@ describe('the shipments part: Open · Shipped · Arrived · All', () => {
 
   it('a row in a few words: the orders it carries (the first alone on an older answer), the day it left else was made', () => {
     const row = { id: 'sh-1', number: 'SEED-SH-0041', status: 'SHIPPED', partyName: 'Brand Alpha', salesOrderId: 'so-1', salesOrderNumber: 'SO-2026-0101', garments: 8, parcels: 2, carrierName: 'GLS', carrierCode: 'gls', shippedAt: '2026-11-25T09:00:00.000Z', createdAt: '2026-11-24T09:00:00.000Z' } as unknown as ShipmentRow
-    expect(shipmentLinesOf([row])).toEqual([{ id: 'sh-1', number: 'SEED-SH-0041', status: 'SHIPPED', customer: 'Brand Alpha', orders: ['SO-2026-0101'], garments: 8, parcels: 2, carrier: 'GLS', at: '2026-11-25T09:00:00.000Z', to: { kind: 'customer', name: 'Brand Alpha' }, leftAt: '2026-11-25T09:00:00.000Z', tracking: [], held: false, leg: null, expectedAt: null, arrivedAt: null, deliveredAt: null, pack: null, paper: 'MISSING', weightKg: null, packedAt: null, version: 1, noWayBack: false, arrived: false, fetched: false }])
+    expect(shipmentLinesOf([row])).toEqual([{ id: 'sh-1', number: 'SEED-SH-0041', status: 'SHIPPED', customer: 'Brand Alpha', orders: ['SO-2026-0101'], garments: 8, parcels: 2, carrier: 'GLS', at: '2026-11-25T09:00:00.000Z', to: { kind: 'customer', name: 'Brand Alpha' }, leftAt: '2026-11-25T09:00:00.000Z', tracking: [], held: false, leg: null, expectedAt: null, arrivedAt: null, deliveredAt: null, pack: null, paper: 'MISSING', weightKg: null, packedAt: null, version: 1, noWayBack: false, arrived: false, fetched: false, by: { kind: 'COURIER', name: 'GLS' }, trackingLink: null }])
     // its invoice travels with it: no way back once it left; goods the customer fetches
     expect(shipmentLinesOf([{ ...row, status: 'DELIVERED', transportBy: 'RECIPIENT', invoiceTravels: true } as unknown as ShipmentRow])[0]).toMatchObject({ noWayBack: true, arrived: true, fetched: true })
     // what the page asks of a packed one: its package, its paper, its weight
@@ -198,5 +198,20 @@ describe('what stands under each tab', () => {
       { id: 'so-1', number: 'SO-2026-0101', lines: [{ workOrderSizeId: 'a1', quantity: 4 }, { workOrderSizeId: 'a1b', quantity: 1 }] },
       { id: 'so-2', number: 'SO-2026-0102', lines: [{ workOrderSizeId: 'a2', quantity: 3 }] },
     ])
+  })
+})
+
+describe('"all of them left" is one truck, not every box that waits', () => {
+  const line = (id: string, over: Partial<ShipmentRow> = {}) => shipmentLinesOf([{ id, number: id, status: 'PACKED', partyName: 'Alpha S.r.l.', partyTradeName: 'Alpha', salesOrderId: 'so-1', salesOrderNumber: 'SO-1', garments: 1, parcels: 1, transportBy: 'CARRIER', carrierName: 'DHL', carrierCode: null, shippedAt: null, createdAt: '2026-12-01T09:00:00.000Z', ddtRequired: true, ddt: { id: 'd', number: 'DDT-1' }, ...over } as unknown as ShipmentRow])[0]!
+  it('one button for each who brings it, when more than one box waits for them', () => {
+    const rows = [line('a'), line('b', { carrierName: 'dhl ' }), line('c', { carrierName: 'GLS' }), line('d', { transportBy: 'SENDER' }), line('e', { transportBy: 'SENDER' }), line('f', { transportBy: 'RECIPIENT' }), line('g', { transportBy: 'RECIPIENT', partyTradeName: 'Beta' }), line('h', { ddt: null }), line('i', { held: true })]
+    expect(leaveTogether(rows).map((group) => [group.by.kind, group.by.name, group.rows.map((row) => row.id)])).toEqual([
+      ['COURIER', 'DHL', ['a', 'b']],
+      ['OUR_DRIVER', null, ['d', 'e']],
+    ])
+  })
+  it('the customer reads by the name they trade under, never the legal one', () => {
+    expect(line('a').customer).toBe('Alpha')
+    expect(shipmentLinesOf([{ id: 'z', number: 'z', status: 'PACKED', partyName: 'Alpha S.r.l.', partyTradeName: null, garments: 1, parcels: 1, createdAt: '2026-12-01T09:00:00.000Z' } as unknown as ShipmentRow])[0]!.customer).toBe('Alpha S.r.l.')
   })
 })

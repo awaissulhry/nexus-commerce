@@ -13,6 +13,7 @@ export const papersSchema = z.object({
       state: z.enum(PAPER_STATES),
       by: z.enum(PAPER_MAKERS),
       stops: z.boolean(),
+      passable: z.boolean().optional(),
       mine: z.boolean(),
       product: z.object({ styleId: z.string(), code: z.string(), name: z.string(), revision: z.number().nullable() }).nullable(),
       number: z.string().nullable(),
@@ -20,7 +21,7 @@ export const papersSchema = z.object({
     }),
   ),
   stops: z.number(),
-  customs: z.object({ from: z.string(), to: z.string().nullable(), destination: z.enum(DESTINATION_CLASSES).nullable(), by: z.enum(CUSTOMS_PAPERS_BY) }),
+  customs: z.object({ from: z.string(), fromSaid: z.boolean().optional(), site: z.string().nullable().optional(), to: z.string().nullable(), destination: z.enum(DESTINATION_CLASSES).nullable(), by: z.enum(CUSTOMS_PAPERS_BY) }),
 })
 export type Papers = z.infer<typeof papersSchema>
 export type PaperRow = Papers['papers'][number]

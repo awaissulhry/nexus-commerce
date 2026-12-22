@@ -18,6 +18,10 @@
     "label": "Label received",
     "noLabel": "Waits for the label",
     "gone_one": "{count} left already",
-    "gone_other": "{count} left already"
+    "gone_other": "{count} left already",
+    "border": {
+      "EXPORT": "to {country}: over a customs border",
+      "EU": "to {country}: keep the proof that it arrived"
+    }
   }
 }

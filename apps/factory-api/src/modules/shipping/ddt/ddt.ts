@@ -50,6 +50,8 @@ import { PACKAGE_CHANGE_WAITS } from '@nexus/factory-domain/shipping-packages/wo
 import { assertMay, mayOn, officeContextOf } from '../access'
 import { tenantOf } from '../cells'
 import { shipmentDetail, officeShipment } from '../shipments/shipments'
+import { euLawHolds } from '@nexus/factory-domain/shipping/customs/rules'
+import { countryOf } from '../customs/facts'
 import { shipmentDocumentBlockers } from '../documents/read'
 import { whenShipped, type LeaveOptions } from '../shipments/leave'
 // B-OP-032 (order page N5): a shipment made elsewhere.
@@ -204,16 +206,19 @@ export async function shipGoods(tools: CommandTools, shipment: ShipmentHeader, o
  *
  * owr-ov-d1 (BLOCKS D15; the Owner 2026-12-04, his case: different drafts, or everything in one PDF): a WARNING of the override
  * kit (`override/PPE_PAPERS_NOT_ON_FILE`) that a person with compliance.gates.override over the shipment passes with a reason
- * ("The papers travel": attested, in the audit row's `after.overridden`); for anyone else a stop (`check/…`) as before.
+ * ("The papers travel": attested, in the audit row's `after.overridden`); for anyone else a stop (`check/…`) as before. Goods that go
+ * outside the EU: the same warning, passed with a reason by whoever may let them leave.
  */
 async function assertDocumentsTravel(tools: CommandTools, shipment: ShipmentHeader, papers: { readonly mayPass: boolean; readonly override?: OverrideInput | undefined }): Promise<void> {
   const blockers = await shipmentDocumentBlockers(tools.tx, shipment.id)
+  // The EU's law stops goods for the EU. Elsewhere another law asks other papers: a warning, passed with a reason by whoever lets them leave.
+  const inTheEu = euLawHolds(countryOf(shipment.shipTo))
   // A change of the customer's package that it has not answered: "Send as last agreed", one press.
   const waits = await changeWaitsCheck(tools, shipment)
   // owr-ov-d2 (BLOCKS D43): with the customer's collection (who, the plate, the signed DDT), all the leaving warnings at once —
   // one window, one reason (shipGoods then skips its own collection check: `collectionChecked`).
   const checks = [
-    ...(blockers.length > 0 ? [{ code: PAPERS_NOT_ON_FILE, words: blockers.map((check) => check.message).join(' '), overridable: papers.mayPass }] : []),
+    ...(blockers.length > 0 ? [{ code: PAPERS_NOT_ON_FILE, words: [...blockers.map((check) => check.message), ...(inTheEu ? [] : ['The goods go outside the EU: say why they leave without it.'])].join(' '), overridable: papers.mayPass || !inTheEu }] : []),
     ...(await collectionChecksOf(tools, shipment)),
     // The hang tag, the paper for the user and the bag: left to packing by the final check, and ticked by nobody there.
     ...[await packagingOpenOf(tools.tx, shipment.id)].filter((check): check is CheckResult => check !== null),

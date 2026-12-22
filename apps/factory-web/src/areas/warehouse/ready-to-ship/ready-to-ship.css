@@ -196,6 +196,18 @@
   font-size: var(--nds-font-size-md);
   font-weight: var(--nds-font-weight-semibold);
 }
+.fw-rts-gacts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-8);
+}
+.fw-rts-track {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-4);
+  color: var(--nds-text-link);
+  font-size: var(--nds-font-size-sm);
+}
 .fw-rts-all { color: var(--nds-text-link); }
 
 /* one shipment */

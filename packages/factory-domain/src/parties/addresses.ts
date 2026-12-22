@@ -1,3 +1,4 @@
+import { hasPostalCodes } from './postal-codes'
 import type { Issue } from '../core/errors'
 import { isCountryCode, isItalianProvince } from './geo'
 import { cleanNote, cleanText } from './rules'
@@ -86,7 +87,7 @@ export function addressProblems(address: AddressFields): Issue[] {
     if (address.province === null) issues.push({ path: 'province', message: 'An Italian address has its province (the two-letter sigla: MI, FI, PI…).' })
     else if (!isItalianProvince(address.province)) issues.push({ path: 'province', message: 'Expected the two-letter sigla of an Italian province (MI, FI, PI…).' })
   } else {
-    if (!/^[A-Z0-9](?:[A-Z0-9 -]{0,10}[A-Z0-9])?$/.test(address.postalCode)) issues.push({ path: 'postalCode', message: 'Expected a postal code: 1 to 12 letters, digits, spaces or dashes.' })
+    if (!(address.postalCode === '' && isCountryCode(address.country) && !hasPostalCodes(address.country)) && !/^[A-Z0-9](?:[A-Z0-9 -]{0,10}[A-Z0-9])?$/.test(address.postalCode)) issues.push({ path: 'postalCode', message: 'Expected a postal code: 1 to 12 letters, digits, spaces or dashes.' })
     issues.push(...tooLong('province', address.province, 40))
   }
   issues.push(...tooLong('contactName', address.contactName, 100), ...tooLong('deliveryNotes', address.deliveryNotes, 500))

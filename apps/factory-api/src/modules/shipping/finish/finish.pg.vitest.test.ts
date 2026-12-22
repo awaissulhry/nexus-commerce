@@ -348,3 +348,42 @@ describe('who may not', () => {
     expect(await stateOf(shipment.id)).toMatchObject({ status: 'DRAFT', boxes: 0 })
   })
 })
+
+describe('what a paper says stays true', () => {
+  it('a box that was closed and printed, then takes one more piece, is no longer the box of its label', async () => {
+    const first = await draft([{ colour: 'BLK', size: '52', quantity: 1 }])
+    const cell = await w.release(w.lines.alpha2.RED, '52', 1)
+    // The bench closed box 1 and printed its label; the office adds a piece to the shipment and packs it.
+    const [box] = [newId()]
+    await w.force(`INSERT INTO "Parcel" (id, "tenantId", "siteId", "partyId", "shipmentId", seq, "grossWeightKg", "cartonNumber", "cartonCount", "marksPrintedAt") SELECT $1, "tenantId", "siteId", "partyId", id, 1, 1.5, 1, 1, now() FROM "Shipment" WHERE id = $2`, [box, first.id])
+    await w.force(`UPDATE "ShipmentLine" SET "parcelId" = $1 WHERE "shipmentId" = $2`, [box, first.id])
+    const more = await w.office('warehouse', 'POST', `/shipping/shipments/${first.id}/lines`, { lines: [{ workOrderSizeId: cell, quantity: 1 }] })
+    expect(more.status, more.text).toBe(200)
+    const done = await post('warehouse', path(first.id, 'finish'), { boxes: [{ parcelId: box, grossWeightKg: '2.6' }] })
+    expect(done.status, done.text).toBe(200)
+    // Its label is due again (no printer here: not printed, and never "printed already").
+    expect(done.body.labels).toMatchObject({ due: true, printed: false })
+    expect((await w.admin<Json>(`SELECT "marksPrintedAt" FROM "Parcel" WHERE id = $1`, [box]))[0]!.marksPrintedAt).toBeNull()
+  })
+
+  it('"They collect" does not wipe a courier that a note names', async () => {
+    const shipment = await draft([{ colour: 'BLK', size: '54', quantity: 1 }])
+    expect((await post('warehouse', path(shipment.id, 'finish'), { boxes: [{ grossWeightKg: '1' }], transport: { kind: 'COURIER', courierName: 'Seed Parcel' } })).status).toBe(200)
+    const changed = await post('warehouse', path(shipment.id, 'finish'), { transport: { kind: 'THEY_COLLECT' }, leaves: true })
+    expect([changed.status, changed.body.error?.issues?.[0]?.path], changed.text).toEqual([409, 'refusal/DECLARED'])
+    expect(await stateOf(shipment.id)).toMatchObject({ transportBy: 'CARRIER', carrierName: 'Seed Parcel' })
+  })
+
+  it('a site with no usual words for its boxes makes the note all the same', async () => {
+    const [{ usual }] = (await w.admin<Json>(`SELECT "defaultGoodsAppearance" AS usual FROM "ShippingSettings" WHERE id = $1`, [w.siteId])) as [Json]
+    await w.force(`UPDATE "ShippingSettings" SET "defaultGoodsAppearance" = NULL WHERE id = $1`, [w.siteId])
+    try {
+      const shipment = await draft([{ colour: 'RED', size: '54', quantity: 1 }])
+      const done = await post('warehouse', path(shipment.id, 'finish'), { boxes: [{ grossWeightKg: '1' }], transport: { kind: 'OUR_DRIVER' } })
+      expect(done.status, done.text).toBe(200)
+      expect((await w.admin<Json>(`SELECT appearance FROM "Ddt" WHERE id = $1`, [done.body.note.id]))[0]!.appearance).toMatch(/scatole di cartone|cardboard boxes/)
+    } finally {
+      await w.force(`UPDATE "ShippingSettings" SET "defaultGoodsAppearance" = $2 WHERE id = $1`, [w.siteId, usual])
+    }
+  })
+})

@@ -73,7 +73,7 @@ export interface AtWarehouse {
   /** The customer's label came. */
   readonly labelSent: boolean
   /** Pieces of it that left the warehouse on their own, the newest first, and how many are still there; absent: none did. */
-  readonly parts?: readonly { readonly pieces: number; readonly sentAt: string; readonly to: string; readonly carrierName: string | null; readonly trackingNumber: string | null }[]
+  readonly parts?: { readonly pieces: number; readonly sentAt: string; readonly to: string; readonly carrierName: string | null; readonly trackingNumber: string | null }[]
   readonly left?: number
 }
 

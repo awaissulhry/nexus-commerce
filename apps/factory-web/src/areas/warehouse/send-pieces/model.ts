@@ -1,3 +1,4 @@
+import { hasPostalCodes } from '@nexus/factory-domain/parties/postal-codes'
 import { destinationClassOf } from '@nexus/factory-domain/shipping/customs/rules'
 import type { TransportBy } from '@nexus/factory-domain/shipping/shipments'
 import { PART_REFUSALS, partWeightKg } from '@nexus/factory-domain/shipping/warehouse-leg/parts'
@@ -50,7 +51,7 @@ const namedOf = (row: Pieces['goods'][number], draft: Pick<PiecesDraft, 'serials
 
 export const addressOf = (facts: Pick<Pieces, 'addresses'>, draft: Pick<PiecesDraft, 'to' | 'typed'>): SendBody['to'] | null => {
   const address = draft.to === 'typed' ? { ...draft.typed, line2: null, province: null } : (facts.addresses[draft.to] ?? null)
-  return address && [address.name, address.line1, address.postalCode, address.city, address.country].every((part) => part.trim() !== '') ? address : null
+  return address && [address.name, address.line1, address.city, address.country].every((part) => part.trim() !== '') && (address.postalCode.trim() !== '' || !hasPostalCodes(address.country)) ? address : null
 }
 
 /** Whether it crosses a customs border from the country of the warehouse. */

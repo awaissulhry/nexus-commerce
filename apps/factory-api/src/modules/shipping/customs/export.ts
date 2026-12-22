@@ -96,7 +96,7 @@ export async function getExport(caller: CommandCaller, shipmentId: string, now: 
           versions: ofKinds(['CN22', 'CN23']).map((document, index) => documentView(document, index === 0)),
         },
       },
-      declaration: row ? await declarationView(db, row, shipment.shippedAt, now) : null,
+      declaration: row ? await declarationView(db, row, facts.leftAt, now) : null,
       declarationHeld,
       /** The site's switch for sending the broker's pack by link (OFF by default: the pack is then a download). */
       brokerPackOn: settings?.brokerPackOn ?? false,

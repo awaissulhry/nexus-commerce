@@ -28,7 +28,7 @@ const settingsChanged = customsEvents.find((event) => event.type === 'customs.se
 /** GET …/companies/:companyId/customs. */
 export async function getCustomsSettings(caller: CommandCaller, companyId: string) {
   const context = officeContextOf(caller)
-  const company = isUuid(companyId) ? await caller.withClient((db) => db.company.findUnique({ where: { id: companyId }, select: { id: true, legalName: true, eori: true, version: true } })) : null
+  const company = isUuid(companyId) ? await caller.withClient((db) => db.company.findUnique({ where: { id: companyId }, select: { id: true, legalName: true, eori: true, version: true, country: true } })) : null
   assertMay(context, SHIPPING_SETTINGS_VIEW, SHIPPING_SETTINGS_VIEW, company ? { companyId: company.id } : null, 'Company')
   return caller.withClient(async (db) => {
     const sites = await db.site.findMany({ where: { companyId: company!.id }, select: { id: true, code: true, name: true, address: true }, orderBy: [{ code: 'asc' }, { id: 'asc' }] })
@@ -39,7 +39,7 @@ export async function getCustomsSettings(caller: CommandCaller, companyId: strin
         .filter((site) => mayOn(context, SHIPPING_SETTINGS_VIEW, { companyId: company!.id, siteId: site.id }))
         .map((site) => {
           const row = settings.get(site.id)
-          return { siteId: site.id, code: site.code, name: site.name, hasSettings: row !== undefined, brokerPackOn: row?.brokerPackOn ?? false, from: homeCountryOf({ address: site.address, sender: row?.senderAddress }), papersBy: row?.customsPapersBy ?? CUSTOMS_PAPERS_BY_START, version: row?.version ?? null, mayManage: mayOn(context, SHIPPING_SETTINGS_MANAGE, { companyId: company!.id, siteId: site.id }) }
+          return { siteId: site.id, code: site.code, name: site.name, hasSettings: row !== undefined, brokerPackOn: row?.brokerPackOn ?? false, ...(({ country, said }) => ({ from: country, fromSaid: said }))(homeCountryOf({ address: site.address, sender: row?.senderAddress, company: company!.country })), papersBy: row?.customsPapersBy ?? CUSTOMS_PAPERS_BY_START, version: row?.version ?? null, mayManage: mayOn(context, SHIPPING_SETTINGS_MANAGE, { companyId: company!.id, siteId: site.id }) }
         }),
     }
   })

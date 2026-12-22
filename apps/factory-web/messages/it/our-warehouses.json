@@ -18,6 +18,10 @@
     "label": "Etichetta ricevuta",
     "noLabel": "Aspetta l’etichetta",
     "gone_one": "{count} già partito",
-    "gone_other": "{count} già partiti"
+    "gone_other": "{count} già partiti",
+    "border": {
+      "EXPORT": "in {country}: passa una dogana",
+      "EU": "in {country}: tieni la prova che è arrivata"
+    }
   }
 }

@@ -2,13 +2,14 @@
 
 import type { ReactElement } from 'react'
 import Link from 'next/link'
-import { CheckCircle2, Hourglass, PackageOpen, Truck, Warehouse } from 'lucide-react'
+import { CheckCircle2, Hourglass, PackageOpen, Truck, Warehouse, Globe2 } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
 import { Button, Tag } from '@nexus/ui/primitives'
-import { useT } from '../../../../lib/i18n/provider'
+import { useLocale, useT } from '../../../../lib/i18n/provider'
 import type { ReadPictures } from '../../../../lib/record-picture/cache'
 import { RecordPicture } from '../../../../lib/record-picture/view/RecordPicture'
 import { PartReading, Quiet, Section } from '../../../../lib/record-sections/Kit'
+import { countryName } from '../../papers-needed/model'
 import { rowsOf, type WarehouseRow, type WarehouseSection } from '../model'
 import '../../ready-to-ship/ready-to-ship.css'
 
@@ -98,6 +99,7 @@ function WarehouseBlock({ section, model, actions }: { section: WarehouseSection
 
 function ShipmentCard({ row, model, actions }: { row: WarehouseRow; model: OurWarehousesViewModel; actions: OurWarehousesViewActions }): ReactElement {
   const t = useT('our-warehouses')
+  const locale = useLocale()
   const first = row.salesOrders[0] ?? null
   const orderHref = (id: string) => `${model.prefix}/sales/orders/${encodeURIComponent(id)}?tab=shipments`
   const shipmentHref = `${model.prefix}/warehouse/shipments/${encodeURIComponent(row.shipmentId)}`
@@ -140,6 +142,11 @@ function ShipmentCard({ row, model, actions }: { row: WarehouseRow; model: OurWa
               </Tag>
             )}
             {row.gone > 0 ? <Tag>{t('flag.gone', { count: row.gone })}</Tag> : null}
+            {row.border ? (
+              <Tag tone={row.border.destination === 'EXPORT' ? 'warning' : 'neutral'}>
+                <Globe2 size={12} aria-hidden /> {t(`flag.border.${row.border.destination}`, { country: countryName(row.border.to, locale) })}
+              </Tag>
+            ) : null}
             {row.label ? (
               <Tag tone="success">
                 <CheckCircle2 size={12} aria-hidden /> {t('flag.label')}

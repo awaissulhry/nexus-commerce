@@ -4,7 +4,7 @@ import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { LEG_FORWARDED_ACTION, PART_SENT_ACTION } from '@nexus/factory-domain/sales/order-log/faces'
 import type { OrderWarningKind } from '@nexus/factory-domain/sales/warnings/kinds'
-import { postalAddressOf } from '@nexus/factory-domain/shipping/ddt'
+import { postalAddressOf, usualAppearance } from '@nexus/factory-domain/shipping/ddt'
 import { SHIPPING_DDT_CANCEL, SHIPPING_DDT_ISSUE, SHIPPING_MANAGE } from '@nexus/factory-domain/shipping/permissions'
 import type { TransportBy } from '@nexus/factory-domain/shipping/shipments'
 import { PART_SOURCE, partBackHeld, partLabelFits, partPieces, partRemark, piecesLeft, type PartAsk } from '@nexus/factory-domain/shipping/warehouse-leg/parts'
@@ -61,7 +61,7 @@ async function appearanceOf(tools: CommandTools, siteIds: readonly string[], lan
     const usual = typed((await tools.tx.shippingSettings.findUnique({ where: { id: siteId }, select: { defaultGoodsAppearance: true } }))?.defaultGoodsAppearance)
     if (usual) return usual
   }
-  return language === 'it' ? 'scatola di cartone' : 'cardboard box'
+  return usualAppearance(null, language)
 }
 
 /** POST /shipping/shipments/:shipmentId/warehouse-parts (shipping.manage; its note shipping.ddt.issue). */

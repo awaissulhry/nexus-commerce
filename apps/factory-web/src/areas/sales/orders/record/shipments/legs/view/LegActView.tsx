@@ -1,6 +1,6 @@
 'use client'
 
-import type { ReactElement } from 'react'
+import type { ReactElement, ReactNode } from 'react'
 import Link from 'next/link'
 import { Truck, Warehouse } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
@@ -51,6 +51,8 @@ export interface LegActViewModel {
   readonly writeProblem: { readonly key: string; readonly detail: string | null } | null
   /** owr-s3-5: a refusal the window has its own words for (no sale DDT yet). */
   readonly refused: { readonly code: OwnRefusal } | null
+  /** The customs papers of the way to the customer (the container's part), when it crosses a border. */
+  readonly papers?: ReactNode
 }
 
 export interface LegActViewActions {
@@ -101,6 +103,7 @@ export function LegActView({ model, actions = NO_ACTIONS }: { model: LegActViewM
         {ready && model.leg && !arrived ? (
           <>
             <p className="fw-leg-line">{t('leg.sendOn.line', { place: model.leg.warehouse.name })}</p>
+            {model.papers}
             {sendOnLines(model.leg, model.warnings).map((line) => (
               <Banner key={line.key} tone="warning" title={t(line.key, line.params)}>
                 {line.key === 'leg.noLabel' ? t('leg.noLabelWhy') : t('leg.warningWhy')}

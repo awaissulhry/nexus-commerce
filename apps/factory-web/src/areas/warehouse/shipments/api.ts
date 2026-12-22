@@ -107,6 +107,8 @@ export const shipmentRowSchema = z.object({
   trackingNumbers: z.array(z.string()),
   /** Typed by hand where no label tracks it. */
   typedTrackingNumbers: z.array(z.string()).optional(),
+  /** The courier's own page of it. */
+  trackingLink: z.string().nullable().optional(),
   ddt: z.object({ id: z.string(), number: z.string() }).nullable(),
   /** Whether a delivery note travels with it, and the customer's package it carries; absent from an older server. */
   ddtRequired: z.boolean().optional(),

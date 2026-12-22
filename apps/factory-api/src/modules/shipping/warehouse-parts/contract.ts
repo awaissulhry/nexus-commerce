@@ -17,7 +17,7 @@ const held = output({ code: z.enum(PART_REFUSALS), words: z.string() })
 const words = (max: number) => z.string().trim().min(1).max(max)
 const kg = z.string().trim().regex(/^\d{1,6}(\.\d{1,4})?$/, 'Expected kilograms, for example 2.5.')
 
-export const addressInput = input({ name: words(200), line1: words(200), line2: z.string().trim().max(200).nullable().optional(), postalCode: words(20), city: words(120), province: z.string().trim().max(60).nullable().optional(), country: z.string().trim().regex(/^[A-Z]{2}$/, 'Expected a country code of two capitals.') })
+export const addressInput = input({ name: words(200), line1: words(200), line2: z.string().trim().max(200).nullable().optional(), postalCode: z.string().trim().max(20), city: words(120), province: z.string().trim().max(60).nullable().optional(), country: z.string().trim().regex(/^[A-Z]{2}$/, 'Expected a country code of two capitals.') })
 const addressView = output({ name: z.string(), line1: z.string(), line2: z.string().nullable(), postalCode: z.string(), city: z.string(), province: z.string().nullable(), country: z.string() })
 
 const partView = output({

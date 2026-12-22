@@ -1,3 +1,4 @@
+import { usualAppearance } from '@nexus/factory-domain/shipping/ddt'
 import type { Prisma } from '@nexus/factory-db'
 import { askedAddressOf } from '../packages/store'
 import { isUuid } from '@nexus/factory-domain/core/ids'
@@ -123,7 +124,7 @@ export async function readDdtFacts(db: CommandTx, shipment: ShipmentHeader, comp
     billTo: order?.billTo ?? null,
     order: { number: order?.number ?? '', orderDate: order ? day(order.orderDate) : '', customerRef: order?.customerRef ?? null, customerSeq: order?.customerSeq ?? null },
     orders, // B-OP-042
-    defaultAppearance: settings?.defaultGoodsAppearance ?? null,
+    defaultAppearance: usualAppearance(settings, language),
     parcels: parcels.map((parcel) => ({ seq: parcel.seq, grossWeightKg: parcel.grossWeightKg === null ? null : parcel.grossWeightKg.toFixed(4) })),
     goods,
     language,

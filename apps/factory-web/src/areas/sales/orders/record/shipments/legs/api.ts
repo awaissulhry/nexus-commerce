@@ -16,6 +16,9 @@ const enc = encodeURIComponent
 export const LEG_STATES = ['ON_THE_WAY', 'AT_OUR_WAREHOUSE', 'SENT_ON'] as const
 export type LegState = (typeof LEG_STATES)[number]
 
+const borderSchema = z.object({ from: z.string(), to: z.string(), destination: z.enum(['EXPORT', 'EU']) }).nullable()
+export type Border = NonNullable<z.infer<typeof borderSchema>>
+
 export const legSchema = z.object({
   shipmentId: z.string(),
   version: z.number(),
@@ -33,6 +36,8 @@ export const legSchema = z.object({
    * BEFORE Send on (absent on an older answer: no line; the 409 still says it).
    */
   paymentDue: z.boolean().default(false),
+  /** What it meets on its way to the customer: a customs border, or another state of the EU (absent on an older answer). */
+  border: borderSchema.optional(),
 })
 export type Leg = z.infer<typeof legSchema>
 
@@ -59,6 +64,7 @@ export const ourWarehouseSchema = z.object({
       /** Pieces that left it on their own (absent on an older answer). */
       gone: z.number().optional(),
       arrivedAt: z.string(),
+      border: borderSchema.optional(),
       labelSentAt: z.string().nullable(),
     }),
   ),

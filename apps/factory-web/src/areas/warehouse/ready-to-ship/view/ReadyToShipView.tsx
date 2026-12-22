@@ -2,7 +2,7 @@
 
 import type { ReactElement, ReactNode } from 'react'
 import Link from 'next/link'
-import { Boxes, Check, CheckCheck, CheckCircle2, FileText, List, MoreHorizontal, Package, Pause, Plus, Printer, RotateCcw, Search, Settings, Truck, Warehouse, X, XCircle } from 'lucide-react'
+import { Boxes, Check, CheckCheck, CheckCircle2, ExternalLink, FileText, List, MoreHorizontal, Package, Pause, Plus, Printer, RotateCcw, Search, Settings, Truck, Warehouse, X, XCircle } from 'lucide-react'
 import { Banner, Menu, tabPanelProps, Tabs, type MenuItemDef } from '@nexus/ui/components'
 import { Button, Checkbox, Input, Tag } from '@nexus/ui/primitives'
 import { formatDate } from '../../../../lib/i18n/format'
@@ -12,7 +12,7 @@ import type { ReadPictures } from '../../../../lib/record-picture/cache'
 import { RecordPicture } from '../../../../lib/record-picture/view/RecordPicture'
 import { PartReading, Quiet } from '../../../../lib/record-sections/Kit'
 import type { ShipmentRow } from '../../shipments/api'
-import { mayLeave, onTheWayRows, rowActOf, SHIPPING_TABS, toSendRows, type ChipCount, type CustomerGroup, type ReadyRow, type Said, type ShipmentLine, type ShippingTab } from '../model'
+import { leaveTogether, onTheWayRows, rowActOf, SHIPPING_TABS, toSendRows, type ChipCount, type CustomerGroup, type ReadyRow, type Said, type ShipmentLine, type ShippingTab } from '../model'
 // N33: one filter bar over the orders and the shipments.
 import { READY_FILTERS } from '@nexus/factory-domain/views/filters/lists/shipping'
 import { ListFilterBar, NoRowsWithFilters } from '../../../../list-frame/filters/ListFilterBar'
@@ -154,7 +154,7 @@ function ToSend({ model, actions, filter }: { model: ReadyToShipViewModel; actio
   const groups = model.groups.state === 'ready' ? model.groups.value : []
   const orders = groups.reduce((sum, group) => sum + group.orders.length, 0)
   const { started, packed } = model.shipments.state === 'ready' ? toSendRows(model.shipments.value) : { started: [], packed: [] }
-  const go = packed.filter(mayLeave)
+  const go = leaveTogether(packed)
   const read = model.groups.state === 'ready' && model.shipments.state === 'ready'
   return (
     <div className="fw-rts-stack">
@@ -187,10 +187,14 @@ function ToSend({ model, actions, filter }: { model: ReadyToShipViewModel; actio
           words={t('ships.packed')}
           count={packed.length}
           act={
-            model.send && go.length > 1 ? (
-              <Button size="sm" heldReason={model.busy ? t('held.busy') : null} onClick={() => actions.onLeft?.(go)}>
-                <CheckCheck size={14} aria-hidden /> {t('act.theyLeft', { count: go.length })}
-              </Button>
+            model.send && go.length > 0 ? (
+              <span className="fw-rts-gacts">
+                {go.map((group) => (
+                  <Button key={group.key} size="sm" wrap heldReason={model.busy ? t('held.busy') : null} onClick={() => actions.onLeft?.(group.rows)}>
+                    <CheckCheck size={14} aria-hidden /> {t(group.by.name === null && group.by.kind === 'COURIER' ? 'act.theyLeft.COURIER_none' : `act.theyLeft.${group.by.kind}`, { count: group.rows.length, name: group.by.name ?? '' })}
+                  </Button>
+                ))}
+              </span>
             ) : undefined
           }
         >
@@ -373,6 +377,11 @@ function ShipmentRowLine({ row, model, actions }: { row: ShipmentLine; model: Re
           ) : null}
         </small>
       </Link>
+      {row.trackingLink && row.status !== 'DRAFT' && row.status !== 'PACKED' ? (
+        <a className="fw-rts-track" href={row.trackingLink} target="_blank" rel="noreferrer noopener">
+          <ExternalLink size={14} aria-hidden /> {t('ships.track', { name: row.carrier ?? '' }).trim()}
+        </a>
+      ) : null}
       {row.held ? (
         <Tag tone="danger">
           <Pause size={12} aria-hidden /> {t('ships.onHold')}
