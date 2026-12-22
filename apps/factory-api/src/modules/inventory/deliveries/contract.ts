@@ -203,6 +203,8 @@ export const cameContract = defineContract({
       telling: output({ how: z.enum(['MAIL', 'OUTSIDE']), goesAt: instant() }).nullable(),
       /** More than ordered that needs a yes: nothing is in stock yet. */
       waitsForYes: z.boolean(),
+      /** The hides' tags on their way to the printer; no printer: they are printed from the hides. */
+      tags: output({ printing: z.number().int(), printer: z.string().nullable() }),
       notes: z.array(output({ code: z.enum(RECEIPT_NOTE_CODES), message: z.string() })),
     }),
   },
@@ -218,6 +220,21 @@ export const backContract = defineContract({
       receipt: output({ id: id(), number: z.string(), status: z.literal('REVERSED') }),
       /** A bad delivery the supplier heard of already: it stays, with its own page to close it. */
       told: output({ id: id(), number: z.string() }).nullable(),
+    }),
+  },
+})
+
+// ---- a customer's own material -------------------------------------------------------------------------------------------------------
+
+export const customerWindowContract = defineContract({
+  querystring: input({ orderId: id() }),
+  response: {
+    200: output({
+      order: output({ id: id(), number: z.string(), companyId: id() }),
+      customer: named,
+      site: place,
+      lines: z.array(output({ item: output({ id: id(), code: z.string(), name: z.string(), tracking: z.enum(ITEM_TRACKINGS) }), colour: output({ id: id(), name: z.string() }).nullable(), uom, open: decimal, place: place.nullable() })),
+      places: z.array(place),
     }),
   },
 })

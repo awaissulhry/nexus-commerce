@@ -12,6 +12,7 @@ export const manifest = defineManifest({
   'GET /inventory/deliveries/window': { audiences: ['office'], permission: 'inventory.receive', scope: 'record' },
   'POST /inventory/deliveries': { audiences: ['office'], permission: 'inventory.receive', scope: 'record' },
   'POST /inventory/deliveries/:receiptId/back': { audiences: ['office'], permission: 'inventory.reverse', scope: 'record' },
+  'GET /inventory/deliveries/from-customer': { audiences: ['office'], permission: 'inventory.receive', scope: 'record' },
   'GET /inventory/deliveries/without-order': { audiences: ['office'], permission: 'inventory.receive', scope: 'record' },
   'POST /inventory/deliveries/without-order': { audiences: ['office'], permission: 'inventory.receive', scope: 'record' },
 })

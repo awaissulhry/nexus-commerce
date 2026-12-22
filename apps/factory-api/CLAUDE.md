@@ -724,6 +724,19 @@ B-W2b-124 `modules/plant/statutory` (QHS-205; D.Lgs. 81/2008 art. 71: results ke
 - Worker `planning.afterConfirm`: an order confirmed, taken back or cancelled → the plan of its sites again (trigger ORDER), only where the morning run is
   on; a burst is one run. `GET|PUT /planning/always` = "you want 20 always": MIN_MAX over the same ItemPlanning row (factory-domain settings/always).
 
+## Deliveries in one press (`src/modules/inventory/deliveries/`)
+- `POST /inventory/deliveries` (inventory.receive): ONE command over the receipt's own work (`receipts/record.ts recordReceiptInCommand`, option `places`:
+  each order line straight to its place, `hold` + `badQuantity` for the part that is not good). A bad part = a lot of its own with a hold reason, or, for a
+  material without lots, its own move to the quarantine place. With inventory.discrepancies.manage + .report + purchasing.claims.manage it also writes a
+  discrepancy for each fault and one supplier claim (DRAFT). `inventory.delivery_telling` → the worker's `inventory.deliveryTells` (tell.ts) tells the
+  supplier after the Undo's seconds as the person who pressed, with the text they read (factory-domain inventory/deliveries `troubleText`), the claim
+  letter and the claim's photos (send.ts `withPhotos`: copies shared with that party). It waits up to a minute for the photos the page sends up.
+- `POST …/:receiptId/back` (inventory.reverse) = the Undo and "Take back…": `reverseReceiptInCommand` + the DRAFT claims cancelled + untold discrepancies
+  closed. A claim the supplier heard of stays and is named (`told`).
+- `materialPlaces` (places.ts) = THE usual place of a material: where its last goods went, else the site's usual place for its kind, else its store.
+  `noteForPerson` (purchasing/order-now/tell-person.ts) = a worker's note for the presser, or for the colleagues who may when they can not act any more.
+- `GET …/window`, `…/from-customer`, `…/without-order` = what each window shows; `GET /inventory/deliveries` = the tab; none of them holds money.
+
 ## Integrations (`src/platform/{gateway,secrets,inbound}/`, plan A1 §4, §5.4)
 - `gateway/`: EVERY call to an outside service is `processGateway().call(gatewayAccount(caller, accountId),
   { name, idempotent, idempotencyKey?, request? }, async (call) => …)`. It re-reads the IntegrationAccount (office or

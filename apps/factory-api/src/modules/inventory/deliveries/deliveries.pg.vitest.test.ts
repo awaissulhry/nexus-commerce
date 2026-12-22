@@ -295,7 +295,7 @@ describe('not good', () => {
     expect(await claimOf(done.badDelivery.id)).toEqual({ status: 'SENT', sent: true, remedy: 'REPLACEMENT' })
     const sent = h.ses.mails.at(-1)!
     const mail = textOf(sent.raw)
-    for (const text of [order.number, 'DN 4472', '12 pz Seed zip red, 40 cm (cod. Z-40): rotto o difettoso', 'Il cursore si stacca (made-up).', 'colore sbagliato', 'Vi chiediamo di mandarci pezzi nuovi.']) expect(mail).toContain(text)
+    for (const text of [order.number, 'DN 4472', '12 PCS Seed zip red, 40 cm (cod. Z-40): rotto o difettoso', 'Il cursore si stacca (made-up).', 'colore sbagliato', 'Vi chiediamo di mandarci pezzi nuovi.']) expect(mail).toContain(text)
     expect(mail).not.toMatch(/€|EUR|SEED-SO-/)
     expect(sent.raw.toString()).toContain('zip.jpg')
     expect(await admin(`SELECT DISTINCT status::text AS status FROM "ReceiptDiscrepancy" WHERE "receiptId" = $1`, [done.receipt.id])).toEqual([{ status: 'SENT' }])
