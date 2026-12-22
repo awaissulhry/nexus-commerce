@@ -244,6 +244,12 @@ async function inOrder(system: CommandCaller, context: FloorContext, shipments: 
     promised: await shipByLookup(db, shipments.flatMap((shipment) => (shipment.packageId ? [] : shipment.lines))),
     scanned: new Map((await db.parcelLine.groupBy({ by: ['shipmentId'], where: { shipmentId: { in: shipments.map((shipment) => shipment.id) } }, _sum: { quantity: true } })).map((entry) => [entry.shipmentId, entry._sum.quantity ?? 0])),
   }))
+  // Only a box with every piece in can wait for nothing but its paper: the papers of the few that are full are read.
+  const full = shipments.filter((shipment) => shipment.status === 'DRAFT' && (scanned.get(shipment.id) ?? 0) >= shipment.lines.reduce((sum, line) => sum + line.quantity, 0))
+  const waits = new Set<string>()
+  await system.withClient(async (db: Reader) => {
+    for (const shipment of full) if ((await shipmentDocumentBlockers(db, shipment.id)).some((check) => PAPER_OF[check.code])) waits.add(shipment.id)
+  })
   return shipments
     .map((shipment) => ({
       shipment,
@@ -252,6 +258,7 @@ async function inOrder(system: CommandCaller, context: FloorContext, shipments: 
         mine: shipment.status === 'DRAFT' && shipment.packerWorkerId === context.actorId && shipment.packerSince !== null && packerHolds(shipment.packerSince, now),
         packed: scanned.get(shipment.id) ?? 0,
         createdAt: toUtcIso(shipment.createdAt),
+        waits: waits.has(shipment.id),
       },
     }))
     .sort((a, b) => compareBoxes(a.facts, b.facts))

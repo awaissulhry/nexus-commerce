@@ -1,7 +1,7 @@
 'use client'
 
 import { Camera, Check, ChevronLeft, ChevronRight, CircleAlert, FileText, PackageCheck, Printer, RotateCcw, ScanLine, Trash2, Truck, Users } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { FloorButton } from '@nexus/ui/floor'
 import type { Translate } from '../../../../../lib/i18n/messages'
 import { floorNumber } from '../../../../format'
@@ -39,10 +39,18 @@ export function DonePart({ model, t, onAction }: { readonly model: DoneModel; re
   const [newest] = boxes
   const several = boxes.length > 1
   const held = model.online ? model.busy : t('wrong.offline.title')
+  // The window that closed gives its place back to what was pressed before it, far down the page: the packer reads "closed" and the label first.
+  const top = useRef<HTMLElement | null>(null)
+  const closedNow = model.fresh && newest ? newest.carton.id : null
+  useEffect(() => {
+    if (closedNow === null) return
+    const show = window.setTimeout(() => top.current?.scrollIntoView({ block: 'center' }), 80)
+    return () => window.clearTimeout(show)
+  }, [closedNow])
   return (
     <>
       {model.fresh && newest ? (
-        <section className="fw-px-ok" aria-label={t('done.title')}>
+        <section ref={top} className="fw-px-ok" aria-label={t('done.title')}>
           <div className="fw-px-ok-head">
             <span className="fw-px-tick" data-state="in" aria-hidden="true">
               <Check />
@@ -86,16 +94,19 @@ export function DonePart({ model, t, onAction }: { readonly model: DoneModel; re
         {boxes.map(({ carton, label, why }) => (
           <Row
             key={carton.id}
-            icon={label === 'failed' ? <CircleAlert /> : label === 'printing' ? <Printer /> : <Check />}
-            tone={label === 'failed' ? 'bad' : label === 'printed' ? 'good' : 'plain'}
+            icon={label === 'failed' || label === 'slow' ? <CircleAlert /> : label === 'printed' ? <Check /> : <Printer />}
+            tone={label === 'failed' ? 'bad' : label === 'slow' ? 'ask' : label === 'printed' ? 'good' : 'plain'}
             title={several ? t('done.labelNo', { box: carton.seq }) : t('done.label')}
             note={label === 'failed' && why ? t(`done.why.${why}`) : t(`done.${label}`)}
             end={
               <>
-                <FloorButton size="md" variant="secondary" icon={<Printer />} heldReason={held} onClick={() => onAction({ type: 'printAgain', boxId: carton.id })}>
-                  {t(label === 'failed' ? 'done.print' : 'done.again')}
-                </FloorButton>
-                {label === 'failed' ? (
+                {/* A label on its way or waiting at the printer comes out by itself: one more press would make two of it. */}
+                {label === 'printing' || label === 'slow' ? null : (
+                  <FloorButton size="md" variant="secondary" icon={<Printer />} heldReason={held} onClick={() => onAction({ type: 'printAgain', boxId: carton.id })}>
+                    {t(label === 'failed' ? 'done.print' : 'done.again')}
+                  </FloorButton>
+                )}
+                {label === 'failed' || label === 'slow' ? (
                   <FloorButton size="md" variant="secondary" icon={<FileText />} heldReason={held} onClick={() => onAction({ type: 'pdf', boxId: carton.id })}>
                     {t('done.pdf')}
                   </FloorButton>

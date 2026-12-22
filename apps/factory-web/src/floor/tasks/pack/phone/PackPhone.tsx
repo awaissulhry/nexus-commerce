@@ -113,7 +113,7 @@ export function PackPhone() {
   const [photo, setPhoto] = useState<{ readonly open: boolean; readonly busy: boolean; readonly failed: string | null }>({ open: false, busy: false, failed: null })
   const [fresh, setFresh] = useState(false)
   const [notes, setNotes] = useState<readonly string[]>([])
-  const [jobs, setJobs] = useState<Readonly<Record<string, { readonly id: string | null; readonly status: JobStatus | null; readonly problem: boolean; readonly why?: string | null }>>>({})
+  const [jobs, setJobs] = useState<Readonly<Record<string, { readonly id: string | null; readonly status: JobStatus | null; readonly problem: boolean; readonly why?: string | null; /** When it was sent on its way. */ readonly at?: number }>>>({})
   const [back, setBack] = useState<Back | null>(null)
   const [now, setNow] = useState(() => Date.now())
   /** The open box the packer works on when two are open: the one just opened again, or the one pressed. */
@@ -323,14 +323,27 @@ export function PackPhone() {
   }, [settling, read])
 
   // The label on its way: read until it printed or failed.
-  const waiting = Object.values(jobs).flatMap((job) => (job.id && (job.status === 'QUEUED' || job.status === 'SENT') ? [job.id] : []))
+  // The label of each closed box: this visit's print, else the one the office knows (the box was closed before, or on another phone).
+  const labelOf = (carton: BenchCarton): { readonly id: string | null; readonly status: JobStatus | null; readonly problem: boolean; readonly why?: string | null; readonly at?: number } => {
+    const own = jobs[carton.id]
+    if (own) return own
+    return carton.marksJob ? { id: carton.marksJob.id, status: carton.marksJob.status, problem: false, at: Date.parse(carton.marksJob.at) } : { id: null, status: null, problem: false }
+  }
+  const waiting = (page?.bench.cartons ?? []).flatMap((carton) => {
+    const job = labelOf(carton)
+    return carton.closed && job.id && (job.status === 'QUEUED' || job.status === 'SENT') ? [job.id] : []
+  })
   const waitingKey = waiting.join('|')
   useEffect(() => {
     if (waitingKey === '' || !online) return
     const every = window.setInterval(() => {
+      setNow(Date.now())
       for (const id of waitingKey.split('|')) {
         void readJob(api, id).then((answer) => {
-          if (answer.ok) setJobs((before) => Object.fromEntries(Object.entries(before).map(([boxId, job]) => [boxId, job.id === id ? { ...job, status: answer.value.job.status } : job])))
+          if (!answer.ok) return
+          const { status } = answer.value.job
+          setJobs((before) => Object.fromEntries(Object.entries(before).map(([boxId, job]) => [boxId, job.id === id ? { ...job, status } : job])))
+          setPage((before) => before && { ...before, bench: { ...before.bench, cartons: before.bench.cartons.map((carton) => (carton.marksJob?.id === id ? { ...carton, marksJob: { ...carton.marksJob, status } } : carton)) } })
         })
       }
     }, 2_000)
@@ -484,7 +497,7 @@ export function PackPhone() {
     const value = answer.value
     setWeight({ open: false, busy: false, problem: null })
     show({ today: value.today, box: value.box, bench: value.bench })
-    setJobs((before) => ({ ...before, [value.closed.boxId]: { id: value.label.jobs[0]?.jobId ?? null, status: value.label.printed ? 'QUEUED' : null, problem: !value.label.printed, why: value.label.printed ? null : labelProblemOf(value.label.problem) }, ...Object.fromEntries(value.label.jobs.slice(1).map((job) => [job.boxId, { id: job.jobId, status: 'QUEUED' as const, problem: false }])) }))
+    setJobs((before) => ({ ...before, [value.closed.boxId]: { id: value.label.jobs[0]?.jobId ?? null, status: value.label.printed ? 'QUEUED' : null, problem: !value.label.printed, at: Date.now(), why: value.label.printed ? null : labelProblemOf(value.label.problem) }, ...Object.fromEntries(value.label.jobs.slice(1).map((job) => [job.boxId, { id: job.jobId, status: 'QUEUED' as const, problem: false }])) }))
     setNotes([
       ...value.label.jobs.slice(1).map((job) => t('done.labelAgain', { box: value.bench.cartons.find((carton) => carton.id === job.boxId)?.seq ?? '' })),
       ...(value.problem ? [t('done.notPacked', { words: value.problem })] : []),
@@ -668,7 +681,7 @@ export function PackPhone() {
           setBusy(false)
           if (!answer.ok && failed(answer.problem)) return
           feedback(answer.ok ? 'success' : 'error')
-          setJobs((before) => ({ ...before, [action.boxId]: { id: answer.ok ? (answer.value.jobs[0]?.jobId ?? null) : null, status: answer.ok ? 'QUEUED' : null, problem: !answer.ok } }))
+          setJobs((before) => ({ ...before, [action.boxId]: { id: answer.ok ? (answer.value.jobs[0]?.jobId ?? null) : null, status: answer.ok ? 'QUEUED' : null, problem: !answer.ok, at: Date.now() } }))
           if (!answer.ok) setNotes([wordsOf(answer.problem)])
         })
       case 'pdf':
@@ -745,14 +758,17 @@ export function PackPhone() {
         choose: choosing !== null,
         resting: busy || (weight.open && openBox !== null) || other.line !== null || takeOutRow !== null || courier.open || photo.open,
         next: boxes && shipmentId ? nextBox(boxes.toPack, shipmentId) : null,
-        weight: { open: weight.open && openBox !== null, ...(page ? boxNow(page, openBox, kept) : { pieces: 0, all: false }), types: page?.bench.packagingTypes ?? [], suggestedId: page?.bench.suggestedPackagingTypeId ?? null, before: page?.box.typedSizes ?? [], points: page?.box.points ?? false, online, busy: weight.busy, kept: kept.length, problem: weight.problem },
+        weight: { open: weight.open && openBox !== null, ...(page ? boxNow(page, openBox, kept) : { pieces: 0, all: false }), types: page?.bench.packagingTypes ?? [], suggestedId: openBox?.packagingType?.id ?? page?.bench.suggestedPackagingTypeId ?? null, before: page?.box.typedSizes ?? [], points: page?.box.points ?? false, online, busy: weight.busy, kept: kept.length, problem: weight.problem },
         other,
         takeOut: takeOutRow,
         courier,
         done: page
           ? {
               box: page.box,
-              boxes: closed.map((carton) => ({ carton, label: labelState({ current: carton.marksCurrent, job: jobs[carton.id]?.status ?? null, problem: jobs[carton.id]?.problem ?? false }), why: jobs[carton.id]?.why ?? null })),
+              boxes: closed.map((carton) => {
+                const job = labelOf(carton)
+                return { carton, label: labelState({ current: carton.marksCurrent, job: job.status, problem: job.problem, ms: job.at === undefined ? 0 : now - job.at }), why: job.why ?? null }
+              }),
               fresh,
               online,
               busy: busy ? t('box.wait') : null,
