@@ -21,6 +21,7 @@ import {
   knownPlaces,
   mainActOf,
   noWhy,
+  openGroups,
   NS,
   ordersName,
   pickedOf,
@@ -95,9 +96,10 @@ describe('ready to send', () => {
   const shown = (ask: Partial<Parameters<typeof shownList>[1]> = {}) => shownList(PIECES, { query: '', filter: 'ALL', order: null, ...ask }, (id) => (id === 'order-14' ? 'Rider Otto Seed' : null))
   it('groups what is there, counts each filter, and finds a product, an order and a customer', () => {
     expect(shown().counts).toEqual({ ALL: 6, READY: 3, WAREHOUSE: 2, SOON: 1 })
-    expect(shown().factory.map((entry) => entry.state)).toEqual(['READY', 'READY', 'READY', 'IN_PACKAGE'])
+    expect([shown().factory.map((entry) => entry.state), shown().taken.map((entry) => entry.state)]).toEqual([['READY', 'READY', 'READY'], ['IN_PACKAGE']])
     expect(shown({ filter: 'SOON' }).factory).toEqual([])
-    expect(shown({ query: 'otto' }).factory.map((entry) => entry.salesOrderLineId)).toEqual(['suit', 'gloves'])
+    const otto = shown({ query: 'otto' })
+    expect([...otto.factory, ...otto.taken].map((entry) => entry.salesOrderLineId)).toEqual(['suit', 'gloves'])
     expect(shown({ query: 'seed-po-16' }).factory.map((entry) => entry.salesOrderLineId)).toEqual(['jacket'])
     expect(shown({ query: 'nothing like it' }).shown).toBe(0)
   })
@@ -112,8 +114,19 @@ describe('ready to send', () => {
     expect([list.soon.map((entry) => entry.salesOrderLineId), list.late.map((entry) => entry.salesOrderLineId), list.counts.SOON]).toEqual([['hoodie'], ['vest'], 2])
     expect(shownList({ rows: [late], boxes: [] }, { query: '', filter: 'READY', order: null }, () => null).shown).toBe(0)
     const html = draw(createElement(ReadyView, { words: wordsFor('en'), prefix: '/p/SEED', list, ask: { query: '', filter: 'ALL', order: null }, draft: EMPTY, orderWords: null, onAsk: none, onPick: none, onBox: none, nameOf: () => null, mayPick: true }), 'en')
-    expect(html.indexOf('Not ready yet')).toBeGreaterThan(html.indexOf('Ready soon'))
-    expect(html).toContain('No day yet')
+    // Ready pieces first; the others folded, those with a day before the one without; what cannot be ticked last.
+    const at = (words: string) => html.indexOf(words)
+    expect([at('ready now') < at('Not ready yet'), at('Not ready yet') < at('Ready on'), at('Ready on') < at('No day yet'), at('No day yet') < at('In a package already')]).toEqual([true, true, true, true])
+    expect(html.match(/<details[^>]*open/g)).toBeNull()
+  })
+  it('a fold opens for what is asked for: a search, its filter, a ticked piece in it, or when it is all there is', () => {
+    const ask = { query: '', filter: 'ALL' as const }
+    expect(openGroups(shown(), ask, EMPTY)).toEqual({ notReady: false, taken: false })
+    expect(openGroups(shown(), { ...ask, query: 'hoodie' }, EMPTY)).toEqual({ notReady: true, taken: true })
+    expect(openGroups(shown({ filter: 'SOON' }), { ...ask, filter: 'SOON' }, EMPTY).notReady).toBe(true)
+    expect(openGroups(shown(), ask, pickRow(EMPTY, hoodieSoon, 1)).notReady).toBe(true)
+    const only = shownList({ rows: PIECES.rows.filter((entry) => entry.state === 'SOON'), boxes: [] }, { ...ask, order: null }, () => null)
+    expect(openGroups(only, ask, EMPTY).notReady).toBe(true)
   })
   it('a tick takes the pieces, never more than are there; ready and not ready pieces of one size are sent as one line', () => {
     let draft = pickRow(pickRow(EMPTY, hoodieReady, 5), hoodieSoon, 3)

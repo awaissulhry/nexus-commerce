@@ -1,10 +1,10 @@
-import { Clock, Factory, Hourglass, MapPin, Search } from 'lucide-react'
+import { Factory, MapPin, Search } from 'lucide-react'
 import Link from 'next/link'
 import type { ReactNode } from 'react'
 import { Button, Checkbox, FilterChip, Input, NumberStepper } from '@nexus/ui/primitives'
-import { Card, EmptyState } from '@nexus/ui/components'
+import { Card, Disclosure, EmptyState } from '@nexus/ui/components'
 import type { PieceRow, WarehouseRow } from '../api'
-import { boxHeld, canTick, FILTERS, orderHref, orderName, ordersName, packageHref, packName, pieceName, pieceUnder, rowKey, type Draft, type Filter, type ListAsk, type ShownList } from '../model'
+import { boxHeld, canTick, FILTERS, openGroups, orderHref, orderName, ordersName, packageHref, packName, pieceName, pieceUnder, rowKey, type Draft, type Filter, type ListAsk, type ShownList } from '../model'
 import type { PackageWords } from '../words'
 import { PiecePicture, Pictures, ReadyChip } from './parts'
 
@@ -29,7 +29,11 @@ export interface ReadyViewProps {
 
 export function ReadyView({ words, prefix, list, ask, draft, orderWords, onAsk, onPick, onBox, nameOf, mayPick }: ReadyViewProps) {
   const { t } = words
-  const nothing = list.counts.ALL === 0 && list.factory.length === 0 && ask.query === '' && ask.order === null
+  const nothing = list.counts.ALL === 0 && list.taken.length === 0 && ask.query === '' && ask.order === null
+  // What has a day comes first, the nearest day on top.
+  const waiting = [...[...list.soon].sort((a, b) => a.readyOn!.localeCompare(b.readyOn!)), ...list.late]
+  const open = openGroups(list, ask, draft)
+  const tick = (row: PieceRow) => <PieceTick key={rowKey(row)} {...{ words, prefix, row, onPick, nameOf, mayPick }} picked={draft.picks[rowKey(row)] ?? 0} />
   return (
     <Card className="fw-ppk-list">
       <div className="fw-ppk-tools">
@@ -64,23 +68,7 @@ export function ReadyView({ words, prefix, list, ask, draft, orderWords, onAsk, 
       ) : null}
       {list.factory.length > 0 ? (
         <Group icon={<Factory size={16} aria-hidden />} title={t('ready.factory')} note={t('ready.factoryNote')}>
-          {list.factory.map((row) => (
-            <PieceTick key={rowKey(row)} {...{ words, prefix, row, onPick, nameOf, mayPick }} picked={draft.picks[rowKey(row)] ?? 0} />
-          ))}
-        </Group>
-      ) : null}
-      {list.soon.length > 0 ? (
-        <Group icon={<Clock size={16} aria-hidden />} title={t('ready.soon')} note={t('ready.soonNote')}>
-          {list.soon.map((row) => (
-            <PieceTick key={rowKey(row)} {...{ words, prefix, row, onPick, nameOf, mayPick }} picked={draft.picks[rowKey(row)] ?? 0} />
-          ))}
-        </Group>
-      ) : null}
-      {list.late.length > 0 ? (
-        <Group icon={<Hourglass size={16} aria-hidden />} title={t('ready.late')} note={t('ready.lateNote')}>
-          {list.late.map((row) => (
-            <PieceTick key={rowKey(row)} {...{ words, prefix, row, onPick, nameOf, mayPick }} picked={draft.picks[rowKey(row)] ?? 0} />
-          ))}
+          {list.factory.map(tick)}
         </Group>
       ) : null}
       {list.warehouses.map(({ place, boxes }) => (
@@ -90,6 +78,16 @@ export function ReadyView({ words, prefix, list, ask, draft, orderWords, onAsk, 
           ))}
         </Group>
       ))}
+      {waiting.length > 0 ? (
+        <Fold open={open.notReady} title={t('ready.late')} count={waiting.length} note={t('ready.soonNote')}>
+          {waiting.map(tick)}
+        </Fold>
+      ) : null}
+      {list.taken.length > 0 ? (
+        <Fold open={open.taken} title={t('ready.taken')} count={list.taken.length}>
+          {list.taken.map(tick)}
+        </Fold>
+      ) : null}
     </Card>
   )
 }
@@ -102,6 +100,22 @@ const Group = ({ icon, title, note, children }: { readonly icon: ReactNode; read
     </h2>
     <ul>{children}</ul>
   </section>
+)
+
+/** A group that stands folded until it is wanted: its name says how many are in it. */
+const Fold = ({ open, title, count, note, children }: { readonly open: boolean; readonly title: string; readonly count: number; readonly note?: string; readonly children: ReactNode }) => (
+  <Disclosure
+    className="fw-ppk-group fw-ppk-fold"
+    open={open}
+    summary={
+      <>
+        <b>{title}</b> <span className="fw-ppk-foldcount">{count}</span>
+        {note ? <span> {note}</span> : null}
+      </>
+    }
+  >
+    <ul>{children}</ul>
+  </Disclosure>
 )
 
 function PieceTick({ words, prefix, row, picked, onPick, nameOf, mayPick }: { readonly words: PackageWords; readonly prefix: string; readonly row: PieceRow; readonly picked: number; readonly onPick: ReadyViewProps['onPick']; readonly nameOf: ReadyViewProps['nameOf']; readonly mayPick: boolean }) {

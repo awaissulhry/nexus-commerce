@@ -110,6 +110,9 @@
   color: var(--nds-text-2);
   font-weight: var(--nds-font-weight-regular);
 }
+.fw-ppk-fold .nds-disclosure-summary { min-height: 44px; padding-inline: var(--nds-space-14); font-size: var(--nds-font-size-md-minus); }
+.fw-ppk-fold .nds-disclosure-body { padding: 0; }
+.fw-ppk-fold .fw-ppk-foldcount { color: var(--nds-text-2); font-variant-numeric: tabular-nums; }
 .fw-ppk-group ul,
 .fw-ppk-packs,
 .fw-ppk-inside,

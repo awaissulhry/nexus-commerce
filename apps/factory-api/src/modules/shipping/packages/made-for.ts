@@ -2,6 +2,7 @@ import type { FactoryClient } from '@nexus/factory-db'
 import type { CommandCaller } from '../../../core/command'
 import { contentWalledFor } from '../../../platform/files/content-wall'
 import { filePictures } from '../../product/images/small-pictures'
+import { measurementFilesOf } from '../../production/print-start/store'
 import { currentPictures } from '../../sales/orders/floor-picture'
 import { readAcceptedLineMap, readPeople } from '../../sales/portal-ordering/store'
 import { lineMockupsOf } from '../../sales/portal-orders/line-mockups'
@@ -20,23 +21,24 @@ export interface MadeFor {
 }
 
 /**
- * Which of these order lines are made to measure, and for whom. The line's measurement profile names the rider. A line confirmed in a size of
- * ours is made to measure for its customer all the same when the row it was made from was: its person is the one typed there, or all of them
- * when the row stayed one line.
+ * Which of these order lines are made to measure, and for whom: a made-to-measure line, one with a measurement sheet of its own (the rule of the
+ * floor, production/baskets/to-measure.ts), and one confirmed in a size of ours when the row it was made from was made to measure for its
+ * customer. The line's measurement profile names the rider; else the person typed on that row, or all of them when the row stayed one line.
  */
 export async function madeForOf(db: Reader, partyId: string, lineIds: readonly string[]): Promise<Map<string, MadeFor>> {
   const out = new Map<string, MadeFor>()
   const ids = [...new Set(lineIds)]
   if (ids.length === 0) return out
-  const lines = await db.salesOrderLine.findMany({ where: { id: { in: ids }, partyId }, select: { id: true, orderId: true, kind: true, measurementProfileId: true } })
+  const lines = await db.salesOrderLine.findMany({ where: { id: { in: ids }, partyId, kind: { not: 'FEE' } }, select: { id: true, orderId: true, kind: true, measurementProfileId: true } })
   const profileIds = lines.flatMap((line) => (line.measurementProfileId ? [line.measurementProfileId] : []))
   const riders = new Map((profileIds.length === 0 ? [] : await db.measurementProfile.findMany({ where: { id: { in: profileIds }, partyId }, select: { id: true, riderName: true } })).map((row) => [row.id, row.riderName]))
-  for (const line of lines) if (line.kind === 'MADE_TO_MEASURE') out.set(line.id, { person: riders.get(line.measurementProfileId ?? '')?.trim() || null })
-  const wanted = new Set(lines.filter((line) => line.kind !== 'FEE' && !out.get(line.id)?.person).map((line) => line.id))
-  if (wanted.size === 0) return out
-  const orderIds = [...new Set(lines.filter((line) => wanted.has(line.id)).map((line) => line.orderId))]
-  const rows = await db.portalOrderRequestLine.findMany({ where: { partyId, kind: 'MADE_TO_MEASURE', removedAt: null, request: { salesOrderId: { in: orderIds } } }, select: { id: true, requestId: true } })
+  const sheets = await measurementFilesOf(db, lines.map(({ id }) => ({ id })))
+  for (const line of lines) if (line.kind === 'MADE_TO_MEASURE' || sheets.has(line.id)) out.set(line.id, { person: riders.get(line.measurementProfileId ?? '')?.trim() || null })
+  // The rows the customer typed people on (every made-to-measure row has them), and the lines the office made from each.
+  const unnamed = lines.filter((line) => !out.get(line.id)?.person)
+  const rows = unnamed.length === 0 ? [] : await db.portalOrderRequestLine.findMany({ where: { partyId, byPerson: true, removedAt: null, request: { salesOrderId: { in: [...new Set(unnamed.map((line) => line.orderId))] } } }, select: { id: true, requestId: true, kind: true } })
   if (rows.length === 0) return out
+  const open = new Set(unnamed.map((line) => line.id))
   const requestIds = [...new Set(rows.map((row) => row.requestId))]
   const people = await readPeople(db, requestIds)
   for (const requestId of requestIds) {
@@ -45,7 +47,9 @@ export async function madeForOf(db: Reader, partyId: string, lineIds: readonly s
       const into = made?.find((entry) => entry.requestLineId === row.id)?.into ?? []
       const named = people.filter((person) => person.lineId === row.id).map((person) => person.name.trim())
       const together = into.length === 1 ? named.filter((name) => name !== '').join(', ') : ''
-      for (const [index, lineId] of into.entries()) if (wanted.has(lineId)) out.set(lineId, { person: (named.length === into.length ? named[index] : together) || null })
+      for (const [index, lineId] of into.entries()) {
+        if (open.has(lineId) && (row.kind === 'MADE_TO_MEASURE' || out.has(lineId))) out.set(lineId, { person: (named.length === into.length ? named[index] : together) || null })
+      }
     }
   }
   return out

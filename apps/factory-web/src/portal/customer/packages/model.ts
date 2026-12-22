@@ -146,6 +146,8 @@ export interface ListAsk {
 }
 export interface ShownList {
   readonly factory: readonly PieceRow[]
+  /** In a package already, or being packed: nothing to tick. */
+  readonly taken: readonly PieceRow[]
   readonly soon: readonly PieceRow[]
   /** Not ready, and nobody can name the day (none is promised, or the promised one is over). */
   readonly late: readonly PieceRow[]
@@ -168,19 +170,31 @@ export function shownList(read: Pick<PiecesRead, 'rows' | 'boxes'>, ask: ListAsk
   const coming = rows.filter((row) => row.state === 'SOON')
   const soon = coming.filter((row) => row.readyOn !== null)
   const late = coming.filter((row) => row.readyOn === null)
-  const factory = rows.filter((row) => row.state !== 'SOON').sort((a, b) => Number(a.state !== 'READY') - Number(b.state !== 'READY'))
-  const ready = factory.filter((row) => row.state === 'READY').length
+  const factory = rows.filter((row) => row.state === 'READY')
+  const ready = factory.length
   const counts = { ALL: ready + coming.length + boxes.length, READY: ready, WAREHOUSE: boxes.length, SOON: coming.length }
   const keeps = (filter: Filter) => ask.filter === 'ALL' || ask.filter === filter
   const places = keeps('WAREHOUSE') ? [...new Set(boxes.map((box) => box.placeCity ?? box.placeName))] : []
   const shown: Omit<ShownList, 'shown'> = {
     factory: keeps('READY') ? factory : [],
+    taken: ask.filter === 'ALL' ? rows.filter((row) => row.state === 'IN_PACKAGE' || row.state === 'PACKING') : [],
     soon: keeps('SOON') ? soon : [],
     late: keeps('SOON') ? late : [],
     warehouses: places.map((place) => ({ place, boxes: boxes.filter((box) => (box.placeCity ?? box.placeName) === place) })),
     counts,
   }
-  return { ...shown, shown: shown.factory.length + shown.soon.length + shown.late.length + shown.warehouses.reduce((sum, entry) => sum + entry.boxes.length, 0) }
+  return { ...shown, shown: shown.factory.length + shown.taken.length + shown.soon.length + shown.late.length + shown.warehouses.reduce((sum, entry) => sum + entry.boxes.length, 0) }
+}
+
+/**
+ * Which folded groups stand open: what is not ready yet when it is asked for, when a piece of it is ticked, or when nothing else can be ticked;
+ * what cannot be ticked at all only when it is searched for, or stands alone.
+ */
+export function openGroups(list: ShownList, ask: Pick<ListAsk, 'query' | 'filter'>, draft: Pick<Draft, 'picks'>): { readonly notReady: boolean; readonly taken: boolean } {
+  const searched = ask.query.trim() !== ''
+  const now = list.factory.length + list.warehouses.length
+  const waiting = [...list.soon, ...list.late]
+  return { notReady: searched || ask.filter === 'SOON' || now === 0 || waiting.some((row) => (draft.picks[rowKey(row)] ?? 0) > 0), taken: searched || now + waiting.length === 0 }
 }
 
 /** Why a box can not be ticked; null: it can. A box goes on whole, so one that is wanted only in part is not offered for that part. */

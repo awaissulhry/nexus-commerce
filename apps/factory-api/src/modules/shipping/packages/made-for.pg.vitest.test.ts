@@ -125,6 +125,11 @@ describe('what the customer reads of a piece and of the transport', { timeout: S
     expect(await pieceOf(BLK, '52')).toMatchObject({ size: null, person: 'Ada Seed' })
     // One line for two people: both are named, nobody is guessed.
     expect(await pieceOf(RED, '52')).toMatchObject({ size: null, person: 'Bo Seed, Cleo Seed' })
+    // Ordered in a size, with a measurement sheet beside it: made to measure too, as the floor reads it. Nobody typed a person there.
+    const sheet = await fileOn('SalesOrderLine', world.lines.so2.BLK, 1)
+    await world.force(`UPDATE "StoredFile" SET category = 'MEASUREMENTS' WHERE id = $1`, [sheet.id])
+    expect(await pieceOf(world.lines.so2.BLK, '52')).toMatchObject({ size: null, person: null })
+    await world.force(`UPDATE "StoredFile" SET status = 'DELETED' WHERE id = $1`, [sheet.id])
     // Another order of the same customer keeps its sizes; the other customer never reads a name.
     expect(await pieceOf(world.lines.so2.BLK, '52')).toMatchObject({ size: '52', person: null })
     const other = await world.people.other.get('/portal/packages/pieces')
