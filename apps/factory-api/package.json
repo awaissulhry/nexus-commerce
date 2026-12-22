@@ -16,7 +16,7 @@
     "seed:proto-files": "tsx src/platform/files/seed-bytes/proto-cli.ts",
     "seed:proto-keep": "tsx src/modules/production/brand/proto-keep-cli.ts",
     "first-company": "tsx src/platform/admin/first-company/cli.ts",
-    "typecheck": "node --max-old-space-size=11264 --expose-gc typecheck.mjs",
+    "typecheck": "node --max-old-space-size=10240 --expose-gc typecheck.mjs",
     "test": "vitest run"
   },
   "dependencies": {
