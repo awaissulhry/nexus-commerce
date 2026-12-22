@@ -157,6 +157,8 @@ describe('a call for help never waits for a question', () => {
   it('on a phone where no department is picked every button works, as at a station; the words say the place is asked after', () => {
     expect(held(drawn('tiles-no-station'))).toBe(held(drawn('tiles')))
     expect(drawn('tiles-no-station')).toContain('We ask where you are after the call.')
+    // The department they picked is said by the call: nothing is asked after it.
+    expect(drawn('tiles-place-known')).not.toContain('We ask where you are')
     expect(drawn('tiles')).not.toContain('We ask where you are after the call.')
   })
 

@@ -77,6 +77,7 @@ const SESSIONS: Record<string, SessionContext> = {
   ...Object.fromEntries((Object.keys(P) as Who[]).map((who) => [who, floorAt(P[who].phone, who)])),
   tablet: floorAt(T.atStation, 'caller'),
   loose: floorAt(T.nowhere, 'caller'),
+  founder: { audience: 'office', tenantId: A.tenant, actorId: A.actor, grants: [{ permissions: ['production.departments.manage'], companies: 'all', sites: 'all', parties: 'all' }] },
   manager: { audience: 'office', tenantId: A.tenant, actorId: A.actor, grants: [{ permissions: ['production.calls.view', 'production.calls.answer', 'production.calls.manage'], companies: 'all', sites: 'all', parties: 'all' }] },
 }
 
@@ -118,11 +119,15 @@ async function screensOf(callId: string): Promise<Who[]> {
 }
 const heardBy = async (session: string, callId: string): Promise<Json> => (await ok(session, 'GET', '/production/calls/station')).open.find((row: Json) => row.id === callId)?.heard
 const inOffice = async (callId: string): Promise<boolean> => (await ok('manager', 'GET', '/production/calls?view=open&limit=200')).calls.some((row: Json) => row.id === callId)
-/** Who has the call in the bell, after the office's worker ran. */
-async function bellsOf(callId: string): Promise<string[]> {
-  for (const row of await admin(`SELECT * FROM "OutboxEvent" WHERE subject = $1 AND type IN ('help_call.raised', 'help_call.escalated', 'help_call.rung') ORDER BY "occurredAt", id`, [callId])) {
+/** The office's worker reads what happened to the call. */
+async function officeReads(callId: string, types: readonly string[]): Promise<void> {
+  for (const row of await admin(`SELECT * FROM "OutboxEvent" WHERE subject = $1 AND type = ANY($2::text[]) ORDER BY "occurredAt", id`, [callId, types])) {
     await fanOut(callerFor(h.database, systemContext(A.tenant, `bell-${row.id}`)), { eventId: row.id, type: row.type, version: row.version, context: row.context, tenantId: row.tenantId, companyId: row.companyId, siteId: row.siteId, subject: row.subject, correlationId: row.correlationId, causationId: row.causationId, occurredAt: row.occurredAt.toISOString(), payload: row.payload } as never)
   }
+}
+/** Who has the call in the bell, after the office's worker ran. */
+async function bellsOf(callId: string): Promise<string[]> {
+  await officeReads(callId, ['help_call.raised', 'help_call.escalated', 'help_call.rung'])
   return (await admin<{ userId: string }>(`SELECT DISTINCT "userId" FROM "Notification" WHERE "recordType" = 'HelpCall' AND "recordId" = $1`, [callId])).map((row) => row.userId)
 }
 const onDesk = async (callId: string): Promise<boolean> =>
@@ -371,6 +376,115 @@ describe('a factory that has no station at all (every new one)', () => {
     await none()
     const ask = await call('red', 'POST', '/production/baskets/team/ask', { kind: 'LESS', clientEventId: clientId() })
     expect([200, 201], ask.body).toContain(ask.statusCode)
+  })
+})
+
+describe('the usual things were filled in: one station for each kind of work, and two departments that do the same kind', () => {
+  interface Department { id: string; kind: string; names: string[]; it: string }
+  const department = async (number: number): Promise<Department> =>
+    (await admin<Department>(`SELECT id, "workCentreKind"::text AS kind, ARRAY[name, "shortName", "nameI18n"->>'en', "nameI18n"->>'it'] AS names, coalesce("nameI18n"->>'it', name) AS it FROM "Department" WHERE "tenantId" = $1 AND number = $2`, [A.tenant, number]))[0]!
+  const pickHere = (departmentId: string, stationId?: string, session = 'caller') => ok(session, 'POST', '/floor/session/department', { departmentId, ...(stationId ? { stationId } : {}) })
+  const forMe = async (who: Who, callId: string): Promise<Json> => (await ok(who, 'GET', '/production/calls/for-me')).calls.find((row: Json) => row.id === callId)
+  const officeRow = async (callId: string): Promise<Json> => (await ok('manager', 'GET', '/production/calls?view=open&limit=200')).calls.find((row: Json) => row.id === callId)
+  const labelsOf = async (callId: string): Promise<string[]> => (await admin<{ label: string }>(`SELECT DISTINCT "recordLabel" AS label FROM "Notification" WHERE "recordType" = 'HelpCall' AND "recordId" = $1`, [callId])).map((row) => row.label)
+  let before: string[] = []
+  let pattern: Department
+  let cutting: Department
+  let stitching: Department
+  /** The station that both departments share, as the office's list has it. */
+  let shared: { id: string; code: string; name: string }
+
+  beforeAll(async () => {
+    before = (await admin<{ id: string }>(`SELECT id FROM "Station" WHERE "siteId" = $1 AND status = 'ACTIVE'`, [A.siteA1])).map((row) => row.id)
+    await quiet()
+    await admin(`UPDATE "Station" SET status = 'ARCHIVED' WHERE "siteId" = $1 AND status = 'ACTIVE'`, [A.siteA1])
+    await ok('founder', 'POST', '/admin/setup/fill', { stations: true })
+    ;[pattern, cutting, stitching] = [await department(1), await department(2), await department(4)] as [Department, Department, Department]
+    expect(pattern.kind).toBe(cutting.kind)
+    const [station, ...more] = await admin<{ id: string; code: string; name: string }>(`SELECT s.id, s.code, s.name FROM "Station" s JOIN "WorkCentre" c ON c.id = s."workCentreId" WHERE s."siteId" = $1 AND s.status = 'ACTIVE' AND c.kind::text = $2`, [A.siteA1, pattern.kind])
+    expect(more).toEqual([])
+    shared = station!
+    await noTeamNamed()
+    await onShift('red', 'line')
+    await signOut('caller')
+    await signIn('caller')
+  })
+  afterAll(async () => {
+    await quiet()
+    await admin(`UPDATE "Station" SET status = CASE WHEN id = ANY($2::uuid[]) THEN 'ACTIVE' ELSE 'ARCHIVED' END::"MasterStatus" WHERE "siteId" = $1`, [A.siteA1, before])
+    await signOut('caller')
+    await signIn('caller')
+  })
+
+  for (const code of [SAFETY_CODE, 'MATERIAL', 'MACHINE']) {
+    it(`${code}, called from the first of the two: everybody reads that department, and nobody the other one or the station they share`, async () => {
+      expect((await pickHere(pattern.id)).station).toMatchObject({ id: shared.id })
+      const sent = await send('caller', code)
+      const state = await ok('caller', 'GET', '/production/calls/station')
+      const own = state.open.find((row: Json) => row.id === sent.id)
+      const leader = await forMe('red', sent.id)
+      const office = await officeRow(sent.id)
+      await bellsOf(sent.id)
+      const bell = await labelsOf(sent.id)
+      // The caller reads Italian; everybody else their own language.
+      expect(sent.saidPlace.name).toBe(pattern.it)
+      expect(own).toMatchObject({ saidPlace: { name: pattern.it }, station: { code: pattern.it }, line: null })
+      expect(state).toMatchObject({ station: null, place: pattern.it })
+      expect(leader.place).toMatchObject({ told: 'NEAR' })
+      expect(pattern.names).toContain(leader.place.name)
+      expect(pattern.names).toContain(office.station.code)
+      expect(bell.length).toBeGreaterThan(0)
+      for (const label of bell) expect(pattern.names).toContain(label)
+      const read = JSON.stringify([sent, own, state.station, state.place, leader, office, bell])
+      for (const wrong of [...cutting.names, shared.code, shared.name].filter(Boolean)) expect(read, wrong).not.toContain(wrong)
+    })
+  }
+
+  it('they go to another department: who comes to a person hurt reads the new place at once, and the bell says it; a call for a machine stays where the machine is', async () => {
+    await pickHere(pattern.id)
+    const hurt = await send('caller', SAFETY_CODE)
+    const machine = await send('caller', 'MACHINE')
+    await ok('red', 'POST', `/production/calls/${hurt.id}/on-the-way`, {})
+    await bellsOf(hurt.id)
+    await pickHere(stitching.id)
+    expect(stitching.names).toContain((await forMe('red', hurt.id)).place.name)
+    expect(stitching.names).toContain((await officeRow(hurt.id)).station.code)
+    expect(pattern.names).toContain((await officeRow(machine.id)).station.code)
+    await officeReads(hurt.id, ['help_call.changed'])
+    expect((await labelsOf(hurt.id)).some((label) => stitching.names.includes(label))).toBe(true)
+    // Pressed again there: the same call, the same place.
+    const again = await ok('caller', 'POST', '/production/calls/station', { code: SAFETY_CODE, clientEventId: clientId() })
+    expect(again).toMatchObject({ existing: true, call: { id: hurt.id, saidPlace: { name: stitching.it } } })
+  })
+
+  it('a station stands behind the department only when it was picked by hand', async () => {
+    const second = newId()
+    await admin(`INSERT INTO "Station" (id, "tenantId", "companyId", "siteId", "workCentreId", code, name, status) SELECT $2, "tenantId", "companyId", "siteId", "workCentreId", $3, 'Seed second table', 'ACTIVE' FROM "Station" WHERE id = $1`, [shared.id, second, `T-${run}`])
+    try {
+      expect(await pickHere(pattern.id)).toMatchObject({ station: null })
+      const first = await send('caller', 'MATERIAL')
+      expect(first.saidPlace.name).toBe(pattern.it)
+      await ok('caller', 'POST', `/production/calls/station/${first.id}/cancel`, {})
+      expect(await pickHere(pattern.id, second)).toMatchObject({ station: { id: second } })
+      const sent = await send('caller', 'MATERIAL')
+      expect(sent).toMatchObject({ saidPlace: { name: `${pattern.it} · T-${run} · Seed second table` }, station: { id: second } })
+      expect(pattern.names).toContain((await officeRow(sent.id)).station.code.split(' · ')[0])
+    } finally {
+      await quiet()
+      await admin(`UPDATE "Station" SET status = 'ARCHIVED' WHERE id = $1`, [second])
+    }
+  })
+
+  it('a tablet that stands at a station cannot stand elsewhere: whatever department is picked on it, its call is its station\'s', async () => {
+    await admin(`UPDATE "Station" SET status = 'ACTIVE' WHERE id = $1`, [A.sew1])
+    try {
+      await signIn('caller', T.atStation)
+      await pickHere(pattern.id, undefined, 'tablet')
+      expect(await send('tablet', 'MATERIAL')).toMatchObject({ station: { id: A.sew1, code: 'SEW-01' }, saidPlace: null })
+    } finally {
+      await quiet()
+      await admin(`UPDATE "Station" SET status = 'ARCHIVED' WHERE id = $1`, [A.sew1])
+    }
   })
 })
 

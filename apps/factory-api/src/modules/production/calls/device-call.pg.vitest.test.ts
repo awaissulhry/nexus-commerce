@@ -93,6 +93,22 @@ describe('nobody is signed in, and a person is hurt', () => {
     expect((await open()).map((call) => call.id)).toEqual([today.body.call.id])
   })
 
+  it('a press of while somebody was signed in says the department they had picked; one of after that says that the place is not known', async () => {
+    const [department] = await admin<{ id: string; names: string[] }>(`SELECT id, ARRAY[name, "nameI18n"->>'en', "nameI18n"->>'it'] AS names FROM "Department" WHERE "tenantId" = $1 AND number = 1`, [T])
+    const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000)
+    await replica(
+      `INSERT INTO "FloorSession" (id, "tenantId", "siteId", "deviceId", "workerId", "departmentId", "tokenHash", "startedAt", "lastSeenAt", "idleExpiresAt", "endsAt", "endedAt", "endReason") VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $10, 'IDLE')`,
+      [newId(), T, siteA1, devices.loose, lead, department!.id, `made-up-${run}`, ago(30), ago(20), ago(10), ago(-300)],
+    )
+    const tablet = await browserOf(tokens.loose!)
+    const placeOf = async (id: string) => (await admin<{ place: string | null; workerId: string | null }>('SELECT place, "workerId" FROM "HelpCall" WHERE id = $1', [id]))[0]!
+    const then = await placeOf((await tablet.post(URL, { ...press(), occurredAt: ago(15).toISOString() })).body.call.id)
+    expect(department!.names).toContain(then.place)
+    expect(then.workerId).toBeNull()
+    await replica(`UPDATE "HelpCall" SET status = 'CANCELLED', "cancelledAt" = now() WHERE "deviceId" = $1 AND status = 'SENT'`, [devices.loose])
+    expect((await placeOf((await tablet.post(URL, press())).body.call.id)).place).toBeNull()
+  })
+
   it('ten presses of ten devices in one moment, and two of one: each device has its one call', async () => {
     const tablet = await browserOf(tokens.station!)
     const loose = await browserOf(tokens.loose!)

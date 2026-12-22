@@ -176,7 +176,7 @@ export function HelpView({ model, onAction, onFrame }: HelpViewProps) {
         <div className="fw-floor-stack">
           {model.asOf ? <TaskLine tone="warning" icon={<WifiOff />}>{t('asOf', { time: time(model.asOf) })}</TaskLine> : null}
           {!online ? <TaskLine tone="warning" icon={<WifiOff />} alert>{t('offline')}</TaskLine> : null}
-          {!here ? <TaskLine tone="info" icon={<MapPin />}>{t('tiles.placeAfter')}</TaskLine> : null}
+          {!here && !station?.place ? <TaskLine tone="info" icon={<MapPin />}>{t('tiles.placeAfter')}</TaskLine> : null}
           <section className="fw-floor-section" aria-labelledby="fw-hp-types">
             <h2 id="fw-hp-types" className="fw-floor-subtitle">
               {t('tiles.title')}
