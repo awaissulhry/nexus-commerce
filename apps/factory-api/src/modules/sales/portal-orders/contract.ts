@@ -12,6 +12,7 @@ import { CUSTOMER_SHIPMENT_STATUSES, SHIPMENT_MILESTONES } from '@nexus/factory-
 import { CUSTOMER_ORDER_STATUSES, MILESTONE_STATES, MILESTONES, ORDER_CHIPS } from '@nexus/factory-domain/sales/portal-orders/status'
 import { ORDER_GROUPS } from '@nexus/factory-domain/sales/portal-orders/status' // pg-s1 S1.2
 import { TRACKING_STATUSES } from '@nexus/factory-domain/shipping/labels/tracking'
+import { boxesView } from '../../shipping/box-receipt/contract' // box labels with a QR
 import { PICTURES_MAX } from '../../product/images/small-pictures' // pg-s2 S2.1: the office's batch body (1–200 ids); owb- po1.1: of both kinds
 // owb- po1.4 (order workflow): the customer's own columns (the shared answer shapes).
 import { ownColumn, ownValue, recordOwnColumns } from '../own-columns/schemas'
@@ -432,6 +433,8 @@ const shipment = output({
   papers: z.array(output({ fileId: id(), name: z.string(), contentType: z.string(), sizeBytes: z.number().int(), versionNo: z.number().int() })),
   /** owb- po2.6 (S3's ss1): "At the factory's warehouse" — where it is there (S3's value as is); null: it goes straight to the customer. */
   atWarehouse: output({ place: z.string(), city: z.string().nullable(), since: instant().nullable(), sentOn: z.boolean(), labelSent: z.boolean() }).nullable().optional(),
+  /** Box labels with a QR: what is in each box, which arrived (when, by whom) and whether the reader may say so. Null: it has no boxes. */
+  boxes: boxesView.nullable(),
 })
 
 export const shipmentsContract = defineContract({

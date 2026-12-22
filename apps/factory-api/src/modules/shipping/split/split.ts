@@ -27,6 +27,7 @@ import { assertMay, assertMayPlan, mayPlanShipments, officeContextOf } from '../
 import { lockCells, tenantOf } from '../cells'
 import { carryHoldsInCommand, lockShipmentRow } from '../holds/store'
 import { syncSystemHoldsInCommand } from '../holds/system'
+import { takeOverMarkValuesInCommand } from '../mark-values/store'
 import { shipByLookup } from '../queue/promise'
 import { shipmentDetail } from '../shipments/shipments'
 import { readShipment, type ShipmentHeader } from '../store'
@@ -242,6 +243,8 @@ async function splitInCommand(tools: CommandTools, parent: ShipmentHeader, group
       },
       select: { id: true },
     })
+    // Box labels (2026-12-22): the child's labels print the values typed on the parent.
+    await takeOverMarkValuesInCommand(tools, parent.id, { id, companyId: parent.companyId, siteId: parent.siteId, partyId: parent.partyId })
     // owb- (S3 ss1): the child keeps the parent's warehouse leg unless it is sent to a customer address of its own.
     if (parentLeg && group.shipTo === null) await planLegInCommand(tools, { id, companyId: parent.companyId, siteId: parent.siteId, partyId: parent.partyId }, parentLeg.warehouseSiteId)
     // Garments come off the old lines (after the child's header, B-OS-021), before the child's lines: a cell's lines over every

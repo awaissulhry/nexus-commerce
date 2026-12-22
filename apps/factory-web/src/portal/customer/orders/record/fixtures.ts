@@ -25,6 +25,7 @@ import {
   withoutPrices,
   words,
 } from '../design-data'
+import { sampleBoxes } from '../../../../lib/box-receipt/design-data'
 import { cancelHeld, changeHeld, EMPTY_CANCEL, EMPTY_CHANGE, shipToLines, type CancelDraft, type ChangeDraft, type RecordTab } from '../model'
 // B-TH-275: the customer's own reference in the pop-ups; what the order was made from.
 import { orderNameOf, orderRefOf } from '../model'
@@ -486,6 +487,11 @@ export const designScreen = defineDesignScreen<CustomerCaseBuilder>({
       id: 'po6-warehouse',
       label: 'owb-po6 · Shipments: "At the factory’s warehouse" with Send the shipping label; the customer’s own shipment count (never SH-)',
       model: recordCase({ tab: 'shipments', model: () => ({ shipments: { state: 'ready', read: shipmentsRead({ shipments: shipmentsRead().shipments.map((shipment, index) => (index === 0 ? { ...shipment, atWarehouse: { place: 'Magazzino Esempio', city: 'Prato', since: dayAt(-2), sentOn: false, labelSent: false } } : shipment)) }) } }) }),
+    },
+    {
+      id: 'boxes',
+      label: 'Shipments: each box with what is in it, one received; "Mark the other 2 received"',
+      model: recordCase({ tab: 'shipments', model: () => ({ shipments: { state: 'ready', read: shipmentsRead({ shipments: shipmentsRead().shipments.map((shipment, index) => (index === 0 ? { ...shipment, boxes: { ...sampleBoxes(), shipmentId: shipment.id } } : shipment)) }) } }) }),
     },
   ],
 })

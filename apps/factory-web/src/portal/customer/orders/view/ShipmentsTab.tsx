@@ -1,10 +1,11 @@
 'use client'
 
-import { useState, type ReactNode } from 'react'
+import { Fragment, useState, type ReactNode } from 'react'
 import NextLink from 'next/link'
 import { AlertTriangle, Banknote, CheckCheck, ChevronRight, Copy, ExternalLink, Factory, Hourglass, Link2, MapPin, Package, RotateCcw, Truck, Undo2, Upload, Warehouse } from 'lucide-react'
 import { SummaryTable } from '@nexus/ui/components'
 import { Button, Pill } from '@nexus/ui/primitives'
+import { BoxList } from '../../../../lib/box-receipt/view/BoxList'
 import { RecordPicture } from '../../../../lib/record-picture/view/RecordPicture'
 import type { RowPicture } from '../../../../lib/record-picture/model'
 import type { OrderRecord, ShipmentClaim, ShipmentRead, ShipmentsRead } from '../api'
@@ -160,7 +161,21 @@ function Shipments({ model, record, read, actions }: { model: OrderRecordViewMod
         <RowGroup>
           {shown.map((shipment, index) => (
             // owb-po6.3: the customer's own count ("shipment 1"), never the office's SH- series.
-            <ShipmentRow key={shipment.id} shipment={shipment} seq={index + 1} record={record} model={model} actions={actions} />
+            <Fragment key={shipment.id}>
+              <ShipmentRow shipment={shipment} seq={index + 1} record={record} model={model} actions={actions} />
+              {shipment.boxes ? (
+                <div className="fw-pord-boxes" role="group" aria-label={page('ship.list.boxesOf', { seq: index + 1 })}>
+                  <BoxList
+                    boxes={shipment.boxes}
+                    door="portal"
+                    busy={model.boxActs?.busy}
+                    failure={model.boxActs?.failure?.shipmentId === shipment.id ? model.boxActs.failure.why : null}
+                    held={model.boxActs?.held}
+                    onAct={(act) => actions?.onBox?.(shipment.id, act)}
+                  />
+                </div>
+              ) : null}
+            </Fragment>
           ))}
         </RowGroup>
       ) : null}

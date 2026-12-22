@@ -146,7 +146,7 @@ async function unique<T>(work: () => Promise<T>, message: string): Promise<T> {
 }
 
 /** The company of a write: one the caller keeps packaging for. */
-function assertCompany(caller: CommandCaller, companyId: string, partyId?: string | null): void {
+export function assertCompany(caller: CommandCaller, companyId: string, partyId?: string | null): void {
   const context = officeContextOf(caller)
   assertMay(context, SHIPPING_SETTINGS_VIEW, SHIPPING_PACKAGING_MANAGE, { companyId, ...(partyId ? { partyId } : {}) }, 'Company')
 }
@@ -400,7 +400,7 @@ interface LabelValues {
 const labelOf = (row: TemplateRow): LabelValues => ({ rows: markRowsOf(row), logos: templateView(row).logos.map(({ fileId }) => ({ fileId })), showCode: row.showCode, language: row.language })
 
 /** The label after the input over what is there (a part left out stays), refused in words at its field. */
-function labelAfter(before: LabelValues, body: LabelInput & { readonly language?: string | undefined }): LabelValues {
+export function labelAfter(before: LabelValues, body: LabelInput & { readonly language?: string | undefined }): LabelValues {
   if (body.fields && body.rows) invalid([{ path: 'body/fields', message: 'Send the rows, or only their fields: not both.' }], 'mark template')
   const rows = body.rows ? body.rows.map((row) => cleanMarkRow({ ...row, id: row.id ?? (row.kind === 'FIELD' ? row.field : newId()) } as MarkTemplateRow)) : body.fields ? rowsOfFields(body.fields) : before.rows
   const next = { rows, logos: body.logos?.map(({ fileId }) => ({ fileId })) ?? before.logos, showCode: body.showCode ?? before.showCode, language: body.language ?? before.language }

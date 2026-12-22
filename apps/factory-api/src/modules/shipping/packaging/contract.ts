@@ -164,6 +164,12 @@ export const createTemplateContract = defineContract({
   response: { 201: output({ template: templateSchema }) },
 })
 
+/** Box labels: a template as the screen holds it (saved or not) → its label as a PDF, with invented facts. */
+export const testLabelContract = defineContract({
+  body: input({ companyId: id(), partyId: id().nullable().optional(), ...label, language }),
+  response: {},
+})
+
 export const changeTemplateContract = defineContract({
   params: input({ templateId: id() }),
   body: input({ version, ...label, language: language.optional(), active }),

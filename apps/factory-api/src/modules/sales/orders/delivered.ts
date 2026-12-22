@@ -147,7 +147,7 @@ interface DeliveryFacts {
 async function deliveryFactsOf(db: FactoryClient, shipments: readonly { readonly id: string }[]): Promise<DeliveryFacts> {
   const ids = shipments.map((shipment) => shipment.id)
   if (ids.length === 0) return { events: new Map(), labelled: new Set(), problems: new Map(), typedEtas: new Map() }
-  const ends = await db.trackingEvent.findMany({ where: { shipmentId: { in: ids }, status: { in: ['DELIVERED', 'RETURNED'] } }, select: { id: true, shipmentId: true, status: true, source: true, description: true, recordedAt: true }, orderBy: [{ recordedAt: 'asc' }, { id: 'asc' }] })
+  const ends = await db.trackingEvent.findMany({ where: { shipmentId: { in: ids }, status: { in: ['DELIVERED', 'RETURNED'] }, /* one box received by a person is not the shipment's end (shipping/box-receipt) */ NOT: { source: 'MANUAL', parcelId: { not: null } } }, select: { id: true, shipmentId: true, status: true, source: true, description: true, recordedAt: true }, orderBy: [{ recordedAt: 'asc' }, { id: 'asc' }] })
   const events = new Map<string, EndEvent[]>()
   for (const { shipmentId, ...event } of ends) events.set(shipmentId, [...(events.get(shipmentId) ?? []), event])
   const parcels = await db.parcel.findMany({ where: { shipmentId: { in: ids }, OR: [{ trackingNumber: { not: null } }, { carrierParcelId: { not: null } }] }, select: { shipmentId: true, carrierParcelId: true } })

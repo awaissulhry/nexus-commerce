@@ -1,4 +1,5 @@
 import { issuePath, type ApiError } from '../../lib/api/errors'
+import { boxPath } from '../../lib/box-receipt/model'
 
 /**
  * The portal Sign in's rules without a screen (B-W2b-164, SCR-026; design portal.signin): which portal the address names,
@@ -70,9 +71,12 @@ const RESERVED = new Set(['signin', 'unsubscribe'])
 
 /**
  * The page the person was going to (the frame sends `/p/signin?next=<path + query + #anchor>`): only a portal address of
- * this site — never another site, never the sign-in page itself. Null for anything else.
+ * this site — never another site, never the sign-in page itself — or the box a label's QR names (`/box/<code>`, which looks
+ * the box up in the person's own organisation). Null for anything else.
  */
 export function safeNext(value: string | null | undefined): string | null {
+  const box = boxPath(value)
+  if (box) return box
   if (!value || value.length > 2000 || !value.startsWith('/p/') || value.startsWith('//') || /[\\\u0000-\u001f]/.test(value)) return null
   let url: URL
   try {

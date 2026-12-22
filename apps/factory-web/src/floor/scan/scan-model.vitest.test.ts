@@ -1,6 +1,6 @@
 import { formatScanId, tenantTag } from '@nexus/factory-domain/numbering/scan-id'
 import { describe, expect, it } from 'vitest'
-import { isCutTicketNumber, isTrolleyLabel, planScan, readScan, resultCode, resultType } from './scan-model'
+import { boxCodeOfLink, isCutTicketNumber, isTrolleyLabel, planScan, readScan, resultCode, resultType } from './scan-model'
 
 const TAG = tenantTag('0190f0e2-4c1d-7a3b-9e55-2f1c8d7a6b10')
 const OTHER = tenantTag('0190f0e2-0000-7000-8000-000000000001')
@@ -123,5 +123,31 @@ describe('what is asked, with the person\'s permissions (fail closed)', () => {
     expect(resultType({ kind: 'unknown', code: 'x', reason: 'notFound' })).toBeNull()
     expect(resultType({ kind: 'notOnFloor', type: 'lot', code: 'x' })).toBe('lot')
     expect(resultType({ kind: 'machine', id: 'm', code: 'DEMO-SEW-21', type: { labelIt: 'Lineare', labelEn: 'Lockstitch', icon: 'needle' }, makeModel: null, station: null, line: null, status: 'DOWN', statusSince: '2026-10-31T08:00:00.000Z', locked: false, openJob: null, openRequests: 1 })).toBe('machine')
+  })
+})
+
+describe("a box label's QR is a web link: the floor reads the box's code out of it", () => {
+  it('reads /box/<code> of any host as the bare code, decoded once, and the bare code as before', () => {
+    expect(readScan('https://factory.example/box/SH-48213-2', TAG)).toEqual(readScan('SH-48213-2', TAG))
+    expect(readScan(' http://localhost:3000/box/SH-48213-2 ', TAG)).toEqual({ kind: 'free', code: 'SH-48213-2' })
+    for (const code of ['SH/26-12', 'SH#26-1', 'SH%26-1']) expect(boxCodeOfLink(`https://factory.example/box/${encodeURIComponent(code)}`), code).toBe(code)
+    expect(boxCodeOfLink('SH-48213-2')).toBeNull()
+  })
+
+  it('no other link is a box, nor a badly encoded one: read as it is, no lookup finds it', () => {
+    for (const other of [
+      'https://factory.example/box/',
+      'https://factory.example/box/SH-48213-2/more',
+      'https://factory.example/w/SCA/box/SH-48213-2',
+      'https://factory.example/box/SH-48213-2?x=1',
+      'https://factory.example/box/SH-48213-2#x',
+      'https://user:pass@factory.example/box/SH-48213-2',
+      'ftp://factory.example/box/SH-48213-2',
+      'https://factory.example/box/no-box',
+      'https://factory.example/box/%E0%A4%A-1',
+    ]) {
+      expect(boxCodeOfLink(other), other).toBeNull()
+      expect(readScan(other, TAG), other).toEqual({ kind: 'free', code: other })
+    }
   })
 })

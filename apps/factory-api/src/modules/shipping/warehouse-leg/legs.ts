@@ -45,6 +45,16 @@ const actorIdOf = (tools: Pick<CommandTools, 'context'>): string | null => (tool
 
 // ---- the acts -------------------------------------------------------------------------------------------------------------------
 
+/**
+ * Inside a command on the shipment (its row locked, the refusals checked): it arrived at our warehouse — the leg, ONE audit row, one
+ * event. "It arrived at the warehouse" (below) and the last box received there (../box-receipt) both write through here.
+ */
+export async function arriveInCommand(tools: CommandTools, current: ShipmentHeader, leg: { readonly id: string; readonly warehouseSiteId: string }): Promise<void> {
+  await tools.tx.shipmentWarehouseLeg.update({ where: { id: leg.id }, data: { arrivedAt: tools.now, arrivedById: actorIdOf(tools), version: { increment: 1 } }, select: { id: true } })
+  tools.audit({ action: LEG_ARRIVED_ACTION, recordType: 'Shipment', recordId: current.id, companyId: current.companyId, siteId: current.siteId, before: { arrivedAt: null }, after: { arrivedAt: iso(tools.now), warehouseSiteId: leg.warehouseSiteId } })
+  tools.emit({ type: 'shipment.arrived_at_warehouse', subject: current.id, companyId: current.companyId, siteId: current.siteId, payload: { shipmentId: current.id, number: current.number, warehouseSiteId: leg.warehouseSiteId, salesOrderIds: await ordersOfShipment(tools.tx, current), partyId: current.partyId } })
+}
+
 /** POST /shipping/shipments/:shipmentId/arrived (shipping.manage). */
 export async function markArrived(caller: CommandCaller, shipmentId: string, body: { readonly version?: number | undefined }, idempotencyKey?: string) {
   const shipment = await officeShipment(caller, shipmentId, SHIPPING_MANAGE)
@@ -53,9 +63,7 @@ export async function markArrived(caller: CommandCaller, shipmentId: string, bod
     const leg = await legOf(tools.tx, current.id)
     if (!leg) refusedLeg('NO_LEG')
     refuseFirst(legProblems('ARRIVED', factsOf(current, leg)))
-    await tools.tx.shipmentWarehouseLeg.update({ where: { id: leg.id }, data: { arrivedAt: tools.now, arrivedById: actorIdOf(tools), version: { increment: 1 } }, select: { id: true } })
-    tools.audit({ action: LEG_ARRIVED_ACTION, recordType: 'Shipment', recordId: current.id, companyId: current.companyId, siteId: current.siteId, before: { arrivedAt: null }, after: { arrivedAt: iso(tools.now), warehouseSiteId: leg.warehouseSiteId } })
-    tools.emit({ type: 'shipment.arrived_at_warehouse', subject: current.id, companyId: current.companyId, siteId: current.siteId, payload: { shipmentId: current.id, number: current.number, warehouseSiteId: leg.warehouseSiteId, salesOrderIds: await ordersOfShipment(tools.tx, current), partyId: current.partyId } })
+    await arriveInCommand(tools, current, leg)
     return { shipmentId: current.id, arrivedAt: iso(tools.now), version: tools.record!.version }
   })
   return result

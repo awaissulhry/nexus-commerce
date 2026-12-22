@@ -32,6 +32,9 @@
 /* ── Shipments: a parcel's line under its shipment (its tracking number, Copy, Track ›) ── */
 .fw-pord-row-t small.fw-pord-parcel-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-2) var(--nds-space-8); margin-top: var(--nds-space-2); }
 
+/* ── Shipments: the boxes of a shipment under its row (lib/box-receipt) ── */
+.fw-pord-boxes { min-width: 0; padding: 0 var(--nds-space-10) var(--nds-space-6); }
+
 /* ── Shipments: the note under the rows (the factory's warehouse waits for your label · we have it) ── */
 .fw-pord-note { display: flex; align-items: flex-start; gap: var(--nds-space-10); padding: var(--nds-space-10) var(--nds-space-12); border-radius: var(--nds-radius-lg); border: 1px solid var(--nds-border); min-width: 0; }
 .fw-pord-note > svg { flex: none; margin-top: 2px; }
