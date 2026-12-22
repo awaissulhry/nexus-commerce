@@ -1,5 +1,5 @@
 {
-  "title": "Magazzino",
+  "title": "Giacenze",
   "close": "Chiudi",
   "open": "Apri",
   "again": "Riprova",
@@ -407,8 +407,8 @@
       "title": "Trovati altrove",
       "hide": "Pelle {code}",
       "openHide": "Apri la pelle",
-      "basket": "cesta {name}",
-      "openBasket": "Apri la cesta",
+      "basket": "cesto {name}",
+      "openBasket": "Apri il cesto",
       "ready": "pronto da spedire",
       "since": "da {when}",
       "box_one": "{number} · {count} collo",
@@ -669,7 +669,9 @@
     "LEFT": "partito con un collo",
     "FROM_CUSTOMER": "tornato da un cliente",
     "BETWEEN_PLANTS": "tra due sedi",
-    "START": "c’era dall’inizio"
+    "START": "c’era dall’inizio",
+    "countedAndWritten": "contato da {counted}, scritto da {by}",
+    "countedBy": "contato da {counted}"
   },
   "history": {
     "find": "Materiale, posto, lotto, nota…",

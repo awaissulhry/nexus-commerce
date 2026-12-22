@@ -7,6 +7,7 @@ import { WindowShell } from '../../../../../lib/window-shell/view/WindowShell'
 import { actSaid } from '../model'
 import type { Say } from '../say'
 import type { ActBackState } from '../use-act-back'
+import { actWho } from './Acts'
 
 /** "Take back…" of something that happened to the stock: what goes back, and a word why. View only. */
 export function ActBackWindow({ state, say, onNote, onPress, onClose }: { readonly state: ActBackState; readonly say: Say; readonly onNote: (note: string) => void; readonly onPress: () => void; readonly onClose: () => void }) {
@@ -23,7 +24,7 @@ export function ActBackWindow({ state, say, onNote, onPress, onClose }: { readon
       icon={Undo2}
       tone="slate"
       title={t('undo.title')}
-      subtitle={[t(what.key, what.params), say.when(act.at), act.by].filter(Boolean).join(' · ')}
+      subtitle={[t(what.key, what.params), say.when(act.at), actWho(act, say)].filter(Boolean).join(' · ')}
       closeHeld={state.busy ? t('busy') : null}
       act={{ words: t(second ? 'undo.ask' : 'undo.press'), icon: <Undo2 size={14} aria-hidden />, onAct: onPress, busy: state.busy }}
     >

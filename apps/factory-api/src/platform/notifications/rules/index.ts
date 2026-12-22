@@ -20,6 +20,8 @@ import { QUALITY_ALERT_RULES } from '../../../modules/quality/rules/notices'
 // B-W2b-125: a new incident report to the safety roles; an INAIL filing's reminders before and at its 48-hour deadline.
 import { INCIDENT_RULES } from '../../../modules/safety/incidents/notices'
 import { RELEASE_WAIT_RULES } from '../../../modules/quality/final/notices'
+// A stock count waits for its second person, or for who may correct the stock.
+import { COUNT_NOTICE_RULES } from '../../../modules/inventory/counts/notices'
 // B-W2b-177: a document of a record stops being valid soon (SYSTEM to the record's owner and followers).
 import { EXPIRY_RULES } from '../../files/expiry/notices'
 // B-W2b-F17: the holder of a dead link with no renewer asked for a new one (SYSTEM to the person who made the link).
@@ -89,6 +91,8 @@ export const FAN_OUT_RULES: readonly FanOutRule[] = Object.freeze([...THREAD_RUL
   ...INCIDENT_RULES,
   // quality.release_waits (ASSIGNMENT to who keeps the missing paper, or may release a checked basket as the second person).
   ...RELEASE_WAIT_RULES,
+  // inventory.count_changed, submitted (APPROVAL to who may say the second yes, or apply it); settled when it is answered.
+  ...COUNT_NOTICE_RULES,
   // B-W2b-177: a document expires within 30, then 7 days (SYSTEM to who added it and the record's followers).
   ...EXPIRY_RULES,
   // B-W2b-F17: a dead link with no renewer asked for again (SYSTEM to who made the link, with the reader's note).

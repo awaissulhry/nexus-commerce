@@ -669,7 +669,9 @@
     "LEFT": "left with a box",
     "FROM_CUSTOMER": "back from a customer",
     "BETWEEN_PLANTS": "between two plants",
-    "START": "there from the start"
+    "START": "there from the start",
+    "countedAndWritten": "counted by {counted}, written by {by}",
+    "countedBy": "counted by {counted}"
   },
   "history": {
     "find": "Material, place, lot, note…",

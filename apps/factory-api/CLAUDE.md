@@ -737,7 +737,8 @@ B-W2b-124 `modules/plant/statutory` (QHS-205; D.Lgs. 81/2008 art. 71: results ke
   `noteForPerson` (purchasing/order-now/tell-person.ts) = a worker's note for the presser, or for the colleagues who may when they can not act any more.
 - A customer who sends less than its order needs: `POST /inventory/receipts/customer/all` {orderId, all} (or `thatIsAll` on the receipt) = "that is all, go
   on": `CustomerMaterial.saidAllAt|saidAllById`; every read of what a customer still owes leaves such a row out; `all: false` takes it back, and so does
-  a list that needs more than before.
+  a list that needs more than before or its delivery taken back. A material of which nothing came is never ended by it (`refusal/NOTHING_CAME` when that is
+  all there is), and an ended row takes nothing of what comes for another order (`shareReceived`'s `had`).
 - `GET …/window`, `…/from-customer`, `…/without-order` = what each window shows; `GET /inventory/deliveries` = the tab; none of them holds money.
 
 ## Stock: where it is, give, move, count (`src/modules/inventory/stock-now/`)
@@ -752,16 +753,19 @@ B-W2b-124 `modules/plant/statutory` (QHS-205; D.Lgs. 81/2008 art. 71: results ke
   the move's locks first; a second person is asked for a big difference, for one person's small ones of a material together over 30 days, and for
   goods taken off a hold place). A count that needed a yes goes back with one (count-back.ts: a count that waits; nothing moves before); the ledger's reverse refuses its moves
   (`refusal/COUNT_NEEDS_TWO`, on a ledger row `needsTwo`). `POST …/acts/:moveId/back` = the whole act, also a whole count: inventory.reverse, or who did it within 5 minutes with the act's
-  right. Give, move and back serve the floor too (own site, own device).
+  right; a give whose work holds less of it by now does not go back (`PART_BACK`; issue `shortAtWork`, also in the pick's own reversal). Give, move and back serve the floor too (own site, own device).
 - A material WITHOUT lots that lies at a QUARANTINE place is on hold everywhere: `quality/holds/stock.ts heldByQualityHolds(…).places` for whoever
   offers or counts stock, and the ledger (`locations-depth/moves.ts placeRefusals`) refuses an ISSUE or a TRANSFER to an open place
   (`warehouse/HOLD_PLACE`; with quality.lots.release or .override a warning passed with a reason), and an ADJUSTMENT, a COUNT or the way back that takes
   it off there; nor does the place itself get another kind while such goods lie there (`locations.ts keepsItsHold`); unless Quality does it or postMoves is told `holdSaid` (a second person said yes; the one who put it there takes it back at once).
 - An issue without a named place never takes from outside the house (AWAY_PLACES: a workshop, a customer, a van) and does not count it as there.
 - What the PLAN counts as stock (`planning/store.ts readStock`): never goods outside the house (AWAY_PLACES) nor a customer's own; what a kit has at a
-  workshop counts as given to its work order (`atWorkshopsFor`), also after the job is closed. `readiness/missing.ts missingFor`: `leftOut` not empty =
+  workshop counts as given to its work order (`atWorkshopsFor`: sent less used, lost and back, never the whole kit), also after the job is closed. `readiness/missing.ts missingFor`: `leftOut` not empty =
   never "enough": what the customer sends itself (from the list of materials, planned or not; sent back or on hold is not here), a line of another plant.
-- Closing an outside job asks when nobody booked what the workshop used (`override/USE_NOT_BOOKED`, passed with a reason).
+- Closing an outside job asks when nobody booked what the workshop used (`override/USE_NOT_BOOKED`, passed with a reason). Its kit takes no other customer's
+  lot (`assertOwnGoods`; `GET /inventory/stock?forWorkOrderId=` lists what a work order may take) and nothing Quality holds; nor does a transfer (`heldAtPlaces`).
+- A count that waits tells who may say the second yes (`counts/notices.ts`: never who counted; also who may correct when the counter may not), until it is applied.
+- A unit in a letter, a paper or a chat is `purchasing/document.ts uomText(uom, language)`, never the code.
 
 ## Integrations (`src/platform/{gateway,secrets,inbound}/`, plan A1 §4, §5.4)
 - `gateway/`: EVERY call to an outside service is `processGateway().call(gatewayAccount(caller, accountId),

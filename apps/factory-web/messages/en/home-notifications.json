@@ -216,6 +216,10 @@
         "releasePaper": "Basket {record} passed its check. A paper is missing: add it, then release the basket",
         "releaseSecond": "Basket {record} passed its check. A second person must release it"
       },
+      "counts": {
+        "second": "{actor} asks you for the second yes: count {record} of {title}",
+        "apply": "{actor} counted {title}. Look at count {record} and write it into the stock"
+      },
       "mentioned": "{actor} mentioned you on {record}",
       "designerAsked": "{customer} asks for help with the graphics of {record}",
       "designer": {

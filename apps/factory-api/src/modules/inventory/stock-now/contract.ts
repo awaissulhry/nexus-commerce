@@ -92,7 +92,7 @@ const act = output({
   to: z.array(z.string()),
   orders: z.array(output({ id: id(), number: z.string() })),
   workOrders: z.array(z.string()),
-  count: output({ id: id(), number: z.string(), place: z.string().nullable() }).nullable(),
+  count: output({ id: id(), number: z.string(), place: z.string().nullable(), /** Who counted it; `by` is who wrote it into the stock. */ countedBy: z.array(z.string()) }).nullable(),
   receipt: output({ id: id(), number: z.string(), supplier: z.string() }).nullable(),
   note: z.string().nullable(),
   back: z.discriminatedUnion('way', [output({ way: z.literal('PRESS'), second: z.literal(true).optional() }), output({ way: z.literal('DELIVERY') }), output({ way: z.literal('NONE'), why: z.enum(NO_BACK) })]),

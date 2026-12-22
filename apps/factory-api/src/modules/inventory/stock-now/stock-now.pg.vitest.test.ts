@@ -12,6 +12,9 @@ import { seed as seedNumbering } from '../../../../../../packages/factory-db/see
 import { seed as seedProduction } from '../../../../../../packages/factory-db/seed/production'
 import { seed as seedReasons } from '../../../../../../packages/factory-db/seed/reasons'
 import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
+import { fanOut } from '../../../platform/notifications/fan-out'
+import { systemContext } from '../../../platform/outbox/system'
+import { callerFor } from '../../../core/command'
 import { buildApp } from '../../../core/app'
 import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
@@ -767,6 +770,70 @@ describe('the second person of a big count', { timeout: 120_000 }, () => {
     // The shelf's number moved once.
     expect(await oldWay()).toContain('refusal/COUNT_NEEDS_TWO')
     expect(await zipsAt(RACK)).toBe(start - 40)
+  })
+})
+
+describe('who is told, and who is named', { timeout: 120_000 }, () => {
+  const person = async (session: string, name: string, permissions: readonly Permission[], over: { sites?: string[]; parties?: string[] } = {}) => {
+    const id = (SESSIONS[session] as { actorId: string }).actorId
+    const role = newId()
+    await admin(`INSERT INTO "User" (id, "tenantId", email, "displayName", status) VALUES ($1, $2, $3, $4, 'ACTIVE')`, [id, A.tenant, `${session.toLowerCase()}-${id.slice(-6)}@example.com`, name])
+    await admin(`INSERT INTO "Role" (id, "tenantId", key, name, audience, permissions, "updatedAt") VALUES ($1, $2, $3, $3, 'OFFICE', $4, now())`, [role, A.tenant, `told-${session.toLowerCase()}`, ['home.view', ...permissions]])
+    await admin(`INSERT INTO "RoleAssignment" (id, "tenantId", "userId", "roleId", "allCompanies", "siteIds", "partyIds", "validFrom") VALUES ($1, $2, $3, $4, true, $5::uuid[], $6::uuid[], '2026-01-01')`, [newId(), A.tenant, id, role, over.sites ?? [], over.parties ?? []])
+  }
+  const told = async (countId: string) => {
+    for (const event of await admin<Json>(`SELECT id, type, payload, "companyId", "siteId" FROM "OutboxEvent" WHERE type LIKE 'inventory.count_%' AND payload->>'countId' = $1 ORDER BY "occurredAt", id`, [countId])) {
+      const eventId = event.id as string
+      await fanOut(callerFor(database, systemContext(A.tenant, `told-${eventId}`)), { eventId, type: event.type, payload: event.payload, companyId: event.companyId, siteId: event.siteId } as never)
+    }
+    return admin<Json>(`SELECT u."displayName" AS who, n."messageKey" AS key, n.category::text AS category, n."recordType" AS type, n."recordLabel" AS label, n.params, n."doneAt" IS NOT NULL AS done FROM "Notification" n JOIN "User" u ON u.id = n."userId" WHERE n."recordId" = $1 ORDER BY u."displayName"`, [countId])
+  }
+  const version = async (id: string) => (await admin<{ version: number }>(`SELECT version FROM "StockCount" WHERE id = $1`, [id]))[0]!.version
+  const countZips = async (session: string, to: number) => {
+    const seen = await ok(session, 'GET', `/inventory/now/count?siteId=${A.siteA1}&locationId=${RACK}`)
+    return ok(session, 'POST', '/inventory/now/count', { siteId: A.siteA1, locationId: RACK, lines: (seen.lines as Json[]).map((line) => ({ locationId: line.locationId, itemId: line.item.id, itemColourId: line.colour?.id ?? null, lotId: line.lot?.id ?? null, hideId: line.hide?.id ?? null, says: line.says, counted: line.item.id === ZIP ? String(to) : line.says })) })
+  }
+
+  beforeAll(async () => {
+    await person('warehouse', 'Seed Walter', WAREHOUSE)
+    await person('second', 'Seed Sofia', WAREHOUSE)
+    await person('counter', 'Seed Carla', ['inventory.stock.view', 'inventory.counts.view', 'inventory.counts.manage'])
+    await person('viewer', 'Seed Vito', ['inventory.stock.view'])
+    await person('otherSite', 'Seed Bruno', WAREHOUSE, { sites: [A.siteB1] })
+    await person('otherBrand', 'Seed Olga', WAREHOUSE, { parties: [A.supplier] })
+  })
+
+  it('a count that needs a second person tells the others who may say yes, once, until it is in the stock; the history names both', async () => {
+    await adjust(RACK, '5000')
+    const start = await zipsAt(RACK)
+    const big = await countZips('warehouse', start - 4000)
+    expect(big.waits).toBe('SECOND_PERSON')
+    const notices = await told(big.count.id)
+    expect(notices).toEqual([{ who: 'Seed Sofia', key: 'notifications.counts.second', category: 'APPROVAL', type: 'StockCount', label: big.count.number, params: expect.objectContaining({ title: 'A3-2' }), done: false }])
+    expect(JSON.stringify(notices)).not.toMatch(/amount|value|EUR|price|cost/i)
+    expect(await told(big.count.id)).toHaveLength(1)
+    // A yes alone moves nothing: it stays until the difference is written.
+    await ok('second', 'POST', `/inventory/stock-counts/${big.count.id}/approve`, { version: await version(big.count.id) }, 200)
+    expect((await told(big.count.id))[0]!.done).toBe(false)
+    await ok('second', 'POST', `/inventory/stock-counts/${big.count.id}/apply`, { version: await version(big.count.id) }, 200)
+    expect((await told(big.count.id))[0]!.done).toBe(true)
+    const act = (await ok('viewer', 'GET', `/inventory/now/history?siteId=${A.siteA1}&itemId=${ZIP}&kind=COUNTED&limit=20`)).acts.find((row: Json) => row.count?.id === big.count.id)
+    expect(act).toMatchObject({ by: 'Seed Sofia', count: { countedBy: ['Seed Walter'] } })
+  })
+
+  it('a small count tells nobody; one of a person who may not correct the stock tells those who may; sent back, it ends', async () => {
+    const start = await zipsAt(RACK)
+    const small = await countZips('second', start - 10)
+    expect(small.waits).toBeNull()
+    expect(await told(small.count.id)).toEqual([])
+    const waiting = await countZips('counter', start - 20)
+    expect(waiting.waits).toBe('CORRECTION')
+    expect((await told(waiting.count.id)).map((row) => [row.who, row.key, row.done])).toEqual([
+      ['Seed Sofia', 'notifications.counts.apply', false],
+      ['Seed Walter', 'notifications.counts.apply', false],
+    ])
+    await ok('second', 'POST', `/inventory/stock-counts/${waiting.count.id}/send-back`, { version: await version(waiting.count.id), reason: 'Count the lower shelf too (made-up).' }, 200)
+    expect((await told(waiting.count.id)).map((row) => row.done)).toEqual([true, true])
   })
 })
 
