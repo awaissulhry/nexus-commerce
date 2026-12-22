@@ -89,6 +89,8 @@ export const takeBacksContract = defineContract({
       acts: z.array(act),
       /** What a take-back of the confirm leaves and names before the press. */
       confirm: output({ paperSent: z.array(z.string()), depositAsked: z.boolean(), teamsStay: z.boolean(), draftWorkOrders: z.array(z.string()) }),
+      /** The questions that ended with the order when it closed: they stay ended, who opens it again asks anew what is still needed. */
+      asksEnded: z.number().int(),
     }),
   },
 })

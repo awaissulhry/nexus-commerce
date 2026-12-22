@@ -63,6 +63,7 @@ const takeBacksSchema = z.object({
   version: z.number().int(),
   acts: z.array(z.object({ kind: z.enum(['PROMISE', 'PRIORITY', 'PRINT', 'CONFIRM', 'CANCEL', 'CLOSE']), at: z.string(), by: z.string().nullable(), from: z.string().nullable(), to: z.string().nullable(), told: z.boolean(), door: takeBackDoorOut() })),
   confirm: z.object({ paperSent: z.array(z.string()), depositAsked: z.boolean(), teamsStay: z.boolean(), draftWorkOrders: z.array(z.string()) }),
+  asksEnded: z.number().int().default(0),
 })
 export type TakeBacks = z.infer<typeof takeBacksSchema>
 export type TakeBackAct = TakeBacks['acts'][number]

@@ -1026,7 +1026,9 @@
       "deposit": "L’acconto non è più chiesto. Il prossimo sì lo chiede di nuovo.",
       "teams": "Le squadre restano sull’ordine.",
       "drafts": "Le bozze degli ordini di lavoro restano: {numbers}.",
-      "cancelled": "L’ordine ha il passo che aveva, con lo stesso acconto e gli stessi pagamenti. Le bozze degli ordini di lavoro e le richieste del cliente restano chiuse: rifatele o rispondete di nuovo."
+      "cancelled": "L’ordine ha il passo che aveva, con lo stesso acconto e gli stessi pagamenti. Le bozze degli ordini di lavoro e le richieste del cliente restano chiuse: rifatele o rispondete di nuovo.",
+      "asks_one": "{count} domanda è finita con l’ordine e resta chiusa. Falla di nuovo se ti serve ancora.",
+      "asks_other": "{count} domande sono finite con l’ordine e restano chiuse. Rifai quelle che ti servono ancora."
     },
     "why": "Perché",
     "whyHint": "Resta nella cronologia, con il tuo nome.",

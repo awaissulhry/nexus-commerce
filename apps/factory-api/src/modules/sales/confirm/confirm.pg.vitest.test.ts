@@ -529,6 +529,10 @@ describe('the end of an order taken back', () => {
     await force(`UPDATE "SalesOrder" SET status = 'SHIPPED' WHERE id = $1`, [id])
     await ok('closer', 'POST', `${orderUrl(id)}/close`, { version: (await orderNow(id)).version, reason: 'Made-up: the rest is a gift' })
     expect(await actOf(id)).toMatchObject({ kind: 'CLOSE', from: 'SHIPPED', door: { offered: true, held: null } })
+    // What still waited for an answer ended with it and stays ended: counted, for the window says it before the press.
+    expect((await ok('sales', 'GET', `${orderUrl(id)}/take-backs`)).asksEnded).toBe(0)
+    await force(`INSERT INTO "AuditLog" (id, "tenantId", "companyId", audience, "actorId", action, "recordType", "recordId", after, "requestId") SELECT $1, "tenantId", "companyId", 'SYSTEM', $1, 'orders.endAsks', 'SalesOrder', id, $3, 'made-up' FROM "SalesOrder" WHERE id = $2`, [newId(), id, JSON.stringify({ approvalRequestIds: [newId()], taskIds: [newId()], changeRequestIds: [newId()] })])
+    expect((await ok('sales', 'GET', `${orderUrl(id)}/take-backs`)).asksEnded).toBe(2)
     await expect(admin(`UPDATE "SalesOrder" SET status = 'SHIPPED', "closedAt" = NULL WHERE id = $1`, [id])).rejects.toThrow(/it never changes/)
     expect((await call('reader', 'POST', `${orderUrl(id)}/close/take-back`, {})).statusCode).toBe(403)
     expect(await ok('sales', 'POST', `${orderUrl(id)}/close/take-back`, {})).toMatchObject({ status: 'SHIPPED' })

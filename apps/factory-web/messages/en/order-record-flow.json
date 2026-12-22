@@ -1026,7 +1026,9 @@
       "deposit": "The deposit is not asked any more. The next yes asks it again.",
       "teams": "The teams stay on the order.",
       "drafts": "The draft work orders stay: {numbers}.",
-      "cancelled": "The order has the step it had, with the same deposit and payments. Draft work orders, and what was asked of us on it, stay closed: make or answer them again."
+      "cancelled": "The order has the step it had, with the same deposit and payments. Draft work orders, and what was asked of us on it, stay closed: make or answer them again.",
+      "asks_one": "{count} question ended with the order and stays ended. Ask it again if you still need it.",
+      "asks_other": "{count} questions ended with the order and stay ended. Ask again what you still need."
     },
     "why": "Why",
     "whyHint": "It stays in the history, with your name.",

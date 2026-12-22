@@ -9,10 +9,16 @@ import { actsSaid, confirmLeaves, leavesOf, needsWindow, refusalText } from './m
 
 const door = { offered: true, held: null, stands: [], asksReason: false }
 const act = (kind: TakeBackAct['kind'], over: Partial<TakeBackAct> = {}): TakeBackAct => ({ kind, at: '2026-12-01T10:00:00.000Z', by: 'Seed Sales', from: null, to: null, told: false, door, ...over }) as TakeBackAct
-const read = (acts: TakeBackAct[], confirm: Partial<TakeBacks['confirm']> = {}): TakeBacks => ({ orderId: 'o', number: 'SEED-SO-1', version: 3, acts, confirm: { paperSent: [], depositAsked: false, teamsStay: false, draftWorkOrders: [], ...confirm } })
+const read = (acts: TakeBackAct[], confirm: Partial<TakeBacks['confirm']> = {}): TakeBacks => ({ orderId: 'o', number: 'SEED-SO-1', version: 3, acts, confirm: { paperSent: [], depositAsked: false, teamsStay: false, draftWorkOrders: [], ...confirm }, asksEnded: 0 })
 const f = createTranslator('en', CATALOGUE.en[ORDER_FLOW_NS] ?? {})
 
 describe('"Take back…" of an order', () => {
+  it('"Open the order again": one press while nothing was asked; what ended with it is counted and said first', () => {
+    expect(needsWindow(act('CLOSE'), leavesOf(act('CLOSE'), read([act('CLOSE')]), f))).toBe(false)
+    const leaves = leavesOf(act('CLOSE'), { ...read([act('CLOSE')]), asksEnded: 2 }, f)
+    expect(leaves).toEqual(['2 questions ended with the order and stay ended. Ask again what you still need.'])
+    expect(needsWindow(act('CLOSE'), leaves)).toBe(true)
+  })
   it('says each act in words, in both languages', () => {
     for (const locale of LOCALES) {
       const words = createTranslator(locale, CATALOGUE[locale][ORDER_FLOW_NS] ?? {})
