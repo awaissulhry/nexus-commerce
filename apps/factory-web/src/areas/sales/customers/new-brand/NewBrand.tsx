@@ -146,7 +146,7 @@ function Window({ open, onClose, onChanged }: NewBrandProps) {
     doneWithUndo({
       message: (
         <>
-          <Link href={recordHref(prefix, SIDES.customers, answer.party.id)}>{brand}</Link> {t(withLogin ? 'said.bothAfter' : 'said.brandAfter')}
+          <Link className="fw-undo-link" href={recordHref(prefix, SIDES.customers, answer.party.id)}>{brand}</Link> {t(withLogin ? 'said.bothAfter' : 'said.brandAfter')}
         </>
       ),
       undo: async (undoKey) => {

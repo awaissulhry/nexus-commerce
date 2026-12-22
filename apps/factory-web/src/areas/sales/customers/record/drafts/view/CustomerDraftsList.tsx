@@ -54,7 +54,7 @@ export interface CustomerDraftsListActions {
   readonly onShowUpdates?: () => void
 }
 
-export const DRAFTS_NAMESPACES = ['parties', 'orders', SHEET_NS, 'lists'] as const
+export const DRAFTS_NAMESPACES = ['parties', 'orders', SHEET_NS, 'lists', DRAFT_NS] as const
 
 export function CustomerDraftsList(props: { model: CustomerDraftsListModel; actions?: CustomerDraftsListActions }) {
   return (
@@ -114,7 +114,7 @@ function DraftsList({ model, actions }: { model: CustomerDraftsListModel; action
       const ready = data ? readyOf(data) : null
       if (!ready) return <span>—</span>
       // od-w2.3 (R1): "N still open" in the draft part's own words (information, never a hold); nothing open: "Nothing is open."
-      return <span className="fw-cwd-inline is-wrap">{ready.open === 0 ? dt('still.none') : ready.open === 1 ? dt('still.count_one', { n: 1 }) : dt('still.count_other', { n: ready.open })}</span>
+      return <span className="fw-cwd-inline is-wrap">{ready.open === 0 ? dt('still.none') : dt('still.count', { count: ready.open })}</span>
     }
     // F-CQ-205: the draft's garment (the one picture part; the batch read names its first style) — only when the host hands its read.
     const pictures = picturesNow.current

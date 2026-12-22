@@ -8,7 +8,7 @@ import { I18nProvider } from '../../../../lib/i18n/provider'
 import { waLink } from '../../../../lib/whatsapp'
 import { paletteActsFor, palettePages, OFFICE_NAV } from '../../../../shell/nav/office-nav'
 import { designScreen, DRAFT, GIVE, READY } from './fixtures'
-import { asksCode, blankDraft, bodyOf, draftProblems, givesLogin, languageFor, LOGIN_ROLES, linkOf, loginStop, mailWords, messageOf, pressProblem } from './model'
+import { asksCode, blankDraft, bodyOf, draftProblems, givesLogin, languageFor, LOGIN_ROLES, linkOf, loginStop, mailWords, messageOf, missingOf, pressProblem } from './model'
 
 // The windows draw in the page's body: here in place, so their words can be read.
 vi.mock('react-dom', async (orig) => ({ ...(await orig<typeof import('react-dom')>()), createPortal: (node: unknown) => node }))
@@ -41,6 +41,21 @@ describe('what is asked', () => {
     const look = { parties: [], address: 'OTHER_CUSTOMER' as const }
     expect(draftProblems(DRAFT, look, READY)['person.email']).toEqual({ key: 'problem.taken' })
     expect(draftProblems({ ...DRAFT, login: false }, look, READY)).toEqual({})
+  })
+  it('names the first thing that is missing, the code last', () => {
+    const missing = (draft: typeof DRAFT, code = '', look: Parameters<typeof missingOf>[1] = null, ready = READY) => missingOf(draft, look, ready, asksCode(draft, ready), code)
+    expect(missing(blankDraft())).toBe('missing.name.BRAND')
+    expect(missing({ ...blankDraft(), type: 'RIDER' })).toBe('missing.name.RIDER')
+    expect(missing({ ...DRAFT, person: { ...DRAFT.person, name: '' } })).toBe('missing.personName')
+    expect(missing({ ...DRAFT, person: { ...DRAFT.person, email: 'paolo@' } })).toBe('missing.email')
+    expect(missing(DRAFT, '481926', { parties: [], address: 'OTHER_CUSTOMER' })).toBe('missing.taken')
+    expect(missing({ ...DRAFT, person: { ...DRAFT.person, phone: '12' } })).toBe('missing.phone')
+    expect(missing({ ...DRAFT, address: { ...DRAFT.address, city: 'Milano' } })).toBe('missing.fold')
+    expect(missing(DRAFT, '4819')).toBe('missing.code')
+    expect(missing(DRAFT, '481926')).toBeNull()
+    // The brand alone needs its name only.
+    expect(missing({ ...blankDraft(), name: 'Seed Moto' })).toBeNull()
+    expect(missing({ ...DRAFT, login: false })).toBeNull()
   })
   it('the language of the person follows the country', () => {
     expect([languageFor('IT'), languageFor('SM'), languageFor('DE')]).toEqual(['it', 'it', 'en'])
@@ -98,6 +113,12 @@ describe('the window', () => {
     expect(draw('rules-ask')).toContain('Make the brand')
     expect(draw('rules-publish')).toContain('Read and publish…')
     expect(draw('known')).toContain('Volta Riders is here already')
+    expect(filled).not.toContain('Type your code')
+    expect(filled.match(/Your code/g)).toHaveLength(1)
+    expect(draw('rider')).toMatch(/role="status"[^>]*>Type your code</)
+    expect(draw('rider', 'it')).toContain('Scrivi il tuo codice')
+    expect(draw('blank')).toContain('Type the name of the brand')
+    expect(draw('known')).toContain('Type another e-mail: this one is a login already')
     expect(draw('known')).toContain('This address signs in for another customer')
   })
   it('gives the link once: WhatsApp, copy, stop; a repeated press says it was shown', () => {
