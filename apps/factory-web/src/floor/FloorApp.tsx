@@ -11,7 +11,8 @@ import { browserApi } from '../lib/api/browser'
 import { readCookie, writeCookie } from '../lib/cookies'
 import { LOCALE_COOKIE, baseLocaleOf, dirOf, isFloorLocale, type FloorLocale, type Locale } from '../lib/i18n/locales'
 import { FloorWordsProvider } from '../lib/floor-words/provider'
-import { floorDeviceOf } from '../lib/floor-offline/FloorOfflineLine'
+import { floorDeviceOf, type FloorDeviceWord } from '../lib/floor-offline/FloorOfflineLine'
+import { wordsForDevice } from './frame/device-words'
 import type { LocaleMessages } from '../lib/i18n/messages'
 import { I18nProvider, useT } from '../lib/i18n/provider'
 import { endCrew, fetchFloorState, leaveCrew, pingSession, setStaySignedIn, signIn, signOut as apiSignOut, type CrewView, type DeviceInfo, type FloorMe, type FloorProblem } from './api'
@@ -515,6 +516,12 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
   const siteLocales = me?.site.floorLocales ?? device?.site.floorLocales ?? null
   const spoken = me ? (sessionLocale ?? floorLocale({ person: me.worker.locale, tenant: device?.defaultLocale, site: siteLocales })) : floorLocale({ picked, tenant: device?.defaultLocale, site: siteLocales })
   const locale = baseLocaleOf(spoken)
+  // "This phone" on a phone: from the device's own mode and kind; before it is known (the enrolment), a phone's narrow screen says it.
+  const [narrow, setNarrow] = useState(false)
+  useEffect(() => setNarrow(window.matchMedia('(max-width: 599px)').matches), [])
+  const known = floorDeviceOf({ mode: me?.device.mode ?? device?.device.mode ?? null, kind: device?.device.kind ?? null })
+  const inHand: FloorDeviceWord = device === null && narrow ? 'phone' : known
+  const messages = useMemo(() => wordsForDevice(catalogues[spoken], spoken, inHand), [catalogues, spoken, inHand])
   useEffect(() => {
     const html = document.documentElement
     html.lang = spoken
@@ -660,7 +667,7 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
         moveHeld,
         pending: shellQueue.pending,
         // fix round 21 Dec (FR-4, R3 #11): the no-network line's "this phone" / "this tablet" from the device's own mode and kind.
-        device: floorDeviceOf({ mode: me?.device.mode ?? device?.device.mode ?? null, kind: device?.device.kind ?? null }),
+        device: known,
         refused: shellQueue.refused,
         lastSentAt: shellQueue.lastSentAt,
         queueButton: !options.queue,
@@ -751,7 +758,7 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
       }
       return { frame: model, onFrame }
     },
-    [device, me, online, queue, queueSnapshot.problem, callsForMe, moveHeld, ui, idle, heartbeat, router, signOut, endTheCrew, crewLeft, shellQueue.pending, shellQueue.refused, shellQueue.lastSentAt, undo, spoken, siteLocales, phoneOn, pathname, chatTab, sessionMemory],
+    [device, me, known, online, queue, queueSnapshot.problem, callsForMe, moveHeld, ui, idle, heartbeat, router, signOut, endTheCrew, crewLeft, shellQueue.pending, shellQueue.refused, shellQueue.lastSentAt, undo, spoken, siteLocales, phoneOn, pathname, chatTab, sessionMemory],
   )
 
   const store: FloorStore = {
@@ -839,7 +846,7 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
   }
 
   return (
-    <I18nProvider locale={locale} messages={catalogues[spoken]}>
+    <I18nProvider locale={locale} messages={messages}>
       <FloorWordsProvider locale={spoken}>
         <FloorContext.Provider value={store}>
           {load.status === 'ready' ? children : <Starting status={load.status} onRetry={() => void reload()} frame={frame('start.title')} />}
