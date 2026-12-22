@@ -1,5 +1,5 @@
 import type { ApiClient } from '../../lib/api/client'
-import { fetchBasket } from '../basket/api'
+import { fetchBasket, fetchPageBaskets, type PageBaskets } from '../basket/api'
 import { basketPath } from '../basket/model'
 import type { FloorMode } from '../model'
 import { basketPageFor, basketToAsk } from '../tasks/routes'
@@ -35,4 +35,16 @@ export async function basketOpenFor(api: ApiClient, deviceMode: string | null | 
   if (!answer.ok) return null
   const card = answer.value.basket?.code ?? code
   return { page: basketPath(card), code: card }
+}
+
+/**
+ * The baskets of a printed design page (its code is the work order's number, which names no basket): asked on the devices of the basket
+ * screens for a free code that is no basket's own. Null: not such a device or code, no basket is made from it here, or no answer — the
+ * caller goes on as before (Scan anything looks the code up). One basket opens at once; of several the person taps theirs (the scan page).
+ */
+export async function pageBasketsFor(api: ApiClient, deviceMode: string | null | undefined, read: ScanRead, stationMode?: FloorMode | null): Promise<PageBaskets | null> {
+  const code = basketToAsk(deviceMode, read, stationMode)
+  if (code === null) return null
+  const answer = await fetchPageBaskets(api, code)
+  return answer.ok && answer.value.baskets.length > 0 ? answer.value : null
 }

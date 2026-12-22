@@ -1,0 +1,57 @@
+import { holds } from '@nexus/factory-domain/core/permissions'
+import { rowOpens } from '@nexus/factory-domain/production/dispatch/hand'
+import type { CommandCaller } from '../../../core/command'
+import { actorOf } from '../../../core/context'
+import { serverClock } from '../../../core/time'
+import { givesToday, todayAt } from '../dispatch/gives'
+import { floorOf, systemView } from '../scans/access'
+import { workerNames, type Reader } from '../scans/store'
+import { scanSubjectFor } from '../settings/subject'
+import { FLOOR_LEAD, orderPictures, rowOf } from './board'
+import { basketFacts } from './board-store'
+import { readingRight } from './read'
+import { departmentLooks, hereOfDevice } from './store'
+
+/**
+ * GET /production/baskets/of-page?number= — the baskets of a printed design page. The scan code on a design page (and on the measurement
+ * page and the traveller) is its WORK ORDER NUMBER (../prints/sheet.ts), which is no basket: the phone asks which baskets are made from
+ * it, opens the one there is, or lets the person tap the one in their hands.
+ *
+ *   who    the floor that may read a basket (./read.ts readingRight), at its device's own site
+ *   what   the live baskets of the work order that are not ready to ship, each as a row of the phone's lists: the reader's own first, then
+ *          the ones at the phone's department, then the others, by code. A number of no work order here: none.
+ *   walls  a restricted order's basket (need to know) only for the team leader and the person it was given to today, as its card opens;
+ *          a name only where the site names workers; no money, the customer's code only
+ *
+ * Read in the tenant's system view after the floor's checks (the floor role reads no order).
+ */
+export async function basketsOfPage(caller: CommandCaller, query: { readonly number: string }) {
+  const context = floorOf(caller)
+  readingRight(context)
+  const now = serverClock.now()
+  const number = query.number.trim().toUpperCase()
+  // Typed on a phone without its hyphens (`WO202603942`): also as the usual form prints it.
+  const bare = /^([A-Z]{2,4})(20\d{2})(\d{4,})$/.exec(number)
+  const numbers = bare ? [number, `${bare[1]}-${bare[2]}-${bare[3]}`] : [number]
+  const here = await caller.withClient(async (db: Reader) => hereOfDevice(db, context.deviceId, await departmentLooks(db)))
+  return systemView(caller).withClient(async (db: Reader) => {
+    const { facts } = await basketFacts(db, { siteId: context.siteId, workOrder: { is: { OR: numbers.map((one) => ({ number: { equals: one, mode: 'insensitive' as const } })) } } }, now, { profiles: true })
+    const gives = await givesToday(db, context.siteId, await todayAt(db, context.siteId, now), context.actorId)
+    const given = new Set(facts.filter((fact) => gives.some((row) => rowOpens(row, fact))).map((fact) => fact.bundleId))
+    const lead = holds(actorOf(context), FLOOR_LEAD)
+    const open = facts.filter((fact) => !fact.ready && (!fact.restricted || lead || given.has(fact.bundleId)))
+    const names = (await scanSubjectFor(db, context.siteId)) === 'WORKER' ? await workerNames(db, open.map((fact) => fact.workerId)) : new Map<string, string>()
+    const pictures = await orderPictures(caller, db, open.flatMap((fact) => (fact.salesOrderId ? [{ salesOrderId: fact.salesOrderId, siteId: fact.siteId }] : [])), 'floor')
+    const mine = (fact: (typeof open)[number]): boolean => given.has(fact.bundleId) || (fact.state !== 'WAITING' && fact.workerId === context.actorId)
+    const rank = (fact: (typeof open)[number]): number => (mine(fact) ? 0 : here.departmentId !== null && fact.department?.id === here.departmentId ? 1 : 2)
+    return {
+      number: open[0]?.workOrderNumber ?? number,
+      baskets: open
+        .sort((a, b) => rank(a) - rank(b) || a.code.localeCompare(b.code))
+        .map((fact) => {
+          const name = fact.workerId && fact.state !== 'WAITING' ? (names.get(fact.workerId) ?? null) : null
+          return rowOf(fact, pictures, name ? { name, mine: fact.workerId === context.actorId } : null)
+        }),
+    }
+  })
+}

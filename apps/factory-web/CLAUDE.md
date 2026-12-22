@@ -111,6 +111,9 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
   B-W2b-F16: a session that ends sends `signInHref(next, ended)` (`model.ts sessionEndOf`: the idle clock → `ended=idle`; a 401 before it,
   or the 12 hours → `ended=revoked`); a chosen sign-out sends none. A cut ticket's number (`CT…-YYYY-N`) is read before the carton rule
   (`floor/scan/scan-model.ts isCutTicketNumber`: a free code with `cutTicket`): Home opens Fabric cutting with it at a cutting table.
+  A label code has its hyphens where a label prints them, or none (factory-domain numbering/scan-id `splitAsPrinted`): an office number
+  (`WO-2026-03942`, a batch `BT-…`) is never "misread". A design page's code is its work order's number: `pageBasketsFor` opens its basket or
+  lists them. A new printed code gets its line in `floor/scan/every-code.vitest.test.ts` (from the maker to the reader).
   `nav/portal-nav.ts` is THE merge point of every portal page: an area/page sets its `built`, a record page its line in
   `RECORD_PAGES` (`/open/<type>/<id>`, the API's links, opens it; else the generic page, B-TH-274). Pages read
   `usePortalFrame()` (session, prefix, `api` that moves the idle clock, `access`, `ask`), fill the band with `usePortalBand`,

@@ -14,6 +14,8 @@ import { CartonResult } from '../../tasks/scan/result/carton/view/CartonResult'
 import { floorDate, floorDateTime, floorNumber, floorTime } from '../../format'
 import { useFloorFormatLocale } from '../../use-floor-locale'
 import { dataWords, useDataLanguage } from '../../../lib/floor-words/data-words'
+import { rowLookOf } from '../../leader/model'
+import { BasketCardRow } from '../../leader/view/parts'
 
 /**
  * SCR-024 — scan anything (design floor.scan; PLT-126, PLT-155, PLT-243, SCM-273, MES-016, MES-074): one big field for
@@ -49,7 +51,7 @@ export interface ScanViewModel {
   canPack?: boolean
 }
 
-export type ScanAction = { type: 'scan'; code: string } | { type: 'clear' } | { type: 'home' } | { type: 'cut'; code: string } | { type: 'report'; code: string } | { type: 'pack'; code: string }
+export type ScanAction = { type: 'scan'; code: string } | { type: 'clear' } | { type: 'home' } | { type: 'cut'; code: string } | { type: 'report'; code: string } | { type: 'pack'; code: string } | { type: 'basket'; code: string }
 
 export interface ScanViewProps {
   model: ScanViewModel
@@ -125,7 +127,7 @@ export function ScanView({ model, onAction, onFrame, camera }: ScanViewProps) {
             <p className="fw-floor-muted">{t('scan.loading')}</p>
           </div>
         ) : result ? (
-          <ResultCard result={result} t={t} locale={locale} timeZone={model.timeZone} />
+          <ResultCard result={result} t={t} locale={locale} timeZone={model.timeZone} onBasket={(code) => send({ type: 'basket', code })} />
         ) : (
           <p className="fw-floor-lead">{t('scan.empty')}</p>
         )}
@@ -153,8 +155,10 @@ export function ScanView({ model, onAction, onFrame, camera }: ScanViewProps) {
   )
 }
 
-function ResultCard({ result, t, locale, timeZone }: { result: ScanResult; t: Translate; locale: 'it' | 'en'; timeZone?: string }) {
+function ResultCard({ result, t, locale, timeZone, onBasket }: { result: ScanResult; t: Translate; locale: 'it' | 'en'; timeZone?: string; onBasket: (code: string) => void }) {
   switch (result.kind) {
+    case 'page':
+      return <PageBasketsCard page={result} t={t} onBasket={onBasket} />
     case 'hide':
       return <HideFacts card={result} t={t} locale={locale} />
     case 'workOrder':
@@ -196,6 +200,22 @@ function ResultCard({ result, t, locale, timeZone }: { result: ScanResult; t: Tr
     case 'unavailable':
       return <FloorState tone="warning" icon={<WifiOff />} title={t('scan.unavailable.title')} text={t('scan.unavailable.body')} alert />
   }
+}
+
+/** A printed design page's baskets, the reader's own first: one tap opens the one in their hands. */
+function PageBasketsCard({ page, t, onBasket }: { page: Extract<ScanResult, { kind: 'page' }>; t: Translate; onBasket: (code: string) => void }) {
+  const locale = useFloorFormatLocale()
+  return (
+    <section className="fw-floor-stack" aria-labelledby="fw-floor-page">
+      <h2 id="fw-floor-page" className="fw-floor-subtitle">
+        {t('scan.page.title')}
+      </h2>
+      <p className="fw-floor-lead">{t('scan.page.body', { count: page.baskets.length })}</p>
+      {page.baskets.map((row) => (
+        <BasketCardRow key={row.bundleId} look={rowLookOf(row, locale)} now={0} onOpen={() => onBasket(row.code)} />
+      ))}
+    </section>
+  )
 }
 
 function Card({ type, code, status, statusTone, facts, flags, t }: { type: CardType; code: string; status?: string; statusTone?: FloorTone; facts: FloorFact[]; flags?: ReactNode; t: Translate }) {

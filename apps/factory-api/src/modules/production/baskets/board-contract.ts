@@ -155,6 +155,12 @@ export const boardContract = defineContract({
   },
 })
 
+/** The baskets of a printed design page (GET /production/baskets/of-page, ./of-page.ts): its code is the work order's number. */
+export const ofPageContract = defineContract({
+  querystring: input({ number: z.string().trim().min(1).max(60) }),
+  response: { 200: output({ number: z.string(), baskets: z.array(basketRow) }) },
+})
+
 /** owb-fl-lm9: the office menu's number on Baskets board (GET /production/baskets/board/count, ./board.ts basketsOnBoard). */
 export const boardCountContract = defineContract({
   response: {
