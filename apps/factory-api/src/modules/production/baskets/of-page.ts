@@ -7,8 +7,9 @@ import { givesToday, todayAt } from '../dispatch/gives'
 import { floorOf, systemView } from '../scans/access'
 import { workerNames, type Reader } from '../scans/store'
 import { scanSubjectFor } from '../settings/subject'
-import { FLOOR_LEAD, orderPictures, rowOf } from './board'
+import { FLOOR_LEAD, rowOf } from './board'
 import { basketFacts } from './board-store'
+import { shownPictures } from './pictures'
 import { readingRight } from './read'
 import { departmentLooks, hereOfDevice } from './store'
 
@@ -41,7 +42,7 @@ export async function basketsOfPage(caller: CommandCaller, query: { readonly num
     const lead = holds(actorOf(context), FLOOR_LEAD)
     const open = facts.filter((fact) => !fact.ready && (!fact.restricted || lead || given.has(fact.bundleId)))
     const names = (await scanSubjectFor(db, context.siteId)) === 'WORKER' ? await workerNames(db, open.map((fact) => fact.workerId)) : new Map<string, string>()
-    const pictures = await orderPictures(caller, db, open.flatMap((fact) => (fact.salesOrderId ? [{ salesOrderId: fact.salesOrderId, siteId: fact.siteId }] : [])), 'floor')
+    const pictures = await shownPictures(systemView(caller), db, open.map((fact) => fact.workOrderSizeId), 'floor')
     const mine = (fact: (typeof open)[number]): boolean => given.has(fact.bundleId) || (fact.state !== 'WAITING' && fact.workerId === context.actorId)
     const rank = (fact: (typeof open)[number]): number => (mine(fact) ? 0 : here.departmentId !== null && fact.department?.id === here.departmentId ? 1 : 2)
     return {

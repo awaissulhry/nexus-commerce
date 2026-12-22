@@ -145,7 +145,8 @@ export async function printAndStart(caller: CommandCaller, orderId: string, body
         await shareDesignsWithFloor(tools, { salesOrderId: current.id, atPrint: true, reason: 'Print and start the work: the floor sees the design of each line' })
 
         // 7. The baskets, where the site makes them at print.
-        const switches = await basketsAtPrintBySite(tx, drafts.map((draft) => draft.siteId))
+        const sites = [...new Set(drafts.map((draft) => draft.siteId))]
+        const switches = await basketsAtPrintBySite(tx, sites)
         const releasedHere = new Set(drafts.map((draft) => draft.id))
         const basketed = (await workOrdersOf(tx, lineIds)).filter((workOrder) => releasedHere.has(workOrder.id) && switches.get(workOrder.siteId))
         const made = await makeBasketsInCommand(tools, context, basketed, seqOf)
