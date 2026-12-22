@@ -337,7 +337,10 @@
     "teamOrders_other": "{count} orders",
     "teamPeople_one": "{count} person",
     "teamPeople_other": "{count} people",
-    "keptRead": "No network: your team as read at {time}. Start for and Done for still work."
+    "keptRead": "No network: your team as read at {time}. Start for and Done for still work.",
+    "freeTitle": "Baskets of people who left",
+    "free_one": "{count} basket of {name} is free now",
+    "free_other": "{count} baskets of {name} are free now"
   },
   "scanPage": {
     "typeNo": "No camera? Type the basket number",
