@@ -170,6 +170,41 @@ model ParcelLine {
   @@index([tenantId, shipmentLineId])
 }
 
+/// Which basket lies in which carton: one row when the card of a basket is scanned into it (its garments are counted in the
+/// carton's contents as every other scan's). It keeps a card scanned twice from counting twice, it lists the carton by its
+/// baskets, and it says which baskets are through packing once the carton is closed. Written and removed while the shipment
+/// is a DRAFT; over its live cartons a basket never holds more than its own garments. Counts as far as the carton still
+/// holds scanned garments of the basket's cell (garments taken out one by one).
+model ParcelBasket {
+  id              String   @id @db.Uuid
+  tenantId        String   @default(dbgenerated("(NULLIF(current_setting('factory.tenant_id'::text, true), ''::text))::uuid")) @db.Uuid
+  siteId          String   @db.Uuid
+  partyId         String   @db.Uuid
+  shipmentId      String   @db.Uuid
+  parcelId        String   @db.Uuid
+  /// The basket, its work order and the cell its garments are of.
+  workOrderId     String   @db.Uuid
+  bundleId        String   @db.Uuid
+  workOrderSizeId String   @db.Uuid
+  /// Garments of the basket in this carton, from 1.
+  quantity        Int
+  createdAt       DateTime @default(now()) @db.Timestamptz(3)
+  /// Who scanned it: the floor's worker or the office person.
+  createdById     String?  @db.Uuid
+
+  // Cascade: an empty carton that is removed takes its scans with it.
+  parcel        Parcel        @relation(fields: [tenantId, siteId, shipmentId, parcelId], references: [tenantId, siteId, shipmentId, id], onDelete: Cascade, onUpdate: Restrict)
+  bundle        Bundle        @relation(fields: [tenantId, siteId, workOrderId, bundleId], references: [tenantId, siteId, workOrderId, id], onDelete: Restrict, onUpdate: Restrict)
+  workOrderSize WorkOrderSize @relation(fields: [tenantId, siteId, workOrderId, workOrderSizeId], references: [tenantId, siteId, workOrderId, id], onDelete: Restrict, onUpdate: Restrict)
+  shipment      Shipment      @relation(fields: [tenantId, siteId, partyId, shipmentId], references: [tenantId, siteId, partyId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  // A basket lies once in a carton.
+  @@unique([tenantId, parcelId, bundleId])
+  // The cartons a basket lies in; a shipment's baskets.
+  @@index([tenantId, bundleId])
+  @@index([tenantId, shipmentId])
+}
+
 /// What a carton's shipping marks can show (LOG-013), each printed in the template's language.
 enum ShippingMarkField {
   /// The consignee and the address the carton goes to.
