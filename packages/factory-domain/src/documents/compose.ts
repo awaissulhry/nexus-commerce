@@ -243,7 +243,8 @@ function customsProblems(input: DocumentInput): Issue[] {
   const at = 'document/customs'
   if (!customs) return [{ path: at, message: "A commercial invoice says the exporter's EORI, why the goods travel and where they go." }]
   const problems: Issue[] = []
-  if (typeof customs.exporterEori !== 'string' || !EORI_PATTERN.test(customs.exporterEori)) problems.push({ path: `${at}/exporterEori`, message: "Give the exporter's EORI." })
+  // Goods that leave from outside the EU have no EORI to say (shipping/customs).
+  if (customs.exporterEori !== null && (typeof customs.exporterEori !== 'string' || !EORI_PATTERN.test(customs.exporterEori))) problems.push({ path: `${at}/exporterEori`, message: "Give the exporter's EORI." })
   if (!(EXPORT_REASONS as readonly string[]).includes(customs.reason)) problems.push({ path: `${at}/reason`, message: 'Say why the goods travel.' })
   if (customs.reason === 'OTHER' && !filled(customs.reasonText)) problems.push({ path: `${at}/reasonText`, message: 'Say the reason in words.' })
   if (typeof customs.destinationCountry !== 'string' || !/^[A-Z]{2}$/.test(customs.destinationCountry)) problems.push({ path: `${at}/destinationCountry`, message: 'Expected the country of destination (ISO 3166-1 alpha-2).' })
@@ -498,7 +499,7 @@ function facts(input: DocumentInput, words: DocumentWords, look = false): Compos
       const customs = input.customs!
       const reason = customs.reason === 'OTHER' ? customs.reasonText!.trim() : words.customs.reasons[customs.reason]
       return [
-        { label: words.customs.eori, value: customs.exporterEori },
+        ...(customs.exporterEori === null ? [] : [{ label: words.customs.eori, value: customs.exporterEori }]),
         { label: words.customs.reason, value: reason },
         ...referenceFacts(input, words),
         ...fact(words.facts.deliveryTerms, input.deliveryTerms),

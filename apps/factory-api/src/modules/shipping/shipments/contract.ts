@@ -166,6 +166,8 @@ export const listShipmentsContract = defineContract({
           serviceCode: z.string().nullable(),
           /** Where it goes, as sent (the ship-to snapshot): city and country; B-W2b-GF2: and the postal code. */
           shipTo: output({ city: z.string().nullable(), country: z.string().nullable(), postalCode: z.string().nullable(), /* owr-s3-fin2: the name on the parcel */ name: z.string().nullable() }),
+          /** The country it leaves from (its site's). */
+          leavesFrom: z.string(),
           lines: z.number().int(),
           garments: z.number().int(),
           parcels: z.number().int(),

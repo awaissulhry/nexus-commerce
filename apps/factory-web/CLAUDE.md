@@ -165,6 +165,10 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
   to the paper and the label, mounted by any page as `<PackWindow target={…} />`, a shipment that is there or orders nobody planned. It opens and
   leaves the box (one packer), prints or opens ONE PDF, and its message has Undo. Never a second way to mark packed, weigh or make the note for
   who may pack.
+- `src/areas/warehouse/papers-needed/` — the papers of a shipment (catalogue `papers-needed`, CSS `fw-pnd-`): `PapersList`, one line and one act for each (make it, or
+  `useAskForPaper`: "Ask Quality…"), in "Pack…" and on the shipment. `src/areas/warehouse/shipments/page/` — a shipment on ONE page (catalogue `shipment-page`,
+  CSS `fw-spg-`): the bare address `/warehouse/shipments/<id>`; its five parts keep their `?tab=` addresses, behind ⋯. Whether goods cross a customs border
+  is asked with the read's `leavesFrom`, never with Italy.
 - `src/areas/warehouse/leaving/` — "It left" (catalogue `leaving`): `useLeaving` for one row or many with Undo and "Take back…";
   `useLeftNotice` = the message with Undo for a window that lets goods leave itself.
 - `src/areas/warehouse/packages/` — the office's side (catalogue `office-packages`, CSS prefix `fw-opk-`): `PackagesOnTop` is ONE part another

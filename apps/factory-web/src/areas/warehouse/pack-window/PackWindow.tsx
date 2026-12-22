@@ -5,7 +5,8 @@ import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { useToast } from '@nexus/ui/components'
 import { newIdempotencyKey } from '../../../lib/api/client'
 import { useLocale, useT } from '../../../lib/i18n/provider'
-import { useOfficeApi } from '../../../lib/session/context'
+import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
+import { companyPrefix } from '../../../lib/session/session'
 import { useUndo } from '../../../lib/undo/use-undo'
 import { overrideWarningsOf, type OverrideWarning } from '../../../lib/window-shell/override'
 import { DoItAnywayWindow } from '../../../lib/window-shell/view/DoItAnywayWindow'
@@ -13,6 +14,8 @@ import { WithMessages } from '../../../record-panels/i18n'
 import { openPdfWhenMade } from '../box-labels/open-pdf'
 import { createShipment } from '../shipments/api'
 import { useLive } from '../shipments/hooks'
+import { PAPERS_NS } from '../papers-needed/model'
+import { useAskForPaper } from '../papers-needed/use-ask'
 import { addLabelFile, finishNewPack, finishPack, leaveBox, openBox, papersOf, readNewPack, readPack, takeBackPack, type Finished, type PackFacts } from './api'
 import { bodyOf, createsOf, draftOf, eachBody, packHeld, packProblem, PACK_NS, printsItself, type PackDraft, type PackFor, type PackProblem } from './model'
 import { PackWindowView } from './view/PackWindowView'
@@ -34,7 +37,7 @@ export interface PackWindowProps {
 
 export function PackWindow(props: PackWindowProps): ReactElement {
   return (
-    <WithMessages namespaces={[PACK_NS]}>
+    <WithMessages namespaces={[PACK_NS, PAPERS_NS]}>
       <Container {...props} />
     </WithMessages>
   )
@@ -47,6 +50,7 @@ function Container({ target: asked, onClose, onDone }: PackWindowProps): ReactEl
   const named = JSON.stringify(asked)
   const target = useMemo(() => JSON.parse(named) as PackFor, [named])
   const api = useOfficeApi()
+  const session = useOfficeSession()
   const t = useT(PACK_NS)
   const locale = useLocale()
   const { toast } = useToast()
@@ -114,6 +118,10 @@ function Container({ target: asked, onClose, onDone }: PackWindowProps): ReactEl
       if (shipmentId && opened.current) void leaveBox(api, shipmentId).catch(() => undefined)
     }
   }, [api, shipmentId, takeBox])
+
+  const asking = useAskForPaper(shipmentId ? { shipmentId } : { salesOrderId: target.kind === 'orders' ? target.orders[0]!.id : '' }, () => {
+    if (draft) void read(draft.way, draft.warehouseId, draft)
+  })
 
   const change = (next: PackDraft) => {
     setProblem(null)
@@ -211,7 +219,7 @@ function Container({ target: asked, onClose, onDone }: PackWindowProps): ReactEl
   return (
     <>
       <PackWindowView
-        model={{ target, facts, readFailed, draft, other, held, busy, problem, file: file?.name ?? null }}
+        model={{ target, facts, readFailed, draft, other, held, busy, problem, file: file?.name ?? null, prefix: session.company ? companyPrefix(session.company.code) : '', asking: asking.busy }}
         actions={{
           onClose: () => (busy ? undefined : onClose()),
           onRetry: () => void read(draft?.way ?? 'TOGETHER', draft?.warehouseId ?? null, draft),
@@ -219,6 +227,7 @@ function Container({ target: asked, onClose, onDone }: PackWindowProps): ReactEl
           onTakeOver: () => void takeBox(true),
           onFile: setFile,
           onPack: () => void press(),
+          onAsk: asking.ask,
           onDraftOnly: () => void draftOnly(),
         }}
       />

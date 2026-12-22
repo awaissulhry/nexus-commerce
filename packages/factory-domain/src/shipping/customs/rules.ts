@@ -9,10 +9,13 @@ import { Dec, type Decimal } from '../../tax/decimal'
  * today it is a folder), pure. factory-db customs.prisma CustomsDeclaration, Company.eori, ShippingSettings.brokerPackOn and
  * gendocs.prisma COMMERCIAL_INVOICE, CN22, CN23 keep it; apps/factory-api's modules/shipping/{customs,broker-pack} write it.
  *
- *   where it goes      DOMESTIC (Italy), EU (another member state: an intra-EU supply, no customs) or EXPORT (outside the
- *                      EU): only an EXPORT has export papers ("Not needed: delivered in Italy" otherwise)
- *   EORI               each company's own (Company.eori: the country's two capitals, then 1 to 15 capitals or digits),
- *                      printed on every customs paper; an export paper is refused while the company has none
+ *   where it leaves    the country of the SITE that ships (homeCountryOf), never the company's: a box from Pakistan to Germany is
+ *                      an export, whatever Italy says of Germany
+ *   where it goes      DOMESTIC (the same country), EU (both in the EU: an intra-EU supply, no customs) or EXPORT (over a customs
+ *                      border): only an EXPORT has export papers
+ *   EORI               each company's own (Company.eori: the country's two capitals, then 1 to 15 capitals or digits), printed on every
+ *                      customs paper; an export FROM THE EU is refused while the company has none, another country asks for none
+ *   who makes them     one setting for each site (./makers.ts): our agent (the start), or we here
  *   commercial invoice the customs invoice of the shipment (./commercial-invoice.ts): HS codes, origin, values, Incoterm,
  *                      EORI, weights and currency, in the order's language
  *   CN22 / CN23        the postal customs declaration of each parcel (./postal-forms.ts): CN 22 for a small packet, CN 23
@@ -38,8 +41,20 @@ export type DestinationClass = (typeof DESTINATION_CLASSES)[number]
 /** The company's own country: every factory company is Italian (VAT, SDI, DDT). */
 export const HOME_COUNTRY = 'IT'
 
+export const isEuState = (country: string): boolean => (EU_COUNTRIES as readonly string[]).includes(country)
+
+const countryIn = (address: unknown): string | null => {
+  const value = address !== null && typeof address === 'object' ? (address as { readonly country?: unknown }).country : null
+  const code = typeof value === 'string' ? value.trim().toUpperCase() : ''
+  return /^[A-Z]{2}$/.test(code) ? code : null
+}
+
+/** The country goods of a site leave from: the site's own address, else the sender printed on its papers, else the company's country. */
+export const homeCountryOf = (site: { readonly address?: unknown; readonly sender?: unknown }): string => countryIn(site.address) ?? countryIn(site.sender) ?? HOME_COUNTRY
+
 /**
- * Where goods for this country go (null: no country known). B-W2b-GF2 (G463): with the address's postal code and town,
+ * Where goods for this country go, seen from the country they leave (null: no country known). From outside the EU every other country is an
+ * EXPORT, a member state too. B-W2b-GF2 (G463): with the address's postal code and town,
  * the EU's special fiscal territories are told apart (tax/special-territories.ts): a place outside the EU's VAT area —
  * Livigno or Campione d'Italia at home, the Canary Islands, Ceuta, Melilla, Mount Athos, Heligoland, Büsingen, Åland,
  * France's overseas departments — is an EXPORT (export papers); Monaco is in the EU (France's VAT area).
@@ -48,10 +63,11 @@ export function destinationClassOf(country: string | null | undefined, home: str
   const code = typeof country === 'string' ? country.trim().toUpperCase() : ''
   if (!/^[A-Z]{2}$/.test(code)) return null
   const territory = specialTerritoryOf({ country: code, ...address })
+  // The EU's special territories are read from inside the EU; from outside it they are a foreign country like the rest.
   if (territory?.vat === 'OUTSIDE') return 'EXPORT'
   const state = territory?.state ?? code
   if (state === home) return 'DOMESTIC'
-  return (EU_COUNTRIES as readonly string[]).includes(state) ? 'EU' : 'EXPORT'
+  return isEuState(home) && isEuState(state) ? 'EU' : 'EXPORT'
 }
 
 /** An EORI as Company.eori keeps it (the database's own pattern). */
@@ -157,6 +173,7 @@ export const CUSTOMS_REFUSALS = [
   'NO_DESTINATION',
   'CANCELLED',
   'NO_EORI',
+  'OTHER_COUNTRY',
   'NO_LINES',
   'CUSTOMS_DATA',
   'NO_PRICE',
@@ -181,10 +198,11 @@ export type CustomsRefusal = (typeof CUSTOMS_REFUSALS)[number]
 export const customsRefusalPath = (code: CustomsRefusal): string => `refusal/${code}`
 
 export const CUSTOMS_REFUSAL_WORDS: Readonly<Record<CustomsRefusal, string>> = Object.freeze({
-  NOT_EXPORT: 'The goods stay in the EU: a shipment within Italy or to another member state has no export papers.',
+  NOT_EXPORT: 'The goods cross no customs border: a shipment inside one country, or inside the EU, has no export papers.',
   NO_DESTINATION: 'The shipment has no country to go to: complete its delivery address first.',
   CANCELLED: 'The shipment is cancelled: it has no export papers.',
   NO_EORI: "The company has no EORI yet: give it in the shipping settings (EORI) before any customs paper is made.",
+  OTHER_COUNTRY: "Only the EU's export declaration, with its MRN, is kept here: the one of this country is made in the country's own system, by our agent there.",
   NO_LINES: 'The shipment has no garments yet: add its lines first.',
   CUSTOMS_DATA: 'Every style on a customs paper needs its HS code and its country of origin.',
   NO_PRICE: 'A line of the shipment has no price from its order: customs papers declare the value.',

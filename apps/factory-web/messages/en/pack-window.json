@@ -130,5 +130,9 @@
     "some": "Only {done} of {all} are made.",
     "undone": "{number} is open again. Its number stays as “annulled”.",
     "draft": "Saved. It waits under To send."
+  },
+  "papers": {
+    "title": "Papers",
+    "stops": "A paper of the law is missing: pack it now, it leaves once the paper is there"
   }
 }

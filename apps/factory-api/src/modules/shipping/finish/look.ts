@@ -16,6 +16,7 @@ import { cellCounts } from '../cells'
 import { expectedDdtNumber, liveDdtOf } from '../ddt/store'
 import { whoPacks } from '../packages/packer'
 import { ruleOf } from '../packages/rule'
+import { readPapers } from '../papers-needed/read'
 import { draftInCommand, planNewShipment, type CreateShipmentInput } from '../shipments/shipments'
 import { orderRefsOfShipment } from '../shipments/orders-of'
 import { packLineOf, readContents, readShipment, type ShipmentHeader } from '../store'
@@ -124,6 +125,7 @@ async function readFacts(db: CommandTx, caller: CommandCaller, shipment: Shipmen
       number: live?.number ?? (shipment.ddtRequired && mayNote ? await expectedDdtNumber(db, shipment.companyId, businessDate(serverClock.now())) : null),
     },
     notPaid: [...new Set(unpaid.map((row) => orders.find((order) => order.id === row.orderId)?.number ?? ''))].filter((number) => number !== ''),
+    papers: await readPapers(db, context, shipment),
     hold: hold?.reason ?? null,
     printers: { labels: Boolean(settings?.labelPrinterId), papers: Boolean(settings?.documentPrinterId) },
     may: { transport: mayOn(context, SHIPPING_MANAGE, shipment), leave: mayOn(context, SHIPPING_MANAGE, shipment), note: mayNote },

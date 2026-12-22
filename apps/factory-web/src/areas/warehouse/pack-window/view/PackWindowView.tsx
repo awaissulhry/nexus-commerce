@@ -7,6 +7,9 @@ import { Box, FileUp, Hand, MapPin, Package, Plus, Printer, ScanLine, Shirt, X }
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { PartReading } from '../../../../lib/record-sections/Kit'
 import { WindowShell } from '../../../../lib/window-shell/view/WindowShell'
+import type { PaperRow } from '../../papers-needed/api'
+import { openPapers } from '../../papers-needed/model'
+import { PapersList } from '../../papers-needed/view/PapersList'
 import type { PackFacts } from '../api'
 import { anotherBox, contentsOf, PACK_NS, piecesOf, putIn, waysFor, weightText, withoutBox, type BoxDraft, type PackDraft, type PackFor, type PackProblem, type Said } from '../model'
 import '../pack-window.css'
@@ -27,6 +30,9 @@ export interface PackWindowModel {
   readonly busy: boolean
   readonly problem: PackProblem | null
   readonly file: string | null
+  /** The company's address in the web, for the way to a paper; `asking`: a question is on its way. */
+  readonly prefix?: string
+  readonly asking?: boolean
 }
 export interface PackWindowActions {
   readonly onClose: () => void
@@ -35,6 +41,8 @@ export interface PackWindowActions {
   readonly onTakeOver: () => void
   readonly onFile: (file: File | null) => void
   readonly onPack: () => void
+  /** "Ask Quality…" for a paper that is missing. */
+  readonly onAsk?: (row: PaperRow) => void
   /** Goods nobody planned yet: only planned, to pack later. */
   readonly onDraftOnly?: () => void
 }
@@ -160,6 +168,13 @@ function Parts({ model, actions, facts, draft }: { readonly model: PackWindowMod
           </label>
         ) : null}
       </Step>
+
+      {facts.papers && (openPapers(facts.papers).length > 0 || facts.papers.customs.destination === 'EXPORT') ? (
+        <section className="fw-pww-step">
+          <h3>{t(openPapers(facts.papers).some((row) => row.stops) ? 'papers.stops' : 'papers.title')}</h3>
+          <PapersList papers={facts.papers} rows={openPapers(facts.papers)} prefix={model.prefix ?? ''} shipmentId={facts.shipment?.id ?? null} busy={model.asking === true} onAsk={(row) => actions.onAsk?.(row)} />
+        </section>
+      ) : null}
 
       {facts.notPaid.length > 0 && (facts.may.leave || draft.leaves) ? (
         <label className="fw-pww-tick is-warning">

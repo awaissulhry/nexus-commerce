@@ -95,8 +95,17 @@ import { BoxesCard } from '../boxes/BoxesCard' // box labels with a QR: each box
 // B-W2b-410
 import { useRecordDepth } from '../queue/record-depth'
 import { LEAVING_NS } from '../../leaving/model'
+import { readPapers, type Papers } from '../../papers-needed/api'
+import { PAPERS_NS } from '../../papers-needed/model'
+import { useAskForPaper } from '../../papers-needed/use-ask'
+import { PapersList } from '../../papers-needed/view/PapersList'
+import { openPdfWhenMade } from '../../box-labels/open-pdf'
+import { papersOf, takeBackPack } from '../../pack-window/api'
+import { packProblem, PACK_NS } from '../../pack-window/model'
+import { PAGE_NS } from '../page/model'
+import { OnePageView } from '../page/view/OnePageView'
+import { pictureReader } from '../../../../lib/record-picture/api'
 import { useLeaving } from '../../leaving/use-leaving'
-import { takeBackPack } from '../../pack-window/api'
 import { PackWindow } from '../../pack-window/PackWindow'
 import { DEPTH_NS } from '../queue/shared/depth'
 import { DOOR_NS } from '../queue/shared/door-words' // F-OS-203
@@ -125,13 +134,20 @@ import { undoAsked, undoDoneKey, undoGoKey, type UndoKind } from './doors' // ow
  */
 export function ShipmentRecord({ shipmentId }: { shipmentId: string }) {
   return (
-    <WithMessages namespaces={['shipments', 'lists', 'records', DEPTH_NS, DOOR_NS /* F-OS-203: the dialogs it shares with the order's Shipments tab */, 'ship-ways' /* owb-ss3 */, 'order-life' /* owb-ss3: the At our warehouse chip */, LEAVING_NS]}>
+    <WithMessages namespaces={['shipments', 'lists', 'records', DEPTH_NS, DOOR_NS /* F-OS-203: the dialogs it shares with the order's Shipments tab */, 'ship-ways' /* owb-ss3 */, 'order-life' /* owb-ss3: the At our warehouse chip */, LEAVING_NS, PAPERS_NS, PAGE_NS, PACK_NS]}>
       <RecordContainer shipmentId={shipmentId} />
     </WithMessages>
   )
 }
 
 const part = <T,>(value: T): Part<T> => ({ value, problem: null })
+
+/** The number to follow it by, and the courier's page when it says one. */
+const numberOnIt = (shipment: Shipment, tracking: Tracking | null): { readonly number: string; readonly url: string | null } | null => {
+  const parcel = tracking?.parcels.find((entry) => entry.trackingNumber)
+  const number = parcel?.trackingNumber ?? shipment.parcels.find((entry) => entry.trackingNumber)?.trackingNumber ?? shipment.typedTrackingNumbers?.[0] ?? null
+  return number ? { number, url: parcel?.trackingUrl ?? null } : null
+}
 
 function RecordContainer({ shipmentId }: { shipmentId: string }) {
   const api = useOfficeApi()
@@ -187,6 +203,10 @@ function RecordContainer({ shipmentId }: { shipmentId: string }) {
     return true
   }
   const packs = can.pack && can.manage
+  // The one page: no part's address is open. Its papers are read with it, and again after every change.
+  const onPage = params?.get('tab') == null
+  const [papers, setPapers] = useState<Papers | null>(null)
+  const pictures = useMemo(() => pictureReader(api), [api])
   const [packing, setPacking] = useState(false)
   const keys = useRef<Record<string, string>>({})
   const keyOf = (name: string) => (keys.current[name] ??= newIdempotencyKey())
@@ -426,6 +446,14 @@ function RecordContainer({ shipmentId }: { shipmentId: string }) {
   }, [load])
 
   const leaving = useLeaving({ onDone: () => void load() })
+  const readVersion = shipment.status === 'ready' ? shipment.value.version : null
+  const loadPapers = useCallback(() => {
+    readPapers(api, shipmentId).then(setPapers, () => setPapers((known) => known))
+  }, [api, shipmentId])
+  useEffect(() => {
+    if (onPage && readVersion !== null) loadPapers()
+  }, [onPage, readVersion, loadPapers])
+  const asking = useAskForPaper({ shipmentId }, loadPapers)
 
   // A tab opened later reads its own part (the first read did the tab it opened on).
   const seenTab = useRef<RecordTab | null>(null)
@@ -713,6 +741,35 @@ function RecordContainer({ shipmentId }: { shipmentId: string }) {
             partyRole="customer"
           />
         ) : null
+      }
+      partsOpen={!onPage}
+      onePage={
+        onPage && value ? (
+          <OnePageView
+            model={{
+              shipment: value,
+              prefix,
+              stops: papers?.stops ?? 0,
+              note: liveDdt ? { number: liveDdt.number, at: liveDdt.issuedAt } : null,
+              tracking: numberOnIt(value, tracking?.value ?? null),
+              expectedAt: tracking?.value?.shipment.expectedDeliveryAt ?? null,
+              papers: papers ? <PapersList papers={papers} prefix={prefix} shipmentId={value.id} busy={asking.busy} onAsk={asking.ask} /> : null,
+              mayPrint: can.pack && value.status !== 'DRAFT' && value.status !== 'CANCELLED' && value.origin !== 'ELSEWHERE',
+              mayChange: can.manage && liveDdt === null && (value.status === 'DRAFT' || value.status === 'PACKED'),
+              busy: busy || leaving.busy,
+              pictures,
+            }}
+            actions={{
+              onChange: () => openDialog({ kind: 'delivery' }),
+              onPrint: () => {
+                openPdfWhenMade(() => papersOf(api, [value.id]), `${value.number}.pdf`).catch((error: unknown) => {
+                  const said = packProblem(error)
+                  setNotice({ tone: 'danger', words: { key: 'notice.printFailed' }, detail: said.detail ?? null })
+                })
+              },
+            }}
+          />
+        ) : undefined
       }
       // B-W2b-170: the customer's tracking page (links.tracking) on Carrier & tracking.
       trackingLink={value ? <><BoxesCard shipmentId={value.id} version={value.version} onChanged={() => void load()} /><TrackingLinkCard shipmentId={value.id} /></> : null}

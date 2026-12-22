@@ -130,5 +130,9 @@
     "some": "Ne sono fatte solo {done} su {all}.",
     "undone": "{number} è di nuovo aperta. Il suo numero resta come “annullato”.",
     "draft": "Salvata. Aspetta in Da mandare."
+  },
+  "papers": {
+    "title": "Documenti",
+    "stops": "Manca un documento di legge: puoi imballare ora, parte quando il documento c’è"
   }
 }

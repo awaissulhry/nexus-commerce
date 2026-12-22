@@ -97,6 +97,8 @@ export const shipmentRowSchema = z.object({
   serviceCode: z.string().nullable(),
   // B-W2b-GF2: the postal code tells a special fiscal territory apart (the Export column).
   shipTo: z.object({ city: z.string().nullable(), country: z.string().nullable(), postalCode: z.string().nullable().optional(), /* owr-s3-fin2: the name on the parcel */ name: z.string().nullable().optional() }),
+  /** The country it leaves from (its site's); absent in an older answer. */
+  leavesFrom: z.string().optional(),
   lines: z.number(),
   garments: z.number(),
   parcels: z.number(),
@@ -356,6 +358,9 @@ export const shipmentSchema = z.object({
   garments: z.number(),
   /** Of them, how many quality released; absent in an older answer. */
   releasedGarments: z.number().optional(),
+  /** The numbers typed by hand to follow it by, and the country it leaves from (its site's). */
+  typedTrackingNumbers: z.array(z.string()).optional(),
+  leavesFrom: z.string().optional(),
   packingProblems: z.array(z.string()),
   /** B-W2a-48 (LOG-105): the freight charged; `charge` and `byRule.charge` ABSENT without money.price. */
   freight: freightSchema,

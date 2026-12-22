@@ -859,7 +859,8 @@
     "evidenceNotNeeded": "The shipment needs no transport evidence.",
     "shipUndone": "{number} is packed again.",
     "deliveryUndone": "{number} is on its way again.",
-    "packTakenBack": "The delivery note is annulled and the boxes are open again."
+    "packTakenBack": "The delivery note is annulled and the boxes are open again.",
+    "printFailed": "The papers could not be opened"
   },
   "problem": {
     "read": {
@@ -1223,14 +1224,18 @@
       "eu": "Another EU state ({country})",
       "outside": "Outside the EU ({country})",
       "unknown": "Not known",
-      "special": "{territory} ({country}): a special fiscal territory"
+      "special": "{territory} ({country}): a special fiscal territory",
+      "home": "{country}: the country it leaves from",
+      "border": "{country}: over a customs border"
     },
     "what": {
       "italy": "Not needed: delivered in Italy.",
       "eu": "Inside the EU no customs papers are needed; a zero-rated sale keeps its transport evidence (above).",
       "outside": "Goods leaving the EU need export papers and the proof of exit (art. 8 DPR 633/72).",
       "unknown": "The ship-to has no country.",
-      "special": "Outside the EU's VAT area: the goods need export papers and the proof of exit (art. 8 DPR 633/72), even inside the EU's customs territory."
+      "special": "Outside the EU's VAT area: the goods need export papers and the proof of exit (art. 8 DPR 633/72), even inside the EU's customs territory.",
+      "home": "It stays in the country: no customs papers.",
+      "border": "It crosses a customs border: it needs customs papers."
     }
   }
 }

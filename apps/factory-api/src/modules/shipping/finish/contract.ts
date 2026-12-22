@@ -4,6 +4,7 @@ import { overridesSchema } from '@nexus/factory-domain/sales/warnings/kinds'
 import { FINISH_LIMITS, FINISH_NOTES, FINISH_TRANSPORTS } from '@nexus/factory-domain/shipping/finish/rules'
 import { createShipmentContract } from '../shipments/contract'
 import { statusSchema } from '../views'
+import { papersView } from '../papers-needed/contract'
 
 /**
  * The one press that ends the packing (../finish/finish.ts): boxes with their pieces and weights, who brings it, PACKED, the delivery note
@@ -147,6 +148,8 @@ const windowView = output({
   }),
   /** Orders with a payment due before the goods leave (no amount). */
   notPaid: z.array(z.string()),
+  /** The papers it needs, who makes each, and what it can not leave without: said before the packing. */
+  papers: papersView,
   /** Who packs this box now. */
   packer: output({ name: z.string().nullable(), hidden: z.boolean(), mine: z.boolean(), since: z.string() }).nullable(),
   /** Why nothing of it may be packed now (a hold), in the words of the reason's code. */

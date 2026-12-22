@@ -6,6 +6,7 @@ import type { OrderWarningKind } from '@nexus/factory-domain/sales/warnings/kind
 import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
 import { presignedSchema } from '../../../record-panels/api'
 import { putToStore, sha256Hex } from '../../../record-panels/store'
+import { papersSchema } from '../papers-needed/api'
 import type { NewShipmentBody } from '../shipments/api'
 
 /** The end of the packing, the office's door (apps/factory-api modules/shipping/finish and packages/packer.ts). The page reads only what it uses. */
@@ -28,6 +29,7 @@ export const packSchema = z.object({
   labelFiles: z.array(z.object({ id: z.string(), name: z.string() })),
   note: z.object({ state: z.enum(FINISH_NOTES), number: z.string().nullable() }),
   notPaid: z.array(z.string()),
+  papers: papersSchema.optional(),
   packer,
   hold: z.string().nullable(),
   printers: z.object({ labels: z.boolean(), papers: z.boolean() }),

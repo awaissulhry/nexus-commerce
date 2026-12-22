@@ -95,6 +95,14 @@ enum TransportBy {
   CARRIER
 }
 
+/// Who makes the customs papers at a site (factory-domain shipping/customs/makers).
+enum CustomsPapersBy {
+  /// Our customs agent makes them.
+  AGENT
+  /// We make them here.
+  US
+}
+
 /// A site's shipping settings (LOG-117): the sender and return addresses printed on labels and DDTs, the default carrier
 /// account and service, the default transport and goods' appearance, the label and document printers of the packing
 /// station, and the daily cut-off. The site's row has the site's own id.
@@ -144,6 +152,8 @@ model ShippingSettings {
   /// printed, and the broker pack sent by link (BROKER_PACK); both OFF by default (the Owner's rule of 11-13).
   customerNoticeOn       Boolean      @default(false)
   brokerPackOn           Boolean      @default(false)
+  /// Who makes the customs papers of the boxes that leave this site: our customs agent (the start), or we here.
+  customsPapersBy        CustomsPapersBy @default(AGENT)
   version                Int          @default(1)
   createdAt              DateTime     @default(now()) @db.Timestamptz(3)
   updatedAt              DateTime     @default(now()) @updatedAt @db.Timestamptz(3)

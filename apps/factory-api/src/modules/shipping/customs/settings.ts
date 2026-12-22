@@ -2,7 +2,8 @@ import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/error
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { eventFor } from '@nexus/factory-domain/events/define'
 import { events as customsEvents } from '@nexus/factory-domain/shipping-customs/events'
-import { eoriOf } from '@nexus/factory-domain/shipping/customs/rules'
+import { CUSTOMS_PAPERS_BY_START, type CustomsPapersBy } from '@nexus/factory-domain/shipping/customs/makers'
+import { eoriOf, homeCountryOf } from '@nexus/factory-domain/shipping/customs/rules'
 import { SHIPPING_SETTINGS_MANAGE, SHIPPING_SETTINGS_VIEW } from '@nexus/factory-domain/shipping/permissions'
 import { command, type CommandCaller } from '../../../core/command'
 import { assertMay, mayOn, officeContextOf } from '../access'
@@ -15,6 +16,8 @@ import { assertMay, mayOn, officeContextOf } from '../access'
  *                                                   broker-pack switch (with the versions to write them)
  *   PUT  /shipping/companies/:companyId/eori        shipping.settings.manage over the company: the EORI (upper case, no spaces;
  *                                                   null: none), audited from → to, customs.settings_changed
+ *   PUT  /shipping/sites/:siteId/customs-papers-by  shipping.settings.manage over the site: our agent makes the customs papers there (the
+ *                                                   start), or we do
  *   PUT  /shipping/sites/:siteId/broker-pack        shipping.settings.manage over the site: the broker's pack sent by link on or
  *                                                   off (OFF by default, the Owner's rule of 11-13); switching it ON sends papers
  *                                                   to a third party from then on, so it asks a fresh step-up (the route's)
@@ -28,15 +31,15 @@ export async function getCustomsSettings(caller: CommandCaller, companyId: strin
   const company = isUuid(companyId) ? await caller.withClient((db) => db.company.findUnique({ where: { id: companyId }, select: { id: true, legalName: true, eori: true, version: true } })) : null
   assertMay(context, SHIPPING_SETTINGS_VIEW, SHIPPING_SETTINGS_VIEW, company ? { companyId: company.id } : null, 'Company')
   return caller.withClient(async (db) => {
-    const sites = await db.site.findMany({ where: { companyId: company!.id }, select: { id: true, code: true, name: true }, orderBy: [{ code: 'asc' }, { id: 'asc' }] })
-    const settings = new Map((sites.length === 0 ? [] : await db.shippingSettings.findMany({ where: { id: { in: sites.map((site) => site.id) } }, select: { id: true, brokerPackOn: true, version: true } })).map((row) => [row.id, row]))
+    const sites = await db.site.findMany({ where: { companyId: company!.id }, select: { id: true, code: true, name: true, address: true }, orderBy: [{ code: 'asc' }, { id: 'asc' }] })
+    const settings = new Map((sites.length === 0 ? [] : await db.shippingSettings.findMany({ where: { id: { in: sites.map((site) => site.id) } }, select: { id: true, brokerPackOn: true, senderAddress: true, customsPapersBy: true, version: true } })).map((row) => [row.id, row]))
     return {
       company: { id: company!.id, name: company!.legalName, eori: company!.eori, version: company!.version, mayManage: mayOn(context, SHIPPING_SETTINGS_MANAGE, { companyId: company!.id }) },
       sites: sites
         .filter((site) => mayOn(context, SHIPPING_SETTINGS_VIEW, { companyId: company!.id, siteId: site.id }))
         .map((site) => {
           const row = settings.get(site.id)
-          return { siteId: site.id, code: site.code, name: site.name, hasSettings: row !== undefined, brokerPackOn: row?.brokerPackOn ?? false, version: row?.version ?? null, mayManage: mayOn(context, SHIPPING_SETTINGS_MANAGE, { companyId: company!.id, siteId: site.id }) }
+          return { siteId: site.id, code: site.code, name: site.name, hasSettings: row !== undefined, brokerPackOn: row?.brokerPackOn ?? false, from: homeCountryOf({ address: site.address, sender: row?.senderAddress }), papersBy: row?.customsPapersBy ?? CUSTOMS_PAPERS_BY_START, version: row?.version ?? null, mayManage: mayOn(context, SHIPPING_SETTINGS_MANAGE, { companyId: company!.id, siteId: site.id }) }
         }),
     }
   })
@@ -83,6 +86,23 @@ export async function switchBrokerPack(caller: CommandCaller, siteId: string, bo
     tools.audit({ action: 'shipping.switchBrokerPack', recordType: 'ShippingSettings', recordId: site!.id, companyId: site!.companyId, siteId: site!.id, before: { brokerPackOn: before.brokerPackOn }, after: { brokerPackOn: body.on } })
     tools.emit(eventFor(settingsChanged, { subject: site!.id, companyId: site!.companyId, siteId: site!.id, payload: { companyId: site!.companyId, siteId: site!.id, what: 'BROKER_PACK', on: body.on } }))
     return { changed: true }
+  })
+  return { ...result, settings: await getCustomsSettings(caller, site!.companyId) }
+}
+
+/** PUT …/sites/:siteId/customs-papers-by. */
+export async function setPapersBy(caller: CommandCaller, siteId: string, body: { readonly by: CustomsPapersBy; readonly version: number }, idempotencyKey?: string) {
+  const context = officeContextOf(caller)
+  const site = isUuid(siteId) ? await caller.withClient((db) => db.site.findUnique({ where: { id: siteId }, select: { id: true, companyId: true } })) : null
+  assertMay(context, SHIPPING_SETTINGS_VIEW, SHIPPING_SETTINGS_MANAGE, site ? { companyId: site.companyId, siteId: site.id } : null, 'Site')
+  if (!(await caller.withClient((db) => db.shippingSettings.findUnique({ where: { id: site!.id }, select: { id: true } })))) throw new NotFoundError('This site has no shipping settings yet: save them first.')
+  const { result } = await command(caller, { name: 'shipping.setCustomsPapersBy', idempotencyKey, input: { siteId, ...body }, record: { type: 'ShippingSettings', id: site!.id, expectedVersion: body.version } }, async (tools) => {
+    const before = await tools.tx.shippingSettings.findUniqueOrThrow({ where: { id: site!.id }, select: { customsPapersBy: true } })
+    const same = before.customsPapersBy === body.by
+    if (!same) await tools.tx.shippingSettings.update({ where: { id: site!.id }, data: { customsPapersBy: body.by }, select: { id: true } })
+    tools.audit({ action: 'shipping.setCustomsPapersBy', recordType: 'ShippingSettings', recordId: site!.id, companyId: site!.companyId, siteId: site!.id, before: { customsPapersBy: before.customsPapersBy }, after: { customsPapersBy: body.by, ...(same ? { unchanged: true } : {}) } })
+    if (!same) tools.emit(eventFor(settingsChanged, { subject: site!.id, companyId: site!.companyId, siteId: site!.id, payload: { companyId: site!.companyId, siteId: site!.id, what: 'PAPERS_BY', on: body.by === 'US' } }))
+    return { changed: !same }
   })
   return { ...result, settings: await getCustomsSettings(caller, site!.companyId) }
 }

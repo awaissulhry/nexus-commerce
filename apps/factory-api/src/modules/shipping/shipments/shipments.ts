@@ -22,6 +22,7 @@ import { allocateNumber } from '../../../platform/numbering/allocate'
 import { assertMay, assertMayPlan, mayOn, mayPlanShipments, officeContextOf } from '../access'
 import { draftLabelsDue, settleBoxes } from '../cartons/store'
 import { lockCells, mayShipUnreleased, releaseCap, releasedOnLines, tenantOf, type ReleaseCap } from '../cells'
+import { leavingFrom } from '../customs/facts'
 import { contentsView, headerView, lockedStatus, readShipment, shipmentFacts, type ShipmentHeader } from '../store'
 import { assertOrderCaps, capRequestsOf } from './backorder'
 import { shipmentBarWhere } from './filters' // N33
@@ -66,6 +67,8 @@ export async function shipmentDetail(db: CommandTx, shipment: ShipmentHeader) {
     salesOrders: orders.map((row) => ({ id: row.id, number: row.number, customerRef: row.customerRef, status: row.status })), // B-OP-041
     ...contents,
     lines: contents.lines.map((line) => ({ ...line, salesOrderId: orderOfLine.get(line.salesOrderLineId) ?? shipment.salesOrderId })), // F-OP-121
+    typedTrackingNumbers: await typedNumbersOf(db, shipment.id),
+    leavesFrom: (await leavingFrom(db, shipment.siteId)).from,
     ...(shipment.status === 'CANCELLED' ? {} : { releasedGarments: await releasedOnLines(db, contents.lines) }),
     freight,
     transportEvidence: { status: evidence?.transportEvidence ?? 'NOT_NEEDED', completedAt: evidence?.transportEvidenceAt ? toUtcIso(evidence.transportEvidenceAt) : null },
@@ -78,6 +81,12 @@ export async function shipmentDetail(db: CommandTx, shipment: ShipmentHeader) {
     // owr-s3-4 (W2's ask f): the yellow line of the shipment window before Ship it — the same rule Ship it warns with.
     paymentDue: shipment.status === 'DRAFT' || shipment.status === 'PACKED' ? (await leavingWarningsOf(db, shipment, { toOurWarehouse: (await legOf(db, shipment.id)) !== null })).length > 0 : false,
   }
+}
+
+/** The numbers a person typed to follow it by: the shipment's, then its boxes' (the first three). */
+async function typedNumbersOf(db: CommandTx, shipmentId: string): Promise<string[]> {
+  const row = await db.shipment.findUnique({ where: { id: shipmentId }, select: { manualTrackingNumber: true, parcels: { select: { manualTrackingNumber: true }, orderBy: { seq: 'asc' } } } })
+  return [row?.manualTrackingNumber, ...(row?.parcels ?? []).map((parcel) => parcel.manualTrackingNumber)].filter((number): number is string => Boolean(number)).slice(0, 3)
 }
 
 export type ShipmentDetail = Awaited<ReturnType<typeof shipmentDetail>>
@@ -214,6 +223,11 @@ export async function listShipments(caller: CommandCaller, query: ListShipmentsQ
     const orderOfRequest = new Map(requests.map((row) => [row.id, row.salesOrderId]))
     return new Set([...own.map((row) => row.recordId), ...viaRequest.map((row) => orderOfRequest.get(row.recordId) ?? '')])
   })
+  // The country each site's boxes leave from: whether a shipment crosses a customs border is asked of it, never of Italy.
+  const from = new Map<string, string>()
+  await caller.withClient(async (client) => {
+    for (const siteId of new Set(page.map((row) => row.siteId))) from.set(siteId, (await leavingFrom(client, siteId)).from)
+  })
   const at = (value: Date | null) => (value ? toUtcIso(value) : null)
   const place = (shipTo: unknown) => {
     const value = shipTo && typeof shipTo === 'object' ? (shipTo as Record<string, unknown>) : {}
@@ -247,6 +261,7 @@ export async function listShipments(caller: CommandCaller, query: ListShipmentsQ
       carrierName: row.carrierName,
       serviceCode: row.serviceCode,
       shipTo: place(row.shipTo),
+      leavesFrom: from.get(row.siteId) ?? 'IT',
       lines: row.lines.length,
       garments: row.lines.reduce((garments, line) => garments + line.quantity, 0),
       parcels: row.parcels.length,
