@@ -10,7 +10,7 @@ import { routeOfLine } from '@nexus/factory-domain/product/routing/route-of-line
 import { SALES_MEASUREMENTS_VIEW } from '@nexus/factory-domain/sales/measure-link/permissions'
 import type { CommandCaller, CommandTx } from '../../../core/command'
 import { actorOf } from '../../../core/context'
-import { basketPicturesOf } from '../baskets/pictures'
+import { cardPicturesOf } from '../baskets/pictures'
 import { readEdits } from '../baskets/store'
 import { toMeasureOf } from '../baskets/to-measure'
 import { designFilesOf, goodsLinesOf, measurementFilesOf, printOrder, printsOf, workOrdersOf } from '../print-start/store'
@@ -31,9 +31,10 @@ import { measurementPlacementsOf, placeKey, placementsOf } from './placements' /
  *                     sheet, page 1, the same QR) on a FIRST print and the current sheet, only for a reader of measurements over the
  *                     order (body data); owr-s3-6: "Print again" may name it too (its kind kept), and its code sits where Place the
  *                     scan code put it (MeasurementPagePlacement), else at the usual place
- *   cards             a basket: its BN code, its number for the eye, its pieces, the picture its basket shows
- *                     on the phone (../baskets/pictures.ts: the design of its own line, else the order's picture, else the product's
- *                     front) with its content type (a PDF is drawn from its first page), the
+ *   cards             a basket: its BN code, its number for the eye, its pieces, the picture — owr-s3-25 (26A, the Owner's yes of
+ *                     2026-12-02): the product's own FRONT picture in the basket's colour version, else the design of its line, never
+ *                     the order's picture (../baskets/pictures.ts cardPicturesOf; the phone and the office pages show the design of the
+ *                     line first) — with its content type (a PDF is drawn from its first page), the
  *                     customer's CODE (never the name, never a price), the due date, the
  *                     route's steps with their department's number, names (Urdu too) and look, the print number, and `shipped`
  *                     (its garments left, or its work order is closed: the window does not offer it again); owb-ss-lm2b: the order
@@ -121,8 +122,8 @@ export async function printSheet(caller: CommandCaller, orderId: string, query: 
     const chosen = baskets.filter((basket) => (named ? named.has(basket.id) : asked ? true : basket.status === 'ACTIVE'))
     const steps = await stepsOfBaskets(db, order.companyId, chosen)
     const cellOf = new Map(workOrders.flatMap((workOrder) => workOrder.cells.map((cell) => [cell.id, { ...cell, workOrder }] as const)))
-    // Each card's picture: the one its basket shows on the phone (../baskets/pictures.ts) — the design of its own line first.
-    const pictures = await basketPicturesOf(db, chosen.map((basket) => basket.workOrderSizeId), 'floor')
+    // owr-s3-25 (26A): each card's picture — the product's front first, else the design of its line (not the order of the phone).
+    const pictures = await cardPicturesOf(db, chosen.map((basket) => basket.workOrderSizeId))
     const toMeasure = await toMeasureOf(db, chosen.map((basket) => basket.workOrderSizeId))
     // owb-ss-lm2b: the baskets whose page the floor said lost (an open PAPER help call), as Print again solves them.
     const lost = chosen.length > 0 ? await db.helpCall.findMany({ where: { bundleId: { in: chosen.map((basket) => basket.id) }, status: { in: ['SENT', 'SEEN', 'ON_THE_WAY'] }, type: { code: 'PAPER' } }, select: { bundleId: true } }) : []

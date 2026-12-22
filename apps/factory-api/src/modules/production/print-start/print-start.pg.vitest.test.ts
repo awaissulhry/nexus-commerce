@@ -631,7 +631,7 @@ describe('owr-s3-18 — the order picture’s floor stamp never fails a print', 
   // Set by the first case, read by the second (as `ids` above).
   let normal = { order: '', file: '' }
 
-  it('the normal case: a picture of the site’s own company is flagged ONCE for that floor (version + 1, one audit row); a line with no design of its own shows it on its cards, as on the phone', async () => {
+  it('the normal case: a picture of the site’s own company is flagged ONCE for that floor (version + 1, one audit row); the cards never show it', async () => {
     const made = await orderWithPicture('SO-PRINT-PIC', 'COMPANY')
     normal = { order: made.order, file: made.file }
     const before = await fileOf(made.file)
@@ -641,10 +641,11 @@ describe('owr-s3-18 — the order picture’s floor stamp never fails a print', 
     const stamps = await stampsOf(made.file)
     expect(stamps).toHaveLength(1)
     expect(stamps[0]).toMatchObject({ before: { visibility: ['OFFICE'], floorSiteId: null }, after: { visibility: ['OFFICE', 'FLOOR'], floorSiteId: A.siteA1 }, reason: REASON })
-    // A card shows what its basket shows on the phone (production/baskets/pictures.ts): the design of the line, else the order's picture.
+    // owr-s3-25 (26A, the Owner's yes of 2026-12-02): a card shows the product's front, else the design of its line, never the order's picture (the
+    // floor still gets that one, stamped above, for its own basket screens). This line has neither: its cards have no picture.
     const cards = await cardsOf(made.order)
     expect(cards.length).toBeGreaterThan(0)
-    expect(cards.every((card) => card.pictureFileId === made.file)).toBe(true)
+    expect(cards.map((card) => card.pictureFileId)).toEqual(cards.map(() => null))
   })
 
   it('a second print stamps nothing twice: a second FIRST print is refused, Print again only reads — the file and its ONE audit row stay', async () => {
