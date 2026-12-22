@@ -1,3 +1,6 @@
+import type { Prisma } from '@nexus/factory-db'
+import { FILES_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
+import { holds, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { newDesignsOf } from '../../sales/orders/floor-designs'
 import { currentPictures, isOnFloor, mayReachFloor, PICTURE_FILE, type PictureFile } from '../../sales/orders/floor-picture'
@@ -73,11 +76,26 @@ async function frontsOf(db: Reader, cells: Awaited<ReturnType<typeof cellsOf>>):
 }
 
 /**
- * Of pieces of an order that are in no basket (a line of the order's page, a piece in a package), by their order line, for the office: the design or
- * the order's picture. A line with neither is left out: the caller shows its product's picture, by its own walls.
+ * Of pieces of an order that are in no basket (a piece in a package), by their order line, for the office: the design or the order's picture. A line
+ * with neither is left out: the caller shows its product's picture, by its own walls. It asks no file right: only after the caller's own check of who
+ * may see the piece. A page that shows files by the reader's file right (the order, a question on it) asks `openPiecePicturesOf`.
  */
 export async function piecePicturesOf(db: Reader, lineIds: readonly string[]): Promise<Map<string, BasketPicture>> {
   return new Map([...(await linePicturesOf(db, lineIds))].map(([id, line]) => [id, line.picture]))
+}
+
+/** The same, only those whose file this person may open: files.read over the FILE's company (a right in another company opens nothing here). */
+export async function openPiecePicturesOf(db: Reader, reader: Actor, lineIds: readonly string[]): Promise<Map<string, BasketPicture>> {
+  if (lineIds.length === 0 || !holds(reader, FILES_READ)) return new Map()
+  const pictures = await piecePicturesOf(db, lineIds)
+  const ids = [...new Set([...pictures.values()].map((picture) => picture.fileId))]
+  if (ids.length === 0) return pictures
+  const open = await db.storedFile.findMany({
+    where: { AND: [scopeWhere(reader, FILES_READ, { company: { field: 'companyId', nullable: true } }) as Prisma.StoredFileWhereInput, { id: { in: ids } }] },
+    select: { id: true },
+  })
+  const mayOpen = new Set(open.map((file) => file.id))
+  return new Map([...pictures].filter(([, picture]) => mayOpen.has(picture.fileId)))
 }
 
 /** The rule itself: each line's own design, else its order's picture, with its file (whether the floor has it is the caller's question). */
