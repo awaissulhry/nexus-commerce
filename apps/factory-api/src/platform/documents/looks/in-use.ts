@@ -18,7 +18,7 @@ import { logoBytes, usableLogoFile } from '../../branding/logo'
 export type Reader = FactoryClient | CommandTx
 
 export const LOOK_VERSION = { id: true, companyId: true, scope: true, partyId: true, revision: true, papers: true, usedAt: true, stoppedAt: true } as const satisfies Prisma.DocumentLookSelect
-type VersionRow = Prisma.DocumentLookGetPayload<{ select: typeof LOOK_VERSION }>
+export type VersionRow = Prisma.DocumentLookGetPayload<{ select: typeof LOOK_VERSION }>
 
 export const lookVersionOf = (row: VersionRow): LookVersion => ({ id: row.id, scope: row.scope, partyId: row.partyId, revision: row.revision, papers: row.papers, usedAt: row.usedAt ? toUtcIso(row.usedAt) : null, stoppedAt: row.stoppedAt ? toUtcIso(row.stoppedAt) : null })
 

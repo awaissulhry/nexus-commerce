@@ -25,7 +25,7 @@ import { documentTemplatesIn } from '../../templates/active'
 import { lockSeries, namesOf, officeOf, person, refuseProblems } from '../../templates/store'
 import { companyLegalOf } from '../documents'
 import { renderDocumentPdf } from '../pdf'
-import { designOf, LOOK_VERSION, lookSurroundings, lookVersionOf, type Reader } from './in-use'
+import { designOf, LOOK_VERSION, lookSurroundings, lookVersionOf, type Reader, type VersionRow } from './in-use'
 
 /**
  * How the papers look (factory-db DocumentLook; factory-domain documents/look): the page with the three ready looks, the designer,
@@ -81,7 +81,8 @@ const shownDesign = (row: Pick<LookRow, 'design'>): PaperDesign => designOf(row.
 /** The issued invoices a person's grants reach: a number of invoices never counts another brand's for them. */
 const issuedFor = (actor: Actor): Prisma.InvoiceWhereInput => ({ AND: [scopeWhere(actor, DOCUMENTS_VIEW, { company: 'companyId', party: 'buyerPartyId' }) as Prisma.InvoiceWhereInput, { status: { not: 'DRAFT' } }] })
 
-async function viewsOf(db: Reader, actor: Actor, rows: readonly LookRow[], every: readonly LookRow[]): Promise<LookView[]> {
+/** `every`: all versions of the same people, to say what each dresses now and when it ended. */
+async function viewsOf(db: Reader, actor: Actor, rows: readonly LookRow[], every: readonly VersionRow[]): Promise<LookView[]> {
   if (rows.length === 0) return []
   const names = await namesOf(db, rows.map((row) => row.usedById))
   const counted = await db.invoice.groupBy({ by: ['documentLookId'], where: { AND: [issuedFor(actor), { documentLookId: { in: rows.map((row) => row.id) } }] }, _count: { _all: true } })
@@ -111,8 +112,8 @@ async function viewsOf(db: Reader, actor: Actor, rows: readonly LookRow[], every
 
 const withDesign = (view: LookView, row: LookRow): LookWithDesign => ({ ...view, design: shownDesign(row) })
 
-/** Every version of a company but the looks of single invoices, the newest first. */
-const allLooks = (db: Reader, companyId: string): Promise<LookRow[]> => db.documentLook.findMany({ where: { companyId, scope: { not: 'PAPER' } }, select: COLUMNS, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 1000 })
+/** Every version of a company but the looks of single invoices, the newest first, without their designs (each is long). */
+const allVersions = (db: Reader, companyId: string): Promise<VersionRow[]> => db.documentLook.findMany({ where: { companyId, scope: { not: 'PAPER' } }, select: LOOK_VERSION, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 5000 })
 
 /** What stands on every paper of the company whatever its look. */
 async function basicsOf(caller: CommandCaller, companyId: string): Promise<PaperBasics> {
@@ -146,9 +147,13 @@ export async function looksPageOf(caller: CommandCaller, companyId: string): Pro
   const basics = await basicsOf(caller, companyId)
   return caller.withClient(async (db) => {
     // A customer's look is shown to who may see that customer's papers.
-    const every = (await allLooks(db, companyId)).filter((row) => mayRead(actor, companyId, row.partyId))
-    const views = await viewsOf(db, actor, every, every)
-    const used = every.flatMap((row, index) => (views[index]!.dresses.length > 0 ? [withDesign(views[index]!, row)] : []))
+    const every = (await allVersions(db, companyId)).filter((row) => mayRead(actor, companyId, row.partyId))
+    const people = [...new Set(every.map((row) => row.partyId))]
+    const dressing = people.flatMap((partyId) => inUse(every.filter((row) => row.partyId === partyId).map(lookVersionOf), PAPERS).map((entry) => entry.look.id))
+    // The designs of what is in use now and of what is begun; the history is read when it is asked for.
+    const rows = await db.documentLook.findMany({ where: { id: { in: [...dressing, ...every.filter((row) => row.usedAt === null).map((row) => row.id)] } }, select: COLUMNS, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }] })
+    const views = await viewsOf(db, actor, rows, every)
+    const used = rows.flatMap((row, index) => (views[index]!.dresses.length > 0 ? [withDesign(views[index]!, row)] : []))
     const dressed = new Set(used.filter((look) => look.scope === 'EVERYBODY').flatMap((look) => look.dresses))
     return {
       basics,
@@ -306,6 +311,7 @@ export async function draftForInvoice(caller: CommandCaller, invoice: { readonly
   const { result } = await command(caller, { name: 'documents.draftInvoiceLook', idempotencyKey, input: invoice }, async (tools) => {
     const old = await tools.tx.documentLook.findMany({ where: { companyId: invoice.companyId, partyId: invoice.partyId, scope: 'PAPER', usedAt: null, createdById: actorIdOf(tools), updatedAt: { lt: new Date(tools.now.getTime() - 86_400_000) } }, select: { id: true } })
     if (old.length > 0) await tools.tx.documentLook.deleteMany({ where: { id: { in: old.map((row) => row.id) } } })
+    for (const { id } of old) tools.audit({ action: 'documents.deleteLook', recordType: 'DocumentLook', recordId: id, companyId: invoice.companyId, before: { state: 'DRAFT', scope: 'PAPER', partyId: invoice.partyId } })
     return { lookId: (await insertLook(tools, { companyId: invoice.companyId, scope: 'PAPER', partyId: invoice.partyId, design })).id }
   })
   return result
