@@ -128,6 +128,8 @@ export interface PricesSheetProps {
   /** owr-s4-f2b (PRODUCTS row 16): the line's picture opens its mockup in the door's file viewer; absent: a picture only. */
   readonly onOpenMockup?: (mockup: { readonly fileId: string; readonly name: string }, returnTo: HTMLElement | null) => void
   readonly onAct: (act: PricesAct) => Promise<PricesAnswer>
+  /** The page offers an Undo for a deleted draft: its bin asks nothing first. */
+  readonly deletesAtOnce?: boolean
   /**
    * owr-gh-c-visual-p4 (glitch hunt V13-P26): no connection — the browser is offline or the API does not answer (the tab's live state
    * `offline`). The foot then says "Offline", never the green "Live" beside the page's own "No connection". Absent: live.
@@ -250,7 +252,7 @@ function Sheet(props: PricesSheetProps) {
         setBusy(false)
       }
       if (typing) setSave(answer.ok ? 'saved' : 'idle')
-      say(toastOf(act, answer, propsRef.current.door))
+      if (!(answer.ok && answer.said)) say(toastOf(act, answer, propsRef.current.door))
       return answer
     },
     [say],
@@ -266,7 +268,7 @@ function Sheet(props: PricesSheetProps) {
   }, [])
   const onEqual = useCallback((order: PriceOrder, line: PriceLine) => setWindowKey({ order: orderKey(order), line: line.lineId }), [])
   const onBack = useCallback((order: PriceOrder, line: PriceLine) => void run({ kind: 'back', order, line }), [run])
-  const onDeleteDraft = useCallback((order: PriceOrder) => setDeleting(orderKey(order)), [])
+  const onDeleteDraft = useCallback((order: PriceOrder) => (propsRef.current.deletesAtOnce ? void run({ kind: 'deleteDraft', order }) : setDeleting(orderKey(order))), [run])
   const hrefOf = useCallback((order: PriceOrder, act?: HrefAct) => propsRef.current.hrefOf(order, act), [])
   const rowActs = Boolean(props.onRowAct)
   const onRowAct = useCallback((order: PriceOrder, act: InPlaceAct) => propsRef.current.onRowAct?.(order, act), [])

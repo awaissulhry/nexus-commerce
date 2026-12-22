@@ -392,7 +392,7 @@ export type PricesAct =
 
 export type RefusalWhy = 'price' | 'negative' | 'big' | 'forbidden' | 'stale' | 'gone' | 'offline' | 'failed'
 
-export type PricesAnswer = { readonly ok: true; readonly count: number } | { readonly ok: false; readonly why: RefusalWhy }
+export type PricesAnswer = { readonly ok: true; readonly count: number; /** The page said it already, with its Undo. */ readonly said?: true } | { readonly ok: false; readonly why: RefusalWhy }
 
 /** A typed price's refusal (the typed text stays). */
 export function typedRefusalOf(typed: PriceTyped): RefusalWhy | null {

@@ -2,17 +2,19 @@
 
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
-import { Banner } from '@nexus/ui/components'
+import { Banner, useToast } from '@nexus/ui/components'
 import { Spinner } from '@nexus/ui/primitives'
 import { PRICED_ORDERS_READ } from '@nexus/factory-domain/pricing/lives'
 import { PORTAL_PRICES_FILTERS } from '@nexus/factory-domain/views/filters/lists/portal'
 import { WithMessages } from '../../../../record-panels/i18n'
-import { useT } from '../../../../lib/i18n/provider'
+import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { NS as AGREED_NS } from '../../../../lib/agreed-grid/model'
 import { PricesShut } from '../../../../lib/agreed-grid/view/PricesShut'
 import { listFilter } from '../../../../list-frame/filters/model' // N33 F1
 import { ListFilterBar, NoRowsWithFilters } from '../../../../list-frame/filters/ListFilterBar'
 import { NS, refusalWhyOf, type PriceTab, type PricesAct, type PricesAnswer } from '../../../../lib/prices-sheet/model'
+import { useUndo } from '../../../../lib/undo/use-undo'
+import { bringBack } from '../../neworder/api'
 import { usePricesRead } from '../../../../lib/prices-sheet/use-prices-read'
 import { PricesNote } from '../../../../lib/prices-sheet/view/PricesNote'
 import { PricesSheet } from '../../../../lib/prices-sheet/view/PricesSheet'
@@ -39,7 +41,7 @@ import { useMockupBig } from '../../../../lib/order-lines/mockup-big'
 export function PortalPricesPage() {
   return (
     // owr-s4-f7 (PORTAL H11): S2's sheet words and "Review and send" — the act column acts in place with them.
-    <WithMessages namespaces={[NS, AGREED_NS, 'lists', SHEET_NS, DRAFT_NS, 'order-life']}>
+    <WithMessages namespaces={[NS, AGREED_NS, 'portal-order-acts', 'lists', SHEET_NS, DRAFT_NS, 'order-life']}>
       <Door />
     </WithMessages>
   )
@@ -114,11 +116,30 @@ function Open() {
   })
 
   const load = prices.load
+  const said = useT('portal-order-acts')
+  const locale = useLocale()
+  const { toast } = useToast()
+  const { doneWithUndo } = useUndo()
   const onAct = useCallback(
     async (act: PricesAct): Promise<PricesAnswer> => {
       try {
         const count = await runPortalPricesAct(api, act)
         load(false)
+        if (act.kind === 'deleteDraft') {
+          const { id } = act.order
+          doneWithUndo({
+            message: said('said.deleted', { count: 1 }),
+            undone: said('said.broughtBack'),
+            undo: async (key) => {
+              const late = (await bringBack(api, [id], key)).results.find((result) => !result.ok)
+              if (!late) return 'undone'
+              toast(late.words?.[locale] ?? said('said.failed'), 'danger')
+              return 'said'
+            },
+            onAnswer: () => load(false),
+          })
+          return { ok: true, count, said: true }
+        }
         return { ok: true, count }
       } catch (error) {
         if (error instanceof OwnPriceClearOnOrder) return { ok: false, why: 'price' }
@@ -127,7 +148,7 @@ function Open() {
         return { ok: false, why }
       }
     },
-    [api, load],
+    [api, doneWithUndo, load, locale, said, toast],
   )
   const hrefOf = useCallback((order: Parameters<typeof portalOrderHref>[1], act?: Parameters<typeof portalOrderHref>[2]) => portalOrderHref(frame.prefix, order, act), [frame.prefix])
   const acts = useMemo(() => portalActsOf(frame.me.permissions, frame.me.preview), [frame.me.permissions, frame.me.preview])
@@ -162,6 +183,7 @@ function Open() {
         note={<PricesNote door="portal" />}
         hrefOf={hrefOf}
         onAct={onAct}
+        deletesAtOnce
         onRowAct={rowActs.onRowAct}
         onOpenMockup={mockupBig.open}
         offline={offline}
