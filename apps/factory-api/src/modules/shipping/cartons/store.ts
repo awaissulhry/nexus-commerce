@@ -65,8 +65,28 @@ export interface Bench {
   readonly contents: BenchContent[]
 }
 
-/** A shipment's lines (style, colour, size order), parcels (by place) and carton contents, as read now. */
+/** How often a bench is read again when somebody else's write landed in the middle of it. */
+const READ_TURNS = 4
+
+/**
+ * A shipment's lines (style, colour, size order), parcels (by place) and carton contents, as they stood at ONE moment. They are three questions
+ * to the database, and outside a command a scan of a colleague may land between two of them: a content whose line is not in the answer. Every
+ * write of a shipment raises its version, so the same version before and after says that nothing came between.
+ */
 export async function readBench(db: CommandTx, shipmentId: string): Promise<Bench> {
+  const versionOf = async () => (await db.shipment.findUnique({ where: { id: shipmentId }, select: { version: true } }))?.version ?? null
+  let before = await versionOf()
+  for (let turn = 1; ; turn += 1) {
+    const bench = await readParts(db, shipmentId)
+    const after = await versionOf()
+    if (after === before) return bench
+    // Still moving after the last turn: what fits together is answered, the page reads again on the live change.
+    if (turn === READ_TURNS) return { ...bench, contents: bench.contents.filter((content) => bench.lines.some((line) => line.id === content.shipmentLineId)) }
+    before = after
+  }
+}
+
+async function readParts(db: CommandTx, shipmentId: string): Promise<Bench> {
   // One query after another: a transaction's client has one connection.
   const lines = await db.shipmentLine.findMany({ where: { shipmentId }, select: LINE_SELECT, orderBy: { id: 'asc' } })
   const parcels = await db.parcel.findMany({ where: { shipmentId }, select: PARCEL_SELECT, orderBy: { seq: 'asc' } })
