@@ -22,8 +22,28 @@
   },
   "tooHigh": "{customer} trova il prezzo troppo alto",
   "waits": "{customer} non ha ancora risposto all’ultimo prezzo. Un nuovo prezzo chiede di nuovo.",
+  "waitsFor": {
+    "TOO_HIGH": "La fattura aspetta: {customer} non ha detto sì a questo prezzo.",
+    "NO_ANSWER": "La fattura aspetta: {customer} non ha detto sì a questo prezzo.",
+    "WENT_UP": "La fattura aspetta: il prezzo è salito e {customer} non è stato sentito."
+  },
+  "agree": {
+    "title": "Hanno detto sì altrove? Scrivi come.",
+    "example": "Per esempio: al telefono con chi compra, il 12 gennaio",
+    "press": "Hanno detto sì",
+    "held": "Scrivi prima come hanno detto sì.",
+    "done": "{number}: il prezzo è concordato. La fattura non aspetta più.",
+    "undone": "{number}: la fattura aspetta di nuovo il cliente."
+  },
+  "agreedElsewhere": "{by} ha scritto il {on}: hanno detto sì",
   "staysNote": "L’ordine è confermato: un prezzo dato resta. Più tardi puoi scriverne un altro.",
   "backNote": "Puoi annullarlo finché il cliente non risponde.",
+  "left": "La merce è partita. Scrivi il prezzo delle righe che non ce l’hanno; un prezzo dato è fisso.",
+  "free": {
+    "title": "Perché è gratis?",
+    "example": "Per esempio: un regalo, o una riparazione dovuta"
+  },
+  "bySize": "per taglia: {sizes}",
   "later": "Più tardi",
   "send": "Manda il prezzo",
   "save": "Salva il prezzo",
@@ -34,7 +54,8 @@
     "wrong": "Un prezzo non è un numero che possiamo leggere.",
     "same": "Non è cambiato niente: scrivi un prezzo, o chiedi al cliente.",
     "closed": "Questo ordine non prende più un nuovo prezzo.",
-    "busy": "Sto salvando…"
+    "busy": "Sto salvando…",
+    "free": "Un prezzo di 0: scrivi perché è gratis."
   },
   "problem": {
     "read": "Il prezzo dell’ordine non si è potuto leggere. Chiudi la finestra e aprila di nuovo.",
@@ -50,11 +71,22 @@
     "answered": "Il cliente ha già risposto: indica un nuovo prezzo."
   },
   "card": {
+    "LEFT": "Merce partita senza prezzo: non si può fatturare",
     "MISSING": "Indica il prezzo",
     "TOO_HIGH": "Troppo alto per il cliente: un nuovo prezzo",
+    "NOT_AGREED": "La fattura aspetta: non hanno detto sì al prezzo",
     "sub_one": "{number} · {customer} · {count} pezzo",
     "sub_other": "{number} · {customer} · {count} pezzi",
-    "press": "Indica il prezzo…"
+    "press": "Indica il prezzo…",
+    "look": "Guarda il prezzo…"
   },
-  "noNumber": "Ordine senza numero"
+  "noNumber": "Ordine senza numero",
+  "leaves": {
+    "title_one": "{number}: {count} riga non ha ancora un prezzo",
+    "title_other": "{number}: {count} righe non hanno ancora un prezzo",
+    "words": "La merce può partire. Senza prezzo non si può fatturare.",
+    "who_one": "Lo indica {who}.",
+    "who_other": "Lo indicano {who}.",
+    "or": " e "
+  }
 }

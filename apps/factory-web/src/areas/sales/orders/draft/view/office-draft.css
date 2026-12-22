@@ -15,3 +15,24 @@
 @media (max-width: 719px) {
   .fw-od-fields.fw-od-two { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* What stands in the way: one row a thing, its place at the end (under the words when it is narrow). */
+.fw-ahead {
+  display: grid;
+  gap: var(--nds-space-8);
+  margin: var(--nds-space-8) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.fw-ahead li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-8) var(--nds-space-12);
+}
+.fw-ahead-said {
+  display: grid;
+  flex: 1 1 220px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

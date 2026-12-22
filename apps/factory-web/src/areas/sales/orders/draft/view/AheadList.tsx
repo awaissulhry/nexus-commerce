@@ -1,0 +1,51 @@
+'use client'
+
+import Link from 'next/link'
+import { ExternalLink } from 'lucide-react'
+import { Banner } from '@nexus/ui/components'
+import { Button } from '@nexus/ui/primitives'
+import { useFlowWords } from '../../record/flow-words'
+import type { Ahead } from '../look-api'
+
+/**
+ * What stands in the way of the order, ALL of it at once: first what stops this Confirm, then what would stop the Print later. Each names its
+ * record and opens the place where it is solved in a new tab, so nothing typed here is lost; back on this tab it is asked again.
+ */
+export function AheadList({ ahead, prefix }: { readonly ahead: readonly Ahead[]; readonly prefix: string }) {
+  const f = useFlowWords()
+  if (ahead.length === 0) return null
+  const part = (stops: Ahead['stops'], tone: 'danger' | 'warning') => {
+    const rows = ahead.filter((entry) => entry.stops === stops)
+    return rows.length > 0 ? (
+      <Banner tone={tone} title={f(stops === 'CONFIRM' ? 'ahead.confirm' : 'ahead.print', { count: rows.length })}>
+        <ul className="fw-ahead">
+          {rows.map((entry) => (
+            <li key={`${entry.code}:${entry.on?.id ?? entry.words}`}>
+              <span className="fw-ahead-said">
+                <strong>{entry.code === 'OTHER' ? entry.words : f(`ahead.${entry.code}`, { label: entry.on?.label ?? '' })}</strong>
+                <small>{f(`ahead.who.${entry.code}`)}</small>
+              </span>
+              {entry.on ? (
+                <Button size="sm" variant="secondary" asChild>
+                  <Link href={hrefOf(prefix, entry.on, entry.code)} target="_blank" rel="noopener noreferrer">
+                    <ExternalLink size={14} aria-hidden /> {f(`ahead.open.${entry.code}`)}
+                  </Link>
+                </Button>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      </Banner>
+    ) : null
+  }
+  return (
+    <>
+      {part('CONFIRM', 'danger')}
+      {part('PRINT', 'warning')}
+    </>
+  )
+}
+
+/** The place where it is solved: the customer's addresses, the certificates of the product. */
+export const hrefOf = (prefix: string, on: NonNullable<Ahead['on']>, code: Ahead['code']): string =>
+  on.type === 'Party' ? `${prefix}/sales/customers/${encodeURIComponent(on.id)}?tab=people` : code === 'CERTIFICATE' ? `${prefix}/products/styles/${encodeURIComponent(on.id)}?tab=compliance` : `${prefix}/products/styles/${encodeURIComponent(on.id)}`

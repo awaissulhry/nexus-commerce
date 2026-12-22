@@ -8,8 +8,12 @@ const manage = { audiences: ['office'], permission: 'orders.manage', scope: 'rec
 
 export const manifest = defineManifest({
   'GET /sales/order-price/waiting': manage,
+  // Said before the goods leave: who sees the shipment reads that a price is missing and who sets it, never an amount.
+  'GET /sales/order-price/shipment/:shipmentId': { audiences: ['office'], permission: 'shipping.view', scope: 'record' },
   'GET /sales/order-price/:kind/:recordId/state': { audiences: ['office'], permission: 'orders.view', scope: 'record' },
   'GET /sales/order-price/:kind/:recordId': manage,
   'PUT /sales/order-price/:kind/:recordId': manage,
   'POST /sales/order-price/:kind/:recordId/take-back': manage,
+  'POST /sales/order-price/:kind/:recordId/agreed': manage,
+  'POST /sales/order-price/:kind/:recordId/agreed/take-back': manage,
 })

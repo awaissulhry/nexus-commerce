@@ -30,6 +30,7 @@ import { storedSourceOf, termsJsonOf } from './terms'
 import { feesBilledTwice } from '../sales/price-waterfall/fee-invoicing'
 // B-W2b-389: the euro rate an invoice in another currency keeps (the rates table).
 import { invoiceRateOf, type InvoiceRate } from '../../platform/currency/service'
+import { priceHoldsInvoice, refusePriceHolds } from '../sales/order-price/may-invoice'
 // B-W2b-392: tax rules as data at the issue.
 import { taxDutiesAtIssue } from './tax-codes/apply'
 // B-W2b-396: a change fee or a sample round's charge invoiced once; a fee credited against the bulk order when its credit note is issued.
@@ -115,6 +116,8 @@ export async function issueInCommand(tools: CommandTools, invoiceId: string, per
   // problem stops the issue as before, with the warnings listed too.
   const split = issueStops(problems)
   if (split.stops.length > 0 || kind === null || !review.seller || !review.billTo) throw refusal(problems)
+  // A draft made before the customer called the price too high waits too (sales/order-price may-invoice); a credit note never does.
+  if (invoice.docType === 'TD01' || invoice.docType === 'TD24') refusePriceHolds(await priceHoldsInvoice(tx, lines.flatMap((line) => (line.kind === 'GOODS' && line.salesOrderLineId ? [line.salesOrderLineId] : [])), now))
   await passChecks(tools, split.warnings, override)
   // B-W2a-F8: today inside a SOFT period lock needs the override reason (409 period/SOFT_LOCKED without it; audited with it).
   await honourPeriodLocks(tools, [{ companyId: invoice.companyId, day: date, refused: `the invoice is not issued today (${dayWords(date)})`, path: 'issueDate', record: { type: 'Invoice', id: invoice.id } }], periodLockOverride)

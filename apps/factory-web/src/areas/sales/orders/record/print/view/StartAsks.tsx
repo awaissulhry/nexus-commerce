@@ -1,0 +1,142 @@
+'use client'
+
+import type { ReactElement, ReactNode } from 'react'
+import Link from 'next/link'
+import { AlertTriangle, CircleAlert } from 'lucide-react'
+import { Banner, Field } from '@nexus/ui/components'
+import { OVERRIDE_REASON } from '@nexus/factory-domain/core/overrides'
+import { withUnit } from '../../../../../_shared/stock/model'
+import type { Uom } from '@nexus/factory-domain/product/units/units'
+import { Textarea } from '../../../../../../lib/i18n/ds-parts'
+import { formatDate } from '../../../../../../lib/i18n/format'
+import { useLocale, useT } from '../../../../../../lib/i18n/provider'
+import { StopAnswer } from '../../../../../../lib/window-shell/view/StopAnswer'
+import { solverHrefOf, solverOf } from '../../before-print/model'
+import { useFlowWords } from '../../flow-words'
+import type { PrintPreview, PrintProblem } from '../api'
+import { askAnswered, goodToKnowOf, notStartingOf, openAsks, startAsksOf, type AskKey, type MaterialRow, type StartAnswers } from '../asks'
+import { problemGroupsOf, problemPhraseOf } from '../model'
+import './start-asks.css'
+
+/**
+ * Everything that is open before "Print and start the work", at once and each with who solves it: in red what stops it and which pieces do not
+ * start with this press; then one tick for each open point ("Start anyway"), with the material by name; the words only where somebody kept a
+ * thing back. Draws its model; reads and sends nothing.
+ */
+export interface StartAsksModel {
+  readonly preview: PrintPreview
+  readonly answers: StartAnswers
+  /** The missing materials by name; null: being read, or not to be read. */
+  readonly materials: { readonly planned: boolean; readonly missing: readonly MaterialRow[] } | null
+  /** The company's path, for the places where a point is solved; null: no link. */
+  readonly prefix: string | null
+}
+export interface StartAsksActions {
+  readonly onTick?: (key: AskKey, on: boolean) => void
+  readonly onWords?: (words: string) => void
+}
+
+export function StartAsks({ model, actions }: { readonly model: StartAsksModel; readonly actions?: StartAsksActions }): ReactElement {
+  const t = useT('print-start')
+  const f = useFlowWords()
+  const { preview, answers, materials, prefix } = model
+  const { mustFix } = problemGroupsOf(preview.problems)
+  const left = notStartingOf(preview)
+  const asks = startAsksOf(preview)
+  const good = goodToKnowOf(preview)
+  const open = openAsks(asks, answers)
+  const named = materials !== null && materials.missing.length > 0
+  /** Each problem in this app's words by its code; the API's (English) words only for a code this app does not know. */
+  const said = (problem: PrintProblem): string => {
+    const phrase = problemPhraseOf(problem)
+    return phrase ? t(phrase.key, phrase.params) : problem.words
+  }
+  /** Which one: the product (its page is where most of it is solved), else the work order. */
+  const aboutOf = (problem: PrintProblem): ReactNode => {
+    const name = problem.product?.code ?? problem.workOrderNumber
+    return name ? <b>{name}: </b> : null
+  }
+  const solver = (problem: PrintProblem): ReactNode => {
+    const who = solverOf(problem.code)
+    const href = prefix ? solverHrefOf(problem) : null
+    return (
+      <small className="fw-start-who">
+        {f('bp.solves')} {href ? <Link href={`${prefix}${href}`} target="_blank" rel="noopener noreferrer">{f(`bp.solver.${who}`)}</Link> : f(`bp.solver.${who}`)}
+      </small>
+    )
+  }
+  const rows = (problems: readonly PrintProblem[], who = true) => (
+    <ul className="fw-print-problems">
+      {problems.map((problem, index) => (
+        <li key={`${problem.code}-${index}`}>
+          {aboutOf(problem)}
+          {said(problem)} {who ? solver(problem) : null}
+        </li>
+      ))}
+    </ul>
+  )
+  return (
+    <>
+      {mustFix.length > 0 ? (
+        <Banner tone="danger" icon={<CircleAlert size={18} aria-hidden />} title={t('start.mustFix', { count: mustFix.length })}>
+          {rows(mustFix)}
+        </Banner>
+      ) : null}
+      {left.length > 0 ? (
+        <Banner tone="danger" icon={<CircleAlert size={18} aria-hidden />} title={t('start.left.title')}>
+          <ul className="fw-print-problems">
+            {left.map((entry) => (
+              <li key={`${entry.why}-${entry.line ?? entry.label}`}>
+                {t(entry.why === 'SIZE' ? 'start.left.size' : 'start.left.nothing', { piece: [entry.line === null ? null : t('start.left.line', { line: entry.line }), entry.label || null].filter(Boolean).join(' · '), count: entry.count ?? 1 })}
+              </li>
+            ))}
+          </ul>
+        </Banner>
+      ) : null}
+      {asks.length > 0 ? <p className="fw-stop-lead" role="status">{open === 0 ? t('start.ask.none') : t('start.ask.open', { count: open })}</p> : null}
+      {asks.map((ask) => {
+        const done = askAnswered(ask, answers)
+        return (
+          <StopAnswer
+            key={ask.key}
+            done={done}
+            title={t(`start.ask.${ask.key}`)}
+            words={named && ask.key === 'MATERIAL' ? <Materials rows={materials.missing} /> : <>{rows(ask.problems, ask.key !== 'MATERIAL')}</>}
+            {...(ask.key === 'WORDS' ? {} : { tick: { words: t(ask.key === 'MATERIAL' ? 'start.ask.startAnyway' : 'start.ask.goOn'), checked: answers.ticks[ask.key] === true, onTick: (on: boolean) => actions?.onTick?.(ask.key, on) } })}
+          />
+        )
+      })}
+      {asks.some((ask) => ask.key === 'WORDS') ? (
+        <Field label={t('start.reasonAnyway')} hint={t('start.reasonHint')} required>
+          <Textarea rows={2} limit={OVERRIDE_REASON.max} value={answers.words} onChange={(event) => actions?.onWords?.(event.target.value)} />
+        </Field>
+      ) : null}
+      {good.length > 0 || materials?.planned === false ? (
+        <Banner tone="warning" icon={<AlertTriangle size={18} aria-hidden />} title={t(preview.refused ? 'start.alsoOpen' : 'start.goodToKnow')}>
+          {rows(good.filter((problem) => !(named && problem.code === 'MATERIAL')))}
+          {named && good.some((problem) => problem.code === 'MATERIAL') ? <Materials rows={materials.missing} /> : null}
+          {materials?.planned === false ? <p>{f('bp.noList')}</p> : null}
+        </Banner>
+      ) : null}
+    </>
+  )
+}
+
+/** Each missing material: its name, how much the order needs, what lies here for it, when the rest comes, the lines it is for. */
+export function Materials({ rows }: { readonly rows: readonly MaterialRow[] }): ReactElement {
+  const t = useT('print-start')
+  const locale = useLocale()
+  const amount = (value: string, uom: string) => withUnit(value, uom as Uom, (unit) => t(`uom.${unit}`), locale)
+  return (
+    <ul className="fw-print-problems">
+      {rows.map((row) => (
+        <li key={`${row.itemId}|${row.itemColourId ?? ''}`}>
+          <b>{[row.name, row.colour].filter(Boolean).join(' · ')}</b>
+          {row.lines.length > 0 ? ` (${t('start.material.lines', { lines: row.lines.join(', '), count: row.lines.length })})` : ''}:{' '}
+          {row.counted ? t('start.material.short', { needed: amount(row.needed, row.uom), there: amount(row.there, row.uom), missing: amount(row.missing, row.uom) }) : t('start.material.notCounted', { needed: amount(row.needed, row.uom) })}{' '}
+          {row.comesOn ? t('start.material.comes', { day: formatDate(`${row.comesOn}T12:00:00Z`, { locale }) }) : t('start.material.notOrdered')}
+        </li>
+      ))}
+    </ul>
+  )
+}

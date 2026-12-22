@@ -1,5 +1,6 @@
 import { DomainError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
+import { isCertificateCoverage } from '@nexus/factory-domain/compliance/requirements/rules'
 import { printProblems, type ExtraProblem, type WorkOrderChecks } from '@nexus/factory-domain/production/print-start/checks'
 // owr-ov-b1 (BLOCKS B27; the override kit): the basket limit said before the press; the release's stops this person may pass.
 import { MAX_BASKETS_AT_PRINT, tooManyBasketsWords } from '@nexus/factory-domain/production/baskets/at-print'
@@ -10,7 +11,7 @@ import { serverClock } from '../../../core/time'
 import { workOrderGate } from '../../compliance/gates/at-steps'
 import { planCredit } from '../../sales/credit/check'
 import { basketsAtPrintBySite, basketsOfCell, codeNumberOf, designFilesOf, draftGroupsOf, garmentPicturesOf, goodsLinesOf, measurementFilesOf, orderNow, designWaitsOf, printOrder, printsOf, sizesToFollowProblems, workOrdersOf } from './store'
-import { printChecksInCommand } from './start'
+import { printChecksInCommand, waysAtPrint } from './start'
 // owb-ss2b: the saved places of the scan code.
 import { placedCount } from '@nexus/factory-domain/production/print-start/placement'
 import { namesOf, placeKey, placementsOf } from '../prints/placements'
@@ -95,6 +96,7 @@ export async function printStartPreview(caller: CommandCaller, orderId: string) 
       const measure = measures.get(line.id) ?? null
       return {
         salesOrderLineId: line.id,
+        seq: line.seq,
         label: lineOf.get(line.id)!.label,
         fileId: file?.fileId ?? null,
         pageCount: null,
@@ -178,10 +180,13 @@ async function dryRunChecks(caller: CommandCaller, context: Parameters<typeof pr
       }
       const numberOf = (index: number) => (found.drafts[index]!.made ? null : found.drafts[index]!.number)
       const checks = found.checks.map((entry, index) => ({ ...entry, workOrderNumber: numberOf(index) }))
-      const extras: ExtraProblem[] = [...found.refusals] // vid PR-17
+      const extras: ExtraProblem[] = [...found.refusals, ...(await waysAtPrint(tools.tx, current.id, lines, found.drafts)).problems] // vid PR-17
       for (const [index, draft] of found.drafts.entries()) {
         const gate = await workOrderGate(tools.tx, 'WORK_ORDER_RELEASE', { id: draft.id, number: draft.number, companyId: draft.companyId, siteId: draft.siteId, styleId: draft.styleId, labelTemplateId: draft.labelTemplateId }, tools.now)
-        if (gate.decision.refusal) extras.push({ code: 'COMPLIANCE_GATE', workOrderNumber: numberOf(index), words: gate.decision.refusal.words })
+        const refusal = gate.decision.refusal
+        // The certificate is the release's own check too (the press names that one): said once.
+        const saidAlready = refusal !== null && isCertificateCoverage(refusal.line.requirement) && found.checks[index]!.checklist.checks.some((check) => check.code === 'CERTIFICATE' && check.state === 'BLOCKED')
+        if (refusal && !saidAlready) extras.push({ code: 'COMPLIANCE_GATE', workOrderNumber: numberOf(index), product: { id: draft.styleId, code: draft.styleCode }, words: refusal.words })
       }
       // owr-ov-b3 (BLOCKS B9): a work order of a DRAFT revision this person may release first ("Release revision N and start"): the
       // product's own release tried here — this transaction is rolled back — so its stops are listed before the press, each it may pass
@@ -192,7 +197,7 @@ async function dryRunChecks(caller: CommandCaller, context: Parameters<typeof pr
         const revisionId = draft.revisionId
         if (!revisionId || tried.has(revisionId) || !draftRevisionOfChecks(found.checks[index]!.checklist, rights)) continue
         tried.add(revisionId)
-        for (const stop of await productStopsInCommand(tools, { styleId: draft.styleId, revisionId, companyId: draft.companyId })) extras.push({ code: 'PRODUCT_RELEASE', workOrderNumber: numberOf(index), words: stop.words, ...(stop.overridable ? { override: stop.code } : {}) })
+        for (const stop of await productStopsInCommand(tools, { styleId: draft.styleId, revisionId, companyId: draft.companyId })) extras.push({ code: 'PRODUCT_RELEASE', workOrderNumber: numberOf(index), product: { id: draft.styleId, code: draft.styleCode }, words: stop.words, ...(stop.overridable ? { override: stop.code } : {}) })
       }
       throw new DryRunAnswer(checks, extras)
     })

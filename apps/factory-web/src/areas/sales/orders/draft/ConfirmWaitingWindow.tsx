@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Check } from 'lucide-react'
-import { Banner, useToast } from '@nexus/ui/components'
+import { Banner } from '@nexus/ui/components'
 import { newIdempotencyKey } from '../../../../lib/api/client'
 import { isApiError } from '../../../../lib/api/errors'
 import { todayIn } from '../../../../lib/order-draft/model'
@@ -27,7 +27,6 @@ import '../../../../lib/order-draft/order-draft.css'
 export function ConfirmWaitingWindow({ orderId, subtitle, requested, onClose, onConfirmed }: { readonly orderId: string; readonly subtitle: string; readonly requested: string | null; readonly onClose: () => void; readonly onConfirmed: () => void }) {
   const api = useOfficeApi()
   const f = useFlowWords()
-  const { toast } = useToast()
   const pictures = useMemo(() => pictureReader(api), [api])
   const today = useMemo(() => todayIn(), [])
   const confirmed = useConfirmUndo(onConfirmed)
@@ -73,8 +72,7 @@ export function ConfirmWaitingWindow({ orderId, subtitle, requested, onClose, on
       (made: WaitingAnswer) => {
         onClose()
         onConfirmed()
-        if (made.confirmed) confirmed({ orderId, number: made.number, told: made.told })
-        else toast(f(`cf.waits.${made.waitsFor ?? 'YES'}`, { number: made.number }), 'warning')
+        confirmed({ orderId, number: made.number, told: made.told, confirmed: made.confirmed, waitsFor: made.waitsFor })
       },
       (error: unknown) => {
         setBusy(false)

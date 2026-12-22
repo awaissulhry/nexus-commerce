@@ -1,7 +1,8 @@
 import type { Department } from '../../../../../lib/department/model'
 import { defineDesignScreen } from '../../../../../lib/design/design-screen'
 import type { PrintPreview } from './api'
-import { startHeldOf, startPiecesOf } from './model'
+import { NO_ANSWERS, startHeldOf, type StartAnswers } from './asks'
+import { startPiecesOf } from './model'
 import { DEMO_DESIGN_PAGE as DESIGN, DEMO_GARMENT as GARMENT, DEMO_SIZES_PAGE as SIZES } from './demo-pages'
 import { PrintStartView, type PrintStartViewModel, type StartPieceView } from './view/PrintStartView'
 
@@ -29,8 +30,8 @@ const PREVIEW: PrintPreview = {
   baskets: { count: 13, lines: [{ salesOrderLineId: 'line-1', label: 'Race suit', baskets: 12 }, { salesOrderLineId: 'line-2', label: 'Gloves', baskets: 1 }] },
   pages: [
     // owr-s3-25 (25A, 26A): the race suit's work order is still to make (the design's form of the number); the gloves' is made (its number).
-    { salesOrderLineId: 'line-1', label: 'Race suit', fileId: 'file-1', pageCount: null, placed: true, contentType: 'application/pdf', measurement: { fileId: 'file-1m', contentType: 'application/pdf' }, workOrderNumber: null, codeNumber: 'SO-2026-0101-1', picture: { fileId: 'pic-1', contentType: 'image/png' } },
-    { salesOrderLineId: 'line-2', label: 'Gloves', fileId: 'file-2', pageCount: null, placed: false, contentType: 'image/png', measurement: null, workOrderNumber: 'WO-2026-0042', codeNumber: 'WO-2026-0042', picture: null },
+    { salesOrderLineId: 'line-1', seq: 1, label: 'Race suit', fileId: 'file-1', pageCount: null, placed: true, contentType: 'application/pdf', measurement: { fileId: 'file-1m', contentType: 'application/pdf' }, workOrderNumber: null, codeNumber: 'SO-2026-0101-1', picture: { fileId: 'pic-1', contentType: 'image/png' } },
+    { salesOrderLineId: 'line-2', seq: 2, label: 'Gloves', fileId: 'file-2', pageCount: null, placed: false, contentType: 'image/png', measurement: null, workOrderNumber: 'WO-2026-0042', codeNumber: 'WO-2026-0042', picture: null },
   ],
   placed: { done: 1, of: 2 },
   designWaits: false,
@@ -55,14 +56,16 @@ const STEPS: Department[] = [
   { no: 5, tone: 'purple', icon: 'shield-check', name: 'Quality', shortName: 'Quality', nameUr: 'کوالٹی چیک' },
   { no: 6, tone: 'yellow', icon: 'package', name: 'Packing', shortName: 'Packing', nameUr: 'پیکنگ' },
 ]
-const model = (preview: PrintPreview, reason = '', over: Partial<PrintStartViewModel> = {}): PrintStartViewModel => ({
+const model = (preview: PrintPreview, answers: StartAnswers = NO_ANSWERS, over: Partial<PrintStartViewModel> = {}): PrintStartViewModel => ({
   open: true,
   state: 'ready',
   readProblem: null,
   orderNumber: 'SO-2026-0101',
   preview,
-  reason,
-  held: startHeldOf({ may: true, preview, reason, busy: false }),
+  answers,
+  materials: null,
+  prefix: '/w/DEMO',
+  held: startHeldOf({ may: true, preview, answers, busy: false }),
   busy: false,
   writeProblem: null,
   pieces: PIECES,
@@ -71,6 +74,17 @@ const model = (preview: PrintPreview, reason = '', over: Partial<PrintStartViewM
   ...over,
 })
 const MATERIAL = { code: 'MATERIAL', class: 'WARN' as const, workOrderNumber: 'WO-2026-0042', words: 'Not enough leather in stock for WO-2026-0042.' }
+const LATER = { code: 'SIZES_TO_FOLLOW', class: 'WARN' as const, workOrderNumber: null, words: '', params: { line: 1, count: 2 } }
+const DRAFT = { code: 'REVISION_DRAFT', class: 'WARN' as const, workOrderNumber: null, product: { id: 'st-1', code: 'DEMO-SUIT-01' }, words: '' }
+const GATE = { code: 'CERTIFICATE', class: 'LAW' as const, workOrderNumber: null, product: { id: 'st-1', code: 'DEMO-SUIT-01' }, words: '' }
+const SHORT: NonNullable<PrintStartViewModel['materials']> = {
+  orderId: 'so-1',
+  planned: true,
+  missing: [
+    { itemId: 'i-1', itemColourId: 'c-1', name: 'Seed cowhide', colour: 'Black', uom: 'M2', needed: '9.0000', there: '5.5000', missing: '3.5000', toOrder: '0.0000', comesOn: '2026-12-28', counted: true, lines: [1, 2] },
+    { itemId: 'i-2', itemColourId: null, name: 'Seed zip', colour: null, uom: 'PCS', needed: '12.0000', there: '0.0000', missing: '12.0000', toOrder: '12.0000', comesOn: null, counted: false, lines: [1] },
+  ],
+}
 const CREDIT = { code: 'CREDIT_HOLD', class: 'MONEY' as const, workOrderNumber: null, words: 'The customer is on credit hold.' } // owr-s2-f15dep: MONEY = the credit hold only
 
 export const designScreen = defineDesignScreen<PrintStartViewModel>({
@@ -80,11 +94,12 @@ export const designScreen = defineDesignScreen<PrintStartViewModel>({
   cases: [
     { id: 'ready', label: 'Ready: two pieces, one page placed by a person', model: model(PREVIEW), note: 'A tap on a design page opens Place the scan code at that piece.' },
     { id: 'design-waits', label: 'The design waits for the customer', model: model({ ...PREVIEW, designWaits: true }), note: 'A warning: it never stops the print.' },
-    { id: 'warn', label: 'A material warning asks for a reason', model: model({ ...PREVIEW, problems: [MATERIAL], needsMaterialReason: true }), note: 'The act waits until 3 characters are typed.' },
+    { id: 'warn', label: 'A material is missing: by name, one tick', model: model({ ...PREVIEW, problems: [MATERIAL], needsMaterialReason: true }, NO_ANSWERS, { materials: SHORT }), note: 'The act waits for the tick.' },
+    { id: 'left-out', label: 'A piece does not start; the product is not finished', model: model({ ...PREVIEW, problems: [LATER, DRAFT, GATE], refused: true }), note: 'In red, before the press; each with who solves it.' },
     { id: 'refused', label: 'Refused: must be fixed first', model: model({ ...PREVIEW, problems: [CREDIT, MATERIAL], refused: true }), note: 'Must be fixed first · Warnings, in words.' },
     { id: 'at-cutting', label: 'Basket cards print at cutting on this site', model: model({ ...PREVIEW, basketsAtPrint: false, baskets: { count: 0, lines: [] } }) },
     // owr-s3-23 (look S2 round 7, P-7): work released before and never printed — no page, no basket to make.
-    { id: 'no-cards', label: 'Nothing to print: 0 pages and 0 basket cards', model: model({ ...PREVIEW, pages: [], placed: { done: 0, of: 0 }, baskets: { count: 0, lines: [] } }, '', { pieces: [], sampleSteps: [] }), note: 'The sentence says 0 basket cards, so no sample card is drawn.' },
+    { id: 'no-cards', label: 'Nothing to print: 0 pages and 0 basket cards', model: model({ ...PREVIEW, pages: [], placed: { done: 0, of: 0 }, baskets: { count: 0, lines: [] } }, NO_ANSWERS, { pieces: [], sampleSteps: [] }), note: 'The sentence says 0 basket cards, so no sample card is drawn.' },
     { id: 'printed', label: 'Printed already', model: model({ ...PREVIEW, state: 'PRINTED', printedAt: '2026-11-27T09:00:00.000Z' }) },
     { id: 'reading', label: 'Reading', model: { ...model(PREVIEW), state: 'reading', preview: null, pieces: [] } },
   ],

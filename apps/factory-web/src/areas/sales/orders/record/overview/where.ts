@@ -336,7 +336,7 @@ export type WhereStrip =
   /** The order's yes (SALES_ORDER) or its credit hold's (CREDIT_OVERRIDE): its open task when one is asked; who decides. */
   | (StripBase & { readonly kind: 'yes' | 'credit'; readonly task: OpenApproval | null; readonly asked: boolean; readonly who: string | null })
   /** The factory review of the made-to-measure units (MEASUREMENTS): how many wait (null: not said). */
-  | (StripBase & { readonly kind: 'review'; readonly count: number | null })
+  | (StripBase & { readonly kind: 'review'; readonly count: number | null; /** We asked the customer for more: it waits for them. */ readonly more?: boolean })
   /** One hold kind: the reasons' words, the work orders it stops; `blocker` is the list's kind (another kind: its own words). */
   | (StripBase & { readonly kind: 'quality' | 'production' | 'pause' | 'other'; readonly blocker: string; readonly reasons: readonly Words[]; readonly workOrders: StripWorkOrders })
 
@@ -389,7 +389,7 @@ export function whereStripsOf(order: StripOrder, read: Pick<OrderProduction, 'he
     // (`creditHold.requestTaskId`), so a reader without the approvals list never reads "nobody asked" over a yes that waits.
     strips.push({ key: 'credit', kind: 'credit', task: credit, asked: !!credit || !!approval?.creditHold?.requestTaskId, who: credit?.approver.name ?? null, since: credit?.requestedAt ?? null })
   }
-  if (waits && reasons.includes('MEASUREMENTS')) strips.push({ key: 'review', kind: 'review', count: order.madeToMeasure?.waitingReview ?? null, since: null })
+  if (waits && (reasons.includes('MEASUREMENTS') || reasons.includes('MORE_MEASURES'))) strips.push({ key: 'review', kind: 'review', count: order.madeToMeasure?.waitingReview ?? null, since: null, ...(reasons.includes('MORE_MEASURES') ? { more: true } : {}) })
 
   // ONE strip per hold kind, "on N work orders" (a work order held twice counts once; one not reached is counted, never named).
   const work = read?.work?.workOrders ?? []

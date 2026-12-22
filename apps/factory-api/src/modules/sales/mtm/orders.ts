@@ -10,7 +10,8 @@ import { officeOf } from './store'
 import { orderShapeOf, planOrderApproval } from '../orders-depth/approval'
 import { creditHoldOf } from '../credit/check' // B-OO-003: it lives beside the credit check now
 import { waitsForMeasures } from './order-gate'
-import { confirmedAgainInCommand } from '../orders/confirmed-again'
+import { TAKEN_BACK_WORDS } from '@nexus/factory-domain/sales/orders/confirm-back'
+import { confirmedAgainInCommand, takenBackNoYesSince } from '../orders/confirmed-again'
 
 /**
  * The review's CONFIRM lets the orders go on that waited only for it (B-W2b-358; SAL-292; see ./order-gate.ts for how an order
@@ -58,6 +59,7 @@ export async function measuresLater(caller: CommandCaller, orderId: string, body
     const order = await tx.salesOrder.findUniqueOrThrow({ where: { id: orderId }, select: { id: true, number: true, status: true, version: true, companyId: true, partyId: true, currency: true, netAmount: true, priorityLevel: true, quoteVersionId: true } })
     if (order.version !== body.version) throw new StaleVersionError('SalesOrder', order.id, order.version, body.version)
     if (order.status !== 'PENDING_APPROVAL' || !(await waitsForMeasures(tx, order.id))) throw new ConflictError('This order does not wait for the review of its measures.')
+    if (await takenBackNoYesSince(tx, order.id)) throw new ConflictError(TAKEN_BACK_WORDS.en)
     const other = await otherWaitOf(tools, order)
     if (other) throw new ConflictError(OTHER_WAIT_WORDS[other])
     await passChecks(tools, [{ code: 'MEASURES_NOT_REVIEWED', words: 'Its made-to-measure measures are not reviewed yet: it goes on, the review follows.', overridable: true }], { reason: body.reason, codes: ['MEASURES_NOT_REVIEWED'] })
@@ -78,8 +80,7 @@ export async function ordersAfterReview(tools: CommandTools, profileId: string):
     if (!order || order.status !== 'PENDING_APPROVAL') continue
     if (await waitsForMeasures(tx, order.id)) continue
     if ((await otherWaitOf(tools, order)) !== null) continue
-    await confirmedAgainInCommand(tools, order, { action: 'mtm.orderGoesOn', reason: 'The factory confirmed the measures of its made-to-measure units.' })
-    gone.push({ id: order.id, number: order.number })
+    if (await confirmedAgainInCommand(tools, order, { action: 'mtm.orderGoesOn', reason: 'The factory confirmed the measures of its made-to-measure units.' })) gone.push({ id: order.id, number: order.number })
   }
   return gone
 }

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
-import { CalendarDays, Check, Flag, Printer, RotateCcw, type LucideIcon } from 'lucide-react'
+import { Archive, Ban, CalendarDays, Check, Flag, Printer, RotateCcw, type LucideIcon } from 'lucide-react'
 import { Banner, Field, useToast } from '@nexus/ui/components'
 import { Button, Skeleton } from '@nexus/ui/primitives'
 import { newIdempotencyKey } from '../../../../../lib/api/client'
@@ -16,12 +16,12 @@ import { useUndoWords } from '../../../../../lib/undo/words'
 import { WindowShell } from '../../../../../lib/window-shell/view/WindowShell'
 import { setPriority } from '../../depth/api'
 import { changePromise } from '../../api'
-import { readTakeBacks, takeConfirmBack, takePrintBack, type TakeBackAct, type TakeBacks } from '../../draft/look-api'
+import { readTakeBacks, takeConfirmBack, takeEndBack, takePrintBack, type TakeBackAct, type TakeBacks } from '../../draft/look-api'
 import { useFlowWords } from '../flow-words'
-import { actsSaid, confirmLeaves, needsWindow, refusalText } from './model'
+import { actsSaid, leavesOf, needsWindow, refusalText } from './model'
 import './take-back.css'
 
-const ICON: Readonly<Record<TakeBackAct['kind'], LucideIcon>> = { PROMISE: CalendarDays, PRIORITY: Flag, PRINT: Printer, CONFIRM: Check }
+const ICON: Readonly<Record<TakeBackAct['kind'], LucideIcon>> = { PROMISE: CalendarDays, PRIORITY: Flag, PRINT: Printer, CONFIRM: Check, CANCEL: Ban, CLOSE: Archive }
 const REASON_MIN = 3
 
 /**
@@ -62,6 +62,7 @@ export function TakeBackWindow({ orderId, number, onClose, onDone }: { readonly 
     try {
       if (act.kind === 'CONFIRM') await takeConfirmBack(api, orderId, why, key)
       else if (act.kind === 'PRINT') await takePrintBack(api, orderId, why, key)
+      else if (act.kind === 'CANCEL' || act.kind === 'CLOSE') await takeEndBack(api, orderId, act.kind === 'CANCEL' ? 'cancel' : 'close', why, key)
       else if (act.kind === 'PROMISE') await changePromise(api, orderId, { version: read.version, promiseDate: act.from!, reason: words || f('tb.promiseReason') }, key)
       else await setPriority(api, orderId, { version: read.version, priorityLevel: act.from as 'NORMAL', ...(act.from === 'URGENT' ? { urgentReason: f('tb.priorityReason') } : {}) }, key)
       onClose()
@@ -75,7 +76,7 @@ export function TakeBackWindow({ orderId, number, onClose, onDone }: { readonly 
   }
 
   if (step && read) {
-    const leaves = step.kind === 'CONFIRM' ? confirmLeaves(read, f) : []
+    const leaves = leavesOf(step, read, f)
     const said = actsSaid(read, f, locale).find((row) => row.act.kind === step.kind)
     return (
       <WindowShell open size="md" icon={RotateCcw} tone="blue" onClose={() => (setStep(null), setProblem(null))} title={f(`tb.title.${step.kind}`)} subtitle={said?.title} act={{ words: f('tb.press'), icon: <RotateCcw aria-hidden />, busy, held: step.door.asksReason && reason.trim().length < REASON_MIN ? f('tb.reasonFirst') : null, onAct: () => void back(step) }}>
@@ -113,8 +114,8 @@ export function TakeBackWindow({ orderId, number, onClose, onDone }: { readonly 
                   {f('tb.notNow', { why: row.held })} {href && row.record ? <Link href={href}>{f('tb.see', { label: row.record.label })}</Link> : null}
                 </span>
               ) : (
-                <Button size="sm" variant="secondary" heldReason={busy ? f('tb.busy') : null} onClick={() => (needsWindow(row.act, row.act.kind === 'CONFIRM' && read ? confirmLeaves(read, f) : []) ? setStep(row.act) : void back(row.act))}>
-                  {f(needsWindow(row.act, row.act.kind === 'CONFIRM' && read ? confirmLeaves(read, f) : []) ? 'tb.pressMore' : 'tb.press')}
+                <Button size="sm" variant="secondary" heldReason={busy ? f('tb.busy') : null} onClick={() => (needsWindow(row.act, read ? leavesOf(row.act, read, f) : []) ? setStep(row.act) : void back(row.act))}>
+                  {f(needsWindow(row.act, read ? leavesOf(row.act, read, f) : []) ? 'tb.pressMore' : 'tb.press')}
                 </Button>
               )}
             </li>

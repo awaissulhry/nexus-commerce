@@ -19,7 +19,8 @@ import type { ApprovalKindDefinition, ApprovalSubject, Reader, TaskRef } from '.
  * fingerprint covers the order as it would go on: its header (customer, currency, totals, priority, PO number, promise date,
  * delivery address, season) and every line with its sizes and prices — a line changed while waiting makes the request STALE.
  * The yes: CONFIRMED (unless its credit HOLD still stands, B-W2b-304: it keeps waiting for that); the no: CANCELLED with the
- * approver's reason (W1's cancel).
+ * approver's reason (W1's cancel). An order confirmed before its price is asked about once the price is there (sales/orders/first-price): it goes
+ * on meanwhile, and neither the yes nor the no moves it: a no is told to who set the price.
  */
 
 const HELD_GONE_ON = (number: string, status: string) => `${number} is ${status}: a yes is asked only while an order waits for one.`
@@ -41,7 +42,8 @@ async function readSubject(client: Reader, orderId: string): Promise<ApprovalSub
     facts: salesOrderFacts(shape),
     snapshot: {
       number: order.number,
-      stage: order.status === 'PENDING_APPROVAL' ? 'WAITING' : order.status,
+      // An order whose price came later goes on while the yes is asked: its next step makes no request stale.
+      stage: order.status === 'PENDING_APPROVAL' ? 'WAITING' : 'GOES_ON',
       partyId: order.partyId,
       currency: order.currency,
       netAmount: fromMinorUnits(order.netAmount, order.currency).toFixed(),

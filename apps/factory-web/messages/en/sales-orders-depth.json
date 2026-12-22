@@ -108,7 +108,8 @@
     "note": "A note for who decides",
     "noteHint": "Optional.",
     "withdrawTitle": "Take back the request on {number}?",
-    "withdrawBody": "The order keeps waiting; another request can be asked later."
+    "withdrawBody": "The order keeps waiting; another request can be asked later.",
+    "MORE_MEASURES": "We asked the customer for more measures: the order goes on once they came and are confirmed."
   },
   "notice": {
     "noRuleConfirmed": "No rule asks a yes any more: the order is confirmed.",

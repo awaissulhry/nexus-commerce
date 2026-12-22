@@ -3,7 +3,7 @@ import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/over
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { cancelBlocksOf, cancelImpact } from '@nexus/factory-domain/sales/orders/daily'
-import { followMoves, openAgainTo, promiseDayChecksAt, promiseProblems, promiseStateProblem, reversalMoves, salesOrderMachine, type SalesOrderFacts, type SalesOrderStatus } from '@nexus/factory-domain/sales/orders/orders'
+import { followMoves, openAgainTo, promiseDayChecksAt, promiseProblems, promiseStateProblem, reversalMoves, salesOrderMachine, SHIPMENT_UNDONE, undoneMoves, type SalesOrderFacts, type SalesOrderStatus } from '@nexus/factory-domain/sales/orders/orders'
 import { ORDERS_CLOSE, ORDERS_MANAGE, ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
 import { assertTransition } from '@nexus/factory-domain/state/machine'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
@@ -28,7 +28,7 @@ import { typedPromiseRowsInCommand } from '../../planning/promise-keep/typed'
 // B-W2b-303: a waiting order's request withdrawn when it is cancelled.
 import { withdrawPending } from '../../../platform/approvals/engine'
 // B-W2b-398 (LOG-067): a delivered order's time and its terms from delivery.
-import { deliveredMoveInCommand } from './delivered'
+import { deliveredMoveInCommand, undeliveredInCommand } from './delivered'
 // B-SA-042: a cancel proposes the gap to the work orders.
 import type { ExtraOutcome } from '@nexus/factory-domain/order-apply/rules'
 import { proposeGapsInCommand } from '../../production/work-order-changes/propose'
@@ -512,12 +512,12 @@ class NothingToFollow extends DomainError {
  * are not all released any more, with nothing shipped, go back to IN_PRODUCTION (factory-domain `reversalMoves`); no other
  * cause moves an order back.
  */
-export async function followOrder(caller: CommandCaller, orderId: string, cause: { readonly what: string; readonly causationId?: string; /* B-OO-001 */ readonly reversal?: boolean }): Promise<{ moved: SalesOrderStatus[] }> {
+export async function followOrder(caller: CommandCaller, orderId: string, cause: { readonly what: string; readonly causationId?: string; /* B-OO-001 */ readonly reversal?: boolean; /** One of its shipments was taken back. */ readonly undone?: boolean }): Promise<{ moved: SalesOrderStatus[] }> {
   const context = caller.factoryContext
   if (!context || (context.audience !== 'system' && context.audience !== 'office')) throw new ForbiddenError()
   // B-OO-001: the move back first (a reversal only), then what the facts ask from there.
   const plan = (status: SalesOrderStatus, facts: SalesOrderFacts): SalesOrderStatus[] => {
-    const back = cause.reversal === true ? reversalMoves(status, facts) : []
+    const back = cause.reversal === true ? reversalMoves(status, facts) : cause.undone === true ? undoneMoves(status, facts) : []
     return [...back, ...followMoves(back.at(-1) ?? status, facts)]
   }
   const planned = await caller.withClient(async (client) => {
@@ -535,11 +535,13 @@ export async function followOrder(caller: CommandCaller, orderId: string, cause:
       const moves = plan(locked.status, facts)
       if (moves.length === 0) throw new NothingToFollow()
       let from = locked.status
+      if (cause.undone === true) await tx.$queryRaw`SELECT "factory_override_allow"(ARRAY[${SHIPMENT_UNDONE}]::text[], ${cause.what}) AS ok`
       for (const to of moves) {
-        assertTransition(salesOrderMachine, from, to, { ...facts, reason: null })
+        assertTransition(salesOrderMachine, from, to, { ...facts, reason: null, ...(cause.undone === true ? { shipmentUndone: true } : {}) })
+        if (from === 'DELIVERED' && to === 'SHIPPED') await undeliveredInCommand(tools, order)
         // B-W2b-398 (LOG-067): the delivery time and the terms that run from it (delivered.ts).
         const delivered = to === 'DELIVERED' ? await deliveredMoveInCommand(tools, order) : null
-        await tx.salesOrder.update({ where: { id: orderId }, data: { status: to, ...(to === 'CLOSED' ? { closedAt: now } : {}), ...(delivered ? { deliveredAt: delivered.deliveredAt } : {}), updatedAt: now, version: { increment: 1 } }, select: { id: true } })
+        await tx.salesOrder.update({ where: { id: orderId }, data: { status: to, ...(to === 'CLOSED' ? { closedAt: now } : {}), ...(delivered ? { deliveredAt: delivered.deliveredAt } : {}), ...(from === 'DELIVERED' && to === 'SHIPPED' ? { deliveredAt: null } : {}), updatedAt: now, version: { increment: 1 } }, select: { id: true } })
         tools.audit({
           recordType: 'SalesOrder',
           recordId: orderId,

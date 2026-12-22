@@ -5,8 +5,8 @@ import { can, holds } from '@nexus/factory-domain/core/permissions'
 import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { markMoney } from '@nexus/factory-domain/money/marked'
 import { AGREED_WORDS, priceText, samePrice } from '@nexus/factory-domain/pricing/agreed'
+import { PRICES_WRITE_WORDS } from '@nexus/factory-domain/pricing/write-words'
 import type { BackBody, OfficeLinePriceBody, OwnPriceBody, PriceLineView, TakeFactoryBody } from '@nexus/factory-domain/pricing/contracts'
-import { PRICE_REASONS } from '@nexus/factory-domain/sales/amendments/reasons'
 import { PORTAL_SALES_ORDERS_ASK } from '@nexus/factory-domain/sales/change-requests/permissions'
 import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
 import { PRICE_LISTS_VIEW } from '@nexus/factory-domain/sales/pricelists/permissions'
@@ -20,6 +20,7 @@ import { appClock, commandOn } from '../../platform/portal/tasks/clock'
 import { NOT_A_PRICE_HOLDER } from '../sales/brand-prices/store'
 import { savePortalBrandPrices } from '../sales/brand-prices/portal'
 import { assertSees, officeContextOf } from '../sales/orders/access'
+import { FIRST_PRICE_ACTION, firstPriceInCommand } from '../sales/orders/first-price'
 import { applyAmendment } from '../sales/orders/amend'
 import { askAgainStep } from '../sales/orders/ask-again' // s2-lines-tabs
 import { officeOrder } from '../sales/orders/moves'
@@ -67,17 +68,7 @@ import { builtLineOf, buildPriceOrders, ownPriceProblem, portalPricesScope, type
  * the writer asks (portal.orderDrafts.edit on a draft, portal.salesOrders.ask on a sent request or an order).
  */
 
-export const PRICES_WRITE_WORDS = Object.freeze({
-  noFactoryPrice: { en: 'This line has no factory price yet.', it: 'Questa riga non ha ancora un prezzo della fabbrica.' },
-  frozen: { en: 'This request is no longer a draft.', it: 'Questa richiesta non è più una bozza.' },
-  draftHere: { en: 'A draft takes its own price in its lines: type it there.', it: 'Una bozza prende il proprio prezzo nelle sue righe: scrivetelo lì.' },
-  notSent: { en: 'This request is no longer sent: its prices stay as they were.', it: 'Questa richiesta non è più inviata: i suoi prezzi restano com’erano.' },
-  // owb-of-wf4: a request confirmed, refused or withdrawn meanwhile keeps its lines' prices (the order's lines have their own).
-  notOpen: { en: 'This order is no longer a draft or sent: type our price on its lines now.', it: 'Questo ordine non è più una bozza né inviato: scrivi ora il nostro prezzo sulle sue righe.' },
-  noAgreed: { en: 'This line has no agreed price now.', it: 'Questa riga ora non ha un prezzo concordato.' },
-  frozenLine: { en: 'This order keeps its prices now: it is past ready.', it: 'Questo ordine ora tiene i suoi prezzi: è oltre pronto.' },
-  ...PRICE_REASONS,
-} as const)
+export { PRICES_WRITE_WORDS }
 
 /** The orders whose lines may still change (an amendment's states): later, a line keeps its price. */
 const LINES_CHANGE: ReadonlySet<string> = new Set(['CONFIRMED', 'IN_PRODUCTION', 'READY'])
@@ -304,7 +295,8 @@ async function amendLinePrice(caller: CommandCaller, found: Awaited<ReturnType<t
     caller,
     order.id,
     {
-      // The line's version was checked (`factory.version`); the amendment locks the order and its lines as it is now.
+      // The line's version was checked (`factory.version`); the order's own too: a line added since is never taken for one left out.
+      version: order.version,
       reason: input.reason,
       // Every goods line is named (a line left out would be removed); only this one gets a new price.
       lines: goods.map((entry) => (entry.id === line.id ? { id: entry.id, unitPrice: input.price } : { id: entry.id })),
@@ -336,6 +328,8 @@ export async function setOfficeLinePrice(caller: CommandCaller, lineId: string, 
   // HAND keeps the agreed price it knew: the line's own, else the customer's agreed price now (if any).
   const agreed = found.line.agreedUnitPrice === null ? await liveAgreedOf(caller, found) : priceText(found.line.agreedUnitPrice.toString())
   if (same) await setLineSource(caller, found, { version: body.version, priceSource: 'HAND', agreedUnitPrice: agreed }, idempotencyKey)
+  // Its first price is no change of the order: it may come after the goods left too (orders/first-price).
+  else if (found.line.priceToFollow) await command(caller, { name: FIRST_PRICE_ACTION, idempotencyKey, input: { lineId, ...body } }, (tools) => firstPriceInCommand(tools, found.order.id, new Map([[found.line.id, { price, agreed }]]), found.order.version))
   else await amendLinePrice(caller, found, { price, priceSource: 'HAND', agreedUnitPrice: agreed, reason: PRICES_WRITE_WORDS.typed }, idempotencyKey)
   return { line: await officeLineView(caller, body.orderId, lineId) }
 }

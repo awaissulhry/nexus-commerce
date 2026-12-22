@@ -60,7 +60,7 @@ const sentOf = (): DraftRecord => {
 const DRAFTS: DraftRow[] = []
 
 /** What the server asks of the order before the press: nothing here (made up). */
-const LOOK: ConfirmLook = { usualDay: { day: '2026-12-22', days: 28, orders: 5, of: 'FACTORY' }, sizes: [], questions: [], notes: [], held: null }
+const LOOK: ConfirmLook = { usualDay: { day: '2026-12-22', days: 28, orders: 5, of: 'FACTORY' }, sizes: [], questions: [], notes: [], held: null, ahead: [] }
 
 /** Session 2 PR 4: the Confirm window as it opens on this order, with what the server says of the line that names no product. */
 function confirmOf(record: DraftRecord, locale: Locale, mayMake: boolean, over: Partial<ConfirmState> = {}): Pick<OfficeDraftModel, 'record' | 'confirm' | 'confirmLines'> {
@@ -145,6 +145,8 @@ export const designScreen = defineDesignScreen<Builder>({
             salesOrderId: '0190f0e2-9999-7000-8000-000000000777',
             quoteId: null,
             number: 'SO-DEMO-0777',
+            confirmed: true,
+            waitsFor: null,
             told: true,
             warnings: [{ it: 'Riga 1: la taglia “54 long” non è nella scala del prodotto. La riga si fa come taglia 54 e tiene le parole “54 long”.', en: 'Line 1: the size “54 long” is not in the product’s scale. The line is made as size 54 and keeps the words “54 long”.' }],
             dropped: [],

@@ -67,6 +67,7 @@ export function ConfirmQuestions({ model, actions }: { readonly model: Questions
   const open = openCount(sizes, questions, answers)
   const priceLater = look?.notes.find((note) => note.code === 'PRICE_LATER') ?? null
   const who = priceLater ? whoSaid(priceLater.who, f) : null
+  const waits = (look?.notes ?? []).filter((note) => note.code !== 'PRICE_LATER')
   const stillOpen = model.stillOpen ?? []
   return (
     <div className="fw-cf-asks" aria-busy={look === null || undefined}>
@@ -114,6 +115,14 @@ export function ConfirmQuestions({ model, actions }: { readonly model: Questions
       ) : null}
       {look === null && asked === 0 ? <Skeleton height={56} /> : null}
       {look !== null && asked === 0 && look.held === null ? <Banner className="fw-stop" tone="success" title={f('cf.clear')}>{f(priceLater ? 'cf.clearNoPrice' : 'cf.clearWords')}</Banner> : null}
+      {waits.map((wait) => {
+        const names = whoSaid(wait.who, f)
+        return (
+          <Banner key={wait.code} className="fw-cf-note" tone="warning" title={f(`cf.willWait.${wait.code}`)}>
+            {names ? f('cf.willWait.who', { who: names }) : f('cf.willWait.nobody')}
+          </Banner>
+        )
+      })}
       {priceLater || stillOpen.length > 0 ? <p className="fw-stop-lead">{f('cf.goodToKnow')}</p> : null}
       {priceLater ? <Banner className="fw-cf-note" tone="info" title={f('cf.price.title')}>{who ? f('cf.price.who', { who }) : f('cf.price.nobody')}</Banner> : null}
       {stillOpen.length > 0 ? <Banner className="fw-cf-note" tone="info" title={f('cf.stillOpen.title', { count: stillOpen.length })}>{`${stillOpen.join(' · ')}. ${f('cf.stillOpen.words')}`}</Banner> : null}

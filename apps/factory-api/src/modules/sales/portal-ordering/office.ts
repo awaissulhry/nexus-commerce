@@ -16,7 +16,9 @@ import { priceText } from '@nexus/factory-domain/sales/quotes/quotes'
 import { command, COMMAND_SETTINGS, runCommand, type CommandCaller } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock, type Clock } from '../../../core/time'
-import { kitCheckOf, makeManualOrderInCommand, planManualOrder, type ManualOrderBody } from '../orders/manual'
+import type { AboutOrder } from '../confirm/will-wait'
+import { kitCheckOf, makeManualOrderInCommand, planManualOrder, shapeOfPlan, type ManualOrderBody } from '../orders/manual'
+import { whatItWaitsFor } from '../orders-depth/approval'
 import { PRICE_TO_FOLLOW } from '../orders/pricing'
 import { officeSees } from '../../brand-privacy/facts' // N22 (session 6)
 import { lineAddressFor } from '../../brand-privacy/mask' // N22
@@ -1085,8 +1087,22 @@ export async function portalHears(caller: CommandCaller, partyId: string): Promi
 }
 
 /** What the accept made, as the window reads it: its logos, and those not carried said in its warnings. */
-function madeView({ moved: _moved, ...result }: Awaited<ReturnType<typeof acceptInCommand>>, artwork: CarriedArtwork, told: boolean) {
-  return { ...result, told, warnings: [...result.warnings, ...artwork.notCarried.map(logoNotCarriedWords)].map((words) => ({ it: words.it, en: words.en })), artwork: { carried: artwork.carried.map((entry) => ({ ...entry })), notCarried: artwork.notCarried.map(({ sourceFileId, name, reason }) => ({ sourceFileId, name, reason: reason.en })) } }
+/** What the order made is now: confirmed, or waiting and for whom. The customer hears "confirmed" only of one that is. */
+interface MadeStands {
+  readonly confirmed: boolean
+  readonly waitsFor: 'CREDIT' | 'YES' | 'MEASUREMENTS' | null
+  readonly told: boolean
+}
+async function standsOf(caller: CommandCaller, partyId: string, salesOrderId: string | null): Promise<MadeStands> {
+  if (salesOrderId === null) return { confirmed: false, waitsFor: null, told: false }
+  const waitsFor = await caller.withClient(async (client) => {
+    const order = await client.salesOrder.findUniqueOrThrow({ where: { id: salesOrderId }, select: { status: true } })
+    return order.status === 'PENDING_APPROVAL' ? ((await whatItWaitsFor(client, salesOrderId)) ?? 'YES') : null
+  })
+  return { confirmed: waitsFor === null, waitsFor, told: waitsFor === null && (await portalHears(caller, partyId)) }
+}
+function madeView({ moved: _moved, ...result }: Awaited<ReturnType<typeof acceptInCommand>>, artwork: CarriedArtwork, stands: MadeStands) {
+  return { ...result, ...stands, warnings: [...result.warnings, ...artwork.notCarried.map(logoNotCarriedWords)].map((words) => ({ it: words.it, en: words.en })), artwork: { carried: artwork.carried.map((entry) => ({ ...entry })), notCarried: artwork.notCarried.map(({ sourceFileId, name, reason }) => ({ sourceFileId, name, reason: reason.en })) } }
 }
 
 /** `clock`: the routes pass the app's (B-W2b-F13b: a waiting ship-to approved here is never decided before it was asked). */
@@ -1111,7 +1127,7 @@ export async function acceptRequest(caller: CommandCaller, requestId: string, se
   }, { ...COMMAND_SETTINGS, clock })
   // B-CP-077: the request's logos carried to what it became (after the command: the order stands even when a file cannot be copied).
   const artwork = await carryArtwork(() => files ?? processFiles(), caller, { id: row.id, companyId: row.companyId, partyId: row.partyId, number: row.number }, result)
-  return { ...(await officeRequestView(caller, requestId)), made: madeView(result, artwork, await portalHears(caller, row.partyId)) }
+  return { ...(await officeRequestView(caller, requestId)), made: madeView(result, artwork, await standsOf(caller, row.partyId, result.salesOrderId)) }
 }
 
 // ---- od-s s.4 (order start, 13-backend § 5; L6, L10 b; Owner yes 2a): Confirm -------------------------------------------------------
@@ -1243,8 +1259,28 @@ export async function lookAtConfirmIn(tools: CommandTools, requestId: string, ve
   if (current.status !== 'DRAFT' && current.status !== 'SENT') throw new InvalidStateError(decisionProblem(current.status as RequestStatus) ?? 'This request is no longer open.')
   await dropEmptyRowsInCommand(tools, current, tools.context.audience === 'office' ? tools.context.actorId : '', filledByMap(sent))
   const { body, warnings, checks } = await madeConfirmBodyIn(tools, current, sent)
-  await confirmHold(tools.tx, current, body)
-  return { current, warnings, ...(await confirmChecksOf(tools, current, body, checks)) }
+  // What its lines still lack is said beside everything else that can be known already, not before it.
+  const held = await confirmHold(tools.tx, current, body).then(() => null, heldWords)
+  const met = await confirmChecksOf(tools, current, body, checks).catch((error: unknown) => {
+    // A line without its product cannot be planned: its own words above say so.
+    if (held === null) throw error
+    heldWords(error)
+    return { checks, sizeQuestions: [], problems: [] }
+  })
+  return { current, warnings, held, ...met, about: held === null && body.as === 'ORDER' ? await aboutOrderOf(tools, current, body, met.checks) : null }
+}
+/** The order this Confirm would make, as the credit and the rules for a second person read it, every question of it answered; null: it cannot be made yet. */
+async function aboutOrderOf(tools: CommandTools, current: RequestRow, body: AcceptBody, checks: readonly CheckResult[]): Promise<AboutOrder | null> {
+  const { read, plan } = await acceptPlanIn(tools.tx, current, body, true)
+  const codes = [...new Set(checks.filter((check) => check.overridable).map((check) => check.code))]
+  const order = await planManualOrder(tools.tx, { ...(await orderBodyOf(tools.tx, current, plan, read, body, tools.now)), override: { reason: 'A look before the press.', codes } }, tools.now, null, tools.context)
+  if (isIssueList(order)) return null
+  return { companyId: current.companyId, partyId: current.partyId, gross: order.priced.grossAmount, shape: shapeOfPlan(order, 'NORMAL'), orderId: null, measuresOpen: false }
+}
+/** A stop in words (anything else is thrown on). */
+function heldWords(error: unknown): string {
+  if (error instanceof DomainError && !(error instanceof ForbiddenError) && !(error instanceof NotFoundError)) return error.message
+  throw error
 }
 
 /**
@@ -1309,7 +1345,7 @@ export async function confirmRequest(caller: CommandCaller, requestId: string, t
   // The request's own number now (a draft got its number inside the command), for the logos' carry.
   const numbered = await caller.withClient((client) => readRequest(client, requestId))
   const artwork = await carryArtwork(() => files ?? processFiles(), caller, { id: row.id, companyId: row.companyId, partyId: row.partyId, number: numbered?.number ?? row.number }, result)
-  return { ...(await officeRequestView(caller, requestId)), made: madeView(result, artwork, await portalHears(caller, row.partyId)) }
+  return { ...(await officeRequestView(caller, requestId)), made: madeView(result, artwork, await standsOf(caller, row.partyId, result.salesOrderId)) }
 }
 // ---- end od-s s.4
 

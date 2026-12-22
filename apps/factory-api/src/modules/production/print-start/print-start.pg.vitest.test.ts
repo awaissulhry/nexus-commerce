@@ -241,6 +241,24 @@ describe('owr-s3-27 — the preview names every refusal the press will give, bef
     expect(await workOrdersOf(ids.honest)).toEqual([])
   })
 
+  it('what of the material is missing, by name: needed, there, the lines it is for; no money, no supplier; nothing is written', async () => {
+    const before = await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "AuditLog"`)
+    const read = await ok('sales', 'GET', `/production/orders/${ids.honest}/print-start/materials`)
+    expect(read).toMatchObject({ orderId: ids.honest, planned: true })
+    expect(read.missing.length).toBeGreaterThan(0)
+    const seqs = (await admin<{ seq: number }>(`SELECT seq FROM "SalesOrderLine" WHERE "orderId" = $1`, [ids.honest])).map((row) => row.seq)
+    for (const row of read.missing as Json[]) {
+      expect(row.name, JSON.stringify(row)).toBeTruthy()
+      expect(Number(row.missing)).toBeGreaterThan(0)
+      expect(Number(row.needed)).toBeCloseTo(Number(row.there) + Number(row.missing), 3)
+      expect(row.lines.length, JSON.stringify(row)).toBeGreaterThan(0)
+      expect(seqs).toEqual(expect.arrayContaining(row.lines))
+    }
+    expect(JSON.stringify(read)).not.toMatch(/price|amount|cost|supplier/i)
+    expect((await call('designer', 'GET', `/production/orders/${ids.honest}/print-start/materials`)).statusCode).toBe(403)
+    expect(await admin(`SELECT count(*)::int AS n FROM "AuditLog"`)).toEqual(before)
+  })
+
   it('an order the press prints: the preview says READY, not refused, and nothing but a warning', async () => {
     const preview = await ok('sales', 'GET', `/production/orders/${ids.on}/print-start`)
     expect(preview).toMatchObject({ state: 'READY', refused: false })
@@ -349,8 +367,13 @@ describe('2.2 print and start (sales, without workorders.manage)', () => {
   })
 
   it('switch off: the work orders released, no basket', async () => {
-    const printed = await ok('sales', 'POST', start(ids.off), { version: await versionOf(ids.off), materialReason: 'Test: leather on its way' })
+    // "Start anyway": a tick, no words; the history says that it was ticked.
+    const preview = await ok('sales', 'GET', `/production/orders/${ids.off}/print-start`)
+    expect(preview.needsMaterialReason).toBe(true)
+    const printed = await ok('sales', 'POST', start(ids.off), { version: await versionOf(ids.off), override: { reason: '', codes: ['MATERIAL', ...preview.overrideCodes], ticked: ['MATERIAL', ...preview.overrideCodes] } })
     expect(printed.baskets).toBe(0)
+    const [history] = await admin<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE "recordType" = 'SalesOrder' AND "recordId" = $1 AND action = 'production.printAndStart'`, [ids.off])
+    expect(history!.after.overridden).toMatchObject({ reason: '', ticked: expect.arrayContaining(['MATERIAL']) })
     expect((await workOrdersOf(ids.off)).every((row) => row.status === 'RELEASED')).toBe(true)
     expect(await basketsOf(ids.off)).toEqual([])
   })
@@ -839,7 +862,6 @@ describe('owr-ov-bmig (B4): a made-to-measure unit with no measurement profile p
  */
 describe('vid PR-17 — each refusal of the print\'s work orders in its own words; a size out of the range warns, per line', () => {
   type Problem = { code: string; class: string; workOrderNumber: string | null; words: string; params?: Record<string, string | number> }
-  const REASON = 'Test: the customer asked this size; the pattern is graded by hand (made up)'
   const JKT02 = 'SEED-JKT-02'
 
   it('a size out of the style\'s range: a SIZE_RANGE warning per line and size, with the range (never WORK_ORDERS); the press asks why, then makes and releases it', async () => {
@@ -876,8 +898,8 @@ describe('vid PR-17 — each refusal of the print\'s work orders in its own word
       expect(asked.issues.map((issue: Json) => issue.path)).toContain('problem/SIZE_RANGE')
       expect(await workOrdersOf(order)).toEqual([])
 
-      // With the reason: printed — the cells of the dropped size made and released, the release keeps what it went past.
-      const printed = await ok('sales', 'POST', start(order), { version, ...material, override: { reason: REASON, codes: preview.overrideCodes } })
+      // With its tick: printed — the cells of the dropped size made and released, the release keeps what it went past.
+      const printed = await ok('sales', 'POST', start(order), { version, ...material, override: { reason: '', codes: preview.overrideCodes, ticked: preview.overrideCodes } })
       const made = await workOrdersOf(order)
       expect(made.length).toBeGreaterThan(0)
       expect(made.every((row) => row.status === 'RELEASED')).toBe(true)

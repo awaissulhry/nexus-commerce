@@ -86,6 +86,7 @@ import { useAddCharge } from './use-add-charge' // owr-s2-9w G3: Add a charge
 import { SUPERVISOR_NS } from '../../../_shared/production-supervisor/model'
 import { NOTES_NS } from '../../../production/_shared/notes/model'
 import { useOrderProduction } from './overview/use-order-production' // F-SA-232: Overview's production read (the order's own pieces)
+import { useEndUndo } from './take-back/use-end-undo'
 import { useOrderAsks } from './production/use-order-asks' // F-PT-103: the order's asks (the issues list)
 import { healthViewOf } from './production/now' // F-PT-404: the health mark through the page's one read
 import { useStyleSpecs } from './production/use-style-specs' // F-PT-401: the order's styles (What we make it to)
@@ -435,7 +436,13 @@ function RecordContainer({ orderId }: { orderId: string }) {
   // ---- F-OP-134 (N-5): the tabs' acts, one container hook per tab, each with the one write and the order as last read ----------------
   const ready = order.status === 'ready' ? order.value : null
   const ownColumns = useOrderOwnColumns({ api, order: ready, can, load }) // owr-s2-f2a (finish row 5): the customer's own columns
-  const actsBase: RecordActsBase = { api, orderId, current, write, version, setNotice, load, loadParts }
+  const endedAgain = useRef<() => void>(() => undefined)
+  endedAgain.current = () => {
+    void load()
+    afterWriteRef.current()
+  }
+  const onEnded = useEndUndo(useCallback(() => endedAgain.current(), []))
+  const actsBase: RecordActsBase = { api, orderId, current, write, version, setNotice, load, loadParts, onEnded }
   const band = useBandActs({ ...actsBase, order: ready, permissions: session.permissions, stepUp: { ensureFresh, guard }, setDialog /* F-OP-101: the yes in place */, againProduction: production.again /* F-OO-142: a promise save reads the headline and dates again */, againAsks: asks.again /* F-PT-103 */ })
   // F-OL-05: the lines' own windows (close, reopen, cancel, split, the order fields); the lines themselves are typed in the Lines tab (use-office-lines.ts).
   const lines = useLinesActs({
@@ -1177,13 +1184,11 @@ function RecordContainer({ orderId }: { orderId: string }) {
           flow.rereadLegs()
           afterWriteRef.current() // gh-s1-reread: + the production read, the work-order changes, the design, the notices, the log
         },
-        // owr-s3-fin2 (audit row 48; app.js:166 printCards): the order opens on Production, and the page says where the baskets start
-        onPrintStarted: (said) => {
+        // owr-s3-fin2 (audit row 48; app.js:166 printCards): the order opens on Production; the window's own message says where the baskets start, with Undo
+        onPrintStarted: () => {
           void load()
           afterWriteRef.current() // owr-gh-s2-order-reads (T3) + gh-s1-reread (A8): Production shows the work just started — its read and the baskets board again
           if (recordTabs(can).includes('production')) router.replace(tabAddress(pathname, window.location.search, 'production', { narrow: narrowNow() }), { scroll: false })
-          const departments = new Intl.ListFormat(locale, { type: 'conjunction' }).format(said.departments)
-          setNotice({ tone: 'success', words: !said.cards ? { key: 'record.printStartedAtCutting' } : departments ? { key: 'record.printStarted', params: { departments } } : { key: 'record.printStartedPlain' } })
         },
         onDismissNotice: () => setNotice(null),
         onDialog: (next) => {

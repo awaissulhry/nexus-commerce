@@ -35,6 +35,7 @@ import { listCustomerDrafts, type DraftRow } from '../../customers/record/drafts
 import { officeDraftHref } from '../../customers/record/drafts/model'
 import { confirmDraft, createOfficeDraft, makeDraftStyle, officeDraftPort, readOfficeRequest, requestPreviewsRoute, restrictRequest, type ConfirmAnswer, type OfficeRead } from './api'
 import { useConfirmUndo } from './use-confirm-undo'
+import { RefusedBack } from './RefusedBack'
 import { useConfirmOrder } from './use-confirm-order' // owb-of5 step 4: the ONE Confirm window's state and send (the promised day)
 import { BEFORE_CONFIRM_TABS, OfficeDraftView } from './view/OfficeDraftView'
 import { OfficeRecordThread } from '../../../_shared/record-thread/OfficeRecordThread'
@@ -649,7 +650,7 @@ function OfficeDraftContainer() {
     onDone: (made) => {
       if (made.as === 'ORDER' && made.salesOrderId !== null) {
         // The order's own page, with the message and its Undo at its foot; only what the order made has to say is read here first.
-        confirmed({ orderId: made.salesOrderId, number: made.number, told: made.told })
+        confirmed({ orderId: made.salesOrderId, number: made.number, told: made.told, confirmed: made.confirmed, waitsFor: made.waitsFor })
         if (made.warnings.length + made.dropped.length === 0) return router.replace(`${prefix}/sales/orders/${encodeURIComponent(made.salesOrderId)}`)
       }
       setDone(made)
@@ -901,6 +902,8 @@ function OfficeDraftContainer() {
           readOffice(record.request.id)
         }}
       />
+    ) : record?.request.status === 'REFUSED' ? (
+      <RefusedBack requestId={record.request.id} version={record.request.version} number={draftMailName(record.request, t)} reason={record.request.refuseReason ?? null} onDone={() => recheck()} />
     ) : null
   const view = (
     <OfficeDraftView
@@ -929,6 +932,7 @@ function OfficeDraftContainer() {
         person,
         confirm,
         confirmLines: confirm ? confirmOrder.lines : null,
+        confirmAhead: confirmOrder.ahead,
         styleWin: styleWin ? { ...styleWin, held: styleHeld(styleWin.draft) } : null,
         done,
         band, // owb-of5

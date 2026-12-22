@@ -22,8 +22,28 @@
   },
   "tooHigh": "{customer} finds the price too high",
   "waits": "{customer} has not answered the last price yet. A new price asks again.",
+  "waitsFor": {
+    "TOO_HIGH": "The invoice waits: {customer} did not say yes to this price.",
+    "NO_ANSWER": "The invoice waits: {customer} did not say yes to this price.",
+    "WENT_UP": "The invoice waits: the price went up and {customer} was not asked."
+  },
+  "agree": {
+    "title": "Did they say yes elsewhere? Say how.",
+    "example": "For example: by phone with the buyer on 12 January",
+    "press": "They said yes",
+    "held": "First say how they said yes.",
+    "done": "{number}: the price is agreed. The invoice does not wait any more.",
+    "undone": "{number}: the invoice waits for the customer again."
+  },
+  "agreedElsewhere": "{by} wrote on {on}: they said yes",
   "staysNote": "The order is confirmed: a price that is given stays. You can type another one later.",
   "backNote": "You can take it back until the customer answers.",
+  "left": "The goods have left. Type the price of the lines that have none; a price that stands is fixed.",
+  "free": {
+    "title": "Why is it free?",
+    "example": "For example: a gift, or a repair we owe"
+  },
+  "bySize": "by size: {sizes}",
   "later": "Later",
   "send": "Send the price",
   "save": "Save the price",
@@ -34,7 +54,8 @@
     "wrong": "A price is not a number we can read.",
     "same": "Nothing changed: type a price, or ask the customer.",
     "closed": "This order takes no new price any more.",
-    "busy": "Saving…"
+    "busy": "Saving…",
+    "free": "A price of 0: say why it is free."
   },
   "problem": {
     "read": "The order's price could not be read. Close the window and open it again.",
@@ -50,11 +71,22 @@
     "answered": "The customer has answered already: set a new price."
   },
   "card": {
+    "LEFT": "The goods left without a price: nothing can be invoiced",
     "MISSING": "Set the price",
     "TOO_HIGH": "Too high for the customer: a new price",
+    "NOT_AGREED": "The invoice waits: they did not say yes to the price",
     "sub_one": "{number} · {customer} · {count} piece",
     "sub_other": "{number} · {customer} · {count} pieces",
-    "press": "Set the price…"
+    "press": "Set the price…",
+    "look": "Look at the price…"
   },
-  "noNumber": "Order without a number"
+  "noNumber": "Order without a number",
+  "leaves": {
+    "title_one": "{number}: {count} line has no price yet",
+    "title_other": "{number}: {count} lines have no price yet",
+    "words": "The goods may leave. Without a price nothing can be invoiced.",
+    "who_one": "{who} sets it.",
+    "who_other": "{who} set it.",
+    "or": " and "
+  }
 }

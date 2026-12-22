@@ -1111,6 +1111,9 @@ export const acceptContract = defineContract({
         salesOrderId: id().nullable(),
         quoteId: id().nullable(),
         number: z.string(),
+        /** An order that waits for somebody (a second person, the credit, the measures) is made, and not confirmed yet. */
+        confirmed: z.boolean(),
+        waitsFor: z.enum(['CREDIT', 'YES', 'MEASUREMENTS']).nullable(),
         dropped: z.array(output({ seq: z.number().int(), size: z.string().nullable(), reason: z.string() })),
         /** s2-lines-tabs: what the order made says beside it ("54 long" is made as 54, a day cleared, a price not carried), in both languages. */
         warnings: z.array(words),

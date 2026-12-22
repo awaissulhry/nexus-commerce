@@ -514,6 +514,7 @@ function StopChipPart({ chip, row, t, s, prefix, doorHref, dense, now }: { chip:
   let tip: string | null = null
   if (chip.kind === 'credit') head = t('waits.credit')
   else if (chip.kind === 'review') head = t('waits.review')
+  else if (chip.kind === 'moreMeasures') head = t('waits.moreMeasures')
   else if (chip.kind === 'reaccept') head = s('stop.reaccept')
   else if (chip.kind === 'held') {
     Icon = CirclePause

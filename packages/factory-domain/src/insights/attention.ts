@@ -367,7 +367,7 @@ export const KIND_RULES: Readonly<Record<AttentionKind, KindRule>> = Object.free
     view: ORDERS_VIEW,
     act: [ORDERS_MANAGE],
     decide: 'OPEN',
-    live: ['portal_order_request.sent', 'portal_order_request.accepted', 'portal_order_request.refused', 'portal_order_request.withdrawn'],
+    live: ['portal_order_request.sent', 'portal_order_request.accepted', 'portal_order_request.refused', 'portal_order_request.open_again', 'portal_order_request.withdrawn'],
   }),
   // B-W2b-183: a customer's change or cancel request from the portal (modules/insights/sources/portal-change-requests.ts),
   // answered on the order (accept: the amendment or the cancel; refuse with words) by whoever manages the customer's orders.

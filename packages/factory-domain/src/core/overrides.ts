@@ -69,6 +69,32 @@ export const CONFIRM_TICK_CODES: readonly string[] = Object.freeze([
 ])
 
 /**
+ * The stops of Print and start that a tick passes: the product is not finished yet (its list of materials, its way through the factory, its
+ * label) or a size or a measure is still open. Products, Production and Sales see it as open and finish it while the work begins; the person
+ * who prints did not make it so. Still in words: a part somebody kept back from the release, the leather and the class of a protective
+ * product, a change of the product that nobody approved.
+ */
+export const PRINT_TICK_CODES: readonly string[] = Object.freeze([
+  'REVISION_DRAFT',
+  'BOM_GAP',
+  'SIZE_RANGE',
+  'MEASUREMENTS',
+  'NO_LABEL',
+  'LABEL_RETIRED',
+  'NO_WORK_CENTRE',
+  'NO_LINES',
+  'NO_STEPS',
+  'QUANTITY_NOT_POSITIVE',
+  'SIZE_QUANTITY_MISSING',
+  'SIZE_QUANTITIES_ALL_ZERO',
+  'WASTAGE_OUT_OF_RANGE',
+  'COLOUR_MISSING',
+  'MATERIAL_ARCHIVED',
+  'COLOUR_ARCHIVED',
+  'MINUTES_NOT_POSITIVE',
+])
+
+/**
  * THE one list of stops a tick passes: a thing that is missing through no fault of the person, that is asked again later and that costs
  * nobody a right. Every other stop needs words.
  *
@@ -80,25 +106,13 @@ export const CONFIRM_TICK_CODES: readonly string[] = Object.freeze([
  *   NO_LINES … COLOUR_MISSING   a product goes into use with a part still empty: materials, their amounts and colours, a route, the minutes of
  *                          a step. The app then cannot say what to buy, and the work takes the normal route; it is asked again on its page.
  *   CONFIRM_TICK_CODES     the normal stops of a Confirm (above)
+ *   PRINT_TICK_CODES       the normal stops of Print and start (above)
  *
- * Before a code joins: no database guard, column or paper may read its words. The third's guard (the shipment's) asks only that the code
- * was passed; the others have none. Never on it: money, the second pair of eyes, what a law asks, a right, a wall.
+ * Before a code joins: no database guard, column or paper may read its words. The guards there are (the shipment's, the
+ * work order's) ask only that the code was passed. Never on it: money, the second pair of eyes, what a law asks, a right, a wall.
  */
-export const OVERRIDE_TICK_CODES: readonly string[] = Object.freeze([
-  'PO_NUMBER_REQUIRED',
-  'MATERIAL',
-  'PACK_WITHOUT_WEIGHTS',
-  'PACKAGE_CHANGE_WAITS',
-  // A product with something still empty (product/new-product/rules NOTHING_STOPS): materials, their amounts and colours, a route, minutes.
-  'NO_LINES',
-  'NO_STEPS',
-  'MINUTES_NOT_POSITIVE',
-  'QUANTITY_NOT_POSITIVE',
-  'SIZE_QUANTITY_MISSING',
-  'SIZE_QUANTITIES_ALL_ZERO',
-  'COLOUR_MISSING',
-  ...CONFIRM_TICK_CODES,
-])
+// What a new product may leave empty (product/new-product/rules NOTHING_STOPS) stands in PRINT_TICK_CODES already.
+export const OVERRIDE_TICK_CODES: readonly string[] = Object.freeze(['PO_NUMBER_REQUIRED', 'MATERIAL', 'PACK_WITHOUT_WEIGHTS', 'PACKAGE_CHANGE_WAITS', ...CONFIRM_TICK_CODES, ...PRINT_TICK_CODES])
 /** Whether a tick alone passes a stop (no typed words). */
 export const tickPasses = (code: string): boolean => OVERRIDE_TICK_CODES.includes(code)
 /** What the database's guards are told when no words were typed (they ask for some: transaction-local, stored nowhere). */

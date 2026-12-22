@@ -60,6 +60,8 @@ const fromTemplate = (key: string): Permission[] => {
 const SESSIONS: Record<string, SessionContext> = {
   // The real Sales template: orders.manage and production.print.start, never product.styles.manage.
   sales: office([grant(fromTemplate('sales'))], SALES_ID),
+  // Closes an order that is not settled, and cancels one.
+  closer: office([grant(['orders.view', 'orders.manage', 'orders.close'])]),
   // Reads orders, may not confirm one.
   reader: office([grant(['orders.view'])]),
 }
@@ -119,6 +121,18 @@ async function confirmedOrder(): Promise<string> {
   return made.made.salesOrderId as string
 }
 const orderNow = async (id: string): Promise<Json> => (await admin(`SELECT status::text AS status, version, number FROM "SalesOrder" WHERE id = $1`, [id]))[0]!
+/** A row of a table this test's seeds have none of: what it says, every other column that must be there filled with something. */
+async function bareRow(table: string, values: Json): Promise<void> {
+  const all = await admin<{ name: string; type: string; udt: string; needed: boolean }>(`SELECT column_name AS name, data_type AS type, udt_name AS udt, is_nullable = 'NO' AND column_default IS NULL AS needed FROM information_schema.columns WHERE table_schema = 'public' AND table_name = $1`, [table])
+  const row: Json = { tenantId: A.tenant, updatedAt: new Date().toISOString(), createdAt: new Date().toISOString() }
+  for (const { name, type, udt } of all.filter((column) => column.needed)) {
+    if (type === 'USER-DEFINED') row[name] = (await admin<{ value: string }>(`SELECT enumlabel AS value FROM pg_enum e JOIN pg_type t ON t.oid = e.enumtypid WHERE t.typname = $1 ORDER BY enumsortorder LIMIT 1`, [udt]))[0]!.value
+    else row[name] ??= type === 'uuid' ? newId() : type === 'jsonb' ? {} : type === 'boolean' ? false : /int|numeric|double/.test(type) ? 1 : /time|date/.test(type) ? new Date().toISOString() : 'Made-up'
+  }
+  Object.assign(row, values)
+  const names = all.map((column) => column.name).filter((name) => row[name] !== undefined)
+  await force(`INSERT INTO "${table}" (${names.map((name) => `"${name}"`).join(', ')}) SELECT ${names.map((name) => `r."${name}"`).join(', ')} FROM jsonb_populate_record(NULL::"${table}", $1::jsonb) r`, [JSON.stringify(row)])
+}
 const depositsOf = (id: string) => admin<{ id: string; status: string; amount: number }>(`SELECT id, status::text AS status, amount::int AS amount FROM "DepositRequest" WHERE "orderId" = $1 ORDER BY "createdAt", id`, [id])
 const basketsOf = (id: string) => admin<{ id: string; code: string; status: string }>(`SELECT b.id, b.code, b.status::text AS status FROM "Bundle" b JOIN "WorkOrderSize" c ON c.id = b."workOrderSizeId" JOIN "SalesOrderLine" l ON l.id = c."salesOrderLineId" WHERE l."orderId" = $1 ORDER BY b.code`, [id])
 /** Everything the look must leave as it was. */
@@ -190,6 +204,60 @@ describe('the look at a Confirm', () => {
     expect(look).toMatchObject({ sizes: [], questions: [] })
     expect(look.held).toBeTruthy()
     expect((await call('reader', 'POST', `${requestUrl(draft.id)}/confirm/look`, { version: draft.version, as: 'ORDER' })).statusCode).toBe(403)
+  })
+})
+
+describe('everything that stands in the way is said at once', () => {
+  const lookNow = async (draft: { id: string; version: number }) => ok('sales', 'POST', `${requestUrl(draft.id)}/confirm/look`, { version: draft.version, as: 'ORDER' })
+  it('a line without its pieces, no invoice address and a product without its certificate: three stops in one look, each with its record', async () => {
+    const draft = await draftWith({ kind: 'DESCRIBED', description: 'Made-up something', styleId: G.style, colourwayId: G.black })
+    expect((await lookNow(draft)).ahead.map((stop: Json) => stop.code)).toEqual(['HELD'])
+    const [was] = await admin<{ ppe: string }>(`SELECT "ppeCategory"::text AS ppe FROM "Style" WHERE id = $1`, [G.style])
+    const covers = await admin<{ id: string }>(`SELECT id FROM "CertificateCoverage" WHERE "styleId" = $1 AND status = 'ACTIVE'`, [G.style])
+    const addresses = await admin<{ id: string }>(`SELECT id FROM "PartyAddress" WHERE "partyId" = $1 AND "isDefaultBillTo"`, [A.customer])
+    await force(`UPDATE "Style" SET "ppeCategory" = 'CATEGORY_II' WHERE id = $1`, [G.style])
+    await force(`UPDATE "CertificateCoverage" SET status = 'ARCHIVED' WHERE "styleId" = $1 AND status = 'ACTIVE'`, [G.style])
+    await force(`UPDATE "PartyAddress" SET "isDefaultBillTo" = false WHERE "partyId" = $1`, [A.customer])
+    try {
+      const look = await lookNow(draft)
+      expect(look.ahead).toMatchObject([
+        { code: 'HELD', stops: 'CONFIRM', on: null },
+        { code: 'INVOICE_ADDRESS', stops: 'CONFIRM', on: { type: 'Party', id: A.customer } },
+        { code: 'CERTIFICATE', stops: 'PRINT', on: { type: 'Style', id: G.style } },
+      ])
+      // An order whose lines are whole meets the address in words too, and the certificate stops nothing now.
+      const whole = await lookNow(await draftWith(jackets([{ size: '50', quantity: 1 }])))
+      expect(whole.ahead.map((stop: Json) => [stop.code, stop.stops])).toEqual([['INVOICE_ADDRESS', 'CONFIRM'], ['CERTIFICATE', 'PRINT']])
+      expect(whole.held).toBe(whole.ahead[0].words)
+      expect(JSON.stringify(look.ahead) + JSON.stringify(whole.ahead)).not.toMatch(/amount|unitPrice/i)
+    } finally {
+      await force(`UPDATE "Style" SET "ppeCategory" = $2::text::"PpeCategory" WHERE id = $1`, [G.style, was!.ppe])
+      for (const { id } of covers) await force(`UPDATE "CertificateCoverage" SET status = 'ACTIVE' WHERE id = $1`, [id])
+      for (const { id } of addresses) await force(`UPDATE "PartyAddress" SET "isDefaultBillTo" = true WHERE id = $1`, [id])
+    }
+  })
+})
+
+describe('the answer of a Confirm says what is true', () => {
+  it('an order that a second person has to allow is not "confirmed": said before the press, and after it', async () => {
+    const rule = newId()
+    await force(`INSERT INTO "ApprovalRule" (id, "tenantId", "companyId", kind, name, condition, "approverUserId", active, "effectiveFrom", "updatedAt") VALUES ($1, $2, $3, 'SALES_ORDER', 'Made-up: every order', $4, $5, true, now() - interval '1 day', now())`, [rule, A.tenant, A.companyA, JSON.stringify({ combinator: 'and', rows: [{ id: 'r1', field: 'pieces', operator: 'gte', value: '1' }] }), SALES_ID])
+    try {
+      const draft = await draftWith(jackets([{ size: '50', quantity: 2 }]))
+      const body = { version: draft.version, as: 'ORDER', promiseDate: '2099-03-01' }
+      const look = await ok('sales', 'POST', `${requestUrl(draft.id)}/confirm/look`, body)
+      expect((look.notes as Json[]).map((note) => note.code)).toContain('WAITS_YES')
+      const { made } = await ok('sales', 'POST', `${requestUrl(draft.id)}/confirm`, { ...body, ...answersOf(look) })
+      expect(made).toMatchObject({ confirmed: false, waitsFor: 'YES', told: false })
+      expect((await orderNow(made.salesOrderId)).status).toBe('PENDING_APPROVAL')
+    } finally {
+      await force(`UPDATE "ApprovalRule" SET active = false WHERE id = $1`, [rule])
+    }
+    const plain = await draftWith(jackets([{ size: '50', quantity: 2 }]))
+    const body = { version: plain.version, as: 'ORDER', promiseDate: '2099-03-01' }
+    const look = await ok('sales', 'POST', `${requestUrl(plain.id)}/confirm/look`, body)
+    expect((look.notes as Json[]).map((note) => note.code).filter((code) => code !== 'PRICE_LATER')).toEqual([])
+    expect((await ok('sales', 'POST', `${requestUrl(plain.id)}/confirm`, { ...body, ...answersOf(look) })).made).toMatchObject({ confirmed: true, waitsFor: null })
   })
 })
 
@@ -268,6 +336,31 @@ describe('a confirm taken back', () => {
       await force(`UPDATE "ApprovalRule" SET active = false WHERE id = $1`, [rule])
     }
   })
+  it('its work order was released by hand and cancelled since: nothing of the work stands, so the confirm goes back', async () => {
+    const id = await confirmedOrder()
+    await force(`UPDATE "SalesOrder" SET status = 'IN_PRODUCTION', version = version + 1 WHERE id = $1`, [id])
+    expect(await ok('sales', 'POST', `${orderUrl(id)}/confirm/take-back`, {})).toMatchObject({ printTakenBack: false })
+    expect(await orderNow(id)).toMatchObject({ status: 'PENDING_APPROVAL' })
+  })
+  it('an invoice stands on it until credit notes brought it to nothing; the credit note itself never does', async () => {
+    const id = await confirmedOrder()
+    const [order] = await admin<{ companyId: string; partyId: string; line: string }>(`SELECT o."companyId", o."partyId", (SELECT l.id FROM "SalesOrderLine" l WHERE l."orderId" = o.id LIMIT 1) AS line FROM "SalesOrder" o WHERE o.id = $1`, [id])
+    const made = async (docType: string, number: string, gross: number, creditOfId: string | null) => {
+      const invoice = newId()
+      const place = { companyId: order!.companyId, partyId: order!.partyId, currency: 'EUR' }
+      await bareRow('Invoice', { ...place, id: invoice, docType, number, status: 'ISSUED', grossTotal: gross, creditOfId, buyerPartyId: order!.partyId })
+      await bareRow('InvoiceLine', { ...place, invoiceId: invoice, salesOrderLineId: order!.line, kind: 'GOODS' })
+      return invoice
+    }
+    const invoice = await made('TD01', 'SEED-FT-901', 10000, null)
+    const back = (status: number) => (status === 200 ? ok('sales', 'POST', `${orderUrl(id)}/confirm/take-back`, {}) : refused('sales', 'POST', `${orderUrl(id)}/confirm/take-back`, {}, status))
+    expect(paths(await back(409))).toEqual([`stands/Invoice/${invoice}`])
+    await made('TD04', 'SEED-NC-901', 4000, invoice)
+    expect(paths(await back(409))).toEqual([`stands/Invoice/${invoice}`])
+    await made('TD04', 'SEED-NC-902', 6000, invoice)
+    await back(200)
+    expect(await orderNow(id)).toMatchObject({ status: 'PENDING_APPROVAL' })
+  })
   it('an invoice or a payment stands on it, each by its name', async () => {
     const id = await confirmedOrder()
     const [order] = await admin<{ companyId: string; partyId: string }>(`SELECT "companyId", "partyId" FROM "SalesOrder" WHERE id = $1`, [id])
@@ -327,6 +420,135 @@ describe('the start of the work taken back', () => {
     const acts = (await ok('sales', 'GET', `${orderUrl(id)}/take-backs`)).acts as Json[]
     expect(acts.map((act) => act.kind).sort()).toEqual(['CONFIRM', 'PRINT'])
     expect(acts.every((act) => act.door.held !== null && act.door.stands.length > 0)).toBe(true)
+  })
+})
+
+describe('the end of an order taken back', () => {
+  const cancel = async (id: string, reason = 'Made-up: they changed their mind') => {
+    const now = await orderNow(id)
+    return ok('closer', 'POST', `${orderUrl(id)}/cancel`, { version: now.version, reason, confirmNumber: now.number })
+  }
+  const stepsOf = (id: string) => admin<{ id: string; status: string }>(`SELECT id, status::text AS status FROM "SalesOrderMilestone" WHERE "orderId" = $1 ORDER BY seq`, [id])
+  const actOf = async (id: string, session = 'sales') => (await ok(session, 'GET', `${orderUrl(id)}/take-backs`)).acts[0]
+
+  it('a cancel: the step it had, the same deposit and steps open again; twice; a plain update stays refused; who may not reads why', async () => {
+    const id = await confirmedOrder()
+    const [deposits, steps] = [await depositsOf(id), await stepsOf(id)]
+    for (const round of [1, 2]) {
+      await cancel(id)
+      expect((await depositsOf(id)).map((row) => row.status), `round ${round}`).toEqual(deposits.map(() => 'CANCELLED'))
+      expect(await actOf(id, 'reader')).toMatchObject({ kind: 'CANCEL', from: 'CONFIRMED', told: false, door: { offered: false, held: null, stands: [], asksReason: false } })
+      await expect(admin(`UPDATE "SalesOrder" SET status = 'CONFIRMED', "cancelReason" = NULL, "closedAt" = NULL WHERE id = $1`, [id])).rejects.toThrow(/it never changes/)
+      expect((await call('reader', 'POST', `${orderUrl(id)}/cancel/take-back`, {})).statusCode).toBe(403)
+      expect(await ok('sales', 'POST', `${orderUrl(id)}/cancel/take-back`, {})).toMatchObject({ orderId: id, status: 'CONFIRMED' })
+      expect(await admin(`SELECT status::text AS status, "cancelReason", "closedAt" FROM "SalesOrder" WHERE id = $1`, [id])).toEqual([{ status: 'CONFIRMED', cancelReason: null, closedAt: null }])
+      expect(await depositsOf(id)).toEqual(deposits)
+      expect(await stepsOf(id)).toEqual(steps)
+    }
+    expect((await refused('sales', 'POST', `${orderUrl(id)}/cancel/take-back`, {}, 409)).message).toContain('not cancelled')
+    // It goes on like any other: its work starts.
+    expect((await printOrder(id)).baskets).toBe(2)
+  })
+  it('an order that waited for our yes waits again', async () => {
+    const id = await confirmedOrder()
+    await ok('sales', 'POST', `${orderUrl(id)}/confirm/take-back`, {})
+    await cancel(id)
+    expect(await ok('sales', 'POST', `${orderUrl(id)}/cancel/take-back`, {})).toMatchObject({ status: 'PENDING_APPROVAL' })
+    expect(await ok('sales', 'GET', `${orderUrl(id)}/confirm/look`)).toMatchObject({ held: null })
+  })
+  it('work the cancel took off the floor stops it, by its number; nothing is written', async () => {
+    // A change of a work order names who proposed it: a real person of the factory.
+    const person = newId()
+    await admin(`INSERT INTO "User" (id, "tenantId", email, "displayName", status, "updatedAt") VALUES ($1, $2, $3, 'Made-up closer', 'ACTIVE', now())`, [person, A.tenant, `${person}@example.test`])
+    SESSIONS.closer = office([grant(['orders.view', 'orders.manage', 'orders.close'])], person)
+    const id = await confirmedOrder()
+    await printOrder(id)
+    await cancel(id)
+    const [change] = await admin<{ workOrderId: string; number: string }>(`SELECT c."workOrderId", w.number FROM "WorkOrderChange" c JOIN "WorkOrder" w ON w.id = c."workOrderId" WHERE c."salesOrderId" = $1`, [id])
+    expect(change, 'the cancel proposes its work order a change').toBeDefined()
+    // As the production manager carried it out.
+    await force(`UPDATE "WorkOrderChange" SET status = 'APPLIED', "decidedAt" = now(), "decidedById" = "proposedById" WHERE "salesOrderId" = $1`, [id])
+    expect(await actOf(id)).toMatchObject({ kind: 'CANCEL', door: { stands: [{ type: 'WorkOrder', id: change!.workOrderId, label: change!.number }] } })
+    expect(paths(await refused('sales', 'POST', `${orderUrl(id)}/cancel/take-back`, {}, 409))).toEqual([`stands/WorkOrder/${change!.workOrderId}`])
+    expect((await orderNow(id)).status).toBe('CANCELLED')
+    // Only proposed: it falls with the cancel, the work orders stay as they are.
+    await force(`UPDATE "WorkOrderChange" SET status = 'PROPOSED', "decidedAt" = NULL, "decidedById" = NULL WHERE "salesOrderId" = $1`, [id])
+    expect(await ok('closer', 'POST', `${orderUrl(id)}/cancel/take-back`, {})).toMatchObject({ status: 'CONFIRMED' }) // the step it had: no worker runs here to move it on
+    expect(await admin(`SELECT DISTINCT status::text AS status FROM "WorkOrderChange" WHERE "salesOrderId" = $1`, [id])).toEqual([{ status: 'STALE' }])
+  })
+  it('a close by a person: open again at its step; who only reads may not', async () => {
+    const id = await confirmedOrder()
+    await force(`UPDATE "SalesOrder" SET status = 'SHIPPED' WHERE id = $1`, [id])
+    await ok('closer', 'POST', `${orderUrl(id)}/close`, { version: (await orderNow(id)).version, reason: 'Made-up: the rest is a gift' })
+    expect(await actOf(id)).toMatchObject({ kind: 'CLOSE', from: 'SHIPPED', door: { offered: true, held: null } })
+    await expect(admin(`UPDATE "SalesOrder" SET status = 'SHIPPED', "closedAt" = NULL WHERE id = $1`, [id])).rejects.toThrow(/it never changes/)
+    expect((await call('reader', 'POST', `${orderUrl(id)}/close/take-back`, {})).statusCode).toBe(403)
+    expect(await ok('sales', 'POST', `${orderUrl(id)}/close/take-back`, {})).toMatchObject({ status: 'SHIPPED' })
+    expect((await refused('sales', 'POST', `${orderUrl(id)}/close/take-back`, {}, 409)).message).toContain('not closed')
+  })
+  it('a no to an order the customer sent: it waits for our answer again, and can be confirmed', async () => {
+    const draft = await draftWith(jackets([{ size: '50', quantity: 2 }]))
+    await force(`UPDATE "PortalOrderRequest" SET status = 'SENT', number = $2, "sentAt" = now(), "sentById" = "createdById" WHERE id = $1`, [draft.id, `MADE-UP-${draft.id.slice(-6)}`])
+    await ok('sales', 'POST', `${requestUrl(draft.id)}/refuse`, { version: draft.version, reason: 'Made-up: we cannot make this' })
+    const back = `${requestUrl(draft.id)}/refuse/take-back`
+    expect(await ok('reader', 'GET', back)).toMatchObject({ refused: { told: false, door: { offered: false, held: null, asksReason: false } } })
+    await expect(admin(`UPDATE "PortalOrderRequest" SET status = 'SENT', "decidedAt" = NULL, "decidedById" = NULL, "refuseReason" = NULL WHERE id = $1`, [draft.id])).rejects.toThrow(/it never changes again/)
+    expect((await call('reader', 'POST', back, {})).statusCode).toBe(403)
+    const answer = await ok('sales', 'POST', back, {})
+    expect(await admin(`SELECT status::text AS status, "decidedAt", "refuseReason" FROM "PortalOrderRequest" WHERE id = $1`, [draft.id])).toEqual([{ status: 'SENT', decidedAt: null, refuseReason: null }])
+    expect(await ok('sales', 'GET', back)).toMatchObject({ refused: null, version: answer.version })
+    const body = { version: answer.version, as: 'ORDER' }
+    const look = await ok('sales', 'POST', `${requestUrl(draft.id)}/confirm/look`, body)
+    expect((await ok('sales', 'POST', `${requestUrl(draft.id)}/confirm`, { ...body, ...answersOf(look) })).made.salesOrderId).toBeTruthy()
+  })
+})
+
+describe('the way of one order reaches the floor', () => {
+  /** The stops of each basket's printed card, by basket code. */
+  const cardsOf = async (id: string): Promise<Json[]> => (await ok('sales', 'GET', `/production/orders/${id}/print-sheet`)).cards as Json[]
+  const stops = (card: Json): number[] => (card.steps as Json[]).map((step) => step.departmentNumber as number)
+  const lineOf = async (id: string) => (await admin<{ id: string; partyId: string }>(`SELECT id, "partyId" FROM "SalesOrderLine" WHERE "orderId" = $1 ORDER BY seq`, [id]))[0]!
+  const giveWay = async (id: string, departments: string[]) => {
+    const line = await lineOf(id)
+    await force(`INSERT INTO "SalesOrderLineRoute" (id, "tenantId", "companyId", "partyId", "salesOrderId", "salesOrderLineId", "exceptionSteps", "exceptionReason", "exceptionById", "exceptionAt", "updatedAt") VALUES ($1, $2, $3, $4, $5, $6, $7, 'Made-up: embossed first', $8, now(), now())`, [newId(), A.tenant, A.companyA, line.partyId, id, line.id, JSON.stringify(departments.map((departmentId) => ({ departmentId, minutes: null }))), SALES_ID])
+  }
+  it('each basket walks the way of its own line: a stop left out, one added at its place; the card says the same; an order with no way of its own keeps the product’s', async () => {
+    const plain = await confirmedOrder()
+    await printOrder(plain)
+    const product = stops((await cardsOf(plain))[0]!)
+    expect(product.length).toBeGreaterThan(2)
+    const all = await admin<{ id: string; number: number }>(`SELECT d.id, d.number FROM "Department" d WHERE d."tenantId" = $1 AND (d."companyId" IS NULL OR d."companyId" = $2)`, [A.tenant, A.companyA])
+    const idOfNumber = (number: number) => all.find((department) => department.number === number)!.id
+    // A department the product does not go to, with a step to work there and a work place at this site.
+    const [extra] = await admin<{ id: string; number: number }>(
+      `SELECT d.id, d.number FROM "Department" d JOIN "Operation" o ON o."tenantId" = d."tenantId" AND o."departmentId" = d.id AND o."departmentDefault" AND o.status = 'ACTIVE'
+        WHERE d."tenantId" = $1 AND NOT (d.number = ANY($2::int[])) AND EXISTS (SELECT 1 FROM "WorkCentre" w WHERE w."siteId" = $3 AND w.status = 'ACTIVE' AND w.kind = o."workCentreKind") ORDER BY d.number LIMIT 1`,
+      [A.tenant, product, A.siteA1],
+    )
+    expect(extra, 'the seed has a department beside the product’s way').toBeDefined()
+    const way = [product[0]!, extra!.number, ...product.slice(2)]
+    const own = await confirmedOrder()
+    await giveWay(own, way.map(idOfNumber))
+    await printOrder(own)
+    for (const card of await cardsOf(own)) expect(stops(card)).toEqual(way)
+    // On the database: one skip and one add for each basket, in one act; the added step stands before the last one and is nobody else's.
+    const edits = await admin<{ kind: string; bundleId: string; seq: number }>(`SELECT e.kind::text AS kind, e."bundleId", o.seq FROM "BasketRouteEdit" e JOIN "WorkOrderOperation" o ON o.id = e."operationId" WHERE e."bundleId" = ANY($1::uuid[]) ORDER BY e."bundleId", e.kind`, [(await basketsOf(own)).map((basket) => basket.id)])
+    expect(edits.map((edit) => edit.kind)).toEqual((await basketsOf(own)).flatMap(() => ['SKIP', 'ADD']))
+    expect(await admin(`SELECT id FROM "BasketRouteEdit" WHERE "bundleId" = ANY($1::uuid[])`, [(await basketsOf(plain)).map((basket) => basket.id)])).toEqual([])
+    expect(stops((await cardsOf(plain))[0]!)).toEqual(product)
+  })
+  it('what the floor cannot do is said before the press, and does not stop it: every basket ends at the last stop', async () => {
+    const plain = await confirmedOrder()
+    await printOrder(plain)
+    const product = stops((await cardsOf(plain))[0]!)
+    const all = await admin<{ id: string; number: number }>(`SELECT id, number FROM "Department" WHERE "tenantId" = $1`, [A.tenant])
+    const own = await confirmedOrder()
+    await giveWay(own, product.slice(0, -1).map((number) => all.find((department) => department.number === number)!.id))
+    const preview = await ok('sales', 'GET', `${printUrl(own)}/print-start`)
+    expect(preview.problems).toContainEqual(expect.objectContaining({ code: 'WAY_LAST_STAYS', class: 'WARN' }))
+    expect(preview.refused).toBe(false)
+    await printOrder(own)
+    for (const card of await cardsOf(own)) expect(stops(card)).toEqual(product)
   })
 })
 

@@ -5,7 +5,7 @@ import { dueAtFor } from '@nexus/factory-domain/approvals-out/rules'
 import { formatMoney } from '@nexus/factory-domain/documents/format'
 import { linkTokenHash } from '@nexus/factory-domain/links/token'
 import { isTaskFor } from '@nexus/factory-domain/portal/tasks/rules'
-import { askSpeaksOf, PRICE_CHANGED_AGAIN, priceQuestion } from '@nexus/factory-domain/sales/order-price/rules'
+import { askSpeaksOf, lineSumOf, PRICE_CHANGED_AGAIN, priceQuestion, type SizePrice } from '@nexus/factory-domain/sales/order-price/rules'
 import { ORDERS_MANAGE, ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
 import { Dec } from '@nexus/factory-domain/tax/decimal'
 import type { CommandTools, CommandTx } from '../../../core/command'
@@ -16,7 +16,7 @@ import { checkRecipientRule, suppressedAmong } from '../../../platform/email-out
 import { partnerRecordWords, partnerRefsOf, RECORD_WORDS } from '../../../platform/portal/tasks/partner-label'
 import { partyReaders } from '../../../platform/portal/tasks/people'
 import type { RevisedAsk } from '../orders/ask-revised'
-import { askedPricesOf, priceFactsOf, priceRecordOf, type PriceFacts, type PriceRecord, type Reader } from './facts'
+import { askedLinesOf, priceFactsOf, priceRecordOf, type PriceFacts, type PriceRecord, type Reader } from './facts'
 
 /**
  * OUR PRICE FOR ONE ORDER, asked of its customer (the approvals engine, kind ORDER_PRICE): on its request before the Confirm, on the order after
@@ -91,20 +91,23 @@ async function factsOf(client: Client, request: Pick<RequestRef, 'recordType' | 
 /** The lines with the prices they were shown at the ask, and their sum: facts that say an amount, gone without the price right. */
 async function pricesShown(client: Client, request: RequestRef, locale: ApprovalLocale) {
   const facts = await factsOf(client, request)
-  const asked = (await askedPricesOf(client, [request.id], [request.recordId])).get(request.id)
+  const asked = facts ? (await askedLinesOf(client, facts.record, [request.id])).get(request.id) : undefined
   if (!facts || !asked) return []
   const language = locale === 'it' ? 'it' : 'en'
   const currency = facts.record.currency as CurrencyCode
   const minor = (value: InstanceType<typeof Dec>) => value.times(new Dec(10).pow(minorPlaces(currency))).toDecimalPlaces(0).toNumber()
   const money = (value: InstanceType<typeof Dec>) => formatMoney(minor(value), currency, language)
-  // The lines as they are named now; a line taken out since, or renamed by the Confirm, keeps its price in the sum.
+  // "2 × 100 + 1 × 120 (XL)": a size with a price of its own is said, for the invoice counts it so.
+  const partsOf = (line: { readonly pieces: number }, price: string, bySize: readonly SizePrice[] | null): string =>
+    bySize ? bySize.map((size) => `${size.pieces} × ${money(new Dec(size.price))} (${size.size})`).join(' + ') : `${line.pieces} × ${money(new Dec(price))}`
+  // The lines as they are named now; a line taken out since is no part of the order, nor of the sum.
   const now = new Map(facts.lines.map((line) => [line.lineId, line]))
-  const shown = asked.lines.map((line) => ({ price: new Dec(line.price), line: now.get(line.lineId) ?? null }))
+  const shown = asked.map((line) => ({ price: new Dec(line.price), asked: line, line: now.get(line.lineId) ?? null }))
   const known = shown.filter((entry) => entry.line !== null)
-  if (known.length === 0) return facts.lines.flatMap((line) => (line.price === null ? [] : [{ label: line.what, value: `${line.pieces} × ${money(new Dec(line.price))}` }]))
-  const total = known.reduce((sum, entry) => sum.plus(entry.price.times(entry.line!.pieces)), new Dec(0))
+  if (known.length === 0) return facts.lines.flatMap((line) => (line.price === null ? [] : [{ label: line.what, value: partsOf(line, line.price, line.bySize ?? null) }]))
+  const total = known.reduce((sum, entry) => sum.plus(lineSumOf({ price: entry.asked.price, pieces: entry.line!.pieces, bySize: entry.asked.bySize ?? null })), new Dec(0))
   return [
-    ...known.map((entry) => ({ label: [entry.line!.what, entry.line!.material].filter(Boolean).join(' · '), value: `${entry.line!.pieces} × ${money(entry.price)}` })),
+    ...known.map((entry) => ({ label: [entry.line!.what, entry.line!.material].filter(Boolean).join(' · '), value: partsOf(entry.line!, entry.asked.price, entry.asked.bySize ?? null) })),
     { label: words(locale, 'In tutto, senza IVA', 'In all, without VAT'), value: money(total) },
   ]
 }
@@ -132,8 +135,8 @@ export function withOrderPrice(base: RecordAdapter): RecordAdapter {
       if (!facts) return words(locale, 'Questo ordine non è più disponibile.', 'This order is no longer available.')
       const ended = orderEndedWords(facts.record.status, locale)
       if (ended) return ended
-      const asked = (await askedPricesOf(client, [request.id], [request.recordId])).get(request.id)
-      return asked && !askSpeaksOf(facts.lines, { prices: asked.lines.map((line) => line.price) }) ? PRICE_CHANGED_AGAIN[locale] : null
+      const asked = (await askedLinesOf(client, facts.record, [request.id])).get(request.id)
+      return asked && !askSpeaksOf(facts.lines, { lines: asked }) ? PRICE_CHANGED_AGAIN[locale] : null
     },
     async answererHeld(client, request, who, locale) {
       if (!is(request.kind)) return base.answererHeld ? base.answererHeld(client, request, who, locale) : null

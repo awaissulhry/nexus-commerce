@@ -23,8 +23,7 @@ import {
   salesOrderMachine,
   type AcceptedLine,
   type AcceptedVersion,
-  type SettlementAnswer,
-} from './orders'
+  type SettlementAnswer, undoneMoves } from './orders'
 import { businessDate } from '../../core/time' // owr-s4-f7b
 
 /**
@@ -130,7 +129,7 @@ describe('the moves the system follows (workorder.released, shipments, the settl
     expect(followMoves('SHIPPED', { shipped: 'ALL', delivered: false, settlement: unsettled })).toEqual([])
     expect(followMoves('PARTLY_SHIPPED', { shipped: 'PARTLY', delivered: true })).toEqual([])
     expect(canTransition(salesOrderMachine, 'SHIPPED', 'DELIVERED', { shipped: 'ALL', delivered: false })).toMatchObject({ ok: false, missing: ['every ordered piece shipped and every shipment that left delivered'] })
-    expect(canTransition(salesOrderMachine, 'DELIVERED', 'SHIPPED', { shipped: 'ALL' })).toMatchObject({ ok: false, reason: 'not_allowed' })
+    expect(canTransition(salesOrderMachine, 'DELIVERED', 'SHIPPED', { shipped: 'ALL' })).toMatchObject({ ok: false, missing: ['its delivery taken back'] })
   })
 })
 
@@ -169,10 +168,37 @@ describe('the order follows quality: READY after the last release, back only whe
     expect(canTransition(salesOrderMachine, 'READY', 'IN_PRODUCTION', { releasedWorkOrders: 1, released: false, shipped: 'PARTLY' }).ok).toBe(false)
     // From CONFIRMED the guard is still a released work order of its lines.
     expect(canTransition(salesOrderMachine, 'CONFIRMED', 'IN_PRODUCTION', { releasedWorkOrders: 0, released: false })).toMatchObject({ ok: false, missing: ['a released work order of its lines'] })
-    expect(canTransition(salesOrderMachine, 'PARTLY_SHIPPED', 'IN_PRODUCTION', { released: false, shipped: 'NONE' })).toMatchObject({ ok: false, reason: 'not_allowed' })
+    expect(canTransition(salesOrderMachine, 'PARTLY_SHIPPED', 'IN_PRODUCTION', { released: false, shipped: 'NONE' })).toMatchObject({ ok: false, missing: ['every shipment of it taken back'] })
   })
 })
 // ── end B-OO-001 ──
+
+describe('a shipment taken back takes its order back', () => {
+  const facts = { releasedWorkOrders: 1, released: true, shipped: 'ALL', delivered: false } as const
+  it('"Undo delivered": the order is shipped again; a delivery that stands moves nothing', () => {
+    expect(undoneMoves('DELIVERED', facts)).toEqual(['SHIPPED'])
+    expect(undoneMoves('DELIVERED', { ...facts, delivered: true })).toEqual([])
+    expect(undoneMoves('SHIPPED', facts)).toEqual([])
+  })
+  it('"Undo shipped": back to where its work stands, whichever way it had left', () => {
+    const home = { ...facts, shipped: 'NONE' } as const
+    expect(undoneMoves('SHIPPED', home)).toEqual(['READY'])
+    expect(undoneMoves('PARTLY_SHIPPED', { ...home, released: false })).toEqual(['IN_PRODUCTION'])
+    expect(undoneMoves('SHIPPED', { ...home, released: false, releasedWorkOrders: 0 })).toEqual(['CONFIRMED'])
+    // Both undone before the system looked: it passes "shipped" on the way.
+    expect(undoneMoves('DELIVERED', home)).toEqual(['SHIPPED', 'READY'])
+  })
+  it('one of two shipments back: a part is still away, so it is partly shipped', () => {
+    const part = { ...facts, shipped: 'PARTLY' } as const
+    expect(undoneMoves('DELIVERED', part)).toEqual(['SHIPPED'])
+    expect(followMoves('SHIPPED', part)).toEqual(['PARTLY_SHIPPED'])
+  })
+  it('a closed or cancelled order never moves, and nothing moves back without the undo', () => {
+    for (const status of ['CLOSED', 'CANCELLED', 'CONFIRMED', 'READY'] as const) expect(undoneMoves(status, { ...facts, shipped: 'NONE' })).toEqual([])
+    expect(followMoves('SHIPPED', { ...facts, shipped: 'NONE' })).toEqual([])
+    expect(followMoves('DELIVERED', facts)).toEqual([])
+  })
+})
 
 describe('per line × size progress (the design: Ordered · Made · Shipped · Left)', () => {
   const lines = [

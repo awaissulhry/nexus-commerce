@@ -294,6 +294,9 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
   time; one request per order of one batch; Undo = withdraw). A row's "Ask us" (over the limit or from Cutting) opens the order's
   Ask dialog at `?ask=RUSH`. The order's Change asks a colour per line (B-PR-27a `lines[].colourways`; `colourwaysAsked`).
 - Sales › the Confirm window (`areas/sales/orders/draft/`): one window for every page; `look-api.ts` asks the server before the press, `questions.ts` holds the answers, `use-confirm-undo.ts` the message with Undo, `ConfirmWaitingWindow.tsx` an order that waits for our yes again. The order page: its own acts in the band's one menu (`record/band/menu.ts`), `record/take-back/`, `record/before-print/`.
+- Sales › the Confirm window (`areas/sales/orders/draft/view/`): `AheadList` = all that stands in the way, at once, with the place of each. The print window (`orders/record/print/view/StartAsks`) says in red what stops and which pieces do not start, then one tick for each open kind; the pages stay folded.
+- Sales › the message after a cancel, a close, a no and a print has Undo: `record/take-back/use-end-undo.ts`, `record/print/use-print-undo.ts`; later "Take back…" (`record/take-back/`) and, on a refused order, `draft/RefusedBack`.
+- Files of a made-to-measure line have two places (`lib/files-cell` `onMeasures`): the design and the measurements. Never guess which from the kind of file: the measurements are body data.
 - Sales › "Set the price" (`areas/sales/orders/price/`; words `order-price.json`): ONE window for every page; a page opens it through `useSetPrice` (null for who sets no prices), Today through `areas/home/today/price-cards/`.
 - `src/portal/customer/neworder/` + `src/portal/customer/catalogue/` — New order & reorder and the Catalogue (B-W2b-194, SCR-185,
   SCR-226, on B-W2b-190's API; one catalogue `portal-ordering`): `/p/<party>/orders/new?draft=<id>&way=pick|reorder|upload&styles=

@@ -51,17 +51,12 @@ describe('owr-s3-fin2 row 48 (app.js:166): after the first print the order opens
     expect(source('../view/OrderRecordView.tsx')).toContain('onPrintStarted={actions?.onPrintStarted}')
   })
 
-  it('the order page reads again, opens Production (where the reader has it) and says it in the design\'s words', () => {
+  it('the order page reads again and opens Production (where the reader has it); the message says where the baskets start, with Undo', () => {
     const page = source('../OrderRecord.tsx')
     expect(page).toContain("if (recordTabs(can).includes('production')) router.replace(tabAddress(pathname, window.location.search, 'production', { narrow: narrowNow() }), { scroll: false })")
-    expect(page).toContain("new Intl.ListFormat(locale, { type: 'conjunction' }).format(said.departments)")
-    expect(page).toContain("setNotice({ tone: 'success', words: !said.cards ? { key: 'record.printStartedAtCutting' } : departments ? { key: 'record.printStarted', params: { departments } } : { key: 'record.printStartedPlain' } })")
-    const en = CATALOGUE.en.orders ?? {}
-    const it = CATALOGUE.it.orders ?? {}
-    expect(en['record.printStarted']).toBe('The pages and the cards are printed. The baskets start at {departments}.')
-    expect(en['record.printStartedPlain']).toBe('The pages and the cards are printed.')
-    expect(en['record.printStartedAtCutting']).toBe('The pages are printed. Basket cards print at cutting on this site.')
-    for (const key of ['record.printStarted', 'record.printStartedPlain', 'record.printStartedAtCutting']) expect(it[key], key).toBeTruthy()
+    // The words, with their way back, are the window's own message: every page that opens it says the same.
+    expect(source('./use-print-undo.ts')).toContain("t('start.done.at', { departments })")
+    for (const locale of ['en', 'it'] as const) for (const key of ['at', 'plain', 'atCutting', 'undone']) expect(CATALOGUE[locale]['print-start']?.[`start.done.${key}`], `${locale} ${key}`).toBeTruthy()
   })
 })
 

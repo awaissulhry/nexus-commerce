@@ -3,8 +3,9 @@ import { takeBackDoor, type BothWords, type TakeBackDoor } from '@nexus/factory-
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { PRODUCTION_PRINT_START } from '@nexus/factory-domain/production/print-start/permissions'
 import { confirmBackHeld, confirmBackStops, printGoesToo } from '@nexus/factory-domain/sales/orders/confirm-back'
+import { cancelBackHeld, cancelBackStops, closeBackHeld } from '@nexus/factory-domain/sales/orders/end-back'
 import { FINAL_STATUSES } from '@nexus/factory-domain/sales/orders/orders'
-import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
+import { ORDERS_CLOSE, ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { printStandsOf } from '../../production/print-start/take-back'
@@ -12,6 +13,7 @@ import { officeContextOf } from '../orders/access'
 import { officeOrder } from '../orders/moves'
 import type { OrderRow, Reader } from '../orders/store'
 import { confirmBackFactsOf, toldOfConfirm } from './back'
+import { cancelBackFactsOf, closeBackFactsOf, endedBy, toldOfCancel } from './end-back'
 
 /**
  * GET /sales/orders/:orderId/take-backs — "Take back…" of an order: what was done by hand that has a way back, newest first, each with its door
@@ -21,6 +23,8 @@ import { confirmBackFactsOf, toldOfConfirm } from './back'
  *   PRIORITY   the newest priority set over another: the old one again (the priority's own command)
  *   PRINT      "Print and start", until the first scan   (production/print-start/take-back)
  *   CONFIRM    the confirm, while nothing was built on it (./back)
+ *   CANCEL     the cancel: the order has the step it had again (./end-back)
+ *   CLOSE      the close by a person of an order that is not settled (./end-back)
  */
 type Json = Record<string, unknown> | null
 interface AuditRow {
@@ -32,7 +36,7 @@ interface AuditRow {
   readonly after: unknown
 }
 interface Act {
-  readonly kind: 'PROMISE' | 'PRIORITY' | 'PRINT' | 'CONFIRM'
+  readonly kind: 'PROMISE' | 'PRIORITY' | 'PRINT' | 'CONFIRM' | 'CANCEL' | 'CLOSE'
   readonly at: Date
   readonly byId: string | null
   readonly from: string | null
@@ -93,6 +97,14 @@ export async function takeBacksOf(caller: CommandCaller, orderId: string) {
       // Taking the confirm back takes a print nobody started with it; a person who may not print cannot.
       const offered = mayManage && (!printGoesToo(facts) || mayPrint)
       acts.push({ kind: 'CONFIRM', at: yes?.at ?? order.createdAt, byId: officeId(yes), from: null, to: null, told: outside, door: takeBackDoor({ offered, stands: confirmBackStops(facts), held: confirmBackHeld(order.status), asksReason: outside }) })
+    }
+    if (order.status === 'CANCELLED') {
+      const [row, end, heard] = [await endedBy(db, order.id, 'CANCELLED'), await cancelBackFactsOf(db, order), await toldOfCancel(db, order.id)]
+      acts.push({ kind: 'CANCEL', at: row?.at ?? order.closedAt ?? order.createdAt, byId: officeId(row), from: end.from, to: null, told: heard, door: takeBackDoor({ offered: mayManage, stands: cancelBackStops(end), held: cancelBackHeld(end), asksReason: heard }) })
+    }
+    if (order.status === 'CLOSED') {
+      const [row, end] = [await endedBy(db, order.id, 'CLOSED'), await closeBackFactsOf(db, order)]
+      acts.push({ kind: 'CLOSE', at: row?.at ?? order.closedAt ?? order.createdAt, byId: officeId(row), from: end.from, to: null, told: false, door: takeBackDoor({ offered: mayManage || can(actor, ORDERS_CLOSE, scope), stands: [], held: closeBackHeld(end) }) })
     }
     const names = new Map((await db.user.findMany({ where: { id: { in: [...new Set(acts.flatMap((act) => (act.byId ? [act.byId] : [])))] } }, select: { id: true, displayName: true } })).map((user) => [user.id, user.displayName]))
     const drafts = await db.workOrder.findMany({ where: { status: 'DRAFT', sizes: { some: { salesOrderLine: { orderId: order.id } } } }, select: { number: true }, orderBy: { number: 'asc' } })

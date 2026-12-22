@@ -429,6 +429,8 @@ export function rowsQuery(rows: RowView, q: string, cursor?: string | null, part
   if (rows === 'deposit') return { ...base, deposit: 'OPEN' }
   if (rows === 'reaccept') return { ...base, reaccept: true } // B-W2b-323
   if (rows === 'uninvoiced') return { ...base, shippedNotInvoiced: true } // B-TH-244
+  // "Waiting for a yes" is our yes: an order that waits for more of the customer's measures stands under "waits for the customer".
+  if (rows === 'PENDING_APPROVAL') return { ...base, status: rows, ours: true }
   if (isStatus(rows)) return { ...base, status: rows }
   return base
 }
@@ -533,7 +535,7 @@ export function offBoard(board: OrderBoard | null): { closed: number; cancelled:
 // ── F-SA-214 (sales page plan N8 / N7, picks P12, P13, P17; 12-lists-board §3.3–§3.5): the waiting lane's reasons, the live re-read ──
 /** A waiting order's reason as the card says it (`orders` words `waits.*`) and its door: where it is decided, or null (no door). */
 export interface WaitDoor {
-  readonly word: 'waits.yes' | 'waits.credit' | 'waits.review'
+  readonly word: 'waits.yes' | 'waits.credit' | 'waits.review' | 'waits.moreMeasures'
   readonly href: string | null
 }
 
@@ -554,6 +556,7 @@ export function waitDoorsOf(row: Pick<OrderRow, 'id' | 'partyId' | 'status' | 'w
     if (reason === 'REQUEST_PENDING') add({ word: 'waits.yes', href: `${prefix}/home/approvals?kind=SALES_ORDER` })
     else if (reason === 'NO_REQUEST') add({ word: 'waits.yes', href: order })
     else if (reason === 'CREDIT_HOLD') add({ word: 'waits.credit', href: order })
+    else if (reason === 'MORE_MEASURES') add({ word: 'waits.moreMeasures', href: can.measurements ? `${prefix}/sales/made-to-measure?segment=riders&party=${encodeURIComponent(row.partyId)}` : order })
     else if (reason === 'MEASUREMENTS') add({ word: 'waits.review', href: can.measurements ? `${prefix}/sales/made-to-measure?segment=riders&view=waiting&party=${encodeURIComponent(row.partyId)}` : null })
   }
   return out

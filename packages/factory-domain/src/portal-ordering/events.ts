@@ -12,6 +12,7 @@ import { defineEvent } from '../events/define'
  *   portal_order_request.sent       a customer sent a request: it waits for the office in Home › Approvals
  *   portal_order_request.accepted   the office made the order or a quote from it
  *   portal_order_request.refused    the office refused it in words
+ *   portal_order_request.open_again  the office took that no back
  *   portal_order_request.withdrawn  the customer withdrew it before the office decided
  *   portal_order_request.draft_changed  B-CP-071: a customer changed one of its drafts (the office reads drafts, read-only)
  *   portal_order_request.discard_held  the customer deleted a draft and may still bring it back for some seconds: the worker deletes
@@ -52,6 +53,13 @@ export const events = [
     type: 'portal_order_request.refused',
     context: 'portal-ordering',
     description: 'The office refused a portal order request, saying why (the customer reads it).',
+    payload: z.strictObject(ids),
+    live,
+  }),
+  defineEvent({
+    type: 'portal_order_request.open_again',
+    context: 'portal-ordering',
+    description: 'The office took its no back: the request waits for its answer again.',
     payload: z.strictObject(ids),
     live,
   }),

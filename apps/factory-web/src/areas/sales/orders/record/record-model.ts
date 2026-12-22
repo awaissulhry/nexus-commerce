@@ -1,3 +1,4 @@
+import type { Ended } from './take-back/use-end-undo'
 import type { ReactNode } from 'react' // B-W2b-340
 import type { OrderPageModel } from './page/use-order-page' // N14, N15, N32 (Session 3)
 import type { DeliverToView } from './overview/use-deliver-to' // owr-s2-7
@@ -202,6 +203,8 @@ export interface RecordActsBase {
   readonly load: () => Promise<void>
   /** Read the order's parts again (work orders, money, versions, schedule). */
   readonly loadParts: (order: Order) => void
+  /** The order was cancelled or closed: the page says it with Undo. */
+  readonly onEnded?: (ended: Ended) => void
 }
 // ---- end F-OP-134
 

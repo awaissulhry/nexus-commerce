@@ -3,7 +3,7 @@ import { fromMinorUnits, toMinorUnits, type CurrencyCode } from '@nexus/factory-
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { markMoney } from '@nexus/factory-domain/money/marked'
 import { depositRequestFor } from '@nexus/factory-domain/sales/deposits/deposits'
-import { CONFIRM_BACK_ACTION } from '@nexus/factory-domain/sales/orders/confirm-back'
+import { CONFIRM_AGAIN_ACTION, CONFIRM_ASKED_ACTION, CONFIRM_BACK_ACTION } from '@nexus/factory-domain/sales/orders/confirm-back'
 import { paymentScheduleOf } from '@nexus/factory-domain/sales/orders/schedule'
 import type { DepositKind } from '@nexus/factory-domain/sales/quotes/quotes'
 import { DEPOSIT_DUE_DAYS } from '@nexus/factory-domain/sales/quotes/terms'
@@ -28,7 +28,21 @@ export interface GoOn {
   readonly reason?: string
 }
 
-export async function confirmedAgainInCommand(tools: CommandTools, order: { readonly id: string; readonly number: string; readonly companyId: string; readonly partyId: string }, yes: GoOn): Promise<void> {
+/**
+ * The confirm was taken back and the office has not said yes since: nothing else may confirm the order (a review of its measures, a second
+ * person's yes given before, the credit let through): the office took its word back, only the office gives it again.
+ */
+export async function takenBackNoYesSince(db: Reader, orderId: string): Promise<boolean> {
+  const last = await db.auditLog.findFirst({ where: { recordType: 'SalesOrder', recordId: orderId, action: { in: [CONFIRM_BACK_ACTION, CONFIRM_AGAIN_ACTION, CONFIRM_ASKED_ACTION] } }, orderBy: [{ at: 'desc' }, { id: 'desc' }], select: { action: true } })
+  return last?.action === CONFIRM_BACK_ACTION
+}
+
+/** Answers whether it went on; false: it still waits for the office's own yes, and the history says what came meanwhile. */
+export async function confirmedAgainInCommand(tools: CommandTools, order: { readonly id: string; readonly number: string; readonly companyId: string; readonly partyId: string }, yes: GoOn): Promise<boolean> {
+  if (yes.action !== CONFIRM_AGAIN_ACTION && (await takenBackNoYesSince(tools.tx, order.id))) {
+    tools.audit({ action: yes.action, recordType: 'SalesOrder', recordId: order.id, companyId: order.companyId, after: { status: 'PENDING_APPROVAL', ...yes.after, stillWaitsFor: 'OFFICE' }, ...(yes.reason ? { reason: yes.reason } : {}) })
+    return false
+  }
   await tools.tx.salesOrder.update({ where: { id: order.id }, data: { status: 'CONFIRMED', version: { increment: 1 }, updatedAt: tools.now }, select: { id: true } })
   const plan = await moneyPlanAgainInCommand(tools, order.id)
   tools.audit({
@@ -42,6 +56,7 @@ export async function confirmedAgainInCommand(tools: CommandTools, order: { read
   })
   // The schedule of an order that waited follows this event (the worker's sales.orderSchedule), and the customer is told by it.
   tools.emit({ type: 'sales_order.status_changed', subject: order.id, companyId: order.companyId, payload: { orderId: order.id, number: order.number, from: 'PENDING_APPROVAL', to: 'CONFIRMED', by: yes.by ?? 'person', partyId: order.partyId } })
+  return true
 }
 
 /** What the last take-back closed (its audit row says it). */
@@ -90,16 +105,29 @@ async function moneyPlanAgainInCommand(tools: CommandTools, orderId: string): Pr
 }
 
 /** The closed deposit asked again: the same share of today's total (else the same amount, never more than the total), its tax decided anew. */
-async function depositAgainInCommand(tools: CommandTools, order: { readonly id: string; readonly number: string; readonly companyId: string; readonly partyId: string; readonly currency: string; readonly grossAmount: number }, closedId: string, dueDays: number) {
+async function depositAgainInCommand(tools: CommandTools, order: DepositOrder, closedId: string, dueDays: number) {
+  const old = await tools.tx.depositRequest.findUnique({ where: { id: closedId }, select: { kind: true, depositPct: true, amount: true } })
+  return old ? askDepositInCommand(tools, order, { pct: old.depositPct === null ? null : old.depositPct.toString(), amount: old.amount, kind: old.kind as DepositKind, again: closedId }, dueDays) : null
+}
+
+export interface DepositOrder {
+  readonly id: string
+  readonly number: string
+  readonly companyId: string
+  readonly partyId: string
+  readonly currency: string
+  readonly grossAmount: number
+}
+
+/** A deposit asked on the order's total of today: its share, else an amount (never more than the total); its legal kind and tax decided now. */
+export async function askDepositInCommand(tools: CommandTools, order: DepositOrder, ask: { readonly pct: string | null; readonly amount: number; readonly kind: DepositKind; readonly again?: string }, dueDays: number) {
   const { tx, now } = tools
-  const old = await tx.depositRequest.findUnique({ where: { id: closedId }, select: { kind: true, depositPct: true, amount: true } })
-  if (!old) return null
   const currency = order.currency as CurrencyCode
-  const pct = old.depositPct === null ? null : old.depositPct.toString()
-  const amount = pct === null ? Math.min(old.amount, order.grossAmount) : toMinorUnits(fromMinorUnits(order.grossAmount, currency).times(new Dec(pct)).dividedBy(HUNDRED), currency)
+  const { pct } = ask
+  const amount = pct === null ? Math.min(ask.amount, order.grossAmount) : toMinorUnits(fromMinorUnits(order.grossAmount, currency).times(new Dec(pct)).dividedBy(HUNDRED), currency)
   // A deposit with no share says its share of today's total (the rule of a request asks one).
   const shown = pct ?? (order.grossAmount > 0 ? new Dec(amount).dividedBy(order.grossAmount).times(HUNDRED).toDecimalPlaces(4).toFixed() : null)
-  const draft = depositRequestFor({ depositPct: shown, depositKind: old.kind as DepositKind, depositAmount: amount, currency }, businessDate(now), await profileNow(tx, order.partyId, now), dueDays)
+  const draft = depositRequestFor({ depositPct: shown, depositKind: ask.kind, depositAmount: amount, currency }, businessDate(now), await profileNow(tx, order.partyId, now), dueDays)
   if (!draft) return null
   const id = newId()
   const createdById = tools.context.audience === 'office' ? tools.context.actorId : null
@@ -112,7 +140,7 @@ async function depositAgainInCommand(tools: CommandTools, order: { readonly id: 
     recordType: 'DepositRequest',
     recordId: id,
     companyId: order.companyId,
-    after: { orderId: order.id, again: closedId, kind: draft.kind, depositPct: pct, currency: draft.currency, amount: markMoney('price', draft.amount), dueDate: draft.dueDate, fiscalDocument: draft.fiscalDocument, fiscalRule: draft.fiscalRule, reason: draft.reason, status: 'OPEN' },
+    after: { orderId: order.id, ...(ask.again ? { again: ask.again } : {}), kind: draft.kind, depositPct: pct, currency: draft.currency, amount: markMoney('price', draft.amount), dueDate: draft.dueDate, fiscalDocument: draft.fiscalDocument, fiscalRule: draft.fiscalRule, reason: draft.reason, status: 'OPEN' },
   })
   tools.emit({
     type: 'deposit_request.created_for_order',

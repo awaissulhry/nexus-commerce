@@ -247,7 +247,7 @@ export async function readPriceOrders(db: Reader, scope: PricesScope, day: Busin
   // the customer's reference as before (a request row says its own subject, else its reference, the same way).
   const subjects = await orderSubjects(db as FactoryClient /* it reads portalOrderRequest only: a transaction client reads it the same */, orders.map((order) => order.id))
   const lines = await readLines(db, requests.map((request) => request.id))
-  const orderLines = orders.length === 0 ? [] : await db.salesOrderLine.findMany({ where: { takenOut: false, orderId: { in: orders.map((order) => order.id) } }, select: { id: true, orderId: true, seq: true, kind: true, styleId: true, colourwayId: true, description: true, quantity: true, unitPrice: true, priceSource: true, agreedUnitPrice: true, version: true }, orderBy: [{ orderId: 'asc' }, { seq: 'asc' }] })
+  const orderLines = orders.length === 0 ? [] : await db.salesOrderLine.findMany({ where: { takenOut: false, orderId: { in: orders.map((order) => order.id) } }, select: { id: true, orderId: true, seq: true, kind: true, styleId: true, colourwayId: true, description: true, quantity: true, unitPrice: true, priceToFollow: true, priceSource: true, agreedUnitPrice: true, version: true }, orderBy: [{ orderId: 'asc' }, { seq: 'asc' }] })
   const goods = orderLines.filter(isGoodsLine)
   const brandRows = goods.length === 0 ? [] : await db.orderBrandPrice.findMany({ where: { salesOrderLineId: { in: goods.map((line) => line.id) } }, select: { salesOrderLineId: true, unitPrice: true, netAmount: true, version: true } })
   const ownOfLine = new Map(brandRows.flatMap((row) => (row.salesOrderLineId ? [[row.salesOrderLineId, row] as const] : [])))
@@ -350,7 +350,7 @@ export async function readPriceOrders(db: Reader, scope: PricesScope, day: Busin
             ownVersion: row?.version ?? null,
             editable,
             why,
-            factory: text(line.unitPrice),
+            factory: line.priceToFollow ? null : text(line.unitPrice), // to follow: no price yet, never a 0
             source: line.priceSource ?? 'LIST',
             agreed: text(line.agreedUnitPrice),
             step: null,

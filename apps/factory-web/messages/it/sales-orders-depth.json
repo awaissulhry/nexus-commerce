@@ -108,7 +108,8 @@
     "note": "Una nota per chi decide",
     "noteHint": "Facoltativa.",
     "withdrawTitle": "Ritirare la richiesta su {number}?",
-    "withdrawBody": "L’ordine resta in attesa; si può chiedere di nuovo più tardi."
+    "withdrawBody": "L’ordine resta in attesa; si può chiedere di nuovo più tardi.",
+    "MORE_MEASURES": "Abbiamo chiesto altre misure al cliente: l’ordine prosegue quando sono arrivate e confermate."
   },
   "notice": {
     "noRuleConfirmed": "Nessuna regola chiede più un sì: l'ordine è confermato.",

@@ -208,6 +208,19 @@ export function moneyWithLinesBack(order: Pick<OrderRow, 'taxMode' | 'currency'>
 }
 // ── end s2-lines-tabs ──
 
+/** The order's money with these lines at their first price (they were "to follow"), every other line as it is stored. */
+export function moneyWithFirstPrices(order: Pick<OrderRow, 'taxMode' | 'currency'>, lines: readonly LineRecord[], prices: ReadonlyMap<string, string>): PricedLines {
+  const goods = lines.filter((line) => line.kind !== 'FEE')
+  const fees = lines.filter((line) => line.kind === 'FEE')
+  return priceLines(
+    priceBasisOf(order.taxMode),
+    order.currency,
+    treatmentOfStored(goods[0]!),
+    goods.map((line) => ({ ...storedDraft(line, line.takenOut), ...(prices.has(line.id) ? { unitPrice: priceText(prices.get(line.id)!) } : {}) })),
+    fees.map((line) => ({ seq: line.seq, unitPrice: priceText(line.unitPrice.toString()), quantity: line.quantity, costAmount: line.costAmount })),
+  )
+}
+
 /** A line's cost at its cost per piece for its new pieces (an existing line keeps what it was sold with). */
 export function scaledCost(unitCost: string | null, pieces: number, currency: string): MinorUnits | null {
   if (unitCost === null) return null

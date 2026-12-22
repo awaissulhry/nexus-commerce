@@ -223,6 +223,7 @@
     "yes": "Waits for a yes",
     "credit": "Waits for credit",
     "review": "Waits for the factory review",
+    "moreMeasures": "Waits for the customer: more measures",
     "row": {
       "customerHold": "The customer is on hold: look at the hold before you confirm",
       "noProduct": "A line has no product yet: read the text and pick it",
@@ -311,9 +312,6 @@
     "portal": "See it in the customer's portal"
   },
   "record": {
-    "printStarted": "The pages and the cards are printed. The baskets start at {departments}.",
-    "printStartedPlain": "The pages and the cards are printed.",
-    "printStartedAtCutting": "The pages are printed. Basket cards print at cutting on this site.",
     "back": "Orders",
     "backToList": "Back to Orders",
     "title": "Order",

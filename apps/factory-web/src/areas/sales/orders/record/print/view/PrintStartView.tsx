@@ -1,28 +1,28 @@
 'use client'
 
 import { Fragment, type ReactElement, type ReactNode } from 'react'
-import { AlertTriangle, CircleAlert, Printer, ScanLine } from 'lucide-react'
-import { Banner, Field } from '@nexus/ui/components'
+import { AlertTriangle, Printer, ScanLine } from 'lucide-react'
+import { Banner } from '@nexus/ui/components'
 import { Note } from '../../../../../../lib/note/Note'
-import { Textarea } from '../../../../../../lib/i18n/ds-parts'
 import { formatDate } from '../../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../../lib/i18n/provider'
 import type { Department } from '../../../../../../lib/department/model'
 import { PartReading } from '../../../../../../lib/record-sections/Kit'
 import { WindowShell } from '../../../../../../lib/window-shell/view/WindowShell'
-import type { PrintPreview } from '../api'
+import type { MaterialsRead, PrintPreview } from '../api'
+import type { AskKey, StartAnswers } from '../asks'
 import { BasketCardPrint } from '../card/BasketCardPrint'
 import { SampleCode } from '../card/SampleCode'
-import { A4_UPRIGHT, codeWordsOf, printSumOf, problemGroupsOf, problemPhraseOf, reasonLabelKeyOf, reasonShown, REASON_MAX, startStateOf, type Said, type StartPage, type StartPiece } from '../model'
+import { A4_UPRIGHT, codeWordsOf, printSumOf, startStateOf, type Said, type StartPage, type StartPiece } from '../model'
 import type { PageMm, Place } from '../place/model'
 import { PageThumb } from './PageThumb'
+import { StartAsks } from './StartAsks'
 import '../print.css'
 
 /**
  * owb-ss4 step 4.1, owb-ss-lm2a (look match; prototype office.js modal 'cards', core.js `printPlan`, ui.js `basketCardPrint`) — the
  * window "Print and start the work", drawn with the ONE window frame as the prototype draws it: the warning "The customer did not
- * approve the design yet. You can print now." (it never stops) · the problems the release checks find (L1: what must be fixed first,
- * the warnings, the material reason) as the same notes · "**5 pages** on **5 sheets** and **13 basket cards** print." · one block a
+ * approve the design yet. You can print now." (it never stops) · everything that is open, at once (./StartAsks) · "**5 pages** on **5 sheets** and **13 basket cards** print." · one block a
  * piece (its picture, its name, "2 of 2 pages · code on 2") with a tile a page: the page drawn with its scan code at its place (a tap
  * opens Place the scan code at that piece), its name, "code top right · 20 mm · by Dina" · the note "Each piece keeps the scan code on
  * one printed page at least." · "The basket card" with a sample card (or "Basket cards print at cutting on this site"). The ONE act
@@ -49,7 +49,12 @@ export interface PrintStartViewModel {
   readonly readProblem: string | null
   readonly orderNumber: string | null
   readonly preview: PrintPreview | null
-  readonly reason: string
+  /** What the person said yes to, and the words where they are asked. */
+  readonly answers: StartAnswers
+  /** The missing materials by name (null: being read). */
+  readonly materials?: MaterialsRead | null
+  /** The company's path, for the places where a point is solved. */
+  readonly prefix?: string | null
   readonly held: Said | null
   readonly busy: boolean
   /** A refused start, in the Warehouse's refusal words (`shipments`: problem.write.*); a refusal's list is said again by the preview. */
@@ -64,7 +69,8 @@ export interface PrintStartViewModel {
 
 export interface PrintStartViewActions {
   readonly onClose: () => void
-  readonly onReason?: (reason: string) => void
+  readonly onTick?: (key: AskKey, on: boolean) => void
+  readonly onWords?: (words: string) => void
   readonly onStart?: () => void
   /** owb-ss-lm2a: Place the scan code, at this piece. */
   /** Place the scan code at this piece, on this page (owr-s3-6: its measurement page too). */
@@ -111,13 +117,6 @@ export function PrintStartReady({ preview, model, actions = NO_ACTIONS }: { prev
   const state = startStateOf(preview)
   if (state === 'printed') return <Banner tone="info" title={t('start.printed', { day: preview.printedAt ? formatDate(preview.printedAt, { locale }) : '—' })}>{t('start.printedWhy')}</Banner>
   if (state === 'notConfirmed') return <Banner tone="warning" title={t('start.notConfirmed')} />
-  const groups = problemGroupsOf(preview.problems)
-  // owr-gh-s2-print-words (glitch hunt T8): each problem in this app's words by its code; the API's (English) words only for a code
-  // this app does not know.
-  const problemWords = (problem: PrintPreview['problems'][number]): string => {
-    const phrase = problemPhraseOf(problem)
-    return phrase ? t(phrase.key, phrase.params) : problem.words
-  }
   const sum = printSumOf(preview)
   const parts = {
     pages: <b>{t('start.sum.pages', { count: sum.pages })}</b>,
@@ -140,38 +139,13 @@ export function PrintStartReady({ preview, model, actions = NO_ACTIONS }: { prev
           <span className="fw-print-why">{t('start.designWaitsWhy')}</span>
         </Note>
       ) : null}
-      {groups.mustFix.length > 0 ? (
-        <Banner tone="danger" icon={<CircleAlert size={18} aria-hidden />} title={t('start.mustFix', { count: groups.mustFix.length })}>
-          <ul className="fw-print-problems">
-            {groups.mustFix.map((problem, index) => (
-              <li key={`${problem.code}-${index}`}>
-                {problem.workOrderNumber ? <b>{problem.workOrderNumber}: </b> : null}
-                {problemWords(problem)}
-              </li>
-            ))}
-          </ul>
-        </Banner>
-      ) : null}
-      {groups.warnings.length > 0 ? (
-        <Banner tone="warning" icon={<AlertTriangle size={18} aria-hidden />} title={t('start.warnings', { count: groups.warnings.length })}>
-          <ul className="fw-print-problems">
-            {groups.warnings.map((problem, index) => (
-              <li key={`${problem.code}-${index}`}>
-                {problem.workOrderNumber ? <b>{problem.workOrderNumber}: </b> : null}
-                {problemWords(problem)}
-              </li>
-            ))}
-          </ul>
-        </Banner>
-      ) : null}
-      {reasonShown(preview) ? (
-        <Field label={t(reasonLabelKeyOf(preview))} hint={t('start.reasonHint')} required>
-          <Textarea rows={2} limit={REASON_MAX} value={model.reason} onChange={(event) => actions.onReason?.(event.target.value)} />
-        </Field>
-      ) : null}
+      <StartAsks model={{ preview, answers: model.answers, materials: model.materials ?? null, prefix: model.prefix ?? null }} actions={actions} />
       <p className="fw-print-sum">{withParts(sentence, parts)}</p>
-      {preview.pages.length > 0 && model.pieces.length === 0 && sum.pages > 0 ? <PartReading rows={2} height={120} /> : null}
       {sum.pages === 0 ? <p className="fw-print-mu">{t('start.noPages')}</p> : null}
+      {sum.pages > 0 || model.pieces.length > 0 || sum.cards !== 0 ? (
+      <details className="fw-pwin-look">
+        <summary>{t('start.look')}</summary>
+      {preview.pages.length > 0 && model.pieces.length === 0 && sum.pages > 0 ? <PartReading rows={2} height={120} /> : null}
       {model.pieces.map((piece) => (
         <section key={piece.salesOrderLineId} className="fw-print-set-box" aria-label={piece.label}>
           <div className="fw-print-ps-head">
@@ -217,6 +191,8 @@ export function PrintStartReady({ preview, model, actions = NO_ACTIONS }: { prev
             routeLabel={t('start.card.route')}
           />
         </>
+      ) : null}
+      </details>
       ) : null}
     </>
   )

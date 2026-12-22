@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { LOCALES } from '../../../../../../lib/i18n/locales'
-import { CATALOGUE } from '../../../../../../lib/i18n/messages'
+import { CATALOGUE, messagesFor } from '../../../../../../lib/i18n/messages'
 import { ORDER_FLOW_NS } from '../../flow-words'
 import { personChipsOf } from '../../overview/people'
 import { deliveryWayOf, orderPiecesOf } from '../../overview/facts'
@@ -326,7 +326,8 @@ describe('owr-s2-4 step 5 (O16, D11): a designer not on the order reads "This or
 })
 
 describe('owr-s2-4 (C-O7): a Draft / Sent order shows the design\'s tabs (prototype rec.js orderTabsOf office)', () => {
-  const files = (files: { id: string; name: string }[] = []) => renderToString(createElement(I18nProvider, { locale: 'en', messages: {} }, createElement(DraftFilesTab, { files })))
+  const files = (files: { id: string; name: string }[] = []) =>
+    renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['files-cell']) }, createElement(DraftFilesTab, { files: files.map((file) => ({ ...file, contentType: 'application/pdf', sizeBytes: 1200, status: 'AVAILABLE', where: 'Line 2' })), door: { onView: () => undefined, onDownload: () => undefined } })))
   it('the tabs are the order page\'s, by the ONE rule: seven for sales and the owner; the designer has no Money and no Shipments', () => {
     expect(recordTabs(abilitiesOf(['orders.view', 'orders.manage']))).toEqual(['overview', 'lines', 'production', 'changes', 'money', 'shipments', 'files'])
     expect(recordTabs(abilitiesOf(['orders.view.own']))).not.toContain('money')
@@ -336,7 +337,8 @@ describe('owr-s2-4 (C-O7): a Draft / Sent order shows the design\'s tabs (protot
   })
   it('before the yes it has its files; production, changes, money and shipments begin with the Confirm', () => {
     expect(files()).toContain('No files yet, and nothing is asked.')
-    expect(files([{ id: 'f1', name: 'logo.pdf' }])).toContain('logo.pdf')
+    const one = files([{ id: 'f1', name: 'logo.pdf' }])
+    for (const said of ['logo.pdf', 'Line 2', 'View logo.pdf', 'Download logo.pdf']) expect(one).toContain(said)
     for (const key of ['owr.draftTabs.files', 'owr.draftTabs.filesCount_one', 'owr.draftTabs.filesCount_other', 'owr.draftTabs.noFiles']) has(key)
   })
 })

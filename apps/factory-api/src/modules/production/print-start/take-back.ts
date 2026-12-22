@@ -5,6 +5,7 @@ import { salesOrderMachine } from '@nexus/factory-domain/sales/orders/orders'
 import { assertTransition } from '@nexus/factory-domain/state/machine'
 import { refuseWhatStands, type StandsOn } from '@nexus/factory-domain/core/take-back'
 import { PRINT_BACK_ACTION, printBackStops, TAKE_BACK_PRINT } from '@nexus/factory-domain/production/print-start/take-back'
+import { workOrderMachine, type WorkOrderStatus } from '@nexus/factory-domain/production/work-orders/machine'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import type { OfficeContext } from '../../../core/context'
 import { lockWorkOrderIssues } from '../../inventory/issue/store'
@@ -60,6 +61,8 @@ export async function printStandsOf(db: Reader, orderId: string): Promise<PrintS
   const stands = printBackStops({
     begunBaskets: baskets.filter((entry) => begun.has(entry.id) || entry.cutLogIds.length > 0 || !entry.madeAtPrint).map((entry) => ({ id: entry.id, code: entry.code })),
     begunWorkOrders: workOrders.filter((entry) => cutting.has(entry.id) || out.has(entry.id)).map((entry) => ({ id: entry.id, number: entry.number })),
+    // Only what the work order's own rules cancel goes back with the print.
+    stuck: workOrders.filter((entry) => !(workOrderMachine.transitions[entry.status as WorkOrderStatus] ?? []).includes('CANCELLED')).map((entry) => ({ id: entry.id, number: entry.number, onHold: entry.status === 'ON_HOLD' })),
     shared: workOrders.filter((entry) => others.has(entry.id)).map((entry) => ({ id: entry.id, number: entry.number, orders: [...others.get(entry.id)!].sort() })),
   })
   return { print, stands, workOrders }

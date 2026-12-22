@@ -604,6 +604,8 @@ const viewTermFields = {
   deposit: z.enum(['OPEN']).optional(),
   /** B-W2b-323: a change waits for the customer to accept it — the order page's ACCEPT row (an OPEN ask; waits.ts waitingForTheYes). */
   reaccept: flag.optional(),
+  /** The orders that wait for OUR yes: not confirmed, less those that wait only for more of the customer's measures (they are in `reaccept`). */
+  ours: flag.optional(),
   // ── B-CP-018 (customer page plan C2d): the price check term — a price holder's only (403 in words otherwise, in viewWhere) ──
   /** The orders whose price check reads so (Not equal, No customer price yet, Equal); never a sort by a price field. */
   priceMatch: z.enum(PRICE_MATCHES).optional(),

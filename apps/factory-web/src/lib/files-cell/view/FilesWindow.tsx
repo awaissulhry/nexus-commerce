@@ -52,7 +52,7 @@ export interface FilesRules {
  * server's flag says yes (Put back under "Removed"); Download all. Honest words: what may go up, how big, how many per order —
  * checked before a file is sent (the server checks again).
  */
-export function FilesWindow({ title, files, uploads, door, addHeld, filesInOrder, note, rules, lead, onClose }: { readonly title: string; readonly files: readonly CellFile[]; readonly uploads: readonly FileUpload[]; readonly door: FilesDoor; readonly addHeld: string | null; readonly filesInOrder: number; /** The host's line above the drop (a measurement sheet is personal data). */ readonly note?: ReactNode; /** Absent: an order's files. */ readonly rules?: FilesRules; /** The host's own part above the list (the photos in their order). */ readonly lead?: ReactNode; readonly onClose: () => void }): ReactElement {
+export function FilesWindow({ title, files, uploads, door, onMeasures, addHeld, filesInOrder, note, rules, lead, onClose }: { readonly title: string; readonly files: readonly CellFile[]; readonly uploads: readonly FileUpload[]; readonly door: FilesDoor; /** A made-to-measure line: the measurements have their own place beside the design's. */ readonly onMeasures?: (files: File[]) => void; readonly addHeld: string | null; readonly filesInOrder: number; /** The host's line above the drop (a measurement sheet is personal data). */ readonly note?: ReactNode; /** Absent: an order's files. */ readonly rules?: FilesRules; /** The host's own part above the list (the photos in their order). */ readonly lead?: ReactNode; readonly onClose: () => void }): ReactElement {
   const t = useT(FILES_CELL_NS)
   const live = liveFiles(files)
   const removed = removedFiles(files)
@@ -69,8 +69,8 @@ export function FilesWindow({ title, files, uploads, door, addHeld, filesInOrder
     const refusal = fileRefusalOf(file, held)
     return refusal && t(refusal.key, refusal.params)
   }
-  const take = (picked: readonly File[]) => {
-    if (!door.onFiles || addHeld) return
+  const take = (picked: readonly File[], add = door.onFiles) => {
+    if (!add || addHeld) return
     const ok: File[] = []
     const bad: { name: string; words: string }[] = []
     let now = filesInOrder
@@ -83,13 +83,13 @@ export function FilesWindow({ title, files, uploads, door, addHeld, filesInOrder
       }
     }
     setRefused(bad)
-    if (ok.length > 0) door.onFiles(ok)
+    if (ok.length > 0) add(ok)
   }
-  const onPaste = (event: ClipboardEvent<HTMLDivElement>) => {
+  const pasteTo = (add: FilesDoor['onFiles']) => (event: ClipboardEvent<HTMLDivElement>) => {
     const pasted = [...event.clipboardData.files]
     if (pasted.length === 0) return
     event.preventDefault()
-    take(pasted)
+    take(pasted, add)
   }
   const [unread, setUnread] = useState<string | null>(null)
   /** The file could not be read: said here, the window stays. */
@@ -183,7 +183,7 @@ export function FilesWindow({ title, files, uploads, door, addHeld, filesInOrder
         <FileRow
           name={file.name ?? ''}
           size={file.sizeBytes}
-          status={file.status === 'AVAILABLE' ? (file.say ?? undefined) : t('file.scanning')}
+          status={file.status === 'AVAILABLE' ? (file.say ?? (file.personal ? t('window.measures') : undefined)) : t('file.scanning')}
           actions={acts.map((which) => {
             const Icon = ACT_ICON[which]
             return (
@@ -218,16 +218,33 @@ export function FilesWindow({ title, files, uploads, door, addHeld, filesInOrder
         </>
       }
     >
-      <div className="fw-fw" onPaste={onPaste}>
+      <div className="fw-fw" {...(onMeasures ? {} : { onPaste: pasteTo(door.onFiles) })}>
         {note ? <p className="fw-fw-quiet">{note}</p> : null}
-        {door.onFiles ? (
+        {onMeasures && !addHeld ? (
+          // A made-to-measure line has two places: what the piece looks like, and the body's measures. The person says which; a photo is never guessed.
+          <div className="fw-fw-places">
+            {door.onFiles ? (
+              <div role="group" aria-label={t('window.design')} onPaste={pasteTo(door.onFiles)}>
+                <strong>{t('window.design')}</strong>
+                <span className="fw-fw-quiet">{t('window.designHint')}</span>
+                <FileDropzone accept={FILES_ACCEPT} multiple onFiles={(picked: File[]) => take(picked)} hint="" />
+              </div>
+            ) : null}
+            <div role="group" aria-label={t('window.measures')} onPaste={pasteTo(onMeasures)}>
+              <strong>{t('window.measures')}</strong>
+              <span className="fw-fw-quiet">{t('window.sheets')}</span>
+              <FileDropzone accept={FILES_ACCEPT} multiple onFiles={(picked: File[]) => take(picked, onMeasures)} hint="" />
+            </div>
+            <p className="fw-fw-rules">{t('window.rules', { count: FILES_PER_ORDER })}</p>
+          </div>
+        ) : door.onFiles ? (
           addHeld ? (
             <p className="fw-fw-quiet">{addHeld}</p>
           ) : (
             <FileDropzone accept={rules?.accept ?? FILES_ACCEPT} multiple onFiles={(picked: File[]) => take(picked)} hint={rules?.hint ?? t('window.rules', { count: FILES_PER_ORDER })} />
           )
         ) : null}
-        {door.onFiles && !addHeld ? <p className="fw-fw-rules">{t('window.paste')}</p> : null}
+        {door.onFiles && !addHeld && !onMeasures ? <p className="fw-fw-rules">{t('window.paste')}</p> : null}
         {refused.length > 0 ? (
           <ul className="fw-fw-list" aria-label={t('window.refused')}>
             {refused.map((entry, index) => (

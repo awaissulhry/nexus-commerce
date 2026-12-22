@@ -1,0 +1,102 @@
+import { OVERRIDE_REASON, tickPasses } from '@nexus/factory-domain/core/overrides'
+import type { MaterialsRead, PrintPreview, PrintProblem, StartBody } from './api'
+import { problemGroupsOf, startStateOf, type Said } from './model'
+
+/**
+ * What "Print and start the work" asks before the press, pure. Everything open stands in the window at once, each thing once:
+ *
+ *   it stops        the law, money, a hold, the structure: nothing starts until who can solves it
+ *   it does not     the pieces of the order this press leaves out (their size is not known yet): said in red, before the press
+ *   a tick          the material, the sizes and measures, the product that is not finished, the floor: one tick for each, no words
+ *   words           what somebody kept back on purpose, or a protective product lacks: the person who goes on says why
+ *   good to know    a warning that asks nothing
+ */
+export const ASK_KEYS = ['MATERIAL', 'SIZES', 'PRODUCT', 'FLOOR', 'WORDS'] as const
+export type AskKey = (typeof ASK_KEYS)[number]
+
+export interface StartAsk {
+  readonly key: AskKey
+  /** The codes its yes passes. */
+  readonly codes: readonly string[]
+  readonly problems: readonly PrintProblem[]
+}
+export interface StartAnswers {
+  readonly ticks: Readonly<Partial<Record<AskKey, boolean>>>
+  readonly words: string
+}
+export const NO_ANSWERS: StartAnswers = Object.freeze({ ticks: Object.freeze({}), words: '' })
+
+const askOf = (code: string): AskKey =>
+  !tickPasses(code) ? 'WORDS' : code === 'MATERIAL' ? 'MATERIAL' : code === 'SIZE_RANGE' || code === 'MEASUREMENTS' ? 'SIZES' : code === 'NO_WORK_CENTRE' ? 'FLOOR' : 'PRODUCT'
+
+type Asked = Pick<PrintPreview, 'state' | 'refused' | 'problems' | 'needsMaterialReason'> & { readonly overrideCodes?: readonly string[] }
+
+/** What asks a yes of this print, in one fixed order; a print that is refused or made asks nothing. */
+export function startAsksOf(preview: Asked): StartAsk[] {
+  if (preview.state !== 'READY' || preview.refused) return []
+  const codes = [...(preview.needsMaterialReason ? ['MATERIAL'] : []), ...(preview.overrideCodes ?? [])]
+  const { warnings } = problemGroupsOf(preview.problems)
+  return ASK_KEYS.flatMap((key) => {
+    const mine = codes.filter((code) => askOf(code) === key)
+    return mine.length > 0 ? [{ key, codes: mine, problems: warnings.filter((problem) => mine.includes(problem.code)) }] : []
+  })
+}
+
+export const wordsReady = (words: string): boolean => words.trim().length >= OVERRIDE_REASON.min && words.trim().length <= OVERRIDE_REASON.max
+export const askAnswered = (ask: Pick<StartAsk, 'key'>, answers: StartAnswers): boolean => (ask.key === 'WORDS' ? wordsReady(answers.words) : answers.ticks[ask.key] === true)
+export const openAsks = (asks: readonly StartAsk[], answers: StartAnswers): number => asks.filter((ask) => !askAnswered(ask, answers)).length
+
+/** Why "Print and start the work" waits (null: it may go): the right, the order's state, what stops it, a point without its yes, a run. */
+export function startHeldOf(input: { readonly may: boolean; readonly preview: PrintPreview | null; readonly answers: StartAnswers; readonly busy: boolean }): Said | null {
+  if (!input.may) return { key: 'held.noRight' }
+  const preview = input.preview
+  if (!preview) return { key: 'held.reading' }
+  const state = startStateOf(preview)
+  if (state === 'printed') return { key: 'held.printed' }
+  if (state === 'notConfirmed') return { key: 'held.notConfirmed' }
+  if (state === 'refused') return { key: 'held.refused', params: { count: problemGroupsOf(preview.problems).mustFix.length } }
+  const open = startAsksOf(preview).filter((ask) => !askAnswered(ask, input.answers))
+  if (open.some((ask) => ask.key !== 'WORDS')) return { key: 'held.tick', params: { count: open.length } }
+  if (open.length > 0) return { key: 'held.reason', params: { min: OVERRIDE_REASON.min } }
+  if (input.busy) return { key: 'held.busy' }
+  return null
+}
+
+/** The start's body: the version read, and every code with its tick or the words. */
+export function startBodyOf(preview: Asked & Pick<PrintPreview, 'version'>, answers: StartAnswers): StartBody {
+  const codes = startAsksOf(preview).flatMap((ask) => ask.codes)
+  if (codes.length === 0) return { version: preview.version }
+  const ticked = codes.filter((code) => tickPasses(code))
+  return { version: preview.version, override: { reason: ticked.length === codes.length ? '' : answers.words.trim(), codes, ...(ticked.length > 0 ? { ticked } : {}) } }
+}
+
+/** A line this press leaves out, or a part of it. */
+export interface NotStarting {
+  readonly line: number | null
+  readonly label: string
+  /** How many of its pieces; null: all of it. */
+  readonly count: number | null
+  readonly why: 'SIZE' | 'NOTHING'
+}
+
+/** The lines whose pieces do not start with this press: a size that is not known yet, or a line that would get no basket. */
+export function notStartingOf(preview: Pick<PrintPreview, 'state' | 'problems' | 'pages' | 'baskets' | 'basketsAtPrint'>): NotStarting[] {
+  if (preview.state !== 'READY') return []
+  const labelOf = (seq: number) => preview.pages.find((page) => page.seq === seq)?.label ?? ''
+  const later = preview.problems.filter((problem) => problem.code === 'SIZES_TO_FOLLOW' && typeof problem.params?.line === 'number')
+  const out: NotStarting[] = later.map((problem) => ({ line: problem.params!.line as number, label: labelOf(problem.params!.line as number), count: typeof problem.params!.count === 'number' ? problem.params!.count : null, why: 'SIZE' }))
+  if (!preview.basketsAtPrint || preview.baskets.count === 0) return out
+  const makes = new Set(preview.baskets.lines.map((line) => line.salesOrderLineId))
+  // A line whose work was released before has its baskets already.
+  const nothing = preview.pages.filter((page) => !makes.has(page.salesOrderLineId) && !page.workOrderNumber && !out.some((entry) => entry.line !== null && entry.line === page.seq))
+  return [...out, ...nothing.map((page): NotStarting => ({ line: page.seq ?? null, label: page.label, count: null, why: 'NOTHING' }))]
+}
+
+/** The warnings that ask nothing: a look at the credit, the way of a line the floor cannot go. A piece that does not start is said in red. */
+export function goodToKnowOf(preview: Asked): PrintProblem[] {
+  const asked = new Set(startAsksOf(preview).flatMap((ask) => ask.codes))
+  return problemGroupsOf(preview.problems).warnings.filter((problem) => !asked.has(problem.code) && problem.code !== 'SIZES_TO_FOLLOW')
+}
+
+/** The materials that are short, for the names in the window: null while they are read (or could not be): the ask then says it without names. */
+export type MaterialRow = MaterialsRead['missing'][number]

@@ -162,7 +162,12 @@ export function useBandActs(
         return next
       }, 'notice.promise'),
     onReady: (reason) => void write(() => markReady(api, orderId, { version: version(), reason }), 'notice.ready'),
-    onClose: (reason) => void write(() => closeOrder(api, orderId, { version: version(), ...(reason ? { reason } : {}) }), 'notice.closed'),
+    onClose: (reason) =>
+      void write(async () => {
+        const closed = await closeOrder(api, orderId, { version: version(), ...(reason ? { reason } : {}) })
+        input.onEnded?.({ kind: 'CLOSE', id: orderId, number: closed.number })
+        return closed
+      }, null),
     onOpenAgain: (reason) => void write(() => openOrderAgain(api, orderId, { version: version(), reason }), 'notice.openedAgain'),
     yes, // F-OP-101
     onCopyAsQuote: () =>

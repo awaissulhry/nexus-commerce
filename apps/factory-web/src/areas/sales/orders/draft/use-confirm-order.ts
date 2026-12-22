@@ -13,7 +13,7 @@ import { useConfirmLines, type ConfirmLinesActions } from '../confirm-row/use-li
 import { confirmWhyOf, type LineWhy, type SentLines } from '../confirm-row/why'
 import { readOtherRows, type ConfirmAnswer, type ConfirmBody, type OtherRows } from './api'
 import { confirmBodyOf, confirmHeldOf, linesAskedOf, promiseProblemOf, promiseStartOf } from './confirm-model'
-import { lookAtConfirm, type ConfirmLook, type Question, type SizeAsked } from './look-api'
+import { lookAtConfirm, type Ahead, type ConfirmLook, type Question, type SizeAsked } from './look-api'
 import { answersBody, NO_ANSWERS, openCount, questionsShown, sizeKey, sizesShown, withLate, type ConfirmAnswers, type Pick as SizePicked } from './questions'
 
 /** A Confirm as it went: its body, and which line stands at each place of it (a refusal names the place). */
@@ -69,7 +69,7 @@ const NO_ASKS: readonly LineAsk[] = []
 /** How long a typed change waits before the server is asked again (a pick or a new line asks at once enough). */
 const LOOK_AFTER_MS = 250
 /** A look that could not be read never stops the press: the server asks then, and its questions come into this same window. */
-const NOTHING_SEEN: ConfirmLook = Object.freeze({ usualDay: null, sizes: [], questions: [], notes: [], held: null }) as ConfirmLook
+const NOTHING_SEEN: ConfirmLook = Object.freeze({ usualDay: null, sizes: [], questions: [], notes: [], held: null, ahead: [] }) as ConfirmLook
 
 /**
  * owb-of5 step 4 — the ONE Confirm window's state and its send: the draft page, the orders sheet, Incoming and Today open the same window
@@ -93,7 +93,7 @@ export function useConfirmOrder(input: {
   onDone: (made: ConfirmAnswer['made']) => void
   /** gh-s1-quote (D6): the host reads the draft again (a refusal said it changed). */
   onReread?: () => void
-}): { state: ConfirmState | null; lines: ConfirmOrderLines; actions: ConfirmActions } {
+}): { state: ConfirmState | null; lines: ConfirmOrderLines; ahead: readonly Ahead[]; actions: ConfirmActions } {
   const { api, record, companyId, customerId, mayMake, locale, today, send, onDone } = input
   const [state, setState] = useState<ConfirmState | null>(null)
   const open = state !== null
@@ -123,6 +123,24 @@ export function useConfirmOrder(input: {
     start()
     setState({ promise: promiseStartOf(current.request.requestedDate, today), noDate: false, busy: false, failed: null, look: null, reading: true, sizes: [], answers: NO_ANSWERS })
   }, [start, today])
+
+  // ---- what stands in the way, all of it, from the first moment: also while a line still asks its product. Back from the page where one of them
+  // was solved (it opens beside this window, nothing typed here is lost), it is asked again.
+  const [ahead, setAhead] = useState<readonly Ahead[]>([])
+  const [back, setBack] = useState(0)
+  useEffect(() => {
+    if (!open || requestId === null || version === null) return setAhead([])
+    const abort = new AbortController()
+    lookAtConfirm(api, requestId, { version, as: 'ORDER' }, abort.signal).then((look) => setAhead(aheadShown(look.ahead)), () => undefined)
+    return () => abort.abort()
+  }, [api, open, requestId, version, back])
+  const waits = ahead.length > 0
+  useEffect(() => {
+    if (!open || !waits) return
+    const again = () => setBack((now) => now + 1)
+    window.addEventListener('focus', again)
+    return () => window.removeEventListener('focus', again)
+  }, [open, waits])
 
   // ---- the look: the same body, before the press ------------------------------------------------------------------------------------
   const held = open && ready ? confirmHeldOf(asks, entries, facts) : null
@@ -158,7 +176,7 @@ export function useConfirmOrder(input: {
       abort.abort()
     }
     // `built` is said by `bodyKey`: the same body is looked at once.
-  }, [api, requestId, version, bodyKey, picksKey, today])
+  }, [api, requestId, version, bodyKey, picksKey, today, back])
 
   // owr-s2-ov2a: one send for the window's act and "As a quote".
   const run = useCallback((confirm: SentConfirm) => {
@@ -204,6 +222,7 @@ export function useConfirmOrder(input: {
   return {
     state,
     lines: { asks, entries, facts, unread, ready },
+    ahead,
     actions: {
       onOpen,
       lines: lines.actions,
@@ -219,6 +238,9 @@ export function useConfirmOrder(input: {
     },
   }
 }
+
+/** What the window lists: a line that lacks something says it at the line itself. */
+export const aheadShown = (ahead: readonly Ahead[]): readonly Ahead[] => ahead.filter((entry) => entry.code !== 'HELD')
 
 /** A look that arrived: its questions, and the day while nobody typed one. A pick the server still asks about (a size this colour does not have) is taken off. */
 export function seen(now: ConfirmState, look: ConfirmLook, sent: readonly SizePick[], requested: string | null | undefined, today: string): ConfirmState {

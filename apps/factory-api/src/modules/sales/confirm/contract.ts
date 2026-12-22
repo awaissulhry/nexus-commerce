@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { businessDate, defineContract, id, input, output, overrideField } from '@nexus/factory-domain/core/contracts'
 import { takeBackDoorOut } from '@nexus/factory-domain/core/take-back'
 import { acceptContract } from '../portal-ordering/contract'
+import { AHEAD_CODES } from './ahead'
 
 /**
  * The Confirm of a customer's order, and its way back. The body of the look is the Confirm's own body; no money anywhere: the price is only
@@ -21,7 +22,8 @@ const question = output({
 const sizeQuestion = output({ lineId: id(), seq: z.number().int(), words: z.string(), sizes: z.array(z.string()) })
 
 /** What the window says and never asks. */
-const note = output({ code: z.enum(['PRICE_LATER']), who: z.array(z.string()) })
+/** PRICE_LATER: the price is set later, by whom · WAITS_…: the order is made and waits, for whom (nobody named: not known yet). */
+const note = output({ code: z.enum(['PRICE_LATER', 'WAITS_CREDIT', 'WAITS_YES', 'WAITS_MEASURES']), who: z.array(z.string()) })
 
 const look = output({
   usualDay: usualDay.nullable(),
@@ -30,6 +32,8 @@ const look = output({
   notes: z.array(note),
   /** A line still lacks something the window asks in its own fields (a product, a colour, its pieces): in words. */
   held: z.string().nullable(),
+  /** Every stop at once, and what would stop the Print after the Confirm, each with the record where it is solved (./ahead). */
+  ahead: z.array(output({ code: z.enum(AHEAD_CODES), stops: z.enum(['CONFIRM', 'PRINT']), words: z.string(), on: output({ type: z.enum(['Party', 'Style']), id: id(), label: z.string() }).nullable() })),
 })
 
 export const lookContract = defineContract({ params: acceptContract.params, body: acceptContract.body, response: { 200: look } })
@@ -56,9 +60,16 @@ export const takeBackConfirmContract = defineContract({
   response: { 200: output({ orderId: id(), number: z.string(), printTakenBack: z.boolean(), mailed: z.boolean().nullable() }) },
 })
 
+const backBody = input({ version: z.number().int().min(1).optional(), reason: z.string().trim().max(500).nullish() })
+/** A cancel, or a close, taken back: the step the order has again (./end-back.ts). */
+export const takeBackEndContract = defineContract({ params: orderParams, body: backBody, response: { 200: output({ orderId: id(), number: z.string(), status: z.enum(['PENDING_APPROVAL', 'CONFIRMED', 'IN_PRODUCTION', 'READY', 'PARTLY_SHIPPED', 'SHIPPED', 'DELIVERED', 'CLOSED', 'CANCELLED']) }) } })
+/** The no to an order the customer sent: who said it and its way back; taken back, it waits for our answer again. */
+export const refusalBackContract = defineContract({ params: lookContract.params, response: { 200: output({ requestId: id(), version: z.number().int(), refused: output({ at: z.string(), by: z.string().nullable(), told: z.boolean(), door: takeBackDoorOut() }).nullable() }) } })
+export const takeBackRefusalContract = defineContract({ params: lookContract.params, body: backBody, response: { 200: output({ requestId: id(), version: z.number().int(), told: z.boolean() }) } })
+
 /** One act of the order done by hand that can go back (or says why not now), newest first. */
 const act = output({
-  kind: z.enum(['PROMISE', 'PRIORITY', 'PRINT', 'CONFIRM']),
+  kind: z.enum(['PROMISE', 'PRIORITY', 'PRINT', 'CONFIRM', 'CANCEL', 'CLOSE']),
   at: z.string(),
   by: z.string().nullable(),
   /** What it changed, as the page says it: two days, two priorities; null: the act has no two values. */

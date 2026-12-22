@@ -63,3 +63,6 @@ export const printGoesToo = (facts: Pick<ConfirmBackFacts, 'print' | 'printStand
 
 /** The history's name of the office's second yes (an order whose confirm was taken back, or one no rule holds any more). */
 export const CONFIRM_AGAIN_ACTION = 'orders.confirmAgain'
+/** The office said yes again and the order waits for somebody else only now: a second person, the credit, the measures. */
+export const CONFIRM_ASKED_ACTION = 'orders.confirmAsked'
+export const TAKEN_BACK_WORDS: BothWords = Object.freeze({ en: 'Its confirm was taken back: the office confirms it again first.', it: 'La sua conferma è stata annullata: prima l’ufficio lo conferma di nuovo.' })

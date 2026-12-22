@@ -5,7 +5,7 @@ import type { TakeBackAct, TakeBacks } from '../../draft/look-api'
 import { ORDER_FLOW_NS } from '../flow-words'
 import { undoRefusalSaid } from '../../../../../lib/undo/model'
 import { ApiError } from '../../../../../lib/api/errors'
-import { actsSaid, confirmLeaves, needsWindow, refusalText } from './model'
+import { actsSaid, confirmLeaves, leavesOf, needsWindow, refusalText } from './model'
 
 const door = { offered: true, held: null, stands: [], asksReason: false }
 const act = (kind: TakeBackAct['kind'], over: Partial<TakeBackAct> = {}): TakeBackAct => ({ kind, at: '2026-12-01T10:00:00.000Z', by: 'Seed Sales', from: null, to: null, told: false, door, ...over }) as TakeBackAct
@@ -16,9 +16,9 @@ describe('"Take back…" of an order', () => {
   it('says each act in words, in both languages', () => {
     for (const locale of LOCALES) {
       const words = createTranslator(locale, CATALOGUE[locale][ORDER_FLOW_NS] ?? {})
-      const said = actsSaid(read([act('PROMISE', { from: '2026-12-23', to: '2026-12-18', told: true }), act('PRIORITY', { from: 'NORMAL', to: 'HIGH' }), act('PRINT'), act('CONFIRM')]), words, locale)
+      const said = actsSaid(read([act('PROMISE', { from: '2026-12-23', to: '2026-12-18', told: true }), act('PRIORITY', { from: 'NORMAL', to: 'HIGH' }), act('PRINT'), act('CONFIRM'), act('CANCEL'), act('CLOSE')]), words, locale)
       for (const row of said) expect(`${row.title} ${row.line}`, locale).not.toMatch(/tb\.|[{}]|undefined|Invalid/)
-      expect(said.map((row) => row.held)).toEqual([null, null, null, null])
+      expect(said.map((row) => row.held)).toEqual([null, null, null, null, null, null])
     }
   })
   it('names what stands in the way, with the record to open; without the right it says so', () => {
@@ -36,6 +36,12 @@ describe('"Take back…" of an order', () => {
     expect(confirmLeaves(sent, f)).toHaveLength(2)
     expect(needsWindow(sent.acts[0]!, confirmLeaves(sent, f))).toBe(true)
     expect(needsWindow(act('PROMISE', { told: true, door: { ...door, asksReason: true } }), [])).toBe(true)
+  })
+  it('a cancel says what stays closed before it goes back; a close is one press', () => {
+    const ended = read([act('CANCEL'), act('CLOSE')], { teamsStay: true })
+    expect(leavesOf(ended.acts[0]!, ended, f)).toHaveLength(2)
+    expect(needsWindow(ended.acts[0]!, leavesOf(ended.acts[0]!, ended, f))).toBe(true)
+    expect(needsWindow(ended.acts[1]!, leavesOf(ended.acts[1]!, ended, f))).toBe(false)
   })
   it('a refused take-back says why in one readable sentence', () => {
     const refused = new ApiError('conflict', 409, 'conflict', 'made up')

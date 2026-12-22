@@ -223,6 +223,13 @@
       "CREDIT": "{number} waits: the customer’s credit needs a yes. It is asked.",
       "YES": "{number} waits: a second person has to say yes. They are asked.",
       "MEASUREMENTS": "{number} waits: the measures are not checked yet."
+    },
+    "willWait": {
+      "WAITS_CREDIT": "This order will wait: the customer is over their credit limit",
+      "WAITS_YES": "This order will wait: a second person has to say yes",
+      "WAITS_MEASURES": "This order will wait: the measures are not checked yet",
+      "who": "It is made, not confirmed. {who} is asked. The customer hears “confirmed” only after that.",
+      "nobody": "It is made, not confirmed. The customer hears “confirmed” only after that."
     }
   },
   "cr": {
@@ -968,13 +975,17 @@
       "PROMISE": "Promise date {from} → {to}",
       "PRIORITY": "Priority: {from} → {to}",
       "PRINT": "Print and start",
-      "CONFIRM": "Order confirmed"
+      "CONFIRM": "Order confirmed",
+      "CANCEL": "Order cancelled",
+      "CLOSE": "Order closed"
     },
     "title": {
       "PROMISE": "Take back the promise date",
       "PRIORITY": "Take back the priority",
       "PRINT": "Take back print and start",
-      "CONFIRM": "Take back the confirm"
+      "CONFIRM": "Take back the confirm",
+      "CANCEL": "Take back the cancel",
+      "CLOSE": "Open the order again"
     },
     "told": "the customer was told",
     "noRight": "your role may not",
@@ -984,13 +995,16 @@
       "PROMISE": "The customer knows this day. They get a message with the old day.",
       "PRIORITY": "The customer knows it.",
       "PRINT": "The customer knows it.",
-      "CONFIRM": "The customer knows that it is confirmed. They get a message: it waits for our yes again, please pay nothing yet."
+      "CONFIRM": "The customer knows that it is confirmed. They get a message: it waits for our yes again, please pay nothing yet.",
+      "CANCEL": "The customer knows that it is cancelled. They get a message: it goes on.",
+      "CLOSE": "The customer knows it."
     },
     "leaves": {
       "paper": "The order confirmation went by mail to {to}. A short mail says that it does not count for now.",
       "deposit": "The deposit is not asked any more. The next yes asks it again.",
       "teams": "The teams stay on the order.",
-      "drafts": "The draft work orders stay: {numbers}."
+      "drafts": "The draft work orders stay: {numbers}.",
+      "cancelled": "The order has the step it had, with the same deposit and payments. Draft work orders, and what was asked of us on it, stay closed: make or answer them again."
     },
     "why": "Why",
     "whyHint": "It stays in the history, with your name.",
@@ -1005,7 +1019,10 @@
       "PROMISE": "{number} has its old day again.",
       "PRIORITY": "{number} has its old priority again.",
       "PRINT": "The start of {number} is taken back. Throw the printed cards away: they are not valid.",
-      "CONFIRM": "{number} waits for our yes again."
+      "CONFIRM": "{number} waits for our yes again.",
+      "CANCEL": "{number} goes on where it was.",
+      "CLOSE": "{number} is open again.",
+      "REFUSE": "{number} waits for our answer again."
     },
     "priority": {
       "LOW": "low",
@@ -1030,6 +1047,20 @@
       "quote": "Quote {number}",
       "office": "Typed by the office",
       "more": "More facts and links"
+    },
+    "ended": {
+      "CANCEL": "{number} is cancelled.",
+      "CLOSE": "{number} is closed.",
+      "REFUSE": "{number} is refused."
+    },
+    "refused": {
+      "title": "We said no on {day}",
+      "titleBy": "We said no on {day} ({by})",
+      "words": "The customer read: “{reason}”",
+      "quiet": "The customer was not told yet.",
+      "press": "Take the no back",
+      "window": "Take the no back",
+      "told": "The customer knows that we said no. They get a message: we look at the order again."
     }
   },
   "bp": {
@@ -1052,5 +1083,23 @@
       "OFFICE": "You, on this order"
     },
     "noList": "No list of materials yet: nobody can say what is short"
+  },
+  "ahead": {
+    "confirm_one": "One thing stops the Confirm",
+    "confirm_other": "{count} things stop the Confirm",
+    "print_one": "You can confirm. One thing stops the Print later",
+    "print_other": "You can confirm. {count} things stop the Print later",
+    "held": "Solve what stands above first.",
+    "INVOICE_ADDRESS": "{label} has no invoice address",
+    "CERTIFICATE": "{label} has no valid certificate",
+    "who": {
+      "INVOICE_ADDRESS": "Sales or Finance adds it on the customer’s page.",
+      "CERTIFICATE": "Compliance adds it on the product’s page. A certificate takes days: tell them now.",
+      "OTHER": "Change it here, or on the lines."
+    },
+    "open": {
+      "INVOICE_ADDRESS": "Open the customer",
+      "CERTIFICATE": "Open the product"
+    }
   }
 }

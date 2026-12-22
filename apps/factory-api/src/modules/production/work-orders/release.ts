@@ -6,7 +6,7 @@ import { WORKORDERS_RELEASE } from '@nexus/factory-domain/production/work-orders
 import { releaseRefusal, type MaterialLine, type ReleaseCheckCode, type ReleaseChecklist } from '@nexus/factory-domain/production/work-orders/release'
 import { beforeRelease, blockingCodes } from '@nexus/factory-domain/production/work-orders/bulk'
 // owr-ov-b1 (BLOCKS B11, B13, B14, B16; the override kit): the release's stops a person passes with a reason.
-import { OVERRIDE_REASON, OverrideNeededError, type CheckResult, type OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { OverrideNeededError, overrideOutcome, type CheckResult, type OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { PRODUCT_BOM_RELEASE, PRODUCT_RELEASE_OVERRIDE } from '@nexus/factory-domain/product/bom/permissions'
 import { PRODUCT_CHANGES_OVERRIDE } from '@nexus/factory-domain/product/changes/permissions'
@@ -85,8 +85,8 @@ export function draftRevisionOfChecks(checklist: Pick<ReleaseChecklist, 'checks'
   return null
 }
 
-/** The override names this code with a reason long enough (the kit's own rule). */
-const namedIn = (override: OverrideInput | undefined, code: string): boolean => override !== undefined && override.reason.trim().length >= OVERRIDE_REASON.min && override.codes.includes(code)
+/** The override passes this code (the kit's own rule: its tick, or a reason long enough). */
+const namedIn = (override: OverrideInput | undefined, code: string): boolean => overrideOutcome([{ code, words: code, overridable: true }], override).refused.length === 0
 
 /**
  * Who passes a stop of the product's own release, by its code: owr-s4-eb (BLOCKS E10) a change order's (CHANGE_ORDER_RELEASE_CODES)
