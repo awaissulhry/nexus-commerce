@@ -1,13 +1,15 @@
 import { DomainError, ValidationError } from '@nexus/factory-domain/core/errors'
-import type { FirstAnswer } from '@nexus/factory-domain/production/one-first/rules'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { FIRST_NOT_MADE, FIRST_NOT_MADE_WORDS, type FirstAnswer } from '@nexus/factory-domain/production/one-first/rules'
 import { PRODUCTION_PRINT_START } from '@nexus/factory-domain/production/print-start/permissions'
 import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
 import { command, type CommandCaller } from '../../../core/command'
+import { passChecks } from '../../../platform/overrides/overrides'
 import { lockWorkOrderIssues } from '../../inventory/issue/store'
 import { officeContextOf } from '../../sales/orders/access'
 import { printsOf } from '../print-start/store'
 import { moveInCommand } from '../work-orders/moves'
-import { pieceFor, workedOn } from './store'
+import { pieceFor, readyPieces, workedOn } from './store'
 
 /**
  * POST /production/one-first/:pieceId/answer — the customer's answer to the first piece, written by who speaks for them (orders.manage): yes, or
@@ -20,7 +22,7 @@ const stop = (code: string, en: string, it: string): never => {
   throw new DomainError('conflict', en, [{ path: `refusal/${code}`, message: en, words: { en, it } }])
 }
 
-export async function answerFirst(caller: CommandCaller, pieceId: string, body: { readonly version: number; readonly answer: FirstAnswer; readonly note?: string | undefined }, idempotencyKey?: string) {
+export async function answerFirst(caller: CommandCaller, pieceId: string, body: { readonly version: number; readonly answer: FirstAnswer; readonly note?: string | undefined; readonly override?: OverrideInput | undefined }, idempotencyKey?: string) {
   const context = officeContextOf(caller)
   const seen = await pieceFor(caller, pieceId, ORDERS_MANAGE)
   if (body.answer === 'CHANGE' && !body.note) throw new ValidationError('Say what the customer wants changed.', [{ path: 'body/note', message: 'Say what the customer wants changed.' }])
@@ -31,6 +33,8 @@ export async function answerFirst(caller: CommandCaller, pieceId: string, body: 
     if (current.state === 'TAKEN_BACK') stop('TAKEN_BACK', 'This first piece was taken back.', 'Questo primo pezzo è stato annullato.')
     if ((await printsOf(tx, seen.salesOrderId)).some((row) => row.kind === 'FIRST')) stop('STARTED', 'The rest is started already: the answer stays.', 'Il resto è già iniziato: la risposta resta.')
     const answered = body.answer !== 'MAKING'
+    // Said before it was made: from a picture, perhaps. The person says why.
+    if (answered && !(await readyPieces(tx, [seen])).has(seen.id)) await passChecks(tools, [{ code: FIRST_NOT_MADE, words: FIRST_NOT_MADE_WORDS.en, said: FIRST_NOT_MADE_WORDS, overridable: true }], body.override)
     await tx.firstPiece.update({ where: { id: seen.id }, data: { state: body.answer, note: answered ? (body.note ?? null) : null, answeredAt: answered ? now : null, answeredById: answered ? context.actorId : null, updatedAt: now }, select: { id: true } })
     const change = { before: { state: current.state, note: current.note }, after: { state: body.answer, note: body.note ?? null } }
     tools.audit({ recordType: 'FirstPiece', recordId: seen.id, companyId: seen.companyId, siteId: seen.siteId, ...change })

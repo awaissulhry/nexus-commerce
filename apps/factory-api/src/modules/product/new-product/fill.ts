@@ -4,6 +4,7 @@ import { copyNoteWords, type CopyNote } from '@nexus/factory-domain/product/styl
 import { command, type CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { coverAsInCommand } from '../../compliance/certificates/cover-as'
+import { coverWaits } from './cover'
 import { assertMayEditDraft } from '../drafts/may-edit'
 import { chosenRevision, copyPartsInCommand, partOffers, revisionsOf } from '../styles/duplicate'
 import { copyPicturesOfCopy } from '../styles/duplicate-pictures'
@@ -71,8 +72,9 @@ export async function fillFrom(caller: CommandCaller, styleId: string, body: { r
     const like = { styleId: source.id, code: from.code, revisionId: revision?.id ?? null, revision: revision?.revision ?? null }
     tools.audit({ recordType: 'Style', recordId: styleId, companyId: own.companyId, before: { copiedFrom: null }, after: { filledFrom: like, parts, madeToMeasure: measured || own.mtmAllowed } })
     tools.audit({ recordType: 'StyleRevision', recordId: revisionId, companyId: own.companyId, after: { styleId, filledFrom: like, lines: copied.bomLines, routingSteps: copied.routingSteps, ...(copied.pieces ? { pieces: copied.pieces } : {}), labelTemplateId: label } })
-    const certificates = body.certificate ? await coverAsInCommand(tools, { from, to: own, colourwayMap }) : []
     const use = mayReleaseOpen(context, own.companyId) ? await releaseOpenInCommand(tools, styleId, revisionId) : { released: false, stops: [] }
+    const certificateWaits = body.certificate ? await coverWaits(tx, { released: use.released, fromRevisionId: revision?.id ?? null, toRevisionId: revisionId }) : null
+    const certificates = body.certificate && certificateWaits === null ? await coverAsInCommand(tools, { from, to: own, colourwayMap }) : []
     const { version } = await tx.style.findUniqueOrThrow({ where: { id: styleId }, select: { version: true } })
     return {
       product: { id: styleId, code: own.code, name: own.name, version },
@@ -80,6 +82,7 @@ export async function fillFrom(caller: CommandCaller, styleId: string, body: { r
       from: like,
       ...use,
       copied: { steps: copied.routingSteps, materials: copied.bomLines, colours: colourwayMap.size, label: label !== null, pictures: 0, certificates },
+      certificateWaits,
       notes: notes.map(copyNoteWords),
     }
   })

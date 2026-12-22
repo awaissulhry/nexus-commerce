@@ -146,6 +146,7 @@ export function madeWords(made: Made, way: Exclude<Way, 'EMPTY'>, t: Translate):
     t(way === 'LIKE' ? 'said.made' : 'said.filled', { name }),
     made.released ? t('said.ready') : release ? (release.name ? t('said.askedRelease', { name: release.name }) : t('said.askedNobody')) : t('said.draft'),
     certificate?.name ? t('said.askedCertificate', { name: certificate.name }) : null,
+    made.certificateWaits ? t(`said.certificateWaits.${made.certificateWaits}`) : null,
     made.askFailed ? t('said.askFailed') : null,
     made.notes.length > 0 ? t('said.leftOut') : null,
   ]

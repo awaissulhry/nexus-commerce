@@ -287,6 +287,75 @@ describe('the orders that do not take it by themselves', () => {
   })
 })
 
+describe('orders on an older version', () => {
+  it('one that kept its version takes the one in use with one press, and goes back with another; a yes of the customer does not hold the person’s own press', async () => {
+    const old = await inUse()
+    const mine = await order()
+    const { line, qty } = await oneAmount(old.id)
+    const saved = await ok('manager', 'POST', url('save-and-use'), { revisionId: old.id, version: old.version, materials: { change: [{ lineId: line.id, qty }] }, orders: { leave: [mine] } })
+    expect((await ok('manager', 'GET', url('who-gets-it'))).older).toContainEqual({ id: mine, number: expect.any(String), version: old.revision, yesTo: null, why: null, mayTake: true })
+    const take = { versionId: saved.version.id, orders: [mine] }
+    expect((await call('sales', 'POST', url('take-version'), take)).statusCode).toBe(403)
+    const taken = await ok('manager', 'POST', url('take-version'), take)
+    expect(taken).toMatchObject({ moved: [{ id: mine, from: old.id }], stayed: [] })
+    expect(await lineVersions(mine)).toEqual([saved.version.id])
+    await ok('manager', 'POST', url('take-version'), { versionId: old.id, orders: [mine] })
+    expect(await lineVersions(mine)).toEqual([old.id])
+    expect((await call('manager', 'POST', url('take-version'), { versionId: old.id, orders: [newId()] })).statusCode).toBe(404)
+  })
+
+  it('the full way of a product takes the orders along too, by the same rule', async () => {
+    const old = await inUse()
+    const mine = await order()
+    const draft = await ok('manager', 'POST', url('save-and-use'), { revisionId: old.id, version: old.version, use: false, materials: { change: [{ lineId: (await oneAmount(old.id)).line.id, qty: '3' }] } })
+    const now = (await versions()).find((row) => row.id === draft.version.id)!
+    await ok('manager', 'POST', url(`revisions/${now.id}/release`), { version: now.version })
+    expect(await lineVersions(mine)).toEqual([now.id])
+  })
+
+  it('an Undo never wipes out what somebody saved after it: it says who and when', async () => {
+    const old = await inUse()
+    const { line, qty } = await oneAmount(old.id)
+    const first = await ok('manager', 'POST', url('save-and-use'), { revisionId: old.id, version: old.version, materials: { change: [{ lineId: line.id, qty }] } })
+    const next = await oneAmount(first.version.id)
+    const second = await ok('manager', 'POST', url('save-and-use'), { revisionId: first.version.id, version: first.version.version, materials: { change: [{ lineId: next.line.id, qty: next.qty }] } })
+    const undo = url(`revisions/${old.id}/use-again`)
+    expect(await paths('manager', undo, { instead: first.version.id })).toEqual(['refusal/CHANGED_SINCE'])
+    expect((await inUse()).id).toBe(second.version.id)
+    await ok('manager', 'POST', undo, { instead: second.version.id })
+  })
+})
+
+describe('what comes along', () => {
+  it('a ready route brings its minutes, and what is still empty is said before the press', async () => {
+    const old = await inUse()
+    const route = await routeOf(old.id)
+    const [other] = await admin<{ id: string }>(`SELECT d.id::text AS id FROM "Department" d WHERE d."tenantId" = $1 AND d.status = 'ACTIVE' AND NOT (d.id::text = ANY($2)) AND EXISTS (SELECT 1 FROM "Operation" o WHERE o."departmentId" = d.id AND o."departmentDefault") ORDER BY d.number LIMIT 1`, [A.tenant, route.map((step) => step.departmentId)])
+    const added = other?.id ?? route[0]!.departmentId
+    const body = { revisionId: old.id, version: old.version, route: [route[0]!, { departmentId: added, minutes: '12.5' }, ...route.slice(1)] }
+    expect((await ok('manager', 'POST', url('save-and-use/look'), body)).empty).not.toContain('MATERIALS')
+    const answer = await ok('manager', 'POST', url('save-and-use'), body)
+    const steps = (await ok('manager', 'GET', url(`revisions/${answer.version.id}/routing`))).routing.steps as Json[]
+    expect(Number(steps[1]!.standardMinutes)).toBe(12.5)
+    const now = await inUse()
+    await force(`UPDATE "RoutingOperation" SET "standardMinutes" = 0 WHERE "revisionId" = $1 AND seq = $2`, [now.id, steps[1]!.seq])
+    const { line, qty } = await oneAmount(now.id)
+    expect((await ok('manager', 'POST', url('save-and-use/look'), { revisionId: now.id, version: now.version, materials: { change: [{ lineId: line.id, qty }] } })).empty).toContain('MINUTES')
+    await ok('manager', 'POST', url(`revisions/${old.id}/use-again`), {})
+  })
+
+  it('another material on a row keeps its amount, its place and its department', async () => {
+    const old = await inUse()
+    const { line } = await oneAmount(old.id)
+    const itemId = newId()
+    await force(`INSERT INTO "Item" SELECT * FROM jsonb_populate_record(NULL::"Item", (SELECT to_jsonb(i) || jsonb_build_object('id', $2::text, 'code', $3::text, 'name', 'Made-up other one', 'kind', 'TRIM') FROM "Item" i WHERE id = $1))`, [line.item.id, itemId, `OTHER-${run}`.toUpperCase()])
+    const answer = await ok('manager', 'POST', url('save-and-use'), { revisionId: old.id, version: old.version, materials: { change: [{ lineId: line.id, itemId, itemColourId: null }] } })
+    const same = (await materialsOf(answer.version.id)).find((one) => one.seq === line.seq)!
+    expect(same).toMatchObject({ item: { id: itemId }, qty: line.qty, uom: line.uom, placement: line.placement, routingStep: line.routingStep })
+    await ok('manager', 'POST', url(`revisions/${old.id}/use-again`), {})
+  })
+})
+
 describe('what the certificate covers', () => {
   it('another protector: said before the press, a card for who checks it, and the print asks until the check is done', async () => {
     const old = await inUse()

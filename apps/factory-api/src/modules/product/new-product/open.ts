@@ -4,7 +4,7 @@ import { LABELS_MANAGE } from '@nexus/factory-domain/compliance/labels/permissio
 import type { Permission } from '@nexus/factory-domain/core/permissions'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { PRODUCT_BOM_RELEASE } from '@nexus/factory-domain/product/bom/permissions'
-import { openThings, type OpenSolver } from '@nexus/factory-domain/product/new-product/open'
+import { emptyParts, openThings, type OpenSolver } from '@nexus/factory-domain/product/new-product/open'
 import { releaseGate } from '@nexus/factory-domain/product/release/gate'
 import { PRODUCT_STYLES_MANAGE } from '@nexus/factory-domain/product/styles/permissions'
 import { PRICE_LISTS_MANAGE } from '@nexus/factory-domain/sales/pricelists/permissions'
@@ -16,7 +16,7 @@ import { REVISION_COLUMNS, STYLE_COLUMNS } from '../bom/store'
 import { mayDesign } from '../drafts/may-edit'
 import { mayWrite } from '../materials/store'
 import { loadGate } from '../release/facts'
-import { contextOf, readStyle } from '../styles/store'
+import { contextOf, maySeeSource, readStyle } from '../styles/store'
 import type { ProductAsk } from './ask'
 import { waitsToBeFilled } from './waiting'
 
@@ -49,7 +49,9 @@ export async function stillOpen(caller: CommandCaller, styleId: string) {
     const loaded = revision ? await loadGate(db, style, revision, { today: businessDate(serverClock.now()), actor: null }) : null
     const gate = loaded ? releaseGate(loaded.facts) : null
     const certificate = loaded?.facts.certificate ?? null
-    const more = await db.style.findUniqueOrThrow({ where: { id: styleId }, select: { copiedFrom: { select: { id: true, code: true, name: true } } } })
+    const more = await db.style.findUniqueOrThrow({ where: { id: styleId }, select: { copiedFrom: { select: { id: true, code: true, name: true, companyId: true, brandPartyId: true } } } })
+    // The product it was made like may be another customer's: its name is for who sees that one.
+    const source = more.copiedFrom && maySeeSource(actor, more.copiedFrom) ? { id: more.copiedFrom.id, code: more.copiedFrom.code, name: more.copiedFrom.name } : null
     const [materials, steps, colours, pictures, priced] = [
       revision ? await db.bomLine.count({ where: { revisionId: revision.id } }) : 0,
       revision ? await db.routingOperation.count({ where: { revisionId: revision.id } }) : 0,
@@ -62,6 +64,7 @@ export async function stillOpen(caller: CommandCaller, styleId: string) {
       things: openThings({
         released: released !== null,
         blockers: released ? [] : (gate?.blockers ?? []).map((blocker) => ({ code: blocker.code, message: blocker.message })),
+        empty: emptyParts((gate?.blockers ?? []).map((blocker) => blocker.code)),
         certificateMissing: certificate !== null && certificate.required && (certificate.cells.length === 0 || certificate.cells.some((cell) => cell.status !== 'COVERED' && cell.status !== 'NOT_REQUIRED')),
         label,
         pictures,
@@ -70,7 +73,7 @@ export async function stillOpen(caller: CommandCaller, styleId: string) {
         steps,
       }),
       waits: await waitsToBeFilled(db, styleId),
-      like: more.copiedFrom,
+      like: source,
       has: { sizes: style.sizes.length, steps, materials, colours, label },
     }
   })

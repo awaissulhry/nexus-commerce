@@ -30,7 +30,7 @@ import { useGiveWindow } from '../teams/use-give'
 import { GiveTeamsWindow } from '../teams/view/GiveTeamsWindow'
 import { ORDER_TEAMS_NS } from '../teams/model'
 import { answerFirst } from '../one-first/api'
-import { stopsSaid } from '../one-first/model'
+import { refusalSaid } from '../one-first/model'
 import { useOneFirst } from '../one-first/use-one-first'
 import { answerCall, answerLate, askSales, changeRoute, giveMany, holdBaskets, holdWork, liftHolds, markFirst, moveMany, normalRoute, readNow, reopenCall, takeBackTask, undoGive, undoMove, undoRoute, type Now, type NowBasket, type NowCall, type NowLate, type NowRow, type NowTeam } from './api'
 import { actFor, basketNames, departmentsOf, editsOf, firstPane, firstTicks, liftable, nextOpen, NO_ROUTE_CHANGE, NOW_NAMESPACES, NOW_NS, nowRights, openRowOf, rowsShown, SHOW_ALL, siteOf, tickedOf, type Pane, type PlaceChoice, type RouteDraft, type Show, workOf } from './model'
@@ -197,7 +197,7 @@ function Container() {
         toast(t('said.undonePart', { count: stayed }), 'warning')
         return 'said'
       },
-      refusal: (error) => stopsSaid(error, locale)?.join(' ') ?? handRefusalWords(error, th),
+      refusal: (error) => refusalSaid(error, locale)?.join(' ') ?? handRefusalWords(error, th),
       onAnswer: () => void load(),
     })
   const named = (baskets: readonly NowBasket[]): string => {

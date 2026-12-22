@@ -16,7 +16,8 @@ import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { teamFaces } from '../../people/teams/faces'
 import { workerGatesFor } from '../../people/privacy/worker-gate'
-import { orderPictures } from '../baskets/board'
+import { piecePicturesOf, pictureViews } from '../baskets/pictures'
+import type { BasketPictureView } from '../baskets/pictures-contract'
 import type { BasketFact, BoardDepartment } from '../baskets/board-store'
 import { basketNameOfCode } from '../baskets/name'
 import { callWall, officeOf } from '../calls/access'
@@ -56,6 +57,9 @@ function worstLate(lates: readonly (Late | null)[]): Late | null {
   return [...(over.length > 0 ? over : real)].sort((a, b) => b.days - a.days)[0] ?? null
 }
 
+/** A row's small picture; a design that is a PDF has none here (the basket's page draws it). */
+const smallPicture = (picture: BasketPictureView | undefined) => (picture ? { fileId: picture.fileId, src: picture.contentType.startsWith('image/') ? picture.src : null } : null)
+
 export async function productionNow(caller: CommandCaller, query: { readonly siteId?: string | undefined }) {
   const context = officeOf(caller)
   const actor = actorOf(context)
@@ -88,7 +92,8 @@ export async function productionNow(caller: CommandCaller, query: { readonly sit
     const names = await workerNames(db, [...facts.map((fact) => fact.workerId), ...[...hands.givenOf.values()].map((give) => give.workerId), ...calls.map((call) => call.workerId), ...warnings.map((warning) => warning.workerId)])
     const nameAt = (siteId: string, workerId: string | null) => gates.at(siteId).name(workerId, names)
     const parties = await partiesOf(db, [...orders.map((order) => order.partyId), ...facts.flatMap((fact) => (fact.partyId ? [fact.partyId] : []))])
-    const pictures = await orderPictures(caller, db, orders.map((order) => ({ salesOrderId: order.id, siteId: siteIds[0]! })), 'office')
+    // An order's row shows its first line's design, by the one rule of a basket's picture.
+    const pictures = await pictureViews(systemView(caller), await piecePicturesOf(db, orders.flatMap((order) => (order.lines[0] ? [order.lines[0].id] : []))))
     const teams = await db.team.findMany({ where: { siteId: { in: siteIds }, status: 'ACTIVE', takesOrders: true }, orderBy: [{ name: 'asc' }, { id: 'asc' }], select: { id: true, siteId: true } })
     const faces = await teamFaces(db, teams.map((team) => team.id))
     const teamFacts = await teamFactsOf(db, faces, today)
@@ -195,7 +200,7 @@ export async function productionNow(caller: CommandCaller, query: { readonly sit
         number: order?.number ?? own[0]?.workOrderNumber ?? null,
         title: subject ?? own[0]?.label ?? order?.lines[0]?.style.name ?? null,
         customer: party ? { code: party.code, name: party.name } : null,
-        picture: order ? (pictures.get(order.id) ?? null) : null,
+        picture: smallPicture(order?.lines[0] ? pictures.get(order.lines[0].id) : undefined),
         due,
         late,
         ...read,

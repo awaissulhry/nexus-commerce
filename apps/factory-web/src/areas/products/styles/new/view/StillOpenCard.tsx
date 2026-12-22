@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { Factory, FileText, Flag, Image as ImageIcon, Layers, PackagePlus, Rocket, Route as RouteIcon, ShieldCheck, Shirt, Tag as TagIcon, TriangleAlert, type LucideIcon } from 'lucide-react'
+import { Factory, FileText, Flag, Image as ImageIcon, Layers, PackagePlus, Palette, Rocket, Route as RouteIcon, Ruler, ShieldCheck, Shirt, Tag as TagIcon, Timer, TriangleAlert, type LucideIcon } from 'lucide-react'
 import { Button, Tag, type TagTone } from '@nexus/ui/primitives'
 import { useT } from '../../../../../lib/i18n/provider'
 import { PartFailed, PartReading, Section } from '../../../../../lib/record-sections/Kit'
@@ -20,7 +20,7 @@ export interface StillOpenActions {
   readonly onRelease: () => void
 }
 
-const ICON: Readonly<Record<OpenRow['code'], LucideIcon>> = { CLASS: ShieldCheck, LEATHER: Layers, CHECK: TriangleAlert, CERTIFICATE: ShieldCheck, RELEASE: Rocket, LABEL: TagIcon, PICTURE: ImageIcon, PRICE: FileText, MATERIALS: Layers, ROUTE: RouteIcon }
+const ICON: Readonly<Record<OpenRow['code'], LucideIcon>> = { CLASS: ShieldCheck, LEATHER: Layers, CHECK: TriangleAlert, CERTIFICATE: ShieldCheck, RELEASE: Rocket, LABEL: TagIcon, PICTURE: ImageIcon, PRICE: FileText, MATERIALS: Layers, AMOUNTS: Ruler, COLOUR: Palette, ROUTE: RouteIcon, MINUTES: Timer }
 const STOPS_TONE: Readonly<Record<OpenRow['stops'], TagTone>> = { NOTHING: 'success', ASKS: 'warning', RELEASE: 'warning', LAW: 'danger' }
 
 /**

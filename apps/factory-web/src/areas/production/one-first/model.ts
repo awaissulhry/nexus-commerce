@@ -19,10 +19,21 @@ type Pick2 = { readonly lines: OneFirst['lines'] }
 /** The pieces that stay to be made after this one. */
 export const restOf = (offer: { readonly open: number }): number => Math.max(0, offer.open - 1)
 
-/** Why the server did not start it, in its own words: what the law, the money, the set-up or a hold stops (`problem/<CODE>`, `refusal/<CODE>`); null: another error. */
+/**
+ * Why the server did not do it, in its own words: what the law, the money, the set-up or a hold stops, a rule of the order, a number that does
+ * not fit. `NEWER`: somebody changed the order in between and it says nothing more. null: another error (the page's own words).
+ */
+export const NEWER = 'NEWER'
 export function stopsSaid(error: unknown, locale: string): readonly string[] | null {
-  if (!(error instanceof ApiError) || error.status !== 409) return null
-  const issues = error.issues.filter((issue) => /^(problem|refusal)\//.test(issuePath(issue)))
-  if (issues.length === 0) return null
-  return [...new Set(issues.map((issue) => (locale === 'it' ? issue.words?.it : issue.words?.en) ?? issue.message ?? ''))].filter(Boolean)
+  return said(error, locale, () => true)
+}
+/** Only what this part of the server says by its code (`problem/…`, `refusal/…`); null: another refusal, for the page's own words. */
+export function refusalSaid(error: unknown, locale: string): readonly string[] | null {
+  const words = said(error, locale, (path) => /^(problem|refusal)\//.test(path))
+  return words?.includes(NEWER) ? null : words
+}
+function said(error: unknown, locale: string, mine: (path: string) => boolean): readonly string[] | null {
+  if (!(error instanceof ApiError) || (error.status !== 409 && error.status !== 400)) return null
+  const words = [...new Set(error.issues.filter((issue) => mine(issuePath(issue))).map((issue) => (locale === 'it' ? issue.words?.it : issue.words?.en) ?? issue.message ?? ''))].filter(Boolean)
+  return words.length > 0 ? words : error.status === 409 ? [NEWER] : null
 }

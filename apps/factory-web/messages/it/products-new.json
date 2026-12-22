@@ -114,7 +114,11 @@
     "askedCertificate": "Abbiamo chiesto a {name} del certificato.",
     "askFailed": "La scheda non è stata scritta: chiedi dalla sua pagina.",
     "leftOut": "Alcune parti non sono venute con lui: guarda la sua pagina.",
-    "undone": "Annullato. È nell’archivio."
+    "undone": "Annullato. È nell’archivio.",
+    "certificateWaits": {
+      "NOT_IN_USE": "Il certificato non è ancora messo su questo prodotto: dillo quando è in uso.",
+      "OTHER_PARTS": "Il certificato non è messo su questo prodotto: pelle, fodera, protezioni o filo non sono uguali. Prima guarda la Qualità."
+    }
   },
   "problem": {
     "gone": "Qualcun altro ha cambiato o compilato questo prodotto. La lista ora è nuova.",
@@ -144,7 +148,10 @@
       "PICTURE": "Immagine e pagina del disegno",
       "PRICE": "Prezzo",
       "MATERIALS": "Materiali",
-      "ROUTE": "Percorso"
+      "ROUTE": "Percorso",
+      "AMOUNTS": "Quantità di un materiale",
+      "COLOUR": "Colore di un materiale",
+      "MINUTES": "Minuti del percorso"
     },
     "line": {
       "CLASS": "L’abbigliamento protettivo ha bisogno della sua classe",
@@ -155,7 +162,10 @@
       "PICTURE": "La scheda del cesto non ha ancora un’immagine",
       "PRICE": "Nessuno ha ancora scritto un prezzo",
       "MATERIALS": "L’app non può dire che cosa comprare né quanto costa",
-      "ROUTE": "Prende il percorso normale attraverso tutti i reparti"
+      "ROUTE": "Prende il percorso normale attraverso tutti i reparti",
+      "AMOUNTS": "Un materiale non ha quantità: l’app non sa quanto comprare",
+      "COLOUR": "Un materiale non ha colore: l’app non sa quale comprare",
+      "MINUTES": "Un reparto non ha minuti: il suo lavoro non conta nel costo e nel piano"
     },
     "stops": {
       "NOTHING": "non ferma niente",
@@ -173,7 +183,10 @@
       "PICTURE": "Aggiungi…",
       "PRICE": "Scrivilo…",
       "MATERIALS": "Aggiungi…",
-      "ROUTE": "Scegli…"
+      "ROUTE": "Scegli…",
+      "AMOUNTS": "Scrivila…",
+      "COLOUR": "Scegli…",
+      "MINUTES": "Scrivili…"
     },
     "who": "Lo fa {name}",
     "nobody": "Nessuno può ancora farlo",

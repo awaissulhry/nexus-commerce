@@ -8,7 +8,7 @@ import { command, type CommandCaller } from '../../../core/command'
 import { passChecks } from '../../../platform/overrides/overrides'
 import { withGateRecords } from '../../compliance/gates/gate'
 import { withCreditHolds } from '../../sales/credit/check'
-import { stampOrderPictureForFloor } from '../../sales/orders/floor-picture'
+import { shareDesignsWithFloor } from '../../sales/orders/floor-designs'
 import { basketNameOfCode } from '../baskets/name'
 import { dropMaterialMemo } from '../dispatch/material-memo'
 import { makeBasketsInCommand, printAndStart, printChecksInCommand, type PrintAndStartInput } from '../print-start/start'
@@ -67,7 +67,7 @@ export async function makeOneFirst(caller: CommandCaller, orderId: string, body:
         const reason = body.override?.reason.trim() || TICKED_WORDS
         const draft = own[0]!
         await releaseInCommand(tools, context, draft.id, { ...(answer.needsMaterialReason ? { materialOverride: { reason } } : {}), ...(answer.overrideCodes.length > 0 && body.override ? { override: body.override } : {}) }, { bumpVersion: true })
-        await stampOrderPictureForFloor(tools, { salesOrderId: current.id, siteId: draft.siteId, reason: 'One piece is made first: the floor sees the order picture' })
+        await shareDesignsWithFloor(tools, { salesOrderId: current.id, atPrint: true, reason: 'One piece is made first: the floor sees the design of its line' })
         const atPrint = (await basketsAtPrintBySite(tx, [draft.siteId])).get(draft.siteId) ?? false
         const made = atPrint ? await makeBasketsInCommand(tools, context, (await workOrdersOf(tx, [line.id])).filter((workOrder) => workOrder.id === draft.id), new Map([[line.id, line.seq]])) : []
 

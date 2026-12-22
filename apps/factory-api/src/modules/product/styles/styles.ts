@@ -327,7 +327,7 @@ export async function makeStyleInCommand(tools: CommandTools, body: CreateStyleB
     const target = { id, code: style.code, companyId }
     emitSkus(tools, target, await applyMatrixPlan(tools, target, generatePlan(style.code, offerOf(style.sizes, rows), [])))
   }
-  return styleViewInTx(tx, id)
+  return styleViewInTx(tools, id)
 }
 // ---- end B-TH-026
 
@@ -411,7 +411,7 @@ export async function updateStyle(caller: CommandCaller, styleId: string, body: 
         const target = { id: styleId, code: next.code, companyId: row.companyId }
         emitSkus(tools, target, await applyMatrixPlan(tools, target, plan))
       }
-      return styleViewInTx(tx, styleId)
+      return styleViewInTx(tools, styleId)
     },
   ).catch((error: unknown) => {
     if (isUniqueViolation(error)) throw new ConflictError('The style code is taken.')
@@ -450,7 +450,7 @@ export async function setGarmentTracking(caller: CommandCaller, styleId: string,
       await tx.style.update({ where: { id: styleId }, data: { garmentTracking: body.tracking }, select: { id: true } })
       tools.audit({ recordType: 'Style', recordId: styleId, companyId: row.companyId, before: { garmentTracking: row.garmentTracking }, after: { garmentTracking: body.tracking } })
       tools.emit({ type: 'style.updated', subject: styleId, companyId: row.companyId, payload: { styleId, code: row.code, fields: ['garmentTracking'] } })
-      return styleViewInTx(tx, styleId)
+      return styleViewInTx(tools, styleId)
     },
   )
   return result
@@ -491,7 +491,7 @@ export async function moveStyle(caller: CommandCaller, styleId: string, directio
       const { tx, record } = tools
       tools.audit({ recordType: 'Style', recordId: styleId, companyId: seen.companyId, before: { status: record!.from }, after: { status: to }, ...(body.reason ? { reason: body.reason } : {}) })
       tools.emit({ type: 'style.status_changed', subject: styleId, companyId: seen.companyId, payload: { styleId, code: seen.code, status: to } })
-      return styleViewInTx(tx, styleId)
+      return styleViewInTx(tools, styleId)
     },
   )
   return result

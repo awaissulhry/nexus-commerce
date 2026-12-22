@@ -17,5 +17,6 @@
   "lost": "No answer. Press again: it is never made twice.",
   "said": {
     "made": "{order}: one piece in size {size} is made first."
-  }
+  },
+  "newer": "Somebody changed this order in between. Look at it, then press again."
 }

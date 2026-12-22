@@ -22,11 +22,15 @@ export function placeOf(row: Pick<OpenRow, 'code'>, prefix: string, styleId: str
     case 'LABEL':
       return `${page}?tab=compliance`
     case 'MATERIALS':
+    case 'AMOUNTS':
     case 'ROUTE':
       return `${page}?tab=made`
     case 'LEATHER':
+    case 'COLOUR':
     case 'CHECK':
       return `${page}?tab=bom`
+    case 'MINUTES':
+      return `${page}?tab=routing`
     case 'PICTURE':
       return `${page}?tab=overview#${VARIANTS_ANCHOR}`
     case 'PRICE':

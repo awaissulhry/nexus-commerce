@@ -9,7 +9,9 @@ import { contextOf, readStyleFor } from '../bom/store'
 import { mayDesign } from '../drafts/may-edit'
 import { mayWrite } from '../materials/store'
 import type { WhoView } from './contract'
-import { linesToPrint } from './orders'
+import { linesToPrint, planOrders } from './orders'
+import { mayTick } from '@nexus/factory-domain/product/save-and-use/rules'
+import type { CommandTx } from '../../../core/command'
 
 /** Who sees an order's work or the order itself. */
 export const maySeeOrder = (actor: Actor, order: { readonly companyId: string; readonly partyId: string }): boolean => [WORKORDERS_VIEW, ORDERS_VIEW].some((right) => can(actor, right as Permission, { companyId: order.companyId, partyId: order.partyId }))
@@ -30,7 +32,10 @@ export async function whoGetsIt(caller: CommandCaller, styleId: string): Promise
     const working = await db.workOrder.findMany({ where: { styleId, kind: { notIn: ['REPAIR', 'SAMPLE'] }, OR: IN_WORK }, select: { sizes: { select: { salesOrderLineId: true } } } })
     const lineIds = [...new Set(working.flatMap((workOrder) => workOrder.sizes.flatMap((cell) => (cell.salesOrderLineId ? [cell.salesOrderLineId] : []))))]
     const inWork = lineIds.length === 0 ? [] : (await db.salesOrderLine.findMany({ where: { id: { in: lineIds } }, select: { orderId: true } })).map((line) => line.orderId)
-    const next = (await linesToPrint(db, styleId)).map((line) => line.orderId)
+    const inUse = await db.styleRevision.findFirst({ where: { styleId, status: 'RELEASED' }, select: { id: true, revision: true } })
+    // What stands on an older version is named on its own, with the way to take the one in use.
+    const older = inUse ? (await planOrders(db as unknown as CommandTx, styleId, inUse)).orders : []
+    const next = (await linesToPrint(db, styleId)).map((line) => line.orderId).filter((id) => !older.some((order) => order.id === id))
     const orders = await db.salesOrder.findMany({ where: { id: { in: [...new Set([...inWork, ...next])] } }, select: { id: true, number: true, companyId: true, partyId: true }, orderBy: [{ number: 'desc' }] })
     const seen = orders.filter((order) => maySeeOrder(actor, order))
     const named = (ids: readonly string[]) => {
@@ -40,6 +45,7 @@ export async function whoGetsIt(caller: CommandCaller, styleId: string): Promise
     return {
       inWork: named(inWork),
       next: named(next),
+      older: older.filter((order) => maySeeOrder(actor, order)).map((order) => ({ id: order.id, number: order.number, version: order.version, yesTo: order.yesTo, why: order.why, mayTake: mayTick(order.why) })),
       may: {
         use: mayWrite(actor, PRODUCT_BOM_RELEASE, style.companyId),
         materials: mayWrite(actor, PRODUCT_BOM_MANAGE, style.companyId) || mayDesign(context, style.companyId),

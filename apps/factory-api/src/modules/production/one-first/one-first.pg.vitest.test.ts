@@ -302,7 +302,8 @@ describe('the series waits for the yes, by every door', () => {
 
   it('the yes is for the version they saw: another one asks again and says what changed; back to the same content, the yes counts again', async () => {
     const id = await order()
-    const { piece: first } = await started(id)
+    const { piece: first, basket } = await started(id)
+    await finish(basket.bundleId)
     await ok('sales', 'POST', `/production/one-first/${first.id}/answer`, { version: 1, answer: 'SAID_YES' })
     const style = await styleOf(id)
     const { was, version } = await change(style)
@@ -324,7 +325,8 @@ describe('the series waits for the yes, by every door', () => {
   it('the first piece is with the customer: the rest is made all the same', async () => {
     const id = await order()
     const all = await piecesOf(id)
-    const { piece: first } = await started(id)
+    const { piece: first, basket } = await started(id)
+    await finish(basket.bundleId)
     await ok('sales', 'POST', `/production/one-first/${first.id}/answer`, { version: 1, answer: 'SAID_YES' })
     await force(`UPDATE "SalesOrder" SET status = 'PARTLY_SHIPPED' WHERE id = $1`, [id])
     expect((await piece(id)).step).toBe('YES')
@@ -352,7 +354,9 @@ describe('the way back', () => {
   it('answered: the answer goes back first; the guard refuses another order’s line, a second open piece and a delete', async () => {
     const id = await order()
     const { piece } = await started(id)
-    await ok('sales', 'POST', `/production/one-first/${piece.id}/answer`, { version: 1, answer: 'SAID_YES' })
+    // Said before it is made: only with a reason.
+    expect(await paths('sales', `/production/one-first/${piece.id}/answer`, { version: 1, answer: 'SAID_YES' })).toEqual(['override/FIRST_NOT_MADE'])
+    await ok('sales', 'POST', `/production/one-first/${piece.id}/answer`, { version: 1, answer: 'SAID_YES', override: { reason: 'Made-up: they saw a picture', codes: ['FIRST_NOT_MADE'] } })
     expect(await paths('sales', `/production/one-first/${piece.id}/undo`, {})).toEqual(['refusal/ANSWERED'])
     await expect(admin('DELETE FROM "FirstPiece" WHERE id = $1', [piece.id])).rejects.toThrow(/never deleted/)
     await expect(admin('UPDATE "FirstPiece" SET size = $2 WHERE id = $1', [piece.id, 'XX'])).rejects.toThrow(/never changes/)

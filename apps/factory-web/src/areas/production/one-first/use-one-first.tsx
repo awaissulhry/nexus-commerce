@@ -11,7 +11,7 @@ import { DoItAnywayWindow } from '../../../lib/window-shell/view/DoItAnywayWindo
 import { PrintSheet } from '../../sales/orders/record/print/sheet/PrintSheet'
 import { undoLost } from '../../../lib/undo/model'
 import { makeOneFirst, makeTheRest, readOneFirst, takeBackFirst, type OneFirst } from './api'
-import { firstPick, ONE_FIRST_NS, stopsSaid, type Pick } from './model'
+import { firstPick, NEWER, ONE_FIRST_NS, stopsSaid, type Pick } from './model'
 import { OneFirstWindow } from './view/OneFirstWindow'
 
 /**
@@ -48,6 +48,8 @@ export function useOneFirst({ onChanged }: { readonly onChanged: () => void }): 
   const [held, setHeld] = useState<{ readonly words: string; readonly warnings: readonly OverrideWarning[]; readonly go: (override: OverrideInput) => void } | null>(null)
   const [paper, setPaper] = useState<Paper | null>(null)
   const keys = useRef(new ActKeys())
+  const changed = useRef(onChanged)
+  changed.current = onChanged
 
   useEffect(() => {
     if (!orderId) return
@@ -81,7 +83,10 @@ export function useOneFirst({ onChanged }: { readonly onChanged: () => void }): 
           return setHeld({ words, warnings, go: (next) => void press(name, body, words, send, done, { ...next, reason: next.reason || (override?.reason ?? ''), codes }) })
         }
         setHeld(null)
-        setStops(stopsSaid(error, locale) ?? [t(lost ? 'lost' : 'failed')])
+        const said = stopsSaid(error, locale)
+        setStops(said?.map((one) => (one === NEWER ? t('newer') : one)) ?? [t(lost ? 'lost' : 'failed')])
+        // Somebody was faster: the page shows theirs.
+        if (said?.includes(NEWER)) changed.current()
       } finally {
         setBusy(false)
       }
@@ -100,7 +105,7 @@ export function useOneFirst({ onChanged }: { readonly onChanged: () => void }): 
         doneWithUndo({
           message: t('said.made', { order: offer.order.number, size: pick.size }),
           undo: async (key) => void (await takeBackFirst(api, answer.piece.id, key)),
-          refusal: (error) => stopsSaid(error, locale)?.[0] ?? null,
+          refusal: (error) => stopsSaid(error, locale)?.find((one) => one !== NEWER) ?? null,
           onAnswer: onChanged,
         })
       if (answer.basket) setPaper({ orderId, printId: null, firstPieceId: answer.piece.id, said })

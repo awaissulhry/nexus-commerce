@@ -41,7 +41,7 @@ const ORDER = {
   portalOrderRequests: { select: { subject: true }, orderBy: { createdAt: 'asc' }, take: 1 },
   prints: { where: { kind: 'FIRST' }, select: { id: true }, take: 1 },
   orderTeams: { where: { endedAt: null }, orderBy: { inCharge: 'desc' }, select: { team: { select: { id: true, name: true } } } },
-  lines: { where: { takenOut: false, kind: { not: 'FEE' } }, orderBy: { seq: 'asc' }, select: { siteId: true, quantity: true, style: { select: { name: true } } } },
+  lines: { where: { takenOut: false, kind: { not: 'FEE' } }, orderBy: { seq: 'asc' }, select: { id: true, siteId: true, quantity: true, style: { select: { name: true } } } },
 } as const satisfies Prisma.SalesOrderSelect
 export type OrderNow = Prisma.SalesOrderGetPayload<{ select: typeof ORDER }>
 

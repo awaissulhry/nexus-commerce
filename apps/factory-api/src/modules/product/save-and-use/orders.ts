@@ -48,6 +48,8 @@ export interface VersionRef {
 export interface OrderTicks {
   readonly take?: readonly string[] | undefined
   readonly leave?: readonly string[] | undefined
+  /** Only these orders; the others are not looked at (./take.ts). Left out: every order that waits. */
+  readonly only?: readonly string[] | undefined
 }
 
 export interface OrderPlan {
@@ -57,6 +59,8 @@ export interface OrderPlan {
   readonly partyId: string
   /** The version it has. */
   readonly version: number
+  /** That version, to go back to it. */
+  readonly versionId: string
   /** The version the customer said yes to; null: they said nothing, or it is the same for them. */
   readonly yesTo: number | null
   /** Why it keeps its version; null: it takes the new one. */
@@ -79,7 +83,7 @@ export async function planOrders(tx: CommandTx, styleId: string, to: VersionRef,
   const more = prepared.flatMap((workOrder) => workOrder.lineIds).filter((id) => !known.has(id))
   const all = [...open, ...(more.length === 0 ? [] : await tx.salesOrderLine.findMany({ where: { id: { in: [...new Set(more)] } }, select: LINE }))]
   // A line with no version of its own takes the one in use at the print.
-  const lines = all.filter((line) => line.styleRevisionId !== null && older.includes(line.styleRevisionId))
+  const lines = all.filter((line) => line.styleRevisionId !== null && older.includes(line.styleRevisionId) && (!ticks.only || ticks.only.includes(line.orderId)))
   if (lines.length === 0) return { orders: [], lines: [], prepared: [] }
 
   const orderIds = [...new Set(lines.map((line) => line.orderId))]
@@ -107,13 +111,17 @@ export async function planOrders(tx: CommandTx, styleId: string, to: VersionRef,
   for (const [index, workOrder] of prepared.entries()) if (await draftHeld(tx, workOrder)) for (const id of together[index]!) if (!stays.has(id)) stays.set(id, 'PLANNED')
   const kept = withPartners(stays, together)
   const revisionOf = new Map(versions.map((version) => [version.id, version.revision]))
+  const oldestOf = (ids: readonly string[]) => {
+    const versionId = [...ids].sort((a, b) => revisionOf.get(a)! - revisionOf.get(b)!)[0]!
+    return { version: revisionOf.get(versionId)!, versionId }
+  }
   return {
     orders: orders.map((order) => ({
       id: order.id,
       number: order.number,
       companyId: order.companyId,
       partyId: order.partyId,
-      version: Math.min(...lineOf(order.id).map((line) => revisionOf.get(line.styleRevisionId!) ?? to.revision)),
+      ...oldestOf(lineOf(order.id).map((line) => line.styleRevisionId!)),
       yesTo: yesses.get(order.id) ?? null,
       why: kept.get(order.id) ?? null,
     })),

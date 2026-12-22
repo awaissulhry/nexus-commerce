@@ -17,5 +17,6 @@
   "lost": "Nessuna risposta. Premi di nuovo: non si fa mai due volte.",
   "said": {
     "made": "{order}: prima si fa un pezzo in taglia {size}."
-  }
+  },
+  "newer": "Qualcuno ha cambiato questo ordine nel frattempo. Guardalo, poi premi di nuovo."
 }

@@ -114,7 +114,11 @@
     "askedCertificate": "{name} was asked about the certificate.",
     "askFailed": "The card could not be written: ask on its page.",
     "leftOut": "Some parts could not come along: look at its page.",
-    "undone": "Taken back. It is in the archive."
+    "undone": "Taken back. It is in the archive.",
+    "certificateWaits": {
+      "NOT_IN_USE": "The certificate is not put on it yet: say it when the product is in use.",
+      "OTHER_PARTS": "The certificate is not put on it: its leather, lining, protectors or thread are not the same. Quality looks first."
+    }
   },
   "problem": {
     "gone": "This product was changed or filled by somebody else. The list is new now.",
@@ -144,7 +148,10 @@
       "PICTURE": "Picture and design page",
       "PRICE": "Price",
       "MATERIALS": "Materials",
-      "ROUTE": "Route"
+      "ROUTE": "Route",
+      "AMOUNTS": "How much of a material",
+      "COLOUR": "Colour of a material",
+      "MINUTES": "Minutes of the route"
     },
     "line": {
       "CLASS": "Protective clothing needs its class",
@@ -155,7 +162,10 @@
       "PICTURE": "The basket’s card has no picture yet",
       "PRICE": "Nobody typed a price yet",
       "MATERIALS": "The app cannot say what to buy or what it costs",
-      "ROUTE": "It takes the normal route through all departments"
+      "ROUTE": "It takes the normal route through all departments",
+      "AMOUNTS": "A material has no amount: the app cannot say how much to buy",
+      "COLOUR": "A material has no colour: the app cannot say which one to buy",
+      "MINUTES": "A department has no minutes: its work counts nothing in the cost and in the plan"
     },
     "stops": {
       "NOTHING": "stops nothing",
@@ -173,7 +183,10 @@
       "PICTURE": "Add…",
       "PRICE": "Type it…",
       "MATERIALS": "Add…",
-      "ROUTE": "Choose…"
+      "ROUTE": "Choose…",
+      "AMOUNTS": "Type it…",
+      "COLOUR": "Choose…",
+      "MINUTES": "Type them…"
     },
     "who": "{name} does it",
     "nobody": "Nobody may do it yet",

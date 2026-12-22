@@ -55,7 +55,7 @@ export const makeOneFirstContract = defineContract({
 
 export const answerFirstContract = defineContract({
   params: pieceParams,
-  body: input({ version: z.number().int().min(1), answer: z.enum(FIRST_ANSWERS), note: z.string().trim().min(1).max(FIRST_NOTE_MAX).optional() }),
+  body: input({ version: z.number().int().min(1), answer: z.enum(FIRST_ANSWERS), note: z.string().trim().min(1).max(FIRST_NOTE_MAX).optional(), override: overrideField().optional() }),
   response: { 200: output({ piece: output({ id: id(), version: z.number().int(), state: z.enum(FIRST_PIECE_STATES) }) }) },
 })
 

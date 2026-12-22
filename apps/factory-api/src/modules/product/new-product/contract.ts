@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { businessDate, defineContract, id, input, output } from '@nexus/factory-domain/core/contracts'
 import { OPEN_CODES, OPEN_STOPS } from '@nexus/factory-domain/product/new-product/open'
-import { NEW_PRODUCT_PARTS } from '@nexus/factory-domain/product/new-product/rules'
+import { COVER_WAITS, NEW_PRODUCT_PARTS } from '@nexus/factory-domain/product/new-product/rules'
 import { PRODUCT_TYPES } from '@nexus/factory-domain/product/styles/rules'
 import { TITLE_MAX } from '@nexus/factory-domain/tasks/rules'
 
@@ -64,6 +64,8 @@ const made = output({
   stops: z.array(output({ code: z.string(), words: z.string() })),
   /** What came along. */
   copied: output({ steps: z.number().int(), materials: z.number().int(), colours: z.number().int(), label: z.boolean(), pictures: z.number().int(), certificates: z.array(z.string()) }),
+  /** "The certificate covers it too" was ticked and is not written: it is not in use yet, or its parts are not the same. null: it is, or nobody ticked it. */
+  certificateWaits: z.enum(COVER_WAITS).nullable(),
   /** What could not come along, in words. */
   notes: z.array(z.string()),
   /** Who was asked in the same press, and for what; `name` null: nobody holds the right yet, the card waits for one. */

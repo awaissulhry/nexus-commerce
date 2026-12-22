@@ -12,7 +12,7 @@ import { PRODUCT_STYLES_VIEW } from '@nexus/factory-domain/product/styles/permis
 import { revisionState, type RevisionSummary } from '@nexus/factory-domain/product/styles/revisions'
 import { garmentTracking, styleWarnings, type StyleFields } from '@nexus/factory-domain/product/styles/rules'
 import { decimalText } from '@nexus/factory-domain/product/units/units'
-import { StaleVersionError, type CommandCaller, type CommandTx } from '../../../core/command'
+import { StaleVersionError, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf, type RequestContext } from '../../../core/context'
 import { contextOf, mayWrite } from '../materials/store'
 import { routeSummaryOf } from './route-summary' // owb-pd1 1.2: "How it is made"
@@ -132,7 +132,7 @@ export type StyleRowData = StyleBaseRow & {
   readonly brandParty: { readonly id: string; readonly code: string; readonly legalName: string; readonly tradeName: string | null } | null
   readonly sizeScale: Ref
   readonly measurementTemplate: Ref | null
-  readonly copiedFrom: { readonly style: Ref; readonly revision: { readonly id: string; readonly revision: number } | null } | null
+  readonly copiedFrom: { readonly style: Ref & { readonly companyId: string | null; readonly brandPartyId: string | null }; readonly revision: { readonly id: string; readonly revision: number } | null } | null
 }
 
 /** The rows with their brand, scale, template and source (one query per kind, one after another). */
@@ -141,9 +141,10 @@ export async function withRefs(client: FactoryClient | CommandTx, rows: readonly
   const parties = await client.party.findMany({ where: { id: { in: ids((row) => row.brandPartyId) } }, select: { id: true, code: true, legalName: true, tradeName: true } })
   const scales = await client.sizeScale.findMany({ where: { id: { in: ids((row) => row.sizeScaleId) } }, select: { id: true, code: true, name: true } })
   const templates = await client.measurementTemplate.findMany({ where: { id: { in: ids((row) => row.measurementTemplateId) } }, select: { id: true, code: true, name: true } })
-  // W2b (B-W2b-25): the sources of copies. A copy is of its source's company (B-W2a-09), so whoever sees it sees its source.
+  // W2b (B-W2b-25): the sources of copies. A copy is of its source's company (B-W2a-09), but the source may be another customer's: who may
+  // not see that one reads no name of it (seenBy).
   const sourceIds = ids((row) => row.copiedFromStyleId)
-  const sources = sourceIds.length === 0 ? [] : await client.style.findMany({ where: { id: { in: sourceIds } }, select: { id: true, code: true, name: true } })
+  const sources = sourceIds.length === 0 ? [] : await client.style.findMany({ where: { id: { in: sourceIds } }, select: { id: true, code: true, name: true, companyId: true, brandPartyId: true } })
   const revisionIds = ids((row) => row.copiedFromRevisionId)
   const sourceRevisions = revisionIds.length === 0 ? [] : await client.styleRevision.findMany({ where: { id: { in: revisionIds } }, select: { id: true, revision: true } })
   const byId = <Row extends { id: string }>(list: readonly Row[]) => new Map(list.map((entry) => [entry.id, entry]))
@@ -164,6 +165,11 @@ export async function withRefs(client: FactoryClient | CommandTx, rows: readonly
     }
   })
 }
+
+/** Whether the person reaches the product another one was made like. */
+export const maySeeSource = (actor: Actor, source: { readonly companyId: string | null; readonly brandPartyId: string | null }): boolean => can(actor, PRODUCT_STYLES_VIEW, styleScope(source))
+/** The style as this person reads it: another customer's product it was made like is no word of theirs. */
+export const seenBy = (actor: Actor, row: StyleRowData): StyleRowData => (row.copiedFrom && !maySeeSource(actor, row.copiedFrom.style) ? { ...row, copiedFrom: null } : row)
 
 /** One style row with its references, or null. */
 export async function findStyleRow(client: FactoryClient | CommandTx, styleId: string): Promise<StyleRowData | null> {
@@ -483,14 +489,14 @@ export async function readStyle(caller: CommandCaller, styleId: string): Promise
   if (!isUuid(styleId)) throw new NotFoundError('Style not found.')
   const row = await caller.withClient((client) => findStyleRow(client, styleId))
   if (!row || !can(actorOf(context), PRODUCT_STYLES_VIEW, styleScope(row))) throw new NotFoundError('Style not found.') // B-PR-10
-  return row
+  return seenBy(actorOf(context), row)
 }
 
-/** The style and its parts as the command left them (its answer). */
-export async function styleViewInTx(tx: CommandTx, styleId: string): Promise<StyleView> {
+/** The style and its parts as the command left them (its answer), as the person who sent it reads it. */
+export async function styleViewInTx({ tx, context }: Pick<CommandTools, 'tx' | 'context'>, styleId: string): Promise<StyleView> {
   const row = await findStyleRow(tx, styleId)
   if (!row) throw new NotFoundError('Style not found.')
-  return styleViewOf(row, await readParts(tx, row))
+  return styleViewOf(seenBy(actorOf(context), row), await readParts(tx, row))
 }
 
 /** The scale as the caller may see it. */

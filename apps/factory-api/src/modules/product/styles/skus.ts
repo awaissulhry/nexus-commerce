@@ -146,7 +146,7 @@ export async function generateSkus(caller: CommandCaller, styleId: string, body:
     if (applied.created.length === 0) tools.audit({ recordType: 'Style', recordId: styleId, companyId: locked.companyId, after: { skus: { created: [] } } })
     emitSkus(tools, style, applied)
     const codes = new Map(colourways.map((colourway) => [colourway.id, colourway.code]))
-    return { dryRun: false, skus: describe(applied.created, codes), style: await styleViewInTx(tx, styleId) }
+    return { dryRun: false, skus: describe(applied.created, codes), style: await styleViewInTx(tools, styleId) }
   }).catch((error: unknown) => {
     if (isUniqueViolation(error)) throw new ConflictError('Another SKU was made at the same time: load the style and generate again.')
     throw error
@@ -207,7 +207,7 @@ export async function updateSku(caller: CommandCaller, styleId: string, skuId: s
     tools.audit({ recordType: 'Variant', recordId: skuId, companyId: locked.companyId, before: { sku: current.sku, ...shape(current) }, after: { sku: current.sku, ...shape({ gtin: gtin === undefined ? current.gtin : gtin, status: move ?? current.status }) } })
     const style = { id: styleId, code: locked.code, companyId: locked.companyId }
     emitSkus(tools, style, { created: [], archived: move === 'ARCHIVED' ? 1 : 0, restored: move === 'ACTIVE' ? 1 : 0 }, gtin !== undefined ? 1 : 0)
-    return styleViewInTx(tx, styleId)
+    return styleViewInTx(tools, styleId)
   }).catch((error: unknown) => {
     if (isUniqueViolation(error)) throw new ConflictError('This GTIN is on another SKU already.')
     throw error

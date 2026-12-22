@@ -15,7 +15,7 @@ export const HOODIE = product('hd01', 'Hoodie', { productType: 'OTHER', kind: 'H
 export const BORA = design('d1', 'Winter suit Bora')
 export const RAIN = design('d2', 'Rain jacket', { order: null, customer: { id: 'p2', name: 'Demo Racing' }, files: 0 })
 export const OFFER: Offer = { products: [RACE, TEAM, HOODIE], designs: [BORA, RAIN], guess: 'rs26', may: { release: true, certificate: true } }
-export const MADE: Made = { product: { id: 'new', code: 'DEMO-NEW', name: 'Race suit 2027', version: 3 }, released: true, stops: [], copied: { steps: 6, materials: 14, colours: 3, label: true, pictures: 0, certificates: [] }, notes: [], asked: [], askFailed: false, mayUndo: true }
+export const MADE: Made = { product: { id: 'new', code: 'DEMO-NEW', name: 'Race suit 2027', version: 3 }, released: true, stops: [], copied: { steps: 6, materials: 14, colours: 3, label: true, pictures: 0, certificates: [] }, certificateWaits: null, notes: [], asked: [], askFailed: false, mayUndo: true }
 export const OPEN: StillOpen = {
   things: [
     { code: 'CERTIFICATE', stops: 'LAW', words: null, mine: false, who: 'Quinn Quality', ask: 'CERTIFICATE' },
