@@ -17,7 +17,7 @@ import { garmentsAt } from '@nexus/factory-domain/production/baskets/garments'
 import { garmentsAtCheck } from '@nexus/factory-domain/quality/release/basket'
 import { PRODUCTION_SCAN } from '@nexus/factory-domain/production/scans/permissions'
 import { QUALITY_GARMENTS_RELEASE, QUALITY_INSPECTIONS_RECORD, QUALITY_INSPECTIONS_VIEW } from '@nexus/factory-domain/quality/final/permissions'
-import { standingKey, standingScans, voidedIds, type ScanFact, type ScanOperation } from '@nexus/factory-domain/production/scans/rules'
+import { CAME_BACK_REASON, standingKey, standingScans, voidedIds, type ScanFact, type ScanOperation } from '@nexus/factory-domain/production/scans/rules'
 import { openStretchOf, stretchesOf, takeOverAnywayOf } from '@nexus/factory-domain/production/terminal/rules'
 import { floorFaceOf, type LogActorRow } from '@nexus/factory-domain/sales/order-log/faces'
 import type { CommandCaller } from '../../../core/command'
@@ -37,6 +37,7 @@ import { netReleasedOf, standingChecksOf } from '../../quality/final/basket-chec
 import { checkRightsOf, checkStandingOf, readFinalHeader } from './check-state'
 import { myWorkMessages } from '../dispatch/mywork-messages'
 import { floorOrOffice, systemView } from '../scans/access'
+import { readCorrectionRequests } from '../scans/corrections-store'
 import { deviceStationOf, readBundleScans, readOperations, siteTimeZone, workerNames, type OperationRow, type Reader } from '../scans/store'
 import { bundleCard } from '../scans/views'
 import { scanSubjectFor } from '../settings/subject'
@@ -202,12 +203,15 @@ function historyOf(input: { readonly reports: readonly { readonly serverTime: Da
   })
 }
 
-/** Whether a correction of the count that stands at the basket's step, asked since it came back, waits for its answer (scans.ts: it stays until then). */
-async function countWaitsHere(caller: CommandCaller, scans: readonly ScanFact[], place: BasketPlace, moves: readonly MoveFact[]): Promise<boolean> {
+/** The new count of the basket's step, asked since it came back, that waits for its answer (scans.ts: the basket stays until then); null: none. */
+async function countWaitsHere(caller: CommandCaller, scans: readonly ScanFact[], place: BasketPlace, moves: readonly MoveFact[], readerId: string | null): Promise<BasketView['countWaits']> {
   const cameBack = lastMove(moves)
-  if (place.how !== 'MOVE' || place.operationId === null || cameBack === null) return false
+  if (place.how !== 'MOVE' || place.operationId === null || cameBack === null) return null
   const counted = [...standingScans(scans).values()].find((scan) => scan.workOrderOperationId === place.operationId)
-  return counted !== undefined && (await caller.withClient((client) => client.scanCorrectionRequest.count({ where: { scanId: counted.id, status: 'PENDING', serverTime: { gt: cameBack.serverTime } } }))) > 0
+  if (!counted) return null
+  const asked = (await caller.withClient((client) => readCorrectionRequests(client, { scanIds: [counted.id], status: 'PENDING' }))).find((request) => request.reason === CAME_BACK_REASON && Date.parse(request.serverTime) > cameBack.serverTime.getTime())
+  if (!asked) return null
+  return { requestId: asked.id, version: asked.version, good: asked.goodQuantity, scrap: asked.scrapQuantity, rework: asked.reworkQuantity, lines: asked.defects.map(({ kind, reason, quantity }) => ({ kind, reason, quantity })), mine: readerId !== null && asked.askedById === readerId }
 }
 
 /** GET /production/baskets/:bundleId (see the file's head). */
@@ -490,7 +494,7 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
     quality,
     check,
     sentBack,
-    countWaits: await countWaitsHere(caller, facts.scans, facts.place, facts.moves),
+    countWaits: hidden ? null : await countWaitsHere(caller, facts.scans, facts.place, facts.moves, floor?.actorId ?? null),
     passes, // owr-s5-c15-fold
     next: { operationId: nextId, department: look(nextId) },
     notes: notes.map((note) => ({ at: note.at, words: note.text, fileIds: [] })),

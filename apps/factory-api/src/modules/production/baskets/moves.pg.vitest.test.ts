@@ -220,7 +220,7 @@ describe('the second Done (POST /production/scans after a move back)', () => {
     const read = () => ok('worker', 'GET', `/production/baskets/${A.bundle2}`)
     // The seed asks a correction of the first round's count: it holds no good Done (the case above), and it is answered before the count is asked again.
     for (const old of await admin<{ id: string }>(`SELECT id FROM "ScanCorrectionRequest" WHERE "bundleId" = $1 AND "workOrderOperationId" = $2 AND status = 'PENDING'`, [A.bundle2, A.sew])) expect((await call('approves', 'POST', `/production/scans/corrections/${old.id}/refuse`, { note: 'Made-up: the first count was right' })).statusCode).toBeLessThan(300)
-    expect((await read()).countWaits).toBe(false)
+    expect((await read()).countWaits).toBeNull()
     const before = await counts()
     const moves = async () => (await admin<{ n: number }>('SELECT count(*)::int AS n FROM "BasketMove" WHERE "bundleId" = $1', [A.bundle2]))[0]!.n
     const at = await moves()
@@ -236,7 +236,9 @@ describe('the second Done (POST /production/scans after a move back)', () => {
     expect((await send(torn)).json()).toMatchObject({ replayed: true, countAsked: true })
     const requests = await admin<{ id: string; good: number; scrap: number; status: string; worker: string }>(`SELECT id, "goodQuantity" AS good, "scrapQuantity" AS scrap, status::text AS status, "askedById"::text AS worker FROM "ScanCorrectionRequest" WHERE "bundleId" = $1 AND "workOrderOperationId" = $2 AND status = 'PENDING'`, [A.bundle2, A.sew])
     expect(requests).toEqual([{ id: expect.any(String), good: here - 1, scrap: 1, status: 'PENDING', worker: A.operator }])
-    expect((await read()).countWaits).toBe(true)
+    expect((await read()).countWaits).toEqual({ requestId: requests[0]!.id, version: 1, good: here - 1, scrap: 1, rework: 0, lines: [{ kind: 'SCRAP', reason, quantity: 1 }], mine: true })
+    // The team leader's phone reads the same, and may answer: it is not theirs.
+    expect((await ok('lead', 'GET', `/production/baskets/${A.bundle2}`)).countWaits).toMatchObject({ requestId: requests[0]!.id, mine: false })
     // Nothing moved, no second count; and until the answer no Done carries it past.
     expect([await counts(), await moves(), (await placeOf(A.bundle2)).operationId]).toEqual([before, at, A.sew])
     const early = await send({ code, good: here, clientScanId: clientId() } as never)

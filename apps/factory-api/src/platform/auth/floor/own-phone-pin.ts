@@ -1,7 +1,10 @@
+import type { FastifyRequest } from 'fastify'
 import { DomainError } from '@nexus/factory-domain/core/errors'
 import { OWN_PHONE_PIN_ISSUE, staysSignedIn } from '@nexus/factory-domain/auth/floor/session'
 import type { CommandTools } from '../../../core/command'
-import { floorSteppedUp } from './step-up'
+import type { Clock } from '../../../core/time'
+import { floorSessionOf } from './authenticator'
+import { FloorStepUpRequiredError, floorSteppedUp } from './step-up'
 
 /**
  * "Do it anyway" on a person's own phone. A shared tablet signs out after some minutes without a touch, so whoever passes a stop there has
@@ -32,4 +35,14 @@ export async function pinOnOwnPhone({ tx, context, now }: Pick<CommandTools, 'tx
   // No open session: the request came in with one (the authenticator), so it ended this moment; the next request asks a new sign-in.
   if (!device?.currentSession || !staysSignedIn(device)) return
   if (device.currentSession.workerId !== context.actorId || !floorSteppedUp(device.currentSession.pinVerifiedAt, now)) throw new OwnPhonePinError()
+}
+
+/**
+ * A yes or a no that needs the PIN, on any page of the floor: as step-up.ts requireFloorStepUp, and on a person's own phone the refusal lets the
+ * app ask the PIN over the page and send the same act again, so a page needs no PIN step of its own.
+ */
+export function requireFloorSignature(auth: { readonly clock: Clock }, request: FastifyRequest, words: string): void {
+  const session = floorSessionOf(request)
+  if (floorSteppedUp(session.pinVerifiedAt, auth.clock.now())) return
+  throw session.device.mode === 'PHONE' ? new OwnPhonePinError(words) : new FloorStepUpRequiredError()
 }

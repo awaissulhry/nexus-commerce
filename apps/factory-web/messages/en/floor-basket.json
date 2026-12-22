@@ -513,8 +513,6 @@
     "photo": "Photo",
     "sentBack": "Quality sent it back",
     "cameBack": "It came back: work on it again",
-    "countWaits": "Your team leader has the new count.",
-    "countWaitsLine": "The basket stays here until they say yes. Then it goes on by itself.",
     "passedWaits": "Passed. Not released yet.",
     "passedByYou": "Passed by you, {time}",
     "passedAt": "Passed at {time}",

@@ -28,6 +28,12 @@ export function pieceCallOf<Type extends { readonly id: string; readonly code: s
 export const openPieceCallOf = (problem: { readonly callId: string; readonly typeCode: string } | null, kept: string | null): string | null =>
   problem && isPieceCall(problem.typeCode) ? problem.callId : kept
 
+/** What is wrong, in English and as it was tapped. */
+export interface Told {
+  readonly inEnglish: string
+  readonly asTapped: string
+}
+
 /** What the call says: the reason in English, which the office reads, and in the words the person tapped. */
 export const tellWords = (inEnglish: string, asTapped: string): string => (inEnglish === asTapped ? inEnglish : `${inEnglish} · ${asTapped}`)
 

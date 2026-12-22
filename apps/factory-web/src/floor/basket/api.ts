@@ -90,6 +90,9 @@ export type WorkState = (typeof WORK_STATES)[number]
 const callFlagSchema = z.object({ callId: z.string(), typeCode: z.string(), state: z.string(), minutes: z.number(), escalated: z.boolean(), spot: z.number().int().nullable().optional(), to: z.enum(['DESIGNER', 'TEAM_LEADER']).nullable().optional(), withCustomer: z.boolean().optional().default(false), heard: heardSchema.nullable().optional(), mine: z.boolean().optional() })
 export type CallFlag = z.infer<typeof callFlagSchema>
 
+const countWaitsSchema = z.object({ requestId: z.string(), version: z.number().int(), good: z.number().int(), scrap: z.number().int(), rework: z.number().int(), lines: z.array(z.object({ kind: z.enum(['SCRAP', 'REWORK']), reason: z.string(), quantity: z.number().int() })), mine: z.boolean() })
+export type CountWaits = z.infer<typeof countWaitsSchema>
+
 const qualityStepSchema = z.object({
   code: z.string(),
   words: z.string(),
@@ -236,8 +239,8 @@ export const basketReadSchema = z.object({
   check: checkSchema.nullable().optional(),
   /** Sent back with "Not good" and not at Quality again yet: what is wrong. Optional (no default): an older server sends none. */
   sentBack: z.object({ note: z.string().nullable() }).nullable().optional(),
-  /** Its count at this step waits for the team leader's yes: it stays until then. Optional: an older server sends none. */
-  countWaits: z.boolean().optional(),
+  /** Its new count at this step waits for the team leader's yes: it stays until then. `mine`: asked here. Optional: an older server sends none. */
+  countWaits: countWaitsSchema.nullable().optional(),
   next: z.object({ operationId: z.string().nullable(), department: departmentLookSchema.nullable() }).nullable().optional().default(null),
   notes: z.array(z.object({ at: z.string(), words: z.string(), fileIds: z.array(z.string()) })).optional().default([]),
   designPageHref: z.string().nullable().optional().default(null),

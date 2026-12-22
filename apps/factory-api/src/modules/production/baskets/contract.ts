@@ -230,8 +230,11 @@ export const basketView = output({
   check: output({ way: checkWay.omit({ inspectionId: true }).nullable(), rights: checkRights.nullable(), standing: checkStanding.nullable() }).nullable(),
   /** Quality sent it back and it is not there again yet: what is wrong (the move's note), the first thing the step's person reads. */
   sentBack: output({ note: z.string().nullable() }).nullable(),
-  /** It came back and something was found bad: its count at this step waits for a yes, and it stays until then. */
-  countWaits: z.boolean(),
+  /**
+   * It came back and something was found bad: its new count at this step waits for a yes (`POST /production/scans/floor/corrections/:requestId/
+   * approve` with `version`), and it stays until then. `mine`: this reader asked it, so another person answers. Null: none.
+   */
+  countWaits: output({ requestId: id(), version: z.number().int(), good: z.number().int(), scrap: z.number().int(), rework: z.number().int(), lines: z.array(output({ kind: z.enum(['SCRAP', 'REWORK']), reason: z.string(), quantity: z.number().int() })), mine: z.boolean() }).nullable(),
   next: output({ operationId: id().nullable(), department: departmentView.nullable() }),
   /** The office's notes for the floor of its work order (read only); a note carries no file on the floor. */
   notes: z.array(output({ at: instant(), words: z.string(), fileIds: z.array(id()) })),

@@ -13,7 +13,7 @@ import { FloorState } from '../../../frame/view/FloorState'
 import { floorDate } from '../../../format'
 import { useFloorFormatLocale } from '../../../use-floor-locale'
 import { HidePhoto } from '../../../tasks/cutting/view/HidePhoto'
-import { teamPictureOf, type BasketOwnFact, type BasketRead, type ToMeasure } from '../../api'
+import { teamPictureOf, type CountWaits as CountWaitsRow, type BasketOwnFact, type BasketRead, type ToMeasure } from '../../api'
 import { BasketDock, DockChip, dockDraws, type BasketDockModel, type DockAction } from '../../dock/BasketDock'
 import { QcCard, type QcAction, type QcCardModel } from '../../dock/QcCard'
 import { AskCard, AskWindow, NotesTile, PhotoTile, PhotoWindow, ProblemCard } from '../../help'
@@ -22,7 +22,7 @@ import { useFloorChatOn } from '../../../chat/store' // owr-s5-3
 import { ChatTile } from '../../../chat/view/parts' // owr-s5-3
 import { departmentToneClass } from '../../../../lib/department/model'
 import { useFloorWords } from '../../../../lib/floor-words/FloorWords'
-import { basketNameOf, readyOf, type BasketView, type StepBarModel, type StepBarStep } from '../../model'
+import { garmentsHere, basketNameOf, readyOf, type BasketView, type StepBarModel, type StepBarStep } from '../../model'
 import { BASKET_NS, BasketPic, RowFlags, StateFlag, StepName } from '../../parts'
 import { WorkerMark } from '../../row-words'
 import { LeaderRow, StepsWindow } from '../../steps'
@@ -50,6 +50,7 @@ import { NotGoodSheet, type NotGoodAction, type NotGoodModel } from '../../check
 import { PointSheet, type PointSheetAction } from '../../check/PointSheet'
 import { SignSheet, type SignAction, type SignSheetModel } from '../../check/SignSheet'
 import { SizeChip } from '../../check/SizeChip'
+import { CountWaits } from '../../counts/CountWaits'
 import type { QualityStep } from '../../api'
 import '../../team-take.css'
 import '../../basket.css'
@@ -162,7 +163,7 @@ export interface BasketPageViewModel {
   /** Sent back with "Not good": what is wrong, in the reader's language; null or absent: it was not. */
   readonly sentBack?: { readonly words: string | null } | null
   /** Its new count waits for the team leader's yes. */
-  readonly countWaits?: boolean
+  readonly countWaits?: CountWaitsRow | null
 }
 
 export type BasketPageAction =
@@ -305,7 +306,8 @@ function Basket({ model, view, read, onAction }: { readonly model: BasketPageVie
           {view.basket.words.size ? (
             <span className="fw-ck-sizeline">
               <SizeChip size={view.basket.words.size} toMeasure={view.basket.words.toMeasure === true} />
-              <span>{tb('facts.pieces', { count: view.basket.quantity })}</span>
+              {/* what is in it now: a garment counted bad is none to work on */}
+              <span>{tb('facts.pieces', { count: garmentsHere(view.basket) })}</span>
             </span>
           ) : null}
           <span className="fw-bk-flags fw-bk-head-flags">
@@ -329,17 +331,10 @@ function Basket({ model, view, read, onAction }: { readonly model: BasketPageVie
         {waiting ? <CheckCard standing={waiting} busy={model.dock.busy} fresh={model.justPassed ?? false} labelReason={model.label?.reason ?? null} language={model.label?.language ?? 'en'} onRelease={() => onAction({ type: 'releaseChecked' })} onWithoutLabel={() => onAction({ type: 'labelOpen' })} /> : null}
         {/* Not checked yet, and a paper is missing: said before the check, with who adds it */}
         {ahead.length > 0 ? <AheadCard waits={ahead} labelReason={model.label?.reason ?? null} language={model.label?.language ?? 'en'} onWithoutLabel={() => onAction({ type: 'labelOpen' })} /> : null}
-        {model.countWaits ? (
-          <div className="fw-bk-needs" data-tone="warning" role="status">
-            <Hourglass aria-hidden="true" />
-            <div className="fw-bk-needs-text">
-              <span className="fw-bk-needs-title">{fw('check.countWaits')}</span>
-              {tb('check.countWaitsLine')}
-            </div>
-          </div>
-        ) : null}
+        {/* Something in it is bad since it came back: the new count waits for the team leader's yes, given here */}
+        {model.countWaits ? <CountWaits waits={model.countWaits} problem={view.flags?.problem ?? null} onChanged={changed} /> : null}
         {/* It came back: what is wrong stands first, before the step and the facts */}
-        {model.sentBack ? (
+        {model.sentBack && !model.countWaits ? (
           <div className="fw-bk-needs" data-tone="warning" role="status">
             <RotateCcw aria-hidden="true" />
             <div className="fw-bk-needs-text">
@@ -675,7 +670,7 @@ function Facts({ view, timeZone }: { readonly view: BasketView; readonly timeZon
         {basket.smallParts || basket.quantity > 1 ? (
           <li className="fw-bk-fact">
             <Package aria-hidden="true" />
-            <bdi>{tb('facts.pieces', { count: basket.quantity })}</bdi>
+            <bdi>{tb('facts.pieces', { count: garmentsHere(basket) })}</bdi>
           </li>
         ) : null}
         {own

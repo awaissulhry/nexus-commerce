@@ -574,12 +574,15 @@ export async function reportInCommand(tools: CommandTools, work: ReportWork): Pr
     // basket waits here for the yes; the corrected count is newer than the move back, so it moves the basket on by itself.
     const counted = standing.get(standingKey(locked.bundle.id, doneAt!)) ?? null
     const bad = work.counts.scrap + work.counts.rework > 0
-    // One asked since it came back holds it; an older one is about the first round, and holds only a second ask of the same count.
+    // The ask of such a Done holds the basket until its answer; any other (the first round's, the office's) holds only a second ask of the same count.
     const cameBackAt = lastMove(basket.moves)?.serverTime.getTime() ?? 0
     const pending = counted ? await readCorrectionRequests(tx, { scanIds: [counted.id], status: 'PENDING' }) : []
-    if (pending.some((request) => bad || Date.parse(request.serverTime) > cameBackAt)) refuse(countWaitsRefusal(locked.bundle.code))
+    if (pending.some((request) => bad || (request.reason === CAME_BACK_REASON && Date.parse(request.serverTime) > cameBackAt))) refuse(countWaitsRefusal(locked.bundle.code))
     if (bad) {
       if (!counted || onBehalf || context.deviceId === null) return refuse(countStandsRefusal(locked.bundle.code))
+      // Behind the final check no count gets worse: the release is taken back first (as at the first Done), or nobody could say yes.
+      const checked = await checkStopsParting(tx, { id: locked.bundle.id, code: locked.bundle.code, workOrderId: workOrder.id })
+      if (checked) return refuse(checked)
       const found = cameBackCounts({ standing: counted, standingLines: (await readDefects(tx, [counted.id])).get(counted.id) ?? [], here: garmentsAt(locked.bundle, basket.route, doneAt!, flow), found: work.lines })
       const counts = { good: found.good, scrap: found.scrap, rework: found.rework }
       const no = correctionAskRefusal({ workOrder, bundle: { code: locked.bundle.code, quantity: flow.quantity }, standing: flow.standing, target: counted, operations, scans, counts, lines: found.lines, targetLines: [], viewer: { scanSubject, workerId: person, stationId: work.stationId }, pending: false, forOther: true, guarded: true })

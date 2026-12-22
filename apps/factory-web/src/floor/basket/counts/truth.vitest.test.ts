@@ -2,7 +2,7 @@ import { createElement, type ReactElement, type ReactNode } from 'react'
 import { renderToString } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import { FloorWordsProvider } from '../../../lib/floor-words/provider'
-import { messagesFor } from '../../../lib/i18n/messages'
+import { createTranslator, messagesFor } from '../../../lib/i18n/messages'
 import { FLOOR_NAMESPACES } from '../../tasks/routes'
 import { I18nProvider } from '../../../lib/i18n/provider'
 import { isPieceCall } from '../../tasks/help/six'
@@ -17,6 +17,7 @@ vi.mock('./use-reasons', () => ({ useCountReasons: () => ({ tiles: () => [], lab
 
 const { CorrectionSent } = await import('./CorrectionSent')
 const { GoodNow } = await import('./GoodNow')
+const { countWords } = await import('./CountWaits')
 const { NotAllGood } = await import('./NotAllGood')
 const draw = (element: ReactElement) => renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', FLOOR_NAMESPACES) }, createElement(FloorWordsProvider, { locale: 'en', children: element }))).replace(/<!-- -->/g, '')
 const nothing = () => undefined
@@ -62,5 +63,17 @@ describe('"Not all good" of a basket that came back', () => {
       expect(FLOOR_REFUSALS).toContain(code)
       expect(problemWordsOf({ kind: 'refused', code, message: 'raw', fix: null }, ((key: string) => key) as never)).toContain(code)
     }
+  })
+})
+
+describe('the new count that waits for the team leader\'s yes', () => {
+  const words = (waits: Parameters<typeof countWords>[0]) => {
+    const t = createTranslator('en', messagesFor('en', ['floor-counts'])['floor-counts']!)
+    return countWords(waits, (_, reason) => ({ TEAR: 'Tear or hole', STAIN: 'Stain', SEAM: 'Seam' })[reason] ?? reason, t)
+  }
+
+  it('says every number with its reason; the number of a reason only where there are several', () => {
+    expect(words({ good: 1, scrap: 1, rework: 0, lines: [{ kind: 'SCRAP', reason: 'TEAR', quantity: 1 }] })).toBe('1 good · 1 bad: Tear or hole')
+    expect(words({ good: 7, scrap: 3, rework: 2, lines: [{ kind: 'SCRAP', reason: 'TEAR', quantity: 2 }, { kind: 'SCRAP', reason: 'STAIN', quantity: 1 }, { kind: 'REWORK', reason: 'SEAM', quantity: 2 }] })).toBe('7 good · 3 bad: 2 × Tear or hole, 1 × Stain · 2 to repair: Seam')
   })
 })

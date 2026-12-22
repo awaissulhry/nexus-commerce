@@ -513,8 +513,6 @@
     "photo": "Foto",
     "sentBack": "L'ha rimandato la qualità",
     "cameBack": "È tornato: lavoralo di nuovo",
-    "countWaits": "Il capo squadra ha il nuovo conteggio.",
-    "countWaitsLine": "Il cesto resta qui finché dice sì. Poi va avanti da solo.",
     "passedWaits": "Superato. Non ancora rilasciato.",
     "passedByYou": "Superato da te, {time}",
     "passedAt": "Superato alle {time}",

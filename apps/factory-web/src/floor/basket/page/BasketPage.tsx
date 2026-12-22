@@ -32,7 +32,7 @@ import { BASKET_NS } from '../parts'
 import { countsOf } from '../counts/model'
 import { GoodNow } from '../counts/GoodNow'
 import { NotAllGood } from '../counts/NotAllGood'
-import { openPieceCallOf, tellPiece, tellWords } from '../counts/tell'
+import { openPieceCallOf, tellPiece, tellWords, type Told } from '../counts/tell'
 import { ToldLine } from '../help/view/ToldLine'
 import { takeStart } from '../start-next'
 // owr-s5-14 (W-82): the changed design's words without the note's prefix.
@@ -383,13 +383,13 @@ export function BasketPage({ code }: { readonly code: string }) {
   const [goodNow, setGoodNow] = useState<string | null>(null)
   const openPieceCall = openPieceCallOf(view?.flags?.problem ?? null, untold)
   /** Done: every garment here is good; or with the counts of "Not all good". */
-  const done = (counts?: ReturnType<typeof countsOf>) => {
+  const done = (counts?: ReturnType<typeof countsOf>, told?: Told) => {
     // Something was said to be wrong with this basket and that call is still open: asked once, then the Done goes as always.
     if (counts === undefined && openPieceCall !== null && goodNow !== openPieceCall) return setAskGoodNow(true)
     setAskGoodNow(false)
-    return sendDone(counts)
+    return sendDone(counts, told)
   }
-  const sendDone = (counts?: ReturnType<typeof countsOf>) =>
+  const sendDone = (counts?: ReturnType<typeof countsOf>, told?: Told) =>
     act(async () => {
       const operationId = view ? hereOperationOf(view) : null
       if (!view || !operationId) return { kind: 'unavailable' }
@@ -406,9 +406,11 @@ export function BasketPage({ code }: { readonly code: string }) {
       if (sent.kept) {
         flash = { code: view.basket.code, to: nextDept, moved: false, saved: true }
       } else if (sent.answer.ok && sent.answer.value.countAsked === true) {
-        // It came back and something is bad: the team leader has the new count, the basket stays (its page says so).
+        // It came back and something is bad: the new count waits for the team leader's yes, the basket stays (its page says so), and they are
+        // called to it: the call opens this page for them.
         feedback('success')
         setCountsOpen(false)
+        if (told) await tellPiece({ api, queue, online, deviceId: store.device?.device.id ?? null, read: view, note: tellWords(`New count: ${told.inEnglish}`, `${tc('waits.new')}: ${told.asTapped}`) })
         await read(scanned)
         return null
       } else if (sent.answer.ok) {
@@ -999,7 +1001,7 @@ export function BasketPage({ code }: { readonly code: string }) {
         sign: sign && view ? { act: sign.act, stage: sign.stage, busy: sign.busy, pinProblem: sign.pinProblem, code: basketNameOf(view.basket.code), size: view.basket.words.size, pieces: tb('facts.pieces', { count: view.check?.standing?.garments ?? view.check?.rights?.garments ?? view.basket.quantity }), name: me.worker.displayName, secondName: view.check?.rights?.secondName ?? false, missing: notReleasedWords(tb, stillWaits(waitsAheadOf(view.check), sign.body.override?.reason), locale), without: sign.body.override ? labelReasonWords(sign.body.override.reason, locale) : null } : null,
         justPassed,
         label: { reason: labelReason, open: labelOpen, language: locale },
-        countWaits: view?.countWaits === true,
+        countWaits: view?.countWaits ?? null,
         sentBack: view?.sentBack ? { words: view.sentBack.note === null ? null : faultOfNote(view.sentBack.note, locale) } : null,
       }}
       onFrame={onFrame}
@@ -1018,7 +1020,7 @@ export function BasketPage({ code }: { readonly code: string }) {
         busy={busy}
         problem={countsOpen ? problem : null}
         onClose={() => setCountsOpen(false)}
-        onSend={(counts) => void done(counts)}
+        onSend={(counts, told) => void done(counts, told)}
         onTell={(told) => void tellNone(told)}
       />
     ) : null}
