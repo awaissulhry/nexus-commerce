@@ -71,6 +71,8 @@ export const createNoticeContract = defineContract({
     label: z.string().max(200).optional(),
     /** Start from the languages (texts, not PDFs) of the version in force. Default true. */
     copyTexts: z.boolean().optional(),
+    /** With no version in force to copy: start from the sample texts (factory-domain privacy/samples). Default false. */
+    sample: z.boolean().optional(),
   }),
   response: { 201: output({ notice: noticeView }) },
 })
@@ -223,8 +225,8 @@ export const overviewContract = defineContract({
       companies: z.array(
         output({
           company: companyRef,
-          duties: z.array(output({ key: z.enum(['register', 'publicNotice', 'staffNotice', 'workerNotice', 'dpia']), done: z.boolean(), words: z.string() })),
-          notices: output({ WORKER_FLOOR: inForceView, OFFICE_STAFF: inForceView, PRIVACY_PUBLIC: inForceView }),
+          duties: z.array(output({ key: z.enum(['register', 'publicNotice', 'staffNotice', 'portalTerms', 'workerNotice', 'dpia']), done: z.boolean(), words: z.string() })),
+          notices: output({ WORKER_FLOOR: inForceView, OFFICE_STAFF: inForceView, PRIVACY_PUBLIC: inForceView, PORTAL_TERMS: inForceView }),
           dpia: output({ id: id(), versionNo: z.number().int(), signedOn: businessDate().nullable(), reviewDueOn: businessDate().nullable() }).nullable(),
           activities: count(),
           /** Each site of the company: may real floor work start (the privacy gate and the floor rules), in words. */

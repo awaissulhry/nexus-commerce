@@ -5,7 +5,7 @@ import { LOCALES } from '../../../../lib/i18n/locales'
 import { messagesFor } from '../../../../lib/i18n/messages'
 import { I18nProvider } from '../../../../lib/i18n/provider'
 import { ANNA, APEX, BRANDS, DARIO, designScreen, FIONA, MOTO, PAOLO, TINA, TODAY, VERA, VITO } from './fixtures'
-import { actsAtOnce, comeBack, daysUntil, draftFor, draftProblems, filterCounts, linkToGive, needsCode, ownAdmin, quickEnds, rolesFor, rowActs, shownBrands } from './model'
+import { actsAtOnce, comeBack, daysUntil, draftFor, draftProblems, filterCounts, invites, linkToGive, needsCode, ownAdmin, quickEnds, rolesFor, rowActs, shownBrands } from './model'
 
 // The windows draw in the page's body: here in place, so their words can be read.
 vi.mock('react-dom', async (orig) => ({ ...(await orig<typeof import('react-dom')>()), createPortal: (node: unknown) => node }))
@@ -126,6 +126,25 @@ describe('what is drawn', () => {
     expect(page).toContain('iPhone, Milan')
     expect(page).toContain('fw-lg-acts is-brand')
     expect(draw('list', 'it')).toContain('Con invito, nessun ingresso')
+  })
+  it('while the portal rules are missing the page and the window say so first, with the button that opens the window to write them', () => {
+    const door = '/admin/privacy?company=0190f0e2-1640-7000-8000-000000000001&amp;write=PORTAL_TERMS'
+    for (const id of ['list-rules', 'card-rules', 'invite-rules']) {
+      const page = draw(id)
+      expect(page, id).toContain('No login yet: the portal rules are not published.')
+      expect(page, id).toMatch(new RegExp(`href="[^"]*${door.replace(/[?]/g, '\\?')}"[^>]*>Read and publish…`))
+    }
+    // Before the first field, and the press waits for it.
+    const window = draw('invite-rules')
+    expect(window.indexOf('Read and publish…')).toBeLessThan(window.indexOf('type="email"'))
+    expect(window).toMatch(/role="status"[^>]*>First the portal rules</)
+    const ask = draw('list-rules-ask')
+    expect(ask).toContain('the portal rules of Seed Factory A are not published')
+    expect(ask).toContain('Ask Otto Owner')
+    expect(ask).not.toContain('Read and publish…')
+    for (const id of ['list', 'card', 'invite']) expect(draw(id), id).not.toContain('portal rules')
+    // A new password for somebody who was here is no invitation.
+    expect([invites({ kind: 'invite', brand: APEX, person: null }), invites({ kind: 'newLink', brand: MOTO, person: PAOLO }), invites({ kind: 'newLink', brand: BRANDS[2]!, person: VERA }), invites({ kind: 'pause', brand: MOTO, person: ANNA })]).toEqual([true, true, false, false])
   })
   it('the windows say what happens before it does', () => {
     expect(draw('new-password')).toContain('Vera chooses a new password with it. The old one stops then.')

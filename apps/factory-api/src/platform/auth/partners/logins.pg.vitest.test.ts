@@ -106,6 +106,32 @@ describe('GET /partners/logins', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     expect(await loginOf(alpha.partyId, nora.id)).toMatchObject({ state: 'NO_LINK', way: 'INVITATION' })
   })
 
+  it('while the portal terms are not published: says so before anybody types, with who may publish them; nothing once they are', async () => {
+    expect((await read()).body).toMatchObject({ rulesMissing: [] })
+    expect((await brandOf(empty)).rulesMissingAt).toBeNull()
+    const early = await addTenant(h, 'logins-early')
+    const companyId = early.companies[0]!.id
+    const owner = await addUser(h, early, { email: 'owner@logins-early.example.com', role: 'owner' })
+    const clerk = await addUser(h, early, { email: 'sales@logins-early.example.com', role: 'sales' })
+    const viewer = await addUser(h, early, { email: 'viewer@logins-early.example.com', role: 'read_only' })
+    const as = async (user: { email: string; password: string }) => {
+      const browser = new Browser(h.app)
+      await browser.signIn('logins-early', user.email, user.password)
+      await enrolTotp(h, browser)
+      return browser
+    }
+    const sam = await as(clerk)
+    // Nothing is made yet: the page says it all the same.
+    expect((await read(sam)).body).toMatchObject({ brands: [], rulesMissing: [{ company: { id: companyId }, mayPublish: false, ask: { id: owner.id } }] })
+    const made = await sam.post('/parties/new-customer', { type: 'BRAND', name: 'Seed Early', country: 'IT' })
+    expect(made.status, JSON.stringify(made.body)).toBe(201)
+    const [brand] = (await read(sam, made.body.party.id)).body.brands
+    expect(brand).toMatchObject({ rulesMissingAt: companyId, may: { invite: true } })
+    expect((await read(await as(owner))).body.rulesMissing).toEqual([{ company: { id: companyId, name: expect.any(String) }, mayPublish: true, ask: null }])
+    // Who gives no logins hears nothing of it.
+    expect((await read(await as(viewer))).body).toMatchObject({ rulesMissing: [], brands: [{ rulesMissingAt: null }] })
+  })
+
   it('says who asks for a new link', async () => {
     const vera = await invite(alpha.partyId, 'vera', 'customer-buyer')
     expect((await startByLink(await portalBrowser(h), tokenOf(vera.link))).status).toBe(200)
