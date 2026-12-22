@@ -2,7 +2,7 @@ import { sessionGrants } from '@nexus/factory-domain/auth/roles/roles'
 import { DECLARATIONS_GENERATE } from '@nexus/factory-domain/compliance/declarations/permissions'
 import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
-import { can, type Permission, type ScopedRecord } from '@nexus/factory-domain/core/permissions'
+import { can, holds, type Permission, type ScopedRecord } from '@nexus/factory-domain/core/permissions'
 import { eventFor } from '@nexus/factory-domain/events/define'
 import { DECLARATIONS_MANAGE } from '@nexus/factory-domain/product/compliance/permissions'
 import { SHIPPING_CUSTOMS_MANAGE } from '@nexus/factory-domain/shipping/customs/permissions'
@@ -35,21 +35,38 @@ export interface AskBody {
   readonly salesOrderId?: string | undefined
 }
 
-const MAKERS: Readonly<Record<AskBody['paper'], readonly Permission[]>> = { DECLARATION: [DECLARATIONS_MANAGE, DECLARATIONS_GENERATE], LEAFLET: [DECLARATIONS_MANAGE], CUSTOMS_INVOICE: [SHIPPING_CUSTOMS_MANAGE], POSTAL_FORM: [SHIPPING_CUSTOMS_MANAGE], EXPORT_ENTRY: [SHIPPING_CUSTOMS_MANAGE] }
+/**
+ * Who makes which paper: one of these ways, with every right of it; the first way first (who may only generate a declaration does not upload the
+ * signed one). A customs paper says what the goods cost: only who sees prices makes it.
+ */
+const PRICE = 'money.price' as Permission
+const MAKERS: Readonly<Record<AskBody['paper'], readonly (readonly Permission[])[]>> = {
+  DECLARATION: [[DECLARATIONS_MANAGE], [DECLARATIONS_GENERATE]],
+  LEAFLET: [[DECLARATIONS_MANAGE]],
+  CUSTOMS_INVOICE: [[SHIPPING_CUSTOMS_MANAGE, PRICE]],
+  POSTAL_FORM: [[SHIPPING_CUSTOMS_MANAGE, PRICE]],
+  EXPORT_ENTRY: [[SHIPPING_CUSTOMS_MANAGE]],
+}
 
 /** Whose work it is: an active person who may make it and may keep a task on that record, the one with the narrowest role first; never who asks. */
-async function makerOf(tools: CommandTools, rights: readonly Permission[], scope: ScopedRecord, recordType: string, asker: string): Promise<{ readonly id: string; readonly name: string; readonly locale: string | null } | null> {
+async function makerOf(tools: CommandTools, ways: readonly (readonly Permission[])[], scope: ScopedRecord, recordType: string, asker: string): Promise<{ readonly id: string; readonly name: string; readonly locale: string | null } | null> {
   const { tx, now } = tools
   const tenantId = tenantOf(tools.context)
-  const people = await tx.user.findMany({ where: { status: 'ACTIVE', id: { not: asker } }, orderBy: [{ displayName: 'asc' }, { id: 'asc' }], take: 200, select: { id: true, displayName: true, locale: true } })
+  // Only who holds a role with one of the rights is read: every one of them, however many people there are.
+  const people = await tx.user.findMany({
+    where: { status: 'ACTIVE', id: { not: asker }, roleAssignments: { some: { role: { audience: 'OFFICE', permissions: { hasSome: [...new Set(ways.flat())] } } } } },
+    orderBy: [{ displayName: 'asc' }, { id: 'asc' }],
+    select: { id: true, displayName: true, locale: true },
+  })
   const roles = await heldRolesOf(tx, people.map((person) => person.id), now)
   const makers = people.flatMap((person) => {
     const held = roles.get(person.id) ?? []
     const actor = { audience: 'office' as const, tenantId, grants: sessionGrants({ requireMfa: false }, held, true) }
-    return rights.some((right) => can(actor, right, scope)) ? [{ person, holds: new Set(held.flatMap((entry) => entry.role.permissions)).size }] : []
+    const way = ways.findIndex((rights) => rights.every((right) => (right === PRICE ? holds(actor, right) : can(actor, right, scope))))
+    return way < 0 ? [] : [{ person, way, holds: new Set(held.flatMap((entry) => entry.role.permissions)).size }]
   })
-  // Whose work it is before who may do everything: the narrower role first, then by name.
-  for (const { person } of makers.sort((a, b) => a.holds - b.holds)) if (await mayBeAssigned(tx, tenantId, person.id, scope, true, now, recordType)) return { id: person.id, name: person.displayName, locale: person.locale }
+  // The better way first; then whose work it is before who may do everything: the narrower role, then by name.
+  for (const { person } of makers.sort((a, b) => a.way - b.way || a.holds - b.holds)) if (await mayBeAssigned(tx, tenantId, person.id, scope, true, now, recordType)) return { id: person.id, name: person.displayName, locale: person.locale }
   return null
 }
 

@@ -208,6 +208,9 @@ async function undoShippedInCommand(tools: CommandTools, shipmentId: string, bod
     },
     select: { id: true },
   })
+  // Goods the customer fetched: who took them, the plate and the note they signed were of this pick-up. The next one has its own.
+  const pickUp = current.transportBy === 'RECIPIENT'
+  if (pickUp) await tools.tx.shipment.update({ where: { id: current.id }, data: { collectedByName: null, vehiclePlate: null, collectionSignatureFileId: null }, select: { id: true } })
   tools.audit({
     action: 'shipping.shipUndone',
     recordType: 'Shipment',
@@ -223,6 +226,7 @@ async function undoShippedInCommand(tools: CommandTools, shipmentId: string, bod
       freightCleared: ruleFreight,
       evidenceCleared: row.transportEvidence === 'AWAITED',
       manifestLetGo: letGo ? row.manifestId : null,
+      ...(pickUp ? { pickUpCleared: true } : {}),
     },
     reason,
   })

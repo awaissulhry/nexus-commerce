@@ -124,7 +124,17 @@ describe('customs from the country the box leaves', () => {
     try {
       const away = await papersOf(id)
       expect(away.customs).toEqual({ from: 'PK', fromSaid: true, other: null, site: null, to: 'DE', destination: 'EXPORT', by: 'AGENT', ownRules: false })
-      expect(said(away.papers).slice(-2)).toEqual(['CUSTOMS_INVOICE MISSING CUSTOMS mine', 'EXPORT_ENTRY AGENT AGENT'])
+      // It says what the goods cost: who sees no prices asks for it, and is never told that it is theirs to make.
+      expect(said(away.papers).slice(-2)).toEqual(['CUSTOMS_INVOICE MISSING CUSTOMS', 'EXPORT_ENTRY AGENT AGENT'])
+      const tenant = { id: w.tenantId, slug: 'papers-needed', companies: [{ id: w.companyId, code: 'SCA' }] }
+      await addUser(w.h, tenant, { email: 'willa.warehouse@example.com', role: 'warehouse' })
+      const ask = (paper: string) => post('/shipping/papers-needed/ask', { paper, shipmentId: id })
+      const first = await ask('CUSTOMS_INVOICE')
+      const assignee = async (taskId: string) => (await w.admin<Json>(`SELECT u.email FROM "Task" t LEFT JOIN "User" u ON u.id = t."assigneeId" WHERE t.id = $1`, [taskId]))[0]!.email
+      expect(await assignee(first.body.taskId)).not.toBe('willa.warehouse@example.com')
+      await w.force(`DELETE FROM "Task" WHERE id = $1`, [first.body.taskId])
+      await addUser(w.h, tenant, { email: 'fran.finance@example.com', role: 'finance' })
+      expect(await assignee((await ask('CUSTOMS_INVOICE')).body.taskId)).toBe('fran.finance@example.com')
       expect(away.stops).toBe(0)
       const tab = await exportOf(id)
       expect(tab).toMatchObject({ needed: true, from: 'PK', papersBy: 'AGENT', eori: null, declarationHeld: 'OTHER_COUNTRY' })
@@ -166,7 +176,7 @@ describe('customs from the country the box leaves', () => {
     const switched = await w.office('answerer', 'PUT', url, { by: 'US', version: (await read()).version })
     expect(switched.status, switched.text).toBe(200)
     expect(switched.body.changed).toBe(true)
-    expect(said((await papersOf(id)).papers).slice(-3)).toEqual(['CUSTOMS_INVOICE MISSING CUSTOMS mine', 'POSTAL_FORM AFTER CUSTOMS', 'EXPORT_ENTRY MISSING CUSTOMS mine'])
+    expect(said((await papersOf(id)).papers).slice(-3)).toEqual(['CUSTOMS_INVOICE MISSING CUSTOMS', 'POSTAL_FORM AFTER CUSTOMS', 'EXPORT_ENTRY MISSING CUSTOMS mine'])
     expect((await w.office('answerer', 'PUT', url, { by: 'AGENT', version: (await read()).version })).status).toBe(200)
   })
 })
@@ -197,7 +207,7 @@ describe('out of our warehouse the next border counts', () => {
     expect((await get(`/shipping/warehouse-legs?salesOrderId=${w.orders.alpha2}`)).body.legs.find((leg: Json) => leg.shipmentId === id)).toMatchObject({ border })
     const [{ name: trades }] = (await w.admin<Json>(`SELECT coalesce("tradeName", "legalName") AS name FROM "Party" WHERE id = $1`, [w.alpha])) as [Json]
     expect((await get('/shipping/our-warehouses')).body.warehouses.flatMap((site: Json) => site.atWarehouse).find((row: Json) => row.shipmentId === id)).toMatchObject({ border, customer: { name: trades } })
-    expect(said(now.papers)).toEqual(expect.arrayContaining(['CUSTOMS_INVOICE MISSING CUSTOMS mine', 'EXPORT_ENTRY AGENT AGENT']))
+    expect(said(now.papers)).toEqual(expect.arrayContaining(['CUSTOMS_INVOICE MISSING CUSTOMS', 'EXPORT_ENTRY AGENT AGENT']))
     const tab = await exportOf(id)
     expect(tab).toMatchObject({ needed: true, destination: { country: 'CH' } })
     expect(tab.papers.held).not.toBe('NOT_EXPORT')

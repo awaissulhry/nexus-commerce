@@ -11,7 +11,7 @@ import { mayOn, officeContextOf } from '../access'
 import { declarationOf } from '../customs/declarations'
 import { countryOf, leavingFrom, shipToPlace } from '../customs/facts'
 import { lawHoldsFor } from '../documents/law'
-import { customsDocumentsOf } from '../customs/papers'
+import { customsDocumentsOf, seesValuesOf } from '../customs/papers'
 import { readDocuments } from '../documents/read'
 import { officeShipment } from '../shipments/shipments'
 import type { ShipmentHeader } from '../store'
@@ -56,7 +56,7 @@ export async function readPapers(db: CommandTx, context: OfficeContext, shipment
       .filter((style) => style.documentsRequired)
       .map((style) => ({ styleId: style.styleId, code: style.code, name: style.name, revision: style.revision, declaration: !missing(style.styleId, style.revision, 'DECLARATION_OF_CONFORMITY'), leaflet: !missing(style.styleId, style.revision, 'USER_INFORMATION') })),
     customs: { destination, by, fromEu: isEuState(from), invoice: customs.some((document) => document.kind === 'COMMERCIAL_INVOICE'), postalForm: (postal?.kind as 'CN22' | 'CN23' | undefined) ?? null, entry: entry ? { mrn: entry.mrn } : null },
-    may: { note: mayOn(context, SHIPPING_DDT_ISSUE, shipment), law: mayOn(context, DECLARATIONS_MANAGE, place) || mayOn(context, DECLARATIONS_GENERATE, place), customs: mayOn(context, SHIPPING_CUSTOMS_MANAGE, shipment) },
+    may: { note: mayOn(context, SHIPPING_DDT_ISSUE, shipment), law: mayOn(context, DECLARATIONS_MANAGE, place) || mayOn(context, DECLARATIONS_GENERATE, place), customs: mayOn(context, SHIPPING_CUSTOMS_MANAGE, shipment) && seesValuesOf(context), entry: mayOn(context, SHIPPING_CUSTOMS_MANAGE, shipment) },
   })
   const papers: PapersView['papers'] = []
   for (const need of needs) papers.push({ ...need, asked: need.state === 'MISSING' ? await askedFor(db, need, shipment.id) : null })

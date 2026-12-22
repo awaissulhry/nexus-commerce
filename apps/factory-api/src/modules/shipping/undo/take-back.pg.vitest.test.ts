@@ -229,6 +229,9 @@ describe('goods the customer fetches', () => {
     await happened(id, 'PACKED', 'SHIPPED')
     expect((await row(id)).status).toBe('DELIVERED')
 
+    // Who took them is of this pick-up: it goes with it, the next one is asked again.
+    await w.force(`UPDATE "Shipment" SET "collectedByName" = 'Seed Driver', "vehiclePlate" = 'AB 123' WHERE id = $1`, [id])
+
     // One press brings both back, or nothing: a stop of the leaving leaves the delivery as it was.
     const both = (codes: string[]) => post(`/shipping/shipments/${id}/undo-delivered`, { here: true, override: { reason, codes } })
     const half = await both(['DELIVERY_UNDO'])
@@ -236,6 +239,7 @@ describe('goods the customer fetches', () => {
     expect((await row(id)).status).toBe('DELIVERED')
     const whole = await both(['DELIVERY_UNDO', 'SHIP_UNDO'])
     expect([whole.status, whole.body.shipment?.status], whole.text).toEqual([200, 'PACKED'])
+    expect((await w.admin<Json>(`SELECT "collectedByName" AS name, "vehiclePlate" AS plate, "collectionSignatureFileId" AS file FROM "Shipment" WHERE id = $1`, [id]))[0]).toEqual({ name: null, plate: null, file: null })
     // A box a courier brought is not here with one press.
     const brought = await left(0, '52')
     const refused = await post(`/shipping/shipments/${brought}/undo-delivered`, { here: true, override: { reason, codes: ['DELIVERY_UNDO', 'SHIP_UNDO'] } })
@@ -295,6 +299,11 @@ describe('goods that travel with their invoice', () => {
     expect(await door(tuesday)).toMatchObject({ stop: 'TRAVELS_WITH_INVOICE' })
     expect((await back(tuesday)).status).toBe(409)
     expect((await row(tuesday)).status).toBe('SHIPPED')
+    expect(await door(monday)).toMatchObject({ held: null })
+    // More pieces typed on it than its box carried: the rest is of another box of this line and size, so that one stays gone too.
+    await w.force(`UPDATE "InvoiceLine" SET quantity = 2 WHERE "invoiceId" = $1 AND kind = 'GOODS'`, [invoice.id])
+    expect(await door(monday)).toMatchObject({ stop: 'TRAVELS_WITH_INVOICE' })
+    await w.force(`UPDATE "InvoiceLine" SET quantity = 1 WHERE "invoiceId" = $1 AND kind = 'GOODS'`, [invoice.id])
     expect(await door(monday)).toMatchObject({ held: null })
     // An invoice nobody made from a shipment may stand for either: both stay gone.
     await w.force(`UPDATE "AuditLog" SET action = 'invoices.create' WHERE "recordType" = 'Invoice' AND "recordId" = $1 AND action = 'invoices.fromShipment'`, [invoice.id])
