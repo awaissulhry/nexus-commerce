@@ -6,8 +6,8 @@ import { can } from '@nexus/factory-domain/core/permissions'
 import { markMoney } from '@nexus/factory-domain/money/marked'
 import { voidProblems } from '@nexus/factory-domain/payments/payments'
 import { PAYMENTS_RECORD, PAYMENTS_VOID } from '@nexus/factory-domain/payments/permissions'
-import { undoVerdictOf } from '@nexus/factory-domain/sales/orders/money-plan'
-import { command, type CommandCaller, type CommandTools } from '../../core/command'
+import { undoVerdictOf, type UndoFacts } from '@nexus/factory-domain/sales/orders/money-plan'
+import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../core/command'
 import { actorOf } from '../../core/context'
 import { honourPeriodLocks } from '../accounting/period-guard'
 import { settleOrders } from '../invoicing/from-shipment/settlement'
@@ -36,6 +36,21 @@ export interface UndoPaymentBody {
 
 const actorIdOf = (tools: Pick<CommandTools, 'context'>): string | null => (tools.context.audience === 'office' ? tools.context.actorId : null)
 
+/** Whether the money on a deposit request may come off it now, and why not (the plan read's verdict; the month's lock is the void's own refusal). */
+export async function depositUndoVerdict(tx: CommandTx, request: { readonly id: string } & UndoFacts['request'], writeOffStanding: boolean) {
+  const td02s = await tx.invoice.findMany({ where: { docType: 'TD02', depositRequestId: request.id }, select: { id: true, status: true, grossTotal: true } })
+  const issued = td02s.filter((row) => row.status !== 'DRAFT' && row.status !== 'REJECTED')
+  const credits = issued.length > 0 ? await tx.invoice.findMany({ where: { docType: 'TD04', status: { not: 'DRAFT' }, creditOfId: { in: issued.map((row) => row.id) } }, select: { creditOfId: true, grossTotal: true } }) : []
+  return undoVerdictOf({
+    mayAct: true,
+    request: { status: request.status, fiscalDocument: request.fiscalDocument },
+    depositInvoiceIssued: issued.some((row) => credits.filter((credit) => credit.creditOfId === row.id).reduce((sum, credit) => sum + credit.grossTotal, 0) < row.grossTotal),
+    depositInvoiceDraft: td02s.some((row) => row.status === 'DRAFT'),
+    writeOffStanding,
+    hardLocked: false,
+  })
+}
+
 /** POST /payments/:paymentId/undo. */
 export async function undoDepositPayment(caller: CommandCaller, paymentId: string, body: UndoPaymentBody, idempotencyKey?: string): Promise<{ payment: PaymentDetail; undone: { depositRequestId: string; reversed: string[]; voided: boolean } }> {
   const payment = await officePayment(caller, paymentId, PAYMENTS_RECORD)
@@ -59,18 +74,8 @@ export async function undoDepositPayment(caller: CommandCaller, paymentId: strin
       const live = allocations.filter((row) => row.reversalOfId === null && !reversedIds.has(row.id) && row.depositRequestId === request.id)
       if (live.length === 0) throw new InvalidStateError('This payment places nothing on this deposit request: there is nothing to undo.')
       // Held in words, as the plan read says it (its verdict; the HARD month lock is the void's own refusal below).
-      const td02s = await tx.invoice.findMany({ where: { docType: 'TD02', depositRequestId: request.id }, select: { id: true, status: true, grossTotal: true } })
-      const issued = td02s.filter((row) => row.status !== 'DRAFT' && row.status !== 'REJECTED')
-      const credits = issued.length > 0 ? await tx.invoice.findMany({ where: { docType: 'TD04', status: { not: 'DRAFT' }, creditOfId: { in: issued.map((row) => row.id) } }, select: { creditOfId: true, grossTotal: true } }) : []
       const standing = await tx.paymentWriteOff.findFirst({ where: { paymentId: current.id, reversalOfId: null, reversals: { none: {} } }, select: { id: true } })
-      const verdict = undoVerdictOf({
-        mayAct: true,
-        request: { status: request.status, fiscalDocument: request.fiscalDocument },
-        depositInvoiceIssued: issued.some((row) => credits.filter((credit) => credit.creditOfId === row.id).reduce((sum, credit) => sum + credit.grossTotal, 0) < row.grossTotal),
-        depositInvoiceDraft: td02s.some((row) => row.status === 'DRAFT'),
-        writeOffStanding: standing !== null,
-        hardLocked: false,
-      })
+      const verdict = await depositUndoVerdict(tx, request, standing !== null)
       if (!verdict.may) throw new DomainError('conflict', verdict.why!.en, [{ path: `undo/${verdict.code}`, message: verdict.why!.en }])
       // The payment's allocations on this request reversed (append-only rows).
       const reversed: string[] = []

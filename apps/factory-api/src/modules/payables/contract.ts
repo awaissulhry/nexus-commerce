@@ -351,7 +351,8 @@ export const payContract = defineContract({
   body: input({
     version: version(),
     paidOn: businessDate(),
-    paymentRef: z.string().trim().min(1).max(PAYABLES_LIMITS.paymentRef),
+    /** The bank's words of the transfer; absent: they are not at hand (the payment gets a reference of its own). */
+    paymentRef: z.string().trim().max(PAYABLES_LIMITS.paymentRef).nullish(),
     periodLockOverride: periodLockOverride.optional(),
   }),
   response: one,

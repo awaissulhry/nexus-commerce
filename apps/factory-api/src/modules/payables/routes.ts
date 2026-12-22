@@ -45,6 +45,9 @@ import { approveProposalContract, candidatesContract as proposalCandidatesContra
 import { moneyControls } from './proposal/controls'
 import { approveProposal, cancelProposal, createProposal, getProposal, listProposals, proposalCandidates, putProposalLines, recordProposalPaid, sendBackProposal } from './proposal/proposals'
 import { getRemittanceSettings, putRemittanceSettings } from './proposal/remittance'
+import { payManyContract, takeBackPaidContract, toPayContract } from './to-pay/contract'
+import { payMany, takeBackPaid } from './to-pay/pay'
+import { toPay } from './to-pay/to-pay'
 import { bookFeeContract, subcontractMatchContract } from './subcontract-match/contract'
 import { bookInvoiceFee, invoiceSubcontractMatch } from './subcontract-match/match'
 
@@ -80,6 +83,10 @@ export default defineRoutes('payables', manifest, async (app) => {
   app.post('/payables/invoices/:invoiceId/approve', { schema: approveContract }, async (request) => approveInvoice(request, request.params.invoiceId, request.body, idempotencyKeyFrom(request)))
   app.post('/payables/invoices/approve', { schema: bulkApproveContract }, async (request) => approveMany(request, request.body, idempotencyKeyFrom(request)))
   app.post('/payables/invoices/:invoiceId/withdraw-approval', { schema: reasonContract }, async (request) => withdrawApproval(request, request.params.invoiceId, request.body, idempotencyKeyFrom(request)))
+  // To pay: the list, several paid with one press, a wrong "paid" taken back.
+  app.get('/payables/to-pay', { schema: toPayContract }, async (request) => toPay(request, request.query))
+  app.post('/payables/invoices/pay', { schema: payManyContract }, async (request) => payMany(request, request.body, idempotencyKeyFrom(request)))
+  app.post('/payables/invoices/take-back', { schema: takeBackPaidContract }, async (request) => takeBackPaid(request, request.body, idempotencyKeyFrom(request)))
   app.post('/payables/invoices/:invoiceId/pay', { schema: payContract }, async (request) => payInvoice(request, request.params.invoiceId, request.body, idempotencyKeyFrom(request)))
 
   app.get('/payables/sdi', { schema: sdiStatusContract }, async (request) => sdiStatus(request, request.query))

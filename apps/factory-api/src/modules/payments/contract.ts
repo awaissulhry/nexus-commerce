@@ -137,6 +137,8 @@ export const recordPaymentContract = defineContract({
     notTheSame: z.boolean().optional(),
     internalNote: z.string().trim().max(2000).nullish(),
     allocations: z.array(allocationInput).max(MAX_ALLOCATIONS_PER_REQUEST).optional(),
+    /** The customer's "I paid" this money answers; absent: the one that says this amount, when there is exactly one. */
+    noticeId: id().optional(),
     periodLockOverride: periodLockOverride.optional(),
   }),
   response: { 201: one },
@@ -157,6 +159,13 @@ export const undoPaymentContract = defineContract({
     periodLockOverride: periodLockOverride.optional(),
   }),
   response: { 200: output({ payment: paymentView, undone: output({ depositRequestId: id(), reversed: z.array(id()), voided: z.boolean() }) }) },
+})
+
+/** The whole payment taken back (./take-back.ts): off everything it paid, then out of the books, with why. */
+export const takeBackContract = defineContract({
+  params: paymentParams,
+  body: input({ reason: z.string().trim().min(3).max(500), version, periodLockOverride: periodLockOverride.optional() }),
+  response: { 200: output({ payment: paymentView, takenBack: output({ invoices: z.array(output({ id: id(), number: z.string().nullable() })), depositRequests: z.array(id()), bankLine: z.boolean() }) }) },
 })
 
 export const voidContract = defineContract({

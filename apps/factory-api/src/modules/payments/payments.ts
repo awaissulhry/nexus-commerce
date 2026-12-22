@@ -15,6 +15,7 @@ import { honourPeriodLocks } from '../accounting/period-guard'
 import type { PeriodLockOverride } from '@nexus/factory-domain/accounting/contracts'
 import { markDepositPaid } from '../sales/deposits/deposits'
 import { lockAll, lockMoney } from './locks'
+import { answerNoticeWith } from './notices'
 import { refundedOf } from './refunds'
 import { overpaymentsWrittenOff, overpaymentWrittenOff, underpaymentWrittenOff } from './write-offs/sums'
 import { PAYMENT_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance' // N33
@@ -170,6 +171,8 @@ export interface RecordPaymentInput {
   readonly notTheSame?: boolean | undefined
   readonly internalNote?: string | null | undefined
   readonly allocations?: readonly AllocationInput[] | undefined
+  /** The customer's "I paid" this money answers. */
+  readonly noticeId?: string | undefined
   /** B-W2a-F8: the reason a payment dated inside a SOFT-locked month goes in anyway. */
   readonly periodLockOverride?: PeriodLockOverride | undefined
 }
@@ -273,6 +276,7 @@ export async function recordPayment(caller: CommandCaller, body: RecordPaymentIn
     const { result } = await command(caller, { name: 'payments.record', idempotencyKey, input: body }, async (tools) => {
       const payment = await insertPayment(tools, checked, body.periodLockOverride)
       await allocateInCommand(tools, payment, body.allocations ?? [])
+      await answerNoticeWith(tools, payment, body.noticeId)
       return { payment: await paymentDetail(tools.tx, (await readPayment(tools.tx, payment.id))!) }
     })
     return result
