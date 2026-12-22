@@ -492,7 +492,9 @@ describe('T.1: the gallery draws the list’s states, both languages, the walls 
 
   it('keeps every pinned case and adds the busy list, the band doors, the roles’ bars and the windows', () => {
     const ids = screen.cases.map((item) => item.id)
-    expect(ids).toEqual(expect.arrayContaining(['list', 'loading', 'error', 'empty', 'filtered-empty', 'no-access', 'read-only', 'selection', 'new', 'block', 'archive']))
+    expect(ids).toEqual(expect.arrayContaining(['list', 'loading', 'error', 'empty', 'filtered-empty', 'no-access', 'read-only', 'selection', 'block', 'archive']))
+    // New brand is a window of its own, with its own gallery (customers/new-brand).
+    expect(ids).not.toContain('new')
     expect(ids).toEqual(expect.arrayContaining(['busy', 'busy-wide', 'band-pressed', 'band-pressed-empty', 'view-zero', 'search-none', 'limited', 'band-failed', 'sort-code', 'sort-capped', 'customise']))
     expect(ids).toEqual(expect.arrayContaining(['bar-owner', 'bar-sales', 'bar-finance', 'bar-pm', 'bar-warehouse', 'bar-readonly', 'task', 'task-r47', 'task-one', 'sup-read', 'sup-pick', 'sup-running', 'sup-done', 'block-noton', 'archive-noton', 'bulk-receipt']))
     expect(ids).toEqual(expect.arrayContaining(['view-vies', 'view-invoice']))
