@@ -38,6 +38,7 @@ import { redisIdMemory, viewFollowCron } from './platform/notifications/view-fol
 // B-W2b-388: reminders come back (every minute).
 import { remindersCron } from './platform/tasks/reminders/reminders'
 import { exportExpiryCron } from './platform/exports/expire'
+import { keptAnswersCron } from './platform/kept-answers/away'
 import { exportHandlers } from './platform/exports/worker'
 import { assertNoFakeAccountsInProduction } from './platform/gateway/boot'
 import { importHandlers } from './platform/imports/worker'
@@ -476,6 +477,8 @@ if (mode === 'worker') {
 } else {
   const crons: CronJob[] = [outboxLagCron({ database, kit, log }), rolesSyncCron({ database, log }), certificateExpiryCron({ database, log }), sdiPollCron({ database, log }), trackingPollCron({ database, log }), nightlyPlanCron({ database, log }), exportExpiryCron({ database, log })]
   crons.push(standardReasonsCron({ database, log }))
+  // What commands answered goes after its thirty days.
+  crons.push(keptAnswersCron({ database, log }))
   // B-W2a-20: the daily digests people turned on.
   crons.push(digestCron({ database, log }))
   // B-W2a-33: the exception rules' evaluation and the date timers' firing.

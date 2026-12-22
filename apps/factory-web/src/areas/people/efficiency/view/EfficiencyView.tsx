@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from 'react'
 import { MoreHorizontal, SlidersHorizontal } from 'lucide-react'
-import { Banner, Menu } from '@nexus/ui/components'
+import { Banner, Card, EmptyState, Menu } from '@nexus/ui/components'
 import { SectionLayout, type SectionLayoutValue, type SectionSpec } from '@nexus/ui/patterns'
 import { Button, Select, Toggle } from '@nexus/ui/primitives'
 import { DateRangePicker, UpdatedAsOf } from '../../../../lib/i18n/ds-parts'
@@ -84,6 +84,8 @@ export interface EfficiencyModel {
 
 export interface EfficiencyActions {
   onAddress?: (change: Partial<EfficiencyAddress>) => void
+  /** A site chosen on the page: the same as in the top bar. */
+  onSite?: (siteId: string) => void
   onRetrySight?: () => void
   onRetry?: () => void
   onRetryReview?: () => void
@@ -209,9 +211,28 @@ function Efficiency({ model, actions }: { model: EfficiencyModel; actions?: Effi
         </Banner>
       )}
 
-      <SectionLayout sections={model.specs} value={model.layout} onChange={() => undefined} className="fw-ef-sections">
-        {Object.fromEntries(EFFICIENCY_SECTIONS.map((id) => [id, panels[id]]))}
-      </SectionLayout>
+      {model.sight.status === 'allSites' ? (
+        // The figures and the rules about them are one site's: one box that asks which, never one empty box for each panel.
+        <Card padded>
+          <EmptyState
+            title={t('privacy.which')}
+            description={t('privacy.pickSiteBody')}
+            action={
+              <span className="fw-ef-sites">
+                {model.scope.sites.map((site) => (
+                  <Button key={site.id} onClick={() => actions?.onSite?.(site.id)}>
+                    {site.name}
+                  </Button>
+                ))}
+              </span>
+            }
+          />
+        </Card>
+      ) : (
+        <SectionLayout sections={model.specs} value={model.layout} onChange={() => undefined} className="fw-ef-sections">
+          {Object.fromEntries(EFFICIENCY_SECTIONS.map((id) => [id, panels[id]]))}
+        </SectionLayout>
+      )}
 
       {address.day && <span className="fw-pp-hint">{t('operations.dayShown', { day: formatDate(`${address.day}T12:00:00Z`, { locale }) })}</span>}
 
