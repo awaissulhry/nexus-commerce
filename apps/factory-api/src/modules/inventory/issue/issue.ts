@@ -5,6 +5,7 @@ import { can, type Permission } from '@nexus/factory-domain/core/permissions'
 import { parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
 import { issueDecision, PICKED_REASONS, returnDecision, reversalRefusal, undoRefusal, type HideState, type Refusal } from '@nexus/factory-domain/inventory/issue/rules'
 import { quantityText, reversalOf } from '@nexus/factory-domain/inventory/ledger/moves'
+import { blockHolds } from '@nexus/factory-domain/inventory/locations-depth/blocks'
 import { baseQuantityOf } from '@nexus/factory-domain/inventory/ledger/units'
 import { INVENTORY_ISSUE, INVENTORY_ISSUE_OVER, INVENTORY_REVERSE } from '@nexus/factory-domain/inventory/permissions'
 // owr-ov-f: the override kit on the office issue (BLOCKS F22, F23, F26, F27, F33).
@@ -36,6 +37,7 @@ import { heldShades, shadeFactsOf, shadeOverrideOf, shadeRuleFor } from '../rese
 import { remnantSizeRefusalAt } from '../remnants/size'
 // B-W2b-289 (SCM-179): the site's default issue place (taken from first) and return place (when none is named).
 import { defaultPlaceFor } from '../locations-depth/defaults'
+import { blockToday, dayOf } from '../locations-depth/places'
 import { assertRemnantMoveReversible, remnantsOnClose, remnantsOnIssue, remnantsOnIssueReversed, remnantsOnMoveReversed, remnantsOnWholeReturn, tagRemnantInCommand } from '../remnants/lifecycle'
 import {
   itemUnitsOf,
@@ -360,8 +362,10 @@ export async function issueInCommand(
   // (B-W2b-289: the site's default issue place for the material's kind first, when none is asked).
   const locations = await readLocations(tx, balances.map((balance) => balance.locationId))
   const preferred = hide === null && !body.fromLocationId && balances.length > 1 ? await defaultIssuePlace(tx, workOrder.siteId, item.id) : null
+  // A closed place comes last: it is asked for only what the open ones do not hold (then the ledger says why).
+  const closed = new Set([...locations.values()].filter((place) => blockHolds({ blockedAt: place.blockedAt, blockReason: place.blockReason, blockNote: null, blockedUntil: dayOf(place.blockedUntil) }, blockToday())).map((place) => place.id))
   const sorted = [...balances].sort((a, b) =>
-    a.locationId === preferred && b.locationId !== preferred ? -1 : b.locationId === preferred && a.locationId !== preferred ? 1 : (locations.get(a.locationId)?.code ?? '') < (locations.get(b.locationId)?.code ?? '') ? -1 : 1,
+    closed.has(a.locationId) !== closed.has(b.locationId) ? (closed.has(a.locationId) ? 1 : -1) : a.locationId === preferred && b.locationId !== preferred ? -1 : b.locationId === preferred && a.locationId !== preferred ? 1 : (locations.get(a.locationId)?.code ?? '') < (locations.get(b.locationId)?.code ?? '') ? -1 : 1,
   )
   let left = new Dec(decision.baseQuantity)
   const takes: { locationId: string; baseQuantity: string }[] = []
