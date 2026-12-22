@@ -9,7 +9,7 @@
  *                 a number no read gives is "—"
  *   Supply bar    the DS SupplyLadderBar (FBA v3 X09): Out · Critical · Low · OK · Over, a press filters; presets, Basis
  *                 chip, shared stock. The statuses are put on the rows (`useSuggestionsSupply`): one level everywhere
- *   Grid          family rows (SUM), Why?, one-press Draft PO / Work order (ONE Idempotency-Key per press), "…" menu;
+ *   Grid          family rows (SUM), Why?, one-press Draft PO / Raise PO / Work order (ONE Idempotency-Key per press), "…" menu;
  *                 toolbar = count · search · chips (Supply status · Channel·market · Supplier · More · Sort) · Clear |
  *                 Views · Columns · Export CSV; footer = the shared area footer with the keys
  *   Bulk          Draft POs (grouped by supplier NAME, one POST) · Dismiss with a reason
@@ -63,7 +63,7 @@ import { COLUMN_SPECS, DEFAULT_VISIBLE, REF_COLUMNS, suggestionColumns, type Row
 import { SuggestionCards } from './SuggestionCards'
 import {
   MORE, PRESETS, SORT_CHOICES, apiQuery, buildPage, channelMarketOptions, channelMarketValue, clearFilters,
-  eventBanner, filterRows, filterRowsExceptLevel, focusTarget, groupSorted, sortRows, fromChannelMarket, hasFilters, presetCounts,
+  eventBanner, filterRows, filterRowsExceptLevel, focusTarget, groupSorted, sortRows, fromChannelMarket, hasFilters, orderStepOf, presetCounts,
   readFailedWords, readState, sortsOf, suggestionsAddress, suggestionsCsv, suggestionsQuery, tickNode, tiles,
   viewStateOf, viewUnderAddress, whyNotHere,
   type DisplayRow, type Family, type KpisAnswer, type MoreKey, type Preset, type StockoutSummary, type SuggestionRow,
@@ -196,14 +196,19 @@ function SuggestionsPage() {
 
   const draftOne = useCallback(async (r: SuggestionRow) => {
     if (!canRun || busyRef.current.has(r.productId)) return // one press, one draft: a second press while it runs sends nothing
+    // The P key reaches every row: it does what the row's own button does, and never drafts a PO that nobody gets.
+    const step = orderStepOf(r)
+    if (step.kind === 'open') { toast(`${r.sku} is already in ${step.draft.poNumber}. Nothing new was made.`, 'info'); return }
+    if (step.kind === 'supplier') { open(r.sku, 'supplier'); return }
     busyRef.current.add(r.productId)
     setBusy(new Set(busyRef.current))
-    const qty = r.reorderQuantity
+    const qty = step.ask
+    const raisePoId = step.kind === 'raise' ? step.raise.poId : undefined
     let out
     try {
-      const res = await sendCommand<RowDraftAnswer>(commandKeyFor(draftIntent(r.productId, qty, r.isManufactured ? 'wo' : 'po')), `${getBackendUrl()}${API}/${encodeURIComponent(r.productId)}/draft-po`, {
+      const res = await sendCommand<RowDraftAnswer>(commandKeyFor(draftIntent(r.productId, qty, r.isManufactured ? 'wo' : 'po', raisePoId)), `${getBackendUrl()}${API}/${encodeURIComponent(r.productId)}/draft-po`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ quantity: qty, supplierId: r.preferredSupplierId ?? undefined, recommendationId: r.recommendationId ?? undefined }),
+        body: JSON.stringify({ quantity: qty, supplierId: r.preferredSupplierId ?? undefined, recommendationId: r.recommendationId ?? undefined, raisePoId }),
       })
       out = res.conflict ? { kind: 'conflict' as const, sentence: commandConflictMessage(res.conflict, 'draft') } : rowDraftWords(r.sku, qty, res.response.status, res.body)
     } catch {
@@ -215,7 +220,7 @@ function SuggestionsPage() {
     if (out.kind === 'made') { toast(out.text, 'success'); list.refetch() }
     else if (out.kind === 'conflict') setConflict(out.sentence)
     else toast(out.text, 'danger')
-  }, [canRun, toast, list])
+  }, [canRun, toast, list, open])
 
   // Undo, and Bring back in the Dismissed list: one request, one key.
   const bringBack = useCallback(async (ids: string[]) => {

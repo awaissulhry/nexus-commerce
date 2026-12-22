@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { CommandKey } from '@/lib/command-key'
 import {
-  createLabel, dismissReason, draftGroups, draftRequest, draftTotals, moqRaise, moqRaiseWords, resultRows, stepQty, totalsWords,
+  createLabel, dismissReason, draftGroups, draftRequest, draftTotals, madeWords, moqRaise, moqRaiseWords, openDraftWords, resultRows, skippedWords, stepQty, totalsWords,
 } from './bulkModel'
 import { draftIntent, pressGate, rowDraftWords } from './draftPress'
 import type { SuggestionRow } from './suggestionsModel'
@@ -71,6 +71,68 @@ describe('quantities and MOQ', () => {
     expect(m).toMatchObject({ from: 47, to: 100, extra: 53 })
     expect(moqRaiseWords(m)).toBe('MOQ raised 47 → 100 (+53 units, +€1,643).')
     expect(moqRaise(row({ sku: 'C', moq: 10, eoqUnits: 48, reorderQuantity: 48 }))).toBeNull()
+  })
+})
+
+describe('a draft that is too small is raised, never skipped and never lowered', () => {
+  const draftPo = (id: string, units: number, supplierId: string | null = 's1') => ({ purchaseOrderId: id, poNumber: `PO-${id}`, status: 'DRAFT', expectedAt: null, remainingUnits: units, supplierId })
+  const gap = { need: 22, held: 1, covered: false, ask: 22, noSupplier: false, arrivalsCover: false, draft: { poId: '1', poNumber: 'PO-1' }, raise: { poId: '1', poNumber: 'PO-1', from: 1, to: 22 } }
+  const small = row({ sku: 'BAG', preferredSupplierId: 's1', reorderQuantity: 22, openPurchaseOrders: [draftPo('1', 1)], orderGap: gap })
+  const hidden = row({ sku: 'OLD', preferredSupplierId: 's1', reorderQuantity: 22, openPurchaseOrders: [draftPo('9', 1, null)], orderGap: { ...gap, held: 0, draft: null, raise: null } })
+  const covered = row({ sku: 'FULL', preferredSupplierId: 's1', reorderQuantity: 22, openPurchaseOrders: [draftPo('1', 22)], orderGap: { ...gap, held: 22, covered: true, ask: 0, raise: null } })
+
+  it('the raise is ticked at the need and names its draft in the request', () => {
+    const gs = draftGroups([small])
+    expect(gs[0].lines[0]).toMatchObject({ on: true, qty: 22, leftOut: null, raise: { from: 1, to: 22 } })
+    expect(draftRequest(gs).items).toEqual([expect.objectContaining({ productId: 'p-BAG', quantity: 22, raisePoId: '1', quantityOverride: null })])
+    const t = draftTotals(gs)
+    expect(t).toMatchObject({ pos: 0, raises: 1, skus: 1 })
+    expect(createLabel(t)).toBe('Raise 1 line')
+    expect(totalsWords(t)).toBe('1 line raised · 1 SKU · €220')
+    expect(openDraftWords(gs[0])).toBe('BAG goes from 1 to 22 on it.')
+  })
+  it('a draft without a supplier hides nothing: the line is a normal new line, and that draft is not the one to join', () => {
+    const gs = draftGroups([hidden])
+    expect(gs[0].openDraft).toBeNull()
+    expect(gs[0].lines[0]).toMatchObject({ on: true, qty: 22, leftOut: null, raise: null })
+    expect(draftRequest(gs).items[0]).not.toHaveProperty('raisePoId')
+  })
+  it('new, raised and covered lines of one supplier: the button and the note say each', () => {
+    const gs = draftGroups([small, hidden, covered])
+    const t = draftTotals(gs)
+    expect(t).toMatchObject({ pos: 1, raises: 1, leftOut: 1 })
+    expect(createLabel(t)).toBe('Create 1 draft PO + raise 1 line')
+    expect(openDraftWords(gs[0])).toBe('New lines join that draft (no second PO). BAG goes from 1 to 22 on it. FULL is already on it and left out here.')
+  })
+  it('at or under what the draft holds nothing is sent: a raise never lowers', () => {
+    const gs = draftGroups([small])
+    gs[0].lines[0].qty = 1
+    expect(draftRequest(gs).items).toEqual([])
+    expect(draftTotals(gs)).toMatchObject({ raises: 0, skus: 0 })
+  })
+  it('the answer: the raised draft has its own row, once, with its value', () => {
+    const gs = draftGroups([small, hidden])
+    const raised = [{ productId: 'p-BAG', purchaseOrderId: '1', poNumber: 'PO-1', supplierId: 's1', supplierName: 'Shenzhen', from: 1, to: 22 }]
+    const created = { id: '2', poNumber: 'PO-2', supplierId: 's1', supplierName: 'Shenzhen', supplierEmail: null, itemCount: 1, totalUnits: 22, addedToExisting: false }
+    const base = { createdWorkOrders: [], itemsAccepted: 2, skipped: [] }
+    const two = resultRows({ ...base, createdPos: [created], raised }, gs)
+    expect(two.map(r => [r.ref, r.valueCents, r.raisedOnly])).toEqual([['PO-2', 22_000, false], ['PO-1', 22_000, true]])
+    expect(two[1].detail).toBe('raised: BAG 1 → 22')
+    const joined = resultRows({ ...base, createdPos: [{ ...created, id: '1', poNumber: 'PO-1', addedToExisting: true }], raised }, gs)
+    expect(joined).toHaveLength(1)
+    expect(joined[0]).toMatchObject({ valueCents: 44_000, raisedOnly: false })
+    expect(joined[0].detail).toContain('raised: BAG 1 → 22')
+    expect(madeWords({ ...base, createdPos: [created], raised })).toBe('1 draft PO made · 1 line raised')
+    expect(madeWords({ ...base, createdPos: [], raised })).toBe('1 line raised')
+    expect(madeWords({ ...base, createdPos: [], raised: [] })).toBe('Nothing new was made')
+  })
+  it('a draft that changed meanwhile is named', () => {
+    expect(skippedWords({ createdPos: [], createdWorkOrders: [], itemsAccepted: 0, skipped: [{ productId: 'p-BAG', reason: 'DRAFT_CHANGED', poNumber: 'PO-1' }] }, [small]))
+      .toEqual(['BAG: not raised, the draft changed meanwhile: PO-1'])
+  })
+  it('the row press: a raise is its own command and says from → to', () => {
+    expect(draftIntent('p1', 22, 'po', '1')).not.toBe(draftIntent('p1', 22, 'po'))
+    expect(rowDraftWords('BAG', 22, 200, { poNumber: 'PO-1', id: '1', raised: { from: 1, to: 22 } })).toMatchObject({ kind: 'made', text: 'PO-1 raised: BAG 1 → 22.' })
   })
 })
 

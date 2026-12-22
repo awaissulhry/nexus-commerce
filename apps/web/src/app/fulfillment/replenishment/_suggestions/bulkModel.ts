@@ -3,21 +3,26 @@
  *
  *   draftGroups(rows, fills)   the ticked SKUs grouped by supplier, labelled by NAME (live showed the id's last 8
  *                              characters): one group per supplier, one "Work orders · made in-house" group, and the SKUs
- *                              that cannot be drafted ("Not drafted": no supplier) listed, not lost. A line already on the
- *                              supplier's open draft is left out (the server would skip it: ALREADY_ON_DRAFT).
+ *                              that cannot be drafted ("Not drafted": no supplier) listed, not lost. A line whose drafts
+ *                              cover the need is left out; one on a draft that is too small raises that draft's line.
  *   stepQty / moqRaise         quantities step by the case pack; an MOQ raise is named with its cost, "Order N anyway"
  *   draftRequest               ONE POST …/bulk-draft-po body for every group (one transaction on the server, RP-1a)
  *   resultRows                 the answer: each PO with its lines, units and value; work orders; what the server skipped
  *   dismissReason              the dismiss dialog's reason list + words → the route's free-text reason
  */
 import {
-  euros, openDraftOf, rowValueCents, supplierWords, type ContainerFill, type OpenPoRef, type SuggestionRow,
+  euros, joinDraftOf, orderAsk, orderStepOf, rowValueCents, supplierWords,
+  type ContainerFill, type OpenPoRef, type OrderRaise, type SuggestionRow,
 } from './suggestionsModel'
 
 export interface DraftLine {
   row: SuggestionRow
-  /** The quantity sent (starts at the suggestion). */
+  /** The quantity sent (starts at `ask`). */
   qty: number
+  /** What one press orders: the suggestion less what the drafts hold; for a raise, the line's new number. */
+  ask: number
+  /** The supplier's open draft whose line is set from → `qty` (never lower); null: a new line. */
+  raise: OrderRaise | null
   /** Ticked: it goes on the PO. */
   on: boolean
   /** Why it cannot go: "already on PO-2661". */
@@ -46,14 +51,25 @@ export interface DraftGroup {
 
 const nameOf = (r: SuggestionRow) => supplierWords(r)
 
+/** How a line starts: its quantity, the draft it raises, and why it is left out. */
+export function lineStart(r: SuggestionRow): Pick<DraftLine, 'qty' | 'ask' | 'raise' | 'leftOut'> {
+  const step = orderStepOf(r)
+  if (step.kind === 'open') return { qty: r.reorderQuantity, ask: r.reorderQuantity, raise: null, leftOut: `already on ${step.draft.poNumber}` }
+  return { qty: step.ask, ask: step.ask, raise: step.kind === 'raise' ? step.raise : null, leftOut: null }
+}
+
+/** The line changes something: units above 0, and a raise only above what its draft holds (it never lowers a draft). */
+export const orders = (l: Pick<DraftLine, 'qty' | 'raise' | 'leftOut'>): boolean => !l.leftOut && l.qty > (l.raise?.from ?? 0)
+
 /** Group the ticked SKUs: suppliers by name (A–Z), then work orders, then the ones that cannot be drafted. */
 export function draftGroups(rows: readonly SuggestionRow[], fills: readonly ContainerFill[] = []): DraftGroup[] {
   const bySupplier = new Map<string, DraftGroup>()
   const make: DraftGroup = { key: 'make', kind: 'make', supplierId: null, name: 'Work orders · made in-house', currency: 'EUR', fxRate: null, leadTimeDays: null, openDraft: null, skipped: false, lines: [], fill: null, note: '' }
   const none: DraftGroup = { key: 'none', kind: 'none', supplierId: null, name: 'Not drafted', currency: 'EUR', fxRate: null, leadTimeDays: null, openDraft: null, skipped: false, lines: [], fill: null, note: '' }
   for (const r of rows) {
-    if (r.isManufactured) { make.lines.push({ row: r, qty: r.reorderQuantity, on: r.reorderQuantity > 0, leftOut: null }); continue }
-    if (!r.preferredSupplierId) { none.lines.push({ row: r, qty: r.reorderQuantity, on: false, leftOut: 'No supplier' }); continue }
+    const start = lineStart(r)
+    if (r.isManufactured) { make.lines.push({ row: r, ...start, on: orders(start) }); continue }
+    if (!r.preferredSupplierId) { none.lines.push({ row: r, qty: orderAsk(r), ask: orderAsk(r), raise: null, on: false, leftOut: 'No supplier' }); continue }
     const key = `supplier:${r.preferredSupplierId}`
     let g = bySupplier.get(key)
     if (!g) {
@@ -64,12 +80,24 @@ export function draftGroups(rows: readonly SuggestionRow[], fills: readonly Cont
       }
       bySupplier.set(key, g)
     }
-    const draft = openDraftOf(r)
-    if (draft && !g.openDraft) g.openDraft = draft
-    g.lines.push({ row: r, qty: r.reorderQuantity, on: !draft && r.reorderQuantity > 0, leftOut: draft ? `already on ${draft.poNumber}` : null })
+    g.openDraft ??= joinDraftOf(r, r.preferredSupplierId)
+    g.lines.push({ row: r, ...start, on: orders(start) })
   }
   const suppliers = [...bySupplier.values()].sort((a, b) => a.name.localeCompare(b.name))
   return [...suppliers, ...(make.lines.length ? [make] : []), ...(none.lines.length ? [none] : [])]
+}
+
+/** Under "Draft PO-… is already open": what happens to it. */
+export function openDraftWords(g: Pick<DraftGroup, 'openDraft' | 'lines'>): string {
+  const po = g.openDraft?.poNumber
+  const parts: string[] = []
+  if (g.lines.some(l => l.on && !l.raise && orders(l))) parts.push('New lines join that draft (no second PO).')
+  const raised = g.lines.flatMap(l => (l.on && l.raise && orders(l) ? [{ sku: l.row.sku, qty: l.qty, ...l.raise }] : []))
+  if (raised.length > 3) parts.push(`${raised.length} lines that are on a draft go up to the number here.`)
+  else for (const l of raised) parts.push(`${l.sku} goes from ${l.from} to ${l.qty} on ${l.poNumber === po ? 'it' : l.poNumber}.`)
+  const on = g.lines.filter(l => l.leftOut === `already on ${po}`).map(l => l.row.sku)
+  if (on.length) parts.push(`${on.join(', ')} ${on.length === 1 ? 'is' : 'are'} already on it and left out here.`)
+  return parts.join(' ')
 }
 
 /** One step of the quantity: the case pack (1 when none). */
@@ -82,13 +110,16 @@ export function stepQty(r: SuggestionRow, qty: number): number {
   return Math.ceil(qty / step) * step
 }
 
-/** The MOQ raised the suggestion: from what to what, the extra units and their cost. Null when it did not. */
+/**
+ * The MOQ raised the suggestion: from what to what, the extra units and their cost. Null when it did not, and when drafts
+ * already hold a part (the press then orders the rest, not the suggestion).
+ */
 export function moqRaise(r: SuggestionRow): { from: number; to: number; extra: number; extraCents: number | null } | null {
   const moq = r.moq ?? 0
-  if (!moq || r.isManufactured) return null
+  if (!moq || r.isManufactured || orderAsk(r) !== r.reorderQuantity) return null
   const shortfall = Math.max(0, Math.ceil(r.reorderPoint - r.effectiveStock))
   const before = stepQty(r, Math.max(shortfall, r.eoqUnits ?? 0))
-  if (before >= r.reorderQuantity || r.reorderQuantity < moq) return null
+  if (before >= r.reorderQuantity || r.reorderQuantity < moq || before <= (r.orderGap?.raise?.from ?? 0)) return null
   const extra = r.reorderQuantity - before
   const perUnit = rowValueCents(r, 1)
   return { from: before, to: r.reorderQuantity, extra, extraCents: perUnit == null ? null : perUnit * extra }
@@ -99,38 +130,44 @@ export function moqRaiseWords(m: NonNullable<ReturnType<typeof moqRaise>>): stri
   return `MOQ raised ${m.from} → ${m.to} (+${m.extra} units${m.extraCents == null ? '' : `, +${euros(m.extraCents)}`}).`
 }
 
-const sending = (g: DraftGroup) => (g.kind === 'none' || g.skipped ? [] : g.lines.filter(l => l.on && !l.leftOut && l.qty > 0))
+const sending = (g: DraftGroup) => (g.kind === 'none' || g.skipped ? [] : g.lines.filter(l => l.on && orders(l)))
 
-export interface DraftTotals { pos: number; workOrders: number; skus: number; leftOut: number; cents: number; noCost: number }
+/** `pos`: the drafts that get new lines. `raises`: lines set higher on a draft that exists. */
+export interface DraftTotals { pos: number; raises: number; workOrders: number; skus: number; leftOut: number; cents: number; noCost: number }
 
 export function draftTotals(groups: readonly DraftGroup[]): DraftTotals {
-  let pos = 0, workOrders = 0, skus = 0, leftOut = 0, cents = 0, noCost = 0
+  let pos = 0, raises = 0, workOrders = 0, skus = 0, leftOut = 0, cents = 0, noCost = 0
   for (const g of groups) {
     const lines = sending(g)
     leftOut += g.lines.length - lines.length
     skus += lines.length
-    if (g.kind === 'supplier' && lines.length) pos++
+    raises += lines.filter(l => l.raise).length
+    if (g.kind === 'supplier' && lines.some(l => !l.raise)) pos++
     if (g.kind === 'make') workOrders += lines.length
     for (const l of lines) { const v = rowValueCents(l.row, l.qty); if (v == null) noCost++; else cents += v }
   }
-  return { pos, workOrders, skus, leftOut, cents, noCost }
+  return { pos, raises, workOrders, skus, leftOut, cents, noCost }
 }
 
 export function groupValueCents(g: DraftGroup): number {
   return sending(g).reduce((s, l) => s + (rowValueCents(l.row, l.qty) ?? 0), 0)
 }
 
-/** "Create 3 draft POs + 1 work order". */
-export function createLabel(t: DraftTotals): string {
+const linesOf = (n: number) => `${n} ${n === 1 ? 'line' : 'lines'}`
+
+/** "Create 3 draft POs + 1 work order + raise 2 lines"; By supplier says "Draft 3 POs + …". */
+export function createLabel(t: Pick<DraftTotals, 'pos' | 'raises' | 'workOrders'>, verb: 'Create' | 'Draft' = 'Create'): string {
   const parts: string[] = []
-  if (t.pos) parts.push(`${t.pos} draft ${t.pos === 1 ? 'PO' : 'POs'}`)
+  if (t.pos) parts.push(`${t.pos}${verb === 'Create' ? ' draft' : ''} ${t.pos === 1 ? 'PO' : 'POs'}`)
   if (t.workOrders) parts.push(`${t.workOrders} work ${t.workOrders === 1 ? 'order' : 'orders'}`)
-  return parts.length ? `Create ${parts.join(' + ')}` : 'Nothing to create'
+  if (!parts.length) return t.raises ? `Raise ${linesOf(t.raises)}` : `Nothing to ${verb.toLowerCase()}`
+  return `${verb} ${parts.join(' + ')}${t.raises ? ` + raise ${linesOf(t.raises)}` : ''}`
 }
 
 /** "3 POs · 1 work order · 6 SKUs · 2 left out · €15,817". */
 export function totalsWords(t: DraftTotals): string {
-  const parts = [`${t.pos} ${t.pos === 1 ? 'PO' : 'POs'}`]
+  const parts = t.pos || !t.raises ? [`${t.pos} ${t.pos === 1 ? 'PO' : 'POs'}`] : []
+  if (t.raises) parts.push(`${linesOf(t.raises)} raised`)
   if (t.workOrders) parts.push(`${t.workOrders} work ${t.workOrders === 1 ? 'order' : 'orders'}`)
   parts.push(`${t.skus} ${t.skus === 1 ? 'SKU' : 'SKUs'}`)
   if (t.leftOut) parts.push(`${t.leftOut} left out`)
@@ -145,6 +182,8 @@ export interface DraftItem {
   recommendationId: string | null
   quantityOverride: number | null
   overrideNotes: string | null
+  /** Set this SKU's line on that draft to `quantity`; absent: a new line. */
+  raisePoId?: string
 }
 
 /** The ONE request (POST …/bulk-draft-po): every sending line; a changed quantity carries the override and its why. */
@@ -152,7 +191,7 @@ export function draftRequest(groups: readonly DraftGroup[]): { items: DraftItem[
   const items: DraftItem[] = []
   for (const g of groups) {
     for (const l of sending(g)) {
-      const changed = l.qty !== l.row.reorderQuantity
+      const changed = l.qty !== l.ask
       items.push({
         productId: l.row.productId,
         quantity: l.qty,
@@ -160,6 +199,7 @@ export function draftRequest(groups: readonly DraftGroup[]): { items: DraftItem[
         recommendationId: l.row.recommendationId ?? null,
         quantityOverride: changed ? l.qty : null,
         overrideNotes: changed && g.note.trim() ? g.note.trim() : null,
+        ...(l.raise ? { raisePoId: l.raise.poId } : {}),
       })
     }
   }
@@ -184,9 +224,11 @@ export function fillWords(f: ContainerFill): string {
 
 export interface DraftAnswer {
   createdPos: Array<{ id: string; poNumber: string; supplierId: string | null; supplierName: string | null; supplierEmail: string | null; itemCount: number; totalUnits: number; addedToExisting: boolean }>
+  /** Lines set higher on a draft that was already open. */
+  raised?: Array<{ productId: string; purchaseOrderId: string; poNumber: string; supplierId: string | null; supplierName: string | null; from: number; to: number }>
   createdWorkOrders: Array<{ id: string; productId: string; quantity: number }>
   itemsAccepted: number
-  skipped: Array<{ productId: string; reason: 'PRODUCT_NOT_FOUND' | 'QUANTITY_REQUIRED' | 'ALREADY_ON_DRAFT'; purchaseOrderId?: string; poNumber?: string }>
+  skipped: Array<{ productId: string; reason: 'PRODUCT_NOT_FOUND' | 'QUANTITY_REQUIRED' | 'ALREADY_ON_DRAFT' | 'DRAFT_CHANGED'; purchaseOrderId?: string; poNumber?: string }>
 }
 
 export function draftAnswerFrom(body: unknown): DraftAnswer | null {
@@ -198,19 +240,50 @@ const SKIP_WORDS: Record<DraftAnswer['skipped'][number]['reason'], string> = {
   PRODUCT_NOT_FOUND: 'the product is gone',
   QUANTITY_REQUIRED: 'no quantity',
   ALREADY_ON_DRAFT: 'already on',
+  DRAFT_CHANGED: 'not raised, the draft changed meanwhile:',
 }
 
-export interface ResultRow { kind: 'po' | 'wo'; id: string; ref: string; forWhom: string; detail: string; valueCents: number | null; email: string | null; added: boolean }
+export interface ResultRow {
+  kind: 'po' | 'wo'; id: string; ref: string; forWhom: string; detail: string; valueCents: number | null; email: string | null; added: boolean
+  /** Only lines that were on it already went up: no e-mail from here (it would list these lines, not the whole PO). */
+  raisedOnly: boolean
+}
 
-/** The result list (R03 step 3): each PO with its supplier, lines and units, then each work order. */
+/** "1 draft PO made · 2 lines raised". */
+export function madeWords(a: DraftAnswer): string {
+  const made: string[] = []
+  const pos = a.createdPos.length, wos = a.createdWorkOrders.length, raised = a.raised?.length ?? 0
+  if (pos) made.push(`${pos} draft ${pos === 1 ? 'PO' : 'POs'}`)
+  if (wos) made.push(`${wos} work ${wos === 1 ? 'order' : 'orders'}`)
+  return [made.length ? `${made.join(' and ')} made` : null, raised ? `${linesOf(raised)} raised` : null].filter(Boolean).join(' · ') || 'Nothing new was made'
+}
+
+/** The result list (R03 step 3): each PO with its supplier, lines and units, the drafts raised, then each work order. */
 export function resultRows(answer: DraftAnswer, groups: readonly DraftGroup[]): ResultRow[] {
   const rows: ResultRow[] = []
+  const lines = groups.flatMap(g => g.lines)
+  const raisedOn = (poId: string) => (answer.raised ?? []).filter(r => r.purchaseOrderId === poId).map(r => {
+    const row = lines.find(l => l.row.productId === r.productId)?.row
+    return { ...r, words: `${row?.sku ?? r.productId} ${r.from} → ${r.to}`, cents: row ? rowValueCents(row, r.to) ?? 0 : 0 }
+  })
+  const sum = (list: ReadonlyArray<{ cents: number }>) => list.reduce((n, x) => n + x.cents, 0)
   for (const po of answer.createdPos) {
+    const up = raisedOn(po.id)
     const g = groups.find(x => x.supplierId === po.supplierId)
     rows.push({
       kind: 'po', id: po.id, ref: po.poNumber, forWhom: po.supplierName ?? g?.name ?? 'Supplier',
-      detail: `${po.itemCount} ${po.itemCount === 1 ? 'line' : 'lines'} · ${po.totalUnits} units${po.addedToExisting ? ' · added to the open draft' : ''}`,
-      valueCents: g ? groupValueCents(g) : null, email: po.supplierEmail, added: po.addedToExisting,
+      detail: `${po.itemCount} ${po.itemCount === 1 ? 'line' : 'lines'} · ${po.totalUnits} units${po.addedToExisting ? ' · added to the open draft' : ''}${up.length ? ` · raised: ${up.map(u => u.words).join(', ')}` : ''}`,
+      // Each PO's own value: its new lines and the lines raised on it.
+      valueCents: g ? sum(sending(g).filter(l => !l.raise).map(l => ({ cents: rowValueCents(l.row, l.qty) ?? 0 }))) + sum(up) : null,
+      email: po.supplierEmail, added: po.addedToExisting, raisedOnly: false,
+    })
+  }
+  for (const poId of new Set((answer.raised ?? []).map(r => r.purchaseOrderId))) {
+    if (answer.createdPos.some(po => po.id === poId)) continue
+    const up = raisedOn(poId)
+    rows.push({
+      kind: 'po', id: poId, ref: up[0].poNumber, forWhom: up[0].supplierName ?? groups.find(g => g.supplierId === up[0].supplierId)?.name ?? 'Supplier',
+      detail: `raised: ${up.map(u => u.words).join(', ')}`, valueCents: sum(up), email: null, added: true, raisedOnly: true,
     })
   }
   const make = groups.find(g => g.kind === 'make')
@@ -219,7 +292,7 @@ export function resultRows(answer: DraftAnswer, groups: readonly DraftGroup[]): 
     rows.push({
       kind: 'wo', id: wo.id, ref: `WO-${wo.id.slice(-4).toUpperCase()}`, forWhom: 'Our workshop',
       detail: `${line?.row.sku ?? wo.productId} · ${wo.quantity} units`,
-      valueCents: line ? rowValueCents(line.row, wo.quantity) : null, email: null, added: false,
+      valueCents: line ? rowValueCents(line.row, wo.quantity) : null, email: null, added: false, raisedOnly: false,
     })
   }
   return rows
@@ -229,7 +302,7 @@ export function resultRows(answer: DraftAnswer, groups: readonly DraftGroup[]): 
 export function skippedWords(answer: DraftAnswer, rows: readonly SuggestionRow[]): string[] {
   return answer.skipped.map(s => {
     const sku = rows.find(r => r.productId === s.productId)?.sku ?? s.productId
-    return `${sku}: ${SKIP_WORDS[s.reason]}${s.reason === 'ALREADY_ON_DRAFT' && s.poNumber ? ` ${s.poNumber}` : ''}`
+    return `${sku}: ${SKIP_WORDS[s.reason]}${s.poNumber ? ` ${s.poNumber}` : ''}`
   })
 }
 

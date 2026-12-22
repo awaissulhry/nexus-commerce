@@ -3,8 +3,8 @@ import { draftRequest } from '../_suggestions/bulkModel'
 import type { ContainerFill, SuggestionRow } from '../_suggestions/suggestionsModel'
 import {
   bySupplierAddress, bySupplierQuery, clearFilters, draftAllLabel, draftable, fillRequest, fillShort, fillSkippedWords, filterGroups,
-  filterWords, leadTimeWords, moqState, moqWords, onlyProducts, orderByWords, roundUpToMoq, supplierDraftIntent, supplierGroups, suppliersCsv, tickableIds, tickedLines, tickedWords,
-  toDraftGroups, topUpCap, topUps, topUpWords, valueShare, valueShareWords, valueWords, withTopUp, worstWords,
+  filterWords, leadTimeWords, moqState, moqWords, onlyProducts, orderByWords, roundUpToMoq, sendingLines, supplierDraftIntent, supplierGroups, supplierStep, suppliersCsv, tickableIds, tickedLines, tickedWords,
+  toDraftGroups, topUpCap, topUps, topUpWords, valueShare, valueShareWords, valueWords, withTopUp, worstWords, zeroLines,
   type SupplierInfo,
 } from './supplierModel'
 import { fbaBands, restockAges } from './fbaCardModel'
@@ -63,6 +63,45 @@ describe('supplier groups', () => {
     expect(c.units).toBe(88)
     expect(c.valueCents).toBe(88_000)
     expect(draftable(c)).toBe(true)
+  })
+
+  describe('a draft that is too small', () => {
+    const po = (units: number, supplierId: string | null) => ({ purchaseOrderId: 'po-9', poNumber: 'PO-9', status: 'DRAFT', expectedAt: null, remainingUnits: units, supplierId })
+    const gap = { need: 22, held: 1, covered: false, ask: 22, noSupplier: false, arrivalsCover: false, draft: { poId: 'po-9', poNumber: 'PO-9' }, raise: { poId: 'po-9', poNumber: 'PO-9', from: 1, to: 22 } }
+    const small = row({ sku: 'BAG', preferredSupplierId: 's2', reorderQuantity: 22, openPurchaseOrders: [po(1, 's2')], orderGap: gap })
+    const other = row({ sku: 'NEW', preferredSupplierId: 's2', reorderQuantity: 10 })
+    const one = (list: SuggestionRow[], qty: Record<string, number> = {}) => supplierGroups({ rows: list, suppliers: [casco], qty })[0]
+
+    it('is raised to the need, and the supplier button says so', () => {
+      const g = one([small])
+      expect(g.lines[0]).toMatchObject({ qty: 22, leftOut: null, raise: { from: 1, to: 22 } })
+      expect([g.units, g.onDraft]).toEqual([22, 0])
+      expect(supplierStep(g)).toEqual({ kind: 'draft', label: 'Raise PO-9 1 → 22' })
+      expect(supplierStep(one([small], { 'p-BAG': 30 }))).toEqual({ kind: 'draft', label: 'Raise PO-9 1 → 30' })
+      expect(supplierStep(one([small, other]))).toEqual({ kind: 'draft', label: 'Update PO-9 · 2 lines' })
+      expect(draftRequest(toDraftGroups([g])).items[0]).toMatchObject({ quantity: 22, raisePoId: 'po-9' })
+    })
+    it('never goes lower than the draft holds: nothing is sent and the line says it keeps its number', () => {
+      const g = one([small], { 'p-BAG': 1 })
+      expect(sendingLines(g)).toEqual([])
+      expect(zeroLines([g])).toEqual(['BAG: PO-9 keeps 1'])
+      expect(supplierStep(g)).toMatchObject({ kind: 'open', draft: { poNumber: 'PO-9' } })
+    })
+    it('a draft with no supplier hides nothing and is not the draft to join', () => {
+      const g = one([row({ sku: 'OLD', preferredSupplierId: 's2', reorderQuantity: 22, openPurchaseOrders: [po(1, null)], orderGap: { ...gap, held: 0, draft: null, raise: null } })])
+      expect(g).toMatchObject({ openDraft: null, onDraft: 0, units: 22 })
+      expect(supplierStep(g)).toEqual({ kind: 'draft', label: 'Draft PO' })
+    })
+    it('one press per state of the draft: a raise is another command than a new line', () => {
+      const plain = one([row({ sku: 'BAG', preferredSupplierId: 's2', reorderQuantity: 22 })])
+      expect(supplierDraftIntent(one([small]))).not.toBe(supplierDraftIntent(plain))
+    })
+  })
+
+  it('an open draft with lines still to order: the button adds them, it does not only open the draft', () => {
+    expect(supplierStep(groups.find(g => g.supplierId === 's2')!)).toEqual({ kind: 'draft', label: 'Add 1 line to PO-2655' })
+    expect(supplierStep(supplierGroups({ rows: rows.filter(r => r.sku === 'CASCO-H1'), suppliers: [casco] })[0])).toMatchObject({ kind: 'open', draft: { poNumber: 'PO-2655' } })
+    expect(supplierStep(groups.find(g => !g.supplierId)!)).toEqual({ kind: 'set' })
   })
 
   it('the person quantities replace the suggestion', () => {

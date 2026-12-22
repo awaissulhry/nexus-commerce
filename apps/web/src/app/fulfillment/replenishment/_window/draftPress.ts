@@ -7,7 +7,8 @@
  *                   'unknown' (no answer): the key is KEPT, so pressing again with the same quantity and supplier
  *                   replays the first request on the server (lib/command-idempotency.ts) instead of making a second one.
  *
- * `what` names the request (kind + product + supplier + quantity): a changed quantity is a new request with a new key.
+ * `what` names the request (kind + product + supplier + quantity + the draft it raises): a changed quantity is a new
+ * request with a new key.
  */
 
 export type PressSettle = 'done' | 'refused' | 'unknown'
@@ -45,6 +46,6 @@ export function createDraftPress(makeKey: () => string = () => newPressKey()): D
 }
 
 /** The request's name for `press`. */
-export function pressWhat(p: { kind: 'po' | 'wo'; productId: string; supplierId: string | null; qty: number }): string {
-  return `${p.kind}:${p.productId}:${p.supplierId ?? '-'}:${p.qty}`
+export function pressWhat(p: { kind: 'po' | 'wo'; productId: string; supplierId: string | null; qty: number; raisePoId?: string | null }): string {
+  return `${p.kind}:${p.productId}:${p.supplierId ?? '-'}:${p.qty}${p.raisePoId ? `:raise:${p.raisePoId}` : ''}`
 }

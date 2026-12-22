@@ -6,7 +6,9 @@
  *   supplierGroups                        the suggestions that need an order, one group per supplier, labelled by NAME
  *                                         (from the supplier record, else the row; never an id tail, RE-1 #22); made
  *                                         SKUs are not here (Made in house); SKUs with no supplier sit in one last group
- *   lines already on a draft              left out of the group's units and value, named "already on PO-2655" (B4)
+ *   lines already on a draft              left out of the group's units and value, named "already on PO-2655" (B4), only
+ *                                         when the drafts cover the need; a draft that holds too little is raised
+ *   supplierStep                          the supplier's one button: Draft PO · Raise PO-… 1 → 22 · Add n lines · Open PO-…
  *   moqState / roundUpToMoq               MOQ met / below per SKU, the short units, the rounded quantities
  *   fillShort / topUps / topUpCap         container fill "78 % · 20 ft FCL"; the top-up, capped at 90 days of sales
  *   leadTimeWords                         "52 ± 9 d (stated 45)" · "71 % on time · 14 POs"; under 3 POs: too few to measure
@@ -18,8 +20,8 @@
  */
 import { SUPPLY_LEVELS, supplySeverity, type SupplyLevel } from '@nexus/shared/supply-status'
 import { waitsForOrder } from '../_lib/dismissed'
-import { stepQty, type DraftGroup } from '../_suggestions/bulkModel'
-import { euros, openDraftOf, rowValueCents, type ContainerFill, type OpenPoRef, type SuggestionRow } from '../_suggestions/suggestionsModel'
+import { lineStart, orders, stepQty, type DraftGroup, type DraftLine } from '../_suggestions/bulkModel'
+import { euros, joinDraftOf, openDraftOf, raiseWords, rowValueCents, type ContainerFill, type OpenPoRef, type SuggestionRow } from '../_suggestions/suggestionsModel'
 import { LEVEL_WORDS, ladderCounts, levelOf, type LevelCounts } from '../_suggestions/supplyModel'
 import { levelsFromUrgency, type Urgency } from '../_lib/replParams'
 import { toParams, type SearchInput } from '../../_area/window/windowParam'
@@ -141,11 +143,10 @@ export function filterWords(s: BySupplierState): string {
 
 // ── Groups ───────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-export interface SupplierLine {
-  row: SuggestionRow
-  /** The quantity that goes on the PO: the suggestion, or the person's own. */
+export interface SupplierLine extends Pick<DraftLine, 'row' | 'ask' | 'raise'> {
+  /** The quantity that goes on the PO: what is still to order, or the person's own. */
   qty: number
-  /** Why it does not go: "already on PO-2655" (its supplier's open draft holds it). */
+  /** Why it does not go: "already on PO-2655" (the drafts cover its need). */
   leftOut: string | null
 }
 
@@ -180,7 +181,7 @@ export interface SupplierGroup {
   /** The earliest order-by of the lines that go. */
   orderByInDays: number | null
   orderByDate: string | null
-  /** The supplier's open draft (DRAFT / REVIEW), and how many of these lines are already on it. */
+  /** The supplier's open draft that new lines join, and how many of these lines a draft already covers. */
   openDraft: OpenPoRef | null
   onDraft: number
   fill: ContainerFill | null
@@ -206,7 +207,7 @@ export function shipOf(fill: Pick<ContainerFill, 'mode'> | null | undefined): Sh
   return 'none'
 }
 
-const sending = (lines: readonly SupplierLine[]) => lines.filter(l => !l.leftOut && l.qty > 0)
+const sending = (lines: readonly SupplierLine[]) => lines.filter(orders)
 
 export function moqState(lines: readonly SupplierLine[]): MoqState {
   const go = sending(lines)
@@ -288,13 +289,13 @@ export function supplierGroups({ rows, suppliers, fills, qty = {} }: GroupInput)
       .slice()
       .sort((a, b) => supplySeverity(levelOf(a)) - supplySeverity(levelOf(b)) || (a.daysOfStockLeft ?? 1e9) - (b.daysOfStockLeft ?? 1e9) || a.sku.localeCompare(b.sku))
       .map(r => {
-        const draft = supplierId ? openDraftOf(r) : null
-        if (draft && !openDraft) openDraft = draft
+        if (supplierId) openDraft ??= joinDraftOf(r, supplierId)
+        const start = lineStart(r)
         const own = qty[r.productId]
         return {
-          row: r,
-          qty: Number.isFinite(own) && own >= 0 ? own : r.reorderQuantity,
-          leftOut: !supplierId ? 'No supplier' : draft ? `already on ${draft.poNumber}` : null,
+          row: r, ...start,
+          qty: Number.isFinite(own) && own >= 0 ? own : start.qty,
+          leftOut: supplierId ? start.leftOut : 'No supplier',
         }
       })
     const first = members[0]
@@ -316,10 +317,10 @@ export function supplierGroups({ rows, suppliers, fills, qty = {} }: GroupInput)
   })
 }
 
-/** The lines that go on this supplier's PO now (not already on its draft, quantity above 0). */
+/** The lines that go on this supplier's PO now (not covered by a draft, quantity above 0; a raise above what is there). */
 export const sendingLines = (g: Pick<SupplierGroup, 'lines' | 'supplierId'>): SupplierLine[] => (g.supplierId ? sending(g.lines) : [])
 
-/** A line may be ticked: its supplier is known and it is not on that supplier's open draft already. */
+/** A line may be ticked: its supplier is known and no draft covers it already. */
 export const lineTickable = (g: Pick<SupplierGroup, 'supplierId'>, l: SupplierLine): boolean => !!g.supplierId && !l.leftOut
 
 /** The products a supplier's tick box stands for (a ticked supplier = these lines ticked). */
@@ -353,6 +354,33 @@ export function tickedWords(groups: readonly SupplierGroup[]): string {
 
 /** A group can be drafted: it has a supplier and at least one line that goes. */
 export const draftable = (g: SupplierGroup): boolean => sendingLines(g).length > 0
+
+export type SupplierStep = { kind: 'set' } | { kind: 'open'; draft: OpenPoRef } | { kind: 'draft'; label: string }
+
+/**
+ * The supplier's one button. "Open PO-…" only when nothing is left to send; while a line still needs an order it says what
+ * the press does to the open draft: "Raise PO-9 1 → 22", "Add 2 lines to PO-9", "Update PO-9 · 3 lines".
+ */
+export function supplierStep(g: Pick<SupplierGroup, 'supplierId' | 'lines' | 'openDraft'>, fresh = 'Draft PO'): SupplierStep {
+  if (!g.supplierId) return { kind: 'set' }
+  const go = sendingLines(g)
+  if (!go.length) {
+    const draft = g.openDraft ?? g.lines.map(l => openDraftOf(l.row)).find(d => d !== null) ?? null
+    return draft ? { kind: 'open', draft } : { kind: 'draft', label: fresh }
+  }
+  const raises = go.flatMap(l => (l.raise ? [{ ...l.raise, qty: l.qty }] : []))
+  const lines = `${go.length} ${go.length === 1 ? 'line' : 'lines'}`
+  if (raises.length === 1 && go.length === 1) return { kind: 'draft', label: raiseWords(raises[0], raises[0].qty) }
+  if (!g.openDraft) return { kind: 'draft', label: fresh }
+  return { kind: 'draft', label: raises.length ? `Update ${g.openDraft.poNumber} · ${lines}` : `Add ${lines} to ${g.openDraft.poNumber}` }
+}
+
+/** Under the quantity: "PO-9 has 1" (the press raises it) · "suggested 48" · "suggested 48 · 12 on a draft". */
+export function lineNote(l: Pick<SupplierLine, 'row' | 'raise'>): string {
+  if (l.raise) return `${l.raise.poNumber} has ${l.raise.from}`
+  const held = l.row.orderGap?.held ?? 0
+  return `suggested ${l.row.reorderQuantity}${held > 0 ? ` · ${held} on a draft` : ''}`
+}
 
 export function filterGroups(groups: readonly SupplierGroup[], s: BySupplierState): SupplierGroup[] {
   const q = s.q.trim().toLowerCase()
@@ -586,19 +614,19 @@ export function toDraftGroups(groups: readonly SupplierGroup[], notes: Readonly<
     leadTimeDays: g.leadTimeDays,
     openDraft: g.openDraft,
     skipped: false,
-    lines: g.lines.map(l => ({ row: l.row, qty: l.qty, on: !l.leftOut && l.qty > 0, leftOut: l.leftOut })),
+    lines: g.lines.map(l => ({ ...l, on: orders(l) })),
     fill: g.fill,
     note: notes[g.key] ?? '',
   }))
 }
 
 /**
- * The intent of one "Draft PO for <supplier>" press: the supplier and every line's quantity. The same lines pressed
- * again while the first answer is unknown send the same Idempotency-Key (a double click makes one PO); another
- * quantity is another command.
+ * The intent of one "Draft PO for <supplier>" press: the supplier, every line's quantity and the draft it raises. The same
+ * lines pressed again while the first answer is unknown send the same Idempotency-Key (a double click makes one PO);
+ * another quantity is another command.
  */
 export function supplierDraftIntent(g: Pick<SupplierGroup, 'supplierId' | 'lines'>): string {
-  const lines = sendingLines(g).map(l => `${l.row.productId}:${l.qty}`).sort()
+  const lines = sendingLines(g).map(l => `${l.row.productId}:${l.qty}${l.raise ? `:raise:${l.raise.poId}` : ''}`).sort()
   return `repl-supplier-po:${g.supplierId ?? NO_SUPPLIER}:${lines.join(',')}`
 }
 
@@ -647,7 +675,8 @@ export function bulkDraftIntent(groups: readonly Pick<SupplierGroup, 'supplierId
   return `repl-supplier-bulk:${parts.join('|')}${made.length ? `|make:${made.join(',')}` : ''}`
 }
 
-/** The lines the person set to 0: not sent, listed as skipped (R10 "lines at 0 are skipped and listed"). */
+/** The lines the person set to 0 (or, for a raise, to no more than the draft holds): not sent, listed as skipped (R10). */
 export function zeroLines(groups: readonly Pick<SupplierGroup, 'lines' | 'supplierId'>[]): string[] {
-  return groups.flatMap(g => (g.supplierId ? g.lines.filter(l => !l.leftOut && l.qty <= 0).map(l => `${l.row.sku}: quantity 0`) : []))
+  return groups.flatMap(g => (g.supplierId ? g.lines.filter(l => !l.leftOut && !orders(l)) : []))
+    .map(l => (l.raise ? `${l.row.sku}: ${l.raise.poNumber} keeps ${l.raise.from}` : `${l.row.sku}: quantity 0`))
 }
