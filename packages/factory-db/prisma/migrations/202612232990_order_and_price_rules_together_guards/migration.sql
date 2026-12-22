@@ -3,8 +3,7 @@
 -- folder took the earlier one's rule away. Here each function holds the rules of both, every other rule word for word; the triggers stay.
 --
 --   factory_deposit_request_guard, factory_sales_order_milestone_guard   …_orders_end_back_guards (a cancel taken back asks for the same deposit
---                                and opens the same step again) AND …_deposit_paid_taken_back_guards (paid by mistake: asked for again), the deposit
---                                with the newer words of …_deposit_right_part_stays_guards (only a draft of its invoice stops it at once)
+--                                and opens the same step again) AND …_deposit_paid_taken_back_guards (paid by mistake: asked for again)
 --   factory_portal_order_request_guard   …_orders_end_back_guards (a no taken back) AND …_portal_draft_discard_guards (a deleted draft waits)
 --   factory_agreed_price_guard   …_agreed_price_standing_guards (the price agreed before counts while a new one waits) AND
 --                                …_portal_answer_holds_guards (a customer's yes that waits some seconds)
@@ -57,11 +56,12 @@ BEGIN
       RAISE EXCEPTION 'sales: deposit request % cannot move from % to %', OLD."id", OLD."status", NEW."status"
         USING ERRCODE = 'check_violation';
     END IF;
-    -- A draft of its deposit invoice stands: it is deleted or issued first. (What is issued is weighed at the end of the transaction.)
+    -- Its deposit invoice stands (a draft, or one issued and not credited whole): the money it says stays on the deposit.
     IF reopened AND EXISTS (
          SELECT 1 FROM "Invoice" i
-          WHERE i."tenantId" = NEW."tenantId" AND i."depositRequestId" = NEW."id" AND i."docType" = 'TD02' AND i."status" = 'DRAFT') THEN
-      RAISE EXCEPTION 'sales: deposit request % has a draft of its deposit invoice; issue or delete it first', NEW."id"
+          WHERE i."tenantId" = NEW."tenantId" AND i."depositRequestId" = NEW."id" AND i."docType" = 'TD02' AND i."status" <> 'REJECTED'
+            AND (i."status" = 'DRAFT' OR "factory_invoice_credited"(i."tenantId", i."id", NULL) < i."grossTotal")) THEN
+      RAISE EXCEPTION 'sales: deposit request % has a deposit invoice that stands; a credit note first', NEW."id"
         USING ERRCODE = 'check_violation';
     END IF;
   END IF;

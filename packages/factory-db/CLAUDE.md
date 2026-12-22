@@ -954,6 +954,8 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
    when the line or the draft goes; it redefines the buying depth's `factory_purchase_request_guard`, every other rule word for word),
    `…_order_and_price_rules_together_guards` (after all of them: the four functions two of them both redefined, each with the rules of
    both; a folder that redefines one of them again starts from this text, and `rules-together.pg` says so),
+   `…_rules_together_again_guards` (a folder that ran is never changed: the deposit's function once more, whole, with the newer rule of
+   `…_deposit_right_part_stays_guards`),
    `…_floor_warehouse_place_guards` (a person who said "I am at the warehouse" on their phone, `FloorSession.atWarehouse`, stands at no
    department and no station, so a call for help never names the table they stood at before)):
    triggers, partial unique indexes and deferred
