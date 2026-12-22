@@ -248,7 +248,7 @@ describe('put in stock', () => {
     expect(done).toMatchObject({ things: 1, missing: [{ name: 'Seed mesh lining, Grey', quantity: '10.0000', uom: 'M' }] })
     expect(await tells(done.receipt.id)).toBe('TOLD')
     const mail = textOf(h.ses.mails.at(-1)!.raw)
-    for (const text of [order.number, 'Manca:', '10 M Seed mesh lining, Grey', 'Ci serve lunedì (made-up).']) expect(mail).toContain(text)
+    for (const text of [order.number, 'Manca:', '10 m Seed mesh lining, Grey', 'Ci serve lunedì (made-up).']) expect(mail).toContain(text)
     expect(mail).not.toMatch(/€|EUR|SEED-SO-/)
   })
 
@@ -319,7 +319,7 @@ describe('not good', () => {
     expect(await claimOf(done.badDelivery.id)).toEqual({ status: 'SENT', sent: true, remedy: 'REPLACEMENT' })
     const sent = h.ses.mails.at(-1)!
     const mail = textOf(sent.raw)
-    for (const text of [order.number, 'DN 4472', '12 PCS Seed zip red, 40 cm (cod. Z-40): rotto o difettoso', 'Il cursore si stacca (made-up).', 'colore sbagliato', 'Vi chiediamo di mandarci pezzi nuovi.']) expect(mail).toContain(text)
+    for (const text of [order.number, 'DN 4472', '12 pz Seed zip red, 40 cm (cod. Z-40): rotto o difettoso', 'Il cursore si stacca (made-up).', 'colore sbagliato', 'Vi chiediamo di mandarci pezzi nuovi.']) expect(mail).toContain(text)
     expect(mail).not.toMatch(/€|EUR|SEED-SO-/)
     // The picture alone: not how our file was called, nor where it was taken.
     const raw = sent.raw.toString()

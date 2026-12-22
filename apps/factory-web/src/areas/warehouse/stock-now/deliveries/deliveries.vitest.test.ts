@@ -100,8 +100,8 @@ describe('"It came…"', () => {
     expect(stateOf(facts.lines[1]!, wrong.lines[1]!)).toMatchObject({ came: '280', missing: '20', more: null, bad: null })
     expect(troubleOf(facts, wrong)).toEqual({ notGood: [expect.objectContaining({ quantity: '12', fault: 'BROKEN' })], missing: [expect.objectContaining({ quantity: '20', name: 'Puller' })] })
     const reads = supplierReads(facts, wrong)!
-    expect(reads).toContain('- 12 PCS Zip red, 40 cm (code Z-40): broken or faulty. The slider falls off.')
-    expect(reads).toContain('- 20 PCS Puller')
+    expect(reads).toContain('- 12 pcs Zip red, 40 cm (code Z-40): broken or faulty. The slider falls off.')
+    expect(reads).toContain('- 20 pcs Puller')
     const body = bodyOf(facts, wrong, 2)
     expect(body).toMatchObject({ tell: 'MAIL', photos: 2, lines: [{ came: '60', notGood: { fault: 'BROKEN', quantity: '12', word: 'The slider falls off.' } }, { came: '280' }] })
   })
