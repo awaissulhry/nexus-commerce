@@ -1,0 +1,227 @@
+import { fileURLToPath } from 'node:url'
+import type { FastifyInstance } from 'fastify'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { newId } from '@nexus/factory-domain/core/ids'
+import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
+import { businessDate } from '@nexus/factory-domain/core/time'
+// The factory-db seeds are no package export: a test reads them where they live.
+import { seed as seedCore } from '../../../../../packages/factory-db/seed/_core'
+import { seed as seedMoney, type MoneySeed } from '../../../../../packages/factory-db/seed/money'
+import { seedUuid } from '../../../../../packages/factory-db/src/seeding'
+import { buildApp } from '../../core/app'
+import { callerFor } from '../../core/command'
+import { testAuthenticator, type SessionContext } from '../../core/context'
+import { LOCAL_COOKIE_SECRET } from '../../env'
+import { applySystemRoleChanges, systemRoleChanges } from '../../platform/auth/roles/system-roles'
+import { addUser, Browser, enrolTotp, startHarness, stepUp, type Harness } from '../../platform/auth/sessions/testing/harness'
+import { systemContext } from '../../platform/outbox/system'
+import { fileTravelDocuments, TRAVEL_DOCUMENT_PERMISSIONS } from '../shipping/documents/testing/compliance'
+import { allocatedDepositInvoiceHandler } from './deposit-invoice'
+// The seeds as written, and the clock in their week (it runs on from there).
+await vi.hoisted(async () => (await import('@nexus/factory-db/testing')).seedsAsWritten())
+vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-13T09:00:00.000Z'), shouldAdvanceTime: true })
+afterAll(() => vi.useRealTimers())
+
+/**
+ * "Pay before shipping": the money of a deposit is written down, the goods leave, their invoice is made, all within the minutes the deposit's
+ * own invoice waits. On the local stack: a throwaway PostgreSQL 17 with the seeds, a finance person signed in with a code, the warehouse that
+ * packs and ships, and the worker's own handler on the very event each payment wrote. Two orders, two jackets each way.
+ *
+ *   - the goods' invoice makes the deposit's invoice first and takes it off, in one act; the worker finds it made; nothing goes twice
+ *   - looked at before the press: both numbers as they will be, nothing written
+ *   - a person who may not issue invoices, or a draft of the deposit's invoice: the goods' invoice waits, in words, and nothing is written
+ *   - goods that left in those minutes do not take the deposit's invoice away: the worker makes it when they are over
+ *   - a draft made before the deposit was paid says so before it goes, and goes only with a reason
+ */
+
+type Json = Record<string, any>
+const ns = 'first-a'
+const A = { tenant: seedUuid(ns, 'tenant'), companyA: seedUuid(ns, 'company:A'), brand: seedUuid(ns, 'party:P1') }
+const TODAY = () => businessDate(new Date())
+const YESTERDAY = () => businessDate(new Date(Date.now() - 86_400_000))
+const ids = { two: newId(), one: newId() }
+let h: Harness
+let walls: FastifyInstance
+let finance: Browser
+let secret: string
+let money: MoneySeed
+
+const admin = async <T = Json>(sql: string, values: unknown[] = []): Promise<T[]> => (await h.db.admin.query(sql, values)).rows as T[]
+async function as(method: 'GET' | 'POST' | 'DELETE', url: string, body?: unknown, status = 200): Promise<Json> {
+  const answer = await finance.send(method as 'POST', url, method === 'GET' ? undefined : (body ?? {}))
+  expect(answer.status, `${method} ${url} ${JSON.stringify(answer.body)}`).toBe(status)
+  return answer.body as Json
+}
+const grant = (permissions: Permission[]): Grant => ({ permissions, companies: 'all', sites: 'all', parties: 'all' })
+const office = (permissions: Permission[]): SessionContext => ({ audience: 'office', tenantId: A.tenant, actorId: newId(), grants: [grant(permissions)] })
+const SESSIONS: Record<string, () => SessionContext> = {
+  warehouse: () => office(['shipping.view', 'shipping.manage', 'shipping.pack', 'shipping.ddt.issue', 'shipping.ddt.cancel', 'files.read']),
+  quality: () => office(TRAVEL_DOCUMENT_PERMISSIONS),
+  drafter: () => office(['invoices.view', 'invoices.manage', 'money.price']),
+}
+async function wall(session: string, method: 'GET' | 'POST' | 'PUT' | 'PATCH', url: string, payload?: unknown, status = 200): Promise<Json> {
+  const response = await walls.inject({ method, url, headers: { 'x-test-session': session }, ...(payload === undefined ? {} : { payload: payload as object }) })
+  expect(response.statusCode, response.body).toBe(status)
+  return response.json() as Json
+}
+
+const counts = async () => (await admin(`SELECT (SELECT count(*)::int FROM "Invoice" WHERE "tenantId" = $1) AS invoices, (SELECT "nextValue"::int FROM "NumberSeries" WHERE "tenantId" = $1 AND "companyId" = $2 AND kind = 'INVOICE' AND "scopeKey" = $3) AS next`, [A.tenant, A.companyA, TODAY().slice(0, 4)]))[0]!
+const numberOf = (value: number) => `FT-${TODAY().slice(0, 4)}-${String(value).padStart(5, '0')}`
+const depositInvoices = (requestId: string) => admin(`SELECT id, status::text AS status, number, "grossTotal" FROM "Invoice" WHERE "depositRequestId" = $1 AND "docType" = 'TD02' ORDER BY number`, [requestId])
+/** The money of a deposit written down by hand: its own invoice waits ten minutes. */
+async function pay(requestId: string, amount: number, reference: string, receivedOn = TODAY()): Promise<string> {
+  const { payment } = await as('POST', '/payments', { companyId: A.companyA, partyId: A.brand, amount, currency: 'EUR', receivedOn, externalRef: reference, notTheSame: true, allocations: [{ depositRequestId: requestId, amount }] }, 201)
+  return payment.id
+}
+/** The worker on that payment, its ten minutes over. */
+async function worker(paymentId: string): Promise<void> {
+  const [row] = await admin(`SELECT id, payload, source FROM "OutboxEvent" WHERE type = 'payment.allocated' AND payload->>'paymentId' = $1`, [paymentId])
+  await allocatedDepositInvoiceHandler().handle({ eventId: row!.id, type: 'payment.allocated', payload: row!.payload, source: row!.source } as never, { caller: callerFor(h.database, systemContext(A.tenant, newId())), attempt: 1 } as never)
+}
+async function ship(shipmentId: string): Promise<Json> {
+  expect((await wall('warehouse', 'POST', `/shipping/packing/${shipmentId}/pack`, {})).shipment.status).toBe('PACKED')
+  const left = await wall('warehouse', 'POST', `/shipping/shipments/${shipmentId}/ddt`, { ship: true, carrier: { name: 'Seed Express' } }, 201)
+  expect(left.shipment.status).toBe('SHIPPED')
+  return left.ddt
+}
+
+beforeAll(async () => {
+  h = await startHarness('deposit_first')
+  await seedCore({ db: h.database, namespace: ns })
+  money = await seedMoney({ db: h.database, namespace: ns })
+  // Made-up legal data and this year's series with no last date.
+  await admin(`UPDATE "Company" SET "vatNumber" = 'IT12345670009', "fiscalCode" = '12345670009', "regimeFiscale" = 'RF01', "reaOffice" = 'MI', "reaNumber" = '0000001', address = $2::jsonb WHERE id = $1`, [A.companyA, JSON.stringify({ line1: 'Via Esempio 1', postalCode: '20121', city: 'Milano', province: 'MI', country: 'IT' })])
+  for (const [kind, scope, reset, pattern, fiscal] of [['SHIPMENT', 'ALL', 'NEVER', 'SH-{N:5}', false], ['DDT', TODAY().slice(0, 4), 'YEARLY', '{N}/{YYYY}', true], ['INVOICE', TODAY().slice(0, 4), 'YEARLY', 'FT-{YYYY}-{N:5}', true]] as const) {
+    await admin(`INSERT INTO "NumberSeries" (id, "tenantId", "companyId", kind, code, "scopeKey", reset, pattern, fiscal) VALUES ($1, $2, $3, $4::"NumberKind", 'MAIN', $5, $6::"NumberReset", $7, $8) ON CONFLICT DO NOTHING`, [newId(), A.tenant, A.companyA, kind, scope, reset, pattern, fiscal])
+  }
+  await admin(`UPDATE "NumberSeries" SET "lastIssuedDate" = NULL WHERE "tenantId" = $1 AND kind IN ('DDT', 'INVOICE')`, [A.tenant])
+  if ((await admin(`SELECT 1 FROM "IntegrationAccount" WHERE "tenantId" = $1 AND provider = 'R2'`, [A.tenant])).length === 0) await admin(`INSERT INTO "IntegrationAccount" (id, "tenantId", provider, code, label, mode, "rateLimitPerMinute", "rateLimitBurst") VALUES ($1, $2, 'R2', 'files', 'Files', 'FAKE', 6000, 1000)`, [newId(), A.tenant])
+  const actorId = newId()
+  await h.database.withScope({ audience: 'office', tenantId: A.tenant, actorId }, async (client) => applySystemRoleChanges(client, await systemRoleChanges(client), { now: h.clock.now(), actorId }))
+  // The first order: the two jackets that are released, 840.00 net, and a deposit of 300.00. The second: one jacket of it ships, a deposit of 200.00.
+  const { quality } = money.shipping
+  await admin(`UPDATE "SalesOrderLineSize" SET quantity = 2 WHERE "lineId" = $1`, [quality.serialSalesOrderLineId])
+  await admin(`UPDATE "SalesOrderLine" SET quantity = 2, "netAmount" = 84000, "vatAmount" = 18480 WHERE id = $1`, [quality.serialSalesOrderLineId])
+  await admin(`UPDATE "SalesOrder" SET "netAmount" = 84000, "vatAmount" = 18480, "grossAmount" = 102480 WHERE id = $1`, [quality.serialSalesOrderId])
+  for (const [id, orderId, amount] of [[ids.two, quality.serialSalesOrderId, 30000], [ids.one, quality.production.salesOrderId, 20000]] as const) {
+    await admin(`INSERT INTO "DepositRequest" (id, "tenantId", "companyId", "partyId", "orderId", kind, "depositPct", currency, amount, "dueDate", "fiscalDocument", "fiscalRule") VALUES ($1, $2, $3, $4, $5, 'ACCONTO', 30, 'EUR', $6, '2026-12-01', 'TD02', 'DEPOSIT_INVOICE_IT')`, [id, A.tenant, A.companyA, A.brand, orderId, amount])
+  }
+  const user = await addUser(h, { id: A.tenant, slug: ns, companies: [{ id: A.companyA, code: 'SCA' }] }, { email: 'fiona.finance@first-a.example.com', role: 'finance' })
+  finance = new Browser(h.app)
+  expect((await finance.signIn(ns, user.email, user.password)).status).toBe(200)
+  secret = await enrolTotp(h, finance)
+  walls = await buildApp(
+    { environment: 'test', cookieSecret: LOCAL_COOKIE_SECRET },
+    { database: h.database, routesRoot: fileURLToPath(new URL('../..', import.meta.url)), authenticate: testAuthenticator((request) => SESSIONS[String(request.headers['x-test-session'])]?.() ?? null), logger: false },
+  )
+  await fileTravelDocuments(walls, 'quality', quality.serialStyleId, quality.serialRevisionId)
+  await fileTravelDocuments(walls, 'quality', quality.production.styleId, quality.production.revisionId)
+}, 300_000)
+
+afterAll(async () => {
+  await walls?.close()
+  await h?.close()
+}, 60_000)
+
+describe('paid, shipped and invoiced within the ten minutes', () => {
+  let ddt: Json
+  let payment = ''
+
+  it('the money is written down, then the two jackets leave', async () => {
+    payment = await pay(ids.two, 30000, 'TRN-FIRST-0001')
+    expect(await admin('SELECT status::text AS status FROM "DepositRequest" WHERE id = $1', [ids.two])).toEqual([{ status: 'PAID' }])
+    expect(await depositInvoices(ids.two)).toEqual([])
+    const shipmentId = money.shipping.draftShipmentId
+    const [, first, second] = money.shipping.quality.serialIds
+    const serials = Object.fromEntries((await admin<{ id: string; serial: string }>('SELECT id, serial FROM "GarmentSerial" WHERE id = ANY($1::uuid[])', [[first, second]])).map((row) => [row.id, row.serial]))
+    const added = (await wall('warehouse', 'POST', `/shipping/shipments/${shipmentId}/lines`, { lines: [{ workOrderSizeId: money.shipping.quality.serialCellId, quantity: 1 }] })).shipment
+    const parcel = (await wall('warehouse', 'POST', `/shipping/packing/${shipmentId}/parcels`, {}, 201)).parcelId
+    await wall('warehouse', 'PUT', `/shipping/packing/${shipmentId}/lines/${added.lines.find((line: Json) => line.parcelId === null).id}/parcel`, { parcelId: parcel })
+    for (const [parcelId, serial, weight] of [[money.shipping.draftParcelId, serials[first!], '1.85'], [parcel, serials[second!], '2.15']]) {
+      await wall('warehouse', 'POST', `/shipping/packing/${shipmentId}/serials`, { serial, parcelId })
+      await wall('warehouse', 'PATCH', `/shipping/packing/${shipmentId}/parcels/${parcelId}`, { grossWeightKg: weight })
+    }
+    ddt = await ship(shipmentId)
+  })
+
+  it('a person who may not issue invoices is told that the deposit goes first and when; nothing is written', async () => {
+    const before = await counts()
+    const { error } = await wall('drafter', 'POST', '/invoicing/invoices/from-ddts', { ddtIds: [ddt.id] }, 409)
+    expect(error.issues).toEqual([expect.objectContaining({ path: 'refusal/DEPOSIT_INVOICE_WAITS', words: { en: expect.stringMatching(/in about (9|10) minutes/), it: expect.stringContaining('minuti') } })])
+    expect(await counts()).toEqual(before)
+  })
+
+  it('a draft of the deposit’s own invoice goes first too: said, and nothing is written', async () => {
+    const drafted = (await as('POST', '/invoicing/invoices/deposit-draft', { depositRequestId: ids.two }, 201)).invoice
+    const before = await counts()
+    expect((await as('POST', '/invoicing/invoices/from-ddts', { ddtIds: [ddt.id] }, 409)).error.issues[0].path).toBe('refusal/DEPOSIT_INVOICE_DRAFT')
+    expect(await counts()).toEqual(before)
+    await as('DELETE', `/invoicing/invoices/${drafted.id}`)
+  })
+
+  it('looked at before the press: the two numbers as they will be and the sum without the deposit; nothing is written', async () => {
+    const before = await counts()
+    const look = await as('POST', '/invoicing/presses/check', { ddtIds: [ddt.id] })
+    expect(look).toMatchObject({ depositsFirst: [{ number: numberOf(before.next), gross: 30000 }], numberPreview: numberOf(before.next + 1), grossTotal: 72480 })
+    expect(await counts()).toEqual(before)
+  })
+
+  it('the press makes the deposit’s invoice and takes it off the goods’ invoice; the worker makes no second one; Undo leaves the deposit’s', async () => {
+    const before = await counts()
+    await stepUp(h, finance, secret)
+    const [asked] = (await as('POST', '/invoicing/presses/invoices', { items: [{ ddtIds: [ddt.id], seen: { goods: 84000 } }], mail: false, taxOffice: false }, 201)).results
+    expect(asked.problems).toEqual([])
+    const [own, ...more] = await depositInvoices(ids.two)
+    expect([own, more]).toEqual([expect.objectContaining({ status: 'ISSUED', number: numberOf(before.next), grossTotal: 30000 }), []])
+    const goods = await as('GET', `/invoicing/invoices/${asked.press.recordId}`)
+    expect(goods.invoice).toMatchObject({ status: 'DRAFT', grossTotal: 72480 })
+    expect(goods.invoice.lines.map((line: Json) => [line.kind, line.depositInvoiceId])).toEqual([['GOODS', null], ['DEPOSIT_DEDUCTION', own!.id]])
+    await worker(payment)
+    await worker(payment)
+    expect(await depositInvoices(ids.two)).toHaveLength(1)
+    await as('POST', `/invoicing/presses/${asked.press.id}/undo`)
+    // The goods wait again; their next draft takes the same deposit off.
+    const again = (await as('POST', '/invoicing/invoices/from-ddts', { ddtIds: [ddt.id] }, 201)).invoice
+    expect(again).toMatchObject({ grossTotal: 72480 })
+    expect(await depositInvoices(ids.two)).toHaveLength(1)
+    await stepUp(h, finance, secret)
+    expect((await as('POST', `/invoicing/invoices/${again.id}/issue`, {})).invoice).toMatchObject({ status: 'ISSUED', number: numberOf(before.next + 1) })
+  })
+})
+
+describe('paid and shipped within the ten minutes, invoiced later', () => {
+  let ddt: Json
+  let draft: Json
+
+  it('goods that left while it waited do not take the deposit’s invoice away: the worker makes it', async () => {
+    const payment = await pay(ids.one, 12000, 'TRN-FIRST-0002')
+    const { production } = money.shipping.quality
+    const { shipment } = await wall('warehouse', 'POST', '/shipping/shipments', { salesOrderId: production.salesOrderId, lines: [{ workOrderSizeId: production.cellIds['BLK-52'], quantity: 1 }] }, 201)
+    const { parcelId } = await wall('warehouse', 'POST', `/shipping/packing/${shipment.id}/parcels`, { grossWeightKg: '2.5' }, 201)
+    await wall('warehouse', 'PUT', `/shipping/packing/${shipment.id}/lines/${shipment.lines[0].id}/parcel`, { parcelId })
+    ddt = await ship(shipment.id)
+    expect(await depositInvoices(ids.one)).toEqual([])
+    await worker(payment)
+    expect(await depositInvoices(ids.one)).toEqual([expect.objectContaining({ status: 'ISSUED', grossTotal: 12000 })])
+    draft = (await as('POST', '/invoicing/invoices/from-ddts', { ddtIds: [ddt.id] }, 201)).invoice
+    expect(draft).toMatchObject({ grossTotal: 48800 - 12000 })
+  })
+
+  it('a draft made before the rest was paid does not take it off: it says so, and goes only with a reason', async () => {
+    expect((await as('GET', `/invoicing/invoices/${draft.id}/checks`)).problems).toEqual([])
+    // The bank's day is yesterday: paid before the goods left, written down after.
+    const payment = await pay(ids.one, 8000, 'TRN-FIRST-0003', YESTERDAY())
+    const waits = await as('GET', `/invoicing/invoices/${draft.id}/checks`)
+    expect(waits.problems).toEqual([expect.objectContaining({ code: 'DEPOSIT_NOT_OFF', message: expect.stringContaining('80.00 EUR') })])
+    await worker(payment)
+    const [, second] = await depositInvoices(ids.one)
+    expect((await as('GET', `/invoicing/invoices/${draft.id}/checks`)).problems).toEqual([expect.objectContaining({ code: 'DEPOSIT_NOT_OFF', message: expect.stringContaining(second!.number) })])
+    await stepUp(h, finance, secret)
+    expect((await as('POST', `/invoicing/invoices/${draft.id}/issue`, {}, 409)).error.issues).toEqual([expect.objectContaining({ path: 'override/DEPOSIT_NOT_OFF' })])
+    // Made again, both come off by themselves.
+    await as('DELETE', `/invoicing/invoices/${draft.id}`)
+    const again = (await as('POST', '/invoicing/invoices/from-ddts', { ddtIds: [ddt.id] }, 201)).invoice
+    expect(again.lines.filter((line: Json) => line.kind === 'DEPOSIT_DEDUCTION').map((line: Json) => line.grossAmount)).toEqual([-12000, -8000])
+    expect((await as('GET', `/invoicing/invoices/${again.id}/checks`)).problems).toEqual([])
+  })
+})

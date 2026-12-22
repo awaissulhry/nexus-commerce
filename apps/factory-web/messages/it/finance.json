@@ -84,7 +84,8 @@
     "DEBIT_NOTE_TARGET": "La fattura a cui si aggiunge questa nota di debito non può averne una.",
     "SELF_INVOICE_OFF": "Le autofatture attendono il commercialista: il loro interruttore è spento (Impostazioni amministrazione › Impostazione fiscale).",
     "SELF_INVOICE_KIND": "Questo tipo di autofattura non è ancora disponibile.",
-    "SELF_INVOICE_MISSING": "Questa autofattura non ha la registrazione del suo acquisto dall'estero."
+    "SELF_INVOICE_MISSING": "Questa autofattura non ha la registrazione del suo acquisto dall'estero.",
+    "DEPOSIT_NOT_OFF": "L’acconto di questa merce non è tolto da questa fattura: il cliente lo pagherebbe due volte. Elimina questa bozza e rifalla dalla merce: l’acconto si toglie da solo."
   },
   "checks": {
     "allPass": "Tutti i controlli sono superati. Avrà il numero {number} con la data di oggi.",
@@ -744,7 +745,10 @@
       "sdiNotConnected": "Lo SDI non è ancora collegato (l’intermediario è da scegliere, lo collega l’assistenza Nexus): non si può inviare nulla. La fattura tiene il suo numero e il suo PDF; inviala quando lo SDI è collegato.",
       "sdiPaused": "Il collegamento SDI è in pausa: non si invia nulla finché un amministratore non lo riattiva (Sistema › Connessioni e API).",
       "step_up": "Serve un nuovo codice dell’app di autenticazione.",
-      "unavailable": "Il server non ha risposto: riprova tra poco."
+      "unavailable": "Il server non ha risposto: riprova tra poco.",
+      "DEPOSIT_INVOICE_WAITS": "L’acconto è appena stato pagato: la sua fattura va prima, da sola, entro dieci minuti. Fai questa dopo, o chiedi a chi può emettere fatture.",
+      "DEPOSIT_INVOICE_DRAFT": "C’è una bozza della fattura d’acconto: prima emettila o eliminala.",
+      "DEPOSIT_INVOICE_FIRST": "La fattura d’acconto va prima, e ora non si può fare. Guarda l’acconto."
     }
   },
   "record": {

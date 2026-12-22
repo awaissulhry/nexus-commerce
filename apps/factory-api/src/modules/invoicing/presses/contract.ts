@@ -86,6 +86,8 @@ export const checkInvoiceContract = defineContract({
       dueDate: z.string().nullable(),
       /** The number it will get if nobody is faster. */
       numberPreview: z.string().nullable(),
+      /** The deposit's own invoices the press makes first, with the numbers they will get: this one takes them off. */
+      depositsFirst: z.array(output({ number: z.string(), gross: money.price(z.number().int()) })),
       orders: z.array(output({ id: id(), number: z.string() })),
       problems: z.array(problem),
       /** Nothing stops it (a warning may still ask for a reason). */

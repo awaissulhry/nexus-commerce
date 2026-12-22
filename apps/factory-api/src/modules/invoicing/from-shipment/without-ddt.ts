@@ -21,6 +21,7 @@ import { orderTermsSource } from '../terms'
 import { draftPlanOf, vatFor } from './draft'
 import { changeFeeLinesFor } from './fees'
 import { lockInvoicing } from './locks'
+import { depositInvoicesFirst } from '../../payments/deposit-invoice'
 import { depositInvoicesOf, orderPrices, /* B-OP-033 */ presetsOf, refusePriceToFollow /* owr-s4-ov4c */ } from './store'
 // B-W2b-330 (SAL-181): the orders' fees, invoiced once.
 import { feeLinesFor } from '../../sales/price-waterfall/fee-invoicing'
@@ -335,6 +336,8 @@ export async function draftFromShipmentInCommand(tools: CommandTools, body: From
   const goodsTotals = computeInvoiceTotals(goods.lines.map((line) => line.core), 'NET', currency)
   const goodsNet = new Map<string, number>()
   goods.lines.forEach((line, index) => goodsNet.set(treatmentKey(line.core.vat), (goodsNet.get(treatmentKey(line.core.vat)) ?? 0) + goodsTotals.lines[index]!.netAmount))
+  // Deposit money that still waits for its own invoice gets it first: this one takes it off.
+  await depositInvoicesFirst(tools, scope, orderIds)
   const deposits = await depositInvoicesOf(tx, { orderIds }, { deductions: 'all', except: null })
   const deductions = planDeductions(deposits.filter((deposit) => deposit.companyId === scope.companyId), goodsNet, currency)
 

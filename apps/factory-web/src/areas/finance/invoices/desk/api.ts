@@ -92,6 +92,8 @@ export const lookSchema = z.object({
   issueDate: z.string(),
   dueDate: z.string().nullable(),
   numberPreview: z.string().nullable(),
+  /** The deposit's own invoices the press makes first (their money waited): this one takes them off. */
+  depositsFirst: z.array(z.object({ number: z.string(), gross: z.number().optional() })),
   orders: z.array(order),
   problems: z.array(problem),
   ready: z.boolean(),

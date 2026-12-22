@@ -2,7 +2,7 @@ import { ISSUE_WARNING_CODES } from '@nexus/factory-domain/invoicing/checks'
 import { onePerCustomer } from '@nexus/factory-domain/invoicing/presses/rules'
 import { HOLDS_WITH_REASON } from '@nexus/factory-domain/receivables/reminders'
 import { isApiError, issuePath } from '../../../../lib/api/errors'
-import { checkOf, type FinanceAbilities, type Phrase } from '../../_shared/model'
+import { checkOf, DEPOSIT_FIRST, type FinanceAbilities, type Phrase } from '../../_shared/model'
 import type { Reminder } from '../../receivables/api'
 import type { Asked, DraftRow, Found, Goods, GoodsRow, LateRow, Look, MailState, NotSentRow, PaperFrame, Press, PressProblem, RefusedRow, SaidRow, Work } from './api'
 
@@ -135,6 +135,7 @@ export const hardHolds = (held: Reminder['held']): Reminder['held'] => held.filt
 export function pressProblemOf(problem: PressProblem): { readonly from: 'finance-desk' | 'finance'; readonly key: string } {
   const code = problem.path === 'body/version' || problem.path.endsWith('/version') ? 'VERSION' : problem.code
   if (code.startsWith(HOLD)) return { from: 'finance-desk', key: holdKey(code) }
+  if ((DEPOSIT_FIRST as readonly string[]).includes(code)) return { from: 'finance', key: `problem.write.${code}` }
   return (PRESS_PROBLEMS as readonly string[]).includes(code) ? { from: 'finance-desk', key: `why.${code}` } : { from: 'finance', key: checkOf(problem).key }
 }
 export const UNDO_REFUSALS = ['ACTED', 'TAKEN_BACK', 'REFUSED'] as const

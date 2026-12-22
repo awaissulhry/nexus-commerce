@@ -84,7 +84,8 @@
     "DEBIT_NOTE_TARGET": "The invoice this debit note adds to cannot take one.",
     "SELF_INVOICE_OFF": "Self-invoices wait for the accountant: their switch is off (Finance settings › Tax set-up).",
     "SELF_INVOICE_KIND": "This kind of self-invoice is not built yet.",
-    "SELF_INVOICE_MISSING": "This self-invoice has no record of its purchase from abroad."
+    "SELF_INVOICE_MISSING": "This self-invoice has no record of its purchase from abroad.",
+    "DEPOSIT_NOT_OFF": "The deposit of these goods is not taken off this invoice: the customer would be asked for it twice. Delete this draft and make it again from the goods: the deposit comes off by itself."
   },
   "checks": {
     "allPass": "Every check passes. It will get number {number} with today’s date.",
@@ -744,7 +745,10 @@
       "sdiNotConnected": "SDI is not connected yet (the intermediary is still to be chosen, Nexus support connects it): nothing can be sent. The invoice keeps its number and its PDF; send it once SDI is connected.",
       "sdiPaused": "The SDI connection is paused: nothing is sent until an admin switches it on again (Admin › Connections & API).",
       "step_up": "A fresh authenticator code is needed.",
-      "unavailable": "The server did not answer: try again in a moment."
+      "unavailable": "The server did not answer: try again in a moment.",
+      "DEPOSIT_INVOICE_WAITS": "The deposit has just been paid: its own invoice goes first, by itself, within ten minutes. Make this one after it, or ask somebody who may issue invoices.",
+      "DEPOSIT_INVOICE_DRAFT": "A draft of the deposit’s own invoice waits: issue it or delete it first.",
+      "DEPOSIT_INVOICE_FIRST": "The deposit’s own invoice goes first, and it cannot be made now. Look at the deposit."
     }
   },
   "record": {
