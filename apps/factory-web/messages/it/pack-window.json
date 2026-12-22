@@ -102,7 +102,8 @@
     "empty": "La scatola {box} è vuota.",
     "numbers_one": "Scegli ancora {count} numero.",
     "numbers_other": "Scegli ancora {count} numeri.",
-    "unpaid": "Spunta che parte senza il pagamento."
+    "unpaid": "Spunta che parte senza il pagamento.",
+    "open": "Spunta che parte lo stesso."
   },
   "problem": {
     "lost": "Non è arrivata risposta. Premi di nuovo: nulla si fa due volte.",
@@ -155,5 +156,8 @@
     "note": "Il documento di trasporto {note} viene annullato per sempre. Il numero resta usato.",
     "label": "L'etichetta del corriere viene restituita.",
     "open": "La scatola è di nuovo aperta, e la imballi un’altra volta."
+  },
+  "open": {
+    "title": "Parte lo stesso"
   }
 }

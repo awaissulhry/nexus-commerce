@@ -102,7 +102,8 @@
     "empty": "Box {box} is empty.",
     "numbers_one": "Pick {count} more number.",
     "numbers_other": "Pick {count} more numbers.",
-    "unpaid": "Tick that it goes without the payment."
+    "unpaid": "Tick that it goes without the payment.",
+    "open": "Tick that it leaves all the same."
   },
   "problem": {
     "lost": "No answer came. Press again: nothing is made twice.",
@@ -155,5 +156,8 @@
     "note": "Its delivery note {note} is annulled for good. The number stays used.",
     "label": "The courier's label is given back.",
     "open": "The box is open again, and you pack it once more."
+  },
+  "open": {
+    "title": "It leaves all the same"
   }
 }

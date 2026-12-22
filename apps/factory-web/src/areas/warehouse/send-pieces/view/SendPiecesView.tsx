@@ -13,7 +13,8 @@ import { WindowShell } from '../../../../lib/window-shell/view/WindowShell'
 import { CountrySelect } from '../../../parties/_shared/view/dialogs'
 import { countryName, PAPERS_NS } from '../../papers-needed/model'
 import type { Pieces } from '../api'
-import { addressOf, chosen, crossesBorder, everything, numbersToChoose, PIECES_NS, type PiecesDraft, type PiecesProblem } from '../model'
+import { OpenPoints } from '../../leaving/view/OpenPoints'
+import { asksOf, addressOf, chosen, crossesBorder, everything, numbersToChoose, PIECES_NS, type PiecesDraft, type PiecesProblem } from '../model'
 import '../../pack-window/pack-window.css'
 import '../send-pieces.css'
 
@@ -218,14 +219,17 @@ function Parts({ model, actions, facts, draft }: { readonly model: SendPiecesMod
         {!draft.weighed && draft.weight !== '' ? <small>{t('weight.guess')}</small> : null}
       </Step>
 
-      {facts.paymentDue ? (
+      {asksOf(facts).length > 0 ? (
+        <>
+        <OpenPoints kinds={asksOf(facts)} shipmentIds={[facts.shipment.id]} />
         <label className="fw-pww-tick is-warning">
           <Checkbox checked={draft.unpaid} onChange={(event) => set({ unpaid: event.target.checked })} />
           <span>
-            <strong>{t('unpaid.title')}</strong>
+            <strong>{t(facts.paymentDue ? 'unpaid.title' : 'asks.title')}</strong>
             <small>{t('unpaid.text')}</small>
           </span>
         </label>
+        </>
       ) : null}
     </>
   )

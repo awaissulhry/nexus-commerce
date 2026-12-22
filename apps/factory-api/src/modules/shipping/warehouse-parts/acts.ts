@@ -91,7 +91,7 @@ export async function sendPart(files: FilesRuntime, caller: CommandCaller, shipm
     const styles = await tools.tx.workOrder.findMany({ where: { id: { in: (await tools.tx.shipmentLine.findMany({ where: { id: { in: chosen.pieces.map((piece) => piece.shipmentLineId) } }, select: { workOrderId: true } })).map((line) => line.workOrderId) } }, select: { styleId: true } })
     await passChecks(tools, await lawPapersChecks(tools.tx, current.id, { holds: lawHoldsAt(current.shipTo, address), mayPass: mayOn(context, GATES_OVERRIDE, current), styleIds: styles.map((entry) => entry.styleId) }), body.override)
     // The goods leave to the customer now: a payment due is said, and passed on by who sends them.
-    const passed = checkWarnings(await leavingWarningsOf(tools.tx, current, { toOurWarehouse: false }), body.overrides)
+    const passed = checkWarnings(await leavingWarningsOf(tools.tx, current, { toOurWarehouse: false, lineIds: body.pieces.map((piece) => piece.shipmentLineId) }), body.overrides)
 
     const partId = newId()
     const pieces = chosen.pieces.reduce((sum, piece) => sum + piece.quantity, 0)

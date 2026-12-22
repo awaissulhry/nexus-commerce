@@ -37,6 +37,8 @@ export const legSchema = z.object({
    * BEFORE Send on (absent on an older answer: no line; the 409 still says it).
    */
   paymentDue: z.boolean().default(false),
+  /** All that Send on asks before the press, the payment among it (absent on an older answer: the payment only). */
+  leavingAsks: z.array(z.enum(ORDER_WARNING_KINDS)).optional(),
   /** What it meets on its way to the customer: a customs border, or another state of the EU (absent on an older answer). */
   border: borderSchema.optional(),
 })

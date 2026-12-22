@@ -1,5 +1,5 @@
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
-import type { OrderWarningKind } from '@nexus/factory-domain/sales/warnings/kinds'
+import { ORDER_WARNING_KINDS, type OrderWarningKind } from '@nexus/factory-domain/sales/warnings/kinds'
 import { DELIVERY_UNDO, SHIP_UNDO, SHIP_UNDO_STOPS, type ShipUndoStopCode } from '@nexus/factory-domain/shipping/undo'
 import { isApiError, issuePath } from '../../../lib/api/errors'
 import { overrideWarningsOf, type OverrideWarning } from '../../../lib/window-shell/override'
@@ -29,20 +29,20 @@ export const oldNotes = (rows: readonly LeavingRow[]): LeavingRow[] => rows.filt
 
 /** Why a shipment stays: warnings the person may pass (each with its own yes) or a sentence. */
 export type Stopped =
-  | { readonly kind: 'ask'; readonly warnings: readonly OverrideWarning[]; readonly unpaid: boolean }
+  | { readonly kind: 'ask'; readonly warnings: readonly OverrideWarning[]; /** What leaving asks (sales/warnings/kinds), passed by its own list. */ readonly open: boolean }
   | { readonly kind: 'papers'; readonly words: string }
   | { readonly kind: 'said'; readonly key: string; readonly words: string | null }
 
 const WARNING = 'warning/'
-/** The code the window "Do it anyway…" uses for a payment that is due (it goes back to the server as an `overrides` entry). */
-export const UNPAID = 'PAYMENT_DUE_AT_SHIP' satisfies OrderWarningKind
+/** The kinds one of them was asked about. */
+export const kindsOf = (items: readonly Pick<Waiting, 'stopped'>[]): OrderWarningKind[] => ORDER_WARNING_KINDS.filter((kind) => items.some(({ stopped }) => stopped.open && stopped.warnings.some((warning) => warning.code === kind)))
 
 export function stoppedOf(error: unknown): Stopped {
   if (!isApiError(error)) return { kind: 'said', key: 'problem.lost', words: null }
   const paths = error.issues.map(issuePath)
-  if (paths.length > 0 && paths.every((path) => path.startsWith(WARNING))) return { kind: 'ask', unpaid: true, warnings: error.issues.map((issue) => ({ code: issuePath(issue).slice(WARNING.length), words: issue.message ?? '' })) }
+  if (paths.length > 0 && paths.every((path) => path.startsWith(WARNING))) return { kind: 'ask', open: true, warnings: error.issues.map((issue) => ({ code: issuePath(issue).slice(WARNING.length), words: issue.message ?? '' })) }
   const warnings = overrideWarningsOf(error)
-  if (warnings) return { kind: 'ask', unpaid: false, warnings }
+  if (warnings) return { kind: 'ask', open: false, warnings }
   if (paths.some((path) => path.startsWith('check/PPE_PAPERS'))) return { kind: 'papers', words: error.message }
   if (paths.some((path) => path.split(/[./]/).includes('version'))) return { kind: 'said', key: 'problem.moved', words: null }
   if (error.kind === 'forbidden') return { kind: 'said', key: 'problem.forbidden', words: null }
@@ -52,8 +52,8 @@ export function stoppedOf(error: unknown): Stopped {
   return { kind: 'said', key: 'problem.lost', words: null }
 }
 
-/** What goes with the press the second time: the payment is passed by its own list, every other stop by the override kit. */
-export const passedWith = (stopped: Extract<Stopped, { kind: 'ask' }>, override: OverrideInput, before: Passed = {}): Passed => (stopped.unpaid ? { ...before, overrides: [UNPAID] } : { ...before, override })
+/** What goes with the press the second time: what leaving asks is passed by its own list, every other stop by the override kit. */
+export const passedWith = (stopped: Extract<Stopped, { kind: 'ask' }>, override: OverrideInput, before: Passed = {}): Passed => (stopped.open ? { ...before, overrides: [...new Set([...(before.overrides ?? []), ...kindsOf([{ stopped }])])] } : { ...before, override })
 export interface Passed {
   readonly overrides?: readonly OrderWarningKind[]
   readonly override?: OverrideInput
@@ -67,10 +67,10 @@ export interface Waiting {
 }
 /** The stop of goods the customer fetches: who took them, with which plate, and the note they signed (apps/factory-api shipping/collection). */
 export const WHO_TOOK = 'COLLECTION_INCOMPLETE'
-/** UNPAID: a payment is open. WHO_TOOK: the customer fetches them, and nobody wrote who took them. OTHER: each stop with its own yes. */
-export type Question = 'UNPAID' | 'WHO_TOOK' | 'OTHER'
-const ORDER: readonly Question[] = ['UNPAID', 'WHO_TOOK', 'OTHER']
-const questionOf = ({ stopped }: Waiting): Question => (stopped.unpaid ? 'UNPAID' : stopped.warnings.every((warning) => warning.code === WHO_TOOK) ? 'WHO_TOOK' : 'OTHER')
+/** OPEN: a payment, or something about the price, is still open. WHO_TOOK: the customer fetches them, and nobody wrote who took them. OTHER: each stop with its own yes. */
+export type Question = 'OPEN' | 'WHO_TOOK' | 'OTHER'
+const ORDER: readonly Question[] = ['OPEN', 'WHO_TOOK', 'OTHER']
+const questionOf = ({ stopped }: Waiting): Question => (stopped.open ? 'OPEN' : stopped.warnings.every((warning) => warning.code === WHO_TOOK) ? 'WHO_TOOK' : 'OTHER')
 /** What is asked next, once for all it is about. Null: nothing waits. */
 export function nextQuestion(waiting: readonly Waiting[]): { readonly question: Question; readonly items: readonly Waiting[]; readonly later: readonly Waiting[] } | null {
   const question = ORDER.find((one) => waiting.some((item) => questionOf(item) === one))
@@ -84,7 +84,7 @@ export function answerFor(item: Waiting, override: OverrideInput): Passed {
   const ticked = override.ticked?.filter((code) => own.has(code))
   return passedWith(item.stopped, { reason: override.reason, codes: override.codes.filter((code) => own.has(code)), ...(ticked && ticked.length > 0 ? { ticked } : {}) }, item.passed)
 }
-/** Whose payments are open: each customer once, with their shipments. */
+/** Whose they are: each customer once, with their shipments. */
 export function byCustomer(rows: readonly LeavingRow[]): { readonly customer: string; readonly rows: readonly LeavingRow[] }[] {
   const found = new Map<string, LeavingRow[]>()
   for (const row of rows) found.set(row.customer ?? '', [...(found.get(row.customer ?? '') ?? []), row])

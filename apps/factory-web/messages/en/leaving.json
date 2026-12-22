@@ -94,5 +94,8 @@
     "reason": "Handed over to the customer; the signed note comes later",
     "go_one": "They took it",
     "go_other": "They took all {count}"
+  },
+  "open": {
+    "title": "Something is still open"
   }
 }

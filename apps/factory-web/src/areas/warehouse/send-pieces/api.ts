@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
-import type { OrderWarningKind } from '@nexus/factory-domain/sales/warnings/kinds'
+import { ORDER_WARNING_KINDS, type OrderWarningKind } from '@nexus/factory-domain/sales/warnings/kinds'
 import { CUSTOMS_PAPERS_BY } from '@nexus/factory-domain/shipping/customs/makers'
 import { TRANSPORT_BY, type TransportBy } from '@nexus/factory-domain/shipping/shipments'
 import { PART_REFUSALS } from '@nexus/factory-domain/shipping/warehouse-leg/parts'
@@ -43,6 +43,7 @@ export const piecesSchema = z.object({
   note: z.boolean(),
   courier: z.string().nullable().optional(),
   paymentDue: z.boolean(),
+  leavingAsks: z.array(z.enum(ORDER_WARNING_KINDS)).optional(),
   addresses: z.array(addressSchema),
   boxGrams: z.number().nullable(),
   labelFiles: z.array(z.object({ id: z.string(), name: z.string() })),

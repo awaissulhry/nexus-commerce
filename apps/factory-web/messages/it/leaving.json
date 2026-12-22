@@ -94,5 +94,8 @@
     "reason": "Consegnata al cliente; il documento firmato arriva dopo",
     "go_one": "L’hanno ritirata",
     "go_other": "Le hanno ritirate tutte e {count}"
+  },
+  "open": {
+    "title": "C’è ancora qualcosa di aperto"
   }
 }

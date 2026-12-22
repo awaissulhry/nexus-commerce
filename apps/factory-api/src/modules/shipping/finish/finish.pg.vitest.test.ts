@@ -259,6 +259,40 @@ describe('what the Shipping page reads of a packed shipment', () => {
     await w.force(`DELETE FROM "SalesOrderMilestone" WHERE id = $1`, [milestone])
   })
 
+  it('what is open about the price is asked at the same moment: said before the press, passed with it, kept in the history; never a stop', async () => {
+    const line = w.lines.alpha2.BLK
+    const [before] = (await w.admin<Json>(`SELECT "unitPrice", "netAmount", "vatAmount" FROM "SalesOrderLine" WHERE id = $1`, [line])) as [Json]
+    const task = newId()
+    await w.force(`UPDATE "SalesOrderLine" SET "priceToFollow" = true, "unitPrice" = 0, "netAmount" = 0, "vatAmount" = 0 WHERE id = $1`, [line])
+    await w.force(`INSERT INTO "ApprovalTask" (id, "tenantId", kind, "recordType", "recordId", "companyId", summary, preview, fingerprint, "requestedById", status) SELECT $1, "tenantId", 'SALES_ORDER', 'SalesOrder', id, "companyId", 'A price', '{"changes": []}', repeat('a', 64), $3, 'PENDING' FROM "SalesOrder" WHERE id = $2`, [task, w.orders.alpha2, newId()])
+    try {
+      const asks = ['PRICE_YES_WAITS', 'PRICE_TO_FOLLOW']
+      const shipment = await draft([{ colour: 'BLK', size: '50', quantity: 1 }])
+      const look = await get('warehouse', path(shipment.id, 'finish'))
+      expect(look.body, look.text).toMatchObject({ leavingAsks: asks, notPaid: [] })
+      // Packed without a word about it: only the leaving asks.
+      const done = await post('warehouse', path(shipment.id, 'finish'), { boxes: [{ grossWeightKg: '1' }] })
+      expect(done.status, done.text).toBe(200)
+      expect((await get('warehouse', `/shipping/shipments/${shipment.id}`)).body.shipment).toMatchObject({ paymentDue: false, leavingAsks: asks })
+      const asked = await post('warehouse', `/shipping/shipments/${shipment.id}/ship`, {})
+      expect([asked.status, asked.body.error.issues.map((issue: Json) => issue.path)]).toEqual([409, asks.map((kind) => `warning/${kind}`)])
+      // Half of it passed asks the other half; a sum is never in the words.
+      const half = await post('warehouse', `/shipping/shipments/${shipment.id}/ship`, { overrides: ['PRICE_TO_FOLLOW'] })
+      expect(half.body.error.issues).toEqual([{ path: 'warning/PRICE_YES_WAITS', message: expect.not.stringMatching(/\d/) }])
+      const gone = await post('warehouse', `/shipping/shipments/${shipment.id}/ship`, { overrides: asks })
+      expect(gone.status, gone.text).toBe(200)
+      const [kept] = (await w.admin<Json>(`SELECT after FROM "AuditLog" WHERE "recordId" = $1 AND action = 'shipping.ship' ORDER BY at DESC LIMIT 1`, [shipment.id])) as [Json]
+      expect(kept.after.passedWarnings).toEqual(asks)
+      // A second person said no: that is said, not that they wait.
+      await w.force(`UPDATE "ApprovalTask" SET status = 'REJECTED', "decidedAt" = now(), "decidedById" = $2, "rejectReasonCode" = 'OTHER', "rejectReason" = 'Too low' WHERE id = $1`, [task, newId()])
+      const next = await draft([{ colour: 'BLK', size: '50', quantity: 1 }])
+      expect((await get('warehouse', path(next.id, 'finish'))).body.leavingAsks).toEqual(['PRICE_YES_NO', 'PRICE_TO_FOLLOW'])
+    } finally {
+      await w.force(`DELETE FROM "ApprovalTask" WHERE id = $1`, [task])
+      await w.force(`UPDATE "SalesOrderLine" SET "priceToFollow" = false, "unitPrice" = $2, "netAmount" = $3, "vatAmount" = $4 WHERE id = $1`, [line, before.unitPrice, before.netAmount, before.vatAmount])
+    }
+  })
+
   it('the papers of several come as one PDF; another customer’s among them is not found', async () => {
     const [one, two] = [await draft([{ colour: 'RED', size: '50', quantity: 1 }]), await draft([{ colour: 'RED', size: '54', quantity: 1 }])]
     for (const each of [one, two]) expect((await post('warehouse', path(each.id, 'finish'), { boxes: [{ grossWeightKg: '1' }] })).status).toBe(200)

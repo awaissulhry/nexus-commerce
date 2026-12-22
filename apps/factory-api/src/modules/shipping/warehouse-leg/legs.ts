@@ -208,8 +208,8 @@ export async function orderLegs(caller: CommandCaller, query: { readonly salesOr
     // owr-s3-4 step 1 (R6 B3): a payment step due before shipping still open on an order of the shipment — the row shows the yellow
     // line BEFORE "Send on" is pressed (the same rule Send on itself warns with: ./payment.ts leavingWarningsOf).
     const gone = await goneOf(client, shipments.map((shipment) => shipment.id))
-    const paymentDue = new Map<string, boolean>()
-    for (const shipment of shipments) if (legs.has(shipment.id)) paymentDue.set(shipment.id, (await leavingWarningsOf(client, { id: shipment.id, salesOrderId: shipment.salesOrderId }, { toOurWarehouse: false })).length > 0)
+    const asks = new Map<string, OrderWarningKind[]>()
+    for (const shipment of shipments) if (legs.has(shipment.id)) asks.set(shipment.id, await leavingWarningsOf(client, { id: shipment.id, salesOrderId: shipment.salesOrderId }, { toOurWarehouse: false }))
     const borders = await bordersOf(client, shipments.flatMap((shipment) => { const leg = legs.get(shipment.id); return leg?.arrivedAt && leg.forwardedAt === null ? [{ shipmentId: shipment.id, warehouseSiteId: leg.warehouseSiteId, salesOrderId: shipment.salesOrderId }] : [] }))
     return {
       legs: shipments.flatMap((shipment) => {
@@ -227,7 +227,8 @@ export async function orderLegs(caller: CommandCaller, query: { readonly salesOr
             forwardedAt: leg.forwardedAt ? iso(leg.forwardedAt) : null,
             forwardedWithoutLabel: leg.forwardedWithoutLabel,
             label: leg.customerLabelFileId && leg.customerLabelAt ? { sentAt: iso(leg.customerLabelAt), byCustomer: byCustomer.get(leg.customerLabelFileId) ?? false, fileId: leg.customerLabelFileId } : null,
-            paymentDue: paymentDue.get(shipment.id) ?? false, // owr-s3-4 (B3)
+            paymentDue: asks.get(shipment.id)?.includes('PAYMENT_DUE_AT_SHIP') ?? false, // owr-s3-4 (B3)
+            leavingAsks: asks.get(shipment.id) ?? [],
             gone: gone.get(shipment.id) ?? 0,
             border: borders.get(shipment.id) ?? null,
             may: wholeMayGo(legMayOf({ shipmentStatus: shipment.status, arrived: leg.arrivedAt !== null, forwarded: leg.forwardedAt !== null }, { manage: mayOn(context, SHIPPING_MANAGE, scope), plan: mayOn(context, SHIPPING_PLAN, scope) }), gone.get(shipment.id) ?? 0),

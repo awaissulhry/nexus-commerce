@@ -1,3 +1,4 @@
+import type { OrderWarningKind } from '@nexus/factory-domain/sales/warnings/kinds'
 import { hasPostalCodes } from '@nexus/factory-domain/parties/postal-codes'
 import { destinationClassOf, type CustomsRefusal } from '@nexus/factory-domain/shipping/customs/rules'
 import type { TransportBy } from '@nexus/factory-domain/shipping/shipments'
@@ -60,6 +61,9 @@ export const crossesBorder = (facts: Pick<Pieces, 'customs' | 'addresses'>, draf
   return to !== null && destinationClassOf(to.country, facts.customs.from, { postalCode: to.postalCode, city: to.city }) === 'EXPORT'
 }
 
+/** What is asked when pieces leave: a payment, or something about the price, is still open. One tick passes all that the window says. */
+export const asksOf = (facts: Pick<Pieces, 'paymentDue' | 'leavingAsks'>): OrderWarningKind[] => facts.leavingAsks ?? (facts.paymentDue ? ['PAYMENT_DUE_AT_SHIP'] : [])
+
 /** Why the button waits (null: it does not); a key of the catalogue. */
 export function piecesHeld(facts: Pieces, draft: PiecesDraft): string | null {
   if (facts.held) return `why.${facts.held.code}`
@@ -68,7 +72,7 @@ export function piecesHeld(facts: Pieces, draft: PiecesDraft): string | null {
   if (addressOf(facts, draft) === null) return 'held.address'
   if (draft.by === 'CARRIER' && draft.carrier.trim() === '') return 'held.carrier'
   if (weightOf(draft.weight) === null) return 'held.weight'
-  return facts.paymentDue && !draft.unpaid ? 'held.unpaid' : null
+  return asksOf(facts).length > 0 && !draft.unpaid ? (facts.paymentDue ? 'held.unpaid' : 'held.open') : null
 }
 
 export function bodyOf(facts: Pieces, draft: PiecesDraft, labelFileId: string | null): SendBody {
@@ -86,7 +90,7 @@ export function bodyOf(facts: Pieces, draft: PiecesDraft, labelFileId: string | 
     packages: draft.packages,
     grossWeightKg: weightOf(draft.weight)!,
     ...(labelFileId ? { labelFileId } : {}),
-    ...(facts.paymentDue && draft.unpaid ? { overrides: ['PAYMENT_DUE_AT_SHIP'] as const } : {}),
+    ...(asksOf(facts).length > 0 && draft.unpaid ? { overrides: asksOf(facts) } : {}),
   }
 }
 

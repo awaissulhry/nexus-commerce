@@ -21,7 +21,7 @@ import { BorderPapers } from '../papers-needed/BorderPapers'
 import { printsItself } from '../pack-window/model'
 import { OldNoteWindow } from './view/OldNoteWindow'
 import { recordCollection } from '../shipments/collection/api'
-import { UnpaidWindow } from './view/UnpaidWindow'
+import { OpenWindow } from './view/OpenWindow'
 import { WhoTookWindow, type WhoTook } from './view/WhoTookWindow'
 import '../pack-window/pack-window.css'
 import { answerFor, BACK_STOPS, backLines, LEAVING_NS, nextQuestion, numbers, oldNotes, stoppedOf, undoArrivalWith, undoFetchedWith, undoWith, warningsOf, WHO_TOOK, WHY, whyHeld, type LeavingRow, type Passed, type Stopped, type Waiting } from './model'
@@ -31,7 +31,7 @@ import { answerFor, BACK_STOPS, backLines, LEAVING_NS, nextQuestion, numbers, ol
  * The message carries Undo (who may take it back); later the same way stands in the row's menu, "Take back…", with a word why.
  *
  *   one whose note says another day than today asks first: a new note, and it left (the first choice), or the old one goes with it
- *   what a warning stops is asked once for all of the press, after those that may go have gone: open payments in one window (whose, one
+ *   what a warning stops is asked once for all of the press, after those that may go have gone: what is open (a payment, the price) in one window (whose, one
  *   press), who took the goods a customer fetches in one, every other stop with its own yes · one that a law paper stops says which, with the way to it · of several, those
  *   that go are gone and the message names those that stay
  */
@@ -232,8 +232,8 @@ export function useLeaving({ onDone }: { readonly onDone: () => void }): Leaving
     windows: (
       <>
         {ask?.question === 'WHO_TOOK' ? <WhoTookWindow rows={ask.items.map(({ row }) => row)} busy={busy} onClose={notNow} onGo={(who) => void whoTook(who)} /> : null}
-        {ask?.question === 'UNPAID' ? (
-          <UnpaidWindow rows={ask.items.map(({ row }) => row)} busy={busy} onClose={notNow} onGo={() => press(ask.items.map((item) => ({ row: item.row, passed: answerFor(item, { reason: '', codes: [] }) })), ask.before, ask.fresh)} />
+        {ask?.question === 'OPEN' ? (
+          <OpenWindow items={ask.items} busy={busy} onClose={notNow} onGo={() => press(ask.items.map((item) => ({ row: item.row, passed: answerFor(item, { reason: '', codes: [] }) })), ask.before, ask.fresh)} />
         ) : null}
         <DoItAnywayWindow
           // A question of its own starts empty: no answer of the one before stands in it.

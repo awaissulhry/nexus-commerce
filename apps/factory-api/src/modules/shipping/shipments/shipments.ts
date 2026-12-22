@@ -81,6 +81,7 @@ export async function shipmentDetail(db: CommandTx, shipment: ShipmentHeader) {
   const freight = await freightView(db, shipment)
   // B-OP-032 (order page N5): where it was made (the office reads it; the floor never runs this read) and its paper DDT.
   const evidence = await db.shipment.findUnique({ where: { id: shipment.id }, select: { transportEvidence: true, transportEvidenceAt: true, transportMode: true, origin: true, externalDdtNumber: true, externalDdtDate: true } })
+  const leavingAsks = shipment.status === 'DRAFT' || shipment.status === 'PACKED' ? await leavingWarningsOf(db, shipment, { toOurWarehouse: (await legOf(db, shipment.id)) !== null }) : []
   return {
     ...headerView(shipment),
     party: party ?? { code: '', legalName: '' },
@@ -103,7 +104,8 @@ export async function shipmentDetail(db: CommandTx, shipment: ShipmentHeader) {
     origin: evidence?.origin ?? 'NEXUS',
     externalDdt: evidence?.externalDdtNumber && evidence.externalDdtDate ? { number: evidence.externalDdtNumber, date: evidence.externalDdtDate.toISOString().slice(0, 10) } : null,
     // owr-s3-4 (W2's ask f): the yellow line of the shipment window before Ship it — the same rule Ship it warns with.
-    paymentDue: shipment.status === 'DRAFT' || shipment.status === 'PACKED' ? (await leavingWarningsOf(db, shipment, { toOurWarehouse: (await legOf(db, shipment.id)) !== null })).length > 0 : false,
+    paymentDue: leavingAsks.includes('PAYMENT_DUE_AT_SHIP'),
+    leavingAsks,
   }
 }
 

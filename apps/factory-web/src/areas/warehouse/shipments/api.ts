@@ -6,7 +6,7 @@ import { presignedSchema } from '../../../record-panels/api'
 import { putToStore, sha256Hex } from '../../../record-panels/store'
 // F-OP-121: the join verdict's codes.
 import { JOIN_PROBLEM_CODES } from '@nexus/factory-domain/shipping/shipments'
-import type { OrderWarningKind } from '@nexus/factory-domain/sales/warnings/kinds' // owb-ss3
+import { ORDER_WARNING_KINDS, type OrderWarningKind } from '@nexus/factory-domain/sales/warnings/kinds' // owb-ss3
 
 /**
  * Every call of the shipping office screens (SCR-066 the shipments list, SCR-067 a shipment), with the answer's shape
@@ -385,6 +385,7 @@ export const shipmentSchema = z.object({
    * order it carries, and the goods would leave to the customer — the window's yellow line BEFORE Ship it (absent: the 409 says it).
    */
   paymentDue: z.boolean().optional(),
+  leavingAsks: z.array(z.enum(ORDER_WARNING_KINDS)).optional(),
 })
 export type Shipment = z.infer<typeof shipmentSchema>
 const oneShipment = z.object({ shipment: shipmentSchema })

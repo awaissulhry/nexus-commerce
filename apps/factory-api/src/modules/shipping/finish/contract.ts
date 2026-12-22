@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { defineContract, id, input, output, overrideField } from '@nexus/factory-domain/core/contracts'
-import { overridesSchema } from '@nexus/factory-domain/sales/warnings/kinds'
+import { ORDER_WARNING_KINDS, overridesSchema } from '@nexus/factory-domain/sales/warnings/kinds'
 import { FINISH_LIMITS, FINISH_NOTES, FINISH_TRANSPORTS } from '@nexus/factory-domain/shipping/finish/rules'
 import { createShipmentContract } from '../shipments/contract'
 import { statusSchema } from '../views'
@@ -155,6 +155,8 @@ const windowView = output({
   invoiceTravels: z.boolean(),
   /** Orders with a payment due before the goods leave (no amount). */
   notPaid: z.array(z.string()),
+  /** All that is asked when it leaves with this press, the payment among it. */
+  leavingAsks: z.array(z.enum(ORDER_WARNING_KINDS)),
   /** The papers it needs, who makes each, and what it can not leave without: said before the packing. */
   papers: papersView,
   /** Who packs this box now. */

@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { defineContract, id, input, instant, output, overrideField } from '@nexus/factory-domain/core/contracts'
-import { overridesSchema } from '@nexus/factory-domain/sales/warnings/kinds'
+import { ORDER_WARNING_KINDS, overridesSchema } from '@nexus/factory-domain/sales/warnings/kinds'
 import { LEG_STATES } from '@nexus/factory-domain/shipping/warehouse-leg/rules'
 
 /**
@@ -60,6 +60,8 @@ const legView = output({
   label: output({ sentAt: instant(), byCustomer: z.boolean(), fileId: id() }).nullable(),
   /** owr-s3-4 (R6 B3): a payment due before shipping is still open on an order of it — Send on warns (the row says it before the press). */
   paymentDue: z.boolean(),
+  /** All that "Send on" asks about it before the press, the payment among it. */
+  leavingAsks: z.array(z.enum(ORDER_WARNING_KINDS)),
   /** Pieces of it that left our warehouse on their own (../warehouse-parts): the rest follows the same way, so `sendOn` is off. */
   gone: z.number().int(),
   /** What Send on meets, said before it is pressed (null: nothing, or it is not in the warehouse). */

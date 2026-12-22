@@ -61,7 +61,8 @@
     "address": "Fill in the address.",
     "carrier": "Say which courier.",
     "weight": "Give the weight.",
-    "unpaid": "A payment is open: tick that it goes anyway."
+    "unpaid": "A payment is open: tick that it goes anyway.",
+    "open": "Tick that it goes all the same."
   },
   "why": {
     "NO_LEG": "This shipment does not go through our warehouse.",
@@ -145,5 +146,8 @@
       "NOT_EXPORT": "These pieces cross no customs border.",
       "NO_DESTINATION": "The address has no country."
     }
+  },
+  "asks": {
+    "title": "Send it all the same"
   }
 }

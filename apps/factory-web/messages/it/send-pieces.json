@@ -61,7 +61,8 @@
     "address": "Completa l’indirizzo.",
     "carrier": "Indica il corriere.",
     "weight": "Indica il peso.",
-    "unpaid": "C’è un pagamento aperto: conferma che parte lo stesso."
+    "unpaid": "C’è un pagamento aperto: conferma che parte lo stesso.",
+    "open": "Spunta che parte lo stesso."
   },
   "why": {
     "NO_LEG": "Questa spedizione non passa dal nostro magazzino.",
@@ -145,5 +146,8 @@
       "NOT_EXPORT": "Questi capi non passano una frontiera doganale.",
       "NO_DESTINATION": "L’indirizzo non ha un paese."
     }
+  },
+  "asks": {
+    "title": "Spediscilo lo stesso"
   }
 }

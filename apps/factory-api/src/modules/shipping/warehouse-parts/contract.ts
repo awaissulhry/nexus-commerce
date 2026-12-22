@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { defineContract, id, input, instant, output, overrideField } from '@nexus/factory-domain/core/contracts'
-import { overridesSchema } from '@nexus/factory-domain/sales/warnings/kinds'
+import { ORDER_WARNING_KINDS, overridesSchema } from '@nexus/factory-domain/sales/warnings/kinds'
 import { CUSTOMS_PAPERS_BY } from '@nexus/factory-domain/shipping/customs/makers'
 import { PART_REFUSALS } from '@nexus/factory-domain/shipping/warehouse-leg/parts'
 import { TRANSPORT_BY } from '@nexus/factory-domain/shipping/shipments'
@@ -63,6 +63,8 @@ export const partsContract = defineContract({
       /** The courier the window starts with; null: none is usual. */
     courier: z.string().nullable(),
     paymentDue: z.boolean(),
+      /** All that the press asks about it before it leaves, the payment among it. */
+      leavingAsks: z.array(z.enum(ORDER_WARNING_KINDS)),
       /** Where it may go: the order's address first, then the customer's others. */
       addresses: z.array(addressView),
       /** What its boxes weighed together, in grams (null: not weighed): the window proposes a share of it. */

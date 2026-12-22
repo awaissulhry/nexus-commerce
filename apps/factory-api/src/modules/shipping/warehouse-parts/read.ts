@@ -104,6 +104,7 @@ export async function partsOf(caller: CommandCaller, shipmentId: string) {
     const annuls = mayOn(context, SHIPPING_DDT_CANCEL, shipment!)
     const noRight = shipment!.ddtRequired && !mayOn(context, SHIPPING_DDT_ISSUE, shipment!)
     const labels = await client.storedFile.findMany({ where: { recordType: 'Shipment', recordId: shipment!.id, status: 'AVAILABLE', category: 'CUSTOMER_LABEL' }, select: { id: true, originalName: true }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 20 })
+    const asks = refusal === null ? await leavingWarningsOf(client, shipment!, { toOurWarehouse: false }) : []
     const border = await leavingFrom(client, leg?.warehouseSiteId ?? shipment!.siteId)
     const customsOf = new Map<string, Awaited<ReturnType<typeof customsOfPart>>>()
     for (const part of parts) if (part.takenBackAt === null) customsOf.set(part.id, await customsOfPart(client, shipment!, { number: partNumber(part), shipTo: part.shipTo, ...border }))
@@ -122,7 +123,8 @@ export async function partsOf(caller: CommandCaller, shipmentId: string) {
       }),
       note: shipment!.ddtRequired,
       courier: leg ? await usualCourier(client, leg.warehouseSiteId, shipment!) : null,
-      paymentDue: refusal === null && (await leavingWarningsOf(client, shipment!, { toOurWarehouse: false })).length > 0,
+      paymentDue: asks.includes('PAYMENT_DUE_AT_SHIP'),
+      leavingAsks: asks,
       addresses: await addressesOf(client, shipment!),
       boxGrams: boxes.length > 0 && boxes.every((box) => box.grossWeightKg !== null) ? boxes.reduce((sum, box) => sum + Math.round(Number(box.grossWeightKg!.mul(1000).toFixed(0))), 0) : null,
       labelFiles: labels.map((file) => ({ id: file.id, name: file.originalName })),

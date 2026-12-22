@@ -32,7 +32,7 @@ import { splitByHand } from '../queue/split/api'
 import { readCollection, recordCollection, signedDdtLink, uploadSignedDdt, type Collection, type CollectionWrite } from '../collection/api'
 import { collectionOf } from '../collection/model'
 import { openPresigned } from '../files'
-import { answered, carrierOf, carrierWriteOf, chipLifeOf, dayOf, draftsOf, dueSeenOf, etaOf, failedOf, footOf, headOf, holdOf, mayOf, MORE_NOT_ASKED, moreOrdersOf, moreReadOf, noCarrierOf, parcelsOf, phaseOf, undoMayOf, valueOf, type CarrierChip, type MoreOrder } from './model'
+import { answered, carrierOf, carrierWriteOf, chipLifeOf, dayOf, draftsOf, dueSeenOf, leavingAsksOf, etaOf, failedOf, footOf, headOf, holdOf, mayOf, MORE_NOT_ASKED, moreOrdersOf, moreReadOf, noCarrierOf, parcelsOf, phaseOf, undoMayOf, valueOf, type CarrierChip, type MoreOrder } from './model'
 import { LEAVING_NS } from '../../leaving/model'
 import { useLeftNotice } from '../../leaving/use-leaving'
 import { PackWindow } from '../../pack-window/PackWindow'
@@ -267,7 +267,7 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
         version = (await getShipment(api, shipment.id)).version
       }
       // The payment's line was read before the press (the shipment read's paymentDue) or after a 409: the press goes on with it.
-      const overrides: OrderWarningKind[] = warnings && warnings.length > 0 ? warnings : seenDue && shipment.paymentDue === true ? ['PAYMENT_DUE_AT_SHIP'] : []
+      const overrides: OrderWarningKind[] = warnings && warnings.length > 0 ? warnings : seenDue ? [...leavingAsksOf(shipment)] : []
       await shipShipment(api, shipment.id, version, { ...(overrides.length > 0 ? { overrides } : {}), ...(override ? { override } : {}) })
     })
     if (ok) {
@@ -373,8 +373,9 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
   const ref = shipment ? { id: shipment.id, number: shipment.number } : null
   const numbers = shipment ? (shipment.salesOrders && shipment.salesOrders.length > 0 ? shipment.salesOrders.map((order) => order.number) : [shipment.salesOrder.number]) : []
   // ship.js shipModal: the payment that is due is said on a draft or a packed shipment BEFORE the press (the read's paymentDue), or after a 409.
-  const dueSeen = dueSeenOf(phase, shipment?.paymentDue)
-  const owing = (warnings && warnings.length > 0) || dueSeen ? numbers : null
+  const asked: readonly OrderWarningKind[] = warnings && warnings.length > 0 ? warnings : shipment && dueSeenOf(phase, leavingAsksOf(shipment).length > 0) ? leavingAsksOf(shipment) : []
+  const dueSeen = asked.length > 0
+  const owing = asked.includes('PAYMENT_DUE_AT_SHIP') ? numbers : null
 
   const model: ShipmentWindowModel = {
     open,
@@ -386,6 +387,8 @@ function Container({ open, shipmentId, onClose, onChanged, shipAtOnce = false, d
     chip: life ? { life } : { words: shipment ? s(`status.${shipment.status}`) : '' },
     hold: hold ? { by: hold.by, why: hold.why, mayLift: hold.mayLift } : null,
     owing,
+    asked,
+    shipmentId,
     // owr-s3-17: "No carrier yet" is said only when how it travels was READ
     noCarrier: reads?.travelFailed ? null : noCarrierOf(phase, carrier, rights),
     problem,

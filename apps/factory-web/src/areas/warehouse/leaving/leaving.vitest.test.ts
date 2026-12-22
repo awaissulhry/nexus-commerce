@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '../../../lib/api/errors'
 import { CATALOGUE } from '../../../lib/i18n/messages'
-import { answerFor, BACK_STOPS, backLines, byCustomer, LEAVING_NS, nextQuestion, numbers, oldNotes, passedWith, WHO_TOOK, warningsOf, type Waiting, stoppedOf, undoArrivalWith, undoWith, whyHeld } from './model'
+import { answerFor, BACK_STOPS, backLines, byCustomer, kindsOf, LEAVING_NS, nextQuestion, numbers, oldNotes, passedWith, WHO_TOOK, warningsOf, type Waiting, stoppedOf, undoArrivalWith, undoWith, whyHeld } from './model'
 
 /** "It left" and its way back: what stops it, what is asked, what goes with the second press. Made-up data. */
 
@@ -11,12 +11,12 @@ const refused = (kind: ConstructorParameters<typeof ApiError>[0], message: strin
 describe('what stops it', () => {
   it('a payment that is due is asked, and passed by its own list', () => {
     const stopped = stoppedOf(refused('conflict', 'x', [{ path: 'warning/PAYMENT_DUE_AT_SHIP', message: 'The balance is due.' }]))
-    expect(stopped).toEqual({ kind: 'ask', unpaid: true, warnings: [{ code: 'PAYMENT_DUE_AT_SHIP', words: 'The balance is due.' }] })
+    expect(stopped).toEqual({ kind: 'ask', open: true, warnings: [{ code: 'PAYMENT_DUE_AT_SHIP', words: 'The balance is due.' }] })
     if (stopped.kind === 'ask') expect(passedWith(stopped, { reason: 'They pay tomorrow', codes: ['PAYMENT_DUE_AT_SHIP'] })).toEqual({ overrides: ['PAYMENT_DUE_AT_SHIP'] })
   })
   it('a stop the person may pass goes back with the reason, and keeps what was passed before', () => {
     const stopped = stoppedOf(refused('conflict', 'x', [{ path: 'override/MATERIAL', message: 'A piece is not released.' }]))
-    expect(stopped).toMatchObject({ kind: 'ask', unpaid: false })
+    expect(stopped).toMatchObject({ kind: 'ask', open: false })
     const override = { reason: 'The customer knows', codes: ['MATERIAL'] }
     if (stopped.kind === 'ask') expect(passedWith(stopped, override, { overrides: ['PAYMENT_DUE_AT_SHIP'] })).toEqual({ overrides: ['PAYMENT_DUE_AT_SHIP'], override })
   })
@@ -33,19 +33,28 @@ describe('what stops it', () => {
 
 describe('ten boxes and one driver', () => {
   const row = (number: string, customer: string) => ({ id: number, number, version: 1, customer })
-  const unpaid = (number: string, customer = 'Brand Alpha'): Waiting => ({ row: row(number, customer), passed: {}, stopped: { kind: 'ask', unpaid: true, warnings: [{ code: 'PAYMENT_DUE_AT_SHIP', words: 'due' }] } })
-  const other = (number: string, ...codes: string[]): Waiting => ({ row: row(number, 'Brand Beta'), passed: { overrides: ['PAYMENT_DUE_AT_SHIP'] }, stopped: { kind: 'ask', unpaid: false, warnings: codes.map((code) => ({ code, words: `${code}.` })) } })
+  const unpaid = (number: string, customer = 'Brand Alpha'): Waiting => ({ row: row(number, customer), passed: {}, stopped: { kind: 'ask', open: true, warnings: [{ code: 'PAYMENT_DUE_AT_SHIP', words: 'due' }] } })
+  const other = (number: string, ...codes: string[]): Waiting => ({ row: row(number, 'Brand Beta'), passed: { overrides: ['PAYMENT_DUE_AT_SHIP'] }, stopped: { kind: 'ask', open: false, warnings: codes.map((code) => ({ code, words: `${code}.` })) } })
 
   it('every open payment is one question, every other stop the next one; nothing waits: no question', () => {
     const waiting = [unpaid('SH-1'), other('SH-2', 'PACK_WITHOUT_WEIGHTS'), unpaid('SH-3', 'Brand Beta')]
     const first = nextQuestion(waiting)!
-    expect([first.question, first.items.map((one) => one.row.number), first.later.map((one) => one.row.number)]).toEqual(['UNPAID', ['SH-1', 'SH-3'], ['SH-2']])
+    expect([first.question, first.items.map((one) => one.row.number), first.later.map((one) => one.row.number)]).toEqual(['OPEN', ['SH-1', 'SH-3'], ['SH-2']])
     expect(nextQuestion(first.later)).toMatchObject({ question: 'OTHER', later: [] })
     // Goods the customer fetches: who took them; with another stop beside it, each with its own yes.
     expect(nextQuestion([other('SH-4', WHO_TOOK)])).toMatchObject({ question: 'WHO_TOOK' })
     expect(nextQuestion([other('SH-4', WHO_TOOK, 'A')])).toMatchObject({ question: 'OTHER' })
     expect(nextQuestion([])).toBeNull()
     expect(byCustomer(waiting.map((one) => one.row)).map((one) => [one.customer, numbers(one.rows)])).toEqual([['Brand Alpha', 'SH-1'], ['Brand Beta', 'SH-2, SH-3']])
+  })
+
+  it('a payment and what is open about the price are one question; each shipment passes only its own', () => {
+    const asked = (number: string, ...codes: string[]): Waiting => ({ row: row(number, 'Brand Alpha'), passed: {}, stopped: { kind: 'ask', open: true, warnings: codes.map((code) => ({ code, words: code })) } })
+    const both = [asked('SH-1', 'PAYMENT_DUE_AT_SHIP', 'PRICE_TO_FOLLOW'), asked('SH-2', 'PRICE_YES_WAITS')]
+    expect(nextQuestion(both)).toMatchObject({ question: 'OPEN', later: [] })
+    expect(kindsOf(both)).toEqual(['PAYMENT_DUE_AT_SHIP', 'PRICE_YES_WAITS', 'PRICE_TO_FOLLOW'])
+    expect(answerFor(both[0]!, { reason: '', codes: [] })).toEqual({ overrides: ['PAYMENT_DUE_AT_SHIP', 'PRICE_TO_FOLLOW'] })
+    expect(answerFor(both[1]!, { reason: '', codes: [] })).toEqual({ overrides: ['PRICE_YES_WAITS'] })
   })
 
   it('one answer goes to each with only what stopped it; of several each stop says which shipment', () => {
@@ -59,8 +68,8 @@ describe('ten boxes and one driver', () => {
   })
 
   it('every word of the two windows is there, in both languages', () => {
-    const code = ['./view/UnpaidWindow.tsx', './view/WhoTookWindow.tsx'].map((file) => readFileSync(new URL(file, import.meta.url), 'utf8')).join('')
-    const said = [...[...code.matchAll(/'((?:unpaid|took)\.[a-zA-Z.]+)'/g)].map((match) => match[1]!), 'took.reason']
+    const code = ['./view/OpenWindow.tsx', './view/WhoTookWindow.tsx'].map((file) => readFileSync(new URL(file, import.meta.url), 'utf8')).join('')
+    const said = [...[...code.matchAll(/'((?:unpaid|took|open)\.[a-zA-Z.]+)'/g)].map((match) => match[1]!), 'took.reason']
     expect(said.length).toBeGreaterThan(12)
     for (const locale of ['en', 'it'] as const) for (const key of said) expect(Object.keys(CATALOGUE[locale][LEAVING_NS]!).some((known) => known === key || known.startsWith(`${key}_`)), `${locale} ${key}`).toBe(true)
   })
