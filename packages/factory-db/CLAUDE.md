@@ -941,7 +941,9 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
    a reason and no Natura, its invoice no Italian state after the issue; a home rate from 0 to 100; it redefines `factory_invoice_line_guard`
    and `factory_company_bank_details_guard`: an IBAN or an account number with its bank),
    `…_invoice_outside_italy_no_italian_seller` (`factory_invoice_outside_italy_check` again: at the issue such a company has no Italian regime
-   and no Italian VAT number)):
+   and no Italian VAT number),
+   `…_company_outside_italy_number_and_moment` (NEW `factory_is_italian_vat`; the same check again: the number also without its IT, in both
+   number fields)):
    triggers, partial unique indexes and deferred
    constraint triggers) are not regenerated: `git mv` the branch's one, unchanged, to a timestamp between its new schema and policy folders; keep it
    out of `prisma/migrations` while `npm run migration` runs (it replays every folder, and the triggers need the new
