@@ -25,7 +25,11 @@ vi.mock('@nexus/ui/floor', async (original) => {
     buttons.set(wordsOf(words(props)), () => (props.heldReason ? undefined : (props[press] as Press | undefined)?.()))
     return createElement(kit[name] as ComponentType<Record<string, unknown>>, props)
   }
-  return { ...kit, FloorButton: seen('FloorButton', (props) => props.children as ReactNode, 'onClick'), FloorTile: seen('FloorTile', (props) => props.label as ReactNode, 'onPress'), useConfirmFeedback: () => () => undefined }
+  const bar = (props: Record<string, unknown>) => {
+    for (const action of props.actions as { label: string; heldReason?: string | null; onPress: Press }[]) buttons.set(action.label, () => (action.heldReason ? undefined : action.onPress()))
+    return createElement(kit.FloorActionBar as ComponentType<Record<string, unknown>>, props)
+  }
+  return { ...kit, FloorActionBar: bar, FloorButton: seen('FloorButton', (props) => props.children as ReactNode, 'onClick'), FloorTile: seen('FloorTile', (props) => props.label as ReactNode, 'onPress'), useConfirmFeedback: () => () => undefined }
 })
 vi.mock('../../FloorApp', async () => {
   const { signedInFrame } = await import('../../frame/fixtures')
