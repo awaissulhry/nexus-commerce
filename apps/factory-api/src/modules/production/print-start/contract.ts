@@ -53,7 +53,7 @@ export const printStartPreviewContract = defineContract({
           workOrderNumber: z.string().nullable(),
           /** owr-s3-25 (25A): what the window writes under the code — `workOrderNumber`, else the order's number and the line's place. */
           codeNumber: z.string(),
-          /** The picture its basket cards carry: the product's own front in its colour; none: null with a design page (that page is the picture), else the order's picture; null: none. */
+          /** The picture its basket cards carry: the product's own front in its colour; null: none (its design page is the picture then; never the order's picture). */
           picture: output({ fileId: id(), contentType: z.string() }).nullable(),
         }),
       ),

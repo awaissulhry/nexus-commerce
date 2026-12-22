@@ -42,7 +42,7 @@ import { actorOf } from '../../../core/context'
  * print makes it, so its number is not known yet · `codeNumber` — what the window writes under the code (store codeNumberOf: that
  * number, else the design's form, the order's number and the line's place) · each page's `picture` — the product's own FRONT picture
  * in the line's colour version (store garmentPicturesOf), as its basket cards print it; a line with none: null when it has a design page (the
- * window draws that page in its place, as the card does), else the order's picture the floor gets; null: none.
+ * window draws that page in its place, as the card does); null: none (never the order's picture).
  */
 export async function printStartPreview(caller: CommandCaller, orderId: string) {
   const { order, context } = await printOrder(caller, orderId)
@@ -99,12 +99,7 @@ export async function printStartPreview(caller: CommandCaller, orderId: string) 
     const floorFiles = await floorFilesAtPrint(db, order, lines)
     // owr-s3-25 (26A): the picture each basket card will carry, before a basket exists (../baskets/pictures.ts cardPicturesOf, the same order).
     const garments = await garmentPicturesOf(db, lines.map((line) => ({ key: line.id, styleId: line.styleId, styleRevisionId: line.styleRevisionId, colourwayId: line.colourwayId, tenantId: context.tenantId, companyId: order.companyId })))
-    const pictureOf = (lineId: string) => {
-      const garment = garments.get(lineId)
-      if (garment || files.has(lineId)) return garment ?? null
-      const file = floorFiles.find((one) => one.of === 'ORDER' && one.stays === null && one.lineIds.includes(lineId))
-      return file ? { fileId: file.fileId, contentType: file.contentType } : null
-    }
+    const pictureOf = (lineId: string) => garments.get(lineId) ?? null
     const pages = lines.map((line, index) => {
       const file = files.get(line.id)
       const measure = measures.get(line.id) ?? null

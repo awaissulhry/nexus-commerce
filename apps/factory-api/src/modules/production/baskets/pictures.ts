@@ -49,7 +49,7 @@ export async function basketPicturesOf(db: Reader, cellIds: readonly string[], a
 /**
  * Of the PRINTED cards of baskets, by their cell (../prints/sheet.ts), by the card's approved look: the product's own FRONT picture in the colour of the
  * basket (print-start/store garmentPicturesOf); without one, the design of its line (its page is printed beside the card, so the card asks no sharing
- * with the floor; never a priced file or body data); without that, the order's picture as the floor of its site has it.
+ * with the floor; never a priced file or body data); without that, none: never the order's picture, which can be another suit's.
  */
 export async function cardPicturesOf(db: Reader, cellIds: readonly string[]): Promise<Map<string, BasketPicture>> {
   const cells = await cellsOf(db, cellIds)
@@ -58,7 +58,7 @@ export async function cardPicturesOf(db: Reader, cellIds: readonly string[]): Pr
   const lines = await linePicturesOf(db, bare.flatMap((cell) => (cell.salesOrderLineId ? [cell.salesOrderLineId] : [])))
   for (const cell of bare) {
     const line = cell.salesOrderLineId ? lines.get(cell.salesOrderLineId) : undefined
-    if (line && (line.picture.of === 'LINE' || isOnFloor(line.file, cell.workOrder.siteId))) out.set(cell.id, line.picture)
+    if (line?.picture.of === 'LINE') out.set(cell.id, line.picture)
   }
   return out
 }

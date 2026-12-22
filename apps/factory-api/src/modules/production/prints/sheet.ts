@@ -30,7 +30,7 @@ import { measurementPlacementsOf, placeKey, placementsOf } from './placements' /
  *                     order (body data); owr-s3-6: "Print again" may name it too (its kind kept), and its code sits where Place the
  *                     scan code put it (MeasurementPagePlacement), else at the usual place
  *   cards             a basket: its BN code, its number for the eye, its pieces, the picture — owr-s3-25 (26A, the Owner's yes of
- *                     2026-12-02): the product's own FRONT picture in the basket's colour version, else the design of its line, else
+ *                     2026-12-02): the product's own FRONT picture in the basket's colour version, else the design of its line, never
  *                     the order's picture (../baskets/pictures.ts cardPicturesOf; the phone and the office pages show the design of the
  *                     line first) — with its content type (a PDF is drawn from its first page), the
  *                     customer's CODE (never the name, never a price), the due date, the
