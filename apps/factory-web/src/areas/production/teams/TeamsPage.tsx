@@ -160,7 +160,7 @@ function TeamsContainer() {
       load()
       loadStructure()
     },
-    onNew: session.permissions.includes('people.employees.manage') || session.permissions.includes('workers.manage') ? () => router.push(`${prefix}/people?add=1`) : null,
+    onNew: session.permissions.includes('people.employees.manage') || session.permissions.includes('workers.manage') ? () => router.push(`${prefix}/people/employees?add=1`) : null,
   })
   // teams.js:154 teamNew (oeInit(null, rootUnits()[0], true)): under the top unit, as a team — as the structure page's `?new=team`. Pressed
   // before the structure is read: the window opens as soon as it is (or the read failed: at the top).
