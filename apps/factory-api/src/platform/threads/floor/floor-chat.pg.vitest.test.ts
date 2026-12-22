@@ -339,10 +339,9 @@ describe('the gate ON at A1', () => {
     expect(first.ask).toMatchObject({ existing: false })
     expect(await callsOf(A.bundle1, 'ASK_UNCLEAR')).toBe(before + 1)
     const [callRow] = await admin('SELECT note, "stationId", "standsElsewhere", place, "workOrderId", "bundleId", status::text AS status FROM "HelpCall" WHERE id = $1', [first.ask.callId])
-    // The phone picked a department: the ask says it, and hangs on a station of the basket's team.
-    const molding = (await admin<{ names: string[] }>(`SELECT ARRAY[name, "nameI18n"->>'en', "nameI18n"->>'it'] AS names FROM "Department" WHERE id = $1`, [A.molding]))[0]!
-    expect(molding.names).toContain(callRow!.place)
-    expect(callRow).toMatchObject({ note: 'Made-up: is the logo on the left or the right?', stationId: A.sew1, standsElsewhere: true, workOrderId: A.wo1, bundleId: A.bundle1, status: 'SENT' })
+    // The phone picked a department, and a station by hand in it: the place is the department in words with the station behind it, and the
+    // ask hangs on that station.
+    expect(callRow).toMatchObject({ note: 'Made-up: is the logo on the left or the right?', stationId: A.sew1, standsElsewhere: true, place: 'Stampaggio a iniezione · SEW-01 · Sewing station 1', workOrderId: A.wo1, bundleId: A.bundle1, status: 'SENT' })
     const [message] = await admin('SELECT "floorMention" FROM "Message" WHERE id = $1', [first.messageId])
     expect(message!.floorMention).toBe('DESIGNER')
     expect((await messagesOf('worker', A.bundle1)).messages.find((one: Json) => one.id === first.messageId).mention).toBe('DESIGNER')
