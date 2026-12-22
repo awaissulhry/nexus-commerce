@@ -22,7 +22,7 @@
     "inNew": "{cell} in carton {seq}, a new carton · {packed} of {ordered}",
     "out": "{cell} out of carton {seq}",
     "outReopened": "{cell} out of carton {seq}: the carton is open again",
-    "kept": "Saved on this tablet: it goes into the open carton when the network is back.",
+    "kept": "Saved on this device: it goes into the open carton when the network is back.",
     "chooseSize": "This batch label names no size: tap the size on the grid.",
     "chooseNone": "This batch label names no size, and nothing of its batch is left to pack.",
     "cartonLabel": "That is the marks of carton {seq}: scan the garments themselves.",
@@ -189,8 +189,8 @@
     "retry": "Print again"
   },
   "kept": {
-    "title_one": "{count} scan saved on this tablet",
-    "title_other": "{count} scans saved on this tablet",
+    "title_one": "{count} scan saved on this device",
+    "title_other": "{count} scans saved on this device",
     "lead": "They go into the open carton when the network is back; the grid counts them then.",
     "refusedTitle_one": "{count} scan refused when it was sent",
     "refusedTitle_other": "{count} scans refused when they were sent",
@@ -251,7 +251,7 @@
     },
     "next": "Next shipment"
   },
-  "offline": "No network: scans are saved on this tablet. Closing a carton, taking a garment out, printing and Packed wait for the network.",
+  "offline": "No network: scans are saved on this device. Closing a carton, taking a garment out, printing and Packed wait for the network.",
   "pad": {
     "minus": "Less",
     "plus": "More",

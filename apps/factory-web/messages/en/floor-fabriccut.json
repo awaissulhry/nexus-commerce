@@ -159,7 +159,7 @@
     "splices_other": "{count} splices",
     "endLoss": "end loss {length} {unit}",
     "shade": "shade {shade}",
-    "kept": "Saved on this tablet",
+    "kept": "Saved on this device",
     "plies_one": "ply",
     "plies_other": "plies"
   },
@@ -303,8 +303,8 @@
     "held": {
       "empty": "Scan a bundle onto the trolley first."
     },
-    "kept_one": "{count} bundle saved on this tablet: {codes}",
-    "kept_other": "{count} bundles saved on this tablet: {codes}",
+    "kept_one": "{count} bundle saved on this device: {codes}",
+    "kept_other": "{count} bundles saved on this device: {codes}",
     "receiveLead_one": "{count} bundle on this trolley. Tap a bundle that is not here, then confirm.",
     "receiveLead_other": "{count} bundles on this trolley. Tap a bundle that is not here, then confirm.",
     "receive": "Received",

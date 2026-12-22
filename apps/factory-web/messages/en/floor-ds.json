@@ -1,6 +1,6 @@
 {
   "floorCard": {
-    "cachedAt": "Saved on this tablet · as of {time}",
+    "cachedAt": "Saved on this device · as of {time}",
     "facts": "Details",
     "flags": "Flags",
     "status": "Status"

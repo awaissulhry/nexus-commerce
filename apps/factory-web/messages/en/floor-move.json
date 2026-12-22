@@ -5,7 +5,7 @@
     "body": "Moves need the permission to move stock. Ask your team leader."
   },
   "offline": {
-    "line": "No network: a move is kept on this tablet and sent when the network is back. Undo waits for the network."
+    "line": "No network: a move is kept on this device and sent when the network is back. Undo waits for the network."
   },
   "asOf": "From this tablet, as of {time}",
   "what": {
@@ -328,7 +328,7 @@
       "body": "Scan to work anyway."
     },
     "offline": {
-      "line": "No network: Take, Give back and Done are kept on this tablet and sent when the network is back.",
+      "line": "No network: Take, Give back and Done are kept on this device and sent when the network is back.",
       "title": "Your tasks are not on this tablet",
       "body": "No network, and this tablet has not read them in this visit. Scan to work anyway."
     },

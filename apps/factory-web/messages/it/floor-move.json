@@ -5,7 +5,7 @@
     "body": "Gli spostamenti chiedono il permesso di spostare la merce. Chiedi al tuo capo squadra."
   },
   "offline": {
-    "line": "Niente rete: lo spostamento resta su questo tablet e parte quando torna la rete. Annulla aspetta la rete."
+    "line": "Niente rete: lo spostamento resta su questo dispositivo e parte quando torna la rete. Annulla aspetta la rete."
   },
   "asOf": "Da questo tablet, alle {time}",
   "what": {
@@ -328,7 +328,7 @@
       "body": "Scansiona e lavora lo stesso."
     },
     "offline": {
-      "line": "Niente rete: Prendi, Restituisci e Fatto restano su questo tablet e partono quando torna la rete.",
+      "line": "Niente rete: Prendi, Restituisci e Fatto restano su questo dispositivo e partono quando torna la rete.",
       "title": "I tuoi compiti non sono su questo tablet",
       "body": "Niente rete, e questo tablet non li ha letti in questa visita. Scansiona e lavora lo stesso."
     },

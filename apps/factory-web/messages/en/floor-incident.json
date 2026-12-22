@@ -33,7 +33,7 @@
   },
   "what": {
     "title": "What happened?",
-    "offline": "No network: a report with your name is saved on this tablet and goes when the network is back."
+    "offline": "No network: a report with your name is saved on this device and goes when the network is back."
   },
   "kind": {
     "INJURY": "Incident (someone hurt)",
@@ -114,7 +114,7 @@
     "title": "Your name",
     "switch": "Send without my name",
     "notStored": "Your name is not stored with this report.",
-    "online": "It goes at once and is never kept on this tablet.",
+    "online": "It goes at once and is never kept on this device.",
     "offline": "No network: it waits on this screen, never on the tablet, and goes when the network is back.",
     "withName": "With your name, safety can ask you what they need.",
     "injury": "An injury is reported with your name: safety needs to know who saw it."
@@ -122,13 +122,13 @@
   "send": {
     "now": "Sent at once, without your name",
     "waits": "Without your name: it waits on this screen for the network",
-    "saves": "Saved on this tablet first, then sent",
-    "savesOffline": "No network: saved on this tablet, sent later"
+    "saves": "Saved on this device first, then sent",
+    "savesOffline": "No network: saved on this device, sent later"
   },
   "sent": {
     "title": "Report sent",
     "titleNumber": "Report sent: {number}",
-    "savedTitle": "Report saved on this tablet",
+    "savedTitle": "Report saved on this device",
     "recorded": "Safety has your report.",
     "sending": "Sending to the office…",
     "waits": "No network: it goes as soon as the network is back. Nothing is lost.",
@@ -148,7 +148,7 @@
     "unavailableBody": "The office does not answer. It tries again by itself.",
     "neverKept": "It waits on this screen, never on the tablet, and goes by itself when it can. Keep this screen open.",
     "withName": "Send with my name instead",
-    "withNameHint": "With your name it is saved on this tablet at once and goes when the network is back.",
+    "withNameHint": "With your name it is saved on this device at once and goes when the network is back.",
     "network": "Waits for the network"
   },
   "held": {
@@ -157,7 +157,7 @@
     "place": "Say where in a few words",
     "busy": "Sending…",
     "offline": "No network",
-    "photoOffline": "A photo needs the network. The report itself still saves on this tablet.",
+    "photoOffline": "A photo needs the network. The report itself still saves on this device.",
     "photosFull": "Four photos at most from the tablet; the office adds more",
     "photoWindow": "More than 30 minutes since the report: the office adds photos now",
     "peopleFull": "Twenty people at most in one report",

@@ -14,7 +14,7 @@ import { CrewStrip } from '../../sign-in/view/CrewStrip'
 import { UndoBar, type UndoBarModel } from '../../basket/undo/view/UndoBar'
 import { departmentToneClass } from '../../../lib/department/model'
 // owr-s5-25 step 7: the no-network line in the foot (BASE's part, owr-b-32) and where the DS card still stands.
-import { FloorOfflineLine, type FloorDeviceWord } from '../../../lib/floor-offline/FloorOfflineLine'
+import { FloorDeviceContext, FloorOfflineLine, type FloorDeviceWord } from '../../../lib/floor-offline/FloorOfflineLine'
 import { topCardShows } from '../offline'
 import { headDepartmentOf, phoneHead, usePhoneHead } from '../phone-head'
 import type { PhoneNav, PhonePage } from '../phone-nav'
@@ -251,6 +251,7 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
   ) : undefined
 
   return (
+    <FloorDeviceContext.Provider value={frame.device ?? 'device'}>
     <FloorFrame
       label={title}
       muted={!device.sound}
@@ -402,6 +403,7 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
         </div>
       </Modal>
     </FloorFrame>
+    </FloorDeviceContext.Provider>
   )
 }
 

@@ -352,11 +352,11 @@
     "switched": "Esce {from} · entra {to}",
     "badgeRefused": "Questo badge non apre questo tablet. Chiedi al tuo capo squadra.",
     "offline": {
-      "queues": "Nessuna rete: il tuo lavoro resta salvato sul tablet e parte quando torna la rete.",
+      "queues": "Nessuna rete: il tuo lavoro resta salvato su questo dispositivo e parte quando torna la rete.",
       "held": {
-        "receive": "Nessuna rete: il ricevimento merci aspetta la rete (il ricevimento e i suoi lotti prendono il numero dall'ufficio). Il resto del lavoro resta salvato sul tablet.",
-        "inspect": "Nessuna rete: collaudi e rilasci aspettano la rete (prendono il numero dall'ufficio). Le scansioni restano salvate sul tablet.",
-        "pack": "Nessuna rete: i capi scansionati nei cartoni restano salvati sul tablet e partono quando torna la rete. Chiudere un cartone, Imballata, le stampe e i seriali dei capi aspettano la rete."
+        "receive": "Nessuna rete: il ricevimento merci aspetta la rete (il ricevimento e i suoi lotti prendono il numero dall'ufficio). Il resto del lavoro resta salvato su questo dispositivo.",
+        "inspect": "Nessuna rete: collaudi e rilasci aspettano la rete (prendono il numero dall'ufficio). Le scansioni restano salvate su questo dispositivo.",
+        "pack": "Nessuna rete: i capi scansionati nei cartoni restano salvati su questo dispositivo e partono quando torna la rete. Chiudere un cartone, Imballata, le stampe e i seriali dei capi aspettano la rete."
       }
     },
     "resume": {
@@ -669,7 +669,7 @@
       "ahead_other": "L'orologio di questo tablet è avanti di {count} minuti. Avvisa l'ufficio."
     },
     "storage": {
-      "kept": "Dati conservati sul tablet",
+      "kept": "Dati conservati su questo dispositivo",
       "low": "Spazio scarso: restano {mb} MB. Avvisa l'ufficio.",
       "mayClear": "Il browser potrebbe cancellare i dati del tablet: installa l'app e avvisa l'ufficio."
     },
@@ -703,8 +703,8 @@
       "empty": "Tutto registrato.",
       "offline": "Nessuna rete. Parte da sola quando torna la rete.",
       "sending": "Invio in corso…",
-      "saved": "Salvata sul tablet",
-      "again": "Salvata sul tablet, già provata",
+      "saved": "Salvata su questo dispositivo",
+      "again": "Salvata su questo dispositivo, già provata",
       "others_one": "Un'altra persona ha {count} azione in attesa su questo tablet: parte quando accede.",
       "others_other": "Un'altra persona ha {count} azioni in attesa su questo tablet: partono quando accede."
     },
