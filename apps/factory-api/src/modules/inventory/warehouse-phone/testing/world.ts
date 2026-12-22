@@ -50,6 +50,8 @@ const SESSIONS: Record<string, SessionContext> = {
   otherSite: floor({ site: A.siteB1, company: A.companyB, device: A.tabletB, actor: idOf('worker:B1:operator') }),
   otherTenant: floor({ tenant: seedUuid(OTHER, 'tenant'), site: seedUuid(OTHER, 'site:A1'), company: seedUuid(OTHER, 'company:A'), device: seedUuid(OTHER, 'device:A1:cutting'), actor: seedUuid(OTHER, 'worker:A1:operator') }),
   office: { audience: 'office', tenantId: A.tenant, actorId: newId(), grants: [{ permissions: ['inventory.stock.view', 'inventory.adjust', 'inventory.issue', 'inventory.transfer', 'inventory.locations.view'], companies: 'all', sites: 'all', parties: 'all' }] },
+  /** An office person who may also settle what was wrong with a delivery. */
+  settler: { audience: 'office', tenantId: A.tenant, actorId: newId(), grants: [{ permissions: ['inventory.stock.view', 'inventory.receive', 'inventory.discrepancies.manage', 'inventory.adjust', 'inventory.issue', 'inventory.transfer', 'inventory.locations.view'], companies: 'all', sites: 'all', parties: 'all' }] },
 }
 
 export async function warehouseWorld(label: string) {
@@ -87,8 +89,8 @@ export async function warehouseWorld(label: string) {
   const app: FastifyInstance = await buildApp({ environment: 'test', cookieSecret: LOCAL_COOKIE_SECRET }, { database, routesRoot: fileURLToPath(new URL('../../../..', import.meta.url)), authenticate: testAuthenticator((request) => SESSIONS[String(request.headers['x-test-session'])] ?? null) })
   const run = randomBytes(4).toString('hex')
   let keys = 0
-  const call = (session: string, method: 'GET' | 'POST', url: string, payload?: unknown, key = `wp-${run}-${++keys}`) => app.inject({ method, url, headers: { 'x-test-session': session, 'idempotency-key': key }, ...(payload === undefined ? {} : { payload: payload as object }) })
-  async function ok(session: string, method: 'GET' | 'POST', url: string, payload?: unknown, status = method === 'POST' ? 201 : 200, key?: string): Promise<Json> {
+  const call = (session: string, method: 'GET' | 'POST' | 'DELETE', url: string, payload?: unknown, key = `wp-${run}-${++keys}`) => app.inject({ method, url, headers: { 'x-test-session': session, 'idempotency-key': key }, ...(payload === undefined ? {} : { payload: payload as object }) })
+  async function ok(session: string, method: 'GET' | 'POST' | 'DELETE', url: string, payload?: unknown, status = method === 'POST' ? 201 : 200, key?: string): Promise<Json> {
     const response = await call(session, method, url, payload, key)
     expect(response.statusCode, response.body).toBe(status)
     return response.json() as Json

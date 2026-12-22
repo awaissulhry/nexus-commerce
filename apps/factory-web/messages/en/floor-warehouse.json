@@ -84,13 +84,14 @@
     "read": "Read: {code}"
   },
   "together": {
+    "gone": "It is not on the list any more. Somebody else gave it.",
     "scanned": "{done} of {all} scanned",
     "more": "Scan the others. They go together.",
     "left_one": "{count} hide still to scan. They go together.",
     "left_other": "{count} hides still to scan. They go together.",
     "held": {
       "notAll": "Not all of it can be taken now. Given in part, the rest could never follow. Tell the office.",
-      "lots": "It lies in several lots. The office gives it."
+      "lots": "It lies in several lots. The office has to approve it for each lot. Tell the office."
     }
   },
   "one": {

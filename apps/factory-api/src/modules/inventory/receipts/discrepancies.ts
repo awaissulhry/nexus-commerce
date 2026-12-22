@@ -315,7 +315,7 @@ export async function removeDiscrepancy(caller: CommandCaller, receiptId: string
       const photos = await tx.storedFile.count({ where: { recordType: DISCREPANCY_RECORD, recordId: row.id, status: { not: 'DELETED' } } })
       if (photos > 0) throw new InvalidStateError(`Discrepancy ${current.seq} has ${photos === 1 ? 'a photo' : `${photos} photos`}: delete ${photos === 1 ? 'it' : 'them'} first, or close the discrepancy with why it is not pursued.`)
       await tx.receiptDiscrepancy.delete({ where: { id: row.id }, select: { id: true } })
-      tools.audit({ action: 'inventory.discrepancyRemoved', recordType: DISCREPANCY_RECORD, recordId: row.id, companyId: receipt.companyId, siteId: receipt.siteId, before: { receiptId: receipt.id, seq: current.seq, kind: current.kind, reasonCode: current.reasonCode, status: current.status, note: current.note } })
+      tools.audit({ action: 'inventory.discrepancyRemoved', recordType: DISCREPANCY_RECORD, recordId: row.id, companyId: receipt.companyId, siteId: receipt.siteId, before: { receiptId: receipt.id, receiptLineId: current.receiptLineId, seq: current.seq, kind: current.kind, reasonCode: current.reasonCode, status: current.status, note: current.note } })
       emitChange(tools, receipt, { id: row.id, seq: current.seq, kind: current.kind, status: 'REMOVED' }, 'REMOVED')
       return { removed: { id: row.id, seq: current.seq } }
     },

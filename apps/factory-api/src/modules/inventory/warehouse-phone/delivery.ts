@@ -14,6 +14,8 @@ import { command, type CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { asTenantSystem } from '../../production/bundles/codes'
+import { formatQuantity } from '@nexus/factory-domain/documents/format'
+import { UNITS } from '@nexus/factory-domain/product/units/units'
 import { notGoodWords, planCame, type CameLine } from '../deliveries/came'
 import { holdPlaceInCommand, holdPlaceOf, materialPlaces, placeKey } from '../deliveries/places'
 import { blockersOf } from '../receipts/read'
@@ -25,6 +27,10 @@ import { readItems, readOrderLines, readReceiptMoves, RECEIPT_COLUMNS } from '..
 import { moveOrderAfterFloorReceipt } from '../receiving/progress'
 import { expectedOrder, receiverOf } from '../receiving/read'
 import { queueTags } from '../receiving/tags'
+
+/** "3 pcs", "2,5 m": a quantity as people write it, in the paper's language. */
+const amountWords = (quantity: string, uom: Uom, locale: 'it' | 'en'): string =>
+  `${formatQuantity(quantity, locale)} ${uom === 'PCS' && locale === 'en' ? 'pcs' : UNITS[uom].dimension === 'ITEM' ? UNITS[uom].name[locale] : UNITS[uom].symbol}`
 
 /**
  * A DELIVERY AT THE DOOR, taken in on a phone (inventory.receive at the device's own site). The numbers are what is still open of the order,
@@ -126,7 +132,7 @@ export async function takeIn(caller: CommandCaller & { readonly log?: { warn(det
     // A thing without lots has nothing that says why it is on hold: its own line of the receipt does, written with the receipt itself.
     const noted = planned.lines.map((line) => {
       const part = planned.badQuantity.has(line.purchaseOrderLineId) ? planned.bad.find((entry) => entry.line.id === line.purchaseOrderLineId) : undefined
-      return part ? { ...line, note: `${notGoodWords(locale, part.fault, part.word)} (${part.quantity} ${part.uom})` } : line
+      return part ? { ...line, note: `${notGoodWords(locale, part.fault, part.word)} (${amountWords(part.quantity, part.uom as Uom, locale)})` } : line
     })
     const recorded = await recordReceiptInCommand(tools, { purchaseOrderId: order.id, lines: noted }, `inventory.takeIn:${idempotencyKey}`, { expectedVersion: body.version, heldLocation: hold, places }).catch((error: unknown) => {
       // More than the order allows: the door never decides that, and the phone says so in its own words.

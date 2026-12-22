@@ -186,6 +186,10 @@ async function cameLately(client: Reader, actor: Actor, query: { readonly compan
   const parties = byId(await client.party.findMany({ where: { id: { in: ids(receipts.map((row) => row.supplierId)) } }, select: { id: true, legalName: true, tradeName: true } }))
   const orders = byId(await client.purchaseOrder.findMany({ where: { id: { in: ids(receipts.map((row) => row.purchaseOrderId)) } }, select: { id: true, number: true } }))
   const faults = await client.receiptDiscrepancy.findMany({ where: { receiptId: { in: receiptIds }, kind: { in: [...NOT_GOOD_KINDS] } }, select: { receiptId: true, receiptLineId: true, status: true } })
+  // A mark with no fault beside it: the office may have deleted the fault as a mistake (its history says so); then nothing is wrong any more.
+  const alone = lines.filter((line) => moves.some((move) => move.receiptLineId === line.id && move.reasonCode === DELIVERY_NOT_GOOD) && !faults.some((fault) => fault.receiptLineId === line.id))
+  const deleted = alone.length === 0 ? [] : await client.auditLog.findMany({ where: { recordType: 'ReceiptDiscrepancy', action: 'inventory.discrepancyRemoved', OR: alone.map((line) => ({ before: { path: ['receiptLineId'], equals: line.id } })) }, select: { before: true } })
+  const marked = new Set(alone.map((line) => line.id).filter((id) => !deleted.some((entry) => (entry.before as { receiptLineId?: string } | null)?.receiptLineId === id)))
   const claims = await client.supplierClaim.findMany({ where: { goodsReceiptId: { in: receiptIds }, status: { not: 'CANCELLED' } }, orderBy: { createdAt: 'desc' }, select: { id: true, number: true, status: true, goodsReceiptId: true } })
   const authors = receipts.map((row) => row.postedById ?? row.createdById)
   const workers = await workersAmong(client, authors)
@@ -201,7 +205,7 @@ async function cameLately(client: Reader, actor: Actor, query: { readonly compan
     for (const fault of faults) if (fault.receiptId === row.id && fault.status !== 'CLOSED') held.add(fault.receiptLineId ?? row.id)
     // A thing without lots carries the app's own mark on its move to the hold place. It counts while nobody wrote the fault apart (the
     // warehouse's phone writes it a moment after the receipt); once it is written, the fault says when it is settled.
-    for (const line of own) if (moves.some((move) => move.receiptLineId === line.id && move.reasonCode === DELIVERY_NOT_GOOD) && !faults.some((fault) => fault.receiptLineId === line.id)) held.add(line.id)
+    for (const line of own) if (marked.has(line.id)) held.add(line.id)
     const claim = claims.find((entry) => entry.goodsReceiptId === row.id) ?? null
     const state: CameState =
       row.status === 'OPEN' ? (row.kind === 'UNPLANNED' ? 'NO_ORDER' : 'WAITS_YES') : held.size > 0 ? 'NOT_GOOD' : ownLots.some((lot) => lot.qualityStatus === 'QUARANTINE') ? 'WAITS_CHECK' : 'IN_STOCK'
