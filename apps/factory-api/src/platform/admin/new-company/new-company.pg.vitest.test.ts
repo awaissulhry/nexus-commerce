@@ -273,6 +273,7 @@ describe('the way back', () => {
       ['customerOrders', 'PortalOrderRequest', `status = 'SENT'`],
       ['requests', 'Inquiry', `status IN ('NEW', 'ASSIGNED', 'NEED_INFO')`],
       ['complaints', 'Complaint', `status <> 'CLOSED'`],
+      ['samples', 'SampleRound', `stage NOT IN ('DECIDED', 'CANCELLED')`],
       ['quotes', 'Quote', `status IN ('DRAFT', 'PENDING_APPROVAL', 'APPROVED', 'SENT')`],
     ]
     for (const [what, table, where] of OPEN) expect(first[what]?.count ?? 0, what).toBe((await admin(`SELECT count(*)::int AS n FROM "${table}" WHERE "companyId" = $1 AND ${where}`, [FIRST]))[0]!.n)
@@ -283,6 +284,20 @@ describe('the way back', () => {
     const { company } = await start('owner', made.company.id)
     const no = await refused('owner', 'POST', `/org/companies/${made.company.id}/put-away`, { version: company.version }, 409)
     expect(no.issues.map((issue: Json) => issue.path)).toContain('standing/supplierInvoices')
+  })
+
+  it('a sample that waits for a yes keeps it open', async () => {
+    const samples = async () => (await start('owner', made.company.id)).putAway.standing.find((row: Json) => row.what === 'samples')
+    expect(await samples()).toBeUndefined()
+    const id = newId()
+    await admin('SET session_replication_role = replica')
+    await admin(`INSERT INTO "SampleRound" (id, "tenantId", "companyId", number, "styleId", "revisionId", kind, cells, stage) VALUES ($1, $2, $3, 'SEED-SR-1', $4, $5, 'FIT', '[{"size":"50","quantity":1}]', 'UNDER_REVIEW')`, [id, T, made.company.id, newId(), newId()])
+    await admin('SET session_replication_role = DEFAULT')
+    expect(await samples()).toEqual({ what: 'samples', count: 1, names: ['SEED-SR-1'] })
+    await admin('SET session_replication_role = replica')
+    await admin(`DELETE FROM "SampleRound" WHERE id = $1`, [id])
+    await admin('SET session_replication_role = DEFAULT')
+    expect(await samples()).toBeUndefined()
   })
 
   it('what is still missing names the signed paper and the reason for names; who may not see a thing is told that there is one', async () => {
