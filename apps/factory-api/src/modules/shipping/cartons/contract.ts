@@ -135,12 +135,17 @@ export const takeOutContract = defineContract({
 
 const copies = z.number().int().min(1).max(10).optional()
 
+const centimetres = z.string().trim().min(1).max(16)
+export const boxSize = input({ lengthCm: centimetres, widthCm: centimetres, heightCm: centimetres })
+
 export const closeContract = defineContract({
   params: cartonParams,
   body: input({
     version,
     /** Default: the carton's own, else the default for its garments. */
     packagingTypeId: id().optional(),
+    /** The box is none of the company's box types: its own size, typed. Not together with a type. */
+    size: boxSize.optional(),
     grossWeightKg: z.string().trim().max(24).optional(),
     /** Print its marks after closing it (default yes). */
     print: z.boolean().optional(),
@@ -149,7 +154,8 @@ export const closeContract = defineContract({
   }),
   response: {
     200: output({
-      closed: output({ parcelId: id(), cartonNumber: z.number().int(), cartonCount: z.number().int(), packagingTypeId: id(), garments: z.number().int(), warnings: z.array(z.enum(['OVERWEIGHT'])) }),
+      /** `packagingTypeId` null: a box of no type (its own size, or none said by a company that has no box types yet). */
+      closed: output({ parcelId: id(), cartonNumber: z.number().int(), cartonCount: z.number().int(), packagingTypeId: id().nullable(), garments: z.number().int(), warnings: z.array(z.enum(['OVERWEIGHT'])) }),
       marks: output({ printed: z.boolean(), jobIds: z.array(id()), problem: output({ code: z.string(), message: z.string() }).nullable() }),
       bench: benchSchema,
     }),

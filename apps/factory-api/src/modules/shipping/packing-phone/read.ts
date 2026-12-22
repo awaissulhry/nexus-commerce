@@ -5,6 +5,7 @@ import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain
 import { clearedBy } from '@nexus/factory-domain/quality/release/basket'
 import { trackingRefusal } from '@nexus/factory-domain/shipping/own-transport/rules'
 import { compareBoxes, courierName, openAgainRefusal, wayOf, type PaperMissing } from '@nexus/factory-domain/shipping/packing/phone'
+import { TYPED_SIZES_SHOWN } from '@nexus/factory-domain/shipping/packaging/typed-sizes'
 import { isTestLabel } from '@nexus/factory-domain/shipping/test-mode/rules'
 import { SHIPPING_DDT_ISSUE, SHIPPING_MANAGE, SHIPPING_PACK } from '@nexus/factory-domain/shipping/permissions'
 import type { CommandCaller } from '../../../core/command'
@@ -16,6 +17,7 @@ import { departmentLooks, hereOfDevice } from '../../production/baskets/store'
 import { asTenantSystem } from '../../production/bundles/codes'
 import { getBench } from '../cartons/cartons'
 import { holdInForce } from '../cartons/store'
+import { companyTypedSizes } from '../cartons/typed-sizes'
 import type { PackCallers } from '../cells'
 import { shippingContextOf } from '../access'
 import { shipmentDocumentBlockers } from '../documents/read'
@@ -30,7 +32,7 @@ import { shipByLookup } from '../queue/promise'
 import { readSettings } from '../settings/settings'
 import type { PhoneBox, PhoneBoxRow } from './contract'
 import { officePeople, type WhoHolds } from './people'
-import { baskets, boxPhotos, pointsOpen } from './baskets'
+import { baskets, boxPhotos, piecesWithoutCard, pointsOpen } from './baskets'
 
 /**
  * The boxes a packer finds on the phone: every shipment at the device's site with garments on it that has not left — one to pack is a
@@ -205,7 +207,9 @@ export async function phoneHome(caller: CommandCaller, query: { readonly at?: 'h
   const here = await caller.withClient(async (db: Reader) => {
     const departments = await departmentLooks(db)
     const at = (await hereOfDevice(db, context.deviceId, departments)).departmentId
-    return departments.some((department) => department.id === at && department.workCentreKind === 'PACKING')
+    // No station is needed to pack. Nobody can say "I stand at packing" where the factory has no such department yet: there the boxes show.
+    const packing = departments.filter((department) => department.workCentreKind === 'PACKING')
+    return at === null ? packing.length === 0 : packing.some((department) => department.id === at)
   })
   if (query.at === 'home' && !here) return { today: businessDate(now), here, toPack: [], packed: [], more: false }
   const shipments = await asTenantSystem(caller, context).withClient((db: Reader) =>
@@ -235,15 +239,18 @@ export async function phoneBox(callers: PackCallers, shipmentId: string): Promis
     const who = await officePeople(db, context.tenantId, now)
     const documents = await packingDocuments(db as Parameters<typeof packingDocuments>[0], shipment.id)
     const settings = await readSettings(db as Parameters<typeof readSettings>[0], shipment.siteId)
+    const known = await baskets(db, shipment)
     const labelled = shipment.parcels.filter((parcel) => parcel.labelledAt !== null)
     return {
-      baskets: await baskets(db, shipment),
+      baskets: known,
+      noCard: shipment.status === 'DRAFT' ? await piecesWithoutCard(db, shipment, known) : [],
       points: shipment.status === 'DRAFT' && (await pointsOpen(db, shipment)),
       note: { needed: shipment.ddtRequired, number: documents.ddt?.number ?? null, printable: documents.ddt?.fileId != null && settings?.documentPrinterId != null, who: who(SHIPPING_DDT_ISSUE, placeOf(shipment)) },
       sends: who(SHIPPING_MANAGE, placeOf(shipment)),
       courierNumber: { value: shipment.manualTrackingNumber ?? shipment.parcels.find((parcel) => parcel.trackingNumber !== null)?.trackingNumber ?? null, scannable: scannable(shipment, documents.ddt ? 1 : 0) },
       courierLabels: labelled.length === 0 ? null : { boxes: labelled.length, test: labelled.some((parcel) => isTestLabel(parcel.carrierParcelId)), printable: settings?.labelPrinterId != null },
       photos: await boxPhotos(db, shipment),
+      typedSizes: (await companyTypedSizes(db as Parameters<typeof companyTypedSizes>[0], shipment.companyId, now)).slice(0, TYPED_SIZES_SHOWN).map(({ lengthCm, widthCm, heightCm }) => ({ lengthCm, widthCm, heightCm })),
       openAgain: openAgainRefusal({ status: shipment.status, closed: true, note: documents.ddt !== null, courierLabel: shipment.parcels.some((parcel) => parcel.trackingNumber !== null || parcel.labelledAt !== null) }),
     }
   })

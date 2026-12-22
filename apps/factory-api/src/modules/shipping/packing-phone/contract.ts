@@ -3,7 +3,7 @@ import { businessDate, defineContract, id, input, instant, output } from '@nexus
 import { BOX_WAYS, OPEN_AGAIN_REFUSALS, PAPERS_MISSING } from '@nexus/factory-domain/shipping/packing/phone'
 import { fileView, presignedView } from '../../../platform/files/contract'
 import { floorFileView } from '../../../platform/files/floor-view'
-import { benchSchema } from '../cartons/contract'
+import { benchSchema, boxSize } from '../cartons/contract'
 import { statusSchema } from '../views'
 
 /**
@@ -76,6 +76,8 @@ const oneBoxShape = {
     ...row,
     /** The baskets of each kind of piece: where to look, and which lie in which box (`box`: its number; null: not in a box). */
     baskets: z.array(output({ cellId: id(), code: z.string(), quantity: z.number().int(), box: z.number().int().nullable() })),
+    /** Pieces it still needs that lie in no basket with a card and have no label of their own: they go in from the list (`code`: their batch). */
+    noCard: z.array(output({ cellId: id(), code: z.string(), quantity: z.number().int() })),
     /** A piece in it still needs its hang tag, its paper for the user and its bag said: "Close and print" says it for all. */
     points: z.boolean(),
     /** What the office does after the packer: who prints the delivery note (null: none is needed), who sends the box. */
@@ -86,6 +88,8 @@ const oneBoxShape = {
     /** The courier's own labels the office bought: how many boxes have one, whether they are labels of the test mode, whether they print here. */
     courierLabels: output({ boxes: z.number().int(), test: z.boolean(), printable: z.boolean() }).nullable(),
     photos: z.number().int(),
+    /** Box sizes typed for the last boxes that are no box type of the company: one tap for the next. */
+    typedSizes: z.array(output({ lengthCm: z.string(), widthCm: z.string(), heightCm: z.string() })),
     /** Why a closed box does not open again now; null: it opens. */
     openAgain: z.enum(OPEN_AGAIN_REFUSALS).nullable(),
   }),
@@ -99,7 +103,8 @@ const boxParams = input({ shipmentId: id(), boxId: id() })
 
 export const closeBoxContract = defineContract({
   params: boxParams,
-  body: input({ grossWeightKg: z.string().trim().min(1).max(24), packagingTypeId: id().optional() }),
+  /** The box: one of the company's types, or its own size typed; neither only while the company has no box types. */
+  body: input({ grossWeightKg: z.string().trim().min(1).max(24), packagingTypeId: id().optional(), size: boxSize.optional() }),
   response: {
     200: output({
       closed: output({ boxId: id(), box: z.number().int(), boxes: z.number().int(), pieces: z.number().int(), overweight: z.boolean() }),
