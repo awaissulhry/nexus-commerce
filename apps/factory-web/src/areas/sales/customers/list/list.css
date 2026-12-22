@@ -59,7 +59,7 @@
 
 .fw-cl-office:focus-visible,
 .fw-cl-name:focus-visible {
-  outline: var(--nds-focus-ring);
+  outline: 2px solid var(--nds-primary);
   outline-offset: 2px;
   border-radius: var(--nds-radius-sm);
 }
@@ -244,7 +244,7 @@
 }
 
 .fw-cl-chip:focus-visible {
-  outline: var(--nds-focus-ring);
+  outline: 2px solid var(--nds-primary);
   outline-offset: 1px;
 }
 
@@ -500,7 +500,7 @@ a.fw-cl-lean-chip:hover {
 }
 
 a.fw-cl-lean-chip:focus-visible {
-  outline: var(--nds-focus-ring);
+  outline: 2px solid var(--nds-primary);
   outline-offset: 2px;
 }
 
