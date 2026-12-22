@@ -138,6 +138,7 @@ import { seedBasketTrack } from './testing/basket-track' // session 5 (Owner rou
 import { seedDesignerShare } from './testing/designer-share' // session 6 (Owner round 2026-12-17) N22
 import { seedDesignerContact } from './testing/designer-contact' // a factory designer's contact with a customer
 import { seedPackages } from './testing/packages' // packages a customer asks for
+import { PHONE_ALARM_FREE, seedPhoneAlarm } from './testing/phone-alarm' // the alarm on a phone that sleeps
 import { loadOwnership, loadSchema } from './tools'
 
 /**
@@ -249,6 +250,12 @@ async function adjustCopy(model: string, copy: Record<string, unknown>): Promise
   }
   // A person comes to a call once (HelpCallComer_one_for_each): the copy is another person.
   if (model === 'HelpCallComer') return { ...copy, personId: randomUUID() }
+  // One alarm for each phone and for each call, one ring for each phone of an alarm: the copy goes to a free one (testing/phone-alarm.ts).
+  if (model === 'PhoneAlarm' || model === 'CallAlarm' || model === 'CallRing') {
+    const [free] = await admin(PHONE_ALARM_FREE[model].sql, [copy.siteId])
+    expect(free, `a free ${PHONE_ALARM_FREE[model].column} of the site (testing/phone-alarm.ts)`).toBeDefined()
+    return { ...copy, [PHONE_ALARM_FREE[model].column]: free!.id }
+  }
   // A step's year is 2000 to 2999 (AgreedPriceStep_range_check): the copy keeps its year (its quantity, moved a million, is new).
   if (model === 'AgreedPriceStep') return { ...copy, year: Number(copy.year) - 1_000_000 }
   // One price per customer, year, product, leather and step: the copy keeps its year and goes to the grid's free cell of the same
@@ -806,6 +813,9 @@ beforeAll(async () => {
     await db.admin.query(`INSERT INTO "HelpCall" (id, "tenantId", "siteId", "typeId", "stationId", "lineId", "sentAt") SELECT $1, s."tenantId", s."siteId", $2, s.id, s."lineId", now() FROM "Station" s WHERE s."siteId" = $3 AND s.status = 'ACTIVE' ORDER BY s.code LIMIT 1`, [call, type, tenant.sites[0]!.id])
     await db.admin.query(`INSERT INTO "HelpCallComer" (id, "tenantId", "siteId", "callId", "personId", "comingAt") SELECT $1, "tenantId", "siteId", id, $2, now() FROM "HelpCall" WHERE id = $3`, [randomUUID(), tenant.actorId, call])
   }
+  // The alarm of a call for help on the phones: no seed rings one.
+  await seedPhoneAlarm({ db: factory, namespace: 'iso-a' })
+  await seedPhoneAlarm({ db: factory, namespace: 'iso-b' })
   // The files in depth schema of W2b (wave 18/22).
   await seedFilesDepth({ db: factory, namespace: 'iso-a' })
   await seedFilesDepth({ db: factory, namespace: 'iso-b' })
@@ -1227,6 +1237,8 @@ it('covers every classified table and every runtime role', () => {
     'BundleCoupon',
     'BundleReprint',
     'CalendarDay',
+    'CallAlarm',
+    'CallRing',
     'Capa',
     'CapaAction',
     'CapaSource',
@@ -1560,6 +1572,7 @@ it('covers every classified table and every runtime role', () => {
     'PeopleLegalGate',
     'PeopleSettings',
     'PeriodLock',
+    'PhoneAlarm',
     'Phrase',
     'PhraseTranslation',
     'Picklist',
