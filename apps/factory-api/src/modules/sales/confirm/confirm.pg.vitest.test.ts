@@ -589,7 +589,7 @@ describe('the end of an order taken back', () => {
     // What still waited for an answer ended with it and stays ended: counted, for the window says it before the press.
     expect((await ok('sales', 'GET', `${orderUrl(id)}/take-backs`)).asksEnded).toBe(0)
     await force(`INSERT INTO "AuditLog" (id, "tenantId", "companyId", audience, "actorId", action, "recordType", "recordId", after, "requestId") SELECT $1, "tenantId", "companyId", 'SYSTEM', $1, 'orders.endAsks', 'SalesOrder', id, $3, 'made-up' FROM "SalesOrder" WHERE id = $2`, [newId(), id, JSON.stringify({ approvalRequestIds: [newId()], taskIds: [newId()], changeRequestIds: [newId()] })])
-    expect((await ok('sales', 'GET', `${orderUrl(id)}/take-backs`)).asksEnded).toBe(2)
+    expect((await ok('sales', 'GET', `${orderUrl(id)}/take-backs`)).asksEnded).toBe(3)
     await expect(admin(`UPDATE "SalesOrder" SET status = 'SHIPPED', "closedAt" = NULL WHERE id = $1`, [id])).rejects.toThrow(/it never changes/)
     expect((await call('reader', 'POST', `${orderUrl(id)}/close/take-back`, {})).statusCode).toBe(403)
     expect(await ok('sales', 'POST', `${orderUrl(id)}/close/take-back`, {})).toMatchObject({ status: 'SHIPPED' })
