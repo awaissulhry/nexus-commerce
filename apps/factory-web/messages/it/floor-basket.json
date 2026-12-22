@@ -529,6 +529,19 @@
     "where": {
       "OFFICE": "In ufficio",
       "SIGNED_IN": "Collegato"
-    }
+    },
+    "label": {
+      "NO_TEMPLATE": "Questo ordine è partito senza.",
+      "NO_PRINTER": "Qui non c'è una stampante di etichette.",
+      "NOT_PRINTABLE": "Non si può stampare."
+    },
+    "withoutMay": "Puoi rilasciarlo senza l'etichetta, con un motivo.",
+    "withoutLabel": "Rilascia senza l'etichetta…",
+    "withoutChange": "Cambia il motivo",
+    "withoutTitle": "Senza l'etichetta: perché?",
+    "withoutOwn": "Con parole tue",
+    "withoutTake": "Usa questo motivo",
+    "withoutHeld": "Scegli un motivo, o scrivi due parole.",
+    "goesWithout": "Va senza l'etichetta del capo"
   }
 }

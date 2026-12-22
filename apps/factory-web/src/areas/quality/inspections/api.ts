@@ -237,9 +237,12 @@ export const finalStateSchema = z.object({
 export type FinalState = z.infer<typeof finalStateSchema>
 export type FinalCell = FinalState['cells'][number]
 
-/** `GET /quality/final/work-orders/:id`: its cells and the release gate per cell for the viewer. */
-export function getFinalState(api: ApiClient, workOrderId: string, signal?: AbortSignal): Promise<FinalState> {
-  return api.get(`/quality/final/work-orders/${encodeURIComponent(workOrderId)}`, { schema: finalStateSchema, signal })
+/**
+ * `GET /quality/final/work-orders/:id?inspectionId`: its cells and the release gate per cell for the viewer, read for the check that is
+ * open. A passed check of one basket is answered for itself (its own colour and size), also when newer checks of the order stand.
+ */
+export function getFinalState(api: ApiClient, workOrderId: string, inspectionId: string, signal?: AbortSignal): Promise<FinalState> {
+  return api.get(`/quality/final/work-orders/${encodeURIComponent(workOrderId)}`, { query: { inspectionId }, schema: finalStateSchema, signal })
 }
 
 export interface ReleaseBody {
