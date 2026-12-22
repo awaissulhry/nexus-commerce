@@ -1,5 +1,6 @@
 import { defineRoutes } from '../../core/manifest'
 import { closeProcessLiveFeed, processLiveFeed, serveLiveStream } from '../../core/sse'
+import { liveWallOf } from '../threads/live-wall'
 import { manifest } from './manifest'
 
 /**
@@ -19,6 +20,7 @@ export default defineRoutes('outbox', manifest, async (app) => {
   app.get('/live', async (request, reply) =>
     serveLiveStream(request, reply, {
       feed: processLiveFeed(),
+      wall: liveWallOf(request),
       track: (close) => {
         open.add(close)
         return () => open.delete(close)

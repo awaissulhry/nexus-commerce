@@ -3,7 +3,7 @@ import type { CommandTx } from '../../core/command'
 import type { RequestContext, OfficeContext } from '../../core/context'
 import { ORDERS_VIEW, ORDERS_VIEW_OWN } from '@nexus/factory-domain/sales/orders/permissions'
 import { mayOn } from '../../modules/sales/orders/access'
-import { maySeeOrder, ORDER_RECORD, ownOrdersOf, REQUEST_RECORD } from '../../modules/sales/orders/on-the-order'
+import { maySeeOrder, ORDER_RECORD, ownOrdersOf, REQUEST_RECORD, seesOnlyWhileOn, seesOwnOrdersOnly } from '../../modules/sales/orders/on-the-order'
 import type { WallScope } from './records'
 import type { RecordRef } from './threads'
 
@@ -30,6 +30,28 @@ export async function orderWallHolds(client: FactoryClient | CommandTx, context:
     salesOrderId: record.type === ORDER_RECORD ? record.id : null,
     requestId: record.type === REQUEST_RECORD ? record.id : null,
   })
+}
+
+/**
+ * The wall for what is no conversation (a file, a task, a reminder, a reply's placeholders): only a person who reads orders while on them —
+ * a factory designer — is asked whether they are on this one; everybody else keeps the rights of that thing. True for every other record.
+ */
+export async function ownOrderHolds(client: FactoryClient | CommandTx, context: RequestContext, record: RecordRef, scope: WallScope): Promise<boolean> {
+  if (context.audience !== 'office' || !ORDER_THREAD_TYPES.has(record.type) || !seesOwnOrdersOnly(context.grants)) return true
+  if (!scope.companyId || !scope.partyId) return false
+  return !seesOnlyWhileOn(context as OfficeContext, { companyId: scope.companyId, partyId: scope.partyId }) || orderWallHolds(client, context, record, scope)
+}
+
+/** The same question for a list: one read of the orders the person is on (none for anybody but a designer), then a pure check per row. */
+export async function ownOrdersFilter(client: FactoryClient | CommandTx, context: RequestContext): Promise<(record: RecordRef, scope: WallScope) => boolean> {
+  if (context.audience !== 'office' || !seesOwnOrdersOnly(context.grants)) return () => true
+  const office = context as OfficeContext
+  const wall = orderWallOf(office, await ownOrdersOf(client, office))
+  return (record, scope) => {
+    if (!ORDER_THREAD_TYPES.has(record.type)) return true
+    if (!scope.companyId || !scope.partyId) return false
+    return !seesOnlyWhileOn(office, { companyId: scope.companyId, partyId: scope.partyId }) || wall(record, scope)
+  }
 }
 
 /**
