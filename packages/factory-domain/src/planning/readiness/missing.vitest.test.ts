@@ -52,4 +52,14 @@ describe('one row of the stock', () => {
     expect(stockNeedOf(pegging)).toEqual({ forOrders: '9.0000', missing: '3.5000', free: '0.0000', firstShort: { orderId: 'so-2', orderNumber: 'SEED-SO-0113', partyId: 'p-1', workOrderId: null, day: '2027-01-09' } })
     expect(freeOf(peg({ stock: [stock('20')] }))).toBe('11.0000')
   })
+
+  it('what other work reserved is not free, and is taken off once', () => {
+    const reserved = (over: Record<string, unknown>) => ({ id: 'r-1', itemColourId: null, lotId: null, open: '5', demandOpen: true, workOrderId: 'wo-other', salesOrderLineId: null, ...over }) as never
+    // 20 lie here, 9 are needed, 5 are held for work the plan does not know: 6 are free.
+    expect(freeOf(peg({ stock: [stock('20')], reservations: [reserved({})] }))).toBe('6.0000')
+    // The order's own reservation is part of what it needs.
+    expect(freeOf(peg({ stock: [stock('20')], reservations: [reserved({ workOrderId: null, salesOrderLineId: 'ol-1' })] }))).toBe('11.0000')
+    // More reserved than the work needs: the rest stays held for it.
+    expect(freeOf(peg({ stock: [stock('20')], reservations: [reserved({ workOrderId: null, salesOrderLineId: 'ol-1', open: '12' })] }))).toBe('8.0000')
+  })
 })

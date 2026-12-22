@@ -61,9 +61,12 @@ const ZERO = decimalOf('0')
 const q = (value: Decimal): string => value.toFixed(QUANTITY_SCALE)
 const atLeastZero = (value: Decimal): Decimal => (value.lt(0) ? ZERO : value)
 
-/** What of the material nobody needs and nobody reserved: usable stock less what the plan counts for its orders, less what others hold. */
+/**
+ * What of the material nobody needs and nobody reserved: the usable stock less what the plan counts for its orders. What a reservation of
+ * other work holds is not in `usable` already (../mrp/net counts free stock and what the plan's own reservations covered).
+ */
 export function freeOf(pegging: MaterialPegging): string {
-  let taken = decimalOf(pegging.reservedForOthers)
+  let taken = ZERO
   for (const coverage of pegging.coverage) for (const supply of coverage.supplies) if (supply.kind === 'STOCK' || supply.kind === 'RESERVATION') taken = taken.plus(decimalOf(supply.quantity))
   return q(atLeastZero(decimalOf(pegging.usable).minus(taken)))
 }
