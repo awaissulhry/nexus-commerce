@@ -13,6 +13,11 @@ import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/pe
 import { PAYABLES_VIEW } from '@nexus/factory-domain/payables/permissions'
 import { PRODUCTION_SETTINGS_MANAGE, PRODUCTION_SETTINGS_VIEW } from '@nexus/factory-domain/production/settings/permissions'
 import { PURCHASING_VIEW } from '@nexus/factory-domain/purchasing/permissions'
+import { QUALITY_COMPLAINTS_VIEW } from '@nexus/factory-domain/quality/complaints/permissions'
+import { SALES_INQUIRIES_VIEW } from '@nexus/factory-domain/sales/inquiries/permissions'
+import { OPEN_STATUSES } from '@nexus/factory-domain/sales/inquiries/rules'
+import { SALES_REPAIRS_VIEW } from '@nexus/factory-domain/sales/repairs/permissions'
+import { SALES_SERVICE_VIEW } from '@nexus/factory-domain/sales/service/permissions'
 import { DOCUMENT_TEMPLATES_MANAGE } from '@nexus/factory-domain/templates/permissions'
 import { COMPANY_BANK_MANAGE, COMPANY_BANK_VIEW } from '@nexus/factory-domain/sales/deposits/permissions'
 import { ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
@@ -36,6 +41,8 @@ const OPEN_WORK = ['DRAFT', 'RELEASED', 'IN_PROGRESS', 'COMPLETED', 'ON_HOLD'] a
 const OPEN_BUYING = ['DRAFT', 'PENDING_APPROVAL', 'SENT', 'CONFIRMED', 'CHANGES_PROPOSED', 'PARTLY_RECEIVED'] as const
 const OPEN_QUOTES = ['DRAFT', 'PENDING_APPROVAL', 'APPROVED', 'SENT'] as const
 const OPEN_RETURNS = ['REQUESTED', 'AUTHORISED', 'RECEIVED', 'INSPECTED'] as const
+const ENDED_CASES = ['RESOLVED', 'CLOSED'] as const
+const ENDED_REPAIRS = ['SHIPPED', 'CANCELLED'] as const
 const OPEN_OUTSIDE = ['DRAFT', 'ISSUED', 'AT_WORKSHOP', 'PARTLY_RECEIVED', 'RECEIVED'] as const
 const UNPAID_BILLS = ['RECEIVED', 'APPROVED', 'DISPUTED'] as const
 
@@ -62,10 +69,25 @@ export async function standingOf(client: CommandTx, actor: Actor, companyId: str
 
   const orders = { ...own, status: { notIn: [...FINAL_STATUSES] } }
   add('orders', await client.salesOrder.count({ where: orders }), numbers(await client.salesOrder.findMany({ where: orders, ...byNumber })), reads(ORDERS_VIEW))
+  // What a customer sent and nobody answered yet: an order from the portal, a request, a complaint, a case or a repair after the sale.
+  const sent = { ...own, status: 'SENT' } as const
+  add('customerOrders', await client.portalOrderRequest.count({ where: sent }), (await client.portalOrderRequest.findMany({ where: sent, ...byNumber })).flatMap((row) => row.number ?? []), reads(ORDERS_VIEW))
+  const requests = { ...own, status: { in: [...OPEN_STATUSES] } }
+  add('requests', await client.inquiry.count({ where: requests }), numbers(await client.inquiry.findMany({ where: requests, ...byNumber })), reads(SALES_INQUIRIES_VIEW))
   const quotes = { ...own, status: { in: [...OPEN_QUOTES] } }
   add('quotes', await client.quote.count({ where: quotes }), numbers(await client.quote.findMany({ where: quotes, ...byNumber })), reads(QUOTES_VIEW))
   const returns = { ...own, status: { in: [...OPEN_RETURNS] } }
   add('returns', await client.returnAuthorisation.count({ where: returns }), numbers(await client.returnAuthorisation.findMany({ where: returns, ...byNumber })), reads(SALES_RETURNS_VIEW))
+  const complaints = { ...own, status: { not: 'CLOSED' } } as const
+  add('complaints', await client.complaint.count({ where: complaints }), numbers(await client.complaint.findMany({ where: complaints, ...byNumber })), reads(QUALITY_COMPLAINTS_VIEW))
+  const cases = { ...own, status: { notIn: [...ENDED_CASES] } }
+  const repairs = { ...own, stage: { notIn: [...ENDED_REPAIRS] } }
+  add(
+    'afterSales',
+    (await client.serviceCase.count({ where: cases })) + (await client.repairOrder.count({ where: repairs })),
+    [...numbers(await client.serviceCase.findMany({ where: cases, ...byNumber })), ...numbers(await client.repairOrder.findMany({ where: repairs, ...byNumber }))],
+    reads(SALES_SERVICE_VIEW) && reads(SALES_REPAIRS_VIEW),
+  )
   const work = { ...own, status: { in: [...OPEN_WORK] } }
   add('workOrders', await client.workOrder.count({ where: work }), numbers(await client.workOrder.findMany({ where: work, ...byNumber })), reads(WORKORDERS_VIEW))
   const outside = { ...own, status: { in: [...OPEN_OUTSIDE] } }

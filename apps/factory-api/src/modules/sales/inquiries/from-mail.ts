@@ -166,6 +166,8 @@ async function planOf(db: Reader, inboundEmailId: string): Promise<{ made: NewIn
     }
   }
   if (address === null || companyId === null) return null
+  // A company that was put away makes no inquiry: nobody could open it. The mail waits in Mail to sort.
+  if (!(await db.company.findFirst({ where: { id: companyId, status: 'ACTIVE' }, select: { id: true } }))) return null
   if (!(await db.numberSeries.findFirst({ where: { companyId, kind: 'INQUIRY', status: 'ACTIVE' }, select: { id: true } }))) return null
   // The customer the sorting found (a contact of theirs): a customer or brand of this company, not archived.
   const party = mail.senderPartyId && mail.senderContactId ? await db.party.findUnique({ where: { id: mail.senderPartyId }, select: { id: true, companyId: true, roles: true, status: true } }) : null

@@ -105,7 +105,7 @@ export async function trailOf(caller: CommandCaller, recordIds: string[], types:
       where: { recordType: { in: types }, recordId: { in: recordIds } },
       orderBy: [{ at: 'desc' }, { id: 'desc' }],
       take: 1000,
-      select: { recordType: true, recordId: true, at: true, actorId: true, before: true, after: true },
+      select: { recordType: true, recordId: true, at: true, actorId: true, before: true, after: true, reason: true },
     })
     const actors = [...new Set(changes.flatMap((change) => (change.actorId ? [change.actorId] : [])))]
     const users = actors.length === 0 ? [] : await client.user.findMany({ where: { id: { in: actors } }, select: { id: true, displayName: true } })

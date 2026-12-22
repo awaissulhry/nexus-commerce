@@ -15,7 +15,7 @@ import { isStepUpCancelled, useStepUp } from '../shared/step-up'
 import { StepUp } from '../shared/view/parts'
 import { goBack, readRules, type RuleFact } from './api'
 import { cardOf, isRuleId, windowOpens } from './cards'
-import { NS, rowsOf, tabOfRule, type RuleRow, type Show } from './model'
+import { asksWords, NS, rowsOf, tabOfRule, type RuleRow, type Show } from './model'
 import { RuleWindow } from './RuleWindow'
 import { RulesListView, type RuleBack } from './view/RulesListView'
 
@@ -45,7 +45,7 @@ export function RulesListPage() {
   const [facts, setFacts] = useState<readonly RuleFact[] | null>(null)
   const [failed, setFailed] = useState(false)
   const { stepUp, guard, submitStepUp, cancelStepUp } = useStepUp(api)
-  const [back, setBack] = useState<RuleBack>({ undoable: new Set(), busy: null, problem: null })
+  const [back, setBack] = useState<RuleBack>({ undoable: new Set(), busy: null, problem: null, asks: null })
   const pressed = useRef<{ readonly of: string; readonly key: string } | null>(null)
 
   const read = useCallback(() => {
@@ -66,19 +66,21 @@ export function RulesListPage() {
   }, [read])
 
   /** One press: the usual answer again, or the one before it. A lost answer and the same press again are one act (the same key). */
-  const onBack = async (row: RuleRow, undo: boolean) => {
+  const onBack = async (row: RuleRow, undo: boolean, reason?: string) => {
     if (!companyId || back.busy) return
-    const of = `${row.id}|${undo}|${siteId ?? ''}`
+    const of = `${row.id}|${undo}|${siteId ?? ''}|${reason ?? ''}`
     if (pressed.current?.of !== of) pressed.current = { of, key: newIdempotencyKey() }
     const { key } = pressed.current
-    setBack((now) => ({ ...now, busy: row.id, problem: null }))
+    setBack((now) => ({ ...now, busy: row.id, problem: null, asks: reason ? now.asks : null }))
     try {
-      const { rule } = await guard('stepUp.sentence.default', () => goBack(api, { rule: row.id, companyId, siteId, undo }, key))
+      const { rule } = await guard('stepUp.sentence.default', () => goBack(api, { rule: row.id, companyId, siteId, undo, seen: row.now, ...(reason ? { reason } : {}) }, key))
       pressed.current = null
       setFacts((now) => (now ?? []).map((fact) => (fact.id === rule.id ? rule : fact)))
-      setBack((now) => ({ undoable: new Set([...now.undoable].filter((id) => id !== row.id).concat(undo ? [] : [row.id])), busy: null, problem: null }))
+      setBack((now) => ({ undoable: new Set([...now.undoable].filter((id) => id !== row.id).concat(undo ? [] : [row.id])), busy: null, problem: null, asks: null }))
     } catch (error) {
       if (!isStepUpCancelled(error) && isApiError(error) && error.kind !== 'unavailable') pressed.current = null
+      // The rule gets softer: its own part asks the person's words. The row asks them, and the same press goes again with them.
+      if (asksWords(error)) return setBack((now) => ({ ...now, busy: null, problem: null, asks: { id: row.id, undo } }))
       setBack((now) => ({ ...now, busy: null, problem: isStepUpCancelled(error) ? null : { id: row.id, key: isApiError(error) && error.kind === 'conflict' ? 'refused.changed' : isApiError(error) && error.kind === 'forbidden' ? 'refused.right' : 'refused.other' } }))
       if (isApiError(error) && error.kind === 'conflict') read()
     }
@@ -150,7 +152,8 @@ export function RulesListPage() {
             setShow(next)
             write({ tab, show: next, rule: null })
           },
-          onBack: (row, undo) => void onBack(row, undo),
+          onStay: () => setBack((now) => ({ ...now, asks: null, problem: null })),
+          onBack: (row, undo, reason) => void onBack(row, undo, reason),
           onOnly: (next) => setOnly((now) => ({ ...now, ...next })),
           onQuery: setQuery,
           onSite: setPicked,
