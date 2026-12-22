@@ -114,7 +114,7 @@ beforeAll(async () => {
   b1 = await addSite(beta, 'B1')
   office = await signedIn(alpha, 'lead@example.com', 'floor_supervisor')
   betaOffice = await signedIn(beta, 'lead.beta@example.com', 'floor_supervisor')
-}, 60_000)
+}, 600_000) // the whole app is read here, as in the other files of the floor: minutes on a slow machine
 
 afterAll(async () => {
   await h?.close()
@@ -216,7 +216,7 @@ describe('badge + PIN, name + PIN, and the lockout (PLT-057, PLT-058)', () => {
     const before = (await admin('SELECT "floorLocales" FROM "Site" WHERE id = $1::uuid', [p1.id]))[0]!.floorLocales as string[]
     await admin(`UPDATE "Site" SET "floorLocales" = '{it,en,ro}' WHERE id = $1::uuid`, [p1.id])
     // owr-a-gh7 (pin moved; glitch hunt A3): + the site's clock (Site.timezone; a new site's default Europe/Rome).
-    expect((await me(device)).body.site).toEqual({ id: p1.id, code: expect.any(String), name: expect.any(String), floorLocales: ['it', 'en', 'ro'], timeZone: 'Europe/Rome' })
+    expect((await me(device)).body.site).toEqual({ id: p1.id, code: expect.any(String), name: expect.any(String), floorLocales: ['it', 'en', 'ro'], timeZone: 'Europe/Rome', emergencyNumber: '112' })
     expect((await device.browser.get('/floor/device')).body.site.timeZone).toBe('Europe/Rome')
     expect((await device.browser.get('/floor/device')).body.site.floorLocales).toEqual(['it', 'en', 'ro'])
     await admin('UPDATE "Site" SET "floorLocales" = $2::text[] WHERE id = $1::uuid', [p1.id, before])
@@ -379,7 +379,7 @@ describe('idle sign-out (PLT-060)', () => {
     // Another one, and back to the country's.
     expect((await send(office, 'PUT', url, { number: ' 0300  1234567 ' })).body).toMatchObject({ number: '0300 1234567', confirmed: true })
     expect(await shown()).toBe('0300 1234567')
-    const [audit] = await admin(`SELECT "before", "after" FROM "AuditLog" WHERE action = 'devices.setEmergencyNumber' AND "recordId" = $1::uuid ORDER BY "at" DESC LIMIT 1`, [site.id])
+    const [audit] = await admin(`SELECT "before", "after" FROM "AuditLog" WHERE action = 'devices.setEmergencyNumber' AND "recordId" = $1::uuid ORDER BY "at" DESC, id DESC LIMIT 1`, [site.id])
     expect(audit).toMatchObject({ before: { emergencyNumber: '1122', confirmed: true }, after: { emergencyNumber: '0300 1234567' } })
     expect((await send(office, 'PUT', url, { number: null })).body).toMatchObject({ number: '1122', confirmed: true })
     // A number no phone can call is refused; the floor times stay as they are.

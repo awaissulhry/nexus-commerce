@@ -386,7 +386,9 @@ describe('what the basket page needs for "By mistake" and for the counts', () =>
   })
 
   it('a garment counted bad at the step before is none to count at the next one', async () => {
-    const before = await readBasket('worker', A.bundle2)
+    // Basket 1: none of its steps is reported yet, so the next step's step before is the one reported here. (Basket 2 was sewn already: what
+    // reaches its inspection is what sewing passed, whatever is counted at cutting afterwards.)
+    const before = await readBasket('worker', A.bundle1)
     expect(before.basket.atStep).toBeLessThanOrEqual(before.basket.quantity)
     const good = before.basket.atStep - 1
     const id = newId()
@@ -395,14 +397,14 @@ describe('what the basket page needs for "By mistake" and for the counts', () =>
       await admin("SET LOCAL session_replication_role = 'replica'")
       await admin(
         `INSERT INTO "OperationScan" (id, "tenantId", "siteId", "workOrderId", "workOrderOperationId", "bundleId", kind, "goodQuantity", "scrapQuantity", "workerId", "deviceId", "clientScanId", "serverTime") VALUES ($1, $2, $3, $4, $5, $6, 'REPORT', $7, 1, $8, $9, $10, now())`,
-        [id, A.tenant, A.siteA1, A.wo1, before.place.operationId, A.bundle2, good, A.operator, A.phone, `at-step-${run}`],
+        [id, A.tenant, A.siteA1, A.wo1, before.place.operationId, A.bundle1, good, A.operator, A.phone, `at-step-${run}`],
       )
       await admin('COMMIT')
     } catch (error) {
       await admin('ROLLBACK')
       throw error
     }
-    const after = await readBasket('worker', A.bundle2)
+    const after = await readBasket('worker', A.bundle1)
     expect(after.place.operationId).not.toBe(before.place.operationId)
     expect(after.basket).toMatchObject({ quantity: before.basket.quantity, atStep: good })
   })
