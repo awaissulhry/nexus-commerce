@@ -1,0 +1,288 @@
+{
+  "home": {
+    "title": "Boxes to pack",
+    "pack_one": "Pack {count} piece",
+    "pack_other": "Pack {count} pieces",
+    "goOn": "Go on: {packed} of {pieces} in",
+    "open": "Open the box of {customer}",
+    "package": "Package {seq}",
+    "pieces_one": "{count} piece",
+    "pieces_other": "{count} pieces",
+    "more_one": "+{count} more",
+    "more_other": "+{count} more",
+    "waits_one": "{count} waits until {day}",
+    "waits_other": "{count} wait until {day}",
+    "notReady_one": "{count} is not ready",
+    "notReady_other": "{count} are not ready",
+    "paper": "Paper missing: {name} makes it",
+    "paperOffice": "Paper missing: the office makes it",
+    "hold": "On hold",
+    "packs": "{name} packs it now",
+    "packsHidden": "Somebody packs it now",
+    "packedHead": "Packed, wait for the driver",
+    "manyMore": "More boxes wait. Scan the label of a box to open it.",
+    "empty": "No box to pack now",
+    "emptyHow": "A box comes here when the office plans it and Quality passed the pieces.",
+    "baskets": "To the baskets"
+  },
+  "day": {
+    "today": "Today",
+    "late": "Late: {day}"
+  },
+  "way": {
+    "COURIER": "courier",
+    "DRIVER": "our driver",
+    "COLLECTS": "the customer comes"
+  },
+  "size": "Size",
+  "madeToMeasure": "made to measure",
+  "box": {
+    "in": "{packed} of {pieces} in",
+    "progress": "{packed} of {pieces} pieces are in the box",
+    "pieces": "Pieces of this box",
+    "show": "Show the card of the basket",
+    "wait": "One moment…",
+    "type": "No camera? Type the number",
+    "got": "{name}, size {size}: in the box",
+    "gotPlain": "{name}: in the box",
+    "gotMany": "{count} × {name}: in the box",
+    "saved": "Saved on this phone",
+    "savedHow": "It goes when the network is back.",
+    "look": "Look for {codes}",
+    "inside": "In: {codes}",
+    "second": "2nd box",
+    "nextNo": "Box {n}",
+    "left_one": "{count} more to scan",
+    "left_other": "{count} more to scan",
+    "weigh": "Weigh and close",
+    "firstClosed": "Box {box} is closed. Its label prints. Go on with box {next}.",
+    "tap": "{name}: what is in the box",
+    "waitsUntil": "Waits until {day}. Agreed.",
+    "waitsAgreed": "Waits until it is ready. Agreed.",
+    "at": "At {where}",
+    "waitsOpen": "What is ready is in. The box waits here, open."
+  },
+  "wrong": {
+    "other": {
+      "title": "Not for this box",
+      "body": "Put it back. Scan the next one."
+    },
+    "BASKET_IN_CARTON": {
+      "title": "Already in the box",
+      "body": "Scan the next one."
+    },
+    "ALREADY_PACKED": {
+      "title": "Already in the box",
+      "body": "Scan the next one."
+    },
+    "BASKET_ELSEWHERE": {
+      "title": "It lies in another box",
+      "body": "Look in the other boxes first."
+    },
+    "OTHER_SHIPMENT": {
+      "title": "It lies in another box",
+      "body": "Look in the other boxes first."
+    },
+    "NOT_RELEASED": {
+      "title": "Quality did not pass it yet",
+      "body": "Bring it to Quality."
+    },
+    "BEYOND_RELEASE": {
+      "title": "Quality did not pass it yet",
+      "body": "Bring it to Quality."
+    },
+    "QUALITY_HOLD": {
+      "title": "Quality holds it",
+      "body": "Leave it out of the box. Ask Quality."
+    },
+    "UNKNOWN_CODE": {
+      "title": "Not a card of ours",
+      "body": "Scan the card of the basket."
+    },
+    "EXTRA_PIECE": {
+      "title": "One too many",
+      "body": "All pieces like this one are in. Put it back."
+    },
+    "SERIAL_NEEDED": {
+      "title": "It needs its own label",
+      "body": "Scan the label on the piece. No label? Print it at Quality."
+    },
+    "SIZE_NEEDED": {
+      "title": "Which size is it?",
+      "body": "Tap the size in the list."
+    },
+    "ON_HOLD": {
+      "title": "This box is on hold",
+      "body": "Nothing goes in now. Take the next box."
+    },
+    "NOT_DRAFT": {
+      "title": "This box is packed",
+      "body": "Open the box again first."
+    },
+    "CARTON_LABELLED": {
+      "title": "The courier's label is on it",
+      "body": "Ask the office before you change it."
+    },
+    "offline": {
+      "title": "No network",
+      "body": "Try again when it is back."
+    },
+    "unavailable": {
+      "title": "The office did not answer",
+      "body": "Try again."
+    },
+    "next": "Scan the next",
+    "useSame": "Same piece: use it",
+    "useOther": "Ask the office",
+    "SAME": {
+      "title": "It is for another order",
+      "body": "It is the same piece. You can use it here."
+    },
+    "OTHER": {
+      "title": "Nobody asked for this one",
+      "body": "Ask the office to use it, or put it back."
+    }
+  },
+  "weight": {
+    "title_one": "It is in. How heavy?",
+    "title_other": "All {count} are in. How heavy?",
+    "some_one": "{count} piece is in this box. How heavy?",
+    "some_other": "{count} pieces are in this box. How heavy?",
+    "value": "Weight in kilograms",
+    "kg": "kg",
+    "back": "Delete the last digit",
+    "size": "Box",
+    "other": "Other…",
+    "noSize": "No box size is set. The office adds them under Shipping.",
+    "heavy": "This box carries {max} kg at most. Take a bigger one, or go on.",
+    "points": "This press says: each piece has its",
+    "tag": "Hang tag",
+    "user": "Paper for the user",
+    "bag": "Bag",
+    "close": "Close and print",
+    "held": "Type the weight first",
+    "heldSize": "Pick the box first",
+    "offline": "It needs the network. The pieces stay in the box.",
+    "kept_one": "{count} scan is still on this phone. It goes first.",
+    "kept_other": "{count} scans are still on this phone. They go first.",
+    "clear": "Clear",
+    "range": "From 0.01 to 999 kg"
+  },
+  "done": {
+    "title": "The box is closed",
+    "put": "Put this label on it.",
+    "boxOf": "Box {box} of {boxes}",
+    "label": "Box label",
+    "labelNo": "Label of box {box}",
+    "printing": "Printing…",
+    "printed": "Printed",
+    "failed": "It did not print",
+    "again": "Again",
+    "print": "Print",
+    "pdf": "As a PDF",
+    "note": "Delivery note",
+    "noteBoth": "{name} prints it and sends the box.",
+    "noteTwo": "{prints} prints it. {sends} sends the box.",
+    "noteOffice": "The office prints it and sends the box.",
+    "noteNone": "None needed. {name} sends the box.",
+    "noteNo": "No. {number}",
+    "number": "{courier} number",
+    "numberPlain": "Courier's number",
+    "numberHint": "On the courier's sticker",
+    "scanIt": "Scan it",
+    "photo": "Photo of the box",
+    "photoHint": "If somebody says: “it was not in”",
+    "photos_one": "{count} photo. The office sees it.",
+    "photos_other": "{count} photos. The office sees them.",
+    "packed": "{customer} is packed",
+    "closedNo": "Box {box} is closed",
+    "undo": "Undo",
+    "next": "Next box: {customer}",
+    "list": "To the list",
+    "waitsDriver": "Waits for the driver",
+    "openAgain": "Open the box again",
+    "openAgainNo": "Open box {box} again",
+    "openAgainHint": "The old label is not good any more. Throw it away.",
+    "held": {
+      "NOTE_MADE": "The delivery note is made. The office takes it back first.",
+      "COURIER_LABEL": "The courier's label is bought. The office takes it back first.",
+      "LEFT": "This box left already.",
+      "NOT_CLOSED": "This box is open."
+    },
+    "basketOpen": "{code}: its step Packing stays open. {words}",
+    "notPacked": "Not packed yet: {words}",
+    "gone": "This box left already",
+    "labelAgain": "The label of box {box} prints again: there are more boxes now. Put it over the old one.",
+    "courierLabel": "{courier} label",
+    "courierLabelPlain": "Courier's label",
+    "courierPut_one": "The office bought it. Put it on the box.",
+    "courierPut_other": "The office bought {count}. One on each box.",
+    "courierTest": "A TEST label. Do not send the box with it.",
+    "sentToPrinter": "Sent to the printer.",
+    "tell": "The office does not know yet that it is packed",
+    "tellHow": "Every box is closed. Press once, then the office sends it.",
+    "tellDo": "It is packed"
+  },
+  "courier": {
+    "title": "Scan the courier's sticker",
+    "hint": "The long number under the bars.",
+    "type": "Type the number",
+    "OWN_LABEL": "That is our own label. Scan the courier's sticker.",
+    "NOT_A_NUMBER": "That is no courier's number. Try the other bars.",
+    "failed": "It was not saved. Try again."
+  },
+  "paper": {
+    "title": "Paper missing: {name} makes it",
+    "titleOffice": "Paper missing: the office makes it",
+    "body": "Missing: {papers}. The box cannot leave before it is there. That is the law.",
+    "DECLARATION": "declaration of conformity",
+    "LEAFLET": "paper for the user",
+    "stay": "The box can wait here, open."
+  },
+  "taken": {
+    "title": "{name} packs it now",
+    "hidden": "Somebody packs it now",
+    "body": "Since {time}. Two people on one box make two labels.",
+    "take": "I take it over"
+  },
+  "hold": {
+    "title": "This box is on hold",
+    "body": "Nothing goes in and it does not leave until the office lets it go."
+  },
+  "other": {
+    "button": "Other piece…",
+    "title": "What goes in now?",
+    "forPiece": "For: {name}, size {size}",
+    "forPlain": "For: {name}",
+    "same": "The same piece",
+    "sameHint": "Ready. Goes in at once",
+    "office": "These go to the office first",
+    "ready": "Ready · same size",
+    "without": "Send without it",
+    "withoutHint": "It comes in a later box.",
+    "wait": "Let the box wait",
+    "waitHint": "It stays here, open. Nobody is asked.",
+    "asked": "Asked",
+    "OFFICE": "The office has it",
+    "CUSTOMER": "The customer is asked",
+    "hear": "You see the answer here. Go on with the next box.",
+    "sent": "The office is asked",
+    "swapped": "{name} goes in instead",
+    "failed": "It was not sent. Try again."
+  },
+  "out": {
+    "title": "{name} in this box",
+    "do": "Take {code} out",
+    "none": "Its card was not scanned here. Take the piece out and scan its label.",
+    "done": "{code} is out of the box"
+  },
+  "state": {
+    "loading": "Reading the box…",
+    "loadingList": "Reading the boxes…",
+    "offline": "No network. The box shows when it is back.",
+    "unavailable": "The box could not be read.",
+    "notFound": "This box is not at your site.",
+    "retry": "Try again",
+    "noPermission": "Packing is not in your role. Ask your team leader."
+  }
+}

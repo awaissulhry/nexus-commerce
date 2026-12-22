@@ -17,6 +17,8 @@ import { BasketSub, subLineOf, usePiecesWord } from '../../row-words'
 import { FloorFrameView, type FrameAction, type FrameModel } from '../../../frame/view/FloorFrameView'
 import { FloorState } from '../../../frame/view/FloorState'
 import { FloatLine, useFloatShown } from '../../../frame/view/FloatLine'
+import type { Boxes, BoxRow } from '../../../tasks/pack/phone/api'
+import { BoxesPart } from '../../../tasks/pack/phone/view/BoxesPart'
 import { BasketCard } from './BasketCard'
 import { DepartmentButton, DepartmentPickWindow, type DepartmentPickAction, type DepartmentPickModel } from './DepartmentPick'
 import { ForYouList } from './ForYouList'
@@ -32,6 +34,7 @@ import { ChainStepName } from '../../../chains/view/ChainStepName' // owr-s5-f2:
  *   For you        ONE list, a line = one tap → its basket (what this device opened before is hidden: settle 12)
  *   Scan           a phone: the big "Scan a basket" button in the department's colour (→ the phone's Scan page); a tablet keeps the
  *                  scan field (its scanner reads anywhere; owr-s5-4: in the phone's frame too, `scanField`)
+ *   Boxes to pack  at packing only: the boxes that wait to be packed, then the packed ones that wait for the driver (tasks/pack/phone)
  *   To check       for who checks: the baskets at the quality step and the checked ones whose release waits, then "Released today"
  *   In this department   the basket cards here ("Do this first" on top), or "No basket here now"; under them ONE neutral line when
  *                  baskets of another team wait here for hands: how many and "Help: take it", never which ones, whose or for whom. A tap
@@ -72,12 +75,16 @@ export interface BasketHomeViewModel {
    * frame (its hand scanner types into it); a PHONE has the big "Scan a basket" button.
    */
   readonly scanField?: boolean
+  /** At packing: the boxes to pack and the packed ones that wait for the driver, first on the page; null: not at packing. */
+  readonly boxes?: Boxes | null
+  readonly boxesReadAt?: number
 }
 
 export type BasketHomeAction =
   | { readonly type: 'scan'; readonly code: string }
   | { readonly type: 'scanPage' }
   | { readonly type: 'chains' }
+  | { readonly type: 'openBox'; readonly row: BoxRow }
   | { readonly type: 'open'; readonly code: string; readonly item?: ForYouItem }
   | { readonly type: 'retry' }
   /** Undo of a basket this person released today (the floor app's one Undo runs it). */
@@ -138,6 +145,7 @@ export function BasketHomeView({ model, onAction, onFrame, camera }: { readonly 
             {t('home.badgeRefused')}
           </p>
         ) : null}
+        {model.boxes ? <BoxesPart boxes={model.boxes} tone={department?.tone ?? null} rtl={rtl} now={model.boxesReadAt ?? 0} onOpen={(row) => onAction({ type: 'openBox', row })} /> : null}
         {/* S5 N25 (owner round 2026-12-17): the baskets given to this person today come first (no count: never a number of one person) */}
         {lists && lists.given.length > 0 ? (
           <HomeSection id="fw-bk-given" words={fw('flag.givenToYou')} count={null} tone="violet">

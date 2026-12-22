@@ -1,13 +1,11 @@
 import { z } from 'zod'
 import type { ApiClient } from '../../../../lib/api/client'
-import { floorRead, floorWrite, seg, taskProblemOf, type TaskOutcome } from '../../shared/task-api'
+import { seg, taskProblemOf, type TaskOutcome } from '../../shared/task-api'
 
 /**
- * Scan into the carton's calls (B-W2b-387 on B-W2b-384's API, apps/factory-api modules/shipping/cartons): the bench (the
- * size grid ordered against packed, the cartons with their contents, the open carton, the packaging to choose and the
- * suggested one, the hold in force, what packing still needs), one garment scanned in (or queued offline as the floor-sync
- * kind `shipping.carton.scan` under the same client id), one taken out, Close carton (it prints the marks), the marks
- * printed again or made as a PDF here. Every answer is checked against its shape. Never money, a customer or an address.
+ * What stands in the boxes of a shipment (apps/factory-api modules/shipping/cartons, the bench): the size grid ordered against packed, the
+ * boxes with their contents, the open one, the packaging to choose and the suggested one, the hold in force, what packing still needs —
+ * and the labels made as a PDF here. Every answer is checked against its shape. Never money, a customer or an address.
  */
 
 const instant = z.string()
@@ -87,48 +85,7 @@ export const benchSchema = z.object({
 })
 export type Bench = z.infer<typeof benchSchema>
 
-const scanAnswer = z.object({
-  scan: z.object({ kind: z.enum(['SERIAL', 'SKU', 'BATCH']), cellId: z.string(), parcelId: z.string(), cartonSeq: z.number(), serialId: z.string().nullable(), newCarton: z.boolean() }),
-  bench: benchSchema,
-})
-export type ScanAnswer = z.infer<typeof scanAnswer>
-
-const takeOutAnswer = z.object({ takenOut: z.object({ parcelId: z.string(), cartonSeq: z.number(), cellId: z.string(), reopened: z.boolean() }), bench: benchSchema })
-export type TakeOutAnswer = z.infer<typeof takeOutAnswer>
-
-const closeAnswer = z.object({
-  closed: z.object({ parcelId: z.string(), cartonNumber: z.number(), cartonCount: z.number(), packagingTypeId: z.string(), garments: z.number(), warnings: z.array(z.string()) }),
-  marks: z.object({ printed: z.boolean(), jobIds: z.array(z.string()), problem: z.object({ code: z.string(), message: z.string() }).nullable() }),
-  bench: benchSchema,
-})
-export type CloseAnswer = z.infer<typeof closeAnswer>
-
-const marksAnswer = z.object({ jobs: z.array(z.object({ jobId: z.string(), parcelId: z.string() })) })
-export type MarksAnswer = z.infer<typeof marksAnswer>
-
 const base = (shipmentId: string) => `/shipping/packing/${seg(shipmentId)}`
-
-export const readBench = (api: ApiClient, shipmentId: string) => floorRead(api, `${base(shipmentId)}/cartons`, { schema: benchSchema })
-
-/** What a scan sends: the same body online and in the queue (the queue adds the tablet's time), so a resend is one scan. */
-export interface ScanBody {
-  readonly code: string
-  /** The cell tapped on the size grid (a batch label names no size). */
-  readonly cellId?: string
-}
-
-/** One garment into the bench's open carton (else a new one). `key`: the floor's step key of the action's client id. */
-export const scanInto = (api: ApiClient, shipmentId: string, body: ScanBody, key: string) => floorWrite(api, 'POST', `${base(shipmentId)}/scan`, { body, schema: scanAnswer, idempotencyKey: key })
-
-export const takeOut = (api: ApiClient, shipmentId: string, parcelId: string, body: { code: string; cellId?: string }, key: string) =>
-  floorWrite(api, 'POST', `${base(shipmentId)}/cartons/${seg(parcelId)}/take-out`, { body, schema: takeOutAnswer, idempotencyKey: key })
-
-export const closeCarton = (api: ApiClient, shipmentId: string, parcelId: string, body: { version: number; packagingTypeId?: string; grossWeightKg: string }, key: string) =>
-  floorWrite(api, 'POST', `${base(shipmentId)}/cartons/${seg(parcelId)}/close`, { body, schema: closeAnswer, idempotencyKey: key })
-
-/** The marks of the closed cartons whose marks are not current (or those named), on the station's label printer. */
-export const printMarks = (api: ApiClient, shipmentId: string, parcelIds: readonly string[] | null, key: string) =>
-  floorWrite(api, 'POST', `${base(shipmentId)}/cartons/marks/print`, { body: parcelIds && parcelIds.length > 0 ? { parcelIds } : {}, schema: marksAnswer, idempotencyKey: key })
 
 /** The same marks as one PDF, made here (recorded as printed): its bytes, or the problem. */
 export async function marksPdf(api: ApiClient, shipmentId: string, parcelIds: readonly string[], key: string): Promise<TaskOutcome<Uint8Array>> {
