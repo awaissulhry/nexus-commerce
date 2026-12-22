@@ -43,10 +43,16 @@ async function stands(tx: CommandTx, packageId: string, stepId: string): Promise
 
 const YES_KEYS: readonly PartnerMessageKey[] = ['portal.package.yes', 'portal.package.yes_part', 'portal.package.changed', 'portal.package.told']
 
-/** Was the customer told of an answer that is gone now? Then it is told that the factory looks again. */
-async function toldAnswer(tx: CommandTx, packageId: string): Promise<boolean> {
+/**
+ * Was the customer told of an answer that is gone now? Then it is told that the factory looks again. For an Undo: only what it was told
+ * since the undone act counts, and an act it never hears of (a no to the packing bench) tells nothing when it is undone.
+ */
+async function toldAnswer(tx: CommandTx, packageId: string, stepId: string): Promise<boolean> {
+  const step = await tx.packageStep.findUnique({ where: { id: stepId }, select: { undoesId: true } })
+  const undone = step?.undoesId ? await tx.packageStep.findUnique({ where: { id: step.undoesId }, select: { kind: true, at: true } }) : null
+  if (undone && !(DECIDES as readonly string[]).includes(undone.kind)) return false
   const last = await tx.notification.findFirst({
-    where: { recordType: 'Package', recordId: packageId, partyId: { not: null }, messageKey: { in: [...YES_KEYS, 'portal.package.no', 'portal.package.looks_again'] } },
+    where: { recordType: 'Package', recordId: packageId, partyId: { not: null }, ...(undone ? { createdAt: { gte: undone.at } } : {}), messageKey: { in: [...YES_KEYS, 'portal.package.no', 'portal.package.looks_again'] } },
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     select: { messageKey: true },
   })
@@ -72,12 +78,12 @@ async function movedDraft(tx: CommandTx, payload: { packageId: string; stepId: s
       return told(pack, 'portal.package.changed')
     case 'CONFIRMED':
       // An answer taken back to the agreement before it: news only when the customer knew the answer.
-      if (payload.kind === 'UNDONE' || payload.kind === 'TAKEN_BACK') return (await toldAnswer(tx, pack.id)) ? answered(pack, true) : null
+      if (payload.kind === 'UNDONE' || payload.kind === 'TAKEN_BACK') return (await toldAnswer(tx, pack.id, payload.stepId)) ? answered(pack, true) : null
       return answered(pack, payload.from === 'CONFIRMED')
     case 'REFUSED':
       return told(pack, 'portal.package.no', { refusalCode: pack.refusalCode, refusalWords: pack.refusalWords })
     case 'ASKED':
-      return (await toldAnswer(tx, pack.id)) ? told(pack, 'portal.package.looks_again') : null
+      return (await toldAnswer(tx, pack.id, payload.stepId)) ? told(pack, 'portal.package.looks_again') : null
     default:
       // Stopped at the customer's wish while it was packed.
       return payload.kind === 'TAKEN_BACK' ? told(pack, 'portal.package.stopped') : null

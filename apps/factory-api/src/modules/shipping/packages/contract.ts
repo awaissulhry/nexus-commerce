@@ -227,6 +227,7 @@ const officePiece = output({
   colour: z.string(),
   size: z.string().nullable(),
   madeToMeasure: z.boolean(),
+  picture,
 })
 const officeShare = output({ piece: officePiece, quantity: z.number().int() })
 const after = output({ ready: z.number().int(), open: z.number().int(), promised: businessDate().nullable() }).nullable()
@@ -339,10 +340,27 @@ const rules = output({
   currency: currency(),
   company: ruleRow,
   customer: ruleRow.nullable(),
+  /**
+   * Products of nobody's kind: for these only the same product, in another size or colour, is offered when a piece is not ready. null: this
+   * person does not see the products.
+   */
+  withoutKind: z.number().int().nullable(),
   /** What both rows come to for this customer. */
   now: output({ couriers: z.array(z.string()), payer: z.enum(PACKAGE_PAYERS).nullable(), transportPrice: money.price(amountMinor().nullable()), justTell: z.boolean(), floorAsksCustomer: z.boolean(), portalOn: z.boolean() }),
 })
 export const rulesContract = defineContract({ querystring: input({ companyId: id(), partyId: id().optional() }), response: { 200: rules } })
+export const productsWithoutKindContract = defineContract({
+  querystring: input({ companyId: id() }),
+  response: {
+    200: output({
+      products: z.array(output({ id: id(), code: z.string(), name: z.string(), version: z.number().int(), maySet: z.boolean() })),
+      /** How many there are: the list holds the first ones. */
+      count: z.number().int(),
+      /** The factory's own product types a product without a kind may take. */
+      kinds: z.array(output({ id: id(), name: z.string() })),
+    }),
+  },
+})
 export const saveRuleContract = defineContract({
   body: input({
     companyId: id(),

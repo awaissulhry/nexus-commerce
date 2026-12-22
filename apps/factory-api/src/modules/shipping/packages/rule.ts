@@ -1,12 +1,17 @@
+import type { Prisma } from '@nexus/factory-db'
 import { ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
+import { holds } from '@nexus/factory-domain/core/permissions'
 import { asMoney, markMoney } from '@nexus/factory-domain/money/marked'
+import { PRODUCT_STYLES_MANAGE, PRODUCT_STYLES_VIEW } from '@nexus/factory-domain/product/styles/permissions'
 import type { FreightRule } from '@nexus/factory-domain/shipping/shipments/freight'
 import type { PackageCourier, PackagePayer } from '@nexus/factory-domain/shipping-packages/rules'
 import { courierNames, NO_RULE, ruleFor, transportOf, type PackageRule, type PackageRuleRow, type Transport } from '@nexus/factory-domain/shipping-packages/transport'
 import { SHIPPING_SETTINGS_MANAGE, SHIPPING_SETTINGS_VIEW } from '@nexus/factory-domain/shipping/permissions'
 import { command, type CommandCaller } from '../../../core/command'
-import { assertMay, officeContextOf } from '../access'
+import { actorOf, type OfficeContext } from '../../../core/context'
+import { styleWall } from '../../product/styles/styles'
+import { assertMay, mayOn, officeContextOf } from '../access'
 import type { Reader } from './store'
 
 /**
@@ -15,6 +20,8 @@ import type { Reader } from './store'
  * portal: off by default, and as long as it is off every portal route of packages answers "not open here".
  *
  *   GET /shipping/package-rules?companyId=[&partyId=]   shipping.settings.view: both rows and what they come to
+ *   GET /shipping/package-rules/products-without-kind?companyId=   product.styles.view: the products for which only the same product can
+ *                                                       go instead of a missing piece, because nobody said what kind of garment they are
  *   PUT /shipping/package-rules                          shipping.settings.manage: one row (the price needs the price grain, as everywhere)
  */
 
@@ -85,11 +92,34 @@ const ruleView = (row: StoredRule | null) => ({
   floorAsksCustomer: row?.floorAsksCustomer ?? null,
 })
 
-async function rulesView(db: Reader, companyId: string, partyId: string | null) {
+/** A product of the kind "other" that names no product type: no other product is of its kind (factory-domain kindOfGarment). */
+const withoutKind = (context: OfficeContext, companyId: string): Prisma.StyleWhereInput => ({ AND: [styleWall(actorOf(context)), { OR: [{ companyId }, { companyId: null }] }, { status: { not: 'ARCHIVED' }, productType: 'OTHER', productTypeProfileId: null }] })
+const SHOWN_WITHOUT_KIND = 200
+
+/** GET /shipping/package-rules/products-without-kind: the newest first; each takes its kind with PUT /product/styles/:styleId/type. */
+export async function productsWithoutKind(caller: CommandCaller, companyId: string) {
+  const context = officeContextOf(caller)
+  const where = withoutKind(context, companyId)
+  return caller.withClient(async (client) => {
+    const [styles, count, types] = [
+      await client.style.findMany({ where, select: { id: true, code: true, name: true, version: true, companyId: true }, orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }], take: SHOWN_WITHOUT_KIND }),
+      await client.style.count({ where }),
+      await client.productTypeProfile.findMany({ where: { status: 'ACTIVE', productType: 'OTHER', OR: [{ companyId: null }, { companyId }] }, select: { id: true, name: true, companyId: true }, orderBy: [{ name: 'asc' }, { id: 'asc' }] }),
+    ]
+    return {
+      products: styles.map((style) => ({ id: style.id, code: style.code, name: style.name, version: style.version, maySet: mayOn(context, PRODUCT_STYLES_MANAGE, { companyId: style.companyId ?? companyId }) })),
+      count,
+      kinds: types.map((type) => ({ id: type.id, name: type.name })),
+    }
+  })
+}
+
+async function rulesView(db: Reader, context: OfficeContext, companyId: string, partyId: string | null) {
   const { company, customer } = await rowsOf(db, companyId, partyId)
   const both = ruleFor(rowOf(company), rowOf(customer))
   const currency = (await db.company.findUnique({ where: { id: companyId }, select: { currency: true } }))?.currency ?? 'EUR'
-  return { companyId, partyId, currency, company: ruleView(company), customer: partyId ? ruleView(customer) : null, now: { ...both, transportPrice: asMoney('price', both.transportPrice), portalOn: company?.portalOn ?? false } }
+  const unknown = holds(actorOf(context), PRODUCT_STYLES_VIEW) ? await db.style.count({ where: withoutKind(context, companyId) }) : null
+  return { companyId, partyId, currency, withoutKind: unknown, company: ruleView(company), customer: partyId ? ruleView(customer) : null, now: { ...both, transportPrice: asMoney('price', both.transportPrice), portalOn: company?.portalOn ?? false } }
 }
 
 /** GET /shipping/package-rules */
@@ -97,7 +127,7 @@ export async function getPackageRules(caller: CommandCaller, query: { readonly c
   const context = officeContextOf(caller)
   const partyId = query.partyId ?? null
   assertMay(context, SHIPPING_SETTINGS_VIEW, SHIPPING_SETTINGS_VIEW, { companyId: query.companyId, partyId }, 'Company')
-  return caller.withClient((client) => rulesView(client, query.companyId, partyId))
+  return caller.withClient((client) => rulesView(client, context, query.companyId, partyId))
 }
 
 export interface PackageRuleBody {
@@ -154,7 +184,7 @@ export async function savePackageRule(caller: CommandCaller, body: PackageRuleBo
         after: { ...said, ...(partyId ? { partyId } : {}), ...(body.transportPrice === undefined ? {} : { transportPrice: markMoney('price', body.transportPrice) }) },
       })
       tools.emit({ type: 'package_rule.saved', subject: id, companyId, payload: { ruleId: id, partyId } })
-      return rulesView(tools.tx, companyId, partyId)
+      return rulesView(tools.tx, context, companyId, partyId)
     },
   )
   return result

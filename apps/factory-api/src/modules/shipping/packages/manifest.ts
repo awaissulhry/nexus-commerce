@@ -27,8 +27,10 @@ export const manifest = defineManifest({
   'POST /shipping/packages/:packageId/take-back': officeAnswer,
   'POST /shipping/packages/:packageId/open-again': officeAnswer,
   'POST /shipping/packages/:packageId/undo': officeAnswer,
+  'POST /shipping/packages/:packageId/keep': officeAnswer,
   'POST /shipping/packages/:packageId/stop': officeAnswer,
   'GET /shipping/package-rules': { audiences: ['office'], permission: 'shipping.settings.view', scope: 'record' },
+  'GET /shipping/package-rules/products-without-kind': { audiences: ['office'], permission: 'product.styles.view', scope: 'record' },
   'PUT /shipping/package-rules': { audiences: ['office'], permission: 'shipping.settings.manage', scope: 'record' },
 
   'GET /shipping/packer/:shipmentId': pack,

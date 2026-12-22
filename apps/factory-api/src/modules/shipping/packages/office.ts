@@ -8,19 +8,21 @@ import { command, type CommandCaller, type CommandTools } from '../../../core/co
 import { actorOf } from '../../../core/context'
 import { ifNothingChanged } from '../../../core/nothing-changed'
 import { serverClock } from '../../../core/time'
+import { asTenantSystem } from '../../production/bundles/codes'
+import { linePicturesFor } from '../../sales/portal-orders/line-pictures'
 import { assertMay, mayOn, mayPlanShipments, officeContextOf } from '../access'
 import { tenantOf } from '../cells'
-import { answerPackage, answerStop, makePackage, openAgain, refusePackage, takeBackAnswer, undoLast, type AnswerBody } from './acts'
+import { answerPackage, answerStop, makePackage, openAgain, refusePackage, refuseProposal, takeBackAnswer, undoLast, type AnswerBody } from './acts'
 import { planAsk, type AskBody } from './ask'
 import { customerPieces, pieceNames, warehouseBoxes } from './pieces'
 import { ruleOf } from './rule'
 import { boxesOfPackages, lockCustomer, readPackage, readPackages, stageOfPackage, type Actor, type PackageRow } from './store'
-import { factsOf, officeFacts, officePieceView, officeShareView, officeView, othersView } from './views'
+import { factsOf, officeFacts, officePieceView, officeShareView, officeView, othersView, type Names } from './views'
 
 /**
  * The office's side of packages. Reading: shipping.view over the package's company and customer, so a person limited to some customers
- * gets another customer's package as an unknown one. Answering: who plans shipments (shipping.plan or shipping.manage). Every list of pieces starts from the package's
- * customer: there is no way to ask here for anybody else's.
+ * gets another customer's package as an unknown one. Answering: who plans shipments (shipping.plan or shipping.manage). Every list
+ * of pieces starts from the package's customer: there is no way to ask here for anybody else's.
  */
 
 const asOffice = (caller: CommandCaller): Actor => ({ side: 'OFFICE', userId: officeContextOf(caller).actorId, workerId: null })
@@ -35,11 +37,25 @@ async function visible(caller: CommandCaller, packageId: string): Promise<Packag
 async function viewsOf(caller: CommandCaller, packs: readonly PackageRow[]) {
   const context = officeContextOf(caller)
   const now = serverClock.now()
-  return caller.withClient(async (client) => {
+  const read = await caller.withClient(async (client) => {
     const facts = await factsOf(client, packs, now)
-    const own = await officeFacts(client, facts, (pack) => mayPlanShipments(context, pack), (shipment) => mayOn(context, SHIPPING_MANAGE, shipment), context.actorId, now)
-    return packs.map((pack) => officeView(facts.get(pack.id)!, own))
+    return { facts, own: await officeFacts(client, facts, (pack) => mayPlanShipments(context, pack), (shipment) => mayOn(context, SHIPPING_MANAGE, shipment), context.actorId, now) }
   })
+  const own = { ...read.own, names: await pictured(caller, read.own.names, (lineId) => read.own.partyOfLine.get(lineId) ?? null) }
+  return packs.map((pack) => officeView(read.facts.get(pack.id)!, own))
+}
+
+/** The same names, each with the small picture of its product; read for its own customer, and after the other read is over. */
+async function pictured(caller: CommandCaller, names: Names, partyOf: (lineId: string) => string | null): Promise<Names> {
+  const byParty = new Map<string, { id: string; styleId: string; colourwayId: string }[]>()
+  for (const [id, name] of names) {
+    const partyId = partyOf(id)
+    if (partyId) byParty.set(partyId, [...(byParty.get(partyId) ?? []), { id, styleId: name.styleId, colourwayId: name.colourwayId }])
+  }
+  const system = asTenantSystem(caller, officeContextOf(caller))
+  const out = new Map(names)
+  for (const [partyId, lines] of byParty) for (const [id, picture] of await linePicturesFor((work) => caller.withClient(work), system, partyId, lines)) out.set(id, { ...names.get(id)!, picture })
+  return out
 }
 const oneView = async (caller: CommandCaller, packageId: string) => ({ package: (await viewsOf(caller, [await visible(caller, packageId)]))[0]! })
 
@@ -94,13 +110,14 @@ export async function getPackage(caller: CommandCaller, packageId: string) {
   const context = officeContextOf(caller)
   const pack = await visible(caller, packageId)
   const now = serverClock.now()
-  return caller.withClient(async (client) => {
-    const facts = await factsOf(client, [pack], now)
-    const fact = facts.get(pack.id)!
-    const extra = fact.outlooks.flatMap((outlook) => outlook.others.map((piece) => piece.salesOrderLineId))
-    const own = await officeFacts(client, facts, (row) => mayPlanShipments(context, row), (shipment) => mayOn(context, SHIPPING_MANAGE, shipment), context.actorId, now, extra)
-    return { package: officeView(fact, own), others: othersView(fact, own), couriers: [...fact.rule.couriers] }
+  const { fact, facts } = await caller.withClient(async (client) => {
+    const all = await factsOf(client, [pack], now)
+    const of = all.get(pack.id)!
+    const extra = of.outlooks.flatMap((outlook) => outlook.others.map((piece) => piece.salesOrderLineId))
+    return { fact: of, facts: await officeFacts(client, all, (row) => mayPlanShipments(context, row), (shipment) => mayOn(context, SHIPPING_MANAGE, shipment), context.actorId, now, extra) }
   })
+  const own = { ...facts, names: await pictured(caller, facts.names, () => pack.partyId) }
+  return { package: officeView(fact, own), others: othersView(fact, own), couriers: [...fact.rule.couriers] }
 }
 
 // ---- the acts --------------------------------------------------------------------------------------------------------------------------------
@@ -138,6 +155,9 @@ export const reopen = (caller: CommandCaller, packageId: string, body: { readonl
 /** POST …/undo: the office's own last act, while nothing happened after it. */
 export const undo = (caller: CommandCaller, packageId: string, body: { readonly stepId: string }, idempotencyKey?: string) => act(caller, packageId, 'packages.undoAnswer', { ...body } as { version?: number }, idempotencyKey, (tools, by) => undoLast(tools, packageId, body.stepId, by, 'en'))
 
+/** POST …/keep: the packing bench's proposal is not taken: what was agreed stays. */
+export const keepAgreed = (caller: CommandCaller, packageId: string, body: { readonly version?: number | undefined }, idempotencyKey?: string) => act(caller, packageId, 'packages.keep', body, idempotencyKey, (tools, by) => refuseProposal(tools, packageId, by))
+
 /** POST …/stop: the customer asked to stop it while it is packed. */
 export const settleStop = (caller: CommandCaller, packageId: string, body: { readonly version?: number | undefined; readonly answer: 'STOP' | 'TOO_LATE' }, idempotencyKey?: string) =>
   act(caller, packageId, 'packages.answerStop', body, idempotencyKey, (tools, by) => answerStop(tools, packageId, body.answer, by))
@@ -155,21 +175,22 @@ async function customerOf(caller: CommandCaller, place: { readonly companyId: st
 /** GET /shipping/packages/pieces?companyId=&partyId=: what of ONE customer can go now or soon. */
 export async function officePieces(caller: CommandCaller, query: { readonly companyId: string; readonly partyId: string }) {
   await customerOf(caller, query)
-  return caller.withClient(async (client) => {
+  const read = await caller.withClient(async (client) => {
     const pieces = await customerPieces(client, query)
     const boxes = await warehouseBoxes(client, query, pieces.packages)
     const rule = await ruleOf(client, query.companyId, query.partyId)
     const names = await pieceNames(client, query.partyId, [...pieces.rows.map((row) => row.salesOrderLineId), ...boxes.flatMap((box) => box.lines.map((line) => line.salesOrderLineId))])
     const last = (await readPackages(client, { companyId: query.companyId, partyId: query.partyId }, 1, [{ createdAt: 'desc' }, { id: 'desc' }]))[0] ?? null
-    return {
-      rows: pieces.rows
-        .filter((row) => row.ready + row.soon + row.packing > 0 || row.inPackages.length > 0)
-        .map((row) => ({ piece: officePieceView(names, row), ready: row.ready, soon: row.soon, packing: row.packing, readyOn: row.readyOn, inPackages: row.inPackages.map((entry) => ({ id: entry.packageId, seq: entry.seq, quantity: entry.quantity })) })),
-      boxes: boxes.map((box) => ({ shipmentId: box.shipmentId, placeName: box.placeName, placeCity: box.placeCity, since: toUtcIso(box.since), shares: box.lines.map((line) => officeShareView(names, line)), inPackage: box.inPackage ? { id: box.inPackage.packageId, seq: box.inPackage.seq } : null })),
-      couriers: [...rule.couriers],
-      last: last && last.toCity !== '' ? { to: { from: last.toFrom, name: last.toName, lines: last.toLines, postcode: last.toPostcode, city: last.toCity, country: last.toCountry, phone: last.toPhone }, courier: { kind: last.courier, name: last.courierName } } : null,
-    }
+    return { rows: pieces.rows.filter((row) => row.ready + row.soon + row.packing > 0 || row.inPackages.length > 0), boxes, rule, names, last }
   })
+  const { boxes, rule, last } = read
+  const names = await pictured(caller, read.names, () => query.partyId)
+  return {
+    rows: read.rows.map((row) => ({ piece: officePieceView(names, row), ready: row.ready, soon: row.soon, packing: row.packing, readyOn: row.readyOn, inPackages: row.inPackages.map((entry) => ({ id: entry.packageId, seq: entry.seq, quantity: entry.quantity })) })),
+    boxes: boxes.map((box) => ({ shipmentId: box.shipmentId, placeName: box.placeName, placeCity: box.placeCity, since: toUtcIso(box.since), shares: box.lines.map((line) => officeShareView(names, line)), inPackage: box.inPackage ? { id: box.inPackage.packageId, seq: box.inPackage.seq } : null })),
+    couriers: [...rule.couriers],
+    last: last && last.toCity !== '' ? { to: { from: last.toFrom, name: last.toName, lines: last.toLines, postcode: last.toPostcode, city: last.toCity, country: last.toCountry, phone: last.toPhone }, courier: { kind: last.courier, name: last.courierName } } : null,
+  }
 }
 
 /** POST /shipping/packages: the customer called or wrote; the office makes the package and it is confirmed at once. */

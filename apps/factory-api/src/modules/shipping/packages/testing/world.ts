@@ -28,7 +28,7 @@ import { systemContext } from '../../../../platform/outbox/system'
 export type Json = Record<string, any>
 export type Colour = 'BLK' | 'RED'
 
-const OFFICE: Permission[] = ['shipping.view', 'shipping.manage', 'shipping.pack', 'shipping.settings.view', 'shipping.settings.manage', 'home.view', 'money.price' as Permission]
+const OFFICE: Permission[] = ['shipping.view', 'shipping.manage', 'shipping.pack', 'shipping.settings.view', 'shipping.settings.manage', 'product.styles.view', 'product.styles.manage', 'home.view', 'money.price' as Permission]
 const grant = (permissions: Permission[], more: Partial<Grant> = {}): Grant => ({ permissions, companies: 'all', sites: 'all', parties: 'all', ...more })
 
 export interface World {
@@ -49,7 +49,8 @@ export interface World {
   /** Past the guards: the world's made-up facts only, never what a test then proves. */
   force(sql: string, values?: unknown[]): Promise<void>
   release(lineId: string, size: string, quantity: number): Promise<string>
-  office(session: 'answerer' | 'second' | 'betaOnly', method: 'GET' | 'POST' | 'PUT', url: string, body?: unknown): Promise<{ status: number; body: Json; text: string }>
+  /** `planner`: who plans shipments; `reader`: who only reads them. */
+  office(session: 'answerer' | 'second' | 'betaOnly' | 'planner' | 'reader', method: 'GET' | 'POST' | 'PUT', url: string, body?: unknown): Promise<{ status: number; body: Json; text: string }>
   floor(session: 'pia' | 'otto', method: 'GET' | 'POST', url: string, body?: unknown): Promise<{ status: number; body: Json; text: string }>
   /** The newest event of a type, as the worker gets it, and the tenant's system caller it runs with. */
   lastEvent(type: string): Promise<EventEnvelope>
@@ -165,7 +166,7 @@ export async function packagesWorld(namespace: string): Promise<World> {
   await force(`INSERT INTO "Worker" SELECT * FROM jsonb_populate_record(NULL::"Worker", (SELECT to_jsonb(w) || jsonb_build_object('id', $1::uuid, 'employeeCode', 'SEED-OTTO', 'displayName', 'Otto S.', 'userId', NULL, 'employeeId', NULL) FROM "Worker" w WHERE w.id = $2))`, [workers.otto, workers.pia])
   const seat = (grants: Grant[]): SessionContext => ({ audience: 'office', tenantId, actorId: newId(), grants })
   const bench = (actor: string): SessionContext => ({ audience: 'floor', tenantId, actorId: actor, siteId, deviceId: newId(), grants: [grant(['shipping.pack', 'floor.work'], { companies: [companyId] })] })
-  const sessions: Record<string, SessionContext> = { answerer: seat([grant(OFFICE)]), second: seat([grant(OFFICE)]), betaOnly: seat([grant(OFFICE, { parties: [beta] })]), pia: bench(workers.pia), otto: bench(workers.otto) }
+  const sessions: Record<string, SessionContext> = { answerer: seat([grant(OFFICE)]), second: seat([grant(OFFICE)]), betaOnly: seat([grant(OFFICE, { parties: [beta] })]), planner: seat([grant(['shipping.view', 'shipping.plan'])]), reader: seat([grant(['shipping.view'])]), pia: bench(workers.pia), otto: bench(workers.otto) }
   const app: FastifyInstance = await buildApp(
     { environment: 'test', cookieSecret: LOCAL_COOKIE_SECRET },
     { database: h.database, clock: h.clock, routesRoot: fileURLToPath(new URL('../../../..', import.meta.url)), authenticate: testAuthenticator((request) => sessions[String(request.headers['x-test-session'])] ?? null) },

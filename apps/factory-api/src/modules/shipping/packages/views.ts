@@ -71,7 +71,8 @@ export const lineIdsOf = (facts: Iterable<PackageFacts>): string[] => [
 
 export const shownSize = (name: Pick<PieceOf, 'madeToMeasure' | 'sizeText'> | undefined, size: string): string | null => (name?.madeToMeasure ? null : (name?.sizeText ?? (size === '' ? null : size)))
 
-type Names = ReadonlyMap<string, Omit<PieceOf, 'size'>>
+/** `picture`: the small picture of the line's product, where the reader's door shows one (office). */
+export type Names = ReadonlyMap<string, Omit<PieceOf, 'size'> & { readonly picture?: LinePicture }>
 const addressOf = (to: PictureHeader['to']) => ({ from: to.from, name: to.name, lines: to.lines, postcode: to.postcode, city: to.city, country: to.country, phone: to.phone })
 const ownAddress = (pack: PackageRow) => (pack.toCity === '' && pack.toName === '' ? null : { from: pack.toFrom, name: pack.toName, lines: pack.toLines, postcode: pack.toPostcode, city: pack.toCity, country: pack.toCountry, phone: pack.toPhone })
 const transportView = (payer: PackageRow['payer'], price: number | null, currency: string | null) => ({ payer, price: asMoney('price', payer === 'CUSTOMER' ? price : 0), currency: currency ?? 'EUR' })
@@ -236,7 +237,7 @@ export function portalView(fact: PackageFacts, own: PortalFacts): PortalPackageV
     stopAsked: pack.stopAskedAt !== null,
     // The bench's proposals and the app's own steps of the factory are not the customer's to read.
     steps: steps
-      .filter((step) => step.kind !== 'PROPOSED' && !(step.kind === 'UNDONE' && step.side !== 'CUSTOMER'))
+      .filter((step) => step.kind !== 'PROPOSED' && step.kind !== 'PROPOSAL_NO' && !(step.kind === 'UNDONE' && step.side !== 'CUSTOMER'))
       .map((step) => ({ id: step.id, kind: step.kind, side: step.side === 'FLOOR' ? ('OFFICE' as const) : step.side, to: step.toState, at: toUtcIso(step.at), by: nameOf(step.byUserId), mine: step.byUserId !== null && own.ownPeople.has(step.byUserId) })),
     may: own.maySend ? { ...may } : { change: false, takeBack: false, answer: false, stop: false, sendAgain: false },
   }
@@ -263,6 +264,8 @@ export const refusalSentence = (code: string | null, words: string | null, local
 
 export interface OfficeFacts {
   readonly names: Names
+  /** Whose line it is: a picture is read for its customer. */
+  readonly partyOfLine: ReadonlyMap<string, string>
   readonly parties: ReadonlyMap<string, { readonly id: string; readonly code: string; readonly name: string }>
   readonly users: ReadonlyMap<string, string>
   readonly workers: { nameOf(workerId: string | null, siteId: string | null): { readonly name: string | null; readonly hidden: boolean } }
@@ -281,7 +284,12 @@ export async function officeFacts(db: Reader, facts: ReadonlyMap<string, Package
   const partyIds = [...new Set(packs.map((pack) => pack.partyId))]
   const names = new Map<string, Omit<PieceOf, 'size'>>()
   const ids = [...lineIdsOf(facts.values()), ...extraLines]
-  for (const partyId of partyIds) for (const [key, name] of await pieceNames(db, partyId, ids)) names.set(key, name)
+  const partyOfLine = new Map<string, string>()
+  for (const partyId of partyIds)
+    for (const [key, name] of await pieceNames(db, partyId, ids)) {
+      names.set(key, name)
+      partyOfLine.set(key, partyId)
+    }
   const parties = new Map((await db.party.findMany({ where: { id: { in: partyIds } }, select: { id: true, code: true, legalName: true, tradeName: true } })).map((party) => [party.id, { id: party.id, code: party.code, name: party.tradeName?.trim() || party.legalName }]))
   const steps = [...facts.values()].flatMap((fact) => fact.steps)
   const userIds = [...new Set([...packs.flatMap((pack) => [pack.askedById, pack.answeredById]), ...steps.map((step) => step.byUserId)].filter((id): id is string => id !== null))]
@@ -305,6 +313,7 @@ export async function officeFacts(db: Reader, facts: ReadonlyMap<string, Package
   for (const row of rows) boxes.set(row.id, await officeBoxesOf(db, row, { door: 'office', mayReceive }))
   return {
     names,
+    partyOfLine,
     parties,
     users,
     workers: { nameOf: (workerId, siteId) => (workerId === null ? { name: null, hidden: false } : { name: gates.at(siteId).name(workerId, workerNames), hidden: !gates.at(siteId).open }) },
@@ -337,6 +346,7 @@ export function officePieceView(names: Names, piece: PieceRef) {
     colour: name?.colourName ?? '',
     size: shownSize(name, piece.size),
     madeToMeasure: name?.madeToMeasure ?? false,
+    picture: name?.picture?.small ?? null,
   }
 }
 export const officeShareView = (names: Names, share: PieceShare) => ({ piece: officePieceView(names, share), quantity: share.quantity })

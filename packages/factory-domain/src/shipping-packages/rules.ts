@@ -74,11 +74,11 @@ export type RefusalCode = (typeof REFUSAL_CODES)[number]
 export const PACKAGE_SIDES = ['CUSTOMER', 'OFFICE', 'FLOOR', 'APP'] as const
 export type PackageSide = (typeof PACKAGE_SIDES)[number]
 
-export const STEP_KINDS = ['ASKED', 'CHANGED', 'YES', 'NO', 'TAKEN_BACK', 'UNDONE', 'PROPOSED', 'SWAPPED', 'JOINED', 'LEFT_WITHOUT', 'STOP_ASKED', 'STOP_TOO_LATE', 'LABEL'] as const
+export const STEP_KINDS = ['ASKED', 'CHANGED', 'YES', 'NO', 'TAKEN_BACK', 'UNDONE', 'PROPOSED', 'PROPOSAL_NO', 'SWAPPED', 'JOINED', 'LEFT_WITHOUT', 'STOP_ASKED', 'STOP_TOO_LATE', 'LABEL'] as const
 /**
  * What happened, one row for each act, never changed:
  *   ASKED (sent, or sent again changed) · CHANGED (the factory offers something else) · YES · NO · TAKEN_BACK · UNDONE (the act before it
- *   was taken back) · PROPOSED (the packing bench, to the office) · SWAPPED (the bench put the same piece of another order in) · JOINED (a
+ *   was taken back) · PROPOSED (the packing bench, to the office) · PROPOSAL_NO (the office keeps what was agreed) · SWAPPED (the bench put the same piece of another order in) · JOINED (a
  *   piece it waited for was released and lies on the shipment) · LEFT_WITHOUT (the goods left before a piece they waited for: it stays open
  *   on its order) · STOP_ASKED · STOP_TOO_LATE · LABEL (the customer's own label came)
  */

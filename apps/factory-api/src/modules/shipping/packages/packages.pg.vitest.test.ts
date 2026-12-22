@@ -99,6 +99,11 @@ describe('packages', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     const viewed = await world.people.viewer.get(`/portal/packages/${pack.id}`)
     expect([viewed.status, viewed.body.package.may.takeBack]).toEqual([200, false])
     expect((await world.people.viewer.post(`/portal/packages/${pack.id}/take-back`, {})).status).toBe(403)
+    // Who plans shipments answers; who only reads them does not. Neither sees the price.
+    const planned = (await world.office('planner', 'GET', `/shipping/packages/${pack.id}`)).body.package
+    expect([planned.may.yes, 'price' in planned.transport]).toEqual([true, false])
+    expect((await world.office('reader', 'GET', `/shipping/packages/${pack.id}`)).body.package.may).toEqual({ yes: false, change: false, no: false, takeBack: false, openAgain: false })
+    expect((await world.office('reader', 'POST', `/shipping/packages/${pack.id}/no`, { code: 'NOT_PAID' })).status).toBe(403)
     // Nothing lies on a shipment before the yes.
     expect(await shipments(pack.id)).toEqual([])
     expect(await told()).toEqual([])
@@ -233,6 +238,12 @@ describe('packages', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     expect(card.proposal.lines).toMatchObject([{ lineId: line.id, answer: 'REPLACED' }])
     // The customer never reads the bench's idea.
     expect(JSON.stringify(await portal('get', `/portal/packages/${ids.pack}`))).not.toContain('stain')
+    // "No, wait": what was agreed stays. Its Undo brings the proposal back, and the customer hears of neither.
+    const { package: kept } = await office('POST', `/shipping/packages/${ids.pack}/keep`, {})
+    expect([kept.state, kept.proposal]).toEqual(['CONFIRMED', null])
+    const { package: open } = await office('POST', `/shipping/packages/${ids.pack}/undo`, { stepId: kept.steps.at(-1).id })
+    expect(open.proposal).toMatchObject({ words: 'It has a stain.' })
+    expect(await told()).toEqual([])
     // "Do it so": another piece needs the customer's yes, whatever its setting says.
     await office('PUT', '/shipping/package-rules', { companyId: world.companyId, justTell: true })
     const { package: sent } = await office('POST', `/shipping/packages/${ids.pack}/change`, { lines: (card.proposal.lines as Json[]).map((entry) => ({ lineId: entry.lineId, answer: entry.answer, keeps: entry.keeps, instead: { salesOrderLineId: entry.instead.piece.salesOrderLineId, size: entry.instead.piece.sizeKey, quantity: entry.instead.quantity }, waitUntil: null, offers: [] })) })
@@ -271,6 +282,18 @@ describe('packages', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     const { package: pack } = await portal('get', `/portal/packages/${ids.second}`)
     expect(pack).toMatchObject({ stage: 'ON_THE_WAY', place: 3, may: { takeBack: false } })
     expect(refusal(await world.office('answerer', 'POST', `/shipping/packages/${ids.second}/take-back`, {}))).toBe('refusal/LEFT')
+  })
+
+  it('products nobody gave a kind are counted beside the switch, and listed to give it', async () => {
+    const [style] = await world.admin<{ id: string; type: string }>(`SELECT s.id::text AS id, s."productType"::text AS type FROM "SalesOrderLine" l JOIN "Style" s ON s.id = l."styleId" WHERE l.id = $1`, [world.lines.so2.BLK])
+    const count = async () => (await office('GET', `/shipping/package-rules?companyId=${world.companyId}`)).withoutKind as number
+    const before = await count()
+    await world.force(`UPDATE "Style" SET "productType" = 'OTHER', "productTypeProfileId" = NULL WHERE id = $1`, [style!.id])
+    expect(await count()).toBe(style!.type === 'OTHER' ? before : before + 1)
+    const read = await office('GET', `/shipping/package-rules/products-without-kind?companyId=${world.companyId}`)
+    expect((read.products as Json[]).find((product) => product.id === style!.id)).toMatchObject({ maySet: true })
+    // Who does not see the products gets no number.
+    expect((await world.office('reader', 'GET', `/shipping/package-rules/products-without-kind?companyId=${world.companyId}`)).status).toBe(403)
   })
 
   it('a change nobody answers is reminded once after two days', async () => {

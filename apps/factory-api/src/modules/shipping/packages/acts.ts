@@ -379,8 +379,10 @@ export async function undoLast(tools: CommandTools, packageId: string, stepId: s
   const said = standing(steps)
   const last = steps.at(-1)
   if (!last || last.id !== stepId || last.side !== by.side || last.kind === 'UNDONE') refused('UNDO_LATE', locale)
-  if (last.kind === 'PROPOSED') {
-    await tools.tx.package.update({ where: { id: pack.id }, data: { proposalId: null }, select: { id: true } })
+  const reopened = openBefore(steps, last)
+  if (last.kind === 'PROPOSED' || last.kind === 'PROPOSAL_NO' || last.kind === 'STOP_TOO_LATE') {
+    // An idea, or a word about one: how the package stands did not change by it.
+    await tools.tx.package.update({ where: { id: pack.id }, data: { ...(last.kind === 'PROPOSED' ? { proposalId: null } : {}), ...reopened }, select: { id: true } })
     return (await recordStep(tools, pack.id, { kind: 'UNDONE', by, from: pack.state, undoesId: last.id })).pack
   }
   const before = said[said.length - 2]
@@ -388,14 +390,20 @@ export async function undoLast(tools: CommandTools, packageId: string, stepId: s
     // The first act of all, the package itself: it is taken back (by the customer who sent it, or the office that made it for them).
     return takeBackAsk(tools, packageId, by, locale)
   }
-  return restore(tools, pack, before, { kind: 'UNDONE', by, undoesId: last.id, locale, agreed: agreedOf(said.slice(0, said.indexOf(before) + 1)) })
+  return restore(tools, pack, before, { kind: 'UNDONE', by, undoesId: last.id, locale, reopened, agreed: agreedOf(said.slice(0, said.indexOf(before) + 1)) })
+}
+
+/** What waited for the act that is undone waits again: the bench's proposal it answered, or the customer's wish to stop. */
+function openBefore(steps: readonly StepRow[], last: StepRow): { readonly proposalId?: string; readonly stopAskedAt?: Date } {
+  const answered = [...steps].reverse().find((step) => step.seq < last.seq && step.kind !== 'JOINED' && step.kind !== 'LABEL')
+  return answered?.kind === 'PROPOSED' ? { proposalId: answered.id } : answered?.kind === 'STOP_ASKED' ? { stopAskedAt: answered.at } : {}
 }
 
 async function restore(
   tools: CommandTools,
   pack: PackageRow,
   step: StepRow,
-  act: { readonly kind: 'UNDONE' | 'TAKEN_BACK'; readonly by: Actor; readonly undoesId?: string; readonly words?: string | null; readonly locale?: Locale; readonly agreed?: StepRow | null },
+  act: { readonly kind: 'UNDONE' | 'TAKEN_BACK'; readonly by: Actor; readonly undoesId?: string; readonly words?: string | null; readonly locale?: Locale; readonly agreed?: StepRow | null; readonly reopened?: { readonly proposalId?: string; readonly stopAskedAt?: Date } },
 ): Promise<PackageRow> {
   const { tx } = tools
   const picture = step.picture as PackagePicture
@@ -436,6 +444,7 @@ async function restore(
       refusalWords: header.refusalWords,
       proposalId: null,
       ...(header.state === 'ASKED' ? { answeredAt: null, answeredById: null } : {}),
+      ...act.reopened,
     },
     select: { id: true },
   })
@@ -511,6 +520,14 @@ export interface BenchProposal {
   readonly answer: 'REPLACED' | 'LEFT_OUT'
   readonly instead: { readonly salesOrderLineId: string; readonly size: string } | null
   readonly words: string | null
+}
+
+/** "No, wait": the office keeps what was agreed; the bench packs on as before. */
+export async function refuseProposal(tools: CommandTools, packageId: string, by: Actor): Promise<PackageRow> {
+  const { pack } = await standOf(tools, packageId)
+  if (pack.proposalId === null) refused('NOT_NOW')
+  await tools.tx.package.update({ where: { id: pack.id }, data: { proposalId: null }, select: { id: true } })
+  return (await recordStep(tools, pack.id, { kind: 'PROPOSAL_NO', by, from: pack.state })).pack
 }
 
 /**
