@@ -48,9 +48,9 @@ describe('the numbers', () => {
     expect(atReceiving(p)).toBe(true)
     expect(atReceiving(plan([shipment('MXP5', away)], { status: 'SHIPPED' }))).toBe(false)
     expect(atReceiving(plan([shipment('MXP5')], { status: 'READY_TO_SHIP' }))).toBe(false)
-    expect(sendStep(p).index).toBe(6)
+    expect(sendStep(p).index).toBe(4)
     const rail = sendRail(p, { now: NOW, receiving: { note: receivingAge(p, NOW) } })
-    expect([rail[6].state, rail[7].current, rail[7].note]).toEqual(['done', true, 'Amazon · 2 d'])
+    expect([rail[4].state, rail[5].current, rail[5].note]).toEqual(['done', true, 'Amazon · 2 d'])
     expect(sendPill(p, { now: NOW, receiving: 'Receiving' }).words).toBe('Receiving')
   })
   it('all received: no gap', () => {

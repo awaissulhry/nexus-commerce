@@ -136,6 +136,15 @@ export function shortDay(ms: number, now: number, timeZone?: string): string {
   return f(ms, sameYear ? { day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short', year: 'numeric' })
 }
 
+/** Shipments Amazon cancelled that never left: Shipped skips them, and their units stay where they are. */
+export function cancelledLine(plan: Pick<FbaPlanView, 'status' | 'shipments' | 'holdEndsAt'>, now: number, timeZone?: string): string | null {
+  const gone = plan.status === 'READY_TO_SHIP' ? plan.shipments.filter((s) => isAmazonCancelled(s) && !s.shippedAt) : []
+  if (!gone.length) return null
+  const ends = plan.holdEndsAt ? Date.parse(plan.holdEndsAt) : null
+  const held = ends !== null && ends > now ? `, held for this send until ${shortDay(ends, now, timeZone)}` : ''
+  return `Amazon cancelled ${plural(gone.length, 'shipment')}: ${gone.length === 1 ? 'its' : 'their'} ${plural(gone.reduce((n, s) => n + s.units, 0), 'unit')} stay in your stock${held}.`
+}
+
 /** When the plan entered its current phase (shared). */
 export const phaseSince = (plan: FbaPlanView): number | null => fbaStepSince(plan)
 
@@ -147,7 +156,7 @@ function lateWords(plan: FbaPlanView, phase: number, sinceMs: number | null, f: 
   if (plan.status === 'HELD') return sinceMs !== null && sinceMs > FBA_PHASE_SLA.amazonPlans.late ? `On hold ${ageWords(sinceMs)} (over 2 h)` : null
   if (phase === 3 && f.holdEnded) return 'Hold ended'
   if (phase === 3 && f.holdEnding && f.holdEndsInMs !== null) return `Hold ends in ${leftWords(f.holdEndsInMs)}`
-  if (phase === 2 && f.optionsEndInMs !== null && f.optionsEndInMs <= 0) return 'Options ended'
+  if (phase === 2 && f.optionsEndInMs !== null && f.optionsEndInMs <= 0) return 'Prices expired'
   if (sinceMs === null) return null
   if (phase === 0 && sinceMs > FBA_PHASE_SLA.draft.late) return `${ageWords(sinceMs)} in draft`
   if (phase === 1 && JOB.has(plan.status) && sinceMs > FBA_PHASE_SLA.amazonPlans.late) return `${ageWords(sinceMs)} (over 2 h)`
@@ -182,7 +191,7 @@ export function railSteps(plan: FbaPlanView, opts: RailOptions): MilestoneStep[]
 
 /* ── the cards ────────────────────────────────────────────────────────────────────────────────── */
 
-export type CardActionId = 'open' | 'pick' | 'newOptions' | 'confirmShipped' | 'send' | 'delete' | 'pack' | 'retry' | 'copy'
+export type CardActionId = 'open' | 'pick' | 'newOptions' | 'delete' | 'pack' | 'retry' | 'copy'
 export interface CardAction { id: CardActionId; label: string; primary: boolean; /** Drawn but held, with its reason ("Coming later"). */ held?: string }
 export type CardPill = { kind: 'pill'; tone: 'warning' | 'danger' | 'info' | 'neutral' | 'success'; words: string } | { kind: 'tag'; tone: 'neutral'; words: string }
 export interface CardLine { text: string; strong?: string; tone?: 'muted' | 'warn' | 'bad'; /** A carrier line (board O25: a truck before it). */ carrier?: boolean }
@@ -303,7 +312,7 @@ export function boardCard(plan: FbaPlanView, opts: RailOptions): BoardCard {
       card.pill = { kind: 'pill', tone: 'danger', words: 'Amazon is ahead' }
       card.flag = { tone: 'warn', text: `Amazon shows ${where} ${word === 'in transit' ? 'in transit' : `as ${word}`} since ${shortDay(msOf(a.since) ?? now, now, opts.timeZone)}. Nobody marked it shipped here.` }
       card.hold = holdMeter(plan, f, opts)
-      card.actions = [open, { id: 'confirmShipped', label: 'Confirm shipped', primary: true }]
+      card.actions = [{ id: 'pack', label: 'Confirm shipped', primary: true }]
       return card
     }
     if (f.amazonError) {
@@ -316,10 +325,10 @@ export function boardCard(plan: FbaPlanView, opts: RailOptions): BoardCard {
     switch (plan.status) {
       case 'WAITING_FOR_CHOICE': {
         const ended = f.optionsEndInMs !== null && f.optionsEndInMs <= 0
-        card.lead = ended ? 'Get new options' : 'Pick placement'
+        card.lead = ended ? 'Ask Amazon again' : 'Amazon’s price is ready'
         card.pill = ended
-          ? { kind: 'pill', tone: 'danger', words: 'Options ended' }
-          : f.optionsEndInMs !== null ? { kind: 'pill', tone: f.optionsEndInMs <= FBA_PHASE_SLA.pick.late ? 'danger' : 'warning', words: `Options end in ${countdownText(f.optionsEndInMs)}` } : null
+          ? { kind: 'pill', tone: 'danger', words: 'Prices expired' }
+          : f.optionsEndInMs !== null ? { kind: 'pill', tone: f.optionsEndInMs <= FBA_PHASE_SLA.pick.late ? 'danger' : 'warning', words: `Price ends in ${countdownText(f.optionsEndInMs)}` } : null
         const opts2 = plan.costs?.options ?? []
         const cheapest = opts2.find((o) => o.cheapest) ?? (opts2.length === 1 ? opts2[0] : null)
         if (cheapest && cheapest.total !== null && plan.costs?.currency) {
@@ -328,15 +337,22 @@ export function boardCard(plan: FbaPlanView, opts: RailOptions): BoardCard {
         } else if (opts2.length) card.lines.push({ text: plural(opts2.length, 'option') })
         // The last booking did not go (Amazon named another price): why.
         if (plan.message) card.lines.push({ text: plan.message, tone: 'muted' })
-        card.actions = [{ id: ended ? 'newOptions' : 'pick', label: ended ? 'Get new options' : 'Pick placement', primary: true }]
+        card.actions = [{ id: ended ? 'newOptions' : 'pick', label: ended ? 'Ask Amazon again' : 'See the price', primary: true }]
         return card
       }
       case 'DRAFT':
-        card.lead = 'Send to Amazon'
+        card.lead = 'Continue'
         card.pill = { kind: 'tag', tone: 'neutral', words: 'Draft' }
-        card.actions = [{ id: 'delete', label: 'Delete draft', primary: false }, { id: 'send', label: 'Send to Amazon', primary: true }]
+        card.actions = [{ id: 'delete', label: 'Delete draft', primary: false }, { id: 'open', label: 'Continue', primary: true }]
         return card
-      case 'READY_TO_SHIP':
+      case 'READY_TO_SHIP': {
+        const cancelled = cancelledLine(plan, now, opts.timeZone)
+        if (cancelled && plan.shipments.every((s) => s.shippedAt || isAmazonCancelled(s))) {
+          card.lead = 'Amazon cancelled a shipment'
+          card.lines.push({ text: cancelled })
+          card.actions = [{ ...open, primary: true }]
+          return card
+        }
         card.lead = 'Pack & mark shipped'
         if (f.holdEnded) card.pill = { kind: 'pill', tone: 'danger', words: 'Hold ended' }
         else if (f.holdEnding) card.pill = { kind: 'pill', tone: 'danger', words: 'Hold ending' }
@@ -344,6 +360,7 @@ export function boardCard(plan: FbaPlanView, opts: RailOptions): BoardCard {
         card.boxes = trackedBoxes(plan)
         card.actions = [{ id: 'pack', label: 'Pack & mark shipped', primary: true }]
         return card
+      }
       case 'FAILED':
         // A packing fee waits for the Owner: nothing failed, and "Try again" is not the way.
         card.lead = plan.packingFee ? 'Packing fee' : 'Try again'

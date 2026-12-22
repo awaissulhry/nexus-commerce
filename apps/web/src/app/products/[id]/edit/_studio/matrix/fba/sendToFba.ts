@@ -26,6 +26,7 @@ import {
   type FbaBoxResult, type FbaCaseSize, type FbaDraftAddRequest, type FbaDraftSendRequest, type FbaDraftUpdateRequest, type FbaMixedBox,
   type FbaPlanListView, type FbaPlanView, type FbaSendChoice, type FbaSendDraft, type FbaSendLine, type FbaSendLocation, type FbaSendMarket,
   type FbaSendOwners, type FbaSendProblem, type FbaSendProblemCode, type FbaSendSku, type FbaSendSummary,
+  type FbaUnitFactSource, type FbaUnitFacts,
 } from '@nexus/shared/fba-send'
 import type { CaseCount, CaseOwner } from '@nexus/shared/stock-cases'
 
@@ -249,15 +250,6 @@ export function addPrimaryOf(summary: FbaSendSummary, draft: Pick<FbaSendDraft, 
   return { label, held: null }
 }
 
-/** The page's button, `Send to Amazon · N units`: held while busy or by the first blocking problem (the server's rule). */
-export function sendPrimaryOf(summary: FbaSendSummary, busy: 'reading' | 'saving' | 'sending' | null): { label: string; held: string | null } {
-  const label = FBA_SEND_COPY.sendToAmazon(summary.units)
-  if (busy === 'sending') return { label: 'Sending…', held: 'Sending…' }
-  if (busy === 'reading') return { label, held: 'Reading the warehouse…' }
-  if (busy === 'saving') return { label, held: 'Saving the draft…' }
-  return { label, held: summary.held }
-}
-
 /** The draft's lines as the page keeps them (PATCH `lines`): every SKU shown, 0-unit ones too (a SKU added, numbers to come). */
 export function draftLinesOf(draft: Pick<FbaSendDraft, 'skus'>, form: Pick<SendForm, 'lines'>): FbaSendLine[] {
   return draft.skus.map((s) => tidy(form.lines[s.productId] ?? zero(s.productId)))
@@ -362,7 +354,9 @@ const plural = (n: number, one: string, many: string) => `${n.toLocaleString('en
 
 /** The ONE summary line (Owner): `6 SKUs · 120 units · 8 boxes · 96.4 kg` — the shared `sendSummary`'s numbers. */
 export function summaryLine(s: Pick<FbaSendSummary, 'skus' | 'units' | 'boxes' | 'weightKg'>): string {
-  return [plural(s.skus, 'SKU', 'SKUs'), plural(s.units, 'unit', 'units'), plural(s.boxes, 'box', 'boxes'), FBA_SEND_COPY.weight(s.weightKg)].join(' · ')
+  // No box counted yet (a unit weight is missing): the line leaves the boxes out, it never says "0 boxes · 0.0 kg".
+  const boxes = s.boxes > 0 ? [plural(s.boxes, 'box', 'boxes'), FBA_SEND_COPY.weight(s.weightKg)] : []
+  return [plural(s.skus, 'SKU', 'SKUs'), plural(s.units, 'unit', 'units'), ...boxes].join(' · ')
 }
 
 /** The From Select: `IT-MAIN · Rimini` (the town when known), the name on hover. */
@@ -410,7 +404,7 @@ export function problemsOf(body: unknown): FbaSendProblem[] {
 }
 
 /** The SKUs at From (the Matrix dialog), or a draft's own SKUs, From, To, day and box (`planId`, the page). */
-export interface DraftQuery { productIds: readonly string[]; from?: string | null; market?: string | null; planId?: string | null }
+export interface DraftQuery { productIds: readonly string[]; from?: string | null; market?: string | null; planId?: string | null; /** Also ask the Amazon listing for a missing unit weight (up to 8 s). */ readListing?: boolean }
 
 export function draftUrl(base: string, q: DraftQuery): string {
   const params = new URLSearchParams()
@@ -418,6 +412,7 @@ export function draftUrl(base: string, q: DraftQuery): string {
   if (q.planId) params.set('planId', q.planId)
   if (q.from) params.set('from', q.from)
   if (q.market) params.set('market', q.market)
+  if (q.readListing) params.set('readListing', '1')
   return `${base}/api/fba/inbound/send-draft?${params.toString()}`
 }
 
@@ -505,10 +500,32 @@ export function parseSendDraft(body: unknown): FbaSendDraft {
         prepOwner: owner(s.prepOwner),
         labelOwner: owner(s.labelOwner),
         openPlanUnits: num(s.openPlanUnits),
+        ...(s.unitFacts && typeof s.unitFacts === 'object' ? { unitFacts: parseUnitFacts(s.unitFacts as Record<string, unknown>) } : {}),
       }]
     }),
     draftId: str(b.draftId),
     lines: parseLines(b.lines),
+    ...(str(b.unitFactsBlocked) ? { unitFactsBlocked: str(b.unitFactsBlocked) } : {}),
+  }
+}
+
+const FACT_SOURCES: readonly FbaUnitFactSource[] = ['PRODUCT', 'AMAZON_STORED', 'AMAZON_LISTING']
+/** One unit's weight and size with their source; a number ≤ 0, a side missing or an unknown source is no fact. */
+function parseUnitFacts(f: Record<string, unknown>): FbaUnitFacts {
+  const from = (raw: unknown) => {
+    const x = raw as Record<string, unknown> | null | undefined
+    const source = FACT_SOURCES.find((s) => s === x?.source)
+    return x && source ? { x, source, words: str(x.words) ?? '' } : null
+  }
+  const w = from(f.weight)
+  const z = from(f.size)
+  const kg = num(w?.x.kg)
+  const [lengthCm, widthCm, heightCm] = [num(z?.x.lengthCm), num(z?.x.widthCm), num(z?.x.heightCm)]
+  return {
+    weight: w && kg > 0 ? { kg, source: w.source, words: w.words } : null,
+    weightUnclear: str(f.weightUnclear),
+    size: z && lengthCm > 0 && widthCm > 0 && heightCm > 0 ? { lengthCm, widthCm, heightCm, source: z.source, words: z.words } : null,
+    sizeUnclear: str(f.sizeUnclear),
   }
 }
 

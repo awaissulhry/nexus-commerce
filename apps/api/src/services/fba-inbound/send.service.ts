@@ -21,8 +21,8 @@
 import { Prisma } from '@prisma/client'
 import {
   FBA_SEND_COPY, FBA_SEND_HOLD, FBA_SEND_MAX_SKUS, FBA_STEP_STATUS, FBA_EVENT_MAX_PRODUCTS,
-  MIXED_BOX_DEFAULT, effectiveOwners, fbaAmazonPlanName, fbaAutoStop, fbaAutoStopped, FBA_AUTO_STOPPED, fbaIsPartnered, fbaOwnCarrier, fbaPlacementCurrency, fbaPlanCan, isFbaPlanSource, isFbaPlanStep, lengthCm, lineCases, lineUnits, nextWorkingDay,
-  sendProblems, unitWeightKg,
+  MIXED_BOX_DEFAULT, effectiveOwners, fbaAmazonPlanName, fbaAutoStop, fbaAutoStopped, FBA_AUTO_STOPPED, fbaIsPartnered, fbaOwnCarrier, fbaPlacementCurrency, fbaPlanCan, isFbaPlanSource, isFbaPlanStep, lineCases, lineUnits, nextWorkingDay,
+  sendProblems,
   type FbaAgreedPrice, type FbaPackingFeeOffer, type FbaPackingSnapshot, type FbaChoiceRequest, type FbaCreateAnswer, type FbaCreateRequest, type FbaMixedBox, type FbaPlanOptions,
   type FbaPlanStatus, type FbaPlanStep, type FbaPlanStepEntry, type FbaPlanView, type FbaSendDraft, type FbaSendLine,
   type FbaSendLocation, type FbaSendMarket, type FbaSendOwners, type FbaSendSku,
@@ -45,6 +45,7 @@ import { FbaSendError, type FbaActor, type FbaPerson, type FbaPlanSource, type F
 import { boxesStanding, FBA_BOXES_UNCLEAR_WORDS } from './boxes-once.js'
 import { FBA_BOOKING_UNCLEAR_WORDS, bookingUnclearWords, openBookingOf, readOpenBooking } from './booking-once.js'
 import { priceWords, samePrice } from './price-now.js'
+import { amazonUnitFacts, listingUnitFacts, productUnitFacts, withSuggestion, type AmazonUnitFacts } from './unit-facts.js'
 import { recheckSupply } from '../supply/supply-change.service.js'
 
 type Tx = Prisma.TransactionClient
@@ -203,7 +204,7 @@ async function draftFacts(query: FbaSendDraftQuery, opts: { allowEmpty?: boolean
     const sizes = sizesOf.get(product.id) ?? []
     const stored = (level ? sealed.get(level.id) : undefined) ?? countsFor(sizes.map((size) => size.unitsPerCase), [])
     const split = caseSplit({ quantity: level?.quantity ?? 0, reserved: level?.reserved ?? 0, cases: stored })
-    const sides = [product.dimLength, product.dimWidth, product.dimHeight].map((value) => lengthCm(value?.toString() ?? null, product.dimUnit))
+    const unitFacts = productUnitFacts(product)
     const listing = (amazon as Map<string, { ok: boolean; sku?: string }>).get(product.id)
     return {
       productId: product.id,
@@ -216,8 +217,9 @@ async function draftFacts(query: FbaSendDraftQuery, opts: { allowEmpty?: boolean
           ? { lengthCm: size.caseLengthCm, widthCm: size.caseWidthCm, heightCm: size.caseHeightCm, weightKg: size.caseWeightKg }
           : null,
       })),
-      unitWeightKg: unitWeightKg(product.weightValue?.toString() ?? null, product.weightUnit),
-      unit: sides.every((side): side is number => side !== null) ? { lengthCm: sides[0], widthCm: sides[1], heightCm: sides[2] } : null,
+      unitWeightKg: unitFacts.weight?.kg ?? null,
+      unit: unitFacts.size && { lengthCm: unitFacts.size.lengthCm, widthCm: unitFacts.size.widthCm, heightCm: unitFacts.size.heightCm },
+      unitFacts,
       onHand: level?.quantity ?? 0,
       free: Math.max(0, level?.available ?? 0),
       freeSealed: split.freeSealed,
@@ -255,9 +257,30 @@ async function marketCodeOf(marketplaceId: string | null): Promise<string | null
 /**
  * The dialog's facts for the ticked SKUs (contract.ts), with the open DRAFT for that From + To and its lines for these
  * SKUs (the dialog starts from them). With `planId`: the draft's own From, To, day, box, SKUs and lines (the page).
+ * A SKU whose product holds no unit weight or size gets what Amazon says as a suggestion (`unitFacts`, unit-facts.ts).
  * Reads only.
  */
 export async function readSendDraft(query: FbaSendDraftQuery): Promise<FbaSendDraft> {
+  const draft = await sendDraftFacts(query)
+  const suggest = (sku: FbaSendSku, amazon: AmazonUnitFacts | undefined): FbaSendSku =>
+    (sku.unitFacts && amazon ? { ...sku, unitFacts: withSuggestion(sku.unitFacts, amazon) } : sku)
+  let skus = draft.skus
+  const empty = skus.filter((sku) => !sku.unitFacts?.weight || !sku.unitFacts.size)
+  if (empty.length > 0) {
+    const rows = await prisma.product.findMany({ where: { id: { in: empty.map((sku) => sku.productId) } }, select: { id: true, categoryAttributes: true } })
+    const stored = new Map(rows.map((row) => [row.id, amazonUnitFacts(row.categoryAttributes, 'AMAZON_STORED')]))
+    skus = skus.map((sku) => suggest(sku, stored.get(sku.productId)))
+  }
+  const market = draft.markets.find((m) => m.code === draft.market)
+  if (query.readListing && market) {
+    const ask = skus.flatMap((sku) => (sku.msku && !sku.unitFacts?.weight && !sku.unitFacts?.weightUnclear ? [{ productId: sku.productId, msku: sku.msku }] : []))
+    const live = await listingUnitFacts(ask, market)
+    skus = skus.map((sku) => suggest(sku, live.get(sku.productId)))
+  }
+  return { ...draft, skus }
+}
+
+async function sendDraftFacts(query: FbaSendDraftQuery): Promise<FbaSendDraft> {
   const planId = typeof query.planId === 'string' && query.planId.trim() ? query.planId.trim() : null
   if (planId) {
     const row = await prisma.fbaInboundPlanV2.findFirst({
@@ -542,8 +565,9 @@ function optionsExpired(choice: FbaChoiceRequest, options: FbaPlanOptions | null
   return placement?.status === 'EXPIRED' || dates.some((d) => Date.parse(d) <= now.getTime())
 }
 
-/** A price a person approved away from the window (Claude's approval in Nexus): booked at exactly this price, or not at all. */
-export interface FbaApprovedPrice { agreed: FbaAgreedPrice }
+/** The price a person said yes to: booked at exactly this price, or not at all. `inWindow` = their own press on the button
+ *  that showed it; else an approval from elsewhere (Claude's, in Nexus), which never books a pallet. */
+export interface FbaApprovedPrice { agreed: FbaAgreedPrice; inWindow?: boolean }
 
 /** Only the Owner accepts an Amazon fee above €0 (Owner, 2026-12-16): every way to book asks here. */
 function assertFeeAccepted(plan: { options: unknown; packing: unknown }, placementOptionId: string, isOwner: boolean): void {
@@ -576,7 +600,7 @@ export async function confirmChoice(planId: string, choice: FbaChoiceRequest, wh
     if (approved) {
       const read = fbaChoicePrice(options, plan.packing as unknown as FbaPackingSnapshot | null, choice, now.toISOString())
       if (read.ok === false) throw new FbaSendError('WRONG_STATE', `${read.words}. Nothing was booked.`)
-      if (read.price.mode === 'PALLET') throw new FbaSendError('NEEDS_PERSON', 'A person books a pallet in Nexus. Nothing was booked.')
+      if (read.price.mode === 'PALLET' && !approved.inWindow) throw new FbaSendError('NEEDS_PERSON', 'A person books a pallet in Nexus. Nothing was booked.')
       if (!samePrice(read.price, approved.agreed)) throw new FbaSendError('WRONG_STATE', `The price is now ${priceWords(read.price)}, not the approved ${priceWords(approved.agreed)}. Nothing was booked.`)
     }
     assertFeeAccepted(plan, choice.placementOptionId, who.isOwner === true)

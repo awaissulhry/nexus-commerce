@@ -8,9 +8,10 @@
  */
 import {
   FBA_JOB_STATUSES, FBA_PLAN_VIEWS, FBA_SEND_COPY, fbaOwnCarrier, fbaPlacementCurrency,
-  type FbaChoiceRequest, type FbaOwnCarrier, type FbaPlanListAnswer, type FbaPlanListView, type FbaDeliveryWindowOption, type FbaFee, type FbaMoney, type FbaPlacementOption, type FbaPlacementShipment,
+  type FbaBookRequest, type FbaChoiceRequest, type FbaOwnCarrier, type FbaPlanListAnswer, type FbaPlanListView, type FbaDeliveryWindowOption, type FbaFee, type FbaMoney, type FbaPlacementOption, type FbaPlacementShipment,
   type FbaPlanLineView, type FbaPlanStatus, type FbaPlanStep, type FbaPlanView, type FbaShipmentView, type FbaShippedRequest, type FbaTransportOption,
 } from '@nexus/shared/fba-send'
+import { fbaChoicePrice, type FbaChoicePrice } from '@nexus/shared/fba-booking'
 import { CASE_COPY } from '@nexus/shared/stock-cases'
 import type { Tone } from '@/design-system/primitives'
 import { commandConflictMessage, type CommandConflict } from '@/lib/command-key'
@@ -44,6 +45,7 @@ export const DRAWER_COPY = {
   noOptions: 'Amazon offered no placement option. Cancel the plan, or try again later.',
   discount: (text: string) => `discount ${text}`,
   confirmTitle: 'Confirm with Amazon?',
+  costs: (price: string) => `Costs ${price}.`,
   back: 'Back',
   confirming: 'Confirming…',
   shippedTitle: 'Mark shipped?',
@@ -471,6 +473,33 @@ export function choicePayload(option: FbaPlacementOption, picks: ChoicePicks): F
       }
     }),
   }
+}
+
+/**
+ * What a booking sends: the choice and its exact price as the screen shows it (`shownPrice`; the server books only at that
+ * price), or why this choice has no price to book at.
+ */
+export function bookingOf(
+  plan: Pick<FbaPlanView, 'options' | 'packing'>, option: FbaPlacementOption, picks: ChoicePicks, nowIso: string,
+): { ok: true; price: FbaChoicePrice; request: FbaBookRequest } | { ok: false; words: string } {
+  const choice = choicePayload(option, picks)
+  const read = fbaChoicePrice(plan.options, plan.packing, choice, nowIso)
+  if (read.ok === false) return read
+  const { carrierCents, feeCents, currency } = read.price
+  return { ok: true, price: read.price, request: { ...choice, shownPrice: { carrierCents, feeCents, currency } } }
+}
+
+/** "€27.40 (fee €4.00)": the whole price of a booking; null = Amazon charges nothing (your own carrier, no fee). */
+export function bookingPrice(price: Pick<FbaChoicePrice, 'totalCents' | 'feeCents' | 'currency'>): string | null {
+  if (price.totalCents <= 0) return null
+  const money = (cents: number) => moneyText({ amount: cents / 100, currency: price.currency })
+  return `${money(price.totalCents)}${price.feeCents > 0 ? ` (fee ${money(price.feeCents)})` : ''}`
+}
+
+/** A booking came back to the person: nothing is booked, and why (the server's words). */
+export function notBooked(plan: Pick<FbaPlanView, 'status' | 'message'>): { title: string; text: string } | null {
+  const said = plan.status === 'WAITING_FOR_CHOICE' ? /^Nothing was booked: (.+)$/s.exec(plan.message ?? '')?.[1]?.trim() : null
+  return said ? { title: 'Nothing was booked', text: `${said[0].toUpperCase()}${said.slice(1)}${/[.!?]$/.test(said) ? '' : '.'}` } : null
 }
 
 /* ── the shipments (READY_TO_SHIP and after) ──────────────────────────────────────────────────── */

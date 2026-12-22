@@ -2,7 +2,7 @@
 
 /**
  * Outbound › FBA send window — step 3 "Pack & weigh" (FBA v3 FW-30, boards F52FbaSendPackWeigh 1440 + F52 phone 390): the
- * packing station in the window's Now, for a draft after "Next: pack & weigh" and for a plan at BOXES whose real boxes are
+ * packing station in the window's Now, for a draft whose boxes are packed first and for a plan at BOXES whose real boxes are
  * not all with Amazon yet.
  *
  *   packing   the box card (Box 9 of 15 · SKU · case of 6 │ scan field │ n of m scanned │ weight │ L × W × H │ 3 photos)

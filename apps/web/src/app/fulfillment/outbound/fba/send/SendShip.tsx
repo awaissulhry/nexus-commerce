@@ -1,9 +1,9 @@
 'use client'
 
 /**
- * Outbound › FBA — the send window's Ship & track step (FBA v3 FW-34, boards F56 FbaSendShipTrack + F56 phone). Words and
- * rules: `sendShipModel.ts` (pure, tested). The one write (Confirm shipped: POST …/shipments/:id/shipped) stays with the
- * window, which asks once; nothing here sends anything.
+ * Outbound › FBA — the shipments of a send: typing an own carrier's tracking before Shipped, and the way to Amazon after
+ * it (FBA v3 FW-34, boards F56 FbaSendShipTrack + F56 phone). Words and rules: `sendShipModel.ts` (pure, tested). The one
+ * write (Shipped) is the window's footer; nothing here sends anything.
  *
  *   SendShip     one card a shipment: its state, the boxes with tracking, the hold, and a row a box — Amazon's number
  *                (partnered) or a field to paste or scan it (own carrier). A phone shows the card and "Scan tracking".
@@ -12,7 +12,7 @@
 import { useState, type ClipboardEvent } from 'react'
 import { AlertTriangle, MapPin, ScanBarcode, Truck } from 'lucide-react'
 
-import type { FbaPlanView, FbaShipmentView } from '@nexus/shared/fba-send'
+import type { FbaPlanView } from '@nexus/shared/fba-send'
 
 import { CountMeter } from '@/design-system/charts/count-meter'
 import { StageBar } from '@/design-system/charts/stage-bar'
@@ -20,31 +20,26 @@ import { Banner, Modal, SummaryTable, Timeline } from '@/design-system/component
 import { CameraScan, ScanInput } from '@/design-system/floor'
 import { Button, Input, Pill } from '@/design-system/primitives'
 
-import { DRAWER_COPY, fillDown, type TrackingDraft } from '@/app/products/[id]/edit/_studio/matrix/fba/plansDrawer'
-import { SHIP_COPY, confirmLabel, confirmable, nextScan, shipEvents, type ShipCard } from './sendShipModel'
+import { fillDown, type TrackingDraft } from '@/app/products/[id]/edit/_studio/matrix/fba/plansDrawer'
+import { SHIP_COPY, nextScan, shipEvents, type ShipCard } from './sendShipModel'
 import s from './sendShip.module.css'
 
-export function SendShip({ plan, cards, typed, onTyped, flag, note, narrow, now, heldReason, onShip, onScan }: {
+export function SendShip({ plan, cards, typed, onTyped, flag, narrow, now, heldReason, onScan }: {
   plan: FbaPlanView
   cards: readonly ShipCard[]
   typed: Readonly<Record<string, TrackingDraft>>
   onTyped: (shipmentId: string, draft: TrackingDraft) => void
   /** "Amazon shows LEJ1 in transit since …, but nobody marked it shipped here." */
   flag: string | null
-  /** The box labels' link when the browser blocked the tab, or why they did not open. */
-  note: { message: string; url: string | null } | null
   narrow: boolean
   now: number
   heldReason: string | null
-  onShip: (shipment: FbaShipmentView) => void
   onScan: (shipmentId: string) => void
 }) {
   const events = shipEvents(plan, now)
-  const open = confirmable(plan, cards)
   return (
     <div className={s.now}>
       {flag && <p className={s.flag}><AlertTriangle size={14} aria-hidden /><span>{flag}</span></p>}
-      {note && <Banner tone={note.url ? 'info' : 'danger'}>{note.message} {note.url && <a className="nds-cell-title-link" href={note.url} target="_blank" rel="noopener noreferrer">{DRAWER_COPY.labelsLink}</a>}</Banner>}
       {cards.length === 0 && <p className={s.note}>Amazon has not named the shipments yet.</p>}
       <div className={s.cards} data-one={cards.length === 1 || undefined}>
         {cards.map((c) => (
@@ -65,13 +60,7 @@ export function SendShip({ plan, cards, typed, onTyped, flag, note, narrow, now,
                 <p className={s.note}>{c.missing}</p>
                 <Button className={s.touch} heldReason={heldReason} onClick={() => onScan(c.id)}><ScanBarcode size={14} aria-hidden /> {SHIP_COPY.scan}</Button>
               </>
-            ) : c.total > 0 && <BoxTable card={c} typed={typed[c.id] ?? {}} onTyped={(d) => onTyped(c.id, d)} held={heldReason} />}
-            {/* The footer confirms one shipment; with more than one still here each card has its own. */}
-            {open.length > 1 && open.includes(c) && (
-              <div className={s.actions}>
-                <Button size="sm" className={s.touch} heldReason={heldReason ?? c.held} onClick={() => onShip(c.shipment)}><Truck size={13} aria-hidden /> {confirmLabel(c)}</Button>
-              </div>
-            )}
+            ) : c.total > 0 && !(c.open && c.partnered && !c.tracked) && <BoxTable card={c} typed={typed[c.id] ?? {}} onTyped={(d) => onTyped(c.id, d)} held={heldReason} />}
           </section>
         ))}
       </div>

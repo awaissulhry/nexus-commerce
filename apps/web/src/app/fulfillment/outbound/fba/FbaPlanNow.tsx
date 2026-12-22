@@ -6,7 +6,7 @@
  * The words and every rule live in `fbaPlanNowModel.ts` (pure, tested); writes stay in FbaPlanModal (one ask, one key).
  */
 import { createContext, useContext, type ReactNode } from 'react'
-import { Clock, Info } from 'lucide-react'
+import { Clock } from 'lucide-react'
 
 import type { FbaPlanView } from '@nexus/shared/fba-send'
 
@@ -15,7 +15,7 @@ import { Countdown } from '@/design-system/components'
 import { Pill, RadioCard } from '@/design-system/primitives'
 
 import { whenWords } from '../../_lib/whenWords'
-import { nowTitle, optionCards, optionsMax, pickNote, type OptionCard } from './fbaPlanNowModel'
+import { nowTitle, optionCards, optionsMax, type OptionCard } from './fbaPlanNowModel'
 import s from './planNow.module.css'
 
 const TIME_ZONE = 'Europe/Rome'
@@ -37,7 +37,7 @@ function NowHead({ plan, right }: { plan: FbaPlanView; right?: ReactNode }) {
 
 /* ── pick ─────────────────────────────────────────────────────────────────────────────────────── */
 
-/** "Options end in 21 h 14 m · 15 Dec 07:56" (F09, F53): the countdown to Amazon's expiry. In the send window it sits in
+/** "Price ends in 21 h 14 m · 15 Dec 07:56" (F09, F53): the countdown to Amazon's expiry. In the send window it sits in
  *  the Now title row, next to the live note. */
 export function OptionsCountdown({ plan }: { plan: FbaPlanView }) {
   const ends = plan.options?.expiresAt ?? null
@@ -45,18 +45,16 @@ export function OptionsCountdown({ plan }: { plan: FbaPlanView }) {
   return (
     <span className={s.countdown}>
       <Clock size={13} aria-hidden className={s.clock} />
-      <Countdown to={ends} label={(left) => `Options end in ${left}`} doneLabel="Options ended" />
+      <Countdown to={ends} label={(left) => `Price ends in ${left}`} doneLabel="Prices expired" />
       <span className={s.muted}>· {whenWords(ends, { timeZone: TIME_ZONE })}</span>
     </span>
   )
 }
 
-export function PlanNowPick({ plan, chosenId, onChoose, below }: {
+export function PlanNowPick({ plan, chosenId, onChoose }: {
   plan: FbaPlanView
   chosenId: string | null
   onChoose: (id: string) => void
-  /** The chosen option's carrier selects (more than one quote), from the window. */
-  below?: ReactNode
 }) {
   const cards = optionCards(plan)
   const max = optionsMax(cards)
@@ -70,8 +68,6 @@ export function PlanNowPick({ plan, chosenId, onChoose, below }: {
           <OptionCardView key={card.id} plan={plan} card={card} max={max} on={card.id === chosenId} onChoose={onChoose} />
         ))}
       </div>
-      {below}
-      <p className={s.note}><Info size={13} aria-hidden /> {pickNote(plan, plan.options?.readAt ?? null, (iso) => whenWords(iso, { timeZone: TIME_ZONE }))}</p>
     </section>
   )
 }

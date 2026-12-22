@@ -8,6 +8,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 
 import type { FbaPlanView } from '@nexus/shared/fba-send'
+import { startForm, summarize } from '@/app/products/[id]/edit/_studio/matrix/fba/sendToFba'
 import { planActions } from './fbaShipments'
 
 vi.mock('next/navigation', () => ({ usePathname: () => '/fulfillment/outbound/fba', useSearchParams: () => new URLSearchParams('') }))
@@ -23,6 +24,7 @@ vi.mock('@/design-system/patterns', async (original) => ({
 }))
 
 const { FbaPlanModal, PlanOverview, PlanShipments, PlanTimeline } = await import('./FbaPlanModal')
+const { SendQuantities } = await import('./send/SendQuantities')
 
 /** The actors as the plan read carries them today: an e-mail and a user id. Neither may reach the screen. */
 const EMAIL = 'sara.m@example-shop.it'
@@ -47,6 +49,46 @@ const plan = (over: Partial<FbaPlanView> = {}): FbaPlanView => ({
 
 const html = (el: ReturnType<typeof createElement>) => renderToStaticMarkup(el)
 const noop = () => {}
+
+const windowOf = (p: FbaPlanView, isOwner: boolean | null, heldReason: string | null = null) => html(createElement(FbaPlanModal, {
+  open: true, plan: p, loading: false, error: null, onRetryRead: noop, readAt: null, tab: 'overview', nav: {}, onClose: noop, heldReason, isOwner,
+  onApplied: noop, onChanged: noop, onGone: noop, onNotice: noop, returnFocusTo: () => null,
+} as never))
+const buttons = (out: string) => (out.match(/<button[^]*?<\/button>/g) ?? [])
+
+describe('a draft: one list, one press', () => {
+  const draft = plan({ status: 'DRAFT', step: null, shipments: [], confirmedAt: null, confirmedBy: null, units: 36, skus: 4, can: { ...plan().can, edit: true, send: true, discard: true } })
+  const sku = (productId: string, free: number) => ({
+    productId, sku: productId, msku: productId, name: `Jacket ${productId}`, caseSizes: [], unitWeightKg: 1.9, unit: { lengthCm: 50, widthCm: 40, heightCm: 10 }, onHand: free, free, freeSealed: [], freeLoose: free,
+    prepOwner: null, labelOwner: null, openPlanUnits: 0,
+  })
+  const line = (productId: string, looseUnits: number) => ({ productId, cases: [], looseUnits })
+  const sendDraft = {
+    market: 'IT', markets: [{ code: 'IT', marketplaceId: 'm', name: 'Amazon IT', accountId: 'a' }], from: { locationId: 'l', code: 'IT-MAIN', name: 'Main' },
+    locations: [{ locationId: 'l', code: 'IT-MAIN', name: 'Main', town: 'Riccione' }], address: { missing: [], summary: '' }, readyToShipOn: '2026-12-23', today: '2026-12-22',
+    mixedBox: { lengthCm: 60, widthCm: 40, heightCm: 40, emptyKg: 1, maxKg: 22.5 }, skus: [sku('BLK-M', 10), sku('BLK-L', 31)], lines: [line('BLK-M', 4), line('BLK-L', 25)],
+  } as never
+
+  it('the window has one primary button, "Get Amazon’s price", and no Next, no tabs, no second list', () => {
+    const out = windowOf(draft, true)
+    const primary = buttons(out).filter((b) => /nds-btn[^"]*primary/.test(b))
+    expect(primary).toHaveLength(1)
+    expect(primary[0]).toContain('Get Amazon’s price')
+    expect(out).not.toMatch(/Next:|role="tablist"|Send to Amazon/)
+  })
+
+  it('around the list: From, To, Ready, Add SKUs, who preps, the box, the total (the grid draws its rows in a browser only)', () => {
+    const form = startForm(sendDraft)
+    const parts = {
+      draft: sendDraft, form, summary: summarize(sendDraft, form), reading: false, disabled: false, onForm: noop, need: { facts: null, error: null, again: noop },
+      onFrom: noop, onMarket: noop, onAdd: noop, onRemove: noop, weights: { fields: [], typed: {}, onTyped: noop, onSplit: noop, blocked: null, asking: false },
+    }
+    const out = html(createElement(SendQuantities, { plan: draft, parts, now: 0 } as never))
+    for (const words of ['From', 'To', 'Ready', 'Add SKUs', 'We prep and label', 'Loose units go in', '2 SKUs · 29 units']) expect(out).toContain(words)
+    // Why is closed until it is pressed: a short page.
+    expect(out).not.toMatch(/aria-expanded="true"/)
+  })
+})
 
 describe('the plan window', () => {
   it('Overview: the plan card, Also in Nexus, the ready-to-ship sentence', () => {
@@ -73,7 +115,7 @@ describe('the plan window', () => {
   it('never an e-mail or a user id on screen: "A teammate" in their place', () => {
     const out = [
       html(createElement(PlanOverview, { plan: plan(), error: null, heldReason: null, onRetry: noop, retrying: false, choice: null })),
-      html(createElement(PlanShipments, { plan: plan(), heldReason: null, onShip: noop, onLabels: noop, labelsBusy: null, labelsNote: null })),
+      html(createElement(PlanShipments, { plan: plan() })),
       html(createElement(PlanTimeline, { plan: plan() })),
     ].join('')
     expect(out).not.toContain(EMAIL)
@@ -92,11 +134,11 @@ describe('the plan window', () => {
   })
 
   it('Shipments: a card per shipment with Amazon\'s status; a draft says it is not sent yet', () => {
-    const out = html(createElement(PlanShipments, { plan: plan(), heldReason: null, onShip: noop, onLabels: noop, labelsBusy: null, labelsNote: null }))
+    const out = html(createElement(PlanShipments, { plan: plan() }))
     expect(out).toContain('FBA19X7K2M')
     expect(out).toContain('Amazon: working')
     expect(out).toContain('None was typed') // shipped without tracking: an honest past, not "typed later"
-    const draft = html(createElement(PlanShipments, { plan: plan({ status: 'DRAFT', shipments: [] }), heldReason: null, onShip: noop, onLabels: noop, labelsBusy: null, labelsNote: null }))
+    const draft = html(createElement(PlanShipments, { plan: plan({ status: 'DRAFT', shipments: [] }) }))
     expect(draft).toContain('Not sent to Amazon yet')
   })
 
@@ -109,16 +151,56 @@ describe('the plan window', () => {
   })
 })
 
+describe('Amazon’s price: one card, one press', () => {
+  const ups = (amount: number) => ({ transportationOptionId: `ups-${amount}`, shipmentId: 'sh1', carrierName: 'UPS', carrierCode: 'UPSN', shippingMode: 'GROUND_SMALL_PARCEL', shippingSolution: 'AMAZON_PARTNERED_CARRIER', quote: { cost: { amount, currency: 'EUR' }, expiresAt: null, voidableUntil: '2099-12-23T09:00:00Z' }, preconditions: [] })
+  const own = { ...ups(0), transportationOptionId: 'own', carrierName: null, carrierCode: null, shippingSolution: 'USE_YOUR_OWN_CARRIER', quote: null }
+  const opt = (id: string, transport: object[], fee: number) => ({
+    placementOptionId: id, status: 'OFFERED', expiresAt: null, discounts: [], fees: fee ? [{ type: 'FEE', target: 'Placement Services', description: null, value: { amount: fee, currency: 'EUR' } }] : [],
+    shipments: [{ shipmentId: 'sh1', destinationFc: 'MXP5', destinationTown: null, transport, deliveryWindows: [] }],
+  })
+  const waiting = (placements: object[], over: Partial<FbaPlanView> = {}) => plan({
+    status: 'WAITING_FOR_CHOICE', step: 'CONFIRM', shipments: [], confirmedAt: null, confirmedBy: null, message: null, steps: [], costs: null, packing: null,
+    options: { readAt: '2026-12-22T09:00:00Z', expiresAt: '2099-12-22T21:00:00Z', placements } as never, can: { ...plan().can, choose: true, askAgain: true, newOptions: false, cancel: true }, ...over,
+  } as never)
+  const primary = (out: string) => buttons(out).filter((b) => /nds-btn[^"]*primary/.test(b))
+
+  it('the free option is on the card and on the one primary button; the words say what it costs', () => {
+    const out = windowOf(waiting([opt('cheap', [ups(10)], 4), opt('free', [ups(23.4), own], 0)]), false)
+    expect(primary(out)).toHaveLength(1)
+    expect(primary(out)[0]).toContain('Book · €23.40')
+    expect(primary(out)[0]).not.toContain('aria-disabled="true"')
+    for (const words of ['UPS parcel · 1 shipment to MXP5', 'No Amazon fee', 'Costs €23.40.', 'Change']) expect(out).toContain(words)
+    // The other options are closed until "Change".
+    expect(out).not.toMatch(/Option A|Pick option|Next:/)
+  })
+
+  it('only options with a fee: the Owner books, anybody else is held with the reason', () => {
+    const p = waiting([opt('a', [ups(23.4)], 4)])
+    expect(primary(windowOf(p, true))[0]).toContain('Book · €27.40 (fee €4.00)')
+    expect(primary(windowOf(p, true))[0]).not.toContain('aria-disabled="true"')
+    expect(primary(windowOf(p, false))[0]).toMatch(/aria-disabled="true"/)
+    expect(windowOf(p, false)).toContain('Only the Owner accepts an Amazon fee')
+  })
+
+  it('a booking that came back: nothing was booked, and the button has the new price', () => {
+    const out = windowOf(waiting([opt('a', [ups(25.1)], 0)], { message: 'Nothing was booked: Amazon\'s price is now €25.10' }), true)
+    expect(out).toContain('Nothing was booked')
+    expect(primary(out)[0]).toContain('Book · €25.10')
+  })
+
+  it('no carrier of Amazon: no price button, the own carrier in its place', () => {
+    const out = windowOf(waiting([opt('a', [own], 0)]), true)
+    expect(out).toContain('Amazon offers no carrier for this send')
+    expect(primary(out)).toHaveLength(1)
+    expect(primary(out)[0]).toContain('Use my own carrier')
+  })
+})
+
 describe('a send that stands at a packing fee (Owner, 2026-12-17)', () => {
   const stop = (offered: object | null) => plan({
     status: 'FAILED', step: 'PACK', confirmedAt: null, shipments: [], message: 'the same words', packingFee: { offered } as never,
     steps: [{ step: 'PACK', call: null, operationId: null, shipmentId: null, startedAt: '2026-12-17T09:00:00Z', finishedAt: '2026-12-17T09:00:00Z', result: 'FAILED', problems: [], note: null }],
   })
-  const windowOf = (p: FbaPlanView, isOwner: boolean | null, heldReason: string | null = null) => html(createElement(FbaPlanModal, {
-    open: true, plan: p, loading: false, error: null, onRetryRead: noop, readAt: null, tab: 'overview', nav: {}, onClose: noop, heldReason, isOwner,
-    onApplied: noop, onChanged: noop, onGone: noop, onNotice: noop, returnFocusTo: () => null,
-  } as never))
-  const buttons = (out: string) => (out.match(/<button[^]*?<\/button>/g) ?? [])
   const offered = { packingOptionId: 'po-1', feeCents: 1250, currency: 'EUR' }
 
   it('the Owner: a warning and one button with the price; no "Amazon refused", no "Try again"', () => {

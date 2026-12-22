@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import type { SupplyLaneStatus, SupplyStatus } from '@nexus/shared/supply-status'
 import {
   DEFAULT_DESK, DESK_COUNT_URL, actsInWords, addressHasDeskKeys, amazonCoverWords, atRiskCount, atRiskSummary, deskAddress, deskCsv,
-  deskListUrl, deskQuery, hasFilters, ownCoverWords, pageCards, pageCardsLine, whereChips, whereCountsOf, shownSize, worstSize, worstWords,
+  deskListUrl, deskQuery, hasFilters, ownCoverWords, pageCards, pageCardsLine, whereChips, whereCountsOf, sendPress, shownSize, worstSize, worstWords,
 } from './deskModel'
 
 const lane = (over: Partial<SupplyLaneStatus> = {}): SupplyLaneStatus => ({
@@ -127,6 +127,19 @@ describe('a row', () => {
     expect(actsInWords(status())).toBe('Replenishment')
     expect(actsInWords(status({ next: { words: 'Send 24 to Amazon', page: 'outbound', href: '/fulfillment/outbound/fba?sku=X', waits: false, late: false } }))).toBe('Outbound › FBA')
     expect(actsInWords(status({ next: { words: 'Nothing to do', page: null, href: null, waits: false, late: false } }))).toBeNull()
+  })
+
+  it('a step to Amazon is one press, with the units the send opens with; other steps keep their page', () => {
+    const fba = (over: Partial<SupplyStatus['pipeline']['fba']>, next: Partial<SupplyStatus['next']> = {}, level: SupplyStatus['level'] = 'CRITICAL') => {
+      const s = status({ level, next: { words: 'Send 25 to Amazon', page: 'outbound', href: '/fulfillment/outbound/fba?sku=X', waits: false, late: false, ...next } })
+      return sendPress({ ...s, pipeline: { ...s.pipeline, fba: { ...s.pipeline.fba, ...over } } })
+    }
+    expect(fba({ sendQty: 25 })).toEqual({ label: 'Send 25 units', shown: 25, productIds: ['p1'] })
+    expect(fba({ sendQty: 4, inDrafts: 21 })).toEqual({ label: 'Continue the draft', shown: null, productIds: ['p1'] })
+    expect(fba({ sendQty: 25, inPlans: 30 }, { waits: true })).toBeNull()
+    expect(fba({ sendQty: null })).toBeNull()
+    expect(fba({ sendQty: 0 }, {}, 'OVER')).toBeNull()
+    expect(sendPress(status())).toBeNull()
   })
 
   it('exports words, quoting what needs it', () => {

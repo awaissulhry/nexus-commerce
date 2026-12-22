@@ -27,7 +27,8 @@
  *    FBA_RECHECK_MS` and the run ends; the resume job (or the next dispatch) continues it. No HTTP request waits.
  *  - Amazon writes off / account sign-in / rate wait → HELD (resumes by itself); Amazon refuses → FAILED with Amazon's
  *    problems verbatim ("Try again" re-runs the step); no answer / 5xx → the same step again later.
- *  - Writes `fba.plan_changed` in the transaction of every status / step change. Never touches stock (holds and the
+ *  - Writes `fba.plan_changed` in the transaction of every status / step change, and the bell's notice when a person is
+ *    needed (plan-notify.ts: one per event, a step that runs again writes none). Never touches stock (holds and the
  *    Shipped movement are Part C's).
  */
 import type { Prisma } from '@prisma/client'
@@ -52,6 +53,7 @@ import { amazonHasBoxes, boxesFingerprint, boxesStanding, FBA_BOXES_UNCLEAR_WORD
 import { carriersAtAmazon, confirmStanding, FBA_BOOKING_ABSENT_WORDS, FBA_BOOKING_STOPPED_WORDS, FBA_BOOKING_UNCLEAR_WORDS, openBookingOf, placementAtAmazon, type FbaConfirmCall } from './booking-once.js'
 import { agreedPriceAtAmazon, feeOf, transportOf } from './price-now.js'
 import { palletGate } from './pallet-gate.js'
+import { fbaSendNotice, readSendAddress, writeSendNotice } from './plan-notify.js'
 import { caseSizesOf } from '../stock/stock-cases.service.js'
 import { FBA_NOT_AT_AMAZON, FBA_PACKING_FEE, fbaPackingFee, fbaPackingFeeWords } from '@nexus/shared/fba-booking'
 import type { CaseCount } from '@nexus/shared/stock-cases'
@@ -104,8 +106,11 @@ class StillRunning extends Error { constructor(readonly why = 'still running at 
 class CancelRequested extends Error {}
 /** The plan moved under the run (another writer): re-read and go on from its new status. */
 class PlanMoved extends Error {}
-/** Nothing of the booking is at Amazon and it must not go: the plan waits for a person again, with these words. */
-class BackToPerson extends Error {}
+/** Nothing of the booking is at Amazon and it must not go: the plan waits for a person again, with these words. `options` =
+ *  Amazon's price moved: the options with the new one. */
+class BackToPerson extends Error {
+  constructor(message: string, readonly options?: FbaPlanOptions) { super(message) }
+}
 /** Amazon (or the box rule) refused: the plan is FAILED with these problems. `logged` = the step log already has them. */
 class StepFailed extends Error {
   constructor(message: string, readonly problems: FbaAmazonProblem[], readonly call: FbaAmazonOperation | null = null,
@@ -173,6 +178,8 @@ async function mutate(ctx: Ctx, change: (row: PlanRow) => Prisma.FbaInboundPlanV
     const status = typeof data.status === 'string' ? data.status : row.status
     const step = typeof data.currentStep === 'string' ? data.currentStep : row.currentStep
     const announce = status !== row.status || step !== row.currentStep
+    const notice = status !== row.status ? fbaSendNotice(status, typeof data.lastError === 'string' ? data.lastError : null) : null
+    const to = notice ? await readSendAddress(ctx.id) : null
     // Strictly later than the row's own stamp, so the compare-and-set of a concurrent writer always sees a change.
     const updatedAt = new Date(Math.max(Date.now(), row.updatedAt.getTime() + 1))
     const written = await prisma.$transaction(async tx => {
@@ -181,6 +188,7 @@ async function mutate(ctx: Ctx, change: (row: PlanRow) => Prisma.FbaInboundPlanV
       if (announce) {
         await publishEvent(tx as never, 'fba.plan_changed', { planId: ctx.id, status, step, productIds: ctx.productIds.slice(0, FBA_EVENT_MAX_PRODUCTS) })
       }
+      if (notice && to) await writeSendNotice(tx, to, notice)
       return true
     })
     if (written) {
@@ -988,7 +996,7 @@ async function confirmStep(ctx: Ctx): Promise<StepResult> {
     const boxes = boxesStanding(stepsOf(ctx.row), null, ctx.now())
     if (boxes.state === 'GOING' || boxes.state === 'UNCLEAR') throw new BackToPerson(`Nothing was booked: ${FBA_BOXES_UNCLEAR_WORDS}`)
     const price = agreed ? await priceNow() : null
-    if (price && price.ok === false && !price.placed) throw new BackToPerson(`Nothing was booked: ${price.words}`)
+    if (price && price.ok === false && !price.placed) throw new BackToPerson(`Nothing was booked: ${price.words}`, price.options)
   }, () => amazon.confirmPlacementOption(accountId, planId, placement.placementOptionId))
 
   // 2. One FBAShipment per Amazon shipment, by its FBA15… id (the status poll reads them).
@@ -1292,7 +1300,7 @@ async function waitPlan(ctx: Ctx, at: Date): Promise<void> {
 async function handleError(ctx: Ctx, error: unknown): Promise<StepResult> {
   if (error instanceof CancelRequested || error instanceof PlanMoved) return 'continue'
   if (error instanceof BackToPerson) {
-    await mutate(ctx, () => ({ status: 'WAITING_FOR_CHOICE', currentStep: 'CONFIRM', confirmedBy: null, confirmedAt: null, nextCheckAt: null, lastError: error.message, lastErrorAt: ctx.now() }), ['CONFIRMING'])
+    await mutate(ctx, () => ({ status: 'WAITING_FOR_CHOICE', currentStep: 'CONFIRM', confirmedBy: null, confirmedAt: null, nextCheckAt: null, lastError: error.message, lastErrorAt: ctx.now(), ...(error.options ? { options: json(error.options) } : {}) }), ['CONFIRMING'])
     return 'stop'
   }
   if (error instanceof StillRunning) {

@@ -16,11 +16,13 @@
  * owns the numbers and the runner reads them from getShipment.
  * Twice (double-click, resend, two tabs) = once: `shippedAt` is set only where it is null; the second call is a no-op
  * that answers the plan.
+ * The whole send with one press (Easy Send): `markPlanShipped` marks its shipments one after another, each in its own
+ * transaction, so one that fails undoes nothing and the next press finishes what is left. Only a person presses it.
  */
 import type { Prisma } from '@prisma/client'
 import {
   fbaIsPartnered,
-  type FbaLabelsAnswer, type FbaPlanStatus, type FbaPlanView, type FbaShipmentBox, type FbaShipmentTracking, type FbaShipmentTransport, type FbaShippedRequest,
+  type FbaLabelsAnswer, type FbaPlanShippedAnswer, type FbaPlanShippedRequest, type FbaPlanShippedRow, type FbaPlanStatus, type FbaPlanView, type FbaShipmentBox, type FbaShipmentTracking, type FbaShipmentTransport, type FbaShippedRequest,
 } from '@nexus/shared/fba-send'
 import prisma from '../../db.js'
 import { logger } from '../../utils/logger.js'
@@ -32,7 +34,7 @@ import { sealedByLevel } from '../stock/stock-cases.service.js'
 import type { CaseChange, CaseCount } from '@nexus/shared/stock-cases'
 import { lineCaseCounts, planViewIn, readPlan } from './read.service.js'
 import { dispatchSoon, FBA_SEND_HOLD_TTL_MS, lockPlan, publishPlanChanged } from './send.service.js'
-import { FbaSendError, type FbaActor } from './contract.js'
+import { FbaSendError, type FbaActor, type FbaPerson } from './contract.js'
 
 const TX_OPTIONS = { isolationLevel: 'ReadCommitted' as const, maxWait: 5_000, timeout: 60_000 }
 const list = <T>(value: unknown): T[] => (Array.isArray(value) ? (value as T[]) : [])
@@ -79,6 +81,18 @@ function caseSizeOfBox(box: FbaShipmentBox, line: { msku: string; caseCounts: re
 
 /** "Mark shipped" for one Amazon shipment (`shipmentId` = FBAShipment.id). See the file header. */
 export async function markShipped(shipmentId: string, req: FbaShippedRequest, who: FbaActor): Promise<FbaPlanView> {
+  const { planRowId, view: moved } = await markOne(shipmentId, req, who)
+  if (moved) {
+    await dispatchSoon(planRowId) // TRACKING: the job sends the typed numbers to Amazon, or reads a partnered carrier's
+    return moved
+  }
+  const view = await readPlan(planRowId)
+  if (!view) throw new FbaSendError('NOT_FOUND', 'FBA plan not found')
+  return view
+}
+
+/** One shipment's units leave, in one transaction. `view` = the plan after it; null = it was marked before, nothing moved. */
+async function markOne(shipmentId: string, req: FbaShippedRequest, who: FbaActor): Promise<{ planRowId: string; view: FbaPlanView | null }> {
   const head = await prisma.fBAShipment.findUnique({ where: { id: String(shipmentId ?? '') }, select: { planRowId: true } })
   if (!head?.planRowId) throw new FbaSendError('NOT_FOUND', 'FBA shipment not found')
   const planRowId = head.planRowId
@@ -195,11 +209,7 @@ export async function markShipped(shipmentId: string, req: FbaShippedRequest, wh
     throw error
   }
 
-  if (!('committed' in outcome)) {
-    const view = await readPlan(planRowId)
-    if (!view) throw new FbaSendError('NOT_FOUND', 'FBA plan not found')
-    return view
-  }
+  if (!('committed' in outcome)) return { planRowId, view: null }
   for (const { productId, result } of outcome.committed) {
     try {
       await afterStockMovementCommit({ productId, reason: 'FBA_TRANSFER_OUT' }, result)
@@ -207,8 +217,93 @@ export async function markShipped(shipmentId: string, req: FbaShippedRequest, wh
       logger.warn('[fba-ship] post-commit stock work failed (the drain cron retries)', { productId, error: error instanceof Error ? error.message : String(error) })
     }
   }
-  await dispatchSoon(planRowId) // TRACKING: the job sends the typed numbers to Amazon, or reads a partnered carrier's
-  return outcome.view!
+  return { planRowId, view: outcome.view! }
+}
+
+/** Amazon cancelled or deleted the shipment: it takes no units, so none may leave. */
+const amazonCancelled = (shipment: { status: string; amazonStatus: string | null }): boolean =>
+  [shipment.status, shipment.amazonStatus].some((status) => /^(CANCELLED|DELETED)$/i.test(status ?? ''))
+
+/** The tracking of a whole send: one row per box at most, each a box of this send. A row without a number is not sent yet. */
+function planTracking(req: FbaPlanShippedRequest, boxIds: ReadonlySet<string>): Array<{ boxId: string; trackingId: string }> {
+  const sent = req && typeof req === 'object' ? req.tracking : undefined
+  if (sent === undefined || sent === null) return []
+  if (!Array.isArray(sent)) throw new FbaSendError('TRACKING_INVALID', 'Send the tracking as a list of { boxId, trackingId }')
+  const rows = sent.map((row) => ({
+    boxId: typeof row?.boxId === 'string' ? row.boxId.trim() : '',
+    trackingId: typeof row?.trackingId === 'string' ? row.trackingId.trim() : '',
+  }))
+  const unknown = rows.filter((row) => !boxIds.has(row.boxId))
+  if (unknown.length > 0) throw new FbaSendError('TRACKING_INVALID', `Not a box of this send: ${unknown.map((row) => row.boxId || '(no box)').join(', ')}`)
+  if (new Set(rows.map((row) => row.boxId)).size !== rows.length) throw new FbaSendError('TRACKING_INVALID', 'A box is named twice')
+  return rows.filter((row) => row.trackingId)
+}
+
+/**
+ * Easy Send — one press on Shipped marks every shipment of the send (`planId` = the plan). `markOne` per shipment, so the
+ * units of each leave exactly once whoever presses, how often, and whatever was marked before. A shipment that fails is
+ * answered with its reason and the others stand; the next press takes only what is left. What Amazon cancelled is left out.
+ * Refused as a whole, before anything moves: no such plan, not ready to ship, tracking that names a wrong box.
+ */
+export async function markPlanShipped(planId: string, req: FbaPlanShippedRequest, who: FbaPerson): Promise<FbaPlanShippedAnswer> {
+  const plan = await prisma.fbaInboundPlanV2.findUnique({ where: { id: String(planId ?? '') }, select: { id: true, status: true, source: true } })
+  if (!plan || plan.source === null) throw new FbaSendError('NOT_FOUND', 'FBA plan not found')
+  const shipments = await prisma.fBAShipment.findMany({
+    where: { planRowId: plan.id },
+    select: { id: true, shipmentId: true, destinationFC: true, status: true, amazonStatus: true, shippedAt: true, boxes: true, transport: true },
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+  })
+  const left = shipments.filter((shipment) => !shipment.shippedAt && !amazonCancelled(shipment))
+  if (shipments.length === 0 || (left.length > 0 && plan.status !== 'READY_TO_SHIP')) {
+    throw new FbaSendError('WRONG_STATE', 'Mark the send Shipped once Amazon\'s labels are ready (the plan is ready to ship).')
+  }
+  const boxIdsOf = (shipment: { boxes: unknown }) => list<FbaShipmentBox>(shipment.boxes).map((box) => box.boxId)
+  const tracking = planTracking(req, new Set(shipments.flatMap(boxIdsOf)))
+
+  let moved = false
+  const rows: FbaPlanShippedRow[] = []
+  for (const shipment of shipments) {
+    const row: FbaPlanShippedRow = { id: shipment.id, shipmentConfirmationId: shipment.shipmentId, destinationFc: shipment.destinationFC, result: 'SHIPPED', code: null, words: null, missingBoxIds: [] }
+    rows.push(row)
+    if (shipment.shippedAt) { row.result = 'ALREADY'; continue }
+    if (amazonCancelled(shipment)) { row.result = 'CANCELLED'; continue }
+    const boxIds = boxIdsOf(shipment)
+    const own = tracking.filter((entry) => boxIds.includes(entry.boxId))
+    try {
+      if ((await markOne(shipment.id, { tracking: own }, who)).view) moved = true
+      else row.result = 'ALREADY'
+    } catch (error) {
+      row.result = 'FAILED'
+      if (error instanceof FbaSendError) {
+        row.code = error.code
+        row.words = error.message
+        if (error.code === 'TRACKING_INVALID') row.missingBoxIds = boxIds.filter((id) => !own.some((entry) => entry.boxId === id))
+      } else {
+        logger.error('[fba-ship] one shipment of the send could not be marked shipped', { planId: plan.id, shipmentId: shipment.id, error: error instanceof Error ? error.message : String(error) })
+        row.code = 'UNEXPECTED'
+        row.words = 'Nexus could not mark it. Press again.'
+      }
+    }
+  }
+  // One dispatch for the send, after the last shipment: the job then finds every number at once.
+  if (moved) await dispatchSoon(plan.id)
+
+  const view = await readPlan(plan.id)
+  if (!view) throw new FbaSendError('NOT_FOUND', 'FBA plan not found')
+  // The answer is what the plan holds now: marked by someone else meanwhile, or saved although its answer was lost.
+  for (const row of rows) {
+    if (row.result !== 'FAILED' || !view.shipments.find((shipment) => shipment.id === row.id)?.shippedAt) continue
+    Object.assign(row, { result: 'ALREADY', code: null, words: null, missingBoxIds: [] } satisfies Partial<FbaPlanShippedRow>)
+  }
+  const failed = rows.filter((row) => row.result === 'FAILED')
+  const toMark = rows.filter((row) => row.result !== 'CANCELLED').length
+  return {
+    plan: view,
+    done: failed.length === 0,
+    shipments: rows,
+    message: failed.length === 0 ? null
+      : `${toMark - failed.length} of ${toMark} ${toMark === 1 ? 'shipment is' : 'shipments are'} marked shipped. Still open: ${failed.map((row) => `${row.shipmentConfirmationId} to ${row.destinationFc} (${row.words})`).join('; ')}`,
+  }
 }
 
 /** Labels for one Amazon shipment (contract.ts): a fresh link each time, never stored. */

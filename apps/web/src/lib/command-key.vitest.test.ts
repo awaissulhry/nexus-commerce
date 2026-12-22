@@ -307,6 +307,8 @@ describe('the API’s command receipts', () => {
       // Send to FBA (step 4) — "Add to draft" (sendToFba postDraftAdd), "Send to Amazon" (postSendDraft), and the plan
       // drawer's confirm, cancel, "Try again" and "Mark shipped" (FbaPlanDetail.tsx `send`, routes in plansDrawer.ts).
       '/api/fba/inbound/drafts',
+      // Easy Send — "Send 36 units" (the need put in the draft). No web caller yet: the Today, SKUs and Supply buttons bring it.
+      '/api/fba/inbound/drafts/from-need',
       '/api/fba/inbound/plans/:id/book',
       '/api/fba/inbound/plans/:id/cancel',
       '/api/fba/inbound/plans/:id/choice',
@@ -315,6 +317,8 @@ describe('the API’s command receipts', () => {
       '/api/fba/inbound/plans/:id/pallets/book',
       '/api/fba/inbound/plans/:id/retry',
       '/api/fba/inbound/plans/:id/send',
+      // Easy send — Shipped: one press for every shipment of the send.
+      '/api/fba/inbound/plans/:id/shipped',
       // ISR v2 F (FB-22, FW-32) — "Stop the run for this plan": a person takes one plan back from Auto.
       '/api/fba/inbound/plans/:id/stop-run',
       '/api/fba/inbound/plans/:id/void',

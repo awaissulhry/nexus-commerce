@@ -12,7 +12,7 @@
  *
  * Costs come from the server (`plan.costs`, one maths for web, list and Claude); nothing here adds money up.
  */
-import { FBA_SEND_HOLD, type FbaPlacementOption, type FbaPlanView, type FbaShipmentView } from '@nexus/shared/fba-send'
+import { type FbaPlacementOption, type FbaPlanView, type FbaShipmentView } from '@nexus/shared/fba-send'
 import { FBA_AUTO_FEE_STOP_CENTS } from '@nexus/shared/fba-limits'
 
 import { moneyWords } from '../../_lib/money'
@@ -84,8 +84,6 @@ export interface OptionCard {
    *  stops Auto within limits: FBA_AUTO_FEE_STOP_CENTS). null = the fee is not known (mixed currencies, no costs read). */
   fee: { words: string; tone: 'success' | 'warning' } | null
   rows: OptionRow[]
-  /** "Pick option A · €184.20". */
-  pickLabel: string
 }
 
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
@@ -127,7 +125,6 @@ export function optionCards(plan: FbaPlanView): OptionCard[] {
         ? { words: `Fee ${money(placement)} → a person decides`, tone: 'warning' }
         : { words: 'No fee', tone: 'success' },
       rows,
-      pickLabel: total !== null ? `Pick option ${letter} · ${money(total)}` : `Pick option ${letter}`,
     }
   })
 }
@@ -141,7 +138,7 @@ export function signedMoney(n: number | null | undefined, currency: string): str
 /**
  * The carriers a pick starts with: per shipment the cheapest QUOTED one — the carrier the option's total counts
  * (`costs.carrierCheapest`) — else the first own-carrier option, and the earliest window when it needs one. So
- * "Pick option B · €37.80" buys what it says (audit V MUST: the default was "Own carrier" under a partnered price).
+ * the price shown for option B buys what it says (audit V MUST: the default was "Own carrier" under a partnered price).
  */
 export function cheapestPicks(option: FbaPlacementOption): ChoicePicks {
   let picks = defaultPicks(option)
@@ -152,34 +149,9 @@ export function cheapestPicks(option: FbaPlacementOption): ChoicePicks {
   return picks
 }
 
-/** The pick button: with the card's price only while the carriers are the ones that price counts; else no price. */
-export function pickButtonLabel(plan: FbaPlanView, option: FbaPlacementOption, picks: ChoicePicks): string {
-  const card = optionCards(plan).find((c) => c.id === option.placementOptionId)
-  if (!card) return 'Confirm with Amazon'
-  const counted = cheapestPicks(option)
-  const same = option.shipments.every((s) => picks[s.shipmentId]?.transportationOptionId === counted[s.shipmentId]?.transportationOptionId)
-  return same ? card.pickLabel : `Pick ${card.name.replace(/^Option/, 'option')}`
-}
-
 /** The shared scale: the dearest option fills its bar. */
 export const optionsMax = (cards: readonly OptionCard[]): number =>
   Math.max(1, ...cards.map((c) => c.parts.carrier + c.parts.placement + c.parts.packing))
-
-/**
- * The words under the cards (board F53): where the fees come from, for which boxes, and what a pick starts — "Amazon's fees
- * in EUR, read 14 Dec 10:42 for the 15 weighed boxes. Picking one confirms it at Amazon (it cannot be undone) and starts
- * the 45-day hold on 217 units at IT-MAIN. The other options lapse." FW-32: the server confirms the placement and the
- * carriers in one write, so the pick moves the window to Transport and Transport's Book confirms both: the words say so.
- */
-export function pickNote(plan: FbaPlanView, readAt: string | null, when: (iso: string) => string): string {
-  const cur = plan.costs?.currency ?? 'EUR'
-  const boxes = plan.shipments.reduce((n, s) => n + s.boxes.length, 0)
-  // Mid-sentence: "read yesterday 08:17", not "read Yesterday".
-  const read = readAt
-    ? `Amazon's fees in ${cur}, read ${when(readAt).replace(/^(Today|Yesterday|Tomorrow)\b/, (w) => w.toLowerCase())}${boxes ? ` for the ${plural(boxes, 'weighed box', 'weighed boxes')}` : ''}. `
-    : ''
-  return `${read}Picking one takes it to Transport; booking the carrier there confirms it at Amazon (it cannot be undone) and starts the ${FBA_SEND_HOLD.days}-day hold on ${plural(plan.units, 'unit')} at ${plan.from?.code || plan.from?.name || 'the warehouse'}. The other options lapse.`
-}
 
 /** Shipments of a still-open or closed plan that Amazon cancelled (honest states, board F08: a Closed plan with one is not
  *  "all closed"). */

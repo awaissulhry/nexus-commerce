@@ -7,11 +7,51 @@
   min-width: 0;
 }
 
-.ages {
+/* From · To · Ready on one line; a phone keeps From and To side by side, the day under them. */
+.where {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--nds-space-12);
+  min-width: 0;
+}
+
+@media (max-width: 720px) {
+  .where {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .where > :last-child {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Add SKUs on the left, what the send holds on the right. */
+.options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nds-space-8) var(--nds-space-16);
+}
+
+.totals {
   margin: 0;
-  align-self: flex-end;
-  color: var(--nds-text-2);
-  font-size: var(--nds-font-size-sm);
+  color: var(--nds-text);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.owners {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--nds-space-8) var(--nds-space-20);
+}
+
+.rowActions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-4);
 }
 
 .send {
@@ -128,4 +168,39 @@
   color: var(--nds-text);
   font-size: var(--nds-font-size-sm);
   font-weight: 600;
+}
+
+/* The missing unit weight: the weight first, the size (never needed) beside it; a phone puts it under. */
+.weights {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-12);
+  padding: var(--nds-space-16);
+  border: 1px solid var(--nds-warning-border);
+  border-radius: var(--nds-radius-md);
+  background: var(--nds-warning-soft);
+}
+
+.weight {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  gap: var(--nds-space-20);
+}
+
+.sides {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-content: start;
+  gap: var(--nds-space-6) var(--nds-space-12);
+}
+
+.sides > p {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 720px) {
+  .weight {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--nds-space-12);
+  }
 }

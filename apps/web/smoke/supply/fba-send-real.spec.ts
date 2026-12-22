@@ -24,7 +24,8 @@ async function open(page: Page, key: string) {
   expect((await page.goto(`${HOME}?plan=${id}`))?.status()).toBe(200)
   const answer = await read
   const win = page.getByRole('dialog').first()
-  await expect(win.getByRole('tablist', { name: 'Parts of this send' })).toBeVisible()
+  // A draft has no tab row: the steps are always there.
+  await expect(win.getByRole('list', { name: 'Where it is' })).toBeVisible()
   await expect(win.getByText(/Reading the /)).toHaveCount(0)
   const get = (path: string): Promise<Json> => page.evaluate(async (url) => (await fetch(url, { credentials: 'include' })).json(), `${answer.url().split('?')[0]}${path}`)
   return { win, plan: await answer.json() as Json, get }
@@ -38,14 +39,14 @@ test.describe('FBA send window · the real FB-21 reads @supply', () => {
       const { win, plan, get } = await open(page, key)
       const boxes = await get('/boxes'); const labels = await get('/labels')
       if (key === 'draft_quantities' && plan.capacity.fits === null) {
-        // Not known: the server's one sentence in Caps and under the bars, not one per storage type.
-        await expect(win.getByText(plan.capacity.words, { exact: false })).toHaveCount(2)
+        // Not known: the server's one sentence, once, not one per storage type.
+        await expect(win.getByText(plan.capacity.words, { exact: false })).toHaveCount(1)
         await expect(win.getByText(/at Amazon: .* has no unit size/)).toHaveCount(0)
       }
       if (plan.transport.booked && key === 'void_open') {
         const at = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Rome', hour: '2-digit', minute: '2-digit' }).format(new Date(plan.transport.bookedAt))
         await expect(win.getByText(new RegExp(`^${plan.transport.bookedByName} · .* ${at}$`))).toBeVisible()
-        await expect(win.getByText(`Booked ${at} · void until`, { exact: false })).toBeVisible()
+        await expect(win.getByRole('group', { name: 'Booked' }).getByText(/free to cancel until/)).toBeVisible()
       }
       const found = (await win.innerText()).match(EMAIL)
       if (found) mails.push(`${key}: ${found[0]}`)
@@ -60,16 +61,17 @@ test.describe('FBA send window · the real FB-21 reads @supply', () => {
     const { win, plan } = await open(page, 'draft_capacity')
     const [type] = plan.capacity.types.filter((t: Json) => t.needM3 > 0)
     expect(plan.capacity.fits).toBe(true)
+    await win.getByText(/fits \w+ capacity$/).click()
     await expect(win.getByText(/^Capacity · Standard-size \(\w+\)$/)).toBeVisible()
     await expect(win.getByText(`${type.atAmazonM3.toFixed(1)} at Amazon`, { exact: false })).toBeVisible()
-    await expect(win.getByText(/^fits \w+ capacity$/)).toBeVisible()
+    await win.getByRole('button', { name: /^Why/ }).first().click()
     await expect(win.getByText(/of the \d+\.\d m³ left this month · not capping/)).toBeVisible()
   })
 
   test('F53 Auto stopped: every limit the server checked, the fee one stopped, and when', async ({ page }) => {
     const { win, plan } = await open(page, 'auto_stopped')
     expect(plan.decision).toMatchObject({ level: 'AUTO', verdict: 'STOP', decidedBy: 'AUTO' })
-    await expect(win.getByText('Stopped for a person: every option Amazon gave has a fee')).toBeVisible()
+    await expect(win.getByText('Every option has an Amazon fee')).toBeVisible()
     const limits = win.getByRole('region', { name: 'Limits for Auto within limits' })
     await expect(limits.getByRole('listitem')).toHaveCount(plan.decision.checks.length)
     await expect(limits.getByText(`${plan.decision.checks.filter((c: Json) => c.pass === true).length} of ${plan.decision.checks.length} hold`)).toBeVisible()

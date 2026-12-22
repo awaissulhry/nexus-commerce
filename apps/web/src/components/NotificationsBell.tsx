@@ -8,7 +8,8 @@
  *
  * ── 2026-12-15 — ISR v2 FW-4: the Supply panel (boards design/fba-v3/X14AlertsBell, X17AlertsDeskStates, X18AlertsPhone)
  *
- *   • The count is the unread SUPPLY entries of this business (type `supply-level`, one per level change).
+ *   • The count is the unread SUPPLY entries of this business: type `supply-level` (one per level change) and, since
+ *     easy send slice 7, type `fba-send` (a send to Amazon that needs its person: price ready, labels ready, stopped).
  *   • Chips: Supply (default) · Everything · Unread. A supply entry is ONE link to the page that acts (its href is the
  *     server's supplyHref); "⋯" holds Snooze 1 day, Mute this SKU and Mark read, per person and per SKU, with Undo in
  *     the toast. Nothing is decided in the bell. The webhook failure (`supply-alert-webhook-failed`) is under Everything.
@@ -54,8 +55,8 @@ import { orderNotifications } from './notifications-order'
 import { SupplyBellEntry } from './notifications/SupplyBellEntry'
 import {
   ALERT_SETTINGS_HREF, BELL_CHIPS, BELL_CHIP_WORDS, BELL_READ_PATH,
-  bellSettingsOf, chipCounts, dayGroups, nothingNewWords, quietHoursUntil, readFailedWords, rowsForChip,
-  snoozeBody, snoozedToastWords, snoozesByProduct, supplyEntries, supplyEntryOf, supplyUnreadCount,
+  bellItems, bellLabel, bellSettingsOf, chipCounts, dayGroups, nothingNewWords, quietHoursUntil, readFailedWords, rowsForChip,
+  snoozeBody, snoozedToastWords, snoozesByProduct, supplyEntryOf, supplyUnreadCount,
   type BellAlertSettings, type BellChip, type BellReadFailure, type NotificationRow, type SnoozeChoice, type SnoozeView,
   type SupplyEntry,
 } from './notifications/supplyBellModel'
@@ -276,7 +277,6 @@ function BellPanel() {
 
   const counts = chipCounts(rows, unreadCount)
   const bellCount = supplyUnreadCount(rows)
-  const label = bellCount > 0 ? `Notifications, ${bellCount} unread supply ${bellCount === 1 ? 'entry' : 'entries'}` : 'Notifications'
   const quietUntil = quietHoursUntil(settings, now)
   const shown = useMemo(() => rowsForChip(rows, chip), [rows, chip])
 
@@ -330,12 +330,12 @@ function BellPanel() {
 
   const list = () => {
     if (chip === 'supply') {
-      const groups = dayGroups(supplyEntries(shown), now)
+      const groups = dayGroups(bellItems(shown), now)
       return groups.map(g => (
         <section key={g.key} className={entryStyles.group} aria-label={g.label}>
           <h3 className={entryStyles.groupHead}>{g.label}</h3>
           <ul className={entryStyles.entries}>
-            {g.items.map(e => <SupplyBellEntry key={e.id} {...entryProps(e)} />)}
+            {g.items.map(i => (i.entry ? <SupplyBellEntry key={i.row.id} {...entryProps(i.entry)} /> : otherRow(i.row)))}
           </ul>
         </section>
       ))
@@ -411,7 +411,7 @@ function BellPanel() {
     <span ref={wrapRef} className="nds-menu-wrap">
       <ToolbarButton
         icon={bellCount > 0 ? <BellRing size={16} aria-hidden /> : <Bell size={16} aria-hidden />}
-        label={label}
+        label={bellLabel(bellCount)}
         badge={bellCount}
         aria-haspopup="dialog"
         aria-expanded={open}

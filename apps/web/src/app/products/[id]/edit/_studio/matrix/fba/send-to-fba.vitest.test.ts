@@ -14,7 +14,7 @@ import {
   OWNERS_DEFAULT, SEND_HELD, addPrimaryOf, addedUnits, caseSteppers, casesMax, casesOf, choiceOf, deleteDraft, draftAddRequest, draftLinesOf, draftPlans,
   draftSendRequest, draftUndoRequest, draftUpdateRequest, draftUrl, errorSentence, fbaPageHref, fetchSendDraft, footerLinks, hasAmazonListing, openPlans,
   ownersAsked, parseLines, parseSendDraft, parseSide, patchDraft, postDraftAdd, postSendDraft, problemBanners, problemsOf, sendDescription, sendHeld,
-  sendPrimaryOf, sendProductIds, skuBoxes, skuCheck, startForm, startLines, summarize, summaryLine, underWayPlans, unitsMax, withCases, type SendForm,
+  sendProductIds, skuBoxes, skuCheck, startForm, startLines, summarize, summaryLine, underWayPlans, unitsMax, withCases, type SendForm,
 } from './sendToFba'
 
 /**
@@ -156,10 +156,12 @@ describe('the dialog: defaults, table, counts and the button — the shared rule
     expect(summary).toEqual(sendSummary(draft, choiceOf(draft, form)))
     expect(summary.units).toBe(29)
     expect(summary.boxes).toBe(3)
-    expect(sendPrimaryOf(summary, null)).toEqual({ label: 'Send to Amazon · 29 units', held: null })
+    expect([summary.units, summary.held]).toEqual([29, null])
     // The ONE summary line (Owner): the shared numbers in words.
     expect(summaryLine(summary)).toBe(`2 SKUs · 29 units · 3 boxes · ${FBA_SEND_COPY.weight(summary.weightKg)}`)
     expect(summaryLine({ skus: 1, units: 1, boxes: 1, weightKg: 2.1 })).toBe('1 SKU · 1 unit · 1 box · 2.1 kg')
+    // The boxes cannot be counted yet (no unit weight): never "0 boxes · 0.0 kg".
+    expect(summaryLine({ skus: 4, units: 36, boxes: 0, weightKg: 0 })).toBe('4 SKUs · 36 units')
     expect(skuBoxes(summary.plan, 'p-m')).toBe('2')
     expect(skuBoxes(summary.plan, 'p-l')).toBe('1 mixed')
     expect(skuBoxes(summary.plan, 'nobody')).toBe('—')
@@ -191,7 +193,7 @@ describe('the dialog: defaults, table, counts and the button — the shared rule
     expect(banners[0]).toMatchObject({ tone: 'danger', title: FBA_SEND_COPY.problemTitle.NO_ADDRESS, messages: [FBA_SEND_COPY.problem.noAddress(['phoneNumber'], 'IT-MAIN')] })
     // The plan's problems sit under From / To; the SKUs' under the table.
     expect(banners.map((b) => b.whole)).toEqual([true, false, false, false])
-    expect(sendPrimaryOf(summary, null).held).toBe(FBA_SEND_COPY.problem.noAddress(['phoneNumber'], 'IT-MAIN'))
+    expect(summary.held).toBe(FBA_SEND_COPY.problem.noAddress(['phoneNumber'], 'IT-MAIN'))
     expect(skuCheck(summary, 'p-m', form.lines['p-m'])).toMatchObject({ tone: 'danger', text: FBA_SEND_COPY.problemTitle.OVER_FREE_CASES })
     expect(skuCheck(summary, 'p-l', form.lines['p-l'])).toMatchObject({ tone: 'danger', text: FBA_SEND_COPY.problemTitle.NO_UNIT_WEIGHT })
   })
@@ -200,7 +202,7 @@ describe('the dialog: defaults, table, counts and the button — the shared rule
     const draft = draftOf({ skus: [GALE_M, { ...GALE_L, openPlanUnits: 4 }] })
     const summary = summarize(draft, withLines(startForm(draft), { 'p-l': { looseUnits: 2 } }))
     expect(problemBanners(summary.problems)).toEqual([{ code: 'IN_OPEN_PLAN', title: FBA_SEND_COPY.problemTitle.IN_OPEN_PLAN, tone: 'warning', messages: [FBA_SEND_COPY.problem.inOpenPlan('GALE-L', 4)], whole: false }])
-    expect(sendPrimaryOf(summary, null).held).toBeNull()
+    expect(summary.held).toBeNull()
     expect(skuCheck(summary, 'p-l', { productId: 'p-l', cases: [], looseUnits: 2 })).toMatchObject({ tone: 'warning' })
   })
 
@@ -268,20 +270,18 @@ describe('the dialog: defaults, table, counts and the button — the shared rule
     const summary = summarize(draft, over)
     expect(summary.held).toBe('GALE-L: 99 units asked; 12 free at IT-MAIN')
     expect(addPrimaryOf(summary, draft, over, null)).toEqual({ label: 'Add to draft · 99 units', held: null })
-    expect(sendPrimaryOf(summary, null)).toEqual({ label: 'Send to Amazon · 99 units', held: 'GALE-L: 99 units asked; 12 free at IT-MAIN' })
+    expect(summary.held).toBe('GALE-L: 99 units asked; 12 free at IT-MAIN')
     const noAccount = draftOf({ markets: [] })
     const f = withLines(startForm(noAccount), { 'p-l': { looseUnits: 1 } })
     expect(addPrimaryOf(summarize(noAccount, f), noAccount, f, null).held).toBe('No Amazon account sells in IT')
   })
 
-  it('the buttons while busy: reading holds them, adding / saving / sending say so', () => {
+  it('the button while busy: reading holds it, adding says so', () => {
     const draft = draftOf()
     const form = withLines(startForm(draft), { 'p-l': { looseUnits: 1 } })
     const summary = summarize(draft, form)
     expect(addPrimaryOf(summary, draft, form, 'reading')).toEqual({ label: 'Add to draft · 1 unit', held: 'Reading the warehouse…' })
     expect(addPrimaryOf(summary, draft, form, 'adding')).toEqual({ label: 'Adding…', held: 'Adding…' })
-    expect(sendPrimaryOf(summary, 'saving')).toEqual({ label: 'Send to Amazon · 1 unit', held: 'Saving the draft…' })
-    expect(sendPrimaryOf(summary, 'sending')).toEqual({ label: 'Sending…', held: 'Sending…' })
   })
 
   it('the page saves every SKU of the draft, 0s too; Send carries the day, the box when changed and the owners when asked', () => {
@@ -349,6 +349,26 @@ describe('several case sizes: one Cases stepper per size', () => {
   })
 })
 
+describe('the unit weight and size with where they come from (easy send, slice 8)', () => {
+  const weight = { kg: 1.9, source: 'AMAZON_LISTING', words: 'From your Amazon listing: package' }
+  const read = (unitFacts: unknown) => parseSendDraft({ skus: [{ productId: 'p-s', sku: 'GALE-S', unitFacts }] }).skus[0].unitFacts
+  it('the server’s facts are kept; the product’s own weight stays what the boxes are counted with', () => {
+    const d = parseSendDraft({ unitFactsBlocked: 'Ask someone who may edit products', skus: [{ productId: 'p-s', unitWeightKg: null, unitFacts: { weight, weightUnclear: null, size: null, sizeUnclear: '45 (no unit)' } }] })
+    expect(d.skus[0].unitFacts).toEqual({ weight, weightUnclear: null, size: null, sizeUnclear: '45 (no unit)' })
+    expect(d.skus[0].unitWeightKg).toBeNull()
+    expect(d.unitFactsBlocked).toBe('Ask someone who may edit products')
+  })
+  it('a server that does not send them: not known, never empty facts', () => {
+    expect(read(undefined)).toBeUndefined()
+    expect(parseSendDraft({ skus: [] }).unitFactsBlocked ?? null).toBeNull()
+  })
+  it('a weight of 0, a wrong source or a side missing is no fact', () => {
+    expect(read({ weight: { ...weight, kg: 0 } })?.weight).toBeNull()
+    expect(read({ weight: { ...weight, source: 'GUESS' } })?.weight).toBeNull()
+    expect(read({ size: { lengthCm: 4, widthCm: 5, source: 'PRODUCT', words: 'x' } })?.size).toBeNull()
+  })
+})
+
 describe('the routes', () => {
   afterEach(() => { vi.unstubAllGlobals() })
 
@@ -356,6 +376,7 @@ describe('the routes', () => {
     expect(draftUrl('https://api', { productIds: ['a', 'b'], from: 'IT-MAIN', market: 'DE' })).toBe('https://api/api/fba/inbound/send-draft?productIds=a%2Cb&from=IT-MAIN&market=DE')
     expect(draftUrl('', { productIds: ['a'] })).toBe('/api/fba/inbound/send-draft?productIds=a')
     expect(draftUrl('', { productIds: [], planId: 'd1' })).toBe('/api/fba/inbound/send-draft?planId=d1')
+    expect(draftUrl('', { productIds: [], planId: 'd1', readListing: true })).toBe('/api/fba/inbound/send-draft?planId=d1&readListing=1')
     const seen: string[] = []
     const ok = (async (url: string) => { seen.push(url); return new Response(JSON.stringify(draftOf()), { status: 200 }) }) as unknown as typeof fetch
     const draft = await fetchSendDraft({ productIds: ['p-m', 'p-l'] }, { fetchImpl: ok, baseUrl: '' })

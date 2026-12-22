@@ -5,7 +5,7 @@
  * Shipments is opened by its address (`?view=shipments`) since Today lands first. Real clicks on the local stack. The seed has three
  * Send-to-FBA plans (FIXTURES.json fbaShipments): one Ready to ship (Needs you, "Pack & mark shipped"), two Shipped (On the way).
  *
- * Nothing here sends to Amazon: "Send to Amazon" and "Cancel plan" are only opened and kept ("Keep the plan", "Cancel");
+ * Nothing here sends to Amazon: "Get Amazon's price" and "Shipped" are never pressed, "Cancel plan" is only opened and kept;
  * the one write is a local draft (New draft → Delete draft), which never leaves Nexus. Every test fails on a console
  * error and on any request off this Mac (the fixtures' fences).
  *
@@ -103,12 +103,10 @@ test.describe('FBA home, Shipments @outbound', () => {
     expect(param(page, 'plan')).toBe(id)
     // One scroll (R-V9) with the F58 tab row: Now first, then SKUs, Boxes, Costs, Activity.
     await expect(dialog.getByRole('tablist', { name: 'Parts of this send' }).getByRole('tab')).toHaveText([/^Now/, /^SKUs\s*\d+/, /^Boxes\s*\d+/, /^Costs/, /^Activity/])
-    // FW-33 (F55): ready to ship is Labels until the run is printed, then Ship & track; the step can be passed.
-    await expect(dialog.getByText(/^Now · print everything once/)).toBeVisible()
-    await expect(dialog.getByRole('button', { name: /^Print all/ })).toBeVisible()
-    await dialog.getByRole('button', { name: 'Next: ship & track' }).click()
-    await expect(dialog.getByText(/^Now · ready to ship/)).toBeVisible()
-    await expect(dialog.getByRole('button', { name: /Print box labels|Mark shipped|Confirm shipped/ }).first()).toBeVisible()
+    // Ready to ship: the labels show by themselves, with Shipped beside Print labels.
+    await expect(dialog.getByText('Now · print the labels')).toBeVisible()
+    await expect(dialog.getByRole('button', { name: /^Print labels/ })).toBeVisible()
+    await expect(dialog.getByRole('button', { name: 'Shipped', exact: true })).toBeVisible()
 
     await sendTab(dialog, 'SKUs').click()
     await expect(section(dialog, 'SKUs').getByText('GALE-JKT-BLK-L').first()).toBeVisible()
@@ -139,14 +137,14 @@ test.describe('FBA home, Shipments @outbound', () => {
     expect(labels).toHaveProperty('printedFull')
   })
 
-  test('the card\'s one action: Pack & mark shipped opens the plan on Now (boxes, hold, Mark shipped), and writes nothing', async ({ page }) => {
+  test('the card\'s one action: Pack & mark shipped opens the plan on its labels with Shipped, and writes nothing', async ({ page }) => {
     const seen = writes(page)
     await open(page)
     await card(page, READY).getByRole('button', { name: /Pack & mark shipped/ }).click()
     const dialog = planWindow(page, READY)
     await expect(dialog).toBeVisible()
-    await dialog.getByRole('button', { name: 'Next: ship & track' }).click()
-    await expect(dialog.getByText(/^Now · ready to ship/)).toBeVisible()
+    await expect(dialog.getByText('Now · print the labels')).toBeVisible()
+    await expect(dialog.getByRole('button', { name: 'Shipped', exact: true })).toBeVisible()
     expect(seen).toEqual([])
   })
 
@@ -216,7 +214,7 @@ test.describe('FBA home, Shipments @outbound', () => {
     expect(seen).toEqual([])
   })
 
-  test('New draft (type, then click): pick a SKU, the draft opens on its SKUs tab; Send asks and is kept; Delete deletes', async ({ page }) => {
+  test('New draft (type, then click): pick a SKU, the send opens with what it does said above the button; Delete deletes', async ({ page }) => {
     const seen = writes(page)
     // The plan this test makes is deleted through the API at the end, whatever happens: a failed run leaves nothing.
     let created: { origin: string; id: string } | null = null
@@ -226,62 +224,30 @@ test.describe('FBA home, Shipments @outbound', () => {
     const origin = listUrl.slice(0, listUrl.indexOf('/api/'))
     try {
       await page.getByRole('button', { name: 'New draft' }).click()
-      const modal = page.getByRole('dialog', { name: 'New draft' })
-      await expect(modal).toBeVisible()
-      const add = modal.getByRole('button', { name: /^Add/ })
-      await expect(add).toHaveAttribute('aria-disabled', 'true')
+      const picker = page.getByRole('dialog', { name: 'New draft: choose the SKUs' })
+      await expect(picker).toBeVisible()
+      const done = picker.getByRole('button', { name: 'Done' })
+      await expect(done).toBeDisabled()
+      await picker.getByRole('combobox', { name: 'Search a SKU or a name' }).fill('GALE-JKT')
+      await picker.getByRole('option').first().click()
+      await done.click()
 
-      await modal.getByRole('searchbox', { name: 'Search a SKU or a name' }).fill('GALE-JKT')
-      await modal.getByRole('checkbox').first().click()
-      await expect(add).toHaveText('Add 1 SKU')
-      // The stock of From is read first; then Add is free, or held because no Amazon account sells in any market.
-      const addState = async () => {
-        if ((await add.getAttribute('aria-disabled')) !== 'true') return 'free'
-        return /No Amazon account sells/.test((await add.getAttribute('aria-description')) ?? '') ? 'no-account' : 'waiting'
-      }
-      // The stock is read again when the read fills From (and To): Add can say "no account" between two reads, so wait
-      // until it says the same for a second.
-      const settled = async () => {
-        const a = await addState()
-        await page.waitForTimeout(1000)
-        return a === (await addState()) ? a : 'waiting'
-      }
-      await expect.poll(settled, { timeout: 15_000 }).not.toBe('waiting')
-      if ((await addState()) === 'no-account') {
-        // A stack with no Amazon market that has a marketplace id: Add says so, and nothing is written.
-        test.info().annotations.push({ type: 'stack', description: 'No Amazon market with an account: New draft checked up to the held Add' })
-        await expect(add).toHaveAttribute('aria-disabled', 'true')
-        await expect(modal.getByRole('combobox', { name: 'To' }).locator('option')).toHaveCount(0)
-        await add.click({ force: true })
-        await expect(modal).toBeVisible()
-        expect(seen).toEqual([])
+      await expect(picker).toBeHidden()
+      // The draft, or the reason in words (a stack with no Amazon market that has an account): then nothing was written.
+      const refused = page.getByText('The draft was not made')
+      await expect.poll(async () => !!param(page, 'plan') || (await refused.isVisible()), { timeout: 15_000 }).toBe(true)
+      if (!param(page, 'plan')) {
+        test.info().annotations.push({ type: 'stack', description: 'No draft on this stack: New draft checked up to the words that say why' })
         return
       }
-      await expect(add).not.toHaveAttribute('aria-disabled', 'true')
-      await add.click()
-
-      await expect(modal).toBeHidden()
-      await expect.poll(() => param(page, 'tab')).toBe('skus')
       const planId = param(page, 'plan')
       if (planId) created = { origin, id: planId }
       await expect(page.getByText(/^Draft started with 1 SKU$/)).toBeVisible()
       const dialog = page.getByRole('dialog').filter({ has: page.getByRole('button', { name: 'Delete draft' }) })
       await expect(dialog).toBeVisible()
-      // A new draft opens on its SKUs (the quantities are the work).
-      await expect(sendTab(dialog, 'SKUs')).toHaveAttribute('aria-selected', 'true')
-
-      // Send to Amazon: asked once, then kept — never sent from a test.
-      const send = dialog.getByRole('button', { name: /^Send to Amazon/ })
-      await expect(send).toBeVisible()
-      if ((await send.getAttribute('aria-disabled')) !== 'true') {
-        await send.click()
-        const ask = page.getByRole('dialog', { name: 'Send this draft to Amazon?' })
-        await expect(ask).toBeVisible()
-        await ask.getByRole('button', { name: 'Cancel', exact: true }).click()
-        await expect(ask).toBeHidden()
-      } else {
-        await expect(send).toHaveAttribute('aria-description', /.+/)
-      }
+      await expect(dialog.getByText('Now · what goes to Amazon')).toBeVisible()
+      // The one button is there; it is never pressed from a test.
+      await expect(dialog.getByRole('button', { name: 'Get Amazon’s price' })).toBeVisible()
 
       await dialog.getByRole('button', { name: 'Delete draft' }).click()
       const ask = page.getByRole('dialog', { name: 'Delete this draft?' })
@@ -310,28 +276,36 @@ test.describe('FBA home, Shipments @outbound', () => {
     await expect(section(dialog, 'Boxes')).toBeInViewport()
   })
 
-  // Audit V MUST: ?do=ship and ?do=delete crashed the page ("Maximum update depth exceeded"). The fixtures fail on any
-  // console error, so the page staying up with ONE ask is the check. Nothing is written: each ask is dismissed.
-  for (const [action, ask] of [['Confirm shipped', /^Mark .* shipped\?$/], ['Delete draft', /^Delete this draft\?$/]] as const) {
-    test(`a card's "${action}" asks once in the window and the page stays up`, async ({ page }) => {
-      const seen = writes(page)
-      await open(page)
-      const button = page.locator('[data-fba-card]').getByRole('button', { name: action, exact: true }).first()
-      test.skip((await button.count()) === 0, `no card offers ${action} in this seed`)
-      await button.click()
-      const confirm = page.getByRole('dialog', { name: ask })
-      await expect(confirm).toBeVisible()
-      await expect(confirm).toHaveCount(1)
-      await expect.poll(() => param(page, 'do')).toBeNull()
-      await expect(page.getByText('Something went wrong')).toHaveCount(0)
-      await confirm.getByRole('button', { name: 'Cancel', exact: true }).click()
-      await expect(confirm).toBeHidden()
-      // The ask is not asked again after it was dismissed.
-      await page.waitForTimeout(500)
-      await expect(page.getByRole('dialog', { name: ask })).toHaveCount(0)
-      expect(seen).toEqual([])
-    })
-  }
+  test('a card\'s "Confirm shipped" opens the window on Shipped: nothing asks, nothing is written', async ({ page }) => {
+    const seen = writes(page)
+    await open(page)
+    const button = page.locator('[data-fba-card]').getByRole('button', { name: 'Confirm shipped', exact: true }).first()
+    test.skip((await button.count()) === 0, 'no card offers Confirm shipped in this seed')
+    await button.click()
+    await expect(page.getByRole('dialog')).toHaveCount(1)
+    await expect(page.getByRole('dialog').getByRole('button', { name: 'Shipped', exact: true })).toBeVisible()
+    expect(seen).toEqual([])
+  })
+
+  // Audit V MUST: ?do=delete crashed the page ("Maximum update depth exceeded"). The fixtures fail on any console error,
+  // so the page staying up with ONE ask is the check. Nothing is written: the ask is dismissed.
+  test('a card\'s "Delete draft" asks once in the window and the page stays up', async ({ page }) => {
+    const seen = writes(page)
+    await open(page)
+    const button = page.locator('[data-fba-card]').getByRole('button', { name: 'Delete draft', exact: true }).first()
+    test.skip((await button.count()) === 0, 'no card offers Delete draft in this seed')
+    await button.click()
+    const confirm = page.getByRole('dialog', { name: 'Delete this draft?' })
+    await expect(confirm).toHaveCount(1)
+    await expect.poll(() => param(page, 'do')).toBeNull()
+    await expect(page.getByText('Something went wrong')).toHaveCount(0)
+    await confirm.getByRole('button', { name: 'Cancel', exact: true }).click()
+    await expect(confirm).toBeHidden()
+    // The ask is not asked again after it was dismissed.
+    await page.waitForTimeout(500)
+    await expect(page.getByRole('dialog', { name: 'Delete this draft?' })).toHaveCount(0)
+    expect(seen).toEqual([])
+  })
 
   test('no permission: the page is refused (the route guard, as on every Outbound page)', async ({ noPermission }) => {
     await noPermission.goto(PAGE)

@@ -3,7 +3,10 @@ import { FBA_BOX_RULES } from '@nexus/shared/fba-cartons'
 import { BOX_SIZE_NAME_MAX, boxSizeProblem, type BoxSizeFields, type BoxSizeView, type FbaMixedBox } from '@nexus/shared/fba-send'
 
 import { errorSentence } from '@/app/products/[id]/edit/_studio/matrix/fba/sendToFba'
-import { boxWords } from './sendCartonsModel'
+
+const num = (n: number) => (Math.round(n * 10) / 10).toLocaleString('en-GB', { maximumFractionDigits: 1 })
+/** "60 × 40 × 40 cm". */
+export const boxWords = (box: FbaMixedBox) => `${num(box.lengthCm)} × ${num(box.widthCm)} × ${num(box.heightCm)} cm`
 
 export const BOX_COPY = {
   select: 'Box for the loose units',

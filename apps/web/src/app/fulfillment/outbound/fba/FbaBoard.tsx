@@ -15,7 +15,7 @@
  * The words and every rule live in `fbaBoardModel.ts` (pure, tested).
  */
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
-import { AlertTriangle, ArrowRight, Check, ChevronRight, Copy, ExternalLink, Info, RefreshCw, Search, Truck } from 'lucide-react'
+import { AlertTriangle, ArrowRight, ChevronRight, Copy, ExternalLink, Info, RefreshCw, Search, Truck } from 'lucide-react'
 
 import { CountMeter } from '@/design-system/charts/count-meter'
 import { StageBar, type StageSegment } from '@/design-system/charts/stage-bar'
@@ -243,10 +243,10 @@ function LaneColumn({ lane, cards, count, allClearWords, one, phone, filtered, o
 }
 
 const ACTION_ICON: Partial<Record<CardActionId, typeof ArrowRight>> = {
-  pick: ChevronRight, pack: ChevronRight, send: ArrowRight, confirmShipped: Check, retry: RefreshCw, newOptions: RefreshCw, copy: Copy,
+  pick: ChevronRight, pack: ChevronRight, open: ArrowRight, retry: RefreshCw, newOptions: RefreshCw, copy: Copy,
 }
 /** Writes that need the "Manage FBA inbound" permission (Open never does). */
-const WRITES = new Set<CardActionId>(['send', 'delete', 'confirmShipped', 'retry', 'pack', 'pick', 'newOptions'])
+const WRITES = new Set<CardActionId>(['delete', 'retry', 'pack', 'pick', 'newOptions'])
 
 const PlanCard = memo(function PlanCard({ card, onAction, busy, heldReason }: { card: BoardCard; onAction: (card: BoardCard, action: CardActionId) => void; busy: boolean; heldReason: string | null }) {
   const primary = card.actions.find((a) => a.primary)

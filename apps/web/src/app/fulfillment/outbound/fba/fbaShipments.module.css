@@ -80,59 +80,10 @@
   font-family: var(--nds-font-mono);
 }
 
-/* From + To side by side; one under the other on a phone. */
-.pair {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--nds-space-10);
-}
-
-@media (max-width: 599px) {
-  .pair {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
 /* The draft's "Saving…" / "Saved", by its Send button. */
 .saved {
   color: var(--nds-text-3);
   font-size: var(--nds-font-size-sm);
-}
-
-/* ── New draft ── */
-.newDraft {
-  display: flex;
-  flex-direction: column;
-  gap: var(--nds-space-10);
-  min-width: 0;
-}
-
-.pick {
-  display: flex;
-  flex-direction: column;
-  max-height: 300px;
-  overflow: auto;
-}
-
-.pickRow {
-  display: flex;
-  gap: var(--nds-space-12);
-  align-items: center;
-  padding: var(--nds-space-10) 0;
-  border-bottom: 1px solid var(--nds-border-subtle);
-}
-
-.pickRow:last-child {
-  border-bottom: 0;
-}
-
-.grow {
-  flex: 1;
-  min-width: 0;
-}
-
-.block {
-  display: block;
 }
 
 /* ── A draft's SKUs tab (the Matrix form) ── */
@@ -182,6 +133,11 @@
   min-width: 0;
 }
 
+/* It takes the focus when a step ends (it is no control, so it draws no ring). */
+.section:focus {
+  outline: none;
+}
+
 /* The footer: the second choice on the left, the one primary on the right (board F09). */
 .footer {
   display: flex;
@@ -191,6 +147,19 @@
   align-items: center;
   justify-content: space-between;
   min-width: 0;
+}
+
+/* What the primary button does, on its own line above the buttons: nothing asks after the press. */
+.before {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+  text-align: right;
+}
+
+.beforeOff {
+  color: var(--nds-warning-text);
 }
 
 .footerSide {

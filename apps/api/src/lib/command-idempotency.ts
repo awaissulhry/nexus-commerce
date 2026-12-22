@@ -89,11 +89,16 @@ const COMMAND_SCOPES: Record<string, string> = {
   // set of holds; one pick confirmed at Amazon; one cancel, one "Try again", one "Mark shipped" (one stock movement) per
   // press, even when the answer is lost.
   '/api/fba/inbound/drafts': 'fba-draft-add',
+  // Easy Send — one "Send 36 units" press, one answer (a second press adds nothing by itself: the need is in the draft).
+  '/api/fba/inbound/drafts/from-need': 'fba-draft-from-need',
   '/api/fba/inbound/plans/:id/send': 'fba-plan-send',
   '/api/fba/inbound/plans/:id/choice': 'fba-plan-choice',
   '/api/fba/inbound/plans/:id/cancel': 'fba-plan-cancel',
   '/api/fba/inbound/plans/:id/retry': 'fba-plan-retry',
   '/api/fba/inbound/plans/:id/stop-run': 'fba-plan-stop-run',
+  // Easy Send — one Shipped press for the whole send. The answer may say that a shipment is still open; the next press then
+  // carries a new key (the same key repeats this answer).
+  '/api/fba/inbound/plans/:id/shipped': 'fba-plan-shipped',
   '/api/fba/inbound/shipments/:id/shipped': 'fba-shipment-shipped',
   // Visual pass B5c — FBA automation: one new rule per Save, one Run now, one Approve (one change of the draft), one Skip
   // and one Undo per press, even when the answer is lost. The Test (…/test) saves nothing and carries no key.
