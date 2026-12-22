@@ -550,7 +550,6 @@
   "PUT /pricing/prices/lines/:lineId · areas/finance/prices/agree/model.ts setPrice · .line.factory.total is left out: wants string",
   "PUT /pricing/prices/lines/:lineId · areas/finance/prices/agree/model.ts setPrice · .line.own.price is left out: wants string",
   "PUT /pricing/prices/lines/:lineId · areas/finance/prices/agree/model.ts setPrice · .line.own.total is left out: wants string",
-  "PUT /product/styles/:styleId/type · areas/warehouse/packages/api.ts giveKind · always: .style wants object",
   "PUT /sales/order-price/:kind/:recordId · areas/sales/orders/price/api.ts setPrice · .view.agreedElsewhere.words is left out: wants string",
   "PUT /sales/order-price/:kind/:recordId · areas/sales/orders/price/api.ts setPrice · .view.lines[].bySize[].price is left out: wants string",
   "PUT /sales/order-price/:kind/:recordId · areas/sales/orders/price/api.ts setPrice · .view.lines[].listed is left out: wants string",

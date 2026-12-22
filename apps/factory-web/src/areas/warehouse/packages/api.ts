@@ -149,4 +149,4 @@ export type ProductsWithoutKind = z.infer<typeof kindsSchema>
 export const fetchWithoutKind = (api: ApiClient, companyId: string, signal?: AbortSignal): Promise<ProductsWithoutKind> => api.get('/shipping/package-rules/products-without-kind', { query: { companyId }, schema: kindsSchema, signal })
 /** A product's kind is its own field: the product's route, its right and its version. */
 export const giveKind = (api: ApiClient, product: { readonly id: string; readonly version: number }, typeId: string | null): Promise<{ readonly version: number }> =>
-  api.request('PUT', `/product/styles/${encodeURIComponent(product.id)}/type`, { body: { typeId, version: product.version }, schema: z.object({ style: z.object({ version: z.number() }) }), idempotencyKey: newIdempotencyKey() }).then((value) => value.style)
+  api.request('PUT', `/product/styles/${encodeURIComponent(product.id)}/type`, { body: { typeId, version: product.version }, schema: z.object({ styleType: z.object({ style: z.object({ version: z.number() }) }) }), idempotencyKey: newIdempotencyKey() }).then((value) => value.styleType.style)
