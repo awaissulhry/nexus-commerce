@@ -160,7 +160,7 @@ describe('the orders that wait', () => {
   it('the press waits for the eyes when a customer said yes to something else or a certificate is touched, never else', () => {
     expect(mustBeSeen({ ...look, orders: [look.orders[0]!, look.orders[2]!] })).toBe(false)
     expect(mustBeSeen(look)).toBe(true)
-    expect(mustBeSeen({ orders: [], certificates: [{ number: 'CE-DEMO-1' }], empty: [], checker: null })).toBe(true)
+    expect(mustBeSeen({ orders: [], certificates: [{ number: 'CE-DEMO-1' }], empty: [], checker: null, stops: [] })).toBe(true)
   })
 
   it('the message says who took it, who kept theirs by number, and who checks the certificate', () => {

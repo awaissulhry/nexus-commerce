@@ -159,7 +159,7 @@ describe('what is said after the press', () => {
 
 describe('what is still open on a product', () => {
   const card = (over: Partial<Parameters<typeof StillOpenCard>[0]> = {}, locale: 'en' | 'it' = 'en') =>
-    textOf(render(createElement(StillOpenCard, { read: { status: 'ready', value: OPEN }, mayFill: true, asking: null, hrefOf: (row) => placeOf(row, '/w/demo', 's1'), styleHref: (id) => `/w/demo/products/styles/${id}`, actions: { onRetry: nothing, onFill: nothing, onAsk: nothing, onRelease: nothing }, ...over }), locale))
+    textOf(render(createElement(StillOpenCard, { read: { status: 'ready', value: OPEN }, mayFill: true, asking: null, hrefOf: (row) => placeOf(row, '/w/demo', 's1'), styleHref: (id) => `/w/demo/products/styles/${id}`, actions: { onRetry: nothing, onFill: nothing, onAsk: nothing, onRelease: nothing, onColour: nothing }, ...over }), locale))
 
   it('each thing says what it stops and who solves it: a button, a press that asks, or a name', () => {
     const text = card()
