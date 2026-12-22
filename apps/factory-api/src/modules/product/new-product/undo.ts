@@ -14,10 +14,10 @@ export async function undoLike(caller: CommandCaller, styleId: string, idempoten
   const context = contextOf(caller)
   const seen = await readStyle(caller, styleId)
   const made = await caller.withClient((db) => db.style.findUniqueOrThrow({ where: { id: styleId }, select: { createdById: true } }))
-  if (!mayManage(context, seen.companyId, PRODUCT_STYLES_MANAGE) && !(mayDesign(context, seen.companyId) && made.createdById === context.actorId)) throw new ForbiddenError('Only the person who made it, or the production manager, takes a new product back.')
+  if (!mayManage(context, seen.companyId, PRODUCT_STYLES_MANAGE) && !(mayDesign(context, seen.companyId) && context.audience === 'office' && made.createdById === context.actorId)) throw new ForbiddenError('Only the person who made it, or the production manager, takes a new product back.')
   const { result } = await command(
     caller,
-    { name: 'product.undoLike', idempotencyKey, input: { styleId }, record: { type: 'Style', id: styleId, transition: { machine: styleMachine, to: 'ARCHIVED', facts: () => ({ releasedRevision: false }) } } },
+    { name: 'product.undoLike', idempotencyKey, input: { styleId }, record: { type: 'Style', id: styleId, transition: { machine: styleMachine, to: 'ARCHIVED', facts: async () => ({ releasedRevision: false }) } } },
     async (tools) => {
       const { tx, record } = tools
       const used = (await tx.salesOrderLine.count({ where: { styleId } })) + (await tx.portalOrderRequestLine.count({ where: { styleId } })) + (await tx.quoteLine.count({ where: { styleId } })) + (await tx.workOrder.count({ where: { styleId } }))
