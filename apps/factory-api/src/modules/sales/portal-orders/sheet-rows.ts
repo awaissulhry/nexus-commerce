@@ -382,7 +382,7 @@ export async function sheetFacts(request: FastifyRequest, reader: PortalReader, 
           material,
           sizes,
           // A line of people says its sizes with its people.
-          toTell: toTellOf({ id: line.id, styleId: line.styleId, material, sizes: line.byPerson ? '' : sizes }, tenant.told),
+          toTell: toTellOf({ id: line.id, styleId: line.styleId, words: line.description, garmentType: line.garmentType, material, sizes: line.byPerson ? '' : sizes }, tenant.told),
           pieces: piecesOfLine(line, own.people),
           ownValues: valuesOf(columns, line.id),
           picture: pictures.get(line.id) ?? null, // owb-po-lms4
