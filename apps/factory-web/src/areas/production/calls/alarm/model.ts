@@ -26,8 +26,8 @@ export function hurtAlarmOf(calls: readonly Call[], closed: ReadonlySet<string>,
   // The longest waiting first: whoever comes goes there first.
   for (const call of [...calls].sort((a, b) => a.sentAt.localeCompare(b.sentAt))) {
     if (!isPerPersonCode(call.type.code) || !call.open) continue
-    // No sign of life for long: it stays in the list only.
-    if (call.old) continue
+    // No sign of life for long, and no phone rings for it (a factory without the keys): it stays in the list only.
+    if (call.old && !call.ring?.rings) continue
     const comingAt = call.ring?.comingAt ?? null
     if (comingAt !== null && call.ring?.here) continue
     const nobodyThere = comingAt !== null

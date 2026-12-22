@@ -12,7 +12,7 @@ import { tendAlarm } from './engine'
 /**
  * The clock that rings again (scheduler only, one replica per tick, every few seconds): a person is hurt and nobody said "I am coming".
  *
- *   · the alarms whose next ring is due, and the quiet ones where nobody is there two minutes after somebody said that they come
+ *   · the alarms whose next ring is due (nobody there two minutes after somebody said that they come: ../ring.ts rings, by its own clock)
  *   · a call for a person hurt that has no alarm yet: the worker, which rings the first time, may be down or behind
  *
  * It asks one small question for each business and mostly finds nothing. Its ticks write no run of their own (core/cron-runs would write
@@ -27,7 +27,7 @@ export interface RingAgainOptions {
 }
 
 /** A call whose alarm never began, at most this old: later the clock leaves it to the screens. */
-const MISSED_MS = RING.forMs
+const MISSED_MS = RING.startsWithinMs
 
 export async function ringAgain(options: RingAgainOptions): Promise<{ readonly rang: number; readonly failed: number }> {
   const runtime = options.runtime ?? processPush()

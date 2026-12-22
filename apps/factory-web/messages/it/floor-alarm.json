@@ -62,6 +62,7 @@
     "comes": "{name} sta arrivando.",
     "someone": "Qualcuno sta arrivando.",
     "over": "È finito. Non serve più nessuno.",
+    "takenBack": "La chiamata è stata ritirata. Se sei vicino, vai a vedere.",
     "replaced": "Ha chiamato di nuovo. Guarda la chiamata più nuova.",
     "at": "Luogo: {name}",
     "close": "Chiudi"

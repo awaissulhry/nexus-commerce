@@ -102,8 +102,8 @@ export async function deviceHurt(auth: OfficeAuth, request: FastifyRequest) {
           id: call.id,
           status: hurtStatus(call, call.comers),
           minutes: minutesOpen(call.sentAt, now),
-          /** Somebody who is signed in on the floor has it on their screen. */
-          heard: heard?.now ?? false,
+          /** Somebody has it on a screen: signed in on the floor, or a phone in a pocket that said it shows it. */
+          heard: heard !== null && (heard.now || (heard.phones?.shown ?? 0) > 0),
           comers: call.comers.map((comer) => ({ minutes: minutesOpen(comer.comingAt, now), here: comer.hereAt !== null })),
         }
       : null,

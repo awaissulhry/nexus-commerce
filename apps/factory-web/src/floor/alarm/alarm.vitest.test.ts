@@ -81,6 +81,9 @@ describe('the words of each moment', () => {
     expect(line({})).toContain('Place: Stitching')
     expect(line({ comes: null })).toContain('Somebody is coming.')
     expect(line({ status: 'SOLVED' })).toContain('It is over.')
+    // Perhaps by mistake: whoever is near goes and looks.
+    expect(line({ status: 'CANCELLED' })).toContain('Go and look if you are near.')
+    expect(line({ status: 'CANCELLED', replaced: true })).toContain('Look at the newest call.')
   })
 
   it('has every word in the three languages, and the floor loads them', () => {
@@ -92,7 +95,7 @@ describe('the words of each moment', () => {
 })
 
 describe('what the caller reads of the phones', () => {
-  const call = (phones: { sent: number; shown: number; nobody: boolean } | undefined, status = 'SENT') => ({ status, heard: { at: 'FLOOR' as const, now: true, names: [], ...(phones ? { phones } : {}) } })
+  const call = (phones: { sent: number; shown: number; office?: number; nobody: boolean } | undefined, status = 'SENT') => ({ status, heard: { at: 'FLOOR' as const, now: true, names: [], ...(phones ? { phones } : {}) } })
   it('"sent to" until a phone says itself that it shows the call; nobody: no phone was reached; nothing where nothing rang', () => {
     expect(phonesLineOf(call({ sent: 2, shown: 0, nobody: false }))).toMatchObject({ key: 'heard.rung', count: 2 })
     expect(phonesLineOf(call({ sent: 2, shown: 1, nobody: false }))).toMatchObject({ key: 'heard.rang', count: 1 })
@@ -102,11 +105,18 @@ describe('what the caller reads of the phones', () => {
     expect(html(createElement(HeardLine, { call: call({ sent: 2, shown: 0, nobody: false }) }))).toContain('Sent to 2 phones in pockets. None has answered yet.')
   })
   it('is one line with the names, never "not seen yet" beside "2 phones show it"', () => {
-    const named = (phones: { sent: number; shown: number; nobody: boolean }, more?: number) => html(createElement(HeardLine, { call: { status: 'SENT', heard: { at: 'FLOOR' as const, now: true, names: ['Omar', 'Tariq'], ...(more ? { more } : {}), phones } } }))
+    const named = (phones: { sent: number; shown: number; office?: number; nobody: boolean }, more?: number) => html(createElement(HeardLine, { call: { status: 'SENT', heard: { at: 'FLOOR' as const, now: true, names: ['Omar', 'Tariq'], ...(more ? { more } : {}), phones } } }))
     const shown = named({ sent: 2, shown: 2, nobody: false })
     expect(shown).toContain('Sent to Omar, Tariq. 2 phones show your call. Nobody has said yet that they come.')
     expect(shown).not.toContain('Not seen yet')
     expect(named({ sent: 2, shown: 0, nobody: false }, 3)).toContain('Sent to Omar, Tariq and 3 more. 2 phones in pockets have not answered yet.')
+    // A device of the office is said for itself: it may be a computer in an empty room.
+    expect(named({ sent: 2, shown: 1, office: 1, nobody: false })).toContain('Sent to Omar, Tariq. 1 phone shows your call. 1 device in the office shows it. Nobody has said yet that they come.')
+    expect(named({ sent: 0, shown: 0, office: 1, nobody: false })).toContain('No phone on the floor could be reached. 1 device in the office shows it. Nobody has said yet that they come.')
+    // Only phones in pockets have it, nobody has it on a screen: never "nobody has this" beside "2 phones show it".
+    const pockets = html(createElement(HeardLine, { call: { status: 'SENT', heard: { at: 'FLOOR' as const, now: false, names: ['Omar'], phones: { sent: 1, shown: 1, office: 0, nobody: false } } } }))
+    expect(pockets).toContain('Sent to Omar. 1 phone shows your call.')
+    expect(pockets).not.toContain('Nobody has this on the phone')
     // No phone was reached: the call still stands on their open pages, so both are said.
     const none = named({ sent: 0, shown: 0, nobody: true })
     expect(none).toContain('Sent to Omar, Tariq. Not seen yet.')

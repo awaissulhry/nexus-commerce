@@ -1,5 +1,5 @@
 import { newId } from '@nexus/factory-domain/core/ids'
-import { nextRingAt, rangOf, ringKindOf, ringsNow, ringState, tellsQuiet, ttlOf, type Quiet, type RingCallFacts, type RingSays } from '@nexus/factory-domain/production/calls/phone-ring'
+import { isUnanswered, nextRingAt, RING, rangOf, ringKindOf, ringsNow, ringState, tellsQuiet, ttlOf, type Quiet, type RangFacts, type RingCallFacts, type RingRow, type RingSays } from '@nexus/factory-domain/production/calls/phone-ring'
 import { isTeamAskCode } from '@nexus/factory-domain/production/baskets/team-day'
 import type { Prisma } from '@nexus/factory-db'
 import type { PushOutcome } from '@nexus/factory-domain/notifications/preferences/push'
@@ -15,6 +15,7 @@ import { heardOf } from '../heard'
 import type { Reader } from '../store'
 import { ringingPhones } from './phones'
 import { floorTargets, officeTargets, targetKey, type RingTarget } from './targets'
+import { RING_ROW } from './rang'
 import { lockWordsFor } from './words'
 
 /**
@@ -188,6 +189,8 @@ async function ringNow(caller: CommandCaller, call: RingCall, known: Alarm | nul
     }
   }
   await send(caller, call, 'RING', claimed.alarmId, targets, claimed.ids, runtime, settings, quiet === 'COMING')
+  // Now everybody who may answer has the call: the open screens of those who had it not look again.
+  if (kind === 'HURT' && known?.lastRoundAt && isUnanswered(call, now) && !isUnanswered(call, known.lastRoundAt)) await tellCaller(caller, call.id, rangOf(await caller.withClient((db) => db.callRing.findMany({ where: { alarmId: claimed.alarmId }, select: RING_ROW }))))
   // Somebody said "I am coming" while it went out: their silence may have been faster than this ring.
   const after = await readCall(caller, call.id)
   const alarm = after ? await readAlarm(caller, call) : null
@@ -206,9 +209,13 @@ async function notJustNow(caller: CommandCaller, alarmId: string, now: Date): Pr
   return (target) => !rang.has(target.pushSubscriptionId)
 }
 
-/** The office's phones for this call now: none in its quiet hours, unless a person is hurt and no phone of the floor could be told. */
+/**
+ * The office's phones for this call now: none in its quiet hours, unless a person is hurt and the floor does not answer: no phone there took it,
+ * or half a minute went by. (That a push service took it proves nothing: the phone may lie in a drawer.)
+ */
 async function officeAwake(caller: CommandCaller, call: RingCall, runtime: PushRuntime, now: Date, floorTold: boolean): Promise<RingTarget[]> {
-  if ((await runtime.quiet(caller, call.station.companyId, now)) && (floorTold || ringKindOf(call.type.code) !== 'HURT')) return []
+  const wakes = ringKindOf(call.type.code) === 'HURT' && (!floorTold || now.getTime() - call.sentAt.getTime() >= RING.unansweredMs)
+  if (!wakes && (await runtime.quiet(caller, call.station.companyId, now))) return []
   return officeTargets(caller, { id: call.id, companyId: call.station.companyId }, now)
 }
 
@@ -248,7 +255,7 @@ export async function ringOffice(caller: CommandCaller, callId: string, userIds:
   })
 }
 
-const REASON = { COMING: 'COMING', HERE: 'COMING', OVER: 'SOLVED', REPLACED: 'CANCELLED' } as const
+const REASON = { COMING: 'COMING', HERE: 'COMING', OVER: 'SOLVED', TAKEN_BACK: 'CANCELLED', REPLACED: 'CANCELLED' } as const
 
 /**
  * The alarm is quiet: the phones it rang on say that somebody comes, that somebody is there, or that it is over, without a sound. Never the
@@ -256,12 +263,12 @@ const REASON = { COMING: 'COMING', HERE: 'COMING', OVER: 'SOLVED', REPLACED: 'CA
  */
 async function silence(caller: CommandCaller, call: RingCall, alarm: Alarm, quiet: Quiet, runtime: PushRuntime, settings: RingSettings, late = false): Promise<void> {
   const now = (settings.clock ?? serverClock).now()
-  const reason = call.status === 'CANCELLED' ? ('CANCELLED' as const) : REASON[quiet]
+  const reason = REASON[quiet]
   try {
     await command(caller, { name: 'production.endCallAlarm', input: { callId: call.id } }, async ({ tx, audit }) => {
       const { count } = await tx.callAlarm.updateMany({ where: { id: alarm.id, endedAt: alarm.endedAt }, data: { endedAt: now, endReason: reason, nextRoundAt: null, updatedAt: now } })
       if (count === 0) throw new Taken()
-      const told = await tx.callRing.findMany({ where: { alarmId: alarm.id }, select: { lastSentAt: true, shownAt: true } })
+      const told = await tx.callRing.findMany({ where: { alarmId: alarm.id }, select: RING_ROW })
       audit({ recordType: 'HelpCall', recordId: call.id, companyId: call.station.companyId, siteId: call.siteId, after: { ringQuiet: quiet, rings: alarm.rounds, ...rangOf(told) } })
       return null
     })
@@ -293,7 +300,7 @@ interface Sent {
 async function send(caller: CommandCaller, call: RingCall, says: RingSays, alarmId: string, targets: readonly RingTarget[], ids: ReadonlyMap<string, string> | null, runtime: PushRuntime, settings: RingSettings, nobodyThere = false): Promise<Sent[]> {
   const kind = ringKindOf(call.type.code)
   const words = await caller.withClient((db) => lockWordsFor(db, call, says, nobodyThere))
-  const before = await caller.withClient((db) => db.callRing.findMany({ where: { alarmId }, select: { id: true, lastSentAt: true, shownAt: true } }))
+  const before = await caller.withClient((db) => db.callRing.findMany({ where: { alarmId }, select: { id: true, ...RING_ROW } }))
   const tenantId = tenantOf(caller)
   const sent: Sent[] = []
   for (let from = 0; from < targets.length; from += AT_ONCE) {
@@ -322,7 +329,7 @@ async function send(caller: CommandCaller, call: RingCall, says: RingSays, alarm
   return sent
 }
 
-type Before = readonly { readonly id: string; readonly lastSentAt: Date | null; readonly shownAt: Date | null }[]
+type Before = readonly (RingRow & { readonly id: string })[]
 
 /** What became of a ring: on its lines and on the phones; a phone the push service does not know any more is turned off; the caller is told what changed. */
 async function record(caller: CommandCaller, call: RingCall, alarmId: string, says: RingSays, sent: readonly Sent[], ids: ReadonlyMap<string, string> | null, before: Before, settings: RingSettings): Promise<void> {
@@ -335,7 +342,8 @@ async function record(caller: CommandCaller, call: RingCall, alarmId: string, sa
         const known = before.find((ring) => ring.id === ringId)
         await db.callRing.updateMany({ where: { id: ringId }, data: { outcome, ...(taken ? { lastSentAt: now } : {}), ...(known?.lastSentAt ? { rounds: { increment: 1 } } : {}), updatedAt: now } })
       }
-      if (target.phoneAlarmId) await db.phoneAlarm.updateMany({ where: { id: target.phoneAlarmId, state: 'ON', endpoint: target.endpoint }, data: { ...(taken ? { lastSentAt: now } : { lastFailedAt: now }), updatedAt: now } })
+      // A quiet line is not answered by the phone, so it is no proof of anything.
+      if (target.phoneAlarmId && says === 'RING') await db.phoneAlarm.updateMany({ where: { id: target.phoneAlarmId, state: 'ON', endpoint: target.endpoint }, data: { ...(taken ? { lastSentAt: now } : { lastFailedAt: now }), updatedAt: now } })
     }
   })
   const lost = sent.flatMap(({ target, outcome }) => (outcome === 'GONE' && target.phoneAlarmId ? [{ id: target.phoneAlarmId, endpoint: target.endpoint }] : []))
@@ -356,16 +364,16 @@ async function record(caller: CommandCaller, call: RingCall, alarmId: string, sa
   for (const [userId, own] of office) await recordPushed(caller, userId, own.map((one) => ({ deviceId: one.target.pushSubscriptionId!, outcome: one.outcome, status: one.status })))
   if (says !== 'RING') return
   // Who called reads what really happened, on their screen: told when it changed.
-  const after = await caller.withClient((db) => db.callRing.findMany({ where: { alarmId }, select: { lastSentAt: true, shownAt: true } }))
+  const after = await caller.withClient((db) => db.callRing.findMany({ where: { alarmId }, select: RING_ROW }))
   const was = rangOf(before)
   const is = rangOf(after)
   const alarm = await caller.withClient((db) => db.callAlarm.findUnique({ where: { id: alarmId }, select: { rounds: true } }))
   if (was.sent === is.sent && was.nobody === is.nobody && (alarm?.rounds ?? 0) > 1) return
-  await tellCaller(caller, call.id, { sent: is.sent, shown: is.shown })
+  await tellCaller(caller, call.id, is)
 }
 
 /** A sign for the screens that this call's alarm did something: they read the call again. */
-export async function tellCaller(caller: CommandCaller, callId: string, after: { readonly sent: number; readonly shown: number }): Promise<void> {
+export async function tellCaller(caller: CommandCaller, callId: string, after: RangFacts): Promise<void> {
   await command(caller, { name: 'production.callRang', input: { callId } }, async ({ tx, audit, emit }) => {
     const call = await tx.helpCall.findUniqueOrThrow({ where: { id: callId }, select: { siteId: true, stationId: true, lineId: true, station: { select: { companyId: true } } } })
     const scope = { companyId: call.station.companyId, siteId: call.siteId }

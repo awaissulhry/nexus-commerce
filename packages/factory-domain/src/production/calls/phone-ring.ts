@@ -1,6 +1,6 @@
 import { isAnyFloorAskCode } from '../baskets/signals'
 import { isPerPersonCode, type ReaderLocale, type ToldPlace } from './place'
-import type { Comer } from './ring'
+import { RING_EVERY_MS, type Comer } from './ring'
 import { isOpenCall, type CallKind } from './rules'
 
 /**
@@ -9,8 +9,8 @@ import { isOpenCall, type CallKind } from './rules'
  * here either: that is calls/ring, and each time it rings, the phones ring once. Here: how it rings while nobody comes at all, when it is
  * quiet, and what the lock screen says. Pure.
  *
- *   HURT   a person is hurt: at once, then again and again while nobody says that they come (every 10 seconds for two minutes, then every half
- *          minute, ten minutes in all; a new press begins anew). Whoever comes, it rings once more each time calls/ring rings
+ *   HURT   a person is hurt: at once, then again and again while nobody says that they come: every 10 seconds for ten minutes, then every two
+ *          minutes. It never goes silent by itself; a new press begins anew. Whoever comes, it rings once more each time calls/ring rings
  *   ONCE   any other call for help: once; and once more when nobody came in its minutes
  *   QUIET  a question about a basket: it waits on the screen; it rings once only when nobody took it in its minutes
  *
@@ -25,15 +25,19 @@ export const ringKindOf = (code: string): RingKind => (isPerPersonCode(code) ? '
 const SECOND = 1_000
 
 export const RING = Object.freeze({
-  /** A person hurt: first quickly, then slower, then no more (whoever is not reached in this time needs a call of another kind). */
+  /** A person hurt: first quickly, then slower, and never no more. */
   fastEveryMs: 10 * SECOND,
-  fastForMs: 120 * SECOND,
-  slowEveryMs: 30 * SECOND,
-  forMs: 600 * SECOND,
-  /** Nobody said "I am coming" for this long: whoever called is told what to do now, and the open pages of the office say it loudly. */
+  fastForMs: 600 * SECOND,
+  slowEveryMs: 120 * SECOND,
+  /** A call that is older than this when its alarm would ring the first time (the server got its keys only now) stays on the screens. */
+  startsWithinMs: 600 * SECOND,
+  /**
+   * Nobody said "I am coming" for this long: whoever called is told what to do now, everybody who may answer is asked, the office's phones ring
+   * at night too, and its open pages say it loudly.
+   */
   unansweredMs: 30 * SECOND,
   /** How long the push service keeps a ring for a phone it does not reach now: a repeated one is soon replaced, a single one waits longer. */
-  repeatedTtlSeconds: 60,
+  repeatedTtlSeconds: 120,
   singleTtlSeconds: 600,
   /** The clock that rings again wakes this often. */
   tickSeconds: 5,
@@ -55,8 +59,8 @@ export interface RingCallFacts {
   readonly replaced: boolean
 }
 
-/** Why the phones are quiet: somebody comes, somebody is there, it is over, or a newer call stands in its place. */
-export type Quiet = 'COMING' | 'HERE' | 'OVER' | 'REPLACED'
+/** Why the phones are quiet: somebody comes, somebody is there, it is solved, it was taken back (perhaps by mistake), or a newer call stands in its place. */
+export type Quiet = 'COMING' | 'HERE' | 'OVER' | 'TAKEN_BACK' | 'REPLACED'
 
 export interface RingState {
   /** Null: nobody comes, so it rings. */
@@ -67,11 +71,19 @@ export interface RingState {
 
 /** How a call stands for the phones. THE one place where the alarm reads the states of a call. */
 export function ringState(call: Pick<RingCallFacts, 'status' | 'comers' | 'replaced'>): RingState {
-  if (!isOpenCall(call.status)) return { quiet: call.replaced ? 'REPLACED' : 'OVER', since: null }
+  if (!isOpenCall(call.status)) return { quiet: call.replaced ? 'REPLACED' : call.status === 'CANCELLED' ? 'TAKEN_BACK' : 'OVER', since: null }
   if (call.comers.length === 0) return { quiet: null, since: null }
   const here = call.comers.flatMap((comer) => comer.hereAt?.getTime() ?? [])
   return here.length > 0 ? { quiet: 'HERE', since: new Date(Math.max(...here)) } : { quiet: 'COMING', since: new Date(Math.max(...call.comers.map((comer) => comer.comingAt.getTime()))) }
 }
+
+/**
+ * A person hurt whom nobody answered for half a minute, or to whom somebody said that they come and was not there two minutes later: whoever was
+ * asked first may have their phone in a drawer. Once it is so it stays so, whoever comes after that: the call never leaves a screen again.
+ */
+export const isUnanswered = (call: { readonly sentAt: Date; readonly comers: readonly Pick<Comer, 'comingAt' | 'hereAt'>[] }, now: Date): boolean =>
+  now.getTime() - call.sentAt.getTime() >= RING.unansweredMs &&
+  !call.comers.some((comer) => comer.comingAt.getTime() - call.sentAt.getTime() < RING.unansweredMs && (comer.hereAt ?? now).getTime() - comer.comingAt.getTime() < RING_EVERY_MS)
 
 export interface AlarmFacts {
   readonly rounds: number
@@ -90,14 +102,13 @@ export function ringsNow(call: RingCallFacts, alarm: AlarmFacts | null, now: Dat
   const kind = ringKindOf(call.code)
   const last = alarm?.lastRoundAt ?? null
   const after = (at: Date | null) => at !== null && (last === null || last.getTime() < at.getTime())
-  // Everybody is called anew, whoever is on the way.
-  if (after(call.rungAt)) return true
-  if (call.comers.length > 0) return false
-  // Nobody came in its minutes: once more, whatever its kind.
-  if (after(call.escalatedAt)) return true
+  // Somebody is on the way: only when everybody is called anew.
+  if (call.comers.length > 0) return after(call.rungAt)
+  // Nobody came in its minutes: once more. (A person hurt has a rhythm of its own.)
+  if (kind !== 'HURT' && after(call.escalatedAt)) return true
   if (kind === 'QUIET') return alarm !== null && alarm.endedAt !== null
   // Never yet. (One that is old by now stays on the screens: the alarm is of this moment.)
-  if (last === null) return now.getTime() - call.arrivedAt.getTime() <= RING.forMs
+  if (last === null) return now.getTime() - call.arrivedAt.getTime() <= RING.startsWithinMs
   // It was quiet and must ring again, or it was pressed again, or its next ring is due.
   return alarm!.endedAt !== null || after(call.pressedAt) || (alarm!.nextRoundAt !== null && alarm!.nextRoundAt.getTime() <= now.getTime())
 }
@@ -123,15 +134,14 @@ export function tellsQuiet(state: RingState, alarm: AlarmFacts | null): boolean 
 export function nextRingAt(kind: RingKind, startedAt: Date, now: Date): Date | null {
   if (kind !== 'HURT') return null
   const since = now.getTime() - startedAt.getTime()
-  const next = now.getTime() + (since < RING.fastForMs ? RING.fastEveryMs : RING.slowEveryMs) - (RING.tickSeconds * SECOND) / 2
-  return next - startedAt.getTime() > RING.forMs ? null : new Date(next)
+  return new Date(now.getTime() + (since < RING.fastForMs ? RING.fastEveryMs : RING.slowEveryMs) - (RING.tickSeconds * SECOND) / 2)
 }
 
 export const ttlOf = (kind: RingKind): number => (kind === 'HURT' ? RING.repeatedTtlSeconds : RING.singleTtlSeconds)
 
 // ---- what the lock screen says ------------------------------------------------------------------------------------------------------------
 
-/** RING: come. The others make no sound: somebody comes, somebody is there, it is solved or was taken back, or a newer call stands beside it. */
+/** RING: come. The others make no sound: somebody comes, somebody is there, it is solved, it was taken back, or a newer call stands beside it. */
 export type RingSays = 'RING' | Quiet
 
 interface Words {
@@ -143,6 +153,7 @@ interface Words {
   readonly coming: string
   readonly here: string
   readonly over: string
+  readonly takenBack: string
   readonly replaced: string
   readonly placeUnknown: string
   readonly test: { readonly title: string; readonly body: string }
@@ -158,6 +169,7 @@ const WORDS: Readonly<Record<ReaderLocale, Words>> = Object.freeze({
     coming: 'Someone is coming',
     here: 'Someone is there',
     over: 'It is over',
+    takenBack: 'The call was taken back',
     replaced: 'Called again: look at the newest call',
     placeUnknown: 'Open to see where',
     test: { title: 'This phone rings', body: 'It will ring like this when somebody needs help.' },
@@ -171,6 +183,7 @@ const WORDS: Readonly<Record<ReaderLocale, Words>> = Object.freeze({
     coming: 'Qualcuno sta arrivando',
     here: 'C’è già qualcuno',
     over: 'È finito',
+    takenBack: 'La chiamata è stata ritirata',
     replaced: 'Ha chiamato di nuovo: guarda la chiamata più nuova',
     placeUnknown: 'Apri per vedere dove',
     test: { title: 'Questo telefono suona', body: 'Suonerà così quando qualcuno ha bisogno di aiuto.' },
@@ -185,6 +198,7 @@ const WORDS: Readonly<Record<ReaderLocale, Words>> = Object.freeze({
     coming: 'کوئی آ رہا ہے',
     here: 'وہاں کوئی پہنچ گیا ہے',
     over: 'معاملہ ختم ہو گیا',
+    takenBack: 'کال واپس لے لی گئی',
     replaced: 'دوبارہ بلایا گیا: نئی کال دیکھیں',
     placeUnknown: 'جگہ دیکھنے کے لیے کھولیں',
     test: { title: 'یہ فون بجتا ہے', body: 'جب کسی کو مدد چاہیے ہو گی تو یہ ایسے ہی بجے گا۔' },
@@ -217,7 +231,7 @@ export function lockWordsOf(facts: RingFacts, locale: ReaderLocale): LockWords {
   const where = facts.place ?? words.placeUnknown
   // The old place of a call that was replaced is where nobody must run to any more.
   if (facts.says === 'REPLACED') return { title: clip(words.replaced), body: clip(what) }
-  if (facts.says !== 'RING') return { title: clip({ COMING: words.coming, HERE: words.here, OVER: words.over }[facts.says]), body: clip(facts.place === null ? what : `${what} · ${facts.place}`) }
+  if (facts.says !== 'RING') return { title: clip({ COMING: words.coming, HERE: words.here, OVER: words.over, TAKEN_BACK: words.takenBack }[facts.says]), body: clip(facts.place === null ? what : `${what} · ${facts.place}`) }
   return { title: clip(what), body: clip(facts.nobodyThere ? `${where} · ${words.nobodyThere}` : facts.escalated ? `${where} · ${words.nobodyCame}` : where) }
 }
 
@@ -265,19 +279,30 @@ export function officeIsQuiet(now: Date, timeZone: string, worksToday: boolean, 
 
 // ---- what really happened -----------------------------------------------------------------------------------------------------------------
 
-/** What became of a ring, as its caller and the office may read it. */
+/** What became of a ring, as its caller and the office may read it: phones of the floor, and devices of the office, each for itself. */
 export interface RangFacts {
-  /** The phones that this call was sent to and the push service took. */
+  /** The phones of the floor that this call was sent to and the push service took. That proves nothing yet: one may lie in a drawer. */
   readonly sent: number
   /** Of them, those that said themselves that they showed it. */
   readonly shown: number
-  /** No phone could be told: none that rings, or none took it. */
+  /** The devices of the office that said that they showed it: a phone, or a computer in a room that may be empty. */
+  readonly office: number
+  /** Nobody could be told: no phone of the floor took it, and no device of the office showed it. */
   readonly nobody: boolean
 }
 
-export const rangOf = (rings: readonly { readonly lastSentAt: Date | null; readonly shownAt: Date | null }[]): RangFacts => {
-  const sent = rings.filter((ring) => ring.lastSentAt !== null || ring.shownAt !== null).length
-  return { sent, shown: rings.filter((ring) => ring.shownAt !== null).length, nobody: sent === 0 }
+/** One phone or device of a ring. `phoneAlarmId`: null for a device of the office. */
+export interface RingRow {
+  readonly phoneAlarmId: string | null
+  readonly lastSentAt: Date | null
+  readonly shownAt: Date | null
+}
+
+export const rangOf = (rings: readonly RingRow[]): RangFacts => {
+  const floor = rings.filter((ring) => ring.phoneAlarmId !== null)
+  const sent = floor.filter((ring) => ring.lastSentAt !== null || ring.shownAt !== null).length
+  const office = rings.filter((ring) => ring.phoneAlarmId === null && ring.shownAt !== null).length
+  return { sent, shown: floor.filter((ring) => ring.shownAt !== null).length, office, nobody: sent === 0 && office === 0 }
 }
 
 // ---- can this phone ring ------------------------------------------------------------------------------------------------------------------
@@ -290,9 +315,11 @@ export type PhoneTells = (typeof PHONE_TELLS)[number]
  * What the office reads of a phone: READY (its alarm is on and the phone itself said that it showed a ring), or why it is not:
  *   NEVER        its person never opened the step          OFF, BLOCKED, NEEDS_HOME_SCREEN, NOT_SUPPORTED   as the phone told
  *   LOST         the push service does not know it any more UNPROVEN     on, but the phone never said that it showed a ring
- *   NOT_REACHED  on, but the last ring did not get through  NOT_SEEN   on, but nobody opened the page on it for three days
+ *   NOT_REACHED  on, but the push service refused the last ring, or did not answer
+ *   NOT_SHOWN    on, the push service took the last ring, and the phone did not say within a minute that it showed it
+ *   NOT_SEEN     on, but nobody opened the page on it for three days
  */
-export const PHONE_READINESS = ['READY', 'NEVER', ...PHONE_TELLS, 'LOST', 'UNPROVEN', 'NOT_REACHED', 'NOT_SEEN'] as const
+export const PHONE_READINESS = ['READY', 'NEVER', ...PHONE_TELLS, 'LOST', 'UNPROVEN', 'NOT_REACHED', 'NOT_SHOWN', 'NOT_SEEN'] as const
 export type PhoneReadiness = (typeof PHONE_READINESS)[number]
 
 export interface PhoneAlarmFacts {
@@ -306,12 +333,17 @@ export interface PhoneAlarmFacts {
 /** A phone whose page nobody opened for so long may lie in a drawer. */
 export const NOT_SEEN_MS = 3 * 24 * 60 * 60 * SECOND
 
+/** A phone that got a ring says so in a second or two; after this it did not get it. */
+export const SHOWN_WITHIN_MS = 60 * SECOND
+
 /** `personId`: whose phone it is now (an alarm of the person before is none); `lastSeenAt`: its last request. */
 export function phoneReadiness(alarm: PhoneAlarmFacts | null, personId: string, lastSeenAt: Date | null, now: Date): PhoneReadiness {
   if (alarm === null || alarm.workerId !== personId) return 'NEVER'
   if (alarm.state !== 'ON') return alarm.state
   const good = Math.max(alarm.lastSentAt?.getTime() ?? 0, alarm.lastShownAt?.getTime() ?? 0)
   if (alarm.lastFailedAt !== null && alarm.lastFailedAt.getTime() > good) return 'NOT_REACHED'
+  // The phone was off or had no network, or its settings hide the notices of the page.
+  if (alarm.lastSentAt !== null && alarm.lastSentAt.getTime() > (alarm.lastShownAt?.getTime() ?? 0) + SHOWN_WITHIN_MS && now.getTime() - alarm.lastSentAt.getTime() > SHOWN_WITHIN_MS) return 'NOT_SHOWN'
   if (alarm.lastShownAt === null) return 'UNPROVEN'
   return lastSeenAt !== null && now.getTime() - lastSeenAt.getTime() > NOT_SEEN_MS ? 'NOT_SEEN' : 'READY'
 }

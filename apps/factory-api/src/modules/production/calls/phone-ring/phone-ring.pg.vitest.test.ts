@@ -325,12 +325,12 @@ describe('a call for help rings', () => {
       expect(rang[who], who).toHaveLength(1)
       expect(rang[who]![0]).toMatchObject({ title: 'Someone is hurt', body: 'Stitching test', url: `/floor?call=${sent.id}`, tag: `call:${sent.id}`, again: true, stay: true })
       expect(JSON.stringify(rang[who])).not.toMatch(/Seed|bleeding/)
-      expect(gotOf(who)[0]).toMatchObject({ urgency: 'high', ttl: 60 })
+      expect(gotOf(who)[0]).toMatchObject({ urgency: 'high', ttl: 120 })
     }
     // What the caller reads: sent to three phones; one of them says that it rang.
-    expect((await saidTo('caller', sent.id))!.phones).toEqual({ sent: 3, shown: 0, nobody: false })
+    expect((await saidTo('caller', sent.id))!.phones).toEqual({ sent: 3, shown: 0, office: 0, nobody: false })
     await app.inject({ method: 'POST', url: '/production/calls/phone/shown', payload: { shown: rang.red![0]!.shown } })
-    expect((await saidTo('caller', sent.id))!.phones).toEqual({ sent: 3, shown: 1, nobody: false })
+    expect((await saidTo('caller', sent.id))!.phones).toEqual({ sent: 3, shown: 1, office: 0, nobody: false })
   })
 
   it('again and again until somebody says "I am coming"; then the others are told without a sound, and it is quiet', async () => {
@@ -373,14 +373,15 @@ describe('a call for help rings', () => {
     await clockOfCalls()
     const again = Object.fromEntries((['red', 'line', 'aider'] as const).map((who) => [who, gotOf(who).map((one) => one.message)]))
     for (const who of ['red', 'line', 'aider'] as const) expect(again[who], who).toMatchObject([{ title: 'Someone is hurt', body: expect.stringContaining('Nobody is there yet'), again: true }])
-    rangSince()
+    // Whoever may answer is asked by now, not only the leaders and first aiders.
+    expect(rangSince().inspector).toEqual(['Someone is hurt'])
     await tick(60)
     await clockOfCalls()
     expect(rangSince()).toEqual({})
     // Another one comes after that ring: that is news for the phones. A third one is not.
     await queued('aider', 'ON_THE_WAY', sent.id)
     await work()
-    expect(rangSince()).toEqual({ red: ['Someone is coming'], line: ['Someone is coming'] })
+    expect(rangSince()).toEqual({ red: ['Someone is coming'], line: ['Someone is coming'], inspector: ['Someone is coming'] })
     await ok('line', 'POST', `/production/calls/${sent.id}/on-the-way`, {})
     await work()
     expect(rangSince()).toEqual({})
@@ -432,23 +433,27 @@ describe('a call for help rings', () => {
     const lines = gotOf('red').map((one) => one.message)
     expect(lines.find((one) => one.tag === `call:${fresh.id}`)).toMatchObject({ title: 'Someone is hurt', again: true })
     expect(lines.find((one) => one.tag === `call:${old.id}`)).toMatchObject({ title: 'Called again: look at the newest call', body: 'Someone is hurt', quiet: true })
+    expect(JSON.stringify(lines)).not.toContain('It is over')
     expect(lines).toHaveLength(2)
     expect(await ok('red', 'GET', `/production/calls/phone/opened/${old.id}`)).toMatchObject({ call: { status: 'CANCELLED', replaced: true } })
   })
 
-  it('it stops by itself after ten minutes, and a late "I am coming" still silences the phones', async () => {
+  it('after ten minutes it rings more slowly, and a late "I am coming" silences the phones', async () => {
     const sent = await send('caller', SAFETY_CODE)
     await work()
     rangSince()
     // The database takes no time of the future: the alarm is made older instead.
     await replica(`UPDATE "CallAlarm" SET "startedAt" = "startedAt" - interval '9 minutes 45 seconds', "nextRoundAt" = now() WHERE "callId" = $1`, [sent.id])
-    await tick(1)
-    expect(Object.keys(rangSince())).toHaveLength(3)
-    await tick(200)
+    const ALL = ['aider', 'inspector', 'line', 'red']
+    await tick(31)
+    expect(Object.keys(rangSince()).sort()).toEqual(ALL)
+    await tick(70)
     expect(rangSince()).toEqual({})
+    await tick(155)
+    expect(Object.keys(rangSince()).sort()).toEqual(ALL)
     await ok('red', 'POST', `/production/calls/${sent.id}/on-the-way`, {})
     await work()
-    expect(rangSince()).toEqual({ line: ['Someone is coming'], aider: ['Someone is coming'] })
+    expect(rangSince()).toEqual({ line: ['Someone is coming'], aider: ['Someone is coming'], inspector: ['Someone is coming'] })
   })
 
   it('one moment is one ring: the worker and the clock together, a job that comes twice; a job that broke after its claim rings all the same', async () => {
@@ -517,7 +522,8 @@ describe('only who is at work, on a phone that is theirs', () => {
     expect((await hurt()).rang).toEqual({ line: HURT, aider: HURT })
     await admin(`UPDATE "FloorSession" SET "endsAt" = now() - interval '1 second', "idleExpiresAt" = now() - interval '1 second', "startedAt" = now() - interval '9 hours', "lastSeenAt" = now() - interval '1 hour' WHERE "workerId" = $1`, [P.aider.worker])
     await replica(`UPDATE "HelpCall" SET status = 'CANCELLED', "cancelledAt" = now() WHERE status = 'SENT'`, [])
-    expect((await hurt()).rang).toEqual({ line: HURT })
+    // Nobody has it on a screen any more, so everybody who may answer is asked at once: a phone in a pocket is nobody who is there.
+    expect((await hurt()).rang).toEqual({ line: HURT, inspector: HURT })
   })
 
   it('a phone the push service does not know any more is turned off, its keys go, and the others ring', async () => {
@@ -525,7 +531,7 @@ describe('only who is at work, on a phone that is theirs', () => {
     const { id, rang } = await hurt()
     expect(rang).toEqual({ red: HURT, aider: HURT })
     expect(await alarmOf('line')).toMatchObject({ state: 'LOST', endpoint: null, keysSecretId: null })
-    expect((await saidTo('caller', id))!.phones).toEqual({ sent: 2, shown: 0, nobody: false })
+    expect((await saidTo('caller', id))!.phones).toEqual({ sent: 2, shown: 0, office: 0, nobody: false })
     await turnOn('line')
   })
 
@@ -543,7 +549,7 @@ describe('only who is at work, on a phone that is theirs', () => {
     await signOut('SIGNED_OUT', 'red', 'line', 'inspector', 'aider')
     const { id, rang } = await hurt()
     expect(rang).toEqual({})
-    expect(await saidTo('caller', id)).toMatchObject({ now: false, phones: { sent: 0, shown: 0, nobody: true } })
+    expect(await saidTo('caller', id)).toMatchObject({ now: false, phones: { sent: 0, shown: 0, office: 0, nobody: true } })
   })
 
   it('the office reads which phones can ring and why not; who only looks at the calls does not', async () => {
@@ -597,10 +603,10 @@ describe('the office, and a server without keys', () => {
     await older(sent.id, 125)
     await runCallEscalation({ database: h.database, log: silent })
     await work({ bell: true })
-    expect(rangSince()).toEqual({ red: ['Someone is hurt'], manager: ['Someone is hurt'] })
+    expect(rangSince()).toEqual({ red: ['Someone is hurt'], inspector: ['Someone is hurt'], manager: ['Someone is hurt'] })
     await ok('manager', 'POST', `/production/calls/${sent.id}/cancel`, { reason: 'A drill' })
     await work({ bell: true })
-    expect(rangSince()).toEqual({ red: ['It is over'] })
+    expect(rangSince()).toEqual({ red: ['The call was taken back'], inspector: ['The call was taken back'] })
 
     // Night: the bell has it, the phone is quiet, as long as a phone of the floor could be told.
     usePush(muted)
@@ -616,6 +622,48 @@ describe('the office, and a server without keys', () => {
     expect(rangSince()).toEqual({})
     await ringAgain({ database: h.database, log: silent, clock: { now: () => new Date(Date.now() + 11_000) }, runtime: muted })
     expect(rangSince()).toEqual({ manager: ['Someone is hurt'] })
+  })
+
+  it('T1: at night one phone of the floor takes the push and never shows it: after half a minute the office rings, and everybody who may answer has the call', async () => {
+    const phone = newPhone('manager')
+    await ok('manager', 'POST', '/notifications/push/devices', { label: 'Phone', ...phone })
+    // At work: the leader of the caller, with a phone in a drawer; and an inspector with the page open, whom a person hurt is not for at first.
+    await turnOn('red')
+    await turnOn('inspector')
+    await signOut('IDLE', 'red')
+    await signOut('SIGNED_OUT', 'line', 'aider')
+    await admin(`UPDATE "PhoneAlarm" SET state = 'OFF', endpoint = NULL, "keysSecretId" = NULL WHERE "deviceId" = $1`, [P.inspector.phone])
+    usePush(muted)
+    const night = async (seconds: number) => {
+      await ringAgain({ database: h.database, log: silent, clock: { now: () => new Date(Date.now() + seconds * 1000) }, runtime: muted })
+      return rangSince()
+    }
+    const sent = await send('caller', SAFETY_CODE)
+    await work({ bell: true })
+    expect(rangSince()).toEqual({ red: ['Someone is hurt'] })
+    expect((await night(11)).manager).toBeUndefined()
+    await older(sent.id, 31)
+    expect(new Set((await night(1)).manager)).toEqual(new Set(['Someone is hurt']))
+    expect((await ok('inspector', 'GET', '/production/calls/for-me')).calls.map((row: Json) => row.id)).toContain(sent.id)
+    // Not one of the floor has it on a screen, and the caller reads no comfort that is not true.
+    expect(await saidTo('caller', sent.id)).toMatchObject({ phones: { shown: 0 } })
+  })
+
+  it('T2: a person hurt whom nobody answers never goes silent by itself: at minute 15 and at minute 45 it rings', async () => {
+    usePush(push)
+    await turnOn('red')
+    const sent = await send('caller', SAFETY_CODE)
+    await work({ bell: true })
+    for (const minutes of [9, 6, 30]) {
+      await older(sent.id, minutes * 60)
+      rangSince()
+      await tick(0)
+      expect(Object.keys(rangSince())).toContain('red')
+      // And again two minutes later at the latest.
+      await tick(125)
+      expect(Object.keys(rangSince())).toContain('red')
+      await replica(`UPDATE "CallAlarm" SET "lastRoundAt" = now(), "nextRoundAt" = LEAST("nextRoundAt", now() + interval '2 minutes') WHERE "callId" = $1`, [sent.id])
+    }
   })
 
   it('no keys: nothing is sent, nothing is written, and every screen says so', async () => {

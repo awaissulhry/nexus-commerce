@@ -95,8 +95,8 @@ export const callOut = output({
   calledBy: z.string().nullable(),
   /** The office's list, a person hurt only: the emergency number of the country the site stands in. Null for every other kind. */
   emergency: z.string().nullable(),
-  /** A person hurt: how often everybody was called anew, when somebody last said "I am coming", and whether somebody is there. Null: every other kind. */
-  ring: output({ count: z.number().int(), comingAt: z.string().nullable(), here: z.boolean() }).nullable(),
+  /** A person hurt: how often everybody was called anew, when somebody last said "I am coming", whether somebody is there, and whether phones still ring for it. Null: every other kind. */
+  ring: output({ count: z.number().int(), comingAt: z.string().nullable(), here: z.boolean(), rings: z.boolean() }).nullable(),
   line: place.nullable(),
   workOrder: output({ id: id(), number: z.string() }).nullable(),
   bundle: output({ id: id(), code: z.string() }).nullable(),

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { lockPlaceOf, lockWordsOf, nextRingAt, officeHoursOf, officeIsQuiet, phoneReadiness, rangOf, RING, ringKindOf, ringsNow, ringState, tellsQuiet, type AlarmFacts, type RingCallFacts } from './phone-ring'
+import { lockPlaceOf, lockWordsOf, isUnanswered, nextRingAt, officeHoursOf, officeIsQuiet, phoneReadiness, rangOf, RING, ringKindOf, ringsNow, ringState, tellsQuiet, type AlarmFacts, type RingCallFacts } from './phone-ring'
 
 /** How a call for help rings on a phone that sleeps: when, how often, until when, and the words of the lock screen. */
 
@@ -48,6 +48,7 @@ describe('the phones may be quiet', () => {
     expect(state({ comers: [comes(20), comes(30)] })).toEqual({ quiet: 'COMING', since: at(30) })
     expect(state({ comers: [comes(20, 80), comes(90)] })).toEqual({ quiet: 'HERE', since: at(80) })
     expect(state({ status: 'SOLVED', comers: [comes(20)] })).toEqual({ quiet: 'OVER', since: null })
+    expect(state({ status: 'CANCELLED' })).toEqual({ quiet: 'TAKEN_BACK', since: null })
     expect(state({ status: 'CANCELLED', replaced: true })).toEqual({ quiet: 'REPLACED', since: null })
   })
   it('is told once for each new thing, and not for what was said before the last ring', () => {
@@ -69,22 +70,33 @@ describe('the phones may be quiet', () => {
   })
 })
 
-it('a person hurt: every ten seconds for two minutes, then every half minute, ten minutes in all; any other call never by itself', () => {
+it('a person hurt: every ten seconds for ten minutes, then every two minutes, and never no more; any other call never by itself', () => {
   // As it runs: the clock looks every 5 seconds, and each ring takes a moment.
   const rings = [0]
-  let next = nextRingAt('HURT', at(0), at(0.4))
-  for (let look = 5; look <= 900; look += RING.tickSeconds) {
+  let next = nextRingAt('HURT', at(0), at(0.4))!
+  for (let look = 5; look <= 7_200; look += RING.tickSeconds) {
     const now = at(look + 0.1)
-    if (next === null || next.getTime() > now.getTime()) continue
+    if (next.getTime() > now.getTime()) continue
     rings.push(look)
-    next = nextRingAt('HURT', at(0), now)
+    next = nextRingAt('HURT', at(0), now)!
   }
   const gaps = rings.slice(1).map((ring, index) => ring - rings[index]!)
-  expect(gaps.slice(0, 12)).toEqual(Array.from({ length: 12 }, () => 10))
-  expect(new Set(gaps.slice(12))).toEqual(new Set([30]))
-  expect(rings.at(-1)! * 1000).toBeLessThanOrEqual(RING.forMs)
-  expect(rings).toHaveLength(1 + 12 + 16)
+  expect(gaps.slice(0, 60)).toEqual(Array.from({ length: 60 }, () => 10))
+  expect(new Set(gaps.slice(60))).toEqual(new Set([120]))
+  expect(rings.at(-1)!).toBeGreaterThan(7_000)
   expect(nextRingAt('ONCE', at(0), at(0))).toBeNull()
+})
+
+it('nobody answered a person hurt: after half a minute, or when who said it is not there two minutes later; then it stays so', () => {
+  const after = (seconds: number, ...comers: ReturnType<typeof comes>[]) => isUnanswered({ sentAt: at(0), comers }, at(seconds))
+  expect(after(29)).toBe(false)
+  expect(after(30)).toBe(true)
+  expect(after(100, comes(20))).toBe(false)
+  expect(after(140, comes(20))).toBe(true)
+  expect(after(900, comes(20, 90))).toBe(false)
+  expect(after(900, comes(20, 400))).toBe(true)
+  // Somebody came only after everybody was asked: the others keep it on their screens.
+  expect(after(60, comes(40))).toBe(true)
 })
 
 describe('the lock screen', () => {
@@ -127,10 +139,13 @@ it('the office is left alone at night, by its own clock, and on a day it does no
   expect(officeHoursOf([shift('17:00', '2026-12-23T01:00:00Z')], dayEnd)).toBeNull()
 })
 
-it('a ring counts as sent when a push service took it, as shown when the phone said so; none of both: nobody was reached', () => {
-  expect(rangOf([{ lastSentAt: at(1), shownAt: null }, { lastSentAt: at(1), shownAt: at(2) }, { lastSentAt: null, shownAt: null }])).toEqual({ sent: 2, shown: 1, nobody: false })
-  expect(rangOf([{ lastSentAt: null, shownAt: null }])).toEqual({ sent: 0, shown: 0, nobody: true })
-  expect(rangOf([])).toEqual({ sent: 0, shown: 0, nobody: true })
+it('a ring counts as sent when a push service took it, as shown when the phone said so; a device of the office counts for itself, and only when it showed it', () => {
+  const row = (sent: boolean, shown: boolean, floor = true) => ({ phoneAlarmId: floor ? 'p' : null, lastSentAt: sent ? at(1) : null, shownAt: shown ? at(2) : null })
+  expect(rangOf([row(true, false), row(true, true), row(false, false)])).toEqual({ sent: 2, shown: 1, office: 0, nobody: false })
+  expect(rangOf([row(false, false)])).toEqual({ sent: 0, shown: 0, office: 0, nobody: true })
+  expect(rangOf([])).toEqual({ sent: 0, shown: 0, office: 0, nobody: true })
+  expect(rangOf([row(false, false), row(true, false, false)])).toEqual({ sent: 0, shown: 0, office: 0, nobody: true })
+  expect(rangOf([row(false, false), row(true, true, false)])).toEqual({ sent: 0, shown: 0, office: 1, nobody: false })
 })
 
 it('a phone is ready only when it said itself that it showed a ring; else the office reads why not', () => {
@@ -139,6 +154,12 @@ it('a phone is ready only when it said itself that it showed a ring; else the of
   expect(phoneReadiness(alarm, 'w', at(50), now)).toBe('READY')
   expect(phoneReadiness({ ...alarm, lastShownAt: null }, 'w', at(50), now)).toBe('UNPROVEN')
   expect(phoneReadiness({ ...alarm, lastFailedAt: at(9) }, 'w', at(50), now)).toBe('NOT_REACHED')
+  // It once showed one, and the push service took twenty since: the phone lies in a drawer.
+  const taken = { ...alarm, lastSentAt: at(500) }
+  expect(phoneReadiness(taken, 'w', at(500), at(530))).toBe('READY')
+  expect(phoneReadiness(taken, 'w', at(500), at(561))).toBe('NOT_SHOWN')
+  expect(phoneReadiness({ ...taken, lastShownAt: null }, 'w', at(500), at(561))).toBe('NOT_SHOWN')
+  expect(phoneReadiness({ ...taken, lastShownAt: at(502) }, 'w', at(500), at(900))).toBe('READY')
   expect(phoneReadiness({ ...alarm, state: 'BLOCKED' }, 'w', at(50), now)).toBe('BLOCKED')
   expect(phoneReadiness(alarm, 'somebody else', at(50), now)).toBe('NEVER')
   expect(phoneReadiness(null, 'w', null, now)).toBe('NEVER')

@@ -5,6 +5,7 @@ import { processPush } from '../../../../platform/notifications/push/service'
 import { readShownWord } from '../../../../platform/notifications/push/shown'
 import { systemContext } from '../../../../platform/outbox/system'
 import { tellCaller } from './engine'
+import { RING_ROW } from './rang'
 
 /**
  * POST /production/calls/phone/shown: a phone says that it showed a ring, or the test of its own alarm. No session: the page may be closed
@@ -24,13 +25,10 @@ export async function phoneShowed(caller: FastifyRequest, word: string): Promise
   }
   const first = await caller.withClient(async (db) => {
     const { count } = await db.callRing.updateMany({ where: { id: said.id, shownAt: null }, data: { shownAt: now, updatedAt: now } })
-    if (count === 0) return null
-    const ring = await db.callRing.findUniqueOrThrow({ where: { id: said.id }, select: { phoneAlarmId: true, alarm: { select: { callId: true, rings: { select: { lastSentAt: true, shownAt: true } } } } } })
-    if (ring.phoneAlarmId) await db.phoneAlarm.updateMany({ where: { id: ring.phoneAlarmId }, data: { lastShownAt: now, updatedAt: now } })
-    return ring.alarm
+    const ring = await db.callRing.findUnique({ where: { id: said.id }, select: { phoneAlarmId: true, alarm: { select: { callId: true, rings: { select: RING_ROW } } } } })
+    // Each time: the office reads whether the last ring was shown.
+    if (ring?.phoneAlarmId) await db.phoneAlarm.updateMany({ where: { id: ring.phoneAlarmId }, data: { lastShownAt: now, updatedAt: now } })
+    return count === 0 ? null : (ring?.alarm ?? null)
   })
-  if (first) {
-    const { sent, shown } = rangOf(first.rings)
-    await tellCaller(caller, first.callId, { sent, shown })
-  }
+  if (first) await tellCaller(caller, first.callId, rangOf(first.rings))
 }

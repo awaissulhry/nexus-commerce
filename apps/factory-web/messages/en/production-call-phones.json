@@ -35,6 +35,7 @@
     "LOST": "Lost",
     "UNPROVEN": "Never heard from",
     "NOT_REACHED": "Last ring did not arrive",
+    "NOT_SHOWN": "Last ring not shown",
     "NOT_SEEN": "Not seen for 3 days"
   },
   "do": {
@@ -46,7 +47,8 @@
     "NOT_SUPPORTED": "Use Chrome on Android, or the page on the home screen of an iPhone.",
     "LOST": "It turns on again by itself when they open the page.",
     "UNPROVEN": "Ask them to press Me › Ring for help › Ring again, and to look at the phone.",
-    "NOT_REACHED": "The phone was off or had no network. Try again: Me › Ring for help.",
+    "NOT_REACHED": "The alarm service refused it. Open the page on the phone once, then: Me › Ring for help › Ring again.",
+    "NOT_SHOWN": "The phone was off, had no network, or hides the page’s notices. Look at it, then: Me › Ring for help › Ring again.",
     "NOT_SEEN": "Nobody opened the page on it for 3 days. Ask if they still have the phone."
   },
   "mine": {

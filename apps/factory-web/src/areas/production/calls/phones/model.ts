@@ -4,7 +4,7 @@ import type { ApiClient } from '../../../../lib/api/client'
 
 /** Which phones of the floor can ring when somebody calls for help, of one site or of all the reader's (GET /production/calls/phones, production.calls.manage). */
 
-const phone = z.object({ deviceId: z.string(), deviceName: z.string(), person: z.string(), called: z.boolean(), readiness: z.enum(PHONE_READINESS), lastSeenAt: z.string().nullable(), lastShownAt: z.string().nullable() })
+const phone = z.object({ deviceId: z.string(), deviceName: z.string(), person: z.string(), called: z.boolean(), readiness: z.enum(PHONE_READINESS) })
 export type CallPhone = z.infer<typeof phone>
 const phones = z.object({ ready: z.boolean(), sites: z.array(z.object({ site: z.object({ id: z.string(), code: z.string(), name: z.string() }), phones: z.array(phone), withoutPhone: z.number(), ringNow: z.number() })) })
 export type CallPhonesAnswer = z.infer<typeof phones>

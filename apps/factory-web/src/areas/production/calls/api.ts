@@ -36,7 +36,7 @@ export const callSchema = z.object({
   /** The emergency number of the call's site: a person hurt only. */
   emergency: z.string().nullable().optional(),
   /** A person hurt: how often everybody was called anew, when somebody last said that they come, and whether somebody is there. `old`: no sign of life for long. */
-  ring: z.object({ count: z.number(), comingAt: z.string().nullable(), here: z.boolean() }).nullable().optional(),
+  ring: z.object({ count: z.number(), comingAt: z.string().nullable(), here: z.boolean(), rings: z.boolean().optional() }).nullable().optional(),
   old: z.boolean().optional(),
   line: place.nullable(),
   workOrder: z.object({ id: z.string(), number: z.string() }).nullable(),

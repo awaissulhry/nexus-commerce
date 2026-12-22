@@ -1,7 +1,7 @@
 import { z } from 'zod'
 
 /** Who has a call now, as the office says it to its caller (apps/factory-api calls/heard.ts). Null: not known. */
-export const heardSchema = z.object({ at: z.enum(['FLOOR', 'DESIGN_DESK', 'OFFICE']), now: z.boolean(), names: z.array(z.string()), more: z.number().optional(), phones: z.object({ sent: z.number(), shown: z.number(), nobody: z.boolean() }).optional() })
+export const heardSchema = z.object({ at: z.enum(['FLOOR', 'DESIGN_DESK', 'OFFICE']), now: z.boolean(), names: z.array(z.string()), more: z.number().optional(), phones: z.object({ sent: z.number(), shown: z.number(), office: z.number().optional(), nobody: z.boolean() }).optional() })
 export type HeardWords = z.infer<typeof heardSchema>
 
 export interface HeardCallLine {
@@ -28,7 +28,8 @@ export function heardLineOf(call: HeardCallLine): HeardSentence | null {
   if (heard.at === 'OFFICE') return { key: 'heard.office', tone: 'info' }
   // A question to the designer: by name to who is on the order (an older server names nobody).
   if (heard.at === 'DESIGN_DESK') return heard.names.length > 0 ? { key: 'heard.sentTo', names: heard.names.join(', '), tone: 'info' } : { key: 'heard.desk', tone: 'info' }
-  if (!heard.now) return { key: 'heard.nobody', tone: 'danger' }
+  // Nobody has it on a screen, and no phone took it either.
+  if (!heard.now && !(heard.phones && !heard.phones.nobody)) return { key: 'heard.nobody', tone: 'danger' }
   if (heard.names.length > 0 && (heard.more ?? 0) > 0) return { key: 'heard.sentToMore', names: heard.names.join(', '), count: heard.more!, tone: 'info' }
   return heard.names.length > 0 ? { key: 'heard.sentTo', names: heard.names.join(', '), tone: 'info' } : { key: 'heard.sentFloor', tone: 'info' }
 }
@@ -48,8 +49,10 @@ export function sentToOf(call: HeardCallLine): { readonly key: 'heard.to' | 'hea
 export const saysSentOnly = (line: HeardSentence | null): boolean => line !== null && (line.key === 'heard.sent' || line.key === 'heard.sentTo' || line.key === 'heard.sentToMore' || line.key === 'heard.sentFloor' || line.key === 'heard.office')
 
 export interface PhonesSentence {
-  readonly key: 'heard.rang' | 'heard.rung' | 'heard.noPhone'
+  readonly key: 'heard.rang' | 'heard.rung' | 'heard.noPhone' | 'heard.noFloorPhone'
   readonly count: number
+  /** The devices of the office that show it: said for themselves, for one may be a computer in an empty room. */
+  readonly office: number
   readonly tone: 'info' | 'danger'
 }
 
@@ -60,6 +63,8 @@ export interface PhonesSentence {
 export function phonesLineOf(call: HeardCallLine): PhonesSentence | null {
   const phones = call.heard?.phones
   if (!phones || (call.status !== 'SENT' && call.status !== 'SEEN')) return null
-  if (phones.nobody) return { key: 'heard.noPhone', count: 0, tone: 'danger' }
-  return phones.shown > 0 ? { key: 'heard.rang', count: phones.shown, tone: 'info' } : { key: 'heard.rung', count: phones.sent, tone: 'info' }
+  const office = phones.office ?? 0
+  if (phones.nobody) return { key: 'heard.noPhone', count: 0, office: 0, tone: 'danger' }
+  if (phones.sent === 0) return { key: 'heard.noFloorPhone', count: 0, office, tone: 'danger' }
+  return phones.shown > 0 ? { key: 'heard.rang', count: phones.shown, office, tone: 'info' } : { key: 'heard.rung', count: phones.sent, office, tone: 'info' }
 }

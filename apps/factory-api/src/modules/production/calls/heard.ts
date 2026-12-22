@@ -6,7 +6,7 @@ import { isPerPersonCode, toldPlaceOf, type ToldPlace } from '@nexus/factory-dom
 import { OPEN_CALL_STATUSES, type CallKind, type CallMove, type CallStatus } from '@nexus/factory-domain/production/calls/rules'
 import { floorGroupOf, minutesOpen, type FloorCallGroup } from '@nexus/factory-domain/production/baskets/signals'
 import { PRODUCTION_CALLS_ANSWER } from '@nexus/factory-domain/production/calls/permissions'
-import type { RangFacts } from '@nexus/factory-domain/production/calls/phone-ring'
+import { isUnanswered, type RangFacts } from '@nexus/factory-domain/production/calls/phone-ring'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { basketNameOfCode } from '../baskets/name'
@@ -112,8 +112,7 @@ async function earsOf(db: Reader, siteId: string, day: Date, now: Date): Promise
     ? []
     : await db.teamMember.findMany({ where: { siteId, employeeId: { in: employeeIds }, since: { lte: day }, OR: [{ until: null }, { until: { gte: day } }], team: { status: 'ACTIVE' } }, select: { employeeId: true, teamId: true, isLead: true } })
   const live = new Set((await db.floorSession.findMany({ where: { siteId, workerId: { in: [...people.keys()] }, endedAt: null, endsAt: { gt: now }, idleExpiresAt: { gt: now } }, select: { workerId: true } })).map((row) => row.workerId))
-  // A phone that sleeps in the pocket of somebody at work rings: they have the call as well as who looks at a screen.
-  for (const phone of await ringingPhones(db, siteId, now, [...people.keys()])) live.add(phone.workerId)
+  const ringing = new Set((await ringingPhones(db, siteId, now, [...people.keys()])).map((phone) => phone.workerId))
   return [...people].map(([workerId, person]) => {
     const own = members.filter((member) => member.employeeId === person.employeeId)
     return {
@@ -121,6 +120,7 @@ async function earsOf(db: Reader, siteId: string, day: Date, now: Date): Promise
       answers: answering.has(workerId),
       firstAider: aiders.some((aider) => aider.id === workerId),
       on: live.has(workerId),
+      rings: ringing.has(workerId),
       leader: person.permissions.has('floor.lead'),
       inspector: person.permissions.has('quality.inspections.record'),
       technician: person.permissions.has('plant.jobs.work'),
@@ -135,10 +135,13 @@ export async function calledPeople(db: Reader, siteId: string, now: Date): Promi
   return (await earsOf(db, siteId, await dayAt(db, siteId, now), now)).map((ear) => ear.workerId)
 }
 
-type HeardRow = Pick<CallRow, 'id' | 'workerId' | 'deviceId' | 'lineId' | 'askTo' | 'escalatedAt'> & { readonly type: Pick<CallRow['type'], 'code' | 'kind' | 'responderTeamId'>; readonly bundle: { readonly id: string } | null }
+type HeardRow = Pick<CallRow, 'id' | 'workerId' | 'deviceId' | 'lineId' | 'askTo' | 'escalatedAt'> & { readonly type: Pick<CallRow['type'], 'code' | 'kind' | 'responderTeamId'>; readonly bundle: { readonly id: string } | null; readonly sentAt?: Date; readonly comers?: CallRow['comers'] }
+
+/** Who hears a call, and whose own phone rings for it besides those who have it on a screen. */
+export type HeardNow = Heard & { readonly ringing: readonly string[] }
 
 /** Who hears each of these open calls of the site. */
-export async function heardOf(db: Reader, siteId: string, calls: readonly HeardRow[], now: Date): Promise<Map<string, Heard>> {
+export async function heardOf(db: Reader, siteId: string, calls: readonly HeardRow[], now: Date): Promise<Map<string, HeardNow>> {
   if (calls.length === 0) return new Map()
   const day = await dayAt(db, siteId, now)
   const ears = await earsOf(db, siteId, day, now)
@@ -177,8 +180,10 @@ export async function heardOf(db: Reader, siteId: string, calls: readonly HeardR
         basketTeamId: call.bundle ? basketTeamOf(scopes.get(call.bundle.id)?.teams ?? [], call.bundle.id) : null,
         placeTeamIds: lineTeams.filter((team) => team.lineId === call.lineId).map((team) => team.id),
         escalated: call.escalatedAt !== null,
+        unanswered: isPerPersonCode(call.type.code) && call.sentAt !== undefined && isUnanswered({ sentAt: call.sentAt, comers: call.comers ?? [] }, now),
       }
-      return [call.id, hearersOf(facts, ears)] as const
+      const heard = hearersOf(facts, ears)
+      return [call.id, { ...heard, ringing: heard.workerIds.filter((id) => !heard.now.includes(id) && ears.some((ear) => ear.workerId === id && ear.rings)) }] as const
     }),
   )
 }
@@ -295,9 +300,9 @@ const namesOf = async (db: Reader, ids: readonly string[]): Promise<Map<string, 
 /** What the caller reads of who has their call. */
 export interface HeardWords {
   readonly at: HeardAt
-  /** Somebody of the floor who is signed in now has it on their screen. */
+  /** Somebody of the floor who is signed in now has it on their screen. (That it was sent to a phone in a pocket is `phones`.) */
   readonly now: boolean
-  /** Their names, where the site names workers (else none), and how many more there are than are named. */
+  /** Whom it went to, by name where the site names workers (else none): who has it on a screen first, then whose phone rings; and how many more. */
   readonly names: string[]
   readonly more: number
   /** What its alarm did on the phones; absent: it did not ring (it is of a kind that waits on the screen, or no phone here can ring yet). */
@@ -317,10 +322,11 @@ export async function heardWords(caller: CommandCaller, call: Pick<CallRow, 'sit
       const heard = (await heardOf(db, call.siteId, [call], new Date())).get(call.id)!
       // A question to the designer: by name to who is on the order, else it is at the office (./designer-asks.ts).
       if (heard.at === 'DESIGN_DESK') return designerHeard(db, call.bundle?.id ?? null, new Date())
-      const named = heard.now.length > 0 && (await scanSubjectFor(db, call.siteId)) === 'WORKER' ? await namesOf(db, heard.now.slice(0, NAMES_MAX)) : new Map<string, string>()
-      const names = heard.now.slice(0, NAMES_MAX).flatMap((id) => named.get(id) ?? [])
+      const to = [...new Set([...heard.now, ...heard.ringing])]
+      const named = to.length > 0 && (await scanSubjectFor(db, call.siteId)) === 'WORKER' ? await namesOf(db, to.slice(0, NAMES_MAX)) : new Map<string, string>()
+      const names = to.slice(0, NAMES_MAX).flatMap((id) => named.get(id) ?? [])
       const phones = await rangFor(db, call.siteId, call.id)
-      return { at: heard.at, now: heard.now.length > 0, names, more: names.length === 0 ? 0 : heard.now.length - names.length, ...(phones ? { phones } : {}) }
+      return { at: heard.at, now: heard.now.length > 0, names, more: names.length === 0 ? 0 : to.length - names.length, ...(phones ? { phones } : {}) }
     })
   } catch {
     return null

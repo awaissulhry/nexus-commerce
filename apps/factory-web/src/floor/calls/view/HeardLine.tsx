@@ -37,6 +37,8 @@ export function HeardLine({ call, hurtSince = null, emergency = COMMON_EMERGENCY
     <TaskLine tone={phones.tone} icon={phones.tone === 'danger' ? <BellOff /> : <BellRing />} alert={phones.tone === 'danger'}>
       {to ? `${t(to.key, { names: to.names, ...(to.count === undefined ? {} : { count: to.count }) })} ` : ''}
       {phones.count > 0 ? t(to && phones.key === 'heard.rung' ? 'heard.rungToo' : phones.key, { count: phones.count }) : fw(phones.key)}
+      {phones.office > 0 ? ` ${t('heard.inOffice', { count: phones.office })}` : ''}
+      {phones.key === 'heard.rang' || phones.office > 0 ? ` ${t('heard.noneYet')}` : ''}
     </TaskLine>
   ) : null
   return (

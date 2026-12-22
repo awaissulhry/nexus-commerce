@@ -41,7 +41,7 @@ export const phonesContract = defineContract({
       sites: z.array(
         output({
           site: output({ id: id(), code: z.string(), name: z.string() }),
-          phones: z.array(output({ deviceId: id(), deviceName: z.string(), person: z.string(), called: z.boolean(), readiness: z.enum(PHONE_READINESS), lastSeenAt: z.string().nullable(), lastShownAt: z.string().nullable() })),
+          phones: z.array(output({ deviceId: id(), deviceName: z.string(), person: z.string(), called: z.boolean(), readiness: z.enum(PHONE_READINESS) })),
           withoutPhone: z.number().int(),
           ringNow: z.number().int(),
         }),

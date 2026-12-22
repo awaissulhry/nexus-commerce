@@ -35,6 +35,7 @@
     "LOST": "Perso",
     "UNPROVEN": "Mai confermato",
     "NOT_REACHED": "L’ultimo squillo non è arrivato",
+    "NOT_SHOWN": "Ultimo squillo non mostrato",
     "NOT_SEEN": "Non visto da 3 giorni"
   },
   "do": {
@@ -46,7 +47,8 @@
     "NOT_SUPPORTED": "Usa Chrome su Android, o la pagina nella schermata Home di un iPhone.",
     "LOST": "Si riattiva da solo quando apre la pagina.",
     "UNPROVEN": "Chiedi di premere Profilo › Suona per aiuto › Fai suonare di nuovo, e di guardare il telefono.",
-    "NOT_REACHED": "Il telefono era spento o senza rete. Riprova: Profilo › Suona per aiuto.",
+    "NOT_REACHED": "Il servizio degli allarmi l’ha rifiutato. Apri la pagina una volta sul telefono, poi: Profilo › Suona per aiuto › Fai suonare di nuovo.",
+    "NOT_SHOWN": "Il telefono era spento, senza rete, o nasconde le notifiche della pagina. Guardalo, poi: Profilo › Suona per aiuto › Fai suonare di nuovo.",
     "NOT_SEEN": "Nessuno apre la pagina lì da 3 giorni. Chiedi se ha ancora il telefono."
   },
   "mine": {
