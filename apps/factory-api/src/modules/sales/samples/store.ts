@@ -26,6 +26,7 @@ import {
 import type { CommandCaller, CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { officeSees } from '../../brand-privacy/facts' // N22 (session 6)
+import { SEES_ALL, withoutPerson } from '@nexus/factory-domain/brand-privacy/rules' // the designer's wall
 
 /**
  * Sample rounds' rows (B-W2b-246; factory-db samples.prisma, B-W2b-212): who may see which, the columns every read names, how
@@ -261,7 +262,7 @@ export async function roundViewOf(db: Reader, context: OfficeContext, round: Rou
     seen.length === 0 ? Promise.resolve([]) : db.workOrderSize.groupBy({ by: ['workOrderId'], where: { workOrderId: { in: seen.map((workOrder) => workOrder.id) }, salesOrderLineId: null }, _count: { _all: true } }),
   ])
   const siteOf = byId(sites)
-  const seesAddress = round.partyId === null || (await officeSees(db, context, { companyId: round.companyId, partyId: round.partyId })).address
+  const sees = round.partyId === null ? SEES_ALL : await officeSees(db, context, { companyId: round.companyId, partyId: round.partyId })
   const piecesOfWorkOrder = new Map(cells.map((cell) => [cell.workOrderId, cell._sum.quantity ?? 0]))
   const withoutOrderLine = new Set(lineless.map((row) => row.workOrderId))
   const manage = may(context, SALES_SAMPLES_MANAGE, round)
@@ -296,7 +297,7 @@ export async function roundViewOf(db: Reader, context: OfficeContext, round: Rou
     })),
     workOrdersHeld: workOrders.length - seen.length,
     // N22 (session 6): the factory's designer reads no address of the customer, unless its Admin shares the addresses always.
-    shipmentsList: (await shipmentViewsOf(db, shipments)).map((shipment) => (seesAddress ? shipment : { ...shipment, shipToAddress: null })),
+    shipmentsList: (await shipmentViewsOf(db, shipments)).map((shipment) => (sees.address ? { ...shipment, shipToAddress: sees.people === false ? withoutPerson(shipment.shipToAddress) : shipment.shipToAddress } : { ...shipment, shipToAddress: null })),
     measurements,
     swatches,
     moves: MANUAL_STAGES.map((to) => {

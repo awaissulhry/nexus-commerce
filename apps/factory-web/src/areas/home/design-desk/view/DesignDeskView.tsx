@@ -209,16 +209,16 @@ export function DesignDeskView({ model, actions }: { model: DesignDeskModel; act
   // owr-s1-f12b (OFFICE-ORDERS 45; P core.js:749 designAsk): the design goes for approval AT ONCE (the order page's ONE send); held with the
   // order page's words while the order has no picture, or while a send runs; an older answer (no send facts) keeps the link to the order.
   // owr-s1-r5-3 (P office.js:84 `send` on every help / change card): a Draft / Sent order's card too (`record` REQUEST: its own page).
-  const sendDoor = (card: { readonly orderId: string; readonly record?: 'ORDER' | 'REQUEST'; readonly number: string; readonly send?: DeskSendCard['send'] | null | undefined }) =>
+  const sendDoor = (card: { readonly orderId: string; readonly record?: 'ORDER' | 'REQUEST'; readonly number: string; readonly send?: DeskSendCard['send'] | null | undefined; readonly toOffice?: boolean | undefined }) =>
     !model.maySend ? null : card.send === undefined ? (
       <Link className="nds-btn sm" href={deskHrefOf(model.prefix, { kind: card.record ?? 'ORDER', id: card.orderId })}>
         <Send size={14} aria-hidden />
-        <span>{t('design.send')}</span>
+        <span>{t(card.toOffice ? 'design.sendOffice' : 'design.send')}</span>
         <ChevronRight size={14} aria-hidden />
       </Link>
     ) : (
       <Button size="sm" variant="secondary" heldReason={card.send === null ? f('design.noPicture') : model.sending ? f('design.busy') : null} onClick={() => card.send && actions?.onSendDesign?.({ orderId: card.orderId, ...(card.record === 'REQUEST' ? { record: 'REQUEST' as const } : {}), number: card.number, send: card.send })}>
-        <Send size={14} aria-hidden /> {t('design.send')}
+        <Send size={14} aria-hidden /> {t(card.toOffice ? 'design.sendOffice' : 'design.send')}
       </Button>
     )
   const helped = read.asked.length + changes.length
@@ -320,7 +320,7 @@ export function DesignDeskView({ model, actions }: { model: DesignDeskModel; act
                 }
               >
                 {talk(row, row.number ?? t('asked.newOrder'))}
-                {sendDoor({ orderId: row.id, record: row.kind, number: row.number ?? row.subject ?? '', send: row.send }) /* owr-s1-r5-3: a Draft / Sent order's card too (a draft: its subject in the words) */}
+                {sendDoor({ orderId: row.id, record: row.kind, number: row.number ?? row.subject ?? '', send: row.send, toOffice: row.toOffice }) /* owr-s1-r5-3: a Draft / Sent order's card too (a draft: its subject in the words) */}
               </RowCard>
             ))}
             {changes.map((row) => (
@@ -338,7 +338,7 @@ export function DesignDeskView({ model, actions }: { model: DesignDeskModel; act
                 }
               >
                 {talk({ kind: row.record ?? 'ORDER', id: row.orderId }, row.number || t('asked.newOrder'))}
-                {sendDoor({ orderId: row.orderId, record: row.record, number: row.number || (row.subject ?? ''), send: row.send })}
+                {sendDoor({ orderId: row.orderId, record: row.record, number: row.number || (row.subject ?? ''), send: row.send, toOffice: row.toOffice })}
               </RowCard>
             ))}
           </RowCards>

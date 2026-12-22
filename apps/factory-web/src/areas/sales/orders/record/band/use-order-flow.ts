@@ -17,6 +17,7 @@ import { solveCall } from '../../../../production/baskets/api' // owr-a-f8b (row
 import { orderLogPath, orderLogReader } from '../../../../../lib/change-log/api'
 import { askApproval, readRecordRequests } from '../../../../../record-panels/approvals/api' // owb-of7: the design's approval
 import type { Locale } from '../../../../../lib/i18n/locales'
+import { isDesigner } from '../../../../../lib/session/designer' // the designer's wall
 import { flowWordsFor, useFlowWords } from '../flow-words'
 import { readProblem, romeToday } from '../../model' // FR-10 (R2 #10): + readProblem (a failed first baskets read, in words)
 import { basketsFailureOf } from '../production/flow-now' // FR-10 (R2 #10)
@@ -91,7 +92,7 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
   const [noticeAct, setNoticeAct] = useState<{ busy: string | null; problem: string | null }>({ busy: null, problem: null })
   const [zip, setZip] = useState<OrderFlowModel['zip']>({ busy: false, leftOut: null, problem: null })
   const [restrict, setRestrict] = useState<{ busy: boolean; problem: string | null }>({ busy: false, problem: null })
-  const [design, setDesign] = useState<{ state: DesignState | null; approved: { name: string; at: string } | null; busy: boolean; problem: string | null; linkOnce?: string | null }>({ state: null, approved: null, busy: false, problem: null }) // owb-of7; owr-s4-f9: + approved; gh-s1-ask-links: + linkOnce
+  const [design, setDesign] = useState<{ state: DesignState | null; approved: { name: string; at: string } | null; busy: boolean; problem: string | null; linkOnce?: string | null; /** the designer's wall: what this reader sends goes to the office; it has it now */ toOffice?: boolean; withOffice?: boolean }>({ state: null, approved: null, busy: false, problem: null }) // owb-of7; owr-s4-f9: + approved; gh-s1-ask-links: + linkOnce
 
   // S3's legs: only for a reader with shipping.view and an order that left (never asked for a draft or one in production).
   const seesShipping = permissions.includes('shipping.view')
@@ -278,7 +279,7 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
     (id: string, signal?: AbortSignal) =>
       readRecordRequests(api, { type: 'SalesOrder', id }, signal)
         .then((answer) => {
-          setDesign((now) => ({ ...now, state: designStateOf(answer.requests), approved: designApprovedOf(answer.requests) })) // owr-s4-f9: + who approved
+          setDesign((now) => ({ ...now, state: designStateOf(answer.requests), approved: designApprovedOf(answer.requests), ...(answer.toOffice !== undefined ? { toOffice: answer.toOffice } : {}) })) // owr-s4-f9: + who approved
           setDesignRead(id)
         })
         .catch(() => undefined),
@@ -305,7 +306,7 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
   const [designWarnings, setDesignWarnings] = useState<readonly OverrideWarning[] | null>(null)
   const onSendDesign = useCallback((override?: OverrideInput) => {
     if (!orderId || !pictureFileId || design.busy || !mayDesign) return
-    setDesign((now) => ({ ...now, busy: true, problem: null, linkOnce: null }))
+    setDesign((now) => ({ ...now, busy: true, problem: null, linkOnce: null, withOffice: false }))
     const say = flowWordsFor(language as Locale, 'outside')
     // owr-s1-f12b: the ONE body (band/model designAskBodyOf), shared with the design desk. gh-s1-ask-links (E1): to the confirmation's
     // recipient when there is one (the revised order's rule), else the portal task only; a link the API answers is shown once.
@@ -314,7 +315,8 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
       .then((to) => askApproval(api, { ...designAskBodyOf({ orderId, number, pictureFileId, language, today: romeToday(), question: (n) => say('design.question', { number: n }), recipient: to }), ...(override ? { override } : {}) }))
       .then((answer) => {
         setDesignWarnings(null)
-        setDesign((now) => ({ ...now, busy: false, state: 'WAITS', linkOnce: answer.url }))
+        // The designer's wall: no request = the office has the design now, the customer nothing yet.
+        setDesign((now) => (answer.request === null ? { ...now, busy: false, withOffice: true } : { ...now, busy: false, state: 'WAITS', linkOnce: answer.url }))
         void readDesign(orderId)
       })
       .catch((error: unknown) => {
@@ -403,7 +405,7 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
       notices: { rows: notices, busy: noticeAct.busy, problem: noticeAct.problem, may: permissions.includes('payments.record') },
       zip,
       // owr-s2-f1 (finish row 2): no approval yet and the customer's designer on it = HELP, "The designer helps".
-      design: { state: designWithHelpOf(design.state, order?.withDesigner), approved: design.approved /* owr-s4-f9 (row 31) */, may: mayDesign, held: !pictureFileId ? 'design.noPicture' : null /* owr-ov-a7 (A47): a waiting request is no hold — the API warns (REPLACES_WAITING) */, busy: design.busy, problem: design.problem, reads: seesApprovals && designRead === order.id /* owr-s2-f3 (rows 3, 4) */, linkOnce: design.linkOnce ?? null /* gh-s1-ask-links */ },
+      design: { state: designWithHelpOf(design.state, order?.withDesigner), approved: design.approved /* owr-s4-f9 (row 31) */, may: mayDesign, held: !pictureFileId ? 'design.noPicture' : null /* owr-ov-a7 (A47): a waiting request is no hold — the API warns (REPLACES_WAITING) */, busy: design.busy, problem: design.problem, toOffice: design.toOffice ?? isDesigner(permissions), withOffice: design.withOffice ?? false, reads: seesApprovals && designRead === order.id /* owr-s2-f3 (rows 3, 4) */, linkOnce: design.linkOnce ?? null /* gh-s1-ask-links */ },
       members, // owr-s2-41 step 3
       give, // owr-s2-f1
     },

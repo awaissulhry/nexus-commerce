@@ -15,6 +15,7 @@ import { basketFacts, ofSalesOrder } from '../../../modules/production/baskets/b
 import { walledForOutside } from '../../files/content-wall'
 import type { AttachmentView } from '../contract'
 import { partnerVisibleAttachments } from '../partner/service'
+import { heldThreadIds } from '../designer-wall' // the designer's wall
 import { visibleAttachments } from '../threads'
 import type { MediaKind } from './contract'
 import type { ChatRef, ConversationRow } from './conversations'
@@ -55,11 +56,15 @@ interface MediaItem {
   readonly file: AttachmentView
 }
 
+/** The designer's wall (../designer-wall): of this chat the reader reads the office's words alone. */
+const officeWordsOnly = async (reader: ChatReader, client: FactoryClient, threadId: string): Promise<boolean> => reader.door === 'office' && (await heldThreadIds(client, reader.actor, [threadId])).length > 0
+
 /** Every file of the chat the reader may see, newest message first (see the file's head). */
 async function chatFiles(reader: ChatReader, threadId: string | null): Promise<{ items: MediaItem[]; rows: { id: string; authorKind: string; authorName: string | null; channel: string }[] }> {
   if (threadId === null) return { items: [], rows: [] }
   const portal = reader.door === 'portal'
   const { rows, seen } = await asReader(reader, async (client) => {
+    const held = await officeWordsOnly(reader, client, threadId)
     const found = await (client as unknown as Prisma.TransactionClient).$queryRaw<{ id: string; at: Date; authorKind: string; authorName: string | null; channel: string; attachmentFileIds: string[] }[]>`
       SELECT m."id"::text AS id, m."at", m."authorKind"::text AS "authorKind", m."authorName", m."channel"::text AS channel,
              m."attachmentFileIds"::text[] AS "attachmentFileIds"
@@ -67,6 +72,7 @@ async function chatFiles(reader: ChatReader, threadId: string | null): Promise<{
        WHERE m."threadId" = ${threadId}::uuid
          AND cardinality(m."attachmentFileIds") > 0
          AND (${portal}::boolean = false OR m."audience" = 'PARTNER')
+         AND (${held}::boolean = false OR m."audience" = 'OFFICE') -- the designer's wall
          AND NOT EXISTS (SELECT 1 FROM "MessageErasure" e WHERE e."messageId" = m."id")
          AND NOT EXISTS (SELECT 1 FROM "MessageHide" h WHERE h."messageId" = m."id" AND h."userId" = ${reader.userId}::uuid)
        ORDER BY m."at" DESC, m."id" DESC
@@ -99,16 +105,18 @@ async function chatFiles(reader: ChatReader, threadId: string | null): Promise<{
 async function messageCountOf(reader: ChatReader, threadId: string | null): Promise<number> {
   if (threadId === null) return 0
   const portal = reader.door === 'portal'
-  const rows = await asReader(reader, (client) =>
-    (client as unknown as Prisma.TransactionClient).$queryRaw<{ n: number }[]>`
+  const rows = await asReader(reader, async (client) => {
+    const held = await officeWordsOnly(reader, client, threadId)
+    return (client as unknown as Prisma.TransactionClient).$queryRaw<{ n: number }[]>`
       SELECT count(*)::int AS n
         FROM "Message" m
        WHERE m."threadId" = ${threadId}::uuid
          AND m."eventKey" IS NULL
          AND m."authorKind" <> 'SYSTEM'
          AND (${portal}::boolean = false OR m."audience" = 'PARTNER')
-         AND NOT EXISTS (SELECT 1 FROM "MessageHide" h WHERE h."messageId" = m."id" AND h."userId" = ${reader.userId}::uuid)`,
-  )
+         AND (${held}::boolean = false OR m."audience" = 'OFFICE') -- the designer's wall
+         AND NOT EXISTS (SELECT 1 FROM "MessageHide" h WHERE h."messageId" = m."id" AND h."userId" = ${reader.userId}::uuid)`
+  })
   return rows[0]?.n ?? 0
 }
 

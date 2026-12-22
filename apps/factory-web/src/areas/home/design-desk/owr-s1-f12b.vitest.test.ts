@@ -37,6 +37,14 @@ describe('owr-s1-f12b: the design desk sends the design at once', () => {
     expect(read('./DesignDeskPage.tsx')).toContain('<DoItAnywayWindow open={designWait !== null}')
   })
 
+  it('THE DESIGNER\'S WALL: a designer\'s card gives the design to the office (the read says so); nobody else\'s does', () => {
+    const read = desk(SEND)
+    const mine = html(createElement(DesignDeskView, { model: model({ ...read, asked: read.asked.map((row) => ({ ...row, toOffice: true })) }) }))
+    expect(mine).toContain('Send the design to the office')
+    expect(mine).not.toContain('Send the design for approval')
+    expect(html(createElement(DesignDeskView, { model: model(read) }))).not.toContain('to the office')
+  })
+
   it('the card\'s button: at once (no link); held while the order has no picture; no door without the right; an older answer keeps the link', () => {
     const ready = html(createElement(DesignDeskView, { model: model(desk(SEND)) }))
     expect(ready).toContain('Send the design for approval')

@@ -27,6 +27,7 @@
     "amount": "Fix the amount first: a number, at most two decimals",
     "amountFloor": "An amount stays in the office: untick “For the floor” or take the amount off",
     "floorPrice": "Held: “{found}” looks like a price, and the floor never sees money. Take it out, or write it as an office note’s amount",
+    "floorOver": "This work is finished: the floor reads no new note about it. Take the reply off to write to the work that still runs",
     "namesOther": "The text names another customer: change it, or tick “This text names no other customer”."
   },
   "box": {
@@ -47,7 +48,9 @@
     "correction": "A correction goes the way its message went: this is a new message now, not a correction.",
     "numbers": "The customer reads its own numbers, never the office’s: changed in this message: {numbers}.",
     "about": "The reference stays in office notes: taken off this message.",
-    "quote": "An office note's quote never goes to the customer: taken off."
+    "quote": "An office note's quote never goes to the customer: taken off.",
+    "floorReply": "You answer a message of the floor there, not here: the reply is taken off.",
+    "replyFloor": "The floor reads only its own messages: the reply is taken off."
   },
   "floor": {
     "label": "For the floor",
@@ -126,6 +129,7 @@
   },
   "refusal": {
     "NO_WORK_ORDER": "This order has no work order yet: nothing went to the floor.",
+    "WORK_ORDER_OVER": "This work is finished: the floor reads no new note about it.",
     "FLOOR_PRICE": "The floor never reads a price. Take the amount out of the words.",
     "VOICE_TOO_LONG": "A voice message is at most 2 minutes long.",
     "TOO_MANY_VOICE": "This chat holds as many voice messages as it may.",

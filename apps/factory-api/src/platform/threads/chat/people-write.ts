@@ -23,6 +23,8 @@ import { contextOf, officeRecord } from '../threads'
 import { officeGroupOf, pickListIds, portalGroupOf, portalWriterOf, type OpenedGroup } from './groups'
 import { officeChatPeople, portalChatPeople, type ChatKeyRef, type ChatPeopleAnswer } from './people'
 import { chatRefusal, OFFICE_DOOR, type RefusedDoor } from './refusals'
+import { serverClock } from '../../../core/time'
+import { designersAmong } from './known-people' // the designer's wall
 import { isFloorBridge } from './bridge-walls' // session 5 N23: a chat with the floor is the office's to shape
 
 /**
@@ -221,7 +223,9 @@ async function writePeople(writer: CommandCaller, act: Act, chat: OpenedChat, pe
 async function checkedPerson(db: Reader, act: Act, chat: OpenedChat, userId: string, door: RefusedDoor): Promise<{ id: string; audience: 'OFFICE' | 'PARTNER' }> {
   if (act === 'TAKE_OUT' && chat.group && chat.group.createdById === userId) throw chatRefusal('MAKER_STAYS', door)
   const person = await personOf(db, userId)
-  if (act === 'ADD' && (!person || !(await pickListIds(db, chat.partyId)).includes(person.id))) throw chatRefusal('NOT_IN_PICK_LIST', door)
+  if (act === 'ADD' && (!person || !(await pickListIds(db, chat.partyId, door.door)).includes(person.id))) throw chatRefusal('NOT_IN_PICK_LIST', door)
+  // The designer's wall: who of our designers works on an order is the office's pick — the customer neither adds nor takes one out.
+  if (door.door === 'PORTAL' && person?.audience === 'OFFICE' && (await designersAmong(db, [person.id], { partyId: chat.partyId }, serverClock.now())).size > 0) throw chatRefusal('NOT_IN_PICK_LIST', door)
   if (!person) throw chatRefusal('NOT_IN_PICK_LIST', door)
   return person
 }

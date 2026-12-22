@@ -893,6 +893,19 @@ describe('tw- W1.4 — one door to a message, the jump, Reply on every message, 
     expect(container).toContain('onJump: (messageId) => void jumpTo(messageId),')
   })
 
+  it('a message for the floor is answered to the floor: the box is set to the floor, the answer names the message, a finished work says so', async () => {
+    const { sendRefusalKey } = await import('./chat-sends')
+    expect(container).toContain('draft: { ...switched.draft, forFloor: toFloor, link },')
+    expect(container).toContain('undefined, answersFloor(now.draft) ? now.draft.link?.messageId : undefined)')
+    expect(container).toContain("message.floor?.open === false ? { floorOver: true } : {}")
+    expect(sendRefusalKey(new ApiError('conflict', 409, 'x', 'x', null, [{ path: 'refusal/WORK_ORDER_OVER' }]))).toBe('refusal.WORK_ORDER_OVER')
+  })
+
+  it("the designer's wall: a factory designer's box offers no way to the customer until the read says they may write", () => {
+    expect(container).toContain("const tellsCustomer = !isDesigner(session.permissions) || server.contact === 'WRITE'")
+    expect(container).toContain('&& !portalRefused && tellsCustomer,')
+  })
+
   it('D4 / Z12 / R4: Reply on every message keeps its audience (replyWay); Reply privately is an office note; the link says who reads the quoted one', () => {
     expect(container).toContain("const way: ComposerMode | null = privately ? (can.post ? 'note' : null) : replyWay(card, feed.context)")
     expect(container).toContain("audience: card.kind === 'note' || card.kind === 'floor' ? 'note' : 'shared',")
@@ -950,7 +963,7 @@ describe('owr-s1-5: withFloor on an order only; Which work order?; refusals in w
   })
   it('the read keeps a floor note’s tag and the deleted fields (optional: an older API never breaks it)', () => {
     const api = readFileSync(new URL('./api.ts', import.meta.url), 'utf8')
-    expect(api).toContain('floor: z.object({ workOrderId: z.string(), workOrderNumber: z.string(), basketCode: z.string().nullable() }).nullable().optional().catch(undefined)')
+    expect(api).toContain('floor: z.object({ workOrderId: z.string(), workOrderNumber: z.string(), basketCode: z.string().nullable(), open: z.boolean().optional() /* it still takes a note for the floor */ }).nullable().optional().catch(undefined)')
     expect(api).toContain('deletedText: z.string().nullable().optional().catch(undefined)')
     const thread = readFileSync(new URL('./OfficeRecordThread.tsx', import.meta.url), 'utf8')
     expect(thread).toContain('<ThreadMediaContext.Provider value={port}>')

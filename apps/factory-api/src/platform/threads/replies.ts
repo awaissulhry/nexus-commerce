@@ -9,6 +9,8 @@ import { partyReaders } from '../portal/tasks/people'
 import type { MessageView, ThreadView } from './contract'
 import { mayOnThread, mayShare, notShareableRefusal, wallScopeOf } from './records'
 import { threadPlaceOf } from './records' // B-SA-048
+import { assertTellsCustomer } from './designer-wall' // the designer's wall
+import { orderWallHolds } from './order-wall'
 import { attachmentProblems, contextOf, ensureThread, messageViewOf, officeRecord, scopeOfThread, THREAD_OFFICE, threadViewOf, visibleAttachments, writeMessage, type RecordRef, type ThreadRow } from './threads'
 // B-TH-050: a reply names the shared message it answers, or corrects a portal reply of ours.
 import { messageLinkProblems, messageLinksOf } from './threads'
@@ -131,10 +133,14 @@ export async function postPortalReply(caller: CommandCaller, record: RecordRef, 
   // B-SA-061: an about only on a sales order's reply, and never a work order (office only): refused in words before anything is read.
   const problems = [...noteProblems(draft), ...aboutShapeProblems(record.type, input.about, 'PARTNER')]
   if (problems.length > 0) throw new ValidationError('The reply is not valid.', problems)
-  const { thread: existing, scope } = await caller.withClient((client) => officeRecord(client, record))
-  if (!mayOnThread(actor, THREADS_READ, record.type, scope)) throw new NotFoundError('Record not found.')
+  const { thread: existing, scope, on } = await caller.withClient(async (client) => {
+    const read = await officeRecord(client, record)
+    return { ...read, on: await orderWallHolds(client, context, record, read.scope) }
+  })
+  if (!mayOnThread(actor, THREADS_READ, record.type, scope) || !on) throw new NotFoundError('Record not found.')
   if (!mayOnThread(actor, THREADS_POST, record.type, scope)) throw new ForbiddenError()
   if (!mayShare(record.type)) throw notShareableRefusal()
+  assertTellsCustomer(context, record.type, scope) // a factory designer writes to the office; the office writes to the customer
   if (scope.partyId === null) throw replyRefusal('NO_PARTY')
   if (existing && existing.status !== 'OPEN') throw replyRefusal('CLOSED')
   // ---- session 5 N23: floor people read a chat the office opened with the floor (a bridge) — words that look like a price are held

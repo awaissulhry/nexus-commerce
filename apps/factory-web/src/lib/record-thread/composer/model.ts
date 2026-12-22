@@ -86,8 +86,13 @@ export interface DraftLink {
   at: string
   /** A correction goes the way the message went: a note, a mail, the portal. */
   way?: ComposerMode
-  /** The note corrected was on the floor's tablets: the correction goes there too. */
+  /**
+   * The note corrected was on the floor's tablets: the correction goes there too. On a reply in an ORDER's chat: it answers a message of the
+   * floor (which stands on a work order's thread), so it can only go to the floor — another reader lets the link go (said).
+   */
   forFloor?: boolean
+  /** The work order of the floor message it answers takes no new note (finished, cancelled): Send waits, said before the press. */
+  floorOver?: boolean
   // ---- tw- W1.4 (D4, R4): who reads the message a reply answers — an office note's quote never goes to the customer — and the
   // reply bar's words (the quoted sender's name and colour, "You", one line). Absent (a draft kept on the server): as before.
   audience?: 'note' | 'shared'
@@ -312,7 +317,7 @@ export function switchMode(draft: ComposerDraft, to: ComposerMode, people: reado
   // B-TH-236: a correction keeps the way of the message it corrects; leaving that way lets the correction go (said).
   const correction = draft.link?.kind === 'correct' && draft.link.way && draft.link.way !== to
   // tw- W1.4 (R4): a reply that quotes an office note going to the customer drops the quote (said); the server refuses it anyway.
-  const quoteDropped = draft.link?.kind === 'reply' && draft.link.audience === 'note' && toCustomer(to)
+  const quoteDropped = draft.link?.kind === 'reply' && (draft.link.audience === 'note' || draft.link.forFloor === true) && toCustomer(to)
   const keptLink = draft.link && !correction && !quoteDropped ? { link: draft.link } : {}
   const linkNotes: SwitchNote[] = correction ? [{ key: 'switch.correction' }] : quoteDropped ? [{ key: 'switch.quote' }] : []
   if (to === 'note') {
@@ -365,6 +370,7 @@ export function heldReason(
     if (found) return { key: 'held.floorPrice', params: { found } }
   }
   // ---- end B-TH-236
+  if (answersFloor(draft) && draft.link?.floorOver) return { key: 'held.floorOver' }
   // ---- F-SA-282a (B-SA-073): the API held the text — it names another customer of ours — until it changes or the writer ticks it.
   if (namesOtherAsked(draft) && draft.namesNoOtherCustomer !== true) return { key: 'held.namesOther' }
   return null
@@ -422,6 +428,9 @@ export const sendKey = (mode: ComposerMode): string => (mode === 'note' ? 'send.
 /** B-TH-236: the floor tick of a note that corrects a note on the floor's tablets is on and stays on (the floor reads the correction too). */
 export const floorLocked = (draft: Pick<ComposerDraft, 'link'>): boolean => draft.link?.kind === 'correct' && draft.link.forFloor === true
 
+/** A reply in an order's chat that answers a message of the floor: it goes to that message's work order and basket. */
+export const answersFloor = (draft: Pick<ComposerDraft, 'link' | 'forFloor'>): boolean => draft.forFloor && draft.link?.kind === 'reply' && draft.link.forFloor === true
+
 /** The box's line under the text when a floor note is longer than a tablet shows. */
 export const floorTooLong = (draft: ComposerDraft): boolean => draft.forFloor && [...draft.body].length > FLOOR_TEXT
 
@@ -471,13 +480,20 @@ export const audienceOf = (draft: Pick<ComposerDraft, 'mode' | 'forFloor'>): Aud
 export const hintKey = (audience: Audience): string => `hint.${audience}`
 
 /** The draft a chip press makes: Customer sees it → the portal when offered, else the e-mail; Office note → a note; For the floor → a floor note. */
-export function draftForAudience(draft: ComposerDraft, audience: Audience, modes: readonly ComposerMode[], people: readonly ComposerPerson[]): { draft: ComposerDraft; notes: SwitchNote[] } {
+export function draftForAudience(draft: ComposerDraft, audience: Audience, modes: readonly ComposerMode[], people: readonly ComposerPerson[], order = false): { draft: ComposerDraft; notes: SwitchNote[] } {
   if (audience === 'customer') {
     const to: ComposerMode = toCustomer(draft.mode) ? draft.mode : modes.includes('portal') ? 'portal' : 'reply'
     return switchMode({ ...draft, forFloor: false }, to, people)
   }
   const note = switchMode(draft, 'note', people)
-  return { draft: { ...note.draft, forFloor: audience === 'floor' }, notes: note.notes }
+  const next = { ...note.draft, forFloor: audience === 'floor' }
+  // On an order's chat a floor message and the order's own messages stand on two threads: an answer never crosses (the link goes, said).
+  if (next.link?.kind === 'reply' && draft.link && order && (next.link.forFloor === true) !== next.forFloor) {
+    const { link: _link, ...rest } = next
+    void _link
+    return { draft: rest, notes: [...note.notes, { key: next.forFloor ? 'switch.replyFloor' : 'switch.floorReply' }] }
+  }
+  return { draft: next, notes: note.notes }
 }
 
 /** The mic goes with an office note and with the portal (a voice note is never mailed, never a floor note: those take no voice). */

@@ -28,7 +28,7 @@ import { LINES_IN_LEAD } from '../../../../../../lib/mockup-view/where-lines'
 import '../../../../../../lib/mockup-view/small.css' // Owner round 2026-12-17: the design page small in the lead card
 import type { Translate } from '../../../../../../lib/i18n/messages' // owr-buildc-f5f6s (row 13): "Remake of {number}" cut at its number
 import { Avatar } from '../../../../../../lib/record-thread/parts/Avatar' // owr-ord-fin1: a basket's worker (as Production › On it)
-import type { DesignState } from '../../band/model'
+import { designSendKey, type DesignState } from '../../band/model'
 import { DeptChip } from '../../../../../../lib/department/view/DeptChip' // owr-buildc-f6 (row 25): a line's department
 import type { LineWhere } from '../../overview/lines-progress' // owr-buildc-f6 (row 25): where each line is
 import { LinkOnce } from '../../../../../../lib/link-once/LinkOnce' // gh-s1-ask-links
@@ -615,20 +615,21 @@ export function AgreedPricesLinkRow({ prefix }: { prefix: string }): ReactNode {
  * Drawn only for who may (band/model.ts maySendDesign: partners.approvals.ask + orders.manage, or the office designer on the order —
  * owb-b8); held in words while the order has no picture or a request waits.
  */
-export function SendDesignDoor({ design, onSend, bare = false }: { readonly design: { readonly state: DesignState | null; readonly may: boolean; readonly held: string | null; readonly busy: boolean; readonly problem: string | null; /* gh-s1-ask-links */ readonly linkOnce?: string | null }; readonly onSend?: () => void; /** owr-s2-16b: the button alone (a card head's door; the card says the state and a refusal itself). */ readonly bare?: boolean }) {
+export function SendDesignDoor({ design, onSend, bare = false }: { readonly design: { readonly state: DesignState | null; readonly may: boolean; readonly held: string | null; readonly busy: boolean; readonly problem: string | null; /* gh-s1-ask-links */ readonly linkOnce?: string | null; /** The designer's wall: the press gives it to the office (`withOffice`: it has it). */ readonly toOffice?: boolean; readonly withOffice?: boolean }; readonly onSend?: () => void; /** owr-s2-16b: the button alone (a card head's door; the card says the state and a refusal itself). */ readonly bare?: boolean }) {
   const f = useFlowWords()
   if (!design.may) return null
   if (bare)
     return (
       <Button size="sm" variant="secondary" heldReason={design.busy ? f('design.busy') : design.held ? f(design.held) : null} onClick={() => onSend?.()}>
-        <Send size={14} aria-hidden /> {f('design.send')}
+        <Send size={14} aria-hidden /> {f(designSendKey(design.toOffice))}
       </Button>
     )
   return (
     <div className="fw-flow-design">
       <Button size="sm" variant="secondary" heldReason={design.busy ? f('design.busy') : design.held ? f(design.held) : null} onClick={() => onSend?.()}>
-        <Send size={14} aria-hidden /> {f('design.send')}
+        <Send size={14} aria-hidden /> {f(designSendKey(design.toOffice))}
       </Button>
+      {design.withOffice ? <Banner tone="success" title={f('design.withOffice')} /> : null}
       {design.state ? <span className="fw-so-hint">{f(`design.state.${design.state}`)}</span> : null}
       {design.problem ? <Banner tone="danger" title={f(design.problem) /* gh-s1-words-2 (E8) */} /> : null}
       {/* gh-s1-ask-links (glitch hunt E1): the ask's link, once, when no e-mail carried it. */}

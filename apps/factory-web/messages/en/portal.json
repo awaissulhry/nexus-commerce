@@ -229,7 +229,7 @@
       "typeAt": "Type @ to ask {name}.",
       "asked": "We asked {name}.",
       "notHere": "The factory designer cannot be asked here: your message reaches our team.",
-      "noDesigner": "No factory designer is named for you yet: write here, our team answers.",
+      "toOffice": "Message sent. Our team reads it and asks our designer.",
       "capped": "Message sent. You asked the factory designer 20 times today already: this message reaches our team."
     },
     "reply": {

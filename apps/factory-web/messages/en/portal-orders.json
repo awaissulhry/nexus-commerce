@@ -109,7 +109,7 @@
     "verdict": "{words}"
   },
   "designHelp": {
-    "done": "The factory designer is asked. Write in the chat."
+    "done": "The factory got it. The answer comes in the chat."
   },
   "record": {
     "missing": "Order not found",
@@ -1071,7 +1071,8 @@
       "deposit": "The deposit is open",
       "depositPart": "The deposit is part paid",
       "reads": "The factory reads your order and confirms it",
-      "designHelp": "The factory designer works on your graphics",
+      "designHelp": "The factory works on your graphics",
+      "designAsked": "The factory has your ask for help with the graphics",
       "openFiles": "Open Files",
       "openMoney": "Open Money",
       "label": "Send us the shipping label",
@@ -1123,10 +1124,12 @@
     },
     "help": {
       "title": "Need help with the graphics?",
-      "line": "Our designer makes the rendering with you, in the chat.",
-      "ask": "Ask the factory designer",
-      "helps": "The factory designer helps you with the graphics.",
-      "helpsLine": "Write in the chat of this order.",
+      "line": "The factory makes the rendering with you. You say yes at the end.",
+      "ask": "Ask for help with the graphics",
+      "asked": "The factory has your ask for help with the graphics.",
+      "askedLine": "The answer comes in the chat of this order.",
+      "helps": "The factory works on your design.",
+      "helpsLine": "You say yes at the end. Write in the chat of this order.",
       "chat": "Chat"
     },
     "notice": {

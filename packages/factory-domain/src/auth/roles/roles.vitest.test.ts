@@ -282,7 +282,7 @@ describe('B-CP-016: the office role "Factory designer" sees no money', () => {
   const designer = templateOf('designer')!
 
   it('key designer, an office role, grains [] and no two-factor', () => {
-    expect(designer).toMatchObject({ key: 'designer', audience: 'office', name: 'Factory designer', description: 'Works on logos, artwork and samples with customers; sees no money.', requireMfa: false, grains: [] })
+    expect(designer).toMatchObject({ key: 'designer', audience: 'office', name: 'Factory designer', description: 'Works on logos, artwork and samples for the office; sees no money, reaches customers only through the office.', requireMfa: false, grains: [] })
     expect(seesPrices(designer.grains)).toBe(false)
     expect(designer.grains.some((grain) => TWO_FACTOR_GRAINS.includes(grain))).toBe(false)
     expect(mfaRequiredFor({ requireMfa: false }, [{ role: designer, scope: everywhere }])).toBe(false)

@@ -10,6 +10,7 @@ import { EVERY_PARTY_MARKER, holdCustomersOf, NCR_FACTS, ncrCustomersOf, NO_CUST
 // ---- owr-s1-1 (S1 THE CHAT, D2 a): the group wall inside mayOnThread (factory-domain threads/chat/group-wall).
 import { CHAT_GROUP_RECORD, groupMayOn, type GroupFacts } from '@nexus/factory-domain/threads/chat/group-wall'
 // ---- end owr-s1-1
+import { closedToDesigner, isContactRecord, isFactoryDesigner, readsCustomerWords as readsWords, type ContactStep } from '@nexus/factory-domain/threads/designer/contact' // the designer's wall
 import { officeTenantOf, READ_WITH_OWN_CUSTOMER, threadWallOf } from '../audit/history-scope' // PR-1c: the customer a shareable record's thread is read through; PR-1d
 import { certificateBrandOf } from '../files/record-parents' // PR-1d
 
@@ -420,6 +421,33 @@ export const THREAD_GATES: Readonly<Record<string, Permission>> = Object.freeze(
   ...PAPER_THREAD_GATES, // session 6 (Owner round 2026-12-17, N22)
 })
 
+/** Where a person's rights on a record's thread are asked: its own scope, its wall party's (a work order, a hold …) or the customer it is read through (PR-1c). */
+function placeFor(actor: Actor, recordType: string | null | undefined, scope: WallScope): ScopedRecord {
+  if (recordType && !mayShare(recordType)) return { ...scope, partyId: scope.wallPartyId !== undefined ? scope.wallPartyId : EVERY_PARTY_MARKER }
+  const through = recordType && actor.audience === 'office' ? scope.throughPartyId : undefined
+  return through !== undefined ? { ...scope, partyId: through } : scope
+}
+
+/**
+ * The designer's wall (factory-domain threads/designer/contact, THE one rule): whether this reader reads the words the customer and the
+ * office share on this record — and so whether what they send reaches the customer by itself. Yes for everybody but a factory designer;
+ * for one, only on an order where the office lets them write. A record that is never shared (a work order, a floor room) has no such
+ * words. mayOnThread says who opens a conversation; this says which of its messages: every read of messages asks both (designer-wall.ts).
+ */
+export function readsCustomerWords(actor: Actor, recordType: string | null | undefined, scope: WallScope): boolean {
+  if (recordType && !mayShare(recordType)) return true
+  return readsWords(actor, recordType, placeFor(actor, recordType, scope), contactStepOf(actor, scope))
+}
+
+/** The contact a factory designer has with this record's customer here; null: no designer, or a record that is never shared. */
+export function designerStepOf(actor: Actor, recordType: string, scope: WallScope): ContactStep | null {
+  if (!mayShare(recordType) || !isFactoryDesigner(actor, placeFor(actor, recordType, scope))) return null
+  return isContactRecord(recordType) ? contactStepOf(actor, scope) : 'NONE'
+}
+
+/** The step the office gave this person here. No contact is kept anywhere yet: everybody stands at the start. */
+const contactStepOf = (_actor: Actor, _scope: WallScope): ContactStep => 'NONE'
+
 /** The permission on the record's thread AND the record type's gate (when it has one), over the thread's scope. */
 export function mayOnThread(actor: Actor, permission: Permission, recordType: string | null | undefined, /* B-PR-08a */ scope: WallScope): boolean {
   // ---- B-PR-08a part 2: a work order's, hold's or NCR's thread is reached through its WALL party (the resolver's, officeRecord's,
@@ -427,11 +455,11 @@ export function mayOnThread(actor: Actor, permission: Permission, recordType: st
   // ---- PR-1c: any other record's thread is reached, by an office person, through the customer its history is read through (records
   // whose own scope names none: a change order, our own sample round, an approval task, a certificate no brand holds …; a price list or
   // the PPE register: every customer only). A portal or link person keeps its own walls (row-level security, its party's threads).
-  const through = recordType && mayShare(recordType) && actor.audience === 'office' ? scope.throughPartyId : undefined
-  const at: ScopedRecord =
-    recordType && !mayShare(recordType) ? { ...scope, partyId: scope.wallPartyId !== undefined ? scope.wallPartyId : EVERY_PARTY_MARKER } : through !== undefined ? { ...scope, partyId: through } : scope
+  const at = placeFor(actor, recordType, scope)
   // ---- end B-PR-08a, PR-1c
   if (!can(actor, permission, at)) return false
+  // The designer's wall: a factory designer has no general conversation with a customer (threads/designer/contact).
+  if (closedToDesigner(actor, permission, recordType, at)) return false
   const gate = recordType && Object.hasOwn(THREAD_GATES, recordType) ? THREAD_GATES[recordType] : undefined
   // Session 6 (N22): a customer's paper asks the office right of an office person, and the price of a portal person (a link: its one record).
   const outside = (actor.audience === 'partner' || actor.audience === 'link') && recordType !== null && recordType !== undefined && Object.hasOwn(PAPER_THREAD_GATES, recordType)

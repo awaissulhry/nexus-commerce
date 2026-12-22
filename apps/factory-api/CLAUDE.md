@@ -799,6 +799,14 @@ B-W2b-124 `modules/plant/statutory` (QHS-205; D.Lgs. 81/2008 art. 71: results ke
 - The email steps write through the same seam inside their own command: `ensureThread`, `attachmentProblems(…,
   'PARTNER')`, `writeMessage` with direction OUTBOUND (the mail's delivery state is their own table; Message never
   changes) or INBOUND (`bodyHtml` sanitised, `emailMessageId` unique per tenant). The seam checks no permission.
+- The designer's wall (factory-domain `threads/designer/contact`, THE one rule; `platform/threads/designer-wall.ts` + `records.ts`
+  `readsCustomerWords`): a factory designer (orders.view.own without orders.view over the place) has no contact with a customer. Every
+  read of messages takes `wordsWhere` / `heldThreadIds` / `readsMessage` (the office's words, the quiet lines and their own only), every way
+  out takes `assertTellsCustomer` (403 `refusal/DESIGNER_<word>`; `writeMessage` asks it last for every OUTBOUND), a customer's general
+  conversation (`Party`) is closed to them (404), and no portal read names one (`chat/known-people.ts`). The slot "Factory designer" opens
+  nothing: the office gives an order. Their design goes to the office first (`approvals-out/design-to-office.ts`). A new route that reads
+  messages, files of a conversation or a person's e-mail or phone asks the same functions; `threads/designer-wall.pg` sweeps every GET a
+  designer reaches. A customer's own designer (portal role) is not meant.
 - Portal threads (B-W2b-168; COL-059, COL-060; `platform/threads/partner/`, routes in `platform/portal/threads/`): `GET /portal/threads/:recordType/:recordId` (threads.read; a record a partner view lets the person open, else 404): the shared messages (side COMPANY | PARTNER, `mine` from the post's audit actor), the files the party sees, the composer (portal.comment, open thread, not a preview; words in the person's language; `replyByEmail` when our mail on the thread carries its reply address). `POST …/messages` (portal.comment): the thread made first in the system scope when missing (ensureThread; another party's thread refuses), then ONE command in the partner scope writes INBOUND/PARTNER/PORTAL/PARTY without an author id (the portal-frame guard), its audit row and `thread.message_posted`; a CLOSED thread 409 `thread/CLOSED` in words; lastMessageAt moved right after in the system scope. `GET /portal/threads?from=any|company`: the party's conversations. A link session does not post (B-W2b-200 decides). Email-in counts the party's ACTIVE portal people as known senders of its threads (`email-in/match.ts`).
 
 ## Audit in depth (`src/platform/audit/{reads,security-events,search}/`, `platform/threads/timeline/field-lines.ts`; B-W2b-399; PLT-074 to PLT-077; Owner answer W2b-6 question 3 = A)

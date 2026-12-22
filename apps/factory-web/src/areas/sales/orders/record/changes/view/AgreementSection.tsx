@@ -251,6 +251,7 @@ function DesignAgreement({ order, model, actions, state, title, info, askButton,
   return (
     <Section id="confirmation" {...sectionMarkOf(model.flow, 'confirmation')} title={title} answer={said} info={info} buttons={[askButton, send, proof].filter((door) => door !== null)}>
       {flow.design.problem ? <Banner tone="danger" title={f(flow.design.problem) /* gh-s1-words-2 (E8): always a key of ours */} /> : null}
+      {flow.design.withOffice ? <Banner tone="success" title={f('design.withOffice')} /> : null}
       {/* gh-s1-ask-links (glitch hunt E1): the ask's link, once, when no e-mail carried it. */}
       {flow.design.linkOnce ? (
         <Banner tone="warning" title={f('design.linkOnce')}>

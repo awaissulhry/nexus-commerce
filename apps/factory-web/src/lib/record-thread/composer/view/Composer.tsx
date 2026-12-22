@@ -352,7 +352,7 @@ export function Composer(props: ComposerProps) {
   const audiences = audiencesOf(context, modes)
   const pick = (next: Audience) => {
     if (lockedFloor && next !== 'floor') return
-    const made = draftForAudience(draft, next, modes, context.people)
+    const made = draftForAudience(draft, next, modes, context.people, context.recordType === 'SalesOrder')
     props.onDraft(made.draft, made.notes)
     mention.current?.focus()
   }

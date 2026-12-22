@@ -11,6 +11,8 @@ import { ApiError } from '../../core/errors'
 import { asksOf, choiceOf } from '../list-filters/where' // N33
 // B-TH-097: each message hit is read again against its thread (the record type's gate, the thread's scope now).
 import { mayOnThread } from '../threads/records'
+import { designsSomewhere } from '@nexus/factory-domain/threads/designer/contact' // the designer's wall
+import { readsMessage } from '../threads/designer-wall'
 import { wallScopesOf } from '../threads/records' // B-PR-08a part 2: a work order's, hold's or NCR's message hit through its customer
 // tw-s S.4: a message hit names its sender as its thread shows it — a floor worker only through the site's gate.
 import type { AuthorKind } from '@nexus/factory-domain/threads/rules'
@@ -94,6 +96,9 @@ function visibleSql(actor: Actor, values: Values): string | null {
     // ONE marker, B-PR-01), only through a grant that reaches every customer — a list never does, however long.
     if (grant.parties !== 'all') parts.push(`NOT e."everyParty"`)
     // ---- end B-PR-08a
+    // The designer's wall: a factory designer's grant finds no word the customer and the office share (an entry of a message carries its
+    // direction as its status); messageRecords reads each hit again against its conversation.
+    if (designsSomewhere({ audience: 'office', grants: [grant] })) parts.push(`(e."recordType" <> '${MESSAGE_TYPE}' OR e."status" = 'INTERNAL_NOTE')`)
     clauses.push(`(${parts.join(' AND ')})`)
   }
   return clauses.length > 0 ? `(${clauses.join(' OR ')})` : null
@@ -160,9 +165,9 @@ interface MessageHit {
 async function messageRecords(client: FactoryClient, actor: Actor, ids: readonly string[]): Promise<Map<string, MessageHit>> {
   const seen = new Map<string, MessageHit>()
   if (ids.length === 0) return seen
-  const rows = await client.message.findMany({ where: { id: { in: [...ids] } }, select: { id: true, /* tw-s S.4 */ at: true, authorKind: true, authorName: true, thread: { select: { recordType: true, recordId: true, companyId: true, siteId: true, partyId: true } } } })
+  const rows = await client.message.findMany({ where: { id: { in: [...ids] } }, select: { id: true, /* tw-s S.4 */ at: true, authorKind: true, authorName: true, /* the designer's wall */ audience: true, eventKey: true, authorId: true, thread: { select: { recordType: true, recordId: true, companyId: true, siteId: true, partyId: true } } } })
   const scopeOf = await wallScopesOf(client, rows.map((row) => row.thread)) // B-PR-08a part 2: the thread's customer now
-  const readable = rows.filter((row) => mayOnThread(actor, THREADS_READ, row.thread.recordType, scopeOf(row.thread)))
+  const readable = rows.filter((row) => mayOnThread(actor, THREADS_READ, row.thread.recordType, scopeOf(row.thread)) && readsMessage(actor, row.thread.recordType, scopeOf(row.thread), row))
   // ---- tw-s S.4 (W-112, wall R10): a floor worker is named only while their thread's site's gate is open (each site read once).
   const gates = await workerGatesFor(client, readable.filter((row) => row.authorKind === 'WORKER').map((row) => row.thread.siteId))
   for (const row of readable) {

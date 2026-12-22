@@ -326,6 +326,8 @@
   },
   "design": {
     "send": "Send the design for approval",
+    "sendOffice": "Send the design to the office",
+    "withOffice": "The office has the design. It sends it to the customer.",
     "busy": "Sending…",
     "noPicture": "Choose the order’s picture (the mockup) first: it is what the customer approves.",
     "waits": "The customer already has the design to approve.",

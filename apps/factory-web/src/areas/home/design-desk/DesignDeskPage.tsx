@@ -72,7 +72,7 @@ function DeskContainer() {
     askApproval(api, { ...designAskBodyOf({ orderId: card.orderId, recordType, number: card.number, pictureFileId: card.send.pictureFileId, language: card.send.language, today: romeToday(), question: (n) => say('design.question', { number: n }) }), ...(override ? { override } : {}) })
       .then((answer) => {
         setDesignWait(null)
-        toast(t('design.sent'), 'success') // P app.js:224 designAsk: "The customer is asked to approve the design."
+        toast(t(answer.request === null ? 'design.withOffice' : 'design.sent'), 'success') // P app.js:224 designAsk; the designer's wall: the office has it
         // gh-s1-ask-links (E1): no recipient here — the portal task, and the link once for the office to pass on.
         setLinkOnce(answer.url)
         load()

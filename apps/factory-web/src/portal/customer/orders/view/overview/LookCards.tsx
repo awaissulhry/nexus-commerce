@@ -561,7 +561,7 @@ export function LinkedLook({ remake = null, customer = null, deliver = null, agr
   )
 }
 
-/** "Need help with the graphics?" — before the work starts: the factory's designer makes the rendering with you, in the chat. */
+/** "Need help with the graphics?" — before the work starts: one press asks the factory (its office picks who helps). */
 export function GraphicsLook({ onAsk, held }: { onAsk: () => void; held: string | null }): ReactNode {
   const { t } = useOrderWords()
   return (
@@ -581,16 +581,16 @@ export function GraphicsLook({ onAsk, held }: { onAsk: () => void; held: string 
 }
 
 /**
- * owr-s2-6 (P4; P/rec.js:131): "The factory designer helps you with the graphics. Write in the chat of this order." with Chat — while
- * the read says `design: 'HELP'` (owr-s2-1: the customer's Factory designer follows the order). Never the designer's name.
+ * "The factory works on your design." with Chat — while the read says `design: 'HELP'` (somebody of the factory has the graphics), or
+ * "The factory has your ask for help with the graphics." while it says ASKED (`asked`: the office has not given it yet). Never a name.
  */
-export function DesignHelpLook({ onChat, held }: { onChat?: () => void; held: string | null }): ReactNode {
+export function DesignHelpLook({ onChat, held, asked = false }: { onChat?: () => void; held: string | null; asked?: boolean }): ReactNode {
   const { t } = useOrderWords()
   return (
     <Banner
       tone="info"
       icon={<ImageIcon size={16} aria-hidden />}
-      title={t('look.help.helps')}
+      title={t(asked ? 'look.help.asked' : 'look.help.helps')}
       action={
         onChat ? (
           <Button size="sm" variant="secondary" heldReason={held} onClick={onChat}>
@@ -599,7 +599,7 @@ export function DesignHelpLook({ onChat, held }: { onChat?: () => void; held: st
         ) : undefined
       }
     >
-      <p>{t('look.help.helpsLine')}</p>
+      <p>{t(asked ? 'look.help.askedLine' : 'look.help.helpsLine')}</p>
     </Banner>
   )
 }

@@ -12,6 +12,7 @@ import { romeToday } from '../model'
 import { flowWordsFor, useFlowWords } from '../record/flow-words'
 import type { RequestBand } from '../record/band/api'
 import { designAskBodyOf, designStateOf, designWithHelpOf, flowProblemOf, maySendDesign, readsDesignState, type DesignState } from '../record/band/model'
+import { isDesigner } from '../../../../lib/session/designer' // the designer's wall
 
 /**
  * owr-s1-r5-3 (no-stops row 5; plan-S1 § "Row 5" r5-3; P rec.js:505-510, office.js:62, core.js:749 designAsk) — the design of a Draft / Sent
@@ -32,12 +33,15 @@ export interface RequestDesign {
     readonly state: DesignState | null
     readonly reads: boolean
     readonly waitingId: string | null
-    readonly send: { readonly held: string | null; readonly onSend: () => void } | null
+    /** `toOffice` (the designer's wall): the press gives the design to the office. */
+    readonly send: { readonly held: string | null; readonly onSend: () => void; readonly toOffice?: boolean } | null
     readonly mayDecide: boolean
     /** The office designer (orders.view.own without orders.view): the band's main act is the send (P office.js:62). */
     readonly designer: boolean
     readonly problem: string | null
     readonly linkOnce: string | null
+    /** The designer's wall: the office has the design now (it sends it to the customer). */
+    readonly withOffice?: boolean
   } | null
   /** The REPLACES_WAITING window: its warnings (null: closed), send again with the reason, close. */
   readonly override: { readonly warnings: readonly OverrideWarning[] | null; readonly busy: boolean; readonly onSend: (override: OverrideInput) => void; readonly onClose: () => void }
@@ -58,11 +62,17 @@ export function useRequestDesign(input: { readonly api: ApiClient; readonly perm
   const [problem, setProblem] = useState<string | null>(null)
   const [linkOnce, setLinkOnce] = useState<string | null>(null)
   const [warnings, setWarnings] = useState<readonly OverrideWarning[] | null>(null)
+  // The designer's wall: whether this reader's design goes to the office (the read says it), and whether it has it.
+  const [toOffice, setToOffice] = useState(isDesigner(permissions))
+  const [withOffice, setWithOffice] = useState(false)
 
   const reread = useCallback(() => {
     if (!reads || !requestId) return
     readRecordRequests(api, { type: 'PortalOrderRequest', id: requestId })
-      .then((answer) => setRequests(answer.requests))
+      .then((answer) => {
+        setRequests(answer.requests)
+        if (answer.toOffice !== undefined) setToOffice(answer.toOffice)
+      })
       .catch(() => undefined)
   }, [api, reads, requestId])
   useEffect(() => {
@@ -77,6 +87,7 @@ export function useRequestDesign(input: { readonly api: ApiClient; readonly perm
       setBusy(true)
       setProblem(null)
       setLinkOnce(null)
+      setWithOffice(false)
       const say = flowWordsFor(send.language as Locale, 'outside')
       // The confirmation's recipient (a party read refused or failed: none — the portal task, and the link once).
       const recipient = partyId ? getParty(api, partyId).then((party) => confirmationRecipient(party.contacts, null)).catch(() => null) : Promise.resolve(null)
@@ -85,6 +96,7 @@ export function useRequestDesign(input: { readonly api: ApiClient; readonly perm
         .then((answer) => {
           setWarnings(null)
           setLinkOnce(answer.url)
+          setWithOffice(answer.request === null)
           reread()
         })
         .catch((error: unknown) => {
@@ -105,11 +117,12 @@ export function useRequestDesign(input: { readonly api: ApiClient; readonly perm
           state: designWithHelpOf(approvals, band?.withDesigner ?? null),
           reads: reads && requests !== null,
           waitingId: latest && latest.status === 'OPEN' ? latest.id : null,
-          send: maySend ? { held: busy ? office('design.busy') : send ? null : office('design.noPicture'), onSend: () => onSend() } : null,
+          send: maySend ? { held: busy ? office('design.busy') : send ? null : office('design.noPicture'), onSend: () => onSend(), toOffice } : null,
           mayDecide: permissions.includes('production.brand.override'),
-          designer: permissions.includes('orders.view.own') && !permissions.includes('orders.view'),
+          designer: isDesigner(permissions),
           problem: problem ? office(problem) : null,
           linkOnce,
+          withOffice,
         }
       : null,
     override: { warnings, busy, onSend: (override: OverrideInput) => onSend(override), onClose: () => setWarnings(null) },

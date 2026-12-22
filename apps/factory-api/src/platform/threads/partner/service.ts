@@ -708,7 +708,7 @@ export async function postPartnerMessage(request: FastifyRequest, ref: RecordRef
   // ---- owr-s1-3 s3.2: the answer names whom it named, as the portal's faces of that chat (a hidden face never carries an id).
   const message: PartnerMessageView = plan.written.length === 0 ? quoted : { ...quoted, mentions: (await portalMentionFacesOf(chatReaderOf(request), new Map([[quoted.id, plan.written]]))).get(quoted.id) ?? [] }
   // ---- B-CP-079: the note that asks the factory designer (over the day's cap: posted without it, and the answer says so).
-  const designerAsk: DesignerAskAnswer | null = askPlan === null ? null : askPlan.capped ? cappedAnswer(caller) : await askDesignerAfterPost(request, caller, ref, result, draft.bodyText, askPlan, idempotencyKey)
+  const designerAsk: DesignerAskAnswer | null = askPlan === null ? null : askPlan.capped ? cappedAnswer(caller) : await askDesignerAfterPost(request, caller, ref, result, askPlan, idempotencyKey)
   return { ...result, message, designerAsk }
   // ---- end B-CP-079
 }

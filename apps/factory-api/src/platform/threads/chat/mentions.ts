@@ -15,7 +15,7 @@ import type { CommandCaller, CommandTools, CommandTx } from '../../../core/comma
 import type { OfficeContext } from '../../../core/context'
 import { heldRoles } from '../../auth/roles/access'
 import { ORDER_THREAD_TYPES, orderWallHolds } from '../order-wall'
-import { mayOnThread, wallScopeOf, type WallScope } from '../records'
+import { mayOnThread, readsCustomerWords, wallScopeOf, type WallScope } from '../records'
 import { chatReaderOf, facesFor, factoryFace, localeOf, type ChatReader } from './chat-reader'
 import { officeChatPeople, portalChatPeople } from './people'
 
@@ -91,6 +91,8 @@ export async function mentionPlanIn(client: FactoryClient | CommandTx, tenantId:
     const grants = sessionGrants({ requireMfa: false }, await heldRoles(client, userId, now), true)
     const actor: Actor = { audience: 'office', tenantId, userId, grants }
     const reads = mayOnThread(actor, THREADS_READ, record.type, scope)
+    // The designer's wall: a shared message is the customer's conversation; a designer who does not read it gets neither row nor bell.
+    if (!readsCustomerWords(actor, record.type, scope)) continue
     // #2209 per person: the order wall as their own session would meet it (orders.view, or orders.view.own while on the order).
     const person: OfficeContext = { audience: 'office', tenantId, actorId: userId, grants, requestId: `mention:${userId}` }
     const wall = !order || (await orderWallHolds(client, person, record, scope))

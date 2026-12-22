@@ -175,8 +175,21 @@ describe('G1 a worker\'s question passed to the customer', () => {
     expect((await post('onlyOther', `/sales/orders/${S.so2}/floor-asks/${S.call}/ask-customer`)).statusCode).toBe(404)
   })
 
+  it('THE DESIGNER\'S WALL: the designer on the order reads the question and asks no customer — nothing goes out; the office does', async () => {
+    const seen = await get('designer', `/sales/orders/${S.so2}/floor-asks`)
+    expect(seen.statusCode, seen.body.slice(0, 300)).toBe(200)
+    expect((seen.json().asks as Json[]).find((row) => row.callId === S.call)).toMatchObject({ state: 'ASKED', may: { askCustomer: false, giveAnswer: false } })
+    const messages = () => one<{ n: number }>(`SELECT count(*)::int AS n FROM "Message" m JOIN "Thread" t ON t.id = m."threadId" WHERE t."recordId" = $1`, [S.so2])
+    const before = await messages()
+    const refused = await post('designer', `/sales/orders/${S.so2}/floor-asks/${S.call}/ask-customer`)
+    expect(refused.statusCode, refused.body.slice(0, 300)).toBe(403)
+    expect(refused.json().error.issues).toEqual([expect.objectContaining({ path: 'refusal/DESIGNER_ONLY_OFFICE_ASKS' })])
+    expect(await messages()).toEqual(before)
+    expect((await one<Json>(`SELECT "customerAskedAt" FROM "HelpCall" WHERE id = $1`, [S.call])).customerAskedAt).toBeNull()
+  })
+
   it('"Ask the customer": ONE factory message — no author, no worker, no basket number, nobody who asked — and the ask WITH_CUSTOMER; once', async () => {
-    const asked = await post('designer', `/sales/orders/${S.so2}/floor-asks/${S.call}/ask-customer`)
+    const asked = await post('sales', `/sales/orders/${S.so2}/floor-asks/${S.call}/ask-customer`)
     expect(asked.statusCode, asked.body.slice(0, 300)).toBe(200)
     expect(asked.json().ask).toMatchObject({ callId: S.call, state: 'WITH_CUSTOMER', may: { askCustomer: false, giveAnswer: true } })
     const message = await one<Json>(`SELECT direction, audience, "authorKind", "authorId", "authorName", "bodyText" FROM "Message" WHERE id = $1`, [asked.json().messageId])
@@ -186,7 +199,7 @@ describe('G1 a worker\'s question passed to the customer', () => {
     expect(message.bodyText).not.toContain(basketNameOfCode(S.basketCode))
     expect(message.bodyText).not.toMatch(/Made-up|worker|operaio/i)
     const call = await one<Json>(`SELECT "customerAskedAt", "customerAskedById" FROM "HelpCall" WHERE id = $1`, [S.call])
-    expect(call.customerAskedById).toBe(PEOPLE.designer)
+    expect(call.customerAskedById).toBe(PEOPLE.sales)
     expect((await post('sales', `/sales/orders/${S.so2}/floor-asks/${S.call}/ask-customer`)).statusCode).toBe(409)
   })
 

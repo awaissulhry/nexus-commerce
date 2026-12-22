@@ -10,7 +10,7 @@ import { answerOfficeNotice, FILE_ASK_OFFICE_KEYS, fileAskNoticeParams, fileAskN
 import type { OfficeNotice } from '@nexus/factory-domain/production-brand/office-notices'
 import type { OrderRequestKind } from '@nexus/factory-domain/sales/change-requests/rules'
 import { recordLabelOf } from '../../threads/labels'
-import { mayOnThread } from '../../threads/records'
+import { mayOnThread, readsCustomerWords } from '../../threads/records'
 import type { Draft, FanOutRule, Reader, RuleContext } from '../fan-out'
 import { openNoticesOn } from '../store' // next round PR-11b (D3 = A)
 import { approvalAbout, BRAND_PRODUCTION_RULES, customerOf, orderManagersOf, ownOrders, type AnsweredRequest, type ApprovalAbout, type Customer } from './brand-production'
@@ -32,7 +32,7 @@ import { approvalAbout, BRAND_PRODUCTION_RULES, customerOf, orderManagersOf, own
  *                                sentences, office rows, on the customer's own records; a notice made before (no ask named): as it is
  *
  * WHO: every active office person with orders.manage over the record's company and customer who reads the record, and the office
- * person who asked (an office designer who sent a design holds no orders.manage); "I paid": payments.record AND the price grain
+ * person who asked, when they read the customer's words there (a factory designer does not: the designer's wall); "I paid": payments.record AND the price grain
  * over them. Each person once per event; the answer's own line in the order's thread tells the followers not told here
  * (rules/threads.ts, `toldOfAnswer`), so one answer is one bell item.
  *
@@ -49,7 +49,9 @@ const PRICE = grainPermission('price')
 /** The office person `userId` when they read the record there now (who asked the customer), else nobody. */
 async function askerWhoReads(context: RuleContext, userId: string | null, recordType: string, companyId: string, partyId: string): Promise<string[]> {
   const reader = userId === null ? null : await context.reader(userId)
-  return reader && mayOnThread(reader.actor, THREADS_READ, recordType, { companyId, siteId: null, partyId }) ? [userId!] : []
+  // The designer's wall: a customer's answer goes to the office (a design asked by a designer before the wall too), never straight to them.
+  const at = { companyId, siteId: null, partyId }
+  return reader && mayOnThread(reader.actor, THREADS_READ, recordType, at) && readsCustomerWords(reader.actor, recordType, at) ? [userId!] : []
 }
 
 function draftsFor(people: readonly string[], about: Pick<ApprovalAbout, 'record' | 'companyId'>, notice: OfficeNotice, customer: Customer, anchor: string | null = null): Draft[] {

@@ -177,7 +177,7 @@ describe('owr-s2-18 — look round 2 (M-19, S2-22 dark + phone): the desk as the
     expect(note).toContain('<span class="fw-note-lead">Your work: renderings, graphics, and the talk about them.</span>')
     // the lead and the body share ONE paragraph (the body follows the lead inside fw-note-body, no second block)
     const body = note.slice(note.indexOf('class="fw-note-body"'))
-    expect(body.indexOf('fw-note-lead')).toBeLessThan(body.indexOf('You help customers, workers and team leaders.'))
+    expect(body.indexOf('fw-note-lead')).toBeLessThan(body.indexOf('You help the office, workers and team leaders.'))
     expect(body).toContain('You do not see or manage production. The owner can allow it.')
     expect(drawn).not.toContain('nds-banner')
     const view = read('./view/DesignDeskView.tsx')
