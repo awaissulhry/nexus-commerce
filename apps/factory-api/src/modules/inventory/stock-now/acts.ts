@@ -291,6 +291,11 @@ export async function takeActBack(caller: CommandCaller, moveId: string, body: {
       const { tx } = tools
       const moves = (await wholeActs(tx, [seen.siteId], [keyOf(seen)])).get(keyOf(seen)) ?? [seen]
       const first = moves[0]!
+      // The brand wall before any other word: every work order of the act is one this person reaches, or nothing of this kind happened here.
+      for (const id of unique(moves.map((move) => move.workOrderId))) {
+        const header = await readPickHeader(tx, id)
+        if (!header || !mayPick(context, permission, header)) throw new NotFoundError('Nothing of this kind happened here.')
+      }
       const facts = await contextOfActs(tx, context, [moves])
       const count = facts.counts.get(first.id)
       if (count) await tx.$queryRaw`SELECT id FROM "StockCount" WHERE id = ${count.id}::uuid FOR UPDATE`
