@@ -30,7 +30,7 @@
       }
     },
     "ShippingMarkTemplate": {
-      "about": "The office keeps what a company's carton marks show per customer or brand, and its default (LOG-013), and switches a template off. The floor reads them (Close carton prints the marks).",
+      "about": "The office keeps what a company's carton marks show per customer or brand, and its default (LOG-013), and switches a template off; box labels (2026-12-22): its rows, logos and QR switch too. The floor reads them (Close carton prints the marks).",
       "kind": "tenant",
       "keyColumns": { "tenant": "tenantId", "party": "partyId" },
       "access": {

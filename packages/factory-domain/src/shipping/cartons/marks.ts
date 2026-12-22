@@ -1,12 +1,12 @@
 import { countryName } from '../../documents/i18n'
-import { labelText } from '../../labels/model'
 import { parseDecimal } from '../../tax/decimal'
-import type { ShippingMarkField } from '../packaging/rules'
+import { rowsOfFields, type MarkTemplate, type MarkTemplateRow, type ShippingMarkField } from '../packaging/rules'
 
 /**
  * A carton's shipping marks (B-W2b-384; LOG-013: carton marks per customer for brand orders; design floor.pack "Close carton
- * … prints its marks"), pure: the fields of the customer's template (else the company's default), in its order, worded in
- * its language (Italian or English; another language prints in English), each a row of a label and one or more lines.
+ * … prints its marks"), pure: the rows of the customer's template (else the company's default), in its order, worded in
+ * its language (Italian or English; another language prints in English), each a row of a label and one or more lines; the
+ * logos, the box's place and pieces, its products with their sizes, and the link its QR code opens.
  * apps/factory-api platform/print/layouts/shipping-marks.ts lays them out as ZPL for a label printer and as a PDF.
  *
  * Words from codes only. The country of origin is printed as recorded for customs ("Country of origin: Italy"), never as
@@ -18,14 +18,16 @@ import type { ShippingMarkField } from '../packaging/rules'
 export const MARK_LANGUAGES = ['it', 'en'] as const
 export type MarkLanguage = (typeof MARK_LANGUAGES)[number]
 
+/** The longest line a box label keeps (an own text holds 120; the layout wraps and shortens what does not fit). */
+const MARK_TEXT_MAX = 200
+/** Text as the label holds it: no control characters, spaces collapsed. */
+const markText = (value: string): string => [...value.replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ').replace(/\s+/g, ' ').trim()].slice(0, MARK_TEXT_MAX).join('')
+
 /** The language the marks are printed in: the template's when it is Italian or English, else English. */
 export const markLanguageOf = (language: string): MarkLanguage => (language === 'it' ? 'it' : 'en')
 
 const WORDS = Object.freeze({
   it: {
-    carton: 'Collo',
-    of: 'di',
-    pieces: (n: number) => (n === 1 ? '1 pezzo' : `${n} pezzi`),
     fields: {
       SHIP_TO: 'Destinatario',
       SENDER: 'Mittente',
@@ -36,7 +38,7 @@ const WORDS = Object.freeze({
       CUSTOMER_STYLE: 'Vostro modello',
       COLOUR: 'Colore',
       SIZES: 'Taglie',
-      QUANTITY: 'Quantità',
+      QUANTITY: 'Pezzi',
       CARTON_NUMBER: 'Collo',
       GROSS_WEIGHT: 'Peso lordo',
       NET_WEIGHT: 'Peso netto',
@@ -46,12 +48,9 @@ const WORDS = Object.freeze({
     },
   },
   en: {
-    carton: 'Carton',
-    of: 'of',
-    pieces: (n: number) => (n === 1 ? '1 piece' : `${n} pieces`),
     fields: {
       SHIP_TO: 'Ship to',
-      SENDER: 'Sender',
+      SENDER: 'From',
       CUSTOMER_ORDER: 'Your order',
       ORDER_NUMBER: 'Our order',
       SHIPMENT_NUMBER: 'Shipment',
@@ -59,8 +58,8 @@ const WORDS = Object.freeze({
       CUSTOMER_STYLE: 'Your style',
       COLOUR: 'Colour',
       SIZES: 'Sizes',
-      QUANTITY: 'Quantity',
-      CARTON_NUMBER: 'Carton',
+      QUANTITY: 'Pieces',
+      CARTON_NUMBER: 'Box',
       GROSS_WEIGHT: 'Gross weight',
       NET_WEIGHT: 'Net weight',
       DIMENSIONS: 'Dimensions',
@@ -68,13 +67,15 @@ const WORDS = Object.freeze({
       ORIGIN: 'Country of origin',
     },
   },
-} as const satisfies Record<MarkLanguage, { carton: string; of: string; pieces: (n: number) => string; fields: Record<ShippingMarkField, string> }>)
+} as const satisfies Record<MarkLanguage, { fields: Record<ShippingMarkField, string> }>)
 
 /**
- * The marks of a customer with no template and a company with no default: what the plan names for brand orders (the
- * customer's order number, "n of N", the style, the sizes, the ship-to) with the pieces and the batch.
+ * The label of a customer with no template and a company with no default: the box and its pieces big on top, then what the
+ * plan names for brand orders (the ship-to, the customer's order number, the style, the sizes) with the batch.
  */
-export const DEFAULT_MARK_FIELDS: readonly ShippingMarkField[] = Object.freeze(['SHIP_TO', 'CUSTOMER_ORDER', 'CARTON_NUMBER', 'STYLE', 'COLOUR', 'SIZES', 'QUANTITY', 'BATCH'])
+export const DEFAULT_MARK_FIELDS: readonly ShippingMarkField[] = Object.freeze(['CARTON_NUMBER', 'QUANTITY', 'SHIP_TO', 'CUSTOMER_ORDER', 'STYLE', 'COLOUR', 'SIZES', 'BATCH'])
+const DEFAULT_BIG: readonly ShippingMarkField[] = ['CARTON_NUMBER', 'QUANTITY', 'SHIP_TO']
+export const DEFAULT_MARK_ROWS: readonly MarkTemplateRow[] = Object.freeze(rowsOfFields(DEFAULT_MARK_FIELDS).map((row) => ({ ...row, big: DEFAULT_BIG.includes(row.field) })))
 
 /** An address as the shipment's ship-to snapshot and the site's sender address keep it. */
 export interface MarkAddress {
@@ -102,7 +103,6 @@ export interface MarkContent {
 
 /** What a carton's marks can show. */
 export interface MarkFacts {
-  readonly maker: string | null
   readonly sender: MarkAddress | null
   readonly shipTo: MarkAddress
   readonly customerOrder: string | null
@@ -114,28 +114,56 @@ export interface MarkFacts {
   readonly grossWeightKg: string | null
   readonly netWeightKg: string | null
   readonly dimensionsCm: { readonly length: string; readonly width: string; readonly height: string } | null
+  /** The own rows' values typed on the shipment, by row id (packaging/rules markValuesOf). */
+  readonly values: Readonly<Record<string, string>>
+  /** The factory web's public origin, for the QR code's link. */
+  readonly webOrigin: string
 }
 
 export interface MarkRow {
-  readonly field: ShippingMarkField
+  /** The field's name, or the own row's id. */
+  readonly key: string
+  /** Null: a row of the Owner's own. */
+  readonly field: ShippingMarkField | null
+  /** The Owner's name for it, else the default words in the language; '' for an own row without a name (its text alone). */
   readonly label: string
   readonly lines: readonly string[]
+  readonly big: boolean
+  /** How the row came to its words: an own row's fixed text prints framed, a typed value as any small row. */
+  readonly source: 'FIELD' | 'TEXT' | 'SHIPMENT'
+  /** The Owner gave it a name (the default name of Sizes is not printed above its tables, his own is). */
+  readonly named: boolean
 }
 
-/** The marks of one carton, ready to be laid out. */
+/** One product in the box: a style in a colour, with its sizes. */
+export interface MarkGroup {
+  readonly style: string
+  readonly colour: string
+  readonly sizes: readonly { readonly size: string; readonly quantity: number }[]
+}
+
+/** The marks of one box, ready to be laid out. */
 export interface CartonMarks {
   readonly language: MarkLanguage
-  /** "Collo · <maker>". */
-  readonly heading: string
-  /** "Collo 2 di 3". */
-  readonly title: string
-  /** What the bars carry: the shipment's number and the carton's ("SH-00012-2"). */
+  /** The shipment's number and the box's ("SH-00012-2"). */
   readonly code: string
+  /** What the QR code opens, `<web origin>/box/<code>`; null: the label shows no code. */
+  readonly link: string | null
+  /** 0 to 2, left then right. */
+  readonly logos: readonly { readonly fileId: string }[]
+  readonly box: { readonly number: number; readonly count: number }
+  readonly pieces: number
+  /** One per style and colour in the box, in the box's order. */
+  readonly groups: readonly MarkGroup[]
+  /** In the template's order: only rows that are on and have something to show. */
   readonly rows: readonly MarkRow[]
 }
 
 /** The code a carton's marks carry: its shipment's number and its number, printable ASCII only. */
 export const cartonMarkCode = (shipmentNumber: string, cartonNumber: number): string => `${shipmentNumber.replace(/[^\x21-\x7e]/g, '')}-${cartonNumber}`
+
+/** The address a box's QR code opens. */
+export const boxLink = (webOrigin: string, code: string): string => `${webOrigin.replace(/\/+$/, '')}/box/${encodeURIComponent(code)}`
 
 /** A decimal as people read it in the language: no trailing zeros, a comma in Italian. */
 function decimalWords(value: string, language: MarkLanguage): string {
@@ -154,20 +182,35 @@ const addressLines = (address: MarkAddress, language: MarkLanguage): string[] =>
     [address.postalCode, address.city, address.province ? `(${address.province})` : null].filter((part) => part).join(' '),
     address.country ? countryName(address.country, language) : '',
   ]
-    .map(labelText)
+    .map(markText)
     .filter((line) => line !== '')
 
-/** The sizes in the carton, "50 × 2 · 52 × 3", per style and colour when it holds more than one. */
+const styleOf = (content: MarkContent): string => markText(`${content.styleCode} ${content.styleName}`)
+const colourOf = (content: MarkContent): string => markText(content.colourwayName) || markText(content.colourwayCode)
+
+/** The products in the box, each size once (two batches of a size add up). */
+export function markGroups(contents: readonly MarkContent[]): MarkGroup[] {
+  const groups = new Map<string, { style: string; colour: string; sizes: Map<string, number> }>()
+  for (const content of contents) {
+    const key = JSON.stringify([content.styleCode, content.colourwayCode])
+    const group = groups.get(key) ?? { style: styleOf(content), colour: colourOf(content), sizes: new Map<string, number>() }
+    group.sizes.set(content.size, (group.sizes.get(content.size) ?? 0) + content.quantity)
+    groups.set(key, group)
+  }
+  return [...groups.values()].map((group) => ({ style: group.style, colour: group.colour, sizes: [...group.sizes].map(([size, quantity]) => ({ size: markText(size), quantity })) }))
+}
+
+const piecesOf = (contents: readonly MarkContent[]): number => contents.reduce((sum, content) => sum + content.quantity, 0)
+
+/** The sizes in words, "50 × 2 · 52 × 3", with the product before them when the box holds more than one. */
 function sizesLines(contents: readonly MarkContent[]): string[] {
-  const groups = new Map<string, MarkContent[]>()
-  for (const content of contents) groups.set(`${content.styleCode} ${content.colourwayCode}`, [...(groups.get(`${content.styleCode} ${content.colourwayCode}`) ?? []), content])
-  const sizes = (entries: readonly MarkContent[]) => entries.map((entry) => `${entry.size} × ${entry.quantity}`).join(' · ')
-  return groups.size === 1 ? [sizes([...groups.values()][0]!)] : [...groups.entries()].map(([group, entries]) => `${group}: ${sizes(entries)}`)
+  const groups = markGroups(contents)
+  const sizes = (group: MarkGroup) => group.sizes.map((entry) => `${entry.size} × ${entry.quantity}`).join(' · ')
+  return groups.map((group) => (groups.length === 1 ? sizes(group) : `${group.style}, ${group.colour}: ${sizes(group)}`))
 }
 
 /** The value lines of a field, empty when it has nothing to show. */
 function linesOf(field: ShippingMarkField, facts: MarkFacts, language: MarkLanguage): string[] {
-  const words = WORDS[language]
   switch (field) {
     case 'SHIP_TO':
       return addressLines(facts.shipTo, language)
@@ -180,17 +223,17 @@ function linesOf(field: ShippingMarkField, facts: MarkFacts, language: MarkLangu
     case 'SHIPMENT_NUMBER':
       return [facts.shipmentNumber]
     case 'STYLE':
-      return distinct(facts.contents.map((content) => `${content.styleCode} ${content.styleName}`))
+      return distinct(facts.contents.map(styleOf))
     case 'CUSTOMER_STYLE':
       return []
     case 'COLOUR':
-      return distinct(facts.contents.map((content) => `${content.colourwayCode} ${content.colourwayName}`))
+      return distinct(facts.contents.map(colourOf))
     case 'SIZES':
-      return facts.contents.length > 0 ? sizesLines(facts.contents) : []
+      return sizesLines(facts.contents)
     case 'QUANTITY':
-      return [words.pieces(facts.contents.reduce((sum, content) => sum + content.quantity, 0))]
+      return [String(piecesOf(facts.contents))]
     case 'CARTON_NUMBER':
-      return [`${facts.cartonNumber} ${words.of} ${facts.cartonCount}`]
+      return [`${facts.cartonNumber} / ${facts.cartonCount}`]
     case 'GROSS_WEIGHT':
       return facts.grossWeightKg ? [`${decimalWords(facts.grossWeightKg, language)} kg`] : []
     case 'NET_WEIGHT':
@@ -210,20 +253,36 @@ function linesOf(field: ShippingMarkField, facts: MarkFacts, language: MarkLangu
   }
 }
 
-/** The marks of a carton from the template's fields and language. */
-export function cartonMarks(fields: readonly ShippingMarkField[], language: string, facts: MarkFacts): CartonMarks {
-  const lang = markLanguageOf(language)
-  const words = WORDS[lang]
-  const maker = facts.maker ? labelText(facts.maker) : ''
-  const rows = fields.flatMap((field): MarkRow[] => {
-    const lines = linesOf(field, facts, lang).map(labelText).filter((line) => line !== '')
-    return lines.length === 0 ? [] : [{ field, label: words.fields[field], lines }]
-  })
+/** A template's row as it prints, or null: switched off, or nothing to show (no value typed on the shipment included). */
+function rowOf(row: MarkTemplateRow, facts: MarkFacts, language: MarkLanguage): MarkRow | null {
+  if (!row.on) return null
+  const own = row.kind === 'OWN'
+  const lines = (own ? [(row.perShipment ? facts.values[row.id] : row.text) ?? ''] : linesOf(row.field, facts, language)).map(markText).filter((line) => line !== '')
+  if (lines.length === 0) return null
+  const name = markText(row.name ?? '')
   return {
-    language: lang,
-    heading: maker === '' ? words.carton : `${words.carton} · ${maker}`,
-    title: `${words.carton} ${facts.cartonNumber} ${words.of} ${facts.cartonCount}`,
-    code: cartonMarkCode(facts.shipmentNumber, facts.cartonNumber),
-    rows,
+    key: own ? row.id : row.field,
+    field: own ? null : row.field,
+    label: own || name !== '' ? name : WORDS[language].fields[row.field],
+    lines,
+    big: row.big,
+    source: own ? (row.perShipment ? 'SHIPMENT' : 'TEXT') : 'FIELD',
+    named: name !== '',
+  }
+}
+
+/** The marks of a carton from the template that prints them (packaging/rules templateFor, markRowsOf). */
+export function cartonMarks(template: MarkTemplate, facts: MarkFacts): CartonMarks {
+  const language = markLanguageOf(template.language)
+  const code = cartonMarkCode(facts.shipmentNumber, facts.cartonNumber)
+  return {
+    language,
+    code,
+    link: template.showCode ? boxLink(facts.webOrigin, code) : null,
+    logos: template.logos.map((logo) => ({ fileId: logo.fileId })),
+    box: { number: facts.cartonNumber, count: facts.cartonCount },
+    pieces: piecesOf(facts.contents),
+    groups: markGroups(facts.contents),
+    rows: template.rows.flatMap((row) => rowOf(row, facts, language) ?? []),
   }
 }

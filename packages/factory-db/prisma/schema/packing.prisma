@@ -13,7 +13,8 @@
 //                         and batch: the line's work order) lie in it. Written while the shipment is a DRAFT; when it
 //                         moves to PACKED the contents of each line add up to the line.
 //   ShippingMarkTemplate  what a carton's shipping marks show and in which language (LOG-013): one live template per
-//                         company and customer, or the company's default.
+//                         company and customer, or the company's default. Box labels (2026-12-22): its rows (the mark
+//                         fields and rows of the Owner's own), up to 2 logos, the QR code on or off.
 //   ShipmentHold          a shipment on hold (LOG-017, FIN-079): credit, deposit, balance unpaid, quality, the customer's
 //                         request or another reason, placed by someone (or by the system) and released once with a
 //                         reason; never edited or removed: the rows are the history. While one is in force the shipment
@@ -210,8 +211,18 @@ model ShippingMarkTemplate {
   companyId   String              @db.Uuid
   /// The customer or brand it is for (of the company or tenant-wide); null: the company's default. Never changes.
   partyId     String?             @db.Uuid
-  /// What the marks show, in this order: 1 to 16 fields, each once.
+  /// What the marks show, in this order: 1 to 16 fields, each once. Beside `rows`: the fields of its rows that are on (0 to 16).
   fields      ShippingMarkField[]
+  /// Box labels (2026-12-22): the label's rows in order, a list of 0 to 36 (factory-domain shipping/packaging/rules
+  /// MarkTemplateRow: a mark field, or a row of the Owner's own with a fixed text or a value typed on each shipment); null: a
+  /// template kept before the rows existed (its `fields`, all on).
+  rows        Json?
+  /// Box labels: the logos on top, the left one and, only beside it, the right one: each an AVAILABLE PNG or JPEG of the
+  /// company (its files or its branding's) or, on a customer's template, of that customer; never another customer's.
+  logoFileId       String?        @db.Uuid
+  secondLogoFileId String?        @db.Uuid
+  /// Box labels: the QR code and the box code at the foot.
+  showCode    Boolean             @default(true)
   /// The language they are printed in (ISO 639-1, two lower-case letters).
   language    String
   active      Boolean             @default(true)
@@ -223,6 +234,8 @@ model ShippingMarkTemplate {
   company Company @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
   // Restrict, not Prisma's SetNull default for an optional relation: that would also clear tenantId.
   party   Party?  @relation(fields: [tenantId, partyId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  logo       StoredFile? @relation("ShippingMarkTemplateLogo", fields: [tenantId, logoFileId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  secondLogo StoredFile? @relation("ShippingMarkTemplateSecondLogo", fields: [tenantId, secondLogoFileId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
 
   // The template of a company and customer (the packing bench at Close carton).
   @@index([tenantId, companyId, partyId])

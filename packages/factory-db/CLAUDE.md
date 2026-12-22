@@ -842,7 +842,11 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
    folder: NEW `factory_designer_share_guard` (`DesignerShare`: born open at version 1 by a portal person of the brand, on an order or an
    order request of its own or on every order; only ended, once, then frozen; never deleted or truncated) and the partial uniques
    `DesignerShare_one_open_always` / `DesignerShare_one_open_record`; it uses three functions of `…_owr_book_prices_guards` as they are;
-   no earlier function redefined):
+   no earlier function redefined),
+   `…_packing_box_labels_guards` (box labels, 2026-12-22: a mark template's rows a list of at most 36, a right logo only beside a
+   left one, its NEW `factory_shipping_mark_logo_guard` (a logo is an available PNG or JPEG of the template's company or of its own
+   customer, never another customer's), a shipment's typed label values an object; it redefines the packing wave's
+   `factory_shipping_mark_template_guard`: word for word, a template with rows may show no field)):
    triggers, partial unique indexes and deferred
    constraint triggers) are not regenerated: `git mv` the branch's one, unchanged, to a timestamp between its new schema and policy folders; keep it
    out of `prisma/migrations` while `npm run migration` runs (it replays every folder, and the triggers need the new
