@@ -10,6 +10,7 @@ import { useAbuseGuard } from '../../abuse/guard'
 import { usePortalOptions } from '../../auth/portal/service'
 import { freshGuard } from '../../auth/portal/testing/portal'
 import { giveHeld } from '../../approvals-out/hold-give'
+import { officeRequest } from '../../approvals-out/office'
 import { startHarness, type Browser, type Harness } from '../../auth/sessions/testing/harness'
 import { partnerCallers } from '../../outbox/dispatch'
 import { systemContext } from '../../outbox/system'
@@ -152,6 +153,22 @@ describe('the cards of the customer’s chat', { timeout: SLOW_TEST_TIMEOUT_MS }
     const kept = await adminOf(h)<{ files: string[] }>(`SELECT (after->'files') AS files FROM "AuditLog" WHERE action = 'approvalsOut.hold' AND "recordId" = $1`, [id])
     expect(kept).toEqual([{ files: [first.id, second.id] }])
     await buyer.post('/portal/approvals/holds/undo', { holdIds: [yesNow.holdId] })
+    await gone(id)
+  })
+
+  it('the order got another picture while the question was open: the office reads that the yes was for the picture before', async () => {
+    const picture = (name: string) => storeGeneratedFile(processFiles(), owner(), { companyId: world.companyA, recordType: 'SalesOrder', recordId: order, kind: 'PHOTO', originalName: name, contentType: 'image/png', body: Buffer.from(`made-up ${newId()}`), visibility: ['OFFICE'] })
+    const [asked, other] = [await picture('Made-up first.png'), await picture('Made-up second.png')]
+    const show = (id: string) => planted(h, [{ sql: `UPDATE "SalesOrder" SET "pictureFileId" = $2, "pictureSetAt" = $3 WHERE id = $1`, values: [order, id, h.clock.now()] }])
+    const id = await askDesign('the picture')
+    const copy = await fileOf(id)
+    await planted(h, [{ sql: `UPDATE "StoredFile" SET "sourceFileId" = $2 WHERE id = $1`, values: [copy.id, asked.id] }])
+    const before = async () => (await officeRequest(owner() as never, id)).request.pictureBefore
+    await show(asked.id)
+    expect(await before()).toBe(false)
+    await show(other.id)
+    expect(await before()).toBe(true)
+    await planted(h, [{ sql: `UPDATE "SalesOrder" SET "pictureFileId" = NULL, "pictureSetAt" = NULL WHERE id = $1`, values: [order] }])
     await gone(id)
   })
 

@@ -68,6 +68,8 @@ const officeRequestView = output({
   override: output({ taskId: id(), act: z.enum(['DECIDE_FOR', 'REVERSE']) }).nullable(),
   askedBy: z.string().nullable(),
   createdAt: instant(),
+  /** A design: the order has another picture since it was asked; the yes is for the picture before ("Ask again"). */
+  pictureBefore: z.boolean(),
   files: z.array(fileView),
   links: z.array(output({ id: id(), email: z.string().nullable(), expiresAt: instant(), used: z.boolean(), revoked: z.boolean(), lastUsedAt: instant().nullable() })),
   /** B-PR-30a/30b: Decide for the customer, Reverse — for the reader (production.brand.override; never the person who asked). */

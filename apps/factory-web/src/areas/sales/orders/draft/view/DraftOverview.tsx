@@ -442,7 +442,7 @@ export function DraftOverview({ record, page = null, life, number, customer, pre
 
 /** owr-s1-f4d (P rec.js:499-525 waitingOf, its icons): the row's mark — on hold · the text order · the price · the lines that wait. */
 // owr-s1-r5-3 (P rec.js:505-510: 'image' on every design row).
-const WAIT_ICON: Readonly<Record<RequestWaitRow['kind'], LucideIcon>> = { CONFIRM: Check, CUSTOMER_HOLD: Pause, NO_PRODUCT: Mail, NO_PRICE: PriceTag, LINES_WAIT: Hourglass, DESIGN_HELP: ImageIcon, DESIGN_CHANGE: ImageIcon, DESIGN_WAITS: ImageIcon }
+const WAIT_ICON: Readonly<Record<RequestWaitRow['kind'], LucideIcon>> = { CONFIRM: Check, CUSTOMER_HOLD: Pause, NO_PRODUCT: Mail, NO_PRICE: PriceTag, LINES_WAIT: Hourglass, DESIGN_HELP: ImageIcon, DESIGN_CHANGE: ImageIcon, DESIGN_BEFORE: ImageIcon, DESIGN_WAITS: ImageIcon }
 
 /** One of P's rows: its mark, its words, "your turn" for this reader, its ONE door (only when the page has it). */
 function WaitLine({ row, hrefs, design, customer }: { row: RequestWaitRow; hrefs: { readonly hold: string | null; readonly sheet: string | null; readonly files: string | null; readonly lines: string }; design?: DraftOverviewProps['designDoors']; customer: string }) {

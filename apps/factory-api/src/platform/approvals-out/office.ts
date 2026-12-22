@@ -206,7 +206,8 @@ async function officeReads(client: Client, rows: readonly OfficeRow[]) {
   const marked = rows.filter((row) => row.markupFileId !== null)
   const markups = marked.length > 0 ? await client.fileMarkup.findMany({ where: { OR: marked.map((row) => ({ fileId: row.markupFileId!, partyId: row.partyId })) }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { fileId: true, partyId: true, page: true, shapes: true, note: true, createdAt: true } }) : []
   const tasks = await client.approvalTask.findMany({ where: { kind: OVERRIDE_TASK_KIND, recordType: RECORD, recordId: { in: ids }, status: 'PENDING' }, orderBy: [{ requestedAt: 'desc' }, { id: 'desc' }], select: { id: true, recordId: true, preview: true } })
-  const files = await client.storedFile.findMany({ where: { recordType: RECORD, recordId: { in: ids }, status: 'AVAILABLE', supersededAt: null }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { id: true, recordId: true, originalName: true, contentType: true, sizeBytes: true, kind: true } })
+  const files = await client.storedFile.findMany({ where: { recordType: RECORD, recordId: { in: ids }, status: 'AVAILABLE', supersededAt: null }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { sourceFileId: true, id: true, recordId: true, originalName: true, contentType: true, sizeBytes: true, kind: true } })
+  const pictures = await orderPicturesOf(client, rows)
   // owr-buildc-ns9f (no-stops § 3): the customer's mail or PDF each decided-for answer was recorded from, read once for the list.
   const evidenceIds = [...new Set(rows.flatMap((row) => (row.evidenceFileId ? [row.evidenceFileId] : [])))]
   const evidences = evidenceIds.length > 0 ? await client.storedFile.findMany({ where: { id: { in: evidenceIds } }, select: { id: true, originalName: true, priced: true } }) : []
@@ -221,9 +222,27 @@ async function officeReads(client: Client, rows: readonly OfficeRow[]) {
       markup: row.markupFileId ? (markups.find((entry) => entry.fileId === row.markupFileId && entry.partyId === row.partyId) ?? null) : null,
       pending: task ? { taskId: task.id, act: order?.act ?? ('DECIDE_FOR' as const) } : null,
       files: files.filter((file) => file.recordId === row.id),
+      pictureBefore: pictureMovedSince(row, pictures.get(`${row.recordType}:${row.recordId}`), files.filter((file) => file.recordId === row.id)),
       evidence: row.evidenceFileId ? (evidences.find((file) => file.id === row.evidenceFileId) ?? null) : null, // owr-buildc-ns9f
     }
   }
+}
+
+/** The picture of the orders whose design was asked, and since when: a question asks about a copy of it. */
+async function orderPicturesOf(client: Client, rows: readonly OfficeRow[]): Promise<Map<string, { readonly fileId: string | null; readonly setAt: Date | null }>> {
+  const out = new Map<string, { readonly fileId: string | null; readonly setAt: Date | null }>()
+  const idsOf = (type: string) => [...new Set(rows.filter((row) => row.kind === 'ARTWORK' && row.recordType === type).map((row) => row.recordId))]
+  const select = { id: true, pictureFileId: true, pictureSetAt: true } as const
+  const [orders, requests] = [idsOf('SalesOrder'), idsOf('PortalOrderRequest')]
+  if (orders.length > 0) for (const row of await client.salesOrder.findMany({ where: { id: { in: orders } }, select })) out.set(`SalesOrder:${row.id}`, { fileId: row.pictureFileId, setAt: row.pictureSetAt })
+  if (requests.length > 0) for (const row of await client.portalOrderRequest.findMany({ where: { id: { in: requests } }, select })) out.set(`PortalOrderRequest:${row.id}`, { fileId: row.pictureFileId, setAt: row.pictureSetAt })
+  return out
+}
+
+/** The order has another picture since the question went: the customer looks at, or said yes to, the picture before. */
+function pictureMovedSince(row: OfficeRow, picture: { readonly fileId: string | null; readonly setAt: Date | null } | undefined, files: readonly { readonly id: string; readonly sourceFileId: string | null }[]): boolean {
+  if (!picture?.fileId || !picture.setAt || picture.setAt.getTime() <= row.createdAt.getTime()) return false
+  return !files.some((file) => file.id === picture.fileId || file.sourceFileId === picture.fileId)
 }
 
 async function officeView(client: Client, row: OfficeRow, viewer: OfficeViewer | null = null, read?: Awaited<ReturnType<typeof officeReads>>) {
@@ -271,6 +290,7 @@ async function officeView(client: Client, row: OfficeRow, viewer: OfficeViewer |
     override: pending,
     askedBy: row.createdById ? (names.get(row.createdById) ?? null) : null,
     createdAt: toUtcIso(row.createdAt),
+    pictureBefore: reads.pictureBefore,
     files: reads.files.map((file) => ({ id: file.id, originalName: file.originalName, contentType: file.contentType, sizeBytes: file.sizeBytes })),
     links: links.map((link) => ({ id: link.id, email: link.email, expiresAt: toUtcIso(link.expiresAt), used: link.uses >= link.maxUses, revoked: link.revokedAt !== null, lastUsedAt: link.lastUsedAt ? toUtcIso(link.lastUsedAt) : null })),
     may: {

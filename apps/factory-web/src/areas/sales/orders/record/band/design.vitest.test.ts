@@ -58,11 +58,15 @@ describe('owb-of7 step 2: the button calls approvals-out once with the order id'
     expect(designStateOf([{ kind: 'ARTWORK', status: 'REFUSED', createdAt: '2026-11-01T00:00:00Z' }])).toBe('CHANGE')
     expect(designStateOf([{ kind: 'SAMPLE', status: 'OPEN', createdAt: '2026-11-01T00:00:00Z' }])).toBeNull()
     expect(designStateOf([{ kind: 'ARTWORK', status: 'WITHDRAWN', createdAt: '2026-11-01T00:00:00Z' }])).toBeNull()
+    // Approved, and the order has another picture since: said, with "Ask again".
+    expect(designStateOf([{ kind: 'ARTWORK', status: 'APPROVED', createdAt: '2026-11-01T00:00:00Z', pictureBefore: true }])).toBe('BEFORE')
+    expect(bandTagsOf({ life: 'CONFIRMED', design: 'BEFORE' })[0]).toMatchObject({ tone: 'warning', key: 'tag.DESIGN_BEFORE' })
+    expect(read('../view/overview/FlowParts.tsx')).toContain("design.state === 'BEFORE' && !design.toOffice ? 'design.again'")
     expect(bandTagsOf({ life: 'CONFIRMED', design: 'WAITS' })[0]).toMatchObject({ kind: 'DESIGN', key: 'tag.DESIGN_WAITS' })
     expect(read('../view/OrderRecordView.tsx')).toContain('design: model.flow?.design.state ?? null')
     expect(designDueOf('2026-11-28')).toBe('2026-12-05T12:00:00.000Z')
   })
   it('every new word in English and Italian', () => {
-    for (const locale of LOCALES) for (const key of ['design.send', 'design.look', 'design.busy', 'design.noPicture', 'design.waits', 'design.failed', 'design.question', 'design.state.WAITS', 'design.state.APPROVED', 'design.state.CHANGE']) expect(CATALOGUE[locale][ORDER_FLOW_NS]?.[key], `${locale} ${key}`).toBeTruthy()
+    for (const locale of LOCALES) for (const key of ['design.send', 'design.look', 'design.busy', 'design.noPicture', 'design.waits', 'design.failed', 'design.question', 'design.state.WAITS', 'design.state.BEFORE', 'design.again', 'tag.DESIGN_BEFORE', 'owr.make.state.BEFORE', 'design.state.APPROVED', 'design.state.CHANGE']) expect(CATALOGUE[locale][ORDER_FLOW_NS]?.[key], `${locale} ${key}`).toBeTruthy()
   })
 })

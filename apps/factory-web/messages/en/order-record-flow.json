@@ -27,7 +27,8 @@
     "RESTRICTED": "Restricted",
     "PROBLEMS_one": "{count} problem",
     "PROBLEMS_other": "{count} problems",
-    "REMAKE": "Remake"
+    "REMAKE": "Remake",
+    "DESIGN_BEFORE": "Approved: the picture before"
   },
   "people": {
     "button": "People",
@@ -342,8 +343,10 @@
       "HELP": "Design: the designer helps",
       "WAITS": "Design: waits for the customer’s approval",
       "APPROVED": "Design approved",
-      "CHANGE": "Design: the customer asks a change"
-    }
+      "CHANGE": "Design: the customer asks a change",
+      "BEFORE": "The yes was for the picture before"
+    },
+    "again": "Ask again…"
   },
   "factoryPeople": {
     "title": "Factory people",
@@ -834,7 +837,8 @@
         "NONE": "Not sent for approval",
         "APPROVED": "Approved by the customer",
         "WAITS": "Waits for the customer’s approval",
-        "CHANGE": "The customer asks a change"
+        "CHANGE": "The customer asks a change",
+        "BEFORE": "The yes was for the picture before"
       },
       "chat": "Design change: open the chat"
     },

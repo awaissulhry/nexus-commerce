@@ -25,7 +25,7 @@ export type RequestWaitDoor = 'confirm' | 'hold' | 'sheet' | 'lines' | 'files' |
 
 export interface RequestWaitRow {
   readonly p: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8
-  readonly kind: 'CONFIRM' | 'CUSTOMER_HOLD' | 'NO_PRODUCT' | 'NO_PRICE' | 'LINES_WAIT' | 'DESIGN_HELP' | 'DESIGN_CHANGE' | 'DESIGN_WAITS'
+  readonly kind: 'CONFIRM' | 'CUSTOMER_HOLD' | 'NO_PRODUCT' | 'NO_PRICE' | 'LINES_WAIT' | 'DESIGN_HELP' | 'DESIGN_CHANGE' | 'DESIGN_BEFORE' | 'DESIGN_WAITS'
   readonly on: 'US' | 'BRAND'
   /** The row's words: the draft page's own (`flow`) for row 1, S2's `orders` waits.row.* for the rest. */
   readonly words: { readonly ns: 'flow' | 'orders'; readonly key: string; readonly params?: Readonly<Record<string, number>> }
@@ -77,6 +77,7 @@ export function requestWaitsOf(facts: RequestWaitFacts, may: RequestWaitMay): Re
   const send = may.sendDesign === true
   if (design === 'HELP') out.push({ p: 6, kind: 'DESIGN_HELP', on: 'US', words: { ns: 'orders', key: 'waits.row.designHelp' }, door: send ? 'sendDesign' : null, mine: send })
   if (design === 'CHANGE') out.push({ p: 7, kind: 'DESIGN_CHANGE', on: 'US', words: { ns: 'orders', key: 'waits.row.designChange' }, door: send ? 'sendDesign' : null, mine: send })
+  if (design === 'BEFORE') out.push({ p: 7, kind: 'DESIGN_BEFORE', on: 'US', words: { ns: 'orders', key: 'waits.row.designBefore' }, door: send ? 'sendDesign' : null, mine: send })
   if (facts.status === 'SENT' && facts.priceToSet) out.push({ p: 4, kind: 'NO_PRICE', on: 'US', words: { ns: 'orders', key: 'waits.row.noPrice' }, door: 'lines', mine: may.write })
   // owr-s1-r5-3 (P rec.js:510): the design waits for the customer — theirs; who may record their yes gets "Decide for <customer>…".
   if (design === 'WAITS') out.push({ p: 8, kind: 'DESIGN_WAITS', on: 'BRAND', words: { ns: 'orders', key: 'waits.row.designWaits' }, door: may.decide === true && facts.design?.waitingId ? 'decide' : null, mine: false })
