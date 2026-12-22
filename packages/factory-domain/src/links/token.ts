@@ -39,7 +39,7 @@ export function mintLinkToken(ids: LinkTokenIds, random: (size: number) => Uint8
   const partyId = ids.partyId.toLowerCase()
   const linkId = ids.linkId.toLowerCase()
   const head = `${tenantId}.${partyId}.${linkId}`
-  const bytes = tokenSecret(head, random)
+  const bytes = tokenSecret('link', head, random)
   if (bytes.length !== LINK_SECRET_BYTES) throw new Error(`A link secret is ${LINK_SECRET_BYTES} random bytes.`)
   return { tenantId, partyId, linkId, value: `${head}.${Buffer.from(bytes).toString('base64url')}` }
 }

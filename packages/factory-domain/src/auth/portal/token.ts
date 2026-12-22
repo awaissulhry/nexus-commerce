@@ -51,7 +51,7 @@ export function mintPortalToken(
   const scopeId = ids.scopeId.toLowerCase()
   const userId = ids.userId.toLowerCase()
   const head = `${PREFIX[kind]}.${tenantId}.${scopeId}.${userId}`
-  const bytes = tokenSecret(head, random)
+  const bytes = tokenSecret('portal', head, random)
   if (bytes.length !== SECRET_BYTES) throw new Error(`A portal token's secret is ${SECRET_BYTES} random bytes.`)
   return { kind, tenantId, scopeId, userId, value: `${head}.${Buffer.from(bytes).toString('base64url')}` }
 }

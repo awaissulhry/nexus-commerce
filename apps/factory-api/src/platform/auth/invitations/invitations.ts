@@ -73,7 +73,7 @@ export async function invite(auth: OfficeAuth, request: FastifyRequest, body: In
   const userId = existing?.id ?? newId()
 
   // Minted outside the command: the receipt of a keyed request stores the command's result, never this.
-  const token = mintToken(context.tenantId, userId)
+  const token = mintToken('office-invitation', context.tenantId, userId)
   // owr-b-95 (the Owner's 12-05 A, sessions/mail.ts): no mail can go → the link is answered ONCE to this administrator,
   // for them to give by hand, and only after a fresh code even where the company switched the step-up off. Read before
   // the command: its audit says so.
@@ -171,7 +171,7 @@ export async function revokeInvitation(auth: OfficeAuth, request: FastifyRequest
 
 /** The open invitation of a link, or a 404 (unknown, used, revoked, expired: the same answer). */
 async function openInvitation(auth: OfficeAuth, request: FastifyRequest, text: string) {
-  const token = admitted(request, parseToken(text))
+  const token = admitted(request, parseToken(text), 'office-invitation')
   if (!token) throw new NotFoundError(INVALID)
   const now = auth.clock.now()
   const invitation = await auth.inTenant(token.tenantId, token.userId, (client) =>

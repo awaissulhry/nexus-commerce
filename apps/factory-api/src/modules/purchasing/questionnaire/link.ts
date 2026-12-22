@@ -419,7 +419,7 @@ function asContext(request: FastifyRequest, context: RequestContext): FastifyReq
  * none renewed in the last 10 minutes → a new link to the same address, mailed (FAKE locally). The outcome is only logged.
  */
 export async function renewQuestionnaireLink(email: EmailRuntime, request: FastifyRequest, header: unknown): Promise<string> {
-  const token = admitted(request, parseLinkToken(typeof header === 'string' ? header.trim() : undefined))
+  const token = admitted(request, parseLinkToken(typeof header === 'string' ? header.trim() : undefined), 'link')
   if (!token) return 'NOT_A_TOKEN'
   const requestId = String(request.id)
   const platform = asContext(request, { audience: 'platform', actorId: SYSTEM_ACTOR_ID, grants: [], requestId })

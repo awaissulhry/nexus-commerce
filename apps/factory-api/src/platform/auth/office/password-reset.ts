@@ -58,7 +58,7 @@ export function requestPasswordReset(auth: OfficeAuth, request: FastifyRequest, 
     // B-W2b-159: a portal person's password is the portal's (portal/password.ts): no reset link of the Office, the same answer.
     if (!user || user.status !== 'ACTIVE' || user.audience !== 'OFFICE') return
     // Minted outside the command, only its hash goes in: the token reaches the mail and nothing else.
-    const token = mintToken(tenant.id, user.id)
+    const token = mintToken('office-reset', tenant.id, user.id)
     const hash = tokenHash(token.value)
     let reset: { readonly expiresAt: string }
     try {
@@ -92,7 +92,7 @@ export const PARTNER_NO_PASSWORD = 'A portal person has no password for the Offi
 export const PARTNER_STATUS_ELSEWHERE = "A partner person is suspended, reactivated or removed through their organisation (User › Partner organisation, or the organisation's Portal access tab): its seats, admins and end of access are kept there."
 
 export async function confirmPasswordReset(auth: OfficeAuth, request: FastifyRequest, body: { token: string; password: string }): Promise<{ status: 'password_set' }> {
-  const token = admitted(request, parseToken(body.token))
+  const token = admitted(request, parseToken(body.token), 'office-reset')
   if (!token) throw new NotFoundError(INVALID)
   const now = auth.clock.now()
   const reset = await auth.inTenant(token.tenantId, token.userId, (client) =>

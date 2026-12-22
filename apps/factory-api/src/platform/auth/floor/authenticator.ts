@@ -69,7 +69,7 @@ export function floorAuthenticator(core: FloorCore): Authenticator {
     const now = core.clock.now()
     return core.database.withScope(siteScope(deviceToken), async (client) => {
       const device = await liveDevice(client, deviceToken)
-      if (device) wasRight(request, deviceToken, (reply) => setDeviceCookie(reply, deviceToken.value))
+      if (device) wasRight(request, deviceToken, 'device', (reply) => setDeviceCookie(reply, deviceToken.value))
       if (!device || device.currentSessionId === null) return null
       const row = await client.floorSession.findUnique({
         where: { tokenHash: floorHash(sessionToken) },

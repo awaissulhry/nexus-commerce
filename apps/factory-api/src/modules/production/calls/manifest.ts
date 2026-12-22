@@ -8,16 +8,16 @@ import { defineManifest, SIGNED_IN } from '../../../core/manifest'
  * the types with production.calls.manage. Handlers check each call, type, line and site with can() (`record`).
  */
 export const manifest = defineManifest({
-  'GET /production/calls/station': { audiences: ['floor'], permission: 'floor.work', scope: 'site' },
-  'POST /production/calls/station': { audiences: ['floor'], permission: 'floor.work', scope: 'site' },
-  'POST /production/calls/station/:callId/details': { audiences: ['floor'], permission: 'floor.work', scope: 'site' },
+  'GET /production/calls/station': { audiences: ['floor'], permission: 'floor.work', scope: 'site', urgent: true },
+  'POST /production/calls/station': { audiences: ['floor'], permission: 'floor.work', scope: 'site', urgent: true },
+  'POST /production/calls/station/:callId/details': { audiences: ['floor'], permission: 'floor.work', scope: 'site', urgent: true },
   'POST /production/calls/station/:callId/solve': { audiences: ['floor'], permission: 'floor.work', scope: 'site' },
   'POST /production/calls/station/:callId/cancel': { audiences: ['floor'], permission: 'floor.work', scope: 'site' },
   // The open calls the person signed in here hears (./heard.ts): only who may answer one.
-  'GET /production/calls/for-me': { audiences: ['floor'], permission: 'production.calls.answer', scope: 'site' },
+  'GET /production/calls/for-me': { audiences: ['floor'], permission: 'production.calls.answer', scope: 'site', urgent: true },
   'GET /production/calls/board': { audiences: ['office', 'floor'], permission: 'production.calls.view', scope: 'record' },
-  'POST /production/calls/:callId/seen': { audiences: ['office', 'floor'], permission: 'production.calls.answer', scope: 'record' },
-  'POST /production/calls/:callId/on-the-way': { audiences: ['office', 'floor'], permission: 'production.calls.answer', scope: 'record' },
+  'POST /production/calls/:callId/seen': { audiences: ['office', 'floor'], permission: 'production.calls.answer', scope: 'record', urgent: true },
+  'POST /production/calls/:callId/on-the-way': { audiences: ['office', 'floor'], permission: 'production.calls.answer', scope: 'record', urgent: true },
   'POST /production/calls/:callId/solve': { audiences: ['office', 'floor'], permission: 'production.calls.answer', scope: 'record' },
   'POST /production/calls/:callId/cancel': { audiences: ['office', 'floor'], permission: 'production.calls.answer', scope: 'record' },
   'POST /production/calls/:callId/outcome': { audiences: ['office'], permission: 'production.calls.answer', scope: 'record' },
@@ -32,10 +32,10 @@ export const manifest = defineManifest({
   // voice note on the caller's own open call are the floor's own work (floor.work, every floor role); a basket's calls are read
   // by the floor (floor.work at its site) and the office (production.calls.view, the brand wall): one route, both rights, so the
   // handler asks them (`SIGNED_IN`, as the departments' read).
-  'GET /production/calls/station/types': { audiences: ['floor'], permission: 'floor.work', scope: 'site' },
-  'POST /production/calls/:callId/files': { audiences: ['floor'], permission: 'floor.work', scope: 'record' },
-  'POST /production/calls/:callId/files/:fileId/complete': { audiences: ['floor'], permission: 'floor.work', scope: 'record' },
-  'POST /production/calls/:callId/spot': { audiences: ['floor'], permission: 'floor.work', scope: 'record' },
+  'GET /production/calls/station/types': { audiences: ['floor'], permission: 'floor.work', scope: 'site', urgent: true },
+  'POST /production/calls/:callId/files': { audiences: ['floor'], permission: 'floor.work', scope: 'record', urgent: true },
+  'POST /production/calls/:callId/files/:fileId/complete': { audiences: ['floor'], permission: 'floor.work', scope: 'record', urgent: true },
+  'POST /production/calls/:callId/spot': { audiences: ['floor'], permission: 'floor.work', scope: 'record', urgent: true },
   'GET /production/baskets/:code/calls': { audiences: ['office', 'floor'], permission: SIGNED_IN, scope: 'record' },
   // ── end owb-fl3 ──
   // owr-s5-7 step 2: the Design desk's "It is clear now" on the floor's "Design not clear" problem (./asks.ts; the designer holds the

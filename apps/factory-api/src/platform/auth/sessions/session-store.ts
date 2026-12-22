@@ -54,7 +54,7 @@ export interface SessionSecrets {
   readonly csrfToken: string
 }
 
-export const mintSessionSecrets = (tenantId: string, userId: string): SessionSecrets => ({ token: mintToken(tenantId, userId), csrfToken: newCsrfToken() })
+export const mintSessionSecrets = (tenantId: string, userId: string): SessionSecrets => ({ token: mintToken('office-session', tenantId, userId), csrfToken: newCsrfToken() })
 
 /** A new session as a command may return it (plain JSON, a possible receipt): no token, no CSRF token. */
 export interface StoredSession {

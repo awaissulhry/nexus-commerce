@@ -88,7 +88,7 @@ const LINK_SELECT = {
 export function linkAuthenticator(core: { readonly database: FactoryDatabase; readonly clock: Clock }): Authenticator {
   return async (request): Promise<SessionContext> => {
     const header = request.headers[LINK_HEADER]
-    const token = admitted(request, parseLinkToken(typeof header === 'string' ? header.trim() : undefined))
+    const token = admitted(request, parseLinkToken(typeof header === 'string' ? header.trim() : undefined), 'link')
     if (!token) throw linkUnavailable()
     const now = core.clock.now()
     const scope = { audience: 'partner', tenantId: token.tenantId, actorId: token.linkId, partyId: token.partyId } as const
@@ -106,7 +106,7 @@ export function linkAuthenticator(core: { readonly database: FactoryDatabase; re
     if (live && !(await core.database.withScope(scope, (client) => live(client, link, now)).catch(() => false))) throw linkUnavailable()
     if (!(await tenantActive())) throw linkUnavailable()
     // From a mail before the proof existed: remembered, so its holder needs no further look.
-    wasRight(request, token)
+    wasRight(request, token, 'link')
 
     const record = { type: link.recordType, id: link.recordId }
     sessions.set(request, {

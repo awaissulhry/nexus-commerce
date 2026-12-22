@@ -41,7 +41,7 @@ export async function makeSignInLink(auth: OfficeAuth, request: FastifyRequest, 
   // By hand: a fresh code even where the company switched the step-up off (the Owner's 12-05 A).
   if (byHand) requireFreshStepUp(auth, request)
   // Minted outside the command: only its hash goes in; the command's result (a receipt stores it) never holds it.
-  const token = mintToken(context.tenantId, userId)
+  const token = mintToken('office-reset', context.tenantId, userId)
   const outcome = await auth.command(context, { name: 'users.signInLink', idempotencyKey, input: { userId } }, async ({ tx, now, audit }) => {
     await tx.$queryRaw`SELECT 1 FROM "User" WHERE "id" = ${userId}::uuid FOR UPDATE`
     await assertOwnerActsOnOwner(tx, userId, context.actorId, now, 'userId') // gh-b-1

@@ -212,7 +212,7 @@ async function enrolmentAnswer(auth: OfficeAuth, code: string, expiresAt: string
 }
 
 /** A one-time enrolment code, minted BEFORE its command: only its hash enters the command (never its result). */
-const mintEnrolment = (context: OfficeContext, siteId: string): SiteToken => mintSiteToken(context.tenantId, siteId, newId())
+const mintEnrolment = (context: OfficeContext, siteId: string): SiteToken => mintSiteToken(context.tenantId, siteId, newId(), 'enrolment')
 
 /** Stores a PENDING device's new code (inside the command); the older unused ones are retired. */
 async function storeEnrolment(tx: CommandTx, context: OfficeContext, device: { id: string; siteId: string }, code: SiteToken, now: Date) {
