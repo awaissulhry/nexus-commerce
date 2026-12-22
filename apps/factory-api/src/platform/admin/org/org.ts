@@ -6,6 +6,7 @@ import { can, grantsFor, holds, scopeWhere } from '@nexus/factory-domain/core/pe
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { PostalAddress } from '@nexus/factory-domain/documents/model'
 import { sellerOf } from '@nexus/factory-domain/invoicing/document'
+import { companyCountry } from '@nexus/factory-domain/documents/legal'
 import { zoneOfCountry } from '@nexus/factory-domain/parties/zones'
 import { NEW_SITE_FLOOR_CHECKS } from '@nexus/factory-domain/production/settings/floor-rules'
 import { morningRunOnInCommand } from '../../../modules/planning/settings/morning'
@@ -274,7 +275,7 @@ export async function getSite(caller: CommandCaller, siteId: string) {
   return caller.withClient(async (client) => {
     const site = await readSite(caller, client, siteId)
     const [company, lines, workCentres, stations, devices] = await Promise.all([
-      client.company.findUnique({ where: { id: site.companyId }, select: { id: true, code: true, legalName: true } }),
+      client.company.findUnique({ where: { id: site.companyId }, select: { id: true, code: true, legalName: true, address: true, country: true } }),
       client.line.findMany({ where: { siteId: site.id }, select: LINE, orderBy: [{ code: 'asc' }] }),
       client.workCentre.findMany({ where: { siteId: site.id }, select: CENTRE, orderBy: [{ code: 'asc' }] }),
       client.station.findMany({ where: { siteId: site.id }, select: STATION, orderBy: [{ code: 'asc' }] }),
@@ -285,7 +286,7 @@ export async function getSite(caller: CommandCaller, siteId: string) {
     const counts = await siteCounts(client, [site.id])
     return {
       site: siteView(site, counts.get(site.id)),
-      company,
+      company: { id: company.id, code: company.code, legalName: company.legalName, country: companyCountry({ address: addressOf(company.address), country: company.country }) },
       lines: lines.map(lineView),
       workCentres: workCentres.map(centreView),
       stations: stations.map((row) => stationView(row, perStation.get(row.id) ?? 0)),

@@ -110,7 +110,7 @@ const companyAnswer = z.object({ company: companySchema, sites: z.array(siteSche
 const oneCompany = z.object({ company: companySchema })
 const siteAnswer = z.object({
   site: siteSchema,
-  company: z.object({ id: z.string(), code: z.string(), legalName: z.string() }),
+  company: z.object({ id: z.string(), code: z.string(), legalName: z.string(), country: z.string() }),
   lines: z.array(lineSchema),
   workCentres: z.array(workCentreSchema),
   stations: z.array(stationSchema),
