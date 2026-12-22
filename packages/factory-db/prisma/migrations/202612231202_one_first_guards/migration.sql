@@ -12,6 +12,7 @@ DECLARE
   answered boolean;
   pieces bigint;
   others bigint;
+  line_order uuid;
 BEGIN
   IF TG_OP = 'DELETE' THEN
     RAISE EXCEPTION 'production: a first piece (%) is taken back, never deleted', OLD."id"
@@ -32,22 +33,26 @@ BEGIN
       RAISE EXCEPTION 'production: a new first piece is MAKING, at version 1'
         USING ERRCODE = 'check_violation';
     END IF;
-    IF NOT EXISTS (SELECT 1 FROM "SalesOrderLine" l WHERE l."tenantId" = NEW."tenantId" AND l."id" = NEW."salesOrderLineId" AND l."orderId" = NEW."salesOrderId") THEN
+    -- Only what this login sees is judged: a line or a work order that is not there is the foreign keys' to refuse, another tenant's the
+    -- row-level security's.
+    SELECT l."orderId" INTO line_order FROM "SalesOrderLine" l WHERE l."tenantId" = NEW."tenantId" AND l."id" = NEW."salesOrderLineId";
+    IF FOUND AND line_order <> NEW."salesOrderId" THEN
       RAISE EXCEPTION 'production: first piece % is of a line of its order', NEW."id"
         USING ERRCODE = 'check_violation';
     END IF;
     SELECT coalesce(sum(s."quantity"), 0), count(*) FILTER (WHERE s."salesOrderLineId" IS DISTINCT FROM NEW."salesOrderLineId" OR s."size" <> NEW."size")
       INTO pieces, others
       FROM "WorkOrderSize" s WHERE s."tenantId" = NEW."tenantId" AND s."workOrderId" = NEW."workOrderId";
-    IF pieces <> 1 OR others <> 0 THEN
+    IF (pieces <> 1 OR others <> 0) AND EXISTS (SELECT 1 FROM "WorkOrder" w WHERE w."tenantId" = NEW."tenantId" AND w."id" = NEW."workOrderId") THEN
       RAISE EXCEPTION 'production: the work order of first piece % makes exactly one piece, of its line and size', NEW."id"
         USING ERRCODE = 'check_violation';
     END IF;
     RETURN NEW;
   END IF;
-  IF (NEW."tenantId", NEW."companyId", NEW."partyId", NEW."salesOrderId", NEW."salesOrderLineId", NEW."size", NEW."siteId", NEW."workOrderId", NEW."createdAt", NEW."createdById")
+  -- The tenant is not named here: the row-level security refuses a row that leaves its tenant.
+  IF (NEW."companyId", NEW."partyId", NEW."salesOrderId", NEW."salesOrderLineId", NEW."size", NEW."siteId", NEW."workOrderId", NEW."createdAt", NEW."createdById")
      IS DISTINCT FROM
-     (OLD."tenantId", OLD."companyId", OLD."partyId", OLD."salesOrderId", OLD."salesOrderLineId", OLD."size", OLD."siteId", OLD."workOrderId", OLD."createdAt", OLD."createdById") THEN
+     (OLD."companyId", OLD."partyId", OLD."salesOrderId", OLD."salesOrderLineId", OLD."size", OLD."siteId", OLD."workOrderId", OLD."createdAt", OLD."createdById") THEN
     RAISE EXCEPTION 'production: what first piece % is of never changes', OLD."id"
       USING ERRCODE = 'check_violation';
   END IF;

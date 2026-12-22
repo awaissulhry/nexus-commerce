@@ -181,9 +181,9 @@ describe('model ownership', () => {
       'FileMarkup',
       'FileUploadSession',
       'FirstLoadStep',
+      'FirstPiece', // one piece of an order made first, and the customer's answer (one-first.json)
       'FitnessJudgement',
       'FittingResult',
-      'FirstPiece', // one piece of an order made first, and the customer's answer (one-first.json)
       'FloorLateWarning', // owb-b1: "Will be late" from the floor (baskets.json)
       'FloorRefusedAction',
       'FloorRoom', // owr-b-1 DB-A: "Floor · everybody" of a site (chat.json)
