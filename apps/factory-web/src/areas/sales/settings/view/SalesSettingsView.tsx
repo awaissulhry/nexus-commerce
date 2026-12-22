@@ -17,6 +17,7 @@ import { StepUpModal, Textarea } from '../../../../lib/i18n/ds-parts'
 import { useDsLabels } from '../../../../lib/i18n/ds-labels'
 import { FREIGHT_PAYERS, type FreightPayer, type PolicyAnswer, type SalesSettings, type Series } from '../api'
 import { policyProblems, quoteProblems, ruleSentence, salesSeries, sourceWords, type PolicyDraft, type QuoteDraft, type Scope, type SettingsCan, type Words } from '../model'
+import { PageOnly, RuleCard } from '../../../../lib/one-card/OneCard'
 import '../settings.css'
 
 /**
@@ -108,6 +109,7 @@ function Settings({ model, actions, reasons, depth }: { model: SalesSettingsMode
   return (
     <div className="fw-q">
       {model.stepUp && <RaiseStepUp state={model.stepUp} actions={actions} />}
+      <PageOnly>
       <PageHead intro={t('intro')} status={<Freshness asOf={model.asOf} live={model.live} />} />
       <div className="fw-ss-scope">
         <span className="fw-q-hint" id="fw-ss-scope-label">
@@ -125,6 +127,7 @@ function Settings({ model, actions, reasons, depth }: { model: SalesSettingsMode
         />
         <span className="fw-q-hint">{t(model.scope === 'company' ? 'scope.companyHint' : 'scope.groupHint')}</span>
       </div>
+      </PageOnly>
       {model.offline && (
         <Banner tone="warning" title={t('offline.title')}>
           {t('offline.body')}
@@ -153,13 +156,24 @@ function Settings({ model, actions, reasons, depth }: { model: SalesSettingsMode
         />
       )}
       <div className="fw-ss-grid">
-        <ApprovalCard model={model} actions={actions} />
-        <QuoteCard model={model} actions={actions} />
-        <PolicyCard model={model} actions={actions} />
+        <RuleCard id="approval">
+          <ApprovalCard model={model} actions={actions} />
+        </RuleCard>
+        <RuleCard id="quote">
+          <QuoteCard model={model} actions={actions} />
+        </RuleCard>
+        <RuleCard id="policy">
+          <PolicyCard model={model} actions={actions} />
+        </RuleCard>
         {/* B-W2b-F38: the automatic reminder mails, a switch each (off by default). */}
-        <RemindersCard model={model} actions={actions} />
-        <NumberingCard model={model} />
+        <RuleCard id="reminders">
+          <RemindersCard model={model} actions={actions} />
+        </RuleCard>
+        <PageOnly>
+          <NumberingCard model={model} />
+        </PageOnly>
       </div>
+      <PageOnly>
       {/* B-W2b-343: Quote approval rules › Margin floor % per role. */}
       {can.quotesView && depth?.floors}
       {/* B-W2b-316: Quote templates and Size curves. */}
@@ -168,6 +182,7 @@ function Settings({ model, actions, reasons, depth }: { model: SalesSettingsMode
       <Section title={t('reasons.title')} sub={t('reasons.sub')} id="fw-ss-reasons">
         {can.reasonsView ? (reasons ?? <p className="fw-q-hint">{t('reasons.none')}</p>) : <p className="fw-q-hint">{t('reasons.noRight')}</p>}
       </Section>
+      </PageOnly>
     </div>
   )
 }

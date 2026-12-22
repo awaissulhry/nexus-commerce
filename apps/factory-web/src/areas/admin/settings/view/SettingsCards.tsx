@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { Check, CircleDashed, ExternalLink, Factory, FileText, Hourglass, Info, Plus, SlidersHorizontal, Smartphone, TriangleAlert, UserCheck, Users, type LucideIcon } from 'lucide-react'
 import { Card } from '@nexus/ui/components'
-import { Button } from '@nexus/ui/primitives'
+import { Button, Pill } from '@nexus/ui/primitives'
 import { formatDayTime, formatTime } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { SectionMark, type SectionTone } from '../../../../lib/record-sections/Kit'
@@ -115,7 +115,13 @@ function Row({ row, words, onAct }: { row: CardRow; words: (text: CardText) => s
 }
 
 /** "All other settings": every page the person may open that has no card, by group. */
-export function OtherSettings({ groups, prefix }: { groups: ReadonlyArray<{ readonly id: GroupId; readonly entries: readonly Findable[] }>; prefix: string }) {
+/** The rules that are not the usual ones: how many, in all and by the settings page they stand on. Null: not this person's, or not read yet. */
+export interface ChangedRules {
+  readonly count: number
+  readonly bySetting: Readonly<Record<string, number>>
+}
+
+export function OtherSettings({ groups, prefix, rules = null }: { groups: ReadonlyArray<{ readonly id: GroupId; readonly entries: readonly Findable[] }>; prefix: string; rules?: ChangedRules | null }) {
   const t = useT(NS)
   const f = useT('find')
   if (groups.length === 0) return null
@@ -125,7 +131,12 @@ export function OtherSettings({ groups, prefix }: { groups: ReadonlyArray<{ read
         <header className="fw-set-otherhead">
           <SectionMark icon={<SlidersHorizontal size={16} aria-hidden />} tone="slate" />
           <h2 id="fw-set-other">{t('other.title')}</h2>
-          <span className="fw-set-otherbody">{t('other.body')}</span>
+          <span className="fw-set-otherbody">{t(rules && rules.count > 0 ? 'other.bodyChanged' : 'other.body')}</span>
+          {rules && (
+            <Link className="fw-set-all" href={`${prefix}/admin/rules${rules.count > 0 ? '?show=changed' : ''}`}>
+              {rules.count > 0 ? t('other.changed', { count: rules.count }) : t('other.rules')}
+            </Link>
+          )}
         </header>
         <div className="fw-set-groups">
           {groups.map((group) => (
@@ -135,6 +146,7 @@ export function OtherSettings({ groups, prefix }: { groups: ReadonlyArray<{ read
                 {group.entries.map((entry) => (
                   <li key={entry.id}>
                     <Link href={`${prefix}${entry.href}`}>{f(`setting.${entry.id}`)}</Link>
+                    {rules?.bySetting[entry.id] ? <Pill tone="info">{t('other.some', { count: rules.bySetting[entry.id]! })}</Pill> : null}
                   </li>
                 ))}
               </ul>

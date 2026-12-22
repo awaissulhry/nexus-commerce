@@ -23,8 +23,9 @@ describe('the list', () => {
     const pages = new Set(navPages(OFFICE_NAV).map((page) => page.href))
     for (const entry of SETTINGS) {
       expect(pages.has(entry.page), `${entry.id}: ${entry.page}`).toBe(true)
-      if (entry.needs) expect(FACTORY_PERMISSIONS.isDeclared(entry.needs), entry.needs).toBe(true)
-      expect([...CARDS, ...GROUPS] as string[]).toContain(entry.place)
+      // A rule about money needs the right to see that money (a grain of the person's roles, not a permission).
+      if (entry.needs) expect(/^money\.(cost|margin)$/.test(entry.needs) || FACTORY_PERMISSIONS.isDeclared(entry.needs), entry.needs).toBe(true)
+      expect([...CARDS, ...GROUPS, 'rules'] as string[]).toContain(entry.place)
     }
   })
 

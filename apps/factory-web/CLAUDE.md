@@ -839,7 +839,11 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
   gives come from `GET /admin/settings`; a connection is called working only when a mail, an invoice or a label really leaves; catalogue
   `settings-page`) and `shell/palette/find-list.ts` (SETTINGS: every setting by plain words of both languages; ACTS: what ⌘K starts, with every
   right its command asks; catalogue `find`: a new settings page or a new window behind an address adds its line there; who may open the
-  page's row of the menu finds it, no other; `ACT_WINDOWS` in `OfficeShell.tsx` open over the page the person is on). Its first part (catalogue `factory-setup`, CSS `fw-setup-`): "Get the factory ready" = two
+  page's row of the menu finds it, no other; `ACT_WINDOWS` in `OfficeShell.tsx` open over the page the person is on). Rules (`/admin/rules`, `src/areas/admin/rules/`, catalogue `rules-list`, the questions in `find` `setting.<rule>`): every rule as a question,
+  its answer now and the usual one, read by ONE `GET /admin/rules`. "Change…" shows the card of today alone in a window: `cards.ts` names the
+  settings page and the card, `lib/one-card` (`RuleCard`, `PageOnly`) marks them in that page's view; the page's own container saves. A new
+  rule adds its line in factory-domain `org/rules`, the API's `platform/admin/rules/sources.ts`, `cards.ts`, `model.ts` and the words; a
+  settings page never reads its prefix from the pathname (it also runs on this page). Its first part (catalogue `factory-setup`, CSS `fw-setup-`): "Get the factory ready" = two
   lists of points, each from a read (`model.ts readyLists`; the two points of Italy only for a company there); "Fill in the usual
   things" shows its list first and sends it once (`fill.ts`, `/admin/setup/fill`); the departments card ticks, opens, closes and adds
   with the route builder's own calls and words, `WorkSelect` = "What happens here?". `areas/admin/new-company/` (catalogue

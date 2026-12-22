@@ -1,3 +1,5 @@
+import { RULE_IDS } from '@nexus/factory-domain/org/rules'
+import { cardOf } from '../../areas/admin/rules/cards'
 import { navPages, OFFICE_NAV, officeNavFor } from '../nav/office-nav'
 
 /**
@@ -17,8 +19,8 @@ export type GroupId = (typeof GROUPS)[number]
 
 export interface FindSetting {
   readonly id: string
-  /** The card it stands on, or the group of the other settings. */
-  readonly place: CardId | GroupId
+  /** The card it stands on, the group of the other settings, or the list of rules. */
+  readonly place: CardId | GroupId | 'rules'
   /** The page of the navigation whose row decides who finds it. */
   readonly page: string
   /** Where it opens, when not the page itself; `:company` is the reader's company. */
@@ -83,6 +85,9 @@ export const SETTINGS: readonly FindSetting[] = Object.freeze([
   { id: 'fields', place: 'app', page: '/admin/fields' },
   { id: 'import', place: 'app', page: '/admin/import' },
   { id: 'audit', place: 'app', page: '/admin/audit' },
+  // ---- every rule by its question: its window on the page Rules, only with the right its own page asks to read it
+  { id: 'rules', place: 'rules', page: '/admin/rules', listed: false },
+  ...RULE_IDS.map((id): FindSetting => ({ id, place: 'rules', page: '/admin/rules', href: `/admin/rules?rule=${id}`, needs: cardOf(id).needs, listed: false })),
 ])
 
 // ---- acts ---------------------------------------------------------------------------------------------------------------------------

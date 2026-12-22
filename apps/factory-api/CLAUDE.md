@@ -295,6 +295,8 @@ B-W2b-124 `modules/plant/statutory` (QHS-205; D.Lgs. 81/2008 art. 71: results ke
   /auth/office/me` session.stepUpLockedUntil / stepUpFailuresLeft. Ledger times: `databaseNow`.
   `POST /auth/office/start-page` keeps the page a person begins with (`User.startPage`, null: Today; office only, an address inside the
   company; it gives no right).
+- `platform/admin/rules` (`GET /admin/rules?companyId&siteId`, `SIGNED_IN`): every rule with the answer that holds and the usual one, each from its own
+  module's read (`sources.ts`: that read asks the right and hides the money; refused: the rule is not in the answer), who changed it from the audit trail.
 - Sessions: `GET /auth/sessions`, `POST /auth/sessions/:sessionId/end`, `POST /auth/sessions/end-others` (any office session;
   ENDED_BY_USER; never the current one); `GET /auth/users/:userId/sessions`, `POST …/sessions/end` (users.sessions.manage;
   ENDED_BY_ADMIN; never one's own). The portal's end-others writes ENDED_BY_USER too.

@@ -133,6 +133,8 @@ export interface OverviewViewModel {
   cards: readonly CardModel[]
   /** Every other setting the person may open, by group. */
   others: ReadonlyArray<{ readonly id: GroupId; readonly entries: readonly Findable[] }>
+  /** How many rules are not the usual ones (null: not theirs, or not read yet). */
+  rules?: { readonly count: number; readonly bySetting: Readonly<Record<string, number>> } | null
   /** What "Find a setting…" looks through. */
   find: readonly Findable[]
   /** Words that stand in "Find a setting…" at once (the design index). */

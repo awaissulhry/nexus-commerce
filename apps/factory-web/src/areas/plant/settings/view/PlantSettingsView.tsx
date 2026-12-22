@@ -39,6 +39,7 @@ import { LockCard } from './LockCard'
 import { CardHead } from './parts'
 import { RoutingCard, RoutingDialogs } from './RoutingCard'
 import { SymptomIconPicker } from './SymptomIconPicker'
+import { PageOnly, RuleCard } from '../../../../lib/one-card/OneCard'
 import '../settings.css'
 
 export type SymptomDialog = { kind: 'new'; draft: SymptomDraft; problem: string | null } | { kind: 'icon'; id: string } | { kind: 'unsafeOff'; id: string } | { kind: 'keys' }
@@ -136,7 +137,9 @@ function Settings({ model, actions }: { model: PlantSettingsModel; actions?: Pla
   const act = actions?.depth
   return (
     <div className="fw-pls">
-      <Band depth={depth} actions={act} />
+      <PageOnly>
+        <Band depth={depth} actions={act} />
+      </PageOnly>
       {depth.changedElsewhere && (
         <Banner tone="info" title={t('page.changedTitle')} action={<Button size="sm" onClick={() => act?.onReload?.()}>{t('changed.reload')}</Button>}>
           {t('page.changedBody')}
@@ -153,6 +156,7 @@ function Settings({ model, actions }: { model: PlantSettingsModel; actions?: Pla
           }
         />
       )}
+      <PageOnly>
       <RoutingCard depth={depth} classes={model.classes} actions={act} />
       <Card padded>
         <section className="fw-pls-stack" aria-labelledby="fw-pls-symptoms" data-pls-section="symptoms">
@@ -160,11 +164,18 @@ function Settings({ model, actions }: { model: PlantSettingsModel; actions?: Pla
           <Editor model={model} actions={actions} />
         </section>
       </Card>
+      </PageOnly>
       <div className="fw-pls-grid">
-        <LockCard depth={depth} actions={act} />
-        <IncidentsCard depth={depth} actions={act} />
+        <RuleCard id="lock">
+          <LockCard depth={depth} actions={act} />
+        </RuleCard>
+        <PageOnly>
+          <IncidentsCard depth={depth} actions={act} />
+        </PageOnly>
       </div>
-      <CheckTypesCard depth={depth} actions={act} />
+      <PageOnly>
+        <CheckTypesCard depth={depth} actions={act} />
+      </PageOnly>
       <RoutingDialogs depth={depth} classes={model.classes} actions={act} />
       <CheckTypeDialogs depth={depth} classes={model.classes} actions={act} />
       {depth.dialog?.kind === 'keys' && <KeysDialog keys={listKeys(pageKeys(t as Translate), true)} onClose={() => act?.onDialog?.(null)} />}

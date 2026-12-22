@@ -91,7 +91,7 @@ function Overview({ model, actions }: { model: OverviewViewModel; actions?: Over
           }
         />
       )}
-      <OtherSettings groups={model.others} prefix={model.prefix} />
+      <OtherSettings groups={model.others} prefix={model.prefix} rules={model.rules} />
     </div>
   )
 }

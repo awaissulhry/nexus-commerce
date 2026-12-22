@@ -450,7 +450,7 @@ export const OFFICE_PAGES: ReadonlySet<string> = new Set([
   '/admin/users',
   '/admin/users/[userId]',
   '/admin/users/floor/[workerId]',
-  '/admin/roles',
+  '/admin/rules', '/admin/roles',
   '/admin/roles/[roleId]',
   // B-W2a-36: Security & health (SCR-166).
   '/admin/security',

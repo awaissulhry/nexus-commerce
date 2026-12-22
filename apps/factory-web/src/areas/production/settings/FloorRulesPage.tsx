@@ -18,6 +18,7 @@ import { addFullLists, changeBundleRules, changeFloorRules, getBundleRules, getF
 // B-W2b-219: the Cutting card (the site's cutting rules, the leather area tolerance).
 import { CuttingRules } from './cutting/CuttingRules'
 import { checksChange, couponsChange, fullMissing, w2bProblem } from './w2b-model'
+import { companyPrefix } from '../../../lib/session/session'
 
 const TIME_ZONE = 'Europe/Rome'
 const LOADING = { value: null, problem: null }
@@ -54,7 +55,7 @@ function Container() {
   const router = useRouter()
   const pathname = usePathname()
   const params = useSearchParams()
-  const prefix = pathname.replace(/\/production\/settings\/?$/, '')
+  const prefix = companyPrefix(session.company?.code ?? '')
   const can = useMemo(() => floorRulesCan(session.permissions), [session.permissions])
   const tab = tabOf(params?.get('tab'))
   const siteParam = params?.get('site') ?? null

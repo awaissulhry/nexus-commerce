@@ -1,0 +1,189 @@
+{
+  "title": "Rules",
+  "back": "Settings",
+  "who": "Who changed what",
+  "site": "Site",
+  "show": "Show",
+  "all": "All",
+  "changed": "Changed by us",
+  "find": "Find a rule…",
+  "findLabel": "Find a rule",
+  "tabs": "Kinds of rules",
+  "loading": "The rules are read…",
+  "failed": "The rules could not be read.",
+  "retry": "Try again",
+  "nothing": {
+    "found": "No rule has these words. Try another word.",
+    "changed": "You changed nothing. Every rule has the usual answer.",
+    "yours": "There is no rule here that you may read."
+  },
+  "tab": {
+    "selling": "Selling and money",
+    "making": "Making",
+    "stock": "Stock and sending",
+    "people": "People",
+    "papers": "Papers for products"
+  },
+  "group": {
+    "quotes": "Quotes",
+    "returns": "Returns",
+    "buying": "Buying",
+    "money": "Mails about money",
+    "floor": "On the floor",
+    "quality": "Quality",
+    "products": "Products",
+    "machines": "Machines",
+    "stock": "Stock",
+    "sending": "Sending",
+    "planning": "Planning",
+    "hours": "Hours",
+    "figures": "Figures about people",
+    "leather": "Leather"
+  },
+  "groupLine_one": "{count} rule",
+  "groupLine_other": "{count} rules",
+  "groupChanged": "{count} changed",
+  "col": {
+    "question": "Question",
+    "now": "Now",
+    "usual": "Usual",
+    "changed": "Changed",
+    "act": "Change it"
+  },
+  "never": "Never changed",
+  "isChanged": "Changed",
+  "by": "{name} · {day}",
+  "someone": "We do not know who",
+  "change": "Change…",
+  "look": "Look…",
+  "changeOf": "Change: {question}",
+  "lookOf": "Look: {question}",
+  "technician": "For a technician",
+  "technicianBody_one": "{count} rule that few people need",
+  "technicianBody_other": "{count} rules that few people need",
+  "also": "Which paper stops what: the certificates, declarations and lab tests",
+  "always": {
+    "title": "Always so",
+    "body": "Nobody can switch this off.",
+    "brands": "A brand never sees another brand",
+    "ownAsk": "Nobody says yes to their own ask, also not the Owner",
+    "numbers": "A paper with a number is never deleted. You correct it with a second paper"
+  },
+  "window": {
+    "usual": "Usual: {usual}",
+    "close": "Done",
+    "unsaved": "You changed something and did not save it. Save it, or press again to leave it as it was."
+  },
+  "yes": "Yes",
+  "no": "No",
+  "above": "Above {amount}",
+  "unit": {
+    "percent": "{value} %",
+    "days_one": "{count} day",
+    "days_other": "{count} days",
+    "hours_one": "{count} hour",
+    "hours_other": "{count} hours",
+    "minutes_one": "{count} minute",
+    "minutes_other": "{count} minutes",
+    "seconds_one": "{count} second",
+    "seconds_other": "{count} seconds",
+    "weeks_one": "{count} week",
+    "weeks_other": "{count} weeks",
+    "pieces_one": "{count} piece",
+    "pieces_other": "{count} pieces",
+    "people_one": "{count} person",
+    "people_other": "{count} people",
+    "bundles_one": "{count} basket",
+    "bundles_other": "{count} baskets",
+    "states_one": "{count} state has its own rule",
+    "states_other": "{count} states have their own rule"
+  },
+  "none": {
+    "any": "Not set",
+    "quoteDeposit": "Nothing",
+    "returnFee": "Nothing",
+    "supplierAnswerHours": "No limit",
+    "scrapLimit": "No limit",
+    "backDays": "No limit",
+    "adjustYes": "None",
+    "cutOff": "No time set",
+    "morningRun": "Only by hand",
+    "closeOpenClock": "Never"
+  },
+  "zero": {
+    "lateMinutes": "None",
+    "roundTimes": "No",
+    "checkUndo": "Never",
+    "productStates": "As usual in every state",
+    "backDays": "None"
+  },
+  "is": {
+    "returnFreight": {
+      "CUSTOMER": "The customer",
+      "COMPANY": "We",
+      "BY_CAUSE": "Who made the mistake"
+    },
+    "tooMany": {
+      "FREE": "Nothing",
+      "WARN": "Say it",
+      "STRICT": "Stop"
+    },
+    "stepSkipped": {
+      "FREE": "Nothing",
+      "WARN": "Say it",
+      "STRICT": "Stop"
+    },
+    "noSkill": {
+      "FREE": "Nothing",
+      "WARN": "Say it",
+      "STRICT": "Stop"
+    },
+    "oneShade": {
+      "ORDER": "Yes, the whole order",
+      "GARMENT": "Only each piece",
+      "OFF": "No"
+    },
+    "bundleCodes": {
+      "ONE_CODE": "One code",
+      "COUPON_PER_OPERATION": "One for each step"
+    },
+    "whoReleases": {
+      "WHEN_REQUIRED": "Only when it is needed",
+      "ALWAYS": "Always"
+    },
+    "whoLetsGo": {
+      "true": "Also who put it on hold",
+      "false": "Somebody else"
+    },
+    "materialMore": {
+      "MATCH": "No",
+      "MAY_DIFFER": "Yes",
+      "WARN_ABOVE": "Yes, and say it above a limit"
+    },
+    "countYes": {
+      "true": "Somebody else",
+      "false": "Also who counted"
+    },
+    "receiveYes": {
+      "true": "Somebody else",
+      "false": "Also who took the goods in"
+    },
+    "carriedBy": {
+      "SENDER": "We",
+      "RECIPIENT": "The customer",
+      "CARRIER": "A carrier"
+    },
+    "sizeRuns": {
+      "ONE_GRID": "Yes",
+      "SIZE_GROUPS": "In groups of sizes"
+    },
+    "earlyIn": {
+      "true": "From the start of the shift",
+      "false": "From when they clock in"
+    },
+    "leatherReport": {
+      "SUPPLIER_REPORT_ACCEPTED": "The one of the supplier",
+      "LOT_REPORT_REQUIRED": "One for each lot"
+    }
+  }
+}

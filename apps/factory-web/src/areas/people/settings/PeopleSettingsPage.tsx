@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { usePathname, useRouter } from 'next/navigation'
+import { useRouter } from 'next/navigation'
 import { DEFAULT_ATTENDANCE_SETTINGS, type AttendanceSettings } from '@nexus/factory-domain/people/attendance/rules'
 import { takesBodyBasis } from '@nexus/factory-domain/people/privacy/purposes'
 import { newIdempotencyKey } from '../../../lib/api/client'
@@ -17,6 +17,7 @@ import type { CodesActions } from './view/AbsenceCard'
 import type { PayrollActions, PayrollState, ReviewActions } from './view/PayrollCard'
 import type { GateDialog, PrivacyActions } from './view/PrivacyCard'
 import { SettingsView, type Section, type SettingsModel, type SettingsProblem } from './view/SettingsView'
+import { companyPrefix } from '../../../lib/session/session'
 
 const LIVE = ['people_settings.attendance_changed', 'people_settings.privacy_changed', 'people_settings.payroll_changed', 'people_settings.review_changed', 'absence_code.changed', 'working_time_rule.changed', 'legal_gate.changed']
 const OWN_MS = 5000
@@ -36,8 +37,7 @@ export function PeopleSettingsPage() {
   const session = useOfficeSession()
   const scope = useOfficeScope()
   const router = useRouter()
-  const pathname = usePathname()
-  const prefix = pathname.replace(/\/people\/settings\/?$/, '')
+  const prefix = companyPrefix(session.company?.code ?? '')
   const can = useMemo(() => settingsCan(session.permissions), [session.permissions])
   const companyId = session.company?.id ?? null
 
