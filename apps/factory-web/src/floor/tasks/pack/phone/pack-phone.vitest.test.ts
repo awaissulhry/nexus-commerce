@@ -149,6 +149,19 @@ describe('a box that is none of the box types', () => {
   })
 })
 
+describe('the styles of the page', () => {
+  // The buttons of a box's own size once took the name of the page's column, and the whole page got their frame.
+  it('no name of a part is given its box twice', () => {
+    const css = readFileSync(new URL('./view/box.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/@media[^{]+\{(?:[^{}]+\{[^{}]*\})*\s*\}/g, '')
+    const boxes = css.split('}').flatMap((rule) => {
+      const [names = '', body = ''] = rule.split('{')
+      return /\bdisplay:/.test(body) ? names.split(',').map((name) => name.trim()).filter((name) => /^\.fw-px-[\w-]+$/.test(name)) : []
+    })
+    expect(boxes.length).toBeGreaterThan(20)
+    expect(boxes.filter((name, index) => boxes.indexOf(name) !== index)).toEqual([])
+  })
+})
+
 describe('a hand scanner fired while the window asks the weight', () => {
   const fire = (keys: readonly string[], gap: number, value: number | null) => {
     const gate = scannerGate()

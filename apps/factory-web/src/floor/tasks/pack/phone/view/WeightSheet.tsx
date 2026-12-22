@@ -166,7 +166,7 @@ export function WeightSheet({ model, t, comma, onClose, onConfirm }: { readonly 
                 {(['kg', ...SIDES] as const).map((entry) => {
                   const number = entry === 'kg' ? weight : sides[entry]
                   return (
-                    <button key={entry} type="button" className="fw-px-side" aria-pressed={field === entry} onClick={() => setField(entry)}>
+                    <button key={entry} type="button" className="fw-px-number" aria-pressed={field === entry} onClick={() => setField(entry)}>
                       <small>{t(entry === 'kg' ? 'weight.kgShort' : `weight.side.${entry}`)}</small>
                       <span>{number === null ? '–' : String(number).replace('.', comma ? ',' : '.')}</span>
                     </button>
