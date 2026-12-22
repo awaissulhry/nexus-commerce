@@ -8,8 +8,10 @@ import { isUuid } from '@nexus/factory-domain/core/ids'
 import { holds } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { HOME_VIEW } from '@nexus/factory-domain/insights/permissions'
+import { eventFor } from '@nexus/factory-domain/events/define'
 import { CHAT_WAIT_MS, CHAT_WAIT_STUCK_MS, chatWaitProblemOf, mayUndoWait, undoLeftMs, waitIsDue, type ChatWaitProblem, type ChatWaitState } from '@nexus/factory-domain/threads/chat/waiting'
 import { chatDoorWords } from '@nexus/factory-domain/threads/chat/words'
+import { events as threadEvents } from '@nexus/factory-domain/threads/events'
 import { command, type CommandCaller, type CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
@@ -22,7 +24,7 @@ import { contactsInForce } from '../designer/contacts'
 import { hideFiles, showFiles, type FilesToShow } from '../designer/show-files'
 import { postPartnerMessage } from '../partner/service'
 import { NO_WORDS } from './no-words'
-import { postPortalReply, replyWaits, type ReplyInput } from '../replies'
+import { mayShowFiles, postPortalReply, replyWaits, type ReplyInput } from '../replies'
 import { contextOf, visibleAttachments, type RecordRef } from '../threads'
 
 /**
@@ -57,6 +59,8 @@ type Extra = Pick<ReplyInput, 'replyToMessageId' | 'correctsMessageId' | 'mentio
 
 export const WAIT = { id: true, version: true, companyId: true, partyId: true, recordType: true, recordId: true, authorId: true, fromPortal: true, portalCompanyId: true, bodyText: true, attachmentFileIds: true, extra: true, state: true, goesAt: true, messageId: true, problem: true, createdAt: true, updatedAt: true } as const satisfies Prisma.ChatWaitSelect
 export type WaitRow = Prisma.ChatWaitGetPayload<{ select: typeof WAIT }>
+const notSent = threadEvents.find((event) => event.type === 'thread.message_not_sent')!
+
 type Row = WaitRow
 
 /** What a customer's own message says beside its words and files (./portal-waiting.ts). */
@@ -169,6 +173,8 @@ function systemOver(caller: CommandCaller): CommandCaller {
 /** The office person's reply to the customer, with their rights now; its files are shown to the customer first. */
 async function postAsWriter(system: CommandCaller, row: Row, record: RecordRef, shown: FilesToShow, now: Date): Promise<{ readonly id: string }> {
   const writer = await asWriter(system, row.authorId, now)
+  // The right to show these files is asked again, before the customer sees one: it may have been taken away in the seconds since.
+  await mayShowFiles(writer, record, shown.fileIds, row.createdAt)
   if (shown.fileIds.length > 0) await showFiles(writer, writer.factoryContext as OfficeContext, shown)
   const { remindInDays, ...extra } = extraShape.parse(row.extra)
   const { message } = await postPortalReply(writer, record, { ...(extra as Extra), body: row.bodyText, attachments: row.attachmentFileIds, keepDraft: true }, `chat-wait-${row.id}`)
@@ -244,6 +250,8 @@ export async function sendDue(system: CommandCaller, waitId: string, options: { 
       await hideFiles(tools, { ...shown, companyId: row.companyId })
       await tools.tx.chatWait.updateMany({ where: { id: waitId, version, state: 'GOING' }, data: { state: 'FAILED', problem, version: { increment: 1 }, updatedAt: tools.now } })
       tools.audit({ recordType: 'ChatWait', recordId: waitId, companyId: row.companyId, after: { state: 'FAILED', problem } })
+      // Its writer may have left the page: they are told (the bell; in the portal, their notices).
+      tools.emit(eventFor(notSent, { subject: row.recordId, companyId: row.companyId, payload: { waitId } }))
       return { failed: true }
     })
     return 'FAILED'

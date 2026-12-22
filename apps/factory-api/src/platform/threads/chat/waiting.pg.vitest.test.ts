@@ -1,3 +1,4 @@
+import sharp from 'sharp'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { CHAT_SWITCHES, CHAT_WAIT_MS } from '@nexus/factory-domain/threads/chat/waiting'
@@ -11,6 +12,9 @@ import { startHarness, type Browser, type Harness } from '../../auth/sessions/te
 import { listFiles, storeGeneratedFile } from '../../files/files'
 import { processFiles } from '../../files/service'
 import { systemContext } from '../../outbox/system'
+import { fanOut } from '../../notifications/fan-out'
+import { partnerFanOut } from '../../portal/notifications/fan-out'
+import { unsubscribeKeyOf } from '../../portal/notifications/mail'
 import { unsentMessages } from '../../privacy/erasure/sources/shared'
 import type { PersonFacts } from '../../privacy/erasure/sources/type'
 import { readThread } from '../threads'
@@ -333,6 +337,105 @@ describe('no message is lost without a word', { timeout: SLOW_TEST_TIMEOUT_MS },
     await refused(`UPDATE "ChatWait" SET "bodyText" = 'other words', version = version + 1, state = 'GOING' WHERE id = $1`, third.id)
     await refused(`UPDATE "ChatWait" SET version = version + 1, state = 'UNDONE' WHERE id = $1`, third.id)
     await undoWaiting(owner(), third.id)
+  })
+})
+
+describe('the name of a file that goes to the customer', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  it('the uploaded name names another brand: no door of the portal says it — the chat, its list, search and media, the file and its download; the customer’s own file keeps its name', async () => {
+    const seq = (await adminOf(h)<{ seq: number }>(`SELECT "customerSeq" AS seq FROM "SalesOrder" WHERE id = $1`, [order]))[0]!.seq
+    const BAD = 'Seed Brand Beta jacket'
+    // Real pictures: outside the office one goes as its copy without place and camera data only.
+    const picture = () => sharp({ create: { width: 8, height: 8, channels: 3, background: { r: Math.floor(Math.random() * 255), g: 90, b: 120 } } }).jpeg().toBuffer()
+    const named = async (name: string, contentType = 'image/jpeg') =>
+      storeGeneratedFile(processFiles(), owner(), { companyId: world.companyA, recordType: 'SalesOrder', recordId: order, kind: contentType.startsWith('image/') ? 'PHOTO' : 'ATTACHMENT', originalName: name, contentType, body: contentType.startsWith('image/') ? await picture() : Buffer.from(`made-up ${newId()}`), visibility: ['OFFICE'] })
+    const [first, second, paper] = [await named(`${BAD} 1.jpg`), await named(`${BAD} 2.JPG`), await named(`${BAD}.pdf`, 'application/pdf')]
+    // The customer's own photo stands before them: it keeps its name and takes no number.
+    const own = await storeGeneratedFile(processFiles(), owner(), { companyId: world.companyA, recordType: 'SalesOrder', recordId: order, kind: 'PHOTO', originalName: 'Made-up own photo.jpg', contentType: 'image/jpeg', body: Buffer.from(`made-up ${newId()}`), visibility: ['OFFICE', 'PARTNER'], partyId: world.p1 })
+    const pressed = (await buyer.post(`/portal/threads/SalesOrder/${order}/messages/waiting`, { body: 'Made-up: ours', attachments: [own.id] }, { headers: { 'idempotency-key': `portal-wait-${newId()}` } })).body as { waiting: { id: string } }
+    later(CHAT_WAIT_MS + 1)
+    await buyer.post(`/portal/threads/waiting/${pressed.waiting.id}/send`, {})
+    const shared = (await adminOf(h)<{ n: number }>(`SELECT count(DISTINCT f.id)::int AS n FROM "Message" m JOIN "StoredFile" f ON f.id = ANY(m."attachmentFileIds") WHERE f."recordId" = $1 AND f.kind = 'PHOTO' AND f.status = 'AVAILABLE' AND 'PARTNER' = ANY(f.visibility::text[]) AND m.direction = 'OUTBOUND' AND m.audience = 'PARTNER'`, [order]))[0]!.n
+    const { waiting } = await writeToCustomer(owner(), ORDER(), { body: 'Made-up: three for you', attachments: [first.id, second.id, paper.id] }, `wait-${newId()}`)
+    later(CHAT_WAIT_MS + 1)
+    expect(await sendDue(system(), waiting.id)).toBe('SENT')
+
+    const of = `del vostro ordine ${seq}` // in the person's language
+    const page = (await buyer.get(`/portal/threads/SalesOrder/${order}?limit=50`)).body as { messages: { body: string; attachments: { id: string; originalName: string }[] }[] }
+    const names = Object.fromEntries(page.messages.flatMap((message) => message.attachments.map((file) => [file.id, file.originalName])))
+    expect(names).toMatchObject({ [first.id]: `Foto ${shared + 1} ${of}.jpg`, [second.id]: `Foto ${shared + 2} ${of}.jpg`, [own.id]: 'Made-up own photo.jpg' })
+    expect(names[paper.id]).toMatch(new RegExp(`^Documento \\d+ ${of}\\.pdf$`))
+    // The same name behind every other door.
+    for (const [file, name] of [[first, names[first.id]!], [paper, names[paper.id]!]] as const) {
+      expect((await buyer.get(`/files/${file.id}`)).body.originalName ?? (await buyer.get(`/files/${file.id}`)).body.file?.originalName).toBe(name)
+      const download = await buyer.get(`/files/${file.id}/download`)
+      expect(download.status).toBe(200)
+      // The name it is saved under stands in the link's own token (the local store's).
+      const token = new URL((download.body as { download: { url: string } }).download.url, 'http://local').searchParams.get('token')!
+      const saved = Buffer.from(token.split('.')[0]!, 'base64url').toString('utf8')
+      expect(saved).toContain(name)
+      expect(saved).not.toContain('Beta')
+    }
+    for (const path of ['/portal/chat/conversations?tab=ALL', '/portal/chat/search?q=Beta', `/portal/chat/threads/SalesOrder/${order}/media?kind=PHOTO`, `/files?recordType=SalesOrder&recordId=${order}`, '/portal/customer-documents', '/portal/notifications']) {
+      const answer = await buyer.get(path)
+      expect([200, 403, 404], path).toContain(answer.status)
+      expect(JSON.stringify(answer.body), path).not.toContain('Beta')
+    }
+    // The office reads the name it was given.
+    expect(JSON.stringify(await readThread(owner(), ORDER(), { limit: 50 }))).toContain(`${BAD} 1.jpg`)
+  })
+})
+
+describe('one that could not go tells its writer', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  const eventOf = async (waitId: string) => {
+    const [row] = await adminOf(h)<{ id: string; companyId: string | null; subject: string; payload: unknown }>(`SELECT id, "companyId"::text AS "companyId", subject, payload FROM "OutboxEvent" WHERE type = 'thread.message_not_sent' AND payload->>'waitId' = $1`, [waitId])
+    return { eventId: row!.id, type: 'thread.message_not_sent', tenantId: world.tenantId, companyId: row!.companyId, subject: row!.subject, payload: row!.payload, correlationId: newId(), occurredAt: h.clock.now().toISOString() } as never
+  }
+  const bells = (key: string) => adminOf(h)<{ userId: string; anchor: string | null }>(`SELECT "userId"::text AS "userId", anchor FROM "Notification" WHERE "messageKey" = $1`, [key])
+  const whileClosed = async (work: () => Promise<void>) => {
+    await planted(h, [{ sql: `UPDATE "Thread" SET status = 'CLOSED' WHERE "recordId" = $1`, values: [order] }])
+    try {
+      await work()
+    } finally {
+      await planted(h, [{ sql: `UPDATE "Thread" SET status = 'OPEN' WHERE "recordId" = $1`, values: [order] }])
+    }
+  }
+
+  it('the office person by the bell, at their words; a customer’s person by their notices; never a colleague, never when it was taken back before', async () => {
+    const ours = (await writeToCustomer(owner(), ORDER(), { body: 'Made-up: bell one' }, `wait-${newId()}`)).waiting
+    const back = (await writeToCustomer(owner(), ORDER(), { body: 'Made-up: bell two' }, `wait-${newId()}`)).waiting
+    const theirs = ((await buyer.post(`/portal/threads/SalesOrder/${order}/messages/waiting`, { body: 'Made-up: bell three' }, { headers: { 'idempotency-key': `portal-wait-${newId()}` } })).body as { waiting: { id: string } }).waiting
+    later(31_000 + CHAT_WAIT_MS)
+    await whileClosed(async () => void (await sweepChatWaits({ database: h.database, log })))
+    await undoWaiting(owner(), back.id)
+    for (const id of [ours.id, back.id, theirs.id]) {
+      await fanOut(system(), await eventOf(id))
+      await partnerFanOut(system(), await eventOf(id), { clock: h.clock, unsubscribeKey: unsubscribeKeyOf(h.auth.secrets) })
+    }
+    expect(await bells('notifications.chatNotSent')).toEqual([{ userId: world.office.owner, anchor: `message:wait:${ours.id}` }])
+    expect(await bells('portal.message.not_sent')).toEqual([{ userId: world.people.buyer.id, anchor: 'messages' }])
+    const notices = JSON.stringify((await buyer.get('/portal/notifications')).body)
+    expect(notices).toContain('non è partito')
+    expect(notices).not.toContain('bell three') // which chat, never the words
+    await undoWaiting(owner(), ours.id)
+    await buyer.post(`/portal/threads/waiting/${theirs.id}/undo`, {})
+  })
+
+  it('the right to share files, taken away in the seconds since: it does not go, and the customer never sees the file', async () => {
+    const seen = await photo()
+    const seller = () => officeAs(h, world, world.office.sales, everywhere(SALES))
+    const { waiting } = await writeToCustomer(seller(), ORDER(), { body: 'Made-up: look at this', attachments: [seen.id] }, `wait-${newId()}`)
+    const roles = await adminOf(h)<{ id: string }>(`SELECT "roleId"::text AS id FROM "RoleAssignment" WHERE "userId" = $1`, [world.office.sales])
+    const ids = roles.map((role) => role.id)
+    await planted(h, [{ sql: `UPDATE "Role" SET permissions = array_remove(permissions, 'files.manage') WHERE id = ANY($1::uuid[])`, values: [ids] }])
+    later(CHAT_WAIT_MS + 1)
+    try {
+      expect(await sendDue(system(), waiting.id)).toBe('FAILED')
+      expect((await own(seller()))[0]).toMatchObject({ id: waiting.id, state: 'FAILED' })
+      expect((await adminOf(h)<{ n: number }>(`SELECT count(*)::int AS n FROM "AuditLog" WHERE action = 'files.setVisibility' AND "recordId" = $1`, [seen.id]))[0]!.n).toBe(0)
+    } finally {
+      await planted(h, [{ sql: `UPDATE "Role" SET permissions = ARRAY(SELECT unnest(array_append(permissions, 'files.manage')) ORDER BY 1) WHERE id = ANY($1::uuid[])`, values: [ids] }])
+    }
+    await undoWaiting(seller(), waiting.id)
   })
 })
 

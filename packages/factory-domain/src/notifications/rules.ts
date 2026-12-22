@@ -63,6 +63,8 @@ export const MESSAGE_TEMPLATES = {
   // note's words ({customer}: the customer's name, told only to a slot person who reads the record's thread).
   'notifications.designerAsked': { en: '{customer} asks for help with the graphics of {record}', it: '{customer} chiede aiuto con la grafica di {record}' },
   // ---- end B-CP-079
+  // What a person wrote for a customer and that could not go when its ten seconds were over: only they are told; its words wait in the chat.
+  'notifications.chatNotSent': { en: 'Your message for the customer did not go ({record}): open it to see why', it: 'Il tuo messaggio per il cliente non è partito ({record}): aprilo per vedere perché' },
   // ---- the designer's wall (platform/notifications/rules/designer.ts): what waits for the office, and what the office answered the designer.
   'notifications.designer.waits': { en: '{actor} wrote something for {customer} ({record}): look and send it', it: '{actor} ha scritto qualcosa per {customer} ({record}): guarda e invia' },
   'notifications.designer.asksToWrite': { en: '{actor} asks to write to {customer} ({record})', it: '{actor} chiede di scrivere a {customer} ({record})' },

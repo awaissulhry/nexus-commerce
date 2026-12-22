@@ -259,6 +259,18 @@ export const RECORD_RULES: readonly PartnerRule[] = Object.freeze([
       return messageDrafts(context, event)
     },
   },
+  // The reader's own message that could not go when its ten seconds were over: told to its writer alone, never to a colleague.
+  {
+    name: 'portalNews.messageNotSent',
+    events: ['thread.message_not_sent'],
+    async drafts(context, raw) {
+      const { waitId } = payload<{ waitId: string }>(threadEvents, 'thread.message_not_sent', raw)
+      const row = await context.tx.chatWait.findUnique({ where: { id: waitId }, select: { state: true, fromPortal: true, authorId: true, companyId: true, portalCompanyId: true, partyId: true, recordType: true, recordId: true } })
+      if (!row?.fromPortal || row.state !== 'FAILED') return []
+      const drafts = await chatDrafts(context, { companyId: row.companyId, partyId: row.partyId, recordType: row.recordType, recordId: row.recordId }, { messageKey: 'portal.message.not_sent', anchor: 'messages', batchId: null, messageId: null })
+      return drafts.filter((one) => one.companyId === row.portalCompanyId).map((one) => ({ ...one, forReader: (reader: PartnerReader) => reader.personId === row.authorId && one.forReader(reader) }))
+    },
+  },
   // ── B-TH-048 (undo send, threads plan TH-3): the news of our mail from a thread's composer comes when it leaves its 10 seconds
   // (sent, or failed: its message is no longer held, so the customer reads it in its portal); a mail taken back never tells anyone.
   {
@@ -309,6 +321,17 @@ async function messageDrafts(context: PartnerRuleContext, event: { readonly thre
   if (!thread?.partyId) return []
   // Deleted for everyone before it was told (an Undo, or a delete while the notice waited): there is nothing to tell.
   if (await context.tx.messageErasure.findFirst({ where: { messageId: event.messageId }, select: { id: true } })) return []
+  // A batch of ours (one answer to several records of the customer) is one bell item.
+  return chatDrafts(context, thread, { messageKey: 'portal.message.posted', anchor: `message:${event.messageId}`, batchId: event.batchId ?? null, messageId: event.messageId })
+}
+
+/** News of one chat of a customer for the people of theirs who read that chat: which record it names, and the walls of its kind. */
+async function chatDrafts(
+  context: PartnerRuleContext,
+  thread: { readonly companyId: string | null; readonly partyId: string | null; readonly recordType: string; readonly recordId: string },
+  news: { readonly messageKey: 'portal.message.posted' | 'portal.message.not_sent'; readonly anchor: string; readonly batchId: string | null; readonly messageId: string | null },
+): Promise<readonly PartnerDraft[]> {
+  if (!thread.partyId) return []
   const partyId = thread.partyId
   // th2-backend step 7: a customer's order, quote or request by its own number; any other record by its label.
   const named = await customerNamed(context.tx, thread.recordType, thread.recordId)
@@ -343,16 +366,15 @@ async function messageDrafts(context: PartnerRuleContext, event: { readonly thre
   // ── end owr-s1-2
   // owr-s3-asks (N14 item 3): a question from the floor is a request of its own ("<Company> asks you: …", ./tasks.ts): whoever that
   // request tells is not told again as a new message — one question, one bell item.
-  const floorAsk = thread.recordType === 'SalesOrder' ? await context.tx.partnerTask.findFirst({ where: { recordType: 'SalesOrder', recordId: thread.recordId, partyId, kind: 'ANSWER_MESSAGE', sourceKey: { startsWith: 'FloorAsk:', endsWith: `:${event.messageId}` } }, select: { kind: true, companyId: true, partyId: true, sourceKey: true } }) : null
+  const floorAsk = thread.recordType === 'SalesOrder' && news.messageId !== null ? await context.tx.partnerTask.findFirst({ where: { recordType: 'SalesOrder', recordId: thread.recordId, partyId, kind: 'ANSWER_MESSAGE', sourceKey: { startsWith: 'FloorAsk:', endsWith: `:${news.messageId}` } }, select: { kind: true, companyId: true, partyId: true, sourceKey: true } }) : null
   return companies.map((companyId) => ({
     partyId,
     companyId,
     record: { type: thread.recordType, id: thread.recordId, label },
-    messageKey: 'portal.message.posted' as const,
+    messageKey: news.messageKey,
     params: named?.params ?? {},
-    anchor: `message:${event.messageId}`,
-    // A batch of ours (one answer to several records of the customer) is one bell item.
-    batchId: event.batchId ?? null,
+    anchor: news.anchor,
+    batchId: news.batchId,
     forReader: (reader: PartnerReader) =>
       home({ companyId, partyId })(reader) &&
       can(reader.actor, THREADS_READ, threadScope) &&

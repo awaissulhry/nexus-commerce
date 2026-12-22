@@ -122,6 +122,13 @@ export const events = [
     description: 'A message for the customer of a chat waits its ten seconds: it goes at `goesAt`, unless its writer takes it back.',
     payload: z.strictObject({ waitId: z.uuid(), recordType: z.string(), recordId: z.uuid(), goesAt: z.string() }),
   }),
+  // It could not go when its time came (the chat closed, its writer lost the right …): its writer is told, whoever of the two sides they are.
+  defineEvent({
+    type: 'thread.message_not_sent',
+    context: 'threads',
+    description: 'A message of a chat that waited its ten seconds could not go: its words wait for their writer, who is told.',
+    payload: z.strictObject({ waitId: z.uuid() }),
+  }),
   defineEvent({
     type: 'thread.followers_changed',
     context: 'threads',

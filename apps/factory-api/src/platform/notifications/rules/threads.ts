@@ -94,6 +94,20 @@ async function changeFaceOf(context: RuleContext, thread: { readonly recordType:
 
 export const THREAD_RULES: readonly FanOutRule[] = Object.freeze([
   {
+    // What they wrote for the customer could not go (platform/threads/chat/waiting.ts): its writer alone, at its words in the chat.
+    name: 'threads.notSent',
+    events: ['thread.message_not_sent'],
+    async drafts(context: RuleContext, raw: unknown): Promise<Draft[]> {
+      const { waitId } = payloadOf('thread.message_not_sent').parse(raw) as unknown as { waitId: string }
+      const row = await context.tx.chatWait.findUnique({ where: { id: waitId }, select: { id: true, state: true, fromPortal: true, authorId: true, companyId: true, recordType: true, recordId: true } })
+      // Taken back already, before they were told: nothing waits for them.
+      if (!row || row.fromPortal || row.state !== 'FAILED' || !(await context.reader(row.authorId))) return []
+      const label = await recordLabelOf(context.tx, row.recordType, row.recordId)
+      if (label === null) return []
+      return [{ userId: row.authorId, category: 'ASSIGNMENT', record: { type: row.recordType, id: row.recordId, label }, companyId: row.companyId, anchor: `message:wait:${row.id}`, messageKey: 'notifications.chatNotSent', params: {}, actorId: null }]
+    },
+  },
+  {
     name: 'threads.mentioned',
     events: ['thread.user_mentioned'],
     async drafts(context: RuleContext, raw: unknown): Promise<Draft[]> {

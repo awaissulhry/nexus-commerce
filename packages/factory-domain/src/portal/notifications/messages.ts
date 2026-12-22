@@ -18,6 +18,8 @@ export const PARTNER_MESSAGE_TEMPLATES = {
   'portal.task.reminded': { topic: 'REMINDERS', category: 'ASSIGNMENT', en: 'Reminder: {what}{due}', it: 'Promemoria: {what}{due}' },
   // th2-backend step 7 (§0.5): {yours} is the customer's own words of its request, quote or order ("your order 12", in the
   // reader's language) when the notice names one, else the record's label (a supplier's PO keeps its number).
+  // The reader's own message, which could not go when its ten seconds were over (its words wait in the chat).
+  'portal.message.not_sent': { topic: 'MESSAGES', category: 'FOLLOWING', en: 'Your message to {company} on {yours} did not go: open it to send it again', it: 'Il vostro messaggio a {company} per {yours} non è partito: apritelo per inviarlo di nuovo' },
   'portal.message.posted': { topic: 'MESSAGES', category: 'FOLLOWING', en: 'New message from {company} on {yours}', it: 'Nuovo messaggio da {company} per {yours}' },
   'portal.order.sent': { topic: 'ORDERS', category: 'FOLLOWING', en: 'New purchase order {label}', it: "Nuovo ordine d'acquisto {label}" },
   'portal.order.confirmed': { topic: 'ORDERS', category: 'FOLLOWING', en: '{Yours} is confirmed', it: '{Yours} è confermato' },

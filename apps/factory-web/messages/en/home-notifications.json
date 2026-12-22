@@ -218,6 +218,7 @@
       },
       "mentioned": "{actor} mentioned you on {record}",
       "designerAsked": "{customer} asks for help with the graphics of {record}",
+      "chatNotSent": "Your message for the customer did not go ({record}): open it to see why",
       "designer": {
         "waits": "{actor} wrote something for {customer} ({record}): look and send it",
         "asksToWrite": "{actor} asks to write to {customer} ({record})",
