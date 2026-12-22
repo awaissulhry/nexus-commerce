@@ -1,6 +1,11 @@
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
+import { messagesFor } from '../i18n/messages'
+import { I18nProvider } from '../i18n/provider'
 import { quickChoicesOf, quickStepsOf } from './quick'
-import type { CellInput, GridListOption, LinesGridColumn } from './model'
+import type { CellInput, GridListOption, LinesGridColumn, Unsaved } from './model'
+import { LineCards } from './view/LineCards'
 
 /** A line typed the short way: which cell fills itself, which opens next. Made-up products only. */
 interface Line {
@@ -50,5 +55,41 @@ describe('the short way of a line', () => {
     expect(quickChoicesOf(size, null, {}, 18)).toEqual([])
     expect(quickChoicesOf(columns().get('size'), null, {}, 18).map((choice) => choice.label)).toEqual(['50', '52'])
     expect(quickChoicesOf(columns({ sizes: [] }).get('size'), null, {}, 18).map((choice) => choice.label)).toEqual(['Made to measure'])
+  })
+})
+
+describe('a number that is meant when nobody typed one', () => {
+  it('one suit for one person fills itself; a size asks for its pieces', () => {
+    const made = (cells: Readonly<Record<string, CellInput>>) => (cells.size?.kind === 'pick' && cells.size.value === 'MTM' ? 1 : null)
+    const all = new Map([...columns()].map(([id, column]) => [id, id === 'pieces' ? { ...column, edit: { kind: 'number' as const, whole: true, first: (_line: Line | null, cells: Readonly<Record<string, CellInput>>) => made(cells) } } : column]))
+    const chosen = { ...picked, colour: pick('Red') }
+    expect(quickStepsOf(ORDER, all, null, { ...chosen, size: pick('MTM') }, 'size')).toEqual({ fills: [{ colId: 'pieces', input: { kind: 'number', value: 1 } }], open: null })
+    expect(quickStepsOf(ORDER, all, null, { ...chosen, size: pick('52') }, 'size')).toEqual({ fills: [], open: 'pieces' })
+  })
+})
+
+describe("a phone's card", () => {
+  const files: LinesGridColumn<Line> = { colId: 'files', band: 'filesDelivery', label: 'Files', text: () => 'none', quickWhen: (line) => line?.colour === 'Red' }
+  const draw = (line: Line, unsaved: Unsaved = new Map()) =>
+    renderToStaticMarkup(
+      createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['lines-grid', 'ds-words']) }, createElement(LineCards<Line>, {
+        rows: [{ key: 'L1', line }], columns: [...columns().values(), files], labels: {}, writes: true, quick: [...ORDER, 'files'], quickAside: () => createElement('p', null, 'For whom?'), quickLike: { words: () => 'One more like it', run: () => undefined },
+        context: { firstChoice: 'product', placeholder: '', notSaved: (said: string) => said, changed: { was: (before: string) => before, spoken: () => '' }, unsaved, shown: new Set([...ORDER, 'files']), writes: true }, onInput: () => undefined, onNew: () => undefined, wordsOfList: () => ({}) as never,
+      } as never)),
+    )
+  it('asks for the files at once only where they matter, after the question of the host', () => {
+    const red = draw({ product: 'Seed suit', colour: 'Red' })
+    expect(red.indexOf('For whom?')).toBeGreaterThan(red.indexOf('Pieces'))
+    expect(red.indexOf('Files')).toBeGreaterThan(red.indexOf('For whom?'))
+    const black = draw({ product: 'Seed suit', colour: 'Black' })
+    expect(black).toContain('For whom?')
+    expect(black).not.toContain('Files')
+    expect(black).toContain('One more like it')
+  })
+  it('a line that only waits for its pieces says it in no red words: nothing moves as the field is left', () => {
+    const line = { product: 'Seed suit', colour: 'Black' }
+    const refused = (waits: boolean): Unsaved => new Map([['L1', { cells: { size: pick('52') }, refusal: { cell: 'pieces', words: 'Type how many pieces.', ...(waits ? { waits: true } : {}) } }]])
+    expect(draw(line, refused(true))).not.toContain('Type how many pieces.')
+    expect(draw(line, refused(false))).toContain('Type how many pieces.')
   })
 })

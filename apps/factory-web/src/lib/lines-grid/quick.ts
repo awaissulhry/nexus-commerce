@@ -25,6 +25,13 @@ export function quickStepsOf<R>(order: readonly string[], columns: ReadonlyMap<s
   for (const colId of order.slice(order.indexOf(from) + 1)) {
     const column = columns.get(colId)
     if (!column?.edit || !(column.editable?.(line) ?? true) || !isEmpty(column, line, now)) continue
+    const first = column.edit.kind === 'number' ? (column.edit.first?.(line, now) ?? null) : null
+    if (first !== null) {
+      const input: CellInput = { kind: 'number', value: first }
+      fills.push({ colId, input })
+      now[colId] = input
+      continue
+    }
     if (column.edit.kind !== 'list') return { fills, open: colId }
     // "Made to measure" and one's own words stand under a list of chips: they are a way out, not a choice that is made for the person.
     const offered = column.edit.options(line, now)

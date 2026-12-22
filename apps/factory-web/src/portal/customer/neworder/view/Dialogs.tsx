@@ -7,7 +7,8 @@ import { Button, FilterChip, Input } from '@nexus/ui/primitives'
 import { ActionConfirm, Modal, Textarea } from '../../../../lib/i18n/ds-parts'
 import { INTL_LOCALE } from '../../../../lib/i18n/locales'
 import { useT } from '../../../../lib/i18n/provider'
-import type { AddressDraft } from '../../account/model'
+import { inItaly, type AddressDraft } from '../../account/model'
+import { CountryField } from '../../account/view/CountryField'
 import type { CatalogueRead, StyleCard, StyleDetail } from '../../catalogue/api'
 import { ppeKey, styleName, typeKey } from '../../catalogue/model'
 import { StyleCardView } from '../../catalogue/view/StyleCards'
@@ -281,12 +282,10 @@ export function NewAddressDialog({ model, actions }: { model: AddressDialogModel
           <Field label={account('address.city')} required error={error('city')}>
             {input('city', { autoComplete: 'address-level2' })}
           </Field>
-          <Field label={account('address.province')} error={error('province')}>
+          <Field label={account('address.province')} required={inItaly(model.draft)} error={error('province')}>
             {input('province', { autoComplete: 'address-level1', maxLength: 50 })}
           </Field>
-          <Field label={account('address.country')} required hint={account('address.countryHint')} error={error('country')}>
-            {input('country', { autoComplete: 'country', maxLength: 2 })}
-          </Field>
+          <CountryField value={model.draft.country} error={error('country')} onChange={(country) => actions?.onField?.('country', country)} />
         </div>
         <div className="fw-pno-address-pair">
           <Field label={account('address.contactName')} error={error('contactName')}>

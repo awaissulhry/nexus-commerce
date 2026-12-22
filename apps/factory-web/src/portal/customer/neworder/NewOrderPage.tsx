@@ -1504,6 +1504,10 @@ function NewOrderContainer() {
           },
           lines: {
             onSizes: openPieces,
+            onPersonName: (lineId, personId, name) => {
+              const id = recordRef.current?.request.id
+              if (id) void write(`person:${personId}:name:${name}`, (version, key) => port.changePerson(id, lineId, personId, { version, name }, key))
+            },
             ...(port.copyLine
               ? {
                   onCopy: (rowId: string) => {

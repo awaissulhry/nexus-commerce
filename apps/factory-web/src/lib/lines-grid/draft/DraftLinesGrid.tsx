@@ -1,8 +1,8 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
-import { personPlaceWords } from '@nexus/factory-domain/sales/portal-ordering/people'
-import { Tag } from '@nexus/ui/primitives'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react'
+import { PEOPLE_LIMITS, personPlaceWords } from '@nexus/factory-domain/sales/portal-ordering/people'
+import { Button, Tag } from '@nexus/ui/primitives'
 import { Menu } from '@nexus/ui/components'
 import { WithMessages } from '../../../record-panels/i18n'
 import type { ReadOrderLog } from '../../change-log/api'
@@ -25,6 +25,7 @@ import { askPriceActs, type PriceAsk } from '../price-ask'
 import { gridMoney, lineTotalOf, priceCheckCounts, priceCheckOf } from '../prices'
 import { LinesGrid, type LinesGridDoor } from '../view/LinesGrid'
 import { deliverOptionsOf, useCellWindows, useProductOptions, type NewProductDoor } from '../view/cell-windows'
+import { QuickField } from '../view/QuickField'
 import { HiddenCell } from '../view/HiddenCell' // N22 (session 6)
 import { CELL_OF_FIELD, cellFilesOf, copyOfRow, copyWayOf, draftGridLinesOf, isHiddenShipTo, layoutForDraft, layoutOfDraft, marksOf, materialOptionsOf, MTM_VALUE, MTM_WORDS, productFaceOfLine, refusedWordsOf, shipToWords, shownShipTo, sizesOutOf, takeOutOf, writeDraftRows, writeWithFactoryPrices, type DraftGridLine, type DraftGridRequest, type DraftLinesActions, type DraftLinesModel, type SaveFactoryPrice, type SaveGridRows, type SizeOut } from './model'
 
@@ -80,7 +81,9 @@ export interface DraftGridDoor extends Pick<LinesGridDoor, 'addLines' | 'goToNew
 }
 
 /** The short way of a customer's order: what is said after the product, in this order. */
-const QUICK: readonly string[] = ['product', 'material', 'colour', 'size', 'pieces']
+const QUICK: readonly string[] = ['product', 'material', 'colour', 'size', 'pieces', 'files']
+/** One garment for one person. */
+const isToMeasure = (line: DraftGridLine | null): boolean => line?.sizing === 'MADE_TO_MEASURE'
 /** The product's own leathers, when it has any: nothing else is offered for it. */
 const ownLeathers = (names: readonly string[] | null): readonly string[] | null => (names && names.length > 0 ? names : null)
 /** The materials in the order they are offered, so a button never moves when it is pressed; "Other" is the way to one's own words, no material. */
@@ -308,7 +311,8 @@ function Grid({ model, actions, grid }: { readonly model: DraftLinesModel; reado
         text: (line) => (line?.pieces ? String(line.pieces) : ''),
         editable: (line) => !line?.byPerson || countsPeople(line),
         heldWhy: byPersonWhy,
-        edit: { kind: 'number', whole: true },
+        // One suit for one person, until somebody says more.
+        edit: { kind: 'number', whole: true, first: (_line, cells) => (cells.size?.kind === 'pick' && cells.size.value === MTM_VALUE ? 1 : null) },
         ...people,
         aliases: ['qty', 'quantity', 'pcs', 'pezzi', 'quantità', 'q.tà'],
       },
@@ -339,6 +343,8 @@ function Grid({ model, actions, grid }: { readonly model: DraftLinesModel; reado
         width: 100,
         cardAt: 20,
         cardWide: true,
+        // The picture of a suit is what the factory makes: it is asked at once.
+        quickWhen: isToMeasure,
         text: (line) => (line ? String(liveFiles(cellFilesOf(line, false)).length || '') : ''),
         renderer: ({ row, column }) => <FilesCell files={withPictures(cellFilesOf(row.line, false))} mayAdd={hasFiles && mayWrite && !model.writeHeld && fileHeldOf(row.line) === null} label={column.label} {...(hasFiles && row.line ? { onOpen: () => setFilesFor(row.line!.id) } : {})} />,
         ...(hasFiles ? { onOpen: (row: GridRow<DraftGridLine>) => row.line && setFilesFor(row.line.id) } : {}),
@@ -459,6 +465,43 @@ function Grid({ model, actions, grid }: { readonly model: DraftLinesModel; reado
       : {}),
   }
 
+  // ---- the short way on a phone: for whom a suit is, and one more like the last line --------------------------------------------------------
+  const quickAside = ({ line }: GridRow<DraftGridLine>): ReactNode => {
+    if (!line || !isToMeasure(line)) return null
+    const { lineId } = line
+    // One person is asked here. Of several nobody named, the row becomes one row each with the first name: their window asks them all.
+    const one = line.person ?? (line.unnamed.length === 1 ? { id: line.unnamed[0]!, name: '', place: 1 } : null)
+    if (!one && line.unnamed.length === 0) return null
+    const label = line.person && line.rowsOfLine > 1 ? t('quick.whoOf', { place: line.person.place, count: line.rowsOfLine }) : t(one ? 'quick.who' : 'quick.whoAll')
+    return (
+      <div className="fw-lg-quickrow" data-col="who">
+        <span className="fw-lg-quicklabel">{label}</span>
+        {one && actions?.onPersonName ? (
+          <QuickField value={one.name} label={label} placeholder={t('quick.whoHint')} maxLength={PEOPLE_LIMITS.name} onSave={(name) => (name.trim() === '' ? undefined : now.current.actions?.onPersonName?.(lineId, one.id, name.trim()))} />
+        ) : one ? (
+          <span>{one.name.trim() || personPlaceWords(one.place)[locale]}</span>
+        ) : null}
+        <span className="fw-lg-quickwho">
+          <span className="fw-lg-quiet">{t('quick.whoWhy')}</span>
+          {opensPeople ? (
+            <Button size="sm" variant="secondary" onClick={() => now.current.actions?.onSizes?.(lineId)}>
+              {t(one ? 'quick.measures' : 'row.people')}
+            </Button>
+          ) : null}
+        </span>
+      </div>
+    )
+  }
+  const quickLike = {
+    words: ({ line }: GridRow<DraftGridLine>) => t(isToMeasure(line) ? 'quick.anotherLike' : 'quick.anotherSize'),
+    // The same product, material and colour as a line of its own: its size and its pieces are asked, never repeated.
+    run: ({ line }: GridRow<DraftGridLine>) => {
+      if (!line) return
+      const { size: _size, pieces: _pieces, ...same } = copyOfRow(line, newRowKey(), { door, price: priceOf(line) })
+      void act([isToMeasure(line) ? { ...same, pieces: 1 } : same])
+    },
+  }
+
   // ---- the bar and the foot ---------------------------------------------------------------------------------------------------------------
   const pieces = lines.reduce((sum, line) => sum + (line.pieces ?? 0), 0)
   const totals = prices ? lines.map((line) => lineTotalOf(prices.byLine[line.lineId]?.list ?? null, line.pieces)).filter((total): total is number => total !== null) : []
@@ -505,7 +548,7 @@ function Grid({ model, actions, grid }: { readonly model: DraftLinesModel; reado
         {...(mayWrite && !model.writeHeld ? { onLayout } : {})}
         {...(actions?.onColumns ? { onAddColumn: actions.onColumns } : {})}
         emptyRows={mayWrite}
-        {...(quick ? { quick: QUICK } : {})}
+        {...(quick ? { quick: QUICK, quickAside, quickLike } : {})}
         {...(grid.saved !== undefined ? { saved: grid.saved } : {})}
         foot={foot}
         footAside={footAside}

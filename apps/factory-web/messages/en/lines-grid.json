@@ -338,10 +338,17 @@
     "choose": "Choose a product",
     "ownSize": "Own size or measures…",
     "own": "Something else…",
-    "more": "More of this line: note, files, delivery",
+    "more": "More of this line",
     "less": "Less of this line",
     "anotherSize": "Another size",
     "anotherProduct": "Another product",
-    "done": "Done"
+    "done": "Done",
+    "who": "Who is it for?",
+    "whoAll": "Who are they for?",
+    "whoOf": "Who is it for? ({place} of {count})",
+    "whoHint": "Name of the person",
+    "whoWhy": "Used only to make this order.",
+    "measures": "Measures…",
+    "anotherLike": "One more like this"
   }
 }

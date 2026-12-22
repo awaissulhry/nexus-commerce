@@ -42,6 +42,8 @@ export interface DraftLinesModel {
 export interface DraftLinesActions {
   /** The host opens the line's people and their sizes. */
   readonly onSizes?: (lineId: string) => void
+  /** The name of one person of a made-to-measure line, typed on its card. */
+  readonly onPersonName?: (lineId: string, personId: string, name: string) => void
   readonly onCopy?: (lineId: string) => void
   readonly onTakeOut?: (lineId: string) => void
   readonly onPutBack?: (lineId: string) => void
@@ -60,6 +62,8 @@ export interface DraftGridLine {
   readonly rowsOfLine: number
   /** A line by person: whose row this is (`place`: its number in the list, the name of somebody nobody named yet). */
   readonly person: { readonly id: string; readonly name: string; readonly place: number; readonly number: string | null } | null
+  /** Made to measure, and nobody filled in yet: the people it waits for, in their places. */
+  readonly unnamed: readonly string[]
   readonly seq: number
   readonly catalogue: boolean
   /** The line's values in the customer's own columns: column id → value. */
@@ -192,6 +196,7 @@ export function draftGridLinesOf(request: DraftGridRequest, styles: readonly Mod
       files: all.filter((file) => file.lineId === line.id),
       removedFiles: removed.filter((file) => file.lineId === line.id),
       picture: line.picture?.small?.url ?? null,
+      unnamed: line.sizing === 'MADE_TO_MEASURE' && line.people.every(isOpenPerson) ? linesInOrder(line.people).map((person) => person.id) : [],
     }
     if (line.byPerson && line.people.length > 0 && !base.peopleOpen)
       linesInOrder(line.people).forEach((person, index) =>

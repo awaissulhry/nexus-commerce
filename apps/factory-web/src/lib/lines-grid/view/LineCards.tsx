@@ -54,6 +54,10 @@ export function LineCards<R>(props: {
   readonly rowTone?: (line: R) => RowTone | null
   /** The short way (LinesGridProps.quick): one small form a line, and one empty card. */
   readonly quick?: readonly string[] | null
+  /** The short way: what the host asks on a card beside its cells. */
+  readonly quickAside?: ((row: GridRow<R>) => ReactNode) | undefined
+  /** The short way: "Another size" of the last line, made by the host; absent: the line is copied. */
+  readonly quickLike?: { readonly words: (row: GridRow<R>) => string; readonly run: (row: GridRow<R>) => void } | undefined
   /** The empty card's list opens now (a new time: again). */
   readonly opens?: { readonly at: number } | null
 }): ReactElement {
@@ -79,6 +83,7 @@ export function LineCards<R>(props: {
   const isBare = (row: GridRow<R>) => row.line === null && !typedOf(row)
   const firstBare = props.rows.find(isBare) ?? null
   const filled = props.rows.filter((row) => !isBare(row))
+  const atOnce = (column: LinesGridColumn<R>, row: GridRow<R>) => !!quick?.includes(column.colId) && (column.quickWhen?.(row.line) ?? true)
   // One empty card, and only while there is no line: after that "Another product" opens its list.
   const rows = quick ? (filled.length > 0 || !firstBare ? filled : [firstBare]) : props.rows
   const last = quick ? ([...props.rows].reverse().find((row) => row.line !== null) ?? null) : null
@@ -108,7 +113,7 @@ export function LineCards<R>(props: {
     </dl>
   )
   return (
-    <div className="fw-lg-cards">
+    <div className={`fw-lg-cards${quick ? ' is-quick' : ''}`}>
       <div className="fw-lg-cardsbar">
         <span className="fw-lg-bar">
           {props.title ? <strong className="fw-lg-title">{props.title}</strong> : null}
@@ -135,16 +140,18 @@ export function LineCards<R>(props: {
             {quick && isBare(row) ? null : quick ? (
               <QuickCard
                 row={row}
-                order={quick.flatMap((colId) => props.columns.filter((column) => column.colId === colId && column !== head))}
-                columns={fields.filter((column) => !quick.includes(column.colId))}
+                order={quick.flatMap((colId) => props.columns.filter((column) => column.colId === colId && column !== head && atOnce(column, row)))}
+                columns={fields.filter((column) => !atOnce(column, row))}
                 labels={labelOf}
                 typed={typedOf(row)}
-                refusal={(colId) => refusalOf(row, colId, props.context) ?? markOf(row, colId, props.context)}
+                // Only waiting for its pieces is no refusal here: the empty field is the question, and nothing moves as it is left.
+                refusal={(colId) => (props.context.unsaved.get(row.key)?.refusal?.waits ? null : refusalOf(row, colId, props.context)) ?? markOf(row, colId, props.context)}
                 may={(column) => may(row, column)}
                 value={(column) => value(column, '—')}
                 onInput={(colId, input) => props.onInput(row, colId, input)}
                 onList={(column) => setOpen({ row, column })}
-                rest={fieldList(fields.filter((column) => !quick.includes(column.colId)), row, value)}
+                rest={fieldList(fields.filter((column) => !atOnce(column, row)), row, value)}
+                aside={props.quickAside?.(row)}
               />
             ) : (
               fieldList(fields, row, value)
@@ -154,10 +161,10 @@ export function LineCards<R>(props: {
       })}
       {quick && last && props.writes ? (
         <div className="fw-lg-quickadd">
-          {props.actions?.onCopy ? (
-            <Button size="sm" variant="secondary" onClick={() => props.actions?.onCopy?.(last)}>
+          {props.quickLike || props.actions?.onCopy ? (
+            <Button size="sm" variant="secondary" onClick={() => (props.quickLike ? props.quickLike.run(last) : props.actions?.onCopy?.(last))}>
               <Plus size={14} aria-hidden />
-              {t('quick.anotherSize')}
+              {props.quickLike?.words(last) ?? t('quick.anotherSize')}
             </Button>
           ) : null}
           {firstBare && head ? (

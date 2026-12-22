@@ -93,6 +93,9 @@ export interface LinesGridProps<R> {
    * this order of columns. On a phone a line is one small form, and there is one empty card, not six.
    */
   readonly quick?: readonly string[]
+  /** The short way on a phone: what the host asks on a card beside its cells, and how it makes "another size" of a line. */
+  readonly quickAside?: (row: GridRow<R>) => ReactNode
+  readonly quickLike?: { readonly words: (row: GridRow<R>) => string; readonly run: (row: GridRow<R>) => void }
   /** The bar: the title, its count words and what stands beside them ("Prices: 2 differ…"). */
   readonly title?: ReactNode
   readonly count?: ReactNode
@@ -651,7 +654,7 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
               writer.queue(row.key, column.colId, made)
               followOn(row.key, column.colId)
             })
-          }} quick={props.quick ?? null} opens={cardOpens} actions={props.actions} {...(takesOut ? { ticks } : {})} context={context} wordsOfList={(column) => listWordsOf(editorWords, column.edit?.kind === 'list' ? column.edit : {})} title={props.title} count={tickedBar ? t('bar.ticked', { count: tickedRows.length }) : props.count} barAside={tickedBar ?? (props.barActs ? <>{props.barAside}{props.barActs}</> : props.barAside)} toolbarRight={cardsRight} foot={foot} rowTone={props.rowTone} />
+          }} quick={props.quick ?? null} quickAside={props.quickAside} quickLike={props.quickLike} opens={cardOpens} actions={props.actions} {...(takesOut ? { ticks } : {})} context={context} wordsOfList={(column) => listWordsOf(editorWords, column.edit?.kind === 'list' ? column.edit : {})} title={props.title} count={tickedBar ? t('bar.ticked', { count: tickedRows.length }) : props.count} barAside={tickedBar ?? (props.barActs ? <>{props.barAside}{props.barActs}</> : props.barAside)} toolbarRight={cardsRight} foot={foot} rowTone={props.rowTone} />
           {writes && withEmpties && !props.ownAddLines ? (
             <Button size="sm" variant="secondary" onClick={addLines}>
               <Plus size={14} aria-hidden />

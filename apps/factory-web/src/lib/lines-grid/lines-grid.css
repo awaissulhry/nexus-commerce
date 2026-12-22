@@ -602,3 +602,37 @@ button.fw-lg-chipsline {
   white-space: normal;
   overflow: visible;
 }
+
+/* the short way on a phone: the bar keeps its height, so nothing moves under a finger that presses while something is saved */
+.fw-lg-cards.is-quick .fw-lg-cardsbar,
+.fw-lg-cards.is-quick .fw-lg-cardsright {
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+.fw-lg-cards.is-quick .fw-lg-cardsbar {
+  min-height: 44px;
+}
+.fw-lg-cards.is-quick .fw-lg-cardsbar > .fw-lg-bar {
+  flex: none;
+}
+.fw-lg-cards.is-quick .fw-lg-save {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fw-lg-quickwho {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nds-space-8);
+}
+.fw-lg-quickrow[data-col='who'] .nds-field-w,
+.fw-lg-quickrow[data-col='who'] .nds-field {
+  max-width: none;
+}
+.fw-lg-quickwho > .nds-btn,
+.fw-lg-quickrow[data-col='files'] button {
+  min-height: 44px;
+}
