@@ -21,8 +21,7 @@ import {
   stepsWithout,
   stepsWithUpTo,
   yearOf,
-  type AgreedState,
-} from '@nexus/factory-domain/pricing/agreed'
+  type AgreedState, yesMayBeUndone } from '@nexus/factory-domain/pricing/agreed'
 import type { AcceptAsksBody, AddRowBody, AddStepBody, AgreedRef, AgreedSheetView, OfficeAgreedQuery, OfficeAgreedView, PercentBody, SetCellBody, SetStepBody, StepOutQuery, TakeBackCellBody } from '@nexus/factory-domain/pricing/contracts'
 import { afterTyped, backTo, type StoredAgreed } from '@nexus/factory-domain/pricing/standing'
 import { PRICE_LISTS_MANAGE, PRICE_LISTS_VIEW } from '@nexus/factory-domain/sales/pricelists/permissions'
@@ -523,14 +522,15 @@ export async function takeBackAgreedCell(caller: CommandCaller, body: TakeBackCe
 
 /**
  * POST /pricing/agreed/asks/undo: the office's yes to asked prices taken back. Each price is what it was before that yes, read from the
- * history, and the customer's ask waits again. Only while nothing newer stands on the price; a price that was not there before the yes
+ * history, and the customer's ask waits again. Only for some minutes (YES_UNDO_MINUTES) and while nothing newer stands on the price; a price that was not there before the yes
  * stays (no price is ever deleted): refused in words.
  */
 export async function undoAcceptedAsks(caller: CommandCaller, body: AcceptAsksBody, idempotencyKey?: string): Promise<{ undone: number; sheet: AgreedSheetView }> {
   const ids = [...new Set(body.askIds)]
   const known = await caller.withClient((client) => client.agreedPriceAsk.findMany({ where: { id: { in: ids }, partyId: body.partyId }, select: { year: true } }))
   const { result, sheet } = await onSheet({ caller, name: 'pricing.undoAsks', partyId: body.partyId, year: known[0]?.year ?? todayYear(), input: body, idempotencyKey }, async (tools, scope) => {
-    const asks = await tools.tx.agreedPriceAsk.findMany({ where: { id: { in: ids }, partyId: scope.party.id, year: scope.year, state: 'DONE' }, select: { id: true, version: true }, orderBy: { id: 'asc' } })
+    const asks = await tools.tx.agreedPriceAsk.findMany({ where: { id: { in: ids }, partyId: scope.party.id, year: scope.year, state: 'DONE' }, select: { id: true, version: true, answeredAt: true }, orderBy: { id: 'asc' } })
+    if (asks.some((ask) => !yesMayBeUndone(ask.answeredAt, tools.now))) throw new ConflictError(AGREED_WORDS.tooLate.en)
     const put = new Set<string>()
     for (const ask of asks) {
       const row = await tools.tx.auditLog.findFirst({ where: { recordType: 'AgreedPriceAsk', recordId: ask.id, action: ASK_ANSWERED }, orderBy: { id: 'desc' }, select: { before: true, after: true } })
@@ -541,7 +541,13 @@ export async function undoAcceptedAsks(caller: CommandCaller, body: AcceptAsksBo
       if (!put.has(answer.rowId)) {
         const stored = await tools.tx.agreedPrice.findUnique({ where: { id: answer.rowId }, select: PRICE_COLUMNS })
         if (!stored || stored.version !== answer.rowVersion) throw stale()
-        await putPrice(tools, scope, stored, before, 'pricing.yesTakenBack')
+        let from = stored
+        // The price that stood before is only ever taken over from the agreed one, with its own yes: first that price again, then the offer on it.
+        if (before.standing) {
+          const stood = await putPrice(tools, scope, from, backTo(before.standing), 'pricing.yesTakenBack')
+          from = (await tools.tx.agreedPrice.findUnique({ where: { id: stood.id }, select: PRICE_COLUMNS }))!
+        }
+        await putPrice(tools, scope, from, before, 'pricing.yesTakenBack')
         put.add(answer.rowId)
       }
       const { count } = await tools.tx.agreedPriceAsk.updateMany({ where: { id: ask.id, version: ask.version, state: 'DONE' }, data: { state: 'OPEN', answeredAt: null, answeredById: null, updatedAt: tools.now, version: { increment: 1 } } })

@@ -117,7 +117,7 @@ export function ConfirmQuestions({ model, actions }: { readonly model: Questions
       ) : null}
       {look === null && asked === 0 ? <Skeleton height={56} /> : null}
       {look?.unread ? <Banner className="fw-stop" tone="warning" title={f('cf.notChecked.title')}>{f('cf.notChecked.words')}</Banner> : null}
-      {look !== null && !look.unread && asked === 0 && look.held === null ? <Banner className="fw-stop" tone="success" title={f('cf.clear')}>{f(priceLater ? 'cf.clearNoPrice' : 'cf.clearWords')}</Banner> : null}
+      {look !== null && !look.unread && asked === 0 && look.held === null && look.newAddresses.length === 0 ? <Banner className="fw-stop" tone="success" title={f('cf.clear')}>{f(priceLater ? 'cf.clearNoPrice' : 'cf.clearWords')}</Banner> : null}
       {waits.map((wait) => {
         const names = whoSaid(wait.who, f)
         return (

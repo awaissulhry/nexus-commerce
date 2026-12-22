@@ -17,10 +17,11 @@ import { smallKeyOf } from './thumbs/small'
  *   the sweep  the scheduler's clustered cron `files.sweepDeleted`, once a night, per ACTIVE tenant in its system context:
  *              1. DELETED files whose content was never said to be gone, whoever deleted them, oldest first;
  *              2. removals the store did not do in the last SWEEP.failedDays (the gateway's ledger keeps each one) of an object that no
- *                 file names: a copy made while its file was being deleted.
+ *                 file names: a copy made while its file was being deleted. (A copy that was put and never written down, because the
+ *                 program stopped between the two, has no such line: no sweep knows it.)
  *
  * That it is gone is one audit row per file, `files.contentRemoved` with the number of objects, so nothing is asked of the store a
- * second time. A failure is the gateway's ledger row, and it is tried again the next night. Never touched: a file on legal hold or
+ * second time. For a file deleted while it was being uploaded only the sweep says so: the upload may arrive after the delete. A failure is the gateway's ledger row, and it is tried again the next night. Never touched: a file on legal hold or
  * retained, and a file REMOVED from its record (it can be put back). The log says how many, never a name or a key.
  */
 
@@ -33,7 +34,7 @@ export const SWEEP = {
   most: 1_000,
   /** Files of one store in a row that keep an object, after which that store is taken for down: its rest waits. Fewer than open the account's circuit. */
   failures: 3,
-  /** A delete this fresh is still at work itself. */
+  /** A delete this fresh is still at work itself, and an upload address lives shorter than this. */
   restMs: 60 * 60_000,
   failedDays: 30,
 } as const
@@ -46,8 +47,10 @@ interface Content {
   readonly thumbnailKey: string | null
   readonly legalHold: boolean
   readonly retainUntil: Date | null
+  /** Null: never confirmed, so its upload may still arrive. */
+  readonly availableAt: Date | null
 }
-const CONTENT = { id: true, companyId: true, storeAccountId: true, storageKey: true, thumbnailKey: true, legalHold: true, retainUntil: true } as const
+const CONTENT = { id: true, companyId: true, storeAccountId: true, storageKey: true, thumbnailKey: true, legalHold: true, retainUntil: true, availableAt: true } as const
 
 /** Every object of a file in the store. A key no upload could have made holds none, and asking the store for it counts as a failed call. */
 export const contentKeysOf = (file: Pick<Content, 'storageKey' | 'thumbnailKey'>): string[] =>
@@ -68,24 +71,25 @@ interface Run {
 const newRun = (): Run => ({ asked: new Set(), failed: new Map() })
 
 /** Removes these objects of one file or copy. The sweep stops at the first the store does not remove: a store in trouble is not asked three times for one file. */
-async function removeKeys(runtime: FilesRuntime, caller: CommandCaller, file: Pick<Content, 'storeAccountId' | 'legalHold' | 'retainUntil'>, keys: readonly string[], now: Date, run: Run, every: boolean): Promise<boolean> {
+async function removeKeys(runtime: FilesRuntime, caller: CommandCaller, file: Pick<Content, 'storeAccountId' | 'legalHold' | 'retainUntil'>, keys: readonly string[], now: Date, run: Run, sweep: boolean): Promise<boolean> {
   const before = run.failed.get(file.storeAccountId) ?? 0
   if (before >= SWEEP.failures) return false
   let left = 0
   for (const key of keys) {
     run.asked.add(key)
     await runtime.storage.remove(caller, file.storeAccountId, { key, legalHold: file.legalHold, retainUntil: file.retainUntil }, now).catch(() => left++)
-    if (left > 0 && !every) break
+    if (left > 0 && sweep) break
   }
   run.failed.set(file.storeAccountId, left > 0 ? before + 1 : 0)
   return left === 0
 }
 
-async function removeRows(runtime: FilesRuntime, caller: CommandCaller, rows: readonly Content[], now: Date, run: Run, every: boolean): Promise<Removed> {
+async function removeRows(runtime: FilesRuntime, caller: CommandCaller, rows: readonly Content[], now: Date, run: Run, sweep: boolean): Promise<Removed> {
   const gone: { readonly row: Content; readonly objects: number }[] = []
   for (const row of rows) {
     const keys = contentKeysOf(row)
-    if (await removeKeys(runtime, caller, row, keys, now, run, every)) gone.push({ row, objects: keys.length })
+    const removed = await removeKeys(runtime, caller, row, keys, now, run, sweep)
+    if (removed && (sweep || row.availableAt !== null)) gone.push({ row, objects: keys.length })
   }
   if (gone.length > 0) {
     await command(caller, { name: CONTENT_REMOVED, input: { files: gone.length } }, async ({ audit }) => {
@@ -104,7 +108,7 @@ async function removeRows(runtime: FilesRuntime, caller: CommandCaller, rows: re
 export async function removeContent(runtime: FilesRuntime, caller: CommandCaller, fileIds: readonly string[], now: Date = runtime.clock.now()): Promise<Removed> {
   try {
     const rows = await caller.withClient((client) => client.storedFile.findMany({ where: { id: { in: [...fileIds] }, status: 'DELETED', legalHold: false, OR: [{ retainUntil: null }, { retainUntil: { lte: now } }] }, select: CONTENT, orderBy: { id: 'asc' } }))
-    return await removeRows(runtime, caller, rows, now, newRun(), true)
+    return await removeRows(runtime, caller, rows, now, newRun(), false)
   } catch {
     return { files: 0, left: fileIds.length }
   }
@@ -114,7 +118,7 @@ export async function removeContent(runtime: FilesRuntime, caller: CommandCaller
 const waiting = (caller: CommandCaller, now: Date, after: string): Promise<Content[]> =>
   caller.withClient(
     (client) => client.$queryRaw<Content[]>`
-      SELECT f."id", f."companyId", f."storeAccountId", f."storageKey", f."thumbnailKey", f."legalHold", f."retainUntil"
+      SELECT f."id", f."companyId", f."storeAccountId", f."storageKey", f."thumbnailKey", f."legalHold", f."retainUntil", f."availableAt"
         FROM "StoredFile" f
        WHERE f."status" = 'DELETED' AND f."id" > ${after}::uuid AND f."deletedAt" < ${new Date(now.getTime() - SWEEP.restMs)}
          AND NOT f."legalHold" AND (f."retainUntil" IS NULL OR f."retainUntil" <= ${now})
@@ -137,6 +141,14 @@ const nameless = (caller: CommandCaller, now: Date): Promise<{ accountId: string
        ORDER BY 1, 2 LIMIT ${SWEEP.part}`,
   )
 
+/** The small previews of pictures that are not deleted, in the folders of these keys: a preview is named by its copy only (smallKeyOf). */
+async function previewsInUse(caller: CommandCaller, keys: readonly string[]): Promise<Set<string>> {
+  if (keys.length === 0) return new Set()
+  const folders = [...new Set(keys.map((key) => key.slice(0, key.lastIndexOf('/') + 1)))]
+  const rows = await caller.withClient((client) => client.storedFile.findMany({ where: { status: { not: 'DELETED' }, OR: folders.map((folder) => ({ thumbnailKey: { startsWith: folder } })) }, select: { thumbnailKey: true } }))
+  return new Set(rows.map((row) => smallKeyOf(row.thumbnailKey!)))
+}
+
 export interface SweepOptions {
   readonly database: FactoryDatabase
   readonly log: Log
@@ -157,16 +169,18 @@ export async function sweepDeleted(options: SweepOptions): Promise<{ readonly fi
       for (let after = '00000000-0000-0000-0000-000000000000', seen = 0; seen < SWEEP.most; ) {
         const rows = await waiting(caller, now, after)
         if (rows.length === 0) break
-        const done = await removeRows(runtime, caller, rows, now, run, false)
+        const done = await removeRows(runtime, caller, rows, now, run, true)
         counts.files += done.files
         counts.left += done.left
         seen += rows.length
         after = rows.at(-1)!.id
       }
-      for (const { accountId, key } of await nameless(caller, now)) {
-        // The small preview of a deleted file is named by its copy only: it had its turn above.
-        if (run.asked.has(key)) continue
-        if (await removeKeys(runtime, caller, { storeAccountId: accountId, legalHold: false, retainUntil: null }, [key], now, run, false)) counts.copies++
+      const left = await nameless(caller, now)
+      const used = await previewsInUse(caller, left.map(({ key }) => key))
+      for (const { accountId, key } of left) {
+        // A small preview: of a picture in use it stays, of a deleted one it had its turn above.
+        if (used.has(key) || run.asked.has(key)) continue
+        if (await removeKeys(runtime, caller, { storeAccountId: accountId, legalHold: false, retainUntil: null }, [key], now, run, true)) counts.copies++
         else counts.left++
       }
     } catch (error) {

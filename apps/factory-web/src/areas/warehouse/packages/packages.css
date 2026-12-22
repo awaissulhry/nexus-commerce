@@ -104,6 +104,11 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
+/* What to look at first is a sentence: it wraps inside the card, a pill is one line by itself. */
+.fw-opk-facts .nds-pill {
+  height: auto;
+  white-space: normal;
+}
 .fw-opk-facts svg,
 .fw-opk-foot svg {
   flex: none;

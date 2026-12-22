@@ -110,7 +110,7 @@ function Page() {
   const done = actions.onDone
   const close = actions.onCloseWindow
   // owb-of-wf2 (W1–W3): the design's 8 tabs with their counts, and its view switch "Sheet | List" — the same for both views.
-  const filters = { items: filtersOf(model.counts, t), active: model.filter, onPick: (id: string) => isSheetFilter(id) && actions.onFilter(id) }
+  const filters = { items: filtersOf(model.counts, t, model.withdrawnShown), active: model.filter, onPick: (id: string) => isSheetFilter(id) && actions.onFilter(id) }
   const viewSwitch = (
     <SegmentedControl
       size="sm"

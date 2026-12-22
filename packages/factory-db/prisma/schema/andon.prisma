@@ -176,6 +176,8 @@ model HelpCall {
   waiting   OffStandardEntry[]
   /// The incident report that was made of it (safety).
   incident  Incident?
+  // phone-alarm.prisma: how it rang on the phones of the people who must come.
+  alarm     CallAlarm?
   comers    HelpCallComer[]
 
   @@unique([tenantId, deviceId, clientEventId])

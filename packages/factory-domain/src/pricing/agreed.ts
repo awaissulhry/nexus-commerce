@@ -40,6 +40,10 @@ export const AGREED_YEAR_MAX = 2999
 
 type Words = { readonly en: string; readonly it: string }
 
+/** How long our yes to an asked price is taken back: a slip of the finger is seen at once; later the customer counts on it. */
+export const YES_UNDO_MINUTES = 10
+export const yesMayBeUndone = (answeredAt: Date | null, now: Date): boolean => answeredAt !== null && now.getTime() - answeredAt.getTime() <= YES_UNDO_MINUTES * 60_000
+
 /** Every refusal of the agreed prices, in the person's words (English for the office; the portal person's language there). */
 export const AGREED_WORDS = Object.freeze({
   price: { en: 'Type a number, or a sum like =500+20.', it: 'Serve un numero, o una somma come =500+20.' },
@@ -57,6 +61,7 @@ export const AGREED_WORDS = Object.freeze({
   notAChoicePortal: { en: 'This product in this material is not one you can ask a price for.', it: 'Per questo prodotto in questo materiale non potete chiedere un prezzo.' },
   stale: { en: 'Somebody changed these prices just now. They are read again.', it: 'Qualcuno ha appena cambiato questi prezzi. Vengono letti di nuovo.' },
   gone: { en: 'This price is not here any more. The prices are read again.', it: "Questo prezzo non c'è più. I prezzi vengono letti di nuovo." },
+  tooLate: { en: 'This yes is older than ten minutes: the customer counts on it. Type a new price instead: it is an offer.', it: 'Questo sì ha più di dieci minuti: il cliente ci conta. Scrivi invece un prezzo nuovo: è un’offerta.' },
   nothingBefore: { en: 'Nothing was agreed before this price: type another price instead.', it: 'Prima di questo prezzo non era concordato niente: scrivi un altro prezzo.' },
   yesWaits: { en: 'A yes to this price waits already.', it: 'Per questo prezzo c’è già un sì in attesa.' },
   yesFinal: { en: 'The factory has your yes already. Ask for a better price to change it.', it: 'La fabbrica ha già ricevuto il vostro sì. Chiedete un prezzo migliore per cambiarlo.' },

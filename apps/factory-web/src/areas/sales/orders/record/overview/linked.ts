@@ -106,6 +106,9 @@ interface LinkedInput {
   readonly readOnly: boolean
 }
 
+/** The customer's own person sent this order in the portal: so nobody of ours typed it. */
+export const sentByCustomer = (order: Pick<Order, 'chain'>): boolean => !!order.chain.portalOrder?.sentBy
+
 const DEPOSIT_SAID = new Set(['NOT_NEEDED', 'PAID', 'WAIVED', 'MISSING'])
 const FINAL: readonly Order['status'][] = ['CLOSED', 'CANCELLED']
 
@@ -166,8 +169,8 @@ export function linkedRowsOf(input: LinkedInput): LinkedView {
       ? [{ kind: 'quote' as const, number: quote.number, revision: quote.revision, href: can.viewQuotes ? `${prefix}/sales/quotes/${quote.id}` : null }]
       : input.madeFrom
         ? [{ kind: 'origin' as const, words: phrase('chain.fromRequest', { number: input.madeFrom.number }), href: `${prefix}/sales/incoming/${encodeURIComponent(input.madeFrom.id)}` }]
-        : input.madeFrom === null
-          ? [{ kind: 'origin' as const, words: phrase('chain.noQuote'), href: null }]
+        : input.madeFrom === null || sentByCustomer(order)
+          ? [{ kind: 'origin' as const, words: phrase(sentByCustomer(order) ? 'chain.fromPortal' : 'chain.noQuote'), href: null }]
           : []),
     // The deposit, but not while it is open: an open deposit is its waiting row ("The deposit is open", P rec.js:519 — one place per
     // fact). owr-s2-f15dep: "Not asked" is said here (the deposit strip that said it is gone). F-OM-104 (P0-B11): the door is Money › Payments.

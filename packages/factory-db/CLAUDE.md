@@ -902,6 +902,9 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
    everybody or its buyer; `documentLookId`, `paperWords` and `paperKept` (never on a draft) are frozen from the issue on by
    `factory_invoice_guard` as it is — and StoredFile: a picture a used look shows, or the logo an issued invoice was made with, is
    not removed; no earlier function redefined),
+   `…_phone_alarm_guards` (the alarm on a phone that sleeps, after its generated `…_phone_alarm_schema`: PhoneAlarm, CallAlarm, CallRing;
+   a phone's push address and sealed keys stand there only while its alarm is on, and only for the one person of a phone of their own;
+   none of the three is deleted; no earlier function is made again),
    `…_shipping_take_back_guards` (a wrong shipment taken back on a later day, no schema folder of its own: it redefines
    `factory_shipment_carriers_check` from `…_order_page_guards`: a shipment leaves a day's sheet the app closed by itself, only in the
    move SHIPPED back to PACKED with SHIP_UNDO; a sheet a person closed keeps it),
@@ -951,6 +954,8 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
    when the line or the draft goes; it redefines the buying depth's `factory_purchase_request_guard`, every other rule word for word),
    `…_order_and_price_rules_together_guards` (after all of them: the four functions two of them both redefined, each with the rules of
    both; a folder that redefines one of them again starts from this text, and `rules-together.pg` says so),
+   `…_rules_together_again_guards` (a folder that ran is never changed: the deposit's function once more, whole, with the newer rule of
+   `…_deposit_right_part_stays_guards`),
    `…_floor_warehouse_place_guards` (a person who said "I am at the warehouse" on their phone, `FloorSession.atWarehouse`, stands at no
    department and no station, so a call for help never names the table they stood at before)):
    triggers, partial unique indexes and deferred

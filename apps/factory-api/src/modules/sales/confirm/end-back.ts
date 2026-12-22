@@ -139,6 +139,17 @@ export async function closeBackFactsOf(db: Reader, order: OrderRow) {
   return { status: order.status, from: text(row?.before, 'status') as SalesOrderStatus | null, settled: (await orderSettlement().settlementOf(db, order)).settled }
 }
 
+/**
+ * How many questions ended with the close (asks to the customer, its own asks and wishes: orders/asks-follow, one history row names them). An ask
+ * that ended is final, in the customer's words too: opening the order again never wakes it, so it is counted and said before the press.
+ */
+export async function asksEndedWith(db: Reader, order: Pick<OrderRow, 'id' | 'status' | 'closedAt'>): Promise<number> {
+  if (order.status !== 'CLOSED' || !order.closedAt) return 0
+  const rows = await db.auditLog.findMany({ where: { recordType: 'SalesOrder', recordId: order.id, action: 'orders.endAsks', at: { gte: order.closedAt } }, select: { after: true } })
+  const size = (after: unknown, key: string): number => { const ids = (after as Record<string, unknown> | null)?.[key]; return Array.isArray(ids) ? ids.length : 0 }
+  return rows.reduce((sum, row) => sum + size(row.after, 'approvalRequestIds') + size(row.after, 'lineAskIds') + size(row.after, 'changeRequestIds'), 0)
+}
+
 export async function takeCloseBack(caller: CommandCaller, orderId: string, body: BackBody, idempotencyKey?: string) {
   const context = officeContextOf(caller)
   const seen = await officeOrder(caller, orderId, ORDERS_VIEW)

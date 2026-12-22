@@ -116,6 +116,7 @@
       "REMINDER": "Promemoria tornati",
       "WORK_ORDER_CHANGE": "Modifiche degli ordini di lavoro da applicare",
       "DESIGNER_WAITS": "Parole e grafiche dei designer da guardare e inviare",
+      "PAPER_MISSING": "Documenti che i capi controllati aspettano",
       "MACHINE_BROKEN": "Macchine che aspettano qualcuno",
       "HURT_REPORT": "Chiamate per una persona ferita senza segnalazione",
       "LEFT_SIGN_IN_OPEN": "Chi è uscito e può ancora entrare",
@@ -496,7 +497,7 @@
       "DELIVERY_ADDRESS.blocks": "Nessun ordine né spedizione va lì finché non lo approvi; accettare una richiesta del cliente che lo nomina lo approva anche.",
       "CHANGE_ORDER.SUBMITTED": "L'ordine di modifica {number} per {style} aspetta la tua approvazione: {title}.",
       "CHANGE_ORDER.blocks": "La nuova revisione non viene rilasciata finché ogni approvatore richiesto non dice sì.",
-      "SMV_CHANGE.PROPOSED": "Operazione {code}: una modifica del tempo standard a {minutes} minuti dal {effectiveDate} aspetta la tua approvazione.",
+      "SMV_CHANGE.PROPOSED": "Operazione {code}: il tempo per un pezzo cambia a {minutes} minuti dal {effectiveDate}. Aspetta il tuo sì.",
       "SMV_CHANGE.blocks": "Cicli, tariffe a cottimo e costi restano sui minuti attuali finché una seconda persona non la approva.",
       "PLAN_VERSION.SUBMITTED": "Il piano di ispezione {code} versione {number} aspetta la tua approvazione.",
       "PLAN_VERSION.blocks": "Le ispezioni usano la versione approvata finché una seconda persona non approva questa.",
@@ -582,7 +583,7 @@
           "SHIPPING": "la spedizione"
         },
         "heldReason": {
-          "DMARC_FAIL": "l'indirizzo del mittente non ha superato il controllo DMARC",
+          "DMARC_FAIL": "non abbiamo potuto verificare chi l’ha mandata",
           "SPAM": "sembra spam",
           "UNKNOWN_SENDER": "il mittente non è un contatto del record",
           "THREAD_CLOSED": "il thread a cui risponde è chiuso"
@@ -687,6 +688,13 @@
       "DESIGNER_WAITS.blocks": "Il cliente non riceve nulla finché non rispondi.",
       "why.DESIGNER_WAITS.threads_groups_manageOwn": "Decidi tu cosa va a questo cliente.",
       "why.DESIGNER_WAITS.threads_groups_manage": "Decidi tu cosa va a questo cliente.",
+      "PAPER_MISSING.DECLARATION": "Manca la dichiarazione UE di {style}.",
+      "PAPER_MISSING.USER_INFORMATION": "Manca il foglio per l’utilizzatore di {style}.",
+      "PAPER_MISSING.BOTH": "Mancano la dichiarazione UE e il foglio per l’utilizzatore di {style}.",
+      "PAPER_MISSING.CERTIFICATE": "Nessun certificato copre {style}.",
+      "PAPER_MISSING.blocks": "Controllati e in attesa: {baskets}.",
+      "why.PAPER_MISSING.compliance_declarations_manage": "Aggiungi tu le dichiarazioni e i fogli per l’utilizzatore.",
+      "why.PAPER_MISSING.compliance_certificates_manage": "Tieni tu i certificati.",
       "MACHINE_BROKEN.NOT_SAFE": "{machine} non è sicura ed è bloccata: {wrong}. Non ci va ancora nessuno.",
       "MACHINE_BROKEN.REPORTED": "{machine} è rotta: {wrong}. Non ci va ancora nessuno.",
       "MACHINE_BROKEN.CALLED": "{machine} chiede aiuto per una macchina: {wrong}.",
@@ -942,7 +950,7 @@
     "heldReason": {
       "DMARC_FAIL": {
         "short": "Mittente non confermato",
-        "body": "Il dominio del mittente non ha superato il controllo DMARC: l'email potrebbe non venire da chi dice. Sbloccala solo se sai che è autentica."
+        "body": "Non abbiamo potuto verificare chi ha mandato questa email: potrebbe non venire da chi dice. Sbloccala solo se sai che è autentica."
       },
       "SPAM": {
         "short": "Sembra spam",
@@ -956,10 +964,6 @@
         "short": "Conversazione chiusa",
         "body": "Risponde a una conversazione chiusa. Sbloccala per metterla comunque in quella conversazione, oppure assegnala a un altro record."
       }
-    },
-    "putAway": {
-      "short": "Società messa via",
-      "body": "Risponde a una nostra conversazione, ma questa società è messa via: lì nessuno guarda. Assegnala a un record di un’altra società, riapri la società, o butta l’email."
     },
     "whyTitle": {
       "TRIAGE": "Nessun record trovato",
@@ -1122,6 +1126,10 @@
       "forbidden": "Non puoi smistare la posta di questa azienda.",
       "notFound": "Questa email non c'è più.",
       "unavailable": "Il server della fabbrica non ha risposto. Controlla la connessione e riprova."
+    },
+    "putAway": {
+      "short": "Società messa via",
+      "body": "Risponde a una nostra conversazione, ma questa società è messa via: lì nessuno guarda. Assegnala a un record di un’altra società, riapri la società, o butta l’email."
     }
   },
   "myProjects": {

@@ -119,6 +119,11 @@ import { routingCheckpointHandlers } from './modules/product/routing-depth/check
 // B-W2b-96: machine requests nobody acknowledged escalate by their routing rule.
 import { escalationCron } from './modules/plant/requests/escalation'
 import { callEscalationCron } from './modules/production/calls/escalation'
+// A call for help on the phones that sleep: the first ring (worker), and again until somebody comes (scheduler).
+import { callRingHandler } from './modules/production/calls/phone-ring/handler'
+import { ringAgainClock } from './modules/production/calls/phone-ring/again'
+import { forgetRingsCron } from './modules/production/calls/phone-ring/forget'
+import { watchPushKeys } from './platform/notifications/push/key-print'
 // B-W2b-108: CAPA actions reminded before their due day and escalated when overdue (tasks).
 import { capaRemindersCron } from './modules/quality/capa/reminders'
 // B-W2b-124: the reminders of statutory machine checks whose window opened.
@@ -359,6 +364,7 @@ const W2B_394_HANDLERS: readonly EventHandler[] = [mailRouteHandler(), inquiryFr
 const W2B_398_HANDLERS: readonly EventHandler[] = [customerNoticeHandler(), takenBackNoticeHandler(), trackingProblemsHandler(), carrierPodHandler(), returnLabelsUsedHandler(), paperCameHandler()]
 /** A customer's packages: a piece that quality released joins, a shipment that left or was cancelled is followed. */
 const PACKAGE_HANDLERS: readonly EventHandler[] = packageHandlers()
+const CALL_RING_HANDLERS: readonly EventHandler[] = [callRingHandler()]
 // B-W2b-407: a receipt posted or reversed, a supplier invoice approved or voided → its purchase price variances; a shipment left or came back from the carrier → its cost of goods sold (GATE-ACCOUNTANT: only while the company's switch is on).
 const W2B_407_HANDLERS: readonly EventHandler[] = [...ppvHandlers(), ...costOfSalesHandlers()]
 // B-W2b-428: an order, a shipment, a scan, a cost entry or a receipt → that company's facts of the day rebuilt (quiet 5 minutes).
@@ -452,6 +458,8 @@ try {
 const redis = queueConnection(env.FACTORY_REDIS_URL)
 redis.on('error', (error) => log.warn({ err: error }, 'redis is unreachable'))
 const kit = openQueues({ connection: redis, prefix })
+// A phone turns its alarm on at the API; the worker and the scheduler ring it: all three need the same push keys.
+watchPushKeys({ redis, prefix, role: mode, log })
 
 const stops: Array<() => Promise<void>> = []
 if (mode === 'worker') {
@@ -464,7 +472,7 @@ if (mode === 'worker') {
   await moveLiftsAll({ database, log }).catch((error) => log.error({ err: error }, 'the unblocked addresses could not be moved at start'))
   await writeStepsAll({ database, log }).catch((error) => log.error({ err: error }, 'the first-load steps could not be written at start'))
   const relay = startRelay({ database, publish: queuePublisher(kit), log })
-  const workers = startEventWorkers({ kit, handlers: [...HANDLERS, ...W2A_20_HANDLERS, ...W2A_32_HANDLERS, ...W2A_33_HANDLERS, ...W2A_55_HANDLERS, ...MONEY_PRESS_HANDLERS, ...W2A_61_HANDLERS, ...W2A_62_HANDLERS, ...W2B_15_HANDLERS, ...W2B_40_HANDLERS, ...W2B_37_HANDLERS, ...W2B_42_HANDLERS, ...W2B_43_HANDLERS, ...W2B_101_HANDLERS, ...W2B_118_HANDLERS, ...W2B_125_HANDLERS, ...W2B_135_HANDLERS, ...W2B_160_HANDLERS, ...W2B_167_HANDLERS, ...W2B_185_HANDLERS, ...W2B_170_HANDLERS, ...W2B_200_HANDLERS, ...W2B_184_HANDLERS, ...W2B_225_HANDLERS, ...W2B_251_HANDLERS, ...W2B_260_HANDLERS, ...W2B_256_HANDLERS, ...W2B_263_HANDLERS, ...W2B_313_HANDLERS, ...W2B_292_HANDLERS, ...W2B_305_HANDLERS, ...W2B_304_HANDLERS, ...W2B_317_HANDLERS, ...W2B_294_HANDLERS, ...W2B_340_HANDLERS, ...W2B_377_HANDLERS, ...W2B_386_HANDLERS, ...W2B_393_HANDLERS, ...W2B_394_HANDLERS, ...W2B_398_HANDLERS, ...W2B_407_HANDLERS, ...W2B_428_HANDLERS, ...W2B_401_HANDLERS, ...W2B_402_HANDLERS, ...W2B_405_HANDLERS, ...W2B_395_HANDLERS, ...W2B_GB02_HANDLERS, ...W2B_PR17_HANDLERS, ...W2B_PR42B_HANDLERS, ...W2B_PR43B_HANDLERS, ...W2B_SA52_HANDLERS, ...W2B_OP30_HANDLERS, ...PACKAGE_HANDLERS], database, live: redis, log })
+  const workers = startEventWorkers({ kit, handlers: [...HANDLERS, ...W2A_20_HANDLERS, ...W2A_32_HANDLERS, ...W2A_33_HANDLERS, ...W2A_55_HANDLERS, ...MONEY_PRESS_HANDLERS, ...W2A_61_HANDLERS, ...W2A_62_HANDLERS, ...W2B_15_HANDLERS, ...W2B_40_HANDLERS, ...W2B_37_HANDLERS, ...W2B_42_HANDLERS, ...W2B_43_HANDLERS, ...W2B_101_HANDLERS, ...W2B_118_HANDLERS, ...W2B_125_HANDLERS, ...W2B_135_HANDLERS, ...W2B_160_HANDLERS, ...W2B_167_HANDLERS, ...W2B_185_HANDLERS, ...W2B_170_HANDLERS, ...W2B_200_HANDLERS, ...W2B_184_HANDLERS, ...W2B_225_HANDLERS, ...W2B_251_HANDLERS, ...W2B_260_HANDLERS, ...W2B_256_HANDLERS, ...W2B_263_HANDLERS, ...W2B_313_HANDLERS, ...W2B_292_HANDLERS, ...W2B_305_HANDLERS, ...W2B_304_HANDLERS, ...W2B_317_HANDLERS, ...W2B_294_HANDLERS, ...W2B_340_HANDLERS, ...W2B_377_HANDLERS, ...W2B_386_HANDLERS, ...W2B_393_HANDLERS, ...W2B_394_HANDLERS, ...W2B_398_HANDLERS, ...W2B_407_HANDLERS, ...W2B_428_HANDLERS, ...W2B_401_HANDLERS, ...W2B_402_HANDLERS, ...W2B_405_HANDLERS, ...W2B_395_HANDLERS, ...W2B_GB02_HANDLERS, ...W2B_PR17_HANDLERS, ...W2B_PR42B_HANDLERS, ...W2B_PR43B_HANDLERS, ...W2B_SA52_HANDLERS, ...W2B_OP30_HANDLERS, ...PACKAGE_HANDLERS, ...CALL_RING_HANDLERS], database, live: redis, log })
   stops.push(() => relay.stop(), () => workers.close())
 } else {
   const crons: CronJob[] = [outboxLagCron({ database, kit, log }), rolesSyncCron({ database, log }), certificateExpiryCron({ database, log }), sdiPollCron({ database, log }), trackingPollCron({ database, log }), nightlyPlanCron({ database, log }), exportExpiryCron({ database, log })]
@@ -582,8 +590,11 @@ if (mode === 'worker') {
   // B-PR-45: every 15 minutes, the open issues whose step came (raise + 1 working day → the customer's backup, else the production
   // managers; + 2 → the Owner and Admin; 08:00 company time), one system command per batch and step, each person checked on the order.
   crons.push(issueEscalationCron({ database, log }))
+  // Which phone showed which call for help is kept 90 days.
+  crons.push(forgetRingsCron({ database, log }))
   // B-W2b-415: every cron's tick writes its run per tenant; the Run-now poller runs a person's request once, for that tenant.
-  const scheduler = startCrons(recordedCrons(crons, { database, redis, prefix, log }), { redis, prefix, log })
+  // The alarm's clock ticks every few seconds and writes no run (./modules/production/calls/phone-ring/again.ts says why).
+  const scheduler = startCrons([...recordedCrons(crons, { database, redis, prefix, log }), ringAgainClock({ database, log })], { redis, prefix, log })
   stops.push(() => scheduler.stop())
 }
 log.info({ prefix, environment: env.FACTORY_ENV }, `factory-${mode} started`)

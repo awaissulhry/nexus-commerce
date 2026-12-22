@@ -73,16 +73,21 @@ async function night(hours = 2) {
 }
 
 let shade = 0
-/** A picture of its own, uploaded and confirmed. */
-async function uploaded(): Promise<string> {
+/** A picture of its own, announced; `put` sends its bytes. */
+async function announced() {
   const data = new Uint8ClampedArray(400 * 300 * 3).fill((shade += 7) % 256)
   const body = encodeJpeg({ width: 400, height: 300, channels: 3, data }, 90)
-  const announced = await call('POST', '/files', { companyId: company, recordType: 'Quote', recordId: quote, kind: 'PHOTO', originalName: 'made-up-name.jpg', contentType: 'image/jpeg', sizeBytes: body.length, sha256: sha256(body) })
-  expect(announced.statusCode, announced.body).toBe(201)
-  const { file, upload } = announced.json() as { file: { id: string }; upload: { url: string; headers: Record<string, string> } }
-  expect((await app.inject({ method: 'PUT', url: upload.url, headers: upload.headers, payload: Buffer.from(body) })).statusCode).toBe(200)
-  expect((await call('POST', `/files/${file.id}/complete`)).statusCode).toBe(200)
-  return file.id
+  const answer = await call('POST', '/files', { companyId: company, recordType: 'Quote', recordId: quote, kind: 'PHOTO', originalName: 'made-up-name.jpg', contentType: 'image/jpeg', sizeBytes: body.length, sha256: sha256(body) })
+  expect(answer.statusCode, answer.body).toBe(201)
+  const { file, upload } = answer.json() as { file: { id: string }; upload: { url: string; headers: Record<string, string> } }
+  return { id: file.id, put: async () => expect((await app.inject({ method: 'PUT', url: upload.url, headers: upload.headers, payload: Buffer.from(body) })).statusCode).toBe(200) }
+}
+/** … uploaded and confirmed. */
+async function uploaded(): Promise<string> {
+  const { id, put } = await announced()
+  await put()
+  expect((await call('POST', `/files/${id}/complete`)).statusCode).toBe(200)
+  return id
 }
 /** … with its copies, and the keys of all three. */
 async function picture() {
@@ -176,6 +181,18 @@ describe('a deleted picture is gone', () => {
     expect(await night(50)).toMatchObject({ asked: 0, lines: [] })
   })
 
+  it('deleted while it was still being uploaded: nobody says it is gone before the upload can no longer arrive, and the night takes it', async () => {
+    const { id, put } = await announced()
+    const [row] = await admin<{ key: string }>('SELECT "storageKey" AS key FROM "StoredFile" WHERE id = $1', [id])
+    expect((await call('DELETE', `/files/${id}`)).statusCode).toBe(200)
+    expect(await markers(id)).toEqual([])
+    await put()
+    expect(inStore(row!.key)).toBe(true)
+    expect((await night()).counts).toEqual({ files: 1, copies: 0, left: 0, failed: 0 })
+    expect(inStore(row!.key)).toBe(false)
+    expect(await markers(id)).toEqual([{ after: { objects: 1 } }])
+  })
+
   it('whoever deleted it, also long ago: the sweep takes what was left', async () => {
     const [one, two] = [await picture(), await picture()]
     for (const { id } of [one, two]) await deletedOnly(id)
@@ -209,6 +226,15 @@ describe('a deleted picture is gone', () => {
     expect((await night()).counts).toEqual({ files: 0, copies: 2, left: 0, failed: 0 })
     expect(copies.map(inStore)).toEqual([false, false])
     expect((await night(26)).asked).toBe(0)
+  })
+
+  it('the small preview of a picture in use stays, also when the ledger holds a removal of it that failed', async () => {
+    const { keys } = await picture()
+    refuses.add(keys[2])
+    await expect(processFiles().storage.remove(system(), store, { key: keys[2], legalHold: false, retainUntil: null }, new Date())).rejects.toThrow()
+    refuses.clear()
+    expect(await night()).toMatchObject({ counts: { files: 0, copies: 0, left: 0, failed: 0 }, asked: 0 })
+    expect(keys.map(inStore)).toEqual([true, true, true])
   })
 
   it('a file the store never gives up does not stand in the way of those after it', async () => {

@@ -33,7 +33,8 @@ import { findMarkers, markersOf, walkWorkOrderRoutes, type Marker, type OfficeSe
  * (ORDER BY), and each route is swept once per PICK — up to MAX_PICKS of A's records per model, never fewer than two when A has
  * two: the first in that order (the one the sweep always sent), then the records whose linked rows (the rows of every model
  * that names them: a style's assignments, a work order's inspections …) cover the kinds of rows the picks before had none of.
- * A leak cannot hide behind an empty first record. A route is swept again only while its request names other records of A's.
+ * A leak cannot hide behind an empty first record. A route is swept again only while its request names other records of A's. Of a model whose
+ * records answer by what became of them (OWN_KINDS: a stock move) one of each kind is sent.
  */
 
 export type Json = Record<string, any>
@@ -219,6 +220,8 @@ export function createWallSweep(options: WallSweepOptions): WallSweep {
     if (model.name === 'Party') return `SELECT x.id FROM ${t} x WHERE x.id = '${ids.a}'`
     // op-fx10: every list in a fixed order (`ORDER BY x.id`), never the order the table happens to hold its rows in.
     if (model.name === 'Style') return `SELECT x.id FROM ${t} x WHERE x."brandPartyId" = '${ids.a}'${tenant} ORDER BY x.id`
+    // A stock move is A's by its work order, or by the lot A sent us.
+    if (model.name === 'StockMove') return `SELECT x.id FROM ${t} x WHERE (x."workOrderId" IN (SELECT id FROM "WorkOrder" WHERE "partyId" = '${ids.a}' OR id IN ${mixed}) OR x."lotId" IN (SELECT id FROM "Lot" WHERE "ownerPartyId" = '${ids.a}'))${tenant} ORDER BY x.id`
     if (has(model, 'workOrderId')) return `SELECT x.id FROM ${t} x JOIN "WorkOrder" o ON o.id = x."workOrderId" WHERE (o."partyId" = '${ids.a}' OR o.id IN ${mixed})${tenant} ORDER BY x.id`
     if (has(model, 'workOrderSizeId')) return `SELECT x.id FROM ${t} x JOIN "WorkOrderSize" c ON c.id = x."workOrderSizeId" JOIN "WorkOrder" o ON o.id = c."workOrderId" WHERE (o."partyId" = '${ids.a}' OR o.id IN ${mixed})${tenant} ORDER BY x.id`
     if (has(model, 'partyId')) return `SELECT x.id FROM ${t} x WHERE x."partyId" = '${ids.a}'${tenant} ORDER BY x.id`
@@ -268,6 +271,18 @@ export function createWallSweep(options: WallSweepOptions): WallSweep {
   // ---- op-fx10: the picks — more than one of A's records per model, those with linked rows first -----------------------------
   /** At most this many of A's records of one model are sent, each in a sweep of its own. */
   const MAX_PICKS = 3
+  /**
+   * What became of a record can decide the answer before the wall does ("something is cut from it already"), and its linked rows do not tell it.
+   * Of these models one record of A's of EACH kind is sent, however many kinds there are: a leak is found every time, not when a random id
+   * happens to name the right record.
+   */
+  const OWN_KINDS: Readonly<Record<string, string>> = {
+    StockMove: `x."reason"::text || CASE
+      WHEN x."reversalOfId" IS NOT NULL THEN ', a way back'
+      WHEN EXISTS (SELECT 1 FROM "StockMove" r WHERE r."reversalOfId" = x."id") THEN ', taken back'
+      WHEN EXISTS (SELECT 1 FROM "CutLog" c WHERE c."hideId" = x."hideId" AND c."workOrderId" = x."workOrderId") THEN ', cut from'
+      ELSE '' END || CASE WHEN x."workOrderId" IS NULL THEN ', of no work' ELSE '' END`,
+  }
   /** Per model, the records of A's the rounds of a route send: picks[0] in round 0, picks[1] in round 1 … */
   const picks = new Map<string, string[]>()
   /** The round of the route being swept (0 outside a sweep). */
@@ -316,6 +331,13 @@ export function createWallSweep(options: WallSweepOptions): WallSweep {
         if (!best || (chosen.length >= 2 && best.key[0] === 0)) break
         chosen.push(best.id)
         for (const kind of kinds.get(best.id) ?? []) covered.add(kind)
+      }
+      const kind = OWN_KINDS[model]
+      if (kind) {
+        const table = modelByName(model)!.table
+        const each = await admin<{ id: string }>(`SELECT DISTINCT ON (kind) id FROM (SELECT x.id::text AS id, ${kind} AS kind FROM "${table}" x WHERE x.id IN (${ownershipSql(modelByName(model)!)})) k ORDER BY kind, id`)
+        for (const { id } of each) if (!chosen.includes(id)) chosen.push(id)
+        for (const id of chosen) aIds.add(id)
       }
       picks.set(model, chosen)
     }
@@ -793,12 +815,13 @@ export function createWallSweep(options: WallSweepOptions): WallSweep {
   const called: Called[] = []
   const failures: Finding[] = []
 
-  /** op-fx10: one route, once per round while its request names records of A's no round before named (MAX_PICKS at most). */
+  /** op-fx10: one route, once per round while its request names records of A's no round before named (as many rounds as the longest list of picks). */
   async function sweep(route: RouteFacts, variant: Json = {}): Promise<Finding[]> {
     const findings: Finding[] = []
     const asked = new Set<string>()
     try {
-      for (round = 0; round < MAX_PICKS; round++) {
+      const rounds = Math.max(MAX_PICKS, ...[...picks.values()].map((list) => list.length))
+      for (round = 0; round < rounds; round++) {
         const request = await requestOf(route, variant)
         const named = namedIds(request).sort().join(' ')
         if (round > 0 && (named === '' || asked.has(named))) break

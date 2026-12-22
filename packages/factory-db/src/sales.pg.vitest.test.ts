@@ -27,7 +27,8 @@ import { loadOwnership, loadSchema } from './tools'
  *   - an order is made from an ACCEPTED version of its own company's quote; its lines change only while it is
  *     CONFIRMED, IN_PRODUCTION or READY; CLOSED comes only from SHIPPED, CANCELLED (with a reason) only before
  *     shipping, and both are final; the first promised date is set once;
- *   - a deposit request keeps its amount and moves only OPEN → PAID | WAIVED | CANCELLED;
+ *   - a deposit request keeps its amount and moves OPEN → PAID | WAIVED | CANCELLED; a PAID one goes back to OPEN only when nothing but the
+ *     payment goes with it, its money is off it and no draft of its deposit invoice stands (…_deposit_right_part_stays_guards);
  *   - the seed is idempotent.
  * The refusals are check_violation (SQLSTATE 23514); their messages are read through the scoped client's raw SQL.
  */
@@ -518,7 +519,7 @@ describe('a sales order', () => {
 })
 
 describe('a deposit request', () => {
-  it('keeps its amount and moves only OPEN → PAID | WAIVED | CANCELLED', async () => {
+  it('keeps its amount; moves OPEN → PAID | WAIVED | CANCELLED, and PAID → OPEN when only the payment goes', async () => {
     const asOffice = (text: string, ...values: unknown[]) => run(office(a), text, ...values)
     const id = salesA.depositRequestId
     await expect(asOffice('UPDATE "DepositRequest" SET amount = 1 WHERE id = $1::uuid', id)).rejects.toThrow(/the amount, currency, kind, fiscal decision, party and version .* never change/)
@@ -527,7 +528,55 @@ describe('a deposit request', () => {
     await expect(asOffice(`UPDATE "DepositRequest" SET status = 'PAID' WHERE id = $1::uuid`, id)).rejects.toThrow(/is PAID with the wrong payment time/)
     expect(await asOffice(`UPDATE "DepositRequest" SET "dueDate" = "dueDate" + 7 WHERE id = $1::uuid`, id)).toBe(1)
     expect(await asOffice(`UPDATE "DepositRequest" SET status = 'PAID', "paidAt" = now() WHERE id = $1::uuid`, id)).toBe(1)
-    await expect(asOffice(`UPDATE "DepositRequest" SET status = 'OPEN', "paidAt" = NULL WHERE id = $1::uuid`, id)).rejects.toThrow(/is PAID; it never changes/)
+    // A paid one changes in nothing, and goes nowhere but back to OPEN.
+    await expect(asOffice(`UPDATE "DepositRequest" SET "dueDate" = "dueDate" + 7 WHERE id = $1::uuid`, id)).rejects.toThrow(/is PAID; it never changes/)
+    await expect(asOffice(`UPDATE "DepositRequest" SET "paidAt" = now() - interval '1 day' WHERE id = $1::uuid`, id)).rejects.toThrow(/is PAID; it never changes/)
+    for (const status of ['WAIVED', 'CANCELLED']) {
+      await expect(asOffice(`UPDATE "DepositRequest" SET status = $2::"DepositRequestStatus", "paidAt" = NULL, "statusNote" = 'Made up.' WHERE id = $1::uuid`, id, status), status).rejects.toThrow(/is PAID; it never changes/)
+    }
+    // Said paid by mistake (202612231505): it is asked for again, and only what the payment wrote goes with it.
+    await expect(asOffice(`UPDATE "DepositRequest" SET status = 'OPEN' WHERE id = $1::uuid`, id)).rejects.toThrow(/is OPEN with the wrong payment time/)
+    await expect(asOffice(`UPDATE "DepositRequest" SET status = 'OPEN', "paidAt" = NULL, "dueDate" = "dueDate" + 7 WHERE id = $1::uuid`, id)).rejects.toThrow(/is PAID; it never changes/)
+    await expect(asOffice(`UPDATE "DepositRequest" SET status = 'OPEN', "paidAt" = NULL, amount = 1 WHERE id = $1::uuid`, id)).rejects.toThrow(/never change/)
+    // Not while a draft of its own invoice stands (202612231511: what is issued is weighed at the end of the transaction).
+    const invoice = randomUUID()
+    await as(office(a), (client) =>
+      client.invoice.create({
+        data: {
+          id: invoice,
+          companyId: A.companyA,
+          buyerPartyId: A.P1,
+          docType: 'TD02',
+          priceBasis: 'NET',
+          billTo: { name: 'Seed Customer One S.r.l.' },
+          netTotal: 10_000,
+          vatTotal: 2_200,
+          grossTotal: 12_200,
+          vatSummary: [{ rate: '22.00', nature: null, legalRef: null, taxable: 10_000, vat: 2_200, rounding: 0 }],
+          salesOrderId: salesA.orderId,
+          depositRequestId: id,
+          createdById: a.actorId,
+        },
+        select,
+      }),
+    )
+    const reopen = () => asOffice(`UPDATE "DepositRequest" SET status = 'OPEN', "paidAt" = NULL WHERE id = $1::uuid`, id)
+    await expect(reopen()).rejects.toThrow(/has a draft of its deposit invoice; issue or delete it first/)
+    await admin('DELETE FROM "Invoice" WHERE id = $1', [invoice])
+    expect(await reopen()).toBe(1)
+    // Nor while the money that pays it is still on it: said at the end of the transaction.
+    const [request] = await admin('SELECT amount, currency FROM "DepositRequest" WHERE id = $1', [id])
+    await as(office(a), (client) =>
+      client.$transaction(async (tx) => {
+        const paymentId = randomUUID()
+        const placed = { companyId: A.companyA, partyId: A.P1, amount: Number(request!.amount), createdById: a.actorId }
+        await tx.payment.create({ data: { id: paymentId, ...placed, method: 'BANK_TRANSFER', currency: String(request!.currency), receivedOn: new Date('2026-11-05T00:00:00.000Z'), externalRef: 'MADE-UP-TRN-1' }, select })
+        await tx.paymentAllocation.create({ data: { id: randomUUID(), ...placed, paymentId, depositRequestId: id }, select })
+        await tx.depositRequest.update({ where: { id }, data: { status: 'PAID', paidAt: new Date() }, select })
+      }),
+    )
+    await expect(reopen()).rejects.toThrow(/is asked for again with \d+ of \d+ still on it/)
+    expect(await admin('SELECT status::text AS status FROM "DepositRequest" WHERE id = $1', [id])).toEqual([{ status: 'PAID' }])
     await expect(admin('DELETE FROM "DepositRequest" WHERE id = $1', [id])).rejects.toThrow(/is cancelled, never deleted/)
   })
 })

@@ -186,6 +186,13 @@ describe('paid, shipped and invoiced within the ten minutes', () => {
     expect(await depositInvoices(ids.two)).toHaveLength(1)
     await stepUp(h, finance, secret)
     expect((await as('POST', `/invoicing/invoices/${again.id}/issue`, {})).invoice).toMatchObject({ status: 'ISSUED', number: numberOf(before.next + 1) })
+    // This company has no connection to the tax office: its papers are nowhere until somebody says that they went another way.
+    const gaps = async () => (await as('GET', `/invoicing/orders/${money.shipping.quality.serialSalesOrderId}/settlement`)).settlement.gaps
+    expect(await gaps()).toContain('AT_SDI')
+    await as('POST', '/invoicing/invoices/sent-elsewhere', { invoiceIds: [again.id, own!.id], sent: true })
+    expect(await gaps()).not.toContain('AT_SDI')
+    await as('POST', '/invoicing/invoices/sent-elsewhere', { invoiceIds: [again.id], sent: false })
+    expect(await gaps()).toContain('AT_SDI')
   })
 })
 

@@ -885,7 +885,7 @@ function OfficeDraftContainer() {
   })
   // ---- end N14
   // "Before the work starts": the four things of an order that is not confirmed yet, each with who has it.
-  const piecesNow = useMemo(() => (record ? requestPiecesOf(record.request, t) : null), [record, t])
+  const piecesNow = useMemo(() => (record ? requestPiecesOf(record.request, t, mayStyles) : null), [record, t, mayStyles])
   const beforeWork =
     record && requestId && piecesNow && (record.request.status === 'DRAFT' || record.request.status === 'SENT') ? (
       <BeforeWorkCard

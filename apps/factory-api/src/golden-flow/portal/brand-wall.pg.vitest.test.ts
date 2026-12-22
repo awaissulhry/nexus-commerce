@@ -774,9 +774,11 @@ describe('B-TH-002 the brand wall: two brands in one factory, every partner and 
     const toBeta = w.h.ses.mails.filter((mail) => [...mail.to, ...mail.cc, ...mail.bcc].some((address) => betaAddresses.has(address.toLowerCase())))
     expect(toBeta.length).toBeGreaterThan(0)
     expect(toBeta.flatMap((mail) => findMarkers(mailText(mail.raw), alphaMarkers).map((found) => `${mail.templateKey} to ${mail.to.join(',')}: ${found}`))).toEqual([])
-    // The control: Alpha's mail carried its tech pack, and Alpha's portal lists the file on its order.
+    // The control: Alpha's mail carried its tech pack (known by what it holds: it leaves by a neutral name), and Alpha's portal lists the file
+    // on its order.
     const toAlpha = w.h.ses.mails.filter((mail) => mail.to.includes(BRAND_ALPHA.contact.email))
     expect(toAlpha.some((mail) => mailText(mail.raw).includes(BRAND_ALPHA.fileName))).toBe(true)
+    expect(toAlpha.filter((mail) => mail.raw.includes(BRAND_ALPHA.fileName))).toEqual([])
     expect(JSON.stringify(await asBrand(alpha, seen, 'GET', `/files?recordType=SalesOrder&recordId=${id('sales:SO1')}`))).toContain(BRAND_ALPHA.fileName)
   })
 

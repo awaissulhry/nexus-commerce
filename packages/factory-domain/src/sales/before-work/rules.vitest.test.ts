@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { designReady, designStepOf, type DesignFacts } from './rules'
+import { mustBeDrawn, designReady, designStepOf, type DesignFacts } from './rules'
 
 const at = (hour: number): Date => new Date(Date.UTC(2026, 11, 22, hour))
 const facts = (over: Partial<DesignFacts> = {}): DesignFacts => ({ needed: true, ask: null, handedOver: null, withDesigner: false, ...over })
@@ -25,5 +25,15 @@ describe('the design of an order before its work starts', () => {
     expect(designStepOf(facts({ needed: false }))).toBe('NOT_NEEDED')
     expect(designReady('NOT_NEEDED') && designReady('YES')).toBe(true)
     expect(designReady('CUSTOMER')).toBe(false)
+  })
+})
+
+describe('what must be drawn', () => {
+  it('no product yet, or the customer’s own design that is not finished; never a product as it is', () => {
+    expect(mustBeDrawn(null)).toBe(true)
+    expect(mustBeDrawn({ status: 'DRAFT', brandPartyId: 'party-1' })).toBe(true)
+    expect(mustBeDrawn({ status: 'ACTIVE', brandPartyId: 'party-1' })).toBe(false)
+    // One of ours whose papers are not released is no drawing.
+    expect(mustBeDrawn({ status: 'DRAFT', brandPartyId: null })).toBe(false)
   })
 })

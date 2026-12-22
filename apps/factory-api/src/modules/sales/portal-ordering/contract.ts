@@ -52,6 +52,10 @@ const numbered = output({ id: id(), number: z.string() })
 /** B-TH-304 (pick A, plan §0.5): the customer's own number of an order ("Your order 12"); the portal draws it, never `number`. */
 const yourNumber = output({ seq: z.number().int(), words }).nullable()
 const requestParams = input({ requestId: id() })
+/** A delivery address the customer added that waits, as a window shows it: its words in full, and the version they are of. */
+export const addressShown = output({ id: id(), version: z.number().int(), words: z.string() })
+/** The addresses a press showed: its yes is the yes to these, as they were read. */
+export const addressesRead = z.array(input({ id: id(), version })).max(ORDERING_LIMITS.lines + 1)
 const sizeAsk = input({ size: z.string().trim().min(1).max(ORDERING_LIMITS.size), quantity: z.number().int().min(1).max(ORDERING_LIMITS.quantity) })
 const sizes = z.array(sizeAsk).min(1).max(ORDERING_LIMITS.sizesPerLine)
 // B-CP-075: + the part of the checklist it holds and the person of a roster it is on ("send problems per part").
@@ -953,6 +957,8 @@ const officeRecord = output({
     shipTo: output({ id: id(), name: z.string().nullable(), line1: z.string(), line2: z.string().nullable(), postalCode: z.string(), city: z.string(), province: z.string().nullable(), country: z.string(), status: z.string(), approvalStatus: z.enum(ADDRESS_APPROVALS).nullable() }).nullable(),
     /** N22 (session 6): true — the customer keeps its addresses from this reader (the factory's designer); absent: they see them. */
     shipToHidden: z.boolean().optional(),
+    /** The delivery addresses the customer added that a yes to it is the yes to: Accept shows each, and names it with its version. */
+    newAddresses: z.array(addressShown).optional(),
     sentAt: at.nullable(),
     sentBy: z.string().nullable(),
     decidedAt: at.nullable(),
@@ -1112,6 +1118,8 @@ export const acceptContract = defineContract({
     priceLater: notMoney(z.boolean()).optional(),
     /** The customer's own order number, typed in the window when their terms ask for one and the order has none: the order takes it. */
     customerRef: z.string().trim().min(1).max(MAX_TEXT.customerRef).optional(),
+    /** The new delivery addresses the window showed, each at the version it showed. One that waits and is not named, or changed since: 409 `address/<id>/<version>` with its words. */
+    addressesRead: addressesRead.optional(),
   }),
   response: {
     200: officeRecord.extend({

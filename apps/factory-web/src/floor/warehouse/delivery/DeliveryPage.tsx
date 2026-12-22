@@ -52,6 +52,8 @@ export function DeliveryPage() {
   const [over, setOver] = useState(false)
   /** Sent with this delivery: they go again when it is taken back and taken in once more. */
   const sentPhotos = useRef<readonly Blob[]>([])
+  /** What lies at the door beyond the order, told to the office with the delivery. */
+  const extra = useRef<ReturnType<typeof overOf>>([])
   const [area, setAreaOpen] = useState<string | null>(null)
   const [camera, setCamera] = useState(false)
   const [pad, setPad] = useState<string | null>(null)
@@ -135,7 +137,7 @@ export function DeliveryPage() {
     setProblem(words)
   }
 
-  const send = async (numbers: Came = came, extra: ReturnType<typeof overOf> = []) => {
+  const send = async (numbers: Came = came) => {
     if (!page || busy) return
     if (cameState(page, numbers).kind === 'held') return void feedback('warning')
     setBusy('take')
@@ -148,7 +150,7 @@ export function DeliveryPage() {
     setBusy(null)
     if (!answer.ok) {
       // More than was ordered: nothing went in, and nothing of what was typed is lost.
-      if (answer.problem.kind === 'refused' && answer.problem.code === 'MORE') {
+      if (answer.problem.kind === 'refused' && answer.problem.code === 'MORE' && overOf(page, numbers).length > 0) {
         feedback('warning')
         return setOver(true)
       }
@@ -163,8 +165,8 @@ export function DeliveryPage() {
     setDone(answer.value)
     setNow(Date.now())
     if (photos.length > 0) void sendPhotos(answer.value.receiptId, answer.value.number, photos)
-    if (extra.length > 0) setCame(numbers)
-    const trouble = troubleOf(answer.value, extra)
+    const trouble = troubleOf(answer.value, extra.current)
+    extra.current = []
     if (trouble) void tell('tell.delivery', { order: page.order.number, supplier: page.order.supplier, number: answer.value.number, trouble })
     else setTold(null)
   }
@@ -185,6 +187,8 @@ export function DeliveryPage() {
     // A photo went with the delivery that was taken back: the next one needs it again.
     setPhotos((before) => [...sentPhotos.current, ...before])
     sentPhotos.current = []
+    // The supplier heard of it already: that stays, and somebody of the office closes it.
+    if (answer.supplierKnows) setProblem(t('delivery.supplierKnows', { number: answer.supplierKnows }))
     await read(!touched)
   }
 
@@ -214,7 +218,11 @@ export function DeliveryPage() {
         setCame((now) => setArea(now, line, action.area))
         return setAreaOpen(null)
       case 'onlyOrdered':
-        return page ? void send(onlyOrdered(page, came), overOf(page, came)) : undefined
+        if (!page) return
+        // Kept until the office answered: pressed again after a lost answer it is the same delivery, and what lies extra is still told.
+        extra.current = overOf(page, came)
+        setCame(onlyOrdered(page, came))
+        return void send(onlyOrdered(page, came))
       case 'bad':
         return setBadOpen({ lineId: action.lineId ?? null })
       case 'badClose':

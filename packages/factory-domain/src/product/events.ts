@@ -233,4 +233,20 @@ export const events = [
     }),
     live: complianceLive,
   }),
+  defineEvent({
+    type: 'style.compliance_document_taken_back',
+    context: 'product',
+    description: 'A wrong file of a signed Declaration of Conformity or user information leaflet was taken back, or put back again; the file is kept, and the one confirmed before it (or none) is in force.',
+    payload: z.strictObject({
+      styleId: z.uuid(),
+      code: z.string(),
+      documentId: z.uuid(),
+      kind: z.enum(DOCUMENT_KINDS),
+      language: z.string(),
+      revision: z.number().int().min(1),
+      fileId: z.uuid(),
+      inForceFileId: z.uuid().nullable(),
+    }),
+    live: complianceLive,
+  }),
 ] as const

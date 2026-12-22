@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import type { AddressRead } from '@nexus/factory-domain/parties/address-approval'
 import { newIdempotencyKey, type ApiClient } from '../../../../lib/api/client'
 import { askShape } from '../../../../lib/lines-grid/order/schema'
 import { closeProductSchema, otherKindSchema } from './api'
@@ -15,6 +16,8 @@ const newLineSchema = z.object({
   askedBy: z.string().nullable().optional().catch(undefined),
   /** The size its line is made in when the one asked is none of the product's: the words stay on the line. */
   madeAs: z.object({ size: z.string(), words: z.string() }).nullable().optional().catch(undefined),
+  /** The delivery address the customer added for it: a yes to the line is the yes to it. */
+  newAddress: z.object({ id: z.string(), version: z.number().int(), words: z.string() }).nullable().optional(),
   productKind: otherKindSchema.optional(),
   close: z.array(closeProductSchema),
 })
@@ -46,6 +49,8 @@ export interface NewLinesBody {
   asks: NewLineBody[]
   newProducts?: NewProductBody[]
   override?: OverrideInput
+  /** The new delivery addresses the window showed, each at the version it showed. */
+  addressesRead?: AddressRead[]
 }
 
 const base = (orderId: string): string => `/sales/orders/${encodeURIComponent(orderId)}/line-asks`

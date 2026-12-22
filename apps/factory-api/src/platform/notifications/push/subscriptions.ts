@@ -1,18 +1,18 @@
-import { createHash } from 'node:crypto'
 import { ConflictError, DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { cadenceIn, EVENT_KINDS } from '@nexus/factory-domain/notifications/preferences/preferences'
-import { endpointProblem, keysProblem, labelProblem, PUSH_LIMITS, pushOutcomeOf, testPushOf, type PushMessage, type PushOutcome } from '@nexus/factory-domain/notifications/preferences/push'
+import { endpointProblem, keysProblem, labelProblem, PUSH_LIMITS, testPushOf, type PushMessage, type PushOutcome } from '@nexus/factory-domain/notifications/preferences/push'
 import type { FactoryClient } from '@nexus/factory-db'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { serverClock } from '../../../core/time'
 import { processSecrets } from '../../secrets/service'
-import { readSecret, storeSecret } from '../../secrets/store'
+import { storeSecret } from '../../secrets/store'
 import { officeOf } from '../notifications'
 import { matrixOf } from '../preferences/store'
+import { PUSH_PURPOSE, sendPush } from './send'
 import { processPush, type PushRuntime } from './service'
-import { pushRequest, type DeviceKeys, type PushUrgency } from './web-push'
+import type { DeviceKeys, PushUrgency } from './web-push'
 
 /**
  * Push on this device (B-W2b-385; PLT-140; design home.notifications ⋯ › Push on this device, popup push-enrol "Get urgent
@@ -31,8 +31,6 @@ import { pushRequest, type DeviceKeys, type PushUrgency } from './web-push'
  *                                                     410) turns it off the same way.
  *   POST   /notifications/push/test                  a test push to my devices (or one) now, each one's outcome.
  */
-
-export const PUSH_PURPOSE = 'notifications.push'
 
 const DEVICE = { id: true, userId: true, deviceLabel: true, endpoint: true, keysSecretId: true, lastUsedAt: true, revokedAt: true, createdAt: true, version: true } as const
 
@@ -158,9 +156,6 @@ export interface DeviceOutcome {
   readonly status: number
 }
 
-/** A topic the push service keeps one of per device (≤ 32 base64url characters): pushes of one record replace each other. */
-const topicOf = (tag: string): string => createHash('sha256').update(tag).digest('base64url').slice(0, 32)
-
 /**
  * Sends one message to each live device of a person (≤ 10), after any command, never inside one. Then ONE command records what
  * happened: lastUsedAt for every device the service took it for; a device the service called gone is turned off (keys deleted).
@@ -168,26 +163,22 @@ const topicOf = (tag: string): string => createHash('sha256').update(tag).digest
  */
 export async function pushToPerson(caller: CommandCaller, input: { readonly tenantId: string; readonly userId: string; readonly message: PushMessage; readonly urgency: PushUrgency; readonly deviceId?: string }, runtime: PushRuntime = processPush()): Promise<DeviceOutcome[]> {
   if (runtime.unavailable || !runtime.vapid || !runtime.transport) return []
-  const vapid = runtime.vapid
-  const transport = runtime.transport
   const devices = await caller.withClient((client) => client.pushSubscription.findMany({ where: { userId: input.userId, revokedAt: null, ...(input.deviceId ? { id: input.deviceId } : {}) }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take: PUSH_LIMITS.devicesPerPerson, select: DEVICE }))
   const outcomes: DeviceOutcome[] = []
   for (const device of devices) {
     if (!device.keysSecretId) continue
-    let status = 0
-    try {
-      const keys = JSON.parse(await caller.withClient((client) => readSecret(client, processSecrets(), { id: device.keysSecretId!, tenantId: input.tenantId, purpose: PUSH_PURPOSE }))) as DeviceKeys
-      const request = pushRequest({ vapid, endpoint: device.endpoint, device: keys, payload: input.message, ttlSeconds: PUSH_LIMITS.ttlSeconds, urgency: input.urgency, topic: topicOf(input.message.tag), now: serverClock.now() })
-      status = await transport.send(request)
-    } catch {
-      status = 0
-    }
-    outcomes.push({ deviceId: device.id, outcome: status === 0 ? 'FAILED' : pushOutcomeOf(status), status })
+    outcomes.push({ deviceId: device.id, ...(await sendPush(caller, runtime, { tenantId: input.tenantId, endpoint: device.endpoint, keysSecretId: device.keysSecretId }, { message: input.message, urgency: input.urgency, ttlSeconds: PUSH_LIMITS.ttlSeconds })) })
   }
+  await recordPushed(caller, input.userId, outcomes)
+  return outcomes
+}
+
+/** What happened to a person's devices, in ONE command: when each was last used; a device the push service does not know any more is turned off. */
+export async function recordPushed(caller: CommandCaller, userId: string, outcomes: readonly DeviceOutcome[]): Promise<void> {
   const used = outcomes.filter((entry) => entry.outcome === 'SENT').map((entry) => entry.deviceId)
   const gone = outcomes.filter((entry) => entry.outcome === 'GONE').map((entry) => entry.deviceId)
   if (used.length + gone.length > 0) {
-    await command(caller, { name: 'notifications.pushUsed', input: { userId: input.userId, used, gone } }, async (tools) => {
+    await command(caller, { name: 'notifications.pushUsed', input: { userId, used, gone } }, async (tools) => {
       for (const id of used) {
         // Never back (the database refuses it): only a later time than the one kept.
         await tools.tx.pushSubscription.updateMany({ where: { id, revokedAt: null, OR: [{ lastUsedAt: null }, { lastUsedAt: { lt: tools.now } }] }, data: { lastUsedAt: tools.now, updatedAt: tools.now } })
@@ -196,11 +187,10 @@ export async function pushToPerson(caller: CommandCaller, input: { readonly tena
         const row = await tools.tx.pushSubscription.findFirst({ where: { id, revokedAt: null }, select: DEVICE })
         if (row) await turnOffInCommand(tools, row, 'GONE')
       }
-      tools.audit({ recordType: 'User', recordId: input.userId, after: { pushed: used.length, gone: gone.length } })
+      tools.audit({ recordType: 'User', recordId: userId, after: { pushed: used.length, gone: gone.length } })
       return null
     })
   }
-  return outcomes
 }
 
 /** POST /notifications/push/test: the test push of "Get urgent items on this phone", to my devices (or one) now. */

@@ -469,3 +469,12 @@ div.fw-wh-line-press {
   background: var(--nds-surface);
   font-size: 20px;
 }
+
+/* A substitute's parts, all given together. */
+.fw-wh-gather {
+  display: grid;
+  gap: var(--nds-space-8);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}

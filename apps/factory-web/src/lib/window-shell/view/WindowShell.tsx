@@ -45,6 +45,8 @@ export interface WindowShellProps {
   readonly subtitle?: ReactNode
   /** The window's ONE act; absent or null: a window that only shows (or whose act is done) — its foot says Close. */
   readonly act?: WindowAct | null
+  /** What the act says yes to and must be read before it: its own row at the top of the foot, right above the buttons, never scrolled away. */
+  readonly above?: ReactNode
   /** The host's other doors, at the foot's left (a quiet "Print again…"). */
   readonly more?: ReactNode
   /**
@@ -102,7 +104,7 @@ export interface WindowShellProps {
   readonly children: ReactNode
 }
 
-export function WindowShell({ open, onClose, title, subtitle, act = null, more, beside, before, size = 'md', width, closeHeld = null, headChip, icon = Info, tone = 'slate', onMinimise, leave, children }: WindowShellProps): ReactElement {
+export function WindowShell({ open, onClose, title, subtitle, act = null, above, more, beside, before, size = 'md', width, closeHeld = null, headChip, icon = Info, tone = 'slate', onMinimise, leave, children }: WindowShellProps): ReactElement {
   const t = useWindowWords()
   const body = useRef<HTMLDivElement>(null)
   const foot = windowFootOf({ acts: act !== null, more: more !== undefined && more !== null, leaveButton: leave !== false, beside: beside != null && beside !== false, before: before != null && before !== false })
@@ -156,6 +158,9 @@ export function WindowShell({ open, onClose, title, subtitle, act = null, more, 
         ) : null
     }
   })
+
+  // Over the buttons, in the same fixed foot: what the act says yes to is on the screen with it.
+  if (above != null && above !== false) parts.unshift(<div key="above" className="fw-wsh-above">{above}</div>)
 
   // owr-b-18 (18.2): the state chip, first among the head's actions — right after the name block (the DS head: name · actions · X).
   const chip = headChip == null || headChip === false ? null : <span className="fw-wsh-chip">{headChip}</span>
