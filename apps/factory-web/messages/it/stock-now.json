@@ -473,6 +473,7 @@
     "whyExample": "per esempio: due si sono rotti",
     "shade": "Queste pelli sono di un altro bagno di tintura rispetto all’ordine. Perché vanno bene?",
     "onHold": "Altri {quantity} sono qui ma bloccati: nessuno può darli.",
+    "rolls": "Altri {quantity} sono in rotoli con la loro etichetta: quelli li prende il banco di taglio, uno per uno.",
     "nobody": "Nessun lavoro aperto ne ha bisogno.",
     "nobodyHint": "Un ordine può prenderlo quando il suo lavoro è stampato e la sua distinta lo contiene.",
     "done": "{quantity} {thing} dati all’ordine {order}.",
@@ -483,7 +484,8 @@
       "there": "Non ce n’è così tanto.",
       "over": "È più di quanto serve all’ordine {order}. Chiedi a un collega che può darne di più.",
       "why": "Di’ in una parola perché l’ordine ne riceve di più.",
-      "shade": "Di’ perché un altro bagno va bene."
+      "shade": "Di’ perché un altro bagno va bene.",
+      "rolls": "Qui sciolto non ce n’è tanto: il resto è in rotoli con la loro etichetta."
     },
     "problem": {
       "NOT_ENOUGH": "Ora a questo ordine possono andare solo {free}: il resto è tenuto per altri ordini.",
@@ -496,7 +498,7 @@
       "OUT_OF_SHADE": "Il colore di una di queste pelli non è giusto per l’ordine. Di’ perché va bene, o scegline altre.",
       "RESERVED_FOR_OTHER": "È tenuto per un altro ordine. Danne di meno, o fai passare prima quell’ordine.",
       "NOT_OPEN": "Il lavoro di questo ordine non è più aperto ai materiali.",
-      "NOT_ENOUGH_ROLLS": "Ora a questo ordine possono andare solo {free}. Altri {rolls} sono in rotoli con la loro etichetta: un rotolo si dà con la sua etichetta."
+      "NOT_ENOUGH_ROLLS": "Ora a questo ordine possono andare solo {free}. Altri {rolls} sono in rotoli con la loro etichetta: quelli li prende il banco di taglio."
     }
   },
   "move": {

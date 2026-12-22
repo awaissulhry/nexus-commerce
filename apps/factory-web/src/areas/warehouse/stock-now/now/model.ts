@@ -109,9 +109,14 @@ export const needKey = (need: OrderNeed): string => need.orderId ?? need.workOrd
 /** Usable leather, hide by hide: a customer's own is given like the rest (the server refuses it to another customer). */
 export const giveHides = (item: StockItem): LyingPart[] => item.lying.filter((part) => part.hide !== null && part.hold === null && !part.place.blocked && !part.place.away)
 export const usableOf = (item: StockItem): string => sumDecimals(item.lying.filter((part) => part.hold === null && !part.place.blocked && !part.place.away).map((part) => asDecimal(part.quantity)))
+/** What the window can give: tagged rolls are the cutting table's, roll by roll. */
+export const looseOf = (item: StockItem): string => {
+  const loose = item.item.tracking === 'HIDE' ? usableOf(item) : subtractDecimals(usableOf(item), asDecimal(item.numbers.inRolls))
+  return zero(loose) ? '0' : loose
+}
 const amountFor = (item: StockItem, need: OrderNeed | undefined, comma: boolean): string => {
   if (!need || item.item.tracking === 'HIDE') return ''
-  const amount = smaller(asDecimal(need.needs), usableOf(item))
+  const amount = smaller(asDecimal(need.needs), looseOf(item))
   return zero(amount) ? '' : typed(amount, comma)
 }
 export function giveDraft(item: StockItem, comma: boolean, orderId?: string): GiveDraft {
@@ -143,7 +148,7 @@ export function giveHeld(item: StockItem, draft: GiveDraft): Phrase | null {
   if (!need) return { key: 'give.held.order' }
   const amount = giveAmount(item, draft)
   if (amount === null || zero(amount)) return { key: item.item.tracking === 'HIDE' ? 'give.held.hides' : 'give.held.amount' }
-  if (compareDecimals(amount, usableOf(item)) > 0) return { key: 'give.held.there' }
+  if (compareDecimals(amount, looseOf(item)) > 0) return { key: zero(item.numbers.inRolls) ? 'give.held.there' : 'give.held.rolls' }
   if (isOver(item, draft) && !item.may.over) return { key: 'give.held.over', params: { order: need.number } }
   if (isOver(item, draft) && draft.overReason.trim().length < 3) return { key: 'give.held.why' }
   if (draft.shadeAsked && draft.shadeReason.trim().length < 3) return { key: 'give.held.shade' }

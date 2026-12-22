@@ -214,6 +214,11 @@ describe('fabric rolls (SCM-260)', () => {
     expect(issued.roll).toMatchObject({ state: 'PARTIAL', lengthLeft: '25.0000', location: { code: 'A1-STORE-01' } })
     expect(issued.workOrderId).toBe(A.wo1)
     expect(await atPlace(A.bin)).toBe('110.0000')
+    // The page of the material says how much of it lies in tagged rolls: "Give to an order…" offers only the rest.
+    const [lining] = await admin<{ item: string; colour: string | null; tagged: string }>(`SELECT l."itemId" AS item, l."itemColourId" AS colour, (SELECT sum(CASE uom WHEN 'M' THEN "lengthLeft" WHEN 'CM' THEN "lengthLeft" / 100 ELSE "lengthLeft" / 1000 END) FROM "FabricRoll" WHERE "lotId" = l.id AND "locationId" = $2)::numeric(18,4)::text AS tagged FROM "Lot" l WHERE l.id = (SELECT "lotId" FROM "FabricRoll" WHERE id = $1)`, [roll.id, A.bin])
+    const page = await ok('keeper', 'GET', `/inventory/now/item?siteId=${A.siteA1}&itemId=${lining!.item}${lining!.colour ? `&itemColourId=${lining!.colour}` : ''}`)
+    expect(page.numbers).toMatchObject({ there: '110.0000', inRolls: lining!.tagged })
+    expect(Number(lining!.tagged)).toBeGreaterThan(0)
     const beyond = await refused('floor', 'POST', `/inventory/rolls/${roll.id}/issue`, { workOrderId: A.wo1, length: '30' }, 409)
     expect([paths(beyond), beyond.message]).toEqual([['refusal/LENGTH_BEYOND_LEFT'], `Roll ${roll.code} has 25 m left: take at most that.`])
     // W1's rule: more than the work order still needs is the office's over-issue, with its reason.

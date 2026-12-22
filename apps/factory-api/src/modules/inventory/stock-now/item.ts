@@ -20,6 +20,7 @@ import { SITE_COLUMNS } from '../../planning/store'
 import { workOrderWhere } from '../../production/work-orders/scope'
 import { assertWholeWarehouse, officeContextOf, placeOf, siteFor } from '../ledger/access'
 import { readAtWorkOrder } from '../issue/store'
+import { leftInBase, lengthUom } from '../rolls/facts'
 import { PARTY_SELECT, partyName } from '../stock/read-kit'
 import { materialActs } from './acts'
 import { lyingAt, oldestFirst } from './lying'
@@ -65,7 +66,7 @@ export async function stockItem(caller: CommandCaller, query: { readonly siteId:
     const needs = finished ? [] : await ordersThatNeed(client, actor, site.id, item.id, colourId)
     const planning = finished ? [] : await client.itemPlanning.findMany({ where: { siteId: site.id, itemId: item.id }, select: ITEM_PLANNING_SELECT })
     const rule = planning.find((row) => (row.itemColour?.id ?? null) === colourId) ?? planning.find((row) => row.itemColour === null)
-    const rolls = await client.fabricRoll.findMany({ where: { siteId: site.id, lotId: { in: unique(lying.map((part) => part.lot?.id)) }, locationId: { not: null } }, select: { lotId: true } })
+    const rolls = await client.fabricRoll.findMany({ where: { siteId: site.id, lotId: { in: unique(lying.map((part) => part.lot?.id)) }, locationId: { not: null } }, select: { lotId: true, locationId: true, lengthLeft: true, uom: true } })
     const last = await client.purchaseOrderLine.findFirst({ where: { itemId: item.id, itemColourId: colourId, siteId: site.id, cancelledAt: null, purchaseOrder: { status: { notIn: ['DRAFT', 'PENDING_APPROVAL', 'CANCELLED'] } } }, orderBy: { createdAt: 'desc' }, select: { quantity: true, uom: true } })
     const { acts } = await materialActs(client, context, site.id, item.id, colourId, ACTS)
     return {
@@ -84,6 +85,7 @@ export async function stockItem(caller: CommandCaller, query: { readonly siteId:
         forOrders: finished ? null : (need?.forOrders ?? quantityText(ZERO)),
         missing: need && new Dec(need.missing).gt(0) ? need.missing : null,
         free: finished ? null : free,
+        inRolls: quantityText(rolls.filter((roll) => here.some((part) => part.hold === null && !part.place.blocked && part.lot?.id === roll.lotId && part.place.id === roll.locationId)).reduce<Decimal>((all, roll) => all.plus(leftInBase(roll, lengthUom(item.baseUom))), ZERO)),
       },
       short: need?.firstShort
         ? {

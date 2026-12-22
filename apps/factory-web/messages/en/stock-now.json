@@ -473,6 +473,7 @@
     "whyExample": "for example: two broke",
     "shade": "These hides are of another dye batch than the order has. Why is it right?",
     "onHold": "{quantity} more lie here on hold: nobody can give them out.",
+    "rolls": "{quantity} more lie in rolls with their own tags: the cutting table takes those, roll by roll.",
     "nobody": "No open work needs it.",
     "nobodyHint": "An order can take it once its work is printed and its list of materials names it.",
     "done": "{quantity} {thing} given to order {order}.",
@@ -483,7 +484,8 @@
       "there": "So much is not there.",
       "over": "It is more than order {order} needs. Ask a colleague who may give more.",
       "why": "Say in a word why the order gets more.",
-      "shade": "Say why another dye batch is right."
+      "shade": "Say why another dye batch is right.",
+      "rolls": "So much does not lie loose here: the rest is in rolls with their own tags."
     },
     "problem": {
       "NOT_ENOUGH": "Only {free} can go to this order now: the rest is held for other orders.",
@@ -496,7 +498,7 @@
       "OUT_OF_SHADE": "The colour of one of these hides is not right for the order. Say why it is right, or choose others.",
       "RESERVED_FOR_OTHER": "It is held for another order. Give less, or let that order go first.",
       "NOT_OPEN": "The work of this order is not open for material any more.",
-      "NOT_ENOUGH_ROLLS": "Only {free} can go to this order now. {rolls} more lie in rolls with their own tags: a roll is given by its tag."
+      "NOT_ENOUGH_ROLLS": "Only {free} can go to this order now. {rolls} more lie in rolls with their own tags: the cutting table takes those."
     }
   },
   "move": {
