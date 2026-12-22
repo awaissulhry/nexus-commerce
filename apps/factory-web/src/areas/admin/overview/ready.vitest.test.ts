@@ -127,9 +127,16 @@ describe('the two lists', () => {
 
   it('departments are ready with a packing department and every work centre; without packing the point says why', () => {
     const own = (departments: SetupAnswer['departments']) => setup({ departments })
-    expect(point('departments', own({ may: true, departments: SIX.slice(0, 5), missingCentres: [] }), 0).detail.key).toBe('detail.departments.noPacking')
-    expect(point('departments', own({ may: true, departments: SIX, missingCentres: [{ siteId: SITES[0]!.id, siteCode: 'DN1', kind: 'SEWING' }] }), 0)).toMatchObject({ state: 'open', detail: { key: 'detail.departments.noCentre', params: { count: 1, sites: 'DN1' } } })
-    expect(point('departments', own({ may: false, departments: [], missingCentres: [] }), 6).detail.key).toBe('detail.departments.notMine')
+    expect(point('departments', own({ may: true, departments: SIX.slice(0, 5), missingCentres: [], missingStations: [] }), 0).detail.key).toBe('detail.departments.noPacking')
+    expect(point('departments', own({ may: true, departments: SIX, missingCentres: [{ siteId: SITES[0]!.id, siteCode: 'DN1', kind: 'SEWING' }], missingStations: [] }), 0)).toMatchObject({ state: 'open', detail: { key: 'detail.departments.noCentre', params: { count: 1, sites: 'DN1' } } })
+    // Departments and work centres, and no station: nobody can stand there on a phone. The point says it, and one press makes it.
+    const lone: SetupAnswer = { ...EMPTY_SETUP, departments: { may: true, departments: SIX, missingCentres: [], missingStations: [{ siteId: SITES[0]!.id, siteCode: 'DN1', kind: 'SEWING', name: 'Cucitura' }] } }
+    expect(point('departments', setup(lone), 0)).toMatchObject({ state: 'open', detail: { key: 'detail.departments.noStation', params: { count: 1, sites: 'DN1' } } })
+    const plan = fillPlanOf(lone, [])
+    expect(partsOf(plan)).toContain('stations')
+    expect(fillBodyOf(plan, firstDraft(plan))).toMatchObject({ stations: true })
+    expect(fillBodyOf(plan, { ...firstDraft(plan), off: ['stations'] })).not.toHaveProperty('stations')
+    expect(point('departments', own({ may: false, departments: [], missingCentres: [], missingStations: [] }), 6).detail.key).toBe('detail.departments.notMine')
   })
 
   it('the two papers of the law open the privacy pages of the company that lacks them', () => {
@@ -197,7 +204,7 @@ describe('the two lists', () => {
 describe('"Fill in the usual things"', () => {
   it('an empty factory: every part, with the invoice and DDT numbers starting at 1 where a person sees them', () => {
     const plan = fillPlanOf(EMPTY_SETUP, firstTicks([]))
-    expect(partsOf(plan)).toEqual(PLAN_PARTS.filter((part) => part !== 'centres'))
+    expect(partsOf(plan)).toEqual(PLAN_PARTS.filter((part) => part !== 'centres' && part !== 'stations'))
     const draft = firstDraft(plan)
     expect(Object.keys(draft.starts).sort()).toEqual(START_FISCAL_KINDS.map((kind) => startKey(company.id, kind)).sort())
     expect(fillBodyOf(plan, draft)).toEqual({
@@ -305,7 +312,7 @@ describe('the words', () => {
       ...['done', 'open', 'waiting', 'blocked', 'unknown', 'failed', 'checking'].map((state) => `state.${state}`),
       ...['setUp', 'connect', 'add', 'open'].map((label) => `act.${label}`),
       ...PLAN_PARTS.flatMap((part) => [`fill.part.${part}`, `fill.short.${part}`]),
-      ...['numbers', 'sizes', 'departments', 'workCentres', 'baskets', 'places', 'morningRun', 'helpCalls', 'machines', 'cartons'].map((part) => `made.${part}`),
+      ...['numbers', 'sizes', 'departments', 'workCentres', 'stations', 'baskets', 'places', 'morningRun', 'helpCalls', 'machines', 'cartons'].map((part) => `made.${part}`),
       ...['none', 'noSafety', 'safetyOff', 'some'].flatMap((state) => [`detail.helpCalls.${state}.fill`, `detail.helpCalls.${state}.notMine`]),
       ...EMPTY_SETUP.sizes!.missing.map((scale) => `size.${scale.code}`),
     ]

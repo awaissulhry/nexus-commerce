@@ -135,12 +135,16 @@ describe('the design system\'s floor parts, right to left (packages/ui is frozen
     }
   })
 
-  it('the two icons that point the reading way (the reason grid\'s pager, the pads\' backspace) are turned by floor.css', () => {
+  it('the reason grid\'s pager points the reading way; the pads do not: 1 2 3 stand in that order in Urdu too, the backspace points at the last digit', () => {
     expect(readFileSync(join(UI, 'floor/ReasonGrid/ReasonGrid.tsx'), 'utf8')).toMatch(/ChevronLeft|ChevronRight/)
     const css = readFileSync(join(HERE, 'floor.css'), 'utf8')
     expect(css).toContain(".nds-floor-reasons-pager .lucide-chevron-left")
-    expect(css).toContain('.lucide-delete')
+    expect(css).toMatch(/\[dir='rtl'\] :is\(\.nds-floor-pin-keys, \.nds-floor-pin-dots, \.nds-floor-qty-row\) \{\s*direction: ltr;/)
+    expect(css).not.toContain('.lucide-delete')
     expect(css).toContain(':lang(ur)')
+    // Every pad of the floor is the design system's: its keys carry this class, the PIN's and the quantity's.
+    for (const part of ['floor/PinPad.tsx', 'floor/QuantityPad/QuantityPad.tsx']) expect(readFileSync(join(UI, part), 'utf8'), part).toContain('nds-floor-pin-keys')
+    expect(readFileSync(join(UI, 'floor/QuantityPad/QuantityPad.tsx'), 'utf8')).toContain('nds-floor-qty-row')
   })
 
   it('FloorActionBar and FloorListRow draw inside a right-to-left page with no direction of their own', () => {

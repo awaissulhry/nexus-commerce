@@ -65,6 +65,7 @@ import { overrideReasonLabel } from '@nexus/factory-domain/production/guards/rul
 import '../lineview.css'
 import type { HandoverTopic } from '@nexus/factory-domain/production/dispatch/handover'
 import { dataWords, useDataLanguage } from '../../../../lib/floor-words/data-words'
+import { HelpedWindow } from '../../../calls/view/HelpedWindow'
 import { fromScanReason, wordOf } from '../../reasons/model'
 
 /**
@@ -171,6 +172,8 @@ export interface LineViewModel {
   /** The calls could not be read now. */
   readonly callsUnknown: boolean
   readonly picked: string | null
+  /** Before the call of a hurt person is closed: is the person helped? */
+  readonly asksHelped?: boolean
   readonly answers: readonly QueuedAnswer[]
   readonly waiting: readonly WaitingItem[]
   readonly waitingPending: number
@@ -192,6 +195,7 @@ export type LineAction =
   | { type: 'pickCall'; id: string }
   | { type: 'onMyWay' }
   | { type: 'solved' }
+  | { type: 'notYet' }
   | { type: 'open'; item: WaitingItem }
   | { type: 'stage'; stage: DecideStage }
   | { type: 'tile'; code: string }
@@ -292,7 +296,12 @@ function Screen({ model, onAction, onFrame, camera }: LineViewProps) {
       actions = [{ label: t('action.home'), icon: <House />, onPress: () => send({ type: 'home' }) }]
       break
     case 'now': {
-      body = <Now model={model} step={step} send={send} t={t} locale={locale} time={time} />
+      body = (
+        <>
+          <Now model={model} step={step} send={send} t={t} locale={locale} time={time} />
+          <HelpedWindow open={Boolean(model.asksHelped)} onHelped={() => send({ type: 'solved' })} onNotYet={() => send({ type: 'notYet' })} />
+        </>
+      )
       const call = model.calls.find((entry) => entry.id === model.picked) ?? null
       if (call && model.canAnswer) {
         const saved = model.answers.some((entry) => entry.callId === call.id)

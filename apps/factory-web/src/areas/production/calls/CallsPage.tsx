@@ -1,5 +1,6 @@
 'use client'
 
+import { SAFETY_CODE } from '@nexus/factory-domain/production/calls/place'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { newIdempotencyKey } from '../../../lib/api/client'
@@ -156,7 +157,8 @@ function Container() {
       if (!isCallChange(change.type)) return
       if (change.type === 'help_call.raised') {
         const kind = typeof change.fields.kind === 'string' ? change.fields.kind : 'OTHER'
-        setAnnouncement(t('announce.raised', { kind: t(`kind.${kind}`) }))
+        // A person hurt is said as that, never as a call of the kind "Other".
+        setAnnouncement(change.fields.code === SAFETY_CODE ? t('announce.hurt') : t('announce.raised', { kind: t(`kind.${kind}`) }))
       }
       refresh()
     },

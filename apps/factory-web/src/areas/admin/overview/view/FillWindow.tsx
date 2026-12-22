@@ -66,6 +66,7 @@ export function FillWindow({ plan, busy, problem, onClose, onFill }: { plan: Fil
       </>
     ),
     centres: () => <p>{t('fill.centres', { names: list(plan.centres.map((row) => t('fill.centreAt', { name: centreName(row.kind), site: row.siteCode }))) })}</p>,
+    stations: () => <p>{t('fill.stations', { names: list(plan.stations.map((row) => t('fill.centreAt', { name: row.name, site: row.siteCode }))) })}</p>,
     baskets: () => (
       <>
         <p>{list(plan.baskets.map((site) => site.name))}.</p>
