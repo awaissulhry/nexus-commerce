@@ -14,7 +14,7 @@ import { actorOf, type OfficeContext } from '../../../core/context'
 import { officeAuthOf } from '../../../platform/auth/sessions/office-auth'
 import { companyMailReady, NO_SENDER_ISSUE, sendEmail, suppressedAmong } from '../../../platform/email-out/outbound'
 import { shareWithParty } from '../sdi/copy'
-import { depositsToCarry } from '../../payments/deposit-carry'
+import { paidBeforeOn } from '../../payments/paid-before'
 import { mayOn, officeContextOf, officeInvoice, readInvoice, readLines, balanceOf, type InvoiceRow, type Reader } from '../store'
 
 /**
@@ -67,11 +67,9 @@ const customerOrders = async (db: Reader, invoice: InvoiceRow): Promise<string[]
   return (await db.salesOrder.findMany({ where: { id: { in: orderIds } }, select: { number: true, customerRef: true }, orderBy: { number: 'asc' } })).map((row) => row.customerRef?.trim() || row.number)
 }
 
-/** What they paid for the orders of an invoice that lies on a deposit without an invoice of its own, not placed on any invoice yet. */
+/** What they paid before on deposits that goes onto this invoice and is on none yet. */
 export async function paidBefore(db: Reader, invoice: InvoiceRow): Promise<number> {
-  if (invoice.docType !== 'TD01' && invoice.docType !== 'TD24') return 0
-  const orderIds = await ordersOf(db, invoice)
-  return [...(await depositsToCarry(db, orderIds)).values()].flat().reduce((sum, deposit) => sum + deposit.amount, 0)
+  return (await paidBeforeOn(db, invoice, await ordersOf(db, invoice))).reduce((sum, paid) => sum + (paid.takenOff ? paid.amount : 0), 0)
 }
 
 export interface MailInput {

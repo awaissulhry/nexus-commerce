@@ -19,6 +19,7 @@ import { allocateInCommand, checkPayment, insertPayment, recordingCommand } from
 import { assertMay, mayOn, officeContextOf, paymentDetail, readPayment, type PaymentDetail } from './store'
 import { orderVatOf, type OrderVat } from '../invoicing/order-vat/facts'
 import { goodsInvoicedOf, goodsLeftAt } from './deposit-waiting'
+import { paidOnDeposit } from './paid-on-deposit'
 
 /**
  * "Deposit received" (B-W1-28; FIN-066, FIN-121; Q12: an acconto paid by bank transfer; A2 SCR-082 "Record a payment"
@@ -84,7 +85,7 @@ export async function depositReceived(files: FilesRuntime, caller: CommandCaller
 
   // The plan, without a lock: what the payment will pay on the request, and whether a TD02 follows.
   const plan = await caller.withClient(async (client) => {
-    const allocated = (await client.paymentAllocation.aggregate({ where: { depositRequestId: current.id }, _sum: { amount: true } }))._sum.amount ?? 0
+    const allocated = await paidOnDeposit(client, current.id)
     const paidAmount = Math.min(checked.amount, Math.max(0, current.amount - allocated))
     const decision = depositInvoiceDecision({ fiscalDocument: current.fiscalDocument, fiscalRule: current.fiscalRule, paidAmount, paidOn: checked.receivedOn, goodsLeftOn: await goodsLeftOn(client, current.orderId), goods: await goodsInvoicedOf(client, current) })
     const facts = await partyFacts(client, current.partyId, businessDate(serverClock.now()), serverClock.now())

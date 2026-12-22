@@ -34,6 +34,13 @@ export async function orderInvoicesOpen(db: CommandTx, input: { readonly company
   return out
 }
 
+/** Of these credit notes, those that say the invoice was wrong: only then its goods are to be invoiced again (not after a return or a lower price). */
+async function creditedForAnError(db: CommandTx, creditIds: readonly string[]): Promise<ReadonlySet<string>> {
+  if (creditIds.length === 0) return new Set()
+  const rows = await db.auditLog.findMany({ where: { recordType: 'Invoice', recordId: { in: [...creditIds] }, after: { path: ['reason'], equals: 'BILLING_ERROR' } }, select: { recordId: true } })
+  return new Set(rows.map((row) => row.recordId!))
+}
+
 /**
  * How far an order's goods are invoiced; null while no invoice of them has its number. One the tax office refused counts as made (it goes
  * again with the same sums), and takes no money until then.
@@ -43,13 +50,14 @@ export async function goodsInvoicedOf(db: CommandTx, order: { readonly orderId: 
   const orderId = order.orderId
   const invoices = await db.invoice.findMany({
     where: { companyId: order.companyId, buyerPartyId: order.partyId, docType: { in: ['TD01', 'TD24'] }, status: { not: 'DRAFT' }, ...ofOrder(orderId) },
-    select: { id: true, salesOrderId: true, grossTotal: true, lines: { where: { kind: 'GOODS' }, select: { netAmount: true, salesOrderLine: { select: { orderId: true } } } }, credits: { where: { docType: 'TD04', status: { not: 'DRAFT' } }, select: { grossTotal: true } } },
+    select: { id: true, salesOrderId: true, grossTotal: true, lines: { where: { kind: 'GOODS' }, select: { netAmount: true, salesOrderLine: { select: { orderId: true } } } }, credits: { where: { docType: 'TD04', status: { not: 'DRAFT' } }, select: { id: true, grossTotal: true } } },
   })
   if (invoices.length === 0) return null
+  const wrong = await creditedForAnError(db, invoices.flatMap((invoice) => invoice.credits.map((credit) => credit.id)))
   const own = await db.salesOrder.findUnique({ where: { id: orderId }, select: { netAmount: true, grossAmount: true } })
   const billed = invoices.reduce((sum, invoice) => {
     const net = invoice.lines.filter((line) => (line.salesOrderLine ? line.salesOrderLine.orderId === orderId : invoice.salesOrderId === orderId)).reduce((lines, line) => lines + line.netAmount, 0)
-    const credited = invoice.credits.reduce((lines, credit) => lines + credit.grossTotal, 0)
+    const credited = invoice.credits.filter((credit) => wrong.has(credit.id)).reduce((lines, credit) => lines + credit.grossTotal, 0)
     return sum + (invoice.grossTotal > 0 ? net * Math.max(0, 1 - credited / invoice.grossTotal) : net)
   }, 0)
   // Deposits that have their own invoice and are on no goods' invoice yet come off what is left first.
@@ -58,7 +66,7 @@ export async function goodsInvoicedOf(db: CommandTx, order: { readonly orderId: 
   return { open: (await orderInvoicesOpen(db, { companyId: order.companyId, partyId: order.partyId, orderId })).map((invoice) => invoice.open), stillToInvoice: Math.max(0, left - waiting) }
 }
 
-const REQUEST = { id: true, status: true, orderId: true, companyId: true, partyId: true, currency: true, fiscalDocument: true, fiscalRule: true } as const
+const REQUEST = { id: true, orderId: true, companyId: true, partyId: true, currency: true, fiscalDocument: true, fiscalRule: true } as const
 
 /**
  * What the deposit's own invoices say of the money that is still there: one that was credited BECAUSE its money went back says nothing of the
@@ -90,7 +98,6 @@ export async function depositPlacesOf(db: CommandTx, depositRequestId: string): 
     invoicedOnce: await invoicedOnceOf(db, depositRequestId, rows),
     goodsLeftAt: await goodsLeftAt(db, request.orderId),
     goods: await goodsInvoicedOf(db, request),
-    asksMore: request.status === 'OPEN',
     noneNow: await noDepositInvoiceNow(db, request.partyId, serverClock.now()),
   })
 }

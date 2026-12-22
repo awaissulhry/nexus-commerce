@@ -8,7 +8,6 @@ import { depositRequestFor, paymentInstructions, type BankDetails, type DepositD
 import type { DepositKind } from '@nexus/factory-domain/sales/quotes/quotes'
 import type { CustomerTaxProfile } from '@nexus/factory-domain/tax/vat-treatment'
 import type { CommandTools, CommandTx } from '../../../core/command'
-import { lockAll } from '../../payments/locks'
 
 /**
  * Deposit requests (B-W1-24; SAL-195, FIN-066; Q12: an acconto paid by bank transfer): the sales module's commands on
@@ -198,16 +197,18 @@ export async function reopenDepositInCommand(tools: CommandTools, requestId: str
 export const REST_ON_INVOICE = 'The goods are invoiced: their invoice asks for the rest.'
 
 /**
- * All goods of an order are invoiced: what its advances still ask for is on their invoice, so they stop asking (OPEN → WAIVED, with why); what
- * was paid on them was taken off or moved there. Inside a command; the requests' money locks first, then the order's row.
+ * Inside a command that holds these requests' money locks: they stop asking (OPEN → WAIVED, with why), with the steps of the plan that name
+ * them and those nobody asked for yet; the invoice of the goods asks for the rest (payments/deposit-asked decides when).
  */
-export async function restOnGoodsInvoiceInCommand(tools: CommandTools, orderId: string): Promise<string[]> {
+export async function restOnGoodsInvoiceInCommand(tools: CommandTools, orderId: string, requestIds: readonly string[]): Promise<string[]> {
   const { tx, now } = tools
-  const open = await tx.depositRequest.findMany({ where: { orderId, status: 'OPEN' }, select: { id: true }, orderBy: { id: 'asc' } })
-  await lockAll(tx, tools.context, 'deposit', open.map((row) => row.id))
   const order = await tx.salesOrder.update({ where: { id: orderId }, data: { updatedAt: now, version: { increment: 1 } }, select: { id: true, number: true, companyId: true, partyId: true } })
-  const requests = await tx.depositRequest.findMany({ where: { orderId, status: 'OPEN' }, select: { id: true }, orderBy: { id: 'asc' } })
-  const steps = await tx.salesOrderMilestone.findMany({ where: { orderId, status: 'OPEN', kind: { in: ['DEPOSIT', 'BEFORE_SHIPPING'] } }, select: { id: true, kind: true, depositRequestId: true }, orderBy: { id: 'asc' } })
+  const requests = await tx.depositRequest.findMany({ where: { id: { in: [...requestIds] }, orderId, status: 'OPEN' }, select: { id: true }, orderBy: { id: 'asc' } })
+  const steps = await tx.salesOrderMilestone.findMany({
+    where: { orderId, status: 'OPEN', kind: { in: ['DEPOSIT', 'BEFORE_SHIPPING'] }, OR: [{ depositRequestId: null }, { depositRequestId: { in: requests.map((row) => row.id) } }] },
+    select: { id: true, kind: true, depositRequestId: true },
+    orderBy: { id: 'asc' },
+  })
   for (const step of steps) await tx.salesOrderMilestone.update({ where: { id: step.id }, data: { status: 'WAIVED', statusNote: REST_ON_INVOICE, updatedAt: now, version: { increment: 1 } }, select: { id: true } })
   for (const request of requests) {
     const milestoneIds = steps.filter((step) => step.depositRequestId === request.id).map((step) => step.id)

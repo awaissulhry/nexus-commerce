@@ -11,7 +11,6 @@ import { depositNotInvoiced, readDepositRequest } from '../invoicing/drafts'
 import { filesAfterIssue } from '../invoicing/issue'
 import { noDepositInvoiceNow } from '../invoicing/order-vat/facts'
 import { mayOn } from '../invoicing/store'
-import { askOnlyOnTheInvoice } from './auto-carry'
 import { carryInCommand, carryRefused } from './deposit-carry'
 import { depositPlacesOf, goodsInvoicedOf, goodsLeftAt, waitingDepositsOf } from './deposit-waiting'
 import { issueDeposit } from './deposits'
@@ -96,7 +95,7 @@ type Owed = { readonly outcome: 'not_required' | 'exists' | 'onto'; readonly com
 
 /** What the request is owed in a TD02 for this payment (read again under the request's lock in the command). */
 async function owedFor(db: CommandTx, paid: DepositPaid): Promise<Owed | null> {
-  const request = await db.depositRequest.findUnique({ where: { id: paid.depositRequestId }, select: { id: true, status: true, companyId: true, partyId: true, fiscalDocument: true, fiscalRule: true, orderId: true } })
+  const request = await db.depositRequest.findUnique({ where: { id: paid.depositRequestId }, select: { id: true, companyId: true, partyId: true, fiscalDocument: true, fiscalRule: true, orderId: true } })
   if (!request) return null
   const payment = await db.payment.findUnique({ where: { id: paid.paymentId }, select: { status: true, createdAt: true } })
   // What this payment placed on the request, its reversals counted (a taken-back acceptance places nothing).
@@ -114,8 +113,7 @@ async function owedFor(db: CommandTx, paid: DepositPaid): Promise<Owed | null> {
   const amount = Math.min(placed - made, paidOnRequest - invoiced)
   if (amount <= 0) return { outcome: 'exists', companyId: request.companyId }
   // An invoice of the goods that did not take this money off stands: it goes onto that one, never on a second invoice.
-  const goods = await goodsInvoicedOf(db, request)
-  const goes = depositMoneyGoes({ amount, due: decision.required && !(await noDepositInvoiceNow(db, request.partyId, serverClock.now())), whole: amount === placed, goods, asksMore: request.status === 'OPEN' && (goods?.stillToInvoice ?? 0) > 0 })
+  const goes = depositMoneyGoes({ amount, due: decision.required && !(await noDepositInvoiceNow(db, request.partyId, serverClock.now())), whole: amount === placed, goods: await goodsInvoicedOf(db, request) })
   return goes === 'OWN_INVOICE' ? { outcome: 'owed', amount, companyId: request.companyId } : { outcome: goes === 'GOODS_INVOICE' ? 'onto' : 'not_required', companyId: request.companyId }
 }
 
@@ -127,10 +125,7 @@ export async function depositOntoGoodsInvoice(caller: CommandCaller, depositRequ
     tools.audit({ action: 'payments.depositOntoInvoiceHeld', recordType: 'DepositRequest', recordId: depositRequestId, after: { problem: outcome.problem } })
     return { moved: false }
   })
-  if (!result.moved) return 'held'
-  const orderId = await caller.withClient(async (db) => (await db.depositRequest.findUnique({ where: { id: depositRequestId }, select: { orderId: true } }))?.orderId ?? null)
-  if (orderId) await askOnlyOnTheInvoice(caller, [orderId], causationId)
-  return 'moved'
+  return result.moved ? 'moved' : 'held'
 }
 
 /** The TD02 of a deposit paid online or through an accepted bank line (see the file's comment). */

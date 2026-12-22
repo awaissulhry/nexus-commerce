@@ -578,14 +578,14 @@ describe('the walls: office only, the price grain, tenants and companies', () =>
 /**
  * A monthly customer's two orders on ONE issued TD24 (made up, written with the database's rules off: the read is what is tested),
  * partly paid, with its freight: each order's settlement says its own share by the rule the orders list reads (its row's paid and
- * balance), the invoice's whole beside it, the freight apart (in no order), and the other order it bills — of the same customer,
+ * balance), its part of the freight in it (one truth: the order counts what was invoiced), the invoice's whole beside it, and the other order it bills — of the same customer,
  * named only to a reader of orders, else counted.
  *
  *   O1  2 jackets, net 200.00 + VAT 44.00 = 244.00          the TD24: O1's line (200.00), O2's line (600.00), freight 10.00 net
  *   O2  6 jackets, net 600.00 + VAT 132.00 = 732.00                    (12.20 with VAT): net 810.00, VAT 178.20, gross 988.20
  *   payment 300.00 placed on the TD24: O1's share 75.00 (200 of 800), O2's 225.00
  */
-describe('B-OP-022: Money = this order’s share — two orders on one TD24, partly paid, freight apart', () => {
+describe('B-OP-022: Money = this order’s share — two orders on one TD24, partly paid, its part of the freight in it', () => {
   const fx = { o1: newId(), o2: newId(), l1: newId(), l2: newId(), invoice: newId(), payment: newId() }
   const settlementOf = async (session: string, orderId: string): Promise<Json> => (await wall(session, 'GET', `/invoicing/orders/${orderId}/settlement`, undefined, 200)).body.settlement
 
@@ -629,22 +629,23 @@ describe('B-OP-022: Money = this order’s share — two orders on one TD24, par
       const { thisOrder } = await settlementOf('shareReader', orderId)
       expect([thisOrder.paid, thisOrder.stillToPay], orderId).toEqual([row.paid, row.balance])
     }
-    expect((await settlementOf('shareReader', fx.o1)).thisOrder).toEqual({ paid: 7500, stillToPay: 16900, invoicedShare: 24400, depositsPaid: 0, writtenOff: 0 })
-    expect((await settlementOf('shareReader', fx.o2)).thisOrder).toEqual({ paid: 22500, stillToPay: 50700, invoicedShare: 73200, depositsPaid: 0, writtenOff: 0 })
+    expect((await settlementOf('shareReader', fx.o1)).thisOrder).toEqual({ paid: 7500, stillToPay: 17205, invoicedShare: 24705, depositsPaid: 0, writtenOff: 0 })
+    expect((await settlementOf('shareReader', fx.o2)).thisOrder).toEqual({ paid: 22500, stillToPay: 51615, invoicedShare: 74115, depositsPaid: 0, writtenOff: 0 })
   })
 
-  it('the shared invoice: its whole, this order’s share and what of it is open, the freight apart, the other order it bills', async () => {
+  it('the shared invoice: its whole, this order’s share and what of it is open, its part of the freight, the other order it bills', async () => {
     const one = ((await settlementOf('shareReader', fx.o1)).invoices as Json[]).find((invoice) => invoice.id === fx.invoice)!
-    expect(one).toMatchObject({ docType: 'TD24', grossTotal: 98820, paidAmount: 30000, share: 24400, openShare: 16900, freight: 1220, otherOrders: [{ id: fx.o2, number: 'T-OP022-SO-2' }], otherOrdersHidden: 0 })
+    expect(one).toMatchObject({ docType: 'TD24', grossTotal: 98820, paidAmount: 30000, share: 24705, openShare: 17205, freight: 305, otherOrders: [{ id: fx.o2, number: 'T-OP022-SO-2' }], otherOrdersHidden: 0 })
     const two = ((await settlementOf('shareReader', fx.o2)).invoices as Json[]).find((invoice) => invoice.id === fx.invoice)!
-    expect(two).toMatchObject({ share: 73200, openShare: 50700, freight: 1220, otherOrders: [{ id: fx.o1, number: 'T-OP022-SO-1' }], otherOrdersHidden: 0 })
-    // The shares and the freight make the whole: the freight is in no order.
-    expect(one.share + two.share + one.freight).toBe(one.grossTotal)
+    expect(two).toMatchObject({ share: 74115, openShare: 51615, freight: 915, otherOrders: [{ id: fx.o1, number: 'T-OP022-SO-1' }], otherOrdersHidden: 0 })
+    // The shares make the whole: what the invoice asks for the transport is asked of its orders, each its part.
+    expect(one.share + two.share).toBe(one.grossTotal)
+    expect(one.freight + two.freight).toBe(1220)
   })
 
   it('the other orders are named only to a reader of orders (counted otherwise); without the price grain no amount; another customer’s person: 404', async () => {
     const blind = ((await settlementOf('shareNoOrders', fx.o1)).invoices as Json[]).find((invoice) => invoice.id === fx.invoice)!
-    expect(blind).toMatchObject({ otherOrders: [], otherOrdersHidden: 1, share: 24400 })
+    expect(blind).toMatchObject({ otherOrders: [], otherOrdersHidden: 1, share: 24705 })
     expect(JSON.stringify(blind)).not.toContain(fx.o2)
     const plain = await settlementOf('noPrice', fx.o1)
     expect(plain.thisOrder).toEqual({})

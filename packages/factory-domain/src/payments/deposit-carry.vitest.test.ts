@@ -25,14 +25,16 @@ describe('where each allocation goes', () => {
     { id: 'a1', paymentId: 'p1', amount: 30_000 },
     { id: 'a2', paymentId: 'p2', amount: 6_000 },
   ]
-  it('an invoice named takes every allocation whole, when it is open for all of it', () => {
+  it('an invoice named takes every allocation it is open for, whole; one that does not fit stays for a person', () => {
     const plan = depositCarryPlan(paidNone, allocations, [{ id: 'i1', number: 'FT-2026-00012', currency: 'EUR', open: 120_000 }], 'i1')
     expect(plan).toMatchObject({ problem: null, amount: 36_000 })
     expect(plan.steps).toEqual([
       { allocationId: 'a1', paymentId: 'p1', amount: 30_000, invoiceId: 'i1' },
       { allocationId: 'a2', paymentId: 'p2', amount: 6_000, invoiceId: 'i1' },
     ])
-    expect(depositCarryPlan(paidNone, allocations, [{ id: 'i1', number: 'FT-2026-00012', currency: 'EUR', open: 35_000 }], 'i1').problem).toContain('is open for 350.00 EUR; the deposit holds 360.00 EUR')
+    expect(plan.stays).toBe(0)
+    expect(depositCarryPlan(paidNone, allocations, [{ id: 'i1', number: 'FT-2026-00012', currency: 'EUR', open: 35_000 }], 'i1')).toMatchObject({ problem: null, amount: 30_000, stays: 6_000, steps: [{ allocationId: 'a1' }] })
+    expect(depositCarryPlan(paidNone, allocations, [{ id: 'i1', number: 'FT-2026-00012', currency: 'EUR', open: 5_000 }], 'i1').problem).toContain('is open for 50.00 EUR; the deposit holds 360.00 EUR')
     expect(depositCarryPlan(paidNone, allocations, [{ id: 'i1', number: 'FT-2026-00012', currency: 'EUR', open: 120_000 }], 'i9').problem).toContain('not an issued invoice')
   })
   it('none named: each allocation onto the oldest invoice that still takes it whole', () => {

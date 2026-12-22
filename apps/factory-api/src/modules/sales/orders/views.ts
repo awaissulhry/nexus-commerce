@@ -56,6 +56,7 @@ import { fromByLineOf, promiseMoveKindOf } from '@nexus/factory-domain/sales/ord
 // B-OM-002 (order money tab M1-B3): the order's still to pay by the ONE rule the list and the settlement read.
 import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
 import { neverBilledPartsOf, orderMoneyPartsOf } from '@nexus/factory-domain/sales/orders/later-columns'
+import { paidOnDeposits } from '../../payments/paid-on-deposit'
 import { orderMoneyFactsOf } from './later-columns'
 // owr-s2-2 (web B's ask, Order facts › Material): a line's material through S4's ONE reader of an order line's leather.
 import { orderLineLeatherNames } from '../../pricing/agreed-or-list'
@@ -123,13 +124,12 @@ function marginPctOf(net: MinorUnits, cost: MinorUnits | null): string | null {
 }
 
 /**
- * Each request's payments placed on it (allocations less their reversals) and its latest DEPOSIT_INFO page. B-OM-022 (order money
+ * What was paid on each request (payments/deposit-asked: the one count) and its latest DEPOSIT_INFO page. B-OM-022 (order money
  * tab): + the page's own id (office only: the web's "Stop the page", POST /links/:linkId/revoke).
  */
 type DepositLinkFacts = { id: string; sentAt: string; to: string | null; expiresAt: string; state: ReturnType<typeof linkState> }
 async function depositFacts(db: Reader, requestIds: readonly string[], now: Date) {
   if (requestIds.length === 0) return { paid: new Map<string, number>(), links: new Map<string, DepositLinkFacts>() }
-  const placed = await db.paymentAllocation.groupBy({ by: ['depositRequestId'], where: { depositRequestId: { in: [...requestIds] } }, _sum: { amount: true } })
   const links = await db.oneOffLink.findMany({
     where: { purpose: 'DEPOSIT_INFO', recordType: 'DepositRequest', recordId: { in: [...requestIds] } },
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
@@ -140,7 +140,7 @@ async function depositFacts(db: Reader, requestIds: readonly string[], now: Date
     if (latest.has(link.recordId)) continue
     latest.set(link.recordId, { id: link.id /* B-OM-022 */, sentAt: toUtcIso(link.createdAt), to: link.email, expiresAt: toUtcIso(link.expiresAt), state: linkState(link, now) })
   }
-  return { paid: new Map(placed.flatMap((row) => (row.depositRequestId ? [[row.depositRequestId, row._sum.amount ?? 0] as const] : []))), links: latest }
+  return { paid: await paidOnDeposits(db, requestIds), links: latest }
 }
 
 // ── B-SA-034 (Sales page plan P17; 13-backend B13b) ───────────────────────────────────────────────────────────────────────────
@@ -526,7 +526,7 @@ async function orderMoneyRead(db: Reader, order: OrderRow, viewer: Actor | null)
   const parts = orderMoneyPartsOf(orderFacts)
   // Next round 2026-12-18 (Q1 = A, the words are the number): + the credited charges' part of never billed (the same rule, the same lines),
   // so "How it adds up" names pieces and charges each in its own row.
-  return { stillToPay: parts.balance, paid: parts.paid, neverBilled: parts.neverBilled, neverBilledFees: neverBilledPartsOf(orderFacts.lines).fees, credited: parts.credited, writtenOff: parts.writtenOff, depositsPaid: facts.depositsPaidOf(order.id), vatInvoiced: facts.vatOf(order.id).invoiced, vatLater: facts.vatOf(order.id).later }
+  return { stillToPay: parts.balance, paid: parts.paid, neverBilled: parts.neverBilled, neverBilledFees: neverBilledPartsOf(orderFacts.lines).fees, credited: parts.credited, writtenOff: parts.writtenOff, depositsPaid: facts.depositsPaidOf(order.id), vatInvoiced: facts.vatOf(order.id).invoiced, charged: facts.chargedOf(order.id).gross, vatLater: facts.vatOf(order.id).later }
 }
 // ── end B-OM-002 ──
 

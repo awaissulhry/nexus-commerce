@@ -509,6 +509,8 @@ export const carryPreviewContract = defineContract({
       currency: z.string(),
       problem: z.string().nullable(),
       amount: money.price(z.number().int()),
+      /** What fits on no invoice stays on the deposit, for a person. */
+      stays: money.price(z.number().int()),
       steps: z.array(output({ allocationId: id(), paymentId: id(), invoiceId: id(), invoiceNumber: z.string().nullable(), amount: money.price(z.number().int()) })),
       invoices: z.array(output({ id: id(), number: z.string().nullable(), openAmount: money.price(z.number().int()), openAfter: money.price(z.number().int()) })),
     }),
@@ -525,6 +527,7 @@ export const carryDepositContract = defineContract({
       orderId: id(),
       orderNumber: z.string().nullable(),
       amount: money.price(z.number().int()),
+      stays: money.price(z.number().int()),
       carried: z.array(output({ paymentId: id(), reversalId: id(), allocationId: id(), invoiceId: id(), invoiceNumber: z.string().nullable(), amount: money.price(z.number().int()) })),
       invoices: z.array(output({ id: id(), number: z.string().nullable(), openAmount: money.price(z.number().int()) })),
     }),

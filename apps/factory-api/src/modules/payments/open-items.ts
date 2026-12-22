@@ -13,6 +13,7 @@ import { depositsToCarry } from './deposit-carry'
 import { noDepositInvoiceNow, orderVatOf } from '../invoicing/order-vat/facts'
 import { goodsLeftAt, orderInvoicesOpen } from './deposit-waiting'
 import { refundedOf } from './refunds'
+import { paidOnDeposits } from './paid-on-deposit'
 import { allocatedOf, assertMay, officeContextOf } from './store'
 import { overpaymentWrittenOff, underpaymentsWrittenOff } from './write-offs/sums'
 
@@ -58,7 +59,7 @@ export async function openItems(caller: CommandCaller, query: { companyId: strin
     })
     const requestIds = requests.map((request) => request.id)
     const invoiceIds = invoices.map((invoice) => invoice.id)
-    const paidRequests = requestIds.length === 0 ? [] : await client.paymentAllocation.groupBy({ by: ['depositRequestId'], where: { depositRequestId: { in: requestIds } }, _sum: { amount: true } })
+    const paidRequests = await paidOnDeposits(client, requestIds)
     const paidInvoices = invoiceIds.length === 0 ? [] : await client.paymentAllocation.groupBy({ by: ['invoiceId'], where: { invoiceId: { in: invoiceIds } }, _sum: { amount: true } })
     const credited = invoiceIds.length === 0 ? [] : await client.invoice.groupBy({ by: ['creditOfId'], where: { creditOfId: { in: invoiceIds }, docType: 'TD04', status: { not: 'DRAFT' } }, _sum: { grossTotal: true } })
     // B-W2b-393: a small difference written off on an invoice (UNDERPAYMENT) is no longer open.
@@ -74,7 +75,7 @@ export async function openItems(caller: CommandCaller, query: { companyId: strin
     const noneNow = requests.some((request) => request.fiscalDocument === 'TD02') && (await noDepositInvoiceNow(client, query.partyId, now))
     for (const request of requests) {
       if (request.fiscalDocument !== 'TD02' || !request.orderId || goods.has(request.id)) continue
-      const open = openOnDeposit(request.amount, paidRequests.find((entry) => entry.depositRequestId === request.id)?._sum.amount ?? 0)
+      const open = openOnDeposit(request.amount, paidRequests.get(request.id) ?? 0)
       const onto = (await orderInvoicesOpen(client, { companyId: query.companyId, partyId: query.partyId, orderId: request.orderId })).find((invoice) => invoice.currency === request.currency && invoice.open >= open)
       goods.set(request.id, { goodsLeftOn: (await goodsLeftAt(client, request.orderId))?.on ?? null, goodsInvoice: onto?.number ?? null, ownInvoice: noneNow ? 'NOT_NEEDED' : (await orderVatOf(client, request.orderId, now))?.words ? 'VAT_FIRST' : 'BY_ITSELF' })
     }
@@ -102,7 +103,7 @@ export async function openItems(caller: CommandCaller, query: { companyId: strin
           dueDate: day(request.dueDate),
           currency: request.currency,
           amount: request.amount,
-          open: openOnDeposit(request.amount, paidRequests.find((entry) => entry.depositRequestId === request.id)?._sum.amount ?? 0),
+          open: openOnDeposit(request.amount, paidRequests.get(request.id) ?? 0),
           noInvoiceDeposit: null as number | null,
           depositToCarry: [] as { depositRequestId: string; amount: number }[],
           goodsLeftOn: goods.get(request.id)?.goodsLeftOn ?? null,

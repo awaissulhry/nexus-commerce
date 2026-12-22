@@ -293,8 +293,8 @@ export async function settleNoted(tools: SettleTools): Promise<void> {
 }
 
 // ── B-OP-022 (order page plan N3; 13-backend §3; review N-4) ──────────────────────────────────────────────────────────────────
-/** A FREIGHT charge line's amount with its VAT: its gross on a VAT-included invoice, else its net and the VAT at its rate. */
-function freightGrossOf(line: { readonly netAmount: number; readonly grossAmount: number | null; readonly vatRatePct: Prisma.Decimal | string }): number {
+/** An invoice line's amount with its VAT: its gross on a VAT-included invoice, else its net and the VAT at its rate. */
+function lineGrossOf(line: { readonly netAmount: number; readonly grossAmount: number | null; readonly vatRatePct: Prisma.Decimal | string }): number {
   if (line.grossAmount !== null) return line.grossAmount
   return line.netAmount + Number(new Dec(line.netAmount).times(line.vatRatePct.toString()).dividedBy(HUNDRED).toDecimalPlaces(0, Dec.ROUND_HALF_UP).toFixed(0))
 }
@@ -302,8 +302,8 @@ function freightGrossOf(line: { readonly netAmount: number; readonly grossAmount
 /**
  * The order's own share of its money, by the rule the orders list reads (sales/orders later-columns orderMoneyFactsOf, then
  * factory-domain orderMoneyOf), so its page and its row say the same paid and still to pay. Per invoice that bills it: its share
- * of the invoice's goods (the invoice's gross less its freight, split by the net each order's lines carry on it), what of that
- * share is still open (less its share of the credit notes and of what is paid), the freight apart (it is in no order), and the
+ * of the invoice (its gross with the transport and the other charges on it, split by the net each order's lines carry on it), what of that
+ * share is still open (less its share of the credit notes and of what is paid), of it the charges (they are in no line of the order), and the
  * other orders the invoice bills — the invoice's own buyer's only (a TD24 bills one customer), each named only when the reader
  * reaches it with orders.view, the rest counted.
  */
@@ -314,8 +314,6 @@ async function shareOfOrder(db: Reader, orderId: string, invoiceIds: readonly st
   const answer = orderMoneyOf(money.factsOf(order))
   const shares = money.invoicesOf(orderId)
   const ids = [...new Set([...invoiceIds, ...shares.map((invoice) => invoice.id)])]
-  const freightLines = ids.length > 0 ? await db.invoiceLine.findMany({ where: { invoiceId: { in: ids }, kind: 'CHARGE', chargeKind: 'FREIGHT' }, select: { invoiceId: true, netAmount: true, grossAmount: true, vatRatePct: true } }) : []
-  const freightOf = (invoiceId: string) => freightLines.filter((line) => line.invoiceId === invoiceId).reduce((sum, line) => sum + freightGrossOf(line), 0)
   // The other orders each invoice bills: those of its order lines and the order it names, of its own buyer only.
   const heads = ids.length > 0 ? await db.invoice.findMany({ where: { id: { in: ids } }, select: { id: true, buyerPartyId: true, salesOrderId: true } }) : []
   const billed = ids.length > 0 ? await db.invoiceLine.findMany({ where: { invoiceId: { in: ids }, salesOrderLineId: { not: null } }, select: { invoiceId: true, salesOrderLineId: true }, distinct: ['invoiceId', 'salesOrderLineId'] }) : []
@@ -332,16 +330,15 @@ async function shareOfOrder(db: Reader, orderId: string, invoiceIds: readonly st
   const invoiceOf = (invoiceId: string) => {
     const billing = shares.find((invoice) => invoice.id === invoiceId)
     const head = heads.find((row) => row.id === invoiceId)
-    const freight = freightOf(invoiceId)
-    const goods = billing ? shareOf(billing.grossTotal - freight, billing.part, billing.whole) : 0
+    const share = billing ? shareOf(billing.grossTotal, billing.part, billing.whole) : 0
     // B-OM-001: + its share of the small differences written off on it.
-    const settled = billing ? shareOf(billing.creditedGross, billing.part, billing.whole) + shareOf(billing.placed - billing.refunded, billing.part, billing.whole) + shareOf(billing.writtenOff ?? 0, billing.part, billing.whole) : 0
+    const settled = billing ? shareOf(billing.creditedGross, billing.part, billing.whole) + billing.movedHere + shareOf(billing.placed - billing.refunded, billing.part, billing.whole) + shareOf(billing.writtenOff ?? 0, billing.part, billing.whole) : 0
     // Of the invoice's own buyer only (never another customer's order, not even counted); named only when the reader reaches it.
     const buyers = othersOf(invoiceId).flatMap((id) => (others.has(id) && others.get(id)!.partyId === head?.buyerPartyId ? [others.get(id)!] : []))
     const named = buyers.filter((row) => can(actor, ORDERS_VIEW, { companyId: row.companyId, partyId: row.partyId })).sort((a, b) => a.number.localeCompare(b.number))
-    return { share: goods, openShare: Math.max(0, goods - settled), freight, otherOrders: named.map((row) => ({ id: row.id, number: row.number })), otherOrdersHidden: buyers.length - named.length }
+    return { share, openShare: Math.max(0, share - settled), freight: billing?.charged.gross ?? 0, otherOrders: named.map((row) => ({ id: row.id, number: row.number })), otherOrdersHidden: buyers.length - named.length }
   }
-  const invoicedShare = shares.reduce((sum, invoice) => sum + shareOf(invoice.grossTotal - freightOf(invoice.id), invoice.part, invoice.whole) - shareOf(invoice.creditedGross, invoice.part, invoice.whole), 0)
+  const invoicedShare = shares.reduce((sum, invoice) => sum + shareOf(invoice.grossTotal, invoice.part, invoice.whole) - shareOf(invoice.creditedGross, invoice.part, invoice.whole), 0)
   const writtenOffShare = shares.reduce((sum, invoice) => sum + shareOf(invoice.writtenOff ?? 0, invoice.part, invoice.whole), 0) // B-OM-001
   return { thisOrder: { paid: answer.paid, stillToPay: answer.balance, invoicedShare, depositsPaid: money.depositsPaidOf(orderId), writtenOff: writtenOffShare }, invoiceOf }
 }
@@ -382,7 +379,7 @@ async function documentLinksOf(db: Reader, invoiceIds: readonly string[], deposi
       const out: { id: string; number: string | null; amount: number }[] = []
       for (const line of deductions) {
         if (line.invoiceId !== invoiceId || line.depositInvoiceId === null) continue
-        const taken = -freightGrossOf(line)
+        const taken = -lineGrossOf(line)
         const known = out.find((entry) => entry.id === line.depositInvoiceId)
         if (known) known.amount += taken
         else out.push({ id: line.depositInvoiceId, number: line.depositInvoice?.number ?? null, amount: taken })

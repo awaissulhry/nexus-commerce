@@ -18,6 +18,7 @@ import type { PortalReader } from '../portal-orders/access'
 import { dayOf } from '../portal-orders/store'
 import type { DraftWriter } from '../portal-ordering/writer'
 import { mayOn, officeContextOf, type OrderScope } from './access'
+import { paidOnDeposits } from '../../payments/paid-on-deposit'
 import { orderDesignRecords } from './design-records'
 import type { Reader } from './store'
 
@@ -292,9 +293,7 @@ async function paymentsThatWait(db: Reader, orderIds: readonly string[], add: Ad
   })
   for (const row of notices) add(row.salesOrderId, row.partyId, { kind: 'PAYMENT_NOTICE', since: row.createdAt, door: { to: 'PAYMENT_NOTICE', id: row.id } })
   const said = new Set(notices.flatMap((row) => [row.depositRequestId, row.milestoneId].filter((id): id is string => id !== null)))
-  // What is placed on each request so far (the Money read's own sum: portal-orders/money.ts).
-  const placed = requests.length === 0 ? [] : await db.paymentAllocation.groupBy({ by: ['depositRequestId'], where: { depositRequestId: { in: requests.map((row) => row.id) } }, _sum: { amount: true } })
-  const paidOf = new Map(placed.flatMap((row) => (row.depositRequestId ? [[row.depositRequestId, row._sum.amount ?? 0] as const] : [])))
+  const paidOf = await paidOnDeposits(db, requests.map((row) => row.id))
   for (const row of requests) {
     if (said.has(row.id) || row.milestones.some((milestone) => said.has(milestone.id))) continue
     if (!paymentAskedNow({ amount: row.amount, paid: Math.min(row.amount, paidOf.get(row.id) ?? 0), due: dayOf(row.dueDate) }, today)) continue

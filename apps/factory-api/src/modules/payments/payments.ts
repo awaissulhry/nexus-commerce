@@ -21,6 +21,7 @@ import { overpaymentsWrittenOff, overpaymentWrittenOff, underpaymentWrittenOff }
 import { PAYMENT_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance' // N33
 import { asksOf, dayWhere, filterWhere, numberRange } from '../../platform/list-filters/where' // N33
 import { allocatedOf, assertMay, officeContextOf, officePayment, paymentDetail, placedOn, readPayment, targetLabels, type PaymentDetail, type PaymentRow, type Reader } from './store'
+import { paidOnDeposit } from './paid-on-deposit'
 import { depositUndoVerdict } from './undo'
 
 /**
@@ -90,7 +91,7 @@ export async function allocateInCommand(tools: CommandTools, payment: Pick<Payme
       if (request.status !== 'OPEN') issues.push({ path: `${at}/depositRequestId`, message: `The ${label} is ${request.status}: payments go to an OPEN request.` })
       else if (request.currency !== payment.currency) issues.push({ path: `${at}/depositRequestId`, message: `The ${label} is in ${request.currency}, the payment in ${payment.currency}.` })
       else {
-        const allocated = (await tx.paymentAllocation.aggregate({ where: { depositRequestId: request.id }, _sum: { amount: true } }))._sum.amount ?? 0
+        const allocated = await paidOnDeposit(tx, request.id)
         requests.set(request.id, { amount: request.amount, orderId: request.orderId })
         planned.push({ target: 'DEPOSIT_REQUEST', targetId: request.id, open: openOnDeposit(request.amount, allocated), amount: ask.amount, path: at, label })
       }
@@ -142,7 +143,7 @@ export async function allocateInCommand(tools: CommandTools, payment: Pick<Payme
     written.push({ allocationId: id, ...allocation })
   }
   for (const [requestId, request] of requests) {
-    const allocated = (await tx.paymentAllocation.aggregate({ where: { depositRequestId: requestId }, _sum: { amount: true } }))._sum.amount ?? 0
+    const allocated = await paidOnDeposit(tx, requestId)
     if (allocated >= request.amount) await markDepositPaid(tools, { id: requestId, companyId: payment.companyId, partyId: payment.partyId, orderId: request.orderId })
   }
   // B-W1-51: the orders these targets are about may become settled (the balance paid), announced at the end. A caller that

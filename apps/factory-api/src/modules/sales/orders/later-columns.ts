@@ -2,7 +2,7 @@ import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
 import type { Actor } from '@nexus/factory-domain/core/permissions'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { asMoney, type Money } from '@nexus/factory-domain/money/marked'
-import { atRiskOf, openUnitsOf, orderMoneyOf, riskDaysFor, undecidedVatOf, VAT_DECIDED, type AtRisk, type OrderMoneyFacts, type OrderMoneyInvoice, type UndecidedVat } from '@nexus/factory-domain/sales/orders/later-columns' // B-OP-022: + the facts' types
+import { atRiskOf, openUnitsOf, orderMoneyOf, riskDaysFor, chargedOn, shareOf, undecidedVatOf, VAT_DECIDED, type AtRisk, type OrderMoneyFacts, type OrderMoneyInvoice, type UndecidedVat } from '@nexus/factory-domain/sales/orders/later-columns' // B-OP-022: + the facts' types
 import type { SalesOrderStatus } from '@nexus/factory-domain/sales/orders/orders'
 import { PRIORITY_WORDS, type SalesOrderPriorityLevel } from '@nexus/factory-domain/sales/orders-depth/rules'
 import { cutCountsOf } from '../../production/cutting/views'
@@ -10,6 +10,7 @@ import { scanProgressOf } from '../../production/scans/progress'
 import { orderCustomerUrgency, type CustomerUrgency } from './customer-urgency'
 import { orderCustomerUrgencyStates, type OrderUrgencyState } from './customer-urgency' // B-CW-010
 // B-OM-001 (order money tab M1-B1): the small differences written off on the invoices count.
+import { movedFromDeposits, type MovedDepositMoney } from '../../payments/paid-on-deposit'
 import { underpaymentsWrittenOff } from '../../payments/write-offs/sums'
 import type { Reader } from './store'
 import { riskRulesOf } from './view-facts'
@@ -194,6 +195,12 @@ export interface MoneyLine {
 export interface OrderInvoiceShare extends OrderMoneyInvoice {
   readonly id: string
   readonly grossTotal: number
+  /** All that is placed on it, by whichever order's deposit it came. */
+  readonly placedInAll: number
+  /** Of it, what came from THIS order's deposits: it stays this order's money whatever its share is. */
+  readonly movedHere: number
+  /** What its charges (transport, a fee …) add, this order's share, without and with VAT. */
+  readonly charged: { readonly net: number; readonly gross: number }
 }
 
 /**
@@ -202,13 +209,14 @@ export interface OrderInvoiceShare extends OrderMoneyInvoice {
  * order line each bills (the share of each order) and its credit notes' gross; the PAID refunds of those credit notes and of the
  * deposit invoices' credit notes. `lines`: every line of these orders. The list's later columns and the order page's settlement
  * (invoicing/from-shipment settlement.ts) ask this one reading, so a row and its page say the same paid and balance.
- * An order whose VAT is undecided: + the VAT its invoices added (`vatOf`), part of its total here.
+ * An order whose VAT is undecided: + the VAT its invoices added (`vatOf`), part of its total here; and for every order what its
+ * invoices ask beside its lines (transport, a fee: `chargedOf`). Money moved from a deposit onto an invoice stays the deposit's.
  * B-OM-001: + per invoice the UNDERPAYMENT write-offs still standing on its allocations (payments write-offs sums, one query).
  */
 export async function orderMoneyFactsOf(client: Reader, orderIds: readonly string[], lines: readonly MoneyLine[]) {
   const orderOfLine = new Map(lines.map((line) => [line.id, line.orderId]))
   const lineIds = lines.map((line) => line.id)
-  const requests = await client.depositRequest.findMany({ where: { orderId: { in: [...orderIds] } }, select: { id: true, orderId: true } })
+  const requests = await client.depositRequest.findMany({ where: { orderId: { in: [...orderIds] } }, select: { id: true, orderId: true, status: true } })
   const orderOfRequest = new Map(requests.flatMap((request) => (request.orderId ? [[request.id, request.orderId] as const] : [])))
   const requestIds = [...orderOfRequest.keys()]
   const onRequests = requestIds.length > 0 ? await client.paymentAllocation.groupBy({ by: ['depositRequestId'], where: { depositRequestId: { in: requestIds } }, _sum: { amount: true } }) : []
@@ -241,6 +249,19 @@ export async function orderMoneyFactsOf(client: Reader, orderIds: readonly strin
     if (!orderId) continue
     depositRefunded.set(orderId, (depositRefunded.get(orderId) ?? 0) + sumOf(creditsOf(invoice.id), (credit) => refundOf.get(credit.id) ?? 0))
   }
+  // Money moved from deposits: of these orders and of the others the same invoice bills.
+  const moved = await movedOnto(client, requestIds, invoiceIds)
+  const live = new Set(requests.filter((request) => request.status === 'OPEN' || request.status === 'PAID').map((request) => request.id))
+  const movedLetGo = new Map<string, number>()
+  for (const row of moved) {
+    const orderId = orderOfRequest.get(row.depositRequestId)
+    if (!orderId) continue
+    depositPlaced.set(orderId, (depositPlaced.get(orderId) ?? 0) + row.amount)
+    if (!live.has(row.depositRequestId)) movedLetGo.set(orderId, (movedLetGo.get(orderId) ?? 0) + row.amount)
+  }
+  // What the invoices ask beside the goods.
+  const withCharges = invoiceIds.length > 0 ? [...new Set((await client.invoiceLine.findMany({ where: { invoiceId: { in: invoiceIds }, kind: 'CHARGE' }, select: { invoiceId: true }, distinct: ['invoiceId'] })).map((line) => line.invoiceId))] : []
+  const chargeLines = withCharges.length > 0 ? await client.invoiceLine.findMany({ where: { invoiceId: { in: withCharges } }, select: { invoiceId: true, kind: true, netAmount: true, grossAmount: true, vatRatePct: true } }) : []
   const perInvoice = invoices.map((invoice) => {
     const own = billing.filter((line) => line.invoiceId === invoice.id)
     const whole = sumOf(own, (line) => line.netAmount)
@@ -250,13 +271,13 @@ export async function orderMoneyFactsOf(client: Reader, orderIds: readonly strin
       if (orderId) partOf.set(orderId, (partOf.get(orderId) ?? 0) + line.netAmount)
     }
     const theirs = creditsOf(invoice.id)
-    return { id: invoice.id, salesOrderId: invoice.salesOrderId, grossTotal: invoice.grossTotal, whole, partOf, placed: placedOn.get(invoice.id) ?? 0, creditedGross: sumOf(theirs, (credit) => credit.grossTotal), refunded: sumOf(theirs, (credit) => refundOf.get(credit.id) ?? 0), writtenOff: writtenOffOn.get(invoice.id) ?? 0 /* B-OM-001 */ }
+    return { id: invoice.id, salesOrderId: invoice.salesOrderId, grossTotal: invoice.grossTotal, whole, partOf, placed: (placedOn.get(invoice.id) ?? 0) - sumOf(moved.filter((row) => row.invoiceId === invoice.id), (row) => row.amount), placedInAll: placedOn.get(invoice.id) ?? 0, charged: chargedOn(chargeLines.filter((line) => line.invoiceId === invoice.id).map((line) => ({ charge: line.kind === 'CHARGE', net: line.netAmount, gross: line.grossAmount, ratePct: line.vatRatePct.toString() }))), creditedGross: sumOf(theirs, (credit) => credit.grossTotal), refunded: sumOf(theirs, (credit) => refundOf.get(credit.id) ?? 0), writtenOff: writtenOffOn.get(invoice.id) ?? 0 /* B-OM-001 */ }
   })
   /** The invoices that bill an order, with its share: its lines' net over every order line's (none names a line: its own order's whole). */
   const invoicesOf = (orderId: string): OrderInvoiceShare[] =>
     perInvoice.flatMap((invoice) => {
       const share = invoice.whole !== 0 ? { part: invoice.partOf.get(orderId) ?? 0, whole: invoice.whole } : { part: invoice.salesOrderId === orderId ? 1 : 0, whole: 1 }
-      return share.part === 0 ? [] : [{ id: invoice.id, grossTotal: invoice.grossTotal, placed: invoice.placed, creditedGross: invoice.creditedGross, refunded: invoice.refunded, writtenOff: invoice.writtenOff /* B-OM-001 */, ...share }]
+      return share.part === 0 ? [] : [{ id: invoice.id, grossTotal: invoice.grossTotal, placed: invoice.placed, placedInAll: invoice.placedInAll, movedHere: sumOf(moved.filter((row) => row.invoiceId === invoice.id && orderOfRequest.get(row.depositRequestId) === orderId), (row) => row.amount), charged: { net: shareOf(invoice.charged.net, share.part, share.whole), gross: shareOf(invoice.charged.gross, share.part, share.whole) }, creditedGross: invoice.creditedGross, refunded: invoice.refunded, writtenOff: invoice.writtenOff /* B-OM-001 */, ...share }]
     })
   const moneyLinesOf = (orderId: string) =>
     lines.filter((line) => line.orderId === orderId).map((line) => ({ quantity: line.quantity, closedShortQuantity: line.closedShortQuantity, netAmount: line.netAmount, vatAmount: line.vatAmount, feeCredited: line.kind === 'FEE' && line.feeCreditedAt !== null }))
@@ -272,16 +293,28 @@ export async function orderMoneyFactsOf(client: Reader, orderIds: readonly strin
     }
     return undecidedVatOf(moneyLinesOf(orderId), [...billed.values()])
   }
+  /** What the invoices ask of an order beside its lines (transport, packing, a change's fee), without and with VAT. */
+  const chargedOf = (orderId: string): { readonly net: number; readonly gross: number } => {
+    const own = invoicesOf(orderId)
+    return { net: sumOf(own, (invoice) => invoice.charged.net), gross: sumOf(own, (invoice) => invoice.charged.gross) }
+  }
+  const depositsPaidOf = (orderId: string): number => (depositPlaced.get(orderId) ?? 0) - (depositRefunded.get(orderId) ?? 0)
   return {
     invoicesOf,
     vatOf,
-    /** The deposits received for an order: what is placed on its deposit requests less the PAID refunds of its deposit invoices' credit notes. */
-    depositsPaidOf: (orderId: string): number => (depositPlaced.get(orderId) ?? 0) - (depositRefunded.get(orderId) ?? 0),
+    chargedOf,
+    /** The deposits received for an order: what was paid on its deposit requests less the PAID refunds of their invoices' credit notes. */
+    depositsPaidOf,
+    /**
+     * What the invoices of its goods were paid by themselves (less refunds, plus written off): the money of the plan's steps on the invoice.
+     * A deposit's money that was moved there pays the deposit's own step, not these; unless that step was let go for the invoice.
+     */
+    goodsMoneyOf: (orderId: string, parts: { readonly paid: number; readonly writtenOff: number }): number => parts.paid - depositsPaidOf(orderId) + (movedLetGo.get(orderId) ?? 0) + parts.writtenOff,
     /** An order's money facts (orderMoneyOf's input): its gross, its lines, its deposits and its share of each invoice. B-OM-002: + its state. */
     factsOf(order: { readonly id: string; readonly grossAmount: number; readonly status?: SalesOrderStatus }): OrderMoneyFacts {
       return {
         ...(order.status !== undefined ? { status: order.status } : {}), // B-OM-002: a cancelled order owes 0
-        grossAmount: order.grossAmount + vatOf(order.id).invoiced,
+        grossAmount: order.grossAmount + vatOf(order.id).invoiced + chargedOf(order.id).gross,
         lines: moneyLinesOf(order.id),
         depositPlaced: depositPlaced.get(order.id) ?? 0,
         depositRefunded: depositRefunded.get(order.id) ?? 0,
@@ -289,5 +322,11 @@ export async function orderMoneyFactsOf(client: Reader, orderIds: readonly strin
       }
     },
   }
+}
+/** Moved from these deposits, or from any deposit onto these invoices (an invoice may bill several orders): each once. */
+async function movedOnto(client: Reader, requestIds: readonly string[], invoiceIds: readonly string[]): Promise<MovedDepositMoney[]> {
+  if (invoiceIds.length === 0) return movedFromDeposits(client, requestIds)
+  const others = await client.paymentAllocation.findMany({ where: { invoiceId: { in: [...invoiceIds] }, carriedFromId: { not: null } }, select: { carriedFrom: { select: { depositRequestId: true } } } })
+  return (await movedFromDeposits(client, [...new Set([...requestIds, ...others.flatMap((row) => (row.carriedFrom?.depositRequestId ? [row.carriedFrom.depositRequestId] : []))])])).filter((row) => requestIds.includes(row.depositRequestId) || invoiceIds.includes(row.invoiceId))
 }
 // ── end B-OP-022 ──

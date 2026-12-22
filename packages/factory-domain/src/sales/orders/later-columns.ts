@@ -22,9 +22,11 @@ import { OPEN_STATUSES, type SalesOrderStatus } from './orders'
  *   balance      what is still to pay: the order's gross (VAT included, as amended) less what will never be billed (pieces
  *                closed short, a fee credited against the customer's bulk order), less its share of the credit notes of its
  *                invoices, less `paid`, less its share of the small differences written off on its invoices (B-OM-001);
- *                never below 0. A charge billed only on an invoice (freight) is not in the order, so its payment can bring
- *                the balance to 0 early, never below. B-OM-002: a CANCELLED order owes nothing more (0; a refund of what
+ *                never below 0. B-OM-002: a CANCELLED order owes nothing more (0; a refund of what
  *                was paid is the settlement's REFUND_DUE, never a negative balance).
+ *   charges      what an invoice asks beside the order's lines (transport, packing, a change's fee: chargedOn) is owed too: the
+ *                order's share of it joins the total the rule reads. One truth: the order counts what was invoiced.
+ *   a deposit    paid on it stays the deposit's money, also once it was moved onto the invoice of the goods (`movedHere`).
  *   undecided VAT  an order made for a customer without tax details has a net total; the VAT its invoices then add
  *                (undecidedVatOf) is owed too, so it joins the total the rule reads.
  *   shares       integer minor units, rounded half away from zero, exact (BigInt): no float ever touches an amount.
@@ -94,7 +96,7 @@ export interface OrderMoneyLine {
 }
 
 export interface OrderMoneyInvoice {
-  /** What is placed on it (allocations less their reversals). */
+  /** What is placed on it (allocations less their reversals), without the money moved there from deposits. */
   readonly placed: number
   /** The gross of its issued credit notes. */
   readonly creditedGross: number
@@ -107,13 +109,38 @@ export interface OrderMoneyInvoice {
   readonly writtenOff?: number
 }
 
+/** An invoice line as the charges' sum reads it. */
+export interface ChargedLine {
+  /** A CHARGE: transport, packing, a fee …; else goods, a service, a deposit taken off. */
+  readonly charge: boolean
+  readonly net: number
+  /** Its gross on an invoice whose prices hold the VAT; null: its net and the VAT at its rate. */
+  readonly gross: number | null
+  readonly ratePct: string
+}
+/**
+ * What the charges on one invoice add to it, without and with VAT. The VAT is summed per rate over the whole invoice, so theirs is the
+ * difference they make to that sum: the order's lines and the charges come to the invoice's gross to the cent.
+ */
+export function chargedOn(lines: readonly ChargedLine[]): { readonly net: number; readonly gross: number } {
+  const charges = lines.filter((line) => line.charge)
+  const net = charges.reduce((sum, line) => sum + line.net, 0)
+  if (charges.every((line) => line.gross !== null)) return { net, gross: charges.reduce((sum, line) => sum + line.gross!, 0) }
+  const vat = [...new Set(charges.map((line) => hundredthsOf(line.ratePct)))].reduce((sum, rate) => {
+    const own = lines.filter((line) => hundredthsOf(line.ratePct) === rate)
+    const all = own.reduce((total, line) => total + line.net, 0)
+    return sum + shareOf(all, rate, 10000) - shareOf(all - own.filter((line) => line.charge).reduce((total, line) => total + line.net, 0), rate, 10000)
+  }, 0)
+  return { net, gross: net + vat }
+}
+
 export interface OrderMoneyFacts {
   /** B-OM-002: the order's state (a CANCELLED order owes 0); absent: an open order. */
   readonly status?: SalesOrderStatus
-  /** The order's gross total, as amended. */
+  /** The order's gross total, as amended, with what its invoices added to it (VAT decided there, charges). */
   readonly grossAmount: number
   readonly lines: readonly OrderMoneyLine[]
-  /** Placed on its deposit requests (allocations less their reversals). */
+  /** Paid on its deposit requests: what lies there, and what was moved from there onto an invoice. */
   readonly depositPlaced: number
   /** The PAID refunds of its deposit invoices' credit notes. */
   readonly depositRefunded: number

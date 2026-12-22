@@ -4,9 +4,9 @@ import { serverClock } from '../../core/time'
 import { defineHandler, type EventHandler } from '../../platform/outbox/dispatch'
 import { ordersOfInvoices } from '../invoicing/from-shipment/settlement'
 import { collectionsOf } from '../receivables/notices/settings'
-import { restOnGoodsInvoiceInCommand } from '../sales/deposits/deposits'
+import { letTheInvoiceAskForOrder } from './deposit-asked'
 import { carryInCommand, carryRefused, depositsToCarry } from './deposit-carry'
-import { goodsInvoicedOf, waitingDepositsOf } from './deposit-waiting'
+import { goodsInvoicedOf } from './deposit-waiting'
 
 /**
  * B-W2b-GB02 (G088; B-W2b-21's gap "no auto-carry"): the worker's `payments.autoCarry` (background.ts W2B_GB02_HANDLERS).
@@ -55,17 +55,22 @@ export function autoCarryHandler(): EventHandler {
   })
 }
 
-/** Orders whose goods are all invoiced: their advances stop asking, the invoice asks for the rest (also after money moved onto it later). */
-export async function askOnlyOnTheInvoice(caller: CommandCaller, orderIds: readonly string[], causationId: string): Promise<void> {
-  const done = await caller.withClient(async (db) => {
-    const orders = await db.salesOrder.findMany({ where: { id: { in: [...orderIds] }, OR: [{ depositRequests: { some: { status: 'OPEN' } } }, { milestones: { some: { status: 'OPEN', kind: { in: ['DEPOSIT', 'BEFORE_SHIPPING'] } } } }] }, select: { id: true, companyId: true, partyId: true } })
-    const ids: string[] = []
-    for (const order of orders) {
-      // Money that may still be taken back, or waits for its own invoice, keeps its request until that is done.
-      const young = await db.paymentAllocation.count({ where: { depositRequest: { orderId: order.id, status: 'OPEN' }, amount: { gt: 0 }, createdAt: { gt: new Date(serverClock.now().getTime() - DEPOSIT_INVOICE_WAIT_MINUTES * 60_000) } } })
-      if (young === 0 && (await waitingDepositsOf(db, [order.id])).length === 0 && (await goodsInvoicedOf(db, { orderId: order.id, companyId: order.companyId, partyId: order.partyId }))?.stillToInvoice === 0) ids.push(order.id)
-    }
-    return ids
+/** After an invoice of goods: the advances of its orders that are invoiced whole stop asking (payments/deposit-asked). */
+async function askOnlyOnTheInvoice(caller: CommandCaller, orderIds: readonly string[], causationId: string): Promise<void> {
+  const orders = await caller.withClient(async (db) => {
+    const asking = await db.salesOrder.findMany({
+      where: { id: { in: [...orderIds] }, OR: [{ depositRequests: { some: { status: 'OPEN' } } }, { milestones: { some: { status: 'OPEN', kind: { in: ['DEPOSIT', 'BEFORE_SHIPPING'] } } } }] },
+      select: { id: true, companyId: true, partyId: true },
+      orderBy: { id: 'asc' },
+    })
+    const whole: typeof asking = []
+    for (const order of asking) if ((await goodsInvoicedOf(db, { orderId: order.id, companyId: order.companyId, partyId: order.partyId }))?.stillToInvoice === 0) whole.push(order)
+    return whole
   })
-  for (const orderId of done) await command(caller, { name: 'payments.depositRestOnInvoice', input: { orderId }, causationId }, async (tools) => ({ waived: await restOnGoodsInvoiceInCommand(tools, orderId) }))
+  for (const order of orders) await command(caller, { name: 'payments.depositRestOnInvoice', input: { orderId: order.id }, causationId }, async (tools) => {
+      const waived = await letTheInvoiceAskForOrder(tools, order)
+      // Every command leaves its row: here, that this order's deposits keep asking (money lies on them that is on no invoice yet).
+      if (waived === null) tools.audit({ action: 'payments.depositRestKept', recordType: 'SalesOrder', recordId: order.id, companyId: order.companyId, after: { waived: 0 } })
+      return { waived: waived?.length ?? 0 }
+    })
 }
