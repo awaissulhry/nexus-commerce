@@ -129,8 +129,11 @@ const onDesk = async (callId: string): Promise<boolean> =>
 /** Ends every open call, so each case starts with a quiet hall. */
 const quiet = () => replica(`UPDATE "HelpCall" SET status = 'CANCELLED', "cancelledAt" = now() WHERE "tenantId" = $1 AND status IN ('SENT', 'SEEN', 'ON_THE_WAY')`, [A.tenant])
 
+/** Signed in as the real sign-in does it: the device knows its session, so the department picked there is this person's place. */
 const signIn = async (who: Who, deviceId = P[who].phone) => {
-  await admin(`INSERT INTO "FloorSession" (id, "tenantId", "siteId", "deviceId", "workerId", "tokenHash", "startedAt", "lastSeenAt", "idleExpiresAt", "endsAt") VALUES ($1, $2, $3, $4, $5, $6, now(), now(), now() + interval '2 hours', now() + interval '8 hours')`, [newId(), A.tenant, A.siteA1, deviceId, P[who].worker, randomBytes(32).toString('hex')])
+  const session = newId()
+  await admin(`INSERT INTO "FloorSession" (id, "tenantId", "siteId", "deviceId", "workerId", "tokenHash", "startedAt", "lastSeenAt", "idleExpiresAt", "endsAt") VALUES ($1, $2, $3, $4, $5, $6, now(), now(), now() + interval '2 hours', now() + interval '8 hours')`, [session, A.tenant, A.siteA1, deviceId, P[who].worker, randomBytes(32).toString('hex')])
+  await admin('UPDATE "Device" SET "currentSessionId" = $2 WHERE id = $1', [deviceId, session])
 }
 const signOut = (...people: Who[]) => admin(`UPDATE "FloorSession" SET "endedAt" = now(), "endReason" = 'SIGNED_OUT' WHERE "workerId" = ANY($1::uuid[]) AND "endedAt" IS NULL`, [people.map((who) => P[who].worker)])
 /** Only these people are signed in now (and the caller). */

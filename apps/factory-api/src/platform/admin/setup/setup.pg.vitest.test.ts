@@ -97,7 +97,7 @@ describe('GET /admin/setup', () => {
     expect(all.numbers.companies[0].missing.map((row: Json) => row.kind)).toEqual(START_KINDS)
     expect(all.numbers.companies[0].missing.filter((row: Json) => row.fiscal).map((row: Json) => row.kind)).toEqual(['DDT', 'INVOICE'])
     expect(all.sizes).toMatchObject({ may: true, lists: 0, missing: [{ code: 'EU-44-60' }, { code: 'S-XXL' }] })
-    expect(all.departments).toEqual({ may: true, departments: [], missingCentres: [] })
+    expect(all.departments).toEqual({ may: true, departments: [], missingCentres: [], missingStations: [] })
     expect(all.baskets.sites).toEqual([{ siteId: oldSite, companyId: company, name: 'Seed old plant', on: false, may: true }])
     expect(all.places.sites).toEqual([{ siteId: oldSite, companyId: company, name: 'Seed old plant', places: 0, missing: [expect.objectContaining({ kind: 'RECEIVING' }), expect.objectContaining({ kind: 'QUARANTINE' }), expect.objectContaining({ kind: 'WAREHOUSE' }), expect.objectContaining({ kind: 'FINISHED_GOODS' })], may: true }])
     expect(all.morningRun).toEqual({ usual: '05:00', sites: [{ siteId: oldSite, companyId: company, name: 'Seed old plant', at: null, may: true }] })
