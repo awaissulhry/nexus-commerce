@@ -5,7 +5,7 @@ import { mayOffer, offeredSizes, type LineFacts } from '@nexus/factory-domain/sa
 import type { CatalogueEntry } from '@nexus/factory-domain/sales/portal-ordering/upload'
 import type { ReorderFacts } from '@nexus/factory-domain/sales/portal-ordering/reorder'
 import type { CommandTx } from '../../../core/command'
-import { releasedWithoutList } from './no-list'
+import { ownWithoutList } from './no-list'
 import { ownDesignsOf } from './own-designs'
 import type { PriceChain } from '../pricelists/store'
 // owr-s4-1 (step 1.3, S2's yes 2026-11-30): the customer's chain and its own agreed prices come from the one price function's module.
@@ -29,9 +29,9 @@ import { ownAgreedOf, portalChainOf } from '../../pricing/portal'
  *              price range (`agreed`, ownAgreedOf; agreed prices are per leather, so never a colourway's price); a style the
  *              customer has an agreed price for is offered even without a list entry (mayOffer still holds), its colourways
  *              available without a list price
- *   no list   a company with no price list in force yet, for nobody, sells what it released all the same, with the price to follow (price
- *              null): the customer's own label, and what no other customer has to do with (./no-list.ts). Once any list is in force, the lists say
- *              what is sold and to whom: a style they leave out stays out, and a customer without a list buys nothing by itself
+ *   no list   a company that never had a price list sells a customer what is its own, with the price to follow (price null): what was made for it
+ *              and what it ordered before (./no-list.ts). Once any list was in force, the lists say what is sold and to whom: a style they
+ *              leave out stays out, and a customer without a list buys nothing by itself
  *
  * `facts` answers any style and colourway (a draft's line, an old order's line): in the catalogue or not, with its code.
  */
@@ -132,7 +132,7 @@ export async function readCatalogue(db: FactoryClient | CommandTx, input: { read
   const chain = await portalChainOf(db, { companyId: input.companyId, partyId: input.partyId, currency, day: input.day, styleIds: input.styleIds })
   const agreed = await ownAgreedOf(db, { companyId: input.companyId, partyId: input.partyId, day: input.day, styleIds: input.styleIds })
   const priced = new Set(chain.levels.flatMap((level) => (level.versionId === null ? [] : level.entries.map((entry) => entry.styleId))))
-  const toFollow = chain.levels.every((level) => level.versionId === null) ? await releasedWithoutList(db, input) : new Set<string>()
+  const toFollow = chain.levels.every((level) => level.versionId === null) ? await ownWithoutList(db, input) : new Set<string>()
   const sold = (styleId: string): boolean => priced.has(styleId) || agreed.has(styleId) || toFollow.has(styleId)
   const wanted = input.styleIds ? [...new Set(input.styleIds)] : [...new Set([...priced, ...agreed.keys(), ...toFollow])]
   const rows = wanted.length === 0 ? [] : await db.style.findMany({ where: { id: { in: wanted } }, select: STYLE_SELECT, orderBy: [{ code: 'asc' }, { id: 'asc' }] })
