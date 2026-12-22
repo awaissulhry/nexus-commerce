@@ -1,12 +1,14 @@
 import type { Prisma } from '@nexus/factory-db'
 import { isPerPersonCode } from '@nexus/factory-domain/production/calls/place'
+import { CALL_LIMITS } from '@nexus/factory-domain/production/calls/rules'
 import { CALL_COLUMNS, openCallOf, type CallRow, type Reader } from './store'
 
 /**
  * Whose open call a second tap shows. A call for help never waits behind the call of another person:
  *
  *   SAFETY                       one call for each person, also at one station (two people hurt are two calls): the open one of the person
- *                                signed in, whatever device they press; where a call names nobody, the one this device sent for nobody named
+ *                                signed in, whatever device they press; where a call names nobody, the one this device sent within the
+ *                                minute (a second tap): a later press may be somebody else's, so it is a call of its own
  *   at no station                one call for each device and kind, and for each person named: the open one this device sent for them
  *   every other kind, at a       one call for each station and kind, whoever presses there: the machine is down once
  *   station
@@ -22,6 +24,8 @@ export interface Presser {
   readonly workerId: string | null
   /** The station they stand at (or name); null: at none. */
   readonly stationId: string | null
+  /** When they pressed. */
+  readonly pressedAt: Date
 }
 
 const OPEN = ['SENT', 'SEEN', 'ON_THE_WAY'] as const
@@ -30,18 +34,34 @@ const OPEN = ['SENT', 'SEEN', 'ON_THE_WAY'] as const
 const safetyOf = (who: Pick<Presser, 'deviceId' | 'workerId'>): Prisma.HelpCallWhereInput => ({ perPerson: true, workerId: who.workerId, ...(who.workerId === null ? { deviceId: who.deviceId } : {}) })
 const awayOf = (who: Pick<Presser, 'deviceId' | 'workerId'>): Prisma.HelpCallWhereInput => ({ standsElsewhere: true, perPerson: false, bundleId: null, deviceId: who.deviceId, workerId: who.workerId })
 
+/** Of the SAFETY calls that name nobody only one of the same moment is surely the same person's. */
+const sameMoment = (who: Pick<Presser, 'workerId' | 'pressedAt'>): Prisma.HelpCallWhereInput =>
+  who.workerId !== null ? {} : { sentAt: { gte: new Date(who.pressedAt.getTime() - CALL_LIMITS.samePressMs), lte: new Date(who.pressedAt.getTime() + CALL_LIMITS.samePressMs) } }
+
 /** The person's own open call of the kind, or null. */
 export async function ownOpenCall(db: Reader, who: Presser): Promise<CallRow | null> {
   if (!isPerPersonCode(who.type.code) && who.stationId !== null) return openCallOf(db, who.stationId, who.type.id, null)
   return db.helpCall.findFirst({
-    where: { siteId: who.siteId, typeId: who.type.id, status: { in: [...OPEN] }, ...(isPerPersonCode(who.type.code) ? safetyOf(who) : awayOf(who)) },
+    where: { siteId: who.siteId, typeId: who.type.id, status: { in: [...OPEN] }, ...(isPerPersonCode(who.type.code) ? { ...safetyOf(who), ...sameMoment(who) } : awayOf(who)) },
     orderBy: [{ sentAt: 'asc' }, { id: 'asc' }],
     select: CALL_COLUMNS,
   })
 }
 
+/**
+ * The call that answered a press kept on the device meanwhile: this person's of the kind (and basket) that was closed after they pressed.
+ * They called again another way and got their help, so the late press rings nobody.
+ */
+export function answeredSince(db: Reader, press: { readonly siteId: string; readonly typeId: string; readonly bundleId: string | null; readonly workerId: string; readonly pressedAt: Date }): Promise<CallRow | null> {
+  return db.helpCall.findFirst({
+    where: { siteId: press.siteId, typeId: press.typeId, bundleId: press.bundleId, workerId: press.workerId, teamId: null, OR: [{ solvedAt: { gte: press.pressedAt } }, { cancelledAt: { gte: press.pressedAt } }] },
+    orderBy: [{ sentAt: 'desc' }, { id: 'desc' }],
+    select: CALL_COLUMNS,
+  })
+}
+
 /** The open calls a device shows as its own: those of its station (never another person's SAFETY call), and the person's own from elsewhere. */
-export const shownAsOwn = (who: Omit<Presser, 'type'>): Prisma.HelpCallWhereInput => ({
+export const shownAsOwn = (who: Omit<Presser, 'type' | 'pressedAt'>): Prisma.HelpCallWhereInput => ({
   siteId: who.siteId,
   teamId: null,
   status: { in: [...OPEN] },

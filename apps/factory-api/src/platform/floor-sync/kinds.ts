@@ -312,7 +312,7 @@ async function applyOffStandard(caller: CommandCaller, event: QueuedEvent, key: 
 }
 
 /** When it happened by the server's clock: the device's time, put right by how far its clock is off at the send. Null: the event has no time. */
-function pressedAt(occurredAt: string | undefined, sentAt: string | undefined): Date | null {
+export function pressedAt(occurredAt: string | undefined, sentAt: string | undefined): Date | null {
   const at = occurredAt ? parseInstant(occurredAt) : null
   const sent = sentAt ? parseInstant(sentAt) : null
   return at && sent ? new Date(at.getTime() + serverClock.now().getTime() - sent.getTime()) : at
@@ -324,7 +324,7 @@ async function applyCall(caller: CommandCaller, event: QueuedEvent, key: string,
   if (event.kind === 'andon.call.send') {
     const body = parsed(sendContract.body, { ...event.payload, clientEventId: event.clientEventId, ...occurredAt })
     if (!body.ok) return refusedBy(body.refusal)
-    const result = await sendCall(caller, body.value, key, event.workerId ? { workerId: event.workerId, at: pressedAt(event.occurredAt, sentAt) } : undefined)
+    const result = await sendCall(caller, body.value, key, { workerId: event.workerId ?? null, at: pressedAt(event.occurredAt, sentAt) })
     return { status: result.replayed || result.existing ? 'duplicate' : 'accepted', result: { type: 'HelpCall', id: result.call.id } }
   }
   const body = parsed(queuedAnswerBody, { ...event.payload, ...occurredAt })
