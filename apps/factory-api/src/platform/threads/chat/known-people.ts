@@ -3,7 +3,8 @@ import { sessionGrants } from '@nexus/factory-domain/auth/roles/roles'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, type Actor, type ScopedRecord } from '@nexus/factory-domain/core/permissions'
 import { ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
-import { designsSomewhere, knownToCustomer } from '@nexus/factory-domain/threads/designer/contact'
+import { officeFirstName } from '@nexus/factory-domain/threads/chat/floor-chat'
+import { contactStepFor, designsSomewhere, knownToCustomer } from '@nexus/factory-domain/threads/designer/contact'
 import type { CommandTx } from '../../../core/command'
 import { heldRolesOf } from '../../auth/roles/access'
 import { contactsOf } from '../designer/contacts'
@@ -45,6 +46,17 @@ export async function knownToCustomerOf(db: Reader, partyId: string, among: read
   const designers = await designersAmong(db, asked ?? pool, { partyId }, now)
   const writes = await writingWith(db, [...designers], partyId, now)
   return new Set([...pool.filter((userId) => knownToCustomer({ designer: designers.has(userId) })), ...writes])
+}
+
+/** The first names of the designers who write with the customer on this order (or sent order) now: given it by the office, and let write. */
+export async function writersOn(db: Reader, at: { readonly type: 'SalesOrder' | 'PortalOrderRequest'; readonly id: string }, partyId: string, now: Date): Promise<string[]> {
+  const pair = await db.portalOrderRequest.findMany({ where: at.type === 'SalesOrder' ? { salesOrderId: at.id } : { id: at.id }, select: { id: true, salesOrderId: true } })
+  const ids = unique([at.id, ...pair.flatMap((row) => (row.salesOrderId ? [row.id, row.salesOrderId] : [row.id]))])
+  const given = unique((await db.recordFollower.findMany({ where: { recordType: { in: ['SalesOrder', 'PortalOrderRequest'] }, recordId: { in: ids }, partyId: null }, select: { userId: true } })).map((row) => row.userId))
+  const contacts = await contactsOf(db, given, now, partyId)
+  const writers = given.filter((userId) => contactStepFor({ contacts: contacts.get(userId) ?? [] }, partyId, at.id) === 'WRITE')
+  if (writers.length === 0) return []
+  return (await db.user.findMany({ where: { id: { in: writers }, status: 'ACTIVE' }, orderBy: [{ displayName: 'asc' }, { id: 'asc' }], select: { displayName: true } })).flatMap((user) => officeFirstName(user.displayName) ?? [])
 }
 
 /** Of these designers, the ones the office lets write to this customer now, on any of its orders: the customer knows them by name. */

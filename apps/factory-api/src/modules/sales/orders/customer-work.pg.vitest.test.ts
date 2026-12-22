@@ -310,12 +310,13 @@ describe('GET /parties: the band = the filter, the needs order (B-CL-002, 13-bac
     expect(listed).toEqual(expect.arrayContaining([C1, C2, R1]))
     const rows = (await work('all', listed)).customers as Json[]
     const sum = (of: (row: Json) => number): number => rows.reduce((total, row) => total + of(row), 0)
-    const waits = (row: Json): boolean => (row.requests.open as number) + (row.replies as number) + (row.late as number) > 0
+    const others = (row: Json): number => ((row.beforeOrder.toAnswer as number | undefined) ?? 0) + (row.waitsForYes as number) + ((row.beforeOrder.priceAsks as number | undefined) ?? 0) + (row.onHold ? 1 : 0)
+    const waits = (row: Json): boolean => (row.requests.open as number) + (row.replies as number) + (row.late as number) + others(row) > 0
     const countOf = (row: Json, phase: string): number => (row.phases as Json[]).find((entry) => entry.phase === phase)!.count as number
     // SEED-R1 (late, requests, a reply) and SEED-C1 (a reply) wait on us.
     expect(rows.filter(waits).map((row) => row.partyId)).toEqual(expect.arrayContaining([C1, R1]))
     expect(band.groups.find((group: Json) => group.group === 'NEEDS_US')).toEqual({ group: 'NEEDS_US', customers: rows.filter(waits).length, orders: null })
-    expect(band.needsUs).toEqual({ requests: sum((row) => row.requests.open), replies: sum((row) => row.replies), late: sum((row) => row.late), repliesComplete: true })
+    expect(band.needsUs).toEqual({ requests: sum((row) => row.requests.open), replies: sum((row) => row.replies), late: sum((row) => row.late), others: sum(others), repliesComplete: true })
     expect(band.notSent.waitsForYes).toBe(sum((row) => row.waitsForYes))
     for (const group of band.groups as Json[]) {
       if (group.group === 'NEEDS_US') continue

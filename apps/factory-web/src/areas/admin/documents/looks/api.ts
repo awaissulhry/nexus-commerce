@@ -16,8 +16,8 @@ export const getLook = (api: ApiClient, lookId: string, signal?: AbortSignal): P
 export const listVersions = (api: ApiClient, companyId: string, partyId: string | null, signal?: AbortSignal): Promise<LookWithDesign[]> =>
   api.get('/documents/looks/versions', { query: { companyId, partyId: partyId ?? undefined }, schema: z.object({ looks: z.array(lookWithDesign) }), signal }).then((answer) => answer.looks)
 
-/** A draft of these people's look; their open draft when there is one. */
-export const draftLook = (api: ApiClient, body: { companyId: string; partyId?: string; from?: string; ready?: ReadyLook }): Promise<LookWithDesign> =>
+/** A draft of these people's look: the one they have begun; asked for a ready look or a version, that one. `fresh`: always a new one. */
+export const draftLook = (api: ApiClient, body: { companyId: string; partyId?: string; from?: string; ready?: ReadyLook; fresh?: boolean }): Promise<LookWithDesign> =>
   api.post('/documents/looks', { body, schema: lookAnswer, idempotencyKey: newIdempotencyKey() }).then((answer) => answer.look)
 export const saveDesign = (api: ApiClient, lookId: string, version: number, design: PaperDesign): Promise<LookWithDesign> =>
   api.request('PUT', `/documents/looks/${seg(lookId)}`, { body: { version, design }, schema: lookAnswer, idempotencyKey: newIdempotencyKey() }).then((answer) => answer.look)

@@ -35,6 +35,10 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--nds-space-16);
 }
+/* With a look of one's own in use before the three. */
+.fw-lk-cards.more {
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+}
 .fw-lk-card {
   display: grid;
   align-content: start;
@@ -66,8 +70,10 @@
   font-size: var(--nds-font-size-sm);
   color: var(--nds-text-2);
 }
-.fw-lk-card > .nds-btn {
-  justify-self: start;
+.fw-lk-card-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-4) var(--nds-space-14);
 }
 .fw-lk-shown {
   margin: 0;
@@ -264,7 +270,8 @@
   font-size: var(--nds-font-size-sm);
   color: var(--nds-text-2);
 }
-.fw-lk-versions li b {
+/* Its name alone: the small paper beside it has bold letters of its own. */
+.fw-lk-versions li > div:nth-child(2) > b {
   font-size: var(--nds-font-size-md);
   color: var(--nds-text-strong);
 }
@@ -308,7 +315,8 @@
   }
 }
 @media (max-width: 720px) {
-  .fw-lk-cards {
+  .fw-lk-cards,
+  .fw-lk-cards.more {
     grid-template-columns: minmax(0, 1fr);
   }
 }

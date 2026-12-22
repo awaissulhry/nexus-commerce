@@ -146,9 +146,24 @@
       "done": "Attivo a {names}"
     },
     "helpCalls": {
-      "open": "Nessuno a {names}: lì nessuno può chiamare aiuto. “Compila” li crea",
-      "notMine": "Nessuno a {names}: lì nessuno può chiamare aiuto. Li crea il responsabile di produzione",
-      "none": "Nessuno a {names}: lì nessuno può chiamare aiuto. Aggiungili nelle Regole di reparto",
+      "none": {
+        "fill": "Nessuno a {names}: lì nessuno può chiamare il capo squadra. “Compila” li crea",
+        "notMine": "Nessuno a {names}: lì nessuno può chiamare il capo squadra. Li crea il responsabile di produzione"
+      },
+      "noSafety": {
+        "fill": "Manca il pulsante “Sicurezza” per chi si è fatto male a {names}. “Compila” lo crea",
+        "notMine": "Manca il pulsante “Sicurezza” per chi si è fatto male a {names}. Lo crea il responsabile di produzione"
+      },
+      "safetyOff": {
+        "fill": "Il pulsante “Sicurezza” per chi si è fatto male è spento a {names}. “Compila” lo riaccende",
+        "notMine": "Il pulsante “Sicurezza” per chi si è fatto male è spento a {names}. Lo riaccende il responsabile di produzione"
+      },
+      "some": {
+        "fill_one": "Manca 1 pulsante di aiuto a {names}. “Compila” lo crea",
+        "fill_other": "Mancano {count} pulsanti di aiuto a {names}. “Compila” li crea",
+        "notMine_one": "Manca 1 pulsante di aiuto a {names}. Lo crea il responsabile di produzione",
+        "notMine_other": "Mancano {count} pulsanti di aiuto a {names}. Li crea il responsabile di produzione"
+      },
       "done": "Pronti a {names}"
     }
   },
@@ -197,7 +212,9 @@
     "placesAt": "{name}: {places}",
     "places": "Una consegna arriva al primo posto. La merce che aspetta sta in attesa. Puoi cambiare i nomi e aggiungere altri posti nel magazzino.",
     "morningRun": "Ogni mattina alle {time} il piano calcola dagli ordini che cosa comprare e che cosa produrre. Non ordina nulla da solo. Puoi cambiare l’ora o spegnerlo.",
-    "helpCalls": "Un tocco su un tablet o telefono chiama il capo squadra. Se nessuno risponde, viene avvisato l’ufficio. Nelle Regole di reparto puoi dire chi risponde a ogni chiamata.",
+    "helpCalls": "Un tocco su un tablet o telefono chiama il capo squadra. Se nessuno risponde, viene avvisato l’ufficio. Nelle Regole di reparto puoi dire chi risponde a ogni chiamata. Un pulsante che hai spento resta spento, tranne “Sicurezza”.",
+    "helpCallsAt": "{name}: {calls}",
+    "safetyOff": "Un solo cambio a {name}: il pulsante “Sicurezza” è spento. Viene riacceso, così chi si è fatto male può chiamare.",
     "machines": "I soliti tipi di macchina e segni di guasto: {count} righe. Puoi cambiarli."
   },
   "made": {
@@ -220,6 +237,10 @@
     "morningRun_other": "che cosa comprare ogni mattina in {count} stabilimenti",
     "helpCalls_one": "1 pulsante di aiuto",
     "helpCalls_other": "{count} pulsanti di aiuto",
+    "helpCallsAt": "Pulsanti di aiuto a {name}: {calls}",
+    "helpCallsMore_one": "{calls} e 1 altro",
+    "helpCallsMore_other": "{calls} e altri {count}",
+    "safetyOn": "Il pulsante “Sicurezza” è di nuovo acceso a {name}",
     "machines_one": "1 riga per le macchine",
     "machines_other": "{count} righe per le macchine"
   },

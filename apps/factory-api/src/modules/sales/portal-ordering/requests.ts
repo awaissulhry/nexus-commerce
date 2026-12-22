@@ -45,6 +45,7 @@ import { appClock, commandOn } from '../../../platform/portal/tasks/clock'
 import { portalReader } from '../portal-orders/access'
 import { lineAddressFor } from '../../brand-privacy/mask' // N22 (session 6)
 import { withoutPerson } from '@nexus/factory-domain/brand-privacy/rules' // the designer's wall
+import { wordsWithoutContacts } from '@nexus/factory-domain/threads/designer/no-contacts'
 import { draftPrivacy } from '../../brand-privacy/portal' // N22
 import { factsOf, factsOfLine, readCatalogue, type CustomerCatalogue } from './catalogue'
 import { choiceLeatherOf, requestLineLeathersOf } from './choice-leather' // owr-b-78: the line's leather from its material choice; owr-b-83 (F16, S7): its name
@@ -489,6 +490,8 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
     message: await messageOf(db, writer, { requestId: row.id, partyId: row.partyId }),
     waits: waitsView((await orderWaitsOf(db, writerWaitsReader(writer), { orderIds: [], requestIds: [row.id] })).get(row.id)),
   }))
+  // The designer's wall: what the customer typed, without a way to a person in it.
+  const words = sees.people === false ? wordsWithoutContacts({ subject: row.subject, note: row.note }, ['subject', 'note']) : row
   return {
     request: {
       id: row.id,
@@ -499,12 +502,12 @@ export async function requestView(writer: DraftWriter, row: RequestRow) {
       status: row.status as RequestStatus,
       words: REQUEST_STATUS_WORDS[row.status as RequestStatus],
       source: row.source as RequestSource,
-      subject: row.subject, // od-s s.3 (addendum R2): the draft's title
+      subject: words.subject, // od-s s.3 (addendum R2): the draft's title
       lineLayout: layoutView(row.lineLayout), // s2-grid: the lines grid's layout of this draft
       customerRef: row.customerRef,
       shipToAddressId: sees.address ? row.shipToAddressId : null, // N22
       requestedDate: dayText(row.requestedDate),
-      note: row.note,
+      note: words.note,
       currency: row.currency,
       createdAt: iso(row.createdAt)!,
       updatedAt: iso(row.updatedAt)!,

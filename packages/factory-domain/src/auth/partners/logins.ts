@@ -7,6 +7,7 @@ import { accessEndsSoon } from './rules'
  *   ASKS         the person cannot sign in and asked for a new link
  *   LINK_WAITS   a link waits for its one use (the first visit, or a new password)
  *   NO_LINK      never came in, and the link ended or was stopped
+ *   NEVER_IN     could come in, but never did (and no link waits)
  *   SIGNS_IN     comes in
  *   ENDS_SOON    comes in, and the last day is near
  *   ENDED        the last day has passed
@@ -15,7 +16,7 @@ import { accessEndsSoon } from './rules'
  * A login that was taken away after it was used is no login any more: it stands in no list (null).
  */
 
-export const LOGIN_STATES = ['ASKS', 'LINK_WAITS', 'NO_LINK', 'ENDED', 'ENDS_SOON', 'SIGNS_IN', 'DOOR_CLOSED', 'PAUSED'] as const
+export const LOGIN_STATES = ['ASKS', 'LINK_WAITS', 'NO_LINK', 'ENDED', 'ENDS_SOON', 'NEVER_IN', 'SIGNS_IN', 'DOOR_CLOSED', 'PAUSED'] as const
 export type LoginState = (typeof LOGIN_STATES)[number]
 
 export interface LoginFacts {
@@ -38,6 +39,7 @@ export function loginState(facts: LoginFacts, now: Date): LoginState | null {
   if (facts.asks) return 'ASKS'
   if (facts.linkOpen) return 'LINK_WAITS'
   if (facts.status === 'INVITED') return 'NO_LINK'
+  if (!facts.everCameIn) return 'NEVER_IN'
   return accessEndsSoon(facts.accessUntil, now) ? 'ENDS_SOON' : 'SIGNS_IN'
 }
 

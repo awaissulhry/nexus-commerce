@@ -25,35 +25,39 @@ export function PackagesSettingsView({ words, rules, failed, couriers, mayManage
   const missing = rules?.withoutKind ?? 0
   const saved = (rules?.company.couriers ?? []).join('\n')
   return (
-    <SettingsCard id="packages" icon={<Package size={16} aria-hidden />} title={t('settings.title')} intro={t('settings.intro')}>
+    <SettingsCard id="packages" wide icon={<Package size={16} aria-hidden />} title={t('settings.title')} intro={t('settings.intro')}>
       {failed ? <Banner tone="danger" title={t('settings.failed')} action={<Button size="sm" onClick={actions.onRetry}>{t('group.retry')}</Button>} /> : null}
       {!rules && !failed ? <Skeleton height={96} /> : null}
       {rules ? (
-        <>
-          <div className="fw-opk-switch">
-            <span>
-              <strong>{t('settings.on')}</strong>
-              <span>{t(rules.company.portalOn ? 'settings.isOn' : 'settings.isOff')}</span>
-              {mayManage ? null : <span>{t('settings.askManage')}</span>}
-            </span>
-            <Toggle checked={rules.company.portalOn} disabled={!mayManage || busy} onChange={actions.onSwitch} aria-label={t('settings.on')} />
+        <div className="fw-opk-rules">
+          <div>
+            <div className="fw-opk-switch">
+              <span>
+                <strong>{t('settings.on')}</strong>
+                <span>{t(rules.company.portalOn ? 'settings.isOn' : 'settings.isOff')}</span>
+                {mayManage ? null : <span>{t('settings.askManage')}</span>}
+              </span>
+              <Toggle checked={rules.company.portalOn} disabled={!mayManage || busy} onChange={actions.onSwitch} aria-label={t('settings.on')} />
+            </div>
+            {missing > 0 ? (
+              <Banner tone="warning" title={t('settings.noKind', { count: missing })} action={<Button size="sm" onClick={actions.onKinds}>{t('settings.giveKind')}</Button>}>
+                {t('settings.noKindText')}
+              </Banner>
+            ) : null}
           </div>
-          {missing > 0 ? (
-            <Banner tone="warning" title={t('settings.noKind', { count: missing })} action={<Button size="sm" onClick={actions.onKinds}>{t('settings.giveKind')}</Button>}>
-              {t('settings.noKindText')}
-            </Banner>
-          ) : null}
-          <Field label={t('settings.couriers')} hint={t('settings.couriersHint')}>
-            <Textarea value={couriers} rows={3} readOnly={!mayManage} onChange={(event) => actions.onCouriers(event.target.value)} />
-          </Field>
-          {mayManage ? (
-            <span>
-              <Button size="sm" heldReason={busy ? t('held.busy') : couriers.trim() === saved.trim() ? t('held.nothing') : null} onClick={actions.onSaveCouriers}>
-                {t('settings.saveCouriers')}
-              </Button>
-            </span>
-          ) : null}
-        </>
+          <div>
+            <Field label={t('settings.couriers')} hint={t('settings.couriersHint')}>
+              <Textarea value={couriers} rows={3} readOnly={!mayManage} onChange={(event) => actions.onCouriers(event.target.value)} />
+            </Field>
+            {mayManage ? (
+              <span>
+                <Button size="sm" heldReason={busy ? t('held.busy') : couriers.trim() === saved.trim() ? t('held.nothing') : null} onClick={actions.onSaveCouriers}>
+                  {t('settings.saveCouriers')}
+                </Button>
+              </span>
+            ) : null}
+          </div>
+        </div>
       ) : null}
     </SettingsCard>
   )

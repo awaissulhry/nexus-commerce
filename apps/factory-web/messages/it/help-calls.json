@@ -21,8 +21,6 @@
     },
     "editRouting": "Modifica chi viene chiamato (Regole di reparto)",
     "more": "Altre azioni",
-    "chart": "Chiamate per ora",
-    "ack": "Prendi in carico",
     "ackN_one": "Prendi in carico {count} chiamata",
     "ackN_other": "Prendi in carico {count} chiamate"
   },
@@ -40,7 +38,6 @@
     "noAnswer": "Il tuo ruolo non può rispondere alle chiamate di aiuto.",
     "busy": "Salvataggio…",
     "loading": "Caricamento della chiamata…",
-    "ackNone": "Seleziona le chiamate aperte che nessuno ha ancora visto.",
     "ackNothing": "Nessuna delle chiamate selezionate attende la presa visione.",
     "solveNothing": "Nessuna delle chiamate selezionate è aperta.",
     "noSettings": "Il tuo ruolo non può aprire Regole di reparto.",
@@ -118,7 +115,7 @@
   "col": {
     "type": "Tipo",
     "line": "Linea",
-    "station": "Postazione",
+    "where": "Dove",
     "work": "Ordine / fascio",
     "asks": "Cosa chiede",
     "opened": "Aperta",

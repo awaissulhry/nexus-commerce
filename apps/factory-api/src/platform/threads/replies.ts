@@ -74,6 +74,10 @@ export interface ReplyInput {
   readonly mentions?: readonly string[] | undefined
   /** What goes for a designer (./designer/passes.ts): the office person's own unsent words on this record stay. Set by the API only. */
   readonly keepDraft?: boolean | undefined
+  /** The caller's press has an Undo (writeMessage). */
+  readonly undoable?: boolean | undefined
+  /** What the caller writes in the SAME step as the message: refused there, nothing was sent. Not run again for a repeated key. */
+  readonly within?: ((tools: CommandTools, messageId: string) => Promise<void>) | undefined
 }
 
 // ---- B-SA-073 ----------------------------------------------------------------------------------------------------------------
@@ -211,7 +215,9 @@ export async function postPortalReply(caller: CommandCaller, record: RecordRef, 
         ...(input.batchId ? { batchId: input.batchId } : {}),
         ...links, // B-TH-050
         ...(input.about ? { about: input.about } : {}), // B-SA-061
+        ...(input.undoable ? { undoable: true } : {}),
       })
+      await input.within?.(tools, message.id)
       // ---- owr-s1-3 s3.2: the ChatMention rows and the bell, as each named office person's own walls allow (an order's: the order wall).
       const plan = await mentionPlanIn(tools.tx, context.tenantId, mentions, record, wall, tools.now)
       await writeChatMentions(tools, { id: message.id, threadId: thread.id, partyId: thread.partyId, recordType: thread.recordType, recordId: thread.recordId, companyId: thread.companyId, siteId: thread.siteId, authorId: context.actorId }, plan)

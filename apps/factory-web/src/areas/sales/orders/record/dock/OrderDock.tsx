@@ -19,6 +19,7 @@ import { useAllOfCustomer } from '../../../../_shared/record-thread/all-of-custo
 import { ALL_OF_CUSTOMER_NS, AllOfCustomerDock } from '../../../../_shared/record-thread/all-of-customer/view/AllOfCustomerFeed'
 import { messageHrefOf } from '../../../../_shared/record-thread/all-of-customer/model'
 import { useInProject } from '../../../../products/projects/record/linked/use-in-project'
+import { isDesigner } from '../../../../../lib/session/designer' // the designer's wall
 import { choiceOfScope, choicesOffered, ORDER_SCOPE, SCOPE_PARAM, scopeOfChoice, scopeOfParam, scopeShown, workOrderGroups, type DockWorkOrder, type OrderScope, type ScopeChoice, type ScopeOffer } from './model'
 import { scopeValueOf } from './model' // F-OP-209
 import { sameScope, scopeOfRecord, scopeParamOf } from './model' // F-OP-212
@@ -75,7 +76,7 @@ function Dock({ order, workOrders, prefix, showOnPage, changeSide /* F-SA-244 */
   const customer = order.partyName
 
   // ── what the reader may pick ──
-  const projects = useInProject(api, { type: 'SalesOrder', id: order.id }, held.includes('threads.read'), prefix)
+  const projects = useInProject(api, { type: 'SalesOrder', id: order.id }, held.includes('threads.read') && !isDesigner(held), prefix)
   const seesWork = held.includes('workorders.view')
   const ownWork = useMemo(() => (seesWork ? (workOrders ?? []) : []), [seesWork, workOrders])
 

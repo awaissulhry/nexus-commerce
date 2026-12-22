@@ -9,6 +9,7 @@ import {
   countsContract,
   createTypeContract,
   detailsContract,
+  forMeContract,
   listCallsContract,
   listTypesContract,
   onTheWayContract,
@@ -21,6 +22,7 @@ import {
   stationStateContract,
   updateTypeContract,
 } from './contract'
+import { callsForMe } from './heard'
 import { manifest } from './manifest'
 import { callCounts, callRecordOf, callsByHourOf, lineBoard, listCalls } from './reads'
 import { addDetails, closeAtStation, sendCall, stationState } from './station'
@@ -40,6 +42,8 @@ import { clearDesignProblem } from './asks'
 export default defineRoutes('production.calls', manifest, async (app) => {
   // ---- the station (floor.help) ----
   app.get('/production/calls/station', { schema: stationStateContract }, async (request) => stationState(request))
+
+  app.get('/production/calls/for-me', { schema: forMeContract }, async (request) => callsForMe(request))
 
   app.post('/production/calls/station', { schema: sendContract }, async (request, reply) => {
     const answer = await sendCall(request, request.body)

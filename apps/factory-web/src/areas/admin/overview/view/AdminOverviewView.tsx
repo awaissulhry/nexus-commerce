@@ -1,12 +1,12 @@
 'use client'
 
-import { useEffect, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useState, type ReactNode } from 'react'
 import { Banner } from '@nexus/ui/components'
-import { useT } from '../../../../lib/i18n/provider'
+import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { AdminMessages } from '../../shared/view/parts'
 import { AttentionSection } from '../../security/view/AttentionSection'
-import type { DepartmentTick } from '../fill'
+import { madeCallsWords, type DepartmentTick } from '../fill'
 import { doneCount, type OverviewViewModel, type Point, type SetupNotice } from '../model'
 import { DepartmentsCard } from './DepartmentsCard'
 import { LoginsDoor } from '../../../sales/customers/new-brand/view/LoginsDoor'
@@ -68,18 +68,29 @@ function Overview({ model, actions }: { model: OverviewViewModel; actions?: Over
   )
 }
 
-/** What a press did: what "Fill in" made in counts and what it left for somebody with the right, or a department act in words. */
+/** What a press did: what "Fill in" made in counts, the help buttons of each site by name, and what it left for somebody with the right, or a department act in words. */
 function NoticeLine({ notice, onDismiss }: { notice: SetupNotice; onDismiss?: () => void }) {
   const t = useT('factory-setup')
   const ta = useT('admin')
   const tr = useT('products-route')
+  const locale = useLocale()
   if (notice.kind === 'problem') return <Banner tone="danger" title={ta(notice.key)} onDismiss={onDismiss} />
   if (notice.kind === 'said') return <Banner tone={notice.tone} title={tr(notice.key, notice.params)} onDismiss={onDismiss} />
-  const { made, left } = notice.answer
+  const { made, helpCalls, left } = notice.answer
   const words = (Object.keys(made) as (keyof typeof made)[]).filter((part) => made[part] > 0).map((part) => t(`made.${part}`, { count: made[part] }))
   return (
     <Banner tone={left.length > 0 ? 'warning' : 'success'} title={words.length > 0 ? t('made.title', { list: words.join(' · ') }) : t('made.nothing')} onDismiss={onDismiss}>
-      {left.length > 0 ? t('made.left', { list: left.map((part) => t(`fill.part.${part}`)).join(' · ') }) : null}
+      {helpCalls.length + left.length > 0 && (
+        <div className="fw-setup-said">
+          {helpCalls.map((site) => (
+            <Fragment key={site.siteId}>
+              {site.added.length > 0 && <p>{t('made.helpCallsAt', { name: site.name, calls: madeCallsWords(site.added, locale, t) })}</p>}
+              {site.safetyOn && <p>{t('made.safetyOn', { name: site.name })}</p>}
+            </Fragment>
+          ))}
+          {left.length > 0 && <p>{t('made.left', { list: left.map((part) => t(`fill.part.${part}`)).join(' · ') })}</p>}
+        </div>
+      )}
     </Banner>
   )
 }

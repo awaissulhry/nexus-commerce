@@ -58,18 +58,30 @@ export interface LooksModel {
 // ── the cards ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 export interface LookCard {
-  readonly ready: ReadyLook
+  /** null: a look of the company's own. */
+  readonly ready: ReadyLook | null
   readonly design: PaperDesign
-  /** The look in use for everybody that still is this ready one; null: not in use. */
+  /** The look in use for everybody that still is this one; null: not in use. */
   readonly inUse: LookWithDesign | null
+  /** What it is drawn on: an invoice; a look in use on other papers alone, the first of them. */
+  readonly paper: Paper
 }
 
 /** The look everybody's invoice prints with; null: as before. */
 export const everybodysLook = (page: Pick<LooksPage, 'inUse'>): LookWithDesign | null => page.inUse.find((look) => look.scope === 'EVERYBODY' && look.dresses.includes('INVOICE')) ?? page.inUse.find((look) => look.scope === 'EVERYBODY') ?? null
 
+/** The looks of one's own that everybody gets now, then the three ready ones: what is in use is always seen on a card. */
 export function cardsOf(page: Pick<LooksPage, 'inUse'>): LookCard[] {
   const now = everybodysLook(page)
-  return READY_LOOKS.map((ready) => ({ ready, inUse: now?.ready === ready ? now : null, design: now?.ready === ready ? now.design : readyDesign(ready) }))
+  const everybody = page.inUse.filter((look) => look.scope === 'EVERYBODY')
+  const worn = (look: LookWithDesign): LookCard => ({ ready: look.ready, design: look.design, inUse: look, paper: look.dresses.includes('INVOICE') ? 'INVOICE' : (look.dresses[0] ?? 'INVOICE') })
+  return [
+    ...everybody.filter((look) => look.ready === null).map(worn),
+    ...READY_LOOKS.map((ready) => {
+      const look = now?.ready === ready ? now : everybody.find((other) => other.ready === ready)
+      return look ? worn(look) : { ready, design: readyDesign(ready), inUse: null, paper: 'INVOICE' as const }
+    }),
+  ]
 }
 
 // ── who gets which look ──────────────────────────────────────────────────────────────────────────────────────────────
@@ -81,20 +93,23 @@ export interface WhoRow {
   /** null: the paper as it was before there were looks (for a customer: everybody's look). */
   readonly look: LookWithDesign | null
   readonly papers: readonly Paper[]
-  /** The version these people have open and not in use; on their first row. */
-  readonly draft: LookView | null
+  /** The versions these people have begun and not in use, the newest first; on their first row. */
+  readonly drafts: readonly LookView[]
 }
+
+/** The versions begun for these people (null: everybody), the newest first. */
+export const draftsOf = (page: Pick<LooksPage, 'drafts'>, partyId: string | null): LookView[] => page.drafts.filter((draft) => (draft.party?.id ?? null) === partyId).sort((a, b) => b.revision - a.revision)
 
 /** Everybody first, then each customer; a row for each look that dresses papers, the papers without one last. */
 export function whoRows(page: Pick<LooksPage, 'inUse' | 'drafts' | 'asBefore'>): WhoRow[] {
-  const rows: WhoRow[] = page.inUse.filter((look) => look.scope === 'EVERYBODY').map((look) => ({ id: look.id, party: null, look, papers: look.dresses, draft: null }))
-  if (page.asBefore.length > 0) rows.push({ id: 'before', party: null, look: null, papers: page.asBefore, draft: null })
+  const rows: WhoRow[] = page.inUse.filter((look) => look.scope === 'EVERYBODY').map((look) => ({ id: look.id, party: null, look, papers: look.dresses, drafts: [] }))
+  if (page.asBefore.length > 0) rows.push({ id: 'before', party: null, look: null, papers: page.asBefore, drafts: [] })
   const customers = new Map<string, WhoRow[]>()
-  for (const look of page.inUse) if (look.party) customers.set(look.party.id, [...(customers.get(look.party.id) ?? []), { id: look.id, party: look.party, look, papers: look.dresses, draft: null }])
-  for (const draft of page.drafts) if (draft.party && !customers.has(draft.party.id)) customers.set(draft.party.id, [{ id: `draft-${draft.id}`, party: draft.party, look: null, papers: [], draft: null }])
+  for (const look of page.inUse) if (look.party) customers.set(look.party.id, [...(customers.get(look.party.id) ?? []), { id: look.id, party: look.party, look, papers: look.dresses, drafts: [] }])
+  for (const draft of page.drafts) if (draft.party && !customers.has(draft.party.id)) customers.set(draft.party.id, [{ id: `draft-${draft.id}`, party: draft.party, look: null, papers: [], drafts: [] }])
   const groups = [rows, ...[...customers.values()].sort((a, b) => a[0]!.party!.name.localeCompare(b[0]!.party!.name))]
   return groups.flatMap((group) =>
-    group.map((row, index) => (index === 0 ? { ...row, draft: page.drafts.find((draft) => (draft.party?.id ?? null) === (row.party?.id ?? null)) ?? null } : row)),
+    group.map((row, index) => (index === 0 ? { ...row, drafts: draftsOf(page, row.party?.id ?? null) } : row)),
   )
 }
 

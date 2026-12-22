@@ -291,3 +291,6 @@ export function problemsAfterTick(problems: FirstVisitProblems, accepted: boolea
 export function asksSummaries(topics: readonly { readonly locked: boolean; readonly stored: boolean }[]): boolean {
   return !topics.some((topic) => !topic.locked && topic.stored)
 }
+
+/** The first letter of the portal's name, for the square that stands where a logo would. */
+export const initialOf = (name: string): string => name.trim().charAt(0).toLocaleUpperCase() || '·'

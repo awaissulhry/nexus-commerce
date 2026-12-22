@@ -49,8 +49,9 @@ export interface World {
   /** Past the guards: the world's made-up facts only, never what a test then proves. */
   force(sql: string, values?: unknown[]): Promise<void>
   release(lineId: string, size: string, quantity: number): Promise<string>
-  /** `planner`: who plans shipments; `reader`: who only reads them. */
-  office(session: 'answerer' | 'second' | 'betaOnly' | 'planner' | 'reader', method: 'GET' | 'POST' | 'PUT', url: string, body?: unknown): Promise<{ status: number; body: Json; text: string }>
+  /** `planner`: who plans shipments; `planningDesigner`: a factory designer who plans them too; `reader`: who only reads them; `shipper`: answers, and may let goods leave without their papers on file;
+   *  `designer`: reads files and orders, as a designer of the factory does; `fileReader`: the same, and plans shipments. */
+  office(session: 'answerer' | 'second' | 'betaOnly' | 'planner' | 'reader' | 'planningDesigner' | 'shipper' | 'designer' | 'fileReader', method: 'GET' | 'POST' | 'PUT', url: string, body?: unknown): Promise<{ status: number; body: Json; text: string }>
   floor(session: 'pia' | 'otto', method: 'GET' | 'POST', url: string, body?: unknown): Promise<{ status: number; body: Json; text: string }>
   /** The newest event of a type, as the worker gets it, and the tenant's system caller it runs with. */
   lastEvent(type: string): Promise<EventEnvelope>
@@ -170,7 +171,7 @@ export async function packagesWorld(namespace: string): Promise<World> {
   await force(`INSERT INTO "Worker" SELECT * FROM jsonb_populate_record(NULL::"Worker", (SELECT to_jsonb(w) || jsonb_build_object('id', $1::uuid, 'employeeCode', 'SEED-OTTO', 'displayName', 'Otto S.', 'userId', NULL, 'employeeId', NULL) FROM "Worker" w WHERE w.id = $2))`, [workers.otto, workers.pia])
   const seat = (grants: Grant[]): SessionContext => ({ audience: 'office', tenantId, actorId: newId(), grants })
   const bench = (actor: string): SessionContext => ({ audience: 'floor', tenantId, actorId: actor, siteId, deviceId: newId(), grants: [grant(['shipping.pack', 'floor.work'], { companies: [companyId] })] })
-  const sessions: Record<string, SessionContext> = { answerer: seat([grant(OFFICE)]), second: seat([grant(OFFICE)]), betaOnly: seat([grant(OFFICE, { parties: [beta] })]), planner: seat([grant(['shipping.view', 'shipping.plan'])]), reader: seat([grant(['shipping.view'])]), pia: bench(workers.pia), otto: bench(workers.otto) }
+  const sessions: Record<string, SessionContext> = { answerer: seat([grant(OFFICE)]), second: seat([grant(OFFICE)]), betaOnly: seat([grant(OFFICE, { parties: [beta] })]), planner: seat([grant(['shipping.view', 'shipping.plan'])]), planningDesigner: seat([grant(['shipping.view', 'shipping.plan', 'files.read', 'orders.view.own'])]), reader: seat([grant(['shipping.view'])]), shipper: seat([grant([...OFFICE, 'compliance.gates.override'])]), designer: seat([grant(['files.read', 'files.upload', 'orders.view.own'])]), fileReader: seat([grant(['files.read', 'shipping.view', 'shipping.plan'])]), pia: bench(workers.pia), otto: bench(workers.otto) }
   const app: FastifyInstance = await buildApp(
     { environment: 'test', cookieSecret: LOCAL_COOKIE_SECRET },
     { database: h.database, clock: h.clock, routesRoot: fileURLToPath(new URL('../../../..', import.meta.url)), authenticate: testAuthenticator((request) => sessions[String(request.headers['x-test-session'])] ?? null) },
@@ -196,8 +197,8 @@ export async function packagesWorld(namespace: string): Promise<World> {
     release,
     office: call,
     floor: call,
+    // By its id (made in the order of time): the portal's acts run on the harness's own clock, minutes ahead of the office's.
     async lastEvent(type) {
-      // By its id (made in the order of writing): the customer's acts carry the harness's clock, the office's the system's.
       const [row] = await admin<Json>(`SELECT id::text AS "eventId", type, version, context, "tenantId"::text AS "tenantId", "companyId"::text AS "companyId", "siteId"::text AS "siteId", subject, "correlationId", "causationId", source, "occurredAt", payload FROM "OutboxEvent" WHERE type = $1 ORDER BY id DESC LIMIT 1`, [type])
       if (!row) throw new Error(`no event ${type}`)
       return { ...row, occurredAt: new Date(row.occurredAt as string).toISOString() } as unknown as EventEnvelope
