@@ -77,5 +77,6 @@ export const manifest = defineManifest({
   'POST /payments/:paymentId/write-offs': { audiences: ['office'], permission: 'payments.writeOff', scope: 'record' },
   'POST /payments/:paymentId/write-offs/:writeOffId/reverse': { audiences: ['office'], permission: 'payments.writeOff', scope: 'record' },
   'GET /payments/write-offs/tolerance': { audiences: ['office'], permission: 'receivables.view', scope: 'record' },
-  'PUT /payments/write-offs/tolerance': { audiences: ['office'], permission: 'receivables.settings.manage', scope: 'record' },
+  'PUT /payments/write-offs/tolerance': { audiences: ['office'], permission: 'receivables.differences.limit', scope: 'record' },
+  'GET /payments/write-offs/month': { audiences: ['office'], permission: 'receivables.view', scope: 'record' },
 })

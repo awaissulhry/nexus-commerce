@@ -99,6 +99,12 @@ describe('the page', () => {
     for (const word of ['Switch on</button>', 'Switch off</button>', 'Save</button>', 'Change the words']) expect(sales).not.toContain(word)
   })
   it('no amount reaches a reader without the price right', () => {
+    // How much is the Owner's word; the others read it, and everybody reads who closed how much this month.
+    expect(drawn('differences')).toMatch(/Demo Finance · 3 times · €\s2\.10 too little · €\s0\.05 too much/)
+    expect(drawn('differences')).not.toContain('Only the Owner changes this')
+    expect(drawn('differences-finance')).toContain('Only the Owner changes this')
+    expect(drawn('differences-finance')).toContain('Nothing was closed this way this month')
+    expect(drawn('differences-finance')).not.toContain('Up to (EUR)')
     expect(drawn('differences-sales')).toContain('your role does not show amounts')
     expect(drawn('differences-sales')).not.toMatch(/€|1[.,]00/)
   })
@@ -107,7 +113,7 @@ describe('the page', () => {
     expect(drawn('new-factory')).toContain('your bookkeeper sends the e-invoices')
   })
   it('leaves no key on screen in any new case', () => {
-    for (const locale of LOCALES) for (const id of ['new-factory', 'abroad', 'reminders-new', 'reminders-on', 'reminders-finance', 'reminders-order', 'reminders-words', 'reminders-sales', 'differences', 'differences-sales']) expect(drawn(id, locale), `${id} ${locale}`).not.toMatch(/\b(?:topics|reminders|differences|deposits|stepUp|bank)\.[a-zA-Z]+/)
+    for (const locale of LOCALES) for (const id of ['new-factory', 'abroad', 'reminders-new', 'reminders-on', 'reminders-finance', 'reminders-order', 'reminders-words', 'reminders-sales', 'differences', 'differences-finance', 'differences-sales']) expect(drawn(id, locale), `${id} ${locale}`).not.toMatch(/\b(?:topics|reminders|differences|deposits|stepUp|bank)\.[a-zA-Z]+/)
   })
 })
 

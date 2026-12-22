@@ -42,6 +42,7 @@ export const manifest = defineManifest({
   'GET /invoicing/settings': { audiences: ['office'], permission: 'invoices.view', scope: 'record' },
   // What waits, the papers by any number (invoices.view); the four numbers, each with the right of its own page (a buyer reads one of them).
   'GET /invoicing/work': { audiences: ['office'], permission: 'invoices.view', scope: 'record' },
+  'POST /invoicing/invoices/sent-elsewhere': { audiences: ['office'], permission: 'invoices.manage', scope: 'record' },
   'GET /invoicing/order-papers': { audiences: ['office'], permission: 'invoices.view', scope: 'record' },
   'GET /invoicing/numbers': { audiences: ['office'], permission: SIGNED_IN, scope: 'record' },
   // The presses that wait on the server (./presses): asked with the right of their act, taken back with the same one.

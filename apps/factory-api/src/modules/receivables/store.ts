@@ -261,7 +261,7 @@ export const REMINDER_COLUMNS = {
 } as const satisfies Prisma.PaymentReminderSelect
 export type ReminderRow = Prisma.PaymentReminderGetPayload<{ select: typeof REMINDER_COLUMNS }>
 
-export const knownReminderOf = (row: Pick<ReminderRow, 'id' | 'level' | 'status' | 'invoiceIds' | 'amountDue' | 'currency' | 'createdAt' | 'createdById'>): KnownReminder => ({
+export const knownReminderOf = (row: Pick<ReminderRow, 'id' | 'level' | 'status' | 'invoiceIds' | 'amountDue' | 'currency' | 'createdAt' | 'createdById' | 'oldestDueDate'>): KnownReminder => ({
   id: row.id,
   level: row.level,
   status: row.status as ReminderStatus,
@@ -270,6 +270,7 @@ export const knownReminderOf = (row: Pick<ReminderRow, 'id' | 'level' | 'status'
   currency: row.currency,
   preparedOn: businessDate(row.createdAt),
   byHand: row.createdById !== null,
+  oldestDueDate: businessDate(row.oldestDueDate, 'UTC'),
 })
 
 export async function readReminder(db: Reader, reminderId: string): Promise<ReminderRow | null> {
