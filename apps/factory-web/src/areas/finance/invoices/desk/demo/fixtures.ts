@@ -1,5 +1,9 @@
 import { createElement, type ReactNode } from 'react'
 import { READY_LOOKS, readyDesign } from '@nexus/factory-domain/documents/look/design'
+import { orderVatWords } from '@nexus/factory-domain/invoicing/order-vat'
+import { WithMessages } from '../../../../../record-panels/i18n'
+import type { OrderVat } from '../../../../_shared/vat-check/api'
+import { VatCheckView } from '../../../../_shared/vat-check/view/VatCheckView'
 import { defineDesignScreen } from '../../../../../lib/design/design-screen'
 import { basics, DOCUMENT } from '../../../../admin/documents/looks/fixtures'
 import { canOf, COMPANY, inShell, LIST_ROWS, PARTIES, PREFIX, TODAY, withoutPrices, type Role } from '../../../_demo/fixtures'
@@ -11,7 +15,7 @@ import type { DraftRow, Found, GoodsRow, LateRow, NotSentRow, Look, MailState, P
 import { beforeOf, groupsOf, mayTick, picksOf, rowOf, waitingCount, type DeskTab, type Row } from '../model'
 import { DeskView, type DeskModel } from '../view/DeskView'
 import { InvoicePanel } from '../view/InvoicePanel'
-import { LatePanel, NoPricePanel, NotSentPanel, RefusedPanel, SaidPanel, UnsentPanel, WaitsForFinance } from '../view/OtherPanels'
+import { LatePanel, NoPricePanel, NotSentPanel, RefusedPanel, SaidPanel, UnsentPanel, VatPanel, WaitsForFinance } from '../view/OtherPanels'
 import { OwingList } from '../view/OwingList'
 import { PapersView, type PapersModel } from '../view/PapersView'
 
@@ -27,9 +31,11 @@ const late: LateRow = { id: uid('1a7e', 1), number: 'FT-2026-00018', companyId: 
 const said: SaidRow = { id: uid('5a1d', 1), version: 1, companyId: COMPANY, party: party(2), order: { id: uid('0a01', 91), number: 'SO-2026-0091' }, amount: 60000, currency: 'EUR', paidOn: '2026-10-27', method: 'Bank transfer', note: 'We paid on Tuesday.', hasFile: true, at: '2026-10-28T10:00:00.000Z' }
 const draft: DraftRow = { id: uid('d4af', 1), version: 2, docType: 'TD01', companyId: COMPANY, party: party(2), orders: [], pieces: '2', gross: 102000, currency: 'EUR', startedAt: '2026-10-28T15:00:00.000Z', startedBy: 'Fiona Conti', until: '2026-11-03', daysLeft: 5 }
 const NOT_SENT: NotSentRow = { id: uid('7a40', 1), number: 'FT-2026-00031', companyId: COMPANY, party: party(1), docType: 'TD01', gross: 128100, currency: 'EUR', issueDate: '2026-10-26', why: 'NOT_SENT', problem: 'PAUSED', until: '2026-11-07', daysLeft: 9 }
+const VAT: OrderVat = { order: { id: uid('4e10', 1), number: 'SO-2026-00118' }, companyId: COMPANY, party: { id: uid('4e11', 1), name: 'Demo Motorrad GmbH' }, stand: 'NOT_CHECKED', words: orderVatWords('NOT_CHECKED', { party: 'Demo Motorrad GmbH', number: 'DE136695976' }), zero: true, number: 'DE136695976', vies: { state: 'UNCHECKED', checkedAt: null, validUntil: null }, waiting: [{ depositRequestId: uid('4e12', 1), amount: 27000, currency: 'EUR' }], may: { check: true, invoice: true } }
 export const WORK: Work = {
   asOf: TODAY,
   goods: { count: 3, rows: [goods(4, {}), goods(9, { party: party(1), pieces: '2', amount: 42000, until: '2026-10-31', daysLeft: 2 }), goods(5, { party: party(2), pieces: '48', amount: 0, noPrice: true, leftOn: '2026-10-25', terms: 'net-30', until: '2026-10-30', daysLeft: 1 })] },
+  vat: { count: 1, rows: [VAT] },
   refused: { count: 1, rows: [{ id: uid('4e00', 1), number: 'FT-2026-00030', companyId: COMPANY, party: party(2), gross: 84000, currency: 'EUR', state: 'REJECTED', code: '00305', words: null, until: '2026-11-05' }] },
   notSent: { count: 0, rows: [] },
   said: { count: 1, rows: [said] },
@@ -60,7 +66,7 @@ const PAPERS: PapersModel = {
   busy: null,
 }
 
-type Show = 'goods' | 'noPrice' | 'refused' | 'notSent' | 'said' | 'late' | 'lateNone' | 'draft' | 'unsent'
+type Show = 'goods' | 'noPrice' | 'vat' | 'refused' | 'notSent' | 'said' | 'late' | 'lateNone' | 'draft' | 'unsent'
 interface DeskCase {
   readonly role: Role
   readonly tab: DeskTab
@@ -106,6 +112,10 @@ function sideOf(row: Row | null, model: DeskCase): ReactNode {
       return createElement(LatePanel, { row: row.row, reminder: row.row.reminder ? REMINDER : null, reading: false, text: row.row.reminder ? { subject: REMINDER.text!.subject!, body: REMINDER.text!.body! } : null, busy: false, problem: null, mayRemind: may, mayWrite: may, asOf: WORK.asOf, off: (model.remindersOff ?? 0) > 0, invoiceHref: nowhere, onMoney: () => undefined, more: [{ id: 'list', label: 'Send a list…', href: nowhere }] })
     case 'said':
       return createElement(SaidPanel, { row: row.row, busy: false, problem: null, mayAnswer: may, onMoney: () => undefined, orderHref: nowhere })
+    case 'vat': {
+      const vat = may ? row.row : { ...row.row, waiting: row.row.waiting.map(({ amount: _unseen, ...money }) => money), may: { check: false, invoice: false } }
+      return createElement(VatPanel, { row: vat, href: nowhere }, createElement(WithMessages, { namespaces: ['vat-check'] }, createElement(VatCheckView, { model: { vat, busy: null, said: null, customerHref: nowhere } })))
+    }
     case 'refused':
       return createElement(RefusedPanel, { row: row.row, href: nowhere })
     case 'notSent':
@@ -161,6 +171,8 @@ export const designScreen = defineDesignScreen<DeskCase>({
     { id: 'late', label: 'Finance · A late invoice: the reminder to read and send', model: base({ show: 'late' }) },
     { id: 'late-none', label: 'Finance · Late, reminders are off: write one by hand', model: base({ show: 'lateNone', remindersOff: 2 }) },
     { id: 'said', label: 'Finance · A customer says "I paid"', model: base({ show: 'said' }) },
+    { id: 'vat', label: 'Finance · The deposit is paid, the order says VAT 0 and nobody checked the number', model: base({ show: 'vat' }) },
+    { id: 'vat-sales', label: 'Sales · The same: whom to ask', model: base({ role: 'sales', show: 'vat', work: { ...WORK, late: null, said: null } }) },
     { id: 'refused', label: 'Finance · The tax office said no', model: base({ show: 'refused' }) },
     { id: 'not-at-tax-office', label: 'Finance · It has its number, the tax office did not get it: send it now', model: base({ show: 'notSent', work: { ...WORK, notSent: { count: 2, rows: [NOT_SENT, { ...NOT_SENT, id: uid('7a40', 2), number: 'FT-2026-00032', party: party(2), why: 'NOT_ASKED', problem: null, until: '2026-10-27', daysLeft: -2 }] } } }) },
     { id: 'for-the-bookkeeper', label: 'Finance · No connection: the bookkeeper sends the file, and a person says so', model: base({ show: 'notSent', look: { taxOffice: 'none' }, work: { ...WORK, notSent: { count: 2, rows: [{ ...NOT_SENT, why: 'NO_LINK', problem: null }, { ...NOT_SENT, id: uid('7a40', 2), number: 'FT-2026-00032', why: 'NO_LINK', problem: null }] } } }) },

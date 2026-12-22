@@ -157,7 +157,8 @@
     "refused": "The tax office said no · {count}",
     "said": "They say: I paid · {count}",
     "unsent": "Has its number, the mail did not go · {count}",
-    "notSent": "Not at the tax office yet · {count}"
+    "notSent": "Not at the tax office yet · {count}",
+    "vat": "The VAT of a deposit is not clear · {count}"
   },
   "held": {
     "answer": "Your role does not book payments. Ask Finance.",
@@ -402,5 +403,13 @@
     "ask": "Finance says when it is sent.",
     "said_one": "{number} is sent.",
     "said_other": "{count} invoices are sent."
+  },
+  "vat": {
+    "NOT_CHECKED": "the order says VAT 0, the VAT number is not checked",
+    "NOT_VALID": "the order says VAT 0, the VAT number is not valid",
+    "CHANGED": "the order says VAT 0, their tax details changed",
+    "AGREES": "the VAT is right",
+    "waits": "waits for you",
+    "order": "Open the order"
   }
 }

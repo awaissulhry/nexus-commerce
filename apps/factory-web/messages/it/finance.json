@@ -88,7 +88,8 @@
     "STAMP_DUTY": "La riga dell'imposta di bollo non corrisponde alla decisione della regola: decidila di nuovo qui sotto.",
     "TAX_CODE": "Una riga non ha un codice IVA in vigore il giorno di emissione (Impostazioni amministrazione › Impostazione fiscale).",
     "TERMS_DIFFER": "Gli ordini di questa fattura hanno termini di pagamento diversi: scade secondo quelli del cliente. Guarda il giorno.",
-    "TOTALS": "I totali non tornano: salva di nuovo le righe."
+    "TOTALS": "I totali non tornano: salva di nuovo le righe.",
+    "VAT_DIFFERS": "L’ordine dice IVA 0 e la partita IVA del cliente non è provata: questa fattura ha l’IVA italiana. Prima controlla il numero, oppure scrivi perché va così."
   },
   "checks": {
     "allPass": "Tutti i controlli sono superati. Avrà il numero {number} con la data di oggi.",

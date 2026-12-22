@@ -138,6 +138,8 @@ describe('the money of a deposit: where it goes is said before the press', () =>
     expect(depositGoes([{ target: 'INVOICE' }], '2026-12-22')).toBeNull()
     expect(depositGoes([{ ...asked, fiscalDocument: 'NONE' }], '2026-12-22')).toBeNull()
     expect(depositGoes([asked], '2026-12-22')).toEqual({ key: 'deposit', number: '' })
+    expect(depositGoes([{ ...asked, ownInvoice: 'VAT_FIRST' }], '2026-12-22')).toMatchObject({ key: 'depositVat' })
+    expect(depositGoes([{ ...asked, ownInvoice: 'NOT_NEEDED' }], '2026-12-22')).toMatchObject({ key: 'depositNone' })
     // The bank's day before the goods left: paid in advance, though they are gone.
     expect(depositGoes([{ ...asked, goodsLeftOn: '2026-12-22' }], '2026-12-21')).toMatchObject({ key: 'deposit' })
     expect(depositGoes([{ ...asked, goodsLeftOn: '2026-12-22' }], '2026-12-22')).toMatchObject({ key: 'depositLeft' })

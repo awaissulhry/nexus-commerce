@@ -136,6 +136,8 @@ function lineOf(row: Row, { t, f, day, today, pieces }: { t: Say; f: Say; day: (
       return { title: join(row.row.number, row.row.party.name), line: t(mailProblemKey(row.row.mail.problem)), currency: 'EUR', until: t('unsent.state'), late: true }
     case 'goods':
       return { title: row.row.party.name, line: join(orders(row.row.orders), t('pieces', { count: Number(row.row.pieces), shown: pieces(row.row.pieces) }), t('goods.left', { day: ago(row.row.leftOn) })), amount: row.row.amount, currency: row.row.currency, until: row.row.daysLeft < 0 ? t('until.over', { day: day(row.row.until) }) : t(row.row.monthly ? 'until.month' : 'until.day', { day: day(row.row.until) }), late: row.row.daysLeft < 0 }
+    case 'vat':
+      return { title: join(row.row.order.number, row.row.party.name), line: t(`vat.${row.row.stand}`), amount: row.row.waiting.every((money) => money.amount !== undefined) ? row.row.waiting.reduce((sum, money) => sum + money.amount!, 0) : undefined, currency: row.row.waiting[0]?.currency ?? 'EUR', until: t('vat.waits'), late: true }
     case 'refused':
       return { title: join(row.row.number, row.row.party.name), line: row.row.code ? sdiWords(row.row.code, row.row.words, f) : t(row.row.state === 'ERROR' ? 'refused.error' : 'refused.no'), amount: row.row.gross, currency: row.row.currency, until: row.row.until ? t('refused.until', { day: day(row.row.until) }) : t('refused.again'), late: true }
     case 'notSent':

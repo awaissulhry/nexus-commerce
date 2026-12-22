@@ -98,11 +98,11 @@ export function takeBackProblem(error: unknown): string | null {
 }
 
 /** What becomes of the money placed on a deposit: an invoice of its own in ten minutes, or onto the invoice of its goods; null: none is placed on one. */
-export function depositGoes(placed: readonly { readonly target: string; readonly fiscalDocument?: string | null | undefined; readonly goodsLeftOn?: string | null | undefined; readonly goodsInvoice?: string | null | undefined }[], day: string): { readonly key: 'deposit' | 'depositOnto' | 'depositLeft'; readonly number: string } | null {
+export function depositGoes(placed: readonly { readonly target: string; readonly fiscalDocument?: string | null | undefined; readonly goodsLeftOn?: string | null | undefined; readonly goodsInvoice?: string | null | undefined; readonly ownInvoice?: 'BY_ITSELF' | 'NOT_NEEDED' | 'VAT_FIRST' | null | undefined }[], day: string): { readonly key: 'deposit' | 'depositOnto' | 'depositLeft' | 'depositNone' | 'depositVat'; readonly number: string } | null {
   const deposits = placed.filter((item) => item.target === 'DEPOSIT_REQUEST' && item.fiscalDocument === 'TD02')
   if (deposits.length === 0) return null
   const own = deposits.find((item) => !item.goodsInvoice && !(item.goodsLeftOn && item.goodsLeftOn <= day))
-  if (own) return { key: 'deposit', number: '' }
+  if (own) return { key: own.ownInvoice === 'VAT_FIRST' ? 'depositVat' : own.ownInvoice === 'NOT_NEEDED' ? 'depositNone' : 'deposit', number: '' }
   const onto = deposits.find((item) => item.goodsInvoice)
   return onto ? { key: 'depositOnto', number: onto.goodsInvoice! } : { key: 'depositLeft', number: '' }
 }

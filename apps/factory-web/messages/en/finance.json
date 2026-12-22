@@ -88,7 +88,8 @@
     "STAMP_DUTY": "The stamp duty line does not match the rule's decision: decide it again below.",
     "TAX_CODE": "A line has no tax code in force on the issue day (Finance settings › Tax set-up).",
     "TERMS_DIFFER": "The orders on this invoice are paid by different terms: it falls due by the customer’s own. Look at the day.",
-    "TOTALS": "The totals do not add up: save the lines again."
+    "TOTALS": "The totals do not add up: save the lines again.",
+    "VAT_DIFFERS": "The order says VAT 0, and the customer’s VAT number is not proven: this invoice has Italian VAT. Check the number first, or say why it goes like this."
   },
   "checks": {
     "allPass": "Every check passes. It will get number {number} with today’s date.",

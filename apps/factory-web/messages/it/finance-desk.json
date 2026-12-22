@@ -157,7 +157,8 @@
     "refused": "Il fisco ha detto no · {count}",
     "said": "Dicono: ho pagato · {count}",
     "unsent": "Ha il numero, l’e-mail non è partita · {count}",
-    "notSent": "Non ancora all’Agenzia · {count}"
+    "notSent": "Non ancora all’Agenzia · {count}",
+    "vat": "L’IVA di un acconto non è chiara · {count}"
   },
   "held": {
     "answer": "Il tuo ruolo non registra pagamenti. Chiedi ad Amministrazione.",
@@ -402,5 +403,13 @@
     "ask": "Amministrazione dice quando è partita.",
     "said_one": "{number} è partita.",
     "said_other": "{count} fatture sono partite."
+  },
+  "vat": {
+    "NOT_CHECKED": "l’ordine dice IVA 0, la partita IVA non è controllata",
+    "NOT_VALID": "l’ordine dice IVA 0, la partita IVA non è valida",
+    "CHANGED": "l’ordine dice IVA 0, i dati fiscali sono cambiati",
+    "AGREES": "l’IVA è giusta",
+    "waits": "aspetta te",
+    "order": "Apri l’ordine"
   }
 }

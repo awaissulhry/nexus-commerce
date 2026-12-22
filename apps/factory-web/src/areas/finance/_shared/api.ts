@@ -649,6 +649,8 @@ export const openItemSchema = z.object({
   /** A deposit: the day its goods first left, and the invoice of the goods its money goes onto. */
   goodsLeftOn: z.string().nullable().optional(),
   goodsInvoice: z.string().nullable().optional(),
+  /** Its own invoice: by itself, not needed, or first a person's word on its VAT. */
+  ownInvoice: z.enum(['BY_ITSELF', 'NOT_NEEDED', 'VAT_FIRST']).nullable().optional(),
 })
 export type OpenItem = z.infer<typeof openItemSchema>
 

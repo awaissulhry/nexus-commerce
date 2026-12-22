@@ -623,6 +623,54 @@ describe('a PAID deposit that issues no deposit invoice is carried onto its orde
       inOneCommand([['PaymentAllocation', { id: randomUUID(), companyId: A.companyA, partyId: A.P1, paymentId: row!.payment, depositRequestId: row!.deposit, amount: -Number(row!.amount), reversalOfId: original, note: 'Try' }]]),
     ).rejects.toThrow(/PAID \(final\); its allocations stay/)
   })
+
+  // …_deposit_money_onto_goods_invoice_guards: money that came when the goods were invoiced already goes onto their invoice, like the one above.
+  const td02 = async (amount: number, paid: readonly number[]): Promise<{ id: string; payment: string; placed: string[] }> => {
+    const [id, pay] = [randomUUID(), randomUUID()]
+    const placed = paid.map(() => randomUUID())
+    await as(office(), (client) =>
+      client.$transaction(async (tx) => {
+        await tx.$executeRawUnsafe(...insertSql('DepositRequest', { id, companyId: A.companyA, partyId: A.P1, orderId: A.orderSO2, kind: 'ACCONTO', currency: 'EUR', amount, dueDate: '2026-11-10', fiscalDocument: 'TD02', fiscalRule: 'DEPOSIT_INVOICE_IT' }))
+        await tx.$executeRawUnsafe(...insertSql('Payment', { id: pay, companyId: A.companyA, partyId: A.P1, amount: paid.reduce((sum, part) => sum + part, 0), receivedOn: '2026-11-08', externalRef: `TRN-${tag()}` }))
+        for (const [index, part] of paid.entries()) await tx.$executeRawUnsafe(...insertSql('PaymentAllocation', { id: placed[index]!, companyId: A.companyA, partyId: A.P1, paymentId: pay, depositRequestId: id, amount: part }))
+        if (paid.reduce((sum, part) => sum + part, 0) === amount) await tx.$executeRawUnsafe(`UPDATE "DepositRequest" SET status = 'PAID', "paidAt" = now() WHERE id = $1::uuid`, id)
+      }),
+    )
+    return { id, payment: pay, placed }
+  }
+  const off = (of: { id: string; payment: string; placed: string[] }, index: number, amount: number, id: string) => ({ id, companyId: A.companyA, partyId: A.P1, paymentId: of.payment, depositRequestId: of.id, amount: -amount, reversalOfId: of.placed[index]!, note: 'The goods are invoiced already' })
+  const onto = (of: { payment: string }, amount: number, from: string) => ({ id: randomUUID(), companyId: A.companyA, partyId: A.P1, paymentId: of.payment, invoiceId: invoiceOfOrder, amount, carriedFromId: from })
+
+  it('a deposit with an invoice of its own (TD02) moves too once its goods are invoiced: whole, in one command, never alone', async () => {
+    const paid = await td02(1000, [1000])
+    await expect(inOneCommand([['PaymentAllocation', off(paid, 0, 1000, randomUUID())]])).rejects.toThrow(/carried onto an invoice of its order/)
+    const r = randomUUID()
+    expect(await inOneCommand([['PaymentAllocation', off(paid, 0, 1000, r)], ['PaymentAllocation', onto(paid, 1000, r)]])).toBeUndefined()
+    expect(await admin(`SELECT coalesce(sum(amount), 0)::int AS held FROM "PaymentAllocation" WHERE "depositRequestId" = $1`, [paid.id])).toEqual([{ held: 0 }])
+  })
+
+  it('less money than its issued deposit invoices say never stays on a deposit: not by a move, not by taking a part back, not by opening it', async () => {
+    // Two parts of 1,220 and 780; the first has its deposit invoice.
+    const paid = await td02(2000, [1220, 780])
+    await issue(await draft({ docType: 'TD02', salesOrderId: A.orderSO2, depositRequestId: paid.id, ...totals(1000) }))
+    const r = randomUUID()
+    await expect(inOneCommand([['PaymentAllocation', off(paid, 0, 1220, r)], ['PaymentAllocation', onto(paid, 1220, r)]])).rejects.toThrow(/its deposit invoices say 1220; that money stays on it/)
+    const open = `UPDATE "DepositRequest" SET status = 'OPEN', "paidAt" = NULL WHERE id = '${paid.id}'`
+    await expect(run(office(), open)).rejects.toThrow(/is PAID; it never changes/)
+    const named = (rows: [string, Record<string, unknown>][]) =>
+      as(office(), (client) =>
+        client.$transaction(async (tx) => {
+          await tx.$executeRawUnsafe(`SELECT "factory_override_allow"(ARRAY['TAKE_BACK_PAID']::text[], 'Only a test')`)
+          await tx.$executeRawUnsafe(open)
+          for (const [table, row] of rows) await tx.$executeRawUnsafe(...insertSql(table, row))
+        }),
+      )
+    await expect(named([])).rejects.toThrow(/asked for again with 2000 of 2000/)
+    await expect(named([['PaymentAllocation', off(paid, 0, 1220, randomUUID())]])).rejects.toThrow(/deposit invoices say 1220/)
+    // The part without an invoice goes back; then the deposit is open, and the part with one still stays.
+    expect(await named([['PaymentAllocation', off(paid, 1, 780, randomUUID())]])).toBeUndefined()
+    await expect(inOneCommand([['PaymentAllocation', off(paid, 0, 1220, randomUUID())]])).rejects.toThrow(/its deposit invoices say 1220; that money stays on it/)
+  })
 })
 
 // --- receivables ------------------------------------------------------------------------------------------------------

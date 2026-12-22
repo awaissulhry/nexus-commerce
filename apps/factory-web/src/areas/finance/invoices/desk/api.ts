@@ -4,6 +4,7 @@ import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import type { SeenSums } from '@nexus/factory-domain/invoicing/presses/rules'
 import { paperDesign } from '@nexus/factory-domain/documents/look/design'
 import { newIdempotencyKey, type ApiClient } from '../../../../lib/api/client'
+import { orderVatSchema } from '../../../_shared/vat-check/api'
 
 /**
  * What the page Invoices reads and presses beside the list of all invoices: what waits (GET /invoicing/work), the presses that wait on the
@@ -26,7 +27,7 @@ export type SaidRow = z.infer<typeof saidRow>
 export type LateRow = z.infer<typeof lateRow>
 export type DraftRow = z.infer<typeof draftRow>
 
-export const workSchema = z.object({ asOf: z.string(), goods: group(goodsRow), refused: group(refusedRow), notSent: group(notSentRow), said: group(saidRow), late: group(lateRow), remindersOn: z.array(z.string()), drafts: group(draftRow) })
+export const workSchema = z.object({ asOf: z.string(), goods: group(goodsRow), /** Deposits whose VAT is not the one their order says: a person's word first. */ vat: group(orderVatSchema), refused: group(refusedRow), notSent: group(notSentRow), said: group(saidRow), late: group(lateRow), remindersOn: z.array(z.string()), drafts: group(draftRow) })
 export type Work = z.infer<typeof workSchema>
 export const getWork = (api: ApiClient, companyId: string, signal?: AbortSignal): Promise<Work> => api.get('/invoicing/work', { query: { companyId }, schema: workSchema, signal })
 
