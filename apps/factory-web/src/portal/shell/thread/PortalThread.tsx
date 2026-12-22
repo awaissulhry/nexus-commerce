@@ -10,6 +10,7 @@ import { JUMP_LIMIT, JUMP_PAGE, jumpRefusal, lightRow, pageBackOrNow } from '../
 import { useJumpAsk } from '../../../lib/chat-panel/search/jump-ask'
 import type { PortalThreadMessage } from '../../../lib/record-thread/partner/model'
 import { partnerCardOf } from '../../../lib/record-thread/partner/cards'
+import { useBegunText } from '../../../lib/record-thread/partner/begun-text'
 import { useKeptBox, wentAlready, type KeptParts } from '../../../lib/record-thread/partner/kept-box'
 import type { MessageOks } from '../../../lib/record-thread/card/view/OkPills'
 import { oksAfter, sayOk, withOksOf } from '../../../lib/record-thread/oks'
@@ -313,6 +314,11 @@ function Conversation({ type, id, focus = false, title, onRecord, onMissing, onM
     setDraft(parts.draft)
     setFiles(parts.files)
     setReplyTo(parts.replyTo)
+  })
+  // Words a page began for the person ("We paid: …"): into an empty box, for them to read and send.
+  useBegunText({ type, id }, state === 'ready', (text) => {
+    setDraft((now) => (now === '' ? text : now))
+    box.current?.querySelector<HTMLTextAreaElement>('textarea.fw-rt-cx-text')?.focus()
   })
   /** Each file up, once: their ids; null: one did not make it (it says so in the box). */
   const putUp = useCallback(
