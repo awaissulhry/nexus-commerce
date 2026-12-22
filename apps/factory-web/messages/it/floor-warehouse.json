@@ -83,6 +83,16 @@
     "label": "Il numero sull’etichetta",
     "read": "Letto: {code}"
   },
+  "together": {
+    "scanned": "{done} di {all} scansionate",
+    "more": "Scansiona le altre. Vanno insieme.",
+    "left_one": "Manca {count} pelle da scansionare. Vanno insieme.",
+    "left_other": "Mancano {count} pelli da scansionare. Vanno insieme.",
+    "held": {
+      "notAll": "Ora non si può prendere tutto. Dato in parte, il resto non potrebbe più seguire. Dillo all’ufficio.",
+      "lots": "È in più lotti. Lo dà l’ufficio."
+    }
+  },
   "one": {
     "instead": "Un altro materiale, approvato per questo lavoro. Una volta dato, da qui non si annulla.",
     "quantity": "Quanto",
@@ -143,6 +153,7 @@
     "needsNetwork": "Per annullare serve la rete"
   },
   "delivery": {
+    "supplierKnows": "Annullato. Il fornitore lo sa già ({number}): lo chiude l’ufficio.",
     "over": {
       "title": "È arrivato più dell'ordine",
       "line": "{thing}: {quantity} in più",
@@ -212,6 +223,7 @@
     "putAway": "Mettile a posto",
     "next": "Avanti",
     "refused": {
+      "MORE": "È arrivato più dell’ordine. Non è entrato niente. Prendi solo quello ordinato",
       "CHANGED": "È già stata ripresa, o l’ufficio l’ha cambiata",
       "conflict": "Qualcuno l’ha già presa, o è arrivato più dell’ordinato. Guarda di nuovo i numeri",
       "NOT_YOURS": "Solo chi l’ha presa la può riprendere. Anche l’ufficio può farlo",

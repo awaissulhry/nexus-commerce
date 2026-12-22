@@ -83,6 +83,16 @@
     "label": "The number on the label",
     "read": "Read: {code}"
   },
+  "together": {
+    "scanned": "{done} of {all} scanned",
+    "more": "Scan the others. They go together.",
+    "left_one": "{count} hide still to scan. They go together.",
+    "left_other": "{count} hides still to scan. They go together.",
+    "held": {
+      "notAll": "Not all of it can be taken now. Given in part, the rest could never follow. Tell the office.",
+      "lots": "It lies in several lots. The office gives it."
+    }
+  },
   "one": {
     "instead": "Another material, approved for this work. Once given it cannot be taken back here.",
     "quantity": "How much",
@@ -143,6 +153,7 @@
     "needsNetwork": "Undo needs the network"
   },
   "delivery": {
+    "supplierKnows": "Taken back. The supplier has heard of it already ({number}): the office closes that.",
     "over": {
       "title": "More came than was ordered",
       "line": "{thing}: {quantity} more",
@@ -212,6 +223,7 @@
     "putAway": "Put them away",
     "next": "Next",
     "refused": {
+      "MORE": "More came than was ordered. Nothing is taken in. Take in only what was ordered",
       "CHANGED": "It was taken back already, or the office changed it",
       "conflict": "Somebody took it in already, or more came than was ordered. Look at the numbers again",
       "NOT_YOURS": "Only who took it in takes it back. The office can do it too",
