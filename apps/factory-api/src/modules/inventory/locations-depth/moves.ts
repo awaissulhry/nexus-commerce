@@ -4,7 +4,7 @@ import { blockHolds } from '@nexus/factory-domain/inventory/locations-depth/bloc
 import { holdRefusal } from '@nexus/factory-domain/inventory/locations-depth/kinds'
 import { databaseWarehouseRefusal, WAREHOUSE_REFUSAL_ISSUES } from '@nexus/factory-domain/inventory/warehouse/refusals'
 import type { CheckResult } from '@nexus/factory-domain/core/overrides'
-import { LOCATION_BLOCKED } from '@nexus/factory-domain/inventory/issue/overrides'
+import { HOLD_PLACE, holdPlaceWords, LOCATION_BLOCKED } from '@nexus/factory-domain/inventory/issue/overrides'
 import { blockToday, dayOf } from './places'
 
 /**
@@ -20,11 +20,16 @@ import { blockToday, dayOf } from './places'
  *            inventory.counts.manage on a command that offers "Do it anyway…"), a place blocked for another reason than a
  *            count is answered as a warning (LOCATION_BLOCKED, the same words) for the ledger's passChecks; a place a count
  *            blocks never is.
+ *   on hold  a material without a lot at a hold place (a QUARANTINE place) is held by that place: it is not issued from there, and not
+ *            moved to an ordinary place, a 409 (issue warehouse/HOLD_PLACE); a person `good` names (Quality) moves it there with a
+ *            reason (the warning HOLD_PLACE). From one hold place to another, scrapped, corrected, counted, sent back to its supplier
+ *            and a reversal pass as ever. A lot is held by its own state, a finished garment by its own rules.
  */
 
 interface MovePlaces {
   readonly reason: StockMoveReason
   readonly itemId: string
+  readonly lotId?: string | null
   readonly fromLocationId?: string | null
   readonly toLocationId?: string | null
   readonly reversalOfId?: string | null
@@ -35,7 +40,7 @@ interface PlaceFacts {
   readonly locations: ReadonlyMap<string, { readonly code: string; readonly kind: LocationKind; readonly blockedAt: Date | null; readonly blockReason: LocationBlockReason | null; readonly blockedUntil: Date | null }>
 }
 
-export function placeRefusals(moves: readonly MovePlaces[], facts: PlaceFacts, at: (index: number) => string, passable: (index: number) => boolean = () => false): CheckResult[] {
+export function placeRefusals(moves: readonly MovePlaces[], facts: PlaceFacts, at: (index: number) => string, passable: (index: number) => boolean = () => false, good: (index: number) => boolean = () => false): CheckResult[] {
   const holds: Issue[] = []
   moves.forEach((move, index) => {
     const item = facts.items.get(move.itemId)
@@ -48,6 +53,18 @@ export function placeRefusals(moves: readonly MovePlaces[], facts: PlaceFacts, a
 
   const today = blockToday()
   const warnings: CheckResult[] = []
+  for (const [index, move] of moves.entries()) {
+    if ((move.reason !== 'ISSUE' && move.reason !== 'TRANSFER') || move.reversalOfId || (move.lotId ?? null) !== null) continue
+    const from = move.fromLocationId ? facts.locations.get(move.fromLocationId) : undefined
+    const into = move.toLocationId ? facts.locations.get(move.toLocationId) : undefined
+    if (from?.kind !== 'QUARANTINE' || into?.kind === 'QUARANTINE' || facts.items.get(move.itemId)?.kind === 'FINISHED') continue
+    const words = holdPlaceWords(from.code)
+    if (move.reason === 'TRANSFER' && good(index)) {
+      warnings.push({ code: HOLD_PLACE, words, overridable: true })
+      continue
+    }
+    throw new DomainError('conflict', words, [{ path: `warehouse/${HOLD_PLACE}`, message: words }])
+  }
   for (const [index, move] of moves.entries()) {
     if (move.reason === 'COUNT') continue
     for (const id of [move.fromLocationId, move.toLocationId]) {

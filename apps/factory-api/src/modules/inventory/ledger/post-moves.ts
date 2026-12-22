@@ -35,6 +35,7 @@ import type { Permission } from '@nexus/factory-domain/core/permissions'
 import { lawWords, lotConcessionCode, lotLawOf, oneCheckPerCode } from '@nexus/factory-domain/inventory/issue/overrides'
 import { INVENTORY_COUNTS_MANAGE } from '@nexus/factory-domain/inventory/counts/permissions'
 import { QUALITY_LOTS_OVERRIDE } from '@nexus/factory-domain/inventory/overrides/permissions'
+import { QUALITY_LOTS_RELEASE } from '@nexus/factory-domain/quality/lab/permissions'
 import { passChecks } from '../../../platform/overrides/overrides'
 import { remnantsFollowTransfers } from '../remnants/lifecycle'
 // B-W2b-289 (SCM-177, SCM-181): what each kind of place holds, and a blocked place, said before the database's guard.
@@ -356,7 +357,14 @@ export async function postMoves(tools: CommandTools, drafts: readonly MoveDraft[
   // blocked for another reason than a count is a warning for an office person with inventory.counts.manage.
   const passed = new Set(options.passedPlaces ?? [])
   const passedHere = (index: number): boolean => [moves[index]!.fromLocationId, moves[index]!.toLocationId].some((id) => id !== null && id !== undefined && passed.has(id))
-  const blocked = placeRefusals(moves, facts, at, (index) => mayPassAt(INVENTORY_COUNTS_MANAGE, moves[index]!.siteId) || passedHere(index))
+  // What lies on hold without a lot leaves its hold place for an ordinary one only by Quality's word (a warning for them).
+  const blocked = placeRefusals(
+    moves,
+    facts,
+    at,
+    (index) => mayPassAt(INVENTORY_COUNTS_MANAGE, moves[index]!.siteId) || passedHere(index),
+    (index) => mayPassAt(QUALITY_LOTS_RELEASE, moves[index]!.siteId) || mayPassAt(QUALITY_LOTS_OVERRIDE, moves[index]!.siteId),
+  )
   // owr-ov-f: every warning of the act (the caller's and the ledger's), passed with the person's reason or refused in one 409. A
   // code the caller named already keeps the caller's words.
   if (options.override !== undefined) {

@@ -34,6 +34,13 @@ export const OTHER_COLOUR = 'OTHER_COLOUR'
 export const NOT_ON_THE_LINE = 'NOT_ON_THE_LINE'
 export const LOCATION_BLOCKED = 'LOCATION_BLOCKED'
 /**
+ * A material counted without lots has no lot to hold: what of it is not good lies at a hold place (a QUARANTINE place), and the place holds it.
+ * Taking it from there to an ordinary place is Quality's word that it is good after all: a warning for a person with quality.lots.release
+ * or quality.lots.override, a refusal for everyone else. Giving it out from there is never offered: it is moved first.
+ */
+export const HOLD_PLACE = 'HOLD_PLACE'
+export const holdPlaceWords = (code: string): string => `What lies at ${code} is on hold: it is not given out, and only Quality says it is good after all.`
+/**
  * owr-ov-ffloor (BLOCKS F28): an over-issue — more than the work order still needs — on the floor, inventory.issue.over (the
  * team leader); the office keeps its own over-issue reason (overIssueReason).
  */

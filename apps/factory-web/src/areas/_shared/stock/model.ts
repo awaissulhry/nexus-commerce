@@ -74,7 +74,7 @@ export interface Phrase {
 export const phrase = (key: string, params?: Phrase['params']): Phrase => (params ? { key, params } : { key })
 
 /** owr-ov-fweb (BLOCKS F33, the override kit): the warnings a move may be passed with that these words say (`stock` `override.<CODE>`). */
-export const MOVE_OVERRIDE_CODES: readonly string[] = ['LOCATION_BLOCKED']
+export const MOVE_OVERRIDE_CODES: readonly string[] = ['LOCATION_BLOCKED', 'HOLD_PLACE']
 
 /**
  * owr-ov-fweb: the warnings of several moves refused only with warnings (lib/window-shell/override.ts `overrideWarningsOf`), each

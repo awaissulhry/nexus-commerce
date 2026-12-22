@@ -15,7 +15,7 @@ import { sheetOf } from '../issue/kits'
 import { mayPick } from '../issue/picking' // B-PR-10
 import { readLots, readPickHeader, readSiteStock, type LotRow, type PickHeader, type Reader } from '../issue/store'
 import { readKits } from '../kits/store'
-import { heldByQualityHolds } from '../../quality/holds/stock'
+import { heldByQualityHolds, placesWithoutLot } from '../../quality/holds/stock'
 import { workOrderBalances } from '../trace/wall' // FR-1g
 import { substitutionViews, SUBSTITUTION_COLUMNS } from '../substitutions/store'
 
@@ -103,7 +103,7 @@ async function walkOfOne(db: Reader, context: StockContext, header: PickHeader, 
   const stock = await workOrderBalances(db, header, await readSiteStock(db, header.siteId, { itemIds: unique([...itemIds, ...approved.map((row) => row.toItemId)]) }))
   const lots = await readLots(db, unique(stock.map((row) => row.lotId)))
   const hides = new Map((await db.hide.findMany({ where: { id: { in: unique(stock.map((row) => row.hideId)) } }, select: { id: true, code: true } })).map((row) => [row.id, row.code]))
-  const holds = await heldByQualityHolds(db, { lotIds: stock.map((row) => row.lotId), hideIds: stock.map((row) => row.hideId) })
+  const holds = await heldByQualityHolds(db, { lotIds: stock.map((row) => row.lotId), hideIds: stock.map((row) => row.hideId), placeIds: placesWithoutLot(stock) })
   const reservations = await db.reservation.findMany({ where: { workOrderId: header.id, status: 'ACTIVE' }, select: { id: true, itemId: true, itemColourId: true, lotId: true, hideId: true, quantity: true, issuedQuantity: true }, orderBy: { id: 'asc' } })
   const items = new Map((await db.item.findMany({ where: { id: { in: unique([...itemIds, ...approved.map((row) => row.toItemId)]) } }, select: { id: true, code: true, name: true, baseUom: true, tracking: true } })).map((row) => [row.id, row]))
   const colours = new Map((await db.itemColour.findMany({ where: { id: { in: unique([...sheet.lines.map((line) => line.itemColourId), ...approved.map((row) => row.toItemColourId)]) } }, select: { id: true, code: true } })).map((row) => [row.id, row.code]))
@@ -113,7 +113,7 @@ async function walkOfOne(db: Reader, context: StockContext, header: PickHeader, 
     ...base,
     lotCode: base.lotId ? (lots.get(base.lotId)?.code ?? null) : null,
     hideCode: base.hideId ? (hides.get(base.hideId) ?? null) : null,
-    ...qualityFor(base, lots, holds.holds({ lotId: base.lotId, hideId: base.hideId }), bins.get(base.locationId)),
+    ...qualityFor(base, lots, holds.holds({ lotId: base.lotId, hideId: base.hideId, locationId: base.locationId }), bins.get(base.locationId)),
   })
   const lines = sheet.lines.map((line) => {
     const lineKey = keyOf(line.itemId, line.itemColourId)
