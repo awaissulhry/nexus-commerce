@@ -158,6 +158,8 @@ function Grid({ door, sheet, may, reloading = false, onAct }: AgreedGridProps) {
     })
   }, [])
 
+  /** The Undo on the page, by the cell it is of: a newer act on that cell ends it (it could only say no). */
+  const bar = useRef<{ readonly key: string; readonly end: () => void } | null>(null)
   /** One act through the door: the toast of its answer; true when it was done. */
   const run = useCallback(
     async (act: AgreedAct, busyKey: string): Promise<boolean> => {
@@ -172,9 +174,10 @@ function Grid({ door, sheet, may, reloading = false, onAct }: AgreedGridProps) {
       }
       const words = toastOf(act, answer, door)
       const back = answer.ok ? (answer.back ?? null) : null
+      if (answer.ok && bar.current?.key === busyKey) bar.current.end()
       if (back === null) say(words)
       else {
-        doneWithUndo({
+        const { end } = doneWithUndo({
           message: t(words.key, words.params),
           undo: async () => {
             const undone = await onActRef.current(back)
@@ -184,6 +187,7 @@ function Grid({ door, sheet, may, reloading = false, onAct }: AgreedGridProps) {
             return 'said'
           },
         })
+        bar.current = { key: busyKey, end }
       }
       return answer.ok
     },

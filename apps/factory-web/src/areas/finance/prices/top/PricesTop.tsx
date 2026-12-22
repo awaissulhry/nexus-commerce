@@ -2,12 +2,18 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
+import { useT } from '../../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { touchesPrices } from '../../../../lib/prices-sheet/model'
 import { useCoalesced, useLive } from '../../_shared/hooks'
+import { FinancePageHead } from '../../agreed-prices/FinancePageHead'
 import { readOfficeNotEqual } from '../../prices-by-customer/api'
 import { PricesTopView, type PricesTab } from './PricesTopView'
+
+function Title() {
+  return <FinancePageHead title={useT('finance-prices')('page.title')} />
+}
 
 /**
  * The top of Prices, the same on its three lists: Do we agree? · Agreed prices · Price lists. Each tab is a page with its own address, so an
@@ -32,6 +38,8 @@ export function PricesTop({ tab }: { readonly tab: PricesTab }) {
   }, read)
   return (
     <WithMessages namespaces={['finance-prices']}>
+      {/* The two finance lists draw the title themselves, open or shut; who has the price lists alone reads their own title. */}
+      {tab === 'lists' && prices && <Title />}
       <PricesTopView prefix={prefix} tab={tab} notEqual={notEqual} tabs={{ agree: prices, agreed: prices, lists }} onTab={(href) => router.push(href)} />
     </WithMessages>
   )
