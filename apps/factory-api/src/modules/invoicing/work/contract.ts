@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { INVOICE_DOC_TYPES } from '@nexus/factory-domain/invoicing/invoices'
-import { money } from '@nexus/factory-domain/money/marked'
+import { money, notMoney } from '@nexus/factory-domain/money/marked'
 
 /** What waits on the page Invoices, the four numbers on top of the money pages, and the search by number (./work.ts, ./numbers.ts, ./find.ts). */
 
@@ -33,7 +33,7 @@ export const workContract = defineContract({
           amount: money.price(z.number().int()),
           currency: z.string(),
           /** An order line whose price is still to follow: the price first. */
-          noPrice: z.boolean(),
+          noPrice: notMoney(z.boolean()),
           until: businessDate(),
           daysLeft: z.number().int(),
           /** The customer gets one invoice for the month. */

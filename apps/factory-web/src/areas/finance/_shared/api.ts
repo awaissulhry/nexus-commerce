@@ -417,8 +417,8 @@ export type QueueShipment = z.infer<typeof queueShipmentSchema>
 const fromShipmentSchema = z.object({ invoice: invoiceSchema })
 
 /** The immediate invoice (TD01 draft) of what is left of a shipment that leaves without a DDT (invoices.manage). */
-export function invoiceFromShipment(api: ApiClient, shipmentId: string, idempotencyKey: string): Promise<z.infer<typeof fromShipmentSchema>> {
-  return api.post('/invoicing/invoices/from-shipment', { body: { shipmentId }, schema: fromShipmentSchema, idempotencyKey })
+export function invoiceFromShipment(api: ApiClient, shipmentId: string, idempotencyKey: string, /** Of a shipment that carries several orders: the one it bills. */ salesOrderId?: string): Promise<z.infer<typeof fromShipmentSchema>> {
+  return api.post('/invoicing/invoices/from-shipment', { body: { shipmentId, ...(salesOrderId ? { salesOrderId } : {}) }, schema: fromShipmentSchema, idempotencyKey })
 }
 // ---- end B-W2b-GB02
 

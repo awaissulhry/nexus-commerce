@@ -73,6 +73,8 @@ export interface PickedGoods {
   readonly ddtId: string | null
   readonly shipmentId: string | null
   readonly salesOrderId?: string | null
+  /** The day they left (YYYY-MM-DD): one invoice holds the delivery notes of one month. */
+  readonly leftOn: string
 }
 export interface GoodsAsk {
   readonly ddtIds?: readonly string[]
@@ -80,15 +82,15 @@ export interface GoodsAsk {
   readonly salesOrderId?: string
 }
 /**
- * One invoice for each customer of what was picked: their delivery notes together; goods that left without a delivery note each their own
- * (the law asks an immediate invoice for them). In the order they were picked.
+ * One invoice for each customer of what was picked: their delivery notes of one month together (one deferred invoice holds one month);
+ * goods that left without a delivery note each their own (the law asks an immediate invoice for them). In the order they were picked.
  */
 export function onePerCustomer(picked: readonly PickedGoods[]): GoodsAsk[] {
   const together = new Map<string, string[]>()
   const asks: (GoodsAsk | { readonly key: string })[] = []
   for (const row of picked) {
     if (row.ddtId) {
-      const key = `${row.companyId}|${row.partyId}|${row.currency}`
+      const key = `${row.companyId}|${row.partyId}|${row.currency}|${row.leftOn.slice(0, 7)}`
       const ids = together.get(key)
       if (ids) {
         if (!ids.includes(row.ddtId)) ids.push(row.ddtId)

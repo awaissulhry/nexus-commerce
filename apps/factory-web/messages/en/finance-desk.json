@@ -1,0 +1,296 @@
+{
+  "bar": {
+    "both": "Send {invoices} and remind {reminders}",
+    "clear": "Pick none",
+    "count_one": "1 picked",
+    "count_other": "{count} picked",
+    "final": "One invoice for each customer. 10 seconds Undo, then each has its number.",
+    "invoices_one": "Invoice and send",
+    "invoices_other": "Invoice and send {count}",
+    "label": "What you picked",
+    "reminders_one": "Send the reminder",
+    "reminders_other": "Send {count} reminders"
+  },
+  "by": {
+    "customer": "By customer",
+    "invoice": "By invoice",
+    "label": "One row for each"
+  },
+  "day": {
+    "today": "today",
+    "yesterday": "yesterday"
+  },
+  "done": {
+    "invoiceBoth": "{number} goes to {customer} and to the tax office.",
+    "invoiceMail": "{number} goes to {customer}.",
+    "invoiceOnly": "{number} for {customer} gets its number.",
+    "invoiceTax": "{number} goes to the tax office.",
+    "invoices": "{count} invoices go out.",
+    "reminder": "The reminder goes to {customer}.",
+    "reminders": "{count} reminders go out."
+  },
+  "draft": {
+    "somebody": "somebody",
+    "started": "started {day} by {name}"
+  },
+  "empty": {
+    "body": "All goods have an invoice, and nobody is late.",
+    "title": "Nothing waits"
+  },
+  "find": {
+    "all": "All as one file",
+    "by": "Find it by order, customer, their number or invoice number.",
+    "byDdt": "delivery note {number}",
+    "byInvoice": "invoice {number}",
+    "failed": "The papers could not be read",
+    "label": "Find the papers of an order",
+    "look": "Look at {name}",
+    "mail": "Mail {name} to the customer",
+    "mailed": "{name} goes to {to}.",
+    "more": "There are more. Type more of the number.",
+    "noPapers": "This order has no papers yet",
+    "none": "Nothing found for “{q}”",
+    "papersOf": "Papers of order {number}",
+    "papers_one": "1 paper of order {number}",
+    "papers_other": "{count} papers of order {number}",
+    "placeholder": "Order, customer or number…",
+    "save": "Download {name}",
+    "theirs": "their number {number}",
+    "which": "What was found"
+  },
+  "fix": {
+    "company": "Open Settings › Money",
+    "draft": "Open the draft",
+    "party": "Open the customer"
+  },
+  "go": {
+    "credit": "Make it and send",
+    "creditOnly": "Make the credit note",
+    "final": "10 seconds Undo. After that it has its number for good, and only a credit note repairs it.",
+    "finalCredit": "10 seconds Undo. After that it has its number for good.",
+    "only": "Make the invoice",
+    "send": "Invoice and send"
+  },
+  "goods": {
+    "left": "left {day}",
+    "noPrice": "no price yet",
+    "noPriceWhy": "A line of the order has no price. Set it first, then the invoice can go.",
+    "setPrice": "Set the price…"
+  },
+  "group": {
+    "draft": "Drafts, not sent · {count}",
+    "goods": "Goods left, no invoice yet · {count}",
+    "late": "Late · {count}",
+    "more_one": "And 1 more. It comes when these are done.",
+    "more_other": "And {count} more. They come when these are done.",
+    "press": "On its way · {count}",
+    "refused": "The tax office said no · {count}",
+    "said": "They say: I paid · {count}",
+    "unsent": "Has its number, the mail did not go · {count}"
+  },
+  "held": {
+    "answer": "Your role does not book payments. Ask Finance.",
+    "issue": "Your role does not give invoices their number. Ask Finance or the Owner.",
+    "manage": "Finance makes this invoice.",
+    "remind": "Your role does not send reminders. Ask Finance or the Owner.",
+    "repair": "Do first what stands above the paper."
+  },
+  "late": {
+    "approved": "Somebody said yes to this reminder. It goes when reminders are on.",
+    "call": "The next step is a call. Write down what they said on the reminders page.",
+    "days_one": "1 day late",
+    "days_other": "{count} days late",
+    "held": "It waits: look at this first",
+    "letter": "The next step is a letter: print it on the reminders page.",
+    "money": "Money came in…",
+    "never": "never reminded",
+    "none": "No reminder is ready for this invoice.",
+    "open": "{amount} open",
+    "ready": "The reminder is ready. You may change its words.",
+    "reminded_one": "reminded {day}",
+    "reminded_other": "reminded {count} times, last {day}",
+    "send": "Send the reminder",
+    "text": "The words of the reminder",
+    "undo": "10 seconds Undo. After that the mail is gone.",
+    "why": {
+      "CHANGED": "What is open changed since it was written.",
+      "CREDIT_NOTE_DRAFT": "A credit note for this invoice is a draft.",
+      "DEPOSIT_TO_CARRY": "A deposit of this order is not taken off yet.",
+      "NO_CONTACT": "The customer has no person with an e-mail address.",
+      "PAYMENT_PROCESSING": "A payment is being processed.",
+      "RIBA_IN_COLLECTION": "The bank collects it (Ri.Ba.).",
+      "STOP_CREDIT_PENDING": "Reminders are stopped: a credit note comes.",
+      "STOP_DISPUTE": "Reminders are stopped: they do not agree with the invoice.",
+      "STOP_PAYMENT_PROCESSING": "Reminders are stopped: a payment is on its way.",
+      "STOP_PROMISE_TO_PAY": "Reminders are stopped: they promised a day.",
+      "SWITCHED_OFF": "Reminders are switched off.",
+      "UNPLACED_PAYMENT": "Money of this customer is not placed on an invoice yet."
+    },
+    "write": "Write a reminder"
+  },
+  "mail": {
+    "noMailbox": "No mailbox is connected yet. The invoice gets its number, and here you copy the link, download it or use WhatsApp.",
+    "nobody": "Mail to the customer",
+    "to": "Mail to {name}",
+    "who": "Who gets the mail",
+    "why": {
+      "BOUNCED": "Not sent: this address came back before. Correct it at the customer.",
+      "NO_CONTACT": "Not sent: the customer has no person with an e-mail address.",
+      "NO_MAILBOX": "Not sent: no mailbox is connected yet.",
+      "NO_PAPER": "Not sent: the PDF is not made yet.",
+      "NO_RIGHT": "Your role does not send mails.",
+      "REFUSED": "Not sent: the mail was not taken."
+    },
+    "withPdf": "with the PDF"
+  },
+  "more": {
+    "customer": "Open {name}",
+    "keepDraft": "Keep it as a draft and open it",
+    "label": "More about invoices",
+    "limit": "How much they may owe…",
+    "order": "Open order {number}",
+    "stop": "Stop reminders until a day…"
+  },
+  "notice": {
+    "some_one": "1 could not go",
+    "some_other": "{count} could not go"
+  },
+  "numbers": {
+    "cameIn": "came in this month",
+    "label": "How the money stands",
+    "late_one": "of it is late · 1 customer",
+    "late_other": "of it is late · {count} customers",
+    "owed": "Customers owe us",
+    "toPay": "we must pay this week",
+    "notLate": "nothing of it is late"
+  },
+  "orders": {
+    "many": "{first} and {count} more"
+  },
+  "owing": {
+    "acts": "What to do",
+    "customer": "Customer",
+    "failed": "The list could not be read",
+    "late": "Late",
+    "more": "More for {customer}",
+    "none": "Nobody owes you money",
+    "noneBody": "Every invoice is paid.",
+    "notLate": "nothing late",
+    "open": "All open",
+    "send": "Send a list…",
+    "sent": "The list went to {to}."
+  },
+  "pieces_one": "{shown} piece",
+  "pieces_other": "{shown} pieces",
+  "press": {
+    "invoice": "{number} goes out",
+    "late": "It takes longer than it should. It is tried again by itself.",
+    "now": "now",
+    "reminder": "A reminder goes out",
+    "soon": "in some seconds"
+  },
+  "refused": {
+    "again": "send again",
+    "error": "The file did not get there",
+    "go": "Repair and send again…",
+    "keeps": "It keeps its number and its day.",
+    "no": "The tax office said no",
+    "until": "send again until {day}"
+  },
+  "remind": {
+    "off_one": "1 invoice is late, and reminders are off. You can write one by hand.",
+    "off_other": "{count} invoices are late, and reminders are off. You can write one by hand.",
+    "switch": "Switch them on…"
+  },
+  "said": {
+    "back": "Back",
+    "book": "Book the money…",
+    "day": "paid on {day}",
+    "file": "They sent a proof: it stands in the files of the order.",
+    "final": "The customer reads your answer. It is given once.",
+    "how": "How: {how}",
+    "line": "Order {order} · paid on {day}",
+    "no": "It is not here…",
+    "order": "Open the order’s money",
+    "tellNo": "Tell them it is not here",
+    "title": "{customer} says: I paid",
+    "when": "said {day}",
+    "words": "A word for the customer (no amounts)",
+    "yes": "It is here, and booked"
+  },
+  "side": {
+    "back": "Back to the list",
+    "credit": "Credit note for {customer}",
+    "draft": "Open as a draft",
+    "first": "This first, then it can go",
+    "invoice": "Invoice for {customer}",
+    "more": "More",
+    "noNumber": "No number series for this year",
+    "noPrice": "Your role does not show prices, so the paper is not shown here.",
+    "number": "It will get {number}",
+    "open": "Open",
+    "openInvoice": "Open the invoice",
+    "paper": "The invoice for {customer} as it will look",
+    "payBy": "pay by {day}",
+    "reading": "Reading…",
+    "title": "The picked row",
+    "total": "Total"
+  },
+  "tab": {
+    "all": "All",
+    "label": "Which invoices",
+    "paid": "Paid",
+    "todo": "To do",
+    "unpaid": "Not paid"
+  },
+  "tax": {
+    "file": "the e-invoice file",
+    "name": "Tax office",
+    "none": "No connection to the tax office. Your bookkeeper sends the e-invoice file: you find it on the invoice.",
+    "practice": "practice only: nothing leaves"
+  },
+  "tick": {
+    "all": "Pick all",
+    "none": "Pick none",
+    "one": "Pick {name}"
+  },
+  "undo": {
+    "done_one": "Too late: {numbers} has its number. Only a credit note repairs it now.",
+    "done_other": "Too late: {numbers} have their numbers. Only a credit note repairs them now.",
+    "go": "Undo",
+    "gone": "There is nothing to take back any more.",
+    "said": "Taken back. No number was used.",
+    "saidReminder": "Taken back. Nothing was sent."
+  },
+  "unsent": {
+    "copied": "Link copied",
+    "copy": "Copy the link",
+    "download": "Download",
+    "line": "It has its number. The mail to the customer did not go.",
+    "message": "Here is our invoice {number}: {link}",
+    "send": "Send it to {name}",
+    "stands": "{number} stands. Give it to the customer another way, or send the mail when it can go.",
+    "state": "not sent",
+    "whatsapp": "WhatsApp"
+  },
+  "until": {
+    "day": "until {day}",
+    "month": "one for the month, until {day}",
+    "over": "it was due {day}"
+  },
+  "why": {
+    "ALREADY": "Somebody did it already.",
+    "CHANGED": "It changed after you pressed. Look at it again.",
+    "FINAL": "It went or was closed already.",
+    "GONE": "It is not there any more.",
+    "NOT_PREPARED": "Somebody said yes to it already.",
+    "NO_CONTACT": "The customer has no person with an e-mail address.",
+    "NO_MAILBOX": "No mailbox is connected yet.",
+    "NO_RIGHT": "The person who pressed may not do this any more.",
+    "PRESSED_ALREADY": "Somebody pressed on it just now: it is on its way.",
+    "PRICE_TO_FOLLOW": "A line has no price yet.",
+    "SOFT_LOCKED": "The month is closed. Open the draft and say why it goes in.",
+    "SWITCHED_OFF": "Reminders are switched off.",
+    "VERSION": "Somebody changed it just now. Look at it again."
+  }
+}

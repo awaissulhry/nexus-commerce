@@ -2,7 +2,7 @@ import type { PeriodLockOverride } from '@nexus/factory-domain/accounting/contra
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { isDomainError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { PRESS_REFUSED, pressWaitMs, type PressOutcome, type PressRefused } from '@nexus/factory-domain/invoicing/presses/rules'
-import { events as pressEvents } from '@nexus/factory-domain/invoicing/presses/events'
+import { events as pressEvents } from '@nexus/factory-domain/invoicing-presses/events'
 import { command, StaleVersionError, type CommandCaller } from '../../../core/command'
 import { serverClock, type Clock } from '../../../core/time'
 import type { FilesRuntime } from '../../../platform/files/service'

@@ -379,6 +379,11 @@ export async function getReminder(api: ApiClient, id: string, signal?: AbortSign
   return (await api.get(reminderPath(id), { schema: oneReminder, signal })).reminder
 }
 
+/** POST /receivables/reminders: a reminder a person writes for a customer's open invoices (the ladder's words; it waits for their yes). */
+export async function prepareReminder(api: ApiClient, body: { readonly companyId: string; readonly partyId: string; readonly invoiceIds?: readonly string[] }, idempotencyKey: string = newIdempotencyKey()): Promise<Reminder> {
+  return (await api.post('/receivables/reminders', { body, schema: z.object({ reminder: reminderSchema }), idempotencyKey })).reminder
+}
+
 /** PATCH /receivables/reminders/:id: "Edit text" while it waits for approval (another language writes it again). */
 export async function editReminder(
   api: ApiClient,
