@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { CommandKey } from '@/lib/command-key'
 import {
-  createLabel, dismissReason, draftGroups, draftRequest, draftTotals, moqRaise, moqRaiseWords, resultRows, stepQty, totalsWords,
+  createLabel, dismissReason, draftGroups, draftRequest, draftTotals, moqRaise, moqRaiseWords, resultRows, stepQty, supplierMail, totalsWords,
 } from './bulkModel'
 import { draftIntent, pressGate, rowDraftWords } from './draftPress'
 import type { SuggestionRow } from './suggestionsModel'
@@ -115,6 +115,12 @@ describe('result and dismiss', () => {
     }, groups)
     expect(rows[0]).toMatchObject({ ref: 'PO-2662', forWhom: 'Shenzhen Ridewear Co.', detail: '1 line · 168 units', valueCents: 168_000 })
     expect(rows[1]).toMatchObject({ kind: 'wo', ref: 'WO-0318', detail: 'GLOVES · 23 units' })
+  })
+  it('the mail for the person\'s own mail app: the lines, and no link (the factory PDF needs a Nexus sign-in)', () => {
+    const { subject, body } = supplierMail('PO-2662', 'Shenzhen Ridewear Co.', draftGroups(ticked)[1].lines.filter(l => l.on))
+    expect(subject).toBe('Purchase order PO-2662')
+    expect(body).toContain('- GALE-M · GALE-M: 168 units')
+    expect(body).not.toMatch(/https?:|factory\.pdf|PDF/)
   })
   it('turns the reason list and words into the route\'s one reason', () => {
     expect(dismissReason('Seasonal: not now', 'Spring stock arrives with PO-2611')).toBe('Seasonal: not now: Spring stock arrives with PO-2611')
