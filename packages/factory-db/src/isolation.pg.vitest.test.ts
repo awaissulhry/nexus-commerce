@@ -142,6 +142,7 @@ import { seedPackages } from './testing/packages' // packages a customer asks fo
 import { seedFirstPiece } from './testing/first-piece' // one piece of an order, made before the rest
 import { seedWarehouseParts } from './testing/warehouse-parts' // pieces that left our warehouse on their own
 import { PHONE_ALARM_FREE, seedPhoneAlarm } from './testing/phone-alarm' // the alarm on a phone that sleeps
+import { seedBasketsPressesAnswers, type BasketsPressesAnswersFixture } from './testing/baskets-presses-answers' // a basket in a carton, a money press, a company's part, a portal answer
 import { loadOwnership, loadSchema } from './tools'
 
 /**
@@ -172,6 +173,8 @@ let b: CoreSeed
 let partyId: string
 /** B-TH-001: a second brand of tenant A with partner rows of its own (testing/second-brand.ts). */
 let second: SecondBrand
+/** Tenant A's rows of the four tables of testing/baskets-presses-answers.ts. */
+let carton: BasketsPressesAnswersFixture
 
 /** Tenant A's scope for each role; the floor device sits on A's first site. */
 function scopeOf(role: RuntimeRole): FactoryScope {
@@ -200,6 +203,20 @@ async function removeRow(table: string, pk: string, id: unknown): Promise<void> 
   } catch (error) {
     await db.admin.query('ROLLBACK')
     throw error
+  }
+}
+/**
+ * Tables whose own guard speaks before the wall does (a BEFORE trigger that refuses the row, or any second change of it, in words of its own):
+ * the generated cases first see that the guard refuses, then, with the table's own triggers off for that one statement, that the wall ALONE
+ * refuses it too (`on the wall`). The wall stays proven; nothing is left out.
+ */
+const GUARD_FIRST: ReadonlySet<string> = new Set(['ParcelBasket', 'MoneyPress', 'ApprovalAnswerHold'])
+async function onTheWall<T>(table: string, work: () => Promise<T>): Promise<T> {
+  await db.admin.query(`ALTER TABLE ${table} DISABLE TRIGGER USER`)
+  try {
+    return await work()
+  } finally {
+    await db.admin.query(`ALTER TABLE ${table} ENABLE TRIGGER USER`)
   }
 }
 // ---- owr-s5-c15 (#2671, …_production_floor_overrides_guards): a HoldPass is given only in an act that declared its kind's override
@@ -654,6 +671,13 @@ async function adjustCopy(model: string, copy: Record<string, unknown>): Promise
     expect(free, 'a sending without a line, and a line of the shipment that did not leave (testing/warehouse-parts.ts)').toBeDefined()
     return { ...copy, partId: free!.part, shipmentLineId: free!.line, serials: free!.serials }
   }
+  // A basket lies once in a carton (its unique key): the copy goes to the shipment's empty carton (testing/baskets-presses-answers.ts).
+  if (model === 'ParcelBasket') return { ...copy, parcelId: carton.parcelIds[1] }
+  // A press and a portal answer start WAITING, with nothing done: the seeded ones were taken back.
+  if (model === 'MoneyPress') return { ...copy, status: 'WAITING', takenBackAt: null, takenBackById: null, version: 1 }
+  if (model === 'ApprovalAnswerHold') return { ...copy, state: 'WAITING', endedAt: null, version: 1 }
+  // A part's name is one of the app's own (CompanyPart_part_check): the copy is another part.
+  if (model === 'CompanyPart') return { ...copy, part: 'riders' }
   // One rule per company and customer (the guards' partial unique index): the copy goes to another customer of the company without one.
   if (model === 'PackageRule') {
     const [free] = await admin(
@@ -1205,6 +1229,10 @@ beforeAll(async () => {
   // (testing/warehouse-parts.ts; the first row the plain one a copy may repeat).
   await seedWarehouseParts({ db: factory, namespace: 'iso-a' })
   await seedWarehouseParts({ db: factory, namespace: 'iso-b' })
+  // A basket in a carton, a press of the money page, a part of a company and two portal answers (no CLI seed change), in each tenant
+  // (testing/baskets-presses-answers.ts).
+  carton = await seedBasketsPressesAnswers({ db: factory, namespace: 'iso-a' })
+  await seedBasketsPressesAnswers({ db: factory, namespace: 'iso-b' })
   // Every seed of both tenants: under a full parallel run this takes more than a minute (B-TH-038: and over two on a machine
   // short of memory, 2026-11-17).
 }, 300_000)
@@ -1213,6 +1241,42 @@ afterAll(async () => {
   await factory?.close()
   await db?.close()
 }, 60_000)
+
+// The generated cases compare tenants; here the rows on the other side of the wall belong to the SAME factory: a carton of its other site, and
+// an answer of its other customer.
+describe('the four tables of testing/baskets-presses-answers.ts, inside one factory', () => {
+  it("a site's floor neither sees, takes out nor puts in a basket of a carton at another site", async () => {
+    const other = { site: a.sites[1]!.id, basket: randomUUID() }
+    // A row at the second site: a copy with the keys' checks off (no seed packs there), for the wall reads the row's own site and nothing else.
+    const [row] = await admin(`SELECT to_jsonb(t) AS row FROM "ParcelBasket" t WHERE id = $1::uuid`, [carton.ids.basket])
+    const put = 'INSERT INTO "ParcelBasket" SELECT * FROM jsonb_populate_record(NULL::"ParcelBasket", $1::jsonb)'
+    const there = (id: string) => JSON.stringify({ ...(row!.row as object), id, siteId: other.site, bundleId: randomUUID() })
+    await db.admin.query('BEGIN')
+    try {
+      await db.admin.query("SET LOCAL session_replication_role = 'replica'")
+      await db.admin.query(put, [there(other.basket)])
+      await db.admin.query('COMMIT')
+    } catch (error) {
+      await db.admin.query('ROLLBACK')
+      throw error
+    }
+    try {
+      const seen = async (role: RuntimeRole) => (await query(role, 'SELECT id::text AS id FROM "ParcelBasket"')).map((each) => each.id)
+      expect(await seen('factory_runtime')).toEqual(expect.arrayContaining([carton.ids.basket, other.basket]))
+      expect(await seen('factory_floor_runtime')).toEqual([carton.ids.basket])
+      expect(await execute('factory_floor_runtime', 'DELETE FROM "ParcelBasket" WHERE id = $1::uuid', other.basket)).toBe(0)
+      await expect(onTheWall('"ParcelBasket"', () => execute('factory_floor_runtime', put, there(randomUUID())))).rejects.toThrow(RLS)
+    } finally {
+      await removeRow('"ParcelBasket"', '"id"', other.basket)
+    }
+  })
+
+  it("a customer sees its own kept answers only, never another customer's of the same factory", async () => {
+    const ids = async (role: RuntimeRole) => (await query(role, 'SELECT id::text AS id FROM "ApprovalAnswerHold" ORDER BY id')).map((each) => each.id)
+    expect(await ids('factory_runtime')).toEqual([carton.ids.answer, carton.ids.answerOfP2])
+    expect(await ids('factory_partner_runtime')).toEqual([carton.ids.answer])
+  })
+})
 
 it('covers every classified table and every runtime role', () => {
   expect(classified.map(({ model }) => model.name).sort()).toEqual([
@@ -1232,6 +1296,7 @@ it('covers every classified table and every runtime role', () => {
     'AlertRoute',
     'AlertRule',
     'Appointment',
+    'ApprovalAnswerHold',
     'ApprovalEvent',
     'ApprovalRequest',
     'ApprovalRule',
@@ -1304,6 +1369,7 @@ it('covers every classified table and every runtime role', () => {
     'Company',
     'CompanyBranding',
     'CompanyEInvoiceSettings',
+    'CompanyPart',
     'Complaint',
     'ComplianceDocument',
     'ComplianceDocumentBatch',
@@ -1513,6 +1579,7 @@ it('covers every classified table and every runtime role', () => {
     'MessageHide', // owr-b-1
     'MessageMention',
     'MessageTemplate',
+    'MoneyPress',
     'MoqRule',
     'MrpActionMessage',
     'NcrConcession',
@@ -1577,6 +1644,7 @@ it('covers every classified table and every runtime role', () => {
     'PackagingDefault',
     'PackagingType',
     'Parcel',
+    'ParcelBasket',
     'ParcelLine',
     'PartnerEmailPreference',
     'PartnerNoticeAck',
@@ -2078,7 +2146,13 @@ describe.each(classified)('$model.name', ({ model, ownership }) => {
 
     if (privileges.has('insert')) {
       it('cannot insert a row outside its scope; the same insert inside it works', async () => {
-        if (filter.length > 0) await expect(insert(copyOf(await rowOf(`NOT (${inside})`)))).rejects.toThrow(RLS)
+        if (filter.length > 0) {
+          const outside = copyOf(await rowOf(`NOT (${inside})`))
+          if (GUARD_FIRST.has(model.name)) {
+            await expect(insert(outside)).rejects.toThrow()
+            await expect(onTheWall(table, () => insert(outside))).rejects.toThrow(RLS)
+          } else await expect(insert(outside)).rejects.toThrow(RLS)
+        }
         for (const entry of only) await expect(insert(copyOf(await rowOf(`${keysInside} AND NOT (${entry.sql})`)))).rejects.toThrow(RLS)
         const own = await adjustCopy(model.name, copyOf(await rowOf(inside))) // B-CP-005
         // owr-s5-c15: not vacuous — the same copy inside the scope WITHOUT the declared override is refused in the guard's words.
@@ -2097,15 +2171,18 @@ describe.each(classified)('$model.name', ({ model, ownership }) => {
         const column = q(readable.find((name) => name !== pk && !Object.values(keyColumns).includes(name)) ?? pk)
         const touch = (id: unknown) => execute(role, `UPDATE ${table} SET ${column} = ${column} WHERE ${q(pk)} = $1::uuid`, id)
         const own = await rowOf(inside)
-        expect(await touch(own[pk])).toBe(1)
+        const guardFirst = GUARD_FIRST.has(model.name)
+        const bare = <T>(work: () => Promise<T>): Promise<T> => (guardFirst ? onTheWall(table, work) : work())
+        expect(await bare(() => touch(own[pk]))).toBe(1)
         if (filter.length > 0) {
           const other = await rowOf(`NOT (${inside})`)
           expect(await touch(other[pk])).toBe(0)
+          expect(await bare(() => touch(other[pk]))).toBe(0)
           for (const entry of filter) {
             const away = await rowOf(`${q(entry.column)} <> $1::${entry.type}`, [entry.value()])
-            await expect(
-              execute(role, `UPDATE ${table} SET ${q(entry.column)} = $1::${entry.type} WHERE ${q(pk)} = $2::uuid`, away[entry.column], own[pk]),
-            ).rejects.toThrow(RLS)
+            const move = () => execute(role, `UPDATE ${table} SET ${q(entry.column)} = $1::${entry.type} WHERE ${q(pk)} = $2::uuid`, away[entry.column], own[pk])
+            if (guardFirst) await expect(move()).rejects.toThrow()
+            await expect(bare(move)).rejects.toThrow(RLS)
           }
         }
         // Nor to a value outside its own: a row of another value it may not see is not touched, and none is made.
