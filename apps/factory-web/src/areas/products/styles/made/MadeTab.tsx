@@ -18,7 +18,8 @@ import type { PatternFileView } from '../record/files-w2b/api'
 import type { Part } from '../record/record-model'
 import { readTemplates, type RouteTemplate } from '../routing/builder/api'
 import { readWhoGetsIt, saveAndUse, versionAgain, type Saved, type WhoGetsIt } from './api'
-import { added, changesOf, MADE_NS, moved, NO_CHANGE, placed, refusedBecause, saveOut, taken, tilesOf, without, wrongRows, type Draft } from './model'
+import { added, changesOf, MADE_NS, moved, mustBeSeen, NO_CHANGE, placed, refusedBecause, savedWords, saveOut, taken, ticksOut, tilesOf, without, wrongRows, type Draft, type Ticks } from './model'
+import { useLook } from './use-look'
 import { MadeView, type MadeActions } from './view/MadeView'
 
 export interface MadeTabProps {
@@ -98,18 +99,18 @@ export function useVersionAgain(host: { readonly styleId: string; readonly onCha
   const { doneWithUndo } = useUndo()
   const { busy, stops, press, window } = useVersionPress(host.onChanged)
   const { styleId, onChanged } = host
+  const words = (version: number) => ({ note: t('note.again', { version }), checkAsk: t('checkAskAgain', { version }) })
   const said = (answer: Saved, revision: number): void => {
     onChanged()
     const was = answer.was
     doneWithUndo({
-      message: t('said.again', { version: revision, now: answer.version.revision }),
-      undo: async (key) => void (was && (await versionAgain(api, styleId, was.id, t('note.again', { version: was.revision }), null, key))),
+      message: [t('said.again', { version: revision, now: answer.version.revision }), ...savedWords(answer).map((one) => t(one.key, one.params))].join(' '),
+      undo: async (key) => void (was && (await versionAgain(api, styleId, was.id, words(was.revision), null, key))),
       onAnswer: onChanged,
     })
   }
   const again = (version: { readonly id: string; readonly revision: number }) => {
-    const note = t('note.again', { version: version.revision })
-    void press('again', { id: version.id }, t('again'), (key, override) => versionAgain(api, styleId, version.id, note, override, key), (answer) => said(answer, version.revision))
+    void press('again', { id: version.id }, t('again'), (key, override) => versionAgain(api, styleId, version.id, words(version.revision), override, key), (answer) => said(answer, version.revision))
   }
   return { busy, stops, again, window }
 }
@@ -125,6 +126,8 @@ function Made({ style, revisionId, bom, routing, patterns, prefix, companyId, on
   const { busy, stops, press, window: passing, clear } = useVersionPress(onChanged)
   const back = useVersionAgain({ styleId: style.id, onChanged: onVersion })
   const [draft, setDraft] = useState<Draft>(NO_CHANGE)
+  const [ticks, setTicks] = useState<Ticks>({})
+  const [lookFirst, setLookFirst] = useState(false)
   const [who, setWho] = useState<WhoGetsIt | null>(null)
   const [templates, setTemplates] = useState<readonly RouteTemplate[] | null>(null)
   const [found, setFound] = useState<readonly MaterialRow[] | null>(null)
@@ -136,7 +139,10 @@ function Made({ style, revisionId, bom, routing, patterns, prefix, companyId, on
   const facts = useMemo(() => ({ bom: bomValue, routing: routingValue, departments, amount: (value: string, uom: string) => `${decimalText(value, locale)} ${tp(`uom.${uom}`)}` }), [bomValue, routingValue, departments, locale, tp])
 
   // Another version, or the same one changed by somebody: what was typed belongs to the old one.
-  useEffect(() => setDraft(NO_CHANGE), [revision?.id])
+  useEffect(() => {
+    setDraft(NO_CHANGE)
+    setTicks({})
+  }, [revision?.id])
   useEffect(() => {
     const controller = new AbortController()
     readWhoGetsIt(api, style.id, controller.signal)
@@ -156,6 +162,12 @@ function Made({ style, revisionId, bom, routing, patterns, prefix, companyId, on
     return () => window.removeEventListener('beforeunload', stay)
   }, [dirty])
 
+  // What the press would do, on the page before it: which orders take the new version, which certificate it touches.
+  const bodyOf = (use: boolean) => ({ ...saveOut(draft, facts, { revisionId: revision?.id ?? '', version: count }, use, t('ask', { name: style.name })), ...(use ? { ...ticksOut(ticks), checkAsk: t('checkAsk', { name: style.name }) } : {}) })
+  const mayLook = revision !== null && revision.status !== 'OBSOLETE' && count > 0 && who?.may.use === true && wrong.length === 0 && (changes.length > 0 || revision.status === 'DRAFT')
+  const { look, now } = useLook(style.id, mayLook ? bodyOf(true) : null)
+  useEffect(() => setLookFirst(false), [draft, ticks])
+
   const base = tilesOf(routingValue)
   const route = draft.route ?? base
   const turn = (next: Draft['route']) => setDraft((current) => ({ ...current, route: next }))
@@ -163,21 +175,28 @@ function Made({ style, revisionId, bom, routing, patterns, prefix, companyId, on
   const search = useRef(0)
   const newKey = () => `new-${(serial.current += 1)}`
 
-  const save = (use: boolean) => {
+  const save = async (use: boolean) => {
     if (!revision) return
-    const body = saveOut(draft, facts, { revisionId: revision.id, version: count }, use, t('ask', { name: style.name }))
+    if (use && !lookFirst) {
+      const seen = await now()
+      // It came with the press: the person reads it first, then presses again.
+      if (seen.look && !seen.onScreen && mustBeSeen(seen.look)) return setLookFirst(true)
+    }
+    const body = bodyOf(use)
     void press('save', { ...body }, use ? t('save') : t('keep'), (key, override) => saveAndUse(api, style.id, body, override, key), (answer) => {
       setDraft(NO_CHANGE)
+      setTicks({})
+      setLookFirst(false)
       onVersion()
       const version = answer.version.revision
       if (!answer.used) {
         const words = answer.asked ? t('said.asked', { version, name: answer.asked }) : t('said.kept', { version })
         return toast(words, answer.askFailed ? 'warning' : 'success')
       }
-      const words = [t('said.saved', { version }), answer.ordersMoved > 0 ? t('said.orders', { count: answer.ordersMoved }) : ''].filter(Boolean).join(' ')
+      const words = [t('said.saved', { version }), ...savedWords(answer).map((one) => t(one.key, one.params))].join(' ')
       const was = answer.was
       if (!was) return toast(words, 'success')
-      doneWithUndo({ message: words, undo: async (key) => void (await versionAgain(api, style.id, was.id, t('note.again', { version: was.revision }), null, key)), undone: t('said.again', { version: was.revision, now: version + 1 }), onAnswer: onVersion })
+      doneWithUndo({ message: words, undo: async (key) => void (await versionAgain(api, style.id, was.id, { note: t('note.again', { version: was.revision }), checkAsk: t('checkAskAgain', { version: was.revision }) }, null, key)), undone: t('said.again', { version: was.revision, now: version + 1 }), onAnswer: onVersion })
     }, { out: body, nameOf: (lineId) => bomValue?.lines.find((line) => line.id === lineId)?.item.name ?? '', added: draft.add.map((row) => row.name) })
   }
 
@@ -209,10 +228,12 @@ function Made({ style, revisionId, bom, routing, patterns, prefix, companyId, on
     onDropNew: (key) => setDraft((current) => ({ ...current, add: current.add.filter((row) => row.key !== key) })),
     onUndoAll: () => {
       setDraft(NO_CHANGE)
+      setTicks({})
       clear()
     },
-    onSave: () => save(true),
-    onKeep: () => save(false),
+    onTick: (orderId, on) => setTicks((current) => ({ ...current, [orderId]: on })),
+    onSave: () => void save(true),
+    onKeep: () => void save(false),
     onAgain: () => revision && back.again(revision),
   }
 
@@ -230,6 +251,9 @@ function Made({ style, revisionId, bom, routing, patterns, prefix, companyId, on
           changes,
           wrong,
           who,
+          look,
+          ticks,
+          lookFirst,
           departments,
           templates,
           found,

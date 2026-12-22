@@ -3,7 +3,7 @@ import { ApiError, issuePath } from '../../../../lib/api/errors'
 import type { Department } from '../../../../lib/department/model'
 import type { BomLine, BomView, RoutingView } from '../api'
 import { decimalInput } from '../model'
-import type { SaveOut } from './api'
+import type { Look, Saved, SaveOut, WaitingOrder } from './api'
 
 /**
  * "How it is made", pure: the route as tiles and the materials as rows, what the person changed on them, the changes in words, and what one
@@ -194,6 +194,41 @@ export function refusedBecause(error: unknown, locale: 'en' | 'it', sent: { read
   if (words.length > 0) return words.filter((one, index) => words.findIndex((other) => JSON.stringify(other) === JSON.stringify(one)) === index)
   return error.status === 409 ? [{ key: 'newer' }] : null
 }
+
+// ---- the orders that wait ----
+
+/** The person's own ticks: true, it takes the new version; false, it keeps its own. An order they did not touch goes by the rule. */
+export type Ticks = Readonly<Record<string, boolean>>
+
+/** The ticks as the press sends them; nothing touched: nothing sent. */
+export function ticksOut(ticks: Ticks): Pick<SaveOut, 'orders'> {
+  const [take, leave] = [true, false].map((on) => Object.keys(ticks).filter((id) => ticks[id] === on))
+  if (take!.length + leave!.length === 0) return {}
+  return { orders: { ...(take!.length > 0 ? { take } : {}), ...(leave!.length > 0 ? { leave } : {}) } }
+}
+
+/** Whether an order takes the new version, as its tick stands now (the server's answer to a tick comes a moment later). */
+export const takesIt = (order: WaitingOrder, ticks: Ticks): boolean => (order.mayTick ? (ticks[order.id] ?? order.takes) : false)
+
+/** What the person must have seen before the press: an order whose customer said yes to something else, a certificate that is touched. */
+export const mustBeSeen = (look: Look): boolean => look.certificates.length > 0 || look.orders.some((order) => order.yesTo !== null)
+
+/** The short word on the foot of the page: how many take it, how many stay. */
+export function orderCount(look: Look, ticks: Ticks): { readonly take: number; readonly stay: number } {
+  const take = look.orders.filter((order) => takesIt(order, ticks)).length
+  return { take, stay: look.orders.length - take }
+}
+
+/** What the message after the press says beside the version: who took it, who kept theirs, who checks the certificate. */
+export function savedWords(answer: Pick<Saved, 'ordersMoved' | 'ordersStayed' | 'certificates' | 'check'>): readonly Words[] {
+  const stayed = answer.ordersStayed
+  return [
+    ...(answer.ordersMoved > 0 ? [{ key: 'said.orders', params: { count: answer.ordersMoved } }] : []),
+    ...(stayed.length > 0 ? [{ key: 'said.stayed', params: { count: stayed.length, orders: stayed.slice(0, SAID_ORDERS).map((order) => order.number).join(', ') + (stayed.length > SAID_ORDERS ? ' …' : '') } }] : []),
+    ...(answer.check ? [answer.check.asked ? { key: 'said.check', params: { name: answer.check.asked } } : { key: answer.check.failed ? 'said.checkFailed' : 'said.checkNobody' }] : []),
+  ]
+}
+const SAID_ORDERS = 3
 
 /** Rows that stand open from the start; the rest behind "n more materials". */
 export const FIRST_ROWS = 8

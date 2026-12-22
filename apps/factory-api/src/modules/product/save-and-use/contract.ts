@@ -3,12 +3,16 @@ import { defineContract, id, input, output, overrideField } from '@nexus/factory
 import { addLineBody, updateLineBody } from '@nexus/factory-domain/product/bom/contracts'
 import { MAX_BOM_LINES } from '@nexus/factory-domain/product/bom/rules'
 import { MAX_ROUTING_STEPS } from '@nexus/factory-domain/product/routing/rules'
+import { STAY_WHYS } from '@nexus/factory-domain/product/save-and-use/rules'
 import { TITLE_MAX } from '@nexus/factory-domain/tasks/rules'
 
 /** "Save and use it" (./save.ts), "Go back to this one" (./again.ts) and who gets a change (./who.ts). No price and no cost anywhere. */
 
 const note = z.string().trim().min(1).max(500)
 const rows = <Row extends z.ZodType>(row: Row) => z.array(row).max(MAX_BOM_LINES)
+const ORDERS_MAX = 500
+/** The title of the card for who checks the certificate, in the asker's own language; left out: in English. */
+const checkAsk = z.string().trim().min(1).max(TITLE_MAX).optional()
 
 export const saveBody = input({
   /** The version on the person's screen, and its count of changes: the one in use, or a started one. */
@@ -26,12 +30,27 @@ export const saveBody = input({
   use: z.boolean().default(true),
   /** With `use: false`: the title of a card for who may put it into use, in the asker's own language. */
   ask: z.string().trim().min(1).max(TITLE_MAX).optional(),
+  /** The person's own ticks on the orders that wait; an order named in neither goes by the rule (./orders.ts). */
+  orders: input({ take: z.array(id()).max(ORDERS_MAX).optional(), leave: z.array(id()).max(ORDERS_MAX).optional() }).optional(),
+  checkAsk,
   note: note.optional(),
   override: overrideField().optional(),
 })
 export type SaveBody = z.output<typeof saveBody>
 
 const version = output({ id: id(), revision: z.number().int(), version: z.number().int() })
+
+/** An order that keeps its version, or would: only orders the person may see. */
+const stayed = output({
+  id: id(),
+  number: z.string(),
+  /** The version it has. */
+  version: z.number().int(),
+  /** The version the customer said yes to, when the new one is different for them. */
+  yesTo: z.number().int().nullable(),
+  why: z.enum(STAY_WHYS),
+})
+const certificates = z.array(output({ number: z.string() }))
 
 const saved = output({
   version,
@@ -43,6 +62,12 @@ const saved = output({
   was: output({ id: id(), revision: z.number().int() }).nullable(),
   /** Orders that were not printed yet and make the new version now. */
   ordersMoved: z.number().int(),
+  /** Orders that were not printed yet and keep their version, each with why. */
+  ordersStayed: z.array(stayed),
+  /** The certificates that the change touches: their check is open now, and the label waits for it. */
+  certificates,
+  /** Who got a card to check them; null: nothing to check. `asked` null: nobody by name. */
+  check: output({ asked: z.string().nullable(), failed: z.boolean() }).nullable(),
   /** Who got the card; null: nobody by name, or none was asked. */
   asked: z.string().nullable(),
   askFailed: z.boolean(),
@@ -53,9 +78,25 @@ const style = input({ styleId: id() })
 
 export const saveContract = defineContract({ params: style, body: saveBody, response: { 200: saved } })
 
-export const againBody = input({ note: note.optional(), override: overrideField().optional() })
+export const againBody = input({ checkAsk, note: note.optional(), override: overrideField().optional() })
 export type AgainBody = z.output<typeof againBody>
 export const againContract = defineContract({ params: input({ styleId: id(), revisionId: id() }), body: againBody, response: { 200: saved } })
+
+/** The same body, before the press: nothing is written. */
+export const lookContract = defineContract({
+  params: style,
+  body: saveBody,
+  response: {
+    200: output({
+      /** Every order that waits: `takes` by the rule and the person's ticks; `mayTick`: their tick changes it. */
+      orders: z.array(output({ id: id(), number: z.string(), version: z.number().int(), yesTo: z.number().int().nullable(), why: z.enum(STAY_WHYS).nullable(), takes: z.boolean(), mayTick: z.boolean() })),
+      certificates,
+      /** Who does the check of a certificate, by name; null: nobody, or nothing to check. */
+      checker: z.string().nullable(),
+    }),
+  },
+})
+export type LookView = z.infer<(typeof lookContract)['response'][200]>
 
 const orders = output({ count: z.number().int(), first: z.array(output({ id: id(), number: z.string() })) })
 export const whoContract = defineContract({

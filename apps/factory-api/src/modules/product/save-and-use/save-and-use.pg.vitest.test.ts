@@ -100,8 +100,8 @@ async function print(id: string): Promise<void> {
   let body: Json = {}
   let made = await call('manager', 'POST', url, body)
   for (let tries = 0; made.statusCode === 409 && tries < 3; tries += 1) {
-    const codes = ((made.json() as Json).error.issues as { path: string }[]).map((issue) => issue.path)
-    body = { ...body, materialReason: 'Made-up: it comes tomorrow', ...(codes.some((path) => path.startsWith('override/')) ? { override: { reason: 'Made-up: go on', codes: codes.filter((path) => path.startsWith('override/')).map((path) => path.slice('override/'.length)) } } : {}) }
+    const codes = [...new Set(((made.json() as Json).error.issues as { path: string }[]).map((issue) => issue.path.split('/').at(-1)!))]
+    body = { materialReason: 'Made-up: it comes tomorrow', override: { reason: 'Made-up: go on', codes } }
     made = await call('manager', 'POST', url, body)
   }
   expect(made.statusCode, made.body).toBeLessThan(300)
@@ -196,6 +196,130 @@ describe('the orders', () => {
     expect(await lineVersions(printed)).toEqual([old.id])
     await print(waits)
     expect(await workVersions(waits)).toEqual([answer.version.id])
+  })
+})
+
+describe('the orders that do not take it by themselves', () => {
+  const stayedOf = (answer: Json, id: string) => (answer.ordersStayed as Json[]).find((one) => one.id === id)
+  /** One more material: what the customer sees. */
+  async function another(old: Json): Promise<Json> {
+    const { line } = await oneAmount(old.id)
+    return { add: [{ itemId: line.item.id, qty: '1', uom: line.uom, placement: `Made-up ${freshKey()}` }] }
+  }
+  const approve = async (id: string): Promise<void> => {
+    await force(
+      `INSERT INTO "ApprovalRequest" ("id", "tenantId", "companyId", "recordType", "recordId", "partyId", "kind", "question", "dueAt", "status", "typedName", "answeredAt", "updatedAt")
+       SELECT $2, "tenantId", "companyId", 'SalesOrder', id, "partyId", 'PROOF', 'Made-up: is the design right?', now(), 'APPROVED', 'Made-up person', now(), now() FROM "SalesOrder" WHERE id = $1`,
+      [id, newId()],
+    )
+  }
+
+  it('part shipped: it is left out and named, never a refusal; the rest of it is made to the version of its first pieces', async () => {
+    const old = await inUse()
+    const shipped = await order()
+    await force(`UPDATE "SalesOrder" SET status = 'PARTLY_SHIPPED' WHERE id = $1`, [shipped])
+    const waits = await order()
+    const { line, qty } = await oneAmount(old.id)
+    const answer = await ok('manager', 'POST', url('save-and-use'), { revisionId: old.id, version: old.version, materials: { change: [{ lineId: line.id, qty }] } })
+    expect(stayedOf(answer, shipped)).toMatchObject({ why: 'SHIPPED', version: old.revision })
+    expect(await lineVersions(shipped)).toEqual([old.id])
+    expect(await lineVersions(waits)).toEqual([answer.version.id])
+    // Back again works too.
+    await ok('manager', 'POST', url(`revisions/${old.id}/use-again`), {})
+    // The print asks once and makes the old version.
+    expect((await ok('manager', 'GET', `/production/orders/${shipped}/print-start`)).overrideCodes).toContain('OLD_VERSION')
+    await print(shipped)
+    expect(await workVersions(shipped)).toEqual([old.id])
+  })
+
+  it('the customer said yes to the design: a change they see leaves the order as it is, and says so; what only the factory sees goes along; a tick takes it', async () => {
+    const old = await inUse()
+    const approved = await order()
+    await approve(approved)
+    // An amount is the factory's.
+    const { line, qty } = await oneAmount(old.id)
+    const amount = await ok('manager', 'POST', url('save-and-use'), { revisionId: old.id, version: old.version, materials: { change: [{ lineId: line.id, qty }] } })
+    expect(await lineVersions(approved)).toEqual([amount.version.id])
+    const now = await inUse()
+    const body = { revisionId: now.id, version: now.version, materials: await another(now) }
+    // Before the press: which orders take it, and which not.
+    const look = await ok('manager', 'POST', url('save-and-use/look'), body)
+    expect((look.orders as Json[]).find((one) => one.id === approved)).toMatchObject({ takes: false, why: 'YES', yesTo: old.revision })
+    expect((await inUse()).id).toBe(now.id)
+    const saved = await ok('manager', 'POST', url('save-and-use'), body)
+    expect(stayedOf(saved, approved)).toMatchObject({ why: 'YES', yesTo: old.revision })
+    expect(await lineVersions(approved)).toEqual([now.id])
+    // Undo is the content they said yes to: it goes along by itself.
+    const back = await ok('manager', 'POST', url(`revisions/${now.id}/use-again`), {})
+    expect(await lineVersions(approved)).toEqual([back.version.id])
+    // Ticked by a person: it takes it.
+    const third = await inUse()
+    const ticked = await ok('manager', 'POST', url('save-and-use'), { revisionId: third.id, version: third.version, materials: await another(third), orders: { take: [approved] } })
+    expect(await lineVersions(approved)).toEqual([ticked.version.id])
+  })
+
+  it('a tick taken off: the order stays, and is there again at the next change, on whatever version it stands', async () => {
+    const old = await inUse()
+    const mine = await order()
+    const { line, qty } = await oneAmount(old.id)
+    const first = await ok('manager', 'POST', url('save-and-use'), { revisionId: old.id, version: old.version, materials: { change: [{ lineId: line.id, qty }] }, orders: { leave: [mine] } })
+    expect(stayedOf(first, mine)).toMatchObject({ why: 'LEFT' })
+    expect(await lineVersions(mine)).toEqual([old.id])
+    const now = await inUse()
+    const next = await oneAmount(now.id)
+    const second = await ok('manager', 'POST', url('save-and-use'), { revisionId: now.id, version: now.version, materials: { change: [{ lineId: next.line.id, qty: next.qty }] } })
+    expect(await lineVersions(mine)).toEqual([second.version.id])
+  })
+
+  it('printed, with pieces still to follow and a way of its own: left out and named', async () => {
+    const old = await inUse()
+    const mine = await order()
+    await print(mine)
+    const [line] = await admin<{ id: string }>(`SELECT id::text AS id FROM "SalesOrderLine" WHERE "orderId" = $1 LIMIT 1`, [mine])
+    await force(`UPDATE "SalesOrderLine" SET quantity = quantity + 3 WHERE id = $1`, [line!.id])
+    const route = newId()
+    await force(`INSERT INTO "StyleRoute" ("id", "tenantId", "companyId", "styleId", "revisionId", "name", "kind", "seq", "updatedAt") SELECT $1, "tenantId", "companyId", id, $3, 'Made-up way', 'MODEL', 1, now() FROM "Style" WHERE id = $2`, [route, style, old.id])
+    await force(`INSERT INTO "SalesOrderLineRoute" ("id", "tenantId", "companyId", "partyId", "salesOrderId", "salesOrderLineId", "styleRouteId", "pickedAt", "updatedAt") SELECT $2, "tenantId", "companyId", "partyId", "orderId", id, $3, now(), now() FROM "SalesOrderLine" WHERE id = $1`, [line!.id, newId(), route])
+    const { line: material, qty } = await oneAmount(old.id)
+    const answer = await ok('manager', 'POST', url('save-and-use'), { revisionId: old.id, version: old.version, materials: { change: [{ lineId: material.id, qty }] } })
+    expect(stayedOf(answer, mine)).toMatchObject({ why: 'PRINTED_ROUTE' })
+    expect(await lineVersions(mine)).toEqual([old.id])
+  })
+})
+
+describe('what the certificate covers', () => {
+  it('another protector: said before the press, a card for who checks it, and the print asks until the check is done', async () => {
+    const old = await inUse()
+    const lines = await materialsOf(old.id)
+    const [protector] = await admin<{ id: string }>(`SELECT id::text AS id FROM "Item" WHERE id = ANY($1::uuid[]) AND (kind = 'PROTECTOR' OR "isPpeComponent")`, [lines.map((line) => line.item.id)])
+    const line = lines.find((one) => one.item.id === protector!.id)!
+    const itemId = newId()
+    await force(`INSERT INTO "Item" SELECT * FROM jsonb_populate_record(NULL::"Item", (SELECT to_jsonb(i) || jsonb_build_object('id', $2::text, 'code', $3::text, 'name', 'Made-up back protector') FROM "Item" i WHERE id = $1))`, [protector!.id, itemId, `MADE-UP-${run}`.toUpperCase()])
+    const waits = await order()
+    const body = { revisionId: old.id, version: old.version, materials: { remove: [line.id], add: [{ itemId, qty: '1', uom: line.uom }] } }
+    const look = await ok('manager', 'POST', url('save-and-use/look'), body)
+    expect(look.certificates).toHaveLength(1)
+    expect(look.certificates[0]).toMatchObject({ number: expect.any(String) })
+    const saved = await ok('manager', 'POST', url('save-and-use'), body)
+    expect(saved.certificates).toEqual(look.certificates.map((one: Json) => ({ number: one.number })))
+    expect(await lineVersions(waits)).toEqual([saved.version.id])
+    // A card for who does the check.
+    expect(saved.check).toMatchObject({ failed: false })
+    const cards = await admin<{ title: string }>(`SELECT title FROM "Task" WHERE "recordType" = 'Style' AND "recordId" = $1 ORDER BY "createdAt" DESC LIMIT 1`, [style])
+    expect(cards[0]!.title).toMatch(/certificate/i)
+    // The print does not go through in silence.
+    const preview = await ok('manager', 'GET', `/production/orders/${waits}/print-start`)
+    expect((preview.problems as Json[]).find((problem) => problem.code === 'CERTIFICATE_CHECK')).toMatchObject({ class: 'WARN' })
+    const asked = await call('manager', 'POST', `/production/orders/${waits}/print-and-start`, { materialReason: 'Made-up: it comes tomorrow' })
+    expect(asked.statusCode, asked.body).toBe(409)
+    expect(asked.body).toContain('CERTIFICATE_CHECK')
+    expect(asked.body).toContain('label')
+    await print(waits)
+    // Back to what the certificate covers: nothing is asked.
+    const back = await ok('manager', 'POST', url(`revisions/${old.id}/use-again`), {})
+    expect(back.certificates).toEqual([])
+    const next = await order()
+    expect((await ok('manager', 'GET', `/production/orders/${next}/print-start`)).overrideCodes).not.toContain('CERTIFICATE_CHECK')
   })
 })
 

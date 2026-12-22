@@ -10,6 +10,7 @@ import { databaseWarehouseRefusal } from '@nexus/factory-domain/inventory/wareho
 import { databasePartyRefusal } from '@nexus/factory-domain/parties/refusals'
 // B-W2b-332: a draft line that a request to buy was converted into is not removed (the database keeps it): a 409 in words.
 // B-W2b-367 (W2b-6 schema wave 48/57): a shipment write that reached the database's carrier rules is a 409 in words.
+import { databaseLineRefusal } from '@nexus/factory-domain/sales/orders/line-refusals'
 import { databaseCarrierRefusal } from '@nexus/factory-domain/shipping/carrier-refusals'
 // B-W2b-370 (W2b-6 schema wave 50/57): a payment, refund, reminder or export write that reached the database's write-off, stop or
 // handed-over rules is a 409 in words.
@@ -172,6 +173,14 @@ function lockedRevisionRefusal(error: unknown): MappedError | null {
   if ((cause?.originalCode !== '23001' && cause?.originalCode !== '23514') || typeof cause.originalMessage !== 'string') return null
   const words = databaseLockWords(cause.originalMessage)
   return words ? { status: STATUS_OF.conflict, code: 'conflict', message: words.message, issues: [{ path: LOCKED_ISSUE, message: words.message }], unexpected: false } : null
+}
+
+/** An order line that the database keeps as it is (sales/orders/line-refusals): a 409 in both languages, never a 500. */
+function orderLineRefusal(error: unknown): MappedError | null {
+  const cause = (error as { meta?: { driverAdapterError?: { cause?: { originalCode?: unknown; originalMessage?: unknown } } } } | null)?.meta?.driverAdapterError?.cause
+  if (cause?.originalCode !== '23514' || typeof cause.originalMessage !== 'string') return null
+  const refusal = databaseLineRefusal(cause.originalMessage)
+  return refusal ? { status: STATUS_OF.conflict, code: 'conflict', message: refusal.words.en, issues: [{ path: refusal.path, message: refusal.words.en, words: refusal.words }], unexpected: false } : null
 }
 
 /**
@@ -422,6 +431,8 @@ export function mapError(error: unknown, audience?: string): MappedError {
   const warehouse = warehouseRefusal(error)
   if (warehouse) return warehouse
   // B-W2b-367
+  const orderLine = orderLineRefusal(error)
+  if (orderLine) return orderLine
   const carrier = carrierRefusal(error)
   if (carrier) return carrier
   // B-W2b-370

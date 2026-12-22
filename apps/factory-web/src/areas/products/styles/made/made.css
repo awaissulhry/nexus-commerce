@@ -335,6 +335,20 @@ button.fw-md-tile-face:focus-visible,
 .fw-md-who [data-tone='ok'] {
   color: var(--nds-success-text);
 }
+.fw-md-who [data-tone='warn'],
+.fw-md-changes [data-tone='warn'] {
+  color: var(--nds-warning-text);
+}
+.fw-md-who .fw-md-orders {
+  max-height: 260px;
+  gap: var(--nds-space-8);
+  overflow-y: auto;
+}
+.fw-md-who .fw-md-fixed {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--nds-space-8);
+}
 
 /* ---- the press: it stays in view at the foot. ---- */
 .fw-md-bar {

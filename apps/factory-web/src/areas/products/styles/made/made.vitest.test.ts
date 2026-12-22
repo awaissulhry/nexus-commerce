@@ -3,8 +3,9 @@ import { describe, expect, it } from 'vitest'
 import { ApiError } from '../../../../lib/api/errors'
 import { leftKeys, render, textOf } from '../../../../lib/record-thread/parts/testing'
 import type { BomView } from '../api'
-import { actions, base, bom, changed, draft, facts, model, old, plain, routing, started } from './fixtures'
-import { added, amountOf, changesOf, moved, NO_CHANGE, placed, refusedBecause, sameRoute, saveOut, taken, tilesOf, without, wrongRows, type Tile } from './model'
+import { actions, base, bom, changed, draft, facts, look, model, old, plain, routing, started } from './fixtures'
+import { added, amountOf, changesOf, moved, mustBeSeen, NO_CHANGE, orderCount, placed, refusedBecause, sameRoute, savedWords, saveOut, takesIt, taken, ticksOut, tilesOf, without, wrongRows, type Tile } from './model'
+import { mayTick, STAY_WHYS } from '@nexus/factory-domain/product/save-and-use/rules'
 import { MadeView, type MadeModel } from './view/MadeView'
 
 /** "How it is made": the rules of the page (./model.ts) and the page as it is drawn. Every name is made up. */
@@ -118,10 +119,48 @@ describe('why the server said no', () => {
   })
 })
 
+describe('the orders that wait', () => {
+  it('go by the rule until a person ticks; a fact has no tick; only what was touched is sent', () => {
+    const [plainOne, yes, shipped] = look.orders
+    expect([plainOne!, yes!, shipped!].map((order) => takesIt(order, {}))).toEqual([true, false, false])
+    expect([plainOne!, yes!, shipped!].map((order) => takesIt(order, { [plainOne!.id]: false, [yes!.id]: true, [shipped!.id]: true }))).toEqual([false, true, false])
+    expect(orderCount(look, {})).toEqual({ take: 1, stay: 2 })
+    expect(ticksOut({})).toEqual({})
+    expect(ticksOut({ a: true, b: false, c: true })).toEqual({ orders: { take: ['a', 'c'], leave: ['b'] } })
+    expect(ticksOut({ b: false })).toEqual({ orders: { leave: ['b'] } })
+  })
+
+  it('the press waits for the eyes when a customer said yes to something else or a certificate is touched, never else', () => {
+    expect(mustBeSeen({ ...look, orders: [look.orders[0]!, look.orders[2]!] })).toBe(false)
+    expect(mustBeSeen(look)).toBe(true)
+    expect(mustBeSeen({ orders: [], certificates: [{ number: 'CE-DEMO-1' }], checker: null })).toBe(true)
+  })
+
+  it('the message says who took it, who kept theirs by number, and who checks the certificate', () => {
+    const stayed = ['SO-1', 'SO-2', 'SO-3', 'SO-4'].map((number) => ({ id: number, number, version: 1, yesTo: null, why: 'SHIPPED' as const }))
+    expect(savedWords({ ordersMoved: 0, ordersStayed: [], certificates: [], check: null })).toEqual([])
+    expect(savedWords({ ordersMoved: 2, ordersStayed: stayed, certificates: [{ number: 'CE-DEMO-1' }], check: { asked: 'Quinta', failed: false } })).toEqual([
+      { key: 'said.orders', params: { count: 2 } },
+      { key: 'said.stayed', params: { count: 4, orders: 'SO-1, SO-2, SO-3 …' } },
+      { key: 'said.check', params: { name: 'Quinta' } },
+    ])
+    expect(savedWords({ ordersMoved: 0, ordersStayed: [], certificates: [], check: { asked: null, failed: false } })).toEqual([{ key: 'said.checkNobody' }])
+    expect(savedWords({ ordersMoved: 0, ordersStayed: [], certificates: [], check: { asked: null, failed: true } })).toEqual([{ key: 'said.checkFailed' }])
+  })
+
+  it('on the page, before the press: a tick for each, a reason for each that stays, the certificate and who checks it', () => {
+    const made = { ...changed, look: { ...look, certificates: [{ number: 'CE-DEMO-1' }], checker: 'Quinta' } }
+    const text = says(made)
+    for (const words of ['3 orders that are not printed yet', 'The customer said yes to version 2.', 'A part of it left already. The rest is made like it: version 1.', 'This changes what certificate CE-DEMO-1 covers', 'Quinta gets a card to check it.', 'It changes what certificate CE-DEMO-1 covers: 1 order waits for the check.', '1 order that is not printed yet takes it. 2 orders keep their version.']) expect(text, words).toContain(words)
+    expect(draw(made).match(/type="checkbox"/g)).toHaveLength(2)
+    expect(says({ ...made, lookFirst: true })).toContain('then press again')
+  })
+})
+
 describe('the page', () => {
   it.each(['en', 'it'] as const)('%s: every word is there', (locale) => {
-    for (const made of [model(), changed, old, started, model({ stops: ['Made-up stop'], changes: [{ key: 'change.order' }] }), model({ who: null }), model({ route: null }), model({ route: [] })]) {
-      expect(leftKeys(draw(made, locale), ['route', 'materials', 'who', 'bar', 'change', 'more', 'old', 'held', 'patterns', 'place', 'said', 'uom'])).toEqual([])
+    for (const made of [model(), changed, { ...changed, look: { ...look, certificates: [{ number: 'CE-DEMO-1' }], checker: 'Quinta' }, lookFirst: true }, { ...changed, look: { ...look, orders: STAY_WHYS.map((why) => ({ ...look.orders[0]!, id: why, why, takes: false, mayTick: mayTick(why) })), certificates: [{ number: 'CE-DEMO-1' }] } }, old, started, model({ stops: ['Made-up stop'], changes: [{ key: 'change.order' }] }), model({ who: null }), model({ route: null }), model({ route: [] })]) {
+      expect(leftKeys(draw(made, locale), ['route', 'materials', 'who', 'stay', 'bar', 'change', 'more', 'old', 'held', 'patterns', 'place', 'said', 'uom'])).toEqual([])
       expect(says(made, locale)).not.toContain('{')
     }
   })

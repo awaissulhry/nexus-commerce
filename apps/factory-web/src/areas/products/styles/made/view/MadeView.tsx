@@ -2,9 +2,9 @@
 
 import { Fragment, useEffect, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from 'react'
 import Link from 'next/link'
-import { ArrowLeft, ArrowRight, Check, ChevronRight, Clock, Ellipsis, FileText, Info, Layers, Plus, Route as RouteIcon, Ruler, Undo2, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Check, ChevronRight, Clock, Ellipsis, FileText, Info, Layers, Lock, Package, Plus, Route as RouteIcon, Ruler, ShieldAlert, Undo2, X } from 'lucide-react'
 import { Banner, Menu, type MenuItemDef } from '@nexus/ui/components'
-import { Button, Input, Select, Tag } from '@nexus/ui/primitives'
+import { Button, Checkbox, Input, Select, Tag } from '@nexus/ui/primitives'
 import { formatDate } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { departmentIconOf } from '../../../../../lib/department/icons'
@@ -15,8 +15,8 @@ import { typedMaterial, unitsFor } from '../../bom/materials-model'
 import type { PatternFileView } from '../../record/files-w2b/api'
 import type { Part } from '../../record/record-model'
 import type { RouteTemplate } from '../../routing/builder/api'
-import type { WhoGetsIt } from '../api'
-import { amountOf, FIRST_ROWS, MADE_NS, type Draft, type NewMaterial, type Tile, type Words } from '../model'
+import type { Look, WaitingOrder, WhoGetsIt } from '../api'
+import { amountOf, FIRST_ROWS, MADE_NS, orderCount, takesIt, type Draft, type NewMaterial, type Ticks, type Tile, type Words } from '../model'
 import '../made.css'
 
 export interface MadeModel {
@@ -31,6 +31,11 @@ export interface MadeModel {
   readonly changes: readonly Words[]
   readonly wrong: readonly string[]
   readonly who: WhoGetsIt | null
+  /** What the press would do with these changes; null: nothing to save, or it is being read. */
+  readonly look: Look | null
+  readonly ticks: Ticks
+  /** It came with the press: read it, then press again. */
+  readonly lookFirst: boolean
   readonly departments: readonly Department[]
   /** The ready routes; null: not asked yet. */
   readonly templates: readonly RouteTemplate[] | null
@@ -57,6 +62,7 @@ export interface MadeActions {
   readonly onFind: (query: string) => void
   readonly onAdd: (row: Omit<NewMaterial, 'key'>) => void
   readonly onDropNew: (key: string) => void
+  readonly onTick: (orderId: string, on: boolean) => void
   readonly onUndoAll: () => void
   readonly onSave: () => void
   readonly onKeep: () => void
@@ -96,7 +102,7 @@ export function MadeView({ model, actions }: { model: MadeModel; actions: MadeAc
         </div>
         <div className="fw-md-side">
           <PatternsSection model={model} />
-          <WhoSection model={model} />
+          <WhoSection model={model} actions={actions} />
         </div>
       </div>
       <SaveBar model={model} actions={actions} may={may} />
@@ -567,9 +573,9 @@ function PatternsSection({ model }: { model: MadeModel }) {
   )
 }
 
-function WhoSection({ model }: { model: MadeModel }) {
+function WhoSection({ model, actions }: { model: MadeModel; actions: MadeActions }) {
   const t = useT(MADE_NS)
-  const { who } = model
+  const { who, look } = model
   const numbers = (orders: WhoGetsIt['next']): ReactNode => {
     const more = orders.count - orders.first.length
     return `${orders.first.map((order) => order.number).join(' · ')}${more > 0 ? ` ${t('who.more', { count: more })}` : ''}`
@@ -584,10 +590,20 @@ function WhoSection({ model }: { model: MadeModel }) {
             <Check size={16} aria-hidden data-tone="ok" />
             <span>
               <b>{t('who.next')}</b>
-              <small>{who.next.count > 0 ? t('who.nextOrders', { count: who.next.count }) : t('who.fromNow')}</small>
-              {who.next.count > 0 && <small>{numbers(who.next)}</small>}
+              <small>{who.next.count > 0 && !look ? t('who.nextOrders', { count: who.next.count }) : t('who.fromNow')}</small>
+              {who.next.count > 0 && !look && <small>{numbers(who.next)}</small>}
             </span>
           </li>
+          {look && look.orders.length > 0 && <WaitingOrders orders={look.orders} model={model} actions={actions} />}
+          {look && look.certificates.length > 0 && (
+            <li>
+              <ShieldAlert size={16} aria-hidden data-tone="warn" />
+              <span>
+                <b>{t('who.certificate', { numbers: look.certificates.map((one) => one.number).join(', ') })}</b>
+                <small>{look.checker ? t('who.checker', { name: look.checker }) : t('who.noChecker')}</small>
+              </span>
+            </li>
+          )}
           <li>
             <Clock size={16} aria-hidden />
             <span>
@@ -608,12 +624,41 @@ function WhoSection({ model }: { model: MadeModel }) {
   )
 }
 
+/** The orders that are not printed yet, each with its tick: it takes the change, or it keeps its version and why. */
+function WaitingOrders({ orders, model, actions }: { orders: readonly WaitingOrder[]; model: MadeModel; actions: MadeActions }) {
+  const t = useT(MADE_NS)
+  return (
+    <li>
+      <Package size={16} aria-hidden />
+      <span>
+        <b>{t('who.waiting', { count: orders.length })}</b>
+        <span className="fw-md-orders" role="group" aria-label={t('who.waiting', { count: orders.length })}>
+          {orders.map((order) => (
+            <span key={order.id} className="fw-md-order">
+              {order.mayTick ? (
+                <Checkbox label={order.number} checked={takesIt(order, model.ticks)} disabled={model.busy} onChange={(event) => actions.onTick(order.id, event.target.checked)} />
+              ) : (
+                <span className="fw-md-fixed">
+                  <Lock size={14} aria-hidden /> {order.number}
+                </span>
+              )}
+              {order.yesTo !== null && <small data-tone="warn">{t('stay.YES', { version: order.yesTo })}</small>}
+              {order.why !== null && !order.mayTick && <small>{t(`stay.${order.why}`, { version: order.version })}</small>}
+            </span>
+          ))}
+        </span>
+      </span>
+    </li>
+  )
+}
+
 // ---- the press -------------------------------------------------------------------------------------------------------------
 
 /** The changes in words, and the one press. It stands at the foot while something is changed, or while a started version waits. */
 function SaveBar({ model, actions, may }: { model: MadeModel; actions: MadeActions; may: { readonly route: boolean; readonly materials: boolean; readonly use: boolean } }) {
   const t = useT(MADE_NS)
-  const { changes, wrong, revision, busy, stops } = model
+  const { changes, wrong, revision, busy, stops, look } = model
+  const counted = look && look.orders.length > 0 ? orderCount(look, model.ticks) : null
   const started = revision?.status === 'DRAFT'
   if (!may.route && !may.materials) return null
   if (changes.length === 0 && wrong.length === 0 && stops.length === 0 && !(started && may.use)) return null
@@ -631,7 +676,20 @@ function SaveBar({ model, actions, may }: { model: MadeModel; actions: MadeActio
         <b>{changes.length > 0 ? t('bar.changes', { count: changes.length }) : started ? t('bar.started', { version: revision.revision }) : t('bar.none')}</b>
         {changes.length > 0 && <span>{changes.map((change) => t(change.key, change.params)).join(' · ')}</span>}
         {changes.length > 0 && started && <span>{t('bar.startedToo', { version: revision.revision })}</span>}
+        {look && look.certificates.length > 0 && (
+          <span data-tone="warn">{t(counted && counted.take > 0 ? 'bar.certificateOrders' : 'bar.certificate', { numbers: look.certificates.map((one) => one.number).join(', '), count: counted?.take ?? 0 })}</span>
+        )}
+        {counted && (
+          <span>
+            {[...(counted.take > 0 ? [t('bar.take', { count: counted.take })] : []), ...(counted.stay > 0 ? [t('bar.stay', { count: counted.stay })] : [])].join(' ')} <a href="#md-who">{t('bar.who')}</a>
+          </span>
+        )}
       </p>
+      {model.lookFirst && (
+        <div className="fw-md-stops" role="alert">
+          <p>{t('bar.lookFirst')}</p>
+        </div>
+      )}
       <div className="fw-md-acts">
         {(changes.length > 0 || wrong.length > 0) && (
           <Button heldReason={busy ? t('busy') : null} onClick={actions.onUndoAll}>
