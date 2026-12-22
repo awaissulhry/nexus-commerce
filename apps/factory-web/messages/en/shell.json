@@ -622,6 +622,9 @@
     "now": "Now you start with {page}",
     "said": "You start with {page} from the next time."
   },
+  "words": {
+    "productSetUp": "sizes colours choices kinds measures logos taglie colori scelte tipi misure loghi"
+  },
   "short": {
     "another": "Another page? Type its name",
     "tabs": "Pages of {row}",

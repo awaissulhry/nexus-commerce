@@ -1,13 +1,14 @@
 import { describe, expect, it, vi } from 'vitest'
 import { isPartOn, PARTS } from '@nexus/factory-domain/org/parts'
-import { FACTORY_RULES } from '@nexus/factory-domain/org/rules'
+import { FACTORY_RULES, RULE_TABS } from '@nexus/factory-domain/org/rules'
 import { LOCALES } from '../../../lib/i18n/locales'
-import { CATALOGUE } from '../../../lib/i18n/messages'
+import { CATALOGUE, createTranslator } from '../../../lib/i18n/messages'
 import { usesPart } from '../../../lib/session/session'
 import { settingsFor } from '../../../shell/palette/find-list'
+import { placeWords } from '../../../shell/palette/find-words'
 import { takeAway } from '../new-company/PutAway'
 import { demoFacts } from '../rules/fixtures'
-import { rowsOf } from '../rules/model'
+import { rowsOf, shownOf, tabsOf } from '../rules/model'
 
 describe('the parts of the app', () => {
   it('each has its name and one sentence, in both languages, and no word for builders', () => {
@@ -26,19 +27,28 @@ describe('the parts of the app', () => {
 
 describe('a part that is off is not shown', () => {
   const none = () => false
-  it('in the rules: its rules go, unless somebody changed one; every other rule stays', () => {
-    const facts = demoFacts(true, { lateMinutes: { now: 5, by: null, at: null } })
-    const shown = rowsOf(facts, none).map((row) => row.id)
+  const f = createTranslator('en', CATALOGUE.en['find']!)
+  it('in the rules: no tab shows its rules, unless somebody changed one; "Find a rule…" finds them and says why', () => {
+    const facts = demoFacts(true, { lateMinutes: { now: 5, by: null, at: '2026-12-02T09:00:00.000Z' } })
+    const rows = rowsOf(facts, none)
+    const shown = RULE_TABS.flatMap((tab) => { const { groups, technical } = shownOf(rows, { tab, show: 'all', query: '' }, f); return [...groups.flatMap((group) => group.rows), ...technical].map((row) => row.id) })
     expect(FACTORY_RULES.filter((rule) => 'part' in rule && rule.part).map((rule) => rule.id).filter((id) => shown.includes(id))).toEqual(['lateMinutes'])
     expect(shown.length).toBe(FACTORY_RULES.filter((rule) => !('part' in rule && rule.part)).length + 1)
-    expect(rowsOf(facts).length).toBe(FACTORY_RULES.length)
+    expect(tabsOf(rows).reduce((sum, tab) => sum + tab.count, 0)).toBe(shown.length)
+    // It may have to be set before the part is used (the minutes too late, before the first clock-in).
+    const found = shownOf(rows, { tab: 'selling', show: 'all', query: 'overtime' }, f).groups.flatMap((group) => group.rows)
+    expect(found.map((row) => [row.id, row.off])).toContainEqual(['overtimeSteps', 'clock'])
+    expect(rows.length).toBe(FACTORY_RULES.length)
+    expect(rowsOf(facts).some((row) => row.off)).toBe(false)
   })
 
-  it('in the settings and the search; "Parts we use" itself is always found', () => {
-    const all = settingsFor(() => true, null).map((entry) => entry.id)
-    const few = settingsFor(() => true, null, none).map((entry) => entry.id)
-    expect(all.filter((id) => !few.includes(id))).toEqual(expect.arrayContaining(['inspectionPlans', 'fixedBreaks']))
-    expect(few).toContain('parts')
+  it('the search finds a setting of it and says that it is not used yet; "Parts we use" itself is always found', () => {
+    const few = settingsFor(() => true, null, none)
+    expect(settingsFor(() => true, null).some((entry) => entry.off)).toBe(false)
+    expect(few.filter((entry) => entry.off).map((entry) => entry.id)).toEqual(expect.arrayContaining(['inspectionPlans', 'fixedBreaks']))
+    expect(few.find((entry) => entry.id === 'parts')?.off).toBeUndefined()
+    expect(placeWords(few.find((entry) => entry.id === 'fixedBreaks')!, f)).toBe('Belongs to: Clock, shifts and skills, not used yet')
+    for (const locale of LOCALES) for (const part of PARTS) expect(CATALOGUE[locale]['find']![`part.${part}`], part).toBe(CATALOGUE[locale]['company-parts']![`part.${part}`])
   })
 })
 

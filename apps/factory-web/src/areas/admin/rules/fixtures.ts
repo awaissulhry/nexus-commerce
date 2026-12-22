@@ -31,9 +31,9 @@ const CHANGED: Partial<Record<RuleId, { readonly now: RuleAnswer; readonly by: t
 export const demoFacts = (mayChange = true, changed: typeof CHANGED = CHANGED): RuleFact[] =>
   FACTORY_RULES.map(({ id }) => {
     const other = changed[id]
-    const fact = { id, now: other ? other.now : USUAL[id], usual: USUAL[id], changed: !!other, changedAt: other?.at ?? null, changedBy: other?.by ?? null, mayChange, mayGoBack: mayChange && !!other }
+    const fact = { id, now: other ? other.now : USUAL[id], usual: USUAL[id], changed: other?.at != null, ...(other && !other.at ? { fromStart: true } : {}), changedAt: other?.at ?? null, changedBy: other?.by ?? null, mayChange, mayGoBack: mayChange && other?.at != null }
     if (id === 'quoteMargin') return { ...fact, margin: { nowPct: '20', usualPct: '20' } }
-    if (id === 'smallRest') return { ...fact, mayChange: false, price: { now: 100, currency: 'EUR' }, changed: true, mayGoBack: false }
+    if (id === 'smallRest') return { ...fact, mayChange: false, price: { now: 100, currency: 'EUR' }, changed: false, fromStart: true, mayGoBack: false }
     if (id === 'adjustYes') return { ...fact, cost: { now: 50_000, currency: 'EUR' }, changed: true, changedAt: '2026-12-01T09:00:00.000Z', changedBy: OTTO, mayGoBack: false }
     return fact
   })
@@ -49,7 +49,10 @@ export const designScreen = defineDesignScreen<RulesListModel>({
     { id: 'rules-making', label: 'One tab', model: base, note: 'Question, answer now, usual answer, who changed it. "Change…" opens the card of today in a window.' },
     { id: 'rules-changed', label: 'Changed by us', model: { ...base, show: 'changed' }, note: 'Every rule that is not the usual one, over all tabs.' },
     { id: 'rules-back', label: 'One press gave the usual answer again; another was refused', model: { ...base, rows: rowsOf(demoFacts(true, Object.fromEntries(Object.entries(CHANGED).filter(([id]) => id !== 'noSkill')))), back: { undoable: new Set(['noSkill']), busy: null, problem: { id: 'scrapLimit', key: 'refused.changed' } } }, note: '"Undo" stands in the row until the page is left.' },
+    { id: 'rules-mine', label: 'Changed by me, this month', model: { ...base, show: 'changed', mine: true, month: true, monthStart: '2026-11-30T23:00:00.000Z', rows: rowsOf(demoFacts().map((fact) => (fact.id === 'quoteDays' ? { ...fact, changed: false, now: fact.usual, times: 2, changedAt: '2026-12-12T09:00:00.000Z', changedBy: OTTO, mineAt: '2026-12-12T09:00:00.000Z', mayGoBack: false } : fact.id === 'scrapLimit' ? { ...fact, times: 1, changedAt: '2026-12-14T09:00:00.000Z', changedBy: OTTO, mineAt: '2026-12-14T09:00:00.000Z' } : fact))) }, note: 'Also what was put back: "As usual · changed 2 times, last by …".' },
     { id: 'rules-find', label: 'Find a rule', model: { ...base, query: 'scrap' } },
+    { id: 'rules-off', label: 'Found: of a part that is not used yet', model: { ...base, query: 'overtime', rows: rowsOf(demoFacts(true, {}), (part) => part !== 'clock') } },
+    { id: 'rules-others', label: 'Other answers for some roles and carriers', model: { ...base, tab: 'selling', rows: rowsOf(demoFacts().map((fact) => (fact.id === 'quoteMargin' ? { ...fact, others: { of: 'roles' as const, count: 2 } } : fact))) } },
     { id: 'rules-technician', label: 'For a technician, unfolded', model: { ...base, tab: 'stock', technical: true } },
     { id: 'rules-papers', label: 'Papers, two sites', model: { ...base, tab: 'papers', sites: [{ id: 's1', name: 'Seed plant A1' }, { id: 's2', name: 'Seed plant A2' }], siteId: 's1' } },
     { id: 'rules-look', label: 'May look, not change', model: { ...base, tab: 'people', rows: rowsOf(demoFacts(false, {})), mayAudit: false } },

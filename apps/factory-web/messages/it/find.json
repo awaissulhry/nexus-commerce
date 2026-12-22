@@ -321,5 +321,20 @@
     "addTablet": "uno schermo per il reparto",
     "addPrinter": "per etichette e documenti",
     "newCompany": "una seconda ditta, pronta a prendere ordini"
+  },
+  "off": "Fa parte di: {part}, non ancora usata",
+  "part": {
+    "chains": "Linee di produzione",
+    "cuttingRoom": "Sala taglio",
+    "outsideWork": "Altri laboratori",
+    "piecePay": "Paga a pezzo",
+    "clock": "Timbratura, turni e competenze",
+    "workPapers": "Documenti di lavoro italiani",
+    "bookkeeper": "File per il commercialista",
+    "fullQuality": "Qualità completa",
+    "planAhead": "Pianificare settimane avanti",
+    "riders": "Schede dei piloti",
+    "giveOut": "Liste di prelievo e secondo stabilimento",
+    "samples": "Campioni e progetti"
   }
 }

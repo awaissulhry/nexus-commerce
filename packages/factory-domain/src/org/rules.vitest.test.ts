@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { FACTORY_RULES, lastChangeOf, RULE_IDS, RULE_TABS, sameAnswer } from './rules'
+import { answerAt, changesOf, FACTORY_RULES, lastChangeOf, RULE_IDS, RULE_TABS, sameAnswer } from './rules'
 
 describe('the list of rules', () => {
   it('names each rule once, and every tab has at least one', () => {
@@ -37,5 +37,25 @@ describe('who changed a rule last', () => {
     const changes = [row('P', { review: { percent: 10, bundles: 5 } }, { review: { percent: 10, bundles: 8 } }, 'later'), row('P', null, { review: { percent: 12, bundles: 5 } }, 'first')]
     expect(lastChangeOf(changes, 'P', ['review.bundles'])?.who).toBe('later')
     expect(lastChangeOf(changes, 'P', ['review.percent'])?.who).toBe('first')
+  })
+})
+
+describe('how often a rule was changed', () => {
+  const change = (who: string, before: unknown, after: unknown) => ({ recordType: 'S', who, before, after })
+  it('every change of its answer, newest first, also when it was put back', () => {
+    const list = [change('put it back', { on: false }, { on: true }), change('something else', { on: false, limit: 3 }, { on: false, limit: 5 }), change('switched it off', { on: true }, { on: false })]
+    expect(changesOf(list, 'S', ['on'], true).map((entry) => entry.who)).toEqual(['put it back', 'switched it off'])
+  })
+  it('who makes the settings for the first time changed only what is not usual there', () => {
+    const made = [change('made it', null, { days: 45, percent: '15.0000' })]
+    expect(changesOf(made, 'S', ['days'], 30)).toHaveLength(1)
+    expect(changesOf(made, 'S', ['percent'], '15')).toEqual([])
+  })
+  it('reads a figure under its money mark, and "20" as "20.0000"', () => {
+    const money = (value: string) => ({ floor: { $money: 'margin', value } })
+    expect(changesOf([change('same', money('20.0000'), money('20'))], 'S', ['floor'], '20')).toEqual([])
+    expect(changesOf([change('raised', money('20'), money('25'))], 'S', ['floor'], '20')).toHaveLength(1)
+    expect(answerAt(money('25'), ['floor'])).toBe('25')
+    expect(answerAt({ floor: { a: 1 } }, ['floor'])).toBeUndefined()
   })
 })

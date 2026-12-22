@@ -160,8 +160,8 @@ export function AdminOverview() {
   // "Find a setting…" also finds what is started here: a company, a person, a login, a tablet.
   const find = useMemo(() => [...settingsFor(context.can, session.company?.id ?? null, (part) => usesPart(session, part)), ...actsFor(context.can).filter((act) => STARTED_HERE.has(act.id))], [context, session])
   // A page with a card stands on the card; a person without the card finds the page in the list.
-  const others = [...GROUPS.map((id) => ({ id, entries: find.filter((entry) => entry.listed && entry.place === id) }))].filter((group) => group.entries.length > 0)
-  const rest = find.filter((entry) => entry.listed && !(GROUPS as readonly string[]).includes(entry.place) && !shown.has(entry.place as CardId))
+  const others = [...GROUPS.map((id) => ({ id, entries: find.filter((entry) => entry.listed && !entry.off && entry.place === id) }))].filter((group) => group.entries.length > 0)
+  const rest = find.filter((entry) => entry.listed && !entry.off && !(GROUPS as readonly string[]).includes(entry.place) && !shown.has(entry.place as CardId))
   if (rest.length > 0) {
     const app = others.find((group) => group.id === 'app')
     if (app) app.entries = [...rest, ...app.entries]

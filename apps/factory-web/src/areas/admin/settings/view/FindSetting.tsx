@@ -5,7 +5,7 @@ import { Search } from 'lucide-react'
 import { SuggestField } from '@nexus/ui/components'
 import { useT } from '../../../../lib/i18n/provider'
 import { findAmong, type Findable } from '../../../../shell/palette/find-list'
-import { findTexts, WHERE } from '../../../../shell/palette/find-words'
+import { findTexts, placeWords } from '../../../../shell/palette/find-words'
 
 const MOST = 8
 
@@ -27,7 +27,7 @@ export function FindSetting({ entries, prefix, onOpen, startWith = '' }: { entri
       ariaLabel={f('label')}
       placeholder={f('title')}
       leadingIcon={<Search size={15} aria-hidden />}
-      items={hits.map((entry) => ({ id: `${entry.kind}:${entry.id}`, name: f(`${entry.kind}.${entry.id}`), desc: f(`${WHERE[entry.kind]}.${entry.place}`), href: `${prefix}${entry.href}` }))}
+      items={hits.map((entry) => ({ id: `${entry.kind}:${entry.id}`, name: f(`${entry.kind}.${entry.id}`), desc: placeWords(entry, f), href: `${prefix}${entry.href}` }))}
       note={hits.length === 0 ? f('none') : null}
       onEnter={() => hits[0] && go(`${prefix}${hits[0].href}`)}
       onNavigate={(event, item) => {
