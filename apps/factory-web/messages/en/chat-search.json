@@ -1,7 +1,7 @@
 {
   "search": {
     "office": {
-      "list": "Search chats, messages and files",
+      "list": "Search a chat, a word, a file, a person",
       "chat": "Search in this chat",
       "clear": "Clear the search",
       "none": "Nothing found. Try another word, person or kind.",
@@ -12,7 +12,7 @@
       "you": "You"
     },
     "portal": {
-      "list": "Search chats, messages and files",
+      "list": "Search a chat, a word, a file, a person",
       "chat": "Search in this chat",
       "clear": "Clear the search",
       "none": "Nothing found. Try another word, person or kind.",
@@ -24,13 +24,15 @@
     },
     "findIn": "Find in",
     "all": "All",
-    "photos": "Photos",
+    "photos": "Pictures",
     "files": "Files",
     "voice": "Voice",
     "me": "@ You",
     "from": "From anybody",
     "fromLabel": "From which person",
     "chats": "Chats · {count}",
+    "people": "People · {count}",
+    "allOf": "Everything this person wrote",
     "messages": "Messages · {count}",
     "found": "Found · {count}",
     "reading": "Searching…",
@@ -39,7 +41,8 @@
     "yesterday": "Yesterday",
     "voiceMessage": "Voice message",
     "photo": "Photo",
-    "locked": "A locked file"
+    "locked": "A locked file",
+    "stop": "Stop"
   },
   "at": {
     "office": {

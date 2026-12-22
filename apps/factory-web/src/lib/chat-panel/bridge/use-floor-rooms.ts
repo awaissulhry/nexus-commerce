@@ -11,14 +11,16 @@ import { CHAT_BRIDGE_NS, roomKey, roomPreview, roomsForTab, roomTarget, roomTitl
 
 /**
  * Session 5 of the Owner round 2026-12-17 (N24) — the rooms the floor reads, in the office's chat list: "Floor · everybody" of each place
- * and each team's room (GET /chat/floor-rooms), read with the list (the tab, the panel's `refresh`). A room nobody wrote in yet has no
+ * and each team's room (GET /chat/floor-rooms), read with the list (the tab, the panel's `refresh`) and drawn among the chats by their time. A room nobody wrote in yet has no
  * record: the first press makes it (POST /chat/floor-rooms), then it opens. Empty without the office's floor routes or their right.
  */
 export interface RoomRow extends ChatRowLike {
   readonly room: FloorRoom
+  /** Its last message's time (the list puts it among the chats). */
+  readonly at: string | null
 }
 
-export function useFloorRooms(api: ChatPanelApi, tab: ChatTab, refresh: number, onOpen: ((chat: ChatTarget) => void) | null): { readonly rows: readonly RoomRow[]; readonly open: (row: RoomRow) => void; readonly failed: boolean } {
+export function useFloorRooms(api: ChatPanelApi, tab: ChatTab, refresh: number, onOpen: ((chat: ChatTarget) => void) | null): { readonly rows: readonly RoomRow[]; readonly open: (row: RoomRow) => void; readonly failed: boolean; readonly offered: boolean } {
   const t = useT(CHAT_BRIDGE_NS)
   const panelT = useT(CHAT_PANEL_NS)
   const locale = useLocale()
@@ -52,6 +54,8 @@ export function useFloorRooms(api: ChatPanelApi, tab: ChatTab, refresh: number, 
               unread: room.unread,
               picture: null,
               room,
+              ref: '',
+              at: room.lastAt,
             }),
           )
         : [],
@@ -69,5 +73,5 @@ export function useFloorRooms(api: ChatPanelApi, tab: ChatTab, refresh: number, 
     },
     [onOpen],
   )
-  return { rows, open, failed }
+  return { rows, open, failed, offered: rooms.length > 0 }
 }

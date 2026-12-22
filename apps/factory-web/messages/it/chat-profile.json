@@ -127,6 +127,12 @@
       "photo": "Questa foto non può essere l'immagine del gruppo.",
       "stale": "Qualcuno ha appena cambiato questo gruppo. Viene letto di nuovo.",
       "other": "Non è stato possibile farlo."
+    },
+    "also": {
+      "office": "La legge anche: {roles}.",
+      "customer": "Di {party}: {roles}.",
+      "factory": "La legge anche la fabbrica.",
+      "team": "Anche nel vostro team: {roles}."
     }
   },
   "person": {

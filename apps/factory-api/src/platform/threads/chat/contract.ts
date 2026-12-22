@@ -58,6 +58,9 @@ export const lastLineView = output({
   excerpt: z.string().nullable(),
   /** A file's name only where the reader may open it (a priced file locked: null). */
   fileName: z.string().nullable(),
+  /** How many photos the last message brought, when more than one; a voice message's length in whole seconds. */
+  files: z.number().int().optional(),
+  seconds: z.number().int().optional(),
   /**
    * owr-s1-c4b (finish audit CHAT row 5; prototype chat.js:50 previewOf): the last line is a quiet line — its key and args (never a
    * person's id), who made it ({ name, you } only when the reader may name them: the office every name, the portal by THE face rule;
@@ -311,6 +314,11 @@ export const chatInfoContract = defineContract({
       madeBy: faceView.nullable(),
       /** Office, an order only: some basket of it has its problem flag on; null for every other case. */
       problem: z.boolean().nullable(),
+      /**
+       * Who else reads this chat, beside its people: by what they do, never by name. `office`: the office's (on the portal only whether there is
+       * somebody: the factory), `customer`: the customer's own.
+       */
+      alsoReads: output({ office: z.array(output({ en: z.string(), it: z.string() })), officeReads: z.boolean(), customer: z.array(output({ en: z.string(), it: z.string() })) }),
       may: output({ rename: z.boolean(), picture: z.boolean(), delete: z.boolean(), addPeople: z.boolean(), openOrder: z.boolean() }),
     }),
   },
@@ -337,6 +345,10 @@ export const floorNoteContract = defineContract({
     body: z.string().max(MAX_BODY_LENGTH),
     /** The work order the note is for; needed when the order has several open work orders (400 refusal/PICK_WORK_ORDER). */
     workOrderId: id().optional(),
+    /** One basket of that work order: the message stands in that basket's chat alone (409 refusal/BASKET_GONE once it is finished). */
+    basketId: id().optional(),
+    /** Everybody on the order: the same words for each work order that is being made. */
+    all: z.boolean().optional(),
     /** Files of THAT work order (uploaded with POST /files, recordType WorkOrder). */
     attachments: z.array(id()).max(MAX_ATTACHMENTS).optional(),
     /** The floor note, or basket's message, of one of the order's work orders it answers: the answer goes to that work order (and basket). */

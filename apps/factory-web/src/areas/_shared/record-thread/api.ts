@@ -46,6 +46,7 @@ export const officeMessageSchema = messageSchema.extend({
   deletedText: z.string().nullable().optional().catch(undefined),
   floor: z.object({ workOrderId: z.string(), workOrderNumber: z.string(), basketCode: z.string().nullable(), open: z.boolean().optional() /* it still takes a note for the floor */ }).nullable().optional().catch(undefined),
   authorFaceKey: z.string().nullable().optional().catch(undefined),
+  seen: z.boolean().optional().catch(undefined), // somebody of the customer opened the chat since
   floorKind: z.enum(['UPDATE', 'QUESTION']).nullable().optional().catch(undefined), // session 5 N24: what a floor post is
   skippedAttachments: z.array(skippedSchema).optional(),
   // F-SA-265 (B-SA-061): office only — the part of its order the message is about (null: none, or a work order out of the reader's reach).
@@ -87,6 +88,8 @@ const page = z.object({
   // The designer's wall: a factory designer's contact with this record's customer (absent: no designer). Below WRITE the page holds the
   // office's words alone, and the box writes to the office.
   contact: z.enum(CONTACT_STEPS).optional().catch(undefined),
+  // An order's page: whom a message for the floor can reach now (nobody yet, nobody any more, or the work that is being made).
+  floorWork: z.object({ state: z.enum(['NOT_STARTED', 'OVER', 'RUNS']), work: z.array(z.object({ id: z.string(), number: z.string(), name: z.string(), baskets: z.array(z.object({ id: z.string(), name: z.string() })) })) }).optional().catch(undefined),
   // F-SA-244 (B-SA-048): a record whose conversation is another record's (a customer's change request: its order's) answers that
   // thread and names it — the docked thread shows a door to it.
   place: z.object({ type: z.string(), id: z.string() }).optional(),
@@ -121,13 +124,16 @@ export function announceVoice(api: ApiClient, record: RecordKey, body: VoiceAnno
 }
 export interface FloorNoteInput {
   readonly body: string
+  /** Whom: one work order, one of its baskets, or everybody on the order. */
   readonly workOrderId?: string
+  readonly basketId?: string | undefined
+  readonly all?: true
   readonly attachments?: readonly string[]
   readonly replyToMessageId?: string
 }
 export async function postFloorNote(api: ApiClient, orderId: string, input: FloorNoteInput, idempotencyKey: string): Promise<{ workOrderId: string; messageId: string }> {
   const answer = await api.post(`/chat/threads/SalesOrder/${enc(orderId)}/floor-notes`, {
-    body: { body: input.body, ...(input.workOrderId ? { workOrderId: input.workOrderId } : {}), ...(input.attachments && input.attachments.length > 0 ? { attachments: [...input.attachments] } : {}), ...(input.replyToMessageId ? { replyToMessageId: input.replyToMessageId } : {}) },
+    body: { body: input.body, ...(input.workOrderId ? { workOrderId: input.workOrderId } : {}), ...(input.basketId ? { basketId: input.basketId } : {}), ...(input.all ? { all: true } : {}), ...(input.attachments && input.attachments.length > 0 ? { attachments: [...input.attachments] } : {}), ...(input.replyToMessageId ? { replyToMessageId: input.replyToMessageId } : {}) },
     schema: z.object({ workOrderId: z.string(), message: z.object({ id: z.string() }).passthrough() }),
     idempotencyKey,
   })

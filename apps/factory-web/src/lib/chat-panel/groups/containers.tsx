@@ -11,28 +11,15 @@ import { rememberGroupVersion } from '../profile/bus'
 import { useChatPeopleHost } from '../profile/host'
 import { isAbort, refusalOf } from '../profile/model'
 import { chipsOf, CHAT_GROUPS_NS, groupNameOf, startBody, startHeld, startRefusalKey, togglePick, type CustomerOption } from './model'
-import { NewGroupButtonView } from './view/NewGroupButton'
 import { NewGroupFormView } from './view/NewGroupForm'
 
 /**
- * owr-s1-6 step 6.1 — the CONTAINERS of web A's groups slots (cp/slots.ts → ./index.ts; names final in build/notes/owr-s1-4.md):
- * `NewGroupButton` in the list head (only for a reader who may make a group: the host's `mayMakeGroups`; it toggles the panel's
- * `newGroup`), `NewGroupForm` under the head while it is pressed. Start → `api.createGroup` (contract § 3) → the panel opens the new
+ * The CONTAINER of the new group's form (cp/slots.ts → ./index.ts): in the list's place while the panel's `newGroup` is on (the head's "New"
+ * turns it on, only for a reader who may make a group: the host's `mayMakeGroups`). Start → `api.createGroup` (contract § 3) → the panel opens the new
  * group's chat (`nav.openChat`), the list reads again (`onDone`), the toast "The new group is open." (prototype app.js:203 `topicNew`).
  */
 
 const GROUP_NAMESPACES: readonly string[] = [CHAT_GROUPS_NS]
-
-export function NewGroupButton({ door }: ChatSlotProps) {
-  const nav = useChatNav()
-  const host = useChatPeopleHost()
-  if (door === 'floor' || !nav || !host.mayMakeGroups) return null
-  return (
-    <WithMessages namespaces={GROUP_NAMESPACES}>
-      <NewGroupButtonView pressed={nav.newGroup} onPress={() => nav.setNewGroup(!nav.newGroup)} />
-    </WithMessages>
-  )
-}
 
 export interface NewGroupFormProps extends ChatSlotProps {
   readonly onDone: (row?: ConversationRow) => void

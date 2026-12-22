@@ -98,6 +98,8 @@ export interface PortalThreadMessage {
   readonly floorKind?: FloorKind | undefined
   /** Session 5 N23: a paper of the factory floor waits for the office's check — said, never its name. */
   readonly fileWaits?: boolean | undefined
+  /** Somebody of the factory opened the chat since (the company, never who): two ticks. */
+  readonly seen?: boolean | undefined
 }
 
 /** A pin of a message shared with the reader, as the portal reads it (never who pinned). */
@@ -266,7 +268,7 @@ export function orgOf(role: { readonly en: string; readonly it: string } | null 
  * The shared row of one portal message: the side by the reader, the name by the author rule (with our company's name beside our
  * people's — the company shows when it is not the reader's own), the words or "erased", the quote from its own link, its files.
  */
-export function partnerRowOf(message: PartnerFeedMessage, input: { readonly names: PartnerNames; readonly tones?: ReadonlyMap<string, SenderTone> | undefined; readonly label: string; /* owr-s1-c2 */ readonly locale?: string | undefined; readonly pinned?: boolean | undefined }): RowModel {
+export function partnerRowOf(message: PartnerFeedMessage, input: { readonly names: PartnerNames; readonly tones?: ReadonlyMap<string, SenderTone> | undefined; readonly label: string; /* owr-s1-c2 */ readonly locale?: string | undefined; readonly pinned?: boolean | undefined; /** "Seen by <company>", for a message they opened. */ readonly seenWord?: string | undefined }): RowModel {
   const source = message.source
   const who = partnerWho(source, input.names)
   const counted = partnerFilesOf(source.attachments)
@@ -289,6 +291,7 @@ export function partnerRowOf(message: PartnerFeedMessage, input: { readonly name
     files: cardFiles(message.files, true, true, { priced: counted.locked }),
     ...(input.pinned ? { pinned: true } : {}),
     ...(source.deleted ? { deleted: true } : {}), // owr-s1-5 (5.4)
+    ...(source.seen && input.seenWord ? { seen: input.seenWord } : {}),
     ...partnerMentionsOf(source), // owr-s1-7b
   }
 }

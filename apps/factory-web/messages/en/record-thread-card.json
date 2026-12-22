@@ -28,7 +28,7 @@
     "portal": "Portal",
     "toEmail": "Email to {party}",
     "toPortal": "In the portal · {party}",
-    "noteTag": "Office note"
+    "noteTag": "Office only"
   },
   "delivery": {
     "QUEUED": "Waiting to send",
@@ -179,7 +179,8 @@
     "fromFloor": "From the floor",
     "sending": "Sending",
     "followUp": "Reminds you {date} if no answer",
-    "sent": "Sent"
+    "sent": "Sent",
+    "seen": "{party} opened it"
   },
   "org": {
     "floor": "Floor",

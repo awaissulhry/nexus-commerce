@@ -19,6 +19,7 @@ import { heldThreadIds } from '../designer-wall' // the designer's wall
 import { visibleAttachments } from '../threads'
 import type { MediaKind } from './contract'
 import type { ChatRef, ConversationRow } from './conversations'
+import { alsoReadsOf } from './also-reads'
 import { asReader, chatKeyOf, chatReaderOf, chatRowsOf, chatThreadsOf, facesFor, factoryFace, inTenant, isHiddenKey, messageFacesOf, openChat, refOf, type ChatReader, type OpenedChat } from './chat-reader'
 
 /**
@@ -31,7 +32,7 @@ import { asReader, chatKeyOf, chatReaderOf, chatRowsOf, chatThreadsOf, facesFor,
  *   GET /chat/threads/:recordType/:recordId/media?kind=PHOTO|FILE|VOICE · portal twin   its files of that kind, newest first
  *   GET /chat/people/:personKey · portal twin   a person's face and the chats the reader shares with them (≤ 50, walled)
  *
- * Every read opens the chat as its thread page does (./chat-reader openChat: the order wall, the group wall, the brand wall — 404 "Chat
+ * `alsoReads` (./also-reads.ts): who else reads the chat beside its people, by what they do. Every read opens the chat as its thread page does (./chat-reader openChat: the order wall, the group wall, the brand wall — 404 "Chat
  * not found." when out of reach). The counts and the media list are ONE pipeline: the files attached to the messages the reader sees
  * (never a message deleted for everyone or hidden for the reader, the portal's shared messages only), through the reader's own file
  * walls (a priced file stays locked, a walled one is left out) — so the counts always match the lists. No `amount`, no read mark.
@@ -193,6 +194,7 @@ export async function chatInfo(request: CommandCaller, record: { readonly type: 
     messageCount: await messageCountOf(reader, opened.threadId), // owr-s1-9
     madeBy,
     problem: await problemOf(reader, opened),
+    alsoReads: await alsoReadsOf(reader, opened),
     may: await mayOf(reader, opened, row.kind),
   }
 }

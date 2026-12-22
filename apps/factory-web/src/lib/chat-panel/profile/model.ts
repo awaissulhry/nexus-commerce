@@ -101,6 +101,25 @@ export function candidatesOf(pick: readonly Face[], people: readonly Pick<Face, 
   return pick.filter((face) => !face.hidden && face.userId !== null && !face.you && !inChat.has(face.userId))
 }
 
+/**
+ * "Also reads it": who may open this chat without being put into it — by what they do, never by name. The office reads both sides' ("Also
+ * reads it: Owner, Sales. At Seed Racing: Buyer."); the customer its own people's, and of the factory only that somebody there reads it.
+ */
+export function alsoReadsLine(info: Pick<ChatInfoAnswer, 'alsoReads' | 'party' | 'title'>, door: ChatDoor, locale: 'en' | 'it', t: Translate): string | null {
+  const also = info.alsoReads
+  if (!also) return null
+  const list = (words: readonly { readonly en: string; readonly it: string }[]) => words.map((word) => word[locale]).join(', ')
+  const parts: string[] = []
+  if (door === 'portal') {
+    if (also.officeReads) parts.push(t('info.also.factory'))
+    if (also.customer.length > 0) parts.push(t('info.also.team', { roles: list(also.customer) }))
+  } else {
+    if (also.office.length > 0) parts.push(t('info.also.office', { roles: list(also.office) }))
+    if (also.customer.length > 0) parts.push(t('info.also.customer', { party: info.party?.name ?? info.title.customerName ?? t('info.side.customer'), roles: list(also.customer) }))
+  }
+  return parts.length > 0 ? parts.join(' ') : null
+}
+
 // ── the info view ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** The info head's word (chat.js:165): "Order chat info" · "Group info" · "Chat info". */

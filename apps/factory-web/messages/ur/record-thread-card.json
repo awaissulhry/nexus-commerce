@@ -28,7 +28,7 @@
     "portal": "پورٹل",
     "toEmail": "{party} کو ای میل",
     "toPortal": "پورٹل میں · {party}",
-    "noteTag": "دفتر کا نوٹ"
+    "noteTag": "صرف دفتر"
   },
   "delivery": {
     "QUEUED": "بھیجنے کے انتظار میں",
@@ -179,7 +179,8 @@
     "fromFloor": "فلور سے",
     "sending": "بھیجا جا رہا ہے",
     "followUp": "جواب نہ آیا تو {date} کو یاد دلائے گا",
-    "sent": "بھیج دیا"
+    "sent": "بھیج دیا",
+    "seen": "{party} نے اسے کھولا"
   },
   "org": {
     "floor": "فلور",

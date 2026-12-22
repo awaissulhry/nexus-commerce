@@ -5,7 +5,7 @@ import { Banner } from '@nexus/ui/components'
 import { useT } from '../i18n/provider'
 import { AttachmentLines, AttachmentTray, ClipMenu, FromRecordPicker } from './attachments/view/AttachmentTray'
 import { MAIL_MAX, mailBytes, trayHeld, type DraftFile, type RecordFile } from './attachments/model'
-import { composerModes, keyMode, switchMode, trayModeOf, type ComposerContext, type ComposerDraft, type SwitchNote } from './composer/model'
+import { composerModes, keyMode, switchMode, trayModeOf, type ComposerContext, type ComposerDraft, type SwitchNote, type VoiceAudience } from './composer/model'
 import { Composer } from './composer/view/Composer'
 import { LeaveConfirm } from './popups/view/Confirms'
 import { DraftLine } from './helpers/view/SavedReplies'
@@ -51,8 +51,6 @@ export interface ThreadComposerModel {
   contacts: readonly Contact[]
   /** B-TH-289 (B-TH-096): the follow-up tick on a message to the customer; null or absent: not offered (an office note). */
   followUp?: FollowUpModel | null
-  /** owr-s1-5 (5.5): an order with several open work orders — "Which work order?" for the floor note waiting; null: none. */
-  floorPick?: readonly { readonly id: string; readonly label: string }[] | null
 }
 
 export interface RecordThreadModel {
@@ -78,11 +76,8 @@ export interface RecordThreadModel {
 export interface RecordThreadActions extends FeedActions {
   onDraft: (draft: ComposerDraft, notes: readonly SwitchNote[]) => void
   onSend: () => void
-  /** owr-s1-5 (5.2): a voice note recorded in the box, for the chip's audience (OFFICE · PARTNER). Absent: no mic. */
-  onVoice?: (take: VoiceTake, audience: 'OFFICE' | 'PARTNER') => void
-  /** owr-s1-5 (5.5): the work order picked for the floor note that waits; and letting it go. */
-  onFloorPick?: (workOrderId: string) => void
-  onFloorPickCancel?: () => void
+  /** A voice message recorded in the box, for its reader (the office · the customer · the floor). Absent: no mic. */
+  onVoice?: (take: VoiceTake, audience: VoiceAudience) => void
   onReopen?: () => void
   onMakeCustomer?: () => void
   onFiles: (files: File[]) => void
@@ -281,7 +276,6 @@ function Column({ model, actions, slots }: { model: RecordThreadModel; actions: 
             onFiles={composer.canUpload ? actions.onFiles : undefined}
             onFilesNow={composer.canUpload ? (actions.onFilesNow ?? actions.onFiles) : undefined /* owr-s1-c1: the camera */}
             {...(actions.onVoice ? { onVoice: actions.onVoice } : {}) /* owr-s1-5 (5.2) */}
-            floorPick={composer.floorPick && actions.onFloorPick ? { options: composer.floorPick, onPick: actions.onFloorPick, onCancel: () => actions.onFloorPickCancel?.() } : null}
             onSheets={composer.canUpload ? actions.onSheets : undefined}
             hint={<DraftLine draft={model.kept ?? null} saved={model.saved ?? null} onRetry={actions.onRetryDraft} /* B-TH-287 */ />}
             helpers={slots?.helpers}

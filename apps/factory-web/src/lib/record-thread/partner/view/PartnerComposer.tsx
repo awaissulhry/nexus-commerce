@@ -1,15 +1,13 @@
 'use client'
 
 import { useId, useRef, useState, type ChangeEvent, type KeyboardEvent, type ReactNode } from 'react'
-import { AtSign, Check, Lock, Paperclip, Plus, X } from 'lucide-react'
+import { AtSign, Camera, Check, Lock, Paperclip, Plus, X } from 'lucide-react'
 import { Menu, type MenuItemDef } from '@nexus/ui/components'
 import { FilterChip, Textarea, Tooltip } from '@nexus/ui/primitives'
 import { useLocale, useT } from '../../../i18n/provider'
 import { ComposerHeld, ComposerRow, composerKeys, LinkBar, ReplyLine, useBoxGrow } from '../../composer/view/ComposerRow'
 import { dayOf, shortDateOf } from '../../parts/time'
 import type { SenderTone } from '../../parts/tones'
-// owr-s1-5 (5.2, 5.3): the writing row of the design — camera · paperclip · @ · the box · mic (Send while typing); the voice bar.
-import { Button } from '@nexus/ui/primitives'
 import { CameraButton, photosOnly } from '../../attachments/view/AttachmentTray'
 import { showsMic } from '../../voice/model'
 import { useComposerVoice } from '../../voice/view/VoiceBar'
@@ -74,19 +72,17 @@ export interface PartnerComposerActions {
   readonly onVoice?: ((take: VoiceTake) => void) | undefined
   /** owr-s1-5 (5.3): photos (the camera) and files (the paperclip: PDF, Excel) the host uploads and sends. Absent: no camera, no paperclip. */
   readonly onFiles?: ((files: File[]) => void) | undefined
-  /** owr-s1-5: the @ slot. owr-s1-7b: absent, the chat panel's own @ button stands there (the host's ChatMentions). */
-  readonly mention?: ReactNode
 }
 
 /** owr-s1-5 (5.3): the paperclip's kinds — a PDF, an Excel sheet, a CSV, a picture (prototype "Send a file (PDF, Excel)"). */
 export const PARTNER_FILE_ACCEPT = 'application/pdf,.pdf,.xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv,image/*'
 
 /**
- * pt-w2 W2.2 (lane pt-, S7, S8; 10-design §1 row 5, §5): the partner's composer on the office's ONE row (ComposerRow): the ONE bar
- * (the reply — colour edge, name, one line, × — or what the last post said), the chips row (the designer chip; the link's attached
- * files), the box (a DS Textarea, a textbox named "Your message"; one line growing to about 8), Send (named "Send", held with why while
- * empty or sending), the counter only near the limit, Enter sends and Shift+Enter makes a new line, Esc drops the reply. Held (no right,
- * closed, a preview): ONE line in place of the box. The "+" only on the link kind (its shared files). Draws its model only.
+ * The partner's writing box on the office's ONE row (ComposerRow). The customer has one reader, the factory, so no tab stands on it: "+" (a
+ * file, somebody's name; on a link its shared files) · the words · the camera · the voice (Send while something stands in it). In the box
+ * the ONE bar (the reply — colour edge, name, one line, × — or what the last post said) and the chips (the designer chip; a link's
+ * attached files). Send is held with why while empty or sending, the counter only near the limit, Enter sends and Shift+Enter makes a new
+ * line, Esc drops the reply. Held (no right, closed, a preview): ONE line in place of the box. Draws its model only.
  */
 export function PartnerComposer({ model, actions }: { model: PartnerComposerModel; actions?: PartnerComposerActions | undefined }): ReactNode {
   const words = useT('record-thread-partner')
@@ -96,16 +92,16 @@ export function PartnerComposer({ model, actions }: { model: PartnerComposerMode
   const [announce, setAnnounce] = useState('')
   const hintId = useId()
   const fileInput = useRef<HTMLInputElement>(null)
+  const photoInput = useRef<HTMLInputElement>(null)
   useBoxGrow(boxRef, { body: model.value })
   const voice = useComposerVoice(actions?.onVoice, 'portal') // owr-s1-5 (5.2): the ONE recorder, 120 s
   // owr-s1-7b (7.2): the panel draws the thread of the chat it shows, so its box names that chat's people.
   const place = usePanelPlace()
   const inPanel = place !== null
-  const empty = box(place?.bridge ? 'placeholderBridgePortal' : 'placeholder') // session 5 N23 (picture portal-bridge): "Write…"
+  const empty = box(place?.narrow || place?.bridge ? 'placeholder.plain' : 'placeholder.factory')
   const hostChat = useChatMentions()
   const chat = inPanel ? hostChat : null
   const mentionBox = useRef<MentionInputHandle>(null)
-  const [listOpen, setListOpen] = useState(false)
 
   if (model.held !== null) {
     return (
@@ -169,7 +165,7 @@ export function PartnerComposer({ model, actions }: { model: PartnerComposerMode
     attach && attach.files.length > 0 ? (
       <Menu
         className="fw-rt-clip-menu"
-        label={<Plus size={16} aria-hidden />}
+        label={<Plus size={18} aria-hidden />}
         items={[
           { id: 'attach-heading', heading: true, label: words('attach.label') },
           ...attach.files.map((file) => ({
@@ -183,29 +179,29 @@ export function PartnerComposer({ model, actions }: { model: PartnerComposerMode
       />
     ) : null
 
-  // owr-s1-5 (5.3): outside the link kind the paperclip sends a file (PDF, Excel), the camera a photo.
+  // Outside the link kind: a file of theirs, and somebody of the chat by name.
   const onFiles = actions?.onFiles
+  const more: MenuItemDef[] = [
+    ...(onFiles
+      ? [
+          { id: 'file', label: box('file.portal'), icon: <Paperclip size={14} aria-hidden />, onSelect: () => fileInput.current?.click() },
+          { id: 'photo', label: box('photo.portal'), icon: <Camera size={14} aria-hidden />, onSelect: () => photoInput.current?.click() },
+        ]
+      : []),
+    ...(chat ? [{ id: 'mention', label: box('plus.mention'), icon: <AtSign size={14} aria-hidden />, onSelect: () => requestAnimationFrame(() => mentionBox.current?.startMention()) }] : []),
+  ]
+  const take = (input: HTMLInputElement) => {
+    const files = [...(input.files ?? [])]
+    input.value = ''
+    if (files.length > 0) onFiles?.(files)
+  }
   const clip =
-    !plus && onFiles ? (
-      <>
-        <Button size="sm" variant="secondary" className="fw-rt-roundbtn" aria-label={box('file.portal')} title={box('file.portal')} onClick={() => fileInput.current?.click()}>
-          <Paperclip size={18} aria-hidden />
-        </Button>
-        <input
-          ref={fileInput}
-          type="file"
-          multiple
-          accept={PARTNER_FILE_ACCEPT}
-          hidden
-          tabIndex={-1}
-          aria-hidden="true"
-          onChange={(event) => {
-            const files = [...(event.currentTarget.files ?? [])]
-            event.currentTarget.value = ''
-            if (files.length > 0) onFiles(files)
-          }}
-        />
-      </>
+    !plus && more.length > 0 ? (
+      <span className="fw-rt-clip">
+        <Menu className="fw-rt-clip-menu" label={<Plus size={18} aria-hidden />} items={more} triggerProps={{ 'aria-label': box('plus.label'), title: box('plus.label'), className: 'nds-btn quiet sm icon' }} />
+        {onFiles && <input ref={fileInput} type="file" multiple accept={PARTNER_FILE_ACCEPT} hidden tabIndex={-1} aria-hidden="true" onChange={(event) => take(event.currentTarget)} />}
+        {onFiles && <input ref={photoInput} type="file" multiple accept="image/*" hidden tabIndex={-1} aria-hidden="true" onChange={(event) => take(event.currentTarget)} />}
+      </span>
     ) : null
   const mic = actions?.onVoice && showsMic({ body: model.value, hasFiles: attached > 0, voice: true }) ? { label: box('voice.portal.record'), onRecord: voice.start } : null
   const named = chat ? chatMentionsIn(model.value, chat) : []
@@ -215,11 +211,7 @@ export function PartnerComposer({ model, actions }: { model: PartnerComposerMode
       bar={bar}
       chips={chips}
       plus={plus ?? clip}
-      camera={onFiles ? <CameraButton canUpload onFiles={(files) => onFiles(photosOnly(files))} label={box('photo.portal')} /> : null}
-      mention={
-        actions?.mention ??
-        (chat ? chat.button({ pressed: listOpen || named.length > 0, onPress: () => (listOpen ? mentionBox.current?.closeMention() : mentionBox.current?.startMention()) }) : null)
-      }
+      camera={onFiles && model.value.trim() === '' ? <CameraButton canUpload onFiles={(files) => onFiles(photosOnly(files))} label={box('photo.portal')} /> : null}
       mic={mic}
       recording={voice.bar}
       box={{
@@ -233,7 +225,6 @@ export function PartnerComposer({ model, actions }: { model: PartnerComposerMode
             people={[]}
             mode="chat"
             chat={chat}
-            onListOpen={setListOpen}
             label={words('box')}
             placeholder={empty}
             onKeyDown={onKeyDown}

@@ -103,8 +103,8 @@ describe('the box', () => {
     expect(roomDraft(context('TeamRoom'), draft).forFloor).toBe(true)
     expect(roomDraft(context('SalesOrder'), draft)).toBe(draft)
     const html = box('TeamRoom', { ...PLACE, bridge: undefined } as unknown as PanelPlace)
-    expect(html).toContain('placeholder="Write to the floor…"')
-    expect(textOf(html)).not.toContain('Office note')
+    expect(html).toContain('placeholder="Write to the floor. No prices."')
+    expect(textOf(html)).not.toContain('Office only')
   })
   const shared = { ...context('ChatGroup'), party: { name: 'Brand Beta' }, portal: true }
   const roomy = { ...PLACE, bridge: { ...PLACE.bridge, roomy: true } } as unknown as PanelPlace
@@ -112,7 +112,7 @@ describe('the box', () => {
     const boxIn = (place: PanelPlace) => inBridge(createElement(Composer, { context: shared, draft: startDraft(shared, { chat: true }), onDraft: still, onSend: still }), place)
     expect(boxIn(roomy)).toContain('placeholder="Write to the customer and the floor…"')
     expect(boxIn(PLACE)).not.toContain('placeholder="Write to the customer and the floor…"')
-    expect(textOf(boxIn(PLACE))).toContain('The customer and the floor read this.')
+    expect(textOf(boxIn(PLACE))).toContain('Brand Beta and the floor') // the tab says both
   })
   it('closed: "Open again" for who opened it, also without the right to manage; nobody else', () => {
     const closed = { ...shared, closed: { by: null, at: null } }

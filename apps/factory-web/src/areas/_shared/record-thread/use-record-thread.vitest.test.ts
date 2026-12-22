@@ -896,7 +896,7 @@ describe('tw- W1.4 — one door to a message, the jump, Reply on every message, 
   it('a message for the floor is answered to the floor: the box is set to the floor, the answer names the message, a finished work says so', async () => {
     const { sendRefusalKey } = await import('./chat-sends')
     expect(container).toContain('draft: { ...switched.draft, forFloor: toFloor, link },')
-    expect(container).toContain('undefined, answersFloor(now.draft) ? now.draft.link?.messageId : undefined)')
+    expect(container).toContain('void sendFloor(now, answersFloor(now.draft) ? now.draft.link?.messageId : undefined)')
     expect(container).toContain("message.floor?.open === false ? { floorOver: true } : {}")
     expect(sendRefusalKey(new ApiError('conflict', 409, 'x', 'x', null, [{ path: 'refusal/WORK_ORDER_OVER' }]))).toBe('refusal.WORK_ORDER_OVER')
   })
@@ -949,18 +949,18 @@ describe('tw- fx2 — no request the reader has no right to', () => {
 // ---- end tw- fx2
 
 // ---- owr-s1-5 (5.5; S1-contract § 4): the order's floor notes in its thread read, the floor note's work-order pick, the send refusals ------
-describe('owr-s1-5: withFloor on an order only; Which work order?; refusals in words', () => {
+describe('withFloor on an order only; the floor’s work; refusals in words', () => {
   it('withFloor=true only for a SalesOrder', async () => {
     const { threadQueryOf } = await import('./api')
     expect(threadQueryOf({ type: 'SalesOrder', id: 'o1' }, null, 50)).toEqual({ cursor: undefined, limit: 50, withFloor: true })
     expect(threadQueryOf({ type: 'Quote', id: 'q1' }, 'c', 50)).toEqual({ cursor: 'c', limit: 50 })
     expect(threadQueryOf({ type: 'WorkOrder', id: 'w1' }, null, 50)).not.toHaveProperty('withFloor')
   })
-  it('PICK_WORK_ORDER lists the work orders to pick from; the other refusals are words, never the API’s English', async () => {
-    const { floorPickOf, sendRefusalKey } = await import('./chat-sends')
-    const pick = new ApiError('invalid', 400, 'invalid', 'pick', null, [{ path: 'refusal/PICK_WORK_ORDER', message: 'Pick' }, { path: 'workOrders.wo-1', message: 'WO-2026-0311' }, { path: 'workOrders.wo-2', message: 'WO-2026-0312' }])
-    expect(floorPickOf(pick)).toEqual([{ id: 'wo-1', label: 'WO-2026-0311' }, { id: 'wo-2', label: 'WO-2026-0312' }])
-    expect(floorPickOf(new ApiError('conflict', 409, 'x', 'x', null, [{ path: 'refusal/NO_WORK_ORDER' }]))).toBeNull()
+  it('the floor’s work changed since the page was read (more work, none, over, a basket gone): the box asks again; the other refusals are words, never the API’s English', async () => {
+    const { floorMoved, sendRefusalKey } = await import('./chat-sends')
+    for (const code of ['PICK_WORK_ORDER', 'NO_WORK_ORDER', 'WORK_ORDER_OVER', 'BASKET_GONE']) expect(floorMoved(new ApiError('conflict', 409, 'x', 'x', null, [{ path: `refusal/${code}`, message: 'x' }])), code).toBe(true)
+    expect(floorMoved(new ApiError('conflict', 409, 'x', 'x', null, [{ path: 'refusal/FLOOR_PRICE' }]))).toBe(false)
+    expect(sendRefusalKey(new ApiError('conflict', 409, 'x', 'x', null, [{ path: 'refusal/FLOOR_FILE_STAYS' }]))).toBe('refusal.FLOOR_FILE_STAYS')
     expect(sendRefusalKey(new ApiError('conflict', 409, 'x', 'x', null, [{ path: 'refusal/NO_WORK_ORDER' }]))).toBe('refusal.NO_WORK_ORDER')
     expect(sendRefusalKey(new ApiError('invalid', 400, 'x', 'x', null, [{ path: 'refusal/VOICE_TOO_LONG' }]))).toBe('refusal.VOICE_TOO_LONG')
     expect(sendRefusalKey(new Error('x'))).toBe('refusal.other')
@@ -1032,7 +1032,7 @@ describe('owr-s1-13: in the chat panel the box starts on "Customer sees it"', ()
 describe('owr-s1-14 — after a send the box keeps its chip ("For the floor" stays "For the floor")', () => {
   const source = readFileSync(new URL('./use-record-thread.ts', import.meta.url), 'utf8')
   it('the floor note of an order chat, and a note: the chip as it was; the stale "starts on Office note" line names the panel\'s start', () => {
-    expect(source).toContain("setWork((latest) => ({ ...latest, draft: { mode: 'note', body: '', forFloor: true }, notes: [], files: [] }))")
+    expect(source).toContain("setWork((latest) => ({ ...latest, draft: { mode: 'note', body: '', forFloor: true, ...(now.draft.floorTo ? { floorTo: now.draft.floorTo } : {}) }, notes: [], files: [] }))")
     expect(source).toContain("draft: { mode: latest.draft.mode, body: '', forFloor: latest.draft.forFloor }, notes: [], files: [], outbox: [...latest.outbox, { key: outboxKey, card, state: 'sending' }] }))")
     expect(source).not.toContain("draft: { mode: 'note', body: '', forFloor: false }, notes: [], files: [] }))")
     const dock = readFileSync(new URL('../../sales/orders/record/dock/OrderDock.tsx', import.meta.url), 'utf8')

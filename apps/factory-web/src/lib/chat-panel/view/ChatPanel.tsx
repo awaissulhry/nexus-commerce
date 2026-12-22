@@ -271,7 +271,7 @@ function Panel({ door, ns = CHAT_PANEL_NS, id, view, nav, width, layout, list, t
     ) : view.kind === 'chat' ? (
       <div className="fw-cp-chat">{conversation}</div>
     ) : (
-      <ChatList door={door} ns={ns} list={list} tab={tab} rows={rows} unreadMessages={unreadMessages} api={api} read={read ?? null} onTab={onTab} onPick={onPick} onRetry={onRetry} {...(onMore ? { onMore } : {})} onClose={floor ? null : nav.close} refresh={refreshSeq} />
+      <ChatList door={door} ns={ns} list={list} tab={tab} rows={rows} unreadMessages={unreadMessages} api={api} read={read ?? null} onTab={onTab} onPick={onPick} onRetry={onRetry} {...(onMore ? { onMore } : {})} onClose={floor ? null : nav.close} refresh={refreshSeq} narrow={narrow} />
     )
   return (
     <ChatNavContext.Provider value={nav}>

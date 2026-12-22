@@ -40,10 +40,12 @@
       "all": "سب",
       "unread": "نئے",
       "orders": "آرڈر",
-      "groups": "گروپ"
+      "groups": "گروپ",
+      "floor": "فلور"
     },
     "none": "یہاں کوئی چیٹ نہیں۔",
-    "failed": "چیٹس نہیں پڑھی جا سکیں۔"
+    "failed": "چیٹس نہیں پڑھی جا سکیں۔",
+    "newGroup": "نیا گروپ"
   },
   "row": {
     "noMessage": "ابھی کوئی پیغام نہیں",
@@ -57,7 +59,8 @@
     "new_other": "{name}، {count} نئے پیغامات",
     "newCount_one": "{count} نیا پیغام",
     "newCount_other": "{count} نئے پیغامات",
-    "fileWaits": "ایک فائل دفتر کا انتظار کر رہی ہے"
+    "fileWaits": "ایک فائل دفتر کا انتظار کر رہی ہے",
+    "photos": "{count} تصویریں"
   },
   "general": {
     "office": "{customer} · عام",

@@ -1,7 +1,7 @@
 {
   "search": {
     "office": {
-      "list": "Cerca chat, messaggi e file",
+      "list": "Cerca una chat, una parola, un file, una persona",
       "chat": "Cerca in questa chat",
       "clear": "Cancella la ricerca",
       "none": "Nessun risultato. Prova un'altra parola, persona o tipo.",
@@ -12,7 +12,7 @@
       "you": "Tu"
     },
     "portal": {
-      "list": "Cercate chat, messaggi e file",
+      "list": "Cercate una chat, una parola, un file, una persona",
       "chat": "Cercate in questa chat",
       "clear": "Cancellate la ricerca",
       "none": "Nessun risultato. Provate un'altra parola, persona o tipo.",
@@ -31,6 +31,8 @@
     "from": "Da chiunque",
     "fromLabel": "Da quale persona",
     "chats": "Chat · {count}",
+    "people": "Persone · {count}",
+    "allOf": "Tutto quello che ha scritto",
     "messages": "Messaggi · {count}",
     "found": "Trovati · {count}",
     "reading": "Ricerca in corso…",
@@ -39,7 +41,8 @@
     "yesterday": "Ieri",
     "voiceMessage": "Messaggio vocale",
     "photo": "Foto",
-    "locked": "Un file bloccato"
+    "locked": "Un file bloccato",
+    "stop": "Fine"
   },
   "at": {
     "office": {

@@ -3,10 +3,10 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { Camera, Check, ChevronLeft, Pencil, Search, ShoppingBag, Trash2, X } from 'lucide-react'
 import { Button, Input } from '@nexus/ui/primitives'
-import { useT } from '../../../i18n/provider'
+import { useLocale, useT } from '../../../i18n/provider'
 import type { ChatInfoAnswer } from '../../index'
 import { CHAT_PANEL_NS } from '../../door'
-import { CHAT_PROFILE_NS, doorKey, heroOf, infoTitleKey, type ChatDoor } from '../model'
+import { alsoReadsLine, CHAT_PROFILE_NS, doorKey, heroOf, infoTitleKey, type ChatDoor } from '../model'
 import { HeroPicture } from './FaceTile'
 import { MediaTabs, type MediaTabsActions, type MediaTabsModel } from './MediaTabs'
 import { PeopleList, type PeopleListActions, type PeopleListModel } from './PeopleList'
@@ -64,6 +64,7 @@ export function ChatInfoView({ model, actions = {} }: { readonly model: ChatInfo
   const t = useT(CHAT_PROFILE_NS)
   const panelT = useT(CHAT_PANEL_NS)
   const life = useT('order-life')
+  const locale = useLocale()
   const field = useRef<HTMLInputElement | null>(null)
   const { door, info } = model
   useEffect(() => {
@@ -210,7 +211,7 @@ export function ChatInfoView({ model, actions = {} }: { readonly model: ChatInfo
           />
         ) : null}
 
-        {door === 'floor' ? null : <PeopleList model={model.people} actions={actions} />}
+        {door === 'floor' ? null : <PeopleList model={{ ...model.people, alsoReads: alsoReadsLine(info, door, locale === 'it' ? 'it' : 'en', t) }} actions={actions} />}
         {model.floorPart ?? null}
         <MediaTabs model={model.media} actions={actions} />
       </div>

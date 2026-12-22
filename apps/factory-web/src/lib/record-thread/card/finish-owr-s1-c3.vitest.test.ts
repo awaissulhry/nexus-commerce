@@ -11,18 +11,19 @@ import { fileExtTagOf, footMarks } from './model'
 const source = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
 
 describe('owr-s1-c3 row 7: the chat panel\'s foot', () => {
-  it('in the panel: a shared message has no globe and no mail; a note keeps its lock, a floor note its lock + tablet', () => {
+  it('in the panel: a shared message has no globe and no mail; a note keeps its lock, a floor note its tablet', () => {
     expect(footMarks({ kind: 'ours', channel: 'PORTAL', forFloor: false } as never, { inPanel: true })).toEqual([])
     expect(footMarks({ kind: 'theirs', channel: 'EMAIL', forFloor: false } as never, { inPanel: true })).toEqual([])
     expect(footMarks({ kind: 'note', channel: 'APP', forFloor: false } as never, { inPanel: true }).map((mark) => mark.icon)).toEqual(['lock'])
-    expect(footMarks({ kind: 'floor', channel: 'APP', forFloor: false } as never, { inPanel: true }).map((mark) => mark.icon)).toEqual(['lock', 'tablet'])
+    expect(footMarks({ kind: 'floor', channel: 'APP', forFloor: false } as never, { inPanel: true }).map((mark) => mark.icon)).toEqual(['tablet'])
   })
   it('outside the panel (the record page): as before — the globe and the mail stay', () => {
     expect(footMarks({ kind: 'ours', channel: 'PORTAL', forFloor: false } as never).map((mark) => mark.icon)).toEqual(['globe'])
     expect(footMarks({ kind: 'ours', channel: 'EMAIL', forFloor: false } as never).map((mark) => mark.icon)).toEqual(['mail'])
   })
-  it('the card passes where it is', () => {
-    expect(source('./view/MessageCard.tsx')).toMatch(/footMarks\(message, \{ inPanel \}\)/)
+  it('the card passes where it is, and whether its label said the reader already', () => {
+    expect(source('./view/MessageCard.tsx')).toMatch(/footMarks\(message, \{ inPanel, labelled: /)
+    expect(footMarks({ kind: 'note', channel: 'APP', forFloor: false } as never, { inPanel: true, labelled: true })).toEqual([])
   })
 })
 
@@ -38,11 +39,11 @@ describe('owr-s1-c3 W4: a file\'s tag is its extension', () => {
 })
 
 describe('owr-s1-c3 row 6: an office note\'s tag', () => {
-  it('"Office note" / "Nota d\'ufficio" with the lock, on a note that is not for the floor; the yellow tone by its DS token', () => {
-    expect(createTranslator('en', CATALOGUE.en['record-thread-card'] ?? {})('mark.noteTag')).toBe('Office note')
-    expect(createTranslator('it', CATALOGUE.it['record-thread-card'] ?? {})('mark.noteTag')).toBe("Nota d'ufficio")
+  it('"Office only" / "Solo ufficio" with the lock, on a note that is not for the floor; the yellow tone by its DS token', () => {
+    expect(createTranslator('en', CATALOGUE.en['record-thread-card'] ?? {})('mark.noteTag')).toBe('Office only')
+    expect(createTranslator('it', CATALOGUE.it['record-thread-card'] ?? {})('mark.noteTag')).toBe('Solo ufficio')
     const card = source('./view/MessageCard.tsx')
-    expect(card).toMatch(/message\.kind === 'note' && !message\.floor && !message\.forFloor && !message\.room \? \(\s*<span className="fw-rt-waud is-yellow">\s*<Lock size=\{11\} aria-hidden \/>\s*\{t\('mark\.noteTag'\)\}/)
+    expect(card).toMatch(/message\.kind === 'note' && !message\.floor && !message\.forFloor && !message\.room && labelled \? \(\s*<span className="fw-rt-waud is-yellow">\s*<Lock size=\{11\} aria-hidden \/>\s*\{t\('mark\.noteTag'\)\}/)
     expect(source('./card.css')).toMatch(/\.fw-rt-waud\.is-yellow \{\s*color: var\(--nds-grid-tone-yellow-fg\);\s*\}/)
   })
 })

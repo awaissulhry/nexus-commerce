@@ -28,7 +28,7 @@
     "portal": "Portale",
     "toEmail": "Email a {party}",
     "toPortal": "Nel portale · {party}",
-    "noteTag": "Nota d'ufficio"
+    "noteTag": "Solo ufficio"
   },
   "delivery": {
     "QUEUED": "In attesa di invio",
@@ -179,7 +179,8 @@
     "fromFloor": "Dal reparto",
     "sending": "Invio",
     "followUp": "Te lo ricorda il {date} se non rispondono",
-    "sent": "Inviato"
+    "sent": "Inviato",
+    "seen": "{party} l’ha aperto"
   },
   "org": {
     "floor": "Reparto",

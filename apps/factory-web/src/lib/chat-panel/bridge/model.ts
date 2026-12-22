@@ -209,7 +209,8 @@ export const roomKey = (room: Pick<FloorRoom, 'kind' | 'team' | 'site'>): string
 
 /** The rooms a tab shows: Groups every one (the one for everybody first, then the teams); All and Unread the ones with something new. */
 export function roomsForTab(rooms: readonly FloorRoom[], tab: string): FloorRoom[] {
-  const shown = tab === 'GROUPS' ? [...rooms] : tab === 'UNREAD' || tab === 'ALL' ? rooms.filter((room) => room.unread > 0) : []
+  // Among all chats a room where somebody talked; every room (also one nobody wrote in yet) under Floor.
+  const shown = tab === 'FLOOR' ? [...rooms] : tab === 'ALL' ? rooms.filter((room) => room.lastAt !== null) : tab === 'UNREAD' ? rooms.filter((room) => room.unread > 0) : []
   return shown.sort((a, b) => a.site.name.localeCompare(b.site.name) || (a.team ? 1 : 0) - (b.team ? 1 : 0) || (a.team?.name ?? '').localeCompare(b.team?.name ?? ''))
 }
 

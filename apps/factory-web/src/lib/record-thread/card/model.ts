@@ -39,14 +39,14 @@ export type Delivery = (typeof DELIVERY_STATES)[number]
 
 /**
  * tw- W1.2 (10-design §2 "Foot"; W-022, Z20, P13): our email's state as a small icon beside the time — a clock while it waits or goes,
- * one tick sent, two ticks delivered (only after the mail service's webhook said so) in the time's own grey, NEVER blue (blue reads
- * as "read", and nobody is shown who read what), the alert in danger for bounced, spam and not sent; taken back (B-TH-048) its own
+ * one tick sent or delivered (the word says which; delivered only after the mail service said so) in the time's own grey — two ticks say
+ * that somebody of the customer opened the chat, and no mail tells that —, the alert in danger for bounced, spam and not sent; taken back (B-TH-048) its own
  * mark. The honest word (`delivery.<state>`) is the tooltip and the screen-reader text.
  */
 export function deliveryMark(status: Delivery): { readonly icon: 'clock' | 'check' | 'checks' | 'alert' | 'back'; readonly tone: 'plain' | 'bad' } {
   if (status === 'QUEUED' || status === 'SENDING') return { icon: 'clock', tone: 'plain' }
   if (status === 'SENT') return { icon: 'check', tone: 'plain' }
-  if (status === 'DELIVERED') return { icon: 'checks', tone: 'plain' }
+  if (status === 'DELIVERED') return { icon: 'check', tone: 'plain' } // two ticks say "opened", which no mail tells
   if (status === 'WITHDRAWN') return { icon: 'back', tone: 'plain' }
   return { icon: 'alert', tone: 'bad' }
 }
@@ -149,6 +149,8 @@ export interface CardMessage {
   room?: boolean
   followUp?: { readonly at: string } | null
   // ---- end tw- W2.2
+  /** The other side opened the chat since (the company, never who): two ticks; else one, "sent". */
+  seen?: boolean
 }
 
 /** tw- W2.2 (Z2): an inbound email's headers and the sender checks (office read; the verdicts as the server's MAIL_VERDICTS words). */
@@ -242,13 +244,15 @@ export interface CardContext {
  * or the globe on what the customer reads. Never told by side or colour alone: each icon carries its word (record-thread-card `foot.*`)
  * as the tooltip and for screen readers, and the bubble's name says it in full (`audienceKey`).
  */
-export function footMarks(message: Pick<CardMessage, 'kind' | 'channel' | 'forFloor' | 'room'>, place: { readonly inPanel?: boolean } = {}): Array<{ key: string; icon: 'lock' | 'mail' | 'globe' | 'tablet' }> {
+export function footMarks(message: Pick<CardMessage, 'kind' | 'channel' | 'forFloor' | 'room'>, place: { readonly inPanel?: boolean; readonly labelled?: boolean } = {}): Array<{ key: string; icon: 'lock' | 'mail' | 'globe' | 'tablet' }> {
   // owr-s1-c3 (finish audit CHAT row 7; prototype chat.js:63): in the chat panel a shared message's foot is the time and its ticks only —
   // no globe, no mail (the bubble's name still says who reads it: audienceKey); a note keeps its lock, the floor its tablet.
   if (message.room) return [] // session 5 N24: a floor conversation — everybody in it reads every message
   if (place.inPanel && message.kind !== 'note' && message.kind !== 'floor') return []
-  if (message.kind === 'note') return message.forFloor ? [{ key: 'foot.office', icon: 'lock' }, { key: 'foot.floor', icon: 'tablet' }] : [{ key: 'foot.office', icon: 'lock' }]
-  if (message.kind === 'floor') return [{ key: 'foot.office', icon: 'lock' }, { key: 'foot.fromFloor', icon: 'tablet' }]
+  // The bubble's label said who reads it; a message without one says it with its icon. The lock means the office alone: never on the floor's.
+  if (place.labelled) return []
+  if (message.kind === 'note') return message.forFloor ? [{ key: 'foot.floor', icon: 'tablet' }] : [{ key: 'foot.office', icon: 'lock' }]
+  if (message.kind === 'floor') return [{ key: 'foot.fromFloor', icon: 'tablet' }]
   if (message.channel === 'PORTAL') return [{ key: 'foot.portal', icon: 'globe' }]
   if (message.channel === 'EMAIL') return [{ key: 'foot.email', icon: 'mail' }]
   // tw- fx2 (walk G-11; R17): a shared message of channel APP (written in the app, read by the customer in their portal) carries the

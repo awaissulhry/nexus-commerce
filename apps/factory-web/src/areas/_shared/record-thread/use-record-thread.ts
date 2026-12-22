@@ -37,14 +37,14 @@ import { checkReply, postNoteKeyed, readContacts, readDeliveries, readThreadPage
 import { postPortalReplyKeyed, takeBackMail, type MessageLinks } from './api'
 // owr-s1-5 (5.2, 5.4, 5.5): a voice note (the chat's voice route), a floor note on an order (floor-notes), who sees the bin.
 import { announceVoice, postFloorNote } from './api'
-import { deletedHere, floorPickOf, sendRefusalKey, type WorkOrderChoice } from './chat-sends'
+import { deletedHere, floorMoved, sendRefusalKey } from './chat-sends'
 import { voiceContentType, voiceName } from '../../../lib/record-thread/voice/model'
 import type { VoiceTake } from '../../../lib/voice'
 import { officeDeleteRight } from '../../../lib/record-thread/card/model'
 import { floorPriceRefused, NOT_SHAREABLE_TYPES, portalRefusal, undoRefusalKey } from './state'
 import { amountBody, floorPriceFound } from '../../../lib/record-thread/helpers/amount'
 import { correctionWay } from '../../../lib/record-thread/card/model'
-import { answersFloor, floorLocked, type ComposerMode, type DraftLink } from '../../../lib/record-thread/composer/model'
+import { answersFloor, floorLocked, floorToOf, withoutCrossed, type ComposerMode, type DraftLink, type VoiceAudience } from '../../../lib/record-thread/composer/model'
 // F-SA-282a (B-SA-073): the API held a portal text that names another customer: the box holds it with the tick, then it goes again.
 import { heldForNamesOther, namesNoOtherCustomerOf } from '../../../lib/record-thread/composer/model'
 // F-CP-147 (B-CP-020): words that look like a price are held once with a warning; "Send anyway" sends them with pricesInWordsOk.
@@ -137,6 +137,11 @@ export interface RecordThreadBase {
   readonly prefix: string
 }
 
+/** Why the box for the floor is held, by what the server says of the order's work. */
+const FLOOR_HELD = { NOT_STARTED: 'notStarted', OVER: 'over', RUNS: null } as const
+/** Done words over the chat ("Pinned for everyone") leave by themselves. */
+const DONE_MS = 4000
+
 const EMPTY_WORK = (draft: ComposerDraft = { mode: 'note', body: '', forFloor: false }): Work => ({ draft, notes: [], files: [], to: [], cc: [], subject: '', outbox: [] })
 
 export function useRecordThread(host: RecordThreadHost): { model: RecordThreadModel; actions: RecordThreadActions; kept: LocalDraft | null; guard: { ask: (leave: () => void) => boolean }; base: RecordThreadBase } {
@@ -182,11 +187,14 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
   // owr-s1-13: the column said it stands in the chat panel (onChatStart): Discard starts the box there again on "Customer sees it".
   const inChat = useRef(false)
   const [sending, setSending] = useState(false)
-  // owr-s1-5 (5.5): an order with several open work orders — the floor note waits for "Which work order?".
-  const [floorPick, setFloorPick] = useState<{ readonly options: readonly WorkOrderChoice[]; readonly body: string; readonly attachments: readonly string[] } | null>(null)
   const [check, setCheck] = useState<{ state: CheckState; outside: boolean } | null>(null)
   const [pickerOpen, setPickerOpen] = useState(false)
   const [notice, setNotice] = useState<Notice | null>(null)
+  useEffect(() => {
+    if (notice?.tone !== 'success') return
+    const id = setTimeout(() => setNotice((now) => (now === notice ? null : now)), DONE_MS)
+    return () => clearTimeout(id)
+  }, [notice])
   const [offline, setOffline] = useState<{ since: string } | null>(null)
   const [kept, setKept] = useState<LocalDraft | null>(null)
   // B-TH-229: the reader's reading as it was on arrival (the feed's line); reset with the record.
@@ -230,7 +238,7 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
       // B-TH-229: the reading on arrival draws "New since your last visit" for the whole visit (marking read does not move it).
       setArrival((seen) => seen ?? { firstNewId: page.reading?.firstNewMessageId ?? null, newCount: page.reading?.newCount ?? 0 })
       setServer((current) => {
-        const next = applyNewest(current, { thread: page.thread ? { id: page.thread.id, status: page.thread.status, version: page.thread.version, partyId: page.thread.partyId } : null, messages: page.messages, nextCursor: page.nextCursor, reading: page.reading, head: page.head, waitingMail: page.waitingMail /* B-TH-255 */, done: page.done /* B-TH-288 */, place: page.place ?? null /* F-SA-244 */, ...(page.contact ? { contact: page.contact } : {}) })
+        const next = applyNewest(current, { thread: page.thread ? { id: page.thread.id, status: page.thread.status, version: page.thread.version, partyId: page.thread.partyId } : null, messages: page.messages, nextCursor: page.nextCursor, reading: page.reading, head: page.head, waitingMail: page.waitingMail /* B-TH-255 */, done: page.done /* B-TH-288 */, place: page.place ?? null /* F-SA-244 */, ...(page.contact ? { contact: page.contact } : {}), ...(page.floorWork ? { floorWork: page.floorWork } : {}) })
         setWork((now) => afterRead(now, next))
         return next
       })
@@ -660,7 +668,11 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
     portal: party !== null && can.post && !NOT_SHAREABLE_TYPES.has(host.record.type) && !portalRefused && (tellsCustomer || passesOn),
     ...(passesOn ? { passOn: true } : {}),
     ...(isDesigner(session.permissions) && server.contact === 'WRITE' ? { sharesOwn: true } : {}),
+    // Whom a message for the floor can reach now: nobody before the work starts or once it is over (said before the press).
+    ...(server.floorWork ? { floorHeld: FLOOR_HELD[server.floorWork.state], floorWork: server.floorWork.work } : {}),
   }
+  const contextRef = useRef(context)
+  contextRef.current = context
   const feed: FeedModel = {
     state: server.status,
     ...(server.status === 'forbidden' && server.stepUp ? { forbiddenWhy: 'stepUp' as const } : {}), // tw- W2.4 (B6)
@@ -722,7 +734,6 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
       followUp: !passesOn && followUpOffered(work.draft.mode, { remind: true })
         ? { on: work.followUp === true, held: !held.has('home.view') ? { key: 'followUp.held', params: { right: rightRef('home.view') } } : offline ? { key: 'followUp.offline' } : null, party: party?.name ?? host.prospect?.name ?? '' }
         : null,
-      floorPick: floorPick ? floorPick.options : null, // owr-s1-5 (5.5)
     },
     pickerOpen,
     check,
@@ -822,7 +833,6 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
     try {
       const messageId = await postNoteKeyed(api, key, { body: item.body, mentions: item.mentions, attachments: item.attachments, forFloor: item.forFloor, amount: item.amount ?? null, ...item.links, ...(item.pricesInWordsOk ? { pricesInWordsOk: true } : {}) /* F-CP-147 */ }, item.idempotencyKey)
       setWork((now) => ({ ...now, outbox: now.outbox.map((entry) => (entry.key === item.key ? { ...entry, messageId } : entry)) }))
-      if (!room) setNotice({ ns: 'record-thread', key: item.forFloor ? 'notice.noteAddedFloor' : 'notice.noteAdded', tone: 'success' }) // session 5 N24: a room is a plain chat
       void loadThread()
       void loadTimeline()
     } catch (error) {
@@ -853,7 +863,6 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
     try {
       const messageId = await postPortalReplyKeyed(api, key, { body: item.body, attachments: item.attachments, ...item.links, ...(item.namesNoOtherCustomer ? { namesNoOtherCustomer: true } : {}), ...(item.pricesInWordsOk ? { pricesInWordsOk: true } : {}) /* F-CP-147 */, ...(item.mentions && item.mentions.length > 0 ? { mentions: item.mentions } : {}) /* owr-s1-7b */ }, item.idempotencyKey)
       setWork((now) => ({ ...now, outbox: now.outbox.map((entry) => (entry.key === item.key ? { ...entry, messageId } : entry)) }))
-      setNotice({ ns: 'record-thread', key: 'notice.portalPosted', tone: 'success' })
       if (item.snapshot.followUp && item.snapshot.draft.mode === 'portal') void setFollowUp(messageId) // B-TH-289
       void loadThread()
     } catch (error) {
@@ -889,41 +898,43 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
   // tw- W1.4: a message on its way is the reader's own — on the right, in their run.
   const mineOf = { mine: true, senderKey: `USER:${session.user.id}` } as const
 
-  // ---- owr-s1-5 (5.5; S1-contract § 4): a floor note on an ORDER goes to its work order's thread (floor-notes); several open work orders →
-  // "Which work order?" from the answer's issues, then again with the one picked. Refusals in words (NO_WORK_ORDER, FLOOR_PRICE).
-  // An answer to a floor message (`answers`) goes where that message stands: the server finds its work order and basket, nobody picks one.
-  const sendFloor = async (body: string, attachments: readonly string[], workOrderId?: string, answers?: string) => {
+  // ---- a message for the floor of an ORDER stands in the chat of the work that is being made (floor-notes): everybody on the order, one work's
+  // people, or one basket's — as the box says it. An answer (`answers`) goes where the message it answers stands: nobody picks one.
+  const sendFloor = async (now: Work, answers?: string) => {
     setSending(true)
+    const to = floorToOf(now.draft, contextRef.current)
     try {
-      await postFloorNote(api, key.id, { body, attachments, ...(workOrderId ? { workOrderId } : {}), ...(answers ? { replyToMessageId: answers } : {}) }, newIdempotencyKey())
-      setFloorPick(null)
-      // owr-s1-14 (prototype chat.js:131 `UI.thread` stays as chosen after `chatPost`): the box stays on "For the floor" after the send.
-      setWork((latest) => ({ ...latest, draft: { mode: 'note', body: '', forFloor: true }, notes: [], files: [] }))
+      await postFloorNote(api, key.id, { body: bodyWithAbout(now.draft), attachments: sendable(now.files).map((file) => file.fileId as string), ...(answers ? { replyToMessageId: answers } : (to ?? {})) }, newIdempotencyKey())
+      // The box stays on the floor, to the same people.
+      setWork((latest) => ({ ...latest, draft: { mode: 'note', body: '', forFloor: true, ...(now.draft.floorTo ? { floorTo: now.draft.floorTo } : {}) }, notes: [], files: [] }))
       forgetDraft()
       void loadThread()
     } catch (error) {
-      const options = floorPickOf(error)
-      if (options) setFloorPick({ options, body, attachments })
-      else {
-        setFloorPick(null)
-        setNotice({ ns: 'record-thread-composer', key: sendRefusalKey(error), tone: 'warning' })
-      }
+      // The work changed since the page was read (another one started, this one is over): read again — the box asks whom, or says why not.
+      if (floorMoved(error)) {
+        patch({ draft: { ...workRef.current.draft, floorTo: undefined } })
+        void loadThread()
+      } else setNotice({ ns: 'record-thread-composer', key: sendRefusalKey(error), tone: 'warning' })
     } finally {
       setSending(false)
     }
   }
   // ---- owr-s1-5 (5.2; S1-contract § 4): a voice note — announced on the chat's voice route (its length only for the server's check, never
   // stored; the audience is the chip's), stored, completed, then sent as an office note or in the portal with the file alone.
-  const sendVoice = async (take: VoiceTake, audience: 'OFFICE' | 'PARTNER') => {
+  const sendVoice = async (take: VoiceTake, audience: VoiceAudience) => {
     setSending(true)
     try {
       const bytes = await take.blob.arrayBuffer()
       const contentType = voiceContentType(take.type)
-      const announced = await announceVoice(api, key, { originalName: voiceName(take.type, new Date()), contentType, sizeBytes: bytes.byteLength, sha256: await sha256Hex(bytes), durationSeconds: take.seconds, audience })
+      const announced = await announceVoice(api, key, { originalName: voiceName(take.type, new Date()), contentType, sizeBytes: bytes.byteLength, sha256: await sha256Hex(bytes), durationSeconds: take.seconds, audience: audience === 'PARTNER' ? 'PARTNER' : 'OFFICE' })
       await putToStore(announced.upload, new Blob([bytes], { type: contentType }))
       const { file } = await completeUpload(api, announced.file.id)
       if (file.status !== 'AVAILABLE') throw new Error('not available')
-      if (audience === 'PARTNER') await postPortalReplyKeyed(api, key, { body: '', attachments: [file.id] }, newIdempotencyKey())
+      if (audience === 'FLOOR') {
+        // To the same people the box names, as its words go (the server shows the file to that floor alone).
+        const draft = workRef.current.draft
+        await postFloorNote(api, key.id, { body: '', attachments: [file.id], ...(answersFloor(draft) && draft.link ? { replyToMessageId: draft.link.messageId } : (floorToOf(draft, contextRef.current) ?? {})) }, newIdempotencyKey())
+      } else if (audience === 'PARTNER') await postPortalReplyKeyed(api, key, { body: '', attachments: [file.id] }, newIdempotencyKey())
       else await postNoteKeyed(api, key, { body: '', mentions: [], attachments: [file.id], forFloor: false, amount: null }, newIdempotencyKey())
       void loadThread()
     } catch (error) {
@@ -953,14 +964,15 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
   }
 
   const send = () => {
-    const now = workRef.current
+    // "You wrote this for the office. Send it to …?" was answered with yes by the press itself.
+    const now = { ...workRef.current, draft: withoutCrossed(workRef.current.draft) }
     if (now.draft.mode === 'reply') {
       runCheck()
       return
     }
     // owr-s1-5 (5.5): For the floor on an order chat → its work order's floor notes.
     if (key.type === 'SalesOrder' && now.draft.mode === 'note' && (now.draft.forFloor || floorLocked(now.draft))) {
-      void sendFloor(bodyWithAbout(now.draft), sendable(now.files).map((file) => file.fileId as string), undefined, answersFloor(now.draft) ? now.draft.link?.messageId : undefined)
+      void sendFloor(now, answersFloor(now.draft) ? now.draft.link?.messageId : undefined)
       return
     }
     if (now.draft.mode === 'portal' && passesOn) {
@@ -1031,7 +1043,6 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
         if (snapshot.followUp) void setFollowUp(messageId) // B-TH-289
         // B-TH-236 (B-TH-048): "Sending to <customer>… · Undo" from the answer, before the next read of the mail list.
         if (email?.undoUntil) setUndoable((known) => new Map(known).set(messageId, { emailId: email.id, until: email.undoUntil! }))
-        setNotice({ ns: 'record-thread', key: 'notice.emailQueued', tone: 'success' })
         void loadThread()
         void loadEmails()
       } catch (error) {
@@ -1214,10 +1225,6 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
     onSend: send,
     // ---- owr-s1-5 (5.2, 5.5)
     onVoice: (take, audience) => void sendVoice(take, audience),
-    onFloorPick: (workOrderId) => {
-      if (floorPick) void sendFloor(floorPick.body, floorPick.attachments, workOrderId)
-    },
-    onFloorPickCancel: () => setFloorPick(null),
     // ---- end owr-s1-5
     // owr-s1-13 (look r8; prototype core.js defaultUI `thread:'customer'`): the column stands in the chat panel — a box nobody has
     // touched yet (Office note, no words, no files, no reply, no About, no amount) starts on the design's "Customer sees it": the portal

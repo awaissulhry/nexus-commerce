@@ -62,19 +62,6 @@
   .fw-cpb-door > span { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
 
-/* ── the list head's button, and the caption over the floor's rooms ────────────────────────────────────────────────────────── */
-.fw-cp-head.is-list { container-type: inline-size; }
-@container (max-width: 375px) {
-  .fw-cpb-open > span { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-}
-.fw-cpb-rooms-cap {
-  margin: 0;
-  padding: 8px 12px 4px;
-  font-size: 12px;
-  font-weight: var(--nds-font-weight-bold);
-  color: var(--nds-text-2);
-}
-
 /* ── the window "Chat with the floor" (760) ────────────────────────────────────────────────────────────────────────────────── */
 .fw-cpb-win { display: grid; gap: 14px; min-inline-size: 0; }
 .fw-cpb-part { display: grid; gap: 5px; min-inline-size: 0; }
