@@ -6,6 +6,7 @@ import { callTimes, isOpenCall, secondsOpen, typeOrder, type CallKind, type Call
 import type { CommandTx } from '../../../core/command'
 import { basketNameOfCode } from '../baskets/name'
 import type { CallContext } from './access'
+import { placeReaderOf } from './place-words'
 
 /**
  * Reading help calls and their types (B-W2b-35), for the office and the floor alike (each reads in its own scope: the
@@ -375,8 +376,10 @@ export async function callViews(db: Reader, rows: readonly CallRow[], context: C
   const people = await peopleOf(db, context, rows.map((row) => row.seenById), false)
   const waiting = await waitingOf(db, rows.map((row) => row.id))
   const elsewhere = rows.filter((row) => row.standsElsewhere)
-  const localeOf = await placeLocalesOf(db, elsewhere.map((row) => row.station.companyId))
+  const readPlace = await placeReaderOf(db, context, elsewhere.map((row) => ({ place: row.place, companyId: row.station.companyId })), await placeLocalesOf(db, elsewhere.map((row) => row.station.companyId)))
   return rows.map((row) => {
+    // In the language of who reads it.
+    const said = row.standsElsewhere ? readPlace({ place: row.place, companyId: row.station.companyId }) : null
     const team = row.type.responderTeamId ? (teams.get(row.type.responderTeamId) ?? null) : null
     const seenBy = row.seenById ? (people.get(row.seenById) ?? null) : null
     return {
@@ -387,8 +390,8 @@ export async function callViews(db: Reader, rows: readonly CallRow[], context: C
       open: isOpenCall(row.status),
       type: { id: row.type.id, code: row.type.code, kind: row.type.kind as CallKind, ...wordsOf(row.type.code, words) },
       // Where its sender stands: at this station, or (it only hangs here) the place its words say, or that nobody knows it yet.
-      station: { id: row.station.id, ...(row.standsElsewhere ? placeShown(row.place, localeOf(row.station.companyId), row.bundle ? basketNameOfCode(row.bundle.code) : null) : { code: row.station.code, name: row.station.name }) },
-      saidPlace: row.standsElsewhere ? { name: row.place } : null,
+      station: { id: row.station.id, ...(said ? placeShown(said.place, said.locale, row.bundle ? basketNameOfCode(row.bundle.code) : null) : { code: row.station.code, name: row.station.name }) },
+      saidPlace: said ? { name: said.place } : null,
       line: row.line && !row.standsElsewhere ? { id: row.line.id, code: row.line.code, name: row.line.name } : null,
       workOrder: row.workOrder ? { id: row.workOrder.id, number: row.workOrder.number } : null,
       bundle: row.bundle ? { id: row.bundle.id, code: row.bundle.code } : null,
