@@ -12,7 +12,7 @@ import {
   forMeContract,
   listCallsContract,
   listTypesContract,
-  onTheWayContract,
+  onTheWayContract, hereContract, notComingContract,
   outcomeContract,
   seenContract,
   sendContract,
@@ -63,6 +63,8 @@ export default defineRoutes('production.calls', manifest, async (app) => {
   app.post('/production/calls/:callId/seen', { schema: seenContract }, async (request) => answerCall(request, request.params.callId, 'SEEN', request.body, idempotencyKeyFrom(request)))
 
   app.post('/production/calls/:callId/on-the-way', { schema: onTheWayContract }, async (request) => answerCall(request, request.params.callId, 'ON_THE_WAY', request.body, idempotencyKeyFrom(request)))
+  app.post('/production/calls/:callId/here', { schema: hereContract }, async (request) => answerCall(request, request.params.callId, 'HERE', request.body, idempotencyKeyFrom(request)))
+  app.post('/production/calls/:callId/not-coming', { schema: notComingContract }, async (request) => answerCall(request, request.params.callId, 'NOT_COMING', request.body, idempotencyKeyFrom(request)))
 
   app.post('/production/calls/:callId/solve', { schema: solveContract }, async (request) => answerCall(request, request.params.callId, 'SOLVED', request.body, idempotencyKeyFrom(request)))
 

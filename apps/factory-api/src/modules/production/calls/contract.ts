@@ -4,7 +4,7 @@ import {
   CALL_KINDS,
   CALL_LIMITS,
   CALL_STATUSES,
-  CALL_STEPS,
+  CALL_MOVES,
   CALL_TILES,
   CALL_VIEWS,
   isRequestedQuantity,
@@ -80,6 +80,12 @@ export const callOut = output({
   siteId: id(),
   status: z.enum(CALL_STATUSES),
   open: z.boolean(),
+  /** Closed by the system: nobody had closed it, and its person called anew. */
+  lapsed: z.boolean(),
+  /** A person hurt: open, and no sign of life for half an hour. It never answers a press of today. */
+  old: z.boolean(),
+  /** Its last sign of life: a screen with no network counts from it. Null: every other kind. */
+  aliveAt: z.string().nullable(),
   type: output({ id: id(), code: z.string(), kind: z.enum(CALL_KINDS), ...typeWords }),
   /** Where it was sent from; a sender who stood at no station: the place they said, or words that it is not known (`saidPlace`). */
   station: place,
@@ -120,6 +126,8 @@ export const callRecordOut = callOut.extend({
   /** Who is coming (design floor.help "Paolo · maintenance · on the way"), while open. */
   coming: output({ step: z.enum(['SEEN', 'ON_THE_WAY']), by: person.nullable(), team: place.nullable() }).nullable(),
   resolutionNote: z.string().nullable(),
+  /** A person hurt: everybody who comes, since when, and since when they are there (null: not yet). `me`: the reader. */
+  comers: z.array(output({ by: person.nullable(), me: z.boolean(), at: z.string(), here: z.string().nullable() })),
   /** For its caller, while it waits: who has it now (./heard.ts); null: not asked here, or it could not be read. */
   heard: heardOut.nullable(),
   waiting: output({ blockId: id(), code: z.string(), status: z.string(), startedAt: z.string(), endedAt: z.string().nullable() }).nullable(),
@@ -228,6 +236,12 @@ export const forMeContract = defineContract({
           minutes: z.number().int(),
           escalated: z.boolean(),
           mine: z.boolean(),
+          /** A person hurt: the reader is there; who else comes; how often it was rung again (a new ring sounds again). */
+          here: z.boolean(),
+          comers: z.array(output({ name: z.string().nullable(), office: z.boolean(), minutes: z.number().int(), here: z.boolean() })),
+          rung: z.number().int(),
+          /** The reader was on the way, and somebody else closed it a moment ago: who (a role). Null: it is open. */
+          closed: z.enum(CALL_CLOSERS).nullable(),
         }),
       ),
     }),
@@ -239,6 +253,9 @@ export const forMeContract = defineContract({
 const answerBody = { version: version().optional(), occurredAt: instant().optional() }
 export const seenContract = defineContract({ params: callParams, body: input(answerBody), response: { 200: callAnswer } })
 export const onTheWayContract = defineContract({ params: callParams, body: input(answerBody), response: { 200: callAnswer } })
+/** A person hurt: who comes says that they are there, or that they cannot come after all. */
+export const hereContract = defineContract({ params: callParams, body: input(answerBody), response: { 200: callAnswer } })
+export const notComingContract = defineContract({ params: callParams, body: input(answerBody), response: { 200: callAnswer } })
 export const solveContract = defineContract({
   params: callParams,
   body: input({
@@ -268,7 +285,7 @@ export const outcomeContract = defineContract({
 /** A step of a call queued on a tablet (floor-sync `andon.call.answer`): a responder's, or the station's own close. */
 export const queuedAnswerBody = input({
   callId: id(),
-  step: z.enum(CALL_STEPS),
+  step: z.enum(CALL_MOVES),
   version: version().optional(),
   occurredAt: instant().optional(),
   resolutionCode: z.string().trim().regex(RESOLUTION_CODE).optional(),

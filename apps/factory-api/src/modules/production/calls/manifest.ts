@@ -19,6 +19,8 @@ export const manifest = defineManifest({
   'GET /production/calls/board': { audiences: ['office', 'floor'], permission: 'production.calls.view', scope: 'record' },
   'POST /production/calls/:callId/seen': { audiences: ['office', 'floor'], permission: 'production.calls.answer', scope: 'record' },
   'POST /production/calls/:callId/on-the-way': { audiences: ['office', 'floor'], permission: 'production.calls.answer', scope: 'record' },
+  'POST /production/calls/:callId/here': { audiences: ['office', 'floor'], permission: 'production.calls.answer', scope: 'record' },
+  'POST /production/calls/:callId/not-coming': { audiences: ['office', 'floor'], permission: 'production.calls.answer', scope: 'record' },
   'POST /production/calls/:callId/solve': { audiences: ['office', 'floor'], permission: 'production.calls.answer', scope: 'record' },
   'POST /production/calls/:callId/cancel': { audiences: ['office', 'floor'], permission: 'production.calls.answer', scope: 'record' },
   'POST /production/calls/:callId/outcome': { audiences: ['office'], permission: 'production.calls.answer', scope: 'record' },

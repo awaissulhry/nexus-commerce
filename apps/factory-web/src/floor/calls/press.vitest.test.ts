@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CallForMe } from './api'
-import { buttonsOf, drawnCard, PRESS_PAUSE_MS, pressCard, savedCard, ticksOf, type Cards, type CardWord, type SentAnswers } from './model'
+import { buttonsOf, drawnCard, PRESS_PAUSE_MS, pressCard, savedCard, shownCalls, ticksOf, waitingOf, type Cards, type CardWord, type SentAnswers } from './model'
 
 /**
  * A finger on the card of a call: it taps the button that stands in the FIRST place, whatever that button says by then. Two taps are one
@@ -19,6 +19,10 @@ const call = (hurt: boolean, mine = false): CallForMe => ({
   sentAt: new Date(0).toISOString(),
   escalated: false,
   mine,
+  here: false,
+  comers: [],
+  rung: 0,
+  closed: null,
 })
 
 /**
@@ -26,6 +30,7 @@ const call = (hurt: boolean, mine = false): CallForMe => ({
  * to the office, in order.
  */
 function tapFirst(what: CallForMe, times: readonly number[], saves: number, draws: number): string[] {
+  // A finger that waits long enough says "I am here" with its next press: the office has the first answer by then.
   let cards: Cards = {}
   let sent: SentAnswers = {}
   let screen = buttonsOf(what, undefined, null)[0]!.word
@@ -81,25 +86,39 @@ describe('two taps on "I am coming" are one press', () => {
   })
 
   it('tapping on and on in the same place never closes the call of a hurt person', () => {
-    expect(tapFirst(call(true), Array.from({ length: 200 }, (_, index) => index * 300), 100, 20)).toEqual(['ON_THE_WAY'])
-    expect(tapFirst(call(true), Array.from({ length: 40 }, (_, index) => index * 1_500), 100, 20)).toEqual(['ON_THE_WAY'])
+    for (const times of [Array.from({ length: 200 }, (_, index) => index * 300), Array.from({ length: 40 }, (_, index) => index * 1_500)]) expect(tapFirst(call(true), times, 100, 20)).not.toContain('SOLVED')
   })
 })
 
 describe('coming, here, solved', () => {
-  it('a person hurt: after "I am coming" stands "I am here"; "Solved" asks once if the person is helped, "not yet" first', () => {
-    const words = (mine: boolean, stage: 'here' | 'asking' | null) => buttonsOf(call(true, mine), undefined, stage).map((button) => button.word)
-    expect(words(false, null)).toEqual(['coming'])
-    expect(words(true, null)).toEqual(['here'])
-    expect(words(true, 'here')).toEqual(['solved'])
-    expect(words(true, 'asking')).toEqual(['notYet', 'helped'])
-    const at = (cards: Cards, word: CardWord, now: number) => pressCard(cards, call(true, true), undefined, word, now)!
-    const here = at({}, 'here', 0)
-    expect(here.send).toBeNull()
-    const asking = at(here.cards, 'solved', 5_000)
+  const words = (what: CallForMe, stage: 'asking' | null = null, sent?: SentAnswers[string]) => buttonsOf(what, sent, stage).map((button) => button.word)
+  const at = (cards: Cards, what: CallForMe, word: CardWord, now: number) => pressCard(cards, what, undefined, word, now)!
+  it('a person hurt: after "I am coming" stands "I am here", beside it "I cannot come"; "Solved" asks once if the person is helped, "not yet" first', () => {
+    const here = { ...call(true, true), here: true }
+    expect(words(call(true))).toEqual(['coming'])
+    expect(words(call(true, true))).toEqual(['here', 'cannot'])
+    expect(words(here)).toEqual(['solved', 'cannot'])
+    expect(words(here, 'asking')).toEqual(['notYet', 'helped'])
+    expect(at({}, call(true, true), 'here', 0).send).toBe('HERE')
+    const asking = at({}, here, 'solved', 5_000)
     expect([asking.send, asking.cards.c!.stage]).toEqual([null, 'asking'])
-    expect(at(asking.cards, 'notYet', 10_000)).toMatchObject({ send: null, cards: { c: { stage: 'here' } } })
-    expect(at(asking.cards, 'helped', 10_000).send).toBe('SOLVED')
+    expect(at(asking.cards, here, 'notYet', 10_000)).toMatchObject({ send: null, cards: { c: { stage: null } } })
+    expect(at(asking.cards, here, 'helped', 10_000).send).toBe('SOLVED')
+  })
+
+  it('"I cannot come" takes it back at any time, and the first button is there again', () => {
+    for (const what of [call(true, true), { ...call(true, true), here: true }]) expect(at({}, what, 'cannot', 0).send).toBe('NOT_COMING')
+    expect(words(call(true, true), null, { step: 'NOT_COMING', clientEventId: 'e', ticks: 'saved' })).toEqual(['coming'])
+  })
+
+  it('somebody else closed the call I was coming to: one button, and then the card goes', () => {
+    const closed: CallForMe = { ...call(true, true), status: 'CANCELLED', closed: 'HERE' }
+    expect(words(closed)).toEqual(['ok'])
+    const read = at({}, closed, 'ok', 0)
+    expect(read.send).toBeNull()
+    expect(shownCalls([closed], {}, {})).toHaveLength(1)
+    expect(shownCalls([closed], {}, read.cards)).toHaveLength(0)
+    expect(waitingOf([closed], {})).toBe(0)
   })
 
   it('a button that stands there no more takes no press', () => {

@@ -2,7 +2,7 @@ import { ANONYMOUS_KINDS, EMERGENCY_NUMBER, INCIDENT_KINDS, INCIDENT_LIMITS, KIN
 import type { Locale } from '../../../lib/i18n/locales'
 import { answersNextPress, SAFETY_CODE } from '@nexus/factory-domain/production/calls/place'
 import type { CallType, HelpCall, HelpStation } from '../help/api'
-import { callWords } from '../help/model'
+import { callWords, isOld } from '../help/model'
 
 /**
  * Report an incident's rules (B-W2b-137, SCR-230; design floor.incident, QHS-265; on the merged API of B-W2b-125). Pure, so the
@@ -269,7 +269,8 @@ export function photoHeld(input: { readonly online: boolean; readonly count: num
  */
 export function hurtCallOf(station: Pick<HelpStation, 'open'> | null, now: Date, sentId: string | null = null): HelpCall | null {
   // The one this screen sent, by its id: a call that names nobody holds the button only for a moment, its sender still says where they are.
-  return station?.open.find((call) => call.id === sentId) ?? station?.open.find((call) => call.type.code === SAFETY_CODE && answersNextPress({ code: call.type.code, named: Boolean(call.caller), sentAt: new Date(call.sentAt) }, now)) ?? null
+  // An old one that nobody closed is never "help is called" of today: the red button is there, and its press is a new call.
+  return station?.open.find((call) => call.id === sentId) ?? station?.open.find((call) => call.type.code === SAFETY_CODE && !isOld(call, now) && answersNextPress({ code: call.type.code, named: Boolean(call.caller), sentAt: new Date(call.sentAt) }, now)) ?? null
 }
 
 /** The site's own kind for a person hurt, for its name on the button; null: the site has none, or nothing is read yet. */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { hearersOf, type FloorEar, type HeardCall } from './hearers'
+import { hearersOf, officeHears, type FloorEar, type HeardCall } from './hearers'
 
 const ear = (workerId: string, extra: Partial<FloorEar> = {}): FloorEar => ({ workerId, answers: true, firstAider: false, on: true, leader: false, inspector: false, technician: false, teamIds: [], leads: [], ...extra })
 const leaderOf = (workerId: string, team: string, extra: Partial<FloorEar> = {}) => ear(workerId, { leader: true, teamIds: [team], leads: [team], ...extra })
@@ -83,5 +83,20 @@ describe('who hears a call for help', () => {
 
   it('the ask for a locked basket goes to leaders only: nobody else can answer it', () => {
     expect(hearersOf(call('ASK_ACCESS', { onOrder: true }), [off(red), inspector, technician])).toEqual({ at: 'FLOOR', workerIds: ['red-lead'], now: [] })
+  })
+})
+
+describe('the bell of the office', () => {
+  const nobody = { answers: false, responder: false, keepsCalls: false, safety: false, firstAider: false }
+  it('a person hurt rings also for the safety officer and a first aider of the office, with no right to answer; no other call does', () => {
+    for (const own of ['safety', 'firstAider'] as const) {
+      expect(officeHears(true, { ...nobody, [own]: true }), own).toBe(true)
+      expect(officeHears(false, { ...nobody, [own]: true }), own).toBe(false)
+    }
+    expect(officeHears(true, nobody)).toBe(false)
+    for (const own of ['responder', 'keepsCalls'] as const) {
+      expect(officeHears(false, { ...nobody, answers: true, [own]: true }), own).toBe(true)
+      expect(officeHears(true, { ...nobody, [own]: true }), own).toBe(false)
+    }
   })
 })
