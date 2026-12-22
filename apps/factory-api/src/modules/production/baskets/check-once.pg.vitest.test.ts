@@ -1529,7 +1529,7 @@ describe('a new factory: from "Fill in" to the label that prints when the piece 
     expect(kindsOf(made)).toEqual(['MEASURES_TO_CHECK', 'DECLARATION_OF_CONFORMITY it', 'USER_INFORMATION it'])
     // The piece says the same as the plan: the language that is missing, by name.
     const basket = BASKETS.start[1]!
-    expect((await basketRead(bench, basket)).check.rights.waits).toEqual([expect.objectContaining({ code: 'DOCUMENTS', languages: ['it'] }), LOOK])
+    expect((await basketRead(bench, basket)).check.rights.waits).toEqual([expect.objectContaining({ code: 'DOCUMENTS', languages: ['it'], lacks: ['DECLARATION_OF_CONFORMITY', 'USER_INFORMATION'].map((paper) => ({ paper, languages: ['it'] })) }), LOOK])
     const revisionId = (await admin<{ r: string }>('SELECT "styleRevisionId"::text AS r FROM "WorkOrder" WHERE id = $1', [WO.start.id]))[0]!.r
     await fileTravelDocuments(app, 'docs', A.style, revisionId, 'it')
     expect(kindsOf(await plan())).toEqual(['MEASURES_TO_CHECK'])

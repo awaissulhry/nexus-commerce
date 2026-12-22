@@ -77,6 +77,8 @@ export const waitOut = output({
   papers: z.array(z.enum(PAPERS)),
   /** DOCUMENTS: the languages those papers are not on file in; empty: there is no such paper at all. */
   languages: z.array(z.string()),
+  /** DOCUMENTS: each of those papers with its own languages, so that a screen says each missing paper once, with its button. */
+  lacks: z.array(output({ paper: z.enum(PAPERS), languages: z.array(z.string()) })),
   /** The override code this wait is passed with, by whoever may release the basket, with a reason; null: no reason passes it. */
   pass: z.string().nullable(),
   /** LABELS: why none can be printed. */

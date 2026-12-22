@@ -11,7 +11,7 @@ import { basketNameOf } from '../../../../lib/production/basket-name'
 import { StoreThumbnail } from '../../../../lib/store-address/StoreThumbnail'
 import { ReadState } from '../../_shared/parts'
 import type { WaitingRow } from '../api'
-import { aheadGroups, aheadOf, allGood, CHECK_NS, customerName, faulted, faultsOf, GROUPS, isAllMarked, marked, mayGoWithout, NOTE_MAX, pieceName, pointsOf, pressHeld, pressWords, splitOf, stillWaits, type GroupId, type Point } from '../model'
+import { aheadGroups, aheadOf, allGood, CHECK_NS, customerName, faulted, faultsOf, GROUPS, isAllMarked, marked, mayGoWithout, NOTE_MAX, pieceName, pointsOf, pressHeld, pressWords, splitOf, stillWaits, thingKey, type GroupId, type Point } from '../model'
 import type { OnAction, QualityCheckModel } from './model'
 import { WaitLine } from './Outcome'
 import { WithoutLabel } from './WithoutLabel'
@@ -89,9 +89,9 @@ export function CheckPane({ model, rows, onAction }: { readonly model: QualityCh
         <>
           {missing.length > 0 ? (
             <Banner tone="warning" title={t('ahead.title')}>
-              <ul className="fw-q-lines">
+              <ul className="fw-qc-things">
                 {missing.map(({ wait, sizes }) => (
-                  <WaitLine key={`${wait.code}:${sizes ?? ''}`} wait={wait} sizes={sizes} prefix={model.prefix} labelAct={model.labelAct} may={model.mayLabel} />
+                  <WaitLine key={`${thingKey(wait)}:${wait.labelWhy?.size ?? ''}:${sizes ?? ''}`} wait={wait} sizes={sizes} prefix={model.prefix} labelAct={model.labelAct} may={model.mayLabel} />
                 ))}
               </ul>
               {asksLabel ? <WithoutLabel reason={model.labelReason} busy={model.busy} onReason={(reason) => onAction({ type: 'labelReason', reason })} /> : null}

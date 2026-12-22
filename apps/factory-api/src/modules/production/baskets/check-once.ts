@@ -55,7 +55,7 @@ import { assertFloorReady, forWhomOf, pressPrinter } from '../serials/facts'
 import { labelStopOf, labelWhyOf, type LabelStop } from '../serials/stop'
 import { readCells, type LabelPrinterRow } from '../serials/store'
 import type { Paper, PassAndReleaseAnswer, PassAndReleaseBody, PassManyBody } from './check-once-contract'
-import { clearsIt, paperLanguagesOf, papersOf } from './check-state'
+import { clearsIt, lacksOf, paperLanguagesOf, papersOf } from './check-state'
 import { readBasket } from './read'
 import { NOT_A_BASKET_WORDS, readEdits, readMoves } from './store'
 
@@ -234,7 +234,7 @@ interface Passed {
   readonly resumed: boolean
   readonly inspection: { readonly id: string; readonly number: string | null }
   readonly release: { readonly id: string; readonly number: string | null; readonly releasedAt: string } | null
-  readonly waits: { readonly code: ReleaseWait['code']; readonly message: string; readonly fix: string; readonly papers?: readonly Paper[]; readonly languages?: readonly string[]; readonly pass?: string | null; readonly label?: LabelWait | null; readonly labelWhy?: LabelRefusal['why'] }[]
+  readonly waits: { readonly code: ReleaseWait['code']; readonly message: string; readonly fix: string; readonly papers?: readonly Paper[]; readonly languages?: readonly string[]; readonly lacks?: readonly { readonly paper: Paper; readonly languages: readonly string[] }[]; readonly pass?: string | null; readonly label?: LabelWait | null; readonly labelWhy?: LabelRefusal['why'] }[]
   readonly scanId: string | null
   readonly printerId: string | null
   readonly printed: PrintedLine[]
@@ -371,7 +371,7 @@ async function pressInCommand(tools: CommandTools, seen: Looked, body: PassAndRe
     resumed: stage.kind === 'RELEASE',
     inspection: { id: inspectionId, number: inspection.number },
     release,
-    waits: waits.map(({ code, message, fix, label, labelWhy }) => ({ code, message, fix, papers: papersOf(code, gate), languages: paperLanguagesOf(code, gate), pass: waitPassedBy(code, gate.facts.tracking, label), label: label ?? null, ...(labelWhy ? { labelWhy } : {}) })),
+    waits: waits.map(({ code, message, fix, label, labelWhy }) => ({ code, message, fix, papers: papersOf(code, gate), languages: paperLanguagesOf(code, gate), lacks: lacksOf(code, gate), pass: waitPassedBy(code, gate.facts.tracking, label), label: label ?? null, ...(labelWhy ? { labelWhy } : {}) })),
     scanId,
     printerId: seen.printer.printer?.id ?? null,
     printed,
@@ -408,7 +408,7 @@ async function answerOf(caller: CommandCaller, context: Inspector, passed: Passe
     release: passed.release,
     waits: passed.waits.map((wait) => {
       const who = people.get(wait.code)
-      return { ...wait, paper: isPaperWait(wait.code), people: who?.people ?? [], toldAt: who?.toldAt ? toUtcIso(who.toldAt) : null, mine: clearsIt(context, wait.code, header), styleId: header.styleId, papers: [...(wait.papers ?? [])], languages: [...(wait.languages ?? [])], pass: wait.pass ?? null, label: wait.label ?? null, labelWhy: labelWhyOf(wait.labelWhy) }
+      return { ...wait, paper: isPaperWait(wait.code), people: who?.people ?? [], toldAt: who?.toldAt ? toUtcIso(who.toldAt) : null, mine: clearsIt(context, wait.code, header), styleId: header.styleId, papers: [...(wait.papers ?? [])], languages: [...(wait.languages ?? [])], lacks: (wait.lacks ?? []).map(({ paper, languages }) => ({ paper, languages: [...languages] })), pass: wait.pass ?? null, label: wait.label ?? null, labelWhy: labelWhyOf(wait.labelWhy) }
     }),
     labels: { printed: passed.printed.reduce((sum, line) => sum + line.count, 0), problem },
     replayed,

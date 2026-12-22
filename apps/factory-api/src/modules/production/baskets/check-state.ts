@@ -80,6 +80,10 @@ export const papersOf = (code: ReleaseWait['code'], gate: Pick<CellGate, 'facts'
 /** The languages those papers are not on file in (the label speaks them, so they do too); empty: there is no such paper at all. */
 export const paperLanguagesOf = (code: ReleaseWait['code'], gate: Pick<CellGate, 'facts'>): string[] => (code === 'DOCUMENTS' ? [...new Set(gate.facts.documents.flatMap((document) => document.languages ?? []))] : [])
 
+/** The same, paper by paper. */
+export const lacksOf = (code: ReleaseWait['code'], gate: Pick<CellGate, 'facts'>): { paper: Paper; languages: string[] }[] =>
+  papersOf(code, gate).map((paper) => ({ paper, languages: [...new Set(gate.facts.documents.filter((document) => document.code === paper).flatMap((document) => document.languages ?? []))] }))
+
 /** A wait with, for a label, why none can be printed. */
 type Wait = ReleaseWait & { readonly label?: LabelWait; readonly labelWhy?: LabelRefusal['why'] }
 
@@ -92,6 +96,7 @@ const waitViewOf = (context: Inspector, header: FinalHeader, gate: CellGate, wai
   styleId: header.styleId,
   papers: papersOf(wait.code, gate),
   languages: paperLanguagesOf(wait.code, gate),
+  lacks: lacksOf(wait.code, gate),
   pass: waitPassedBy(wait.code, gate.facts.tracking, wait.label),
   label: wait.label ?? null,
   labelWhy: labelWhyOf(wait.labelWhy),

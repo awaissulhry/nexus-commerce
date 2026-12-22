@@ -1,4 +1,4 @@
-import { createElement, type ReactElement } from 'react'
+import { createElement, type ReactElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import type { ApiClient, HttpMethod, RequestOptions } from '../../../lib/api/client'
@@ -6,7 +6,7 @@ import { messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
 import { passBaskets, sendBack, type Wait } from './api'
 import { checkBasket, checksRead, releasedRow, waitingRow } from './fixtures'
-import { aheadGroups, aheadOf, allGood, allOf, backMoves, CHECK_NS, customersOf, draftFor, faulted, groupsOf, labelReasonOf, marked, NEW_DRAFT, outcomeOf, passBody, pointsOf, pressHeld, pressWords, readsFor, releaseHeldBy, sinceOf, splitOf, stillThere, stillWaits, toggled, wayTo, type Draft } from './model'
+import { aheadGroups, aheadOf, allGood, allOf, asksSaid, backMoves, CHECK_NS, customersOf, draftFor, eachThing, faulted, groupsOf, labelReasonOf, marked, NEW_DRAFT, outcomeOf, passBody, pointsOf, pressHeld, pressWords, readsFor, releaseHeldBy, sinceOf, splitOf, stillThere, stillWaits, toggled, wayTo, type Draft } from './model'
 import type { QualityCheckModel } from './view/model'
 import { WaitLine } from './view/Outcome'
 import { QualityCheckView } from './view/QualityCheckView'
@@ -20,6 +20,7 @@ const XL = waitingRow({ bundleId: 'bnd-2', code: 'B-000392', size: 'XL', workOrd
 const RELEASE = waitingRow({ bundleId: 'bnd-3', code: 'B-000393', state: 'RELEASE' })
 const PAPER = { code: 'CERTIFICATE', message: '', fix: '', paper: true, people: [{ name: 'Seed Owner', where: 'OFFICE' as const }], toldAt: null, mine: true, styleId: 'style-1', papers: [] }
 const LABEL = { ...PAPER, code: 'LABELS', paper: false, pass: 'GARMENT_LABELS_OUTSIDE', label: 'NO_TEMPLATE' }
+const papersOnly = { ...PAPER, code: 'DOCUMENTS' }
 const PLAN = waitingRow({ bundleId: 'bnd-4', code: 'B-000394', way: { way: 'PAGE', why: 'PLAN', inspectionId: null } })
 const OTHER = waitingRow({ bundleId: 'bnd-5', code: 'B-000388', customer: { code: 'SEED-C2', name: 'Seed Riders' }, salesOrderId: 'so-2', orderNumber: 'SEED-SO-0107', workOrderId: 'wo-2', late: true })
 const POINTS = pointsOf([checkBasket()])
@@ -34,7 +35,8 @@ describe('a garment label that cannot print: why, and the one thing to do', () =
   it('the printer is there and too small: the printer and both sizes, with "Change the printer"', () => {
     const small = { label: 'PRINTER_TOO_SMALL', labelWhy: { ...NOTHING, printer: { id: 'p-1', code: 'LBL-1', widthMm: 100, heightMm: 50 }, label: { widthMm: '50', heightMm: '80' } } }
     expect(line(small)).toContain('The label printer LBL-1 holds 100 × 50 mm, this label is 50 × 80 mm.')
-    expect(line(small)).toContain('You can release it without the label, with a reason.')
+    // The reason is asked under the list, once: no line of it speaks of one.
+    expect(line(small)).not.toMatch(/reason|You can/)
     expect(line(small)).toContain('href="/w/A/admin/devices?mode=printers&change=p-1"')
     expect(line(small, may, 'it')).toContain('La stampante di etichette LBL-1 contiene 100 × 50 mm, questa etichetta è 50 × 80 mm.')
     // Who does not keep the printers reads why, and gets no button that says no.
@@ -51,7 +53,7 @@ describe('a garment label that cannot print: why, and the one thing to do', () =
 
   it('a garment made to measure: the measure that is missing is added, the measures nobody confirmed are looked at, each with one button', () => {
     const waits = { label: 'PERSON_TO_CHECK', labelWhy: { ...NOTHING, profileId: 'profile-1' } }
-    expect(line(waits)).toContain('This garment is made to measure, and nobody has confirmed the measures yet. You can release it without the label, with a reason.')
+    expect(line(waits)).toContain('This garment is made to measure, and nobody has confirmed the measures yet.')
     expect(line(waits)).toContain('href="/w/A/sales/made-to-measure/profile-1?do=review"')
     expect(line(waits, { ...may, personReview: false })).not.toContain('<a')
     const bare = { ...waits, label: 'NO_PERSON_MEASURES' }
@@ -65,7 +67,6 @@ describe('a garment label that cannot print: why, and the one thing to do', () =
   it('a certificate that waits for an answer, or a rule: said, with the way to it, and no reason is offered', () => {
     const held = line({ label: 'CERTIFICATE', pass: null })
     expect(held).toContain('Its certificate must be looked at first: a change waits for its answer.')
-    expect(held).not.toContain('with a reason')
     expect(line({ label: 'RULE', pass: null, message: 'Artwork 2 is not approved.' })).toContain('A rule stops its garment label. Artwork 2 is not approved.')
   })
 
@@ -73,9 +74,23 @@ describe('a garment label that cannot print: why, and the one thing to do', () =
     expect(line({ label: 'NOT_PRINTABLE', message: 'Certificate 1 grants class AA.' })).toContain('Its garment label cannot be printed. Certificate 1 grants class AA.')
   })
 
-  it('a paper that is missing in one language says the language', () => {
-    expect(line({ code: 'DOCUMENTS', label: null, pass: null, papers: ['DECLARATION_OF_CONFORMITY', 'USER_INFORMATION'], languages: ['it'] })).toContain('Missing in Italian: the EU declaration and the paper for the user.')
-    expect(line({ code: 'DOCUMENTS', label: null, pass: null, papers: ['DECLARATION_OF_CONFORMITY'], languages: [] })).toContain('The EU declaration or the paper for the user is missing.')
+  it('a paper that is missing in one language says the language; two papers are two lines, each with its own button', () => {
+    const papers = { ...LABEL, code: 'DOCUMENTS', label: null, pass: null, papers: ['DECLARATION_OF_CONFORMITY', 'USER_INFORMATION'], languages: ['en', 'it'], lacks: [{ paper: 'DECLARATION_OF_CONFORMITY', languages: ['it'] }, { paper: 'USER_INFORMATION', languages: ['en', 'it'] }] }
+    const [declaration, leaflet] = eachThing([papers]).map((wait) => line(wait))
+    expect(declaration).toContain('The EU declaration is missing in Italian.')
+    expect(declaration).toContain('href="/w/A/compliance/declarations?new=1&style=style-1&newKind=DECLARATION_OF_CONFORMITY&lang=it"')
+    expect(leaflet).toContain('The paper for the user is missing in English and Italian.')
+    expect(leaflet).toContain('newKind=USER_INFORMATION')
+    expect(eachThing([{ ...papers, papers: [], lacks: [] }])).toHaveLength(1)
+    expect(line({ ...papers, papers: ['USER_INFORMATION'], languages: [], lacks: [] })).toContain('The paper for the user is missing.')
+    expect(aheadGroups([L], new Map([[L.bundleId, [papers]]]))).toHaveLength(2)
+  })
+
+  it('a label that is made right here: what its print asks stands in the same list, and what the release says already is not said again', () => {
+    expect(asksSaid([papersOnly, LABEL])).toEqual(['PAPER'])
+    expect(asksSaid([PAPER])).toEqual(['CERTIFICATE'])
+    const drawn = renderToStaticMarkup(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', [CHECK_NS]) }, createElement(WaitLine, { wait: LABEL, prefix: '/w/A', may, labelAct: (styleId: string, said: ReactNode) => createElement('li', { 'data-style': styleId }, said) })))
+    expect(drawn).toBe('<li data-style="style-1"><span>This order was started without a garment label.</span></li>')
   })
 
   it('two sizes with two different reasons are two lines', () => {
@@ -316,7 +331,7 @@ describe('the page', () => {
     const withPaper = (mine: boolean) => page({ chosen: ['bnd-1'], baskets: { value: [checkBasket({ check: { rights: { ...rights, waits: [{ ...PAPER, mine }] }, standing: null } })], problem: null }, draft: GOOD })
     const mine = withPaper(true)
     expect(mine).toContain('The check can be done now. The release waits:')
-    expect(mine).toContain('The certificate is missing. You can solve this.')
+    expect(mine).toContain('The certificate is missing.')
     expect(mine).toContain('href="/w/SEED/compliance/certificates?new=1"')
     expect(mine).toContain('Add the certificate')
     expect(mine).not.toContain('Who can:')
@@ -330,17 +345,17 @@ describe('the page', () => {
     const rights = { mayPass: true, mayOverFault: true, statementNeeded: false, waits: [LABEL] }
     const bare = { value: [checkBasket({ check: { rights, standing: null } })], problem: null }
     const open = page({ chosen: ['bnd-1'], baskets: bare, draft: GOOD })
-    for (const words of ['This order was started without a garment label.', 'You can release it without the label, with a reason.', 'Without the label: why?', 'The label is on the garment already.', 'In your words']) expect(open).toContain(words)
+    for (const words of ['This order was started without a garment label.', 'Release it without the label: why?', 'The label is on the garment already.', 'In your words']) expect(open).toContain(words)
     expect(open).not.toContain('Passed and release')
     expect(page({ chosen: ['bnd-1'], baskets: bare, draft: GOOD, labelReason: 'The label is on the garment already.' })).toContain('Passed and release')
     // A number on each garment: no reason passes it; the label is made here, in one press.
-    const numbered = page({ chosen: ['bnd-1'], baskets: { value: [checkBasket({ check: { rights: { ...rights, waits: [{ ...LABEL, pass: null, people: [] }] }, standing: null } })], problem: null }, draft: GOOD, labelAct: (styleId) => createElement('button', { type: 'button' }, `Make the standard label (${styleId})`) })
+    const numbered = page({ chosen: ['bnd-1'], baskets: { value: [checkBasket({ check: { rights: { ...rights, waits: [{ ...LABEL, pass: null, people: [] }] }, standing: null } })], problem: null }, draft: GOOD, labelAct: (styleId, said) => createElement('li', null, said, createElement('button', { type: 'button' }, `Make the standard label (${styleId})`)) })
     expect(numbered).toContain('Each garment of this product has its own number, and the label carries it.')
     expect(numbered).toContain('Make the standard label (style-1)')
-    expect(numbered).not.toContain('Without the label: why?')
+    expect(numbered).not.toContain('Release it without the label: why?')
     const standing = { inspectionId: 'insp-1', passedAt: '2026-12-22T09:31:00.000Z', mine: true, faults: null, waits: [LABEL], secondPerson: null, mayRelease: true }
     const waits = page({ chosen: ['bnd-3'], baskets: { value: [checkBasket({ basket: { id: 'bnd-3', code: 'B-000393', workOrderId: 'wo-1' }, check: { rights: null, standing } })], problem: null } })
-    expect(waits).toContain('Without the label: why?')
+    expect(waits).toContain('Release it without the label: why?')
     expect(waits).toContain('Say first why it goes without the garment label.')
   })
 

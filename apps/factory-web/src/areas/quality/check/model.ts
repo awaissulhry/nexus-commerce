@@ -199,7 +199,7 @@ export function aheadOf(rows: readonly WaitingRow[], baskets: readonly CheckBask
 export function aheadGroups(rows: readonly WaitingRow[], ahead: ReadonlyMap<string, readonly Wait[]>): readonly { readonly wait: Wait; readonly sizes: string | null }[] {
   const found = new Map<string, { wait: Wait; rows: WaitingRow[] }>()
   for (const row of rows) {
-    for (const wait of ahead.get(row.bundleId) ?? []) {
+    for (const wait of eachThing(ahead.get(row.bundleId) ?? [])) {
       const key = [wait.code, wait.styleId, ...(wait.papers ?? []), ...(wait.languages ?? []), wait.label ?? '', JSON.stringify(wait.labelWhy ?? null), knownWait(wait.code) ? '' : wait.message].join('|')
       const one = found.get(key)
       if (one) one.rows.push(row)
@@ -277,6 +277,17 @@ export interface LabelRights {
   readonly personReview: boolean
 }
 
+/** Each missing thing as a line of its own, with its own button: two papers are two lines. */
+export const eachThing = (waits: readonly Wait[]): readonly Wait[] =>
+  waits.flatMap((wait) => {
+    const lacks = wait.code !== 'DOCUMENTS' ? [] : (wait.lacks ?? (wait.papers ?? []).map((paper) => ({ paper, languages: wait.languages ?? [] })))
+    return lacks.length === 0 ? [wait] : lacks.map(({ paper, languages }) => ({ ...wait, papers: [paper], languages, lacks: [{ paper, languages }] }))
+  })
+/** What a label's own plan need not say again: the release says it for the same pieces. */
+export const asksSaid = (waits: readonly Pick<Wait, 'code'>[]): readonly ('PAPER' | 'CERTIFICATE')[] => [...(waits.some((wait) => wait.code === 'DOCUMENTS') ? (['PAPER'] as const) : []), ...(waits.some((wait) => wait.code === 'CERTIFICATE') ? (['CERTIFICATE'] as const) : [])]
+/** The key of such a line in a list. */
+export const thingKey = (wait: Pick<Wait, 'code' | 'papers'>): string => [wait.code, ...(wait.papers ?? [])].join(':')
+
 /** Where the one thing that stops a garment label is put right, and the button's words (`do.<key>`); null: somebody else does it. */
 export function wayToLabel(wait: Pick<Wait, 'code' | 'label' | 'labelWhy' | 'styleId'>, prefix: string, may: LabelRights): { readonly key: string; readonly href: string } | null {
   if (wait.code !== 'LABELS') return null
@@ -309,7 +320,7 @@ export function wayToLabel(wait: Pick<Wait, 'code' | 'label' | 'labelWhy' | 'sty
 }
 
 /** Where whoever may do it adds what is missing, and the button's words (`do.<key>`); null: another person, or nothing to open. */
-export function wayTo(wait: Pick<Wait, 'code' | 'mine' | 'styleId' | 'papers'>, prefix: string): { readonly key: string; readonly href: string } | null {
+export function wayTo(wait: Pick<Wait, 'code' | 'mine' | 'styleId' | 'papers' | 'languages'>, prefix: string): { readonly key: string; readonly href: string } | null {
   if (wait.mine !== true) return null
   const style = wait.styleId ? encodeURIComponent(wait.styleId) : null
   switch (wait.code) {
@@ -317,7 +328,7 @@ export function wayTo(wait: Pick<Wait, 'code' | 'mine' | 'styleId' | 'papers'>, 
       return { key: 'CERTIFICATE', href: `${prefix}/compliance/certificates?new=1` }
     case 'DOCUMENTS': {
       const paper = wait.papers?.[0] ?? 'DECLARATION_OF_CONFORMITY'
-      return style ? { key: paper === 'USER_INFORMATION' ? 'USER_INFORMATION' : 'DECLARATION', href: `${prefix}/compliance/declarations?new=1&style=${style}&newKind=${paper === 'USER_INFORMATION' ? 'USER_INFORMATION' : 'DECLARATION_OF_CONFORMITY'}` } : null
+      return style ? { key: paper === 'USER_INFORMATION' ? 'USER_INFORMATION' : 'DECLARATION', href: `${prefix}/compliance/declarations?new=1&style=${style}&newKind=${paper === 'USER_INFORMATION' ? 'USER_INFORMATION' : 'DECLARATION_OF_CONFORMITY'}${wait.languages?.[0] ? `&lang=${encodeURIComponent(wait.languages[0])}` : ''}` } : null
     }
     case 'COMPLIANCE':
       return style ? { key: 'COMPLIANCE', href: `${prefix}/products/styles/${style}?tab=compliance` } : null
@@ -347,22 +358,24 @@ export function outcomeOf(results: readonly PassResult[], codeOf: (bundleId: str
 
 /** The waits the page has words for; another one is said with the API's own sentence. */
 export const WAIT_CODES = ['DOCUMENTS', 'CERTIFICATE', 'COMPLIANCE', 'LOTS', 'LABELS', 'SECOND_PERSON'] as const
-/** The key of a wait's words: a missing label says why there is none. */
+/** The papers the page has words for. */
+const PAPERS = ['DECLARATION_OF_CONFORMITY', 'USER_INFORMATION'] as const
+/** The key of a wait's words: a missing label says why there is none, a missing paper which one it is. */
 export function waitWords(wait: Pick<Wait, 'code' | 'label' | 'labelWhy' | 'languages' | 'papers'>): string {
-  if (wait.code === 'DOCUMENTS' && (wait.languages ?? []).length > 0 && (wait.papers ?? []).length > 0) return 'wait.PAPERS_IN'
+  const paper = wait.code === 'DOCUMENTS' ? PAPERS.find((code) => code === wait.papers?.[0]) : undefined
+  if (paper) return `wait.${paper}${(wait.languages ?? []).length > 0 ? '_IN' : ''}`
   if (wait.code !== 'LABELS' || !(LABEL_WAITS as readonly string[]).includes(wait.label ?? '')) return `wait.${wait.code}`
   if (wait.label === 'CERTIFICATE') return 'wait.LABEL_CERTIFICATE'
   if (wait.label === 'NO_PERSON_MEASURES' && !wait.labelWhy?.profileId) return 'wait.NO_PERSON_RECORD'
   return wait.label === 'NO_MEASURES' && (wait.labelWhy?.open ?? []).length > 0 ? 'wait.OPEN_MEASURES' : `wait.${wait.label}`
 }
-/** The facts in those words; `named`: a language, a paper by its name. */
-export function waitFacts(wait: Pick<Wait, 'labelWhy' | 'languages' | 'papers'>, named: { readonly language: (code: string) => string; readonly paper: (code: string) => string; readonly list: (names: readonly string[]) => string }): Readonly<Record<string, string>> {
+/** The facts in those words; `named`: a language by its name. */
+export function waitFacts(wait: Pick<Wait, 'labelWhy' | 'languages'>, named: { readonly language: (code: string) => string; readonly list: (names: readonly string[]) => string }): Readonly<Record<string, string>> {
   const { labelWhy: why } = wait
   return {
     size: why?.size ?? '',
     points: named.list((why?.open ?? []).map((one) => one.point)),
     languages: named.list((why?.languages.length ? why.languages : (wait.languages ?? [])).map(named.language)),
-    papers: named.list((wait.papers ?? []).map(named.paper)),
     printer: why?.printer?.code ?? '',
     holds: why?.printer ? `${why.printer.widthMm} × ${why.printer.heightMm}` : '',
     label: why?.label ? `${why.label.widthMm} × ${why.label.heightMm}` : '',

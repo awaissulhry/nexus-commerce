@@ -15,3 +15,16 @@
   margin: 0;
   padding-inline-start: var(--nds-space-16);
 }
+
+/* The same as lines of the page's own list: what is missing on the left, its one button on the right (on a phone under it). */
+.fw-stdlabel-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nds-space-4) var(--nds-space-12);
+}
+.fw-stdlabel-said {
+  flex: 1 1 16rem;
+  min-width: 0;
+}

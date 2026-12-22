@@ -149,7 +149,6 @@
   "passedOver": "Passed with a small fault: {words}",
   "openCheck": "See the check",
   "whoCan": "Who can: {people}.",
-  "youCan": "You can solve this.",
   "forSizes": "Size {sizes}:",
   "where": {
     "OFFICE": "{name} (in the office)",
@@ -162,7 +161,10 @@
   },
   "wait": {
     "DOCUMENTS": "The EU declaration or the paper for the user is missing.",
-    "PAPERS_IN": "Missing in {languages}: {papers}.",
+    "DECLARATION_OF_CONFORMITY": "The EU declaration is missing.",
+    "DECLARATION_OF_CONFORMITY_IN": "The EU declaration is missing in {languages}.",
+    "USER_INFORMATION": "The paper for the user is missing.",
+    "USER_INFORMATION_IN": "The paper for the user is missing in {languages}.",
     "CERTIFICATE": "The certificate is missing.",
     "COMPLIANCE": "A safety paper is missing.",
     "LOTS": "A material waits for its own release.",
@@ -231,13 +233,8 @@
   "longCheck": "A longer check…",
   "longCheckBody": "A sample, defects and photos.",
   "without": {
-    "may": "You can release it without the label, with a reason.",
-    "title": "Without the label: why?",
+    "title": "Release it without the label: why?",
     "own": "In your words",
     "number": "Each garment of this product has its own number, and the label carries it."
-  },
-  "paper": {
-    "DECLARATION_OF_CONFORMITY": "the EU declaration",
-    "USER_INFORMATION": "the paper for the user"
   }
 }

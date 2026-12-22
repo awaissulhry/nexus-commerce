@@ -97,6 +97,8 @@ const waitSchema = z.object({
   papers: z.array(z.string()).optional(),
   /** The languages those papers are not on file in; empty or absent: there is none at all. */
   languages: z.array(z.string()).optional(),
+  /** Each of those papers with its own languages. */
+  lacks: z.array(z.object({ paper: z.string(), languages: z.array(z.string()) })).optional(),
   /** The override code a reason passes it with (a garment label nobody can print here); null: nothing passes it. */
   pass: z.string().nullable().optional(),
   /** Why no label can be printed. */
