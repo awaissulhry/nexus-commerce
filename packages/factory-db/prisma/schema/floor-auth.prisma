@@ -323,6 +323,8 @@ model Worker {
   cutLogOverrides         CutLog[]                @relation("CutLogOverrideLead")
   // The quality releases a floor inspector signed (B-W1-45).
   qualityReleases QualityRelease[]
+  // ... and the releases of their own they took back (the quiet Undo).
+  qualityReleaseReversals QualityReleaseReversal[] @relation("QualityReleaseReversalWorker")
   // owb-b1 baskets.prisma (order workflow build, schema wave "order workflow 1/1"): the baskets they moved by hand, the
   // route edits they made, the late warnings they gave (only where the site names workers).
   basketMoves       BasketMove[]       @relation("BasketMoveWorker")

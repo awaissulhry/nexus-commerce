@@ -85,6 +85,10 @@ model OperationChecklistResult {
   /// session can open, of the work order's company or the whole factory; never a fiscal archive, a voice note, body data
   /// or a priced file, nor one deleted or quarantined (the …_production_floor_baskets_2_guards trigger). Null: no photo.
   fileId               String?          @db.Uuid
+  /// The points of the final check that stood on the screen when this step was ticked (factory-domain quality/final
+  /// CHECKLIST_ITEMS codes): one tick may answer a group of points, and only the points the person saw are answered.
+  /// NA_ in front of a code: there is no such thing on this garment. Empty: a plain step, or a tick from before the points were shown.
+  points               String[]         @default([])
 
   operation WorkOrderOperation @relation(fields: [tenantId, siteId, workOrderId, workOrderOperationId], references: [tenantId, siteId, workOrderId, id], onDelete: Restrict, onUpdate: Restrict)
   bundle    Bundle             @relation(fields: [tenantId, siteId, workOrderId, bundleId], references: [tenantId, siteId, workOrderId, id], onDelete: Restrict, onUpdate: Restrict)
@@ -108,6 +112,8 @@ enum ChecklistOutcome {
   DONE
   /// The step does not apply to this bundle (a size without the pocket).
   NOT_APPLICABLE
+  /// The tick before it was taken off again, before the bundle was reported there: the step is open. Both rows stay.
+  TAKEN_OFF
 }
 
 /// A code for time not on standard work (MES-155, MES-158; design production.settings "Off-standard codes"): waiting,
