@@ -46,7 +46,7 @@ export interface AuthRateLimits {
   readonly tokenUse: AuthRateLimit
   /** Step-up and two-factor codes: per signed-in person, over all their sessions. */
   readonly codes: AuthRateLimit
-  /** Opening and answering a one-off link (platform/links): a token tried from one address. */
+  /** Opening and answering a one-off link (a long random token), a sign-in page's head and its short check: a house opens them at one time. */
   readonly linkUse: AuthRateLimit
   /** Floor sign-in, switch and PIN change: per enrolled device (a plant's tablets may share one address). */
   readonly floorSignIn: AuthRateLimit
@@ -63,7 +63,7 @@ export const AUTH_RATE_LIMITS: AuthRateLimits = Object.freeze({
   resetRequest: { max: 5, timeWindowMs: 15 * 60_000 },
   tokenUse: { max: 120, timeWindowMs: 15 * 60_000 },
   codes: { max: 10, timeWindowMs: 5 * 60_000 },
-  linkUse: { max: 30, timeWindowMs: 60_000 },
+  linkUse: { max: 120, timeWindowMs: 60_000 },
   floorSignIn: { max: 30, timeWindowMs: 60_000 },
 })
 

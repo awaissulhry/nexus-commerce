@@ -1,10 +1,11 @@
 import type { FastifyReply, FastifyRequest } from 'fastify'
 import type { Redis } from 'ioredis'
 import { failoverStore, memoryAbuseStore, redisAbuseStore, type AbuseStore, type WindowCount } from '../platform/abuse/store'
+import { clientNetworkOf } from './client-address'
 import type { RequestContext } from './context'
 import { ApiError } from './errors'
 import { sessionSeenOf } from './manifest'
-import { callerKeyOf, isUrgent, urgentKeyOf } from './urgent'
+import { callerOf, isUrgent, networkKeyOf, urgentKeyOf } from './urgent'
 
 /**
  * The API's request limits (B-W2b-GF6, the Owner's decision of 11-15 on B-W2b-F57; PLT-244, A1 §3.10 "rate limits on every
@@ -19,9 +20,11 @@ import { callerKeyOf, isUrgent, urgentKeyOf } from './urgent'
  *              session proved: a forged cookie names nobody, and nobody can spend another person's budget.
  *   ceiling    3000 a minute per CALLER over every request, signed in or not, counted as the request arrives, before any
  *              session is read (a flood costs no database work).
- *   caller     (core/urgent.ts callerKeyOf) a request whose cookie carries the server's proof counts for that cookie,
- *              `token:<hash>`; every other one for its network, `address:<network>`. So everybody of a house has their own
- *              number, and the network's is for the requests that bring no proof.
+ *   house      30000 a minute per NETWORK over every request that is not urgent, whoever it counts for. Key `house:<network>`.
+ *   caller     (core/urgent.ts callerOf) a request whose cookie carries the server's proof counts for that cookie,
+ *              `token:<hash>`; every other one, and one whose session has ended, for its network, `address:<network>`. So
+ *              everybody of a house has their own number, and the network's is for the requests that bring no live session.
+ *              Without a session only a device spends a budget of its own.
  *   urgent     a call for help and an injury report (`urgent` in the route's manifest entry, core/urgent.ts) count in neither of the
  *              two above: a number of their own as high as the ceiling, by the device or session itself, so that nothing else
  *              behind the same address can stop them.
@@ -45,19 +48,22 @@ export interface RequestLimits {
   readonly anonymousMax: number
   /** Requests per caller per window over every request (signed in or not): the ceiling. */
   readonly perAddressMax: number
+  /** Requests per network per window, whoever they count for. */
+  readonly houseMax: number
   readonly timeWindowMs: number
 }
 
-/** 600 a minute per person; without a session 300, and 3000 over everything, per caller. */
-export const DEFAULT_REQUEST_LIMITS: RequestLimits = Object.freeze({ max: 600, anonymousMax: 300, perAddressMax: 3000, timeWindowMs: 60_000 })
+/** 600 a minute per person; without a session 300, and 3000 over everything, per caller; 30000 per network. */
+export const DEFAULT_REQUEST_LIMITS: RequestLimits = Object.freeze({ max: 600, anonymousMax: 300, perAddressMax: 3000, houseMax: 30_000, timeWindowMs: 60_000 })
 
 /** The ceiling of a budget given without one (a test's): ten budgets, as 300 → 3000. */
 export const CEILING_IN_BUDGETS = 10
 
 /** The limits of an app: the Owner's numbers, or a test's budget with its own ceiling (else ten budgets). */
-export function requestLimitsOf(given?: { readonly max: number; readonly timeWindowMs: number; readonly perAddressMax?: number }): RequestLimits {
+export function requestLimitsOf(given?: { readonly max: number; readonly timeWindowMs: number; readonly perAddressMax?: number; readonly houseMax?: number }): RequestLimits {
   if (!given) return DEFAULT_REQUEST_LIMITS
-  return { max: given.max, anonymousMax: given.max, timeWindowMs: given.timeWindowMs, perAddressMax: given.perAddressMax ?? given.max * CEILING_IN_BUDGETS }
+  const perAddressMax = given.perAddressMax ?? given.max * CEILING_IN_BUDGETS
+  return { max: given.max, anonymousMax: given.max, timeWindowMs: given.timeWindowMs, perAddressMax, houseMax: given.houseMax ?? perAddressMax * CEILING_IN_BUDGETS }
 }
 
 /** Whose budget: the session's person, else the caller (pure: the key rule itself). */
@@ -68,14 +74,18 @@ export function budgetKey(session: RequestContext | null, caller: string): strin
 
 /** THE budget a request spends: the person of the session the access check read, else its caller. */
 export function budgetKeyOf(request: FastifyRequest): string {
-  return budgetKey(sessionSeenOf(request), callerKeyOf(request))
+  const caller = callerOf(request)
+  return budgetKey(sessionSeenOf(request), caller.own === 'device' ? caller.key : networkKeyOf(request))
 }
 
 export const LIMIT_WORDS = Object.freeze({
   person: 'You sent too many requests in a minute. Try again shortly.',
-  anonymous: 'Too many requests from this address in a minute. Try again shortly.',
-  ceiling: 'Too many requests from this network address in a minute (everyone behind it together). Try again shortly.',
+  house: 'Many people here at once: try again in a minute.',
 })
+
+/** The number of a whole network is used up: said as that, with a path the page knows (it is not this person's doing). */
+export const HOUSE_FULL = 'limit/HOUSE'
+export const houseFull = (): ApiError => new ApiError('rate_limited', LIMIT_WORDS.house, [{ path: HOUSE_FULL, message: LIMIT_WORDS.house }])
 
 export interface RequestLimiter {
   readonly limits: RequestLimits
@@ -107,10 +117,10 @@ function tell(reply: FastifyReply, max: number, window: WindowCount): void {
     .header('x-ratelimit-reset', seconds(window.resetInMs))
 }
 
-function refuse(reply: FastifyReply, max: number, window: WindowCount, words: string): never {
+function refuse(reply: FastifyReply, max: number, window: WindowCount, whose: 'person' | 'house'): never {
   tell(reply, max, window)
   void reply.header('retry-after', seconds(window.resetInMs))
-  throw new ApiError('rate_limited', words)
+  throw whose === 'house' ? houseFull() : new ApiError('rate_limited', LIMIT_WORDS.person)
 }
 
 export function requestLimiter(options: RequestLimiterOptions): RequestLimiter {
@@ -122,16 +132,17 @@ export function requestLimiter(options: RequestLimiterOptions): RequestLimiter {
   return {
     limits,
     async ceiling(request, reply) {
-      const caller = callerKeyOf(request)
-      const window = await count(isUrgent(request) ? urgentKeyOf(request) : caller)
-      if (window.count > limits.perAddressMax) refuse(reply, limits.perAddressMax, window, caller.startsWith('token:') ? LIMIT_WORDS.person : LIMIT_WORDS.ceiling)
+      const caller = callerOf(request)
+      const [window, house] = await Promise.all(isUrgent(request) ? [count(urgentKeyOf(request))] : [count(caller.key), count(`house:${clientNetworkOf(request)}`)])
+      if (window.count > limits.perAddressMax) refuse(reply, limits.perAddressMax, window, caller.own ? 'person' : 'house')
+      if (house && house.count > limits.houseMax) refuse(reply, limits.houseMax, house, 'house')
     },
     async budget(request, reply) {
       if (request.routeOptions.config?.rateLimit !== undefined || isUrgent(request)) return
       const key = budgetKeyOf(request)
       const max = key.startsWith('person:') ? limits.max : limits.anonymousMax
       const window = await count(key)
-      if (window.count > max) refuse(reply, max, window, key.startsWith('person:') ? LIMIT_WORDS.person : LIMIT_WORDS.anonymous)
+      if (window.count > max) refuse(reply, max, window, key.startsWith('anonymous:address:') ? 'house' : 'person')
       tell(reply, max, window)
     },
   }

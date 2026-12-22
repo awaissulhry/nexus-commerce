@@ -122,7 +122,7 @@ describe('the request limits behind one address (an office behind a NAT)', () =>
     for (let index = 0; index < CEILING - 6 + 1; index++) answers.push(await stranger.get('/health'))
     // Of the 5 without a session the sign-ins had 3; then the budget refuses, and past 18 the ceiling, before any session is read.
     expect(answers.map(({ status }) => status)).toEqual([200, 200, ...Array<number>(11).fill(429)])
-    expect(answers.slice(-2).map(({ body }) => body.error.message)).toEqual([LIMIT_WORDS.anonymous, LIMIT_WORDS.ceiling])
+    expect(answers.slice(-2).map(({ body }) => body.error.message)).toEqual([LIMIT_WORDS.house, LIMIT_WORDS.house])
     expect(answers.at(-1)!.response.headers['x-ratelimit-limit']).toBe(String(CEILING))
     // Whoever is signed in there goes on.
     expect((await c.get('/auth/office/me')).status).toBe(200)
@@ -134,7 +134,7 @@ describe('the request limits behind one address (an office behind a NAT)', () =>
     expect(await statuses(stranger, '/health', BUDGET)).toEqual(Array<number>(BUDGET).fill(200))
     const refused = await stranger.get('/health')
     expect(refused.status).toBe(429)
-    expect(refused.body.error).toMatchObject({ code: 'rate_limited', message: LIMIT_WORDS.anonymous })
+    expect(refused.body.error).toMatchObject({ code: 'rate_limited', message: LIMIT_WORDS.house })
     // A made-up session cookie is a request without a session: the same spent budget, not a new one.
     const forged = await stranger.get('/auth/office/me', { headers: { cookie: `${SESSION_COOKIE}=${tenant.id}.${planner.id}.not-a-real-token` } })
     expect(forged.status).toBe(429)
@@ -146,6 +146,26 @@ describe('the request limits behind one address (an office behind a NAT)', () =>
     }
     expect(await count(`person:office:${warehouse.id}`)).toBe(before)
     expect(await count(`anonymous:address:${FORGER}`)).toBe(3)
+  })
+
+  it('a session that has ended counts for its network; a live one there counts for itself', async () => {
+    const [HOME, HOUSE] = ['198.51.100.70', '198.51.100.71']
+    const ended: string[] = []
+    for (let n = 0; n < 3; n++) {
+      const browser = await signedIn(planner, `${HOME.slice(0, -1)}${5 + n}`)
+      ended.push(browser.cookies.get(SESSION_COOKIE)!)
+      expect((await browser.post('/auth/office/sign-out')).status).toBe(200)
+    }
+    const live = await signedIn(await addUser(h, tenant, { email: 'gf6.live@example.com', role: 'warehouse' }), HOME)
+    const ask = async (cookie: string) => (await new Behind(app, HOUSE).get('/auth/office/me', { headers: { cookie: `${SESSION_COOKIE}=${cookie}` } })).status
+    // The first look finds each of them ended; from then on they are the network's, and its five without a session are soon used up.
+    expect([await ask(ended[0]!), await ask(ended[1]!), await ask(ended[2]!)]).toEqual([401, 401, 401])
+    expect(await count(`address:${HOUSE}`)).toBe(0)
+    expect([await ask(ended[0]!), await ask(ended[1]!), await ask(ended[2]!), await ask(ended[0]!)]).toEqual([401, 401, 429, 429])
+    expect(await count(`address:${HOUSE}`)).toBe(4)
+    expect(await count(`house:${HOUSE}`)).toBe(7)
+    expect(await ask(live.cookies.get(SESSION_COOKIE)!)).toBe(200)
+    expect(await count(`address:${HOUSE}`)).toBe(4)
   })
 
   it("keeps the sign-in's own limit, apart from the budget: 10 a minute for one e-mail from one network, 120 for the network", async () => {

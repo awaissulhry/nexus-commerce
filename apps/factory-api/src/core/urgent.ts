@@ -24,16 +24,26 @@ const COOKIES: readonly (readonly [name: string, kind: TokenKind])[] = [
   [PORTAL_COOKIE, 'portal'],
 ]
 
-const known = new WeakMap<FastifyRequest, string>()
+/** Who a request counts for. */
+export interface Caller {
+  /** `token:<hash>`, or `address:<network>`. */
+  readonly key: string
+  /** Its own cookie, a device's or a session's; null: its network. */
+  readonly own: 'device' | 'session' | null
+}
+
+const known = new WeakMap<FastifyRequest, Caller>()
+export const networkKeyOf = (request: FastifyRequest): string => `address:${clientNetworkOf(request)}`
 
 /**
- * Who a request counts for before any session is read: its own cookie, when that carries the server's proof (`token:<hash>`), else its
- * network (`address:<network>`). Asked as a request arrives, before the cookies are read: it reads the header itself. Once per request.
+ * Who a request counts for before any session is read: its own cookie, when that carries the server's proof, else its network. A session
+ * that had ended when it was looked up last counts for the network (platform/auth/token-gate.ts); a device is one of the factory's own.
+ * Asked as a request arrives, before the cookies are read: it reads the header itself. Once per request.
  */
-export function callerKeyOf(request: FastifyRequest): string {
+export function callerOf(request: FastifyRequest): Caller {
   const seen = known.get(request)
   if (seen !== undefined) return seen
-  let key = `address:${clientNetworkOf(request)}`
+  let caller: Caller = { key: networkKeyOf(request), own: null }
   const header = request.headers.cookie
   const cookies = header ? request.server.parseCookie(header) : {}
   for (const [name, kind] of COOKIES) {
@@ -41,12 +51,14 @@ export function callerKeyOf(request: FastifyRequest): string {
     if (!value) continue
     const { token, proven } = readProof(kind, value)
     if (!proven) continue
-    key = `token:${tokenHash(token)}`
+    const hash = tokenHash(token)
+    if (kind !== 'device' && request.server.tokenGate.hasEnded(hash)) continue
+    caller = { key: `token:${hash}`, own: kind === 'device' ? 'device' : 'session' }
     break
   }
-  known.set(request, key)
-  return key
+  known.set(request, caller)
+  return caller
 }
 
 /** Whose number an urgent request spends. */
-export const urgentKeyOf = (request: FastifyRequest): string => `urgent:${callerKeyOf(request)}`
+export const urgentKeyOf = (request: FastifyRequest): string => `urgent:${callerOf(request).key}`

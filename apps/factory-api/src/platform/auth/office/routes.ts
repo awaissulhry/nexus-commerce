@@ -1,10 +1,7 @@
-import type { FastifyReply, FastifyRequest } from 'fastify'
-import { clientNetworkOf } from '../../../core/client-address'
-import { ApiError } from '../../../core/errors'
 import { defineRoutes } from '../../../core/manifest'
 import { budgetKeyOf } from '../../../core/rate-limit'
-import { AUTH_RATE_LIMITS, officeAuthOf, SIGN_IN_PEOPLE_OF_A_NETWORK, type AuthRateLimit } from '../sessions/office-auth'
-import { normalizeEmail } from '../users/email'
+import { doorLimits } from '../sessions/door'
+import { AUTH_RATE_LIMITS, officeAuthOf, type AuthRateLimit } from '../sessions/office-auth'
 import { changePassword, confirmTotp, confirmTotpReplace, disableTotp, me, renewRecoveryCodes, setLocale, startTotpReplace, startTotpSetup } from './account'
 import {
   localeContract,
@@ -47,25 +44,7 @@ export default defineRoutes('auth-office', manifest, async (app) => {
   // The codes of a signed-in person count for the PERSON, whatever cookie they bring: asked once the access check has read the session.
   const own = (rate: AuthRateLimit) => ({ rateLimit: { max: rate.max, timeWindow: rate.timeWindowMs, hook: 'preHandler' as const, keyGenerator: budgetKeyOf } })
 
-  // Two numbers for signing in: the network as a whole (`config`, before the body is read), and one e-mail from that network. The key is
-  // an HMAC: no address and no e-mail is ever a key.
-  const triesOfOne = app.createRateLimit({
-    max: limits.signIn.max,
-    timeWindow: limits.signIn.timeWindowMs,
-    keyGenerator: (request: FastifyRequest) =>
-      `sign-in-of-one:${officeAuthOf(app).secrets.recoveryCodeHash(`office sign-in | ${clientNetworkOf(request)} | ${normalizeEmail((request.body as { email: string }).email)}`)}`,
-  })
-  const oneAtATime = async (request: FastifyRequest, reply: FastifyReply): Promise<void> => {
-    const tries = await triesOfOne(request)
-    if (tries.isAllowed || !tries.isExceeded) return
-    void reply.header('retry-after', tries.ttlInSeconds)
-    throw new ApiError('rate_limited')
-  }
-  app.post(
-    '/auth/office/sign-in',
-    { schema: signInContract, config: limit({ ...limits.signIn, max: limits.signIn.max * SIGN_IN_PEOPLE_OF_A_NETWORK }), preHandler: oneAtATime },
-    (request, reply) => signIn(officeAuthOf(app), request, reply, request.body),
-  )
+  app.post('/auth/office/sign-in', { schema: signInContract, ...doorLimits(app, 'office', limits.signIn) }, (request, reply) => signIn(officeAuthOf(app), request, reply, request.body))
   app.post('/auth/office/sign-out', { schema: signOutContract }, (request, reply) => signOut(officeAuthOf(app), request, reply))
   app.post('/auth/office/password/reset-request', { schema: resetRequestContract, config: limit(limits.resetRequest) }, async (request) =>
     requestPasswordReset(officeAuthOf(app), request, request.body),

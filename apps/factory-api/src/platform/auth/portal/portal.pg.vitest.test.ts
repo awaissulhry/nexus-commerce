@@ -5,6 +5,7 @@ import { newId } from '@nexus/factory-domain/core/ids'
 import { SLOW_TEST_TIMEOUT_MS } from '../../../testing/timeouts'
 import { useAbuseGuard } from '../../abuse/guard'
 import { SESSION_COOKIE } from '../sessions/cookies'
+import { AUTH_RATE_LIMITS } from '../sessions/office-auth'
 import { addTenant, addUser, Browser, enrolTotp, startHarness, stepUp, type Harness, type TestTenant } from '../sessions/testing/harness'
 import { PORTAL_COOKIE } from './cookies'
 import { purgePortalCodes } from './purge'
@@ -463,6 +464,38 @@ describe('bot and brute-force protection (PLT-066)', { timeout: SLOW_TEST_TIMEOU
     const forged = { challenge: challenge.body.challenge.replace('.15.', '.8.'), nonce: proof.nonce }
     expect((await browser.post('/portal/signin/start', { tenant: 'portal-a', email: 'visitor7@nowhere.example', proof: forged })).status).toBe(429)
     expect((await browser.get('/abuse/challenge?policy=no.such')).status).toBe(400)
+  })
+})
+
+describe('eight o’clock at a customer’s house, with the real numbers', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  const PEOPLE = 60
+  /** One step as the page does it: when a short check is asked for, it is solved and the step is sent again. Says who is held, by what. */
+  async function step(browser: Browser, url: string, policy: string, body: object): Promise<string | null> {
+    let answer = await browser.post(url, body)
+    if (answer.status === 429 && answer.body.error.issues?.[0]?.path === 'challenge') {
+      const { status, body: asked } = await browser.get(`/abuse/challenge?policy=${policy}`)
+      if (status !== 200) return `the check itself: ${status}`
+      answer = await browser.post(url, { ...body, proof: { challenge: asked.challenge, nonce: solveChallenge(asked.challenge, asked.bits)! } })
+    }
+    return answer.status === 429 ? JSON.stringify(answer.body.error) : null
+  }
+
+  it.each([
+    ['asks for a code by e-mail', '/portal/signin/start', 'portal.signin.start', {}],
+    ['types the code', '/portal/signin/code', 'portal.signin.code', { code: '123456' }],
+    ['types the password', '/portal/signin/password', 'portal.signin.password', { password: 'not-the-password-at-all' }],
+  ])('everybody %s in the same minute, from one address, and nobody is held', async (_what, url, policy, more) => {
+    const app = await h.app2(AUTH_RATE_LIMITS)
+    const from = Date.now()
+    const held: (string | null)[] = []
+    for (let n = 0; n < PEOPLE; n++) {
+      const browser = new Browser(app)
+      await browser.get('/auth/csrf')
+      held.push(await step(browser, url, policy, { tenant: 'portal-a', email: `eight-${n}@house.example`, ...more }))
+    }
+    expect(held.filter((why) => why !== null)).toEqual([])
+    // Within one minute, or the numbers of a minute would say nothing.
+    expect(Date.now() - from).toBeLessThan(60_000)
   })
 })
 

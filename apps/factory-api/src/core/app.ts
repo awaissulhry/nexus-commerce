@@ -18,7 +18,7 @@ import { requestIdFor } from './ids'
 import { loggerOptions, type LoggerSettings } from './logger'
 import { installGrainFilter } from '../platform/auth/roles/grain-filter'
 import { installReadLog } from '../platform/audit/reads/hooks'
-import { installTokenGate, settleTokens } from '../platform/auth/token-gate'
+import { installTokenGate, noSession, settleTokens } from '../platform/auth/token-gate'
 import { installSecurityEvents } from '../platform/audit/security-events/hooks'
 import { CORE_MANIFEST, defineRoutes, installRouteManifest, isRoutesPlugin, manifestOfRoutes, RouteManifestError, undeclaredPermissions } from './manifest'
 import { requestLimitsOf } from './rate-limit'
@@ -51,9 +51,10 @@ export interface AppConfig {
   readonly cookieSecret: string
   /**
    * B-W2b-GF6 (core/rate-limit.ts): `max` per signed-in person (and per caller without a session), `perAddressMax`
-   * per caller over every request (left out: ten times `max`). Left out: 600, 300 and 3000 a minute.
+   * per caller over every request (left out: ten times `max`), `houseMax` per network (ten times that). Left out: 600, 300, 3000
+   * and 30000 a minute.
    */
-  readonly rateLimit?: { readonly max: number; readonly timeWindowMs: number; readonly perAddressMax?: number }
+  readonly rateLimit?: { readonly max: number; readonly timeWindowMs: number; readonly perAddressMax?: number; readonly houseMax?: number }
   /** FACTORY_QUEUE_PREFIX: the rate-limit counters sit under it (rateLimitNamespace). Default `factory`. */
   readonly queuePrefix?: string
 }
@@ -184,7 +185,12 @@ export async function buildApp(config: AppConfig, dependencies: AppDependencies 
   // A session is checked before its scope is opened (platform/auth/token-gate.ts).
   installTokenGate(app, config.cookieSecret)
   // B-W2b-GF6: the request budget counts once the access check knows the session (the person, else the address).
-  installRouteManifest(app, authenticate, async (request, reply) => {
+  const session: Authenticator = async (request) => {
+    const found = await authenticate(request)
+    if (!found) noSession(request)
+    return found
+  }
+  installRouteManifest(app, session, async (request, reply) => {
     settleTokens(request, reply)
     await limiter.budget(request, reply)
   })

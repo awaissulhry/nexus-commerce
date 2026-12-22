@@ -38,6 +38,7 @@ export const designScreen = defineDesignScreen<OfficeAuthViewModel>({
       note: 'The API answers an unknown company, unknown email, wrong password and locked account the same way: the page names all three and the lock, never which one.',
     },
     { id: 'sign-in-rate-limited', label: 'Too many tries', model: { screen: filled, problem: 'rateLimited' } },
+    { id: 'sign-in-house-full', label: 'Many people of one house at once', model: { screen: filled, problem: 'houseFull' } },
     { id: 'sign-in-suspended', label: 'Suspended account', model: { screen: filled, problem: 'suspended' }, note: 'Told only after a right password (the API\'s rule).' },
     { id: 'sign-in-unavailable', label: 'API not answering', model: { screen: filled, problem: 'unavailable' } },
     { id: 'sign-in-busy', label: 'Signing in', model: { screen: filled, busy: true } },
