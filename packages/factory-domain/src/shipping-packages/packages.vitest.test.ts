@@ -4,9 +4,9 @@ import { UNDO_NOTICE_EVENTS } from '../portal/notifications/undo-wait'
 import { addressProblems, afterPicks, asksCustomer, changesOf, lineAnswerProblems, priceAsks, sameWay, somethingGoes, wantedDayProblems, waysOf, type HeaderNow, type LineAnswerInput } from './answers'
 import { differenceOf, type PackagePicture } from './picture'
 import { ALIKE_MAX, isSameKind, isSamePiece, kindOfGarment, needsCustomer, otherPieces, proposalsFor, type MissingPiece, type OwnPiece, type ProposeFacts } from './proposals'
-import { benchPieces, boxStage, customerMay, heldPieces, isPacked, leavingDay, mayMove, officeMay, packerHolds, PACKER_HOLDS_MS, pieceKey, sendsNow, stageOf, waitsFor, type PackageBox, type PackageLineFacts } from './rules'
+import { benchPieces, boxStage, customerMay, hasLeft, heldPieces, isPacked, leavingDay, mayMove, officeMay, packerHolds, PACKER_HOLDS_MS, pieceKey, sendsNow, stageOf, stillHere, waitsFor, without, type PackageBox, type PackageLineFacts } from './rules'
 import { courierCodeOf, courierNames, freightShares, NO_RULE, ruleFor, transportByOf, transportOf } from './transport'
-import { namesAnotherCustomer, packageNoticeWords } from './words'
+import { changeWaitsIn, changeWaitsWords, namesAnotherCustomer, packageNoticeWords } from './words'
 
 /** The rules of packages, without a database. Every name, number and day is made up. */
 
@@ -205,6 +205,23 @@ describe('where a package is, and who may do what', () => {
     expect(boxStage(box({ place: 'OUR_WAREHOUSE', status: 'SHIPPED', sentOn: true }))).toBe('ON_THE_WAY')
   })
 
+  it('something of it is still here, a first box left: a shipment in our warehouse is neither until it is sent on', () => {
+    expect([stillHere([box({ status: 'PACKED' })]), stillHere([box({ status: 'SHIPPED' })]), stillHere([box({ place: 'OUR_WAREHOUSE', status: 'SHIPPED' })])]).toEqual([true, false, false])
+    expect([hasLeft([box({ status: 'PACKED' })]), hasLeft([box({ status: 'SHIPPED' }), box({})]), hasLeft([box({ status: 'CANCELLED' })]), hasLeft([box({ place: 'OUR_WAREHOUSE', status: 'SHIPPED' })])]).toEqual([false, true, false, false])
+    expect(officeMay('ON_THE_WAY', true, true)).toMatchObject({ change: true, takeBack: false })
+  })
+
+  it('pieces that go no more: the asked one first, then the one instead; a line that waits goes on waiting; only what changes', () => {
+    const of = (more: Partial<PackageLineFacts>) => ({ ...line({ quantity: 3 }), ...more })
+    const asked = pieceKey(of({}))
+    const other = { salesOrderLineId: 'other', size: '52', quantity: 2 }
+    expect(without([of({ answer: 'KEEP', keeps: 3 })], new Map([[asked, 1]]))).toMatchObject([{ answer: 'LEFT_OUT', keeps: 2 }])
+    expect(without([of({ answer: 'REPLACED', keeps: 1, instead: other })], new Map([[pieceKey(other), 1]]))).toMatchObject([{ answer: 'REPLACED', keeps: 1, instead: { quantity: 1 } }])
+    expect(without([of({ answer: 'REPLACED', keeps: 1, instead: other })], new Map([[pieceKey(other), 5]]))).toMatchObject([{ answer: 'LEFT_OUT', keeps: 1, instead: null }])
+    expect(without([of({ answer: 'WAIT_UNTIL', keeps: 1, waitUntil: '2026-12-30' })], new Map([[asked, 1]]))).toMatchObject([{ answer: 'WAIT_UNTIL', keeps: 0 }])
+    expect(without([of({}), of({ place: 'OUR_WAREHOUSE' })], new Map())).toEqual([])
+  })
+
   it('the customer takes it back until the first piece lies in a box; then it asks to stop it', () => {
     expect(customerMay('CONFIRMED', false)).toMatchObject({ takeBack: true, change: true, stop: false })
     expect(customerMay('PACKING', true)).toMatchObject({ takeBack: false, change: false, stop: true })
@@ -282,6 +299,11 @@ describe('words', () => {
     expect(differenceOf(picture(4, null), picture(4, null))).toEqual({ added: [], gone: [], fields: [] })
   })
 
+  it('the stop at a shipment whose change waits is read back in both languages', () => {
+    for (const seq of [7, null]) for (const locale of ['en', 'it'] as const) expect(changeWaitsIn(changeWaitsWords(seq).en, locale)).toBe(changeWaitsWords(seq)[locale])
+    expect(changeWaitsIn('Something else.', 'it')).toBeNull()
+  })
+
   it('the customer\'s notices say its own number, the day, the courier and the reason, in its language; no part is left open', () => {
     const say = (messageKey: string, params: unknown, locale: 'en' | 'it') => partnerSentence({ messageKey, recordLabel: locale === 'it' ? 'Pacco 7' : 'Package 7', params }, locale, 'Seed Factory')
     expect(say('portal.package.yes', { leavesOn: '2026-12-22' }, 'en')).toBe('We said yes to Package 7. It leaves on 22 Dec')
@@ -289,6 +311,7 @@ describe('words', () => {
     expect(say('portal.package.left', { carrier: 'Seed Express', comesOn: '2026-12-24' }, 'en')).toBe('Package 7 is on its way with Seed Express. It comes on 24 Dec')
     expect(say('portal.package.no', { refusalCode: 'ADDRESS_NOT_CLEAR', refusalWords: null }, 'en')).toBe('We said no to Package 7: The address is not clear. Please write it again.')
     expect(say('portal.package.no', { refusalCode: 'OTHER', refusalWords: 'Il cap manca.' }, 'it')).toBe('Abbiamo detto no a Pacco 7: Il cap manca.')
+    expect(say('portal.package.as_agreed', { leavesOn: null }, 'en')).toBe('Package 7 goes as you agreed last. Our change is gone: nothing to answer')
     expect(packageNoticeWords({ leavesOn: 'soon', carrier: 3 }, 'en')).toEqual({ leaves: '', carrier: '', comes: '', why: '' })
   })
 

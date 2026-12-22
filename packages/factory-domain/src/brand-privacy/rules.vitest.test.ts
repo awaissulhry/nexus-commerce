@@ -78,6 +78,7 @@ describe('a shipment\u2019s papers', () => {
   it('a shipment, a parcel and a DDT of a shipment, a repair or a return are the brand\u2019s; a workshop\u2019s or a supplier\u2019s DDT is not', () => {
     expect(isBrandPaper('Shipment')).toBe(true)
     expect(isBrandPaper('Parcel')).toBe(true)
+    expect(isBrandPaper('Package')).toBe(true)
     expect(isBrandPaper('Ddt', { shipmentId: 'shipment', sourceType: null })).toBe(true)
     expect(isBrandPaper('Ddt', { shipmentId: null, sourceType: 'RepairOrder' })).toBe(true)
     expect(isBrandPaper('Ddt', { shipmentId: null, sourceType: 'ReturnAuthorisation' })).toBe(true)

@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { amountMinor, businessDate, currency, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
-import { money } from '@nexus/factory-domain/money/marked'
+import { money, notMoney } from '@nexus/factory-domain/money/marked'
 import {
   LINE_ANSWERS,
   OFFER_ANSWERS,
@@ -312,10 +312,10 @@ const lineAnswer = input({ lineId: id(), answer: z.enum(LINE_ANSWERS), keeps: z.
 export const officeYesContract = defineContract({ params: packageParams, body: input({ ...versioned, lines: z.array(lineAnswer).max(L.lines).optional(), leavesOn: businessDate().nullable().optional() }), response: oneOffice })
 export const officeChangeContract = defineContract({
   params: packageParams,
-  body: input({ ...versioned, lines: z.array(lineAnswer).max(L.lines).optional(), courier: courier.optional(), leavesOn: businessDate().nullable().optional(), payer: z.enum(PACKAGE_PAYERS).optional(), transportPrice: money.price(amountMinor().nullable()), to: address.optional(), words: text(L.word).nullable().optional() }),
+  body: input({ ...versioned, lines: z.array(lineAnswer).max(L.lines).optional(), courier: courier.optional(), leavesOn: businessDate().nullable().optional(), payer: z.enum(PACKAGE_PAYERS).optional(), transportPrice: money.price(amountMinor().nullable()), to: address.optional(), words: text(L.word).nullable().optional(), /** "Send them anyway": the words look like a price (409 refusal/NAMES_A_PRICE), and the writer means it. */ pricesInWordsOk: notMoney(z.boolean().optional()) }),
   response: oneOffice,
 })
-export const officeNoContract = defineContract({ params: packageParams, body: input({ ...versioned, code: z.enum(REFUSAL_CODES), words: text(L.word).nullable().optional() }), response: oneOffice })
+export const officeNoContract = defineContract({ params: packageParams, body: input({ ...versioned, code: z.enum(REFUSAL_CODES), words: text(L.word).nullable().optional(), /** "Send them anyway": the words look like a price (409 refusal/NAMES_A_PRICE), and the writer means it. */ pricesInWordsOk: notMoney(z.boolean().optional()) }), response: oneOffice })
 export const officeTakeBackContract = defineContract({ params: packageParams, body: input({ ...versioned, words: text(L.word).nullable().optional() }), response: oneOffice })
 export const officeActContract = defineContract({ params: packageParams, body: input({ ...versioned }), response: oneOffice })
 export const officeUndoContract = defineContract({ params: packageParams, body: input({ stepId: id() }), response: oneOffice })

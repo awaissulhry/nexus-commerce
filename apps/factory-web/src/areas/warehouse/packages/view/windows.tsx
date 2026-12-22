@@ -91,11 +91,12 @@ export function ChangeWindow({
   couriers,
   busy,
   problem,
+  priced,
   onFirst,
   onOther,
   onSend,
   onClose,
-}: WindowProps & { readonly choices: Choices; readonly couriers: readonly string[]; readonly onFirst: (lineId: string, index: number) => void; readonly onOther: (line: OfficeLine) => void; readonly onSend: (change: ChangeInput) => void }) {
+}: WindowProps & { /** The words held because they look like a price: sent again they go. */ readonly priced: string | null; readonly choices: Choices; readonly couriers: readonly string[]; readonly onFirst: (lineId: string, index: number) => void; readonly onOther: (line: OfficeLine) => void; readonly onSend: (change: ChangeInput) => void }) {
   const { t } = words
   const missing = new Set(missingLines(pack).map((line) => line.id))
   // A first box is on its way with its address, its courier and its price: only the pieces of the rest can change.
@@ -115,13 +116,14 @@ export function ChangeWindow({
   const lines = [...linesOf(pack, choices), ...fewer]
   const typed = price.trim() === '' ? null : minorOf(price)
   const priceWrong = price.trim() !== '' && typed === null
+  const anyway = priced !== null && word.trim() === priced
   const change: ChangeInput = {
     ...(lines.length > 0 ? { lines } : {}),
     ...(courier.kind !== pack.courier.kind || courier.name !== pack.courier.name ? { courier } : {}),
     ...(day !== (pack.leavesOn ?? pack.wantedOn) ? { leavesOn: day } : {}),
     ...(seesPrice && pack.transport.payer === 'CUSTOMER' && typed !== (pack.transport.price ?? null) ? { transportPrice: typed } : {}),
     ...(to ? { to } : {}),
-    ...(word.trim() ? { words: word.trim() } : {}),
+    ...(word.trim() ? { words: word.trim(), ...(anyway ? { pricesInWordsOk: true as const } : {}) } : {}),
   }
   const asks = mainOf(pack, choices) === 'SEND_CHANGE' || fewer.length > 0 || change.courier !== undefined || to !== null || (typed !== null && typed > (pack.transport.price ?? 0))
   const untouched = Object.keys(change).length === 0 && (pack.state !== 'ASKED' || missing.size === 0)
@@ -139,7 +141,7 @@ export function ChangeWindow({
           <span className="fw-opk-only">{t('change.only', { customer: pack.party.name })}</span>
           <Button onClick={onClose}>{t('act.cancel')}</Button>
           <Button variant="primary" heldReason={held} onClick={() => onSend(change)}>
-            <Send size={14} aria-hidden /> {t(asks ? 'change.send1' : 'change.save')}
+            <Send size={14} aria-hidden /> {t(anyway ? 'act.sendAnyway' : asks ? 'change.send1' : 'change.save')}
           </Button>
         </>
       }
@@ -279,7 +281,7 @@ export function OtherPieceWindow({ words, pack, line, full, failed, onTake, onCl
   )
 }
 
-export function NoWindow({ words, pack, busy, problem, onSay, onClose }: WindowProps & { readonly onSay: (code: RefusalCode, words: string | null) => void }) {
+export function NoWindow({ words, pack, busy, problem, priced, onSay, onClose }: WindowProps & { readonly priced: string | null; readonly onSay: (code: RefusalCode, words: string | null) => void }) {
   const { t } = words
   const [code, setCode] = useState<RefusalCode | null>(null)
   const [own, setOwn] = useState('')
@@ -297,7 +299,7 @@ export function NoWindow({ words, pack, busy, problem, onSay, onClose }: WindowP
         <>
           <Button onClick={onClose}>{t('act.cancel')}</Button>
           <Button variant="danger" heldReason={held} onClick={() => (code ? onSay(code, own.trim() || null) : undefined)}>
-            <X size={14} aria-hidden /> {t('no.say')}
+            <X size={14} aria-hidden /> {t(priced !== null && own.trim() === priced ? 'act.sendAnyway' : 'no.say')}
           </Button>
         </>
       }

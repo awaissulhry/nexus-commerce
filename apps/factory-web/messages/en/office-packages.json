@@ -116,6 +116,7 @@
     "yes": "Yes",
     "yesWith": "Yes, with this",
     "send": "Send this change",
+    "sendAnyway": "Send anyway",
     "no": "No…",
     "change": "Change…",
     "takeBack": "Take it back",
@@ -166,6 +167,7 @@
     "LEFT": "The courier has it. It can not come back.",
     "UNDO_LATE": "Too late to undo: something happened after it.",
     "OTHER_NAME": "Take the other customer’s name out of your words.",
+    "NAMES_A_PRICE": "Your words name a price. Their people who do not see prices read them too. Send them anyway?",
     "NO_SITE": "The app does not know where this piece is made.",
     "PACKED_BY_OTHER": "Somebody else packs this box now."
   },

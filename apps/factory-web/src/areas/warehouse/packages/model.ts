@@ -149,7 +149,7 @@ export function refusalOf(error: unknown): string | null {
   return null
 }
 /** Only these have words of their own in the office; any other says "It did not work. Look again." */
-export const SAID_REFUSALS: ReadonlySet<string> = new Set(['NOT_ENOUGH', 'NOT_NOW', 'NOTHING_LEFT', 'NEEDS_THEIR_YES', 'NO_CHANGE', 'NOT_READY', 'OTHER_KIND', 'DECLARED', 'LEFT', 'UNDO_LATE', 'OTHER_NAME', 'NO_SITE', 'PACKED_BY_OTHER'])
+export const SAID_REFUSALS: ReadonlySet<string> = new Set(['NOT_ENOUGH', 'NOT_NOW', 'NOTHING_LEFT', 'NEEDS_THEIR_YES', 'NO_CHANGE', 'NOT_READY', 'OTHER_KIND', 'DECLARED', 'LEFT', 'UNDO_LATE', 'OTHER_NAME', 'NAMES_A_PRICE', 'NO_SITE', 'PACKED_BY_OTHER'])
 
 // ---- a package for a customer who called ----
 
