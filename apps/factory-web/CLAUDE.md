@@ -866,6 +866,20 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
   What must be answered before the words go stands above the tabs with the button that solves it (`AskBar`), never as a line under the box.
   The chat list names an order by what it is about (`chat-panel/model.ts` titleOf), the number and the brand beside it (`refOf`); one "New",
   one search, one row of filters. Ticks: one = sent, two = somebody of the other SIDE opened it (`seen`: the company; never who, never the floor).
+  Every Send between the office and the customer waits TEN SECONDS on the server (`lib/record-thread/waiting.ts`, both doors: `/threads/…/replies/waiting`,
+  `/portal/threads/…/messages/waiting`): its row "Goes in 7 s · Undo" (`card/view/WaitFoot.tsx`), the page asks the server to send when the time is
+  over, Undo puts the words and files back into the box. Photos and files stand in the box first with their look (`AttachmentTray`); nothing goes by
+  itself. Everybody deletes their own message for everyone; the owner reads what it said.
+  "OK" · "Later" under somebody else's message (`lib/record-thread/oks.ts`, `card/view/OkPills.tsx`; one word per person, names in the office, counts on the
+  floor); in the customer's chat the open questions stand as cards with a one-tap yes where a yes is one tap (`partner/{cards.ts,view/PartnerCards.tsx}`; no
+  sum and no button for a reader without prices). A voice message plays at 1, 1.5 or 2 times.
+  On a touch screen NOTHING stands beside a bubble: a finger held on a message opens its sheet (`card/{use-hold.ts,view/MessageSheet.tsx}`), at every door;
+  its buttons stay in the page for a screen reader and a keyboard. A new act of a message goes into `menu.rows`, never beside the bubble.
+  The worker's box (`src/floor/chat/view/{Composer,Answers}.tsx`): camera · words · hand · voice; the hand and "Problem" open the floor's ONE help window
+  (`floor/basket/help/HelpWindow`), where a chat calls nobody a paper takes the hand's place.
+- `src/areas/home/design-desk/` — the designer's day on one page: `work.ts` (pure: to draw, on the way, approved; a tile counts the cards of its part),
+  `use-desk-send.ts` (a dropped design stands on the card until Send; Send = the file onto the order + the ONE ask of a design with a word to the office;
+  Undo takes it back; a file for the worker = the basket's floor note + the answered ask), `view/{WorkCard,SideCards}.tsx`.
 - An answer to a message for the floor in an order's chat goes to the floor (`composer/model` answersFloor; POST …/floor-notes with
   `replyToMessageId`: the server finds the work order and the basket); `message.floor.open` false: Send waits, said before the press.
 

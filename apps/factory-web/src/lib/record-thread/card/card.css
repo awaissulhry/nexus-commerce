@@ -309,6 +309,9 @@ button.fw-rt-corrected:hover {
 }
 
 .fw-rt-undo {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
   color: var(--nds-text-link);
   font-weight: 600;
   cursor: pointer;
@@ -336,18 +339,25 @@ button.fw-rt-corrected:hover {
   opacity: 1;
 }
 
-/* tw- fx2 (walk G-18): on touch (no hover) the arrow sits in the foot beside the time — never over the words of the first line. */
+/*
+ * On a touch screen nothing stands over or beside the bubble: a finger held on the message opens its sheet (view/MessageSheet.tsx). The buttons stay for
+ * a screen reader and for a keyboard on a tablet: out of sight until one of them has the focus. The words under a held finger are not selected
+ * ("Copy text" is a row of the sheet).
+ */
 @media (hover: none) {
-  .fw-rt-tools {
-    top: auto;
-    bottom: 2px;
-    padding-inline-start: 0;
-    background: none;
-    opacity: 1;
+  .fw-rt-tools:not(:has(:focus-visible, [aria-expanded='true'])) {
+    inline-size: 1px;
+    block-size: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 
-  .fw-rt-bub:has(> .fw-rt-tools) .fw-rt-meta {
-    margin-inline-end: 22px;
+  .fw-rt-bub {
+    -webkit-touch-callout: none;
+    user-select: none;
+    -webkit-user-select: none;
   }
 }
 
@@ -385,9 +395,14 @@ button.fw-rt-corrected:hover {
   padding-inline-end: 6px;
 }
 
+/* No tools beside it on a touch screen: the bubble takes the room, and still ends before the edge. */
 @media (hover: none) {
-  .fw-cp .fw-rt-bub:has(> .fw-rt-tools) .fw-rt-meta {
-    margin-inline-end: 0;
+  .fw-cp .fw-rt-msg.is-others .fw-rt-bub {
+    max-width: min(100%, max(var(--L, 100%) * 0.65, 340px));
+  }
+
+  .fw-cp .fw-rt-msg.is-mine .fw-rt-bub {
+    max-width: min(100% - 28px, max(var(--L, 100%) * 0.65, 340px));
   }
 }
 
@@ -932,7 +947,6 @@ button.fw-rt-corr {
 @media (hover: none) {
   .fw-rt-quick {
     display: inline-flex;
-    opacity: 0.6;
   }
 }
 
@@ -1098,4 +1112,125 @@ button.fw-rt-corr {
 .fw-cp .fw-rt-ftag.is-info {
   background: var(--nds-blue-600);
   color: var(--nds-white);
+}
+
+/* ── "OK · 3" on the lower edge of a bubble: one tap says it, one more takes it back ── */
+.fw-rt-oks {
+  position: absolute;
+  inset-block-end: -13px;
+  inset-inline-start: 10px;
+  z-index: 1;
+  display: inline-flex;
+  gap: 4px;
+}
+
+.fw-rt-msg.has-oks {
+  margin-block-end: 14px;
+}
+
+.fw-rt-ok {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-block-size: 24px;
+  padding: 0 9px;
+  border: 1px solid var(--nds-border);
+  border-radius: 999px;
+  background: var(--nds-surface-raised);
+  color: var(--nds-success-text);
+  font: inherit;
+  font-size: var(--nds-font-size-xs);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.fw-rt-ok.is-later {
+  color: var(--nds-warning-text);
+}
+
+.fw-rt-ok[aria-pressed='true'] {
+  border-color: var(--nds-success);
+  background: var(--nds-success-soft);
+}
+
+.fw-rt-ok.is-later[aria-pressed='true'] {
+  border-color: var(--nds-warning-border);
+  background: var(--nds-warning-soft);
+}
+
+.fw-rt-ok.is-offer {
+  border-style: dashed;
+  color: var(--nds-text-2);
+}
+
+button.fw-rt-ok {
+  cursor: pointer;
+}
+
+/* A finger needs 44 px: the target grows, the pill stays small. */
+button.fw-rt-ok::after {
+  position: absolute;
+  inset: -10px -4px;
+  content: '';
+}
+
+button.fw-rt-ok:focus-visible {
+  outline: 2px solid var(--nds-focus-ring);
+  outline-offset: 2px;
+}
+
+/* ── the sheet of a message: one row each, a finger's height ── */
+.fw-rt-sheet .nds-modal-b {
+  padding: 0 0 var(--nds-space-8);
+}
+
+.fw-rt-sheet-rows {
+  display: grid;
+}
+
+.fw-rt-sheet-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-block-size: 52px;
+  padding-inline: 20px;
+  border: 0;
+  background: none;
+  color: var(--nds-text);
+  font: inherit;
+  font-size: 17px;
+  text-align: start;
+  cursor: pointer;
+}
+
+.fw-rt-sheet-row + .fw-rt-sheet-row {
+  border-block-start: 1px solid var(--nds-border-subtle);
+}
+
+.fw-rt-sheet-row:hover {
+  background: var(--nds-surface-hover);
+}
+
+.fw-rt-sheet-row:focus-visible {
+  outline: 2px solid var(--nds-focus-ring);
+  outline-offset: -2px;
+}
+
+.fw-rt-sheet-row svg {
+  flex: none;
+  color: var(--nds-text-2);
+}
+
+.fw-rt-sheet-row.is-ok svg {
+  color: var(--nds-success-text);
+}
+
+.fw-rt-sheet-row.is-later svg {
+  color: var(--nds-warning-text);
+}
+
+.fw-rt-sheet-row.is-bin,
+.fw-rt-sheet-row.is-bin svg {
+  color: var(--nds-danger-text);
 }

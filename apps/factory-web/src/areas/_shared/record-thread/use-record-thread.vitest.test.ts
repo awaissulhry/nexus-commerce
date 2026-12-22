@@ -499,7 +499,7 @@ describe('TH-9 — pins, the draft on the server, Done, search, the follow-up', 
     const container = readFileSync(new URL('./use-record-thread.ts', import.meta.url), 'utf8')
     expect(container).toContain("setReminder(api, { record: key, messageId, kind: 'AT_TIME', remindAt: followUpAt(Date.now()), note: null })")
     expect(container).toContain('if (snapshot.followUp) void setFollowUp(messageId)')
-    expect(container).toContain("if (item.snapshot.followUp && item.snapshot.draft.mode === 'portal') void setFollowUp(messageId)")
+    expect(container).toContain('if (item.messageId && waitingWork.current.get(item.id)?.followUp) void setFollowUp(item.messageId)')
     expect(container).toContain('void removeReminder(api, followUp)')
     // Never on an office note: the tick is offered on a message to the customer only.
     expect(container).toContain('followUpOffered(work.draft.mode, { remind: true })')

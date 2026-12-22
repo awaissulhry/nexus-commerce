@@ -7,7 +7,9 @@
     "uploadingOf": "Caricamento di {name}",
     "failed": "Caricamento non riuscito: {reason}",
     "retry": "Riprova",
-    "remove": "Togli {name}"
+    "remove": "Togli {name}",
+    "pictures_one": "{count} foto in questo messaggio",
+    "pictures_other": "{count} foto in questo messaggio"
   },
   "audience": {
     "office": "Solo ufficio",

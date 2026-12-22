@@ -160,3 +160,38 @@
     animation: none;
   }
 }
+
+/* "1×": a press plays every voice message faster. */
+.fw-rt-speed {
+  flex: none;
+  min-inline-size: 38px;
+  min-block-size: 26px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--nds-surface-sunken);
+  color: var(--nds-text);
+  font: inherit;
+  font-size: var(--nds-font-size-xs);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.fw-rt-speed:focus-visible {
+  outline: 2px solid var(--nds-focus-ring);
+  outline-offset: 2px;
+}
+
+.fw-fchat-voice .fw-rt-speed {
+  min-inline-size: 48px;
+  min-block-size: 44px;
+  font-size: var(--nds-font-size-sm);
+}
+
+@media (pointer: coarse) {
+  .fw-rt-wvoice .fw-rt-speed {
+    min-inline-size: 44px;
+    min-block-size: 36px;
+  }
+}

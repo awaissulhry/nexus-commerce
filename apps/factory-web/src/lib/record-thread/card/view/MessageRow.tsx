@@ -1,7 +1,7 @@
 'use client'
 
 import { StoreImage } from '../../../store-address/StoreImage' // PR-14 (OFF-08 fix 1): never an expired file address
-import { Fragment, useId, useState, type AnimationEvent, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
+import { Fragment, useId, useRef, useState, type AnimationEvent, type CSSProperties, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
 import { Ban, Check, CheckCheck, CornerDownRight, EyeOff, FileText, ImageIcon, Lock, Pin, Reply, Trash2 } from 'lucide-react'
 import { INTL_LOCALE } from '../../../i18n/locales'
 import { useLocale, useT } from '../../../i18n/provider'
@@ -13,10 +13,13 @@ import type { SenderTone } from '../../parts/tones'
 import { fileExtTagOf, longFold, sizeWords, type CardAction, type CardFile, type CardFiles, type CardLink } from '../model'
 import { Bubble, BubbleFoot } from './Bubble'
 import { MessageMenu, opensOnRightClick } from './MessageMenu' // tw- W2.2
+import { MessageSheet } from './MessageSheet'
+import { holdsHere, useHold } from '../use-hold'
 import { QuoteBlock } from './QuoteBlock'
 // owr-s1-5 (5.2, 5.3, 5.4, C3): real photos (the thread's media port), voice notes, file tags, the deleted line, Reply + bin, grey ticks.
 import { fileTagOf, type FileTag } from '../model'
 import { useThumbnail } from '../use-thumbnails'
+import { OkPills, type MessageOks } from './OkPills'
 import { VoiceBubble } from '../../voice/view/VoiceBubble'
 import { firstNameOf } from '../../helpers/model' // owr-s1-31: the panel's first-name @ word
 import '../card.css'
@@ -56,6 +59,8 @@ export interface RowModel {
   /** On its way, or not sent: the row's look (the host says it in the foot or a line). */
   readonly pending?: boolean
   readonly failed?: boolean
+  /** In its ten seconds: nothing went yet, so no tick. */
+  readonly waits?: boolean
   /** What it corrects and what it answers — its OWN links, as the server sent them for this reader (R1). */
   readonly corrects?: CardLink | null
   readonly replyTo?: CardLink | null
@@ -73,6 +78,9 @@ export interface RowModel {
   readonly system?: boolean
   /** The reader's own message was opened by the other side, in the host's words ("Seen by Seed Racing"); absent: sent. */
   readonly seen?: string | null
+  /** What people said under it with one tap; `offerOk`: the newest one of the other side, not answered yet. */
+  readonly oks?: MessageOks | null
+  readonly offerOk?: boolean
 }
 
 /** A row's words: the text and the repeated part of a mail (behind "…"); `erased`: removed after a privacy request; null: none. */
@@ -90,6 +98,8 @@ export interface RowActions {
    * absent: the face and the name are no buttons.
    */
   onFace?: ((messageId: string) => void) | undefined
+  /** "OK" or "Later" with one tap; null takes it back. Absent: the pills are only read. */
+  onOk?: ((messageId: string, word: 'OK' | 'LATER' | null) => void) | undefined
   /** Session 5 N23: the host's own small button at the end of a file row ("Show to the floor"); null or absent: the plain row. */
   fileEnd?: ((file: CardFile) => ReactNode) | undefined
 }
@@ -188,6 +198,7 @@ export function MessageRow({
   const [allShown, setAllShown] = useState(false)
   const [allFiles, setAllFiles] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false) // tw- W2.2: the arrow or a right-click opens it
+  const [sheetOpen, setSheetOpen] = useState(false) // a finger held on it opens the sheet
 
   const time = timeOf(message.at, locale)
   const place = run
@@ -198,7 +209,11 @@ export function MessageRow({
   const folded = fold.folds && !allShown
   const files = message.deleted ? EMPTY_FILES : message.files
   const tone = message.tone
-  const cls = ['fw-rt-msg', message.kindClass, body === 'erased' ? 'is-erased' : '', body === 'deleted' ? 'is-deleted' : '', message.pending ? 'is-pending' : '', message.failed ? 'is-failed' : '', `is-${place.side}`, place.first ? 'is-start' : ''].filter(Boolean).join(' ')
+  // One tap under it: never on a quiet line, a deleted one, or one that has not gone.
+  const tappable = !message.system && !message.pending && !message.waits && !message.failed && body !== 'deleted' && body !== 'erased'
+  const say = tappable && !readOnly && actions?.onOk ? (word: 'OK' | 'LATER' | null) => actions.onOk?.(message.id, word) : undefined
+  const oksShown = tappable && ((message.oks?.ok ?? 0) + (message.oks?.later ?? 0) > 0 || (message.offerOk === true && say !== undefined))
+  const cls = ['fw-rt-msg', message.kindClass, body === 'erased' ? 'is-erased' : '', body === 'deleted' ? 'is-deleted' : '', message.pending ? 'is-pending' : '', message.failed ? 'is-failed' : '', oksShown ? 'has-oks' : '', `is-${place.side}`, place.first ? 'is-start' : ''].filter(Boolean).join(' ')
   const lit = rowFlash(flash)
 
   // ── the name line: the person, and their company when it is not the reader's own (P3) ────────────────────────────────
@@ -314,7 +329,7 @@ export function MessageRow({
       {footSlots?.time ?? timeWords}
       {footSlots?.end}
       {/* One tick: sent. Two: somebody of the other side opened the chat since (the company, never who). */}
-      {place.side === 'mine' && !message.system && !message.pending && !message.failed && body !== 'deleted' ? <FootIcon className={message.seen ? 'fw-rt-tk is-seen' : 'fw-rt-tk'} word={message.seen ?? t('foot.sent')} icon={message.seen ? <CheckCheck size={14} aria-hidden /> : <Check size={14} aria-hidden />} /> : null}
+      {place.side === 'mine' && !message.system && !message.pending && !message.waits && !message.failed && body !== 'deleted' ? <FootIcon className={message.seen ? 'fw-rt-tk is-seen' : 'fw-rt-tk'} word={message.seen ?? t('foot.sent')} icon={message.seen ? <CheckCheck size={14} aria-hidden /> : <Check size={14} aria-hidden />} /> : null}
     </BubbleFoot>
   )
 
@@ -325,6 +340,11 @@ export function MessageRow({
     menu && !message.deleted ? (
       <>
         {menu.extra ?? null}
+        {say && place.side === 'others' && !message.oks?.mine && message.offerOk !== true ? (
+          <button type="button" className="fw-rt-quick" aria-label={t('oks.say')} title={t('oks.say')} onClick={() => say('OK')}>
+            <Check size={13} aria-hidden />
+          </button>
+        ) : null}
         {rows.includes('reply') ? (
           <button type="button" className="fw-rt-quick" aria-label={t('act.reply')} title={t('act.reply')} onClick={() => menu.onPick('reply')}>
             <Reply size={13} aria-hidden />
@@ -344,77 +364,94 @@ export function MessageRow({
         {menu.quickOnly ? null : <MessageMenu rows={rows} label={t('menu.label', { author: message.who, time })} open={menuOpen} onOpenChange={setMenuOpen} onPick={menu.onPick} answerHref={menu.answerHref ?? null} />}
       </>
     ) : null
-  // tw- W2.2 (W-060): a right-click on the message opens the same menu (a link or selected text keeps the browser's own).
+  const plain = message.words && message.words !== 'erased' ? message.words.text.trim() : ''
+  // A finger held on the message opens everything it offers from below (MessageSheet); a phone's own long press asks for the same (contextmenu).
+  const maySay = say && place.side === 'others' && !message.oks?.mine ? say : null
+  const hold = useHold(menu && !message.deleted && !message.pending && (rows.length > 0 || maySay) ? () => setSheetOpen(true) : null)
+  const byTouch = useRef(false)
+  const onPointerDownCapture = (event: PointerEvent<HTMLElement>) => void (byTouch.current = event.pointerType === 'touch')
+  // tw- W2.2 (W-060): a right-click on the message opens the arrow's menu (a link or selected text keeps the browser's own).
   const onContextMenu =
-    rows.length > 0 && !menu?.quickOnly
+    rows.length > 0
       ? (event: MouseEvent<HTMLElement>) => {
+          if (byTouch.current && hold) {
+            if (!holdsHere(event.target as HTMLElement)) return
+            event.preventDefault()
+            return setSheetOpen(true)
+          }
+          if (menu?.quickOnly) return
           if (!opensOnRightClick(event, typeof window === 'undefined' ? '' : (window.getSelection()?.toString() ?? ''))) return
           event.preventDefault()
           setMenuOpen(true)
         }
       : undefined
 
+  // Beside the message, not in it: a press in the sheet is no press on the message.
   return (
-    <article className={cls} id={`message-${message.id}`} data-message-id={message.id} data-feed-item={message.id} tabIndex={-1} aria-label={message.ariaLabel} onContextMenu={onContextMenu} {...lit}>
-      {place.side === 'others' && place.first && (onFace ? (
-        <button type="button" className="fw-rt-avb" aria-label={t('face.open', { name: message.who })} title={message.who} onClick={() => onFace(message.id)}>
-          <Avatar name={message.face} size="run" tone={tone} />
-        </button>
-      ) : <Avatar name={message.face} size="run" tone={tone} />) /* owr-s1-4: in the chat panel the face opens the profile */}
-      <Bubble model={{ side: place.side, run: { first: place.first, last: place.last }, name, senderTone: tone, ...(message.atMe && body === 'text' ? { atMe: true } : {}) }} tools={tools} {...(onFace && name ? { onName: () => onFace(message.id), nameLabel: t('face.open', { name: message.who }) } : {})}>
-        {/* TOP: the correction, the quote — both from this message's OWN links (R1) — and the host's top slot. */}
-        {!message.deleted && message.corrects && <CorrectionLink link={message.corrects} onJump={onJump} />}
-        {!message.deleted && message.replyTo && <QuoteBlock link={message.replyTo} onJump={onJump} tones={context.tones} />}
-        {!message.deleted && top}
-        {(album.length > 0 || files.others.length > 0 || files.held.length > 0) && (
-          <div className="fw-rt-attach">
-            {album.length > 0 && (
-              <ul className={`fw-rt-album${album.length + (moreCount > 0 ? 1 : 0) === 1 ? ' is-one' : ''}`} aria-label={t('files.label')}>
-                {album.map((file) => (
-                  <li key={file.id}>
-                    <PhotoTile file={file} label={t('files.open', { name: file.name })} onOpen={() => openFile(file.id)} />
-                  </li>
-                ))}
-                {moreCount > 0 && (
-                  <li>
-                    <button type="button" className="fw-rt-tile is-more" aria-label={t('files.moreLabel', { count: moreCount })} onClick={() => (actions?.onMoreFiles ? actions.onMoreFiles(message.id) : setAllFiles(true))}>
-                      +{moreCount}
+    <>
+      <article className={cls} id={`message-${message.id}`} data-message-id={message.id} data-feed-item={message.id} tabIndex={-1} aria-label={message.ariaLabel} onContextMenu={onContextMenu} onPointerDownCapture={onPointerDownCapture} {...(hold ?? {})} {...lit}>
+        {place.side === 'others' && place.first && (onFace ? (
+          <button type="button" className="fw-rt-avb" aria-label={t('face.open', { name: message.who })} title={message.who} onClick={() => onFace(message.id)}>
+            <Avatar name={message.face} size="run" tone={tone} />
+          </button>
+        ) : <Avatar name={message.face} size="run" tone={tone} />) /* owr-s1-4: in the chat panel the face opens the profile */}
+        <Bubble model={{ side: place.side, run: { first: place.first, last: place.last }, name, senderTone: tone, ...(message.atMe && body === 'text' ? { atMe: true } : {}) }} tools={tools} {...(onFace && name ? { onName: () => onFace(message.id), nameLabel: t('face.open', { name: message.who }) } : {})}>
+          {/* TOP: the correction, the quote — both from this message's OWN links (R1) — and the host's top slot. */}
+          {!message.deleted && message.corrects && <CorrectionLink link={message.corrects} onJump={onJump} />}
+          {!message.deleted && message.replyTo && <QuoteBlock link={message.replyTo} onJump={onJump} tones={context.tones} />}
+          {!message.deleted && top}
+          {(album.length > 0 || files.others.length > 0 || files.held.length > 0) && (
+            <div className="fw-rt-attach">
+              {album.length > 0 && (
+                <ul className={`fw-rt-album${album.length + (moreCount > 0 ? 1 : 0) === 1 ? ' is-one' : ''}`} aria-label={t('files.label')}>
+                  {album.map((file) => (
+                    <li key={file.id}>
+                      <PhotoTile file={file} label={t('files.open', { name: file.name })} onOpen={() => openFile(file.id)} />
+                    </li>
+                  ))}
+                  {moreCount > 0 && (
+                    <li>
+                      <button type="button" className="fw-rt-tile is-more" aria-label={t('files.moreLabel', { count: moreCount })} onClick={() => (actions?.onMoreFiles ? actions.onMoreFiles(message.id) : setAllFiles(true))}>
+                        +{moreCount}
+                      </button>
+                    </li>
+                  )}
+                </ul>
+              )}
+              {files.others.map((file) =>
+                file.contentType.startsWith('audio/') ? (
+                  // owr-s1-5 (5.2): a voice note plays in its bubble; owr-s1-23: its kept length first, else the file's own.
+                  <VoiceBubble key={file.id} fileId={file.id} seconds={file.seconds} />
+                ) : (
+                  <WithEnd key={file.id} end={actions?.fileEnd?.(file) ?? null}>
+                    <button type="button" className="fw-rt-file" aria-label={t('files.open', { name: file.name })} onClick={() => openFile(file.id)}>
+                      <FileTagIcon tag={fileTagOf(file)} />
+                      <span className="fw-rt-file-name">
+                        <b>{file.name}</b>
+                        <small>{`${tagWord(fileExtTagOf(file), t)} · ${sizeWords(file.sizeBytes, intl)}`}</small>
+                      </span>
                     </button>
-                  </li>
-                )}
-              </ul>
-            )}
-            {files.others.map((file) =>
-              file.contentType.startsWith('audio/') ? (
-                // owr-s1-5 (5.2): a voice note plays in its bubble; owr-s1-23: its kept length first, else the file's own.
-                <VoiceBubble key={file.id} fileId={file.id} seconds={file.seconds} />
-              ) : (
-                <WithEnd key={file.id} end={actions?.fileEnd?.(file) ?? null}>
-                  <button type="button" className="fw-rt-file" aria-label={t('files.open', { name: file.name })} onClick={() => openFile(file.id)}>
-                    <FileTagIcon tag={fileTagOf(file)} />
-                    <span className="fw-rt-file-name">
-                      <b>{file.name}</b>
-                      <small>{`${tagWord(fileExtTagOf(file), t)} · ${sizeWords(file.sizeBytes, intl)}`}</small>
-                    </span>
-                  </button>
-                </WithEnd>
-              ),
-            )}
-            {files.held.map((file) => (
-              <p key={file.id} className="fw-rt-held-file">
-                {file.status === 'DELETED' || file.status === 'REMOVED' /* s3-files */ ? <Trash2 size={13} aria-hidden /> : <Lock size={13} aria-hidden />}
-                <span>
-                  <b>{file.name}</b> · {t(file.status === 'DELETED' || file.status === 'REMOVED' ? 'files.removed' : file.status === 'QUARANTINED' ? 'files.quarantined' : 'files.pending')}
-                </span>
-              </p>
-            ))}
-          </div>
-        )}
-        {tail.map((line, index) => (
-          <Fragment key={line.key}>{line.draw(index === tail.length - 1 ? foot : null)}</Fragment>
-        ))}
-      </Bubble>
-    </article>
+                  </WithEnd>
+                ),
+              )}
+              {files.held.map((file) => (
+                <p key={file.id} className="fw-rt-held-file">
+                  {file.status === 'DELETED' || file.status === 'REMOVED' /* s3-files */ ? <Trash2 size={13} aria-hidden /> : <Lock size={13} aria-hidden />}
+                  <span>
+                    <b>{file.name}</b> · {t(file.status === 'DELETED' || file.status === 'REMOVED' ? 'files.removed' : file.status === 'QUARANTINED' ? 'files.quarantined' : 'files.pending')}
+                  </span>
+                </p>
+              ))}
+            </div>
+          )}
+          {tail.map((line, index) => (
+            <Fragment key={line.key}>{line.draw(index === tail.length - 1 ? foot : null)}</Fragment>
+          ))}
+          {oksShown ? <OkPills oks={message.oks ?? null} offer={message.offerOk === true} onSay={say} /> : null}
+        </Bubble>
+      </article>
+      {sheetOpen && menu ? <MessageSheet open who={t('sheet.of', { author: message.who, time })} excerpt={plain ? plain.slice(0, 120) : null} rows={rows} say={maySay} copy={plain && !rows.includes('copyText') ? plain : null} onPick={menu.onPick} onClose={() => setSheetOpen(false)} /> : null}
+    </>
   )
 }
 

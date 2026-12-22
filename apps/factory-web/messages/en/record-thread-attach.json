@@ -7,7 +7,9 @@
     "uploadingOf": "Uploading {name}",
     "failed": "Upload failed: {reason}",
     "retry": "Retry",
-    "remove": "Take {name} off"
+    "remove": "Take {name} off",
+    "pictures_one": "{count} picture in this message",
+    "pictures_other": "{count} pictures in this message"
   },
   "audience": {
     "office": "Office only",

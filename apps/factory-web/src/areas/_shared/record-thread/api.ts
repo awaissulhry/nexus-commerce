@@ -1,8 +1,10 @@
 import { z } from 'zod'
+import { oksSchema } from '../../../lib/record-thread/oks'
 import { CONTACT_STEPS } from '@nexus/factory-domain/threads/designer/contact' // the designer's wall
+import { CHAT_WAIT_PROBLEMS, CHAT_WAIT_STATES } from '@nexus/factory-domain/threads/chat/waiting'
 import { browserAddress } from '../../../lib/api/browser-address' // F-OP-126: a store address through the browser's path
 import type { ApiClient } from '../../../lib/api/client'
-import { messageSchema, presignedSchema, threadSchema, type RecordKey } from '../../../record-panels/api'
+import { attachmentSchema, messageSchema, presignedSchema, threadSchema, type RecordKey } from '../../../record-panels/api'
 import { CHECK_WARNINGS, RECIPIENT_KINDS, type SendCheck } from '../../../lib/record-thread/send-check/model'
 import { floorSiteFor, visibilityTo } from '../../../lib/record-thread/files-view/model' // owr-s1-20: S2's ONE floor-site rule (owr-s2-38)
 import type { FileAudience } from '../../../record-panels/model'
@@ -14,7 +16,7 @@ import type { FileAudience } from '../../../record-panels/model'
  */
 
 const enc = encodeURIComponent
-const threadPath = (record: RecordKey) => `/threads/${enc(record.type)}/${enc(record.id)}`
+export const threadPath = (record: RecordKey) => `/threads/${enc(record.type)}/${enc(record.id)}`
 
 /** A page of messages (the top of the list as the person scrolls up; the API allows up to 200), newest first. */
 export const THREAD_PAGE = 50
@@ -46,6 +48,7 @@ export const officeMessageSchema = messageSchema.extend({
   deletedText: z.string().nullable().optional().catch(undefined),
   floor: z.object({ workOrderId: z.string(), workOrderNumber: z.string(), basketCode: z.string().nullable(), open: z.boolean().optional() /* it still takes a note for the floor */ }).nullable().optional().catch(undefined),
   authorFaceKey: z.string().nullable().optional().catch(undefined),
+  oks: oksSchema.optional().catch(undefined), // "OK" and "Later" with one tap
   seen: z.boolean().optional().catch(undefined), // somebody of the customer opened the chat since
   floorKind: z.enum(['UPDATE', 'QUESTION']).nullable().optional().catch(undefined), // session 5 N24: what a floor post is
   skippedAttachments: z.array(skippedSchema).optional(),
@@ -77,6 +80,20 @@ export const doneSchema = z.object({ at: z.string(), by: z.object({ id: z.string
 export type ThreadDone = z.infer<typeof doneSchema>
 // ---- end B-TH-288
 
+/** One message of the reader for the customer that has not gone (./waiting.ts): how it stands, and how long it still waits by the server's clock. */
+export const waitingSchema = z.object({
+  id: z.string(),
+  state: z.enum(CHAT_WAIT_STATES),
+  body: z.string(),
+  attachments: z.array(attachmentSchema),
+  at: z.string(),
+  inMs: z.number(),
+  problem: z.enum(CHAT_WAIT_PROBLEMS).nullable().catch('OTHER'),
+  messageId: z.string().nullable(),
+  replyToMessageId: z.string().nullable(),
+})
+export type WaitingRead = z.infer<typeof waitingSchema>
+
 const page = z.object({
   thread: threadSchema.nullable(),
   messages: z.array(officeMessageSchema /* B-TH-255 */),
@@ -85,6 +102,8 @@ const page = z.object({
   head: headSchema.optional(),
   waitingMail: waitingMailSchema.nullable().optional() /* B-TH-255 */,
   done: doneSchema.nullable().optional() /* B-TH-288 */,
+  /** The reader's own messages for the customer that have not gone (./waiting.ts; absent: none). */
+  waiting: z.array(waitingSchema).optional().catch(undefined),
   // The designer's wall: a factory designer's contact with this record's customer (absent: no designer). Below WRITE the page holds the
   // office's words alone, and the box writes to the office.
   contact: z.enum(CONTACT_STEPS).optional().catch(undefined),
@@ -229,25 +248,24 @@ export async function sendReplyKeyed(
  * F-SA-282a (B-SA-073): `namesNoOtherCustomer` — the writer ticked "This text names no other customer" after the API held the text.
  * F-SA-282 (B-TH-045, B-SA-073): `batchId` — Reply to N's one batch (the same id on each order's reply; one customer, at most 50).
  */
-export async function postPortalReplyKeyed(api: ApiClient, record: RecordKey, input: { body: string; attachments: readonly string[]; namesNoOtherCustomer?: boolean; /* F-SA-282 */ batchId?: string; /* F-CP-147 */ pricesInWordsOk?: boolean; /* owr-s1-7b */ mentions?: readonly string[] } & MessageLinks, idempotencyKey: string): Promise<string> {
-  const answer = await api.post(`${threadPath(record)}/replies`, {
-    body: {
-      body: input.body,
-      attachments: [...input.attachments],
-      ...(input.replyToMessageId ? { replyToMessageId: input.replyToMessageId } : {}),
-      ...(input.correctsMessageId ? { correctsMessageId: input.correctsMessageId } : {}),
-      ...(input.namesNoOtherCustomer ? { namesNoOtherCustomer: true } : {}), // F-SA-282a
-      ...(input.pricesInWordsOk ? { pricesInWordsOk: true } : {}), // F-CP-147 (B-CP-020): "Send anyway" after the price warning
-      ...(input.batchId ? { batchId: input.batchId } : {}), // F-SA-282
-      ...(input.about ? { about: { kind: input.about.kind, id: input.about.id } } : {}), // F-SA-265
-      // owr-s1-7b (S1-contract § 4): the people of the chat the reply names (400 refusal/MENTION_NOT_IN_CHAT for anyone outside it).
-      ...(input.mentions && input.mentions.length > 0 ? { mentions: [...input.mentions] } : {}),
-    },
-    schema: posted,
-    idempotencyKey,
-  })
+export async function postPortalReplyKeyed(api: ApiClient, record: RecordKey, input: ReplyBody & { /* F-SA-282 */ batchId?: string }, idempotencyKey: string): Promise<string> {
+  const answer = await api.post(`${threadPath(record)}/replies`, { body: { ...replyBodyOf(input), ...(input.batchId ? { batchId: input.batchId } : {}) /* F-SA-282 */ }, schema: posted, idempotencyKey })
   return answer.message.id
 }
+
+/** What a message to the customer says: at once (Reply to N), or from the box, where it waits its ten seconds first (./waiting.ts). */
+export type ReplyBody = { body: string; attachments: readonly string[]; namesNoOtherCustomer?: boolean; /* F-CP-147 */ pricesInWordsOk?: boolean; /* owr-s1-7b */ mentions?: readonly string[] } & MessageLinks
+export const replyBodyOf = (input: ReplyBody) => ({
+  body: input.body,
+  attachments: [...input.attachments],
+  ...(input.replyToMessageId ? { replyToMessageId: input.replyToMessageId } : {}),
+  ...(input.correctsMessageId ? { correctsMessageId: input.correctsMessageId } : {}),
+  ...(input.namesNoOtherCustomer ? { namesNoOtherCustomer: true } : {}), // F-SA-282a
+  ...(input.pricesInWordsOk ? { pricesInWordsOk: true } : {}), // F-CP-147 (B-CP-020): "Send anyway" after the price warning
+  ...(input.about ? { about: { kind: input.about.kind, id: input.about.id } } : {}), // F-SA-265
+  // owr-s1-7b (S1-contract § 4): the people of the chat the reply names (400 refusal/MENTION_NOT_IN_CHAT for anyone outside it).
+  ...(input.mentions && input.mentions.length > 0 ? { mentions: [...input.mentions] } : {}),
+})
 // ---- end B-TH-237
 
 // ---- B-TH-236 (B-TH-048): take a mail back in its 10 seconds; its text comes back for the box --------------------------------

@@ -9,6 +9,8 @@ import { messagesFor } from '../../../i18n/messages'
 import { I18nProvider, useLocale, useT } from '../../../i18n/provider'
 import { excerptOf } from '../../card/model'
 import { FootIcon, MessageRow } from '../../card/view/MessageRow'
+import { NotSentLine, UndoFoot } from '../../card/view/WaitFoot'
+import { offersOk } from '../../oks'
 import { feedRows } from '../../feed/model'
 import { useFeedShell } from '../../feed/use-feed-shell'
 import { dayText, DayRow, FeedEmpty, FeedFailed, FeedLoading, FeedShell, UnreadRow } from '../../feed/view/FeedShell'
@@ -19,6 +21,8 @@ import { tonesFor } from '../../parts/tones'
 import { faceTonesOf, ListTonesSinkContext } from '../../parts/list-tones' // owr-s1-21 (L5)
 import { quietLineOf } from '../quiet' // owb-po6.4
 import { partnerFeedOf, partnerMenuOf, partnerPinsOf, partnerRowOf, partnerUnreadOf, partnerWho, type PartnerFeedMessage, type PartnerKind, type PartnerNames, type PortalPin, type PortalThreadMessage } from '../model'
+import type { PartnerCards as PartnerCardsModel } from '../cards'
+import { PartnerCards, type PartnerCardsActions } from './PartnerCards'
 import { PartnerComposer, type PartnerComposerActions, type PartnerComposerModel } from './PartnerComposer'
 import { PartnerHead, type PartnerWidth } from './PartnerHead'
 import { KindTag } from '../../parts/FloorMarks' // session 5 N24
@@ -49,6 +53,8 @@ export interface PartnerColumnModel {
   /** The row a jump lights up (the host's: `seq` restarts it). */
   readonly flash?: { readonly id: string; readonly seq: number } | null | undefined
   readonly pins?: readonly PortalPin[] | undefined
+  /** What waits for the reader's answer in this chat, and what they just said yes to: at the end of the list. */
+  readonly cards?: PartnerCardsModel | undefined
   /** The box; null: a page that only reads. */
   readonly composer: Omit<PartnerComposerModel, 'reply'> | null
   /** The message the box answers (its bar), or null. */
@@ -63,7 +69,7 @@ export interface PartnerColumnModel {
   readonly now?: string | undefined
 }
 
-export interface PartnerColumnActions extends PartnerComposerActions {
+export interface PartnerColumnActions extends PartnerComposerActions, PartnerCardsActions {
   /** Reply on a message (its menu, or R on it): the box answers it. */
   readonly onReply?: ((messageId: string) => void) | undefined
   /** A quote or a pin: to the message (the host reads older pages if it must, then lights the row). */
@@ -77,6 +83,10 @@ export interface PartnerColumnActions extends PartnerComposerActions {
   readonly onOpenFile?: ((fileId: string) => void) | undefined
   /** owr-s1-5 (5.4): the bin on a message — the host opens "Delete this message?"; `mayDelete` says on which (own for everyone, any for me). */
   readonly onDelete?: ((messageId: string) => void) | undefined
+  /** One tap under a message: "OK", "Later", or taken back (null). */
+  readonly onOk?: ((messageId: string, word: 'OK' | 'LATER' | null) => void) | undefined
+  /** "Undo" in a message's ten seconds, or "Back to the box" on one that could not go. */
+  readonly onUndo?: ((messageId: string) => void) | undefined
   readonly mayDelete?: ((message: PortalThreadMessage) => boolean) | undefined
 }
 
@@ -140,6 +150,7 @@ function Column({ model, actions }: { model: PartnerColumnModel; actions?: Partn
   const newSince = unread.newCount
   // …and one of their own that arrives always shows (the list follows it; it never adds to the down button's count).
   const shellMessages = useMemo(() => feed.map((message) => (message.mine ? { ...message, outbox: true } : message)), [feed])
+  const offered = useMemo(() => (canReply && actions?.onOk ? offersOk(feed.map((message) => ({ id: message.id, mine: message.mine, quiet: Boolean(message.source.event || message.source.deleted || message.source.erased), oks: message.source.oks }))) : null), [canReply, actions?.onOk, feed])
   const rows = useMemo(() => (model.state === 'ready' ? feedRows({ messages: feed, events: [], firstNewId, newCount: newSince }) : []), [model.state, feed, firstNewId, newSince])
   const today = dayOf(model.now ?? new Date().toISOString())
   const shell = useFeedShell(
@@ -171,6 +182,7 @@ function Column({ model, actions }: { model: PartnerColumnModel; actions?: Partn
   const target = model.replyTo ? feed.find((message) => message.id === model.replyTo) : undefined
   const replyBar = target ? { who: partnerWho(target.source, names), line: target.source.erased ? card('quote.removed') : excerptOf(target.source.body), tone: tones.get(target.senderKey) ?? 'slate', at: target.at } : null
 
+  const cards = model.cards && (model.cards.cards.length > 0 || model.cards.said.length > 0) ? model.cards : null
   const label = words(`kind.${model.kind}`, { record: model.recordName })
   const body =
     model.state === 'loading' ? (
@@ -181,7 +193,8 @@ function Column({ model, actions }: { model: PartnerColumnModel; actions?: Partn
       <FeedShell
         shell={shell}
         model={{ more: model.more === true, older: model.older ?? 'idle' }}
-        empty={model.messages.length === 0 ? <FeedEmpty /> : null}
+        empty={model.messages.length === 0 && !cards ? <FeedEmpty /> : null}
+        end={cards ? <PartnerCards model={cards} actions={actions} /> : null}
         rows={rows.map((row) => {
           if (row.kind === 'day') return <DayRow key={row.key} words={dayText(row.day, today, locale, feedWords)} />
           if (row.kind === 'new') return <UnreadRow key={row.key} count={row.count} t={feedWords} />
@@ -202,12 +215,13 @@ function Column({ model, actions }: { model: PartnerColumnModel; actions?: Partn
           }
           const who = partnerWho(message.source, names)
           const email = message.source.channel === 'email'
+          const unsent = message.source.unsent
           return (
             <div key={row.key} className="fw-rt-feed-item" data-day={dayText(dayOf(message.at), today, locale, feedWords)}>
               <MessageRow
-                message={partnerRowOf(message, { names, tones, label: words(email ? 'row.labelEmail' : 'row.label', { who, time }), pinned: pinned.has(message.id), locale /* owr-s1-c2 */, seenWord: card('foot.seen', { party: names.company }) })}
+                message={partnerRowOf(message, { names, tones, label: words(email ? 'row.labelEmail' : 'row.label', { who, time }), pinned: pinned.has(message.id), locale /* owr-s1-c2 */, seenWord: card('foot.seen', { party: names.company }), offerOk: offered === message.id })}
                 context={{ tones }}
-                actions={{ onJump: quotes ? actions?.onJump : undefined, onOpenFile: open, ...(onPerson && message.source.authorFaceKey && !isFloorFaceKey(message.source.authorFaceKey) /* session 5 N23: no profile */ ? { onFace: () => onPerson(message.source.authorFaceKey as string) } : {}) }}
+                actions={{ onJump: quotes ? actions?.onJump : undefined, onOpenFile: open, ...(actions?.onOk && canReply ? { onOk: actions.onOk } : {}), ...(onPerson && message.source.authorFaceKey && !isFloorFaceKey(message.source.authorFaceKey) /* session 5 N23: no profile */ ? { onFace: () => onPerson(message.source.authorFaceKey as string) } : {}) }}
                 run={row.run}
                 flash={shell.flashOf(message.id)}
                 // Session 5 (N23 N24; picture portal-bridge): what a floor post is, and a paper of theirs that waits for the office.
@@ -230,10 +244,12 @@ function Column({ model, actions }: { model: PartnerColumnModel; actions?: Partn
                         ],
                       },
                     }
-                  : {})}
-                menu={{ rows: partnerMenuOf(message.source, { reply: canReply && Boolean(actions?.onReply), delete: Boolean(actions?.onDelete) && (actions?.mayDelete?.(message.source) ?? false) }), onPick: (action) => (action === 'reply' ? reply(message.id) : action === 'copyText' ? copy(message) : action === 'delete' ? actions?.onDelete?.(message.id) : undefined) }}
+                  : unsent?.state === 'failed'
+                    ? { lines: { words: [], end: [{ key: 'failed', draw: (foot: ReactNode) => <NotSentLine reason={unsent.reason} onBack={() => actions?.onUndo?.(message.id)} foot={foot} /> }] } }
+                    : {})}
+                menu={{ rows: unsent ? [] : partnerMenuOf(message.source, { reply: canReply && Boolean(actions?.onReply), delete: Boolean(actions?.onDelete) && (actions?.mayDelete?.(message.source) ?? false) }), onPick: (action) => (action === 'reply' ? reply(message.id) : action === 'copyText' ? copy(message) : action === 'delete' ? actions?.onDelete?.(message.id) : undefined) }}
                 // The portal's foot: a mail on an email only — never a lock, a globe or a tick (everything here is in the portal).
-                foot={{ marks: email ? <FootIcon word={card('foot.email')} icon={<Mail size={13} aria-hidden />} /> : null }}
+                foot={{ marks: email ? <FootIcon word={card('foot.email')} icon={<Mail size={13} aria-hidden />} /> : null, ...(unsent?.state === 'waiting' ? { time: <UndoFoot until={unsent.until} onUndo={actions?.onUndo ? () => actions.onUndo?.(message.id) : undefined} done={<span>{card('outbox.sending')}</span>} /> } : unsent?.state === 'sending' ? { time: <span>{card('outbox.sending')}</span> } : {}) }}
               />
             </div>
           )

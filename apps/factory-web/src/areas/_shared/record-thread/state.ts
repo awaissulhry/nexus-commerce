@@ -1,12 +1,13 @@
 import { isApiError, issuePath, type ApiError } from '../../../lib/api/errors'
 import type { DraftFile } from '../../../lib/record-thread/attachments/model'
-import type { ComposerDraft, FloorWork, SwitchNote } from '../../../lib/record-thread/composer/model'
+import { audienceOf, type ComposerDraft, type FloorWork, type SwitchNote } from '../../../lib/record-thread/composer/model'
 import { settleOutbox, type OutboxItem } from '../../../lib/record-thread/model'
 import type { Recipient } from '../../../lib/record-thread/send-check/model'
 import type { ApiMessage } from '../../../record-panels/api'
 import type { Reading, ThreadHead } from './api'
 import type { OfficeMessage, WaitingMail } from './api' // B-TH-255
 import type { ThreadDone } from './api' // B-TH-288
+import type { WaitingMessage } from './waiting'
 import type { ContactStep } from '@nexus/factory-domain/threads/designer/contact' // the designer's wall
 
 /**
@@ -40,6 +41,8 @@ export interface ServerThread {
   contact?: ContactStep
   /** An order's page: whom a message for the floor can reach now (undefined: another record, or not read yet). */
   floorWork?: { readonly state: 'NOT_STARTED' | 'OVER' | 'RUNS'; readonly work: readonly FloorWork[] }
+  /** The reader's own messages for the customer that have not gone (./waiting.ts). */
+  waiting?: readonly WaitingMessage[]
 }
 
 export interface Work {
@@ -62,7 +65,7 @@ const byTime = (a: ApiMessage, b: ApiMessage) => (a.at === b.at ? a.id.localeCom
  * The newest page read again (on arrival, after a send, on a live hint): the newest messages are replaced, the older pages the
  * person already loaded stay; the work is not part of it.
  */
-export function applyNewest(server: ServerThread, page: { thread: ServerThread['thread']; messages: readonly OfficeMessage[]; nextCursor: string | null; reading?: Reading | null; head?: ThreadHead; /* B-TH-255 */ waitingMail?: WaitingMail | null; /* the designer's wall */ contact?: ContactStep; /* B-TH-288 */ done?: ThreadDone | null; /* F-SA-244 */ place?: { type: string; id: string } | null; floorWork?: ServerThread['floorWork'] }): ServerThread {
+export function applyNewest(server: ServerThread, page: { thread: ServerThread['thread']; messages: readonly OfficeMessage[]; nextCursor: string | null; reading?: Reading | null; head?: ThreadHead; /* B-TH-255 */ waitingMail?: WaitingMail | null; /* the designer's wall */ contact?: ContactStep; /* B-TH-288 */ done?: ThreadDone | null; /* F-SA-244 */ place?: { type: string; id: string } | null; floorWork?: ServerThread['floorWork']; waiting?: readonly WaitingMessage[] }): ServerThread {
   const fresh = new Map(page.messages.map((message) => [message.id, message]))
   const oldestFresh = page.messages.length > 0 ? [...page.messages].sort(byTime)[0].at : null
   const kept = server.status === 'ready' && oldestFresh !== null ? server.messages.filter((message) => !fresh.has(message.id) && message.at < oldestFresh) : []
@@ -85,6 +88,8 @@ export function applyNewest(server: ServerThread, page: { thread: ServerThread['
     place: page.place ?? null,
     ...(page.contact ? { contact: page.contact } : {}),
     ...(page.floorWork ? { floorWork: page.floorWork } : {}),
+    // The newest page says them all: one it no longer names went, or was taken back.
+    waiting: page.waiting ?? [],
   }
 }
 
@@ -115,6 +120,21 @@ export function withCorrections(messages: readonly OfficeMessage[]): OfficeMessa
   })
 }
 // ---- end tw- W1.4
+
+/**
+ * A message taken back before it went stands in the box again: its words first, then what was typed since; its files with the ones there now; whom it
+ * answered. What was typed since for the office or the floor is asked about before it goes to the customer with it (`crossed`).
+ */
+export function backInBox(work: Work, kept: Pick<Work, 'draft' | 'files'>): Work {
+  const typed = work.draft.body.trim()
+  const from = audienceOf(work.draft)
+  return {
+    ...work,
+    draft: { ...kept.draft, body: [kept.draft.body, typed].filter(Boolean).join('\n'), ...(typed && from !== 'customer' ? { crossed: from } : {}) },
+    notes: [],
+    files: [...kept.files, ...work.files.filter((file) => !kept.files.some((one) => one.key === file.key || (one.fileId !== undefined && one.fileId === file.fileId)))],
+  }
+}
 
 /** After a re-read: the outbox items the server now lists leave; the draft, files and recipients stay as they are. */
 export function afterRead(work: Work, server: ServerThread): Work {
@@ -291,7 +311,7 @@ export function refusalCode(error: unknown): string | null {
  */
 export function portalRefusal(error: unknown): string | null {
   const code = refusalCode(error)
-  if (code === 'NO_PARTY' || code === 'NO_PORTAL' || code === 'CLOSED' || code === 'NOT_SHAREABLE' || /* F-SA-282a */ code === 'NAMES_OTHER_CUSTOMER' || /* owr-s1-7b */ code === 'MENTION_NOT_IN_CHAT' || /* session 5 N23: a chat with the floor */ code === 'FLOOR_PRICE') return `notice.portal.${code}`
+  if (code === 'NO_PARTY' || code === 'NO_PORTAL' || code === 'CLOSED' || code === 'NOT_SHAREABLE' || /* F-SA-282a */ code === 'NAMES_OTHER_CUSTOMER' || /* owr-s1-7b */ code === 'MENTION_NOT_IN_CHAT' || code === 'NO_SHARE_RIGHT' || /* session 5 N23: a chat with the floor */ code === 'FLOOR_PRICE') return `notice.portal.${code}`
   if (isApiError(error) && (error.kind === 'invalid' || error.kind === 'conflict')) return 'notice.portal.other'
   return null
 }

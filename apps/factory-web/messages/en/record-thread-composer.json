@@ -144,6 +144,8 @@
     "VOICE_TOO_LONG": "A voice message is at most 2 minutes long.",
     "TOO_MANY_VOICE": "This chat holds as many voice messages as it may.",
     "GROUP_DELETED": "This group was deleted: nothing more can be written in it.",
+    "ALREADY_WENT": "It went already. You can delete it for everyone.",
+    "undo": "It could not be taken back. Try again.",
     "other": "It could not be sent. Try again."
   },
   "placeholderBridge": "Write to the customer and the floor…",

@@ -1,0 +1,76 @@
+import { readFileSync } from 'node:fs'
+import { createElement } from 'react'
+import { describe, expect, it } from 'vitest'
+import type { DraftFile } from './attachments/model'
+import { AttachmentTray } from './attachments/view/AttachmentTray'
+import { PartnerComposer } from './partner/view/PartnerComposer'
+import { trayModeOf } from './composer/model'
+import { render, textOf } from './parts/testing'
+
+/**
+ * Photos and files stand in the box first, at every door: their look, words beside them, several of them, one taken off; then one Send. Nothing goes by
+ * itself when an upload ends. A message to the customer shows its files to the customer when it goes: nobody is asked to share each one before.
+ */
+const source = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
+const file = (over: Partial<DraftFile> & { key: string }): DraftFile => ({ name: `${over.key}.jpg`, sizeBytes: 2_000, contentType: 'image/jpeg', source: 'device', phase: 'done', audience: 'OFFICE', ...over })
+const tray = (files: readonly DraftFile[], mode?: 'note' | 'reply' | 'portal', locale: 'en' | 'it' = 'en') => render(createElement(AttachmentTray, { files, partyName: 'Seed Racing', ...(mode ? { mode } : {}), onRemove: () => undefined, onRetry: () => undefined }), locale)
+
+describe('the pictures and files that wait for Send', () => {
+  it('a picture by its look, each with ×; another file by name and size; no line says who sees them (the box is its reader)', () => {
+    const html = tray([file({ key: 'one', preview: 'blob:one' }), file({ key: 'two', preview: 'blob:two' }), file({ key: 'sizes', name: 'sizes.xlsx', contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })])
+    expect(html.match(/class="fw-rt-look"/g)).toHaveLength(2)
+    expect(html).toContain('<img src="blob:one" alt="one.jpg"')
+    expect(html).toContain('aria-label="2 pictures in this message"')
+    expect(html).toContain('aria-label="Take one.jpg off"')
+    expect(textOf(html)).toContain('sizes.xlsx')
+    expect(textOf(html)).not.toContain('Office only')
+    expect(tray([])).toBe('')
+  })
+  it('an upload shows its progress; one that failed says why, with Retry; a picture nobody can draw shows its name', () => {
+    expect(tray([file({ key: 'a', preview: 'blob:a', phase: 'uploading', progress: 40 })])).toContain('fw-rt-look-bar')
+    const failed = tray([file({ key: 'a', preview: 'blob:a', phase: 'failed', problem: { key: 'failed.store' } })])
+    expect(failed).toContain('class="fw-rt-look is-failed"')
+    expect(failed).toContain('aria-label="Retry · a.jpg"')
+    expect(textOf(tray([file({ key: 'photo-from-a-phone' })]))).toContain('photo-from-a-phone.jpg')
+  })
+  it('refused and measurement files keep their words; an e-mail’s files say who may see them (they are shared before it goes)', () => {
+    expect(textOf(tray([file({ key: 'x', phase: 'refused', problem: { key: 'refused.empty' } })]))).toContain('Not added')
+    expect(tray([file({ key: 'x', sheet: true })])).not.toContain('fw-rt-look"')
+    expect(textOf(tray([file({ key: 'x' })], 'reply'))).toContain('Office only')
+    expect(trayModeOf('portal')).toBe('note')
+    expect(trayModeOf('reply')).toBe('reply')
+    expect(trayModeOf('note')).toBe('note')
+  })
+  it('the customer’s box: the same, in the customer’s own words; Send goes with files alone; no camera beside them', () => {
+    const box = (files: readonly DraftFile[], locale: 'en' | 'it' = 'en') => render(createElement(PartnerComposer, { model: { value: '', busy: false, held: null, files }, actions: { onFiles: () => undefined, onVoice: () => undefined } }), locale)
+    const html = box([file({ key: 'one', preview: 'blob:one' })])
+    expect(html).toContain('<img src="blob:one"')
+    expect(html).not.toContain('aria-label="Take a photo"')
+    expect(html).not.toContain('Record a voice message') // Send stands there
+    expect(html).toMatch(/fw-rt-cx-send"[^>]*>/)
+    expect(html).not.toMatch(/fw-rt-cx-send"[^>]*aria-disabled="true"/)
+    expect(box([])).toContain('Record a voice message')
+  })
+})
+
+describe('the wiring', () => {
+  const hook = source('../../areas/_shared/record-thread/use-record-thread.ts')
+  const portal = source('../../portal/shell/thread/PortalThread.tsx')
+  it('nothing goes by itself: the "+", the camera, a drop and a paste put files into the box, at both doors', () => {
+    for (const text of [hook, source('./RecordThread.tsx'), source('./composer/view/Composer.tsx'), source('./attachments/model.ts')]) expect(text).not.toMatch(/sendAtOnce|onFilesNow/)
+    expect(source('./RecordThread.tsx')).toMatch(/<ClipMenu [^\n]*onFiles=\{actions\.onFiles\}/)
+    expect(source('./composer/view/Composer.tsx')).toMatch(/<CameraButton canUpload onFiles=\{props\.onFiles\}/)
+    expect(portal).toContain('onFiles={addFiles}')
+    expect(portal).not.toMatch(/onFiles=\{\(files\) => void sendUploads/)
+  })
+  it('"Photos" opens the pictures of the phone (several); only the camera opens the camera', () => {
+    const tray = source('./attachments/view/AttachmentTray.tsx')
+    expect(tray).toContain('<input ref={camera} type="file" accept="image/*" multiple hidden')
+    expect(tray.match(/^ +capture="environment"$/gm)).toHaveLength(1)
+  })
+  it('the customer’s files stay on their device until Send; then ONE message carries them, each uploaded once', () => {
+    expect(portal).toContain('const attachments = await putUp(standing)')
+    expect(portal).toContain('if (row.fileId || !blob) {')
+    expect(portal).toContain('mentions, attachments })')
+  })
+})

@@ -137,5 +137,33 @@
       "FACTORY": "The factory put a file back",
       "CUSTOMER": "Your team put a file back"
     }
+  },
+  "card": {
+    "design_one": "Your design: is it right?",
+    "design_other": "Your {count} designs: are they right?",
+    "designNote": "The work starts after your yes.",
+    "change": "You asked for a change: here is our answer",
+    "price": "The order is changed: is it right?",
+    "priceHidden": "A new price",
+    "date": "A new day: is it right for you?",
+    "other": "We ask you something",
+    "answers": "{names} answers it.",
+    "answersMany": "{names} answer it.",
+    "nobody": "Somebody of your company who sees prices answers it.",
+    "nobodyPlain": "Somebody of your company who may answers it.",
+    "before": "before {sum}",
+    "extra": "+ {sum}",
+    "yesDesign": "Yes, it is right",
+    "yes": "Yes",
+    "askChange": "Ask a change…",
+    "no": "No…",
+    "look": "Look and answer…",
+    "morePictures": "{count} more",
+    "picture": "Picture {name}",
+    "said_one": "You said yes",
+    "said_other": "You said yes to {count} designs",
+    "saidDismiss": "OK",
+    "label": "Waits for your answer",
+    "failedYes": "It could not be sent. Try again."
   }
 }

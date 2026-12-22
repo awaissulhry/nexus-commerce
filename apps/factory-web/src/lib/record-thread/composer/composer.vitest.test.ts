@@ -901,9 +901,10 @@ describe('+ · the words · the camera · the mic (Send while something stands i
     expect(container).toContain("if (key.type === 'SalesOrder' && now.draft.mode === 'note' && (now.draft.forFloor || floorLocked(now.draft))) {")
     expect(container).toContain('attachments: sendable(now.files).map((file) => file.fileId as string), ...(answers ? { replyToMessageId: answers } : (to ?? {})) }, newIdempotencyKey())')
     expect(container).toContain('if (floorMoved(error)) {')
-    expect(container).toContain("audience: audience === 'PARTNER' ? 'PARTNER' : 'OFFICE' })")
+    // A voice message for the customer is the office's until it goes: the server shows it then.
+    expect(container).toContain("audience: 'OFFICE' })")
     expect(container).toContain("if (audience === 'FLOOR') {")
-    expect(container).toContain("else if (audience === 'PARTNER') await postPortalReplyKeyed(api, key, { body: '', attachments: [file.id] }, newIdempotencyKey())")
+    expect(container).not.toContain('postPortalReplyKeyed')
   })
 })
 
@@ -999,10 +1000,8 @@ describe('the designer\'s wall — "You pass it on": the box for the customer sa
     expect(empty('note')).toContain('Record a voice message')
   })
   it('its files are the office\'s until the office sends them: the tray asks for no share', () => {
-    expect(trayModeOf(PASSES, 'portal')).toBe('note')
-    expect(trayModeOf(ORDER, 'portal')).toBe('portal')
-    // One who may write: the message itself shows their files.
-    expect(trayModeOf({ sharesOwn: true }, 'portal')).toBe('note')
-    expect(trayModeOf(PASSES, 'note')).toBe('note')
+    // For everybody: the message itself shows its files to the customer when it goes.
+    expect(trayModeOf('portal')).toBe('note')
+    expect(trayModeOf('note')).toBe('note')
   })
 })

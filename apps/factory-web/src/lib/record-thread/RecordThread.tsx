@@ -81,9 +81,6 @@ export interface RecordThreadActions extends FeedActions {
   onReopen?: () => void
   onMakeCustomer?: () => void
   onFiles: (files: File[]) => void
-  /** owr-s1-c1 (finish audit CHAT row 1): a file chosen with the paperclip's Document · Photos or the camera — sent at once in a chat
-   * (the e-mail keeps its tray); absent: the same as onFiles (the tray). */
-  onFilesNow?: (files: File[]) => void
   /** B-TH-283: files that go up as measurement sheets (the paper clip's "Measurement sheet…", the box's measurement side). */
   onSheets?: (files: File[]) => void
   onRemoveFile: (key: string) => void
@@ -161,7 +158,7 @@ function Column({ model, actions, slots }: { model: RecordThreadModel; actions: 
   const { composer } = model
   const party = composer.context.party?.name ?? composer.context.prospect?.name ?? ''
   const mode = composer.draft.mode
-  const trayMode = trayModeOf(composer.context, mode) // the designer's wall
+  const trayMode = trayModeOf(mode)
   const tray = trayHeld(composer.files, trayMode)
   const lines = mode === 'reply' ? recipientsHeld(composer.to, composer.cc, composer.subject) : null
   const extraHeld = tray ? attach(tray.key, tray.params) : lines ? send(lines.key, lines.params) : null
@@ -264,17 +261,16 @@ function Column({ model, actions, slots }: { model: RecordThreadModel; actions: 
             extraHeld={extraHeld}
             now={model.feed.now}
             recipients={<Recipients to={composer.to} cc={composer.cc} subject={composer.subject} contacts={composer.contacts} partyName={party} onChange={actions.onLines} />}
-            tray={<AttachmentTray files={composer.files} partyName={party} onRemove={actions.onRemoveFile} onRetry={actions.onRetryFile} />}
+            tray={<AttachmentTray files={composer.files} partyName={party} mode={trayMode} onRemove={actions.onRemoveFile} onRetry={actions.onRetryFile} />}
             lines={<AttachmentLines files={composer.files} mode={trayMode} partyName={party} canShare={composer.canShare} overMailLimit={mailBytes(composer.files) > MAIL_MAX} onShare={actions.onShareFile} onRemove={actions.onRemoveFile} />}
             // tw- W2.3: the "+" — the files' rows, then the composer's own (Saved replies · Amount · For the floor).
-            plus={(more) => <ClipMenu canUpload={composer.canUpload} canPick={composer.canPick} onFiles={actions.onFilesNow ?? actions.onFiles} onPick={() => actions.onPicker(true)} onSheets={actions.onSheets} more={more} />}
+            plus={(more) => <ClipMenu canUpload={composer.canUpload} canPick={composer.canPick} onFiles={actions.onFiles} onPick={() => actions.onPicker(true)} onSheets={actions.onSheets} more={more} />}
             onDraft={actions.onDraft}
             onSend={actions.onSend}
             onReopen={actions.onReopen}
             onMakeCustomer={actions.onMakeCustomer}
             onEscape={() => column.current?.querySelector<HTMLElement>('.fw-rt-feed')?.focus()}
             onFiles={composer.canUpload ? actions.onFiles : undefined}
-            onFilesNow={composer.canUpload ? (actions.onFilesNow ?? actions.onFiles) : undefined /* owr-s1-c1: the camera */}
             {...(actions.onVoice ? { onVoice: actions.onVoice } : {}) /* owr-s1-5 (5.2) */}
             onSheets={composer.canUpload ? actions.onSheets : undefined}
             hint={<DraftLine draft={model.kept ?? null} saved={model.saved ?? null} onRetry={actions.onRetryDraft} /* B-TH-287 */ />}
