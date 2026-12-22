@@ -26,8 +26,8 @@ export function AlarmKeeper() {
       const tells = phone.called || phone.alarm ? tellsOf(phone, facts) : null
       if (tells) return void (await tellAlarm(api, tells))
       if ((phone.alarm?.state !== 'ON' && phone.alarm?.state !== 'LOST') || !phone.publicKey || facts.permission !== 'granted') return
-      // The push service forgot the address this browser still holds: a new one.
-      if (phone.alarm.state === 'LOST') await unsubscribe('/floor')
+      // The push service forgot the address this browser still holds, or the server has another key since: a new one, whatever the browser says of it.
+      if (phone.alarm.state === 'LOST' || phone.renew) await unsubscribe('/floor')
       const subscription = await subscribe(phone.publicKey, '/floor', false)
       if (live) await turnAlarmOn(api, subscription, false)
     })().catch(() => undefined)

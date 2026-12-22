@@ -114,6 +114,8 @@ import { callEscalationCron } from './modules/production/calls/escalation'
 // A call for help on the phones that sleep: the first ring (worker), and again until somebody comes (scheduler).
 import { callRingHandler } from './modules/production/calls/phone-ring/handler'
 import { ringAgainClock } from './modules/production/calls/phone-ring/again'
+import { forgetRingsCron } from './modules/production/calls/phone-ring/forget'
+import { watchPushKeys } from './platform/notifications/push/key-print'
 // B-W2b-108: CAPA actions reminded before their due day and escalated when overdue (tasks).
 import { capaRemindersCron } from './modules/quality/capa/reminders'
 // B-W2b-124: the reminders of statutory machine checks whose window opened.
@@ -433,6 +435,8 @@ try {
 const redis = queueConnection(env.FACTORY_REDIS_URL)
 redis.on('error', (error) => log.warn({ err: error }, 'redis is unreachable'))
 const kit = openQueues({ connection: redis, prefix })
+// A phone turns its alarm on at the API; the worker and the scheduler ring it: all three need the same push keys.
+watchPushKeys({ redis, prefix, role: mode, log })
 
 const stops: Array<() => Promise<void>> = []
 if (mode === 'worker') {
@@ -559,6 +563,8 @@ if (mode === 'worker') {
   // B-PR-45: every 15 minutes, the open issues whose step came (raise + 1 working day → the customer's backup, else the production
   // managers; + 2 → the Owner and Admin; 08:00 company time), one system command per batch and step, each person checked on the order.
   crons.push(issueEscalationCron({ database, log }))
+  // Which phone showed which call for help is kept 90 days.
+  crons.push(forgetRingsCron({ database, log }))
   // B-W2b-415: every cron's tick writes its run per tenant; the Run-now poller runs a person's request once, for that tenant.
   // The alarm's clock ticks every few seconds and writes no run (./modules/production/calls/phone-ring/again.ts says why).
   const scheduler = startCrons([...recordedCrons(crons, { database, redis, prefix, log }), ringAgainClock({ database, log })], { redis, prefix, log })

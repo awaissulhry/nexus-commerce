@@ -318,8 +318,9 @@ export type PhoneTells = (typeof PHONE_TELLS)[number]
  *   NOT_REACHED  on, but the push service refused the last ring, or did not answer
  *   NOT_SHOWN    on, the push service took the last ring, and the phone did not say within a minute that it showed it
  *   NOT_SEEN     on, but nobody opened the page on it for three days
+ *   NEW_KEY      on, but the server has another push key since: it rings again by itself once its page was opened
  */
-export const PHONE_READINESS = ['READY', 'NEVER', ...PHONE_TELLS, 'LOST', 'UNPROVEN', 'NOT_REACHED', 'NOT_SHOWN', 'NOT_SEEN'] as const
+export const PHONE_READINESS = ['READY', 'NEVER', ...PHONE_TELLS, 'LOST', 'UNPROVEN', 'NOT_REACHED', 'NOT_SHOWN', 'NOT_SEEN', 'NEW_KEY'] as const
 export type PhoneReadiness = (typeof PHONE_READINESS)[number]
 
 export interface PhoneAlarmFacts {
@@ -328,6 +329,7 @@ export interface PhoneAlarmFacts {
   readonly lastSentAt: Date | null
   readonly lastFailedAt: Date | null
   readonly lastShownAt: Date | null
+  readonly keyPrint: string | null
 }
 
 /** A phone whose page nobody opened for so long may lie in a drawer. */
@@ -336,10 +338,11 @@ export const NOT_SEEN_MS = 3 * 24 * 60 * 60 * SECOND
 /** A phone that got a ring says so in a second or two; after this it did not get it. */
 export const SHOWN_WITHIN_MS = 60 * SECOND
 
-/** `personId`: whose phone it is now (an alarm of the person before is none); `lastSeenAt`: its last request. */
-export function phoneReadiness(alarm: PhoneAlarmFacts | null, personId: string, lastSeenAt: Date | null, now: Date): PhoneReadiness {
+/** `personId`: whose phone it is now (an alarm of the person before is none); `lastSeenAt`: its last request; `keyPrint`: of the server's push key now (null: it has none). */
+export function phoneReadiness(alarm: PhoneAlarmFacts | null, personId: string, lastSeenAt: Date | null, now: Date, keyPrint: string | null): PhoneReadiness {
   if (alarm === null || alarm.workerId !== personId) return 'NEVER'
   if (alarm.state !== 'ON') return alarm.state
+  if (keyPrint !== null && alarm.keyPrint !== keyPrint) return 'NEW_KEY'
   const good = Math.max(alarm.lastSentAt?.getTime() ?? 0, alarm.lastShownAt?.getTime() ?? 0)
   if (alarm.lastFailedAt !== null && alarm.lastFailedAt.getTime() > good) return 'NOT_REACHED'
   // The phone was off or had no network, or its settings hide the notices of the page.

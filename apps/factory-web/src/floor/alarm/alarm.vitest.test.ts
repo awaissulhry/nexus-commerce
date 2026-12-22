@@ -13,7 +13,9 @@ import { HeardLine } from '../calls/view/HeardLine'
 import { FLOOR_NAMESPACES } from '../tasks/routes'
 import type { PhoneAlarm } from './api'
 import { comesBySelf, standingOf, tellsOf, tileOf, type AlarmStanding, type PhoneFacts } from './model'
+import type { AloneNotice } from './use-alone'
 import { AlarmBody, type AlarmModel } from './view/AlarmView'
+import { AloneNoticeCard } from './view/AloneNoticeCard'
 import { OpenedLine } from './view/OpenedLine'
 
 /** "Ring this phone when somebody needs help": what a phone can do, what it tells the office, and the words of each moment. Every name is made up. */
@@ -157,5 +159,34 @@ describe('the first press on a call that was opened from its notice', () => {
     const card = (onceMore: string | null) => html(createElement(CallsStrip, { calls: [{ id: 'c', status: 'SENT', group: null, hurt: true, mine: false, here: false, comers: [], rung: 0, closed: null, escalated: false, by: null, note: null, basket: null, minutes: 0, sentAt: new Date().toISOString(), place: { told: 'UNKNOWN', name: null }, type: { code: 'SAFETY', kind: 'OTHER', labelIt: 'x', labelEn: 'x', labelI18n: {} } } as unknown as CallForMe], sent: {}, cards: {}, onPress: () => undefined, onDrawn: () => undefined, onBasket: () => undefined, number: '112', onceMore }))
     expect(card('c')).toContain('Press once more')
     expect(card(null)).not.toContain('Press once more')
+  })
+})
+
+it('a person who said no is never asked again by itself: it is their own phone', () => {
+  expect(comesBySelf('offer', '2026-12-21', '2026-12-22')).toBe(true)
+  for (const standing of ['offer', 'home', 'denied'] as const) expect(comesBySelf(standing, null, '2026-12-22', true)).toBe(false)
+  // In Me the tile stays, so the yes is one tap away.
+  expect(tileOf('offer')).toBe('off')
+})
+
+describe('a touched notice where nobody is signed in', () => {
+  const card = (over: Partial<AloneNotice['call']> = {}, more: Partial<AloneNotice> = {}, locale: FloorLocale = 'en') =>
+    html(createElement(AloneNoticeCard, { number: '112', notice: { call: { id: 'c', status: 'SENT', hurt: true, replaced: false, place: 'Stitching', minutes: 0, mine: false, here: false, comers: [], ...over }, busy: false, failed: false, press: () => undefined, ...more } }), locale)
+  it('says what and where, with one button before the PIN: "I am coming", then "I am here"', () => {
+    const first = card()
+    for (const words of ['A person is hurt', 'Near Stitching', 'I am coming', '112']) expect(first).toContain(words)
+    expect(first).not.toContain('I am here')
+    const coming = card({ status: 'ON_THE_WAY', mine: true })
+    expect(coming).toContain('They read: you are coming.')
+    expect(coming).toContain('I am here')
+    expect(card({ status: 'ON_THE_WAY', mine: true, here: true })).not.toContain('<button')
+    expect(card({ place: null })).toContain('Place not said yet')
+    expect(card({}, { failed: true })).toContain('It did not go. Press again.')
+  })
+  it('another kind of call says what and where and has no button; a closed one says so', () => {
+    expect(card({ hurt: false })).not.toContain('<button')
+    expect(card({ status: 'SOLVED' })).toContain('It is over.')
+    expect(card({ status: 'CANCELLED' })).toContain('Go and look if you are near.')
+    expect(card({ status: 'CANCELLED', replaced: true })).toContain('Look at the newest call.')
   })
 })

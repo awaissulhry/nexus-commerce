@@ -149,19 +149,21 @@ it('a ring counts as sent when a push service took it, as shown when the phone s
 })
 
 it('a phone is ready only when it said itself that it showed a ring; else the office reads why not', () => {
-  const alarm = { state: 'ON' as const, workerId: 'w', lastSentAt: at(1), lastFailedAt: null, lastShownAt: at(2) }
+  const alarm = { state: 'ON' as const, workerId: 'w', lastSentAt: at(1), lastFailedAt: null, lastShownAt: at(2), keyPrint: 'k' }
   const now = at(60)
-  expect(phoneReadiness(alarm, 'w', at(50), now)).toBe('READY')
-  expect(phoneReadiness({ ...alarm, lastShownAt: null }, 'w', at(50), now)).toBe('UNPROVEN')
-  expect(phoneReadiness({ ...alarm, lastFailedAt: at(9) }, 'w', at(50), now)).toBe('NOT_REACHED')
+  expect(phoneReadiness(alarm, 'w', at(50), now, 'k')).toBe('READY')
+  expect(phoneReadiness({ ...alarm, lastShownAt: null }, 'w', at(50), now, 'k')).toBe('UNPROVEN')
+  expect(phoneReadiness({ ...alarm, lastFailedAt: at(9) }, 'w', at(50), now, 'k')).toBe('NOT_REACHED')
   // It once showed one, and the push service took twenty since: the phone lies in a drawer.
   const taken = { ...alarm, lastSentAt: at(500) }
-  expect(phoneReadiness(taken, 'w', at(500), at(530))).toBe('READY')
-  expect(phoneReadiness(taken, 'w', at(500), at(561))).toBe('NOT_SHOWN')
-  expect(phoneReadiness({ ...taken, lastShownAt: null }, 'w', at(500), at(561))).toBe('NOT_SHOWN')
-  expect(phoneReadiness({ ...taken, lastShownAt: at(502) }, 'w', at(500), at(900))).toBe('READY')
-  expect(phoneReadiness({ ...alarm, state: 'BLOCKED' }, 'w', at(50), now)).toBe('BLOCKED')
-  expect(phoneReadiness(alarm, 'somebody else', at(50), now)).toBe('NEVER')
-  expect(phoneReadiness(null, 'w', null, now)).toBe('NEVER')
-  expect(phoneReadiness(alarm, 'w', at(-3 * 86_400), now)).toBe('NOT_SEEN')
+  expect(phoneReadiness(taken, 'w', at(500), at(530), 'k')).toBe('READY')
+  expect(phoneReadiness(taken, 'w', at(500), at(561), 'k')).toBe('NOT_SHOWN')
+  expect(phoneReadiness({ ...taken, lastShownAt: null }, 'w', at(500), at(561), 'k')).toBe('NOT_SHOWN')
+  expect(phoneReadiness({ ...taken, lastShownAt: at(502) }, 'w', at(500), at(900), 'k')).toBe('READY')
+  expect(phoneReadiness({ ...alarm, state: 'BLOCKED' }, 'w', at(50), now, 'k')).toBe('BLOCKED')
+  expect(phoneReadiness(alarm, 'somebody else', at(50), now, 'k')).toBe('NEVER')
+  expect(phoneReadiness(null, 'w', null, now, 'k')).toBe('NEVER')
+  expect(phoneReadiness(alarm, 'w', at(-3 * 86_400), now, 'k')).toBe('NOT_SEEN')
+  expect(phoneReadiness({ ...alarm, keyPrint: 'before' }, 'w', at(50), now, 'k')).toBe('NEW_KEY')
+  expect(phoneReadiness({ ...alarm, keyPrint: 'before' }, 'w', at(50), now, null)).toBe('READY')
 })

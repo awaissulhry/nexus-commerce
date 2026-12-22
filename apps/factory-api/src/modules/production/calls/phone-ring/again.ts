@@ -16,7 +16,8 @@ import { tendAlarm } from './engine'
  *   · a call for a person hurt that has no alarm yet: the worker, which rings the first time, may be down or behind
  *
  * It asks one small question for each business and mostly finds nothing. Its ticks write no run of their own (core/cron-runs would write
- * thousands a day): what it did stands on the alarm itself. Without the server's keys it does not even ask.
+ * thousands a day): what it did stands on the alarm itself. It claims the rings and does not wait until they are out: a push service that hangs
+ * keeps nobody else waiting. Without the server's keys it does not even ask.
  */
 
 export interface RingAgainOptions {
@@ -24,6 +25,8 @@ export interface RingAgainOptions {
   readonly log: Log
   readonly clock?: Clock
   readonly runtime?: PushRuntime
+  /** The clock's own ticks do not wait for the push services (tests do): one that hangs would hold the rings of everybody else. */
+  readonly wait?: boolean
 }
 
 /** A call whose alarm never began, at most this old: later the clock leaves it to the screens. */
@@ -35,6 +38,7 @@ export async function ringAgain(options: RingAgainOptions): Promise<{ readonly r
   const clock = options.clock ?? serverClock
   let rang = 0
   let failed = 0
+  const later = options.wait === false ? (work: Promise<unknown>) => void work.catch((error) => options.log.error({ err: error }, 'a ring of a help call broke on its way')) : undefined
   for (const tenantId of await activeTenants(options.database)) {
     const caller = callerFor(options.database, systemContext(tenantId, `call-ring-${newId()}`))
     const now = clock.now()
@@ -44,7 +48,7 @@ export async function ringAgain(options: RingAgainOptions): Promise<{ readonly r
       return [...new Set([...due.map((row) => row.callId), ...missed.map((row) => row.id)])]
     })
     // Side by side: one call with many phones never keeps another person waiting.
-    const done = await Promise.allSettled(callIds.map((callId) => tendAlarm(caller, callId, { runtime, clock, log: options.log })))
+    const done = await Promise.allSettled(callIds.map((callId) => tendAlarm(caller, callId, { runtime, clock, log: options.log, ...(later ? { later } : {}) })))
     done.forEach((one, index) => {
       if (one.status === 'rejected') {
         failed++
@@ -63,7 +67,7 @@ export function ringAgainClock(options: RingAgainOptions): CronJob {
     // Shorter than the time between two ticks; a ring is claimed on its alarm as well, so two ticks never ring twice.
     lockTtlMs: RING.tickSeconds * 1_000 - 1_000,
     async run() {
-      await ringAgain(options)
+      await ringAgain({ wait: false, ...options })
     },
   })
 }

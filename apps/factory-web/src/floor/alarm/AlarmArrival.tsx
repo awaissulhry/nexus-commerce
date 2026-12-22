@@ -30,7 +30,7 @@ export function AlarmArrival({ onDone }: { onDone: () => void }) {
   done.current = onDone
   // Once it is there it stays until its person goes on, whatever changes meanwhile.
   const shown = useRef(false)
-  const comes = alarm.standing !== null && comesBySelf(alarm.standing, day.current, today())
+  const comes = alarm.standing !== null && comesBySelf(alarm.standing, day.current, today(), alarm.declined)
   if (comes) shown.current = true
   const over = !phone || (alarm.standing !== null && !shown.current)
   useEffect(() => {
@@ -49,6 +49,7 @@ export function AlarmArrival({ onDone }: { onDone: () => void }) {
     if (action === 'turnOn') return alarm.turnOn()
     if (action === 'again') return alarm.ringAgain()
     if (action === 'noSound') return alarm.noSound()
+    if (action === 'never') alarm.never()
     return onDone()
   }
   return <AlarmPageView model={alarm} frame={frame} onFrame={onFrame} onAction={act} />

@@ -18,7 +18,7 @@ import '../alarm.css'
  * from Me (a window). It draws one model and fetches nothing.
  */
 
-export type AlarmAction = 'turnOn' | 'again' | 'heard' | 'noSound' | 'turnOff' | 'close'
+export type AlarmAction = 'turnOn' | 'again' | 'heard' | 'noSound' | 'turnOff' | 'close' | 'never'
 
 export interface AlarmModel {
   readonly standing: AlarmStanding | null
@@ -102,6 +102,11 @@ export function AlarmPageView({ model, frame, onFrame, onAction }: { model: Alar
   return (
     <FloorFrameView frame={frame} onFrame={onFrame} actions={<FloorActionBar label={t('title')} actions={actions} />}>
       <AlarmBody model={model} />
+      {model.step.kind === 'standing' && (model.standing === 'offer' || model.standing === 'home' || model.standing === 'denied') ? (
+        <FloorButton size="md" variant="quiet" block onClick={() => onAction('never')}>
+          {t('never')}
+        </FloorButton>
+      ) : null}
     </FloorFrameView>
   )
 }

@@ -28,7 +28,8 @@ import {
 import { deviceHurtContract, deviceHurtSendContract } from './contract'
 import { deviceHurt, sendHurtFromDevice } from './device-call'
 import { callsForMe } from './heard'
-import { phoneContract, phoneOnContract, phoneOpenedContract, phonesContract, phoneShownContract, phoneStateContract, phoneTestContract } from './phone-ring/contract'
+import { callAlone, comeAlone } from './phone-ring/come'
+import { phoneAloneContract, phoneComeContract, phoneContract, phoneOnContract, phoneOpenedContract, phonesContract, phoneShownContract, phoneStateContract, phoneTestContract } from './phone-ring/contract'
 import { openedCall, phoneState, tellPhoneState, testPhone, turnPhoneOn } from './phone-ring/phone'
 import { phonesList } from './phone-ring/phones-list'
 import { phoneShowed } from './phone-ring/shown'
@@ -54,6 +55,10 @@ export default defineRoutes('production.calls', manifest, async (app) => {
   // Its own count for each address, so signing in never uses it up, nor it signing in.
   const alone = { rateLimit: { max: limits.floorSignIn.max * 2, timeWindow: limits.floorSignIn.timeWindowMs, keyGenerator: (request: FastifyRequest) => `floor-hurt:${clientAddressOf(request)}` } }
   app.get('/production/calls/device/hurt', { schema: deviceHurtContract, config: alone }, async (request) => deviceHurt(officeAuthOf(app), request))
+  // Its own count too: whoever runs to a person hurt never waits because of somebody else's taps.
+  const opened = { rateLimit: { ...alone.rateLimit, keyGenerator: (request: FastifyRequest) => `floor-come:${clientAddressOf(request)}` } }
+  app.get('/production/calls/phone/alone/:callId', { schema: phoneAloneContract, config: opened }, async (request) => callAlone(officeAuthOf(app), request, request.params.callId))
+  app.post('/production/calls/phone/alone/:callId', { schema: phoneComeContract, config: opened }, async (request) => comeAlone(officeAuthOf(app), request, request.params.callId, request.body.move, idempotencyKeyFrom(request)))
   app.post('/production/calls/device/hurt', { schema: deviceHurtSendContract, config: alone }, async (request, reply) => {
     const answer = await sendHurtFromDevice(officeAuthOf(app), request, request.body)
     return reply.code(answer.existing ? 200 : 201).send(answer)
@@ -78,7 +83,7 @@ export default defineRoutes('production.calls', manifest, async (app) => {
   // ---- the alarm on a phone that sleeps ----
   app.get('/production/calls/phone', { schema: phoneContract }, async (request) => phoneState(request))
   app.post('/production/calls/phone/on', { schema: phoneOnContract }, async (request) => turnPhoneOn(request, request.body))
-  app.post('/production/calls/phone/state', { schema: phoneStateContract }, async (request) => tellPhoneState(request, request.body.state))
+  app.post('/production/calls/phone/state', { schema: phoneStateContract }, async (request) => tellPhoneState(request, request.body.state, request.body.no === true))
   app.post('/production/calls/phone/test', { schema: phoneTestContract }, async (request) => testPhone(request))
   app.get('/production/calls/phone/opened/:callId', { schema: phoneOpenedContract }, async (request) => openedCall(request, request.params.callId))
   app.post('/production/calls/phone/shown', { schema: phoneShownContract }, async (request) => {

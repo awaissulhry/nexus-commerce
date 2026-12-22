@@ -33,6 +33,9 @@ export interface Alarm {
   readonly ringAgain: () => void
   readonly noSound: () => void
   readonly turnOff: () => void
+  /** "Do not ask me again": kept at the office for this phone, so it is not asked on the next day either. */
+  readonly never: () => void
+  readonly declined: boolean
   readonly back: () => void
 }
 
@@ -106,7 +109,7 @@ export function useAlarm(on: boolean): Alarm {
     if (!phone?.publicKey) return
     setStep({ kind: 'asking' })
     try {
-      if (phone.alarm?.state === 'LOST') await unsubscribe('/floor')
+      if (phone.alarm?.state === 'LOST' || phone.renew) await unsubscribe('/floor')
       const subscription = await subscribe(phone.publicKey, '/floor')
       setFacts(phoneFacts())
       await ring(() => turnAlarmOn(api, subscription, true))
@@ -120,7 +123,7 @@ export function useAlarm(on: boolean): Alarm {
   }
 
   const turnOff = async () => {
-    const answer = await tellAlarm(api, 'OFF')
+    const answer = await tellAlarm(api, 'OFF', true)
     if (!answer.ok) return failed(answer.problem.kind)
     await unsubscribe('/floor').catch(() => undefined)
     setPhone(answer.value)
@@ -134,6 +137,8 @@ export function useAlarm(on: boolean): Alarm {
     ringAgain: () => void ring(() => testAlarm(api)),
     noSound: () => setStep({ kind: 'noSound' }),
     turnOff: () => void turnOff(),
+    never: () => void tellAlarm(api, 'OFF', true).catch(() => undefined),
+    declined: phone?.declined === true,
     back: () => {
       stop.current()
       setStep({ kind: 'standing' })

@@ -36,12 +36,13 @@
     "UNPROVEN": "Never heard from",
     "NOT_REACHED": "Last ring did not arrive",
     "NOT_SHOWN": "Last ring not shown",
+    "NEW_KEY": "Must open the page once",
     "NOT_SEEN": "Not seen for 3 days"
   },
   "do": {
     "READY": "Nothing.",
     "NEVER": "Ask them to sign in on their phone and press “Ring this phone”.",
-    "OFF": "Ask them to turn it on: Me › Ring for help.",
+    "OFF": "Their choice. They can turn it on: Me › Ring for help.",
     "BLOCKED": "In the phone’s settings, allow the notifications of the page, with sound.",
     "NEEDS_HOME_SCREEN": "iPhone: put the page on the home screen, open it there and set the phone up again.",
     "NOT_SUPPORTED": "Use Chrome on Android, or the page on the home screen of an iPhone.",
@@ -49,6 +50,7 @@
     "UNPROVEN": "Ask them to press Me › Ring for help › Ring again, and to look at the phone.",
     "NOT_REACHED": "The alarm service refused it. Open the page on the phone once, then: Me › Ring for help › Ring again.",
     "NOT_SHOWN": "The phone was off, had no network, or hides the page’s notices. Look at it, then: Me › Ring for help › Ring again.",
+    "NEW_KEY": "The server has new keys. Ask them to open the page on the phone once: it rings again by itself.",
     "NOT_SEEN": "Nobody opened the page on it for 3 days. Ask if they still have the phone."
   },
   "mine": {

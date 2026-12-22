@@ -45,6 +45,11 @@ model PhoneAlarm {
   endpoint     String?
   keysSecretId String?         @db.Uuid
   turnedOnAt   DateTime?       @db.Timestamptz(3)
+  /// The fingerprint of the server's own push key when this address was made (never a key): another key now, and the phone cannot ring until
+  /// its page was opened once.
+  keyPrint     String?
+  /// Its person said no: turned off, or "do not ask again". The step never comes by itself again; they turn it on themselves.
+  declinedAt   DateTime?       @db.Timestamptz(3)
   /// The last ring the push service took, the last one it refused or that did not reach it, and the last one the phone said it showed.
   lastSentAt   DateTime?       @db.Timestamptz(3)
   lastFailedAt DateTime?       @db.Timestamptz(3)
@@ -89,7 +94,7 @@ model CallAlarm {
   /// How many times it rang so far, and the last time.
   rounds      Int           @default(0)
   lastRoundAt DateTime?     @db.Timestamptz(3)
-  /// When it rings again (a person hurt; also a quiet one: when nobody is there in time after "I am coming"); null: not again.
+  /// When it rings again by itself (a person hurt, while nobody comes); null: not by itself.
   nextRoundAt DateTime?     @db.Timestamptz(3)
   /// Quiet since then, and why; cleared when it rings anew.
   endedAt     DateTime?     @db.Timestamptz(3)

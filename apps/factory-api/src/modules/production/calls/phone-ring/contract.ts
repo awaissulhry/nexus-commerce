@@ -11,6 +11,8 @@ const phone = output({
   publicKey: z.string().nullable(),
   own: z.boolean(),
   called: z.boolean(),
+  declined: z.boolean(),
+  renew: z.boolean(),
   alarm: output({ state: z.enum(['ON', 'LOST', ...PHONE_TELLS]), turnedOnAt: z.string().nullable(), lastSentAt: z.string().nullable(), lastShownAt: z.string().nullable() }).nullable(),
 })
 const test = output({ outcome: z.enum(['SENT', 'GONE', 'FAILED']), sentAt: z.string() })
@@ -25,12 +27,18 @@ export const phoneOnContract = defineContract({
   }),
   response: { 200: phone.extend({ test: test.nullable() }) },
 })
-export const phoneStateContract = defineContract({ body: input({ state: z.enum(PHONE_TELLS) }), response: { 200: phone } })
+export const phoneStateContract = defineContract({ body: input({ state: z.enum(PHONE_TELLS), /** Its person said no: never asked again by itself. */ no: z.boolean().optional() }), response: { 200: phone } })
 export const phoneTestContract = defineContract({ response: { 200: phone.extend({ test }) } })
 export const phoneOpenedContract = defineContract({
   params: input({ callId: id() }),
   response: { 200: output({ call: output({ id: id(), status: z.enum(CALL_STATUSES), hurt: z.boolean(), replaced: z.boolean(), place: z.string().nullable(), comes: z.string().nullable(), mine: z.boolean() }).nullable() }) },
 })
+const aloneOut = output({
+  call: output({ id: id(), status: z.enum(CALL_STATUSES), hurt: z.boolean(), replaced: z.boolean(), place: z.string().nullable(), minutes: z.number().int(), mine: z.boolean(), here: z.boolean(), comers: z.array(output({ minutes: z.number().int(), here: z.boolean() })) }).nullable(),
+})
+/** A touched notice while its person is signed out by the idle minutes (./come.ts). */
+export const phoneAloneContract = defineContract({ params: input({ callId: id() }), response: { 200: aloneOut } })
+export const phoneComeContract = defineContract({ params: input({ callId: id() }), body: input({ move: z.enum(['ON_THE_WAY', 'HERE']) }), response: { 200: aloneOut } })
 export const phoneShownContract = defineContract({ body: input({ shown: z.string().min(1).max(300) }), response: { 200: output({ thanks: z.literal(true) }) } })
 
 export const phonesContract = defineContract({

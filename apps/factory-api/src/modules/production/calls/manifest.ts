@@ -16,14 +16,17 @@ export const manifest = defineManifest({
   // The open calls the person signed in here hears (./heard.ts): who may answer one, and a first aider the calls for a person hurt; the
   // handler gives everybody else an empty list.
   'GET /production/calls/for-me': { audiences: ['floor'], permission: 'floor.work', scope: 'site' },
-  // The alarm of a person's own phone (./ring/phone.ts), and which phones of a site can ring (./ring/phones-list.ts). The phone's own "I
-  // showed it" has no session: the page is closed. The signed word of the push is its proof (./ring/shown.ts).
+  // The alarm of a person's own phone (./phone-ring/phone.ts), and which phones of a site can ring (./phone-ring/phones-list.ts). The phone's own "I
+  // showed it" has no session: the page is closed. The signed word of the push is its proof (./phone-ring/shown.ts).
   'GET /production/calls/phone': { audiences: ['floor'], permission: 'floor.work', scope: 'site' },
   'POST /production/calls/phone/on': { audiences: ['floor'], permission: 'floor.work', scope: 'site' },
   'POST /production/calls/phone/state': { audiences: ['floor'], permission: 'floor.work', scope: 'site' },
   'POST /production/calls/phone/test': { audiences: ['floor'], permission: 'floor.work', scope: 'site' },
   'GET /production/calls/phone/opened/:callId': { audiences: ['floor'], permission: 'floor.work', scope: 'site' },
   'POST /production/calls/phone/shown': { audiences: PUBLIC, permission: PUBLIC, scope: 'none' },
+  // A touched notice while its person is signed out by the idle minutes: the enrolled phone alone, only a call that rang on it (./phone-ring/come.ts).
+  'GET /production/calls/phone/alone/:callId': { audiences: PUBLIC, permission: PUBLIC, scope: 'none' },
+  'POST /production/calls/phone/alone/:callId': { audiences: PUBLIC, permission: PUBLIC, scope: 'none' },
   'GET /production/calls/phones': { audiences: ['office'], permission: 'production.calls.manage', scope: 'record' },
   'GET /production/calls/board': { audiences: ['office', 'floor'], permission: 'production.calls.view', scope: 'record' },
   'POST /production/calls/:callId/seen': { audiences: ['office', 'floor'], permission: 'production.calls.answer', scope: 'record' },

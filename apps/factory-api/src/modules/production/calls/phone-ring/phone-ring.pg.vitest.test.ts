@@ -569,6 +569,52 @@ describe('only who is at work, on a phone that is theirs', () => {
     await turnOn('inspector')
   })
 
+  it('on their own phone the yes is free: turned off or "do not ask again" stays, whatever the phone tells later, until they turn it on themselves', async () => {
+    expect(await ok('red', 'GET', '/production/calls/phone')).toMatchObject({ declined: false })
+    expect(await ok('red', 'POST', '/production/calls/phone/state', { state: 'OFF', no: true })).toMatchObject({ declined: true, alarm: { state: 'OFF' } })
+    // The phone tells by itself that its settings refuse it, and that they do not any more.
+    expect(await ok('red', 'POST', '/production/calls/phone/state', { state: 'BLOCKED' })).toMatchObject({ declined: true })
+    expect(await ok('red', 'POST', '/production/calls/phone/state', { state: 'OFF' })).toMatchObject({ declined: true })
+    expect(await turnOn('red')).toMatchObject({ declined: false, alarm: { state: 'ON' } })
+  })
+
+  it('the server has another push key: the phone must make a new address, and the office reads that its page must be opened once', async () => {
+    expect(await ok('red', 'GET', '/production/calls/phone')).toMatchObject({ renew: false })
+    usePush(createPushRuntime({ vapid: testVapid(), transport: push.transport }))
+    expect(await ok('red', 'GET', '/production/calls/phone')).toMatchObject({ renew: true })
+    const readiness = async () => (await ok('manager', 'GET', `/production/calls/phones?siteId=${A.siteA1}`)).sites[0].phones.find((phone: Json) => phone.person === 'Seed Red')
+    const before = await readiness()
+    expect(before).toMatchObject({ readiness: 'NEW_KEY' })
+    // Whose phone, and why it cannot ring; never when they last used it.
+    expect(Object.keys(before).sort()).toEqual(['called', 'deviceId', 'deviceName', 'person', 'readiness'])
+    // The same address again proves nothing; a new one does.
+    const old = phones.get(endpointOf.red!)!
+    expect(await ok('red', 'POST', '/production/calls/phone/on', { endpoint: endpointOf.red, keys: old.browser.keys, test: false })).toMatchObject({ renew: true })
+    await turnOn('red')
+    expect(await ok('red', 'GET', '/production/calls/phone')).toMatchObject({ renew: false })
+    expect(await readiness()).toMatchObject({ readiness: 'UNPROVEN' })
+    usePush(push)
+    await turnOn('red')
+  })
+
+  it('a push service that hangs holds nobody up: the clock claims its rings and goes on', async () => {
+    const sent = await send('caller', SAFETY_CODE)
+    await work()
+    rangSince()
+    let release: () => void = () => undefined
+    const held = new Promise<void>((done) => (release = done))
+    const slow = createPushRuntime({ vapid: push.vapid, transport: { send: async (request, from) => (await held, push.transport!.send(request, from)) } })
+    offset = 11_000
+    const began = Date.now()
+    expect(await ringAgain({ database: h.database, log: silent, clock, runtime: slow, wait: false })).toMatchObject({ rang: 1, failed: 0 })
+    offset = 0
+    expect(Date.now() - began).toBeLessThan(3_000)
+    expect(rangSince()).toEqual({})
+    release()
+    await expect.poll(() => Object.keys(rangSince()).length > 0, { timeout: 10_000 }).toBe(true)
+    await ok('red', 'POST', `/production/calls/${sent.id}/solve`, {})
+  })
+
   it('a person left, a phone was taken away: no ring, and nothing of the phone is kept', async () => {
     const { endSessions } = await import('../../../../platform/auth/floor/store')
     const { command } = await import('../../../../core/command')

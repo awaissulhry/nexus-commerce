@@ -19,6 +19,8 @@ import { topCardShows } from '../offline'
 import { headDepartmentOf, phoneHead, usePhoneHead } from '../phone-head'
 import type { PhoneNav, PhonePage } from '../phone-nav'
 import type { OpenedCall } from '../../alarm/api'
+import type { AloneNotice } from '../../alarm/use-alone'
+import { AloneNoticeCard } from '../../alarm/view/AloneNoticeCard'
 import { OpenedLine } from '../../alarm/view/OpenedLine'
 import type { CallForMe } from '../../calls/api'
 import { waitingOf, type Cards, type CardWord, type SentAnswers } from '../../calls/model'
@@ -99,6 +101,8 @@ export interface FrameModel {
   idle?: { warning: boolean; secondsLeft: number }
   /** owb-fl-lm1: the phone's floor frame (a PHONE of the basket world): its pages, and whose head it is (the worker's id). */
   phone?: { readonly nav: PhoneNav; readonly person: string } | null
+  /** Nobody is signed in, and the notice of a call was touched on this phone: the call, before the PIN (floor/alarm). */
+  aloneNotice?: { readonly notice: AloneNotice; readonly number: string } | null
   /** Nobody is signed in: the red button of the device alone, and how its call stands (floor/calls). */
   deviceHurt?: { readonly hurt: DeviceHurt; readonly number: string } | null
   /** The open calls the person signed in here hears: first on every page (floor/calls). Left out: they answer none. */
@@ -311,6 +315,7 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
       }
     >
       <div id="main-content" tabIndex={-1} className="fw-floor-job">
+        {frame.aloneNotice ? <AloneNoticeCard notice={frame.aloneNotice.notice} number={frame.aloneNotice.number} /> : null}
         {frame.deviceHurt ? <DeviceHurtCard hurt={frame.deviceHurt.hurt} number={frame.deviceHurt.number} /> : null}
         {calls?.opened && calls.closeOpened ? <OpenedLine call={calls.opened} onClose={calls.closeOpened} /> : null}
         {/* Nobody is signed in: the languages stand open on the screen, so a person who cannot read this one needs one tap. */}

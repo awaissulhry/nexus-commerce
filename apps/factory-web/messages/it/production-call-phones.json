@@ -36,12 +36,13 @@
     "UNPROVEN": "Mai confermato",
     "NOT_REACHED": "L’ultimo squillo non è arrivato",
     "NOT_SHOWN": "Ultimo squillo non mostrato",
+    "NEW_KEY": "Deve aprire la pagina una volta",
     "NOT_SEEN": "Non visto da 3 giorni"
   },
   "do": {
     "READY": "Niente.",
     "NEVER": "Chiedi di entrare dal suo telefono e di premere “Fai suonare questo telefono”.",
-    "OFF": "Chiedi di attivarlo: Profilo › Suona per aiuto.",
+    "OFF": "È una loro scelta. Possono attivarlo: Profilo › Suona per aiuto.",
     "BLOCKED": "Nelle impostazioni del telefono consenti le notifiche della pagina, con il suono.",
     "NEEDS_HOME_SCREEN": "iPhone: metti la pagina nella schermata Home, aprila da lì e configura di nuovo il telefono.",
     "NOT_SUPPORTED": "Usa Chrome su Android, o la pagina nella schermata Home di un iPhone.",
@@ -49,6 +50,7 @@
     "UNPROVEN": "Chiedi di premere Profilo › Suona per aiuto › Fai suonare di nuovo, e di guardare il telefono.",
     "NOT_REACHED": "Il servizio degli allarmi l’ha rifiutato. Apri la pagina una volta sul telefono, poi: Profilo › Suona per aiuto › Fai suonare di nuovo.",
     "NOT_SHOWN": "Il telefono era spento, senza rete, o nasconde le notifiche della pagina. Guardalo, poi: Profilo › Suona per aiuto › Fai suonare di nuovo.",
+    "NEW_KEY": "Il server ha chiavi nuove. Chiedi di aprire la pagina una volta sul telefono: poi suona di nuovo da solo.",
     "NOT_SEEN": "Nessuno apre la pagina lì da 3 giorni. Chiedi se ha ancora il telefono."
   },
   "mine": {

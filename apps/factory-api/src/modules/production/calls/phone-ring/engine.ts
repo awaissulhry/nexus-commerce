@@ -41,6 +41,8 @@ export interface RingSettings {
   readonly log?: Log
   /** The try of the job that asks (2 and more: the one before may have broken after it claimed the ring). */
   readonly attempt?: number
+  /** The clock's: do not wait for the push services. A ring is claimed when this is over, and goes out beside the next look. */
+  readonly later?: (work: Promise<unknown>) => void
 }
 
 export const RING_CALL = {
@@ -188,14 +190,18 @@ async function ringNow(caller: CommandCaller, call: RingCall, known: Alarm | nul
       throw error
     }
   }
-  await send(caller, call, 'RING', claimed.alarmId, targets, claimed.ids, runtime, settings, quiet === 'COMING')
-  // Now everybody who may answer has the call: the open screens of those who had it not look again.
-  if (kind === 'HURT' && known?.lastRoundAt && isUnanswered(call, now) && !isUnanswered(call, known.lastRoundAt)) await tellCaller(caller, call.id, rangOf(await caller.withClient((db) => db.callRing.findMany({ where: { alarmId: claimed.alarmId }, select: RING_ROW }))))
-  // Somebody said "I am coming" while it went out: their silence may have been faster than this ring.
-  const after = await readCall(caller, call.id)
-  const alarm = after ? await readAlarm(caller, call) : null
-  const then = after ? ringState(factsOf(after)) : null
-  if (after && alarm && then?.quiet && (quiet === null || then.since === null || then.since.getTime() > now.getTime())) await silence(caller, after, alarm, then.quiet, runtime, settings, true)
+  const goOut = async (): Promise<void> => {
+    await send(caller, call, 'RING', claimed.alarmId, targets, claimed.ids, runtime, settings, quiet === 'COMING')
+    // Now everybody who may answer has the call: the open screens of those who had it not look again.
+    if (kind === 'HURT' && known?.lastRoundAt && isUnanswered(call, now) && !isUnanswered(call, known.lastRoundAt)) await tellCaller(caller, call.id, rangOf(await caller.withClient((db) => db.callRing.findMany({ where: { alarmId: claimed.alarmId }, select: RING_ROW }))))
+    // Somebody said "I am coming" while it went out: their silence may have been faster than this ring.
+    const after = await readCall(caller, call.id)
+    const alarm = after ? await readAlarm(caller, call) : null
+    const then = after ? ringState(factsOf(after)) : null
+    if (after && alarm && then?.quiet && (quiet === null || then.since === null || then.since.getTime() > now.getTime())) await silence(caller, after, alarm, then.quiet, runtime, settings, true)
+  }
+  if (settings.later) settings.later(goOut())
+  else await goOut()
   return 'rang'
 }
 

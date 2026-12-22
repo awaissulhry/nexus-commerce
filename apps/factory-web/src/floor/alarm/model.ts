@@ -39,8 +39,11 @@ export function tellsOf(phone: PhoneAlarm, facts: PhoneFacts): PhoneTells | null
   return phone.alarm && ['BLOCKED', 'NEEDS_HOME_SCREEN', 'NOT_SUPPORTED'].includes(phone.alarm.state) ? 'OFF' : null
 }
 
-/** Does the step come by itself after a sign-in: what the person can do something about, once a day ("Not now" is an answer for today). */
-export const comesBySelf = (standing: AlarmStanding, askedOn: string | null, today: string): boolean => (standing === 'offer' || standing === 'home' || standing === 'denied') && askedOn !== today
+/**
+ * Does the step come by itself after a sign-in: what the person can do something about, once a day ("Not now" is an answer for today). A person
+ * who turned it off or said "do not ask again" is never asked again: it is their own phone.
+ */
+export const comesBySelf = (standing: AlarmStanding, askedOn: string | null, today: string, declined = false): boolean => !declined && (standing === 'offer' || standing === 'home' || standing === 'denied') && askedOn !== today
 
 export const ASKED_KEY = 'nexus.floor.alarm.asked'
 

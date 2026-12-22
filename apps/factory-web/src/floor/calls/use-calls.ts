@@ -40,7 +40,7 @@ export interface CallsForMe {
 }
 
 /** The call a touched notice names (`/floor?call=<id>`), once: closed, or another page, and it is forgotten. */
-const askedCall = (): string | null => (typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('call'))
+export const askedCall = (): string | null => (typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('call'))
 
 /**
  * The calls for the person signed in here, on every page of the floor. They come by themselves: on a live change, when the stream or the
