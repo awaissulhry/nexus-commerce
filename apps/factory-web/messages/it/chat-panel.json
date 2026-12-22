@@ -35,15 +35,17 @@
   },
   "list": {
     "title": "Chat",
-    "show": "Mostra",
+    "show": "Quali chat",
     "tab": {
       "all": "Tutte",
       "unread": "Da leggere",
       "orders": "Ordini",
-      "groups": "Gruppi"
+      "groups": "Gruppi",
+      "floor": "Reparto"
     },
     "none": "Nessuna chat qui.",
-    "failed": "Non è stato possibile leggere le chat."
+    "failed": "Non è stato possibile leggere le chat.",
+    "newGroup": "Nuovo gruppo"
   },
   "row": {
     "noMessage": "Ancora nessun messaggio",
@@ -57,7 +59,8 @@
     "new_other": "{name}, {count} messaggi nuovi",
     "newCount_one": "{count} messaggio nuovo",
     "newCount_other": "{count} messaggi nuovi",
-    "fileWaits": "Un file aspetta l’ufficio"
+    "fileWaits": "Un file aspetta l’ufficio",
+    "photos": "{count} foto"
   },
   "general": {
     "office": "{customer} · Generale",

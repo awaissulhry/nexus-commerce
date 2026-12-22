@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, type ReactNode } from 'react'
-import { AlertTriangle, Lock, Plus, Users, X } from 'lucide-react'
+import { AlertTriangle, Eye, Lock, Plus, Users, X } from 'lucide-react'
 import { Button } from '@nexus/ui/primitives'
 import { useLocale, useT } from '../../../i18n/provider'
 import { isFloorFaceKey } from '@nexus/factory-domain/threads/chat/floor-bridge'
@@ -50,6 +50,8 @@ export interface PeopleListModel {
   readonly problem: boolean
   /** The office owner's link to People by customer; null: no link. */
   readonly peopleByCustomerHref: string | null
+  /** "Also reads it: …" (../model alsoReadsLine): who may open the chat without being in the list; null: nobody else. */
+  readonly alsoReads?: string | null
   /** The designer's wall (office): a factory designer's contact with this chat's customer, with its small menu; null or absent: nothing on that row. */
   readonly contactOf?: (person: PersonRow) => ReactNode
 }
@@ -223,6 +225,12 @@ export function PeopleList({ model, actions = {} }: { readonly model: PeopleList
         </ul>
       )}
 
+      {model.alsoReads && model.state !== 'loading' ? (
+        <p className="fw-cpp-note">
+          <Eye size={13} aria-hidden />
+          <span>{model.alsoReads}</span>
+        </p>
+      ) : null}
       {model.everybody ? (
         <p className="fw-cpp-note">
           <Users size={13} aria-hidden />

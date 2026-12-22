@@ -1,6 +1,6 @@
 import { isApiError, issuePath, type ApiError } from '../../../lib/api/errors'
 import type { DraftFile } from '../../../lib/record-thread/attachments/model'
-import type { ComposerDraft, SwitchNote } from '../../../lib/record-thread/composer/model'
+import type { ComposerDraft, FloorWork, SwitchNote } from '../../../lib/record-thread/composer/model'
 import { settleOutbox, type OutboxItem } from '../../../lib/record-thread/model'
 import type { Recipient } from '../../../lib/record-thread/send-check/model'
 import type { ApiMessage } from '../../../record-panels/api'
@@ -38,6 +38,8 @@ export interface ServerThread {
   place?: { type: string; id: string } | null
   /** The designer's wall: a factory designer's contact with this record's customer (undefined: no designer, or not read yet). */
   contact?: ContactStep
+  /** An order's page: whom a message for the floor can reach now (undefined: another record, or not read yet). */
+  floorWork?: { readonly state: 'NOT_STARTED' | 'OVER' | 'RUNS'; readonly work: readonly FloorWork[] }
 }
 
 export interface Work {
@@ -60,7 +62,7 @@ const byTime = (a: ApiMessage, b: ApiMessage) => (a.at === b.at ? a.id.localeCom
  * The newest page read again (on arrival, after a send, on a live hint): the newest messages are replaced, the older pages the
  * person already loaded stay; the work is not part of it.
  */
-export function applyNewest(server: ServerThread, page: { thread: ServerThread['thread']; messages: readonly OfficeMessage[]; nextCursor: string | null; reading?: Reading | null; head?: ThreadHead; /* B-TH-255 */ waitingMail?: WaitingMail | null; /* the designer's wall */ contact?: ContactStep; /* B-TH-288 */ done?: ThreadDone | null; /* F-SA-244 */ place?: { type: string; id: string } | null }): ServerThread {
+export function applyNewest(server: ServerThread, page: { thread: ServerThread['thread']; messages: readonly OfficeMessage[]; nextCursor: string | null; reading?: Reading | null; head?: ThreadHead; /* B-TH-255 */ waitingMail?: WaitingMail | null; /* the designer's wall */ contact?: ContactStep; /* B-TH-288 */ done?: ThreadDone | null; /* F-SA-244 */ place?: { type: string; id: string } | null; floorWork?: ServerThread['floorWork'] }): ServerThread {
   const fresh = new Map(page.messages.map((message) => [message.id, message]))
   const oldestFresh = page.messages.length > 0 ? [...page.messages].sort(byTime)[0].at : null
   const kept = server.status === 'ready' && oldestFresh !== null ? server.messages.filter((message) => !fresh.has(message.id) && message.at < oldestFresh) : []
@@ -82,6 +84,7 @@ export function applyNewest(server: ServerThread, page: { thread: ServerThread['
     // F-SA-244: every read says where the conversation is (none named: its own).
     place: page.place ?? null,
     ...(page.contact ? { contact: page.contact } : {}),
+    ...(page.floorWork ? { floorWork: page.floorWork } : {}),
   }
 }
 

@@ -22,7 +22,7 @@ describe('pt-w2 W2.1 — the partner model', () => {
 
   it('WALL: the portal thread’s message map has no audience, note, author id or office field', () => {
     // owr-s1-7b: `mentions` — whom the message names, by the face rule (a name or null, and `you`): no author id, no audience.
-    expectTypeOf<keyof PortalThreadMessage>().toEqualTypeOf<'id' | 'side' | 'channel' | 'author' | 'body' | 'attachments' | 'at' | 'atText' | 'replyTo' | 'correctedBy' | 'erased' | 'event' | 'deleted' | 'authorFaceKey' | 'mentions' | 'authorRole' | 'floorKind' | 'fileWaits' /* session 5 N23 N24: what a floor post is; that a paper waits (never its name) */>()
+    expectTypeOf<keyof PortalThreadMessage>().toEqualTypeOf<'id' | 'side' | 'channel' | 'author' | 'body' | 'attachments' | 'at' | 'atText' | 'replyTo' | 'correctedBy' | 'erased' | 'event' | 'deleted' | 'authorFaceKey' | 'mentions' | 'authorRole' | 'floorKind' | 'seen' | 'fileWaits' /* session 5 N23 N24: what a floor post is; that a paper waits (never its name) */>()
     // owr-s1-c2 (walk W3): + `authorRole` — a NAMED factory writer's role in words (no id, no person field).
     // owr-s1-2/-5: `authorFaceKey` is the profile key the face rule gives (`u:` only for a person the brand may see, else `factory:<n>`), never the author id field.
     expectTypeOf<keyof PortalQuote>().toEqualTypeOf<'id' | 'authorName' | 'authorKind' | 'excerpt' | 'at' | 'erased' | 'deleted' | 'mine' | 'fileCount' | 'firstFile'>()
@@ -150,9 +150,12 @@ describe('pt-w2 W2.2 — the partner face', () => {
     for (const office of ['is-note', 'fw-rt-cx-aud', 'fw-rt-cx-chipbtn', 'fw-rt-event', 'fw-rth-line', 'fw-rth-files', 'fw-rt-lock', 'lucide-globe', 'data-mode', 'nds-pthread', 'fw-pthread']) {
       expect(html, office).not.toContain(office)
     }
-    // owr-s1-5 (C3; moved from "no ticks"): the reader's own messages carry the grey ticks — "sent" only, never blue, no read state.
-    expect(html).toContain('fw-rt-tk')
-    expect(html).toContain('lucide-check-check')
+    // The reader's own message: one tick "sent"; two only when somebody of the factory opened it — the company, never who.
+    expect(html).toMatch(/class="fw-rt-mi fw-rt-tk" title="Sent"[^>]*>.*?lucide-check/)
+    expect(html).not.toContain('lucide-check-check')
+    const opened = draw(beta({ messages: beta().messages.map((message) => (message.id === 'm2' ? { ...message, seen: true } : message)) }))
+    expect(opened).toContain('class="fw-rt-mi fw-rt-tk is-seen" title="Example Works opened it"')
+    expect(opened.match(/lucide-check-check/g)?.length).toBe(1)
     expect(html).not.toMatch(/read by|seen by|letto da|visto da/i)
     // The box is a textbox named "Your message"; Send is named "Send"; the designer ask is a checkbox; one row at rest, no counter.
     expect(html).toMatch(/<textarea[^>]*class="nds-textarea fw-rt-cx-text"[^>]*aria-label="Your message"/)
@@ -185,11 +188,11 @@ describe('pt-w2 W2.2 — the partner face', () => {
     const it = draw(beta(), 'it')
     expect(it).toContain('aria-label="Il vostro messaggio"')
     expect(it).toContain('aria-label="Inviate"')
-    expect(it).toContain('placeholder="Scrivete un messaggio"')
+    expect(it).toContain('placeholder="Scrivete alla fabbrica…"')
     expect(it).toContain('aria-label="Come funziona"')
     expect(textOf(it)).not.toMatch(/\b(Scrivi|Rispondi|Copia il testo|Riprova|Nascondi|Tasti)\b/)
     // The office reads its own words from the same keys.
-    expect(draw(beta(), 'it', false)).toContain('placeholder="Scrivi un messaggio"')
+    expect(draw(beta(), 'it', false)).toContain('placeholder="Scrivi alla fabbrica…"')
   })
 
   it('WALL: no "seen by", "read by" or "typing" field or word in the portal thread', () => {
@@ -269,16 +272,17 @@ describe('owr-s1-4: outside the chat panel the partner head is unchanged', () =>
 
 // ---- owr-s1-5 (5.2 – 5.4, r19, r20) ------------------------------------------------------------------------------------------------------
 describe('owr-s1-5: the partner face — voice, photos, files, the buyer’s bin, profile faces', () => {
-  it('the writing row: camera · paperclip · the box · the mic while empty (only with the host’s doors)', async () => {
+  it('the box: + · the words · the camera · the mic while empty (only with the host’s doors); one reader, so no tab', async () => {
     const { PartnerComposer } = await import('./view/PartnerComposer')
     const model = { value: '', busy: false, held: null }
     const html = render(createElement(PartnerComposer, { model, actions: { onFiles: () => undefined, onVoice: () => undefined } }))
-    expect(html).toContain('aria-label="Send a photo"')
-    expect(html).toContain('aria-label="Send a file (PDF, Excel)"')
+    expect(html).toContain('aria-label="Take a photo"')
+    expect(html).toContain('aria-label="More: a file, a name"')
+    expect(html).not.toContain('fw-rt-cx-tabs')
     expect(html).toContain('aria-label="Record a voice message"')
     expect(render(createElement(PartnerComposer, { model: { ...model, value: 'Hello' }, actions: { onVoice: () => undefined } }))).not.toContain('Record a voice message')
-    expect(render(createElement(PartnerComposer, { model }))).not.toContain('Send a photo')
-    expect(render(createElement(PartnerComposer, { model, actions: { onFiles: () => undefined } }), 'it')).toContain('aria-label="Inviate una foto"')
+    expect(render(createElement(PartnerComposer, { model }))).not.toContain('Take a photo')
+    expect(render(createElement(PartnerComposer, { model, actions: { onFiles: () => undefined } }), 'it')).toContain('aria-label="Scattate una foto"')
   })
   it('the bin: the buyer’s own messages for everyone, any for me; a deleted message has no menu', async () => {
     const { partnerMenuOf } = await import('./model')
@@ -302,7 +306,7 @@ describe('owr-s1-5: the partner face — voice, photos, files, the buyer’s bin
 import { PanelPlaceContext, type PanelPlace } from '../head/panel-place'
 import { ChatMentionContext, type ChatMentions } from '../helpers/view/MentionInput'
 
-describe('owr-s1-7b: the partner box in the chat panel — the @ button, the chat’s list, "You mention:"', () => {
+describe('owr-s1-7b: the partner box in the chat panel — the chat’s @ list, "You mention:"', () => {
   const place: PanelPlace = { door: 'portal', title: 'SO-1', sub: null, picture: null, onBack: () => undefined, onClose: null, onInfo: null, onPerson: null, onFind: null, openHref: null, narrow: false }
   const chat: ChatMentions = {
     chat: { recordType: 'SalesOrder', recordId: 'o1' },
@@ -319,9 +323,9 @@ describe('owr-s1-7b: the partner box in the chat panel — the @ button, the cha
     const node = createElement(ChatMentionContext.Provider, { value: mentions }, createElement(PartnerComposer, { model: { value, busy: false, held: null } }))
     return render(inPanel ? createElement(PanelPlaceContext.Provider, { value: place }, node) : node)
   }
-  it('in the panel: the round @ (not pressed at rest), the box a combobox; "@" opens the chat’s list with its note', async () => {
+  it('in the panel: the @ is a row of the "+", the box a combobox; "@" opens the chat’s list with its note', async () => {
     const rest = await box('')
-    expect(rest).toContain('<b data-pressed="false">AT-BUTTON</b>')
+    expect(rest).not.toContain('AT-BUTTON')
     expect(rest).toMatch(/<textarea[^>]*role="combobox"/)
     const open = await box('Hi @')
     expect(open).toContain('ROW:Sam Sales')
@@ -329,9 +333,8 @@ describe('owr-s1-7b: the partner box in the chat panel — the @ button, the cha
     expect(open).toContain('FOOT')
     expect(open).toContain('role="listbox" aria-label="People of this chat"')
   })
-  it('a person named: the button pressed, "You mention:" chips under the box, the person not offered again', async () => {
+  it('a person named: "You mention:" chips under the box, the person not offered again', async () => {
     const html = await box('Hi @Sam Sales please check @')
-    expect(html).toContain('<b data-pressed="true">AT-BUTTON</b>')
     expect(html).toContain('CHIPS:Sam Sales')
     expect(html).not.toContain('ROW:Sam Sales')
     expect(html).toContain('ROW:Dina Designer')

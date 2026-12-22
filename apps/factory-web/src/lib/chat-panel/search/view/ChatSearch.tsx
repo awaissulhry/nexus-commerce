@@ -1,23 +1,23 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Camera, Mic, Paperclip, Search, User, X, type LucideIcon } from 'lucide-react'
 import { Button, Select } from '@nexus/ui/primitives'
 import { useT } from '../../../i18n/provider'
 import { CHAT_PANEL_NS, type ChatDoor } from '../../door'
 import { subOf, titleOf, type ConversationRow } from '../../model'
 import { ChatPicture } from '../../view/ChatPicture'
-import { CHAT_SEARCH_NS, doorKey, hitsHeadKey, kindKey, kindsFor, type FromPick, type SearchCriteria, type SearchHit, type SearchKind } from '../model'
+import { CHAT_SEARCH_NS, doorKey, hitsHeadKey, kindKey, kindsFor, peopleNamed, type FromPick, type SearchCriteria, type SearchHit, type SearchKind } from '../model'
 import type { SearchRun } from '../use-chat-search'
 import { HitRow, Marked } from './HitRow'
 import '../search.css'
 
 /**
  * owr-s1-7 step 7.1 — the SEARCH (prototype chat.js:92-103 `chatSearchBar` + `chatResults`; css v2.css:690-694, :976; walk 22): the field
- * (radius 18, height 36; "Search chats, messages and files" in the list, "Search in this chat" in one chat; × "Clear the search" while
- * searching) · "Find in" chips (28 high: All · Photos · Files · Voice · "@ You", never "@ You" on the floor) · the "From" select ("From
- * anybody", then the people who wrote in scope; aria "From which person"). The results: the list — "Chats · n" (rows that open the chat)
- * then "Messages · n"; one chat — "Found · n"; a hit opens its chat at the message. "Nothing found. Try another word, person or kind.";
+ * (radius 18, height 36; "Search a chat, a word, a file, a person" in the list, "Search in this chat" in one chat; × "Clear the search" while
+ * searching) and, once somebody looks (the field in use, a search on, one chat's search), "Stop" and the chips of what to find (28 high: All · Photos · Files · Voice · "@ You", never "@ You" on the floor) · the "From" select ("From
+ * anybody", then the people who wrote in scope; aria "From which person"). The results: the list — "People · n" (a name typed: a press
+ * shows what they wrote), "Chats · n" (rows that open the chat) then "Messages · n"; one chat — "Found · n"; a hit opens its chat at the message. "Nothing found. Try another word, person or kind.";
  * the cap line when the server searched only the 500 newest chats.
  */
 
@@ -39,6 +39,8 @@ export interface ChatSearchActions {
   readonly onClear?: () => void
   readonly onKind?: (kind: SearchKind) => void
   readonly onFrom?: (key: string | null) => void
+  /** A person found by name: everything they wrote. */
+  readonly onPerson?: (key: string) => void
   readonly onOpenChat?: (row: ConversationRow) => void
   readonly onOpenHit?: (hit: SearchHit) => void
   readonly onMore?: () => void
@@ -57,14 +59,25 @@ export function ChatSearchView({ model, actions = {} }: { readonly model: ChatSe
   const floor = door === 'floor'
   const placeholder = t(doorKey(door, inChat ? 'chat' : 'list'))
   const searching = criteria.q.trim() !== '' || criteria.kind !== 'ALL' || criteria.from !== null
+  // What to look for stands there once somebody looks: the field in use, or a search on.
+  const [inUse, setInUse] = useState(false)
+  const looking = searching || inUse || inChat || floor
+  const stop = () => {
+    setInUse(false)
+    actions.onClear?.()
+    field.current?.blur()
+  }
   useEffect(() => {
     // Once, when the search opens (one chat's search: the field first).
     if (model.focus) field.current?.focus()
   }, [model.focus])
 
+  // A name somebody types finds the person too: a press shows what they wrote.
+  const people = inChat || floor || criteria.from ? [] : peopleNamed(model.fromOptions, criteria.q)
+
   const results = (() => {
     if (!searching) return null
-    const shown = run.chats.length > 0 || run.hits.length > 0
+    const shown = run.chats.length > 0 || run.hits.length > 0 || people.length > 0
     if (!shown && (run.state === 'loading' || run.state === 'idle')) {
       return (
         <p className="fw-cps-quiet" role="status">
@@ -93,6 +106,28 @@ export function ChatSearchView({ model, actions = {} }: { readonly model: ChatSe
     }
     return (
       <div className="fw-cps-list" aria-busy={run.state === 'loading' || undefined}>
+        {people.length > 0 ? (
+          <>
+            <h3 className="fw-cps-sech">{t('search.people', { count: people.length })}</h3>
+            {people.map((person) => (
+              <button key={person.key} type="button" className="fw-cps-hit" onClick={() => actions.onPerson?.(person.key)}>
+                <span className="fw-cps-thumb" aria-hidden>
+                  <User size={18} />
+                </span>
+                <span className="fw-cps-text">
+                  <span className="fw-cps-r1">
+                    <b>
+                      <Marked text={person.name} q={criteria.q} />
+                    </b>
+                  </span>
+                  <span className="fw-cps-r2">
+                    <span>{t('search.allOf')}</span>
+                  </span>
+                </span>
+              </button>
+            ))}
+          </>
+        ) : null}
         {!inChat && run.chats.length > 0 ? (
           <>
             <h3 className="fw-cps-sech">{t('search.chats', { count: run.chats.length })}</h3>
@@ -143,6 +178,7 @@ export function ChatSearchView({ model, actions = {} }: { readonly model: ChatSe
   return (
     <div className={`fw-cps${floor ? ' is-floor' : ''}`} role="search">
       <div className="fw-cps-find">
+        <div className="fw-cps-qrow">
         <label className="fw-cps-q">
           <Search size={15} aria-hidden />
           <input
@@ -154,11 +190,13 @@ export function ChatSearchView({ model, actions = {} }: { readonly model: ChatSe
             aria-label={placeholder}
             maxLength={100}
             onChange={(event) => actions.onWords?.(event.currentTarget.value)}
+            onFocus={() => setInUse(true)}
             onKeyDown={(event) => {
-              if (event.key === 'Escape' && searching) {
+              if (event.key === 'Escape' && (searching || (inUse && !inChat))) {
                 event.preventDefault()
                 event.stopPropagation()
-                actions.onClear?.()
+                if (searching) actions.onClear?.()
+                else stop()
               }
             }}
           />
@@ -168,10 +206,14 @@ export function ChatSearchView({ model, actions = {} }: { readonly model: ChatSe
             </button>
           ) : null}
         </label>
+        {looking && !inChat && !floor ? (
+          <Button size="sm" onClick={stop}>
+            {t('search.stop')}
+          </Button>
+        ) : null}
+        </div>
+        {looking ? (
         <div className="fw-cps-fk" role="group" aria-label={t('search.findIn')}>
-          <span className="fw-cps-cap" aria-hidden="true">
-            {t('search.findIn')}
-          </span>
           {kindsFor(door).map((kind) => {
             const Icon = KIND_ICON[kind]
             return (
@@ -192,6 +234,7 @@ export function ChatSearchView({ model, actions = {} }: { readonly model: ChatSe
             </Select>
           </span>
         </div>
+        ) : null}
       </div>
       {results}
     </div>

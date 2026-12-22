@@ -9,12 +9,13 @@ import { CHAT_BRIDGE_NS } from '../bridge/model'
 import { useFloorRooms } from '../bridge/use-floor-rooms' // session 5 N24
 import { CHAT_PANEL_NS, formOf, isFloor, type ChatDoor } from '../door'
 import type { ChatPanelApi } from '../index'
-import { CHAT_TABS, TAB_WORDS, type ChatTab, type ListRow, type ListState } from '../model'
+import { TAB_WORDS, tabsFor, withRooms, type ChatTab, type ListRow, type ListState } from '../model'
 import { useChatNav } from '../nav'
-import { ChatSearch, GROUPS_BUILT, MentionBadge, NewBridgeButton, NewGroupButton, NewGroupForm, SEARCH_BUILT, useChatSearchOpen } from '../slots'
+import { ChatSearch, GROUPS_BUILT, MentionBadge, NewGroupForm, SEARCH_BUILT, useChatSearchOpen } from '../slots'
 import { ChatPicture } from './ChatPicture'
 import { ChatRow } from './ChatRow'
 import { ListHead } from './ListHead'
+import { NewMenu } from './NewMenu'
 
 export interface ChatListProps {
   readonly door: ChatDoor
@@ -36,15 +37,17 @@ export interface ChatListProps {
   readonly onClose: (() => void) | null
   /** Session 5 N24: the panel's re-read count — the floor's rooms read again with the list. */
   readonly refresh?: number
+  /** Under 400 px: the portal's New group is its icon. */
+  readonly narrow?: boolean
 }
 
 /**
- * owr-s1-4 step 4.1 (prototype chat.js `chatList`; design § 5d, § 5e) — the list of chats: the head ("Chats" · New group · ×), web B's New
- * group form and search (slots), "Show" All · Unread n · Orders · Groups (tabs, ← → between them), the rows (buttons), and the states:
- * "Reading your chats…" (status) · "The chats could not be read." + Try again (alert) · "No chat here." (empty). The floor door: no
- * New group, no tabs, no close.
+ * The list of chats: the head ("Chats" · one New · ×), one search, one row of filters (All · Unread n · Orders · Groups · Floor; tabs, ← →
+ * between them), the rows (buttons) with the floor's rooms among them by time, and the states: "Reading your chats…" (status) · "The chats
+ * could not be read." + Try again (alert) · "No chat here." (empty). A new group's form stands in the list's place until it is started or left.
+ * The floor door: no New, no filters, no close.
  */
-export function ChatList({ door, ns = CHAT_PANEL_NS, list, tab, rows, unreadMessages, api, read, onTab, onPick, onRetry, onMore, onClose, refresh = 0 }: ChatListProps): ReactElement {
+export function ChatList({ door, ns = CHAT_PANEL_NS, list, tab, rows, unreadMessages, api, read, onTab, onPick, onRetry, onMore, onClose, refresh = 0, narrow = false }: ChatListProps): ReactElement {
   const t = useT(ns)
   const form = formOf(door)
   const nav = useChatNav()
@@ -52,6 +55,7 @@ export function ChatList({ door, ns = CHAT_PANEL_NS, list, tab, rows, unreadMess
   const searching = useChatSearchOpen()
   const rooms = useFloorRooms(api, tab, refresh, !floor && nav ? nav.openChat : null)
   const bridgeT = useT(CHAT_BRIDGE_NS)
+  const tabs = tabsFor(rooms.offered || tab === 'FLOOR')
   const tabsRef = useRef<HTMLDivElement>(null)
   const sentinel = useRef<HTMLDivElement>(null)
   const nextCursor = list.state === 'ready' ? list.nextCursor : null
@@ -68,48 +72,42 @@ export function ChatList({ door, ns = CHAT_PANEL_NS, list, tab, rows, unreadMess
   const onTabKey = (event: KeyboardEvent<HTMLButtonElement>) => {
     if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
     event.preventDefault()
-    const at = CHAT_TABS.indexOf(tab)
+    const at = tabs.indexOf(tab)
     const rtl = getComputedStyle(event.currentTarget).direction === 'rtl'
     const forward = (event.key === 'ArrowRight') !== rtl
-    const next = CHAT_TABS[(at + (forward ? 1 : CHAT_TABS.length - 1)) % CHAT_TABS.length]!
+    const next = tabs[(at + (forward ? 1 : tabs.length - 1)) % tabs.length]!
     onTab(next)
     requestAnimationFrame(() => tabsRef.current?.querySelector<HTMLButtonElement>(`[data-tab="${next}"]`)?.focus())
   }
 
   const slot = { door, api } as const
+  const making = !floor && GROUPS_BUILT && nav?.newGroup === true
   return (
     <>
       <ListHead
-        title={t('list.title')}
-        newGroup={
-          !floor && GROUPS_BUILT ? (
-            <>
-              <NewBridgeButton {...slot} />
-              <NewGroupButton {...slot} />
-            </>
-          ) : null
-        }
+        title={t(making ? 'list.newGroup' : 'list.title')}
+        back={making ? { label: t(`${form}.back`), onBack: () => nav!.setNewGroup(false) } : null}
+        newGroup={!floor && GROUPS_BUILT && !making ? <NewMenu {...slot} narrow={narrow} /> : null}
         closeLabel={t(`${form}.close`)}
         onClose={floor ? null : onClose}
       />
-      {!floor && GROUPS_BUILT && nav?.newGroup ? (
-        <NewGroupForm
-          {...slot}
-          onDone={() => {
-            nav.setNewGroup(false)
-            nav.refresh()
-          }}
-        />
+      {making ? (
+        <div className="fw-cp-list">
+          <NewGroupForm
+            {...slot}
+            onDone={() => {
+              nav!.setNewGroup(false)
+              nav!.refresh()
+            }}
+          />
+        </div>
       ) : null}
-      {SEARCH_BUILT ? <ChatSearch {...slot} inChat={false} /> : null}
-      {searching ? null : (
+      {SEARCH_BUILT && !making ? <ChatSearch {...slot} inChat={false} /> : null}
+      {searching || making ? null : (
         <>
           {floor ? null : (
             <div ref={tabsRef} className="fw-cp-tabs" role="tablist" aria-label={t('list.show')}>
-              <span className="fw-cp-cap" role="presentation">
-                {t('list.show')}
-              </span>
-              {CHAT_TABS.map((one) => (
+              {tabs.map((one) => (
                 <button key={one} type="button" role="tab" className="fw-cp-tab" data-tab={one} aria-selected={one === tab} tabIndex={one === tab ? 0 : -1} onClick={() => onTab(one)} onKeyDown={onTabKey}>
                   {t(TAB_WORDS[one])}
                   {one === 'UNREAD' && unreadMessages > 0 ? <span className="fw-cp-un">{unreadMessages > 99 ? '99+' : unreadMessages}</span> : null}
@@ -136,36 +134,35 @@ export function ChatList({ door, ns = CHAT_PANEL_NS, list, tab, rows, unreadMess
               </div>
             ) : (
               <>
-                {rooms.rows.length > 0 ? <p className="fw-cpb-rooms-cap">{bridgeT('room.cap')}</p> : null}
-                {rooms.rows.map((row) => (
-                  <ChatRow
-                    key={row.key}
-                    row={row}
-                    door={door}
-                    noMessage={t('row.noMessage')}
-                    newWords={row.unread > 0 ? t('row.newCount', { count: row.unread }) : null}
-                    picture={<ChatPicture floor picture={null} door={door} title={row.title} />}
-                    onPick={rooms.open}
-                  />
-                ))}
                 {rooms.failed ? (
                   <p className="fw-cp-state" role="alert">
                     {bridgeT('refused.roomClosed')}
                   </p>
                 ) : null}
-                {rooms.rows.length > 0 && rows.length > 0 ? <p className="fw-cpb-rooms-cap">{bridgeT('room.others')}</p> : null}
-                {rows.map((row) => (
-                  <ChatRow
-                    key={row.key}
-                    row={row}
-                    door={door}
-                    noMessage={t('row.noMessage')}
-                    newWords={row.unread > 0 ? t('row.newCount', { count: row.unread }) : null}
-                    read={read ?? null}
-                    badge={SEARCH_BUILT ? <MentionBadge {...slot} chat={row.chat} row={row.row} /> : null}
-                    onPick={onPick}
-                  />
-                ))}
+                {withRooms(rows, rooms.rows).map((row) =>
+                  'room' in row ? (
+                    <ChatRow
+                      key={row.key}
+                      row={row}
+                      door={door}
+                      noMessage={t('row.noMessage')}
+                      newWords={row.unread > 0 ? t('row.newCount', { count: row.unread }) : null}
+                      picture={<ChatPicture floor picture={null} door={door} title={row.title} />}
+                      onPick={rooms.open}
+                    />
+                  ) : (
+                    <ChatRow
+                      key={row.key}
+                      row={row}
+                      door={door}
+                      noMessage={t('row.noMessage')}
+                      newWords={row.unread > 0 ? t('row.newCount', { count: row.unread }) : null}
+                      read={read ?? null}
+                      badge={SEARCH_BUILT ? <MentionBadge {...slot} chat={row.chat} row={row.row} /> : null}
+                      onPick={onPick}
+                    />
+                  ),
+                )}
                 {nextCursor ? <div ref={sentinel} className="fw-cp-more" aria-hidden="true" /> : null}
               </>
             )}

@@ -875,6 +875,11 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
   contact (`ContactMenu`), the cards over the box, "Pass to <designer>" (`areas/_shared/record-thread/use-designer-wall.tsx`), every open
   contact (`OpenContacts`, People by customer). A design reaches a customer ONE way: `areas/_shared/design-look/` "Look and send…", then
   "Send to <customer>"; no page sends one without the look.
+- The chat's box is ONE at every door (`lib/record-thread/composer/view/ComposerRow.tsx`): the reader is the tab that stands on it and the
+  colour of the whole box (the customer by name · Office only · Floor; one reader: no tab), in it four controls: + · words · camera · voice.
+  What must be answered before the words go stands above the tabs with the button that solves it (`AskBar`), never as a line under the box.
+  The chat list names an order by what it is about (`chat-panel/model.ts` titleOf), the number and the brand beside it (`refOf`); one "New",
+  one search, one row of filters. Ticks: one = sent, two = somebody of the other SIDE opened it (`seen`: the company; never who, never the floor).
 - An answer to a message for the floor in an order's chat goes to the floor (`composer/model` answersFloor; POST …/floor-notes with
   `replyToMessageId`: the server finds the work order and the basket); `message.floor.open` false: Send waits, said before the press.
 

@@ -79,7 +79,26 @@ export interface ComposerContext {
   // ---- F-SA-282 (sales page plan R7; the Orders sheet's Reply to N): N mode — the same words go into the own conversation of each of
   // N records of ONE customer, in the portal only (an office note on N records is Note to N…; a mail goes per record).
   many?: boolean
+  /** An order's chat: why the floor reads nothing now (its work has not started, or is over); absent: it reads. */
+  floorHeld?: FloorHeld | null
+  /** An order's chat: the work that is being made, with its baskets — whom a message for the floor may go to. */
+  floorWork?: readonly FloorWork[]
 }
+
+/** One work order of the order that is being made: what it makes in words, and its baskets. */
+export interface FloorWork {
+  readonly id: string
+  readonly number: string
+  /** What it makes ("Race suit"), else its number. */
+  readonly name: string
+  readonly baskets: readonly { readonly id: string; readonly name: string }[]
+}
+
+/** Whom on the floor a message goes to: everybody of the order, everybody of one work order, or one basket's people. */
+export type FloorTo = { readonly all: true } | { readonly workOrderId: string; readonly basketId?: string | undefined }
+
+/** Why an order's chat reaches nobody on the floor now. */
+export type FloorHeld = 'notStarted' | 'over'
 
 /** B-TH-236 (B-TH-050): the message a draft answers or corrects, as the box names it ("Replying to Alma, 14 Nov ×"). */
 export interface DraftLink {
@@ -129,6 +148,13 @@ export interface ComposerDraft {
   namesPrice?: boolean
   // ---- F-SA-265 (Discuss): what the message is about — the chip "About: …" above the text, removable (×).
   about?: DraftAbout
+  /**
+   * These words were written for a reader inside the factory and now stand in the customer's box: asked once before they go ("You wrote this
+   * for the office. Send it to Seed Racing?"). Never kept with a draft; emptied words, or the way back, let it go.
+   */
+  crossed?: 'office' | 'floor'
+  /** A message for the floor of an order: whom it goes to, once picked. Never kept with a draft. */
+  floorTo?: FloorTo
 }
 
 // ---- F-SA-265 (sales page plan N2, N4; picks P2, P9, R10; 10-order-page §6.4; B-SA-061) ------------------------------------------
@@ -360,7 +386,7 @@ export function switchMode(draft: ComposerDraft, to: ComposerMode, people: reado
  */
 export function heldReason(
   draft: ComposerDraft,
-  context: Pick<ComposerContext, 'offline' | 'prospect' | 'party'>,
+  context: Pick<ComposerContext, 'offline' | 'prospect' | 'party'> & Partial<Pick<ComposerContext, 'floorHeld' | 'floorWork'>>,
   more: { sending?: boolean; hasFiles?: boolean } = {},
 ): { key: string; params?: Record<string, string | number> } | null {
   if (context.offline) return { key: 'held.offline' }
@@ -378,8 +404,12 @@ export function heldReason(
   }
   // ---- end B-TH-236
   if (answersFloor(draft) && draft.link?.floorOver) return { key: 'held.floorOver' }
+  if (draft.forFloor && !answersFloor(draft) && context.floorHeld) return { key: `floor.${context.floorHeld}` }
+  if (floorAsks(draft, context)) return { key: 'held.floorPick' }
   // ---- F-SA-282a (B-SA-073): the API held the text — it names another customer of ours — until it changes or the writer ticks it.
   if (namesOtherAsked(draft) && draft.namesNoOtherCustomer !== true) return { key: 'held.namesOther' }
+  const crossed = crossedAsked(draft)
+  if (crossed) return { key: `held.crossed.${crossed}`, params: { party: context.party?.name ?? '' } }
   return null
 }
 
@@ -401,7 +431,7 @@ export const heldForNamesOther = (draft: ComposerDraft): ComposerDraft => ({ ...
 
 /** A change of the draft in the box: a change of the words lets the hold and the tick go (the API checks the new words again). */
 export function draftAfter(draft: ComposerDraft, next: Partial<ComposerDraft>): ComposerDraft {
-  const changed = { ...draft, ...next }
+  const changed = next.body !== undefined && next.body.trim() === '' ? withoutCrossed({ ...draft, ...next }) : { ...draft, ...next }
   // F-CP-147: new words are checked again for a price too (the warning goes with them).
   return next.body !== undefined && next.body !== draft.body ? withoutNamesPrice(withoutNamesOther(changed)) : changed
 }
@@ -429,6 +459,19 @@ export const heldForNamesPrice = (draft: ComposerDraft): ComposerDraft => ({ ...
 export const pricesInWordsOkOf = (draft: ComposerDraft): boolean => namesPriceAsked(draft)
 // ---- end F-CP-147
 
+// ---- words that change their reader from inside the factory to the customer ------------------------------------------------------
+/** The box asks once: these words were written for the office (or the floor) and now stand in the customer's box. */
+export const crossedAsked = (draft: Pick<ComposerDraft, 'mode' | 'crossed' | 'body'>): 'office' | 'floor' | null => (toCustomer(draft.mode) && draft.body.trim() !== '' ? (draft.crossed ?? null) : null)
+
+/** The draft without the question (answered with yes, or the words are gone). */
+export function withoutCrossed(draft: ComposerDraft): ComposerDraft {
+  if (draft.crossed === undefined) return draft
+  const { crossed: _crossed, ...rest } = draft
+  void _crossed
+  return rest
+}
+// ---- end
+
 /** Send names who gets it. B-TH-237: "Post to Brand Alpha" in the portal. */
 export const sendKey = (mode: ComposerMode): string => (mode === 'note' ? 'send.note' : mode === 'portal' ? 'send.portal' : 'send.reply')
 
@@ -437,6 +480,29 @@ export const floorLocked = (draft: Pick<ComposerDraft, 'link'>): boolean => draf
 
 /** A reply in an order's chat that answers a message of the floor: it goes to that message's work order and basket. */
 export const answersFloor = (draft: Pick<ComposerDraft, 'link' | 'forFloor'>): boolean => draft.forFloor && draft.link?.kind === 'reply' && draft.link.forFloor === true
+
+// ---- whom on the floor ---------------------------------------------------------------------------------------------------------------
+/** Several works of the order are being made and nobody picked whom the message is for: asked before the words go. */
+export const floorAsks = (draft: Pick<ComposerDraft, 'link' | 'forFloor' | 'floorTo'>, context: Partial<Pick<ComposerContext, 'floorWork'>>): boolean => draft.forFloor && !answersFloor(draft) && draft.floorTo === undefined && (context.floorWork?.length ?? 0) > 1
+
+/** The one a message goes to when nobody picked: the order's one work, all its baskets. Null: nothing to say (no work, or several). */
+export function floorToOf(draft: Pick<ComposerDraft, 'floorTo'>, context: Partial<Pick<ComposerContext, 'floorWork'>>): FloorTo | null {
+  if (draft.floorTo) return draft.floorTo
+  const work = context.floorWork ?? []
+  return work.length === 1 ? { workOrderId: work[0]!.id } : null
+}
+
+/** Whom it goes to, in words: a basket's name, everybody of one work, everybody of the order. A pick that is gone says nothing. */
+export function floorToWords(to: FloorTo | null, work: readonly FloorWork[]): { readonly key: string; readonly params?: Record<string, string | number> } | null {
+  if (!to) return null
+  if ('all' in to) return { key: 'floorTo.all', params: { count: work.reduce((sum, one) => sum + one.baskets.length, 0) } }
+  const one = work.find((entry) => entry.id === to.workOrderId)
+  if (!one) return null
+  const basket = to.basketId ? one.baskets.find((entry) => entry.id === to.basketId) : undefined
+  if (basket) return { key: 'floorTo.basket', params: { basket: basket.name, name: one.name } }
+  return { key: 'floorTo.work', params: { name: one.name, count: one.baskets.length } }
+}
+// ---- end
 
 /** The box's line under the text when a floor note is longer than a tablet shows. */
 export const floorTooLong = (draft: ComposerDraft): boolean => draft.forFloor && [...draft.body].length > FLOOR_TEXT
@@ -483,17 +549,20 @@ export const roomDraft = (context: Pick<ComposerContext, 'recordType'>, draft: C
 /** The pressed chip of a draft. */
 export const audienceOf = (draft: Pick<ComposerDraft, 'mode' | 'forFloor'>): Audience => (draft.forFloor ? 'floor' : toCustomer(draft.mode) ? 'customer' : 'office')
 
-/** The hint line under the bar: "The customer reads this." · "Only the office reads this note." · "The floor reads this. The customer does not." */
+/** Said to a screen reader when the reader changes: "The customer reads this." · "Only the office reads this note." · "The floor reads this. The customer does not." */
 export const hintKey = (audience: Audience): string => `hint.${audience}`
 
 /** The draft a chip press makes: Customer sees it → the portal when offered, else the e-mail; Office note → a note; For the floor → a floor note. */
 export function draftForAudience(draft: ComposerDraft, audience: Audience, modes: readonly ComposerMode[], people: readonly ComposerPerson[], order = false): { draft: ComposerDraft; notes: SwitchNote[] } {
   if (audience === 'customer') {
     const to: ComposerMode = toCustomer(draft.mode) ? draft.mode : modes.includes('portal') ? 'portal' : 'reply'
-    return switchMode({ ...draft, forFloor: false }, to, people)
+    const from = audienceOf(draft)
+    const made = switchMode({ ...draft, forFloor: false }, to, people)
+    // Words written for a reader inside the factory: asked once before they reach the customer. The other way is never asked.
+    return from !== 'customer' && made.draft.body.trim() !== '' ? { ...made, draft: { ...made.draft, crossed: from } } : made
   }
-  const note = switchMode(draft, 'note', people)
-  const next = { ...note.draft, forFloor: audience === 'floor' }
+  const note = switchMode(withoutCrossed(draft), 'note', people)
+  const next = { ...withoutFloorTo(note.draft), ...(audience === 'floor' && draft.floorTo ? { floorTo: draft.floorTo } : {}), forFloor: audience === 'floor' }
   // On an order's chat a floor message and the order's own messages stand on two threads: an answer never crosses (the link goes, said).
   if (next.link?.kind === 'reply' && draft.link && order && (next.link.forFloor === true) !== next.forFloor) {
     const { link: _link, ...rest } = next
@@ -503,5 +572,14 @@ export function draftForAudience(draft: ComposerDraft, audience: Audience, modes
   return { draft: next, notes: note.notes }
 }
 
-/** The mic goes with an office note and with the portal (a voice note is never mailed, never a floor note: those take no voice). */
-export const voiceAudienceOf = (draft: Pick<ComposerDraft, 'mode' | 'forFloor'>): 'OFFICE' | 'PARTNER' | null => (draft.forFloor ? null : draft.mode === 'note' ? 'OFFICE' : draft.mode === 'portal' ? 'PARTNER' : null)
+/** The draft without whom on the floor it was for. */
+function withoutFloorTo(draft: ComposerDraft): ComposerDraft {
+  if (draft.floorTo === undefined) return draft
+  const { floorTo: _to, ...rest } = draft
+  void _to
+  return rest
+}
+
+/** Who hears a voice message recorded in this box: the office, the customer in the portal, the floor. Never an e-mail (null: no microphone). */
+export type VoiceAudience = 'OFFICE' | 'PARTNER' | 'FLOOR'
+export const voiceAudienceOf = (draft: Pick<ComposerDraft, 'mode' | 'forFloor'>): VoiceAudience | null => (draft.forFloor ? 'FLOOR' : draft.mode === 'note' ? 'OFFICE' : draft.mode === 'portal' ? 'PARTNER' : null)

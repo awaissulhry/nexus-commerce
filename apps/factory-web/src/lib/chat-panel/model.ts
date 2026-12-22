@@ -3,7 +3,6 @@ import { officeQuietLineOf, quietLineOf } from '../record-thread/partner/quiet' 
 import type { Locale } from '../i18n/locales'
 import type { Translate } from '../i18n/messages'
 import { dayOf, dayWord, timeOf } from '../record-thread/parts/time'
-import { orderTitleWith } from '../order-cells/order-title' // FR-12 (R2 #8): the ONE order title rule, both doors
 import type { ChatDoor } from './door'
 import type { chatCountSchema, chatKeySchema, chatPictureSchema, chatTitleSchema, conversationRowSchema, conversationsSchema, faceSchema, lastLineSchema } from './schemas'
 
@@ -44,14 +43,16 @@ export function chatKeyOf(target: Pick<ChatTarget, 'type' | 'id'>): ChatKey | nu
   return target.type === 'SalesOrder' || target.type === 'PortalOrderRequest' || target.type === 'Party' || target.type === 'ChatGroup' ? { recordType: target.type, recordId: target.id } : null
 }
 
-// ── the Show tabs (prototype CHAT_TABS: All · Unread · Orders · Groups; Groups = General + groups, contract § 2) ──────────────────────
-export const CHAT_TABS = ['ALL', 'UNREAD', 'ORDERS', 'GROUPS'] as const
+// ── the one row of filters: All · Unread · Orders · Groups (a customer's general chat too) · Floor (the office: the floor's rooms and the chats with it) ──
+export const CHAT_TABS = ['ALL', 'UNREAD', 'ORDERS', 'GROUPS', 'FLOOR'] as const
 export type ChatTab = (typeof CHAT_TABS)[number]
-export const TAB_WORDS: Readonly<Record<ChatTab, string>> = { ALL: 'list.tab.all', UNREAD: 'list.tab.unread', ORDERS: 'list.tab.orders', GROUPS: 'list.tab.groups' }
+export const TAB_WORDS: Readonly<Record<ChatTab, string>> = { ALL: 'list.tab.all', UNREAD: 'list.tab.unread', ORDERS: 'list.tab.orders', GROUPS: 'list.tab.groups', FLOOR: 'list.tab.floor' }
+/** The filters a door offers; Floor only where the office reaches the floor's rooms. */
+export const tabsFor = (withFloor: boolean): readonly ChatTab[] => (withFloor ? CHAT_TABS : CHAT_TABS.filter((tab) => tab !== 'FLOOR'))
 
 /** The rows a tab shows (the server filters by `tab` too; this keeps a re-read honest while it runs). */
 export function rowsForTab<T extends Pick<ConversationRow, 'kind' | 'unread'>>(rows: readonly T[], tab: ChatTab): T[] {
-  return rows.filter((row) => (tab === 'UNREAD' ? row.unread > 0 : tab === 'ORDERS' ? row.kind === 'ORDER' : tab === 'GROUPS' ? row.kind !== 'ORDER' : true))
+  return rows.filter((row) => (tab === 'UNREAD' ? row.unread > 0 : tab === 'ORDERS' ? row.kind === 'ORDER' : tab === 'GROUPS' ? row.kind !== 'ORDER' : tab === 'FLOOR' ? row.kind === 'GROUP' : true))
 }
 
 /** The portal's list: General first, always (prototype chatThreads' sort); the office keeps the server's order (newest first). */
@@ -94,30 +95,39 @@ export interface ChatWords {
 }
 
 /**
- * The title (prototype threadInfo): office "SO-2026-0142 · Race suits 2027"; portal "Your order 14 · Race suits 2027" (no number before
- * Confirm, D7: "Your order"); General; the group's name. FR-12 (R2 #8): an order is named by the ONE rule of its band and windows
- * (lib/order-cells/order-title.ts `orderTitleWith`, PR-22): with no subject the number alone — office "SEED-SO-0002", portal "Your
- * order 3" — never "<number> · New order" (a placeholder read as the subject); "New order" only with no number and no subject. The
- * panel's head, the chat list, search and the chat's info all take their title from here.
+ * A chat's NAME: people look for the name and the picture, so an order is called what it is about ("Race suits 2027") and its number stands
+ * beside it (`refOf`). An order with no name is called by its number (office "SO-2026-0142", portal "Your order 14"); a sent order of the
+ * customer has no number yet ("Your order"). General and a group have their own names. The head, the list, the search and the info take it here.
  */
 export function titleOf(row: Pick<ConversationRow, 'kind' | 'title' | 'party'>, door: ChatDoor, t: Translate): string {
   if (row.kind === 'GENERAL') return door === 'portal' ? t('general.portal', { company: row.title.companyName ?? '' }) : t('general.office', { customer: row.title.customerName ?? row.party?.name ?? '' })
   if (row.kind === 'GROUP') return row.title.groupName ?? ''
-  const number = door === 'portal' ? (row.title.customerSeq !== null ? t('order.portalTitle', { n: row.title.customerSeq }) : t('order.portalNew')) : row.title.ref
-  return number ? orderTitleWith(number, row.title.subject) : row.title.subject?.trim() || t('order.untitled')
+  return row.title.subject?.trim() || numberOf(row, door, t) || t('order.untitled')
 }
 
-/** The head's sub line: office "Brand Alpha · In production", portal "In production"; General "Anything that is not one order"; a group "Group · 4 people (· Brand Alpha)". */
+/** An order's number as this door says it; null: it has none yet. */
+function numberOf(row: Pick<ConversationRow, 'title'>, door: ChatDoor, t: Translate): string | null {
+  if (door !== 'portal') return row.title.ref
+  return row.title.customerSeq !== null ? t('order.portalTitle', { n: row.title.customerSeq }) : t('order.portalNew')
+}
+
+/** What stands beside the name: an order's number and, in the office, whose it is ("SO-2026-0142 · Seed Racing"); a group's customer. Never said twice. */
+export function refOf(row: Pick<ConversationRow, 'kind' | 'title' | 'party'>, door: ChatDoor, t: Translate): string {
+  if (row.kind === 'GENERAL') return ''
+  const customer = door === 'portal' ? '' : (row.title.customerName ?? row.party?.name ?? '')
+  const number = row.kind === 'ORDER' && row.title.subject?.trim() ? numberOf(row, door, t) : null
+  return [number, customer].filter(Boolean).join(' · ')
+}
+
+/** The head's second line: an order "SO-2026-0142 · Seed Racing · In production" (portal "Your order 14 · In production"); General "Anything that is not one order"; a group "Group · 4 people (· Seed Racing)". */
 export function subOf(row: Pick<ConversationRow, 'kind' | 'title' | 'party' | 'life' | 'memberCount'>, door: ChatDoor, words: Pick<ChatWords, 't' | 'life'>): string {
   const { t } = words
-  const customer = row.title.customerName ?? row.party?.name ?? ''
   if (row.kind === 'GENERAL') return t('general.sub')
   if (row.kind === 'GROUP') {
     const people = t('people', { count: row.memberCount ?? 0 })
-    return door === 'portal' ? t('group.subPortal', { people }) : t('group.subOffice', { people, customer })
+    return door === 'portal' ? t('group.subPortal', { people }) : t('group.subOffice', { people, customer: row.title.customerName ?? row.party?.name ?? '' })
   }
-  const life = row.life ? words.life(`life.${row.life.life}`) : ''
-  return door === 'portal' ? life : [customer, life].filter(Boolean).join(' · ')
+  return [refOf(row, door, t), row.life ? words.life(`life.${row.life.life}`) : ''].filter(Boolean).join(' · ')
 }
 
 export type PreviewIcon = 'mic' | 'camera' | 'paperclip' | 'history' | 'users' // owr-s1-c4b: a person line's people icon (chat.js:50)
@@ -152,13 +162,16 @@ export function previewOf(last: LastLine, t: Translate, quiet?: QuietWords, pape
   // C1: an author not given to the brand (or with no name) is "The factory" — the server says so; the panel never names one itself.
   const who = last.author.you ? t('row.you') : last.author.hidden || !last.author.name ? t('row.factory') : firstName(last.author.name)
   if (last.kind === 'DELETED') return { who, icon: null, text: t('row.deleted') }
-  if (last.kind === 'VOICE') return { who, icon: 'mic', text: t('row.voice') }
-  if (last.kind === 'PHOTO') return { who, icon: 'camera', text: t('row.photo') }
+  if (last.kind === 'VOICE') return { who, icon: 'mic', text: last.seconds ? lengthOf(last.seconds) : t('row.voice') }
+  if (last.kind === 'PHOTO') return { who, icon: 'camera', text: (last.files ?? 1) > 1 ? t('row.photos', { count: last.files! }) : t('row.photo') }
   if (last.kind === 'FILE') return { who, icon: 'paperclip', text: last.fileName ?? last.excerpt ?? '' }
   // Session 5 N23 (B2 § 9): in a customer's group, a floor paper without words that waits for the office — said, never an empty line.
   if (paperMayWait && last.kind === 'TEXT' && !last.event && (last.excerpt ?? '').trim() === '') return { who, icon: 'paperclip', text: t('row.fileWaits') }
   return { who, icon: null, text: last.excerpt ?? '' }
 }
+
+/** A voice message's length ("0:21"). */
+const lengthOf = (seconds: number): string => `${Math.floor(seconds / 60)}:${String(Math.round(seconds) % 60).padStart(2, '0')}`
 
 /** A row's time: "08:04" today, "Yesterday", else the day (prototype: hh:mm today, else dayWord). */
 export function rowTimeOf(at: string | null | undefined, words: Pick<ChatWords, 't' | 'locale' | 'today'>): string | null {
@@ -175,6 +188,8 @@ export interface ListRow {
   readonly chat: ChatKey
   readonly target: ChatTarget
   readonly title: string
+  /** Beside the name: its number and whose it is. */
+  readonly ref: string
   readonly sub: string
   readonly time: string | null
   /** Unread: the time in the success colour, bold. */
@@ -197,6 +212,7 @@ export function listRowOf(row: ConversationRow, door: ChatDoor, words: ChatWords
     chat: row.key,
     target: { type: row.key.recordType, id: row.key.recordId, label: title },
     title,
+    ref: refOf(row, door, words.t),
     sub: subOf(row, door, words),
     time: rowTimeOf(row.last?.at, words),
     timeOn: unread > 0,
@@ -207,6 +223,19 @@ export function listRowOf(row: ConversationRow, door: ChatDoor, words: ChatWords
     label: unread > 0 ? words.t('row.new', { name: title, count: unread }) : title,
     row,
   }
+}
+
+/** The floor's rooms among the chats, by their last message: the newest first, as everything else; one nobody wrote in yet after the talk. */
+export function withRooms<Room extends { readonly at: string | null }>(rows: readonly ListRow[], rooms: readonly Room[]): (ListRow | Room)[] {
+  const out: (ListRow | Room)[] = [...rows]
+  for (const room of rooms) {
+    const place = out.findIndex((one) => {
+      const at = 'row' in one ? one.row.last?.at : one.at
+      return room.at === null ? !at : !at || at < room.at
+    })
+    out.splice(place === -1 ? out.length : place, 0, room)
+  }
+  return out
 }
 
 /** The list's rows for a tab, in words (portal: General first). */

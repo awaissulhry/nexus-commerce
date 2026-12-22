@@ -153,6 +153,7 @@ export function MessageCard({
   const real = (message.authorFaceKey ? bridge?.names.get(message.authorFaceKey) : undefined) ?? null
   const author = real ? real.name : 'text' in who ? who.text : t(who.key)
   const time = timeOf(message.at, locale)
+  const labelled = run?.showReader !== false // who reads it, in words, once per change of reader
   const place: RunPlace = run ?? { side: message.mine ? 'mine' : 'others', first: true, last: true, showName: !message.mine }
   // owb-f1d: a quiet line (a known event key) is the system's line too — "Bea Esempio added a line", from its key, never its stored body.
   const quiet = officeQuietLineOf(message.event, t, message.mine === true, locale) // owr-s1-4: "You added a line: …" (look r10); owr-s1-c6: its days
@@ -315,7 +316,7 @@ export function MessageCard({
   }
 
   // ── the office's own parts of the foot: the follow-up bell, who reads it, Sending · Undo, our email's delivery mark ─────────────
-  const delivery = message.kind === 'ours' && mail && !message.outbox ? deliveryMark(mail.status) : null
+  const delivery = message.kind === 'ours' && mail && !message.outbox && !message.seen ? deliveryMark(mail.status) : null
   const DeliveryIcon = delivery ? DELIVERY_ICON[delivery.icon] : null
   const timeWords = <time dateTime={message.at}>{time}</time>
   const pick = (action: CardAction) => {
@@ -387,7 +388,9 @@ export function MessageCard({
         pinned: message.pinned,
         // owr-s1-5 (5.4, C3): deleted for everyone; no grey ticks on a quiet line or where our mail's own delivery mark speaks.
         deleted: Boolean(message.deleted),
-        system: system || delivery !== null,
+        // A mail's own mark speaks until the customer opens the chat.
+        system: system || (delivery !== null && !message.seen),
+        seen: message.seen ? t('foot.seen', { party }) : null,
       }}
       context={context}
       actions={rowActions}
@@ -399,7 +402,7 @@ export function MessageCard({
       top={
         <>
           {/* owr-s1-5 (5.5; prototype chat.js :60-63): a floor note of the order's work order — the orange bubble's tag. */}
-          {message.floor ? (
+          {message.floor && labelled ? (
             <span className="fw-rt-waud is-orange">
               <Factory size={11} aria-hidden />
               {/* owr-s5-f4 (row 8): the server sends the basket's card code; the words write "B-" and its running part ("B-0405"), never "B-BN-…" */}
@@ -407,7 +410,7 @@ export function MessageCard({
             </span>
           ) : null}
           {/* owr-s1-c3 (finish audit CHAT row 6; prototype chat.js:62 `waud`): an office note's yellow tag "Office note" with its lock. */}
-          {message.kind === 'note' && !message.floor && !message.forFloor && !message.room ? (
+          {message.kind === 'note' && !message.floor && !message.forFloor && !message.room && labelled ? (
             <span className="fw-rt-waud is-yellow">
               <Lock size={11} aria-hidden />
               {t('mark.noteTag')}
@@ -427,7 +430,7 @@ export function MessageCard({
       foot={{
         /* tw- W2.2 (10-design §2 "Foot"): the reader's own follow-up on their message — a bell, for its sender only. */
         start: message.followUp && message.mine && <FootIcon className="fw-rt-followup" word={t('foot.followUp', { date: formatDate(message.followUp.at, { locale }) })} icon={<Bell size={13} aria-hidden />} />,
-        marks: footMarks(message, { inPanel }).map((mark) => { // owr-s1-c3 (row 7): the chat panel's foot = time + lock + ticks
+        marks: footMarks(message, { inPanel, labelled: labelled && message.kind === 'note' && !message.room && (Boolean(message.floor) || !message.forFloor) }).map((mark) => { // owr-s1-c3 (row 7): the chat panel's foot = time + lock + ticks
           const Icon = MARK_ICON[mark.icon]
           return <FootIcon key={mark.key} className={mark.icon === 'lock' ? 'fw-rt-lock' : undefined} word={t(mark.key)} icon={<Icon size={13} aria-hidden />} />
         }),

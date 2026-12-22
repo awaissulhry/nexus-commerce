@@ -80,6 +80,7 @@ import { floorPriceRefusal } from '@nexus/factory-domain/threads/price-check'
 import { floorKindsOf, isFloorBridge, messagesWithWaitingPaper } from '../chat/bridge-walls'
 import { writersOn } from '../chat/known-people'
 import { chatRefusal } from '../chat/refusals'
+import { openedByFactory } from '../chat/seen'
 import { voiceLengthFits, voiceTooLong } from '../chat/voice'
 // ---- end owr-s1-3
 import { LIVE_FILE_STATUS } from '../../files/live' // s3-files (N11)
@@ -413,6 +414,10 @@ export async function readPartnerThread(request: FastifyRequest, ref: RecordRef,
   // owr-s1-c2: who made each quiet line, the lines they name, the named factory writers' roles (one tenant read for the lines).
   const named: PortalNamed = { whos: namedWhos(faced.book, actorIds), lines: await portalQuietLines(request, caller.context.tenantId, ref, read.shown), roles: namedRoles(faced.book, faced.keys) }
   // ---- end tw-s S.1
+  // Two ticks: somebody of the office opened the chat after a message of theirs (read in the tenant's scope; answered as a yes, never who).
+  const theirs = read.shown.filter((row) => sideOf(row.direction) === 'PARTNER' && !read.gone.has(row.id) && !erased.has(row.id))
+  const opened = read.thread && theirs.length > 0 ? await partnerReaderOf(request, caller).inTenant((db) => openedByFactory(db, read.thread!.id)) : () => false
+  const seen = new Set(theirs.filter(opened).map((row) => row.id))
   const mentionFaces = read.named.size === 0 ? new Map() : await portalMentionFacesOf(chatReaderOf(request), read.named) // owr-s1-3 s3.2
   // Session 5 N23: a floor paper the office has not let out yet — one neutral word on its message, nothing of the file (a message deleted
   // for everyone or erased says nothing).
@@ -426,7 +431,7 @@ export async function readPartnerThread(request: FastifyRequest, ref: RecordRef,
     record: recordViewOf(ref.type, read.record),
     thread: read.thread ? { id: read.thread.id, status: read.thread.status } : null,
     // owr-s1-3's @ faces first, then owr-s1-2's blank of a deleted message (its @ too) and the quoted writers' Face keys.
-    messages: read.shown.map((row) => quotesKeyed(maskedMessage({ ...fromDesignerView(messageViewOf(caller, row, read.attachments, mine, links, read.grouped.counts, shownNames, whoms, faced.keys, named), forDesigner.has(row.id)), ...(erased.has(row.id) ? { erased: true } : {}), ...(mentionFaces.has(row.id) ? { mentions: mentionFaces.get(row.id) } : {}), ...(fileWaits.has(row.id) ? { fileWaits: true as const } : {}), ...(floorKinds.has(row.id) ? { floorKind: floorKinds.get(row.id) } : {}) }, read.gone.get(row.id), null), faced.keys)),
+    messages: read.shown.map((row) => quotesKeyed(maskedMessage({ ...fromDesignerView(messageViewOf(caller, row, read.attachments, mine, links, read.grouped.counts, shownNames, whoms, faced.keys, named), forDesigner.has(row.id)), ...(erased.has(row.id) ? { erased: true } : {}), ...(mentionFaces.has(row.id) ? { mentions: mentionFaces.get(row.id) } : {}), ...(fileWaits.has(row.id) ? { fileWaits: true as const } : {}), ...(floorKinds.has(row.id) ? { floorKind: floorKinds.get(row.id) } : {}), ...(seen.has(row.id) ? { seen: true as const } : {}) }, read.gone.get(row.id), null), faced.keys)),
     nextCursor: read.rows.length > page.limit && last ? encodeCursor(last) : null,
     composer: read.composer,
     reading: read.reading,

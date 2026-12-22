@@ -56,10 +56,6 @@ describe('the 12 measured points', () => {
     expect(rule('.fw-cp-hsub')).toContain('font-size: 0.86em')
     expect(rule('.fw-cp-head .nds-btn,\n.fw-cp-hbtn')).toContain('block-size: 32px')
   })
-  it('4 "Show": the cap word 11 px 700 upper case .04 em min 48', () => {
-    const cap = rule('.fw-cp-cap')
-    for (const bit of ['font-size: 11px', 'font-weight: 700', 'text-transform: uppercase', 'letter-spacing: 0.04em', 'min-inline-size: 48px']) expect(cap).toContain(bit)
-  })
   it('5 the tabs: 28 high, radius 15, 12.5 px 600; selected = primary-soft + primary border; the row scrolls sideways', () => {
     const tab = rule('.fw-cp-tab')
     for (const bit of ['block-size: 28px', 'border-radius: 15px', 'font-size: 12.5px', 'font-weight: 600']) expect(tab).toContain(bit)

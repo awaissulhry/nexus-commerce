@@ -12,9 +12,9 @@ import { DEMO_PEOPLE, HIDDEN } from '../profile/fixtures'
 import { ChatSearch, MentionBadge } from './containers'
 import { designScreen } from './fixtures'
 import { askJump, takeJump } from './jump-ask'
-import { fromOptions, hitFileOf, kindsFor, markOf, MARK_LEAD, NO_SEARCH, queryOf, searchable, searchOpen, tagOf, thumbOf, type SearchHit } from './model'
+import { fromOptions, hitFileOf, kindsFor, markOf, MARK_LEAD, NO_SEARCH, peopleNamed, queryOf, searchable, searchOpen, tagOf, thumbOf, type SearchHit } from './model'
 import { clearListSearch, listSearchNow, searchFrom, setListSearch } from './use-chat-search'
-import type { ChatSearchModel } from './view/ChatSearch'
+import { ChatSearchView, type ChatSearchModel } from './view/ChatSearch'
 
 /**
  * owr-s1-7 step 7.1 — SEARCH (prototype chat.js:77-103; walk 22; look rows r24 r25 r26): never an empty search (no call under 2 letters with
@@ -124,16 +124,18 @@ describe('the list store and the jump ask', () => {
 })
 
 describe('the search, drawn (SCR-006-search)', () => {
-  it('the list bar: the list’s placeholder, the Find in chips (All pressed), "From anybody"; no clear button before anything is typed', () => {
+  it('the list bar: ONE search that says what it finds, the kinds (All pressed), "From anybody"; no clear button before anything is typed', () => {
     const page = draw('list-bar')
-    expect(page).toContain('placeholder="Search chats, messages and files"')
-    expect(page).toMatch(/aria-pressed="true"[^>]*>[\s\S]{0,800}All/)
-    expect(textOf(page)).toContain('Find in')
-    expect(textOf(page)).toContain('@ You')
-    expect(page).toContain('aria-label="From which person"')
-    expect(textOf(page)).toContain('From anybody')
+    expect(page).toContain('placeholder="Search a chat, a word, a file, a person"')
+    // At rest the list has one row of filters, its own: the kinds and the person stand there once somebody looks for something.
+    expect(textOf(page)).not.toContain('@ You')
+    const looking = draw('list-words')
+    expect(looking).toMatch(/aria-pressed="true"[^>]*>[\s\S]{0,800}All/)
+    expect(textOf(looking)).toContain('@ You')
+    expect(looking).toContain('aria-label="From which person"')
+    expect(textOf(looking)).toContain('From anybody')
     expect(page).not.toContain('aria-label="Clear the search"')
-    expect(draw('list-bar', 'it')).toContain('placeholder="Cercate chat, messaggi e file"')
+    expect(draw('list-bar', 'it')).toContain('placeholder="Cercate una chat, una parola, un file, una persona"')
   })
   it('r24 — "airbag": Chats · 1, then Messages · 6; the words marked; every hit kind; a locked file by its words; "The factory"', () => {
     const page = draw('list-words')
@@ -148,7 +150,19 @@ describe('the search, drawn (SCR-006-search)', () => {
     expect(words).toContain('The factory:')
     expect(words).toContain('You:')
     expect(page).toContain('fw-cps-tag is-pdf')
-    expect(words).toContain('Your order 14 · Race suits 2027')
+    expect(words).toContain('Race suits 2027')
+  })
+  it('a name typed finds the person first; a press shows everything they wrote; never while a person is picked already', () => {
+    const people = [{ key: 'u:1', name: 'Bianca Brand' }, { key: 'u:2', name: 'Bruno Brand' }, { key: 'factory:1', name: 'The factory' }]
+    expect(peopleNamed(people, 'bi')).toEqual([people[0]])
+    expect(peopleNamed(people, 'brand')).toEqual([people[0], people[1]])
+    expect(peopleNamed(people, 'b')).toEqual([])
+    const listed = designScreen.cases.find((item) => item.id === 'list-words')!.model as ChatSearchModel
+    const typed = { ...listed, criteria: { q: 'bianca', kind: 'ALL' as const, from: null }, fromOptions: people }
+    const html = render(createElement(ChatSearchView, { model: typed }))
+    expect(textOf(html)).toMatch(/People · 1 Bianca Brand Everything this person wrote/)
+    expect(textOf(render(createElement(ChatSearchView, { model: { ...typed, criteria: { ...typed.criteria, from: people[0]! } } })))).not.toContain('Everything this person wrote')
+    expect(textOf(render(createElement(ChatSearchView, { model: { ...typed, inChat: true } })))).not.toContain('Everything this person wrote')
   })
   it('r25 — "@ You" pressed', () => {
     expect(draw('list-mentions')).toMatch(/aria-pressed="true"[^>]*>[\s\S]{0,800}@ You/)
@@ -186,7 +200,7 @@ describe('the slots (server render)', () => {
   const api = {} as ChatPanelApi
   it('the list search draws its bar; one chat’s search without a chat draws nothing', () => {
     const html = render(createElement(ChatNavContext.Provider, { value: nav }, createElement(ChatSearch, { door: 'portal', api, inChat: false })))
-    expect(html).toContain('placeholder="Search chats, messages and files"')
+    expect(html).toContain('placeholder="Search a chat, a word, a file, a person"')
     expect(render(createElement(ChatSearch, { door: 'portal', api, inChat: true }))).toBe('')
   })
   it('the row’s "@": amber, titled, only when mentioned', () => {

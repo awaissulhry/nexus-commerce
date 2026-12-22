@@ -267,6 +267,8 @@ export const messageView = output({
   // a message of the order's own thread.
   // `open`: the work order still takes a note for the floor (an answer to this message can go there).
   floor: output({ workOrderId: id(), workOrderNumber: z.string(), basketCode: z.string().nullable(), open: z.boolean() }).nullable().optional(),
+  /** Office only, a message we sent the customer: somebody of the customer has opened the chat since. The company, never who or when. */
+  seen: z.boolean().optional(),
   at: instant(),
 })
 export type MessageView = z.infer<typeof messageView>
@@ -326,6 +328,11 @@ export const readThreadContract = defineContract({
         }).nullable(),
       }).optional(),
       // ---- end B-TH-028
+      /**
+       * Office only, a sales order's page with its floor: whom a message for the floor can reach now — nobody yet (no work was started), nobody any
+       * more, or the work that is being made with its baskets. Absent: any other record, or work this person does not reach.
+       */
+      floorWork: output({ state: z.enum(['NOT_STARTED', 'OVER', 'RUNS']), work: z.array(output({ id: id(), number: z.string(), name: z.string(), baskets: z.array(output({ id: id(), name: z.string() })) })) }).optional(),
       // ---- B-TH-079: office only — mail for this conversation that waits for a person (null: none).
       waitingMail: waitingMailView.nullable().optional(),
       // ---- B-TH-093: office only — marked done, when and by whom (null: open work). A portal or link reader is never told.
