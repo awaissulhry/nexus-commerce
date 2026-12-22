@@ -1,7 +1,7 @@
 {
   "intro": {
     "lead": "Your work: renderings, graphics, and the talk about them.",
-    "body": "You help customers, workers and team leaders. New orders come to sales first. You see no price.",
+    "body": "You help the office, workers and team leaders. The office talks with the customers. You see no price.",
     "noProduction": "You do not see or manage production. The owner can allow it.",
     "production": "The owner lets you see and manage production."
   },
@@ -100,7 +100,14 @@
     "help": "The designer helps",
     "change": "The customer asks a change",
     "waiting": "Waits for the customer’s approval",
-    "send": "Send the design for approval"
+    "send": "Send the design for approval",
+    "look": "Look and send…",
+    "sendOffice": "Send the design to the office",
+    "withOffice": "The office has the design. It sends it to the customer.",
+    "waitsOffice": "Waits for the office",
+    "takeBack": "Take it back",
+    "takenBack": "Taken back. The office does not send it.",
+    "changeWords": "“{words}”"
   },
   "chat": "Chat",
   "mockup": "Mockup"

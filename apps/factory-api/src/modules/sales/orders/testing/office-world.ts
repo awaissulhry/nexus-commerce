@@ -26,7 +26,7 @@ import { createOfficeAuth } from '../../../../platform/auth/sessions/office-auth
 export type Json = Record<string, any>
 
 // owr-s5-f1011 (plan-S2 F10 / F11 PR S): + measures, p4Walls, onlyP4All (the walls of a line's place, size file and leather).
-export const OFFICE_PEOPLE = ['sales', 'priced', 'onlyP4', 'designer', 'nobody', 'measures', 'p4Walls', 'onlyP4All', 'stepper', 'stepP4'] as const // N16: + stepper, stepP4
+export const OFFICE_PEOPLE = ['sales', 'priced', 'onlyP4', 'designer', 'nobody', 'measures', 'p4Walls', 'onlyP4All', 'stepper', 'stepP4', 'answerer'] as const // N16: + stepper, stepP4; the designer's wall: + answerer (Sales who also uploads: what the office does for a designer)
 export type OfficeKey = (typeof OFFICE_PEOPLE)[number]
 
 // The office role "Factory designer" as the base left it (factory-domain auth/roles/templates.ts `designer`).
@@ -108,6 +108,8 @@ export async function officeWorld(name: string): Promise<OfficeWorld> {
     onlyP4All: () => ({ audience: 'office', tenantId: tenant, actorId: people.onlyP4All, grants: [grant(['orders.view', 'orders.manage', 'workorders.view', 'sales.measurements.view', 'files.read', 'threads.read'], [ids.p4])] }),
     // N16 (owner round 2026-12-17, Session 3; D4): the Owner's orders.step (Owner only for now) — Move an order to any step.
     stepper: () => ({ audience: 'office', tenantId: tenant, actorId: people.stepper, grants: [grant(['orders.view', 'orders.manage', 'orders.step', 'files.read', 'threads.read', 'threads.post'])] }),
+    // Sales who also adds files (files.upload): answers a customer's file ask, shares what a designer made.
+    answerer: () => ({ audience: 'office', tenantId: tenant, actorId: people.answerer, grants: [grant(['orders.view', 'orders.manage', 'files.read', 'files.upload', 'threads.read', 'threads.post', 'parties.view'])] }),
     // N16: orders.step over another customer (P4) only (the brand wall of the move).
     stepP4: () => ({ audience: 'office', tenantId: tenant, actorId: people.stepP4, grants: [grant(['orders.view', 'orders.manage', 'orders.step', 'files.read', 'threads.read', 'threads.post'], [ids.p4])] }),
   }

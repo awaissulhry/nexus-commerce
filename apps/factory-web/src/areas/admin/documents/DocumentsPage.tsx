@@ -17,10 +17,9 @@ import { DocumentsView } from './view/DocumentsView'
 import { BrandingSection } from './branding/BrandingSection'
 // B-W2b-177: Required documents.
 import { RequiredSection } from './required/RequiredSection'
-// B-W2b-432: Document templates and E-mail templates.
-import { DocTemplatesSection } from './doc-templates/DocTemplatesSection'
+import { LooksSection } from './looks/LooksSection'
+// B-W2b-432: the e-mail templates.
 import { MailTemplatesSection } from './mail-templates/MailTemplatesSection'
-
 
 /** The address's dialog: `?series=<id>`, `?numbers=<id>`, `?close=<id>`, `?new=series`. */
 function dialogOf(params: URLSearchParams | null): DocumentsDialog | null {
@@ -38,8 +37,9 @@ function dialogOf(params: URLSearchParams | null): DocumentsDialog | null {
  * `/w/<company>/admin/documents` (SCR-014): the companies (`GET /org/companies`), their number series
  * (`GET /numbering/series`), and for each fiscal series that issued a number its gap proof
  * (`GET /numbering/series/:id/allocations`). The list, the company and the open dialog live in the address
- * (`?view=documents`, `?company=<id>`, `?series=<id>`, `?numbers=<id>`, `?new=series`), so Back closes a dialog and a
- * link opens it. Reads again when the tab comes back into view (no live numbering event yet).
+ * (`?view=numbers|mail|required|branding`, `?company=<id>`, `?series=<id>`, `?numbers=<id>`, `?new=series`), so Back closes a
+ * dialog and a link opens it. The bare address is How papers look; for a person who may not see the documents, Numbers. Reads
+ * again when the tab comes back into view (no live numbering event yet).
  */
 export function DocumentsPage() {
   const api = useOfficeApi()
@@ -54,11 +54,10 @@ export function DocumentsPage() {
   // gh-b-12: the number series need numbering.view; without it the list says so at once and asks nothing (the read answered 403).
   const mayListSeries = adminReads(held, 'numbering') === 'read'
   const asked = params?.get('view')
-  // B-W2b-161: Branding is shown to whoever may see the documents (documents.view), else the page opens on Numbers.
-  // B-W2b-432: Documents (the document templates) and E-mails (the e-mail templates) need documents.view too.
-  const view: ViewName = asked === 'documents' && can.documents ? 'documents' : asked === 'mail' && can.documents ? 'mail' : asked === 'branding' && can.documents ? 'branding' : asked === 'required' && can.documents ? 'required' : 'numbers'
   const companyId = params?.get('company') ?? 'all'
   const dialog = dialogOf(params)
+  // The other parts need documents.view; a window of a number series stands over Numbers.
+  const view: ViewName = !can.documents || dialog || asked === 'numbers' ? 'numbers' : asked === 'mail' || asked === 'required' || asked === 'branding' ? asked : 'looks'
   const { f, onBar } = useBarTerm() // N33
   const [companies, setCompanies] = useState<Loaded<CompanyOption>>(loading())
   const [series, setSeries] = useState<Loaded<Series>>(loading())
@@ -79,7 +78,7 @@ export function DocumentsPage() {
       const next = new URLSearchParams()
       const nextView = change.view ?? view
       const nextCompany = change.company ?? companyId
-      if (nextView !== 'numbers') next.set('view', nextView)
+      if (nextView !== 'looks') next.set('view', nextView)
       if (nextCompany !== 'all') next.set('company', nextCompany)
       if (f && nextView === view) next.set('f', f) // N33: each list has its own filter bar
       const nextDialog = change.dialog === undefined ? dialog : change.dialog
@@ -187,8 +186,8 @@ export function DocumentsPage() {
   // B-W2b-161: the Branding section has its own container (branding/BrandingSection.tsx).
   // B-W2b-177: Required documents has its own container (required/RequiredSection.tsx).
   if (view === 'required') return <RequiredSection companies={companies} askedCompany={companyId === 'all' ? null : companyId} onView={(next) => go({ view: next, dialog: null })} onCompany={(next) => go({ company: next })} />
-  // B-W2b-432: the document templates and the e-mail templates have their own containers.
-  if (view === 'documents') return <DocTemplatesSection companies={companies} askedCompany={companyId === 'all' ? null : companyId} onView={(next) => go({ view: next, dialog: null })} onCompany={(next) => go({ company: next })} />
+  // How papers look, and the e-mail templates (B-W2b-432), have their own containers.
+  if (view === 'looks') return <LooksSection companies={companies} askedCompany={companyId === 'all' ? null : companyId} onView={(next) => go({ view: next, dialog: null })} onCompany={(next) => go({ company: next })} />
   if (view === 'mail') return <MailTemplatesSection companies={companies} askedCompany={companyId === 'all' ? null : companyId} onView={(next) => go({ view: next, dialog: null })} onCompany={(next) => go({ company: next })} />
   if (view === 'branding') return <BrandingSection companies={companies} askedCompany={companyId === 'all' ? null : companyId} onView={(next) => go({ view: next, dialog: null })} onCompany={(next) => go({ company: next })} />
 

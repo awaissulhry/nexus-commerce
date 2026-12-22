@@ -4,12 +4,12 @@ import { partnerKindsOf } from '@nexus/factory-domain/auth/partners/kinds'
 import { portalIdleExpiryAt, portalStepUpUntil } from '@nexus/factory-domain/auth/portal/session'
 import { legalLines, legalName } from '@nexus/factory-domain/documents/legal'
 import type { CompanyLegal } from '@nexus/factory-domain/documents/model'
-import { ConflictError } from '@nexus/factory-domain/core/errors'
-import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { ACKNOWLEDGE_MEANS } from '@nexus/factory-domain/privacy/notices'
 import { requireContext } from '../../../core/context'
 import { noticeTextFor } from '../../privacy/read'
+import { packagesOn } from '../../../modules/shipping/packages/rule'
+import { acknowledgeTermsInCommand, termsAsShown } from './accept'
 import { portalSessionOf } from './authenticator'
 import { portalOf } from './service'
 import { portalTermsInForce } from './terms'
@@ -68,8 +68,11 @@ async function frameFacts(app: FastifyInstance, session: ReturnType<typeof porta
           pec: company.pec,
         }
       : null
+    const kinds = partnerKindsOf(party?.roles ?? [])
+    // Packages are open to customers only where the company switched them on: the frame draws their menu row by it.
+    const packages = kinds.includes('CUSTOMER') && (await packagesOn(client, session.company.id))
     const block = (language: 'it' | 'en') => (legal ? { name: legalName(legal, language), lines: legalLines(legal, language) } : { name: session.company.name, lines: [] })
-    return { code: party?.code ?? session.partyId, kinds: partnerKindsOf(party?.roles ?? []), legal: { it: block('it'), en: block('en') } }
+    return { code: party?.code ?? session.partyId, kinds, packages, legal: { it: block('it'), en: block('en') } }
   })
 }
 
@@ -87,14 +90,16 @@ export async function me(app: FastifyInstance, request: FastifyRequest) {
       locale: session.person.locale,
       partnerKind: session.person.partnerKind,
       accessUntil: session.person.accessUntil ? toUtcIso(session.person.accessUntil) : null,
+      hasPassword: session.person.passwordChangedAt !== null,
     },
     party: { ...session.party, code: facts.code, kinds: facts.kinds },
     company: { id: session.company.id, code: session.company.code, name: session.company.name, legal: facts.legal },
-    session: { id: session.id, createdAt: toUtcIso(session.createdAt), ...timesOf(session), stepUpUntil: stepUpUntil ? toUtcIso(stepUpUntil) : null },
+    session: { id: session.id, createdAt: toUtcIso(session.createdAt), ...timesOf(session), stepUpUntil: stepUpUntil ? toUtcIso(stepUpUntil) : null, kept: session.kept },
     preview: session.preview,
     terms: session.terms,
     termsDue: session.terms !== null && !session.terms.acknowledged,
     permissions: [...new Set(context.grants.flatMap((grant) => grant.permissions))].sort(),
+    packages: facts.packages,
   }
 }
 
@@ -180,12 +185,9 @@ export async function firstVisit(app: FastifyInstance, request: FastifyRequest, 
   const { result } = await p.auth.command(
     p.auth.contextFor(request, session.tenantId, session.userId),
     { name: 'portal.firstVisit', idempotencyKey, input: { ...body, sessionId: session.id } },
-    async ({ tx, now, audit }) => {
-      const inForce = await portalTermsInForce(tx, companyId)
-      if (!inForce) throw new ConflictError('No portal terms are in force to acknowledge.')
-      if (inForce.id !== body.noticeId) throw new ConflictError(`A newer version (${inForce.label}) of the portal terms is in force: read it first.`)
-      const text = await tx.privacyNoticeText.findFirst({ where: { noticeId: inForce.id, locale: body.noticeLocale }, select: { sha256: true } })
-      if (!text || text.sha256 !== body.sha256) throw new ConflictError(`The text shown is not version ${inForce.label} in that language: reload it and read it again.`)
+    async (tools) => {
+      const { tx, audit } = tools
+      const inForce = await termsAsShown(tx, companyId, body)
 
       const person = await tx.user.findUniqueOrThrow({ where: { id: session.userId }, select: { displayName: true, locale: true } })
       const changes: Record<string, string> = {}
@@ -197,30 +199,9 @@ export async function firstVisit(app: FastifyInstance, request: FastifyRequest, 
         audit({ recordType: 'User', recordId: session.userId, companyId, before: Object.fromEntries(Object.keys(changes).map((key) => [key, person[key as 'displayName' | 'locale']])), after: changes })
       }
 
-      const existing = await tx.partnerNoticeAck.findFirst({ where: { companyId, noticeId: inForce.id, userId: session.userId }, select: { id: true } })
-      if (existing) {
-        if (Object.keys(changes).length === 0) audit({ recordType: 'PartnerNoticeAck', recordId: existing.id, companyId, after: { unchanged: true } })
-        return { acknowledged: true as const, changed: Object.keys(changes).length > 0, label: inForce.label }
-      }
-      const id = newId()
-      await tx.partnerNoticeAck.create({
-        data: {
-          id,
-          companyId,
-          noticeId: inForce.id,
-          userId: session.userId,
-          partyId: session.partyId,
-          noticeVersion: inForce.label,
-          locale: body.noticeLocale,
-          noticeSha256: body.sha256,
-          sessionId: session.id,
-          serverTime: now,
-          createdById: session.userId,
-        },
-        select: { id: true },
-      })
-      audit({ recordType: 'PartnerNoticeAck', recordId: id, companyId, after: { noticeId: inForce.id, label: inForce.label, locale: body.noticeLocale, sha256: body.sha256, partyId: session.partyId } })
-      return { acknowledged: true as const, changed: true, label: inForce.label }
+      const ack = await acknowledgeTermsInCommand(tools, inForce, { companyId, userId: session.userId, partyId: session.partyId, sessionId: session.id, shown: body })
+      if (!ack.made && Object.keys(changes).length === 0) audit({ recordType: 'PartnerNoticeAck', recordId: ack.id, companyId, after: { unchanged: true } })
+      return { acknowledged: true as const, changed: ack.made || Object.keys(changes).length > 0, label: inForce.label }
     },
   )
   return result

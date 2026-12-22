@@ -10,6 +10,7 @@ import { problemKey, type Loaded } from '../../shared/model'
 import type { CompanyOption } from '../model'
 import { changeRule, createRule, listRules, type Rule } from './api'
 import { draftAfter, draftHeld, EMPTY_DRAFT, requiredQuery, type CompanyChoice, type Read, type RequiredDialog, type RequiredModel } from './model'
+import type { PageView } from '../view/DocumentsTabs'
 import { RequiredView } from './view/RequiredView'
 
 /**
@@ -18,7 +19,7 @@ import { RequiredView } from './view/RequiredView'
  * stale row is read again), Switch off / on N one rule at a time, New rule (`POST /files/required-rules`, one key per
  * dialog). Reads again when the tab comes back into view. The address keeps the company, "show switched off" and the dialog.
  */
-export function RequiredSection({ companies, askedCompany, onView, onCompany }: { companies: Loaded<CompanyOption>; askedCompany: string | null; onView: (view: 'numbers' | 'documents' | 'mail' | 'branding') => void; onCompany: (companyId: string) => void }) {
+export function RequiredSection({ companies, askedCompany, onView, onCompany }: { companies: Loaded<CompanyOption>; askedCompany: string | null; onView: (view: PageView) => void; onCompany: (companyId: string) => void }) {
   const api = useOfficeApi()
   const session = useOfficeSession()
   const router = useRouter()
@@ -99,7 +100,7 @@ export function RequiredSection({ companies, askedCompany, onView, onCompany }: 
     <RequiredView
       model={model}
       actions={{
-        onView: (next) => (next === 'required' ? undefined : onView(next)),
+        onView,
         onCompany: (next) => (next ? onCompany(next) : onCompany('all')),
         onBar, // N33
         onShowOff: (show) => go({ showOff: show }),

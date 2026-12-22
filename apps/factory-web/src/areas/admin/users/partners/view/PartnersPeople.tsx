@@ -16,6 +16,7 @@ import { heldWords, NoticeLine, PortalAccessMessages, usePortalT } from '../../.
 import type { User } from '../../../shared/api'
 import { shownOf, type Loaded } from '../../../shared/model'
 import { namesLine } from '../../../shared/reach'
+import { LoginsDoor } from '../../../../sales/customers/new-brand/view/LoginsDoor'
 import { PARTNER_BAR, portalRoleOf } from '../../bar'
 import { PERSON_ACTIONS, type Organisations, type PersonAction } from '../api'
 import { accessEnded, endsSoon, organisationHref, PARTNER_TILES, partnerTileCounts, partnerUserReach, partnerUserRows, STATUS_TONE, type PartnerCan, type PartnerTile, type PartnerUserRow } from '../model'
@@ -36,6 +37,8 @@ export interface PartnersAudienceModel {
   /** Now (ISO): "ends soon". */
   now: string
   can: PartnerCan
+  /** The reader may make a customer: the door to "New brand…" stands above the tiles. */
+  mayMake?: boolean
   selected?: readonly string[]
   /** The bulk confirm open (its action). */
   bulk?: PersonAction | null
@@ -68,8 +71,8 @@ export const partnersCount = (model: PartnersAudienceModel): number | null => mo
  * (W2b)"): the people of the partner organisations — name, organisation (→ its Portal access tab), e-mail, portal role,
  * sees prices (yes/no only: partners see price at most), end of access, last sign-in, state — with the tiles that need a
  * look (Invited, Access ends soon, Suspended, Deactivated; each a saved filter) and the bulk actions over the ticked rows
- * (Suspend, Reactivate, Deactivate through the partner routes: the organisation's seats count once). A partner is invited
- * from the organisation's Portal access tab, never here. Fetches nothing.
+ * (Suspend, Reactivate, Deactivate through the partner routes: the organisation's seats count once). The door above the tiles opens
+ * "New brand…" (a customer with its person and login in one window); a supplier's people are invited on its own page. Fetches nothing.
  */
 export function PartnersPeople({ model, actions, tools, search }: { model: PartnersAudienceModel; actions?: PartnersAudienceActions; tools?: ReactNode; search?: ReactNode }) {
   return (
@@ -196,6 +199,7 @@ function People({ model, actions, tools, search }: { model: PartnersAudienceMode
   return (
     <>
       <NoticeLine notice={model.notice} onDismiss={actions?.onDismissNotice} />
+      <LoginsDoor prefix={model.prefix} mayMake={model.mayMake === true} maySee />
       <MetricStrip
         metrics={PARTNER_TILES.map((tile: PartnerTile) => ({
           label: t(`partners.tile.${tile}`),

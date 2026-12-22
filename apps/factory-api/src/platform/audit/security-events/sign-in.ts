@@ -38,14 +38,16 @@ export function floorSignInRefused(auth: OfficeAuth, request: FastifyRequest, pl
   )
 }
 
-/** The portal sign-in's refusal of a code (no account, or no live code), in the tenant's office scope. */
-export function portalSignInRefused(auth: OfficeAuth, request: FastifyRequest, tenantSlug: string, person: { readonly id: string; readonly partyId: string } | null): void {
+export type PortalRefusal = 'UNKNOWN_ACCOUNT' | 'NO_CODE' | 'NO_PASSWORD' | 'LOCKED'
+
+/** The portal sign-in's refusal of a code or a password (no account, no live code, no password, locked), in the tenant's office scope. */
+export function portalSignInRefused(auth: OfficeAuth, request: FastifyRequest, tenantSlug: string, person: { readonly id: string; readonly partyId: string } | null, reason: PortalRefusal = person ? 'NO_CODE' : 'UNKNOWN_ACCOUNT'): void {
   const ipHash = auth.secrets.ipHash(clientAddressOf(request))
   auth.afterAnswer(async () => {
     const tenant = await auth.inPlatform((client) => client.tenant.findUnique({ where: { slug: tenantSlug.toLowerCase() }, select: { id: true, status: true } }))
     if (tenant?.status !== 'ACTIVE') return
     await auth.inTenant(tenant.id, PRE_SESSION_ACTOR_ID, (client) =>
-      insertSecurityEvent(client, { kind: 'SIGN_IN_FAILED', surface: 'PORTAL', actorId: person?.id ?? null, partyId: person?.partyId ?? null, ipHash, details: { reason: person ? 'NO_CODE' : 'UNKNOWN_ACCOUNT' } }),
+      insertSecurityEvent(client, { kind: 'SIGN_IN_FAILED', surface: 'PORTAL', actorId: person?.id ?? null, partyId: person?.partyId ?? null, ipHash, details: { reason } }),
     )
   }, request.log)
 }

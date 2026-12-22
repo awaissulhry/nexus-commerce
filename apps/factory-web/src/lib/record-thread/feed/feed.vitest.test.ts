@@ -630,7 +630,7 @@ describe('tw- W2.4 — the step and change pills show the record types’ status
     expect(source).toContain('const move = statusMove(event.status, t, statusWords)')
     expect(source).toContain("value.field === 'status' ? (statusMove({ from: value.before, to: value.after }, t, statusWords) ?? value.field)")
     const thread = readFileSync(new URL('../parts/ThreadMessages.tsx', import.meta.url), 'utf8')
-    expect(thread).toContain("'search'] as const")
+    expect(thread).toContain("'search', ")
   })
 })
 

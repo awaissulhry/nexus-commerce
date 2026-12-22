@@ -218,7 +218,9 @@ export const RECORD_RULES: readonly PartnerRule[] = Object.freeze([
       // order 12 has shipped", chip "#12"), never the office's shipment series (SH-…); the link stays the shipment's.
       // B-OP-044 (order page N6): fine as the first order — the fan-out makes ONE notice per person per event, so a shared
       // shipment's notice names the order it was made for (its own customer's), like the tracking link (R-18).
-      const shipment = await context.tx.shipment.findUnique({ where: { id: event.shipmentId }, select: { id: true, companyId: true, partyId: true, status: true, shippedAt: true, salesOrder: { select: { id: true, customerSeq: true } } } })
+      const shipment = await context.tx.shipment.findUnique({ where: { id: event.shipmentId }, select: { id: true, companyId: true, partyId: true, status: true, shippedAt: true, packageId: true, salesOrder: { select: { id: true, customerSeq: true } } } })
+      // A shipment of a package is told as that package (packages.ts): one notice, never both.
+      if (shipment?.packageId) return []
       // Taken back since (packed again): it did not leave. Left again since: its own event tells it.
       if (!shipment || !leavingStands(shipment, context.event)) return []
       const named = orderNamed(shipment.salesOrder)

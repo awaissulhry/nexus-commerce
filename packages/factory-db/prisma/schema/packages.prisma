@@ -1,0 +1,321 @@
+// Packages: what a customer asks for ("these pieces, to this address, with this courier") and the factory's answer. A request, not a
+// second shipping system: after the yes the goods travel on normal shipments (shipping.prisma), each naming its package; the rest of a
+// package's life (packed, on the way, arrived) is read from them. The rules are factory-domain's `shipping-packages`, the writes
+// apps/factory-api's modules/shipping/packages; the …_packages_guards migration holds them for every login.
+//
+// THE BRAND WALL: every reference to a piece carries the customer (tenantId, partyId, …), for the asked piece and for the one that goes
+// instead, so no login can put another customer's piece into a package, nor a package of one customer on a shipment of another.
+//
+// Who may read and write each model: ownership/packages.json.
+
+/// The stored part of a package's life: the customer sent it, the factory changed it (the customer's yes is asked), it is confirmed, the
+/// factory said no, the customer took it back. The rest is its shipments'.
+enum PackageState {
+  ASKED
+  CHANGED
+  CONFIRMED
+  REFUSED
+  TAKEN_BACK
+}
+
+/// Who made it: the customer in the portal, or the office for a customer who called or wrote.
+enum PackageMadeBy {
+  CUSTOMER
+  OFFICE
+}
+
+/// Where the address was copied from: one of the customer's own, one of its own customers, or typed.
+enum PackageAddressFrom {
+  OWN_ADDRESS
+  OWN_CUSTOMER
+  TYPED
+}
+
+/// The factory picks the courier, one of the customer's list, the customer's own label (a file), or the customer collects.
+enum PackageCourier {
+  FACTORY_PICKS
+  COURIER
+  OWN_LABEL
+  COLLECTS
+}
+
+/// Who pays the transport: the factory, the customer on its next invoice, or the customer's own account with the courier.
+enum PackagePayer {
+  FACTORY
+  CUSTOMER
+  CUSTOMER_ACCOUNT
+}
+
+/// What the customer said to do with a piece that is not ready: ask, wait for it, or send the rest.
+enum PackageWhenNotReady {
+  ASK
+  WAIT
+  SEND_REST
+}
+
+/// Where the pieces of a line are: at the factory that made them, or in one of our warehouses (the whole shipment goes on).
+enum PackagePlace {
+  FACTORY
+  OUR_WAREHOUSE
+}
+
+/// What the factory answered to a line: all of it goes, the same piece of another order goes, it waits, another piece goes, or it stays.
+enum PackageAnswer {
+  KEEP
+  SAME_PIECE
+  WAIT_UNTIL
+  REPLACED
+  LEFT_OUT
+}
+
+enum PackageSide {
+  CUSTOMER
+  OFFICE
+  FLOOR
+  APP
+}
+
+enum PackageStepKind {
+  ASKED
+  CHANGED
+  YES
+  NO
+  TAKEN_BACK
+  UNDONE
+  PROPOSED
+  PROPOSAL_NO
+  SWAPPED
+  JOINED
+  LEFT_WITHOUT
+  STOP_ASKED
+  STOP_TOO_LATE
+  LABEL
+}
+
+/// One package of a customer. Never deleted. Its header and lines hold how it stands NOW (what was asked, or what the factory offers);
+/// every earlier shape is in its steps, so an act can be taken back.
+model Package {
+  id           String        @id @db.Uuid
+  tenantId     String        @default(dbgenerated("(NULLIF(current_setting('factory.tenant_id'::text, true), ''::text))::uuid")) @db.Uuid
+  companyId    String        @db.Uuid
+  /// The customer (the partner role's policy key). Never changes, nor the company.
+  partyId      String        @db.Uuid
+  /// "Package 7": the customer's own running number (1, 2, 3 … per company and customer), given by the database when it is made
+  /// (factory_customer_seq_give), never changed: no customer reads from it how many packages the others have.
+  customerSeq  Int?
+  state        PackageState  @default(ASKED)
+  madeBy       PackageMadeBy @default(CUSTOMER)
+  /// When it was asked last, and by whom (a person of the customer, or of the office for it).
+  askedAt      DateTime      @db.Timestamptz(3)
+  askedById    String?       @db.Uuid
+
+  /// Where it goes: always a COPY, so the factory never reads the customer's own book (the shape of OrderDeliverTo). Empty only when
+  /// the customer collects.
+  toFrom       PackageAddressFrom @default(TYPED)
+  toName       String
+  toLines      String
+  toPostcode   String?
+  toCity       String
+  toCountry    String?
+  toPhone      String?
+
+  courier      PackageCourier @default(FACTORY_PICKS)
+  /// COURIER: its name as the customer's list says it ("DHL"). No connection is needed: the tracking number is typed or scanned.
+  courierName  String?
+  /// OWN_LABEL: the customer's label, a file of the package; null: it still comes.
+  labelFileId  String?        @db.Uuid
+
+  payer        PackagePayer
+  /// CUSTOMER: what it pays for the transport, minor units of `transportCurrency`, as it was SHOWN before it was sent or as the
+  /// factory's answer said it; null: no price was known. Never raised without the customer's yes (the API).
+  /// @grain price
+  transportPrice    Int?
+  transportCurrency String?
+
+  /// The day the customer wants it to leave (null: as soon as it can) and the day the factory says it leaves.
+  wantedOn     DateTime?           @db.Date
+  leavesOn     DateTime?           @db.Date
+  whenNotReady PackageWhenNotReady @default(ASK)
+  /// The customer's word to the factory, and the factory's word with its answer (both up to 500, the other side reads them).
+  word         String?
+  answerWord   String?
+  /// REFUSED: the ready reason (NOT_READY, ADDRESS_NOT_CLEAR, NOT_PAID, OTHER) and, when typed, the words.
+  refusalCode  String?
+  refusalWords String?
+  /// The factory's last answer: when, and who (null: the app did it for the packing bench, or nobody yet).
+  answeredAt   DateTime?           @db.Timestamptz(3)
+  answeredById String?             @db.Uuid
+  /// The packing bench's proposal the office has not answered yet (a step of kind PROPOSED); null: none.
+  proposalId   String?             @db.Uuid
+  /// The customer asked to stop it while it is packed; null: it did not, or the office answered.
+  stopAskedAt  DateTime?           @db.Timestamptz(3)
+  /// CHANGED: when the customer was reminded, once.
+  remindedAt   DateTime?           @db.Timestamptz(3)
+
+  version      Int                 @default(1)
+  createdAt    DateTime            @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime            @default(now()) @updatedAt @db.Timestamptz(3)
+  createdById  String?             @db.Uuid
+
+  company   Company     @relation("PackageCompany", fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  party     Party       @relation("PackageParty", fields: [tenantId, partyId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  // Restrict, not Prisma's SetNull default for an optional relation: that would also clear tenantId.
+  labelFile StoredFile? @relation("PackageLabel", fields: [tenantId, labelFileId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  lines     PackageLine[]
+  steps     PackageStep[]
+  // shipping.prisma: the shipments its yes made (or a split of one).
+  shipments Shipment[]
+
+  // The target of the references from its lines, steps and shipments: the same customer.
+  @@unique([tenantId, partyId, id])
+  @@unique([tenantId, companyId, partyId, customerSeq])
+  // The office's list, and the packages of a customer that hold pieces.
+  @@index([tenantId, companyId, state])
+  @@index([tenantId, partyId, state])
+}
+
+/// A line of a package: pieces of one line and size of one of the customer's orders. What was asked never changes; the factory's answer is
+/// beside it. Each piece stays on its own order with its own price: the invoice bills the pieces that left.
+model PackageLine {
+  id               String         @id @db.Uuid
+  tenantId         String         @default(dbgenerated("(NULLIF(current_setting('factory.tenant_id'::text, true), ''::text))::uuid")) @db.Uuid
+  /// The package's customer (the partner role's policy key), and of every piece named here (the references).
+  partyId          String         @db.Uuid
+  packageId        String         @db.Uuid
+  /// Its place on the package, from 1.
+  seq              Int
+  place            PackagePlace   @default(FACTORY)
+  /// OUR_WAREHOUSE: the shipment that lies there; all of its lines are lines of the package (it goes on whole).
+  warehouseShipmentId String?     @db.Uuid
+
+  /// Asked: pieces of this order line and size.
+  salesOrderLineId String         @db.Uuid
+  size             String
+  quantity         Int
+
+  /// The factory's answer (null: none yet): how many of the asked pieces go now, what goes instead of the missing ones, until when the
+  /// missing ones are waited for, and the day they were promised when it answered.
+  answer           PackageAnswer?
+  keeps            Int?
+  insteadSalesOrderLineId String? @db.Uuid
+  insteadSize      String?
+  insteadQuantity  Int?
+  waitUntil        DateTime?      @db.Date
+  readyOn          DateTime?      @db.Date
+  /// Who answered: the office, or the packing bench (the same piece of another order, put in at once).
+  answeredBy       PackageSide?
+
+  /// The customer changed the package and this line is not in it any more. The row stays: the steps name it.
+  takenOutAt       DateTime?      @db.Timestamptz(3)
+  createdAt        DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime       @default(now()) @updatedAt @db.Timestamptz(3)
+
+  package           Package         @relation(fields: [tenantId, partyId, packageId], references: [tenantId, partyId, id], onDelete: Restrict, onUpdate: Restrict)
+  salesOrderLine    SalesOrderLine  @relation("PackageLineAsked", fields: [tenantId, partyId, salesOrderLineId], references: [tenantId, partyId, id], onDelete: Restrict, onUpdate: Restrict)
+  // Restrict, not Prisma's SetNull default for an optional relation: that would also clear tenantId and partyId.
+  insteadLine       SalesOrderLine? @relation("PackageLineInstead", fields: [tenantId, partyId, insteadSalesOrderLineId], references: [tenantId, partyId, id], onDelete: Restrict, onUpdate: Restrict)
+  warehouseShipment Shipment?       @relation("PackageLineWarehouse", fields: [tenantId, partyId, warehouseShipmentId], references: [tenantId, partyId, id], onDelete: Restrict, onUpdate: Restrict)
+  offers            PackageLineOffer[]
+
+  // The target of an offer's reference: a line of the same package and customer.
+  @@unique([tenantId, partyId, packageId, id])
+
+  @@index([tenantId, packageId])
+  // Who asks for these pieces already.
+  @@index([tenantId, salesOrderLineId])
+  @@index([tenantId, insteadSalesOrderLineId])
+  @@index([tenantId, warehouseShipmentId])
+}
+
+/// Another way the factory offers for the missing pieces of a line, beside the first one, which stands on the line itself: the customer
+/// picks one of them. Never deleted, never changed: an offer that is answered, or replaced by a new answer of the factory, is closed.
+model PackageLineOffer {
+  id        String        @id @db.Uuid
+  tenantId  String        @default(dbgenerated("(NULLIF(current_setting('factory.tenant_id'::text, true), ''::text))::uuid")) @db.Uuid
+  /// The package's customer (the partner role's policy key), and of the piece named here (the reference).
+  partyId   String        @db.Uuid
+  packageId String        @db.Uuid
+  lineId    String        @db.Uuid
+  /// Its place after the first offer, from 1.
+  seq       Int
+  /// WAIT_UNTIL, REPLACED or LEFT_OUT: what would become of the missing pieces.
+  answer    PackageAnswer
+  insteadSalesOrderLineId String? @db.Uuid
+  insteadSize      String?
+  insteadQuantity  Int?
+  waitUntil DateTime?     @db.Date
+  closedAt  DateTime?     @db.Timestamptz(3)
+  createdAt DateTime      @default(now()) @db.Timestamptz(3)
+
+  line        PackageLine     @relation(fields: [tenantId, partyId, packageId, lineId], references: [tenantId, partyId, packageId, id], onDelete: Restrict, onUpdate: Restrict)
+  // Restrict, not Prisma's SetNull default for an optional relation: that would also clear tenantId and partyId.
+  insteadLine SalesOrderLine? @relation("PackageOfferInstead", fields: [tenantId, partyId, insteadSalesOrderLineId], references: [tenantId, partyId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([tenantId, lineId])
+  @@index([tenantId, insteadSalesOrderLineId])
+}
+
+/// What happened with a package: one row for each act, in order, with a picture of how the package stood after it (its header and lines,
+/// without money: the transport price stands beside). An act is taken back by putting the picture before it back, as a new step.
+/// @append-only
+model PackageStep {
+  id        String          @id @db.Uuid
+  tenantId  String          @default(dbgenerated("(NULLIF(current_setting('factory.tenant_id'::text, true), ''::text))::uuid")) @db.Uuid
+  partyId   String          @db.Uuid
+  packageId String          @db.Uuid
+  /// Its place, from 1.
+  seq       Int
+  kind      PackageStepKind
+  side      PackageSide
+  /// The state before (null: it was made) and after it.
+  fromState PackageState?
+  toState   PackageState
+  /// The person: a user (of the customer or of the office), or a worker of the floor; both null: the app.
+  byUserId  String?         @db.Uuid
+  byWorkerId String?        @db.Uuid
+  /// The words that went with it, as the other side reads them; and the office's own (a proposal of the bench).
+  words     String?
+  /// UNDONE: the step it took back.
+  undoesId  String?         @db.Uuid
+  /// The package after it: { header, lines }, factory-domain `shipping-packages/picture`.
+  picture   Json
+  /// @grain price
+  transportPrice Int?
+  at        DateTime        @default(now()) @db.Timestamptz(3)
+
+  package   Package         @relation(fields: [tenantId, partyId, packageId], references: [tenantId, partyId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([tenantId, packageId, seq])
+}
+
+/// How packages are sent: one row for a company (no customer) and one for a customer of it; the customer's row wins, field by field (null:
+/// it says nothing). `portalOn` is the company's switch: until it is on, no customer sees the page.
+model PackageRule {
+  id          String        @id @db.Uuid
+  tenantId    String        @default(dbgenerated("(NULLIF(current_setting('factory.tenant_id'::text, true), ''::text))::uuid")) @db.Uuid
+  companyId   String        @db.Uuid
+  partyId     String?       @db.Uuid
+  /// The company's row only: the portal shows packages to its customers. Off by default.
+  portalOn    Boolean       @default(false)
+  /// The couriers a customer may pick from, by name; null: not said here. An empty list: the factory picks, or the customer's own label.
+  couriers    Json?
+  payer       PackagePayer?
+  /// What the customer pays for the transport of one package, minor units of the company's currency; null: the site's freight rule.
+  /// @grain price
+  transportPrice Int?
+  /// The customer is only told when a piece waits or stays out. Another piece always needs its yes.
+  justTell    Boolean?
+  /// What the packing bench proposes goes to the customer without the office.
+  floorAsksCustomer Boolean?
+  version     Int           @default(1)
+  createdAt   DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime      @default(now()) @updatedAt @db.Timestamptz(3)
+  createdById String?       @db.Uuid
+
+  company Company @relation("PackageRuleCompany", fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  // Restrict, not Prisma's SetNull default for an optional relation: that would also clear tenantId.
+  party   Party?  @relation("PackageRuleParty", fields: [tenantId, partyId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  // One live row per company and customer: the partial unique indexes of the guards (a null customer is one value there).
+  @@index([tenantId, companyId, partyId])
+}

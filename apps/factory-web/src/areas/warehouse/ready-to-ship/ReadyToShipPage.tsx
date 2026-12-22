@@ -19,6 +19,8 @@ import { LegActWindow } from '../../sales/orders/record/shipments/legs/LegActWin
 import { ShipmentWindow } from '../shipments/window/ShipmentWindow'
 import { pictureReader } from '../../../lib/record-picture/api'
 import { addLinesOf, addressOf, addressText, byCustomer, CHIP_PAGE, chipCountOf, chipQuery, oneShipmentBody, oneShipmentHeld, oneShipmentWords, selectionOf, SHIPMENT_CHIPS, shipmentLinesOf, toggled, toggledCustomer, type ReadyAddress, type ChipCount, type ShipmentChip, type ShipmentLine } from './model'
+import { askedByOrder } from '../packages/model'
+import { PackagesOnTop } from '../packages/PackagesOnTop'
 import { ReadyToShipView, type Part, type ReadyToShipViewModel } from './view/ReadyToShipView'
 
 /**
@@ -61,6 +63,7 @@ function Container(): ReactElement {
   // owb-ss-lm1a (ship.js: every chip counts): each chip's first page, read once together; a chip shows its own page.
   const [pages, setPages] = useState<Part<Readonly<Record<ShipmentChip, { readonly rows: readonly ShipmentLine[]; readonly count: ChipCount }>>>>({ state: 'reading' })
   const [busy, setBusy] = useState(false)
+  const [inPackages, setInPackages] = useState<Readonly<Record<string, number>>>({})
   const [problem, setProblem] = useState<ReadyToShipViewModel['problem']>(null)
   const key = useRef<{ body: string; key: string } | null>(null)
   // owr-gh-s2-ship-anyway (glitch hunt F6): a stop the person may pass (409 override/*, e.g. overs SHIP_OVER_ORDERED) opens "Do it
@@ -169,7 +172,22 @@ function Container(): ReactElement {
     }
   }
 
+  // Packages customers ask for: one line, so the page that sends next takes it over as it is.
+  const customers = groups.map((group) => ({ partyId: group.partyId, name: group.name, companyId: rows.find((row) => row.partyId === group.partyId)?.companyId ?? session.company?.id ?? '' }))
+  const top = (
+    <PackagesOnTop
+      customers={customers}
+      onPackages={(packs) => setInPackages(askedByOrder(packs))}
+      onMoved={() => {
+        loadOrders()
+        loadShipments()
+      }}
+    />
+  )
+
   const model: ReadyToShipViewModel = {
+    top,
+    inPackages,
     prefix,
     plan,
     send: rights.send,

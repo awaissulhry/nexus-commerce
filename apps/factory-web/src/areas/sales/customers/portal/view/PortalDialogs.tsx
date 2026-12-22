@@ -6,6 +6,7 @@ import { Button, CheckboxCard, Input, RadioCard, Select } from '@nexus/ui/primit
 import { DateField, Modal } from '../../../../../lib/i18n/ds-parts'
 import { formatDate } from '../../../../../lib/i18n/format'
 import { INTL_LOCALE } from '../../../../../lib/i18n/locales'
+import { languageFor } from '../../new-brand/model'
 import { useLocale } from '../../../../../lib/i18n/provider'
 import { namesLine } from '../../../../admin/shared/reach'
 import { ASKABLE, type Askable, type Capability, type PartnerPerson, type PartnerRole, type PortalAccess } from '../../../../admin/users/partners/api'
@@ -14,6 +15,7 @@ import {
   blankInvite,
   capabilitiesFor,
   inviteProblems,
+  opensPortal,
   personBody,
   personDraftOf,
   personProblems,
@@ -108,11 +110,11 @@ export function InviteDialog({ model, actions }: { model: PortalAccessModel; act
   const open = model.dialog?.kind === 'invite'
   // F-SA-274: a contact's e-mail and name, when the invitation starts from People & addresses.
   const from = model.dialog?.kind === 'invite' ? { ...(model.dialog.email ? { email: model.dialog.email } : {}), ...(model.dialog.name ? { name: model.dialog.name } : {}) } : {}
-  const [draft, setDraft] = useState<PartnerInviteDraft>(model.inviteDraft ?? { ...blankInvite(access, locale), ...from })
+  const [draft, setDraft] = useState<PartnerInviteDraft>(model.inviteDraft ?? { ...blankInvite(access, languageFor(access.party.country)), ...from })
   const [tried, setTried] = useState(model.inviteDraft !== undefined)
   useEffect(() => {
     if (open) {
-      setDraft(model.inviteDraft ?? { ...blankInvite(access, locale), ...from })
+      setDraft(model.inviteDraft ?? { ...blankInvite(access, languageFor(access.party.country)), ...from })
       setTried(model.inviteDraft !== undefined)
     }
     // A new dialog starts blank; the read behind it does not reset what is typed.
@@ -121,6 +123,7 @@ export function InviteDialog({ model, actions }: { model: PortalAccessModel; act
   const shown = tried ? problems : {}
   const roles = roleChoices(access.roles, draft.kind)
   const role = roles.find((entry) => entry.key === draft.roleKey)
+  const opens = opensPortal(access)
   const go = () => {
     setTried(true)
     if (Object.keys(problems).length > 0 || model.busy) return
@@ -148,6 +151,7 @@ export function InviteDialog({ model, actions }: { model: PortalAccessModel; act
     >
       <div className="fw-pa-form" onKeyDown={sendOnMetaEnter(go)}>
         <DialogProblem problem={model.dialogProblem} />
+        {opens && <Banner tone={opens.back > 0 ? 'warning' : 'info'} title={opens.back > 0 ? t('invite.opensBack', { count: opens.back, name: access.party.name }) : t('invite.opens', { name: access.party.name })} />}
         <div className="fw-pa-two">
           <Field label={t('invite.name')} required error={shown.name ? t(shown.name) : undefined}>
             <Input value={draft.name} onChange={(event) => set({ name: event.target.value })} autoComplete="off" />
@@ -254,6 +258,8 @@ export function ConfirmDialog({ model, actions }: { model: PortalAccessModel; ac
   const picked = model.access.people.filter((person) => dialog.userIds.includes(person.id))
   const reach = personReach(dialog.action, picked, model.can)
   const people = reach.items
+  // A new link opens a closed portal with it: said before the press.
+  const opens = dialog.action === 'resend' ? opensPortal(model.access) : null
   const danger = dialog.action === 'suspend' || dialog.action === 'deactivate' || dialog.action === 'revoke'
   return (
     <ConfirmBox
@@ -263,6 +269,7 @@ export function ConfirmDialog({ model, actions }: { model: PortalAccessModel; ac
         t(`confirm.${dialog.action}.body`),
         namesLine(people.map((person) => person.displayName), (more) => t('confirm.andMore', { count: more })),
         ...(reach.skipped > 0 ? [t('confirm.skipped', { count: reach.skipped })] : []),
+        ...(opens ? [opens.back > 0 ? t('invite.opensBack', { count: opens.back, name: model.access.party.name }) : t('invite.opens', { name: model.access.party.name })] : []),
       ]}
       confirmLabel={t(`bulk.${dialog.action}`, { count: people.length })}
       tone={danger ? 'danger' : 'primary'}

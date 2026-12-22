@@ -57,7 +57,7 @@ describe('owr-s1-3 s3.2 @ mentions in the shared chat', { timeout: SLOW_TEST_TIM
     const rows = await adminOf(h)<{ userId: string; partyId: string | null }>(`SELECT "userId"::text AS "userId", "partyId"::text AS "partyId" FROM "ChatMention" WHERE "messageId" = $1`, [answer.message.id])
     expect(rows).toEqual([{ userId: world.office.sales, partyId: world.p1 }])
     // The @ badge (server A's list `mentioned`: unreadOf's mentions): for sales, never for the designer.
-    const badge = (userId: string, grants: Parameters<typeof everywhere>[0]) => officeAs(h, world, userId, everywhere(grants)).withClient((client) => unreadOf(client, { userId, office: true }, [answer.thread.id]))
+    const badge = (userId: string, grants: Parameters<typeof everywhere>[0]) => officeAs(h, world, userId, everywhere(grants)).withClient((client) => unreadOf(client, { userId, office: true, actor: { audience: 'office', tenantId: world.tenantId, userId, grants: [everywhere(grants)] } }, [answer.thread.id]))
     expect((await badge(world.office.sales, SALES)).get(answer.thread.id)?.mentions ?? 0).toBeGreaterThan(0)
     expect((await badge(world.office.designer, DESIGNER)).get(answer.thread.id)?.mentions ?? 0).toBe(0)
   })
@@ -79,6 +79,22 @@ describe('owr-s1-3 s3.2 @ mentions in the shared chat', { timeout: SLOW_TEST_TIM
     const named = await portalPost(buyer, 'Olga, please confirm', [world.office.owner])
     expect(named.status, JSON.stringify(named.body)).toBe(201)
     expect(named.body.message.mentions).toEqual([expect.objectContaining({ key: `u:${world.office.owner}`, userId: world.office.owner, hidden: false })])
+  })
+
+  it('THE DESIGNER\'S WALL: a message the customer reads never names our designer, from either side; the office\'s own note does', async () => {
+    // Dario works on the order (and is even given to the brand): nobody offers him in the customer's chat, and no words of it ring him.
+    await pooled(h, world, world.p1, world.office.designer)
+    const before = { messages: await messagesOf(order), bells: await belled(world.office.designer) }
+    await expect(reply('Dario, can you answer the brand?', [world.office.designer])).rejects.toMatchObject({ code: 'validation_failed' })
+    const refused = await portalPost(buyer, 'Hello Dario', [world.office.designer])
+    expect(refused.status).toBe(400)
+    expect(JSON.stringify(refused.body)).not.toContain('Dario Designer')
+    expect(await messagesOf(order)).toBe(before.messages)
+    expect(await belled(world.office.designer)).toBe(before.bells)
+    // The office's note is theirs to read and to be called into.
+    const note = await postNote(officeAs(h, world, world.office.owner, everywhere(OWNER)), { type: 'SalesOrder', id: order }, { body: 'Dario, please draw the back', mentions: [world.office.designer] }, `s3m-${newId()}`)
+    expect(note.message.mentions).toContain(world.office.designer)
+    expect(await belled(world.office.designer)).toBe(before.bells + 1)
   })
 
   it('an office note in a group cannot @ an office person outside it; the bell tells nobody outside', async () => {
@@ -123,7 +139,7 @@ describe('owr-s1-3 s3.2 @ mentions in the shared chat', { timeout: SLOW_TEST_TIM
     expect(rows.map((row) => row.userId)).toEqual([world.office.sales])
     expect(await belled(world.office.salesB)).toBe(before)
     // Bruno's own badge: nothing of A's order (he reads none of it).
-    const reach = await officeAs(h, world, world.office.salesB, onlyParty(SALES, world.p3)).withClient((client) => unreadOf(client, { userId: world.office.salesB, office: true }, [answer.thread.id]))
+    const reach = await officeAs(h, world, world.office.salesB, onlyParty(SALES, world.p3)).withClient((client) => unreadOf(client, { userId: world.office.salesB, office: true, actor: { audience: 'office', tenantId: world.tenantId, userId: world.office.salesB, grants: [onlyParty(SALES, world.p3)] } }, [answer.thread.id]))
     expect(reach.get(answer.thread.id)?.mentions ?? 0).toBe(0)
   })
 

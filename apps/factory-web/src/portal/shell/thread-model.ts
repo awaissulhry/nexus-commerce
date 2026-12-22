@@ -82,15 +82,15 @@ export function withDesignerMention(text: string, name: string): string {
 /** The API's refusal of an ask (409, nothing posted: the text stays) by its issues' paths, as the words' key; null: not one of these. */
 export function designerRefusalKey(issuePaths: readonly string[]): string | null {
   const paths = issuePaths.map((path) => path.replace(/\./g, '/'))
-  if (paths.includes('refusal/DESIGNER_NO_DESIGNER')) return 'thread.designer.noDesigner'
   if (paths.includes('refusal/DESIGNER_NOT_HERE')) return 'thread.designer.notHere'
   return null
 }
 
-/** What the page says after a post that asked: "We asked <name>.", or — the day's asks used up — that the message reached the team. */
+/** What the page says after a post that asked: "We asked <name>.", that our team has it (the office asks its designer), or — the day's asks used up — that the message reached the team. */
 export function designerAskedOf(answer: { readonly asked: boolean; readonly name: string | null } | null | undefined): { key: string; name?: string } | null {
   if (!answer) return null
-  return answer.asked && answer.name ? { key: 'thread.designer.asked', name: answer.name } : { key: 'thread.designer.capped' }
+  if (answer.asked) return answer.name ? { key: 'thread.designer.asked', name: answer.name } : { key: 'thread.designer.toOffice' }
+  return { key: 'thread.designer.capped' }
 }
 // ---- end F-CP-156
 

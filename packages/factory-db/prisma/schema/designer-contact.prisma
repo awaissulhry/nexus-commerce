@@ -1,0 +1,129 @@
+// The contact of a factory designer with a customer. Nobody has any to begin with: a designer works for the office, and the office opens a
+// contact with one customer, for one order or for all of them, in one of two steps, with an end, and stops it at once. What a designer hands
+// over in the meantime (words, a finished design, the wish to write) waits here for one press of the office, and what the office passes on to
+// them (the customer's words) is named here. The rule that reads the rows: factory-domain threads/designer/contact.ts; who writes what:
+// ownership/designer-contact.json; the checks: the …_designer_contact_guards triggers, for every login. The customer reads none of it.
+
+/// PASS: the designer writes, the office passes each word on. WRITE: the designer writes in the order's conversation, the office reads along.
+/// NONE: no contact on this ONE order, whatever is open for all orders of the customer (only with a record).
+enum DesignerContactStep {
+  NONE
+  PASS
+  WRITE
+}
+
+/// Until when: the design of the order is approved (only with a record), a day (its last day), or no end.
+enum DesignerContactUntil {
+  DESIGN_APPROVED
+  DAY
+  NO_END
+}
+
+/// Why it ended: the office picked another step, stopped it, took its own pick back, or the design was approved.
+enum DesignerContactEnd {
+  CHANGED
+  STOPPED
+  UNDONE
+  DESIGN_APPROVED
+}
+
+/// One contact the office opened between one of its designers and one customer: for every order (recordType and recordId null) or for one of
+/// its orders or sent orders (that one wins). In force while endedAt is null and its last day is not over. Ended once, then frozen: the rows
+/// are the history (who opened what, when, who stopped it). One act of the office (actId) may end some and open others: its undo reads both.
+model DesignerContact {
+  id          String               @id @db.Uuid
+  tenantId    String               @default(dbgenerated("(NULLIF(current_setting('factory.tenant_id'::text, true), ''::text))::uuid")) @db.Uuid
+  /// The customer. Never changes.
+  partyId     String               @db.Uuid
+  /// The designer: an office person (the guard). Never changes.
+  userId      String               @db.Uuid
+  step        DesignerContactStep
+  /// 'SalesOrder' or 'PortalOrderRequest' of the customer, with its id (the guard); both null: every order. Never change.
+  recordType  String?
+  recordId    String?              @db.Uuid
+  until       DesignerContactUntil
+  /// The last day of a DAY contact, in the factory's own calendar; null for the others.
+  untilDay    DateTime?            @db.Date
+  /// The act that opened it: the rows of one press share it.
+  actId       String               @db.Uuid
+  /// Ended: set once, with why; by whom (null: the approval of the design ended it) and by which act.
+  endedAt     DateTime?            @db.Timestamptz(3)
+  endReason   DesignerContactEnd?
+  endedById   String?              @db.Uuid
+  endActId    String?              @db.Uuid
+  version     Int                  @default(1)
+  createdAt   DateTime             @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime             @default(now()) @updatedAt @db.Timestamptz(3)
+  /// The office person who opened it. Never changes.
+  createdById String               @db.Uuid
+
+  party Party @relation("DesignerContactParty", fields: [tenantId, partyId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  // What one designer may do (every request of a designer), who has a contact with one customer, an act and its undo.
+  @@index([tenantId, userId])
+  @@index([tenantId, partyId])
+  @@index([tenantId, actId])
+}
+
+/// MESSAGE: words for the customer. DESIGN: a finished design. ASK: the designer asks to write to the customer. SHOWN: the office passed the
+/// customer's words on to the designer.
+enum DesignerPassKind {
+  MESSAGE
+  DESIGN
+  ASK
+  SHOWN
+}
+
+/// WAITS for the office · SENT (the office sent it, allowed it, or passed it on) · DECLINED (the office did not) · TAKEN_BACK (by who made it).
+enum DesignerPassState {
+  WAITS
+  SENT
+  DECLINED
+  TAKEN_BACK
+}
+
+/// One thing between a designer and a customer that goes through the office, on one of the customer's orders or sent orders.
+model DesignerPass {
+  id                String            @id @db.Uuid
+  tenantId          String            @default(dbgenerated("(NULLIF(current_setting('factory.tenant_id'::text, true), ''::text))::uuid")) @db.Uuid
+  partyId           String            @db.Uuid
+  /// The designer it is of, or for (SHOWN).
+  userId            String            @db.Uuid
+  recordType        String
+  recordId          String            @db.Uuid
+  kind              DesignerPassKind
+  state             DesignerPassState
+  /// What the designer wrote, as they wrote it (MESSAGE, ASK); empty for the others. The office's own words are in the message it sent.
+  bodyText          String            @default("")
+  /// Files of the order that go with it (MESSAGE, DESIGN).
+  attachmentFileIds String[]          @default([]) @db.Uuid
+  /// DESIGN: the office note that says so. SHOWN: the customer's message passed on. With the conversation it is of.
+  threadId          String?           @db.Uuid
+  messageId         String?           @db.Uuid
+  /// DESIGN: the approval the office asked with it. SHOWN: the approval whose answer ("change it") is passed on.
+  approvalRequestId String?           @db.Uuid
+  /// MESSAGE: the message the customer reads, in the name of who sent it.
+  sentMessageId     String?           @db.Uuid
+  /// The last move: who, when, and why not (DECLINED).
+  movedById         String?           @db.Uuid
+  movedAt           DateTime?         @db.Timestamptz(3)
+  movedWords        String?
+  /// The act on the contact that moved it with it (a stop: what waited did not go): its undo brings it back.
+  movedActId        String?           @db.Uuid
+  version           Int               @default(1)
+  createdAt         DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime          @default(now()) @updatedAt @db.Timestamptz(3)
+  /// Who made it: the designer, or the office person who passed the customer's words on (SHOWN). Never changes.
+  createdById       String            @db.Uuid
+
+  party   Party    @relation("DesignerPassParty", fields: [tenantId, partyId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  message Message? @relation("DesignerPassMessage", fields: [tenantId, threadId, messageId], references: [tenantId, threadId, id], onDelete: Restrict, onUpdate: Restrict)
+  sent    Message? @relation("DesignerPassSentMessage", fields: [tenantId, sentMessageId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  // The things of one conversation, the ones that wait for the office, a designer's own, and whether a message was passed on.
+  @@index([tenantId, recordType, recordId])
+  @@index([tenantId, state, partyId])
+  @@index([tenantId, userId])
+  @@index([tenantId, threadId, messageId])
+  @@index([tenantId, sentMessageId])
+}

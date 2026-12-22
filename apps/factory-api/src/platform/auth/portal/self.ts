@@ -4,8 +4,13 @@ import { identityAt } from '@nexus/factory-domain/parties/tax'
 import { actorOf, requireContext } from '../../../core/context'
 import { portalSees } from '../../../modules/brand-privacy/facts' // N22 (session 6)
 import { SEES_ALL } from '@nexus/factory-domain/brand-privacy/rules' // N22
+import { isKept } from '@nexus/factory-domain/auth/portal/session'
 import { portalSessionOf } from './authenticator'
+import { helpedChange } from './password-link'
+import { mayHavePassword } from './password-set'
 import { portalOf } from './service'
+import { TRIES_ENDED } from './store'
+import { whereOf } from '../partners/notices'
 
 /**
  * The portal Account page's own facts (B-W2b-196; design portal.customer.account › My profile, Company data, Sign-in and
@@ -16,7 +21,8 @@ import { portalOf } from './service'
  *                                       The e-mail is the sign-in name: only the organisation's admin or the office
  *                                       changes it (an invitation to the new address).
  *   GET  /portal/sessions               the person's own live portal sessions: when each started, when it was last used,
- *                                       the browser it said it was (the User-Agent kept at sign-in), which one is this one.
+ *                                       the browser it said it was (the User-Agent kept at sign-in), which one is this one;
+ *                                       and the person's password: since when, and who of the office helped with a link.
  *                                       Never the network: the stored address is a hash of a shortened address.
  *   POST /portal/sessions/end-others    signs out every other live portal session of the person (reason ENDED_BY_USER, B-W2b-404), at
  *                                       once: their next request answers 401. This one stays.
@@ -61,23 +67,33 @@ export async function changeProfile(app: FastifyInstance, request: FastifyReques
   return result
 }
 
+/** How long the Account page says that a device was signed out after wrong passwords. */
+const THROWN_OUT_FOR_MS = 90 * 24 * 60 * 60_000
+
 /** The person's own live portal sessions (never a preview: those are an office person's). */
 const liveOf = (userId: string, partyId: string, now: Date) => ({ userId, partyId, audience: 'PARTNER' as const, previewOfPartyId: null, revokedAt: null, idleExpiresAt: { gt: now }, absoluteExpiresAt: { gt: now } })
 
 export async function listSessions(app: FastifyInstance, request: FastifyRequest) {
   const p = portalOf(app)
   const session = portalSessionOf(request)
-  if (session.preview) return { sessions: [] }
+  if (session.preview) return { password: null, sessions: [] }
   const now = p.auth.clock.now()
-  const rows = await p.auth.inTenant(session.tenantId, session.userId, (client) =>
-    client.session.findMany({
+  const { rows, helped, thrownOut } = await p.auth.inTenant(session.tenantId, session.userId, async (client) => {
+    const rows = await client.session.findMany({
       where: liveOf(session.userId, session.partyId, now),
       orderBy: [{ lastSeenAt: 'desc' }, { id: 'asc' }],
       take: 50,
       select: { id: true, createdAt: true, lastSeenAt: true, idleExpiresAt: true, absoluteExpiresAt: true, userAgent: true },
-    }),
-  )
+    })
+    if (!mayHavePassword(session.person)) return { rows, helped: null, thrownOut: null }
+    const helped = await helpedChange(client, session.userId, now)
+    const ended = await client.auditLog.findFirst({ where: { recordType: 'User', recordId: session.userId, action: TRIES_ENDED, at: { gte: new Date(now.getTime() - THROWN_OUT_FOR_MS) } }, orderBy: [{ at: 'desc' }, { id: 'desc' }], select: { at: true, after: true } })
+    const sessionId = (ended?.after as { sessionId?: unknown } | null | undefined)?.sessionId
+    const device = typeof sessionId === 'string' ? await client.session.findUnique({ where: { id: sessionId }, select: { deviceLabel: true, browser: true, ipCity: true, ipCountry: true } }) : null
+    return { rows, helped, thrownOut: ended ? { at: toUtcIso(ended.at), where: whereOf(device) } : null }
+  })
   return {
+    password: mayHavePassword(session.person) ? { changedAt: session.person.passwordChangedAt ? toUtcIso(session.person.passwordChangedAt) : null, helped, thrownOut } : null,
     sessions: rows.map((row) => ({
       id: row.id,
       current: row.id === session.id,
@@ -86,6 +102,7 @@ export async function listSessions(app: FastifyInstance, request: FastifyRequest
       idleExpiresAt: toUtcIso(row.idleExpiresAt),
       absoluteExpiresAt: toUtcIso(row.absoluteExpiresAt),
       userAgent: row.userAgent,
+      kept: isKept(row),
     })),
   }
 }

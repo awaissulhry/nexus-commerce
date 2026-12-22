@@ -36,6 +36,7 @@ import { clientAddressOf } from '../../../core/client-address'
 
 const USER_SELECT = {
   id: true,
+  audience: true,
   email: true,
   displayName: true,
   locale: true,
@@ -102,12 +103,14 @@ export async function signIn(auth: OfficeAuth, request: FastifyRequest, reply: F
   const wrong = () => new UnauthenticatedError('The email or password is wrong.')
 
   const tenant = await auth.inPlatform((client) => client.tenant.findUnique({ where: { slug: body.tenant.toLowerCase() }, select: { id: true, status: true } }))
-  const user =
+  const found =
     tenant?.status === 'ACTIVE'
       ? await auth.inTenant(tenant.id, PRE_SESSION_ACTOR_ID, (client) =>
           client.user.findUnique({ where: { tenantId_email: { tenantId: tenant.id, email } }, select: USER_SELECT }),
         )
       : null
+  // A portal person's address and password (a customer's people have one) are unknown here, whatever is typed: the Office's own answer.
+  const user = found?.audience === 'OFFICE' ? found : null
   if (!tenant || !user || user.passwordHash === null || isLocked(user, now)) {
     // B-W2b-399 (PLT-075): unknown attempts too, after the answer; never the address typed.
     if (tenant?.status === 'ACTIVE') officeSignInRefused(auth, request, tenant.id, user?.id ?? null, !user ? 'UNKNOWN_ACCOUNT' : user.passwordHash === null ? 'NO_PASSWORD' : 'LOCKED')

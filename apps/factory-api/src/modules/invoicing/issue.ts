@@ -36,6 +36,8 @@ import { taxDutiesAtIssue } from './tax-codes/apply'
 import { chargesBilledTwice, feeCreditsAtIssue } from './from-shipment/fees'
 // B-W2b-401: a debit note's and a self-invoice's switch under its lock; the self-invoice issued with its invoice.
 import { depthAtIssue, selfInvoiceAtIssue } from './self-invoices/hooks'
+import { lookAtIssue } from './paper-facts'
+import { paperAtIssue } from './paper-kept'
 
 /**
  * Issuing an invoice (B-W1-28 invoice core; A2 SCR-081 "Check and issue"; FIN-057, FIN-061, FIN-085; DPR 633/1972
@@ -128,6 +130,10 @@ export async function issueInCommand(tools: CommandTools, invoiceId: string, per
   // B-W2a-54: library terms count from the invoice's date: made again for the day it is issued (terms.ts).
   const source = storedSourceOf(invoice.paymentTerms)
   const terms = source?.kind === 'TERMS' ? await termsJsonOf(tx, invoice.companyId, source, invoice.grossTotal, number.documentDate) : null
+  // The look of its paper is kept with it: its own when the draft has one, else its customer's or everybody's of this moment.
+  const documentLookId = await lookAtIssue(tx, invoice)
+  // And what it says that no other column keeps (the company as it prints itself, its logo, the account): a paper made later is the same.
+  const paperKept = await paperAtIssue(tx, invoice, lines, { billTo: review.billTo, paymentTerms: terms ?? invoice.paymentTerms })
   await tx.invoice.update({
     where: { id: invoice.id },
     data: {
@@ -141,6 +147,8 @@ export async function issueInCommand(tools: CommandTools, invoiceId: string, per
       seller: review.seller as unknown as Prisma.InputJsonValue,
       billTo: review.billTo as unknown as Prisma.InputJsonValue,
       partyId: invoice.buyerPartyId,
+      documentLookId,
+      paperKept,
       ...(terms === null ? {} : { paymentTerms: terms }),
       // B-W2b-389: the rate trio of an invoice in another currency (all three; none in euro).
       ...(rate?.ok ? { exchangeRate: rate.exchangeRate, rateDate: dateValue(rate.rateDate), totalEur: rate.totalEur } : {}),
@@ -160,6 +168,7 @@ export async function issueInCommand(tools: CommandTools, invoiceId: string, per
       issueDate: number.documentDate,
       series: `${kind}/${number.code}`,
       viesCheckId: review.party?.viesProof?.checkId ?? null,
+      documentLookId,
       ...(credited ? { creditOfId: credited.id, refundDue: markMoney('price', refundDue) } : {}),
     },
   })

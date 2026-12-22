@@ -149,7 +149,7 @@ function page(locale: Locale, over: Partial<AccountViewModel> = {}): AccountView
     peopleHref: `${PREFIX}/people`,
     addresses: addressesOf(locale, ADDRESSES, true),
     company: { state: 'ready', rows: companyRows(COMPANY, locale) },
-    security: { state: 'ready', sessions: sessionRows(SESSIONS).map((row) => ({ ...row, started: formatDateTime(row.startedAt, { locale }), lastSeen: formatDateTime(row.lastSeenAt, { locale }) })), others: 2, readOnly: false },
+    security: { state: 'ready', sessions: sessionRows(SESSIONS).map((row) => ({ ...row, started: formatDateTime(row.startedAt, { locale }), lastSeen: formatDateTime(row.lastSeenAt, { locale }) })), others: 2, readOnly: false, password: { set: true, line: words(locale)('password.since', { date: formatDate('2026-12-22T09:00:00.000Z', { locale }), person: '' }) } },
     receipt: null,
     dialog: null,
     ...over,
@@ -181,6 +181,8 @@ const admin = (build: (locale: Locale) => AccountViewModel, bandOver: (locale: L
 const dialogCase = (dialog: (locale: Locale) => AccountDialog, over: (locale: Locale) => Partial<AccountViewModel> = () => ({})): AccountCaseBuilder => (locale) => withDialog(locale, dialog(locale), over(locale))(locale)
 
 const TYPED_ADDRESS = { ...EMPTY_ADDRESS, name: 'Magazzino Verona', line1: 'Via Finta 8', postalCode: '37100', city: 'Verona', province: 'VR', contactName: 'Paolo Esempio', deliveryNotes: 'Banchina 2, 8–12' }
+
+const OWN = { email: 'anna@brand-alpha.example', displayName: 'Anna Esempio' }
 
 export const designScreen = defineDesignScreen<AccountCaseBuilder>({
   screen: 'SCR-188',
@@ -232,6 +234,9 @@ export const designScreen = defineDesignScreen<AccountCaseBuilder>({
       }),
     },
     { id: 'remove', label: 'Pop-up: Remove addresses', model: dialogCase(() => ({ kind: 'remove', lines: ['Negozio Firenze — Piazza Esempio 3, 50100 Firenze (FI), IT'], busy: false, failed: null })) },
+    { id: 'password', label: 'Pop-up: Change your password', model: dialogCase(() => ({ kind: 'password', person: OWN, has: true, busy: false, currentWrong: null, refused: null, failed: null })), note: 'One window: the password now confirms it is them; the other devices are signed out.' },
+    { id: 'password-first', label: 'Pop-up: Choose a password (none yet)', model: dialogCase(() => ({ kind: 'password', person: OWN, has: false, busy: false, currentWrong: null, refused: 'common', failed: null })) },
+    { id: 'step-up-password', label: 'Pop-up: Confirm it’s you with the password', model: dialogCase((locale) => ({ kind: 'stepUp', by: 'password', to: 'a…a@brand-alpha.example', busy: false, error: words(locale)('stepUp.passwordWrong') })) },
     { id: 'end-others', label: 'Pop-up: Sign out the others', model: dialogCase(() => ({ kind: 'endOthers', count: 2, busy: false, failed: null })) },
   ],
 })

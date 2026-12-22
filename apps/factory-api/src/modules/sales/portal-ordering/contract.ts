@@ -424,6 +424,8 @@ const requestBody = output({
   remakeOf: output({ id: id(), yourNumber: output({ seq: z.number().int(), words }), number: z.string().optional() }).nullable().optional(),
   /** owr-s1-p2 (FINISH PORTAL H9): the customer's Factory designer helps with the graphics (follows it); a yes / no, never a name. */
   designerHelps: z.boolean().optional(),
+  /** The customer asked for help with the graphics and the office has not given it to a designer yet. */
+  designerAsked: z.boolean().optional(),
   /**
    * owr-s1-r5-4 (no-stops row 5): the design that waits for the customer on this Draft / Sent order — its oldest open artwork, for the design
    * window (as the order read's `designApproval`); the portal's read, for a person who reads approvals; null: none (or not theirs to read).

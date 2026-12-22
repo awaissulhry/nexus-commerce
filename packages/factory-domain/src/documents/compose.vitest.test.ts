@@ -3,7 +3,7 @@ import { ValidationError } from '../core/errors'
 import { composeDocument, documentProblems, pageLabel } from './compose'
 import { DDT_PARTY_WORDS_PER_REASON, ddtPartyHeading, DOCUMENT_WORDS } from './i18n'
 import type { CompanyLegal, DdtReason, DocumentInput } from './model'
-import { DOCUMENT_TYPES, PRICED_DOCUMENT_TYPES, pricedDocument } from './model' // B-CP-015
+import { DOCUMENT_TYPES, paperLanguageOf, PRICED_DOCUMENT_TYPES, pricedDocument } from './model' // B-CP-015
 
 /*
  * Every company, person, tax number and address here is FAKE (as in the FatturaPA fixtures): the Partita IVA uses
@@ -293,6 +293,81 @@ describe('the invoice copy', () => {
       ['Deposit already invoiced', '-€150.00'],
       ['Amount due', '€350.00'],
     ])
+  })
+})
+
+describe('what the invoice paper says of itself and of the payment', () => {
+  it('is called what it is: a credit note and a debit note carry their own name, never "Invoice"', () => {
+    const named = (kind: 'TD01' | 'TD04' | 'TD05' | 'TD24', language: 'it' | 'en') => composeDocument(invoice({ language, invoice: { kind } })).title
+    expect([named('TD01', 'it'), named('TD04', 'it'), named('TD05', 'it'), named('TD24', 'it')]).toEqual(['Fattura - copia di cortesia', 'Nota di credito - copia di cortesia', 'Nota di debito - copia di cortesia', 'Fattura - copia di cortesia'])
+    expect([named('TD01', 'en'), named('TD04', 'en'), named('TD05', 'en')]).toEqual(['Invoice - courtesy copy', 'Credit note - courtesy copy', 'Debit note - courtesy copy'])
+    expect(composeDocument(invoice({ language: 'en', invoice: { kind: 'TD04' } })).meta.title).toBe('Credit note - courtesy copy 2026/0101')
+  })
+
+  const bank = { accountHolder: 'Pelletteria Fittizia S.r.l.', iban: 'IT00X0000000000000000000000', bic: 'FAKEITMMXXX', bankName: 'Banca Finta' }
+
+  it('says where to pay: the bank, the account in groups of four, who holds it, what to write; each part when there are several', () => {
+    const one = composeDocument(invoice({ language: 'en', payment: { method: 'MP05', bank, instalments: [{ dueDate: '2026-11-04', amountMinor: 65447 }] } }))
+    expect(one.pay).toEqual({ heading: 'How to pay', lines: ['Banca Finta · IT00 X000 0000 0000 0000 0000 000', 'Account holder: Pelletteria Fittizia S.r.l. · BIC: FAKEITMMXXX', 'Please write: 2026/0101'] })
+    const two = composeDocument(invoice({ payment: { bank: { iban: bank.iban }, instalments: [{ dueDate: '2026-11-04', amountMinor: 32724 }, { dueDate: '2026-12-04', amountMinor: 32723 }] } }))
+    expect(two.pay).toEqual({ heading: 'Come pagare', lines: ['IT00 X000 0000 0000 0000 0000 000', 'Causale: 2026/0101', '€ 327,24 entro il 04/11/2026', '€ 327,23 entro il 04/12/2026'] })
+  })
+
+  it('names another way of paying without an account, and says nothing when the paper asks for no money', () => {
+    expect(composeDocument(invoice({ language: 'en', payment: { method: 'MP08', bank } })).pay).toEqual({ heading: 'How to pay', lines: ['Payment: Payment card'] })
+    expect(composeDocument(invoice({ payment: { method: 'MP05', bank: null } })).pay).toBeUndefined()
+    expect(composeDocument(invoice()).pay).toBeUndefined()
+  })
+
+  it('says in words why no VAT applies, once per nature', () => {
+    const lines = [{ description: 'Giacca', quantity: '1', uom: 'PCS', unitPrice: '500', amountMinor: 50000, vatRate: '0', vatNature: 'N3.2' }]
+    const totals = { netMinor: 50000, vat: [{ rate: '0', nature: 'N3.2', taxableMinor: 50000, vatMinor: 0, reason: 'Non imponibile art. 41 DL 331/1993' }], grossMinor: 50000 }
+    expect(composeDocument(invoice({ lines, totals })).vatReasons).toEqual(['N3.2: Non imponibile art. 41 DL 331/1993'])
+    expect(composeDocument(invoice()).vatReasons).toBeUndefined()
+  })
+
+  it('goes out in Italian to who reads Italian, in English to everybody else', () => {
+    expect(['it', 'IT', 'it-CH', null, '', undefined].map(paperLanguageOf)).toEqual(['it', 'it', 'it', 'it', 'it', 'it'])
+    expect(['en', 'de', 'fr', 'es', 'ur'].map(paperLanguageOf)).toEqual(['en', 'en', 'en', 'en', 'en'])
+  })
+})
+
+describe('a company outside Italy', () => {
+  const abroad: CompanyLegal = {
+    legalName: 'Seed Leather Works (made up)',
+    address: { line1: 'Plot 0, Made-up Road', postalCode: '', city: 'Sialkot', country: 'PK' },
+    vatNumber: null,
+    fiscalCode: '0000000-0',
+    reaOffice: null,
+    reaNumber: null,
+    shareCapital: null,
+    currency: 'EUR',
+  }
+
+  it('prints its papers with an address and one tax number: no Italian register is asked for', () => {
+    expect(documentProblems(invoice({ company: abroad }))).toEqual([])
+    expect(documentProblems(ddt({ company: abroad }))).toEqual([])
+    expect(documentProblems(invoice({ company: { ...abroad, address: null, fiscalCode: null, country: 'PK' } })).map((problem) => problem.path)).toEqual(['company/address', 'company/vatNumber'])
+    // The same row in Italy lacks its Italian data.
+    expect(documentProblems(invoice({ company: { ...abroad, address: { ...abroad.address!, postalCode: '20121', country: 'IT' } } })).map((problem) => problem.path)).toEqual(['company/vatNumber', 'company/rea'])
+  })
+
+  it('its paper is the invoice: no "courtesy copy", no SdI, no FatturaPA kind; its own tax number and register entry', () => {
+    const paper = composeDocument(invoice({ language: 'en', company: { ...abroad, reaNumber: 'SECP-0' } }))
+    expect(paper.title).toBe('Invoice')
+    expect(paper.notices).toEqual([])
+    expect(JSON.stringify(paper)).not.toMatch(/courtesy|SdI |exchange system|TD01|REA |DPR/)
+    expect(paper.issuer.lines).toEqual(['Registered office: Plot 0, Made-up Road, Sialkot, PK', 'Tax no. 0000000-0', 'Company register SECP-0'])
+    expect(paper.footer.legal).toBe('Seed Leather Works (made up) · Registered office: Plot 0, Made-up Road, Sialkot, PK · Tax no. 0000000-0 · Company register SECP-0')
+    expect(composeDocument(invoice({ language: 'en', company: abroad, invoice: { kind: 'TD04' } })).title).toBe('Credit note')
+    expect(composeDocument(ddt({ language: 'en', company: abroad })).title).toBe('Delivery note')
+  })
+
+  it('a proforma and a customs invoice of it name no Italian law', () => {
+    const proforma = composeDocument({ ...invoice({ language: 'en', company: abroad }), type: 'PROFORMA', invoice: null, proforma: { purpose: 'CUSTOMS' } })
+    expect(proforma.notices).toEqual(['Proforma invoice: this document is not an invoice. The invoice is issued on delivery or on payment.', 'Values stated for customs purposes.'])
+    const customs = composeDocument({ ...invoice({ language: 'en', company: abroad }), type: 'COMMERCIAL_INVOICE', invoice: null, customs: { exporterEori: 'IT00000000000', reason: 'SALE_OF_GOODS', destinationCountry: 'CH', nonTaxableExport: true } })
+    expect(customs.notices).toEqual(['Values declared for customs purposes.'])
   })
 })
 

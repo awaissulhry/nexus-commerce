@@ -33,7 +33,7 @@ import { followInCommand } from './followers'
 import { mayOnThread, resolveRecord, type RecordScope } from './records'
 import { mayShare, notShareableRefusal } from './records' // B-PR-08a
 import { wallScopeOf, type WallScope } from './records' // B-PR-08a part 2
-import { livePartyOf } from './records' // B-SA-002
+import { designerStepOf, livePartyOf } from './records' // B-SA-002; the designer's wall
 import { threadPlaceOf } from './records' // B-SA-048
 // ---- B-TH-027 / B-TH-028: the reader's own read mark; the office's head (who answers, what waits).
 import { serverClock } from '../../core/time'
@@ -43,6 +43,8 @@ import { peopleTagsOf, taggedFirst, tagLanguageOf, type TaggedPerson } from './p
 // B-TH-083: a measurement sheet on a card is locked for an office reader without sales.measurements.view.
 import { isMeasurementSheet, MEASUREMENT_SHEET_PERMISSION } from '@nexus/factory-domain/files/measurements'
 import { readableLinesOn, readableLinesOutside, sheetOpenerOf } from './file-sight' // session 6 (N22)
+import { assertTellsCustomer, contactOf, onlyOffice, wordsWhere } from './designer-wall' // the designer's wall
+import { designsSomewhere, type ContactStep } from '@nexus/factory-domain/threads/designer/contact'
 // B-CP-023 (customer page plan, the money wall D6, L1; review B1): a priced file on a message, and as an attachment.
 import { mayOpenPriced, PRICED_LOCK, seesPrices } from '@nexus/factory-domain/files/priced'
 // ---- end B-TH-027 / B-TH-028
@@ -503,13 +505,15 @@ export async function messageLinksOf(
   rows: readonly { readonly id: string; readonly replyToMessageId?: string | null; readonly correctsMessageId?: string | null }[],
   options: {
     readonly sharedOnly: boolean
+    /** The designer's wall (./designer-wall wordsWhere): the messages this reader reads; one that points at a customer's words quotes nothing. */
+    readonly words?: Prisma.MessageWhereInput
     readonly workerShown: boolean
     /** tw-s S.1: the files of these ids the reader may see, by its own file rules (a locked one marked `locked`). */
     readonly visibleFiles?: (fileIds: readonly string[]) => Promise<ReadonlyMap<string, AttachmentView>>
   },
 ): Promise<MessageLinks> {
   if (rows.length === 0) return NO_LINKS
-  const shared: Prisma.MessageWhereInput = options.sharedOnly ? { audience: 'PARTNER' } : {}
+  const shared: Prisma.MessageWhereInput = { AND: [options.sharedOnly ? { audience: 'PARTNER' } : {}, options.words ?? {}] }
   const targets = [...new Set(rows.flatMap((row) => [row.replyToMessageId, row.correctsMessageId]).filter((id): id is string => typeof id === 'string'))]
   const [found, corrections] = await Promise.all([
     targets.length === 0 ? [] : client.message.findMany({ where: { AND: [{ threadId, id: { in: targets } }, shared] }, select: options.sharedOnly ? LINKED_COMMON : LINKED_OFFICE }),
@@ -551,14 +555,14 @@ export async function messageLinkProblems(
   tx: CommandTx,
   thread: Pick<ThreadRow, 'id'>,
   links: MessageLinkInput,
-  facts: { readonly direction: MessageDirection; readonly channel: MessageChannel; readonly forFloor?: boolean },
+  facts: { readonly direction: MessageDirection; readonly channel: MessageChannel; readonly forFloor?: boolean; /* the designer's wall: the messages the writer reads */ readonly words?: Prisma.MessageWhereInput },
 ): Promise<Issue[]> {
   const replyTo = links.replyToMessageId ?? null
   const corrects = links.correctsMessageId ?? null
   if (replyTo === null && corrects === null) return []
   if (replyTo !== null && corrects !== null) return [{ path: 'body/correctsMessageId', message: 'A message answers one message or corrects one, not both.' }]
   const path = replyTo !== null ? 'body/replyToMessageId' : 'body/correctsMessageId'
-  const target = await tx.message.findFirst({ where: { id: (replyTo ?? corrects)!, threadId: thread.id }, select: { audience: true, direction: true, channel: true, held: true, forFloor: true } })
+  const target = await tx.message.findFirst({ where: { AND: [{ id: (replyTo ?? corrects)!, threadId: thread.id }, facts.words ?? {}] }, select: { audience: true, direction: true, channel: true, held: true, forFloor: true } })
   if (!target) return [{ path, message: 'Not a message of this conversation.' }]
   const shared = audienceOf(facts.direction) === 'PARTNER'
   if (shared && (target.audience !== 'PARTNER' || target.held)) return [{ path, message: 'A message to the customer or supplier answers or corrects only a message they have: never an office note, never a mail still waiting or taken back.' }]
@@ -655,6 +659,9 @@ export interface ThreadPage {
   readonly done?: DoneView | null
   // ---- B-SA-048: the record whose thread this is, when the one asked has none of its own (a change request: its order).
   readonly place?: { readonly type: string; readonly id: string } | null
+  // ---- the designer's wall: the office's only, and only for a factory designer — the contact they have with this record's customer
+  // (absent: no designer). At NONE and PASS the page holds the office's words alone.
+  readonly contact?: ContactStep
 }
 
 /**
@@ -672,18 +679,18 @@ function withDepth(view: MessageView, erased: ReadonlySet<string>, skipped: Read
 }
 
 // ---- owr-s1-3: a message of the office's order page told its floor label (s3.5) and whom it names in the shared chat (s3.2).
-function withChat(view: MessageView, floor: { workOrderId: string; workOrderNumber: string; basketCode: string | null } | null, named: readonly string[] | undefined): MessageView {
+function withChat(view: MessageView, floor: { workOrderId: string; workOrderNumber: string; basketCode: string | null; open: boolean } | null, named: readonly string[] | undefined): MessageView {
   const labelled = floor ? { ...view, floor } : view
   return named && named.length > 0 ? { ...labelled, mentions: [...new Set([...(labelled.mentions ?? []), ...named])] } : labelled
 }
 
 /** The links of a page that holds several threads' messages (the order's and its work orders'): each thread's own, merged. */
-async function linksByThread(client: FactoryClient, context: RequestContext, rows: readonly MessageRow[], workerShownOf: (threadId: string) => boolean): Promise<MessageLinks> {
+async function linksByThread(client: FactoryClient, context: RequestContext, rows: readonly MessageRow[], /* the designer's wall */ words: Prisma.MessageWhereInput, workerShownOf: (threadId: string) => boolean): Promise<MessageLinks> {
   const linked = new Map<string, LinkedMessage>()
   const correctedBy = new Map<string, { readonly id: string; readonly at: string }>()
   const sources = new Map<string, LinkedSource>() // owr-s1-2: the quotes as read (their writers' Face keys)
   for (const threadId of new Set(rows.map((row) => row.threadId))) {
-    const part = await messageLinksOf(client, threadId, rows.filter((row) => row.threadId === threadId), { sharedOnly: false, workerShown: workerShownOf(threadId), visibleFiles: (fileIds) => visibleAttachments(client, context, fileIds) })
+    const part = await messageLinksOf(client, threadId, rows.filter((row) => row.threadId === threadId), { sharedOnly: false, words, workerShown: workerShownOf(threadId), visibleFiles: (fileIds) => visibleAttachments(client, context, fileIds) })
     for (const [id, one] of part.linked) linked.set(id, one)
     for (const [id, one] of part.correctedBy) correctedBy.set(id, one)
     for (const [id, one] of part.sources ?? []) sources.set(id, one)
@@ -691,6 +698,11 @@ async function linksByThread(client: FactoryClient, context: RequestContext, row
   return { linked, correctedBy, sources }
 }
 // ---- end owr-s1-3
+
+/** The designer's wall: whether this reader reads the customer's words here (no designer, or one who writes to them). */
+const contactWords = (contact: { readonly contact?: ContactStep }): boolean => contact.contact === undefined || contact.contact === 'WRITE'
+/** The designer's wall: who waits on whom is said by the shared words: left out for whoever does not read them. */
+const withoutWaiting = <T extends { readonly waiting: unknown }>(head: T, contact: { readonly contact?: ContactStep }): T => (contactWords(contact) ? head : { ...head, waiting: null })
 
 const EMPTY: ThreadPage = Object.freeze({ thread: null, messages: [], nextCursor: null })
 
@@ -723,16 +735,20 @@ export async function readThread(caller: CommandCaller, record: RecordRef, page:
     let thread: SeenThread | null
     // owr-s1-3 s3.5: the order's work orders' threads whose floor notes this office reader may read (none unless asked).
     let floor: FloorThreads = NO_FLOOR
+    let words: Prisma.MessageWhereInput = {} // the designer's wall: the messages this reader reads
+    let contact: { readonly contact?: ContactStep } = {}
     if (office) {
       const found = await officeRecord(client, record)
       if (!mayOnThread(actor, THREADS_READ, record.type, found.scope)) throw new NotFoundError('Record not found.')
       // owb- po2.4 (R20): an order's thread also needs orders.view, or orders.view.own while the reader is on the order.
       if (!(await orderWallHolds(client, context, record, found.scope))) throw new NotFoundError('Record not found.')
       thread = found.thread
+      words = wordsWhere(actor, record.type, found.scope)
+      contact = contactOf(actor, record.type, found.scope)
       if (page.withFloor === true && record.type === 'SalesOrder') floor = await floorThreadsOf(client, actor, record.id) // owr-s1-3 s3.5
       // ---- B-TH-028: a record without a message yet still has who answers it and what waits (a request by its state).
       // owr-s1-3 s3.5: … unless its work orders' floor notes are asked and there are some: then the page holds those.
-      if (!thread && floor.threads.length === 0) return { ...EMPTY, reading: null, head: await headOf(client, record, null, serverClock.now()) }
+      if (!thread && floor.threads.length === 0) return { ...EMPTY, reading: null, head: withoutWaiting(await headOf(client, record, null, serverClock.now()), contact), ...contact }
       // ---- end B-TH-028
     } else {
       // Row-level security shows a partner only its own party's threads; "none" and "not yours" look the same.
@@ -747,7 +763,7 @@ export async function readThread(caller: CommandCaller, record: RecordRef, page:
     // Session 6 (N22): a quiet line about a file this reader may not open is not on their page.
     const linesWhere: Prisma.MessageWhereInput = !thread ? {} : office ? await readableLinesOn(client, { actor, office: true }, thread.id) : await readableLinesOutside(caller, context.tenantId, actor, thread.id)
     const rows = (await client.message.findMany({
-      where: { AND: [placeWhere, viewWhere /* B-TH-079 */, afterCursor(cursor, 'at') as Prisma.MessageWhereInput, notHiddenFor(me) /* owr-s1-2 */, linesWhere] },
+      where: { AND: [placeWhere, viewWhere /* B-TH-079 */, afterCursor(cursor, 'at') as Prisma.MessageWhereInput, notHiddenFor(me) /* owr-s1-2 */, linesWhere, words] },
       orderBy: [{ at: 'desc' }, { id: 'desc' }],
       take: page.limit + 1,
       select: office ? MESSAGE_OFFICE : MESSAGE_COMMON,
@@ -765,11 +781,11 @@ export async function readThread(caller: CommandCaller, record: RecordRef, page:
     const gates = await workerGatesFor(client, office && shown.some((row) => row.authorKind === 'WORKER' || Boolean(row.replyToMessageId) || Boolean(row.correctsMessageId)) ? gateSites : [])
     // ---- B-TH-027: the reader's own reading (office and portal people; a link has none). B-TH-028: the office's head only (W08).
     const who = whoOf(context)
-    const reading = who && thread ? await readingOf(client, thread.id, who) : null
+    const reading = who && thread ? await readingOf(client, thread.id, who, words) : null
     // ---- B-TH-093: the office also reads the work state; a conversation marked done waits on nobody (it leaves the waiting views).
     const work = office && thread ? await client.thread.findUnique({ where: { id: thread.id }, select: { ownerId: true, doneAt: true, doneById: true } }) : null
     const fullHead = office ? await headOf(client, record, thread ? { ...thread, ownerId: work?.ownerId ?? null } : null, serverClock.now()) : undefined
-    const head = fullHead && work?.doneAt ? { ...fullHead, waiting: null } : fullHead
+    const head = fullHead ? withoutWaiting(work?.doneAt ? { ...fullHead, waiting: null } : fullHead, contact) : fullHead
     const done = office && work ? await doneOf(client, work) : undefined
     // ---- end B-TH-027 / B-TH-028
     // ---- B-TH-050: the office's page points at what its messages answer or correct (a portal or link reader: GET /portal/threads).
@@ -781,12 +797,12 @@ export async function readThread(caller: CommandCaller, record: RecordRef, page:
     }
     // tw-s S.1: a quote counts the files of what it quotes through the reader's own file walls (visibleAttachments).
     // owr-s1-3 s3.5: each thread's messages point within their own thread (the order's, each work order's).
-    const links = !office ? NO_LINKS : floorIds.length === 0 ? await messageLinksOf(client, thread!.id, shown, { sharedOnly: false, workerShown, visibleFiles: (fileIds) => visibleAttachments(client, context, fileIds) }) : await linksByThread(client, context, shown, (threadId) => (floor.byThread.has(threadId) ? gates.at(floor.byThread.get(threadId)!.siteId).open : workerShown))
+    const links = !office ? NO_LINKS : floorIds.length === 0 ? await messageLinksOf(client, thread!.id, shown, { sharedOnly: false, words, workerShown, visibleFiles: (fileIds) => visibleAttachments(client, context, fileIds) }) : await linksByThread(client, context, shown, words, (threadId) => (floor.byThread.has(threadId) ? gates.at(floor.byThread.get(threadId)!.siteId).open : workerShown))
     // ---- B-TH-079: the office reads which messages were erased, an inbound mail's skipped files and the mail waiting for a person.
     const erased = office ? await erasedAmong(client, shown) : new Set<string>()
     // tw-s S.5 ("Email details"): ONE read of the page's inbound mails — their skipped files and their details, the office's only.
     const inbound = office ? await inboundMailsOf(client, shown) : NO_INBOUND_MAILS
-    const waitingMail = office ? (thread ? await waitingMailOf(client, actor, thread.id) : null) : undefined
+    const waitingMail = office ? (thread && contactWords(contact) ? await waitingMailOf(client, actor, thread.id) : null) : undefined
     // owr-s1-3 s3.5: each work order's note is labelled ("For the floor", "For the floor · B-<code>"); s3.2: whom a shared message names.
     const basketCodes = office && floorIds.length > 0 ? await basketCodesOf(client, shown) : new Map<string, string>()
     const chatMentions = office ? await chatMentionIdsOf(client, shown.filter((row) => row.audience === 'PARTNER').map((row) => row.id)) : new Map<string, string[]>()
@@ -825,6 +841,7 @@ export async function readThread(caller: CommandCaller, record: RecordRef, page:
       ...(head ? { head } : {}),
       ...(waitingMail !== undefined ? { waitingMail } : {}),
       ...(done !== undefined ? { done } : {}), // B-TH-093
+      ...contact,
     }
     // ---- end B-TH-079
   })
@@ -954,6 +971,8 @@ export interface MessageInput {
   // `orderId` is the order changed (on its own thread: that order); `stillToDo` the steps still to do after it, when counted.
   readonly change?: { readonly causedById: string | null; readonly orderId: string; readonly stillToDo?: number; /* B-SA-052: told of the same act by another notice (B-PR-32) */ readonly alreadyTold?: readonly string[] }
   // ---- end B-SA-051
+  /** The designer's wall: people another notice tells of the same act, and who did it: no second bell item (a system note alone). */
+  readonly alreadyTold?: readonly string[] | undefined
   /** owr-s3-asks (N14): the approval request this message answers (approvals-out settle.ts): rides on thread.message_posted. */
   readonly approvalRequestId?: string | undefined
   // ---- B-SA-061: the part of its order the message is about (checked first: aboutProblems; the database checks it again). A
@@ -993,6 +1012,13 @@ export async function writeMessage(tools: ThreadTools, thread: ThreadRow, input:
   // ---- B-PR-08a: nothing is shared on a work order, a quality hold or a nonconformance (409 refusal/NOT_SHAREABLE, in words).
   if (audience === 'PARTNER' && !mayShare(thread.recordType)) throw notShareableRefusal()
   // ---- end B-PR-08a
+  // The designer's wall, the last door every message passes: nothing a factory designer does writes to the customer by itself.
+  if (input.direction === 'OUTBOUND' && tools.context?.audience === 'office' && designsSomewhere(actorOf(tools.context))) {
+    const wall = await wallScopeOf(tools.tx, thread)
+    assertTellsCustomer(tools.context, thread.recordType, wall)
+    // Never an e-mail, whatever the office opened: a designer who may write does so in the order's chat, where the office reads along.
+    if (input.channel === 'EMAIL' && designerStepOf(actorOf(tools.context), thread.recordType, wall) !== null) throw onlyOffice('ONLY_OFFICE')
+  }
   if (audience === 'PARTNER' && thread.partyId === null) throw new ConflictError('This record has no customer or supplier to share a message with.')
   // The brand wall: a service case that went to another customer after its thread was made (before modules/sales/service refused
   // that, or in a race with the first message): nothing the office writes on it reaches the first customer any more.
@@ -1089,7 +1115,7 @@ export async function writeMessage(tools: ThreadTools, thread: ThreadRow, input:
   const liveParty = livePartyOf(await wallScopeOf(tools.tx, thread))
   // B-SA-051: a change note names who made the change (never told of it), the order changed and the steps still to do.
   const change = input.change ? { causedById: input.change.causedById, orderId: input.change.orderId, ...(input.change.stillToDo !== undefined ? { stillToDo: input.change.stillToDo } : {}), /* B-SA-052 */ ...(input.change.alreadyTold && input.change.alreadyTold.length > 0 ? { alreadyTold: [...new Set(input.change.alreadyTold)] } : {}) } : {}
-  tools.emit(eventFor(messagePosted, { ...where, payload: { ...about, direction: input.direction, audience, partyId: liveParty, ...change, ...(input.approvalRequestId ? { approvalRequestId: input.approvalRequestId } : {}) /* owr-s3-asks */ } }))
+  tools.emit(eventFor(messagePosted, { ...where, payload: { ...about, direction: input.direction, audience, partyId: liveParty, ...change, ...(input.alreadyTold ? { alreadyTold: [...input.alreadyTold] } : {}), ...(input.approvalRequestId ? { approvalRequestId: input.approvalRequestId } : {}) /* owr-s3-asks */ } }))
   // B-W2a-20 (COL-006, COL-011): each person the note mentions (not its author) gets a mention row with the note (where
   // was I mentioned), follows the record unless they have a follow row (muted stays muted), and is told (the event).
   const told = mentions.filter((userId) => userId !== input.author.id)
@@ -1212,6 +1238,8 @@ export interface NoteInput {
   readonly about?: About | undefined
   // ---- B-CP-020: the writer's "Send it anyway" for words that look like a price (never for a note for the floor).
   readonly pricesInWordsOk?: boolean | undefined
+  /** The basket an answer to a basket's message is about (chat/floor.ts only: no route takes it): it stands in that basket's chat. */
+  readonly basket?: BasketAbout | undefined
 }
 
 // ---- B-CP-020 (customer page plan O5, L3; review F5): an office note or reply whose words look like a price is held once with a
@@ -1291,13 +1319,15 @@ export async function postNote(caller: CommandCaller, record: RecordRef, input: 
     async (tools) => {
       const { thread } = await ensureThread(tools, record, context.actorId)
       // The thread as it is now (made by this command or a racing one): its scope decides (B-PR-08a part 2: with its wall party).
-      if (!mayOnThread(actor, THREADS_POST, record.type, await wallScopeOf(tools.tx, thread))) throw new ForbiddenError()
+      const wall = await wallScopeOf(tools.tx, thread)
+      if (!mayOnThread(actor, THREADS_POST, record.type, wall)) throw new ForbiddenError()
+      const words = wordsWhere(actor, record.type, wall) // the designer's wall: what the note may answer, and quote
       if (thread.status !== 'OPEN') throw new InvalidStateError('This thread is closed; reopen it to write a note.')
       const issues = [
         ...(await attachmentProblems(tools.tx, context, thread, draft.attachments, 'OFFICE')),
         ...(floorRoom ? await floorRoomFileProblems(tools.tx, draft.attachments) : []), // session 5 N24
         ...(await mentionProblems(tools.tx, context, thread, draft.mentions, tools.now)),
-        ...(await messageLinkProblems(tools.tx, thread, links, { direction: 'INTERNAL_NOTE', channel: 'APP', forFloor: draft.forFloor })), // B-TH-050
+        ...(await messageLinkProblems(tools.tx, thread, links, { direction: 'INTERNAL_NOTE', channel: 'APP', forFloor: draft.forFloor, words })), // B-TH-050
         ...(await aboutProblems(tools.tx, actor, thread, input.about, 'OFFICE')), // B-SA-061
       ]
       if (issues.length > 0) throw new ValidationError('The note is not valid.', issues)
@@ -1313,13 +1343,14 @@ export async function postNote(caller: CommandCaller, record: RecordRef, input: 
         ...(input.amount ? { amount: input.amount } : {}), // B-TH-049
         ...links, // B-TH-050
         ...(input.about ? { about: input.about } : {}), // B-SA-061
+        ...(input.basket ? { basket: input.basket } : {}),
       })
       await clearDraftInCommand(tools, context.actorId, record) // B-TH-092
       const current = await tools.tx.thread.findUniqueOrThrow({ where: { id: thread.id }, select: THREAD_OFFICE })
       const attachments = await visibleAttachments(tools.tx, context, message.attachmentFileIds)
       // tw-s S.3 (B4): the answer's quote names a floor worker only through the site's gate, as the thread's read does.
       const gates = await workerGatesFor(tools.tx, links.replyToMessageId || links.correctsMessageId ? [thread.siteId] : [])
-      const linked = await messageLinksOf(tools.tx, thread.id, [message], { sharedOnly: false, workerShown: gates.at(thread.siteId).open, /* tw-s S.1 */ visibleFiles: (fileIds) => visibleAttachments(tools.tx, context, fileIds) }) // B-TH-050
+      const linked = await messageLinksOf(tools.tx, thread.id, [message], { sharedOnly: false, words, workerShown: gates.at(thread.siteId).open, /* tw-s S.1 */ visibleFiles: (fileIds) => visibleAttachments(tools.tx, context, fileIds) }) // B-TH-050
       return { thread: threadViewOf(current), message: messageViewOf(message, attachments, true, linked) }
     },
   )

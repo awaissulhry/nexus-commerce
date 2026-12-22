@@ -84,7 +84,12 @@ describe('LIST', () => {
     expect(asks.map((row) => row.id).sort()).toEqual([ASK.open, ASK.other].sort())
     // Sales here holds no files.upload: it reads the asks, it does not answer them.
     expect(asks[0]).toMatchObject({ recordType: 'SalesOrder', recordId: w.ids.so1, state: 'OPEN', dueOn: '2026-12-01', askedBy: { name: 'Made-up Bea' }, answered: null, may: { answer: false } })
-    expect(((await list('designer', w.ids.so1)).json().asks as Json[]).every((row) => row.may.answer === true)).toBe(true)
+    expect(((await list('answerer', w.ids.so1)).json().asks as Json[]).every((row) => row.may.answer === true)).toBe(true)
+    // The designer's wall: what the customer asks is its words to the office, and the answer goes to it at once: a designer reads none of it.
+    const mine = await list('designer', w.ids.so1)
+    expect(mine.json().asks).toEqual([])
+    expect(mine.body).not.toContain('Photos of the finished suit')
+    expect((await w.get('designer', `/sales/orders/${w.ids.so1}/files`)).body).not.toContain('Photos of the finished suit')
     expect(answer.body).not.toContain(ASK.withdrawn)
     const files = await w.get('sales', `/sales/orders/${w.ids.so1}/files`)
     expect(files.statusCode, files.body.slice(0, 300)).toBe(200)
@@ -95,21 +100,29 @@ describe('LIST', () => {
 describe('ANSWER', () => {
   const answer = (who: Parameters<OfficeWorld['post']>[0], askId: string, fileId: string, version = 1) => w.post(who, `/sales/customer-file-asks/${askId}/answer`, { fileId, version })
 
+  it('THE DESIGNER\'S WALL: a designer on the order answers no ask — nothing is shared, nothing is written; the office does', async () => {
+    const refused = await w.post('designer', `/sales/customer-file-asks/${ASK.open}/answer`, { fileId: FILE.officeOnly, version: 1 })
+    expect(refused.statusCode, refused.body).toBe(403)
+    expect(refused.json().error.issues).toEqual([expect.objectContaining({ path: 'refusal/DESIGNER_ONLY_OFFICE_SHARES' })])
+    expect((await w.admin<Json>(`SELECT visibility::text[] AS visibility FROM "StoredFile" WHERE id = $1`, [FILE.officeOnly]))[0]).toEqual({ visibility: ['OFFICE'] })
+    expect((await w.admin<Json>(`SELECT "answeredFileId", version FROM "CustomerFileAsk" WHERE id = $1`, [ASK.open]))[0]).toEqual({ answeredFileId: null, version: 1 })
+  })
+
   it('refuses another order\'s file, a file shared with another customer and a stale version, in words', async () => {
-    const other = await answer('designer', ASK.open, FILE.otherOrder)
+    const other = await answer('answerer', ASK.open, FILE.otherOrder)
     expect(other.statusCode).toBe(400)
     expect(other.json().error.message).toBe(FILE_NOT_OF_ORDER)
     // owr-s2-9b (moved pin: an office-only file is no longer refused — the answer shares it, below): another customer's file is.
-    const otherCustomer = await answer('designer', ASK.open, FILE.otherCustomer)
+    const otherCustomer = await answer('answerer', ASK.open, FILE.otherCustomer)
     expect(otherCustomer.statusCode).toBe(400)
     expect(otherCustomer.json().error.message).toBe(FILE_OTHER_CUSTOMER)
-    expect((await answer('designer', ASK.open, FILE.shared, 7)).statusCode).toBe(409)
+    expect((await answer('answerer', ASK.open, FILE.shared, 7)).statusCode).toBe(409)
   })
 
   it('owr-s3-asks: a file removed from the order answers no ask, in words; put back, it may again', async () => {
     const move = (status: 'REMOVED' | 'AVAILABLE') => w.admin(`UPDATE "StoredFile" SET status = $2::"FileStatus", version = version + 1, "updatedAt" = now() WHERE id = $1`, [FILE.shared, status])
     await move('REMOVED')
-    const gone = await answer('designer', ASK.open, FILE.shared)
+    const gone = await answer('answerer', ASK.open, FILE.shared)
     expect(gone.statusCode).toBe(409)
     expect(gone.json().error.message).toBe(FILE_REMOVED)
     const [ask] = await w.admin<{ answeredFileId: string | null }>(`SELECT "answeredFileId" FROM "CustomerFileAsk" WHERE id = $1`, [ASK.open])
@@ -118,7 +131,7 @@ describe('ANSWER', () => {
   })
 
   it('owr-s2-9b: an office-only file of THIS order answers the ask and is shared with THE ASK\'S customer in the same command (files.upload)', async () => {
-    const done = await answer('designer', ASK.other, FILE.officeOnly)
+    const done = await answer('answerer', ASK.other, FILE.officeOnly)
     expect(done.statusCode, done.body.slice(0, 300)).toBe(200)
     expect(done.json().ask).toMatchObject({ id: ASK.other, state: 'ARRIVED', round: 1, again: null, accepted: null, answered: { file: { id: FILE.officeOnly } } })
     const file = (await w.admin<Json>(`SELECT visibility::text[] AS visibility, "partyId" FROM "StoredFile" WHERE id = $1`, [FILE.officeOnly]))[0]!
@@ -130,19 +143,19 @@ describe('ANSWER', () => {
 
 
   it('a file of THIS order shared with THIS customer answers it: ARRIVED, once; the log row on the order', async () => {
-    const done = await answer('designer', ASK.open, FILE.shared)
+    const done = await answer('answerer', ASK.open, FILE.shared)
     expect(done.statusCode, done.body.slice(0, 300)).toBe(200)
-    expect(done.json().ask).toMatchObject({ id: ASK.open, version: 2, state: 'ARRIVED', answered: { by: { name: 'Made-up designer' }, file: { id: FILE.shared, name: 'Made-up finished suit.pdf' } }, may: { answer: false } })
+    expect(done.json().ask).toMatchObject({ id: ASK.open, version: 2, state: 'ARRIVED', answered: { by: { name: 'Made-up answerer' }, file: { id: FILE.shared, name: 'Made-up finished suit.pdf' } }, may: { answer: false } })
     const row = (await w.admin<Json>(`SELECT "answeredFileId", "answeredById", version FROM "CustomerFileAsk" WHERE id = $1`, [ASK.open]))[0]!
-    expect(row).toMatchObject({ answeredFileId: FILE.shared, answeredById: w.people.designer, version: 2 })
+    expect(row).toMatchObject({ answeredFileId: FILE.shared, answeredById: w.people.answerer, version: 2 })
     // owr-s2-fx8: this ask's row — the owr-s2-9b case above answered ASK.other on the same order (its own row).
     const log = await w.admin<Json>(`SELECT action, after FROM "AuditLog" WHERE "tenantId" = $1 AND "recordType" = 'SalesOrder' AND "recordId" = $2 AND action = 'orders.customerFileAsk.answer' AND after->>'askId' = $3`, [w.tenant, w.ids.so1, ASK.open])
     expect(log).toHaveLength(1)
     expect(log[0]!.after).toMatchObject({ askId: ASK.open, what: 'Photos of the finished suit', fileId: FILE.shared, fileName: 'Made-up finished suit.pdf' })
     // Once: the answer never changes.
-    expect((await answer('designer', ASK.open, FILE.shared, 2)).statusCode).toBe(409)
+    expect((await answer('answerer', ASK.open, FILE.shared, 2)).statusCode).toBe(409)
     // A withdrawn ask is not answered.
-    expect((await answer('designer', ASK.withdrawn, FILE.shared, 2)).statusCode).toBe(409)
+    expect((await answer('answerer', ASK.withdrawn, FILE.shared, 2)).statusCode).toBe(409)
   })
 })
 
@@ -157,7 +170,7 @@ describe('WALLS', () => {
     expect((await w.post('sales', `/sales/customer-file-asks/${ASK.other}/answer`, { fileId: FILE.shared, version: 1 })).statusCode).toBe(403)
   })
 
-  it('the designer on the order reads its asks (orders.view.own while on it); neither right: 403', async () => {
+  it('the designer on the order may ask for the list (it is empty for them: the designer\'s wall); neither right: 403', async () => {
     expect((await list('designer', w.ids.so1)).statusCode).toBe(200)
     expect((await list('nobody', w.ids.so1)).statusCode).toBe(403)
     expect((await w.post('nobody', `/sales/customer-file-asks/${ASK.other}/answer`, { fileId: FILE.shared, version: 1 })).statusCode).toBe(403)
@@ -186,10 +199,10 @@ describe('owr-s2-2 web B\'s ask: the office order read gives each line its mater
 describe('owr-s2-9b: the customer asked again', () => {
   it('an asked-again ask is refused ("answer its next round"); the list shows round 2 with the customer\'s why, round 1 left out', async () => {
     await w.planted([{ sql: `INSERT INTO "RecordFollower" (id, "tenantId", "recordType", "recordId", "userId", reason) VALUES ($1, $2, 'SalesOrder', $3, $4, 'ADDED')`, values: [newId(), w.tenant, w.ids.so3, w.people.designer] }])
-    const refused = await w.post('designer', `/sales/customer-file-asks/${ROUND.first}/answer`, { fileId: FILE.shared, version: 3 })
+    const refused = await w.post('answerer', `/sales/customer-file-asks/${ROUND.first}/answer`, { fileId: FILE.shared, version: 3 })
     expect(refused.statusCode).toBe(409)
     expect(refused.json().error.message).toBe('The customer asked again: answer its next round.')
-    const asks = (await list('designer', w.ids.so3)).json().asks as Json[]
+    const asks = (await list('answerer', w.ids.so3)).json().asks as Json[]
     expect(asks.map((row) => row.id)).not.toContain(ROUND.first)
     expect(asks.find((row) => row.id === ROUND.second)).toMatchObject({ state: 'OPEN', round: 2, again: { times: 1, why: 'The logo is cut off on the left' }, answered: null, accepted: null, may: { answer: true } })
   })

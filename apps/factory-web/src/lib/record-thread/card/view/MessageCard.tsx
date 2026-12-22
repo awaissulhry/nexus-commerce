@@ -94,6 +94,9 @@ export interface CardActions {
   onShowFile?: (fileId: string, to: 'brand' | 'floor') => void
   /** Next round PR-11 (D2 = A): "Hide from the brand" · "Hide from the floor" on a paper Show let through, for the same people (`mayHide`). Absent: no button. */
   onHideFile?: (fileId: string, from: 'brand' | 'floor') => void
+  /** The designer's wall: the host's small button at a message's corner ("Pass to Dina"), and its line under the words ("passed on by Sam"). */
+  quickOf?: (message: CardMessage) => ReactNode
+  noteOf?: (message: CardMessage) => ReactNode
 }
 
 /** tw- W2.2: a row whose door the host does not give is not drawn. */
@@ -263,6 +266,18 @@ export function MessageCard({
       ),
     })
   }
+  const wall = readOnly ? null : (actions?.noteOf?.(message) ?? null)
+  if (wall !== null) {
+    end.push({
+      key: 'wall',
+      draw: (foot) => (
+        <p className="fw-rt-bline is-quiet">
+          {wall}
+          {foot}
+        </p>
+      ),
+    })
+  }
   const mail = message.email // tw- W2.2: its To · Cc · Subject live in the menu's Email details
   if (mail?.status === 'BOUNCED' || mail?.status === 'COMPLAINED' || mail?.status === 'FAILED') {
     end.push({
@@ -377,7 +392,7 @@ export function MessageCard({
       run={place}
       flash={flash}
       readOnly={readOnly}
-      menu={{ rows: menu, onPick: pick, answerHref: message.ask ? (actions?.answerHref?.(message.ask.requestId) ?? null) : null }}
+      menu={{ rows: menu, onPick: pick, answerHref: message.ask ? (actions?.answerHref?.(message.ask.requestId) ?? null) : null, extra: readOnly ? null : actions?.quickOf?.(message) }}
       // F-SA-265: a message about a part of its record (a line, a shipment…) jumps back to its row on the page.
       top={
         <>

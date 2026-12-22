@@ -1,5 +1,7 @@
 {
   "ready": {
+    "inPackage_one": "{count} pezzo è chiesto in un pacco",
+    "inPackage_other": "{count} pezzi sono chiesti in un pacco",
     "title": "Pronti da spedire",
     "info": "Ogni ordine con capi pronti e non ancora su una spedizione, per cliente. Clicca una casella per scegliere un ordine · la casella accanto a un cliente sceglie tutti i suoi ordini · i pulsanti compaiono sopra l'elenco.",
     "answer": "Spunta ordini di un cliente. Partono in una spedizione.",

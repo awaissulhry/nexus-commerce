@@ -11,6 +11,8 @@ import { readOfficeReached, withRecordParty } from '../../../platform/files/file
 import { isLiveFile } from '../../../platform/files/live' // owr-s3-asks
 import { fileLivePartyId, fileRecordScope, reachesFileRecord } from '../../../platform/files/record-scope'
 import { normaliseVisibility } from '../../../platform/files/rules' // owr-s2-9b
+import { assertTellsCustomer } from '../../../platform/threads/designer-wall' // the designer's wall
+import { readsCustomerWords, wallScopeOf } from '../../../platform/threads/records'
 import { writeQuietLine } from '../../../platform/threads/quiet-lines' // owr-s2-9b: a file the customer can open now says so in the chat
 import { quietText } from '@nexus/factory-domain/threads/quiet-lines' // owr-s2-c6: S1's args, cut to 100 characters
 import type { FactoryClient } from '@nexus/factory-db'
@@ -53,8 +55,13 @@ async function assertSeesRecord(db: Reader, context: OfficeContext, record: { re
   return assertSees(db, context, ORDERS_VIEW, scope, record.recordType === 'SalesOrder' ? { salesOrderId: record.recordId } : { requestId: record.recordId }, what)
 }
 
-/** The office views of one record's listed asks, for a caller that already passed the record's wall. */
+/**
+ * The office views of one record's listed asks, for a caller that already passed the record's wall. The designer's wall: what a customer asks
+ * for is its words to the office — a factory designer reads none of it until the office lets them write to it (the office asks them for the file).
+ */
 export async function officeAsksOfRecord(db: Reader, context: OfficeContext, record: { readonly recordType: FileAskRecord; readonly recordId: string }, now: Date): Promise<OfficeFileAskView[]> {
+  const at = await recordScopeOf(db, record)
+  if (at && !readsCustomerWords(actorOf(context), record.recordType, await wallScopeOf(db, { recordType: record.recordType, recordId: record.recordId, companyId: at.companyId, siteId: null, partyId: at.partyId }))) return []
   const rows: OfficeAskRow[] = await db.customerFileAsk.findMany({ where: LISTED_WHERE(record), select: OFFICE_ASK_COLUMNS, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
   return officeViewsOf(db, actorOf(context), context.tenantId, rows, businessDate(now))
 }
@@ -88,6 +95,8 @@ export async function answerCustomerAsk(caller: CommandCaller, askId: string, bo
     // The order's wall, with the ask's own not-found words (an ask of an order out of reach is as unknown as a wrong id).
     await assertSeesRecord(db, context, row, 'File ask')
     if (!reachesFileRecord(actor, FILES_UPLOAD, await fileRecordScope(db, context.tenantId, row), row.companyId)) throw new ForbiddenError('You may not add files to this order.')
+    // The designer's wall: the answer shows the file to the customer at once.
+    assertTellsCustomer(context, row.recordType, await wallScopeOf(db, { recordType: row.recordType, recordId: row.recordId, companyId: row.companyId, siteId: null, partyId: row.partyId }), 'ONLY_OFFICE_SHARES')
     return row
   })
   const state = stateOf(ask)

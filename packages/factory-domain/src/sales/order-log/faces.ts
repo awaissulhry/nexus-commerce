@@ -244,6 +244,11 @@ export const ORDER_LOG_ACTIONS = [
   'NOTICE_ANSWERED',
   'FILES_DOWNLOADED',
   'DESIGNER_GIVEN',
+  // The designer's wall: the customer asked the office for help with the graphics; the designer gave the design to the office.
+  'GRAPHICS_ASKED',
+  'DESIGN_READY',
+  'DESIGNER_CONTACT',
+  'DESIGNER_PASS',
   'CHANGED_ON_FLOOR',
   // owr-s5-29/30 (S5, S2's yes 2026-12-02): the office kept a floor photo inside (P fplus.js:215 fphKeep, internal) — office only.
   'FLOOR_PHOTO_KEPT',
@@ -329,6 +334,10 @@ export const ACTION_ICONS: Readonly<Record<OrderLogAction, string>> = Object.fre
   NOTICE_ANSWERED: 'hand-coins',
   FILES_DOWNLOADED: 'download',
   DESIGNER_GIVEN: 'user-plus',
+  GRAPHICS_ASKED: 'image',
+  DESIGN_READY: 'image',
+  DESIGNER_CONTACT: 'lock',
+  DESIGNER_PASS: 'send',
   CHANGED_ON_FLOOR: 'factory',
   FLOOR_PHOTO_KEPT: 'lock',
   FLOOR_PHOTO_SHARED: 'send',
@@ -434,6 +443,10 @@ const ACTION_KEYS: Readonly<Record<string, OrderLogAction>> = Object.freeze({
   'orders.paymentNotice.answer': 'NOTICE_ANSWERED',
   'orders.files.zip': 'FILES_DOWNLOADED',
   'orders.designer.give': 'DESIGNER_GIVEN',
+  'orders.designer.ask': 'GRAPHICS_ASKED',
+  'orders.design.ready': 'DESIGN_READY',
+  'orders.designer.contact': 'DESIGNER_CONTACT',
+  'orders.designer.pass': 'DESIGNER_PASS',
   // S5 owb-fl2 (ask 09:28): a basket moved on the floor, the move taken back, its route changed, its route set back to normal —
   // ONE office word "Changed on the floor" (_owb-fl-common § 4).
   'production.baskets.move': 'CHANGED_ON_FLOOR',

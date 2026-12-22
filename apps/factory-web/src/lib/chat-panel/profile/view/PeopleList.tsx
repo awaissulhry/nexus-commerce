@@ -50,6 +50,8 @@ export interface PeopleListModel {
   readonly problem: boolean
   /** The office owner's link to People by customer; null: no link. */
   readonly peopleByCustomerHref: string | null
+  /** The designer's wall (office): a factory designer's contact with this chat's customer, with its small menu; null or absent: nothing on that row. */
+  readonly contactOf?: (person: PersonRow) => ReactNode
 }
 
 export interface PeopleListActions {
@@ -198,7 +200,9 @@ export function PeopleList({ model, actions = {} }: { readonly model: PeopleList
             const name = faceName(person, factory)
             return row(
               person,
-              end === 'madeIt' ? (
+              <>
+              {model.contactOf?.(person) ?? null}
+              {end === 'madeIt' ? (
                 <span className="fw-cpp-made">{t('info.madeIt')}</span>
               ) : end === 'takeOut' && person.userId ? (
                 <button
@@ -211,7 +215,8 @@ export function PeopleList({ model, actions = {} }: { readonly model: PeopleList
                 >
                   <X size={16} aria-hidden />
                 </button>
-              ) : null,
+              ) : null}
+              </>,
               isNew,
               isNew ? <span className="fw-cpp-added">{t('info.added')}</span> : null,
             )

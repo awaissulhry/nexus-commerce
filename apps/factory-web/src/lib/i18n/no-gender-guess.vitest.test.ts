@@ -79,9 +79,9 @@ describe('the Italian words never guess a person\'s gender (video look CUS-00-it
     }
   })
 
-  it('PR-16: the sign-in\'s code step says the address has an invitation, never that a person "è invitato"', () => {
-    expect(CATALOGUE.it['portal-signin']?.['code.sent']).toBe('Se {email} ha un invito, abbiamo mandato un link e un codice. Valgono 15 minuti.')
-    expect(CATALOGUE.en['portal-signin']?.['code.sent']).toBe('If {email} is invited, we sent a link and a code. They work for 15 minutes.')
+  it('PR-16: the sign-in\'s code step speaks of the address, never of a person ("è invitato"), and tells nobody who has a login', () => {
+    expect(CATALOGUE.it['portal-signin']?.['code.sent']).toBe('Se conosciamo {email}, una e-mail è in arrivo. Il link e il codice valgono 15 minuti. Potete chiedere di nuovo tra 1 minuto.')
+    expect(CATALOGUE.en['portal-signin']?.['code.sent']).toBe('If we know {email}, a mail is on its way. Its link and its code work for 15 minutes. You can ask again in 1 minute.')
   })
 
   it('the portal\'s My access asks the reader\'s admin by name, never "a lui"', () => {

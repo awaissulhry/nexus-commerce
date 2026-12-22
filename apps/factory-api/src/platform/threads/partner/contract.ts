@@ -53,6 +53,8 @@ export const partnerMessageView = output({
     mine: z.boolean(),
     /** owr-s1-1: a factory writer the portal does not name ("The factory"). Optional for the web's typed demo data. */
     hidden: z.boolean().optional(),
+    /** The designer's wall: the office wrote it for one of its designers ("from our designer"); never who. */
+    fromDesigner: z.boolean().optional(),
   }),
   /**
    * owr-s1-2 (the S1 lead's contract change; look rows r19, r20): the writer's Face key — the key the profile route opens: `u:<userId>`

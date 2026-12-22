@@ -267,7 +267,6 @@ export function PortalThread({ type, id, focus = false, title, onRecord, onMissi
       if (refusal) {
         key.current = null
         setAskDesigner(false)
-        if (refusal === 'thread.designer.noDesigner') setDesignerName(null)
         setFailed(t(refusal))
         return false
       }

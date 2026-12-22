@@ -9,26 +9,23 @@ import {
   changedFields,
   companyNameOf,
   LOGO_CONTENT_TYPES,
-  LOGO_FILE_KIND,
-  logoUploadProblems,
   NO_BRANDING,
   publicLogoPath,
   shownNames,
   type BrandingValues,
   type LogoContentType,
 } from '@nexus/factory-domain/branding/rules'
-import { DomainError, ForbiddenError, InvalidStateError, NotFoundError, UnauthenticatedError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { DomainError, ForbiddenError, NotFoundError, UnauthenticatedError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { command, type CommandCaller, type CommandTools } from '../../core/command'
 import { actorOf, SYSTEM_ACTOR_ID, type LinkContext, type OfficeContext, type RequestContext } from '../../core/context'
 import type { FileView } from '../files/contract'
-import { completeUpload, getFile, requestUpload, systemCallerOf } from '../files/files'
-import { normaliseContentType } from '../files/rules'
-import { processFiles } from '../files/service'
+import { systemCallerOf } from '../files/files'
 import { systemContext } from '../outbox/system'
 import { logoBytes, usableLogoFile, type LogoBytes } from './logo'
+import { announcePicture, keepPicture, type PictureHome } from './picture-upload'
 
 /**
  * Company branding (B-W2b-161; PLT-228, SAL-064; design admin.documents › Branding, portal.signin › brand head,
@@ -39,8 +36,8 @@ import { logoBytes, usableLogoFile, type LogoBytes } from './logo'
  *                                                     version read (none for a company without one); ONE command, audited
  *                                                     before → after, `company_branding.changed` naming the fields
  *   POST /branding/:companyId/logo                    documents.branding.manage + files.upload: a PNG or JPEG of at most
- *        …/logo/:fileId/complete                       1 MiB (record CompanyBranding, kind PHOTO, office only), confirmed and
- *                                                     checked by its first bytes; it becomes the logo only when saved
+ *        …/logo/:fileId/complete                       1 MiB (record CompanyBranding, kind PHOTO, office only), confirmed,
+ *                                                     opened and written again; it becomes the logo only when saved
  *   GET  /branding/public/:companyId                  anyone: what the portal's sign-in page shows before anything is typed
  *   GET  /branding/public/:companyId/logo/:fileId     anyone: the picture, only while it is that company's logo
  *   GET  /link/branding                               a link session: its sender's branding (the link page's head)
@@ -224,35 +221,19 @@ export async function saveBranding(caller: CommandCaller, companyId: string, bod
 
 // ---- the logo's upload ----------------------------------------------------------------------------------------------------
 
+const logoHome = (companyId: string): PictureHome => ({ companyId, recordType: BRANDING_RECORD_TYPE, recordId: companyId })
+
 /** POST /branding/:companyId/logo: the picture announced; its bytes go straight to the store with the presigned PUT. */
 export async function announceLogo(caller: CommandCaller, companyId: string, body: LogoUploadBody, idempotencyKey?: string) {
-  const context = officeOf(caller)
-  assertMay(context, companyId, BRANDING_MANAGE, FILES_UPLOAD)
-  const problems = logoUploadProblems(body)
-  if (problems.length > 0) throw new ValidationError('The logo is not valid.', problems)
-  return requestUpload(
-    processFiles(),
-    caller,
-    { companyId, recordType: BRANDING_RECORD_TYPE, recordId: companyId, kind: LOGO_FILE_KIND, originalName: body.originalName, contentType: normaliseContentType(body.contentType), sizeBytes: body.sizeBytes, sha256: body.sha256 },
-    idempotencyKey,
-    { viaModule: true },
-  )
+  assertMay(officeOf(caller), companyId, BRANDING_MANAGE, FILES_UPLOAD)
+  return announcePicture(caller, logoHome(companyId), body, idempotencyKey)
 }
 
-/** POST /branding/:companyId/logo/:fileId/complete: confirmed, then checked by its first bytes. */
+/** POST /branding/:companyId/logo/:fileId/complete: confirmed, opened and written again (./picture-upload.ts): the file the branding may name. */
 export async function completeLogo(caller: CommandCaller, companyId: string, fileId: string, idempotencyKey?: string): Promise<{ file: FileView; logo: { fileId: string; contentType: LogoContentType } }> {
-  const context = officeOf(caller)
-  assertMay(context, companyId, BRANDING_MANAGE, FILES_UPLOAD)
-  const before = isUuid(fileId)
-    ? await caller.withClient((client) => client.storedFile.findFirst({ where: { id: fileId, recordType: BRANDING_RECORD_TYPE, recordId: companyId, kind: LOGO_FILE_KIND }, select: { id: true } }))
-    : null
-  if (!before) throw new NotFoundError('File not found.')
-  const file = await completeUpload(processFiles(), caller, fileId, idempotencyKey, { viaModule: true })
-  if (file.status !== 'AVAILABLE') throw new InvalidStateError(`The picture is not available (${file.quarantineReason ?? file.status.toLowerCase()}): upload it again.`)
-  const stored = await caller.withClient((client) => usableLogoFile(client, companyId, fileId))
-  const bytes = stored ? await logoBytes(caller, stored) : null
-  if (!bytes) throw new ValidationError('The logo cannot be used.', [{ path: 'params/fileId', message: 'This file is not a PNG or JPEG picture (its first bytes say otherwise), or the file store did not answer.' }])
-  return { file: await getFile(caller, fileId), logo: { fileId, contentType: bytes.contentType } }
+  assertMay(officeOf(caller), companyId, BRANDING_MANAGE, FILES_UPLOAD)
+  const file = await keepPicture(caller, logoHome(companyId), fileId, idempotencyKey)
+  return { file, logo: { fileId: file.id, contentType: file.contentType as LogoContentType } }
 }
 
 // ---- anyone, and link sessions --------------------------------------------------------------------------------------------

@@ -103,11 +103,16 @@ describe('owr-s1-3 s3.4 chat and person profiles', { timeout: SLOW_TEST_TIMEOUT_
     expect(ownerKeys).toContain(`Party:${world.p1}`)
     expect(ownerKeys).not.toContain(`Party:${world.p3}`)
     // The portal: a factory person given to the brand — the reader's own General first; never another customer's.
-    await pooled(h, world, world.p1, world.office.designer)
-    const card = await buyer.get(`/portal/chat/people/u:${world.office.designer}`)
+    await pooled(h, world, world.p1, world.office.sales)
+    const card = await buyer.get(`/portal/chat/people/u:${world.office.sales}`)
     expect(card.status, JSON.stringify(card.body)).toBe(200)
     expect(card.body.chats[0].key).toMatchObject({ recordType: 'Party', recordId: world.p1 })
     expect(JSON.stringify(card.body)).not.toContain(world.p3)
+    // The designer's wall: a factory designer given to the brand is nobody the brand knows — an unknown person, no name, no chat.
+    await pooled(h, world, world.p1, world.office.designer)
+    const unknown = await buyer.get(`/portal/chat/people/u:${world.office.designer}`)
+    expect(unknown.status, JSON.stringify(unknown.body)).toBe(404)
+    expect(JSON.stringify(unknown.body)).not.toContain('Dario')
   })
 
   it('chats with this person lists only chats the READER may read (ORDER WALL + GROUP WALL)', async () => {
@@ -119,6 +124,8 @@ describe('owr-s1-3 s3.4 chat and person profiles', { timeout: SLOW_TEST_TIMEOUT_
     await written(h, world, { type: 'SalesOrder', id: order }, { bodyText: 'So one', direction: 'OUTBOUND', channel: 'PORTAL' })
     await written(h, world, { type: 'SalesOrder', id: order2 }, { bodyText: 'So two', direction: 'OUTBOUND', channel: 'PORTAL' })
     await written(h, world, { type: 'ChatGroup', id: group }, { bodyText: 'Group', direction: 'OUTBOUND', channel: 'PORTAL' })
+    // The office's own words on SO-0001: what the designer reads of that chat (the designer's wall).
+    await written(h, world, { type: 'SalesOrder', id: order }, { bodyText: 'So one, a note of the office' })
     const designer = officeAs(h, world, world.office.designer, everywhere(DESIGNER))
     const card = await personProfile(designer, `u:${world.people.buyer.id}`)
     const keys = card.chats.map((chat) => `${chat.key.recordType}:${chat.key.recordId}`)

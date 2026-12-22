@@ -151,12 +151,14 @@ export interface SessionRow {
   phone: boolean
   startedAt: string
   lastSeenAt: string
+  /** "Keep me signed in": the day it ends (ISO); null: an ordinary session. */
+  keptUntil?: string | null
 }
 
 /** This browser first, then the most recently used. */
 export function sessionRows(sessions: readonly PortalSessionRow[]): SessionRow[] {
   return sessions
-    .map((row) => ({ id: row.id, current: row.current, ...deviceOf(row.userAgent), startedAt: row.createdAt, lastSeenAt: row.lastSeenAt }))
+    .map((row) => ({ id: row.id, current: row.current, ...deviceOf(row.userAgent), startedAt: row.createdAt, lastSeenAt: row.lastSeenAt, keptUntil: row.kept ? row.absoluteExpiresAt : null }))
     .sort((a, b) => (a.current !== b.current ? (a.current ? -1 : 1) : b.lastSeenAt.localeCompare(a.lastSeenAt)))
 }
 

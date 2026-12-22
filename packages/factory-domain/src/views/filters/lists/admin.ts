@@ -134,18 +134,6 @@ export const NUMBER_SERIES_FILTERS = listFilters({
   ],
 })
 
-/** The layouts of the documents. */
-export const DOCUMENT_TEMPLATE_FILTERS = listFilters({
-  list: 'admin.documents.templates',
-  fields: [
-    { key: 'kind', kind: 'choice', codes: true },
-    { key: 'language', kind: 'choice', codes: true },
-    { key: 'inUse', kind: 'choice', values: ['OWN', 'FIXED'] },
-    { key: 'draft', kind: 'choice', values: YES_NO },
-    { key: 'changed', kind: 'day', words: [...PAST, 'none'] },
-  ],
-})
-
 /** The words of the mails Nexus sends by itself. */
 export const MAIL_TEMPLATE_FILTERS = listFilters({
   list: 'admin.documents.mail',

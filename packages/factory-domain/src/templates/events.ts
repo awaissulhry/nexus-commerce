@@ -1,37 +1,39 @@
 import { z } from 'zod'
 import { defineEvent } from '../events/define'
-import { DOCUMENT_TEMPLATE_KINDS } from './documents'
 import { MAIL_EVENTS } from './mail'
 
 /**
  * Templates' events (B-W2b-422; PLT-231, PLT-232, COL-016). apps/factory-api's platform/templates emits them in the command
  * that changes a template; none carries a template's words:
- *   document_template.changed   a version of a company's document template was written, changed, published, retired or a
- *                               draft deleted: Documents & numbering › Document templates and an open editor read again.
- *   email_template.changed      the same for an e-mail template (a company's own or every company's: companyId null).
+ *   document_look.changed       how a company's papers look: a version was written, changed, put into use, stopped, taken back or
+ *                               thrown away: Documents & numbering › How papers look and an open designer read again.
+ *   email_template.changed      a version of an e-mail template was written, changed, published, retired or a draft deleted (a company's own or every company's: companyId null).
  *   saved_reply.changed         a saved reply was written, changed or deleted (shared: the office's; else a person's own).
  */
 
 export const TEMPLATE_CHANGES = ['CREATED', 'EDITED', 'PUBLISHED', 'RETIRED', 'DELETED'] as const
 export type TemplateChange = (typeof TEMPLATE_CHANGES)[number]
 
+export const LOOK_CHANGES = ['CREATED', 'EDITED', 'USED', 'STOPPED', 'RESUMED', 'TAKEN_BACK', 'DELETED'] as const
+export type LookChange = (typeof LOOK_CHANGES)[number]
+
 export const REPLY_CHANGES = ['CREATED', 'EDITED', 'DELETED'] as const
 export type ReplyChange = (typeof REPLY_CHANGES)[number]
 
 export const events = [
   defineEvent({
-    type: 'document_template.changed',
+    type: 'document_look.changed',
     context: 'templates',
-    description: "A version of a company's document template was written, changed, published or retired, or a draft deleted.",
+    description: "How a company's papers look: a version was written, changed, put into use, stopped, taken back or thrown away.",
     payload: z.strictObject({
-      templateId: z.uuid(),
+      lookId: z.uuid(),
       companyId: z.uuid(),
-      kind: z.enum(DOCUMENT_TEMPLATE_KINDS),
-      language: z.string().length(2),
+      /** The customer it is for (only people who reach that customer get the message); absent: everybody. */
+      partyId: z.uuid().optional(),
       revision: z.number().int().min(1),
-      change: z.enum(TEMPLATE_CHANGES),
+      change: z.enum(LOOK_CHANGES),
     }),
-    live: { permission: 'documents.view', fields: ['templateId', 'companyId', 'kind', 'language', 'revision', 'change'] },
+    live: { permission: 'documents.view', fields: ['lookId', 'companyId', 'revision', 'change'] },
   }),
   defineEvent({
     type: 'email_template.changed',

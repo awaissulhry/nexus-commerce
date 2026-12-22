@@ -48,6 +48,8 @@ export interface PeopleTabProps {
   readonly privacy?: { readonly model: PrivacyModel; readonly actions?: PrivacyActions | undefined } | null | undefined
   /** F-CA-209: Made-to-measure's windows (New measurements, Send a measurement link); null: none mounted. */
   readonly mtm?: PeopleMtm | null | undefined
+  /** Who of the customer can sign in, and the acts on each login (the container's card; null: this reader sees no logins). */
+  readonly logins?: ReactNode
   /** owb-of7 step 3: the card "Factory people" (the container's; null: not read, or the read refused this reader). */
   readonly factory?: ReactNode
   /** owr-s2-10 (O12): the factory's people given to this customer, as faces beside the customer's (null: not read / refused). */
@@ -69,7 +71,7 @@ export function PeopleTab(props: PeopleTabProps) {
   )
 }
 
-function PeopleTabBody({ model, actions, portal, recordHref, mtm, privacy, factory, factoryPeople, byCustomerHref, detailsHidden }: PeopleTabProps) {
+function PeopleTabBody({ model, actions, portal, recordHref, mtm, privacy, logins, factory, factoryPeople, byCustomerHref, detailsHidden }: PeopleTabProps) {
   const t = useT('customer-people')
   if (!model)
     return (
@@ -92,10 +94,11 @@ function PeopleTabBody({ model, actions, portal, recordHref, mtm, privacy, facto
           the customer, 3 of the factory work for this customer." — with its People by customer door; no extra line of facts and chips. */}
       <PeopleLine faces={faces} byCustomerHref={byCustomerHref} />
       {detailsHidden ? <Banner tone="info" title={t('detailsHidden')} /> : null}
+      {logins}
       {/* owr-s2-10 (O12; prototype rec.js custBody people): ONE People section of faces — the customer's and the factory's together;
           the full table (e-mail, portal, personal data, each person's acts) and the Factory people card in ONE closed "More". owr-s2-18:
           the facts and the chips of what waits on us (each a door to exactly its rows) open that "More". */}
-      <PeopleFaces faces={faces} customer={model.name} />
+      <PeopleFaces faces={faces} customer={model.name} onAdd={model.can.manage && model.editable ? actions?.onAddContact : undefined} />
       <Disclosure id={PEOPLE_MORE_ID} className="fw-ca-more" summary={t('faces.more')}>
         <PeopleAnswer answer={model.answer} filter={model.filter} onChip={onChip} />
         <PeopleSection model={model} actions={actions} recordHref={recordHref} />

@@ -154,4 +154,12 @@ describe('portal mails', () => {
     expect(() => composePortalMail({ template: PORTAL_MAIL_TEMPLATES.step_up, recipientName: 'A', portalName: 'S', code: '12345', expiresAt: NOW }, context)).toThrow()
     expect(() => composePortalMail({ template: PORTAL_MAIL_TEMPLATES.sign_in, recipientName: 'A', portalName: 'S', code: '123456', link: 'javascript:alert(1)', expiresAt: NOW }, context)).toThrow()
   })
+  it('says that a device was signed out after wrong passwords, and what to do; no code and no link in it', () => {
+    for (const locale of ['en', 'it'] as const) {
+      const mail = composePortalMail({ template: PORTAL_MAIL_TEMPLATES.tries_ended, recipientName: 'Anna', portalName: 'Seed Factory', tries: 10 }, { ...context, locale })
+      expect(mail.subject).toContain('Seed Factory')
+      expect(mail.text).toContain('10')
+      expect(mail.text.replace(context.privacyUrl, '')).not.toMatch(/https?:|\d{6}/)
+    }
+  })
 })

@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { CircleOff, Hash, Lock } from 'lucide-react'
 import { Banner, Card, Disclosure, EmptyState, Field, KeyValue } from '@nexus/ui/components'
 import { IdentityCell, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
-import { Button, Input, Pill, SegmentedControl, Select, Tag, TokenChip } from '@nexus/ui/primitives'
+import { Button, Input, Pill, Select, Tag, TokenChip } from '@nexus/ui/primitives'
 import { DetailModal, Modal, Textarea } from '../../../../lib/i18n/ds-parts'
 import { DOCUMENT_KINDS, isFiscalKind } from '@nexus/factory-domain/numbering/kinds'
 import { formatDate, formatDateTime } from '../../../../lib/i18n/format'
@@ -47,16 +47,16 @@ import {
   yearNow,
   YEAR_TOKENS,
   type DocumentsDialog,
-  type DocumentsView as ViewName,
   type DocumentsViewModel,
   type SeriesDraft,
 } from '../model'
+import { DocumentsTabs, usePageViewKeyList, usePageViewKeys, type PageView } from './DocumentsTabs'
 import '../documents.css'
 
 export type { DocumentsViewModel } from '../model'
 
 export interface DocumentsActions {
-  onView?: (view: ViewName) => void
+  onView?: (view: PageView) => void
   onCompany?: (companyId: string) => void
   /** N33: the filter bar's new term. */
   onBar?: (f: string) => void
@@ -82,9 +82,8 @@ export interface DocumentsActions {
  * SCR-014 — Admin › Documents & numbering (design 02 admin.documents; PLT-122, PLT-123, PLT-124): Numbers (each series
  * with its next number as it will print, its pattern as chips, whether it restarts every year, the fiscal lock; a row
  * opens the series; tick series to close several at once) and the Fiscal check (proof that invoices and DDTs have no
- * gaps). Documents and E-mails (the templates, B-W2b-432) are their own sections (doc-templates/, mail-templates/). The
- * list is the Office's list frame (Owner rule 2026-10-29); its keys — 1 / 2 / 3 switch the list, c adds a series — sit in
- * the frame's footer icon. Fetches nothing (DocumentsPage.tsx reads the API).
+ * gaps). The page's other parts are their own sections (looks/, mail-templates/, required/; DocumentsTabs). The list is the
+ * Office's list frame (Owner rule 2026-10-29); its keys — 1 to 4 for the parts, c adds a series — sit in the frame's footer icon. Fetches nothing (DocumentsPage.tsx reads the API).
  */
 export function DocumentsView({ model, actions }: { model: DocumentsViewModel; actions?: DocumentsActions }) {
   return (
@@ -94,22 +93,16 @@ export function DocumentsView({ model, actions }: { model: DocumentsViewModel; a
   )
 }
 
+/** `c` starts a new series; 1 to 4 open the page's other parts (DocumentsTabs). */
 function useListKeys(model: DocumentsViewModel, actions?: DocumentsActions) {
+  usePageViewKeys(actions?.onView, !!model.dialog || !!model.closeMany, model.can.documents)
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.metaKey || event.ctrlKey || event.altKey || model.dialog || model.closeMany) return
       const target = event.target as HTMLElement | null
       if (target && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.closest('[role="dialog"]'))) return
-      if (event.key === '1') actions?.onView?.('numbers')
-      // B-W2b-432: Documents (the document templates) and E-mails (the e-mail templates), 2 and 3, for whoever may see the
-      // documents (Labels, 4, comes with its step).
-      else if (event.key === '2' && model.can.documents) actions?.onView?.('documents')
-      else if (event.key === '3' && model.can.documents) actions?.onView?.('mail')
-      // B-W2b-161: Branding, for whoever may see the documents: 5, its place in the design's six lists.
-      else if (event.key === '5' && model.can.documents) actions?.onView?.('branding')
-      else if (event.key === '6' && model.can.documents) actions?.onView?.('required')
-      else if (event.key === 'c' && !newSeriesHeld(model)) actions?.onDialog?.({ kind: 'new' })
-      else return
+      if (event.key !== 'c' || newSeriesHeld(model)) return
+      actions?.onDialog?.({ kind: 'new' })
       event.preventDefault()
     }
     window.addEventListener('keydown', onKey)
@@ -118,18 +111,9 @@ function useListKeys(model: DocumentsViewModel, actions?: DocumentsActions) {
 }
 
 /** The page's own keys, listed in each list's footer icon (never above the table). */
-function usePageKeys(branding = false): ListKey[] {
+function usePageKeys(documents: boolean): ListKey[] {
   const t = useT('admin-documents')
-  return [
-    { keys: ['1'], does: t('docs.keys.numbers') },
-    // B-W2b-432: the document and e-mail templates.
-    ...(branding ? [{ keys: ['2'], does: t('docs.keys.documents') }, { keys: ['3'], does: t('docs.keys.mail') }] : []),
-    // B-W2b-161: Branding.
-    ...(branding ? [{ keys: ['5'], does: t('docs.keys.branding') }] : []),
-    // B-W2b-177: Required documents.
-    ...(branding ? [{ keys: ['6'], does: t('docs.keys.required') }] : []),
-    { keys: ['c'], does: t('docs.keys.newSeries') },
-  ]
+  return [...usePageViewKeyList(documents), { keys: ['c'], does: t('docs.keys.newSeries') }]
 }
 
 function Documents({ model, actions }: { model: DocumentsViewModel; actions?: DocumentsActions }) {
@@ -144,21 +128,14 @@ function Documents({ model, actions }: { model: DocumentsViewModel; actions?: Do
   }
   return (
     <div className="fw-adm fw-adm-docs">
+      <DocumentsTabs view="numbers" documents={model.can.documents} onView={actions?.onView} />
       <PageHead
         intro={t('docs.intro')}
         asOf={model.asOf}
         actions={
-          <>
-            <Button size="sm" heldReason={held ? t(held) : null} onClick={() => actions?.onDialog?.({ kind: 'new' })}>
-              {t('docs.new')}
-            </Button>
-            {/* B-W2b-432: the document templates, each previewed as it prints now, for whoever may see the documents. */}
-            {model.can.documents && (
-              <Button size="sm" variant="primary" onClick={() => actions?.onView?.('documents')}>
-                {t('docs.preview')}
-              </Button>
-            )}
-          </>
+          <Button size="sm" heldReason={held ? t(held) : null} onClick={() => actions?.onDialog?.({ kind: 'new' })}>
+            {t('docs.new')}
+          </Button>
         }
       />
       <PageNotice namespace="admin-documents" notice={model.notice} onDismiss={actions?.onDismissNotice} nameOf={nameOf} />
@@ -174,40 +151,20 @@ function Documents({ model, actions }: { model: DocumentsViewModel; actions?: Do
   )
 }
 
-/** The frame's tools on both lists: which list, and which company. */
+/** The frame's tool: which company, when there are two or more. */
 function ListTools({ model, actions }: { model: DocumentsViewModel; actions?: DocumentsActions }) {
   const t = useT('admin-documents')
   const companies = (model.companies.items ?? []).filter((company) => company.status === 'ACTIVE')
+  if (companies.length < 2) return null
   return (
-    <>
-      {/* gh-b-42 (V01-P13#2): five views pass a phone's width; the track scrolls with the DS's fade + arrow at a cut edge. */}
-      <SegmentedControl
-        ariaLabel={t('docs.views.label')}
-        size="sm"
-        overflow="scroll"
-        value={model.view}
-        onChange={(value) => actions?.onView?.(value as ViewName)}
-        options={[
-          { value: 'numbers', label: t('docs.views.numbers') },
-          // B-W2b-432: the document templates and the e-mail templates, for whoever may see the documents.
-          ...(model.can.documents ? [{ value: 'documents', label: t('docs.views.documents') }, { value: 'mail', label: t('docs.views.mail') }] : []),
-          // B-W2b-161: Branding, for whoever may see the documents.
-          ...(model.can.documents ? [{ value: 'branding', label: t('docs.views.branding') }] : []),
-          // B-W2b-177: Required documents (6), for whoever may see the documents.
-          ...(model.can.documents ? [{ value: 'required', label: t('docs.views.required') }] : []),
-        ]}
-      />
-      {companies.length > 1 && (
-        <Select size="sm" aria-label={t('docs.company.label')} value={model.companyId} onChange={(event) => actions?.onCompany?.(event.target.value)}>
-          <option value="all">{t('docs.company.all')}</option>
-          {companies.map((company) => (
-            <option key={company.id} value={company.id}>
-              {company.legalName}
-            </option>
-          ))}
-        </Select>
-      )}
-    </>
+    <Select size="sm" aria-label={t('docs.company.label')} value={model.companyId} onChange={(event) => actions?.onCompany?.(event.target.value)}>
+      <option value="all">{t('docs.company.all')}</option>
+      {companies.map((company) => (
+        <option key={company.id} value={company.id}>
+          {company.legalName}
+        </option>
+      ))}
+    </Select>
   )
 }
 
@@ -245,6 +202,7 @@ export function seriesName(t: (key: string) => string, series: Pick<Series, 'kin
 /** `?series=<id>` (or another dialog) on this page's address, keeping the list and the company. */
 export function dialogHref(model: Pick<DocumentsViewModel, 'prefix' | 'view' | 'companyId' | 'f'>, key: 'series' | 'numbers', id: string) {
   const query = new URLSearchParams()
+  // A window of a number series stands over Numbers, whatever the address says (DocumentsPage).
   if (model.view !== 'numbers') query.set('view', model.view)
   if (model.companyId !== 'all') query.set('company', model.companyId)
   if (model.f) query.set('f', model.f)

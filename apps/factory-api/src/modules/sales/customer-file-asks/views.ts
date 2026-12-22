@@ -5,6 +5,7 @@ import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { lateDaysOf } from '@nexus/factory-domain/files/asks'
 import type { CommandTx } from '../../../core/command'
 import { fileRecordScope, reachesFileRecord } from '../../../platform/files/record-scope'
+import { readsCustomerWords, wallScopeOf } from '../../../platform/threads/records' // the designer's wall
 import type { FileAskRecord, FileAskState, OfficeFileAskView, PortalFileAskView } from './contract'
 
 /**
@@ -131,7 +132,9 @@ export async function officeViewsOf(db: Reader, actor: Actor, tenantId: string, 
   for (const key of unique(rows.map((row) => `${row.recordType}:${row.recordId}`))) {
     const [recordType, recordId] = key.split(':') as [string, string]
     const row = rows.find((entry) => entry.recordType === recordType && entry.recordId === recordId)!
-    uploads.set(key, reachesFileRecord(actor, FILES_UPLOAD, await fileRecordScope(db, tenantId, { recordType, recordId }), row.companyId))
+    // The designer's wall: answering shares the file with the customer — a factory designer adds it to the order, the office answers.
+    const words = await wallScopeOf(db, { recordType, recordId, companyId: row.companyId, siteId: null, partyId: row.partyId })
+    uploads.set(key, readsCustomerWords(actor, recordType, words) && reachesFileRecord(actor, FILES_UPLOAD, await fileRecordScope(db, tenantId, { recordType, recordId }), row.companyId))
   }
   return rows.map((row) => {
     const state = stateOf(row)

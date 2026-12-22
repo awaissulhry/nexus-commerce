@@ -315,7 +315,7 @@ function PortalShellInside({ me, branding, children }: PortalShellProps) {
   const [accessState, setAccessState] = useState<'loading' | 'error' | 'ready'>('loading')
   // owb-po4.1: money rows (Prices, Agreed prices, Payments) only once My access says the role sees prices (fails closed until then).
   const seesPrices = access?.role?.seesPrices === true
-  const nav = useMemo(() => portalNavFor({ can: (permission) => can.has(permission), kinds, prices: seesPrices }), [can, kinds, seesPrices])
+  const nav = useMemo(() => portalNavFor({ can: (permission) => can.has(permission), kinds, prices: seesPrices, packages: me.packages === true }), [can, kinds, seesPrices, me.packages])
   // owr-s4-f3 (PRODUCTS row 12; prototype ui.js:145, :161): the menu's Prices red count — the lines not equal — read ONLY for a customer
   // whose role sees prices (the API refuses anyone else); without it, or on a failed read: no count at all, never 0.
   const [pricesCount, setPricesCount] = useState<number | null>(null)
@@ -420,7 +420,9 @@ function PortalShellInside({ me, branding, children }: PortalShellProps) {
   useEffect(() => {
     const at = stillThereAt(idleEnd, absoluteEnd)
     const wait = Math.max(0, at - Date.now())
-    const timer = window.setTimeout(() => setStillThere((current) => ({ ...current, open: true })), Math.min(wait, 2_147_000_000))
+    // A kept session ends in weeks: longer than a browser's timer counts, and no page stays open that long.
+    if (wait > 2_147_000_000) return
+    const timer = window.setTimeout(() => setStillThere((current) => ({ ...current, open: true })), wait)
     return () => window.clearTimeout(timer)
   }, [idleEnd, absoluteEnd])
   const endsAt = new Date(Math.min(idleEnd, absoluteEnd)).toISOString()

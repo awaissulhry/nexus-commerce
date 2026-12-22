@@ -54,6 +54,16 @@ function ShipmentsBody({ model, record, read, actions }: { model: OrderRecordVie
       <AnswerLine icon={<Truck aria-hidden />} tone={answer.tone}>
         {rich(sentence)}
       </AnswerLine>
+      {model.packagesHref && where.ready > 0 ? (
+        <div>
+          <Button asChild variant="primary">
+            <NextLink href={model.packagesHref} prefetch={false}>
+              <Package size={16} aria-hidden />
+              {page('ship.sendPackage')}
+            </NextLink>
+          </Button>
+        </div>
+      ) : null}
       <WhereEvery where={where} />
       <Shipments model={model} record={record} read={read} actions={actions} />
       <Claims model={model} read={read} where={where} onClaim={actions?.onClaim} />

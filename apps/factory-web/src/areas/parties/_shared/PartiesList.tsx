@@ -82,6 +82,8 @@ export interface ListDepthArgs {
   readonly total: number | null
 }
 export type ListDepthSlot = (list: ListDepthArgs) => ListDepth
+/** A side's own "New" window: open while `?new=1` or the New button asks for it; `onChanged` reads the list again. */
+export type NewWindowSlot = (window: { readonly open: boolean; readonly onClose: () => void; readonly onChanged: () => void }) => ReactNode
 
 /**
  * The list container of both sides (`/w/<company>/sales/customers` SCR-032, `/w/<company>/purchasing/suppliers`
@@ -91,12 +93,12 @@ export type ListDepthSlot = (list: ListDepthArgs) => ListDepth
  * selection at a time (F-SA-225: Export ▾ and Export N go through the export job, the view's terms in the address), and listens to the live stream: changes wait behind "N updates · Show"
  * (rows never move under the cursor). `?view=` keeps the view in the address; `?new=1` opens New.
  */
-export function PartiesList({ side, headActions, columns, depth, sort, workTerm, bar }: { side: Side; headActions?: (reload: () => void) => ReactNode; columns?: readonly ColDef<PartyRow>[]; depth?: ListDepthSlot; sort?: ListSort | null; workTerm?: boolean; /** N33: the side's filter bar. */ bar: SideBar }) {
+export function PartiesList({ side, headActions, columns, depth, sort, workTerm, bar, newWindow }: { side: Side; headActions?: (reload: () => void) => ReactNode; columns?: readonly ColDef<PartyRow>[]; depth?: ListDepthSlot; sort?: ListSort | null; workTerm?: boolean; /** N33: the side's filter bar. */ bar: SideBar; /** The side's own window behind its New button (Customers: New brand); absent: the shared one. */ newWindow?: NewWindowSlot }) {
   // F-CL-201 (13-backend §8.1): two static side options — `sort` (Sort ▾ and `?sort=`; absent: code order, no Sort ▾) and `workTerm`
   // (read and write `?work=`, the band's door); Suppliers passes neither and reads exactly as before.
   return (
     <WithMessages namespaces={['parties']}>
-      <PartiesListContainer side={side} headActions={headActions} columns={columns} depth={depth} sort={sort ?? null} workTerm={workTerm === true} bar={bar} />
+      <PartiesListContainer side={side} headActions={headActions} columns={columns} depth={depth} sort={sort ?? null} workTerm={workTerm === true} bar={bar} newWindow={newWindow} />
     </WithMessages>
   )
 }
@@ -105,7 +107,7 @@ const VIEWS = new Set<string>(['open', 'active', 'prospects', 'brands', 'riders'
 /** F-CL-101: no rows read yet — one empty list, the same between renders (a side's per-page read keys on it). */
 const EMPTY_ROWS: readonly PartyRow[] = []
 
-function PartiesListContainer({ side, headActions, columns, depth, sort, workTerm, bar }: { side: Side; headActions?: (reload: () => void) => ReactNode; columns?: readonly ColDef<PartyRow>[]; depth?: ListDepthSlot; sort: ListSort | null; workTerm: boolean; bar: SideBar }) {
+function PartiesListContainer({ side, headActions, columns, depth, sort, workTerm, bar, newWindow }: { side: Side; headActions?: (reload: () => void) => ReactNode; columns?: readonly ColDef<PartyRow>[]; depth?: ListDepthSlot; sort: ListSort | null; workTerm: boolean; bar: SideBar; newWindow?: NewWindowSlot | undefined }) {
   const config = SIDES[side]
   const api = useOfficeApi()
   const session = useOfficeSession()
@@ -149,6 +151,11 @@ function PartiesListContainer({ side, headActions, columns, depth, sort, workTer
   const [selected, setSelected] = useState<readonly string[]>([])
   const [notice, setNotice] = useState<Notice | null>(null)
   const [dialog, setDialog] = useState<ListDialog | null>(params?.get('new') === '1' && can.manage ? { kind: 'new' } : null)
+  // `?new=1` also when the page already stands (the search, a link of this page).
+  const asksNew = params?.get('new') === '1' && can.manage
+  useEffect(() => {
+    if (asksNew) setDialog({ kind: 'new' })
+  }, [asksNew])
   const [busy, setBusy] = useState(false)
   const [dialogProblem, setDialogProblem] = useState<string | null>(null)
   const [refused, setRefused] = useState<readonly string[]>([])
@@ -463,6 +470,7 @@ function PartiesListContainer({ side, headActions, columns, depth, sort, workTer
   })
 
   return (
+    <>
     <PartiesListView
       columns={columns}
       depth={sideDepth}
@@ -558,5 +566,7 @@ function PartiesListContainer({ side, headActions, columns, depth, sort, workTer
         onDismissNotice: () => setNotice(null),
       }}
     />
+    {newWindow?.({ open: dialog?.kind === 'new' && can.manage, onClose: closeDialog, onChanged: refresh })}
+    </>
   )
 }

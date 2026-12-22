@@ -11,7 +11,7 @@ import { CUSTOMER_HIDDEN_COLUMNS, WIDE_ONLY_COLUMNS } from './model'
  * owr-s2-10b step 1 (O8; prototype rec.js custList, :254) — the customers list as the design, pure: the "All customers" card (its
  * count, the sentence "n customers need you now. m orders in work.", the six group tiles of the customers' orders) and the design's
  * simple table (Customer · Needs us · Work · Next promise · New messages). Today's working extras (the search, Filters, the views,
- * Import, New customer, the Picture column, Last order, Overdue, the row's menu) stay — in ONE closed "More" or in Customise; nothing a
+ * Import, the Picture column, Last order, Overdue, the row's menu) stay — in ONE closed "More" or in Customise; nothing a
  * person uses is lost. The counts are the band's read (the server's), never summed from the loaded rows.
  */
 

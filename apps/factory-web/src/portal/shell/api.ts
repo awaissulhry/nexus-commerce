@@ -14,14 +14,16 @@ const words = z.object({ it: z.string(), en: z.string() })
 const legalBlock = z.object({ name: z.string(), lines: z.array(z.string()) })
 
 export const portalMeSchema = z.object({
-  user: z.object({ id: z.string(), email: z.string(), displayName: z.string(), locale: z.string(), partnerKind: z.string().nullable(), accessUntil: z.string().nullable() }),
+  user: z.object({ id: z.string(), email: z.string(), displayName: z.string(), locale: z.string(), partnerKind: z.string().nullable(), accessUntil: z.string().nullable(), /** "Confirm it's you" may ask for the password. */ hasPassword: z.boolean().optional() }),
   party: z.object({ id: z.string(), name: z.string(), code: z.string(), kinds: z.array(z.string()) }),
   company: z.object({ id: z.string(), code: z.string(), name: z.string(), legal: z.object({ it: legalBlock, en: legalBlock }) }),
-  session: z.object({ id: z.string(), createdAt: z.string(), idleExpiresAt: z.string(), absoluteExpiresAt: z.string(), stepUpUntil: z.string().nullable() }),
+  session: z.object({ id: z.string(), createdAt: z.string(), idleExpiresAt: z.string(), absoluteExpiresAt: z.string(), stepUpUntil: z.string().nullable(), /** "Keep me signed in" on this device. */ kept: z.boolean().optional() }),
   preview: z.boolean(),
   terms: z.object({ noticeId: z.string(), label: z.string(), acknowledged: z.boolean() }).nullable(),
   termsDue: z.boolean(),
   permissions: z.array(z.string()),
+  /** The company shows packages to its customers; absent (an older answer): no. */
+  packages: z.boolean().optional(),
 })
 export type PortalMe = z.infer<typeof portalMeSchema>
 
@@ -153,7 +155,7 @@ const partnerMessage = z.object({
   id: z.string(),
   side: z.enum(['COMPANY', 'PARTNER']),
   channel: z.string(),
-  author: z.object({ name: z.string().nullable(), mine: z.boolean() }),
+  author: z.object({ name: z.string().nullable(), mine: z.boolean(), /** The factory wrote it for one of its designers (never who). */ fromDesigner: z.boolean().optional().catch(undefined) }),
   body: z.string(),
   attachments: z.array(
     z.object({

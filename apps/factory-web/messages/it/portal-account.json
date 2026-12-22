@@ -36,7 +36,9 @@
     "addressRemoved_one": "L'indirizzo è stato rimosso. Gli ordini già inviati lo mantengono.",
     "addressRemoved_other": "{count} indirizzi sono stati rimossi. Gli ordini già inviati li mantengono.",
     "endedOthers_one": "1 altra sessione è stata chiusa.",
-    "endedOthers_other": "{count} altre sessioni sono state chiuse."
+    "endedOthers_other": "{count} altre sessioni sono state chiuse.",
+    "password_one": "La password è cambiata. {count} altro dispositivo è stato scollegato.",
+    "password_other": "La password è cambiata. {count} altri dispositivi sono stati scollegati."
   },
   "failed": {
     "conflict": "Qualcuno ha appena cambiato questo dato. L'abbiamo riletto: controllate e riprovate.",
@@ -196,7 +198,7 @@
     "title": "Rendere {name} amministratore?",
     "what": "Gli amministratori invitano e rimuovono i colleghi e ne cambiano i ruoli.",
     "prices": "Gli amministratori vedono i prezzi.",
-    "stepUp": "Prima vi chiediamo un codice via e-mail.",
+    "stepUp": "Prima vi chiediamo di confermare che siete voi.",
     "confirm": "Rendi amministratore",
     "back": "Potete cambiare di nuovo il ruolo in qualsiasi momento"
   },
@@ -352,7 +354,10 @@
     "twoStep": "Accesso in due passaggi con un'app di autenticazione",
     "twoStepHeld": "Non ancora disponibile: ogni accesso chiede già un nuovo codice che vi inviamo per e-mail.",
     "failed": "Non siamo riusciti a leggere le vostre sessioni.",
-    "preview": "Le sessioni sono di ciascuna persona: l'anteprima non le mostra."
+    "preview": "Le sessioni sono di ciascuna persona: l'anteprima non le mostra.",
+    "keptUntil": "collegato fino al {date}",
+    "timeoutsPassword": "Una sessione finisce dopo 30 minuti senza uso, e comunque dopo 12 ore. Con «Restate collegati» dura 30 giorni.",
+    "twoStepHeldPassword": "Non ancora disponibile. I cambi di persone o di password chiedono di nuovo la vostra password."
   },
   "endOthers": {
     "title_one": "Chiudere l'altra sessione?",
@@ -372,7 +377,15 @@
     "expired": "Questo codice non vale più. Chiudete e ricominciate: vi inviamo un nuovo codice.",
     "wait": "Vi abbiamo inviato un codice poco fa: aspettate un minuto prima di chiederne uno nuovo.",
     "sendFailed": "Non siamo riusciti a inviare il codice. Chiudete e riprovate.",
-    "mailOff": "Il codice arriva per e-mail, e questo portale non può ancora inviare e-mail. Chiedete al vostro contatto in fabbrica di farlo per voi."
+    "mailOff": "Il codice arriva per e-mail, e questo portale non può ancora inviare e-mail. Chiedete al vostro contatto in fabbrica di farlo per voi.",
+    "password": "La vostra password",
+    "passwordSentence": "Scrivete ancora una volta la password. Conferma che siete voi per i prossimi 5 minuti.",
+    "passwordMissing": "Scrivete la vostra password.",
+    "passwordWrong": "Questa password è sbagliata.",
+    "passwordWait": "Troppi tentativi sbagliati. Riprovate tra un’ora.",
+    "byCode": "Mandatemi invece un codice per e-mail",
+    "checking": "Controllo…",
+    "passwordEnded": "Troppe password sbagliate: questo dispositivo è stato scollegato. Accedete di nuovo."
   },
   "dialog": {
     "cancel": "Annulla"
@@ -493,5 +506,23 @@
       "customer-viewer": "Legge ordini e documenti",
       "customer-admin": "Tutto, gestisce le persone"
     }
+  },
+  "password": {
+    "title": "Password",
+    "change": "Cambiate la password…",
+    "set": "Scegliete una password…",
+    "none": "Ancora nessuna: entrate con un codice per e-mail.",
+    "since": "La vostra dal {date}.",
+    "changeTitle": "Cambiate la password",
+    "setTitle": "Scegliete una password",
+    "current": "La password di adesso",
+    "new": "Nuova password",
+    "save": "Salvate la password",
+    "changeWhat": "Gli altri vostri dispositivi vengono scollegati. Questo resta collegato.",
+    "setWhat": "Da allora entrate con la vostra e-mail e questa password. Il codice per e-mail vale ancora.",
+    "helpedNow": "Cambiata il {date} con un link di {person}.",
+    "helpedBefore": "Cambiata il {date}. Prima, il {before}, è stata scelta con un link di {person}.",
+    "thrownOut": "Il {date} su un dispositivo già collegato è stata scritta più volte una password sbagliata. Quel dispositivo è stato scollegato. Se non eravate voi, cambiate la password.",
+    "thrownOutFrom": "Il {date} è stata scritta più volte una password sbagliata su un dispositivo già collegato ({where}). Quel dispositivo è stato scollegato. Se non eravate voi, cambiate la password."
   }
 }

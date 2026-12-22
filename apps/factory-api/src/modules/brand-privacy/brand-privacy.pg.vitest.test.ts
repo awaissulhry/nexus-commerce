@@ -350,6 +350,13 @@ describe('FACTORY: the factory\'s own designer', { timeout: SLOW_TEST_TIMEOUT_MS
     expect(text(await ok(factoryDesigner, `/sales/orders/${so2}`))).toContain(`${SECRET} 2`)
     expect(text(await ok(factoryDesigner, `/parties/${P1}`))).not.toContain(SECRET)
     await stop(row)
+    // Addresses shared with designers always: the address opens, a person of the customer never does (the designer's wall).
+    const always = await share('ADDRESS')
+    const party = (await ok(factoryDesigner, `/parties/${P1}`)).party as Json
+    expect((party.addresses as Json[]).length).toBeGreaterThan(0)
+    expect((party.contacts as Json[]).every((contact) => contact.email === null && contact.phone === null)).toBe(true)
+    for (const address of party.addresses as Json[]) for (const field of ['contactName', 'phone', 'email', 'deliveryNotes']) expect(address[field] ?? null, field).toBeNull()
+    await stop(always)
     expect(text(await ok(factoryDesigner, `/sales/orders/${so2}`))).not.toContain(SECRET)
     // A price share opens no price in the office: the factory's designer sees none by role.
     const price = await share('PRICE', onOrder(so2))
