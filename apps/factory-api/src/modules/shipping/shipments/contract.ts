@@ -182,6 +182,8 @@ export const listShipmentsContract = defineContract({
           ddt: output({ id: id(), number: z.string() }).nullable(),
           /** Whether a DDT travels with it (false: an immediate invoice does, or none is needed). */
           ddtRequired: z.boolean(),
+          /** It travels with its invoice instead of a note, and the invoice is made: once it left it is not taken back. */
+          invoiceTravels: z.boolean(),
           /** The package a customer asked for that it carries, by the customer's own number; null: the office planned it. */
           package: output({ id: id(), seq: z.number().int().nullable() }).nullable(),
           packedAt: instant().nullable(),

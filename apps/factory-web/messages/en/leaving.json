@@ -7,7 +7,8 @@
     "left_one": "{numbers} left. The customer hears it in 10 seconds.",
     "left_other": "{count} left: {numbers}. The customers hear it in 10 seconds.",
     "undone_one": "{numbers} is here again. It waits for the driver.",
-    "undone_other": "{numbers} are here again. They wait for the driver."
+    "undone_other": "{numbers} are here again. They wait for the driver.",
+    "onTheWay": "{number} is on its way again."
   },
   "undo": {
     "reason": "Undone right after the press"
@@ -36,6 +37,20 @@
       "driver": "The driver did not take it",
       "wrong": "The wrong box was marked",
       "more": "A piece must still go in"
+    },
+    "titleArrived": "{number} did not arrive?",
+    "subArrived": "It is marked as arrived",
+    "whatArrived": "It is on its way again, and its proof of delivery is taken off.",
+    "whatFetched": "The customer did not fetch it: the pieces are here again and wait for them.",
+    "stop": {
+      "NOT_SHIPPED": "It is not marked as left any more. Close this and look at the row.",
+      "ELSEWHERE": "It was made elsewhere and is only recorded here: it is not taken back.",
+      "INVOICED": "Its invoice is made. Discard the draft first, or credit the invoice.",
+      "TRAVELS_WITH_INVOICE": "It travels with its invoice, and the invoice stands. Discard the draft first; an issued one stays, and the goods come back as a return.",
+      "SCANNED": "The courier has it already. Ask the courier to bring it back.",
+      "SIGNED_SHEET": "It is on the day's sheet the driver signed.",
+      "ARRIVED": "It arrived at our warehouse.",
+      "EXITED": "Customs confirmed that it left the country."
     }
   }
 }

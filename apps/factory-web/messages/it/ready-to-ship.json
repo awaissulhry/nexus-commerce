@@ -101,7 +101,9 @@
       "way": "Nulla è in viaggio.",
       "arrived": "Nulla è ancora arrivato.",
       "all": "Ancora nessuna spedizione."
-    }
+    },
+    "invoiceTravels": "viaggia con la sua fattura: una volta partita, torna solo come reso",
+    "notArrived": "Non è arrivata…"
   },
   "failed": "Impossibile caricare {part}",
   "retry": "Riprova",

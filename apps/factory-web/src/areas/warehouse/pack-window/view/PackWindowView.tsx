@@ -164,7 +164,7 @@ function Parts({ model, actions, facts, draft }: { readonly model: PackWindowMod
             <Checkbox checked={draft.leaves} onChange={(event) => set({ leaves: event.target.checked })} />
             <span>
               <strong>{t('leaves.title')}</strong>
-              <small>{t('leaves.text')}</small>
+              <small>{t(facts.invoiceTravels ? 'leaves.invoice' : 'leaves.text')}</small>
             </span>
           </label>
         ) : null}

@@ -7,7 +7,8 @@
     "left_one": "{numbers} è partita. Il cliente lo sa tra 10 secondi.",
     "left_other": "Ne sono partite {count}: {numbers}. I clienti lo sanno tra 10 secondi.",
     "undone_one": "{numbers} è di nuovo qui. Aspetta l'autista.",
-    "undone_other": "{numbers} sono di nuovo qui. Aspettano l'autista."
+    "undone_other": "{numbers} sono di nuovo qui. Aspettano l'autista.",
+    "onTheWay": "{number} è di nuovo in viaggio."
   },
   "undo": {
     "reason": "Annullato subito dopo aver premuto"
@@ -36,6 +37,20 @@
       "driver": "L'autista non l'ha presa",
       "wrong": "È stata segnata la scatola sbagliata",
       "more": "Deve entrare ancora un pezzo"
+    },
+    "titleArrived": "{number} non è arrivata?",
+    "subArrived": "È segnata come arrivata",
+    "whatArrived": "È di nuovo in viaggio, e la prova di consegna viene tolta.",
+    "whatFetched": "Il cliente non l'ha ritirata: i pezzi sono di nuovo qui e lo aspettano.",
+    "stop": {
+      "NOT_SHIPPED": "Non è più segnata come partita. Chiudi e guarda la riga.",
+      "ELSEWHERE": "È stata fatta altrove e qui è solo registrata: non si riprende.",
+      "INVOICED": "La sua fattura è fatta. Prima elimina la bozza, o fai la nota di credito.",
+      "TRAVELS_WITH_INVOICE": "Viaggia con la sua fattura, e la fattura resta. Prima elimina la bozza; se è emessa resta, e la merce torna come reso.",
+      "SCANNED": "Ce l'ha già il corriere. Chiedi al corriere di riportarla.",
+      "SIGNED_SHEET": "È sul foglio del giorno firmato dall'autista.",
+      "ARRIVED": "È arrivata al nostro magazzino.",
+      "EXITED": "La dogana ha confermato che ha lasciato il paese."
     }
   }
 }

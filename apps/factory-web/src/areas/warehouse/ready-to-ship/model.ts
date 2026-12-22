@@ -203,6 +203,11 @@ export interface ShipmentLine {
   readonly expectedAt: string | null
   readonly arrivedAt: string | null
   readonly deliveredAt: string | null
+  /** Its invoice travels with it: once it left it is not taken back. */
+  readonly noWayBack: boolean
+  readonly arrived: boolean
+  /** The customer fetches it. */
+  readonly fetched: boolean
 }
 
 export function shipmentLinesOf(rows: readonly ShipmentRow[]): ShipmentLine[] {
@@ -229,6 +234,9 @@ export function shipmentLinesOf(rows: readonly ShipmentRow[]): ShipmentLine[] {
     expectedAt: row.expectedDeliveryAt ?? null,
     arrivedAt: row.leg?.arrivedAt ?? null,
     deliveredAt: row.deliveredAt ?? null,
+    noWayBack: row.invoiceTravels === true,
+    arrived: row.status === 'DELIVERED',
+    fetched: row.transportBy === 'RECIPIENT',
   }))
 }
 

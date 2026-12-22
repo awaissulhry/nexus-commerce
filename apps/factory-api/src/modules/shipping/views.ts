@@ -122,6 +122,8 @@ export const shipmentSchema = output({
   /** The numbers typed by hand to follow it by (the first three), and the country it leaves from (its site's). */
   typedTrackingNumbers: z.array(z.string()).optional(),
   leavesFrom: z.string().optional(),
+  /** It travels with its invoice instead of a note, and the invoice is made: once it left it is not taken back. */
+  invoiceTravels: z.boolean().optional(),
   /** B-W2a-48 (LOG-105): the freight charged to the customer, in the order's currency (minor units). */
   freight: freightSchema,
   /** B-W2a-48 (LOG-090): the intra-EU transport evidence's state (GET …/evidence has the papers). */

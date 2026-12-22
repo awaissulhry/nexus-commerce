@@ -71,7 +71,8 @@
   },
   "leaves": {
     "title": "Parte adesso",
-    "text": "Poi non c'è altro da premere. Il cliente lo sa dopo 10 secondi."
+    "text": "Poi non c'è altro da premere. Il cliente lo sa dopo 10 secondi.",
+    "invoice": "La fattura viaggia con la merce. Una volta partita, torna solo come reso."
   },
   "unpaid": {
     "title_one": "L'ordine {orders} non è pagato",
@@ -118,7 +119,9 @@
     "NOTHING_TO_DO": "È già imballata e ha il suo documento.",
     "LEFT": "È già partita.",
     "NOTE_RIGHT": "Il documento di trasporto è fatto. Lo annulla chi può.",
-    "LABEL_RIGHT": "Il corriere tiene un'etichetta. Resta imballata."
+    "LABEL_RIGHT": "Il corriere tiene un'etichetta. Resta imballata.",
+    "NOTE_NOT_READY": "Il documento di trasporto è fatto, ma ora non si può stampare. Riprova tra un minuto.",
+    "INVOICED": "La sua fattura è fatta. Prima elimina la bozza, o fai la nota di credito."
   },
   "done": {
     "printed": "{number}: documento ed etichetta sono stampati.",
@@ -129,7 +132,17 @@
     "labelFile": "L'etichetta del corriere non è arrivata: aggiungila di nuovo.",
     "some": "Ne sono fatte solo {done} su {all}.",
     "undone": "{number} è di nuovo aperta. Il suo numero resta come “annullato”.",
-    "draft": "Salvata. Aspetta in Da mandare."
+    "draft": "Salvata. Aspetta in Da mandare.",
+    "notePrinted": "{number}: il documento è stampato.",
+    "labelPrinted": "{number}: l'etichetta è stampata.",
+    "packedOnly": "{number} è imballata.",
+    "noteNotPrinted": "{number} è imballata. L'etichetta è stampata, il documento di trasporto NO: apri il menu della riga, “Di nuovo documento ed etichetta (PDF)”.",
+    "labelNotPrinted": "{number} è imballata. Il documento di trasporto è stampato, l'etichetta NO: apri il menu della riga, “Di nuovo documento ed etichetta (PDF)”.",
+    "nothingPrinted": "{number} è imballata. Non è stato stampato nulla: apri il menu della riga, “Di nuovo documento ed etichetta (PDF)”.",
+    "noteNotReady": "{number} è imballata. Il documento di trasporto ora non si può stampare. Tra un minuto apri il menu della riga, “Di nuovo documento ed etichetta (PDF)”.",
+    "beforeTheDriver": "Il documento non è uscito: stampalo prima che l'autista vada via.",
+    "waitsAsked": "Non può ancora partire: il cliente è oltre il fido. Il sì è stato chiesto.",
+    "waitsToAsk": "Non può ancora partire: il cliente è oltre il fido. Chiedi un sì all'amministrazione."
   },
   "papers": {
     "title": "Documenti",

@@ -819,7 +819,7 @@ function RecordContainer({ shipmentId }: { shipmentId: string }) {
         // Lines & cartons
         onPack: () => pack(),
         onPackWindow: () => setPacking(true),
-        onLeft: () => (value ? leaving.left([{ id: value.id, number: value.number, version: version() }]) : undefined),
+        onLeft: () => (value ? leaving.left([{ id: value.id, number: value.number, version: version(), noWayBack: value.invoiceTravels === true }]) : undefined),
         onTakeBackPack: () => {
           const key = keyOf('takeBackPack')
           void write(async () => void (await takeBackPack(api, shipmentId, {}, key)), 'notice.packTakenBack', { key: 'takeBackPack' })

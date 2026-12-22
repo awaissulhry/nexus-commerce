@@ -1,4 +1,5 @@
 import PDFDocument from 'pdfkit'
+import { ApiError } from '../../../core/errors'
 import { DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { SHIPPING_PACK } from '@nexus/factory-domain/shipping/permissions'
@@ -11,9 +12,11 @@ import { assertMay, officeContextOf } from '../access'
 import { marksPdfOf } from '../cartons/marks'
 import { readBench } from '../cartons/store'
 import type { PackCallers } from '../cells'
-import { liveDdtOf, pdfFileIdOf } from '../ddt/store'
+import { storedDdtPdf } from '../ddt/ddt'
+import { liveDdtOf } from '../ddt/store'
 import { mergePdfs, PdfMergeError } from '../shipment-pack/pdf-merge'
 import { readShipment } from '../store'
+import { finishRefused } from './boxes'
 
 /**
  * POST /shipping/packing/:shipmentId/papers: what goes on the box and with the driver, as ONE PDF for any printer: the courier's own label
@@ -71,6 +74,22 @@ export function joinPapers(title: string, theirs: readonly Uint8Array[], ours: r
   }
 }
 
+/**
+ * The delivery note's pages. A note whose PDF is not stored yet (the file store was down when it was made) is stored now; when that can not be,
+ * the whole answer is refused in words: papers without the note would send the driver off without it.
+ */
+async function notePages(files: FilesRuntime, caller: CommandCaller, note: { readonly id: string; readonly number: string }): Promise<Uint8Array[]> {
+  try {
+    const { file } = await storedDdtPdf(files, caller, note.id)
+    const stored = await caller.withClient((client) => client.storedFile.findUniqueOrThrow({ where: { id: file.id }, select: FILE }))
+    const pages = await fileAsPdf(files, caller, stored)
+    if (pages.length > 0) return pages
+  } catch (error) {
+    if (!(error instanceof DomainError) && !(error instanceof ApiError && error.code !== 'internal_error')) throw error
+  }
+  finishRefused('NOTE_NOT_READY', `Delivery note ${note.number} is made, but its paper can not be printed now. Try again in a minute: it does not travel without it.`)
+}
+
 /** The papers of one shipment, in their order: the courier's own label, then the ones that are ours. */
 async function partsOf(files: FilesRuntime, callers: PackCallers, shipmentId: string, idempotencyKey?: string): Promise<{ readonly number: string; readonly theirs: Uint8Array[]; readonly ours: Uint8Array[] }> {
   const { caller } = callers
@@ -84,12 +103,8 @@ async function partsOf(files: FilesRuntime, callers: PackCallers, shipmentId: st
   const bench = await caller.withClient((client) => readBench(client, shipment!.id))
   const filled = bench.parcels.filter((parcel) => bench.lines.some((line) => line.parcelId === parcel.id))
   if (filled.length > 0) ours.push((await marksPdfOf(callers, shipment!.id, { parcelIds: filled.map((parcel) => parcel.id) }, idempotencyKey ? `${idempotencyKey}.labels` : undefined)).pdf)
-  const note = await caller.withClient(async (client) => {
-    const live = await liveDdtOf(client, shipment!.id)
-    const fileId = live ? await pdfFileIdOf(client, live.id) : null
-    return fileId ? client.storedFile.findUnique({ where: { id: fileId }, select: FILE }) : null
-  })
-  if (note) ours.push(...(await read(note)))
+  const live = await caller.withClient((client) => liveDdtOf(client, shipment!.id))
+  if (live) ours.push(...(await notePages(files, caller, live)))
   return { number: shipment!.number, theirs, ours }
 }
 

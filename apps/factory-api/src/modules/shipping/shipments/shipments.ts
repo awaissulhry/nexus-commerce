@@ -12,6 +12,7 @@ import { carrierNameFor } from '@nexus/factory-domain/shipping/labels/labels'
 import { lineProblems, lineQuantityProblems, shipmentMachine, type ShipmentStatus, type TransportBy } from '@nexus/factory-domain/shipping/shipments'
 // B-OP-040 (order page N6, lines-derived): several orders of one customer (on since B-OP-047).
 import { joinProblems, type JoinShipment } from '@nexus/factory-domain/shipping/shipments'
+import { billedOfWithoutDdt, billedWithoutDdt } from '../../invoicing/from-shipment/without-ddt'
 import { joinOrderOf, joinOrdersOf, joinShipmentFacts, orderRefsOfShipment, orderRefsOfShipments, ordersChanged, ordersOfShipment, shipmentsOfOrderWhere } from './orders-of'
 import { repairCellWords } from '@nexus/factory-domain/shipping/shipments/backorder'
 import { transportModeProblems, type TransportMode } from '@nexus/factory-domain/shipping/shipments/transport'
@@ -69,6 +70,7 @@ export async function shipmentDetail(db: CommandTx, shipment: ShipmentHeader) {
     lines: contents.lines.map((line) => ({ ...line, salesOrderId: orderOfLine.get(line.salesOrderLineId) ?? shipment.salesOrderId })), // F-OP-121
     typedTrackingNumbers: await typedNumbersOf(db, shipment.id),
     leavesFrom: (await leavingFrom(db, shipment.siteId)).from,
+    invoiceTravels: !shipment.ddtRequired && (await billedWithoutDdt(db, shipment.id)),
     ...(shipment.status === 'CANCELLED' ? {} : { releasedGarments: await releasedOnLines(db, contents.lines) }),
     freight,
     transportEvidence: { status: evidence?.transportEvidence ?? 'NOT_NEEDED', completedAt: evidence?.transportEvidenceAt ? toUtcIso(evidence.transportEvidenceAt) : null },
@@ -228,6 +230,8 @@ export async function listShipments(caller: CommandCaller, query: ListShipmentsQ
   await caller.withClient(async (client) => {
     for (const siteId of new Set(page.map((row) => row.siteId))) from.set(siteId, (await leavingFrom(client, siteId)).from)
   })
+  // Goods that travel with their invoice instead of a note: once they left, the invoice keeps them out.
+  const billed = await caller.withClient((client) => billedOfWithoutDdt(client, page.flatMap((row) => (!row.ddtRequired && (row.status === 'PACKED' || row.status === 'SHIPPED') ? [row.id] : []))))
   const at = (value: Date | null) => (value ? toUtcIso(value) : null)
   const place = (shipTo: unknown) => {
     const value = shipTo && typeof shipTo === 'object' ? (shipTo as Record<string, unknown>) : {}
@@ -272,6 +276,7 @@ export async function listShipments(caller: CommandCaller, query: ListShipmentsQ
       typedTrackingNumbers: [...(row.manualTrackingNumber ? [row.manualTrackingNumber] : []), ...row.parcels.flatMap((parcel) => (parcel.manualTrackingNumber ? [parcel.manualTrackingNumber] : []))].slice(0, 3),
       ddt: row.ddts[0] ? { id: row.ddts[0].id, number: row.ddts[0].number } : null,
       ddtRequired: row.ddtRequired,
+      invoiceTravels: billed.has(row.id),
       package: row.package ? { id: row.package.id, seq: row.package.customerSeq } : null,
       packedAt: at(row.packedAt),
       shippedAt: at(row.shippedAt),

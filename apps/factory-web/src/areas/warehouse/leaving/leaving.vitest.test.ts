@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '../../../lib/api/errors'
 import { CATALOGUE } from '../../../lib/i18n/messages'
-import { backLines, LEAVING_NS, numbers, passedWith, stoppedOf, undoWith, whyHeld } from './model'
+import { BACK_STOPS, backLines, LEAVING_NS, numbers, passedWith, stoppedOf, undoArrivalWith, undoWith, whyHeld } from './model'
 
 /** "It left" and its way back: what stops it, what is asked, what goes with the second press. Made-up data. */
 
@@ -40,6 +40,12 @@ describe('the way back', () => {
   it('says before the press on which day it left and what the customer hears', () => {
     expect(backLines({ leftOn: null, told: false })).toEqual([{ key: 'back.what', day: null }, { key: 'back.notTold', day: null }])
     expect(backLines({ leftOn: '2026-12-20', told: true })).toEqual([{ key: 'back.whatLater', day: '2026-12-20' }, { key: 'back.told', day: null }])
+  })
+  it('each stop of the way back has its own sentence, in both languages; one the page does not know keeps the server’s', () => {
+    expect(stoppedOf(refused('conflict', 'An invoice …', [{ path: 'refusal/TRAVELS_WITH_INVOICE' }]))).toEqual({ kind: 'said', key: 'back.stop.TRAVELS_WITH_INVOICE', words: null })
+    expect(stoppedOf(refused('conflict', 'Something new.', [{ path: 'refusal/NEW_STOP' }]))).toEqual({ kind: 'said', key: 'problem.said', words: 'Something new.' })
+    for (const locale of ['en', 'it'] as const) for (const stop of BACK_STOPS) expect(Object.keys(CATALOGUE[locale][LEAVING_NS]!), `${locale} ${stop}`).toContain(`back.stop.${stop}`)
+    expect(undoArrivalWith(' Not there ')).toEqual({ reason: 'Not there', codes: ['DELIVERY_UNDO'] })
   })
   it('every word the hook says is there, in both languages', () => {
     const code = readFileSync(new URL('./use-leaving.tsx', import.meta.url), 'utf8') + readFileSync(new URL('./model.ts', import.meta.url), 'utf8')

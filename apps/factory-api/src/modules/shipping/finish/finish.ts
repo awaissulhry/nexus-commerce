@@ -9,7 +9,8 @@ import { command, type CommandCaller, type CommandTools, type CommandTx } from '
 import { companyLegalOf } from '../../../platform/documents/documents'
 import type { FilesRuntime } from '../../../platform/files/service'
 import { withGateRecords } from '../../compliance/gates/gate'
-import { withCreditHolds } from '../../sales/credit/check'
+import { billedWithoutDdt } from '../../invoicing/from-shipment/without-ddt'
+import { creditWaitInCommand, withCreditHolds } from '../../sales/credit/check'
 import { assertMay, assertMayPlan, mayOn, officeContextOf, shippingContextOf, type ShippingContext } from '../access'
 import { labelsDue, readBench } from '../cartons/store'
 import { printMarks } from '../cartons/marks'
@@ -32,7 +33,8 @@ import { FINISH_ACTION } from './seen'
  *   finishBox    a DRAFT: the pieces into their boxes, the numbers of garments that have one, the weights, who brings it, PACKED, then the
  *                delivery note with its number — and, with `leaves`, the goods go. A shipment packed before without its paper (the bench ended
  *                it) takes the paper here. All in one command on the Shipment, or nothing. After the commit the box labels and the note
- *                print; a printer that is missing or a file store that is down never undoes the packing, the answer says it
+ *                print; a printer that is missing or a file store that is down never undoes the packing, the answer says it. A customer over
+ *                the credit limit: packed with its paper, the yes is asked, and only the leaving waits (`waits`)
  *   finishNew    the same for goods nobody planned yet: the shipment is made in the same command
  *   takeBack     the way back until the goods leave: labels of a courier voided (outside any transaction, as ever), then one command: the
  *                note annulled (its number stays used), the boxes open again, and with `withShipment` the shipment cancelled
@@ -86,13 +88,16 @@ async function finishInCommand(tools: CommandTools, shipmentId: string, body: Om
     await weighBoxes(tools, shipment, body.boxes)
     if (makesNote) await assertWeighed(tx, shipment.id)
   }
-  if (makesNote) await issueInCommand(tools, shipment.id, plan.company!, { ship: body.leaves === true, overrides: body.overrides, override: body.override }, plan.mayPassPapers)
-  else if (body.leaves) await shipInCommand(tools, shipment.id, { overrides: body.overrides, override: body.override }, plan.mayPassPapers)
+  // The credit limit stops the leaving alone: the box is packed all the same, and the yes is asked for a shipment that is there.
+  const waits = body.leaves ? await creditWaitInCommand(tools, { step: 'SHIPMENT', recordType: 'Shipment', recordId: shipment.id, label: `Shipment ${shipment.number}`, companyId: shipment.companyId, partyIds: [shipment.partyId] }) : null
+  const leaves = body.leaves === true && waits === null
+  if (makesNote) await issueInCommand(tools, shipment.id, plan.company!, { ship: leaves, overrides: body.overrides, override: body.override }, plan.mayPassPapers)
+  else if (leaves) await shipInCommand(tools, shipment.id, { overrides: body.overrides, override: body.override }, plan.mayPassPapers)
 
-  tools.audit({ action: FINISH_ACTION, recordType: 'Shipment', recordId: shipment.id, companyId: shipment.companyId, siteId: shipment.siteId, after: { note, left: body.leaves === true, ...(body.overrides?.length ? { seen: body.overrides } : {}) } })
+  tools.audit({ action: FINISH_ACTION, recordType: 'Shipment', recordId: shipment.id, companyId: shipment.companyId, siteId: shipment.siteId, after: { note, left: leaves, ...(waits ? { waits: 'CREDIT', asked: waits.asked } : {}), ...(body.overrides?.length ? { seen: body.overrides } : {}) } })
   const after = (await readShipment(tx, shipment.id))!
   tools.emit({ type: 'shipment.packing_changed', subject: after.id, companyId: after.companyId, siteId: after.siteId, payload: { shipmentId: after.id, number: after.number, status: after.status, change: 'status', partyId: after.partyId } })
-  return { shipmentId: after.id, note, left: body.leaves === true }
+  return { shipmentId: after.id, note, left: leaves, waits: waits ? { for: 'CREDIT' as const, ...waits } : null }
 }
 
 /** What of the press needs the office: who brings it, that it leaves, more than the bench's own. */
@@ -147,7 +152,7 @@ export async function finishNew(deps: FinishDeps, callers: PackCallers, { create
 const printKey = (key: string | undefined, what: string): string | undefined => (key ? `${key}.${what}` : undefined)
 
 /** After the commit: what became of it, and what prints. Nothing here undoes the press: a paper that did not print says why. */
-async function answerOf(deps: FinishDeps, callers: PackCallers, done: { readonly shipmentId: string; readonly note: FinishNote; readonly left: boolean }, body: Pick<FinishBody, 'print' | 'printerId'>, idempotencyKey?: string) {
+async function answerOf(deps: FinishDeps, callers: PackCallers, done: Awaited<ReturnType<typeof finishInCommand>>, body: Pick<FinishBody, 'print' | 'printerId'>, idempotencyKey?: string) {
   const { caller } = callers
   const context = shippingContextOf(caller)
   const attempt = async (print: () => Promise<readonly { readonly jobId: string }[]>): Promise<{ printed: boolean; jobIds: string[]; problem: string | null }> => {
@@ -173,9 +178,10 @@ async function answerOf(deps: FinishDeps, callers: PackCallers, done: { readonly
   return {
     shipment: { id: now.id, number: now.number, status: now.status, version: now.version },
     boxes: before.parcels.map((parcel) => ({ parcelId: parcel.id, seq: parcel.seq, of: before.parcels.length, code: cartonMarkCode(now.number, parcel.cartonNumber ?? parcel.seq), grossWeightKg: parcel.grossWeightKg?.toFixed(4) ?? null, pieces: pieces(parcel.id) })),
-    labels,
+    labels: { due: due.length > 0, ...labels },
     note: { state: done.note, id: live?.id ?? null, number: live?.number ?? null, fileId: file?.file?.id ?? null, ...paper },
     left: done.left,
+    waits: done.waits,
   }
 }
 
@@ -202,7 +208,9 @@ export async function takeBack(carrier: () => CarrierRuntime, caller: CommandCal
     const live = await liveDdtOf(tx, now.id)
     const labelled = await tx.parcel.count({ where: { shipmentId: now.id, OR: [{ trackingNumber: { not: null } }, { labelledAt: { not: null } }] } })
     const refusal = takeBackRefusal({ number: now.number, status: now.status, liveNote: live?.number ?? null, labelled, mayCancelNote: office && mayOn(context, SHIPPING_DDT_CANCEL, now), mayVoidLabels: office && mayOn(context, SHIPPING_LABELS_VOID, now) })
-    return { now, live, labelled, refusal }
+    // The shipment would go too: not while an invoice bills its goods (they travel with it, there is no note).
+    const invoiced = cancels && !refusal && !now.ddtRequired && (await billedWithoutDdt(tx, now.id))
+    return { now, live, labelled, refusal: invoiced ? { code: 'INVOICED' as const, message: `An invoice bills the goods of shipment ${now.number}: discard the draft first, or credit the invoice.` } : refusal }
   }
   const before = await caller.withClient((client) => factsOf(client))
   if (before.refusal) finishRefused(before.refusal.code, before.refusal.message)

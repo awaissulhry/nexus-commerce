@@ -400,6 +400,9 @@ async function officeDdt(caller: CommandCaller, ddtId: string, permission: Permi
   return row!
 }
 
+/** The DDT's PDF, stored now when the issue could not; the caller has asked already who may read it. */
+export const storedDdtPdf = ensurePdf
+
 /** shipping.ddt.issue: stores the DDT's PDF when it has none (the issue's file store was down); else the stored one. */
 export async function printDdt(files: FilesRuntime, caller: CommandCaller, ddtId: string): Promise<{ file: FileView; created: boolean }> {
   await officeDdt(caller, ddtId, SHIPPING_DDT_ISSUE)

@@ -101,7 +101,9 @@
       "way": "Nothing is on its way.",
       "arrived": "Nothing arrived yet.",
       "all": "No shipment yet."
-    }
+    },
+    "invoiceTravels": "its invoice travels with it: once it left, it comes back only as a return",
+    "notArrived": "It did not arrive…"
   },
   "failed": "Couldn't load {part}",
   "retry": "Try again",

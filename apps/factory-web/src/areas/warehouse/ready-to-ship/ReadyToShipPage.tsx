@@ -257,6 +257,7 @@ function Container({ tab: usual }: { readonly tab?: ShippingTab }): ReactElement
     send: rights.send,
     pack: mayPack,
     mayTakeBack: leaving.mayTakeBack,
+    mayTakeBackArrival: leaving.mayTakeBackArrival,
     groups: orders.state === 'ready' ? { state: 'ready', value: shownGroups } : orders,
     ticked,
     picked: { orders: selection.orderIds.length, customers: selection.customers.length, pieces: selection.pieces },

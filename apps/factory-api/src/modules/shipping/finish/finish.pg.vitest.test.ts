@@ -4,14 +4,18 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { Redis } from 'ioredis'
+import { templateOf } from '@nexus/factory-domain/auth/roles/templates'
+import { DomainError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
+import { callerFor } from '../../../core/command'
 import { localFileStore } from '../../../adapters/local-files/local'
-import { createFilesRuntime, useFiles } from '../../../platform/files/service'
+import { createFilesRuntime, useFiles, type FilesRuntime } from '../../../platform/files/service'
 import { createGateway } from '../../../platform/gateway/gateway'
 import { testRedis, type TestRedis } from '../../../platform/outbox/testing'
 import { createSecretsService } from '../../../platform/secrets/envelope'
 import { localKeyProvider } from '../../../platform/secrets/local'
 import { packagesWorld, type Json, type World } from '../packages/testing/world'
+import { papersPdf } from './papers'
 
 /**
  * The end of the packing in one press, with the real routes on a real database (PostgreSQL 17, the runtime login, every guard): the
@@ -23,6 +27,7 @@ let w: World
 let redis: TestRedis
 let connection: Redis
 let localRoot: string
+let files: FilesRuntime
 
 const key = () => `finish-${newId()}`
 const post = (session: 'warehouse' | 'sales' | 'planner' | 'reader' | 'betaOnly', url: string, body: Json = {}) => w.office(session, 'POST', url, body)
@@ -49,7 +54,8 @@ beforeAll(async () => {
   localRoot = mkdtempSync(join(tmpdir(), 'finish-'))
   const secrets = createSecretsService({ providers: [localKeyProvider({ masterKey: randomBytes(32), environment: 'test' })] })
   const gateway = createGateway({ environment: 'test', redis: connection, prefix: redis.prefix, secrets, sleep: async () => {}, log: { info() {}, warn() {}, error() {} } })
-  useFiles(createFilesRuntime({ gateway, local: localFileStore({ root: localRoot, environment: 'test' }) }))
+  files = createFilesRuntime({ gateway, local: localFileStore({ root: localRoot, environment: 'test' }) })
+  useFiles(files)
   // Enough ordered of each size for every box of this file (only what quality released is packed).
   const lines = [...Object.values(w.lines.alpha2), ...Object.values(w.lines.so2)]
   await w.force(`UPDATE "SalesOrderLineSize" SET quantity = 40 WHERE "lineId" = ANY ($1::uuid[])`, [lines])
@@ -250,6 +256,56 @@ describe('what the Shipping page reads of a packed shipment', () => {
     expect(printed).toHaveLength(2)
     expect(printed.every((box) => box.marksPrintedAt !== null)).toBe(true)
     expect((await post('warehouse', path(one.id, 'papers'), { and: [newId()] })).status).toBe(404)
+  })
+})
+
+describe('a paper that can not be printed now', () => {
+  it('the file store is down: the press says so, the PDF never comes without the note, and it is there once the store is back', async () => {
+    const shipment = await draft([{ colour: 'BLK', size: '50', quantity: 1 }])
+    const down = async (): Promise<never> => {
+      throw new DomainError('conflict', 'The file store does not answer.')
+    }
+    useFiles({ ...files, storage: { ...files.storage, put: down, read: down } })
+    const done = await post('warehouse', path(shipment.id, 'finish'), { boxes: [{ grossWeightKg: '1' }] })
+    expect(done.status, done.text).toBe(200)
+    expect(done.body).toMatchObject({ shipment: { status: 'PACKED' }, labels: { due: true }, note: { state: 'MADE', printed: false, fileId: null, problem: expect.stringContaining('PDF') } })
+    const without = await post('warehouse', path(shipment.id, 'papers'), {})
+    expect([without.status, without.body.error?.issues?.[0]?.path], without.text).toEqual([409, 'refusal/NOTE_NOT_READY'])
+
+    useFiles(files)
+    const caller = callerFor(w.h.database, { audience: 'office', tenantId: w.tenantId, actorId: newId(), requestId: newId(), grants: [{ permissions: [...templateOf('warehouse')!.permissions], companies: 'all', sites: 'all', parties: 'all' }] })
+    const { pdf } = await papersPdf(files, { caller, system: w.system } as never, [shipment.id])
+    const [note] = await w.admin<Json>(`SELECT count(*)::int AS n FROM "GeneratedDocument" g JOIN "Ddt" d ON d.id = g."recordId" WHERE d."shipmentId" = $1`, [shipment.id])
+    // The label and the note.
+    expect(pdf.toString('latin1').match(/\/Type\s*\/Page\b/g)!.length, JSON.stringify(note)).toBeGreaterThanOrEqual(2)
+  })
+})
+
+describe('a customer over the credit limit', () => {
+  it('"make the paper, and it leaves" packs it with its paper, asks the yes, and only the leaving waits', async () => {
+    const [terms, rule] = [newId(), newId()]
+    const [{ id: role }] = (await w.admin<Json>(`SELECT id FROM "Role" WHERE "tenantId" = $1 AND audience = 'OFFICE' ORDER BY key LIMIT 1`, [w.tenantId])) as [Json]
+    await w.force(`INSERT INTO "PartyCompanyTerms" (id, "tenantId", "companyId", "partyId", "creditLimitAmount", "creditLimitCurrency") VALUES ($1, $2, $3, $4, 1, 'EUR')`, [terms, w.tenantId, w.companyId, w.alpha])
+    await w.force(`INSERT INTO "ApprovalRule" (id, "tenantId", "companyId", kind, name, condition, "approverRoleId", sequence, active, "effectiveFrom") VALUES ($1, $2, $3, 'CREDIT_OVERRIDE', 'Seed limit', '{"combinator":"and","rows":[{"id":"r1","field":"overLimit","operator":"isTrue","value":null}]}'::jsonb, $4, 10, true, now() - interval '1 day')`, [rule, w.tenantId, w.companyId, role])
+    try {
+      const cell = await w.release(w.lines.alpha2.BLK, '54', 1)
+      const press = { create: { salesOrderId: w.orders.alpha2, lines: [{ workOrderSizeId: cell, quantity: 1 }] }, boxes: [{ grossWeightKg: '1' }], transport: { kind: 'OUR_DRIVER' }, leaves: true }
+      const done = await post('warehouse', '/shipping/finish', press)
+      expect(done.status, done.text).toBe(201)
+      expect(done.body).toMatchObject({ shipment: { status: 'PACKED' }, left: false, waits: { for: 'CREDIT', asked: true }, note: { state: 'MADE' } })
+      const asked = await w.admin<Json>(`SELECT t.status::text FROM "ApprovalTask" t JOIN "CreditCheck" c ON c.id = t."recordId" WHERE t.kind = 'CREDIT_OVERRIDE' AND c."recordId" = $1`, [done.body.shipment.id])
+      expect(asked).toEqual([{ status: 'PENDING' }])
+      // Pressed again it waits for the same yes.
+      expect((await post('warehouse', `/shipping/shipments/${done.body.shipment.id}/ship`, {})).status).toBe(409)
+      expect((await w.admin<Json>(`SELECT count(*)::int AS n FROM "CreditCheck" WHERE "recordId" = $1`, [done.body.shipment.id]))[0]!.n).toBe(1)
+      // A shipment that is there already: the same.
+      const planned = await draft([{ colour: 'BLK', size: '50', quantity: 1 }])
+      const second = await post('warehouse', path(planned.id, 'finish'), { boxes: [{ grossWeightKg: '1' }], leaves: true })
+      expect(second.body, second.text).toMatchObject({ shipment: { status: 'PACKED' }, left: false, waits: { for: 'CREDIT', asked: true } })
+    } finally {
+      await w.force(`UPDATE "ApprovalRule" SET active = false WHERE id = $1`, [rule])
+      await w.force(`UPDATE "PartyCompanyTerms" SET "creditLimitAmount" = NULL, "creditLimitCurrency" = NULL WHERE id = $1`, [terms])
+    }
   })
 })
 

@@ -53,6 +53,8 @@ export interface ReadyToShipViewModel {
   readonly pack?: boolean
   /** A shipment that left may be taken back (shipping.ship.undo). */
   readonly mayTakeBack?: boolean
+  /** An arrival may be taken back (shipping.delivery.undo). */
+  readonly mayTakeBackArrival?: boolean
   /** A refused create or add, in the Warehouse's words (`shipments`: problem.write.*), with the API's sentence. */
   readonly problem: { readonly key: string; readonly detail: string | null } | null
   readonly tab: ShippingTab
@@ -344,6 +346,7 @@ function ShipmentRowLine({ row, model, actions }: { row: ShipmentLine; model: Re
     row.to.kind === 'customer' ? null : t(row.to.kind === 'warehouse' ? 'ships.toWarehouse' : 'ships.direct', { name: row.to.name }) + (row.leg === 'SENT_ON' ? ` · ${t('ships.sentOn')}` : ''),
     row.carrier ?? (row.status === 'DRAFT' ? null : t('ships.noCarrier')),
     row.status === 'PACKED' && row.paper === 'THERE' && row.packedAt ? t('ships.paperAt', { day: formatDate(row.packedAt, { locale }) }) : null,
+    row.status === 'PACKED' && row.noWayBack ? t('ships.invoiceTravels') : null,
     row.leftAt ? t('ships.left', { day: formatDate(row.leftAt, { locale }) }) : null,
     row.expectedAt && row.status !== 'DELIVERED' && !arrived ? t('ships.expected', { day: formatDate(row.expectedAt, { locale }) }) : null,
     row.arrivedAt ? t('ships.arrived', { day: formatDate(row.arrivedAt, { locale }) }) : row.deliveredAt ? t('ships.delivered', { day: formatDate(row.deliveredAt, { locale }) }) : null,
@@ -353,6 +356,7 @@ function ShipmentRowLine({ row, model, actions }: { row: ShipmentLine; model: Re
     ...(row.status === 'PACKED' && model.pack ? [{ id: 'papers', label: t('ships.papers'), icon: <Printer size={14} aria-hidden />, onSelect: () => actions.onPapers?.(row) }] : []),
     ...(row.status === 'PACKED' && model.pack ? [{ id: 'back', label: t('ships.takeBackPaper'), icon: <RotateCcw size={14} aria-hidden />, onSelect: () => actions.onTakeBack?.(row) }] : []),
     ...(row.status === 'SHIPPED' && model.mayTakeBack ? [{ id: 'back', label: t('ships.takeBack'), icon: <RotateCcw size={14} aria-hidden />, onSelect: () => actions.onTakeBack?.(row) }] : []),
+    ...(row.status === 'DELIVERED' && model.mayTakeBackArrival ? [{ id: 'back', label: t(row.fetched ? 'ships.takeBack' : 'ships.notArrived'), icon: <RotateCcw size={14} aria-hidden />, onSelect: () => actions.onTakeBack?.(row) }] : []),
   ]
   return (
     <div className={`fw-rts-ship is-${row.status.toLowerCase()}`}>

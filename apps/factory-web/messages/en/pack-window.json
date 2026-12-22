@@ -71,7 +71,8 @@
   },
   "leaves": {
     "title": "It leaves now",
-    "text": "Then nothing more to press. The customer hears it after 10 seconds."
+    "text": "Then nothing more to press. The customer hears it after 10 seconds.",
+    "invoice": "Its invoice travels with it. Once it left, it comes back only as a return."
   },
   "unpaid": {
     "title_one": "Order {orders} is not paid",
@@ -118,7 +119,9 @@
     "NOTHING_TO_DO": "It is packed already and has its paper.",
     "LEFT": "It left already.",
     "NOTE_RIGHT": "Its delivery note is made. Who may annul it takes it back.",
-    "LABEL_RIGHT": "The courier keeps a label of it. It stays packed."
+    "LABEL_RIGHT": "The courier keeps a label of it. It stays packed.",
+    "NOTE_NOT_READY": "The delivery note is made, but its paper can not be printed now. Try again in a minute.",
+    "INVOICED": "Its invoice is made. Discard the draft first, or credit the invoice."
   },
   "done": {
     "printed": "{number}: paper and label are printed.",
@@ -129,7 +132,17 @@
     "labelFile": "The courier's label did not come: add it again.",
     "some": "Only {done} of {all} are made.",
     "undone": "{number} is open again. Its number stays as “annulled”.",
-    "draft": "Saved. It waits under To send."
+    "draft": "Saved. It waits under To send.",
+    "notePrinted": "{number}: the paper is printed.",
+    "labelPrinted": "{number}: the label is printed.",
+    "packedOnly": "{number} is packed.",
+    "noteNotPrinted": "{number} is packed. The label is printed, the delivery note is NOT: open the row's menu, “Paper and label again (PDF)”.",
+    "labelNotPrinted": "{number} is packed. The delivery note is printed, the label is NOT: open the row's menu, “Paper and label again (PDF)”.",
+    "nothingPrinted": "{number} is packed. Nothing was printed: open the row's menu, “Paper and label again (PDF)”.",
+    "noteNotReady": "{number} is packed. The delivery note can not be printed now. In a minute open the row's menu, “Paper and label again (PDF)”.",
+    "beforeTheDriver": "Its paper did not come out: print it before the driver goes.",
+    "waitsAsked": "It can not leave yet: the customer is over the credit limit. The yes is asked.",
+    "waitsToAsk": "It can not leave yet: the customer is over the credit limit. Ask Finance for a yes."
   },
   "papers": {
     "title": "Papers",

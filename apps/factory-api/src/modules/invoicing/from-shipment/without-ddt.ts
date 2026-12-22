@@ -143,6 +143,13 @@ export async function leftWithoutDdt(db: Reader, shipments: readonly ShipmentRow
   return notInvoiced(placed.shipped, placed.invoiced).filter((row) => asked.has(row.ddtId))
 }
 
+/** Which of these shipments travel without a DDT and have an invoice, draft or issued, that bills their garments (one with its own note never). */
+export async function billedOfWithoutDdt(db: Reader, shipmentIds: readonly string[]): Promise<Set<string>> {
+  const own = shipmentIds.length === 0 ? [] : await shipmentsWithoutDdt(db, { id: { in: [...shipmentIds] } })
+  return own.length === 0 ? new Set() : new Set((await leftWithoutDdt(db, own)).filter((row) => row.invoices.length > 0).map((row) => row.ddtId))
+}
+export const billedWithoutDdt = async (db: Reader, shipmentId: string): Promise<boolean> => (await billedOfWithoutDdt(db, [shipmentId])).has(shipmentId)
+
 /** shippedNotInvoiced's shipments without a DDT (queue.ts), per shipment, in the reader's scope (`where`). */
 export async function queueWithoutDdt(db: Reader, where: Prisma.ShipmentWhereInput, today: BusinessDate) {
   // owb- (order workflow, S3 ss1; settle L5, S3 lead yes 09:05): a shipment through our warehouse first is listed once the warehouse
