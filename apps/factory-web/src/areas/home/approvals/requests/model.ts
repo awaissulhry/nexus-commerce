@@ -1,3 +1,4 @@
+import type { AddressShown } from '@nexus/factory-domain/parties/address-approval'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import type { StepUpModel } from '../../../admin/shared/model' // owr-s3-asks
 import type { OverrideWarning } from '../../../../lib/window-shell/override'
@@ -406,6 +407,8 @@ interface ReviewCommon {
   readonly dialog: RequestDialog | null
   /** A problem of the last answer (a key of this page), shown in the window. */
   readonly problem: string | null
+  /** The new delivery addresses a refused Accept asked to read first. */
+  readonly unread?: readonly AddressShown[]
   /** owr-ov-b4 (BLOCKS B49): Accept asked why (a colour already cut) — "Do it anyway…" over the window (the override kit). */
   readonly anyway?: readonly OverrideWarning[] | null
   /** owr-s3-asks (N14 item 10): the fresh code asked while a yes of the customer is put back (null: not asked). */

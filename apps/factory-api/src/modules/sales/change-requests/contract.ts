@@ -6,6 +6,7 @@ import { MAX_SIZE_QUANTITY, SALES_LINE_KINDS } from '@nexus/factory-domain/sales
 import { money, notMoney } from '@nexus/factory-domain/money/marked'
 // s2-lines-tabs (session 2 PR 3, plan item 8): what a change asks of a line as a whole.
 import { LINE_ASK_LIMITS } from '@nexus/factory-domain/sales/change-requests/line-fields'
+import { addressesRead, addressShown } from '../portal-ordering/contract'
 import { lineShipToInput, lineShipToView } from '../portal-ordering/grid-schemas'
 import { diffView, extraPiecesView, impactView, workOrderPlanView } from '../orders/daily-contract'
 // B-OP-012: what Accept's work orders did in its command, and what waits.
@@ -346,6 +347,8 @@ const officeRequest = output({
   party: output({ id: id(), code: z.string(), name: z.string() }),
   /** The customer's person who asked. */
   askedBy: z.string().nullable(),
+  /** The delivery addresses the customer added that an Accept is the yes to: the window shows each, and names it with its version. */
+  newAddresses: z.array(addressShown),
   answeredBy: z.string().nullable(),
   /** The amendment an accepted change made. */
   amendment: output({ id: id(), revision: z.number().int() }).nullable(),
@@ -416,6 +419,8 @@ export const acceptContract = defineContract({
     /** owr-ov-b4 (BLOCKS B49; the override kit): a colour already cut, accepted anyway — the reason (COLOUR_CUT); a whole-order cancel
      * whose draft work orders go with it (CANCEL_DRAFT_WORK_ORDERS). */
     override: overrideField().optional(),
+    /** The new delivery addresses the window showed, each at the version it showed. One that waits and is not named, or changed since: 409 `address/<id>/<version>` with its words. */
+    addressesRead: addressesRead.optional(),
   }),
   response: {
     200: output({
