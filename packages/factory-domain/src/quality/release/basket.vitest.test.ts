@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { bundleFlow } from '../../production/bundles/split'
 import { standingScans, type ScanFact, type ScanOperation } from '../../production/scans/rules'
-import { clearedBy, garmentsAtCheck, isPaperWait, nothingToCheckRefusal, quietUndoRefusal, quietUndoStops, releaseWaits } from './basket'
-import type { ReleaseCheck } from './rules'
+import { clearedBy, garmentsAtCheck, isPaperWait, labelsMissing, nothingToCheckRefusal, quietUndoRefusal, quietUndoStops, releaseWaits, releaseWaitsAhead } from './basket'
+import type { ReleaseCheck, ReleaseFacts } from './rules'
 
 /** One basket passed and released in one press, and its quick undo: what the release waits for, and what ends the undo. Made-up data. */
 
@@ -19,6 +19,42 @@ describe('what the release waits for', () => {
     expect(clearedBy('DOCUMENTS')).toBe('compliance.declarations.manage')
     expect(clearedBy('CERTIFICATE')).toBe('compliance.certificates.manage')
     expect(clearedBy('SECOND_PERSON')).toBe('quality.garments.release')
+  })
+})
+
+describe('what the release would wait for, asked before the check is signed', () => {
+  const facts: ReleaseFacts = {
+    workOrder: { number: 'WO-1', status: 'IN_PROGRESS' },
+    inspection: null,
+    cell: { label: 'RED 50', pieces: 2, netReleased: 0 },
+    quantity: null,
+    tracking: 'SERIAL',
+    serials: { named: 0, problems: [], available: 0 },
+    labels: { printed: 0 },
+    certificate: { allowed: true, words: 'Certificate CERT-1 covers it.' },
+    documents: [],
+    lotsOnHold: [],
+    maker: null,
+    secondPerson: { reasons: ['CUSTOMER'], releaserIsInspector: null },
+  }
+  const codes = (over: Partial<ReleaseFacts>, garments = 1) => releaseWaitsAhead({ ...facts, ...over }, garments).map((wait) => wait.code)
+
+  it('nothing while all is there: no check signed yet, no label printed yet and the second person are not said here', () => {
+    expect(codes({})).toEqual([])
+    expect(codes({ maker: { made: true, words: 'You made it.' } })).toEqual([])
+  })
+
+  it('the paper that is missing, garments over the plan, work that is not released', () => {
+    expect(codes({ certificate: { allowed: false, words: 'No certificate covers it.' } })).toEqual(['CERTIFICATE'])
+    expect(codes({ documents: [{ code: 'DOC', message: 'The declaration is missing.' }] })).toEqual(['DOCUMENTS'])
+    expect(codes({}, 3)).toEqual(['QUANTITY'])
+    expect(codes({ workOrder: { number: 'WO-1', status: 'ON_HOLD' } })).toEqual(['WORK_ORDER'])
+  })
+
+  it('whether the press has labels to print', () => {
+    expect([labelsMissing(facts, 1), labelsMissing({ ...facts, serials: { ...facts.serials, available: 1 } }, 1)]).toEqual([true, false])
+    const batch: ReleaseFacts = { ...facts, tracking: 'BATCH', cell: { ...facts.cell, netReleased: 1 }, labels: { printed: 2 } }
+    expect([labelsMissing(batch, 1), labelsMissing(batch, 2)]).toEqual([false, true])
   })
 })
 

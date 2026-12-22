@@ -21,6 +21,8 @@ const row = output({
   promised: z.string().nullable(),
   workOrderId: id(),
   workOrderNumber: z.string(),
+  /** Its size and colour of the work order: baskets of the same one wait for the same papers. */
+  workOrderSizeId: id(),
   late: z.boolean(),
   onHold: z.boolean(),
   /** Who worked on it, where the site lets the office see names; else no name, and the team's. */

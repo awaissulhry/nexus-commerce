@@ -37,7 +37,8 @@ import { lockParty, partyById, type PartnerParty } from './store'
  *                                                     no step-up; a person newly named is checked (refusals at the field: NOT_OFFICE
  *                                                     · NOT_ACTIVE · NO_REACH; the slot: BACKUP_ALONE · SAME_PERSON); the settings
  *                                                     row is made with the portal OFF when the customer has none; one audit row
- *   GET /portal/factory-designer                      {name}: the designer's display name while active, else the backup's, else
+ *   GET /portal/factory-designer                      {name}: the designer's display name while they are active and still reach the
+ *                                                     customer (as the office reads the slot: state OK), else the backup's, else
  *                                                     null — never an id, an e-mail, a role or whether two names exist; a party
  *                                                     whose portal is off: 404 (review C4). The designer's wall: a person who is a
  *                                                     factory designer is named only while the office lets them write to the
@@ -203,10 +204,12 @@ export async function portalFactoryDesigner(app: FastifyInstance, request: Fasti
     const now = auth.clock.now()
     const designers = await designersAmong(db, slot, { partyId: session.partyId }, now)
     const writes = await writingWith(db, [...designers], session.partyId, now)
+    // Who no longer reaches the customer (their role ended, it names other customers now) is named to it no more, though the slot keeps them.
+    const party = await partyById(db, session.partyId)
+    const scopes = party ? await scopesOf(db, party) : []
     const person = async (userId: string | null) => {
-      if (userId === null) return null
-      const user = await db.user.findUnique({ where: { id: userId }, select: { displayName: true, audience: true, status: true } })
-      return user ? { name: user.displayName, active: user.audience === 'OFFICE' && user.status === 'ACTIVE' && (!designers.has(userId) || writes.has(userId)) } : null
+      const candidate = userId === null ? null : await candidateOf(db, session.tenantId, userId, scopes, now)
+      return candidate ? { name: candidate.name, active: designerState(candidate) === 'OK' && (!designers.has(candidate.id) || writes.has(candidate.id)) } : null
     }
     return { name: portalDesignerName({ designer: await person(row.factoryDesignerId), backup: await person(row.factoryDesignerBackupId) }) }
   })

@@ -1,6 +1,6 @@
 'use client'
 
-import { ArrowLeft, CircleCheck } from 'lucide-react'
+import { ArrowLeft, CircleCheck, Hourglass } from 'lucide-react'
 import { FloorButton, PinPad } from '@nexus/ui/floor'
 import { Modal } from '../../../lib/i18n/ds-parts'
 import { useT } from '../../../lib/i18n/provider'
@@ -9,7 +9,8 @@ import type { SignHeld } from './model'
 import './check.css'
 
 /**
- * The signature of "Passed and release" (or of a second person's "Release"): what is signed, by whom, and the person's own PIN. Where
+ * The signature of "Passed and release" (or of a second person's "Release"): what is signed, by whom, and the person's own PIN. What is
+ * signed is what will happen: while a paper is missing it says "passed", and that it is not released yet, and why. Where
  * the site's records name no worker, one question first: the person says they did not make these garments. The PIN goes only to the page.
  */
 export type SignAction = { readonly type: 'signStatement' } | { readonly type: 'signPin'; readonly pin: string } | { readonly type: 'signClose' }
@@ -22,6 +23,8 @@ export interface SignSheetModel extends Pick<SignHeld, 'act' | 'stage' | 'busy' 
   readonly name: string
   /** The rule asks a second person: this press passes the basket, another one releases it. */
   readonly secondName?: boolean
+  /** Its release will wait: what is missing, in words ("Not released yet: the certificate is missing."). Null or absent: nothing is. */
+  readonly missing?: string | null
 }
 
 export function SignSheet({ model, onAction }: { readonly model: SignSheetModel | null; readonly onAction: (action: SignAction) => void }) {
@@ -35,7 +38,13 @@ export function SignSheet({ model, onAction }: { readonly model: SignSheetModel 
     <Modal open={open} onClose={() => (model?.busy ? undefined : onAction({ type: 'signClose' }))} title={tb(model?.stage === 'statement' ? 'check.statementTitle' : 'check.signTitle')} size="xl" sheet className="fw-floor-dialog" icon={null} labels={labels}>
       {model && open ? (
         <div className="fw-floor-dialog-body">
-          <p className="fw-floor-dialog-line">{tb(model.act === 'release' ? 'check.signRelease' : model.secondName ? 'check.signPassSecond' : 'check.signPass', { what, name: model.name })}</p>
+          <p className="fw-floor-dialog-line">{tb(model.act === 'release' ? 'check.signRelease' : model.missing ? 'check.signPassOnly' : model.secondName ? 'check.signPassSecond' : 'check.signPass', { what, name: model.name })}</p>
+          {model.act === 'pass' && model.missing ? (
+            <p className="fw-floor-dialog-line fw-ck-notyet">
+              <Hourglass aria-hidden="true" />
+              <b>{[model.missing, ...(model.secondName ? [tb('check.thenSecond')] : [])].join(' ')}</b>
+            </p>
+          ) : null}
           {model.stage === 'statement' ? (
             <>
               <p className="fw-floor-dialog-line">{tb('check.statementWhy')}</p>

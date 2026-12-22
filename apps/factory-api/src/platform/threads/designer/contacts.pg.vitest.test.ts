@@ -9,8 +9,8 @@ import { addUser, Browser, enrolTotp, notBehindSystemClock, startHarness, type A
 import { storeGeneratedFile } from '../../files/files'
 import { ruleContext } from '../../notifications/fan-out'
 import { DESIGNER_RULES } from '../../notifications/rules/designer'
-import { systemContext } from '../../outbox/system'
 import { PARTNER_RULES } from '../../portal/notifications/rules'
+import { systemContext } from '../../outbox/system'
 import { inTenant } from '../../search/partner/testing/world'
 import { callerFor, command } from '../../../core/command'
 import { ensureThread, writeMessage } from '../threads'
@@ -92,6 +92,8 @@ beforeAll(async () => {
   sales = new Browser(h.app)
   expect((await sales.signIn(NS, seller.email, seller.password)).status).toBe(200)
   await enrolTotp(h, sales)
+  // The app's lines are in each reader's own language: these two read English.
+  await admin(`UPDATE "User" SET locale = 'en' WHERE id = ANY($1::uuid[])`, [[designerId, salesId]])
   for (const orderId of [R.order, R.other]) await onOrder(h, world, 'SalesOrder', orderId, designerId)
   // Sam follows the order: who follows it is told (the seed's own Sales follows it too), else everybody who may pass a thing on.
   await onOrder(h, world, 'SalesOrder', R.order, salesId)
@@ -330,9 +332,12 @@ describe('THINGS', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
   it('"until the design is approved" ends with the last design, not the first; once it came it is offered no more', async () => {
     await ok(onThis('NONE'))
     const lines = await admin<{ id: string }>(`SELECT id FROM "SalesOrderLine" WHERE "orderId" = $1 ORDER BY seq LIMIT 2`, [R.other])
-    const ask = async (recordType: string, recordId: string) => (await ok(sales.post('/approvals-out', { kind: recordType === 'SalesOrder' ? 'ARTWORK' : 'PROOF', recordType, recordId, question: 'Made-up: right?', dueAt: new Date(Date.now() + 7 * 86_400_000).toISOString(), fileIds: [await fileOf(h, world, { type: 'SalesOrder', id: R.other }, { kind: 'PHOTO', name: 'Made-up design.jpg' })], send: false, language: 'en' }, key()), 201)).request.id as string
+    // A design proof is asked on a made-to-measure line: the first line is one here.
+    if (lines[0]) await planted(h, [{ sql: `UPDATE "SalesOrderLine" SET kind = 'MADE_TO_MEASURE' WHERE id = $1`, values: [lines[0].id] }])
+    const ask = async (recordType: string, recordId: string) => (await ok(sales.post('/approvals-out', { kind: recordType === 'SalesOrder' ? 'ARTWORK' : 'PROOF', recordType, recordId, question: 'Made-up: right?', dueAt: new Date(Date.now() + 7 * 86_400_000).toISOString(), fileIds: [(await storeGeneratedFile(h.files, callerFor(h.database, systemContext(world.tenantId, newId())), { companyId: world.companyA, recordType: 'SalesOrder', recordId: R.other, kind: 'PHOTO', originalName: 'Made-up design.png', contentType: 'image/png', body: PNG })).id], send: false, language: 'en' }, key()), 201)).request.id as string
     const yes = async (id: string) => {
       const page = await ok(buyer.get(`/portal/approvals/${id}`))
+      notBehindSystemClock(h.clock)
       await ok(buyer.post(`/portal/approvals/${id}/answer`, { decision: 'APPROVED', typedName: 'Made-up Buyer', version: page.request.version }, key()))
     }
     const there = (step: string, more: Json = {}) => set({ recordType: 'SalesOrder', recordId: R.other, step, until: 'DESIGN_APPROVED', ...more })

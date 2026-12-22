@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import type { ApiClient, HttpMethod, RequestOptions } from '../../../lib/api/client'
 import { FloorWordsProvider } from '../../../lib/floor-words/provider'
 import { I18nProvider } from '../../../lib/i18n/provider'
-import { messagesFor } from '../../../lib/i18n/messages'
+import { createScopedTranslator, messagesFor } from '../../../lib/i18n/messages'
 import { FAULT_WORDS, faultOfNote } from '@nexus/factory-domain/quality/final/tiles'
 import { passAndRelease, undoRelease, type BasketCheck, type BasketRead, type QualityStep, type StandingCheck } from '../api'
 import { BasketDock } from '../dock/BasketDock'
@@ -12,8 +12,8 @@ import { QcCard } from '../dock/QcCard'
 import { atQuality, basketHome, basketRead } from '../fixtures'
 import { dockOf, homeOf, qualityOf, viewOf } from '../model'
 import { runReleaseUndo } from '../undo/release'
-import { CheckCard } from './CheckCard'
-import { checkedOnItsPage, marksOf, opensPoints, passesHere, signAfter, signOpened, takenOff, tapOf, ticked, toCheckOf, waitWordsOf, waitingCheckOf } from './model'
+import { AheadCard, CheckCard } from './CheckCard'
+import { checkedOnItsPage, marksOf, opensPoints, passesHere, signAfter, signOpened, takenOff, tapOf, ticked, toCheckOf, waitWordsOf, waitingCheckOf, waitsAheadOf, notReleasedWords } from './model'
 import { SizeChip } from './SizeChip'
 
 /**
@@ -96,6 +96,36 @@ describe('"Passed and release"', () => {
     expect(checkedOnItsPage({ ...TILES, way: { way: 'PAGE', why: 'PART' } })).toBe(false)
   })
 
+  it('the button says "Passed" while the press would not release: a paper is missing, or another person releases it', () => {
+    const all = [plain('STITCH', 'Stitching', true)]
+    const rights = { mayPass: true, statementNeeded: false, secondName: false, waits: [] }
+    expect(dockOfRead(checked(all, { ...TILES, rights }))).not.toHaveProperty('waits')
+    const paper = { code: 'CERTIFICATE', paper: true, people: [], toldAt: null }
+    for (const held of [{ ...rights, waits: [paper] }, { ...rights, secondName: true }]) {
+      const dock = dockOfRead(checked(all, { ...TILES, rights: held }))
+      expect(dock).toMatchObject({ main: 'release', waits: true })
+      const html = draw(createElement(BasketDock, { model: { dock, next: null, here: null, canAsk: false, busy: false, problem: null }, onAction: () => undefined }))
+      expect(html).toContain('Passed')
+      expect(html).not.toContain('Passed and release')
+    }
+    expect(waitsAheadOf({ ...TILES, rights: { ...rights, mayPass: false, waits: [paper] } })).toEqual([])
+  })
+
+  it('what is signed is what will happen: "not released yet", and what is missing, in every floor language', () => {
+    const wait = (code: string) => ({ code, paper: true, people: [], toldAt: null })
+    const say = (locale: (typeof LOCALES)[number], codes: readonly string[]) => {
+      const messages = messagesFor(locale, ['floor-basket'])
+      return notReleasedWords(createScopedTranslator(locale === 'ur' ? 'en' : locale, messages, 'floor-basket'), codes.map(wait), locale)
+    }
+    expect(say('en', [])).toBeNull()
+    expect(say('en', ['SECOND_PERSON'])).toBeNull()
+    expect(say('en', ['CERTIFICATE'])).toBe('Not released yet: the certificate is missing.')
+    expect(say('en', ['CERTIFICATE', 'DOCUMENTS', 'CERTIFICATE'])).toBe('Not released yet: the certificate and the EU declaration or the user leaflet are missing.')
+    expect(say('it', ['CERTIFICATE'])).toBe('Non ancora rilasciato: manca il certificato.')
+    expect(say('ur', ['CERTIFICATE'])).toBe('ابھی ریلیز نہیں: سرٹیفکیٹ موجود نہیں۔')
+    expect(say('en', ['WORK_ORDER'])).toBe('Not released yet: an OK of the office is missing.')
+  })
+
   it('the dock draws the three words in every floor language', () => {
     const dock = dockOfRead(checked([plain('STITCH', 'Stitching', true)], TILES))
     const words = { en: ['Not good', 'Passed and release'], it: ['Non va bene', 'Superato e rilascia'], ur: ['ٹھیک نہیں', 'پاس اور ریلیز'] }
@@ -140,6 +170,13 @@ describe('"Passed and release"', () => {
 describe('a checked basket whose release waits', () => {
   const OTTO = { name: 'Otto Owner', where: 'OFFICE' as const }
 
+  it('before the check already: what is missing and who adds it, and that the check can be done now', () => {
+    const waits = [{ code: 'CERTIFICATE', paper: true, people: [OTTO], toldAt: null }, { code: 'LOTS', paper: false, people: [], toldAt: null }]
+    const html = draw(createElement(AheadCard, { waits }))
+    for (const words of ['The certificate is missing', 'Otto Owner adds it.', 'A material waits for its own release', 'The office clears it.', 'You can check it now.']) expect(html).toContain(words)
+    expect(draw(createElement(AheadCard, { waits }), 'it')).toContain('Puoi controllarlo ora.')
+  })
+
   it('a paper: what is missing, who adds it and when they were told; the check is kept; no Release for this reader', () => {
     const standing: StandingCheck = { ...STANDING, waits: [{ code: 'DOCUMENTS', paper: true, people: [OTTO], toldAt: '2026-12-22T09:32:00.000Z' }] }
     const html = draw(createElement(CheckCard, { standing, busy: false, onRelease: () => undefined }))
@@ -147,6 +184,7 @@ describe('a checked basket whose release waits', () => {
     expect(html).toContain('Otto Owner adds it.')
     expect(html).toContain('Told at')
     expect(html).toContain('Your check is kept')
+    expect(html).toContain('Passed. Not released yet.')
     expect(html).not.toContain('>Release<')
     // Nobody was told: nothing says so.
     expect(draw(createElement(CheckCard, { standing: { ...standing, waits: [{ ...standing.waits[0]!, toldAt: null }] }, busy: false, onRelease: () => undefined }))).not.toContain('Told at')

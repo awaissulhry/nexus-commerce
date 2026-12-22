@@ -8,6 +8,8 @@
     "nothingHere": "No basket here now",
     "otherTeam_one": "{count} basket of another team waits here",
     "otherTeam_other": "{count} baskets of another team wait here",
+    "onlyNamed_one": "{count} basket here is only for named people",
+    "onlyNamed_other": "{count} baskets here are only for named people",
     "noDepartment": "Pick your department first: tap the department at the top.",
     "loading": "Reading the baskets…",
     "offline": "No network: the baskets show when it is back. Scan still works.",
@@ -469,6 +471,10 @@
     "signTitle": "Sign with your PIN",
     "signPass": "{what}: passed and released by {name}",
     "signPassSecond": "{what}: passed by {name}. A second person releases it.",
+    "signPassOnly": "{what}: passed by {name}.",
+    "notReleased_one": "Not released yet: {missing} is missing.",
+    "notReleased_other": "Not released yet: {missing} are missing.",
+    "thenSecond": "Then a second person releases it.",
     "signRelease": "{what}: released by {name}",
     "statementTitle": "Did you make it?",
     "statementWhy": "The records here name no worker. Only a person who did not make this garment may release it.",
@@ -478,7 +484,7 @@
     "showFirst": "Show it first, if you want",
     "photo": "Photo",
     "sentBack": "Quality sent it back",
-    "passed": "Quality check passed",
+    "passedWaits": "Passed. Not released yet.",
     "passedByYou": "Passed by you, {time}",
     "passedAt": "Passed at {time}",
     "adds": "{name} adds it.",
@@ -503,6 +509,7 @@
     "releasedTitle": "Released today",
     "undoFor": "Undo the release of {code}",
     "undoOffice": "It went on. The office takes it back.",
+    "ahead": "You can check it now. It is released when this is solved.",
     "wait": {
       "DOCUMENTS": "The EU declaration or the user leaflet is missing",
       "CERTIFICATE": "The certificate is missing",
@@ -510,6 +517,14 @@
       "LOTS": "A material waits for its own release",
       "LABELS": "The garment label is missing",
       "other": "Something is still open"
+    },
+    "missing": {
+      "DOCUMENTS": "the EU declaration or the user leaflet",
+      "CERTIFICATE": "the certificate",
+      "COMPLIANCE": "a safety paper",
+      "LOTS": "the release of a material",
+      "LABELS": "the garment label",
+      "other": "an OK of the office"
     },
     "where": {
       "OFFICE": "In the office",

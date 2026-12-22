@@ -107,7 +107,10 @@
     "second": "Superato. Chiedi il secondo nome",
     "both": "Rilascia {now} · Chiedi per {second}",
     "only": "Rilascia",
-    "onlyMany": "Rilascia {count}"
+    "onlyMany": "Rilascia {count}",
+    "passed": "Superato",
+    "passedMany": "Superati: {count}",
+    "partly": "Superati {count}, rilascia {now}"
   },
   "sendBack": "Non va bene: rimanda…",
   "sendBackTitle": "Non va bene: rimanda",
@@ -144,12 +147,17 @@
   "passedOver": "Passato con un piccolo difetto: {words}",
   "openCheck": "Vedi il controllo",
   "whoCan": "Chi può: {people}.",
+  "youCan": "Puoi risolverlo tu.",
+  "forSizes": "Taglia {sizes}:",
   "where": {
     "OFFICE": "{name} (in ufficio)",
     "SIGNED_IN": "{name} (collegato in reparto)"
   },
   "anInspector": "un ispettore",
   "toldAt": "Avvisato alle {time}.",
+  "ahead": {
+    "title": "Il controllo si può fare ora. Il rilascio attende:"
+  },
   "wait": {
     "DOCUMENTS": "Manca la dichiarazione UE o il foglio per chi la usa.",
     "CERTIFICATE": "Manca il certificato.",
@@ -157,6 +165,13 @@
     "LOTS": "Un materiale attende il suo rilascio.",
     "LABELS": "Manca l'etichetta del capo.",
     "SECOND_PERSON": "Deve rilasciarlo una seconda persona."
+  },
+  "do": {
+    "CERTIFICATE": "Aggiungi il certificato",
+    "DECLARATION": "Crea la dichiarazione UE",
+    "USER_INFORMATION": "Crea il foglio per chi la usa",
+    "COMPLIANCE": "Apri i documenti di sicurezza",
+    "LOTS": "Apri i lotti di materiale"
   },
   "page": {
     "PLAN": "Questo capo si controlla con un piano di campionamento, sulla pagina del controllo.",

@@ -8,6 +8,8 @@
     "nothingHere": "Nessun cesto qui ora",
     "otherTeam_one": "{count} cesto di un'altra squadra aspetta qui",
     "otherTeam_other": "{count} cesti di un'altra squadra aspettano qui",
+    "onlyNamed_one": "{count} cesto qui è solo per persone indicate",
+    "onlyNamed_other": "{count} cesti qui sono solo per persone indicate",
     "noDepartment": "Prima scegli il tuo reparto: tocca il reparto in alto.",
     "loading": "Lettura dei cesti…",
     "offline": "Niente rete: i cesti si vedono quando torna. La scansione funziona.",
@@ -469,6 +471,10 @@
     "signTitle": "Firma con il tuo PIN",
     "signPass": "{what}: superato e rilasciato da {name}",
     "signPassSecond": "{what}: superato da {name}. Lo rilascia una seconda persona.",
+    "signPassOnly": "{what}: superato da {name}.",
+    "notReleased_one": "Non ancora rilasciato: manca {missing}.",
+    "notReleased_other": "Non ancora rilasciato: mancano {missing}.",
+    "thenSecond": "Poi lo rilascia una seconda persona.",
     "signRelease": "{what}: rilasciato da {name}",
     "statementTitle": "L'hai fatto tu?",
     "statementWhy": "Qui i registri non nominano chi lavora. Solo chi non ha fatto questo capo può rilasciarlo.",
@@ -478,7 +484,7 @@
     "showFirst": "Prima mostralo, se vuoi",
     "photo": "Foto",
     "sentBack": "L'ha rimandato la qualità",
-    "passed": "Controllo qualità superato",
+    "passedWaits": "Superato. Non ancora rilasciato.",
     "passedByYou": "Superato da te, {time}",
     "passedAt": "Superato alle {time}",
     "adds": "Lo aggiunge {name}.",
@@ -503,6 +509,7 @@
     "releasedTitle": "Rilasciati oggi",
     "undoFor": "Annulla il rilascio di {code}",
     "undoOffice": "È andato avanti. Lo riprende l'ufficio.",
+    "ahead": "Puoi controllarlo ora. Si rilascia quando questo è a posto.",
     "wait": {
       "DOCUMENTS": "Manca la dichiarazione UE o il foglio per l'utilizzatore",
       "CERTIFICATE": "Manca il certificato",
@@ -510,6 +517,14 @@
       "LOTS": "Un materiale attende il suo rilascio",
       "LABELS": "Manca l'etichetta del capo",
       "other": "Qualcosa è ancora aperto"
+    },
+    "missing": {
+      "DOCUMENTS": "la dichiarazione UE o il foglio per l'utilizzatore",
+      "CERTIFICATE": "il certificato",
+      "COMPLIANCE": "un documento di sicurezza",
+      "LOTS": "il rilascio di un materiale",
+      "LABELS": "l'etichetta del capo",
+      "other": "un via libera dell'ufficio"
     },
     "where": {
       "OFFICE": "In ufficio",
