@@ -45,6 +45,7 @@ export const PASS_WORDS = Object.freeze({
   CHANGED: { en: 'This was answered or taken back in the meantime. Read it again.', it: 'Nel frattempo è già stata data una risposta, o è stato ripreso. Rileggi.' },
   ASKED_ALREADY: { en: 'You asked already: the office answers you.', it: 'Hai già chiesto: l’ufficio ti risponde.' },
   WRITES_ALREADY: { en: 'You may write to the customer here: write in the chat.', it: 'Qui puoi già scrivere al cliente: scrivi nella chat.' },
+  APPROVED_ALREADY: { en: 'The design is approved already: pick a last day, or no end.', it: 'La grafica è già approvata: scegli un ultimo giorno, o nessuna fine.' },
   NO_UNDO: { en: 'This can no longer be taken back.', it: 'Non si può più riprendere.' },
   NOT_A_DESIGNER: { en: 'This person is no factory designer for this customer: nothing to allow.', it: 'Questa persona non è un designer della fabbrica per questo cliente: non c’è nulla da permettere.' },
   NOT_A_CUSTOMER_WORD: { en: 'Only a word of the customer is passed on.', it: 'Si passa solo una parola del cliente.' },

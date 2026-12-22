@@ -262,6 +262,24 @@ describe('KEEPS: the work, and the office', { timeout: SLOW_TEST_TIMEOUT_MS }, (
     }
   })
 
+  it('what the customer typed with its order is the brief, without a way to a person in it; the office reads it whole', async () => {
+    const typed = `Made-up brief: the logo 22 cm wide, ring ${REACH.phone} or write to ${REACH.email}`
+    await planted(h, [{ sql: `UPDATE "PortalOrderRequest" SET note = $2 WHERE id = $1`, values: [R.sent, typed] }])
+    await onOrder(h, world, 'PortalOrderRequest', R.sent, designerId)
+    try {
+      for (const url of [`/sales/order-requests/${R.sent}`, `/sales/order-requests/${R.sent}/draft`]) {
+        const read = await designer.get(url)
+        if (read.status === 404 || read.status === 409) continue // a read of a draft alone
+        expect(read.status, `${url} ${text(read.body)}`).toBe(200)
+        expect(text(read.body), url).toContain('the logo 22 cm wide, ring •••')
+        for (const way of [REACH.phone, REACH.email]) expect(text(read.body), url).not.toContain(way)
+      }
+      expect(text((await (await salesPerson()).get(`/sales/order-requests/${R.sent}`)).body)).toContain(REACH.phone)
+    } finally {
+      await admin(`DELETE FROM "RecordFollower" WHERE "recordId" = $1 AND "userId" = $2`, [R.sent, designerId])
+    }
+  })
+
   it('the office reads and answers all of it, and learns who of its people has no contact', async () => {
     const thread = await buyer.get(`/portal/threads/SalesOrder/${R.order}?limit=200`)
     expect(text(thread.body)).toContain(SHARED.reply)

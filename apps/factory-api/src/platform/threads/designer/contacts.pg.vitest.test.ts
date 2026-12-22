@@ -11,6 +11,7 @@ import { DESIGNER_RULES } from '../../notifications/rules/designer'
 import { PARTNER_RULES } from '../../portal/notifications/rules'
 import { callerFor, command } from '../../../core/command'
 import { ensureThread, writeMessage } from '../threads'
+import { setContact, stopContacts } from './office-contacts'
 import { adminOf, DESIGNER, everywhere, fileOf, idOf, onOrder, planted, pooled, portalAs, postedByPortal, s3World, written, type S3World } from '../chat/testing/s3-world'
 
 /**
@@ -173,6 +174,16 @@ describe('STEPS', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     for (const path of ['/designer-contacts/open', `/threads/SalesOrder/${R.order}/designer-passes`]) expect((await buyer.get(path)).status).toBeGreaterThanOrEqual(401)
   })
 })
+describe('NEVER: a designer’s own yes', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  it('a designer who also holds the right to manage groups opens no contact, stops none and passes nothing on', async () => {
+    const person = callerFor(h.database, { audience: 'office', tenantId: world.tenantId, actorId: designerId, grants: [everywhere(DESIGNER), everywhere(['threads.groups.manageOwn', 'threads.groups.manage'])], requestId: newId() })
+    const own = { userId: designerId, partyId: world.p1, recordType: 'SalesOrder' as const, recordId: R.order, step: 'WRITE' as const, until: 'NO_END' as const, untilDay: null }
+    await expect(setContact(person, own)).rejects.toThrow(/not found/i)
+    expect(await stopContacts(person, { partyId: world.p1 })).toEqual({ actId: null, stopped: 0 })
+    expect(await stepHere()).not.toBe('WRITE')
+  })
+})
+
 const onThisBy = (by: Browser) => by.put('/designer-contacts', { userId: designerId, partyId: world.p1, recordType: 'SalesOrder', recordId: R.order, step: 'WRITE' }, key())
 
 describe('THINGS', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
@@ -300,6 +311,44 @@ describe('THINGS', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     expect(await sees()).not.toContain('Made-up Buyer')
     // Every other word of the customer stays the office's.
     expect(await sees()).not.toContain('CUSTOMERWORDS')
+  })
+
+  it('"until the design is approved" ends with the last design, not the first; once it came it is offered no more', async () => {
+    await ok(onThis('NONE'))
+    const lines = await admin<{ id: string }>(`SELECT id FROM "SalesOrderLine" WHERE "orderId" = $1 ORDER BY seq LIMIT 2`, [R.other])
+    const ask = async (recordType: string, recordId: string) => (await ok(sales.post('/approvals-out', { kind: recordType === 'SalesOrder' ? 'ARTWORK' : 'PROOF', recordType, recordId, question: 'Made-up: right?', dueAt: new Date(Date.now() + 7 * 86_400_000).toISOString(), fileIds: [await fileOf(h, world, { type: 'SalesOrder', id: R.other }, { kind: 'PHOTO', name: 'Made-up design.jpg' })], send: false, language: 'en' }, key()), 201)).request.id as string
+    const yes = async (id: string) => {
+      const page = await ok(buyer.get(`/portal/approvals/${id}`))
+      await ok(buyer.post(`/portal/approvals/${id}/answer`, { decision: 'APPROVED', typedName: 'Made-up Buyer', version: page.request.version }, key()))
+    }
+    const there = (step: string, more: Json = {}) => set({ recordType: 'SalesOrder', recordId: R.other, step, until: 'DESIGN_APPROVED', ...more })
+    const first = await ask('SalesOrder', R.other)
+    const second = lines.length > 0 ? await ask('SalesOrderLine', lines[0]!.id) : null
+    await ok(there('PASS'))
+    await yes(first)
+    if (second) {
+      expect(await stepHere(R.other)).toBe('PASS')
+      await yes(second)
+    }
+    expect(await stepHere(R.other)).toBe('NONE')
+    const refused = await there('PASS')
+    expect(refused.status).toBe(400)
+    expect(paths(refused)).toEqual(['body/until'])
+    expect((await ok(sales.get(`/designer-contacts?recordType=SalesOrder&recordId=${R.other}`))).designApproved).toBe(true)
+    await ok(there('PASS', { until: 'NO_END' }))
+    await ok(there('NONE'))
+    await onThis('PASS')
+  })
+
+  it('a wish to write asked anew after a stop: the undo of the stop works, and the new wish is the one that waits', async () => {
+    await onThis('PASS')
+    const first = (await ok(handOver({ kind: 'ASK' }), 201)).pass
+    const { actId } = await ok(onThis('NONE'))
+    const second = (await ok(handOver({ kind: 'ASK' }), 201)).pass
+    await ok(sales.post(`/designer-contacts/acts/${actId}/undo`, {}, key()))
+    expect(await stepHere()).toBe('PASS')
+    expect(await admin(`SELECT id, state::text AS state FROM "DesignerPass" WHERE id = ANY($1::uuid[]) ORDER BY "createdAt"`, [[first.id, second.id]])).toEqual([{ id: first.id, state: 'DECLINED' }, { id: second.id, state: 'WAITS' }])
+    await ok(designer.post(`/designer-passes/${second.id}/take-back`, { version: second.version }, key()))
   })
 
   it('stopped: at once, and the words that waited did not go; the undo of the stop brings both back', async () => {

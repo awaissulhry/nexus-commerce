@@ -324,6 +324,8 @@ export async function undoPass(caller: CommandCaller, passId: string, version: n
       await moveIn(tools, row, place.companyId, context.actorId, { state: 'TAKEN_BACK' })
       return null
     }
+    // Asked anew meanwhile: that wish waits already, one at a time.
+    if (row.kind === 'ASK' && (await tools.tx.designerPass.findFirst({ where: { kind: 'ASK', state: 'WAITS', userId: row.userId, recordType: row.recordType, recordId: row.recordId }, select: { id: true } }))) throw new ConflictError(PASS_WORDS.CHANGED.en)
     if (row.sentMessageId !== null) await unsend(tools, context, row, place)
     await moveIn(tools, row, place.companyId, context.actorId, { state: 'WAITS', sentMessageId: null })
     return null
