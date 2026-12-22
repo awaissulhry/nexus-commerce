@@ -98,6 +98,19 @@ export interface TodaySend {
   /** Why it stopped or came back; null = nothing went wrong. */
   words: string | null
 }
+/** Easy send C1: the SKUs low at Amazon with nothing on a plan, a draft or a card yet; `skus` / `units` / `productIds` =
+ *  the ones that can be sent now. */
+export interface TodayLow {
+  skus: number
+  units: number
+  productIds: string[]
+  /** Low, and the own warehouse has nothing free to send. */
+  noOwnStock: number
+  /** Low, but no units to send could be worked out. */
+  notWorkedOut: number
+  /** SKUs Amazon gave no number for: not known if they are low. */
+  notRead: number
+}
 export interface TodayCoverMarket {
   market: string
   skus: number
@@ -145,6 +158,8 @@ export interface TodayAnswer {
   generatedAt: string
   /** `count` = cards + sends. */
   needsYou: { count: number; cards: TodayCard[]; sends: TodaySend[]; comingLater: Later }
+  /** null (or missing: an older server) = which SKUs are low could not be checked. */
+  low?: TodayLow | null
   lastNight: TodayLastNight | null
   coverByMarket: { markets: TodayCoverMarket[]; warnings: string[]; disabled: string | null }
   capacity: { markets: TodayCapacityMarket[]; comingLater: Later }
@@ -637,16 +652,71 @@ export interface TodayStates {
   noPermission: { title: string; words: string } | null
 }
 
+/** What automatic sending does now: 'off' also when no rule is on, 'watch' when nothing may do more than watch. */
+function autoState(r: TodayAnswer['nextRun']): 'stopped' | 'off' | 'watch' | 'on' {
+  const { WATCH = 0, PROPOSE = 0, AUTO = 0 } = r.level.rules
+  const level = fbaLevelOut(r.level.business)
+  if (r.kill) return 'stopped'
+  if (level === 'OFF' || WATCH + PROPOSE + AUTO === 0) return 'off'
+  return level === 'WATCH' || PROPOSE + AUTO === 0 ? 'watch' : 'on'
+}
+
+/** "Ran by itself last night" before the first run. */
+export function noRunWords(t: TodayAnswer): string {
+  const auto = autoState(t.nextRun)
+  return auto === 'off' || auto === 'stopped' ? `Automatic sending is ${auto}, so there is no nightly check.` : 'No run yet. The first nightly run fills this.'
+}
+
+export interface LowLine {
+  id: 'send' | 'noStock' | 'waits' | 'notWorkedOut' | 'notRead' | 'failed'
+  words: string
+  /** What the send button takes (`LowStockSend`); null = no send from this line. */
+  send: Pick<TodayLow, 'skus' | 'units' | 'productIds'> | null
+  link: { label: string; href: string } | null
+}
+
+/** The SKUs low at Amazon, one line per thing to know (easy send C1). Any line here and Today is not calm. */
+export function lowLines(t: TodayAnswer, now: number, timeZone?: string): LowLine[] {
+  const toSkus = { label: 'Show the SKUs', href: `${FBA_HOME}?view=skus` }
+  const low = t.low
+  if (!low) return [{ id: 'failed', words: 'Could not check which SKUs are low.', send: null, link: toSkus }]
+  const are = (n: number) => `${plural(n, 'SKU')} ${n === 1 ? 'is' : 'are'} low`
+  const auto = autoState(t.nextRun)
+  const lines: LowLine[] = []
+  if (low.skus > 0 && auto === 'on') {
+    const next = t.nextRun.nextRunAt ? ` Next check ${nextRunWhen(t.nextRun.nextRunAt, now, timeZone).replace(/^T/, 't')}.` : ''
+    lines.push({ id: 'waits', words: `${plural(low.skus, 'low SKU')} ${low.skus === 1 ? 'is' : 'are'} not on a send yet.${next}`, send: null, link: toSkus })
+  } else if (low.skus > 0) {
+    lines.push({
+      id: 'send', words: `${are(low.skus)} at Amazon. Automatic sending ${auto === 'watch' ? 'only watches: it sends nothing' : `is ${auto}`}.`,
+      send: { skus: low.skus, units: low.units, productIds: low.productIds }, link: null,
+    })
+  }
+  if (low.noOwnStock > 0) lines.push({ id: 'noStock', words: `${are(low.noOwnStock)} and you have no stock to send.`, send: null, link: { label: 'Open Replenishment', href: crossLinkHref('replenishFba') } })
+  if (low.notWorkedOut > 0) lines.push({ id: 'notWorkedOut', words: `${are(low.notWorkedOut)}, but Nexus could not work out how many to send.`, send: null, link: toSkus })
+  if (low.notRead > 0) lines.push({ id: 'notRead', words: `Could not check ${plural(low.notRead, 'SKU')}: Amazon gave no stock number for ${low.notRead === 1 ? 'it' : 'them'}.`, send: null, link: toSkus })
+  return lines
+}
+
+/** How many things need a person: cards, sends and the low lines with an act. null = none, but Today is not calm either
+ *  (low SKUs wait for the next check, or the check failed), so no page may show 0. */
+export function needsCount(t: TodayAnswer): number | null {
+  const lines = lowLines(t, 0)
+  const n = t.needsYou.count + lines.filter((l) => l.id === 'send' || l.id === 'noStock' || l.id === 'notWorkedOut').length
+  return n === 0 && lines.length > 0 ? null : n
+}
+
 export function todayStates(t: TodayAnswer, now: number, timeZone?: string): TodayStates {
   const n = t.lastNight
   const r = t.nextRun
   const level = fbaLevelOut(r.level.business)
   const rules = r.level.rules
   const next = r.kill ? 'No run while the emergency stop is on.' : r.nextRunAt ? `Next run ${nextRunWhen(r.nextRunAt, now, timeZone).replace(/^T/, 't')}.` : `No run: the level is ${fbaLevelWords(r.level.business)}.`
-  const calm = t.needsYou.count === 0
+  const auto = autoState(r)
+  const calm = needsCount(t) === 0
     ? {
       title: 'Nothing needs you',
-      words: n ? `Last night checked ${plural(n.looked, 'SKU')}: ${plural(n.verdicts.PASS, 'send')} inside every limit. ${next}` : `No run yet. ${next}`,
+      words: n ? `Last night checked ${plural(n.looked, 'SKU')}: ${plural(n.verdicts.PASS, 'send')} inside every limit. ${next}` : `No SKU needs a send now. ${auto === 'off' || auto === 'stopped' ? noRunWords(t) : next}`,
     }
     : null
   const watchOnly = level === 'WATCH' || ((rules.WATCH ?? 0) > 0 && (rules.PROPOSE ?? 0) === 0 && (rules.AUTO ?? 0) === 0)
@@ -672,9 +742,10 @@ export function todayStates(t: TodayAnswer, now: number, timeZone?: string): Tod
   return { calm, watch, stop, noPermission }
 }
 
-/** The phone's line under the tabs: "2 need you" (· "2 booked by Auto" once booking is built). */
+/** The phone's line under the tabs: "2 need you" (· "2 booked by Auto" once booking is built); '' = nothing to say here. */
 export function phoneLine(t: TodayAnswer): string {
-  const parts = [`${t.needsYou.count} need${t.needsYou.count === 1 ? 's' : ''} you`]
+  const count = needsCount(t)
+  const parts = count === null ? [] : [`${count} need${count === 1 ? 's' : ''} you`]
   const byAuto = t.lastNight?.booked.byAuto
   if (typeof byAuto === 'number') parts.push(`${byAuto} booked by Auto`)
   return parts.join(' · ')

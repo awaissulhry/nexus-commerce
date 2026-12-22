@@ -13,21 +13,24 @@
  * Honest about what is not built: a fact the backend does not have yet (m³ at Amazon, the restock report age) is returned
  * as null with its reason in the section's `comingLater`, never invented. FB-17 fills booking (booked, € since the run,
  * open void windows with Amazon's deadlines, the carrier and option expiry of a send Auto did not book) and the stop.
+ * The low SKUs (easy send C1) are read always, also with no rule and level Off, from the same ONE supply read as the cover;
+ * a read that failed or is switched off answers `low: null`, never 0, and the rest of Today still answers.
  * Kill switches: the FBA automation kill switch (BrandSettings.fbaAutoKill) is shown (nextRunAt null); the supply status
- * switch NEXUS_DISABLE_SUPPLY_STATUS leaves the cover section empty with its words.
+ * switch NEXUS_DISABLE_SUPPLY_STATUS leaves the cover section empty with its words and `low` null.
  */
 import { Prisma } from '@prisma/client'
 import { fbaChecksOf, type FbaLimitCheck } from '@nexus/shared/fba-limits'
 import { FBA_PERSON_STATUSES, type FbaShipmentTransport } from '@nexus/shared/fba-send'
-import { SUPPLY_LEVELS, type SupplyLevel } from '@nexus/shared/supply-status'
+import { SUPPLY_LEVELS, isAtRisk, type SupplyLevel } from '@nexus/shared/supply-status'
 import { workspaceIdForQuery } from '@nexus/database/workspace-context'
 import prisma from '../../db.js'
 import { envEnabled } from '../../utils/env-flag.js'
+import { logger } from '../../utils/logger.js'
 import { amazonMarketplaceId } from '../categories/marketplace-ids.js'
 import { SUPPLY_DISABLED_WORDS, readSupplyStatuses, supplyStatusDisabled, type SupplyStatusRead } from '../supply/supply-status.service.js'
 import { businessLimits, monthToDateCents } from './auto-limits.service.js'
 import {
-  DAY_MS, FBA_AUTO_RUN_AT_DEFAULT, fbaAutoLevelEnabled, fbaLevelOut, isFbaAutoLevel, isRunAt, nextRunAt, romeDay, romeTime,
+  DAY_MS, FBA_AUTO_RUN_AT_DEFAULT, activeLines, fbaAutoLevelEnabled, fbaLevelOut, isFbaAutoLevel, isRunAt, linesOf, nextRunAt, romeDay, romeTime,
   type FbaAutoActor, type FbaAutoLevel,
 } from './common.js'
 import { marketReadiness, type FbaMarketReadiness } from './market-settings.service.js'
@@ -126,6 +129,22 @@ export interface FbaTodaySend {
   words: string | null
 }
 
+/**
+ * Easy send C1: the SKUs that are Out, Critical or Low at Amazon with nothing on a plan or a draft yet, and on no card of
+ * `needsYou`. `skus` / `units` / `productIds` = the ones Nexus can send now (the "Send … units" button).
+ */
+export interface FbaTodayLow {
+  skus: number
+  units: number
+  productIds: string[]
+  /** Low, and the own warehouse has nothing free to send. */
+  noOwnStock: number
+  /** Low, but no units to send could be worked out (old inbound numbers, no full case): the SKU's own row says why. */
+  notWorkedOut: number
+  /** SKUs the last Amazon read gave no number to trust: not known if they are low. */
+  notRead: number
+}
+
 export interface FbaTodayCoverMarket {
   market: string
   skus: number
@@ -152,6 +171,8 @@ export interface FbaToday {
   generatedAt: string
   /** `count` = cards + sends. */
   needsYou: { count: number; cards: FbaTodayNeedsYouCard[]; sends: FbaTodaySend[]; comingLater: Record<string, string> }
+  /** null = which SKUs are low could not be checked (the read failed or is switched off), never "0 are low". */
+  low: FbaTodayLow | null
   lastNight: null | {
     night: string
     runs: { count: number; done: number; skipped: number; failed: number; skipReasons: string[] }
@@ -231,7 +252,7 @@ const when = async <T>(yes: boolean, read: () => PromiseLike<T[]>): Promise<T[]>
 
 export async function fbaToday(who: FbaAutoActor, now: Date = new Date(), deps: TodayDeps = DEFAULT_TODAY_DEPS): Promise<FbaToday> {
   // One read per table, side by side.
-  const [rules, settings, pendingRead, latestRun, monthUsed, limits, level, voidOpen, booked, autoFacts, business, waitingSends] = await Promise.all([
+  const [rules, settings, pendingRead, latestRun, monthUsed, limits, level, voidOpen, booked, autoFacts, business, waitingSends, supply] = await Promise.all([
     prisma.fbaAutomationRule.findMany({
       select: { id: true, name: true, level: true, scope: true, market: true, brands: true, productTypes: true, productIds: true, createdAt: true, deletedAt: true },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
@@ -242,7 +263,7 @@ export async function fbaToday(who: FbaAutoActor, now: Date = new Date(), deps: 
       where: { OR: [{ status: 'PENDING' }, { status: 'APPROVED', decidedBy: FBA_AUTO_ACTOR, planId: { not: null } }] },
       select: {
         id: true, ruleId: true, market: true, fromLocationId: true, runDay: true, units: true, skus: true, status: true, updatedAt: true,
-        exceptionCode: true, exceptions: true, exceptionAt: true, exceptionDecision: true, planId: true,
+        exceptionCode: true, exceptions: true, exceptionAt: true, exceptionDecision: true, planId: true, lines: true,
       },
     }).then(async (rows) => {
       const started = rows.filter((r) => r.status === 'APPROVED')
@@ -260,6 +281,7 @@ export async function fbaToday(who: FbaAutoActor, now: Date = new Date(), deps: 
     turnOnAutoFacts(now),
     prisma.workspace.findUnique({ where: { id: workspaceIdForQuery() }, select: { name: true } }).catch(() => null),
     sendsWaiting(now),
+    readSupplyOrNull(deps, now),
   ])
   const { rows: pending, plans: waitingPlans } = pendingRead
   const live = rules.filter((r) => r.deletedAt === null)
@@ -309,6 +331,10 @@ export async function fbaToday(who: FbaAutoActor, now: Date = new Date(), deps: 
   }).sort((a, b) => b.decidedAt.localeCompare(a.decidedAt) || b.proposalId.localeCompare(a.proposalId))
   const onCard = new Set(cards.map((c) => c.planId))
   const sends = waitingSends.filter((send) => !onCard.has(send.planId))
+  const shown = new Set(cards.map((c) => c.proposalId))
+  const low = supply && !supply.fbaFailed
+    ? lowOf(supply, new Set(pending.filter((p) => shown.has(p.id)).flatMap((p) => activeLines(linesOf(p.lines)).map((line) => line.productId))))
+    : null
 
   /* last night ────────────────────────────────────────────────────────────────────────────────── */
   let lastNight: FbaToday['lastNight'] = null
@@ -350,8 +376,8 @@ export async function fbaToday(who: FbaAutoActor, now: Date = new Date(), deps: 
   /* cover per market (FBA lane of the one supply status) ─────────────────────────────────────── */
   const coverByMarket: FbaToday['coverByMarket'] = { markets: [], warnings: [], disabled: null }
   if (supplyStatusDisabled()) coverByMarket.disabled = SUPPLY_DISABLED_WORDS
-  else if (activeMarkets.length) {
-    const supply = await deps.readSupply(now)
+  else if (activeMarkets.length && !supply) coverByMarket.disabled = 'The days of cover could not be read.'
+  else if (activeMarkets.length && supply) {
     coverByMarket.warnings = supply.warnings.map((w) => w.message)
     const fba = supply.statuses.filter((s) => s.where.fba || s.where.fbaNotRead)
     const [products, landings] = await Promise.all([
@@ -419,6 +445,7 @@ export async function fbaToday(who: FbaAutoActor, now: Date = new Date(), deps: 
   return {
     generatedAt: now.toISOString(),
     needsYou: { count: cards.length + sends.length, cards, sends, comingLater: { carrier: LATER.carrier } },
+    low,
     lastNight,
     coverByMarket,
     capacity,
@@ -455,6 +482,35 @@ export async function fbaToday(who: FbaAutoActor, now: Date = new Date(), deps: 
       comingLater: restockAt ? {} : { restockAt: LATER.restock },
     },
   }
+}
+
+/** The one supply status read of this answer; null = switched off, or it failed (the rest of Today still answers). */
+async function readSupplyOrNull(deps: TodayDeps, now: Date): Promise<SupplyStatusRead | null> {
+  if (supplyStatusDisabled()) return null
+  try {
+    return await deps.readSupply(now)
+  } catch (error) {
+    logger.warn('[fba-today] the supply status could not be read', { error: error instanceof Error ? error.message : String(error) })
+    return null
+  }
+}
+
+function lowOf(read: SupplyStatusRead, onCards: ReadonlySet<string>): FbaTodayLow {
+  const low: FbaTodayLow = { skus: 0, units: 0, productIds: [], noOwnStock: 0, notWorkedOut: 0, notRead: 0 }
+  for (const s of read.statuses) {
+    if (s.where.fbaNotRead) { low.notRead += 1; continue }
+    const lane = s.where.fba
+    const send = s.pipeline.fba
+    if (!lane || !isAtRisk(lane.level) || send.inPlans > 0 || send.inDrafts > 0 || onCards.has(s.productId)) continue
+    if (send.sendQty) {
+      low.skus += 1
+      low.units += send.sendQty
+      low.productIds.push(s.productId)
+    } else if (send.capReason === 'OWN_STOCK') low.noOwnStock += 1
+    // Nothing sells there, or Amazon has 0 now and enough on its way: nothing to send, so not low for this list.
+    else if (lane.speed > 0 && !(send.sendQty === 0 && lane.level === 'OUT' && send.inTransit > 0)) low.notWorkedOut += 1
+  }
+  return low
 }
 
 /** Every Send-to-FBA plan that waits for a person, newest first, from the plan's own view (what the FBA shipments show). */

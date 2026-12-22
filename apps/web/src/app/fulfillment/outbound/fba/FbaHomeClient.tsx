@@ -60,7 +60,7 @@ import RulesView from './views/RulesView'
 import RunsView from './views/RunsView'
 import SkusView from './views/SkusView'
 import TodayView from './views/TodayView'
-import { TODAY_ROUTE, parseToday, readAgesWords } from './views/today/todayModel'
+import { TODAY_ROUTE, needsCount, parseToday, readAgesWords } from './views/today/todayModel'
 import { useStopAndVoid } from './views/today/StopVoidDialogs'
 import { useLevelControl } from './views/today/useLevelControl'
 import { withViewParams, type FbaViewContext } from './views/viewContext'
@@ -388,7 +388,7 @@ export default function FbaHomeClient() {
   const tabs = FBA_HOME_VIEWS.map((v) => ({
     id: v,
     label: VIEW_LABEL[v],
-    count: v === 'today' ? (today ? today.needsYou.count : null) : v === 'shipments' ? shipmentsCount : v === 'proposals' ? (auto ? auto.pendingProposals : null) : v === 'rules' ? (auto ? auto.rules.length : null) : v === 'skus' ? skuCount : undefined,
+    count: v === 'today' ? (today ? needsCount(today) : null) : v === 'shipments' ? shipmentsCount : v === 'proposals' ? (auto ? auto.pendingProposals : null) : v === 'rules' ? (auto ? auto.rules.length : null) : v === 'skus' ? skuCount : undefined,
     href: `${FBA_PATH}${withHomeParams('', { view: v })}`,
   }))
   const automationItems = [
