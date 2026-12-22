@@ -35,8 +35,15 @@ type PrismaPgOptions = ConstructorParameters<typeof PrismaPg>[1]
 
 const TEXT = { scalarType: 'string', dbType: 'TEXT', arity: 'scalar' } as const
 
-async function enterScope(tx: Transaction, scope: Scope): Promise<void> {
-  const { sql, values } = scopeStatement(scope)
+/** What a call into the adapter says: its scope, which pool its connection comes from, and whether it may only read. */
+interface ScopedCall {
+  readonly scope: Scope
+  readonly pool: number
+  readonly readOnly: boolean
+}
+
+async function enterScope(tx: Transaction, { scope, readOnly }: ScopedCall): Promise<void> {
+  const { sql, values } = scopeStatement(scope, readOnly)
   await tx.queryRaw({ sql, args: values, argTypes: values.map(() => TEXT) })
 }
 
@@ -55,12 +62,15 @@ async function abandon(tx: Transaction): Promise<void> {
 }
 
 /**
- * A transaction whose statements are guarded and which refuses everything once COMMIT or ROLLBACK went through.
+ * A transaction whose statements are guarded and which refuses everything once COMMIT or ROLLBACK went through. Its connection is
+ * given back once only: a second time it could be somebody else's already.
  * `scopeNow` says in which scope the caller of a statement works: only the scope that opened the transaction may run
  * statements on it or commit it. Its ROLLBACK is always let through (Prisma sends it from its time limit, too).
  */
 function guardedTransaction(tx: Transaction, scope: Scope, scopeNow: () => Scope): Transaction {
   let ended: 'commit' | 'rollback' | null = null
+  let given: Promise<void> | null = null
+  const giveBack = (end: () => Promise<void>): Promise<void> => (given ??= end())
   const own = (): void => {
     if (scopeNow() !== scope) throw new TenantScopeError('scope_mismatch', 'This transaction belongs to another scope; no statement may run on it.')
   }
@@ -92,8 +102,8 @@ function guardedTransaction(tx: Transaction, scope: Scope, scopeNow: () => Scope
     options: tx.options,
     queryRaw: run('queryRaw'),
     executeRaw: run('executeRaw'),
-    commit: () => tx.commit(),
-    rollback: () => tx.rollback(),
+    commit: () => giveBack(() => tx.commit()),
+    rollback: () => giveBack(() => tx.rollback()),
   }
   for (const method of ['createSavepoint', 'rollbackToSavepoint', 'releaseSavepoint'] as const) {
     const wrapped = savepoint(method)
@@ -102,34 +112,39 @@ function guardedTransaction(tx: Transaction, scope: Scope, scopeNow: () => Scope
   return guarded
 }
 
-/** The pg adapter behind the scope: `scopeNow` is read once, as the call arrives, and holds for that call's whole transaction. */
-async function connectScoped(pg: PrismaPg, scopeNow: () => Scope): Promise<Adapter> {
-  const inner = await pg.connect()
+/**
+ * The pg adapter behind the scope: `callNow` (the scope, and which of the pools) is read once, as the call arrives, and holds for
+ * that call's whole transaction. `pools`: the first is the usual one.
+ */
+async function connectScoped(pools: readonly PrismaPg[], callNow: () => ScopedCall): Promise<Adapter> {
+  const inners = await Promise.all(pools.map((pg) => pg.connect()))
+  const inner = inners[0]!
 
   const startTransaction = async (isolation?: Isolation): Promise<Transaction> => {
-    const scope = scopeNow()
-    const tx = await inner.startTransaction(isolation)
+    const call = callNow()
+    const tx = await inners[call.pool]!.startTransaction(isolation)
     try {
-      await enterScope(tx, scope)
+      await enterScope(tx, call)
     } catch (error) {
       await abandon(tx)
       throw error
     }
-    return guardedTransaction(tx, scope, scopeNow)
+    return guardedTransaction(tx, call.scope, () => callNow().scope)
   }
 
   const standalone =
     <R>(method: 'queryRaw' | 'executeRaw') =>
     async (query: Query): Promise<R> => {
-      const scope = scopeNow()
+      const call = callNow()
+      const from = inners[call.pool]!
       // Refuse before a connection is taken. COMMIT or ROLLBACK outside a transaction has nothing to end.
       if (checkStatement(query.sql) !== 'query') {
         throw new TenantScopeError('statement_refused', 'Statement refused by the tenant scope: transaction control outside a transaction.')
       }
-      const tx = await inner.startTransaction()
+      const tx = await from.startTransaction()
       let result: R
       try {
-        await enterScope(tx, scope)
+        await enterScope(tx, call)
         result = (await tx[method](query)) as R
         await tx.executeRaw({ sql: 'COMMIT', args: [], argTypes: [] })
       } catch (error) {
@@ -149,7 +164,9 @@ async function connectScoped(pg: PrismaPg, scopeNow: () => Scope): Promise<Adapt
     executeScript: async () => {
       throw new TenantScopeError('scope_closed', 'A scoped adapter does not run scripts; migrations use the owner login.')
     },
-    dispose: () => inner.dispose(),
+    dispose: async () => {
+      await Promise.all(inners.map((one) => one.dispose()))
+    },
   }
   const info = inner.getConnectionInfo?.bind(inner)
   if (info) adapter.getConnectionInfo = info
@@ -171,34 +188,42 @@ export class TenantPg<K extends string = string> implements SqlDriverAdapterFact
   }
 
   connect(): Promise<Adapter> {
-    return connectScoped(this.pg, () => this.scope)
+    const call: ScopedCall = { scope: this.scope, pool: 0, readOnly: false }
+    return connectScoped([this.pg], () => call)
   }
 }
+
+/** Where a call's connection comes from: the usual pool, or the inner lane; there the database may refuse every write. */
+export type Lane = 'main' | 'inner' | 'inner-read'
 
 export class SharedTenantPg implements SqlDriverAdapterFactory {
   readonly provider = 'postgres' as const
   readonly adapterName: string
-  private readonly pg: PrismaPg
-  private readonly calls = new AsyncLocalStorage<Scope>()
+  private readonly pools: readonly PrismaPg[]
+  private readonly calls = new AsyncLocalStorage<ScopedCall>()
 
-  constructor(pool: Pool, options?: PrismaPgOptions) {
-    this.pg = new PrismaPg(pool, options)
-    this.adapterName = this.pg.adapterName
+  /**
+   * `innerLane`: a second, small pool for calls made from inside an open transaction (`lane`). A caller that holds a
+   * connection of the first pool then never waits for another one of the same pool.
+   */
+  constructor(pool: Pool, innerLane?: Pool, options?: PrismaPgOptions) {
+    this.pools = [pool, ...(innerLane ? [innerLane] : [])].map((one) => new PrismaPg(one, options))
+    this.adapterName = this.pools[0]!.adapterName
   }
 
   /**
    * Runs ONE call into the engine in this scope: every statement and transaction that call starts carries it, however many
    * other calls run at the same time. Pass a scope made by `makeScope`, the same object for every call of one client.
    */
-  runInScope<T>(scope: Scope, call: () => T): T {
-    return this.calls.run(scope, call)
+  runInScope<T>(scope: Scope, call: () => T, lane: Lane = 'main'): T {
+    return this.calls.run({ scope, pool: lane !== 'main' && this.pools.length > 1 ? 1 : 0, readOnly: lane === 'inner-read' }, call)
   }
 
   connect(): Promise<Adapter> {
-    return connectScoped(this.pg, () => {
-      const scope = this.calls.getStore()
-      if (!scope) throw new TenantScopeError('scope_required', 'A database scope is required: no query runs without one.')
-      return scope
+    return connectScoped(this.pools, () => {
+      const call = this.calls.getStore()
+      if (!call) throw new TenantScopeError('scope_required', 'A database scope is required: no query runs without one.')
+      return call
     })
   }
 }

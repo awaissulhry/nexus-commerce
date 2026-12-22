@@ -6,6 +6,8 @@ export {
   CLIENT_HEAP_BOUND_MB,
   DEFAULT_CLIENT_CAPACITY,
   ENGINE_HEAP_BOUND_MB,
+  INNER_LANE_CONNECTIONS,
+  PLAN_CACHE_HEAP_BOUND_MB,
   openFactoryDatabase,
   RUNTIME_LOGIN_AUDIT,
   type FactoryClient,
@@ -13,6 +15,7 @@ export {
   type FactoryDatabaseOptions,
   type FactoryScope,
 } from './client'
+export { besideTransaction, type DatabaseProblem } from './shared-engine'
 export {
   FLOOR_ROLE,
   OFFICE_ROLE,

@@ -33,7 +33,7 @@ import { cancelFeeFor } from '@nexus/factory-domain/sales/change-requests/fee'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import type { CommandTools } from '../../../core/command'
 // B-PR-25: the production asks from the portal and the impact before Send.
-import type { Prisma } from '@nexus/factory-db'
+import { besideTransaction, type Prisma } from '@nexus/factory-db'
 import { isAskOpen, PRODUCTION_REQUEST_KINDS, type AskLimits, type ProductionRequestKind } from '@nexus/factory-domain/production-brand/kinds'
 import type { BrandUrgency } from '@nexus/factory-domain/production-brand/urgency'
 import { blockedProblems, impactKeepable, type Impact } from '@nexus/factory-domain/sales/change-requests/impact'
@@ -557,7 +557,7 @@ async function askOne(app: FastifyInstance, request: FastifyRequest, reader: Por
   // B-SA-048: the order's conversation, made in the tenant's system scope when it has none yet (the partner role makes no thread).
   const threadId = await orderThreadOf(request, reader, orderId)
   const { result, replayed } = await commandOn(app, request, { name: 'portal.askOrderChange', idempotencyKey, input: { orderId, ...body, ...(batchId ? { batchId } : {}) } }, async (tools) => {
-    const read = await askFacts(request, reader, orderId, tools.now)
+    const read = await besideTransaction(() => askFacts(request, reader, orderId, tools.now))
     // s2-lines-tabs (review 8): only an ask made on the order itself is added to the change that waits (a batch's order says it has one).
     const facts: AskFacts = batchId === null ? read : { ...read, rule: { ...read.rule, openTakesChange: false }, waitingChange: null }
     // B-PR-46a: in a batch, the order's own verdict for the kind (the customer reads it in its language beside the order).
@@ -568,11 +568,11 @@ async function askOne(app: FastifyInstance, request: FastifyRequest, reader: Por
     // B-PR-25: the ask by its kind's rules, its impact as the customer saw it before Send; a part that cannot change any more
     // is refused in words (409, the field in the path).
     const prepared = preparedAsk(body, facts)
-    const impact = await impactOfAsk(reader, facts, body.kind, prepared, tools.now, tools.context.requestId)
+    const impact = await besideTransaction(() => impactOfAsk(reader, facts, body.kind, prepared, tools.now, tools.context.requestId))
     const blocked = blockedProblems(impact)
     if (blocked.length > 0) throw new DomainError('invalid_state', blocked[0]!.message, blocked)
     // B-SA-046: a design change's files are its order's own, AVAILABLE, shared with the customer and not behind the content wall.
-    const files = await designFileProblems(tools.tx, reader, facts.order, prepared.fileIds)
+    const files = await besideTransaction(() => designFileProblems(tools.tx, reader, facts.order, prepared.fileIds))
     if (files.length > 0) throw new DomainError('not_found', 'File not found.', files)
     // B-SA-048: their ask as their own message, written first so the request names it (askMessageId, set with the ask).
     const message = await askMessageInCommand(tools, { threadId, order: facts.order, body, prepared, lines: facts.lines, person: session.person, /* pg-s1 S1.4 */ writer: { userId: session.userId, preview: session.preview } })
