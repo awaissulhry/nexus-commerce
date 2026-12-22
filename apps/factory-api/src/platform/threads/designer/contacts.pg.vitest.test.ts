@@ -8,7 +8,9 @@ import { freshGuard } from '../../auth/portal/testing/portal'
 import { addUser, Browser, enrolTotp, startHarness, type Answer, type Harness } from '../../auth/sessions/testing/harness'
 import { ruleContext } from '../../notifications/fan-out'
 import { DESIGNER_RULES } from '../../notifications/rules/designer'
-import { adminOf, fileOf, idOf, onOrder, pooled, portalAs, postedByPortal, s3World, written, type S3World } from '../chat/testing/s3-world'
+import { callerFor, command } from '../../../core/command'
+import { ensureThread, writeMessage } from '../threads'
+import { adminOf, DESIGNER, everywhere, fileOf, idOf, onOrder, pooled, portalAs, postedByPortal, s3World, written, type S3World } from '../chat/testing/s3-world'
 
 /**
  * The three steps of a factory designer's contact with a customer, through the real app, the real sign-ins and row-level security
@@ -290,6 +292,20 @@ describe('THINGS', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     // Stopped: the next word is refused, and the customer reads no name of theirs any more.
     expect((await designer.post(`/threads/SalesOrder/${R.order}/replies`, { body: words }, key())).status).toBe(403)
     expect((await customerReads()).find((message) => message.body === words)!.author.name).toBeNull()
+  })
+})
+
+describe('NEVER', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  it('an e-mail to the customer by a designer: refused at the last door every message passes, also for one who may write', async () => {
+    const person = callerFor(h.database, { audience: 'office', tenantId: world.tenantId, actorId: designerId, grants: [everywhere(DESIGNER)], contacts: [{ partyId: world.p1, records: null, step: 'WRITE' }], requestId: newId() })
+    const write = (channel: 'EMAIL' | 'PORTAL') =>
+      command(person, { name: 'threads.test.write', input: { channel, at: newId() } }, async (tools) => {
+        const { thread } = await ensureThread(tools, { type: 'SalesOrder', id: R.order }, null)
+        await writeMessage(tools, thread, { direction: 'OUTBOUND', channel, author: { kind: 'USER', id: designerId, name: 'Dora' }, bodyText: 'Made-up: by another way' })
+        return null
+      })
+    await expect(write('EMAIL')).rejects.toMatchObject({ issues: [{ path: 'refusal/DESIGNER_ONLY_OFFICE' }] })
+    await write('PORTAL')
   })
 })
 

@@ -33,7 +33,7 @@ import { followInCommand } from './followers'
 import { mayOnThread, resolveRecord, type RecordScope } from './records'
 import { mayShare, notShareableRefusal } from './records' // B-PR-08a
 import { wallScopeOf, type WallScope } from './records' // B-PR-08a part 2
-import { livePartyOf } from './records' // B-SA-002
+import { designerStepOf, livePartyOf } from './records' // B-SA-002; the designer's wall
 import { threadPlaceOf } from './records' // B-SA-048
 // ---- B-TH-027 / B-TH-028: the reader's own read mark; the office's head (who answers, what waits).
 import { serverClock } from '../../core/time'
@@ -43,7 +43,7 @@ import { peopleTagsOf, taggedFirst, tagLanguageOf, type TaggedPerson } from './p
 // B-TH-083: a measurement sheet on a card is locked for an office reader without sales.measurements.view.
 import { isMeasurementSheet, MEASUREMENT_SHEET_PERMISSION } from '@nexus/factory-domain/files/measurements'
 import { readableLinesOn, readableLinesOutside, sheetOpenerOf } from './file-sight' // session 6 (N22)
-import { assertTellsCustomer, contactOf, wordsWhere } from './designer-wall' // the designer's wall
+import { assertTellsCustomer, contactOf, onlyOffice, wordsWhere } from './designer-wall' // the designer's wall
 import { designsSomewhere, type ContactStep } from '@nexus/factory-domain/threads/designer/contact'
 // B-CP-023 (customer page plan, the money wall D6, L1; review B1): a priced file on a message, and as an attachment.
 import { mayOpenPriced, PRICED_LOCK, seesPrices } from '@nexus/factory-domain/files/priced'
@@ -1013,7 +1013,12 @@ export async function writeMessage(tools: ThreadTools, thread: ThreadRow, input:
   if (audience === 'PARTNER' && !mayShare(thread.recordType)) throw notShareableRefusal()
   // ---- end B-PR-08a
   // The designer's wall, the last door every message passes: nothing a factory designer does writes to the customer by itself.
-  if (input.direction === 'OUTBOUND' && tools.context?.audience === 'office' && designsSomewhere(actorOf(tools.context))) assertTellsCustomer(tools.context, thread.recordType, await wallScopeOf(tools.tx, thread))
+  if (input.direction === 'OUTBOUND' && tools.context?.audience === 'office' && designsSomewhere(actorOf(tools.context))) {
+    const wall = await wallScopeOf(tools.tx, thread)
+    assertTellsCustomer(tools.context, thread.recordType, wall)
+    // Never an e-mail, whatever the office opened: a designer who may write does so in the order's chat, where the office reads along.
+    if (input.channel === 'EMAIL' && designerStepOf(actorOf(tools.context), thread.recordType, wall) !== null) throw onlyOffice('ONLY_OFFICE')
+  }
   if (audience === 'PARTNER' && thread.partyId === null) throw new ConflictError('This record has no customer or supplier to share a message with.')
   // The brand wall: a service case that went to another customer after its thread was made (before modules/sales/service refused
   // that, or in a race with the first message): nothing the office writes on it reaches the first customer any more.
