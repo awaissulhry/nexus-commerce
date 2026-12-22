@@ -2253,11 +2253,17 @@ describe('the W2a golden flow: a factory day through the HTTP routes', { timeout
     // The fee (6 good × 4.50) is posted on SEED-WO-0001's cost ledger in the same command (B-W2a-25; payables posts none, B-W2a-62).
     expect(answer.ledger).toEqual({ posted: 1, waiting: [] })
     expect(await kxOnHand(P.warehouse, s.liningLot, s.bin)).toBe(kxDec4(Number(before) + 2))
-    // What the workshop sewed into the jackets stays our stock at its place: the material balance (consumption) is W2b.
+    // What the workshop sewed into the jackets stays our stock at its place until somebody books it: the close asks for it once.
     const atWorkshop = await ok(P.warehouse, 'GET', `/purchasing/subcontracting/stock?partyId=${s.p2}`)
     expect(atWorkshop.rows).toEqual([expect.objectContaining({ lot: expect.objectContaining({ id: s.liningLot }), onHand: '10.6000' })])
 
-    order = (await ok(P.buyer, 'POST', `/purchasing/subcontracting/orders/${order.id}/close`, { version: order.version, note: 'All back; one jacket to repair in house.' })).order
+    const closing = { note: 'All back; one jacket to repair in house.' }
+    const asked = await ok(P.buyer, 'POST', `/purchasing/subcontracting/orders/${order.id}/close`, { version: order.version, ...closing }, 409)
+    expect(asked.error.issues.map((issue: Json) => issue.path)).toEqual(['override/USE_NOT_BOOKED'])
+    await ok(P.warehouse, 'POST', `/purchasing/subcontracting/orders/${order.id}/balance/declare`, { version: order.version, lines: [{ kitLineId: order.kitLines[0].id, used: '10.6', returned: '2', scrapped: '0' }] }, 201)
+    expect((await ok(P.warehouse, 'GET', `/purchasing/subcontracting/stock?partyId=${s.p2}`)).rows).toEqual([])
+    order = (await ok(P.buyer, 'GET', `/purchasing/subcontracting/orders/${order.id}`)).order
+    order = (await ok(P.buyer, 'POST', `/purchasing/subcontracting/orders/${order.id}/close`, { version: order.version, ...closing })).order
     expect(order.status).toBe('CLOSED')
     const record = (await ok(P.warehouse, 'GET', `/purchasing/subcontracting/orders/${order.id}`)).order
     expect(record.receipts).toHaveLength(1)
