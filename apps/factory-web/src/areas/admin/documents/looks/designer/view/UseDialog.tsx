@@ -2,10 +2,11 @@
 
 import { Check, History, Lock, Users } from 'lucide-react'
 import { PAPERS, type Paper } from '@nexus/factory-domain/documents/look/papers'
+import { Banner } from '@nexus/ui/components'
 import { Button, FilterChip, RadioCard } from '@nexus/ui/primitives'
 import { Modal } from '../../../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../../../lib/i18n/provider'
-import { saysOf } from '../model'
+import { saysOf, unsaidOn } from '../model'
 import type { DesignerActions, DesignerModel, Whom } from '../state'
 
 /** "Use this look": for whom, and on which papers. The paper it was made on is always one of them. */
@@ -26,7 +27,10 @@ export function UseDialog({ model, actions }: { model: DesignerModel; actions?: 
   }
   const one = dialog.whom === 'INVOICE'
   // Made for one customer: what it says to them would stand on everybody's papers.
-  const told = dialog.whom === 'EVERYBODY' && page.look.party ? saysOf(model.design, PAPERS.filter((name) => name === paper || dialog.papers.includes(name)), model.language) : null
+  const on = PAPERS.filter((name) => name === paper || dialog.papers.includes(name))
+  const told = dialog.whom === 'EVERYBODY' && page.look.party ? saysOf(model.design, on, model.language) : null
+  // Words in one language only are left out of a paper in the other one.
+  const missing = one ? unsaidOn(model.design, [paper], invoice ? [invoice.language] : undefined) : unsaidOn(model.design, [paper, ...on.filter((name) => name !== paper)])
   // "You can go back": only where the version before is known, the one of these people.
   const back = page.before && ((dialog.whom === 'EVERYBODY' && page.look.scope === 'EVERYBODY') || (dialog.whom === 'CUSTOMER' && page.look.scope === 'CUSTOMER')) ? t('useIt.back', { revision: page.before.revision }) : one ? t('useIt.backOne') : t('useIt.backAny')
   return (
@@ -77,6 +81,17 @@ export function UseDialog({ model, actions }: { model: DesignerModel; actions?: 
               {told.pictures && <span>{t('useIt.pictures', { name: page.look.party!.name })}</span>}
             </div>
           </div>
+        )}
+        {missing && (
+          <Banner
+            tone="warning"
+            title={t(`useIt.unsaid.${missing.language}`)}
+            action={
+              <Button size="sm" onClick={() => actions?.onWriteOther?.(missing)}>
+                {t(`useIt.write.${missing.language}`)}
+              </Button>
+            }
+          />
         )}
         <div className="fw-lk-note">
           <History size={16} aria-hidden />

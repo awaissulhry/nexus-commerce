@@ -11,7 +11,7 @@ import { composeDocument } from '@nexus/factory-domain/documents/compose'
 import { strangeAccounts, wordsOfDesign } from '@nexus/factory-domain/documents/look/accounts'
 import { attachLooks } from '@nexus/factory-domain/documents/look/attached'
 import { LOOK_PICTURE_RECORD, type LooksPage, type LookPage, type LookView, type LookWithDesign, type PaperBasics } from '@nexus/factory-domain/documents/look/contracts'
-import { BEFORE_DESIGN, designProblems, footUnderLines, pictureFiles, readyDesign, readyOf, rowsOn, withHiddenColumns, withTemplateWords, withWordsOf, type PaperDesign, type ReadyLook } from '@nexus/factory-domain/documents/look/design'
+import { BEFORE_DESIGN, designProblems, footUnderLines, pictureFiles, readyDesign, readyOf, rowsOn, sameDesign, withHiddenColumns, withTemplateWords, withWordsOf, type PaperDesign, type ReadyLook } from '@nexus/factory-domain/documents/look/design'
 import { endOf, inUse, lookFor } from '@nexus/factory-domain/documents/look/in-use'
 import { isPaper, PAPERS, type Paper } from '@nexus/factory-domain/documents/look/papers'
 import { lookSample } from '@nexus/factory-domain/documents/look/sample'
@@ -41,8 +41,8 @@ import { lookRefused, mayChange, mayManage, mayRead } from './rights'
  *                                                their designs, the open drafts, the papers that still print as before
  *   GET    /documents/looks/versions?companyId&partyId   the versions of everybody's look, or one customer's, the newest first
  *   GET    /documents/looks/:lookId              one version (documents.view; one of a customer only for who may see them)
- *   POST   /documents/looks                      a draft, from the look in use (or a version, or a ready look); the open one of the
- *                                                same people is answered instead: one draft each
+ *   POST   /documents/looks                      a draft, from the look in use, or the one these people have begun; from a version
+ *                                                or a ready look: that look, whatever else is begun (an unchanged draft of it again)
  *   PUT    /documents/looks/:lookId              the draft's design, whole, at the version read (the designer saves by itself)
  *   POST   /documents/looks/:lookId/use          for everybody or one customer, on the papers named, from now on
  *   POST   /documents/looks/use-ready            a ready look for everybody on all papers, in one press
@@ -332,8 +332,12 @@ export async function insertLook(tools: CommandTools, look: NewLook): Promise<Lo
 
 const actorIdOf = (tools: Pick<CommandTools, 'context'>): string => tools.context.actorId
 
-/** POST /documents/looks: a draft for everybody or one customer; the open one of the same people instead. */
-export async function createLook(caller: CommandCaller, body: { readonly companyId: string; readonly partyId?: string | undefined; readonly from?: string | undefined; readonly ready?: ReadyLook | undefined }, idempotencyKey?: string): Promise<{ look: LookWithDesign; created: boolean }> {
+/**
+ * POST /documents/looks: a draft for everybody or one customer. Asked for no look: the newest one these people have begun. Asked for a
+ * ready look or a version, that is what opens: a draft nobody changed since it began as that, else a new one; what somebody began before
+ * stays beside it.
+ */
+export async function createLook(caller: CommandCaller, body: { readonly companyId: string; readonly partyId?: string | undefined; readonly from?: string | undefined; readonly ready?: ReadyLook | undefined; readonly fresh?: boolean | undefined }, idempotencyKey?: string): Promise<{ look: LookWithDesign; created: boolean }> {
   const actor = actorOf(officeOf(caller))
   const partyId = body.partyId ?? null
   if (!mayRead(actor, body.companyId, partyId)) throw new NotFoundError(partyId ? 'Customer not found.' : 'Company not found.')
@@ -341,14 +345,19 @@ export async function createLook(caller: CommandCaller, body: { readonly company
   if (partyId) await caller.withClient((db) => customerOf(db, body.companyId, partyId))
   const people = { companyId: body.companyId, partyId }
   const where = { companyId: body.companyId, scope: partyId ? ('CUSTOMER' as const) : ('EVERYBODY' as const), partyId, usedAt: null }
-  const open = await caller.withClient((db) => db.documentLook.findFirst({ where, select: COLUMNS, orderBy: { revision: 'desc' } }))
-  if (open) return { look: await answered(caller, open), created: false }
+  const begunBefore = (db: Reader): Promise<LookRow[]> => (body.fresh ? Promise.resolve([]) : db.documentLook.findMany({ where, select: COLUMNS, orderBy: { revision: 'desc' }, take: 50 }))
+  const drafts = await caller.withClient(begunBefore)
+  const asked = body.ready !== undefined || body.from !== undefined
+  if (drafts[0] && !asked) return { look: await answered(caller, drafts[0]), created: false }
   const design = await begun(caller, people, body)
+  const sameOne = (rows: readonly LookRow[]): LookRow | undefined => (asked ? rows.find((row) => sameDesign(shownDesign(row), design)) : rows[0])
+  const open = sameOne(drafts)
+  if (open) return { look: await answered(caller, open), created: false }
   // Its words were on the papers before.
   await refuseDesign(caller, { companyId: body.companyId, scope: where.scope }, design, design)
   const { result } = await command(caller, { name: 'documents.createLook', idempotencyKey, input: body }, async (tools) => {
     await lockSeries(tools.tx, `look|${body.companyId}|${partyId ?? 'everybody'}`)
-    const raced = await tools.tx.documentLook.findFirst({ where, select: COLUMNS, orderBy: { revision: 'desc' } })
+    const raced = sameOne(await begunBefore(tools.tx))
     if (raced) {
       tools.audit({ recordType: 'DocumentLook', recordId: raced.id, companyId: raced.companyId, after: { opened: true } })
       return { id: raced.id }

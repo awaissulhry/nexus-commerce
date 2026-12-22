@@ -19,7 +19,7 @@ import { companyFor, type CompanyChoice } from '../branding/model'
 import type { CompanyOption } from '../model'
 import type { PageView } from '../view/DocumentsTabs'
 import { applyAgain, applyReady, deleteDraft, draftLook, getInvoicePaper, getLook, getLooksPage, listCustomers, listPapers, listVersions, resumeLooks, saveDesign, stopLooks, takeBack } from './api'
-import { bankBodyOf, type BankRead, type LooksDialog, type LooksRead, type ShownWith } from './model'
+import { bankBodyOf, draftsOf, type BankRead, type LooksDialog, type LooksRead, type ShownWith } from './model'
 import { dataUrlOf, PictureError, pictureFor } from './pictures'
 import { LooksView } from './view/LooksView'
 
@@ -202,8 +202,9 @@ function Section({ companies, askedCompany, onView, onCompany }: { companies: Lo
   const open = (ask: Parameters<typeof draftLook>[1]) =>
     act('open', async () => {
       const draft = await draftLook(api, ask)
-      // One draft for the same people: the one begun before opens, and says so when it is another look than the one asked for.
-      router.push(designerHref(prefix, draft.id, ask.ready && draft.ready !== ask.ready ? `?start=${ask.ready}` : ''))
+      // What was pressed opens. Another version begun for the same people stays, and the designer says so.
+      const other = read.status === 'ready' ? draftsOf(read.page, ask.partyId ?? null).find((begun) => begun.id !== draft.id) : undefined
+      router.push(designerHref(prefix, draft.id, other ? `?other=${encodeURIComponent(other.id)}` : ''))
     })
 
   const page: LooksPage | null = read.status === 'ready' ? read.page : null
@@ -267,7 +268,7 @@ function Section({ companies, askedCompany, onView, onCompany }: { companies: Lo
             doneWithUndo({
               message: t('done.deleted', { revision: draft.revision }),
               undo: async () => {
-                const again = await draftLook(api, { companyId: companyId!, ...(draft.party ? { partyId: draft.party.id } : {}) })
+                const again = await draftLook(api, { companyId: companyId!, ...(draft.party ? { partyId: draft.party.id } : {}), fresh: true })
                 await saveDesign(api, again.id, again.version, look.design)
               },
               onAnswer: () => void load(),
