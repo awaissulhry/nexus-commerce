@@ -9,6 +9,7 @@ import { paperBrandingOf, type Dress } from '../../platform/documents/looks/in-u
 import { orderLinesPrinted } from '../sales/configurator/printed'
 import type { InvoiceSeller } from '@nexus/factory-domain/invoicing/document'
 import { companyAccount } from '../sales/deposits/deposits'
+import { paidBeforeOf } from './deposit-paid'
 import { lineKeysOf, paperFactsOf } from './paper-facts'
 import type { InvoiceRow, LineRow, Reader } from './store'
 import { storedSourceOf } from './terms'
@@ -22,7 +23,8 @@ import { storedSourceOf } from './terms'
  * another one by then: that is not kept.
  *
  * Written once, inside the issue, and frozen with the rest of the invoice. An invoice from before this was kept (null) takes today's,
- * but never another seat or tax number than its own seller's (companyAsIssued). No amount is in it.
+ * but never another seat or tax number than its own seller's (companyAsIssued). No amount is in it but what a customer of a company
+ * outside Italy had paid before (`paidBefore`).
  */
 
 const text = z.string().nullable()
@@ -54,6 +56,8 @@ const kept = z.object({
   bank: z.object({ accountHolder: z.string(), iban: text, accountNumber: text.optional(), bic: text, bankName: text }).nullable(),
   /** The terms by name, with where they came from: a correction may give the invoice other ones. */
   terms: z.object({ source: z.string(), it: text, en: text }),
+  /** Deposits paid before the invoice (deposit-paid.ts); absent: none. */
+  paidBefore: z.array(z.object({ day: z.string(), amountMinor: z.number().int(), takenOff: z.boolean() })).optional(),
   deliverTo: place.nullable(),
   sent: z.object({ day: text, courier: text, tracking: text }).nullable(),
   /** By what each line bills (factory-domain ownWordKeys): a correction may write the lines again. */
@@ -86,18 +90,20 @@ const sourceKey = (paymentTerms: unknown): string => {
 export const seatOf = (billTo: BillTo): PostalAddress => ({ line1: billTo.address.street, postalCode: billTo.address.postcode ?? '', city: billTo.address.city, province: billTo.address.province ?? null, country: billTo.address.country })
 
 /** Inside the issue: what its paper says beside the invoice's own columns, as it is now. */
-export async function paperAtIssue(tx: CommandTx, invoice: Pick<InvoiceRow, 'id' | 'companyId'>, lines: readonly LineRow[], now: { readonly billTo: BillTo; readonly paymentTerms: unknown }): Promise<Prisma.InputJsonObject> {
+export async function paperAtIssue(tx: CommandTx, invoice: Pick<InvoiceRow, 'id' | 'companyId' | 'buyerPartyId' | 'docType' | 'currency' | 'grossTotal' | 'salesOrderId'>, lines: readonly LineRow[], now: { readonly billTo: BillTo; readonly paymentTerms: unknown }): Promise<Prisma.InputJsonObject> {
   const company = (await companyLegalIn(tx, invoice.companyId))!
   const facts = await paperFactsOf(tx, invoice.id, lines, seatOf(now.billTo))
   const sold = lines.flatMap((line) => (line.salesOrderLineId ? [line.salesOrderLineId] : []))
   const [it, en] = [await orderLinesPrinted(tx, sold, 'it'), await orderLinesPrinted(tx, sold, 'en')]
   const keys = lineKeysOf(lines)
+  const paid = await paidBeforeOf(tx, invoice, lines)
   const said: KeptPaper = {
     v: 1,
     company: { ...company, tradeName: company.tradeName ?? null, country: company.country ?? null, soleShareholder: company.soleShareholder ?? null, inLiquidation: company.inLiquidation ?? null, pec: company.pec ?? null, documentFooter: company.documentFooter ?? null },
     ...(await paperBrandingOf(tx, invoice.companyId)),
     bank: await companyAccount(tx, invoice.companyId),
     terms: { source: sourceKey(now.paymentTerms), it: await termsWordsOf(tx, now.paymentTerms, 'it'), en: await termsWordsOf(tx, now.paymentTerms, 'en') },
+    ...(paid.length > 0 ? { paidBefore: paid } : {}),
     deliverTo: facts.deliverTo,
     sent: facts.sent,
     lines: lines.map((line, index) => {

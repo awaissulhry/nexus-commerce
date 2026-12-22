@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import type { Issue } from '../core/errors'
 import { fromMinorUnits, type MinorUnits } from '../core/money'
 import type { BusinessDate } from '../core/time'
-import type { CompanyLegal, DocumentInput, DocumentLanguage, DocumentLine, DocumentPayment, DocumentReference, PaperBank, PostalAddress } from '../documents/model'
+import type { CompanyLegal, DocumentInput, DocumentLanguage, DocumentLine, DocumentPayment, DocumentReference, PaidBefore, PaperBank, PostalAddress } from '../documents/model'
 import type { PrintedOption } from '../documents/options-block'
 import type { TaxIdentityFields } from '../parties/tax'
 import { isAbroadCompany, type TaxNumberField } from '../tax/abroad'
@@ -319,6 +319,8 @@ export interface IssuedInvoice {
   readonly paymentTerms?: { readonly condition: 'TP01' | 'TP02' | 'TP03'; readonly installments: readonly { readonly method: string; readonly amount: MinorUnits; readonly dueDate?: string | null; readonly iban?: string | null }[] } | null
   /** The printed name of its payment terms in the paper's language ("Bank transfer 30 days end of month"); the paper only. */
   readonly termsWords?: string | null
+  /** Deposits its customer paid before, without an invoice of their own; the paper only. */
+  readonly paidBefore?: readonly PaidBefore[] | undefined
   /** The company's bank account as stored now: the paper names the bank and the holder of the account the invoice asks to pay to. */
   readonly bank?: PaperBank | null
   /** Where the goods went when that is not the buyer's seat, and how they were sent; the paper only. */
@@ -492,6 +494,7 @@ export function invoiceCopyOf(invoice: IssuedInvoice, language: DocumentLanguage
       vat: invoice.vatSummary.map((entry) => ({ rate: entry.rate ?? '0', nature: entry.nature, taxableMinor: entry.taxable, vatMinor: entry.vat, reason: entry.legalRef ?? null })),
       grossMinor: invoice.grossTotal,
       ...(deposit > 0 ? { depositMinor: deposit } : {}),
+      ...(invoice.paidBefore && invoice.paidBefore.length > 0 ? { paidBefore: invoice.paidBefore, dueMinor: invoice.grossTotal - invoice.paidBefore.reduce((sum, paid) => sum + (paid.takenOff ? paid.amountMinor : 0), 0) } : {}),
     },
     invoice: { kind: invoice.docType, dueDate: due },
     paymentTerms: invoice.termsWords ?? null,

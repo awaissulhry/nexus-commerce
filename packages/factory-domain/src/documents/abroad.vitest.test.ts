@@ -70,6 +70,16 @@ describe('the invoice of a company outside Italy', () => {
     expect(composed.pay!.lines[0]).toBe('Seed Bank · Account number 0011223344')
   })
 
+  it('says what was paid before with its day, takes it off, and names what this invoice cannot take', () => {
+    const { issued } = paper('en', IBAN)
+    const paidBefore = [{ day: '2026-12-01', amountMinor: 200_000, takenOff: true }, { day: '2026-12-02', amountMinor: 900_000, takenOff: false }]
+    const said = (language: DocumentLanguage) => composeDocument({ ...invoiceCopyOf({ ...issued, paidBefore }, language), company: legal, sample: false }).totals.slice(-4).map((row) => [row.label, row.value])
+    expect(said('en')).toEqual([['Document total', '€7,000.00'], ['Deposit paid · 1 Dec 2026', '-€2,000.00'], ['Deposit paid, kept for your next invoice · 2 Dec 2026', '€9,000.00'], ['Still to pay', '€5,000.00']])
+    expect(said('it').map(([label]) => label)).toEqual(['Totale documento', expect.stringContaining('Acconto pagato · '), expect.stringContaining('Acconto pagato, tenuto per la prossima fattura · '), 'Resta da pagare'])
+    const document = invoiceCopyOf({ ...issued, paidBefore }, 'en')
+    expect(() => composeDocument({ ...document, totals: { ...document.totals!, dueMinor: 1 }, company: legal, sample: false })).toThrow()
+  })
+
   it('has no e-invoice, and its paper keeps the seller of that day', () => {
     const { issued } = paper('en', IBAN)
     expect(isAbroadSeller(issued.seller)).toBe(true)

@@ -206,6 +206,14 @@ export interface VatSummary {
   readonly reason?: string | null
 }
 
+/** Money paid before this invoice, without an invoice of its own (a company outside Italy). */
+export interface PaidBefore {
+  readonly day: BusinessDate
+  readonly amountMinor: MinorUnits
+  /** False: this invoice cannot take it whole; it is said, and not taken off. */
+  readonly takenOff: boolean
+}
+
 /** The totals, computed by the issuing module (one rounding point, A1 §2.1); the layout only prints them. */
 export interface DocumentTotals {
   readonly netMinor: MinorUnits
@@ -215,6 +223,8 @@ export interface DocumentTotals {
   readonly vatLater?: boolean
   /** A deposit already invoiced and deducted (invoice copy). */
   readonly depositMinor?: MinorUnits | null
+  /** Deposits paid before, each with its day. */
+  readonly paidBefore?: readonly PaidBefore[] | undefined
   /** What is left to pay, when it differs from the gross. */
   readonly dueMinor?: MinorUnits | null
 }

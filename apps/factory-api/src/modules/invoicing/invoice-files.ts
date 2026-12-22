@@ -26,6 +26,7 @@ import { languageAndRateOf, printedCausale } from './language-currency/store'
 // B-W2b-401: the invoice a debit note adds to, the supplier's invoice a self-invoice integrates (DatiFattureCollegate).
 import { depthRelatedOf } from './self-invoices/hooks'
 import { lineKeysOf, paperFactsOf } from './paper-facts'
+import { paidBeforeOf } from './deposit-paid'
 import { dressAsIssued, keptPaperOf, paperSaid, seatOf, type KeptPaper } from './paper-kept'
 
 /**
@@ -108,6 +109,8 @@ export async function issuedInvoiceOf(db: Reader, invoiceId: string, shown: { re
     // The paper alone: its own language, the terms in words and the account they ask to pay to (the XML takes none of it).
     paperCausale: printedCausale(invoice.causale, invoice, rate, paperLanguage),
     ...said,
+    // Kept at the issue; a draft shows what is paid now.
+    paidBefore: kept ? kept.paidBefore : standIn && abroad ? await paidBeforeOf(db, invoice, lines) : undefined,
     purchaseOrders: purchaseOrdersOf(invoice.documentRefs),
     // B-OP-033 (order page N5): beside its lines' Nexus DDTs, the paper DDTs it cites (goods recorded as made elsewhere).
     ddts: citedDdts(ddts.map((ddt) => ({ number: ddt.number, date: day(ddt.documentDate) })), invoice.documentRefs),

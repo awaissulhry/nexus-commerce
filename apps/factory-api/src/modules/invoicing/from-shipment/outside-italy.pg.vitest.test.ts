@@ -334,6 +334,16 @@ describe('before the invoice', () => {
 describe('one press', () => {
   let issued: Json
 
+  it('says on the paper what the customer paid before, taken off, and what is still to pay', async () => {
+    expect((await look()).paper.document.totals.paidBefore).toBeUndefined()
+    const [order] = await admin(`SELECT l."orderId" AS id FROM "ShipmentLine" s JOIN "Ddt" d ON d."shipmentId" = s."shipmentId" JOIN "SalesOrderLine" l ON l.id = s."salesOrderLineId" WHERE d.id = $1 LIMIT 1`, [ddt.id])
+    const requestId = newId()
+    await force(`INSERT INTO "DepositRequest" (id, "tenantId", "companyId", "partyId", "orderId", kind, "depositPct", currency, amount, "dueDate", "fiscalDocument", "fiscalRule", status) VALUES ($1, $2, $3, $4, $5, 'ACCONTO', 20, 'EUR', 20000, now(), 'NONE', 'COMPANY_OUTSIDE_ITALY', 'OPEN')`, [requestId, A.tenant, A.companyA, A.brand, order!.id])
+    await as('POST', '/payments/deposit-received', { depositRequestId: requestId, amount: 20_000, receivedOn: businessDate(new Date()), method: 'CASH' }, 201)
+    const { totals } = (await look()).paper.document
+    expect(totals).toMatchObject({ grossMinor: 84_000, paidBefore: [{ day: businessDate(new Date()), amountMinor: 20_000, takenOff: true }], dueMinor: 64_000 })
+  })
+
   it('gives the number of its own series, no tax and the words of the export; nothing Italian in the answer', async () => {
     const before = await look()
     expect(before.problems).toEqual([])
@@ -355,7 +365,7 @@ describe('one press', () => {
   it('prints a paper that a customer reads: the export, the size in words, where to pay, the country of the customer', async () => {
     const [file] = await admin(`SELECT "storeAccountId", "storageKey", "sizeBytes" FROM "StoredFile" WHERE id = $1`, [issued.pdfFileId])
     const text = pdfFlatText((await h.files.storage.read(callerFor(h.database, systemContext(A.tenant, newId())), file!.storeAccountId, file!.storageKey, Number(file!.sizeBytes)))!)
-    for (const words of ['Invoice', 'Seed Proof Leathers', 'NTN 1234567-8', 'Sialkot, Pakistan', ', Italy', 'VAT number IT', 'Export of goods: 0 % tax', 'pieces', 'size ', 'PK36 SCBL 0000 0011 2345 6702', 'SCBLPKKX', 'Delivery note']) expect(text).toContain(words)
+    for (const words of ['Invoice', 'Seed Proof Leathers', 'NTN 1234567-8', 'Sialkot, Pakistan', ', Italy', 'VAT number IT', 'Export of goods: 0 % tax', 'pieces', 'size ', 'PK36 SCBL 0000 0011 2345 6702', 'SCBLPKKX', 'Delivery note', 'Deposit paid', '€200.00', 'Still to pay', '€640.00']) expect(text).toContain(words)
     expect(text).not.toMatch(ITALIAN)
   })
 
@@ -390,14 +400,11 @@ describe('one press', () => {
     expect(await admin(`SELECT count(*)::int AS n FROM "Invoice" WHERE "docType" = 'TD02'`)).toEqual(before)
   })
 
-  it('a deposit paid goes onto the invoice of the goods by itself: only the rest stays open', async () => {
-    const requestId = newId()
-    await force(`INSERT INTO "DepositRequest" (id, "tenantId", "companyId", "partyId", "orderId", kind, "depositPct", currency, amount, "dueDate", "fiscalDocument", "fiscalRule", status) VALUES ($1, $2, $3, $4, $5, 'ACCONTO', 20, 'EUR', 20000, now(), 'NONE', 'COMPANY_OUTSIDE_ITALY', 'OPEN')`, [requestId, A.tenant, A.companyA, A.brand, issued.salesOrderId])
-    await as('POST', '/payments/deposit-received', { depositRequestId: requestId, amount: 20_000, receivedOn: businessDate(new Date()), method: 'CASH' }, 201)
+  it('a deposit paid goes onto the invoice of the goods by itself: only the rest stays open, as its paper says', async () => {
     const open = async () => (await as('GET', `/invoicing/invoices/${issued.id}`)).invoice.openAmount as number
-    const before = await open()
+    expect(await open()).toBe(84_000)
     await autoCarryHandler().handle({ eventId: newId(), type: 'invoice.issued', version: 1, tenantId: A.tenant, payload: { invoiceId: issued.id } } as never, { caller: callerFor(h.database, systemContext(A.tenant, newId())), attempt: 1 })
-    expect(await open()).toBe(before - 20_000)
+    expect(await open()).toBe(64_000)
   })
 
   it('never goes to the Italian tax office, and Today does not ask for an e-invoice file', async () => {

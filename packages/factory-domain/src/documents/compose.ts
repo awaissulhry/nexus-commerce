@@ -177,6 +177,8 @@ function totalsProblems(input: DocumentInput): Issue[] {
   const vat = totals.vat.reduce((sum, entry) => sum + entry.vatMinor, 0)
   if (totals.vat.length > 0 && bases !== totals.netMinor) problems.push({ path: 'document/totals/vat', message: 'The VAT bases do not add up to the net amount.' })
   if (totals.vatLater === true && totals.vat.length > 0) problems.push({ path: 'document/totals/vatLater', message: 'A total whose VAT is added later names no VAT.' })
+  if (totals.paidBefore?.some((paid) => !isMinorUnits(paid.amountMinor) || paid.amountMinor <= 0)) problems.push({ path: 'document/totals/paidBefore', message: 'Expected what was paid before in minor units.' })
+  else if (totals.paidBefore && totals.paidBefore.length > 0 && totals.dueMinor !== totals.grossMinor - totals.paidBefore.reduce((sum, paid) => sum + (paid.takenOff ? paid.amountMinor : 0), 0)) problems.push({ path: 'document/totals/dueMinor', message: 'What is still to pay is not the total less what was paid before.' })
   if (totals.netMinor + vat !== totals.grossMinor) problems.push({ path: 'document/totals/grossMinor', message: 'The gross is not the net amount plus the VAT.' })
   return problems
 }
@@ -573,7 +575,12 @@ function totals(input: DocumentInput, words: DocumentWords, look = false): Compo
   if (totalsOf.vatLater === true) rows.push({ label: words.totals.vatLater.label, value: words.totals.vatLater.value, strong: false })
   rows.push({ label: totalsOf.vatLater === true ? words.totals.vatLater.total : look && input.type === 'INVOICE_COPY' ? LOOK_WORDS[input.language].total : words.totals.gross[input.type], value: money(totalsOf.grossMinor), strong: true })
   if (totalsOf.depositMinor !== null && totalsOf.depositMinor !== undefined && totalsOf.depositMinor !== 0) rows.push({ label: words.totals.deposit, value: money(-totalsOf.depositMinor), strong: false })
-  if (totalsOf.dueMinor !== null && totalsOf.dueMinor !== undefined) rows.push({ label: words.totals.due, value: money(totalsOf.dueMinor), strong: true })
+  const paidBefore = totalsOf.paidBefore ?? []
+  for (const paid of paidBefore) {
+    const said = abroadWords(input.language)
+    rows.push({ label: `${paid.takenOff ? said.paid : said.kept} · ${formatDate(paid.day, input.language)}`, value: money(paid.takenOff ? -paid.amountMinor : paid.amountMinor), strong: false })
+  }
+  if (totalsOf.dueMinor !== null && totalsOf.dueMinor !== undefined) rows.push({ label: paidBefore.length > 0 ? abroadWords(input.language).toPay : words.totals.due, value: money(totalsOf.dueMinor), strong: true })
   return rows
 }
 
