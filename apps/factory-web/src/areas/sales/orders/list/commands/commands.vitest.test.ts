@@ -90,7 +90,8 @@ describe('F-CP-108 — the PARITY test: A14\'s map on a full order of each statu
         const steps = rowStepsOf(rowOf(value), can)
         const step = nextStep(value, can)
         // Waiting for a yes: Confirm or refuse… (its door is the window's: who decides, the asker's hold).
-        expect(has(steps, 'confirm')).toBe(step.kind === 'confirmYes' || step.kind === 'askYes')
+        // Nobody else has to say it: the office's own yes, in the Confirm window.
+        expect(has(steps, 'confirm')).toBe(step.kind === 'confirmYes' || step.kind === 'askYes' || step.kind === 'confirmAgain')
         // Confirmed: Make work orders — only for who may make them; held exactly as the band's primary (never by the deposit).
         expect(has(steps, 'make')).toBe(step.kind === 'makeWorkOrders' && can.makeWorkOrders)
         if (has(steps, 'make')) expect(heldOf(steps, 'make')).toEqual(step.held)
@@ -110,6 +111,14 @@ describe('F-CP-108 — the PARITY test: A14\'s map on a full order of each statu
       })
     }
   }
+
+  it('an order that waits for our own yes (its confirm was taken back): who confirms orders confirms it from the row, without the right to decide approvals', () => {
+    const commands = (role: (typeof ROLE_NAMES)[number], waits: readonly string[]) => rowStepsOf({ status: 'PENDING_APPROVAL', waits: waits as never }, canOf(role), false).map((entry) => entry.command)
+    expect(commands('sales', ['NO_REQUEST'])).toEqual(['confirm', 'cancel'])
+    // Somebody else has to say yes first (a second person, the credit, the measures), or no right to confirm orders: no such row.
+    for (const reason of ['REQUEST_PENDING', 'CREDIT_HOLD', 'MEASUREMENTS']) expect(commands('sales', [reason]), reason).toEqual(['cancel'])
+    expect(commands('manager', ['NO_REQUEST'])).toEqual([])
+  })
 
   it('F-CW-204: an act without its right is not in the row\'s menu — the production manager makes work orders and nothing else', () => {
     const commands = (status: OrderStatus, role: (typeof ROLE_NAMES)[number]) => rowStepsOf({ status }, canOf(role)).map((entry) => entry.command)

@@ -222,7 +222,7 @@ describe('the page (screen side of PW-P05)', () => {
     expect(it.map(([key]) => key).sort()).toEqual(en)
     for (const [key, text] of it) expect(text, key).not.toMatch(/\b(tu|tuo|tua|tuoi|tue|ti|hai|puoi|vuoi|scegli|scrivici|approva|paga|rispondi)\b/i)
     const added = Object.entries(CATALOGUE.it['portal-customer-home'] ?? {}).filter(([key]) => key.startsWith('approve.pending.') || key.startsWith('approve.optionFor.'))
-    expect(added.length).toBe(16)
+    expect(added.length).toBe(20)
     for (const [key, text] of added) expect(text, key).not.toMatch(/\b(tu|tuo|tua|ti|hai|puoi|accetta|rifiuta|dicci)\b/i)
   })
 })

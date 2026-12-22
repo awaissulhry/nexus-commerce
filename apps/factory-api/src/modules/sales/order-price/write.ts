@@ -1,0 +1,172 @@
+import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { newId } from '@nexus/factory-domain/core/ids'
+import { markMoney } from '@nexus/factory-domain/money/marked'
+import { AGREED_WORDS, priceText, samePrice } from '@nexus/factory-domain/pricing/agreed'
+import { PRICE_REASONS } from '@nexus/factory-domain/sales/amendments/reasons'
+import type { OrderPriceKind, OrderPriceView, SetOrderPriceAnswer, SetOrderPriceBody } from '@nexus/factory-domain/sales/order-price/contracts'
+import { priceBackHeld, PRICE_BACK_ACTION, PRICE_GIVEN_ACTION, PRICE_TAKEN_BACK } from '@nexus/factory-domain/sales/order-price/rules'
+import { isAnswered, type ApprovalStatus } from '@nexus/factory-domain/approvals-out/kinds'
+import { command, type CommandCaller, type CommandTools } from '../../../core/command'
+import type { OfficeContext } from '../../../core/context'
+import { serverClock } from '../../../core/time'
+import { NOT_A_PRICE_HOLDER } from '../brand-prices/store'
+import { applyAmendment } from '../orders/amend'
+import { prepareRevisedAsk } from '../orders/ask-revised'
+import { PRICES_WRITE_WORDS } from '../../pricing/prices-writes'
+import { askedAnew, askPriceInCommand, heardInPortal, recordTypeOf, withdrawPriceAsks } from './ask'
+import { givenOf, priceFactsOf, pricesOpen, type GivenLine, type PriceFacts, type PriceRecord } from './facts'
+import { pricedRecord, readPrice } from './read'
+
+/**
+ * SET THE PRICE of one order (orders.manage with the price right), all its lines in one press, and with it the question to the customer when the
+ * person ticked it — one command, everything or nothing:
+ *
+ *   before the Confirm   each line's own typed price (the Confirm makes it the order line's price)
+ *   after it             an amendment of the order that asks the customer nothing by itself: an order never waits, and never stops, for this yes
+ *   the question         ./ask.ts; an older one that still waits is taken back, for it asked another price
+ *   the history          one audit row (orders.priceGiven) with each line's price before and now: what was asked, and what a take-back restores
+ *
+ * TAKE IT BACK, right after the press: until the customer answers or somebody types another price. Before the Confirm the lines are as they were;
+ * after it a price that was there before comes back, and one that was still to come stays (the order has a price now: another one is typed).
+ */
+const LINE_GONE = AGREED_WORDS.gone.en
+
+interface Priced {
+  readonly line: GivenLine
+  readonly version: number
+  readonly changes: boolean
+}
+
+/** The typed prices on the lines as they are now: every line named is there, at the version it was read. */
+function pricedLines(facts: PriceFacts, body: SetOrderPriceBody): Priced[] {
+  const lines = new Map(facts.lines.map((line) => [line.lineId, line]))
+  const named = new Set<string>()
+  const typed = body.lines.map((entry): Priced => {
+    const line = lines.get(entry.lineId)
+    if (!line || named.has(entry.lineId)) throw new NotFoundError(LINE_GONE)
+    named.add(entry.lineId)
+    if (line.version !== entry.version) throw new ConflictError(AGREED_WORDS.stale.en)
+    // The contract leaves a price out only for who may not see it, and they never come this far.
+    if (entry.price === undefined) throw new ForbiddenError(NOT_A_PRICE_HOLDER)
+    const price = priceText(entry.price)
+    return { version: line.version, line: { lineId: line.lineId, before: line.price, byHand: line.byHand, price }, changes: !samePrice(line.price, price) }
+  })
+  return typed
+}
+
+/** Every line's price as the customer reads it: the typed ones, and those that stay. */
+const allLines = (facts: PriceFacts, typed: readonly Priced[]): GivenLine[] =>
+  facts.lines.flatMap((line) => {
+    const entry = typed.find((one) => one.line.lineId === line.lineId)
+    if (entry) return [entry.line]
+    return line.price === null ? [] : [{ lineId: line.lineId, before: line.price, byHand: line.byHand, price: line.price }]
+  })
+
+function auditGiven(tools: CommandTools, record: PriceRecord, givenId: string, lines: readonly GivenLine[], approvalRequestId: string | null): void {
+  tools.audit({
+    action: PRICE_GIVEN_ACTION,
+    recordType: recordTypeOf(record),
+    recordId: record.id,
+    companyId: record.companyId,
+    after: { givenId, approvalRequestId, lines: lines.map((line) => ({ lineId: line.lineId, before: markMoney('price', line.before), byHand: markMoney('price', line.byHand), price: markMoney('price', line.price) })) },
+  })
+}
+
+/** Our typed price on the lines of a request that is still open (null: none is typed any more), each at the version it was read. */
+async function writeRequestPrices(tools: CommandTools, record: PriceRecord, lines: readonly { readonly lineId: string; readonly version: number; readonly price: string | null }[]): Promise<void> {
+  await tools.tx.$queryRaw`SELECT 1 FROM "PortalOrderRequest" WHERE id = ${record.id}::uuid FOR UPDATE`
+  const current = await tools.tx.portalOrderRequest.findUniqueOrThrow({ where: { id: record.id }, select: { status: true } })
+  if (current.status !== 'DRAFT' && current.status !== 'SENT') throw new ConflictError(PRICES_WRITE_WORDS.notOpen.en)
+  for (const line of lines) {
+    const { count } = await tools.tx.portalOrderRequestLine.updateMany({ where: { id: line.lineId, requestId: record.id, removedAt: null, version: line.version }, data: { handUnitPrice: line.price, version: { increment: 1 } } })
+    if (count !== 1) throw new ConflictError(AGREED_WORDS.stale.en)
+  }
+  if (lines.length > 0) tools.emit({ type: 'portal_order_request.draft_changed', subject: record.id, companyId: record.companyId, payload: { requestId: record.id, partyId: record.partyId } })
+}
+
+/** The order's lines as an amendment names them: every one, these with a new price of ours. */
+async function amendPrices(caller: CommandCaller, facts: PriceFacts, prices: ReadonlyMap<string, string>, reason: string, then: (tools: CommandTools) => Promise<void>, idempotencyKey?: string): Promise<void> {
+  const agreed = new Map(facts.lines.map((line) => [line.lineId, line.agreed ? line.price : line.behind]))
+  await applyAmendment(
+    caller,
+    facts.record.id,
+    {
+      reason,
+      askCustomer: false,
+      lines: facts.lines.map((line) => (prices.has(line.lineId) ? { id: line.lineId, unitPrice: prices.get(line.lineId)! } : { id: line.lineId })),
+      linePrices: Object.fromEntries([...prices.keys()].map((lineId) => [lineId, { priceSource: 'HAND' as const, agreedUnitPrice: agreed.get(lineId) ?? null }])),
+    },
+    idempotencyKey,
+    { asks: async () => (tools) => then(tools) },
+  )
+}
+
+/** PUT /sales/order-price/:kind/:recordId */
+export async function setOrderPrice(caller: CommandCaller, kind: OrderPriceKind, id: string, body: SetOrderPriceBody, idempotencyKey?: string): Promise<SetOrderPriceAnswer> {
+  const { context, record } = await pricedRecord(caller, kind, id)
+  if (!pricesOpen(record)) throw new ConflictError(record.kind === 'REQUEST' ? PRICES_WRITE_WORDS.notOpen.en : PRICES_WRITE_WORDS.frozenLine.en)
+  const now = serverClock.now()
+  const { facts, heard } = await caller.withClient(async (client) => ({ facts: await priceFactsOf(client, record, now), heard: await heardInPortal(client, context.tenantId, record, now) }))
+  const typed = pricedLines(facts, body)
+  const given = allLines(facts, typed)
+  if (body.ask && given.length < facts.lines.length) throw new ValidationError('Type a price for every line first: the customer is asked about the whole order.', [{ path: 'body/lines', message: 'Type a price for every line first.' }])
+  const ask = body.ask ? await prepareRevisedAsk(caller, context, record, 'quiet') : null
+  if (ask && !heard && ask.to === null) throw new ValidationError('Nobody of this customer can answer a price in the portal or by mail: ask them yourself, and take the tick off.', [{ path: 'body/ask', message: 'Nobody of this customer can answer it.' }])
+  const changes = typed.filter((entry) => entry.changes)
+  const givenId = newId()
+
+  const askAndSay = async (tools: CommandTools) => {
+    await withdrawPriceAsks(tools, context, record, askedAnew(ask?.locale ?? 'en'))
+    if (ask) await askPriceInCommand(tools, context, record, ask)
+    auditGiven(tools, record, givenId, given, ask?.requestId ?? null)
+  }
+  if (changes.length === 0 && !ask) return { view: await readPrice(caller, record.kind, record.id), givenId: null, undo: false }
+  if (record.kind === 'ORDER' && changes.length > 0) {
+    await amendPrices(caller, facts, new Map(changes.map((entry) => [entry.line.lineId, entry.line.price])), PRICE_REASONS.typed, askAndSay, idempotencyKey)
+  } else {
+    await command(caller, { name: PRICE_GIVEN_ACTION, idempotencyKey, input: { kind: record.kind, recordId: record.id, ...body } }, async (tools) => {
+      if (record.kind === 'REQUEST') await writeRequestPrices(tools, record, changes.map((entry) => ({ lineId: entry.line.lineId, version: entry.version, price: entry.line.price })))
+      await askAndSay(tools)
+      return null
+    })
+  }
+  const back = priceBackHeld({ answered: false, unchanged: true, confirmed: record.kind === 'ORDER', hadNone: changes.some((entry) => entry.line.before === null) })
+  return { view: await readPrice(caller, record.kind, record.id), givenId, undo: back === null }
+}
+
+async function givenNow(caller: CommandCaller, record: PriceRecord, givenId: string) {
+  return caller.withClient(async (client) => {
+    const rows = await client.auditLog.findMany({ where: { action: PRICE_GIVEN_ACTION, recordType: recordTypeOf(record), recordId: record.id }, orderBy: [{ at: 'desc' }, { id: 'desc' }], select: { after: true } })
+    const given = rows.map((row) => givenOf(row.after)).find((row) => row?.givenId === givenId) ?? null
+    if (!given) throw new NotFoundError('This price was not given on this order.')
+    const ask = given.approvalRequestId ? await client.approvalRequest.findUnique({ where: { id: given.approvalRequestId }, select: { status: true } }) : null
+    return { given, answered: ask !== null && isAnswered(ask.status as ApprovalStatus) }
+  })
+}
+
+/** POST /sales/order-price/:kind/:recordId/take-back */
+export async function takePriceBack(caller: CommandCaller, kind: OrderPriceKind, id: string, body: { readonly givenId: string }, idempotencyKey?: string): Promise<{ view: OrderPriceView }> {
+  const { context, record } = await pricedRecord(caller, kind, id)
+  const { given, answered } = await givenNow(caller, record, body.givenId)
+  const facts = await caller.withClient((client) => priceFactsOf(client, record, serverClock.now()))
+  const lines = new Map(facts.lines.map((line) => [line.lineId, line]))
+  const moved = given.lines.filter((line) => !samePrice(line.before, line.price))
+  const unchanged = moved.every((line) => samePrice(lines.get(line.lineId)?.price ?? null, line.price))
+  const held = priceBackHeld({ answered, unchanged, confirmed: record.kind === 'ORDER', hadNone: moved.some((line) => line.before === null) })
+  if (held) throw new ConflictError(held.en)
+  if (!pricesOpen(record)) throw new ConflictError(PRICES_WRITE_WORDS.notOpen.en)
+  const withdraw = async (tools: CommandTools, by: OfficeContext) => {
+    await withdrawPriceAsks(tools, by, record, PRICE_TAKEN_BACK.en)
+    tools.audit({ action: PRICE_BACK_ACTION, recordType: recordTypeOf(record), recordId: record.id, companyId: record.companyId, after: { givenId: given.givenId, approvalRequestId: given.approvalRequestId } })
+  }
+  if (record.kind === 'ORDER' && moved.length > 0) {
+    await amendPrices(caller, facts, new Map(moved.map((line) => [line.lineId, line.before!])), PRICE_REASONS.typed, (tools) => withdraw(tools, context), idempotencyKey)
+  } else {
+    await command(caller, { name: PRICE_BACK_ACTION, idempotencyKey, input: { kind: record.kind, recordId: record.id, ...body } }, async (tools) => {
+      if (record.kind === 'REQUEST') await writeRequestPrices(tools, record, moved.map((line) => ({ lineId: line.lineId, version: lines.get(line.lineId)!.version, price: line.byHand })))
+      await withdraw(tools, context)
+      return null
+    })
+  }
+  return { view: await readPrice(caller, record.kind, record.id) }
+}

@@ -7,5 +7,6 @@ import { defineManifest } from '../../../core/manifest'
  */
 export const manifest = defineManifest({
   'GET /production/orders/:orderId/print-start': { audiences: ['office'], permission: 'production.print.start', scope: 'record' },
+  'POST /production/orders/:orderId/print-start/take-back': { audiences: ['office'], permission: 'production.print.start', scope: 'record' },
   'POST /production/orders/:orderId/print-and-start': { audiences: ['office'], permission: 'production.print.start', scope: 'record' },
 })

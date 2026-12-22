@@ -2,7 +2,7 @@ import type { Prisma } from '@nexus/factory-db'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { structureOf } from '@nexus/factory-domain/production/structures/rules'
 import type { CommandTx } from '../../../core/command'
-import { madeLinesOf, openOverridesOf, rulesOfCompany, structuresByIds } from './facts'
+import { KEPT_STANDS, madeLinesOf, openOverridesOf, rulesOfCompany, structuresByIds } from './facts'
 import { routeSnapshotOf, structureRoutes } from './route' // owr-s3-4 (B6): the structure's own route, kept at the first print
 
 /**
@@ -15,10 +15,10 @@ import { routeSnapshotOf, structureRoutes } from './route' // owr-s3-4 (B6): the
  * owr-s3-4 (R6 B6): the snapshot also keeps the structure's ROUTE (`route`: its kind, its ready-made route, its steps — department and
  * minutes), so the line's route stays as it was printed.
  */
-export async function keepStructuresInCommand(tx: CommandTx, order: { readonly id: string; readonly companyId: string; readonly partyId: string }, keptById: string | null, now: Date): Promise<number> {
+export async function keepStructuresInCommand(tx: CommandTx, order: { readonly id: string; readonly companyId: string; readonly partyId: string; /** The first print it is kept at. */ readonly printId: string }, keptById: string | null, now: Date): Promise<number> {
   const lines = await madeLinesOf(tx, [order.id])
   if (lines.length === 0) return 0
-  const already = new Set((await tx.orderLineStructureKept.findMany({ where: { salesOrderId: order.id }, select: { salesOrderLineId: true } })).map((row) => row.salesOrderLineId))
+  const already = new Set((await tx.orderLineStructureKept.findMany({ where: { salesOrderId: order.id, ...KEPT_STANDS }, select: { salesOrderLineId: true } })).map((row) => row.salesOrderLineId))
   const fresh = lines.filter((line) => !already.has(line.id))
   if (fresh.length === 0) return 0
   const rules = await rulesOfCompany(tx, order.companyId)
@@ -57,6 +57,7 @@ export async function keepStructuresInCommand(tx: CommandTx, order: { readonly i
         partyId: order.partyId,
         salesOrderId: order.id,
         salesOrderLineId: line.id,
+        printId: order.printId,
         structureId: at.structureId,
         ruleId: at.ruleId,
         keptFrom: at.from,

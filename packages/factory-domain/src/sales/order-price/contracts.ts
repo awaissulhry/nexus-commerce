@@ -1,0 +1,90 @@
+import { z } from 'zod'
+import { id, input, instant, output } from '../../core/contracts'
+import { money, notMoney } from '../../money/marked'
+import { ORDER_PRICE_STATES } from './rules'
+
+/** The price of one order (./rules.ts), as the API answers it and the pages read it. `REQUEST`: before the Confirm; `ORDER`: after it. */
+export const orderPriceRecord = z.enum(['REQUEST', 'ORDER'])
+export const orderPriceParams = input({ kind: orderPriceRecord, recordId: id() })
+export type OrderPriceKind = z.infer<typeof orderPriceRecord>
+
+/** Where it stands, for everybody who reads the order: never an amount, and the customer's words only for who sees prices. */
+export const orderPriceStateView = output({
+  state: z.enum(ORDER_PRICE_STATES),
+  /** How many lines have no price yet. */
+  missing: z.number().int(),
+  /** Who sets it (names, two at most), while it is missing or too high. */
+  who: z.array(z.string()),
+  /** This person sets it. */
+  mine: z.boolean(),
+  /** When the customer was asked, or answered. */
+  at: instant().nullable(),
+  /** Why the customer finds it too high. */
+  words: money.price(z.string().nullable()),
+})
+export type OrderPriceStateView = z.output<typeof orderPriceStateView>
+
+export const orderPriceLine = output({
+  lineId: id(),
+  version: z.number().int(),
+  what: z.string(),
+  material: z.string().nullable(),
+  pieces: z.number().int(),
+  price: money.price(z.string().nullable()),
+  /** Our price list for it, when it has one: said beside the field, never filled in. */
+  listed: money.price(z.string().nullable()),
+  agreed: notMoney(z.boolean()),
+  /** The agreed price of the year can be kept for it: its product and its material are known. */
+  keepable: notMoney(z.boolean()),
+  styleId: id().nullable(),
+  materialValueId: id().nullable(),
+})
+export type OrderPriceLine = z.output<typeof orderPriceLine>
+
+/** The window "Set the price". */
+export const orderPriceView = output({
+  kind: orderPriceRecord,
+  recordId: id(),
+  number: z.string().nullable(),
+  subject: z.string(),
+  companyId: id(),
+  partyId: id(),
+  customer: z.string(),
+  currency: z.string(),
+  lines: z.array(orderPriceLine),
+  state: orderPriceStateView,
+  /** Somebody of the customer reads prices in the portal and is asked there; false: nobody does, the yes is asked by hand. */
+  heard: z.boolean(),
+  /** The prices may still be typed. */
+  open: z.boolean(),
+})
+export type OrderPriceView = z.output<typeof orderPriceView>
+
+export const setOrderPriceBody = input({
+  lines: z.array(input({ lineId: id(), version: z.number().int().min(1), price: money.price(z.string().trim().regex(/^\d{1,6}(\.\d{1,6})?$/)) })).min(1).max(200),
+  /** "The customer must say yes": it is asked on its Home; the order goes on meanwhile. */
+  ask: notMoney(z.boolean()),
+})
+export type SetOrderPriceBody = z.infer<typeof setOrderPriceBody>
+
+export const setOrderPriceAnswer = output({
+  view: orderPriceView,
+  /** The audit row that a take-back names. */
+  givenId: id().nullable(),
+  /** Undo may be offered. */
+  undo: z.boolean(),
+})
+export type SetOrderPriceAnswer = z.output<typeof setOrderPriceAnswer>
+
+/** An order that needs a price, or a new one: the cards of who sets prices. */
+export const orderPriceWaiting = output({
+  kind: orderPriceRecord,
+  recordId: id(),
+  number: z.string().nullable(),
+  subject: z.string(),
+  customer: z.string(),
+  pieces: z.number().int(),
+  state: z.enum(['MISSING', 'TOO_HIGH']),
+  since: instant(),
+})
+export type OrderPriceWaiting = z.output<typeof orderPriceWaiting>

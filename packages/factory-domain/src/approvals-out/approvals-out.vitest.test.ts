@@ -27,20 +27,20 @@ const IDS = { tenant: '00000000-0000-4000-8000-000000000001', user: '00000000-00
 describe('approval requests to partners (B-W2b-184)', () => {
   it('ask each kind on its own records, with a revised order\'s grain and task, and approve-with-changes only where the kind allows', () => {
     // B-PR-24: + FABRIC, TRIM, REPROMISE, COUNTER_OFFER.
-    expect(APPROVAL_KINDS).toHaveLength(12)
+    expect(APPROVAL_KINDS).toHaveLength(13)
     expect(kindsFor('NcrConcession')).toEqual(['CONCESSION'])
     expect(kindsFor('SalesOrderAmendment')).toEqual(['REVISED_ORDER'])
     expect(kindsFor('SalesOrderLine')).toEqual(['PROOF'])
     expect(kindsFor('RiskAssessmentVersion')).toEqual(['SIGNATURE'])
     expect(kindsFor('Style')).toEqual(['SAMPLE', 'COLOUR', 'LEATHER', 'ARTWORK', 'FABRIC', 'TRIM'])
     // owr-s1-r5-1: a Draft or Sent order's design (its PortalOrderRequest) is asked before Confirm — an artwork only.
-    expect(kindsFor('PortalOrderRequest')).toEqual(['ARTWORK'])
+    expect(kindsFor('PortalOrderRequest')).toEqual(['ARTWORK', 'ORDER_PRICE'])
     expect(askProblems({ kind: 'SAMPLE', recordType: 'PortalOrderRequest', question: 'Approve the sample.', dueAt: dueAtFor('SAMPLE', null, NOW), fileCount: 1 }, NOW).map((issue) => issue.path)).toEqual(['body/recordType'])
     expect(askProblems({ kind: 'ARTWORK', recordType: 'PortalOrderRequest', question: 'Approve the design.', dueAt: dueAtFor('ARTWORK', null, NOW), fileCount: 1 }, NOW)).toEqual([])
     expect(APPROVAL_RECORD_TYPES).not.toContain('PayrollExport')
     expect(KIND_RULES.REVISED_ORDER).toMatchObject({ task: 'RECONFIRM_ORDER', price: true, withChanges: false })
-    expect(APPROVAL_KINDS.filter((kind) => KIND_RULES[kind].price)).toEqual(['REVISED_ORDER'])
-    expect(APPROVAL_KINDS.filter((kind) => !KIND_RULES[kind].withChanges)).toEqual(['REVISED_ORDER', 'SIGNATURE', 'REPROMISE', 'COUNTER_OFFER'])
+    expect(APPROVAL_KINDS.filter((kind) => KIND_RULES[kind].price)).toEqual(['REVISED_ORDER', 'ORDER_PRICE'])
+    expect(APPROVAL_KINDS.filter((kind) => !KIND_RULES[kind].withChanges)).toEqual(['REVISED_ORDER', 'SIGNATURE', 'REPROMISE', 'COUNTER_OFFER', 'ORDER_PRICE'])
     // The APPROVAL link carries the price grain for a revised order of the party's own (links/purposes, B-W2b-184).
     expect(linkPermissions('APPROVAL')).toEqual(['files.read', 'links.approve', 'links.open', 'links.refuse', 'money.price'])
   })
@@ -144,7 +144,7 @@ describe('B-PR-24: the new kinds, deciding for a customer and putting its answer
   const decided = { decision: 'APPROVED' as const, answer: null, typedName: 'Otto Office', reason: 'The customer said yes on the phone.' }
 
   it('FABRIC and TRIM are asked like a colour (a swatch or the thread records, with photos); a new date on the order; a counter on the request', () => {
-    expect(APPROVAL_KINDS.slice(-4)).toEqual(['FABRIC', 'TRIM', 'REPROMISE', 'COUNTER_OFFER'])
+    expect(APPROVAL_KINDS.slice(8, 12)).toEqual(['FABRIC', 'TRIM', 'REPROMISE', 'COUNTER_OFFER'])
     for (const kind of ['FABRIC', 'TRIM'] as const) {
       expect(KIND_RULES[kind]).toMatchObject({ task: 'APPROVE', withChanges: true, price: false, needsFiles: true, dueDays: KIND_RULES.COLOUR.dueDays })
       expect(KIND_RULES[kind].recordTypes).toEqual(KIND_RULES.COLOUR.recordTypes)
@@ -167,7 +167,7 @@ describe('B-PR-24: the new kinds, deciding for a customer and putting its answer
   })
 
   it('wall (pure): a concession or a signature is never decided for a party; no own-word answer is put back (owr-ov-a39a48: a revised order or a proof past OWN_WORD)', () => {
-    expect(OWN_WORD_KINDS).toEqual(['CONCESSION', 'REVISED_ORDER', 'SIGNATURE', 'PROOF'])
+    expect(OWN_WORD_KINDS).toEqual(['CONCESSION', 'REVISED_ORDER', 'SIGNATURE', 'PROOF', 'ORDER_PRICE'])
     expect(NEVER_DECIDED_KINDS).toEqual(['CONCESSION', 'SIGNATURE'])
     for (const kind of APPROVAL_KINDS) {
       const own = (OWN_WORD_KINDS as readonly ApprovalKind[]).includes(kind)

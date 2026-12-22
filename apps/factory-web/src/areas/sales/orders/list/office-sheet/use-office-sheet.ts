@@ -126,6 +126,8 @@ export interface OfficeSheetActions {
   onDismissNotice(): void
   /** THE Confirm window confirmed its order: the run's next order comes, or the run ends and says what it did. */
   onConfirmed(): void
+  /** The Undo of a confirm was answered: the list reads again. */
+  onUndone(): void
   /** THE Confirm window closed (after a confirm: nothing; else the run stops and leaves the rest for later). */
   onConfirmClose(): void
   /** owr-s1-f4a (F4 row 10): a line's product list (a text order's line on a Draft or Sent request); null: the cell types as before. */
@@ -482,7 +484,8 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
           return
         case 'confirm':
           // L3: Confirm lives on today's office page of a draft or sent order; `confirm=1` asks it to open the Confirm window.
-          router.push(row.kind === 'REQUEST' ? `${pageOf(prefix, row)}&confirm=1` : pageOf(prefix, row))
+          // An order that waits for our yes again: its own page, the same window.
+          router.push(row.kind === 'REQUEST' ? `${pageOf(prefix, row)}&confirm=1` : `${pageOf(prefix, row)}?confirm=1`)
           return
         case 'deleteDraft':
           if (row.kind === 'REQUEST' && row.life === 'DRAFT' && row.may.deleteDraft) setShown({ kind: 'delete', rows: [row] })
@@ -711,6 +714,7 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
     },
     onDismissNotice: () => setNotice(null),
     onConfirmed,
+    onUndone: () => void load(null),
     onConfirmClose,
     productPick, // owr-s1-f4a
     onSizeFile, // owr-s5-f1011 (row 39)

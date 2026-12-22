@@ -18,6 +18,7 @@ import type { AcceptShortWhy } from '@nexus/factory-domain/sales/orders/money-pl
 import { PRODUCT_TYPES } from '@nexus/factory-domain/product/styles/rules' // owr-a-f15b (W10): a line's kind
 import { messageFields } from '../../../lib/order-message/schema' // N32, N9 (owner round 2026-12-17, Session 3)
 import { waitsField } from '../../../lib/order-waits/schema' // N14
+import { lateSchema } from '../../../lib/production/late'
 
 /**
  * Every call of the sales order screens (SCR-038 list and board, SCR-039 the order studio), with the answer's shape
@@ -161,6 +162,8 @@ export const orderRowSchema = z.object({
   requestedDate: z.string().nullable(),
   promiseDate: z.string().nullable(),
   daysLate: z.number().nullable(),
+  /** Late by the one rule: which of the two it is, and its days. */
+  late: lateSchema.nullable().optional(),
   currency: z.string(),
   netAmount: z.number().optional(),
   grossAmount: z.number().optional(),
@@ -672,6 +675,8 @@ export const orderSchema = z.object({
   promiseDate: z.string().nullable(),
   originalPromiseDate: z.string().nullable(),
   daysLate: z.number().nullable(),
+  /** Late by the one rule: which of the two it is, and its days. */
+  late: lateSchema.nullable().optional(),
   priority: z.number(),
   noWithdrawal: z.boolean(),
   depositRequired: z.boolean(),
@@ -863,8 +868,8 @@ export async function getOrder(api: ApiClient, id: string, signal?: AbortSignal)
 /** A new promise date with its reason, for the order or some of its lines (the first promise never changes). */
 // F-OO-142 (B-OO-009): why = `reasonCode`, the curated reason the customer reads; `reason` = the office's own note (may be empty).
 // F-OL-01: the reason is optional (ol-s1, B-OL-004: empty → the server writes its automatic words); so is the code.
-export async function changePromise(api: ApiClient, id: string, body: { version: number; promiseDate: string; reasonCode?: PromiseReasonCode; reason?: string; lineIds?: string[]; /** owr-s4-f7 (row 33): a past day's "Save it anyway" */ override?: { reason: string; codes: string[] } }): Promise<Order> {
-  return (await api.request('PUT', `${orderPath(id)}/promise`, { body, schema: one, idempotencyKey: newIdempotencyKey() })).order
+export async function changePromise(api: ApiClient, id: string, body: { version: number; promiseDate: string; reasonCode?: PromiseReasonCode; reason?: string; lineIds?: string[]; /** owr-s4-f7 (row 33): a past day's "Save it anyway" */ override?: { reason: string; codes: string[] } }, idempotencyKey: string = newIdempotencyKey()): Promise<Order> {
+  return (await api.request('PUT', `${orderPath(id)}/promise`, { body, schema: one, idempotencyKey })).order
 }
 
 export async function markReady(api: ApiClient, id: string, body: { version: number; reason: string }): Promise<Order> {

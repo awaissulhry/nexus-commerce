@@ -57,6 +57,7 @@ import { PRODUCTION_SUPERVISOR_RULES } from './production-supervisor'
 // B-PR-32: the factory told of every customer action on its production (to the order's supervisor and the customer's backup).
 import { BRAND_PRODUCTION_RULES } from './brand-production'
 // owr-s3-asks: a customer's other answers, "I paid", a thing we asked by hand done, a file it asks us for (to who acts on its orders).
+import { ARRIVAL_RULES } from './arrivals'
 import { CUSTOMER_ANSWER_RULES } from './customer-answers'
 // The designer's wall: what a factory designer hands over waits for the office; what the office answers them.
 import { DESIGNER_RULES } from './designer'
@@ -134,6 +135,8 @@ export const FAN_OUT_RULES: readonly FanOutRule[] = Object.freeze([...THREAD_RUL
   // holders of orders.manage over the customer (and who asked); "I paid" to who records payments and sees prices. Next round PR-11b:
   // customer_file_ask.withdrawn settles that ask's notice (no line).
   ...CUSTOMER_ANSWER_RULES,
+  // portal_order_request.sent (a customer's new order, or one without a price to who sets it), return_request.sent: one bell each.
+  ...ARRIVAL_RULES,
   ...DESIGNER_RULES,
   // B-SA-041: work_order_change.proposed (ASSIGNMENT to the work order's supervisor and followers with workorders.manage),
   // work_order_change.applied / declined (SYSTEM to the proposer).

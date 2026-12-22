@@ -233,3 +233,10 @@
 .fw-fa-card-said { display: flex; flex-direction: column; gap: var(--nds-space-2); min-width: 0; }
 .fw-fa-card-pic { flex: none; width: 56px; height: 56px; object-fit: contain; border-radius: var(--nds-radius-md); background: var(--nds-surface-sunken); border: 1px solid var(--nds-border-subtle); }
 .fw-fa-card-s { color: var(--nds-text-2); font-size: var(--nds-font-size-sm); overflow-wrap: anywhere; }
+
+/* Two sections read as one part (the baskets under their answer; who had it under the team): one frame, a line between them. */
+.fw-pt-one { display: flex; flex-direction: column; min-width: 0; border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-xl); background: var(--nds-surface); }
+.fw-pt-one > * { border: 0; box-shadow: none; background: transparent; }
+.fw-pt-one > * + * { border-top: 1px solid var(--nds-border-subtle); border-radius: 0; }
+.fw-pt-plan { min-width: 0; padding: var(--nds-space-12) var(--nds-space-16); border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-xl); background: var(--nds-surface); }
+.fw-pt-plan .nds-disclosure-body { padding-top: var(--nds-space-12); }

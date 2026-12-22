@@ -1,3 +1,4 @@
+import { STANDING_PRINT } from '../../production/print-start/store'
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { FILES_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { ForbiddenError } from '@nexus/factory-domain/core/errors'
@@ -207,7 +208,7 @@ export async function designDesk(caller: CommandCaller): Promise<DesignDeskView>
     // ---- (c) the scan codes: the confirmed orders not printed yet, "n of m placed" through S3's placedOf (one call) ----
     const unprinted = orders.filter((order) => order.status === 'CONFIRMED' || order.status === 'IN_PRODUCTION')
     const printed = unprinted.length > 0
-      ? new Set((await client.orderPrint.findMany({ where: { salesOrderId: { in: unprinted.map((order) => order.id) }, kind: 'FIRST' }, select: { salesOrderId: true } })).map((row) => row.salesOrderId))
+      ? new Set((await client.orderPrint.findMany({ where: { salesOrderId: { in: unprinted.map((order) => order.id) }, ...STANDING_PRINT }, select: { salesOrderId: true } })).map((row) => row.salesOrderId))
       : new Set<string>()
     const toPlace = unprinted.filter((order) => !printed.has(order.id)).slice(0, ASKED_MAX)
     const placed = toPlace.length > 0 ? await placedOf(client, { orderIds: toPlace.map((order) => order.id) }) : new Map<string, { done: number; of: number }>()

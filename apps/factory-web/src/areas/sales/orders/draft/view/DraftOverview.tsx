@@ -2,18 +2,17 @@
 
 import { useEffect, useRef, type ReactNode } from 'react'
 import Link from 'next/link'
-import { ArrowLeftRight, CalendarDays, Check, Clock, FileText, Hourglass, Image as ImageIcon, Link2, Lock, Mail, Pause, Route, Send, Shirt, Tag as PriceTag, Users, type LucideIcon } from 'lucide-react'
+import { FileText, Link2, Lock, Route, Shirt, Users } from 'lucide-react'
 import { materialWords } from '@nexus/factory-domain/sales/orders-sheet/rules' // owr-s2-16b: the ONE sheet's material words (colour + picked choices)
 import type { OrderLife } from '@nexus/factory-domain/sales/order-life'
-import { Button, Tag } from '@nexus/ui/primitives'
+import { Button } from '@nexus/ui/primitives'
 import { formatDate } from '../../../../../lib/i18n/format'
-import { useLocale, useT } from '../../../../../lib/i18n/provider'
-import { draftAsksCountOf, draftAsksYoursOf, type RequestWaitRow } from '../../record/overview/request-waits' // owr-s1-f4d: P's rows (ONE rule)
+import { useLocale } from '../../../../../lib/i18n/provider'
 import { Overview, OverviewCard, OverviewFlow } from '../../../../../lib/record-overview/Overview'
 import type { ReadPictures } from '../../../../../lib/record-picture/cache'
-import { SectionCount, type SectionTone } from '../../../../../lib/record-sections/Kit' // owr-s1-fx18: a group's count chip (P rec.js:532 .s2n)
+import type { SectionTone } from '../../../../../lib/record-sections/Kit' // owr-s1-fx18: a group's count chip (P rec.js:532 .s2n)
 import { useCellWords } from '../../../../../lib/order-cells/words'
-import { productRowsOf, rowLabelOf, shipToOptions, stillOpenEntries, type ProductRow } from '../../../../../lib/order-draft/model'
+import { productRowsOf, rowLabelOf, shipToOptions, type ProductRow } from '../../../../../lib/order-draft/model'
 import { MessageSection } from '../../record/view/overview/MessageSection' // N32 (owner round 2026-12-17, Session 3): the message card, for the old text card
 import type { OrderPageModel } from '../../record/page/use-order-page'
 import type { DraftRecord } from '../../../../../lib/order-draft/schema'
@@ -28,11 +27,9 @@ import { useRecordFrame, type RecordFrameState } from '../../../../_shared/recor
 import { useChatPanel } from '../../../../../lib/record-frame/chat-panel' // owr-s2-42 item 3: the office's ONE chat panel (S1's), when there is one
 import { askChatInfo } from '../../../../../lib/chat-panel/profile/bus' // owr-s2-42 item 3: the confirmed order's door — the order chat's info (S1's)
 import type { ChatKey } from '../../../../../lib/chat-panel/model'
-import { designSendKey } from '../../record/band/model' // the designer's wall: to the office, or for the customer's approval
 import type { RequestBand } from '../../record/band/api' // owr-s2-16b: the request's followers (O14)
 import { RequestPeople } from './RequestPeople' // owr-s2-16b: the People card lists them
 import { BandDoorsRow, BandLive } from '../../record/band/view/BandDoors' // owb-of-lm20; owr-s2-27b: + the band's More actions in Order facts
-import { CustomerOverrideSlot } from '../../../../_shared/customer-override/slot' // owr-s1-r5-3: "Decide for <customer>…" on the design's row (as the confirmed order's)
 import './draft-overview.css'
 import '../../record/view/overview/people.css' // FR-12 (R2 #1): the People card's narrow-card rule (its doors wrap inside the card at 390 px)
 
@@ -40,8 +37,7 @@ import '../../record/view/overview/people.css' // FR-12 (R2 #1): the People card
  * owb-of-lm14 (LOOK MATCH B11; prototype rec.js orderBody for a Sent order, SEED-SO-0108) — a Draft or Sent order on its office page
  * (`/sales/orders/new?draft=`, L3) opens on the order page's Overview, drawn with the same parts, as far as the draft's data goes:
  * "Where it is now" (the picture | the five steps, the next box with Pieces · Promised · Open points, the lines and "Not started"),
- * then Asks & changes (the order waits for your confirmation — ONE door, the band's Confirm the order… window; what is still open),
- * Next dates, Linked records (the customer) and Order facts. Read only: every write of the draft stays on its Lines tab (the draft
+ * then "Before the work starts" (../../before-work), what the customer wrote, Linked records (the customer) and Order facts. Read only: every write of the draft stays on its Lines tab (the draft
  * form, L2/L3). Draws its props; fetches nothing.
  */
 
@@ -65,16 +61,10 @@ export interface DraftOverviewProps {
   readonly prefix: string
   /** The picture's batch read (null: no picture read on this page). */
   readonly picture: ReadPictures | null
-  /**
-   * The ONE door: the band's Confirm the order… (null: this reader may not confirm, or nothing to confirm). Next round look fault (row 5):
-   * `inBand` false — the band shows another act (the designer's send) — keeps the button on the Asks row; else the row only points to the
-   * band's (one Confirm on the page at every width).
-   */
-  readonly confirm: { readonly held: string | null; readonly onOpen: () => void; readonly inBand?: boolean } | null
+  /** "Before the work starts": the design, the price, the pieces and the day, each with who has it (../../before-work; the page gives it, for it reads). */
+  readonly beforeWork?: ReactNode
   /** The Lines tab's address (the draft form: every write). */
   readonly linesHref: string
-  /** owr-s2-16b: the Changes tab's address (Asks & changes › All changes); absent: no door. */
-  readonly changesHref?: string
   /** owr-s2-16b (O14): the request's followers (the band's read); null: not read — no People card. */
   readonly people?: NonNullable<RequestBand['people']> | null
   /** owr-s2-27b: the style drafts made from this order (the office read's `styles`, Make style draft…) — rows of Linked records; absent: none. */
@@ -96,16 +86,6 @@ export interface DraftOverviewProps {
    * order too (POST /sales/order-requests/:id/restrict; carried at Confirm). `now`: by whom and when; null: open. Absent: not read.
    */
   readonly restrict?: { readonly now: { readonly by: string; readonly at: string } | null; readonly may: boolean; readonly busy: boolean; readonly onRestrict: (restricted: boolean) => void } | null
-  /**
-   * owr-s1-f4d (F4 row 8; P rec.js:499-525): P's rows of Asks & changes (record/overview/request-waits) and the doors the page has; absent
-   * (an older caller): today's one row, "The order waits for your confirmation".
-   */
-  readonly waits?: { readonly rows: readonly RequestWaitRow[]; readonly hrefs: { readonly hold: string | null; readonly sheet: string | null; readonly files: string | null } }
-  /**
-   * owr-s1-r5-3 (no-stops row 5; P rec.js:505-506, :510): the design rows' doors — "Send the design for approval" (held in words: no
-   * picture, a send running; null: not this reader's) and the open request a design waits on ("Decide for <customer>…"); absent: none.
-   */
-  readonly designDoors?: { readonly send: { readonly held: string | null; readonly onSend: () => void; readonly toOffice?: boolean } | null; readonly waitingId: string | null }
   /**
    * owr-buildc-f6 (row 20; prototype rec.js:112 `money ? … 'Agreed prices ' + S.priceYear`): this reader reads prices (money.price AND
    * pricelists.view — the confirmed page's rule, LinkedCard): Linked records' "Agreed prices <year> ›" (Finance's Agreed prices page).
@@ -164,7 +144,7 @@ export function draftMaterialsOf(rows: readonly (Pick<ProductRow, 'colour' | 'ch
   return out
 }
 
-export function DraftOverview({ record, page = null, life, number, customer, prefix, picture, confirm, linesHref, changesHref, waits, designDoors, people = null, styles = [], mayAddPeople = false, onPeopleChanged, withDesigner, designerGive = null, restrict = null, agreedPrices = false }: DraftOverviewProps): ReactNode {
+export function DraftOverview({ record, page = null, life, number, customer, prefix, picture, linesHref, beforeWork = null, people = null, styles = [], mayAddPeople = false, onPeopleChanged, withDesigner, designerGive = null, restrict = null, agreedPrices = false }: DraftOverviewProps): ReactNode {
   // owr-s2-38 step 1 (S2-17): People's "+ Add people" (the thread's Followers) and, once its count moved, the band read again.
   const frame = useRecordFrame()
   const panel = useChatPanel() // owr-s2-42 item 3
@@ -181,18 +161,9 @@ export function DraftOverview({ record, page = null, life, number, customer, pre
   const cells = useCellWords()
   const locale = useLocale()
   const rows = productRowsOf(record.request)
-  const open = stillOpenEntries(record.request.stillOpen, rows, t)
-  // owr-s1-f4d: P's rows (the page's, else today's one row) — ONE number: the card's count = Open points = the Changes tab's count.
-  const waitRows: readonly RequestWaitRow[] = waits?.rows ?? (confirm ? [{ p: 1, kind: 'CONFIRM', on: 'US', words: { ns: 'flow', key: 'lm.draft.waitsConfirm' }, door: 'confirm', mine: true }] : [])
-  const waitsOnUs = draftAsksYoursOf(waitRows)
-  const count = draftAsksCountOf(waitRows, open.length)
-  const onUs = waitRows.filter((row) => row.on === 'US')
-  const onCustomer = waitRows.filter((row) => row.on === 'BRAND')
-  const day = (value: string | null) => (value ? formatDate(`${value.slice(0, 10)}T12:00:00Z`, { locale }) : null)
   const facts = [
     { label: f('lm.facts.pieces'), value: String(record.request.summary.pieces) },
     { label: f('lm.facts.promised'), value: '—' },
-    { label: f('lm.facts.open'), value: String(count) },
   ]
   const materials = draftMaterialsOf(rows) // owr-s2-16b
   // owr-s2-27b (the lead's decision (a): the Sent order's Lines tab draws no draft form any more): the header's facts read here, where the
@@ -229,78 +200,9 @@ export function DraftOverview({ record, page = null, life, number, customer, pre
           }
         />
       </OverviewCard>
+      {beforeWork}
       {page ? <MessageSection model={page.message.model} actions={page.message.actions} mayReply={page.mayReply} /> : null}
       <OverviewFlow>
-        <OverviewCard
-          icon={<ArrowLeftRight aria-hidden />}
-          tone={waitsOnUs > 0 ? 'yellow' : count > 0 ? 'blue' : 'slate'}
-          count={count}
-          title={f('lm.draft.asks')}
-          answer={waitsOnUs > 0 ? <b>{f('lm.asks.yours', { count: waitsOnUs })}</b> : count > 0 ? null : f('lm.asks.nothing')}
-          aside={
-            <>
-              {/* owr-s2-16b (look round 2 S2-17; prototype rec.js:107): "All changes" and the card's ⓘ in its head. */}
-              {changesHref ? (
-                <Button size="sm" variant="secondary" asChild>
-                  <Link href={changesHref}>
-                    <Clock size={14} aria-hidden /> {f('lm.asks.all')}
-                  </Link>
-                </Button>
-              ) : null}
-              <CardInfo title={f('lm.draft.asks')}>{f('owr.info.asks')}</CardInfo>
-            </>
-          }
-        >
-          {onUs.length > 0 ? (
-            <div className="fw-dov-group">
-              <span className="fw-dov-gh">{f('lm.draft.onUs')} <SectionCount count={onUs.length} /></span>
-              {onUs.map((row) =>
-                row.kind === 'CONFIRM' && confirm ? (
-                  <div key={row.kind} className="fw-dov-row is-yours">
-                    <Check size={14} aria-hidden />
-                    <span className="fw-dov-grow">{f('lm.draft.waitsConfirm')}</span>
-                    <Tag tone="info">{f('lm.draft.yourTurn')}</Tag>
-                    {/* Next round look fault (row 5): the band's Confirm the order… is the page's one; the row says where it is. */}
-                    {confirm.inBand === false ? (
-                      <Button size="sm" variant="secondary" heldReason={confirm.held} onClick={confirm.onOpen}>
-                        {f('act.confirm')}
-                      </Button>
-                    ) : (
-                      <span className="fw-dov-where">{f('lm.draft.confirmAtTop')}</span>
-                    )}
-                  </div>
-                ) : (
-                  <WaitLine key={row.kind} row={row} hrefs={{ ...(waits?.hrefs ?? { hold: null, sheet: null, files: null }), lines: linesHref }} design={designDoors} customer={customer?.name ?? ''} />
-                ),
-              )}
-            </div>
-          ) : null}
-          {/* owr-s1-f4d (P rec.js:521): what waits on the customer — the lines that still wait for a mockup or the sizes · Open Files. */}
-          {onCustomer.length > 0 ? (
-            <div className="fw-dov-group">
-              <span className="fw-dov-gh">{f('owr.waiting.onCustomer', { customer: customer?.name ?? '' })} <SectionCount count={onCustomer.length} /></span>
-              {onCustomer.map((row) => (
-                <WaitLine key={row.kind} row={row} hrefs={{ ...(waits?.hrefs ?? { hold: null, sheet: null, files: null }), lines: linesHref }} design={designDoors} customer={customer?.name ?? ''} />
-              ))}
-            </div>
-          ) : null}
-          {open.length > 0 ? (
-            <div className="fw-dov-group">
-              <span className="fw-dov-gh">{f('lm.draft.stillOpen')} <SectionCount count={open.length} /></span>
-              {open.map((entry) => (
-                <div key={entry.id} className="fw-dov-row">
-                  <span className="fw-dov-grow">
-                    <b>{entry.label}</b>
-                    {entry.what ? `: ${entry.what}` : ''}
-                  </span>
-                  <Button size="sm" variant="secondary" asChild>
-                    <Link href={linesHref}>{f('lm.draft.openLines')}</Link>
-                  </Button>
-                </div>
-              ))}
-            </div>
-          ) : null}
-        </OverviewCard>
         {/* owr-s2-16b (look round 2 S2-17; prototype rec.js:104): People — the request's followers (office people and the customer's own).
             owr-s2-38 step 1: "+ Add people" in its head for who may (the thread's Followers; see addPeopleOf). */}
         {people ? (
@@ -321,18 +223,6 @@ export function DraftOverview({ record, page = null, life, number, customer, pre
             {people.length > 0 ? <RequestPeople people={people} /> : null}
           </OverviewCard>
         ) : null}
-        <OverviewCard icon={<CalendarDays aria-hidden />} tone="emerald" title={f('lm.draft.dates')} answer={f('lm.dates.none')} aside={<CardInfo title={f('lm.draft.dates')}>{f('owr.info.dates')}</CardInfo>}>
-          <dl className="fw-dov-kv">
-            <div>
-              <dt>{f('lm.draft.wanted')}</dt>
-              <dd>{day(record.request.requestedDate) ?? f('lm.draft.notGiven')}</dd>
-            </div>
-            <div>
-              <dt>{f('lm.facts.promised')}</dt>
-              <dd>{f('lm.draft.promisedLater')}</dd>
-            </div>
-          </dl>
-        </OverviewCard>
         {remake || customer || styles.length > 0 || agreedPrices ? (
           <OverviewCard icon={<Link2 aria-hidden />} tone="violet" count={(remake ? 1 : 0) + (customer ? 1 : 0) + styles.length + (agreedPrices ? 1 : 0)} title={f('lm.draft.linked')} aside={<CardInfo title={f('lm.draft.linked')}>{f('owr.info.linked')}</CardInfo>}>
             {/* owr-buildc-f5f6s (row 13; prototype rec.js:110): Remake of <number> › — the order this one remakes, first.
@@ -437,40 +327,5 @@ export function DraftOverview({ record, page = null, life, number, customer, pre
         <NoCustomFieldCard />
       </OverviewFlow>
     </Overview>
-  )
-}
-
-/** owr-s1-f4d (P rec.js:499-525 waitingOf, its icons): the row's mark — on hold · the text order · the price · the lines that wait. */
-// owr-s1-r5-3 (P rec.js:505-510: 'image' on every design row).
-const WAIT_ICON: Readonly<Record<RequestWaitRow['kind'], LucideIcon>> = { CONFIRM: Check, CUSTOMER_HOLD: Pause, NO_PRODUCT: Mail, NO_PRICE: PriceTag, LINES_WAIT: Hourglass, DESIGN_HELP: ImageIcon, DESIGN_CHANGE: ImageIcon, DESIGN_WAITS: ImageIcon }
-
-/** One of P's rows: its mark, its words, "your turn" for this reader, its ONE door (only when the page has it). */
-function WaitLine({ row, hrefs, design, customer }: { row: RequestWaitRow; hrefs: { readonly hold: string | null; readonly sheet: string | null; readonly files: string | null; readonly lines: string }; design?: DraftOverviewProps['designDoors']; customer: string }) {
-  const f = useFlowWords()
-  const o = useT('orders')
-  const Icon = WAIT_ICON[row.kind]
-  const said = row.words.ns === 'flow' ? f(row.words.key, row.words.params) : o(row.words.key, row.words.params)
-  const door = row.door === 'hold' ? { href: hrefs.hold, words: o('waits.door.hold') } : row.door === 'sheet' ? { href: hrefs.sheet, words: f('owr.sentLines.openSheet') } : row.door === 'lines' ? { href: hrefs.lines, words: f('lm.draft.openLines') } : row.door === 'files' ? { href: hrefs.files, words: o('waits.door.files') } : null
-  // owr-s1-r5-3: the design rows' doors — Send the design for approval (an act, held in words), Decide for <customer>… (the shared part).
-  const send = row.door === 'sendDesign' ? (design?.send ?? null) : null
-  const decide = row.door === 'decide' && design?.waitingId ? design.waitingId : null
-  const yours = row.mine && (door?.href || send)
-  return (
-    <div className={`fw-dov-row${yours ? ' is-yours' : ''}`}>
-      <Icon size={14} aria-hidden />
-      <span className="fw-dov-grow">{said}</span>
-      {yours ? <Tag tone="info">{f('lm.draft.yourTurn')}</Tag> : null}
-      {send ? (
-        <Button size="sm" variant="secondary" heldReason={send.held} onClick={send.onSend}>
-          <Send size={14} aria-hidden /> {f(designSendKey(send.toOffice))}
-        </Button>
-      ) : null}
-      {decide ? <CustomerOverrideSlot source={{ requestId: decide }} customer={customer} layout="row" /> : null}
-      {door?.href ? (
-        <Button size="sm" variant="secondary" asChild>
-          <Link href={door.href}>{door.words}</Link>
-        </Button>
-      ) : null}
-    </div>
   )
 }

@@ -29,7 +29,8 @@
     "FABRIC": "Tessuto",
     "TRIM": "Accessorio",
     "REPROMISE": "Nuova data",
-    "COUNTER_OFFER": "Controproposta"
+    "COUNTER_OFFER": "Controproposta",
+    "ORDER_PRICE": "Prezzo"
   },
   "state": {
     "OPEN": "In attesa di risposta",
@@ -61,7 +62,8 @@
         "FABRIC": "Tessuto",
         "TRIM": "Accessorio",
         "REPROMISE": "Nuova data",
-        "COUNTER_OFFER": "Controproposta"
+        "COUNTER_OFFER": "Controproposta",
+        "ORDER_PRICE": "Prezzo per questo ordine"
       },
       "hint": "Le foto e la scheda di ciò che {company} vi chiede di approvare. Aprite una foto a tutto schermo; segnatela per indicarci un punto."
     },

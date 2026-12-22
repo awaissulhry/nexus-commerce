@@ -53,7 +53,8 @@ describe('owr-s2-37a step 1: the customer\'s short name (the trade name, else th
   })
 
   it('Order facts CUSTOMER and Linked records\' Customer › say the short name (prototype rec.js:110, :118)', () => {
-    expect(read('./view/overview/FactsCard.tsx')).toContain('<dd>{order.party ? <>{customerNameOf(order.party)} <span className="fw-flow-code">{order.party.code}</span></> : \'—\'}</dd>')
+    // The customer stands once in the order's facts, as the door to its page.
+    expect(read('./view/overview/FactsCard.tsx')).toMatch(/href=\{`\$\{model\.prefix\}\/sales\/customers\/\$\{encodeURIComponent\(order\.partyId\)\}`\}>\s*\{customerNameOf\(order\.party\)\}/)
     expect(read('./view/overview/LinkedCard.tsx')).toContain('{words.door(customerNameOf(order.party))}')
     // "Waiting on <customer>" on the Overview's Asks & changes too (prototype rec.js:528 waitingGroups, both tabs).
     expect(read('./view/overview/RequestsCard.tsx')).toContain("const customer = order.party ? customerNameOf(order.party) : ''")
@@ -187,8 +188,7 @@ describe('owr-s2-37a step 5: the Confirm window — the amber note in the warn t
     expect(css).toContain('.fw-od-dialog .fw-yl,\n.fw-od-dialog .fw-yl .fw-od-quiet {\n  color: var(--nds-warning-text);\n}')
     expect(css).toContain('.fw-od-dialog .fw-yl .fw-od-notes > li {\n  display: flex;\n  align-items: center;\n  gap: var(--nds-space-8);\n  padding: var(--nds-space-6) var(--nds-space-10);\n}')
   })
-  it('the Confirm window is the only office draft window that draws the yellow line (the rule reaches nothing else)', () => {
-    expect(read('../draft/view/ConfirmOrderWindowView.tsx')).toContain('<YellowLine>')
-    for (const file of ['../../../../lib/order-draft/view/RowWindows.tsx', '../../../../lib/order-draft/view/PeopleRoster.tsx']) expect(read(file), file).not.toContain('YellowLine')
+  it('no office draft window draws the yellow line: the Confirm window asks each open point where it stands', () => {
+    for (const file of ['../draft/view/ConfirmOrderWindowView.tsx', '../draft/view/ConfirmQuestions.tsx', '../../../../lib/order-draft/view/RowWindows.tsx', '../../../../lib/order-draft/view/PeopleRoster.tsx']) expect(read(file), file).not.toContain('YellowLine')
   })
 })

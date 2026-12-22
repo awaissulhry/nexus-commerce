@@ -158,7 +158,11 @@
       "tip": "Impostata a mano — l'ordine dice chi e perché",
       "oldTip": "Impostata a mano da {days} o più giorni — controllala sull'ordine, che dice chi e perché",
       "phone": "{stage} (a mano)"
-    }
+    },
+    "dayOver_one": "{count} giorno di ritardo",
+    "floorSays_one": "Il reparto dice {count} giorno di ritardo",
+    "dayOver_other": "{count} giorni di ritardo",
+    "floorSays_other": "Il reparto dice {count} giorni di ritardo"
   },
   "col": {
     "number": "Numero",

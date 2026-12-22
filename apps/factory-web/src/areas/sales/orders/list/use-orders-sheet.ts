@@ -805,7 +805,7 @@ export function useOrdersSheet(host: OrdersSheetHost): { model: OrdersListModel;
   const commandDoor = useOrderCommandDoor(api, {
     can,
     prefix,
-    onDone: ({ id, number, command, order }) => {
+    onDone: ({ id, number, command, order, quiet }) => {
       if (order) placeRow(id, (row) => ({ ...row, status: order.status, version: order.version, updatedAt: order.updatedAt }), order.status)
       const mine = readId.current
       listOrders(api, { ids: [id], production: productionShown, progress: progressShown, limit: 1 })
@@ -814,7 +814,7 @@ export function useOrdersSheet(host: OrdersSheetHost): { model: OrdersListModel;
           if (fresh && mine === readId.current) placeRow(id, () => fresh, fresh.status)
         })
         .catch(() => undefined)
-      setReceipt({ words: doneWords(command, number), at: Date.now() })
+      if (!quiet) setReceipt({ words: doneWords(command, number), at: Date.now() })
     },
   })
   // ---- end F-CP-108

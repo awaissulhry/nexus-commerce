@@ -12,7 +12,7 @@ import { actorOf } from '../../../core/context'
 import { artworkOf } from '../../sales/configurator/artwork'
 import { isOnOrder } from '../../sales/orders/on-the-order'
 import { officeContextOf } from '../work-orders/access'
-import { codeNumberOf, designFilesOf, goodsLinesOf, measurementFilesOf, workOrdersOf } from '../print-start/store'
+import { codeNumberOf, designFilesOf, goodsLinesOf, measurementFilesOf, workOrdersOf, STANDING_PRINT } from '../print-start/store'
 
 /**
  * Place the scan code (owb- order workflow, S3 ss2b steps b.1 + b.2; settle L8; design § 5f; factory-db ScanCodePlacement of the S3
@@ -100,7 +100,7 @@ export async function listPlacements(caller: CommandCaller, orderId: string) {
       const file = files.get(line.id)
       return file ? [{ salesOrderLineId: line.id, label: line.label, fileId: file.fileId, contentType: file.contentType, ...numbered(line) }] : []
     })
-    const printed = (await client.orderPrint.findFirst({ where: { salesOrderId: order.id, kind: 'FIRST' }, select: { id: true } })) !== null
+    const printed = (await client.orderPrint.findFirst({ where: { salesOrderId: order.id, ...STANDING_PRINT }, select: { id: true } })) !== null
     // owr-s3-6: the measurement pages and their places — a reader of measurements only.
     const measures = sheets ? await measurementFilesOf(client, lines) : new Map<string, { fileId: string; contentType: string }>()
     const measurementPages = lines.flatMap((line) => {

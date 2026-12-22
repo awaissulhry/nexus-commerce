@@ -283,6 +283,8 @@ export interface InquiriesActions {
   onConfirmDoor?: (row: IncomingRow) => void
   /** THE Confirm window confirmed its order (the run goes on to the next one). */
   onConfirmed?: () => void
+  /** The Undo of a confirm was answered: the list reads again. */
+  onUndone?: () => void
   /** THE Confirm window closed (after a confirm: nothing; else the run stops and says what it did). */
   onConfirmClose?: () => void
   onDismissPageNotice?: (key: string) => void
@@ -1218,7 +1220,7 @@ function List({ model, actions, slots }: { model: InquiriesModel; actions?: Inqu
       <NoticeLine notice={model.notice} onDismiss={actions?.onDismissNotice} />
       {model.catalogueConfirmed && <ConfirmedLine confirmed={model.catalogueConfirmed} say={so} onDismiss={actions?.onDismissConfirmed} />}
       {model.confirmWindow && (
-        <ConfirmOrderWindow key={model.confirmWindow.requestId} open requestId={model.confirmWindow.requestId} onClose={() => actions?.onConfirmClose?.()} onConfirmed={() => actions?.onConfirmed?.()} />
+        <ConfirmOrderWindow key={model.confirmWindow.requestId} open requestId={model.confirmWindow.requestId} onClose={() => actions?.onConfirmClose?.()} onConfirmed={() => actions?.onConfirmed?.()} onUndone={() => actions?.onUndone?.()} />
       )}
       {/* B-TH-217 (PL2): the list ~35 % and the request ~65 % beside it; nothing but the band sits above the pane.
           F-SA-277: pane 'host' — no SplitPane, the page's dock is the reading pane: the list alone. */}

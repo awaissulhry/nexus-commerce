@@ -1,3 +1,4 @@
+import { STANDING_PRINT } from '../print-start/store'
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { ValidationError } from '@nexus/factory-domain/core/errors'
 import { anyOf, can, NO_ROWS, scopeWhere, type Permission } from '@nexus/factory-domain/core/permissions'
@@ -9,6 +10,15 @@ import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { liveAssignment } from '../../../platform/auth/roles/access'
 import { teamFaces } from '../../people/teams/faces'
+
+/**
+ * What a line kept counts while its print stands: a print taken back takes its kept rows with it (the ledger keeps them), and the next print
+ * keeps the structure and the way the order has THEN. A row from before the prints were named belongs to the order's only print.
+ */
+export const KEPT_STANDS = {
+  OR: [{ print: { takenBackBy: { is: null } } }, { printId: null, salesOrder: { prints: { none: { kind: 'TAKEN_BACK' } } } }],
+} satisfies Prisma.OrderLineStructureKeptWhereInput
+
 
 /**
  * Order structures and their rules (owb-ss6): the facts the reads, the writes and the Confirm handler share — a company's rules,
@@ -153,7 +163,7 @@ export async function openOverridesOf(client: Client, orderIds: readonly string[
 
 /** The order's FIRST print happened (the work started; it keeps its structure). */
 export async function isPrinted(client: Client, orderId: string): Promise<boolean> {
-  return (await client.orderPrint.findFirst({ where: { salesOrderId: orderId, kind: 'FIRST' }, select: { id: true } })) !== null
+  return (await client.orderPrint.findFirst({ where: { salesOrderId: orderId, ...STANDING_PRINT }, select: { id: true } })) !== null
 }
 
 /** One structure, as the rows and the handler read it. */
@@ -281,7 +291,7 @@ export async function openOrdersOf(client: Client, companyId: string, rules: rea
   let byHand = 0
   let normalNow = 0
   const orders = await client.salesOrder.findMany({
-    where: { companyId, status: { in: [...OPEN_ORDER_STATUSES] }, prints: { none: { kind: 'FIRST' } }, ...(partyId ? { partyId } : {}) },
+    where: { companyId, status: { in: [...OPEN_ORDER_STATUSES] }, prints: { none: STANDING_PRINT }, ...(partyId ? { partyId } : {}) },
     orderBy: { id: 'asc' },
     take: FITS_NOW_READ,
     select: { id: true, number: true, companyId: true, partyId: true },

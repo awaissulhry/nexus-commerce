@@ -45,13 +45,14 @@ export const GROUP_OF_KIND: Readonly<Record<ApprovalKind, WaitingGroup>> = Objec
   REVISED_ORDER: 'order',
   REPROMISE: 'order',
   COUNTER_OFFER: 'order',
+  ORDER_PRICE: 'order',
   CONCESSION: 'quality',
   PROOF: 'mtm',
   SIGNATURE: 'other',
 })
 
 /** The one verb a row's request takes (keys of `portal-waiting`). */
-const VERB_OF_KIND: Readonly<Partial<Record<ApprovalKind, string>>> = Object.freeze({ REVISED_ORDER: 'verb.reconfirm', REPROMISE: 'verb.answerDate', COUNTER_OFFER: 'verb.answerCounter', SIGNATURE: 'verb.sign' })
+const VERB_OF_KIND: Readonly<Partial<Record<ApprovalKind, string>>> = Object.freeze({ REVISED_ORDER: 'verb.reconfirm', REPROMISE: 'verb.answerDate', COUNTER_OFFER: 'verb.answerCounter', ORDER_PRICE: 'verb.answerPrice', SIGNATURE: 'verb.sign' })
 
 export type WaitingKind = ApprovalKind | 'PAY_DEPOSIT' | 'PAY_INVOICE'
 

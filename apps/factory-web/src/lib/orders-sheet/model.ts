@@ -1,3 +1,4 @@
+import type { Late } from '@nexus/factory-domain/production/late'
 import type { ProductType } from '@nexus/factory-domain/product/styles/rules'
 
 /**
@@ -137,6 +138,8 @@ export interface OrdersSheetOrder {
   wantedFor: string | null
   promised: string | null
   daysLate: number | null
+  /** Late by the one rule of every page; the customer's door says only that the day is over. Absent: not late. */
+  late?: Late | null
   where: { stage: string | null; health: string | null; held: boolean } | null
   /** N16 (owner round 2026-12-17, Session 3; additive): the life shown was set by hand — the facts' own life (the Where chip draws the hand chip). */
   byHand?: { factsLife: OrderLife } | null

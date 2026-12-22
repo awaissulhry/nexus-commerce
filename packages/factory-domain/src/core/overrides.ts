@@ -47,6 +47,28 @@ export const OVERRIDE_REASON = Object.freeze({ min: 3, max: 500 })
 export const OVERRIDE_CODES_MAX = 20
 
 /**
+ * The stops of the Confirm of a customer's order that a tick passes: the customer has not said it yet and it is asked again later (the
+ * sizes, the address), it is the normal way of a made-to-measure order, or going on repairs the product by itself (a colour, a size). The
+ * history keeps the tick with the person's name. A blocked customer, a hold and a minimum quantity still need words.
+ */
+export const CONFIRM_TICK_CODES: readonly string[] = Object.freeze([
+  'SIZES_TO_FOLLOW',
+  'ADDRESS_LATER',
+  'MTM_AS_ORDER',
+  'OWN_DESIGN_COMPLETED',
+  'STYLE_ARCHIVED',
+  'COLOURWAY_NOT_ACTIVE',
+  'SIZE_NOT_IN_RANGE',
+  'SIZE_NOT_OFFERED',
+  'SIZE_ON_LINE_ONLY',
+  'SHIP_TO_ARCHIVED',
+  'STYLE_NOT_SOLD',
+  'SIZES_NOT_TOTAL',
+  'MTM_CLOSED',
+  'GARMENT_TYPE_GONE',
+])
+
+/**
  * THE one list of stops a tick passes: a thing that is missing through no fault of the person, that is asked again later and that costs
  * nobody a right. Every other stop needs words.
  *
@@ -57,6 +79,7 @@ export const OVERRIDE_CODES_MAX = 20
  *                          sides agreed on goes, our change ends, and the customer is told.
  *   NO_LINES … COLOUR_MISSING   a product goes into use with a part still empty: materials, their amounts and colours, a route, the minutes of
  *                          a step. The app then cannot say what to buy, and the work takes the normal route; it is asked again on its page.
+ *   CONFIRM_TICK_CODES     the normal stops of a Confirm (above)
  *
  * Before a code joins: no database guard, column or paper may read its words. The third's guard (the shipment's) asks only that the code
  * was passed; the others have none. Never on it: money, the second pair of eyes, what a law asks, a right, a wall.
@@ -74,6 +97,7 @@ export const OVERRIDE_TICK_CODES: readonly string[] = Object.freeze([
   'SIZE_QUANTITY_MISSING',
   'SIZE_QUANTITIES_ALL_ZERO',
   'COLOUR_MISSING',
+  ...CONFIRM_TICK_CODES,
 ])
 /** Whether a tick alone passes a stop (no typed words). */
 export const tickPasses = (code: string): boolean => OVERRIDE_TICK_CODES.includes(code)

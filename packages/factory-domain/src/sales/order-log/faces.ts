@@ -1,3 +1,6 @@
+import { PRINT_BACK_ACTION } from '../../production/print-start/take-back'
+import { PRICE_BACK_ACTION, PRICE_GIVEN_ACTION } from '../order-price/rules'
+import { CONFIRM_AGAIN_ACTION, CONFIRM_BACK_ACTION } from '../orders/confirm-back'
 /**
  * The ONE order log, three faces (owb- order workflow, research R-base D; design plan § 5zk C, § 5zl; prototype core.js whoFace
  * and P_WHAT). The log is the AuditLog rows of one order's records (the order, its lines, its request, its shipments, its
@@ -247,6 +250,13 @@ export const ORDER_LOG_ACTIONS = [
   // The designer's wall: the customer asked the office for help with the graphics; the designer gave the design to the office.
   'GRAPHICS_ASKED',
   'DESIGN_READY',
+  // The confirm, and the start of the work, taken back.
+  'CONFIRM_TAKEN_BACK',
+  // The price of the order set, and taken back: never an amount.
+  'PRICE_GIVEN',
+  'PRICE_TAKEN_BACK',
+  'PRINT_STARTED',
+  'PRINT_TAKEN_BACK',
   'DESIGNER_CONTACT',
   'DESIGNER_PASS',
   'CHANGED_ON_FLOOR',
@@ -336,6 +346,12 @@ export const ACTION_ICONS: Readonly<Record<OrderLogAction, string>> = Object.fre
   DESIGNER_GIVEN: 'user-plus',
   GRAPHICS_ASKED: 'image',
   DESIGN_READY: 'image',
+  // Icons the log already draws (LOG_ICONS): no new icon.
+  CONFIRM_TAKEN_BACK: 'rotate-ccw',
+  PRICE_GIVEN: 'tag',
+  PRICE_TAKEN_BACK: 'rotate-ccw',
+  PRINT_STARTED: 'circle-check',
+  PRINT_TAKEN_BACK: 'rotate-ccw',
   DESIGNER_CONTACT: 'lock',
   DESIGNER_PASS: 'send',
   CHANGED_ON_FLOOR: 'factory',
@@ -397,6 +413,10 @@ const ACTION_KEYS: Readonly<Record<string, OrderLogAction>> = Object.freeze({
   'orders.make': 'CONFIRMED',
   'orders.makeManual': 'CONFIRMED',
   'orders.approvalYes': 'CONFIRMED',
+  [CONFIRM_AGAIN_ACTION]: 'CONFIRMED',
+  [CONFIRM_BACK_ACTION]: 'CONFIRM_TAKEN_BACK',
+  [PRICE_GIVEN_ACTION]: 'PRICE_GIVEN',
+  [PRICE_BACK_ACTION]: 'PRICE_TAKEN_BACK',
   'orders.changePromise': 'PROMISE_MOVED',
   [PICTURE_SET_ACTION]: 'PICTURE_SET',
   'orders.changeShipTo': 'DELIVER_TO',
@@ -445,6 +465,8 @@ const ACTION_KEYS: Readonly<Record<string, OrderLogAction>> = Object.freeze({
   'orders.designer.give': 'DESIGNER_GIVEN',
   'orders.designer.ask': 'GRAPHICS_ASKED',
   'orders.design.ready': 'DESIGN_READY',
+  'production.printAndStart': 'PRINT_STARTED',
+  [PRINT_BACK_ACTION]: 'PRINT_TAKEN_BACK',
   'orders.designer.contact': 'DESIGNER_CONTACT',
   'orders.designer.pass': 'DESIGNER_PASS',
   // S5 owb-fl2 (ask 09:28): a basket moved on the floor, the move taken back, its route changed, its route set back to normal —
@@ -522,6 +544,8 @@ export const CUSTOMER_ALLOWED_ACTIONS: ReadonlySet<string> = new Set([
   'orders.make',
   'orders.makeManual',
   'orders.approvalYes',
+  CONFIRM_AGAIN_ACTION,
+  CONFIRM_BACK_ACTION, // its state only: why and who stay the office's
   'orders.changePromise',
   PICTURE_SET_ACTION,
   'orders.changeShipTo',

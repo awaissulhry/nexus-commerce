@@ -18,12 +18,12 @@ import { LinkedCard } from './overview/LinkedCard'
 import { FactsCard } from './overview/FactsCard'
 // ---- end F-OO-100
 import { OrderAfterPrintNotice } from './AfterPrintNotice' // s3-after-print (N11): the customer changed a file after the print
+import { BeforePrintPart } from '../before-print/BeforePrintPart'
 import { MessageSection } from './overview/MessageSection' // N32 (owner round 2026-12-17, Session 3): the message card, for the old text card
 import { FlowProgressCard } from './overview/FlowProgressCard' // owr-ord-fin1: the design's "Progress by line" (rec.js:103)
 // ---- F-CO-K1 (the shared overview kit): the tab's column and its pairs are the kit's parts; the kit brings its ONE stylesheet (the
 // old overview.css moved there: F-OO-201's pairs and the shared card row). Imported after the cards, where overview.css was. ----
 import { Overview, OverviewPair } from '../../../../../lib/record-overview/Overview'
-import { OverviewFlow } from '../../../../../lib/record-overview/Overview' // owb-of-lm2: the design's flow of cards
 import { lifeOfOrder } from '../band/model' // owb-of-lm2: the order's life (L9)
 // ---- end F-CO-K1
 
@@ -74,10 +74,8 @@ export function OverviewTab({ order, model, actions, customFields }: { order: Or
   )
 }
 
-// owb-of-lm2 (LOOK MATCH; prototype rec.js orderBody overview): with the flow's reads the tab is the design's — "Where it is now", then
-// "Progress by line" only while the order is in production (before, the lines sit inside the hero; owr-ord-fin1: the design's own card,
-// FlowProgressCard — its lines with their place, basket and worker, no stage counts), then the cards FLOW in two
-// columns in the design's order: Asks & changes · People · Next dates · Linked records · Order facts · Custom fields.
+// With the flow's reads the tab has five cards: "Where it is now" (its lines under it while the order is in production, FlowProgressCard), the
+// customer's message, what waits, the dates, and the facts with the links and the custom fields under them.
 // N32 (owner round 2026-12-17, Session 3): the message card — who, when, the whole text, the files big, Reply — right under "Where it is
 // now"; it took the place of "The order as it was written" at the tab's end. A remake is said by the band's tag and Linked records.
 function FlowOverview({ order, model, actions, customFields, waiting }: { order: Order; model: OrderRecordModel; actions?: OrderRecordActions; customFields?: ReactNode; waiting: ReturnType<typeof orderWaitingOf> }) {
@@ -87,18 +85,22 @@ function FlowOverview({ order, model, actions, customFields, waiting }: { order:
     <Overview>
       {/* s3-after-print (N11): the customer changed a file after the print — on top until Seen, as on Files. */}
       <OrderAfterPrintNotice order={order} model={model} actions={actions} />
-      <WhereCard order={order} model={model} actions={actions} waiting={waiting} />
-      {model.page ? <MessageSection model={model.page.message.model} actions={model.page.message.actions} mayReply={model.page.mayReply} /> : null}
-      {/* owr-ord-fin1 (prototype rec.js:103, :71): pic · Piece · Where it is · Basket · Worker, "N lines, N pieces.", All lines. */}
-      {life === 'IN_PRODUCTION' ? <FlowProgressCard order={order} model={model} /> : null}
-      <OverviewFlow>
-        <RequestsCard order={order} model={model} actions={actions} waiting={waiting} />
-        <PeopleCard order={order} model={model} actions={actions} />
-        <DatesCard order={order} model={model} actions={actions} waiting={waiting} />
-        <LinkedCard order={order} model={model} actions={actions} />
-        <FactsCard order={order} model={model} actions={actions} />
-        {customFields}
-      </OverviewFlow>
+      <BeforePrintPart order={order} prefix={model.prefix} mayPrint={!!model.can.printStart} version={order.version} />
+      {/* Five cards: where it is (with its pieces) and the customer's message | what waits, the dates, the facts and links. The people stand in the band. */}
+      <div className="fw-flow-two">
+        <div className="fw-flow-col">
+          <div className="fw-flow-one">
+            <WhereCard order={order} model={model} actions={actions} waiting={waiting} />
+            {life === 'IN_PRODUCTION' ? <FlowProgressCard order={order} model={model} /> : null}
+          </div>
+          {model.page ? <MessageSection model={model.page.message.model} actions={model.page.message.actions} mayReply={model.page.mayReply} /> : null}
+        </div>
+        <div className="fw-flow-col">
+          <RequestsCard order={order} model={model} actions={actions} waiting={waiting} />
+          <DatesCard order={order} model={model} actions={actions} waiting={waiting} />
+          <FactsCard order={order} model={model} actions={actions} links={<LinkedCard order={order} model={model} actions={actions} bare />} customFields={customFields} />
+        </div>
+      </div>
     </Overview>
   )
 }

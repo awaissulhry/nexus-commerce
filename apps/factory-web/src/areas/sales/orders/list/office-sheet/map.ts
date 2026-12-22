@@ -14,6 +14,7 @@ import { lineLabelsOf } from '../../../../../lib/order-lines/line-label' // owr-
 import { CHOICE_LIMITS } from '@nexus/factory-domain/sales/portal-ordering/choices' // owr-s5-f1011 (row 38): a choice holds 2 to 6 options
 import { isMaterialTopic, MATERIAL_TOPIC } from '@nexus/factory-domain/sales/portal-ordering/line-moves' // owr-s5-f1011 (row 38)
 import type { DraftChoice } from '../../../../../lib/order-draft/schema' // owr-s5-f1011 (row 38)
+import { lateOfOrder } from '../../../../../lib/production/late'
 import { withAsk, type DayAsk } from '@nexus/factory-domain/views/filters/spec' // video fix PR-1 (O1): the Late tile's field of the bar
 
 /**
@@ -166,6 +167,7 @@ export function sheetOrderOf(row: SheetRowRead, prefix: string, t: Translate, pr
     wantedFor: row.wantedFor,
     promised: row.promised,
     daysLate: row.daysLate,
+    late: lateOfOrder(row),
     where: row.where,
     beingPacked: row.beingPacked,
     byHand: row.byHand, // N16: the step shown was set by hand (the Where chip draws the hand chip)

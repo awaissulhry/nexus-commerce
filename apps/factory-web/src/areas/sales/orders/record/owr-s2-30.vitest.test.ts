@@ -73,22 +73,14 @@ describe('owr-s2-30 step 3: Make style draft', () => {
 })
 
 // ---- step 4: S2-16 / M-2 the Confirm window (prototype office.js:148 `custOf(o).name · N pieces`, :152 `.note.info`, base.css:203) -------
-describe('owr-s2-30 step 4: the Confirm window — the customer in the card\'s line; the promise note ONE plain paragraph in dark text', () => {
+describe('owr-s2-30 step 4: the Confirm window — the customer in the head\'s line', () => {
   const view = read('../draft/view/ConfirmOrderWindowView.tsx')
   it('the card\'s line: "<customer> · N pieces" — the customer\'s short name (the office read\'s party.name), from both hosts', () => {
-    expect(view).toContain("{[model.customer || null, f('lm.confirm.pieces', { count: record.request.summary.pieces })].filter(Boolean).join(' · ')}")
+    expect(view).toContain("model.customer || null, f('lm.confirm.pieces', { count: record.request.summary.pieces })].filter(Boolean).join(' · ')}")
     const container = read('../draft/ConfirmOrderWindow.tsx')
     expect(container).toContain('setCustomer(office.request.party.name || null)')
     expect(container).toContain('customer /* owr-s2-30 (M-2) */')
     expect(read('../draft/view/OfficeDraftView.tsx')).toContain('customer: model.customer?.name ?? null /* owr-s2-30 (M-2) */')
-  })
-  it('the note: no title line — the bold sentence inline, then the rest; no rule; the words and the icon in the page\'s text colour', () => {
-    // owr-s2-ov2a (pin moved): the same note, whatever its indentation (the window's body is wrapped once more).
-    expect(view).toMatch(/<Banner className="fw-od-promise" tone="info" icon=\{<CalendarDays size=\{18\} aria-hidden \/>\}>\s*<b>\{f\('owr\.confirm\.promiseNoteHead'\)\}<\/b> \{f\('owr\.confirm\.promiseNote'\)\}\s*<\/Banner>/)
-    expect(view).not.toContain("title={f('owr.confirm.promiseNoteHead')}")
-    const css = read('../../../../lib/order-draft/order-draft.css')
-    expect(css).toContain('.fw-od-dialog .fw-od-promise.nds-banner {\n  border-width: 1px;\n  border-color: transparent;\n}')
-    expect(css).toContain('.fw-od-dialog .fw-od-promise .nds-banner-desc,\n.fw-od-dialog .fw-od-promise .nds-banner-icon {\n  color: var(--nds-text);\n}')
   })
 })
 

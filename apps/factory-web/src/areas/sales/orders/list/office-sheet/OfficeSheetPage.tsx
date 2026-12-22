@@ -280,7 +280,7 @@ function Page() {
       {shown?.kind === 'picture' && <SheetPictureWindow row={shown.row} pictures={model.pictures} onClose={close} onDone={done} />}
       {shown?.kind === 'designer' && <GiveDesignerWindow rows={shown.rows} skipped={shown.skipped} onClose={close} onDone={done} />}
       {shown?.kind === 'mockup' && <LineMockupWindow key={`${shown.orderId}/${shown.lineId}`} orderId={shown.orderId} lineId={shown.lineId} onClose={close} onFallback={() => actions.onMockupFallback(shown.orderKey)} />}
-      {model.confirmWindow && <ConfirmOrderWindow key={model.confirmWindow.requestId} open requestId={model.confirmWindow.requestId} onClose={actions.onConfirmClose} onConfirmed={() => actions.onConfirmed()} />}
+      {model.confirmWindow && <ConfirmOrderWindow key={model.confirmWindow.requestId} open requestId={model.confirmWindow.requestId} onClose={actions.onConfirmClose} onConfirmed={() => actions.onConfirmed()} onUndone={actions.onUndone} />}
       {shown?.kind === 'print' && <PrintStartWindow open onClose={() => done(null)} companyId={model.companyId} orderId={shown.orderId} />}
       {shown?.kind === 'printAgain' && <PrintAgainWindow open onClose={() => done(null)} companyId={model.companyId} orderId={shown.orderId} />}
       {shown?.kind === 'ship' && <ShipWholeOrderWindow open onClose={() => done(null)} companyId={model.companyId} orderId={shown.orderId} />}

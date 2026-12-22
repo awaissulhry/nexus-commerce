@@ -161,7 +161,7 @@ model ApprovalRequest {
   // B-PR-23 (production plan, schema wave 4/5; 08-backend §4.6, Owner answer 11-10 Q3).
   /// Decided for the party: an office person answered for it (production.brand.override, step-up), with why (the party
   /// reads "Decided by <company> for you: <reason>"); then the third of the three answerers (exactly one of the portal
-  /// user, the link and this person). Never the person who asked; never on a CONCESSION, REVISED_ORDER, SIGNATURE or PROOF.
+  /// user, the link and this person). Never the person who asked; never on a CONCESSION, REVISED_ORDER, SIGNATURE, PROOF or ORDER_PRICE.
   decidedForPartyById   String?   @db.Uuid
   decidedForPartyReason String?
   /// owr-buildc-ns9f (no-stops § 3, the Owner 2026-12-05): the customer's own mail or PDF the office recorded this answer
@@ -237,6 +237,9 @@ enum ApprovalKind {
   REPROMISE
   /// The office's counter-offer to a change request (record OrderChangeRequest, which names it back).
   COUNTER_OFFER
+  /// Our price for one order (record PortalOrderRequest before the Confirm, SalesOrder after it): accepted as it stands, or refused with
+  /// words. What was asked is kept in the order's audit row (orders.priceAsked).
+  ORDER_PRICE
 }
 
 /// OPEN → APPROVED | APPROVED_WITH_CHANGES | REFUSED (the party's answer) | WITHDRAWN (the office) | EXPIRED (past its

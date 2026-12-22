@@ -39,6 +39,25 @@ export interface DesignerRecord {
 }
 
 /** The ids of the records the customer's Factory designer (or backup), or a person the office gave the graphics to, follows (see the head). */
+/** The designers ON one Draft or Sent order (its customer's own, or one it was given to; still following it), the newest give first, each with since when. */
+export async function designersOn(client: Client, record: { readonly partyId: string; readonly requestIds: readonly string[] }): Promise<{ readonly userId: string; readonly since: Date }[]> {
+  const which = { recordType: REQUEST_RECORD, recordId: { in: [...record.requestIds] } }
+  const slot = await client.portalSettings.findFirst({ where: { partyId: record.partyId }, select: { factoryDesignerId: true, factoryDesignerBackupId: true } })
+  const gives = await client.auditLog.findMany({ where: { action: GRAPHICS_HELP_GIVEN, ...which }, orderBy: { at: 'desc' }, select: { after: true, at: true } })
+  const givenAt = new Map<string, Date>()
+  for (const give of gives) {
+    const userId = ((give.after ?? {}) as { userId?: string }).userId
+    if (userId && !givenAt.has(userId)) givenAt.set(userId, give.at)
+  }
+  const designers = unique([...givenAt.keys(), slot?.factoryDesignerId ?? null, slot?.factoryDesignerBackupId ?? null])
+  if (designers.length === 0) return []
+  const follows = await client.recordFollower.findMany({ where: { userId: { in: designers }, ...which }, select: { userId: true, createdAt: true } })
+  return designers.flatMap((userId) => {
+    const follow = follows.find((row) => row.userId === userId)
+    return follow ? [{ userId, since: givenAt.get(userId) ?? follow.createdAt }] : []
+  })
+}
+
 export async function designerFollowed(client: Client, records: readonly DesignerRecord[]): Promise<Set<string>> {
   const out = new Set<string>()
   const parties = unique(records.map((record) => record.partyId))

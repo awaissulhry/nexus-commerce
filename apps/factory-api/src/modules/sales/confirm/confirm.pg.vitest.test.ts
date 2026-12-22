@@ -1,0 +1,366 @@
+import { randomBytes } from 'node:crypto'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import type { FastifyInstance } from 'fastify'
+import type { Redis } from 'ioredis'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { openFactoryDatabase, RUNTIME_LOGIN, type FactoryDatabase } from '@nexus/factory-db'
+import { migratedDatabase, type MigratedDatabase } from '@nexus/factory-db/testing'
+import { grainPermission } from '@nexus/factory-domain/auth/grains/grains'
+import { templateOf } from '@nexus/factory-domain/auth/roles/templates'
+import { newId } from '@nexus/factory-domain/core/ids'
+import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
+// The factory-db seeds are no package export: a test reads them where they live.
+import { seed as seedCore } from '../../../../../../packages/factory-db/seed/_core'
+import { seed as seedShipping } from '../../../../../../packages/factory-db/seed/shipping'
+import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
+import { localFileStore } from '../../../adapters/local-files/local'
+import { buildApp } from '../../../core/app'
+import { testAuthenticator, type SessionContext } from '../../../core/context'
+import { LOCAL_COOKIE_SECRET, LOCAL_PIN_PEPPER } from '../../../env'
+import { createOfficeAuth } from '../../../platform/auth/sessions/office-auth'
+import { createFilesRuntime, useFiles } from '../../../platform/files/service'
+import { createGateway } from '../../../platform/gateway/gateway'
+import { testRedis, type TestRedis } from '../../../platform/outbox/testing'
+import { createSecretsService } from '../../../platform/secrets/envelope'
+import { localKeyProvider } from '../../../platform/secrets/local'
+
+/**
+ * The Confirm of a customer's order in one window, and its way back, through the app's real routes on a throwaway PostgreSQL 17 database from
+ * the migrations (the runtime login: row-level security and the guards are real), with the real Sales template (orders.manage and
+ * production.print.start, no price, never product.styles.manage) and the factory-db core and shipping seeds. Every name is made up.
+ *
+ *   the look        says every question before the press and writes nothing; a size in words is asked with the product's sizes
+ *   the Confirm     never guesses a size: a reason passes nothing, the pick does; a missing price is said, no reason is asked
+ *   taken back      the order waits for the yes again with its number, its deposit and steps closed; the second yes makes them new
+ *   the print       taken back until a basket is started: the baskets void, the order printable anew; a basket begun stops both
+ *   the guards      a plain update is refused each time
+ */
+let db: MigratedDatabase
+let database: FactoryDatabase
+let app: FastifyInstance
+let redis: TestRedis
+let connection: Redis
+let localRoot: string
+
+const ns = 'confirm-window'
+const idOf = (key: string) => seedUuid(ns, key)
+const A = { tenant: idOf('tenant'), companyA: idOf('company:A'), siteA1: idOf('site:A1'), customer: idOf('party:P1') }
+
+const grant = (permissions: Permission[]): Grant => ({ permissions, companies: 'all', sites: 'all', parties: 'all' })
+/** The person behind the session "sales": a rule may name them. */
+const SALES_ID = newId()
+const office = (grants: Grant[], actorId = newId()): SessionContext => ({ audience: 'office', tenantId: A.tenant, actorId, grants })
+const fromTemplate = (key: string): Permission[] => {
+  const template = templateOf(key)!
+  return [...template.permissions, ...template.grains.map((grain) => grainPermission(grain) as Permission)]
+}
+const SESSIONS: Record<string, SessionContext> = {
+  // The real Sales template: orders.manage and production.print.start, never product.styles.manage.
+  sales: office([grant(fromTemplate('sales'))], SALES_ID),
+  // Reads orders, may not confirm one.
+  reader: office([grant(['orders.view'])]),
+}
+
+type Json = Record<string, any>
+type Method = 'GET' | 'POST'
+const admin = async <T = Json>(sql: string, values: unknown[] = []): Promise<T[]> => (await db.admin.query(sql, values)).rows as T[]
+async function force(sql: string, values: unknown[] = []): Promise<void> {
+  await admin('SET session_replication_role = replica')
+  try {
+    await admin(sql, values)
+  } finally {
+    await admin('SET session_replication_role = DEFAULT')
+  }
+}
+const call = (session: string, method: Method, url: string, payload?: unknown) => app.inject({ method, url, headers: { 'x-test-session': session }, ...(payload === undefined ? {} : { payload: payload as object }) })
+async function ok(session: string, method: Method, url: string, payload?: unknown, status = 200): Promise<Json> {
+  const response = await call(session, method, url, payload)
+  expect(response.statusCode, response.body).toBe(status)
+  return response.json()
+}
+async function refused(session: string, method: Method, url: string, payload: unknown, status: number): Promise<Json> {
+  const response = await call(session, method, url, payload)
+  expect(response.statusCode, response.body).toBe(status)
+  return response.json().error
+}
+
+const G = {} as { style: string; black: string; sizes: string[] }
+
+/** A new office draft for P1 with one row: its id, version and line. */
+async function draftWith(line: Json): Promise<{ id: string; version: number; lineId: string }> {
+  const made = await ok('sales', 'POST', '/sales/order-requests', { companyId: A.companyA, partyId: A.customer, customerRef: `PO-${newId().slice(-8)}` }, 201)
+  const id = made.request.id as string
+  const added = await ok('sales', 'POST', `/sales/order-requests/${id}/custom-lines`, { version: made.request.version, line })
+  return { id, version: added.request.version, lineId: (added.request.customLines as Json[]).at(-1)!.id as string }
+}
+const jackets = (sizes: Json[]): Json => ({ kind: 'DESCRIBED', description: 'Made-up team jackets', styleId: G.style, colourwayId: G.black, sizes })
+const requestUrl = (id: string) => `/sales/order-requests/${id}`
+const orderUrl = (id: string) => `/sales/orders/${id}`
+const printUrl = (id: string) => `/production/orders/${id}`
+const paths = (error: Json): string[] => (error.issues as Json[]).map((issue) => String(issue.path))
+
+/** The questions of a look answered with their ticks (and the words a stop needs), as the window sends them. */
+const answersOf = (look: Json) => {
+  const codes = (look.questions as Json[]).map((question) => question.code as string)
+  const words = (look.questions as Json[]).filter((question) => question.answer === 'WORDS')
+  const ticked = (look.questions as Json[]).filter((question) => question.answer === 'TICK').map((question) => question.code as string)
+  return { ...(codes.length > 0 ? { override: { reason: words.length > 0 ? 'Made-up: agreed by phone' : '', codes, ...(ticked.length > 0 ? { ticked } : {}) } } : {}), ...((look.notes as Json[]).some((note) => note.code === 'PRICE_LATER') ? { priceLater: true } : {}) }
+}
+/** A confirmed order of two jackets in size 50, as the window confirms it: its id. */
+async function confirmedOrder(): Promise<string> {
+  const draft = await draftWith(jackets([{ size: '50', quantity: 2 }]))
+  const body = { version: draft.version, as: 'ORDER', promiseDate: '2099-03-01' }
+  const look = await ok('sales', 'POST', `${requestUrl(draft.id)}/confirm/look`, body)
+  expect(look.held, JSON.stringify(look)).toBeNull()
+  const made = await ok('sales', 'POST', `${requestUrl(draft.id)}/confirm`, { ...body, ...answersOf(look) })
+  return made.made.salesOrderId as string
+}
+const orderNow = async (id: string): Promise<Json> => (await admin(`SELECT status::text AS status, version, number FROM "SalesOrder" WHERE id = $1`, [id]))[0]!
+const depositsOf = (id: string) => admin<{ id: string; status: string; amount: number }>(`SELECT id, status::text AS status, amount::int AS amount FROM "DepositRequest" WHERE "orderId" = $1 ORDER BY "createdAt", id`, [id])
+const basketsOf = (id: string) => admin<{ id: string; code: string; status: string }>(`SELECT b.id, b.code, b.status::text AS status FROM "Bundle" b JOIN "WorkOrderSize" c ON c.id = b."workOrderSizeId" JOIN "SalesOrderLine" l ON l.id = c."salesOrderLineId" WHERE l."orderId" = $1 ORDER BY b.code`, [id])
+/** Everything the look must leave as it was. */
+const written = async (): Promise<Json> => (await admin(`SELECT (SELECT count(*) FROM "AuditLog")::int AS audits, (SELECT count(*) FROM "Style")::int AS styles, (SELECT count(*) FROM "SalesOrder")::int AS orders, (SELECT count(*) FROM "OutboxEvent")::int AS events, (SELECT sum("nextValue")::text FROM "NumberSeries") AS numbers`))[0]!
+
+async function printOrder(id: string): Promise<Json> {
+  const preview = await ok('sales', 'GET', `${printUrl(id)}/print-start`)
+  expect(preview, JSON.stringify(preview.problems)).toMatchObject({ state: 'READY', refused: false })
+  return ok('sales', 'POST', `${printUrl(id)}/print-and-start`, {
+    version: preview.version,
+    ...(preview.needsMaterialReason ? { materialReason: 'Made-up: leather on its way' } : {}),
+    ...(preview.overrideCodes.length > 0 ? { override: { reason: 'Made-up: seen', codes: preview.overrideCodes } } : {}),
+  })
+}
+
+beforeAll(async () => {
+  db = await migratedDatabase('confirm_window')
+  database = await openFactoryDatabase({ connectionString: db.url(RUNTIME_LOGIN), pool: { max: 8 } })
+  await seedCore({ db: database, namespace: ns })
+  await seedShipping({ db: database, namespace: ns })
+  G.style = (await admin<{ id: string }>(`SELECT id FROM "Style" WHERE "tenantId" = $1 AND code = 'SEED-JKT-02'`, [A.tenant]))[0]!.id
+  G.black = (await admin<{ id: string }>(`SELECT id FROM "Colourway" WHERE "tenantId" = $1 AND "styleId" = $2 AND code = 'BLK'`, [A.tenant, G.style]))[0]!.id
+  G.sizes = (await admin<{ sizes: string[] }>(`SELECT sizes FROM "Style" WHERE id = $1`, [G.style]))[0]!.sizes
+  // Made-up facts: the customer pays a third in advance, and site A1 makes its baskets at print.
+  await force(`UPDATE "Party" SET "defaultDepositPct" = 30 WHERE id = $1`, [A.customer])
+  await force(`UPDATE "ProductionSettings" SET "basketsAtPrint" = true WHERE id = $1`, [A.siteA1])
+  if ((await admin(`SELECT 1 FROM "IntegrationAccount" WHERE "tenantId" = $1 AND provider = 'R2'`, [A.tenant])).length === 0) {
+    await admin(`INSERT INTO "IntegrationAccount" (id, "tenantId", provider, code, label, mode, "rateLimitPerMinute", "rateLimitBurst") VALUES ($1, $2, 'R2', 'files', 'Files', 'FAKE', 6000, 1000)`, [newId(), A.tenant])
+  }
+  redis = testRedis()
+  connection = redis.connect()
+  localRoot = mkdtempSync(join(tmpdir(), 'factory-confirm-window-test-'))
+  const secrets = createSecretsService({ providers: [localKeyProvider({ masterKey: randomBytes(32), environment: 'test' })] })
+  const gateway = createGateway({ environment: 'test', redis: connection, prefix: redis.prefix, secrets, sleep: async () => {}, log: { info() {}, warn() {}, error() {} } })
+  useFiles(createFilesRuntime({ gateway, local: localFileStore({ root: localRoot, environment: 'test' }) }))
+  // The order-request routes run on the app's clock, which stands beside an office sign-in (nothing signs in here, nothing is mailed).
+  const officeAuth = createOfficeAuth({ database, environment: 'test', cookieSecret: LOCAL_COOKIE_SECRET, pinPepper: LOCAL_PIN_PEPPER, webOrigin: 'http://localhost:3200', mailer: { deliver: async () => {} } })
+  app = await buildApp(
+    { environment: 'test', cookieSecret: LOCAL_COOKIE_SECRET },
+    { database, officeAuth, routesRoot: fileURLToPath(new URL('../../..', import.meta.url)), authenticate: testAuthenticator((request) => SESSIONS[String(request.headers['x-test-session'])] ?? null), logger: false },
+  )
+}, 180_000)
+
+afterAll(async () => {
+  useFiles(undefined)
+  await app?.close()
+  await redis?.cleanup()
+  await database?.close()
+  await db?.close()
+  if (localRoot) rmSync(localRoot, { recursive: true, force: true })
+}, 60_000)
+
+describe('the look at a Confirm', () => {
+  it('asks a size in words with the sizes of the product, before the press, and writes nothing', async () => {
+    const draft = await draftWith(jackets([{ size: 'M', quantity: 2 }]))
+    const before = await written()
+    const look = await ok('sales', 'POST', `${requestUrl(draft.id)}/confirm/look`, { version: draft.version, as: 'ORDER' })
+    expect(look.sizes).toEqual([{ lineId: draft.lineId, seq: 1, words: 'M', sizes: G.sizes }])
+    expect((look.questions as Json[]).map((question) => question.code)).not.toContain('SIZE_NOT_NAMED')
+    expect(look.held).toBeNull()
+    expect(await written()).toEqual(before)
+    expect((await admin(`SELECT status::text AS status, version FROM "PortalOrderRequest" WHERE id = $1`, [draft.id]))[0]).toEqual({ status: 'DRAFT', version: draft.version })
+    // No price and no amount in the answer: Sales has no price right.
+    expect(JSON.stringify(look)).not.toMatch(/amount|unitPrice/i)
+  })
+  it('a line without its pieces is held in words, never an error; who may not confirm gets no look', async () => {
+    const draft = await draftWith({ kind: 'DESCRIBED', description: 'Made-up something', styleId: G.style, colourwayId: G.black })
+    const look = await ok('sales', 'POST', `${requestUrl(draft.id)}/confirm/look`, { version: draft.version, as: 'ORDER' })
+    expect(look).toMatchObject({ sizes: [], questions: [] })
+    expect(look.held).toBeTruthy()
+    expect((await call('reader', 'POST', `${requestUrl(draft.id)}/confirm/look`, { version: draft.version, as: 'ORDER' })).statusCode).toBe(403)
+  })
+})
+
+describe('the Confirm never guesses a size', () => {
+  it('a reason passes nothing; the size picked does, and the customer’s words stay on the line', async () => {
+    const draft = await draftWith(jackets([{ size: 'M', quantity: 2 }]))
+    const body = { version: draft.version, as: 'ORDER' }
+    const asked = await refused('sales', 'POST', `${requestUrl(draft.id)}/confirm`, body, 409)
+    expect(paths(asked)).toContain('check/SIZE_NOT_NAMED')
+    const again = await refused('sales', 'POST', `${requestUrl(draft.id)}/confirm`, { ...body, override: { reason: 'Made-up: just do it', codes: paths(asked).map((path) => path.split('/')[1]) } }, 409)
+    expect(paths(again)).toContain('check/SIZE_NOT_NAMED')
+    const picked = { ...body, sizePicks: [{ lineId: draft.lineId, words: 'M', pick: { size: G.sizes[1] } }] }
+    const look = await ok('sales', 'POST', `${requestUrl(draft.id)}/confirm/look`, picked)
+    expect(look.sizes).toEqual([])
+    const made = await ok('sales', 'POST', `${requestUrl(draft.id)}/confirm`, { ...picked, ...answersOf(look) })
+    const [line] = await admin(`SELECT l."sizeText", s.size, s.quantity FROM "SalesOrderLine" l JOIN "SalesOrderLineSize" s ON s."lineId" = l.id WHERE l."orderId" = $1`, [made.made.salesOrderId])
+    expect(line).toEqual({ sizeText: 'M', size: G.sizes[1], quantity: 2 })
+  })
+  it('"comes later" keeps the pieces without that size', async () => {
+    const draft = await draftWith(jackets([{ size: 'M', quantity: 2 }]))
+    const picked = { version: draft.version, as: 'ORDER', sizePicks: [{ lineId: draft.lineId, words: 'M', pick: 'LATER' }] }
+    const look = await ok('sales', 'POST', `${requestUrl(draft.id)}/confirm/look`, picked)
+    expect(look.questions).toEqual(expect.arrayContaining([expect.objectContaining({ code: 'SIZES_TO_FOLLOW', answer: 'TICK' })]))
+    const made = await ok('sales', 'POST', `${requestUrl(draft.id)}/confirm`, { ...picked, ...answersOf(look) })
+    expect(await admin(`SELECT l.quantity::int AS pieces, (SELECT count(*)::int FROM "SalesOrderLineSize" s WHERE s."lineId" = l.id) AS sizes FROM "SalesOrderLine" l WHERE l."orderId" = $1`, [made.made.salesOrderId])).toEqual([{ pieces: 2, sizes: 0 }])
+  })
+})
+
+describe('a confirm taken back', () => {
+  it('waits for the yes again with its number; the deposit closes, the second yes asks it anew; a plain update is refused', async () => {
+    const id = await confirmedOrder()
+    const first = await orderNow(id)
+    expect(first.status).toBe('CONFIRMED')
+    const asked = await depositsOf(id)
+    const list = await ok('reader', 'GET', `${orderUrl(id)}/take-backs`)
+    expect(list.acts[0]).toMatchObject({ kind: 'CONFIRM', told: false, door: { offered: false, held: null, stands: [], asksReason: false } })
+    expect((await ok('sales', 'GET', `${orderUrl(id)}/take-backs`)).acts[0].door.offered).toBe(true)
+    expect((await call('reader', 'POST', `${orderUrl(id)}/confirm/take-back`, {})).statusCode).toBe(403)
+
+    await expect(admin(`UPDATE "SalesOrder" SET status = 'PENDING_APPROVAL' WHERE id = $1`, [id])).rejects.toThrow(/cannot move from CONFIRMED to PENDING_APPROVAL/)
+    expect(await ok('sales', 'POST', `${orderUrl(id)}/confirm/take-back`, { version: first.version })).toEqual({ orderId: id, number: first.number, printTakenBack: false, mailed: null })
+    expect(await orderNow(id)).toMatchObject({ status: 'PENDING_APPROVAL', number: first.number })
+    expect((await depositsOf(id)).map((row) => row.status)).toEqual(asked.map(() => 'CANCELLED'))
+    expect(await admin(`SELECT status::text AS status FROM "SalesOrderMilestone" WHERE "orderId" = $1 AND status = 'OPEN'`, [id])).toEqual([])
+    // Once: there is nothing to take back any more.
+    expect((await refused('sales', 'POST', `${orderUrl(id)}/confirm/take-back`, {}, 409)).message).toContain('waits for our yes')
+
+    const waiting = await ok('sales', 'GET', `${orderUrl(id)}/confirm/look`)
+    expect(waiting).toMatchObject({ held: null, promiseDate: '2099-03-01' })
+    expect(await ok('sales', 'POST', `${orderUrl(id)}/confirm`, { version: waiting.version, promiseDate: '2099-04-01', ...answersOf(waiting) })).toMatchObject({ confirmed: true, waitsFor: null, told: false })
+    expect(await orderNow(id)).toMatchObject({ status: 'CONFIRMED' })
+    const deposits = await depositsOf(id)
+    expect(deposits.filter((row) => row.status === 'OPEN').map((row) => row.amount)).toEqual(asked.map((row) => row.amount))
+    // The customer is told once: the new day goes with the yes, no message of its own.
+    const events = await admin<{ type: string }>(`SELECT type FROM "OutboxEvent" WHERE subject = $1 ORDER BY "occurredAt", id`, [id])
+    expect(events.map((event) => event.type)).not.toContain('sales_order.promise_changed')
+    expect((await ok('sales', 'GET', orderUrl(id))).order.promiseDate).toBe('2099-04-01')
+  })
+  it('an urgent order that a rule holds asks its second person at the second yes too', async () => {
+    const urgent = await confirmedOrder()
+    const normal = await confirmedOrder()
+    for (const id of [urgent, normal]) await ok('sales', 'POST', `${orderUrl(id)}/confirm/take-back`, { version: (await orderNow(id)).version })
+    await admin(`UPDATE "SalesOrder" SET "priorityLevel" = 'URGENT', "urgentReason" = 'Made-up race on Sunday' WHERE id = $1`, [urgent])
+    const rule = newId()
+    // It names Sales itself, who may not say its own yes: the order waits, and nobody is asked (the test's people are no real users).
+    await force(`INSERT INTO "ApprovalRule" (id, "tenantId", "companyId", kind, name, condition, "approverUserId", active, "effectiveFrom", "updatedAt") VALUES ($1, $2, $3, 'SALES_ORDER', 'Made-up: urgent orders', $4, $5, true, now() - interval '1 day', now())`, [rule, A.tenant, A.companyA, JSON.stringify({ combinator: 'and', rows: [{ id: 'r1', field: 'priorityLevel', operator: 'eq', value: 'URGENT' }] }), SALES_ID])
+    try {
+      const again = async (id: string) => {
+        const look = await ok('sales', 'GET', `${orderUrl(id)}/confirm/look`)
+        return ok('sales', 'POST', `${orderUrl(id)}/confirm`, { version: look.version, promiseDate: '2099-04-01', ...answersOf(look) })
+      }
+      expect(await again(urgent)).toMatchObject({ confirmed: false, waitsFor: 'YES' })
+      expect(await orderNow(urgent)).toMatchObject({ status: 'PENDING_APPROVAL' })
+      expect(await again(normal)).toMatchObject({ confirmed: true, waitsFor: null })
+    } finally {
+      await force(`UPDATE "ApprovalRule" SET active = false WHERE id = $1`, [rule])
+    }
+  })
+  it('an invoice or a payment stands on it, each by its name', async () => {
+    const id = await confirmedOrder()
+    const [order] = await admin<{ companyId: string; partyId: string }>(`SELECT "companyId", "partyId" FROM "SalesOrder" WHERE id = $1`, [id])
+    const [deposit] = await depositsOf(id)
+    if (deposit) await force(`UPDATE "DepositRequest" SET status = 'PAID', "paidAt" = now() WHERE id = $1`, [deposit.id])
+    else await force(`INSERT INTO "DepositRequest" (id, "tenantId", "companyId", "partyId", "orderId", kind, currency, amount, "dueDate", "fiscalDocument", "fiscalRule", status, "paidAt", "updatedAt") VALUES ($1, $2, $3, $4, $5, 'ACCONTO', 'EUR', 100, now(), 'NONE', 'made-up', 'PAID', now(), now())`, [newId(), A.tenant, order!.companyId, order!.partyId, id])
+    const stopped = await refused('sales', 'POST', `${orderUrl(id)}/confirm/take-back`, {}, 409)
+    expect(paths(stopped)[0]).toMatch(/^stands\/DepositRequest\//)
+    expect(await orderNow(id)).toMatchObject({ status: 'CONFIRMED' })
+  })
+})
+
+describe('the start of the work taken back', () => {
+  it('until a basket is started: baskets void, work orders cancelled, the order prints anew and keeps the structure it has then', async () => {
+    const id = await confirmedOrder()
+    await printOrder(id)
+    const baskets = await basketsOf(id)
+    expect(baskets.length).toBeGreaterThan(0)
+    // As the worker moves it a moment later.
+    await force(`UPDATE "SalesOrder" SET status = 'IN_PRODUCTION', version = version + 1 WHERE id = $1`, [id])
+    await expect(admin(`UPDATE "SalesOrder" SET status = 'CONFIRMED' WHERE id = $1`, [id])).rejects.toThrow(/cannot move from IN_PRODUCTION to CONFIRMED/)
+
+    expect(await ok('sales', 'POST', `${printUrl(id)}/print-start/take-back`, {})).toMatchObject({ orderId: id, baskets: baskets.length })
+    expect((await basketsOf(id)).every((basket) => basket.status === 'VOID')).toBe(true)
+    expect(await orderNow(id)).toMatchObject({ status: 'CONFIRMED' })
+    expect(await admin(`SELECT DISTINCT w.status::text AS status FROM "WorkOrder" w JOIN "WorkOrderSize" c ON c."workOrderId" = w.id JOIN "SalesOrderLine" l ON l.id = c."salesOrderLineId" WHERE l."orderId" = $1`, [id])).toEqual([{ status: 'CANCELLED' }])
+    // The ledger keeps both rows; a print is taken back once.
+    const prints = await admin<{ id: string; kind: string; takesBackId: string | null }>(`SELECT id, kind::text AS kind, "takesBackId" FROM "OrderPrint" WHERE "salesOrderId" = $1 ORDER BY "createdAt", id`, [id])
+    expect(prints.map((print) => print.kind)).toEqual(['FIRST', 'TAKEN_BACK'])
+    expect(prints[1]!.takesBackId).toBe(prints[0]!.id)
+    expect((await refused('sales', 'POST', `${printUrl(id)}/print-start/take-back`, {}, 409)).message).toContain('was not printed')
+
+    await printOrder(id)
+    expect((await ok('sales', 'GET', `${printUrl(id)}/print-start`)).state).toBe('PRINTED')
+    const kept = await admin<{ printId: string; n: number }>(`SELECT "printId", count(*)::int AS n FROM "OrderLineStructureKept" WHERE "salesOrderId" = $1 GROUP BY "printId"`, [id])
+    expect(kept).toHaveLength(2)
+  })
+  it('a confirm whose print nobody started goes back together with it', async () => {
+    const id = await confirmedOrder()
+    await printOrder(id)
+    expect(await ok('sales', 'POST', `${orderUrl(id)}/confirm/take-back`, {})).toMatchObject({ printTakenBack: true })
+    expect(await orderNow(id)).toMatchObject({ status: 'PENDING_APPROVAL' })
+    expect((await basketsOf(id)).every((basket) => basket.status === 'VOID')).toBe(true)
+  })
+  it('a basket somebody moved stops both, by its code, and nothing is written', async () => {
+    const id = await confirmedOrder()
+    await printOrder(id)
+    const [basket] = await basketsOf(id)
+    const [row] = await admin<{ siteId: string; workOrderId: string }>(`SELECT "siteId", "workOrderId" FROM "Bundle" WHERE id = $1`, [basket!.id])
+    await force(`INSERT INTO "BasketMove" SELECT * FROM jsonb_populate_record(NULL::"BasketMove", jsonb_build_object('id', $1::uuid, 'tenantId', $2::uuid, 'siteId', $3::uuid, 'workOrderId', $4::uuid, 'bundleId', $5::uuid, 'kind', 'FORWARD', 'groupId', $1::uuid, 'serverTime', now(), 'deviceTime', now()))`, [newId(), A.tenant, row!.siteId, row!.workOrderId, basket!.id])
+    for (const url of [`${printUrl(id)}/print-start/take-back`, `${orderUrl(id)}/confirm/take-back`]) {
+      const stopped = await refused('sales', 'POST', url, {}, 409)
+      expect(paths(stopped)).toContain(`stands/Bundle/${basket!.id}`)
+      expect(stopped.message).toContain(basket!.code)
+    }
+    expect((await basketsOf(id)).every((entry) => entry.status === 'ACTIVE')).toBe(true)
+    const acts = (await ok('sales', 'GET', `${orderUrl(id)}/take-backs`)).acts as Json[]
+    expect(acts.map((act) => act.kind).sort()).toEqual(['CONFIRM', 'PRINT'])
+    expect(acts.every((act) => act.door.held !== null && act.door.stands.length > 0)).toBe(true)
+  })
+})
+
+describe('late, the one rule of every page of Sales', () => {
+  it('the floor’s word makes an order late before its day is over; the lists, their numbers and the order’s page say the same; an answer ends it', async () => {
+    const id = await confirmedOrder()
+    await printOrder(id)
+    const [basket] = await basketsOf(id)
+    const [site] = await admin<{ siteId: string; workOrderId: string }>(`SELECT w."siteId", b."workOrderId" FROM "Bundle" b JOIN "WorkOrder" w ON w.id = b."workOrderId" WHERE b.id = $1`, [basket!.id])
+    const lateNow = async () => {
+      const list = await ok('sales', 'GET', '/sales/orders?late=true&limit=100')
+      const bar = await ok('sales', 'GET', `/sales/orders?f=${encodeURIComponent('promised:late')}&limit=100`)
+      const sheet = await ok('sales', 'GET', '/sales/orders/sheet?limit=100')
+      const board = await ok('sales', 'GET', '/sales/orders/board')
+      const own = (await ok('sales', 'GET', orderUrl(id))).order
+      const ids = (rows: Json[]) => rows.map((row) => row.id as string).sort()
+      expect(ids(bar.orders)).toEqual(ids(list.orders))
+      expect((board.tiles as Json[]).find((tile) => tile.key === 'late')?.count).toBe(list.orders.length)
+      expect(sheet.tiles.late).toBe(list.orders.length)
+      const row = (sheet.rows as Json[]).find((entry) => entry.id === id)!
+      expect(row.late).toEqual(own.late)
+      expect(row.news.late).toBe(own.late !== null)
+      expect((list.orders as Json[]).find((entry) => entry.id === id)?.late ?? null).toEqual(own.late)
+      return own.late as Json | null
+    }
+    expect(await lateNow()).toBeNull()
+    const warning = newId()
+    await force(`INSERT INTO "FloorLateWarning" (id, "tenantId", "siteId", "workOrderId", "bundleId", days, reason, state, "updatedAt") VALUES ($1, $2, $3, $4, $5, 2, 'MATERIAL', 'OPEN', now())`, [warning, A.tenant, site!.siteId, site!.workOrderId, basket!.id])
+    expect(await lateNow()).toEqual({ why: 'FLOOR_SAYS', days: 2 })
+    // The day that is over is a fact: it goes before what the floor expects.
+    await force(`UPDATE "SalesOrder" SET "promiseDate" = (now() - interval '4 days')::date WHERE id = $1`, [id])
+    expect(await lateNow()).toMatchObject({ why: 'DAY_OVER' })
+    await force(`UPDATE "SalesOrder" SET "promiseDate" = '2099-03-01' WHERE id = $1`, [id])
+    await force(`UPDATE "FloorLateWarning" SET state = 'KEPT', "answeredAt" = now(), "answeredById" = $2 WHERE id = $1`, [warning, SALES_ID])
+    expect(await lateNow()).toBeNull()
+  })
+})

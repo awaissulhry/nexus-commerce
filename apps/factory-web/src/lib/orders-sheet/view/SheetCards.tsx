@@ -12,6 +12,7 @@ import { cardDueOf, targetOf } from '../rows'
 import { DeptDots } from './DeptDots'
 import { sheetIconOf } from '../icons'
 import { dayWords, OrderPictureButton, UnreadDot, WhereChip } from './SheetCells'
+import { lateKeyOf, lateOfOrder } from '../../production/late'
 
 /**
  * owb-of3, re-faced in owb-of-lm13 (LOOK MATCH, prototype office.js / portal ocardHTML): the sheet on a phone (its room under 640 px) —
@@ -58,6 +59,7 @@ export function SheetCards({ orders, kind, t, locale, onOpen, department, loadin
         const title = kind === 'portal' ? number : `${number} · ${subject}`
         const sub = kind === 'portal' ? `${subject} · ${pieces}` : order.customer ? `${order.customer.name} · ${pieces}` : pieces
         const due = cardDueOf(order, kind)
+        const late = lateOfOrder(order)
         return (
           <li key={order.key} className={`fw-osh-card${order.life === 'WITHDRAWN' ? ' is-gone' : ''}${order.unread ? ' is-unread' : '' /* N15 */}`}>
             <OrderPictureButton order={order} number={number} onOpen={() => onOpen(targetOf('picture', order.key))} t={t} size="phone" />
@@ -77,7 +79,7 @@ export function SheetCards({ orders, kind, t, locale, onOpen, department, loadin
                 ) : (
                   <>
                     <WhereChip order={order} department={lookup} size="md" />
-                    {order.daysLate !== null && order.daysLate > 0 && <Pill tone="danger">{t('part.late', { count: order.daysLate })}</Pill>}
+                    {late ? <Pill tone="danger">{t(lateKeyOf('part', late), { count: late.days })}</Pill> : null}
                   </>
                 )}
                 {/* N14, N15 (picture 13): "2 for you" and what is new — words here, the card is the one door (the order's page opens them) */}

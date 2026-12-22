@@ -384,7 +384,7 @@ export function homeWaitsOf<T extends WaitingTask>(input: HomeWaitsInput<T>): { 
 }
 
 // ── What waits for you: the rows the Approve pop-up answers ────────────────────────────────────────────────────────────
-const APPROVAL_TASK_KINDS: ReadonlySet<string> = new Set(['APPROVE', 'RECONFIRM_ORDER'])
+const APPROVAL_TASK_KINDS: ReadonlySet<string> = new Set(['APPROVE', 'RECONFIRM_ORDER', 'ACCEPT_PRICE'])
 
 /** The approval request a task row asks to answer (its link names it), or null: the row keeps its own verb. */
 export function approvalOfTask(row: { kind: string; href: string }): string | null {

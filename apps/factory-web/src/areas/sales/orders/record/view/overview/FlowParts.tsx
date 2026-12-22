@@ -1,5 +1,6 @@
 'use client'
 
+import type { Late } from '@nexus/factory-domain/production/late'
 import { StoreImage } from '../../../../../../lib/store-address/StoreImage' // PR-14 (OFF-08 fix 1): never an expired file address
 import { useRef, type ReactNode } from 'react'
 import Link from 'next/link'
@@ -487,13 +488,13 @@ export function NoCustomFieldCard() {
   return <OverviewCard icon={<SlidersHorizontal aria-hidden />} tone="slate" title={f('owr.custom.title')} answer={f('owr.custom.none')} aside={<CardInfo title={f('owr.custom.title')}>{f('owr.info.custom')}</CardInfo>} />
 }
 
-/** owr-buildc-f5 (W15; P ui.js:49 lateFlag): the red "Late" flag after the promised day while the order is late (the order read's daysLate). */
-export function LateFlag({ daysLate }: { readonly daysLate: number | null | undefined }) {
+/** owr-buildc-f5 (W15; P ui.js:49 lateFlag): the red "Late" flag after the promised day while the order is late (the day is over, or the floor says so). */
+export function LateFlag({ late }: { readonly late: Late | null }) {
   const f = useFlowWords()
-  if ((daysLate ?? 0) <= 0) return null
+  if (!late) return null
   return (
     <Tag tone="danger">
-      <Clock size={12} aria-hidden /> {f('lm.dates.lateFlag')}
+      <Clock size={12} aria-hidden /> {late.why === 'DAY_OVER' ? f('lm.dates.lateFlag') : f('lm.dates.floorSays', { count: late.days })}
     </Tag>
   )
 }

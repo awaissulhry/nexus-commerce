@@ -863,6 +863,8 @@ model BundleReprint {
 /// order line and the basket cards printed. A SMALL_CHANGE reaches the floor as today's "for the floor" note per work order
 /// (no floor grant here). Written by the office (production.print.start) before anything else of the print; never changed
 /// or removed (the triggers, for every login: G5). The tablet's old reprint (a new code, BundleReprint) stays as it is.
+/// TAKEN_BACK: the start of the work taken back before any basket was started; it names the FIRST print it takes back, so
+/// that one stands no more and "Print and start" is open again. A print that stands: FIRST with no `takenBackBy`.
 /// @append-only
 model OrderPrint {
   id           String            @id @db.Uuid
@@ -883,17 +885,26 @@ model OrderPrint {
   createdAt    DateTime          @default(now()) @db.Timestamptz(3)
   /// The office person who printed.
   createdById  String?           @db.Uuid
+  /// TAKEN_BACK only: the FIRST print of the same order this row takes back, once.
+  takesBackId  String?           @db.Uuid
 
-  salesOrder SalesOrder @relation("OrderPrintOrder", fields: [tenantId, companyId, partyId, salesOrderId], references: [tenantId, companyId, partyId, id], onDelete: Restrict, onUpdate: Restrict)
+  salesOrder  SalesOrder               @relation("OrderPrintOrder", fields: [tenantId, companyId, partyId, salesOrderId], references: [tenantId, companyId, partyId, id], onDelete: Restrict, onUpdate: Restrict)
+  takesBack   OrderPrint?              @relation("OrderPrintTakenBack", fields: [tenantId, takesBackId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
+  takenBackBy OrderPrint?              @relation("OrderPrintTakenBack")
+  kept        OrderLineStructureKept[] @relation("OrderLineStructureKeptPrint")
 
+  @@unique([tenantId, id])
+  // A print is taken back once.
+  @@unique([tenantId, takesBackId])
   // An order's prints, newest last (the "Printed" line, Print again).
   @@index([tenantId, salesOrderId, createdAt])
 }
 
-/// FIRST: the print that starts the work. AGAIN: the same codes printed again (owb-b1).
+/// FIRST: the print that starts the work. AGAIN: the same codes printed again (owb-b1). TAKEN_BACK: a FIRST print taken back.
 enum OrderPrintKind {
   FIRST
   AGAIN
+  TAKEN_BACK
 }
 
 /// Why an order's papers were printed again (owb-b1): a page lost, a page damaged, a small change (with words), one more copy.

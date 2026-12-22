@@ -53,8 +53,8 @@ describe('whether the act still stands', () => {
 describe('"waiting for our yes again"', () => {
   it('names the customer\'s own order, in both languages, as order news', () => {
     const notice = { messageKey: 'portal.order.waiting_again', recordLabel: '#12', params: { yourKind: 'ORDER', yourSeq: 12 } }
-    expect(partnerSentence(notice, 'en', 'Factory Spa')).toBe('Your order 12 is waiting for our yes again')
-    expect(partnerSentence(notice, 'it', 'Factory Spa')).toBe('Il vostro ordine 12 è di nuovo in attesa della nostra conferma')
+    expect(partnerSentence(notice, 'en', 'Factory Spa')).toBe('Your order 12 is waiting for our yes again: please pay nothing yet')
+    expect(partnerSentence(notice, 'it', 'Factory Spa')).toBe('Il vostro ordine 12 è di nuovo in attesa della nostra conferma: per ora non pagate nulla')
     expect(topicOfNotice(notice, () => null)).toBe('ORDERS')
   })
 })

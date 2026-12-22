@@ -1,3 +1,4 @@
+import { STANDING_PRINT } from '../print-start/store'
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
@@ -165,7 +166,7 @@ export async function orderTeamsAnswer(client: Client, context: OfficeContext, o
   const faces = await teamFaces(client, rows.map((row) => row.teamId))
   const facts = await teamFactsOf(client, faces, today)
   const history = rows.length === 0 ? [] : await client.orderTeam.findMany({ where: { teamId: { in: rows.map((row) => row.teamId) }, partyId: order.partyId, salesOrderId: { not: order.id } }, select: { teamId: true } })
-  const printed = (await client.orderPrint.findFirst({ where: { salesOrderId: order.id, kind: 'FIRST' }, select: { id: true } })) !== null
+  const printed = (await client.orderPrint.findFirst({ where: { salesOrderId: order.id, ...STANDING_PRINT }, select: { id: true } })) !== null
   const planned = (await basketsOfOrders(client, [order.id])).get(order.id)?.planned ?? 0
   const scope = { companyId: order.companyId, partyId: order.partyId }
   return {

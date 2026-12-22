@@ -108,6 +108,8 @@ enum PartnerTaskKind {
   ANSWER_QUESTIONNAIRE
   /// A revised order to re-confirm (SAL-222).
   RECONFIRM_ORDER
+  /// Our price for one order to accept (an ApprovalRequest of kind ORDER_PRICE).
+  ACCEPT_PRICE
 }
 
 /// OPEN → DONE | CANCELLED; the office may reopen either (OPEN again).

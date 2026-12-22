@@ -69,6 +69,8 @@ const TICK_KEYS: Readonly<Record<string, string>> = {
   MATERIAL: 'override.startAnyway',
   PACK_WITHOUT_WEIGHTS: 'override.withoutWeight',
   [PACKAGE_CHANGE_WAITS]: 'override.asAgreed',
+  SIZES_TO_FOLLOW: 'override.comesLater',
+  ADDRESS_LATER: 'override.comesLater',
   ...Object.fromEntries(NOTHING_STOPS.map((code) => [code, 'override.leaveEmpty'])),
 }
 export const tickKeyOf = (code: string): string => TICK_KEYS[code] ?? 'override.goOn'

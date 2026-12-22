@@ -38,6 +38,7 @@ import { recordOwnColumns } from '../own-columns/schemas' // owr-s2-f2a (finish 
 import { CUSTOMER_FILE_ACTS } from '@nexus/factory-domain/sales/orders/change-notes' // s3-files (N31)
 import { HAND_STEPS } from '@nexus/factory-domain/sales/orders/step-set' // N16
 import { messageCard, orderWaits, pictureSet } from './page-contract' // s3-page (N9, N14, N32)
+import { lateView } from '../../production/late-view'
 import { stepByHandView } from './step-read' // N16: the step by hand (no import cycle: step-read imports no contract)
 
 /**
@@ -294,6 +295,8 @@ export const orderView = output({
   originalPromiseDate: z.string().nullable(),
   /** Days past the promise while not shipped (0 on time; null without a promise or once shipped). */
   daysLate: z.number().int().nullable(),
+  /** Late by the one rule of every page: the promised day is over, or the floor says it will be; null: neither, or it has left. */
+  late: lateView.nullable(),
   priority: z.number().int(),
   noWithdrawal: z.boolean(),
   /** Production waits for a PAID or WAIVED deposit request (the work orders' deposit gate). */
@@ -674,6 +677,7 @@ export const listOrdersContract = defineContract({
           requestedDate: z.string().nullable(),
           promiseDate: z.string().nullable(),
           daysLate: z.number().int().nullable(),
+          late: lateView.nullable(),
           currency: z.string(),
           netAmount: money.price(z.number().int()),
           grossAmount: money.price(z.number().int()),

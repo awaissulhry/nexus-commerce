@@ -126,6 +126,7 @@ import { UrgencyNotice, UrgencyWindow } from './UrgencyWindow'
 // ---- end F-CW-302
 // ---- end F-CW-202
 import { OrderCommandManyDialog } from '../commands/view/OrderCommandManyDialog'
+import { lateKeyOf, lateOfOrder } from '../../../../../lib/production/late'
 // ---- end F-CP-109
 
 export type { OrdersListActions, OrdersListModel } from '../list-model'
@@ -1263,6 +1264,7 @@ function sheetColumns({ t, s, d, l, m, locale, model, wide, latest, onViewer, st
   // owr-s2-34: the number's door (its peek card) — the Number cell's, and the design's "Picture · order" cell's.
   const numberDoor = (data: OrderRow) => {
     const opened = orderDoor(prefix, data) as { href: string }
+    const late = lateOfOrder(data)
     return (
       <PeekLink
         href={opened.href}
@@ -1277,7 +1279,7 @@ function sheetColumns({ t, s, d, l, m, locale, model, wide, latest, onViewer, st
             }
             rows={[
               [s('peek.who'), (lockedNameNow() ?? data.partyName) || '—' /* cw fx6 (re-walk W-8): the peek card too */],
-              [s('peek.promised'), data.promiseDate ? `${day(data.promiseDate)}${data.daysLate ? ` · ${t('list.daysLate', { count: data.daysLate })}` : ''}` : s('peek.noPromise')],
+              [s('peek.promised'), data.promiseDate ? `${day(data.promiseDate)}${late ? ` · ${t(lateKeyOf('list', late), { count: late.days })}` : ''}` : s('peek.noPromise')],
               [s('peek.pieces'), String(data.units)],
             ]}
             open={{ href: opened.href, label: s('peek.openOrder') }}
@@ -1435,7 +1437,7 @@ function sheetColumns({ t, s, d, l, m, locale, model, wide, latest, onViewer, st
   // owr-s2-39b step 3 (look round 7 C-O10a: "Promised dates drawn as blue links · design plain dark text"; prototype rec.js ordersGrid
   // `o.promised ? fmtDay(o.promised) : '<span class="muted">—</span>'`): on the design's grid the day is plain text (Late is Urgency's).
   const PromiseCell = ({ data }: ICellRendererParams<OrderRow>) =>
-    data ? design ? <DesignPromised day={data.promiseDate ? day(data.promiseDate) : null} /> : <SharedPromiseCell cell={{ face: 'office', day: data.promiseDate ? day(data.promiseDate) : null, door: linesDoor(prefix, data, true), lateDays: whereShown ? null : data.daysLate }} t={s} /> : null
+    data ? design ? <DesignPromised day={data.promiseDate ? day(data.promiseDate) : null} /> : <SharedPromiseCell cell={{ face: 'office', day: data.promiseDate ? day(data.promiseDate) : null, door: linesDoor(prefix, data, true), late: whereShown ? null : lateOfOrder(data) }} t={s} /> : null
   const ShippedCell = ({ data }: ICellRendererParams<OrderRow>) =>
     data ? <SharedShippedCell cell={{ shipped: data.shippedUnits, units: data.units, record: data.number, door: shippedDoor(prefix, data) }} t={s} /> : null
   const InvoicedCell = ({ data }: ICellRendererParams<OrderRow>) => {

@@ -303,8 +303,8 @@ function stepsOf(status: OrderRecord['order']['status'], words: OrderWords): rea
  * words and verb (`model.waitingTasks`, order-tasks.ts) — a task one of the rows above says already is not said twice; and the generic
  * "We are waiting for you on this order" row is gone: a row always names its thing (the design draws no row without one).
  */
-/** owr-s2-31: the approvals of an order a plan approval of the production read never is (a revised order, a proof, a new date, a counter-offer). */
-const ORDER_APPROVAL_TASKS: ReadonlySet<string> = new Set(['REVISED_ORDER', 'ARTWORK', 'PROOF', 'REPROMISE', 'COUNTER_OFFER'])
+/** owr-s2-31: the approvals of an order a plan approval of the production read never is (a revised order, a proof, a new date, a counter-offer, a price). */
+const ORDER_APPROVAL_TASKS: ReadonlySet<string> = new Set(['REVISED_ORDER', 'ARTWORK', 'PROOF', 'REPROMISE', 'COUNTER_OFFER', 'ORDER_PRICE'])
 
 export function waitRowsOf(model: OrderRecordViewModel, strips: ReturnType<typeof overviewOf>['where']['strips'], words: OrderWords): { readonly you: WaitRow[]; readonly factory: WaitRow[] } {
   const { t, locale } = words

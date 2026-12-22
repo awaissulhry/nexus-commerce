@@ -25,7 +25,7 @@ export const PARTNER_MESSAGE_TEMPLATES = {
   // confirmed; "confirmed" follows the yes.
   'portal.order.received': { topic: 'ORDERS', category: 'FOLLOWING', en: 'We received {yours}: it is waiting for our approval', it: 'Abbiamo ricevuto {yours}: è in attesa della nostra approvazione' },
   // The yes of an order the customer was told is confirmed was taken back: it waits for our yes again. "confirmed" follows the new yes.
-  'portal.order.waiting_again': { topic: 'ORDERS', category: 'FOLLOWING', en: '{Yours} is waiting for our yes again', it: '{Yours} è di nuovo in attesa della nostra conferma' },
+  'portal.order.waiting_again': { topic: 'ORDERS', category: 'FOLLOWING', en: '{Yours} is waiting for our yes again: please pay nothing yet', it: '{Yours} è di nuovo in attesa della nostra conferma: per ora non pagate nulla' },
   'portal.order.dates_changed': { topic: 'DATES', category: 'FOLLOWING', en: 'The delivery date of {yours} changed{due}', it: 'Nuova data di consegna per {yours}{due}' },
   // ---- B-PR-31 (production plan §6 "Notifications" L15, review fix R-51; walls PW-P07, PW-15): a customer's orders in production,
   // each by its own number ({yours}: "your order 12", never SO-…). Topic PRODUCTION (non-essential: a daily summary by default).

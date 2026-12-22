@@ -173,8 +173,10 @@ model OrderLineStructureKept {
   companyId        String             @db.Uuid
   partyId          String             @db.Uuid
   salesOrderId     String             @db.Uuid
-  /// A line of that order (OrderLineStructureKept_check), kept once.
+  /// A line of that order (OrderLineStructureKept_check), kept once for each print.
   salesOrderLineId String             @db.Uuid
+  /// The first print it was kept at; a print taken back takes its kept rows with it, the next print keeps anew. Null: none known.
+  printId          String?            @db.Uuid
   /// The structure it took (one of the company); null: the normal way.
   structureId      String?            @db.Uuid
   /// The rule that gave it (one of the company, giving that structure); null: by hand or the normal way.
@@ -192,9 +194,11 @@ model OrderLineStructureKept {
   // Restrict, not Prisma's SetNull default for an optional relation: that would also clear tenantId and companyId.
   structure  OrderStructure?     @relation(fields: [tenantId, companyId, structureId], references: [tenantId, companyId, id], onDelete: Restrict, onUpdate: Restrict)
   rule       OrderStructureRule? @relation(fields: [tenantId, companyId, ruleId], references: [tenantId, companyId, id], onDelete: Restrict, onUpdate: Restrict)
+  print      OrderPrint?         @relation("OrderLineStructureKeptPrint", fields: [tenantId, printId], references: [tenantId, id], onDelete: Restrict, onUpdate: Restrict)
 
-  // One kept row per line.
-  @@unique([tenantId, salesOrderLineId])
+  // One kept row per line and print.
+  @@unique([tenantId, printId, salesOrderLineId])
+  @@index([tenantId, salesOrderLineId])
   // An order's kept lines (the order's structure read).
   @@index([tenantId, salesOrderId])
   @@index([tenantId, structureId])

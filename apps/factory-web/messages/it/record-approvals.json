@@ -37,7 +37,8 @@
       "FABRIC": "Un tessuto, sulle sue foto.",
       "TRIM": "Un accessorio, sulle sue foto.",
       "REPROMISE": "Una nuova data promessa: si accetta o si rifiuta; la data resta comunque.",
-      "COUNTER_OFFER": "La nostra controproposta alla richiesta del cliente: si accetta o si rifiuta."
+      "COUNTER_OFFER": "La nostra controproposta alla richiesta del cliente: si accetta o si rifiuta.",
+      "ORDER_PRICE": "Il nostro prezzo per un ordine: accettato così com’è, o troppo alto con le sue parole. L’ordine va avanti comunque."
     },
     "question": "Cosa gli chiedete?",
     "questionHint": "Con le vostre parole: è la prima cosa che legge.",

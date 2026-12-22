@@ -102,7 +102,7 @@ export interface SettlementAnswer {
 
 /** What a move's guard reads. */
 export interface SalesOrderFacts {
-  /** Work orders of its lines ever released (released, in progress, completed, closed, or cancelled after it). */
+  /** Work orders of its lines released and not cancelled (released, in progress, completed, closed). */
   readonly releasedWorkOrders?: number
   /** The numbers of the work orders of its lines that are still drafts. */
   readonly draftWorkOrders?: readonly string[]
@@ -128,6 +128,8 @@ export interface SalesOrderFacts {
    * shipment being packed, an invoice of the order).
    */
   readonly cancelBlocks?: readonly string[]
+  /** The start of the work was taken back in this command (the one way from IN_PRODUCTION to CONFIRMED). */
+  readonly printTakenBack?: boolean
 }
 
 const hasReason = (facts: SalesOrderFacts): boolean => typeof facts.reason === 'string' && facts.reason.trim() !== ''
@@ -167,7 +169,8 @@ export const salesOrderMachine = defineMachine<SalesOrderStatus, SalesOrderFacts
   states: SALES_ORDER_STATUSES,
   transitions: {
     CONFIRMED: ['IN_PRODUCTION', 'PARTLY_SHIPPED', 'SHIPPED', 'CANCELLED'],
-    IN_PRODUCTION: ['READY', 'PARTLY_SHIPPED', 'SHIPPED', 'CANCELLED'],
+    // Back to CONFIRMED only with the start of the work taken back (production/print-start/take-back), never planned by a follow.
+    IN_PRODUCTION: ['CONFIRMED', 'READY', 'PARTLY_SHIPPED', 'SHIPPED', 'CANCELLED'],
     // B-OO-001 (Owner D2): back to IN_PRODUCTION only when a quality release is taken back (`reversalMoves`; the guard).
     READY: ['IN_PRODUCTION', 'PARTLY_SHIPPED', 'SHIPPED', 'CANCELLED'],
     PARTLY_SHIPPED: ['SHIPPED'],
@@ -178,6 +181,7 @@ export const salesOrderMachine = defineMachine<SalesOrderStatus, SalesOrderFacts
     DELIVERED: ['CLOSED'],
   },
   guards: {
+    CONFIRMED: (facts, move) => (move.from !== 'IN_PRODUCTION' || facts.printTakenBack === true ? [] : ['the start of the work taken back']),
     IN_PRODUCTION: (facts, move) =>
       // B-OO-001 (Owner D2): from READY only as a taken-back release leaves it: not every piece released any more, nothing shipped.
       move.from === 'READY'

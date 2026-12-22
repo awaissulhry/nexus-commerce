@@ -32,6 +32,7 @@ import { PromiseHistory } from './PromiseHistory'
 import { StepsBlock } from './StepsBlock'
 import { printedOnceOf } from '../../print/model' // owr-s2-reprint: the Printed step reads the ONE first-print fact
 import { stillPacking } from '../../production/flow-now'
+import { lateOfOrder } from '../../../../../../lib/production/late'
 
 /**
  * F-PT-201 … F-PT-204 (order PRODUCTION tab, 10-design §5) — "Dates & plan" (#dates): Dates, Milestones and Promise moves in ONE
@@ -148,7 +149,7 @@ export function DatesSection({ order, model, actions }: { order: Order; model: O
   const gatesHere = gateDatesOf(read?.dates ?? null, [], model.today).rows.length > 0
   const manyLines = order.lines.filter((line) => !line.feeKind).length > 1
   // owr-buildc-f5 (W15; P rec.js:455 `tone: late ? 'red' : 'emerald'`): the section is red only while the order is late.
-  const late = (order.daysLate ?? 0) > 0
+  const late = lateOfOrder(order)
   // ---- end owr-s2-16
 
   return (
@@ -163,7 +164,7 @@ export function DatesSection({ order, model, actions }: { order: Order; model: O
             <div>
               <dt>{f('lm.facts.promised')}</dt>
               {/* owr-buildc-f5 (W15; P rec.js:456 + ui.js:49): the promised day, then "Late" while the order is late. */}
-              <dd>{keys.promised ? <>{day(keys.promised.date)} <LateFlag daysLate={order.daysLate} /></> : '—'}</dd>
+              <dd>{keys.promised ? <>{day(keys.promised.date)} <LateFlag late={late} /></> : '—'}</dd>
             </div>
             <div>
               <dt>{t('dates.planSays')}</dt>

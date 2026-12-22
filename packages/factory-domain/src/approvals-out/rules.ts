@@ -179,6 +179,8 @@ function nextWords(kind: ApprovalKind, approved: boolean, locale: ApprovalLocale
   const it = locale === 'it'
   if (!approved) return it ? 'Vi ricontattiamo per decidere insieme come procedere.' : 'We will be in touch to agree on what comes next.'
   switch (kind) {
+    case 'ORDER_PRICE':
+      return it ? 'Il prezzo è concordato per questo ordine.' : 'The price is agreed for this order.'
     case 'REVISED_ORDER':
       return it ? "L'ordine modificato è confermato: procediamo così." : 'The revised order is confirmed: we go ahead with it.'
     case 'PROOF':
@@ -248,11 +250,11 @@ export const asksForDecision = (messageKey: string): boolean => messageKey.start
  *                its own order and its price), a signature (the law) or a design proof (the consumer's own sign-off): only
  *                the party's own word counts, so nobody puts its answer back, and nobody decides a concession or a signature
  *                for it
- *   own word     owr-ov-a39a48 (BLOCKS A48; the lead's decision 2026-12-04 12:07): a revised order or a design proof the customer
+ *   own word     (a price for one order too: the customer's yes to an amount) owr-ov-a39a48 (BLOCKS A48; the lead's decision 2026-12-04 12:07): a revised order or a design proof the customer
  *                answered by mail or on a PDF is recorded for it — past the OWN_WORD warning, with a reason (the override kit;
  *                the database's guard asks for the same code). The mail or PDF itself is not attached yet (named, left out)
  */
-export const OWN_WORD_KINDS = ['CONCESSION', 'REVISED_ORDER', 'SIGNATURE', 'PROOF'] as const satisfies readonly ApprovalKind[]
+export const OWN_WORD_KINDS = ['CONCESSION', 'REVISED_ORDER', 'SIGNATURE', 'PROOF', 'ORDER_PRICE'] as const satisfies readonly ApprovalKind[]
 /** owr-ov-a39a48 (BLOCKS A48): the own-word kinds nobody ever decides for the party — a concession (QHS-085), a signature (the law). */
 export const NEVER_DECIDED_KINDS = ['CONCESSION', 'SIGNATURE'] as const satisfies readonly (typeof OWN_WORD_KINDS)[number][]
 /** The override code that records the customer's own word on a revised order or a design proof (the override kit). */

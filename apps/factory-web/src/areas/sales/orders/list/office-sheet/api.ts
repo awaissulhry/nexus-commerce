@@ -6,6 +6,7 @@ import type { OverrideInput } from '@nexus/factory-domain/core/overrides' // owr
 import { browserAddress } from '../../../../../lib/api/browser-address' // owr-s2-40: a pair's small address through this app's /api
 import { PRODUCT_TYPES } from '@nexus/factory-domain/product/styles/rules' // owr-a-f15b (W10): a line's kind
 import { waitCountsField } from '../../../../../lib/order-waits/schema' // N14 (Session 3 PR 2)
+import { lateSchema } from '../../../../../lib/production/late'
 
 /**
  * owb-of3 — the office Orders sheet's reads and its few own writes, with the web's own zod schemas (unknown keys dropped; a field
@@ -100,6 +101,8 @@ export const sheetRowSchema = z.object({
   wantedFor: z.string().nullable(),
   promised: z.string().nullable(),
   daysLate: z.number().nullable(),
+  /** Late by the one rule: which of the two it is, and its days. */
+  late: lateSchema.nullable().optional(),
   where: z.object({ stage: z.string().nullable(), health: z.string().nullable(), held: z.boolean() }).nullable(),
   picture,
   /** owr-s2-40 (D3 a): the pair the row's picture place draws (its first product line's, while no picture of its own is chosen). */

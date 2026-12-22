@@ -18,7 +18,7 @@ import { useProductionWords } from '../../../../../../lib/production/words'
 import { TabLink } from '../../../../../../lib/tab-link/TabLink'
 import { tabHref } from '../../../../../_shared/record-frame/address'
 import type { Order } from '../../../api'
-import { dayInstant } from '../../../model'
+import { dayInstant, readyHeld } from '../../../model'
 import { readOnlyOnPage } from '../../../model' // F-SC-W3: Read-only — no step is a button
 import { bandStepOf } from '../../../model' // owr-a-f8b (row 26): the band's own act decides the ONE next door
 import { WaitActsContext } from '../RequestsSection' // owr-a-f8b (row 26): Print and start the work… / Ship… open the band's windows (S2's F3a)
@@ -70,11 +70,13 @@ export function NowSection({ order, model, actions }: { order: Order; model: Ord
   const view = health?.orders[0]?.read.value ?? null
   const mark = stateNow === 'kept' ? markActsOf(view, !!health?.can) : { mark: null, remove: false }
   const busy = health?.busy ? t('held.busy') : undefined
+  const readyWait = readyHeld(order, model.can)
   const items: MenuItemDef[] = [
     ...(mark.mark ? [{ id: 'mark', label: t(mark.mark === 'change' ? 'productionTab.now.changeMark' : 'productionTab.now.markAtRisk'), disabled: !!busy, description: busy, onSelect: () => actions?.health?.onDialog?.(order.id) }] : []),
     ...(mark.remove ? [{ id: 'unmark', label: t('productionTab.now.removeMark'), disabled: !!busy, description: busy, onSelect: () => actions?.health?.onClear?.(order.id) }] : []),
     ...(people?.mayAssign && stateNow !== 'after' ? [{ id: 'assign', label: t('menu.assignSupervisor'), onSelect: () => actions?.people?.onAssign?.() }] : []),
     ...depthMenuItems(order, model.depth, actions?.depth, d).filter((item) => item.id === 'depth-priority'),
+    ...(model.flow && order.status === 'IN_PRODUCTION' && model.can.manage ? [{ id: 'ready', label: t('action.ready'), disabled: !!readyWait, description: readyWait ? t(readyWait.key, readyWait.params) : undefined, onSelect: () => actions?.onDialog?.({ kind: 'ready' }) }] : []),
   ]
   const more = items.length > 0 ? <LineMenuButton label={t('productionTab.more', { section: t('productionTab.now.title') })} items={items} /> : null
   // owb-of6 step 1 (L4; design § 5k "Rush"): today's priority dialog opened on URGENT — drawn only where Set priority… may act (the

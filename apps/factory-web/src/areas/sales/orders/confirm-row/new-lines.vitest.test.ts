@@ -156,16 +156,17 @@ describe('the window', () => {
     expect(draw([newLine('1')], { failed: 'cn.failed' })).toContain('What you typed is still here')
     expect(draw([newLine('1')], { failed: 'cn.changed', why: [{ lineId: null, why: { key: 'cn.answered', params: { line: 'Boots' } } }] })).toContain('Boots: somebody answered it meanwhile.')
   })
-  it('a size the product does not have, for who may not change products: in the reader’s language, with its reason in the box and the act ready', () => {
+  it('a size the product does not have, for who may not change products: in the reader’s language, its tick set and the act ready', () => {
     const words = sizeOnLineOnlyWords('SUIT-1', [{ asked: '58', madeAs: '56' }])
     const anyway = [{ code: SIZE_ON_LINE_ONLY, words: words.en }]
     for (const locale of LOCALES) {
       const drawn = draw([newLine('1')], { anyway }, {}, locale)
-      const held = CATALOGUE[locale]['window-shell']!['override.reasonFirst']!
-      for (const said of [words[locale], CATALOGUE[locale][ORDER_FLOW_NS]!['cf.sizeReason']!]) expect(drawn, locale).toContain(said)
-      expect(drawn, locale).not.toContain(held)
-      // Beside another warning the one reason is the person's own: the act waits for it.
-      expect(draw([newLine('1')], { anyway: [...anyway, { code: 'CREDIT_LIMIT', words: 'Over its credit limit.' }] }, {}, locale), locale).toContain(held)
+      const shell = CATALOGUE[locale]['window-shell']!
+      expect(drawn, locale).toContain(words[locale])
+      // The page knows why (the size asked, on this line only): its tick stands already, one press goes on, no words are asked.
+      for (const held of ['override.tickFirst', 'override.reasonFirst', 'override.reason']) expect(drawn, `${locale} ${held}`).not.toContain(shell[held]!)
+      // Beside another warning every stop asks for its own yes: the act waits.
+      expect(draw([newLine('1')], { anyway: [...anyway, { code: 'CREDIT_LIMIT', words: 'Over its credit limit.' }] }, {}, locale), locale).toContain(shell['override.tickFirst']!)
     }
   })
   it('"Refuse…" asks a reason the customer reads, and holds until there is one', () => {

@@ -1,0 +1,60 @@
+{
+  "title": "Set the price",
+  "col": {
+    "what": "What",
+    "pieces": "Pieces",
+    "each": "Price for one",
+    "total": "Total"
+  },
+  "field": "Price for one: {what}",
+  "sum": "In all, without VAT",
+  "listed": "Our price before: {price}",
+  "agreed": "agreed before",
+  "ask": {
+    "title": "{customer} must say yes",
+    "words": "They get the price on their Home, with Yes and No. The order goes on meanwhile.",
+    "nobody": "Nobody of {customer} reads prices in the portal: ask them yourself."
+  },
+  "keep": {
+    "title": "Keep it for {year}",
+    "words_one": "It goes to the agreed prices of {customer} too, where they say yes. You change it on the page Prices.",
+    "words_other": "They go to the agreed prices of {customer} too, where they say yes. You change them on the page Prices."
+  },
+  "tooHigh": "{customer} finds the price too high",
+  "waits": "{customer} has not answered the last price yet. A new price asks again.",
+  "staysNote": "The order is confirmed: a price that is given stays. You can type another one later.",
+  "backNote": "You can take it back until the customer answers.",
+  "later": "Later",
+  "send": "Send the price",
+  "save": "Save the price",
+  "held": {
+    "reading": "Reading the order…",
+    "missing_one": "Type a price for {count} more line.",
+    "missing_other": "Type a price for {count} more lines.",
+    "wrong": "A price is not a number we can read.",
+    "same": "Nothing changed: type a price, or ask the customer.",
+    "closed": "This order takes no new price any more.",
+    "busy": "Saving…"
+  },
+  "problem": {
+    "read": "The order's price could not be read. Close the window and open it again.",
+    "changed": "Somebody changed this order just now. We read it again: look, then press again.",
+    "forbidden": "Your role does not set prices.",
+    "failed": "It did not go. Press again."
+  },
+  "done": {
+    "asked": "The price of {number} waits for the customer's yes.",
+    "saved": "The price of {number} is set.",
+    "undone": "The price of {number} is as it was.",
+    "kept": "The agreed price of the year was not kept. Type it on the page Prices.",
+    "answered": "The customer has answered already: set a new price."
+  },
+  "card": {
+    "MISSING": "Set the price",
+    "TOO_HIGH": "Too high for the customer: a new price",
+    "sub_one": "{number} · {customer} · {count} piece",
+    "sub_other": "{number} · {customer} · {count} pieces",
+    "press": "Set the price…"
+  },
+  "noNumber": "Order without a number"
+}

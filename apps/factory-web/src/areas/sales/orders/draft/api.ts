@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import type { SizePick } from '@nexus/factory-domain/sales/other-products/planned-sizes'
 import { newIdempotencyKey, type ApiClient } from '../../../../lib/api/client'
 import { closeProductSchema, otherKindSchema } from '../confirm-row/api'
 import type { LineTarget, NewProductBody } from '../confirm-row/model'
@@ -71,8 +72,14 @@ export interface ConfirmBody {
   map?: { lineId: string; into: ConfirmInto[] }[]
   /** Session 2 PR 4 (D3): the new products of this customer the rows name by `newProductKey`. */
   newProducts?: NewProductBody[]
-  /** owr-s2-ov2a (BLOCKS A8, A12; the override kit): "Do it anyway…" — the reason and every code the Confirm's ONE 409 named. */
+  /** owr-s2-ov2a (BLOCKS A8, A12; the override kit): each stop's yes — its tick, or its words (./questions answersBody). */
   override?: OverrideInput
+  /** What was picked for each size in words that names none. */
+  sizePicks?: SizePick[]
+  /** The window said "the price comes later". */
+  priceLater?: boolean
+  /** The customer's own order number, typed in the window. */
+  customerRef?: string
 }
 
 const confirmAnswer = z.object({
@@ -81,6 +88,8 @@ const confirmAnswer = z.object({
     salesOrderId: z.string().nullable(),
     quoteId: z.string().nullable(),
     number: z.string(),
+    /** The customer reads the news in the portal (after the Undo's seconds). */
+    told: z.boolean().optional().default(false),
     /** Session 2 PR 4: what the office reads beside what was made, in both languages; what a quote left out of the lines asked. */
     warnings: z.array(z.object({ it: z.string(), en: z.string() })),
     dropped: z.array(z.object({ seq: z.number().int(), size: z.string().nullable() })),

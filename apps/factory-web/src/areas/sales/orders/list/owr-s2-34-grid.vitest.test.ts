@@ -29,10 +29,13 @@ describe('owr-s2-34 the order row reads the API\'s two additive fields', () => {
 })
 
 describe('owr-s2-34 Urgency: Late, else Restricted, else nothing (prototype ui.js lateFlag, rec.js ordersGrid)', () => {
-  const row = (over: Partial<OrderRow>): Pick<OrderRow, 'daysLate' | 'restricted'> => ({ daysLate: null, restricted: false, ...over })
+  const row = (over: Partial<OrderRow>): Pick<OrderRow, 'daysLate' | 'late' | 'restricted'> => ({ daysLate: null, restricted: false, ...over })
   it('late wins over restricted; restricted alone; neither: null (the cell then says "—")', () => {
     expect(urgencyFlagOf(row({ daysLate: 3, restricted: true }))).toBe('late')
     expect(urgencyFlagOf(row({ daysLate: 1 }))).toBe('late')
+    // The day is not over, and the floor says it will not make it: late too.
+    expect(urgencyFlagOf(row({ daysLate: 0, late: { why: 'FLOOR_SAYS', days: 2 } }))).toBe('late')
+    expect(urgencyFlagOf(row({ daysLate: 0, late: null }))).toBeNull()
     expect(urgencyFlagOf(row({ restricted: true }))).toBe('restricted')
     expect(urgencyFlagOf(row({ daysLate: 0, restricted: false }))).toBeNull()
     expect(urgencyFlagOf(row({ daysLate: null }))).toBeNull()

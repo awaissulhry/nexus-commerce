@@ -1,3 +1,4 @@
+import { STANDING_PRINT } from '../print-start/store'
 import { ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { openRules, rulePlace, structureOf, type StructureCategory, type StructureRuleFacts } from '@nexus/factory-domain/production/structures/rules'
 import type { CommandCaller } from '../../../core/command'
@@ -62,7 +63,7 @@ export async function previewRule(caller: CommandCaller, query: RulePreviewQuery
     const withRule: StructureRuleFacts[] = [...others.slice(0, index), tried, ...others.slice(index)].map((rule, at) => ({ ...rule, sortOrder: at + 1 }))
 
     const orders = await client.salesOrder.findMany({
-      where: { companyId, status: { in: [...OPEN_ORDER_STATUSES] }, prints: { none: { kind: 'FIRST' } }, ...(partyId ? { partyId } : {}) },
+      where: { companyId, status: { in: [...OPEN_ORDER_STATUSES] }, prints: { none: STANDING_PRINT }, ...(partyId ? { partyId } : {}) },
       orderBy: { id: 'asc' },
       take: PREVIEW_READ,
       select: { id: true, number: true, companyId: true, partyId: true },

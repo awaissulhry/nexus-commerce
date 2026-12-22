@@ -87,7 +87,7 @@
   },
   "cf": {
     "windowTitle": "Conferma l’ordine",
-    "promised": "Promesso",
+    "promised": "Promettiamo",
     "promiseHint": "Prometti questo giorno. Il cliente lo vede. Cambialo poi sull'ordine con Cambia data promessa…",
     "promiseEmpty": "Scrivi il giorno che prometti, o spunta “Ancora nessuna data”.",
     "promiseAsked": "Il cliente ha chiesto questo giorno.",
@@ -112,7 +112,118 @@
     "madeNotes": "Guarda questi punti",
     "madeRead": "OK",
     "leftOutSize": "Riga {seq}: la taglia {size} non è più disponibile ed è rimasta fuori dal preventivo.",
-    "leftOut": "La riga {seq} è rimasta fuori dal preventivo: aggiungila lì."
+    "leftOut": "La riga {seq} è rimasta fuori dal preventivo: aggiungila lì.",
+    "usual": "Il nostro tempo solito: {days} giorni, dagli ultimi {count} ordini.",
+    "usualCustomer": "Il tempo solito per questo cliente: {days} giorni, dagli ultimi {count} ordini.",
+    "laterThanWanted": "Il nostro giorno solito è più tardi.",
+    "asQuote": "Come preventivo",
+    "backLater": "Puoi annullarla più tardi nell’ordine: menu, Annulla un passo…",
+    "allAnswered": "Tutto risposto",
+    "toAnswer_one": "{count} cosa a cui rispondere",
+    "toAnswer_other": "{count} cose a cui rispondere",
+    "goodToKnow": "Da sapere, niente da fare",
+    "clear": "È tutto chiaro",
+    "clearWords": "Taglie, prezzi e indirizzo ci sono.",
+    "clearNoPrice": "Taglie e indirizzo ci sono.",
+    "or": "{one} o {other}",
+    "price": {
+      "title": "Il prezzo arriva dopo",
+      "who": "{who} riceve una scheda per metterlo. Prima di allora niente fattura.",
+      "nobody": "In ufficio nessuno può ancora mettere i prezzi. Senza prezzo niente fattura."
+    },
+    "stillOpen": {
+      "title_one": "{count} dettaglio ancora aperto",
+      "title_other": "{count} dettagli ancora aperti",
+      "words": "La grafica e il modello possono iniziare."
+    },
+    "stopAsk": "Questo non lo puoi decidere tu. Chiedi a chi può.",
+    "size": {
+      "title": "Riga {line} · Quale taglia?",
+      "words": "Il cliente ha scritto “{words}”. Non è una delle nostre taglie.",
+      "measured": "Su misura",
+      "later": "Arriva dopo"
+    },
+    "q": {
+      "thisCustomer": "Questo cliente",
+      "goOn": "Vai avanti",
+      "withoutIt": "Senza",
+      "comesLater": "Arriva dopo",
+      "asOrder": "Come ordine",
+      "addIt": "Aggiungi",
+      "why": "Perché vai avanti?",
+      "whyHint": "Resta nella cronologia, con il tuo nome.",
+      "PO_NUMBER_REQUIRED": {
+        "title": "{customer} dà sempre un numero d’ordine",
+        "words": "Scrivilo, o vai avanti senza.",
+        "without": "Vai avanti senza. La fattura lo chiederà di nuovo.",
+        "field": "Il loro numero"
+      },
+      "SIZES_TO_FOLLOW": {
+        "title": "Riga {lines}: le taglie non ci sono ancora",
+        "words": "I pezzi sono contati. Le taglie possono arrivare dopo."
+      },
+      "ADDRESS_LATER": {
+        "title": "Manca l’indirizzo di consegna",
+        "words": "La spedizione lo chiede prima che la merce parta."
+      },
+      "MTM_AS_ORDER": {
+        "title": "La riga {lines} è su misura",
+        "words": "Le persone e le loro misure restano con l’ordine."
+      },
+      "OWN_DESIGN_COMPLETED": {
+        "title": "Al disegno del cliente manca qualcosa"
+      },
+      "STYLE_ARCHIVED": {
+        "title": "Questo prodotto è archiviato"
+      },
+      "COLOURWAY_NOT_ACTIVE": {
+        "title": "Questo colore non è in uso"
+      },
+      "SIZE_NOT_IN_RANGE": {
+        "title": "Il prodotto non ha ancora questa taglia"
+      },
+      "SIZE_NOT_OFFERED": {
+        "title": "Questo colore non ha ancora questa taglia"
+      },
+      "SIZE_ON_LINE_ONLY": {
+        "title": "Una taglia solo per questa riga"
+      },
+      "STYLE_NOT_SOLD": {
+        "title": "Riga {lines}: non è nel catalogo di questo cliente",
+        "words": "Puoi farlo lo stesso."
+      },
+      "SIZES_NOT_TOTAL": {
+        "title": "Riga {lines}: le taglie non fanno il totale",
+        "words": "Contano i pezzi delle taglie."
+      },
+      "SHIP_TO_ARCHIVED": {
+        "title": "L’indirizzo di consegna non è più in uso",
+        "words": "La spedizione ne chiede un altro prima che la merce parta."
+      },
+      "PARTY_BLOCKED": {
+        "title": "{customer} è bloccato"
+      },
+      "PARTY_ARCHIVED": {
+        "title": "{customer} è archiviato"
+      },
+      "ACCOUNT_ON_HOLD": {
+        "title": "{customer} è sospeso"
+      },
+      "BELOW_MINIMUM": {
+        "title": "Meno pezzi del nostro minimo"
+      }
+    },
+    "done": {
+      "toast": "{number} è confermato. Il cliente lo saprà tra 10 secondi.",
+      "undone": "{number} aspetta di nuovo il nostro sì. Il cliente non ha saputo niente.",
+      "toastQuiet": "{number} è confermato. Nessuno del cliente legge il portale: avvisali tu.",
+      "told": "Il cliente lo sa già. Apri l’ordine: menu, Annulla un passo…"
+    },
+    "waits": {
+      "CREDIT": "{number} aspetta: serve un sì per il credito del cliente. È stato chiesto.",
+      "YES": "{number} aspetta: deve dire sì una seconda persona. È stata avvisata.",
+      "MEASUREMENTS": "{number} aspetta: le misure non sono ancora controllate."
+    }
   },
   "cr": {
     "why": {
@@ -396,7 +507,9 @@
       "promised": "Promesso per il",
       "none": "Ancora nessuna data promessa.",
       "left": "Uscito dalla fabbrica",
-      "lateFlag": "In ritardo"
+      "lateFlag": "In ritardo",
+      "floorSays_one": "Il reparto dice {count} giorno di ritardo",
+      "floorSays_other": "Il reparto dice {count} giorni di ritardo"
     },
     "band": {
       "people_one": "{count} persona",
@@ -421,14 +534,7 @@
     },
     "draft": {
       "where": "Dove si trova ora",
-      "asks": "Richieste e modifiche",
-      "onUs": "In attesa da noi",
-      "waitsConfirm": "L’ordine aspetta la tua conferma",
-      "confirmAtTop": "Conferma l’ordine… è in cima alla pagina",
       "yourTurn": "tocca a te",
-      "stillOpen": "Ancora aperto",
-      "openLines": "Apri Righe",
-      "dates": "Prossime date",
       "wanted": "Richiesto per",
       "notGiven": "Non indicato",
       "promisedLater": "Si decide alla conferma dell’ordine",
@@ -657,10 +763,6 @@
         "beforeShipAbout": "Da pagare prima della spedizione · verso il {date}"
       }
     },
-    "confirm": {
-      "promiseNoteHead": "Prometti questo giorno. Il cliente lo vede.",
-      "promiseNote": "Cambialo qui ora, o più tardi sull’ordine: Produzione › “Cambia la promessa…”."
-    },
     "band": {
       "draft": "Bozza d’ordine",
       "people": "Le persone di questo ordine",
@@ -673,23 +775,7 @@
       "head": "Presso le vendite"
     },
     "draftTabs": {
-      "production": "Produzione",
-      "changes": "Modifiche",
-      "money": "Soldi",
-      "shipments": "Spedizioni",
       "files": "File",
-      "now": "Produzione ora",
-      "waiting": "In attesa",
-      "waits_one": "{count} cosa aspetta: {count} ancora da fare.",
-      "waits_other": "{count} cose aspettano: {count} ancora da fare.",
-      "nothingWaits": "Niente aspetta.",
-      "holdsOnProduction": "Blocchi e date sono in Produzione.",
-      "whatChanged": "Cosa è cambiato",
-      "noChange": "Ancora nessuna modifica.",
-      "noPrice": "Ancora nessun prezzo della fabbrica.",
-      "planStarts": "Il piano di pagamento parte quando il prezzo è impostato.",
-      "notShipped": "Non ancora spedito.",
-      "noPieceReady": "Nessun pezzo è pronto.",
       "noFiles": "Ancora nessun file, e niente è chiesto.",
       "filesCount_one": "{count} file.",
       "filesCount_other": "{count} file."
@@ -870,5 +956,101 @@
         "material": "materiale"
       }
     }
+  },
+  "tb": {
+    "menu": "Annulla un passo…",
+    "menuHint": "Quello che è stato fatto a mano",
+    "window": "Annulla un passo…",
+    "subtitle": "{number} · quello che è stato fatto a mano, dal più recente",
+    "press": "Annulla",
+    "pressMore": "Annulla…",
+    "act": {
+      "PROMISE": "Data promessa {from} → {to}",
+      "PRIORITY": "Priorità: {from} → {to}",
+      "PRINT": "Stampa e avvio",
+      "CONFIRM": "Ordine confermato"
+    },
+    "title": {
+      "PROMISE": "Annulla la data promessa",
+      "PRIORITY": "Annulla la priorità",
+      "PRINT": "Annulla stampa e avvio",
+      "CONFIRM": "Annulla la conferma"
+    },
+    "told": "il cliente lo sa",
+    "noRight": "il tuo ruolo non può",
+    "notNow": "Non ora: {why}",
+    "see": "Vedi {label}",
+    "toldWords": {
+      "PROMISE": "Il cliente conosce questo giorno. Riceve un messaggio con il giorno di prima.",
+      "PRIORITY": "Il cliente lo sa.",
+      "PRINT": "Il cliente lo sa.",
+      "CONFIRM": "Il cliente sa che è confermato. Riceve un messaggio: aspetta di nuovo il nostro sì, per ora non pagare niente."
+    },
+    "leaves": {
+      "paper": "La conferma d’ordine è andata per e-mail a {to}. Una breve e-mail dice che per ora non vale.",
+      "deposit": "L’acconto non è più chiesto. Il prossimo sì lo chiede di nuovo.",
+      "teams": "Le squadre restano sull’ordine.",
+      "drafts": "Le bozze degli ordini di lavoro restano: {numbers}."
+    },
+    "why": "Perché",
+    "whyHint": "Resta nella cronologia, con il tuo nome.",
+    "reasonFirst": "Prima scrivi perché (almeno 3 lettere).",
+    "promiseReason": "Annullata",
+    "priorityReason": "Priorità annullata",
+    "nothingDeleted": "Non si cancella niente. Ogni annullamento è una riga in Modifiche.",
+    "empty": "Non c’è niente fatto a mano da annullare.",
+    "readFailed": "Lettura non riuscita. Chiudi e riprova.",
+    "busy": "Sto lavorando…",
+    "done": {
+      "PROMISE": "{number} ha di nuovo il giorno di prima.",
+      "PRIORITY": "{number} ha di nuovo la priorità di prima.",
+      "PRINT": "L’avvio di {number} è annullato. Buttate le schede stampate: non valgono.",
+      "CONFIRM": "{number} aspetta di nuovo il nostro sì."
+    },
+    "priority": {
+      "LOW": "bassa",
+      "NORMAL": "normale",
+      "HIGH": "alta",
+      "URGENT": "urgente"
+    },
+    "confirmAgain": "Conferma l’ordine…",
+    "stop": "Chiedi alla produzione di fermarlo…",
+    "stopTitle": "Per favore fermate {number}",
+    "stopBody": "Per favore fermate il lavoro su {number}. Perché: ",
+    "stopSend": "Chiedi",
+    "factsMenu": "Cambia i dati, apri i collegamenti",
+    "change": "Cambia…",
+    "plan": "Piano e materiale",
+    "planHint": "date, materiale, fogli, il percorso di ogni riga",
+    "facts": {
+      "title": "Dati e collegamenti",
+      "theirNumber": "Il loro numero",
+      "goesTo": "Va a",
+      "madeFrom": "Nato da",
+      "quote": "Preventivo {number}",
+      "office": "Scritto dall’ufficio",
+      "more": "Altri dati e collegamenti"
+    }
+  },
+  "bp": {
+    "title": "Prima della stampa",
+    "stops": "La stampa lo aspetta.",
+    "warns": "Puoi stampare lo stesso.",
+    "priceLater": "La stampa non aspetta. Senza prezzo niente fattura.",
+    "price_one": "Riga {lines}: manca il prezzo",
+    "price_other": "Righe {lines}: manca il prezzo",
+    "material_one": "Manca {count} materiale",
+    "material_other": "Mancano {count} materiali",
+    "solves": "Chi lo risolve:",
+    "solver": {
+      "WAREHOUSE": "Magazzino",
+      "COMPLIANCE": "Conformità",
+      "PRODUCTS": "Prodotti",
+      "PRODUCTION": "Produzione",
+      "FINANCE": "Amministrazione",
+      "QUALITY": "Qualità",
+      "OFFICE": "Tu, su questo ordine"
+    },
+    "noList": "Manca la lista dei materiali: nessuno può dire cosa manca"
   }
 }
