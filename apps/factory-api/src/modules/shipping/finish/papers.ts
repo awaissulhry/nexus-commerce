@@ -50,37 +50,48 @@ async function pictureAsPdf(bytes: Buffer): Promise<Buffer> {
   return Buffer.concat(chunks)
 }
 
-export async function papersPdf(files: FilesRuntime, callers: PackCallers, shipmentId: string, idempotencyKey?: string): Promise<{ pdf: Buffer; fileName: string }> {
+/** The papers of one shipment, in their order: the courier's own label, then the ones that are ours. */
+async function partsOf(files: FilesRuntime, callers: PackCallers, shipmentId: string, idempotencyKey?: string): Promise<{ readonly number: string; readonly theirs: Uint8Array[]; readonly ours: Uint8Array[] }> {
   const { caller } = callers
   const context = officeContextOf(caller)
   const shipment = await caller.withClient((client) => readShipment(client, shipmentId))
   assertMay(context, SHIPPING_PACK, SHIPPING_PACK, shipment)
-  const parts: Uint8Array[] = []
-  const read = async (file: { readonly contentType: string; readonly storeAccountId: string; readonly storageKey: string }) => {
+  const read = async (file: { readonly contentType: string; readonly storeAccountId: string; readonly storageKey: string }): Promise<Uint8Array[]> => {
     const bytes = await files.storage.read(caller, file.storeAccountId, file.storageKey, PACK_MAX_BYTES)
-    if (!bytes) return
-    if (file.contentType === 'application/pdf') parts.push(bytes)
-    else if (PICTURES.includes(file.contentType)) parts.push(await pictureAsPdf(Buffer.from(bytes)))
+    if (!bytes) return []
+    if (file.contentType === 'application/pdf') return [bytes]
+    return PICTURES.includes(file.contentType) ? [await pictureAsPdf(Buffer.from(bytes))] : []
   }
-  for (const label of await courierLabelFilesOf(caller, shipment!)) await read(label)
+  const theirs: Uint8Array[] = []
+  for (const label of await courierLabelFilesOf(caller, shipment!)) theirs.push(...(await read(label)))
+  const ours: Uint8Array[] = []
   const bench = await caller.withClient((client) => readBench(client, shipment!.id))
   const filled = bench.parcels.filter((parcel) => bench.lines.some((line) => line.parcelId === parcel.id))
-  if (filled.length > 0) parts.push((await marksPdfOf(callers, shipment!.id, { parcelIds: filled.map((parcel) => parcel.id) }, idempotencyKey ? `${idempotencyKey}.labels` : undefined)).pdf)
+  if (filled.length > 0) ours.push((await marksPdfOf(callers, shipment!.id, { parcelIds: filled.map((parcel) => parcel.id) }, idempotencyKey ? `${idempotencyKey}.labels` : undefined)).pdf)
   const note = await caller.withClient(async (client) => {
     const live = await liveDdtOf(client, shipment!.id)
     const fileId = live ? await pdfFileIdOf(client, live.id) : null
     return fileId ? client.storedFile.findUnique({ where: { id: fileId }, select: FILE }) : null
   })
-  if (note) await read(note)
-  if (parts.length === 0) throw new DomainError('invalid_state', 'There is no paper of this shipment yet: pack it first.', [{ path: 'papers', message: 'There is no paper of this shipment yet: pack it first.' }])
+  if (note) ours.push(...(await read(note)))
+  return { number: shipment!.number, theirs, ours }
+}
+
+export async function papersPdf(files: FilesRuntime, callers: PackCallers, shipmentIds: readonly string[], idempotencyKey?: string): Promise<{ pdf: Buffer; fileName: string }> {
+  const all: Awaited<ReturnType<typeof partsOf>>[] = []
+  for (const [index, shipmentId] of [...new Set(shipmentIds)].entries()) all.push(await partsOf(files, callers, shipmentId, idempotencyKey ? `${idempotencyKey}.${index}` : undefined))
+  const words = 'There is no paper of this shipment yet: pack it first.'
+  if (all.every((entry) => entry.theirs.length + entry.ours.length === 0)) throw new DomainError('invalid_state', words, [{ path: 'papers', message: words }])
+  const title = `${all.map((entry) => entry.number).join(', ')} label and note`
+  const merged = (parts: readonly Uint8Array[]) => ({ pdf: mergePdfs(parts, { title, maxPages: PACK_MAX_PAGES }).pdf, fileName: `${title.replace(/[\\/]/g, '-').slice(0, 120)}.pdf` })
   try {
-    return { pdf: mergePdfs(parts, { title: `${shipment!.number} label and note`, maxPages: PACK_MAX_PAGES }).pdf, fileName: `${shipment!.number.replace(/[\\/]/g, '-')} label and note.pdf` }
+    return merged(all.flatMap((entry) => [...entry.theirs, ...entry.ours]))
   } catch (error) {
     // A courier's file that can not be joined never keeps the box label and the note from printing.
     if (!(error instanceof PdfMergeError)) throw error
-    const ours = parts.slice(-(Number(filled.length > 0) + Number(note !== null)))
-    if (ours.length === 0 || ours.length === parts.length) throw new DomainError('conflict', `The papers can not be joined: ${error.message}`, [{ path: 'papers', message: error.message }])
-    return { pdf: mergePdfs(ours, { title: `${shipment!.number} label and note`, maxPages: PACK_MAX_PAGES }).pdf, fileName: `${shipment!.number.replace(/[\\/]/g, '-')} label and note.pdf` }
+    const ours = all.flatMap((entry) => entry.ours)
+    if (ours.length === 0 || all.every((entry) => entry.theirs.length === 0)) throw new DomainError('conflict', `The papers can not be joined: ${error.message}`, [{ path: 'papers', message: error.message }])
+    return merged(ours)
   }
 }
 

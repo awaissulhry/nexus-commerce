@@ -30,7 +30,7 @@ export default defineRoutes('shipping.finish', manifest, async (app) => {
   app.post('/shipping/packing/:shipmentId/take-back', { schema: takeBackContract }, async (request) => takeBack(processCarrier, request, request.params.shipmentId, request.body, idempotencyKeyFrom(request)))
 
   app.post('/shipping/packing/:shipmentId/papers', { schema: papersContract }, async (request, reply) => {
-    const { pdf, fileName } = await papersPdf(processFiles(), { caller: request, system: systemCallerOf(request) }, request.params.shipmentId, idempotencyKeyFrom(request))
+    const { pdf, fileName } = await papersPdf(processFiles(), { caller: request, system: systemCallerOf(request) }, [request.params.shipmentId, ...(request.body.and ?? [])], idempotencyKeyFrom(request))
     return reply.type('application/pdf').header('content-disposition', attachmentDisposition(fileName)).header('cache-control', 'no-store').send(pdf)
   })
 

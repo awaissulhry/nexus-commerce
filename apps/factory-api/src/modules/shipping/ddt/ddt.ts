@@ -16,6 +16,7 @@ import { checkWarnings, passedWarningsAfter } from '../../../platform/audit/pass
 import { leftWarningsAfter, leftWarningsOfShipment } from '@nexus/factory-domain/shipping/shipments/left-warnings'
 import { leavingWarningsOf } from '../warehouse-leg/payment'
 import { legOf } from '../warehouse-leg/store'
+import { seenAtPacking } from '../finish/seen'
 // B-OS-014, B-OS-017 (order shipments tab): the goods handed over at a typed time; "this shipment travels without a DDT".
 import { ddtNotNeededWords, ddtRequiredRefusal } from '@nexus/factory-domain/shipping/ddt'
 import { handOverTimeProblems } from '@nexus/factory-domain/shipping/shipments'
@@ -552,7 +553,7 @@ export async function shipInCommand(
   // ── end B-OS-014 ──
   // owb- (S3 ss1 step 1.4; settle L2, R39 (a)): to the customer, an open before-shipping payment step is a warning passed on (409
   // in words until the body's `overrides` names it; then this row keeps `passedWarnings`); to our own warehouse first, none.
-  const passed = checkWarnings(await leavingWarningsOf(tools.tx, current, { toOurWarehouse: (await legOf(tools.tx, current.id)) !== null }), body.overrides)
+  const passed = checkWarnings(await leavingWarningsOf(tools.tx, current, { toOurWarehouse: (await legOf(tools.tx, current.id)) !== null }), [...(body.overrides ?? []), ...(await seenAtPacking(tools.tx, current))])
   const serials = await shipGoods(tools, current, { periodLockOverride: body.periodLockOverride, ...(shippedAt ? { shippedAt } : {}) /* B-OS-014 */, collectionChecked: true /* owr-ov-d2 */ })
   tools.audit({
     recordType: 'Shipment',

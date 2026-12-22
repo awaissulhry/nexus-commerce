@@ -217,7 +217,7 @@ export function noCarrierOf(phase: Phase, carrier: { readonly chip: CarrierChip 
   return null
 }
 
-export type FootAct = { readonly kind: 'ship'; readonly words: 'shipNow' | 'ship' | 'anyway' } | { readonly kind: 'arrived' } | { readonly kind: 'delivered' } | null
+export type FootAct = { readonly kind: 'pack' | 'paper' } | { readonly kind: 'ship'; readonly words: 'shipNow' | 'ship' | 'anyway' } | { readonly kind: 'arrived' } | { readonly kind: 'delivered' } | null
 
 /** The door beside the foot's act (owr-b-69: + Undo delivered… / Undo returned… on a delivered or returned shipment). */
 export type FootMore = 'pack' | 'unpack' | 'undoDelivered' | 'undoReturned' | null
@@ -236,7 +236,7 @@ export const DELIVERY_UNDO_RIGHT = 'shipping.delivery.undo'
 export const undoMayOf = (status: ShipmentStatus, permissions: readonly string[]): UndoMay => (permissions.includes(DELIVERY_UNDO_RIGHT) && (status === 'DELIVERED' || status === 'RETURNED') ? status : null)
 
 /**
- * The foot (ship.js shipModal): a draft → Mark as packed + **Ship it now** · packed → Unpack + **Ship it** · shipped → Close + **It
+ * The foot (ship.js shipModal): a draft → **Pack…** (who packs), else Mark as packed + **Ship it now** · packed → Unpack + **Ship it** · shipped → Close + **It
  * arrived at the warehouse** (our warehouse first) or **Mark delivered** · else Close. A hold, or no pack-and-send right: Close only (a
  * planner reads "The shipping person packs and sends it."). After a 409 of warnings, the ship act says "Ship it anyway".
  * owr-s3-17 (honest UI): `legUnknown` — the read of the leg to our warehouse failed. A shipment that left then offers NEITHER act: which
@@ -245,13 +245,16 @@ export const undoMayOf = (status: ShipmentStatus, permissions: readonly string[]
  * read with Try again.
  * owr-b-69 (BLOCKS D47): delivered or returned → Close + **Undo delivered…** / **Undo returned…** beside it, for who may (`undo`).
  */
-export function footOf(phase: Phase, input: { readonly held: boolean; readonly rights: Rights; readonly toOurWarehouse: boolean; readonly arrivedMay: boolean; readonly deliveredMay: boolean; readonly warnings: readonly OrderWarningKind[] | null; readonly legUnknown?: boolean; /* owr-b-69 */ readonly undo?: UndoMay }): { readonly act: FootAct; readonly more: FootMore; readonly planner: boolean } {
+export function footOf(phase: Phase, input: { readonly held: boolean; readonly rights: Rights; readonly toOurWarehouse: boolean; readonly arrivedMay: boolean; readonly deliveredMay: boolean; readonly warnings: readonly OrderWarningKind[] | null; readonly legUnknown?: boolean; /* owr-b-69 */ readonly undo?: UndoMay; /** The window "Pack…" is there for this person (shipping.pack); packed, its delivery note is missing. */ readonly packs?: boolean; readonly noPaper?: boolean }): { readonly act: FootAct; readonly more: FootMore; readonly planner: boolean } {
   const planner = input.rights.plan && !input.rights.send && phase !== 'done'
   // owr-b-69 (BLOCKS D47): delivered or returned — Close · Undo delivered… / Undo returned… beside it, for who holds its OWN right (not pack
   // and send); its stops are the API's, said after the press.
   if (phase === 'done') return { act: null, more: input.undo === 'DELIVERED' ? 'undoDelivered' : input.undo === 'RETURNED' ? 'undoReturned' : null, planner }
   if (!input.rights.send) return { act: null, more: null, planner }
   const anyway = (input.warnings ?? []).length > 0
+  // Who packs has ONE way from here to the paper and the label: the window "Pack…" (pieces, weights, who brings it, "It leaves now").
+  if (!input.held && input.packs && phase === 'draft') return { act: { kind: 'pack' }, more: null, planner }
+  if (!input.held && input.packs && phase === 'packed' && input.noPaper) return { act: { kind: 'paper' }, more: 'unpack', planner }
   if (!input.held && phase === 'draft') return { act: { kind: 'ship', words: anyway ? 'anyway' : 'shipNow' }, more: 'pack', planner }
   if (!input.held && phase === 'packed') return { act: { kind: 'ship', words: anyway ? 'anyway' : 'ship' }, more: 'unpack', planner }
   if (phase === 'shipped') {

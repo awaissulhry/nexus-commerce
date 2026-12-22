@@ -208,6 +208,51 @@ describe('goods nobody planned', () => {
   })
 })
 
+describe('what the Shipping page reads of a packed shipment', () => {
+  // From here on the declaration and the paper for the user are on file: goods may leave.
+  beforeAll(() => w.filePapers(), 60_000)
+
+  it('its paper, its package, its weight; and how many of its garments are released', async () => {
+    const shipment = await draft([{ colour: 'RED', size: '52', quantity: 2 }])
+    const row = async () => ((await get('warehouse', '/shipping/shipments?open=true&limit=100')).body.shipments as Json[]).find((entry) => entry.id === shipment.id)!
+    expect(await row()).toMatchObject({ status: 'DRAFT', ddt: null, ddtRequired: true, package: null })
+    const done = await post('warehouse', path(shipment.id, 'finish'), { boxes: [{ grossWeightKg: '2.5' }] })
+    expect(done.status, done.text).toBe(200)
+    expect(await row()).toMatchObject({ status: 'PACKED', ddt: { number: done.body.note.number }, grossWeightKg: '2.5000', version: done.body.shipment.version })
+    const read = async () => (await get('warehouse', `/shipping/shipments/${shipment.id}`)).body.shipment
+    expect(await read()).toMatchObject({ garments: 2, releasedGarments: 2 })
+    // A release taken back since: the count says so, never a tick for all.
+    await w.force(`UPDATE "QualityRelease" SET quantity = quantity - 1 WHERE id = (SELECT id FROM "QualityRelease" WHERE "workOrderSizeId" = $1 ORDER BY id DESC LIMIT 1)`, [shipment.cells[0]])
+    expect(await read()).toMatchObject({ garments: 2, releasedGarments: 1 })
+    await w.force(`UPDATE "QualityRelease" SET quantity = quantity + 1 WHERE id = (SELECT id FROM "QualityRelease" WHERE "workOrderSizeId" = $1 ORDER BY id DESC LIMIT 1)`, [shipment.cells[0]])
+  })
+
+  it('a payment seen and passed at the packing is not asked again when it leaves; one nobody saw is', async () => {
+    const [milestone] = [newId()]
+    await w.force(`INSERT INTO "SalesOrderMilestone" (id, "tenantId", "companyId", "orderId", "partyId", seq, kind, amount, status) SELECT $1, o."tenantId", o."companyId", o.id, o."partyId", 90, 'BEFORE_SHIPPING', 10000, 'OPEN' FROM "SalesOrder" o WHERE o.id = $2`, [milestone, w.orders.alpha2])
+    const leaves = async (overrides?: string[]) => {
+      const shipment = await draft([{ colour: 'BLK', size: '50', quantity: 1 }])
+      const done = await post('warehouse', path(shipment.id, 'finish'), { boxes: [{ grossWeightKg: '1' }], ...(overrides ? { overrides } : {}) })
+      expect(done.status, done.text).toBe(200)
+      const answer = await post('warehouse', `/shipping/shipments/${shipment.id}/ship`, { version: done.body.shipment.version })
+      return { status: answer.status, asks: (answer.body.error?.issues ?? []).map((issue: Json) => issue.path), now: (await stateOf(shipment.id)).status }
+    }
+    expect(await leaves()).toEqual({ status: 409, asks: ['warning/PAYMENT_DUE_AT_SHIP'], now: 'PACKED' })
+    expect(await leaves(['PAYMENT_DUE_AT_SHIP'])).toEqual({ status: 200, asks: [], now: 'SHIPPED' })
+    await w.force(`DELETE FROM "SalesOrderMilestone" WHERE id = $1`, [milestone])
+  })
+
+  it('the papers of several come as one PDF; another customer’s among them is not found', async () => {
+    const [one, two] = [await draft([{ colour: 'RED', size: '50', quantity: 1 }]), await draft([{ colour: 'RED', size: '54', quantity: 1 }])]
+    for (const each of [one, two]) expect((await post('warehouse', path(each.id, 'finish'), { boxes: [{ grossWeightKg: '1' }] })).status).toBe(200)
+    expect(String(await post('warehouse', path(one.id, 'papers'), { and: [two.id] }).catch((error: unknown) => error))).toMatch(/PDF|JSON|Unexpected/)
+    const printed = await w.admin<Json>(`SELECT "marksPrintedAt" FROM "Parcel" WHERE "shipmentId" = ANY ($1::uuid[])`, [[one.id, two.id]])
+    expect(printed).toHaveLength(2)
+    expect(printed.every((box) => box.marksPrintedAt !== null)).toBe(true)
+    expect((await post('warehouse', path(one.id, 'papers'), { and: [newId()] })).status).toBe(404)
+  })
+})
+
 describe('one packer for one box', () => {
   it('names who has it, and lets another take it over on purpose', async () => {
     const shipment = await draft([{ colour: 'BLK', size: '50', quantity: 1 }])

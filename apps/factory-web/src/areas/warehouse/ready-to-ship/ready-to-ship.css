@@ -150,20 +150,55 @@
 }
 .fw-rts-sp { flex: 1 1 auto; }
 
-/* the shipments part */
-.fw-rts-chips {
+/* the page's one card: the tabs, Find and ⋯ in one head, the tab's list under it */
+.fw-rts-desk {
+  border: 1px solid var(--nds-border-subtle);
+  border-radius: var(--nds-radius-xl);
+  background: var(--nds-surface);
+  min-width: 0;
+}
+.fw-rts-head {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--nds-space-6);
-  margin-bottom: var(--nds-space-10);
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 var(--nds-space-12);
+  padding: 0 var(--nds-space-16);
+  border-bottom: 1px solid var(--nds-border-subtle);
+}
+.fw-rts-head > :first-child {
+  flex: 1 1 320px;
   min-width: 0;
 }
-.fw-rts-ships {
+.fw-rts-head .nds-tabs { border-bottom: 0; }
+.fw-rts-tools {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: var(--nds-space-8);
+  padding: var(--nds-space-6) 0;
+}
+.fw-rts-find { width: 220px; }
+.fw-rts-body { container: sec / inline-size; padding: var(--nds-space-16); min-width: 0; }
+.fw-rts-body .fw-ows { padding: 0; }
+.fw-rts-gt {
   display: flex;
-  flex-direction: column;
-  gap: var(--nds-space-6);
-  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nds-space-8);
 }
+.fw-rts-gt h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--nds-space-8);
+  margin: 0;
+  font-size: var(--nds-font-size-md);
+  font-weight: var(--nds-font-weight-semibold);
+}
+.fw-rts-all { color: var(--nds-text-link); }
+
+/* one shipment */
 .fw-rts-ship {
   display: flex;
   flex-wrap: wrap;
@@ -171,11 +206,14 @@
   gap: var(--nds-space-6) var(--nds-space-10);
   padding: var(--nds-space-10) var(--nds-space-12);
   border: 1px solid var(--nds-border-subtle);
+  border-left: 4px solid var(--nds-border-strong);
   border-radius: var(--nds-radius-lg);
-  background: var(--nds-surface-sunken);
-  font-size: var(--nds-font-size-sm);
+  background: var(--nds-surface);
   min-width: 0;
 }
+.fw-rts-ship.is-packed,
+.fw-rts-ship.is-shipped { border-left-color: var(--nds-info); }
+.fw-rts-ship.is-delivered { border-left-color: var(--nds-success); }
 .fw-rts-sicon {
   display: inline-flex;
   color: var(--nds-text-muted);
@@ -186,8 +224,11 @@
   gap: var(--nds-space-2);
   flex: 1 1 240px;
   min-width: 0;
+  color: inherit;
+  text-decoration: none;
   overflow-wrap: anywhere;
 }
+.fw-rts-smain:hover b { text-decoration: underline; }
 .fw-rts-ssmall {
   font-size: var(--nds-font-size-xs);
   color: var(--nds-text-muted);
@@ -218,6 +259,13 @@
   border-radius: 999px;
   background: var(--nds-primary-soft);
   color: var(--nds-primary);
+}
+
+@media (max-width: 720px) {
+  .fw-rts-tools { flex: 1 1 100%; }
+  .fw-rts-find { flex: 1 1 auto; width: auto; }
+  .fw-rts-head { padding: 0 var(--nds-space-10); }
+  .fw-rts-body { padding: var(--nds-space-10); }
 }
 
 @container sec (max-width: 520px) {

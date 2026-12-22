@@ -1,6 +1,5 @@
 import { GATES_OVERRIDE } from '@nexus/factory-domain/compliance/requirements/permissions'
 import { DomainError, ForbiddenError, ValidationError } from '@nexus/factory-domain/core/errors'
-import { ORDER_WARNING_KINDS, type OrderWarningKind } from '@nexus/factory-domain/sales/warnings/kinds'
 import { finishRefusalPath, takeBackRefusal, TAKEN_BACK_WORDS, type FinishNote } from '@nexus/factory-domain/shipping/finish/rules'
 import { cartonMarkCode } from '@nexus/factory-domain/shipping/cartons/marks'
 import { SHIPPING_LABELS_VOID } from '@nexus/factory-domain/shipping/labels/permissions'
@@ -25,6 +24,7 @@ import { cancelInCommand, draftInCommand, planNewShipment } from '../shipments/s
 import { readShipment, type ShipmentHeader } from '../store'
 import { assertWeighed, finishRefused, putInBoxes, sayTransport, takeSerials, weighBoxes } from './boxes'
 import type { FinishBody, FinishNewBody } from './contract'
+import { FINISH_ACTION } from './seen'
 
 /**
  * The end of the packing in ONE press (rules factory-domain shipping/finish):
@@ -48,9 +48,6 @@ export interface FinishDeps {
   readonly files: FilesRuntime
   readonly onError?: ((error: unknown) => void) | undefined
 }
-
-/** The press's part of the audit row: the warnings about the leaving that were seen here ("It left" does not ask them again). */
-export const FINISH_ACTION = 'shipping.finishBox'
 
 interface Plan {
   readonly context: ShippingContext
@@ -180,14 +177,6 @@ async function answerOf(deps: FinishDeps, callers: PackCallers, done: { readonly
     note: { state: done.note, id: live?.id ?? null, number: live?.number ?? null, fileId: file?.file?.id ?? null, ...paper },
     left: done.left,
   }
-}
-
-/** The warnings about the leaving somebody saw and passed when this shipment was packed last ("It left" asks only new ones). */
-export async function seenAtPacking(tx: CommandTx, shipment: Pick<ShipmentHeader, 'id' | 'packedAt'>): Promise<OrderWarningKind[]> {
-  if (!shipment.packedAt) return []
-  const row = await tx.auditLog.findFirst({ where: { recordType: 'Shipment', recordId: shipment.id, action: FINISH_ACTION, at: { gte: shipment.packedAt } }, orderBy: { at: 'desc' }, select: { after: true } })
-  const seen = (row?.after as { seen?: readonly string[] } | null)?.seen ?? []
-  return ORDER_WARNING_KINDS.filter((kind) => seen.includes(kind))
 }
 
 export interface TakeBackBody {

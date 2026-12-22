@@ -1,0 +1,38 @@
+{
+  "act": {
+    "left": "It left",
+    "back": "Take back"
+  },
+  "done": {
+    "left_one": "{numbers} left. The customer hears it in 10 seconds.",
+    "left_other": "{count} left: {numbers}. The customers hear it in 10 seconds.",
+    "undone_one": "{numbers} is here again. It waits for the driver.",
+    "undone_other": "{numbers} are here again. They wait for the driver."
+  },
+  "undo": {
+    "reason": "Undone right after the press"
+  },
+  "stays": "{number} stays here. {why}",
+  "problem": {
+    "lost": "No answer came. Look at the row before you press again.",
+    "moved": "Somebody changed it meanwhile. Press again.",
+    "forbidden": "Your role does not do this. Ask the warehouse.",
+    "said": "It can not leave now."
+  },
+  "back": {
+    "title": "Take back {number}?",
+    "sub": "It is marked as left",
+    "what": "The pieces are here again and it waits for the driver. The delivery note stays valid.",
+    "why": "Why",
+    "whyHint": "It stays in the history of the shipment and of the order.",
+    "whyFirst": "Say why first.",
+    "reading": "One moment…",
+    "unread": "This could not be read. Close it and try again.",
+    "notOffered": "It can not be taken back from here.",
+    "ready": {
+      "driver": "The driver did not take it",
+      "wrong": "The wrong box was marked",
+      "more": "A piece must still go in"
+    }
+  }
+}

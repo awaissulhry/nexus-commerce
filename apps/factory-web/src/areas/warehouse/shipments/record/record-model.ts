@@ -87,6 +87,8 @@ export interface ShipmentRecordModel {
   changed: { at: string } | null
   notice: { tone: 'success' | 'warning' | 'danger' | 'info'; words: Phrase; detail?: string | null } | null
   busy: boolean
+  /** Packs, and says who brings it: "Pack…" is ONE window from here to the paper and the label. */
+  packs?: boolean
   dialog: RecordDialog | null
   dialogProblem: { words: Phrase; detail?: string | null } | null
   /** The DDT form (the issue dialog), and the last buy's outcome / the last sent links (the dialogs' receipts). */
@@ -115,6 +117,11 @@ export interface ShipmentRecordActions {
   onDialog?: (dialog: RecordDialog | null) => void
   // Lines & cartons
   onPack?: () => void
+  onPackWindow?: () => void
+  /** The goods left now: one press, with Undo. */
+  onLeft?: () => void
+  /** The note is annulled, the label void, the boxes open again. */
+  onTakeBackPack?: () => void
   onUnpack?: () => void
   onLineQuantity?: (lineId: string, quantity: number) => void
   onRemoveLine?: (lineId: string) => void

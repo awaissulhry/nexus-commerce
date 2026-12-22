@@ -1,0 +1,38 @@
+{
+  "act": {
+    "left": "È partita",
+    "back": "Riprendi"
+  },
+  "done": {
+    "left_one": "{numbers} è partita. Il cliente lo sa tra 10 secondi.",
+    "left_other": "Ne sono partite {count}: {numbers}. I clienti lo sanno tra 10 secondi.",
+    "undone_one": "{numbers} è di nuovo qui. Aspetta l'autista.",
+    "undone_other": "{numbers} sono di nuovo qui. Aspettano l'autista."
+  },
+  "undo": {
+    "reason": "Annullato subito dopo aver premuto"
+  },
+  "stays": "{number} resta qui. {why}",
+  "problem": {
+    "lost": "Non è arrivata risposta. Guarda la riga prima di premere di nuovo.",
+    "moved": "Nel frattempo qualcuno l'ha cambiata. Premi di nuovo.",
+    "forbidden": "Il tuo ruolo non lo fa. Chiedi al magazzino.",
+    "said": "Ora non può partire."
+  },
+  "back": {
+    "title": "Riprendere {number}?",
+    "sub": "È segnata come partita",
+    "what": "I pezzi sono di nuovo qui e la spedizione aspetta l'autista. Il documento di trasporto resta valido.",
+    "why": "Perché",
+    "whyHint": "Resta nella storia della spedizione e dell'ordine.",
+    "whyFirst": "Prima di' perché.",
+    "reading": "Un momento…",
+    "unread": "Non è stato possibile leggerlo. Chiudi e riprova.",
+    "notOffered": "Da qui non si può riprendere.",
+    "ready": {
+      "driver": "L'autista non l'ha presa",
+      "wrong": "È stata segnata la scatola sbagliata",
+      "more": "Deve entrare ancora un pezzo"
+    }
+  }
+}

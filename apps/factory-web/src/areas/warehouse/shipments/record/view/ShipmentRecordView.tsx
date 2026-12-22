@@ -134,11 +134,16 @@ function ReadyRecord({ shipment, model, actions, thread, trackingLink, depth, le
   const step = nextStep(depth?.noLabels ? { ...facts, labels: { toLabel: 0, parcels: [] } } : facts, model.can)
   // B-W2b-410: a hold in force stops packing, labels and the hand-over (the DB refuses them): the primary says why.
   const holdHeld = depth?.stepHeld && step.kind && step.kind !== 'issueDdt' ? depth.stepHeld : null
-  const stepHeld = step.held ? t(step.held.key, step.held.params) : (holdHeld ?? (model.busy ? t('held.busy') : null))
+  // Who packs has ONE window from here to the paper and the label; the goods leave with one press (another time: in ⋯).
+  const byWindow = model.packs === true && (step.kind === 'pack' || (step.kind === 'issueDdt' && !step.held))
+  const leavesNow = step.kind === 'handOver' && !step.held && actions?.onLeft !== undefined
+  const stepHeld = byWindow ? (step.kind === 'pack' ? (holdHeld ?? null) : null) ?? (model.busy ? t('held.busy') : null) : step.held ? t(step.held.key, step.held.params) : (holdHeld ?? (model.busy ? t('held.busy') : null))
   const checks = readyChecks(facts)
   const runStep = () => {
     if (!step.kind || stepHeld) return
-    if (step.kind === 'pack') actions?.onPack?.()
+    if (byWindow) actions?.onPackWindow?.()
+    else if (leavesNow) actions?.onLeft?.()
+    else if (step.kind === 'pack') actions?.onPack?.()
     else actions?.onDialog?.({ kind: STEP_DIALOG[step.kind] })
   }
 
@@ -157,7 +162,8 @@ function ReadyRecord({ shipment, model, actions, thread, trackingLink, depth, le
       if (event.metaKey || event.ctrlKey || event.altKey) return
       if (event.key === 'd' && step.kind === 'issueDdt' && !stepHeld) {
         event.preventDefault()
-        actions?.onDialog?.({ kind: 'issueDdt' })
+        if (byWindow) actions?.onPackWindow?.()
+        else actions?.onDialog?.({ kind: 'issueDdt' })
       } else if (event.key === 'l' && step.kind === 'buyLabels' && !stepHeld) {
         event.preventDefault()
         actions?.onDialog?.({ kind: 'buyLabels' })
@@ -196,7 +202,7 @@ function ReadyRecord({ shipment, model, actions, thread, trackingLink, depth, le
   const primary = step.kind ? (
     <Button size="sm" variant="primary" heldReason={stepHeld} onClick={runStep} aria-keyshortcuts={step.kind === 'issueDdt' ? 'd Meta+Enter' : step.kind === 'buyLabels' ? 'l Meta+Enter' : 'Meta+Enter Control+Enter'}>
       {/* B-W2b-F50: in test mode the step makes TEST labels (nothing bought): "Make 2 test labels". */}
-      {t(step.kind === 'buyLabels' && model.labels?.value?.testMode === true ? 'step.buyLabelsTest' : `step.${step.kind}`, { number: model.preview?.value?.expectedNumber ?? '', count: model.labels?.value?.toLabel ?? shipment.parcels.filter((parcel) => !parcel.trackingNumber).length })}
+      {t(byWindow ? (step.kind === 'pack' ? 'step.packWindow' : 'step.paper') : leavesNow ? 'step.left' : step.kind === 'buyLabels' && model.labels?.value?.testMode === true ? 'step.buyLabelsTest' : `step.${step.kind}`, { number: model.preview?.value?.expectedNumber ?? '', count: model.labels?.value?.toLabel ?? shipment.parcels.filter((parcel) => !parcel.trackingNumber).length })}
     </Button>
   ) : null
 
@@ -206,7 +212,8 @@ function ReadyRecord({ shipment, model, actions, thread, trackingLink, depth, le
   const more: MenuItemDef[] = [
     ...(shipment.status === 'DRAFT' || shipment.status === 'PACKED' ? [{ id: 'delivery', label: t('action.delivery'), disabled: !!deliveryHeld, description: deliveryHeld ?? undefined, onSelect: () => actions?.onDialog?.({ kind: 'delivery' }) }] : []),
     ...(liveDdt ? [{ id: 'annul', label: t('action.annul', { number: liveDdt.number }), disabled: !!annulHeld, description: annulHeld ?? undefined, onSelect: () => actions?.onDialog?.({ kind: 'annulDdt', ddtId: liveDdt.id }) }] : []),
-    ...(shipment.status === 'PACKED' && model.can.pack ? [{ id: 'unpack', label: t('action.unpack'), disabled: !!liveDdt || shipment.parcels.some((parcel) => parcel.trackingNumber), description: liveDdt ? t('held.unpackDdt') : shipment.parcels.some((parcel) => parcel.trackingNumber) ? t('held.unpackLabels') : undefined, onSelect: () => actions?.onDialog?.({ kind: 'unpack' }) }] : []),
+    ...(leavesNow ? [{ id: 'leftAt', label: t('action.leftAt'), disabled: !!stepHeld, description: stepHeld ?? undefined, onSelect: () => actions?.onDialog?.({ kind: 'handOver' as const }) }] : []),
+    ...(shipment.status === 'PACKED' && model.packs === true && (liveDdt || shipment.parcels.some((parcel) => parcel.trackingNumber)) ? [{ id: 'takeBack', label: t('action.takeBackPack'), disabled: model.busy === true, onSelect: () => actions?.onTakeBackPack?.() }] : shipment.status === 'PACKED' && model.can.pack ? [{ id: 'unpack', label: t('action.unpack'), disabled: !!liveDdt || shipment.parcels.some((parcel) => parcel.trackingNumber), description: liveDdt ? t('held.unpackDdt') : shipment.parcels.some((parcel) => parcel.trackingNumber) ? t('held.unpackLabels') : undefined, onSelect: () => actions?.onDialog?.({ kind: 'unpack' }) }] : []),
     ...(shipment.status === 'DRAFT' || shipment.status === 'PACKED' ? [{ id: 'cancel', label: t('action.cancel'), disabled: !!cancelHeld, description: cancelHeld ?? undefined, onSelect: () => actions?.onDialog?.({ kind: 'cancel' }) }] : []),
     // owr-b-69 (BLOCKS D44, D47): Undo shipped… / Undo delivered… / Undo returned… — only when offered; held with the API's own first stop.
     ...undoDoorsOf(shipment.status, model.undo).map((door) => ({ id: door.kind === 'shipped' ? 'undoShipped' : 'undoDelivered', label: t(door.label), disabled: !!door.held, description: door.held ?? undefined, onSelect: () => actions?.onUndo?.(door.kind) })),

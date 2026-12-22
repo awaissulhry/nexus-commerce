@@ -336,7 +336,8 @@ export function ShipmentWindowView({ model, actions = NO_ACTIONS }: { model: Shi
                         {row.label}
                         {row.quantity > 1 ? ` · ${t('parcel.pieces', { count: row.quantity })}` : ''}
                       </span>
-                      {model.may.edit && model.parcels.filter((other) => other.id !== null).length > 1 ? (
+                      {/* a loose piece goes into the only parcel too */}
+                      {model.may.edit && model.parcels.some((other) => other.id !== null && other.id !== box.id) ? (
                         <span className="fw-sw-pmove" role="group" aria-label={t('parcel.moveTo')}>
                           {model.parcels
                             .filter((other) => other.id !== null)
@@ -465,6 +466,6 @@ function ReadFailed({ title, problem, retry, onRetry, held = false }: { title: s
 
 /** The foot's ONE act: Ship it now / Ship it / Ship it anyway (truck) · It arrived at the warehouse · Mark delivered (the design's check, ship.js:186). */
 function footActOf(act: NonNullable<FootAct>, t: (key: string, params?: Readonly<Record<string, string | number>>) => string, busy: boolean, onAct: () => void) {
-  const words = act.kind === 'ship' ? t(`foot.${act.words}`) : t(act.kind === 'arrived' ? 'foot.arrived' : 'foot.delivered')
-  return { words, onAct, held: busy ? t('busy') : null, busy, icon: act.kind === 'ship' ? <Truck size={14} aria-hidden /> : <Check size={14} aria-hidden /> }
+  const words = act.kind === 'ship' ? t(`foot.${act.words}`) : t(act.kind === 'pack' ? 'foot.packIt' : act.kind === 'paper' ? 'foot.paper' : act.kind === 'arrived' ? 'foot.arrived' : 'foot.delivered')
+  return { words, onAct, held: busy ? t('busy') : null, busy, icon: act.kind === 'ship' ? <Truck size={14} aria-hidden /> : act.kind === 'pack' ? <Package size={14} aria-hidden /> : act.kind === 'paper' ? <FileText size={14} aria-hidden /> : <Check size={14} aria-hidden /> }
 }

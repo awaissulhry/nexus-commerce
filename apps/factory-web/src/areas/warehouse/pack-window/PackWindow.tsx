@@ -1,0 +1,222 @@
+'use client'
+
+import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
+import { useToast } from '@nexus/ui/components'
+import { newIdempotencyKey } from '../../../lib/api/client'
+import { useLocale, useT } from '../../../lib/i18n/provider'
+import { useOfficeApi } from '../../../lib/session/context'
+import { useUndo } from '../../../lib/undo/use-undo'
+import { overrideWarningsOf, type OverrideWarning } from '../../../lib/window-shell/override'
+import { DoItAnywayWindow } from '../../../lib/window-shell/view/DoItAnywayWindow'
+import { WithMessages } from '../../../record-panels/i18n'
+import { openPdfWhenMade } from '../box-labels/open-pdf'
+import { createShipment } from '../shipments/api'
+import { useLive } from '../shipments/hooks'
+import { addLabelFile, finishNewPack, finishPack, leaveBox, openBox, papersOf, readNewPack, readPack, takeBackPack, type Finished, type PackFacts } from './api'
+import { bodyOf, createsOf, draftOf, eachBody, packHeld, packProblem, PACK_NS, printsItself, type PackDraft, type PackFor, type PackProblem } from './model'
+import { PackWindowView } from './view/PackWindowView'
+
+/**
+ * "Pack…": one window from "ready" to the paper and the label. Mounted only while open, by any page (Shipping, the order, the shipment).
+ *
+ *   it is read      what the app knows; a shipment that is there is opened for me (one packer for one box: "Pia packs it now")
+ *   one press       packed, the delivery note with its number, the box labels, or all of it with "It leaves now"
+ *   the papers      print on the site's printers, else open as one PDF (the tab opens on the press itself)
+ *   the message     carries Undo: the note is annulled and the boxes are open again; a shipment the press made goes too
+ */
+export interface PackWindowProps {
+  readonly target: PackFor
+  readonly onClose: () => void
+  /** Something was made, packed or taken back: read yours again. */
+  readonly onDone?: () => void
+}
+
+export function PackWindow(props: PackWindowProps): ReactElement {
+  return (
+    <WithMessages namespaces={[PACK_NS]}>
+      <Container {...props} />
+    </WithMessages>
+  )
+}
+
+const numbersOf = (done: readonly Finished[]): string => done.map((entry) => entry.shipment.number).join(', ')
+
+function Container({ target, onClose, onDone }: PackWindowProps): ReactElement {
+  const api = useOfficeApi()
+  const t = useT(PACK_NS)
+  const locale = useLocale()
+  const { toast } = useToast()
+  const { doneWithUndo } = useUndo()
+  const [facts, setFacts] = useState<PackFacts | null>(null)
+  const [draft, setDraft] = useState<PackDraft | null>(null)
+  const [readFailed, setReadFailed] = useState(false)
+  const [other, setOther] = useState<{ readonly name: string | null } | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState<PackProblem | null>(null)
+  const [file, setFile] = useState<File | null>(null)
+  const [anyway, setAnyway] = useState<readonly OverrideWarning[] | null>(null)
+  const key = useRef<{ readonly body: string; readonly key: string } | null>(null)
+  const opened = useRef(false)
+  const shipmentId = target.kind === 'shipment' ? target.shipmentId : null
+
+  // ── reading ──
+  const turn = useRef(0)
+  const read = useCallback(
+    async (way: PackDraft['way'], warehouseId: string | null, keep: PackDraft | null) => {
+      const mine = ++turn.current
+      setReadFailed(false)
+      try {
+        const next = target.kind === 'shipment' ? await readPack(api, target.shipmentId) : await readNewPack(api, createsOf(target, { way: way === 'EACH' ? 'EACH' : way, warehouseId })[0]!)
+        if (mine !== turn.current) return
+        setFacts(next)
+        setDraft(keep ? { ...keep, way, warehouseId } : { ...draftOf(next, locale), way })
+        setOther(next.packer && !next.packer.mine ? { name: next.packer.name } : null)
+      } catch (error) {
+        if (mine !== turn.current) return
+        // Orders that can not travel together still go one by one.
+        if (target.kind === 'orders' && target.orders.length > 1 && way === 'TOGETHER') return void read('EACH', warehouseId, keep)
+        setProblem(packProblem(error))
+        setReadFailed(true)
+      }
+    },
+    [api, locale, target],
+  )
+  useEffect(() => void read('TOGETHER', null, null), [read])
+  useLive((change) => {
+    if (shipmentId && change.type === 'shipment.packer_changed' && Object.values(change.fields).includes(shipmentId)) readPack(api, shipmentId).then((next) => setOther(next.packer && !next.packer.mine ? { name: next.packer.name } : null), () => undefined)
+  })
+
+  // ── one packer: the box is mine while this window is open ──
+  const takeBox = useCallback(
+    async (takeOver: boolean) => {
+      if (!shipmentId) return
+      try {
+        await openBox(api, shipmentId, takeOver)
+        opened.current = true
+        setOther(null)
+      } catch (error) {
+        // Somebody has it: the window says who, from what it read; any other problem shows with the press.
+        if (takeOver) setProblem(packProblem(error))
+      }
+    },
+    [api, shipmentId],
+  )
+  useEffect(() => {
+    void takeBox(false)
+    return () => {
+      if (shipmentId && opened.current) void leaveBox(api, shipmentId).catch(() => undefined)
+    }
+  }, [api, shipmentId, takeBox])
+
+  const change = (next: PackDraft) => {
+    setProblem(null)
+    if (draft && facts && target.kind === 'orders' && next.way !== draft.way) {
+      setDraft(next)
+      void read(next.way, next.warehouseId ?? facts.warehouses[0]?.siteId ?? null, next)
+      return
+    }
+    setDraft(next)
+  }
+  const held = facts && draft ? packHeld({ target, facts, draft, busy, other: other !== null }) : null
+
+  // ── the press ──
+  const press = async (override?: OverrideInput) => {
+    if (!facts || !draft || held) return
+    const creates = target.kind === 'orders' ? createsOf(target, draft) : []
+    const each = draft.way === 'EACH' && target.kind === 'orders'
+    const work = target.kind === 'shipment' ? [{ body: { ...bodyOf(facts, draft), ...(override ? { override } : {}) }, create: null }] : creates.map((create) => ({ create, body: { ...(each ? eachBody(facts, draft, create.salesOrderId) : bodyOf(facts, draft)), ...(override ? { override } : {}) } }))
+    const text = JSON.stringify(work)
+    if (key.current?.body !== text) key.current = { body: text, key: newIdempotencyKey() }
+    const base = key.current.key
+    setBusy(true)
+    setProblem(null)
+    const done: Finished[] = []
+    let labelFailed = false
+    const run = async (): Promise<Uint8Array | null> => {
+      for (const [index, entry] of work.entries()) {
+        const own = work.length > 1 ? `${base}.${index}` : base
+        done.push(entry.create ? await finishNewPack(api, entry.create, entry.body, own) : await finishPack(api, shipmentId!, facts.shipment!.version, entry.body, own))
+      }
+      if (file && done[0]) await addLabelFile(api, done[0].shipment.id, file).catch(() => void (labelFailed = true))
+      return printsItself(facts) && !file ? null : papersOf(api, done.map((entry) => entry.shipment.id))
+    }
+    let failed: unknown = null
+    try {
+      if (printsItself(facts) && !file) await run()
+      else await openPdfWhenMade(async () => (await run())!, `${facts.shipment?.number ?? 'shipping'}.pdf`)
+    } catch (error) {
+      failed = error
+    } finally {
+      setBusy(false)
+    }
+    if (done.length === 0) {
+      const warnings = overrideWarningsOf(failed)
+      if (warnings) return setAnyway(warnings)
+      setAnyway(null)
+      const said = packProblem(failed)
+      setProblem(said)
+      if (said.reload) void read(draft.way, draft.warehouseId, null)
+      return
+    }
+    // It is packed, whatever became of the print: the message says what is true, and Undo takes all of it back.
+    key.current = null
+    opened.current = false
+    setAnyway(null)
+    onDone?.()
+    onClose()
+    const made = target.kind === 'orders'
+    const left = done.every((entry) => entry.left)
+    const said = left ? 'done.left' : done.some((entry) => entry.note.state === 'OFFICE') ? 'done.packed' : printsItself(facts) && done.every((entry) => entry.labels.printed) ? 'done.printed' : failed ? 'done.notOpened' : 'done.opened'
+    const words = [t(said, { number: numbersOf(done) }), labelFailed ? t('done.labelFile') : null, done.length < work.length ? t('done.some', { done: done.length, all: work.length }) : null].filter(Boolean).join(' ')
+    // What left has its own way back (the shipment's); here only what is still here.
+    if (left) return void toast(words, 'success')
+    doneWithUndo({
+      message: words,
+      undo: async (undoKey) => {
+        for (const [index, entry] of done.entries()) await takeBackPack(api, entry.shipment.id, made ? { withShipment: true } : {}, done.length > 1 ? `${undoKey}.${index}` : undoKey)
+      },
+      undone: t('done.undone', { number: numbersOf(done) }),
+      refusal: (error) => {
+        const why = packProblem(error)
+        return why.detail ?? t(why.key)
+      },
+      onAnswer: () => onDone?.(),
+    })
+  }
+
+  /** Goods nobody planned yet, only planned: today's draft, to pack later. */
+  const draftOnly = async () => {
+    if (!draft || target.kind !== 'orders') return
+    setBusy(true)
+    setProblem(null)
+    try {
+      for (const create of createsOf(target, draft)) await createShipment(api, create, newIdempotencyKey())
+      toast(t('done.draft'), 'success')
+      onDone?.()
+      onClose()
+    } catch (error) {
+      setProblem(packProblem(error))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <>
+      <PackWindowView
+        model={{ target, facts, readFailed, draft, other, held, busy, problem, file: file?.name ?? null }}
+        actions={{
+          onClose: () => (busy ? undefined : onClose()),
+          onRetry: () => void read(draft?.way ?? 'TOGETHER', draft?.warehouseId ?? null, draft),
+          onDraft: change,
+          onTakeOver: () => void takeBox(true),
+          onFile: setFile,
+          onPack: () => void press(),
+          onDraftOnly: () => void draftOnly(),
+        }}
+      />
+      <DoItAnywayWindow open={anyway !== null} onClose={() => setAnyway(null)} warnings={anyway ?? []} act={{ words: t('act.both'), run: (override) => void press(override), busy }} />
+    </>
+  )
+}

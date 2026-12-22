@@ -104,7 +104,8 @@ export const takeBackContract = defineContract({
   },
 })
 
-export const papersContract = defineContract({ params: shipmentParams, body: input({ version }), response: {} })
+/** `and`: the papers of these shipments follow in the same PDF (several made with one press). */
+export const papersContract = defineContract({ params: shipmentParams, body: input({ and: z.array(id()).max(20).optional() }), response: {} })
 
 /** What the window "Pack…" shows, all of it known by the app before the person types anything but a weight. Office only. */
 const windowView = output({

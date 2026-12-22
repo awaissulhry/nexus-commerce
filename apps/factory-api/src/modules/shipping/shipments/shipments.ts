@@ -21,7 +21,7 @@ import { actorOf } from '../../../core/context'
 import { allocateNumber } from '../../../platform/numbering/allocate'
 import { assertMay, assertMayPlan, mayOn, mayPlanShipments, officeContextOf } from '../access'
 import { draftLabelsDue, settleBoxes } from '../cartons/store'
-import { lockCells, mayShipUnreleased, releaseCap, tenantOf, type ReleaseCap } from '../cells'
+import { lockCells, mayShipUnreleased, releaseCap, releasedOnLines, tenantOf, type ReleaseCap } from '../cells'
 import { contentsView, headerView, lockedStatus, readShipment, shipmentFacts, type ShipmentHeader } from '../store'
 import { assertOrderCaps, capRequestsOf } from './backorder'
 import { shipmentBarWhere } from './filters' // N33
@@ -66,6 +66,7 @@ export async function shipmentDetail(db: CommandTx, shipment: ShipmentHeader) {
     salesOrders: orders.map((row) => ({ id: row.id, number: row.number, customerRef: row.customerRef, status: row.status })), // B-OP-041
     ...contents,
     lines: contents.lines.map((line) => ({ ...line, salesOrderId: orderOfLine.get(line.salesOrderLineId) ?? shipment.salesOrderId })), // F-OP-121
+    ...(shipment.status === 'CANCELLED' ? {} : { releasedGarments: await releasedOnLines(db, contents.lines) }),
     freight,
     transportEvidence: { status: evidence?.transportEvidence ?? 'NOT_NEEDED', completedAt: evidence?.transportEvidenceAt ? toUtcIso(evidence.transportEvidenceAt) : null },
     // B-W2b-19 (Intrastat): the mode of transport the office recorded (null: not recorded).
@@ -183,6 +184,9 @@ export async function listShipments(caller: CommandCaller, query: ListShipmentsQ
         freightCharge: true,
         transportEvidence: true,
         manualTrackingNumber: true, // B-OS-023 (an office list)
+        // The package a customer asked for that it carries, and whether a delivery note travels with it (the Shipping page's rows).
+        ddtRequired: true,
+        package: { select: { id: true, customerSeq: true } },
         salesOrder: { select: { number: true, currency: true, party: { select: { legalName: true, tradeName: true } } } },
         // owr-s3-fin2 (finish audit rows 24, 25; prototype ship.js:136-140 shRow): a hold in force, where it goes, its dates
         holds: { where: { releasedAt: null }, select: { id: true }, take: 1 },
@@ -252,6 +256,8 @@ export async function listShipments(caller: CommandCaller, query: ListShipmentsQ
       // B-OS-023 (order shipments 1/1): the numbers typed by hand — the shipment's, then its parcels' (the first three).
       typedTrackingNumbers: [...(row.manualTrackingNumber ? [row.manualTrackingNumber] : []), ...row.parcels.flatMap((parcel) => (parcel.manualTrackingNumber ? [parcel.manualTrackingNumber] : []))].slice(0, 3),
       ddt: row.ddts[0] ? { id: row.ddts[0].id, number: row.ddts[0].number } : null,
+      ddtRequired: row.ddtRequired,
+      package: row.package ? { id: row.package.id, seq: row.package.customerSeq } : null,
       packedAt: at(row.packedAt),
       shippedAt: at(row.shippedAt),
       cancelledAt: at(row.cancelledAt),

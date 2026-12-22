@@ -103,7 +103,12 @@ export const shipmentRowSchema = z.object({
   grossWeightKg: z.string().nullable(),
   labelled: z.number(),
   trackingNumbers: z.array(z.string()),
+  /** Typed by hand where no label tracks it. */
+  typedTrackingNumbers: z.array(z.string()).optional(),
   ddt: z.object({ id: z.string(), number: z.string() }).nullable(),
+  /** Whether a delivery note travels with it, and the customer's package it carries; absent from an older server. */
+  ddtRequired: z.boolean().optional(),
+  package: z.object({ id: z.string(), seq: z.number().nullable() }).nullable().optional(),
   packedAt: instant.nullable(),
   shippedAt: instant.nullable(),
   cancelledAt: instant.nullable(),
@@ -349,6 +354,8 @@ export const shipmentSchema = z.object({
   lines: z.array(lineSchema),
   parcels: z.array(parcelSchema),
   garments: z.number(),
+  /** Of them, how many quality released; absent in an older answer. */
+  releasedGarments: z.number().optional(),
   packingProblems: z.array(z.string()),
   /** B-W2a-48 (LOG-105): the freight charged; `charge` and `byRule.charge` ABSENT without money.price. */
   freight: freightSchema,
@@ -626,8 +633,8 @@ export function readUndo(api: ApiClient, shipmentId: string, signal?: AbortSigna
 }
 
 /** Undo shipped: back to PACKED (the same day); `override` — the reason, sent again after "Do it anyway…". A new key for each send. */
-export function undoShipped(api: ApiClient, shipmentId: string, version: number, override?: OverrideInput, idempotencyKey: string = newIdempotencyKey()): Promise<UndoAnswer> {
-  return api.post(`/shipping/shipments/${enc(shipmentId)}/undo-shipped`, { body: { version, ...(override ? { override } : {}) }, schema: undoAnswerSchema, idempotencyKey })
+export function undoShipped(api: ApiClient, shipmentId: string, version: number | null, override?: OverrideInput, idempotencyKey: string = newIdempotencyKey()): Promise<UndoAnswer> {
+  return api.post(`/shipping/shipments/${enc(shipmentId)}/undo-shipped`, { body: { ...(version === null ? {} : { version }), ...(override ? { override } : {}) }, schema: undoAnswerSchema, idempotencyKey })
 }
 
 /** Undo delivered / returned: back to SHIPPED; `override` — the reason, sent again after "Do it anyway…". A new key for each send. */
