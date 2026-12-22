@@ -1,8 +1,9 @@
 'use client'
 
+import { useState } from 'react'
 import Link from 'next/link'
 import { ArrowRight, History, Lock, Search, Undo2 } from 'lucide-react'
-import { Banner, Card, Disclosure, Tabs } from '@nexus/ui/components'
+import { Banner, Card, Disclosure, Field, Tabs } from '@nexus/ui/components'
 import { Button, FilterChip, Input, Pill, Select, Skeleton } from '@nexus/ui/primitives'
 import type { RuleTab } from '@nexus/factory-domain/org/rules'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
@@ -50,7 +51,9 @@ export interface RulesListActions {
   readonly onSite?: (siteId: string) => void
   readonly onChange?: (row: RuleRow) => void
   /** The usual answer again; `undo`: the answer before it. */
-  readonly onBack?: (row: RuleRow, undo: boolean) => void
+  readonly onBack?: (row: RuleRow, undo: boolean, reason?: string) => void
+  /** The words of why are not given: the rule stays as it is. */
+  readonly onStay?: () => void
   readonly onRetry?: () => void
 }
 
@@ -66,7 +69,7 @@ function Rules({ model, actions }: { model: RulesListModel; actions?: RulesListA
   const t = useT(NS)
   const f = useT('find')
   const { rows, query, show, prefix } = model
-  const acts: RowActs = { prefix, back: model.back, opens: model.opens, onChange: actions?.onChange, onBack: actions?.onBack }
+  const acts: RowActs = { prefix, back: model.back, opens: model.opens, onChange: actions?.onChange, onBack: actions?.onBack, onStay: actions?.onStay }
   const searching = query.trim() !== ''
   const everywhere = searching || show === 'changed'
   const tabs = tabsOf(rows)
@@ -222,16 +225,19 @@ export interface RuleBack {
   readonly undoable: ReadonlySet<string>
   readonly busy: string | null
   readonly problem: { readonly id: string; readonly key: string } | null
+  /** The rule gets softer by this press: its row asks why. */
+  readonly asks?: { readonly id: string; readonly undo: boolean } | null
 }
 interface RowActs {
   readonly prefix: string
   readonly back?: RuleBack | undefined
   readonly opens?: ((rule: RuleRow['id']) => boolean) | undefined
   readonly onChange?: ((row: RuleRow) => void) | undefined
-  readonly onBack?: ((row: RuleRow, undo: boolean) => void) | undefined
+  readonly onBack?: ((row: RuleRow, undo: boolean, reason?: string) => void) | undefined
+  readonly onStay?: (() => void) | undefined
 }
 
-function Rule({ row, back, prefix, opens, onChange, onBack }: { row: RuleRow } & RowActs) {
+function Rule({ row, back, prefix, opens, onChange, onBack, onStay }: { row: RuleRow } & RowActs) {
   const t = useT(NS)
   const f = useT('find')
   const locale = useLocale()
@@ -254,7 +260,9 @@ function Rule({ row, back, prefix, opens, onChange, onBack }: { row: RuleRow } &
       </td>
       <td data-label={t('col.usual')} className="fw-rul-usual">
         <span>{usual}</span>
-        {(undo || row.mayGoBack) && (
+        {back?.asks?.id === row.id ? (
+          <Why question={question} undo={back.asks.undo} busy={back.busy === row.id} onSay={(reason) => onBack?.(row, back.asks!.undo, reason)} onStay={() => onStay?.()} />
+        ) : (undo || row.mayGoBack) && (
           <Button size="sm" variant="quiet" onClick={() => onBack?.(row, undo)} heldReason={back?.busy === row.id ? t('saving') : null} aria-label={t(undo ? 'undoOf' : 'usualOf', { question })}>
             <Undo2 size={14} aria-hidden /> {t(undo ? 'undo' : 'toUsual')}
           </Button>
@@ -285,5 +293,34 @@ function Rule({ row, back, prefix, opens, onChange, onBack }: { row: RuleRow } &
         )}
       </td>
     </tr>
+  )
+}
+
+/** Asked in the row when a rule of law or safety gets softer: the person's own words, never the app's. */
+function Why({ question, undo, busy, onSay, onStay }: { readonly question: string; readonly undo: boolean; readonly busy: boolean; readonly onSay: (reason: string) => void; readonly onStay: () => void }) {
+  const t = useT(NS)
+  const [words, setWords] = useState('')
+  const said = words.trim()
+  return (
+    <form
+      className="fw-rul-why"
+      onSubmit={(event) => {
+        event.preventDefault()
+        if (said !== '' && !busy) onSay(said)
+      }}
+      onKeyDown={(event) => event.key === 'Escape' && onStay()}
+    >
+      <Field label={t('why')}>
+        <Input value={words} maxLength={500} autoFocus onChange={(event) => setWords(event.target.value)} />
+      </Field>
+      <span className="fw-rul-why-acts">
+        <Button size="sm" type="submit" heldReason={busy ? t('saving') : said === '' ? t('whyFirst') : null} aria-label={t(undo ? 'undoOf' : 'usualOf', { question })}>
+          {t(undo ? 'undo' : 'toUsual')}
+        </Button>
+        <Button size="sm" variant="quiet" type="button" onClick={onStay}>
+          {t('leaveIt')}
+        </Button>
+      </span>
+    </form>
   )
 }

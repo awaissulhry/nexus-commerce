@@ -76,6 +76,9 @@
   "usualOf": "Torna alla risposta abituale: {question}",
   "undo": "Annulla",
   "undoOf": "Annulla: {question}",
+  "why": "Così la regola diventa meno severa. Perché?",
+  "whyFirst": "Prima scrivi perché",
+  "leaveIt": "Lascia com’è",
   "saving": "Salvataggio in corso",
   "refused": {
     "changed": "Qualcuno l’ha appena cambiata. È stata riletta.",
@@ -238,7 +241,8 @@
     "cutoffs": {
       "title": "Quando un cliente annulla o cambia un ordine",
       "body": "Dopo, il cliente scrive a voi e decidete voi. Voi potete sempre annullare o cambiare un ordine.",
-      "followed": "Questa società non ha ancora una risposta sua: segue quella valida per tutte le società."
+      "followed": "Questa società non ha ancora una risposta sua: segue quella valida per tutte le società.",
+      "leaves": "Con questo salvataggio la società lascia le regole valide per tutte, per tutte le sue regole di vendita: preventivi, sconto, promemoria e annullamento. Restano come sono ora. Una modifica futura per tutte le società non la riguarda più."
     },
     "invoices": {
       "title": "Quando la fattura di un fornitore chiede più dell’ordine",

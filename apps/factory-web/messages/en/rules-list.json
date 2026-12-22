@@ -76,6 +76,9 @@
   "usualOf": "Back to the usual answer: {question}",
   "undo": "Undo",
   "undoOf": "Undo: {question}",
+  "why": "This makes the rule softer. Why?",
+  "whyFirst": "Write why first",
+  "leaveIt": "Leave it",
   "saving": "It is being saved",
   "refused": {
     "changed": "Somebody changed it just now. It was read again.",
@@ -238,7 +241,8 @@
     "cutoffs": {
       "title": "When a customer cancels or changes an order",
       "body": "After that the customer writes to you, and you decide. You can always cancel or change an order yourself.",
-      "followed": "This company has no answer of its own yet: it follows what holds for every company."
+      "followed": "This company has no answer of its own yet: it follows what holds for every company.",
+      "leaves": "With this save the company leaves the rules for every company, for all its selling rules: quotes, discount, reminders and cancelling. They stay as they are now. A later change for every company does not reach it any more."
     },
     "invoices": {
       "title": "When a supplier’s invoice asks more than the order",
