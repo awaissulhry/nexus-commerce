@@ -38,6 +38,16 @@ function Card({ invoiceId, version, prefix, onVersion }: { invoiceId: string; ve
   const [problem, setProblem] = useState<string | null>(null)
   const [saved, setSaved] = useState<'saved' | 'saving' | 'failed'>('saved')
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  /** The words typed and not sent yet; one save at a time, each with all the words, so the last typed is the last saved. */
+  const waiting = useRef<InvoicePaper['paperWords'] | null>(null)
+  const saving = useRef(false)
+  const gone = useRef(false)
+  /** The invoice changed while words were typed: it is read again once they are saved. */
+  const stale = useRef(false)
+  const onSaved = useRef(onVersion)
+  useEffect(() => {
+    onSaved.current = onVersion
+  })
   /** The version this card gave the invoice last: that change is its own, nothing to read again. */
   const own = useRef<number | null>(null)
 
@@ -55,25 +65,53 @@ function Card({ invoiceId, version, prefix, onVersion }: { invoiceId: string; ve
   )
   // The lines may have changed with the invoice: its words are read again, not while they are typed.
   useEffect(() => {
-    if (own.current !== version && !timer.current) void load()
+    if (own.current === version) return
+    if (waiting.current || saving.current) stale.current = true
+    else void load()
   }, [load, version])
+
+  const save = useCallback(async () => {
+    if (timer.current) clearTimeout(timer.current)
+    timer.current = null
+    if (saving.current) return
+    saving.current = true
+    let next: InvoicePaper['paperWords'] | null = null
+    try {
+      while (waiting.current) {
+        next = waiting.current
+        waiting.current = null
+        if (!gone.current) setSaved('saving')
+        const now = await savePaperWords(api, invoiceId, next)
+        own.current = now
+        if (!gone.current) onSaved.current(now)
+      }
+      if (!gone.current) setSaved('saved')
+    } catch {
+      // Kept: the next letter, or leaving the field, sends them again.
+      waiting.current ??= next
+      if (!gone.current) setSaved('failed')
+    }
+    saving.current = false
+    if (!waiting.current && stale.current && !gone.current) {
+      stale.current = false
+      void load()
+    }
+  }, [api, invoiceId, load])
+  // Leaving the page saves what was typed last.
+  useEffect(() => {
+    gone.current = false
+    return () => {
+      gone.current = true
+      if (waiting.current) void save()
+    }
+  }, [save])
 
   const onWords = (column: string, line: string, said: string) => {
     const next = { ...words, [column]: { ...words[column], [line]: said } }
     setWords(next)
+    waiting.current = next
     if (timer.current) clearTimeout(timer.current)
-    timer.current = setTimeout(() => {
-      timer.current = null
-      setSaved('saving')
-      savePaperWords(api, invoiceId, next).then(
-        (now) => {
-          own.current = now
-          setSaved('saved')
-          onVersion(now)
-        },
-        () => setSaved('failed'),
-      )
-    }, SAVE_AFTER)
+    timer.current = setTimeout(() => void save(), SAVE_AFTER)
   }
 
   const act = (name: string, work: () => Promise<void>) => {
@@ -90,8 +128,10 @@ function Card({ invoiceId, version, prefix, onVersion }: { invoiceId: string; ve
       model={{ paper, words, busy, problem, saved }}
       actions={{
         onWords,
+        onWordsDone: () => void (waiting.current && save()),
         onLook: () =>
           act('open', async () => {
+            await save()
             const lookId = await draftInvoiceLook(api, invoiceId)
             router.push(designerHref(prefix, lookId, `?invoice=${encodeURIComponent(invoiceId)}`))
           }),

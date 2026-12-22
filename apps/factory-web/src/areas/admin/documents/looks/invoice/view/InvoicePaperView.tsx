@@ -23,6 +23,8 @@ export interface InvoicePaperActions {
   onLook?: () => void
   onDrop?: () => void
   onWords?: (column: string, line: string, words: string) => void
+  /** The field is left: what was typed is saved at once. */
+  onWordsDone?: () => void
 }
 
 /** On a draft invoice: the look its paper gets, a look for this one alone, and the words of the look's own columns, line by line. */
@@ -80,7 +82,7 @@ function Paper({ model, actions }: { model: InvoicePaperModel; actions?: Invoice
                   <th scope="row">{paper.lineNames[index]}</th>
                   {paper.ownColumns.map((column) => (
                     <td key={column.key}>
-                      <Input size="sm" value={words[column.key]?.[line] ?? ''} maxLength={200} readOnly={!paper.mayChange} aria-label={`${nameOf(column.label, language)}: ${paper.lineNames[index]}`} onChange={(event) => actions?.onWords?.(column.key, line, event.target.value)} />
+                      <Input size="sm" value={words[column.key]?.[line] ?? ''} maxLength={200} readOnly={!paper.mayChange} aria-label={`${nameOf(column.label, language)}: ${paper.lineNames[index]}`} onChange={(event) => actions?.onWords?.(column.key, line, event.target.value)} onBlur={() => actions?.onWordsDone?.()} />
                     </td>
                   ))}
                 </tr>
