@@ -44,7 +44,7 @@ vi.mock('../services/fba-inbound/send.service.js', () => ({
 }))
 vi.mock('../services/fba-inbound/draft.service.js', () => ({ addToDraft: vi.fn(), updateDraft: vi.fn(), deleteDraft: vi.fn(), sendDraft: vi.fn() }))
 vi.mock('../services/fba-inbound/draft-from-need.service.js', () => ({ draftFromNeed: vi.fn() }))
-vi.mock('../services/fba-inbound/ship.service.js', () => ({ markShipped: vi.fn(), labelsFor: vi.fn() }))
+vi.mock('../services/fba-inbound/ship.service.js', () => ({ markShipped: vi.fn(), markPlanShipped: vi.fn(), labelsFor: vi.fn() }))
 vi.mock('../services/fba-inbound/plan-detail.service.js', () => ({ readPlanDetail: vi.fn() }))
 vi.mock('../services/fba-inbound/read.service.js', () => ({
   readPlans: vi.fn(), readPlan: vi.fn(), readPlanList: vi.fn(),
@@ -57,7 +57,7 @@ import { permissionForRoute } from '../lib/auth/permissions-manifest.js'
 import { rbacHook } from '../lib/auth/rbac-hook.js'
 import { COMMAND_SCOPE_ROUTES, registerCommandIdempotency } from '../lib/command-idempotency.js'
 import {
-  addToDraft, cancelPlan, confirmChoice, createSendPlan, deleteDraft, FbaSendError, labelsFor, markShipped, readPlanDetail, readPlanList, readSendDraft,
+  addToDraft, cancelPlan, confirmChoice, createSendPlan, deleteDraft, FbaSendError, labelsFor, markPlanShipped, markShipped, readPlanDetail, readPlanList, readSendDraft,
   retryPlan, sendDraft, updateDraft,
 } from '../services/fba-inbound/contract.js'
 import { draftFromNeed } from '../services/fba-inbound/draft-from-need.service.js'
@@ -242,8 +242,26 @@ describe('/api/fba/inbound — Send to FBA', () => {
     expect((await call('POST', '/api/fba/inbound/shipments/s-1/shipped', { tracking: [] })).status).toBe(400)
   })
 
+  it('one press on Shipped: the tracking and the person reach the service; one key answers once, also a partial answer; a new key runs again', async () => {
+    const partial = { plan: VIEW, done: false, shipments: [{ id: 's-1', result: 'SHIPPED' }, { id: 's-2', result: 'FAILED' }], message: '1 of 2' }
+    vi.mocked(markPlanShipped).mockResolvedValue(partial as never)
+    const body = { tracking: [{ boxId: 'B1', trackingId: 'T1' }] }
+    const post = (key: string, payload: unknown = body, headers: Record<string, string> = {}) => call('POST', '/api/fba/inbound/plans/plan-1/shipped', payload, { 'idempotency-key': key, ...headers })
+    expect(await post('all-1')).toEqual({ status: 200, body: partial })
+    expect(await post('all-1')).toEqual({ status: 200, body: partial })
+    expect(markPlanShipped).toHaveBeenCalledTimes(1)
+    expect(markPlanShipped).toHaveBeenCalledWith('plan-1', body, WHO)
+    expect((await post('all-2')).status).toBe(200)
+    expect(markPlanShipped).toHaveBeenCalledTimes(2)
+    vi.mocked(markPlanShipped).mockRejectedValueOnce(new FbaSendError('WRONG_STATE', 'Not ready'))
+    expect(await post('all-3')).toMatchObject({ status: 409, body: { ok: false, code: 'WRONG_STATE', error: 'Not ready' } })
+    vi.mocked(markPlanShipped).mockClear()
+    expect((await post('all-4', body, { 'x-test-permissions': VIEWER })).status).toBe(403)
+    expect(markPlanShipped).not.toHaveBeenCalled()
+  })
+
   it('every POST is a durable command; the routes need inbound.manage (inventory.view alone is refused)', async () => {
-    for (const route of ['/api/fba/inbound/drafts', '/api/fba/inbound/drafts/from-need', '/api/fba/inbound/plans/:id/send', '/api/fba/inbound/plans/:id/choice', '/api/fba/inbound/plans/:id/cancel', '/api/fba/inbound/plans/:id/retry', '/api/fba/inbound/shipments/:id/shipped']) {
+    for (const route of ['/api/fba/inbound/drafts', '/api/fba/inbound/drafts/from-need', '/api/fba/inbound/plans/:id/send', '/api/fba/inbound/plans/:id/choice', '/api/fba/inbound/plans/:id/cancel', '/api/fba/inbound/plans/:id/retry', '/api/fba/inbound/plans/:id/shipped', '/api/fba/inbound/shipments/:id/shipped']) {
       expect(COMMAND_SCOPE_ROUTES).toContain(route)
       expect(permissionForRoute('POST', route)).toBe('inbound.manage')
     }

@@ -9,7 +9,7 @@
  * Stage 1: every function is a STUB that throws `FbaSendError('NOT_BUILT')`. Each part, as its last edit, replaces the
  * stubs of ITS section below — and nothing else in this file — with a re-export of its own file, signatures unchanged:
  *   Part C → `export { readSendDraft, createSendPlan, confirmChoice, cancelPlan, retryPlan } from './send.service.js'`,
- *            `export { markShipped, labelsFor } from './ship.service.js'`, `export { readPlans, readPlan } from './read.service.js'`
+ *            `export { markShipped, markPlanShipped, labelsFor } from './ship.service.js'`, `export { readPlans, readPlan } from './read.service.js'`
  *   Part B → `export { dispatchFbaPlan } from './dispatch.js'`, `export { runFbaPlan } from './runner.js'`
  * Tests mock this module (`vi.mock('./contract.js')` / `'../services/fba-inbound/contract.js'`) to stand in for a part
  * that is not built yet (Part C mocks `dispatchFbaPlan`).
@@ -31,13 +31,15 @@
  *   POST /fba/inbound/plans/:id/retry           (Idempotency-Key)        → retryPlan            → 200 FbaPlanView
  *        { packingFee: { packingOptionId, feeCents, currency } } = the Owner accepts exactly this packing fee (nobody else, no other door)
  *   POST /fba/inbound/plans/:id/stop-run        (Idempotency-Key)        → stopAutoPlan         → 200 FbaPlanView
+ *   POST /fba/inbound/plans/:id/shipped         (Idempotency-Key)        → markPlanShipped      → 200 FbaPlanShippedAnswer
+ *        every shipment of the send; also 200 when one failed (`done: false`, its reason in its row). The next press: a new key.
  *   GET  /fba/inbound/shipments/:id/labels                               → labelsFor            → 200 FbaLabelsAnswer
  *   POST /fba/inbound/shipments/:id/shipped     (Idempotency-Key)        → markShipped          → 200 FbaPlanView
  * A thrown `FbaSendError` answers `httpStatus` with `{ ok: false, code, error: message, problems }`.
  * COMMAND_SCOPES (lib/command-idempotency.ts): '/api/fba/inbound/drafts' 'fba-draft-add', '/api/fba/inbound/drafts/from-need'
  * 'fba-draft-from-need', '/api/fba/inbound/plans/:id/send'
  * 'fba-plan-send', '/api/fba/inbound/plans/:id/choice' 'fba-plan-choice', '/api/fba/inbound/plans/:id/cancel' 'fba-plan-cancel', '/api/fba/inbound/plans/:id/retry'
- * 'fba-plan-retry', '/api/fba/inbound/shipments/:id/shipped' 'fba-shipment-shipped'.
+ * 'fba-plan-retry', '/api/fba/inbound/plans/:id/shipped' 'fba-plan-shipped', '/api/fba/inbound/shipments/:id/shipped' 'fba-shipment-shipped'.
  *
  * Hard rules every body keeps: every Amazon call goes through the client → gateway (never `fetch`); Amazon writes only
  * when `NEXUS_ENABLE_FBA_INBOUND_SEND=1` (else the plan is HELD); CONFIRMING starts only from `confirmChoice` (a person's
@@ -161,7 +163,7 @@ function notBuilt(name: string): never {
 
 export { readSendDraft, createSendPlan, confirmChoice, cancelPlan, retryPlan, stopAutoPlan } from './send.service.js'
 export { addToDraft, updateDraft, deleteDraft, sendDraft } from './draft.service.js'
-export { markShipped, labelsFor } from './ship.service.js'
+export { markShipped, markPlanShipped, labelsFor } from './ship.service.js'
 export { readPlans, readPlan, readPlanList } from './read.service.js'
 export { readPlanDetail } from './plan-detail.service.js'
 

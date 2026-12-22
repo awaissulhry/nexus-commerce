@@ -531,9 +531,9 @@ export type FbaPlanShippedResult = 'SHIPPED' | 'ALREADY' | 'CANCELLED' | 'FAILED
 export interface FbaPlanShippedRow {
   /** FBAShipment.id. */
   id: string
-  /** Amazon's shipment number (FBA15…); null = not known. */
-  shipmentConfirmationId: string | null
-  destinationFc: string | null
+  /** Amazon's shipment number (FBA15…). */
+  shipmentConfirmationId: string
+  destinationFc: string
   result: FbaPlanShippedResult
   /** FAILED: the reason's code (TRACKING_INVALID, REFUSED, WRONG_STATE, …); else null. */
   code: string | null
