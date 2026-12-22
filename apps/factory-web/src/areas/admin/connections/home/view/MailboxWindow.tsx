@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { CheckCircle2, HelpCircle, Mail, Pause, Unplug } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
 import { CodeInput } from '@nexus/ui/components/CodeInput/index'
@@ -71,6 +71,8 @@ export function MailboxWindow({ model, actions }: { readonly model: MailboxWindo
   const { draft, wrong, done } = model
   const set = (patch: Partial<MailboxDraft>) => actions?.onDraft?.({ ...draft, ...patch })
   const top = useRef<HTMLDivElement>(null)
+  // Opened again: the address stands there, so the cursor waits in the password.
+  const [known] = useState(draft.address !== '')
   // What was said stands above the fields: it comes into view, and the reader hears it.
   useEffect(() => {
     if (model.problem || model.refused) top.current?.scrollIntoView({ block: 'nearest' })
@@ -125,7 +127,7 @@ export function MailboxWindow({ model, actions }: { readonly model: MailboxWindo
         />
         {draft.service === 'OUTLOOK' && <Banner tone="warning" title={t('connect.outlook.title')}>{t('connect.outlook.body')}</Banner>}
         <Field label={t('connect.address')} hint={t('connect.onlyYou')} error={wrong.address ? t(`connect.wrong.${wrong.address}`) : undefined}>
-          <Input type="email" inputMode="email" autoComplete="off" autoFocus={!model.problem} value={draft.address} onChange={(event) => set({ address: event.target.value })} />
+          <Input type="email" inputMode="email" autoComplete="off" autoFocus={!known} value={draft.address} onChange={(event) => set({ address: event.target.value })} />
         </Field>
         {draft.service === 'OTHER' && (
           <div className="fw-cnx-fields">
@@ -148,7 +150,7 @@ export function MailboxWindow({ model, actions }: { readonly model: MailboxWindo
           hint={t(passwordHint(draft) ? 'connect.passwordLength' : draft.service === 'GMAIL' ? 'connect.passwordHint' : draft.service === 'OUTLOOK' ? 'connect.passwordHintOutlook' : 'connect.passwordHintOther', { count: draft.password.replace(/\s/g, '').length })}
           error={wrong.password ? t(`connect.wrong.${wrong.password}`) : undefined}
         >
-          <Input type="password" autoComplete="new-password" spellCheck={false} value={draft.password} onChange={(event) => set({ password: event.target.value })} />
+          <Input type="password" autoComplete="new-password" autoFocus={known} spellCheck={false} value={draft.password} onChange={(event) => set({ password: event.target.value })} />
         </Field>
         {draft.service === 'GMAIL' && (
           <div className="fw-cnx-ask">

@@ -626,6 +626,7 @@
     },
     "connect": "Collega la tua casella",
     "goOn": "Fai riprendere la posta",
-    "ask": "Il titolare o un amministratore può collegare la casella."
+    "ask": "Il titolare o un amministratore può collegare la casella.",
+    "look": "Vai a Connessioni"
   }
 }

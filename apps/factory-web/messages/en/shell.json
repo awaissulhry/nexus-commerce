@@ -626,6 +626,7 @@
     },
     "connect": "Connect your mailbox",
     "goOn": "Let mail go on",
-    "ask": "The Owner or an administrator can connect the mailbox."
+    "ask": "The Owner or an administrator can connect the mailbox.",
+    "look": "See Connections"
   }
 }

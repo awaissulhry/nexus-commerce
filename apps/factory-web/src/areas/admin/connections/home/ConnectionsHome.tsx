@@ -444,7 +444,7 @@ function Home({ view }: { readonly view: View }) {
   return (
     <>
       <ConnectionsHomeView
-        model={{ view, now, lines, mail, problem, notSent: readsMail ? (notSent.count ?? 0) : null, checking, busy, hrefOf }}
+        model={{ view, now, lines, mail, problem, notSent: readsMail ? (notSent.count ?? 0) : null, notSentRead: notSent.count !== null, checking, busy, hrefOf }}
         actions={{ onAct, onTest: () => void onTest(), onDisconnect: () => setOpen({ kind: 'disconnect' }), onCheckAll: () => void onCheckAll(), onRetry: () => void loadHome() }}
         below={mail?.mailbox ? <MailCard model={{ state: mail, waited, now, busy }} actions={{ onTest: () => void onTest(), onWaited: openWaited, onDisconnect: () => setOpen({ kind: 'disconnect' }), onLimit: (dailyLimit) => void onLimit(dailyLimit) }} /> : undefined}
       >

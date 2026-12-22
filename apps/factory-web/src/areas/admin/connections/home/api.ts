@@ -101,7 +101,7 @@ export const sendPaper = (api: ApiClient, paper: WaitedPaper): Promise<boolean> 
 
 // ---- the mails that did not go ------------------------------------------------------------------------------------------------------
 
-const notGoneMail = deliveryMailSchema.extend({ code: z.enum(EMAIL_FAILURE_CODES).nullable(), waitingFor: z.enum(EMAIL_WAIT_REASONS).nullable(), again: z.enum(['SEND', 'NEW_LINK', 'UNBLOCK']).nullable(), mayStop: z.boolean() })
+const notGoneMail = deliveryMailSchema.extend({ code: z.enum(EMAIL_FAILURE_CODES).nullable(), waitingFor: z.enum(EMAIL_WAIT_REASONS).nullable(), again: z.enum(['SEND', 'NEW_LINK', 'UNBLOCK']).nullable(), mayStop: z.boolean(), subject: z.string().nullable() })
 export type NotGoneMail = z.infer<typeof notGoneMail>
 const notGonePage = z.object({ mails: z.array(notGoneMail), nextBefore: z.string().nullable(), notGone: z.number(), blocked: z.number() })
 export type NotGonePage = z.infer<typeof notGonePage>

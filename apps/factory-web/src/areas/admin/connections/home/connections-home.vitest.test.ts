@@ -167,8 +167,14 @@ describe('what the app refuses', () => {
 })
 
 describe('a mail that did not go', () => {
-  const mail = { id: 'm', companyId: 'c1', kind: 'SIGN_IN', templateKey: 'auth.invitation', record: null, to: ['p0@example.com'], at: NOW, status: 'FAILED', code: 'BLOCKED_ADDRESS', waitingFor: null } as unknown as NotGoneMail
+  const mail = { id: 'm', companyId: 'c1', kind: 'SIGN_IN', templateKey: 'auth.invitation', record: null, to: ['p0@example.com'], at: NOW, status: 'FAILED', code: 'BLOCKED_ADDRESS', waitingFor: null, mayStop: false, subject: null } as unknown as NotGoneMail
   const list = (again: NotGoneMail['again']) => draw(createElement(NotSentList, { model: { mails: [{ ...mail, again }], more: false, problem: null, prefix: '/w/A', blockedHref: '?view=blocked', now: NOW, busy: null } }))
+  it('tells two waiting mails to one person apart, and offers "Do not send" on each', () => {
+    const waits = (subject: string) => ({ ...mail, id: subject, kind: 'RECORD' as const, templateKey: 'thread.message', status: 'QUEUED' as const, code: null, waitingFor: 'DAILY_LIMIT' as const, again: null, mayStop: true, subject })
+    const drawn = draw(createElement(NotSentList, { model: { mails: [waits('Your prices'), waits('Your labels')] as NotGoneMail[], more: false, problem: null, prefix: '/w/A', blockedHref: '?view=blocked', now: NOW, busy: null } }))
+    for (const words of ['Your prices', 'Your labels']) expect(drawn, words).toContain(words)
+    expect(drawn.match(/Do not send…/g)!.length).toBeGreaterThanOrEqual(2)
+  })
   it('offers a new link; while the address is blocked, first the blocked addresses: nothing that would fail again', () => {
     expect(list('NEW_LINK')).toContain('Send a new link')
     const blocked = list('UNBLOCK')

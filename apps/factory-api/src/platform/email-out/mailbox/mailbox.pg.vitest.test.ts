@@ -456,7 +456,7 @@ describe('a mail service that does not answer', () => {
     // "Do not send" ends it for good, by name, whoever wrote it; the other factory sees nothing of it.
     expect((await ownerB.post(`/email/delivery/${many}/stop`, {})).status).toBe(404)
     const row = (await owner.get('/email/delivery?notGone=true')).body.mails.find((mail: Json) => mail.id === many)
-    expect(row).toMatchObject({ mayStop: true, again: null })
+    expect(row).toMatchObject({ mayStop: true, again: null, subject: 'To all' })
     expect((await owner.post(`/email/delivery/${many}/stop`, {})).body).toEqual({ id: many })
     expect(await mailOf(many)).toMatchObject({ status: 'WITHDRAWN', waitingFor: null, withdrawnById: expect.any(String) })
     await work(many)

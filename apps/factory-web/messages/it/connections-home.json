@@ -2,18 +2,18 @@
   "intro": "Che cosa serve alla fabbrica da fuori, che cosa funziona e che cosa fare intanto.",
   "checkAll": "Controlla tutto ora",
   "checking": "Controllo…",
-  "checked_one": "Controllato: 1 collegamento risponde.",
-  "checked_other": "Controllato: {count} collegamenti rispondono.",
-  "checkedBad_one": "1 collegamento non risponde. Guarda la sua riga.",
-  "checkedBad_other": "{count} collegamenti non rispondono. Guarda le loro righe.",
+  "checked_one": "Controllato: 1 connessione risponde.",
+  "checked_other": "Controllato: {count} connessioni rispondono.",
+  "checkedBad_one": "1 connessione non risponde. Guarda la sua riga.",
+  "checkedBad_other": "{count} connessioni non rispondono. Guarda le loro righe.",
   "again": "Riprova",
   "practice": {
     "FAKE": "Prova: non parte nulla",
     "SANDBOX": "Server di prova: le email vanno solo alla casella stessa"
   },
   "tab": {
-    "label": "Collegamenti",
-    "connections": "Collegamenti",
+    "label": "Connessioni",
+    "connections": "Connessioni",
     "notSent": "Email non partite",
     "blocked": "Indirizzi bloccati"
   },
@@ -493,7 +493,7 @@
       "COMPLAINT": "La posta torna ad andare a questo indirizzo.",
       "MANUAL": "La posta torna ad andare a questo indirizzo."
     },
-    "reason": "Riaperto dalla pagina Collegamenti"
+    "reason": "Riaperto dalla pagina Connessioni"
   },
   "how": {
     "now": "Che cosa fai ora",
@@ -540,7 +540,7 @@
   "failed": "Non ha funzionato. Riprova.",
   "changed": "Qualcuno l’ha cambiato intanto. Guarda di nuovo.",
   "noRight": "Non puoi farlo. Chiedi al titolare.",
-  "back": "Collegamenti",
+  "back": "Connessioni",
   "paper": {
     "WAITS": "L’email con questo documento aspetta",
     "NOT_GONE": "L’email con questo documento non è partita",

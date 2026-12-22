@@ -46,6 +46,8 @@ export const deliveryView = output({
   again: z.enum(['SEND', 'NEW_LINK', 'UNBLOCK']).nullable(),
   /** It waits for the mailbox and this reader may say "Do not send". */
   mayStop: z.boolean(),
+  /** Only of a mail this reader can stop or send again, and whose conversation they read: two mails to one person are told apart. Else null. */
+  subject: z.string().nullable(),
   /** The mail carried a one-off link (a document link, the deposit page, a quote to accept): its purpose. */
   link: z.string().nullable(),
   /** Notifications the digest carried (DIGEST only). */

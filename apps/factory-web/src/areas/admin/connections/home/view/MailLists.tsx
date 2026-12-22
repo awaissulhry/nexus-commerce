@@ -62,6 +62,7 @@ export function NotSentList({ model, actions }: { readonly model: NotSentModel; 
               </span>,
               <span key="about" className="fw-cnx-cell">
                 {href ? <Link href={href}>{about}</Link> : about}
+                {mail.subject && <span className="fw-cnx-sub">{mail.subject}</span>}
               </span>,
               <span key="why" className="fw-cnx-cell">
                 {mail.waitingFor && <Pill tone="warning">{t('notSent.waits')}</Pill>}
@@ -114,7 +115,7 @@ export function TwiceWindow({ mail, busy, onGo, onClose }: { readonly mail: NotG
 export function StopWindow({ mail, busy, refused, onGo, onClose }: { readonly mail: NotGoneMail; readonly busy: boolean; readonly refused: string | null; readonly onGo?: () => void; readonly onClose?: () => void }) {
   const t = useT(NS)
   return (
-    <WindowShell open onClose={() => onClose?.()} title={t('stop.title')} subtitle={mail.to.join(', ')} act={{ words: t('stop.go'), danger: true, busy, onAct: () => onGo?.() }}>
+    <WindowShell open onClose={() => onClose?.()} title={t('stop.title')} subtitle={[mail.to.join(', '), mail.subject].filter(Boolean).join(' · ')} act={{ words: t('stop.go'), danger: true, busy, onAct: () => onGo?.() }}>
       <div className="fw-cnx-window">
         {refused && <Banner tone="danger" title={refused} />}
         <p>{t('stop.body')}</p>
