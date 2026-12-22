@@ -3,7 +3,7 @@ import { ConflictError, DomainError, ForbiddenError, InvalidStateError, NotFound
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { businessDate, parseInstant } from '@nexus/factory-domain/core/time'
-import { quantityText } from '@nexus/factory-domain/inventory/ledger/moves'
+import { QUANTITY_SCALE, quantityText } from '@nexus/factory-domain/inventory/ledger/moves'
 import { baseQuantityOf } from '@nexus/factory-domain/inventory/ledger/units'
 import { INVENTORY_RECEIVE, INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permissions'
 import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/overrides'
@@ -227,6 +227,19 @@ export interface RecordOptions {
   // B-W2b-377 (SCM-061): a receipt that waited OPEN for the yes of its lines beyond their tolerance is posted as it was sent:
   // its row and lines exist (their ids kept: the requests name them), every line now passes its tolerance.
   readonly held?: { readonly receiptId: string; readonly number: string } | undefined
+  /**
+   * "It came…" (modules/inventory/deliveries): where each order line's goods go instead of the one dock, by the order line's id. `hold`: the
+   * place of the part that is not good — a lot that starts with a hold reason, or `badQuantity` (in the line's unit) of an untracked line,
+   * which has no lot to hold. The caller checked that the places are this site's and active.
+   */
+  readonly places?: ReadonlyMap<string, LinePlace> | undefined
+}
+
+export interface LinePlace {
+  readonly id: string
+  readonly code: string
+  readonly hold?: { readonly id: string; readonly code: string } | undefined
+  readonly badQuantity?: string | undefined
 }
 
 /** POST /inventory/receipts (inventory.receive over the order's company and site; office in W1). */
@@ -485,9 +498,17 @@ export async function recordReceiptInCommand(tools: CommandTools, body: ReceiptB
     })
     if (line.lots.length === 0) {
       // owr-ov-fmig (BLOCKS F39): a PPE line whose certificate no longer holds, not received by lot, goes to the quarantine place.
-      const place = quarantine && notByLot.has(line.orderLine.id) ? quarantine : location
+      const own = options.places?.get(line.orderLine.id)
+      const waits = quarantine !== null && notByLot.has(line.orderLine.id)
+      const place = waits ? quarantine : (own ?? location)
       // Received in the supplier's unit: the move is in the base unit (its quantity is what the line's factor made).
-      drafts.push(line.received ? move({ lotId: null, hideId: null, quantity: line.baseQuantity, uom: line.item.baseUom, baseQuantity: line.baseQuantity }, place) : move({ lotId: null, hideId: null, quantity: line.quantity, uom: line.uom, baseQuantity: line.baseQuantity }, place))
+      const whole = line.received ? { quantity: line.baseQuantity, uom: line.item.baseUom, baseQuantity: line.baseQuantity } : { quantity: line.quantity, uom: line.uom, baseQuantity: line.baseQuantity }
+      const split = !waits && own?.hold && own.badQuantity ? splitUntracked(line, own.badQuantity) : null
+      if (!split) drafts.push(move({ lotId: null, hideId: null, ...whole }, place))
+      else {
+        if (split.good) drafts.push(move({ lotId: null, hideId: null, ...split.good }, place))
+        if (split.bad) drafts.push(move({ lotId: null, hideId: null, ...split.bad }, own!.hold!))
+      }
       continue
     }
     for (const [lotIndex, lot] of line.lots.entries()) {
@@ -497,7 +518,8 @@ export async function recordReceiptInCommand(tools: CommandTools, body: ReceiptB
       const hold = blank(lot.body.holdReason)
       const released = lot.start.qualityStatus === 'RELEASED'
       // A lot in quarantine goes to the quality-hold place when the caller names one (the floor: the site's).
-      const lotPlace = !released && options.heldLocation ? options.heldLocation : location
+      const own = options.places?.get(line.orderLine.id)
+      const lotPlace = !released && options.heldLocation ? options.heldLocation : hold && own?.hold ? own.hold : (own ?? location)
       await tx.lot.create({
         data: {
           id: lotId,
@@ -861,6 +883,14 @@ function planLines(
   })
   if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The receipt\'s lines break the receiving rules.', problems)
   return planned
+}
+
+/** An untracked line in two moves, in the base unit: what is good, and what is not (its share of the line, so the two add up exactly). */
+function splitUntracked(line: Pick<PlannedLine, 'quantity' | 'baseQuantity' | 'item'>, badQuantity: string) {
+  const all = new Dec(line.baseQuantity)
+  const bad = Dec.min(all, all.times(badQuantity).dividedBy(line.quantity).toDecimalPlaces(QUANTITY_SCALE, Dec.ROUND_HALF_UP))
+  const part = (base: Decimal) => (base.gt(0) ? { quantity: quantityText(base), uom: line.item.baseUom, baseQuantity: quantityText(base) } : null)
+  return { good: part(all.minus(bad)), bad: part(bad) }
 }
 
 const sum = (values: readonly string[]): Decimal => values.reduce((total, value) => total.plus(new Dec(value)), ZERO)

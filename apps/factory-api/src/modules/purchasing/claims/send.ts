@@ -12,6 +12,7 @@ import { command, type CommandCaller, type CommandTools } from '../../../core/co
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { companyLegalOf } from '../../../platform/documents/documents'
 import { sendEmail } from '../../../platform/email-out/outbound'
+import { prepareFileCopy, recordGeneratedFile, type PreparedGeneratedFile } from '../../../platform/files/files'
 import type { FilesRuntime } from '../../../platform/files/service'
 import { actorIdOf, senderOf, type Reader } from '../store'
 import { detailInCommand } from './claims'
@@ -57,7 +58,7 @@ export interface SendInput {
 const CLAIM_FIRST = (contact: { readonly roles: readonly string[]; readonly receives: readonly string[] }) => recipientRank('CLAIM', contact)
 
 /** The supplier's active contacts with an e-mail: those who receive claims, then QUALITY, then ORDERS first. */
-async function contactsOf(db: Reader, partyId: string) {
+export async function contactsOf(db: Reader, partyId: string) {
   const party = await db.party.findUniqueOrThrow({ where: { id: partyId }, select: { id: true, legalName: true, language: true } })
   const contacts = await db.partyContact.findMany({ where: { partyId, status: 'ACTIVE', email: { not: null } }, select: { id: true, name: true, email: true, roles: true, receives: true, language: true }, orderBy: [{ name: 'asc' }, { id: 'asc' }] })
   return { party, contacts: [...contacts].sort((a, b) => CLAIM_FIRST(a) - CLAIM_FIRST(b)) }
@@ -159,7 +160,7 @@ export async function sendCheck(caller: CommandCaller, claimId: string) {
  * The send inside the caller's command (the claim's row is held: its version bump, or it was made in this command):
  * DRAFT | REJECTED → SENT, the discrepancies reported, the mail queued on the claim's thread when asked.
  */
-export async function sendInCommand(tools: CommandTools, context: OfficeContext, claimId: string, input: Omit<SendInput, 'version'>, letter: PreparedLetter | null = null): Promise<{ outboundId: string | null; recipients: number; letterId: string | null }> {
+export async function sendInCommand(tools: CommandTools, context: OfficeContext, claimId: string, input: Omit<SendInput, 'version'>, letter: PreparedLetter | null = null, photos: readonly PreparedGeneratedFile[] = []): Promise<{ outboundId: string | null; recipients: number; letterId: string | null }> {
   const { tx, now } = tools
   const claim = await claimInCommand(tx, claimId)
   const remedy = input.remedy ?? (claim.remedy as ClaimRemedy | null)
@@ -196,6 +197,9 @@ export async function sendInCommand(tools: CommandTools, context: OfficeContext,
     // B-W2b-14: the claim letter, kept as the claim's current version, goes with the mail.
     const kept = letter ? await keepLetterInCommand(tools, claimId, letter) : null
     letterId = kept?.id ?? null
+    // The photos the person added for the supplier: a copy shared with that supplier's party, the evidence of what travelled.
+    const shown: string[] = []
+    for (const photo of photos) shown.push((await recordGeneratedFile(tools, photo, { details: { documentType: 'CLAIM_PHOTO_COPY', number: claim.number } })).id)
     const mail = await mailOf(tx, { ...claim, remedy }, language, recipientName, input.mail.message ?? null, kept !== null)
     const sent = await sendEmail(tools, {
       record: { type: CLAIM_RECORD, id: claimId },
@@ -204,7 +208,7 @@ export async function sendInCommand(tools: CommandTools, context: OfficeContext,
       cc: [...(input.mail.cc ?? [])],
       subject: input.mail.subject?.trim() ? input.mail.subject.trim() : mail.subject,
       body: mail.body,
-      ...(kept ? { attachments: [kept.fileId] } : {}),
+      ...(kept || shown.length > 0 ? { attachments: [...(kept ? [kept.fileId] : []), ...shown] } : {}),
       locale: language,
     })
     outboundId = sent.outbound.id
@@ -223,20 +227,41 @@ export async function sendInCommand(tools: CommandTools, context: OfficeContext,
   return { outboundId, recipients, letterId }
 }
 
+/** At most so many photos, and so many bytes of them, travel with the mail beside the letter (a mail carries 10 MB). */
+const PHOTOS_AT_MOST = 5
+const PHOTO_BYTES = 8 * 1024 * 1024
+
+/**
+ * The claim's own photos as copies for the supplier (prepareFileCopy: the bytes are checked and put once more, shared with its party). The
+ * claim's photos stay the office's. Too many or too big: the first that fit go, the others stay on the claim.
+ */
+async function photosToSend(files: FilesRuntime, caller: CommandCaller, claim: ClaimRow): Promise<PreparedGeneratedFile[]> {
+  const rows = await caller.withClient((client) => client.storedFile.findMany({ where: { recordType: CLAIM_RECORD, recordId: claim.id, kind: 'PHOTO', category: 'CLAIM_PHOTO', status: 'AVAILABLE' }, select: { id: true, sizeBytes: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] }))
+  const copies: PreparedGeneratedFile[] = []
+  let bytes = 0
+  for (const row of rows) {
+    if (copies.length >= PHOTOS_AT_MOST || bytes + row.sizeBytes > PHOTO_BYTES) continue
+    bytes += row.sizeBytes
+    copies.push(await prepareFileCopy(files, caller, row.id, { companyId: claim.companyId, recordType: CLAIM_RECORD, recordId: claim.id, kind: 'ATTACHMENT', visibility: ['OFFICE', 'PARTNER'], partyId: claim.partyId }))
+  }
+  return copies
+}
+
 /**
  * purchasing.claims.manage: the claim to the supplier (see the file's comment). A repeated Idempotency-Key sends no second
  * mail. The letter is prepared first (outside the command: the file store), for the remedy the send chooses.
  */
-export async function sendClaim(files: FilesRuntime, caller: CommandCaller, claimId: string, input: SendInput, idempotencyKey?: string): Promise<{ claim: ClaimDetailView; emailId: string | null; letterId: string | null }> {
+export async function sendClaim(files: FilesRuntime, caller: CommandCaller, claimId: string, input: SendInput, idempotencyKey?: string, options: { readonly withPhotos?: boolean } = {}): Promise<{ claim: ClaimDetailView; emailId: string | null; letterId: string | null }> {
   const { context, claim } = await officeClaim(caller, claimId, PURCHASING_CLAIMS_MANAGE)
   // The letter in the mail's language: the one asked, else the first chosen contact's (as sendInCommand decides it).
   const language = input.mail ? (input.mail.language ?? (await caller.withClient((client) => mailLanguage(client, claim.partyId, input.mail!.contactIds[0])))) : undefined
   const prepared = input.mail && (await letterProblemsOf(caller, context, claim)).length === 0 ? (await prepareLetter(files, caller, claim, { language, remedy: input.remedy ?? (claim.remedy as ClaimRemedy | null) })).letter : null
+  const photos = input.mail && options.withPhotos ? await photosToSend(files, caller, claim) : []
   const { result } = await command(
     caller,
     { name: 'purchasing.claims.send', idempotencyKey, input: { claimId, ...input }, record: { type: 'SupplierClaim', id: claimId, expectedVersion: input.version } },
     async (tools) => {
-      const sent = await sendInCommand(tools, context, claimId, input, prepared)
+      const sent = await sendInCommand(tools, context, claimId, input, prepared, photos)
       return { claim: await detailInCommand(tools, claimId), emailId: sent.outboundId, letterId: sent.letterId }
     },
   )

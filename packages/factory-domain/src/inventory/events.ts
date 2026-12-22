@@ -55,6 +55,9 @@ import { REMNANT_CAUSES, REMNANT_SOURCES, REMNANT_STATES } from './remnants/rule
  * They reach the receipt's Discrepancies tab and the Receipts tiles (inventory.stock.view); never a price or a person.
  * B-W2b-14: `inventory.receipt_ddt_corrected` once per correction of a posted receipt's supplier DDT number or date.
  *
+ * Deliveries (modules/inventory/deliveries): `inventory.delivery_telling` once per "It came…" with something not good or missing (the worker
+ * writes to the supplier when the Undo is over), `inventory.delivery_not_told` when that could not be done. Nothing of them is shown live.
+ *
  * Locations (B-W2b-23, modules/inventory/locations): `inventory.location_changed` once per location made (on its page or
  * from a sheet), renamed or given another kind, moved inside another, or archived. The search index follows it; it
  * reaches the locations screens (inventory.locations.view).
@@ -382,6 +385,35 @@ export const events = [
       recipients: z.number().int().min(1),
     }),
     live: { permission: 'inventory.stock.view', fields: ['receiptId', 'number', 'discrepancyIds'] },
+  }),
+  // "It came…" with something wrong (modules/inventory/deliveries): the supplier is told after the seconds of the Undo, by the worker.
+  defineEvent({
+    type: 'inventory.delivery_telling',
+    context: 'inventory',
+    description: 'A delivery was put in stock and something of it is not good or missing: the worker tells the supplier when the Undo is over.',
+    payload: z.strictObject({
+      receiptId: z.uuid(),
+      number: z.string(),
+      /** The bad delivery it made (a draft until it is told); null: something is only missing. */
+      supplierClaimId: z.uuid().nullable(),
+      how: z.enum(['MAIL', 'OUTSIDE']),
+      contactId: z.uuid().nullable(),
+      /** Who pressed: the message leaves in their name, with the rights they have then. */
+      askedById: z.uuid(),
+      /** Photos the page still sends up: the message waits a little for them. */
+      photos: z.number().int().min(0).max(20),
+      /** The text the person read before the press, in the supplier's language (no price, no customer). */
+      language: z.enum(['it', 'en']),
+      message: z.string().max(20_000),
+      /** What is only missing: these discrepancies are reported with it. */
+      shortIds: z.array(z.uuid()).max(200),
+    }),
+  }),
+  defineEvent({
+    type: 'inventory.delivery_not_told',
+    context: 'inventory',
+    description: 'The supplier could not be told about a delivery (no address any more, the person may no longer write to them): the person reads why on its conversation.',
+    payload: z.strictObject({ receiptId: z.uuid(), number: z.string(), supplierClaimId: z.uuid().nullable(), codes: z.array(z.string().min(1).max(60)).max(40) }),
   }),
   // B-W2b-15: kit staging (modules/inventory/kits; SCM-213): once per change of a work order's kit — staged at a place or
   // taken off it, checked complete, opened again. It reaches Picking & kits (inventory.stock.view); never a person.

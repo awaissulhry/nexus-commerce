@@ -221,26 +221,45 @@ function emitChange(tools: CommandTools, receipt: ReceiptRow, row: { id: string;
 export async function recordDiscrepancy(caller: CommandCaller, receiptId: string, body: DiscrepancyBody, idempotencyKey?: string) {
   const receipt = await writableReceipt(caller, receiptId)
   const { result } = await command(caller, { name: 'inventory.recordDiscrepancy', idempotencyKey, input: { receiptId, ...body } }, async (tools) => {
-    const { tx, now } = tools
-    await lockReceipt(tools, receipt)
-    const current = (await tx.goodsReceipt.findUnique({ where: { id: receipt.id }, select: { status: true } }))!
-    if (current.status !== 'OPEN' && current.status !== 'POSTED') {
-      throw new InvalidStateError(`Receipt ${receipt.number} is ${current.status.toLowerCase()}: its goods are no longer in stock as received, so no discrepancy is recorded on it.`)
-    }
-    const taken = await tx.receiptDiscrepancy.findMany({ where: { receiptId: receipt.id }, select: { seq: true } })
-    if (taken.length >= DISCREPANCY_LIMITS.perReceipt) throw new InvalidStateError(`Receipt ${receipt.number} holds ${DISCREPANCY_LIMITS.perReceipt} discrepancies already.`)
-    const values = await planned(tx, receipt, body, null)
-    const id = newId()
-    const seq = nextDiscrepancySeq(taken.map((row) => row.seq))
-    await tx.receiptDiscrepancy.create({
-      data: { id, siteId: receipt.siteId, receiptId: receipt.id, seq, receiptLineId: values.receiptLineId, supplierId: receipt.supplierId, kind: values.kind, reasonCode: values.reasonCode, quantity: values.quantity, uom: values.uom, note: values.note, createdAt: now, updatedAt: now, createdById: tools.context.audience === 'office' ? tools.context.actorId : null },
-      select: { id: true },
-    })
-    tools.audit({ action: 'inventory.discrepancyRecorded', recordType: DISCREPANCY_RECORD, recordId: id, companyId: receipt.companyId, siteId: receipt.siteId, after: { receiptId: receipt.id, seq, ...values, status: 'OPEN' } })
-    emitChange(tools, receipt, { id, seq, kind: values.kind, status: 'OPEN' }, 'RECORDED')
-    return { discrepancy: (await discrepancyViews(tx, receipt.id, [id]))[0]! }
+    const { id } = await recordDiscrepancyInCommand(tools, receipt, body)
+    return { discrepancy: (await discrepancyViews(tools.tx, receipt.id, [id]))[0]! }
   })
   return result
+}
+
+/** One discrepancy written inside the caller's command, which asked inventory.discrepancies.manage at the receipt. */
+export async function recordDiscrepancyInCommand(tools: CommandTools, receipt: ReceiptRow, body: DiscrepancyBody): Promise<{ id: string; seq: number }> {
+  const { tx, now } = tools
+  await lockReceipt(tools, receipt)
+  const current = (await tx.goodsReceipt.findUnique({ where: { id: receipt.id }, select: { status: true } }))!
+  if (current.status !== 'OPEN' && current.status !== 'POSTED') {
+    throw new InvalidStateError(`Receipt ${receipt.number} is ${current.status.toLowerCase()}: its goods are no longer in stock as received, so no discrepancy is recorded on it.`)
+  }
+  const taken = await tx.receiptDiscrepancy.findMany({ where: { receiptId: receipt.id }, select: { seq: true } })
+  if (taken.length >= DISCREPANCY_LIMITS.perReceipt) throw new InvalidStateError(`Receipt ${receipt.number} holds ${DISCREPANCY_LIMITS.perReceipt} discrepancies already.`)
+  const values = await planned(tx, receipt, body, null)
+  const id = newId()
+  const seq = nextDiscrepancySeq(taken.map((row) => row.seq))
+  await tx.receiptDiscrepancy.create({
+    data: { id, siteId: receipt.siteId, receiptId: receipt.id, seq, receiptLineId: values.receiptLineId, supplierId: receipt.supplierId, kind: values.kind, reasonCode: values.reasonCode, quantity: values.quantity, uom: values.uom, note: values.note, createdAt: now, updatedAt: now, createdById: tools.context.audience === 'office' ? tools.context.actorId : null },
+    select: { id: true },
+  })
+  tools.audit({ action: 'inventory.discrepancyRecorded', recordType: DISCREPANCY_RECORD, recordId: id, companyId: receipt.companyId, siteId: receipt.siteId, after: { receiptId: receipt.id, seq, ...values, status: 'OPEN' } })
+  emitChange(tools, receipt, { id, seq, kind: values.kind, status: 'OPEN' }, 'RECORDED')
+  return { id, seq }
+}
+
+/** The receipt's discrepancies nobody told the supplier about yet, closed with why (its delivery was taken back). */
+export async function closeUntoldInCommand(tools: CommandTools, receipt: ReceiptRow, note: string): Promise<number> {
+  await lockReceipt(tools, receipt)
+  const rows = await tools.tx.receiptDiscrepancy.findMany({ where: { receiptId: receipt.id, status: 'OPEN' }, select: DISCREPANCY_COLUMNS, orderBy: { seq: 'asc' } })
+  for (const row of rows) {
+    const resolution = [row.resolutionNote, note].filter((part): part is string => part !== null && part !== '').join(' · ').slice(0, DISCREPANCY_LIMITS.resolution)
+    await tools.tx.receiptDiscrepancy.update({ where: { id: row.id }, data: { status: 'CLOSED', closedAt: tools.now, resolutionNote: resolution, version: { increment: 1 } }, select: { id: true } })
+    tools.audit({ action: 'inventory.discrepancySettled', recordType: DISCREPANCY_RECORD, recordId: row.id, companyId: receipt.companyId, siteId: receipt.siteId, before: { status: row.status }, after: { status: 'CLOSED', resolutionNote: resolution }, reason: note })
+    emitChange(tools, receipt, { id: row.id, seq: row.seq, kind: row.kind, status: 'CLOSED' }, 'SETTLED')
+  }
+  return rows.length
 }
 
 /** The discrepancy of this receipt (any state), else not found. */

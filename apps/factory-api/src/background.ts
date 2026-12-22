@@ -15,6 +15,7 @@ import { tellBuyerHandler } from './modules/purchasing/confirm/handler'
 // B-W2b-305: purchase_order.approved → the order sent with its yes, as the person who asked.
 import { approvedSendHandler } from './modules/purchasing/po-approvals/approved-send'
 import { orderGoesHandler } from './modules/purchasing/order-now/going'
+import { deliveryTellsHandler } from './modules/inventory/deliveries/tell'
 import { afterAcceptanceHandler } from './modules/sales/quotes/after-acceptance'
 import { orderHandlers } from './modules/sales/orders/handlers'
 import { structureHandlers } from './modules/production/structures/handlers'
@@ -316,7 +317,7 @@ const W2B_313_HANDLERS: readonly EventHandler[] = [lotLifecycleHandler()]
 // B-W2b-292: a receipt posted or reversed, a lot or hold released, a hold asking quarantine, a pick list made or picked → the warehouse tasks they ask.
 const W2B_292_HANDLERS: readonly EventHandler[] = warehouseTaskHandlers()
 // B-W2b-305: purchase_order.approved → the purchase order sent with its yes (held in words when it cannot go).
-const W2B_305_HANDLERS: readonly EventHandler[] = [approvedSendHandler(), /* an order pressed with "Send the order" goes when its Undo is over */ orderGoesHandler()]
+const W2B_305_HANDLERS: readonly EventHandler[] = [approvedSendHandler(), /* an order pressed with "Send the order" goes when its Undo is over */ orderGoesHandler(), /* what was wrong with a delivery is told when its Undo is over */ deliveryTellsHandler()]
 // B-W2b-304
 const W2B_304_HANDLERS: readonly EventHandler[] = creditHandlers()
 // B-W2b-317
