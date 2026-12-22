@@ -1,3 +1,4 @@
+import { wordsWithoutContacts } from '@nexus/factory-domain/threads/designer/no-contacts'
 import { addressFor, HIDDEN_ADDRESS, withoutPerson, type DesignerSees } from '@nexus/factory-domain/brand-privacy/rules'
 
 /**
@@ -13,9 +14,13 @@ type Sees = Pick<DesignerSees, 'address' | 'people'>
 /** Nothing to leave out: the addresses whole. */
 const whole = (sees: Sees): boolean => sees.address && sees.people !== false
 
+/** What somebody typed on a line. */
+const LINE_WORDS = ['description', 'note', 'customerNote'] as const
+
 /** A line (a draft's, an order's) with the marker in place of its own delivery address, and without the one asked for it. */
-export function lineAddressFor<T extends object>(line: T, sees: Sees): T {
-  if (whole(sees)) return line
+export function lineAddressFor<T extends object>(typed: T, sees: Sees): T {
+  if (whole(sees)) return typed
+  const line = sees.people === false ? wordsWithoutContacts(typed, LINE_WORDS) : typed // the designer's wall: no way to a person in what was typed
   if (sees.address) return 'shipTo' in line ? { ...line, shipTo: withoutPerson((line as { shipTo?: unknown }).shipTo) } : line // the designer's wall
   const { shipTo, shipToAddressId, ...rest } = line as T & { shipTo?: unknown; shipToAddressId?: unknown; status?: unknown }
   // Its own address: a copy, or the address-book entry it came from. None (as the order) stays none; a field not read stays out.

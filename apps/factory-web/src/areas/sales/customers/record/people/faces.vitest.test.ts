@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
 import { describe, expect, it } from 'vitest'
 import { render } from '../../../../../lib/record-thread/parts/testing'
-import { facesOf, faceCountsOf, peopleCountOf } from './faces' // owr-s2-32 step 3: + peopleCountOf
+import { facesOf, faceCountsOf, peopleCountOf, sectionFacesOf } from './faces' // owr-s2-32 step 3: + peopleCountOf
 import type { PersonRow } from './people'
 import { PeopleFaces, PeopleLine } from '../view/people/PeopleFaces'
 
@@ -50,6 +50,18 @@ describe('owr-s2-10 O12 — the People faces', () => {
     expect(html).not.toContain('of the factory work for this customer.')
     expect(html).toContain('aria-label="Person c-1: open the card"')
     expect(render(createElement(PeopleFaces, { faces: [], customer: 'Seed Racing' }))).toContain('No person yet.')
+  })
+
+  it('nobody stands twice: who has a login stands on the logins card, the factory\'s people in theirs', () => {
+    const login = { portal: { status: 'ACTIVE', roleName: 'Buyer', displayName: 'Person c-2', email: 'c-2@example.com' } } as unknown as Partial<PersonRow>
+    const all = facesOf([row('c-1'), row('c-2', login)], [{ userId: 'u-9', name: 'Sam Example' }])
+    const keys = (rows: readonly PersonRow[], above: Parameters<typeof sectionFacesOf>[1]) => sectionFacesOf(facesOf(rows, [{ userId: 'u-9', name: 'Sam Example' }]), above)?.map((face) => face.key) ?? null
+    expect(sectionFacesOf(all, { factory: false, logins: false })).toEqual(all)
+    expect(keys([row('c-1'), row('c-2', login)], { factory: true, logins: false })).toEqual(['c-1', 'c-2'])
+    expect(keys([row('c-1'), row('c-2', login)], { factory: true, logins: true })).toEqual(['c-1'])
+    // They all stand above: no section, because "No person yet." would not be true. No person at all: it says so, with the button.
+    expect(keys([row('c-2', login)], { factory: true, logins: true })).toBeNull()
+    expect(keys([], { factory: true, logins: true })).toEqual([])
   })
 
   it('the tab: the faces first, the full table and the Factory people card in ONE closed "More"; a people chip opens it', () => {

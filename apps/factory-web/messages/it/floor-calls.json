@@ -1,0 +1,40 @@
+{
+  "label": "Chiamate per te",
+  "needs": "{name} ha bisogno di te",
+  "somebody": "Qualcuno ha bisogno di te",
+  "hurt": "C’è un ferito",
+  "hurtBy": "C’è un ferito: chiama {name}",
+  "now": "adesso",
+  "since_one": "{count} min fa",
+  "since_other": "{count} min fa",
+  "place": {
+    "STATION": "A {name}",
+    "NEAR": "Vicino a {name}",
+    "BASKET": "Con il cesto {name}",
+    "UNKNOWN": "Posto non ancora detto"
+  },
+  "act": {
+    "coming": "Arrivo",
+    "solved": "Risolto",
+    "takeIt": "Lo prendo io",
+    "answered": "Risposto"
+  },
+  "youCome": "Chi chiama legge: stai arrivando.",
+  "youTook": "Chi chiede legge: lo hai preso tu.",
+  "nobodyCame": "Non è ancora arrivato nessuno.",
+  "failed": "Non è partito. Premi di nuovo.",
+  "more_one": "Ancora {count} chiamata",
+  "more_other": "Ancora {count} chiamate",
+  "less": "Mostra meno",
+  "tab_one": "{count} chiamata per te",
+  "tab_other": "{count} chiamate per te",
+  "heard": {
+    "sent": "Inviata. Nessuno l’ha ancora vista.",
+    "sentTo": "Inviata a {names}. Non ancora vista.",
+    "sentFloor": "Inviata a chi può aiutare ed è qui adesso. Non ancora vista.",
+    "desk": "È sulla scrivania del disegnatore, in ufficio. Non ancora vista.",
+    "nobody": "Adesso nessuno ha questa chiamata sul telefono. Vai in ufficio o chiama a voce.",
+    "seen": "Qualcuno l’ha vista.",
+    "seenBy": "Vista da {names}."
+  }
+}

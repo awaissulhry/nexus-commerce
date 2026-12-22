@@ -55,11 +55,12 @@ export const ANNA = login({ id: 'u2', displayName: 'Anna Alberti', admin: true, 
 export const DARIO = login({ id: 'u3', displayName: 'Dario Disegno', status: 'SUSPENDED', state: 'PAUSED', roleKey: 'customer-designer', seesPrices: false, paused: { since: '2026-12-19T09:00:00.000Z', by: 'Otto Owner' }, way: null })
 export const VERA = login({ id: 'u4', displayName: 'Vera de Vries', state: 'ASKS', askedAt: '2026-12-22T07:50:00.000Z', phone: '+31 6 555 0100' })
 export const VITO = login({ id: 'u5', displayName: 'Vito Viewer', state: 'ENDS_SOON', roleKey: 'customer-viewer', seesPrices: false, accessUntil: '2026-12-27T09:00:00.000Z' })
+export const FIONA = login({ id: 'u7', displayName: 'Fiona Finanza', state: 'NEVER_IN', roleKey: 'customer-finance', since: null, invitedAt: null, last: null })
 export const TINA = login({ id: 'u6', displayName: 'Tina Tannery', kind: 'SUPPLIER', roleKey: 'supplier-orders', seesPrices: false, way: 'SIGN_IN' })
 
 export const MOTO = brand('p1', 'Seed Moto', [PAOLO, ANNA, DARIO])
 export const APEX = brand('p3', 'Apex Moto Club', [], { contact: { name: 'Lars Apex', email: 'lars@apex.example.com', phone: null, language: 'en' }, party: { id: 'p3', code: 'APEX', name: 'Apex Moto Club', country: 'DE' } })
-export const BRANDS: LoginBrand[] = [APEX, MOTO, brand('p2', 'Volta Riders', [VERA, VITO]), brand('p4', 'Seed Tannery', [TINA], { customer: false, kinds: ['SUPPLIER'] })]
+export const BRANDS: LoginBrand[] = [APEX, MOTO, brand('p2', 'Volta Riders', [VERA, VITO, FIONA]), brand('p4', 'Seed Tannery', [TINA], { customer: false, kinds: ['SUPPLIER'] })]
 
 export const list = (over: { readonly brands?: LoginBrand[]; readonly filter?: Filter; readonly query?: string; readonly answer?: Logins | null; readonly problem?: string | null; readonly mailReady?: boolean } = {}): LoginsListModel => {
   const all = over.brands ?? BRANDS

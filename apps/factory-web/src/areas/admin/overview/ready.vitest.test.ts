@@ -9,8 +9,8 @@ import { I18nProvider } from '../../../lib/i18n/provider'
 import { OFFICE_PAGES } from '../../../shell/nav/office-nav'
 import { COMPANIES, PREFIX, SITES } from '../shared/fixtures'
 import type { SetupAnswer } from './api'
-import { badStarts, departmentTicks, emptyBody, fillBodyOf, fillPlanOf, firstDraft, firstTicks, nothingToFill, partsOf, PLAN_PARTS, readyOffers, startKey, startValueOf } from './fill'
-import { departmentRow, designScreen, EMPTY_SETUP, FULL_SETUP, NO_SITES, SIX } from './fixtures'
+import { badStarts, departmentTicks, emptyBody, fillBodyOf, fillPlanOf, firstDraft, firstTicks, madeCallsWords, nothingToFill, partsOf, PLAN_PARTS, readyOffers, startKey, startValueOf } from './fill'
+import { departmentRow, designScreen, EMPTY_SETUP, FULL_SETUP, NAMED_CALLS, NO_SITES, SHORT_OF_CALLS, SIX } from './fixtures'
 import { doneCount, POINT_IDS, readyLists, type OverviewFacts, type Point, type PointId, type Read } from './model'
 
 /** "Get the factory ready": every point from a read, the plan of "Fill in", the department ticks, and every word in it and en. */
@@ -81,13 +81,26 @@ describe('the two lists', () => {
   it('the first delivery, what to buy and the help buttons: each says what is there, and what a press makes', () => {
     expect(point('places')).toMatchObject({ state: 'open', detail: { key: 'detail.places.open', params: { name: SITES[0]!.name, places: 'Goods in, On hold, Store, Finished goods' } }, href: `${PREFIX}/warehouse/locations` })
     expect(point('morningRun')).toMatchObject({ state: 'open', detail: { key: 'detail.morningRun.open', params: { time: '05:00' } }, href: `${PREFIX}/planning/settings` })
-    expect(point('helpCalls')).toMatchObject({ state: 'open', detail: { key: 'detail.helpCalls.open' }, href: `${PREFIX}/production/settings?tab=calls` })
-    const site = EMPTY_SETUP.helpCalls!.sites[0]!
-    // A site with one call of its own is ready; one whose list of help reasons is switched off opens the page.
-    expect(point('helpCalls', setup({ helpCalls: { sites: [{ ...site, calls: 1, missing: 0 }] } })).state).toBe('done')
-    expect(point('helpCalls', setup({ helpCalls: { sites: [{ ...site, missing: 0 }] } }))).toMatchObject({ state: 'open', detail: { key: 'detail.helpCalls.none' }, action: { label: 'open' } })
+    expect(point('helpCalls')).toMatchObject({ state: 'open', detail: { key: 'detail.helpCalls.none.fill' }, href: `${PREFIX}/production/settings?tab=calls` })
     expect(point('places', setup({ places: { sites: [{ ...EMPTY_SETUP.places!.sites[0]!, may: false }] } })).detail.key).toBe('detail.places.notMine')
     expect(point('morningRun', setup({ morningRun: null })).state).toBe('unknown')
+  })
+
+  it('help buttons are ready only where a person who is hurt can call and no usual one is missing; the worst is said first', () => {
+    type Site = NonNullable<SetupAnswer['helpCalls']>['sites'][number]
+    const full = FULL_SETUP.helpCalls!.sites[0]!
+    const at = (...sites: Partial<Site>[]) => point('helpCalls', setup({ helpCalls: { sites: sites.map((site, index) => ({ ...full, name: `Seed plant ${index + 1}`, ...site })) } }))
+    const without = NAMED_CALLS.filter((call) => call.code !== 'SAFETY')
+    expect(at({}).state).toBe('done')
+    // Four calls of eighteen, and one that has every other call: neither is ready.
+    expect(at({ calls: 4, safety: 'NONE', missing: NAMED_CALLS.slice(0, 14) })).toMatchObject({ state: 'open', detail: { key: 'detail.helpCalls.noSafety.fill', params: { names: 'Seed plant 1' } } })
+    expect(at({}, { calls: 17, safety: 'NONE', missing: NAMED_CALLS.slice(0, 1) })).toMatchObject({ state: 'open', detail: { key: 'detail.helpCalls.noSafety.fill', params: { names: 'Seed plant 2' } } })
+    // Switched off on purpose or not: a site without a working SAFETY is never ready.
+    expect(at({ safety: 'OFF' })).toMatchObject({ state: 'open', detail: { key: 'detail.helpCalls.safetyOff.fill' } })
+    expect(at({ calls: 15, missing: without.slice(0, 3) })).toMatchObject({ state: 'open', detail: { key: 'detail.helpCalls.some.fill', params: { count: 3 } } })
+    expect(at({ calls: 15, missing: without.slice(0, 3) }, { safety: 'OFF' }).detail).toMatchObject({ key: 'detail.helpCalls.safetyOff.fill', params: { names: 'Seed plant 2' } })
+    expect(at({ safety: 'OFF', may: false }).detail.key).toBe('detail.helpCalls.safetyOff.notMine')
+    expect(point('helpCalls', setup({ helpCalls: null })).state).toBe('unknown')
   })
 
   it('departments are ready with a packing department and every work centre; without packing the point says why', () => {
@@ -138,6 +151,21 @@ describe('"Fill in the usual things"', () => {
     const plan = fillPlanOf(FULL_SETUP, firstTicks(SIX))
     expect(nothingToFill(plan)).toBe(true)
     expect(partsOf(plan)).toEqual([])
+  })
+
+  it('a site with some help calls gets those it lacks, SAFETY first; one whose SAFETY is off gets it back; a ready one is not touched', () => {
+    const plan = fillPlanOf(SHORT_OF_CALLS, [])
+    expect(partsOf(plan)).toEqual(['helpCalls'])
+    expect(plan.helpCalls.map((site) => [site.siteId, site.missing.length, site.missing[0]?.code, site.safetyOff])).toEqual([[SITES[0]!.id, 14, 'SAFETY', false], [SITES[1]!.id, 0, undefined, true]])
+    expect(fillBodyOf(plan, firstDraft(plan))).toEqual({ helpCalls: [SITES[0]!.id, SITES[1]!.id] })
+    expect(fillPlanOf(FULL_SETUP, []).helpCalls).toEqual([])
+  })
+
+  it('says which help buttons it made: three by name, the rest counted', () => {
+    const t = createTranslator('en', CATALOGUE.en['factory-setup']!)
+    expect(madeCallsWords(NAMED_CALLS, 'en', t)).toBe('Safety, Team leader, Machine problem and 15 more')
+    expect(madeCallsWords(NAMED_CALLS.slice(0, 2), 'en', t)).toBe('Safety and Team leader')
+    expect(madeCallsWords(NAMED_CALLS, 'it', createTranslator('it', CATALOGUE.it['factory-setup']!))).toBe('Sicurezza, Capo squadra, Problema alla macchina e altri 15')
   })
 
   it('a person with one right fills their part only', () => {
@@ -211,6 +239,7 @@ describe('the words', () => {
       ...['connect', 'add', 'open'].map((label) => `act.${label}`),
       ...PLAN_PARTS.flatMap((part) => [`fill.part.${part}`, `fill.short.${part}`]),
       ...['numbers', 'sizes', 'departments', 'workCentres', 'baskets', 'places', 'morningRun', 'helpCalls', 'machines'].map((part) => `made.${part}`),
+      ...['none', 'noSafety', 'safetyOff', 'some'].flatMap((state) => [`detail.helpCalls.${state}.fill`, `detail.helpCalls.${state}.notMine`]),
       ...EMPTY_SETUP.sizes!.missing.map((scale) => `size.${scale.code}`),
     ]
     expect(built.filter((key) => !has(key))).toEqual([])

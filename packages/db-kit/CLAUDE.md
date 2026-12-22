@@ -11,7 +11,8 @@ Commerce keeps its own copy unchanged and nothing in Commerce imports this packa
 - `tenant-adapter.ts`: `TenantPg`, the Prisma 7 driver adapter (`new PrismaClient({ adapter: new TenantPg(pool,
   definition, values) })`). Every statement runs in a transaction that first runs ONE bound statement:
   `SELECT set_config($1, $2, true), …` (the role, then every setting). A statement outside a transaction gets its own
-  (BEGIN, scope, statement, COMMIT). `executeScript` is refused.
+  (BEGIN, scope, statement, COMMIT). `executeScript` is refused. A statement after the transaction's end is refused too: `rolled_back`
+  when it was rolled back while the work ran (Prisma's time limit between two statements of one call: a busy database), else `scope_closed`.
   - The scope is FIXED per adapter: one PrismaClient per scope, never one client for two scopes (Prisma batches reads
     of one client). The per-scope client cache belongs to `@nexus/factory-db`. Each client adds an error listener to
     the shared pool, so that cache raises `pool.setMaxListeners` (Commerce's router does the same).

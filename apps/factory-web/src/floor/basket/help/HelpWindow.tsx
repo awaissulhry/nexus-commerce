@@ -145,7 +145,7 @@ export function HelpWindow({ group, open, onClose, read, onChanged, to }: HelpWi
       case 'saved':
         feedback('success')
         setSavedId(outcome.clientEventId)
-        return setStep({ kind: 'saved', code, ticks: 'saved', voiceLost: Boolean(voice) })
+        return setStep({ kind: 'saved', code, ticks: 'saved', voiceLost: Boolean(voice), online })
       case 'problem':
         if (outcome.problem.kind === 'signedOut') return void sessionEnded()
         feedback('error')

@@ -4,13 +4,13 @@
     "title": "Someone badly hurt?",
     "callFirst": "Call first:",
     "numberLabel": "Emergency number {number}",
+    "callNow": "Call now",
     "aidersUnknown": "The first aiders’ names come with the network. Call your team leader.",
     "aidersNone": "No first aider is on record for this site. Call your team leader.",
     "aiders_one": "First aider on site:",
     "aiders_other": "First aiders on site:",
     "aiderShift": "{name} · {shift}",
     "asOf": "First aiders as read on this tablet at {time}",
-    "help": "Call for help",
     "helpCall": "Call for help: {call}",
     "callName": {
       "SAFETY": "Safety",
@@ -19,9 +19,10 @@
     "helpOneTap": "One tap sends the call. It works without the network too.",
     "helpCalled": "Help called: {call}",
     "helpRefused": "The call for help was not taken: {call}",
+    "helpFailed": "It did not go. Call {number}, and call out loud.",
     "helpFollow": "Follow the call",
     "helpOpen": {
-      "SENT": "Help is called: {call}. Nobody has seen it yet.",
+      "SENT": "Help is called: {call}.",
       "SEEN": "Help is called: {call}. Someone has seen it.",
       "ON_THE_WAY": "Help is called: {call}. Someone is on the way."
     },

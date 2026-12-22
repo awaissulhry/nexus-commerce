@@ -1061,7 +1061,7 @@ function OfficeDraftContainer() {
         {view}
       </CustomerOverrideProvider>
       <NotSavedWindow ask={linesDoor.ask} />
-      <DesignLook api={api} open={design.look.open} fileId={design.look.fileId} customer={band?.party.name ?? office?.request.party.name ?? ''} order={title} busy={design.look.busy} problem={design.model?.problem ?? null} onSend={design.look.onSend} onClose={design.look.onClose} />
+      <DesignLook api={api} open={design.look.open} fileId={design.look.fileId} customer={band?.party.name ?? office?.request.party.name ?? ''} order={title} busy={design.look.busy} problem={design.model?.problem ?? null} replaces={design.look.replaces} onSend={design.look.onSend} onClose={design.look.onClose} />
       <DoItAnywayWindow open={design.override.warnings !== null} onClose={design.override.onClose} warnings={design.override.warnings ?? []} act={{ words: flow('design.send'), run: design.override.onSend, busy: design.override.busy }} problem={design.model?.problem ?? null} />
       {ownWin && record ? (
         <OwnColumnsWindow

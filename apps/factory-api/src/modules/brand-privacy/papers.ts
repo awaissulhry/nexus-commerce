@@ -7,7 +7,8 @@ import { orderIdsOfShipments } from '../shipping/shipments/orders-of'
 import { openSharesOf, recordRefsOf } from './facts'
 
 /**
- * N22 (owner round 2026-12-17, session 6): the papers of a shipment (a delivery note, a label, a packing list) print where it goes, so
+ * N22 (owner round 2026-12-17, session 6): the papers of a shipment (a delivery note, a label, a packing list; the customer's own label of a
+ * package it asked for) print where it goes, so
  * the brand's designer opens them only when the Admin shares the addresses: always, or on an order the shipment carries. Asked by the ONE
  * wall of every portal read of files (platform/files/content-wall walledForOutside) and by the customer's documents.
  * Only the brand's papers (factory-domain isBrandPaper): a DDT to a workshop or a supplier is none, and its readers keep it.
@@ -16,7 +17,7 @@ import { openSharesOf, recordRefsOf } from './facts'
 type Client = FactoryClient | Prisma.TransactionClient
 
 /** The records whose files are a shipment's papers. */
-const SHIPPING_RECORDS: readonly string[] = Object.freeze(['Shipment', 'Ddt', 'Parcel'])
+const SHIPPING_RECORDS: readonly string[] = Object.freeze(['Shipment', 'Ddt', 'Parcel', 'Package'])
 
 /** The ids among `fileIds` this portal person does not open (`client` reads the tenant). Anyone but a portal person: none. */
 export async function shippingPapersHeld(client: Client, reader: { readonly actor: Actor; readonly partyId: string }, fileIds: Iterable<string>): Promise<Set<string>> {
@@ -48,5 +49,15 @@ export async function shippingPapersHeld(client: Client, reader: { readonly acto
     const records = (await Promise.all((ordersOf.get(shipment.id) ?? []).map((salesOrderId) => recordRefsOf(client, { salesOrderId })))).flat()
     opened.set(shipment.id, designerSees({ isDesigner: true, shares, records }).address)
   }
-  return new Set(papers.filter((file) => opened.get(shipmentOf.get(file.recordId) ?? '') !== true).map((file) => file.id))
+  // The customer's own label for a package it asked for: the orders whose pieces it holds.
+  const packageIds = idsOf('Package')
+  const asked = packageIds.length > 0 ? await client.packageLine.findMany({ where: { packageId: { in: packageIds }, partyId, takenOutAt: null }, select: { packageId: true, salesOrderLineId: true } }) : []
+  const lines = asked.length > 0 ? await client.salesOrderLine.findMany({ where: { id: { in: [...new Set(asked.map((line) => line.salesOrderLineId))] }, partyId }, select: { id: true, orderId: true } }) : []
+  const orderOf = new Map(lines.map((line) => [line.id, line.orderId]))
+  for (const packageId of new Set(packageIds)) {
+    const orderIds = new Set(asked.flatMap((line) => (line.packageId === packageId && orderOf.has(line.salesOrderLineId) ? [orderOf.get(line.salesOrderLineId)!] : [])))
+    const records = (await Promise.all([...orderIds].map((salesOrderId) => recordRefsOf(client, { salesOrderId })))).flat()
+    opened.set(packageId, designerSees({ isDesigner: true, shares, records }).address)
+  }
+  return new Set(papers.filter((file) => opened.get(file.recordType === 'Package' ? file.recordId : (shipmentOf.get(file.recordId) ?? '')) !== true).map((file) => file.id))
 }

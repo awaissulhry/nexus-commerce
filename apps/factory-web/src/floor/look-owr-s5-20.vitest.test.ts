@@ -148,20 +148,20 @@ describe('step 5 — after a Problem, the short floating line "The team leader a
   it('the floor\'s one floating line says it while it stands (P/app.js:196); a team leader reads "The office is told." (P/fplus.js:252)', () => {
     const html = drawLine(Date.now())
     expect(html).toContain('class="fw-float" role="status"')
-    expect(html).toContain('The team leader and the office are told.')
-    expect(drawLine(Date.now(), true)).toContain('The office is told.')
+    expect(html).toContain('Sent. Here you see who comes.')
+    expect(drawLine(Date.now(), true)).toContain('Sent to the office.')
     expect(drawLine(Date.now(), true)).not.toContain('team leader')
     expect(drawLine(null)).toBe('')
     expect(drawLine(Date.now() - 10_000)).toBe('')
   })
 
   it('the words in en, it and Urdu (P/app.js:196 ur, P/fplus.js:47 tOfficeTold)', () => {
-    expect(CATALOGUE.en['floor-help2']!['problem.told']).toBe('The team leader and the office are told.')
-    expect(CATALOGUE.en['floor-help2']!['problem.toldOffice']).toBe('The office is told.')
-    expect(CATALOGUE.it['floor-help2']!['problem.told']).toBe("Il capo squadra e l'ufficio sono avvisati.")
-    expect(CATALOGUE.it['floor-help2']!['problem.toldOffice']).toBe("L'ufficio è avvisato.")
-    expect(URDU['floor-help2']!['problem.told']).toBe('ٹیم لیڈر اور دفتر کو بتا دیا گیا ہے۔')
-    expect(URDU['floor-help2']!['problem.toldOffice']).toBe('دفتر کو بتا دیا گیا۔')
+    expect(CATALOGUE.en['floor-help2']!['problem.told']).toBe('Sent. Here you see who comes.')
+    expect(CATALOGUE.en['floor-help2']!['problem.toldOffice']).toBe('Sent to the office.')
+    expect(CATALOGUE.it['floor-help2']!['problem.told']).toBe('Inviato. Qui vedi chi arriva.')
+    expect(CATALOGUE.it['floor-help2']!['problem.toldOffice']).toBe('Inviato all’ufficio.')
+    expect(URDU['floor-help2']!['problem.told']).toBe('بھیج دیا۔ یہاں نظر آئے گا کون آ رہا ہے۔')
+    expect(URDU['floor-help2']!['problem.toldOffice']).toBe('دفتر کو بھیج دیا۔')
   })
 
   it('the Problem window says it when its problem went (and closes, as before); an ask keeps its own line', () => {

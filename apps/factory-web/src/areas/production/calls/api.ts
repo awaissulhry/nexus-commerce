@@ -27,7 +27,7 @@ export const callSchema = z.object({
   open: z.boolean(),
   type: z.object({ id: z.string(), code: z.string(), kind: z.enum(CALL_KINDS), ...typeWords }),
   station: place,
-  /** null: sent from `station`. Else its sender stands at no station: the place they said (null: not said yet), and `station` says it in words. */
+  /** null: sent from `station`. Else its sender stands at no station: the place they said (null: not said yet), and `station` says it in words, both in the reader's language. */
   saidPlace: z.object({ name: z.string().nullable() }).nullable().optional(),
   line: place.nullable(),
   workOrder: z.object({ id: z.string(), number: z.string() }).nullable(),
@@ -124,7 +124,7 @@ export interface ListAsk {
   readonly q?: string | undefined
 }
 
-/** The inbox: the open calls oldest first (`view=open`), or the closed / every call newest first; 50 a page. */
+/** The inbox: the open calls (`view=open`), a person who is hurt first and then the newest, or the closed / every call newest first; 50 a page. */
 export const listCalls = (api: ApiClient, ask: ListAsk, signal?: AbortSignal) =>
   api.get('/production/calls', {
     query: { siteId: ask.siteId ?? undefined, view: ask.view, tile: ask.tile ?? undefined, kind: ask.kind ?? undefined, cursor: ask.cursor ?? undefined, limit: ask.limit ?? 50, partyId: ask.partyId, f: ask.f, q: ask.q?.trim().slice(0, 60) || undefined },

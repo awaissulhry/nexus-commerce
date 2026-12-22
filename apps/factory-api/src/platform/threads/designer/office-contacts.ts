@@ -4,7 +4,7 @@ import { newId } from '@nexus/factory-domain/core/ids'
 import { can, type Actor, type ScopedRecord } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { THREADS_GROUPS_MANAGE, THREADS_GROUPS_MANAGE_OWN } from '@nexus/factory-domain/threads/chat/permissions'
-import { contactChoiceProblems, contactStepFor, type ContactStep, type ContactUntil } from '@nexus/factory-domain/threads/designer/contact'
+import { contactChoiceProblems, contactStepFor, isFactoryDesigner, type ContactStep, type ContactUntil } from '@nexus/factory-domain/threads/designer/contact'
 import { contactLine, PASS_WORDS } from '@nexus/factory-domain/threads/designer/passes'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
@@ -34,8 +34,8 @@ import type { ContactView } from './contract'
 type Client = FactoryClient | CommandTx
 export type OrderType = 'SalesOrder' | 'PortalOrderRequest'
 
-/** Whether this person may open and stop contacts with this customer. */
-export const mayContact = (actor: Actor, at: ScopedRecord): boolean => can(actor, THREADS_GROUPS_MANAGE_OWN, at) || can(actor, THREADS_GROUPS_MANAGE, at)
+/** Whether this person may open and stop contacts with this customer, and pass on what waits: the office's people — never a factory designer here, whatever other right they hold. */
+export const mayContact = (actor: Actor, at: ScopedRecord): boolean => !isFactoryDesigner(actor, at) && (can(actor, THREADS_GROUPS_MANAGE_OWN, at) || can(actor, THREADS_GROUPS_MANAGE, at))
 
 const officeOf = (caller: CommandCaller): { readonly context: OfficeContext; readonly actor: Actor } => {
   const context = contextOf(caller)
@@ -106,8 +106,10 @@ export async function contactsHere(caller: CommandCaller, query: { readonly part
     const users = await client.user.findMany({ where: { id: { in: [...designers] }, status: 'ACTIVE' }, orderBy: [{ displayName: 'asc' }, { id: 'asc' }], select: { id: true, displayName: true } })
     const facts = await contactsOf(client, users.map((user) => user.id), now, party.id)
     const views = new Map((await viewsOf(client, here)).map((view) => [view.contactId, view]))
+    const designApproved = order !== null && (await designIsApproved(client, linked))
     return {
       party,
+      designApproved,
       designers: users.map((user) => {
         const mine = here.filter((row) => row.userId === user.id)
         const own = mine.find((row) => row.recordId !== null)
@@ -124,6 +126,25 @@ async function linkedOrders(client: Client, order: { readonly type: OrderType; r
   if (order.type === 'SalesOrder') return [order, ...(await client.portalOrderRequest.findMany({ where: { salesOrderId: order.id }, select: { id: true } })).map((row) => ({ type: 'PortalOrderRequest' as const, id: row.id }))]
   const made = (await client.portalOrderRequest.findUnique({ where: { id: order.id }, select: { salesOrderId: true } }))?.salesOrderId
   return made ? [order, { type: 'SalesOrder', id: made }] : [order]
+}
+
+const DESIGN_KINDS = ['ARTWORK', 'PROOF'] as const
+/**
+ * Whether the design of an order is approved: something was asked, the newest ask of each design (the order's, each line's) is a yes, and no
+ * finished design waits to go. One yes of several is not the end of the work.
+ */
+async function designIsApproved(client: Client, linked: readonly { readonly type: OrderType; readonly id: string }[]): Promise<boolean> {
+  const orderIds = linked.filter((record) => record.type === 'SalesOrder').map((record) => record.id)
+  const lines = orderIds.length === 0 ? [] : await client.salesOrderLine.findMany({ where: { orderId: { in: orderIds }, takenOut: false }, select: { id: true } })
+  const records = linked.map((record) => ({ recordType: record.type, recordId: record.id }))
+  const asks = await client.approvalRequest.findMany({ where: { kind: { in: [...DESIGN_KINDS] }, status: { not: 'WITHDRAWN' }, OR: [...records, { recordType: 'SalesOrderLine', recordId: { in: lines.map((line) => line.id) } }] }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { recordType: true, recordId: true, kind: true, status: true } })
+  const newest = new Map<string, string>()
+  for (const ask of asks) {
+    const design = `${ask.recordType === 'SalesOrderLine' ? ask.recordId : 'order'}:${ask.kind}` // an order and the sent order it came from have one design
+    if (!newest.has(design)) newest.set(design, ask.status)
+  }
+  if (newest.size === 0 || [...newest.values()].some((status) => status !== 'APPROVED')) return false
+  return (await client.designerPass.findFirst({ where: { kind: 'DESIGN', state: 'WAITS', OR: records }, select: { id: true } })) === null
 }
 
 /** The most contacts one list or one "Stop all…" takes. */
@@ -207,9 +228,12 @@ export async function setContact(caller: CommandCaller, body: SetContactInput, i
     const user = await client.user.findFirst({ where: { id: body.userId, status: 'ACTIVE', audience: 'OFFICE' }, select: { displayName: true } })
     const designer = user !== null && (await designersAmong(client, [body.userId], { companyId: place.companyId, partyId: place.party.id }, now)).has(body.userId)
     if (!designer) throw new ValidationError(PASS_WORDS.NOT_A_DESIGNER.en, [{ path: 'body/userId', message: PASS_WORDS.NOT_A_DESIGNER.en, words: PASS_WORDS.NOT_A_DESIGNER }])
+    const linked = place.order ? await linkedOrders(client, place.order) : []
+    // An end that came already would never come: the contact would stand for ever.
+    if (choice.step !== 'NONE' && choice.until === 'DESIGN_APPROVED' && (await designIsApproved(client, linked))) throw new ValidationError(PASS_WORDS.APPROVED_ALREADY.en, [{ path: 'body/until', message: PASS_WORDS.APPROVED_ALREADY.en, words: PASS_WORDS.APPROVED_ALREADY }])
     const { replaces } = body
     const moved = replaces && replaces !== 'ALL' ? (await linkedOrders(client, { type: replaces.recordType, id: replaces.recordId })).map((record) => record.id) : []
-    return { ...place, name: user.displayName, linked: place.order ? await linkedOrders(client, place.order) : [], moved }
+    return { ...place, name: user.displayName, linked, moved }
   })
   const partyId = read.party.id
   const { result } = await command(caller, { name: 'threads.designerContact.set', idempotencyKey, input: { ...body } }, async (tools) => {
@@ -282,6 +306,7 @@ export async function undoContact(caller: CommandCaller, actId: string, idempote
     const told = new Set<string>()
     for (const row of ended) {
       if (row.untilDay && row.untilDay.toISOString().slice(0, 10) < today) continue // its last day is over meanwhile
+      if (row.until === 'DESIGN_APPROVED' && row.recordType && row.recordId && (await designIsApproved(tx, await linkedOrders(tx, { type: row.recordType as OrderType, id: row.recordId })))) continue // so is its design
       // Somebody opened another one since: theirs stands.
       if (await tx.designerContact.findFirst({ where: { endedAt: null, partyId: row.partyId, userId: row.userId, recordId: row.recordId }, select: { id: true } })) throw new ConflictError(PASS_WORDS.CHANGED.en)
       await tx.designerContact.create({ data: { id: newId(), partyId: row.partyId, userId: row.userId, step: row.step, recordType: row.recordType, recordId: row.recordId, until: row.until, untilDay: row.untilDay, actId: undoId, createdById: context.actorId, createdAt: tools.now, updatedAt: tools.now }, select: { id: true } })
@@ -293,16 +318,20 @@ export async function undoContact(caller: CommandCaller, actId: string, idempote
       if (told.has(`${row.userId}:${row.recordId ?? row.partyId}`)) continue
       await tell(tools, { actId: undoId, byId: context.actorId, name: names.get(row.userId) ?? '', userId: row.userId, partyId: row.partyId, companyId: parties.get(row.partyId) ?? null, order: row.recordType && row.recordId ? { type: row.recordType as OrderType, id: row.recordId } : null, step: 'NONE', until: 'NO_END', untilDay: null })
     }
-    // What the press answered or held waits again.
-    await tx.designerPass.updateMany({ where: { movedActId: actId, state: { in: ['SENT', 'DECLINED'] } }, data: { state: 'WAITS', movedActId: undoId, movedById: context.actorId, movedAt: tools.now, version: { increment: 1 }, updatedAt: tools.now } })
+    // What the press answered or held waits again — but for a wish to write that was asked anew meanwhile: the new one waits already.
+    const back = await tx.designerPass.findMany({ where: { movedActId: actId, state: { in: ['SENT', 'DECLINED'] } }, select: { id: true, kind: true, userId: true, recordId: true } })
+    const asked = await tx.designerPass.findMany({ where: { kind: 'ASK', state: 'WAITS', userId: { in: back.map((pass) => pass.userId) }, recordId: { in: back.map((pass) => pass.recordId) } }, select: { userId: true, recordId: true } })
+    const again = new Set(asked.map((pass) => `${pass.userId}:${pass.recordId}`))
+    await tx.designerPass.updateMany({ where: { id: { in: back.filter((pass) => pass.kind !== 'ASK' || !again.has(`${pass.userId}:${pass.recordId}`)).map((pass) => pass.id) } }, data: { state: 'WAITS', movedActId: undoId, movedById: context.actorId, movedAt: tools.now, version: { increment: 1 }, updatedAt: tools.now } })
     return { undone: touched.length }
   })
   return result
 }
 
-/** The design of an order was approved: the contacts that stand until then end by themselves (in the answer's own settle: ../../approvals-out/settle.ts). */
+/** A design of an order was approved: with the last of them the contacts that stand until then end by themselves (in the answer's own settle: ../../approvals-out/settle.ts). */
 export async function endOnApproval(tools: CommandTools, order: { readonly type: OrderType; readonly id: string }): Promise<number> {
   const linked = await linkedOrders(tools.tx, order)
+  if (!(await designIsApproved(tools.tx, linked))) return 0
   const rows = await tools.tx.designerContact.findMany({ where: { endedAt: null, until: 'DESIGN_APPROVED', recordId: { in: linked.map((record) => record.id) } }, select: ROW })
   const names = new Map((await tools.tx.user.findMany({ where: { id: { in: rows.map((row) => row.userId) } }, select: { id: true, displayName: true } })).map((user) => [user.id, user.displayName]))
   for (const row of rows) {

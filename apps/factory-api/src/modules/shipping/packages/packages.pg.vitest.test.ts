@@ -10,7 +10,7 @@ import { askOf, packagesWorld, type Json, type World } from './testing/world'
 
 /**
  * A package from the ask to the packing table and back, on the local stack: the portal with its real sign-in, the office and the bench.
- * World: ./testing/world.ts. The cases run in order on the same packages. WRITTEN, NOT RUN (tests run at the end). Run with
+ * World: ./testing/world.ts. The cases run in order on the same packages. Run with
  * `node scripts/factory/run-pg-tests.mjs packages/packages`.
  *
  *   switch     off: every portal route refuses; nobody but the office turns it on
@@ -257,6 +257,8 @@ describe('packages', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     await office('POST', `/shipping/packages/${ids.pack}/no`, { code: 'ADDRESS_NOT_CLEAR' })
     expect(await told()).toEqual(['portal.package.no'])
     expect((await portal('get', `/portal/packages/${ids.pack}`)).package).toMatchObject({ stage: 'REFUSED', refusal: { code: 'ADDRESS_NOT_CLEAR' }, may: { sendAgain: true } })
+    // It holds no piece any more: none of them is "ready" for it.
+    expect(((await portal('get', `/portal/packages/${ids.pack}`)).package.lines as Json[]).map((line) => line.ready)).toEqual(((await portal('get', `/portal/packages/${ids.pack}`)).package.lines as Json[]).map(() => 0))
     await office('POST', `/shipping/packages/${ids.pack}/open-again`, {})
     await portal('post', `/portal/packages/${ids.pack}/take-back`, {})
     const rows = (await portal('get', '/portal/packages/pieces')).rows as Json[]

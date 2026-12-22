@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import { Link2Off, Mail, MailQuestion } from 'lucide-react'
-import { Banner, Card, Field } from '@nexus/ui/components'
+import { Banner, Card, Disclosure, Field } from '@nexus/ui/components'
 import { CodeInput, codeFromText } from '@nexus/ui/components/CodeInput/index'
 import { EndState } from '@nexus/ui/components/EndState/index'
 import { PHONE_TOUCH_CLASS, PhoneTouchProvider } from '@nexus/ui/patterns'
@@ -16,7 +16,7 @@ import { PasswordInput } from '../../../lib/i18n/ds-parts'
 import { LOCALES, LOCALE_NAMES, isLocale, type Locale } from '../../../lib/i18n/locales'
 import type { Translate } from '../../../lib/i18n/messages'
 import { useLocale, useLocaleSwitch, useT } from '../../../lib/i18n/provider'
-import { emailProblem, firstVisitProblems, problemsAfterTick, SUMMARIES, waitParts, type AccessProblem, type CodeProblem, type EndedReason, type Summaries } from '../model'
+import { emailProblem, firstVisitProblems, initialOf, problemsAfterTick, SUMMARIES, waitParts, type AccessProblem, type CodeProblem, type EndedReason, type Summaries } from '../model'
 import { NewPasswordStep, type NewPasswordScreen } from './NewPasswordStep'
 import { KeepBox, NewPasswordField } from './PasswordParts'
 import { UnsubscribeStep, type UnsubscribeScreen } from './UnsubscribeStep'
@@ -41,10 +41,12 @@ export interface LegalBlock {
   lines: readonly string[]
 }
 
-/** Whose portal it is: the branding tokens (the portal's name in `name`), the company, whom to ask, the legal block. */
+/**
+ * Whose portal it is: the branding tokens, the company, whom to ask, the legal block. `name` (the portal's name) is the ONE name of the
+ * factory on these pages, in the head and in every sentence; the registered name stands only in the legal block.
+ */
 export interface SignInBrand extends BrandingTokens {
   companyId: string
-  companyName: string
   contactEmail: string | null
   legal: Readonly<Record<Locale, LegalBlock>> | null
   /** Glitch hunt C1: no sign-in code can go by mail now (an own server before its mail): the person asks the company for a link. */
@@ -57,7 +59,7 @@ export interface SignInBrand extends BrandingTokens {
 function MailOffLine({ brand }: { brand: SignInBrand | null }) {
   const t = useT('portal-signin')
   if (!brand?.mailOff) return null
-  return <Banner tone="warning">{brand.contactEmail ? t('mailOff.withContact', { company: brand.companyName, contact: brand.contactEmail }) : t('mailOff.line', { company: brand.companyName })}</Banner>
+  return <Banner tone="warning">{brand.contactEmail ? t('mailOff.withContact', { company: brand.name, contact: brand.contactEmail }) : t('mailOff.line', { company: brand.name })}</Banner>
 }
 
 export type SignInScreen =
@@ -223,7 +225,7 @@ export function PortalSignInView({ model, onAction }: PortalSignInViewProps) {
   const kind = model.screen.kind
   const wide = kind === 'first-visit' || kind === 'privacy'
   const showLanguage = kind !== 'first-visit' && kind !== 'opening'
-  const portalName = brand?.name || model.brand?.companyName || null
+  const portalName = brand?.name || null
 
   return (
     <PhoneTouchProvider value>
@@ -266,6 +268,11 @@ function BrandMark({ brand, name, loading }: { brand: (BrandingTokens & { name: 
   const split = Boolean(brand?.logoDarkUrl && brand.logoDarkUrl !== brand.logoUrl)
   return (
     <div className="fw-psi-brand">
+      {!brand?.logoUrl && name && (
+        <span className="fw-psi-mark" aria-hidden>
+          {initialOf(name)}
+        </span>
+      )}
       {/* The logo is decoration beside the name in text: the theme is the `.dark` class, the dark logo a second image. */}
       {brand?.logoUrl && (
         <>
@@ -280,8 +287,9 @@ function BrandMark({ brand, name, loading }: { brand: (BrandingTokens & { name: 
 
 /** Why a proved person may not come in, and whom to ask. */
 function accessWords(t: Translate, problem: AccessProblem, brand: SignInBrand | null, endedOn: string | null): string {
-  const company = brand?.companyName ?? t('head.portal')
-  const contact = brand?.contactEmail ?? t('paused.contactPerson', { company })
+  const company = brand?.name ?? t('head.portal')
+  // Nobody's own name is given to somebody who may not come in: the factory's mail address, else the factory.
+  const contact = brand ? (brand.contactEmail ?? brand.name) : t('paused.contactAnonymous')
   return problem === 'ENDED' && !endedOn ? t('paused.ENDED_undated', { company, contact }) : t(`paused.${problem}`, { company, contact, date: endedOn ?? '' })
 }
 
@@ -631,7 +639,7 @@ function AskStep({ model, screen, portalName, onAction }: { model: PortalSignInV
   const input = useRef<HTMLInputElement>(null)
   const held = useHeld(model)
   const busy = Boolean(model.busy || model.checking)
-  const company = model.brand?.companyName ?? portalName ?? t('head.portal')
+  const company = portalName ?? t('head.portal')
   const back = (
     <Button variant="link" onClick={() => onAction?.({ type: 'other-email' })}>
       {t('ask.back')}
@@ -713,7 +721,7 @@ function CodeStep({ model, screen, onAction }: { model: PortalSignInViewModel; s
   const [keep, setKeep] = useState(false)
   const [tried, setTried] = useState(false)
   const passwordInput = useRef<HTMLInputElement>(null)
-  const person = { email: screen.email, companies: model.brand ? [model.brand.companyName] : [] }
+  const person = { email: screen.email, companies: model.brand ? [model.brand.name] : [] }
   const send = (value: string) => {
     if (value.length !== 6 || fieldHeld || busy) return
     if (reset) {
@@ -878,7 +886,7 @@ function FirstVisit({
   const nameInput = useRef<HTMLInputElement>(null)
   const acceptBox = useRef<HTMLInputElement>(null)
   const held = useHeld(model)
-  const company = model.brand?.companyName ?? portalName ?? t('head.portal')
+  const company = portalName ?? t('head.portal')
   const problems = checked ?? (model.fieldErrors ? { name: model.fieldErrors.name, terms: model.fieldErrors.terms } : {})
   const terms = screen.terms
   // The terms shown changed (another language, a newer version): the yes was for the other text.
@@ -1019,7 +1027,7 @@ function FirstVisit({
 
 function PrivacyNotice({ model, screen, onAction }: { model: PortalSignInViewModel; screen: Extract<SignInScreen, { kind: 'privacy' }>; onAction?: (action: SignInAction) => void }) {
   const t = useT('portal-signin')
-  const company = model.brand?.companyName ?? null
+  const company = model.brand?.name ?? null
   const { notice } = screen
   const slow = useSlow(notice.state === 'loading')
   return (
@@ -1079,7 +1087,7 @@ function HelpFoot({ brand, help }: { brand: SignInBrand | null; help: boolean })
     <footer className="fw-psi-foot">
       {help && (
         <p className="fw-psi-invite">
-          {brand ? (brand.contactEmail ? t('foot.invite', { company: brand.companyName }) : t('foot.inviteNoContact', { company: brand.companyName })) : t('foot.inviteAnonymous')}
+          {brand ? (brand.contactEmail ? t('foot.invite', { company: brand.name }) : t('foot.inviteNoContact', { company: brand.name })) : t('foot.inviteAnonymous')}
           {brand?.contactEmail && (
             <>
               {' '}
@@ -1091,18 +1099,18 @@ function HelpFoot({ brand, help }: { brand: SignInBrand | null; help: boolean })
       {brand && help && (
         <p>
           <a href={privacyHref(brand.companyId)} target="_blank" rel="noopener noreferrer">
-            {t('foot.privacy', { company: brand.companyName })}
+            {t('foot.privacy')}
           </a>{' '}
           <span className="fw-psi-hint">({t('foot.newTab')})</span>
         </p>
       )}
       {legal && (
-        <section className="fw-psi-legal" aria-label={t('foot.legal')}>
+        <Disclosure className="fw-psi-legal" summary={t('foot.legal')}>
           <p className="fw-psi-legal-name">{legal.name}</p>
           {legal.lines.map((line) => (
             <p key={line}>{line}</p>
           ))}
-        </section>
+        </Disclosure>
       )}
     </footer>
   )

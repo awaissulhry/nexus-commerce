@@ -58,8 +58,8 @@ describe('owr-b-61: the window (pins) and its words', () => {
   it('every word in English and Italian, and in Urdu', () => {
     for (const code of OVERRIDE_TICK_CODES) expect(tickKeyOf(code), code).not.toBe('override.goOn')
     const urdu = JSON.parse(readFileSync(new URL('../../../messages/ur/window-shell.json', import.meta.url), 'utf8')) as { override: Record<string, string> }
-    for (const key of ['goOn', 'withoutIt', 'startAnyway', 'withoutWeight', 'tickFirst']) expect(urdu.override[key], key).toBeTruthy()
-    for (const locale of ['en', 'it'] as const) for (const key of ['title', 'lead', 'reason', 'reasonHint', 'reasonFirst', 'goOn', 'withoutIt', 'startAnyway', 'withoutWeight', 'tickFirst']) expect(CATALOGUE[locale][WINDOW_SHELL_NS]?.[`override.${key}`], `${locale} ${key}`).toBeTruthy()
+    for (const key of ['goOn', 'withoutIt', 'startAnyway', 'withoutWeight', 'asAgreed', 'tickFirst']) expect(urdu.override[key], key).toBeTruthy()
+    for (const locale of ['en', 'it'] as const) for (const key of ['title', 'lead', 'reason', 'reasonHint', 'reasonFirst', 'goOn', 'withoutIt', 'startAnyway', 'withoutWeight', 'asAgreed', 'tickFirst']) expect(CATALOGUE[locale][WINDOW_SHELL_NS]?.[`override.${key}`], `${locale} ${key}`).toBeTruthy()
   })
 })
 

@@ -1,6 +1,6 @@
 'use client'
 
-import type { ReactNode, RefObject } from 'react'
+import { useEffect, useRef, type ReactNode, type RefObject } from 'react'
 import Link from 'next/link'
 import { AlignCenter, AlignLeft, AlignRight, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Bold, Check, Italic, Lock, Plus, Trash2, X } from 'lucide-react'
 import { DESIGN_LIMITS, smallestSpan, smallestWidth, type Align, type PaperDesign, type ThingOf } from '@nexus/factory-domain/documents/look/design'
@@ -122,15 +122,7 @@ function ThingPanel({ model, actions, place, mayChange, wordsRef }: { model: Des
       {mayChange && (
         <>
           {thing.kind === 'text' && <TextFields model={model} actions={actions} place={place} thing={thing} wordsRef={wordsRef} />}
-          {thing.kind === 'signature' && (
-            <div className="fw-lkd-two">
-              {(['en', 'it'] as const).map((language) => (
-                <Field key={language} label={t(`text.in.${language}`)}>
-                  <Input value={thing.words[language]} maxLength={80} onChange={(event) => set(changeThing<'signature'>(design, paper, thing.id, { words: { ...thing.words, [language]: event.target.value } }), `words:${thing.id}`)} onBlur={() => actions?.onSettle?.()} />
-                </Field>
-              ))}
-            </div>
-          )}
+          {thing.kind === 'signature' && <SignatureFields model={model} actions={actions} thing={thing} />}
           {(thing.kind === 'logo' || thing.kind === 'picture') && (
             <Step label={t('panel.height')}>
               <NumberStepper size="sm" value={Math.round(thing.height)} min={DESIGN_LIMITS.pictureMm.min} max={DESIGN_LIMITS.pictureMm.max} suffix="mm" decrementLabel={t('panel.smaller')} incrementLabel={t('panel.bigger')} aria-label={t('panel.height')} onChange={(height) => set(changeThing<'logo'>(design, paper, thing.id, { height }), `height:${thing.id}`)} />
@@ -228,11 +220,36 @@ function StandsOn({ model, place, set }: { model: DesignerModel; place: Place; s
   )
 }
 
+/** The field of the words asked for on the way to "Use it" takes the focus, once. */
+function useAskedFor<T extends HTMLElement>(write: DesignerModel['write'], id: string): RefObject<T | null> {
+  const field = useRef<T>(null)
+  const asked = write?.id === id
+  useEffect(() => {
+    if (asked) field.current?.focus()
+  }, [asked])
+  return field
+}
+
+function SignatureFields({ model, actions, thing }: { model: DesignerModel; actions?: DesignerActions; thing: ThingOf<'signature'> }) {
+  const t = useT('admin-looks')
+  const field = useAskedFor<HTMLInputElement>(model.write, thing.id)
+  return (
+    <div className="fw-lkd-two">
+      {(['en', 'it'] as const).map((language) => (
+        <Field key={language} label={t(`text.in.${language}`)}>
+          <Input ref={model.write?.language === language ? field : undefined} value={thing.words[language]} maxLength={80} onChange={(event) => actions?.onDesign?.(changeThing<'signature'>(model.design, model.paper, thing.id, { words: { ...thing.words, [language]: event.target.value } }), `words:${thing.id}`)} onBlur={() => actions?.onSettle?.()} />
+        </Field>
+      ))}
+    </div>
+  )
+}
+
 function TextFields({ model, actions, place, thing, wordsRef }: { model: DesignerModel; actions?: DesignerActions; place: Place; thing: ThingOf<'text'>; wordsRef: RefObject<HTMLTextAreaElement | null> }) {
   const t = useT('admin-looks')
   const { value } = useThingWords()
   const { design, paper, language } = model
   const other = otherLanguage(language)
+  const field = useAskedFor<HTMLTextAreaElement>(model.write, thing.id)
   const set = (patch: Partial<Omit<ThingOf<'text'>, 'id' | 'kind'>>, step?: string) => actions?.onDesign?.(changeThing<'text'>(design, paper, thing.id, patch), step)
   const { min, max } = DESIGN_LIMITS.size
   const put = (name: string) => {
@@ -283,7 +300,7 @@ function TextFields({ model, actions, place, thing, wordsRef }: { model: Designe
         {thing.ink.startsWith('#') && <ColourDots value={thing.ink} label={t('text.ink')} onPick={(colour) => set({ ink: colour })} />}
       </div>
       <Field label={t(`text.in.${other}`)} hint={thing.words[other].trim() === '' && thing.words[language].trim() !== '' ? t(`text.none.${other}`) : undefined}>
-        <textarea className="fw-lkd-other" rows={3} maxLength={DESIGN_LIMITS.words} value={shownWords(thing.words[other], value)} onChange={(event) => set({ words: { ...thing.words, [other]: typedWords(event.target.value, valuesFor(thing, place.part, paper), value) } }, `words:${other}:${thing.id}`)} onBlur={() => actions?.onSettle?.()} />
+        <textarea ref={field} className="fw-lkd-other" rows={3} maxLength={DESIGN_LIMITS.words} value={shownWords(thing.words[other], value)} onChange={(event) => set({ words: { ...thing.words, [other]: typedWords(event.target.value, valuesFor(thing, place.part, paper), value) } }, `words:${other}:${thing.id}`)} onBlur={() => actions?.onSettle?.()} />
       </Field>
       <p className="fw-adm-hint">{t('text.paperOnly')}</p>
     </>
