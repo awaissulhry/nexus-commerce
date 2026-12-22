@@ -852,10 +852,11 @@ describe('Statuto dei Lavoratori art. 4 and GDPR art. 5(1)(c): minimal worker re
     expect(columns.filter((column) => FORBIDDEN.test(column.c)).map((column) => `${column.t}.${column.c}`)).toEqual([])
     // A floor session records who, where and when; nothing counts or scores the work.
     // owb-fl0 (S5 settle 2, on purpose): a phone's "where am I" — the department the worker picked and the station it took
-    // (both cleared with the session; scans never read them). A where, not a count or a score.
+    // (both cleared with the session; scans never read them). `atWarehouse` is the same answer for the one place that is no department: "I am at
+    // the warehouse", said by the person on their phone. A where, not a count or a score.
     const session = await admin(`SELECT column_name AS c FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'FloorSession' ORDER BY column_name`)
     expect(session.map((column) => column.c)).toEqual(
-      ['badgeId', 'departmentId', 'deviceId', 'endReason', 'endedAt', 'endsAt', 'id', 'idleExpiresAt', 'lastSeenAt', 'pinVerifiedAt', 'siteId', 'startedAt', 'stationId', 'tenantId', 'tokenHash', 'workerId'].sort(),
+      ['atWarehouse', 'badgeId', 'departmentId', 'deviceId', 'endReason', 'endedAt', 'endsAt', 'id', 'idleExpiresAt', 'lastSeenAt', 'pinVerifiedAt', 'siteId', 'startedAt', 'stationId', 'tenantId', 'tokenHash', 'workerId'].sort(),
     )
     const device = await tablet(p1)
     const una = await worker(p1, 'Una Test')
