@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, type ReactNode } from 'react'
-import { Clock, CloudOff, House, Languages, LogOut, ScanLine, UserPlus, UserRound, Users, X } from 'lucide-react'
+import { Clock, CloudOff, House, LogOut, ScanLine, UserPlus, UserRound, Users, X } from 'lucide-react'
 import { FloorButton, FloorFrame, FloorHeader, FloorHelpButton, IdleOverlay, OfflineBanner, OperatorChip } from '@nexus/ui/floor'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { Modal } from '../../../lib/i18n/ds-parts'
@@ -81,7 +81,7 @@ export interface FrameModel {
   showSynced?: boolean
   /** The Home button (every screen but Home, when someone is signed in). */
   showHome?: boolean
-  /** Before a sign-in: the language button (the screen's language, for this screen only). */
+  /** Before a sign-in: the language buttons (the screen's language, for this screen only). */
   showLanguage?: boolean
   menuOpen?: boolean
   helpOpen?: boolean
@@ -222,11 +222,6 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
 
   const end = (
     <>
-      {frame.showLanguage ? (
-        <FloorButton size="sm" variant="secondary" icon={<Languages />} aria-haspopup="dialog" aria-expanded={Boolean(frame.languageOpen)} onClick={() => send({ type: 'language', open: true })}>
-          <span lang={locale}>{FLOOR_LOCALE_NAMES[locale]}</span>
-        </FloorButton>
-      ) : null}
       <FloorHelpButton label={t('frame.help')} hasPopup="dialog" expanded={Boolean(frame.helpOpen)} onPress={() => send({ type: 'help', open: true })} />
     </>
   )
@@ -309,6 +304,8 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
       }
     >
       <div id="main-content" tabIndex={-1} className="fw-floor-job">
+        {/* Nobody is signed in: the languages stand open on the screen, so a person who cannot read this one needs one tap. */}
+        {frame.showLanguage ? <LocalePicker label={t('frame.languageDialog.title')} hideLabel locale={locale} locales={locales} onPick={(next) => send({ type: 'locale', locale: next })} /> : null}
         {calls ? <CallsStrip calls={calls.list} sent={calls.sent} onAnswer={(callId, step) => send({ type: 'call', callId, step })} onBasket={(code) => send({ type: 'call-basket', code })} /> : null}
         {frame.crew ? <CrewStrip crew={frame.crew} signedIn={Boolean(frame.operator)} lead={Boolean(frame.crewLead)} onAdd={() => send({ type: 'crew-add' })} onChip={(workerId, name) => send({ type: 'crew-chip', workerId, name })} /> : null}
         {frame.moveHeld ? (
@@ -384,7 +381,7 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
       </Modal>
       <Modal open={Boolean(frame.languageOpen)} onClose={() => send({ type: 'language', open: false })} title={t('frame.languageDialog.title')} size="sm" className="fw-floor-dialog">
         <div className="fw-floor-dialog-body">
-          <p className="fw-floor-dialog-line fw-floor-muted">{t(frame.operator ? 'frame.languageDialog.signedIn' : 'frame.languageDialog.body')}</p>
+          <p className="fw-floor-dialog-line fw-floor-muted">{t('frame.languageDialog.signedIn')}</p>
           <LocalePicker
             label={t('frame.languageDialog.title')}
             hideLabel

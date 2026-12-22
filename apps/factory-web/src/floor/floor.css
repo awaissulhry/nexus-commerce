@@ -321,6 +321,10 @@
   flex-direction: column;
   gap: var(--nds-space-8);
 }
+/* before a sign-in the buttons stand above the one job */
+.fw-floor-job > .fw-floor-locales {
+  margin-block-end: var(--nds-density-gap);
+}
 .fw-floor-locales-label {
   color: var(--nds-text-muted);
   font-size: var(--nds-density-font-label);

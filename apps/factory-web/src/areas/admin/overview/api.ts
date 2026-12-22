@@ -41,6 +41,26 @@ const setupSchema = z.object({
   morningRun: z.object({ usual: z.string(), sites: z.array(z.object({ siteId: z.string(), companyId: z.string(), name: z.string(), at: z.string().nullable(), may: z.boolean() })) }).nullable(),
   helpCalls: z.object({ sites: z.array(z.object({ siteId: z.string(), companyId: z.string(), name: z.string(), calls: z.number(), safety: z.enum(SAFETY_STATES), missing: z.array(namedCall), may: z.boolean() })) }).nullable(),
   machines: z.object({ may: z.boolean(), types: z.number(), missing: z.number() }).nullable(),
+  cartons: z.object({ companies: z.array(z.object({ companyId: z.string(), name: z.string(), boxes: z.number(), missing: z.array(z.object({ name: z.string(), lengthCm: z.number(), widthCm: z.number(), heightCm: z.number(), maxWeightKg: z.number() })), may: z.boolean() })) }).nullable(),
+  products: z.object({ may: z.boolean(), count: z.number() }).nullable(),
+  prices: z.object({ may: z.boolean(), ready: z.boolean(), draft: z.boolean() }).nullable(),
+  customers: z.object({ may: z.boolean(), count: z.number() }).nullable(),
+  teams: z.object({ sites: z.array(z.object({ siteId: z.string(), companyId: z.string(), name: z.string(), teams: z.number(), may: z.boolean() })) }).nullable(),
+  floorNames: z.object({ sites: z.array(z.object({ siteId: z.string(), companyId: z.string(), name: z.string(), state: z.enum(['NAMES', 'STATION', 'NO_BASIS']), inItaly: z.boolean(), may: z.boolean() })) }).nullable(),
+  languages: z
+    .object({
+      sites: z.array(
+        z.object({
+          siteId: z.string(),
+          companyId: z.string(),
+          name: z.string(),
+          locales: z.array(z.string()),
+          waiting: z.array(z.object({ locale: z.string(), workers: z.number(), letter: z.boolean() })),
+          may: z.boolean(),
+        }),
+      ),
+    })
+    .nullable(),
 })
 export type SetupAnswer = z.infer<typeof setupSchema>
 
@@ -56,10 +76,11 @@ export interface FillBody {
   morningRun?: string[]
   helpCalls?: string[]
   machines?: boolean
+  cartons?: string[]
 }
 
 const fillAnswer = z.object({
-  made: z.object({ numbers: z.number(), sizes: z.number(), departments: z.number(), workCentres: z.number(), baskets: z.number(), places: z.number(), morningRun: z.number(), helpCalls: z.number(), machines: z.number() }),
+  made: z.object({ numbers: z.number(), sizes: z.number(), departments: z.number(), workCentres: z.number(), baskets: z.number(), places: z.number(), morningRun: z.number(), helpCalls: z.number(), machines: z.number(), cartons: z.number() }),
   helpCalls: z.array(z.object({ siteId: z.string(), name: z.string(), added: z.array(namedCall), safetyOn: z.boolean() })),
   left: z.array(z.string()),
 })

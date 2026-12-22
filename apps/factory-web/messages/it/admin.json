@@ -334,6 +334,10 @@
     },
     "keys": {
       "fold": "Chiudi o apri gli stabilimenti della società sulla riga"
+    },
+    "zones": {
+      "usual": "I più usati",
+      "others": "Tutti gli altri fusi orari"
     }
   },
   "company": {
@@ -750,7 +754,11 @@
       "badgeHow": "Badge e PIN › Emetti badge (mostrato una volta, stampato subito).",
       "pinStep": "Dai un primo PIN",
       "pinHow": "Badge e PIN › Azzera PIN: un PIN temporaneo; l'operatore sceglie il proprio al primo accesso.",
-      "next": "Apri Badge e PIN"
+      "next": "Apri Badge e PIN",
+      "languageOn": "{language}: attivo a {site}",
+      "languageWaits": "{language}: si attiva a {site} con la lettera ai lavoratori in questa lingua",
+      "languageLetter": "Apri la lettera…",
+      "languageAsk": "Chiedi a chi gestisce “Privacy e informative” di pubblicarla in questa lingua."
     },
     "bulk": {
       "suspend_one": "Sospendi {count}",

@@ -98,6 +98,17 @@ export function FillWindow({ plan, busy, problem, onClose, onFill }: { plan: Fil
       </>
     ),
     machines: () => <p>{t('fill.machines', { count: plan.machines })}</p>,
+    cartons: () => (
+      <>
+        {plan.cartons.map((company) => (
+          <p key={company.companyId}>
+            {plan.cartons.length > 1 && <strong>{company.name}: </strong>}
+            {list(company.missing.map((box) => t('fill.cartonOf', { name: box.name, size: [box.lengthCm, box.widthCm, box.heightCm].join(' × '), weight: box.maxWeightKg })))}.
+          </p>
+        ))}
+        <p className="fw-setup-note">{t('fill.cartons')}</p>
+      </>
+    ),
   }
 
   return (
