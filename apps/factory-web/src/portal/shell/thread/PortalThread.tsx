@@ -10,6 +10,7 @@ import { JUMP_LIMIT, JUMP_PAGE, jumpRefusal, lightRow, pageBackOrNow } from '../
 import { useJumpAsk } from '../../../lib/chat-panel/search/jump-ask'
 import type { PortalThreadMessage } from '../../../lib/record-thread/partner/model'
 import { partnerCardOf } from '../../../lib/record-thread/partner/cards'
+import { useKeptBox } from '../../../lib/record-thread/partner/kept-box'
 import type { MessageOks } from '../../../lib/record-thread/card/view/OkPills'
 import { oksAfter, sayOk, withOksOf } from '../../../lib/record-thread/oks'
 import { AFTER_UNDO_MS, useWaitingClock, waitingIdOf, withWaiting } from '../../../lib/record-thread/waiting'
@@ -297,6 +298,12 @@ function Conversation({ type, id, focus = false, title, onRecord, onMissing, onM
     dropPreview(filesRef.current.find((file) => file.key === fileKey))
     setFiles((now) => now.filter((file) => file.key !== fileKey))
   }
+  // What stands in the box unsent is kept: another chat, another page, the browser closed. A preview of the portal by the office keeps nothing.
+  useKeptBox(frame.me.preview ? null : frame.me.user.id, { type, id }, { draft, files, replyTo }, blobs, (parts) => {
+    setDraft(parts.draft)
+    setFiles(parts.files)
+    setReplyTo(parts.replyTo)
+  })
   /** Each file up, once: their ids; null: one did not make it (it says so in the box). */
   const putUp = useCallback(
     async (rows: readonly DraftFile[]): Promise<string[] | null> => {
