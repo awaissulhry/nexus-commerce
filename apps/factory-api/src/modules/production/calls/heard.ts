@@ -136,7 +136,7 @@ export async function calledPeople(db: Reader, siteId: string, now: Date): Promi
   return (await earsOf(db, siteId, await dayAt(db, siteId, now), now)).map((ear) => ear.workerId)
 }
 
-type HeardRow = Pick<CallRow, 'id' | 'workerId' | 'deviceId' | 'lineId' | 'askTo' | 'escalatedAt'> & { readonly type: Pick<CallRow['type'], 'code' | 'kind' | 'responderTeamId'>; readonly bundle: { readonly id: string } | null; readonly sentAt?: Date; readonly comers?: CallRow['comers'] }
+type HeardRow = Pick<CallRow, 'id' | 'workerId' | 'deviceId' | 'lineId' | 'askTo' | 'escalatedAt'> & { readonly type: Pick<CallRow['type'], 'code' | 'kind' | 'responderTeamId'>; readonly bundle: { readonly id: string } | null; } & Pick<CallRow, 'sentAt' | 'createdAt' | 'pressedAgainAt' | 'comers'>
 
 /** Who hears a call, and whose own phone rings for it besides those who have it on a screen. */
 export type HeardNow = Heard & { readonly ringing: readonly string[] }
@@ -181,7 +181,7 @@ export async function heardOf(db: Reader, siteId: string, calls: readonly HeardR
         basketTeamId: call.bundle ? basketTeamOf(scopes.get(call.bundle.id)?.teams ?? [], call.bundle.id) : null,
         placeTeamIds: lineTeams.filter((team) => team.lineId === call.lineId).map((team) => team.id),
         escalated: call.escalatedAt !== null,
-        unanswered: isPerPersonCode(call.type.code) && call.sentAt !== undefined && isUnanswered({ sentAt: call.sentAt, comers: call.comers ?? [] }, now),
+        unanswered: isPerPersonCode(call.type.code) && isUnanswered(call, now),
       }
       const heard = hearersOf(facts, ears)
       return [call.id, { ...heard, ringing: heard.workerIds.filter((id) => !heard.now.includes(id) && ears.some((ear) => ear.workerId === id && ear.rings)) }] as const

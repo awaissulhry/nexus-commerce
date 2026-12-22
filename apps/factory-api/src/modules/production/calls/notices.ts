@@ -68,6 +68,10 @@ const TOLD = {
   device: { select: { name: true } },
   deviceTime: true,
   createdAt: true,
+  // Who hears it asks if somebody answered a person hurt (./heard.ts).
+  sentAt: true,
+  pressedAgainAt: true,
+  comers: { where: { endedAt: null }, select: { personId: true, comingAt: true, hereAt: true } },
 } as const satisfies Prisma.HelpCallSelect
 
 const RAISED = { STATION: 'notifications.calls.raised', NEAR: 'notifications.calls.raisedNear', BASKET: 'notifications.calls.raisedBasket', TEAM: 'notifications.calls.raisedTeam', UNKNOWN: 'notifications.calls.raisedUnknown' } as const satisfies Record<ToldPlace, string>

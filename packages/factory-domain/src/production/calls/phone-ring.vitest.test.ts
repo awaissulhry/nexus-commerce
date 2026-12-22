@@ -88,7 +88,7 @@ it('a person hurt: every ten seconds for ten minutes, then every two minutes, an
 })
 
 it('nobody answered a person hurt: after half a minute, or when who said it is not there two minutes later; then it stays so', () => {
-  const after = (seconds: number, ...comers: ReturnType<typeof comes>[]) => isUnanswered({ sentAt: at(0), comers }, at(seconds))
+  const after = (seconds: number, ...comers: ReturnType<typeof comes>[]) => isUnanswered({ sentAt: at(0), createdAt: at(0), pressedAgainAt: null, comers }, at(seconds))
   expect(after(29)).toBe(false)
   expect(after(30)).toBe(true)
   expect(after(100, comes(20))).toBe(false)
@@ -97,6 +97,11 @@ it('nobody answered a person hurt: after half a minute, or when who said it is n
   expect(after(900, comes(20, 400))).toBe(true)
   // Somebody came only after everybody was asked: the others keep it on their screens.
   expect(after(60, comes(40))).toBe(true)
+  // Pressed with no network, four minutes before it arrived: whoever is asked first has their half minute.
+  expect(isUnanswered({ sentAt: at(-240), createdAt: at(0), pressedAgainAt: null, comers: [] }, at(29))).toBe(false)
+  expect(isUnanswered({ sentAt: at(-240), createdAt: at(0), pressedAgainAt: null, comers: [] }, at(30))).toBe(true)
+  // They were there, and the person calls again: nobody is there after all, so everybody is asked.
+  expect(isUnanswered({ sentAt: at(0), createdAt: at(0), pressedAgainAt: at(600), comers: [comes(20, 90)] }, at(600))).toBe(true)
 })
 
 describe('the lock screen', () => {

@@ -1,6 +1,6 @@
 import { isAnyFloorAskCode } from '../baskets/signals'
 import { isPerPersonCode, type ReaderLocale, type ToldPlace } from './place'
-import { RING_EVERY_MS, type Comer } from './ring'
+import { hereSince, RING_EVERY_MS, type Comer } from './ring'
 import { isOpenCall, type CallKind } from './rules'
 
 /**
@@ -79,11 +79,13 @@ export function ringState(call: Pick<RingCallFacts, 'status' | 'comers' | 'repla
 
 /**
  * A person hurt whom nobody answered for half a minute, or to whom somebody said that they come and was not there two minutes later: whoever was
- * asked first may have their phone in a drawer. Once it is so it stays so, whoever comes after that: the call never leaves a screen again.
+ * asked first may have their phone in a drawer. Once it is so it stays so, whoever comes after that: the call never leaves a screen again. A
+ * press kept with no network counts from when it reached the office, and "I am here" until the person calls again (./ring.ts).
  */
-export const isUnanswered = (call: { readonly sentAt: Date; readonly comers: readonly Pick<Comer, 'comingAt' | 'hereAt'>[] }, now: Date): boolean =>
-  now.getTime() - call.sentAt.getTime() >= RING.unansweredMs &&
-  !call.comers.some((comer) => comer.comingAt.getTime() - call.sentAt.getTime() < RING.unansweredMs && (comer.hereAt ?? now).getTime() - comer.comingAt.getTime() < RING_EVERY_MS)
+export function isUnanswered(call: { readonly sentAt: Date; readonly createdAt: Date; readonly pressedAgainAt: Date | null; readonly comers: readonly Pick<Comer, 'comingAt' | 'hereAt'>[] }, now: Date): boolean {
+  const from = Math.max(call.sentAt.getTime(), call.createdAt.getTime())
+  return now.getTime() - from >= RING.unansweredMs && !call.comers.some((comer) => comer.comingAt.getTime() - from < RING.unansweredMs && (hereSince(call, comer) ?? now).getTime() - comer.comingAt.getTime() < RING_EVERY_MS)
+}
 
 export interface AlarmFacts {
   readonly rounds: number

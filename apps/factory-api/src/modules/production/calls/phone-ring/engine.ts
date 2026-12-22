@@ -225,7 +225,7 @@ async function notJustNow(caller: CommandCaller, alarmId: string, now: Date): Pr
  * or half a minute went by. (That a push service took it proves nothing: the phone may lie in a drawer.)
  */
 async function officeAwake(caller: CommandCaller, call: RingCall, runtime: PushRuntime, now: Date, floorTold: boolean): Promise<RingTarget[]> {
-  const wakes = ringKindOf(call.type.code) === 'HURT' && (!floorTold || now.getTime() - call.sentAt.getTime() >= RING.unansweredMs)
+  const wakes = ringKindOf(call.type.code) === 'HURT' && (!floorTold || isUnanswered(call, now))
   if (!wakes && (await runtime.quiet(caller, call.station.companyId, now))) return []
   return officeTargets(caller, { id: call.id, companyId: call.station.companyId }, now)
 }
