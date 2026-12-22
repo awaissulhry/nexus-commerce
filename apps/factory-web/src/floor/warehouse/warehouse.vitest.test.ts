@@ -53,6 +53,15 @@ describe('one list, the most urgent first', () => {
     for (const said of ['Stitching waits for material', 'zip 60', 'Ran out', '4 minutes', 'Give it', 'Give material: B-0042', 'to Cutting', 'Not here: Lining (2.5 m)', 'A delivery is late', 'Demo Leather', 'Put away 1 thing', 'to B-02', '2 boxes to pack', 'Count shelf C-01', 'Not here: Zip 60 cm red (9 pcs)', '2 deliveries come on another day.']) expect(words, said).toContain(said)
   })
 
+  it('two deliveries of one supplier show their number; what waits for Quality is not "not here"; what came without an order has its door', () => {
+    const row = BUSY.comesIn!.rows[0]!
+    const busy = { ...BUSY, comesIn: { ...BUSY.comesIn!, rows: [{ ...row, id: 'a', number: 'PO-1' }, { ...row, id: 'b', number: 'PO-2' }] }, give: { rows: [give('w-9', { missing: [{ itemId: 'i-1', name: 'Demo leather', colour: null, quantity: '148.0000', uom: 'FT2', waitsForQuality: true }] })], more: 0 } }
+    const words = text(home({ home: busy, all: true }))
+    for (const said of ['PO-1', 'PO-2', 'Here, but waits for Quality: Demo leather', 'Something came without an order']) expect(words, said).toContain(said)
+    expect(words).not.toContain('Not here')
+    expect(words).not.toContain('148')
+  })
+
   it('a call is only read: no "I am coming", no "Solved" at the warehouse', () => {
     const words = text(home({ home: { ...NOTHING, calls: [call('c')] } }))
     expect(words).not.toMatch(/I am coming|Solved|I bring it/i)

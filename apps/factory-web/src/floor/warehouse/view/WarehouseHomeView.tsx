@@ -150,8 +150,9 @@ function Row({ entry, number, locale, rtl, onAction }: { readonly entry: Todo; r
       const { row } = entry
       const to = deptOf(row.to, locale)
       const name = row.basket ?? row.number
-      const words = (rows: typeof row.missing) => {
-        const all = rows.map((thing) => `${[thing.name, thing.colour].filter(Boolean).join(' ')} (${amount(tu, thing.quantity, thing.uom, locale)})`)
+      // How much is short is said of what is not here; what waits for Quality is named alone: its number would be the need, not what lies here.
+      const words = (rows: typeof row.missing, much = true) => {
+        const all = rows.map((thing) => [thing.name, thing.colour, much ? `(${amount(tu, thing.quantity, thing.uom, locale)})` : null].filter(Boolean).join(' '))
         return all.length > 2 ? `${all.slice(0, 2).join(', ')} +${all.length - 2}` : all.join(', ')
       }
       const missing = row.missing.filter((thing) => !thing.waitsForQuality)
@@ -163,7 +164,7 @@ function Row({ entry, number, locale, rtl, onAction }: { readonly entry: Todo; r
           rtl={rtl}
           title={t('give.row', { name: whole(name) })}
           sub={[row.product, t('things', { count: row.things }), to ? t('give.to', { place: to.shortName }) : null].filter(Boolean).join(' · ')}
-          warn={[missing.length > 0 ? t('give.missing', { things: words(missing) }) : null, waits.length > 0 ? t('give.waits', { things: words(waits) }) : null].filter(Boolean).join('. ') || null}
+          warn={[missing.length > 0 ? t('give.missing', { things: words(missing) }) : null, waits.length > 0 ? t('give.waits', { things: words(waits, false) }) : null].filter(Boolean).join('. ') || null}
           onOpen={() => onAction({ type: 'give', workOrderId: row.workOrderId })}
         />
       )
