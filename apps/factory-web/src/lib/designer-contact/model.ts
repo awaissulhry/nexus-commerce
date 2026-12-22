@@ -1,0 +1,79 @@
+import type { ContactStep, ContactUntil } from '@nexus/factory-domain/threads/designer/contact'
+import type { Contact, DesignerContact, Pass } from './schemas'
+
+/**
+ * The designer's wall on the page, pure: what the small menu shows and sends, its sentence with "Undo", and where a thing that goes through the
+ * office stands in words. The rule itself is the server's (factory-domain threads/designer/contact).
+ */
+
+export const DESIGNER_CONTACT_NS = 'designer-contact'
+
+export const firstNameOf = (name: string): string => name.trim().split(/\s+/)[0] || name
+
+export type ContactScope = 'order' | 'all'
+
+export interface ContactForm {
+  readonly step: ContactStep
+  readonly scope: ContactScope
+  readonly until: ContactUntil
+  readonly day: string
+}
+
+/** The menu as it opens: the contact that counts here, else "no contact" for this order until its design is approved. */
+export function formOf(contact: Pick<DesignerContact, 'step' | 'here' | 'all'> | null, onOrder: boolean): ContactForm {
+  const inForce: Contact | null = contact ? (contact.here ?? contact.all) : null
+  const scope: ContactScope = !onOrder || (inForce !== null && inForce.record === null) ? 'all' : 'order'
+  if (!inForce || inForce.step === 'NONE') return { step: contact?.step ?? 'NONE', scope: onOrder ? 'order' : 'all', until: onOrder ? 'DESIGN_APPROVED' : 'NO_END', day: '' }
+  return { step: inForce.step, scope, until: inForce.until, day: inForce.untilDay ?? '' }
+}
+
+/** The ends a scope offers: all orders have no one design. */
+export const untilsOf = (scope: ContactScope): readonly ContactUntil[] => (scope === 'order' ? ['DESIGN_APPROVED', 'DAY', 'NO_END'] : ['DAY', 'NO_END'])
+
+/** A change of the menu; `send`: it counts at once (a contact is open, or a step was picked, and the day is there when it needs one). */
+export function changed(form: ContactForm, next: Partial<ContactForm>): { readonly form: ContactForm; readonly send: boolean } {
+  const merged = { ...form, ...next }
+  const until = untilsOf(merged.scope).includes(merged.until) ? merged.until : 'NO_END'
+  const after: ContactForm = { ...merged, until, day: until === 'DAY' ? merged.day : '' }
+  const needsDay = after.step !== 'NONE' && after.until === 'DAY' && after.day === ''
+  return { form: after, send: !needsDay && (next.step !== undefined || after.step !== 'NONE') }
+}
+
+/** The key of the sentence after a pick (`said.<step>.<scope>.<until>`; no contact: `said.NONE.<scope>`). */
+export const saidKey = (form: Pick<ContactForm, 'step' | 'scope' | 'until'>): string => (form.step === 'NONE' ? `said.NONE.${form.scope}` : `said.${form.step}.${form.scope}.${form.until}`)
+
+/** Until when, short: "design approved", "28 Dec", "no end". */
+export const untilKey = (contact: Pick<Contact, 'until'>): string => `until.short.${contact.until}`
+
+/** How a thing stands for its designer, as a key with who did it. */
+export function passStateKey(pass: Pick<Pass, 'kind' | 'state' | 'moved'>): string {
+  if (pass.state === 'WAITS') return pass.kind === 'ASK' ? 'pass.askWaits' : pass.kind === 'DESIGN' ? 'pass.designWaits' : 'pass.waits'
+  if (pass.state === 'TAKEN_BACK') return 'pass.takenBack'
+  if (pass.state === 'SENT') return pass.kind === 'ASK' ? 'pass.askYes' : 'pass.sent'
+  if (pass.moved?.stopped) return 'pass.stopped'
+  return pass.kind === 'ASK' ? 'pass.askNo' : 'pass.declined'
+}
+
+/** The things the strip over the box shows: for the office what waits; for a designer what waits, and what was answered no in the last day. */
+export function stripOf(passes: readonly Pass[], reader: 'office' | 'designer', now: Date): Pass[] {
+  if (reader === 'office') return passes.filter((pass) => pass.state === 'WAITS')
+  const day = 24 * 60 * 60_000
+  return passes.filter((pass) => pass.kind !== 'SHOWN' ? pass.state === 'WAITS' || (pass.state === 'DECLINED' && pass.moved !== null && now.getTime() - Date.parse(pass.moved.at) < day) : pass.change !== null && pass.state === 'SENT')
+}
+
+/** What a message of the conversation is on the wall: a word of the customer passed on, or the office's message for a designer. */
+export type MessageMark = { readonly kind: 'shown' | 'sentFor'; readonly pass: Pass }
+export function marksOf(passes: readonly Pass[]): ReadonlyMap<string, readonly MessageMark[]> {
+  const out = new Map<string, MessageMark[]>()
+  const put = (id: string, mark: MessageMark) => out.set(id, [...(out.get(id) ?? []), mark])
+  for (const pass of passes) {
+    if (pass.state !== 'SENT') continue
+    if (pass.kind === 'SHOWN' && pass.messageId) put(pass.messageId, { kind: 'shown', pass })
+    if (pass.kind === 'MESSAGE' && pass.sentMessageId) put(pass.sentMessageId, { kind: 'sentFor', pass })
+  }
+  return out
+}
+
+/** The designers a customer's message may still be passed to. */
+export const passableTo = (marks: readonly MessageMark[] | undefined, designers: readonly { readonly id: string; readonly name: string }[]): { readonly id: string; readonly name: string }[] =>
+  designers.filter((designer) => !(marks ?? []).some((mark) => mark.kind === 'shown' && mark.pass.designer.id === designer.id))

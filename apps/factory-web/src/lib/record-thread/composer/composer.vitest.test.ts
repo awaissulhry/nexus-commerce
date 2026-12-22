@@ -8,7 +8,7 @@ import { everyCase, leftKeys, render, textOf } from '../parts/testing'
 import { designScreen } from './fixtures'
 import { boxState, composerModes, floorOffered, floorTooLong, heldReason, keyMode, mentionsOf, startDraft, switchMode, type ComposerContext, type ComposerDraft } from './model'
 // B-TH-236 / B-TH-237
-import { floorLocked, sendKey, toCustomer } from './model'
+import { floorLocked, sendKey, toCustomer, trayModeOf } from './model'
 import { replyAudienceOf, swapNumbers, withSavedReply } from './model' // th-backend-g step 1
 import { aboutOf, aboutRefOf, aboutWords, bodyWithAbout, OFFICE_ONLY_ABOUT, withAbout, withoutAbout } from './model' // F-SA-265
 import { Composer } from './view/Composer'
@@ -989,5 +989,27 @@ describe('owr-s1-14 — the panel\'s field in focus and its reply bar, as the de
     expect(css).toMatch(/\.fw-cp \.fw-rt-cx-bar\.is-link \{\s*border-radius: 6px;\s*background: var\(--nds-surface-raised\);\s*color: var\(--nds-text\);\s*\}/)
     expect(css).toMatch(/\.fw-cp\.is-portal \.fw-rt-cx-bar\.is-link \{\s*font-size: 13\.5px;\s*\}/)
     expect(css).toMatch(/\.fw-cp \.fw-rt-cx-bar\.is-link \.fw-rt-cx-quote > b \{\s*font-weight: var\(--nds-font-weight-bold\);\s*\}/)
+  })
+})
+
+// ---- the designer's wall: words for the customer that the office passes on ----------------------------------------------------------------
+describe('the designer\'s wall — "You pass it on": the box for the customer says who sends it', () => {
+  const PASSES: ComposerContext = { ...ORDER, can: { post: true, email: false, manage: false }, portal: true, passOn: true }
+  it('the chip, the line under the box and Send say that the office sends it; no voice note there; an office note is as ever', () => {
+    expect(composerModes(PASSES)).toEqual(['note', 'portal'])
+    const html = render(createElement(Composer, { context: PASSES, draft: draft({ mode: 'portal', body: 'Is the logo 18 or 22 cm wide?' }), onDraft: () => undefined, onSend: () => undefined, onVoice: () => undefined }))
+    const text = textOf(html)
+    expect(text).toContain(`To ${BRAND_ALPHA.tradeName}, the office sends it`)
+    expect(text).toContain(`The office reads it first, then sends it to ${BRAND_ALPHA.tradeName}.`)
+    expect(text).not.toContain('The customer reads this.')
+    expect(html).toContain('aria-label="Give it to the office"')
+    const empty = (mode: 'note' | 'portal') => render(createElement(Composer, { context: PASSES, draft: draft({ mode }), onDraft: () => undefined, onSend: () => undefined, onVoice: () => undefined }))
+    expect(empty('portal')).not.toContain('Record a voice message')
+    expect(textOf(empty('note'))).toContain('Only the office reads this note.')
+  })
+  it('its files are the office\'s until the office sends them: the tray asks for no share', () => {
+    expect(trayModeOf(PASSES, 'portal')).toBe('note')
+    expect(trayModeOf(ORDER, 'portal')).toBe('portal')
+    expect(trayModeOf(PASSES, 'note')).toBe('note')
   })
 })

@@ -63,7 +63,7 @@ export function pictureChoicesOf(read: OrderFilesRead | null | undefined): Pictu
  * the request the order came from (its subject; "The order as it was written"), S5's baskets per department (the strip), and
  * Restrict on the floor (of1 step 4; the order is read again after it).
  */
-export function useOrderFlow(input: { api: ApiClient; order: Order | null; permissions: readonly string[]; files: OrderFilesRead | null | undefined; onReload: () => void; /* gh-s1-walk2-order (E18) */ onFilesChanged?: () => void }): { model: OrderFlowModel | null; actions: OrderFlowActions; designOverride: DesignOverride; /* owr-buildc-ns3b */ rereadDesign: () => void; /* owr-gh-s2-order-reads (F1, T5) */ rereadLegs: () => void; /* gh-s1-reread */ again: () => void; /* gh-s1-rest (S1-A14) */ rereadNotices: () => void } {
+export function useOrderFlow(input: { api: ApiClient; order: Order | null; permissions: readonly string[]; files: OrderFilesRead | null | undefined; onReload: () => void; /* gh-s1-walk2-order (E18) */ onFilesChanged?: () => void }): { model: OrderFlowModel | null; actions: OrderFlowActions; designOverride: DesignOverride; /** "Look and send…": the design before it goes (areas/_shared/design-look). */ designLook: { readonly open: boolean; readonly fileId: string | null; readonly onSend: () => void; readonly onClose: () => void }; /* owr-buildc-ns3b */ rereadDesign: () => void; /* owr-gh-s2-order-reads (F1, T5) */ rereadLegs: () => void; /* gh-s1-reread */ again: () => void; /* gh-s1-rest (S1-A14) */ rereadNotices: () => void } {
   const { api, order, permissions, files, onReload } = input
   // gh-s1-walk2-order (E18, S5's walk 2): a picture uploaded in "The picture of the order" is a new file of the order — the Files tab
   // read it only at the next page load ("Files 2" with 3 files). The page's files are read again once the upload is done.
@@ -304,7 +304,10 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
   // withdrawn in the same step. No picture stays a stop (held 'design.noPicture').
   const office = useFlowWords()
   const [designWarnings, setDesignWarnings] = useState<readonly OverrideWarning[] | null>(null)
-  const onSendDesign = useCallback((override?: OverrideInput) => {
+  // One way for a design to the customer: the look first, then "Send to <customer>". A designer's own press goes to the office (no look: it looks).
+  const [looking, setLooking] = useState(false)
+  const designToOffice = design.toOffice ?? isDesigner(permissions)
+  const sendDesignNow = useCallback((override?: OverrideInput) => {
     if (!orderId || !pictureFileId || design.busy || !mayDesign) return
     setDesign((now) => ({ ...now, busy: true, problem: null, linkOnce: null, withOffice: false }))
     const say = flowWordsFor(language as Locale, 'outside')
@@ -315,6 +318,7 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
       .then((to) => askApproval(api, { ...designAskBodyOf({ orderId, number, pictureFileId, language, today: romeToday(), question: (n) => say('design.question', { number: n }), recipient: to }), ...(override ? { override } : {}) }))
       .then((answer) => {
         setDesignWarnings(null)
+        setLooking(false)
         // The designer's wall: no request = the office has the design now, the customer nothing yet.
         setDesign((now) => (answer.request === null ? { ...now, busy: false, withOffice: true } : { ...now, busy: false, state: 'WAITS', linkOnce: answer.url }))
         void readDesign(orderId)
@@ -322,6 +326,7 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
       .catch((error: unknown) => {
         const warnings = overrideWarningsOf(error)
         if (warnings && !override) {
+          setLooking(false)
           setDesignWarnings(warnings.map((warning) => (warning.code === 'REPLACES_WAITING' ? { ...warning, words: office('design.replaces') } : warning)))
           return setDesign((now) => ({ ...now, busy: false }))
         }
@@ -331,10 +336,17 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
         if (said.reread) onReload()
       })
   }, [api, order, permissions, orderId, pictureFileId, design.busy, mayDesign, language, number, readDesign, office, onReload])
+  const onSendDesign = useCallback(() => {
+    if (designToOffice) return sendDesignNow()
+    if (!orderId || !pictureFileId || !mayDesign) return
+    setDesign((now) => ({ ...now, problem: null }))
+    setLooking(true)
+  }, [designToOffice, sendDesignNow, orderId, pictureFileId, mayDesign])
   const designOverride = useMemo<DesignOverride>(
-    () => ({ warnings: designWarnings, onSend: (override: OverrideInput) => onSendDesign(override), onClose: () => setDesignWarnings(null) }),
-    [designWarnings, onSendDesign],
+    () => ({ warnings: designWarnings, onSend: (override: OverrideInput) => sendDesignNow(override), onClose: () => setDesignWarnings(null) }),
+    [designWarnings, sendDesignNow],
   )
+  const designLook = useMemo(() => ({ open: looking, fileId: pictureFileId, onSend: () => sendDesignNow(), onClose: () => setLooking(false) }), [looking, pictureFileId, sendDesignNow])
   // ---- end owb-of7
 
   // owr-s2-41 step 3 (lead 04's decision (a)): the Overview's People card reads the order chat's members — the band's faces' own read.
@@ -388,7 +400,7 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
       })
   }, [api, orderId, give.busy, onReload])
 
-  if (!order) return { model: null, actions: {}, designOverride, rereadDesign, rereadLegs, again, rereadNotices }
+  if (!order) return { model: null, actions: {}, designOverride, designLook, rereadDesign, rereadLegs, again, rereadNotices }
   return {
     model: {
       legs,
@@ -405,12 +417,13 @@ export function useOrderFlow(input: { api: ApiClient; order: Order | null; permi
       notices: { rows: notices, busy: noticeAct.busy, problem: noticeAct.problem, may: permissions.includes('payments.record') },
       zip,
       // owr-s2-f1 (finish row 2): no approval yet and the customer's designer on it = HELP, "The designer helps".
-      design: { state: designWithHelpOf(design.state, order?.withDesigner), approved: design.approved /* owr-s4-f9 (row 31) */, may: mayDesign, held: !pictureFileId ? 'design.noPicture' : null /* owr-ov-a7 (A47): a waiting request is no hold — the API warns (REPLACES_WAITING) */, busy: design.busy, problem: design.problem, toOffice: design.toOffice ?? isDesigner(permissions), withOffice: design.withOffice ?? false, reads: seesApprovals && designRead === order.id /* owr-s2-f3 (rows 3, 4) */, linkOnce: design.linkOnce ?? null /* gh-s1-ask-links */ },
+      design: { state: designWithHelpOf(design.state, order?.withDesigner), approved: design.approved /* owr-s4-f9 (row 31) */, may: mayDesign, held: !pictureFileId ? 'design.noPicture' : null /* owr-ov-a7 (A47): a waiting request is no hold — the API warns (REPLACES_WAITING) */, busy: design.busy, problem: design.problem, toOffice: designToOffice, withOffice: design.withOffice ?? false, reads: seesApprovals && designRead === order.id /* owr-s2-f3 (rows 3, 4) */, linkOnce: design.linkOnce ?? null /* gh-s1-ask-links */ },
       members, // owr-s2-41 step 3
       give, // owr-s2-f1
     },
     actions: { onPictureSaved: onReload, onRestrict, onNotice, onZip, onSendDesign, onGiveDesigner, onBaskets /* owr-ord-fin1 */, onSolve /* owr-a-f8b */ },
     designOverride, // owr-ov-a7 (A47)
+    designLook,
     rereadDesign, // owr-buildc-ns3b
     rereadLegs, // owr-gh-s2-order-reads (F1, T5)
     again, // gh-s1-reread

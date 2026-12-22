@@ -214,6 +214,20 @@
     "notifications": {
       "mentioned": "{actor} mentioned you on {record}",
       "designerAsked": "{customer} asks for help with the graphics of {record}",
+      "designer": {
+        "waits": "{actor} wrote something for {customer} ({record}): look and send it",
+        "asksToWrite": "{actor} asks to write to {customer} ({record})",
+        "wrote": "{actor} writes to {customer} ({record}): you can read along",
+        "sent": "{actor} sent your words to the customer ({record})",
+        "declined": "{actor} did not send your words ({record})",
+        "designSent": "{actor} sent your design to the customer ({record})",
+        "designDeclined": "{actor} did not send your design ({record})",
+        "askDeclined": "{actor} did not open the contact with the customer ({record})",
+        "shown": "{actor} passed you a message of the customer ({record})",
+        "contactPass": "{actor}: write for the customer, the office passes it on ({record})",
+        "contactWrite": "{actor}: you may write to the customer now ({record})",
+        "contactNone": "{actor} closed the contact with the customer ({record})"
+      },
       "mentionedOn": "{actor} mentioned you on {records} orders",
       "following": {
         "note": "{actor} wrote a note on {record}, which you follow",

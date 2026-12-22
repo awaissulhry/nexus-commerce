@@ -326,6 +326,7 @@
   },
   "design": {
     "send": "Send the design for approval",
+    "look": "Look and send…",
     "sendOffice": "Send the design to the office",
     "withOffice": "The office has the design. It sends it to the customer.",
     "busy": "Sending…",

@@ -47,6 +47,8 @@ export interface RequestDesign {
   readonly override: { readonly warnings: readonly OverrideWarning[] | null; readonly busy: boolean; readonly onSend: (override: OverrideInput) => void; readonly onClose: () => void }
   /** Read the design again (after "Decide for <customer>…" or a live change). */
   readonly reread: () => void
+  /** "Look and send…": the design before it goes to the customer (areas/_shared/design-look). */
+  readonly look: { readonly open: boolean; readonly fileId: string | null; readonly busy: boolean; readonly onSend: () => void; readonly onClose: () => void }
 }
 
 const OPEN_STATES: readonly string[] = ['DRAFT', 'SENT']
@@ -65,6 +67,7 @@ export function useRequestDesign(input: { readonly api: ApiClient; readonly perm
   // The designer's wall: whether this reader's design goes to the office (the read says it), and whether it has it.
   const [toOffice, setToOffice] = useState(isDesigner(permissions))
   const [withOffice, setWithOffice] = useState(false)
+  const [looking, setLooking] = useState(false)
 
   const reread = useCallback(() => {
     if (!reads || !requestId) return
@@ -95,12 +98,14 @@ export function useRequestDesign(input: { readonly api: ApiClient; readonly perm
         .then((to) => askApproval(api, { ...designAskBodyOf({ orderId: requestId, recordType: 'PortalOrderRequest', number: words, pictureFileId: send.pictureFileId, language: send.language, today: romeToday(), question: (n) => say('design.question', { number: n }), recipient: to }), ...(override ? { override } : {}) }))
         .then((answer) => {
           setWarnings(null)
+          setLooking(false)
           setLinkOnce(answer.url)
           setWithOffice(answer.request === null)
           reread()
         })
         .catch((error: unknown) => {
           const found = overrideWarningsOf(error)
+          if (found && !override) setLooking(false)
           if (found && !override) return setWarnings(found.map((warning) => (warning.code === 'REPLACES_WAITING' ? { ...warning, words: office('design.replaces') } : warning)))
           setProblem(flowProblemOf(error, 'design.failed').key)
         })
@@ -108,6 +113,12 @@ export function useRequestDesign(input: { readonly api: ApiClient; readonly perm
     },
     [api, requestId, send, busy, maySend, partyId, words, office, reread],
   )
+
+  const lookFirst = () => {
+    if (!send || busy) return
+    setProblem(null)
+    setLooking(true)
+  }
 
   const approvals = reads && requests !== null ? designStateOf(requests) : null
   const latest = [...(requests ?? [])].filter((request) => request.kind === 'ARTWORK').sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]
@@ -117,7 +128,7 @@ export function useRequestDesign(input: { readonly api: ApiClient; readonly perm
           state: designWithHelpOf(approvals, band?.withDesigner ?? null),
           reads: reads && requests !== null,
           waitingId: latest && latest.status === 'OPEN' ? latest.id : null,
-          send: maySend ? { held: busy ? office('design.busy') : send ? null : office('design.noPicture'), onSend: () => onSend(), toOffice } : null,
+          send: maySend ? { held: busy ? office('design.busy') : send ? null : office('design.noPicture'), onSend: () => (toOffice ? onSend() : lookFirst()), toOffice } : null,
           mayDecide: permissions.includes('production.brand.override'),
           designer: isDesigner(permissions),
           problem: problem ? office(problem) : null,
@@ -127,5 +138,6 @@ export function useRequestDesign(input: { readonly api: ApiClient; readonly perm
       : null,
     override: { warnings, busy, onSend: (override: OverrideInput) => onSend(override), onClose: () => setWarnings(null) },
     reread,
+    look: { open: looking, fileId: send?.pictureFileId ?? null, busy, onSend: () => onSend(), onClose: () => setLooking(false) },
   }
 }

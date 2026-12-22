@@ -661,7 +661,7 @@ describe('F-OP-202 / tw- W2.1 — the pick in the head’s title: ONE label per 
     // The office thread hands it to its head (RecordThread's slots.top: the title, kept alone when the thread is forbidden).
     const docked = readFileSync(new URL('./DockedOfficeThread.tsx', import.meta.url), 'utf8')
     expect(docked).toContain('const pickBand = useDockTop()')
-    expect(docked).toContain('slots={{ top: pickBand /* F-OP-202; tw- W2.1: the head\'s title */, head: headSlot, helpers, overlays }}')
+    expect(docked).toContain('slots={{ top: pickBand /* F-OP-202; tw- W2.1: the head\'s title */, head: headSlot, helpers, overlays, wall: wall ?? null }}')
     // A record page's design case draws it inside its card too (as on the page).
     const design = readFileSync(new URL('../record-frame/fixtures.ts', import.meta.url), 'utf8')
     expect(design).toContain('const top = useDockTop()')
@@ -903,14 +903,18 @@ describe('tw- W1.4 — one door to a message, the jump, Reply on every message, 
 
   it("the designer's wall: a factory designer's box offers no way to the customer until the read says they may write", () => {
     expect(container).toContain("const tellsCustomer = !isDesigner(session.permissions) || server.contact === 'WRITE'")
-    expect(container).toContain('&& !portalRefused && tellsCustomer,')
+    expect(container).toContain('&& !portalRefused && (tellsCustomer || passesOn),')
+    // "The office passes it on": the same box, and what is written for the customer waits for the office — never the customer's own route.
+    expect(container).toContain("const passesOn = isDesigner(session.permissions) && server.contact === 'PASS'")
+    expect(container.indexOf("if (now.draft.mode === 'portal' && passesOn) {")).toBeGreaterThan(0)
+    expect(container.indexOf("if (now.draft.mode === 'portal' && passesOn) {")).toBeLessThan(container.indexOf('void sendPortal(item)'))
   })
 
   it('D4 / Z12 / R4: Reply on every message keeps its audience (replyWay); Reply privately is an office note; the link says who reads the quoted one', () => {
     expect(container).toContain("const way: ComposerMode | null = privately ? (can.post ? 'note' : null) : replyWay(card, feed.context)")
     expect(container).toContain("audience: card.kind === 'note' || card.kind === 'floor' ? 'note' : 'shared',")
     expect(container).toContain('onReplyPrivately: (messageId) => answer(messageId, true),')
-    expect(container).toContain('replyWays: { note: can.post, email: can.email && party !== null, portal: context.portal === true },')
+    expect(container).toContain('replyWays: { note: can.post, email: can.email && party !== null, portal: context.portal === true && !passesOn },')
     // A message on its way is the reader's own: on the right, in their run.
     expect(container.match(/\.\.\.mineOf(?: \}|, \.\.\.\(room)/g)?.length).toBe(3) // session 5 N24: a room's post carries `room` too
   })
@@ -967,7 +971,7 @@ describe('owr-s1-5: withFloor on an order only; Which work order?; refusals in w
     expect(api).toContain('deletedText: z.string().nullable().optional().catch(undefined)')
     const thread = readFileSync(new URL('./OfficeRecordThread.tsx', import.meta.url), 'utf8')
     expect(thread).toContain('<ThreadMediaContext.Provider value={port}>')
-    expect(thread).toContain('const withDelete = { ...actions, onDelete: removal.onDelete, onWhatItSaid: removal.onWhatItSaid }')
+    expect(thread).toContain('const withDelete = { ...actions, onDelete: removal.onDelete, onWhatItSaid: removal.onWhatItSaid, ')
   })
 })
 

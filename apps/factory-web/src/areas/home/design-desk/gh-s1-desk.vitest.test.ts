@@ -32,7 +32,7 @@ describe('gh-s1-desk', () => {
   it('E9: the "Do it anyway…" window says a refusal in it; the desk and the order page pass theirs', () => {
     const window = read('../../../lib/window-shell/view/DoItAnywayWindow.tsx')
     expect(window).toContain('{problem ? <Banner tone="danger" title={problem} /> : null}')
-    expect(read('./DesignDeskPage.tsx')).toContain('problem={designWait ? problem : null /* gh-s1-desk (E9) */}')
+    expect(read('../../_shared/design-look/use-design-send.tsx')).toContain('problem={warnings ? problem : null}')
     expect(read('../../sales/orders/record/OrderRecord.tsx')).toContain('problem={designProblem /* gh-s1-desk (E9) */}')
   })
 })

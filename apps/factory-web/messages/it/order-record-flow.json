@@ -326,6 +326,7 @@
   },
   "design": {
     "send": "Invia la grafica per l’approvazione",
+    "look": "Guarda e invia…",
     "sendOffice": "Manda la grafica all’ufficio",
     "withOffice": "L’ufficio ha la grafica. La manda al cliente.",
     "busy": "Invio…",

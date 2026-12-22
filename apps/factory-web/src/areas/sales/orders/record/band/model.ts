@@ -290,7 +290,7 @@ export interface OrderFlowActions {
 }
 
 /** The designer's wall: what the press of "Send the design" says — to the office (a factory designer), or for the customer's approval. */
-export const designSendKey = (toOffice: boolean | undefined): 'design.sendOffice' | 'design.send' => (toOffice ? 'design.sendOffice' : 'design.send')
+export const designSendKey = (toOffice: boolean | undefined): 'design.sendOffice' | 'design.look' => (toOffice ? 'design.sendOffice' : 'design.look')
 
 /** owb-of7 step 2: the design's state from the order's approval requests — the latest ARTWORK or PROOF one (withdrawn, expired: none). */
 /**

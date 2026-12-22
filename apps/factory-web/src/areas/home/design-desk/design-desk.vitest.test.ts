@@ -121,7 +121,7 @@ describe('owr-s2-5 steps 2–3 — every card: Chat · Mockup · its act (protot
     // the order of a card's buttons: Chat, then Mockup, then its act (the asked card: Send the design for approval)
     const card = talking.slice(talking.indexOf('id="desk-asked"'))
     expect(card.indexOf('aria-controls="chat-panel"')).toBeLessThan(card.indexOf('Mockup'))
-    expect(card.indexOf('Mockup')).toBeLessThan(card.indexOf('Send the design for approval'))
+    expect(card.indexOf('Mockup')).toBeLessThan(card.indexOf('Look and send…'))
   })
 
   it('the floor card words each ask with its icon (never the code), its basket in mono, its order and time; "Design not clear" comes after the asks with "It is clear now"', () => {

@@ -101,8 +101,13 @@
     "change": "The customer asks a change",
     "waiting": "Waits for the customer’s approval",
     "send": "Send the design for approval",
+    "look": "Look and send…",
     "sendOffice": "Send the design to the office",
-    "withOffice": "The office has the design. It sends it to the customer."
+    "withOffice": "The office has the design. It sends it to the customer.",
+    "waitsOffice": "Waits for the office",
+    "takeBack": "Take it back",
+    "takenBack": "Taken back. The office does not send it.",
+    "changeWords": "“{words}”"
   },
   "chat": "Chat",
   "mockup": "Mockup"

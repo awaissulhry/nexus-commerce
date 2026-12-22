@@ -53,7 +53,9 @@ import { namesPriceRefused } from '../../../lib/record-thread/send-check/model'
 import { refusalCode } from './state'
 import { isFloorReadRoom } from '@nexus/factory-domain/threads/chat/floor-chat' // session 5 N24
 import { chatFloorApiOf } from '../../../lib/chat-panel/api' // session 5 N23 N24
-import { roomDraft } from '../../../lib/record-thread/composer/model'
+import { roomDraft, trayModeOf } from '../../../lib/record-thread/composer/model'
+import { designerContactApiOf } from '../../../lib/designer-contact/api' // the designer's wall: what waits for the office
+import { wallChanged } from '../../../lib/designer-contact/bus'
 import { readFileShare } from './file-acts-api'
 import { aboutRefOf, bodyWithAbout } from '../../../lib/record-thread/composer/model' // F-SA-265 (Discuss)
 import { afterRead, applyNewest, applyOlder, checkProblemOf, EMPTY_SERVER, readStatusOf, replyRefusal, sendReason, stepUpOf, uploadReason, type ServerThread, type Work } from './state'
@@ -172,9 +174,11 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
   // The designer's wall: what a factory designer writes reaches the customer only where the office lets them write to it (the read says so);
   // else the box writes to the office — also a text kept from before.
   const tellsCustomer = !isDesigner(session.permissions) || server.contact === 'WRITE'
+  // "The office passes it on": the box offers the customer, and what is written there waits for the office.
+  const passesOn = isDesigner(session.permissions) && server.contact === 'PASS'
   useEffect(() => {
-    if (!tellsCustomer) setWork((now) => (now.draft.mode === 'portal' ? { ...now, draft: { ...now.draft, mode: 'note' } } : now))
-  }, [tellsCustomer, work.draft.mode])
+    if (!tellsCustomer && !passesOn) setWork((now) => (now.draft.mode === 'portal' ? { ...now, draft: { ...now.draft, mode: 'note' } } : now))
+  }, [tellsCustomer, passesOn, work.draft.mode])
   // owr-s1-13: the column said it stands in the chat panel (onChatStart): Discard starts the box there again on "Customer sees it".
   const inChat = useRef(false)
   const [sending, setSending] = useState(false)
@@ -653,7 +657,8 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
     people: chatMentions ? withMentionWords(withMentionTags(key, people.filter((person) => person.id !== session.user.id))) : withMentionTags(key, people.filter((person) => person.id !== session.user.id)),
     // B-TH-237: "In the portal only" — a customer, threads.post, a thread shared with customers, and no NO_PORTAL answer yet.
     // The designer's wall: a factory designer writes to the office alone, until the office lets them write to this customer.
-    portal: party !== null && can.post && !NOT_SHAREABLE_TYPES.has(host.record.type) && !portalRefused && tellsCustomer,
+    portal: party !== null && can.post && !NOT_SHAREABLE_TYPES.has(host.record.type) && !portalRefused && (tellsCustomer || passesOn),
+    ...(passesOn ? { passOn: true } : {}),
   }
   const feed: FeedModel = {
     state: server.status,
@@ -664,15 +669,15 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
       partyName: party?.name ?? null,
       canReadFiles: can.readFiles,
       // B-TH-237: a customer's message may be answered by e-mail or in the portal.
-      canReply: (can.email || context.portal === true) && party !== null,
+      canReply: (can.email || (context.portal === true && !passesOn)) && party !== null, // a thing that waits answers no message
       canTask: false,
       anchorId: anchor,
       // B-TH-236 (B-TH-050): Correct on one's own message, by the way it went.
-      canCorrect: { note: can.post, email: can.email && party !== null, portal: context.portal === true },
+      canCorrect: { note: can.post, email: can.email && party !== null, portal: context.portal === true && !passesOn },
       // B-TH-286 (B-TH-091): pin for everyone — whoever may write on the conversation, online.
       canPin: can.post && offline === null,
       // tw- W1.4 (D4, Z12): Reply on every message, the way the reader may answer — an office note, the customer by email, the portal.
-      replyWays: { note: can.post, email: can.email && party !== null, portal: context.portal === true },
+      replyWays: { note: can.post, email: can.email && party !== null, portal: context.portal === true && !passesOn },
       // tw- W2.2: "Remind me" on a message — the reader's own reminders live on Home (home.view).
       canRemind: held.has('home.view'),
       // tw- fx2 (walk G-7): one colour per person in this thread (the reply bar's quote takes the same).
@@ -713,7 +718,7 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
       subject: work.subject || defaultSubject(lastSubject, host.recordLabel),
       contacts,
       // B-TH-289 (B-TH-096; T8-F05): on a message to the customer — reminders are Home's (home.view), held offline.
-      followUp: followUpOffered(work.draft.mode, { remind: true })
+      followUp: !passesOn && followUpOffered(work.draft.mode, { remind: true })
         ? { on: work.followUp === true, held: !held.has('home.view') ? { key: 'followUp.held', params: { right: rightRef('home.view') } } : offline ? { key: 'followUp.offline' } : null, party: party?.name ?? host.prospect?.name ?? '' }
         : null,
       floorPick: floorPick ? floorPick.options : null, // owr-s1-5 (5.5)
@@ -777,7 +782,7 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
   }
 
   const addFiles = (dropped: File[], sheet = false, atOnce = false) => {
-    const audience = uploadAudience(workRef.current.draft.mode, can.share, partyId !== null)
+    const audience = uploadAudience(trayModeOf(context, workRef.current.draft.mode), can.share, partyId !== null)
     let current = workRef.current.files
     let leftOut = 0
     const added: Array<[DraftFile, File]> = []
@@ -928,6 +933,24 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
   }
   // ---- end owr-s1-5
 
+  // The designer's wall: words for the customer that wait for the office (the card over the box says so); refused, they stay in the box.
+  const handOverKey = useRef<{ readonly of: Work; readonly key: string } | null>(null)
+  const handOver = async (now: Work) => {
+    if (key.type !== 'SalesOrder' && key.type !== 'PortalOrderRequest') return
+    if (handOverKey.current?.of !== now) handOverKey.current = { of: now, key: newIdempotencyKey() } // pressed again after a lost answer: one thing
+    setSending(true)
+    try {
+      await designerContactApiOf(api).handOver({ type: key.type, id: key.id }, { kind: 'MESSAGE', body: now.draft.body, attachments: sendable(now.files).map((file) => file.fileId as string) }, handOverKey.current.key)
+      setWork((latest) => ({ ...latest, draft: { mode: 'portal', body: '', forFloor: false }, notes: [], files: [] }))
+      forgetDraft()
+      wallChanged(key)
+    } catch (error) {
+      setNotice({ ns: 'record-thread-composer', key: sendRefusalKey(error), tone: 'warning' })
+    } finally {
+      setSending(false)
+    }
+  }
+
   const send = () => {
     const now = workRef.current
     if (now.draft.mode === 'reply') {
@@ -937,6 +960,10 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
     // owr-s1-5 (5.5): For the floor on an order chat → its work order's floor notes.
     if (key.type === 'SalesOrder' && now.draft.mode === 'note' && (now.draft.forFloor || floorLocked(now.draft))) {
       void sendFloor(bodyWithAbout(now.draft), sendable(now.files).map((file) => file.fileId as string), undefined, answersFloor(now.draft) ? now.draft.link?.messageId : undefined)
+      return
+    }
+    if (now.draft.mode === 'portal' && passesOn) {
+      void handOver(now)
       return
     }
     const outboxKey = `local-${newIdempotencyKey()}`
@@ -1039,7 +1066,7 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
     if (step === 'none' || step === 'wait') return
     sendAtOnce.current.clear()
     if (step === 'stop' || work.draft.mode === 'reply') return
-    if (heldReason(roomDraft(context, work.draft), context, { sending, hasFiles: true }) || trayHeld(work.files, work.draft.mode)) return
+    if (heldReason(roomDraft(context, work.draft), context, { sending, hasFiles: true }) || trayHeld(work.files, trayModeOf(context, work.draft.mode))) return
     send()
   }, [work.files])
 

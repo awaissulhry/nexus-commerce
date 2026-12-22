@@ -72,6 +72,8 @@ export interface ComposerContext {
    * with its customer, and the API has not said that nobody of the customer reads it in the portal (NO_PORTAL).
    */
   portal?: boolean
+  /** The designer's wall: what this person writes for the customer goes to the office first, which sends it (their contact is "the office passes it on"). */
+  passOn?: boolean
   // ---- F-SA-282 (sales page plan R7; the Orders sheet's Reply to N): N mode — the same words go into the own conversation of each of
   // N records of ONE customer, in the portal only (an office note on N records is Note to N…; a mail goes per record).
   many?: boolean
@@ -240,6 +242,9 @@ export function composerModes(context: Pick<ComposerContext, 'can' | 'party' | '
   if (context.portal && context.can.post && context.party) modes.push('portal')
   return modes
 }
+
+/** The designer's wall: words for the customer that wait for the office are an office matter until then — their files too (nothing is shared). */
+export const trayModeOf = (context: Pick<ComposerContext, 'passOn'>, mode: ComposerMode): ComposerMode => (context.passOn && mode === 'portal' ? 'note' : mode)
 
 /** B-TH-237: the modes that reach the customer (a reply by e-mail, a message in the portal). */
 export const toCustomer = (mode: ComposerMode): boolean => mode === 'reply' || mode === 'portal'
