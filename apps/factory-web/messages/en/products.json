@@ -1055,6 +1055,31 @@
       "operationLoading": "Reading the operations of this revision…",
       "noOperation": "Any operation (not tied to one)"
     },
+    "new": {
+      "title": "Not in the list yet? Make it here.",
+      "name": "What is it called?",
+      "code": "Its code will be like {code}.",
+      "kind": "What is it?",
+      "choose": "Choose…",
+      "unit": "How do you count it?",
+      "unitAfter": "First say what it is",
+      "later": "Supplier and price: later, on the material’s own page.",
+      "leather": "Leather needs more: its animal, its tanning, its grade and how thick it is. Make it in the full form, then search it here again.",
+      "fullForm": "Open the full form",
+      "make": "Make it",
+      "mayNot": "Not in the list yet? Ask the person who keeps the materials to add it.",
+      "held": {
+        "name": "Say what it is called.",
+        "kind": "Say what it is.",
+        "unit": "Say how you count it.",
+        "leather": "Leather is made in the full form."
+      },
+      "problem": {
+        "forbidden": "Your role can not add materials here.",
+        "unavailable": "No answer now. Your words are still here: press once more.",
+        "other": "It was not made. Your words are still here: press once more."
+      }
+    },
     "import": {
       "open": "Import BOM",
       "held": {

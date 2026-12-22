@@ -1055,6 +1055,31 @@
       "operationLoading": "Lettura delle operazioni di questa revisione…",
       "noOperation": "Qualsiasi operazione (non collegata)"
     },
+    "new": {
+      "title": "Non è ancora nell’elenco? Crealo qui.",
+      "name": "Come si chiama?",
+      "code": "Il suo codice sarà come {code}.",
+      "kind": "Che cos’è?",
+      "choose": "Scegli…",
+      "unit": "Come lo conti?",
+      "unitAfter": "Prima di’ che cos’è",
+      "later": "Fornitore e prezzo: dopo, nella pagina del materiale.",
+      "leather": "La pelle chiede di più: l’animale, la concia, la scelta e lo spessore. Creala nel modulo completo, poi cercala di nuovo qui.",
+      "fullForm": "Apri il modulo completo",
+      "make": "Crealo",
+      "mayNot": "Non è ancora nell’elenco? Chiedi a chi tiene i materiali di aggiungerlo.",
+      "held": {
+        "name": "Di’ come si chiama.",
+        "kind": "Di’ che cos’è.",
+        "unit": "Di’ come lo conti.",
+        "leather": "La pelle si crea nel modulo completo."
+      },
+      "problem": {
+        "forbidden": "Il tuo ruolo non può aggiungere materiali qui.",
+        "unavailable": "Ora nessuna risposta. Le tue parole sono ancora qui: premi ancora una volta.",
+        "other": "Non è stato creato. Le tue parole sono ancora qui: premi ancora una volta."
+      }
+    },
     "import": {
       "open": "Importa distinta",
       "held": {

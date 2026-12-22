@@ -50,6 +50,7 @@ import type { BomDepthActions, BomDepthModel } from '../bom/depth/model'
 // B-W2b-240: Sizes & measurements › Measurement spec.
 import type { SpecActions, SpecModel } from './spec/spec-model'
 // B-W2b-245: Versions & changes (the tab, Compare revisions) and the Release modal on the release gate.
+import type { NewThing } from '../../materials/quick/model'
 import type { VersionsActions, VersionsModel } from '../versions/model'
 // owr-s4-8 (G4): Versions & changes › Changes asked (read, ask, mark as done; sales too).
 import type { AsksActions, AsksModel } from '../versions/asks-model'
@@ -250,6 +251,8 @@ export interface StyleRecordActions {
   onBomView?: (view: BomViewMode) => void
   onMaterialQuery?: (query: string) => void
   onLoadMaterial?: (itemId: string) => void
+  /** The material a search did not find, made in the window that searched it: its id, or why not (a key). */
+  onNewMaterial?: (thing: NewThing) => Promise<{ readonly id: string } | { readonly problem: string }>
   onAddLine?: (input: BomLineInput & { itemId: string }) => Promise<boolean>
   onEditLine?: (lineId: string, input: BomLineInput) => Promise<boolean>
   onRemoveLine?: (lineId: string) => Promise<boolean>
