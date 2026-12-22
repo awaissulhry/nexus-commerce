@@ -68,7 +68,8 @@
     "ON_THE_WAY": "On the way",
     "SOLVED": "Resolved",
     "CANCELLED": "Cancelled",
-    "LAPSED": "Not closed by anybody"
+    "LAPSED": "Not closed by anybody",
+    "MOVED": "Called again from another place"
   },
   "chart": {
     "title": "Calls by hour · {site}",
@@ -253,7 +254,8 @@
     "MaintenanceJob": "A maintenance job",
     "MaintenanceRequest": "A machine request",
     "Nonconformance": "A nonconformance (NCR)",
-    "Task": "A task"
+    "Task": "A task",
+    "HelpCall": "The new call"
   },
   "solve": {
     "title": "Mark the call solved",
@@ -270,6 +272,12 @@
     "do": "Mark solved",
     "doN_one": "Mark {count} solved",
     "doN_other": "Mark {count} solved"
+  },
+  "here": {
+    "title": "Are you with the hurt person now?",
+    "body": "After “Yes” the call is quiet, until the person calls again.",
+    "no": "No, not yet",
+    "do": "Yes, I am with them"
   },
   "cancel": {
     "title": "Cancel this call?",

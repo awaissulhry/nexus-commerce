@@ -217,10 +217,10 @@ export const refuseUpload = (api: ApiClient, fileId: string, body: { reason: str
   api.post(`/purchasing/supplier-documents/${enc(fileId)}/refuse`, { body, idempotencyKey, schema: z.object({ fileId: z.string(), taskId: z.string() }) })
 
 export const approveChange = (api: ApiClient, requestId: string, idempotencyKey: string) =>
-  api.post(`/purchasing/supplier-changes/${enc(requestId)}/approve`, { body: {}, idempotencyKey, schema: z.object({ request: z.object({ id: z.string(), status: z.string() }) }) })
+  api.post(`/purchasing/supplier-changes/${enc(requestId)}/approve`, { body: {}, idempotencyKey, schema: z.object({ request: z.object({ requestId: z.string(), state: z.string() }) }) })
 
 export const refuseChange = (api: ApiClient, requestId: string, reason: string, idempotencyKey: string) =>
-  api.post(`/purchasing/supplier-changes/${enc(requestId)}/refuse`, { body: { reason }, idempotencyKey, schema: z.object({ request: z.object({ id: z.string(), status: z.string() }) }) })
+  api.post(`/purchasing/supplier-changes/${enc(requestId)}/refuse`, { body: { reason }, idempotencyKey, schema: z.object({ request: z.object({ requestId: z.string(), state: z.string() }) }) })
 
 /** A document's file: a presigned GET that lives a minute (files.read). */
 export const fileLink = (api: ApiClient, fileId: string): Promise<Presigned> => downloadLink(api, fileId).then((answer) => answer.download)

@@ -5,7 +5,7 @@ import { checkTestDatabaseUrl, readWorktree, worktreeDatabaseNames } from '@nexu
 import { startCrons, type CronJob } from './core/cron'
 import { redact } from './core/logger'
 import { openQueues, queueConnection, type Log } from './core/queue'
-import { loadFactoryEnv } from './env'
+import { DATABASE_POOL, insideTransactionOn, loadFactoryEnv } from './env'
 import { certificateExpiryCron } from './modules/compliance/certificates/expiry'
 // B-W2a-21: the work-order cost ledger after each stock move, scan and rework of a work order.
 import { costingHandlers } from './modules/costing/actual/handlers'
@@ -30,7 +30,7 @@ import { trackingPollCron, trackingPollHandler } from './modules/shipping/labels
 import { emailInHandlers } from './platform/email-in/handlers'
 import { emailSendHandler } from './platform/email-out/outbound'
 import { digestCron } from './platform/email-out/digest/digest'
-import { notificationsHandler } from './platform/notifications/fan-out'
+import { instantMailHandler, notificationsHandler } from './platform/notifications/fan-out'
 // B-W2b-385: the followed saved views, counted as their people every quarter of an hour (their last ids in Redis).
 import { redisIdMemory, viewFollowCron } from './platform/notifications/view-follow/evaluate'
 // B-W2b-388: reminders come back (every minute).
@@ -200,6 +200,7 @@ import { confirmationMailHandler } from './modules/sales/orders-depth/confirmati
 // B-W2b-398: delivery and return labels (the customer notice, tracking problems, the carrier's proof, used return labels).
 import { customerNoticeHandler } from './modules/shipping/notices/handler'
 import { takenBackNoticeHandler } from './modules/shipping/notices/taken-back'
+import { paperCameHandler } from './modules/shipping/papers-needed/came'
 import { deliveryCheckCron, trackingProblemsHandler } from './modules/shipping/exceptions/check'
 import { packageHandlers, packageRemindersCron } from './modules/shipping/packages/handlers'
 import { carrierPodHandler } from './modules/shipping/pod/handler'
@@ -217,6 +218,7 @@ import { collectPackageHandlers } from './platform/privacy/requests/package'
 import { retentionSweepCron } from './platform/privacy/retention/sweep'
 // B-W2b-GF1 (G274): a person's data package deleted on its date (hourly).
 import { purgePackagesCron } from './platform/privacy/requests/purge'
+import { purgeBoxPhotosCron } from './modules/shipping/packing-phone/photo-term'
 // B-W2b-395: pickups and the day's close (the customer's collection delivered when it leaves; the day closed by the system).
 import { collectionDeliveredHandler } from './modules/shipping/collection/delivered'
 // B-W2b-GB02 (G148): an order's settlement announced after a shipment moved or the order was amended, split or closed short.
@@ -348,9 +350,9 @@ const W2B_386_HANDLERS: readonly EventHandler[] = [systemHoldsHandler()]
 // B-W2b-F55: + money placed on a deposit request by any other command (payments.record, payments.allocate, deposit received without it, an online late success) → its deposit invoice (TD02), the same rule.
 const W2B_393_HANDLERS: readonly EventHandler[] = [...suggestionHandlers(), bankDepositInvoiceHandler(), allocatedDepositInvoiceHandler()]
 // B-W2b-394: a sorted mail → the capture address's match and its team inbox; a mail to an inquiry address → its inquiry; a bounce → the sender's task.
-const W2B_394_HANDLERS: readonly EventHandler[] = [mailRouteHandler(), inquiryFromAddressHandler(), bounceTaskHandler(), /* a confirmation whose mail did not go is not "sent" */ confirmationMailHandler(), /* B-TH-013 */ resumeOnReplyHandler(), /* th-backend-g step 2 */ requestReceiptHandler()]
+const W2B_394_HANDLERS: readonly EventHandler[] = [mailRouteHandler(), inquiryFromAddressHandler(), bounceTaskHandler(), /* a confirmation whose mail did not go is not "sent" */ confirmationMailHandler(), instantMailHandler(), /* B-TH-013 */ resumeOnReplyHandler(), /* th-backend-g step 2 */ requestReceiptHandler()]
 // B-W2b-398
-const W2B_398_HANDLERS: readonly EventHandler[] = [customerNoticeHandler(), takenBackNoticeHandler(), trackingProblemsHandler(), carrierPodHandler(), returnLabelsUsedHandler()]
+const W2B_398_HANDLERS: readonly EventHandler[] = [customerNoticeHandler(), takenBackNoticeHandler(), trackingProblemsHandler(), carrierPodHandler(), returnLabelsUsedHandler(), paperCameHandler()]
 /** A customer's packages: a piece that quality released joins, a shipment that left or was cancelled is followed. */
 const PACKAGE_HANDLERS: readonly EventHandler[] = packageHandlers()
 // B-W2b-407: a receipt posted or reversed, a supplier invoice approved or voided → its purchase price variances; a shipment left or came back from the carrier → its cost of goods sold (GATE-ACCOUNTANT: only while the company's switch is on).
@@ -433,7 +435,7 @@ if (env.FACTORY_ENV === 'local' || env.FACTORY_ENV === 'test') {
 
 let database: FactoryDatabase
 try {
-  database = await openFactoryDatabase({ connectionString: env.FACTORY_DATABASE_URL, pool: { max: 8 }, clientCapacity: env.FACTORY_DATABASE_CLIENTS })
+  database = await openFactoryDatabase({ connectionString: env.FACTORY_DATABASE_URL, pool: { max: DATABASE_POOL.background }, clientCapacity: env.FACTORY_DATABASE_CLIENTS, insideTransaction: insideTransactionOn(env.FACTORY_ENV), report: ({ kind, message, stack }) => log.error({ kind, stack }, message) })
 } catch (error) {
   refuse(`the database refused the boot: ${(error as Error).message}`)
 }
@@ -558,6 +560,7 @@ if (mode === 'worker') {
   crons.push(retentionSweepCron({ database, log }))
   // B-W2b-GF1 (G274): hourly at minute 41, a person's data package whose delete date came is deleted.
   crons.push(purgePackagesCron({ database, log }))
+  crons.push(purgeBoxPhotosCron({ database, log }))
   // B-W2b-395: hourly at minute 50, the day sheets nobody closed are closed by the system once the site's day ended (the dock closes every day).
   crons.push(closeDaysCron({ database, log }))
   // B-W2b-435: every 15 minutes, the morning e-mails due (only while the person's AND the company's switches are on: both OFF by

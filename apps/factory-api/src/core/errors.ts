@@ -135,20 +135,23 @@ export const BUSY_RETRY_AFTER_SECONDS = 3
  * Two more ways the same thing reaches us. The time limit fires while one Prisma call is between two of its statements: the scoped
  * adapter refuses the next one (db-kit's TenantScopeError `rolled_back`), and Prisma passes it on as a request error of its own class
  * with that code (command.pg.vitest.test.ts forces it). And a raw statement (a row lock) that loses a deadlock or finds no connection
- * slot is a P2010 with PostgreSQL's own code, not a P2034 or P2037.
+ * slot is a P2010 with PostgreSQL's own code, not a P2034 or P2037. The small inner lane (factory-db) has a time limit of its own: no
+ * place in time is the adapter's `no_connection`, and a statement that took too long PostgreSQL's 57014 (P2010 raw, P2039 else).
  */
-const ROLLED_BACK = 'rolled_back'
-const BUSY_PRISMA_CODES: ReadonlySet<string> = new Set(['P2024', 'P2028', 'P2034', 'P2037', ROLLED_BACK])
-/** serialization_failure, deadlock_detected, too_many_connections. */
-const BUSY_SQLSTATES: ReadonlySet<string> = new Set(['40001', '40P01', '53300'])
+const BUSY_SCOPE_CODES: readonly string[] = ['rolled_back', 'no_connection']
+const BUSY_PRISMA_CODES: ReadonlySet<string> = new Set(['P2024', 'P2028', 'P2034', 'P2037', ...BUSY_SCOPE_CODES])
+/** The codes under which Prisma passes on PostgreSQL's own. */
+const WITH_SQLSTATE: ReadonlySet<string> = new Set(['P2010', 'P2039'])
+/** serialization_failure, deadlock_detected, too_many_connections, query_canceled (a time limit). */
+const BUSY_SQLSTATES: ReadonlySet<string> = new Set(['40001', '40P01', '53300', '57014'])
 
 /** A busy database: a Prisma request error (PrismaClientKnownRequestError, by name: the class is not exported here), or the adapter's own. */
 export function isBusyDatabaseError(error: unknown): boolean {
   if (!(error instanceof Error)) return false
   const { code, meta } = error as { code?: unknown; meta?: { driverAdapterError?: { cause?: { originalCode?: unknown } } } }
-  if (error.name === 'TenantScopeError') return code === ROLLED_BACK
+  if (error.name === 'TenantScopeError') return typeof code === 'string' && BUSY_SCOPE_CODES.includes(code)
   if (error.name !== 'PrismaClientKnownRequestError' || typeof code !== 'string') return false
-  if (code !== 'P2010') return BUSY_PRISMA_CODES.has(code)
+  if (!WITH_SQLSTATE.has(code)) return BUSY_PRISMA_CODES.has(code)
   const sqlState = meta?.driverAdapterError?.cause?.originalCode
   return typeof sqlState === 'string' && BUSY_SQLSTATES.has(sqlState)
 }

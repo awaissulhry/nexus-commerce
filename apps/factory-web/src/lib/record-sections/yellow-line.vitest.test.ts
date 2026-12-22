@@ -36,10 +36,12 @@ describe('owb-of7 step 4: the part renders the words and calls Go on', () => {
     const quiet = YellowLineBody({ children: 'Words only.', goOn: 'Go on' })
     expect(elementsOf(quiet).some((element) => typeof (element.props as { onClick?: unknown }).onClick === 'function')).toBe(false)
   })
-  it('one part in lib (no office code), its word in both languages, used by the Confirm window\'s open details', () => {
+  it('one part in lib (no office code), its word in both languages, used by the tech pack', () => {
     for (const locale of LOCALES) expect(CATALOGUE[locale].orders?.['kit.goOn'], locale).toBeTruthy()
     expect(read('./YellowLine.tsx')).not.toMatch(/from '\.\.\/\.\.\/(areas|portal|app)\//)
     // owb-of-lm10 (LOOK MATCH; prototype confirm window): the Confirm window's yellow line is words only — its ONE act is the window's (pin moved).
-    expect(read('../../areas/sales/orders/draft/view/ConfirmOrderWindowView.tsx')).toContain('<YellowLine>')
+    // Pin moved: the Confirm window says its open details under "Good to know" (ConfirmQuestions); the yellow line lives on in the tech pack.
+    expect(read('../../areas/products/styles/techpack/view/TechPackTabView.tsx')).toContain('<YellowLine>')
+    expect(read('../../areas/sales/orders/draft/view/ConfirmQuestions.tsx')).toContain("f('cf.stillOpen.title'")
   })
 })

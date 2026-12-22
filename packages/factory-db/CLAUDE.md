@@ -18,9 +18,20 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
   arrive in one tick into one statement. It stands on inner fields of Prisma 7.10: a new Prisma version refuses to start until its engine
   was read again and `REVIEWED_PRISMA_VERSION` moved. `shared-engine.pg.vitest.test.ts` is the proof (51 scopes at once on 8
   connections, failures in the middle, every statement on the wire checked); change nothing here without it.
-- Work in one scope that calls `withScope` for another one inside its callback works, but is not wanted in new code: it holds a
-  connection of the pool in each scope at once when the outer work is a transaction. Read what the other scope knows first, then
-  open yours.
+- Connections: the pool's are few and all scopes share them. Inside an open transaction (`command`'s work, `$transaction`) never ask for
+  a second one: no `withScope`/`withClient` for another scope, no `client` where `tx` is meant. Read before the transaction, or on
+  its `tx`. Where a read must happen inside, in another scope and under the transaction's locks (the floor may not see the rows itself), say
+  `besideTransaction(() => …)`: it runs on the inner lane, 3 connections of their own whose work waits for nobody. It is right only when all three
+  hold: a read, that the transaction's own role may not do, and that must see the state under its locks. The database refuses a write there and
+  ends a statement after 5 s; a transaction on the lane opens nothing further.
+  Without it, and for a third connection from the lane, the call is refused (`inside_transaction`) while building and testing; on a live server it goes
+  on the inner lane as well and is reported with its place (`insideTransaction: 'report'`). No place on the lane in time (`no_connection`) and a
+  statement past its limit are answered 503 "busy, try again" by the API. `query_timeout` is refused for the pool; session advisory locks
+  are refused by db-kit's guard.
+- The same tick: Prisma starts everything one client was asked in a tick together, in the context of whoever asked first. `ownContexts` runs each part in
+  the context of its own requests and joins nothing inside a transaction with anything outside it, so one request never decides for another.
+- The engine's life: when Prisma's query compiler panics, the engine is retired, not stopped: what runs on it goes on to its end, new
+  calls get a new engine, and it is reported. `shared-fate.pg.vitest.test.ts` holds this, the lanes and the plan cache (4,000 plans, about 13 KB each).
 - A client is chosen by the role and the settings the walls read (tenant; site; party), never by the actor: the actor is
   required in every office, floor and partner scope but is not a database setting, and every actor of a tenant, site or party
   shares one client. `client.vitest.test.ts` fails when a migration reads a setting no scope sets (a guard on
@@ -936,6 +947,8 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
    `…_packing_baskets_in_boxes_guards` (which basket lies in which carton, after its generated `…_packing_baskets_in_boxes_schema`:
    ParcelBasket — written and removed only while its shipment is a DRAFT, never updated, of a live basket and of a cell the shipment
    carries, over the cartons still going never more than the basket's garments (advisory lock per basket); refusals 'packing: …').
+   `…_box_label_count_guards` (how many boxes a printed label said, `Parcel.marksCount`, after its generated `…_box_label_count_schema`: labels
+   printed before it get the count they said, past the guards: the rows of boxes that left are shut; empty, or 1 to 9999).
 
 ## Rules
 - Run the Prisma CLI only from this folder. `prisma.config.ts` reads only `packages/factory-db/.env`

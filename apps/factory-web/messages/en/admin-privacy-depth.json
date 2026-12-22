@@ -702,6 +702,11 @@
           "what": "A person's data package (the copy an access request collected)",
           "when": "30 days after it was made (the request and its record of what was sent stay)",
           "why": "GDPR art. 5(1)(e): never kept as a second copy of the person's data"
+        },
+        "boxPhotos": {
+          "what": "Photos packers took of closed boxes (the label shows the receiver)",
+          "when": "12 months after they were made (not one the office shared with the customer, nor while a complaint, a return or a carrier problem is open and 30 days after)",
+          "why": "GDPR art. 5(1)(e): kept as long as somebody may say what was in the box"
         }
       },
       "kept": {

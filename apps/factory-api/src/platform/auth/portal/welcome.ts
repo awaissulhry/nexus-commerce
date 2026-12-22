@@ -93,7 +93,7 @@ export async function problemNow(client: FactoryClient | CommandTx, target: Pick
 }
 
 async function foundOrDead(p: PortalServices, request: FastifyRequest, reply: FastifyReply, body: WelcomeBody): Promise<Found & { readonly token: PortalToken }> {
-  const token = admitted(request, parsePortalToken('invite', body.token))
+  const token = admitted(request, parsePortalToken('invite', body.token), 'portal')
   await p.guard.check(request, reply, 'portal.invitation', { subject: token ? portalTokenHash(token.value) : 'malformed', proof: body.proof })
   const found = token ? await invitationOf(p, token, p.auth.clock.now()) : null
   if (!found || !token) {

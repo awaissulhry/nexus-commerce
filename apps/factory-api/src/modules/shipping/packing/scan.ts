@@ -61,6 +61,9 @@ export async function scanIntoCarton(callers: PackCallers, shipmentId: string, b
 
       const piece = await pieceOf(tools.tx, code, body.cellId ?? null, bench.lines)
       if (!piece) refused({ code: 'UNKNOWN_CODE', message: `Code ${body.code.trim()} is not a garment label of this factory: no serial, SKU, barcode or batch has it.` })
+      // The barcode of a hang tag names the product, not this garment: on the floor, where the camera is always on, it would count one garment
+      // twice (its tag, then the card of its basket). The office's table counts by it, one press for one garment.
+      if (piece.kind === 'SKU' && tools.context.audience === 'floor') refused(cartonRefusal('CARD_NEEDED'))
       const cells = cellsOfPiece(piece, lines, seqOf)
       if (!cells.ok) refused(cells.refusal)
 

@@ -4,6 +4,7 @@ import { fromLine, messageIdFor } from '@nexus/factory-domain/email/headers'
 import { undoNoticeWaitMs } from '@nexus/factory-domain/portal/notifications/undo-wait'
 import { events as shippingEvents } from '@nexus/factory-domain/shipping/events'
 import { NOTICE_TEMPLATE, noticeLocaleOf, takenBackMail, TAKEN_BACK_TEMPLATE, toldItLeft } from '@nexus/factory-domain/shipping/notices/rules'
+import { SYSTEM_ACTOR_ID } from '../../../core/context'
 import { COMMAND_SETTINGS, runCommand, type CommandTx } from '../../../core/command'
 import { serverClock, type Clock } from '../../../core/time'
 import { sendingIdentity, suppressedAmong } from '../../../platform/email-out/outbound'
@@ -16,7 +17,7 @@ import { TRACKING_MAIL_TEMPLATE } from '../tracking-link/template'
 
 /**
  * A shipment that was marked as left and is here still ("Take back…"): who was TOLD that it left hears the truth, once, in a short mail
- * to the same address (the notice, or the link to follow it). It waits the Undo's seconds like every news of a leaving: an Undo right
+ * to the same address (the notice, the link to follow it, or the link to its papers). It waits the Undo's seconds like every news of a leaving: an Undo right
  * after the press comes before the first mail, so nobody hears of either. Left again meanwhile: nothing to say. The next leaving is
  * news again (notices.ts, ../tracking-link/make.ts read `lastTakenBack`). The portal's own notices: platform/portal/notifications/rules.
  */
@@ -31,10 +32,18 @@ export async function lastTakenBack(db: CommandTx, shipmentId: string): Promise<
   return row?.queuedAt ?? null
 }
 
+/** The mail that brings the link to a shipment's papers, sent by itself when the goods leave. */
+const PAPERS_LINK = 'shipping.documents_link'
+
 /** The addresses that believe it left. */
 async function believersOf(db: CommandTx, shipmentId: string): Promise<{ readonly email: string; readonly locale: string | null }[]> {
   const mails = await db.emailOutbound.findMany({ where: { recordType: 'Shipment', recordId: shipmentId, templateKey: { in: [NOTICE_TEMPLATE, TRACKING_MAIL_TEMPLATE, TAKEN_BACK_TEMPLATE] }, status: { notIn: ['FAILED', 'WITHDRAWN'] } }, select: { to: true, templateKey: true, queuedAt: true, locale: true }, orderBy: { queuedAt: 'desc' } })
-  return toldItLeft(mails).map((email) => ({ email, locale: mails.find((mail) => mail.to.includes(email))?.locale ?? null }))
+  // The papers of a shipment go out by themselves once it leaves: whoever got their link (orders, quality) was told so too.
+  const links = await db.oneOffLink.findMany({ where: { recordType: 'Shipment', recordId: shipmentId, purpose: 'DOCUMENT_VIEW', email: { not: null }, createdById: SYSTEM_ACTOR_ID }, select: { email: true, createdAt: true } })
+  const order = links.length === 0 ? null : await db.shipment.findUnique({ where: { id: shipmentId }, select: { salesOrder: { select: { language: true } } } })
+  const papers = links.map((link) => ({ to: [link.email!], templateKey: PAPERS_LINK, queuedAt: link.createdAt, locale: order?.salesOrder.language ?? null }))
+  const told = [...mails, ...papers]
+  return toldItLeft(told).map((email) => ({ email, locale: told.find((mail) => mail.to.includes(email))?.locale ?? null }))
 }
 
 /** Whether the customer was told that this shipment left: by mail, or in its portal (of the shipment, or of its package). */

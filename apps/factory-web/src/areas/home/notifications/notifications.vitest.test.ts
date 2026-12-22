@@ -221,6 +221,15 @@ describe('a notification in the person’s language (PLT-152)', () => {
     }
   })
 
+  it('a rule that got softer: who, where and what it lets through now; it opens the rule, several open the list', () => {
+    const softer = { ...base, messageKey: 'notifications.rules.softer.countYes', params: { actorId: 'u1' }, record: { type: 'Company', id: 'c1', label: 'Seed A' } }
+    expect(sentenceWords(softer, en, 'en')).toBe('Ada changed a rule at Seed A: who counts the stock may also say yes to the count')
+    expect(sentenceWords({ ...softer, messageKey: 'notifications.rules.softerMany', params: { actorId: 'u1', count: 2 } }, it_, 'it')).toBe('Ada ha reso meno severe 2 regole di Seed A: guarda in Impostazioni › Regole')
+    const built = new Set(['/admin/rules'])
+    expect(openAddress({ anchor: 'rule:countYes', record: softer.record, companyId: 'c1' }, built)).toBe('/admin/rules?rule=countYes')
+    expect(openAddress({ anchor: 'rule:changed', record: softer.record, companyId: 'c1' }, built)).toBe('/admin/rules?show=changed&when=month')
+  })
+
   // F-PR-05b: a reported problem and an issue going up name the customer ({customer}) and no person.
   it('a reported problem and an issue going up: the customer by name, the order, no person', () => {
     const problem = { ...base, messageKey: 'notifications.production.problemReported', params: { customer: 'Brand Alpha', count: 1 }, actor: null }

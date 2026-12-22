@@ -1,5 +1,5 @@
 -- CreateEnum
-CREATE TYPE "EmailWaitReason" AS ENUM ('DAILY_LIMIT', 'PAUSED', 'SIGN_IN', 'NO_ANSWER');
+CREATE TYPE "EmailWaitReason" AS ENUM ('DAILY_LIMIT', 'PAUSED', 'SIGN_IN', 'NO_ANSWER', 'NOT_NOW');
 
 -- AlterEnum
 ALTER TYPE "IntegrationProvider" ADD VALUE 'MAILBOX';

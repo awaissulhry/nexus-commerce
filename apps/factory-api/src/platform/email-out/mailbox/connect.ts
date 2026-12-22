@@ -197,7 +197,7 @@ async function tryMailbox(runtime: EmailRuntime, caller: CommandCaller, accountI
   }
 }
 
-const EMPTY: Pick<MailboxSettings, 'connectedAt' | 'testedAt' | 'problem' | 'problemAt' | 'limitHitAt' | 'fullSaidAt' | 'silence'> = { connectedAt: null, testedAt: null, problem: null, problemAt: null, limitHitAt: null, fullSaidAt: null, silence: null }
+const EMPTY: Pick<MailboxSettings, 'connectedAt' | 'testedAt' | 'problem' | 'problemAt' | 'limitHitAt' | 'fullSaidAt' | 'codesSaidAt' | 'silence'> = { connectedAt: null, testedAt: null, problem: null, problemAt: null, limitHitAt: null, fullSaidAt: null, codesSaidAt: null, silence: null }
 
 /** POST /integrations/mailbox/connect. */
 export async function connectMailbox(runtime: EmailRuntime, secrets: SecretsService, caller: CommandCaller, body: ConnectBody, idempotencyKey?: string): Promise<TriedMailbox> {
@@ -218,7 +218,8 @@ export async function connectMailbox(runtime: EmailRuntime, secrets: SecretsServ
   // The same mailbox again keeps the limit a person gave it; another one starts careful.
   const dailyLimit = before && before.settings.address === address ? Math.min(before.settings.dailyLimit, mostLimitOf(body.service, address)) : startLimitOf(body.service, address)
   // The account the call is made for: made now when there is none, without a key and without a sender, so nothing can go through it.
-  const accountId = before && before.status === 'ACTIVE' ? before.id : await prepare(runtime, caller, before, { ...place, port: server.port, dailyLimit, ...EMPTY })
+  // The same for one of another mode (connected while this factory was a practice one): it cannot send from here as it is.
+  const accountId = before && before.status === 'ACTIVE' && before.mode === runtime.mailboxMode ? before.id : await prepare(runtime, caller, before, { ...place, port: server.port, dailyLimit, ...EMPTY })
   // A port that is closed on the way: the other one may be open (an internet provider often closes one of them).
   let { port } = server
   let problem: MailboxProblem | null = null
@@ -267,6 +268,8 @@ async function prepare(runtime: EmailRuntime, caller: CommandCaller, before: Mai
     const id = before?.id ?? newId()
     // A slow mail service is not a broken one, and some links may go in one press: its own waits and rate.
     const data = { mode: runtime.mailboxMode, status: 'ACTIVE', settings, label: settings.address, callTimeoutMs: 30_000, rateLimitPerMinute: 60, rateLimitBurst: 20, circuitFailureThreshold: 10 } as const
+    // One that was on (of another mode) sends nothing until its new test mail went.
+    if (before?.status === 'ACTIVE') await markSenders(tx, id, 'FAILED', now)
     if (before) await tx.integrationAccount.update({ where: { id }, data, select: { id: true } })
     else {
       // Two people at the same moment: the database lets one mailbox be made, the other is told.
@@ -343,7 +346,7 @@ export async function setDailyLimit(runtime: EmailRuntime, caller: CommandCaller
   if (body.dailyLimit > most) throw new ValidationError(`The mail service lets at most ${most} mails go in 24 hours.`, [{ path: 'body/dailyLimit', message: `At most ${most}.` }])
   await command(caller, { name: 'email.setMailboxLimit', idempotencyKey, input: { accountId: mailbox.id, ...body }, record: { type: 'IntegrationAccount', id: mailbox.id, expectedVersion: body.version } }, async (tools) => {
     const current = connected(await mailboxOf(tools.tx))
-    const settings = await writeSettings(tools.tx, current, { dailyLimit: body.dailyLimit, fullSaidAt: null })
+    const settings = await writeSettings(tools.tx, current, { dailyLimit: body.dailyLimit, fullSaidAt: null, codesSaidAt: null })
     const gone = await letWaitingGo(tools, { ...current, settings })
     tools.audit({ recordType: 'IntegrationAccount', recordId: current.id, before: { dailyLimit: current.settings.dailyLimit }, after: { dailyLimit: body.dailyLimit, gone } })
     return null

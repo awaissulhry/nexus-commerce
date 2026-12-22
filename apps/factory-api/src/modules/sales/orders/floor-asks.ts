@@ -2,9 +2,8 @@ import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
-import { holds } from '@nexus/factory-domain/core/permissions'
-import { FILES_READ, THREADS_READ } from '@nexus/factory-domain/auth/permissions/catalogue' // owr-s3-asks
-import { piecePicturesOf, pictureViews, type BasketPicture } from '../../production/baskets/pictures'
+import { THREADS_READ } from '@nexus/factory-domain/auth/permissions/catalogue' // owr-s3-asks
+import { openPiecePicturesOf, pictureViews } from '../../production/baskets/pictures'
 import { askTo, FLOOR_ASK_CODES, isFloorAskCode, type FloorAskCode } from '@nexus/factory-domain/production/baskets/signals'
 import { OPEN_CALL_STATUSES } from '@nexus/factory-domain/production/calls/rules'
 import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
@@ -124,10 +123,10 @@ async function picturesOf(caller: CommandCaller, context: OfficeContext, rows: r
     return line ? [{ styleId: line.styleId, colourwayId: line.colourwayId }] : []
   })
   if (lines.length === 0) return new Map()
-  // The picture its basket shows comes first: the design of the line (production/baskets/pictures.ts), for a reader who opens files.
+  // The picture its basket shows comes first: the design of the line (production/baskets/pictures.ts), one the reader may open.
   const { files, own } = await caller.withClient(async (db) => ({
     files: await linePictureFiles(db, actorOf(context), lines),
-    own: holds(actorOf(context), FILES_READ) ? await piecePicturesOf(db, rows.flatMap((row) => (row.bundle?.workOrderSize?.salesOrderLine ? [row.bundle.workOrderSize.salesOrderLine.id] : []))) : new Map<string, BasketPicture>(),
+    own: await openPiecePicturesOf(db, actorOf(context), rows.flatMap((row) => (row.bundle?.workOrderSize?.salesOrderLine ? [row.bundle.workOrderSize.salesOrderLine.id] : []))),
   }))
   if (files.size + own.size === 0) return new Map()
   const designs = await pictureViews(caller, own)

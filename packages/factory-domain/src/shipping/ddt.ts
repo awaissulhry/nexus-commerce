@@ -217,6 +217,8 @@ export interface DdtFacts {
   readonly parcels: readonly { readonly seq: number; readonly grossWeightKg: string | null }[]
   readonly goods: readonly DdtGoods[]
   readonly language: DocumentLanguage
+  /** The zone of the place the goods leave: the paper says its day and its hour. */
+  readonly timeZone?: string | undefined
   /**
    * B-W2b-386 (LQ1:02): the customer's requirements on the shipping checklist, as remarks (shipping/queue/ddt-remarks): the
    * DDT's remarks when the office does not type its own (null: none applies).
@@ -531,7 +533,7 @@ export function draftDdt(facts: DdtFacts, request: DdtRequest, now: Date): { rea
 
   return {
     draft: {
-      documentDate: businessDate(now),
+      documentDate: businessDate(now, facts.timeZone),
       reason,
       reasonText,
       transportBy,
@@ -564,9 +566,10 @@ export interface IssuedDdt extends Omit<DdtDraft, 'documentDate'> {
 
 /**
  * The DDT as a document (factory-domain documents, type DDT) for the PDF: everything from the frozen row, so a copy
- * printed again says what was issued. The company's letterhead comes from its Company row (the API).
+ * printed again says what was issued. The company's letterhead comes from its Company row (the API). `at`: the zone of the place it leaves,
+ * and when the transport starts, or null while nobody knows (default: as the row says).
  */
-export function ddtDocument(ddt: IssuedDdt, language: DocumentLanguage, currency: string): Omit<DocumentInput, 'company' | 'sample'> {
+export function ddtDocument(ddt: IssuedDdt, language: DocumentLanguage, currency: string, at: { readonly timeZone?: string | undefined; readonly startAt?: string | null } = {}): Omit<DocumentInput, 'company' | 'sample'> {
   const recipient: DocumentParty = { name: ddt.recipient.name, address: ddt.recipient.address, vatNumber: ddt.recipient.vatNumber ?? null, fiscalCode: ddt.recipient.fiscalCode ?? null }
   const lines: DocumentLine[] = ddt.lines.map((line) => ({ code: line.code, description: line.description, quantity: line.quantity, uom: line.uom }))
   return {
@@ -578,12 +581,13 @@ export function ddtDocument(ddt: IssuedDdt, language: DocumentLanguage, currency
     party: recipient,
     references: ddt.documentRefs,
     lines,
+    ...(at.timeZone ? { timeZone: at.timeZone } : {}),
     transport: {
       reason: ddt.reason,
       reasonText: ddt.reasonText,
       transportBy: ddt.transportBy,
       carrier: ddt.carrier,
-      startAt: ddt.startAt,
+      startAt: at.startAt === undefined ? ddt.startAt : at.startAt,
       appearance: ddt.appearance,
       packages: ddt.packages,
       grossWeightKg: ddt.grossWeightKg,

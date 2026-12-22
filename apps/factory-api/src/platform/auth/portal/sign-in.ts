@@ -408,7 +408,7 @@ async function linkTarget(p: PortalServices, token: PortalToken, now: Date): Pro
 
 export async function previewLink(app: FastifyInstance, request: FastifyRequest, reply: FastifyReply, body: LinkBody) {
   const p = portalOf(app)
-  const token = admitted(request, parsePortalToken('link', body.token))
+  const token = admitted(request, parsePortalToken('link', body.token), 'portal')
   await p.guard.check(request, reply, 'portal.signin.link', { subject: token ? portalTokenHash(token.value) : 'malformed', proof: body.proof })
   const found = token ? await linkTarget(p, token, p.auth.clock.now()) : null
   if (!found) {
@@ -422,7 +422,7 @@ export async function previewLink(app: FastifyInstance, request: FastifyRequest,
 export async function continueLink(app: FastifyInstance, request: FastifyRequest, reply: FastifyReply, body: LinkBody): Promise<SignedInAnswer> {
   const p = portalOf(app)
   assertCsrf(request)
-  const token = admitted(request, parsePortalToken('link', body.token))
+  const token = admitted(request, parsePortalToken('link', body.token), 'portal')
   await p.guard.check(request, reply, 'portal.signin.link', { subject: token ? portalTokenHash(token.value) : 'malformed', proof: body.proof })
   const found = token ? await linkTarget(p, token, p.auth.clock.now()) : null
   if (!found || !token) {
@@ -442,7 +442,7 @@ export async function continueLink(app: FastifyInstance, request: FastifyRequest
 export async function signOut(app: FastifyInstance, request: FastifyRequest, reply: FastifyReply): Promise<{ status: 'signed_out' }> {
   const p = portalOf(app)
   assertCsrf(request)
-  const token = admitted(request, parsePortalToken('session', portalCookieOf(request)))
+  const token = admitted(request, parsePortalToken('session', portalCookieOf(request)), 'portal', 'always')
   if (token) {
     const now = p.auth.clock.now()
     const row = await p.auth.inTenant(token.tenantId, token.userId, (client) =>

@@ -41,7 +41,7 @@ export function SentPiecesView({ facts, onSend, onPrint, onBack }: { readonly fa
               return (
                 <li key={part.id} className={back ? 'is-back' : undefined}>
                   <Truck size={16} aria-hidden />
-                  <span>
+                  <span className="fw-spc-words">
                     <strong>{goodsLine(part.goods, count)}</strong>
                     <small>
                       {[

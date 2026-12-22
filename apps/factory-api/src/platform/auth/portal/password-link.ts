@@ -63,7 +63,7 @@ async function linkOf(p: PortalServices, token: PortalToken, now: Date): Promise
 }
 
 async function foundOrDead(p: PortalServices, request: FastifyRequest, reply: FastifyReply, body: PasswordLinkBody): Promise<Found> {
-  const token = admitted(request, parsePortalToken('reset', body.token))
+  const token = admitted(request, parsePortalToken('reset', body.token), 'portal')
   await p.guard.check(request, reply, 'portal.invitation', { subject: token ? portalTokenHash(token.value) : 'malformed', proof: body.proof })
   const found = token ? await linkOf(p, token, p.auth.clock.now()) : null
   if (!found || !token) {

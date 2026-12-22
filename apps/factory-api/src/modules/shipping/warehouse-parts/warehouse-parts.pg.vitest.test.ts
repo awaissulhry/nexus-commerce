@@ -242,3 +242,57 @@ describe('without a note, and two at once', () => {
     expect((await w.admin<Json>(`SELECT count(*)::int AS n FROM "ShipmentWarehousePart" WHERE "shipmentId" = $1`, [id]))[0]!.n).toBe(1)
   })
 })
+
+describe('the papers of the law, by way of a warehouse of ours outside the EU', () => {
+  const PAPERS = 'PPE_PAPERS_NOT_ON_FILE'
+  const paths = (answer: { body: Json }): string[] => (answer.body.error?.issues ?? []).map((issue: Json) => issue.path)
+  const customerIn = (country: string) => w.force(`UPDATE "SalesOrder" SET "shipTo" = jsonb_build_object('name', 'Made-up Rider', 'line1', 'Demo Lane 2', 'postalCode', '50667', 'city', 'Demotown', 'country', $2::text) WHERE id = $1`, [w.orders.alpha2, country])
+  const passed = { override: { reason: 'The law there asks other papers', codes: [PAPERS] } }
+
+  it('are asked at every door: on the way there, at "Send on" and of one piece, by where the goods end', async () => {
+    const [{ address, shipTo }] = (await w.admin<Json>(`SELECT s.address, (SELECT o."shipTo" FROM "SalesOrder" o WHERE o.id = $2) AS "shipTo" FROM "Site" s WHERE s.id = $1`, [WAREHOUSE, w.orders.alpha2])) as [Json]
+    const papers = await w.admin<Json>(`SELECT id, status::text FROM "ComplianceDocument" WHERE status = 'ISSUED'`)
+    try {
+      await w.force(`UPDATE "Site" SET address = address || '{"country": "PK", "city": "Demotown"}'::jsonb WHERE id = $1`, [WAREHOUSE])
+      await w.force(`UPDATE "ComplianceDocument" SET status = 'WITHDRAWN' WHERE status = 'ISSUED'`)
+      const cell = await w.release(w.lines.alpha2.BLK, '50', 2)
+      const made = await post('warehouse', '/shipping/shipments', { salesOrderId: w.orders.alpha2, lines: [{ workOrderSizeId: cell, quantity: 2 }], destination: { kind: 'OUR_WAREHOUSE', siteId: WAREHOUSE } })
+      expect(made.status, made.text).toBe(201)
+      const id = made.body.shipment.id as string
+      expect((await w.office('warehouse', 'PUT', `/shipping/shipments/${id}/ddt-required`, { required: false, reason: 'an immediate invoice travels' })).status).toBe(200)
+      const leave = (more: Json = {}) => post('warehouse', `/shipping/packing/${id}/finish`, { boxes: [{ grossWeightKg: '4' }], transport: { kind: 'OUR_DRIVER' }, leaves: true, ...more })
+      // The box goes to a country outside the EU; the customer behind it is inside.
+      await customerIn('DE')
+      expect(paths(await leave())).toEqual([`check/${PAPERS}`])
+      // For a customer outside it a reason is enough, and the box lies in that warehouse.
+      await customerIn('US')
+      expect(paths(await leave())).toEqual([`override/${PAPERS}`])
+      const left = await leave(passed)
+      expect(left.status, left.text).toBe(200)
+      expect((await post('warehouse', `/shipping/shipments/${id}/arrived`)).status).toBe(200)
+
+      // One piece: the address THIS piece goes to.
+      const line = (await read(id)).goods[0].shipmentLineId as string
+      const piece = (country: string, more: Json = {}) => send(id, [{ shipmentLineId: line, quantity: 1 }], rider('Made-up Rider', { country, postalCode: '50667', city: 'Demotown' }), more)
+      expect(paths(await piece('DE'))).toEqual([`check/${PAPERS}`])
+      expect(paths(await piece('US'))).toEqual([`override/${PAPERS}`])
+      const gone = await piece('US', passed)
+      expect(gone.status, gone.text).toBe(201)
+      expect((await post('warehouse', `/shipping/warehouse-parts/${gone.body.partId}/take-back`, { reason: 'The wrong rider was picked' })).status).toBe(200)
+
+      // The whole box: the customer moved into the EU meanwhile.
+      const forward = (more: Json = {}) => post('warehouse', `/shipping/shipments/${id}/forward`, { carrier: null, trackingNumber: null, ...more })
+      await customerIn('DE')
+      expect(paths(await forward())).toEqual([`check/${PAPERS}`])
+      expect((await get('warehouse', `/shipping/shipments/${id}/papers-needed`)).body.papers.filter((row: Json) => row.paper === 'DECLARATION' && row.state === 'MISSING').every((row: Json) => row.stops === true)).toBe(true)
+      await customerIn('US')
+      expect(paths(await forward())).toEqual([`override/${PAPERS}`])
+      const on = await forward(passed)
+      expect(on.status, on.text).toBe(200)
+    } finally {
+      await w.force(`UPDATE "Site" SET address = $2::jsonb WHERE id = $1`, [WAREHOUSE, JSON.stringify(address)])
+      await w.force(`UPDATE "SalesOrder" SET "shipTo" = $2::jsonb WHERE id = $1`, [w.orders.alpha2, JSON.stringify(shipTo)])
+      for (const paper of papers) await w.force(`UPDATE "ComplianceDocument" SET status = $2::"ComplianceDocumentStatus" WHERE id = $1`, [paper.id, paper.status])
+    }
+  })
+})

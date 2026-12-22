@@ -246,8 +246,8 @@ describe('a second box, and a paper that is missing', () => {
     expect(second.scan).toMatchObject({ cartonSeq: 2, newCarton: true })
     const last = await w.ok('pia', 'POST', `/floor/packing/${box.id}/boxes/${second.scan.parcelId}/close`, { grossWeightKg: '3.1' })
     expect(last).toMatchObject({ packed: true, closed: { box: 2, boxes: 2 } })
-    // "1 of 1" became "1 of 2": that label prints again with the same press, to go over the old one.
-    expect(last.label.jobs.map((job: Json) => job.boxId)).toEqual([second.scan.parcelId, first])
+    // The label of box 1 says "Box 1" and no count, so it stays true: only the label of box 2 prints, and it says "2 of 2".
+    expect(last.label.jobs.map((job: Json) => job.boxId)).toEqual([second.scan.parcelId])
     expect(last.bench.cartons[0]).toMatchObject({ cartonCount: 2, marksCurrent: true })
   })
 

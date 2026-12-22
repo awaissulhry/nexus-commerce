@@ -97,8 +97,8 @@ describe('one visit', () => {
 
 describe('the road outside', () => {
   it('never leads to this machine or one beside it', async () => {
-    for (const address of ['127.0.0.1', '10.1.2.3', '172.17.0.2', '192.168.1.10', '169.254.169.254', '100.64.0.1', '0.0.0.0', '::1', 'fd00::5', 'fe80::1', '::ffff:10.0.0.1', '::ffff:7f00:1', 'postgres', '']) expect(isOutsideAddress(address), address).toBe(false)
-    for (const address of ['203.0.113.7', '142.250.110.108', '2a00:1450:4001:801::200e', '::ffff:142.250.110.108']) expect(isOutsideAddress(address), address).toBe(true)
+    for (const address of ['127.0.0.1', '10.1.2.3', '172.17.0.2', '192.168.1.10', '169.254.169.254', '100.64.0.1', '0.0.0.0', '::1', 'fd00::5', 'fe80::1', '::ffff:10.0.0.1', '::ffff:7f00:1', '64:ff9b::a00:1', '64:ff9b::10.0.0.1', '64:ff9b::7f00:1', '2002:a00:1::', '2002:c0a8:10a::1', '2001:0:4136:e378::1', 'postgres', '']) expect(isOutsideAddress(address), address).toBe(false)
+    for (const address of ['203.0.113.7', '142.250.110.108', '2a00:1450:4001:801::200e', '::ffff:142.250.110.108', '64:ff9b::8efa:6e6c', '64:ff9b::142.250.110.108', '2001:db8:1::1']) expect(isOutsideAddress(address), address).toBe(true)
     const names = ((_host: string, _options: object, done: (error: null, found: { address: string; family: number }[]) => void) => done(null, [{ address: '10.0.0.5', family: 4 }, { address: '142.250.110.108', family: 4 }])) as unknown as typeof systemLookup
     const ask = (lookup: typeof systemLookup, options: object) => new Promise((resolve) => outsideLookup(lookup)('mail.seed-a.example', options as never, (error: unknown, address: unknown) => resolve(error ? (error as { code: string }).code : address)))
     expect(await ask(names, { all: true })).toEqual([{ address: '142.250.110.108', family: 4 }])

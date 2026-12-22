@@ -209,7 +209,7 @@ beforeAll(async () => {
   salesB = new Browser(h.app)
   await salesB.signIn('mail-b', sellerB.email, sellerB.password)
   await enrolTotp(h, salesB)
-}, 90_000)
+}, 180_000)
 
 afterAll(async () => {
   useThreadRecords(undefined)

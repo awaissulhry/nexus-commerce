@@ -1,3 +1,4 @@
+import { APPROVAL_LIMITS } from '@nexus/factory-domain/approvals-out/rules'
 import { orderLifeOf, type LifeNote, type OrderLife, type OrderLifeAnswer, type OrderStatusFacts } from '@nexus/factory-domain/sales/order-life'
 import type { ReadPictures } from '../../../../../lib/record-picture/cache'
 import type { SaveOrderPicture } from '../../../../../lib/record-picture/api'
@@ -333,6 +334,15 @@ export const maySendDesign = (permissions: readonly string[]): boolean => permis
  */
 export const readsDesignState = (permissions: readonly string[]): boolean => permissions.includes('partners.approvals.view') || maySendDesign(permissions)
 
+/**
+ * What "Send the design…" asks the customer about: the order's picture when one is chosen, and every line's design, each once. An order of four
+ * suits is asked with its four designs, not with the one that happens to be its picture. None: there is nothing to send yet.
+ */
+export function designFilesOf(order: { readonly pictureFileId?: string | null | undefined; readonly lines: readonly { readonly takenOut?: boolean | undefined; readonly artwork?: readonly { readonly fileId: string }[] | undefined }[] } | null): string[] {
+  if (!order) return []
+  return [...new Set([...(order.pictureFileId ? [order.pictureFileId] : []), ...order.lines.filter((line) => !line.takenOut).flatMap((line) => (line.artwork ?? []).map((file) => file.fileId))])].slice(0, APPROVAL_LIMITS.files)
+}
+
 /** The ask's due day: the ARTWORK rule's default, 7 days (YYYY-MM-DD plus 7, as an instant at noon UTC). */
 export function designDueOf(today: string): string {
   const day = new Date(`${today}T12:00:00Z`)
@@ -355,9 +365,9 @@ export function designDueOf(today: string): string {
  * owr-s1-r5-3 (no-stops row 5; P rec.js:505-506, office.js:84): `recordType` PortalOrderRequest — the same send on a Draft / Sent order (its
  * request: `orderId` is then the request's id, r5-1 asks an ARTWORK there); absent: the confirmed order (SalesOrder), as before.
  */
-export function designAskBodyOf(input: { readonly orderId: string; readonly recordType?: 'SalesOrder' | 'PortalOrderRequest'; readonly number: string | null; readonly pictureFileId: string; readonly language: 'it' | 'en'; readonly today: string; readonly question: (number: string) => string; readonly recipient?: { readonly email: string } | null }): { kind: 'ARTWORK'; recordType: 'SalesOrder' | 'PortalOrderRequest'; recordId: string; question: string; dueAt: string; fileIds: string[]; send: boolean; email?: string; language: 'it' | 'en' } {
+export function designAskBodyOf(input: { readonly orderId: string; readonly recordType?: 'SalesOrder' | 'PortalOrderRequest'; readonly number: string | null; readonly pictureFileId: string; /** The other designs of the order: the customer is asked about all of them at once. */ readonly others?: readonly string[]; readonly language: 'it' | 'en'; readonly today: string; readonly question: (number: string) => string; readonly recipient?: { readonly email: string } | null }): { kind: 'ARTWORK'; recordType: 'SalesOrder' | 'PortalOrderRequest'; recordId: string; question: string; dueAt: string; fileIds: string[]; send: boolean; email?: string; language: 'it' | 'en' } {
   const recipient = input.recipient ?? null
-  return { kind: 'ARTWORK', recordType: input.recordType ?? 'SalesOrder', recordId: input.orderId, question: input.question(input.number ?? ''), dueAt: designDueOf(input.today), fileIds: [input.pictureFileId], send: recipient !== null, ...(recipient ? { email: recipient.email } : {}), language: input.language }
+  return { kind: 'ARTWORK', recordType: input.recordType ?? 'SalesOrder', recordId: input.orderId, question: input.question(input.number ?? ''), dueAt: designDueOf(input.today), fileIds: [...new Set([input.pictureFileId, ...(input.others ?? [])])], send: recipient !== null, ...(recipient ? { email: recipient.email } : {}), language: input.language }
 }
 
 /** The open notices (the Waiting entry and the Money row count them). */

@@ -192,7 +192,7 @@ export interface WaitingTask {
    * both languages; null: none, or none yet — never an office series) and what the label says after it (null: nothing). Absent: an older
    * read — the row then says the task's own words.
    */
-  readonly yours?: { readonly kind: 'ORDER' | 'QUOTE' | 'REQUEST'; readonly seq: number; readonly words: Readonly<Record<Locale, string>> } | null
+  readonly yours?: { readonly kind: 'ORDER' | 'QUOTE' | 'REQUEST' | 'RETURN' | 'COMPLAINT'; readonly seq: number; readonly words: Readonly<Record<Locale, string>> } | null
   readonly detail?: Readonly<Record<Locale, string>> | null
 }
 

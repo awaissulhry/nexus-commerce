@@ -98,7 +98,8 @@
         "body": "La merce verso il cliente viaggia con un documento di trasporto (DDT) di vendita. Emettilo in Magazzino, poi inoltrala.",
         "link": "Apri i suoi documenti in Magazzino"
       }
-    }
+    },
+    "lawMissing": "Non può ancora andare al cliente: manca un documento di legge."
   },
   "warning": {
     "paymentDueAtShip": "Un pagamento dovuto prima della spedizione è ancora aperto"

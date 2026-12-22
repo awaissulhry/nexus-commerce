@@ -263,23 +263,15 @@
       "plant": {
         "reported": "A machine problem was reported on {record}: {title}",
         "unsafe": "{record} was marked unsafe ({title}): it stays do-not-use until a technician signs it safe",
-        "worksAgain": "{record} works again ({title})",
         "routed": "A machine problem on {record} was sent to you: {title}",
-        "escalated": "Nobody has acknowledged the machine problem on {record} yet: {title}"
+        "escalated": "Nobody has acknowledged the machine problem on {record} yet: {title}",
+        "worksAgain": "{record} works again ({title})"
       },
       "alert": {
         "raised": "Alert on {record}: {title}"
       },
       "complaint": {
         "safety": "Safety complaint {record}: {title}. It is in the PPE register; the owner acknowledges it on the complaint"
-      },
-      "mailbox": {
-        "stopped": "No mail leaves from {title} any more: connect the mailbox again",
-        "full": "Today’s mails from {title} are used up: new ones wait and go by themselves",
-        "silent": "No mail leaves from {title} now: the mail service does not answer. The app tries again by itself",
-        "connected": "{actor} connected the mailbox {title}: mails leave from it now",
-        "disconnected": "{actor} disconnected the mailbox {title}: no mail leaves from it any more",
-        "paused": "{actor} paused the mailbox {title}: mails wait"
       },
       "security": {
         "drillDue": "The next restore drill is due on {title}: the last one that passed was on {record}"
@@ -458,6 +450,40 @@
         "cameWithoutPrice": "{customer} sent {record}: it has no price yet, you set it",
         "remindPrice": "{record} of {customer} waits for its price",
         "remindDesign": "{record} of {customer} waits for its design"
+      },
+      "rules": {
+        "softer": {
+          "quoteDiscount": "{actor} changed a rule at {record}: more discount may be given without asking",
+          "quoteMargin": "{actor} changed a rule at {record}: a quote may earn less before somebody must say yes",
+          "quoteDeposit": "{actor} changed a rule at {record}: a customer pays less before we start",
+          "cancelFee": "{actor} changed a rule at {record}: a cancelled order costs the customer less",
+          "returnFee": "{actor} changed a rule at {record}: a return costs the customer less",
+          "invoiceQuantity": "{actor} changed a rule at {record}: a supplier’s invoice may count more than came in",
+          "invoicePrice": "{actor} changed a rule at {record}: a supplier’s invoice may ask more than the order said",
+          "leatherMore": "{actor} changed a rule at {record}: leather may differ more from its paper",
+          "smallRest": "{actor} changed a rule at {record}: a bigger small rest is not asked from a customer",
+          "costKeeper": "{actor} changed a rule at {record}: one person may make and approve a cost",
+          "backDays": "{actor} changed a rule at {record}: a stock move may be dated further back",
+          "adjustYes": "{actor} changed a rule at {record}: a bigger stock correction needs no yes",
+          "countYes": "{actor} changed a rule at {record}: who counts the stock may also say yes to the count",
+          "receiveYes": "{actor} changed a rule at {record}: who takes goods in may also say yes to their bill",
+          "whoReleases": "{actor} changed a rule at {record}: finished pieces need a second person less often",
+          "whoLetsGo": "{actor} changed a rule at {record}: who put goods on hold may also let them go",
+          "leatherReport": "{actor} changed a rule at {record}: a report of the supplier is enough for leather again",
+          "smallestGroup": "{actor} changed a rule at {record}: figures are shown for smaller groups of people",
+          "noSkill": "{actor} changed a rule at {record}: a worker without the skill for a step is held back less",
+          "lockReport": "{actor} changed a rule at {record}: locking a machine reports no danger any more"
+        },
+        "softerMany": "{actor} made {count} rules at {record} softer: look in Settings › Rules"
+      },
+      "mailbox": {
+        "stopped": "No mail leaves from {title} any more: connect the mailbox again",
+        "full": "Today’s mails from {title} are used up: papers and messages wait and go by themselves",
+        "codes": "Too many sign-in codes were asked for today: no more go from {title} until tomorrow. Give a link by hand",
+        "silent": "No mail leaves from {title} now: the mail service does not answer. The app tries again by itself",
+        "connected": "{actor} connected the mailbox {title}: mails leave from it now",
+        "disconnected": "{actor} disconnected the mailbox {title}: no mail leaves from it any more",
+        "paused": "{actor} paused the mailbox {title}: mails wait"
       },
       "people": {
         "freeBaskets": "{record}: {title} left. Baskets free now: {count}"

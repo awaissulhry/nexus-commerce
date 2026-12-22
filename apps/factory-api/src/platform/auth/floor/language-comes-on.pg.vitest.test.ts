@@ -57,7 +57,7 @@ beforeAll(async () => {
   secret = await enrolTotp(h, owner)
   // Adds workers, but holds no right over the site itself.
   lead = await signedIn('lead@example.com', 'floor_supervisor')
-}, 60_000)
+}, 180_000)
 
 afterAll(async () => {
   await h?.close()

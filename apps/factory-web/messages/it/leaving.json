@@ -18,7 +18,9 @@
     "lost": "Non è arrivata risposta. Guarda la riga prima di premere di nuovo.",
     "moved": "Nel frattempo qualcuno l'ha cambiata. Premi di nuovo.",
     "forbidden": "Il tuo ruolo non lo fa. Chiedi al magazzino.",
-    "said": "Ora non può partire."
+    "said": "Ora non può partire.",
+    "credit": "Il cliente è oltre il fido. Chiedi un sì all'amministrazione.",
+    "creditAsked": "Il cliente è oltre il fido. Il sì è stato chiesto."
   },
   "back": {
     "title": "Riprendere {number}?",
@@ -51,6 +53,24 @@
       "SIGNED_SHEET": "È sul foglio del giorno firmato dall'autista.",
       "ARRIVED": "È arrivata al nostro magazzino.",
       "EXITED": "La dogana ha confermato che ha lasciato il paese."
-    }
+    },
+    "filed": "La dogana ha la sua dichiarazione di esportazione {number}",
+    "filedText": "Di' all'agente o al corriere di annullarla. L'app non lo può fare."
+  },
+  "note": {
+    "title_one": "Il documento dice un altro giorno",
+    "title_other": "{count} documenti dicono un altro giorno",
+    "says": "{number}: il suo documento di trasporto è del {day}",
+    "why": "Un documento nuovo dice oggi. Quello vecchio viene annullato, il suo numero resta usato.",
+    "whyOnly": "Chi può annullare un documento ne può fare uno nuovo per oggi. Il tuo ruolo no.",
+    "fresh_one": "Documento nuovo, e parte",
+    "fresh_other": "{count} documenti nuovi, e partono",
+    "keep_one": "Partita con il documento vecchio",
+    "keep_other": "Partite con i documenti vecchi",
+    "notOpened": "I documenti nuovi non si sono aperti. Aprili da ogni riga prima che l'autista vada via."
+  },
+  "papers": {
+    "title": "{number} non può ancora partire",
+    "text": "Manca un documento di legge."
   }
 }

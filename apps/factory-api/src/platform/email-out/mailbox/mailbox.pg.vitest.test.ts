@@ -1,13 +1,14 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
-import { OWN_MAILBOX_REPLY_DOMAIN } from '@nexus/factory-domain/email/mailbox'
+import { OWN_MAILBOX_REPLY_DOMAIN, turnLimit } from '@nexus/factory-domain/email/mailbox'
 import type { EventEnvelope } from '@nexus/factory-domain/events/envelope'
 import { mailboxAdapter } from '../../../adapters/mailbox/mailbox'
 import { MadeUpMailServer } from '../../../adapters/mailbox/testing'
 import { headerOf, textOf } from '../../../adapters/ses/fake'
 import { callerFor, COMMAND_SETTINGS, runCommand, type CommandCaller } from '../../../core/command'
 import { addTenant, addUser, Browser, enrolTotp, startHarness, stepUp, type Harness, type TestTenant } from '../../auth/sessions/testing/harness'
+import { GatewayCallFailed } from '../../gateway/gateway'
 import { fanOut } from '../../notifications/fan-out'
 import { systemContext } from '../../outbox/system'
 import { useSecrets } from '../../secrets/service'
@@ -55,6 +56,31 @@ async function write(to: string, text = 'Hello from the thread.'): Promise<strin
   const answer = await sales.post(`/threads/Quote/${quoteA}/emails`, { to: [to], subject: 'Your quote', body: text })
   expect(answer.status, JSON.stringify(answer.body)).toBe(201)
   return answer.body.email.id as string
+}
+
+/** The smallest day whose papers may be so many. */
+const limitFor = (papers: number): number => {
+  let limit = 20
+  while (turnLimit(limit, 'NORMAL') < papers) limit++
+  return limit
+}
+
+/** A mail of the past that went, by its template: it only counts. */
+async function wentBefore(templateKey: string, to: string, hoursAgo = 2): Promise<void> {
+  const sample = await one(`SELECT "companyId", "identityId" FROM "EmailOutbound" WHERE "fromAddress" = $1 AND "tenantId" = $2 LIMIT 1`, [ADDRESS, a.id])
+  const id = newId()
+  await rows(`INSERT INTO "EmailOutbound" (id, "tenantId", "companyId", "identityId", "templateKey", locale, "fromAddress", "fromName", "to", subject, "emailMessageId", "queuedAt") VALUES ($1, $2, $3, $4, $5, 'en', $6, 'x', $7, 'x', $8, now() - make_interval(hours => $9))`, [id, a.id, sample.companyId, sample.identityId, templateKey, ADDRESS, [to], `<${id}@seed-a.example>`, hoursAgo])
+  await rows(`UPDATE "EmailOutbound" SET status = 'SENDING', attempts = 1 WHERE id = $1`, [id])
+  await rows(`UPDATE "EmailOutbound" SET status = 'SENT', "sentAt" = now() - make_interval(hours => $2) WHERE id = $1`, [id, hoursAgo])
+}
+
+/** A sign-in code somebody without a login asked for, sent at once: how it ended, and why. */
+async function code(to: string): Promise<[string, string | null]> {
+  const sample = await one(`SELECT "companyId", "identityId" FROM "EmailOutbound" WHERE "fromAddress" = $1 AND "tenantId" = $2 LIMIT 1`, [ADDRESS, a.id])
+  const id = newId()
+  await rows(`INSERT INTO "EmailOutbound" (id, "tenantId", "companyId", "identityId", "templateKey", locale, "fromAddress", "fromName", "to", subject, "emailMessageId", "queuedAt") VALUES ($1, $2, $3, $4, 'auth.portal_sign_in', 'en', $5, 'x', $6, 'x', $7, now())`, [id, a.id, sample.companyId, sample.identityId, ADDRESS, [to], `<${id}@seed-a.example>`])
+  const outcome = await deliverOutbound(h.email, system(), id, { retry: false, build: async () => 'Subject: made up\r\n\r\nA code.' })
+  return [outcome, (await mailOf(id)).failureCode as string | null]
 }
 
 /** Runs the worker on the latest email.queued event of a mail. */
@@ -148,7 +174,7 @@ describe('connecting', () => {
     server.reset()
     const done = await connect(owner)
     expect(done.status, JSON.stringify(done.body)).toBe(200)
-    expect(done.body).toMatchObject({ test: { to: 'olga.owner@box-a.example.com' }, problem: null, gone: 0, state: { status: 'WORKS', mailbox: { service: 'GMAIL', address: ADDRESS, host: 'smtp.gmail.com', port: 465, mode: 'LIVE', problem: null }, queue: { used: 0, dailyLimit: 500, dailyMost: 2_000, keptFrom: 425, waiting: null } } })
+    expect(done.body).toMatchObject({ test: { to: 'olga.owner@box-a.example.com' }, problem: null, gone: 0, state: { status: 'WORKS', mailbox: { service: 'GMAIL', address: ADDRESS, host: 'smtp.gmail.com', port: 465, mode: 'LIVE', problem: null }, queue: { used: 0, dailyLimit: 500, dailyMost: 2_000, keptFrom: 380, waiting: null } } })
     expect(JSON.stringify(done.body)).not.toContain('assword')
     expect(server.taken).toHaveLength(1)
     const [test] = server.taken
@@ -242,6 +268,17 @@ describe('mails through the mailbox', () => {
     expect((await owner.post(`/email/delivery/${id}/again`, { twice: true })).status).toBe(200)
     await work(id)
     expect((await mailOf(id)).status).toBe('SENT')
+  })
+
+  it('that the mail service had in its hands when our own wait ended are not sure, and not tried again by themselves', async () => {
+    server.reset()
+    const id = await write('carla@customer.example', 'Our wait ended.')
+    const silent = { ...h.email, mail: { ...h.email.mail, send: async () => Promise.reject(new GatewayCallFailed('timeout', 'made up: no answer', true, null, 1)) } }
+    expect(await deliverOutbound(silent, system(), id, { retry: true, clock: LATER, build: threadMailBuilder(h.email, system(), LATER) })).toBe('failed')
+    expect(await mailOf(id)).toMatchObject({ status: 'FAILED', failureCode: 'NOT_SURE', textKept: true, waitingFor: null })
+    expect((await state()).status).toBe('WORKS') // it says nothing about the mailbox itself
+    const refused = await owner.post(`/email/delivery/${id}/again`, {})
+    expect([refused.status, refused.body.error.issues[0].path]).toEqual([409, 'refusal/MAY_ARRIVE_TWICE'])
   })
 
   it('that went are never said not to have gone, when only our own note of it fails', async () => {
@@ -338,11 +375,11 @@ describe('waiting', () => {
     server.reset({ password: NEW_KEY })
     const { version } = await account()
     const used = (await state()).queue.used as number
-    const limit = Math.max(20, Math.ceil(used / 0.85))
+    const limit = limitFor(used)
     expect((await owner.put('/integrations/mailbox/limit', { version, dailyLimit: limit })).status).toBe(200)
     // Mails of earlier today, up to where the rest of the day is kept for invitations.
     const sample = await one(`SELECT "companyId", "identityId" FROM "EmailOutbound" WHERE "fromAddress" = $1 LIMIT 1`, [ADDRESS])
-    for (let n = used; n < Math.floor(limit * 0.85); n++) {
+    for (let n = used; n < turnLimit(limit, 'NORMAL'); n++) {
       const id = newId()
       await rows(`INSERT INTO "EmailOutbound" (id, "tenantId", "companyId", "identityId", "templateKey", locale, "fromAddress", "fromName", "to", subject, "emailMessageId", "queuedAt") VALUES ($1, $2, $3, $4, 'auth.invitation', 'en', $5, 'x', '{x@customer.example}', 'x', $6, now() - interval '2 hours')`, [id, a.id, sample.companyId, sample.identityId, ADDRESS, `<${id}@seed-a.example>`])
       await rows(`UPDATE "EmailOutbound" SET status = 'SENDING', attempts = 1 WHERE id = $1`, [id])
@@ -388,6 +425,8 @@ describe('waiting', () => {
 
 describe('a mail service that does not answer', () => {
   const at = (minutes: number) => ({ now: () => new Date(Date.now() + minutes * 60_000) })
+  // Our own calls in a minute are the gateway's matter (its own tests).
+  beforeAll(async () => void (await rows(`UPDATE "IntegrationAccount" SET "rateLimitPerMinute" = 6000, "rateLimitBurst" = 1000 WHERE provider = 'MAILBOX'`)))
   const pass = (minutes: number) => runMailboxQueue({ database: h.database, log, clock: at(minutes) })
   const says = async () => {
     const answer = await sales.get('/shell/notices')
@@ -426,6 +465,39 @@ describe('a mail service that does not answer', () => {
     expect(server.taken.map((mail) => mail.to[0]).sort()).toEqual(['ada@customer.example', 'bea@customer.example'])
   })
 
+  it('still tries what somebody waits for at a door in that short rest', async () => {
+    server.reset({ password: NEW_KEY, closed: [465, 587] })
+    const paper = await write('ada@customer.example', 'A paper.')
+    await work(paper)
+    server.reset({ password: NEW_KEY }) // it was one short fault of the network
+    expect(await code('at.the.door@customer.example')).toEqual(['sent', null])
+    expect((await state()).status).toBe('WORKS')
+    await work(paper) // the code found an answer, so the paper goes on at once
+    expect((await mailOf(paper)).status).toBe('SENT')
+  })
+
+  it('that takes one mail "later" holds that mail alone: the others go, nothing is said of the mailbox, and three days are three days', async () => {
+    const LATER_WORDS = { 'grey@customer.example': '450 4.2.0 Greylisted: try again later.' }
+    server.reset({ password: NEW_KEY, refuse: LATER_WORDS })
+    const grey = await write('grey@customer.example', 'For a strict server.')
+    await work(grey)
+    const first = await mailOf(grey)
+    expect(first).toMatchObject({ status: 'QUEUED', waitingFor: 'NOT_NOW', failureCode: null })
+    expect(await state()).toMatchObject({ status: 'WORKS', mailbox: { problem: null }, queue: { waiting: { count: 1, for: 'NOT_NOW' } } })
+    const others = [await write('ada@customer.example', 'One.'), await write('bea@customer.example', 'Two.')]
+    for (const id of others) await work(id)
+    expect(await code('behind.it@customer.example')).toEqual(['sent', null])
+    expect(await Promise.all(others.map(async (id) => (await mailOf(id)).status))).toEqual(['SENT', 'SENT'])
+    // It rests a quarter of an hour, is tried, and waits again: since the FIRST time.
+    expect(await pass(6)).toMatchObject({ gone: 0 })
+    expect(await pass(17)).toMatchObject({ gone: 1 })
+    await work(grey, at(17))
+    expect(await mailOf(grey)).toMatchObject({ status: 'QUEUED', waitingFor: 'NOT_NOW', waitingSince: first.waitingSince })
+    expect(await rows(`SELECT id FROM "OutboxEvent" WHERE type = 'email.mailbox_changed' AND payload->>'change' = 'NO_ANSWER'`)).toHaveLength(1) // only the real silence before
+    expect(await runMailboxQueue({ database: h.database, log, clock: at(73 * 60) })).toMatchObject({ ended: 1 })
+    expect(await mailOf(grey)).toMatchObject({ status: 'FAILED', failureCode: 'WAITED_TOO_LONG', waitingSince: null })
+  })
+
   it('says nothing about a mailbox connected again, when the answer was to the key of before', async () => {
     const { id, credentialsSecretId } = await account()
     const said = (keyId: string | null) => runCommand(system(), { name: 'email.mailboxStopped', input: null }, async (tools) => {
@@ -441,7 +513,7 @@ describe('a mail service that does not answer', () => {
     server.reset({ password: NEW_KEY })
     const { version, id: accountId } = await account()
     const used = (await state()).queue.used as number
-    const limit = Math.max(40, Math.ceil((used + 5) / 0.85))
+    const limit = Math.max(60, limitFor(used + 5))
     expect((await owner.put('/integrations/mailbox/limit', { version, dailyLimit: limit })).status).toBe(200)
     const everybody = Array.from({ length: 45 }, (_, n) => `person${n}@customer.example`)
     const answer = await sales.post(`/threads/Quote/${quoteA}/emails`, { to: everybody, subject: 'To all', body: 'Hello all.' })
@@ -456,7 +528,7 @@ describe('a mail service that does not answer', () => {
     // "Do not send" ends it for good, by name, whoever wrote it; the other factory sees nothing of it.
     expect((await ownerB.post(`/email/delivery/${many}/stop`, {})).status).toBe(404)
     const row = (await owner.get('/email/delivery?notGone=true')).body.mails.find((mail: Json) => mail.id === many)
-    expect(row).toMatchObject({ mayStop: true, again: null })
+    expect(row).toMatchObject({ mayStop: true, again: null, subject: 'To all' })
     expect((await owner.post(`/email/delivery/${many}/stop`, {})).body).toEqual({ id: many })
     expect(await mailOf(many)).toMatchObject({ status: 'WITHDRAWN', waitingFor: null, withdrawnById: expect.any(String) })
     await work(many)
@@ -466,18 +538,38 @@ describe('a mail service that does not answer', () => {
     expect((await owner.put('/integrations/mailbox/limit', { version: (await account()).version, dailyLimit: 2_000 })).status, accountId).toBe(200)
   })
 
+  it('gives a customer a code after any number of papers, and says when the codes themselves are used up', async () => {
+    server.reset({ password: NEW_KEY })
+    const limit = 200
+    expect((await owner.put('/integrations/mailbox/limit', { version: (await account()).version, dailyLimit: limit })).status).toBe(200)
+    for (let used = (await state()).queue.used as number; used < 160; used++) await wentBefore('thread.message', 'x@customer.example')
+    const paper = await write('ada@customer.example', 'One paper too many.')
+    await work(paper)
+    expect((await mailOf(paper)).waitingFor).toBe('DAILY_LIMIT')
+    expect(await code('carla@customer.example')).toEqual(['sent', null])
+    // Strangers ask again and again, for many people: the codes have a number of their own, and then somebody hears it.
+    const asked = async () => (await one(`SELECT count(*)::int AS n FROM "EmailOutbound" WHERE "tenantId" = $1 AND "templateKey" = 'auth.portal_sign_in' AND "sentAt" > now() - interval '24 hours'`, [a.id])).n as number
+    for (let n = await asked(); n < turnLimit(limit, 'PUBLIC'); n++) await wentBefore('auth.portal_sign_in', `stranger${n}@customer.example`, 1)
+    expect(await code('dora@customer.example')).toEqual(['failed', 'DAILY_LIMIT'])
+    expect((await ring('CODES')).at(-1)).toEqual(['olga.owner', 'notifications.mailbox.codes', false])
+    expect((await owner.put('/integrations/mailbox/limit', { version: (await account()).version, dailyLimit: 2_000 })).status).toBe(200)
+    await work(paper)
+  })
+
   it('gives one person at most ten codes in a day', async () => {
     server.reset({ password: NEW_KEY })
-    await rows(`UPDATE "IntegrationAccount" SET "rateLimitPerMinute" = 6000, "rateLimitBurst" = 1000 WHERE provider = 'MAILBOX'`) // our own calls in a minute are another test's
-    const sample = await one(`SELECT "companyId", "identityId" FROM "EmailOutbound" WHERE "fromAddress" = $1 AND "tenantId" = $2 LIMIT 1`, [ADDRESS, a.id])
-    const code = async (to: string) => {
-      const id = newId()
-      await rows(`INSERT INTO "EmailOutbound" (id, "tenantId", "companyId", "identityId", "templateKey", locale, "fromAddress", "fromName", "to", subject, "emailMessageId", "queuedAt") VALUES ($1, $2, $3, $4, 'auth.portal_sign_in', 'en', $5, 'x', $6, 'x', $7, now())`, [id, a.id, sample.companyId, sample.identityId, ADDRESS, [to], `<${id}@seed-a.example>`])
-      return deliverOutbound(h.email, system(), id, { retry: false, build: async () => 'Subject: made up\r\n\r\nA code.' }).then(async (outcome) => [outcome, (await mailOf(id)).failureCode])
-    }
     for (let n = 0; n < 10; n++) expect(await code('nosy@customer.example')).toEqual(['sent', null])
     expect(await code('nosy@customer.example')).toEqual(['failed', 'TOO_MANY_CODES'])
     expect(await code('calm@customer.example')).toEqual(['sent', null])
+    // The office is not shut out with them: what an administrator sends never counts, and at ten they give the link by hand.
+    const sara = await one(`SELECT id, email FROM "User" WHERE email LIKE 'sara.sales@%'`)
+    await stepUp(h, owner, ownerCode)
+    expect((await owner.post(`/auth/users/${sara.id}/sign-in-link`, {})).body).toMatchObject({ delivery: 'sent' })
+    for (let n = 0; n < 9; n++) await wentBefore('auth.password_reset', sara.email)
+    expect((await owner.post(`/auth/users/${sara.id}/sign-in-link`, {})).body).toMatchObject({ delivery: 'sent' })
+    await wentBefore('auth.password_reset', sara.email)
+    const byHand = await owner.post(`/auth/users/${sara.id}/sign-in-link`, {})
+    expect(byHand.body).toMatchObject({ delivery: 'link', link: expect.stringContaining('#token=') })
   })
 
   it('is paused only with a fresh code, and the others who keep the connections hear who did it', async () => {
@@ -499,6 +591,16 @@ describe('a mail service that does not answer', () => {
 })
 
 describe('a careful start', () => {
+  it('connects a mailbox live that was connected while the factory was a practice one', async () => {
+    server.reset({ password: NEW_KEY })
+    const { id } = await account()
+    await rows(`UPDATE "IntegrationAccount" SET mode = 'FAKE' WHERE id = $1`, [id])
+    await stepUp(h, owner, ownerCode)
+    expect((await connect(owner, { password: 'wrongwrongwrongw' })).body).toMatchObject({ problem: 'WRONG_PASSWORD', state: { status: 'NOT_CONNECTED' } })
+    expect((await sales.get('/shell/notices')).body.mail).toMatchObject({ ready: false }) // nothing says that mail goes
+    expect((await connect(owner, { password: NEW_KEY })).body).toMatchObject({ problem: null, state: { status: 'WORKS', mode: 'LIVE', mailbox: { mode: 'LIVE' } } })
+  })
+
   it('tries the other port when one is closed on the way, and says when no mail gets out at all', async () => {
     await stepUp(h, owner, ownerCode)
     server.reset({ password: NEW_KEY, closed: [465, 587] })
@@ -552,7 +654,7 @@ describe('the walls', () => {
     await expect(rows(`UPDATE "IntegrationAccount" SET "companyId" = $2 WHERE id = $1`, [mine.id, a.companies[0]!.id])).rejects.toThrow(/every company/)
     await expect(rows(`UPDATE "IntegrationAccount" SET status = 'DISABLED' WHERE id = $1`, [mine.id])).rejects.toThrow(/keeps no key/)
     const sent = await one(`SELECT id FROM "EmailOutbound" WHERE status = 'SENT' AND "fromAddress" = $1 LIMIT 1`, [ADDRESS])
-    await expect(rows(`UPDATE "EmailOutbound" SET "waitingFor" = 'PAUSED', "waitingSince" = now() WHERE id = $1`, [sent.id])).rejects.toThrow(/only a mail in the queue waits/)
+    await expect(rows(`UPDATE "EmailOutbound" SET "waitingFor" = 'PAUSED', "waitingSince" = now() WHERE id = $1`, [sent.id])).rejects.toThrow(/only a mail that still can go has waited/)
     await expect(rows(`UPDATE "EmailOutbound" SET status = 'QUEUED' WHERE id = $1`, [sent.id])).rejects.toThrow(/cannot move/)
   })
 })

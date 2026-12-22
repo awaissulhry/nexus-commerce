@@ -85,7 +85,7 @@ const kindOf = (recordType: string) => (recordType === ORDER_REQUEST_RECORD ? ('
 
 async function factsOf(client: Client, request: Pick<RequestRef, 'recordType' | 'recordId'>, now = new Date()): Promise<PriceFacts | null> {
   const record = await priceRecordOf(client, kindOf(request.recordType), request.recordId)
-  return record ? priceFactsOf(client, record, now) : null
+  return record ? priceFactsOf(client, record, now, { holds: false }) : null
 }
 
 /** The lines with the prices they were shown at the ask, and their sum: facts that say an amount, gone without the price right. */

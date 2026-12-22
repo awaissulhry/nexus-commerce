@@ -284,7 +284,7 @@
     "shipping": {
       "area": "Shipping",
       "main": "Main",
-      "readyToShip": "Ready to ship",
+      "readyToShip": "Shipping",
       "ourWarehouses": "Our warehouses",
       "boxLabels": "Box labels",
       "readyToShipCount_one": "Ready to ship, {count} order",
@@ -634,7 +634,8 @@
     },
     "connect": "Connect your mailbox",
     "goOn": "Let mail go on",
-    "ask": "The Owner or an administrator can connect the mailbox."
+    "ask": "The Owner or an administrator can connect the mailbox.",
+    "look": "See Connections"
   },
   "start": {
     "withThis": "Start with this page",

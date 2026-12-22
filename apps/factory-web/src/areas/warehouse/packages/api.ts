@@ -46,7 +46,7 @@ export const officePackageSchema = z.object({
   lines: z.array(z.object({ id: z.string(), place: z.enum(PACKAGE_PLACES), piece, quantity: z.number(), ready: z.number(), readyOn: z.string().nullable(), where: both.nullable(), answered: z.object({ ...answer, offers: z.array(z.object({ answer: z.enum(OFFER_ANSWERS), instead: share.nullable(), waitUntil: z.string().nullable() })) }).nullable(), proposals: z.array(proposal) })),
   warnings: z.array(z.object({ code: z.enum(PACKAGE_WARNINGS), order: order.nullable(), value: z.string().nullable() })),
   main: z.enum(['YES', 'YES_WITH', 'SEND_CHANGE', 'PICK']).nullable(),
-  shipments: z.array(z.object({ shipmentId: z.string(), number: z.string(), status: z.string().optional(), stage: z.enum(['WAITS', 'PACKING', 'ON_THE_WAY', 'ARRIVED', 'CAME_BACK']), pieces: z.number(), packer: z.object({ name: z.string().nullable(), hidden: z.boolean(), mine: z.boolean() }).nullable() })),
+  shipments: z.array(z.object({ shipmentId: z.string(), number: z.string(), status: z.string().optional(), stage: z.enum(['WAITS', 'PACKING', 'ON_THE_WAY', 'ARRIVED', 'CAME_BACK']), pieces: z.number(), boxed: z.number().optional(), packer: z.object({ name: z.string().nullable(), hidden: z.boolean(), mine: z.boolean() }).nullable() })),
   proposal: z.object({ stepId: z.string(), by: z.string().nullable(), words: z.string().nullable(), at: z.string(), lines: z.array(z.object({ lineId: z.string(), ...answer })) }).nullable(),
   news: z.object({ added: z.array(z.string()), gone: z.array(share), fields: z.array(z.string()) }).nullable(),
   stopAskedAt: z.string().nullable(),
@@ -149,4 +149,4 @@ export type ProductsWithoutKind = z.infer<typeof kindsSchema>
 export const fetchWithoutKind = (api: ApiClient, companyId: string, signal?: AbortSignal): Promise<ProductsWithoutKind> => api.get('/shipping/package-rules/products-without-kind', { query: { companyId }, schema: kindsSchema, signal })
 /** A product's kind is its own field: the product's route, its right and its version. */
 export const giveKind = (api: ApiClient, product: { readonly id: string; readonly version: number }, typeId: string | null): Promise<{ readonly version: number }> =>
-  api.request('PUT', `/product/styles/${encodeURIComponent(product.id)}/type`, { body: { typeId, version: product.version }, schema: z.object({ style: z.object({ version: z.number() }) }), idempotencyKey: newIdempotencyKey() }).then((value) => value.style)
+  api.request('PUT', `/product/styles/${encodeURIComponent(product.id)}/type`, { body: { typeId, version: product.version }, schema: z.object({ styleType: z.object({ style: z.object({ version: z.number() }) }) }), idempotencyKey: newIdempotencyKey() }).then((value) => value.styleType.style)

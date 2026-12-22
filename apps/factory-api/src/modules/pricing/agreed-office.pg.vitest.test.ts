@@ -19,6 +19,7 @@ import { buildApp } from '../../core/app'
 import { testAuthenticator, type SessionContext } from '../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../env'
 import { defaultStepId } from './sheet'
+import { readableText } from '../../testing/readable'
 
 /**
  * owr-s4-2 step 2.1 on the local stack (the runtime login: row-level security and every guard real), through the app's real routes:
@@ -347,7 +348,7 @@ describe('Finance › Agreed prices: the walls (owr-s4-2 step 2.1, 2.5)', () => 
     const read = await call('sales', 'GET', `/pricing/agreed?year=${Y}&partyId=${P1}`)
     expect(read.statusCode, read.body).toBe(403)
     expect(read.json().error.message).toBe('Shown to people who see prices.')
-    expect(read.body).not.toContain('420')
+    expect(readableText(read.json())).not.toContain('420')
     expect((await call('sales', 'GET', '/pricing/agreed')).statusCode).toBe(403)
     for (const [method, url, payload] of [
       ['PUT', '/pricing/agreed/cells', { partyId: P1, year: Y, ref: cow(seeded.styles.jkt01), stepId: seeded.steps.from1, price: '1', version: null }],

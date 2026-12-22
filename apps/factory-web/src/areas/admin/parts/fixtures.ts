@@ -27,7 +27,7 @@ export const designScreen = defineDesignScreen<PartsModel>({
   view: Design,
   part: true,
   cases: [
-    { id: 'parts', label: 'A factory that works', model: base, note: 'On by its records, or by a choice; each says why. The switch is saved at once and has its Undo.' },
+    { id: 'parts', label: 'A factory that works; one part was just switched off', model: { ...base, undo: 'clock' }, note: 'On by its records, or by a choice; each says why. The switch is saved at once and has its Undo.' },
     { id: 'parts-new', label: 'A new company', model: { ...base, company: 'Seed B', parts: demoParts(new Set(), {}) } },
     { id: 'parts-look', label: 'May look, not change', model: { ...base, mayChange: false } },
     { id: 'parts-loading', label: 'Being read', model: { ...base, state: 'loading', parts: [] } },

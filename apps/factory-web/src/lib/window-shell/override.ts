@@ -73,6 +73,8 @@ const TICK_KEYS: Readonly<Record<string, string>> = {
   [PACKAGE_CHANGE_WAITS]: 'override.asAgreed',
   SIZES_TO_FOLLOW: 'override.comesLater',
   ADDRESS_LATER: 'override.comesLater',
+  INVOICE_ADDRESS_LATER: 'override.comesLater',
+  ADDRESSES_LATER: 'override.comesLater',
   OLD_VERSION: 'override.thisVersion',
   ...Object.fromEntries(NOTHING_STOPS.map((code) => [code, 'override.leaveEmpty'])),
 }

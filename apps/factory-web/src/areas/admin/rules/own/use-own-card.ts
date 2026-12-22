@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { newIdempotencyKey, type ApiClient } from '../../../../lib/api/client'
 import { isApiError } from '../../../../lib/api/errors'
 import { useOfficeApi } from '../../../../lib/session/context'
+import { isStepUpCancelled } from '../../shared/step-up'
 import { countChanged } from './model'
 
 export interface OwnCard<Read, Draft extends object> {
@@ -46,6 +47,8 @@ export function useOwnCard<Read, Draft extends object>(ask: { readonly load: (ap
       key.current = null
       setState({ failed: false, busy: false, saved: true, problem: null })
     } catch (error) {
+      // The window for the fresh code was closed: nothing was saved, and what was typed stays.
+      if (isStepUpCancelled(error)) return setState({ failed: false, busy: false, saved: false, problem: null })
       const conflict = isApiError(error) && error.kind === 'conflict'
       if (isApiError(error) && error.kind !== 'unavailable') key.current = null
       setState({ failed: false, busy: false, saved: false, problem: conflict ? 'refused.changed' : isApiError(error) && error.kind === 'forbidden' ? 'refused.right' : 'refused.other' })

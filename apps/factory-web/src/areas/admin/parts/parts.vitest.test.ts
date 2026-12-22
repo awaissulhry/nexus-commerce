@@ -1,14 +1,23 @@
+import { readFileSync } from 'node:fs'
+import { createElement } from 'react'
+import { renderToString } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import { isPartOn, PARTS } from '@nexus/factory-domain/org/parts'
 import { FACTORY_RULES, RULE_TABS } from '@nexus/factory-domain/org/rules'
 import { LOCALES } from '../../../lib/i18n/locales'
-import { CATALOGUE, createTranslator } from '../../../lib/i18n/messages'
+import { CATALOGUE, createTranslator, messagesFor } from '../../../lib/i18n/messages'
+import { I18nProvider } from '../../../lib/i18n/provider'
 import { usesPart } from '../../../lib/session/session'
 import { settingsFor } from '../../../shell/palette/find-list'
 import { placeWords } from '../../../shell/palette/find-words'
 import { takeAway } from '../new-company/PutAway'
 import { demoFacts } from '../rules/fixtures'
 import { rowsOf, shownOf, tabsOf } from '../rules/model'
+import { designScreen } from './fixtures'
+
+vi.mock('react-dom', async (orig) => ({ ...(await orig<typeof import('react-dom')>()), createPortal: (node: unknown) => node }))
+vi.mock('@nexus/ui/components/useHydrated', () => ({ useHydrated: () => true }))
+vi.stubGlobal('document', { body: null, activeElement: null })
 
 describe('the parts of the app', () => {
   it('each has its name and one sentence, in both languages, and no word for builders', () => {
@@ -40,6 +49,24 @@ describe('a part that is off is not shown', () => {
     expect(found.map((row) => [row.id, row.off])).toContainEqual(['overtimeSteps', 'clock'])
     expect(rows.length).toBe(FACTORY_RULES.length)
     expect(rowsOf(facts).some((row) => row.off)).toBe(false)
+  })
+
+  it('switched off by hand while work of it is open: its row says how much', () => {
+    const base = designScreen.cases[0]!.model
+    const draw = (open: number) => renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['shell', 'ds-words']) }, createElement(designScreen.view, { model: { ...base, parts: base.parts.map((fact) => (fact.part === 'clock' ? { ...fact, inUse: true, open } : fact)) } })))
+    expect(draw(3)).toContain('3 jobs of it are still open: the search finds them')
+    expect(draw(0)).toContain('its records are kept')
+  })
+
+  it('the Undo of a switch stands in its own row: a message under an open window cannot be pressed', () => {
+    const row = (undo: 'clock' | null, mayChange = true) => {
+      const html = renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['shell', 'ds-words']) }, createElement(designScreen.view, { model: { ...designScreen.cases[0]!.model, undo, mayChange } })))
+      return html.slice(html.indexOf('data-part="clock"')).split('</li>')[0]!
+    }
+    expect(row('clock')).toContain('Undo')
+    expect(row(null)).not.toContain('Undo')
+    expect(row('clock', false)).not.toContain('Undo')
+    expect(readFileSync(new URL('./PartsWindow.tsx', import.meta.url), 'utf8')).not.toContain('doneWithUndo')
   })
 
   it('the search finds a setting of it and says that it is not used yet; "Parts we use" itself is always found', () => {

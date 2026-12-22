@@ -11,10 +11,14 @@ import type { PaperMail } from '../api'
  */
 export interface PaperMailModel {
   readonly mail: PaperMail | null
+  /** The record's type: it names the paper ("the confirmation"). */
+  readonly type: string
   /** The list "Mails that did not go", for who may read it. */
   readonly href: string | null
 }
 
+/** The records whose paper has a name of its own (`paper.of`). */
+const NAMED: ReadonlySet<string> = new Set(['SalesOrder', 'Quote', 'PurchaseOrder', 'PaymentReminder', 'Invoice'])
 const TONE = { WAITS: 'warning', NOT_SURE: 'warning', NOT_GONE: 'danger', CAME_BACK: 'danger', STOPPED: 'warning' } as const
 export const needsAWord = (mail: PaperMail | null): mail is PaperMail & { readonly state: keyof typeof TONE } => mail !== null && mail.state in TONE
 
@@ -24,7 +28,7 @@ export function PaperMailLine({ model }: { readonly model: PaperMailModel }) {
   if (!needsAWord(mail)) return null
   const why = mail.state === 'WAITS' ? t(`why.waits.${mail.waitingFor ?? 'NO_ANSWER'}`) : mail.state === 'CAME_BACK' ? t('why.cameBack') : mail.state === 'STOPPED' ? t('paper.stoppedWhy') : t(mail.code ? `why.code.${mail.code}` : 'why.unknown')
   return (
-    <Banner tone={TONE[mail.state]} title={t(`paper.${mail.state}`)}>
+    <Banner tone={TONE[mail.state]} title={t(`paper.${mail.state}`, { paper: t(`paper.of.${NAMED.has(model.type) ? model.type : 'other'}`) })}>
       {why} {model.href && mail.state !== 'STOPPED' ? <Link href={model.href}>{t('paper.look')}</Link> : null}
     </Banner>
   )

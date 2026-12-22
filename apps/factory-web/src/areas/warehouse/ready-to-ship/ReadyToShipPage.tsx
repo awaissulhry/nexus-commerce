@@ -21,6 +21,7 @@ import { openPdfWhenMade } from '../box-labels/open-pdf'
 import { useLeaving } from '../leaving/use-leaving'
 import { LEAVING_NS } from '../leaving/model'
 import { papersOf, takeBackPack } from '../pack-window/api'
+import { PaperBackWindow } from '../pack-window/PaperBackWindow'
 import { packProblem, PACK_NS, type PackFor } from '../pack-window/model'
 import { PackWindow } from '../pack-window/PackWindow'
 import { useLive } from '../shipments/hooks'
@@ -211,10 +212,12 @@ function Container({ tab: usual }: { readonly tab?: ShippingTab }): ReactElement
         toast(said.detail ?? w(said.key), 'danger')
       })
   }
+  const [opening, setOpening] = useState<ShipmentLine | null>(null)
   const paperBack = async (row: ShipmentLine) => {
     setBusy(true)
     try {
       await takeBackPack(api, row.id, {}, newIdempotencyKey())
+      setOpening(null)
       toast(w('done.undone', { number: row.number }), 'success')
     } catch (error) {
       const said = packProblem(error)
@@ -249,7 +252,11 @@ function Container({ tab: usual }: { readonly tab?: ShippingTab }): ReactElement
     ...(page && (tab === 'arrived' || tab === 'all') ? { [tab]: page.count } : {}),
   }
 
+  // Several sites on the page: each row says where it stands, and one press lets the boxes of ONE site go.
+  const places = new Set([...(pages.state === 'ready' ? [...(pages.value.send?.rows ?? []), ...(way?.rows ?? []), ...(page?.rows ?? [])] : [])].map((row) => row.siteId))
+
   const model: ReadyToShipViewModel = {
+    siteNames: places.size > 1 ? new Map(session.sites.map((site) => [site.id, site.name])) : null,
     top,
     inPackages,
     prefix,
@@ -306,7 +313,7 @@ function Container({ tab: usual }: { readonly tab?: ShippingTab }): ReactElement
         onPack: (row) => setPacking({ kind: 'shipment', shipmentId: row.id, name: row.number }),
         onLeft: leaving.left,
         onPapers: papers,
-        onTakeBack: (row) => (row.status === 'PACKED' ? void paperBack(row) : leaving.takeBack(row)),
+        onTakeBack: (row) => (row.status === 'PACKED' ? setOpening(row) : leaving.takeBack(row)),
         onDelivered: (shipmentId) => setRowAct({ shipmentId, act: 'delivered' }),
         onArrived: (shipmentId) => setRowAct({ shipmentId, act: 'arrived' }),
       }}
@@ -322,6 +329,7 @@ function Container({ tab: usual }: { readonly tab?: ShippingTab }): ReactElement
       />
     ) : null}
     {leaving.windows}
+    {opening ? <PaperBackWindow number={opening.number} note={opening.note} label={opening.labelled} busy={busy} onClose={() => setOpening(null)} onGo={() => void paperBack(opening)} /> : null}
     {rowAct?.act === 'delivered' ? (
       <ShipmentWindow
         open

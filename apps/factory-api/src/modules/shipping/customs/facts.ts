@@ -111,12 +111,12 @@ function partyOfSnapshot(billTo: unknown, fallbackName: string): DocumentParty {
   }
 }
 
-/** Where a site's boxes leave from (`fromSaid`: the site says it, else it is the company's country), and who makes their customs papers. */
-export async function leavingFrom(db: CommandTx, siteId: string): Promise<{ readonly from: string; readonly fromSaid: boolean; readonly by: CustomsPapersBy }> {
+/** Where a site's boxes leave from (`fromSaid`: the site says it, else it is the company's country; `other`: the site says Italy, the company stands there), and who makes their customs papers. */
+export async function leavingFrom(db: CommandTx, siteId: string): Promise<{ readonly from: string; readonly fromSaid: boolean; readonly other: string | null; readonly by: CustomsPapersBy }> {
   const site = await db.site.findUnique({ where: { id: siteId }, select: { address: true, company: { select: { country: true } } } })
   const settings = await db.shippingSettings.findUnique({ where: { id: siteId }, select: { senderAddress: true, customsPapersBy: true } })
-  const { country, said } = homeCountryOf({ address: site?.address, sender: settings?.senderAddress, company: site?.company.country ?? null })
-  return { from: country, fromSaid: said, by: settings?.customsPapersBy ?? 'AGENT' }
+  const { country, said, other } = homeCountryOf({ address: site?.address, sender: settings?.senderAddress, company: site?.company.country ?? null })
+  return { from: country, fromSaid: said, other, by: settings?.customsPapersBy ?? 'AGENT' }
 }
 
 /** An EORI is asked only of goods that leave the EU. */

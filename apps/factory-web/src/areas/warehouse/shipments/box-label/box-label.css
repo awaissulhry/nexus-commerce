@@ -22,3 +22,11 @@
 .fw-sbl-foot > [role='status'] {
   margin-right: auto;
 }
+
+/* Which one of the printed labels to print again. */
+.fw-sbl-again {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-6);
+  align-items: center;
+}

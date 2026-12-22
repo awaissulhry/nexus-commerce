@@ -23,6 +23,7 @@
 .fw-rul-off { display: block; color: var(--nds-text-muted); font-size: var(--nds-font-size-sm); font-weight: var(--nds-font-weight-normal); }
 .fw-rul-only { color: var(--nds-text-muted); font-size: var(--nds-font-size-sm); }
 .fw-rul-own { display: grid; gap: var(--nds-space-16); }
+.fw-rul-own > p { margin: 0; }
 .fw-rul-refused { display: block; margin-top: var(--nds-space-4); color: var(--nds-danger-text); font-size: var(--nds-font-size-sm); text-align: start; }
 .fw-rul-table .fw-rul-act { width: 8.5rem; text-align: end; }
 .fw-rul-table .fw-rul-group th { padding-block: var(--nds-space-8); background: var(--nds-surface-sunken); }
@@ -56,3 +57,5 @@
   .fw-rul-table td[data-label]::before { content: attr(data-label); display: block; color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }
   .fw-rul-table .fw-rul-act { width: auto; align-self: end; }
 }
+.fw-rul-why { display: grid; gap: var(--nds-space-8); min-width: 0; margin-block-start: var(--nds-space-4); }
+.fw-rul-why-acts { display: flex; flex-wrap: wrap; gap: var(--nds-space-8); }

@@ -21,7 +21,7 @@ import { designsSomewhere, seesDesignAnswer } from '@nexus/factory-domain/thread
 import { passedChanges, waitingDesigns } from '../../../platform/threads/designer/passes'
 import type { DesignDeskView } from './contract'
 import { basketNameOfCode } from '../../production/baskets/name'
-import { basketPicturesOf, pictureViews, type BasketPicture } from '../../production/baskets/pictures'
+import { openBasketPicturesOf, pictureViews, type BasketPicture } from '../../production/baskets/pictures'
 import { readLines, readPeople } from '../portal-ordering/store' // owr-s1-f12a: a Draft / Sent order's pieces, as its own read counts them
 import { piecesOfLine } from '../portal-ordering/people'
 import { orderDesignRecords } from '../orders/design-records' // owr-s1-r5-2
@@ -78,7 +78,7 @@ export async function designDesk(caller: CommandCaller): Promise<DesignDeskView>
   const context = officeContextOf(caller)
   const actor = actorOf(context)
   if ((!holds(actor, ORDERS_VIEW) && !holds(actor, ORDERS_VIEW_OWN)) || !holds(actor, FILES_READ)) throw new ForbiddenError()
-  // The picture of each asking basket: the design of its OWN line (production/baskets/pictures.ts), its address made after the read.
+  // The picture of each asking basket: the design of its OWN line, one the reader may open (production/baskets/pictures.ts), its address made after the read.
   const cellOf = new Map<string, string>()
   let ofBaskets: ReadonlyMap<string, BasketPicture> = new Map()
   const view = await caller.withClient(async (client) => {
@@ -250,7 +250,7 @@ export async function designDesk(caller: CommandCaller): Promise<DesignDeskView>
       }
     }
     floor.sort((a, b) => a.since.localeCompare(b.since))
-    ofBaskets = await basketPicturesOf(client, [...cellOf.values()], 'office')
+    ofBaskets = await openBasketPicturesOf(client, actor, [...cellOf.values()])
 
     return {
       asked: records.flatMap((record) => {

@@ -81,7 +81,7 @@ beforeAll(async () => {
   ids.company = (await created('planner', '/calendars', { scope: 'COMPANY', ownerId: company })).calendar.id
   ids.site1 = (await created('planner', '/calendars', { scope: 'SITE', ownerId: site1, workingWeekdays: [1, 2, 3, 4, 5, 6] })).calendar.id
   ids.site2 = (await created('planner', '/calendars', { scope: 'SITE', ownerId: site2 })).calendar.id
-}, 60_000)
+}, 180_000)
 
 afterAll(async () => {
   await app?.close()

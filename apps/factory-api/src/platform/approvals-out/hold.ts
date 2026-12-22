@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
-import type { FactoryClient } from '@nexus/factory-db'
+import { besideTransaction, type FactoryClient } from '@nexus/factory-db'
 import { finalAtOf, HOLD_REFUSALS, isHeldKind, undoShownUntil, type HoldRefusal } from '@nexus/factory-domain/approvals-out/hold'
 import type { ApprovalDecision, ApprovalLocale } from '@nexus/factory-domain/approvals-out/kinds'
 import { answerWords } from '@nexus/factory-domain/approvals-out/rules'
@@ -92,7 +92,8 @@ export async function holdAnswers(app: FastifyInstance, request: FastifyRequest,
         auth.contextFor(request, session.tenantId, userId),
         { name: 'approvalsOut.hold', idempotencyKey: ownKey(idempotencyKey, 'hold', userId, row.id), input: { requestId: row.id, version: ask.version, decision: ask.decision, answer: answerWords(body), sessionId: session.id } },
         async (tools) => {
-          await prepare(ground, who, row.id, body)
+          // Its reads stand beside this transaction (another role reads them), under the locks of this press.
+          await besideTransaction(() => prepare(ground, who, row.id, body))
           // The request's lock: an Undo, the worker and a second press on the same request go one after the other.
           const current = await lockRequest(tools.tx, row.id, ask.version)
           if (current.partyId !== who.partyId || current.status !== 'OPEN') throw new ConflictError('This request changed since you read it. Read it again.')

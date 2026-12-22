@@ -269,10 +269,10 @@ describe('promise dates: the calls as the API takes them', () => {
   })
 
   it('the calculator writes nothing; Use on quote is W1’s own change with the version', async () => {
-    const { api, calls } = mockApi([{ today: '2026-11-16', asOf: 'x', market: null, answer: ANSWER }, { quote: { id: 'q1', version: 5, promiseDate: '2026-12-21' } }])
+    const { api, calls } = mockApi([{ today: '2026-11-16', asOf: 'x', market: null, answer: ANSWER }, { quote: { id: 'q1', version: 5, current: { promiseDate: '2026-12-21' } } }])
     await calculatePromise(api, calcBodyOf(CALC_FORM, 's1', ['48', '50', '52', '56']))
     expect(calls[0]).toMatchObject({ method: 'POST', url: '/api/planning/promise/calculate', key: null })
-    await promiseOnQuote(api, QUOTE.quote, '2026-12-21', 'k5')
+    expect(await promiseOnQuote(api, QUOTE.quote, '2026-12-21', 'k5')).toEqual({ id: 'q1', version: 5, promiseDate: '2026-12-21' })
     expect(calls[1]).toMatchObject({ method: 'PATCH', url: `/api/sales/quotes/${QUOTE.quote.id}`, body: { version: 4, promiseDate: '2026-12-21' }, key: 'k5' })
   })
 

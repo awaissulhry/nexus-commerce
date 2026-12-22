@@ -51,7 +51,8 @@ const boxRow = output(row)
 export type PhoneBoxRow = z.infer<typeof boxRow>
 
 export const phoneHomeContract = defineContract({
-  /** `at=home`: only for who stands at packing now (the phone's home asks it at every department; elsewhere the answer is empty). */
+  /** `at=home`: for a home page. At packing: every box. A device that stands nowhere (no station, no department said): how many wait and the first
+   *  few. At another department: nothing. */
   querystring: input({ at: z.enum(['home']).optional() }),
   response: {
     200: output({
@@ -60,6 +61,8 @@ export const phoneHomeContract = defineContract({
       here: z.boolean(),
       /** To pack, the first to leave first. */
       toPack: z.array(boxRow),
+      /** Boxes to pack in all. */
+      waiting: z.number().int(),
       /** Packed, still here: they wait for the driver. */
       packed: z.array(boxRow),
       /** More boxes than are listed. */
@@ -88,6 +91,8 @@ const oneBoxShape = {
     /** The courier's own labels the office bought: how many boxes have one, whether they are labels of the test mode, whether they print here. */
     courierLabels: output({ boxes: z.number().int(), test: z.boolean(), printable: z.boolean() }).nullable(),
     photos: z.number().int(),
+    /** The newest photo of the reader's own that they can still take back. */
+    lastPhoto: output({ id: id() }).nullable(),
     /** Box sizes typed for the last boxes that are no box type of the company: one tap for the next. */
     typedSizes: z.array(output({ lengthCm: z.string(), widthCm: z.string(), heightCm: z.string() })),
     /** Why a closed box does not open again now; null: it opens. */
@@ -136,4 +141,6 @@ export const announceBoxPhotoContract = defineContract({
   }),
   response: { 201: output({ file: fileView, upload: presignedView, reminder: output({ code: z.string(), it: z.string(), en: z.string() }) }) },
 })
+/** Who took a photo takes it back within the hour. */
+export const takeBackBoxPhotoContract = defineContract({ params: input({ shipmentId: id(), fileId: id() }), response: { 200: output({ photos: z.number().int() }) } })
 export const completeBoxPhotoContract = defineContract({ params: input({ shipmentId: id(), fileId: id() }), response: { 200: output({ file: floorFileView, photos: z.number().int() }) } })

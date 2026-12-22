@@ -126,12 +126,12 @@ describe('owb-of-lm20: the band\'s former doors stay on the page', () => {
   // owr-s2-25 (pins moved; the Owner 2026-11-30, research owr-b-print-research.md A3, A4, K2): the Order facts head holds no Print and no
   // Keyboard line any more (prototype rec.js:117: Restrict on the floor and the ⓘ only); key hints live in ONE ⓘ, the window behind `?`.
   const code = (path: string) => read(path).replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, '')
-  it('the order page: More ▾ (its ⋯ items) in Order facts, Live in Where it is now; Print and the Keyboard line gone', () => {
-    expect(read('../../sales/orders/record/view/OrderRecordView.tsx')).toContain('{ live: shellSlot.status, more, moreLabel: t(\'record.more\') }')
+  it('the order page: Change… (the facts\' own acts) in Order facts, Live in Where it is now; Print and the Keyboard line gone', () => {
+    expect(read('../../sales/orders/record/view/OrderRecordView.tsx')).toContain("{ live: shellSlot.status, more: factsMenu, moreLabel: f('tb.factsMenu'), label: f('tb.change') }") // pin moved: the page has ONE ⋯, in its band; Order facts has "Change…" for the facts alone
     expect(read('../../sales/orders/record/view/OrderRecordView.tsx')).not.toContain('shellSlot.actions')
     const doors = code('../../sales/orders/record/band/view/BandDoors.tsx')
     expect(doors).not.toMatch(/print|keyboard|openKeys|lm\.band\.keys/i)
-    expect(doors).toContain("<Menu align=\"right\" label={<>{f('lm.band.more')} <ChevronDown size={14} aria-hidden /></>} items={items}")
+    expect(doors).toContain("<Menu align=\"right\" label={<>{doors?.label ?? f('lm.band.more')} <ChevronDown size={14} aria-hidden /></>} items={items}")
     // owr-s2-16 (pin moved): the Order facts head is the design's — Restrict on the floor, then the band's former doors, then its ⓘ.
     const facts = read('../../sales/orders/record/view/overview/FactsCard.tsx')
     expect(facts.indexOf('<RestrictDoor ')).toBeGreaterThan(-1)

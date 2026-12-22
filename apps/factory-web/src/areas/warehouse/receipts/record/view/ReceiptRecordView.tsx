@@ -383,7 +383,7 @@ function LotCard({ lot, receipt, model, actions }: { lot: LotWithHides; receipt:
           <span className="fw-by-cell-sub">{data.areaUom !== line?.item.baseUom ? `${quantity(data.baseArea, locale)} ${unit}` : ''}</span>
         </span>
       ) : null
-    const StateCell = ({ data }: ICellRendererParams<ReceiptHide>) => (data ? <Tag tone={data.state === 'FULL' ? 'success' : data.state === 'CONSUMED' || data.state === 'SCRAPPED' ? 'neutral' : 'info'}>{t(`rc.hideState.${data.state}`)}</Tag> : null)
+    const StateCell = ({ data }: ICellRendererParams<ReceiptHide>) => (data ? <Tag tone={data.state === 'FULL' ? 'success' : data.state === 'CONSUMED' || data.state === 'SCRAPPED' || data.state === 'RETURNED' ? 'neutral' : 'info'}>{t(`rc.hideState.${data.state}`)}</Tag> : null)
     const OnHandCell = ({ data }: ICellRendererParams<ReceiptHide>) => (data ? <span className="fw-by-num">{`${quantity(data.onHand, locale)} ${unit}`}</span> : null)
     return [
       { colId: 'code', headerName: t('rc.hide.tag'), field: 'code', minWidth: 170, flex: 1.1, cellClass: 'fw-by-code' },

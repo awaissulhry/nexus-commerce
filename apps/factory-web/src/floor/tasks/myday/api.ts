@@ -71,6 +71,9 @@ export const myDisputeSchema = z.object({
 })
 export type MyDispute = z.infer<typeof myDisputeSchema>
 
+/** What a lead corrected, from and to: a time, a number of pieces, a yes or a no — shown as text. */
+const told = z.union([z.string(), z.number(), z.boolean()]).transform((value) => (typeof value === 'boolean' ? (value ? '✓' : '✗') : String(value))).nullable()
+
 export const mineSchema = z.object({
   subject: z.enum(['WORKER', 'STATION']),
   from: z.string(),
@@ -107,7 +110,7 @@ export const mineSchema = z.object({
     }),
   ),
   disputes: z.array(myDisputeSchema),
-  edits: z.array(z.object({ id: z.string(), at: z.string(), changes: z.array(z.object({ field: z.string(), from: z.string().nullable(), to: z.string().nullable() })), reason: z.string().nullable() })),
+  edits: z.array(z.object({ id: z.string(), at: z.string(), changes: z.array(z.object({ field: z.string(), from: told, to: told })), reason: z.string().nullable() })),
   reasons: z.object({ OperationScan: z.array(z.string()), OffStandardEntry: z.array(z.string()) }),
 })
 export type Mine = z.infer<typeof mineSchema>

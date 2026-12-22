@@ -151,7 +151,7 @@ export async function makeFirstCompany(
   }
 
   // Minted outside the command, as invitations.ts does: only its hash is written.
-  const token = mintToken(tenantId, ownerId)
+  const token = mintToken('office-invitation', tenantId, ownerId)
   const context = completeContext({ audience: 'office', tenantId, actorId: ownerId, grants: [] }, `first-company-${newId()}`)
   const { webOrigin: _origin, ...recorded } = checked
   const { result } = await runCommand(callerFor(database, context), { name: 'org.firstCompany', input: recorded }, async (tools) => {
@@ -248,7 +248,7 @@ export async function newOwnerLink(
     throw new FirstCompanyError(`The Owner of ${slug} has signed in already (${owner.status.toLowerCase()}): this command makes a link only for an Owner who never signed in. Nothing was changed.`)
   }
 
-  const token = mintToken(tenantId, owner.id)
+  const token = mintToken('office-invitation', tenantId, owner.id)
   const context = completeContext({ audience: 'office', tenantId, actorId: owner.id, grants: [] }, `first-company-link-${newId()}`)
   const { result } = await runCommand(callerFor(database, context), { name: 'org.firstCompany.ownerLink', input: { slug } }, async ({ tx, now, audit }) => {
     // The person's row lock, as every invite takes it: an accept at the same moment cannot cross this.
@@ -334,7 +334,7 @@ export async function ownerSignInLink(
   if (!isOrigin(webOrigin)) throw new FirstCompanyError('No Owner sign-in link: web origin: an origin such as https://factory.example.com.')
   const slug = (input.slug ?? '').trim()
   const { tenantId, ownerId } = await activeOwner(database, input, 'Owner sign-in link')
-  const token = mintToken(tenantId, ownerId)
+  const token = mintToken('office-reset', tenantId, ownerId)
   const context = completeContext({ audience: 'office', tenantId, actorId: ownerId, grants: [] }, `first-company-sign-in-${newId()}`)
   const { result } = await runCommand(callerFor(database, context), { name: 'org.firstCompany.ownerSignInLink', input: { slug } }, async ({ tx, now, audit }) => {
     await stillAnActiveOwner(tx, ownerId, now, slug)

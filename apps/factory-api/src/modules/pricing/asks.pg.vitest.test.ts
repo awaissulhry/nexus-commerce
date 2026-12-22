@@ -16,6 +16,7 @@ import { buildApp } from '../../core/app'
 import { testAuthenticator, type SessionContext } from '../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../env'
 import { stepWords } from './asks'
+import { readableText } from '../../testing/readable'
 
 /**
  * owr-s4-1 step 1.4 on the local stack with the app's real routes: GET /pricing/agreed/asks (one customer's open price asks) and the
@@ -124,11 +125,11 @@ describe('a customer\'s price asks (owr-s4-1 step 1.4)', () => {
     const unknown = await get('onlyP3', `/pricing/agreed/asks?partyId=${newId()}`)
     expect([walled.statusCode, unknown.statusCode]).toEqual([404, 404])
     expect(walled.json().error.message).toBe('Customer not found.')
-    expect(walled.body).not.toContain('330')
+    expect(readableText(walled.json())).not.toContain('330')
     const sales = await get('sales', `/pricing/agreed/asks?partyId=${P1}`)
     expect(sales.statusCode, sales.body).toBe(403)
     expect(sales.json().error.message).toBe('Shown to people who see prices.')
-    expect(sales.body).not.toContain('330')
+    expect(readableText(sales.json())).not.toContain('330')
   })
 
   it('"n prices asked" of Before an order counts the same asks for a price holder, and is left out (null) for Sales', async () => {

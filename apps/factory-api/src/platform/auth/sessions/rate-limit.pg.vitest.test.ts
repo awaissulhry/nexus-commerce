@@ -5,15 +5,15 @@ import { buildApp } from '../../../core/app'
 import { LIMIT_WORDS } from '../../../core/rate-limit'
 import { LOCAL_COOKIE_SECRET, LOCAL_PIN_PEPPER } from '../../../env'
 import { CSRF_HEADER, SESSION_COOKIE } from './cookies'
-import { AUTH_RATE_LIMITS, createOfficeAuth } from './office-auth'
+import { AUTH_RATE_LIMITS, createOfficeAuth, SIGN_IN_PEOPLE_OF_A_NETWORK } from './office-auth'
 import { addTenant, addUser, Browser, START, startHarness, WEB_ORIGIN, type Answer, type Harness, type TestTenant, type TestUser } from './testing/harness'
 
 /**
  * B-W2b-GF6 (the Owner's decision of 11-15 on B-W2b-F57) on the local stack, through the real app, the real office sign-in
  * and the web's proxy in front, the counters in Redis as on Railway: two people signed in behind ONE address (an office
  * behind a NAT) each get their own budget; the address stops at its ceiling; a caller without a session keeps the address's
- * budget, and a forged session cookie opens no budget of its own nor spends a real person's; the sign-in's own limit is
- * unchanged. Small numbers (5 a person, 18 an address); made-up people and documentation-range addresses.
+ * budget, and a forged session cookie opens no budget of its own nor spends a real person's; the sign-in's own limits
+ * count one e-mail from one network, and the network. Small numbers (5 a person, 18 an address); made-up people and documentation-range addresses.
  */
 
 const WEB = '10.0.0.5'
@@ -144,16 +144,21 @@ describe('the request limits behind one address (an office behind a NAT)', () =>
     expect(await count(`anonymous:${FORGER}`)).toBe(3)
   })
 
-  it("keeps the sign-in's own limit: 10 a minute per address, apart from the budget", async () => {
-    expect(AUTH_RATE_LIMITS.signIn.max).toBe(10)
+  it("keeps the sign-in's own limit, apart from the budget: 10 a minute for one e-mail from one network, 60 for the network", async () => {
+    expect([AUTH_RATE_LIMITS.signIn.max, AUTH_RATE_LIMITS.signIn.max * SIGN_IN_PEOPLE_OF_A_NETWORK]).toEqual([10, 60])
     const guesser = new Behind(app, GUESSER)
     await guesser.get('/auth/csrf')
+    const attempt = async (email: string) => (await guesser.post('/auth/office/sign-in', { tenant: tenant.slug, email, password: 'not-the-password-at-all' })).status
     const tries: number[] = []
-    for (let index = 0; index < 11; index++) tries.push((await guesser.post('/auth/office/sign-in', { tenant: tenant.slug, email: `nobody.${index}@example.com`, password: 'not-the-password-at-all' })).status)
+    for (let index = 0; index < 11; index++) tries.push(await attempt('nobody@example.com'))
     expect(tries).toEqual([...Array<number>(10).fill(401), 429])
-    // Counted by the route's own limit on the address; the budget holds only the CSRF read; the ceiling all 12.
-    expect(await count(`POST/auth/office/sign-in-${GUESSER}`)).toBe(11)
+    expect(await attempt('somebody.else@example.com')).toBe(401)
+    // Counted by the route's own limits; the budget holds only the CSRF read; the ceiling all 13.
+    expect(await count(`POST/auth/office/sign-in-${GUESSER}`)).toBe(12)
     expect(await count(`anonymous:${GUESSER}`)).toBe(1)
-    expect(await count(`address:${GUESSER}`)).toBe(12)
+    expect(await count(`address:${GUESSER}`)).toBe(13)
+    const ofOne = (await h.redis.keys(`${ns}*`)).filter((key) => key.includes('sign-in-of-one:'))
+    expect(ofOne.length).toBeGreaterThanOrEqual(2)
+    expect(ofOne.join()).not.toMatch(/@|nobody|somebody|example/)
   })
 })

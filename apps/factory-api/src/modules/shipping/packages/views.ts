@@ -74,7 +74,7 @@ export const shownSize = (name: Pick<PieceOf, 'madeToMeasure' | 'sizeText'> | un
 
 /** `picture`: the small picture of the line's product, where the reader's door shows one (office). */
 export type Names = ReadonlyMap<string, Omit<PieceOf, 'size'> & { readonly picture?: PiecePicture | null }>
-/** A piece's picture for the office. `fileId`: the design of its own line; absent: the product's picture. */
+/** A piece's picture for the office, the one the customer sees. `fileId`: its own line has a design, which keeps it apart from another line of the product. */
 interface PiecePicture extends NonNullable<LinePicture> {
   readonly fileId?: string
 }
@@ -420,7 +420,7 @@ export function officeView(fact: PackageFacts, own: OfficeFacts): OfficePackageV
     }),
     warnings: open ? warningsOf(fact, own, lines) : [],
     main: pack.state !== 'ASKED' ? null : mainAct(outlooks),
-    shipments: boxes.map((box) => ({ shipmentId: box.shipmentId, number: box.number, status: box.status, place: box.place, stage: boxStage(box), pieces: total(box.lines), packer: box.status === 'DRAFT' ? (own.packers.get(box) ?? null) : null, boxes: own.boxes.get(box.shipmentId) ?? null })),
+    shipments: boxes.map((box) => ({ shipmentId: box.shipmentId, number: box.number, status: box.status, place: box.place, stage: boxStage(box), pieces: total(box.lines), boxed: box.boxed, packer: box.status === 'DRAFT' ? (own.packers.get(box) ?? null) : null, boxes: own.boxes.get(box.shipmentId) ?? null })),
     proposal: proposal?.picture
       ? { stepId: proposal.id, ...(({ name, hidden }) => ({ by: name, byHidden: hidden }))(byOf(proposal)), words: proposal.words, at: toUtcIso(proposal.at), lines: proposal.picture.lines.filter((line) => line.answeredBy === 'FLOOR' && line.answer !== null && changedByBench(line, lines)).map((line) => ({ lineId: line.id, ...answerView(line) })) }
       : null,

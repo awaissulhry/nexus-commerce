@@ -75,7 +75,7 @@ async function makeLink(auth: OfficeAuth, request: FastifyRequest, userId: strin
   // A person who waits for the new phone still has neither a password nor a code app: any link of theirs is as open as the first.
   const open = newPhone || target.passwordHash === null
   // Minted outside the command: only its hash goes in; the command's result (a receipt stores it) never holds it.
-  const token = mintToken(context.tenantId, userId)
+  const token = mintToken('office-reset', context.tenantId, userId)
   const told = open && !byHand ? await tellPinOf(auth)({}) : null
   const outcome = await auth.command(context, { name: newPhone ? 'users.newPhone' : 'users.signInLink', idempotencyKey, input: { userId } }, async ({ tx, now, audit }) => {
     await tx.$queryRaw`SELECT 1 FROM "User" WHERE "id" = ${userId}::uuid FOR UPDATE`
@@ -100,6 +100,6 @@ async function makeLink(auth: OfficeAuth, request: FastifyRequest, userId: strin
   // The page asks the code beside the new password when the link says so (the code itself is never in it).
   const link = `${auth.link('/reset-password', token.value)}${told ? '&code=1' : ''}`
   if (byHand) return { userId, expiresAt, delivery: 'link' as const, link }
-  const handed = await auth.deliver({ kind: 'password_reset', tenantId: context.tenantId, userId, to: target.email, link, expiresAt: new Date(expiresAt) }, request.log)
+  const handed = await auth.deliver({ kind: 'password_reset', tenantId: context.tenantId, userId, to: target.email, link, expiresAt: new Date(expiresAt), sentById: context.actorId }, request.log)
   return { userId, expiresAt, delivery: handed ? ('sent' as const) : ('not_sent' as const), ...(handed && told ? { code: told.pin } : {}) }
 }

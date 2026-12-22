@@ -263,23 +263,15 @@
       "plant": {
         "reported": "Segnalato un problema sulla macchina {record}: {title}",
         "unsafe": "{record} è stata segnalata non sicura ({title}): resta fuori uso finché un tecnico non la dichiara sicura",
-        "worksAgain": "{record} funziona di nuovo ({title})",
         "routed": "Un problema sulla macchina {record} è stato inviato a te: {title}",
-        "escalated": "Nessuno ha ancora preso in carico il problema sulla macchina {record}: {title}"
+        "escalated": "Nessuno ha ancora preso in carico il problema sulla macchina {record}: {title}",
+        "worksAgain": "{record} funziona di nuovo ({title})"
       },
       "alert": {
         "raised": "Avviso su {record}: {title}"
       },
       "complaint": {
         "safety": "Reclamo di sicurezza {record}: {title}. È nel registro DPI; il titolare ne prende atto sul reclamo"
-      },
-      "mailbox": {
-        "stopped": "Da {title} non parte più nessuna email: ricollega la casella",
-        "full": "Le email di oggi da {title} sono finite: le nuove aspettano e partono da sole",
-        "silent": "Da {title} ora non parte nessuna email: il servizio di posta non risponde. L’app riprova da sola",
-        "connected": "{actor} ha collegato la casella {title}: ora le email partono da lì",
-        "disconnected": "{actor} ha scollegato la casella {title}: da lì non parte più nessuna email",
-        "paused": "{actor} ha messo in pausa la casella {title}: le email aspettano"
       },
       "security": {
         "drillDue": "La prossima prova di ripristino scade il {title}: l’ultima superata è del {record}"
@@ -458,6 +450,40 @@
         "cameWithoutPrice": "{customer} ha inviato {record}: manca il prezzo, lo indichi tu",
         "remindPrice": "{record} di {customer} aspetta il prezzo",
         "remindDesign": "{record} di {customer} aspetta il design"
+      },
+      "rules": {
+        "softer": {
+          "quoteDiscount": "{actor} ha cambiato una regola di {record}: si può dare più sconto senza chiedere",
+          "quoteMargin": "{actor} ha cambiato una regola di {record}: un preventivo può rendere meno prima che serva un sì",
+          "quoteDeposit": "{actor} ha cambiato una regola di {record}: un cliente paga meno prima che iniziamo",
+          "cancelFee": "{actor} ha cambiato una regola di {record}: un ordine annullato costa meno al cliente",
+          "returnFee": "{actor} ha cambiato una regola di {record}: un reso costa meno al cliente",
+          "invoiceQuantity": "{actor} ha cambiato una regola di {record}: la fattura di un fornitore può contare più di quanto è arrivato",
+          "invoicePrice": "{actor} ha cambiato una regola di {record}: la fattura di un fornitore può chiedere più dell’ordine",
+          "leatherMore": "{actor} ha cambiato una regola di {record}: la pelle può differire di più dal suo documento",
+          "smallRest": "{actor} ha cambiato una regola di {record}: a un cliente non si chiede più un piccolo resto più alto",
+          "costKeeper": "{actor} ha cambiato una regola di {record}: una sola persona può fare e approvare un costo",
+          "backDays": "{actor} ha cambiato una regola di {record}: un movimento di magazzino può avere una data più vecchia",
+          "adjustYes": "{actor} ha cambiato una regola di {record}: una correzione di magazzino più grande non ha bisogno di un sì",
+          "countYes": "{actor} ha cambiato una regola di {record}: chi conta il magazzino può anche dire sì all’inventario",
+          "receiveYes": "{actor} ha cambiato una regola di {record}: chi riceve la merce può anche dire sì alla sua fattura",
+          "whoReleases": "{actor} ha cambiato una regola di {record}: i capi finiti hanno bisogno di una seconda persona meno spesso",
+          "whoLetsGo": "{actor} ha cambiato una regola di {record}: chi ha bloccato la merce può anche sbloccarla",
+          "leatherReport": "{actor} ha cambiato una regola di {record}: per la pelle basta di nuovo il rapporto del fornitore",
+          "smallestGroup": "{actor} ha cambiato una regola di {record}: i dati si vedono per gruppi di persone più piccoli",
+          "noSkill": "{actor} ha cambiato una regola di {record}: un addetto senza la competenza per una fase è fermato di meno",
+          "lockReport": "{actor} ha cambiato una regola di {record}: bloccare una macchina non segnala più un pericolo"
+        },
+        "softerMany": "{actor} ha reso meno severe {count} regole di {record}: guarda in Impostazioni › Regole"
+      },
+      "mailbox": {
+        "stopped": "Da {title} non parte più nessuna email: ricollega la casella",
+        "full": "Le email di oggi da {title} sono finite: documenti e messaggi aspettano e partono da soli",
+        "codes": "Oggi sono stati chiesti troppi codici di accesso: da {title} non ne partono altri fino a domani. Dai un link a mano",
+        "silent": "Da {title} ora non parte nessuna email: il servizio di posta non risponde. L’app riprova da sola",
+        "connected": "{actor} ha collegato la casella {title}: ora le email partono da lì",
+        "disconnected": "{actor} ha scollegato la casella {title}: da lì non parte più nessuna email",
+        "paused": "{actor} ha messo in pausa la casella {title}: le email aspettano"
       },
       "people": {
         "freeBaskets": "{record}: {title} non lavora più qui. Cesti liberi ora: {count}"

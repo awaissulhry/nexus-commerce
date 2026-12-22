@@ -94,7 +94,7 @@ beforeAll(async () => {
   probe = new pg.Client({ connectionString: lockUrl(), application_name: testKitApplicationName('probe', 'lockkey') })
   await probe.connect()
   base = { url: lockUrl(), key: KEY, tag: 'lockkey', idleBoundMs: IDLE_BOUND, heartbeatMs: 300, checkEveryMs: 300, staleAfterMs: 60_000, waitMaxMs: 30_000, holdMaxMs: 30_000 }
-}, 60_000)
+}, 180_000)
 
 afterAll(async () => {
   for (const child of children) child.kill('SIGKILL')

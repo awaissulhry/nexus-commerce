@@ -219,13 +219,13 @@ describe('a new Prisma version', () => {
 
 describe('51 scopes at once on one engine and 8 connections', () => {
   it.each([
-    ['every scope keeps its client', 64, SEED],
-    ['clients are closed and made again all the time', 5, SEED + 1],
-  ])('%s', async (_label, capacity, from) => {
+    ['every scope keeps its client', 64, SEED, 'refuse'],
+    ['clients are closed and made again all the time; as on a live server', 5, SEED + 1, 'report'],
+  ] as const)('%s', async (_label, capacity, from, insideTransaction) => {
     const pool = new pg.Pool({ connectionString: db.url(RUNTIME_LOGIN), max: 8 })
     // A connection the test ends on purpose reports its end here (the pool replaces it).
     pool.on('error', () => {})
-    const clients: FactoryDatabase = scopedClients(pool, capacity)
+    const clients: FactoryDatabase = scopedClients(pool, capacity, { insideTransaction, report: () => {} })
     const everyId = cases.filter((of) => of.tenantId !== null && of.scope.audience !== 'office').flatMap((of) => of.before)
     const kept: string[] = []
     const failed: Record<string, number> = {}
@@ -268,19 +268,20 @@ describe('51 scopes at once on one engine and 8 connections', () => {
           expect(mine(of, made)).toBe(true)
           kept.push(row.id)
         },
-        // A transaction that stands still in the middle, and inside it a call into another scope.
+        // A transaction that stands still in the middle, and inside it a call into another scope: refused, or let through on a live server.
         async (client) => {
           const other = pick(tenantCases)
           const row = receipt(of, `kept-${randomUUID()}`)
           await client.$transaction(async (tx) => {
             await tx.idempotencyReceipt.create({ data: row })
             await wait(chance() * 8)
-            await clients.withScope(other.scope, async (inner) => {
-              // On the other scope's client, and on this scope's transaction from inside the other scope's work.
+            // This scope's transaction from inside the other scope's work. (Not a read of its own: that would take a second connection.)
+            const nested = clients.withScope(other.scope, async () => {
               expect(await whoAmI(tx, of)).toEqual(expected(of))
               await readAll(tx, of)
-              void inner
             })
+            if (insideTransaction === 'refuse') await expect(nested).rejects.toMatchObject({ code: 'inside_transaction' })
+            else await nested
             expect(await whoAmI(tx, of)).toEqual(expected(of))
           }, long)
           kept.push(row.id)

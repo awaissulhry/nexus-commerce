@@ -94,7 +94,7 @@ const LINK_FACTS = {
 
 /** The work behind "Ask for a new link" (see above). */
 export async function renewLink(email: EmailRuntime, request: FastifyRequest, header: unknown): Promise<string> {
-  const token = admitted(request, parseLinkToken(typeof header === 'string' ? header.trim() : undefined))
+  const token = admitted(request, parseLinkToken(typeof header === 'string' ? header.trim() : undefined), 'link')
   if (!token) return 'NOT_A_TOKEN'
   const requestId = String(request.id)
   const platform = asContext(request, { audience: 'platform', actorId: SYSTEM_ACTOR_ID, grants: [], requestId })

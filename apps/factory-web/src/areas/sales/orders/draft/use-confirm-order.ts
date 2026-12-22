@@ -69,6 +69,8 @@ const NO_ASKS: readonly LineAsk[] = []
 /** How long a typed change waits before the server is asked again (a pick or a new line asks at once enough). */
 const LOOK_AFTER_MS = 250
 /** A look that could not be read never stops the press: the server asks then, and its questions come into this same window. */
+/** The look did not come: the window says so, and never that all is clear. The press still asks what is missing. */
+const NOT_CHECKED: ConfirmLook = Object.freeze({ usualDay: null, sizes: [], questions: [], notes: [], held: null, ahead: [], unread: true }) as ConfirmLook
 const NOTHING_SEEN: ConfirmLook = Object.freeze({ usualDay: null, sizes: [], questions: [], notes: [], held: null, ahead: [] }) as ConfirmLook
 
 /**
@@ -167,7 +169,7 @@ export function useConfirmOrder(input: {
         (error: unknown) => {
           if (abort.signal.aborted) return
           if (isApiError(error) && error.kind === 'conflict') latest.current.onReread?.()
-          setState((now) => (now ? { ...now, look: NOTHING_SEEN, reading: false } : now))
+          setState((now) => (now ? { ...now, look: NOT_CHECKED, reading: false } : now))
         },
       )
     }, LOOK_AFTER_MS)

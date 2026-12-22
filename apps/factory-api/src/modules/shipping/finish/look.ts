@@ -1,7 +1,7 @@
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { carrierNameFor } from '@nexus/factory-domain/shipping/labels/labels'
-import { SHIPPING_DDT_ISSUE, SHIPPING_MANAGE, SHIPPING_PACK } from '@nexus/factory-domain/shipping/permissions'
+import { SHIPPING_DDT_ISSUE, SHIPPING_MANAGE, SHIPPING_PACK, SHIPPING_VIEW } from '@nexus/factory-domain/shipping/permissions'
 import { serialNeeds, serialPlan, type FinishTransport } from '@nexus/factory-domain/shipping/finish/rules'
 import { netReleased } from '@nexus/factory-domain/shipping/shipments'
 import { ForbiddenError } from '@nexus/factory-domain/core/errors'
@@ -67,7 +67,7 @@ async function readFacts(db: CommandTx, caller: CommandCaller, shipment: Shipmen
   const hold = await holdInForce(db, shipment.id)
 
   // The usual courier first, then what this customer's packages allow, then who carried before.
-  const before = await db.shipment.findMany({ where: { siteId: shipment.siteId, transportBy: 'CARRIER', carrierName: { not: null } }, orderBy: { id: 'desc' }, take: 100, select: { carrierCode: true, carrierName: true } })
+  const before = await db.shipment.findMany({ where: { siteId: shipment.siteId, transportBy: 'CARRIER', carrierName: { not: null } }, orderBy: { id: 'desc' }, take: 100, select: { carrierCode: true, carrierName: true, companyId: true, siteId: true, partyId: true } })
   const allowed = (await ruleOf(db, shipment.companyId, shipment.partyId)).couriers ?? []
   const usual = settings?.defaultCarrierCode ? { code: settings.defaultCarrierCode, name: carrierNameFor('CARRIER', settings.defaultCarrierCode) ?? settings.defaultCarrierCode } : null
   const couriers: { code: string | null; name: string }[] = []
@@ -78,7 +78,8 @@ async function readFacts(db: CommandTx, caller: CommandCaller, shipment: Shipmen
   add(usual)
   for (const name of allowed) add({ code: null, name })
   const known = couriers.length
-  for (const row of before) if (couriers.length < known + USED_BEFORE) add({ code: row.carrierCode, name: row.carrierName! })
+  // A courier typed for a customer this person may not see stays with that customer.
+  for (const row of before) if (couriers.length < known + USED_BEFORE && mayOn(context, SHIPPING_VIEW, row)) add({ code: row.carrierCode, name: row.carrierName! })
 
   return {
     shipment: isNew ? null : { id: shipment.id, number: shipment.number, status: shipment.status, version: shipment.version, packageId: shipment.packageId },

@@ -4,6 +4,9 @@ import { Field } from '@nexus/ui/components'
 import { Input } from '@nexus/ui/primitives'
 import { currencyPlaces } from '../../../../lib/i18n/format'
 import { useT } from '../../../../lib/i18n/provider'
+import { useOfficeApi } from '../../../../lib/session/context'
+import { useStepUp } from '../../shared/step-up'
+import { StepUp } from '../../shared/view/parts'
 import { NS } from '../model'
 import { readInvoiceLimits, saveInvoiceLimits, type InvoicesRead } from './api'
 import { invoicesChanged, invoicesDraft, invoicesProblems, type InvoicesDraft } from './model'
@@ -13,8 +16,15 @@ import { useOwnCard, type OwnCard as Card } from './use-own-card'
 /** What a supplier's invoice may ask more than the order before somebody has to say yes. The sum is a cost: only for who sees costs. */
 export function InvoiceTolerance({ companyId, currency = null }: { readonly companyId: string; readonly currency?: string | null }) {
   const places = currency === null ? null : currencyPlaces(currency)
-  const card = useOwnCard<InvoicesRead, InvoicesDraft>({ load: (api) => readInvoiceLimits(api, companyId), draftOf: (read) => invoicesDraft(read, places), write: (api, read, draft, key) => saveInvoiceLimits(api, companyId, read, invoicesChanged(invoicesDraft(read, places), draft, places), key) })
-  return <InvoiceToleranceView card={card} currency={currency} />
+  // A limit that goes up asks for a fresh code: whoever keeps the limits may be the one who pays the invoice.
+  const { stepUp, guard, submitStepUp, cancelStepUp } = useStepUp(useOfficeApi())
+  const card = useOwnCard<InvoicesRead, InvoicesDraft>({ load: (api) => readInvoiceLimits(api, companyId), draftOf: (read) => invoicesDraft(read, places), write: (api, read, draft, key) => guard('stepUp.sentence.default', () => saveInvoiceLimits(api, companyId, read, invoicesChanged(invoicesDraft(read, places), draft, places), key)) })
+  return (
+    <>
+      <InvoiceToleranceView card={card} currency={currency} />
+      <StepUp model={stepUp} onSubmit={(code) => void submitStepUp(code)} onClose={cancelStepUp} />
+    </>
+  )
 }
 
 export function InvoiceToleranceView({ card, currency }: { readonly card: Card<InvoicesRead, InvoicesDraft>; readonly currency: string | null }) {

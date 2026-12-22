@@ -159,6 +159,8 @@ export function BasketHome() {
         return router.push(basketPath(action.code))
       case 'doneToday':
         return correctDoor.open({ scanId: null })
+      case 'allBoxes':
+        return router.push('/floor/pack')
       case 'retry':
         setLoad({ state: 'loading' })
         return void read()
@@ -189,6 +191,7 @@ export function BasketHome() {
         boxes: packing.boxes,
         boxesReadAt: packing.readAt,
         doneToday,
+        boxesWait: packing.waiting,
       }}
       onFrame={onFrame}
       onAction={onAction}

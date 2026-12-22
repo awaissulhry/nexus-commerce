@@ -143,8 +143,8 @@
   },
   "goods": {
     "left": "left {day}",
-    "noPrice": "no price yet",
-    "noPriceWhy": "A line of the order has no price. Set it first, then the invoice can go.",
+    "noPrice": "no agreed price yet",
+    "noPriceWhy": "A line of the order has no price, or the customer did not agree to it. Settle it on the order first, then the invoice can go.",
     "setPrice": "Set the price…"
   },
   "group": {

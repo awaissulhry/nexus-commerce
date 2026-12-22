@@ -18,7 +18,7 @@ export const manifest = defineManifest({
   'POST /portal/signin/ask': { audiences: PUBLIC, permission: PUBLIC, scope: 'none' },
   'POST /portal/password/preview': { audiences: PUBLIC, permission: PUBLIC, scope: 'none' },
   'POST /portal/password/set': { audiences: PUBLIC, permission: PUBLIC, scope: 'none' },
-  'POST /portal/sign-out': { audiences: PUBLIC, permission: PUBLIC, scope: 'none' },
+  'POST /portal/sign-out': { audiences: PUBLIC, permission: PUBLIC, scope: 'none', urgent: true },
   'GET /portal/me': { audiences: ['partner'], permission: SIGNED_IN, scope: 'party' },
   'POST /portal/sessions/refresh': { audiences: ['partner'], permission: SIGNED_IN, scope: 'party' },
   // B-W2b-173: the person's own language (the person menu); works before the first visit, like the session's own routes.

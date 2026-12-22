@@ -47,7 +47,7 @@ describe('like one we make', () => {
       ['BOM', '14 materials', true],
       ['COLOURS', '3 colours', true],
       ['LABELS', 'Demo label, class AA', true],
-      ['PICTURES', 'the new design comes later', false],
+      ['PICTURES', 'none yet, add them any time', false],
     ])
     expect(partRows(HOODIE, withProduct(newForm(), HOODIE), t).filter((row) => row.ticked === null).map((row) => row.key)).toEqual(['SIZES', 'ROUTING', 'COLOURS', 'LABELS', 'PICTURES'])
   })

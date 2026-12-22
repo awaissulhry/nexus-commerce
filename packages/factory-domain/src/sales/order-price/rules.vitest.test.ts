@@ -45,8 +45,13 @@ describe('may a line be invoiced, as far as its price goes', () => {
     expect(priceHoldOf(line('620'), [given('620', 'NO_ANSWER')], null)).toBe('NO_ANSWER')
     expect(priceHoldOf(line('620'), [given('620', 'YES')], null)).toBeNull()
   })
-  it('a price typed after the no without asking: a lower one goes, the same or a higher one waits', () => {
-    expect(priceHoldOf(line('590'), [given('590', 'NOT_ASKED', '620'), given('620', 'NO')], null)).toBeNull()
+  it('after a no every next price waits for its yes, a lower one too; back at what the customer took before, it goes', () => {
+    expect(priceHoldOf(line('619'), [given('619', 'NOT_ASKED', '620'), given('620', 'NO')], null)).toBe('TOO_HIGH')
+    expect(priceHoldOf(line('590'), [given('590', 'NOT_ASKED', '620'), given('620', 'NO')], null)).toBe('TOO_HIGH')
+    expect(priceHoldOf(line('590'), [given('590', 'YES', '620'), given('620', 'NO')], null)).toBeNull()
+    expect(priceHoldOf(line('500'), [given('500', 'NOT_ASKED', '620'), given('620', 'NO', '500')], null)).toBeNull()
+    expect(priceHoldOf(line('510'), [given('510', 'NOT_ASKED', '620'), given('620', 'NO', '500'), given('500', 'YES')], null)).toBe('TOO_HIGH')
+    expect(priceHoldOf(line('610'), [given('610', 'NOT_ASKED', '620'), given('620', 'NO_ANSWER')], null)).toBeNull()
     expect(priceHoldOf(line('650'), [given('650', 'NOT_ASKED', '620'), given('620', 'NO')], null)).toBe('TOO_HIGH')
     expect(priceHoldOf(line('650'), [given('650', 'NOT_ASKED', '620'), given('620', 'NO_ANSWER')], null)).toBe('NO_ANSWER')
   })
@@ -55,6 +60,8 @@ describe('may a line be invoiced, as far as its price goes', () => {
     expect(priceHoldOf(line('110'), [given('110', 'NOT_ASKED', '120'), given('120', 'NOT_ASKED', '100')], null)).toBe('WENT_UP')
     expect(priceHoldOf(line('100'), [given('100', 'NOT_ASKED', '120'), given('120', 'NOT_ASKED', '100')], null)).toBeNull()
     expect(priceHoldOf(line('120'), [given('120', 'NOT_ASKED', '130'), given('130', 'YES', '100')], null)).toBeNull()
+    // Typed at another door since its last yes: the yes was to less.
+    expect(priceHoldOf(line('140'), [given('100', 'YES')], null)).toBe('WENT_UP')
     // The first price of a line that had none: the customer never read another one.
     expect(priceHoldOf(line('120'), [given('120', 'NOT_ASKED')], null)).toBeNull()
   })

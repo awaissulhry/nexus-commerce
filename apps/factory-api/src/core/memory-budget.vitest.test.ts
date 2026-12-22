@@ -3,15 +3,16 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { describe, expect, it } from 'vitest'
-import { CLIENT_HEAP_BOUND_MB, DEFAULT_CLIENT_CAPACITY, ENGINE_HEAP_BOUND_MB } from '@nexus/factory-db'
+import { CLIENT_HEAP_BOUND_MB, DEFAULT_CLIENT_CAPACITY, ENGINE_HEAP_BOUND_MB, INNER_LANE_CONNECTIONS, PLAN_CACHE_HEAP_BOUND_MB } from '@nexus/factory-db'
+import { DATABASE_POOL } from '../env'
 import { ROUTES_BOOT_TIMEOUT_MS } from '../testing/timeouts'
 
 /**
  * Every process fits under its heap limit on the live server, with its database engine and every client it may keep. The sum counts
  * what the program holds before the first client as well, so that a growing schema or new routes turn this test red first.
  *
- * Every part is measured: the start of the program here (testing/start-memory.ts, in a process of its own), the engine and
- * one client in factory-db (client.vitest.test.ts holds ENGINE_HEAP_BOUND_MB and CLIENT_HEAP_BOUND_MB). When this fails after
+ * Every part is measured: the start of the program here (testing/start-memory.ts, in a process of its own), the engine, its
+ * query plans and one client in factory-db (client.ts names the bounds and the tests that hold them). When this fails after
  * the schema or the routes grew: find what grew (nearly all of the API's start is the descriptions of its requests and
  * answers), or raise the limit in infra/factory/server/compose.yml if the server's memory allows it. Never the share of air.
  */
@@ -47,10 +48,24 @@ describe('a process with its engine and every client it may keep fits under its 
     const start = await startOf(program)
     // A program that measured next to nothing did not load: the sum below would pass for the wrong reason.
     expect(start).toBeGreaterThan(100)
-    const most = start + ENGINE_HEAP_BOUND_MB + DEFAULT_CLIENT_CAPACITY * CLIENT_HEAP_BOUND_MB
+    const most = start + ENGINE_HEAP_BOUND_MB + PLAN_CACHE_HEAP_BOUND_MB + DEFAULT_CLIENT_CAPACITY * CLIENT_HEAP_BOUND_MB
     for (const service of services) {
       const limit = heapLimitOf(service)
-      expect(most, `${service}: ${start} MB at the start + ${ENGINE_HEAP_BOUND_MB} MB engine + ${DEFAULT_CLIENT_CAPACITY} × ${CLIENT_HEAP_BOUND_MB} MB, of ${limit} MB less ${AIR * 100}%`).toBeLessThanOrEqual(limit * (1 - AIR))
+      expect(most, `${service}: ${start} MB at the start + ${ENGINE_HEAP_BOUND_MB} MB engine + ${PLAN_CACHE_HEAP_BOUND_MB} MB query plans + ${DEFAULT_CLIENT_CAPACITY} × ${CLIENT_HEAP_BOUND_MB} MB, of ${limit} MB less ${AIR * 100}%`).toBeLessThanOrEqual(limit * (1 - AIR))
     }
   }, ROUTES_BOOT_TIMEOUT_MS)
+})
+
+/** PostgreSQL's own default (compose.yml sets no other), less the three it keeps for its administrator. */
+const DATABASE_ALLOWS = 100 - 3
+/** For the migrations, the backup, a second copy of each program during a restart, and a person who looks. */
+const DATABASE_SPARE = 0.5
+
+describe('the connections of all processes fit in what the database allows', () => {
+  it('each pool with its inner lane, and as much again to spare', () => {
+    expect(readFileSync(COMPOSE, 'utf8')).not.toMatch(/max_connections/)
+    const api = DATABASE_POOL.api + INNER_LANE_CONNECTIONS
+    const background = DATABASE_POOL.background + INNER_LANE_CONNECTIONS
+    expect(api + 2 * background, `API ${api} + worker and scheduler ${background} each`).toBeLessThanOrEqual(DATABASE_ALLOWS * DATABASE_SPARE)
+  })
 })

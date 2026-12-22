@@ -230,7 +230,7 @@ const hideSchema = z.object({
   shade: z.string().nullable(),
   thicknessMm: z.string().nullable(),
   defects: z.string().nullable(),
-  state: z.enum(['FULL', 'PARTLY_CUT', 'REMNANT', 'CONSUMED', 'SCRAPPED']),
+  state: z.enum(['FULL', 'PARTLY_CUT', 'REMNANT', 'CONSUMED', 'SCRAPPED', 'RETURNED']),
   onHand: z.string(),
   locationId: z.string().nullable(),
 })

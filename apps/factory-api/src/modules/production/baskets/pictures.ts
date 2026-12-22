@@ -1,3 +1,6 @@
+import type { Prisma } from '@nexus/factory-db'
+import { FILES_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
+import { holds, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { newDesignsOf } from '../../sales/orders/floor-designs'
 import { currentPictures, isOnFloor, mayReachFloor, PICTURE_FILE, type PictureFile } from '../../sales/orders/floor-picture'
@@ -73,11 +76,31 @@ async function frontsOf(db: Reader, cells: Awaited<ReturnType<typeof cellsOf>>):
 }
 
 /**
- * Of pieces of an order that are in no basket (a line of the order's page, a piece in a package), by their order line, for the office: the design or
- * the order's picture. A line with neither is left out: the caller shows its product's picture, by its own walls.
+ * Of pieces of an order that are in no basket (a piece in a package), by their order line, for the office: the design or the order's picture. A line
+ * with neither is left out: the caller shows its product's picture, by its own walls. It asks no file right: only after the caller's own check of who
+ * may see the piece. A page that shows files by the reader's file right (the order, a question on it) asks `openPiecePicturesOf`.
  */
 export async function piecePicturesOf(db: Reader, lineIds: readonly string[]): Promise<Map<string, BasketPicture>> {
   return new Map([...(await linePicturesOf(db, lineIds))].map(([id, line]) => [id, line.picture]))
+}
+
+/** The same, only those whose file this person may open: files.read over the FILE's company (a right in another company opens nothing here). */
+export const openPiecePicturesOf = async (db: Reader, reader: Actor, lineIds: readonly string[]): Promise<Map<string, BasketPicture>> =>
+  lineIds.length === 0 || !holds(reader, FILES_READ) ? new Map() : onlyOpen(db, reader, await piecePicturesOf(db, lineIds))
+
+/** Of baskets, by their cell, for a page of the office that shows files by the reader's file right (the Design desk). */
+export const openBasketPicturesOf = async (db: Reader, reader: Actor, cellIds: readonly string[]): Promise<Map<string, BasketPicture>> =>
+  cellIds.length === 0 || !holds(reader, FILES_READ) ? new Map() : onlyOpen(db, reader, await basketPicturesOf(db, cellIds, 'office'))
+
+async function onlyOpen(db: Reader, reader: Actor, pictures: Map<string, BasketPicture>): Promise<Map<string, BasketPicture>> {
+  const ids = [...new Set([...pictures.values()].map((picture) => picture.fileId))]
+  if (ids.length === 0) return pictures
+  const open = await db.storedFile.findMany({
+    where: { AND: [scopeWhere(reader, FILES_READ, { company: { field: 'companyId', nullable: true } }) as Prisma.StoredFileWhereInput, { id: { in: ids } }] },
+    select: { id: true },
+  })
+  const mayOpen = new Set(open.map((file) => file.id))
+  return new Map([...pictures].filter(([, picture]) => mayOpen.has(picture.fileId)))
 }
 
 /** The rule itself: each line's own design, else its order's picture, with its file (whether the floor has it is the caller's question). */
@@ -100,11 +123,15 @@ async function linePicturesOf(db: Reader, lineIds: readonly string[]): Promise<M
   )
 }
 
-/** Of orders as a whole, for the office: the newest version of the picture chosen for each. An order without one is left out. */
+/**
+ * Of orders as a whole, for the office: the newest version of the picture chosen for each. An order without one is left out, and so is a file that shows
+ * prices or a person's measures: who sees the work of an order may have no right to those. It asks no file right: only after the caller's own check of
+ * who may see the order.
+ */
 export async function orderPicturesOf(db: Reader, orderIds: readonly string[]): Promise<Map<string, BasketPicture>> {
   const orders = orderIds.length === 0 ? [] : await db.salesOrder.findMany({ where: { id: { in: [...new Set(orderIds)] }, pictureFileId: { not: null } }, select: { id: true, pictureFileId: true } })
   const current = await currentPictures(db, orders.map((order) => order.pictureFileId!))
-  const files = new Map((current.size === 0 ? [] : await db.storedFile.findMany({ where: { id: { in: [...current.values()] } }, select: { id: true, contentType: true } })).map((file) => [file.id, file.contentType]))
+  const files = new Map((current.size === 0 ? [] : await db.storedFile.findMany({ where: { id: { in: [...current.values()] } }, select: PICTURE_FILE })).filter(mayReachFloor).map((file) => [file.id, file.contentType]))
   return new Map(
     orders.flatMap((order) => {
       const fileId = current.get(order.pictureFileId!)

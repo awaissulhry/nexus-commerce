@@ -44,12 +44,13 @@ export interface DocumentLinkActions {
   onAskNewLink?: () => void
 }
 
-/** The list's order: the DDT first (it travels with the goods), then the declarations and leaflets per style, the rest. */
+/** The list's order: the DDT first (it travels with the goods; an annulled one at the end), then the declarations and leaflets per style, the rest. */
 const KIND_ORDER: Readonly<Record<LinkDocumentKind, number>> = { DDT: 0, DECLARATION_OF_CONFORMITY: 1, USER_INFORMATION: 2, OTHER: 3 }
 
 export function sortedDocuments(documents: readonly LinkDocument[]): LinkDocument[] {
   return [...documents].sort(
     (a, b) =>
+      Number(a.annulled) - Number(b.annulled) ||
       KIND_ORDER[a.kind] - KIND_ORDER[b.kind] ||
       (a.style?.code ?? '').localeCompare(b.style?.code ?? '') ||
       (b.style?.revision ?? 0) - (a.style?.revision ?? 0) ||

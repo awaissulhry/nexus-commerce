@@ -1,4 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
+import { GATES_OVERRIDE } from '@nexus/factory-domain/compliance/requirements/permissions'
+import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { LEG_ARRIVED_ACTION, LEG_FORWARDED_ACTION, LEG_LABEL_ACTION } from '@nexus/factory-domain/sales/order-log/faces'
@@ -11,10 +13,12 @@ import { leftWarningsAfter, leftWarningsOfSendOn } from '@nexus/factory-domain/s
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { checkWarnings, passedWarningsAfter } from '../../../platform/audit/passed-warnings'
+import { passChecks } from '../../../platform/overrides/overrides'
 import { mayOn, officeContextOf } from '../access'
 import { countryOf as toCountryOf, leavingFrom, shipToPlace } from '../customs/facts'
 import { liveDdtOf } from '../ddt/store'
 import { markAwaitedInCommand } from '../documents/evidence'
+import { lawHoldsFor, lawPapersChecks } from '../documents/law'
 import { orderRefsOfShipments, ordersOfShipment, shipmentsOfOrderWhere } from '../shipments/orders-of'
 import { askedAddressesOf } from '../packages/store'
 import { officeShipment, shipmentToPlan } from '../shipments/shipments'
@@ -81,6 +85,7 @@ export interface ForwardBody {
   readonly carrier: string | null
   readonly trackingNumber: string | null
   readonly overrides?: readonly OrderWarningKind[] | undefined
+  readonly override?: OverrideInput | undefined
 }
 
 /** POST /shipping/shipments/:shipmentId/forward (shipping.manage): Send on to the customer. */
@@ -97,6 +102,8 @@ export async function sendOn(caller: CommandCaller, shipmentId: string, body: Fo
     // The newest live DDT (../ddt/store.ts liveDdtOf): the sale DDT of Send on once issued (a second live one, after the transfer).
     const live = await liveDdtOf(tools.tx, current.id)
     refuseFirst(legProblems('FORWARD', { ...factsOf(current, leg), ddtRequired: current.ddtRequired, liveDdtReason: live?.reason ?? null }))
+    // The papers of the law, asked again at this door: they were passed on the way to a warehouse outside the EU, not on the way into it.
+    await passChecks(tools, await lawPapersChecks(tools.tx, current.id, { holds: await lawHoldsFor(tools.tx, current), mayPass: mayOn(officeContextOf(caller), GATES_OVERRIDE, current) }), body.override)
     // settle L2 (R39 (a)): the goods leave to the customer now — a payment due is a warning the caller passes on (409 until then).
     const passed = checkWarnings(await leavingWarningsOf(tools.tx, current, { toOurWarehouse: false }), body.overrides)
     const withoutLabel = leg.customerLabelFileId === null

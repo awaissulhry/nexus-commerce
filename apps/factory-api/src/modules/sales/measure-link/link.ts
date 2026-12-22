@@ -350,7 +350,7 @@ const RENEW_COALESCE_MS = 10 * 60_000
  * the same photo rule and order, mailed to the same address (FAKE locally). The outcome code is only logged.
  */
 export async function renewMeasureLink(email: EmailRuntime, request: FastifyRequest, header: unknown): Promise<string> {
-  const token = admitted(request, parseLinkToken(typeof header === 'string' ? header.trim() : undefined))
+  const token = admitted(request, parseLinkToken(typeof header === 'string' ? header.trim() : undefined), 'link')
   if (!token) return 'NOT_A_TOKEN'
   const requestId = String(request.id)
   const platform = asContext(request, { audience: 'platform', actorId: SYSTEM_ACTOR_ID, grants: [], requestId })
