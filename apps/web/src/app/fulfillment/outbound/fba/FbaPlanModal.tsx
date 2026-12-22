@@ -41,19 +41,16 @@ import { NowInWindow, OptionsCountdown, PlanNowPick, aheadWords } from './FbaPla
 import { cancelledWords, cheapestPicks, nowKind, optionCards, pickButtonLabel, windowLine } from './fbaPlanNowModel'
 import {
   DELETE_ASK, NOTICES, NO_PERMISSION, PAGE_COPY, R4, READY_NOTE, activityItems, cancelAsk, cardAskOnce, cardAskStep, failedWords, fnskuHref, heldBanner, overviewItems,
-  planActions, planHead, sendAsk, shipAsk, shipmentCards, writeOutcome, type CardAsk, type Notice,
+  planActions, planHead, shipAsk, shipmentCards, writeOutcome, type CardAsk, type Notice,
   type PlanTab,
 } from './fbaShipments'
 import {
-  PACKING_FEE_ASK, SEND_BOX_COLUMNS, SEND_COST_COLUMNS, SEND_SKU_COLUMNS, SEND_SKU_NOTE, STATE_COPY, endedBanner, optionsEnded, packingFeeHeld, packingFeeStop, sendBoxRows, sendCostRows, sendNowTitle,
-  sendPill, sendRail, sendRefusal, sendSectionId, sendSkuRows, sendTabOf, sendTabs, sendWait, unknownWords, refreshWords, type DraftStep, type SendTab,
+  PACKING_FEE_ASK, PRICE_COPY, SEND_BOX_COLUMNS, SEND_COST_COLUMNS, SEND_SKU_COLUMNS, SEND_SKU_NOTE, STATE_COPY, endedBanner, optionsEnded, packingFeeHeld, packingFeeStop, priceWords, sendBoxRows, sendCostRows, sendNowTitle,
+  sendPill, sendRail, sendRefusal, sendSectionId, sendSkuRows, sendTabOf, sendTabs, sendWait, unknownWords, refreshWords, type SendTab,
 } from './send/sendFrameModel'
-import { SendCartons, useCartonPlan, type CartonView } from './send/SendCartons'
 import { SendPackWeigh, packFooter, usePackStation } from './send/SendPackWeigh'
 import { REWEIGH_STATUSES, packingSince, stationShown } from './send/sendPackWeighModel'
-import { CARTONS_COPY, blockingWords, cartonsNote, footerWords } from './send/sendCartonsModel'
-import { SendQuantities } from './send/SendQuantities'
-import { QTY_COPY } from './send/sendQuantitiesModel'
+import { useWritesOn } from './send/useWritesOn'
 import { SendAutoLimits } from './send/SendAutoLimits'
 import { PLACEMENT_COPY, askAgainAsk, askAgainHeld, autoDecision, autoPicked, autoStopped, stoppedNote, runStoppedPick, runStoppedTitle } from './send/sendPlacementModel'
 import { SendTransportAuto, SendTransportBooked, SendTransportPick } from './send/SendTransport'
@@ -77,7 +74,6 @@ const romeWhen = (iso: string) => whenWords(iso, { timeZone: 'Europe/Rome' })
 type Ask =
   | { kind: 'ship'; shipmentId: string }
   | { kind: 'cancel' }
-  | { kind: 'send' }
   | { kind: 'delete' }
   | { kind: 'choice'; option: FbaPlacementOption; picks: ChoicePicks; book?: { label: string; title: string; partnered: boolean } }
   /** FW-31: new placement options while the current ones stand. */
@@ -141,23 +137,19 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
   useEffect(() => { setAsk(null); setAskError(null); setPlanError(null); setLabels({ busy: null, note: null }) }, [planId])
 
   const isDraft = plan?.status === 'DRAFT'
+  const draftUnits = useRef<{ units: number; from: string | null }>({ units: 0, from: null })
   const draft = useFbaDraftEditor({
-    plan: isDraft ? plan : null,
-    onSent: () => { onNotice(NOTICES.sent()); onChanged() },
+    plan: isDraft ? plan : null, now,
+    onSent: () => { onNotice(NOTICES.asked(draftUnits.current.units, draftUnits.current.from)); onChanged() },
     onDeleted: () => { onNotice(NOTICES.deleted()); onGone() },
     onSaved: onChanged,
   })
+  draftUnits.current = draft.send
+  const writesOn = useWritesOn(isDraft ? planId : null)
 
-  /* ── a draft's step (FW-29, FW-30): Quantities, Cartons after "Next: cartons", Pack & weigh after "Next: pack & weigh"
-     (the window holds it, see DraftStep) ── */
-
-  const [cartonsFor, setCartonsFor] = useState<string | null>(null)
+  /** The person opened the packing station for this draft (⋯ menu): never a step, always possible. */
   const [packFor, setPackFor] = useState<string | null>(null)
-  const [cartonView, setCartonView] = useState<CartonView>('boxes')
-  const atPack = isDraft && !!planId && packFor === planId && !!draft.quantities
-  const atCartons = isDraft && !!planId && cartonsFor === planId && !!draft.quantities && !atPack
-  const draftStep: DraftStep = atPack ? 2 : atCartons ? 1 : 0
-  const cartons = useCartonPlan(atCartons || atPack ? draft.quantities : null)
+  const atPack = isDraft && !!planId && packFor === planId
 
   /* ── the sections (one scroll, FW-27 F58): the tab row jumps; scrolling moves the tab ──────────── */
 
@@ -191,7 +183,7 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
   const station = usePackStation({
     planId,
     enabled: atPack || plan?.status === 'BOXES' || reweigh,
-    expected: atPack ? cartons.plan?.totals.boxes ?? 0 : 0,
+    expected: atPack ? draft.summary?.boxes ?? 0 : 0,
     heldReason,
     onSent: (sent, words) => {
       if (sent && reweigh) { setBoxesFor(null); onNotice({ tone: 'success', title: 'Amazon has the boxes', description: words }); toTop() }
@@ -274,12 +266,6 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
 
   const confirm = useCallback(async () => {
     if (!plan || !ask) return
-    if (ask.kind === 'send') {
-      const sent = await draft.sendNow()
-      setAsk(null)
-      if (!sent) showSection('skus') // the Lines show why it did not go, next to the numbers to fix
-      return
-    }
     if (ask.kind === 'delete') {
       const why = await draft.deleteNow()
       if (why) setAskError(why)
@@ -320,7 +306,7 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
       setTracking((prev) => { const copy = { ...prev }; delete copy[shipment.id]; return copy })
       onNotice(NOTICES.shipped(shipment))
     }
-  }, [plan, ask, draft, post, tracking, onNotice, showSection, toTop])
+  }, [plan, ask, draft, post, tracking, onNotice, toTop])
 
   const retry = useCallback(() => {
     if (plan) void post('retry', plan.id, FBA_ROUTES.retry(plan.id), {}, FBA_SEND_COPY.tryAgain)
@@ -390,24 +376,9 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
   const reconciles = useReconciles(plan, atAmazon)
   const counted = useMemo(() => (plan && atAmazon ? receivingNumbers(plan, reconciles.reads) : null), [plan, atAmazon, reconciles.reads])
   const arrivedPills = plan && atAmazon ? receivingPills(plan, counted) : null
-  const transportView = atTransport ? 'pick' as const : atBooked ? (booked!.mode === 'PALLET' ? 'pallet' as const : 'parcel' as const) : null
   const carrierCard = atTransport && plan && chosen && picking
     ? carrierCards(plan, chosen, picking.picks).find((c) => c.kind === pickedKind(chosen, picking.picks)) ?? null
     : null
-  const railTransport = useMemo(() => {
-    if (!plan) return null
-    const at = (iso: string) => new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Europe/Rome' }).format(Date.parse(iso))
-    if (atTransport && chosen) {
-      const name = optionCards(plan).find((c) => c.id === chosen.placementOptionId)?.name ?? null
-      const fcs = new Set(chosen.shipments.map((x) => x.destinationFc || x.shipmentId)).size
-      const readAt = plan.options?.readAt ?? null
-      return { placement: [name, `${fcs} FC${fcs === 1 ? '' : 's'}`].filter(Boolean).join(' · '), note: readAt ? `quotes in since ${at(readAt)}` : null }
-    }
-    // A FAILED send stays on the step that failed; its booking is shown below for Void now.
-    if (atBooked && booked && plan.status !== 'FAILED') return { placement: null, note: `booked ${at(booked.bookedAt)}` }
-    return null
-  }, [plan, atTransport, atBooked, booked, chosen])
-
   /* ── the parts ───────────────────────────────────────────────────────────────────────────────── */
 
   const head = plan ? planHead(plan) : null
@@ -415,25 +386,20 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
   const working = busy ?? draft.busy
   const writeHeld = heldReason ?? (working ? 'Working…' : null)
 
-  // A board card's action ("Send to Amazon", "Delete draft", "Confirm shipped") asks here, the same confirm as the footer's
-  // button, ONCE per (plan, action) — `cardAskOnce`; the old effect asked again on every render until the address
-  // dropped `do`, and crashed the page. One that cannot ask says why (a send held: the Lines open with the reason).
+  // A board card's action ("Delete draft", "Confirm shipped") asks here, the same confirm as the footer's button, ONCE per
+  // (plan, action) — `cardAskOnce`; the old effect asked again on every render until the address dropped `do`, and
+  // crashed the page. One that cannot ask says why.
   const askTaken = useRef<string | null>(null)
   const [cardWhy, setCardWhy] = useState<{ planId: string; why: string } | null>(null)
-  const sendHeld = draft.send.held
-  // A send waits until the draft's facts are read, so its reason (if any) is the real one, not "Reading…".
-  const waitForDraft = cardAsk === 'send' && isDraft && !draft.send.settled
   useEffect(() => {
-    if (waitForDraft) return
     const once = cardAskOnce(askTaken.current, plan?.id ?? null, cardAsk)
     askTaken.current = once.taken
     if (!once.act || !plan || !cardAsk) return
-    const step = cardAskStep(cardAsk, plan, { heldReason, sendHeld })
+    const step = cardAskStep(cardAsk, plan, { heldReason })
     if (step.ask) { setAskError(null); setAsk(step.ask) }
-    if (step.section) showSection(step.section)
     setCardWhy(step.why ? { planId: plan.id, why: step.why } : null)
     onAskTaken?.()
-  }, [cardAsk, plan, heldReason, sendHeld, waitForDraft, showSection, onAskTaken])
+  }, [cardAsk, plan, heldReason, onAskTaken])
   const why = cardWhy && cardWhy.planId === planId ? cardWhy.why : null
 
   const menuItems: MenuItemDef[] = []
@@ -445,7 +411,8 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
         ? { id: 'boxes', label: 'Box labels (PDF)', icon: <Printer size={13} aria-hidden />, disabled: true, description: DRAWER_COPY.labelsOpening }
         : { id: 'boxes', label: 'Box labels (PDF)', icon: <Printer size={13} aria-hidden />, onSelect: () => void openLabels(first) })
     }
-    menuItems.push({ id: 'activity', label: 'Activity', onSelect: () => showSection('timeline') })
+    if (isDraft) menuItems.push({ id: 'pack', label: 'Pack by scan and weigh', icon: <Scale size={13} aria-hidden />, onSelect: () => { setPackFor(planId); toTop() } })
+    else menuItems.push({ id: 'activity', label: 'Activity', onSelect: () => showSection('timeline') })
     if (acts.cancel) {
       menuItems.push({ id: 'sep', separator: true })
       menuItems.push(writeHeld
@@ -462,41 +429,23 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
   // ready step's Mark / Confirm shipped sit with their boxes in Now.
   const left: ReactNode[] = []
   const right: ReactNode[] = []
-  if (plan && acts?.draft) {
-    if (atPack) {
-      // F52: Back to Cartons · Close with 5 (1 short) / Reopen a box · the station's words.
-      left.push(<Button key="back" className={s.touch} onClick={() => { setPackFor(null); setCartonsFor(planId); showSection('overview') }}><ChevronLeft size={14} aria-hidden /> {CARTONS_COPY.back}</Button>)
-    } else if (atCartons) {
-      // F51: Back to Quantities · "15 boxes · 177.2 kg · whole cases first" · Next: pack & weigh.
-      left.push(<Button key="back" className={s.touch} onClick={() => { setCartonsFor(null); showSection('overview') }}><ChevronLeft size={14} aria-hidden /> {CARTONS_COPY.back}</Button>)
-      left.push(<span key="boxes" className={s.saved}>{footerWords(cartons.plan, cartonView)}</span>)
-    } else {
-      left.push(<Button key="del" className={s.touch} variant="danger-outline" heldReason={writeHeld} onClick={() => { setAskError(null); setAsk({ kind: 'delete' }) }}>{FBA_SEND_COPY.deleteDraft}</Button>)
-      if (draft.send.settled) left.push(<span key="units" className={s.saved}>{`${draft.send.units.toLocaleString('en-GB')} units`}</span>)
-    }
-    if (!atPack) right.push(<span key="saved" className={s.saved} role="status" aria-live="polite">{draft.saveWord}</span>)
-    // Today's send (Amazon's plan made now) stays until Placement … Labels are built (FW-31+): Amazon makes the plan's
-    // packing groups, then takes these boxes when every one is closed, weighed by a scale and fits the groups (FB-17).
-    right.push(<Button key="send" className={s.touch} heldReason={writeHeld ?? draft.send.held} onClick={() => { setAskError(null); setAsk({ kind: 'send' }) }}>{draft.send.label}</Button>)
-    if (atPack) {
-      const parts = packFooter(station, s.touch)
-      left.push(...parts.left)
-      right.push(...parts.right)
-    } else if (atCartons) {
-      // A box over 63.5 cm or 23 kg holds Next with its reason first (F51 note).
-      const nextHeld = writeHeld ?? blockingWords(cartons.plan) ?? (cartons.plan ? null : cartons.error ? CARTONS_COPY.readFailed : 'Working out the cartons…')
-      right.push(<Button key="next" className={s.touch} variant="primary" heldReason={nextHeld}
-        onClick={() => { if (planId) { setPackFor(planId); showSection('overview') } }}><ChevronRight size={14} aria-hidden /> {CARTONS_COPY.next}</Button>)
-    } else {
-      const nextHeld = writeHeld ?? (!draft.quantities ? 'Reading the draft…' : draft.send.units === 0 ? 'Add units to send first' : null)
-      right.push(<Button key="next" className={s.touch} variant="primary" heldReason={nextHeld}
-        onClick={() => { if (planId) { setCartonsFor(planId); showSection('overview') } }}><ChevronRight size={14} aria-hidden /> {QTY_COPY.next}</Button>)
-    }
+  /** What the primary button does, said above it (nothing asks after it). */
+  let before: { off: boolean; text: string } | null = null
+  if (plan && acts?.draft && atPack) {
+    // F52: back to the list · Close with 5 (1 short) / Reopen a box · the station's words.
+    const parts = packFooter(station, s.touch)
+    left.push(<Button key="back" className={s.touch} onClick={() => { setPackFor(null); toTop() }}><ChevronLeft size={14} aria-hidden /> Back</Button>, ...parts.left)
+    right.push(...parts.right)
+  } else if (plan && acts?.draft) {
+    before = priceWords({ units: draft.send.units, from: draft.send.from, writesOn })
+    left.push(<Button key="del" className={s.touch} variant="danger-outline" heldReason={writeHeld} onClick={() => { setAskError(null); setAsk({ kind: 'delete' }) }}>{FBA_SEND_COPY.deleteDraft}</Button>)
+    right.push(<span key="saved" className={s.saved} role="status" aria-live="polite">{draft.saveWord}</span>)
+    right.push(<Button key="price" className={s.touch} variant="primary" heldReason={writeHeld ?? draft.send.held} onClick={() => { void draft.sendNow().then((sent) => { if (!sent) toTop() }) }}>{draft.busy ?? PRICE_COPY.button}</Button>)
   }
   if (plan && REWEIGH_STATUSES.includes(plan.status)) {
     // FW-30: the real boxes can still go to Amazon before the pick; it then makes new options.
     left.push(packing
-      ? <Button key="back" className={s.touch} onClick={() => { setBoxesFor(null); toTop() }}><ChevronLeft size={14} aria-hidden /> {CARTONS_COPY.back}</Button>
+      ? <Button key="back" className={s.touch} onClick={() => { setBoxesFor(null); toTop() }}><ChevronLeft size={14} aria-hidden /> Back</Button>
       : <Button key="weigh" className={s.touch} onClick={() => { setBoxesFor(planId); setTransportFor(null); toTop() }}><Scale size={14} aria-hidden /> Pack &amp; weigh</Button>)
   }
   if (plan && packing && !isDraft) {
@@ -627,6 +576,7 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
   }
   const footer = left.length || right.length ? (
     <div className={s.footer}>
+      {before && <p className={before.off ? `${s.before} ${s.beforeOff}` : s.before}>{before.text}</p>}
       <span className={s.footerSide}>{left}</span>
       <span className={s.footerSide}>{right}</span>
     </div>
@@ -636,11 +586,12 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
   const unknownHere = unknown && unknown.planId === planId ? unknown : null
   const body: ReactNode = !plan ? null : (
     <div className={s.scroll} ref={scrollRef}>
-      <SendRail plan={plan} now={now} draftStep={draftStep} cartons={atCartons || atPack ? cartonsNote(cartons.plan) : null}
-        packing={packing && !isDraft} packingNote={packing ? packingSince(station.view, now) : null} transport={railTransport} labels={railLabels} receiving={atAmazon ? { note: receivingAge(plan, now) } : null} />
-      <div className={s.sendTabs} data-send-tabs>
-        <Tabs ariaLabel="Parts of this send" tabs={tabs} active={active} onChange={(id) => showSection(id as SendTab)} overflow="scroll" />
-      </div>
+      <SendRail plan={plan} now={now} packing={packing} packingNote={packing ? packingSince(station.view, now) : null} labels={railLabels} receiving={atAmazon ? { note: receivingAge(plan, now) } : null} />
+      {tabs.length > 0 && (
+        <div className={s.sendTabs} data-send-tabs>
+          <Tabs ariaLabel="Parts of this send" tabs={tabs} active={active} onChange={(id) => showSection(id as SendTab)} overflow="scroll" />
+        </div>
+      )}
       <section id={sendSectionId('overview')} className={s.section} aria-label="Now">
         <PlanNow
           plan={plan}
@@ -651,21 +602,15 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
           viewer={heldReason === NO_PERMISSION ? heldReason : null}
           unknown={unknownHere}
           error={planError}
-          why={why ?? (isDraft ? draft.send.held : null)}
-          draftStep={draftStep}
+          why={why}
           packing={packing ? (station.review ? 'review' : 'pack') : null}
-          quantities={packing ? <SendPackWeigh station={station} narrow={narrow} placed={plan.shipments.length > 0} /> : !isDraft ? null : draft.quantities
-            ? atCartons
-              ? <SendCartons plan={plan} parts={draft.quantities} cartons={cartons} view={cartonView} onView={setCartonView} now={now} />
-              : <SendQuantities plan={plan} parts={draft.quantities} now={now} />
-            : <p className={s.note} role="status">{draft.send.settled ? 'The draft could not be read: SKUs below says why.' : 'Reading the draft…'}</p>}
+          quantities={packing ? <SendPackWeigh station={station} narrow={narrow} placed={plan.shipments.length > 0} /> : isDraft ? draft.body : null}
           heldReason={writeHeld}
           onRetry={retry}
           retrying={busy === 'retry'}
           onReload={() => { setPlanError(null); onChanged() }}
           chosenId={picking?.optionId ?? null}
           onChoose={(id) => { const o = offered.find((x) => x.placementOptionId === id); if (o) setChoice({ key: choiceKey, optionId: id, picks: cheapestPicks(o) }) }}
-          transportView={transportView}
           labelsView={labelsView}
           labels={atLabels ? <LabelsNow run={labelRun} plan={plan} narrow={narrow} now={now} heldReason={writeHeld} onReprint={(boxFirst) => { if (planId) setReprint({ planId, boxFirst }) }} /> : null}
           ship={atShip ? (
@@ -689,8 +634,9 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
           ) : null}
         />
       </section>
+      {!isDraft && <>
       <section id={sendSectionId('skus')} className={s.section} aria-label="SKUs">
-        {isDraft ? draft.body : <SendSkus plan={plan} />}
+        <SendSkus plan={plan} />
       </section>
       <section id={sendSectionId('shipments')} className={s.section} aria-label="Boxes">
         <SendBoxes plan={plan} />
@@ -711,9 +657,10 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
       <section id={sendSectionId('timeline')} className={s.section} aria-label="Activity">
         <PlanTimeline plan={plan} />
       </section>
+      </>}
     </div>
   )
-  const pill = plan ? sendPill(plan, { now, unknown: !!unknownHere, packing, booked: atBooked && plan.status !== 'FAILED', labels: labelsView, receiving: arrivedPills?.state ?? null }) : null
+  const pill = plan ? sendPill(plan, { now, unknown: !!unknownHere, packing, labels: labelsView, receiving: arrivedPills?.state ?? null }) : null
 
   return (
     <>
@@ -753,7 +700,6 @@ export function FbaPlanModal(props: FbaPlanModalProps) {
           busy={working}
           tracking={ask.kind === 'ship' ? tracking[ask.shipmentId] ?? {} : {}}
           onTracking={(typed) => ask.kind === 'ship' && setTracking((prev) => ({ ...prev, [ask.shipmentId]: typed }))}
-          send={draft.send}
           onConfirm={() => void confirm()}
           onCancel={() => { if (!working) { setAsk(null); setAskError(null) } }}
         />
@@ -837,7 +783,7 @@ export function PlanShipments({ plan, heldReason, onShip, onLabels, labelsBusy, 
 }) {
   const cards = shipmentCards(plan)
   if (cards.length === 0) {
-    return <p className={s.note}>{plan.status === 'DRAFT' ? 'Not sent to Amazon yet: Amazon names the shipments after Send to Amazon.' : 'Amazon has not named the shipments yet.'}</p>
+    return <p className={s.note}>{plan.status === 'DRAFT' ? 'Not sent to Amazon yet: Amazon names the shipments after “Get Amazon’s price”.' : 'Amazon has not named the shipments yet.'}</p>
   }
   return (
     <div className={s.body}>
@@ -880,26 +826,23 @@ export function PlanTimeline({ plan }: { plan: FbaPlanView }) {
   return <Timeline steps={steps} label={DRAWER_COPY.stepsLabel} />
 }
 
-/** The 8-step rail (FW-27): on top of Now only, so the other sections start high (F58). */
-function SendRail({ plan, now, draftStep, cartons, packing, packingNote, transport, labels, receiving }: {
-  plan: FbaPlanView; now: number; draftStep: DraftStep; cartons: string | null; packing: boolean; packingNote: string | null
-  transport: { placement: string | null; note: string | null } | null
+/** The rail (FW-27): on top of Now only, so the other sections start high (F58). */
+function SendRail({ plan, now, packing, packingNote, labels, receiving }: {
+  plan: FbaPlanView; now: number; packing: boolean; packingNote: string | null
   labels: { at: boolean; note: string | null } | null
   receiving: { note: string | null } | null
 }) {
-  // A phone keeps the rail to one line ("Your turn · Step 4 of 8"), so the Now part is on screen.
+  // A phone keeps the rail to one line ("Your turn · Step 3 of 6"), so the Now part is on screen.
   const narrow = useNarrow()
-  return <MilestoneTracker layout={narrow ? 'compact' : undefined} hideStateWords steps={sendRail(plan, { now, timeZone: 'Europe/Rome', draftStep, cartons, packing, packingNote, transport, labels, receiving, stopped: stoppedNote(plan, now) })} label="Where it is" />
+  return <MilestoneTracker layout={narrow ? 'compact' : undefined} hideStateWords steps={sendRail(plan, { now, timeZone: 'Europe/Rome', packing, packingNote, labels, receiving, stopped: stoppedNote(plan, now) })} label="Where it is" />
 }
 
 /** The Now part (F59): its title and live note, the state banners, then what this step asks for. */
-function PlanNow({ plan, draftStep = 0, packing = null, now, readAt, refreshFailed, onRefresh, viewer, unknown, error, why, quantities, heldReason, onRetry, retrying, onReload, chosenId, onChoose, transport, transportView, transportRight, labels, labelsView, ship, shipWords }: {
+function PlanNow({ plan, packing = null, now, readAt, refreshFailed, onRefresh, viewer, unknown, error, why, quantities, heldReason, onRetry, retrying, onReload, chosenId, onChoose, transport, transportRight, labels, labelsView, ship, shipWords }: {
   plan: FbaPlanView
-  /** A draft's step: Quantities (F50), Cartons (F51) or Pack & weigh (F52). */
-  draftStep?: DraftStep
   /** FW-30: the packing station is this Now (F52): packing the boxes, or every box closed. */
   packing?: 'pack' | 'review' | null
-  /** This step's part in place of the plan card (FW-28 F50, FW-29 F51, FW-30 F52); null for any other plan. */
+  /** A draft's one list, or the packing station (FW-30 F52); null for any other plan. */
   quantities: ReactNode
   now: number
   readAt: number | null
@@ -919,7 +862,6 @@ function PlanNow({ plan, draftStep = 0, packing = null, now, readAt, refreshFail
   onChoose: (id: string) => void
   /** FW-32 (F54): the Transport step the window holds — the carrier cards, or the booking with its void window. */
   transport: ReactNode
-  transportView: 'pick' | 'parcel' | 'pallet' | null
   /** "2 shipments · 15 boxes · 180.1 kg" right of the title while picking the carrier. */
   transportRight: string | null
   /** FW-33 (F55): the Labels step — the run to print, or printed. */
@@ -958,7 +900,7 @@ function PlanNow({ plan, draftStep = 0, packing = null, now, readAt, refreshFail
     <NowInWindow.Provider value>
     <div className={s.body}>
       <div className={s.nowHead}>
-        <h3 className={s.nowTitle}>{shipWords?.title ?? sendNowTitle(plan, draftStep, packing, transportView, labelsView)}</h3>
+        <h3 className={s.nowTitle}>{shipWords?.title ?? sendNowTitle(plan, packing, labelsView)}</h3>
         <span className={s.nowRight}>
           {transportRight ?? shipWords?.right}
           {kind === 'pick' && !ended && !transport && !packing && <OptionsCountdown plan={plan} />}
@@ -1042,7 +984,7 @@ function SendBoxes({ plan }: { plan: FbaPlanView }) {
   const [page, setPage] = useState(0)
   const size = 25
   if (all.length === 0) {
-    return <p className={s.note}>{plan.status === 'DRAFT' ? 'Not sent to Amazon yet: Amazon names the shipments after Send to Amazon.' : 'Amazon has not named the shipments yet.'}</p>
+    return <p className={s.note}>{plan.status === 'DRAFT' ? 'Not sent to Amazon yet: Amazon names the shipments after “Get Amazon’s price”.' : 'Amazon has not named the shipments yet.'}</p>
   }
   const pages = Math.ceil(all.length / size)
   const at = Math.min(page, pages - 1)
@@ -1087,14 +1029,13 @@ function ReceivingNow(props: Omit<Parameters<typeof SendReceiving>[0], 'titles'>
 
 /* ── the confirms (stacked over the window) ───────────────────────────────────────────────────── */
 
-function AskModal({ ask, plan, error, busy, tracking, onTracking, send, onConfirm, onCancel }: {
+function AskModal({ ask, plan, error, busy, tracking, onTracking, onConfirm, onCancel }: {
   ask: Ask
   plan: FbaPlanView
   error: Notice | null
   busy: string | null
   tracking: TrackingDraft
   onTracking: (typed: TrackingDraft) => void
-  send: { units: number; skus: number; from: string | null; market: string | null; label: string; held: string | null }
   onConfirm: () => void
   onCancel: () => void
 }) {
@@ -1152,13 +1093,6 @@ function AskModal({ ask, plan, error, busy, tracking, onTracking, send, onConfir
     confirmLabel = FBA_SEND_COPY.cancelPlan
     keep = 'Keep the plan'
     danger = true
-    content = <div className="nds-grid-confirm-aside">{words.aside}</div>
-  } else if (ask.kind === 'send') {
-    const words = sendAsk(send.units, send.skus, send.from, send.market)
-    title = words.title
-    subtitle = words.subtitle
-    confirmLabel = send.label
-    held = busyWord ?? send.held
     content = <div className="nds-grid-confirm-aside">{words.aside}</div>
   } else if (ask.kind === 'delete') {
     title = DELETE_ASK.title

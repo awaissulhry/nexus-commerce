@@ -7,11 +7,47 @@
   min-width: 0;
 }
 
-.ages {
+/* From · To · Ready on one line; a phone keeps From and To side by side, the day under them. */
+.where {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--nds-space-12);
+  min-width: 0;
+}
+
+@media (max-width: 720px) {
+  .where {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Add SKUs on the left, what the send holds on the right. */
+.options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nds-space-8) var(--nds-space-16);
+}
+
+.totals {
   margin: 0;
-  align-self: flex-end;
-  color: var(--nds-text-2);
-  font-size: var(--nds-font-size-sm);
+  color: var(--nds-text);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.owners {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--nds-space-8) var(--nds-space-20);
+}
+
+.rowActions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-4);
 }
 
 .send {

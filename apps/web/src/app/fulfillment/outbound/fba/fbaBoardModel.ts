@@ -182,7 +182,7 @@ export function railSteps(plan: FbaPlanView, opts: RailOptions): MilestoneStep[]
 
 /* ── the cards ────────────────────────────────────────────────────────────────────────────────── */
 
-export type CardActionId = 'open' | 'pick' | 'newOptions' | 'confirmShipped' | 'send' | 'delete' | 'pack' | 'retry' | 'copy'
+export type CardActionId = 'open' | 'pick' | 'newOptions' | 'confirmShipped' | 'delete' | 'pack' | 'retry' | 'copy'
 export interface CardAction { id: CardActionId; label: string; primary: boolean; /** Drawn but held, with its reason ("Coming later"). */ held?: string }
 export type CardPill = { kind: 'pill'; tone: 'warning' | 'danger' | 'info' | 'neutral' | 'success'; words: string } | { kind: 'tag'; tone: 'neutral'; words: string }
 export interface CardLine { text: string; strong?: string; tone?: 'muted' | 'warn' | 'bad'; /** A carrier line (board O25: a truck before it). */ carrier?: boolean }
@@ -316,7 +316,7 @@ export function boardCard(plan: FbaPlanView, opts: RailOptions): BoardCard {
     switch (plan.status) {
       case 'WAITING_FOR_CHOICE': {
         const ended = f.optionsEndInMs !== null && f.optionsEndInMs <= 0
-        card.lead = ended ? 'Get new options' : 'Pick placement'
+        card.lead = ended ? 'Ask Amazon again' : 'Amazon’s price is ready'
         card.pill = ended
           ? { kind: 'pill', tone: 'danger', words: 'Options ended' }
           : f.optionsEndInMs !== null ? { kind: 'pill', tone: f.optionsEndInMs <= FBA_PHASE_SLA.pick.late ? 'danger' : 'warning', words: `Options end in ${countdownText(f.optionsEndInMs)}` } : null
@@ -328,13 +328,13 @@ export function boardCard(plan: FbaPlanView, opts: RailOptions): BoardCard {
         } else if (opts2.length) card.lines.push({ text: plural(opts2.length, 'option') })
         // The last booking did not go (Amazon named another price): why.
         if (plan.message) card.lines.push({ text: plan.message, tone: 'muted' })
-        card.actions = [{ id: ended ? 'newOptions' : 'pick', label: ended ? 'Get new options' : 'Pick placement', primary: true }]
+        card.actions = [{ id: ended ? 'newOptions' : 'pick', label: ended ? 'Ask Amazon again' : 'See the price', primary: true }]
         return card
       }
       case 'DRAFT':
-        card.lead = 'Send to Amazon'
+        card.lead = 'Continue'
         card.pill = { kind: 'tag', tone: 'neutral', words: 'Draft' }
-        card.actions = [{ id: 'delete', label: 'Delete draft', primary: false }, { id: 'send', label: 'Send to Amazon', primary: true }]
+        card.actions = [{ id: 'delete', label: 'Delete draft', primary: false }, { id: 'open', label: 'Continue', primary: true }]
         return card
       case 'READY_TO_SHIP':
         card.lead = 'Pack & mark shipped'

@@ -8,6 +8,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 
 import type { FbaPlanView } from '@nexus/shared/fba-send'
+import { startForm, summarize } from '@/app/products/[id]/edit/_studio/matrix/fba/sendToFba'
 import { planActions } from './fbaShipments'
 
 vi.mock('next/navigation', () => ({ usePathname: () => '/fulfillment/outbound/fba', useSearchParams: () => new URLSearchParams('') }))
@@ -23,6 +24,7 @@ vi.mock('@/design-system/patterns', async (original) => ({
 }))
 
 const { FbaPlanModal, PlanOverview, PlanShipments, PlanTimeline } = await import('./FbaPlanModal')
+const { SendQuantities } = await import('./send/SendQuantities')
 
 /** The actors as the plan read carries them today: an e-mail and a user id. Neither may reach the screen. */
 const EMAIL = 'sara.m@example-shop.it'
@@ -47,6 +49,46 @@ const plan = (over: Partial<FbaPlanView> = {}): FbaPlanView => ({
 
 const html = (el: ReturnType<typeof createElement>) => renderToStaticMarkup(el)
 const noop = () => {}
+
+const windowOf = (p: FbaPlanView, isOwner: boolean | null, heldReason: string | null = null) => html(createElement(FbaPlanModal, {
+  open: true, plan: p, loading: false, error: null, onRetryRead: noop, readAt: null, tab: 'overview', nav: {}, onClose: noop, heldReason, isOwner,
+  onApplied: noop, onChanged: noop, onGone: noop, onNotice: noop, returnFocusTo: () => null,
+} as never))
+const buttons = (out: string) => (out.match(/<button[^]*?<\/button>/g) ?? [])
+
+describe('a draft: one list, one press', () => {
+  const draft = plan({ status: 'DRAFT', step: null, shipments: [], confirmedAt: null, confirmedBy: null, units: 36, skus: 4, can: { ...plan().can, edit: true, send: true, discard: true } })
+  const sku = (productId: string, free: number) => ({
+    productId, sku: productId, msku: productId, name: `Jacket ${productId}`, caseSizes: [], unitWeightKg: 1.9, unit: { lengthCm: 50, widthCm: 40, heightCm: 10 }, onHand: free, free, freeSealed: [], freeLoose: free,
+    prepOwner: null, labelOwner: null, openPlanUnits: 0,
+  })
+  const line = (productId: string, looseUnits: number) => ({ productId, cases: [], looseUnits })
+  const sendDraft = {
+    market: 'IT', markets: [{ code: 'IT', marketplaceId: 'm', name: 'Amazon IT', accountId: 'a' }], from: { locationId: 'l', code: 'IT-MAIN', name: 'Main' },
+    locations: [{ locationId: 'l', code: 'IT-MAIN', name: 'Main', town: 'Riccione' }], address: { missing: [], summary: '' }, readyToShipOn: '2026-12-23', today: '2026-12-22',
+    mixedBox: { lengthCm: 60, widthCm: 40, heightCm: 40, emptyKg: 1, maxKg: 22.5 }, skus: [sku('BLK-M', 10), sku('BLK-L', 31)], lines: [line('BLK-M', 4), line('BLK-L', 25)],
+  } as never
+
+  it('the window has one primary button, "Get Amazon’s price", and no Next, no tabs, no second list', () => {
+    const out = windowOf(draft, true)
+    const primary = buttons(out).filter((b) => /nds-btn[^"]*primary/.test(b))
+    expect(primary).toHaveLength(1)
+    expect(primary[0]).toContain('Get Amazon’s price')
+    expect(out).not.toMatch(/Next:|role="tablist"|Send to Amazon/)
+  })
+
+  it('around the list: From, To, Ready, Add SKUs, who preps, the box, the total (the grid draws its rows in a browser only)', () => {
+    const form = startForm(sendDraft)
+    const parts = {
+      draft: sendDraft, form, summary: summarize(sendDraft, form), reading: false, disabled: false, onForm: noop, need: { facts: null, error: null, again: noop },
+      onFrom: noop, onMarket: noop, onAdd: noop, onRemove: noop,
+    }
+    const out = html(createElement(SendQuantities, { plan: draft, parts, now: 0 } as never))
+    for (const words of ['From', 'To', 'Ready', 'Add SKUs', 'We prep and label', 'Loose units go in', '2 SKUs · 29 units']) expect(out).toContain(words)
+    // Why is closed until it is pressed: a short page.
+    expect(out).not.toMatch(/aria-expanded="true"/)
+  })
+})
 
 describe('the plan window', () => {
   it('Overview: the plan card, Also in Nexus, the ready-to-ship sentence', () => {
@@ -114,11 +156,6 @@ describe('a send that stands at a packing fee (Owner, 2026-12-17)', () => {
     status: 'FAILED', step: 'PACK', confirmedAt: null, shipments: [], message: 'the same words', packingFee: { offered } as never,
     steps: [{ step: 'PACK', call: null, operationId: null, shipmentId: null, startedAt: '2026-12-17T09:00:00Z', finishedAt: '2026-12-17T09:00:00Z', result: 'FAILED', problems: [], note: null }],
   })
-  const windowOf = (p: FbaPlanView, isOwner: boolean | null, heldReason: string | null = null) => html(createElement(FbaPlanModal, {
-    open: true, plan: p, loading: false, error: null, onRetryRead: noop, readAt: null, tab: 'overview', nav: {}, onClose: noop, heldReason, isOwner,
-    onApplied: noop, onChanged: noop, onGone: noop, onNotice: noop, returnFocusTo: () => null,
-  } as never))
-  const buttons = (out: string) => (out.match(/<button[^]*?<\/button>/g) ?? [])
   const offered = { packingOptionId: 'po-1', feeCents: 1250, currency: 'EUR' }
 
   it('the Owner: a warning and one button with the price; no "Amazon refused", no "Try again"', () => {

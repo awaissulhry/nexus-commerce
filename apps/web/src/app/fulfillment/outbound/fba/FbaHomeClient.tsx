@@ -301,7 +301,6 @@ export default function FbaHomeClient() {
     setNotice(null)
     switch (action) {
       case 'retry': void retry(card); return
-      case 'send': go({ plan: card.id, tab: 'overview', ask: 'send' }); return
       case 'delete': go({ plan: card.id, tab: 'overview', ask: 'delete' }); return
       case 'confirmShipped': go({ plan: card.id, tab: 'overview', ask: 'ship' }); return
       // The Now part holds the boxes, the hold and Mark shipped (board F09).

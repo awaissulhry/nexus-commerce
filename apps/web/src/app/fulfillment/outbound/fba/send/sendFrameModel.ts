@@ -2,9 +2,9 @@
  * Outbound › FBA — the send window's frame (FBA v3 FW-27; boards design/fba-v3/F58 FbaSendTabs, F59 FbaSendStates, and
  * the rail of F50–F57). Pure and tested.
  *
- *   rail     8 steps in the order Amazon's v2024 API needs (boxes before placement): Quantities · Cartons · Pack & weigh ·
- *            Placement · Transport · Labels · Ship & track · Receiving. The current step says who acts: "Your turn",
- *            "Nexus is on it" or "Amazon"; a done step carries its one-line result ("217 units · 5 SKUs").
+ *   rail     one step per press (easy send): Units · Price · Book · Labels · Shipped, then Receiving. What Amazon does in
+ *            between (plan, packing, boxes, where it goes, quotes) is the wait inside Price. The current step says who acts:
+ *            "Your turn", "Nexus is on it" or "Amazon"; a done step carries its one-line result ("217 units · 5 SKUs").
  *   tabs     Now · SKUs n · Boxes n · Costs · Activity — sections of ONE scroll (lead R-V9). The ids stay the old `?tab=`
  *            values (overview, skus, shipments, timeline) plus `costs`, so a saved address still lands.
  *   pill     the window's state word (F59): Waiting for Amazon · Failed · Your pick · Options ended · In transit · 1 of 2 …
@@ -15,7 +15,7 @@
  * Nothing here adds money up: the Costs rows read the server's `plan.costs` and the booked quotes.
  */
 import { FBA_NOT_AT_AMAZON, fbaPackingFeePrice, fbaPackingFeeWords, fbaUnknownConfirm } from '@nexus/shared/fba-booking'
-import { fbaAutoStopped, type FbaAmazonProblem, type FbaPackingFeeOffer, type FbaPlanStep, type FbaPlanStepEntry, type FbaPlanView } from '@nexus/shared/fba-send'
+import { fbaAutoStopped, type FbaAmazonProblem, type FbaPackingFeeOffer, type FbaPlanStep, type FbaPlanView } from '@nexus/shared/fba-send'
 
 import type { MilestoneStep } from '@/design-system/components/MilestoneTracker'
 
@@ -28,78 +28,65 @@ const TIME_ZONE = 'Europe/Rome'
 
 /* ── the rail ─────────────────────────────────────────────────────────────────────────────────── */
 
-export const SEND_STEPS = ['Quantities', 'Cartons', 'Pack & weigh', 'Placement', 'Transport', 'Labels', 'Ship & track', 'Receiving'] as const
-export type SendStepIndex = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7
+export const SEND_STEPS = ['Units', 'Price', 'Book', 'Labels', 'Shipped', 'Receiving'] as const
+export type SendStepIndex = 0 | 1 | 2 | 3 | 4 | 5
 
 /** Who acts on the current step (board F50 note): a person here, Nexus by itself, or Amazon. */
 export type SendWho = 'you' | 'nexus' | 'amazon'
 export const WHO_WORDS: Readonly<Record<SendWho, string>> = { you: 'Your turn', nexus: 'Nexus is on it', amazon: 'Amazon' }
 
-/** The rail step a runner step belongs to (boxes go to Amazon inside Placement: "Boxes sent ✓ · Placement options · Quotes"). */
+/** The rail step a runner step belongs to. */
 const STEP_OF_RUNNER: Readonly<Record<FbaPlanStep, SendStepIndex>> = {
-  CREATE: 2, PACK: 2, BOXES: 3, PLACE: 3, QUOTE: 3, CONFIRM: 4, LABELS: 5, TRACKING: 6, CANCEL: 2,
+  CREATE: 1, PACK: 1, BOXES: 1, PLACE: 1, QUOTE: 1, CONFIRM: 2, LABELS: 3, TRACKING: 4, CANCEL: 1,
 }
 
-/** The runner steps that make up one rail step's wait, with their words (F59 "Boxes sent ✓ · Placement options … · Quotes"). */
+/** The runner steps that make up one rail step's wait, with their words ("Plan made ✓ · Packing … · Boxes"). */
 export const WAIT_PARTS: Partial<Record<SendStepIndex, ReadonlyArray<{ step: FbaPlanStep; words: string }>>> = {
-  2: [{ step: 'CREATE', words: 'Plan made' }, { step: 'PACK', words: 'Packing options' }],
-  3: [{ step: 'BOXES', words: 'Boxes sent' }, { step: 'PLACE', words: 'Placement options' }, { step: 'QUOTE', words: 'Quotes' }],
-  4: [{ step: 'CONFIRM', words: 'Pick confirmed' }],
-  5: [{ step: 'LABELS', words: 'Labels' }],
+  1: [
+    { step: 'CREATE', words: 'Plan made' }, { step: 'PACK', words: 'Packing' }, { step: 'BOXES', words: 'Boxes' },
+    { step: 'PLACE', words: 'Where it goes' }, { step: 'QUOTE', words: 'Carrier prices' },
+  ],
+  2: [{ step: 'CONFIRM', words: 'Booked' }],
+  3: [{ step: 'LABELS', words: 'Labels' }],
 }
 
 /**
- * A draft's step in the window (FW-29, FW-30): Quantities, Cartons after "Next: cartons", Pack & weigh after "Next: pack &
- * weigh". They are the person's work on the same DRAFT (the server has no step for them), so the window holds it; every
- * other state comes from the plan.
- */
-export type DraftStep = 0 | 1 | 2
-
-/**
- * Where the plan is on the rail, and who acts there. CLOSED = every step done (current null). `packing` (FW-30): a plan at
- * BOXES whose real boxes the packing station still holds is on Pack & weigh, the person's turn.
+ * Where the plan is on the rail, and who acts there. CLOSED = every step done (current null). `packing` (FW-30): the
+ * packing station holds the boxes (never a step of its own: a draft stays on Units, a plan at BOXES on Price), the
+ * person's turn.
  */
 export function sendStep(
   plan: Pick<FbaPlanView, 'status' | 'step' | 'steps'> & Partial<Pick<FbaPlanView, 'confirmedBy'>>,
-  draftStep: DraftStep = 0,
   packing = false,
-  /** FW-32: the window holds the plan on Transport — the carrier pick after "Pick option A", or a booking whose void
-   *  window is open until "Next: labels" (see sendTransportModel). */
-  transport = false,
   /** FW-33: a plan ready to ship whose labels are not printed (or the window holds it there): Labels, your turn. */
   labels = false,
   /** FW-35: one shipment reached Amazon while another is still in transit (the plan is SHIPPED): Receiving. */
   receiving = false,
 ): { index: SendStepIndex | null; who: SendWho } {
-  if (packing && plan.status !== 'DRAFT') return { index: 2, who: 'you' }
-  if (transport) return { index: 4, who: 'you' }
-  if (labels && plan.status === 'READY_TO_SHIP') return { index: 5, who: 'you' }
+  if (packing && plan.status !== 'DRAFT') return { index: 1, who: 'you' }
+  if (labels && plan.status === 'READY_TO_SHIP') return { index: 3, who: 'you' }
   const atRunner = (fallback: SendStepIndex): SendStepIndex => {
     const step = plan.step ?? [...plan.steps].reverse().find((e) => e.step !== 'CANCEL')?.step ?? null
     return step && step !== 'CANCEL' ? STEP_OF_RUNNER[step] : fallback
   }
   switch (plan.status) {
-    case 'DRAFT': return { index: draftStep, who: 'you' }
-    case 'QUEUED': case 'CREATING': return { index: 2, who: 'nexus' }
-    case 'PACKING': return { index: 2, who: 'amazon' }
-    case 'BOXES': case 'PLACING': case 'QUOTING': return { index: 3, who: 'amazon' }
-    case 'WAITING_FOR_CHOICE': return { index: 3, who: 'you' }
-    // F54: Auto within limits picked, so Nexus is booking; a person's pick waits on Amazon.
-    case 'CONFIRMING': return { index: 4, who: plan.confirmedBy?.startsWith('auto:') ? 'nexus' : 'amazon' }
-    case 'LABELS': return { index: 5, who: 'nexus' }
-    case 'READY_TO_SHIP': return { index: 6, who: 'you' }
-    case 'SHIPPED': return { index: receiving ? 7 : 6, who: 'amazon' }
-    case 'AT_AMAZON': return { index: 7, who: 'amazon' }
+    case 'DRAFT': return { index: 0, who: 'you' }
+    case 'QUEUED': case 'CREATING': return { index: 1, who: 'nexus' }
+    case 'PACKING': case 'BOXES': case 'PLACING': case 'QUOTING': return { index: 1, who: 'amazon' }
+    case 'WAITING_FOR_CHOICE': return { index: 2, who: 'you' }
+    // F54: Auto within limits picked, so Nexus is booking; a person's booking waits on Amazon.
+    case 'CONFIRMING': return { index: 2, who: plan.confirmedBy?.startsWith('auto:') ? 'nexus' : 'amazon' }
+    case 'LABELS': return { index: 3, who: 'nexus' }
+    case 'READY_TO_SHIP': return { index: 4, who: 'you' }
+    case 'SHIPPED': return { index: receiving ? 5 : 4, who: 'amazon' }
+    case 'AT_AMAZON': return { index: 5, who: 'amazon' }
     case 'CLOSED': return { index: null, who: 'amazon' }
-    case 'FAILED': return { index: atRunner(3), who: 'you' }
-    case 'HELD': return { index: atRunner(2), who: 'nexus' }
+    case 'FAILED': return { index: atRunner(1), who: 'you' }
+    case 'HELD': return { index: atRunner(1), who: 'nexus' }
     case 'CANCELLING': case 'CANCELLED': return { index: atRunner(0), who: 'nexus' }
     default: return { index: 0, who: 'you' }
   }
 }
-
-const finished = (steps: readonly FbaPlanStepEntry[], step: FbaPlanStep): FbaPlanStepEntry | null =>
-  [...steps].reverse().find((e) => e.step === step && e.result === 'SUCCESS' && e.finishedAt) ?? null
 
 /** "Option A" — the placement the plan confirmed or picked, as the option cards name it. */
 export function optionName(plan: Pick<FbaPlanView, 'options' | 'choice'>): string | null {
@@ -121,12 +108,11 @@ export function timeOrDay(iso: string, now: number, timeZone = TIME_ZONE): strin
   return day(at) === day(now) ? time(iso, timeZone) : `${shortDay(at, now, timeZone)} ${time(iso, timeZone)}`
 }
 
-/** Each step's one-line result (board F59: "217 units · 5 SKUs", "15 boxes · 177 kg", "Weighed 14 Dec", "Option A · 2 FCs"). */
+/** Each step's one-line result ("217 units · 5 SKUs", "15 boxes · 177 kg", "Option A · 2 FCs · UPS"). */
 function stepResults(plan: FbaPlanView, now: number, timeZone: string): Array<string | null> {
   const day = (iso: string | null | undefined) => (iso ? shortDay(Date.parse(iso), now, timeZone) : null)
   const boxes = boxCount(plan)
   const kg = typeof plan.totalWeightKg === 'number' ? `${Math.round(plan.totalWeightKg).toLocaleString('en-GB')} kg` : null
-  const weighed = finished(plan.steps, 'BOXES')
   const fcs = fcsOf(plan)
   const option = optionName(plan)
   const carrier = plan.shipments.map((s) => s.transport?.own?.carrierName ?? s.transport?.carrierName).find(Boolean) ?? null
@@ -135,30 +121,21 @@ function stepResults(plan: FbaPlanView, now: number, timeZone: string): Array<st
   return [
     `${plural(plan.units, 'unit')} · ${plural(Math.max(plan.skus, plan.lines.length), 'SKU')}`,
     [boxes ? plural(boxes, 'box', 'boxes') : null, kg].filter(Boolean).join(' · ') || null,
-    weighed ? `Weighed ${day(weighed.finishedAt)}` : null,
-    [option, fcs.length ? plural(fcs.length, 'FC') : null].filter(Boolean).join(' · ') || null,
-    carrier,
+    [option, fcs.length ? plural(fcs.length, 'FC') : null, carrier].filter(Boolean).join(' · ') || null,
     null,
     shipped ? `Shipped ${day(shipped)}` : null,
     received ? `Checked in ${day(received)}` : null,
   ]
 }
 
-/** The 8-step rail as the DS MilestoneTracker draws it. */
+/** The rail as the DS MilestoneTracker draws it. */
 export function sendRail(plan: FbaPlanView, opts: {
   now: number
   timeZone?: string
-  /** A draft on Cartons (FW-29). */
-  draftStep?: DraftStep
-  /** A draft's carton plan in words ("15 boxes · 177 kg"): Cartons' note, as Amazon's boxes are after the send. */
-  cartons?: string | null
   /** FW-30: the packing station holds the plan's boxes (a plan at BOXES), see sendStep. */
   packing?: boolean
-  /** FW-30: Pack & weigh's note while it is the current step ("since 09:58 · marco"). */
+  /** FW-30: the station's note while it holds the boxes ("since 09:58 · marco"). */
   packingNote?: string | null
-  /** FW-32: the window holds the plan on Transport: Placement's result ("Option A · 2 FCs") and Transport's note
-   *  ("quotes in since 10:44", "booked 10:12"). */
-  transport?: { placement: string | null; note: string | null } | null
   /** FW-33: the plan is on Labels (see sendStep), and the printed run's words once it is past it ("155 labels"). */
   labels?: { at: boolean; note: string | null } | null
   /** FW-37: what the run did with a send it left to a person ("stopped 02:12 by the run"). */
@@ -167,11 +144,9 @@ export function sendRail(plan: FbaPlanView, opts: {
   receiving?: { note: string | null } | null
 }): MilestoneStep[] {
   const timeZone = opts.timeZone ?? TIME_ZONE
-  const { index, who } = sendStep(plan, opts.draftStep ?? 0, opts.packing ?? false, !!opts.transport, opts.labels?.at ?? false, !!opts.receiving)
+  const { index, who } = sendStep(plan, opts.packing ?? false, opts.labels?.at ?? false, !!opts.receiving)
   const results = stepResults(plan, opts.now, timeZone)
-  if (plan.status === 'DRAFT' && opts.cartons) results[1] = opts.cartons
-  if (opts.transport?.placement) results[3] = opts.transport.placement
-  if (opts.labels?.note) results[5] = opts.labels.note
+  if (opts.labels?.note) results[3] = opts.labels.note
   const closed = plan.status === 'CLOSED'
   const ended = optionsEnded(plan, opts.now)
   const since = currentSince(plan, index)
@@ -186,19 +161,18 @@ export function sendRail(plan: FbaPlanView, opts: {
     if (who === 'you') step.yourTurn = true
     // DS NEED S: a "who" tag for Amazon / Nexus; until then the word leads the note line.
     // F54: "Nexus is on it · 02:16" while Auto books (the time Auto confirmed).
-    const nexusAt = who === 'nexus' && i === 4 && plan.confirmedAt ? plan.confirmedAt : null
+    const nexusAt = who === 'nexus' && i === 2 && plan.confirmedAt ? plan.confirmedAt : null
     const whoNote = who === 'you' ? null : `${WHO_WORDS[who]}${since && who === 'amazon' ? ` ${timeOrDay(since, opts.now, timeZone)}` : nexusAt ? ` · ${timeOrDay(nexusAt, opts.now, timeZone)}` : ''}`
     // F50: a draft the nightly run made says so ("made by the 02:00 run").
     const madeBy = i === 0 && plan.source === 'automation' ? `made by the ${time(plan.createdAt, timeZone)} run` : null
-    const packingNote = i === 2 ? opts.packingNote ?? null : null
-    // F53: Placement, the person's pick — since when Amazon's options are in ("options in since 10:42").
+    const packingNote = i <= 1 && opts.packing ? opts.packingNote ?? null : null
+    // The person's turn to book: since when Amazon's price is in ("price in since 10:42").
     const readAt = plan.options?.readAt ?? null
-    const optionsNote = i === 3 && plan.status === 'WAITING_FOR_CHOICE' && readAt && !ended ? opts.stopped ?? `options in since ${timeOrDay(readAt, opts.now, timeZone)}` : null
-    const transportNote = i === 4 ? opts.transport?.note ?? null : null
+    const optionsNote = i === 2 && plan.status === 'WAITING_FOR_CHOICE' && readAt && !ended ? opts.stopped ?? `price in since ${timeOrDay(readAt, opts.now, timeZone)}` : null
     // F56: "MXP5 shipped" while another shipment still waits here.
-    const gone = i === 6 && plan.status === 'READY_TO_SHIP' ? plan.shipments.filter((s) => s.shippedAt && !isAmazonCancelled(s)).map((s) => s.destinationFc || s.shipmentConfirmationId) : []
+    const gone = i === 4 && plan.status === 'READY_TO_SHIP' ? plan.shipments.filter((s) => s.shippedAt && !isAmazonCancelled(s)).map((s) => s.destinationFc || s.shipmentConfirmationId) : []
     const shipNote = gone.length ? `${gone.join(', ')} shipped` : null
-    step.note = [whoNote, results[i] && i <= 1 ? results[i] : null, madeBy, packingNote, optionsNote, transportNote, shipNote, i === 7 ? opts.receiving?.note : null].filter(Boolean).join(' · ') || null
+    step.note = [whoNote, i === 0 ? results[i] : null, madeBy, packingNote, optionsNote, shipNote, i === 5 ? opts.receiving?.note : null].filter(Boolean).join(' · ') || null
     if (ended) step.late = `ended ${time(ended, timeZone)}`
     return step
   })
@@ -228,15 +202,16 @@ export const SEND_TAB_LABELS: Readonly<Record<SendTab, string>> = { overview: 'N
 /** A section's element id in the window's scroll (the `?tab=` target). */
 export const sendSectionId = (tab: SendTab): string => `fba-send-${tab}`
 
-/** The tab row (F58): Now · SKUs 5 · Boxes 15 · Costs · Activity. */
+/** The tab row (F58): Now · SKUs 5 · Boxes 15 · Costs · Activity. A draft has none: its one list is all there is yet. */
 export function sendTabs(plan: Pick<FbaPlanView, 'lines' | 'skus' | 'shipments' | 'status' | 'boxes'>, opts: { packedBoxes?: number | null } = {}): Array<{ id: SendTab; label: string; count?: number }> {
+  if (plan.status === 'DRAFT') return []
   return SEND_TABS.map((id) => {
     if (id === 'skus') return { id, label: SEND_TAB_LABELS[id], count: Math.max(plan.lines.length, plan.skus) }
     // FW-30: before Amazon names the shipments, the plan's boxes are the count (packed or not opened yet, FB-17c), else the
     // packing station's. Not read yet = no number, never 0.
     if (id === 'shipments') {
       const count = boxCount(plan) || Math.max(plan.boxes?.length ?? 0, opts.packedBoxes ?? 0)
-      return { id, label: SEND_TAB_LABELS[id], ...(count || plan.boxes || plan.status === 'DRAFT' ? { count } : {}) }
+      return { id, label: SEND_TAB_LABELS[id], ...(count || plan.boxes ? { count } : {}) }
     }
     return { id, label: SEND_TAB_LABELS[id] }
   })
@@ -251,13 +226,12 @@ export type PillTone = 'neutral' | 'info' | 'success' | 'warning' | 'danger'
 const JOB = new Set(['QUEUED', 'CREATING', 'PACKING', 'BOXES', 'PLACING', 'QUOTING', 'CONFIRMING', 'LABELS'])
 
 /** The window's state pill (F58/F59). `unknown` = a write whose answer never came (the key is kept). */
-export function sendPill(plan: FbaPlanView, opts: { now: number; unknown?: boolean; packing?: boolean; booked?: boolean; labels?: 'print' | 'printed' | null; receiving?: string | null }): { words: string; tone: PillTone } {
+export function sendPill(plan: FbaPlanView, opts: { now: number; unknown?: boolean; packing?: boolean; labels?: 'print' | 'printed' | null; receiving?: string | null }): { words: string; tone: PillTone } {
   if (opts.unknown) return { words: 'Outcome unknown', tone: 'warning' }
   // F52: the packing station holds the boxes (a draft on Pack & weigh, or a plan at BOXES): "Packing".
   if (opts.packing) return { words: 'Packing', tone: 'info' }
   if (plan.amazonAhead) return { words: 'Amazon is ahead', tone: 'warning' }
-  // F54: a booking the window shows on Transport (its void window open); Auto within limits booking at CONFIRMING.
-  if (opts.booked) return { words: 'Booked', tone: 'info' }
+  // F54: Auto within limits books at CONFIRMING.
   if (plan.status === 'CONFIRMING' && plan.confirmedBy?.startsWith('auto:')) return { words: 'Booking', tone: 'info' }
   // F55: the label run — to print (amber), printed (blue).
   if (opts.labels) return { words: 'Labels', tone: opts.labels === 'print' ? 'warning' : 'info' }
@@ -269,7 +243,7 @@ export function sendPill(plan: FbaPlanView, opts: { now: number; unknown?: boole
   // Amazon refused nothing: it has only ways to pack that cost a fee.
   if (plan.packingFee) return { words: 'Packing fee', tone: 'warning' }
   if (plan.status === 'FAILED') return { words: 'Failed', tone: 'danger' }
-  if (plan.status === 'WAITING_FOR_CHOICE') return optionsEnded(plan, opts.now) ? { words: 'Options ended', tone: 'warning' } : { words: 'Your pick', tone: 'warning' }
+  if (plan.status === 'WAITING_FOR_CHOICE') return optionsEnded(plan, opts.now) ? { words: 'Prices expired', tone: 'warning' } : { words: 'Your pick', tone: 'warning' }
   // F56: some shipments left while others wait (the plan is still READY_TO_SHIP): "In transit · 1 of 2".
   const live = plan.shipments.filter((s) => !isAmazonCancelled(s))
   const sent = live.filter((s) => s.shippedAt).length
@@ -284,43 +258,37 @@ export function sendPill(plan: FbaPlanView, opts: { now: number; unknown?: boole
 
 /* ── Now: the states ──────────────────────────────────────────────────────────────────────────── */
 
-/** "Now · Amazon is working" · "Now · pick where it goes" · "Now · pick the carrier" · "Now · how many to send" · "Now · booked". */
-export function sendNowTitle(plan: FbaPlanView, draftStep: DraftStep = 0, packing: 'pack' | 'review' | null = null, transport: 'pick' | 'parcel' | 'pallet' | null = null, labels: 'print' | 'printed' | null = null): string {
+/** "Now · what goes to Amazon" · "Now · Amazon is working" · "Now · book it" · "Now · print the labels" · "Now · ready to ship". */
+export function sendNowTitle(plan: FbaPlanView, packing: 'pack' | 'review' | null = null, labels: 'print' | 'printed' | null = null): string {
   // F52: the station's two states — packing the boxes, then every box closed.
   if (packing) return packing === 'review' ? 'Now · check the differences' : 'Now · pack and weigh'
-  // F54: the carrier pick, and a booking that can still be voided.
-  if (transport === 'pick') return 'Now · pick the carrier'
-  if (transport === 'parcel') return 'Now · booked · you can still void it'
-  if (transport === 'pallet') return 'Now · booked · pallet'
   // F55: the label run.
-  if (labels) return labels === 'print' ? 'Now · print everything once' : 'Now · printed'
+  if (labels) return labels === 'print' ? 'Now · print the labels' : 'Now · printed'
   if (plan.status === 'CONFIRMING' && plan.confirmedBy?.startsWith('auto:')) return 'Now · Nexus is booking'
-  const { index, who } = sendStep(plan, draftStep)
+  const { index, who } = sendStep(plan)
   if (who === 'amazon' && JOB.has(plan.status)) return 'Now · Amazon is working'
   if (plan.status === 'HELD') return 'Now · on hold'
   if (fbaAutoStopped(plan)) return 'Now · book the carrier or cancel'
   if (plan.packingFee) return plan.packingFee.offered ? 'Now · accept the packing fee or cancel' : 'Now · cancel the send'
   switch (index) {
-    case 0: return 'Now · how many to send'
-    case 1: return 'Now · cartons'
-    case 2: return who === 'nexus' ? 'Now · Nexus is on it' : 'Now · pack and weigh'
-    case 3: return 'Now · pick where it goes'
-    case 4: return 'Now · pick the carrier'
-    case 5: return 'Now · labels'
-    case 6: return plan.status === 'SHIPPED' ? 'Now · on the way' : 'Now · ready to ship'
-    case 7: return 'Now · at Amazon'
+    case 0: return 'Now · what goes to Amazon'
+    case 1: return who === 'nexus' ? 'Now · Nexus is on it' : 'Now · Amazon’s price'
+    case 2: return 'Now · book it'
+    case 3: return 'Now · labels'
+    case 4: return plan.status === 'SHIPPED' ? 'Now · on the way' : 'Now · ready to ship'
+    case 5: return 'Now · at Amazon'
     default: return plan.status === 'CLOSED' ? 'Now · closed' : 'Now'
   }
 }
 
-/** What Amazon is working on (F59 "Amazon is working out the placement options"). */
+/** What Amazon is working on. */
 const WAIT_TITLE: Readonly<Partial<Record<FbaPlanStep, string>>> = {
   CREATE: 'Nexus is making the plan at Amazon',
   PACK: 'Amazon is working out the packing options',
   BOXES: 'Amazon is checking the boxes',
-  PLACE: 'Amazon is working out the placement options',
-  QUOTE: 'Amazon is working out the carrier quotes',
-  CONFIRM: 'Amazon is confirming the pick',
+  PLACE: 'Amazon is working out where it goes',
+  QUOTE: 'Amazon is working out the carrier prices',
+  CONFIRM: 'Amazon is confirming the booking',
   LABELS: 'Nexus is getting the labels',
 }
 
@@ -328,7 +296,7 @@ export interface WaitPart { words: string; state: 'done' | 'current' | 'todo' }
 export interface SendWait {
   title: string
   parts: WaitPart[]
-  /** "Step 2 of 3 · next check in 4 s. You can close the window: Nexus keeps checking and tells you when it is ready." */
+  /** "Step 4 of 5 · next check in 4 s. You can close this window. The bell tells you when the price is there." */
   line: string
 }
 
@@ -347,8 +315,24 @@ export function sendWait(plan: FbaPlanView, now: number): SendWait | null {
   return {
     title: (runner && WAIT_TITLE[runner]) || 'Amazon is working',
     parts,
-    line: `${head ? `${head}. ` : ''}You can close the window: Nexus keeps checking and tells you when it is ready.`,
+    line: `${head ? `${head}. ` : ''}You can close this window. The bell tells you when the ${index === 1 ? 'price is' : 'labels are'} there.`,
   }
+}
+
+/* ── the draft's one press ────────────────────────────────────────────────────────────────────── */
+
+export const PRICE_COPY = { button: 'Get Amazon’s price', asking: 'Asking Amazon…' } as const
+
+/**
+ * What "Get Amazon's price" does, said above it (no pop-up asks). `writesOn` false = the server sends nothing to Amazon
+ * now: said before the press; null = not read, the server says it after the press as before. null = nothing to send yet.
+ */
+export function priceWords(o: { units: number; from: string | null; writesOn: boolean | null }): { off: boolean; text: string } | null {
+  if (o.units <= 0) return null
+  const hold = `${plural(o.units, 'unit')}${o.from ? ` at ${o.from}` : ''}`
+  return o.writesOn === false
+    ? { off: true, text: `Nothing goes to Amazon: sending is switched off on the server. The button only holds ${hold}; the send waits.` }
+    : { off: false, text: `Holds ${hold}. Free to cancel until you book.` }
 }
 
 /** What Amazon refused, by the failed step (F59 "Amazon refused the boxes"). */
@@ -404,11 +388,11 @@ export const PACKING_FEE_ASK = {
 /** "FBA15K…U000014": the first 6 and the last 7 of a long Amazon id. */
 export const shortId = (id: string): string => (id.length > 14 ? `${id.slice(0, 6)}…${id.slice(-7)}` : id)
 
-/** The placement options lapsed (F59). */
+/** Amazon's prices lapsed (F59). */
 export function endedBanner(at: string, opts: { timeZone?: string } = {}): { title: string; text: string } {
   return {
-    title: `The placement options ended at ${time(at, opts.timeZone ?? TIME_ZONE)}`,
-    text: 'Amazon lets options lapse. The weighed boxes are kept; ask again for new options (fees may change).',
+    title: 'Amazon’s prices have expired',
+    text: `They ended at ${time(at, opts.timeZone ?? TIME_ZONE)}. Nothing was booked and the boxes are kept: ask again for new prices.`,
   }
 }
 

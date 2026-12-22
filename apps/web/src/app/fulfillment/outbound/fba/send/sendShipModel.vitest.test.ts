@@ -53,7 +53,7 @@ describe('partnered: Amazon gives the tracking', () => {
   })
   it('the frame: pill, rail note, events, footer words', () => {
     expect(sendPill(p, { now: NOW }).words).toBe('In transit · 1 of 2')
-    expect(sendRail(p, { now: NOW })[6].note).toBe('MXP5 shipped')
+    expect(sendRail(p, { now: NOW })[4].note).toBe('MXP5 shipped')
     expect(shipEvents(p, NOW)).toEqual([expect.objectContaining({ title: 'MXP5 marked shipped · 8 boxes', detail: 'Own stock moved: 175 units left IT-MAIN. The hold became a shipment.' })])
     expect(footerNote(cards)).toBe('Partnered: tracking comes from Amazon, nobody types it')
     const gone = plan([mxp], { status: 'SHIPPED' })

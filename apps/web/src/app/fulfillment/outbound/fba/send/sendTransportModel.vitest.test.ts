@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { FbaPlacementOption, FbaPlanView, FbaTransportOption } from '@nexus/shared/fba-send'
 
 import { withOwn } from '@/app/products/[id]/edit/_studio/matrix/fba/plansDrawer'
-import { sendNowTitle, sendPill, sendRail, sendStep } from './sendFrameModel'
+import { sendNowTitle, sendPill, sendStep } from './sendFrameModel'
 import {
   ownerFeeHeld,
   autoBooking, bookWords, carrierCards, dayRangeWords, pickedKind, startPicks, stoppedBooking, transportBooked, transportLine, transportNote, voidPillWords, voidUsed,
@@ -228,26 +228,15 @@ describe('the void window bar (time used of the window)', () => {
   })
 })
 
-describe('the frame on Transport', () => {
-  it('the window holds the plan on Transport (your turn); Auto booking is Nexus on it', () => {
-    expect(sendStep(plan(), 0, false, true)).toEqual({ index: 4, who: 'you' })
-    expect(sendStep(plan({ status: 'CONFIRMING', confirmedBy: 'auto:dec1' }))).toEqual({ index: 4, who: 'nexus' })
-    expect(sendStep(plan({ status: 'CONFIRMING', confirmedBy: 'anna' }))).toEqual({ index: 4, who: 'amazon' })
+describe('the frame while the carrier is booked', () => {
+  it('Book: a person\'s booking waits on Amazon, Auto\'s booking is Nexus on it', () => {
+    expect(sendStep(plan({ status: 'CONFIRMING', confirmedBy: 'auto:dec1' }))).toEqual({ index: 2, who: 'nexus' })
+    expect(sendStep(plan({ status: 'CONFIRMING', confirmedBy: 'anna' }))).toEqual({ index: 2, who: 'amazon' })
     expect(autoBooking(plan({ status: 'CONFIRMING', confirmedBy: 'auto:dec1' }))).toBe(true)
   })
 
-  it('the rail: Placement done with the picked option, Transport your turn with its note', () => {
-    const rail = sendRail(plan(), { now: NOW, timeZone: TZ, transport: { placement: 'Option A · 2 FCs', note: 'quotes in since 10:44' } })
-    expect(rail[3]).toMatchObject({ state: 'done', note: 'Option A · 2 FCs' })
-    expect(rail[4]).toMatchObject({ state: 'current', yourTurn: true, note: 'quotes in since 10:44' })
-  })
-
   it('the titles and the pill', () => {
-    expect(sendNowTitle(plan(), 0, null, 'pick')).toBe('Now · pick the carrier')
-    expect(sendNowTitle(plan(), 0, null, 'parcel')).toBe('Now · booked · you can still void it')
-    expect(sendNowTitle(plan(), 0, null, 'pallet')).toBe('Now · booked · pallet')
     expect(sendNowTitle(plan({ status: 'CONFIRMING', confirmedBy: 'auto:dec1' }))).toBe('Now · Nexus is booking')
-    expect(sendPill(plan({ status: 'LABELS' }), { now: NOW, booked: true })).toEqual({ words: 'Booked', tone: 'info' })
     expect(sendPill(plan({ status: 'CONFIRMING', confirmedBy: 'auto:dec1' }), { now: NOW })).toEqual({ words: 'Booking', tone: 'info' })
   })
 })

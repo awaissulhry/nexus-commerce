@@ -9,7 +9,7 @@ import { OUTBOUND_AREA } from '../_lib/outboundRoutes'
 import {
   NEW_DRAFT, TEAMMATE, draftMarket, marketHeld, writeOutcome,
   NOTICES, R4, WRITES_OFF_WORDS, activityItems, withoutCodeNames, addedSkus, cancelAsk, cardAskOnce, cardAskStep, failedWords, fnskuHref, heldBanner, heldWords, linesOfPlan,
-  linesWithAdded, overviewItems, planActions, planHead, productChoices, productSearchUrl, sendAsk, shipAsk, shipmentCards,
+  linesWithAdded, overviewItems, planActions, planHead, productChoices, productSearchUrl, shipAsk, shipmentCards,
   statusPill, statusWord,
 } from './fbaShipments'
 
@@ -177,7 +177,7 @@ describe('a write\'s answer', () => {
     for (const status of [502, 503, 504]) expect(writeOutcome(status, { error: 'x' })).toBe('unknown')
     expect(writeOutcome(500, null)).toBe('unknown')
     expect(writeOutcome(409, { error: 'The same request is still running. Wait.' })).toBe('unknown')
-    expect(NOTICES.unknown('Send to Amazon')).toEqual({ tone: 'warning', title: 'Outcome unknown', description: 'No clear answer from Nexus. Press Send to Amazon again: it cannot run twice.' })
+    expect(NOTICES.unknown('Get Amazon’s price')).toEqual({ tone: 'warning', title: 'Outcome unknown', description: 'No clear answer from Nexus. Press Get Amazon’s price again: it cannot run twice.' })
   })
 
   it('the server\'s own no is refused; 2xx is ok', () => {
@@ -212,8 +212,8 @@ describe('the confirms ask once, with the facts', () => {
     expect(cancelAsk(plan({ steps: confirm({ result: 'SUCCESS' }) })).aside).toMatch(/Amazon may charge/)
   })
 
-  it('Send to Amazon: the SKUs, units, From and To', () => {
-    expect(sendAsk(7, 2, 'IT-MAIN', 'DE').subtitle).toBe('2 SKUs · 7 units from IT-MAIN to Amazon DE')
+  it('Get Amazon\'s price asks nothing first: the notice after it says what is held and who tells you', () => {
+    expect(NOTICES.asked(36, 'IT-MAIN')).toMatchObject({ title: 'Amazon is asked for its price', description: '36 units are held at IT-MAIN. The bell tells you when the price is there.' })
   })
 
   it('the notices after a press', () => {
@@ -307,18 +307,13 @@ describe('a board card\'s action asked in the window (?do=) — audit V MUST: th
     expect(cardAskOnce('pl1:ship', 'pl2', 'ship').act).toBe(true)
   })
 
-  it('the step: ship asks for the shipment that can ship; delete asks on a draft; a held send says why and opens Lines', () => {
-    expect(cardAskStep('ship', plan(), { heldReason: null, sendHeld: null })).toEqual({ ask: { kind: 'ship', shipmentId: 's1' }, section: null, why: null })
-    expect(cardAskStep('delete', draftPlan(), { heldReason: null, sendHeld: null }).ask).toEqual({ kind: 'delete' })
-    expect(cardAskStep('send', draftPlan(), { heldReason: null, sendHeld: null }).ask).toEqual({ kind: 'send' })
-    // Audit V MUST: "Send to Amazon" opened the window and dropped the ask in silence.
-    expect(cardAskStep('send', draftPlan(), { heldReason: null, sendHeld: 'No Amazon account sells in DE' }))
-      .toEqual({ ask: null, section: 'skus', why: 'No Amazon account sells in DE' })
-    // No permission: never asks, says why.
-    expect(cardAskStep('ship', plan(), { heldReason: 'Needs Manage FBA inbound', sendHeld: null })).toEqual({ ask: null, section: null, why: 'Needs Manage FBA inbound' })
+  it('the step: ship asks for the shipment that can ship; delete asks on a draft; without the permission it says why', () => {
+    expect(cardAskStep('ship', plan(), { heldReason: null })).toEqual({ ask: { kind: 'ship', shipmentId: 's1' }, why: null })
+    expect(cardAskStep('delete', draftPlan(), { heldReason: null }).ask).toEqual({ kind: 'delete' })
+    expect(cardAskStep('ship', plan(), { heldReason: 'Needs Manage FBA inbound' })).toEqual({ ask: null, why: 'Needs Manage FBA inbound' })
     // Moved on (already shipped): just opens.
     const shipped = plan({ status: 'SHIPPED', shipments: [shipment({ shippedAt: '2026-12-11T09:36:00Z' })] })
-    expect(cardAskStep('ship', shipped, { heldReason: null, sendHeld: null }).ask).toBeNull()
+    expect(cardAskStep('ship', shipped, { heldReason: null }).ask).toBeNull()
   })
 
   it('the window guards the effect with cardAskOnce (the source, as apps/web has no DOM renderer)', () => {

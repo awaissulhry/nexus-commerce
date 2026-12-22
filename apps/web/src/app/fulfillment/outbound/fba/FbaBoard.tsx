@@ -243,10 +243,10 @@ function LaneColumn({ lane, cards, count, allClearWords, one, phone, filtered, o
 }
 
 const ACTION_ICON: Partial<Record<CardActionId, typeof ArrowRight>> = {
-  pick: ChevronRight, pack: ChevronRight, send: ArrowRight, confirmShipped: Check, retry: RefreshCw, newOptions: RefreshCw, copy: Copy,
+  pick: ChevronRight, pack: ChevronRight, open: ArrowRight, confirmShipped: Check, retry: RefreshCw, newOptions: RefreshCw, copy: Copy,
 }
 /** Writes that need the "Manage FBA inbound" permission (Open never does). */
-const WRITES = new Set<CardActionId>(['send', 'delete', 'confirmShipped', 'retry', 'pack', 'pick', 'newOptions'])
+const WRITES = new Set<CardActionId>(['delete', 'confirmShipped', 'retry', 'pack', 'pick', 'newOptions'])
 
 const PlanCard = memo(function PlanCard({ card, onAction, busy, heldReason }: { card: BoardCard; onAction: (card: BoardCard, action: CardActionId) => void; busy: boolean; heldReason: string | null }) {
   const primary = card.actions.find((a) => a.primary)

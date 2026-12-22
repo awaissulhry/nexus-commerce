@@ -9,7 +9,7 @@
  *   ?exceptions=all[&code=]                  Today's "All exceptions" (FW-22, board F35): every card, one kind with `code`
  *   ?q= · ?market=IT,DE · ?from=IT-MAIN       the board's search and filters
  *   ?plan=<id>&tab=                           the plan window, on top of any view
- *   ?do=send|delete|ship                      a card's action that asks in the plan window (dropped once asked)
+ *   ?do=delete|ship                           a card's action that asks in the plan window (dropped once asked)
  * The old tabs `?view=drafts|active|done` still open: drafts → Needs you, active → Amazon working, done → Done.
  * Today is the landing view (FBA v3, Owner pick FA 1). An address with the board's keys and no view (`?lane=`, `?q=`,
  * `?market=`, `?from=` — an older saved Shipments address) still opens Shipments.
@@ -25,7 +25,7 @@ export { FBA_RUN_AT_DEFAULT }
 
 export { FBA_HOME_VIEWS, type FbaHomeView }
 
-export const PLAN_ASKS = ['send', 'delete', 'ship'] as const
+export const PLAN_ASKS = ['delete', 'ship'] as const
 export type PlanAsk = (typeof PLAN_ASKS)[number]
 
 export interface FbaHomeParams {

@@ -172,17 +172,17 @@ describe('the rail: seven phases, your turn, time in the step, late', () => {
 })
 
 describe('the cards (board O25)', () => {
-  it('Pick placement: options end in 21 h; cheapest €184.20 · €0.86 a unit · 3 options; the one action', () => {
+  it('the price is ready: options end in 21 h; cheapest €184.20 · €0.86 a unit · 3 options; the one action', () => {
     const c = boardCard(pick(), OPTS)
-    expect(c.lead).toBe('Pick placement')
+    expect(c.lead).toBe('Amazon’s price is ready')
     expect(c.pill).toEqual({ kind: 'pill', tone: 'warning', words: 'Options end in 21 h' })
     expect(c.sub).toBe('IT-MAIN → Amazon IT · 4 SKUs · 214 units')
     expect(c.lines[0].strong).toMatch(/^Cheapest €184\.20$/)
     expect(c.lines[0].text).toMatch(/^ · €0\.86 a unit · 3 options$/)
-    expect(c.actions).toEqual([{ id: 'pick', label: 'Pick placement', primary: true }])
+    expect(c.actions).toEqual([{ id: 'pick', label: 'See the price', primary: true }])
   })
 
-  it('options ended: the only action is Get new options', () => {
+  it('options ended: the only action is Ask Amazon again', () => {
     const c = boardCard(pick(), { ...OPTS, now: NOW + 22 * H })
     expect(c.pill?.words).toBe('Options ended')
     expect(c.actions.map((a) => a.id)).toEqual(['newOptions'])
@@ -198,13 +198,13 @@ describe('the cards (board O25)', () => {
     expect(c.actions.map((a) => [a.id, a.primary])).toEqual([['open', false], ['confirmShipped', true]])
   })
 
-  it('Send to Amazon: a Draft tag, made by hand, Delete draft + Send to Amazon', () => {
+  it('a draft: the card opens it ("Continue"), or deletes it; the send is pressed in the window', () => {
     const c = boardCard(draft(), OPTS)
-    expect(c.lead).toBe('Send to Amazon')
+    expect(c.lead).toBe('Continue')
     expect(c.pill).toEqual({ kind: 'tag', tone: 'neutral', words: 'Draft' })
     expect(c.sub).toBe('IT-MAIN → Amazon IT · 2 SKUs · 48 units · made by hand')
     expect(c.rail[0]).toMatchObject({ label: 'Draft', since: '2 d', yourTurn: true })
-    expect(c.actions.map((a) => a.id)).toEqual(['delete', 'send'])
+    expect(c.actions.map((a) => a.id)).toEqual(['delete', 'open'])
   })
 
   it('Pack & mark shipped: hold ending, 3 of 7 boxes tracked', () => {

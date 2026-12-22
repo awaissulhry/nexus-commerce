@@ -81,27 +81,21 @@ export function statusPill(plan: Pick<FbaPlanView, 'status' | 'receiving'>): str
 
 /* ── a board card's action, asked in the window (`?do=`) ──────────────────────────────────────── */
 
-export type CardAsk = 'send' | 'delete' | 'ship'
+export type CardAsk = 'delete' | 'ship'
 export type CardAskStep =
-  | { ask: { kind: 'send' } | { kind: 'delete' } | { kind: 'ship'; shipmentId: string } | null; section: PlanTab | null; why: string | null }
+  | { ask: { kind: 'delete' } | { kind: 'ship'; shipmentId: string } | null; why: string | null }
 
 /**
- * What a board card's action does once its plan is read: the ask to stack, the section to show, and — when it cannot
- * ask — why, in words (never a silent drop: audit V MUST "Send to Amazon does nothing, twice").
- * `sendHeld` = why the draft cannot be sent now (the draft editor's reason), null = it may.
+ * What a board card's action does once its plan is read: the ask to stack, and — when it cannot ask — why, in words
+ * (never a silent drop).
  */
-export function cardAskStep(cardAsk: CardAsk, plan: FbaPlanView, opts: { heldReason: string | null; sendHeld: string | null }): CardAskStep {
+export function cardAskStep(cardAsk: CardAsk, plan: FbaPlanView, opts: { heldReason: string | null }): CardAskStep {
   const acts = planActions(plan)
-  if (opts.heldReason) return { ask: null, section: null, why: opts.heldReason }
-  if (cardAsk === 'send') {
-    if (!acts.draft) return { ask: null, section: null, why: null }
-    if (opts.sendHeld) return { ask: null, section: 'skus', why: opts.sendHeld }
-    return { ask: { kind: 'send' }, section: null, why: null }
-  }
-  if (cardAsk === 'delete') return { ask: acts.draft ? { kind: 'delete' } : null, section: null, why: null }
+  if (opts.heldReason) return { ask: null, why: opts.heldReason }
+  if (cardAsk === 'delete') return { ask: acts.draft ? { kind: 'delete' } : null, why: null }
   const id = plan.amazonAhead?.shipmentId ?? acts.ship?.id ?? null
   const ok = !!id && plan.shipments.some((x) => x.id === id && canShip(plan, x))
-  return { ask: ok ? { kind: 'ship', shipmentId: id! } : null, section: null, why: null }
+  return { ask: ok ? { kind: 'ship', shipmentId: id! } : null, why: null }
 }
 
 /**
@@ -321,14 +315,6 @@ export function cancelAsk(plan: FbaPlanView): { title: string; subtitle: string;
   }
 }
 
-export function sendAsk(units: number, skus: number, from: string | null, market: string | null): { title: string; subtitle: string; aside: string } {
-  return {
-    title: 'Send this draft to Amazon?',
-    subtitle: `${plural(skus, 'SKU')} · ${plural(units, 'unit')} from ${from ?? 'the warehouse'} to Amazon ${market ?? ''}`.trim(),
-    aside: 'Nexus holds these units at the warehouse and starts Amazon\'s steps. You confirm the fulfilment centres and fees with Amazon later; until then a cancel is free.',
-  }
-}
-
 export const DELETE_ASK = {
   title: 'Delete this draft?',
   subtitle: 'Nothing is at Amazon and no unit is held. The SKUs leave the draft.',
@@ -345,9 +331,9 @@ export interface Notice {
 }
 
 export const NOTICES = {
-  created: (skus: number): Notice => ({ tone: 'success', title: `Draft started with ${plural(skus, 'SKU')}`, description: 'Set the quantities, then Send to Amazon. Nothing goes to Amazon before that.' }),
+  created: (skus: number): Notice => ({ tone: 'success', title: `Draft started with ${plural(skus, 'SKU')}`, description: 'Nothing goes to Amazon before “Get Amazon’s price”.' }),
   deleted: (): Notice => ({ tone: 'success', title: 'Draft deleted', description: 'Nothing was at Amazon and no stock was held.' }),
-  sent: (): Notice => ({ tone: 'success', title: 'Sent to Amazon', description: 'The units are held at the warehouse. The plan moves to In progress while Amazon\'s steps run.' }),
+  asked: (units: number, from: string | null): Notice => ({ tone: 'success', title: 'Amazon is asked for its price', description: `${plural(units, 'unit')} ${units === 1 ? 'is' : 'are'} held${from ? ` at ${from}` : ''}. The bell tells you when the price is there.` }),
   cancelled: (plan: FbaPlanView): Notice => ({ tone: 'success', title: 'Plan cancelled at Amazon', description: `${planName(plan)} moved to Done. Its stock holds were released.` }),
   shipped: (s: FbaShipmentView): Notice => ({ tone: 'success', title: `${s.shipmentConfirmationId} marked shipped`, description: `${plural(s.units, 'unit')} left the warehouse: on hand went down, available did not move (they were held for this plan). ${trackingFromAmazon(s) ? 'Amazon\'s carrier gives the tracking.' : 'The tracking goes to Amazon with the next run.'}` }),
   unknown: (verb: string): Notice => ({ tone: 'warning', title: 'Outcome unknown', description: `No clear answer from Nexus. Press ${verb} again: it cannot run twice.` }),
@@ -383,7 +369,13 @@ export function marketHeld(facts: Pick<FbaSendDraft, 'market' | 'markets'>, mark
   return FBA_SEND_COPY.problem.noAccount(market || facts.market)
 }
 
-/* ── New draft: the catalogue search (`GET /api/products?search=`) ────────────────────────────── */
+/* ── Add SKUs: the catalogue search (`GET /api/products?search=`) ─────────────────────────────── */
+
+export const ADD_SKUS = {
+  title: 'Add SKUs',
+  search: 'Search a SKU or a name',
+  none: (from: string) => `No free units of these SKUs at ${from}`,
+} as const
 
 export const NEW_DRAFT = {
   title: 'New draft',

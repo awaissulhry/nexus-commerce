@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { FbaPlanView } from '@nexus/shared/fba-send'
 
 import {
-  PACKING_FEE_ASK, SEND_STEPS, casesWords, endedBanner, optionName, optionsEnded, packingFeeHeld, packingFeeStop, refreshWords, sendBoxRows, sendCostRows, sendNowTitle, sendPill, sendRail, sendRefusal,
+  PACKING_FEE_ASK, SEND_STEPS, casesWords, endedBanner, optionName, optionsEnded, packingFeeHeld, packingFeeStop, priceWords, refreshWords, sendBoxRows, sendCostRows, sendNowTitle, sendPill, sendRail, sendRefusal,
   sendSkuRows, sendStep, sendTabOf, sendTabs, sendWait, shortId, shortTracking, unknownWords,
 } from './sendFrameModel'
 
@@ -39,96 +39,80 @@ const plan = (over: Partial<FbaPlanView> = {}): FbaPlanView => ({
   ...over,
 })
 
-describe('the 8-step rail (F50–F59)', () => {
-  it('the steps in the order Amazon needs them: boxes before placement', () => {
-    expect(SEND_STEPS).toEqual(['Quantities', 'Cartons', 'Pack & weigh', 'Placement', 'Transport', 'Labels', 'Ship & track', 'Receiving'])
+describe('the rail: one step per press, then Amazon receives it', () => {
+  it('the steps are what a person presses for, not Amazon\'s own', () => {
+    expect(SEND_STEPS).toEqual(['Units', 'Price', 'Book', 'Labels', 'Shipped', 'Receiving'])
   })
 
   it('where the plan is, and who acts', () => {
     expect(sendStep(plan({ status: 'DRAFT', step: null }))).toEqual({ index: 0, who: 'you' })
-    expect(sendStep(plan())).toEqual({ index: 3, who: 'amazon' })
-    expect(sendStep(plan({ status: 'WAITING_FOR_CHOICE' }))).toEqual({ index: 3, who: 'you' })
-    expect(sendStep(plan({ status: 'READY_TO_SHIP' }))).toEqual({ index: 6, who: 'you' })
-    expect(sendStep(plan({ status: 'AT_AMAZON' }))).toEqual({ index: 7, who: 'amazon' })
+    expect(sendStep(plan({ status: 'QUEUED', step: null }))).toEqual({ index: 1, who: 'nexus' })
+    expect(sendStep(plan())).toEqual({ index: 1, who: 'amazon' })
+    expect(sendStep(plan({ status: 'WAITING_FOR_CHOICE' }))).toEqual({ index: 2, who: 'you' })
+    expect(sendStep(plan({ status: 'READY_TO_SHIP' }))).toEqual({ index: 4, who: 'you' })
+    expect(sendStep(plan({ status: 'AT_AMAZON' }))).toEqual({ index: 5, who: 'amazon' })
     expect(sendStep(plan({ status: 'CLOSED' })).index).toBeNull()
     // A failed plan sits where it stopped, and waits on a person.
-    expect(sendStep(plan({ status: 'FAILED', step: 'BOXES' }))).toEqual({ index: 3, who: 'you' })
-    expect(sendStep(plan({ status: 'FAILED', step: 'CONFIRM' }))).toEqual({ index: 4, who: 'you' })
+    expect(sendStep(plan({ status: 'FAILED', step: 'BOXES' }))).toEqual({ index: 1, who: 'you' })
+    expect(sendStep(plan({ status: 'FAILED', step: 'CONFIRM' }))).toEqual({ index: 2, who: 'you' })
   })
 
-  it('F59 Amazon async wait: done steps carry their result, the current one says "Amazon 10:42"', () => {
+  it('Amazon works on the price: Units carries its result, Price says "Amazon 10:42"', () => {
     const rail = sendRail(plan(), OPTS)
-    expect(rail.map((s) => s.state)).toEqual(['done', 'done', 'done', 'current', 'todo', 'todo', 'todo', 'todo'])
+    expect(rail.map((s) => s.state)).toEqual(['done', 'current', 'todo', 'todo', 'todo', 'todo'])
     expect(rail[0].note).toBe('217 units · 5 SKUs')
-    expect(rail[1].note).toBe('2 boxes · 177 kg')
-    expect(rail[2].note).toBe('Weighed 14 Dec')
-    expect(rail[3]).toMatchObject({ label: 'Placement', current: true, note: 'Amazon 10:42' })
-    expect(rail[3].yourTurn).toBeUndefined()
+    expect(rail[1]).toMatchObject({ label: 'Price', current: true, note: 'Amazon 10:42' })
+    expect(rail[1].yourTurn).toBeUndefined()
   })
 
-  it('F59 your pick: "Your turn"; options ended: the step is late with "ended 07:56"', () => {
+  it('the price is there: Book is "Your turn", Price carries the boxes; expired: the step is late with "ended 07:56"', () => {
     const pick = plan({ status: 'WAITING_FOR_CHOICE', can: { ...plan().can, choose: true } })
-    expect(sendRail(pick, OPTS)[3]).toMatchObject({ yourTurn: true, current: true })
-    // F53: since when Amazon's options are in.
+    expect(sendRail(pick, OPTS)[1]).toMatchObject({ state: 'done', note: '2 boxes · 177 kg' })
+    expect(sendRail(pick, OPTS)[2]).toMatchObject({ yourTurn: true, current: true })
     const inSince = plan({ status: 'WAITING_FOR_CHOICE', options: { readAt: iso(NOW), expiresAt: iso(NOW + 3_600_000), placements: [] }, can: { ...plan().can, choose: true } })
-    expect(sendRail(inSince, OPTS)[3].note).toBe('options in since 10:42')
-    expect(sendRail({ ...inSince, options: { ...inSince.options!, readAt: '2026-12-13T09:42:00Z' } }, OPTS)[3].note).toBe('options in since 13 Dec 10:42')
+    expect(sendRail(inSince, OPTS)[2].note).toBe('price in since 10:42')
+    expect(sendRail({ ...inSince, options: { ...inSince.options!, readAt: '2026-12-13T09:42:00Z' } }, OPTS)[2].note).toBe('price in since 13 Dec 10:42')
     expect(sendWait(plan({ status: 'CONFIRMING', step: 'CONFIRM', nextCheckAt: new Date(NOW + 86_340_000).toISOString() }), NOW)?.line).toContain('next check in 24 h.')
     const ended = plan({
       status: 'WAITING_FOR_CHOICE', options: { readAt: iso(NOW - 3_600_000), expiresAt: '2026-12-14T06:56:00Z', placements: [] },
       can: { ...plan().can, newOptions: true },
     })
     expect(optionsEnded(ended, NOW)).toBe('2026-12-14T06:56:00Z')
-    expect(sendRail(ended, OPTS)[3].late).toBe('ended 07:56')
-    expect(sendPill(ended, OPTS)).toEqual({ words: 'Options ended', tone: 'warning' })
-    expect(endedBanner('2026-12-14T06:56:00Z', OPTS).title).toBe('The placement options ended at 07:56')
+    expect(sendRail(ended, OPTS)[2].late).toBe('ended 07:56')
+    expect(sendPill(ended, OPTS)).toEqual({ words: 'Prices expired', tone: 'warning' })
+    expect(endedBanner('2026-12-14T06:56:00Z', OPTS)).toEqual({
+      title: 'Amazon’s prices have expired', text: 'They ended at 07:56. Nothing was booked and the boxes are kept: ask again for new prices.',
+    })
   })
 
-  it('F50 a draft of the nightly run: "Your turn", its units, and who made it', () => {
+  it('a draft of the nightly run: "Your turn", its units, and who made it', () => {
     const draft = plan({ status: 'DRAFT', step: null, steps: [], createdAt: '2026-12-14T01:00:00Z' })
     expect(sendRail(draft, OPTS)[0]).toMatchObject({ yourTurn: true, note: '217 units · 5 SKUs · made by the 02:00 run' })
   })
 
-  it('F51 a draft on Cartons: Quantities done with its result, Cartons "Your turn" with the carton plan', () => {
+  it('Pack & weigh is no step: the station holds a draft on Units, a plan at BOXES on Price', () => {
     const draft = plan({ status: 'DRAFT', step: null, steps: [], source: 'manual' as FbaPlanView['source'], shipments: [] })
-    expect(sendStep(draft, 1)).toEqual({ index: 1, who: 'you' })
-    const rail = sendRail(draft, { ...OPTS, draftStep: 1, cartons: '15 boxes · 177 kg' })
-    expect(rail[0]).toMatchObject({ state: 'done', note: '217 units · 5 SKUs' })
-    expect(rail[1]).toMatchObject({ state: 'current', yourTurn: true, note: '15 boxes · 177 kg' })
-    expect(rail[2]!.state).toBe('todo')
-    expect(sendNowTitle(draft, 1)).toBe('Now · cartons')
-    // A sent plan ignores the window's draft step.
-    expect(sendStep(plan(), 1)).toEqual({ index: 3, who: 'amazon' })
-  })
-
-  it('F52 Pack & weigh: a draft on step 3, and a plan at BOXES the packing station holds', () => {
-    const draft = plan({ status: 'DRAFT', step: null, steps: [], source: 'manual' as FbaPlanView['source'], shipments: [] })
-    expect(sendStep(draft, 2)).toEqual({ index: 2, who: 'you' })
-    const rail = sendRail(draft, { ...OPTS, draftStep: 2, cartons: '15 boxes · 177 kg', packingNote: 'since 09:58 · marco' })
-    expect(rail[1]).toMatchObject({ state: 'done', note: '15 boxes · 177 kg' })
-    expect(rail[2]).toMatchObject({ state: 'current', yourTurn: true, note: 'since 09:58 · marco' })
+    expect(sendStep(draft, true)).toEqual({ index: 0, who: 'you' })
+    expect(sendNowTitle(draft, 'pack')).toBe('Now · pack and weigh')
     const boxes = plan({ status: 'BOXES', step: 'BOXES', steps: [] })
-    expect(sendStep(boxes)).toEqual({ index: 3, who: 'amazon' })
-    expect(sendStep(boxes, 0, true)).toEqual({ index: 2, who: 'you' })
-    // FW-30: the station opened again while Amazon makes the options: Pack & weigh, your turn.
-    expect(sendStep(plan(), 0, true)).toEqual({ index: 2, who: 'you' })
+    expect(sendStep(boxes)).toEqual({ index: 1, who: 'amazon' })
+    expect(sendStep(boxes, true)).toEqual({ index: 1, who: 'you' })
+    expect(sendRail(boxes, { ...OPTS, packing: true, packingNote: 'since 09:58 · marco' })[1]).toMatchObject({ state: 'current', yourTurn: true, note: 'since 09:58 · marco' })
     // FW-32: a person stopped the run: no refusal by Amazon.
     const halted = plan({ status: 'FAILED', step: 'CONFIRM', message: 'The run was stopped for this plan: Amazon has the placement, but no carrier is booked' })
     expect(sendRefusal(halted)).toBeNull()
     expect(sendPill(halted, { now: NOW })).toEqual({ words: 'Run stopped', tone: 'warning' })
     expect(sendNowTitle(halted)).toBe('Now · book the carrier or cancel')
-    expect(sendRail(boxes, { ...OPTS, packing: true })[2]).toMatchObject({ state: 'current', yourTurn: true })
     expect(sendPill(boxes, { now: NOW, packing: true })).toEqual({ words: 'Packing', tone: 'info' })
     expect(sendPill(boxes, { now: NOW })).toEqual({ words: 'Waiting for Amazon', tone: 'neutral' })
-    expect(sendNowTitle(boxes, 0, 'pack')).toBe('Now · pack and weigh')
-    expect(sendNowTitle(boxes, 0, 'review')).toBe('Now · check the differences')
+    expect(sendNowTitle(boxes, 'pack')).toBe('Now · pack and weigh')
+    expect(sendNowTitle(boxes, 'review')).toBe('Now · check the differences')
     // Boxes n: Amazon's boxes once named, else the station's real boxes.
     expect(sendTabs({ ...boxes, shipments: [] }, { packedBoxes: 5 }).find((t) => t.id === 'shipments')?.count).toBe(5)
-    // The plan's own boxes count the ones nobody opened; not read = no number, never 0; read and empty = 0, as a draft.
+    // The plan's own boxes count the ones nobody opened; not read = no number, never 0; read and empty = 0.
     expect(sendTabs({ ...boxes, shipments: [], boxes: Array(5).fill({}) }, { packedBoxes: 3 }).find((t) => t.id === 'shipments')?.count).toBe(5)
     expect(sendTabs({ ...boxes, shipments: [] }).find((t) => t.id === 'shipments')).not.toHaveProperty('count')
     expect(sendTabs({ ...boxes, shipments: [], boxes: [] }).find((t) => t.id === 'shipments')?.count).toBe(0)
-    expect(sendTabs({ ...boxes, shipments: [], status: 'DRAFT' }).find((t) => t.id === 'shipments')?.count).toBe(0)
     expect(sendTabs(plan(), { packedBoxes: 5 }).find((t) => t.id === 'shipments')?.count).toBe(2)
   })
 
@@ -136,14 +120,32 @@ describe('the 8-step rail (F50–F59)', () => {
     expect(sendRail(plan({ status: 'CLOSED' }), OPTS).every((s) => s.state === 'done')).toBe(true)
   })
 
-  it('the picked option by its card name, and its FCs', () => {
+  it('the booked option by its card name, and its FCs', () => {
     const p = plan({
-      status: 'CONFIRMING', choice: { placementOptionId: 'a', transport: [] } as unknown as FbaPlanView['choice'],
+      status: 'LABELS', step: 'LABELS', choice: { placementOptionId: 'a', transport: [] } as unknown as FbaPlanView['choice'],
       options: { readAt: iso(NOW), expiresAt: null, placements: [{ placementOptionId: 'a' }, { placementOptionId: 'b' }] } as unknown as FbaPlanView['options'],
       shipments: [shipment(), shipment({ id: 's2', destinationFc: 'FCO1' })],
     })
     expect(optionName(p)).toBe('Option A')
-    expect(sendRail(p, OPTS)[3].note).toBe('Option A · 2 FCs')
+    expect(sendRail(p, OPTS)[2].note).toBe('Option A · 2 FCs')
+  })
+})
+
+describe('the draft: one list and one button, nothing asked twice', () => {
+  it('says before the press what it does', () => {
+    expect(priceWords({ units: 36, from: 'IT-MAIN', writesOn: true })).toEqual({ off: false, text: 'Holds 36 units at IT-MAIN. Free to cancel until you book.' })
+    expect(priceWords({ units: 1, from: 'IT-MAIN', writesOn: null })).toEqual({ off: false, text: 'Holds 1 unit at IT-MAIN. Free to cancel until you book.' })
+  })
+  it('sending switched off on the server: said BEFORE the press, with what the press still does', () => {
+    expect(priceWords({ units: 36, from: 'IT-MAIN', writesOn: false })).toEqual({
+      off: true, text: 'Nothing goes to Amazon: sending is switched off on the server. The button only holds 36 units at IT-MAIN; the send waits.',
+    })
+  })
+  it('no units yet: nothing to say about a hold', () => {
+    expect(priceWords({ units: 0, from: 'IT-MAIN', writesOn: true })).toBeNull()
+  })
+  it('a draft shows its one list: no tabs beside it', () => {
+    expect(sendTabs(plan({ status: 'DRAFT' }))).toEqual([])
   })
 })
 
@@ -174,18 +176,23 @@ describe('the state pill and Now (F59)', () => {
 
   it('Now titles', () => {
     expect(sendNowTitle(plan())).toBe('Now · Amazon is working')
-    expect(sendNowTitle(plan({ status: 'WAITING_FOR_CHOICE' }))).toBe('Now · pick where it goes')
-    expect(sendNowTitle(plan({ status: 'DRAFT' }))).toBe('Now · how many to send')
+    expect(sendNowTitle(plan({ status: 'WAITING_FOR_CHOICE' }))).toBe('Now · book it')
+    expect(sendNowTitle(plan({ status: 'DRAFT' }))).toBe('Now · what goes to Amazon')
   })
 
   it('Amazon is working: the parts of the step and the next check', () => {
     expect(sendWait(plan(), NOW)).toEqual({
-      title: 'Amazon is working out the placement options',
-      parts: [{ words: 'Boxes sent', state: 'done' }, { words: 'Placement options', state: 'current' }, { words: 'Quotes', state: 'todo' }],
-      line: 'Step 2 of 3 · next check in 4 s. You can close the window: Nexus keeps checking and tells you when it is ready.',
+      title: 'Amazon is working out where it goes',
+      parts: [
+        { words: 'Plan made', state: 'done' }, { words: 'Packing', state: 'done' }, { words: 'Boxes', state: 'done' },
+        { words: 'Where it goes', state: 'current' }, { words: 'Carrier prices', state: 'todo' },
+      ],
+      line: 'Step 4 of 5 · next check in 4 s. You can close this window. The bell tells you when the price is there.',
     })
     expect(sendWait(plan({ status: 'WAITING_FOR_CHOICE' }), NOW)).toBeNull()
-    expect(sendWait(plan({ nextCheckAt: iso(NOW - 1_000) }), NOW)?.line).toBe('Step 2 of 3. You can close the window: Nexus keeps checking and tells you when it is ready.')
+    expect(sendWait(plan({ nextCheckAt: iso(NOW - 1_000) }), NOW)?.line).toBe('Step 4 of 5. You can close this window. The bell tells you when the price is there.')
+    // After the booking the next thing the bell names is the labels.
+    expect(sendWait(plan({ status: 'LABELS', step: 'LABELS', nextCheckAt: null }), NOW)?.line).toBe('You can close this window. The bell tells you when the labels are there.')
   })
 
   it('Amazon refused a step: Amazon\'s words, the operation id, never rewritten', () => {
@@ -264,7 +271,7 @@ describe('a way to pack with an Amazon fee (Owner, 2026-12-17)', () => {
     expect(sendRefusal(stop())).toBeNull()
     expect(sendPill(stop(), { now: NOW })).toEqual({ words: 'Packing fee', tone: 'warning' })
     expect(sendNowTitle(stop())).toBe('Now · accept the packing fee or cancel')
-    expect(sendStep(stop())).toEqual({ index: 2, who: 'you' })
+    expect(sendStep(stop())).toEqual({ index: 1, who: 'you' })
     expect(packingFeeStop(stop())).toEqual({
       title: 'Amazon wants €12.50 to pack this send',
       text: 'Amazon has no free way to pack this send: the cheapest costs €12.50. Only the Owner accepts it. Nothing is booked.',
