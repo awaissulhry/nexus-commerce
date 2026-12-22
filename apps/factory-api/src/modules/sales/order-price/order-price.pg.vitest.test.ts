@@ -604,8 +604,34 @@ describe('the order goes on', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     await as(owner, 'POST', `/sales/orders/${orderId}/ask-acceptance`, { version: await orderVersion(orderId) })
     const open = await openQuestions(orderId)
     expect(open.map((ask) => ask.kind)).toEqual(['REVISED_ORDER'])
+    // Their yes is a yes to 150 too, so the page says 150, though the change left that line as it was.
+    const { content } = await as(buyer, 'GET', `/portal/approvals/${open[0]!.id}`)
+    expect((content.priceFacts as { value: string }[]).map((fact) => fact.value.replace(/\s/g, ' '))).toEqual(['2 × € 130,00', '2 × € 150,00'])
+    expect((content.priceFacts as { label: string }[]).every((fact) => fact.label.length > 3)).toBe(true)
     await answer(open[0]!.id, 'APPROVED')
     expect([await openQuestions(orderId), await orderWaits(orderId), await holdsOf(lineIds)]).toEqual([[], false, {}])
+  })
+
+  it('a price is taken back while the changed order waits: the yes to the order as it is again frees its invoice', async () => {
+    const { orderId, lineIds } = await changedAndWaiting('Made-up suits, changed, priced, taken back and accepted')
+    const made = await priced(orderId, ['130', '140'], true)
+    await as(owner, 'POST', `${priceUrl('ORDER', orderId)}/take-back`, { givenId: made.givenId })
+    const [again] = await openQuestions(orderId)
+    await answer(again!.id, 'APPROVED')
+    expect([await openQuestions(orderId), await orderWaits(orderId), await holdsOf(lineIds)]).toEqual([[], false, {}])
+  })
+
+  it('a changed order with one price for a size, and a line whose price is still to come: the page says each', async () => {
+    const orderId = await confirmed(await sentOrder('Made-up suits, a size of its own and a price to come', 2))
+    const [first, second] = await linesNow(orderId)
+    await priced(orderId, ['100', '150'], true)
+    const [{ size, quantity }] = (await admin<{ size: string; quantity: number }>('SELECT size, quantity FROM "SalesOrderLineSize" WHERE "lineId" = $1 ORDER BY size LIMIT 1', [first!.id])) as [{ size: string; quantity: number }]
+    await toFollow([second!.id])
+    await as(owner, 'POST', `/sales/orders/${orderId}/amendments`, { version: await orderVersion(orderId), reason: 'Made-up: a size of its own', askCustomer: true, lines: [{ id: first!.id, sizes: [{ size, quantity: quantity + 1, unitPrice: '120' }, { size: '54', quantity: 2 }] }, { id: second!.id }] }, 201)
+    await as(owner, 'POST', `/sales/orders/${orderId}/ask-acceptance`, { version: await orderVersion(orderId) })
+    const { content } = await as(buyer, 'GET', `/portal/approvals/${(await openQuestions(orderId))[0]!.id}`)
+    const values = (content.priceFacts as { value: string }[]).map((fact) => fact.value.replace(/\s/g, ' '))
+    expect(values).toEqual([`${quantity + 1} × € 120,00 (${size}) + 2 × € 100,00 (54)`, expect.stringMatching(/^\d+ × prezzo da definire$/)])
   })
 
   it('a price is asked, pieces are added, then a price is typed in the sheet: the newest version is asked, and its yes ends the wait', async () => {

@@ -286,7 +286,8 @@ interface Told extends GivenOnce {
 
 /**
  * The prices that changed with the order's lines (the Lines tab, a priced change), as the customer answered them: its yes to a changed order is a yes
- * to every price of it; its no, and a change it wished for itself, speak of the prices that change moved. The price window writes such a change too: that is its own row, not two.
+ * to every price of it; its no, and a change it wished for itself, speak of the prices that change moved. The price window writes such a change too: that is its own row, not two, until the customer
+ * says yes to the order as that change left it.
  */
 async function toldByChanges(db: Reader, record: PriceRecord, sources: readonly SplitSource[]): Promise<Told[]> {
   if (record.kind !== 'ORDER') return []
@@ -299,10 +300,11 @@ async function toldByChanges(db: Reader, record: PriceRecord, sources: readonly 
     const theirs = new Set((await db.auditLog.findMany({ where: { recordType: 'SalesOrder', recordId: of.id, action: 'orders.amend' }, select: { after: true } })).flatMap((row) => { const after = (row.after ?? {}) as { readonly amendmentId?: unknown; readonly customerSaidYes?: unknown }; return after.customerSaidYes === true && typeof after.amendmentId === 'string' ? [after.amendmentId] : [] }))
     const asked = await db.approvalRequest.findMany({ where: { kind: 'REVISED_ORDER', recordType: 'SalesOrderAmendment', recordId: { in: ids } }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { recordId: true, status: true } })
     for (const change of changes) {
-      if (presses.has(change.requestId)) continue
       const answers = asked.filter((row) => row.recordId === change.id).map((row) => row.status)
       // The customer said yes to the changed order as it is shown: to every price of it. A change that is their own wish is a yes to what it moved, no more.
       const toAll = answers.some((status) => SAID[status] === 'YES')
+      // A change the price window wrote is told by its own row, but for the yes to the order asked after it: a price taken back has no other.
+      if (!toAll && presses.has(change.requestId)) continue
       const said: GivenOnce['said'] = toAll || theirs.has(change.id) ? 'YES' : answers.some((status) => SAID[status] === 'NO') ? 'NO' : answers.includes('OPEN') ? 'NO_ANSWER' : 'NOT_ASKED'
       const before = new Map(pricesIn(change.before).map((line) => [line.id, line.price]))
       for (const line of pricesIn(change.after)) {

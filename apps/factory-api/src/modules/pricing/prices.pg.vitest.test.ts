@@ -338,7 +338,7 @@ describe('the Prices sheet\'s writes (owr-s4-2 steps 2.3–2.4)', { timeout: SLO
     expect((await no(owner, 'PUT', `/pricing/prices/lines/${lineId}`, { orderId: listOrder.id, price: '0.1234567', version: line.factory.version }, 400)).message).toBe(AGREED_WORDS.price.en)
   })
 
-  it('"Back to the agreed price": the LIVE agreed price, AGREED; a line with no agreed price now: 409 in words', async () => {
+  it('"Back to the agreed price": the LIVE price, AGREED only when they agreed to it, our own offer stays ours; a line with no agreed price now: 409 in words', async () => {
     const read = await ok(owner, 'GET', `/pricing/prices?partyId=${P1}`)
     // Confirmed at the offer of the day (500, written AGREED: an offer is the factory's own price); the reprice to 490 never moved it.
     const start = lineOf(read, cowOrder.id, cowOrder.lineId)
@@ -347,8 +347,15 @@ describe('the Prices sheet\'s writes (owr-s4-2 steps 2.3–2.4)', { timeout: SLO
     expect([typed.factory.price, typed.factory.source, typed.factory.agreed]).toEqual(['470', 'HAND', '500'])
     // Back = the LIVE agreed price now (490), not the one the line knew (S4 lead answer 3).
     const back = (await ok(owner, 'POST', `/pricing/prices/lines/${cowOrder.lineId}/back`, { orderId: cowOrder.id, version: typed.factory.version })).line
-    expect([back.factory.price, back.factory.source, back.factory.agreed]).toEqual(['490', 'AGREED', '490'])
+    expect([back.factory.price, back.factory.source, back.factory.agreed]).toEqual(['490', 'HAND', '490'])
+    // The same once they said yes to it.
+    const setState = (agreed: boolean) => force(`UPDATE "AgreedPrice" SET state = $1::"AgreedPriceState", "agreedAt" = CASE WHEN $2 THEN now() END, "agreedById" = CASE WHEN $2 THEN "offeredById" END WHERE "tenantId" = $3 AND "partyId" = $4 AND "unitPrice" = 490`, [agreed ? 'AGREED' : 'OFFER', agreed, T, P1])
+    await setState(true)
+    const again = (await ok(owner, 'PUT', `/pricing/prices/lines/${cowOrder.lineId}`, { orderId: cowOrder.id, price: '470', version: back.factory.version })).line
+    const agreed = (await ok(owner, 'POST', `/pricing/prices/lines/${cowOrder.lineId}/back`, { orderId: cowOrder.id, version: again.factory.version })).line
+    expect([agreed.factory.price, agreed.factory.source, agreed.factory.agreed]).toEqual(['490', 'AGREED', '490'])
     expect((await admin<Json>(`SELECT "priceSource"::text AS source, "agreedUnitPrice"::text AS agreed FROM "SalesOrderLine" WHERE id = $1`, [cowOrder.lineId]))[0]).toEqual({ source: 'AGREED', agreed: '490.000000' })
+    await setState(false)
     const plainLine = listOrder.lineIds[1]!
     const plain = lineOf(await ok(owner, 'GET', `/pricing/prices?partyId=${P1}`), listOrder.id, plainLine)
     expect((await no(owner, 'POST', `/pricing/prices/lines/${plainLine}/back`, { orderId: listOrder.id, version: plain.factory.version }, 409)).message).toBe(PRICES_WRITE_WORDS.noAgreed.en)
