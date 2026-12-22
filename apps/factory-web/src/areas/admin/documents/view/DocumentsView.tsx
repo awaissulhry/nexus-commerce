@@ -201,7 +201,8 @@ export function seriesName(t: (key: string) => string, series: Pick<Series, 'kin
 /** `?series=<id>` (or another dialog) on this page's address, keeping the list and the company. */
 export function dialogHref(model: Pick<DocumentsViewModel, 'prefix' | 'view' | 'companyId' | 'f'>, key: 'series' | 'numbers', id: string) {
   const query = new URLSearchParams()
-  query.set('view', model.view)
+  // A window of a number series stands over Numbers, whatever the address says (DocumentsPage).
+  if (model.view !== 'numbers') query.set('view', model.view)
   if (model.companyId !== 'all') query.set('company', model.companyId)
   if (model.f) query.set('f', model.f)
   query.set(key, id)
