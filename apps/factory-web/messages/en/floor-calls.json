@@ -18,9 +18,11 @@
     "UNKNOWN": "Place not said yet"
   },
   "onceMore": "Press once more",
+  "moved": "They are in another place now, not at {name} any more.",
   "act": {
     "coming": "I am coming",
     "here": "I am here",
+    "withThem": "Yes, I am with them",
     "cannot": "I cannot come",
     "ok": "OK",
     "solved": "Solved",
@@ -31,8 +33,10 @@
   },
   "youCome": "They read: you are coming.",
   "youHere": "They read: you are here.",
+  "again": "They called again. Are you with them? Press “I am here” again.",
   "youTook": "They read: you have it.",
   "notKnownYet": "They do not know yet that you are coming.",
+  "askHere": "Are you with the hurt person now?",
   "askHelped": "Is the person helped?",
   "helpedMeans": "After “Yes” nobody comes any more.",
   "nobodyCame": "Nobody has come yet.",

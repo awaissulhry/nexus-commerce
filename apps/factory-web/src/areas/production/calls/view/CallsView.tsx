@@ -31,6 +31,7 @@ import {
   personPhrase,
   responseRows,
   routingRows,
+  isMoved,
   rowHeld,
   solveTargets,
   TILES,
@@ -61,6 +62,8 @@ export type Loaded<T> = { status: 'loading' } | { status: 'ready'; value: T } | 
 export type CallDialog =
   | { kind: 'solve'; ids: readonly string[]; draft: SolveDraft; problem: Phrase | null }
   | { kind: 'cancel'; id: string; reason: string; problem: Phrase | null }
+  /** A person hurt: "I am here" is asked once, because the call is quiet after it. */
+  | { kind: 'here'; id: string }
   | { kind: 'job'; id: string; machines: Loaded<readonly StationMachine[]>; draft: JobDraft; problem: Phrase | null }
   | { kind: 'keys' }
 
@@ -456,7 +459,7 @@ function CallsList({
       data ? (
         <span className="fw-cl-cell">
           <span>
-            <StatusPill status={data.status} lapsed={data.lapsed} />
+            <StatusPill status={data.status} lapsed={data.lapsed} moved={isMoved(data)} />
           </span>
           {data.waitingBooked && (
             <span>

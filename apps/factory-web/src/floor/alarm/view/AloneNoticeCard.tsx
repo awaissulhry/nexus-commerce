@@ -1,6 +1,7 @@
 'use client'
 
-import { Ambulance, BellRing, Footprints, MapPin, MapPinCheck } from 'lucide-react'
+import { useState } from 'react'
+import { Ambulance, BellRing, Footprints, MapPin, MapPinCheck, X } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
 import { useFloorWords } from '../../../lib/floor-words/FloorWords'
 import { useT } from '../../../lib/i18n/provider'
@@ -12,13 +13,14 @@ import { OpenedWords } from './OpenedLine'
 import '../../calls/calls.css'
 
 /**
- * A touched notice on a phone where nobody is signed in: what, where, and one button, before the PIN. It names nobody: whoever holds the phone
+ * A touched notice on a phone where nobody is signed in: what, where, and one button, before the PIN ("I am here" asks once, for after it everybody else is quiet). It names nobody: whoever holds the phone
  * may read it. A call that is about no person hurt says what and where; to answer it, its person signs in.
  */
 export function AloneNoticeCard({ notice, number }: { readonly notice: AloneNotice; readonly number: string }) {
   const t = useT('floor-calls')
   const fw = useFloorWords('floor-calls')
   const { call, busy, failed, press } = notice
+  const [arriving, setArriving] = useState(false)
   const open = call.status !== 'SOLVED' && call.status !== 'CANCELLED'
   if (!open || (!call.hurt && call.status === 'ON_THE_WAY')) {
     return (
@@ -43,7 +45,7 @@ export function AloneNoticeCard({ notice, number }: { readonly notice: AloneNoti
             <span className="fw-call-since">{call.minutes === 0 ? fw('now') : t(ago.key, { count: ago.count })}</span>
           </p>
           {call.hurt ? <NumberLine number={number} /> : null}
-          {call.mine ? <p className="fw-call-state">{fw(call.here ? 'youHere' : 'youCome')}</p> : null}
+          {call.mine ? <p className="fw-call-state">{fw(call.here ? 'youHere' : arriving ? 'askHere' : 'youCome')}</p> : null}
           {call.comers.map((comer, index) => (
             <p key={index} className="fw-call-state">
               {t(comer.here ? 'comer.here' : 'comer.coming', { name: t('comer.somebody'), count: comer.minutes })}
@@ -57,9 +59,20 @@ export function AloneNoticeCard({ notice, number }: { readonly notice: AloneNoti
         </div>
         {call.hurt && !call.here ? (
           <div className="fw-call-acts">
-            <FloorButton size="lg" variant="danger" block icon={call.mine ? <MapPinCheck /> : <Footprints />} aria-busy={busy} onClick={() => press(call.mine ? 'HERE' : 'ON_THE_WAY')}>
-              {fw(call.mine ? 'act.here' : 'act.coming')}
-            </FloorButton>
+            {call.mine && arriving ? (
+              <>
+                <FloorButton size="lg" variant="secondary" block icon={<X />} onClick={() => setArriving(false)}>
+                  {fw('act.notYet')}
+                </FloorButton>
+                <FloorButton size="lg" variant="secondary" block icon={<MapPinCheck />} aria-busy={busy} onClick={() => press('HERE')}>
+                  {fw('act.withThem')}
+                </FloorButton>
+              </>
+            ) : (
+              <FloorButton size="lg" variant="danger" block icon={call.mine ? <MapPinCheck /> : <Footprints />} aria-busy={busy} onClick={() => (call.mine ? setArriving(true) : press('ON_THE_WAY'))}>
+                {fw(call.mine ? 'act.here' : 'act.coming')}
+              </FloorButton>
+            )}
           </div>
         ) : null}
       </article>

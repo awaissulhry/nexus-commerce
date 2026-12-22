@@ -74,7 +74,7 @@ export const events = [
   defineEvent({
     type: 'help_call.changed',
     context: 'andon',
-    description: 'A help call got its details from the station, what it led to was named (a maintenance job, a machine request, a nonconformance, a task), or its alarm did something on the phones (how many it was sent to, or one that showed it); or an old call for a person hurt that nobody had closed gave way to a new one (LAPSED).',
+    description: 'A help call got its details from the station, what it led to was named (a maintenance job, a machine request, a nonconformance, a task), or its alarm did something on the phones (how many it was sent to, or one that showed it); or a call for a person hurt gave way to a new one, because nobody had closed it or they called again from another place (LAPSED).',
     payload: z.strictObject({
       callId: z.uuid(),
       stationId: z.uuid(),

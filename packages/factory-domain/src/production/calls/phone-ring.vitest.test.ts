@@ -109,8 +109,7 @@ describe('the lock screen', () => {
     expect(said({ says: 'COMING' })).toEqual({ title: 'Someone is coming', body: 'Someone is hurt · Stitching' })
     expect(said({ says: 'HERE' })).toEqual({ title: 'Someone is there', body: 'Someone is hurt · Stitching' })
     expect(said({ says: 'OVER', place: null })).toEqual({ title: 'It is over', body: 'Someone is hurt' })
-    // Never the old place: the person is somewhere else now.
-    expect(said({ says: 'REPLACED' })).toEqual({ title: 'Called again: look at the newest call', body: 'Someone is hurt' })
+    expect(said({ says: 'TAKEN_BACK' }).title).toBe('The call was taken back')
   })
   it('says a place only when the factory itself has it: never words that somebody typed, never a basket', () => {
     expect(lockPlaceOf('NEAR', 'stitching ', ['Stitching'])).toBe('stitching ')

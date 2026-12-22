@@ -1,5 +1,6 @@
 import { newId } from '@nexus/factory-domain/core/ids'
 import { isUnanswered, nextRingAt, RING, rangOf, ringKindOf, ringsNow, ringState, tellsQuiet, ttlOf, type Quiet, type RangFacts, type RingCallFacts, type RingRow, type RingSays } from '@nexus/factory-domain/production/calls/phone-ring'
+import { hereSince, hurtNow } from '@nexus/factory-domain/production/calls/ring'
 import { isTeamAskCode } from '@nexus/factory-domain/production/baskets/team-day'
 import type { Prisma } from '@nexus/factory-db'
 import type { PushOutcome } from '@nexus/factory-domain/notifications/preferences/push'
@@ -51,6 +52,7 @@ export const RING_CALL = {
   status: true,
   sentAt: true,
   createdAt: true,
+  seenAt: true,
   perPerson: true,
   pressedAgainAt: true,
   rungAt: true,
@@ -86,23 +88,26 @@ const tenantOf = (caller: CommandCaller): string => (caller.factoryContext as { 
 const AT_ONCE = 20
 
 /** The call as the rule of the phones reads it (factory-domain calls/phone-ring). Of a person hurt who comes is in its rows, of every other kind in the call. */
-const factsOf = (call: RingCall): RingCallFacts => ({
-  code: call.type.code,
-  status: call.status,
-  pressedAt: call.pressedAgainAt ?? call.sentAt,
-  arrivedAt: call.createdAt,
-  escalatedAt: call.escalatedAt,
-  rungAt: call.rungAt,
-  comers: call.perPerson ? call.comers : call.status === 'ON_THE_WAY' && call.onTheWayAt ? [{ comingAt: call.onTheWayAt, hereAt: null }] : [],
-  replaced: call.lapsedAt !== null,
-})
+function factsOf(call: RingCall): RingCallFacts {
+  const { calledAt } = hurtNow(call, call.comers)
+  return {
+    code: call.type.code,
+    status: call.status,
+    pressedAt: call.perPerson ? calledAt : call.sentAt,
+    arrivedAt: call.createdAt,
+    escalatedAt: call.escalatedAt,
+    rungAt: call.rungAt,
+    comers: call.perPerson ? call.comers.map((comer) => ({ comingAt: comer.comingAt, hereAt: hereSince(call, comer) })) : call.status === 'ON_THE_WAY' && call.onTheWayAt ? [{ comingAt: call.onTheWayAt, hereAt: null }] : [],
+    replaced: call.lapsedAt !== null,
+  }
+}
 /** Who said the newest word that makes the phones quiet: they are told nothing. */
 function saidBy(call: RingCall): string | null {
   if (call.status === 'SOLVED') return call.solvedById
   if (call.status === 'CANCELLED') return call.cancelledById
   if (!call.perPerson) return call.onTheWayById
   const { quiet } = ringState(factsOf(call))
-  const at = (comer: RingCall['comers'][number]) => (quiet === 'HERE' ? (comer.hereAt?.getTime() ?? 0) : comer.comingAt.getTime())
+  const at = (comer: RingCall['comers'][number]) => (quiet === 'HERE' ? (hereSince(call, comer)?.getTime() ?? 0) : comer.comingAt.getTime())
   return [...call.comers].sort((one, two) => at(two) - at(one))[0]?.personId ?? null
 }
 
@@ -265,7 +270,7 @@ const REASON = { COMING: 'COMING', HERE: 'COMING', OVER: 'SOLVED', TAKEN_BACK: '
 
 /**
  * The alarm is quiet: the phones it rang on say that somebody comes, that somebody is there, or that it is over, without a sound. Never the
- * phone of who said so. `late`: a ring went out after this was told, so it is told again.
+ * phone of who said so, and nothing at all for a call that gave way to a new one. `late`: a ring went out after this was told, so it is told again.
  */
 async function silence(caller: CommandCaller, call: RingCall, alarm: Alarm, quiet: Quiet, runtime: PushRuntime, settings: RingSettings, late = false): Promise<void> {
   const now = (settings.clock ?? serverClock).now()
@@ -283,6 +288,8 @@ async function silence(caller: CommandCaller, call: RingCall, alarm: Alarm, quie
     // Told by who was faster, unless a ring came after it or the try before broke on its way.
     if (!late && (settings.attempt ?? 1) === 1) return
   }
+  // It gave way to a new call of the same person: the phones say nothing of it, never "it is over"; the new one speaks (lineOf).
+  if (quiet === 'REPLACED') return
   const targets = await caller.withClient(async (db: Reader) => {
     const rang = await db.callRing.findMany({ where: { alarmId: alarm.id, lastSentAt: { not: null }, outcome: { not: 'GONE' } }, select: { phoneAlarmId: true, pushSubscriptionId: true } })
     const phones = new Set(rang.flatMap((ring) => ring.phoneAlarmId ?? []))
@@ -302,12 +309,37 @@ interface Sent {
   readonly status: number
 }
 
+/** So long after a ring of the call before, the new call changes the line on that phone without a second tone. */
+const SAME_RING_MS = RING.fastEveryMs
+
+interface Line {
+  /** What stands on the lock screen is one line for one person hurt: the new call of who went to another place takes over the line of the one before. */
+  readonly tag: string
+  /** The phones that rang for the call before a moment ago. */
+  readonly rangJustNow: ReadonlySet<string>
+}
+
+async function lineOf(caller: CommandCaller, call: RingCall, now: Date): Promise<Line> {
+  if (!call.perPerson) return { tag: `call:${call.id}`, rangJustNow: new Set() }
+  return caller.withClient(async (db) => {
+    const before = (id: string) => db.helpCall.findFirst({ where: { siteId: call.siteId, outcomeRecordType: 'HelpCall', outcomeRecordId: id }, select: { id: true, alarm: { select: { rings: { where: { lastSentAt: { gte: new Date(now.getTime() - SAME_RING_MS) } }, select: { phoneAlarmId: true, pushSubscriptionId: true } } } } } })
+    const last = await before(call.id)
+    let root = last?.id ?? call.id
+    for (let steps = 0, next = last; next !== null && steps < 20; steps += 1) {
+      root = next.id
+      next = await before(next.id)
+    }
+    return { tag: `call:${root}`, rangJustNow: new Set((last?.alarm?.rings ?? []).map(targetKey)) }
+  })
+}
+
 /** The message to each of these phones, side by side, and what became of it. `ids`: the ring's lines; null: words without a ring (silence). */
 async function send(caller: CommandCaller, call: RingCall, says: RingSays, alarmId: string, targets: readonly RingTarget[], ids: ReadonlyMap<string, string> | null, runtime: PushRuntime, settings: RingSettings, nobodyThere = false): Promise<Sent[]> {
   const kind = ringKindOf(call.type.code)
   const words = await caller.withClient((db) => lockWordsFor(db, call, says, nobodyThere))
   const before = await caller.withClient((db) => db.callRing.findMany({ where: { alarmId }, select: { id: true, ...RING_ROW } }))
   const tenantId = tenantOf(caller)
+  const line = await lineOf(caller, call, (settings.clock ?? serverClock).now())
   const sent: Sent[] = []
   for (let from = 0; from < targets.length; from += AT_ONCE) {
     sent.push(
@@ -319,9 +351,9 @@ async function send(caller: CommandCaller, call: RingCall, says: RingSays, alarm
               v: 1,
               ...words(target.locale),
               url: target.url,
-              tag: `call:${call.id}`,
+              tag: line.tag,
               notificationId: null,
-              ...(says === 'RING' ? { again: true as const, ...(kind === 'HURT' ? { stay: true as const } : {}), ...(ringId ? { shown: shownWordOf(runtime.vapid!, { tenantId, thing: 'RING', id: ringId }) } : {}) } : { quiet: true as const }),
+              ...(says === 'RING' ? { ...(line.rangJustNow.has(targetKey(target)) ? { quiet: true as const } : { again: true as const }), ...(kind === 'HURT' ? { stay: true as const } : {}), ...(ringId ? { shown: shownWordOf(runtime.vapid!, { tenantId, thing: 'RING', id: ringId }) } : {}) } : { quiet: true as const }),
             },
             urgency: 'high',
             ttlSeconds: says === 'RING' ? ttlOf(kind) : ttlOf('ONCE'),

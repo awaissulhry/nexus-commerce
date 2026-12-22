@@ -2,7 +2,8 @@ import { holds } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { closerOf, type CallCloser } from '@nexus/factory-domain/production/calls/closed'
 import { hearersOf, type FloorEar, type Heard, type HeardAt, type HeardCall } from '@nexus/factory-domain/production/calls/hearers'
-import { isPerPersonCode, toldPlaceOf, type ToldPlace } from '@nexus/factory-domain/production/calls/place'
+import { isPerPersonCode, placeOfStation, toldPlaceOf, type ToldPlace } from '@nexus/factory-domain/production/calls/place'
+import { hereSince } from '@nexus/factory-domain/production/calls/ring'
 import { OPEN_CALL_STATUSES, type CallKind, type CallMove, type CallStatus } from '@nexus/factory-domain/production/calls/rules'
 import { floorGroupOf, minutesOpen, type FloorCallGroup } from '@nexus/factory-domain/production/baskets/signals'
 import { PRODUCTION_CALLS_ANSWER } from '@nexus/factory-domain/production/calls/permissions'
@@ -211,6 +212,10 @@ export interface CallForMe {
   readonly here: boolean
   readonly comers: { readonly name: string | null; readonly office: boolean; readonly minutes: number; readonly here: boolean }[]
   readonly rung: number
+  /** The reader said "I am here", and the person called again since: they say it anew. */
+  readonly again: boolean
+  /** The person called again from another place (./station.ts callFromElsewhere): where they were when the reader was coming. */
+  readonly before: string | null
   /** The reader was on the way, and somebody else closed it a moment ago: who (a role). */
   readonly closed: CallCloser | null
 }
@@ -259,6 +264,11 @@ export async function callsForMe(caller: CommandCaller): Promise<{ readonly call
     const readPlace = await placeReaderOf(db, context, mine.map((row) => ({ place: row.place, companyId: row.station.companyId })), await placeLocalesOf(db, mine.map((row) => row.station.companyId)))
     const names = (await scanSubjectFor(db, context.siteId)) === 'WORKER' ? await namesOf(db, mine.flatMap((row) => [...(row.workerId ? [row.workerId] : []), ...row.comers.map((comer) => comer.personId)])) : new Map<string, string>()
     const floorIds = new Set((await db.worker.findMany({ where: { id: { in: mine.flatMap((row) => row.comers.map((comer) => comer.personId)) } }, select: { id: true } })).map((worker) => worker.id))
+    const left = await db.helpCall.findMany({
+      where: { siteId: context.siteId, outcomeRecordType: 'HelpCall', outcomeRecordId: { in: mine.filter((row) => row.perPerson).map((row) => row.id) }, comers: { some: { personId: context.actorId, ended: 'CLOSED' } } },
+      select: { outcomeRecordId: true, station: { select: { code: true, name: true } } },
+    })
+    const before = new Map(left.map((row) => [row.outcomeRecordId!, placeOfStation(row.station)]))
     const closers = new Map(await Promise.all(closed.map(async (row) => [row.id, await closerOfCall(caller, row)] as const)))
     // A restricted order's basket is named to team leaders only: anybody else reads that a basket is meant, and asks the person.
     const bundleIds = holds(actorOf(context), 'floor.lead') ? [] : mine.flatMap((row) => row.bundle?.id ?? [])
@@ -282,10 +292,12 @@ export async function callsForMe(caller: CommandCaller): Promise<{ readonly call
           minutes: minutesOpen(row.sentAt, now),
           escalated: row.escalatedAt !== null,
           mine: comes(row),
-          here: row.comers.some((comer) => comer.personId === context.actorId && comer.hereAt !== null),
+          here: row.comers.some((comer) => comer.personId === context.actorId && hereSince(row, comer) !== null),
+          again: row.comers.some((comer) => comer.personId === context.actorId && comer.hereAt !== null && hereSince(row, comer) === null),
+          before: before.get(row.id) ?? null,
           comers: row.comers
             .filter((comer) => comer.personId !== context.actorId)
-            .map((comer) => ({ name: names.get(comer.personId) ?? null, office: !floorIds.has(comer.personId), minutes: minutesOpen(comer.comingAt, now), here: comer.hereAt !== null })),
+            .map((comer) => ({ name: names.get(comer.personId) ?? null, office: !floorIds.has(comer.personId), minutes: minutesOpen(comer.comingAt, now), here: hereSince(row, comer) !== null })),
           rung: row.rungCount,
           closed: closers.get(row.id) ?? null,
         }

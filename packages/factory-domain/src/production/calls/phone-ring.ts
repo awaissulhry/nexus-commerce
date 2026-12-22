@@ -47,13 +47,13 @@ export const RING = Object.freeze({
 export interface RingCallFacts {
   readonly code: string
   readonly status: string
-  /** When it was pressed the last time: a new press rings everybody anew. */
+  /** When the person called last (calls/ring hurtNow): a new press rings everybody anew. */
   readonly pressedAt: Date
   readonly arrivedAt: Date
   readonly escalatedAt: Date | null
   /** When everybody was called anew the last time (calls/ring); null: never. */
   readonly rungAt: Date | null
-  /** Who comes now: of a person hurt everybody who said so, of every other call who took it. */
+  /** Who comes now: of a person hurt everybody who said so, and since when they are there as far as it counts (calls/ring hereSince); of every other call who took it. */
   readonly comers: readonly Pick<Comer, 'comingAt' | 'hereAt'>[]
   /** It gave way to a newer call of the same person. */
   readonly replaced: boolean
@@ -141,8 +141,8 @@ export const ttlOf = (kind: RingKind): number => (kind === 'HURT' ? RING.repeate
 
 // ---- what the lock screen says ------------------------------------------------------------------------------------------------------------
 
-/** RING: come. The others make no sound: somebody comes, somebody is there, it is solved, it was taken back, or a newer call stands beside it. */
-export type RingSays = 'RING' | Quiet
+/** RING: come. The others make no sound: somebody comes, somebody is there, it is solved, it was taken back. A call that gave way says nothing: the new one speaks. */
+export type RingSays = 'RING' | Exclude<Quiet, 'REPLACED'>
 
 interface Words {
   readonly hurt: string
@@ -154,7 +154,6 @@ interface Words {
   readonly here: string
   readonly over: string
   readonly takenBack: string
-  readonly replaced: string
   readonly placeUnknown: string
   readonly test: { readonly title: string; readonly body: string }
 }
@@ -170,7 +169,6 @@ const WORDS: Readonly<Record<ReaderLocale, Words>> = Object.freeze({
     here: 'Someone is there',
     over: 'It is over',
     takenBack: 'The call was taken back',
-    replaced: 'Called again: look at the newest call',
     placeUnknown: 'Open to see where',
     test: { title: 'This phone rings', body: 'It will ring like this when somebody needs help.' },
   },
@@ -184,7 +182,6 @@ const WORDS: Readonly<Record<ReaderLocale, Words>> = Object.freeze({
     here: 'C’è già qualcuno',
     over: 'È finito',
     takenBack: 'La chiamata è stata ritirata',
-    replaced: 'Ha chiamato di nuovo: guarda la chiamata più nuova',
     placeUnknown: 'Apri per vedere dove',
     test: { title: 'Questo telefono suona', body: 'Suonerà così quando qualcuno ha bisogno di aiuto.' },
   },
@@ -199,7 +196,6 @@ const WORDS: Readonly<Record<ReaderLocale, Words>> = Object.freeze({
     here: 'وہاں کوئی پہنچ گیا ہے',
     over: 'معاملہ ختم ہو گیا',
     takenBack: 'کال واپس لے لی گئی',
-    replaced: 'دوبارہ بلایا گیا: نئی کال دیکھیں',
     placeUnknown: 'جگہ دیکھنے کے لیے کھولیں',
     test: { title: 'یہ فون بجتا ہے', body: 'جب کسی کو مدد چاہیے ہو گی تو یہ ایسے ہی بجے گا۔' },
   },
@@ -222,17 +218,17 @@ export interface LockWords {
   readonly body: string
 }
 
-const LOCK_MAX = 120
-const clip = (text: string): string => (text.length <= LOCK_MAX ? text : `${text.slice(0, LOCK_MAX - 1)}…`)
+const TITLE_MAX = 120
+/** What the page's worker shows of a push (sw/push.ts): two places stand there whole. */
+const BODY_MAX = 240
+const clip = (text: string, max: number = TITLE_MAX): string => (text.length <= max ? text : `${text.slice(0, max - 1)}…`)
 
 export function lockWordsOf(facts: RingFacts, locale: ReaderLocale): LockWords {
   const words = WORDS[locale]
   const what = ringKindOf(facts.code) === 'HURT' ? words.hurt : ringKindOf(facts.code) === 'QUIET' ? words.question : words.kinds[facts.kind]
   const where = facts.place ?? words.placeUnknown
-  // The old place of a call that was replaced is where nobody must run to any more.
-  if (facts.says === 'REPLACED') return { title: clip(words.replaced), body: clip(what) }
-  if (facts.says !== 'RING') return { title: clip({ COMING: words.coming, HERE: words.here, OVER: words.over, TAKEN_BACK: words.takenBack }[facts.says]), body: clip(facts.place === null ? what : `${what} · ${facts.place}`) }
-  return { title: clip(what), body: clip(facts.nobodyThere ? `${where} · ${words.nobodyThere}` : facts.escalated ? `${where} · ${words.nobodyCame}` : where) }
+  if (facts.says !== 'RING') return { title: clip({ COMING: words.coming, HERE: words.here, OVER: words.over, TAKEN_BACK: words.takenBack }[facts.says]), body: clip(facts.place === null ? what : `${what} · ${facts.place}`, BODY_MAX) }
+  return { title: clip(what), body: clip(facts.nobodyThere ? `${where} · ${words.nobodyThere}` : facts.escalated ? `${where} · ${words.nobodyCame}` : where, BODY_MAX) }
 }
 
 /** The office's phones: somebody pressed for help and the call could not go out. It says no name; the bell inside does. */

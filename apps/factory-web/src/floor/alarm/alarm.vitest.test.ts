@@ -179,6 +179,7 @@ describe('a touched notice where nobody is signed in', () => {
     const coming = card({ status: 'ON_THE_WAY', mine: true })
     expect(coming).toContain('They read: you are coming.')
     expect(coming).toContain('I am here')
+    expect(coming).not.toContain('Yes, I am with them')
     expect(card({ status: 'ON_THE_WAY', mine: true, here: true })).not.toContain('<button')
     expect(card({ place: null })).toContain('Place not said yet')
     expect(card({}, { failed: true })).toContain('It did not go. Press again.')

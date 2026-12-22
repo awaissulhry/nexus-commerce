@@ -206,7 +206,8 @@ export const sendContract = defineContract({ body: sendBody, response: { 201: se
 // ---- the device alone (./device-call.ts): a person hurt, and nobody is signed in -------------------------------------------------
 
 export const deviceHurtSendContract = defineContract({
-  body: input({ clientEventId: sendFields.shape.clientEventId, occurredAt: instant().optional() }),
+  /** `sentAt`: the device's clock at the send, against which `occurredAt` is put right. */
+  body: input({ clientEventId: sendFields.shape.clientEventId, occurredAt: instant().optional(), sentAt: instant().optional() }),
   response: { 201: output({ call: output({ id: id() }), existing: z.boolean() }), 200: output({ call: output({ id: id() }), existing: z.boolean() }) },
 })
 export const deviceHurtContract = defineContract({
@@ -263,6 +264,10 @@ export const forMeContract = defineContract({
           here: z.boolean(),
           comers: z.array(output({ name: z.string().nullable(), office: z.boolean(), minutes: z.number().int(), here: z.boolean() })),
           rung: z.number().int(),
+          /** The reader said "I am here", and the person called again since: they say it anew. */
+          again: z.boolean(),
+          /** The person called again from another place: where they were when the reader was coming. */
+          before: z.string().nullable(),
           /** The reader was on the way, and somebody else closed it a moment ago: who (a role). Null: it is open. */
           closed: z.enum(CALL_CLOSERS).nullable(),
         }),
