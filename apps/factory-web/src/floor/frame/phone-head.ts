@@ -11,6 +11,7 @@ import { deptEnglishOf, deptOf } from '../basket/model'
 import type { DepartmentPickAction, DepartmentPickModel } from '../basket/home/view/DepartmentPick'
 // owr-s5-42 (full list row 6): the ONE reading of the pick's answer, the Help window's too (taken · choose · none).
 import { pickOutcome } from '../basket/help/model'
+import { goToWarehouse } from '../warehouse/api'
 
 /**
  * owb-fl-lm1 (look match; P/floor.js floorApp `fl-top`: "ONE bar in the department's colour") — what the phone's head knows on EVERY
@@ -47,9 +48,13 @@ export interface PhoneHeadState {
    * this device until sign-out (frame/all-departments.ts); a real department pick clears it. Never set for a worker.
    */
   readonly allDepartments: boolean
+  /** The person said "I am at the warehouse" (the session's own mark, no department): the home is the warehouse's list. */
+  readonly warehouse: boolean
+  /** They stood there last time and said nothing today: the list is open, the head names no place, and the first page asks once. */
+  readonly warehouseAsks: boolean
 }
 
-const EMPTY: PhoneHeadState = Object.freeze({ person: null, look: null, known: false, picks: 0, team: null, open: false, problems: null, allDepartments: false })
+const EMPTY: PhoneHeadState = Object.freeze({ person: null, look: null, known: false, picks: 0, team: null, open: false, problems: null, allDepartments: false, warehouse: false, warehouseAsks: false })
 
 let state: PhoneHeadState = EMPTY
 const listeners = new Set<() => void>()
@@ -57,7 +62,8 @@ const set = (next: PhoneHeadState) => {
   state = next
   for (const listener of listeners) listener()
 }
-const forPerson = (person: string): PhoneHeadState => (state.person === person ? state : { ...EMPTY, person })
+/** The head of this person; another one's is empty. The window stays as it is: opened before the first answer came, it is not closed under the finger. */
+const forPerson = (person: string): PhoneHeadState => (state.person === person ? state : { ...EMPTY, person, open: state.open })
 
 export const phoneHead = {
   subscribe(listener: () => void): () => void {
@@ -69,7 +75,17 @@ export const phoneHead = {
   noteDepartment(person: string, look: DepartmentLook | null, picked = false): void {
     const now = forPerson(person)
     // N27: a department picked here ends All departments; a read (not a pick) leaves the choice as it is.
-    set({ ...now, look, known: true, picks: now.picks + (picked ? 1 : 0), allDepartments: picked ? false : now.allDepartments })
+    set({ ...now, look, known: true, picks: now.picks + (picked ? 1 : 0), allDepartments: picked ? false : now.allDepartments, warehouse: picked ? false : now.warehouse, warehouseAsks: picked ? false : now.warehouseAsks })
+  },
+  /** The office (or a pick here) said whether this person stands at the warehouse; there they stand at no department. */
+  noteWarehouse(person: string, on: boolean, asks = false): void {
+    const now = forPerson(person)
+    if (now.warehouse !== on || now.warehouseAsks !== (on && asks)) set({ ...now, warehouse: on, warehouseAsks: on && asks, ...(on ? { look: null, known: true, picks: now.picks + 1, allDepartments: false } : {}) })
+  },
+  /** The office's answer to "are they at the warehouse?", asked when the head stood at `asked`: a pick made meanwhile is newer than it. */
+  answerWarehouse(person: string, on: boolean, asked: number, asks = false): void {
+    if (state.person !== null && state.person !== person) return
+    if (state.picks === asked) phoneHead.noteWarehouse(person, on, asks)
   },
   /** N27: a team leader's All departments (on) or back to the session's department (off). */
   noteAll(person: string, on: boolean): void {
@@ -117,6 +133,8 @@ export interface PickDeps {
   readonly person: string | null
   /** owr-s5-16 (look W-4): a team leader (the window's note is the leader's words); absent: a worker. */
   readonly leader?: boolean
+  /** May this person work at the warehouse (give, receive or move material)? Then the window offers it. */
+  readonly warehouse?: boolean
 }
 
 /**
@@ -142,7 +160,7 @@ export function useDepartmentPickWith(
   after: () => void,
   window?: { readonly open: boolean; readonly setOpen: (open: boolean) => void },
 ): { readonly model: DepartmentPickModel; readonly act: (action: DepartmentPickAction) => void } {
-  const { api, online, sessionEnded, locale, person, leader = false } = deps
+  const { api, online, sessionEnded, locale, person, leader = false, warehouse = false } = deps
   const feedback = useConfirmFeedback()
   // owr-s5-39 step 3 (look S5-8): the window names the departments in the floor's own language (Urdu: their nameI18n.ur), as the head
   // owr-s5-44 (look17): `key: person` — a sign-in on the floor page reads the departments again (the read before it answered 401).
@@ -154,7 +172,8 @@ export function useDepartmentPickWith(
   const { departments: inBase } = useDepartments(person ? api : null, { locale: floor ? baseLocaleOf(floor) : locale, key: person })
   const english = useMemo(() => deptEnglishOf(locale, departments, inBase), [locale, departments, inBase])
   // N27: a leader's window has All departments first (on: ringed); a worker's never has it.
-  const allOn = usePhoneHead(person).allDepartments && leader
+  const head = usePhoneHead(person)
+  const allOn = head.allDepartments && leader
   const [pick, setPick] = useState<Pick>(CLOSED)
   // The department picked here (a read that names none — the leader's — shows it until the next read names one).
   const [picked, setPicked] = useState<Department | null>(null)
@@ -184,8 +203,27 @@ export function useDepartmentPickWith(
     after()
   }
 
+  const toWarehouse = async () => {
+    if (!online) return setPick((now) => ({ ...now, problem: 'offline' }))
+    setPick((now) => ({ ...now, busy: true, problem: null }))
+    const answer = await goToWarehouse(api)
+    if (!answer.ok) {
+      if (answer.problem.kind === 'signedOut') return void sessionEnded()
+      feedback('error')
+      return setPick((now) => ({ ...now, busy: false, problem: answer.problem.kind === 'offline' ? 'offline' : 'failed' }))
+    }
+    feedback('success')
+    setPicked(null)
+    if (person) phoneHead.noteWarehouse(person, true)
+    setPick(CLOSED)
+    setOpen(false)
+    after()
+  }
+
   const act = (action: DepartmentPickAction) => {
     switch (action.type) {
+      case 'pickWarehouse':
+        return void toWarehouse()
       case 'pickOpen':
         setOpen(true)
         return setPick({ ...CLOSED, open: true })
@@ -208,7 +246,7 @@ export function useDepartmentPickWith(
 
   return {
     model: {
-      current: allOn ? null : (current ?? picked),
+      current: allOn || head.warehouse ? null : (current ?? picked),
       open: window ? open : pick.open,
       departments: departments.filter((dept) => Boolean(dept.id) && !dept.closed),
       stations: pick.stations,
@@ -217,6 +255,7 @@ export function useDepartmentPickWith(
       leader,
       english,
       ...(leader ? { all: allOn } : {}),
+      ...(warehouse ? { warehouse: head.warehouse && !head.warehouseAsks } : {}),
     },
     act,
   }

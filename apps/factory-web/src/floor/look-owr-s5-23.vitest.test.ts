@@ -71,14 +71,15 @@ describe('step 3 — a basket\'s name in the chat list row, the chat head and a 
   const page = (view: FloorChatViewModel) => draw(createElement(FloorChatView, { model: view, onAction: () => undefined }), ['floor', 'floor-chat', 'floor-help2', 'floor-machine', 'floor-basket', ...SHARED_NAMESPACES])
 
   it('ONE rule sets the mono face on the three places (P chat.js:187 `<span class="mono">`); "Floor · everybody" is never one of them', () => {
-    expect(css).toContain(".fw-fchat .fw-cp-row[data-chat]:not([data-chat='everybody'], [data-chat^='bridge:'], [data-chat^='team:']) .fw-cp-r1 > b,\n.fw-fchat-conv[data-basket='true'] .fw-cp-htitle,\n.fw-fchat .fw-fchat-bname {\n  font-family: var(--nds-font-mono);\n}")
+    expect(css).toContain(".fw-fchat .fw-cp-row[data-chat]:not([data-chat='everybody'], [data-chat^='bridge:'], [data-chat^='team:']) .fw-cp-r1 > .fw-cp-name > b,\n.fw-fchat-conv[data-basket='true'] .fw-cp-htitle,\n.fw-fchat .fw-fchat-bname {\n  font-family: var(--nds-font-mono);\n}")
     // the CSS names the everybody chat's key as the page does
     expect(EVERYBODY).toBe('everybody')
   })
 
   it('the list: a basket\'s row carries its chat key and its name in the row\'s <b> (the rule\'s subject); everybody\'s row its own key', () => {
     const html = page(CASES.list)
-    expect(html).toMatch(new RegExp(`data-chat="${BASKET_ID}"[^>]*>.*?<span class="fw-cp-r1"><b class="fw-cp-ell">B-0405</b>`))
+    // The name stands in a span of its own since a row says its number beside it: the rule above follows it there, or the mono face is gone.
+    expect(html).toMatch(new RegExp(`data-chat="${BASKET_ID}"[^>]*>.*?<span class="fw-cp-r1"><span class="fw-cp-ell fw-cp-name"><b>B-0405</b>`))
     expect(html).toContain('data-chat="everybody"')
   })
 

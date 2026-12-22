@@ -265,6 +265,14 @@ export function walkTarget(ids: readonly string[], current: string | null, key: 
   return ids[Math.min(ids.length - 1, Math.max(0, index + (key === 'j' ? 1 : -1)))]
 }
 
+/** So near the end that the reader reads the newest message. */
+export const END_NEAR_PX = 48
+/**
+ * Whether the reader stays at the end of the list after a scroll. Only a reader who moves UP leaves it: a picture or a card that came between two scrolls
+ * makes the list longer under a reader who did not move, and the list goes on following the newest message for them.
+ */
+export const staysAtEnd = (scroll: { readonly was: boolean; readonly fromEnd: number; readonly top: number; readonly before: number }): boolean => scroll.fromEnd < END_NEAR_PX || (scroll.was && scroll.top >= scroll.before - 1)
+
 /** How many messages arrived at the end since the last read (the down button's count); an older page is not new. */
 export function arrivedAtEnd(before: readonly string[], after: readonly string[]): number {
   if (before.length === 0) return 0

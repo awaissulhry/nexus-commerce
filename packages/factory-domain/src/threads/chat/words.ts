@@ -119,9 +119,17 @@ export const CHAT_DOOR_WORDS = Object.freeze({
     office: { en: 'This basket is finished or gone: pick another one.', it: 'Questo cesto è finito o non c’è più: scegline un altro.' },
     portal: { en: 'This basket is finished or gone: pick another one.', it: 'Questo cesto è finito o non c’è più: scegline un altro.' },
   },
+  ALREADY_WENT: {
+    office: { en: 'It went already. You can delete it for everyone.', it: 'È già partito. Puoi eliminarlo per tutti.' },
+    portal: { en: 'It went already. You can delete it for everyone.', it: 'È già partito. Potete eliminarlo per tutti.' },
+  },
+  NO_SHARE_RIGHT: {
+    office: { en: 'Showing this file to the customer needs the right to share files. Ask a colleague who has it.', it: 'Per mostrare questo file al cliente serve il diritto di condividere i file. Chiedi a un collega che lo ha.' },
+    portal: { en: 'Showing this file to the customer needs the right to share files. Ask a colleague who has it.', it: 'Per mostrare questo file al cliente serve il diritto di condividere i file. Chiedete a un collega che lo ha.' },
+  },
   FLOOR_FILE_STAYS: {
-    office: { en: 'A file with prices or a person’s measurements stays in the office: the floor never gets it.', it: 'Un file con prezzi o con le misure di una persona resta in ufficio: il reparto non lo riceve mai.' },
-    portal: { en: 'A file with prices or a person’s measurements stays in the office: the floor never gets it.', it: 'Un file con prezzi o con le misure di una persona resta in ufficio: il reparto non lo riceve mai.' },
+    office: { en: 'A file with prices, a person’s measurements or a photo of a person’s body stays in the office: the floor never gets it.', it: 'Un file con prezzi, con le misure di una persona o con una foto del suo corpo resta in ufficio: il reparto non lo riceve mai.' },
+    portal: { en: 'A file with prices, a person’s measurements or a photo of a person’s body stays in the office: the floor never gets it.', it: 'Un file con prezzi, con le misure di una persona o con una foto del suo corpo resta in ufficio: il reparto non lo riceve mai.' },
   },
   PICK_WORK_ORDER: {
     office: { en: 'This order has several work orders: pick the one for the floor.', it: 'Questo ordine ha più ordini di lavoro: scegli quello per il reparto.' },

@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { EVENT_KINDS } from '@nexus/factory-domain/notifications/preferences/preferences'
 import { PUSH_LIMITS } from '@nexus/factory-domain/notifications/preferences/push'
+import type { BrowserPush } from '../../../../lib/push/browser'
 
 /**
  * Get urgent items on this phone (B-W2b-388; design home.notifications popup push-enrol, W2b, "⋯ › Push on this device": "What
@@ -24,49 +25,7 @@ export type PushDevice = PushState['devices'][number]
 export const testSchema = pushSchema.extend({ results: z.array(z.object({ deviceId: z.string(), outcome: z.enum(['SENT', 'GONE', 'FAILED']) })) })
 export type TestAnswer = z.infer<typeof testSchema>
 
-/** What this browser can do about push. */
-export type BrowserPush =
-  /** Service workers and the Push API are there, on a secure page. */
-  | 'ready'
-  /** An iPhone or iPad browser tab: push only reaches the app added to the home screen (iOS 16.4 or later). */
-  | 'ios-install'
-  /** Not over https (or localhost): no service worker. */
-  | 'insecure'
-  /** This browser has no Push API. */
-  | 'unsupported'
-
-export interface BrowserFacts {
-  readonly secure: boolean
-  readonly serviceWorker: boolean
-  readonly pushManager: boolean
-  readonly notification: boolean
-  /** An iPhone, iPod or iPad (an iPad says "Macintosh" with touch). */
-  readonly ios: boolean
-  /** Running as the app added to the home screen (display-mode: standalone). */
-  readonly standalone: boolean
-}
-
-export function browserPush(facts: BrowserFacts): BrowserPush {
-  if (!facts.secure) return 'insecure'
-  if (facts.serviceWorker && facts.pushManager && facts.notification) return 'ready'
-  if (facts.ios && !facts.standalone) return 'ios-install'
-  return 'unsupported'
-}
-
-/** The facts of the browser the page runs in (all false on the server). */
-export function browserFacts(): BrowserFacts {
-  if (typeof window === 'undefined') return { secure: false, serviceWorker: false, pushManager: false, notification: false, ios: false, standalone: false }
-  const agent = window.navigator.userAgent
-  const ios = /iPhone|iPad|iPod/.test(agent) || (/Macintosh/.test(agent) && window.navigator.maxTouchPoints > 1)
-  return {
-    secure: window.isSecureContext,
-    serviceWorker: 'serviceWorker' in window.navigator,
-    pushManager: 'PushManager' in window,
-    notification: 'Notification' in window,
-    ios,
-    standalone: window.matchMedia?.('(display-mode: standalone)').matches === true,
-  }
-}
+export { browserFacts, browserPush, type BrowserFacts, type BrowserPush } from '../../../../lib/push/browser'
 
 /** This device's name as offered (the person may change it): the browser and the system, in plain words. */
 export function deviceLabel(agent: string): string {

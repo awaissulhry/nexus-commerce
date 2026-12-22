@@ -945,7 +945,7 @@ describe('F-OO-111 — the yes banner steps back on Overview (present on Lines; 
     // F-OM-fx3 (W-04): the cancelled and closed notices step back on Money (its head says them): its declaration + 2.
     expect(view_).toContain("const notMoney = model.tab !== 'money'")
     expect(view_.match(/notMoney/g)?.length).toBe(3)
-    for (const kept of ["{order.customerRef && <Tag tone=\"neutral\">{t('record.customerRef', { ref: order.customerRef })}</Tag>}", "{!order.chain.quote && !model.madeFrom && !model.madeFromReading && <Tag tone=\"neutral\">{t('record.typed')}</Tag>}", '{model.depth && <DepthPills model={model.depth} />}', '{model.reviewBanner}', '<RequestBandNotices order={order} model={model} />']) expect(view_, kept).toContain(kept)
+    for (const kept of ["{order.customerRef && <Tag tone=\"neutral\">{t('record.customerRef', { ref: order.customerRef })}</Tag>}", "{!order.chain.quote && !model.madeFrom && !model.madeFromReading && !sentByCustomer(order) && <Tag tone=\"neutral\">{t('record.typed')}</Tag>}", '{model.depth && <DepthPills model={model.depth} />}', '{model.reviewBanner}', '<RequestBandNotices order={order} model={model} />']) expect(view_, kept).toContain(kept)
     // The customer PO tag still drawn on Overview (the band serves every tab).
     expect(textOf(draw('overview'))).toContain('Customer PO PO-ESEMPIO-88')
   })

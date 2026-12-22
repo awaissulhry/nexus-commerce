@@ -2,6 +2,8 @@ import { z } from 'zod'
 import { FLOOR_FILE_TYPES, FLOOR_KINDS, type FloorKind } from '@nexus/factory-domain/threads/chat/floor-chat' // session 5 N24
 import { browserAddress } from '../../lib/api/browser-address' // owr-s5-23 step 6: a stored file's address as the browser opens it
 import type { ApiClient } from '../../lib/api/client'
+import type { OkWord } from '@nexus/factory-domain/threads/chat/oks'
+import { oksSchema } from '../../lib/record-thread/oks'
 import { uploadTo } from '../basket/help/api'
 import { floorRead, floorWrite, seg, type TaskOutcome } from '../tasks/shared/task-api'
 
@@ -116,6 +118,8 @@ export const messageSchema = z.object({
   erased: z.boolean().catch(false),
   floorKind,
   fileWaits,
+  /** What people said under it with one tap, counted: nobody is named on the floor. */
+  oks: oksSchema.optional().catch(undefined),
 })
 // ── owr-s5-7's shapes (search + pinned), exactly as `build/notes/owr-s5-7-contract.md` (step 3) writes them: every field required ────────
 const exactFace = z.enum(FLOOR_FACES)
@@ -218,6 +222,14 @@ export const postChatMessage = (api: ApiClient, key: string, body: PostBody): Pr
 
 /** A photo, a voice message or (session 5 N24) a paper up to the chat's own record (announce, PUT to the store, complete): today's floornotes pattern. */
 export const uploadChatFile = (api: ApiClient, key: string, file: Blob, fileName: string, durationSeconds?: number) => uploadTo(api, `/floor/chat/${seg(key)}/files`, file, fileName, durationSeconds)
+
+const okSchema = z.object({ messageId: z.string(), oks: oksSchema })
+/** "OK", "Later", or taken back (null), under a message of this chat. */
+export const sayOkInChat = (api: ApiClient, key: string, messageId: string, word: OkWord | null, idempotencyKey: string): Promise<TaskOutcome<z.infer<typeof okSchema>>> =>
+  floorWrite(api, 'POST', `/floor/chat/${seg(key)}/messages/${seg(messageId)}/ok`, { body: { word }, schema: okSchema, idempotencyKey })
+/** The worker's own message, deleted for everyone: the line "deleted" stays. */
+export const deleteInChat = (api: ApiClient, key: string, messageId: string, idempotencyKey: string): Promise<TaskOutcome<{ messageId: string }>> =>
+  floorWrite(api, 'POST', `/floor/chat/${seg(key)}/messages/${seg(messageId)}/delete`, { body: {}, schema: z.object({ messageId: z.string() }), idempotencyKey })
 
 /** A read refused by the gate (409 `gate/FLOOR_CHAT`: a conflict with no rule's code). */
 export const gateClosed = (outcome: TaskOutcome<unknown>): boolean => !outcome.ok && outcome.problem.kind === 'conflict'

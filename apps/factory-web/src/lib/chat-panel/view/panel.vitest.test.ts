@@ -167,3 +167,32 @@ describe('gh-lead-th8-focus — the open never takes the focus back from a part 
     expect(fallback).toBeGreaterThan(held)
   })
 })
+
+describe('big: the list, the chat and its facts side by side', () => {
+  it('three columns; the row of the open chat is marked; the chat needs no way back, no close and no way to the info', () => {
+    const html = draw('big')
+    expect(html).toMatch(/fw-cp-col is-list[\s\S]*fw-cp-col is-talk[\s\S]*fw-cp-col is-facts/)
+    expect(html.match(/aria-current="true"/g)).toHaveLength(1)
+    expect(html).toMatch(/class="fw-cp-row is-on"[^>]*data-chat="SalesOrder:so-0107"/)
+    expect(html).not.toContain('aria-label="Back to the chats"')
+    expect(html).not.toContain('role="separator"')
+    // One close, the list's own; one search in the chat, one way to the order.
+    expect(html.match(/aria-label="Close the chat"/g)).toHaveLength(1)
+    const talk = html.slice(html.indexOf('is-talk'), html.indexOf('is-facts'))
+    expect(talk).toContain('fw-rt-feed')
+    expect(talk).not.toContain('Open the chat info')
+    expect(html).toMatch(/<section[^>]*aria-label="The order"/)
+  })
+  it('one press makes it small again; small offers big only where the door has it', () => {
+    expect(draw('big')).toMatch(/aria-label="Small: beside the page"[^>]*aria-pressed="true"/)
+    expect(draw('office-list')).toMatch(/aria-label="Big: the list, the chat and the order side by side"[^>]*aria-pressed="false"/)
+    expect(draw('portal-list')).not.toContain('fw-cp-size')
+    expect(draw('big', 'it')).toContain('aria-label="Piccola: accanto alla pagina"')
+  })
+  it('no chat yet: the list, and one line that says what to do', () => {
+    const html = draw('big-empty')
+    expect(textOf(html)).toContain('Pick a chat')
+    expect(html).not.toContain('is-facts')
+    expect(html).not.toContain('aria-current="true"')
+  })
+})

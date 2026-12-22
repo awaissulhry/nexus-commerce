@@ -1,0 +1,50 @@
+import { isPerPersonCode } from '@nexus/factory-domain/production/calls/place'
+import { RING } from '@nexus/factory-domain/production/calls/phone-ring'
+import { RING_EVERY_MS } from '@nexus/factory-domain/production/calls/ring'
+import type { Call } from '../api'
+
+/**
+ * The alarm on the open pages of the office (pure): a person is hurt on the floor and nobody has answered for half a minute, or somebody said
+ * that they come and nobody is there. It stands over the page until somebody comes; it is of this moment, so a call that is old by now stays
+ * in the list only.
+ */
+export interface HurtAlarm {
+  readonly call: Call
+  /** Somebody said that they come, and nobody is there. */
+  readonly nobodyThere: boolean
+  /** It comes back when this changes: closed here once is not closed for the next time nobody is there. */
+  readonly key: string
+}
+
+/** The one to show now, and when to look again by the clock (null: only when a call changes). */
+export function hurtAlarmOf(calls: readonly Call[], closed: ReadonlySet<string>, now: Date): { readonly alarm: HurtAlarm | null; readonly lookAt: number | null } {
+  let lookAt: number | null = null
+  const later = (at: number) => {
+    if (at > now.getTime() && (lookAt === null || at < lookAt)) lookAt = at
+  }
+  let alarm: HurtAlarm | null = null
+  // The longest waiting first: whoever comes goes there first.
+  for (const call of [...calls].sort((a, b) => a.sentAt.localeCompare(b.sentAt))) {
+    if (!isPerPersonCode(call.type.code) || !call.open) continue
+    // No sign of life for long, and no phone rings for it (a factory without the keys): it stays in the list only.
+    if (call.old && !call.ring?.rings) continue
+    const comingAt = call.ring?.comingAt ?? null
+    if (comingAt !== null && call.ring?.here) continue
+    const nobodyThere = comingAt !== null
+    const due = nobodyThere ? Date.parse(comingAt) + RING_EVERY_MS : Date.parse(call.sentAt) + RING.unansweredMs
+    if (now.getTime() < due) {
+      later(due)
+      continue
+    }
+    // Everybody was called anew: it stands there again, though it was closed here.
+    const key = `${call.id}:${comingAt ?? 'first'}:${call.ring?.count ?? 0}`
+    if (alarm === null && !closed.has(key)) alarm = { call, nobodyThere, key }
+  }
+  return { alarm, lookAt }
+}
+
+/** "1:05" since it was sent. */
+export const elapsedOf = (sentAt: string, now: number): string => {
+  const seconds = Math.max(0, Math.floor((now - Date.parse(sentAt)) / 1000))
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+}

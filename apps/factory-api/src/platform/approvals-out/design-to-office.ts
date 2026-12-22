@@ -30,7 +30,7 @@ export const TOLD_MAX = 20
 /** The note; each reader reads their own language (factory-domain threads/two-languages). */
 export const DESIGN_READY_NOTE = twoLanguages({ it: 'La grafica è pronta. Guardala e mandala al cliente.', en: 'The design is ready. Look at it and send it to the customer.' })
 
-export async function designToOffice(request: FastifyRequest, body: AskBody, idempotencyKey?: string): Promise<{ readonly messageId: string; readonly told: number } | null> {
+export async function designToOffice(request: FastifyRequest, body: AskBody, idempotencyKey?: string): Promise<{ readonly messageId: string; readonly told: number; readonly passId: string; readonly version: number } | null> {
   const context = requireContext(request)
   if (context.audience !== 'office' || !DESIGN_KINDS.includes(body.kind) || !DESIGN_RECORDS.includes(body.recordType)) return null
   const adapter = adapterOf(body.kind, body.recordType)
@@ -45,7 +45,8 @@ export async function designToOffice(request: FastifyRequest, body: AskBody, ide
   })
   if (!found) return null
   const order: RecordRef = { type: found.place.type, id: found.place.id }
-  const { result } = await command(request, { name: 'partners.approvals.designToOffice', idempotencyKey, input: { kind: body.kind, recordType: body.recordType, recordId: body.recordId, fileIds: [...(body.fileIds ?? [])] } }, async (tools) => {
+  const words = cleanBody(body.officeNote ?? '')
+  const { result } = await command(request, { name: 'partners.approvals.designToOffice', idempotencyKey, input: { kind: body.kind, recordType: body.recordType, recordId: body.recordId, fileIds: [...(body.fileIds ?? [])], officeNote: words } }, async (tools) => {
     const { thread } = await ensureThread(tools, order, context.actorId)
     const fileIds = [...new Set(body.fileIds ?? [])]
     // The pictures that are files of this order go with the note; any other stays where the office finds it (on its line, in Files).
@@ -57,14 +58,14 @@ export async function designToOffice(request: FastifyRequest, body: AskBody, ide
       direction: 'INTERNAL_NOTE',
       channel: 'APP',
       author: { kind: 'USER', id: context.actorId, name: author?.displayName ?? null },
-      bodyText: cleanBody(DESIGN_READY_NOTE),
+      bodyText: cleanBody(words ? `${words}\n\n${DESIGN_READY_NOTE}` : DESIGN_READY_NOTE),
       attachments,
       mentions: told,
     })
     // It waits for one look and one press of the office (../threads/designer/passes.ts; the office's own ask sends it: ./office.ts).
-    await designWaits(tools, { at: { type: found.place.type as OrderType, id: found.place.id }, partyId: found.record.partyId!, companyId: thread.companyId, userId: context.actorId, threadId: thread.id, noteId: note.id, fileIds: attachments })
+    const passId = await designWaits(tools, { at: { type: found.place.type as OrderType, id: found.place.id }, partyId: found.record.partyId!, companyId: thread.companyId, userId: context.actorId, threadId: thread.id, noteId: note.id, words, fileIds: attachments })
     tools.audit({ action: 'orders.design.ready', recordType: order.type, recordId: order.id, companyId: thread.companyId, after: { kind: body.kind, recordType: body.recordType, recordId: body.recordId, messageId: note.id, told } })
-    return { messageId: note.id, told: told.length }
+    return { messageId: note.id, told: told.length, passId, version: 1 }
   })
   return result
 }

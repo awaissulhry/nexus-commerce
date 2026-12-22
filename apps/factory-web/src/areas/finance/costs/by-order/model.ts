@@ -32,6 +32,10 @@ export const earnTone = (amount: number | string | null | undefined): 'good' | '
 /** The products no cost is known for yet. */
 export const withoutCost = (detail: Pick<OrderMargin, 'lines'>): string[] => [...new Set(detail.lines.filter((line) => line.estimateCost === null).map((line) => line.style.name.trim() || line.style.code))]
 
+/** The finished work orders with a planned part on which nothing is booked: why their cost is not known. */
+export const notBookedOf = (detail: Pick<OrderMargin, 'workOrderShares'>): { readonly number: string; readonly parts: OrderMargin['workOrderShares'][number]['notBooked'] }[] =>
+  detail.workOrderShares.filter((share) => share.notBooked.length > 0).map((share) => ({ number: share.workOrder.number, parts: share.notBooked }))
+
 // ---- a cost, the goal -------------------------------------------------------------------------------------------------------------
 
 /** Who works out costs adds one, on an order that is not finished; the goal needs the margin right too. */

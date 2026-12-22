@@ -37,6 +37,12 @@ describe('the count: the open problems of the floor\'s baskets (P `S.baskets.fil
     expect(phoneHead.get()).toMatchObject({ person: 'w-lead', problems: 4 })
     phoneHead.noteTeam('w-other', null)
     expect(phoneHead.get().problems).toBeNull()
+    // The department window opened before the first answer came stays open.
+    phoneHead.reset()
+    phoneHead.openPick()
+    phoneHead.noteDepartment('w-1', null)
+    phoneHead.noteTeam('w-1', null)
+    expect(phoneHead.get()).toMatchObject({ person: 'w-1', open: true })
     phoneHead.reset()
   })
 })

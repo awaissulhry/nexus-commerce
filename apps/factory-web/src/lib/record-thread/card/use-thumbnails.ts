@@ -1,6 +1,7 @@
 'use client'
 
 import { createContext, useContext, useEffect, useState } from 'react'
+import { isApiError } from '../../api/errors'
 
 /**
  * owr-s1-5 steps 5.2–5.3 — the thread's media port: a photo's small preview (`POST /chat/thumbnails` · `POST /portal/chat/thumbnails`,
@@ -26,6 +27,8 @@ export const THUMBNAILS_PER_CALL = 60
 interface Kept {
   readonly url: string | null
   readonly expiresAt: number | null
+  /** Not read (no answer came): asked again, never taken for "no picture". */
+  readonly failed?: boolean
 }
 const kept = new WeakMap<ThreadMediaPort, Map<string, Kept>>()
 const waiting = new WeakMap<ThreadMediaPort, { ids: Set<string>; done: Promise<void> }>()
@@ -42,6 +45,31 @@ export function chunksOf(ids: readonly string[], size: number = THUMBNAILS_PER_C
   return out
 }
 
+// ---- what could not be read (the network gone, the store busy) is asked again: when the network is back, else a little later; all of them in one read.
+export const AGAIN_MS = 20_000
+/** No answer, or "busy": asked again. A refusal is an answer (locked, gone): never again. */
+export const worthAsking = (error: unknown): boolean => isApiError(error) && (error.kind === 'unavailable' || error.kind === 'rate_limited')
+const askers = new Set<() => void>()
+let later: ReturnType<typeof setTimeout> | null = null
+let listens = false
+function askAllAgain(): void {
+  if (later) clearTimeout(later)
+  later = null
+  const all = [...askers]
+  askers.clear()
+  for (const ask of all) ask()
+}
+/** Asks once more later; the answer takes the wish back (the picture left the screen). */
+export function askAgainLater(ask: () => void): () => void {
+  if (!listens && typeof window !== 'undefined') {
+    listens = true
+    window.addEventListener('online', askAllAgain)
+  }
+  askers.add(ask)
+  later ??= setTimeout(askAllAgain, AGAIN_MS)
+  return () => void askers.delete(ask)
+}
+
 function readSoon(port: ThreadMediaPort, fileId: string): Promise<void> {
   const open = waiting.get(port)
   if (open) {
@@ -56,8 +84,8 @@ function readSoon(port: ThreadMediaPort, fileId: string): Promise<void> {
     for (const chunk of chunksOf([...ids])) {
       try {
         for (const item of await port.thumbnails(chunk)) store.set(item.fileId, { url: item.url, expiresAt: item.expiresAt ? Date.parse(item.expiresAt) : null })
-      } catch {
-        for (const id of chunk) store.set(id, { url: null, expiresAt: Date.now() + 60_000 * 2 })
+      } catch (error) {
+        for (const id of chunk) store.set(id, worthAsking(error) ? { url: null, expiresAt: 0, failed: true } : { url: null, expiresAt: Date.now() + 60_000 * 2 })
       }
     }
   })
@@ -69,21 +97,27 @@ function readSoon(port: ThreadMediaPort, fileId: string): Promise<void> {
 export function useThumbnail(fileId: string | null): string | null {
   const port = useContext(ThreadMediaContext)
   const [url, setUrl] = useState<string | null>(() => (port && fileId ? (kept.get(port)?.get(fileId)?.url ?? null) : null))
+  const [turn, setTurn] = useState(0)
   useEffect(() => {
     if (!port || !fileId) return
     let live = true
+    let dropAsk: (() => void) | null = null
     const entry = kept.get(port)?.get(fileId)
     if (stillGood(entry, Date.now())) {
       setUrl(entry!.url)
       return
     }
     void readSoon(port, fileId).then(() => {
-      if (live) setUrl(kept.get(port)?.get(fileId)?.url ?? null)
+      if (!live) return
+      const read = kept.get(port)?.get(fileId)
+      setUrl(read?.url ?? null)
+      if (read?.failed) dropAsk = askAgainLater(() => setTurn((now) => now + 1))
     })
     return () => {
       live = false
+      dropAsk?.()
     }
-  }, [port, fileId])
+  }, [port, fileId, turn])
   return url
 }
 
@@ -91,18 +125,23 @@ export function useThumbnail(fileId: string | null): string | null {
 export function useFileLink(fileId: string | null): string | null {
   const port = useContext(ThreadMediaContext)
   const [url, setUrl] = useState<string | null>(null)
+  const [turn, setTurn] = useState(0)
   useEffect(() => {
     if (!port || !fileId) return
     let live = true
+    let dropAsk: (() => void) | null = null
     port
       .link(fileId)
       .then((next) => {
         if (live) setUrl(next)
       })
-      .catch(() => undefined)
+      .catch((error: unknown) => {
+        if (live && worthAsking(error)) dropAsk = askAgainLater(() => setTurn((now) => now + 1))
+      })
     return () => {
       live = false
+      dropAsk?.()
     }
-  }, [port, fileId])
+  }, [port, fileId, turn])
   return url
 }

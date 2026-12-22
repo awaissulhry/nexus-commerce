@@ -24,15 +24,29 @@ const COOKIES: readonly (readonly [name: string, kind: TokenKind])[] = [
   [PORTAL_COOKIE, 'portal'],
 ]
 
-/** Whose number an urgent request spends. Asked as a request arrives, before the cookies are read: it reads the header itself. */
-export function urgentKeyOf(request: FastifyRequest): string {
+const known = new WeakMap<FastifyRequest, string>()
+
+/**
+ * Who a request counts for before any session is read: its own cookie, when that carries the server's proof (`token:<hash>`), else its
+ * network (`address:<network>`). Asked as a request arrives, before the cookies are read: it reads the header itself. Once per request.
+ */
+export function callerKeyOf(request: FastifyRequest): string {
+  const seen = known.get(request)
+  if (seen !== undefined) return seen
+  let key = `address:${clientNetworkOf(request)}`
   const header = request.headers.cookie
   const cookies = header ? request.server.parseCookie(header) : {}
   for (const [name, kind] of COOKIES) {
     const value = cookies[name]
     if (!value) continue
     const { token, proven } = readProof(kind, value)
-    if (proven) return `urgent:token:${tokenHash(token)}`
+    if (!proven) continue
+    key = `token:${tokenHash(token)}`
+    break
   }
-  return `urgent:address:${clientNetworkOf(request)}`
+  known.set(request, key)
+  return key
 }
+
+/** Whose number an urgent request spends. */
+export const urgentKeyOf = (request: FastifyRequest): string => `urgent:${callerKeyOf(request)}`

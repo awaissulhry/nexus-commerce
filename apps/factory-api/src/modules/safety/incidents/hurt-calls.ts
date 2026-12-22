@@ -2,8 +2,8 @@ import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { SAFETY_CODE } from '@nexus/factory-domain/production/calls/place'
 import { isOpenCall } from '@nexus/factory-domain/production/calls/rules'
-import { asksForReport, calledOffByAnother, hurtCallState, hurtReportDueAt, hurtReportLaw, hurtTimerPlan, NO_REPORT_REASONS, type NoReportReason } from '@nexus/factory-domain/safety/incidents/hurt-calls'
-import { SAFETY_INCIDENTS_MANAGE, SAFETY_INCIDENTS_REPORT, SAFETY_INCIDENTS_VIEW } from '@nexus/factory-domain/safety/incidents/permissions'
+import { asksForReport, calledOffByAnother, hurtCallState, hurtReportDueAt, hurtReportLaw, hurtTimerPlan, NO_REPORT_REASONS, takenBackWithHelp, type ClosedCall, type NoReportReason } from '@nexus/factory-domain/safety/incidents/hurt-calls'
+import { SAFETY_INCIDENTS_MANAGE, SAFETY_INCIDENTS_PEOPLE, SAFETY_INCIDENTS_REPORT, SAFETY_INCIDENTS_VIEW } from '@nexus/factory-domain/safety/incidents/permissions'
 import { refusalOf } from '@nexus/factory-domain/safety/incidents/rules'
 import type { FactoryClient } from '@nexus/factory-db'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
@@ -14,7 +14,7 @@ import { assertMay, assertMayWrite, may, officeOf, refuse, type Placed } from '.
 
 /**
  * From the call for a hurt person to the accident's report. A call that is closed is over for the floor; for safety it is not, unless who
- * called took it back themself: it waits here until one of three presses, each with its way back:
+ * called took it back themself before anybody came: it waits here until one of three presses, each with its way back:
  *
  *   POST /safety/incidents {helpCallId}                     the report is made of the call (./report.ts): its time, its place, who called
  *   POST /safety/incidents/:incidentId/from-call {callId}   it is that report: somebody made it from the tablet (null: no, it is not)
@@ -26,7 +26,8 @@ import { assertMay, assertMayWrite, may, officeOf, refuse, type Placed } from '.
  * "Why not" is an audit row of the call (as other decisions here), so it stays for good and says who. The bells are timers of the call
  * (now, four hours before the time, at the time), taken away by each of the three presses.
  *
- * Who reads the health in such a call: ./call-health.ts.
+ * Who reads the health in such a call: ./call-health.ts. The safety people read it here (./protected.ts openCall): they need no right to the
+ * calls themselves.
  */
 
 type Client = FactoryClient | CommandTx
@@ -42,8 +43,9 @@ const NEAR_MS = 12 * 3_600_000
 const OVER = { healthErasedAt: null, status: { in: ['SOLVED' as const, 'CANCELLED' as const] } }
 /** Its person called again from another place: the newer call goes on with it (production/calls/station.ts), and asks for the one report. */
 const GOES_ON = 'HelpCall'
-const closing = (call: { readonly status: string; readonly lapsedAt: Date | null; readonly workerId: string | null; readonly cancelledById: string | null; readonly outcomeRecordType: string | null }) => ({ status: call.status, lapsed: call.lapsedAt !== null, callerId: call.workerId, closedById: call.cancelledById })
-const isOver = (call: Parameters<typeof closing>[0]): boolean => call.outcomeRecordType !== GOES_ON && asksForReport(closing(call))
+type Ended = { readonly id: string; readonly status: string; readonly lapsedAt: Date | null; readonly workerId: string | null; readonly cancelledById: string | null; readonly outcomeRecordType: string | null }
+const closing = (call: Ended, helped: ReadonlySet<string>): ClosedCall => ({ status: call.status, lapsed: call.lapsedAt !== null, callerId: call.workerId, closedById: call.cancelledById, helped: helped.has(call.id) })
+const isOver = (call: Ended, helped: ReadonlySet<string>): boolean => call.outcomeRecordType !== GOES_ON && asksForReport(closing(call, helped))
 
 const CALL_SELECT = {
   id: true,
@@ -86,7 +88,7 @@ interface Accident {
   since: Date
   readonly callIds: string[]
 }
-async function accidentsOf(db: Client, calls: readonly { readonly id: string; readonly sentAt: Date }[]): Promise<Map<string, Accident>> {
+export async function accidentsOf(db: Client, calls: readonly { readonly id: string; readonly sentAt: Date }[]): Promise<Map<string, Accident>> {
   const found = new Map<string, Accident>(calls.map((call) => [call.id, { since: call.sentAt, callIds: [call.id] }]))
   let asked = new Map(calls.map((call) => [call.id, call.id]))
   while (asked.size > 0) {
@@ -103,6 +105,15 @@ async function accidentsOf(db: Client, calls: readonly { readonly id: string; re
     asked = next
   }
   return found
+}
+
+/** Of these calls: those where somebody came and stood there, at that call or at an earlier one of the same accident. */
+async function helpedAt(db: Client, calls: readonly { readonly id: string; readonly sentAt: Date }[]): Promise<Set<string>> {
+  if (calls.length === 0) return new Set()
+  const accidents = await accidentsOf(db, calls)
+  const lastOf = new Map([...accidents].flatMap(([last, accident]) => accident.callIds.map((id) => [id, last] as const)))
+  const there = await db.helpCallComer.findMany({ where: { callId: { in: [...lastOf.keys()] }, hereAt: { not: null }, OR: [{ ended: null }, { ended: 'CLOSED' }] }, distinct: ['callId'], select: { callId: true } })
+  return new Set(there.map((row) => lastOf.get(row.callId)!))
 }
 
 /** Who came to each of these accidents, with their times: a floor worker by name only where the site names who does what. */
@@ -136,7 +147,8 @@ export async function hurtCallsWaiting(caller: CommandCaller, query: { readonly 
       orderBy: [{ sentAt: 'asc' }, { id: 'asc' }],
     })
     const answered = await noReportsOf(db, rows.map((row) => row.id))
-    const waiting = rows.filter((row) => isOver(row) && hurtCallState({ hasReport: false, noReport: answered.get(row.id) ?? null }) === 'WAITS')
+    const helped = await helpedAt(db, rows.filter((row) => row.status === 'CANCELLED'))
+    const waiting = rows.filter((row) => isOver(row, helped) && hurtCallState({ hasReport: false, noReport: answered.get(row.id) ?? null }) === 'WAITS')
     const page = waiting.slice(0, HURT_CALLS_SHOWN)
     const accidents = await accidentsOf(db, page)
     const since = (row: { readonly id: string }) => accidents.get(row.id)!.since
@@ -157,7 +169,9 @@ export async function hurtCallsWaiting(caller: CommandCaller, query: { readonly 
           /** Nobody closed it: the system did. Even more a reason to ask what happened. */
           closedByNobody: row.lapsedAt !== null,
           /** Somebody else than the caller said that it was a mistake: ask before you believe it. */
-          calledOff: calledOffByAnother(closing(row)),
+          calledOff: calledOffByAnother(closing(row, helped)),
+          /** The caller took it back when somebody stood there already. */
+          takenBack: takenBackWithHelp(closing(row, helped)),
           came: came.get(row.id) ?? [],
           // Where the caller stood, when the call only hangs at a station: the place they said, or nothing.
           station: row.standsElsewhere ? null : { id: row.station.id, code: row.station.code, name: row.station.name },
@@ -166,6 +180,7 @@ export async function hurtCallsWaiting(caller: CommandCaller, query: { readonly 
           law: hurtReportLaw(countryOf(site)),
           callerKnown: row.employeeId !== null || row.workerId !== null,
           reports: near.filter((one) => one.siteId === row.siteId && Math.abs(one.occurredAt.getTime() - since(row).getTime()) <= NEAR_MS).slice(0, 3).map((one) => ({ id: one.id, number: one.number, kind: one.kind, occurredAt: one.occurredAt.toISOString(), version: one.version })),
+          canOpen: may(context, SAFETY_INCIDENTS_PEOPLE, at),
           canReport: may(context, SAFETY_INCIDENTS_REPORT, at),
           canAnswer: may(context, SAFETY_INCIDENTS_MANAGE, at),
         }
@@ -244,8 +259,12 @@ export async function takeBackNoReport(caller: CommandCaller, callId: string, id
 /** A call for a hurt person was closed, and not by the one who called as their own mistake: the bells of its report. Once per call; nothing for a call that has its report already. */
 export async function hurtCallClosed(caller: CommandCaller, payload: { readonly callId: string }, cause: { readonly causationId?: string } = {}): Promise<boolean> {
   if (caller.factoryContext?.audience !== 'system') return false
-  const call = await caller.withClient((db) => db.helpCall.findUnique({ where: { id: payload.callId }, select: CALL_SELECT }))
-  if (!call || call.type.code !== SAFETY_CODE || !isOver(call) || call.incident) return false
+  const found = await caller.withClient(async (db) => {
+    const row = await db.helpCall.findUnique({ where: { id: payload.callId }, select: CALL_SELECT })
+    return row && row.type.code === SAFETY_CODE && !row.incident ? { call: row, helped: await helpedAt(db, [row]) } : null
+  })
+  if (!found || !isOver(found.call, found.helped)) return false
+  const { call } = found
   await command(caller, { name: 'safety.reportWaits', idempotencyKey: `hurt-call:${call.id}`, input: { callId: call.id }, ...(cause.causationId ? { causationId: cause.causationId } : {}) }, async (tools) => {
     const again = await lockHurtCall(tools.tx, call.id)
     if (!again.incident) await setBells(tools, again, { companyId: call.station.companyId, siteId: call.siteId })

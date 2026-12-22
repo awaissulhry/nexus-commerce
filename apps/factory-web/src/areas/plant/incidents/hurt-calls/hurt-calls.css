@@ -23,3 +23,11 @@
   flex-wrap: wrap;
   gap: var(--nds-space-8);
 }
+.fw-hurtcalls-open {
+  display: grid;
+  gap: var(--nds-space-16);
+}
+.fw-hurtcalls-open > section {
+  display: grid;
+  gap: var(--nds-space-8);
+}

@@ -182,7 +182,7 @@
     "printers_one": "{count} stampante",
     "printers_other": "{count} stampanti",
     "printerNone": "Ancora nessuna stampante",
-    "printerNoneBody": "Le etichette si stampano come PDF",
+    "printerNoneBody": "Senza, ogni capo chiede un motivo",
     "printLast": "Ultima stampa {at}",
     "printNever": "Non è ancora uscito nulla",
     "printsFailed_one": "{count} stampa non è uscita questa settimana",

@@ -78,8 +78,20 @@
 .fw-evp-qr { width: 34mm; height: 34mm; }
 .fw-evp-qr svg { width: 100%; height: 100%; }
 .fw-evp-code { font-family: var(--nds-font-mono); font-size: 6.5pt; }
+/* The badges' own paper (a named page): it sizes no other print, also while this stylesheet stays loaded on the next page. A browser without
+   named pages takes the plain rule. */
+@supports (page: auto) {
+  @page fw-evp { size: A4 portrait; margin: 10mm; }
+  @media print {
+    .fw-evp-root { page: fw-evp; }
+  }
+}
+@supports not (page: auto) {
+  @media print {
+    @page { size: A4 portrait; margin: 10mm; }
+  }
+}
 @media print {
-  @page { size: A4 portrait; margin: 10mm; }
   body.fw-evp-open > *:not(.fw-evp-root) { display: none; }
   .fw-evp-root { position: static; overflow: visible; background: none; }
   .fw-evp-bar, .fw-evp > .nds-banner { display: none; }

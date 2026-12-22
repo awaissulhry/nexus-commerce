@@ -44,7 +44,7 @@ function Case({ model }: { model: AttachCaseModel }) {
         draft={draft}
         hasFiles={files.some((file) => file.phase === 'done')}
         extraHeld={held ? t(held.key, held.params) : null}
-        tray={<AttachmentTray files={files} partyName={party} onRemove={(key) => setFiles((list) => list.filter((file) => file.key !== key))} onRetry={(key) => setFiles((list) => list.map((file) => (file.key === key ? { ...file, phase: 'uploading', problem: undefined } : file)))} />}
+        tray={<AttachmentTray files={files} partyName={party} mode={draft.mode} onRemove={(key) => setFiles((list) => list.filter((file) => file.key !== key))} onRetry={(key) => setFiles((list) => list.map((file) => (file.key === key ? { ...file, phase: 'uploading', problem: undefined } : file)))} />}
         lines={
           <AttachmentLines
             files={files}

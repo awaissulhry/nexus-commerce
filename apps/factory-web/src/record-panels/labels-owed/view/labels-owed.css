@@ -1,0 +1,39 @@
+/* Labels still to print: one line a size, its two acts under it, the reasons under them. Semantic tokens only. */
+.fw-owed-lines {
+  display: grid;
+  gap: var(--nds-space-14);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.fw-owed-lines > li {
+  display: grid;
+  justify-items: start;
+  gap: var(--nds-space-4);
+}
+.fw-owed-name {
+  font-weight: 600;
+}
+.fw-owed-acts,
+.fw-owed-own {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--nds-space-8);
+}
+.fw-owed-own {
+  justify-self: stretch;
+  max-width: 36rem;
+}
+.fw-owed-own > :first-child {
+  flex: 1 1 14rem;
+}
+.fw-owed-why {
+  display: grid;
+  justify-items: start;
+  gap: var(--nds-space-8);
+  color: var(--nds-text-2);
+}
+.fw-owed-note {
+  color: var(--nds-text-2);
+}

@@ -63,6 +63,8 @@ export const MESSAGE_TEMPLATES = {
   // note's words ({customer}: the customer's name, told only to a slot person who reads the record's thread).
   'notifications.designerAsked': { en: '{customer} asks for help with the graphics of {record}', it: '{customer} chiede aiuto con la grafica di {record}' },
   // ---- end B-CP-079
+  // What a person wrote for a customer and that could not go when its ten seconds were over: only they are told; its words wait in the chat.
+  'notifications.chatNotSent': { en: 'Your message for the customer did not go ({record}): open it to see why', it: 'Il tuo messaggio per il cliente non è partito ({record}): aprilo per vedere perché' },
   // ---- the designer's wall (platform/notifications/rules/designer.ts): what waits for the office, and what the office answered the designer.
   'notifications.designer.waits': { en: '{actor} wrote something for {customer} ({record}): look and send it', it: '{actor} ha scritto qualcosa per {customer} ({record}): guarda e invia' },
   'notifications.designer.asksToWrite': { en: '{actor} asks to write to {customer} ({record})', it: '{actor} chiede di scrivere a {customer} ({record})' },
@@ -146,6 +148,10 @@ export const MESSAGE_TEMPLATES = {
   'notifications.planning.gateStartedBefore': { en: '{actor} started order {record} before a gate you own', it: '{actor} ha avviato l’ordine {record} prima di un gate di cui sei responsabile' },
   // A basket passed its final check and waits for its release (modules/quality/final/notices.ts): to who keeps the paper that is
   // missing, or to who may release it as the second person ({record}: the basket's code).
+  'notifications.quality.releaseDeclaration': { en: 'Basket {record} passed its check. The EU declaration is missing: add it, then release the basket', it: 'Il cesto {record} ha superato il controllo. Manca la dichiarazione UE: aggiungila, poi rilascia il cesto' },
+  'notifications.quality.releaseUserPaper': { en: 'Basket {record} passed its check. The paper for the user is missing: add it, then release the basket', it: 'Il cesto {record} ha superato il controllo. Manca il foglio per l’utilizzatore: aggiungilo, poi rilascia il cesto' },
+  'notifications.quality.releaseBothPapers': { en: 'Basket {record} passed its check. The EU declaration and the paper for the user are missing: add them, then release the basket', it: 'Il cesto {record} ha superato il controllo. Mancano la dichiarazione UE e il foglio per l’utilizzatore: aggiungili, poi rilascia il cesto' },
+  'notifications.quality.releaseCertificate': { en: 'Basket {record} passed its check. The certificate is missing: add it, then release the basket', it: 'Il cesto {record} ha superato il controllo. Manca il certificato: aggiungilo, poi rilascia il cesto' },
   'notifications.quality.releasePaper': { en: 'Basket {record} passed its check. A paper is missing: add it, then release the basket', it: 'Il cesto {record} ha superato il controllo. Manca un documento: aggiungilo, poi rilascia il cesto' },
   'notifications.quality.releaseSecond': { en: 'Basket {record} passed its check. A second person must release it', it: 'Il cesto {record} ha superato il controllo. Una seconda persona deve rilasciarlo' },
   // B-W2b-125 (modules/safety/incidents/notices.ts): a new incident report to the safety roles ({title}: the kind), an INAIL
@@ -341,6 +347,7 @@ export const MESSAGE_TEMPLATES = {
   // {record}: the company, the site or the group whose rule it is; {count}: how many, when one save made several softer.
   'notifications.rules.softer.quoteDiscount': { en: '{actor} changed a rule at {record}: more discount may be given without asking', it: '{actor} ha cambiato una regola di {record}: si può dare più sconto senza chiedere' },
   'notifications.rules.softer.quoteMargin': { en: '{actor} changed a rule at {record}: a quote may earn less before somebody must say yes', it: '{actor} ha cambiato una regola di {record}: un preventivo può rendere meno prima che serva un sì' },
+  'notifications.rules.softer.quoteMarginRole': { en: '{actor} changed a rule at {record}: the quotes of one role may earn less before somebody must say yes', it: '{actor} ha cambiato una regola di {record}: i preventivi di un ruolo possono rendere meno prima che serva un sì' },
   'notifications.rules.softer.quoteDeposit': { en: '{actor} changed a rule at {record}: a customer pays less before we start', it: '{actor} ha cambiato una regola di {record}: un cliente paga meno prima che iniziamo' },
   'notifications.rules.softer.cancelFee': { en: '{actor} changed a rule at {record}: a cancelled order costs the customer less', it: '{actor} ha cambiato una regola di {record}: un ordine annullato costa meno al cliente' },
   'notifications.rules.softer.returnFee': { en: '{actor} changed a rule at {record}: a return costs the customer less', it: '{actor} ha cambiato una regola di {record}: un reso costa meno al cliente' },
@@ -357,6 +364,7 @@ export const MESSAGE_TEMPLATES = {
   'notifications.rules.softer.whoLetsGo': { en: '{actor} changed a rule at {record}: who put goods on hold may also let them go', it: '{actor} ha cambiato una regola di {record}: chi ha bloccato la merce può anche sbloccarla' },
   'notifications.rules.softer.leatherReport': { en: '{actor} changed a rule at {record}: a report of the supplier is enough for leather again', it: '{actor} ha cambiato una regola di {record}: per la pelle basta di nuovo il rapporto del fornitore' },
   'notifications.rules.softer.smallestGroup': { en: '{actor} changed a rule at {record}: figures are shown for smaller groups of people', it: '{actor} ha cambiato una regola di {record}: i dati si vedono per gruppi di persone più piccoli' },
+  'notifications.rules.softer.figureRoles': { en: '{actor} changed a rule at {record}: one more role sees the figures of one person', it: '{actor} ha cambiato una regola di {record}: un altro ruolo vede i dati di una sola persona' },
   'notifications.rules.softer.noSkill': { en: '{actor} changed a rule at {record}: a worker without the skill for a step is held back less', it: '{actor} ha cambiato una regola di {record}: un addetto senza la competenza per una fase è fermato di meno' },
   'notifications.rules.softer.lockReport': { en: '{actor} changed a rule at {record}: locking a machine reports no danger any more', it: '{actor} ha cambiato una regola di {record}: bloccare una macchina non segnala più un pericolo' },
   'notifications.rules.softerMany': { en: '{actor} made {count} rules at {record} softer: look in Settings › Rules', it: '{actor} ha reso meno severe {count} regole di {record}: guarda in Impostazioni › Regole' },

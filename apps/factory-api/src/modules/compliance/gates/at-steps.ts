@@ -101,7 +101,7 @@ export const RELEASE_NOT_GATED = 'Certificate coverage does not block the work-o
 
 export interface LabelGate {
   /** The gate's refusal of a cell (W1's LabelRefusal shape: LABEL_NOT_PRINTABLE with the gate's words), or null. */
-  refusalFor(cellId: string): { readonly code: 'LABEL_NOT_PRINTABLE'; readonly message: string; readonly fix: string; readonly cellId: string } | null
+  refusalFor(cellId: string): { readonly code: 'LABEL_NOT_PRINTABLE'; readonly message: string; readonly fix: string; readonly cellId: string; readonly why: { readonly cause: 'RULE' } } | null
   /** The GateEvents of the refused cells: W1's certificate refusals as CERT-COVERAGE, the gate's own as theirs. */
   pendingFor(refusals: readonly { readonly code: string; readonly message: string; readonly cellId: string | null }[]): PendingRefusal[]
 }
@@ -114,7 +114,7 @@ export async function labelPrintGate(caller: CommandCaller, workOrder: GatedWork
   return {
     refusalFor(cellId) {
       const refusal = mine.get(cellId)
-      return refusal ? { code: 'LABEL_NOT_PRINTABLE', message: refusal.words, fix: refusal.line.fix ? `Tell the office: ${refusal.line.fix}` : 'Tell the office.', cellId } : null
+      return refusal ? { code: 'LABEL_NOT_PRINTABLE', message: refusal.words, fix: refusal.line.fix ? `Tell the office: ${refusal.line.fix}` : 'Tell the office.', cellId, why: { cause: 'RULE' } } : null
     },
     pendingFor(refusals) {
       return refusals.flatMap((refusal) => {

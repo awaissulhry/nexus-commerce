@@ -61,7 +61,8 @@ export interface NeedFacts {
     readonly postalForm: 'CN22' | 'CN23' | null
     readonly entry: { readonly mrn: string | null } | null
   }
-  readonly may: { readonly note: boolean; readonly law: boolean; readonly customs: boolean }
+  /** `customs`: makes our customs papers and sees what goods cost (they say it); `entry`: opens the export declaration (it says none). */
+  readonly may: { readonly note: boolean; readonly law: boolean; readonly customs: boolean; readonly entry: boolean }
 }
 
 const GONE: readonly string[] = ['SHIPPED', 'DELIVERED', 'RETURNED', 'CANCELLED']
@@ -91,7 +92,7 @@ export function papersNeeded(facts: NeedFacts): PaperNeed[] {
     else if (!agent) add('POSTAL_FORM', facts.status === 'DRAFT' ? 'AFTER' : 'MISSING', 'CUSTOMS', { mine: mine && facts.status !== 'DRAFT' })
     if (customs.entry?.mrn) add('EXPORT_ENTRY', 'THERE', agent ? 'AGENT' : 'CUSTOMS', { number: customs.entry.mrn })
     else if (agent || !customs.fromEu) add('EXPORT_ENTRY', 'AGENT', 'AGENT')
-    else add('EXPORT_ENTRY', 'MISSING', 'CUSTOMS', { mine })
+    else add('EXPORT_ENTRY', 'MISSING', 'CUSTOMS', { mine: facts.may.entry && facts.status !== 'CANCELLED' })
   }
   // What left has nothing to wait for any more, but for the law at the door of our warehouse.
   const over = (need: PaperNeed): boolean => !(facts.goesOn && need.by === 'QUALITY')

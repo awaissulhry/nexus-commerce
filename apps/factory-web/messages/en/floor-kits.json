@@ -22,7 +22,7 @@
   "offline": {
     "short": "Needs the network",
     "scan": "No network: opening an order needs the office. Wait for the network.",
-    "send": "No network: Send waits for the network (the DDT takes the office's number).",
+    "send": "No network: Send waits for the network (the delivery note takes the office's number).",
     "receive": "No network: you can scan the bundles; Finish receipt waits for the network."
   },
   "pad": {
@@ -58,8 +58,8 @@
   "action": {
     "back": "Back",
     "modes": "Send or receive",
-    "toDdt": "Next: the DDT",
-    "send": "Send · print DDT",
+    "toDdt": "Next: the delivery note",
+    "send": "Send · print delivery note",
     "print": "Print",
     "done": "Done",
     "receive": "Finish receipt",
@@ -68,7 +68,7 @@
   "mode": {
     "question": "Send or receive?",
     "send": "Send a kit",
-    "sendHint": "Material and cut bundles to a workshop, with the DDT",
+    "sendHint": "Material and cut bundles to a workshop, with the delivery note",
     "sendHeld": "Your role does not send kits",
     "receive": "Receive back",
     "receiveHint": "Bundles and leftover material back from a workshop",
@@ -139,7 +139,7 @@
     "reject": "Reject garments of the bundle"
   },
   "ddt": {
-    "what": "The DDT says the goods travel for work on our behalf (conto lavorazione): they stay ours at the workshop.",
+    "what": "The delivery note says the goods travel for work on our behalf (conto lavorazione): they stay ours at the workshop.",
     "who": "Who carries the goods?",
     "SENDER": "Our transport",
     "RECIPIENT": "The workshop collects",
@@ -161,7 +161,7 @@
     "busy": "Sending…",
     "transport": "Say who carries the goods first",
     "weight": "Type the gross weight first",
-    "noPdf": "The DDT is not shown yet",
+    "noPdf": "The delivery note is not shown yet",
     "count": "Type how many first",
     "place": "Pick the place first",
     "reasonLine": "A rejected bundle needs its reason: tap it and pick one.",
@@ -171,17 +171,17 @@
     }
   },
   "sent": {
-    "done": "Kit sent with DDT {number}: the goods are at {place}, still ours.",
-    "loading": "Opening the DDT…",
+    "done": "Kit sent with delivery note {number}: the goods are at {place}, still ours.",
+    "loading": "Opening the delivery note…",
     "missing": {
-      "title": "The DDT is issued; its PDF is not stored yet",
-      "body": "The office prints it again from the order. The goods may go with the DDT number."
+      "title": "The delivery note is issued; its PDF is not stored yet",
+      "body": "The office prints it again from the order. The goods may go with the delivery note number."
     },
     "failed": {
-      "title": "The DDT could not be shown",
+      "title": "The delivery note could not be shown",
       "body": "It is issued and stored: the office prints it from the order."
     },
-    "title": "DDT {number}"
+    "title": "Delivery note {number}"
   },
   "reject": {
     "type": "Bundle back",

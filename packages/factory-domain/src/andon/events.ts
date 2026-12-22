@@ -13,7 +13,8 @@ import { CALL_ACTORS, CALL_KINDS, CALL_MOVES, CALL_STATUSES, OUTCOME_TYPES } fro
  *                          raises nothing): its station, line, type and what it is about
  *   help_call.answered     a step of a call: seen, on the way, solved or cancelled, by a responder or by the station
  *                          that sent it
- *   help_call.changed      a call got its details (words added at the station) or what it led to (a maintenance job…)
+ *   help_call.changed      a call got its details (words added at the station) or what it led to (a maintenance job…), or its alarm did
+ *                          something on the phones of the people who must come
  *   help_call.escalated    owb-fl3: nobody came after the type's minutes; the job marked it once and the office is told
  *   help_call.rung         a call for a person hurt rings everybody again (pressed again, nobody there, the last one cannot come)
  *   help_call_type.changed a site's help-call type was added, changed, switched off or on again (the floor's tiles and
@@ -73,12 +74,12 @@ export const events = [
   defineEvent({
     type: 'help_call.changed',
     context: 'andon',
-    description: 'A help call got its details from the station, what it led to was named (a maintenance job, a machine request, a nonconformance, a task), the office opened it again after it was solved, or a call for a person hurt gave way to a new one, because nobody had closed it or they called again from another place (LAPSED).',
+    description: 'A help call got its details from the station, what it led to was named (a maintenance job, a machine request, a nonconformance, a task), its alarm did something on the phones (how many it was sent to, or one that showed it), the office opened it again after it was solved, or a call for a person hurt gave way to a new one, because nobody had closed it or they called again from another place (LAPSED).',
     payload: z.strictObject({
       callId: z.uuid(),
       stationId: z.uuid(),
       lineId: z.uuid().nullable(),
-      change: z.enum(['DETAILS', 'OUTCOME', 'REOPENED', 'LAPSED']),
+      change: z.enum(['DETAILS', 'OUTCOME', 'REOPENED', 'RANG', 'LAPSED']),
       outcomeRecordType: z.enum(OUTCOME_TYPES).nullable(),
     }),
     live: { ...callLive, fields: ['callId', 'stationId', 'lineId', 'change'] },

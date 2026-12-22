@@ -24,7 +24,10 @@ export const FLOOR_PAGES: readonly string[] = ['/floor', '/floor/scan', '/floor/
   '/floor/board',
   '/floor/chains',
   // owr-s5-3: the floor chat (its tab shows only while the site's gate is ON; the page is held like the others).
-  '/floor/chat']
+  '/floor/chat',
+  // The warehouse on a phone: give material to one work.
+  '/floor/give',
+  '/floor/delivery']
 
 /** While online the pages are asked for again this often: Next keeps what it holds, and fetches what went stale or failed. */
 export const PREFETCH_EVERY_MS = 10 * 60_000
@@ -48,7 +51,7 @@ export interface MoveDeps {
 }
 
 export class FloorMoves {
-  private waiting: { readonly from: string } | null = null
+  private waiting: { readonly from: string; readonly to: string } | null = null
   private timer: ReturnType<typeof setTimeout> | null = null
   private shown: ReturnType<typeof setTimeout> | null = null
 
@@ -69,7 +72,7 @@ export class FloorMoves {
     const from = this.deps.at()
     this.deps[how](path)
     if (from === path) return
-    this.waiting = { from }
+    this.waiting = { from, to: path }
     this.wait()
   }
 
@@ -79,6 +82,8 @@ export class FloorMoves {
   }
 
   private async check(move: FloorMoves['waiting']): Promise<void> {
+    // The same page with another question (`?box=…`): its path did not change, so nobody said `arrived`. The address says it.
+    if (move !== null && this.deps.at() === move.to) return this.arrived()
     const answers = await this.deps.reachable()
     if (this.waiting !== move || move === null) return
     if (answers) return this.wait()

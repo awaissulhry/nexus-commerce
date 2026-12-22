@@ -1,0 +1,224 @@
+import { randomBytes } from 'node:crypto'
+import { fileURLToPath } from 'node:url'
+import type { FastifyInstance } from 'fastify'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { SYSTEM_ROLE_TEMPLATES } from '@nexus/factory-domain/auth/roles/templates'
+import { newId } from '@nexus/factory-domain/core/ids'
+import type { Permission } from '@nexus/factory-domain/core/permissions'
+// The factory-db seeds are no package export: a test reads them where they live.
+import { seed as seedAndon } from '../../../../../../packages/factory-db/seed/andon'
+import { seed as seedCore } from '../../../../../../packages/factory-db/seed/_core'
+import { seed as seedFiles } from '../../../../../../packages/factory-db/seed/files'
+import { seed as seedNumbering } from '../../../../../../packages/factory-db/seed/numbering'
+import { seed as seedReasons } from '../../../../../../packages/factory-db/seed/reasons'
+import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
+import { buildApp } from '../../../core/app'
+import { callerFor } from '../../../core/command'
+import { testAuthenticator, type SessionContext } from '../../../core/context'
+import { LOCAL_COOKIE_SECRET } from '../../../env'
+import { startHarness, type Harness } from '../../../platform/auth/sessions/testing/harness'
+import { uploadBody } from '../../../platform/files/testing/office-only'
+import { systemContext } from '../../../platform/outbox/system'
+import { hurtCallClosed } from './hurt-calls'
+
+/**
+ * What a call for a hurt person leaves behind, read by the READY-MADE roles as they stand (never by a session made up for the test): the safety
+ * people open who called and what was said, each opening recorded; everybody else finds no way to it, neither in the calls, nor in the history,
+ * nor in what was refused on its way. On the real app and a throwaway database. Every name is made up.
+ */
+
+let h: Harness
+let app: FastifyInstance
+const ns = 'hurt-people'
+const idOf = (key: string) => seedUuid(ns, key)
+const A = {
+  tenant: idOf('tenant'),
+  companyA: idOf('company:A'),
+  siteA1: idOf('site:A1'),
+  operator: idOf('worker:A1:operator'),
+  lead: idOf('worker:A1:lead'),
+  phone: newId(),
+  leadPhone: newId(),
+}
+const floorAt = (deviceId: string, actorId: string, permissions: Permission[]): SessionContext =>
+  ({ audience: 'floor', tenantId: A.tenant, actorId, siteId: A.siteA1, deviceId, grants: [{ permissions, companies: [A.companyA], sites: [A.siteA1], parties: 'all' }] }) as SessionContext
+const OFFICE_ROLES = SYSTEM_ROLE_TEMPLATES.filter((role) => role.audience === 'office')
+const USER = new Map(OFFICE_ROLES.map((role) => [role.key, newId()]))
+const SESSIONS: Record<string, SessionContext> = {
+  phone: floorAt(A.phone, A.operator, ['floor.work']),
+  helper: floorAt(A.leadPhone, A.lead, ['floor.work', 'floor.lead', 'production.calls.answer'] as Permission[]),
+}
+for (const role of OFFICE_ROLES) {
+  SESSIONS[role.key] = { audience: 'office', tenantId: A.tenant, actorId: USER.get(role.key)!, grants: [{ permissions: role.permissions as Permission[], companies: 'all', sites: 'all', parties: 'all' }] } as SessionContext
+}
+const SAFETY_ROLES = OFFICE_ROLES.filter((role) => role.permissions.includes('safety.incidents.people')).map((role) => role.key)
+const OTHERS = OFFICE_ROLES.filter((role) => !role.permissions.includes('safety.incidents.people')).map((role) => role.key)
+
+type Json = Record<string, any>
+const admin = async <T = Json>(sql: string, values: unknown[] = []): Promise<T[]> => (await h.db.admin.query(sql, values)).rows as T[]
+const run = randomBytes(4).toString('hex')
+let count = 0
+const call = (session: string, method: 'GET' | 'POST', url: string, payload?: object) =>
+  app.inject({ method, url, headers: { 'x-test-session': session, ...(method === 'GET' ? {} : { 'idempotency-key': `p-${run}-${++count}` }) }, ...(payload ? { payload } : {}) })
+const ok = async (session: string, method: 'GET' | 'POST', url: string, payload?: object): Promise<Json> => {
+  const response = await call(session, method, url, payload)
+  expect([200, 201], `${session} ${url} ${response.body}`).toContain(response.statusCode)
+  return response.json()
+}
+const hurt = async (session: string, note?: string): Promise<string> => (await ok(session, 'POST', '/production/calls/station', { code: 'SAFETY', clientEventId: `people-${run}-${++count}`, ...(note ? { note } : {}) })).call.id
+const system = () => callerFor(h.database, systemContext(A.tenant, newId()))
+const waiting = async (session: string, id: string) => ((await ok(session, 'GET', '/safety/incidents/calls')).calls as Json[]).find((row) => row.id === id)
+
+let NAME: string
+const WORDS = 'Made-up: bleeding at the hand'
+const ANSWER = 'Made-up: bandaged and brought to the doctor'
+
+beforeAll(async () => {
+  h = await startHarness('hurt_people')
+  await seedCore({ db: h.database, namespace: ns })
+  await seedReasons({ db: h.database, namespace: ns })
+  await seedAndon({ db: h.database, namespace: ns })
+  await seedFiles({ db: h.database, namespace: ns })
+  await seedNumbering({ db: h.database, namespace: ns })
+  const phone = `INSERT INTO "Device" (id, "tenantId", "companyId", "siteId", mode, "personalWorkerId", name, kind, status, "enrolledAt") VALUES ($1, $2, $3, $4, 'PHONE', $5, $6, 'HANDHELD', 'ACTIVE', now())`
+  await admin(phone, [A.phone, A.tenant, A.companyA, A.siteA1, A.operator, 'Made-up phone of one person'])
+  await admin(phone, [A.leadPhone, A.tenant, A.companyA, A.siteA1, A.lead, 'Leader phone'])
+  for (const [key, id] of USER) await admin(`INSERT INTO "User" (id, "tenantId", email, "displayName", status) VALUES ($1, $2, $3, $4, 'ACTIVE')`, [id, A.tenant, `${id}@example.test`, `Made-up ${key}`])
+  NAME = (await admin<{ name: string }>(`SELECT "displayName" AS name FROM "Worker" WHERE id = $1`, [A.operator]))[0]!.name
+  app = await buildApp(
+    { environment: 'test', cookieSecret: LOCAL_COOKIE_SECRET },
+    { database: h.database, routesRoot: fileURLToPath(new URL('../../..', import.meta.url)), authenticate: testAuthenticator((request) => SESSIONS[String(request.headers['x-test-session'])] ?? null) },
+  )
+}, 600_000)
+
+afterAll(async () => {
+  await app?.close()
+  await h?.close()
+}, 60_000)
+
+describe('what a call for a hurt person leaves behind', () => {
+  let solved: string
+  let fileId: string
+
+  it('the safety people are the ready-made roles with the right, and hold no right to the calls themselves', () => {
+    expect(SAFETY_ROLES.sort()).toEqual(['hr', 'owner', 'safety_officer'])
+    for (const key of ['hr', 'safety_officer']) expect(OFFICE_ROLES.find((role) => role.key === key)!.permissions).not.toContain('production.calls.view')
+  })
+
+  it('each of them opens who called, the words, the answer and the files, from the call that waits; every opening is recorded', async () => {
+    solved = await hurt('phone', WORDS)
+    // A photo, really sent: the store is asked for it when somebody opens it.
+    const { bytes, body } = uploadBody('made-up-hand.jpg', 'image/jpeg')
+    const announced = await ok('phone', 'POST', `/production/calls/${solved}/files`, body)
+    const put = await app.inject({ method: 'PUT', url: announced.upload.url, headers: announced.upload.headers, payload: bytes })
+    expect(put.statusCode, put.body).toBeLessThan(300)
+    fileId = announced.file.id
+    await ok('phone', 'POST', `/production/calls/${solved}/files/${fileId}/complete`)
+    await ok('helper', 'POST', `/production/calls/${solved}/on-the-way`, {})
+    await ok('helper', 'POST', `/production/calls/${solved}/here`, {})
+    await ok('helper', 'POST', `/production/calls/${solved}/solve`, { resolutionNote: ANSWER })
+    for (const key of SAFETY_ROLES) {
+      expect(await waiting(key, solved), key).toMatchObject({ canOpen: true, calledOff: false, takenBack: false })
+      const opened = await ok(key, 'POST', `/safety/incidents/calls/${solved}/open`)
+      expect(opened, key).toMatchObject({ recorded: true, calls: [{ id: solved, caller: NAME, words: WORDS, answer: ANSWER, erased: false, files: [{ id: fileId, kind: 'PHOTO' }] }] })
+      expect((await ok(key, 'POST', `/safety/incidents/calls/${solved}/files/${fileId}/open`)).download.url, key).toEqual(expect.any(String))
+      expect(await admin(`SELECT what::text AS what, "employeeId" FROM "ProtectedView" WHERE "recordType" = 'HURT_CALL' AND "recordId" = $1 AND "viewerId" = $2 ORDER BY "viewedAt"`, [solved, USER.get(key)])).toEqual([{ what: 'OPEN', employeeId: null }, { what: 'COPY', employeeId: null }])
+    }
+    // Neither the kept answers of the openings nor the history hold a word or a name of it.
+    const kept = JSON.stringify([await admin(`SELECT response FROM "IdempotencyReceipt" WHERE scope LIKE 'safety.%'`), await admin(`SELECT "before", "after", reason FROM "AuditLog" WHERE action LIKE 'safety.open%'`)])
+    expect(kept).not.toMatch(/bleeding|bandaged/)
+    expect(kept).not.toContain(NAME)
+  })
+
+  it('no other ready-made role opens them, and a wrong id says the same as none', async () => {
+    for (const key of OTHERS) {
+      for (const url of [`/safety/incidents/calls/${solved}/open`, `/safety/incidents/calls/${solved}/files/${fileId}/open`]) {
+        const answer = await call(key, 'POST', url)
+        expect([403, 404], `${key} ${answer.body}`).toContain(answer.statusCode)
+        expect(answer.body, key).not.toMatch(/bleeding|bandaged/)
+      }
+    }
+    expect((await call('phone', 'POST', `/safety/incidents/calls/${solved}/open`)).statusCode).toBeGreaterThanOrEqual(401)
+    expect((await call('hr', 'POST', `/safety/incidents/calls/${newId()}/open`)).statusCode).toBe(404)
+    expect((await call('hr', 'POST', `/safety/incidents/calls/${solved}/files/${newId()}/open`)).statusCode).toBe(404)
+  })
+
+  it('once the report is made of it, the same opens from the report', async () => {
+    const { incident } = await ok('safety_officer', 'POST', '/safety/incidents', { companyId: A.companyA, siteId: A.siteA1, kind: 'INJURY', occurredAt: new Date(Date.now() - 60_000).toISOString(), what: 'Made-up cut', place: 'Seed hall', helpCallId: solved })
+    const read = await ok('hr', 'GET', `/safety/incidents/${incident.id}`)
+    expect(read.incident).toMatchObject({ canPeople: true, fromCall: { id: solved } })
+    expect((await ok('hr', 'POST', `/safety/incidents/calls/${read.incident.fromCall.id}/open`)).calls[0]).toMatchObject({ caller: NAME, words: WORDS })
+    expect(await waiting('hr', solved)).toBeUndefined()
+  })
+
+  it('taken back by the one who called after somebody stood there: it waits; before anybody came: it asks nothing', async () => {
+    const helped = await hurt('phone', WORDS)
+    await ok('helper', 'POST', `/production/calls/${helped}/on-the-way`, {})
+    await ok('helper', 'POST', `/production/calls/${helped}/here`, {})
+    await ok('phone', 'POST', `/production/calls/station/${helped}/cancel`, {})
+    expect(await hurtCallClosed(system(), { callId: helped })).toBe(true)
+    expect(await waiting('safety_officer', helped)).toMatchObject({ takenBack: true, calledOff: false, closedByNobody: false })
+
+    const onTheirWay = await hurt('phone')
+    await ok('helper', 'POST', `/production/calls/${onTheirWay}/on-the-way`, {})
+    await ok('phone', 'POST', `/production/calls/station/${onTheirWay}/cancel`, {})
+    expect(await hurtCallClosed(system(), { callId: onTheirWay })).toBe(false)
+    expect(await waiting('safety_officer', onTheirWay)).toBeUndefined()
+  })
+
+  it('the history says that it was pressed, never who and on which device, but to the safety people; asked for the person it finds nothing', async () => {
+    const auditors = OFFICE_ROLES.filter((role) => role.permissions.includes('audit.read')).map((role) => role.key)
+    expect(auditors).toEqual(expect.arrayContaining(['admin', 'owner', 'production_manager']))
+    // The same person works too: those rows stay as they are.
+    const [mine] = await admin<{ requestId: string }>(`SELECT "requestId" FROM "AuditLog" WHERE "recordType" = 'HelpCall' AND "recordId" = $1 AND "actorId" = $2 LIMIT 1`, [solved, A.operator])
+    for (const key of auditors) {
+      const reads = SAFETY_ROLES.includes(key)
+      const bodies = [
+        (await ok(key, 'GET', `/audit?recordType=HelpCall&recordId=${solved}`)).entries,
+        (await ok(key, 'GET', `/audit/HelpCall/${solved}`)).entries,
+        (await ok(key, 'GET', `/audit/search?recordType=HelpCall&recordId=${solved}`)).entries,
+        (await ok(key, 'GET', `/audit/search?requestId=${encodeURIComponent(mine!.requestId)}`)).entries,
+      ] as Json[][]
+      for (const entries of bodies) {
+        const pressed = entries.filter((row) => row.audience === 'FLOOR')
+        expect(pressed.length, key).toBeGreaterThan(0)
+        for (const row of pressed) expect([row.actorId === null, row.deviceId === null], `${key} ${row.action}`).toEqual(reads ? [false, false] : [true, true])
+        if (!reads) for (const secret of [A.operator, A.phone, NAME]) expect(JSON.stringify(pressed), key).not.toContain(secret)
+      }
+      const found = (await ok(key, 'GET', `/audit?actorId=${A.operator}&recordType=HelpCall`)).entries as Json[]
+      expect(found.length > 0, key).toBe(reads)
+      expect(((await ok(key, 'GET', `/audit/search?actorId=${A.operator}&recordType=HelpCall`)).entries as Json[]).length > 0, key).toBe(reads)
+      const one = bodies[0]!.find((row) => row.audience === 'FLOOR' && row.action === 'production.sendCall')!
+      const entry = await ok(key, 'GET', `/audit/entries/${one.id}`)
+      expect(entry.entry.actorId === null, key).toBe(!reads)
+      expect(JSON.stringify(entry).includes(A.operator), key).toBe(reads)
+    }
+  })
+
+  it('one that was refused on its way: whole while it is open, somebody may be hurt; closed it says neither who nor where from', async () => {
+    const refusedId = newId()
+    const viewers = OFFICE_ROLES.filter((role) => role.permissions.includes('floorsync.view')).map((role) => role.key)
+    expect(viewers).toEqual(expect.arrayContaining(['admin', 'production_manager']))
+    await admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica;
+      INSERT INTO "FloorRefusedAction" (id, "tenantId", "companyId", "siteId", "deviceId", "clientEventId", kind, "deviceSeq", code, message, fix, final, summary, payload, "workerId", "createdById", "serverTime", status, "updatedAt")
+      VALUES ('${refusedId}', '${A.tenant}', '${A.companyA}', '${A.siteA1}', '${A.phone}', 'made-up-refused', 'andon.call.send', 1, 'TYPE_INACTIVE', 'Made-up refusal', 'Ask your leader', true, '{}', '${JSON.stringify({ code: 'SAFETY', note: WORDS })}', '${A.operator}', '${A.operator}', now(), 'OPEN', now());
+      INSERT INTO "AuditLog" (id, "tenantId", "companyId", "siteId", at, audience, "actorId", "deviceId", action, "recordType", "recordId", "requestId")
+      VALUES (gen_random_uuid(), '${A.tenant}', '${A.companyA}', '${A.siteA1}', now(), 'FLOOR', '${A.operator}', '${A.phone}', 'floorsync.recordRefused', 'FloorRefusedAction', '${refusedId}', 'made-up-refused-request');
+      END $$`)
+    for (const key of viewers) expect((await ok(key, 'GET', `/floor-sync/refused/${refusedId}`)).refused, key).toMatchObject({ healthHidden: false, deviceId: A.phone, payload: { note: WORDS } })
+    const closed = await ok('production_manager', 'POST', `/floor-sync/refused/${refusedId}/discard`, { reason: 'Made-up: Seed was brought to the doctor', version: 1 })
+    expect(closed.refused).toMatchObject({ status: 'DISCARDED', healthHidden: true, deviceId: null, discardReason: null })
+    for (const key of viewers) {
+      const reads = SAFETY_ROLES.includes(key)
+      const one = (await ok(key, 'GET', `/floor-sync/refused/${refusedId}`)).refused as Json
+      const row = ((await ok(key, 'GET', '/floor-sync/refused?status=ALL')).refused as Json[]).find((entry) => entry.id === refusedId)!
+      expect([one.healthHidden, row.healthHidden], key).toEqual([!reads, !reads])
+      if (reads) continue
+      expect(one, key).toMatchObject({ worker: null, workerHidden: true, device: null, payload: {} })
+      for (const body of [JSON.stringify(one), JSON.stringify(row)]) for (const secret of [A.operator, A.phone, NAME, 'bleeding', 'doctor']) expect(body, key).not.toContain(secret)
+    }
+    const history = async (key: string) => (await ok(key, 'GET', `/audit/FloorRefusedAction/${refusedId}`)).entries as Json[]
+    expect(JSON.stringify(await history('owner'))).toContain(A.operator)
+    expect(JSON.stringify(await history('production_manager'))).not.toMatch(new RegExp(`${A.operator}|${A.phone}|doctor`))
+  })
+})

@@ -255,11 +255,11 @@ describe('B-TH-263: the subcontract order on RecordFrame', () => {
   it('Kit & documents holds the kit, then the job sheet and the kit DDTs: open, show here, print again, annul (nothing lost from Documents)', () => {
     const text = textOf(html('documents'))
     expect(text).toContain('Kit & documents')
-    expect(text).toContain('Job sheet and kit DDTs')
+    expect(text).toContain('Job sheet and kit delivery notes')
     expect(text).toContain('Open job sheet')
     expect(text).toContain('Open PDF')
     expect(text).toContain('Annul…')
-    expect(text.indexOf('Job sheet and kit DDTs')).toBeGreaterThan(text.indexOf('Kit & documents'))
+    expect(text.indexOf('Job sheet and kit delivery notes')).toBeGreaterThan(text.indexOf('Kit & documents'))
     expect(textOf(html('documents-missing'))).toContain('Print again')
     expect(textOf(html('documents', 'it'))).toContain('Kit e documenti')
     expect(textOf(html('thread-docked'))).not.toMatch(/\bActivity\b/)

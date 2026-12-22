@@ -229,7 +229,7 @@ describe('FR-24 — a floor sign-out gives up after a few seconds', () => {
 describe('the installable app (PLT-236)', () => {
   it('starts and stays under /floor, full screen, with an icon in the brand colours', () => {
     const manifest = floorManifest()
-    expect(manifest).toMatchObject({ id: '/floor', start_url: '/floor', scope: '/floor', display: 'fullscreen', orientation: 'landscape' })
+    expect(manifest).toMatchObject({ id: '/floor', start_url: '/floor', scope: '/floor', display: 'fullscreen', orientation: 'any' })
     expect(manifest.theme_color).toMatch(/^#[0-9a-f]{6}$/i)
     expect(manifest.icons.map((icon) => icon.purpose)).toEqual(['any', 'maskable'])
     expect(floorIconSvg()).toMatch(/^<svg[^>]*viewBox="0 0 512 512"/)

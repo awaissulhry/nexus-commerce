@@ -29,12 +29,12 @@
       }
     },
     "MessageErasure": {
-      "about": "owr-b-1 a.1: 'Delete for everyone' (D1 a), one mark per message; the text stays in the database (only the owner reads it: owr-b-2's right). The office erases any message (the API: the owner role) and reads every mark; a portal session reads the marks of the messages shared with its party (so its read masks them) and erases only its own party's posts (insert only). Append-only. The floor reads none.",
+      "about": "owr-b-1 a.1: 'Delete for everyone' (D1 a), one mark per message; the text stays in the database (only the owner reads it: owr-b-2's right). The office erases any message (the API: the owner role, else its writer) and reads every mark; a worker's own message is erased by the API in the tenant's scope (byWorkerId, which no portal session reads); a portal session reads the marks of the messages shared with its party (so its read masks them) and erases only its own party's posts (insert only). Append-only. The floor reads none.",
       "kind": "tenant",
       "keyColumns": { "tenant": "tenantId", "party": "partyId" },
       "access": {
         "factory_runtime": { "privileges": ["select", "insert"] },
-        "factory_partner_runtime": { "privileges": ["select", "insert"], "scopedBy": ["party"] }
+        "factory_partner_runtime": { "privileges": ["select", "insert"], "scopedBy": ["party"], "hiddenColumns": ["byWorkerId"] }
       }
     },
     "MessageHide": {

@@ -1,5 +1,5 @@
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
-import { designStepOf } from '@nexus/factory-domain/sales/before-work/rules'
+import { designStepOf, mustBeDrawn } from '@nexus/factory-domain/sales/before-work/rules'
 import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
 import { InvalidStateError } from '@nexus/factory-domain/core/errors'
 import { command, type CommandCaller } from '../../../core/command'
@@ -34,6 +34,8 @@ export async function beforeWork(caller: CommandCaller, requestId: string) {
     const request = row!
     const at = { recordType: REQUEST_RECORD, recordId: request.id }
     const lines = await readLines(client, [request.id])
+    const styleIds = [...new Set(lines.flatMap((line) => (line.styleId === null ? [] : [line.styleId])))]
+    const styles = new Map((styleIds.length > 0 ? await client.style.findMany({ where: { id: { in: styleIds } }, select: { id: true, status: true, brandPartyId: true } }) : []).map((row) => [row.id, row]))
     const asks = await client.approvalRequest.findMany({ where: { ...at, kind: 'ARTWORK', status: { not: 'WITHDRAWN' } }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { id: true, status: true, createdAt: true, answeredAt: true, answer: true } })
     const passes = await client.designerPass.findMany({ where: { ...at, state: { in: ['WAITS', 'SENT'] } }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { id: true, kind: true, state: true, userId: true, approvalRequestId: true, createdAt: true } })
     const ask = asks[0] ?? null
@@ -41,7 +43,7 @@ export async function beforeWork(caller: CommandCaller, requestId: string) {
     const passedOn = ask ? (passes.find((pass) => pass.kind === 'SHOWN' && pass.state === 'SENT' && pass.approvalRequestId === ask.id) ?? null) : null
     const on = await designersOn(client, { partyId: request.partyId, requestIds: [request.id] })
     const step = designStepOf({
-      needed: lines.length === 0 || lines.some((line) => line.styleId === null),
+      needed: lines.length === 0 || lines.some((line) => mustBeDrawn(line.styleId === null ? null : (styles.get(line.styleId) ?? null))),
       ask: ask ? { status: ask.status, at: ask.createdAt, passedAt: passedOn?.createdAt ?? null } : null,
       handedOver: handed?.createdAt ?? null,
       withDesigner: on.length > 0,

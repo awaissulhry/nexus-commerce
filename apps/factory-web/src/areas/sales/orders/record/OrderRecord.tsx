@@ -1,5 +1,6 @@
 'use client'
 
+import { useBeforePrint } from './before-print/use-before-print'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { OWN_ORDER_PARTS, PRODUCTION_PARTS } from './overview/api' // owb-of-lm12: the Overview's parts a designer on the order reads
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
@@ -66,6 +67,7 @@ import { OrderLineOptions } from './configurator/OrderLineOptions'
 // B-W2b-368 (XF1:02): "Waits for the factory review" with each unit's review.
 import { useReviewBanner } from './review-banner/use-review-banner'
 import { ReviewBanner } from './review-banner/view/ReviewBanner'
+import { LabelsOwed } from '../../../../record-panels/labels-owed/LabelsOwed'
 import { createElement } from 'react'
 // B-W2b-380 (XF6:02): cost changed since priced, on the order's lines.
 import { useCostChanged } from '../../_shared/cost-changed/use-cost-changed'
@@ -598,6 +600,8 @@ function RecordContainer({ orderId }: { orderId: string }) {
   const straight = order.status === 'ready' && order.value.chain.quote === null
   const pack = depth.model.techPack
   const madeFrom: { id: string; number: string } | null | undefined = !straight || !readsRequests || !pack ? null : pack.value ? (pack.value.inquiry ? { id: pack.value.inquiry.id, number: pack.value.inquiry.number } : null) : undefined
+  // What the first print waits for: read once, said by the list on top, the next step, the band's button and what waits.
+  const beforePrint = useBeforePrint(api, order.status === 'ready' ? order.value : null, session.permissions.includes('production.print.start'))
   // ---- end B-TH-228
   // ---- F-OO-133 (B-OO-008: the owner change emits no event): the dock changed who answers This order's conversation — People only is
   // read again (Answers the customer and why); the other parts keep their figures.
@@ -1026,6 +1030,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
     flow: flow.model, // owb-of5
     depth: depth.model, // B-W2b-323
     reviewBanner: createElement(ReviewBanner, { model: reviewBanner.model, onRetry: reviewBanner.retry }), // B-W2b-368
+    labelsOwed: order.status === 'ready' && tab === 'overview' ? createElement(LabelsOwed, { on: { orderId }, guard, version: order.value.version, onChanged: () => void load() }) : null,
     prefix,
     can,
     cancelReasons,
@@ -1039,6 +1044,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
     personId: session.user.id, // B-TH-214
     madeFrom: madeFrom ?? null, // B-TH-228
     madeFromReading: madeFrom === undefined,
+    beforePrint,
     links: links.model, // B-TH-256
     deliverTo, // owr-s2-7 step 1
     mockupPages, // owr-s2-7 (check-view-boundaries)

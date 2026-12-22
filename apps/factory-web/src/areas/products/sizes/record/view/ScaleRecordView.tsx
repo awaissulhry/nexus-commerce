@@ -33,6 +33,7 @@ import {
   rowsOf,
   scaleCodeHeld,
   STATUS_TONE,
+  usualFit,
   type MeasureRow,
   type MeasureUnit,
   type ScaleTab,
@@ -67,6 +68,8 @@ export interface ScaleRecordActions {
   onSize?: (size: SizeView, patch: { code?: string; label?: string | null; bodyMeasures?: BodyMeasures | null; status?: 'ACTIVE' | 'ARCHIVED' }) => Promise<boolean>
   onArchive?: (reason: string) => Promise<boolean>
   onReactivate?: () => void
+  /** The usual body measures: write them, or say that they are right. */
+  onUsual?: (act: 'FILL_IN' | 'ARE_RIGHT') => void
   onDialog?: (dialog: ScaleDialog | null) => void
   onDismissNotice?: () => void
   /** B-W2b-240 */
@@ -225,9 +228,35 @@ function SizesTab({ scale, model, actions }: { scale: ScaleView; model: ScaleRec
   const orderHeld = reorderHeld(scale, model.can)
   const lockLine = orderHeld === 'scale.held.order' // "n styles use this scale: its order stays …"
   const manage = model.can.scalesManage && scale.status === 'ACTIVE'
+  const held = model.busy ? t('held.busy') : manage ? null : scale.status !== 'ACTIVE' ? t('scale.held.archived') : t('held.noManage')
   return (
     <Card header={t('scale.sizes.title')} description={t('scale.sizes.intro')}>
       <div className="fw-lib-stack">
+        {scale.usualMeasures ? (
+          <Banner
+            tone="info"
+            title={t('scale.usual.title')}
+            action={
+              <Button size="sm" heldReason={held} onClick={() => actions?.onUsual?.('ARE_RIGHT')}>
+                {t('scale.usual.right')}
+              </Button>
+            }
+          >
+            {t('scale.usual.body')}
+          </Banner>
+        ) : usualFit(scale) ? (
+          <Banner
+            tone="warning"
+            title={t('scale.usual.none')}
+            action={
+              <Button size="sm" variant="primary" heldReason={held} onClick={() => actions?.onUsual?.('FILL_IN')}>
+                {t('scale.usual.fill')}
+              </Button>
+            }
+          >
+            {t('scale.usual.noneBody')}
+          </Banner>
+        ) : null}
         {/* owr-b-22a (brief owr-b-22 B3): the scale's facts that left the record band — how many sizes, the range, how many styles.
             owr-b-28 (28.4; look B-14f, B6): the style count said once — while the lock line right under it says "n styles use this
             scale …", the hint leaves its "· n styles" out. */}
@@ -289,7 +318,7 @@ function SizesTab({ scale, model, actions }: { scale: ScaleView; model: ScaleRec
             </tbody>
           </table>
         </div>
-        {points.length === 0 ? (
+        {points.length === 0 && usualFit(scale) ? null : points.length === 0 ? (
           <p className="fw-lib-hint fw-lib-warn">{t('scale.sizes.noMeasures')}</p>
         ) : (
           points

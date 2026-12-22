@@ -49,7 +49,8 @@
     "go_other": "I paid these {count}",
     "how": "Pay them in your bank. Then say it here.",
     "label": "The picked invoices",
-    "words": "Words of the bank (may stay empty)"
+    "words": "Words of the bank (may stay empty)",
+    "whole": "Pay them whole. The credit note stays open."
   },
   "copy": {
     "account": "Account",
@@ -189,8 +190,10 @@
     "no": {
       "BANK_LINE": "the bank says it is paid: take the bank line back first",
       "CONFLICT": "it changed meanwhile: look again",
+      "CREDIT_NOTE_WAITS": "a credit note for it has no yes yet: say yes to it first, or pay the invoice whole",
       "FORBIDDEN": "you may not say paid: ask the owner",
       "HARD_LOCKED": "the month is closed for good",
+      "IN_PAYMENT_LIST": "it stands in the payment list of the week, which has its yes: say it paid there",
       "NOT_APPROVED": "it has no yes yet",
       "NOT_FOUND": "it is not there any more",
       "NOT_PAID": "it was not paid",
@@ -206,7 +209,12 @@
     "undone": "They are to pay again."
   },
   "row": {
-    "inList": "in the payment list of the week",
+    "credit": "{whole} less credit note {number} ({amount})",
+    "creditPlain": "credit note {number} comes off",
+    "creditWaits": "credit note {number} has no yes yet",
+    "creditWaitsOf": "credit note {number} ({amount}) has no yes yet",
+    "inApprovedList": "in the payment list of the week: open it",
+    "inList": "in the draft list of the week (paid here, it leaves the list)",
     "late": "late",
     "menu": "More about invoice {number}",
     "mine": "You typed it in",

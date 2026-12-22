@@ -5,11 +5,10 @@ import { typedSizeProblems, type BoxSize } from '@nexus/factory-domain/shipping/
 import { SHIPPING_VIEW } from '@nexus/factory-domain/shipping/permissions'
 import { parcelMeasureProblems } from '@nexus/factory-domain/shipping/shipments'
 import { command, type CommandCaller } from '../../../core/command'
-import { codeOf, nameRefOf } from '../../production/baskets/read'
 import { floorUnreleasedReason, lockCells, tenantOf, type PackCallers } from '../cells'
 import { readShipment } from '../store'
 import { basketOutOfCarton, changeBasketOfLabel } from './baskets'
-import { benchShipment, changeContents, moveGarment, pieceOf, refused, refuseIfHeld } from './garments'
+import { benchShipment, changeContents, codesOf, moveGarment, pieceNamed, refused, refuseIfHeld } from './garments'
 import { removeParcelInCommand } from '../packing/packing'
 import { printMarks } from './marks'
 import { benchView, cartonLinesOf, cartonParcelsOf, defaultCartonFor, draftLabelsDue, pdfPrintedBoxes, readBench, renumberCartons, scannedOf, settleBaskets } from './store'
@@ -51,7 +50,7 @@ export async function getShipmentCartons(callers: PackCallers, shipmentId: strin
 export async function takeOut(callers: PackCallers, shipmentId: string, parcelId: string, body: { version?: number | undefined; code: string; cellId?: string | undefined }, idempotencyKey?: string) {
   const { caller } = callers
   const { shipment } = await benchShipment(caller, shipmentId)
-  const code = nameRefOf(body.code) ? await codeOf(caller, body.code.trim(), shipment.siteId) : body.code
+  const codes = await codesOf(caller, body.code, shipment.siteId)
   const floorReason = await floorUnreleasedReason(callers, shipment.id)
   const pdfPrinted = await pdfPrintedBoxes(callers, shipment.id)
   const { result } = await command(caller, { name: 'shipping.takeOutOfCarton', idempotencyKey, input: { shipmentId, parcelId, ...body }, record: { type: 'Shipment', id: shipment.id, expectedVersion: body.version } }, async (tools) => {
@@ -63,7 +62,7 @@ export async function takeOut(callers: PackCallers, shipmentId: string, parcelId
     if (!carton) throw new NotFoundError('Carton not found in this shipment.')
     if (carton.labelled) refused(cartonRefusal('CARTON_LABELLED', { seq: carton.seq }))
     const lines = cartonLinesOf(bench)
-    const piece = await pieceOf(tools.tx, code, body.cellId ?? null, bench.lines)
+    const piece = await pieceNamed(tools.tx, codes, body.cellId ?? null, bench.lines)
     if (!piece) refused({ code: 'UNKNOWN_CODE', message: `Code ${body.code.trim()} is not a garment label of this factory: no serial, SKU, barcode or batch has it.` })
     const outOf = async (): Promise<{ readonly cellId: string; readonly fromLineId: string; readonly toLineId: string; readonly quantity: number }> => {
       if (piece.kind === 'BASKET') {

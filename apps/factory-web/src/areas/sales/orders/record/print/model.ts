@@ -105,6 +105,7 @@ export const PROBLEM_WORD_CODES = [
   'CHANGE_ORDER_NOT_APPROVED',
   'CHANGE_ORDER_NOT_EFFECTIVE',
   // Said by the server in both languages (`said`); these stand in when it does not.
+  'CUSTOMER_ASKS',
   'OLD_VERSION',
   'REST_WITHOUT_YES',
   'CERTIFICATE_CHECK',
@@ -224,6 +225,12 @@ export function printSumOf(preview: Pick<PrintPreview, 'pages' | 'baskets' | 'ba
 }
 
 /** An A4 upright: a page not drawn yet is measured as one. */
+/** Who gets the work this print starts: the order's teams by name, the one in charge said when there are more; none: each team can take it. */
+export function teamsSaid(teams: readonly { readonly name: string; readonly inCharge: boolean }[], t: (key: string, params?: Record<string, string | number>) => string): string {
+  if (teams.length === 0) return t('start.teams.none')
+  return t('start.teams.to', { names: teams.map((team) => (team.inCharge && teams.length > 1 ? t('start.teams.inCharge', { name: team.name }) : team.name)).join(', ') })
+}
+
 export const A4_UPRIGHT: PageMm = Object.freeze({ widthMm: 210, heightMm: 297 })
 
 /**

@@ -48,7 +48,7 @@ async function viewOf(db: Reader, context: OfficeContext, template: TemplateRow)
   )
   const firstPrints = new Map<string, Date>()
   for (const order of orders) {
-    const first = await db.garmentLabelPrint.findFirst({ where: { workOrderId: order.id }, select: { createdAt: true }, orderBy: [{ createdAt: 'asc' }] })
+    const first = await db.garmentLabelPrint.findFirst({ where: { workOrderId: order.id, kind: 'PRINT' }, select: { createdAt: true }, orderBy: [{ createdAt: 'asc' }] })
     if (first) firstPrints.set(order.id, first.createdAt)
   }
   return {

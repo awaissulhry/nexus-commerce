@@ -270,6 +270,26 @@ describe('the files of an ask (session 3: files like Gmail)', { timeout: SLOW_TE
 })
 
 describe('the factory answers', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  it('a delivery address the customer added for a new line: its words stand in the window, and only the yes that read them approves it', async () => {
+    const added = newId()
+    await admin(`INSERT INTO "PartyAddress" (id, "tenantId", "partyId", kinds, name, line1, "postalCode", city, country, status, "updatedAt") VALUES ($1, $2, $3, '{SHIP_TO}', 'Made-up shop', 'Made-up lane 3', '12345', 'Made-up Town', 'IT', 'ACTIVE', now())`, [added, T, P1])
+    const mine = await ask('new-address', { shipToAddressId: added })
+    await admin('SET session_replication_role = replica')
+    await admin(`UPDATE "PartyAddress" SET "approvalStatus" = 'WAITING', "requestedAt" = now(), "requestedByUserId" = "partyId" WHERE id = $1`, [added]).finally(() => admin('SET session_replication_role = DEFAULT'))
+    const state = async () => (await one<{ state: string; version: number }>(`SELECT "approvalStatus"::text AS state, version FROM "PartyAddress" WHERE id = $1`, [added]))
+    const before = await state()
+    expect(before.state).toBe('WAITING')
+    const read = (await officeAsks(office(), orderId, h.clock.now())).asks.find((entry) => entry.id === mine.id)!
+    expect(read.newAddress).toEqual({ id: added, version: before.version, words: 'Made-up shop, Made-up lane 3, 12345 Made-up Town, IT' })
+    const lines = await lineCount()
+    const asks = [{ askId: mine.id, version: mine.version }]
+    const unread = await thrown(confirmAsks(office(), orderId, { asks }, undefined, h.clock))
+    expect(unread.issues).toEqual([{ path: `address/${added}/${before.version}`, message: read.newAddress!.words }])
+    expect([await lineCount(), await state()]).toEqual([lines, before])
+    await confirmAsks(office(), orderId, { asks, addressesRead: [{ id: added, version: before.version }] }, undefined, h.clock)
+    expect([await lineCount(), (await state()).state]).toEqual([lines + 1, 'APPROVED'])
+  })
+
   it('confirm makes exactly one line with the customer\'s note and address, moves its files with their category and writes the history', async () => {
     const mine = await ask('confirm', { note: 'Name on the collar', shipToAddressId: address })
     const sheet = await upload(mine.id, 'SHEET', 'measures.pdf')

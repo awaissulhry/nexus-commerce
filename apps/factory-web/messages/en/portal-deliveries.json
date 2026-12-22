@@ -39,7 +39,7 @@
     "order": "Order",
     "shipDate": "Ships",
     "carrier": "Carrier · tracking",
-    "ddt": "Your DDT",
+    "ddt": "Your delivery note",
     "lines": "Lines",
     "status": "Status",
     "actions": "Actions"
@@ -52,7 +52,7 @@
     "expected": "Arrives",
     "carrier": "Carrier",
     "tracking": "Tracking number",
-    "ddt": "Your DDT",
+    "ddt": "Your delivery note",
     "lines": "Lines",
     "hides": "Hides",
     "status": "Status"
@@ -63,7 +63,7 @@
     "count_one": "{count} ship notice",
     "count_other": "{count} ship notices",
     "search": "Search ship notices",
-    "searchHint": "Notice, your reference or DDT, tracking, our order",
+    "searchHint": "Notice, your reference or delivery note, tracking, our order",
     "failed": "We could not read your ship notices.",
     "failedBody": "Nothing is lost: try again in a moment.",
     "none": "No ship notice here",
@@ -235,7 +235,7 @@
   },
   "transport": {
     "title": "Transport and papers",
-    "ddtTravels": "The DDT travels with the goods.",
+    "ddtTravels": "The delivery note travels with the goods.",
     "expectedHint": "Our dock plans by it.",
     "refHint": "Your own reference for this delivery.",
     "noteHint": "For our dock: what to know when it arrives."
@@ -248,8 +248,8 @@
     "parcels": "Packages",
     "carrier": "Carrier",
     "trackingNumber": "Tracking number",
-    "ddtNumber": "Your DDT number",
-    "ddtDate": "DDT date",
+    "ddtNumber": "Your delivery note number",
+    "ddtDate": "Delivery note date",
     "ddtOn": "{number} of {date}",
     "supplierRef": "Your reference",
     "note": "Note for our dock",
@@ -259,7 +259,7 @@
       "long60": "At most 60 characters.",
       "long100": "At most 100 characters.",
       "long2000": "At most 2000 characters.",
-      "ddtDate": "A DDT date goes with its number.",
+      "ddtDate": "A delivery note date goes with its number.",
       "order": "The goods arrive on or after the day they leave.",
       "parcels": "A whole number from 1 to 9999."
     }
@@ -373,7 +373,7 @@
   "issue": {
     "shipDate": "Check the day the goods leave.",
     "expectedDate": "Check the day the goods arrive: it is needed, on or after the day they leave.",
-    "ddtDate": "A DDT date goes with its number.",
+    "ddtDate": "A delivery note date goes with its number.",
     "parcels": "Packages: a whole number from 1 to 9999.",
     "note": "Something is not as ordered: say why in a note for our dock, or fix the list.",
     "reason": "Say why the delivery is cancelled.",

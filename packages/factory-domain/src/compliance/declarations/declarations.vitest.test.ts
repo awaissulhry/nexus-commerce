@@ -315,5 +315,10 @@ describe('language coverage (PRD-293)', () => {
     const leaflet = rows.find((row) => row.kind === 'USER_INFORMATION')!
     expect(leaflet.cells.map((cell) => cell.state)).toEqual(['MISSING', 'MISSING', 'NOT_NEEDED'])
     expect(coverageCounts(rows, documents)).toEqual({ issued: 2, drafts: 1, languagesMissing: 3 })
+    // Its signed file was taken back: the paper is missing, and it is counted nowhere.
+    const without = documents.map((document) => (document.id === 'd1' ? { ...document, hasFile: false } : document))
+    const after = coverageMatrix(styles, without, markets).rows
+    expect(after.find((row) => row.kind === 'DECLARATION_OF_CONFORMITY')!.cells[0]).toMatchObject({ language: 'it', state: 'MISSING', documentId: null })
+    expect(coverageCounts(after, without)).toEqual({ issued: 1, drafts: 1, languagesMissing: 4 })
   })
 })

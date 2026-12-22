@@ -326,8 +326,12 @@ describe('use a substitute (MES-139; PK1:01)', () => {
   })
 
   it('issues an approved substitute with its own move; the tablet queues one and a second is refused in words', async () => {
+    // The warehouse's phone: an approved substitute that nobody brought is a thing to give; once it is given it is one less.
+    const thingsOnPhone = async () => ((await ok('tablet', 'GET', '/inventory/warehouse-phone')).give.rows as Json[]).find((row) => row.workOrderId === W.wo1)!.things as number
+    const before = await thingsOnPhone()
     const issued = await ok('boss', 'POST', `/inventory/substitutions/${protectorSub.id}/issue`, { version: (await ok('picker', 'GET', `/inventory/substitutions/${protectorSub.id}`)).substitution.version }, 201)
     expect(issued).toMatchObject({ issued: '4.0000', substitution: { status: 'ISSUED' }, line: { toIssue: '0.0000' } })
+    expect(await thingsOnPhone()).toBe(before - 1)
     const moves = await admin<Json>(`SELECT reason::text, "itemId", "lotId", "workOrderId", "baseQuantity"::text AS q FROM "StockMove" WHERE id = ANY($1::uuid[])`, [issued.moveIds])
     expect(moves).toEqual([{ reason: 'ISSUE', itemId: I.protectorAlt, lotId: L.altProtector, workOrderId: W.wo1, q: '4.0000' }])
     const walk = await ok('picker', 'GET', `/inventory/pick-lists/work-orders/${W.wo1}`)
@@ -371,6 +375,37 @@ describe('a substitute that is no alternate, with a reason (owr-ov-f, F27)', () 
     const row = await one<Json>(`SELECT status::text, "alternateId", "toLotId", "decidedById", "approvalTaskId", "requestedById" FROM "MaterialSubstitution" WHERE id = $1`, [asked.substitution.id])
     expect(row).toEqual({ status: 'APPROVED', alternateId: null, toLotId: null, decidedById: null, approvalTaskId: null, requestedById: PEOPLE.overrider })
     expect(await admin<Json>(`SELECT after->'overridden' AS overridden, reason FROM "AuditLog" WHERE action = 'inventory.substitute' AND "recordId" = $1`, [asked.substitution.id])).toEqual([{ overridden: { codes: ['NOT_ON_THE_LINE'], reason }, reason }])
+    // The brand wall: another customer's own lot or hide answers as one nobody knows, by its id and by its code; its own code is never said.
+    const theirs = (await one<Json>(`SELECT id FROM "Party" WHERE "tenantId" = $1 AND 'CUSTOMER' = ANY(roles::text[]) AND id <> (SELECT "partyId" FROM "WorkOrder" WHERE id = $2) ORDER BY code LIMIT 1`, [A.tenant, W.wo1])).id as string
+    const force = async (sql: string, values: unknown[]) => {
+      await admin('BEGIN')
+      try {
+        await admin('SET LOCAL session_replication_role = replica')
+        await admin(sql, values)
+      } finally {
+        await admin('COMMIT')
+      }
+    }
+    const theirLot = await addLot(thread, null, `OV-P3-${run}`, '50', P.bulk)
+    await force(`UPDATE "Lot" SET "ownerPartyId" = $2 WHERE id = $1`, [theirLot, theirs])
+    const answer = async (id: string, what: Json) => {
+      const { error } = (await call('overrider', 'POST', `/inventory/substitutions/${id}/issue`, what)).json() as Json
+      return { code: error.code, message: error.message, issues: error.issues ?? null }
+    }
+    const nobodys = await answer(asked.substitution.id, { lotId: newId() })
+    expect(nobodys.message).toBe('That is not a lot of SEED-THR-530 at this site.')
+    expect(await answer(asked.substitution.id, { lotId: theirLot })).toEqual(nobodys)
+    expect(await answer(asked.substitution.id, { code: `OV-P3-${run}` })).toEqual(await answer(asked.substitution.id, { code: `OV-NONE-${run}` }))
+    // The same of a substitute given hide by hide (its row made up past the rules: the line of this test takes no leather).
+    const [skin] = await admin<Json>(`SELECT h.id::text, h.code, h."itemId"::text AS item, h."lotId"::text AS lot, l."itemColourId"::text AS colour FROM "Hide" h JOIN "Lot" l ON l.id = h."lotId" WHERE h."siteId" = $1 ORDER BY h.code LIMIT 1`, [A.siteA1])
+    const [of] = await admin<Json>('SELECT "ownerPartyId"::text AS owner FROM "Lot" WHERE id = $1', [skin!.lot])
+    const leather = newId()
+    await force(`INSERT INTO "MaterialSubstitution" SELECT (jsonb_populate_record(NULL::"MaterialSubstitution", to_jsonb(m) || jsonb_build_object('id', $2::text, 'toItemId', $3::text, 'toItemColourId', $4::text, 'toLotId', $5::text))).* FROM "MaterialSubstitution" m WHERE m.id = $1`, [asked.substitution.id, leather, skin!.item, skin!.colour, threadLot])
+    await force(`UPDATE "Lot" SET "ownerPartyId" = $2 WHERE id = $1`, [skin!.lot, theirs])
+    const noHide = await answer(leather, { hideIds: [newId()] })
+    expect(await answer(leather, { hideIds: [skin!.id] })).toEqual(noHide)
+    expect(await answer(leather, { code: skin!.code })).toEqual(await answer(leather, { code: `OV-NONE-${run}` }))
+    await force(`UPDATE "Lot" SET "ownerPartyId" = $2 WHERE id = $1`, [skin!.lot, of!.owner])
     // Issued later with a lot named at the shelf, in another transaction: the substitution takes that lot without the code.
     const issued = await ok('overrider', 'POST', `/inventory/substitutions/${asked.substitution.id}/issue`, { version: asked.substitution.version, lotId: threadLot }, 201)
     expect(issued).toMatchObject({ issued: '0.5000', substitution: { status: 'ISSUED' } })

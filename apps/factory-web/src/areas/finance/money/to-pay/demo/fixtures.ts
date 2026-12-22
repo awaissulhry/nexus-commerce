@@ -11,11 +11,11 @@ import { ToPayPanel } from '../view/ToPayPanel'
 import { ToPayView, type ToPayModel } from '../view/ToPayView'
 
 /** What we must pay. Every name, number and amount is made up. */
-const base = (n: number, supplier: string, number: string, what: string, order: string | null, amount: number, dueDate: string | null) => ({ id: uid('6161', n), companyId: COMPANY, supplier: { id: uid('6262', n), name: supplier }, number, issueDate: '2026-10-02', what, orders: order ? [{ kind: 'PURCHASE' as const, id: uid('6363', n), number: order }] : [], amount, currency: 'EUR', dueDate, version: 2 })
+const base = (n: number, supplier: string, number: string, what: string, order: string | null, amount: number, dueDate: string | null) => ({ id: uid('6161', n), companyId: COMPANY, supplier: { id: uid('6262', n), name: supplier }, number, issueDate: '2026-10-02', what, orders: order ? [{ kind: 'PURCHASE' as const, id: uid('6363', n), number: order }] : [], amount, transfer: amount, creditNotes: [] as ToPayRow['creditNotes'], currency: 'EUR', dueDate, version: 2 })
 const account = { id: uid('6464', 1), masked: 'IT** **** **** 0001', holder: 'Demo Leather S.p.A.' }
 export const ROWS: ToPayRow[] = [
-  { ...base(1, 'Demo Leather S.p.A.', '2231', 'Kangaroo leather', 'PO-0018', 41000, '2026-10-30'), state: 'RIGHT', part: 'WEEK', difference: null, yes: { id: uid('6565', 1), name: 'Otto Verdi' }, mine: false, account, inList: null },
-  { ...base(2, 'Demo Express S.r.l.', '88-120', '4 parcels in October', null, 23000, '2026-10-26'), state: 'RIGHT', part: 'WEEK', difference: null, yes: { id: uid('6565', 1), name: 'Otto Verdi' }, mine: false, account: null, inList: { id: uid('6666', 1), weekStart: '2026-10-26' } },
+  { ...base(1, 'Demo Leather S.p.A.', '2231', 'Kangaroo leather', 'PO-0018', 41000, '2026-10-30'), state: 'RIGHT', part: 'WEEK', difference: null, yes: { id: uid('6565', 1), name: 'Otto Verdi' }, mine: false, account, inList: null, creditNotes: [{ id: uid('6767', 1), number: 'NC-14', amount: 5000, hasYes: true }], transfer: 36000 },
+  { ...base(2, 'Demo Express S.r.l.', '88-120', '4 parcels in October', null, 23000, '2026-10-26'), state: 'RIGHT', part: 'WEEK', difference: null, yes: { id: uid('6565', 1), name: 'Otto Verdi' }, mine: false, account: null, inList: { id: uid('6666', 1), weekStart: '2026-10-26', approved: false } },
   { ...base(3, 'Demo Zips S.n.c.', '771', 'Zips, 40 cm', 'PO-0021', 9600, '2026-11-02'), state: 'DIFFERENT', part: 'LOOK', difference: 1200, yes: null, mine: false, account, inList: null },
   { ...base(4, 'Demo Print', '19', 'Labels', null, 14000, '2026-10-20'), state: 'SAY_YES', part: 'LOOK', difference: null, yes: null, mine: false, account, inList: null },
   { ...base(5, 'Demo Machines GmbH', 'R-501', 'A sewing machine', null, 1450000, '2026-11-20'), state: 'SECOND_YES', part: 'LOOK', difference: null, yes: { id: uid('6565', 2), name: 'Fiona Conti' }, mine: true, account, inList: null },
@@ -48,7 +48,7 @@ interface Case {
   readonly panel?: { readonly row: number; readonly detail: Partial<SupplierInvoice> | null; readonly can?: Partial<typeof CAN>; readonly problem?: boolean }
 }
 const modelOf = (over: Partial<ToPayModel>): ToPayModel => {
-  const model = { prefix: PREFIX, can: CAN, today: TODAY, list: { value: LIST, problem: null }, pick: null, ticked: new Set<string>(), day: TODAY, words: '', lock: { asked: false, reason: '' }, busy: null, refused: null, sums: null, back: null, stepUp: STEP_UP_CLOSED, ...over }
+  const model = { prefix: PREFIX, can: CAN, today: TODAY, list: { value: LIST, problem: null }, pick: null, ticked: new Set<string>(), day: TODAY, words: '', whole: null, lock: { asked: false, reason: '' }, busy: null, refused: null, sums: null, back: null, stepUp: STEP_UP_CLOSED, ...over }
   return { ...model, sums: sumsOf(ROWS.filter((row) => model.ticked.has(row.id))) }
 }
 function ToPayDesign({ model: item }: { model: Case }) {
@@ -76,7 +76,7 @@ export const designScreen = defineDesignScreen<Case>({
     { id: 'moved', label: 'Finance · It changed meanwhile', model: { model: {}, panel: { row: 2, detail: {}, problem: true } } },
     { id: 'empty', label: 'Finance · Nothing to pay this week', model: { model: { list: { value: { ...LIST, rows: ROWS.slice(5), credits: 0 }, problem: null } } } },
     { id: 'back', label: 'Finance · A wrong "paid" taken back', model: { model: { back: { row: PAID[0]!, lock: false } } } },
-    { id: 'no-price', label: 'A person without the cost right: no amount', model: { model: { can: { ...CAN, cost: false, pay: false, approve: false, accept: false, account: false }, list: { value: { ...LIST, rows: ROWS.map(({ amount: _amount, difference: _difference, ...row }) => row), paid: PAID.map(({ amount: _amount, ...row }) => row) }, problem: null } } } },
+    { id: 'no-price', label: 'A person without the cost right: no amount', model: { model: { can: { ...CAN, cost: false, pay: false, approve: false, accept: false, account: false }, list: { value: { ...LIST, rows: ROWS.map(({ amount: _amount, transfer: _transfer, difference: _difference, ...row }) => row), paid: PAID.map(({ amount: _amount, ...row }) => row) }, problem: null } } } },
     { id: 'reading-list', label: 'The list is read', model: { model: { list: { value: null, problem: null } } } },
     { id: 'no-right', label: 'A person who may not see them', model: { model: { can: { ...CAN, view: false } } } },
   ],

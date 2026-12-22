@@ -31,7 +31,7 @@ export interface CoverageDocument {
   readonly status: string
   readonly origin: 'SIGNED' | 'GENERATED'
   readonly translationStatus: string | null
-  /** W1's: the signed PDF is confirmed (an issued document always has one). */
+  /** The signed PDF is there and in force (one taken back is not: then the paper is missing). */
   readonly hasFile: boolean
 }
 
@@ -59,7 +59,7 @@ export interface CoverageRow {
 const RANK: Readonly<Record<CoverageState, number>> = { ISSUED: 5, CHECKED: 4, DRAFT: 3, IN_TRANSLATION: 2, MISSING: 1, NOT_NEEDED: 0 }
 
 function stateOf(document: CoverageDocument): CoverageState | null {
-  if (document.status === 'ISSUED' && document.origin === 'SIGNED') return 'ISSUED'
+  if (document.status === 'ISSUED' && document.origin === 'SIGNED') return document.hasFile ? 'ISSUED' : null
   if (document.status !== 'DRAFT') return null
   if (document.origin === 'GENERATED' && document.translationStatus === 'IN_TRANSLATION') return 'IN_TRANSLATION'
   if (document.origin === 'GENERATED' && document.translationStatus === 'CHECKED') return 'CHECKED'
@@ -97,7 +97,7 @@ export function coverageMatrix(styles: readonly CoverageStyle[], documents: read
 /** The tiles' counts (the design's "Issued", "Drafts", "Languages missing for markets sold"). */
 export function coverageCounts(rows: readonly CoverageRow[], documents: readonly CoverageDocument[]): { issued: number; drafts: number; languagesMissing: number } {
   return {
-    issued: documents.filter((document) => document.status === 'ISSUED').length,
+    issued: documents.filter((document) => document.status === 'ISSUED' && document.hasFile).length,
     drafts: documents.filter((document) => document.status === 'DRAFT').length,
     languagesMissing: rows.reduce((sum, row) => sum + row.cells.filter((cell) => cell.state === 'MISSING').length, 0),
   }

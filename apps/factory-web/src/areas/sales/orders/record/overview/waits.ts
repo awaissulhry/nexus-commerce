@@ -54,6 +54,8 @@ export interface WaitLine {
   readonly closedShort?: unknown
   /** owr-s2-f3c (F3b): the order read's yes / no (office readers); absent: an older read — no "no mockup" then. */
   readonly hasMockup?: boolean | undefined
+  /** false: a product as it is, nobody draws anything for it. */
+  readonly mustBeDrawn?: boolean | undefined
   /** owr-s2-waits2 (L-7; ov4c): the line waits for its factory price ("price to follow"); absent: not said. */
   readonly priceToFollow?: boolean | undefined
 }
@@ -82,6 +84,8 @@ export interface WaitFacts {
   readonly status?: string | null
   /** The FIRST print (chain.printedAt): null never printed; absent: not read. */
   readonly printedAt?: string | null
+  /** The first print: how many points stop it, and whether it is the next step now; absent: not read. */
+  readonly print?: { readonly stops: number; readonly next: boolean } | null
   /** Pieces ready and on no shipment (progress.readyNow); absent: not read. */
   readonly readyNow?: number | null
   readonly lines?: readonly WaitLine[] | null
@@ -190,6 +194,8 @@ const NO_PRICE_LIVES: ReadonlySet<OrderLife> = new Set<OrderLife>(['DRAFT', 'SEN
 const GARMENT_KINDS: ReadonlySet<string> = new Set(['SIZE_GRID', 'MADE_TO_MEASURE'])
 /** owr-s2-f3c (F3b; P files.js:25 "no mockup yet"): a garment line the order read says has no mockup (one closed short waits for nothing). */
 export const noMockupOf = (line: WaitLine): boolean => line.hasMockup === false && GARMENT_KINDS.has(line.kind) && !line.closedShort
+/** A line that WAITS for one: something of it must be drawn (the server's one rule, before and after the Confirm). A product as it is needs none. */
+export const waitsForMockup = (line: WaitLine): boolean => noMockupOf(line) && line.mustBeDrawn !== false
 
 /**
  * Row 12 (the sizes half): a size-grid line whose sizes come later — the read names no size on it (`sizes: [{ size: null }]`), or
@@ -209,7 +215,7 @@ export const sizesLaterOf = (line: WaitLine): boolean => {
 export function waitingLinesOf(facts: Pick<WaitFacts, 'lines' | 'life'>): readonly WaitLine[] {
   if (!facts.lines || (facts.life && LEFT.has(facts.life))) return []
   // owr-s2-f3c (F3b): the mockup half — a line the order read says has no mockup (false; absent says nothing).
-  return facts.lines.filter((line) => sizesLaterOf(line) || noMockupOf(line))
+  return facts.lines.filter((line) => sizesLaterOf(line) || waitsForMockup(line))
 }
 
 /**
@@ -271,7 +277,8 @@ export function pWaitsOf(facts: WaitFacts, may: WaitMay): WaitingRow[] {
   // 13 — our file the customer checks (its own ask, answered by us).
   for (const ask of facts.fromCustomer ?? []) if (ask.state === 'ARRIVED') add({ p: 13, kind: 'CUSTOMER_CHECKS_FILE', id: ask.id, on: 'BRAND', since: ask.askedAt, words: words('waits.row.fileChecks', { what: ask.what }), door: go(true, 'files', 'asks'), mine: false })
   // 15 — confirmed and never printed (absent: not read — no row).
-  if (facts.status === 'CONFIRMED' && facts.printedAt === null) add({ p: 15, kind: 'NOT_PRINTED', id: 'print', on: 'US', since: null, words: words('waits.row.notPrinted'), door: may.print ? { kind: 'act', act: 'printStart' } : NONE, mine: may.print, todo: true })
+  const stops = facts.print?.stops ?? 0
+  if (facts.status === 'CONFIRMED' && facts.printedAt === null) add({ p: 15, kind: 'NOT_PRINTED', id: 'print', on: 'US', since: null, words: stops > 0 ? words('waits.row.printStops', { count: stops }) : words('waits.row.notPrinted'), door: may.print ? { kind: 'act', act: 'printStart' } : NONE, mine: may.print && facts.print?.next !== false, todo: true })
   // 16 — each basket the floor lost a page of: Print again… (the order's window; its "Lost" reason comes from the card).
   for (const lost of facts.lostPages ?? []) add({ p: 16, kind: 'PAGE_LOST', id: lost.bundleId, on: 'US', since: null, words: words('waits.row.pageLost', { basket: lost.basket }), door: may.printAgain ? { kind: 'act', act: 'printAgain' } : NONE, mine: may.printAgain, todo: true })
   // 17 — ready, with pieces ready on no shipment: Ship… for who may ship, else Open Shipments.

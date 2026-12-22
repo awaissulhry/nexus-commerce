@@ -690,8 +690,11 @@
       "go": "Upload",
       "held": {
         "file": "Choose the signed PDF.",
-        "language": "Type the language: two letters."
-      }
+        "language": "Type the language: two letters.",
+        "signed": "Tick that it is the signed one."
+      },
+      "signed": "This is the signed one: {paper}, {language}, version {revision}",
+      "both": "This PDF holds both papers: the EU declaration and the paper for the user"
     },
     "loading": "Reading compliance…",
     "failed": "Could not load compliance",
@@ -753,6 +756,9 @@
       "versions_other": "{count} versions kept",
       "download": "Download",
       "downloadOne": "Download the {language} file",
+      "takeBack": "Take back",
+      "takeBackOne": "Take back the {language} file",
+      "takenBack": "The paper is taken back: it opens nothing any more. The file is kept.",
       "upload": "Upload signed PDF",
       "newVersion": "New version",
       "uploadOne": "Upload the {language} file",
@@ -761,7 +767,22 @@
       "held": {
         "right": "Your role does not upload declarations (compliance and files rights)."
       },
-      "maker": "Maker on the declaration: {name}, {address}."
+      "maker": "Maker on the declaration: {name}, {address}.",
+      "takenBackList": "Papers taken back",
+      "takenBackOne": "Taken back",
+      "takenBackFile": "{name} · {language} · version {revision}",
+      "open": "Open",
+      "openOf": "Open {name}",
+      "putBack": "Put back",
+      "putBackOf": "Put back {name}",
+      "putBackDone": "The paper is in force again.",
+      "wentOut": {
+        "one_one": "{number} ({count} piece)",
+        "one_other": "{number} ({count} pieces)",
+        "others_one": "{count} more shipment ({pieces} pieces)",
+        "others_other": "{count} more shipments ({pieces} pieces)",
+        "said": "The wrong paper left already with {shipments}. Tell the customer. It is off every shipment that is still here."
+      }
     },
     "label": {
       "title": "Garment label",
@@ -786,6 +807,11 @@
       "save": "Save numbering",
       "fixed": "It changes until the product’s work orders print a garment label, give a serial or release a garment; then the numbering of the garments that exist is fixed.",
       "none": "Not PPE: no batch number is needed on the label."
+    },
+    "stops": {
+      "title_one": "{count} thing still stops this product",
+      "title_other": "{count} things still stop this product",
+      "addPaper": "Add the paper…"
     }
   },
   "keys": {
@@ -895,6 +921,7 @@
     "style_not_made_to_measure": "The product is not made to measure.",
     "made_to_measure_not_allowed": "The certificate does not allow made-to-measure units.",
     "body_measures_missing": "The size has no body measures.",
+    "body_measures_not_looked_at": "The sizes have the usual body measures for men, and nobody has looked at them yet.",
     "measurement_missing": "A measurement is missing.",
     "measurement_invalid": "A measurement is not valid.",
     "measurement_outside": "A measurement is outside what the certificate covers."

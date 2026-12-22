@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CHAT_DEFAULT, CHAT_MAX, CHAT_MIN, clampWidth, keepWidth, KEY_STEP, layoutOf, PAGE_MIN, readWidth, roomOf, stepOf, widthKey } from './width'
+import { BIG_FROM, CHAT_DEFAULT, CHAT_MAX, CHAT_MIN, clampWidth, keepBig, keepWidth, KEY_STEP, layoutOf, PAGE_MIN, readBig, readWidth, roomOf, stepOf, widthKey } from './width'
 
 /**
  * owr-s1-4 step 4.1 (design § 5t, § 5y R42 rule 1; prototype chat.js chatRoom / chatSetW :246-256) — the panel's width: 320–760, 400 by
@@ -51,5 +51,29 @@ describe('the width', () => {
     expect(() => keepWidth(throws, 'u1', 400)).not.toThrow()
     expect(readWidth(null, 'u1')).toBeNull()
     expect(widthKey('u1')).toBe('factory.chat.width.u1')
+  })
+})
+
+describe('big: the list, the chat and its facts side by side', () => {
+  it('only where the window has the room; a narrower one keeps its own way', () => {
+    expect(layoutOf(1440, true)).toBe('big')
+    expect(layoutOf(BIG_FROM, true)).toBe('big')
+    expect(layoutOf(BIG_FROM - 1, true)).toBe('over')
+    expect(layoutOf(390, true)).toBe('phone')
+    expect(layoutOf(1440, false)).toBe('beside')
+  })
+  it('kept per person on this device; a closed or broken storage says small', () => {
+    const kept = new Map<string, string>()
+    const storage = { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => void kept.set(key, value) }
+    expect(readBig(storage, 'person-a')).toBe(false)
+    keepBig(storage, 'person-a', true)
+    expect(readBig(storage, 'person-a')).toBe(true)
+    expect(readBig(storage, 'person-b')).toBe(false)
+    keepBig(storage, 'person-a', false)
+    expect(readBig(storage, 'person-a')).toBe(false)
+    const broken = { getItem: () => { throw new Error('closed') }, setItem: () => { throw new Error('closed') } }
+    expect(() => keepBig(broken, 'person-a', true)).not.toThrow()
+    expect(readBig(broken, 'person-a')).toBe(false)
+    expect(readBig(null, 'person-a')).toBe(false)
   })
 })

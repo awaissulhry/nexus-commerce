@@ -319,7 +319,7 @@ describe('B-TH-236: Correct, “In reply to”, “Corrected below”, the amoun
     expect(textOf(card(NOTE))).not.toContain('Amount')
   })
 
-  it('Undo for 10 seconds: “Sending · Undo (7)” in the foot for the sender only, the time back when the window passed', () => {
+  it('Undo for 10 seconds: “Goes in 7 s · Undo” in the foot for the sender only, the time back when the window passed', () => {
     const now = Date.parse('2026-11-17T10:00:00.000Z')
     const waiting: CardMessage = { ...MINE_MAIL, files: [], email: { to: [BRAND_ALPHA.contact.email], subject: 'Re: sizes', status: 'QUEUED', id: 'mail-1', undoUntil: '2026-11-17T10:00:07.000Z' } }
     expect(undoLeft(waiting.email!.undoUntil, now)).toBe(7)
@@ -329,11 +329,11 @@ describe('B-TH-236: Correct, “In reply to”, “Corrected below”, the amoun
     expect(showsUndo({ ...waiting, email: { ...waiting.email!, status: 'SENT' } }, now)).toBe(false)
     expect(showsUndo({ ...waiting, email: { ...waiting.email!, undoUntil: undefined } }, now)).toBe(false)
     const html = render(createElement(MessageCard, { message: waiting, context: { ...CONTEXT, now }, actions: { onUndo: () => undefined } }))
-    expect(textOf(html)).toContain('Sending · Undo (7)')
-    expect(html).toContain('aria-label="Take the mail back: 7 seconds left"')
-    expect(textOf(render(createElement(MessageCard, { message: waiting, context: { ...CONTEXT, now }, actions: { onUndo: () => undefined } }), 'it'))).toContain('Invio · Annulla (7)')
+    expect(textOf(html)).toContain('Goes in 7 s Undo')
+    expect(html).toContain('aria-label="Take it back: it goes in 7 seconds"')
+    expect(textOf(render(createElement(MessageCard, { message: waiting, context: { ...CONTEXT, now }, actions: { onUndo: () => undefined } }), 'it'))).toContain('Parte tra 7 s Annulla')
     const passed = textOf(render(createElement(MessageCard, { message: waiting, context: { ...CONTEXT, now: now + 8_000 }, actions: { onUndo: () => undefined } })))
-    expect(passed).not.toContain('Undo (')
+    expect(passed).not.toContain('Undo')
     expect(passed).toMatch(/\d\d:\d\d/)
   })
 
@@ -773,7 +773,7 @@ describe('pt-w1 W1.1 — the shared message row', () => {
 
   it('RowModel has no audience, note, author id or office field (the narrow row both doors fill)', () => {
     // owr-s1-7b: `atMe` (the reader's own @name, highlighted) beside `names`.
-    expectTypeOf<keyof RowModel>().toEqualTypeOf<'id' | 'at' | 'kindClass' | 'ariaLabel' | 'who' | 'face' | 'org' | 'tone' | 'words' | 'names' | 'atMe' | 'pending' | 'failed' | 'corrects' | 'replyTo' | 'correctedBy' | 'files' | 'pinned' | 'deleted' | 'system' | 'seen'>()
+    expectTypeOf<keyof RowModel>().toEqualTypeOf<'id' | 'at' | 'kindClass' | 'ariaLabel' | 'who' | 'face' | 'org' | 'tone' | 'words' | 'names' | 'atMe' | 'pending' | 'failed' | 'corrects' | 'replyTo' | 'correctedBy' | 'files' | 'pinned' | 'deleted' | 'system' | 'seen' | 'waits' | 'oks' | 'offerOk'>()
     const start = row.indexOf('export interface RowModel {')
     const model = row.slice(start, row.indexOf('\n}\n', start)).replace(/\/\*\*[\s\S]*?\*\//g, '')
     expect(model).toContain('readonly kindClass: string')
@@ -1037,10 +1037,15 @@ describe('tw- fx2 — colours, audience icons and the touch arrow after the walk
     expect(footMarks({ kind: 'note', channel: 'APP' })).toEqual([{ key: 'foot.office', icon: 'lock' }])
   })
 
-  it('G-18: on touch the arrow sits by the time in the foot, the foot makes room — never over the words', () => {
+  it('G-18: on touch nothing stands over the words or beside them: the acts wait in the sheet, and for a keyboard or a screen reader in the message', () => {
     const css = readFileSync(new URL('./card.css', import.meta.url), 'utf8')
-    expect(css).toMatch(/@media \(hover: none\) \{\s*\.fw-rt-tools \{\s*top: auto;\s*bottom: 2px;/)
-    expect(css).toMatch(/\.fw-rt-bub:has\(> \.fw-rt-tools\) \.fw-rt-meta \{\s*margin-inline-end: 22px;/)
+    expect(css).toMatch(/@media \(hover: none\) \{\s*\.fw-rt-tools:not\(:has\(:focus-visible, \[aria-expanded='true'\]\)\) \{\s*inline-size: 1px;/)
+    expect(css).not.toMatch(/@media \(hover: none\) \{\s*\.fw-rt-tools \{/)
+    // Hidden from the eye, never from who does not see it.
+    const hidden = css.slice(css.indexOf('.fw-rt-tools:not(:has('), css.indexOf('}', css.indexOf('.fw-rt-tools:not(:has(')))
+    expect(hidden).not.toMatch(/display: none|visibility: hidden/)
+    // Each row of the sheet is a finger's height.
+    expect(css).toMatch(/\.fw-rt-sheet-row \{[^}]*min-block-size: 52px;/)
   })
 })
 // ---- end tw- fx2

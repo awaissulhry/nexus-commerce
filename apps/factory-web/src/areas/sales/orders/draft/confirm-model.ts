@@ -47,14 +47,14 @@ export function linesAskedOf(rows: readonly ProductRow[], others: OtherRows | nu
   })
 }
 
-/** The window's final button waits while a row still needs something (its words name the first such row); never for a colour. */
-export function confirmHeldOf(asks: readonly LineAsk[], entries: LinesEntry, facts: LineFacts): { readonly seq: number; readonly needs: readonly LineNeed[] } | null {
-  if (asks.length === 0) return { seq: 0, needs: [] }
-  for (const ask of asks) {
-    const needs = needsOf(ask, entries, facts)
-    if (needs.length > 0) return { seq: ask.seq ?? 0, needs }
-  }
-  return null
+/** Each row that still needs something before the Confirm, by its place: the window lists them. */
+export const confirmNeedsOf = (asks: readonly LineAsk[], entries: LinesEntry, facts: LineFacts): readonly { readonly seq: number; readonly needs: readonly LineNeed[] }[] => asks.map((ask) => ({ seq: ask.seq ?? 0, needs: needsOf(ask, entries, facts) })).filter((row) => row.needs.length > 0)
+
+/** The window's final button waits while a row still needs something: its words name the first such row, and how many there are. */
+export function confirmHeldOf(asks: readonly LineAsk[], entries: LinesEntry, facts: LineFacts): { readonly seq: number; readonly needs: readonly LineNeed[]; readonly count: number } | null {
+  if (asks.length === 0) return { seq: 0, needs: [], count: 0 }
+  const waiting = confirmNeedsOf(asks, entries, facts)
+  return waiting.length > 0 ? { ...waiting[0]!, count: waiting.length } : null
 }
 
 /** A row made to measure: the Confirm makes an order of it, and the window offers a quote beside it. */

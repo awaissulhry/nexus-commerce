@@ -300,25 +300,44 @@ describe('the health in such a call', () => {
       INSERT INTO "StoredFile" (id, "tenantId", "companyId", "storeAccountId", "storageKey", kind, "contentType", "sizeBytes", sha256, "originalName", "recordType", "recordId", visibility, "floorSiteId", status, "availableAt", "legalHold")
       SELECT '${heldFile}', "tenantId", "companyId", "storeAccountId", 'made-up/${heldFile}', kind, "contentType", "sizeBytes", sha256, "originalName", "recordType", '${onHold}', visibility, "floorSiteId", status, "availableAt", true FROM "StoredFile" WHERE id = '${fileId}';
       END $$`)
+    // The person called twice, and the report is of the last call: the first one stays with it as long.
+    const first = await callOf({ hours: 24 * 401 })
+    await admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica; UPDATE "HelpCall" SET "outcomeRecordType" = 'HelpCall', "outcomeRecordId" = '${reported}' WHERE id = '${first}'; END $$`)
+    // One that never arrived, closed long ago, goes whole; an open one, a young one and one of another kind stay.
+    const refused = { old: newId(), answer: newId(), open: newId(), young: newId(), machine: newId() }
+    const refusal = (id: string, kind: string, payload: object, status: string, days: number) => `
+      INSERT INTO "FloorRefusedAction" (id, "tenantId", "companyId", "siteId", "deviceId", "clientEventId", kind, "deviceSeq", code, message, fix, final, summary, payload, "workerId", "serverTime", status, "discardedAt", "discardedBy", "discardReason", "updatedAt")
+      VALUES ('${id}', '${T.tenant}', '${T.companyA}', '${T.siteA1}', '${T.tablet}', '${id}', '${kind}', 1, 'MADE_UP', 'Made-up refusal', 'Ask your leader', true, '{}', '${JSON.stringify(payload)}', '${T.operator}', now() - interval '${days + 1} days', '${status}', ${status === 'OPEN' ? 'NULL, NULL, NULL' : `now() - interval '${days} days', 'OFFICE', 'Made-up reason'`}, now());`
+    await admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica;
+      ${refusal(refused.old, 'andon.call.send', { code: 'SAFETY' }, 'DISCARDED', 400)}
+      ${refusal(refused.answer, 'andon.call.answer', { callId: old, step: 'SOLVE', resolutionNote: 'Made-up words' }, 'DISCARDED', 400)}
+      ${refusal(refused.open, 'andon.call.send', { typeId: TYPE }, 'OPEN', 400)}
+      ${refusal(refused.young, 'andon.call.send', { code: 'SAFETY' }, 'DISCARDED', 3)}
+      ${refusal(refused.machine, 'andon.call.send', { typeId: OTHER_TYPE }, 'DISCARDED', 400)}
+      END $$`)
     await termOf(12)
     const day = new Date(Date.now() - 365 * 86_400_000)
     const scope = { companyId: T.companyA, exceptCompanies: [] }
     const { result } = await command(system(), { name: 'test.sweep', input: {} }, async (tools) => {
       const due = await type.due(tools.tx as never, scope as never, { instant: day, day }, tools.now, 100)
-      expect(due.ids).toEqual([old])
+      expect([...due.ids].sort()).toEqual([old, refused.old, refused.answer].sort())
       // Another company's rule and a rule for all companies but this one find nothing here.
       expect((await type.due(tools.tx as never, { companyId: T.companyB, exceptCompanies: [] } as never, { instant: day, day }, tools.now, 100)).total).toBe(0)
       expect((await type.due(tools.tx as never, { companyId: null, exceptCompanies: [T.companyA] } as never, { instant: day, day }, tools.now, 100)).total).toBe(0)
       tools.audit({ recordType: 'RetentionSweep', recordId: newId(), after: { due: due.total } })
       return type.apply(tools.tx, 'ANONYMISE', due.ids, tools.now)
     })
-    expect(result.applied).toBe(1)
+    expect(result.applied).toBe(3)
+    expect((await admin<{ id: string }>(`SELECT id FROM "FloorRefusedAction" WHERE id = ANY($1::uuid[])`, [Object.values(refused)])).map((row) => row.id).sort()).toEqual([refused.open, refused.young, refused.machine].sort())
+    // The database itself refuses every other one, whoever asks.
+    for (const id of [refused.open, refused.young, refused.machine]) await expect(admin(`DELETE FROM "FloorRefusedAction" WHERE id = $1`, [id])).rejects.toThrow(/never deleted/)
+    await expect(admin(`UPDATE "HelpCall" SET "workerId" = NULL, "employeeId" = NULL, "createdById" = NULL, note = NULL, "resolutionNote" = NULL, "healthErasedAt" = now() WHERE id = $1`, [first])).rejects.toThrow(/report/)
     const read = async (id: string) => (await admin(`SELECT "workerId", "employeeId", note, "resolutionNote", "createdById", "deviceId", "clientEventId", "solvedById", place, "healthErasedAt" IS NOT NULL AS erased, status::text AS status, "stationId" FROM "HelpCall" WHERE id = $1`, [id]))[0]
     expect(await read(old)).toEqual({ workerId: null, employeeId: null, note: null, resolutionNote: null, createdById: null, deviceId: null, clientEventId: null, solvedById: null, place: null, erased: true, status: 'SOLVED', stationId: T.cutStation })
     // Their pause stays as paid time and says nothing of the call. An erased call asks for no report any more.
     expect((await admin(`SELECT source::text AS source, "helpCallId", "workerId" FROM "OffStandardEntry" WHERE id = $1`, [blockId]))[0]).toEqual({ source: 'SYSTEM', helpCallId: null, workerId: T.operator })
     expect(await waits(old)).toBe(false)
-    for (const id of [recent, OPEN, machine, reported, onHold]) expect(await read(id)).toMatchObject({ workerId: T.operator, erased: false })
+    for (const id of [recent, OPEN, machine, reported, first, onHold]) expect(await read(id)).toMatchObject({ workerId: T.operator, erased: false })
     expect((await admin(`SELECT status::text AS status FROM "StoredFile" WHERE id = $1`, [fileId]))[0]!.status).toBe('DELETED')
     expect((await admin(`SELECT status::text AS status FROM "StoredFile" WHERE id = $1`, [heldFile]))[0]!.status).toBe('AVAILABLE')
     await admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica; UPDATE "StoredFile" SET "legalHold" = false WHERE id = '${heldFile}'; END $$`)

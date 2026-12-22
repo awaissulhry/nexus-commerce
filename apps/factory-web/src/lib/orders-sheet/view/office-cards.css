@@ -283,3 +283,8 @@ a.fw-oc-tile:hover {
   align-items: center;
   gap: var(--nds-space-8);
 }
+/* The link covers the whole card: the presses of the card stand over it, or a click on them would open the card. */
+.fw-oc-row:has(.fw-oc-row-plain) .fw-oc-row-acts > * {
+  position: relative;
+  z-index: 1;
+}
