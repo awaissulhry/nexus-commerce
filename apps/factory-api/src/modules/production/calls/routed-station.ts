@@ -1,10 +1,15 @@
+import { isUuid } from '@nexus/factory-domain/core/ids'
 import { businessDate } from '@nexus/factory-domain/core/time'
+import type { Prisma } from '@nexus/factory-db'
 import type { CommandCaller } from '../../../core/command'
 import type { FloorContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { basketTeamOf, orderTeamsOf, teamOfWorker } from '../baskets/store'
 import { systemView } from '../scans/access'
 import { siteTimeZone, type Reader } from '../scans/store'
+
+/** Of a line (or the site), the stations looked at: more people than this never stand at no station and call for the same help at once. */
+const STATIONS_TRIED = 50
 
 /**
  * owr-s5-ov-c1 (design/finish-audit-2026-12-03/BLOCKS.md § 2 row C51, a BUG; the Owner 2026-12-04) — an andon call always reaches
@@ -21,21 +26,33 @@ import { siteTimeZone, type Reader } from '../scans/store'
  *   2. the line of the caller's own team today;
  *   3. the line of the site's first active team (by code) that has a current lead;
  *   4. the site's first ACTIVE station (by code): a site with no team on a line.
+ * At each step a station where no other device's call of the same type is open goes first: a station holds one open call of a type (the
+ * database), and two people who both stand at no station and call for the same help are two calls, never one answered with the other's.
  * Null when nothing is left (a site with no active station; a team's basket with no station of its own team or of nobody's): the
  * caller keeps today's refusal in words. A routed call books no waiting (only a fixed tablet's own station does, MES-148).
  */
-export async function routedStationOf(caller: CommandCaller, context: FloorContext, basket: { readonly bundleId: string | null }): Promise<string | null> {
-  const basketTeam = basket.bundleId ? await basketTeamIdOf(caller, basket.bundleId) : null
+export async function routedStationOf(caller: CommandCaller, context: FloorContext, call: { readonly bundleId: string | null; readonly typeId?: string | undefined }): Promise<string | null> {
+  const basketTeam = call.bundleId ? await basketTeamIdOf(caller, call.bundleId) : null
   return caller.withClient(async (db: Reader) => {
-    const firstOfLine = async (lineId: string | null): Promise<string | null> =>
-      lineId ? ((await db.station.findFirst({ where: { siteId: context.siteId, lineId, status: 'ACTIVE' }, orderBy: [{ code: 'asc' }, { id: 'asc' }], select: { id: true } }))?.id ?? null) : null
+    const first = async (where: Prisma.StationWhereInput): Promise<string | null> => {
+      const stations = await db.station.findMany({ where: { siteId: context.siteId, status: 'ACTIVE', ...where }, orderBy: [{ code: 'asc' }, { id: 'asc' }], take: STATIONS_TRIED, select: { id: true } })
+      if (stations.length <= 1) return stations[0]?.id ?? null
+      const open = call.typeId && isUuid(call.typeId)
+        ? await db.helpCall.findMany({ where: { stationId: { in: stations.map((station) => station.id) }, typeId: call.typeId, bundleId: call.bundleId, status: { in: ['SENT', 'SEEN', 'ON_THE_WAY'] } }, select: { stationId: true, deviceId: true } })
+        : []
+      // The call that is open already first (a second tap shows it: this device's own; a basket's is one call, whoever told it), then a
+      // station that is free, then the first.
+      const own = stations.find((station) => open.some((row) => row.stationId === station.id && (call.bundleId !== null || row.deviceId === context.deviceId)))
+      return (own ?? stations.find((station) => !open.some((row) => row.stationId === station.id)) ?? stations[0]!).id
+    }
+    const firstOfLine = async (lineId: string | null): Promise<string | null> => (lineId ? first({ lineId }) : null)
     const lineOf = async (teamId: string): Promise<string | null> => (await db.team.findUnique({ where: { id: teamId }, select: { lineId: true, siteId: true, status: true } }).then((team) => (team && team.siteId === context.siteId && team.status === 'ACTIVE' ? team.lineId : null)))
     if (basketTeam) {
       // A basket with a team: only that team's line (who may see), else a station on no team's line.
       const own = await firstOfLine(await lineOf(basketTeam))
       if (own) return own
       const teamLines = (await db.team.findMany({ where: { siteId: context.siteId, status: 'ACTIVE', lineId: { not: null } }, select: { lineId: true } })).map((team) => team.lineId!)
-      return (await db.station.findFirst({ where: { siteId: context.siteId, status: 'ACTIVE', OR: [{ lineId: null }, { lineId: { notIn: teamLines } }] }, orderBy: [{ code: 'asc' }, { id: 'asc' }], select: { id: true } }))?.id ?? null
+      return first({ OR: [{ lineId: null }, { lineId: { notIn: teamLines } }] })
     } else {
       const day = businessDate(serverClock.now(), await siteTimeZone(db, context.siteId))
       const mine = await teamOfWorker(db, context.actorId, new Date(`${day}T00:00:00.000Z`))
@@ -47,7 +64,7 @@ export async function routedStationOf(caller: CommandCaller, context: FloorConte
         if (station) return station
       }
     }
-    return (await db.station.findFirst({ where: { siteId: context.siteId, status: 'ACTIVE' }, orderBy: [{ code: 'asc' }, { id: 'asc' }], select: { id: true } }))?.id ?? null
+    return first({})
   })
 }
 

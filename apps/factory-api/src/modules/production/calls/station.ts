@@ -3,7 +3,8 @@ import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
 import { decimalText } from '@nexus/factory-domain/product/units/units'
-import { CALL_REFUSALS, otherStationCheck, requestRefusal, sentAtOf, stepChange, stepRefusal, type CallKind, type CallStatus, type CallStep } from '@nexus/factory-domain/production/calls/rules'
+import { PLACE_LOCALES, placePrefix, saidPlaceOf, withPlace, wordsOfNote, type PlaceLocale, type SaidPlace } from '@nexus/factory-domain/production/calls/place'
+import { CALL_LIMITS, CALL_REFUSALS, otherStationCheck, requestRefusal, sentAtOf, stepChange, stepRefusal, type CallKind, type CallStatus, type CallStep } from '@nexus/factory-domain/production/calls/rules'
 import { OverrideNeededError, overrideOutcome } from '@nexus/factory-domain/core/overrides'
 import { command, StaleVersionError, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf, type FloorContext } from '../../../core/context'
@@ -44,7 +45,10 @@ import { isTeamAskCode, TEAM_DAY_REFUSALS } from '@nexus/factory-domain/producti
  *                                                  station waits for that ask (ACCESS_ASKED), never shown as one's own.
  *                                                  owr-s5-15 (W-19 (2)): an ask of the Ask window names whom the worker picked
  *                                                  (`askTo`: Designer · Team leader), kept on the call once; none: by its code
- *   POST /production/calls/station/:id/details     words added to the open call (call first, explain after); a material
+ *                                                  A sender at no station (an own phone, no department picked) sends at
+ *                                                  once: it goes to the team leaders and its words say that the place is
+ *                                                  not known (factory-domain calls/place), until the person says it
+ *   POST /production/calls/station/:id/details     where the person is (`departmentId`, only for such a call); words added to the open call (call first, explain after); a material
  *                                                  call's reason tile and quantity (B-W2b-81; MES-137), each told once
  *   POST /production/calls/station/:id/solve       "It's solved" by the station itself (the tablet that sent it, or one at
  *   POST /production/calls/station/:id/cancel      its station); nothing else is marked (nobody was seen coming)
@@ -74,6 +78,31 @@ async function placeOf(caller: CommandCaller, context: FloorContext) {
   })
 }
 
+/**
+ * The place a call from no station names: the department the phone picked (one with no station at the site), the line of a line's tablet,
+ * else not said yet. In the company's language (its people read it). A call for help never waits for this: whatever goes wrong here, it goes out as "not said yet".
+ */
+async function knownPlaceOf(caller: CommandCaller, companyId: string, from: { readonly departmentId: string | null; readonly lineId: string | null }): Promise<SaidPlace> {
+  try {
+    return await caller.withClient(async (db) => {
+      const company = await db.company.findUnique({ where: { id: companyId }, select: { locale: true } })
+      const locale = company?.locale === 'en' ? 'en' : 'it'
+      const department = from.departmentId ? await db.department.findUnique({ where: { id: from.departmentId }, select: { name: true, nameI18n: true } }) : null
+      if (department || !from.lineId) return saidPlaceIn(locale, department)
+      return { locale, name: (await db.line.findUnique({ where: { id: from.lineId }, select: { name: true } }))?.name ?? null }
+    })
+  } catch {
+    return { name: null, locale: 'it' }
+  }
+}
+
+/** A department as the place of a call, named in this language. */
+function saidPlaceIn(locale: PlaceLocale, department: { readonly name: string; readonly nameI18n: unknown } | null): SaidPlace {
+  const names = department?.nameI18n && typeof department.nameI18n === 'object' ? (department.nameI18n as Record<string, unknown>) : {}
+  const own = names[locale]
+  return { locale, name: department ? (typeof own === 'string' && own.trim() !== '' ? own : department.name) : null }
+}
+
 /** GET /production/calls/station. */
 export async function stationState(caller: CommandCaller) {
   const context = floorOf(caller)
@@ -84,7 +113,9 @@ export async function stationState(caller: CommandCaller) {
     const station = place.stationId ? await stationOf(db, place.stationId) : null
     const types = (await typesOfSite(db, place.site.id, { active: true })).filter((type) => !isTeamAskCode(type.code))
     const tiles = await typeViews(db, types)
-    const open = station ? await db.helpCall.findMany({ where: { stationId: station.id, status: { in: ['SENT', 'SEEN', 'ON_THE_WAY'] }, teamId: null }, orderBy: [{ sentAt: 'asc' }, { id: 'asc' }], select: { id: true } }) : []
+    // The station's open calls, and those this device sent from no station (they hang on another one): the sender always sees their call.
+    const sentFromNowhere = { deviceId: context.deviceId, bundleId: null, OR: PLACE_LOCALES.map((locale) => ({ note: { startsWith: placePrefix(locale) } })) }
+    const open = await db.helpCall.findMany({ where: { OR: [...(station ? [{ stationId: station.id }] : []), sentFromNowhere], status: { in: ['SENT', 'SEEN', 'ON_THE_WAY'] }, teamId: null }, orderBy: [{ sentAt: 'asc' }, { id: 'asc' }], select: { id: true } })
     const records = await Promise.all(open.map(async ({ id }) => callRecord(db, (await readCall(db, id))!, context, now)))
     return {
       subject,
@@ -125,7 +156,7 @@ export async function sendCall(caller: CommandCaller, body: SendBody, key?: stri
   // owr-s5-ov-c1 (BLOCKS.md C51, BUG): a sender with no station (a phone with no department pick, a department with no station, a tablet
   // at no station) is no longer refused: the call goes to the site's team leaders (./routed-station.ts routedStationOf). Only a site with
   // nothing to route to keeps today's words (owb-fl3: the phone's own).
-  const stationId = body.stationId ?? place.stationId ?? (await routedStationOf(caller, context, { bundleId: body.bundleId ?? null }))
+  const stationId = body.stationId ?? place.stationId ?? (await routedStationOf(caller, context, { bundleId: body.bundleId ?? null, typeId: body.typeId }))
   if (!stationId) refuse(noStationRefusal(place, CALL_REFUSALS.NO_STATION))
   const station = await caller.withClient((db) => stationOf(db, stationId!))
   if (!station || station.siteId !== context.siteId || station.status !== 'ACTIVE') throw new NotFoundError('Station not found at this site.')
@@ -165,6 +196,8 @@ export async function sendCall(caller: CommandCaller, body: SendBody, key?: stri
     if (!bundle || bundle.workOrderId !== body.workOrderId) throw bodyIssue('bundleId', 'Not a bundle of this work order.')
   }
   const occurredAt = body.occurredAt ? parseInstant(body.occurredAt) : null
+  // Sent from no station (and about no basket, which is where it is): the call says that the place is not known, never another station's.
+  const words = body.stationId === undefined && place.stationId === null && !body.bundleId ? withPlace(body.note ?? null, await knownPlaceOf(caller, station.companyId, place), CALL_LIMITS.note) : body.note
 
   try {
     const { result, replayed } = await command(
@@ -174,7 +207,7 @@ export async function sendCall(caller: CommandCaller, body: SendBody, key?: stri
         // owr-ov-c5 (C52): the reason for another station, on every audit row of the act.
         await passChecks(tools, otherStation, body.override)
         // owr-s5-1: the writing itself is raiseCallInCommand (the floor chat's @ sends its ask the same way, in its own command).
-        const id = await raiseCallInCommand(tools, { context, site: place.site, station, type, deviceStationId: place.deviceStationId, body, occurredAt, ...(elsewhere ? { sentFromStationId: place.stationId } : {}) })
+        const id = await raiseCallInCommand(tools, { context, site: place.site, station, type, deviceStationId: place.deviceStationId, body: { ...body, note: words }, occurredAt, ...(elsewhere ? { sentFromStationId: place.stationId } : {}) })
         return { call: await callRecord(tools.tx, (await readCall(tools.tx, id))!, context, tools.now), existing: false }
       },
     )
@@ -296,10 +329,14 @@ async function stationsCall(caller: CommandCaller, context: FloorContext, callId
 const requestOf = (call: Pick<CallRow, 'reasonCode' | 'requestedQuantity'>) => ({ reasonCode: call.reasonCode, requestedQuantity: call.requestedQuantity === null ? null : decimalText(call.requestedQuantity.toString()) })
 
 /** POST /production/calls/station/:callId/details: words added to the open call, a material call's reason and quantity. */
-export async function addDetails(caller: CommandCaller, callId: string, body: { readonly version?: number | undefined; readonly note?: string | undefined; readonly reasonCode?: string | undefined; readonly requestedQuantity?: string | undefined }, key?: string) {
+export async function addDetails(caller: CommandCaller, callId: string, body: { readonly version?: number | undefined; readonly note?: string | undefined; readonly reasonCode?: string | undefined; readonly requestedQuantity?: string | undefined; readonly departmentId?: string | undefined }, key?: string) {
   const context = floorOf(caller)
   const known = await stationsCall(caller, context, callId)
-  const judge = (call: CallRow) => stepRefusal({ status: call.status as CallStatus, sentAt: call.sentAt, seenAt: call.seenAt, onTheWayAt: call.onTheWayAt }, 'CANCELLED') ?? requestRefusal({ kind: call.type.kind as CallKind, current: requestOf(call), reasonCode: body.reasonCode, requestedQuantity: body.requestedQuantity, hasWords: Boolean(body.note ?? call.note) })
+  // Where the person is: only a call sent from no station asks it (one from a station says it already).
+  const sentFrom = saidPlaceOf(known.note)
+  const department = body.departmentId && sentFrom ? await caller.withClient((db) => db.department.findUnique({ where: { id: body.departmentId! }, select: { name: true, nameI18n: true } })) : null
+  if (body.departmentId && !department) throw bodyIssue('departmentId', sentFrom ? 'Not a department of the factory.' : 'This call says where it was sent from already.')
+  const judge = (call: CallRow) => stepRefusal({ status: call.status as CallStatus, sentAt: call.sentAt, seenAt: call.seenAt, onTheWayAt: call.onTheWayAt }, 'CANCELLED') ?? requestRefusal({ kind: call.type.kind as CallKind, current: requestOf(call), reasonCode: body.reasonCode, requestedQuantity: body.requestedQuantity, hasWords: Boolean(body.note ?? wordsOfNote(call.note)) })
   const refusal = judge(known)
   if (refusal) refuse(refusal)
   const { result, replayed } = await command(caller, { name: 'production.addCallDetails', idempotencyKey: key, input: { callId, ...body }, record: { type: 'HelpCall', id: callId, ...(body.version !== undefined ? { expectedVersion: body.version } : {}) } }, async (tools) => {
@@ -307,7 +344,10 @@ export async function addDetails(caller: CommandCaller, callId: string, body: { 
     const call = (await lockCall(tx, callId))!
     const again = judge(call)
     if (again) refuse(again)
-    const change = { ...(body.note === undefined ? {} : { note: body.note }), ...(body.reasonCode === undefined ? {} : { reasonCode: body.reasonCode }), ...(body.requestedQuantity === undefined ? {} : { requestedQuantity: body.requestedQuantity }) }
+    // The place stays the first line of the words, whatever is told after it.
+    const at = department ? saidPlaceIn(saidPlaceOf(call.note)?.locale ?? 'it', department) : saidPlaceOf(call.note)
+    const note = at && (department || body.note !== undefined) ? withPlace(body.note ?? wordsOfNote(call.note), at, CALL_LIMITS.note) : body.note
+    const change = { ...(note === undefined ? {} : { note }), ...(body.reasonCode === undefined ? {} : { reasonCode: body.reasonCode }), ...(body.requestedQuantity === undefined ? {} : { requestedQuantity: body.requestedQuantity }) }
     await tx.helpCall.update({ where: { id: callId }, data: { ...change, updatedAt: now }, select: { id: true } })
     const scope = { companyId: call.station.companyId, siteId: call.siteId }
     tools.audit({ recordType: 'HelpCall', recordId: callId, ...scope, before: { note: call.note, ...requestOf(call) }, after: change })

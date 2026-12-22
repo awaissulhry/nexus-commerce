@@ -256,7 +256,8 @@ describe('Call for help: Material (design mywork.cant-find)', () => {
     expect(helpHeld({ help: null, problem: 'reading' })).toBe('reading')
     expect(helpHeld({ help: null, problem: 'offline' })).toBe('offline')
     expect(helpHeld({ help: null, problem: null })).toBe('failed')
-    expect(helpHeld({ help: help({ station: null }), problem: null })).toBe('noStation')
+    // At no station (an own phone): the call goes out all the same.
+    expect(helpHeld({ help: help({ station: null }), problem: null })).toBeNull()
     expect(helpHeld({ help: help({ tiles: [tile('MAINTENANCE')] }), problem: null })).toBe('noType')
     expect(helpHeld({ help: help({ tiles: [tile('MATERIAL', { id: 'open' })] }), problem: null })).toBe('open')
     // Kept from earlier in the visit: offline, the call still goes through the queue.

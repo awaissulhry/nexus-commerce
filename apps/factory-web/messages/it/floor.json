@@ -20,8 +20,8 @@
     },
     "helpDialog": {
       "title": "Aiuto",
-      "body": "Chiedi al tuo capo squadra, o all'ufficio.",
-      "later": "Accedi per chiamare aiuto da questo tablet."
+      "body": "Chiama subito a voce, o usa la lampada di linea.",
+      "later": "Per chiamare da questo tablet: accedi, poi premi Aiuto. Un tocco chiama."
     },
     "languageDialog": {
       "title": "Lingua",

@@ -1,13 +1,15 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { ArrowLeft, Camera, Check, CircleAlert, ClipboardPen, Flag, HardHat, House, MessageSquarePlus, Package, ShieldAlert, ShieldCheck, TriangleAlert, Users, WifiOff, Wrench, X } from 'lucide-react'
+import { ArrowLeft, Camera, Check, CircleAlert, ClipboardPen, Flag, HardHat, House, MapPin, MessageSquarePlus, Package, RotateCw, ShieldAlert, ShieldCheck, TriangleAlert, Users, WifiOff, Wrench, X } from 'lucide-react'
 import { Field } from '@nexus/ui/components'
 import { FloorActionBar, FloorButton, FloorTile, FloorTileGrid, QuantityPad, qtyHeldReason, type FloorActions, type FloorTone } from '@nexus/ui/floor'
 import { FloorCard } from '@nexus/ui/floor/FloorCard/index'
 import { FloorElapsed } from '@nexus/ui/floor/FloorElapsed/index'
 import { ReasonGrid, type ReasonTile } from '@nexus/ui/floor/ReasonGrid/index'
 import type { MaterialReason } from '@nexus/factory-domain/production/calls/rules'
+import { departmentIconOf } from '../../../../lib/department/icons'
+import type { Department } from '../../../../lib/department/model'
 import { useReasonWords } from '../../../../lib/ds-words/reason-grid'
 import { Modal, Textarea, Timeline, useDsWords } from '../../../../lib/i18n/ds-parts'
 import { formatTime } from '../../../../lib/i18n/format'
@@ -22,7 +24,7 @@ import { glyphOf } from '../../reasons/view/ReasonPicker'
 import type { TaskProblem } from '../../shared/task-api'
 import { ProblemState, TaskLine, Ticks, type TickState } from '../../shared/view/TaskParts'
 import type { CallType, HelpCall, HelpStation } from '../api'
-import { askReasons, callTone, callWords, comingOf, DANGER_AFTER_MS, detailsHeld, followUpOf, isKnownRefusal, NOTE_MAX, progressOf, QUANTITY_BOUNDS, WARN_AFTER_MS, type AskDraft, type QueuedCall, type Who } from '../model'
+import { askReasons, asksPlace, callTone, callWords, comingOf, DANGER_AFTER_MS, detailsHeld, followUpOf, isKnownRefusal, NOTE_MAX, progressOf, QUANTITY_BOUNDS, WARN_AFTER_MS, type AskDraft, type QueuedCall, type Who } from '../model'
 import '../help.css'
 import { useDataLanguage } from '../../../../lib/floor-words/data-words'
 
@@ -30,9 +32,11 @@ import { useDataLanguage } from '../../../../lib/floor-words/data-words'
  * SCR-172 — Floor › Call for help (B-W2b-70; design floor.help, MES-142, -143, -145): one job per screen inside the floor
  * frame, tablet first, centred.
  *
- *   Who do you need?  the site's call types (icon + colour + word): one tap sends; station and person are known. A tile with
+ *   Who do you need?  the site's call types (icon + colour + word): one tap sends, on every device, also where no station and no
+ *                     department is known: a call for help never waits for a question. A tile with
  *                     an open call or one still on this tablet shows it, never a second call. Offline, honestly: the call
  *                     waits on this tablet, so call out loud or use the line lamp
+ *   Where are you?    asked on the call's own card AFTER it went out, only when its sender stood at no station: one tap
  *   Your call         type, sent time, the elapsed time big, who acknowledged ("Paolo · Line 1 team · on the way")
  *   Who is coming     Sent → Seen → On the way → Solved, with times
  *   Add details       words added to the open call (call first, explain after); the photo held with its reason. A material
@@ -45,7 +49,7 @@ import { useDataLanguage } from '../../../../lib/floor-words/data-words'
 export type HelpStep =
   | { readonly kind: 'loading' }
   | { readonly kind: 'tiles' }
-  | { readonly kind: 'call'; readonly callId: string; readonly cancelling?: boolean; readonly done?: 'details' | 'ask' | null }
+  | { readonly kind: 'call'; readonly callId: string; readonly cancelling?: boolean; readonly done?: 'details' | 'ask' | 'place' | null; readonly placing?: 'busy' | 'failed' | null }
   | { readonly kind: 'queued'; readonly clientEventId: string; readonly typeId: string; readonly ticks: TickState; readonly refusal: Refusal | null }
   | { readonly kind: 'details'; readonly callId: string; readonly words: string; readonly ask?: AskDraft | null; readonly busy?: boolean; readonly problem?: TaskProblem | null }
   | { readonly kind: 'closed'; readonly clientEventId: string; readonly what: 'SOLVED' | 'CANCELLED'; readonly type: string; readonly ticks: TickState; readonly refusal: Refusal | null }
@@ -65,6 +69,8 @@ export interface HelpViewModel {
   readonly asOf: string | null
   /** The calls saved on this tablet and not yet recorded. */
   readonly queued: readonly QueuedCall[]
+  /** The factory's departments, for "Where are you?" (asked after a call sent from no station). */
+  readonly departments?: readonly Department[]
   readonly timeZone?: string
 }
 
@@ -82,6 +88,10 @@ export type HelpAction =
   | { type: 'quantity'; value: number | null }
   | { type: 'addWords' }
   | { type: 'sendDetails' }
+  /** Where the person is, on a call that went out from no station. */
+  | { type: 'place'; departmentId: string }
+  /** Nothing could be read and nothing is kept: read again. */
+  | { type: 'again' }
   | { type: 'machine' }
   /** B-W2b-137: a Safety call is followed by Report an incident (SCR-230). */
   | { type: 'incident' }
@@ -144,7 +154,7 @@ export function HelpView({ model, onAction, onFrame }: HelpViewProps) {
         <div className="fw-floor-stack">
           {model.asOf ? <TaskLine tone="warning" icon={<WifiOff />}>{t('asOf', { time: time(model.asOf) })}</TaskLine> : null}
           {!online ? <TaskLine tone="warning" icon={<WifiOff />} alert>{t('offline')}</TaskLine> : null}
-          {!here ? <TaskLine tone="warning" icon={<CircleAlert />}>{t('held.noStation')}</TaskLine> : null}
+          {!here ? <TaskLine tone="info" icon={<MapPin />}>{t('tiles.placeAfter')}</TaskLine> : null}
           <section className="fw-floor-section" aria-labelledby="fw-hp-types">
             <h2 id="fw-hp-types" className="fw-floor-subtitle">
               {t('tiles.title')}
@@ -162,7 +172,6 @@ export function HelpView({ model, onAction, onFrame }: HelpViewProps) {
                       label={callWords(tile.type, lang)}
                       hint={tile.open ? t(`status.${tile.open.status}`) : waiting ? t('tiles.waiting') : t('tiles.oneTap')}
                       tone={tile.open || waiting ? 'warning' : callTone(tile.type)}
-                      heldReason={here ? null : t('held.noStation')}
                       onPress={() => send({ type: 'tile', typeId: tile.type.id })}
                     />
                   )
@@ -182,7 +191,7 @@ export function HelpView({ model, onAction, onFrame }: HelpViewProps) {
         actions = [{ label: t('action.tiles'), icon: <ArrowLeft />, onPress: () => send({ type: 'back' }) }]
         break
       }
-      body = <CallCard call={call} step={step} asOf={model.asOf} online={online} send={send} t={t} locale={locale} time={time} />
+      body = <CallCard call={call} step={step} asOf={model.asOf} online={online} departments={model.departments ?? []} send={send} t={t} locale={locale} time={time} />
       actions = [backAction, { label: t('action.cancel'), icon: <X />, variant: 'secondary', onPress: () => send({ type: 'askCancel' }) }, { label: t('action.solved'), icon: <Check />, variant: 'success', onPress: () => send({ type: 'solved' }) }]
       break
     }
@@ -201,7 +210,7 @@ export function HelpView({ model, onAction, onFrame }: HelpViewProps) {
           <p className="fw-hp-ticks">
             <Ticks state={step.ticks} />
           </p>
-          <p className="fw-floor-state-text">{online ? t('queued.sending') : t('offline')}</p>
+          <p className="fw-floor-state-text">{step.ticks === 'recorded' ? t('queued.recorded') : online ? t('queued.sending') : t('offline')}</p>
         </FloorState>
       )
       actions = [{ label: t('action.tiles'), icon: <ArrowLeft />, variant: 'secondary', onPress: () => send({ type: 'back' }) }]
@@ -265,6 +274,16 @@ export function HelpView({ model, onAction, onFrame }: HelpViewProps) {
     }
 
     case 'problem':
+      // No answer and nothing kept: nobody can be called from here now, so the words say what to do in the hall.
+      if (step.problem.kind === 'offline' || step.problem.kind === 'unavailable') {
+        body = (
+          <FloorState tone="danger" icon={<WifiOff />} title={t('noNetwork.title')} alert>
+            <p className="fw-floor-state-text">{t('noNetwork.body')}</p>
+          </FloorState>
+        )
+        actions = [{ label: t('action.home'), icon: <House />, variant: 'secondary', onPress: () => send({ type: 'home' }) }, { label: t('action.again'), icon: <RotateCw />, onPress: () => send({ type: 'again' }) }]
+        break
+      }
       body = <ProblemState problem={step.problem} words={(code) => (isKnownRefusal(code) ? { message: t(`refusal.${code}.message`), fix: t(`refusal.${code}.fix`) } : null)} />
       actions = [{ label: t('action.home'), icon: <House />, onPress: () => send({ type: 'home' }) }]
       break
@@ -327,8 +346,30 @@ function AskQuantity({ ask, send, t, locale, failed }: { ask: AskDraft; send: (a
   )
 }
 
+/** Where are you? The call is out already: one tap on a department adds the place to it. Never in the way of the call. */
+function WhereAreYou({ departments, placing, online, send, t }: { departments: readonly Department[]; placing: 'busy' | 'failed' | null; online: boolean; send: (action: HelpAction) => void; t: Translate }) {
+  const tiles = departments.filter((department) => department.id && !department.closed)
+  if (tiles.length === 0) return <TaskLine tone="warning" icon={<MapPin />}>{t('place.inWords')}</TaskLine>
+  return (
+    <section className="fw-floor-section" aria-labelledby="fw-hp-place">
+      <h2 id="fw-hp-place" className="fw-floor-subtitle">
+        {t('place.title')}
+      </h2>
+      <p className="fw-floor-muted">{t('place.lead')}</p>
+      <FloorTileGrid label={t('place.title')} columns={3}>
+        {tiles.map((department) => {
+          const Icon = departmentIconOf(department.icon)
+          return <FloorTile key={department.id} icon={Icon ? <Icon /> : <MapPin />} label={department.shortName} heldReason={!online ? t('place.offline') : placing === 'busy' ? t('queued.sending') : null} onPress={() => send({ type: 'place', departmentId: department.id! })} />
+        })}
+      </FloorTileGrid>
+      {!online ? <TaskLine tone="warning" icon={<WifiOff />}>{t('place.offline')}</TaskLine> : null}
+      {placing === 'failed' ? <TaskLine tone="danger" icon={<CircleAlert />} alert>{t('place.failed')}</TaskLine> : null}
+    </section>
+  )
+}
+
 /** Your call and Who is coming; the follow-up of its type; Cancel this call? */
-function CallCard({ call, step, asOf, online, send, t, locale, time }: { call: HelpCall; step: Extract<HelpStep, { kind: 'call' }>; asOf: string | null; online: boolean; send: (action: HelpAction) => void; t: Translate; locale: Locale; time: (value: string) => string }) {
+function CallCard({ call, step, asOf, online, departments, send, t, locale, time }: { call: HelpCall; step: Extract<HelpStep, { kind: 'call' }>; asOf: string | null; online: boolean; departments: readonly Department[]; send: (action: HelpAction) => void; t: Translate; locale: Locale; time: (value: string) => string }) {
   const lang = useDataLanguage()
   const ds = useDsWords()
   const coming = comingOf(call)
@@ -343,7 +384,9 @@ function CallCard({ call, step, asOf, online, send, t, locale, time }: { call: H
         code={callWords(call.type, lang)}
         status={{ label: t(`status.${call.status}`), tone: STATUS_TONE[call.status] }}
         facts={[
-          { id: 'station', label: t('fact.station'), value: `${call.station.code} · ${call.station.name}` },
+          call.saidPlace
+            ? { id: 'station', label: t('fact.place'), value: call.saidPlace.name ?? t('place.notSaid') }
+            : { id: 'station', label: t('fact.station'), value: `${call.station.code} · ${call.station.name}` },
           ...(asked ? [{ id: 'asked', label: t('fact.asked'), value: asked }] : []),
           { id: 'sent', label: t('fact.sent'), value: time(call.sentAt) },
           { id: 'who', label: t('fact.who'), value: coming ? [name, coming.team, t(`status.${coming.step}`)].filter(Boolean).join(' · ') : t('fact.nobody') },
@@ -356,7 +399,8 @@ function CallCard({ call, step, asOf, online, send, t, locale, time }: { call: H
           <FloorElapsed since={call.sentAt} label={t('card.elapsed')} warnAfterMs={WARN_AFTER_MS} dangerAfterMs={DANGER_AFTER_MS} size="lg" labels={ds.floorElapsed} />
         </div>
       </FloorCard>
-      {step.done ? <TaskLine tone="success" icon={<Check />}>{t(step.done === 'ask' ? 'ask.done' : 'details.done')}</TaskLine> : null}
+      {asksPlace(call) ? <WhereAreYou departments={departments} placing={step.placing ?? null} online={online} send={send} t={t} /> : null}
+      {step.done ? <TaskLine tone="success" icon={<Check />}>{t(step.done === 'ask' ? 'ask.done' : step.done === 'place' ? 'place.done' : 'details.done')}</TaskLine> : null}
       {call.note ? <p className="fw-hp-note">{call.note}</p> : null}
       <section className="fw-floor-section" aria-labelledby="fw-hp-progress">
         <h2 id="fw-hp-progress" className="fw-floor-subtitle">
