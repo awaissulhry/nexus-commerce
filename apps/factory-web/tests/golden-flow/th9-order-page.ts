@@ -1373,6 +1373,44 @@ export default defineStage({
     await flow.step('13b · Brand Alpha’s buyer opens "Accept the new order": the window says what changed and both sums; one Yes, signed with the name they are signed in with', async () => {
       await buyerMayApprove(flow, await flow.desk('owner'), alphaId)
       const alpha = await signInToPortal(flow, BRAND_ALPHA, alphaId)
+      // Two looks wait beside the changed order. The window that answers several at once holds the looks alone, from the order's page and from the
+      // list: its one yes never answers the changed order, whose sums are not on that screen.
+      // Sales adds their two files on the Files tab and asks with them.
+      const looks = [pdf('Made-up photos of the sample, TH9'), pdf('Made-up photos of the colour, TH9')]
+      await sales.go(`/sales/orders/${world.order.id}?tab=files`)
+      const add = sales.page.locator('#files').getByRole('button', { name: FV('tiles.add'), exact: true })
+      await seen(add, 60_000)
+      let complete = 0
+      const both = sales.page.waitForResponse((entry) => entry.request().method() === 'POST' && /^\/files\/[^/]+\/complete$/.test(new URL(entry.url()).pathname.replace(/^\/api/, '')) && entry.ok() && ++complete === 2, { timeout: 120_000 })
+      const [chooser] = await Promise.all([sales.page.waitForEvent('filechooser', { timeout: 30_000 }), press(add)])
+      await chooser.setFiles(looks)
+      await both
+      await flow.settle()
+      const fileOf = async (name: string) => (((await flow.read(sales.page, `/files?recordType=SalesOrder&recordId=${world.order.id}`)).files ?? []) as Json[]).find((file) => file.originalName === name && file.status === 'AVAILABLE')?.id as string | undefined
+      byApi('the ask of two looks, a sample and a colour, each with its file (the office’s ask window has its own tests)')
+      for (const [at, kind] of (['SAMPLE', 'COLOUR'] as const).entries()) {
+        await expect.poll(() => fileOf(looks[at]!.name), { timeout: 60_000 }).toBeTruthy()
+        await flow.write(sales.page, 'POST', '/approvals-out', { kind, recordType: 'SalesOrder', recordId: world.order.id, question: `Made-up: is this ${kind.toLowerCase()} right?`, fileIds: [await fileOf(looks[at]!.name)], send: false }, 201)
+      }
+      const looksOnly = async (door: Locator): Promise<void> => {
+        await press(door, 60_000)
+        const window = alpha.page.getByRole('dialog', { name: startsWith(ANSWER('window.title.thing', { count: 2 })) })
+        await seen(window, 60_000)
+        await expect(window.locator('[data-ask]'), 'the two looks').toHaveCount(2)
+        await expect(window.locator(`[data-ask="${revised.requestId}"]`), 'never the changed order among them').toHaveCount(0)
+        await seen(window.getByRole('button', { name: ANSWER('window.yesThese', { count: 2 }), exact: true }))
+        await expect(window).not.toContainText('€')
+        await flow.shot(alpha.page, 'portal-looks-together')
+        await press(window.getByRole('button', { name: ANSWER('window.later'), exact: true }))
+        await expect(window).toBeHidden()
+      }
+      await alpha.go(`/orders/${world.order.id}`)
+      await looksOnly(alpha.page.getByRole('button', { name: ANSWER('strip.lookAll', { count: 2 }), exact: true }).first())
+      await alpha.go('/orders')
+      await openOrdersLook(alpha.page, 'list')
+      const own = ((await flow.read(alpha.page, '/portal/production/board')).items as Json[]).find((item) => item.id === world.order.id)
+      expect(own, 'the order is on the customer’s board').toBeTruthy()
+      await looksOnly(alpha.page.getByRole('button', { name: ACTS('waits.yesFor', { name: own!.yourNumber.words.en as string, count: 3 }), exact: true }).first())
       await alpha.go(`/orders/${world.order.id}`)
       // owr-s2-31 / -36 (the design face): the portal page says it twice, the band's door and its Asks & changes row's — the SAME window
       const reviewDoor = alpha.page.getByRole('button', { name: PO('reconfirm.review'), exact: true }).first()
