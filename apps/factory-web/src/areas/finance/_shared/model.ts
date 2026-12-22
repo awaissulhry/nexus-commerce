@@ -61,6 +61,7 @@ export interface FinanceAbilities {
   manageCompanies: boolean
   viewIntegrations: boolean
   viewNumbering: boolean
+  manageSalesSettings: boolean
   /** The thread's mail (a copy of the invoice to the customer). */
   email: boolean
   price: boolean
@@ -83,6 +84,7 @@ export function abilitiesOf(permissions: readonly string[]): FinanceAbilities {
     manageCompanies: held.has('companies.manage'),
     viewIntegrations: held.has('integrations.view'),
     viewNumbering: held.has('numbering.view'),
+    manageSalesSettings: held.has('sales.settings.manage') && held.has('quotes.view'),
     email: held.has('email.send'),
     price: held.has('money.price'),
   }

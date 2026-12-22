@@ -24,6 +24,8 @@ import { issueChecks, issueInvoice } from './issue'
 import { manifest } from './manifest'
 import { invoiceRelated } from './related'
 import { financeSettings } from './settings'
+import { moneyTopics } from './money-topics'
+import { moneyTopicsContract } from './money-topics-contract'
 import { createCreditNote } from './credit-note/credit-note'
 import { draftReturnCreditNotesContract, returnCreditNotesContract } from './credit-note/contract'
 import { draftReturnCreditNotes, returnCreditNotes } from './credit-note/from-return'
@@ -143,6 +145,7 @@ export default defineRoutes('invoicing', manifest, async (app) => {
   app.post('/invoicing/invoices/from-milestone', { schema: fromMilestoneContract }, async (request, reply) => reply.code(201).send(await createFromMilestone(request, request.body, idempotencyKeyFrom(request))))
 
   app.get('/invoicing/settings', { schema: settingsContract }, async (request) => financeSettings(request))
+  app.get('/invoicing/settings/topics', { schema: moneyTopicsContract }, async (request) => moneyTopics(request, request.query))
 
   app.get('/invoicing/orders/:orderId/settlement', { schema: settlementContract }, async (request) => getSettlement(request, request.params.orderId))
 

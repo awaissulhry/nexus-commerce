@@ -122,12 +122,12 @@ describe('every W2a settings design case draws in both languages with no key on 
       }
     }
   })
-  it('the library and the Costing card are on the page; the lock reason is said', () => {
-    const locked = settingsScreen.cases.find((entry) => entry.id === 'w2a-costing-locked')!
-    const html = render(settingsScreen as unknown as DesignScreen<unknown>, locked.model, 'en')
-    expect(html).toContain('Payment terms')
-    expect(html).toContain('Locked: cost entries rely on it.')
-    expect(html).toContain('Add terms')
+  it('each on its own topic: the library, the Costing card with the reason of its lock', () => {
+    const drawn = (id: string) => render(settingsScreen as unknown as DesignScreen<unknown>, settingsScreen.cases.find((entry) => entry.id === id)!.model, 'en')
+    expect(drawn('w2a-terms')).toContain('Add terms')
+    expect(drawn('w2a-terms')).not.toContain('Locked: cost entries rely on it.')
+    expect(drawn('w2a-costing-locked')).toContain('Locked: cost entries rely on it.')
+    expect(drawn('w2a-costing-locked')).not.toContain('Add terms')
   })
   it('the dynamic words exist in both languages', () => {
     for (const locale of LOCALES) {

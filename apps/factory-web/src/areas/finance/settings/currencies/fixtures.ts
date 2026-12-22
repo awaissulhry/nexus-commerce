@@ -97,7 +97,7 @@ function CurrenciesDesign({ model }: { model: CurrenciesCase }) {
   const section = createElement(CurrenciesSection, { model: model.section })
   if (!model.inPage) return inShell('/finance/settings', section, model.role)
   const page = financeSettings.cases.find((item) => item.id === 'finance')!.model
-  return inShell('/finance/settings', createElement(FinanceSettingsView, { model: page.settings, currencies: section }), model.role)
+  return inShell('/finance/settings', createElement(FinanceSettingsView, { model: { ...page.settings, topic: 'currencies' }, currencies: section }), model.role)
 }
 
 const NO_RATES: Rates = { ...RATES, days: [] }

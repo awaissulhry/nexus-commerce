@@ -54,7 +54,7 @@ function TaxDesign({ model }: { model: TaxCase }) {
   const card = createElement(TaxSetUpCard, { model: model.card })
   if (!model.inPage) return inShell('/finance/settings', card, model.role)
   const page = settingsScreen.cases.find((item) => item.id === 'finance')!.model.settings
-  return inShell('/finance/settings', createElement(FinanceSettingsView, { model: page, depth: { tax: card } }), model.role)
+  return inShell('/finance/settings', createElement(FinanceSettingsView, { model: { ...page, topic: 'tax' }, depth: { tax: card } }), model.role)
 }
 
 export const designScreen = defineDesignScreen<TaxCase>({

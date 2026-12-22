@@ -3,6 +3,8 @@ import type { StepUpState } from '../_shared/hooks'
 import type { FinanceAbilities, Phrase } from '../_shared/model'
 import type { Loaded, Part } from '../invoices/record/record-model'
 import type { CostingCardActions, CostingCardModel } from './costing/view/CostingCard'
+import type { MoneyTopics } from './topics/api'
+import type { TopicId } from './topics/model'
 import type { TermsSectionActions, TermsSectionModel } from './terms/view/TermsSection'
 
 /**
@@ -32,6 +34,12 @@ export interface FinanceSettingsModel {
   /** B-W2a-80: the payment terms library (design sec:terms) and the costing method (sec:costing); null: not drawn. */
   terms?: TermsSectionModel | null
   costing?: CostingCardModel | null
+  /** What is set and what is missing, topic by topic; null while it is read. */
+  topics?: MoneyTopics | null
+  /** That read failed (a `finance` key). */
+  topicsProblem?: string | null
+  /** The topic the address asks for (`?topic=`). */
+  topic?: string | null
   /** Design cases: what the bank form holds typed. */
   draft?: { accountHolder?: string; iban?: string; bic?: string; bankName?: string }
 }
@@ -47,6 +55,7 @@ export interface FinanceSettingsActions {
   onRetry?: () => void
   onRetryBank?: () => void
   onCompany?: (companyId: string) => void
+  onTopic?: (topic: TopicId) => void
   onEditBank?: (editing: boolean) => void
   onSaveBank?: (input: BankInput) => void
   onDismissNotice?: () => void

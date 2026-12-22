@@ -1,0 +1,155 @@
+{
+  "topics": {
+    "label": "Che cosa si imposta una volta sola sui soldi",
+    "name": {
+      "bank": "Conto bancario",
+      "terms": "Quando devono pagare?",
+      "reminders": "Solleciti",
+      "deposits": "Acconti",
+      "differences": "Piccole differenze",
+      "tax": "IVA e senza IVA",
+      "taxOffice": "Agenzia delle Entrate",
+      "currencies": "Altre valute",
+      "suppliers": "Pagare i fornitori",
+      "costing": "Quanto costa il lavoro"
+    },
+    "word": {
+      "ready": "Pronto",
+      "on": "Attivi",
+      "off": "Spenti",
+      "missing": "Manca",
+      "look": "Guarda",
+      "practice": "Prova",
+      "notLinked": "Non collegato"
+    },
+    "line": {
+      "bank": {
+        "set": "è sulle tue fatture",
+        "missing": "nessuna fattura dice dove pagare"
+      },
+      "terms": {
+        "some_one": "{count} modo da scegliere",
+        "some_other": "{count} modi da scegliere",
+        "none": "ogni fattura scade il suo stesso giorno"
+      },
+      "reminders": {
+        "on_one": "{count} passo",
+        "on_other": "{count} passi",
+        "off": "chi è in ritardo non riceve nulla da solo"
+      },
+      "deposits": {
+        "share": "un nuovo preventivo chiede il {share} % prima del lavoro",
+        "none": "solo se lo scrivi sul preventivo"
+      },
+      "differences": {
+        "upTo": "fino a {amount}: si chiude con un clic",
+        "none": "nessuna differenza si chiude con un clic",
+        "hidden": "il tuo ruolo non mostra gli importi"
+      },
+      "tax": {
+        "own_one": "{count} codice IVA tuo",
+        "own_other": "{count} codici IVA tuoi",
+        "usual": "le aliquote e i motivi soliti",
+        "toConfirm_one": "{count} codice IVA aspetta il commercialista",
+        "toConfirm_other": "{count} codici IVA aspettano il commercialista"
+      },
+      "taxOffice": {
+        "linked": "le fatture elettroniche partono da sole",
+        "practice": "prova: nulla esce dall’app",
+        "none": "le fatture elettroniche le invia il commercialista"
+      },
+      "currencies": {
+        "some": "{list}",
+        "none": "solo {base}"
+      },
+      "suppliers": {
+        "two": "sopra {amount} due persone dicono sì",
+        "plain": "le fatture grandi chiedono due persone"
+      },
+      "costing": "il costo di un minuto e il metodo dei costi"
+    },
+    "failed": "Non è stato possibile leggere che cosa è impostato."
+  },
+  "reminders": {
+    "title": "Solleciti",
+    "explain": "L’app scrive la mail quando arriva il giorno. Tu guardi e premi Invia.",
+    "steps": "I passi",
+    "proposal": "Questi passi sono pronti da usare. Nulla viene salvato prima che tu li salvi o li attivi.",
+    "ownerOnly": "Solo il titolare attiva i solleciti: chiedi al titolare. Uno a mano lo puoi sempre inviare.",
+    "switchOn": "Attiva",
+    "switchOff": "Spegni",
+    "save": "Salva",
+    "saveOnly": "Salva, lascia spento",
+    "daysLate_one": "giorno di ritardo",
+    "daysLate_other": "giorni di ritardo",
+    "daysBefore_one": "giorno prima",
+    "daysBefore_other": "giorni prima",
+    "whenOf": "Passo {step}: quando",
+    "howOf": "Passo {step}: come",
+    "earlier": "Un giorno prima",
+    "later": "Un giorno dopo",
+    "how": {
+      "EMAIL": "Mail",
+      "LETTER": "Lettera",
+      "CALL": "Telefonata"
+    },
+    "callWords": "Ricevi un compito: chiama e scrivi che cosa hanno detto.",
+    "changeWords": "Cambia le parole…",
+    "remove": "Togli il passo {step}",
+    "addStep": "Aggiungi un passo",
+    "interest": {
+      "question": "Pagano di più se sono in ritardo?",
+      "NONE": "No",
+      "STATUTORY": "Come dice la legge",
+      "AGREED": "Una nostra %…",
+      "pct": "Percento all’anno",
+      "noRate": "Il tasso di questo semestre non è ancora scritto: la mail cita la legge, senza importo."
+    },
+    "who": {
+      "question": "Chi lo invia?",
+      "person": "Prima guarda una persona",
+      "itself": "Da solo, per i clienti che scelgo…"
+    },
+    "minimum": "Sotto {amount} non si fa nessun sollecito.",
+    "recovery": "Una mail su una fattura in ritardo chiede anche {amount} per il lavoro di sollecito.",
+    "note": "“Come dice la legge” può costare soldi al cliente. Chiedi al commercialista prima di sceglierlo. Puoi spegnere i solleciti in ogni momento; una mail inviata resta inviata.",
+    "problem": {
+      "none": "Serve almeno un passo.",
+      "order": "Il passo {step} deve venire dopo il passo precedente.",
+      "pct": "Scrivi un percento all’anno, sopra 0 e al massimo 100."
+    },
+    "words": {
+      "title": "Le parole del passo {step}",
+      "explain": "La tua frase sta dopo il saluto. Le fatture, la somma, il conto bancario e i saluti arrivano da soli.",
+      "it": "In italiano",
+      "en": "In inglese (ogni altra lingua)",
+      "empty": "Lascia un campo vuoto: l’app usa la sua frase.",
+      "use": "Usa queste parole"
+    },
+    "done": {
+      "on": "I solleciti sono attivi.",
+      "onWaiting_one": "I solleciti sono attivi. {count} è pronto da guardare.",
+      "onWaiting_other": "I solleciti sono attivi. {count} sono pronti da guardare.",
+      "off": "I solleciti sono spenti. Quello che è partito resta inviato."
+    }
+  },
+  "differences": {
+    "title": "Piccole differenze",
+    "explain": "Un cliente paga qualche centesimo in meno o in più. Fino a questo importo un clic sul pagamento la chiude. Ognuna resta scritta e si può riprendere.",
+    "upTo": "Fino a ({currency})",
+    "empty": "Vuoto: nessuna differenza si chiude così.",
+    "save": "Salva",
+    "problem": "Scrivi un importo come 1,00.",
+    "same": "È quello che vale adesso.",
+    "fromAll": "Viene dalla regola per tutte le tue società. Se salvi qui, la regola vale solo per questa società.",
+    "done": {
+      "set": "Le differenze fino a {amount} si chiudono con un clic.",
+      "none": "Nessuna differenza si chiude più con un clic."
+    }
+  },
+  "deposits": {
+    "title": "Quanto prima del lavoro?",
+    "explain": "Un cliente o le sue condizioni di pagamento possono dire un’altra quota. La puoi cambiare su ogni preventivo.",
+    "change": "Cambialo con le regole dei preventivi…"
+  }
+}

@@ -3,7 +3,7 @@ import { businessDate, id, input, instant, output } from '../core/contracts'
 import { MAX_ADDRESS_LENGTH, MAX_RECIPIENTS } from '../email/rules'
 import { money } from '../money/marked'
 import { filterTerm } from '../views/filters/term' // N33
-import { LATE_INTEREST_MODES, MAX_LADDER_STEPS, MAX_OFFSET_DAYS, MIN_OFFSET_DAYS, REMINDER_ACTIONS, SWITCH_BLOCKERS, TEMPLATE_KEY } from './ladder'
+import { LATE_INTEREST_MODES, MAX_LADDER_STEPS, MAX_OFFSET_DAYS, MAX_OWN_TEXT, MIN_OFFSET_DAYS, REMINDER_ACTIONS, SWITCH_BLOCKERS, TEMPLATE_KEY } from './ladder'
 import { RATE_LIMITS, RATE_PATTERN } from './interest'
 import { AGEING_BUCKETS, MOVEMENT_KINDS } from './ledger'
 import { HELD_REASONS, MAX_BULK_REMINDERS, MAX_REMINDER_TEXT, REMINDER_STATUSES } from './reminders'
@@ -165,6 +165,8 @@ export const stepInput = input({
   offsetDays: z.number().int().min(MIN_OFFSET_DAYS).max(MAX_OFFSET_DAYS),
   action: z.enum(REMINDER_ACTIONS),
   template: z.string().regex(TEMPLATE_KEY).nullable().optional(),
+  /** The company's own opening sentence, for each language it wrote (left out or null: the app's). */
+  ownText: input({ en: z.string().trim().max(MAX_OWN_TEXT).nullable().optional(), it: z.string().trim().max(MAX_OWN_TEXT).nullable().optional() }).nullable().optional(),
 })
 
 export const settingsBody = input({
@@ -183,7 +185,7 @@ export type SettingsBody = z.infer<typeof settingsBody>
 export const switchBody = input({ companyId: id().nullable(), on: z.boolean(), version: version().optional() })
 export type SwitchBody = z.infer<typeof switchBody>
 
-export const stepView = output({ level: z.number().int(), offsetDays: z.number().int(), action: z.enum(REMINDER_ACTIONS), template: z.string().nullable(), words })
+export const stepView = output({ level: z.number().int(), offsetDays: z.number().int(), action: z.enum(REMINDER_ACTIONS), template: z.string().nullable(), ownText: output({ en: z.string().nullable(), it: z.string().nullable() }).nullable(), words })
 
 export const settingsView = output({
   id: id(),

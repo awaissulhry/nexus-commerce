@@ -1,4 +1,4 @@
-import { DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -10,6 +10,7 @@ import { MAX_WRITE_OFF_NOTE, noteOf, WRITE_OFF_KIND_WORDS, WRITE_OFF_REASON_WORD
 import { RECEIVABLES_SETTINGS_MANAGE, RECEIVABLES_VIEW } from '@nexus/factory-domain/receivables/permissions'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf, SYSTEM_ACTOR_ID } from '../../../core/context'
+import { rowToChange } from '../../receivables/settings'
 import { mayEveryCompany } from '../../receivables/store'
 import { lockMoney } from '../locks'
 import { refundedOf } from '../refunds'
@@ -221,11 +222,15 @@ export async function putTolerance(caller: CommandCaller, body: { readonly compa
     const { tx } = tools
     if (tools.context.audience === 'platform') throw new ForbiddenError()
     const id = body.companyId ?? tools.context.tenantId
+    if (amount !== null && amount < 0) throw new ValidationError('A tolerance of 0 or more.', [{ path: 'body/amount', message: 'At least 0.' }])
+    // A company without settings of its own gets its row here, made from the tenant's as its reminders make it.
+    if (body.companyId !== null && body.version === undefined && !(await tx.receivablesSettings.findUnique({ where: { id }, select: { id: true } }))) {
+      const { row: made } = await rowToChange(tools, body.companyId, undefined)
+      body = { ...body, version: made.version }
+    }
     await tx.$queryRaw`SELECT id FROM "ReceivablesSettings" WHERE id = ${id}::uuid FOR UPDATE`
     const row = await tx.receivablesSettings.findUnique({ where: { id }, select: { id: true, companyId: true, version: true, writeOffToleranceAmount: true } })
-    if (amount !== null && amount < 0) throw new ValidationError('A tolerance of 0 or more.', [{ path: 'body/amount', message: 'At least 0.' }])
     if (row && (body.version === undefined || body.version !== row.version)) throw new DomainError('conflict', `These settings changed since they were read; they are now at version ${row.version}. Reload them and change them again.`, [{ path: 'body/version', message: `The current version is ${row.version}.` }])
-    if (!row && body.companyId !== null) throw new InvalidStateError("This company has no receivables settings of its own: save them first (Finance › Settings › Receivables), or set the tolerance for every company.")
     if (!row && body.version !== undefined) throw new DomainError('conflict', 'These settings do not exist yet: send no version to make them.', [{ path: 'body/version', message: 'Leave it out for new settings.' }])
     const saved = row
       ? await tx.receivablesSettings.update({ where: { id }, data: { writeOffToleranceAmount: amount, version: row.version + 1, updatedAt: tools.now }, select: { id: true, version: true } })
