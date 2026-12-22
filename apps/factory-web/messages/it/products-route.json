@@ -162,7 +162,9 @@
     },
     "note": {
       "NO_QUALITY": "Questo percorso non ha un controllo qualità. Puoi salvarlo.",
-      "twice": "{name} c'è due volte di fila. Puoi salvarlo."
+      "twice": "{name} c'è due volte di fila. Puoi salvarlo.",
+      "noMinutes_one": "{count} passo non ha minuti. Puoi salvare: il piano non conta tempo per lui.",
+      "noMinutes_other": "{count} passi non hanno minuti. Puoi salvare: il piano non conta tempo per loro."
     },
     "copy": {
       "label": "Parti da una copia, poi cambiala",

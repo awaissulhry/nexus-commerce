@@ -8,6 +8,9 @@ import type { GradesActions, GradesModel } from './grades/grades-model'
 import type { MaterialDepthActions, MaterialDepthModel } from '../approval/depth-model'
 
 /** A record read: loading, the material, or why there is none. */
+/** The version on the server is newer than the one on the page. */
+export const newerThan = (now: { readonly version: number }, shown: { readonly version: number } | null): boolean => shown !== null && now.version > shown.version
+
 export type MaterialLoad =
   | { status: 'loading' }
   | { status: 'ready'; value: MaterialView }

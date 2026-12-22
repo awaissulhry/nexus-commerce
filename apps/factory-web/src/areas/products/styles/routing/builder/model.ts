@@ -189,6 +189,9 @@ export function builderProblems(state: BuilderState, looks: readonly DeptLook[])
   const twice = state.steps.find((step, index) => index > 0 && step.departmentId !== '' && state.steps[index - 1]!.departmentId === step.departmentId)
   const twiceDept = twice ? looks.find((entry) => entry.id === twice.departmentId) : undefined
   if (twiceDept) notes.push({ code: 'TWICE_IN_A_ROW', words: { key: 'builder.note.twice', params: { name: twiceDept.dept.shortName } } })
+  // Without minutes the work can start all the same; what it costs the plan is said here, where they are typed.
+  const noMinutes = state.mode === 'structure' ? 0 : state.steps.filter((step) => minutesOut(step.minutes) === undefined).length
+  if (noMinutes > 0 && rules.errors.length === 0) notes.push({ code: 'NO_MINUTES', words: { key: 'builder.note.noMinutes', params: { count: noMinutes } } })
   return { errors, notes }
 }
 

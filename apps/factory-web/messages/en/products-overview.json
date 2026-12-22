@@ -159,7 +159,8 @@
       "label": "How it is sized",
       "mtm": "Made to measure",
       "sizes": "In sizes",
-      "busy": "Saving…"
+      "busy": "Saving…",
+      "unsaved": "Apply the ticked sizes first, or undo them."
     },
     "answerLine": {
       "sizes_one": "{count} size, {from} to {to}.",

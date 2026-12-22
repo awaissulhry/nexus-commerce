@@ -791,7 +791,8 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
   // while the Overview shows for a person who reads the BOM (the gate's own right, product.bom.view) — its blockers are the rows, the
   // same blockers the ONE count (list-model thingsBeforeRelease) counts on the gate summary; read again when the draft's BOM changes.
   const draftId = value?.revisions.find((entry) => entry.status === 'DRAFT')?.id ?? null
-  const gateKey = `${versionKey ?? ''}:${bom.status === 'ready' ? bom.value.revision.version : ''}`
+  // The count and its rows are read at the same moments: a change of the product's own facts (its sizes, its kind) too, not only of the draft.
+  const gateKey = `${versionKey ?? ''}:${value?.version ?? ''}:${bom.status === 'ready' ? bom.value.revision.version : ''}:${routing.status === 'ready' ? routing.value.revision.version : ''}`
   const gateWanted = can.bomView && tab === 'overview' && draftId !== null
   const [gateDetail, setGateDetail] = useState<Part<GateView>>({ status: 'idle' })
   useEffect(() => {

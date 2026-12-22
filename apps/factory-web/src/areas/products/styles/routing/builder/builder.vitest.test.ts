@@ -173,10 +173,14 @@ describe('the rules (the server\'s codes)', () => {
     expect(codes(setForWhom(setName(fresh, 'With sliders'), 'CUSTOMER', 'party-alpha'))).toEqual([])
   })
 
-  it('the notes: no quality check, a department two times in a row', () => {
+  it('the notes: no quality check, a department two times in a row, steps without minutes', () => {
     const notes = builderProblems(copySteps(leather(), [{ departmentId: 'dept-2' }, { departmentId: 'dept-2' }, { departmentId: 'dept-6' }]), looks).notes
-    expect(notes.map((issue) => issue.code)).toEqual(['NO_QUALITY', 'TWICE_IN_A_ROW'])
+    expect(notes.map((issue) => issue.code)).toEqual(['NO_QUALITY', 'TWICE_IN_A_ROW', 'NO_MINUTES'])
     expect(notes[1]!.words).toEqual({ key: 'builder.note.twice', params: { name: 'Cutting' } })
+    expect(notes[2]!.words).toEqual({ key: 'builder.note.noMinutes', params: { count: 3 } })
+    // Every step has its minutes: nothing is said. The route of a structure has no minutes of its own.
+    expect(builderProblems({ ...leather(), steps: leather().steps.map((step) => ({ ...step, minutes: '10' })) }, looks).notes).toEqual([])
+    expect(builderProblems({ ...leather(), mode: 'structure', steps: leather().steps.map((step) => ({ ...step, minutes: '' })) }, looks).notes).toEqual([])
   })
 
   it('Save is held by the first error, in words; a save running holds it too', () => {

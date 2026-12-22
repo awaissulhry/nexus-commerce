@@ -159,7 +159,8 @@
       "label": "Come si sceglie la taglia",
       "mtm": "Su misura",
       "sizes": "A taglie",
-      "busy": "Salvataggio…"
+      "busy": "Salvataggio…",
+      "unsaved": "Prima applica le taglie scelte, o annullale."
     },
     "answerLine": {
       "sizes_one": "{count} taglia, da {from} a {to}.",

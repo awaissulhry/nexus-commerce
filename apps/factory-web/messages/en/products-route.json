@@ -162,7 +162,9 @@
     },
     "note": {
       "NO_QUALITY": "This route has no quality check. You can save it.",
-      "twice": "{name} is there two times in a row. You can save it."
+      "twice": "{name} is there two times in a row. You can save it.",
+      "noMinutes_one": "{count} step has no minutes. You can save it: the plan counts no time for it.",
+      "noMinutes_other": "{count} steps have no minutes. You can save it: the plan counts no time for them."
     },
     "copy": {
       "label": "Start from a copy, then change it",
