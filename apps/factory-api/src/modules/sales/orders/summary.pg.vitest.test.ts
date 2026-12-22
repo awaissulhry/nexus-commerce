@@ -288,7 +288,8 @@ describe('the board\'s "Waiting for approval" lane and tile (B-SA-012)', { timeo
     expect(board.lanes).toEqual(['PENDING_APPROVAL', 'CONFIRMED', 'IN_PRODUCTION', 'READY', 'PARTLY_SHIPPED', 'SHIPPED'])
     expect((board.tiles as Json[]).map((tile) => tile.key)).toEqual(['late', 'waitingForApproval', 'waitingForDeposit', 'inProduction', 'readyToShip', 'waitingForCustomer'])
     const tile = (board.tiles as Json[]).find((entry) => entry.key === 'waitingForApproval')!
-    expect(tile.filter).toEqual({ status: 'PENDING_APPROVAL' })
+    // Only what waits for OUR yes: an order that waits for more of the customer's measures counts with "waits for the customer".
+    expect(tile.filter).toEqual({ status: 'PENDING_APPROVAL', ours: 'true' })
     const lane = await opened('all', tile.filter)
     expect(tile.count).toBe(lane.length)
     expect(tile.count).toBe((board.byStatus as Json[]).find((entry) => entry.status === 'PENDING_APPROVAL')!.count)

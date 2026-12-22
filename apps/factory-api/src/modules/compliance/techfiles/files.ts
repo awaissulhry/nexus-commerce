@@ -50,6 +50,7 @@ import {
   type StyleRow,
 } from './store'
 import { reachesBrand } from '../wall' // B-PR-10
+import { documentsInForce } from '../../product/compliance/read'
 
 /**
  * Technical files (B-W2b-251; PRD-296, QHS-110; design compliance.techfiles › grid, tiles and the record's Annex III checklist;
@@ -356,7 +357,9 @@ async function suggestionsFor(tx: CommandTx, style: StyleRow, certificateId: str
     const patterns = await tx.styleRevisionFile.findMany({ where: { revisionId: current.id, kind: { in: ['PATTERN', 'CAD'] } }, select: { id: true }, orderBy: [{ createdAt: 'asc' }], take: 5 })
     for (const pattern of patterns) out.push({ point: 'D_DRAWINGS', recordType: 'StyleRevisionFile', recordId: pattern.id })
   }
-  const documents = await tx.complianceDocument.findMany({ where: { styleId: style.id, origin: 'SIGNED', status: 'ISSUED' }, select: { id: true, kind: true, revision: true }, orderBy: [{ revision: 'desc' }, { language: 'asc' }] })
+  const issued = await tx.complianceDocument.findMany({ where: { styleId: style.id, origin: 'SIGNED', status: 'ISSUED' }, select: { id: true, kind: true, revision: true }, orderBy: [{ revision: 'desc' }, { language: 'asc' }] })
+  const inForce = await documentsInForce(tx, issued.map((row) => row.id))
+  const documents = issued.filter((row) => inForce.has(row.id))
   for (const kind of ['DECLARATION_OF_CONFORMITY', 'USER_INFORMATION'] as const) {
     const own = documents.filter((row) => row.kind === kind)
     const newest = own[0]?.revision

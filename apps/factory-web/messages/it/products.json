@@ -690,8 +690,11 @@
       "go": "Carica",
       "held": {
         "file": "Scegli il PDF firmato.",
-        "language": "Scrivi la lingua: due lettere."
-      }
+        "language": "Scrivi la lingua: due lettere.",
+        "signed": "Spunta che è quello firmato."
+      },
+      "signed": "È quello firmato: {paper}, {language}, versione {revision}",
+      "both": "Questo PDF contiene tutti e due i documenti: la dichiarazione UE e il foglio per l’utilizzatore"
     },
     "loading": "Lettura della conformità…",
     "failed": "Non è stato possibile caricare la conformità",
@@ -753,6 +756,9 @@
       "versions_other": "{count} versioni conservate",
       "download": "Scarica",
       "downloadOne": "Scarica il file {language}",
+      "takeBack": "Ritira",
+      "takeBackOne": "Ritira il file in {language}",
+      "takenBack": "Il documento è ritirato: non sblocca più niente. Il file resta conservato.",
       "upload": "Carica il PDF firmato",
       "newVersion": "Nuova versione",
       "uploadOne": "Carica il file {language}",
@@ -761,7 +767,22 @@
       "held": {
         "right": "Il tuo ruolo non carica dichiarazioni (permessi conformità e file)."
       },
-      "maker": "Fabbricante sulla dichiarazione: {name}, {address}."
+      "maker": "Fabbricante sulla dichiarazione: {name}, {address}.",
+      "takenBackList": "Documenti ritirati",
+      "takenBackOne": "Ritirato",
+      "takenBackFile": "{name} · {language} · versione {revision}",
+      "open": "Apri",
+      "openOf": "Apri {name}",
+      "putBack": "Rimetti",
+      "putBackOf": "Rimetti {name}",
+      "putBackDone": "Il documento è di nuovo in vigore.",
+      "wentOut": {
+        "one_one": "{number} ({count} pezzo)",
+        "one_other": "{number} ({count} pezzi)",
+        "others_one": "altra {count} spedizione ({pieces} pezzi)",
+        "others_other": "altre {count} spedizioni ({pieces} pezzi)",
+        "said": "Il documento sbagliato è già partito con {shipments}. Avvisa il cliente. È stato tolto da ogni spedizione ancora qui."
+      }
     },
     "label": {
       "title": "Etichetta capo",
@@ -786,6 +807,11 @@
       "save": "Salva la numerazione",
       "fixed": "Si può cambiare finché gli ordini di lavoro del prodotto non stampano un’etichetta capo, non assegnano un seriale o non rilasciano un capo; poi la numerazione dei capi esistenti resta fissa.",
       "none": "Non è un DPI: non serve un lotto in etichetta."
+    },
+    "stops": {
+      "title_one": "{count} cosa ferma ancora questo prodotto",
+      "title_other": "{count} cose fermano ancora questo prodotto",
+      "addPaper": "Aggiungi il documento…"
     }
   },
   "keys": {

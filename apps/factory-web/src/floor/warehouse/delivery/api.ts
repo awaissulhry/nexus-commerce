@@ -22,12 +22,12 @@ export type TakenIn = z.infer<typeof taken>
 /** `key`: the same until the office answered: sent again over a bad network it is one delivery. */
 export const takeIn = (api: ApiClient, orderId: string, body: TakeInBody, key: string): Promise<TaskOutcome<TakenIn>> => floorWrite(api, 'POST', `/inventory/warehouse-phone/deliveries/${seg(orderId)}`, { body, schema: taken, idempotencyKey: key })
 /** `things`: what was moved or used already, by name; nothing went back then. */
-export type BackOutcome = { readonly ok: true } | { readonly ok: false; readonly problem: TaskProblem; readonly things: string | null }
+export type BackOutcome = { readonly ok: true; readonly supplierKnows: string | null } | { readonly ok: false; readonly problem: TaskProblem; readonly things: string | null }
 export async function takeInBack(api: ApiClient, receiptId: string, key: string): Promise<BackOutcome> {
   try {
     await api.get('/auth/csrf')
-    await api.request('POST', `/inventory/warehouse-phone/deliveries/received/${seg(receiptId)}/back`, { body: {}, schema: z.object({ receiptId: z.string(), number: z.string() }), idempotencyKey: key })
-    return { ok: true }
+    const answer = await api.request('POST', `/inventory/warehouse-phone/deliveries/received/${seg(receiptId)}/back`, { body: {}, schema: z.object({ receiptId: z.string(), number: z.string(), supplierKnows: z.string().nullable().optional() }), idempotencyKey: key })
+    return { ok: true, supplierKnows: answer.supplierKnows ?? null }
   } catch (error) {
     const things = isApiError(error) ? (error.issues.find((issue) => issuePath(issue) === 'facts/things' || issuePath(issue) === 'facts.things')?.message ?? null) : null
     return { ok: false, problem: taskProblemOf(error), things }

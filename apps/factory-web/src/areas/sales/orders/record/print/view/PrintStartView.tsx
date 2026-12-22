@@ -13,7 +13,7 @@ import type { FirstPiece, MaterialsRead, PrintPreview } from '../api'
 import type { AskKey, StartAnswers } from '../asks'
 import { BasketCardPrint } from '../card/BasketCardPrint'
 import { SampleCode } from '../card/SampleCode'
-import { A4_UPRIGHT, codeWordsOf, printSumOf, startStateOf, type Said, type StartPage, type StartPiece } from '../model'
+import { A4_UPRIGHT, codeWordsOf, printSumOf, teamsSaid, startStateOf, type Said, type StartPage, type StartPiece } from '../model'
 import type { PageMm, Place } from '../place/model'
 import { PageThumb } from './PageThumb'
 import { StartAsks } from './StartAsks'
@@ -172,6 +172,8 @@ export function PrintStartReady({ preview, model, actions = NO_ACTIONS }: { prev
         >
           {model.leaveNoTeam ? null : t('start.onlyTeam.why')}
         </Note>
+      ) : preview.teams ? (
+        <p className="fw-print-mu">{teamsSaid(preview.teams, t)}</p>
       ) : null}
       {sum.pages === 0 ? <p className="fw-print-mu">{t('start.noPages')}</p> : null}
       {sum.pages > 0 || model.pieces.length > 0 || sum.cards !== 0 ? (

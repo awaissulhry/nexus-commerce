@@ -31,6 +31,8 @@ export function queueItem(item: TodayItem, prefix: string, built: ReadonlySet<st
     return { ...item, href, reviewHref: item.decide === 'REVIEW' ? href : null }
   }
   // The designer's wall: what waits is answered on its card in the order's chat, so the row opens the order at its conversation.
+  // A paper that checked pieces wait for: the window that adds it is open.
+  if (item.kind === 'PAPER_MISSING') return { ...item, href: item.words.sentence.key === 'PAPER_MISSING.CERTIFICATE' ? `${prefix}/compliance/certificates?new=1` : `${prefix}/compliance/declarations?add=${encodeURIComponent(item.record.id)}`, reviewHref: null }
   if (item.kind === 'DESIGNER_WAITS') return { ...item, href: `${prefix}${chatOfOrder(item.record)}`, reviewHref: null }
   // A worker's question: the order at Asks & changes, where its row has the same doors as here (./floor-asks/FloorAskDoor.tsx).
   if (item.kind === 'FLOOR_ASK') return { ...item, href: `${prefix}/sales/orders/${encodeURIComponent(item.record.id)}?tab=changes`, reviewHref: null }

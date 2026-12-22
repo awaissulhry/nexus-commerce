@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { customerNameOf } from '../../../../lib/order-cells/customer-name'
 import type { AgreedSheet } from '../../../../lib/agreed-grid/schema'
+import type { AddressShown } from '@nexus/factory-domain/parties/address-approval'
 import type { ApiClient } from '../../../../lib/api/client'
 import type { Locale } from '../../../../lib/i18n/locales'
 import { overrideWarningsOf, type OverrideWarning } from '../../../../lib/window-shell/override'
@@ -13,7 +14,8 @@ import { keepAgreedPrices } from '../keep-agreed'
 import { useFlowWords } from '../record/flow-words'
 import { readStyleChoices } from './api'
 import { codeNowOf, needsOf, priceOf } from './model'
-import { keepOf, newLinesAsked, newLinesBodyOf, newLinesProblemOf, newLinesWhyOf, waitingOf } from './new-lines'
+import { addressesNamed, unreadAddressesOf } from '../draft/new-addresses'
+import { keepOf, newAddressesOf, newLinesAsked, newLinesBodyOf, newLinesProblemOf, newLinesWhyOf, waitingOf } from './new-lines'
 import { confirmNewLines, readNewLines, refuseNewLine, type NewLine, type NewLinesBody, type NewLinesConfirmed, type NewLinesRead } from './new-lines-api'
 import { useConfirmLines } from './use-lines'
 import type { NewLinesActions, NewLinesModel } from './view/ConfirmNewLinesView'
@@ -63,6 +65,9 @@ export function useNewLines(input: {
   const [failed, setFailed] = useState<string | null>(null)
   const [why, setWhy] = useState<readonly LineWhy[]>([])
   const [anyway, setAnyway] = useState<({ readonly warnings: readonly OverrideWarning[] } & SentConfirm) | null>(null)
+  /** The addresses a refusal asked to read (as they were then), and that it did. */
+  const [late, setLate] = useState<readonly AddressShown[]>([])
+  const [readAddress, setReadAddress] = useState(false)
   const [refusing, setRefusing] = useState<NewLinesModel['refusing']>(null)
   const [ticks, setTicks] = useState<Readonly<Record<string, boolean>>>({})
   const seesPrices = permissions.includes('money.price')
@@ -75,6 +80,7 @@ export function useNewLines(input: {
         ([now, lines]) => {
           setOrder(now)
           setRead(lines)
+          setLate([])
         },
         () => (signal?.aborted ? undefined : setUnread(true)),
       )
@@ -115,10 +121,11 @@ export function useNewLines(input: {
       ),
     [asked, asks, entries, sheet, ticks],
   )
+  const addresses = useMemo(() => newAddressesOf(asked, late), [asked, late])
   const held = asks.map((ask) => ({ id: ask.id, needs: needsOf(ask, entries, facts) })).find((entry) => entry.needs.length > 0) ?? null
 
-  const latest = useRef({ ...input, asked, asks, entries, facts, keeps, held, sheet, busy, f, mayAnswer: false, openLines: lines.open })
-  latest.current = { ...input, asked, asks, entries, facts, keeps, held, sheet, busy, f, mayAnswer: read?.mayAnswer ?? false, openLines: lines.open }
+  const latest = useRef({ ...input, asked, asks, entries, facts, keeps, held, addresses, sheet, busy, f, mayAnswer: false, openLines: lines.open })
+  latest.current = { ...input, asked, asks, entries, facts, keeps, held, addresses, sheet, busy, f, mayAnswer: read?.mayAnswer ?? false, openLines: lines.open }
 
   const run = useCallback(
     async (confirm: SentConfirm, override?: OverrideInput) => {
@@ -136,7 +143,11 @@ export function useNewLines(input: {
       } catch (error) {
         const warnings = overrideWarningsOf(error)
         const now = latest.current
-        const problem = warnings ? null : newLinesProblemOf(error)
+        // An address nobody read, or one that changed since: the lines are read again, it stands above the button, and the next press is its yes.
+        const unread = unreadAddressesOf(error)
+        setReadAddress(unread.length > 0)
+        if (unread.length > 0) setLate(unread)
+        const problem = warnings || unread.length > 0 ? null : newLinesProblemOf(error)
         const reasons = warnings ? [] : newLinesWhyOf(error, confirm.sent, now.asked, now.asks.map((ask) => ({ id: ask.id, seq: null, code: codeNowOf(ask, now.entries, now.facts) })), now.f)
         setBusy(false)
         setAnyway(warnings ? { warnings, ...confirm } : null)
@@ -144,7 +155,7 @@ export function useNewLines(input: {
         setWhy(reasons)
         // A line that went as it is and was refused asks its product and colour after all.
         now.openLines(reasons.flatMap((reason) => (reason.lineId === null ? [] : [reason.lineId])))
-        if (problem === 'cn.changed') void load()
+        if (problem === 'cn.changed' || unread.length > 0) void load()
       }
     },
     [api, orderId, load],
@@ -159,7 +170,7 @@ export function useNewLines(input: {
         const now = latest.current
         if (now.busy || now.held || !now.mayAnswer || now.asks.length === 0) return
         const { body, sent } = newLinesBodyOf(now.asked, now.asks, now.entries, now.facts, now.permissions.includes('money.price'))
-        void run({ body, sent, keep: Object.entries(now.keeps).flatMap(([askId, keep]) => (keep.on ? [{ askId, price: keep.price }] : [])) })
+        void run({ body: { ...body, ...addressesNamed(now.addresses) }, sent, keep: Object.entries(now.keeps).flatMap(([askId, keep]) => (keep.on ? [{ askId, price: keep.price }] : [])) })
       },
       onAnyway: (override) => {
         if (anyway && !latest.current.busy) void run({ body: anyway.body, sent: anyway.sent, keep: anyway.keep }, override)
@@ -211,6 +222,8 @@ export function useNewLines(input: {
       why,
       anyway: anyway?.warnings ?? null,
       refusing,
+      addresses,
+      readAddress,
     },
     actions,
   }

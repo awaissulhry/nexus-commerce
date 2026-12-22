@@ -1,8 +1,6 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { PrefetchKind } from 'next/dist/client/components/router-reducer/router-reducer-types'
-import { useRouter } from 'next/navigation'
 import { useLiveChanges } from '../../record-panels/live'
 import { useT } from '../../lib/i18n/provider'
 import { readyCamera } from '../camera'
@@ -30,7 +28,7 @@ const HELD_FRESH_MS = 5 * 60_000
 export function WarehouseHome() {
   const store = useFloor()
   const router = useFloorRouter()
-  const { me, api, online, sessionEnded, queueSnapshot } = store
+  const { me, api, online, sessionEnded, queueSnapshot, holdPage } = store
   const person = me?.worker.id ?? null
   const t = useT(WAREHOUSE_NS)
   const { frame, onFrame } = store.frame('tile.baskets', { showHome: false })
@@ -73,7 +71,6 @@ export function WarehouseHome() {
   useLiveChanges({ onChange: (change) => (warehouseReadsAgainOn(change.type) ? soon() : undefined), onReconnect: soon }, person !== null && online)
 
   // The next works are read while there is a network: their pages open, and their scans are kept, where there is none.
-  const pages = useRouter()
   const held = useRef(new Map<string, number>())
   const mayGive = me?.permissions.includes('inventory.issue') ?? false
   useEffect(() => {
@@ -87,21 +84,24 @@ export function WarehouseHome() {
         const at = held.current.get(work)
         if (at !== undefined && Date.now() - at < HELD_FRESH_MS) continue
         held.current.set(work, Date.now())
-        pages.prefetch(givePath(work), { kind: PrefetchKind.FULL })
+        holdPage(givePath(work))
         if (!(await fetchWalk(api, work)).ok) held.current.delete(work)
       }
     })()
     return () => {
       live = false
     }
-  }, [api, home, mayGive, online, pages])
+  }, [api, home, holdPage, mayGive, online])
 
   // They stood here last time and said nothing today: asked once, because a call for help needs the true place.
   const head = usePhoneHead(person)
+  const [askFailed, setAskFailed] = useState(false)
   const here = async () => {
+    setAskFailed(false)
     const answer = await goToWarehouse(api)
     if (answer.ok && person) return phoneHead.noteWarehouse(person, true)
-    if (!answer.ok && answer.problem.kind === 'signedOut') void sessionEnded()
+    if (!answer.ok && answer.problem.kind === 'signedOut') return void sessionEnded()
+    setAskFailed(true)
   }
 
   if (!me) return null
@@ -134,5 +134,5 @@ export function WarehouseHome() {
         return void read()
     }
   }
-  return <WarehouseHomeView model={{ frame: { ...frame, title: t('todo') }, state, home, all, asks: head.warehouseAsks, online, scanHeld: me.notice.blocksScans }} onAction={onAction} onFrame={onFrame} />
+  return <WarehouseHomeView model={{ frame: { ...frame, title: t('todo') }, state, home, all, asks: head.warehouseAsks, askFailed, online, scanHeld: me.notice.blocksScans }} onAction={onAction} onFrame={onFrame} />
 }

@@ -39,7 +39,6 @@
     "price": "A price",
     "portalRules": "Rules of the portal",
     "customer": "A first customer",
-    "packages": "Customers can ask you to send a package",
     "mail": "Your mail address",
     "baskets": "Baskets at print",
     "places": "Places in the warehouse",
@@ -54,6 +53,8 @@
     "people": "Your people",
     "languages": "Languages of the floor",
     "team": "A team",
+    "phones": "Phones that ring when somebody needs help",
+    "packages": "Customers can ask you to send a package",
     "emergency": "Emergency number"
   },
   "detail": {
@@ -138,11 +139,6 @@
       "notMine": "None yet. Who keeps the customers adds one",
       "done_one": "1 customer or brand",
       "done_other": "{count} customers and brands"
-    },
-    "packages": {
-      "off": "Off: no customer sees “Packages” in the portal",
-      "offAt": "{name}: off, its customers do not see “Packages” in the portal",
-      "done": "On: {names}"
     },
     "mail": {
       "none": "So that mails come from you",
@@ -239,6 +235,17 @@
       "notMine": "{name} has none: no box can be closed. Who keeps the warehouse makes them",
       "done_one": "1 box",
       "done_other": "{count} boxes"
+    },
+    "phones": {
+      "off": "Alarms on sleeping phones are not switched on yet: the server has no keys for them. Until then a call shows only on an open page.",
+      "none": "Nobody who is called for help has a phone of their own here yet.",
+      "some": "{broken} of {count} phones cannot ring: {names}",
+      "done": "{count} phones can ring, also when they sleep."
+    },
+    "packages": {
+      "off": "Off: no customer sees “Packages” in the portal",
+      "offAt": "{name}: off, its customers do not see “Packages” in the portal",
+      "done": "On: {names}"
     },
     "emergency": {
       "open": "{name}: the floor calls {number} when someone is badly hurt. Is this number right?",

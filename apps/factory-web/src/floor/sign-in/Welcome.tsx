@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { useConfirmFeedback } from '@nexus/ui/floor'
+import { AlarmArrival } from '../alarm/AlarmArrival'
 import { useFloor } from '../FloorApp'
 import { useFloorKeys } from '../keys'
 import { fetchOpenWork } from '../tasks/clock/api'
@@ -17,6 +18,12 @@ import { fetchNewHandover, welcomeCards, type WelcomeCard } from './arrival'
  * says so and goes on to Home; nothing here blocks a worker.
  */
 export function FloorWelcome() {
+  // First, on a person's own phone: that it rings when somebody needs help (only who can be called, only while it does not ring yet).
+  const [arrived, setArrived] = useState(false)
+  return arrived ? <WelcomeCards /> : <AlarmArrival onDone={() => setArrived(true)} />
+}
+
+function WelcomeCards() {
   const store = useFloor()
   const feedback = useConfirmFeedback()
   const { frame, onFrame } = store.frame('signIn.welcome.frameTitle')

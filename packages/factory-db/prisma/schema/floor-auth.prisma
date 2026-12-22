@@ -142,6 +142,8 @@ model Device {
   floorSuggestions     FloorSuggestion[]  @relation("FloorSuggestionDevice")
   // owb-fl-lm4 baskets.prisma (S5 LM round): the teams' "People missing today" set on it.
   teamDayMissing       TeamDayMissing[]   @relation("TeamDayMissingDevice")
+  // phone-alarm.prisma: can this phone ring when somebody calls for help.
+  alarm                PhoneAlarm?
 
   @@unique([tenantId, siteId, id])
   @@index([tenantId, siteId])
@@ -294,6 +296,8 @@ model Worker {
   dispatchAssignments    DispatchAssignment[]
   crewMemberships        CrewMember[]
   helpCalls              HelpCall[]
+  // phone-alarm.prisma: their own phone's alarm.
+  phoneAlarms            PhoneAlarm[]
   // quality.prisma: the final inspections the worker made as the inspector.
   inspections    Inspection[]   @relation("InspectionInspector")
   // W2a (wave 6/7) quality.prisma, holds.prisma, ncr.prisma, plant.prisma: the inspections assigned to the worker, the

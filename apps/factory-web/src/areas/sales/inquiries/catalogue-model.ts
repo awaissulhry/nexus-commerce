@@ -1,3 +1,4 @@
+import { addressesNow, type AddressShown } from '@nexus/factory-domain/parties/address-approval'
 import type { ReactNode } from 'react'
 import type { CatalogueAccepted, CatalogueRecord } from './api'
 import type { InquiriesCan, Loaded, Notice, Phrase } from './model'
@@ -242,6 +243,9 @@ export function acceptHeld(record: CatalogueRecord, draft: AcceptDraft, can: Pic
   return mapHeld(record, draft, { price: !!can.price }) // F-CP-157
 }
 
+/** The delivery addresses the customer added, as they stand above the button: the yes is the yes to them. */
+export const addressesToRead = (record: CatalogueRecord, dialog: { readonly unread?: readonly AddressShown[] }): AddressShown[] => addressesNow(record.request.newAddresses ?? [], dialog.unread ?? [])
+
 /** The Accept body: an order's typed prices (price grain only: a price is never sent without it) and its promise date; a quote alone. */
 // F-CP-157: + the map (an order and a quote alike; a unit price on it only for an ORDER with the price grain).
 export function acceptBodyOf(record: CatalogueRecord, draft: AcceptDraft, can: Pick<InquiriesCan, 'price'>): { version: number; as: 'ORDER' | 'QUOTE'; promiseDate?: string | null; lines?: Array<{ lineId: string; unitPrice: string }>; map?: AcceptMapBody[] } {
@@ -301,7 +305,7 @@ export const lineSizes = (line: Pick<CatalogueRecord['request']['lines'][number]
 // F-CP-157: the accept window's style picker (the styles a line may be made into; null: no product.styles.view) and each picked
 // style's colourways and sizes, by id.
 export type CatalogueDialog =
-  | { readonly kind: 'accept'; readonly draft: AcceptDraft; readonly busy: boolean; readonly notice: Notice | null; readonly styles?: { readonly items: readonly StyleOption[] | null; readonly problem: string | null } | null; readonly details?: Readonly<Record<string, StyleRead>> }
+  | { readonly kind: 'accept'; readonly draft: AcceptDraft; readonly busy: boolean; readonly notice: Notice | null; /** The addresses a refusal asked to read. */ readonly unread?: readonly AddressShown[]; readonly styles?: { readonly items: readonly StyleOption[] | null; readonly problem: string | null } | null; readonly details?: Readonly<Record<string, StyleRead>> }
   | { readonly kind: 'refuse'; readonly reason: string; readonly busy: boolean; readonly notice: Notice | null }
 
 export interface CatalogueModel {

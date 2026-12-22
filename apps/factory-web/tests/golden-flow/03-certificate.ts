@@ -171,6 +171,8 @@ export default defineStage({
           await press(page.getByRole('table', { name: table }).getByRole('button', { name: `Upload the ${language} file` }))
           const form = dialog(page)
           await form.locator('input[type="file"]').setInputFiles(pdf(`${table} ${language} ${STYLE.code} rev 1`))
+          // A paper counts at once: it is ticked as the signed one first.
+          await form.getByRole('checkbox', { name: /^This is the signed one/ }).check()
           await answerOf(page, 'POST', /\/compliance\/documents\/[0-9a-f-]+\/files\/[0-9a-f-]+\/complete$/, () => press(form.getByRole('button', { name: 'Upload', exact: true })))
           await expect(page.getByText('The signed file is uploaded and in force for the revision.').first()).toBeVisible()
         }

@@ -10,6 +10,7 @@ import { writeHref } from '../privacy/model'
 import type { NoticeKind } from '../privacy/api'
 import { askedSite, type EmergencySite } from '../shared/emergency/emergency'
 import type { FillAnswer, SetupAnswer } from './api'
+import type { PhonesLine } from '../../production/calls/phones/model'
 import { lacksCalls, type DepartmentTick, type FillPlan } from './fill'
 
 /**
@@ -35,6 +36,7 @@ import { lacksCalls, type DepartmentTick, type FillPlan } from './fill'
  *   places       GET /admin/setup            every active plant has a goods-in place, one on hold, a store and one for finished goods
  *   morningRun   GET /admin/setup            the plan runs every day at every active plant (it works out what to buy)
  *   helpCalls    GET /admin/setup            a person who is hurt can call at every active site with a floor, and it has every usual help button
+ *   phones       GET /production/calls/phones   the own phones of everybody who is called for help can ring, also when they sleep
  *   cartons      GET /admin/setup            every active company has a carton or a box in use (a packer closes no box without one)
  *   emergency    GET /admin/setup            the office said of every active site that the number to call when someone is badly hurt is right
  *   letter       GET /privacy/overview       the worker notice is in force (without it no floor record names a worker: the law)
@@ -79,6 +81,7 @@ export interface OverviewFacts {
   privacy: Read<ReadonlyArray<{ company: { id: string; name: string }; duties: ReadonlyArray<{ key: string; done: boolean }> }>>
   accounts: Read<ReadonlyArray<{ provider: string; companyId: string | null; mode: string; status: string }>>
   workers: Read<ReadonlyArray<{ status: string }>>
+  phones: Read<{ readonly switchedOn: boolean; readonly line: PhonesLine }>
 }
 export type ReadName = keyof OverviewFacts
 
@@ -92,9 +95,10 @@ export const READ_RIGHTS: Readonly<Record<ReadName, string | null>> = {
   privacy: 'privacy.view',
   accounts: 'integrations.view',
   workers: 'workers.view',
+  phones: 'production.calls.manage',
 }
 
-export const POINT_IDS = ['company', 'site', 'tax', 'einvoice', 'numbers', 'sizes', 'departments', 'product', 'price', 'portalRules', 'customer', 'packages', 'mail', 'baskets', 'places', 'morningRun', 'helpCalls', 'emergency', 'cartons', 'letter', 'workData', 'floorNames', 'device', 'printer', 'people', 'languages', 'team'] as const
+export const POINT_IDS = ['company', 'site', 'tax', 'einvoice', 'numbers', 'sizes', 'departments', 'product', 'price', 'portalRules', 'customer', 'packages', 'mail', 'baskets', 'places', 'morningRun', 'helpCalls', 'phones', 'emergency', 'cartons', 'letter', 'workData', 'floorNames', 'device', 'printer', 'people', 'languages', 'team'] as const
 export type PointId = (typeof POINT_IDS)[number]
 export const ITALY_POINTS: readonly PointId[] = ['tax', 'einvoice']
 
@@ -117,6 +121,7 @@ export const POINT_READ: Readonly<Record<PointId, ReadName>> = {
   places: 'setup',
   morningRun: 'setup',
   helpCalls: 'setup',
+  phones: 'phones',
   cartons: 'setup',
   emergency: 'setup',
   letter: 'privacy',
@@ -443,6 +448,16 @@ export function readyLists(facts: OverviewFacts, picked: number, prefix: string,
     return point('helpCalls', said('open', `detail.helpCalls.${what}.${sites.some((entry) => entry.may) ? 'fill' : 'notMine'}`, words), door)
   }
 
+  const phones = (): Point => {
+    if (facts.phones.state !== 'ok') return point('phones', pending(facts.phones))
+    const { switchedOn, line } = facts.phones.value
+    const door = `${prefix}/production/calls`
+    if (!switchedOn) return point('phones', said('waiting', 'detail.phones.off'), door)
+    if (line.count === 0) return point('phones', { ...said('open', 'detail.phones.none'), ...act('connect', admin('/devices?enrol=1')) }, door)
+    if (line.broken > 0) return point('phones', { ...said('open', 'detail.phones.some', { broken: line.broken, count: line.count, names: line.more > 0 ? `${line.names.join(', ')} +${line.more}` : line.names.join(', ') }), ...act('open', door) }, door)
+    return point('phones', said('done', 'detail.phones.done', { count: line.count }), door)
+  }
+
   const emergency = (): Point => {
     if (setup.state !== 'ok') return point('emergency', pending(setup))
     const part = setup.value.emergency
@@ -553,7 +568,7 @@ export function readyLists(facts: OverviewFacts, picked: number, prefix: string,
 
   return {
     order: [company(), site(), ...(inItaly.length > 0 ? [tax(), einvoice()] : []), numbers(), sizes(), departments(), product(), price(), duty('portalRules', 'portalTerms', 'notices', 'PORTAL_TERMS'), customer(), ...packages(), mail()],
-    floor: [baskets(), places(), morningRun(), helpCalls(), emergency(), cartons(), duty('letter', 'workerNotice', 'notices', 'WORKER_FLOOR'), duty('workData', 'dpia', 'dpia'), floorNames(), device(), printer(), people(), languages(), team()],
+    floor: [baskets(), places(), morningRun(), helpCalls(), phones(), emergency(), cartons(), duty('letter', 'workerNotice', 'notices', 'WORKER_FLOOR'), duty('workData', 'dpia', 'dpia'), floorNames(), device(), printer(), people(), languages(), team()],
   }
 }
 

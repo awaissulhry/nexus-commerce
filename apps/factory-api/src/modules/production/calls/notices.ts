@@ -68,6 +68,10 @@ const TOLD = {
   device: { select: { name: true } },
   deviceTime: true,
   createdAt: true,
+  // Who hears it asks if somebody answered a person hurt (./heard.ts).
+  sentAt: true,
+  pressedAgainAt: true,
+  comers: { where: { endedAt: null }, select: { personId: true, comingAt: true, hereAt: true } },
 } as const satisfies Prisma.HelpCallSelect
 
 const RAISED = { STATION: 'notifications.calls.raised', NEAR: 'notifications.calls.raisedNear', BASKET: 'notifications.calls.raisedBasket', TEAM: 'notifications.calls.raisedTeam', UNKNOWN: 'notifications.calls.raisedUnknown' } as const satisfies Record<ToldPlace, string>
@@ -123,6 +127,19 @@ async function officeEarsOf(context: RuleContext, scope: { readonly companyId: s
       safety: can(reader.actor, SAFETY_INCIDENTS_MANAGE, scope),
       firstAider: firstAiders.includes(userId),
     })
+}
+
+/** How long a call waits, short, in every language: "45 min", "3 h 7 min". */
+const waited = (minutes: number): string => (minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`)
+
+/**
+ * ONE notice for one call: what is told of it anew stands on top and is unread, and what the same person was told of it before is done. A call
+ * that nobody reaches rings for hours, and must not fill the bell with lines about itself.
+ */
+async function toldBefore(context: RuleContext, callId: string): Promise<readonly string[]> {
+  const rows = await context.tx.notification.findMany({ where: { recordType: 'HelpCall', recordId: callId, doneAt: null }, select: { id: true, userId: true, eventId: true } })
+  const anew = new Set(rows.filter((row) => row.eventId === context.event?.eventId).map((row) => row.userId))
+  return rows.filter((row) => row.eventId !== context.event?.eventId && anew.has(row.userId)).map((row) => row.id)
 }
 
 export const CALL_RULES: readonly FanOutRule[] = Object.freeze([
@@ -193,7 +210,7 @@ export const CALL_RULES: readonly FanOutRule[] = Object.freeze([
       const { userIds: responders } = await respondersOf(context.tx, { siteId: call.siteId, responderTeamId: payload.responderTeamId, lineId: payload.lineId }, { accounts: true })
       const everyone = await context.people()
       const { told, labelFor, about } = await toldOf(context.tx, call, [...new Set([...everyone, ...responders])])
-      const title = [...about, `${payload.minutes} min`].join(' · ').slice(0, TITLE_MAX)
+      const title = [...about, waited(payload.minutes)].join(' · ').slice(0, TITLE_MAX)
       const drafts: Draft[] = []
       for (const userId of new Set([...everyone, ...responders])) {
         const reader = await context.reader(userId)
@@ -218,6 +235,7 @@ export const CALL_RULES: readonly FanOutRule[] = Object.freeze([
   {
     name: 'calls.rung',
     events: ['help_call.rung'],
+    settles: (context: RuleContext, raw: unknown) => toldBefore(context, (rungSchema.parse(raw) as { callId: string }).callId),
     async drafts(context: RuleContext, raw: unknown): Promise<Draft[]> {
       const payload = rungSchema.parse(raw) as { callId: string; code: string; lineId: string | null; responderTeamId: string | null; cause: string; count: number; minutes: number }
       const call = await context.tx.helpCall.findUnique({ where: { id: payload.callId }, select: TOLD })
@@ -227,7 +245,7 @@ export const CALL_RULES: readonly FanOutRule[] = Object.freeze([
       const { userIds: responders } = await respondersOf(context.tx, { siteId: call.siteId, responderTeamId: payload.responderTeamId, lineId: payload.lineId }, { accounts: true })
       const people = [...new Set([...(await context.people()), ...responders])]
       const { told, labelFor, about } = await toldOf(context.tx, call, people)
-      const title = [...about, `${payload.minutes} min`].join(' · ').slice(0, TITLE_MAX)
+      const title = [...about, waited(payload.minutes)].join(' · ').slice(0, TITLE_MAX)
       const drafts: Draft[] = []
       for (const userId of people) {
         const reader = await context.reader(userId)
@@ -251,6 +269,12 @@ export const CALL_RULES: readonly FanOutRule[] = Object.freeze([
   {
     name: 'calls.placeTold',
     events: ['help_call.changed'],
+    // A call that gave way to a new one has nobody to come any more: the new one has its own notice.
+    async settles(context: RuleContext, raw: unknown): Promise<readonly string[]> {
+      const payload = changedSchema.parse(raw) as { callId: string; change: string }
+      if (payload.change !== 'LAPSED') return toldBefore(context, payload.callId)
+      return (await context.tx.notification.findMany({ where: { recordType: 'HelpCall', recordId: payload.callId, doneAt: null }, select: { id: true } })).map((row) => row.id)
+    },
     async drafts(context: RuleContext, raw: unknown): Promise<Draft[]> {
       const payload = changedSchema.parse(raw) as { callId: string; change: string }
       if (payload.change !== 'DETAILS') return []

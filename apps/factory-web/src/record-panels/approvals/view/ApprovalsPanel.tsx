@@ -1,6 +1,6 @@
 'use client'
 
-import { inLanguage } from '@nexus/factory-domain/threads/two-languages'
+import { questionIn } from '@nexus/factory-domain/approvals-out/own-questions'
 import { Copy, FileCheck2, Link2, Mail, PenLine, Send } from 'lucide-react'
 import { KIND_RULES } from '@nexus/factory-domain/approvals-out/kinds'
 import { Banner, EmptyState, Field, KeyValue } from '@nexus/ui/components'
@@ -124,7 +124,7 @@ function RequestRow({ request, model, actions }: { request: OfficeRequest; model
           </Button>
         )}
       </div>
-      <p className="fw-ra-question">{inLanguage(request.question, locale)}</p>
+      <p className="fw-ra-question">{questionIn(request.question, locale)}</p>
       <KeyValue
         dense
         labelCase="sentence"

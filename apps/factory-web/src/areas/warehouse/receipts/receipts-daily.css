@@ -28,7 +28,7 @@
 
 .fw-rcd-open:focus-visible {
   border-radius: var(--nds-radius-sm);
-  outline: 2px solid var(--nds-focus-ring);
+  outline: 2px solid var(--nds-primary);
   outline-offset: 2px;
 }
 

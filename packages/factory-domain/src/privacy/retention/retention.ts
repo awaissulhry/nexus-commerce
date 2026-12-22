@@ -133,6 +133,7 @@ export const DATED_PURGES = Object.freeze([
   { key: 'accessPackages', job: 'privacy.purgePackages', recordType: 'StoredFile', what: "A person's data package (the copy an access request collected)", when: '30 days after it was made, hourly (the request and its record of what was sent stay)', why: 'GDPR art. 5(1)(e): never kept as a second copy of the person\'s data' },
   // 2026-12-22: shipping/packing/box-photo BOX_PHOTO_KEEP_MONTHS.
   { key: 'boxPhotos', job: 'shipping.purgeBoxPhotos', recordType: 'StoredFile', what: 'Photos packers took of closed boxes (the label shows the receiver)', when: '12 months after they were made, hourly (not one the office shared with the customer, nor while a complaint, a return or a carrier problem is open and 30 days after)', why: 'GDPR art. 5(1)(e); kept as long as somebody may say what was in the box' },
+  { key: 'callRings', job: 'production.forgetRings', recordType: 'CallRing', what: "Which person's phone rang for which call for help, and when it showed it", when: '90 days after it rang, every night (the call itself stays)', why: 'GDPR art. 5(1)(e): needed to look at an accident and to find a phone that does not ring' },
 ] as const)
 
 /** Why a sweep failed: a code each (RetentionSweep.failures), with its words. */

@@ -5,6 +5,7 @@ import { appConfig, buildApp } from './core/app'
 import { DATABASE_POOL, insideTransactionOn, loadFactoryEnv } from './env'
 import { assertNoFakeAccountsInProduction } from './platform/gateway/boot'
 import { createOfficeAuth } from './platform/auth/sessions/office-auth'
+import { watchPushKeys } from './platform/notifications/push/key-print'
 
 // The env loader runs first: it refuses a wrong environment before anything opens a connection.
 const env = loadFactoryEnv()
@@ -79,6 +80,8 @@ redis.on('ready', () => {
   redisDown = false
 })
 redis.connect().catch(() => {})
+// A phone turns its alarm on here, and the worker and the scheduler ring it: all three need the same push keys.
+redis.once('ready', () => watchPushKeys({ redis, prefix: env.FACTORY_QUEUE_PREFIX, role: 'api', log: app.log as never }))
 
 let closing = false
 async function shutdown(signal: string): Promise<void> {

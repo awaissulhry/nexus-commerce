@@ -18,7 +18,7 @@ import { MIGRATIONS_DIR } from './tools'
  *   - the place        a call that hangs elsewhere keeps the place its sender said; whether they stand at the station never changes;
  *                      a SAFETY call is one for each person, set by the database whoever writes it.
  *   - one open call    of a station and kind only for the calls really sent from it; of a device, kind and person for those that hang
- *                      elsewhere; of a person for SAFETY (one that names nobody: only within the minute, a second tap); a team
+ *                      elsewhere; of a person for SAFETY (one that names nobody: only a second tap, ten seconds); a team
  *                      leader's ask is no call of its station.
  *   - the old rows     the same migration once more on a database with calls in it, the first lines of their notes as the app wrote them:
  *                      only a line that is surely the app's moves to the new column; no old row stops the migration.
@@ -27,8 +27,8 @@ import { MIGRATIONS_DIR } from './tools'
 
 const NS = 'help-call-place'
 const UNIQUE = /duplicate key|Unique constraint/i
-/** The rule of the minute speaks for itself (a trigger, with the code of a second row). */
-const SAME_MINUTE = /23505[\s\S]*HelpCall_one_open_per_moment/
+/** The rule of the moment speaks for itself (a trigger, with the code of a second row). */
+const SAME_MOMENT = /23505[\s\S]*HelpCall_one_open_per_moment/
 const key = (name: string): string => seedUuid(NS, name)
 const siteA = key('site:A1')
 const sew1 = key('site:A1:station:SEW-01')
@@ -118,22 +118,23 @@ describe('one open call: of whom', () => {
     await send({ typeId: safety, deviceId: devices.tablet, ...operator })
     // Somebody else on the same tablet, whom the call does not name.
     await send({ typeId: safety, deviceId: devices.tablet })
-    await expect(send({ typeId: safety, deviceId: devices.tablet })).rejects.toThrow(SAME_MINUTE)
+    await expect(send({ typeId: safety, deviceId: devices.tablet })).rejects.toThrow(SAME_MOMENT)
     await expect(send({ typeId: safety, deviceId: devices.phone, standsElsewhere: true, ...operator })).rejects.toThrow(UNIQUE)
     await send({ typeId: safety, deviceId: devices.other, standsElsewhere: true })
     expect((await admin(`SELECT count(*)::int AS n FROM "HelpCall" WHERE "typeId" = $1::uuid AND status = 'SENT'`, [safety]))[0]).toEqual({ n: 3 })
     await cancelAll()
   })
 
-  it('a SAFETY call that names nobody holds back only a second tap within the minute, also of two taps in one moment', async () => {
+  it('a SAFETY call that names nobody holds back only a second tap, ten seconds, also of two taps in one moment: a second person hurt in the same minute gets through', async () => {
     const at = (seconds: number) => new Date(Date.now() - 600_000 + seconds * 1000).toISOString()
     const nobody = (seconds: number) => send({ typeId: safety, deviceId: devices.tablet, sentAt: at(seconds) })
-    expect(CALL_LIMITS.samePressMs).toBe(60_000)
+    // The app keeps the minute for a press that does not say it is for somebody else.
+    expect([CALL_LIMITS.samePressMs, CALL_LIMITS.anotherPressMs]).toEqual([60_000, 10_000])
     await nobody(0)
-    await expect(nobody(59)).rejects.toThrow(SAME_MINUTE)
-    // A minute later it may be somebody else's; one kept on the device comes in with its own time, before the first.
-    expect(await nobody(61)).toBeTruthy()
-    expect(await nobody(-61)).toBeTruthy()
+    await expect(nobody(9)).rejects.toThrow(SAME_MOMENT)
+    // One kept on the device comes in with its own time, before the first.
+    expect(await nobody(11)).toBeTruthy()
+    expect(await nobody(-11)).toBeTruthy()
     await cancelAll()
     const moment = new Date().toISOString()
     const taps = await Promise.allSettled([0, 1].map(() => send({ typeId: safety, deviceId: devices.tablet, sentAt: moment })))

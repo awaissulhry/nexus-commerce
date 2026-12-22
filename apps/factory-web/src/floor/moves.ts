@@ -51,7 +51,7 @@ export interface MoveDeps {
 }
 
 export class FloorMoves {
-  private waiting: { readonly from: string } | null = null
+  private waiting: { readonly from: string; readonly to: string } | null = null
   private timer: ReturnType<typeof setTimeout> | null = null
   private shown: ReturnType<typeof setTimeout> | null = null
 
@@ -72,7 +72,7 @@ export class FloorMoves {
     const from = this.deps.at()
     this.deps[how](path)
     if (from === path) return
-    this.waiting = { from }
+    this.waiting = { from, to: path }
     this.wait()
   }
 
@@ -82,6 +82,8 @@ export class FloorMoves {
   }
 
   private async check(move: FloorMoves['waiting']): Promise<void> {
+    // The same page with another question (`?box=…`): its path did not change, so nobody said `arrived`. The address says it.
+    if (move !== null && this.deps.at() === move.to) return this.arrived()
     const answers = await this.deps.reachable()
     if (this.waiting !== move || move === null) return
     if (answers) return this.wait()
