@@ -38,7 +38,8 @@ import { seedSecondBrand, type SecondBrand } from './testing/second-brand'
  *         order's work orders, each with one open team; ended once with when and who, then frozen; never deleted.
  *   - G5  OrderPrint, BasketMove, BasketRouteEdit append-only; a print again gives its reason, a small change its words; a move
  *         back its reason; an UNDO undoes one earlier hand move of the same basket, once, never an undo; steps of the work order.
- *   - G6  a late warning born OPEN, answered once by the office (KEPT or CHANGED, with when and who); 1, 2, 3 or 5 days.
+ *   - G6  a late warning born OPEN, answered by the office (KEPT or CHANGED, with when and who), again with the other one, or its answer
+ *         taken back; 1, 2, 3 or 5 days.
  *   - G7  "I paid" born OPEN in the portal, answered once by the office (RECORDED or DISMISSED); nothing else changes; kept.
  *   - G8  own columns: a name once among the customer's open columns (whatever its case), 1 to 40; the choices of a CHOICE column;
  *         closed once, kind kept; a use and a value name a column of the same customer (the brand wall); exactly one record or
@@ -110,8 +111,7 @@ const EDIT_STEP = /changes a step of its work order for a basket of it|_fkey|for
 // G6, G7
 const LATE_NEW = /a new late warning is OPEN, unanswered, at version 1/
 const LATE_DAYS = /says late by 1, 2, 3 or 5 days/
-const LATE_ONCE = /is answered once, OPEN → KEPT or CHANGED, with when and who; nothing else of it changes/
-const LATE_ANSWERED = /late warning .* was answered \(KEPT\); it never changes again/
+const LATE_ONCE = /is answered KEPT or CHANGED with when and who, answered again, or its answer taken back \(OPEN, neither\); nothing else of it changes/
 const LATE_KEPT = /late warning .* is answered, never deleted/
 const NOTICE_NEW = /a new payment notice is OPEN, unanswered, at version 1/
 const NOTICE_AMOUNT = /names an amount above 0 in an ISO currency/
@@ -676,8 +676,8 @@ describe('G5 — prints, basket moves and route changes: append-only, and what e
 })
 
 // ---------------------------------------------------------------------------------------------------------------------------
-describe('G6 + G7 — answered once: the late warning, "I paid"', () => {
-  it('a late warning is born OPEN on the floor and answered once by the office (KEPT or CHANGED, with when and who)', async () => {
+describe('G6 + G7 — answered: the late warning, "I paid"', () => {
+  it('a late warning is born OPEN on the floor and answered by the office, again with the other answer, or its answer taken back', async () => {
     const row = { id: randomUUID(), siteId: siteA, workOrderId: ow.workOrderId, days: 3, reason: 'MACHINE', workerId: production.operatorId }
     expect(await refusalOf(insert(floor(), 'FloorLateWarning', { ...row, id: randomUUID(), days: 4 }))).toMatch(LATE_DAYS)
     expect(await refusalOf(insert(floor(), 'FloorLateWarning', { ...row, id: randomUUID(), state: 'KEPT' }))).toMatch(LATE_NEW)
@@ -687,7 +687,12 @@ describe('G6 + G7 — answered once: the late warning, "I paid"', () => {
     expect(await refusalOf(update(office(), 'FloorLateWarning', row.id, `state = 'KEPT', "answeredAt" = now(), version = version + 1`))).toMatch(LATE_ONCE)
     expect(await refusalOf(update(office(), 'FloorLateWarning', row.id, `state = 'KEPT', "answeredAt" = now(), "answeredById" = $2::uuid, days = 5, version = version + 1`, a.actorId))).toMatch(LATE_ONCE)
     expect(await update(office(), 'FloorLateWarning', row.id, `state = 'KEPT', "answeredAt" = now(), "answeredById" = $2::uuid, version = version + 1`, a.actorId)).toBe(1)
-    expect(await refusalOf(update(office(), 'FloorLateWarning', row.id, `state = 'CHANGED', version = version + 1`))).toMatch(LATE_ANSWERED)
+    // The same answer again is none; a second answer names its own when and who; an answer taken back leaves neither.
+    expect(await refusalOf(update(office(), 'FloorLateWarning', row.id, `"answeredAt" = now() + interval '1 second', version = version + 1`))).toMatch(LATE_ONCE)
+    expect(await update(office(), 'FloorLateWarning', row.id, `state = 'CHANGED', "answeredAt" = now(), "answeredById" = $2::uuid, version = version + 1`, a.actorId)).toBe(1)
+    expect(await refusalOf(update(office(), 'FloorLateWarning', row.id, `state = 'OPEN', version = version + 1`))).toMatch(LATE_ONCE)
+    expect(await update(office(), 'FloorLateWarning', row.id, `state = 'OPEN', "answeredAt" = NULL, "answeredById" = NULL, version = version + 1`)).toBe(1)
+    expect(await refusalOf(update(floor(), 'FloorLateWarning', row.id, `state = 'KEPT'`))).toMatch(DENIED)
     await expect(admin(`DELETE FROM "FloorLateWarning" WHERE id = $1::uuid`, [row.id])).rejects.toThrow(LATE_KEPT)
   })
 

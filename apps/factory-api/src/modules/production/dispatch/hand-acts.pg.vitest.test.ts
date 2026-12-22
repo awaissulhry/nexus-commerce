@@ -91,6 +91,8 @@ const SESSIONS: Record<string, SessionContext> = {
   colleague: office(OFFICE_RIGHTS),
   supervisorB1: office(OFFICE_RIGHTS, 'all', [A.siteB1]),
   mover: office([...OFFICE_RIGHTS, 'production.baskets.route']),
+  otherBrandMover: office([...OFFICE_RIGHTS, 'production.baskets.route'], [idOf('party:P2')]),
+  routeReader: office([...OFFICE_RIGHTS, 'production.bundles.view']),
   // Production › Who had what.
   reader: office(['production.dispatch.view']),
   readerOtherBrand: office(['production.dispatch.view'], [idOf('party:P2')]),
@@ -765,6 +767,100 @@ describe('who has what, for the office (N25: GET /production/baskets/hands)', ()
     expect((await call('lead', 'GET', `/production/baskets/hands?bundleId=${one.id}`)).statusCode).toBe(403)
     expect((await call('reader', 'GET', '/production/baskets/hands')).statusCode).toBe(400)
     expect((await call('reader', 'GET', `/production/baskets/hands?bundleId=${one.id}&teamId=${A.teamA}`)).statusCode).toBe(400)
+  })
+})
+
+describe('one press for baskets of several work orders and steps (the office’s Production page)', () => {
+  /** WO-0002 (the seed's draft) released, with a basket at its first step; and a basket of WO-0001 at sew. */
+  async function mixed(): Promise<{ readonly atCut: { id: string; code: string }; readonly atSew: { id: string; code: string }; readonly ofOther: string }> {
+    const [other] = await admin<{ id: string; cell: string }>(`SELECT w.id::text AS id, c.id::text AS cell FROM "WorkOrder" w JOIN "WorkOrderSize" c ON c."workOrderId" = w.id WHERE w.number = 'SEED-WO-0002' AND w."tenantId" = $1 LIMIT 1`, [A.tenant])
+    await replica(`UPDATE "WorkOrder" SET status = 'RELEASED', "releasedAt" = now() WHERE id = $1`, [other!.id])
+    const ofOther = newId()
+    await replica(`INSERT INTO "Bundle" (id, "tenantId", "siteId", "workOrderId", "workOrderSizeId", code, quantity, "createdAt", "updatedAt") VALUES ($1, $2, $3, $4, $5, $6, 1, now(), now())`, [ofOther, A.tenant, A.siteA1, other!.id, other!.cell, `HAND-WO2-${++baskets}-${run}`.toUpperCase()])
+    const [atCut, atSew] = [await basket(), await basket()]
+    await ok('supervisor', 'POST', '/production/on-behalf/report', { clientScanId: eventId(), bundleId: atSew.id, workOrderOperationId: A.cut, workerId: A.operator, reasonCode: 'TABLET_DOWN', good: 2 }, 201)
+    return { atCut, atSew, ofOther }
+  }
+  const give3 = { override: pass('NOT_QUALIFIED', 'TAKE_OVER_RUNNING') }
+
+  it('gives them all in one group, each at the step it stands at; ONE Undo takes them all back', async () => {
+    const { atCut, atSew, ofOther } = await mixed()
+    const wanted = [atCut.id, atSew.id, ofOther]
+    // A give of single baskets refuses them together; this one takes them.
+    expect((await call('supervisor', 'POST', '/production/dispatch/assignments', { workerId: A.operator, bundleIds: wanted })).statusCode).toBe(400)
+    const key = eventId()
+    const answer = (await call('supervisor', 'POST', '/production/dispatch/give', { workerId: A.operator, bundleIds: wanted, ...give3 }, key)).json() as Json
+    expect(answer.gives).toHaveLength(3)
+    expect((answer.gives as Json[]).flatMap((row) => row.bundleIds as string[]).sort()).toEqual([...wanted].sort())
+    // A lost answer sent again: the same answer, one act.
+    expect(((await call('supervisor', 'POST', '/production/dispatch/give', { workerId: A.operator, bundleIds: wanted, ...give3 }, key)).json() as Json).groupId).toBe(answer.groupId)
+    for (const bundleId of wanted) {
+      expect((await gives(bundleId)).map((row) => row.workerId)).toEqual([A.operator])
+      expect((await tracks(bundleId)).at(-1)).toMatchObject({ act: 'GIVEN', to: A.operator, group: answer.groupId })
+    }
+    expect(await no('supervisor', '/production/dispatch/give', { workerId: A.operator, bundleIds: wanted, ...give3 })).toEqual(['refusal/NOTHING_TO_GIVE'])
+    const undone = await ok('supervisor', 'POST', `/production/dispatch/give-groups/${answer.groupId}/undo`)
+    expect([...undone.undone].sort()).toEqual([...wanted].sort())
+    for (const bundleId of wanted) expect(await gives(bundleId)).toEqual([])
+  })
+
+  it('what cannot be given is said, not refused: ready to ship, theirs already; the team leader’s phone uses the same command', async () => {
+    const [one, two] = [await basket(), await basket()]
+    await give('lead', A.operator, [one.id])
+    const answer = await ok('lead', 'POST', '/production/dispatch/give', { workerId: A.operator, bundleIds: [one.id, two.id], ...give3 }, 201)
+    floorSafe(JSON.stringify(answer))
+    expect(answer.already).toEqual([one.id])
+    expect((answer.gives as Json[]).flatMap((row) => row.bundleIds)).toEqual([two.id])
+  })
+
+  it('WALLS: another customer’s office user, another site’s device, a worker, an unknown basket: nothing is written', async () => {
+    const one = await basket()
+    expect((await call('otherBrand', 'POST', '/production/dispatch/give', { workerId: A.operator, bundleIds: [one.id] })).statusCode).toBe(403)
+    expect((await call('otherSite', 'POST', '/production/dispatch/give', { workerId: A.operator, bundleIds: [one.id] })).statusCode).toBe(404)
+    expect((await call('worker', 'POST', '/production/dispatch/give', { workerId: A.operator, bundleIds: [one.id] })).statusCode).toBe(403)
+    expect((await call('supervisor', 'POST', '/production/dispatch/give', { workerId: A.operator, bundleIds: [one.id, newId()] })).statusCode).toBe(404)
+    expect(await gives(one.id)).toEqual([])
+  })
+
+  it('moves them to one department in one group, each on its own route, forward and back; ONE Undo', async () => {
+    const { atCut, atSew, ofOther } = await mixed()
+    const departmentAt = async (bundleId: string) => (((await ok('mover', 'GET', '/production/baskets/board')).columns as Json[]).find((column) => (column.baskets as Json[]).some((card) => card.bundleId === bundleId))?.department.id as string | undefined) ?? null
+    const [cutDepartment, sewDepartment] = [await departmentAt(atCut.id), await departmentAt(atSew.id)]
+    expect(cutDepartment).not.toBe(sewDepartment)
+    const moved = await ok('mover', 'POST', '/production/baskets/move', { bundleIds: [atCut.id, ofOther, atSew.id], toOperationId: null, toDepartmentId: sewDepartment, kind: 'BACK', reason: 'MISTAKE', clientEventId: eventId() }, 201)
+    // Two go forward; the one that stands there stays, and is said.
+    expect(moved).toMatchObject({ moved: 2, stay: 1 })
+    expect(await departmentAt(ofOther)).toBe(sewDepartment)
+    await ok('mover', 'POST', `/production/baskets/moves/${moved.groupId}/undo`, { clientEventId: eventId() }, 201)
+    expect(await departmentAt(atCut.id)).toBe(cutDepartment)
+    const back = await ok('mover', 'POST', '/production/baskets/move', { bundleIds: [atSew.id], toOperationId: null, toDepartmentId: cutDepartment, kind: 'BACK', reason: 'REDO', clientEventId: eventId() }, 201)
+    expect(back.moved).toBe(1)
+    expect(await departmentAt(atSew.id)).toBe(cutDepartment)
+    expect((await call('mover', 'POST', '/production/baskets/move', { bundleIds: [atSew.id], toOperationId: A.cut, toDepartmentId: cutDepartment, kind: 'FORWARD', clientEventId: eventId() })).statusCode).toBe(400)
+  })
+
+  it('a route change has ONE Undo: the route is what it was, also when it had a change of its own before; changed since: it stays and is said', async () => {
+    const { atCut, ofOther } = await mixed()
+    const routeOf = async (bundleId: string) => ((await ok('routeReader', 'GET', `/production/baskets/${bundleId}`)).route.steps as Json[]).map((step) => `${step.seq}:${step.state === 'SKIPPED' ? 'out' : 'in'}`)
+    const steps = async (bundleId: string) => (await ok('routeReader', 'GET', `/production/baskets/${bundleId}`)).route.steps as Json[]
+    const sew = (await steps(atCut.id)).find((step) => step.state === 'NEXT')!
+    const qc = (await steps(atCut.id)).find((step) => step.state === 'TODO')!
+    // Its own change first: quality is left out.
+    await ok('mover', 'POST', '/production/baskets/route', { bundleIds: [atCut.id], edits: [{ kind: 'SKIP', operationId: qc.operationId, departmentId: qc.department.id }], reason: 'NOT_NEEDED' })
+    const before = [await routeOf(atCut.id), await routeOf(ofOther)]
+    const change = await ok('mover', 'POST', '/production/baskets/route', { bundleIds: [atCut.id, ofOther], edits: [{ kind: 'SKIP', departmentId: sew.department.id }], reason: 'CUSTOMER' })
+    expect(change.changed).toBe(2)
+    expect(await ok('mover', 'POST', `/production/baskets/route/${change.groupId}/undo`)).toMatchObject({ undone: 2, stay: 0 })
+    expect([await routeOf(atCut.id), await routeOf(ofOther)]).toEqual(before)
+    // Back to the normal route, and that taken back: its own change is there again.
+    const normal = await ok('mover', 'POST', '/production/baskets/route/normal', { bundleIds: [atCut.id] })
+    expect(await routeOf(atCut.id)).not.toEqual(before[0])
+    await ok('mover', 'POST', `/production/baskets/route/${normal.groupId}/undo`)
+    expect(await routeOf(atCut.id)).toEqual(before[0])
+    // Changed since: the older act is not taken back over it.
+    expect(await ok('mover', 'POST', `/production/baskets/route/${change.groupId}/undo`)).toMatchObject({ undone: 0, stay: 2 })
+    expect((await call('supervisor', 'POST', `/production/baskets/route/${change.groupId}/undo`)).statusCode).toBe(403)
+    expect((await call('otherBrandMover', 'POST', `/production/baskets/route/${change.groupId}/undo`)).statusCode).toBe(404)
   })
 })
 

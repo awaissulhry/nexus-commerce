@@ -14,7 +14,7 @@ import type { LateBody } from './signals-contract'
  *
  *   POST /production/baskets/late   { bundleIds 1..50, days, reason, clientEventId }: one OPEN FloorLateWarning per work order
  *                                   of the baskets (the base's table and guard G6) — naming its basket when it is about one,
- *                                   else the whole work order. The office answers each once in fl4's From the floor (KEPT:
+ *                                   else the whole work order. The office answers it in From the floor, and may answer again (KEPT:
  *                                   the date holds; CHANGED: the promise moves). The customer reads nothing of it.
  *
  * Baskets of the device's own site only. The team leader is named only where the site names workers (and they acknowledged the

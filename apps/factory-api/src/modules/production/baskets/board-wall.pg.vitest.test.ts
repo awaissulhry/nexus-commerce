@@ -175,7 +175,11 @@ describe('the brand wall on the office board (workorders.view)', () => {
     const lateId = late.warnings[0].id
     expect((await call('onlyP2', 'POST', `/production/baskets/late/${lateId}/answer`, { state: 'KEPT' })).statusCode).toBe(404)
     expect((await ok('onlyP1', 'POST', `/production/baskets/late/${lateId}/answer`, { state: 'KEPT' })).late.state).toBe('KEPT')
-    expect((await call('onlyP1', 'POST', `/production/baskets/late/${lateId}/answer`, { state: 'CHANGED' })).statusCode).toBe(409)
+    // The same answer again is none; a second answer is one; the answer is taken back; the wall stays for each.
+    expect((await call('onlyP1', 'POST', `/production/baskets/late/${lateId}/answer`, { state: 'KEPT' })).statusCode).toBe(409)
+    expect((await ok('onlyP1', 'POST', `/production/baskets/late/${lateId}/answer`, { state: 'CHANGED' })).late.state).toBe('CHANGED')
+    expect((await call('onlyP2', 'POST', `/production/baskets/late/${lateId}/answer`, { state: 'OPEN' })).statusCode).toBe(404)
+    expect((await ok('onlyP1', 'POST', `/production/baskets/late/${lateId}/answer`, { state: 'OPEN' })).late).toMatchObject({ state: 'OPEN', answeredAt: null })
   })
 })
 

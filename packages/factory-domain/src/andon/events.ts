@@ -72,12 +72,12 @@ export const events = [
   defineEvent({
     type: 'help_call.changed',
     context: 'andon',
-    description: 'A help call got its details from the station, or what it led to was named (a maintenance job, a machine request, a nonconformance, a task).',
+    description: 'A help call got its details from the station, what it led to was named (a maintenance job, a machine request, a nonconformance, a task), or the office opened it again after it was solved.',
     payload: z.strictObject({
       callId: z.uuid(),
       stationId: z.uuid(),
       lineId: z.uuid().nullable(),
-      change: z.enum(['DETAILS', 'OUTCOME']),
+      change: z.enum(['DETAILS', 'OUTCOME', 'REOPENED']),
       outcomeRecordType: z.enum(OUTCOME_TYPES).nullable(),
     }),
     live: { ...callLive, fields: ['callId', 'stationId', 'lineId', 'change'] },

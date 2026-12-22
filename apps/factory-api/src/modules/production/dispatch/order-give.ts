@@ -84,19 +84,38 @@ export async function giveOrder(caller: CommandCaller, salesOrderId: string, bod
   const held = await heldBack(() => toGiveOf(caller, context, { salesOrderId, teamId: body.teamId, workerId: worker.id, siteId: site.id, now }))
   const groupId = newId()
   const { result } = await command(caller, { name: 'production.giveOrder', idempotencyKey, input: { salesOrderId, ...body } }, async (tools) => {
-    const gives: { readonly operationId: string; readonly bundleIds: string[]; readonly assignment: ReturnType<typeof assignmentView>; readonly backTo: string | null }[] = []
     const { plan, teamChecks, track, doneHere } = held()
-    let checks = teamChecks
-    for (const [operationId, bundleIds] of plan.steps) {
-      const passing = checks
-      const prepared: PreparedAssign = { context, site, body: { workerId: worker.id, workOrderOperationId: operationId, bundleIds, overrideReason: body.overrideReason, note: body.note, override: body.override }, track, teamChecks: () => passing, groupId }
-      const given = await assignInCommand(tools, prepared)
-      checks = [] // passed with the first step's warnings: one reason for the whole act
-      gives.push({ operationId, bundleIds: [...bundleIds], assignment: given.assignment, backTo: given.backTo })
-    }
+    const gives = await giveSteps(tools, { context, site, workerId: worker.id, body, steps: plan.steps, teamChecks, track, groupId })
     return { groupId, gives, ready: [...plan.ready], already: [...plan.theirs], doneHere }
   })
   return result
+}
+
+/** The gives of one press: what is given at each step, in ONE command, with ONE history group (its one Undo). */
+export interface StepsGiven {
+  readonly context: DispatchContext
+  readonly site: PreparedAssign['site']
+  readonly workerId: string
+  readonly body: Pick<OrderGiveBody, 'overrideReason' | 'note' | 'override'>
+  /** operationId → the baskets given there: of any work order, each step in its own give. */
+  readonly steps: ReadonlyMap<string, readonly string[]>
+  readonly teamChecks: readonly CheckResult[]
+  readonly track: PreparedAssign['track']
+  readonly groupId: string
+}
+
+/** Step by step through the give itself (./assignments.ts assignInCommand). Used by a whole order (above) and by the baskets named (./give-many.ts). */
+export async function giveSteps(tools: CommandTools, act: StepsGiven) {
+  const gives: { readonly operationId: string; readonly bundleIds: string[]; readonly assignment: ReturnType<typeof assignmentView>; readonly backTo: string | null }[] = []
+  let checks = act.teamChecks
+  for (const [operationId, bundleIds] of act.steps) {
+    const passing = checks
+    const prepared: PreparedAssign = { context: act.context, site: act.site, body: { workerId: act.workerId, workOrderOperationId: operationId, bundleIds, overrideReason: act.body.overrideReason, note: act.body.note, override: act.body.override }, track: act.track, teamChecks: () => passing, groupId: act.groupId }
+    const given = await assignInCommand(tools, prepared)
+    checks = [] // passed with the first step's warnings: one reason for the whole act
+    gives.push({ operationId, bundleIds: [...bundleIds], assignment: given.assignment, backTo: given.backTo })
+  }
+  return gives
 }
 
 /** One basket of a group to undo: where it is held now, and whom it goes back to (null: nobody). */

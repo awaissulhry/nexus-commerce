@@ -216,12 +216,15 @@ describe('BasketFlag — "Do this first" (factory_basket_flag_guard, BasketFlag_
     expect(await refusalOf(insert(lead(), 'BasketFlag', flagRow({ clientEventId: event })))).toMatch(UNIQUE)
   })
 
-  it('never deleted, never truncated; the office reads the marks and writes none', async () => {
+  it('never deleted, never truncated; the office marks and clears too, named as the office person with no device', async () => {
     expect(await refusalOf(remove(lead(), 'BasketFlag', fx.ids.flag))).toMatch(DENIED)
     await expect(admin(`DELETE FROM "BasketFlag" WHERE id = $1::uuid`, [fx.ids.flag])).rejects.toThrow(FLAG_KEPT)
     await expect(admin(`TRUNCATE "BasketFlag"`)).rejects.toThrow(TRUNCATE('BasketFlag'))
-    expect(await refusalOf(insert(office(), 'BasketFlag', flagRow({ setByWorkerId: null, employeeId: null, deviceId: null, setByUserId: a.actorId })))).toMatch(DENIED)
-    expect(await refusalOf(update(office(), 'BasketFlag', fx.ids.flag, `"clearedAt" = now(), "clearedByUserId" = $2::uuid, version = version + 1`, a.actorId))).toMatch(DENIED)
+    expect(await refusalOf(remove(office(), 'BasketFlag', fx.ids.flag))).toMatch(DENIED)
+    const row = flagRow({ setByWorkerId: null, employeeId: null, deviceId: null, clientEventId: null, setByUserId: a.actorId })
+    expect(await insert(office(), 'BasketFlag', row)).toBe(1)
+    expect(await refusalOf(insert(office(), 'BasketFlag', { ...row, id: randomUUID() }))).toMatch(UNIQUE)
+    expect(await update(office(), 'BasketFlag', row.id as string, `"clearedAt" = now(), "clearedByUserId" = $2::uuid, version = version + 1`, a.actorId)).toBe(1)
     expect(await admin(`SELECT "clearedAt" FROM "BasketFlag" WHERE id = $1::uuid`, [fx.ids.flag])).toEqual([{ clearedAt: null }])
   })
 })

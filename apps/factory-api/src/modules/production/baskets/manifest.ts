@@ -23,6 +23,7 @@ export const manifest = defineManifest({
   // owb-fl2: a basket's route changed, and back to normal (the team leader; the office's production manager and floor supervisor).
   'POST /production/baskets/route': { audiences: ['office', 'floor'], permission: 'production.baskets.route', scope: 'record' },
   'POST /production/baskets/route/normal': { audiences: ['office', 'floor'], permission: 'production.baskets.route', scope: 'record' },
+  'POST /production/baskets/route/:groupId/undo': { audiences: ['office', 'floor'], permission: 'production.baskets.route', scope: 'record' },
   // ---- end server A ----
   // ---- server B (owb-fl3/fl4): flags, late, team, board, from the floor ----
   // Do this first and Will be late are the team leader's (floor.lead, `_owb-fl-common.md` § 1 D), at the device's own site.

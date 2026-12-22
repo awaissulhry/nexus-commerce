@@ -859,7 +859,10 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
    garment, the Done of a mended basket (for good), baskets made by hand; a row with no name when nobody is named or a hand took a basket
    over such a step unreported (a cut log answers for the cutting) — and `factory_quality_route_step_seq` (a step's place on ONE basket's own route); it redefines the check once's
    `factory_quality_worker_made` and `factory_quality_makers_unnamed` to read it, and the overrides' `factory_quality_release_check`: the
-   passed check of ONE basket is asked the inspector's sentence at its signature, not again at its release)):
+   passed check of ONE basket is asked the inspector's sentence at its signature, not again at its release),
+   `…_production_now_guards` (the office's page Production, 2026-12-22: a solved help call opened again by the office, a second answer to
+   "will be late" and an answer taken back; it redefines the floor work's `factory_help_call_guard` and the order workflow's
+   `factory_floor_late_warning_guard` in their UPDATE branch only; the office role writes `BasketFlag`, whose guard knew it already)):
    triggers, partial unique indexes and deferred
    constraint triggers) are not regenerated: `git mv` the branch's one, unchanged, to a timestamp between its new schema and policy folders; keep it
    out of `prisma/migrations` while `npm run migration` runs (it replays every folder, and the triggers need the new

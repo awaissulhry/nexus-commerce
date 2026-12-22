@@ -22,7 +22,7 @@
       "personal": { "subject": "employeeId", "columns": { "workerId": ["PRODUCTION"] } }
     },
     "FloorLateWarning": {
-      "about": "owb-b1: a team leader on the floor tells the office a work order (or a basket) will be late by some days and why (insert); the office reads every warning of the tenant (the API scopes it by company and site) and answers each once: the date holds (KEPT) or the promise moves (CHANGED). The floor reads its own site's warnings and the answers. Never deleted. The worker is named only where the site names workers.",
+      "about": "owb-b1: a team leader on the floor tells the office a work order (or a basket) will be late by some days and why (insert); the office reads every warning of the tenant (the API scopes it by company and site) and answers each: the date holds (KEPT) or the promise moves (CHANGED), again with the other one, or takes its answer back. The floor reads its own site's warnings and the answers. Never deleted. The worker is named only where the site names workers.",
       "kind": "tenant",
       "keyColumns": { "tenant": "tenantId", "site": "siteId" },
       "access": {
@@ -32,11 +32,11 @@
       "personal": { "subject": "employeeId", "columns": { "workerId": ["PRODUCTION"] } }
     },
     "BasketFlag": {
-      "about": "owb-fl0 (schema wave \"floor baskets 2\"): a team leader on the floor marks a basket \"Do this first\" (kind FIRST; floor.lead, the offline kind production.baskets.flag) and clears the mark once (insert, update); the floor reads its own site's marks, the office reads every mark of the tenant (the API scopes it by company and site; the board, the basket page). One open mark per basket and kind; a cleared mark never changes; never deleted (the …_production_floor_baskets_2_guards trigger). Personal: the leader who set it (setByWorkerId, only where the site names workers) and their employee (the subject), for production traceability, as BasketMove; the one who cleared it (clearedByWorkerId, clearedByUserId) is an actor id, as HelpCall's takers. The partner reads nothing here; no money column.",
+      "about": "owb-fl0 (schema wave \"floor baskets 2\"): a team leader on the floor marks a basket \"Do this first\" (kind FIRST; floor.lead, the offline kind production.baskets.flag) and clears the mark once (insert, update); the office does the same from its page Production (setByUserId, clearedByUserId, no device: whoever gives the work out); the floor reads its own site's marks, the office every mark of the tenant (the API scopes it by company, site and customer; the board, the basket page). One open mark per basket and kind; a cleared mark never changes; never deleted (the …_production_floor_baskets_2_guards trigger). Personal: the leader who set it (setByWorkerId, only where the site names workers) and their employee (the subject), for production traceability, as BasketMove; the one who cleared it (clearedByWorkerId, clearedByUserId) is an actor id, as HelpCall's takers. The partner reads nothing here; no money column.",
       "kind": "tenant",
       "keyColumns": { "tenant": "tenantId", "site": "siteId" },
       "access": {
-        "factory_runtime": { "privileges": ["select"] },
+        "factory_runtime": { "privileges": ["select", "insert", "update"] },
         "factory_floor_runtime": { "privileges": ["select", "insert", "update"], "scopedBy": ["site"] }
       },
       "personal": { "subject": "employeeId", "columns": { "setByWorkerId": ["PRODUCTION"] } }
