@@ -111,7 +111,9 @@ const signedIn = async (email: string, role: string): Promise<Person> => {
   if (answer.body.status !== 'signed_in') throw new Error(`sign-in ${email}: ${answer.status} ${JSON.stringify(answer.body)}`)
   return { id: user.id, browser, secret: await enrolTotp(h, browser) }
 }
-const stepped = (person: Person) => stepUp(h, person.browser, person.secret)let inspector1: Person
+const stepped = (person: Person) => stepUp(h, person.browser, person.secret)
+
+let inspector1: Person
 let inspector2: Person
 let maker: Person
 let supervisor: Person
