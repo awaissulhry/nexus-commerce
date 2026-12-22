@@ -27,6 +27,8 @@ import { HURT_TILE, type CallType, type HelpCall, type HelpStation } from '../ap
 import { askReasons, asksPlace, callTone, callWords, comingOf, DANGER_AFTER_MS, detailsHeld, followUpOf, isKnownRefusal, isOf, NOTE_MAX, progressOf, QUANTITY_BOUNDS, WARN_AFTER_MS, type AskDraft, type QueuedCall, type Who } from '../model'
 import { HelpedWindow } from '../../../calls/view/HelpedWindow'
 import { HeardLine } from '../../../calls/view/HeardLine'
+import { NotSentYet } from '../../../calls/view/NotSentYet'
+import { NumberLine } from '../../../calls/view/NumberLine'
 import '../help.css'
 import { useDataLanguage } from '../../../../lib/floor-words/data-words'
 
@@ -66,6 +68,10 @@ interface Refusal {
 export interface HelpViewModel {
   readonly frame: FrameModel
   readonly online: boolean
+  /** The emergency number of the site. */
+  readonly number: string
+  /** This person's call for a person hurt that the office has not yet: where it stands. Null: none. */
+  readonly unsent?: TickState | null
   readonly step: HelpStep
   readonly station: HelpStation | null
   /** The open calls no tile shows (a SAFETY call that names nobody: its tile is free for the next person). */
@@ -142,9 +148,10 @@ function refusalOf(t: Translate, refusal: Refusal | TaskProblem | null | undefin
 export function HelpView({ model, onAction, onFrame }: HelpViewProps) {
   const lang = useDataLanguage()
   const t = useT('floor-help')
+  const tc = useT('floor-calls')
   const locale = useLocale()
   const send = (action: HelpAction) => onAction?.(action)
-  const { step, station, online } = model
+  const { step, station, online, number, unsent = null } = model
   const time = (value: string) => formatTime(value, { locale, timeZone: model.timeZone })
   const backAction = { label: t('action.back'), icon: <ArrowLeft />, onPress: () => send({ type: 'back' }), variant: 'quiet' as const }
   let actions: FloorActions | null = null
@@ -183,7 +190,7 @@ export function HelpView({ model, onAction, onFrame }: HelpViewProps) {
                       key={tile.type.id}
                       icon={callIcon(tile.type)}
                       label={callWords(tile.type, lang)}
-                      hint={tile.open ? t(`status.${tile.open.status}`) : waiting ? t('tiles.waiting') : t('tiles.oneTap')}
+                      hint={tile.open ? t(`status.${tile.open.status}`) : waiting ? (tile.type.code === HURT_TILE.type.code ? tc('notSent.title') : t('tiles.waiting')) : t('tiles.oneTap')}
                       tone={tile.open || waiting ? 'warning' : callTone(tile.type)}
                       onPress={() => send({ type: 'tile', typeId: tile.type.id })}
                     />
@@ -211,7 +218,7 @@ export function HelpView({ model, onAction, onFrame }: HelpViewProps) {
         actions = [{ label: t('action.tiles'), icon: <ArrowLeft />, onPress: () => send({ type: 'back' }) }]
         break
       }
-      body = <CallCard call={call} step={step} asOf={model.asOf} online={online} departments={model.departments ?? []} send={send} t={t} locale={locale} time={time} />
+      body = <CallCard call={call} step={step} asOf={model.asOf} online={online} number={number} departments={model.departments ?? []} send={send} t={t} locale={locale} time={time} />
       actions = [backAction, { label: t('action.cancel'), icon: <X />, variant: 'secondary', onPress: () => send({ type: 'askCancel' }) }, { label: t('action.solved'), icon: <Check />, variant: 'success', onPress: () => send({ type: 'solved' }) }]
       break
     }
@@ -220,17 +227,19 @@ export function HelpView({ model, onAction, onFrame }: HelpViewProps) {
       const type = station?.tiles.find((tile) => isOf(step.typeId, tile.type))?.type
       const words = type ? callWords(type, lang) : t('card.kind')
       const refused = step.ticks === 'refused'
-      body = refused ? (
+      // A person hurt: until the office has it nobody knows of the call.
+      const hurt = isOf(step.typeId, type ?? HURT_TILE.type) && (type ?? HURT_TILE.type).code === HURT_TILE.type.code
+      body = hurt && unsent !== null ? null : refused ? (
         <FloorState tone="danger" icon={<CircleAlert />} title={refusalOf(t, step.refusal)?.message ?? t('queued.refused')} alert>
           <p className="fw-floor-card-code">{words}</p>
           <p className="fw-floor-state-text">{refusalOf(t, step.refusal)?.fix ?? t('queued.refusedFix')}</p>
         </FloorState>
       ) : (
-        <FloorState tone={online ? 'info' : 'warning'} icon={online ? <Users /> : <WifiOff />} title={t('queued.title', { type: words })} alert={!online}>
+        <FloorState tone={online ? 'info' : 'warning'} icon={online ? <Users /> : <WifiOff />} title={hurt ? t('queued.recorded') : t('queued.title', { type: words })} alert={!online}>
           <p className="fw-hp-ticks">
             <Ticks state={step.ticks} />
           </p>
-          <p className="fw-floor-state-text">{step.ticks === 'recorded' ? t('queued.recorded') : online ? t('queued.sending') : t('queued.offline')}</p>
+          <p className="fw-floor-state-text">{hurt ? words : step.ticks === 'recorded' ? t('queued.recorded') : online ? t('queued.sending') : t('queued.offline')}</p>
         </FloorState>
       )
       actions = [{ label: t('action.tiles'), icon: <ArrowLeft />, variant: 'secondary', onPress: () => send({ type: 'back' }) }]
@@ -299,6 +308,7 @@ export function HelpView({ model, onAction, onFrame }: HelpViewProps) {
         body = (
           <FloorState tone="danger" icon={<WifiOff />} title={t('noNetwork.title')} alert>
             <p className="fw-floor-state-text">{t('noNetwork.body')}</p>
+            <NumberLine number={number} />
             {hurtButton}
           </FloorState>
         )
@@ -312,6 +322,7 @@ export function HelpView({ model, onAction, onFrame }: HelpViewProps) {
 
   return (
     <FloorFrameView frame={model.frame} onFrame={onFrame} actions={actions ? <FloorActionBar actions={actions} label={t('title')} /> : undefined}>
+      {unsent === null ? null : <NotSentYet number={number} ticks={unsent} />}
       {body}
     </FloorFrameView>
   )
@@ -390,7 +401,7 @@ export function WhereAreYou({ departments, placing, online, send, t }: { departm
 }
 
 /** Your call and Who is coming; the follow-up of its type; Cancel this call? */
-function CallCard({ call, step, asOf, online, departments, send, t, locale, time }: { call: HelpCall; step: Extract<HelpStep, { kind: 'call' }>; asOf: string | null; online: boolean; departments: readonly Department[]; send: (action: HelpAction) => void; t: Translate; locale: Locale; time: (value: string) => string }) {
+function CallCard({ call, step, asOf, online, number, departments, send, t, locale, time }: { call: HelpCall; step: Extract<HelpStep, { kind: 'call' }>; asOf: string | null; online: boolean; number: string; departments: readonly Department[]; send: (action: HelpAction) => void; t: Translate; locale: Locale; time: (value: string) => string }) {
   const lang = useDataLanguage()
   const ds = useDsWords()
   const coming = comingOf(call)
@@ -401,6 +412,7 @@ function CallCard({ call, step, asOf, online, departments, send, t, locale, time
     <div className="fw-floor-stack">
       {/* What a waiting person looks for stands over the card: who has it (or that nobody has), then the one question. */}
       <HeardLine call={{ status: call.status, heard: call.heard, seenBy: call.coming?.step === 'SEEN' ? (call.coming.by?.name ?? null) : null }} />
+      {call.type.code === HURT_TILE.type.code ? <NumberLine number={number} /> : null}
       {step.done ? <TaskLine tone="success" icon={<Check />}>{t(step.done === 'ask' ? 'ask.done' : step.done === 'place' ? 'place.done' : 'details.done')}</TaskLine> : null}
       {asksPlace(call) ? <WhereAreYou departments={departments} placing={step.placing ?? null} online={online} send={send} t={t} /> : null}
       <FloorCard

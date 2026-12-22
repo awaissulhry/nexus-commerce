@@ -12,6 +12,7 @@ import { useT } from '../../../../lib/i18n/provider'
 import type { Department } from '../../../../lib/department/model'
 import type { HeardWords } from '../../../calls/heard'
 import { HeardLine } from '../../../calls/view/HeardLine'
+import { NotSentYet } from '../../../calls/view/NotSentYet'
 import { WhereAreYou } from '../../help/view/HelpView'
 import { TaskLine, Ticks, type TickState } from '../../shared/view/TaskParts'
 import type { PersonDraft } from '../model'
@@ -133,15 +134,21 @@ function HelpCall({ model, t, onAction }: { model: EmergencyModel; t: Translate;
     case 'queued':
       return (
         <div className="fw-in-help" role="status" id={HURT_STATE_ID}>
-          <p className="fw-in-emergency-line">
-            <strong>{help.ticks === 'refused' ? t('emergency.helpRefused', { call: help.label }) : t('emergency.helpCalled', { call: help.label })}</strong> <Ticks state={help.ticks} />
-          </p>
           {help.ticks === 'refused' ? (
             <>
+              <p className="fw-in-emergency-line">
+                <strong>{t('emergency.helpRefused', { call: help.label })}</strong> <Ticks state={help.ticks} />
+              </p>
               <p className="fw-in-emergency-line">{help.refusal ?? t('emergency.helpFailed', { number: model.number })}</p>
               {sendButton(help.label)}
             </>
-          ) : null}
+          ) : help.ticks === 'recorded' ? (
+            <p className="fw-in-emergency-line">
+              <strong>{t('emergency.helpOpen.SENT', { call: help.label })}</strong> <Ticks state={help.ticks} />
+            </p>
+          ) : (
+            <NotSentYet number={model.number} ticks={help.ticks} />
+          )}
         </div>
       )
     case 'open':

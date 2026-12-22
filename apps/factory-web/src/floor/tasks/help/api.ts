@@ -48,6 +48,8 @@ export type HelpCall = z.infer<typeof callSchema>
 export type CallType = HelpCall['type']
 
 const stationState = z.object({
+  /** The emergency number of the country the site stands in. */
+  emergency: z.string().optional(),
   station: z.object({ ...place.shape, line: place.nullable() }).nullable(),
   tiles: z.array(z.object({ type: z.object({ id: z.string(), kind: z.enum(CALL_KINDS), ...typeWords }), open: callSchema.nullable() })),
   open: z.array(callSchema),

@@ -14,6 +14,7 @@ import { bodyIssue, floorOf, refuse } from './access'
 import type { SendBody } from './contract'
 import { endWaitingInCommand, startWaitingInCommand } from './waiting'
 import { answeredSince, isPressersCall, ownOpenCall, shownAsOwn } from './own'
+import { siteNumberOf } from './emergency'
 import { heardWords } from './heard'
 import { safetyTypeOf } from './hurt'
 import { routedStationOf } from './routed-station' // owr-s5-ov-c1 (C51)
@@ -131,6 +132,8 @@ export async function stationState(caller: CommandCaller) {
     }))
     return {
       subject,
+      /** Said on every card of a person hurt, also when the call could not go out. */
+      emergency: await siteNumberOf(db, place.site.id),
       station: station ? { id: station.id, code: station.code, name: station.name, line: station.line ? { id: station.line.id, code: station.line.code, name: station.line.name } : null } : null,
       tiles: tiles.map((tile) => ({
         type: { id: tile.id, code: tile.code, kind: tile.kind, labelIt: tile.labelIt, labelEn: tile.labelEn, labelI18n: tile.labelI18n, icon: tile.icon, colour: tile.colour, sortOrder: tile.sortOrder },

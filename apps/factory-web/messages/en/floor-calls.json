@@ -38,6 +38,12 @@
   "less": "Show less",
   "tab_one": "{count} call for you",
   "tab_other": "{count} calls for you",
+  "numberToo": "Badly hurt? Call {number} too.",
+  "notSent": {
+    "title": "NOT SENT YET",
+    "do": "Call {number}. Call out loud.",
+    "goes": "Nobody knows of it. It goes by itself when the network is there."
+  },
   "heard": {
     "sent": "Sent. Nobody has seen it yet.",
     "sentTo": "Sent to {names}. Not seen yet.",

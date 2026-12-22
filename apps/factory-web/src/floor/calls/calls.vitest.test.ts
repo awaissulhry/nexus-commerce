@@ -30,8 +30,8 @@ const call = (id: string, extra: Partial<CallForMe> = {}): CallForMe => ({
 const hurt = (id: string, extra: Partial<CallForMe> = {}) => call(id, { type: { code: 'SAFETY', kind: 'OTHER', labelIt: 'Sicurezza', labelEn: 'Safety', labelI18n: {} }, hurt: true, ...extra })
 const ask = (id: string, code: string, extra: Partial<CallForMe> = {}) => call(id, { group: 'ASK', type: { code, kind: 'OTHER', labelIt: code, labelEn: code, labelI18n: {} }, ...extra })
 const answered = (step: 'ON_THE_WAY' | 'SOLVED', ticks: SentAnswers[string]['ticks'] = 'saved'): SentAnswers[string] => ({ step, ticks, clientEventId: 'e' })
-const draw = (calls: readonly CallForMe[], sent: SentAnswers = {}, locale: 'en' | 'it' | 'ur' = 'en', cards: Cards = {}) =>
-  renderToString(createElement(I18nProvider, { locale: locale === 'ur' ? 'en' : locale, messages: messagesFor(locale, ['floor', 'floor-calls', 'floor-help']) }, createElement(FloorWordsProvider, { locale, children: createElement(CallsStrip, { calls, sent, cards, onPress: () => undefined, onDrawn: () => undefined, onBasket: () => undefined }) }))).replace(/<!-- -->/g, '')
+const draw = (calls: readonly CallForMe[], sent: SentAnswers = {}, locale: 'en' | 'it' | 'ur' = 'en', cards: Cards = {}, unsent: 'saved' | null = null) =>
+  renderToString(createElement(I18nProvider, { locale: locale === 'ur' ? 'en' : locale, messages: messagesFor(locale, ['floor', 'floor-calls', 'floor-help', 'floor-tasks']) }, createElement(FloorWordsProvider, { locale, children: createElement(CallsStrip, { calls, sent, cards, onPress: () => undefined, onDrawn: () => undefined, onBasket: () => undefined, number: '1122', unsent }) }))).replace(/<!-- -->/g, '')
 
 describe('somebody calls me', () => {
   it('says who, what, where and how long, with one button; pressed: "Solved", and the tab counts it no more', () => {
@@ -66,6 +66,20 @@ describe('somebody calls me', () => {
   it('the caller\'s own "It\'s solved" and the line view ask the same before they close it', () => {
     for (const file of ['../tasks/help/Help.tsx', '../tasks/lineview/LineView.tsx']) expect(readFileSync(new URL(file, import.meta.url), 'utf8'), file).toMatch(/case 'solved':[^]{0,220}SAFETY_CODE\) return set/)
     for (const file of ['../tasks/help/view/HelpView.tsx', '../tasks/lineview/view/LineViewScreen.tsx']) expect(readFileSync(new URL(file, import.meta.url), 'utf8'), file).toContain('<HelpedWindow open={')
+  })
+
+  it('my own call for a person hurt that nobody has yet is said on every page, first, with the number of the site', () => {
+    const html = draw([call('a')], {}, 'en', {}, 'saved')
+    for (const words of ['NOT SENT YET', 'Call 1122. Call out loud.', 'Nobody knows of it.']) expect(html).toContain(words)
+    expect(html.indexOf('NOT SENT YET')).toBeLessThan(html.indexOf('needs you'))
+    expect(draw([], {}, 'it', {}, 'saved')).toContain('NON ANCORA INVIATO')
+    expect(draw([], {}, 'ur', {}, 'saved')).toContain('ابھی نہیں گیا')
+    expect(draw([], {}, 'en', {}, null)).toBe('')
+    // Who comes to a hurt person reads the number too; who comes to a machine does not.
+    expect(draw([hurt('h')])).toContain('Badly hurt? Call 1122 too.')
+    expect(draw([call('a')])).not.toContain('1122')
+    const app = readFileSync(new URL('../FloorApp.tsx', import.meta.url), 'utf8')
+    expect(app).toMatch(/hurtWaiting\(queuedCalls\(queueSnapshot\.items\), me\.worker\.id, null\)/)
   })
 
   it('how long: minutes, then hours, then days, never fifty thousand minutes', () => {

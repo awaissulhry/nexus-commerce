@@ -7,9 +7,11 @@ import { useDataLanguage } from '../../../lib/floor-words/data-words'
 import { useFloorWords } from '../../../lib/floor-words/FloorWords'
 import { useT } from '../../../lib/i18n/provider'
 import { callWords } from '../../tasks/help/model'
-import { Ticks } from '../../tasks/shared/view/TaskParts'
+import { Ticks, type TickState } from '../../tasks/shared/view/TaskParts'
 import type { CallForMe } from '../api'
 import { agoOf, buttonsOf, minutesSince, placeKey, placeName, shownCalls, toneOf, type Cards, type CardState, type CardWord, type SentAnswers } from '../model'
+import { NotSentYet } from './NotSentYet'
+import { NumberLine } from './NumberLine'
 import '../calls.css'
 
 /**
@@ -25,9 +27,13 @@ export interface CallsStripProps {
   /** The buttons of this card were drawn, or say something else now. */
   readonly onDrawn: (callId: string) => void
   readonly onBasket: (code: string) => void
+  /** The emergency number of the site. */
+  readonly number: string
+  /** This person's own call for a person hurt that the office has not yet: where it stands. Null: none (or its own page says it). */
+  readonly unsent?: TickState | null
 }
 
-export function CallsStrip({ calls, sent, cards, onPress, onDrawn, onBasket }: CallsStripProps) {
+export function CallsStrip({ calls, sent, cards, onPress, onDrawn, onBasket, number, unsent = null }: CallsStripProps) {
   const t = useT('floor-calls')
   const fw = useFloorWords('floor-calls')
   const [all, setAll] = useState(false)
@@ -40,15 +46,16 @@ export function CallsStrip({ calls, sent, cards, onPress, onDrawn, onBasket }: C
     const timer = window.setInterval(() => setNow(Date.now()), 20_000)
     return () => window.clearInterval(timer)
   }, [any, calls])
-  if (!any) return null
+  if (!any && unsent === null) return null
   // Every person hurt is always on the screen, never behind the press.
   const first = Math.max(1, shown.filter((call) => call.hurt).length)
   const open = all ? shown : shown.slice(0, first)
   const more = shown.length - first
   return (
     <section className="fw-calls" aria-label={t('label')} aria-live={shown.some((call) => call.hurt) ? 'assertive' : 'polite'}>
+      {unsent === null ? null : <NotSentYet number={number} ticks={unsent} />}
       {open.map((call) => (
-        <CallCard key={call.id} call={call} now={now} sent={sent[call.id]} card={cards[call.id]} onPress={onPress} onDrawn={onDrawn} onBasket={onBasket} />
+        <CallCard key={call.id} call={call} now={now} sent={sent[call.id]} card={cards[call.id]} onPress={onPress} onDrawn={onDrawn} onBasket={onBasket} number={number} />
       ))}
       {more > 0 ? (
         <FloorButton size="md" variant="secondary" block icon={all ? <ChevronUp /> : <ChevronDown />} aria-expanded={all} onClick={() => setAll(!all)}>
@@ -61,7 +68,7 @@ export function CallsStrip({ calls, sent, cards, onPress, onDrawn, onBasket }: C
 
 const ICONS: Readonly<Record<CardWord, LucideIcon>> = { coming: Footprints, takeIt: Footprints, here: MapPinCheck, solved: Check, helped: Check, answered: Check, notYet: X }
 
-function CallCard({ call, now, sent, card, onPress, onDrawn, onBasket }: { call: CallForMe; now: number; sent: SentAnswers[string] | undefined; card: CardState | undefined; onPress: CallsStripProps['onPress']; onDrawn: CallsStripProps['onDrawn']; onBasket: CallsStripProps['onBasket'] }) {
+function CallCard({ call, now, sent, card, onPress, onDrawn, onBasket, number }: { call: CallForMe; now: number; number: string; sent: SentAnswers[string] | undefined; card: CardState | undefined; onPress: CallsStripProps['onPress']; onDrawn: CallsStripProps['onDrawn']; onBasket: CallsStripProps['onBasket'] }) {
   const t = useT('floor-calls')
   const fw = useFloorWords('floor-calls')
   const lang = useDataLanguage()
@@ -93,6 +100,7 @@ function CallCard({ call, now, sent, card, onPress, onDrawn, onBasket }: { call:
           </span>
           <span className="fw-call-since">{minutes === 0 ? fw('now') : t(ago.key, { count: ago.count })}</span>
         </p>
+        {call.hurt ? <NumberLine number={number} /> : null}
         {call.note ? <p className="fw-call-note">{call.note}</p> : null}
         {asking ? (
           <p className="fw-call-state" role="alert">

@@ -134,6 +134,8 @@ export const stationStateContract = defineContract({
     200: output({
       /** Who a call names at the site: WORKER (the signed-in worker, once they acknowledged the notice) or STATION. */
       subject: z.enum(['WORKER', 'STATION']),
+      /** The emergency number of the country the site stands in. */
+      emergency: z.string(),
       station: stationOut.nullable(),
       /** The tiles: the site's active types in their order, each with this station's open call of it. */
       tiles: z.array(output({ type: typeOut.pick({ id: true, code: true, kind: true, labelIt: true, labelEn: true, labelI18n: true, icon: true, colour: true, sortOrder: true }), open: callRecordOut.nullable() })),

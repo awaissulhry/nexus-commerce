@@ -71,6 +71,8 @@ const press = async (words: string): Promise<void> => {
 }
 const type = { id: 't-safety', kind: 'OTHER' as const, code: 'SAFETY', labelIt: 'Sicurezza', labelEn: 'Safety', labelI18n: {}, icon: null, colour: null }
 const outCall = (place: string | null) => ({ id: 'call-1', version: 1, status: 'SENT', open: true, type, station: { id: 's', code: '', name: '' }, saidPlace: { name: place }, line: null, responderTeam: null, note: null, reasonCode: null, requestedQuantity: null, sentAt: new Date().toISOString(), caller: { kind: 'WORKER', name: 'Seed Caller' }, timeline: [], coming: null, heard: { at: 'FLOOR', now: true, names: ['Seed Red'] } }) as unknown as HelpStation['open'][number]
+/** The call of this person as the phone's queue holds it. */
+const kept = (state: 'waiting' | 'recorded') => ({ clientEventId: 'e-1', seq: 1, kind: 'andon.call.send', payload: { code: 'SAFETY' }, occurredAt: new Date().toISOString(), workerId: 'w-1', deviceId: 'd-1', state, attempts: 0, refusal: null, recordedAt: null, result: state === 'recorded' ? { type: 'HelpCall', id: 'call-1' } : null, numbered: null })
 const stationWith = (...open: HelpStation['open'][number][]): HelpStation => ({ station: null, tiles: [], open })
 
 beforeEach(() => {
@@ -85,6 +87,19 @@ describe('the red button and the place, pressed on the page', () => {
     await press('Call for help: Safety')
     expect(world.enqueued).toEqual([{ kind: 'andon.call.send', payload: { code: 'SAFETY' } }])
     expect(world.pushed).toEqual([])
+  })
+
+  it('kept on the phone and not at the office: every page says NOT SENT YET, the number of the site, and to call out loud; never that help is called', () => {
+    world.items = [kept('waiting')]
+    for (const [emergency, number] of [[undefined, '112'], ['1122', '1122']] as const) {
+      world.station = { ...stationWith(), ...(emergency ? { emergency } : {}) }
+      for (const page of [FloorIncident, FloorHelp]) {
+        const html = draw(page)
+        expect(html).toContain('NOT SENT YET')
+        expect(html).toContain(`Call ${number}. Call out loud.`)
+        expect(html).not.toMatch(/Help (is )?called|call saved/i)
+      }
+    }
   })
 
   it('then the place: the tap reaches the same call, and nothing else', async () => {

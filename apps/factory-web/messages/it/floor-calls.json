@@ -38,6 +38,12 @@
   "less": "Mostra meno",
   "tab_one": "{count} chiamata per te",
   "tab_other": "{count} chiamate per te",
+  "numberToo": "È grave? Chiama anche il {number}.",
+  "notSent": {
+    "title": "NON ANCORA INVIATO",
+    "do": "Chiama il {number}. Grida aiuto.",
+    "goes": "Nessuno lo sa. Parte da solo quando c’è la rete."
+  },
   "heard": {
     "sent": "Inviata. Nessuno l’ha ancora vista.",
     "sentTo": "Inviata a {names}. Non ancora vista.",

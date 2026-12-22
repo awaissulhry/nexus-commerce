@@ -13,6 +13,7 @@ import { useFloorKeys } from '../../keys'
 import { addDetails, readHelpStation, type HelpStation } from '../help/api'
 import { followCall, SEEN_CALLS } from '../help/follow'
 import { hurtWaiting, pressHurt } from '../help/hurt'
+import { numberHere } from '../help/kept'
 import { asksPlace, queuedCalls } from '../help/model'
 import { TASK_ROUTES } from '../routes'
 import { AsOfMemory } from '../shared/as-of'
@@ -21,7 +22,6 @@ import type { TaskProblem } from '../shared/task-api'
 import { readReport, readStart, sendWithoutName, uploadPhoto, type IncidentStart } from './api'
 import { takeIncidentOffer, type IncidentOffer } from './handoff'
 import {
-  EMERGENCY,
   EMPTY_DRAFT,
   helpCallName,
   hurtCallOf,
@@ -529,7 +529,7 @@ export function FloorIncident() {
 
   const kept = start ? (start.asOf ?? null) : null
   const emergency = {
-    number: start?.value.emergency.number ?? EMERGENCY,
+    number: start?.value.emergency.number ?? numberHere(me.device.id),
     dials: (me.device.mode ?? store.device?.device.mode) === 'PHONE',
     firstAiders: start?.value.emergency.firstAiders ?? null,
     asOf: online ? null : kept,
