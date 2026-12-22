@@ -1,4 +1,5 @@
 import type { SessionEndReason } from '@nexus/factory-db'
+import { isKept } from '@nexus/factory-domain/auth/portal/session'
 import { deviceOf, type SessionPlace } from '@nexus/factory-domain/auth/sessions/device'
 import { idleEndAfter, SECURITY_DEFAULTS, sessionLengthsMs } from '@nexus/factory-domain/auth/sessions/lengths'
 import { newId } from '@nexus/factory-domain/core/ids'
@@ -133,5 +134,23 @@ export async function endSessions(
     where: { userId: input.userId, revokedAt: null, ...(input.exceptSessionId ? { id: { not: input.exceptSessionId } } : {}) },
     data: { revokedAt: input.now, revokedReason: input.reason },
   })
+  return count
+}
+
+/**
+ * Ends every portal session of a party's people (its portal goes off, it is blocked or archived): a kept one would else sleep and be in
+ * again, without a password, when the door opens once more. An office person's preview is their own session and stays.
+ */
+export async function endPartySessions(tx: CommandTx, input: { readonly partyId: string; readonly now: Date }): Promise<number> {
+  const { count } = await tx.session.updateMany({ where: { partyId: input.partyId, audience: 'PARTNER', previewOfPartyId: null, revokedAt: null }, data: { revokedAt: input.now, revokedReason: 'ENDED_BY_ADMIN' } })
+  return count
+}
+
+/** Ends every kept portal session of the tenant (the company no longer lets its customers' people stay): allowed again later, none of them wakes. */
+export async function endKeptSessions(tx: CommandTx, input: { readonly now: Date }): Promise<number> {
+  const open = await tx.session.findMany({ where: { audience: 'PARTNER', previewOfPartyId: null, revokedAt: null, absoluteExpiresAt: { gt: input.now } }, select: { id: true, createdAt: true, absoluteExpiresAt: true } })
+  const ids = open.filter(isKept).map((row) => row.id)
+  if (ids.length === 0) return 0
+  const { count } = await tx.session.updateMany({ where: { id: { in: ids }, revokedAt: null }, data: { revokedAt: input.now, revokedReason: 'ENDED_BY_ADMIN' } })
   return count
 }

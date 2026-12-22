@@ -47,6 +47,9 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
   only) and sends it on, or to its first visit; `PortalSignIn.tsx` is the container (the proof of work in `pow.ts` only after
   a 429 `challenge`), `model.ts` the rules, `view/PortalSignInView.tsx` the view (DS CodeInput, EndState). Catalogue
   `portal-signin` (+ `ds-words`).
+- `src/app/(portal)/p/welcome/` — `/p/welcome#token=pi1.…`, the first visit by the invitation's own link (the same container and words as the sign-in:
+  `view/WelcomeStep.tsx`): read without using it, a customer's person chooses a password, the portal rules in place, Start; `#token=pr1.…`: a link for a
+  new password (`view/NewPasswordStep.tsx`). The sign-in asks e-mail and password, or sends a code (only while mail can go). A person who may not come in yet reads why; the link stays good.
 - Office entries — `/w/<company>` and each area's own address (`/home`, `/admin`; the rail and the brand link go
   there) — redirect on the server to the first page the person may open, in navigation order, among the BUILT pages
   (`shell/office/office-entry.ts`, `OFFICE_PAGES` in shell/nav/office-nav.ts); none built: My profile. A step that
@@ -117,6 +120,16 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
   / `?thread=new` / `#messages` show the conversation on arrival (`portalArrivalOf`; `tabOrFirst` maps a removed tab). The
   generic page (`RecordPage.tsx`, `view/RecordView.tsx`) = the summary (GET /records/:type/:id/summary, partner view) beside the
   conversation. `usePortalRecordFrame()`: PortalThread reports its new count and marks read only while on screen.
+- `src/app/(portal)/p/unsubscribe/` — `/p/unsubscribe#token=…`, the link of every portal notification mail: whose mail, one press stops it, the way back.
+  `src/app/mail-links.vitest.test.ts` reads every address the API's mails carry and fails when one has no page here.
+- `src/areas/sales/customers/new-brand/` — "New brand…" (catalogue `new-brand`): ONE window for a brand (or a shop, a club, one rider), the person who
+  orders and their login; it took the place of New customer. `NewBrand.tsx` the container (one press proves the code and makes everything),
+  `LinkWindow.tsx` the link's window every first link is shown in once (WhatsApp, copy, stop). Doors: the Customers page (`?new=1`), the search
+  (office-nav `PALETTE_ACTS`), All settings and Users (`view/LoginsDoor.tsx`).
+- `src/areas/sales/customers/logins/` — who can sign in (catalogue `logins`; one read, `GET /partners/logins`): `LoginsList` = Customers › Logins
+  (`?tab=logins`, `show=<filter>`), every brand, also one where nobody signs in; `LoginsCard` = one organisation, on a customer's People and on a
+  supplier's Portal access (it took the place of the people table there and answers `?invite=`). One state per person and its next act as a button
+  (`model.ts rowActs`), one window for every act with the code asked inside it only when the last one is old, Undo where the server has a counter-act.
 - `src/areas/sales/customers/portal/` — Portal access in the office (B-W2b-180; SCR-033-portal, SCR-057-portal): ONE tab both party
   records mount through the `portal` slot (`?tab=portal`; partners.view): the portal's switch, people at most, roles offered,
   What they see (`POST /partners/:id/preview`, then `/p/<code>` in a new

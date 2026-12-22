@@ -336,21 +336,23 @@ describe('the W2b-3 golden flow: a customer, a tannery and a workshop online, an
 
   it('A01 the sales office opens P1’s portal and invites a buyer; a scanner opening the sign-in link first burns nothing, Continue signs the buyer in; the first visit takes the terms', async () => {
     R.buyer = await partnerOf('buyer', 'customer', id('party:P1'), 'giulia.golden@brand-p1.example')
-    // REFUSAL: the portal is off (the seeds ship every portal off): the right code is refused in words.
+    // The seeds ship every portal off: the first invitation switches this one on.
     await stepped(w, P.sales)
     const invited = await invite(P.sales, R.buyer, { displayName: 'Giulia Golden', roleKey: 'customer-buyer' })
     expect(invited.invitation.roleKeys).toEqual(['customer-buyer', 'partner-comment', 'partner-upload', 'partner-approve'])
-    expect(textOf(mailsOf('auth.portal_invitation', R.buyer.email)[0]!.raw)).toContain(`/p/signin?tenant=${w.tenant.slug}&company=SCA`)
+    expect(textOf(mailsOf('auth.portal_invitation', R.buyer.email)[0]!.raw)).toContain('/p/welcome#token=')
+    const opened = await ok(P.sales, 'GET', `/partners/${id('party:P1')}`)
+    expect(opened.settings).toMatchObject({ portalOn: true })
+    // REFUSAL: the office closes the door again: the right code is refused in words, and it is not used up.
+    await stepped(w, P.sales)
+    await ok(P.sales, 'POST', `/partners/${id('party:P1')}/settings`, { portalOn: false, version: opened.settings.version })
     expect((await call(R.buyer.browser, 'POST', '/portal/signin/start', { tenant: w.tenant.slug, company: 'SCA', email: R.buyer.email })).status).toBe(200)
     await w.h.auth.settled()
     const off = await call(R.buyer.browser, 'POST', '/portal/signin/code', { tenant: w.tenant.slug, company: 'SCA', email: R.buyer.email, code: mailedCode(w.h, R.buyer.email)!.code })
     expect(off.status, JSON.stringify(off.body)).toBe(403)
     expect(pathsOf(off.body)).toEqual(['access/PORTAL_OFF'])
     await openPortal(P.sales, id('party:P1'), { allowedRoleKeys: ['customer-buyer', 'customer-viewer', 'customer-finance', 'customer-quality'] })
-    // A new code a minute per address: the clock moves on (the harness clock: sessions and codes, never the server's today).
-    w.h.clock.advance(61_000)
-    expect((await call(R.buyer.browser, 'POST', '/portal/signin/start', { tenant: w.tenant.slug, company: 'SCA', email: R.buyer.email })).status).toBe(200)
-    await w.h.auth.settled()
+    // The same mail works as soon as the door is open: the refusal used nothing.
     const mailed = mailedCode(w.h, R.buyer.email)!
     // The mail's scanner opens the link first: the preview names the portal and the address and uses nothing.
     for (let scan = 0; scan < 2; scan++) {

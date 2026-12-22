@@ -129,6 +129,8 @@ export interface OverviewViewModel {
   notice?: SetupNotice | null
   /** B-W2a-36: Needs attention (GET /admin/security/attention); absent: the section is not drawn. */
   attention?: SecurityRead<Attention>
+  /** The door to the customers' logins (New brand…, See the logins): what this reader may do; absent: not drawn. */
+  logins?: { readonly mayMake: boolean; readonly maySee: boolean }
 }
 
 /** `made`: what "Fill in" made; `said`: a key of `products-route` (a department act, in the departments window's own words); `problem`: a key of `admin`. */

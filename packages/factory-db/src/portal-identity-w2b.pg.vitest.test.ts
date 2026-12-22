@@ -16,8 +16,9 @@ import { loadOwnership, loadSchema } from './tools'
  *   - grants: the partner role reads only the User and Session rows of its own party, never a credential or an address hash,
  *     and writes nothing; it reaches no invitation, role, assignment, code, portal setting, branding or terms acknowledgement;
  *     every party's portal ships OFF, production progress OFF (Owner answer C1);
- *   - partner users (one party, a kind that fits it, never a password: Owner answer C3; a guest's access ends), partner
- *     sessions (bound to the person's party, 30 minutes idle, 12 hours at most; office previews), partner invitations;
+ *   - partner users (one party, a kind that fits it; a password only for a customer's people; a guest's access ends), partner
+ *     sessions (bound to the person's party, 30 minutes idle, 12 hours at most, a customer's kept one 30 days; office previews),
+ *     partner invitations;
  *   - the PARTNER role audience (at most the price grain) and assignments bound to the person's own party;
  *   - sign-in codes: 15 minutes, 5 tries, hashes only, one live per person and purpose, never opened again once dead;
  *   - portal settings, company branding, the portal terms acknowledged append-only.
@@ -166,7 +167,7 @@ describe('grants and the seed', () => {
 })
 
 describe('partner users', () => {
-  it('one party and a fitting kind, never a password, a guest with an end of access; office people have none of it', async () => {
+  it('one party and a fitting kind, a guest with an end of access; office people have none of it', async () => {
     expect(await partnerUser(A.p1)).toBeTruthy()
     expect(await partnerUser(A.p2, { partnerKind: 'SUPPLIER' })).toBeTruthy()
     expect(await partnerUser(A.p2, { partnerKind: 'SUBCONTRACTOR', status: 'INVITED' })).toBeTruthy()
@@ -175,8 +176,7 @@ describe('partner users', () => {
     await expect(partnerUser(A.p1, { partnerKind: 'GUEST', accessUntil: iso(Date.now() + 86_400_000) })).rejects.toThrow(/a guest login a consultant/)
     await expect(partnerUser(A.p1, { partyId: null })).rejects.toThrow(/names their party and their partner kind/)
     await expect(partnerUser(A.p1, { partnerKind: null })).rejects.toThrow(/names their party and their partner kind/)
-    await expect(partnerUser(A.p1, { passwordHash: '$scrypt$ln=15,r=8,p=1$c2FsdA$aGFzaA' })).rejects.toThrow(/e-mail code only, never a password/)
-    await expect(partnerUser(A.p1, { mustChangePassword: true })).rejects.toThrow(/never a password/)
+    await expect(partnerUser(A.p1, { mustChangePassword: true })).rejects.toThrow(/never asked for a forced change/)
     // A guest: an outside adviser (a CONSULTANT party), always time-boxed.
     const consultant = randomUUID()
     await insert(office(), 'Party', { id: consultant, code: `T-CONS-${consultant.slice(0, 6)}`, kind: 'ORGANISATION', legalName: 'Test Studio', roles: ['CONSULTANT'] })
@@ -188,12 +188,35 @@ describe('partner users', () => {
     await expect(update('User', A.member, { accessUntil: iso(Date.now() + 86_400_000) })).rejects.toThrow(/office person .* has no party, partner kind or end of access/)
   })
 
-  it('the audience and the party never change; a partner person never gets a password later', async () => {
+  it('a password: a customer\'s person may have one, with the day it was set; a supplier\'s, a workshop\'s and an adviser\'s never', async () => {
+    const password = { passwordHash: '$scrypt$ln=15,r=8,p=1$c2FsdA$aGFzaA', passwordChangedAt: new Date().toISOString() }
+    const buyer = await partnerUser(A.p1, password)
+    expect(await update('User', buyer, { passwordHash: '$scrypt$other' })).toBe(1)
+    await expect(update('User', buyer, { passwordChangedAt: null })).rejects.toThrow(/come together, both or neither/)
+    expect(await update('User', buyer, { passwordHash: null, passwordChangedAt: null })).toBe(1)
+    await expect(partnerUser(A.p1, { passwordHash: password.passwordHash })).rejects.toThrow(/come together, both or neither/)
+    const consultant = randomUUID()
+    await insert(office(), 'Party', { id: consultant, code: `T-CONS-${consultant.slice(0, 6)}`, kind: 'ORGANISATION', legalName: 'Test Studio', roles: ['CONSULTANT'] })
+    const until = iso(Date.now() + 30 * 86_400_000)
+    for (const [partyId, kind, more] of [[A.p2, 'SUPPLIER', {}], [A.p2, 'SUBCONTRACTOR', {}], [consultant, 'GUEST', { accessUntil: until }]] as const) {
+      await expect(partnerUser(partyId, { partnerKind: kind, ...more, ...password }), kind).rejects.toThrow(/never a password/)
+      const person = await partnerUser(partyId, { partnerKind: kind, ...more })
+      await expect(update('User', person, password), kind).rejects.toThrow(/never a password/)
+      await expect(update('User', person, { passwordHash: password.passwordHash }), kind).rejects.toThrow(/never a password/)
+    }
+    // A party that is a customer and a supplier: whoever moves to the supplier's portal loses the password first.
+    const both = randomUUID()
+    await insert(office(), 'Party', { id: both, code: `T-BOTH-${both.slice(0, 6)}`, kind: 'ORGANISATION', legalName: 'Test Both', roles: ['CUSTOMER', 'SUPPLIER'] })
+    const person = await partnerUser(both, password)
+    await expect(update('User', person, { partnerKind: 'SUPPLIER' })).rejects.toThrow(/never a password/)
+    expect(await update('User', person, { partnerKind: 'SUPPLIER', passwordHash: null, passwordChangedAt: null })).toBe(1)
+  })
+
+  it('the audience and the party never change', async () => {
     const id = await partnerUser(A.p1)
     await expect(update('User', id, { partyId: A.p3 })).rejects.toThrow(/stays with party/)
     await expect(update('User', id, { audience: 'OFFICE', partyId: null, partnerKind: null })).rejects.toThrow(/audience of person .* never changes/)
     await expect(update('User', A.member, { audience: 'PARTNER', partyId: A.p1, partnerKind: 'CUSTOMER' })).rejects.toThrow(/never changes/)
-    await expect(update('User', id, { passwordHash: '$scrypt$x' })).rejects.toThrow(/never a password/)
     await expect(update('User', id, { partnerKind: 'SUPPLIER' })).rejects.toThrow(/cannot use the SUPPLIER portal/)
     expect(await update('User', id, { displayName: 'Renamed', status: 'SUSPENDED', accessUntil: iso(Date.now() + 86_400_000) })).toBe(1)
     expect(await update('User', id, { accessUntil: null })).toBe(1)
@@ -207,11 +230,32 @@ describe('sessions', () => {
     await expect(partnerSession(buyer, A.p2)).rejects.toThrow(/bound to the party of its person/)
     await expect(partnerSession(buyer, A.p1, { partyId: null })).rejects.toThrow(/bound to one party/)
     await expect(partnerSession(a.actorId, A.p1)).rejects.toThrow(/bound to the party of its person/)
-    await expect(partnerSession(buyer, A.p1, { absoluteExpiresAt: iso(Date.now() + 12 * 60 * MINUTE + MINUTE) })).rejects.toThrow(/12 hours after sign-in at the latest/)
     await expect(partnerSession(buyer, A.p1, { idleExpiresAt: iso(Date.now() + 31 * MINUTE) })).rejects.toThrow(/30 minutes after its last use/)
     // An office session of a partner person: refused; of an office person with a party: refused.
     await expect(partnerSession(buyer, A.p1, { audience: 'OFFICE', partyId: null })).rejects.toThrow(/never to the Office/)
     await expect(partnerSession(a.actorId, A.p1, { audience: 'OFFICE' })).rejects.toThrow(/office session .* has no party/)
+  })
+
+  it('a kept session: 30 days at most, only of a customer\'s own person, never a preview, never made from an ordinary one', async () => {
+    const DAY = 24 * 60 * MINUTE
+    const now = Date.now()
+    const kept = { createdAt: iso(now), lastSeenAt: iso(now), idleExpiresAt: iso(now + 30 * DAY), absoluteExpiresAt: iso(now + 30 * DAY) }
+    const buyer = seeded.userIds.p1Buyer
+    const id = randomUUID()
+    expect(await partnerSession(buyer, A.p1, { id, ...kept })).toBe(1)
+    expect(await update('Session', id, { lastSeenAt: iso(now + DAY) })).toBe(1)
+    await expect(partnerSession(buyer, A.p1, { ...kept, absoluteExpiresAt: iso(now + 30 * DAY + MINUTE) })).rejects.toThrow(/30 days after sign-in at the latest/)
+    await expect(update('Session', id, { idleExpiresAt: iso(now + 31 * DAY) })).rejects.toThrow(/30 days after sign-in at the latest/)
+    // Of another party: refused as ever, kept or not.
+    await expect(partnerSession(buyer, A.p2, kept)).rejects.toThrow(/bound to the party of its person/)
+    await expect(partnerSession(a.actorId, A.p1, { ...kept, previewOfPartyId: A.p1, previewById: a.actorId })).rejects.toThrow(/office preview .* is never kept/)
+    const supplier = await partnerUser(A.p2, { partnerKind: 'SUPPLIER' })
+    const workshop = await partnerUser(A.p2, { partnerKind: 'SUBCONTRACTOR' })
+    for (const person of [supplier, workshop]) await expect(partnerSession(person, A.p2, kept)).rejects.toThrow(/only a customer's person stays signed in/)
+    await expect(partnerSession(randomUUID(), A.p1, kept)).rejects.toThrow(/is of nobody this tenant knows/)
+    const ordinary = randomUUID()
+    await partnerSession(buyer, A.p1, { id: ordinary })
+    await expect(update('Session', ordinary, { absoluteExpiresAt: iso(Date.now() + 30 * DAY) })).rejects.toThrow(/never becomes a kept one/)
   })
 
   it('an office preview names the party it shows and the office person previewing, both or neither; only an office person previews', async () => {

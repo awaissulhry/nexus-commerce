@@ -4,8 +4,10 @@ import type { PortalMailContext } from '../portal/mail'
 
 /**
  * The partner people's e-mails (B-W2b-162; PLT-006, PLT-022; Owner answer C3: e-mail codes, no password), in Italian and
- * English, pure. Neither holds a secret: the invitation names the portal's sign-in page, where the person types their
- * address and gets a code (B-W2b-159); the first sign-in accepts the invitation.
+ * English, pure. The invitation's link is one of two (`opens`): WELCOME, the invitation's own link for the first visit (a
+ * token in the address's fragment, one person, one use, until the invitation ends: the text says so and asks not to pass it on), or
+ * SIGN_IN, the portal's sign-in page (no secret), where the person types their address and gets a code. The caller makes the text in
+ * memory only: no row keeps a body.
  *
  *   auth.portal_invitation     who invited them to which company's portal, as which role, until when the invitation works
  *                              and, when there is one, the end of their access
@@ -28,8 +30,9 @@ export type PartnerMailInput =
       readonly invitedBy: string
       /** The role's name (Buyer, Orders…). */
       readonly roleName: string
-      /** The portal's sign-in page. */
+      /** The first visit's own link, or the portal's sign-in page (`opens`). */
       readonly link: string
+      readonly opens: 'WELCOME' | 'SIGN_IN'
       readonly expiresAt: Date
       readonly accessUntil: Date | null
     }
@@ -55,6 +58,7 @@ const WORDS = {
     invite: (by: string, portal: string, organisation: string, role: string) =>
       `${by} vi ha invitato al portale ${portal} per ${organisation}, con il ruolo ${role}.`,
     how: "Aprite il portale e scrivete questo indirizzo e-mail: vi inviamo un codice di 6 cifre per entrare. Non serve una password.",
+    welcome: 'Aprite il link qui sotto per entrare la prima volta. Funziona una volta sola ed è solo per voi: non inoltratelo.',
     button: 'Apri il portale',
     inviteExpires: (when: string) => `L'invito vale fino al ${when}.`,
     accessUntil: (when: string) => `Il vostro accesso dura fino al ${when}.`,
@@ -69,6 +73,7 @@ const WORDS = {
     invite: (by: string, portal: string, organisation: string, role: string) =>
       `${by} invited you to the ${portal} portal for ${organisation}, as ${role}.`,
     how: 'Open the portal and type this e-mail address: we send you a 6-digit code to sign in. No password is needed.',
+    welcome: 'Open the link below for your first visit. It works once and is only for you: please do not pass it on.',
     button: 'Open the portal',
     inviteExpires: (when: string) => `The invitation works until ${when}.`,
     accessUntil: (when: string) => `Your access lasts until ${when}.`,
@@ -95,7 +100,7 @@ export function composePartnerMail(input: PartnerMailInput, context: PortalMailC
     if (!link) throw new Error('A portal invitation needs an http(s) link.')
     const lines = [
       words.invite(input.invitedBy, input.portalName, input.organisation, input.roleName),
-      words.how,
+      input.opens === 'WELCOME' ? words.welcome : words.how,
       words.inviteExpires(formatExpiry(input.expiresAt, context.locale, context.timeZone)),
       ...(input.accessUntil ? [words.accessUntil(formatExpiry(input.accessUntil, context.locale, context.timeZone))] : []),
       words.inviteIgnore,

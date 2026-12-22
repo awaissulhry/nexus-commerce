@@ -16,6 +16,22 @@ export function roleChoiceOf(role: OfferedRole, roleWords: Translate, t: Transla
   return { key: role.key, name: roleWords(`role.${role.key}`), sees: known ? sees(key) : t(role.seesPrices ? 'role.sees.withPrices' : 'role.sees.noPrices'), seesPrices: role.seesPrices, admin: role.admin }
 }
 
+/** The person's own password in one line: since when, and whether a link from the factory set it, or the one before it. */
+export function passwordLine(password: { readonly changedAt: string | null; readonly helped: { readonly by: string; readonly at: string } | null }, t: Translate, day: (iso: string) => string): string {
+  const { changedAt, helped } = password
+  if (changedAt === null) return t('password.none')
+  if (helped === null) return t('password.since', { date: day(changedAt) })
+  // The link's use is written in the same command as the password it set.
+  const now = Math.abs(new Date(changedAt).getTime() - new Date(helped.at).getTime()) < 5_000
+  return t(now ? 'password.helpedNow' : 'password.helpedBefore', { date: day(changedAt), before: day(helped.at), person: helped.by })
+}
+
+/** A device that was signed out after wrong passwords in a row, in one line; null: none. */
+export function thrownOutLine(thrownOut: { readonly at: string; readonly where: string | null } | null, t: Translate, day: (iso: string) => string): string | null {
+  if (thrownOut === null) return null
+  return t(thrownOut.where ? 'password.thrownOutFrom' : 'password.thrownOut', { date: day(thrownOut.at), where: thrownOut.where ?? '' })
+}
+
 /** A failure in our words (never the API's English). */
 export function failedWords(error: unknown, t: Translate): string {
   if (!isApiError(error)) return t('failed.network')
@@ -45,6 +61,15 @@ export function stepUpStartFailed(error: unknown, t: Translate): string {
   if (isApiError(error) && error.kind === 'rate_limited') return t('stepUp.wait')
   if (isApiError(error) && error.kind === 'unavailable' && error.code === 'not_ready') return t('stepUp.mailOff')
   return t('stepUp.sendFailed')
+}
+
+/** A refused own password: wrong, or a wait after 5 wrong ones. */
+export function passwordWords(error: unknown, t: Translate): string {
+  if (!isApiError(error)) return t('failed.network')
+  const path = error.issues.map(issuePath).find((value) => value.startsWith('password')) ?? ''
+  if (path === 'password/ENDED') return t('stepUp.passwordEnded')
+  if (path === 'password/LOCKED' || error.kind === 'rate_limited') return t('stepUp.passwordWait')
+  return path === 'password' ? t('stepUp.passwordWrong') : failedWords(error, t)
 }
 
 export function stepUpWords(error: unknown, t: Translate): string {

@@ -300,6 +300,13 @@
       "files": {
         "expiryDue": "{kind} on {record} expires on {title}"
       },
+      "partners": {
+        "triesEnded": "Wrong password many times in the open portal of {title} of {record}. That device is signed out: ask them if a phone is lost",
+        "linkAsked": "Somebody asks for a new link for {title} of {record}: send it only to the number or address you know",
+        "cameIn": "First visit: {title} of {record} is in the portal",
+        "cameInFrom": "First visit: {title} of {record} is in the portal ({what})",
+        "loginNowPossible": "The portal rules are published: give {title} of {record} a login"
+      },
       "links": {
         "renewAsked": "The link you sent for {record} no longer opens: its holder asks for a new one",
         "renewAskedNote": "The link you sent for {record} no longer opens: its holder asks for a new one (\"{title}\")"

@@ -130,6 +130,13 @@ export const MESSAGE_TEMPLATES = {
   'notifications.files.expiryDue': { en: '{kind} on {record} expires on {title}', it: '{kind} su {record} scade il {title}' },
   // B-W2b-F17 (platform/links/notices.ts): the holder of a dead link with no renewer asked for a new one, told to the person
   // who made the link (SYSTEM), with the reader's note as {title} when they wrote one. No new link was made.
+  // The logins of customers, suppliers and workshops (platform/auth/partners/notices.ts), to the office person who made the link or the
+  // customer ({record}: the organisation; {title}: the person; {what}: the device and the place of the visit).
+  'notifications.partners.cameIn': { en: 'First visit: {title} of {record} is in the portal', it: 'Primo ingresso nel portale: {title} di {record}' },
+  'notifications.partners.cameInFrom': { en: 'First visit: {title} of {record} is in the portal ({what})', it: 'Primo ingresso nel portale: {title} di {record} ({what})' },
+  'notifications.partners.linkAsked': { en: 'Somebody asks for a new link for {title} of {record}: send it only to the number or address you know', it: 'È stato chiesto un nuovo link per {title} di {record}: mandalo solo al numero o all’indirizzo che conosci' },
+  'notifications.partners.triesEnded': { en: 'Wrong password many times in the open portal of {title} of {record}. That device is signed out: ask them if a phone is lost', it: 'Password sbagliata più volte nel portale aperto di {title} di {record}. Quel dispositivo è scollegato: chiedi se manca un telefono' },
+  'notifications.partners.loginNowPossible': { en: 'The portal rules are published: give {title} of {record} a login', it: 'Le regole del portale sono pubblicate: ora puoi dare un accesso a {title} di {record}' },
   'notifications.links.renewAsked': { en: 'The link you sent for {record} no longer opens: its holder asks for a new one', it: 'Il link che hai mandato per {record} non si apre più: chi lo ha ricevuto ne chiede uno nuovo' },
   'notifications.links.renewAskedNote': { en: 'The link you sent for {record} no longer opens: its holder asks for a new one ("{title}")', it: 'Il link che hai mandato per {record} non si apre più: chi lo ha ricevuto ne chiede uno nuovo ("{title}")' },
   // B-W2b-226 (modules/product/changes/notices.ts): a new change request to who triages it and the style's owner ({title}: the

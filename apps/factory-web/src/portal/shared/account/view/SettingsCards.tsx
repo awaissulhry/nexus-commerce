@@ -1,7 +1,7 @@
 'use client'
 
 import { useId } from 'react'
-import { Lock, LogOut, Monitor, ShieldCheck, Smartphone } from 'lucide-react'
+import { KeyRound, Lock, LogOut, Monitor, ShieldCheck, Smartphone } from 'lucide-react'
 import { Banner, SummaryTable } from '@nexus/ui/components'
 import { Button, Pill, SegmentedControl, Toggle } from '@nexus/ui/primitives'
 import { EditModeBar } from '../../../../lib/i18n/ds-parts'
@@ -105,15 +105,18 @@ export function EmailCard({ model, slow, actions }: { model: EmailCardModel; slo
 // ── Sign-in and sessions ─────────────────────────────────────────────────────────────────────────────────────────────────
 export interface SecurityCardModel {
   state: CardState
-  sessions: readonly (SessionRow & { started: string; lastSeen: string })[]
+  sessions: readonly (SessionRow & { started: string; lastSeen: string; /** "Keep me signed in": until this day. */ kept?: string | null })[]
+  /** The person's own password; null or absent: they sign in with a code by e-mail only. */
+  password?: { readonly set: boolean; /** "Since 22/12/2026, with a link from Sam Sales". */ readonly line: string; /** A device was signed out after wrong passwords: what to do. */ readonly alarm?: string | null } | null
   /** The other live sessions (Sign out the others needs one). */
   others: number
   readOnly: boolean
 }
 
-export function SecurityCard({ model, slow, onEndOthers, onRetry }: { model: SecurityCardModel; slow?: boolean; onEndOthers?: (() => void) | undefined; onRetry?: (() => void) | undefined }) {
+export function SecurityCard({ model, slow, onEndOthers, onRetry, onPassword }: { model: SecurityCardModel; slow?: boolean; onEndOthers?: (() => void) | undefined; onRetry?: (() => void) | undefined; onPassword?: (() => void) | undefined }) {
   const t = useT('portal-account')
   const twoStepWhy = useId()
+  const { password } = model
   const device = (row: SessionRow) => t('security.device', { browser: t(`security.browser.${row.browser}`), system: t(`security.system.${row.system}`) })
   const held = model.readOnly ? t('held.preview') : model.others === 0 ? t('held.noOthers') : null
   return (
@@ -132,6 +135,20 @@ export function SecurityCard({ model, slow, onEndOthers, onRetry }: { model: Sec
       }
     >
       <div className="fw-pacc-security">
+        {password?.alarm && !model.readOnly ? <Banner tone="warning">{password.alarm}</Banner> : null}
+        {password && !model.readOnly ? (
+          <div className="fw-pacc-twostep">
+            <span className="fw-pacc-twostep-text">
+              <span className="fw-pacc-strong">
+                <KeyRound size={15} aria-hidden /> {t('password.title')}
+              </span>
+              <span className="fw-pacc-muted">{password.line}</span>
+            </span>
+            <Button size="sm" onClick={() => onPassword?.()}>
+              {t(password.set ? 'password.change' : 'password.set')}
+            </Button>
+          </div>
+        ) : null}
         {model.readOnly ? (
           <p className="fw-pacc-muted">{t('security.preview')}</p>
         ) : (
@@ -149,6 +166,7 @@ export function SecurityCard({ model, slow, onEndOthers, onRetry }: { model: Sec
                   {row.phone ? <Smartphone size={15} aria-hidden /> : <Monitor size={15} aria-hidden />}
                   <span>{device(row)}</span>
                   {row.current ? <Pill tone="info">{t('security.thisOne')}</Pill> : null}
+                  {row.kept ? <span className="fw-pacc-muted">{t('security.keptUntil', { date: row.kept })}</span> : null}
                 </span>,
                 row.started,
                 row.current ? t('security.now') : row.lastSeen,
@@ -156,14 +174,14 @@ export function SecurityCard({ model, slow, onEndOthers, onRetry }: { model: Sec
             }))}
           />
         )}
-        <p className="fw-pacc-muted">{t('security.timeouts')}</p>
+        <p className="fw-pacc-muted">{t(password ? 'security.timeoutsPassword' : 'security.timeouts')}</p>
         <div className="fw-pacc-twostep">
           <span className="fw-pacc-twostep-text">
             <span className="fw-pacc-strong">
               <ShieldCheck size={15} aria-hidden /> {t('security.twoStep')}
             </span>
             <span id={twoStepWhy} className="fw-pacc-muted">
-              {t('security.twoStepHeld')}
+              {t(password?.set ? 'security.twoStepHeldPassword' : 'security.twoStepHeld')}
             </span>
           </span>
           <Toggle checked={false} disabled aria-label={t('security.twoStep')} aria-describedby={twoStepWhy} />

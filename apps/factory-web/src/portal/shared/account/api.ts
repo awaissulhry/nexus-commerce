@@ -121,9 +121,17 @@ export const assignTask = (api: ApiClient, task: { id: string; version: number }
 export const startStepUp = (api: ApiClient) => api.post('/portal/step-up/start', { body: {}, schema: z.object({ status: z.literal('sent'), to: z.string(), expiresInSeconds: z.number(), resendAfterSeconds: z.number() }) })
 export const proveStepUp = (api: ApiClient, code: string) => api.post('/portal/step-up', { body: { code }, schema: z.object({ stepUpUntil: z.string() }) })
 
+/** The own password instead of a code. */
+export const proveStepUpByPassword = (api: ApiClient, password: string) => api.post('/portal/step-up/password', { body: { password }, schema: z.object({ stepUpUntil: z.string() }) })
+/** The person's own new password (after a step-up); every other device is signed out. */
+export const changePassword = (api: ApiClient, password: string) => api.post('/portal/me/password', { body: { password }, schema: z.object({ changed: z.literal(true), sessionsEnded: z.number() }) })
+
 // ── the person's own sessions (B-W2b-196: platform/auth/portal/self.ts) ──────────────────────────────────────────────────
-const session = z.object({ id: z.string(), current: z.boolean(), createdAt: z.string(), lastSeenAt: z.string(), idleExpiresAt: z.string(), absoluteExpiresAt: z.string(), userAgent: z.string().nullable() })
+const session = z.object({ id: z.string(), current: z.boolean(), createdAt: z.string(), lastSeenAt: z.string(), idleExpiresAt: z.string(), absoluteExpiresAt: z.string(), userAgent: z.string().nullable(), kept: z.boolean().optional() })
 export type PortalSessionRow = z.infer<typeof session>
-export const sessionsSchema = z.object({ sessions: z.array(session) })
+/** `password` null: a person who signs in with codes only (a supplier's, a workshop's, an adviser's). */
+const ownPassword = z.object({ changedAt: z.string().nullable(), /** In these 90 days a link from the factory set a password: who gave it, and when it was used. */ helped: z.object({ by: z.string(), at: z.string() }).nullable(), /** In these 90 days a device was signed out after wrong passwords in a row. */ thrownOut: z.object({ at: z.string(), where: z.string().nullable() }).nullable() })
+export type OwnPassword = z.infer<typeof ownPassword>
+export const sessionsSchema = z.object({ password: ownPassword.nullable().optional(), sessions: z.array(session) })
 export const fetchSessions = (api: ApiClient, signal?: AbortSignal) => api.get('/portal/sessions', { schema: sessionsSchema, signal })
 export const endOtherSessions = (api: ApiClient) => api.post('/portal/sessions/end-others', { body: {}, schema: z.object({ ended: z.number() }), idempotencyKey: newIdempotencyKey() })

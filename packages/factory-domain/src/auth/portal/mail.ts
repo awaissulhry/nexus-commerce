@@ -11,10 +11,12 @@ import type { Locale } from '../../email/rules'
  *                         ask: nobody can sign in without the code"
  *   auth.portal_step_up   the code that confirms a sensitive act in an open portal session
  *
+ *   auth.portal_tries_ended   a device was signed out after wrong passwords in a row: no code, no link, what to do
+ *
  * The template keys start with `auth.`: the mail delivery log shows them as sign-in mail (platform/email-out/delivery).
  */
 
-export const PORTAL_MAIL_TEMPLATES = { sign_in: 'auth.portal_sign_in', step_up: 'auth.portal_step_up' } as const
+export const PORTAL_MAIL_TEMPLATES = { sign_in: 'auth.portal_sign_in', step_up: 'auth.portal_step_up', tries_ended: 'auth.portal_tries_ended' } as const
 
 export type PortalMailInput =
   | {
@@ -32,6 +34,13 @@ export type PortalMailInput =
       readonly portalName: string
       readonly code: string
       readonly expiresAt: Date
+    }
+  | {
+      readonly template: 'auth.portal_tries_ended'
+      readonly recipientName: string
+      readonly portalName: string
+      /** How many wrong passwords in a row. */
+      readonly tries: number
     }
 
 export interface PortalMailContext {
@@ -60,6 +69,10 @@ const WORDS = {
     stepUpCode: (portal: string) => `ecco il codice per confermare un'operazione sul portale ${portal}:`,
     stepUpExpires: (when: string) => `Il codice vale una sola volta, fino al ${when}.`,
     stepUpIgnore: 'Se non stavate usando il portale, avvisate subito il vostro contatto: qualcuno potrebbe usare il vostro accesso.',
+    triesSubject: (portal: string) => `Password sbagliata più volte - portale ${portal}`,
+    triesWhat: (portal: string, tries: number) => `su un dispositivo già collegato con il vostro accesso al portale ${portal} è stata scritta ${tries} volte di seguito una password sbagliata. Abbiamo scollegato quel dispositivo.`,
+    triesYou: 'Eravate voi? Allora accedete di nuovo: la vostra password è sempre la stessa.',
+    triesNotYou: 'Non eravate voi? Accedete, aprite «Account», cambiate la password e avvisate il vostro contatto: qualcuno potrebbe avere un vostro telefono o computer.',
   },
   en: {
     hello: (name: string) => `Hello ${name},`,
@@ -73,6 +86,10 @@ const WORDS = {
     stepUpCode: (portal: string) => `here is your code to confirm an action on the ${portal} portal:`,
     stepUpExpires: (when: string) => `The code works once, until ${when}.`,
     stepUpIgnore: 'If you were not using the portal, tell your contact at once: someone may be using your access.',
+    triesSubject: (portal: string) => `Wrong password many times - ${portal} portal`,
+    triesWhat: (portal: string, tries: number) => `on a device that was signed in to the ${portal} portal as you, a wrong password was typed ${tries} times in a row. We signed that device out.`,
+    triesYou: 'Was it you? Then sign in again: your password is still the same.',
+    triesNotYou: 'Was it not you? Sign in, open Account, change the password and tell your contact: somebody may have a phone or computer of yours.',
   },
 } as const
 
@@ -86,11 +103,15 @@ const page = (inner: string): string =>
 
 /** The subject, text and HTML of one portal mail. Throws on a code that is not six digits or a link that is not http(s). */
 export function composePortalMail(input: PortalMailInput, context: PortalMailContext): PortalMail {
-  if (!/^\d{6}$/.test(input.code)) throw new Error('A portal mail carries a 6-digit code.')
   const words = WORDS[context.locale]
   const footer = footerOf(context.company, context.privacyUrl, context.locale)
-  const when = formatExpiry(input.expiresAt, context.locale, context.timeZone)
   const hello = words.hello(input.recipientName)
+  if (input.template === 'auth.portal_tries_ended') {
+    const said = [hello, words.triesWhat(input.portalName, input.tries), words.triesYou, words.triesNotYou]
+    return { subject: words.triesSubject(input.portalName), text: [...said, footer.text].join('\n\n'), html: page(said.map(paragraph).join('') + footer.html) }
+  }
+  if (!/^\d{6}$/.test(input.code)) throw new Error('A portal mail carries a 6-digit code.')
+  const when = formatExpiry(input.expiresAt, context.locale, context.timeZone)
 
   if (input.template === 'auth.portal_sign_in') {
     const link = safeUrl(input.link)

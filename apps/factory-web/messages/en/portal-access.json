@@ -110,6 +110,7 @@
     "blocked": "This organisation is blocked or archived: unblock it before its people get access.",
     "officeAddress": "This address belongs to a person of the office. A portal account needs another address.",
     "otherOrganisation": "This address belongs to a person of another organisation: one address is one account.",
+    "otherOrganisationEnded": "This address was the login of a person of another organisation. That login was taken away, but the address stays with it. Use another address.",
     "alreadyIn": "This person already has access (or is suspended): change their role instead.",
     "rolesNotReady": "The portal roles are not set up yet: an administrator brings the role templates up to date (Admin › Roles & permissions).",
     "noKind": "This organisation has no portal: in its roles it is neither a customer, a brand, a supplier, a workshop nor an adviser.",
@@ -121,7 +122,9 @@
     "accessUntil": "The end of access must be a day after today (an adviser's access always ends).",
     "capability": "That role does not allow what was ticked.",
     "email": "Check the e-mail address.",
-    "noTerms": "The portal terms of this company are not published yet (Admin › Privacy & notices): nobody can be invited before."
+    "noTerms": "The portal terms of this company are not published yet (Admin › Privacy & notices): nobody can be invited before.",
+    "portalOff": "The portal of this organisation was switched off just now. Open the window again: it says who comes back with it.",
+    "portalOffNoRight": "The portal of this organisation is off, and you may not switch it on. Ask an administrator."
   },
   "stepUp": {
     "title": "Confirm with a fresh code",
@@ -170,7 +173,7 @@
     "off": "Off",
     "portalOn": "Portal on",
     "portalOnHint": "Their people can sign in, see what is theirs and get our e-mails.",
-    "portalOffHint": "Off: nobody of theirs signs in and nothing reaches them from the portal; links still work.",
+    "portalOffHint": "Off: all of their people are signed out now, nobody signs in and nothing reaches them from the portal; links still work.",
     "maxUsers": "People at most",
     "maxUsersHint": "Empty: no limit. {taken} invited or active now.",
     "noLimit": "No limit",
@@ -257,7 +260,8 @@
     "revoke": "Revoke the invitation",
     "suspend": "Suspend",
     "reactivate": "Reactivate",
-    "deactivate": "Deactivate"
+    "deactivate": "Deactivate",
+    "passwordLink": "A link for a new password…"
   },
   "bulk": {
     "resend_one": "Send again to 1",
@@ -307,12 +311,12 @@
   "done": {
     "settings": "The portal is saved.",
     "invited": "Invitation sent to {name} ({email}).",
-    "invitedLink": "{name} is invited. No mail can go from here yet: give them this sign-in link. It works once, for 15 minutes. You can make a new one at any time.",
+    "invitedLink": "{name} is invited. Give them this link: it works once, for 7 days. You can make a new one at any time.",
     "invitedNotSent": "{name} is invited, but the invitation mail did not go to {email}. Send the invitation again later.",
-    "linkGiven": "The sign-in link for {name} was shown once and is not shown again. For a new one: Send the invitation again, or Sign-in link… once they joined.",
+    "linkGiven": "The link for {name} was shown once and is not shown again. For a new one: Send the invitation again, or Sign-in link… once they joined.",
     "signInLink": "No mail can go from here yet: give {name} this sign-in link. It works once, for 15 minutes. You can make a new one at any time.",
-    "resendLinks_one": "No mail can go from here yet: give this person the sign-in link. It works once, for 15 minutes. You can make a new one at any time.",
-    "resendLinks_other": "No mail can go from here yet: give each of the {count} people their sign-in link. Each works once, for 15 minutes. You can make new ones at any time.",
+    "resendLinks_one": "Give this person the new link: it works once, for 7 days. The old one stopped. You can make a new one at any time.",
+    "resendLinks_other": "Give each of the {count} people their new link: each works once, for 7 days. The old ones stopped. You can make new ones at any time.",
     "resendNotSent_one": "The invitation mail did not go to 1 person. Send it again later.",
     "resendNotSent_other": "The invitation mail did not go to {count} people. Send it again later.",
     "changed": "The access of {name} is saved.",
@@ -336,7 +340,9 @@
     "supervisor": "The supervisor of {name} is saved.",
     "freeze": "The freeze rule of {name} is saved.",
     "freezeReset": "{name} follows the company’s freeze points for this field again.",
-    "previewProduction": "My production of {name} opened in a new tab, read-only, for an hour."
+    "previewProduction": "My production of {name} opened in a new tab, read-only, for an hour.",
+    "invitedSentLink": "{name} is invited and the mail went to {email}. You can give them the same link yourself too: it works once, for 7 days.",
+    "passwordLink": "Give {name} this link by hand. It works once, for 7 days: with it they choose a new password. The old one stops then."
   },
   "notice": {
     "linkFor": "Sign-in link for {name}",
@@ -345,7 +351,7 @@
   },
   "invite": {
     "title": "Invite someone from {name}",
-    "hint": "They get an e-mail and sign in with a code; no password.",
+    "hint": "They get a link for their first visit; you can give it by hand.",
     "valid": "The invite works for 7 days.",
     "go": "Send invitation",
     "name": "Name",
@@ -367,7 +373,10 @@
     "language": "Language of the invitation and the portal",
     "exists": "This address already has access to this portal.",
     "roleNeeded": "Choose a role.",
-    "roleNotOffered": "This portal does not offer that role."
+    "roleNotOffered": "This portal does not offer that role.",
+    "opens": "The portal of {name} is off. This switches it on.",
+    "opensBack_one": "The portal of {name} is off. This switches it on for everybody there: {count} person comes back too.",
+    "opensBack_other": "The portal of {name} is off. This switches it on for everybody there: {count} people come back too."
   },
   "person": {
     "title": "Access of {name}",
@@ -455,9 +464,9 @@
     "clear": "Show everyone",
     "noMatch": "Nobody matches",
     "empty": "No partner uses a portal yet",
-    "emptyHint": "Invite customers and suppliers from their Portal access tab (Sales › Customers, Purchasing › Suppliers).",
+    "emptyHint": "Make the first customer with New brand… Suppliers and workshops are invited on their own page (Purchasing › Suppliers).",
     "failed": "Couldn't load the partner people",
-    "inviteWhere": "A partner is invited from their organisation's Portal access tab: Sales › Customers or Purchasing › Suppliers."
+    "inviteWhere": "A supplier’s or a workshop’s people are invited on its own page: Purchasing › Suppliers › Portal access."
   },
   "org": {
     "title": "Organisation",

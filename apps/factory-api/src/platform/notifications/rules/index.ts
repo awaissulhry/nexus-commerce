@@ -24,6 +24,8 @@ import { RELEASE_WAIT_RULES } from '../../../modules/quality/final/notices'
 import { EXPIRY_RULES } from '../../files/expiry/notices'
 // B-W2b-F17: the holder of a dead link with no renewer asked for a new one (SYSTEM to the person who made the link).
 import { LINK_RULES } from '../../links/notices'
+// The first visit by a link (to who made it); a login that is possible now (to who made the customer).
+import { PARTNER_NOTICE_RULES } from '../../auth/partners/notices'
 // B-W2b-226: change requests and change orders (PRD-175: who triages, the style's owner, approvers, the author, supervisors).
 import { CHANGE_RULES } from '../../../modules/product/changes/notices'
 // B-W2b-307: the approval engine's requests to their deciders and the decision to who asked; an SMV change to its approvers.
@@ -91,6 +93,9 @@ export const FAN_OUT_RULES: readonly FanOutRule[] = Object.freeze([...THREAD_RUL
   ...EXPIRY_RULES,
   // B-W2b-F17: a dead link with no renewer asked for again (SYSTEM to who made the link, with the reader's note).
   ...LINK_RULES,
+  // partner_user.signed_in, the first visit (SYSTEM to who made the link); privacy.notice_published, the first portal terms (SYSTEM to who
+  // made a customer that has no login yet).
+  ...PARTNER_NOTICE_RULES,
   // B-W2b-226: a change request raised or decided; a change order's approval asked or decided, its release (SYSTEM / APPROVAL).
   ...CHANGE_RULES,
   // B-W2b-307: approval.requested (APPROVAL to its deciders), approval.decided (APPROVAL to who asked), an SMV change proposed (APPROVAL to its approvers).

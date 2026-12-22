@@ -642,7 +642,9 @@
       "copy": "Copy link",
       "copied": "Copied",
       "copyFailed": "Could not copy: select the link and copy it.",
-      "linkFor": "Sign-in link for {email}"
+      "linkFor": "Sign-in link for {email}",
+      "customers": "Only people of our office. A person of a brand or a shop gets their login on Customers:",
+      "customersAction": "New brand…"
     },
     "held": {
       "noSite": "Add a site first: a floor worker belongs to one."
@@ -2116,7 +2118,6 @@
     "portal_salesOrders_view": "See your organisation's orders: status and dates, the promised date and why it moved, what is still to ship, shipments and tracking, production progress when shared",
     "portal_purchaseOrders_view": "See our purchase orders: lines, dates, versions and what changed, a copy without prices; answer them when you may approve",
     "partners_tasks_manage": "Ask a partner for a document, an answer, measurements or progress on a record by a date; move, cancel or reopen the request",
-    "partners_tasks_manage": "Ask a partner for a document, an answer, measurements or progress on a record by a date; move, cancel or reopen the request",
     "portal_payments_view": "See what your organisation has to pay: open invoices and deposits, due dates and the statement of account",
     "portal_payments_pay": "Pay an open invoice or deposit online, by card or SEPA Direct Debit",
     "portal_customerDocuments_view": "See your organisation's documents: delivery papers, order confirmations and quotes (with prices only for roles that show prices), other shared files; preview and download them, each download recorded",
@@ -2142,7 +2143,6 @@
     "portal_addresses_view": "See your organisation's delivery addresses",
     "portal_addresses_manage": "Add or archive your organisation's delivery addresses and choose the default one",
     "portal_salesOrders_ask": "Ask the factory to change or cancel your organisation's orders within the cut-off rules, and withdraw a request while it waits",
-    "partners_tasks_manage": "Ask a partner for a document, an answer, measurements or progress on a record by a date; move, cancel or reopen the request",
     "portal_supplierDocuments_view": "See the documents we ask your organisation for, with why and by when, and your documents with our check and their expiry; send one when you may upload",
     "portal_supplierProfile_view": "See your organisation's company data, addresses and contacts, and the changes waiting for our check",
     "portal_supplierProfile_change": "Send changes of your organisation's addresses and contacts for our check; they apply once the buyer approves them",
@@ -2164,7 +2164,6 @@
     "portal_production_view": "See your organisation's orders in production: stage, expected date, health and who acts next; pieces, gates and dates and quality as far as the factory shares them",
     "portal_production_urgency": "Mark your organisation's orders in production urgent or regular within the urgent quota and before cutting, and order the urgent ones; beyond that it is an ask the factory answers",
     "portal_projects_view": "See the projects of your organisation the factory added you to: name, status and target date, your own records linked to them and the messages shared with you",
-    "partners_tasks_manage": "Ask a partner for a document, an answer, measurements or progress on a record by a date; move, cancel or reopen the request",
     "sales_measurements_view": "See measurements sent by link and open the body photos (each opening recorded)",
     "sales_measurements_manage": "Send riders a measurement link and set when their body photos are deleted",
     "sales_samples_view": "See sample rounds, their sample work orders and shipments",

@@ -95,22 +95,17 @@
     "failedTitle": "Couldn't load customers",
     "empty": {
       "title": "No customers yet",
-      "body": "Add the first one: start from its VAT number."
+      "body": "Make the first one: name, person, login, in one window."
     },
     "noAccess": {
       "title": "You don't have access to customers",
       "body": "Seeing customers needs the permission “See customers and suppliers”; ask an administrator."
     },
     "new": {
-      "action": "New customer",
-      "title": "New customer",
-      "subtitle": "A name and a code are enough. Tax details can come later.",
-      "noTaxNote": "No tax details yet: quotes and orders work without them, and VAT is added later. Add them before the first invoice.",
-      "go": "Create customer",
-      "after": "It opens on its Overview."
+      "action": "New brand…"
     },
     "keys": {
-      "new": "New customer"
+      "new": "New brand"
     },
     "archive": {
       "titleOne": "Archive {name}?",

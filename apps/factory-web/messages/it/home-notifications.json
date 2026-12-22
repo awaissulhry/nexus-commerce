@@ -300,6 +300,13 @@
       "files": {
         "expiryDue": "{kind} su {record} scade il {title}"
       },
+      "partners": {
+        "triesEnded": "Password sbagliata più volte nel portale aperto di {title} di {record}. Quel dispositivo è scollegato: chiedi se manca un telefono",
+        "linkAsked": "È stato chiesto un nuovo link per {title} di {record}: mandalo solo al numero o all’indirizzo che conosci",
+        "cameIn": "Primo ingresso nel portale: {title} di {record}",
+        "cameInFrom": "Primo ingresso nel portale: {title} di {record} ({what})",
+        "loginNowPossible": "Le regole del portale sono pubblicate: ora puoi dare un accesso a {title} di {record}"
+      },
       "links": {
         "renewAsked": "Il link che hai mandato per {record} non si apre più: chi lo ha ricevuto ne chiede uno nuovo",
         "renewAskedNote": "Il link che hai mandato per {record} non si apre più: chi lo ha ricevuto ne chiede uno nuovo (\"{title}\")"

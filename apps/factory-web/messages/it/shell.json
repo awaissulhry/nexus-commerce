@@ -291,6 +291,10 @@
     },
     "frame": {
       "topBar": "Barra superiore"
+    },
+    "act": {
+      "newBrand": "Nuovo marchio…",
+      "newBrandWords": "nuovo cliente, aggiungi cliente, crea cliente, registra un marchio, nuovo negozio, accesso cliente, crea accesso, dai un accesso, invita un cliente, invita persone di un marchio, accesso al portale"
     }
   },
   "topbar": {

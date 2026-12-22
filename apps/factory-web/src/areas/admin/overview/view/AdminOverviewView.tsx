@@ -9,6 +9,7 @@ import { AttentionSection } from '../../security/view/AttentionSection'
 import type { DepartmentTick } from '../fill'
 import { doneCount, type OverviewViewModel, type Point, type SetupNotice } from '../model'
 import { DepartmentsCard } from './DepartmentsCard'
+import { LoginsDoor } from '../../../sales/customers/new-brand/view/LoginsDoor'
 import { ReadyCard } from './ReadyCard'
 import '../setup.css'
 
@@ -60,6 +61,7 @@ function Overview({ model, actions }: { model: OverviewViewModel; actions?: Over
         <ReadyCard lists={model.lists} plan={model.plan} open={open} onShow={setOpen} onFill={actions?.onFill} onRetry={actions?.onRetry} />
         {model.departments && <DepartmentsCard rows={model.departments.rows} may={model.departments.may} busy={model.departments.busy} onTick={actions?.onTick} onSay={actions?.onSay} onAnother={actions?.onAnother} />}
       </div>
+      {model.logins && <LoginsDoor prefix={model.prefix} mayMake={model.logins.mayMake} maySee={model.logins.maySee} />}
       {model.attention && <AttentionSection attention={model.attention} prefix={model.prefix} onRetry={actions?.onAttentionRetry} onOpen={actions?.onOpen} />}
       <p className="fw-adm-hint">{t('overview.later')}</p>
     </div>

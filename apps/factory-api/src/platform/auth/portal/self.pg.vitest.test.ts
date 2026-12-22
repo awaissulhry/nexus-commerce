@@ -94,7 +94,7 @@ describe('my profile: the person’s own name and language', { timeout: SLOW_TES
     expect((await preview.post('/portal/me/profile', { displayName: 'Not me' })).status).toBe(403)
     expect((await preview.post('/portal/sessions/end-others')).status).toBe(403)
     // A preview is an office person's: it lists no portal sessions of its own.
-    expect((await preview.get('/portal/sessions')).body).toEqual({ sessions: [] })
+    expect((await preview.get('/portal/sessions')).body).toEqual({ password: null, sessions: [] })
   })
 })
 

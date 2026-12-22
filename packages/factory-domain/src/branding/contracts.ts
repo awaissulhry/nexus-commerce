@@ -100,5 +100,7 @@ export const portalSignInHead = output({
    * Absent (an older API): it can.
    */
   mailReady: z.boolean().optional(),
+  /** "Keep me signed in" is offered here (the tenant did not shorten its portal sessions). Absent (an older API): not offered. */
+  mayKeep: z.boolean().optional(),
 })
 export type PortalSignInHead = z.infer<typeof portalSignInHead>

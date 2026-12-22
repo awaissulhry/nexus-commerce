@@ -79,7 +79,7 @@ function Palette({ model, onClose, onOpenHref, onQuery }: CommandPaletteViewProp
     if (open) ask.current?.(query.trim())
   }, [open, query])
 
-  const pages = useMemo(() => model.pages.map((page) => ({ ...page, label: named(page.label), area: named(page.area) })), [model.pages, named])
+  const pages = useMemo(() => model.pages.map((page) => ({ ...page, label: named(page.label), area: named(page.area), ...(page.words ? { words: named(page.words) } : {}) })), [model.pages, named])
   const results = useMemo(() => paletteResults(query, { pages, tenantTag: model.tenantTag, records: model.records ?? null }), [query, pages, model.tenantTag, model.records])
   // The highlight belongs to the results it was moved on: new results (the search answered) start again on the first
   // one a person can open, at once, so an Enter never opens what moved under it.

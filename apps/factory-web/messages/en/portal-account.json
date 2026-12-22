@@ -36,7 +36,9 @@
     "addressRemoved_one": "The address was removed. Orders already sent keep it.",
     "addressRemoved_other": "{count} addresses were removed. Orders already sent keep them.",
     "endedOthers_one": "1 other session was signed out.",
-    "endedOthers_other": "{count} other sessions were signed out."
+    "endedOthers_other": "{count} other sessions were signed out.",
+    "password_one": "Your password is changed. {count} other device was signed out.",
+    "password_other": "Your password is changed. {count} other devices were signed out."
   },
   "failed": {
     "conflict": "Someone changed this a moment ago. We read it again: check it and try once more.",
@@ -196,7 +198,7 @@
     "title": "Make {name} an admin?",
     "what": "Admins invite and remove colleagues and change their roles.",
     "prices": "Admins see prices.",
-    "stepUp": "We ask for a code by e-mail first.",
+    "stepUp": "We ask you to confirm it’s you first.",
     "confirm": "Make admin",
     "back": "Change the role back at any time"
   },
@@ -352,7 +354,10 @@
     "twoStep": "Two-step sign-in with an authenticator app",
     "twoStepHeld": "Not offered yet: every sign-in already asks for a new code we e-mail you.",
     "failed": "We could not read your sessions.",
-    "preview": "Sessions are each person's own: a preview does not show them."
+    "preview": "Sessions are each person's own: a preview does not show them.",
+    "keptUntil": "signed in until {date}",
+    "timeoutsPassword": "A session ends after 30 minutes without use, and always after 12 hours. With “Keep me signed in” it lasts 30 days.",
+    "twoStepHeldPassword": "Not offered yet. Changes of people or of the password ask for your password again."
   },
   "endOthers": {
     "title_one": "Sign out your other session?",
@@ -372,7 +377,15 @@
     "expired": "This code no longer works. Close this and start again: we send a new code.",
     "wait": "We sent a code a moment ago: wait a minute before asking for a new one.",
     "sendFailed": "We could not send the code. Close this and try again.",
-    "mailOff": "The code comes by e-mail, and this portal cannot send e-mail yet. Ask your contact at the factory to do this for you."
+    "mailOff": "The code comes by e-mail, and this portal cannot send e-mail yet. Ask your contact at the factory to do this for you.",
+    "password": "Your password",
+    "passwordSentence": "Type your password once more. It confirms it’s you for the next 5 minutes.",
+    "passwordMissing": "Type your password.",
+    "passwordWrong": "That password is wrong.",
+    "passwordWait": "Too many wrong tries. Try again in an hour.",
+    "byCode": "Send me a code by e-mail instead",
+    "checking": "Checking…",
+    "passwordEnded": "Too many wrong passwords: this device is signed out. Sign in again."
   },
   "dialog": {
     "cancel": "Cancel"
@@ -493,5 +506,23 @@
       "customer-viewer": "Reads orders and documents",
       "customer-admin": "Everything, manages the people"
     }
+  },
+  "password": {
+    "title": "Password",
+    "change": "Change the password…",
+    "set": "Choose a password…",
+    "none": "None yet: you sign in with a code by e-mail.",
+    "since": "Yours since {date}.",
+    "changeTitle": "Change your password",
+    "setTitle": "Choose a password",
+    "current": "Your password now",
+    "new": "New password",
+    "save": "Save the password",
+    "changeWhat": "Your other devices are signed out. This one stays signed in.",
+    "setWhat": "From then on you sign in with your e-mail and this password. A code by e-mail still works.",
+    "helpedNow": "Changed on {date} with a link from {person}.",
+    "helpedBefore": "Changed on {date}. Before that, on {before}, it was set with a link from {person}.",
+    "thrownOut": "On {date} a wrong password was typed many times on a device that was signed in. That device was signed out. If it was not you, change the password.",
+    "thrownOutFrom": "On {date} a wrong password was typed many times on a device that was signed in ({where}). That device was signed out. If it was not you, change the password."
   }
 }
