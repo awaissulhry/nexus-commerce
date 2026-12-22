@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { certificateGate, garmentRequest, type GateCover, type GateRequest, type GateStyle, type MadeToMeasureGateRequest } from './gate'
+import { pointCodeOf } from './points'
 
 // A made-up jacket in sizes 48, 50, 52 and two colourways; the notified body "0000" and every number are invented.
 const BLACK = '0195f5d0-0000-7000-8000-0000000000c1'
@@ -38,6 +39,7 @@ const SIZE_MEASURES = {
   '50': { chest: range('98', '102'), height: range('174', '180') },
   '52': { chest: range('102', '106'), height: range('178', '184') },
 }
+type MeasuresOfSizes = NonNullable<MadeToMeasureGateRequest['madeToMeasure']>['sizeMeasures']
 const mtm = (covers: GateCover[], measurements: Record<string, { value: string; unit: string }>, overrides: Partial<MadeToMeasureGateRequest> = {}): GateRequest => ({
   style,
   colourwayId: BLACK,
@@ -149,7 +151,9 @@ describe('the made-to-measure route (PRD-288)', () => {
 
   it('refuses a missing or unreadable measurement, and sizes without body measures', () => {
     expect(certificateGate(mtm([allowing], { chest: rider.chest }))).toMatchObject({ allowed: false, reasons: [{ code: 'measurement_missing', point: 'height' }] })
-    expect(codes(mtm([allowing], { ...rider, chest: { value: '1005', unit: 'mm' } }))).toEqual(['measurement_invalid'])
+    // The same length in another unit is compared; a unit that is no length is not.
+    expect(codes(mtm([allowing], { ...rider, chest: { value: '1005', unit: 'mm' } }))).toEqual([])
+    expect(codes(mtm([allowing], { ...rider, chest: { value: '1005', unit: 'kg' } }))).toEqual(['measurement_invalid'])
     expect(codes(mtm([allowing], { ...rider, chest: { value: 'about 100', unit: 'cm' } }))).toEqual(['measurement_invalid'])
     const bare: GateRequest = { style, colourwayId: BLACK, date: '2026-10-28', covers: [allowing], madeToMeasure: { measurements: rider, sizeMeasures: { '48': null, '50': null, '52': null } } }
     expect(codes(bare)).toEqual(['body_measures_missing'])
@@ -178,9 +182,36 @@ describe('the one question of a garment (garmentRequest)', () => {
     expect(asked({ sleeve: { value: '64', unit: 'cm' } }).allowed).toBe(true)
     expect(asked({ chest: { value: '120', unit: 'cm' } })).toMatchObject({ allowed: false, reasons: [{ code: 'measurement_outside', point: 'chest' }] })
   })
+  it('a body that is known to be outside is outside, whatever its measure is called and in whatever unit; its words hold no number', () => {
+    const read = sized([cover({ sizes: ['50'], allowsMadeToMeasure: true })])
+    const asked = (measurements: Record<string, { value: string; unit: string }>, sizeMeasures: MeasuresOfSizes = SIZE_MEASURES) =>
+      certificateGate(garmentRequest(read, { colourwayId: BLACK, size: '50', madeToMeasure: true, measures: { measurements, sizeMeasures } }))
+    for (const name of ['chest', 'Chest', ' chest girth ', 'chest_girth', 'Chest-Circumference', 'Giro petto', 'torace']) {
+      const refused = asked({ [name]: { value: '150', unit: 'cm' } })
+      expect(refused, name).toMatchObject({ allowed: false, reasons: [{ code: 'measurement_outside', point: 'chest', message: 'The person\'s chest is outside what the certificate covers.' }] })
+      expect(asked({ [name]: { value: '100', unit: 'cm' } }).allowed, name).toBe(true)
+    }
+    // The size list may have the other name; the same body in millimetres or inches fits, or does not.
+    expect(asked({ chest: { value: '150', unit: 'cm' } }, { '50': { chest_girth: range('98', '102') } }).allowed).toBe(false)
+    expect([asked({ chest: { value: '1000', unit: 'mm' } }), asked({ chest: { value: '39.4', unit: 'in' } }), asked({ chest: { value: '1500', unit: 'mm' } }), asked({ chest: { value: '59', unit: 'in' } })].map((answer) => answer.allowed)).toEqual([true, true, false, false])
+    // Written twice, once outside: outside.
+    expect(asked({ chest: { value: '100', unit: 'cm' }, 'Chest girth': { value: '150', unit: 'cm' } }).allowed).toBe(false)
+    // What cannot be compared says so, without the number.
+    const odd = asked({ chest: { value: '100', unit: 'shoe' } })
+    expect(JSON.stringify(odd)).toContain('The person\'s chest cannot be compared with what the certificate covers.')
+    expect(JSON.stringify(odd)).not.toContain('100')
+  })
   it('its colour, its day and the certificate itself are asked as ever', () => {
     const red = sized([cover({ colourwayIds: [RED], allowsMadeToMeasure: true })])
     expect(certificateGate(garmentRequest(red, { colourwayId: BLACK, size: '50', madeToMeasure: true }))).toMatchObject({ allowed: false, reasons: [{ code: 'colourway_not_covered' }] })
     expect(certificateGate(garmentRequest(red, { colourwayId: RED, size: '50', madeToMeasure: true })).allowed).toBe(true)
+  })
+})
+
+describe('one place on the body, one code (pointCodeOf)', () => {
+  it('the usual names of the measures around a body; a hand and a foot keep their own, because they have a length too; an unknown name stays itself', () => {
+    expect(['Body height', 'Altezza', 'statura'].map(pointCodeOf)).toEqual(['height', 'height', 'height'])
+    expect(['waist', 'Waist girth', 'giro vita', 'hips', 'Circonferenza fianchi'].map(pointCodeOf)).toEqual(['waist', 'waist', 'waist', 'hip', 'hip'])
+    expect(['hand', 'hand_girth', 'Hand length', 'foot-length', 'sleeve', 'chest height', 'Ärmel'].map(pointCodeOf)).toEqual(['hand', 'hand_girth', 'hand_length', 'foot_length', 'sleeve', 'chest_height', 'armel'])
   })
 })
