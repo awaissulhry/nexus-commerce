@@ -465,11 +465,12 @@
   },
   "design": {
     "send": "Invia la grafica per l’approvazione",
-    "look": "Guarda e invia…",
+    "look": "Manda la grafica…",
     "sendOffice": "Manda la grafica all’ufficio",
     "withOffice": "L’ufficio ha la grafica. La manda al cliente.",
     "busy": "Invio…",
     "noPicture": "Scegli prima l’immagine dell’ordine (il mockup): è ciò che il cliente approva.",
+    "noDesign": "Ancora nessuna grafica: allegane prima una a una riga. È ciò che il cliente approva.",
     "waits": "Il cliente ha già la grafica da approvare.",
     "replaces": "Il cliente ha già una grafica da approvare: inviando questa, quella viene ritirata e risponde solo alla nuova.",
     "replacedBy": "Una grafica più nuova prende il suo posto.",

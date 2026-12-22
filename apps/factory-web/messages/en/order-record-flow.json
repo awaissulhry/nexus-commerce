@@ -465,11 +465,12 @@
   },
   "design": {
     "send": "Send the design for approval",
-    "look": "Look and send…",
+    "look": "Send the design…",
     "sendOffice": "Send the design to the office",
     "withOffice": "The office has the design. It sends it to the customer.",
     "busy": "Sending…",
     "noPicture": "Choose the order’s picture (the mockup) first: it is what the customer approves.",
+    "noDesign": "No design yet: attach one to a line first. It is what the customer approves.",
     "waits": "The customer already has the design to approve.",
     "replaces": "The customer already has a design to approve: sending this one withdraws it, and they answer only the new one.",
     "replacedBy": "A newer design takes its place.",

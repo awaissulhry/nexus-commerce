@@ -7,7 +7,7 @@ import { LOCALES } from '../../../../../lib/i18n/locales'
 import { CATALOGUE } from '../../../../../lib/i18n/messages'
 import { ORDER_FLOW_NS } from '../flow-words'
 import { SendDesignDoor } from '../view/overview/FlowParts'
-import { bandTagsOf, designDueOf, designStateOf, maySendDesign, readsDesignState } from './model'
+import { bandTagsOf, designDueOf, designStateOf, maySendDesign, readsDesignState, designAskBodyOf, designFilesOf } from './model'
 
 /**
  * owb-of7 step 2 — "Send the design for approval" on the order (Overview's Where it is now + Changes › Customer's agreement): ONE
@@ -26,7 +26,7 @@ describe('owb-of7 step 2: the button calls approvals-out once with the order id'
     const model = read('./model.ts')
     // owr-s1-r5-3: the record type is the caller's (a Draft / Sent order's request), SalesOrder when none is given.
     expect(model).toContain("return { kind: 'ARTWORK', recordType: input.recordType ?? 'SalesOrder', recordId: input.orderId,")
-    expect(model).toContain('fileIds: [input.pictureFileId], send: recipient !== null') // gh-s1-ask-links: an e-mail only to a known recipient
+    expect(model).toContain('fileIds: [...new Set([input.pictureFileId, ...(input.others ?? [])])], send: recipient !== null') // gh-s1-ask-links: an e-mail only to a known recipient
     expect(flow).toContain('if (!orderId || !pictureFileId || design.busy || !mayDesign) return')
     expect(flow.match(/askApproval\(/g)?.length).toBe(1)
   })
@@ -44,14 +44,25 @@ describe('owb-of7 step 2: the button calls approvals-out once with the order id'
     expect(read('./use-order-flow.ts')).toContain('const seesApprovals = readsDesignState(permissions)')
     expect(read('./use-order-flow.ts')).toContain('const mayDesign = maySendDesign(permissions)')
     const design = { state: null, may: true, held: null, busy: false, problem: null }
-    expect(html(createElement(SendDesignDoor, { design }))).toContain('Look and send…')
+    expect(html(createElement(SendDesignDoor, { design }))).toContain('Send the design…')
     expect(html(createElement(SendDesignDoor, { design: { ...design, may: false } }))).toBe('')
-    // owb-of-lm2 (LOOK MATCH): the prototype's Overview has no such door — it stays on Changes › Customer's agreement (pin moved).
-    expect(read('../view/overview/WhereCard.tsx')).not.toContain('<SendDesignDoor')
+    // The design goes from where it is looked at: under the picture on the Overview, on Files, and on Changes › Customer's agreement.
+    for (const file of ['../view/overview/WhereCard.tsx', '../view/FilesTab.tsx']) expect(read(file)).toContain('<SendDesignDoor')
+    // No design yet: said in words, never a grey button whose reason hides.
+    const none = html(createElement(SendDesignDoor, { design: { ...design, held: 'design.noDesign' }, bare: true }))
+    expect(none).toContain('No design yet: attach one to a line first.')
+    expect(none).not.toContain('<button')
     // owr-s2-16b (pin moved; prototype rec.js:592): on the design face the door is the Customer's agreement head's own button.
     expect(read('../changes/view/AgreementSection.tsx')).toContain('<SendDesignDoor key="send-design" design={flow.design} onSend={actions?.flow?.onSendDesign} bare />')
     expect(html(createElement(SendDesignDoor, { design, bare: true }))).not.toContain('fw-flow-design')
-    expect(html(createElement(SendDesignDoor, { design, bare: true }))).toContain('Look and send…')
+    expect(html(createElement(SendDesignDoor, { design, bare: true }))).toContain('Send the design…')
+  })
+  it('an order of several designs is asked with all of them, its picture first, each once; a line that was taken out brings none', () => {
+    const order = { pictureFileId: 'f-pic', lines: [{ artwork: [{ fileId: 'f-1' }] }, { artwork: [{ fileId: 'f-pic' }, { fileId: 'f-2' }] }, { takenOut: true, artwork: [{ fileId: 'f-old' }] }, {}] }
+    expect(designFilesOf(order)).toEqual(['f-pic', 'f-1', 'f-2'])
+    expect(designFilesOf({ ...order, pictureFileId: null })).toEqual(['f-1', 'f-pic', 'f-2'])
+    expect([designFilesOf({ lines: [{}] }), designFilesOf(null)]).toEqual([[], []])
+    expect(designAskBodyOf({ orderId: 'o-1', number: 'SO-1', pictureFileId: 'f-pic', others: ['f-1', 'f-2'], language: 'en', today: '2026-12-08', question: (n) => n }).fileIds).toEqual(['f-pic', 'f-1', 'f-2'])
   })
   it('the state is the latest ARTWORK / PROOF request — the band\'s Design tag', () => {
     expect(designStateOf([{ kind: 'ARTWORK', status: 'APPROVED', createdAt: '2026-11-01T00:00:00Z' }, { kind: 'PROOF', status: 'OPEN', createdAt: '2026-11-20T00:00:00Z' }])).toBe('WAITS')

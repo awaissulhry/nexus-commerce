@@ -31,7 +31,7 @@ describe('owr-s1-f12b: the design desk sends the design at once', () => {
     expect(body).toEqual({ kind: 'ARTWORK', recordType: 'SalesOrder', recordId: 'o-1', question: 'Approve SO-2026-0042', dueAt: '2026-12-12T12:00:00.000Z', fileIds: ['f-pic'], send: false, language: 'it' })
     expect(designAskBodyOf({ orderId: 'o-1', number: 'SO-2026-0042', pictureFileId: 'f-pic', language: 'it', today: '2026-12-05', question: (n) => `Approve ${n}`, recipient: { email: 'lia.cliente@example.com' } })).toMatchObject({ send: true, email: 'lia.cliente@example.com' })
     // Both callers build it there — never a second copy of the body.
-    expect(read('../../sales/orders/record/band/use-order-flow.ts')).toContain('...designAskBodyOf({ orderId, number, pictureFileId, language, today: romeToday(), question: (n) => say(\'design.question\', { number: n }), recipient: to })')
+    expect(read('../../sales/orders/record/band/use-order-flow.ts')).toContain('...designAskBodyOf({ orderId, number, pictureFileId, language, today: romeToday(), question: (n) => say(\'design.question\', { number: n }), recipient: to, others: designs.slice(1) })')
     // owr-s1-r5-3: + the card's record type (a Draft / Sent order's card asks on its request).
     expect(read('./DesignDeskPage.tsx')).toContain('designAskBodyOf({ orderId: record.id, recordType: record.type, number: card.number, pictureFileId: card.send.pictureFileId, language: card.send.language, today: romeToday(), question: (n) => say(\'design.question\', { number: n }) })')
     // The office looks first: the ONE window "Look and send…", then the same body (areas/_shared/design-look).

@@ -149,7 +149,10 @@
   },
   "look": {
     "title": "The design for {customer}",
-    "says": "{customer} gets this design and says yes, or asks a change.",
+    "count_one": "{count} design",
+    "count_other": "{count} designs",
+    "says_one": "{customer} gets this design and says yes, or asks a change.",
+    "says_other": "{customer} gets these {count} designs in one question and says yes, or asks a change.",
     "send": "Send to {customer}",
     "sendInstead": "Send in its place",
     "replaces": "{customer} did not answer the last design yet. This one takes its place.",
