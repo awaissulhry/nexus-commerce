@@ -1648,7 +1648,7 @@ describe('a product that is checked on a sampling plan', () => {
     await admin(`INSERT INTO "InspectionPlanCheck" (id, "tenantId", "planVersionId", "sortOrder", code, "labelIt", "labelEn", type, "checkClass", mandatory, "photoRequired") VALUES ($1, $2, $3, 10, 'SEAMS', 'Cuciture', 'Seams', 'PASS_FAIL', 'MAJOR', true, false)`, [newId(), A.tenant, versionId])
     await admin(`UPDATE "InspectionPlanVersion" SET status = 'APPROVED', "approvedById" = $2, "approvedAt" = now(), "approvalSha256" = repeat('a', 64) WHERE id = $1`, [versionId, approver])
     await addLot('PLAN', ['H19'])
-    const line = await salesOrderLine(2, 'SO-PLAN')
+    const line = await salesOrderLine(12, 'SO-PLAN')
     orderId = (await admin<{ id: string }>('SELECT "orderId"::text AS id FROM "SalesOrderLine" WHERE id = $1', [line]))[0]!.id
     await sewnOrder('plan', line, 2, 'H19', { protectors: `T-${run}-PRO` })
   })
