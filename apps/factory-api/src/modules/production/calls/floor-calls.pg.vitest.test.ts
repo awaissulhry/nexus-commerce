@@ -213,7 +213,8 @@ describe('a phone raises a problem at its department pick (settles 2–4)', () =
     await pick(null, null)
     await basketWith(A.teamA)
     const sent = await ok('phone', 'POST', '/production/calls/station', { typeId: await typeOf('DAMAGED'), clientEventId: clientId(), workOrderId: A.wo1, bundleId: A.bundle1 }, 201)
-    expect(sent).toMatchObject({ existing: false, call: { status: 'SENT', station: { id: A.sew1 }, line: { id: A.lineL1 }, bundle: { id: A.bundle1 } } })
+    // It hangs on a station of that team's line and says where to go: to the basket (no place is known), never that station or its line.
+    expect(sent).toMatchObject({ existing: false, call: { status: 'SENT', station: { id: A.sew1, code: expect.stringMatching(/^B-/) }, saidPlace: { name: null }, line: null, bundle: { id: A.bundle1 } } })
     expect(await admin('SELECT id FROM "OffStandardEntry" WHERE "helpCallId" = $1', [sent.call.id])).toEqual([])
     expect((await ok('phone', 'POST', `/production/calls/station/${sent.call.id}/cancel`, {})).call).toMatchObject({ status: 'CANCELLED' })
   })
@@ -229,7 +230,9 @@ describe('a phone raises a problem at its department pick (settles 2–4)', () =
     await basketWith(night.team)
     try {
       const sent = await ok('phone', 'POST', '/production/calls/station', { typeId: await typeOf('DAMAGED'), clientEventId: clientId(), workOrderId: A.wo1, bundleId: A.bundle1 }, 201)
-      expect(sent.call).toMatchObject({ station: { id: night.station }, line: { id: night.line } })
+      // The department the phone picked is the place it says.
+      expect(sent.call).toMatchObject({ station: { id: night.station }, saidPlace: { name: expect.any(String) }, line: null })
+      expect((await admin<{ lineId: string }>('SELECT "lineId" FROM "HelpCall" WHERE id = $1', [sent.call.id]))[0]!.lineId).toBe(night.line)
       expect((await callRow(sent.call.id)).stationId).not.toBe(A.sew1)
       await ok('phone', 'POST', `/production/calls/station/${sent.call.id}/cancel`, {})
       // A call about no basket: the site's team leaders by the caller's own team (or the first team with a lead): line L1.

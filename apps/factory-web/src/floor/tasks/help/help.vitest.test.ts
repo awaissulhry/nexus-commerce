@@ -149,6 +149,11 @@ describe('a call for help never waits for a question', () => {
     expect(keptHelp('device-1', null)).toBeNull()
   })
 
+  it('a call that could not go out says so, in every floor language, and what to do now', () => {
+    for (const locale of FLOOR_LOCALES) for (const key of ['refusal.ALL_OPEN.message', 'refusal.ALL_OPEN.fix']) expect(messagesFor(locale, ['floor-help'])['floor-help']?.[key], `${locale} ${key}`).toBeTruthy()
+    expect(CATALOGUE.en['floor-help']?.['refusal.ALL_OPEN.fix']).toContain('Call out loud now')
+  })
+
   it('has its words in every floor language, and nobody signed in reads what to do now', () => {
     for (const locale of FLOOR_LOCALES) {
       const words = messagesFor(locale, ['floor-help', 'floor'])

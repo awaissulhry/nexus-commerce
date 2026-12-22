@@ -12,7 +12,8 @@ import type { FloorContext } from '../../../core/context'
 import { asTenantSystem } from '../../../modules/production/bundles/codes'
 // The floor's refusals (409 refusal/<CODE> + the fix), as the help calls give them.
 import { refuse } from '../../../modules/production/calls/access'
-import { isOpenCallClash, openOrRaiseCallInCommand } from '../../../modules/production/calls/station'
+import type { SaidPlace } from '@nexus/factory-domain/production/calls/place'
+import { isOpenCallClash, knownPlaceOf, openOrRaiseCallInCommand } from '../../../modules/production/calls/station'
 import { callPlaceOf, siteOf, stationOf, typesOfSite, type SiteRow, type StationRow, type TypeRow } from '../../../modules/production/calls/store'
 import { routedStationOf } from '../../../modules/production/calls/routed-station' // owr-s5-ov-c1 (C51)
 import { siteUploader } from '../../../modules/production/floornotes/notes'
@@ -108,6 +109,8 @@ interface AskPlace {
   readonly station: StationRow
   readonly type: TypeRow
   readonly deviceStationId: string | null
+  /** The place the ask says when its sender stands at no station; null: at `station`. */
+  readonly place: SaidPlace | null
   readonly note: string | null
 }
 
@@ -124,7 +127,7 @@ async function askPlaceOf(caller: CommandCaller, context: FloorContext, mention:
   if (!found.station || found.station.siteId !== context.siteId || found.station.status !== 'ACTIVE') throw new NotFoundError('Station not found at this site.')
   const type = found.types.find((entry) => entry.code === CHAT_ASK_CODE[mention])
   if (!type) refuse(FLOOR_CHAT_REFUSALS.NO_ASK_TILE)
-  return { site: found.site, station: found.station, type: type!, deviceStationId: place.deviceStationId, note: text ? excerptOf(text, CALL_LIMITS.note) : null }
+  return { site: found.site, station: found.station, type: type!, deviceStationId: place.deviceStationId, place: place.stationId ? null : await knownPlaceOf(caller, found.station.companyId, place), note: text ? excerptOf(text, CALL_LIMITS.note) : null }
 }
 
 /** Who writes from this device (the floor notes' rule), or the refusal of a site that names workers before the notice is read. */
@@ -253,7 +256,7 @@ export async function postFloorChat(caller: CommandCaller, rawKey: string, input
             })
         const call =
           basket && ask
-            ? await openOrRaiseCallInCommand(tools, { context, site: ask.site, station: ask.station, type: ask.type, deviceStationId: ask.deviceStationId, body: { clientEventId: input.clientEventId, workOrderId: basket.workOrderId, bundleId: basket.id, ...(ask.note ? { note: ask.note } : {}) }, occurredAt: null })
+            ? await openOrRaiseCallInCommand(tools, { context, site: ask.site, station: ask.station, type: ask.type, deviceStationId: ask.deviceStationId, place: ask.place, body: { clientEventId: input.clientEventId, workOrderId: basket.workOrderId, bundleId: basket.id, ...(ask.note ? { note: ask.note } : {}) }, occurredAt: null })
             : null
         tools.audit({
           action: 'threads.postFloorChat',

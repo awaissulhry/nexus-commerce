@@ -146,5 +146,5 @@ export function detailsHeld(words: string, online: boolean, ask?: AskDraft | nul
 }
 
 /** The refusals this screen has its own words for; any other shows the API's. */
-export const KNOWN_REFUSALS = ['NO_STATION', 'OTHER_STATION', 'TYPE_INACTIVE', 'NOT_THIS_STATION', 'SOLVED', 'CANCELLED', 'REQUEST_SET', 'REQUEST_WORDS'] as const
+export const KNOWN_REFUSALS = ['NO_STATION', 'ALL_OPEN', 'OTHER_STATION', 'TYPE_INACTIVE', 'NOT_THIS_STATION', 'SOLVED', 'CANCELLED', 'REQUEST_SET', 'REQUEST_WORDS'] as const
 export const isKnownRefusal = (code: string): boolean => (KNOWN_REFUSALS as readonly string[]).includes(code)

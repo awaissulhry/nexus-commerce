@@ -139,6 +139,10 @@
     "REQUEST_WORDS": {
       "message": "Say in a few words what you need.",
       "fix": "Add the words, then send it again."
+    },
+    "ALL_OPEN": {
+      "message": "Your call did not go out: too many calls of this kind are open.",
+      "fix": "Call out loud now, or use the line lamp. Then try again, or tap another kind of help."
     }
   },
   "place": {
