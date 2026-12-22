@@ -251,6 +251,30 @@ describe('without a note, and two at once', () => {
   })
 })
 
+describe('a piece that goes to another state of the EU', () => {
+  it('keeps the proof that it arrived there; taken back it is awaited no more, unless another piece needs it', async () => {
+    const [{ taxMode }] = (await w.admin<Json>(`SELECT "taxMode"::text FROM "SalesOrder" WHERE id = $1`, [w.orders.alpha2])) as [Json]
+    await w.force(`UPDATE "SalesOrder" SET "taxMode" = 'EU_B2B' WHERE id = $1`, [w.orders.alpha2])
+    try {
+      const id = await boxInWarehouse()
+      const proof = async () => (await w.admin<Json>(`SELECT "transportEvidence"::text AS proof FROM "Shipment" WHERE id = $1`, [id]))[0]!.proof
+      const pair = ((await read(id)).goods as Json[]).find((row) => row.left === 2)!
+      const to = (country: string, city: string, postalCode: string) => send(id, [{ shipmentLineId: pair.shipmentLineId, quantity: 1 }], rider(`Rider ${city}`, { country, city, postalCode }))
+      expect((await to('IT', 'Torino', '10121')).status).toBe(201)
+      expect(await proof()).toBe('NOT_NEEDED')
+      const abroad = await to('DE', 'Berlin', '10115')
+      expect(abroad.status, abroad.text).toBe(201)
+      expect(await proof()).toBe('AWAITED')
+      const { evidence } = (await w.office('warehouse', 'GET', `/shipping/shipments/${id}/evidence`)).body
+      expect(evidence).toMatchObject({ status: 'AWAITED', neededBySale: true, toCountry: 'DE' })
+      expect((await post('warehouse', `/shipping/warehouse-parts/${abroad.body.partId}/take-back`, { reason: 'the wrong rider' })).status).toBe(200)
+      expect(await proof()).toBe('NOT_NEEDED')
+    } finally {
+      await w.force(`UPDATE "SalesOrder" SET "taxMode" = $2::"PartyTaxMode" WHERE id = $1`, [w.orders.alpha2, taxMode])
+    }
+  })
+})
+
 describe('the four places that bill a delivery note, for one piece out of our warehouse', () => {
   const finance = () => person('invoices.view', 'invoices.manage', PRICE)
   const system = () => callerFor(w.h.database, systemContext(w.tenantId, newId()))
