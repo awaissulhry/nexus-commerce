@@ -242,7 +242,7 @@ export function CountView({ model, onAction, onFrame, camera }: CountViewProps) 
   return (
     <FloorFrameView frame={model.frame} onFrame={onFrame} actions={actions ? <FloorActionBar label={t('title')} actions={actions} /> : undefined}>
       <div className="fw-count">
-        {phoneHint !== null ? <PhoneScan camera={camera} resting={Boolean(model.held) || Boolean(model.busy) || step === 'reading' || Boolean(model.pad)} tucked={step === 'bin' && Boolean(model.pad)} hint={model.held ? floor('tile.held.notice') : phoneHint} label={floor('scan.camera.start')} onCode={(code) => send({ type: 'scan', code })} /> : null}
+        {phoneHint !== null ? <PhoneScan camera={camera} resting={Boolean(model.held) || Boolean(model.busy) || step === 'reading' || Boolean(model.pad)} tucked={step === 'bin' && Boolean(model.pad)} hint={model.held ? floor('tile.held.notice') : phoneHint} inHand={step === 'bin' ? (model.placeCode ?? null) : null} label={floor('scan.camera.start')} onCode={(code) => send({ type: 'scan', code })} /> : null}
         {body}
       </div>
     </FloorFrameView>

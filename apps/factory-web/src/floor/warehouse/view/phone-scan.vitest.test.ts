@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import type { CameraScanner } from '@nexus/ui/floor'
 import { messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
+import { handCount, takeHandedCount } from '../../tasks/count/handoff'
 import { designScreen as COUNT } from '../../tasks/count/fixtures'
 import { CountView } from '../../tasks/count/view/CountView'
 import { designScreen as MOVE } from '../../tasks/move/fixtures'
@@ -62,6 +63,21 @@ describe('the camera of a warehouse page on a phone', () => {
     expect(gate('LOT-1', false, 5_000)).toBe(false)
     expect(gate('A2-1', false, 5_200)).toBe(true)
     expect(gate('A2-1', false, 9_000)).toBe(true)
+  })
+
+  it('the thing in hand is never its own shelf, also when its label is still before the lens on the next page', () => {
+    const gate = scanGate()
+    expect(gate('lot-1', false, 0, 'LOT-1')).toBe(false)
+    expect(gate('LOT-1', false, 9_000, 'LOT-1')).toBe(false)
+    expect(gate('A2-1', false, 9_100, 'LOT-1')).toBe(true)
+    // It is on its shelf and nothing is in hand: the next scan of it counts, once it left the picture.
+    expect(gate('LOT-1', false, 9_200, null)).toBe(true)
+  })
+
+  it('a count opened from the list says for which count, once', () => {
+    handCount('count-1')
+    expect(takeHandedCount()).toBe('count-1')
+    expect(takeHandedCount()).toBeNull()
   })
 
   it('a shelf shown while the page still reads is taken as soon as it is ready', () => {

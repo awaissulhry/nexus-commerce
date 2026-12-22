@@ -189,7 +189,7 @@ export function MoveView({ model, onAction, onFrame, camera }: MoveViewProps) {
   return (
     <FloorFrameView frame={model.frame} onFrame={onFrame} actions={actions ? <FloorActionBar label={t('title')} actions={actions} /> : undefined}>
       <div className="fw-move">
-        {phoneScan ? <PhoneScan camera={camera} resting={phoneScan.resting} hint={phoneScan.hint} label={floor('scan.camera.start')} onCode={(code) => send({ type: 'scan', code })} /> : null}
+        {phoneScan ? <PhoneScan camera={camera} resting={phoneScan.resting} hint={phoneScan.hint} inHand={model.step.kind === 'hand' ? (model.code ?? null) : null} label={floor('scan.camera.start')} onCode={(code) => send({ type: 'scan', code })} /> : null}
         {body}
       </div>
     </FloorFrameView>

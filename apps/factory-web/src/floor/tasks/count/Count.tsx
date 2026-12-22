@@ -10,6 +10,7 @@ import { queuedView } from '../shared/queued'
 import type { TaskProblem } from '../shared/task-api'
 import { fetchBin, fetchBinDone, fetchToCount, finishOrKeep, keepBin, keptBin, keptToCount, scanOrKeep, type ScanBody } from './api'
 import { binOfCode, endsAtOnce, padBounds, placeCodeOf, quantityText, unitName, unitOfScan, withLine, type BinDone, type BinRead, type CountLast, type CountPad, type KeptUnit, type ToCount } from './model'
+import { takeHandedCount } from './handoff'
 import { CountView, type CountAction, type CountFinish, type CountProblem, type CountStep } from './view/CountView'
 
 /**
@@ -335,7 +336,8 @@ export function FloorCount() {
     started.current = true
     void loadToCount()
     const handed = store.takeScan()
-    if (handed) void openBin(handed)
+    const forCount = takeHandedCount()
+    if (handed) void openBin(handed, forCount)
   }, [loadToCount, may, me, openBin, store])
 
   // Back online: what is on screen is read again (it was this tablet's copy).

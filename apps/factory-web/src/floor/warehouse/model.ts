@@ -176,9 +176,11 @@ const AGAIN_MS = 2_500
  * What of the camera's reads is a scan: a label counts once while it stays in the picture, also while the page rests (it reads, a window is
  * open) and after it. While the page rests another label is not taken, and counts as soon as the page is ready.
  */
-export function scanGate(): (code: string, resting: boolean, at: number) => boolean {
+export function scanGate(): (code: string, resting: boolean, at: number, inHand?: string | null) => boolean {
   let last: { code: string; at: number } | null = null
-  return (code, resting, at) => {
+  return (code, resting, at, inHand = null) => {
+    // The thing in hand (or the shelf that is open) is no answer to "and where?".
+    if (inHand !== null && codeKey(code) === codeKey(inHand)) return false
     const same = last !== null && last.code === code && at - last.at < AGAIN_MS
     if (same) last = { code, at }
     if (same || resting) return false

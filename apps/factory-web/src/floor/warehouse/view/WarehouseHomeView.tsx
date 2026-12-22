@@ -36,7 +36,7 @@ export type WarehouseHomeAction =
   | { readonly type: 'putAway'; readonly task: WarehouseTask | null }
   | { readonly type: 'send' }
   | { readonly type: 'comesBack' }
-  | { readonly type: 'count'; readonly code: string }
+  | { readonly type: 'count'; readonly code: string; readonly countId: string }
   | { readonly type: 'all' }
   | { readonly type: 'retry' }
 
@@ -168,7 +168,7 @@ function Row({ entry, locale, rtl, onAction }: { readonly entry: Todo; readonly 
     case 'send':
       return <TodoRow icon={<PackageCheck />} tone="yellow" rtl={rtl} title={t('send.row', { count: entry.boxes })} onOpen={() => onAction({ type: 'send' })} />
     case 'count':
-      return <TodoRow icon={<ClipboardList />} tone="purple" rtl={rtl} title={t('count.row', { place: entry.row.code })} sub={t('things', { count: entry.row.things })} onOpen={() => onAction({ type: 'count', code: entry.row.code })} />
+      return <TodoRow icon={<ClipboardList />} tone="purple" rtl={rtl} title={t('count.row', { place: entry.row.code })} sub={t('things', { count: entry.row.things })} onOpen={() => onAction({ type: 'count', code: entry.row.code, countId: entry.row.countId })} />
   }
 }
 

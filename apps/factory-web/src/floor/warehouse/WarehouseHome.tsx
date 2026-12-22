@@ -9,6 +9,7 @@ import { readyCamera } from '../camera'
 import { useFloor, useFloorRouter } from '../FloorApp'
 import { useUndoChanges } from '../basket/undo/use-undo'
 import { PHONE_PATHS } from '../frame/phone-nav'
+import { handCount } from '../tasks/count/handoff'
 import { handTaskToMove } from '../tasks/move/handoff'
 import { fetchWalk, keptWalk } from '../tasks/issue/picklist/api'
 import { TASK_ROUTES } from '../tasks/routes'
@@ -107,6 +108,7 @@ export function WarehouseHome() {
       case 'send':
         return router.push(TASK_ROUTES.pack)
       case 'count':
+        handCount(action.countId)
         return store.openWith(TASK_ROUTES.count, action.code)
       case 'all':
         return setAll(true)

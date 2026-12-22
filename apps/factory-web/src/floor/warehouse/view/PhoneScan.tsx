@@ -14,12 +14,14 @@ import './warehouse.css'
  * is still before the lens counts once, also when the page went one step on meanwhile (else the thing would be read as its own shelf). A
  * label the camera cannot read is typed, behind one tap. Tucked away (a number is typed) it still knows the label before it.
  */
-export function PhoneScan({ camera, resting, hint, said = null, tucked = false, label, onCode }: { readonly camera?: CameraScanner; readonly resting: boolean; readonly tucked?: boolean; readonly hint: string; readonly said?: CameraSaid | null; readonly label: string; readonly onCode: (code: string) => void }) {
+export function PhoneScan({ camera, resting, hint, said = null, tucked = false, inHand = null, label, onCode }: { readonly camera?: CameraScanner; readonly resting: boolean; readonly tucked?: boolean; /** What was scanned before: its label is no answer here. */ readonly inHand?: string | null; readonly hint: string; readonly said?: CameraSaid | null; readonly label: string; readonly onCode: (code: string) => void }) {
   const gate = useRef(scanGate())
   const rest = useRef(resting)
   rest.current = resting
+  const hand = useRef(inHand)
+  hand.current = inHand
   const once = useMemo<CameraScanner | undefined>(
-    () => camera && { start: (video, found) => startWhenItCan(() => camera.start(video, (code) => (gate.current(code, rest.current, Date.now()) ? found(code) : undefined))) },
+    () => camera && { start: (video, found) => startWhenItCan(() => camera.start(video, (code) => (gate.current(code, rest.current, Date.now(), hand.current) ? found(code) : undefined))) },
     [camera],
   )
   return (
