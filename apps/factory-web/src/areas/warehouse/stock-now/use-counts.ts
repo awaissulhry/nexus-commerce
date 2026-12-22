@@ -5,7 +5,7 @@ import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { useCoalesced, useLive } from '../../_shared/buying/hooks'
 import { readStockCounts, type StockCounts } from './deliveries/api'
 
-const EVENTS = ['purchase_order.', 'inventory.receipt', 'inventory.unplanned_changed', 'inventory.stock_count'] as const
+const EVENTS = ['purchase_order.', 'inventory.receipt', 'inventory.unplanned_changed', 'inventory.count_'] as const
 
 /** The numbers on the tabs of Stock, read again when a delivery or a count changes; one that cannot be read is not shown. */
 export function useStockCounts(): StockCounts | null {

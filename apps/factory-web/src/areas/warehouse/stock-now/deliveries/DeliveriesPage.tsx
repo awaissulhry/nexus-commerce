@@ -21,7 +21,7 @@ import { useTakeBack } from './use-take-back'
 import { DeliveriesView, type DeliveriesAction, type DeliveriesModel } from './view/DeliveriesView'
 import { PickWindow } from './view/PickWindow'
 
-const EVENTS = ['purchase_order.', 'inventory.receipt', 'inventory.unplanned_changed', 'inventory.delivery', 'ship_notice.', 'supplier_claim.', 'customer_material.'] as const
+const EVENTS = ['purchase_order.', 'inventory.receipt', 'inventory.unplanned_changed', 'ship_notice.', 'supplier_claim.', 'customer_material.'] as const
 
 /**
  * Stock › Deliveries (`/w/<company>/warehouse/receipts`, `?show=`, `?came=<order>` opens "It came…" of that purchase order at once: Buying and

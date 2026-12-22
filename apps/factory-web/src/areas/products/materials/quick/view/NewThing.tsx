@@ -6,6 +6,7 @@ import { Banner, Field } from '@nexus/ui/components'
 import { Button, Input, Select } from '@nexus/ui/primitives'
 import { useT } from '../../../../../lib/i18n/provider'
 import type { ItemKind, Uom } from '../../model'
+import '../quick.css'
 import { codeOf, needsFullForm, THING_KINDS, thingHeld, unitsOfKind, withKind, type NewThing as Thing } from '../model'
 
 /**
@@ -29,7 +30,7 @@ export function NewThing({ start, may, fullForm, onMake }: { readonly start: str
     setProblem(failed)
   }
   return (
-    <section className="fw-st-choices" aria-label={t('bom.new.title')}>
+    <section className="fw-mq" aria-label={t('bom.new.title')}>
       <b>{t('bom.new.title')}</b>
       {problem ? <Banner tone="danger" title={t(problem)} /> : null}
       <Field label={t('bom.new.name')} hint={thing.name.trim() ? t('bom.new.code', { code: codeOf(thing.name) }) : undefined}>

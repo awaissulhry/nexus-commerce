@@ -554,7 +554,7 @@
     "done_other": "{name} è contato: {count} differenze registrate.",
     "same": "{name} è contato: c’è tutto.",
     "waits": {
-      "SECOND_PERSON": "Il conteggio {number} attende una seconda persona: la differenza è grande. È in Conteggi.",
+      "SECOND_PERSON": "Il conteggio {number} aspetta una seconda persona. Lo trovi in Conteggi.",
       "CORRECTION": "Il conteggio {number} attende un collega che può correggere il magazzino. È in Conteggi."
     },
     "held": {
@@ -588,7 +588,7 @@
     "whyMay": "Solo se vuoi.",
     "done": "Annullato. Il magazzino è com’era prima.",
     "doneCount": "Il conteggio {number} è annullato. Il magazzino è com’era prima.",
-    "asked": "Il conteggio {number} aspetta una seconda persona. Dopo il suo sì il magazzino torna com’era prima.",
+    "asked": "Il conteggio {number} aspetta una seconda persona. Dopo il suo sì la differenza torna indietro.",
     "isBack": "riportato indietro",
     "cut": "già tagliato",
     "taken": "è stato annullato",
