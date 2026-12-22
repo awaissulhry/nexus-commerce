@@ -25,6 +25,8 @@ export interface CompanyReadyModel {
   readonly mayAsk?: boolean
   /** What was put on somebody's Today from this window. */
   readonly asked?: ReadonlySet<StartRow['id']>
+  /** Of these: put there by somebody else, so this person cannot take it back. */
+  readonly notMine?: ReadonlySet<StartRow['id']>
   readonly asking?: boolean
 }
 export interface CompanyReadyActions {
@@ -51,6 +53,8 @@ export function CompanyReadyView({ model, actions }: { readonly model: CompanyRe
     ...(made.made.helpCalls > 0 ? [t('made.helpCalls', { count: made.made.helpCalls })] : []),
     ...(made.looksOf ? [t('made.looks', { name: made.looksOf })] : []),
   ]
+  const unseen = start?.unseen ?? []
+  const listOf = (names: readonly string[]) => new Intl.ListFormat(locale, { type: 'conjunction' }).format(names)
   const takes = start?.takesOrders ?? !made.left.includes('numbers')
   return (
     <WindowShell
@@ -59,7 +63,7 @@ export function CompanyReadyView({ model, actions }: { readonly model: CompanyRe
       icon={Factory}
       tone={takes ? 'emerald' : 'orange'}
       title={t(takes ? 'ready.title' : 'ready.titleNot', { name })}
-      subtitle={start === null || model.failed ? undefined : t(rows.length > 0 ? 'ready.sub' : 'ready.subAll')}
+      subtitle={start === null || model.failed ? undefined : t(rows.length > 0 ? 'ready.sub' : unseen.length > 0 ? 'ready.subSeen' : 'ready.subAll')}
       width={760}
       more={
         <Button size="sm" variant="quiet" onClick={() => actions?.onUndo?.()} heldReason={model.undoing ? t('ready.reading') : null}>
@@ -102,10 +106,10 @@ export function CompanyReadyView({ model, actions }: { readonly model: CompanyRe
                 <Icon size={18} aria-hidden className="fw-set-row-icon" />
                 <span className="fw-set-row-body">
                   <span className="fw-set-row-name">{title}</span>
-                  <span className="fw-set-row-detail">{t(row.detail, { name, fields: (row.fields ?? []).map((field) => t(`missing.${field}`)).join(', ') })}</span>
+                  <span className="fw-set-row-detail">{t(row.detail, { name, names: listOf(row.names ?? []), fields: (row.fields ?? []).map((field) => t(`missing.${field}`)).join(', ') })}</span>
                   {row.who && <span className="fw-set-row-detail">{t(asked ? 'who.asked' : 'who.can', { name: row.who[0]!.name, names: new Intl.ListFormat(locale, { type: 'disjunction' }).format(row.who.map((person) => person.name)) })}</span>}
                 </span>
-                {row.who && model.mayAsk && (
+                {row.who && model.mayAsk && !model.notMine?.has(row.id) && (
                   <Button size="sm" variant={asked ? 'quiet' : undefined} heldReason={model.asking ? t('ready.reading') : null} onClick={() => (asked ? actions?.onTakeBack?.(row) : actions?.onAsk?.(row))}>
                     {t(asked ? 'act.takeBack' : 'act.ask', { name: row.who[0]!.name })}
                     <span className="nds-vh"> {title}</span>
@@ -125,6 +129,7 @@ export function CompanyReadyView({ model, actions }: { readonly model: CompanyRe
             )
           })}
         </ul>
+        {unseen.length > 0 && <p className="fw-nc-unseen">{t('unseen.line', { count: unseen.length, things: listOf(unseen.map((thing) => t(`unseen.thing.${thing}`))) })}</p>}
         {start === null && !model.failed && (
           <div aria-busy="true" aria-label={t('ready.reading')}>
             <Skeleton height={120} />

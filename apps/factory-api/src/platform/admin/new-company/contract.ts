@@ -80,6 +80,8 @@ export type NewCompanyFacts = z.infer<typeof newCompanyFacts>
 export const newCompanyFactsContract = defineContract({ response: { 200: newCompanyFacts } })
 
 const said = output({ set: z.boolean(), may: z.boolean() })
+/** The things of a new company somebody may not have the right to see. */
+export const UNSEEN = ['numbers', 'bank', 'mail', 'notices', 'basis', 'people'] as const
 const people = z.array(output({ id: id(), name: z.string() }))
 
 export const companyStartView = output({
@@ -97,11 +99,17 @@ export const companyStartView = output({
   /** The letter to the workers in force; null: no floor there, or not this person's to know. */
   letter: said.nullable(),
   portalTerms: said.nullable(),
+  /** The signed paper on the data of the workers; null: no floor there, or not this person's to know. */
+  dataPaper: said.nullable(),
+  /** The sites where nobody recorded why a worker may be named; null: no floor there, or not this person's to know. */
+  basis: output({ sites: z.array(z.string()), may: z.boolean() }).nullable(),
+  /** What may be missing and this person may not see: they ask somebody who may. */
+  unseen: z.array(z.enum(UNSEEN)),
   /**
    * Who may finish what this person may not, by name (at most three of each; [] where they may do it themself, or nobody can): asked by who
    * may change the company.
    */
-  who: output({ numbers: people, places: people, looks: people, bank: people, notices: people }),
+  who: output({ numbers: people, places: people, looks: people, bank: people, notices: people, basis: people }),
   /** Who works there: the workers of its sites. */
   workers: count().nullable(),
   /** The way back: what still stands there, with the names this person may read. */

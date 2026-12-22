@@ -86,7 +86,8 @@
     "failed": "What is still missing could not be read. It stands in Settings too.",
     "go": "Go to {name}",
     "undo": "Undo",
-    "undone": "{name} is put away again."
+    "undone": "{name} is put away again.",
+    "subSeen": "Nothing is missing in what you may see."
   },
   "made": {
     "site": "1 site",
@@ -122,7 +123,9 @@
     },
     "mail": {
       "title": "E-mail",
-      "missing": "It has no address of its own: no mail leaves for it"
+      "missing": "It has no address of its own: no mail leaves for it",
+      "test": "It works in test only: no mail reaches a customer",
+      "paused": "It is paused: no mail leaves for it"
     },
     "letter": {
       "title": "Letter to the workers",
@@ -135,6 +138,14 @@
     "people": {
       "title": "Your people",
       "none": "Nobody works at {name} yet"
+    },
+    "dataPaper": {
+      "title": "Signed paper on the workers’ data",
+      "missing": "Without it no floor work with names. The text comes from an adviser"
+    },
+    "basis": {
+      "title": "Why a worker may be named",
+      "missing": "Not written down yet for {names}. Until then the floor records name no worker"
     }
   },
   "missing": {
@@ -197,7 +208,15 @@
     "printers_one": "{count} printer",
     "printers_other": "{count} printers",
     "stations_one": "{count} line or station",
-    "stations_other": "{count} lines and stations"
+    "stations_other": "{count} lines and stations",
+    "returns_one": "{count} return on its way",
+    "returns_other": "{count} returns on their way",
+    "outsideWork_one": "{count} job at another workshop",
+    "outsideWork_other": "{count} jobs at other workshops",
+    "supplierInvoices_one": "{count} supplier bill we did not pay yet",
+    "supplierInvoices_other": "{count} supplier bills we did not pay yet",
+    "draftInvoices_one": "{count} invoice not finished yet",
+    "draftInvoices_other": "{count} invoices not finished yet"
   },
   "bank": {
     "title": "Bank account of {name}",
@@ -214,6 +233,20 @@
     "looks": "{company}: choose how its papers look",
     "bank": "{company}: add the bank account for its invoices",
     "letter": "{company}: publish the letter to the workers",
-    "portal": "{company}: publish the rules of the portal"
+    "portal": "{company}: publish the rules of the portal",
+    "dataPaper": "{company}: store the signed paper on the workers’ data",
+    "basis": "{company}: write down why a worker may be named"
+  },
+  "unseen": {
+    "line_one": "You may not see {count} more thing: {things}. Ask the Owner.",
+    "line_other": "You may not see {count} more things: {things}. Ask the Owner.",
+    "thing": {
+      "numbers": "the numbers of its papers",
+      "bank": "the bank account",
+      "mail": "its e-mail",
+      "notices": "the letters and the rules of the portal",
+      "basis": "why a worker may be named",
+      "people": "its workers"
+    }
   }
 }

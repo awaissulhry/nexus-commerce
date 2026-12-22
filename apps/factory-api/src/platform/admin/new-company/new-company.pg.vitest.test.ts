@@ -197,7 +197,12 @@ describe('the Administrator, who does not keep the numbers', () => {
     expect(await ok('admin', 'GET', `/org/companies/${away.company.id}/start`)).toMatchObject({ takesOrders: false, numbers: { missing: START_KINDS.length, may: false } })
     // Who can finish it is named, by their live roles: who keeps numbers at this company, never one of another company or one who left.
     const role = newId()
-    await admin(`INSERT INTO "Role" (id, "tenantId", key, name, permissions, "requireMfa") VALUES ($1, $2, 'number-keeper', 'Number keeper (test)', $3, false)`, [role, T, ['numbering.manage']])
+    await admin(`INSERT INTO "Role" (id, "tenantId", key, name, permissions, "requireMfa") VALUES ($1, $2, 'number-keeper', 'Number keeper (test)', $3, false)`, [role, T, ['numbering.manage', 'companies.view']])
+    // Who keeps numbers and may not open the company, or keeps them for one customer or one site only, is not the one to ask.
+    const blind = newId()
+    await admin(`INSERT INTO "Role" (id, "tenantId", key, name, permissions, "requireMfa") VALUES ($1, $2, 'number-keeper-blind', 'Number keeper without companies (test)', $3, false)`, [blind, T, ['numbering.manage']])
+    await admin(`INSERT INTO "RoleAssignment" (id, "tenantId", "userId", "roleId", "allCompanies", "validFrom") VALUES ($1, $2, $3, $4, true, now() - interval '1 day')`, [newId(), T, actor.reader, blind])
+    await admin(`INSERT INTO "RoleAssignment" (id, "tenantId", "userId", "roleId", "allCompanies", "siteIds", "validFrom") VALUES ($1, $2, $3, $4, true, $5, now() - interval '1 day')`, [newId(), T, actor.firstOnly, role, [made.site.id]])
     const given = (who: string, all: boolean, companies: string[], ended = false) =>
       admin(`INSERT INTO "RoleAssignment" (id, "tenantId", "userId", "roleId", "allCompanies", "companyIds", "validFrom", "endedAt") VALUES ($1, $2, $3, $4, $5, $6, now() - interval '1 day', $7)`, [newId(), T, actor[who], role, all, companies, ended ? new Date() : null])
     await given('finance', true, [])
@@ -205,7 +210,7 @@ describe('the Administrator, who does not keep the numbers', () => {
     await given('reader', true, [], true)
     const whoOf = async (as: string) => (await ok(as, 'GET', `/org/companies/${away.company.id}/start`)).who
     expect((await whoOf('admin')).numbers).toEqual([{ id: actor.finance, name: 'Seed finance' }])
-    expect(await whoOf('owner')).toEqual({ numbers: [], places: [], looks: [], bank: [], notices: [] })
+    expect(await whoOf('owner')).toEqual({ numbers: [], places: [], looks: [], bank: [], notices: [], basis: [] })
     expect((await whoOf('reader')).numbers).toEqual([])
     await ok('owner', 'POST', '/admin/setup/fill', { numbers: [{ companyId: away.company.id, starts: [{ kind: 'INVOICE', startValue: 1 }, { kind: 'DDT', startValue: 1 }] }] })
     expect(await ok('admin', 'GET', `/org/companies/${away.company.id}/start`)).toMatchObject({ takesOrders: true })
@@ -255,6 +260,34 @@ describe('the way back', () => {
     const next = await start('owner', made.company.id)
     expect(next.workers).toBe(1)
     expect(next.putAway.standing.find((row: Json) => row.what === 'workers')).toEqual({ what: 'workers', count: 1, names: ['Seed Worker'] })
+  })
+
+  it('a supplier’s bill, work at a workshop, a return and a draft keep it open too: none of them may go out of sight', async () => {
+    const standing = async (id: string) => Object.fromEntries((await start('owner', id)).putAway.standing.map((row: Json) => [row.what, row]))
+    const first = await standing(FIRST)
+    const OPEN: Array<[string, string, string]> = [
+      ['supplierInvoices', 'SupplierInvoice', `status IN ('RECEIVED', 'APPROVED', 'DISPUTED')`],
+      ['outsideWork', 'SubcontractOrder', `status NOT IN ('CLOSED', 'CANCELLED')`],
+      ['returns', 'ReturnAuthorisation', `status IN ('REQUESTED', 'AUTHORISED', 'RECEIVED', 'INSPECTED')`],
+      ['draftInvoices', 'Invoice', `status = 'DRAFT'`],
+      ['quotes', 'Quote', `status IN ('DRAFT', 'PENDING_APPROVAL', 'APPROVED', 'SENT')`],
+    ]
+    for (const [what, table, where] of OPEN) expect(first[what]?.count ?? 0, what).toBe((await admin(`SELECT count(*)::int AS n FROM "${table}" WHERE "companyId" = $1 AND ${where}`, [FIRST]))[0]!.n)
+    expect(OPEN.filter(([what]) => first[what]).length, 'the made-up world has some of them').toBeGreaterThan(0)
+    const supplier = (await admin(`SELECT id FROM "Party" WHERE 'SUPPLIER' = ANY(roles) LIMIT 1`))[0]!.id
+    await admin(`INSERT INTO "SupplierInvoice" (id, "tenantId", "companyId", "partyId", source, number, "issueDate", "receivedOn", currency) VALUES ($1, $2, $3, $4, 'MANUAL', 'SEED-BILL-1', now(), now(), 'EUR')`, [newId(), T, made.company.id, supplier])
+    expect((await standing(made.company.id)).supplierInvoices).toMatchObject({ count: 1, names: ['SEED-BILL-1'] })
+    const { company } = await start('owner', made.company.id)
+    const no = await refused('owner', 'POST', `/org/companies/${made.company.id}/put-away`, { version: company.version }, 409)
+    expect(no.issues.map((issue: Json) => issue.path)).toContain('standing/supplierInvoices')
+  })
+
+  it('what is still missing names the signed paper and the reason for names; who may not see a thing is told that there is one', async () => {
+    expect(await start('owner', made.company.id)).toMatchObject({ dataPaper: { set: false, may: true }, basis: { sites: [made.site.name], may: true }, unseen: [] })
+    // Who may only see that the company is there is told of each thing that they do not see it.
+    expect((await start('reader', made.company.id)).unseen).toEqual(['numbers', 'bank', 'mail', 'notices', 'basis', 'people'])
+    await admin(`INSERT INTO "ProductionSettings" (id, "tenantId", "companyId", "siteId", "monitoringBasis", "monitoringReference", "monitoringRecordedAt") VALUES ($1, $2, $3, $1, 'UNION_AGREEMENT', 'Seed opinion 1', now()) ON CONFLICT (id) DO UPDATE SET "monitoringBasis" = 'UNION_AGREEMENT', "monitoringReference" = 'Seed opinion 1', "monitoringRecordedAt" = now()`, [made.site.id, T, made.company.id])
+    expect((await start('owner', made.company.id)).basis.sites).toEqual([])
   })
 
   it('the last company in use stays', async () => {
