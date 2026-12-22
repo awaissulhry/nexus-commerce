@@ -104,6 +104,8 @@ export const meContract = defineContract({
       termsDue: z.boolean(),
       /** What the session's grants allow (nothing before the first visit). */
       permissions: z.array(z.string()),
+      /** The company shows packages to its customers (its own switch); false: the page and its doors are not there. */
+      packages: z.boolean(),
     }),
   },
 })

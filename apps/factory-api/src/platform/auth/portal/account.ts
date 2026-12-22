@@ -10,6 +10,7 @@ import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { ACKNOWLEDGE_MEANS } from '@nexus/factory-domain/privacy/notices'
 import { requireContext } from '../../../core/context'
 import { noticeTextFor } from '../../privacy/read'
+import { packagesOn } from '../../../modules/shipping/packages/rule'
 import { portalSessionOf } from './authenticator'
 import { portalOf } from './service'
 import { portalTermsInForce } from './terms'
@@ -68,8 +69,11 @@ async function frameFacts(app: FastifyInstance, session: ReturnType<typeof porta
           pec: company.pec,
         }
       : null
+    const kinds = partnerKindsOf(party?.roles ?? [])
+    // Packages are open to customers only where the company switched them on: the frame draws their menu row by it.
+    const packages = kinds.includes('CUSTOMER') && (await packagesOn(client, session.company.id))
     const block = (language: 'it' | 'en') => (legal ? { name: legalName(legal, language), lines: legalLines(legal, language) } : { name: session.company.name, lines: [] })
-    return { code: party?.code ?? session.partyId, kinds: partnerKindsOf(party?.roles ?? []), legal: { it: block('it'), en: block('en') } }
+    return { code: party?.code ?? session.partyId, kinds, packages, legal: { it: block('it'), en: block('en') } }
   })
 }
 
@@ -95,6 +99,7 @@ export async function me(app: FastifyInstance, request: FastifyRequest) {
     terms: session.terms,
     termsDue: session.terms !== null && !session.terms.acknowledged,
     permissions: [...new Set(context.grants.flatMap((grant) => grant.permissions))].sort(),
+    packages: facts.packages,
   }
 }
 
