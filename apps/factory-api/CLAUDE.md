@@ -883,6 +883,9 @@ B-W2b-124 `modules/plant/statutory` (QHS-205; D.Lgs. 81/2008 art. 71: results ke
   made by the worker handler `files.stripPictures` on `file.available`, or on the first outside look); HEIC is never shown outside.
   Uploads in parts: `POST /files/uploads`, `…/:sessionId/{parts,sync,complete}`, `DELETE …/:sessionId`; the plain confirm refuses
   them; cron `files.expireLargeUploads` (hourly). Copies: recordGeneratedFile writes `sourceFileId` from prepareFileCopy (FV1:01).
+  A DELETED file leaves the store with its stripped copy and small preview: call `gone.ts removeContent(files, caller, ids)` after the command that
+  deleted the rows (never remove the keys one by one). It writes `files.contentRemoved` (a count) per file; cron `files.sweepDeleted` (nightly 03:35)
+  takes what stayed behind: DELETED files without that row, and failed removals of the ledger that no file names. Held and REMOVED files are never touched.
   Uploads from outside (portal, link) call `multipart/outside.ts assertOutsideUploadsOpen()` first: closed on staging/production
   unless FACTORY_VIRUS_SCAN=clamav (FV1:02; GATE-SPEND).
 - Required documents, expiry and markup (B-W2b-177; COL-048, COL-049, COL-055; `platform/files/{required,expiry,markup}/`,

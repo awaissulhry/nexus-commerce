@@ -239,6 +239,10 @@
         "scanPending": {
           "name": "Virus scan of held uploads",
           "what": "Every 5 minutes: uploads still waiting for their virus scan are scanned."
+        },
+        "sweepDeleted": {
+          "name": "Content of deleted files removed",
+          "what": "Every night at 03:35: what deleted files left in the file store is removed."
         }
       },
       "imports": {

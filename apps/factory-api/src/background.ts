@@ -133,6 +133,7 @@ import { linkDraftPurgeCron } from './platform/links/drafts'
 // B-W2b-160: a picture's stripped copy after its scan (file.available); uploads in parts given up after seven days.
 import { stripPicturesHandler } from './platform/files/thumbs/handler'
 import { largeUploadExpiryCron } from './platform/files/multipart/expiry'
+import { sweepDeletedCron } from './platform/files/gone'
 // B-W2b-162: partner people whose access ends within 7 days are told once (PLT-022).
 import { accessEndingCron } from './platform/auth/partners/access-ending'
 // B-W2b-167: partner notifications (fan-out + instant mails), the partner summaries, the partner task reminders.
@@ -515,7 +516,8 @@ if (mode === 'worker') {
   crons.push(portalCodePurgeCron({ database, log }))
   // B-W2b-163: hourly, the drafts of link forms (measurements, claims, questionnaires) 7 days after their link expired.
   crons.push(linkDraftPurgeCron({ database, log }))
-  crons.push(largeUploadExpiryCron({ database, log }))
+  // Every night at 03:35: what deleted files left in the store (the file, its stripped copy, its small preview).
+  crons.push(largeUploadExpiryCron({ database, log }), sweepDeletedCron({ database, log }))
   // B-W2b-162: daily, the partner people whose end of access is within 7 days are told once per end (PLT-022).
   crons.push(accessEndingCron({ database, log }))
   // B-W2b-167: the partner summaries (every 15 minutes, from 08:00 on working days) and the reminders of partner requests (hourly).
