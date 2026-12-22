@@ -167,9 +167,11 @@ describe('5.7 — the designer chip in a portal thread: a 44 px target on a phon
 })
 
 describe('6.1 — an icon beside words that wrap keeps its size (a flex item shrinks by default)', () => {
-  it('the Confirm window\'s hourglass beside an open detail', () => {
+  it('the Confirm window\'s icon beside an open detail', () => {
     expect(bare(read('../../../lib/order-draft/order-draft.css'))).toMatch(/\.fw-od-dialog \.fw-yl \.fw-od-notes > li > svg \{\s*flex: none;\s*\}/)
-    expect(read('../../../areas/sales/orders/draft/view/ConfirmOrderWindowView.tsx')).toMatch(/<li key=\{entry\.id\}>\s*\{\/\*[^]*?\*\/\}\s*<Hourglass size=\{14\} aria-hidden \/>/)
+    // The open details stand in the DS banner now ("Good to know"), no longer as a list of their own: its icon keeps its size.
+    expect(read('../../../areas/sales/orders/draft/view/ConfirmQuestions.tsx')).toMatch(/stillOpen\.length > 0 \? <Banner className="fw-cf-note" tone="info"/)
+    expect(rule(bare(readUi('styles/components.css')), '.nds-banner-icon')).toContain('flex-shrink: 0;')
   })
   it('the same family: five more lists of an icon and words (flex rows that do not wrap)', () => {
     const lists: Array<[string, string]> = [
