@@ -130,7 +130,6 @@
       "area": "Admin",
       "main": "Main",
       "overview": "Settings",
-      "rules": "Rules",
       "organisation": "Organisation",
       "companies": "Companies & sites",
       "devices": "Devices & printers",
@@ -147,7 +146,8 @@
       "connections": "Connections & API",
       "data": "Data",
       "import": "Import & export",
-      "privacy": "Privacy & notices"
+      "privacy": "Privacy & notices",
+      "rules": "Rules"
     },
     "production": {
       "area": "Production",
@@ -169,7 +169,6 @@
       "calls": "Help calls",
       "labour": "Labour & corrections",
       "instructions": "Work instructions",
-      "now": "Now",
       "baskets": "Baskets board",
       "basketsOnBoard_one": "Baskets board, {count} basket",
       "basketsOnBoard_other": "Baskets board, {count} baskets",
@@ -179,7 +178,8 @@
       "teamsNoTeam_one": "Teams, {count} order with no team yet",
       "teamsNoTeam_other": "Teams, {count} orders with no team yet",
       "orderStructuresNeverUsed_one": "Order structures, {count} rule never used",
-      "orderStructuresNeverUsed_other": "Order structures, {count} rules never used"
+      "orderStructuresNeverUsed_other": "Order structures, {count} rules never used",
+      "now": "Now"
     },
     "quality": {
       "area": "Quality",
@@ -617,6 +617,23 @@
       "asItIs": "The page as it is",
       "failed": "It was not kept. Try again."
     }
+  },
+  "mailNow": {
+    "from": "Goes from {from}.",
+    "fromMailbox": "Goes from {from}. Answers come to the same mailbox.",
+    "not": {
+      "NOT_CONNECTED": "No mail can go: it is not sent",
+      "PAUSED": "Mail is paused: it is not sent",
+      "STOPPED": "The mailbox does not work: it is not sent"
+    },
+    "hand": {
+      "link": "Copy the link, or send it with WhatsApp.",
+      "paper": "Download the paper and give it by hand, or send it with WhatsApp.",
+      "message": "Tell them another way."
+    },
+    "connect": "Connect your mailbox",
+    "goOn": "Let mail go on",
+    "ask": "The Owner or an administrator can connect the mailbox."
   },
   "start": {
     "withThis": "Start with this page",

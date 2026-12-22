@@ -151,6 +151,7 @@ describe('no mail can go', () => {
         invitation: { id: expect.any(String), userId: expect.any(String), email: 'no.mail@example.com', expiresAt: inThreeDays(), roleIds: [] },
         delivery: 'link',
         link: expect.stringMatching(/^http:\/\/localhost:3200\/accept-invitation#token=/),
+        because: 'NO_MAIL',
       })
       const token = decodeURIComponent(invited.body.link.split('#token=')[1])
       expect(h.mailer.last('invitation', 'no.mail@example.com')).toBeFalsy()

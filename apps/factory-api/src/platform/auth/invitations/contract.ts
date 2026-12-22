@@ -35,8 +35,16 @@ export const inviteContract = defineContract({
       delivery: z.enum(['sent', 'not_sent', 'link', 'already_sent', 'link_given']),
       /** Only with `link`: the one-time accept link (72 hours). Never stored, never logged. */
       link: z.string().optional(),
+      /** Only with `link`: why no mail goes — none can, or this address is blocked. */
+      because: z.enum(['NO_MAIL', 'BLOCKED_ADDRESS']).optional(),
     }),
   },
+})
+
+export const sendInvitationAgainContract = defineContract({
+  params: input({ invitationId: id() }),
+  /** `delivery`: `sent`; `not_sent`: the mail did not go (the new link reached nobody); `already_sent`: a repeated key. */
+  response: { 200: output({ invitation: output({ id: id(), userId: id(), email: z.string(), expiresAt: instant() }), delivery: z.enum(['sent', 'not_sent', 'already_sent']) }) },
 })
 
 export const revokeInvitationContract = defineContract({

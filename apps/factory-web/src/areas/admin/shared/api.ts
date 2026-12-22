@@ -201,6 +201,8 @@ export const invite = (api: ApiClient, body: { email: string; displayName: strin
     schema: z.object({
       invitation: z.object({ id: z.string(), userId: z.string(), email: z.string(), expiresAt: z.string() }),
       delivery: z.enum(['sent', 'not_sent', 'link', 'already_sent', 'link_given']),
+      /** With `link`: none can go, or this address is blocked. */
+      because: z.enum(['NO_MAIL', 'BLOCKED_ADDRESS']).optional(),
       link: z.string().optional(),
     }),
   })

@@ -1,0 +1,216 @@
+import type { FactoryClient, Prisma } from '@nexus/factory-db'
+import { newId } from '@nexus/factory-domain/core/ids'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
+import { events as emailEvents } from '@nexus/factory-domain/email/events'
+import { DAY_WINDOW_MS, fitsToday, isSignInProblem, mailTurnOf, MAX_WAIT_MS, nextTurnAt, turnLimit, type EmailFailureCode, type EmailWaitReason, type MailboxProblem } from '@nexus/factory-domain/email/mailbox'
+import type { OutboundStatus } from '@nexus/factory-domain/email/rules'
+import { eventFor } from '@nexus/factory-domain/events/define'
+import type { FactoryDatabase } from '@nexus/factory-db'
+import { callerFor, COMMAND_SETTINGS, runCommand, type CommandTools, type CommandTx } from '../../../core/command'
+import { defineCron, type CronJob } from '../../../core/cron'
+import type { Log } from '../../../core/queue'
+import type { Clock } from '../../../core/time'
+import { activeTenants, asSystem, systemContext } from '../../outbox/system'
+import { mailboxOf, makeSenders, markSenders, restsUntil, sendersMissing, stopOf, writeSettings, type Mailbox } from './account'
+
+/**
+ * The queue of the factory's own mailbox. A mailbox sends some hundred mails a day, and it can be paused or stop letting us in:
+ *
+ *   hold      asked for each mail before it is claimed (outbound.ts): may it go now? Every person a mail goes to in the last 24
+ *             hours counts. The day's last mails are kept for invitations and sign-in links (factory-domain email/mailbox).
+ *   wait      a mail on a record's thread waits in the queue (its text is kept: waitingFor, waitingSince); a mail whose text is
+ *             never kept (a sign-in link, a notice) cannot, so it did not go, and says why.
+ *   go on     the scheduler (every 5 minutes), and at once "Go on" and "Connect", let the oldest go while the day has room.
+ *   too long  after three days a mail did not go: a person decides (Send again).
+ *
+ * SES accounts are untouched: nothing here looks at a mail of theirs.
+ */
+
+type Db = FactoryClient | CommandTx | Prisma.TransactionClient
+const [queued, statusChanged, , mailboxChanged] = emailEvents
+
+export interface SentLately {
+  readonly at: Date
+  readonly recipients: number
+}
+
+/** The mails that left from the mailbox's address in the last 24 hours (and those leaving now), oldest first. */
+export async function sentLately(db: Db, address: string, now: Date): Promise<SentLately[]> {
+  const since = new Date(now.getTime() - DAY_WINDOW_MS)
+  return db.$queryRaw<SentLately[]>`
+    SELECT coalesce("sentAt", ${now}::timestamptz) AS at, cardinality("to") + cardinality("cc") + cardinality("bcc") AS recipients
+      FROM "EmailOutbound"
+     WHERE "fromAddress" = ${address} AND ("sentAt" > ${since} OR ("status" = 'SENDING' AND "claimedUntil" > ${now}))
+     ORDER BY 1`
+}
+const usedBy = (sent: readonly SentLately[]): number => sent.reduce((sum, mail) => sum + mail.recipients, 0)
+
+export interface HeldMail {
+  readonly id: string
+  readonly templateKey: string
+  readonly messageId: string | null
+  readonly to: readonly string[]
+  readonly cc: readonly string[]
+  readonly bcc: readonly string[]
+}
+
+/** Why this mail may not go now from the mailbox, or null. */
+export async function holdOf(db: Db, mailbox: Mailbox, mail: HeldMail, now: Date): Promise<EmailWaitReason | null> {
+  const stop = stopOf(mailbox, now)
+  if (stop) return stop
+  const used = usedBy(await sentLately(db, mailbox.settings.address, now))
+  const recipients = mail.to.length + mail.cc.length + mail.bcc.length
+  return fitsToday({ used, dailyLimit: mailbox.settings.dailyLimit, recipients, turn: mailTurnOf({ templateKey: mail.templateKey, onThread: mail.messageId !== null }) }) ? null : 'DAILY_LIMIT'
+}
+
+/** Why a mail that cannot wait did not go, as its code and in words for the record. */
+export function heldWords(hold: EmailWaitReason, mailbox: Pick<Mailbox, 'settings'>): { readonly code: EmailFailureCode; readonly words: string } {
+  if (hold === 'PAUSED') return { code: 'PAUSED', words: 'the mailbox is paused' }
+  if (hold === 'DAILY_LIMIT') return { code: 'DAILY_LIMIT', words: "the mailbox's mails of the last 24 hours are used up" }
+  return { code: mailbox.settings.problem ?? 'OTHER', words: 'the mail service does not let the factory in' }
+}
+
+/**
+ * The mail service stopped us (its answer to a mail, or to a test): kept on the account, once, and every company's sender follows,
+ * so nothing says "sent" meanwhile. A sign-in answer stops the mailbox until a person connects it again; "enough for today" rests it.
+ */
+export async function recordStop(tools: CommandTools, accountId: string, problem: MailboxProblem): Promise<void> {
+  const { tx, now } = tools
+  const mailbox = await mailboxOf(tx)
+  const stops = isSignInProblem(problem)
+  const known = mailbox && mailbox.id === accountId && (stops ? isSignInProblem(mailbox.settings.problem) : restsUntil(mailbox.settings, now) !== null)
+  if (!mailbox || mailbox.id !== accountId || known || (!stops && problem !== 'DAILY_LIMIT')) {
+    tools.audit({ action: 'email.mailboxSaid', recordType: 'IntegrationAccount', recordId: accountId, after: { problem, unchanged: true } })
+    return
+  }
+  await writeSettings(tx, mailbox, stops ? { problem, problemAt: toUtcIso(now) } : { limitHitAt: toUtcIso(now), fullSaidAt: toUtcIso(now) })
+  if (stops) await markSenders(tx, accountId, 'FAILED', now)
+  tools.audit({ action: 'email.mailboxSaid', recordType: 'IntegrationAccount', recordId: accountId, before: { problem: mailbox.settings.problem }, after: { problem } })
+  tools.emit(eventFor(mailboxChanged, { subject: accountId, companyId: null, payload: { accountId, change: stops ? 'STOPPED' : 'LIMIT', problem } }))
+}
+
+/** How long nobody is told again that the day is full. */
+const FULL_SAID_MS = 20 * 60 * 60_000
+
+/** The first mail of a day that found no room any more: said once (a bell, a row on Today), so somebody can raise the limit. */
+export async function sayFull(tools: Pick<CommandTools, 'tx' | 'now' | 'emit'>, { id }: Pick<Mailbox, 'id'>): Promise<void> {
+  const mailbox = await mailboxOf(tools.tx)
+  if (!mailbox || mailbox.id !== id) return
+  const { fullSaidAt } = mailbox.settings
+  if (fullSaidAt && tools.now.getTime() - Date.parse(fullSaidAt) < FULL_SAID_MS) return
+  await writeSettings(tools.tx, mailbox, { fullSaidAt: toUtcIso(tools.now) })
+  tools.emit(eventFor(mailboxChanged, { subject: mailbox.id, companyId: null, payload: { accountId: mailbox.id, change: 'LIMIT', problem: 'DAILY_LIMIT' } }))
+}
+
+/** The waiting mails that may go now, oldest first, while the day has room: back to the worker. Inside a command. */
+export async function letWaitingGo(tools: Pick<CommandTools, 'tx' | 'now' | 'emit'>, mailbox: Mailbox): Promise<number> {
+  const { tx, now } = tools
+  if (stopOf(mailbox, now)) return 0
+  const waiting = await tx.emailOutbound.findMany({
+    where: { status: 'QUEUED', waitingFor: { not: null }, identity: { accountId: mailbox.id } },
+    orderBy: [{ queuedAt: 'asc' }, { id: 'asc' }],
+    take: 200,
+    select: { id: true, companyId: true, threadId: true, messageId: true, to: true, cc: true, bcc: true },
+  })
+  let room = turnLimit(mailbox.settings.dailyLimit, 'NORMAL') - usedBy(await sentLately(tx, mailbox.settings.address, now))
+  let gone = 0
+  for (const mail of waiting) {
+    room -= mail.to.length + mail.cc.length + mail.bcc.length
+    if (room < 0 || !mail.threadId || !mail.messageId) break
+    await tx.emailOutbound.update({ where: { id: mail.id }, data: { waitingFor: null, waitingSince: null }, select: { id: true } })
+    tools.emit(eventFor(queued, { subject: mail.id, companyId: mail.companyId, payload: { outboundId: mail.id, threadId: mail.threadId, messageId: mail.messageId } }))
+    gone++
+  }
+  return gone
+}
+
+/** Mails that waited too long, or whose mailbox is gone: they did not go. Inside a command. */
+export async function endWaiting(tools: Pick<CommandTools, 'tx' | 'now' | 'emit' | 'audit'>, where: Prisma.EmailOutboundWhereInput, code: EmailFailureCode, words: string): Promise<number> {
+  const { tx, now } = tools
+  const rows = await tx.emailOutbound.findMany({ where: { AND: [{ status: 'QUEUED', waitingFor: { not: null } }, where] }, select: { id: true, companyId: true, threadId: true, recordType: true, recordId: true, waitingFor: true }, orderBy: [{ queuedAt: 'asc' }, { id: 'asc' }], take: 500 })
+  for (const row of rows) {
+    await tx.emailOutbound.update({ where: { id: row.id }, data: { status: 'FAILED', failedAt: now, failureCode: code, lastError: words, waitingFor: null, waitingSince: null, textKept: true }, select: { id: true } })
+    tools.audit({ action: 'email.failed', recordType: 'EmailOutbound', recordId: row.id, companyId: row.companyId, before: { status: 'QUEUED', waitingFor: row.waitingFor }, after: { status: 'FAILED', failureCode: code } })
+    tools.emit(eventFor(statusChanged, { subject: row.id, companyId: row.companyId, payload: { outboundId: row.id, threadId: row.threadId, recordType: row.recordType, recordId: row.recordId, status: 'FAILED' satisfies OutboundStatus } }))
+  }
+  return rows.length
+}
+
+export interface QueueView {
+  /** The people mails went to in the last 24 hours. */
+  readonly used: number
+  readonly dailyLimit: number
+  /** From here on normal mails wait; the rest of the day is for invitations and sign-in links. */
+  readonly keptFrom: number
+  readonly waiting: { readonly count: number; readonly for: EmailWaitReason; readonly oldestAt: Date; readonly nextAt: Date | null } | null
+}
+
+/** What the page says of the day and of what waits. */
+export async function queueView(db: Db, mailbox: Mailbox, now: Date): Promise<QueueView> {
+  const sent = await sentLately(db, mailbox.settings.address, now)
+  const where = { status: 'QUEUED', waitingFor: { not: null }, identity: { accountId: mailbox.id } } as const satisfies Prisma.EmailOutboundWhereInput
+  const [count, oldest] = await Promise.all([db.emailOutbound.count({ where }), db.emailOutbound.findFirst({ where, orderBy: [{ queuedAt: 'asc' }, { id: 'asc' }], select: { queuedAt: true, waitingFor: true } })])
+  const stop = stopOf(mailbox, now)
+  const reason = stop ?? oldest?.waitingFor ?? null
+  return {
+    used: usedBy(sent),
+    dailyLimit: mailbox.settings.dailyLimit,
+    keptFrom: turnLimit(mailbox.settings.dailyLimit, 'NORMAL'),
+    waiting: oldest && reason ? { count, for: reason, oldestAt: oldest.queuedAt, nextAt: reason === 'DAILY_LIMIT' ? (restsUntil(mailbox.settings, now) ?? nextTurnAt(sent, mailbox.settings.dailyLimit, now)) : null } : null,
+  }
+}
+
+// ---- the scheduler ---------------------------------------------------------------------------------------------------------------
+
+export interface MailboxCronOptions {
+  readonly database: FactoryDatabase
+  readonly log: Log
+  readonly clock?: Clock
+}
+
+/** One pass over every tenant: what waited too long ends, what may go goes, and a new company gets its sender. An idle pass writes nothing. */
+export async function runMailboxQueue(options: MailboxCronOptions): Promise<{ readonly gone: number; readonly ended: number; readonly made: number; readonly failed: number }> {
+  const settings = { ...COMMAND_SETTINGS, ...(options.clock ? { clock: options.clock } : {}) }
+  const requestId = `email-mailbox-queue-${newId()}`
+  const total = { gone: 0, ended: 0, made: 0, failed: 0 }
+  for (const tenantId of await activeTenants(options.database)) {
+    try {
+      const now = settings.clock.now()
+      const old = { waitingSince: { lt: new Date(now.getTime() - MAX_WAIT_MS) } }
+      const due = await asSystem(options.database, tenantId, requestId, async (client) => {
+        const mailbox = await mailboxOf(client)
+        if (!mailbox || mailbox.status === 'DISABLED' || mailbox.settings.connectedAt === null) return false
+        const waiting = await client.emailOutbound.count({ where: { status: 'QUEUED', waitingFor: { not: null }, ...(stopOf(mailbox, now) ? old : {}) } })
+        return waiting > 0 || (await sendersMissing(client, mailbox))
+      })
+      if (!due) continue
+      const { result } = await runCommand(callerFor(options.database, systemContext(tenantId, requestId)), { name: 'email.mailboxQueue', input: null }, async (tools) => {
+        const mailbox = (await mailboxOf(tools.tx))!
+        const state = stopOf(mailbox, tools.now)
+        const ended = await endWaiting(tools, old, 'WAITED_TOO_LONG', 'the mail waited three days for the mailbox')
+        const made = await makeSenders(tools, mailbox, state === 'PAUSED' ? 'PENDING' : state === 'SIGN_IN' ? 'FAILED' : 'SUCCESS', false)
+        const gone = await letWaitingGo(tools, mailbox)
+        tools.audit({ action: 'email.mailboxQueue', recordType: 'IntegrationAccount', recordId: mailbox.id, after: { gone, ended, made } })
+        return { gone, ended, made }
+      }, settings)
+      total.gone += result.gone
+      total.ended += result.ended
+      total.made += result.made
+    } catch (error) {
+      total.failed++
+      options.log.error({ err: error, tenantId }, "a mailbox's waiting mails could not be looked at")
+    }
+  }
+  if (total.gone + total.ended + total.made + total.failed > 0) options.log.info(total, "the mailboxes' waiting mails")
+  return total
+}
+
+export function mailboxQueueCron(options: MailboxCronOptions): CronJob {
+  return defineCron({
+    name: 'email.mailboxQueue',
+    schedule: '*/5 * * * *',
+    async run() {
+      await runMailboxQueue(options)
+    },
+  })
+}

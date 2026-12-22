@@ -9,6 +9,7 @@ import { actorOf, type RequestContext } from '../../../core/context'
 import { ApiError } from '../../../core/errors'
 import { PROVIDER_SLUGS } from '../../inbound/receive'
 import { isOwnServer } from '../../local/own-server'
+import { mailboxPaused } from '../../email-out/mailbox/connect'
 import type { AccountView, CallView, InboundView } from './contract'
 
 /**
@@ -268,10 +269,13 @@ export async function setAccountPaused(
       input: { accountId, ...input },
       record: { type: 'IntegrationAccount', id: before.id, expectedVersion: input.version },
     },
-    async ({ tx, audit }) => {
+    async (tools) => {
+      const { tx, audit } = tools
       const current = await tx.integrationAccount.findUnique({ where: { id: before.id }, select: { status: true } })
       if (current?.status !== from) throw new ConflictError('The connection changed meanwhile.')
       const row = await tx.integrationAccount.update({ where: { id: before.id }, data: { status: to }, select: ACCOUNT })
+      // The factory's own mailbox: its companies' senders follow, and what waited goes on.
+      if (row.provider === 'MAILBOX') await mailboxPaused(tools, row.id, paused)
       audit({
         recordType: 'IntegrationAccount',
         recordId: row.id,

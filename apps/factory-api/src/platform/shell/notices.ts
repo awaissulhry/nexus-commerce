@@ -3,8 +3,10 @@ import { ForbiddenError } from '@nexus/factory-domain/core/errors'
 import { reachWhere } from '@nexus/factory-domain/core/permissions'
 import type { CommandCaller } from '../../core/command'
 import { actorOf } from '../../core/context'
+import { serverClock } from '../../core/time'
 import { companyTestModes } from '../../modules/invoicing/test-mode/settings'
 import { siteTestModes } from '../../modules/shipping/test-mode/test-mode'
+import { mailNow } from '../email-out/mailbox/now'
 import { processLocalStack } from '../local/stack'
 
 /**
@@ -19,6 +21,8 @@ import { processLocalStack } from '../local/stack'
  *   local  B-W2b-F58 (the Owner's local test server only, platform/local/stack.ts): `bannerHidden` when
  *          FACTORY_HIDE_TEST_MODE_BANNER=1 (the shell draws no top bar; the test modes are still named), `localMailbox` when
  *          the local mailbox exists (the shell offers its page). Both false on every other environment.
+ *   mail   can mail go from this company now, from which address, and may this person connect a mailbox: every window that sends says it
+ *          before the press (platform/email-out/mailbox/now.ts).
  */
 export async function shellNotices(caller: CommandCaller, query: { companyId?: string | undefined }) {
   const context = caller.factoryContext
@@ -42,6 +46,7 @@ export async function shellNotices(caller: CommandCaller, query: { companyId?: s
         bannerHidden: local.hideTestModeBanner,
       },
       localMailbox: local.mailbox !== null,
+      mail: await mailNow(client, actor, query.companyId ?? null, serverClock.now()),
     }
   })
 }

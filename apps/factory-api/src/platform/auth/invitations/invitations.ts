@@ -5,6 +5,7 @@ import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, Valida
 import { newId } from '@nexus/factory-domain/core/ids'
 import { holds } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
+import { mailRefused } from '@nexus/factory-domain/email/mailbox'
 import { assertTransition } from '@nexus/factory-domain/state/machine'
 import { StaleVersionError } from '../../../core/command'
 import { actorOf, requireContext, type OfficeContext } from '../../../core/context'
@@ -19,6 +20,7 @@ import { sessionPlaceOf } from '../sessions/place'
 import { mintSessionSecrets, startSession, type StartedSession } from '../sessions/session-store'
 import { emailOrThrow } from '../users/email'
 import { adminFacts, userStatus } from '../users/status'
+import { refuseBlockedAddress } from './blocked'
 import type { AcceptInvitationBody, InviteBody } from './contract'
 import { clientAddressOf } from '../../../core/client-address'
 
@@ -35,6 +37,7 @@ import { clientAddressOf } from '../../../core/client-address'
  *             command and only its hash goes in: the command's result (an Idempotency-Key receipt stores it) never
  *             holds it. A repeated request with the same Idempotency-Key answers the stored invitation with
  *             `delivery: already_sent` and sends no second mail.
+ *   again     the same open invitation once more by mail, with a new link; nothing else changes.
  *   revoke    the open invitation stops; the invited user becomes DEACTIVATED (and can be invited again), and the
  *             roles it gave end.
  *   preview   what the accept page shows (tenant, address, name), for a valid link only.
@@ -76,7 +79,8 @@ export async function invite(auth: OfficeAuth, request: FastifyRequest, body: In
   // owr-b-95 (the Owner's 12-05 A, sessions/mail.ts): no mail can go → the link is answered ONCE to this administrator,
   // for them to give by hand, and only after a fresh code even where the company switched the step-up off. Read before
   // the command: its audit says so.
-  const byHand = !(await auth.mailReady(context.tenantId))
+  // The same where the address is blocked: a mail would never arrive.
+  const byHand = !(await auth.mailReady(context.tenantId, email))
   if (byHand) requireFreshStepUp(auth, request)
   let outcome
   try {
@@ -121,7 +125,7 @@ export async function invite(auth: OfficeAuth, request: FastifyRequest, body: In
   // A repeat answers from the receipt: the first request already mailed (or showed) the link, and this token was never
   // stored: a link given by hand is never shown twice.
   if (outcome.replayed) return { invitation, delivery: byHand ? ('link_given' as const) : ('already_sent' as const) }
-  if (byHand) return { invitation, delivery: 'link' as const, link: auth.link('/accept-invitation', token.value) }
+  if (byHand) return { invitation, delivery: 'link' as const, link: auth.link('/accept-invitation', token.value), because: (await auth.mailReady(context.tenantId)) ? ('BLOCKED_ADDRESS' as const) : ('NO_MAIL' as const) }
   const handed = await auth.deliver(
     {
       kind: 'invitation',
@@ -135,6 +139,39 @@ export async function invite(auth: OfficeAuth, request: FastifyRequest, body: In
     request.log,
   )
   // owr-b-94 (no-stops § 2): the mailer refused it (no verified sending identity, or it failed): the answer says so.
+  return { invitation, delivery: handed ? ('sent' as const) : ('not_sent' as const) }
+}
+
+/**
+ * POST /auth/invitations/:invitationId/again — the open invitation goes out once more, with a NEW link (the one given before stops):
+ * the person, their roles and their name stay as they are (POST /auth/invitations would end the roles and ask for them again).
+ * Only by mail: while no mail can go, or its address is blocked, the answer is 409 and nothing changes (the link made then is given by
+ * hand).
+ */
+export async function sendInvitationAgain(auth: OfficeAuth, request: FastifyRequest, invitationId: string, idempotencyKey?: string) {
+  const context = requireContext(request) as OfficeContext
+  requireStepUp(auth, request)
+  if (!(await auth.mailReady(context.tenantId))) throw mailRefused('NO_MAIL')
+  const open = await request.withClient((client) => client.invitation.findUnique({ where: { id: invitationId }, select: { userId: true, audience: true, user: { select: { email: true } } } }))
+  if (!open || open.audience !== 'OFFICE') throw new NotFoundError('Invitation not found.')
+  await request.withClient((client) => refuseBlockedAddress(client, open.user.email))
+  const token = mintToken(context.tenantId, open.userId)
+  const outcome = await auth.command(context, { name: 'users.inviteAgain', idempotencyKey, input: { invitationId } }, async ({ tx, now, audit }) => {
+    const before = await tx.invitation.findUniqueOrThrow({ where: { id: invitationId }, select: { email: true, acceptedAt: true, revokedAt: true, user: { select: { status: true, email: true } } } })
+    if (before.acceptedAt !== null || before.revokedAt !== null || before.user.status !== 'INVITED') throw mailRefused('INVITATION_OVER')
+    const { count } = await tx.invitation.updateMany({ where: { userId: open.userId, acceptedAt: null, revokedAt: null }, data: { revokedAt: now } })
+    const id = newId()
+    const expiresAt = toUtcIso(new Date(now.getTime() + INVITATION_TTL_MS))
+    await tx.invitation.create({ data: { id, userId: open.userId, email: before.user.email, tokenHash: tokenHash(token.value), invitedById: context.actorId, createdAt: now, expiresAt } })
+    audit({ recordType: 'Invitation', recordId: id, before: { invitationId }, after: { userId: open.userId, email: before.user.email, expiresAt, invitationsRevoked: count } })
+    return { invitation: { id, userId: open.userId, email: before.user.email, expiresAt } }
+  })
+  const { invitation } = outcome.result
+  if (outcome.replayed) return { invitation, delivery: 'already_sent' as const }
+  const handed = await auth.deliver(
+    { kind: 'invitation', tenantId: context.tenantId, userId: open.userId, to: invitation.email, link: auth.link('/accept-invitation', token.value), expiresAt: new Date(invitation.expiresAt), invitedById: context.actorId },
+    request.log,
+  )
   return { invitation, delivery: handed ? ('sent' as const) : ('not_sent' as const) }
 }
 

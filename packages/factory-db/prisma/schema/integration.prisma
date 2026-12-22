@@ -107,6 +107,10 @@ enum IntegrationProvider {
   /// W2b-6 (schema wave 49/57, B-W2b-369; PLT-132): the ECB's daily euro foreign exchange reference rates (a free public
   /// file, read through the gateway): currency.prisma ExchangeRate source ECB.
   ECB
+  /// The factory's own mailbox (a mail address and an app password, over SMTP): mail out without a verified domain. One per
+  /// tenant, for all its companies (companyId null); its credentials are sealed, and thrown away when it is disconnected
+  /// (DISABLED: no secret), …_mailbox_guards.
+  MAILBOX
 }
 
 /// Which system an account's calls reach.

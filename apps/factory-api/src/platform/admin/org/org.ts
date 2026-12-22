@@ -12,6 +12,7 @@ import { usualCallsInCommand } from '../../../modules/production/calls/usual'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf, type RequestContext } from '../../../core/context'
 import { ApiError } from '../../../core/errors'
+import { senderForCompany } from '../../email-out/mailbox/account'
 import type {
   CompanyView,
   CreateCompanyBody,
@@ -311,6 +312,7 @@ export async function createCompany(caller: CommandCaller, input: CreateCompanyB
       select: COMPANY,
     })
     audit({ recordType: 'Company', recordId: id, companyId: id, after: auditedCompany(row) })
+    await senderForCompany({ tx, now, context }) // mail goes from the connected mailbox at once
     return companyView(row)
   })
   return result

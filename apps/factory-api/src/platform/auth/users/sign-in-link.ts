@@ -69,7 +69,7 @@ async function makeLink(auth: OfficeAuth, request: FastifyRequest, userId: strin
     throw new InvalidStateError(target.status === 'INVITED' ? 'This person has not joined yet: invite them again.' : `A ${target.status.toLowerCase()} person cannot sign in: no sign-in link.`)
   }
 
-  const byHand = !(await auth.mailReady(context.tenantId))
+  const byHand = !(await auth.mailReady(context.tenantId, target.email))
   // By hand: a fresh code even where the company switched the step-up off (the Owner's 12-05 A).
   if (byHand || newPhone) requireFreshStepUp(auth, request)
   // A person who waits for the new phone still has neither a password nor a code app: any link of theirs is as open as the first.

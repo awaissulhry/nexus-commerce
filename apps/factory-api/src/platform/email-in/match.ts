@@ -1,4 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
+import { OWN_MAILBOX_REPLY_DOMAIN } from '@nexus/factory-domain/email/mailbox'
 import { companyDomainOf, knownSender, replyTokensOf, type SortFacts, type Verdicts } from '@nexus/factory-domain/email-in/rules'
 import type { CommandTx } from '../../core/command'
 import { resolveRecord } from '../threads/records'
@@ -52,7 +53,7 @@ export interface Suggestion {
 
 /** The thread the mail names: by reply token first, then by the newest of our own mails it answers. */
 async function namedThread(tx: CommandTx, row: MailFacts): Promise<SortFacts['thread']> {
-  const domains = (await tx.emailIdentity.findMany({ select: { replyDomain: true }, distinct: ['replyDomain'] })).map((identity) => identity.replyDomain)
+  const domains = (await tx.emailIdentity.findMany({ where: { replyDomain: { not: OWN_MAILBOX_REPLY_DOMAIN } }, select: { replyDomain: true }, distinct: ['replyDomain'] })).map((identity) => identity.replyDomain)
   for (const token of replyTokensOf([...row.envelopeTo, ...row.to, ...row.cc], domains)) {
     const thread = await tx.thread.findFirst({ where: { replyToken: token }, select: THREAD })
     if (thread) return { ...thread, by: 'TOKEN' }

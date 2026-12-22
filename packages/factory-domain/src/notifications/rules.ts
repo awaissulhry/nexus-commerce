@@ -101,6 +101,9 @@ export const MESSAGE_TEMPLATES = {
   // B-W2a-65: a complaint was found to be about safety ({title}: the customer's first words): the owner and quality, at once.
   // B-W2b-24 (platform/timers/restore-drill.ts): the next restore drill is due within 14 days ({record}: the last drill that passed).
   'notifications.security.drillDue': { en: 'The next restore drill is due on {title}: the last one that passed was on {record}', it: 'La prossima prova di ripristino scade il {title}: l’ultima superata è del {record}' },
+  // The factory's own mailbox lets no mail out ({title}: its address): to who manages the connections (platform/email-out/mailbox/notices.ts).
+  'notifications.mailbox.stopped': { en: 'No mail leaves from {title} any more: connect the mailbox again', it: 'Da {title} non parte più nessuna email: ricollega la casella' },
+  'notifications.mailbox.full': { en: 'Today’s mails from {title} are used up: new ones wait and go by themselves', it: 'Le email di oggi da {title} sono finite: le nuove aspettano e partono da sole' },
   // B-W2b-35 (modules/production/calls): a station called for help, told to the type's responder team ({record}: the station; {title}: the type and the line).
   'notifications.calls.raised': { en: 'Help call from station {record}: {title}', it: 'Chiamata di aiuto dalla postazione {record}: {title}' },
   // The same from somebody who stands at no station: the place they said ({record}), the basket or the team it is about, or that nobody

@@ -1,5 +1,6 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { ConflictError, ForbiddenError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { OWN_MAILBOX_REPLY_DOMAIN } from '@nexus/factory-domain/email/mailbox'
 import { events as mailDepthEvents } from '@nexus/factory-domain/mail-depth/events'
 import { guardRefusalWords, type WorkChange } from '@nexus/factory-domain/mail-depth/rules'
 import { eventFor } from '@nexus/factory-domain/events/define'
@@ -49,12 +50,15 @@ export function mailRefusal(error: unknown): never {
   throw error
 }
 
+/** An identity that receives: the factory's own mailbox has no reply domain of ours (its answers come to the mailbox itself). */
+const RECEIVES = { not: OWN_MAILBOX_REPLY_DOMAIN }
+
 /**
  * The domains a company receives mail at: the reply domains of its sending identities (the MX for replies points there). A
  * mail of a tenant-wide account (no company): every identity's of the tenant.
  */
 export async function replyDomainsOf(db: Reader, companyId: string | null): Promise<string[]> {
-  const rows = await db.emailIdentity.findMany({ where: companyId === null ? {} : { companyId }, select: { replyDomain: true }, distinct: ['replyDomain'] })
+  const rows = await db.emailIdentity.findMany({ where: { replyDomain: RECEIVES, ...(companyId === null ? {} : { companyId }) }, select: { replyDomain: true }, distinct: ['replyDomain'] })
   return rows.map((row) => row.replyDomain.trim().toLowerCase())
 }
 
@@ -64,8 +68,8 @@ export async function replyDomainsOf(db: Reader, companyId: string | null): Prom
  */
 export async function receivingDomainOf(db: Reader, companyId: string): Promise<string | null> {
   const identity =
-    (await db.emailIdentity.findFirst({ where: { companyId, kind: 'CONVERSATION', isDefault: true, status: 'ACTIVE' }, select: { replyDomain: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })) ??
-    (await db.emailIdentity.findFirst({ where: { companyId, status: 'ACTIVE' }, select: { replyDomain: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] }))
+    (await db.emailIdentity.findFirst({ where: { companyId, kind: 'CONVERSATION', isDefault: true, status: 'ACTIVE', replyDomain: RECEIVES }, select: { replyDomain: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })) ??
+    (await db.emailIdentity.findFirst({ where: { companyId, status: 'ACTIVE', replyDomain: RECEIVES }, select: { replyDomain: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] }))
   return identity ? identity.replyDomain.trim().toLowerCase() : null
 }
 

@@ -15,6 +15,8 @@
     "factoryPieces": "I pezzi degli ordini in produzione, per reparto.",
     "openBoard": "Apri la bacheca dei cesti",
     "needs": "Serve a te",
+    "mailStopped": "Dalla fabbrica non parte più nessuna email",
+    "mailStoppedDo": "Ricollega la casella…",
     "needsNone": "Nulla attende.",
     "need": {
       "confirm": "Conferma l’ordine",

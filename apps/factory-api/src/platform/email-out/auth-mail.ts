@@ -10,7 +10,7 @@ import type { Clock } from '../../core/time'
 import type { AuthMailer, AuthMessage } from '../auth/sessions/mail'
 import { companyLegalOf } from '../documents/documents'
 import { systemContext } from '../outbox/system'
-import { deliverOutbound } from './outbound'
+import { deliverOutbound, suppressedAmong } from './outbound'
 import { processEmail, type EmailRuntime } from './service'
 
 /**
@@ -64,7 +64,7 @@ export function emailAuthMailer(options: AuthMailOptions): AuthMailer {
 
   return {
     /** owr-b-95: the same sender deliver picks below (a ready default identity), or none: then no sign-in mail can go. */
-    async canDeliver(tenantId: string): Promise<boolean> {
+    async canDeliver(tenantId: string, to?: string): Promise<boolean> {
       const caller = callerFor(options.database, systemContext(tenantId, newId()))
       const identities = await caller.withClient((client) =>
         client.emailIdentity.findMany({
@@ -72,7 +72,8 @@ export function emailAuthMailer(options: AuthMailOptions): AuthMailer {
           select: IDENTITY,
         }),
       )
-      return identities.some((entry) => identityReady(entry))
+      if (!identities.some((entry) => identityReady(entry))) return false
+      return to === undefined || (await caller.withClient((client) => suppressedAmong(client, [to.trim().toLowerCase()]))).size === 0
     },
     async deliver(message: AuthMessage): Promise<void> {
       const runtime = runtimeOf()

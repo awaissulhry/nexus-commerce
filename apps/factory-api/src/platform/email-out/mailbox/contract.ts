@@ -1,0 +1,116 @@
+import { z } from 'zod'
+import { defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
+import { EMAIL_WAIT_REASONS, MAILBOX_PROBLEMS, MAILBOX_SERVICES, MAX_DAILY_LIMIT, MAX_MAILBOX_PASSWORD, MIN_DAILY_LIMIT } from '@nexus/factory-domain/email/mailbox'
+import { MAX_ADDRESS_LENGTH } from '@nexus/factory-domain/email/rules'
+import { INTEGRATION_MODES } from '@nexus/factory-domain/ports/provider'
+
+/**
+ * The factory's own mailbox on the page Connections. No answer ever holds the key: whether one is kept is all that is said (a
+ * connected mailbox has one).
+ */
+
+export const MAILBOX_STATUSES = ['NOT_CONNECTED', 'WORKS', 'RESTS', 'PAUSED', 'STOPPED'] as const
+
+export const mailboxView = output({
+  status: z.enum(MAILBOX_STATUSES),
+  /** May this person connect, pause, test and disconnect it (integrations.manage over every company)? */
+  canManage: z.boolean(),
+  /** What a mailbox does on this server: LIVE mails leave; SANDBOX (a test server) only to the mailbox itself; FAKE (the practice factory) none. */
+  mode: z.enum(['FAKE', 'SANDBOX', 'LIVE']),
+  /** Mail of some company goes another way (a verified domain): "no mailbox" does not mean "no mail" then. */
+  otherSender: z.boolean(),
+  mailbox: output({
+    accountId: id(),
+    version: z.number().int(),
+    service: z.enum(MAILBOX_SERVICES),
+    address: z.string(),
+    host: z.string(),
+    port: z.number().int(),
+    mode: z.enum(INTEGRATION_MODES),
+    connectedAt: instant(),
+    testedAt: instant().nullable(),
+    lastSentAt: instant().nullable(),
+    /** STOPPED: what the mail service said, and since when. */
+    problem: output({ code: z.enum(MAILBOX_PROBLEMS), since: instant() }).nullable(),
+  }).nullable(),
+  queue: output({
+    /** The people mails went to in the last 24 hours, and the most in 24 hours. */
+    used: z.number().int(),
+    dailyLimit: z.number().int(),
+    /** The most a person may set: what the mail service itself lets go. */
+    dailyMost: z.number().int(),
+    /** From here on normal mails wait: the rest is for invitations and sign-in links. */
+    keptFrom: z.number().int(),
+    waiting: output({ count: z.number().int(), for: z.enum(EMAIL_WAIT_REASONS), oldestAt: instant(), nextAt: instant().nullable() }).nullable(),
+  }).nullable(),
+})
+export type MailboxView = z.infer<typeof mailboxView>
+
+export const readMailboxContract = defineContract({ response: { 200: mailboxView } })
+
+const tried = output({
+  /** The test mail went: to whom and when. */
+  test: output({ to: z.string(), at: instant() }).nullable(),
+  /** It did not go, and nothing was kept: what the mail service said. */
+  problem: z.enum(MAILBOX_PROBLEMS).nullable(),
+  /** Mails that waited for the mailbox and go now. */
+  gone: z.number().int(),
+  state: mailboxView,
+})
+
+export const connectMailboxContract = defineContract({
+  body: input({
+    service: z.enum(MAILBOX_SERVICES),
+    address: z.string().min(3).max(MAX_ADDRESS_LENGTH + 2),
+    /** The app password. Kept sealed once the test mail went; never read back. */
+    password: z.string().min(1).max(MAX_MAILBOX_PASSWORD + 8),
+    /** OTHER only: the mail server's public name, and 465 (default) or 587. */
+    host: z.string().max(253).optional(),
+    port: z.number().int().optional(),
+  }),
+  response: { 200: tried },
+})
+
+export const testMailboxContract = defineContract({ response: { 200: tried } })
+
+export const disconnectMailboxContract = defineContract({
+  body: input({ version: z.number().int().min(1) }),
+  /** `notSent`: mails that still waited for the mailbox; they stand under the mails that did not go. */
+  response: { 200: output({ notSent: z.number().int(), state: mailboxView }) },
+})
+
+export const mailboxLimitContract = defineContract({
+  body: input({ version: z.number().int().min(1), dailyLimit: z.number().int().min(MIN_DAILY_LIMIT).max(MAX_DAILY_LIMIT) }),
+  response: { 200: output({ state: mailboxView }) },
+})
+
+export const WAITED_PAPERS = ['CONFIRMATION', 'QUOTE', 'PURCHASE_ORDER'] as const
+
+export const waitedView = output({
+  /** Open invitations nobody got by mail. Sending one makes a new link: one given by hand stops. */
+  people: z.array(
+    output({
+      invitationId: id(),
+      userId: id(),
+      kind: z.enum(['OFFICE', 'PORTAL']),
+      name: z.string(),
+      email: z.string(),
+      /** PORTAL: the customer, supplier or workshop the person belongs to. */
+      party: output({ id: id(), name: z.string() }).nullable(),
+      since: instant(),
+      until: instant(),
+      /** No mail goes to this address (under Blocked addresses): it is not sent from here. */
+      blocked: z.boolean(),
+    }),
+  ),
+  /** Invitations never mailed whose link ended meanwhile: not sent from here. */
+  ended: z.number().int(),
+  /**
+   * Papers made and never mailed: confirmations of open orders, quotes and purchase orders marked sent while the other side has got no
+   * mail (they may have been given by hand). `to`: whom it goes to; null: nobody with an address. `newLink`: sending makes a new link, one
+   * given by hand stops. `version`: the record's, for its own send command.
+   */
+  papers: z.array(output({ kind: z.enum(WAITED_PAPERS), id: id(), version: z.number().int(), number: z.string(), party: z.string(), to: z.string().nullable(), since: instant(), newLink: z.boolean(), blocked: z.boolean() })),
+})
+export type WaitedView = z.infer<typeof waitedView>
+export const waitedContract = defineContract({ response: { 200: waitedView } })

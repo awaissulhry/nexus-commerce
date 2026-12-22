@@ -11,6 +11,7 @@ import { actorOf } from '../../../core/context'
 import { portalRulesState, type PortalRulesState } from '../portal/rules-state'
 import { officeSessionOf } from '../sessions/authenticator'
 import { stepUpUntil } from '../office/account'
+import { suppressedAmong } from '../../email-out/outbound'
 import type { OfficeAuth } from '../sessions/office-auth'
 import { mayChange, officeContextOf } from './office'
 import { heldByOf, PARTY_SELECT, partyView, PERSON_SELECT, withAccess, type PartnerPerson } from './store'
@@ -66,6 +67,7 @@ export async function logins(auth: OfficeAuth, request: FastifyRequest, query: {
   const mailReady = await auth.mailReady(context.tenantId)
   const { brands, rulesMissing } = await request.withClient(async (client) => {
     const people = await client.user.findMany({ where: { audience: 'PARTNER', ...(query.partyId ? { partyId: query.partyId } : {}) }, orderBy: [{ displayName: 'asc' }, { id: 'asc' }], select: PERSON_SELECT })
+    const blocked = await suppressedAmong(client, people.map((row) => row.email.toLowerCase()))
     const withLogin = [...new Set(people.map((row) => row.partyId).filter((id): id is string => id !== null))]
     const rows = await client.party.findMany({
       where: query.partyId ? { id: query.partyId } : { OR: [{ roles: { hasSome: ['CUSTOMER', 'BRAND'] }, status: { in: ['PROSPECT', 'ACTIVE'] } }, { id: { in: withLogin }, status: { not: 'ARCHIVED' } }] },
@@ -142,7 +144,7 @@ export async function logins(auth: OfficeAuth, request: FastifyRequest, query: {
                 accessUntil: iso(person.accessUntil),
                 heldBy: held.get(person.id) ?? null,
                 /** The link that fits them now; null: none. */
-                way: linkWay({ status: person.status, everCameIn, kind: person.kind, state, door }, mailReady),
+                way: linkWay({ status: person.status, everCameIn, kind: person.kind, state, door }, mailReady && !blocked.has(person.email.toLowerCase())), // a blocked address: by hand, as without mail
                 version: person.version,
               },
             ]

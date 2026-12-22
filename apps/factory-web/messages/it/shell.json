@@ -130,7 +130,6 @@
       "area": "Sistema",
       "main": "Principali",
       "overview": "Impostazioni",
-      "rules": "Regole",
       "organisation": "Organizzazione",
       "companies": "Società e stabilimenti",
       "devices": "Dispositivi e stampanti",
@@ -147,7 +146,8 @@
       "connections": "Connessioni e API",
       "data": "Dati",
       "import": "Importa ed esporta",
-      "privacy": "Privacy e informative"
+      "privacy": "Privacy e informative",
+      "rules": "Regole"
     },
     "production": {
       "area": "Produzione",
@@ -169,7 +169,6 @@
       "calls": "Chiamate di aiuto",
       "labour": "Manodopera e rettifiche",
       "instructions": "Istruzioni di lavoro",
-      "now": "Adesso",
       "baskets": "Tabellone dei cesti",
       "basketsOnBoard_one": "Tabellone dei cesti, {count} cesto",
       "basketsOnBoard_other": "Tabellone dei cesti, {count} cesti",
@@ -179,7 +178,8 @@
       "teamsNoTeam_one": "Squadre, {count} ordine ancora senza squadra",
       "teamsNoTeam_other": "Squadre, {count} ordini ancora senza squadra",
       "orderStructuresNeverUsed_one": "Strutture d’ordine, {count} regola mai usata",
-      "orderStructuresNeverUsed_other": "Strutture d’ordine, {count} regole mai usate"
+      "orderStructuresNeverUsed_other": "Strutture d’ordine, {count} regole mai usate",
+      "now": "Adesso"
     },
     "quality": {
       "area": "Qualità",
@@ -617,6 +617,23 @@
       "asItIs": "La pagina com’è",
       "failed": "Non è stato salvato. Prova di nuovo."
     }
+  },
+  "mailNow": {
+    "from": "Parte da {from}.",
+    "fromMailbox": "Parte da {from}. Le risposte arrivano nella stessa casella.",
+    "not": {
+      "NOT_CONNECTED": "Nessuna email può partire: non viene inviata",
+      "PAUSED": "La posta è in pausa: non viene inviata",
+      "STOPPED": "La casella non funziona: non viene inviata"
+    },
+    "hand": {
+      "link": "Copia il link, o mandalo con WhatsApp.",
+      "paper": "Scarica il documento e dallo a mano, o mandalo con WhatsApp.",
+      "message": "Avvisali in un altro modo."
+    },
+    "connect": "Collega la tua casella",
+    "goOn": "Fai riprendere la posta",
+    "ask": "Il titolare o un amministratore può collegare la casella."
   },
   "start": {
     "withThis": "Inizia da questa pagina",

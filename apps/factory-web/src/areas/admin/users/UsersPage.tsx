@@ -148,7 +148,7 @@ export function UsersPage() {
           const answer = await guard('stepUp.sentence.invite', () => invite(api, { email, displayName: person.name.trim(), locale: draft.locale, roles: roleInputs }, key))
           if (answer.link) inviteLinks.current.set(email.toLowerCase(), answer.link)
           const link = answer.link ?? (answer.delivery === 'link_given' ? inviteLinks.current.get(email.toLowerCase()) : undefined)
-          results.push({ email, outcome: answer.delivery, ...(link ? { link } : {}) })
+          results.push({ email, outcome: answer.delivery, ...(link ? { link } : {}), ...(answer.because === 'BLOCKED_ADDRESS' ? { blocked: true } : {}) })
         } catch (error) {
           if (isStepUpCancelled(error)) throw error
           results.push({ email, outcome: 'refused', problem: isApiError(error) && error.kind === 'conflict' ? 'users.invite.exists' : problemKey(error) })

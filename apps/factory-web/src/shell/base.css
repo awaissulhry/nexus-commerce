@@ -425,3 +425,11 @@ html[data-fw-money='hidden'] :is(input.fw-money-input, .fw-money-input input) {
 html[data-fw-money='hidden'] .fw-pdp-image {
   filter: blur(var(--nds-space-12));
 }
+
+/* The one line about mail in a window that sends (lib/mail-now): from whose address it goes. */
+.fw-mail-now {
+  margin: 0;
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-sm);
+  overflow-wrap: anywhere;
+}

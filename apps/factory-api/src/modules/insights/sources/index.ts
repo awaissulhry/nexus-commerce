@@ -33,6 +33,7 @@ import { reminders } from './reminders'
 import { workOrderChanges } from './work-order-changes'
 import { designerWaits } from './designer-waits'
 import { machinesBroken } from './machines'
+import { mailStopped } from './mail-stopped'
 
 /** One source per kind of Today (factory-domain insights/attention ATTENTION_KINDS). */
 export const SOURCES: Readonly<Record<AttentionKind, Source>> = Object.freeze({
@@ -83,4 +84,6 @@ export const SOURCES: Readonly<Record<AttentionKind, Source>> = Object.freeze({
   DESIGNER_WAITS: designerWaits,
   // The floor calls: broken machines nobody goes to yet.
   MACHINE_BROKEN: machinesBroken,
+  // The factory's own mailbox lets no mail out (integrations.manage; repaired on Connections).
+  MAIL_STOPPED: mailStopped,
 })

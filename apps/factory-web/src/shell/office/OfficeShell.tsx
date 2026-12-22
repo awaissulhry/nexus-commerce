@@ -37,6 +37,7 @@ import { navCountWordsOf, useNavCounts, withNavCountWords } from './use-nav-coun
 import { useT } from '../../lib/i18n/provider'
 import { navWithMfaHint } from './mfa-hint'
 import { testModeRights } from './test-mode'
+import { MailNowProvider } from '../../lib/mail-now/context'
 import { useShellNotices } from './use-test-mode'
 import { OfficeShellView, type OfficeFrame, type SystemBanner } from './view/OfficeShellView'
 // F-PR-02: the Production pages' customer filter, carried from page to page.
@@ -140,8 +141,10 @@ function OfficeShellInside({ session, company, site: initialSite = null, childre
   // B-W2b-F49: for every office person (GET /shell/notices); the rights only hold the links to the settings pages.
   const testModeRightsOf = useMemo(() => testModeRights(permissionCheck(session.permissions)), [session.permissions])
   // B-W2b-F58: the same read says when the local test server hides the bar, and whether it keeps a local mailbox.
-  const { testMode, localMailbox } = useShellNotices(company, session.company?.id ?? null, testModeRightsOf)
+  const { testMode, localMailbox, mail } = useShellNotices(company, session.company?.id ?? null, testModeRightsOf)
   const banners: SystemBanner[] = testMode ? [testMode] : []
+  // Can mail go now, and from which address: every window that sends says it (lib/mail-now).
+  const mailNow = useMemo(() => (mail ? { ...mail, href: `${companyPrefix(company)}/admin/connections` } : null), [mail, company])
 
   // B-W2b-05 (COL-077): the tab's ONE live connection stays open while the Office is (the bell and every page share it).
   useEffect(() => liveBus().subscribe({}), [])
@@ -247,7 +250,9 @@ function OfficeShellInside({ session, company, site: initialSite = null, childre
           {/* B-W2a-23: every list frame's saved views and export. */}
           <ListToolsProvider>
             {/* N33: every list's filter bar. */}
-            <ListFilterProvider>{children}</ListFilterProvider>
+            <ListFilterProvider>
+              <MailNowProvider value={mailNow}>{children}</MailNowProvider>
+            </ListFilterProvider>
           </ListToolsProvider>
         </OfficeScopeProvider>
         {ActWindowOf && (

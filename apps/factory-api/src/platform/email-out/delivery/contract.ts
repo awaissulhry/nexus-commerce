@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { DELIVERY_STATES, UNBLOCK_REASON_MAX, UNBLOCK_REASON_MIN } from '@nexus/factory-domain/email-delivery/rules'
 import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
+import { EMAIL_FAILURE_CODES, EMAIL_WAIT_REASONS } from '@nexus/factory-domain/email/mailbox'
 import { OUTBOUND_STATUSES, SUPPRESSION_REASONS } from '@nexus/factory-domain/email/rules'
 
 /**
@@ -37,6 +38,12 @@ export const deliveryView = output({
   attempts: z.number().int(),
   /** The last failure, or what the bounce or complaint said (never an address). */
   problem: z.string().nullable(),
+  /** Why it did not go, as a code a page has words for (null: it went, or only `problem` says it). */
+  code: z.enum(EMAIL_FAILURE_CODES).nullable(),
+  /** In the queue, and why it must wait there (the factory's own mailbox); null: it does not wait. */
+  waitingFor: z.enum(EMAIL_WAIT_REASONS).nullable(),
+  /** What a person can do about a mail that did not go: SEND it again as it was (this reader may), a NEW_LINK for the person, or first UNBLOCK an address. */
+  again: z.enum(['SEND', 'NEW_LINK', 'UNBLOCK']).nullable(),
   /** The mail carried a one-off link (a document link, the deposit page, a quote to accept): its purpose. */
   link: z.string().nullable(),
   /** Notifications the digest carried (DIGEST only). */
@@ -56,6 +63,8 @@ export const listDeliveryContract = defineContract({
     recordId: id().optional(),
     /** Only mail of invoices (the record type Invoice) or mail that carried a one-off link. */
     about: z.enum(['INVOICES', 'LINKS']).optional(),
+    /** Only what did not reach anybody: failed, came back, or waits for the mailbox. */
+    notGone: z.enum(['true']).optional(),
     companyId: id().optional(),
     /** Reached its state on or after / before (ISO instants). */
     from: instant().optional(),
@@ -70,6 +79,8 @@ export const listDeliveryContract = defineContract({
       nextBefore: id().nullable(),
       /** Per state, the last 30 days, in the reader's companies. */
       counts: stateCounts,
+      /** Of the last 30 days: mails that did not reach anybody (failed, came back, or wait for the mailbox). */
+      notGone: z.number().int(),
       /** Addresses blocked now (tenant-wide). */
       blocked: z.number().int(),
     }),
@@ -110,4 +121,11 @@ export const unblockContract = defineContract({
   params: input({ suppressionId: id() }),
   body: input({ version: z.number().int().min(1), reason: z.string().trim().min(UNBLOCK_REASON_MIN).max(UNBLOCK_REASON_MAX) }),
   response: { 200: output({ address: blockedView }) },
+})
+
+export const sendAgainContract = defineContract({
+  params: input({ mailId: id() }),
+  /** `twice`: the person read that this mail may have arrived already (its failure code NOT_SURE). */
+  body: input({ twice: z.boolean().optional() }),
+  response: { 200: output({ id: id(), from: z.string() }) },
 })

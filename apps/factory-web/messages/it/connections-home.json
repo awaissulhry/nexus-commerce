@@ -1,0 +1,500 @@
+{
+  "intro": "Che cosa serve alla fabbrica da fuori, che cosa funziona e che cosa fare intanto.",
+  "checkAll": "Controlla tutto ora",
+  "checking": "Controllo…",
+  "checked_one": "Controllato: 1 collegamento risponde.",
+  "checked_other": "Controllato: {count} collegamenti rispondono.",
+  "checkedBad_one": "1 collegamento non risponde. Guarda la sua riga.",
+  "checkedBad_other": "{count} collegamenti non rispondono. Guarda le loro righe.",
+  "again": "Riprova",
+  "practice": {
+    "FAKE": "Prova: non parte nulla",
+    "SANDBOX": "Server di prova: le email vanno solo alla casella stessa"
+  },
+  "tab": {
+    "label": "Collegamenti",
+    "connections": "Collegamenti",
+    "notSent": "Email non partite",
+    "blocked": "Indirizzi bloccati"
+  },
+  "col": {
+    "service": "Servizio",
+    "state": "Stato",
+    "what": "Che cosa non funziona ora",
+    "until": "Intanto",
+    "act": "Che cosa puoi fare"
+  },
+  "technician": {
+    "open": "Per un tecnico",
+    "hint": "Ogni servizio con modo, chiamate e storia.",
+    "title": "Server e limite al giorno",
+    "server": "Server {host}, porta {port}, cifrato. {mode}",
+    "mode": {
+      "LIVE": "Le email partono davvero.",
+      "SANDBOX": "Server di prova: le email vanno solo alla casella stessa.",
+      "FAKE": "Prova: nessuna email parte."
+    },
+    "limit": "Massimo di email in 24 ore",
+    "limitHint": "Conta ogni persona a cui va una email. Il tuo servizio di posta ne lascia partire al massimo {most}. Alza il numero un po’ alla volta.",
+    "limitWrong": "Un numero da {min} a {max}.",
+    "save": "Salva",
+    "saved": "Salvato: al massimo {limit} email in 24 ore."
+  },
+  "line": {
+    "everyCompany": "Tutte le società",
+    "mail": {
+      "title": "Posta",
+      "state": {
+        "notConnected": "Non collegata",
+        "works": "Funziona",
+        "worksDomain": "Funziona",
+        "paused": "In pausa",
+        "stopped": "Non funziona",
+        "rests": "Piena per oggi"
+      },
+      "what": {
+        "none": "Non partono i link per le persone nuove, i codici di accesso dei clienti, i documenti degli ordini, i preventivi e i solleciti",
+        "nothing": "Niente. Le email partono da {address}",
+        "nothingLast": "Niente. Ultima email {at}, da {address}",
+        "nothingDomain": "Niente. Le email partono dal tuo indirizzo web",
+        "stopped": "{service} dice: {why}. Nessuna email parte",
+        "pausedNone": "Nessuna email parte",
+        "paused_one": "Nessuna email parte. 1 email aspetta",
+        "paused_other": "Nessuna email parte. {count} email aspettano",
+        "restsNone": "{service} non accetta altre email oggi",
+        "rests_one": "{service} non accetta altre email oggi. 1 email aspetta",
+        "rests_other": "{service} non accetta altre email oggi. {count} email aspettano",
+        "waits_one": "1 email aspetta: le email di oggi sono finite. Inviti e link di accesso partono ancora",
+        "waits_other": "{count} email aspettano: le email di oggi sono finite. Inviti e link di accesso partono ancora"
+      },
+      "until": {
+        "copy": "Copi ogni link e documento e li mandi tu",
+        "reconnect": "Copi ogni link e documento. Ricollega la casella",
+        "goOn": "Partono quando premi “Riprendi”",
+        "byItself": "Partono da sole dalle {at}",
+        "byItselfSoon": "Partono da sole"
+      },
+      "askOwner": "Chiedi al titolare o a un amministratore"
+    },
+    "tax": {
+      "title": "Agenzia delle Entrate (SDI)",
+      "state": {
+        "notConnected": "Non collegata",
+        "works": "Funziona"
+      },
+      "what": {
+        "off": "Le fatture elettroniche non partono da qui verso lo SDI",
+        "nothing": "Niente"
+      },
+      "until": {
+        "byHand": "Le manda il tuo commercialista"
+      }
+    },
+    "carrier": {
+      "title": "Etichette del corriere",
+      "state": {
+        "notConnected": "Non collegato",
+        "works": "Funziona"
+      },
+      "what": {
+        "off": "Dall’app non si compra nessuna etichetta",
+        "nothing": "Niente"
+      },
+      "until": {
+        "byHand": "Scrivi o leggi il numero di spedizione"
+      }
+    },
+    "own": {
+      "title": "A questi pensa l’app",
+      "whose": "Non li imposti mai",
+      "state": {
+        "work_one": "1 funziona",
+        "work_other": "{count} funzionano",
+        "broken_one": "1 non funziona",
+        "broken_other": "{count} non funzionano"
+      },
+      "what": {
+        "nothing": "Niente. Funzionano: {names}",
+        "broken": "{names}"
+      },
+      "until": {
+        "look": "Guarda, o avvisa il tuo tecnico"
+      }
+    }
+  },
+  "own": {
+    "R2": "Archivio dei file",
+    "ECB": "Cambi",
+    "VIES": "Controllo delle partite IVA"
+  },
+  "act": {
+    "connect": "Collega la tua casella…",
+    "reconnect": "Ricollega…",
+    "goOn": "Riprendi",
+    "pause": "Pausa",
+    "howTax": "Come si fa…",
+    "howCarrier": "Come si fa…",
+    "look": "Guarda",
+    "more": "Altro per la casella",
+    "test": "Manda una email di prova",
+    "other": "Un’altra casella…",
+    "otherHint": "Un nuovo indirizzo o una nuova password",
+    "disconnect": "Scollega…",
+    "disconnectHint": "La password viene buttata"
+  },
+  "service": {
+    "google": "Google",
+    "microsoft": "Microsoft",
+    "other": "Il servizio di posta"
+  },
+  "connect": {
+    "title": "Collega la tua casella",
+    "titleAgain": "Ricollega la tua casella",
+    "subtitle": "Le email partono dal tuo indirizzo",
+    "locked": "Tenuta sotto chiave. Nessuno può rileggerla.",
+    "go": "Collega e prova",
+    "which": "Quale casella?",
+    "service": {
+      "GMAIL": {
+        "title": "Gmail",
+        "line": "o Google al lavoro"
+      },
+      "OUTLOOK": {
+        "title": "Outlook",
+        "line": "o Microsoft"
+      },
+      "OTHER": {
+        "title": "Un’altra",
+        "line": "Chiediamo altre 2 cose"
+      }
+    },
+    "outlook": {
+      "title": "Spesso non funziona",
+      "body": "Microsoft toglie le password alle app. Una casella aziendale funziona solo se il suo amministratore tiene acceso “SMTP AUTH”; un indirizzo Outlook privato non funziona."
+    },
+    "address": "Il tuo indirizzo email",
+    "host": "Server per l’invio (SMTP)",
+    "hostHint": "Te lo dice il tuo fornitore di posta. Esempio: smtp.example.com",
+    "port": "Porta",
+    "password": "Password per le app",
+    "passwordOther": "Password della casella",
+    "passwordHint": "Non è la tua password normale. Google la crea per una sola app.",
+    "passwordHintOutlook": "La password della casella, o una password per le app se la tua azienda le usa.",
+    "passwordHintOther": "Alcuni fornitori vogliono una password creata per le app.",
+    "passwordLength": "La password per le app di Google ha 16 lettere. Ne hai scritte {count}.",
+    "where": "Dove trovo la password per le app?",
+    "whereLine": "Tre figure, un minuto",
+    "show": "Fammi vedere",
+    "hide": "Nascondi",
+    "practice": {
+      "FAKE": "Questa è la fabbrica di prova: nessuna email parte. Qui va bene ogni password di 16 lettere.",
+      "SANDBOX": "Questo è un server di prova: le email vanno solo a questa casella, mai a un cliente."
+    },
+    "wrong": {
+      "address": "Scrivi tutto il tuo indirizzo email.",
+      "password": "Scrivi la password per le app.",
+      "host": "Scrivi il nome del server, come smtp.example.com."
+    }
+  },
+  "steps": {
+    "company": "Google al lavoro: chi lo gestisce deve permettere la verifica in due passaggi.",
+    "later": "Se un giorno cambi la password di Google, crea una nuova password per le app e ricollega.",
+    "twoStep": "Due passaggi",
+    "on": "Attiva",
+    "name": "Fabbrica",
+    "make": "Crea",
+    "1": {
+      "title": "1. Attiva i due passaggi",
+      "body": "Il telefono ti chiede conferma quando accedi. Senza, Google non crea password per le app.",
+      "open": "Apri in Google"
+    },
+    "2": {
+      "title": "2. Crea la password",
+      "body": "Scrivi un nome, per esempio Fabbrica, e premi Crea.",
+      "open": "Apri in Google"
+    },
+    "3": {
+      "title": "3. Copia le 16 lettere",
+      "body": "Google le mostra una volta sola. Incollale qui."
+    }
+  },
+  "code": {
+    "title": "Il tuo codice di 6 cifre",
+    "hint": "Dall’app di autenticazione sul telefono."
+  },
+  "done": {
+    "title": "La posta funziona",
+    "test": "Una email di prova è nella tua casella: {to}",
+    "testPractice": "L’email di prova a {to} resta qui",
+    "testAt": "Inviata {at}. Guarda anche nello spam.",
+    "practice": "Questa è la fabbrica di prova: la leggi nella casella di prova.",
+    "from": "D’ora in poi le email partono da {address}. Le risposte arrivano nella stessa casella.",
+    "gone_one": "1 email aspettava. Parte ora.",
+    "gone_other": "{count} email aspettavano. Partono ora.",
+    "waited_one": "1 cosa è stata fatta quando non c’era posta. Guardala, poi mandala.",
+    "waited_other": "{count} cose sono state fatte quando non c’era posta. Guardale, poi mandale.",
+    "sendWaited_one": "Guardala…",
+    "sendWaited_other": "Guarda le {count}…"
+  },
+  "problem": {
+    "WRONG_PASSWORD": {
+      "title": "{service} dice: la password è sbagliata",
+      "do": "Hai scritto la password normale? Serve la password per le app: 16 lettere. Copiala di nuovo, tutta. Se la verifica in due passaggi è spenta, prima accendila.",
+      "short": "la password è sbagliata"
+    },
+    "NEEDS_APP_PASSWORD": {
+      "title": "{service} dice: questa è la password normale",
+      "do": "Un’app vuole la sua password. Premi “Fammi vedere” e creane una.",
+      "short": "vuole una password per le app"
+    },
+    "SIGN_IN_BLOCKED": {
+      "title": "{service} ha fermato l’accesso",
+      "do": "Apri la casella una volta nel browser e conferma “Sì, ero io”. Poi riprova qui.",
+      "short": "ha fermato l’accesso"
+    },
+    "PASSWORDS_OFF": {
+      "title": "{service} non fa entrare app con una password",
+      "do": "L’amministratore della casella deve permetterlo, oppure usa un indirizzo Gmail.",
+      "short": "nessuna app entra con una password"
+    },
+    "TOO_MANY_TRIES": {
+      "title": "{service} dice: troppi tentativi",
+      "do": "Aspetta qualche minuto, poi riprova.",
+      "short": "troppi tentativi, aspetta un po’"
+    },
+    "DAILY_LIMIT": {
+      "title": "{service} dice: basta email per oggi",
+      "do": "Questa casella ha finito le email delle 24 ore. Riprova domani.",
+      "short": "basta email per oggi"
+    },
+    "NO_SUCH_SERVER": {
+      "title": "Questo server di posta non esiste",
+      "do": "Riguarda il nome: basta una lettera sbagliata.",
+      "short": "il server non si trova"
+    },
+    "NOT_REACHED": {
+      "title": "{service} non risponde",
+      "do": "Riprova. Se resta così, la tua connessione internet non lascia uscire la posta: chiedi al tuo operatore di aprire la porta 465 o 587.",
+      "short": "nessuna risposta"
+    },
+    "NOT_SAFE": {
+      "title": "Questo server di posta non è sicuro",
+      "do": "Il suo certificato non è valido, quindi non gli abbiamo detto nulla. Riguarda il nome o chiedi al tuo fornitore.",
+      "short": "il suo certificato non è valido"
+    },
+    "ADDRESS_REFUSED": {
+      "title": "{service} non accetta il tuo indirizzo",
+      "do": "L’email di prova va all’indirizzo con cui accedi. Guardalo nel tuo profilo.",
+      "short": "un indirizzo è stato rifiutato"
+    },
+    "TOO_BIG": {
+      "title": "{service} dice: l’email è troppo grande",
+      "do": "Riprova.",
+      "short": "l’email è troppo grande"
+    },
+    "MAIL_REFUSED": {
+      "title": "{service} non ha preso l’email",
+      "do": "Apri la casella nel browser: spesso un messaggio del servizio dice perché.",
+      "short": "non ha preso una email"
+    },
+    "NOT_SURE": {
+      "title": "{service} non ha risposto all’email di prova",
+      "do": "Guarda nella tua casella, poi riprova.",
+      "short": "nessuna risposta a una email"
+    },
+    "OTHER": {
+      "title": "{service} non ci ha fatto entrare",
+      "do": "Riprova. Le parole esatte sono in “Per un tecnico”.",
+      "short": "non ci ha fatto entrare"
+    }
+  },
+  "disconnect": {
+    "title": "Scollegare la casella?",
+    "go": "Scollega",
+    "key": "La password viene buttata. Nessuno può recuperarla.",
+    "stops": "Non parte più nessuna email. Torni a copiare ogni link e documento.",
+    "waiting_one": "1 email aspetta ancora. Non partirà: la trovi in “Email non partite”.",
+    "waiting_other": "{count} email aspettano ancora. Non partiranno: le trovi in “Email non partite”.",
+    "back": "Puoi ricollegarla quando vuoi, con una nuova password per le app."
+  },
+  "said": {
+    "paused": "La posta è in pausa. Nessuna email parte.",
+    "goesOn": "La posta riparte.",
+    "disconnected": "La casella è scollegata. La password non c’è più.",
+    "tested": "Una email di prova è in viaggio per {to}.",
+    "testBad": "{service} dice: {why}.",
+    "again": "L’email è di nuovo in coda. Parte da {from}.",
+    "newLink": "Un nuovo link è in viaggio.",
+    "newLinkNot": "Il nuovo link non è partito. Guarda l’elenco.",
+    "let": "Le email possono andare di nuovo a {address}.",
+    "sent_one": "1 è in viaggio.",
+    "sent_other": "{count} sono in viaggio.",
+    "sentSome": "{gone} di {count} sono in viaggio. Le altre non sono partite: restano nell’elenco."
+  },
+  "card": {
+    "title": "Posta da {address}",
+    "waited_one": "1 aspetta da quando eri senza posta",
+    "waited_other": "{count} aspettano da quando eri senza posta",
+    "namesMore_one": "{names} e un’altra",
+    "namesMore_other": "{names} e altre {count}",
+    "sendThem": "Mandale…",
+    "heldPaused": "La posta è in pausa. Prima premi “Riprendi”.",
+    "heldStopped": "Nessuna email può partire. Prima ricollega la casella.",
+    "last": "Ultima email {at}",
+    "noneYet": "Nessuna email partita finora",
+    "tested": "Email di prova {at}",
+    "notTested": "Mai provata",
+    "day": "{used} di {limit} email in 24 ore",
+    "dayLine": "Le ultime {kept} restano per inviti e link di accesso.",
+    "waitsUntil_one": "1 email aspetta. Parte da sola dalle {at}.",
+    "waitsUntil_other": "{count} email aspettano. Partono da sole dalle {at}.",
+    "waitsSoon_one": "1 email aspetta. Parte da sola.",
+    "waitsSoon_other": "{count} email aspettano. Partono da sole.",
+    "waits": {
+      "PAUSED_one": "1 email aspetta che tu prema “Riprendi”.",
+      "PAUSED_other": "{count} email aspettano che tu prema “Riprendi”.",
+      "SIGN_IN_one": "1 email aspetta che tu ricolleghi. Dopo 3 giorni non parte.",
+      "SIGN_IN_other": "{count} email aspettano che tu ricolleghi. Dopo 3 giorni non partono."
+    },
+    "answers": "Le risposte arrivano nella stessa casella",
+    "answersLine": "Un cliente che risponde scrive a {address}. Leggila lì: l’app non la legge."
+  },
+  "waited": {
+    "title": "Fatto quando non c’era posta",
+    "subtitle": "Guarda l’elenco. Niente parte da solo.",
+    "goNone": "Manda",
+    "go_one": "Manda 1",
+    "go_other": "Manda {count}",
+    "going": "{gone} di {count}…",
+    "none": "Spunta che cosa deve partire.",
+    "links": "Link per le persone nuove",
+    "paperKind": {
+      "CONFIRMATION": "Conferme d’ordine",
+      "QUOTE": "Preventivi",
+      "PURCHASE_ORDER": "Ordini ai fornitori"
+    },
+    "papersLine": "Spunta solo quello che non hai dato a mano.",
+    "person": "{name} · {party}",
+    "paper": "{number} · {customer}",
+    "since": "{email} · fatto il {date}",
+    "blocked": "{email}: lì non parte nessuna email, è bloccato. Guarda “Indirizzi bloccati”.",
+    "noAddress": "Lì non c’è nessuno con un indirizzo email",
+    "oldLink": "Parte un link nuovo. Quello dato a mano smette di funzionare.",
+    "ended_one": "1 invito nel frattempo è scaduto. Invita di nuovo la persona dalla sua pagina.",
+    "ended_other": "{count} inviti nel frattempo sono scaduti. Invita di nuovo le persone dalla loro pagina."
+  },
+  "notSent": {
+    "to": "A",
+    "about": "Riguarda",
+    "why": "Perché non è arrivata",
+    "when": "Quando",
+    "again": "Manda di nuovo",
+    "againAsk": "Manda di nuovo…",
+    "newLink": "Manda un nuovo link",
+    "blocked": "Vai agli indirizzi bloccati",
+    "open": "Apri",
+    "more": "Mostra altre",
+    "waits": "Aspetta",
+    "empty": "Tutte le email sono partite",
+    "emptyLine": "Una email che non parte appare qui, con il motivo."
+  },
+  "why": {
+    "cameBack": "È tornata indietro: l’indirizzo non funziona. Ora è bloccato.",
+    "complained": "La persona l’ha segnata come spam. L’indirizzo ora è bloccato.",
+    "unknown": "Il servizio di posta non l’ha presa.",
+    "waits": {
+      "DAILY_LIMIT": "Le email di oggi sono finite. Parte da sola.",
+      "PAUSED": "La posta è in pausa.",
+      "SIGN_IN": "La casella va ricollegata."
+    },
+    "code": {
+      "WRONG_PASSWORD": "Il servizio di posta non ha accettato la password.",
+      "NEEDS_APP_PASSWORD": "Il servizio di posta vuole una password per le app.",
+      "SIGN_IN_BLOCKED": "Il servizio di posta ha fermato l’accesso.",
+      "PASSWORDS_OFF": "Il servizio di posta non fa entrare app con una password.",
+      "TOO_MANY_TRIES": "Il servizio di posta era occupato, cinque volte.",
+      "DAILY_LIMIT": "Le email di oggi erano finite.",
+      "NO_SUCH_SERVER": "Il server di posta non è stato trovato.",
+      "NOT_REACHED": "Il servizio di posta non ha risposto.",
+      "NOT_SAFE": "Il server di posta non è sicuro.",
+      "ADDRESS_REFUSED": "Il servizio di posta non ha accettato un indirizzo. Cerca una lettera sbagliata.",
+      "TOO_BIG": "L’email è troppo grande. Manda i file con un link.",
+      "MAIL_REFUSED": "Il servizio di posta non ha preso questa email.",
+      "NOT_SURE": "Non è arrivata risposta: forse è arrivata.",
+      "OTHER": "Il servizio di posta non l’ha presa.",
+      "BLOCKED_ADDRESS": "Un indirizzo è bloccato.",
+      "NO_MAILBOX": "Nessuna casella era collegata.",
+      "DISCONNECTED": "La casella è stata scollegata.",
+      "PAUSED": "La posta era in pausa.",
+      "WAITED_TOO_LONG": "Ha aspettato tre giorni."
+    }
+  },
+  "twice": {
+    "title": "Forse è già arrivata",
+    "body": "Il servizio di posta ha preso l’email e non ha risposto. Chiedi prima alla persona, o mandala di nuovo: allora può arrivare due volte.",
+    "go": "Manda di nuovo"
+  },
+  "blocked": {
+    "address": "Indirizzo",
+    "why": "Perché non ci va posta",
+    "since": "Dal",
+    "let": "Riapri…",
+    "empty": "Nessun indirizzo è bloccato",
+    "emptyLine": "Un indirizzo da cui una email è tornata indietro appare qui: non ci va posta finché non lo dici tu.",
+    "reason": {
+      "BOUNCE": "Una email è tornata indietro: l’indirizzo non funzionava",
+      "COMPLAINT": "La persona ha segnato la nostra email come spam",
+      "MANUAL": "L’ha fermato uno di noi"
+    }
+  },
+  "let": {
+    "title": "Far ripartire la posta?",
+    "go": "Riapri",
+    "complaint": "Questa persona non voleva email. Chiedi prima a lei.",
+    "body": {
+      "BOUNCE": "Se l’indirizzo funziona di nuovo, la posta può andare. Se una email torna indietro, si blocca di nuovo.",
+      "COMPLAINT": "La posta torna ad andare a questo indirizzo.",
+      "MANUAL": "La posta torna ad andare a questo indirizzo."
+    },
+    "reason": "Riaperto dalla pagina Collegamenti"
+  },
+  "how": {
+    "now": "Che cosa fai ora",
+    "later": "Più avanti",
+    "tax": {
+      "title": "Fatture elettroniche allo SDI",
+      "line": "L’app non può ancora collegare lo SDI",
+      "1": "Fai la fattura nell’app, come sempre.",
+      "2": "Dalla al tuo commercialista, che la manda allo SDI.",
+      "3": "L’app non dice mai “inviata allo SDI” per questa fattura.",
+      "later": "Serve un’azienda che inoltra le fatture allo SDI, con un contratto. Chiedi al commercialista quale usa, poi dillo al tuo tecnico."
+    },
+    "carrier": {
+      "title": "Etichette del corriere",
+      "line": "L’app non può ancora collegare un corriere",
+      "1": "Fai l’etichetta sulla pagina del corriere.",
+      "2": "Scrivi o leggi il numero di spedizione nella spedizione.",
+      "3": "Il cliente vede il numero appena il pacco parte.",
+      "later": "Servono il contratto con il corriere e il tuo codice cliente. Tienili pronti."
+    }
+  },
+  "refusal": {
+    "TEXT_NOT_KEPT": "Questa email aveva un link che non è conservato. Apri la sua pagina e manda un link nuovo.",
+    "NO_LOGIN_ADDRESS": "Il tuo accesso non ha un indirizzo email. L’email di prova non sa dove andare.",
+    "NO_COMPANY": "Prima crea la tua società. Le email partono a suo nome.",
+    "PAUSED": "La posta è in pausa. Prima premi “Riprendi”.",
+    "CHANGED": "Qualcuno ha cambiato la casella nel frattempo. Riguardala.",
+    "SOMEBODY_ELSE": "Un’altra persona sta collegando una casella adesso. Riguarda.",
+    "NOT_CONNECTED": "Nessuna casella è collegata.",
+    "NO_MAIL": "Ora nessuna email può partire. Prima collega la tua casella.",
+    "BLOCKED_ADDRESS": "A questo indirizzo non parte nessuna email: è bloccato. Prima sbloccalo in “Indirizzi bloccati”.",
+    "MAY_ARRIVE_TWICE": "Questa email forse è arrivata. Rimandala solo se non è arrivata.",
+    "WENT_ALREADY": "Questa email intanto è partita. Non viene mandata due volte.",
+    "INVITATION_OVER": "Questo invito è finito: la persona è entrata, o è stato fermato."
+  },
+  "refused": "Non ha funzionato: {why}",
+  "failed": "Non ha funzionato. Riprova.",
+  "changed": "Qualcuno l’ha cambiato intanto. Guarda di nuovo.",
+  "noRight": "Non puoi farlo. Chiedi al titolare.",
+  "back": "Collegamenti"
+}

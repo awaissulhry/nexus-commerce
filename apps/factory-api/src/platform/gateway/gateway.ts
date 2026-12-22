@@ -83,6 +83,10 @@ export interface GatewayOperation extends OperationDescriptor {
    * (step 6) — that limit is for calls that reach the provider. Mode, the kill switch, the circuit and the ledger row stay.
    */
   readonly signedHere?: boolean
+  /** More secret values this call carries (a key tried before it is kept): removed from its ledger row and its error, as the account's own. */
+  readonly scrub?: readonly string[]
+  /** The waits of this operation for one provider, where the same operation has two (a mailbox answers slower than an API). */
+  readonly forProvider?: Readonly<Partial<Record<AdapterAccount['provider'], { readonly timeoutMs?: number; readonly maxRateWaitMs?: number }>>>
 }
 
 /** What `fn` gets for one attempt. */
@@ -127,8 +131,17 @@ export class ProviderError extends Error {
   readonly retryable: boolean
   readonly retryAfterMs: number | null
   readonly response: unknown
-  constructor(message: string, options: { httpStatus?: number; retryable?: boolean; retryAfterMs?: number; response?: unknown } = {}) {
+  /** What went wrong, as the adapter's own code (a page has words for it); null when it has none. */
+  readonly problem: string | null
+  /**
+   * The provider answered: it is up, whatever it said, so the circuit does not count it (as a 4xx). For a provider that does not
+   * speak HTTP; default: read from httpStatus.
+   */
+  readonly answered: boolean | null
+  constructor(message: string, options: { httpStatus?: number; retryable?: boolean; retryAfterMs?: number; response?: unknown; problem?: string; answered?: boolean } = {}) {
     super(message)
+    this.problem = options.problem ?? null
+    this.answered = options.answered ?? null
     this.httpStatus = options.httpStatus ?? null
     this.retryable = options.retryable ?? (this.httpStatus === null || this.httpStatus === 429 || this.httpStatus >= 500)
     this.retryAfterMs = options.retryAfterMs ?? null
@@ -147,6 +160,8 @@ export class GatewayCallFailed extends Error {
     readonly retryable: boolean,
     readonly httpStatus: number | null,
     readonly attempts: number,
+    /** The adapter's code of what went wrong (ProviderError.problem), when it gave one. */
+    readonly problem: string | null = null,
   ) {
     super(message)
   }
@@ -255,7 +270,8 @@ export function createGateway(options: GatewayOptions): Gateway {
     if (!row) throw new NotFoundError('Integration account not found.')
     const limitsOf: AccountLimits = row
     const idempotencyKey = operation.idempotencyKey ?? null
-    let secretValues: string[] = []
+    let secretValues: string[] = [...(operation.scrub ?? [])]
+    const own = operation.forProvider?.[row.provider]
 
     async function ledger(outcome: Outcome): Promise<void> {
       const finishedAt = settings.clock.now()
@@ -345,7 +361,7 @@ export function createGateway(options: GatewayOptions): Gateway {
       await releaseTrial()
       return refuse('rate_limited', "This account's rate limit is reached; try again later.", waitMs)
     }
-    const maxWaitMs = Math.max(0, operation.maxRateWaitMs ?? settings.maxRateWaitMs)
+    const maxWaitMs = Math.max(0, own?.maxRateWaitMs ?? operation.maxRateWaitMs ?? settings.maxRateWaitMs)
     let turnInMs = 0
     let accountTurnLater = false
     try {
@@ -417,7 +433,7 @@ export function createGateway(options: GatewayOptions): Gateway {
             readSecret(client, options.secrets, { id: row.credentialsSecretId!, tenantId: row.tenantId, purpose: SECRET_PURPOSES.credentials }),
           )
           opened = JSON.parse(text) as Record<string, unknown>
-          secretValues = secretStrings(opened)
+          secretValues = [...secretValues, ...secretStrings(opened)]
         }
       }
       return opened as C | null
@@ -432,9 +448,9 @@ export function createGateway(options: GatewayOptions): Gateway {
       settings: row.settings,
     })
     const maxAttempts = operation.idempotent ? Math.min(10, Math.max(1, operation.maxAttempts ?? 3)) : 1
-    const timeoutMs = operation.timeoutMs ?? row.callTimeoutMs
+    const timeoutMs = own?.timeoutMs ?? operation.timeoutMs ?? row.callTimeoutMs
     let answered: { httpStatus?: number; response?: unknown } = {}
-    let last: { kind: FailureKind; retryable: boolean; httpStatus: number | null; message: string; response: unknown; retryAfterMs: number | null } | null = null
+    let last: { kind: FailureKind; retryable: boolean; httpStatus: number | null; message: string; response: unknown; retryAfterMs: number | null; problem?: string | null; answered?: boolean | null } | null = null
     let attempt = 0
     let result: T | undefined
     let succeeded = false
@@ -474,6 +490,8 @@ export function createGateway(options: GatewayOptions): Gateway {
             message: error.message,
             response: error.response ?? answered.response,
             retryAfterMs: error.retryAfterMs,
+            problem: error.problem,
+            answered: error.answered,
           }
         } else {
           last = { kind: 'network_error', retryable: true, httpStatus: null, message: `${(error as Error)?.name ?? 'Error'}: ${(error as Error)?.message ?? String(error)}`, response: undefined, retryAfterMs: null }
@@ -487,7 +505,7 @@ export function createGateway(options: GatewayOptions): Gateway {
     const nowMs = settings.clock.now().getTime()
     // The circuit counts the provider's health: a 4xx is an answer (the provider is up), a 5xx, 429, timeout or
     // network error is not.
-    const healthy = succeeded || (last?.kind === 'provider_error' && last.httpStatus !== null && last.httpStatus !== 429 && last.httpStatus < 500)
+    const healthy = succeeded || (last?.kind === 'provider_error' && (last.answered ?? (last.httpStatus !== null && last.httpStatus !== 429 && last.httpStatus < 500)))
     try {
       if (healthy) await redisStep(limits.succeeded(limitsOf))
       else await redisStep(limits.failed(limitsOf, nowMs, probe))
@@ -512,7 +530,7 @@ export function createGateway(options: GatewayOptions): Gateway {
       attempts: attempt,
     })
     await health({ lastErrorAt: new Date(nowMs), lastError: `${operation.name}: ${message}`.slice(0, 500) })
-    throw new GatewayCallFailed(failure.kind, `${operation.name} failed after ${attempt} attempt(s): ${message}`, failure.retryable, failure.httpStatus, attempt)
+    throw new GatewayCallFailed(failure.kind, `${operation.name} failed after ${attempt} attempt(s): ${message}`, failure.retryable, failure.httpStatus, attempt, failure.problem ?? null)
   }
 
   return Object.freeze({ call })

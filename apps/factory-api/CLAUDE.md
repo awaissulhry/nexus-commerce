@@ -7,7 +7,7 @@ and the idempotency receipt; the outbox (events → BullMQ → handlers and live
 (`src/background.ts worker|scheduler`); office and floor sign-in, roles and money grains (`src/platform/auth/`),
 one-off links (`src/platform/links/`), the integration platform (gateway, sealed secrets, inbound ledger), files on
 R2 (`src/platform/files/`), record threads with the record timeline (`src/platform/threads/`), imports with a dry
-run (`src/platform/imports/`), documents and printing (`src/platform/{documents,print}/`), email out through SES
+run (`src/platform/imports/`), documents and printing (`src/platform/{documents,print}/`), email out through SES or the factory's own mailbox
 (`src/platform/email-out/`) and email in with "mail to sort" (`src/platform/email-in/`), portal sign-in
 (`src/platform/auth/portal/`) and the abuse guard of public routes (`src/platform/abuse/`), below.
 Modules: `modules/compliance/certificates` (certificate register and gate `certificateGateFor`; cron `compliance.certificateExpiry`; the notified body's PDF only through `POST /compliance/certificates/:certificateId/pdf` + `…/pdf/:fileId/complete`, pdf.ts).
@@ -1381,6 +1381,27 @@ B-W2b-124 `modules/plant/statutory` (QHS-205; D.Lgs. 81/2008 art. 71: results ke
   addresses suppressed; Transient → noted only; Complaint → COMPLAINED + suppressed. A later event only makes it worse.
 - Identities: `GET /email/identities` (email.send), `POST /email/identities`, `POST …/:id/check`, `PUT …/:id`
   (email.manage, step-up): SES CreateEmailIdentity / GetEmailIdentity through the gateway (Easy DKIM records shown).
+- The factory's own mailbox (`mailbox/`, routes in `platform/admin/mailbox/`, `adapters/mailbox/`: a small SMTP client over node:net and
+  node:tls; rules factory-domain `email/mailbox`): ONE IntegrationAccount of provider MAILBOX per tenant (partial unique index), for all
+  companies, its app password sealed; one CONVERSATION identity per active company at its address (From = the company's name, `replyDomain`
+  the reserved `own-mailbox.invalid`, so `replyAddress()` is null and answers go to the mailbox). An identity's verificationStatus says
+  whether mail can go NOW (SUCCESS, PENDING while paused, FAILED while the service does not let us in): every module keeps asking
+  `companyMailReady` / `identityReady`. `GET /integrations/mailbox`, `POST …/connect` (a test mail to the person first; the key is kept
+  only when it went; step-up) `…/test` `…/disconnect` (key deleted; step-up), `PUT …/limit`, `GET …/waited` (open invitations never mailed,
+  confirmations made and never sent, quotes and purchase orders marked sent with no mail; each is sent by its own command, never by itself).
+  Connecting tries port 465, then 587 (`portsToTry`). The limit starts careful (`startLimitOf`: 100, Google at work 500) and a person raises it
+  up to `mostLimitOf`. It stopped, or the day is full (said once a day, `sayFull`): `mailbox/notices.ts` rings who holds integrations.manage and
+  Today has the row MAIL_STOPPED (`insights/sources/mail-stopped.ts`); both end by themselves. Mode: FAKE on local and test (nothing
+  leaves), SANDBOX on staging (only to the mailbox itself), LIVE on own-server and production. Adapter codes: ProviderError.problem →
+  EmailOutbound.failureCode. `queue.ts`: at most `dailyLimit` people in 24 hours, the last 15 % for sign-in links and invitations; a
+  thread mail waits (`waitingFor`, `waitingSince`), at most 3 days; cron `email.mailboxQueue` (5 min). `delivery/again.ts`: `POST
+  /email/delivery/:id/again` sends a mail that never left once more, from the address of today, only when
+  its whole text is kept (`EmailOutbound.textKept`, the database refuses the rest): a mail sent in the process once (`deliverOutbound` with
+  `retry: false`) carried a link kept nowhere; `again: UNBLOCK` while one
+  of its addresses is blocked. An open invitation is never replaced by one to a blocked address (`auth/invitations/blocked.ts`); `auth.mailReady(tenant, to)` is false for one, so every door that
+  can give a link by hand does. Refusals carry
+  a code of `MAIL_REFUSALS` (`refusal/<CODE>`), so a page says them in the reader's language. `GET /shell/notices` `mail`: can mail go,
+  from where. Tests never leave this machine: `adapters/mailbox/testing.ts` MadeUpMailServer, `startHarness(label, { mailbox, mailboxMode })`.
 - Delivery log and blocked addresses (`delivery/`, B-W2a-41; PLT-149): `GET /email/delivery` (email.delivery.view, scopeWhere over the mail's company; state WAITING|SENT|DELIVERED|PROBLEM|FAILED, `about=INVOICES|LINKS`, record, from/to, `before` paging; addresses masked unless email.manage over that company; a mail that carried a OneOffLink names its purpose; counts per state over 30 days), `GET /email/blocked` (tenant-wide; BLOCKED or UNBLOCKED), `POST /email/blocked/:id/unblock` {version, reason} (email.delivery.unblock over every active company; command email.unblockAddress: the Suppression row stays, its address moved to `~unblocked:<id>:<address>` (factory-domain email-delivery/rules: no lifted column yet), audit with the reason, event email.address_unblocked). Every send looks addresses up, so an unblocked one receives mail again; a later bounce blocks it in a new row.
 - Delivery status (`delivery-status/`, B-W2b-394; COL-031, ML1:01): `processor.ts` after email out's SES processor writes a soft
   bounce's kind (TRANSIENT | UNDETERMINED, status stays SENT; PERMANENT comes from the database with bouncedAt) + email.bounce_noted;

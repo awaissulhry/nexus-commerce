@@ -607,6 +607,7 @@
       "scopeNeeded": "Scegli le società, oppure Tutte le società.",
       "results": "{sent} inviti su {total} inviati",
       "outcome": {
+        "link_blocked": "bloccato, lì non parte nessuna email: il link è qui sotto",
         "sent": "inviato",
         "already_sent": "già inviato prima",
         "not_sent": "non inviato: nessuna e-mail è partita",
@@ -618,6 +619,7 @@
       "done_one": "1 invito inviato.",
       "done_other": "{count} inviti inviati.",
       "byHand": {
+        "titleBlocked": "A questo indirizzo non parte nessuna email: dai tu il link",
         "title": "La posta è spenta: dai tu il link a ogni persona",
         "body": "Ogni link funziona una volta, per 72 ore, finché il server tiene questo indirizzo. Si vede solo in questa finestra: copialo prima di chiudere. Link perso: invita di nuovo la persona."
       },

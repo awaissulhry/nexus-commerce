@@ -113,9 +113,10 @@ export interface OfficeAuth {
   deliver(message: AuthMessage, log: FastifyBaseLogger): Promise<boolean>
   /**
    * owr-b-95 (the Owner's 12-05 A, sessions/mail.ts): whether a sign-in mail of this tenant can go now. False on an own
-   * server before its mail: then an invitation and an administrator's new sign-in link answer the link once instead.
+   * server before its mail: then an invitation and an administrator's new sign-in link answer the link once instead. With `to`: can
+   * it reach that address too? False while the address is blocked (it came back, "spam", or we stopped it): the same link by hand.
    */
-  mailReady(tenantId: string): Promise<boolean>
+  mailReady(tenantId: string, to?: string): Promise<boolean>
   /** Work that must not delay the answer (so its time says nothing); a failure is logged. */
   afterAnswer(work: () => Promise<void>, log: FastifyBaseLogger): void
   /** Resolves when all `afterAnswer` work has ended (tests). */
@@ -149,7 +150,7 @@ export function createOfficeAuth(options: OfficeAuthOptions): OfficeAuth {
     command: (context, spec, work) => runCommand(callerFor(options.database, context), spec, work, settings),
     contextFor: (request, tenantId, userId, grants = []) => ({ audience: 'office', tenantId, actorId: userId, grants, requestId: String(request.id) }),
     link: (path, token) => `${origin}${path}#token=${encodeURIComponent(token)}`,
-    mailReady: (tenantId) => (mailer.canDeliver ? mailer.canDeliver(tenantId) : Promise.resolve(true)),
+    mailReady: (tenantId, to) => (mailer.canDeliver ? mailer.canDeliver(tenantId, to) : Promise.resolve(true)),
     async deliver(message, log) {
       try {
         await mailer.deliver(message)
