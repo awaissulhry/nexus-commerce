@@ -1,4 +1,4 @@
-import { Archive, Banknote, Box, Calculator, Factory, FileText, Home, IdCard, Package, Plus, RotateCcw, Scissors, Shirt, ShoppingBag, Tag, Truck, UserCheck, UserRound, Users, Wallet, type LucideIcon } from 'lucide-react'
+import { Archive, Box, Calculator, Factory, FileText, Home, IdCard, Package, Plus, RotateCcw, Scissors, Shirt, ShoppingBag, Tag, Truck, UserCheck, UserRound, Users, Wallet, type LucideIcon } from 'lucide-react'
 import { areaNavForPerson, findAreaNavPlace, type AreaNav, type AreaNavArea, type AreaNavItem, type AreaNavPlace, type AreaNavSection } from '@nexus/ui/patterns/shell/index'
 
 /**
@@ -90,6 +90,14 @@ export interface PortalAreaDef {
 }
 
 const ALL: readonly PortalKind[] = PORTAL_KINDS
+/**
+ * The customer's prices: one row, one page with two sides (what is agreed; every line of its orders). For who sees prices. They stand with
+ * the money, also for who does not see what is to pay.
+ */
+const PRICES: readonly PortalPageDef[] = [
+  { id: 'prices', label: 'nav.prices', href: '/agreed-prices', icon: Tag, permission: 'portal.salesOrders.view', money: true, badge: 'prices', phone: 'more', built: true },
+  { id: 'prices.onOrders', label: 'nav.prices', href: '/prices', icon: Tag, permission: 'portal.salesOrders.view', money: true, menu: false, built: true },
+]
 const SUPPLIERS: readonly PortalKind[] = ['SUPPLIER', 'SUBCONTRACTOR']
 
 export const PORTAL_AREAS: readonly PortalAreaDef[] = [
@@ -128,14 +136,6 @@ export const PORTAL_AREAS: readonly PortalAreaDef[] = [
       // B-W2b-191: the customer's Orders & tracking (SCR-184). owb-po4.1: the design's one name, "Orders".
       // owb-po-lm6 (design: the sub-sidebar's rows carry their counts) · owr-s1-7 (P1): the Orders row counts the orders (`menuCounts`).
       { id: 'orders.list', label: 'nav.orders', href: '/orders', permission: 'portal.salesOrders.view', badge: 'orders', built: true },
-      // owb-po4.1 (plan § 5d, § 6): Prices and Agreed prices are a later session's pages; money only. owr-b-2: their route stubs
-      // (`/prices`, `/agreed-prices`) are placed; owr-s4-4 and owr-s4-3 build the pages, lead 68 flips `built` at their land.
-      // owr-s4-4 built it and flipped `built` in the same PR (lead 68's nav flip rule, 2026-11-30).
-      // owr-s2-42 item 9 (S1's yes 2026-12-01 23:03, build/scratch/owr-s2/owr-s2-42-NAV-OK): the design's `bank` icon = lucide Banknote.
-      // owr-s4-f3 (PRODUCTS row 12; prototype ui.js:145, :161): + its red count of the lines not equal (shell/model.ts menuCountOf `prices`).
-      { id: 'orders.prices', label: 'nav.prices', href: '/prices', icon: Banknote, permission: 'portal.salesOrders.view', money: true, badge: 'prices', phone: 'more', built: true },
-      // owr-s4-3 built it; `built` flipped at owr-s4-2's land (lead 68's nav flip, 2026-11-30).
-      { id: 'orders.agreedPrices', label: 'nav.agreedPrices', href: '/agreed-prices', icon: Tag, permission: 'portal.salesOrders.view', money: true, phone: 'more', built: true },
       // B-W2b-194: New order & reorder (SCR-185). F-CP-152: the draft order's start for who keeps drafts, the request like an
       // e-mail for who may order. owb-po4.2: a tab of the phone's bottom bar.
       { id: 'orders.new', label: 'nav.newOrder', href: '/orders/new', icon: Plus, permission: 'portal.orderDrafts.edit', anyOf: ['portal.orderDrafts.edit', 'portal.orderRequests.manage'], phone: 'tab', built: true },
@@ -189,8 +189,8 @@ export const PORTAL_AREAS: readonly PortalAreaDef[] = [
   { id: 'people', label: 'nav.people', href: '/people', icon: UserCheck, permission: 'portal.colleagues.view', kinds: ['CUSTOMER'], phone: 'more', built: true },
   // What is to pay and the papers: one page. Who sees no payments has the papers alone, and the row says so (the same address: one row).
   // On a phone it is the fourth tab where there are no packages, else under More.
-  { id: 'documents', label: 'nav.moneyPapers', href: '/documents', icon: FileText, permission: 'portal.payments.view', kinds: ['CUSTOMER'], phone: 'tab', key: 'd', built: true },
-  { id: 'papers', label: 'nav.papers', href: '/documents', icon: FileText, permission: 'portal.customerDocuments.view', kinds: ['CUSTOMER'], phone: 'tab', key: 'd', built: true },
+  { id: 'documents', label: 'nav.moneyPapers', href: '/documents', icon: FileText, permission: 'portal.payments.view', kinds: ['CUSTOMER'], phone: 'tab', key: 'd', built: true, pages: [{ id: 'documents.page', label: 'nav.moneyPapers', href: '/documents', permission: 'portal.payments.view', built: true }, ...PRICES] },
+  { id: 'papers', label: 'nav.papers', href: '/documents', icon: FileText, permission: 'portal.customerDocuments.view', kinds: ['CUSTOMER'], phone: 'tab', key: 'd', built: true, pages: [{ id: 'papers.page', label: 'nav.papers', href: '/documents', permission: 'portal.customerDocuments.view', built: true }, ...PRICES] },
   // B-W2b-196: the customer's Account (SCR-188).
   { id: 'account', label: 'nav.account', href: '/account', icon: UserRound, permission: 'portal.colleagues.view', kinds: ['CUSTOMER'], phone: 'more', built: true },
   {
@@ -246,6 +246,8 @@ export const RECORD_PAGES: readonly PortalRecordPage[] = [
   { kinds: ['SUPPLIER'], type: 'PurchaseOrder', href: (id) => `/orders/${id}`, built: true },
   // B-W2b-181: a workshop's job opens its own page.
   { kinds: ['SUBCONTRACTOR'], type: 'SubcontractOrder', href: (id) => `/jobs/${id}`, built: true },
+  // News of the agreed prices: the page itself, not one price.
+  { kinds: ['CUSTOMER'], type: 'AgreedPrice', href: () => '/agreed-prices', built: true },
   // A package of the customer: a notice, a mail and Home open it here.
   { kinds: ['CUSTOMER'], type: 'Package', href: (id) => `/packages/${encodeURIComponent(id)}`, built: true },
   // B-W2b-186: a supplier's ship notice.
@@ -363,8 +365,8 @@ export function portalPlace(nav: AreaNav, path: string, defs: readonly PortalAre
   const place = findAreaNavPlace(nav, path)
   if (place) return place
   const clean = path.split(/[?#]/)[0]!.replace(/\/+$/, '') || '/'
-  const owner = defs.find((def) => (def.pages ?? []).some((page) => page.menu === false && page.built && (clean === page.href || clean.startsWith(`${page.href}/`))))
-  const area = owner ? nav.areas.find((entry) => entry.id === owner.id) : undefined
+  const owners = new Set(defs.filter((def) => (def.pages ?? []).some((page) => page.menu === false && page.built && (clean === page.href || clean.startsWith(`${page.href}/`)))).map((def) => def.id))
+  const area = nav.areas.find((entry) => owners.has(entry.id))
   return area ? { area, card: true } : null
 }
 

@@ -85,7 +85,11 @@
     "ask": "Ask",
     "wish": "your wish",
     "wishLabel": "The price you wish (or leave it empty)",
-    "askSend": "Ask"
+    "askSend": "Ask",
+    "yesWaits": "your yes",
+    "yesWaitsTip": "Your yes goes to the factory in some seconds. Until then you can undo it.",
+    "was": "Before: {price}",
+    "askBack": "Take back"
   },
   "add": {
     "product": "Product",
@@ -153,7 +157,8 @@
     "noOffer": "No new price waits.",
     "asked": "Asked. The factory answers. No price changes before that.",
     "askedMany": "{count} asked. The factory answers.",
-    "nothingToAsk": "Nothing to ask in the selection."
+    "nothingToAsk": "Nothing to ask in the selection.",
+    "askBack": "Taken back. The factory answers no more."
   },
   "refused": {
     "price": "Type a number, or a sum like =500+20.",
@@ -172,5 +177,17 @@
     "gone": "This price is not here any more. The prices are read again.",
     "offline": "No connection. Try again in a moment.",
     "failed": "It did not work. Try again."
+  },
+  "said": {
+    "yesOne": "You said yes to the new price. The factory gets it in 10 seconds.",
+    "yesMany": "You said yes to {count} new prices. The factory gets it in 10 seconds.",
+    "asked": "You asked the factory for a price.",
+    "askedMany": "You asked for {count} prices.",
+    "undone": "Taken back."
+  },
+  "tabs": {
+    "label": "Prices",
+    "agreed": "Agreed prices",
+    "onOrders": "On my orders"
   }
 }

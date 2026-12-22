@@ -272,6 +272,9 @@ async function writePrice(tools: CommandTools, scope: Scope, write: PriceWrite):
         ...(priceMoves ? { offeredById: scope.actorId } : {}),
         agreedAt: state === 'AGREED' ? laterThan(now, stored.offeredAt) : null,
         agreedById: state === 'AGREED' ? scope.actorId : null,
+        // A yes of the customer to the price before this one is no yes to this one.
+        yesHeldUntil: null,
+        yesHeldById: null,
         updatedAt: now,
         version: { increment: 1 },
       },

@@ -160,7 +160,7 @@ function Grid({ door, sheet, may, reloading = false, onAct }: AgreedGridProps) {
       } finally {
         mark(busyKey, false)
       }
-      say(toastOf(act, answer, door))
+      if (!answer.ok || !answer.said) say(toastOf(act, answer, door))
       return answer.ok
     },
     [door, mark, say],
@@ -231,6 +231,7 @@ function Grid({ door, sheet, may, reloading = false, onAct }: AgreedGridProps) {
     },
     [door, run, say, sayUnclear],
   )
+  const onAskBack = useCallback((row: AgreedRow, cell: AgreedCell) => void (cell.ask && run({ kind: 'askBack', askIds: [cell.ask.id] }, cellKey(row, cell.stepId))), [run])
   const onPick = useCallback((styleId: string, materialValueId: string | null) => setPicked({ styleId, materialValueId }), [])
   const pickRef = useRef(pick)
   pickRef.current = pick
@@ -263,8 +264,8 @@ function Grid({ door, sheet, may, reloading = false, onAct }: AgreedGridProps) {
   const onStepAdd = useCallback(() => void run({ kind: 'stepAdd' }, 'step:new'), [run])
 
   const context = useMemo<AgreedContext>(
-    () => ({ door, may, sheet, t, locale, asking, pick, busy, onPrice, onAccept, onYes, onAskOpen: setAsking, onAskSend, onPick, onAdd }),
-    [door, may, sheet, t, locale, asking, pick, busy, onPrice, onAccept, onYes, onAskSend, onPick, onAdd],
+    () => ({ door, may, sheet, t, locale, asking, pick, busy, onPrice, onAccept, onYes, onAskOpen: setAsking, onAskBack, onAskSend, onPick, onAdd }),
+    [door, may, sheet, t, locale, asking, pick, busy, onPrice, onAccept, onYes, onAskBack, onAskSend, onPick, onAdd],
   )
   // The cells read the context again when it changes (AG re-reads it only when told).
   useEffect(() => {

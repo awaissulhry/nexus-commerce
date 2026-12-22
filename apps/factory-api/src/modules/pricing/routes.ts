@@ -24,10 +24,12 @@ import {
   stepOutContract,
   takeFactoryContract,
   yesContract,
+  yesUndoContract,
+  askBackContract,
 } from './contract'
 import { manifest } from './manifest'
 import { acceptAgreedAsks, addAgreedRow, addAgreedStep, changeAgreedByPercent, readOfficeAgreed, setAgreedCell, setAgreedStep, takeAgreedStepOut } from './office-agreed'
-import { askPrices, askRow, askStep, readPortalAgreed, sayYes } from './portal-agreed'
+import { askPrices, askRow, askStep, readPortalAgreed, sayYes, takeAskBack, undoYes } from './portal-agreed'
 import { readOfficeNotEqual, readOfficePrices, readPortalNotEqual, readPortalPrices } from './prices'
 import { backToAgreedPrice, setOfficeLinePrice, setOwnPrice, takeFactoryPrices } from './prices-writes'
 
@@ -52,6 +54,8 @@ export default defineRoutes('pricing', manifest, async (app) => {
   // ---- owr-s4-2 step 2.2: the portal -----------------------------------------------------------------------------------------
   app.get('/portal/pricing/agreed', { schema: portalAgreedContract }, async (request) => readPortalAgreed(app, request, request.query))
   app.post('/portal/pricing/agreed/yes', { schema: yesContract }, async (request) => sayYes(app, request, request.body, idempotencyKeyFrom(request)))
+  app.post('/portal/pricing/agreed/yes/undo', { schema: yesUndoContract }, async (request) => undoYes(app, request, request.body, idempotencyKeyFrom(request)))
+  app.post('/portal/pricing/agreed/asks/take-back', { schema: askBackContract }, async (request) => takeAskBack(app, request, request.body, idempotencyKeyFrom(request)))
   app.post('/portal/pricing/agreed/asks', { schema: askContract }, async (request) => askPrices(app, request, request.body, idempotencyKeyFrom(request)))
   app.post('/portal/pricing/agreed/rows', { schema: askRowContract }, async (request) => askRow(app, request, request.body, idempotencyKeyFrom(request)))
   app.post('/portal/pricing/agreed/steps', { schema: askStepContract }, async (request) => askStep(app, request, request.body, idempotencyKeyFrom(request)))

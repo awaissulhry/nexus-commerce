@@ -14,8 +14,11 @@ import { AgreedNote } from '../../../../lib/agreed-grid/view/AgreedNote'
 import { PricesShut } from '../../../../lib/agreed-grid/view/PricesShut'
 import { NS, READ_ONLY, refusalWhyOf, type AgreedAct, type AgreedAnswer } from '../../../../lib/agreed-grid/model'
 import { usePortalApi, usePortalBand, usePortalFrame, usePortalLive } from '../../../shell/frame'
-import { readPortalAgreed, runPortalAct, type PortalAgreedRead } from './api'
-import { AGREED_EVENT, PRICES_PATH, portalDoorOf, portalMayOf, shownSheet } from './model'
+import type { AgreedSheet } from '../../../../lib/agreed-grid/schema'
+import { useUndo } from '../../../../lib/undo/use-undo'
+import { pricesBandOf } from '../band'
+import { readPortalAgreed, runPortalAct, takeAsksBack, undoYes, type PortalAgreedRead } from './api'
+import { AGREED_EVENT, asksIn, portalDoorOf, portalMayOf, shownSheet } from './model'
 
 /**
  * owr-s4-3 step 3.3 — the customer's Orders › Agreed prices (`/p/<party>/agreed-prices`; design § 5d; prototype sheet.js
@@ -48,7 +51,8 @@ const dayYear = (): number => new Date().getFullYear()
 
 function Shut() {
   const t = useT(NS)
-  usePortalBand({ title: t('page.title', { year: dayYear() }) })
+  const { prefix } = usePortalFrame()
+  usePortalBand(pricesBandOf(t, 'agreed', prefix, dayYear()))
   return (
     <div className="fw-agr-page">
       <PricesShut door="portal" />
@@ -58,7 +62,8 @@ function Shut() {
 
 function Waiting() {
   const t = useT(NS)
-  usePortalBand({ title: t('page.title', { year: dayYear() }) })
+  const { prefix } = usePortalFrame()
+  usePortalBand(pricesBandOf(t, 'agreed', prefix, dayYear()))
   return (
     <div className="fw-agr-page">
       <p className="fw-agr-loading" role="status">
@@ -117,8 +122,9 @@ function Open() {
   const mayAsk = value?.may.ask ?? false
   // One object while the read's `may` stays the same (the grid draws its cells again when it changes).
   const may = useMemo(() => (hasValue ? portalMayOf({ may: { yes: mayYes, ask: mayAsk } }) : READ_ONLY), [hasValue, mayYes, mayAsk])
-  usePortalBand({ title: t('page.title', { year: value ? value.year : dayYear() }) })
+  usePortalBand(pricesBandOf(t, 'agreed', frame.prefix, value ? value.year : dayYear()))
 
+  const { doneWithUndo } = useUndo()
   const onAct = useCallback(
     async (act: AgreedAct): Promise<AgreedAnswer> => {
       const year = read.status === 'ready' ? read.value.year : null
@@ -126,7 +132,20 @@ function Open() {
       try {
         const answer = await runPortalAct(api, year, act, read.status === 'ready' ? read.value.sheet : undefined)
         // N33 F1: the answer is the whole sheet; the page keeps of it what the bar keeps.
-        setRead((current) => (current.status === 'ready' ? { status: 'ready', value: { ...current.value, sheet: shownSheet(answer.sheet, f) } } : current))
+        const show = (sheet: AgreedSheet) => setRead((current) => (current.status === 'ready' ? { status: 'ready', value: { ...current.value, sheet: shownSheet(sheet, f) } } : current))
+        show(answer.sheet)
+        // The customer's yes waits some seconds on the server, an ask until it is answered: both are said with their Undo.
+        if (act.kind === 'yes' && answer.count > 0 && answer.undoSeconds) {
+          const cells = act.cells.map(({ ref, stepId }) => ({ ref, stepId }))
+          doneWithUndo({ message: answer.count === 1 ? t('said.yesOne') : t('said.yesMany', { count: answer.count }), seconds: answer.undoSeconds, undone: t('said.undone'), undo: async (key) => show((await undoYes(api, { year, cells }, key)).sheet), onAnswer: load })
+          return { ok: true, count: answer.count, said: true }
+        }
+        const before = read.status === 'ready' ? asksIn(read.value.sheet) : new Set<string>()
+        const askIds = act.kind === 'ask' ? [...asksIn(answer.sheet)].filter((id) => !before.has(id)) : []
+        if (askIds.length > 0) {
+          doneWithUndo({ message: askIds.length === 1 ? t('said.asked') : t('said.askedMany', { count: askIds.length }), undone: t('said.undone'), undo: async (key) => show((await takeAsksBack(api, { year, askIds }, key)).sheet), onAnswer: load })
+          return { ok: true, count: answer.count, said: true }
+        }
         return { ok: true, count: answer.count }
       } catch (error) {
         const why = refusalWhyOf(error, act.kind)
@@ -134,7 +153,7 @@ function Open() {
         return { ok: false, why }
       }
     },
-    [api, f, load, read],
+    [api, doneWithUndo, f, load, read, t],
   )
   // N33 F1: no saved views in the portal; the bar asks the server for its choices (the rows on screen are already the bar's).
   const bar = listFilter(PORTAL_AGREED_FILTERS, {
@@ -151,7 +170,7 @@ function Open() {
   return (
     <div className="fw-agr-page">
       <ListFilterBar filter={bar} />
-      <AgreedNote door="portal" pricesHref={`${frame.prefix}${PRICES_PATH}`} />
+      <AgreedNote door="portal" />
       {read.status === 'loading' && (
         <p className="fw-agr-loading" role="status">
           <Spinner size={14} />

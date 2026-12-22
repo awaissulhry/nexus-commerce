@@ -21,6 +21,10 @@ export const agreedCellSchema = z.object({
   /** The customer's open ask on this cell: a wished price (a decimal string) or none ("price asked"). */
   ask: z.object({ id: z.string(), wish: z.string().nullable(), at: z.string() }).nullable(),
   version: z.number().nullable(),
+  /** While a new price waits for a yes: the price both agreed before; null or absent: none. */
+  was: z.string().nullable().optional(),
+  /** The customer's own read: a yes waits some seconds on it and can be taken back. */
+  yesWaits: z.boolean().optional(),
 })
 export type AgreedCell = z.infer<typeof agreedCellSchema>
 

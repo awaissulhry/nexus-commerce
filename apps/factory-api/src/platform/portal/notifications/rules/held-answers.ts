@@ -1,6 +1,9 @@
 import { events } from '@nexus/factory-domain/approvals-out/events'
 import type { HoldLost } from '@nexus/factory-domain/approvals-out/hold'
 import type { ApprovalKind } from '@nexus/factory-domain/approvals-out/kinds'
+import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
+import { agreedPriceYesNotTaken } from '@nexus/factory-domain/pricing/events'
+import { PORTAL_SALES_ORDERS_ASK } from '@nexus/factory-domain/sales/change-requests/permissions'
 import { PORTAL_COLLEAGUES_MANAGE } from '@nexus/factory-domain/auth/partners/permissions'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { PORTAL_HOME_VIEW } from '@nexus/factory-domain/portal/tasks/permissions'
@@ -52,6 +55,29 @@ async function namedOf(context: PartnerRuleContext, request: { readonly id: stri
 }
 
 export const HELD_ANSWER_RULES: readonly PartnerRule[] = Object.freeze([
+  {
+    // A yes to our new prices that could not be given at the end (modules/pricing/held-yes.ts): the person, and the colleagues who may say it.
+    name: 'portalNews.priceYesNotTaken',
+    events: ['agreed_price.yes_not_taken'],
+    async drafts(context, raw): Promise<PartnerDraft[]> {
+      const event = agreedPriceYesNotTaken.payload.parse(raw) as { readonly heldById: string; readonly rowId: string }
+      const price = await context.tx.agreedPrice.findUnique({ where: { id: event.rowId }, select: { id: true, partyId: true, companyId: true } })
+      const person = await context.tx.user.findUnique({ where: { id: event.heldById }, select: { displayName: true, partyId: true } })
+      if (!price || !person || person.partyId !== price.partyId) return []
+      const place = { companyId: price.companyId, partyId: price.partyId }
+      return [
+        {
+          ...place,
+          record: { type: 'AgreedPrice', id: price.id, label: 'Agreed prices' },
+          labels: { it: 'Prezzi concordati', en: 'Agreed prices' },
+          messageKey: 'portal.prices.yes_not_taken',
+          params: { who: person.displayName },
+          anchor: null,
+          forReader: (reader) => heldGrains(reader.actor).has('price') && can(reader.actor, PORTAL_HOME_VIEW, place) && (reader.personId === event.heldById || can(reader.actor, PORTAL_SALES_ORDERS_ASK, place)),
+        },
+      ]
+    },
+  },
   {
     // "Ask Bianca": to the colleagues who may answer it (approvals-out/ask-colleague.ts), while it still waits; never to the one who asks.
     name: 'portalNews.colleagueAsked',

@@ -6,7 +6,8 @@ import { NS } from '../../../../lib/prices-sheet/model'
 import { DRAFT_21, ORDER_14, PORTAL_PRICES } from '../../../../lib/prices-sheet/fixtures'
 import { portalDoorOf } from '../agreed/model'
 import { OwnPriceClearOnOrder, readPortalNotEqual, readPortalPrices, runPortalPricesAct } from './api'
-import { AGREED_PATH, mayTakeOf, portalActsOf, portalOrderHref, PORTAL_PRICES_BAR, pricesAddressOf, pricesQueryOf } from './model'
+import { AGREED_PATH } from '../band'
+import { mayTakeOf, portalActsOf, portalOrderHref, PORTAL_PRICES_BAR, pricesAddressOf, pricesQueryOf } from './model'
 
 /**
  * owr-s4-4 step 4.2 — the customer's Orders › Prices: Bianca (Buyer) types her own prices and takes the factory price; Fiona (Finance)

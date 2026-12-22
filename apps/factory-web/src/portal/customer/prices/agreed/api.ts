@@ -25,7 +25,15 @@ export const readPortalAgreed = (api: ApiClient, year?: number, signal?: AbortSi
 
 /** "Yes" on one offer, "Yes to the new prices" (ticked rows) or "Yes to all n new prices": each offer becomes agreed. */
 export const sayYes = (api: ApiClient, body: { year: number; cells: readonly CellPick[] }) =>
-  api.post('/portal/pricing/agreed/yes', { body, schema: z.object({ agreed: z.number(), sheet: agreedSheetSchema }), idempotencyKey: newIdempotencyKey() })
+  api.post('/portal/pricing/agreed/yes', { body, schema: z.object({ agreed: z.number(), undoSeconds: z.number().nullable().default(null), sheet: agreedSheetSchema }), idempotencyKey: newIdempotencyKey() })
+
+/** Undo of a yes that still waits its seconds on the server. */
+export const undoYes = (api: ApiClient, body: { year: number; cells: ReadonlyArray<{ ref: AgreedRef; stepId: string }> }, idempotencyKey: string) =>
+  api.post('/portal/pricing/agreed/yes/undo', { body, schema: sheetAnswerSchema, idempotencyKey })
+
+/** An ask nobody answered yet is taken back. */
+export const takeAsksBack = (api: ApiClient, body: { year: number; askIds: readonly string[] }, idempotencyKey: string = newIdempotencyKey()) =>
+  api.post('/portal/pricing/agreed/asks/take-back', { body, schema: sheetAnswerSchema, idempotencyKey })
 
 /** "Ask" on a cell (a wish or none) or "Ask for a better price" (ticked rows): no price changes before the factory answers. */
 export const askPrices = (api: ApiClient, body: { year: number; cells: ReadonlyArray<{ ref: AgreedRef; stepId: string }>; wish: string | null }) =>
@@ -41,16 +49,18 @@ export const askRow = (api: ApiClient, body: { year: number; ref: AgreedRef }) =
 export const askStep = (api: ApiClient, body: { year: number; fromQty?: number }) => api.post('/portal/pricing/agreed/steps', { body, schema: sheetAnswerSchema, idempotencyKey: newIdempotencyKey() })
 
 /** One act of the agreed grid through its portal route (`sheet`: the one on the screen): the sheet as it is now, and how many cells it agreed or asked. */
-export async function runPortalAct(api: ApiClient, year: number, act: AgreedAct, sheet?: AgreedSheet): Promise<{ readonly sheet: AgreedSheet; readonly count: number }> {
+export async function runPortalAct(api: ApiClient, year: number, act: AgreedAct, sheet?: AgreedSheet): Promise<{ readonly sheet: AgreedSheet; readonly count: number; readonly undoSeconds?: number | null }> {
   switch (act.kind) {
     case 'yes': {
       const answer = await sayYes(api, { year, cells: act.cells })
-      return { sheet: answer.sheet, count: answer.agreed }
+      return { sheet: answer.sheet, count: answer.agreed, undoSeconds: answer.undoSeconds }
     }
     case 'ask': {
       const answer = await askPrices(api, { year, cells: act.cells, wish: act.wish })
       return { sheet: answer.sheet, count: answer.asked }
     }
+    case 'askBack':
+      return { sheet: (await takeAsksBack(api, { year, askIds: act.askIds })).sheet, count: act.askIds.length }
     case 'rowAdd':
       return { sheet: (await askRow(api, { year, ref: act.ref })).sheet, count: 1 }
     case 'stepAdd':

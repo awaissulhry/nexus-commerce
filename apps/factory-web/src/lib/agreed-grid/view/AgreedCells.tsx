@@ -2,7 +2,7 @@
 
 import { StoreThumbnail } from '../../store-address/StoreThumbnail' // PR-14 (OFF-08 fix 1): never an expired file address
 import { memo, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
-import { Check, Hourglass, Lock, MessageSquare, Plus, Send, X } from 'lucide-react'
+import { Check, Hourglass, Lock, MessageSquare, Plus, Send, Undo2, X } from 'lucide-react'
 import { Button, Input, Pill, Select } from '@nexus/ui/primitives'
 
 import type { ICellRendererParams } from '@nexus/ui/grid'
@@ -37,6 +37,7 @@ export interface AgreedContext {
   readonly onAccept: (row: AgreedRow, cell: AgreedCell) => void
   readonly onYes: (row: AgreedRow, cell: AgreedCell) => void
   readonly onAskOpen: (key: string | null) => void
+  readonly onAskBack: (row: AgreedRow, cell: AgreedCell) => void
   readonly onAskSend: (row: AgreedRow, cell: AgreedCell, text: string) => Promise<boolean>
   readonly onPick: (styleId: string, materialValueId: string | null) => void
   readonly onAdd: () => void
@@ -225,20 +226,26 @@ function PortalCell({ ctx, row, cell }: CellProps) {
           ) : (
             <span className="fw-agr-locked">
               <Lock size={12} aria-hidden />
+              {cell.state === 'OFFER' && cell.was ? <s aria-label={t('cell.was', { price: euroWords(cell.was, locale) })}>{euroWords(cell.was, locale)}</s> : null}
               <b>{euroWords(cell.price, locale)}</b>
             </span>
           )}
-          {cell.state === 'OFFER' && ctx.may.yes && (
+          {cell.state === 'OFFER' && !cell.yesWaits && ctx.may.yes && (
             <Button size="xs" variant="primary" heldReason={ctx.busy.has(key) ? t('busy') : null} onClick={() => ctx.onYes(row, cell)}>
               <Check size={12} aria-hidden />
               {t('cell.yes')}
             </Button>
           )}
-          {ctx.may.ask && (
+          {ctx.may.ask && cell.ask ? (
+            <Button size="xs" variant="ghost" heldReason={ctx.busy.has(key) ? t('busy') : null} onClick={() => ctx.onAskBack(row, cell)}>
+              <Undo2 size={12} aria-hidden />
+              {t('cell.askBack')}
+            </Button>
+          ) : ctx.may.ask && !cell.yesWaits ? (
             <Button size="xs" variant="ghost" onClick={() => ctx.onAskOpen(key)}>
               {t('cell.ask')}
             </Button>
-          )}
+          ) : null}
         </span>
       )}
     </span>
