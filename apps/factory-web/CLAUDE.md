@@ -144,6 +144,11 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
   colleagues, the e-mail settings and the sessions are `../../shared/account/` — B-W2b-193's lift), `model.ts` (pure),
   `view/` (its cards, the addresses list, its pop-ups, `AccountCase` for the design review). `RECORD_PAGES.PartyAddress`
   opens `/account?address=<id>#addresses`.
+- `src/portal/customer/packages/` — the customer's Packages (`/p/<party>/packages?tab=mine|arrived&order=&change=&again=` and
+  `/packages/<id>`; catalogue `portal-packages`, CSS prefix `fw-ppk-`): `model.ts` the rules (ticks, places, the ask, one act per state),
+  `use-packages.ts` the reads and every act with its Undo, `view/` the list, the form, the address window, one package. Only where
+  `GET /portal/me` says `packages` (the company's switch; the nav's `needs: 'packages'`): the menu row, Home's card (`HomePackages`) and the
+  order's "Send a package" all read `readsPackages`. A warehouse row is a whole box.
 - `src/portal/shared/account/` — the account parts every partner kind shares (lifted from the customer's Account by B-W2b-193;
   words `portal-account`, CSS `account.css` `fw-pacc-`): `api.ts` (colleagues, hand-over, step-up, sessions), `model.ts` (pure),
   `usePortalPeople.ts` (the colleagues and the admin's acts behind the e-mail step-up — asked first and again on 403 `stepUp`;

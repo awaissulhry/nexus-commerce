@@ -451,7 +451,6 @@ import { BRAND_BOOK_DEFINITIONS, BRAND_BOOK_PERMISSIONS } from '../../brand-book
 import { BRAND_PRIVACY_DEFINITIONS, BRAND_PRIVACY_PERMISSIONS } from '../../brand-privacy/permissions'
 // Box labels with a QR (2026-12-22): the brand's own people receive their boxes.
 import { PORTAL_BOXES_DEFINITIONS, PORTAL_BOXES_PERMISSIONS } from '../../shipping/box-receipt/permissions'
-import { PORTAL_PACKAGES_DEFINITIONS, PORTAL_PACKAGES_PERMISSIONS, SHIPPING_PACKAGES_DEFINITIONS, SHIPPING_PACKAGES_FLOOR_PERMISSIONS, SHIPPING_PACKAGES_PERMISSIONS } from '../../shipping-packages/permissions'
 // owr-s5-c15-fold (BLOCKS.md C12, C13, C19; the Owner's override rule of 12-03, not P): a hold passed for one basket, a first piece run on.
 import { HOLD_PASS_FLOOR_PERMISSIONS, HOLD_PASS_PERMISSIONS, PRODUCTION_HOLDS_PASS_DEFINITIONS, QUALITY_HOLDS_PASS_DEFINITIONS } from '../../production/baskets/pass-permissions'
 // ---- end owr-
@@ -1125,7 +1124,6 @@ export const FACTORY_PERMISSIONS = permissionRegistry([
   SALES_FITTINGS_DEFINITIONS,
   // B-W2b-384: packing in depth (area `shipping`).
   SHIPPING_PACKAGING_DEFINITIONS,
-  SHIPPING_PACKAGES_DEFINITIONS, // packages a customer asks for
   // B-W2b-386: the shipment queue in depth (area `shipping`).
   SHIPPING_HOLDS_DEFINITIONS,
   // B-W2b-391: labels and documents (area `shipping`).
@@ -1214,7 +1212,6 @@ export const FACTORY_PERMISSIONS = permissionRegistry([
   BRAND_BOOK_DEFINITIONS,
   BRAND_PRIVACY_DEFINITIONS, // N22
   PORTAL_BOXES_DEFINITIONS, // box labels with a QR
-  PORTAL_PACKAGES_DEFINITIONS, // packages a customer asks for
   // owr-s5-c15-fold: quality.holds.pass, quality.firstpiece.override, production.holds.pass.
   QUALITY_HOLDS_PASS_DEFINITIONS,
   PRODUCTION_HOLDS_PASS_DEFINITIONS,
@@ -1238,8 +1235,6 @@ export const FLOOR_AREA = 'floor'
 export const FLOOR_SHARED_PERMISSIONS: readonly Permission[] = Object.freeze([PRINT_VIEW, PRINT_LABELS, ...INVENTORY_FLOOR_PERMISSIONS, ...PRODUCTION_CUTTING_FLOOR_PERMISSIONS, ...PRODUCTION_BUNDLES_FLOOR_PERMISSIONS, ...PRODUCTION_SCANS_FLOOR_PERMISSIONS, ...PRODUCTION_SERIALS_FLOOR_PERMISSIONS, ...PRODUCTION_REWORK_FLOOR_PERMISSIONS, ...QUALITY_FINAL_FLOOR_PERMISSIONS, ...SHIPPING_FLOOR_PERMISSIONS,
   // B-W2a-35: report a machine problem at the station (H1: anyone); the technician's jobs and the sign-safe with the PIN.
   ...PLANT_FLOOR_PERMISSIONS,
-  // The packing bench swaps the same piece of another order into a package, and proposes the rest to the office.
-  ...SHIPPING_PACKAGES_FLOOR_PERMISSIONS,
   // B-W2a-43: the dock receives a customer return and grades it (never a price, a credit or a decision).
   ...SALES_RETURNS_FLOOR_PERMISSIONS,
   // B-W2a-76: the warehouse tablet sends a subcontract kit (with its DDT) and receives the goods back (never a fee).
@@ -1600,7 +1595,6 @@ for (const name of SALES_MTM_PERMISSIONS) if (!FACTORY_PERMISSIONS.isDeclared(na
 for (const name of SALES_FITTINGS_PERMISSIONS) if (!FACTORY_PERMISSIONS.isDeclared(name)) throw new Error(`${name} is used by a module but not declared`)
 // B-W2b-384: packing in depth.
 for (const name of SHIPPING_PACKAGING_PERMISSIONS) if (!FACTORY_PERMISSIONS.isDeclared(name)) throw new Error(`${name} is used by a module but not declared`)
-for (const name of SHIPPING_PACKAGES_PERMISSIONS) if (!FACTORY_PERMISSIONS.isDeclared(name)) throw new Error(`${name} is used by a module but not declared`)
 // B-W2b-386: the shipment queue in depth.
 for (const name of SHIPPING_HOLDS_PERMISSIONS) if (!FACTORY_PERMISSIONS.isDeclared(name)) throw new Error(`${name} is used by a module but not declared`)
 // B-W2b-391: labels and documents.
@@ -1668,7 +1662,7 @@ for (const name of PORTAL_PAYMENT_NOTICES_PERMISSIONS) if (FACTORY_PERMISSIONS.g
 // ---- end owb-
 // ---- owr- order workflow, the rest; the portal's flagged partner (production.baskets.takeBackOwn is checked with the basket rights above).
 for (const name of THREADS_CHAT_PERMISSIONS) if (!FACTORY_PERMISSIONS.isDeclared(name)) throw new Error(`${name} is used by a module but not declared`)
-for (const name of [...PORTAL_CHAT_PERMISSIONS, ...BRAND_BOOK_PERMISSIONS, ...BRAND_PRIVACY_PERMISSIONS, ...PORTAL_BOXES_PERMISSIONS, ...PORTAL_PACKAGES_PERMISSIONS]) if (FACTORY_PERMISSIONS.get(name)?.partner !== true) throw new Error(`${name} is a partner permission but not declared as one`)
+for (const name of [...PORTAL_CHAT_PERMISSIONS, ...BRAND_BOOK_PERMISSIONS, ...BRAND_PRIVACY_PERMISSIONS, ...PORTAL_BOXES_PERMISSIONS]) if (FACTORY_PERMISSIONS.get(name)?.partner !== true) throw new Error(`${name} is a partner permission but not declared as one`)
 // ---- end owr-
 for (const name of LINK_SESSION_NAMES) {
   if (FACTORY_PERMISSIONS.get(name)?.link !== true) throw new Error(`${name} is a link-session permission but not declared as one`)

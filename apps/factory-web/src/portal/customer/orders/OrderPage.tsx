@@ -1488,7 +1488,7 @@ function OrderContainer({ id }: { id: string }) {
         record,
         tab,
         prefix: frame.prefix,
-        packagesHref: readsPackages(frame) && can('portal.packages.send') && !frame.me.preview ? packagesHrefOf(frame.prefix, { order: id }) : null,
+        packagesHref: readsPackages(frame) && can('portal.salesOrders.ask') && record?.seesPrices === true && !frame.me.preview ? packagesHrefOf(frame.prefix, { order: id }) : null,
         // B-W2b-194: a line's ⋯ "Reorder this line" opens New order's reorder of this order.
         offlineSince: offline ? loadedAt : null,
         notice,

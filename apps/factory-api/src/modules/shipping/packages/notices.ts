@@ -1,12 +1,12 @@
 import { can, holds } from '@nexus/factory-domain/core/permissions'
 import { HOME_VIEW } from '@nexus/factory-domain/insights/permissions'
 import type { MessageKey } from '@nexus/factory-domain/notifications/rules'
-import { SHIPPING_PACKAGES_ANSWER } from '@nexus/factory-domain/shipping-packages/permissions'
+import { SHIPPING_MANAGE, SHIPPING_PLAN } from '@nexus/factory-domain/shipping/permissions'
 import type { Draft, FanOutRule, RuleContext } from '../../../platform/notifications/fan-out'
 import { readPackage } from './store'
 
 /**
- * Who in the office hears of a package: everybody who may answer it (shipping.packages.answer over its company and customer) and still
+ * Who in the office hears of a package: everybody who may answer it (shipping.plan or shipping.manage over its company and customer) and still
  * reaches Home. The customer asked for one, changed it, said yes to a change (pack it), took it back, or asks to stop it while it is
  * packed; the packing bench proposes something else. The notice waits as long as the button Undo stands (fan-out.ts) and reads the package
  * again: an act that something came after is not told.
@@ -66,7 +66,7 @@ export const PACKAGE_NOTICE_RULES: readonly FanOutRule[] = Object.freeze([
       const drafts: Draft[] = []
       for (const userId of await context.people()) {
         const reader = await context.reader(userId)
-        if (!reader || !holds(reader.actor, HOME_VIEW) || !can(reader.actor, SHIPPING_PACKAGES_ANSWER, place)) continue
+        if (!reader || !holds(reader.actor, HOME_VIEW) || !(can(reader.actor, SHIPPING_PLAN, place) || can(reader.actor, SHIPPING_MANAGE, place))) continue
         drafts.push({
           userId,
           category: told.category,

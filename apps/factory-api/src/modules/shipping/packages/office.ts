@@ -2,14 +2,13 @@ import type { Prisma } from '@nexus/factory-db'
 import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
-import { SHIPPING_PACKAGES_ANSWER } from '@nexus/factory-domain/shipping-packages/permissions'
 import type { RefusalCode } from '@nexus/factory-domain/shipping-packages/rules'
 import { SHIPPING_MANAGE, SHIPPING_VIEW } from '@nexus/factory-domain/shipping/permissions'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { ifNothingChanged } from '../../../core/nothing-changed'
 import { serverClock } from '../../../core/time'
-import { assertMay, mayOn, officeContextOf } from '../access'
+import { assertMay, mayOn, mayPlanShipments, officeContextOf } from '../access'
 import { tenantOf } from '../cells'
 import { answerPackage, answerStop, makePackage, openAgain, refusePackage, takeBackAnswer, undoLast, type AnswerBody } from './acts'
 import { planAsk, type AskBody } from './ask'
@@ -20,7 +19,7 @@ import { factsOf, officeFacts, officePieceView, officeShareView, officeView, oth
 
 /**
  * The office's side of packages. Reading: shipping.view over the package's company and customer, so a person limited to some customers
- * gets another customer's package as an unknown one. Answering: shipping.packages.answer. Every list of pieces starts from the package's
+ * gets another customer's package as an unknown one. Answering: who plans shipments (shipping.plan or shipping.manage). Every list of pieces starts from the package's
  * customer: there is no way to ask here for anybody else's.
  */
 
@@ -38,7 +37,7 @@ async function viewsOf(caller: CommandCaller, packs: readonly PackageRow[]) {
   const now = serverClock.now()
   return caller.withClient(async (client) => {
     const facts = await factsOf(client, packs, now)
-    const own = await officeFacts(client, facts, (pack) => mayOn(context, SHIPPING_PACKAGES_ANSWER, pack), (shipment) => mayOn(context, SHIPPING_MANAGE, shipment), context.actorId, now)
+    const own = await officeFacts(client, facts, (pack) => mayPlanShipments(context, pack), (shipment) => mayOn(context, SHIPPING_MANAGE, shipment), context.actorId, now)
     return packs.map((pack) => officeView(facts.get(pack.id)!, own))
   })
 }
@@ -99,7 +98,7 @@ export async function getPackage(caller: CommandCaller, packageId: string) {
     const facts = await factsOf(client, [pack], now)
     const fact = facts.get(pack.id)!
     const extra = fact.outlooks.flatMap((outlook) => outlook.others.map((piece) => piece.salesOrderLineId))
-    const own = await officeFacts(client, facts, (row) => mayOn(context, SHIPPING_PACKAGES_ANSWER, row), (shipment) => mayOn(context, SHIPPING_MANAGE, shipment), context.actorId, now, extra)
+    const own = await officeFacts(client, facts, (row) => mayPlanShipments(context, row), (shipment) => mayOn(context, SHIPPING_MANAGE, shipment), context.actorId, now, extra)
     return { package: officeView(fact, own), others: othersView(fact, own), couriers: [...fact.rule.couriers] }
   })
 }
@@ -109,7 +108,7 @@ export async function getPackage(caller: CommandCaller, packageId: string) {
 async function act(caller: CommandCaller, packageId: string, name: `packages.${string}`, body: { readonly version?: number | undefined }, idempotencyKey: string | undefined, work: (tools: CommandTools, by: Actor) => Promise<unknown>) {
   const context = officeContextOf(caller)
   const pack = await visible(caller, packageId)
-  if (!mayOn(context, SHIPPING_PACKAGES_ANSWER, pack)) throw new ForbiddenError()
+  if (!mayPlanShipments(context, pack)) throw new ForbiddenError()
   await command(caller, { name, idempotencyKey, input: { packageId, ...body }, record: { type: 'Package', id: pack.id, ...(body.version === undefined ? {} : { expectedVersion: body.version }) } }, async (tools) => {
     await work(tools, asOffice(caller))
     return { packageId: pack.id }
@@ -149,7 +148,7 @@ async function customerOf(caller: CommandCaller, place: { readonly companyId: st
   const context = officeContextOf(caller)
   const party = await caller.withClient((client) => client.party.findUnique({ where: { id: place.partyId }, select: { companyId: true, roles: true } }))
   if (!party || (party.companyId !== null && party.companyId !== place.companyId) || !mayOn(context, SHIPPING_VIEW, place)) throw new NotFoundError('Customer not found.')
-  if (!mayOn(context, SHIPPING_PACKAGES_ANSWER, place)) throw new ForbiddenError()
+  if (!mayPlanShipments(context, place)) throw new ForbiddenError()
   if (!party.roles.some((role) => role === 'CUSTOMER' || role === 'BRAND')) throw new ValidationError('Not a customer.', [{ path: 'body/partyId', message: 'Expected a customer.' }])
 }
 

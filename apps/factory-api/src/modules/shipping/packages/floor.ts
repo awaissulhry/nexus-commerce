@@ -1,6 +1,5 @@
 import { ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { can } from '@nexus/factory-domain/core/permissions'
-import { SHIPPING_PACKAGES_PROPOSE } from '@nexus/factory-domain/shipping-packages/permissions'
 import { isSameKind, isSamePiece } from '@nexus/factory-domain/shipping-packages/proposals'
 import { benchPieces, isPacked, pieceKey, sendsNow, waitsFor } from '@nexus/factory-domain/shipping-packages/rules'
 import { SHIPPING_PACK } from '@nexus/factory-domain/shipping/permissions'
@@ -80,7 +79,6 @@ async function act(caller: CommandCaller, packageId: string, name: `packages.${s
   const system = asTenantSystem(caller, context)
   const pack = (await system.withClient((client) => atThisSite(client, context, packageId)))?.pack
   if (!pack || !can(actor, SHIPPING_PACK, { companyId: pack.companyId, siteId: context.siteId })) throw notHere()
-  if (!can(actor, SHIPPING_PACKAGES_PROPOSE, { companyId: pack.companyId, siteId: context.siteId })) throw new ForbiddenError()
   await command(system, { name, idempotencyKey: idempotencyKey ? `floor:${context.deviceId}:${idempotencyKey}`.slice(0, 128) : undefined, input: { packageId, ...body }, record: { type: 'Package', id: pack.id } }, async (tools) => {
     if (!(await atThisSite(tools.tx, context, packageId))) throw notHere()
     await work(tools, { side: 'FLOOR', userId: null, workerId: context.actorId })

@@ -236,7 +236,6 @@ import { PORTAL_CHAT_ADDS, THREADS_CHAT_ADDS } from '../../threads/chat/permissi
 import { BRAND_BOOK_ADDS } from '../../brand-book/permissions'
 import { BRAND_PRIVACY_ADDS } from '../../brand-privacy/permissions'
 import { PORTAL_BOXES_ADDS } from '../../shipping/box-receipt/permissions'
-import { PORTAL_PACKAGES_ADDS, SHIPPING_PACKAGES_ADDS, SHIPPING_PACKAGES_FLOOR_ADDS } from '../../shipping-packages/permissions'
 // ---- end owr-
 
 /**
@@ -1164,8 +1163,6 @@ const addedFor = (key: string, audience: RoleAudience): Permission[] => [...(aud
   ...(audience === 'office' ? (SALES_FITTINGS_ADDS[key] ?? []) : []),
   // B-W2b-384
   ...(audience === 'office' ? (SHIPPING_PACKAGING_ADDS[key] ?? []) : []),
-  // Packages a customer asks for: who answers in the office, who swaps and proposes at the packing bench.
-  ...((audience === 'office' ? SHIPPING_PACKAGES_ADDS : SHIPPING_PACKAGES_FLOOR_ADDS)[key] ?? []),
   // B-W2b-386
   ...(audience === 'office' ? (SHIPPING_HOLDS_ADDS[key] ?? []) : []),
   // B-W2b-391
@@ -1961,8 +1958,6 @@ const PARTNER_ADDS: readonly Readonly<Record<string, readonly Permission[]>>[] =
   BRAND_PRIVACY_ADDS,
   // Box labels with a QR (2026-12-22): the customer Buyer, Quality and Production say which of their boxes arrived; the Admin follows.
   PORTAL_BOXES_ADDS,
-  // The customer Buyer asks for packages and answers the factory's changes; the Admin follows.
-  PORTAL_PACKAGES_ADDS,
 ]
 export const PARTNER_ROLE_TEMPLATES: readonly PartnerRoleTemplate[] = partnerRoleTemplates(PARTNER_ADDS)
 const partnerProblems = partnerTemplateProblems(PARTNER_ROLE_TEMPLATES)

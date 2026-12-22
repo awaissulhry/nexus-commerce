@@ -28,7 +28,7 @@ import { systemContext } from '../../../../platform/outbox/system'
 export type Json = Record<string, any>
 export type Colour = 'BLK' | 'RED'
 
-const OFFICE: Permission[] = ['shipping.view', 'shipping.manage', 'shipping.pack', 'shipping.packages.answer', 'shipping.settings.view', 'shipping.settings.manage', 'home.view', 'money.price' as Permission]
+const OFFICE: Permission[] = ['shipping.view', 'shipping.manage', 'shipping.pack', 'shipping.settings.view', 'shipping.settings.manage', 'home.view', 'money.price' as Permission]
 const grant = (permissions: Permission[], more: Partial<Grant> = {}): Grant => ({ permissions, companies: 'all', sites: 'all', parties: 'all', ...more })
 
 export interface World {
@@ -164,7 +164,7 @@ export async function packagesWorld(namespace: string): Promise<World> {
   const workers = { pia: idOf('worker:A1:operator'), otto: newId() }
   await force(`INSERT INTO "Worker" SELECT * FROM jsonb_populate_record(NULL::"Worker", (SELECT to_jsonb(w) || jsonb_build_object('id', $1::uuid, 'employeeCode', 'SEED-OTTO', 'displayName', 'Otto S.', 'userId', NULL, 'employeeId', NULL) FROM "Worker" w WHERE w.id = $2))`, [workers.otto, workers.pia])
   const seat = (grants: Grant[]): SessionContext => ({ audience: 'office', tenantId, actorId: newId(), grants })
-  const bench = (actor: string): SessionContext => ({ audience: 'floor', tenantId, actorId: actor, siteId, deviceId: newId(), grants: [grant(['shipping.pack', 'shipping.packages.propose', 'floor.work'], { companies: [companyId] })] })
+  const bench = (actor: string): SessionContext => ({ audience: 'floor', tenantId, actorId: actor, siteId, deviceId: newId(), grants: [grant(['shipping.pack', 'floor.work'], { companies: [companyId] })] })
   const sessions: Record<string, SessionContext> = { answerer: seat([grant(OFFICE)]), second: seat([grant(OFFICE)]), betaOnly: seat([grant(OFFICE, { parties: [beta] })]), pia: bench(workers.pia), otto: bench(workers.otto) }
   const app: FastifyInstance = await buildApp(
     { environment: 'test', cookieSecret: LOCAL_COOKIE_SECRET },

@@ -1,13 +1,13 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { FILES_MANAGE, FILES_UPLOAD } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, type Grant } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { SHOWN_SHIPMENT_STATUSES } from '@nexus/factory-domain/sales/portal-orders/shipments'
 import type { CustomerPick } from '@nexus/factory-domain/shipping-packages/answers'
-import { PORTAL_PACKAGES_SEND } from '@nexus/factory-domain/shipping-packages/permissions'
+import { PORTAL_SALES_ORDERS_ASK } from '@nexus/factory-domain/sales/change-requests/permissions'
 import { boxStage, customerMay, isPacked, isRunning, pieceKey, type PackageCourier, type PieceShare } from '@nexus/factory-domain/shipping-packages/rules'
 import { PACKAGE_REFUSALS } from '@nexus/factory-domain/shipping-packages/words'
 import type { CommandTools } from '../../../core/command'
@@ -52,7 +52,10 @@ async function door(app: FastifyInstance, request: FastifyRequest, writes = fals
   const place = { companyId: session.company.id, partyId: session.partyId }
   if (!(await reader.inTenant((client) => ruleOf(client, place.companyId, place.partyId))).portalOn) refused('CLOSED', locale)
   if (writes && session.preview) refused('PREVIEW', locale)
-  return { reader, locale, place, maySend: !session.preview && can(reader.actor, PORTAL_PACKAGES_SEND, place) }
+  // A yes can be a yes to a price: who asks and answers also reads prices.
+  const maySend = !session.preview && reader.seesPrices && can(reader.actor, PORTAL_SALES_ORDERS_ASK, place)
+  if (writes && !maySend) throw new ForbiddenError()
+  return { reader, locale, place, maySend }
 }
 
 /** The customer's own package, found in the partner's scope, or not found. */
