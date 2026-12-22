@@ -3,6 +3,7 @@ import { businessDate, defineContract, id, input, instant, output } from '@nexus
 import { notMoney } from '@nexus/factory-domain/money/marked'
 import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
 import { LATE_REASONS, LATE_STATES } from '@nexus/factory-domain/production/baskets/signals'
+import { LEADER_MOMENTS, MAY_BE_LATE_WHYS } from '@nexus/factory-domain/production/baskets/leader-day'
 import { TEAM_ASK_KINDS } from '@nexus/factory-domain/production/baskets/team-day'
 import { HANDOVER_TOPICS } from '@nexus/factory-domain/production/dispatch/handover'
 // owr-s5-14: the For-you line's help call, the same shape as the worker's home.
@@ -192,6 +193,30 @@ const forYouItem = output({
   noteId: id().nullable().optional(),
 })
 
+const teamShare = output({ bundleId: id(), /** Who is proposed; null: nobody here can be, the leader picks. */ workerId: id().nullable() })
+
+/** The team leader's day (./leader-day.ts): counts of the TEAM, proposals and lists; never a number of one person. */
+const leaderDayView = output({
+  moment: z.enum(LEADER_MOMENTS),
+  /** The shift the leader is in; null: none near. */
+  shift: output({ start: instant(), end: instant() }).nullable(),
+  today: businessDate(),
+  here: z.number().int(),
+  missing: z.number().int(),
+  /** The people who are not here because they are on leave today; never which leave. */
+  onLeave: z.array(id()),
+  /** The team's own baskets for today: finished today, and promised for today or before and still open. */
+  plan: output({ done: z.number().int(), open: z.number().int() }),
+  /** Who could take the baskets nobody has (the most urgent, one phone screen); `waits`: how many wait in all. */
+  shares: z.array(teamShare),
+  waits: z.number().int(),
+  /** The baskets of a person, proposed to the others; `away`: not signed in today. */
+  offers: z.array(output({ workerId: id(), away: z.boolean(), shares: z.array(teamShare) })),
+  mayBeLate: z.array(output({ bundleId: id(), why: z.enum(MAY_BE_LATE_WHYS), /** The departments that still follow. */ then: z.array(departmentLook) })),
+  /** "Will be late" on the team's baskets: waiting for the office, or answered in the last two days. `whole`: said of the whole work order. */
+  late: z.array(output({ id: id(), bundleId: id(), whole: z.boolean(), code: z.string(), days: z.number().int(), reason: z.enum(LATE_REASONS), state: z.enum(LATE_STATES), /** The promised day now. */ day: businessDate().nullable(), toldAt: instant(), answeredAt: instant().nullable() })),
+})
+
 export const teamContract = defineContract({
   response: {
     200: output({
@@ -210,7 +235,8 @@ export const teamContract = defineContract({
           salesOrderId: id().nullable(),
           customerCode: z.string().nullable(),
           picture: basketPictureView.nullable(),
-          baskets: z.array(teamBasketRow),
+          /** `due`: the promised day; `since`: when it came to the step it is at (null: it stands there since it was printed). */
+          baskets: z.array(teamBasketRow.extend({ due: businessDate().nullable(), since: instant().nullable() })),
           subject: z.string().nullable(),
           number: z.string().nullable(),
           due: businessDate().nullable(),
@@ -239,6 +265,8 @@ export const teamContract = defineContract({
       handover: output({ id: id(), shiftDate: z.string(), shiftLabel: z.string(), topics: z.array(z.enum(HANDOVER_TOPICS)), text: z.string().nullable(), writtenAt: instant(), voice: output({ fileId: id() }).nullable() }).nullable(),
       /** The team has more baskets than one read lists (board-store BASKETS_MAX): the rows and the tiles are of the oldest ones (S5 N27: say it). */
       more: z.boolean(),
+      /** The leader's day; null: they lead no team. */
+      day: leaderDayView.nullable(),
     }),
   },
 })

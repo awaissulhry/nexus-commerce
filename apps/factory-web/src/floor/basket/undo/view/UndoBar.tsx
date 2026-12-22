@@ -72,6 +72,7 @@ export const firstNameOf = (name: string): string => name.trim().split(/\s+/)[0]
 export function undoFloatWords(entry: UndoEntry, tb: Translate): string | null {
   const name = undoNameOf(entry, tb)
   // owr-s5-19 step 14 (P/fplus.js:229 `toast(\`${bid} → ${tPerson(who).name.split(' ')[0]}\`)`): a give names who has it by the FIRST name.
+  if (entry.kind === 'give' && entry.shared) return tb(entry.kept ? 'undo.float.sharedKept' : 'undo.float.shared', { count: entry.group?.count ?? 1 })
   if (entry.kind === 'give') return tb('homePage.flash.done', { code: name, dept: firstNameOf(entry.to) })
   if (entry.kind === 'takeBack') return tb('undo.float.takenBack', { code: name, name: firstNameOf(entry.from) })
   if (entry.kind === 'release') return tb('undo.float.released', { code: name })
@@ -139,6 +140,7 @@ function UndoWay({ entry }: { readonly entry: UndoEntry }) {
   const arrow = <ArrowRight className="fw-bk-mirror" aria-hidden="true" />
   switch (entry.kind) {
     case 'give':
+      if (entry.shared) return <span>{tb(entry.kept ? 'undo.way.sharedKept' : 'undo.way.shared', { count: entry.group?.count ?? 1 })}</span>
       return (
         <>
           {entry.from ? <WorkerMark name={entry.from} /> : null}

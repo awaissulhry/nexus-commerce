@@ -53,6 +53,7 @@ import { startFor } from '../../modules/production/onbehalf/start'
 import { DispatchRefusedError } from '../../modules/production/dispatch/access'
 import { writeHandoverBody } from '../../modules/production/dispatch/contract'
 import { writeHandover } from '../../modules/production/dispatch/handover'
+import { applyShareOut } from '../../modules/production/dispatch/give-queued'
 // B-W2b-96: a machine request's progress from the floor's queue.
 import { queuedProgressBody } from '../../modules/plant/requests/contract-depth'
 import { stepRequest } from '../../modules/plant/requests/depth'
@@ -702,6 +703,9 @@ export async function applyQueued(caller: CommandCaller, event: QueuedEvent, con
       case 'production.baskets.move':
       case 'production.baskets.moveUndo':
         return await applyBasketMove(caller, event, context.key)
+      // The team leader's share-out.
+      case 'production.dispatch.give':
+        return await applyShareOut(caller, event, context.key)
     }
   } catch (error) {
     const refusal = refusalOfError(error)

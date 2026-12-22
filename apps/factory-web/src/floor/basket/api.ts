@@ -1,3 +1,4 @@
+import { LEADER_MOMENTS, MAY_BE_LATE_WHYS } from '@nexus/factory-domain/production/baskets/leader-day'
 import { z } from 'zod'
 import { heardSchema } from '../calls/heard'
 import { TEAM_ASK_KINDS } from '@nexus/factory-domain/production/baskets/team-day'
@@ -552,7 +553,8 @@ export type TeamPerson = z.infer<typeof teamPersonSchema>
 
 /** S5 N25: who a basket of the team is given to today, and the give (its Take back and its Undo name it). `by` null: the office. */
 const givenToSchema = z.object({ name: z.string(), mine: z.boolean(), assignmentId: z.string(), version: z.number().int(), wholeStep: z.boolean(), at: z.string().nullable().optional(), by: z.string().nullable().optional() })
-const teamRowSchema = rowSchema.extend({ givenTo: givenToSchema.nullable().optional() })
+/** `due`: the promised day; `since`: when it came to the step it is at (null: it stands there since it was printed). An older server sends neither. */
+const teamRowSchema = rowSchema.extend({ givenTo: givenToSchema.nullable().optional(), due: z.string().nullable().optional(), since: z.string().nullable().optional() })
 export type TeamRow = z.infer<typeof teamRowSchema>
 
 /** owb-fl-lm8 (look row 17): the order's group head — its subject, its office number, its promised day (each absent: not shown). */
@@ -568,6 +570,28 @@ const teamOrderSchema = z.object({
   noTeam: z.boolean().optional(),
 })
 export type TeamOrder = z.infer<typeof teamOrderSchema>
+
+const teamShareSchema = z.object({ bundleId: z.string(), workerId: z.string().nullable() })
+export type TeamShareRead = z.infer<typeof teamShareSchema>
+
+/** The team leader's day: the moment of their shift, counts of the TEAM, proposals and lists. Never a number of one person. */
+const leaderDaySchema = z.object({
+  moment: z.enum(LEADER_MOMENTS),
+  shift: z.object({ start: z.string(), end: z.string() }).nullable(),
+  /** The site's day now (YYYY-MM-DD). */
+  today: z.string(),
+  here: z.number().int(),
+  missing: z.number().int(),
+  /** The missing people who are on leave today (never which leave). */
+  onLeave: z.array(z.string()),
+  plan: z.object({ done: z.number().int(), open: z.number().int() }),
+  shares: z.array(teamShareSchema),
+  waits: z.number().int(),
+  offers: z.array(z.object({ workerId: z.string(), away: z.boolean(), shares: z.array(teamShareSchema) })),
+  mayBeLate: z.array(z.object({ bundleId: z.string(), why: z.enum(MAY_BE_LATE_WHYS), then: z.array(departmentLookSchema) })),
+  late: z.array(z.object({ id: z.string(), bundleId: z.string(), whole: z.boolean(), code: z.string(), days: z.number().int(), reason: z.enum(['MATERIAL', 'MACHINE', 'PEOPLE', 'REDO']), state: z.string(), day: z.string().nullable(), toldAt: z.string(), answeredAt: z.string().nullable() })),
+})
+export type LeaderDayRead = z.infer<typeof leaderDaySchema>
 
 /** `GET /production/baskets/team` (floor.lead; server B's fl4): the leader's home. Numbers of the TEAM, never of one person. */
 export const basketTeamSchema = z.object({
@@ -586,6 +610,8 @@ export const basketTeamSchema = z.object({
   doneToday: z.number().int(),
   /** S5 N27: the team has more baskets than one read carries (600): the tab says so in words. */
   more: z.boolean().optional(),
+  /** The leader's day; null or absent (no team, an older server): the home as it was. */
+  day: leaderDaySchema.nullable().optional(),
   /** owr-s5-6 (F3): + the note's id and its voice (an AUDIO file of the note; the Voice chip plays it). */
   handover: z
     .object({ id: z.string().optional(), writtenAt: z.string().nullable().optional(), topics: z.array(z.string()).optional().default([]), text: z.string().nullable().optional(), voice: z.object({ fileId: z.string() }).nullable().optional() })

@@ -27,6 +27,7 @@ import { givenSince, givesToday, type GivenSince } from '../dispatch/gives'
 // owb-fl-lm4 (S5 LM round): the leader's own "People missing today" and the team's open ask to the office.
 import { missingShown } from '@nexus/factory-domain/production/baskets/team-day'
 import { missingTodayOf, openTeamAskOf } from './team-day-read'
+import { leaderDay } from './leader-day'
 // owr-s5-6 (F3): the handover note's topics and voice.
 import type { HandoverTopic } from '@nexus/factory-domain/production/dispatch/handover'
 import { voicesOf } from './handover-voice-read'
@@ -63,6 +64,9 @@ import { voicesOf } from './handover-voice-read'
  *   handover    the line's newest handover note (today's GET /production/dispatch/handover reads the same rows); owr-s5-6 (F3): with
  *               its topics and its newest voice (an AUDIO file of the note: ./handover-voice-read.ts), never who wrote it; owr-s5-25: of a
  *               shift that has begun (never a row dated ahead of today)
+ *
+ *   day         the leader's day: the moment of the shift, who is here, what is for today, who could take what waits, what may be late
+ *               and what the office answered (./leader-day.ts)
  *
  * Read in the tenant's system view after the floor's checks (the floor role reads no People, OrderTeam or Party).
  *
@@ -107,7 +111,7 @@ export async function teamHome(caller: CommandCaller) {
   const here = await caller.withClient(async (db: Reader) => hereOfDevice(db, context.deviceId, await departmentLooks(db)))
   return systemView(caller).withClient(async (db) => {
     const zero = { working: 0, given: 0, waiting: 0, late: 0, problem: 0 }
-    const nothing = { forYou: [], orders: [], people: [], missing: 0, missingSet: false, ask: null, doneToday: 0, handover: null, more: false }
+    const nothing = { forYou: [], orders: [], people: [], missing: 0, missingSet: false, ask: null, doneToday: 0, handover: null, more: false, day: null }
     const team = await leaderTeam(db, context, now)
     if (!team) return { team: null, empty: NO_TEAM, numbers: zero, ...nothing }
     const teamLook = { id: team.id, name: team.name, pictureKind: team.pictureKind as string, pictureIcon: team.pictureIcon, pictureColour: team.pictureColour, lineId: team.lineId }
@@ -140,14 +144,15 @@ export async function teamHome(caller: CommandCaller) {
     for (const row of sessionsToday ?? []) if (row.startedAt.getTime() >= dayStart.getTime() && !firstIn.has(row.workerId)) firstIn.set(row.workerId, row.startedAt)
     const counted = workers.filter((worker) => !signedIn.has(worker.id)).length
     // owb-fl-lm4: the leader's number for today, once set, in place of the counted one; the team's open ask.
-    const shown = missingShown((await missingTodayOf(db, [team.id], today)).get(team.id), counted)
+    const missingSetTo = (await missingTodayOf(db, [team.id], today)).get(team.id) ?? null
+    const shown = missingShown(missingSetTo, counted)
     const openAsk = await openTeamAskOf(db, team.id)
     const ask = openAsk ? { kind: openAsk.kind, at: toUtcIso(openAsk.at) } : null
 
     const rows = await db.orderTeam.findMany({ where: { teamId: team.id, endedAt: null }, select: { salesOrderId: true, bundleIds: true } })
 
     // owr-s5-2 step 5b: read in the system view, so a molded part's profile mark counts.
-    const { facts: reached, more: moreOwn } = await basketFacts(db, { AND: [{ siteId: context.siteId }, ofTeamOrders(rows)] }, now, { profiles: true })
+    const { facts: reached, departments, more: moreOwn } = await basketFacts(db, { AND: [{ siteId: context.siteId }, ofTeamOrders(rows)] }, now, { profiles: true })
     // owr-s5-43 step 2 (look F2 (1); NEED TO KNOW; P/floor.js:30 myScope): "My team" holds the team's OWN baskets only — a basket another
     // team's row names (a split) leaves it, though this team's row of the whole order reached it. The numbers, For you, Who has what and
     // Done today are counted from these.
@@ -181,7 +186,7 @@ export async function teamHome(caller: CommandCaller) {
       salesOrderId,
       customerCode: baskets[0]?.customerCode ?? null,
       picture: pictures.get(baskets[0]!.workOrderSizeId) ?? null,
-      baskets: baskets.filter((fact) => !fact.ready).map((fact) => ({ ...rowOf(fact, pictures, workerOf(fact)), givenTo: givenNameOf(fact.bundleId) })),
+      baskets: baskets.filter((fact) => !fact.ready).map((fact) => ({ ...rowOf(fact, pictures, workerOf(fact)), givenTo: givenNameOf(fact.bundleId), due: fact.promised, since: fact.since ? toUtcIso(fact.since) : null })),
       subject: salesOrderId ? (heads.get(salesOrderId)?.subject ?? null) : null,
       number: salesOrderId ? (heads.get(salesOrderId)?.number ?? null) : null,
       due: salesOrderId ? (heads.get(salesOrderId)?.due ?? null) : null,
@@ -279,6 +284,25 @@ export async function teamHome(caller: CommandCaller) {
       }
     })
 
+    const theDay = await leaderDay(db, {
+      team,
+      siteId: context.siteId,
+      timezone: site?.timezone ?? null,
+      today,
+      dayStart,
+      now,
+      leaderId: context.actorId,
+      own,
+      nobodys: nobodys.facts,
+      departments,
+      ofTeam: { AND: [{ siteId: context.siteId }, ofTeamOrders(rows)] },
+      givenTo,
+      workers,
+      cameToday,
+      signedInNow: signedIn,
+      missingSet: missingSetTo,
+    })
+
     return {
       team: teamLook,
       empty: facts.length === 0 ? NO_TEAM_ORDERS : null,
@@ -291,6 +315,7 @@ export async function teamHome(caller: CommandCaller) {
       doneToday: facts.filter((fact) => fact.finishedAt !== null && fact.finishedAt.getTime() >= dayStart.getTime()).length,
       handover,
       more,
+      day: theDay,
     }
   })
 }

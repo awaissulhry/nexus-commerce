@@ -36,6 +36,7 @@ import { TeamAskWindowView } from './view/TeamAskWindowView'
 // owr-s5-6 (F3): the handover WINDOW (6 topics, Voice, words) in place of the old Line view page; the note's Voice plays here.
 import { HandoverWindow } from './HandoverWindow'
 import { HAND_NS, handoverVoiceUrl } from './handover'
+import { useLeaderDay } from './day/use-leader-day'
 
 /**
  * owb-fl6 step 3 — the team leader's home (a phone's Home for a person with floor.lead; owr-s5-4: a production station's tablet's Home too): it reads
@@ -91,6 +92,7 @@ export function LeaderHome() {
   const [handSaid, setHandSaid] = useState<{ readonly words: string; readonly tone: 'success' | 'danger' } | null>(null)
   const playing = useRef<HTMLAudioElement | null>(null)
   const th = useT(HAND_NS)
+  const [allOpen, setAllOpen] = useState(false)
   const person = me?.worker.id ?? null
   const { seen, mark } = useSeen(person)
   const undone = useUndoChanges()
@@ -197,6 +199,7 @@ export function LeaderHome() {
   // and For you stay the whole team: an ask or a problem never hides behind a pick.
   const department = head.allDepartments || !head.look ? null : head.look.id
   const groups = useMemo(() => (team ? groupsOf(team, filter, department) : []), [team, filter, department])
+  const theDay = useLeaderDay({ team, readAt: load.state === 'ready' ? load.at : 0, seen, mark, onChanged: () => void read(), onGive: setGiveFrom })
   if (!me) return null
 
   const locale = store.floorLocale
@@ -292,7 +295,28 @@ export function LeaderHome() {
   }
 
   const onAction = (action: LeaderHomeAction) => {
+    if (theDay.act(action)) return
     switch (action.type) {
+      case 'allBaskets':
+        setFilter(null)
+        return setAllOpen(true)
+      case 'myDay':
+        setFilter(null)
+        return setAllOpen(false)
+      case 'openBasket':
+        return router.push(basketPath(action.code))
+      case 'dayHandover':
+        return canHandover ? setHandOpen(true) : undefined
+      case 'share':
+      case 'shareAway':
+      case 'dropRefused':
+      case 'answerSeen':
+      case 'takeLateBack':
+      case 'first':
+      case 'tellLate':
+      case 'giveBasket':
+      case 'givePerson':
+        return undefined // the day's own acts (day/use-leader-day.tsx)
       case 'part':
         return setPart(action.part)
       case 'filter':
@@ -375,12 +399,15 @@ export function LeaderHome() {
           teamCard,
           answers: answersCalls(me.permissions),
           pending: pending ? { callId: pending.callId, ticks: pending.ticks } : null,
+          dayPart: theDay.model(canHandover),
+          allOpen,
         }}
         onFrame={onFrame}
         onAction={onAction}
       />
       {steps ? <StepsWindowOf open onClose={() => setSteps(null)} target={steps} leader onChanged={() => void read()} /> : null}
-      {personKey && team && load.state === 'ready' ? <PersonWindow key={personKey} personKey={personKey} team={team} readAt={load.at} onClose={() => setPersonKey(null)} onChanged={() => void read()} /> : null}
+      {personKey && team && load.state === 'ready' ? <PersonWindow key={personKey} personKey={personKey} team={team} readAt={load.at} onClose={() => setPersonKey(null)} onChanged={() => void read()} onPassOn={theDay.passOn(personKey, () => setPersonKey(null))} /> : null}
+      {theDay.windows}
       {giveFrom ? <GiveWindow open onClose={() => setGiveFrom(null)} from={giveFrom} team={team} onChanged={() => void read()} /> : null}
       {canHandover && handLine ? (
         <HandoverWindow

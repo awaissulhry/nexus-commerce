@@ -113,13 +113,15 @@ export const FLOOR_SYNC_KINDS = [
   'production.baskets.late',
   'floor.suggestion',
   // owb-fl2 (order workflow S5): a basket moved by hand (FORWARD, Take it here; BACK by the team leader) and a move undone. Route
-  // changes, Give to… and photos stay online-only.
+  // changes, Give to… (one basket) and photos stay online-only.
   'production.baskets.move',
   'production.baskets.moveUndo',
   // owb-fl-lm4 (order workflow S5, the LM round): the team leader's Team card — People missing today (a number of the team, 0-9,
   // never a name) and ONE Ask the office for help (a help call of a team ask type).
   'production.team.missing',
   'production.team.ask',
+  // The team leader's share-out: baskets to several people in one press (production/dispatch/share-out), of the day it was pressed.
+  'production.dispatch.give',
 ] as const
 export type FloorSyncKind = (typeof FLOOR_SYNC_KINDS)[number]
 
@@ -219,6 +221,8 @@ export const QUEUED_ACTIONS: Readonly<Record<FloorSyncKind, QueuedAction>> = Obj
   // owb-fl-lm4: leader acts (floor.lead); the module checks again that the worker leads a team at the device's site.
   'production.team.missing': { kind: 'production.team.missing', permission: 'floor.lead', numbers: null, what: "Set how many of the team are missing today" },
   'production.team.ask': { kind: 'production.team.ask', permission: 'floor.lead', numbers: null, what: 'Ask the office for help for the team' },
+  // The give's own right; the module checks every basket and person again when it arrives, all or nothing.
+  'production.dispatch.give': { kind: 'production.dispatch.give', permission: 'production.dispatch.manage', numbers: null, what: 'Share baskets out to the team' },
 } satisfies Record<FloorSyncKind, QueuedAction>)
 
 export const ONLINE_ONLY_ACTIONS = ['inventory.receive', 'quality.inspection', 'quality.release', 'production.serials.labels'] as const

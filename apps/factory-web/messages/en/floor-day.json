@@ -1,0 +1,135 @@
+{
+  "card": {
+    "hello": "Good morning, {name}",
+    "helloNoName": "Good morning",
+    "today": "Today",
+    "end": "End of the day",
+    "here_one": "is here",
+    "here_other": "are here",
+    "missing_one": "missing",
+    "missing_other": "missing",
+    "forToday": "for today",
+    "noneToday": "Nothing is promised for today",
+    "done_one": "{done} of {count} is done",
+    "done_other": "{done} of {count} are done",
+    "doneToday": "done",
+    "half": "half done",
+    "problems_one": "problem",
+    "problems_other": "problems"
+  },
+  "share": {
+    "open_one": "Share out {count} basket",
+    "open_other": "Share out {count} baskets",
+    "none": "No basket waits for a person.",
+    "title_one": "Share out {count} basket",
+    "title_other": "Share out {count} baskets",
+    "titleOf_one": "{count} basket of {names}",
+    "titleOf_other": "{count} baskets of {names}",
+    "lead": "The urgent ones first. Tap a name to change it.",
+    "leadOf": "Who takes them today? Tap a name to change it.",
+    "note": "Only a proposal: people who are here, with the least work, who did this before. Nothing is given before you press.",
+    "give_one": "Give {count} basket",
+    "give_other": "Give all {count}",
+    "nobody": "Nobody",
+    "change": "{code}: {name}. Change",
+    "whom": "Who gets {code}?",
+    "pickSomebody": "Pick a person first.",
+    "nothingGiven": "Nothing was given yet. Look at the red lines, then press again.",
+    "offline": "No network. It waits on this phone and goes when the network is back."
+  },
+  "stop": {
+    "TWICE": "It is there twice.",
+    "READY": "It is ready to ship.",
+    "DONE_HERE": "The work here is done.",
+    "STOPPED": "Its work is stopped now.",
+    "TAKEN": "Somebody has it now.",
+    "TAKEN_BY": "{name} has it now."
+  },
+  "refused": {
+    "SHARE_STOPPED_one": "{count} basket was not given: somebody changed it first.",
+    "SHARE_STOPPED_other": "{count} baskets were not given: somebody changed one first.",
+    "SHARE_ASKS_one": "{count} basket was not given: it needs a yes with a reason.",
+    "SHARE_ASKS_other": "{count} baskets were not given: a person needs a yes with a reason.",
+    "GIVE_OF_ANOTHER_DAY_one": "{count} basket was not given: you pressed on another day.",
+    "GIVE_OF_ANOTHER_DAY_other": "{count} baskets were not given: you pressed on another day.",
+    "other_one": "{count} basket was not given. Share out again.",
+    "other_other": "{count} baskets were not given. Share out again."
+  },
+  "kept_one": "{count} basket is not sent yet. It goes when the network is back.",
+  "kept_other": "{count} baskets are not sent yet. They go when the network is back.",
+  "away": {
+    "yet_one": "{names} is not here yet",
+    "yet_other": "{names} are not here yet",
+    "leave_one": "{names} is on leave",
+    "leave_other": "{names} are on leave",
+    "both_one": "{names} is not here",
+    "both_other": "{names} are not here",
+    "baskets_one": "{count} basket waits",
+    "baskets_other": "{count} baskets wait",
+    "open": "To others…"
+  },
+  "answer": {
+    "label": "The office answered",
+    "office": "the office",
+    "moved": "The new day is good: {day}",
+    "stays": "The day stays: {day}",
+    "movedNoDay": "The new day is good",
+    "staysNoDay": "The day stays"
+  },
+  "told": {
+    "one": "{code}: the office is told. The answer comes here.",
+    "many": "The office is told of {count} baskets. The answers come here."
+  },
+  "late": {
+    "title": "May be late",
+    "count_one": "{count} may be late",
+    "count_other": "{count} may be late",
+    "tell": "Will be late…",
+    "atSince": "{dept} since {time}.",
+    "waitsSince": "Waits at {dept} since {time}.",
+    "at": "At {dept}.",
+    "waitsAt": "Waits at {dept}.",
+    "then": "Then {depts}"
+  },
+  "when": {
+    "title": "{code}: when is it ready?",
+    "lead": "The office reads it at once and answers here.",
+    "send": "Tell the office",
+    "pickWhy": "Say why first.",
+    "offline": "No network. It waits on this phone and goes when the network is back.",
+    "told": "{code}: the office is told.",
+    "kept": "{code}: not sent yet. It goes when the network is back."
+  },
+  "free": {
+    "one": "{name} is free",
+    "many_one": "{name} and {count} more are free",
+    "many_other": "{name} and {count} more are free",
+    "wait_one": "{count} basket waits",
+    "wait_other": "{count} baskets wait"
+  },
+  "half": {
+    "title": "Half done"
+  },
+  "tomorrow": {
+    "title": "For tomorrow"
+  },
+  "handover": {
+    "open": "Hand over"
+  },
+  "first": "Do it first",
+  "firstOn": "First now",
+  "firstKept": "{code}: saved on this phone, not sent yet.",
+  "give": "Give…",
+  "seen": "Seen",
+  "today": "today",
+  "size": "Size {size}",
+  "toMeasure": "To measure",
+  "noDept": "outside",
+  "notHere": "not here yet",
+  "you": "You",
+  "all_one": "All baskets ({count})",
+  "all_other": "All baskets ({count})",
+  "back": "My day",
+  "goesHome": "Not here any more: to others…",
+  "onLeave": "on leave"
+}

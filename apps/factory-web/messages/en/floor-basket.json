@@ -260,13 +260,21 @@
       "takenBack": "Taken back",
       "startedFor": "Started for",
       "doneFor": "Done for",
-      "released": "is released"
+      "released": "is released",
+      "shared_one": "is given",
+      "shared_other": "are given",
+      "sharedKept_one": "waits on this phone",
+      "sharedKept_other": "wait on this phone"
     },
     "float": {
       "takenBack": "{code}: taken back from {name}",
       "startedFor": "{code}: started for {name}",
       "doneFor": "{code}: done for {name}",
-      "released": "{code} is passed and released"
+      "released": "{code} is passed and released",
+      "shared_one": "{count} basket is given",
+      "shared_other": "{count} baskets are given",
+      "sharedKept_one": "{count} basket is not sent yet: it goes when the network is back",
+      "sharedKept_other": "{count} baskets are not sent yet: they go when the network is back"
     },
     "releaseLate": "Too late to undo here. Quality takes the release back in the office.",
     "labelNotPrinted": "Its garment label did not print. Print it again from Labels."

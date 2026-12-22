@@ -66,6 +66,10 @@ export type UndoEntry =
       readonly bundleId?: string
       /** S5 N25: a whole order given: its history group (ONE Undo takes every basket back) and how many baskets went. */
       readonly group?: { readonly id: string; readonly count: number }
+      /** Baskets shared out to several people in one press: the bar says how many, no name. */
+      readonly shared?: boolean
+      /** A share-out kept on this phone (its client id): the sync names its group. `mayBeThere`: the office was asked before it was kept. */
+      readonly kept?: { readonly clientEventId: string; readonly mayBeThere: boolean }
       /** Who held it before, as the give answered (it goes back to them); null: nobody — it is taken back to nobody. */
       readonly backTo: string | null
       /** The "Do it anyway" the give was passed with: its Undo touches the same basket and person. */

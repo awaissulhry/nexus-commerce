@@ -44,7 +44,7 @@ import { numberHere } from './tasks/help/kept'
 import { TASK_ROUTES } from './tasks/routes'
 import { queuedView } from './tasks/shared/queued'
 import { undoGroupsOf, undoStore } from './basket/undo/store'
-import { forPersonSaid, runGiveUndo, runStartForUndo, runTakeBackUndo } from './basket/undo/hand' // S5 N25: the leader's hand acts
+import { forPersonSaid, runGiveUndo, runKeptShareUndo, runStartForUndo, runTakeBackUndo } from './basket/undo/hand' // S5 N25: the leader's hand acts
 // owr-s5-10 step 2: a worker's Done on the same bar.
 import { runReleaseUndo } from './basket/undo/release'
 import { runDoneUndo } from './basket/undo/done'
@@ -929,7 +929,7 @@ async function runUndo(api: ApiClient, queue: FloorQueue, online: boolean): Prom
     return undoStore.finish(undone > 0 ? 'undone' : kept > 0 ? 'kept' : failed ? 'failed' : 'moved')
   }
   if (entry.kind === 'release') return undoStore.finish(await runReleaseUndo(api, online, entry).catch(() => 'failed' as const))
-  const hand = entry.kind === 'give' ? runGiveUndo(api, entry) : entry.kind === 'takeBack' ? runTakeBackUndo(api, entry) : runStartForUndo(api, queue, online, entry)
+  const hand = entry.kind === 'give' ? (entry.kept ? runKeptShareUndo(api, queue, online, entry) : runGiveUndo(api, entry)) : entry.kind === 'takeBack' ? runTakeBackUndo(api, entry) : runStartForUndo(api, queue, online, entry)
   const result = await hand.catch(() => 'failed' as const)
   if (typeof result === 'object') return undoStore.ask(result)
   undoStore.finish(result)

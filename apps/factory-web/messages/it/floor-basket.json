@@ -260,13 +260,21 @@
       "takenBack": "Ripreso",
       "startedFor": "Iniziato per",
       "doneFor": "Fatto per",
-      "released": "è rilasciato"
+      "released": "è rilasciato",
+      "shared_one": "è dato",
+      "shared_other": "sono dati",
+      "sharedKept_one": "aspetta su questo telefono",
+      "sharedKept_other": "aspettano su questo telefono"
     },
     "float": {
       "takenBack": "{code}: ripreso da {name}",
       "startedFor": "{code}: iniziato per {name}",
       "doneFor": "{code}: fatto per {name}",
-      "released": "{code} è superato e rilasciato"
+      "released": "{code} è superato e rilasciato",
+      "shared_one": "{count} cesto è dato",
+      "shared_other": "{count} cesti sono dati",
+      "sharedKept_one": "{count} cesto non è ancora inviato: parte quando torna la rete",
+      "sharedKept_other": "{count} cesti non sono ancora inviati: partono quando torna la rete"
     },
     "releaseLate": "Troppo tardi per annullare qui. La qualità riprende il rilascio in ufficio.",
     "labelNotPrinted": "L'etichetta del capo non è stata stampata. Ristampala da Etichette."

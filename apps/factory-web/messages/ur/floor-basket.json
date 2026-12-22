@@ -260,13 +260,21 @@
       "takenBack": "واپس لی گئی",
       "startedFor": "شروع کیا",
       "doneFor": "مکمل برائے",
-      "released": "ریلیز ہو گئی"
+      "released": "ریلیز ہو گئی",
+      "shared_one": "دے دی گئی",
+      "shared_other": "دے دی گئیں",
+      "sharedKept_one": "اس فون پر انتظار میں ہے",
+      "sharedKept_other": "اس فون پر انتظار میں ہیں"
     },
     "float": {
       "takenBack": "{code}: {name} سے واپس لی گئی",
       "startedFor": "{code}: {name} کے لیے شروع",
       "doneFor": "{code}: {name} کے لیے مکمل",
-      "released": "{code} پاس اور ریلیز ہو گئی"
+      "released": "{code} پاس اور ریلیز ہو گئی",
+      "shared_one": "{count} ٹوکری دے دی گئی",
+      "shared_other": "{count} ٹوکریاں دے دی گئیں",
+      "sharedKept_one": "{count} ٹوکری ابھی نہیں گئی: نیٹ ورک آنے پر جائے گی",
+      "sharedKept_other": "{count} ٹوکریاں ابھی نہیں گئیں: نیٹ ورک آنے پر جائیں گی"
     },
     "releaseLate": "یہاں واپس لینے میں دیر ہو گئی۔ کوالٹی والے دفتر میں ریلیز واپس لیتے ہیں۔",
     "labelNotPrinted": "کپڑے کا لیبل پرنٹ نہیں ہوا۔ لیبل والے صفحے سے دوبارہ پرنٹ کریں۔"

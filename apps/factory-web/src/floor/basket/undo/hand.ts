@@ -4,6 +4,7 @@ import { giveBasketRequest, giveStepRequest, reassignRequest, takeBackRequest, u
 import { undoAsksOf } from '../../leader/give'
 import type { TaskProblem } from '../../tasks/shared/task-api'
 import { answerLost, sendHand } from '../api'
+import type { FloorQueue } from '../../queue/queue'
 import type { DoneUndoQueue } from './done'
 import { doneTargetOf, doneUndoSaid, type GiveEntry, type StartForEntry, type TakeBackEntry, type UndoResult, type UndoSaid } from './store'
 
@@ -41,6 +42,22 @@ const withKey = <T>(request: HandRequest<T>, actKey: string | undefined, part?: 
 
 /** Why an Undo of a give or a take back did not go: somebody changed it after you (any rule's no, a changed version, gone), else it failed. */
 export const handUndoSaid = (problem: TaskProblem): UndoSaid => (problem.kind === 'refused' || problem.kind === 'conflict' || problem.kind === 'notFound' ? 'moved' : 'failed')
+
+/**
+ * A share-out this phone kept: taken out of the queue while it never left (nobody has the baskets yet); once the office wrote it, its group;
+ * between the two it waits. One the office refused gave nothing, so there is nothing to take back.
+ */
+export async function runKeptShareUndo(api: ApiClient, queue: DoneUndoQueue & Pick<FloorQueue, 'takeOut'>, online: boolean, entry: Kept<GiveEntry>): Promise<HandUndoResult> {
+  if (!entry.kept || !entry.group) return 'failed'
+  const { clientEventId, mayBeThere } = entry.kept
+  const find = () => queue.getSnapshot().items.find((item) => item.clientEventId === clientEventId)
+  if (!mayBeThere && (await queue.takeOut(clientEventId))) return 'undone'
+  if (find()?.state === 'waiting' && online) await queue.sync().catch(() => undefined)
+  const item = find()
+  if (item?.state === 'waiting') return 'waiting'
+  if (item?.state === 'refused') return 'undone'
+  return item?.state === 'recorded' && item.result ? runGiveUndo(api, { ...entry, kept: undefined, group: { ...entry.group, id: item.result.id } }) : 'failed'
+}
 
 export async function runGiveUndo(api: ApiClient, entry: Kept<GiveEntry>): Promise<HandUndoResult> {
   if (entry.group) {
