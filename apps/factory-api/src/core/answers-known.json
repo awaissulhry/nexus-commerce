@@ -20,7 +20,6 @@
   "GET /inventory/receipts · areas/warehouse/receipts/api.ts listReceipts · .receipts[].value.valueAmount is left out: wants number",
   "GET /inventory/receipts/:receiptId · areas/warehouse/receipts/api.ts getReceipt · .receipt.lines[].value.valueAmount is left out: wants number",
   "GET /inventory/receipts/:receiptId · areas/warehouse/receipts/api.ts getReceipt · .receipt.value.valueAmount is left out: wants number",
-  "GET /inventory/receipts/:receiptId/lots · areas/warehouse/receipts/api.ts receiptLots · .lots[].hides[].state is RETURNED: does not know that word",
   "GET /inventory/stock · areas/_shared/stock/api.ts stockOverview · .items[].available is null: wants string",
   "GET /inventory/stock · areas/_shared/stock/api.ts stockOverview · .items[].held is null: wants string",
   "GET /inventory/stock · areas/_shared/stock/api.ts stockOverview · .items[].heldHides is null: wants number",
