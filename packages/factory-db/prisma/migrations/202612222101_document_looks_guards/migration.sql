@@ -15,8 +15,10 @@
 --                             draft again only while no invoice names it.
 --                  DELETE     only a draft (an invoice that names it holds it: the reference is RESTRICT). TRUNCATE refused.
 --   Invoice        a look it names is of its company, and of everybody or its buyer; once it is issued, a look in use (a draft is
---                  no invoice's look); its paper words an object. From the issue on both are frozen with every other column
---                  (factory_invoice_guard).
+--                  no invoice's look); its paper words an object; what its paper said on its day (paperKept) an object, never on a
+--                  draft. From the issue on all three are frozen with every other column (factory_invoice_guard).
+--   StoredFile     a picture of the papers (a company's logo, a picture of a look) is not removed while a look that was put into
+--                  use shows it (it may be used again) or an issued invoice was made with it.
 
 CREATE FUNCTION "factory_document_look_guard"() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
@@ -101,6 +103,10 @@ BEGIN
     RAISE EXCEPTION 'invoicing: the paper words of invoice % are an object: a column of the look, then a line', NEW."id"
       USING ERRCODE = 'check_violation';
   END IF;
+  IF NEW."paperKept" IS NOT NULL AND (jsonb_typeof(NEW."paperKept") <> 'object' OR NEW."status" = 'DRAFT') THEN
+    RAISE EXCEPTION 'invoicing: what the paper of invoice % said is kept as an object, from its issue on (a draft says what it says today)', NEW."id"
+      USING ERRCODE = 'check_violation';
+  END IF;
   IF NEW."documentLookId" IS NULL OR (TG_OP = 'UPDATE' AND NEW."documentLookId" IS NOT DISTINCT FROM OLD."documentLookId" AND NEW."status" = OLD."status") THEN
     RETURN NULL;
   END IF;
@@ -118,5 +124,25 @@ BEGIN
 END
 $$;
 
-CREATE TRIGGER "Invoice_document_look_check" AFTER INSERT OR UPDATE OF "documentLookId", "paperWords", "status" ON "Invoice"
+CREATE TRIGGER "Invoice_document_look_check" AFTER INSERT OR UPDATE OF "documentLookId", "paperWords", "paperKept", "status" ON "Invoice"
   FOR EACH ROW EXECUTE FUNCTION "factory_invoice_document_look_check"();
+
+CREATE FUNCTION "factory_paper_picture_check"() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM "DocumentLook" l WHERE l."tenantId" = OLD."tenantId" AND l."companyId" = OLD."companyId" AND l."usedAt" IS NOT NULL
+             AND strpos(l."design"::text, OLD."id"::text) > 0) THEN
+    RAISE EXCEPTION 'looks: picture % stands in a look papers were made with: it is kept', OLD."id"
+      USING ERRCODE = 'check_violation';
+  END IF;
+  IF EXISTS (SELECT 1 FROM "Invoice" i WHERE i."tenantId" = OLD."tenantId" AND i."companyId" = OLD."companyId" AND i."paperKept" IS NOT NULL
+             AND OLD."id"::text IN (i."paperKept" ->> 'logoFileId', i."paperKept" ->> 'logoDarkFileId')) THEN
+    RAISE EXCEPTION 'looks: picture % is the logo of an issued invoice: it is kept', OLD."id"
+      USING ERRCODE = 'check_violation';
+  END IF;
+  RETURN NULL;
+END
+$$;
+
+CREATE TRIGGER "StoredFile_paper_picture_check" AFTER UPDATE OF "status" ON "StoredFile"
+  FOR EACH ROW WHEN (NEW."status" = 'DELETED' AND OLD."status" <> 'DELETED' AND OLD."recordType" IN ('CompanyBranding', 'DocumentLook'))
+  EXECUTE FUNCTION "factory_paper_picture_check"();

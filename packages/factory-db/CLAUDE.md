@@ -858,8 +858,9 @@ generated into `src/generated/prisma` (git-ignored), never into `node_modules`, 
    names its papers, when it was put into use and by whom, all or none (a draft); once used its design, papers, people and number
    never change, it is stopped and the stop taken back, a draft again only while no invoice names it; only a draft is removed; its
    key `look:<companyId>:<everybody | partyId | paper-<id>>:<revision>` — and Invoice: a look it names is in use, of its company, for
-   everybody or its buyer; `documentLookId` and `paperWords` are frozen from the issue on by `factory_invoice_guard` as it is; no
-   earlier function redefined)):
+   everybody or its buyer; `documentLookId`, `paperWords` and `paperKept` (never on a draft) are frozen from the issue on by
+   `factory_invoice_guard` as it is — and StoredFile: a picture a used look shows, or the logo an issued invoice was made with, is
+   not removed; no earlier function redefined)):
    triggers, partial unique indexes and deferred
    constraint triggers) are not regenerated: `git mv` the branch's one, unchanged, to a timestamp between its new schema and policy folders; keep it
    out of `prisma/migrations` while `npm run migration` runs (it replays every folder, and the triggers need the new

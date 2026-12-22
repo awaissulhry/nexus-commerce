@@ -11,7 +11,7 @@ import type { ExportReason } from '../shipping/customs/rules'
 export interface DocumentWords {
   readonly title: Readonly<Record<DocumentType, string>>
   /** An invoice paper's own name by its kind (a credit note is never called an invoice), alone and as the copy of an e-invoice. */
-  readonly invoiceNames: { readonly invoice: string; readonly creditNote: string; readonly debitNote: string; readonly courtesyCopy: (name: string) => string }
+  readonly invoiceNames: { readonly invoice: string; readonly creditNote: string; readonly debitNote: string; readonly depositInvoice: string; readonly courtesyCopy: (name: string) => string }
   /** The delivery note of a company outside Italy (the DDT is Italian law). */
   readonly deliveryNoteAbroad: string
   readonly number: string
@@ -139,7 +139,7 @@ export interface DocumentWords {
 
 const IT: DocumentWords = {
   title: { QUOTE: 'Offerta', PURCHASE_ORDER: 'Ordine di acquisto', DDT: 'Documento di trasporto (DDT)', INVOICE_COPY: 'Fattura - copia di cortesia', PACKING_LIST: 'Distinta colli', ORDER_CONFIRMATION: "Conferma d'ordine" /* B-W2b-303 */, PROFORMA: 'Fattura proforma' /* B-W2b-391 */, COMMERCIAL_INVOICE: 'Fattura commerciale (uso doganale)' /* B-W2b-409 */ },
-  invoiceNames: { invoice: 'Fattura', creditNote: 'Nota di credito', debitNote: 'Nota di debito', courtesyCopy: (name) => `${name} - copia di cortesia` },
+  invoiceNames: { invoice: 'Fattura', creditNote: 'Nota di credito', debitNote: 'Nota di debito', depositInvoice: 'Fattura di acconto', courtesyCopy: (name) => `${name} - copia di cortesia` },
   deliveryNoteAbroad: 'Bolla di consegna',
   number: 'Numero',
   date: 'Data',
@@ -298,7 +298,7 @@ const IT: DocumentWords = {
 
 const EN: DocumentWords = {
   title: { QUOTE: 'Quotation', PURCHASE_ORDER: 'Purchase order', DDT: 'Transport document (DDT)', INVOICE_COPY: 'Invoice - courtesy copy', PACKING_LIST: 'Packing list', ORDER_CONFIRMATION: 'Order confirmation' /* B-W2b-303 */, PROFORMA: 'Proforma invoice' /* B-W2b-391 */, COMMERCIAL_INVOICE: 'Commercial invoice (for customs)' /* B-W2b-409 */ },
-  invoiceNames: { invoice: 'Invoice', creditNote: 'Credit note', debitNote: 'Debit note', courtesyCopy: (name) => `${name} - courtesy copy` },
+  invoiceNames: { invoice: 'Invoice', creditNote: 'Credit note', debitNote: 'Debit note', depositInvoice: 'Deposit invoice', courtesyCopy: (name) => `${name} - courtesy copy` },
   deliveryNoteAbroad: 'Delivery note',
   number: 'Number',
   date: 'Date',

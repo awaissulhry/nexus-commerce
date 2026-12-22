@@ -11,6 +11,9 @@ import { PAPERS } from './papers'
 export const LOOK_SCOPES = ['EVERYBODY', 'CUSTOMER', 'PAPER'] as const
 export type LookScope = (typeof LOOK_SCOPES)[number]
 
+/** The record type of a look's own picture (StoredFile; its record id is the look it was put into): read and added only through the looks' routes. */
+export const LOOK_PICTURE_RECORD = 'DocumentLook'
+
 const person = output({ id: id(), name: z.string() })
 const papers = z.array(z.enum(PAPERS))
 

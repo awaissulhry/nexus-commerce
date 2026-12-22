@@ -9,8 +9,8 @@ import { composeDocument, type ComposedDocument } from '@nexus/factory-domain/do
 import { attachDocumentLogo, type CompanyLegal, type DocumentInput, type DocumentLanguage, type DocumentType } from '@nexus/factory-domain/documents/model'
 import { pricedDocument } from '@nexus/factory-domain/documents/model' // B-CP-015
 import { sampleDocument } from '@nexus/factory-domain/documents/sample'
-import type { CommandCaller } from '../../core/command'
-import { documentLogoIn } from '../branding/logo'
+import type { CommandCaller, CommandTx } from '../../core/command'
+import { documentLogoIn, logoIn } from '../branding/logo'
 // B-W2b-422 (PLT-231): the company's document templates in use, read with its legal data.
 import { attachLayoutTemplates } from '@nexus/factory-domain/documents/layouts'
 import { attachLooks } from '@nexus/factory-domain/documents/look/attached'
@@ -53,7 +53,7 @@ const addressSchema = z.object({
 
 /** What a paper wears: the company's logo, its look, and (B-W2b-422) its templates in use, which print while no look does. */
 const outfitIn = async (client: FactoryClient, caller: CommandCaller, companyId: string, dress: Dress | undefined) => ({
-  logo: await documentLogoIn(client, caller, companyId),
+  logo: dress && 'lookId' in dress && dress.asIssued?.branding ? await logoIn(client, caller, companyId, dress.asIssued.branding.logoFileId) : await documentLogoIn(client, caller, companyId),
   templates: await documentTemplatesIn(client, caller, companyId),
   looks: dress ? await looksIn(client, caller, companyId, dress) : {},
 })
@@ -84,31 +84,38 @@ async function floorOutfit(caller: CommandCaller, companyId: string, dress: Dres
 export async function companyLegalOf(caller: CommandCaller, companyId: string, dress?: Dress): Promise<CompanyLegal> {
   if (!isUuid(companyId)) throw new NotFoundError('Company not found.')
   // B-W2b-161: and the logo of its branding (read only by an office or a system caller; the bytes when the PDF is painted).
-  const { row, logo, templates, looks } = await caller.withClient(async (client) => ({
-    ...(await outfitIn(client, caller, companyId, dress)),
-    row: await client.company.findUnique({
-      where: { id: companyId },
-      select: {
-        legalName: true,
-        tradeName: true,
-        address: true,
-        country: true,
-        vatNumber: true,
-        fiscalCode: true,
-        reaOffice: true,
-        reaNumber: true,
-        shareCapital: true,
-        soleShareholder: true,
-        inLiquidation: true,
-        currency: true,
-        pec: true,
-        documentFooter: true,
-      },
-    }),
-  }))
-  if (!row) throw new NotFoundError('Company not found.')
+  const { today, logo, templates, looks } = await caller.withClient(async (client) => ({ ...(await outfitIn(client, caller, companyId, dress)), today: await companyLegalIn(client, companyId) }))
+  if (!today) throw new NotFoundError('Company not found.')
+  // Its own data: the caller's WeakMaps hang on this object alone.
+  const legal: CompanyLegal = dress && 'lookId' in dress && dress.asIssued ? { ...dress.asIssued.company(today) } : today
+  const outfit = (dress ? await floorOutfit(caller, companyId, dress) : null) ?? { logo, templates, looks }
+  return attachLooks(attachLayoutTemplates(attachDocumentLogo(legal, outfit.logo), outfit.templates), outfit.looks)
+}
+
+/** A company's legal data as its row says it now, plain: without the logo, the templates and the looks its papers wear; null: no such company. */
+export async function companyLegalIn(client: Pick<FactoryClient | CommandTx, 'company'>, companyId: string): Promise<CompanyLegal | null> {
+  const row = await client.company.findUnique({
+    where: { id: companyId },
+    select: {
+      legalName: true,
+      tradeName: true,
+      address: true,
+      country: true,
+      vatNumber: true,
+      fiscalCode: true,
+      reaOffice: true,
+      reaNumber: true,
+      shareCapital: true,
+      soleShareholder: true,
+      inLiquidation: true,
+      currency: true,
+      pec: true,
+      documentFooter: true,
+    },
+  })
+  if (!row) return null
   const address = addressSchema.safeParse(row.address)
-  const legal: CompanyLegal = {
+  return {
     legalName: row.legalName,
     tradeName: row.tradeName,
     address: address.success ? address.data : null,
@@ -124,8 +131,6 @@ export async function companyLegalOf(caller: CommandCaller, companyId: string, d
     pec: row.pec,
     documentFooter: row.documentFooter,
   }
-  const outfit = (dress ? await floorOutfit(caller, companyId, dress) : null) ?? { logo, templates, looks }
-  return attachLooks(attachLayoutTemplates(attachDocumentLogo(legal, outfit.logo), outfit.templates), outfit.looks)
 }
 
 /** What an issuing module asks to print: its frozen document without the company, which comes from the Company row. */

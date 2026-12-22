@@ -1,31 +1,35 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
-import { COMPANIES_MANAGE, DOCUMENTS_VIEW } from '@nexus/factory-domain/auth/permissions/catalogue'
+import type { LogoUploadBody } from '@nexus/factory-domain/branding/contracts'
+import { COMPANIES_MANAGE, DOCUMENTS_VIEW, FILES_UPLOAD } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { BRANDING_MANAGE } from '@nexus/factory-domain/branding/permissions'
-import { DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
-import { can, reachesEveryParty, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
+import { can, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso, type Clock } from '@nexus/factory-domain/core/time'
 import { composeDocument } from '@nexus/factory-domain/documents/compose'
+import { strangeAccounts, wordsOfDesign } from '@nexus/factory-domain/documents/look/accounts'
 import { attachLooks } from '@nexus/factory-domain/documents/look/attached'
-import type { LooksPage, LookPage, LookView, LookWithDesign, PaperBasics } from '@nexus/factory-domain/documents/look/contracts'
-import { BEFORE_DESIGN, designProblems, pictureFiles, readyDesign, readyOf, withTemplateWords, type PaperDesign, type ReadyLook } from '@nexus/factory-domain/documents/look/design'
-import { endOf, inUse } from '@nexus/factory-domain/documents/look/in-use'
+import { LOOK_PICTURE_RECORD, type LooksPage, type LookPage, type LookView, type LookWithDesign, type PaperBasics } from '@nexus/factory-domain/documents/look/contracts'
+import { BEFORE_DESIGN, designProblems, footUnderLines, pictureFiles, readyDesign, readyOf, rowsOn, withHiddenColumns, withTemplateWords, withWordsOf, type PaperDesign, type ReadyLook } from '@nexus/factory-domain/documents/look/design'
+import { endOf, inUse, lookFor } from '@nexus/factory-domain/documents/look/in-use'
 import { isPaper, PAPERS, type Paper } from '@nexus/factory-domain/documents/look/papers'
 import { lookSample } from '@nexus/factory-domain/documents/look/sample'
 import { inItaly, legalProblems } from '@nexus/factory-domain/documents/legal'
-import type { DocumentLanguage } from '@nexus/factory-domain/documents/model'
+import { DOCUMENT_LANGUAGES, type CompanyLegal, type DocumentLanguage } from '@nexus/factory-domain/documents/model'
 import { eventFor } from '@nexus/factory-domain/events/define'
-import { INVOICES_MANAGE } from '@nexus/factory-domain/invoicing/permissions'
+import { COMPANY_BANK_MANAGE } from '@nexus/factory-domain/sales/deposits/permissions'
 import { events as templateEvents, type LookChange } from '@nexus/factory-domain/templates/events'
-import { DOCUMENT_TEMPLATES_MANAGE } from '@nexus/factory-domain/templates/permissions'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf } from '../../../core/context'
-import { logoBytes, usableLogoFile, type LogoBytes } from '../../branding/logo'
+import { usableLogoFile } from '../../branding/logo'
+import { announcePicture, keepPicture, type PictureHome } from '../../branding/picture-upload'
 import { documentTemplatesIn } from '../../templates/active'
 import { lockSeries, namesOf, officeOf, person, refuseProblems } from '../../templates/store'
 import { companyLegalOf } from '../documents'
-import { renderDocumentPdf } from '../pdf'
+import { footIsFull, renderDocumentPdf } from '../pdf'
 import { designOf, LOOK_VERSION, lookSurroundings, lookVersionOf, type Reader, type VersionRow } from './in-use'
+import { seenPicture } from './pictures'
+import { lookRefused, mayChange, mayManage, mayRead } from './rights'
 
 /**
  * How the papers look (factory-db DocumentLook; factory-domain documents/look): the page with the three ready looks, the designer,
@@ -44,6 +48,7 @@ import { designOf, LOOK_VERSION, lookSurroundings, lookVersionOf, type Reader, t
  *   POST   /documents/looks/:lookId/take-back    the way back of a use: the look before is in use again; this one is a draft again,
  *                                                or stopped when an invoice was made with it
  *   POST   /documents/looks/stop, …/resume       a customer gets everybody's look again; everybody the paper as before; and back
+ *   POST   /documents/looks/:lookId/pictures, …/pictures/:fileId/complete   a picture for the draft (./pictures.ts says who sees it)
  *   DELETE /documents/looks/:lookId?version      a draft thrown away (a version that was used is kept for good)
  *   GET    /documents/looks/:lookId/preview      the PDF with a made-up paper and the "sample" banner (with a real invoice:
  *                                                modules/invoicing/look.ts)
@@ -56,16 +61,6 @@ import { designOf, LOOK_VERSION, lookSurroundings, lookVersionOf, type Reader, t
 const [lookChanged] = templateEvents
 const COLUMNS = { ...LOOK_VERSION, key: true, design: true, usedById: true, version: true, createdAt: true, createdById: true, updatedAt: true, party: { select: { legalName: true, tradeName: true } } } as const satisfies Prisma.DocumentLookSelect
 export type LookRow = Prisma.DocumentLookGetPayload<{ select: typeof COLUMNS }>
-
-const mayRead = (actor: Actor, companyId: string, partyId: string | null): boolean => can(actor, DOCUMENTS_VIEW, { companyId, ...(partyId ? { partyId } : {}) })
-/** For one customer: over that customer; for everybody: over every customer of the company (it dresses all their papers). */
-const mayManage = (actor: Actor, companyId: string, partyId: string | null = null): boolean =>
-  partyId ? can(actor, DOCUMENT_TEMPLATES_MANAGE, { companyId, partyId }) : reachesEveryParty(actor, DOCUMENT_TEMPLATES_MANAGE, { companyId })
-/** Who may change this version: who keeps the looks, or for one invoice who may write its draft. */
-export const mayChange = (actor: Actor, row: Pick<LookRow, 'companyId' | 'partyId' | 'scope'>): boolean =>
-  mayManage(actor, row.companyId, row.partyId) || (row.scope === 'PAPER' && row.partyId !== null && can(actor, INVOICES_MANAGE, { companyId: row.companyId, partyId: row.partyId }))
-
-export const lookRefused = (code: 'NOT_A_DRAFT' | 'NOT_IN_USE' | 'NOT_THE_NEWEST', message: string): DomainError => new DomainError('conflict', message, [{ path: `refusal/${code}`, message }])
 
 const emitted = (tools: Pick<CommandTools, 'emit'>, row: Pick<LookRow, 'id' | 'companyId' | 'partyId' | 'revision'>, change: LookChange) =>
   tools.emit(eventFor(lookChanged, { subject: row.id, companyId: row.companyId, payload: { lookId: row.id, companyId: row.companyId, ...(row.partyId ? { partyId: row.partyId } : {}), revision: row.revision, change } }))
@@ -214,37 +209,91 @@ export async function lookPageOf(caller: CommandCaller, lookId: string): Promise
 
 // ── writing ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** A design's problems, and its pictures that are no files of the company, refused in one answer. */
-export async function refuseDesign(caller: CommandCaller, companyId: string, design: PaperDesign): Promise<void> {
+/**
+ * What is wrong with a design, refused in one answer: its rules, its pictures (none this person may not see), what stands at the foot,
+ * and an account its words name that is not the company's. `known`: the design whose words were there before this person wrote.
+ */
+export async function refuseDesign(caller: CommandCaller, look: Pick<LookRow, 'companyId' | 'scope'>, design: PaperDesign, known: PaperDesign | null = null): Promise<void> {
+  const { companyId } = look
   const problems = designProblems(design)
   for (const fileId of pictureFiles(design)) {
-    if (!(await caller.withClient((db) => usableLogoFile(db, companyId, fileId)))) problems.push({ path: 'body/design/pictures', message: 'A picture of the look is not a PNG or JPEG file of this company.' })
+    if (!(await seenPicture(caller, companyId, fileId))) problems.push({ path: 'body/design/pictures', message: 'A picture of the look is not there: it is no picture of this company, or not one you may see.' })
   }
+  const strange = await strangeAccountsIn(caller, companyId, wordsOfDesign(design), known ? wordsOfDesign(known) : [])
+  if (strange.length > 0 && (look.scope === 'PAPER' || !can(actorOf(officeOf(caller)), COMPANY_BANK_MANAGE, { companyId }))) {
+    problems.push({ path: 'body/design/account', message: look.scope === 'PAPER' ? `These words name another bank account (${strange[0]}). A paper of one invoice names only the company's own.` : `These words name a bank account that is not the company's (${strange[0]}): only who may change the company's account may write it.` })
+  }
+  if (problems.length === 0 && (await footTooFull(caller, companyId, design))) problems.push({ path: 'body/design/foot', message: 'Too much for the foot: it holds a third of a page. Put some of it under the lines.' })
   refuseProblems(problems, 'The look cannot be kept like this.')
 }
 
+/** The accounts some words name that are neither the company's own nor in `known`. */
+export async function strangeAccountsIn(caller: CommandCaller, companyId: string, words: readonly string[], known: readonly string[] = []): Promise<string[]> {
+  if (strangeAccounts(words, [], known).length === 0) return []
+  const own = await caller.withClient(async (db) => [(await db.company.findUnique({ where: { id: companyId }, select: { iban: true } }))?.iban ?? null, ...(await db.bankAccount.findMany({ where: { companyId }, select: { iban: true } })).map((account) => account.iban)])
+  return strangeAccounts(words, own, known)
+}
+
+/** Whether the words and pictures at the foot leave the legal line no room on some paper: measured as they are printed. */
+async function footTooFull(caller: CommandCaller, companyId: string, design: PaperDesign): Promise<boolean> {
+  if (design.foot.every((row) => row.cells.every((cell) => cell.thing.kind === 'legal' || cell.thing.kind === 'page'))) return false
+  const company = await wearing(caller, companyId, { id: null, revision: 1, design })
+  // A company without its address or tax number prints nothing yet.
+  if (legalProblems(company).length > 0) return false
+  const measured = new Set<string>()
+  for (const paper of PAPERS) {
+    const foot = JSON.stringify(rowsOn(design.foot, paper))
+    if (measured.has(foot)) continue
+    measured.add(foot)
+    for (const language of DOCUMENT_LANGUAGES) if (await footIsFull(composeDocument(lookSample(paper, language, company, '2026-01-01')))) return true
+  }
+  return false
+}
+
 /** A version's design checked again before it is used: a draft written before a rule is used only as the rules hold. */
-export const refuseLook = (caller: CommandCaller, look: LookRow): Promise<void> => refuseDesign(caller, look.companyId, shownDesign(look))
+export const refuseLook = (caller: CommandCaller, look: LookRow): Promise<void> => refuseDesign(caller, look, shownDesign(look), shownDesign(look))
 
 /** The design a new look starts from: a version, a ready look, the look in use of these people, everybody's, else the paper as it is. */
 async function startOf(db: FactoryClient, caller: CommandCaller, people: { readonly companyId: string; readonly partyId: string | null }, ask: { readonly from?: string | undefined; readonly ready?: ReadyLook | undefined }): Promise<PaperDesign> {
   // Row-level security finds no company of another tenant.
   if (!(await db.company.findUnique({ where: { id: people.companyId }, select: { id: true } }))) throw new NotFoundError('Company not found.')
-  if (ask.ready) return withTemplateWords(readyDesign(ask.ready), await documentTemplatesIn(db, caller, people.companyId))
   if (ask.from) {
     const source = await db.documentLook.findFirst({ where: { id: ask.from, companyId: people.companyId }, select: COLUMNS })
     // A version of another customer is not theirs to start from.
     if (!source || (source.partyId !== null && source.partyId !== people.partyId)) throw new ValidationError('Start from a look of the same people.', [{ path: 'body/from', message: 'Start from a look for everybody, or for this customer.' }])
     return shownDesign(source)
   }
-  const rows = await db.documentLook.findMany({ where: { companyId: people.companyId, usedAt: { not: null }, stoppedAt: null, scope: { not: 'PAPER' }, OR: [{ partyId: null }, ...(people.partyId ? [{ partyId: people.partyId }] : [])] }, select: COLUMNS, orderBy: { usedAt: 'desc' } })
-  const newest = (people.partyId ? rows.find((row) => row.partyId === people.partyId) : undefined) ?? rows.find((row) => row.partyId === null)
-  if (newest) return shownDesign(newest)
-  // The paper as it is today, its templates' words as words of the look: they can be changed now.
-  const words = withTemplateWords(BEFORE_DESIGN, await documentTemplatesIn(db, caller, people.companyId))
+  const used = await db.documentLook.findMany({ where: { companyId: people.companyId, usedAt: { not: null }, scope: { not: 'PAPER' }, OR: [{ partyId: null }, ...(people.partyId ? [{ partyId: people.partyId }] : [])] }, select: LOOK_VERSION, orderBy: [{ usedAt: 'desc' }, { revision: 'desc' }] })
+  const versions = used.map(lookVersionOf)
+  if (ask.ready) return roomAtFoot(caller, people.companyId, await dressedReady(db, caller, people, readyDesign(ask.ready), versions))
+  const now = versions.filter((version) => version.stoppedAt === null)
+  const newest = (people.partyId ? now.find((version) => version.partyId === people.partyId) : undefined) ?? now.find((version) => version.partyId === null)
+  if (newest) return shownDesign((await db.documentLook.findUnique({ where: { id: newest.id }, select: COLUMNS }))!)
+  // The paper as it is today: its templates' words as words of the look (they can be changed now), without the columns they left out.
+  const templates = await documentTemplatesIn(db, caller, people.companyId)
+  const words = withTemplateWords(withHiddenColumns(BEFORE_DESIGN, templates), templates)
   const plain = (rows: PaperDesign['top']): PaperDesign['top'] => rows.filter((row) => !row.cells.some((cell) => cell.thing.kind === 'intro' || cell.thing.kind === 'terms'))
-  return { ...words, top: plain(words.top), papers: Object.fromEntries(PAPERS.map((paper) => [paper, { ...words.papers[paper], after: plain(words.papers[paper].after) }])) as PaperDesign['papers'] }
+  return roomAtFoot(caller, people.companyId, { ...words, top: plain(words.top), papers: Object.fromEntries(PAPERS.map((paper) => [paper, { ...words.papers[paper], after: plain(words.papers[paper].after) }])) as PaperDesign['papers'] })
 }
+
+/**
+ * A ready look with the words these people's papers say today: of the look that dresses each paper now; for a paper no look ever
+ * dressed, of the company's old template. A paper that had a look once never gets the old words again: a person took them off, or not,
+ * in that look.
+ */
+async function dressedReady(db: FactoryClient, caller: CommandCaller, people: { readonly companyId: string; readonly partyId: string | null }, ready: PaperDesign, versions: ReturnType<typeof lookVersionOf>[]): Promise<PaperDesign> {
+  const chosen = PAPERS.flatMap((paper) => {
+    const look = lookFor(versions, paper, people.partyId)
+    return look ? [{ paper, id: look.id }] : []
+  })
+  const rows = await db.documentLook.findMany({ where: { id: { in: [...new Set(chosen.map((entry) => entry.id))] } }, select: { id: true, design: true } })
+  const worn = Object.fromEntries(chosen.map((entry) => [entry.paper, shownDesign(rows.find((row) => row.id === entry.id)!)]))
+  const never = PAPERS.filter((paper) => !versions.some((version) => version.papers.includes(paper)))
+  return withWordsOf(never.length > 0 ? withTemplateWords(ready, await documentTemplatesIn(db, caller, people.companyId), never) : ready, worn)
+}
+
+/** Words brought along that are too many for the foot go under the lines. */
+const roomAtFoot = async (caller: CommandCaller, companyId: string, design: PaperDesign): Promise<PaperDesign> => ((await footTooFull(caller, companyId, design)) ? footUnderLines(design) : design)
 
 interface NewLook {
   readonly companyId: string
@@ -286,7 +335,8 @@ export async function createLook(caller: CommandCaller, body: { readonly company
     return { open: draft, design: draft ? null : await startOf(db, caller, people, body) }
   })
   if (open) return { look: await answered(caller, open), created: false }
-  await refuseDesign(caller, body.companyId, design!)
+  // Its words were on the papers before.
+  await refuseDesign(caller, { companyId: body.companyId, scope: where.scope }, design!, design)
   const { result } = await command(caller, { name: 'documents.createLook', idempotencyKey, input: body }, async (tools) => {
     await lockSeries(tools.tx, `look|${body.companyId}|${partyId ?? 'everybody'}`)
     const raced = await tools.tx.documentLook.findFirst({ where, select: COLUMNS, orderBy: { revision: 'desc' } })
@@ -336,7 +386,7 @@ async function answered(caller: CommandCaller, row: LookRow): Promise<LookWithDe
 export async function saveLook(caller: CommandCaller, lookId: string, body: { readonly version: number; readonly design: PaperDesign }, idempotencyKey?: string): Promise<{ look: LookWithDesign }> {
   const before = await changeableLook(caller, lookId)
   if (before.usedAt !== null) throw lookRefused('NOT_A_DRAFT', 'This version was put into use: it never changes. Change it into a new version.')
-  await refuseDesign(caller, before.companyId, body.design)
+  await refuseDesign(caller, before, body.design, shownDesign(before))
   await command(caller, { name: 'documents.saveLook', idempotencyKey, input: { lookId, ...body }, record: { type: 'DocumentLook', id: lookId, expectedVersion: body.version } }, async (tools) => {
     const current = await tools.tx.documentLook.findUniqueOrThrow({ where: { id: lookId }, select: { usedAt: true } })
     if (current.usedAt !== null) throw lookRefused('NOT_A_DRAFT', 'This version was put into use: it never changes. Change it into a new version.')
@@ -379,6 +429,8 @@ export async function useLook(caller: CommandCaller, lookId: string, body: { rea
   if (!mayManage(actorOf(officeOf(caller)), draft.companyId, partyId)) throw new ForbiddenError()
   if (draft.usedAt !== null) throw lookRefused('NOT_A_DRAFT', 'This version is in use already.')
   if (partyId) await caller.withClient((db) => customerOf(db, draft.companyId, partyId))
+  // Made for one customer, with what it says to them: never for another one. (For everybody: the window says what it says.)
+  if (draft.partyId !== null && partyId !== null && partyId !== draft.partyId) throw new ValidationError('This look was made for another customer.', [{ path: 'body/partyId', message: 'This look was made for another customer: use it for them, or for everybody.' }])
   await refuseLook(caller, draft)
   await command(caller, { name: 'documents.useLook', idempotencyKey, input: { lookId, ...body }, record: { type: 'DocumentLook', id: lookId, expectedVersion: body.version } }, async (tools) => {
     const current = await tools.tx.documentLook.findUniqueOrThrow({ where: { id: lookId }, select: COLUMNS })
@@ -391,7 +443,7 @@ export async function useLook(caller: CommandCaller, lookId: string, body: { rea
 
 /** A design written as the next version of these people and used at once, in one command. */
 async function writeAndUse(caller: CommandCaller, name: string, look: NewLook, papers: readonly Paper[], input: unknown, idempotencyKey?: string): Promise<{ look: LookView }> {
-  await refuseDesign(caller, look.companyId, look.design)
+  await refuseDesign(caller, look, look.design, look.design)
   const { result } = await command(caller, { name, idempotencyKey, input }, async (tools) => {
     const draft = await insertLook(tools, look)
     return { id: (await putIntoUse(tools, draft, { scope: look.scope, partyId: look.partyId, papers })).id }
@@ -489,23 +541,36 @@ export async function deleteLook(caller: CommandCaller, lookId: string, version:
   return result
 }
 
-// ── pictures and the PDF ─────────────────────────────────────────────────────────────────────────────────────────────
+// ── pictures ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** GET /documents/looks/pictures/:companyId/:fileId: a picture of the company's own (its logos, a look's), for the paper on the screen. */
-export async function lookPicture(caller: CommandCaller, companyId: string, fileId: string): Promise<LogoBytes> {
-  const file = mayRead(actorOf(officeOf(caller)), companyId, null) && isUuid(fileId) ? await caller.withClient((client) => usableLogoFile(client, companyId, fileId)) : null
-  const picture = file ? await logoBytes(caller, file) : null
-  if (!picture) throw new NotFoundError('Picture not found.')
-  return picture
+/** The draft a picture is put into: who may change it, with files.upload. */
+async function pictureHome(caller: CommandCaller, lookId: string): Promise<PictureHome> {
+  const look = await changeableLook(caller, lookId)
+  if (look.usedAt !== null) throw lookRefused('NOT_A_DRAFT', 'This version was put into use: it never changes. Change it into a new version.')
+  if (!can(actorOf(officeOf(caller)), FILES_UPLOAD, { companyId: look.companyId })) throw new ForbiddenError()
+  return { companyId: look.companyId, recordType: LOOK_PICTURE_RECORD, recordId: look.id }
+}
+
+/** POST /documents/looks/:lookId/pictures: a picture announced; its bytes go straight to the store with the presigned PUT. */
+export const announceLookPicture = async (caller: CommandCaller, lookId: string, body: LogoUploadBody, idempotencyKey?: string) => announcePicture(caller, await pictureHome(caller, lookId), body, idempotencyKey)
+
+/** POST …/pictures/:fileId/complete: opened once and written again (branding/picture-upload.ts); the draft may name it from now on. */
+export async function completeLookPicture(caller: CommandCaller, lookId: string, fileId: string, idempotencyKey?: string): Promise<{ picture: { fileId: string; name: string } }> {
+  const file = await keepPicture(caller, await pictureHome(caller, lookId), fileId, idempotencyKey)
+  return { picture: { fileId: file.id, name: file.originalName } }
+}
+
+// ── the PDF ─────────────────────────────────────────────────────────────────────────────────────────────
+
+/** The company's legal data wearing one design on every paper. */
+async function wearing(caller: CommandCaller, companyId: string, worn: { readonly id: string | null; readonly revision: number; readonly design: PaperDesign }): Promise<CompanyLegal> {
+  const company = await companyLegalOf(caller, companyId)
+  const look = { ...worn, ...(await caller.withClient((client) => lookSurroundings(client, caller, companyId))) }
+  return attachLooks(company, Object.fromEntries(PAPERS.map((paper) => [paper, look])))
 }
 
 /** The company's legal data wearing one version (whatever its state), for a PDF of it. */
-export async function companyWearing(caller: CommandCaller, look: LookRow): Promise<Awaited<ReturnType<typeof companyLegalOf>>> {
-  const company = await companyLegalOf(caller, look.companyId)
-  const around = await caller.withClient((client) => lookSurroundings(client, caller, look.companyId))
-  const worn = { id: look.id, revision: look.revision, design: shownDesign(look), ...around }
-  return attachLooks(company, Object.fromEntries(PAPERS.map((paper) => [paper, worn])))
-}
+export const companyWearing = (caller: CommandCaller, look: LookRow): Promise<CompanyLegal> => wearing(caller, look.companyId, { id: look.id, revision: look.revision, design: shownDesign(look) })
 
 /** GET /documents/looks/:lookId/preview: a made-up paper with the "sample" banner; stored nowhere. */
 export async function previewLook(caller: CommandCaller, lookId: string, query: { readonly paper: Paper; readonly language: DocumentLanguage }, clock: Clock): Promise<{ pdf: Buffer; fileName: string }> {

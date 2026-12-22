@@ -3,6 +3,7 @@ import { businessDate } from '@nexus/factory-domain/core/time'
 import { lookFor } from '@nexus/factory-domain/documents/look/in-use'
 import { ownWordKeys, paperOf } from '@nexus/factory-domain/documents/look/papers'
 import type { DocumentLine, PostalAddress } from '@nexus/factory-domain/documents/model'
+import { isSelfInvoiceDocType } from '@nexus/factory-domain/invoicing/self-invoices/self-invoices'
 import { customerOrderRefOf } from '@nexus/factory-domain/sales/customer-numbers'
 import { usedLooks } from '../../platform/documents/looks/in-use'
 import type { InvoiceRow, LineRow, Reader } from './store'
@@ -78,8 +79,9 @@ export async function paperFactsOf(db: Reader, invoiceId: string, lines: readonl
   }
 }
 
-/** The look an invoice is issued with: its own, else its customer's or everybody's now; null: the paper as before. */
+/** The look an invoice is issued with: its own, else its customer's or everybody's now; null: the paper as before, as every self-invoice (no paper to a customer). */
 export async function lookAtIssue(db: Reader, invoice: Pick<InvoiceRow, 'id' | 'companyId' | 'buyerPartyId' | 'docType'>): Promise<string | null> {
+  if (isSelfInvoiceDocType(invoice.docType)) return null
   const own = (await db.invoice.findUnique({ where: { id: invoice.id }, select: { documentLookId: true } }))?.documentLookId ?? null
   if (own) return own
   return lookFor(await usedLooks(db, invoice.companyId, invoice.buyerPartyId), paperOf({ type: 'INVOICE_COPY', invoice: { kind: invoice.docType } }), invoice.buyerPartyId)?.id ?? null

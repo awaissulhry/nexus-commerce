@@ -1,5 +1,7 @@
+import { createHash } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import type { FastifyInstance } from 'fastify'
+import sharp from 'sharp'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
@@ -9,8 +11,12 @@ import { callerFor } from '../../core/command'
 import { testAuthenticator, type SessionContext } from '../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../env'
 import { addTenant, addUser, Browser, enrolTotp, startHarness, stepUp, type Harness, type TestTenant } from '../../platform/auth/sessions/testing/harness'
+import { pdfFlatText } from '../../platform/documents/testing/pdf-text'
+import { processFiles } from '../../platform/files/service'
 import { systemContext } from '../../platform/outbox/system'
 import { issuedInvoiceOf } from './invoice-files'
+import { lookAtIssue } from './paper-facts'
+import { prepareCorrectedFiles } from './sdi/files'
 
 /**
  * An invoice and the look of its paper (./look.ts, ./paper-facts.ts) on the local stack: a throwaway PostgreSQL 17 database, the
@@ -26,6 +32,7 @@ let walls: FastifyInstance
 let finance: Browser
 let financeSecret: string
 let owner: Browser
+let ownerSecret: string
 let company: string
 const customer = newId()
 const other = newId()
@@ -91,7 +98,7 @@ beforeAll(async () => {
   const boss = await addUser(h, tenant, { email: 'owner@look-inv.example.com', role: 'owner' })
   owner = new Browser(h.app)
   await owner.signIn(tenant.slug, boss.email, boss.password)
-  await enrolTotp(h, owner)
+  ownerSecret = await enrolTotp(h, owner)
   walls = await buildApp(
     { environment: 'test', cookieSecret: LOCAL_COOKIE_SECRET },
     { database: h.database, routesRoot: fileURLToPath(new URL('../..', import.meta.url)), authenticate: testAuthenticator((request) => SESSIONS[String(request.headers['x-test-session'])]?.() ?? null) },
@@ -104,7 +111,7 @@ afterAll(async () => {
 }, 60_000)
 
 describe('the look an invoice is issued with', () => {
-  it('is kept with it: a later look dresses later invoices, never this one, also when its PDF is made again; the XML knows nothing of it', async () => {
+  it('is kept with it: a later look dresses later invoices, never this one; the XML knows nothing of it', async () => {
     const plain = await issue((await draftFor()).id)
     expect(await lookOf(plain.id)).toBeNull()
 
@@ -115,7 +122,7 @@ describe('the look an invoice is issued with', () => {
     const bare = (xml: string, number: string): string => xml.replaceAll(number, 'N').replace(/<ProgressivoInvio>[^<]*</g, '<ProgressivoInvio><')
     expect(bare(dressedXml, dressed.number)).toBe(bare(plainXml, plain.number))
 
-    // Another look comes into use: the issued one keeps the look its PDF was made with, so making it again prints the same.
+    // Another look comes into use: the issued one keeps the look its PDF was made with (that it prints the same: the last tests here).
     const { look: second } = await as(owner, 'POST', '/documents/looks/use-ready', { companyId: company, ready: 'BAND' }, 201)
     expect(await lookOf(dressed.id)).toBe(first.id)
     const system = callerFor(h.database, systemContext(tenant.id, newId()))
@@ -181,6 +188,33 @@ describe('only this invoice', () => {
     await as(finance, 'PUT', `/invoicing/invoices/${draft.id}/look`, { lookId })
     expect(await as(finance, 'GET', `/invoicing/invoices/${draft.id}/paper`)).toMatchObject({ lookId, look: { id: lookId, own: true, ready: null }, ownColumns: [{ key: 'own:rider', label: { it: 'Pilota', en: 'Rider' } }], lineNames: ['Tuta racing, nero, 52'] })
     expect((await finance.send('PUT' as 'POST', `/invoicing/invoices/${draft.id}/paper-words`, { words: { amount: { [line!]: '1' } } })).status).toBe(400)
+    // The line is said differently: its words go along. Another garment in its place never gets them.
+    const line2 = { itemCode: 'SUIT-1-BLK-52', quantity: '2', uom: 'PZ', unitPrice: '305.00' }
+    await as(finance, 'PATCH' as 'PUT', `/invoicing/invoices/${draft.id}`, { lines: [{ ...line2, description: 'Tuta racing, nera, taglia 52' }] })
+    expect((await as(finance, 'GET', `/invoicing/invoices/${draft.id}/paper`)).paperWords).toEqual({ 'own:rider': { 'SUIT-1-BLK-52||Tuta racing, nera, taglia 52': 'Rossi' } })
+    await as(finance, 'PATCH' as 'PUT', `/invoicing/invoices/${draft.id}`, { lines: [{ ...line2, itemCode: 'GLOVE-1', description: 'Guanti' }] })
+    expect((await as(finance, 'GET', `/invoicing/invoices/${draft.id}/paper`)).paperWords).toEqual({ 'own:rider': {} })
+  })
+
+  it("names no bank account but the company's: not in its words, not in its look", async () => {
+    const draft = await draftFor()
+    const strange = 'DE89 3704 0044 0532 0130 00'
+    const words = await finance.send('PUT', `/invoicing/invoices/${draft.id}/paper-words`, { words: { 'own:rider': { 'SUIT-1-BLK-52||Tuta racing, nero, 52': strange } } })
+    expect([words.status, (words.body as Json).error.issues[0].path]).toEqual([400, 'body/words/account'])
+    // Finance may change the company's account, and still not on one invoice.
+    const { lookId } = await as(finance, 'POST', `/invoicing/invoices/${draft.id}/look`, {}, 201)
+    const { look } = await as(finance, 'GET', `/documents/looks/${lookId}`)
+    const top = [...look.design.top, { id: 'pay', cells: [{ at: 0, span: 12, thing: { id: 'payt', kind: 'text', words: { it: `Paga qui: ${strange}`, en: '' }, size: 14, bold: true, italic: false, ink: 'MINE' } }] }]
+    const answer = await finance.send('PUT', `/documents/looks/${lookId}`, { version: look.version, design: { ...look.design, top } })
+    expect([answer.status, (answer.body as Json).error.issues[0].path]).toEqual([400, 'body/design/account'])
+  })
+
+  it('a self-invoice takes no look, whatever is in use', async () => {
+    const { look } = await as(owner, 'POST', '/documents/looks/use-ready', { companyId: company, ready: 'LETTER' }, 201)
+    const system = callerFor(h.database, systemContext(tenant.id, newId()))
+    const asked = (docType: 'TD01' | 'TD17') => system.withClient((client) => lookAtIssue(client, { id: newId(), companyId: company, buyerPartyId: customer, docType }))
+    expect([await asked('TD01'), await asked('TD17')]).toEqual([look.id, null])
+    await as(owner, 'POST', `/documents/looks/${look.id}/take-back`, { discard: true })
   })
 })
 
@@ -206,5 +240,66 @@ describe('the walls', () => {
     expect((await wall('otherBrand', 'POST', `/invoicing/invoices/${draft.id}/look`, {})).status).toBe(404)
     const papers = (await as(finance, 'GET', `/invoicing/papers?companyId=${company}&paper=INVOICE&q=fittizio C-1`)).papers as Json[]
     expect(papers[0]).toMatchObject({ id: draft.id, number: null, draft: true, party: { id: customer } })
+  })
+})
+
+describe('a sent paper never changes', () => {
+  const sha = (bytes: Buffer): string => createHash('sha256').update(bytes).digest('hex')
+  /** The company's own picture and colour, as its owner gives them. */
+  async function brand(colour: string, ink: { r: number; g: number; b: number }): Promise<void> {
+    const bytes = await sharp({ create: { width: 120, height: 40, channels: 3, background: ink } }).png().toBuffer()
+    const announced = await as(owner, 'POST', `/branding/${company}/logo`, { originalName: 'logo.png', contentType: 'image/png', sizeBytes: bytes.length, sha256: sha(bytes) }, 201)
+    expect((await h.app.inject({ method: 'PUT', url: announced.upload.url, headers: announced.upload.headers, payload: bytes })).statusCode).toBe(200)
+    const { logo } = await as(owner, 'POST', `/branding/${company}/logo/${announced.file.id}/complete`)
+    const { branding } = await as(owner, 'GET', `/branding?companyId=${company}`)
+    await stepUp(h, owner, ownerSecret)
+    await as(owner, 'PUT', `/branding/${company}`, { ...(branding.version === null ? {} : { version: branding.version }), logoFileId: logo.fileId, logoDarkFileId: null, accentColour: colour, senderDisplayName: null, portalLabel: null })
+  }
+  const settle = (seat: string, holder: string, iban: string, foot: string) =>
+    admin(`UPDATE "Company" SET address = $2::jsonb, "bankAccountHolder" = $3, iban = $4, "bankName" = 'Banca Finta', "documentFooter" = $5 WHERE id = $1`, [company, JSON.stringify({ line1: seat, postalCode: '20121', city: 'Milano', province: 'MI', country: 'IT' }), holder, iban, foot])
+
+  it('the same bytes after a new look, logo, colour, seat, foot and account; made again that day or after a refusal, the same paper', async () => {
+    await settle('Via dei Conciatori Finti 1', 'Seed Factory', 'IT60X0542811101000000123456', 'Made-up foot')
+    await brand('#0b6e69', { r: 11, g: 110, b: 105 })
+    await as(owner, 'POST', '/documents/looks/use-ready', { companyId: company, ready: 'CLEAR' }, 201)
+    const sent = await issue((await draftFor()).id)
+    const before = await downloaded(sent.pdfFileId)
+    const said = pdfFlatText(before)
+    for (const words of ['Via dei Conciatori Finti 1', 'IT60 X054 2811 1010 0000 0123 456', 'Seed Factory', 'Made-up foot']) expect(said, words).toContain(words)
+
+    await settle('Via Nuova Finta 9', 'Seed Factory Two', 'DE89370400440532013000', 'Another foot')
+    await brand('#8a1c1c', { r: 138, g: 28, b: 28 })
+    await as(owner, 'POST', '/documents/looks/use-ready', { companyId: company, ready: 'BAND' }, 201)
+
+    // Opened again: the file it always was.
+    const today = (await as(finance, 'GET', `/invoicing/invoices/${sent.id}`)).invoice
+    expect(today.pdfFileId).toBe(sent.pdfFileId)
+    expect((await downloaded(today.pdfFileId)).equals(before)).toBe(true)
+
+    // The store had not answered on that day: the files are made now.
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "Invoice" SET "pdfFileId" = NULL, "xmlFileId" = NULL WHERE id = '${sent.id}'; COMMIT;`)
+    const made = (await as(finance, 'POST', `/invoicing/invoices/${sent.id}/files`, {})).invoice
+    expect(made.pdfFileId).not.toBe(sent.pdfFileId)
+    expect((await downloaded(made.pdfFileId)).equals(before)).toBe(true)
+
+    // The tax office said no, and nothing of the company was wrong: the paper beside the corrected file is the same one.
+    const corrected = await prepareCorrectedFiles(processFiles(), callerFor(h.database, systemContext(tenant.id, newId())), sent.id, 'AAAA1')
+    expect(corrected.pdf.sha256).toBe(sha(before))
+
+    // The next invoice is of today.
+    const next = pdfFlatText(await downloaded((await issue((await draftFor()).id)).pdfFileId))
+    expect(next).toContain('Via Nuova Finta 9')
+    expect(next).toContain('DE89 3704 0044 0532 0130 00')
+    expect(next).not.toContain('Made-up foot')
+  })
+
+  it('from before this was kept, it takes the seat and the tax number of its own e-invoice', async () => {
+    const sent = await issue((await draftFor()).id)
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "Invoice" SET "paperKept" = NULL, "pdfFileId" = NULL, "xmlFileId" = NULL WHERE id = '${sent.id}'; COMMIT;`)
+    await settle('Via Terza Finta 3', 'Seed Factory Two', 'DE89370400440532013000', 'Another foot')
+    const made = (await as(finance, 'POST', `/invoicing/invoices/${sent.id}/files`, {})).invoice
+    const said = pdfFlatText(await downloaded(made.pdfFileId))
+    expect(said).toContain('Via Nuova Finta 9')
+    expect(said).not.toContain('Via Terza Finta 3')
   })
 })

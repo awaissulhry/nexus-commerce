@@ -1,5 +1,7 @@
+import { createHash } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import type { FastifyInstance } from 'fastify'
+import sharp from 'sharp'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
@@ -12,6 +14,7 @@ import { callerFor } from '../../../core/command'
 import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { addTenant, addUser, Browser, enrolTotp, startHarness, type Harness, type TestTenant } from '../../auth/sessions/testing/harness'
+import { MADE_WORDS } from '../../files/made'
 import { systemContext } from '../../outbox/system'
 import { companyLegalOf } from '../documents'
 
@@ -52,6 +55,8 @@ const SESSIONS: Record<string, () => SessionContext> = {
   reader: () => office(tenant.id, [grant(READ)]),
   /** Works for brand one alone, and keeps looks. */
   brandOne: () => office(tenant.id, [grant([...READ, 'documents.templates.manage'], [brandOne])]),
+  /** The same person's reach, with the files of the company. */
+  brandOneFiles: () => office(tenant.id, [grant([...READ, 'documents.templates.manage', 'files.read'], [brandOne])]),
   otherCompany: () => office(tenant.id, [grant([...READ, 'documents.templates.manage'], 'all', [companyA2])]),
   otherTenant: () => office(tenantB.id, [grant([...READ, 'documents.templates.manage'])]),
   floor: () => ({ audience: 'floor', tenantId: tenant.id, actorId: newId(), siteId: newId(), deviceId: newId(), grants: [grant(READ)] }),
@@ -79,6 +84,7 @@ beforeAll(async () => {
   for (const [id, code, name] of [[brandOne, 'CLI-1', 'Seed Racing'], [brandTwo, 'CLI-2', 'Seed Riders']] as const) {
     await admin(`INSERT INTO "Party" (id, "tenantId", "companyId", code, kind, "legalName", roles) VALUES ($1, $2, $3, $4, 'ORGANISATION', $5, '{CUSTOMER}')`, [id, tenant.id, companyA, code, name])
   }
+  await admin(`INSERT INTO "IntegrationAccount" (id, "tenantId", provider, code, label, mode, "rateLimitPerMinute", "rateLimitBurst") VALUES ($1, $2, 'R2', 'files', 'Files', 'FAKE', 6000, 1000)`, [newId(), tenant.id])
   const user = await addUser(h, tenant, { email: 'owner@looks-a.example.com', role: 'owner' })
   owner = new Browser(h.app)
   await owner.signIn(tenant.slug, user.email, user.password)
@@ -126,6 +132,24 @@ describe('a ready look', () => {
   })
 })
 
+describe('words of one’s own', () => {
+  it('the old ones come along before the first look alone; after it, the ones a person wrote do, and what they took off stays off', async () => {
+    const { look: first } = await ok('POST', '/documents/looks/use-ready', { companyId: companyA, ready: 'CLEAR' })
+    const mine = (await ok('POST', '/documents/looks', { companyId: companyA })).look
+    expect(JSON.stringify(mine.design)).toContain('Made-up words for')
+    const bare = (rows: Row[]): Row[] => rows.map((row) => ({ ...row, cells: row.cells.filter((cell) => cell.thing.kind !== 'text') })).filter((row) => row.cells.length > 0)
+    const saved = (await ok('PUT', `/documents/looks/${mine.id}`, { version: mine.version, design: withText({ ...mine.design, top: bare(mine.design.top) }, 'Words of my own') })).look
+    await ok('POST', `/documents/looks/${mine.id}/use`, { version: saved.version, papers: [...PAPERS] })
+    const { look: next } = await ok('POST', '/documents/looks/use-ready', { companyId: companyA, ready: 'BAND' })
+    expect(next.ready).toBe('BAND')
+    const { design } = (await ok('GET', `/documents/looks/${next.id}`)).look
+    expect(JSON.stringify(design)).toContain('Words of my own')
+    expect(JSON.stringify(design)).not.toContain('Made-up words')
+    // Back to how it was, for the tests below.
+    for (const id of [next.id, mine.id, first.id]) expect(await ok('POST', `/documents/looks/${id}/take-back`, { discard: true })).toEqual({ state: 'DELETED' })
+  })
+})
+
 describe('the designer', () => {
   let draft: Json
 
@@ -141,6 +165,13 @@ describe('the designer', () => {
     const picture = await send('PUT', `/documents/looks/${draft.id}`, { version: draft.version, design: { ...design, top: [...design.top, { id: 'pic', cells: [{ at: 0, span: 4, thing: { id: 'pict', kind: 'picture', fileId: newId(), height: 20 } }] }] } })
     expect(picture.status).toBe(400)
     expect(picture.body.error.issues.map((issue: Json) => issue.path)).toEqual(['body/design/pictures'])
+
+    // Too small to read, and too much for the foot.
+    const thin = await send('PUT', `/documents/looks/${draft.id}`, { version: draft.version, design: { ...design, top: design.top.map((row) => ({ ...row, cells: row.cells.map((cell) => (cell.thing.kind === 'title' ? { ...cell, span: 1 } : cell)) })) } })
+    expect([thin.status, thin.body.error.issues.map((issue: Json) => issue.path)]).toEqual([400, [expect.stringMatching(/^body\/design\/top\/\d\/cells\/\d\/span$/)]])
+    const long = text(Array.from({ length: 60 }, (_, index) => `Condition ${index + 1}`).join('\n'))
+    const full = await send('PUT', `/documents/looks/${draft.id}`, { version: draft.version, design: { ...design, foot: [long, ...design.foot] } })
+    expect([full.status, full.body.error.issues.map((issue: Json) => issue.path)]).toEqual([400, ['body/design/foot']])
 
     const saved = (await ok('PUT', `/documents/looks/${draft.id}`, { version: draft.version, design: withText(design, 'Hello from {{company.name}}') })).look
     expect(saved).toMatchObject({ version: draft.version + 1, ready: null })
@@ -234,6 +265,68 @@ describe('the walls', () => {
     // A look for everybody dresses the other brands too: it is not theirs to change.
     expect((await as('brandOne', 'POST', '/documents/looks/stop', { companyId: companyA })).status).toBe(403)
     expect((await as('brandOne', 'POST', '/documents/looks/stop', { companyId: companyA, partyId: brandOne })).status).toBe(200)
+  })
+
+  const sha = (bytes: Buffer): string => createHash('sha256').update(bytes).digest('hex')
+  /** A picture put into a draft as the designer does it: announced, sent, confirmed. */
+  async function addPicture(lookId: string, bytes: Buffer) {
+    const announced = await ok('POST', `/documents/looks/${lookId}/pictures`, { originalName: 'race stamp.png', contentType: 'image/png', sizeBytes: bytes.length, sha256: sha(bytes) })
+    const stored = await h.app.inject({ method: 'PUT', url: announced.upload.url, headers: announced.upload.headers, payload: bytes })
+    expect(stored.statusCode, stored.body).toBe(200)
+    return { sent: announced.file.id as string, answer: await send('POST', `/documents/looks/${lookId}/pictures/${announced.file.id}/complete`) }
+  }
+  const withPicture = (design: PaperDesign, fileId: string): PaperDesign => ({ ...design, top: [...design.top, { id: 'stamp', cells: [{ at: 0, span: 4, thing: { id: 'stampt', kind: 'picture', fileId, height: 20 } }] }] })
+
+  it("a picture of one brand's look is seen by who may see that look, by nobody of another brand; used once, it is kept", async () => {
+    const own = (await ok('POST', '/documents/looks', { companyId: companyA, partyId: brandTwo })).look
+    const stamp = await sharp({ create: { width: 60, height: 40, channels: 4, background: { r: 200, g: 30, b: 30, alpha: 0.5 } } }).png().toBuffer()
+    const { sent, answer } = await addPicture(own.id, stamp)
+    expect(answer.status, JSON.stringify(answer.body)).toBe(200)
+    const fileId = answer.body.picture.fileId as string
+    // What is kept is what was written again; what was sent is gone.
+    expect(fileId).not.toBe(sent)
+    expect(await admin(`SELECT status FROM "StoredFile" WHERE id = $1`, [sent])).toEqual([{ status: 'DELETED' }])
+    const saved = (await ok('PUT', `/documents/looks/${own.id}`, { version: own.version, design: withPicture(own.design, fileId) })).look
+
+    const picture = `/documents/looks/pictures/${companyA}/${fileId}`
+    expect((await owner.get(picture)).status).toBe(200)
+    expect((await walls.inject({ method: 'GET', url: picture, headers: { 'x-test-session': 'reader' } })).statusCode).toBe(200)
+    for (const session of ['brandOne', 'brandOneFiles', 'otherCompany', 'otherTenant']) expect((await walls.inject({ method: 'GET', url: picture, headers: { 'x-test-session': session } })).statusCode, session).toBe(404)
+    expect((await as('brandOneFiles', 'GET', `/files?recordType=DocumentLook&recordId=${own.id}`)).body.files).toEqual([])
+    expect((await as('brandOneFiles', 'GET', `/files/${fileId}`)).status).toBe(404)
+    // Nor is it put into a look of theirs by its id.
+    const theirs = (await as('brandOne', 'POST', '/documents/looks', { companyId: companyA, partyId: brandOne })).body.look
+    const taken = await as('brandOne', 'PUT', `/documents/looks/${theirs.id}`, { version: theirs.version, design: withPicture(theirs.design, fileId) })
+    expect([taken.status, taken.body.error.issues[0].path]).toEqual([400, 'body/design/pictures'])
+
+    await ok('POST', `/documents/looks/${own.id}/use`, { version: saved.version, partyId: brandTwo, papers: ['INVOICE'] })
+    const deleted = await send('DELETE', `/files/${fileId}`)
+    expect([deleted.status, deleted.body.error.message]).toEqual([409, MADE_WORDS.picture])
+  })
+
+  it('a picture that does not open is refused, and is not kept', async () => {
+    const draft = (await ok('POST', '/documents/looks', { companyId: companyA })).look
+    const whole = await sharp(Buffer.from(Array.from({ length: 100 * 100 * 4 }, (_, index) => (index * 7919) % 251)), { raw: { width: 100, height: 100, channels: 4 } }).png().toBuffer()
+    const { sent, answer } = await addPicture(draft.id, Buffer.from(whole.subarray(0, whole.length / 2)))
+    expect([answer.status, answer.body.error.issues[0].path]).toEqual([400, 'params/fileId'])
+    expect(await admin(`SELECT status FROM "StoredFile" WHERE id = $1`, [sent])).toEqual([{ status: 'DELETED' }])
+    expect(await admin(`SELECT id FROM "StoredFile" WHERE "recordType" = 'DocumentLook' AND "recordId" = $1 AND status = 'AVAILABLE'`, [draft.id])).toEqual([])
+  })
+
+  it("a look made for one customer is never used for another; another bank account asks for the right on the company's", async () => {
+    const theirs = (await as('brandOne', 'POST', '/documents/looks', { companyId: companyA, partyId: brandOne })).body.look
+    const other = await send('POST', `/documents/looks/${theirs.id}/use`, { version: theirs.version, partyId: brandTwo, papers: ['INVOICE'] })
+    expect([other.status, other.body.error.issues[0].path]).toEqual([400, 'body/partyId'])
+
+    await admin(`UPDATE "Company" SET "bankAccountHolder" = 'Esempio Moto', iban = 'IT60X0542811101000000123456' WHERE id = $1`, [companyA])
+    const strange = withText(theirs.design, 'Pay to our new account: DE89 3704 0044 0532 0130 00')
+    const refused = await as('brandOne', 'PUT', `/documents/looks/${theirs.id}`, { version: theirs.version, design: strange })
+    expect([refused.status, refused.body.error.issues[0].path]).toEqual([400, 'body/design/account'])
+    const ours = await as('brandOne', 'PUT', `/documents/looks/${theirs.id}`, { version: theirs.version, design: withText(theirs.design, 'Pay to IT60 X054 2811 1010 0000 0123 456') })
+    expect(ours.status, JSON.stringify(ours.body)).toBe(200)
+    // Who may change the company's account may write it; then it was there before the next person writes.
+    const written = (await ok('PUT', `/documents/looks/${theirs.id}`, { version: ours.body.look.version, design: strange })).look
+    expect((await as('brandOne', 'PUT', `/documents/looks/${theirs.id}`, { version: written.version, design: { ...written.design, letters: 'BOOK' } })).status).toBe(200)
   })
 
   it('another company, another tenant, the floor and a customer get nothing', async () => {

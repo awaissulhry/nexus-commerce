@@ -2,10 +2,11 @@ import { describe, expect, it } from 'vitest'
 import { composeDocument } from '../compose'
 import { attachDocumentLogo, DOCUMENT_TYPES, type CompanyLegal, type DocumentInput } from '../model'
 import { DOCUMENT_LAYOUTS, MANDATORY_COLUMNS } from '../layouts'
+import { ibansIn, strangeAccounts, wordsOfDesign } from './accounts'
 import { arrangePaper, cellBox, factRows, sayWords, type ArrangedPaper, type ArrangedRow, type Content } from './arrange'
 import { attachLooks, lookOf } from './attached'
-import { BEFORE_DESIGN, designProblems, fittedWidths, lockOf, missingThings, paperDesign, READY_LOOKS, readyDesign, requiredThings, withRequired, withTemplateWords, type PaperDesign, type Row } from './design'
-import { documentTypeOf, OFFERED_COLUMNS, ownWordKeys, paperOf, PAPERS, type Paper } from './papers'
+import { BEFORE_DESIGN, designProblems, fittedWidths, footUnderLines, lockOf, missingThings, paperDesign, READY_LOOKS, readyDesign, readyOf, requiredThings, smallestSpan, smallestWidth, withHiddenColumns, withRequired, withTemplateWords, withWordsOf, type PaperDesign, type Row } from './design'
+import { carriedWords, documentTypeOf, OFFERED_COLUMNS, ownWordKeys, paperOf, PAPERS, type Paper } from './papers'
 import { lookSample } from './sample'
 import { contrast, inkOn, readableOnWhite } from './theme'
 
@@ -139,7 +140,9 @@ describe('what a look may and may not do', () => {
       expect(missingThings({ ...broken, top: mended.top, foot: mended.foot, papers: { ...broken.papers, [paper]: { lines: mended.lines, after: mended.after } } }, paper)).toEqual([])
     }
     expect((['company', 'title', 'party', 'places', 'totals', 'notices', 'signatures', 'legal'] as const).map((kind) => lockOf(kind))).toEqual(Array.from({ length: 8 }, () => 'LAW'))
-    expect((['logo', 'text', 'line', 'space', 'pay', 'picture'] as const).map((kind) => lockOf(kind))).toEqual(Array.from({ length: 6 }, () => null))
+    expect((['logo', 'text', 'line', 'space', 'picture'] as const).map((kind) => lockOf(kind))).toEqual(Array.from({ length: 5 }, () => null))
+    // How to pay: on an invoice its terms, its instalments and the account stand nowhere else.
+    expect([lockOf('pay', ['INVOICE']), lockOf('pay', ['CREDIT_NOTE']), lockOf('pay', ['QUOTE'])]).toEqual(['PAPER', null, null])
   })
 
   it('cannot lose, rename or repeat a column the law wants; can order, widen and leave out the others', () => {
@@ -152,6 +155,65 @@ describe('what a look may and may not do', () => {
     expect(dressed(change('INVOICE', { columns: turned }), 'INVOICE').table.columns.map((column) => column.key)).toEqual(['amount', 'vat', 'unitPrice', 'quantity', 'size', 'description'])
     expect(paths(change('QUOTE', { sums: ['ORDER'] }))).toEqual(['body/design/papers/QUOTE/lines/sums'])
     expect(paths(change('DDT', { columns: [...clear.papers.DDT.lines.columns.map((column) => (column.key === 'goods' ? { ...column, width: 510 } : column)), { key: 'amount', width: 100 }] }))).toEqual(['body/design/papers/DDT/lines/columns/4/key'])
+  })
+
+  it('cannot make a thing or a column the law wants too small to read: refused, and an old one is printed with its room', () => {
+    for (const paper of PAPERS) for (const wanted of requiredThings(paper)) {
+      const least = smallestSpan(wanted.kind)
+      expect(least, wanted.kind).toBeGreaterThan(1)
+      const thin = (rows: readonly Row[]): Row[] => rows.map((row) => ({ ...row, cells: row.cells.map((cell) => (cell.thing.kind === wanted.kind ? { ...cell, span: least - 1 } : cell)) }))
+      const narrow: PaperDesign = { ...clear, top: thin(clear.top), foot: thin(clear.foot), papers: { ...clear.papers, [paper]: { ...clear.papers[paper], after: thin(clear.papers[paper].after) } } }
+      expect(paths(narrow).some((path) => path.endsWith('/span')), `${paper} ${wanted.kind}`).toBe(true)
+      const mended = withRequired(narrow, paper)
+      const cell = [...mended.top, ...mended.after, ...mended.foot].flatMap((row) => row.cells).find((item) => item.thing.kind === wanted.kind)!
+      expect(cell.span, `${paper} ${wanted.kind}`).toBeGreaterThanOrEqual(least)
+      expect(cell.at + cell.span).toBeLessThanOrEqual(12)
+    }
+    for (const paper of PAPERS) for (const key of MANDATORY_COLUMNS[documentTypeOf(paper)]) {
+      const least = smallestWidth(paper, key)
+      expect(least, `${paper} ${key}`).toBeGreaterThan(30)
+      const { columns } = clear.papers[paper].lines
+      const giver = columns.find((column) => column.key !== key)!
+      const own = columns.find((column) => column.key === key)!
+      const thin = columns.map((column) => (column === own ? { ...column, width: least - 1 } : column === giver ? { ...column, width: column.width + own.width - least + 1 } : column))
+      expect(paths(change(paper, { columns: thin })), `${paper} ${key}`).toEqual([`body/design/papers/${paper}/lines/columns/${columns.indexOf(own)}/width`])
+      const printed = withRequired(change(paper, { columns: thin }), paper).lines.columns
+      for (const column of printed) expect(column.width, `${paper} ${column.key}`).toBeGreaterThanOrEqual(smallestWidth(paper, column.key))
+      expect(printed.reduce((sum, column) => sum + column.width, 0)).toBe(1000)
+    }
+  })
+
+  it('three things too narrow for one row stand in rows of their own; a band of colour stands above the lines only', () => {
+    const after: Row[] = [{ id: 'sum', band: true, cells: [{ at: 0, span: 4, thing: { id: 'pay', kind: 'pay' } }, { at: 4, span: 1, thing: { id: 'totals', kind: 'totals' } }, { at: 5, span: 7, thing: { id: 'notices', kind: 'notices' } }] }, { id: 'n', cells: [{ at: 0, span: 12, thing: { id: 'notes', kind: 'notes' } }] }]
+    expect(paths(change('INVOICE', {}, after))).toEqual(['body/design/papers/INVOICE/after/0/band', 'body/design/papers/INVOICE/after/0/cells/1/span'])
+    const rows = withRequired(change('INVOICE', {}, after), 'INVOICE').after
+    expect(rows.map((row) => row.cells.map((cell) => `${cell.thing.kind} ${cell.at}+${cell.span}`))).toEqual([['pay 0+4'], ['totals 4+5'], ['notices 5+7'], ['notes 0+12']])
+    expect(rows.some((row) => row.band)).toBe(false)
+    // The amounts are dark on white, whatever the look asked for.
+    const totals = cellOf(arrangePaper(dressed(change('INVOICE', {}, after), 'INVOICE')), 'totals')!.content as Extract<Content, { type: 'totals' }>
+    expect(totals.rows.every((row) => contrast(row.ink, '#ffffff') > 7)).toBe(true)
+  })
+
+  it('every amount fits its line, in every look: a big one is written smaller, never broken', () => {
+    const big: Partial<DocumentInput> = { currency: 'PKR', totals: { netMinor: 2_074_000_000, vat: [{ rate: '0', nature: 'N3.1', taxableMinor: 2_074_000_000, vatMinor: 0, reason: 'made up' }], grossMinor: 2_074_000_000, depositMinor: 300_000 } }
+    for (const design of [...READY_LOOKS.map(readyDesign), BEFORE_DESIGN]) for (const span of [5, 6, 12]) for (const scale of [70, 100, 160]) {
+      const after: Row[] = [{ id: 'sum', cells: [{ at: 12 - span, span, thing: { id: 'totals', kind: 'totals', scale } }] }]
+      const wide: PaperDesign = { ...design, edge: 'WIDE', papers: { ...design.papers, INVOICE: { ...design.papers.INVOICE, after } } }
+      const totals = cellOf(arrangePaper(dressed(wide, 'INVOICE', big)), 'totals')!.content as Extract<Content, { type: 'totals' }>
+      expect(totals.rows.map((row) => row.value)).toContain('PKR 20,740,000.00')
+      // 0.6 of its size is more than any figure of both faces is wide.
+      for (const row of totals.rows) {
+        expect(row.size).toBeGreaterThanOrEqual(6)
+        expect(row.value.length * row.size * 0.6, `${design.style} ${span} ${scale} ${row.value}`).toBeLessThanOrEqual(totals.width * 0.71)
+      }
+    }
+  })
+
+  it('no letters under six points, however small a person makes them', () => {
+    const small = (rows: readonly Row[]): Row[] => rows.map((row) => ({ ...row, cells: row.cells.map((cell) => ({ ...cell, thing: { ...cell.thing, scale: 70 } })) }))
+    const arranged = arrangePaper(dressed({ ...clear, top: small(clear.top), foot: small(clear.foot) }, 'INVOICE'))
+    const sizes = [...arranged.top, ...arranged.foot].flatMap((row) => row.cells).flatMap((cell) => (cell.content?.type === 'words' ? cell.content.lines : [])).map((line) => line.size)
+    expect(Math.min(...sizes)).toBe(6)
   })
 
   it('cannot put two things on one place, or a thing where it may not stand', () => {
@@ -221,10 +283,24 @@ describe('the sheet of a look', () => {
     expect(keys).toEqual(['A|52|Suit', 'A|52|Suit|#2', '||Freight'])
   })
 
+  it('words go along when a line is said differently, and never to another garment', () => {
+    const words = { 'own:rider': { 'A|52|Suit': 'No. 27', 'B|50|Suit two': 'No. 5' } }
+    expect(carriedWords(words, ['A|52|Suit', 'B|50|Suit two'], ['A|54|Suit', 'B|50|Suit two'])).toEqual({ 'own:rider': { 'A|54|Suit': 'No. 27', 'B|50|Suit two': 'No. 5' } })
+    expect(carriedWords(words, ['A|52|Suit', 'B|50|Suit two'], ['A|52|Suit, black', 'B|50|Suit two'])['own:rider']).toEqual({ 'A|52|Suit, black': 'No. 27', 'B|50|Suit two': 'No. 5' })
+    // Gone, or another one in its place: its words go with it.
+    expect(carriedWords(words, ['A|52|Suit', 'B|50|Suit two'], ['B|50|Suit two'])).toEqual({ 'own:rider': { 'B|50|Suit two': 'No. 5' } })
+    expect(carriedWords(words, ['A|52|Suit', 'B|50|Suit two'], ['C|10|Gloves', 'B|50|Suit two'])).toEqual({ 'own:rider': { 'B|50|Suit two': 'No. 5' } })
+  })
+
   it('makes the widths add up, whatever was taken or put back', () => {
     const sum = (columns: readonly { width: number }[]) => columns.reduce((total, column) => total + column.width, 0)
     expect(sum(fittedWidths([{ key: 'description', width: 390 }, { key: 'amount', width: 180 }], 'description'))).toBe(1000)
     expect(sum(fittedWidths([{ key: 'description', width: 200 }, { key: 'a', width: 500 }, { key: 'b', width: 700 }], 'description'))).toBe(1000)
+    // None under its floor.
+    const floors: Record<string, number> = { description: 200, a: 130, b: 60 }
+    const fitted = fittedWidths([{ key: 'description', width: 210 }, { key: 'a', width: 30 }, { key: 'b', width: 900 }], 'description', (key) => floors[key]!)
+    expect(sum(fitted)).toBe(1000)
+    for (const column of fitted) expect(column.width, column.key).toBeGreaterThanOrEqual(floors[column.key]!)
   })
 })
 
@@ -247,6 +323,84 @@ describe('words written before there were looks', () => {
     expect(designProblems(cut)).toEqual([])
     expect(cut.papers.QUOTE.after.flatMap((row) => row.cells).flatMap((cell) => (cell.thing.kind === 'text' ? [cell.thing.words.en] : [])).join('\n')).toBe(long)
     expect(withTemplateWords(readyDesign('CLEAR'), [])).toEqual(readyDesign('CLEAR'))
+  })
+})
+
+describe('another ready look', () => {
+  const text = (id: string, en: string, only?: Paper[]) => ({ id: `${id}t`, kind: 'text' as const, words: { it: '', en }, size: 9, bold: true, italic: false, ink: 'MINE' as const, ...(only ? { only } : {}) })
+  const row = (id: string, en: string, only?: Paper[]): Row => ({ id, cells: [{ at: 2, span: 6, thing: text(id, en, only) }] })
+  const said = (design: PaperDesign, paper: Paper) => {
+    const arranged = arrangePaper(dressed(design, paper))
+    return [...arranged.top, ...arranged.after, ...arranged.foot].flatMap((entry) => entry.cells).filter((cell) => cell.kind === 'text').flatMap((cell) => wordsOf(cell.content))
+  }
+
+  it('brings the words of the look each paper wears, once each, and stays the ready look it is', () => {
+    const clear = readyDesign('CLEAR')
+    const mine: PaperDesign = { ...clear, top: [...clear.top, row('a', 'Hello all'), row('b', 'Hello buyer', ['INVOICE', 'QUOTE'])], foot: [row('c', 'At the foot'), ...clear.foot], papers: { ...clear.papers, INVOICE: { ...clear.papers.INVOICE, after: [...clear.papers.INVOICE.after, row('d', 'Under the lines')] } } }
+    const all = Object.fromEntries(PAPERS.map((paper) => [paper, mine]))
+    const next = withWordsOf(readyDesign('BAND'), all)
+    expect(designProblems(next)).toEqual([])
+    expect(readyOf(next)).toBe('BAND')
+    expect(next.top.flatMap((entry) => entry.cells).filter((cell) => cell.thing.kind === 'text')).toHaveLength(2)
+    for (const paper of PAPERS) expect(said(next, paper).sort(), paper).toEqual(said(mine, paper).sort())
+    // Their size and their place on the twelve steps come too; brought again, nothing doubles.
+    expect(next.top.at(-1)!.cells[0]).toMatchObject({ at: 2, span: 6, thing: { bold: true, ink: 'MINE', only: ['INVOICE', 'QUOTE'] } })
+    expect(withWordsOf(readyDesign('BAND'), Object.fromEntries(PAPERS.map((paper) => [paper, next])))).toEqual(next)
+    expect(withWordsOf(readyDesign('BAND'), {})).toEqual(readyDesign('BAND'))
+  })
+
+  it('takes the old words only for a paper no look ever dressed, and leaves out a column every template left out', () => {
+    const word = (type: 'QUOTE' | 'INVOICE_COPY', language: string, header: string, fieldsShown: string[] = []) => ({ type, language, revision: 1, header, terms: null, footer: null, fieldsShown })
+    const templates = [word('QUOTE', 'en', 'Old quote words'), word('INVOICE_COPY', 'en', 'Old invoice words', ['code']), word('INVOICE_COPY', 'it', 'Vecchie parole', ['code', 'uom'])]
+    const design = withTemplateWords(readyDesign('CLEAR'), templates, ['QUOTE'])
+    expect([said(design, 'QUOTE'), said(design, 'INVOICE')]).toEqual([['Old quote words'], []])
+    const hidden = withHiddenColumns(BEFORE_DESIGN, templates)
+    expect(designProblems(hidden)).toEqual([])
+    expect(hidden.papers.INVOICE.lines.columns.map((column) => column.key)).toEqual(['code', 'description', 'quantity', 'uom', 'unitPrice', 'vat', 'amount'])
+    expect(hidden.papers.QUOTE.lines.columns.map((column) => column.key)).toEqual(['description', 'quantity', 'amount'])
+    expect(hidden.papers.DDT).toBe(BEFORE_DESIGN.papers.DDT)
+  })
+
+  it('words too many for the foot stand under the lines of their papers', () => {
+    const clear = readyDesign('CLEAR')
+    const moved = footUnderLines({ ...clear, foot: [row('a', 'For all'), row('b', 'For quotes', ['QUOTE']), ...clear.foot] })
+    expect(designProblems(moved)).toEqual([])
+    expect(moved.foot).toEqual(clear.foot)
+    expect([said(moved, 'QUOTE'), said(moved, 'DDT')]).toEqual([['For all', 'For quotes'], ['For all']])
+  })
+})
+
+describe('a self-invoice and a deposit invoice', () => {
+  it('a self-invoice takes no look: its two sides and its kind are said as before', () => {
+    const [look, plain] = [dressed(readyDesign('BAND'), 'INVOICE', { invoice: { kind: 'TD17' } }), composeDocument({ ...lookSample('INVOICE', 'en', { ...COMPANY }, DAY, false), invoice: { kind: 'TD17' } })]
+    expect(look).toEqual(plain)
+    expect(look.look).toBeUndefined()
+    expect(look.facts[0]!.value).toMatch(/^TD17 /)
+  })
+  it('a deposit invoice says that it is one', () => {
+    expect([dressed(readyDesign('CLEAR'), 'INVOICE', { invoice: { kind: 'TD02' } }).title, dressed(readyDesign('CLEAR'), 'INVOICE', { invoice: { kind: 'TD02' } }, 'it').title]).toEqual(['Deposit invoice', 'Fattura di acconto'])
+    expect(dressed(readyDesign('CLEAR'), 'INVOICE', { invoice: { kind: 'TD01' } }).title).toBe('Invoice')
+  })
+})
+
+describe('a bank account in words of one’s own', () => {
+  // The IBANs every book on them prints.
+  const [ours, strange] = ['IT60X0542811101000000123456', 'DE89370400440532013000']
+  it('is found however it is written; numbers that are none are not', () => {
+    expect(ibansIn('Pay to our new account: DE89 3704 0044 0532 0130 00, please')).toEqual([strange])
+    expect(ibansIn('de89-3704-0044-0532-0130-00')).toEqual([strange])
+    expect(ibansIn('IBAN:DE89\n37040044\n0532013000')).toEqual([strange])
+    expect(ibansIn('DE88 3704 0044 0532 0130 00')).toEqual([])
+    expect(ibansIn('Order AT20 of 22 December 2026, no. 12345, suit 52')).toEqual([])
+  })
+  it('is strange when it is not the company’s, nor was there before', () => {
+    const clear = readyDesign('CLEAR')
+    const design: PaperDesign = { ...clear, top: [...clear.top, { id: 'x', cells: [{ at: 0, span: 12, thing: { id: 'xt', kind: 'text', words: { it: `Paga a ${strange}`, en: `Pay to ${ours}` }, size: 9, bold: false, italic: false, ink: 'TEXT' } }] }] }
+    expect(strangeAccounts(wordsOfDesign(design), ['IT60 X054 2811 1010 0000 0123 456', null])).toEqual([strange])
+    expect(strangeAccounts(wordsOfDesign(design), [ours], [`before: ${strange}`])).toEqual([])
+    // The name of a column is words too.
+    const column: PaperDesign = { ...clear, papers: { ...clear.papers, INVOICE: { ...clear.papers.INVOICE, lines: { ...clear.papers.INVOICE.lines, columns: [...clear.papers.INVOICE.lines.columns, { key: 'own:x', width: 100, label: { it: '', en: strange } }] } } } }
+    expect(strangeAccounts(wordsOfDesign(column), [ours])).toEqual([strange])
   })
 })
 

@@ -4,6 +4,7 @@ import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { chargeLineProblems, chargeVat, type ChargeKind } from '@nexus/factory-domain/invoicing/charges/charges'
 import { depositInvoiceDraft, depositTreatment } from '@nexus/factory-domain/invoicing/deposit'
+import { carriedWords, ownWordKeys } from '@nexus/factory-domain/documents/look/papers'
 import { NO_TAX_DETAILS } from '@nexus/factory-domain/invoicing/document'
 import { computeInvoiceTotals, lineProblems, MAX_INVOICE_LINES, storedVatOf, treatmentOf, type CoreLine, type InvoiceDocType, type InvoiceTotals } from '@nexus/factory-domain/invoicing/invoices'
 import { INVOICES_MANAGE, INVOICES_VIEW } from '@nexus/factory-domain/invoicing/permissions'
@@ -16,8 +17,9 @@ import type { PriceBasis } from '@nexus/factory-domain/tax/vat-summary'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../core/command'
 import { serverClock } from '../../core/time'
 import { billToFrom, depositInvoicedGross, partyFacts } from './facts'
+import { paperWordsOf } from './paper-facts'
 import { orderTermsSource, sourceOfPayment, storedSourceOf, termsJsonOf, type TermsSource } from './terms'
-import { assertMay, invoiceDetail, officeContextOf, officeInvoice, readInvoice, type InvoiceDetail, type InvoiceRow } from './store'
+import { assertMay, invoiceDetail, officeContextOf, officeInvoice, readInvoice, readLines, type InvoiceDetail, type InvoiceRow } from './store'
 // B-W2b-392: tax rules as data on every draft.
 import { taxedLines } from './tax-codes/apply'
 // B-W2b-396 (FIN-063): a new draft is written in its customer's invoice language (PLT-131).
@@ -183,6 +185,13 @@ const totalsData = (totals: InvoiceTotals) => ({
 
 /** Replaces the draft's lines (inside the draft's command), with their computed amounts. */
 async function writeLines(tools: CommandTools, invoice: { id: string; buyerPartyId: string }, lines: readonly PreparedLine[], totals: InvoiceTotals): Promise<void> {
+  // A person's own words on the paper (Invoice.paperWords) hang on what a line says: they go along when it says it differently.
+  const words = paperWordsOf((await tools.tx.invoice.findUnique({ where: { id: invoice.id }, select: { paperWords: true } }))?.paperWords)
+  if (Object.keys(words).length > 0) {
+    const before = ownWordKeys((await readLines(tools.tx, invoice.id)).map((line) => ({ code: line.itemCode, description: line.description, size: line.size })))
+    const after = ownWordKeys(lines.map((line) => ({ code: line.core.itemCode, description: line.core.description, size: line.size })))
+    await tools.tx.invoice.update({ where: { id: invoice.id }, data: { paperWords: carriedWords(words, before, after) }, select: { id: true } })
+  }
   await tools.tx.invoiceLine.deleteMany({ where: { invoiceId: invoice.id } })
   for (const [index, line] of lines.entries()) {
     const amounts = totals.lines[index]!

@@ -127,6 +127,7 @@ describe('a version of a look', () => {
     // Nor which look an invoice wears, nor the words written on its paper.
     await expect(sql(partner(), `SELECT "documentLookId" FROM "Invoice"`)).rejects.toThrow(DENIED)
     await expect(sql(partner(), `SELECT "paperWords" FROM "Invoice"`)).rejects.toThrow(DENIED)
+    await expect(sql(partner(), `SELECT "paperKept" FROM "Invoice"`)).rejects.toThrow(DENIED)
   })
 })
 
@@ -144,10 +145,36 @@ describe('the look of an invoice', () => {
     expect(await run(office(), `UPDATE "Invoice" SET "paperWords" = '{"own:rider": {"SKU-1|52|Suit": "Rossi"}}'::jsonb WHERE id = $1::uuid`, id)).toBe(1)
   })
 
+  it('what its paper said is kept from the issue on, never on a draft', async () => {
+    const id = await invoice()
+    await expect(run(office(), `UPDATE "Invoice" SET "paperKept" = '{"v": 1}'::jsonb WHERE id = $1::uuid`, id)).rejects.toThrow(/what the paper of invoice .* said is kept as an object, from its issue on/)
+  })
+
   it('never changes on an issued invoice', async () => {
     const [issued] = await admin(`SELECT id FROM "Invoice" WHERE "tenantId" = $1 AND "companyId" = $2 AND "issueDate" IS NOT NULL LIMIT 1`, [a.tenantId, companyA])
     expect(issued).toBeDefined()
     await expect(dress(String(issued!.id), await look(used()))).rejects.toThrow(/its number, series, year, date, party and links never change/)
-    await expect(run(office(), `UPDATE "Invoice" SET "paperWords" = '{}'::jsonb WHERE id = $1::uuid`, issued!.id)).rejects.toThrow(/its number, series, year, date, party and links never change/)
+    for (const column of ['paperWords', 'paperKept']) await expect(run(office(), `UPDATE "Invoice" SET "${column}" = '{}'::jsonb WHERE id = $1::uuid`, issued!.id), column).rejects.toThrow(/its number, series, year, date, party and links never change/)
+  })
+})
+
+describe('a picture of the papers', () => {
+  /** A picture put into a look (or a logo of the company), as the store holds it; its id. */
+  async function picture(recordType: 'DocumentLook' | 'CompanyBranding', recordId: string): Promise<string> {
+    const id = randomUUID()
+    const store = randomUUID()
+    await admin(`INSERT INTO "IntegrationAccount" (id, "tenantId", provider, code, label, mode, "rateLimitPerMinute", "rateLimitBurst") VALUES ($1, $2, 'R2', $3, 'Pictures', 'FAKE', 6000, 1000)`, [store, a.tenantId, `pictures-${store.slice(-8)}`])
+    await insert('StoredFile', { id, companyId: companyA, recordType, recordId, kind: 'PHOTO', originalName: 'stamp.png', contentType: 'image/png', sizeBytes: 10, sha256: 'a'.repeat(64), storeAccountId: store, storageKey: `t/${a.tenantId}/${id}`, status: 'AVAILABLE', availableAt: NOW(), visibility: ['OFFICE'] })
+    return id
+  }
+  const remove = (id: string) => run(office(), `UPDATE "StoredFile" SET status = 'DELETED', "deletedAt" = now() WHERE id = $1::uuid`, id)
+
+  it('is not removed while a look that was used shows it; one only a draft shows is', async () => {
+    const [kept, loose] = [await picture('DocumentLook', randomUUID()), await picture('DocumentLook', randomUUID())]
+    const shows = (fileId: string) => ({ design: { ...DESIGN, top: [{ id: 'p', cells: [{ at: 0, span: 4, thing: { id: 'pt', kind: 'picture', fileId, height: 20 } }] }] } })
+    await look({ ...used(), ...shows(kept) })
+    await look(shows(loose))
+    await expect(remove(kept)).rejects.toThrow(/stands in a look papers were made with: it is kept/)
+    expect(await remove(loose)).toBe(1)
   })
 })

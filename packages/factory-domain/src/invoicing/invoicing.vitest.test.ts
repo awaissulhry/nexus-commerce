@@ -4,7 +4,7 @@ import { validateXML } from 'xmllint-wasm'
 import { nonTaxable, taxable, LEGAL_WORDING } from '../tax/vat-treatment'
 import { issueProblems, issueStops, type IssueFacts } from './checks'
 import { customerOrderCitation, depositInvoiceDecision, depositInvoiceDraft, depositTreatment } from './deposit'
-import { billToOf, NO_TAX_DETAILS, fatturaPaInputOf, invoiceCopyOf, invoicePaymentOf, progressiveOf, sellerOf, type IssuedInvoice, type StoredLine } from './document'
+import { billToOf, companyAsIssued, NO_TAX_DETAILS, fatturaPaInputOf, invoiceCopyOf, invoicePaymentOf, progressiveOf, sellerOf, type IssuedInvoice, type StoredLine } from './document'
 import { buildFatturaPa } from './fatturapa/build'
 import { computeInvoiceTotals, lineProblems, storedVatOf, totalsMatch, treatmentOf, type CoreLine } from './invoices'
 
@@ -35,6 +35,20 @@ const company = {
 }
 const itIdentity = { country: 'IT', taxMode: 'IT_B2B' as const, vatNumber: 'IT76543210009', fiscalCode: null, sdiRecipientCode: 'FAKE001', pec: null }
 const address = { line1: 'Viale delle Prove 42', postalCode: '40121', city: 'Bologna', province: 'BO', country: 'IT' }
+
+describe('the company on the paper of an issued invoice', () => {
+  const printed = { ...company, tradeName: 'Fittizia', currency: 'EUR', pec: 'fittizia@pec.example.com', documentFooter: 'Made-up foot' }
+  const { seller } = sellerOf(company)
+
+  it('is what was kept, untouched, while its own seller says the same (as the database gives the seller back, its keys in another order)', () => {
+    const stored = JSON.parse(JSON.stringify(Object.fromEntries(Object.entries(seller!).reverse()))) as NonNullable<typeof seller>
+    expect(companyAsIssued(printed, stored)).toBe(printed)
+  })
+  it('names the seat and the tax numbers of the e-invoice when a correction changed them, and keeps the rest', () => {
+    const corrected = sellerOf({ ...company, legalName: 'Pelletteria Fittizia S.p.A.', shareCapital: null, soleShareholder: true, address: { line1: 'Via Nuova Finta 9', line2: 'Scala B', postalCode: '40121', city: 'Bologna', province: 'BO', country: 'IT' } }).seller!
+    expect(companyAsIssued(printed, corrected)).toEqual({ ...printed, legalName: 'Pelletteria Fittizia S.p.A.', shareCapital: null, soleShareholder: true, address: { line1: 'Via Nuova Finta 9, Scala B', postalCode: '40121', city: 'Bologna', province: 'BO', country: 'IT' } })
+  })
+})
 
 describe('the totals of a draft (one computation: computeVat, then minor units)', () => {
   it('NET: line amounts rounded to the cent, VAT per treatment, stamp duty only on non-taxable amounts', () => {

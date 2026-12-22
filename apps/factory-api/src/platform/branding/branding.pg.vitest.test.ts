@@ -2,6 +2,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { crc32, deflateSync } from 'node:zlib'
 import type { FastifyInstance } from 'fastify'
+import sharp from 'sharp'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { composeDocument } from '@nexus/factory-domain/documents/compose'
 import { sampleDocument } from '@nexus/factory-domain/documents/sample'
@@ -279,7 +280,8 @@ describe('logos: PNG or JPEG of the company, only through the branding routes', 
     expect(picture.headers['content-type']).toBe('image/png')
     expect(picture.headers['cache-control']).toBe('public, max-age=31536000, immutable')
     expect(picture.headers['x-content-type-options']).toBe('nosniff')
-    expect(Buffer.compare(picture.rawPayload, LIGHT)).toBe(0)
+    // The same picture, as it was written again at its upload.
+    expect(await sharp(picture.rawPayload).metadata()).toMatchObject({ format: 'png', width: 120, height: 40 })
     // An unbranded company: its name, no logo, the DS colours.
     expect((await h.app.inject({ method: 'GET', url: `/branding/public/${companyA2}` })).json().branding).toEqual({ companyId: companyA2, name: 'Test company C2', companyName: 'Test company C2', logoPath: null, logoDarkPath: null, accentColour: null })
     const missing = await h.app.inject({ method: 'GET', url: `/branding/public/${newId()}` })

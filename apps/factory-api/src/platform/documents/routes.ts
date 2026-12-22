@@ -5,6 +5,8 @@ import { attachmentDisposition } from '../files/rules'
 import { sampleContract } from './contract'
 import { samplePdf } from './documents'
 import {
+  announceLookPictureContract,
+  completeLookPictureContract,
   createLookContract,
   deleteLookContract,
   getLookContract,
@@ -20,7 +22,8 @@ import {
   useLookContract,
   useReadyLookContract,
 } from './looks/contract'
-import { createLook, deleteLook, lookPageOf, lookPicture, looksPageOf, lookVersions, previewLook, resumeLooks, saveLook, stopLooks, takeLookBack, useLook, useLookAgain, useReadyLook } from './looks/looks'
+import { announceLookPicture, completeLookPicture, createLook, deleteLook, lookPageOf, looksPageOf, lookVersions, previewLook, resumeLooks, saveLook, stopLooks, takeLookBack, useLook, useLookAgain, useReadyLook } from './looks/looks'
+import { lookPicture } from './looks/pictures'
 import { manifest } from './manifest'
 
 /**
@@ -47,6 +50,8 @@ export default defineRoutes('documents', manifest, async (app) => {
     // A stored file never changes.
     return reply.type(picture.contentType).header('cache-control', 'private, max-age=86400, immutable').header('x-content-type-options', 'nosniff').send(picture.bytes)
   })
+  app.post('/documents/looks/:lookId/pictures', { schema: announceLookPictureContract }, async (request, reply) => reply.code(201).send(await announceLookPicture(request, request.params.lookId, request.body, idempotencyKeyFrom(request))))
+  app.post('/documents/looks/:lookId/pictures/:fileId/complete', { schema: completeLookPictureContract }, async (request) => completeLookPicture(request, request.params.lookId, request.params.fileId, idempotencyKeyFrom(request)))
   app.post('/documents/looks', { schema: createLookContract }, async (request, reply) => {
     const { look, created } = await createLook(request, request.body, idempotencyKeyFrom(request))
     return reply.code(created ? 201 : 200).send({ look })

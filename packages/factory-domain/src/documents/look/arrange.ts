@@ -1,6 +1,6 @@
 import type { ComposedBlock, ComposedDocument } from '../compose'
 import { fillPlaceholders, placeholdersIn } from '../../templates/placeholders'
-import { BEFORE_DESIGN, DEFAULT_COLOUR, EDGE_MM, lockOf, withRequired, type Align, type DesignLines, type Letters, type Row, type Style, type Thing } from './design'
+import { BEFORE_DESIGN, DEFAULT_COLOUR, EDGE_MM, lockOf, withRequired, type Align, type Cell, type DesignLines, type Letters, type Row, type Style, type Thing } from './design'
 import type { LookColumnKey, Paper } from './papers'
 import { inkOn, PAGE, POINTS_PER_MM, readableOnWhite, THEMES, type Frame, type PaperTheme, type Type } from './theme'
 
@@ -37,17 +37,24 @@ export interface PictureBox {
   readonly plate: boolean
 }
 
+/** A row of the totals: the label may take several lines, the amount stands on one, always whole. */
 export interface TotalRow {
   readonly label: string
   readonly value: string
   readonly strong: boolean
+  /** Points: smaller than the look asks only when the amount would not fit its line. `bold`: the label (with a look an amount always is). */
+  readonly size: number
+  readonly bold: boolean
+  readonly ink: string
+  /** Its height while the label needs one line. */
+  readonly height: number
 }
 
 export type Content =
   | { readonly type: 'words'; readonly picture: PictureBox | null; readonly lines: readonly TextLine[]; readonly frame: Frame; readonly frameInk: string; /** May break over two pages, line by line. */ readonly splits: boolean }
   | { readonly type: 'boxes'; readonly blocks: readonly (readonly TextLine[])[] }
   | { readonly type: 'facts'; readonly rows: readonly (readonly { readonly label: TextLine; readonly value: TextLine }[])[]; /** Cells of one width whatever a row holds; null: each row fills the width. */ readonly fixed: number | null }
-  | { readonly type: 'totals'; readonly rows: readonly TotalRow[]; readonly reasons: readonly TextLine[]; readonly ruleInk: string }
+  | { readonly type: 'totals'; readonly width: number; readonly rows: readonly TotalRow[]; readonly reasons: readonly TextLine[]; readonly ruleInk: string }
   | { readonly type: 'notices'; readonly notices: readonly TextLine[] }
   | { readonly type: 'signatures'; readonly captions: readonly TextLine[] }
   | { readonly type: 'picture'; readonly picture: PictureBox }
@@ -114,6 +121,8 @@ export interface ArrangedPaper {
 interface Context {
   readonly document: ComposedDocument
   readonly paper: Paper
+  /** The page inside its edges, in points. */
+  readonly width: number
   readonly theme: PaperTheme
   readonly before: boolean
   readonly inkMine: string
@@ -142,6 +151,7 @@ export function arrangePaper(document: ComposedDocument): ArrangedPaper {
   const context: Context = {
     document,
     paper,
+    width: PAGE.width - 2 * EDGE_MM[design.edge] * POINTS_PER_MM,
     theme,
     before: design.style === 'BEFORE',
     inkMine: readableOnWhite(colour, theme.text),
@@ -191,7 +201,7 @@ function arrangeRows(rows: readonly Row[], context: Context): ArrangedRow[] {
   return rows.flatMap((row) => {
     const band = row.band === true
     const cells = row.cells.map(
-      (cell): ArrangedCell => ({ id: cell.thing.id, kind: cell.thing.kind, locked: lockOf(cell.thing.kind) !== null, at: cell.at, span: cell.span, align: cell.thing.align ?? 'LEFT', content: contentOf(cell.thing, band, context) }),
+      (cell): ArrangedCell => ({ id: cell.thing.id, kind: cell.thing.kind, locked: lockOf(cell.thing.kind, [context.paper]) !== null, at: cell.at, span: cell.span, align: cell.thing.align ?? 'LEFT', content: contentOf(cell.thing, band, context, cell) }),
     )
     // The old page kept the room under the customer and the facts even when it had none to say.
     const kept = context.before && row.cells.some((cell) => cell.thing.kind === 'parties' || cell.thing.kind === 'facts')
@@ -200,12 +210,25 @@ function arrangeRows(rows: readonly Row[], context: Context): ArrangedRow[] {
   })
 }
 
-function contentOf(thing: Thing, band: boolean, context: Context): Content | null {
+/** The smallest letters of a paper, points: what the law wants is printed to be read. */
+const SMALLEST = 6
+/** A letter is at most this many ems wide on the average of a number or a name, in both faces, bold too (measured); a "%" is wider. */
+const EMS = 0.6
+/** The size words are written in so that they stand on one line of `width` points: smaller than asked only when they must be. Both painters take it from here, so the screen shows what is printed. */
+export const fittedSize = (size: number, words: string, width: number): number => Math.max(SMALLEST, Math.min(size, Math.floor((width * 10) / (Math.max(1, words.length + (words.split('%').length - 1) * 0.6) * EMS)) / 10))
+/** An amount takes at most this share of the totals. */
+const AMOUNT_SHARE = 0.7
+/** The columns that hold a number: it stands on one line, never broken in two. */
+export const NUMBER_COLUMNS: readonly string[] = ['no', 'quantity', 'unitPrice', 'discount', 'vat', 'amount']
+/** Between a label and its amount. */
+export const TOTALS_GAP = 8
+
+function contentOf(thing: Thing, band: boolean, context: Context, cell: Pick<Cell, 'at' | 'span'>): Content | null {
   const { document, theme } = context
   const scale = (thing.scale ?? 100) / 100
   const line = (type: Type, text: string, more: Partial<TextLine> = {}): TextLine => ({
     text: type.upper ? text.toUpperCase() : text,
-    size: Math.round(type.size * scale * 10) / 10,
+    size: Math.max(SMALLEST, Math.round(type.size * scale * 10) / 10),
     bold: type.bold === true,
     italic: false,
     ink: band ? context.inkOnMine : type.mine ? context.inkMine : type.muted ? theme.muted : theme.text,
@@ -232,7 +255,8 @@ function contentOf(thing: Thing, band: boolean, context: Context): Content | nul
       const identity = document.identity.map((fact) => (theme.title.boldValue ? line(theme.title.identity, fact.label, { value: fact.value }) : line(theme.title.identity, `${fact.label}: ${fact.value}`)))
       // A long name is written smaller, so it stands on its one line without being squeezed.
       const name = !context.before && document.title.length > 25 ? { ...theme.title.name, size: 14 } : theme.title.name
-      return words([line(name, document.title, { oneLine: true }), ...identity])
+      const title = line(name, document.title, { oneLine: true })
+      return words([document.look ? { ...title, size: fittedSize(title.size, document.title, cellBox(cell, context.width, theme.gapCell, context.before).width) } : title, ...identity])
     }
     case 'party':
       return document.blocks[0] ? words(block(document.blocks[0]), { frame: theme.party.frame }) : null
@@ -254,7 +278,14 @@ function contentOf(thing: Thing, band: boolean, context: Context): Content | nul
     }
     case 'totals': {
       if (document.totals.length === 0) return null
-      return { type: 'totals', rows: document.totals, reasons: (document.vatReasons ?? []).map((reason) => line(theme.reason, reason)), ruleInk: theme.totals.rule === 'OVER' ? context.inkMine : theme.rule }
+      const width = Math.min(theme.totals.width, cellBox(cell, context.width, theme.gapCell, context.before).width)
+      const rows = document.totals.map((total): TotalRow => {
+        const type = total.strong ? theme.totals.big : theme.totals.row
+        const { size: asked, bold, ink } = line(type, total.label)
+        const size = document.look ? fittedSize(asked, total.value, width * AMOUNT_SHARE) : asked
+        return { ...total, size, bold, ink, height: (total.strong ? theme.totals.bigHeight : theme.totals.rowHeight) * Math.max(1, size / type.size) }
+      })
+      return { type: 'totals', width, rows, reasons: (document.vatReasons ?? []).map((reason) => line(theme.reason, reason)), ruleInk: theme.totals.rule === 'OVER' ? context.inkMine : theme.rule }
     }
     case 'notes':
       return document.notes ? words([line(theme.note, `${document.notes.label}: ${document.notes.value}`)]) : null

@@ -58,7 +58,7 @@ import { fileRecordScope, reachesFileRecord } from './record-scope'
 import { fileLivePartyId } from './record-scope' // B-SA-002
 import { fileRecordParty } from './record-scope' // B-OF-014 (c): a line's file is shared through its order's customer
 import { EVERY_PARTY_MARKER } from '../../modules/quality/wall' // B-OF-014 (c)
-import { MADE_WORDS, madePapersOf } from './made' // B-OF-012 (order files tab): papers Nexus made are never deleted, born-priced stay priced
+import { MADE_WORDS, madePapersOf, onPapers } from './made' // B-OF-012 (order files tab): papers Nexus made are never deleted, born-priced stay priced
 // B-TH-083: measurement sheets are body data (the tick at upload, the permission that opens them, each opening recorded).
 import { isMeasurementSheet, MEASUREMENT_SHEET_CATEGORY, MEASUREMENT_SHEET_PERMISSION, measurementSheetProblem } from '@nexus/factory-domain/files/measurements'
 // fix-wall-1: a portal or link reader is never shown a file whose content is another customer's (an old copy of a mixed lot's photo).
@@ -1046,6 +1046,8 @@ export async function deleteFile(runtime: FilesRuntime, caller: CommandCaller, f
   assertTransition(fileMachine, before.status, 'DELETED', { legalHold: before.legalHold, retainUntil: before.retainUntil, now: runtime.clock.now() })
   // B-OF-012: a paper Nexus made (a generated document, an invoice's file, a proof of delivery, a return label) is never removed.
   if ((await caller.withClient((client) => madePapersOf(client, [fileId]))).size > 0) throw new ConflictError(MADE_WORDS.delete)
+  // A picture papers were made with stays: a look is used again, a paper is made later.
+  if (await caller.withClient((client) => onPapers(client, before))) throw new ConflictError(MADE_WORDS.picture)
   const { result } = await command(
     caller,
     { name: 'files.delete', idempotencyKey, input: { fileId, ...input }, record: { type: 'StoredFile', id: fileId, expectedVersion: input.version } },

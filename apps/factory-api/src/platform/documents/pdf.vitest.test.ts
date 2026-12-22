@@ -10,8 +10,8 @@ import { composeLabel } from '@nexus/factory-domain/labels/model'
 import { formatScanId, tenantTag } from '@nexus/factory-domain/numbering/scan-id'
 import { renderLabelPdf } from './label-pdf'
 import { printableText } from './fonts'
-import { renderDocumentPdf } from './pdf'
-import { pdfPageCount, pdfStreams, pdfText } from './testing/pdf-text'
+import { footIsFull, renderDocumentPdf } from './pdf'
+import { pdfPageCount, pdfStreams, pdfText, pdfTextRuns } from './testing/pdf-text'
 
 // The renderer on its own: what a printed document says, read back from the PDF bytes. Every company, tax number and
 // address is FAKE (as in the FatturaPA fixtures: office code 000 has no tax office).
@@ -185,6 +185,52 @@ describe('renderDocumentPdf with a look', () => {
     const design: PaperDesign = { ...BEFORE_DESIGN, edge: 'WIDE', top: [...BEFORE_DESIGN.top, { id: 'mine', cells: [{ at: 0, span: 12, thing: words('hello', 'Hello from the top') }] }], foot: [{ id: 'more', cells: [{ at: 0, span: 12, thing: words('bye', 'Goodbye from the foot') }] }, ...BEFORE_DESIGN.foot] }
     const text = pdfText(await renderDocumentPdf(composeDocument(dressed(design, 'INVOICE')))).replace(/\s+/g, ' ')
     for (const expected of ['Hello from the top', 'Goodbye from the foot', 'Page 1 of 1', '€2,488.80']) expect(text).toContain(expected)
+  })
+
+  /** Each text with the place it is drawn at (points from the page's left and bottom), in drawing order. */
+  const drawnAt = (pdf: Buffer): { text: string; x: number; y: number }[] => {
+    const places = pdfStreams(pdf).flatMap((stream) => [...stream.matchAll(/([-\d.]+) ([-\d.]+) Tm\b/g)])
+    const runs = pdfTextRuns(pdf)
+    expect(places).toHaveLength(runs.length)
+    return runs.map((text, index) => ({ text, x: Number.parseFloat(places[index]![1]!), y: Number.parseFloat(places[index]![2]!) }))
+  }
+
+  it.each(READY_LOOKS)('%s prints a deposit, a reason for no tax and a big sum each on its own line, every amount whole', async (style) => {
+    const totals = { netMinor: 2_074_000_000, vat: [{ rate: '0', nature: 'N3.1', taxableMinor: 2_074_000_000, vatMinor: 0, reason: 'Made-up reason' }], grossMinor: 2_074_000_000, depositMinor: 300_000 }
+    for (const narrow of [false, true]) {
+      const ready = readyDesign(style)
+      const after = [{ id: 'sum', cells: [{ at: 0, span: 5, thing: { id: 'totals', kind: 'totals' as const } }, { at: 6, span: 6, thing: { id: 'pay', kind: 'pay' as const } }] }, ...ready.papers.INVOICE.after.slice(1)]
+      const design: PaperDesign = narrow ? { ...ready, edge: 'WIDE', papers: { ...ready.papers, INVOICE: { ...ready.papers.INVOICE, after } } } : ready
+      const drawn = drawnAt(await renderDocumentPdf(composeDocument({ ...dressed(design, 'INVOICE'), currency: 'PKR', totals })))
+      const total = drawn.findIndex((run) => run.text === 'Net amount')
+      const rows = ['Net amount', 'No VAT (N3.1)', 'Total', 'Deposit already invoiced', 'N3.1: Made-up reason'].map((label) => drawn.slice(total).find((run) => run.text.trim() === label)!)
+      expect(rows.every(Boolean), `${style} ${narrow}`).toBe(true)
+      // Each stands under the one before, by its letters at least.
+      for (const [index, row] of rows.entries()) if (index > 0) expect(rows[index - 1]!.y - row.y, row.text).toBeGreaterThan(8)
+      for (const [index, amount] of ['PKR 20,740,000.00', 'PKR 0.00', 'PKR 20,740,000.00', '-PKR 3,000.00'].entries()) {
+        const beside = drawn.find((run) => run.y === rows[index]!.y && run.text === amount)
+        expect(beside, `${rows[index]!.text}: ${amount}`).toBeDefined()
+        expect(beside!.x).toBeGreaterThan(rows[index]!.x)
+      }
+    }
+  })
+
+  it('prints the legal line and the page number on every page, however many words stand at the foot: what finds no room stands under the lines', async () => {
+    const words = Array.from({ length: 60 }, (_, index) => `Condition ${index + 1}`).join('\n')
+    const long = { id: 'long', kind: 'text' as const, words: { it: '', en: words }, size: 8, bold: false, italic: false, ink: 'TEXT' as const }
+    const clear = readyDesign('CLEAR')
+    for (const foot of [[{ id: 'l', cells: [{ at: 0, span: 12, thing: long }] }, ...clear.foot], [{ id: 'l', cells: [{ at: 0, span: 6, thing: { id: 'legal', kind: 'legal' as const } }, { at: 6, span: 4, thing: long }, { at: 10, span: 2, thing: { id: 'page', kind: 'page' as const } }] }]]) {
+      const document = composeDocument(dressed({ ...clear, foot }, 'INVOICE'))
+      expect(await footIsFull(document)).toBe(true)
+      const pdf = await renderDocumentPdf(document)
+      const pages = pdfPageCount(pdf)
+      const text = pdfText(pdf)
+      expect(pages).toBe(2)
+      expect(text.match(/Pelletteria Fittizia S\.r\.l\. · Registered office/g)).toHaveLength(pages)
+      expect(text.match(/Page \d of 2/g)).toEqual(['Page 1 of 2', 'Page 2 of 2'])
+      expect(text.match(/Condition 60/g)).toHaveLength(1)
+    }
+    expect(await footIsFull(composeDocument(dressed(clear, 'INVOICE')))).toBe(false)
   })
 
   it('goes over as many pages as 200 lines with long words need: the head on each, the totals and the notice once, at the end', async () => {

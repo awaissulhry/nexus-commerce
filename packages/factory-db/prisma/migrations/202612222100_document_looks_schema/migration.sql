@@ -3,6 +3,7 @@ CREATE TYPE "DocumentLookScope" AS ENUM ('EVERYBODY', 'CUSTOMER', 'PAPER');
 
 -- AlterTable
 ALTER TABLE "Invoice" ADD COLUMN     "documentLookId" UUID,
+ADD COLUMN     "paperKept" JSONB,
 ADD COLUMN     "paperWords" JSONB;
 
 -- CreateTable

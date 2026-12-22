@@ -3,10 +3,10 @@ import type { AttachedLook, LooksByPaper } from '@nexus/factory-domain/documents
 import { paperDesign, type PaperDesign } from '@nexus/factory-domain/documents/look/design'
 import { lookFor, type LookVersion } from '@nexus/factory-domain/documents/look/in-use'
 import { PAPERS } from '@nexus/factory-domain/documents/look/papers'
-import type { DocumentLogo } from '@nexus/factory-domain/documents/model'
+import type { CompanyLegal } from '@nexus/factory-domain/documents/model'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { CommandCaller, CommandTx } from '../../../core/command'
-import { logoBytes, usableLogoFile } from '../../branding/logo'
+import { logoBytes, logoIn, usablePicture } from '../../branding/logo'
 
 /**
  * The looks a company's papers print with (factory-db DocumentLook; factory-domain documents/look/in-use.ts lookFor), read with
@@ -26,7 +26,26 @@ export const lookVersionOf = (row: VersionRow): LookVersion => ({ id: row.id, sc
  * Which look a paper takes: the one its customer gets (null party: a paper for nobody named), now or `at` the moment it was issued
  * (a paper printed later looks as it did then), or one named (the look an invoice was issued with; null: none).
  */
-export type Dress = { readonly partyId: string | null; readonly at?: Date } | { readonly lookId: string | null }
+export type Dress = { readonly partyId: string | null; readonly at?: Date } | { readonly lookId: string | null; readonly asIssued?: AsIssued }
+
+/** What a paper made later takes from the day it was issued, not from today (modules/invoicing/paper-kept.ts). */
+export interface AsIssued {
+  readonly company: (today: CompanyLegal) => CompanyLegal
+  /** Its colour and its logo files of that day; null: not kept, today's. */
+  readonly branding: PaperBranding | null
+}
+export interface PaperBranding {
+  readonly colour: string | null
+  readonly logoFileId: string | null
+  readonly logoDarkFileId: string | null
+}
+
+/** What the company's branding gives a paper now. */
+export async function paperBrandingOf(client: Pick<Reader, 'companyBranding'>, companyId: string): Promise<PaperBranding> {
+  const branding = await client.companyBranding.findUnique({ where: { id: companyId }, select: { companyId: true, accentColour: true, logoFileId: true, logoDarkFileId: true } })
+  const own = branding && branding.companyId === companyId ? branding : null
+  return { colour: own?.accentColour ?? null, logoFileId: own?.logoFileId ?? null, logoDarkFileId: own?.logoDarkFileId ?? null }
+}
 
 /** The looks in use of a company, now or at a moment, that may dress this customer's papers, the newest first. */
 export async function usedLooks(db: Pick<Reader, 'documentLook'>, companyId: string, partyId: string | null, at?: Date): Promise<LookVersion[]> {
@@ -54,17 +73,14 @@ export function designOf(value: Prisma.JsonValue): PaperDesign | null {
 
 /** A picture of the company's own files, for the painter: its bytes when the PDF is painted. */
 const pictureReader = (caller: CommandCaller, companyId: string) => async (fileId: string): Promise<Uint8Array | null> => {
-  const file = await caller.withClient((client) => usableLogoFile(client, companyId, fileId))
+  const file = await caller.withClient((client) => usablePicture(client, companyId, fileId))
   return file ? ((await logoBytes(caller, file))?.bytes ?? null) : null
 }
 
-/** What every look of a company takes from its branding: its colour and its logo for dark grounds. */
-export async function lookSurroundings(client: Pick<FactoryClient, 'companyBranding' | 'storedFile'>, caller: CommandCaller, companyId: string): Promise<Pick<AttachedLook, 'colour' | 'logoDark' | 'pictures'>> {
-  const branding = await client.companyBranding.findUnique({ where: { id: companyId }, select: { companyId: true, accentColour: true, logoDarkFileId: true } })
-  const own = branding && branding.companyId === companyId ? branding : null
-  const dark = own?.logoDarkFileId ? await usableLogoFile(client, companyId, own.logoDarkFileId) : null
-  const logoDark: DocumentLogo | null = dark ? { fileId: dark.id, load: async () => (await logoBytes(caller, dark))?.bytes ?? null } : null
-  return { colour: own?.accentColour ?? null, logoDark, pictures: pictureReader(caller, companyId) }
+/** What every look of a company takes from its branding, today's or the one kept: its colour and its logo for dark grounds. */
+export async function lookSurroundings(client: Pick<FactoryClient, 'companyBranding' | 'storedFile'>, caller: CommandCaller, companyId: string, kept: PaperBranding | null = null): Promise<Pick<AttachedLook, 'colour' | 'logoDark' | 'pictures'>> {
+  const branding = kept ?? (await paperBrandingOf(client, companyId))
+  return { colour: branding.colour, logoDark: await logoIn(client, caller, companyId, branding.logoDarkFileId), pictures: pictureReader(caller, companyId) }
 }
 
 /** The look of each paper of a company for this dress. */
@@ -84,7 +100,7 @@ export async function looksIn(client: Pick<FactoryClient, 'documentLook' | 'comp
   }
   if (chosen.size === 0) return {}
   const rows = await client.documentLook.findMany({ where: { companyId, id: { in: [...new Set(chosen.values())] } }, select: { id: true, revision: true, design: true } })
-  const around = await lookSurroundings(client, caller, companyId)
+  const around = await lookSurroundings(client, caller, companyId, 'lookId' in dress ? (dress.asIssued?.branding ?? null) : null)
   const byId = new Map<string, AttachedLook>()
   for (const row of rows) {
     const design = designOf(row.design)

@@ -612,7 +612,8 @@ function titleOf(input: DocumentInput, words: DocumentWords, look = false): stri
   if (input.type === 'DDT' && !italian) return words.deliveryNoteAbroad
   if (input.type !== 'INVOICE_COPY') return words.title[input.type]
   const kind = input.invoice?.kind
-  const name = kind === 'TD04' ? words.invoiceNames.creditNote : kind === 'TD05' ? words.invoiceNames.debitNote : words.invoiceNames.invoice
+  // The kind of the e-invoice stands among the facts of a paper without a look; with one a deposit invoice says it in its name.
+  const name = kind === 'TD04' ? words.invoiceNames.creditNote : kind === 'TD05' ? words.invoiceNames.debitNote : look && kind === 'TD02' ? words.invoiceNames.depositInvoice : words.invoiceNames.invoice
   return italian && !look ? words.invoiceNames.courtesyCopy(name) : name
 }
 
@@ -642,7 +643,8 @@ export function composeDocument(input: DocumentInput): ComposedDocument {
   // The company's look for this paper first (for this customer or for everybody); without one the paper as it always was: the
   // template in use of the company for this type and language (B-W2b-422), else the fixed layout.
   const paper = paperOf(input)
-  const look = lookOf(input.company, paper)
+  // A self-invoice holds what a supplier asks of us: no paper to a customer, so no look (its title, its two parties) is meant for it.
+  const look = isSelfInvoiceCopy(input) ? null : lookOf(input.company, paper)
   const template = look ? null : layoutTemplateOf(input.company, input.type, input.language)
   const layout = layoutFor(input.type, template)
   const layoutId = look ? `${layout.id}+l${look.revision}` : layout.id

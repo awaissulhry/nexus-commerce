@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import type { Issue } from '../core/errors'
 import { fromMinorUnits, type MinorUnits } from '../core/money'
 import type { BusinessDate } from '../core/time'
-import type { DocumentInput, DocumentLanguage, DocumentLine, DocumentPayment, DocumentReference, PaperBank, PostalAddress } from '../documents/model'
+import type { CompanyLegal, DocumentInput, DocumentLanguage, DocumentLine, DocumentPayment, DocumentReference, PaperBank, PostalAddress } from '../documents/model'
 import type { PrintedOption } from '../documents/options-block'
 import type { TaxIdentityFields } from '../parties/tax'
 import { NO_SDI_CODE, splitEuVatNumber } from '../parties/tax'
@@ -88,6 +88,45 @@ export function sellerOf(company: CompanySellerFacts): { readonly seller: Fattur
   }
   return { seller, issues }
 }
+
+/**
+ * The company as an issued invoice's paper names it: `known` (as it printed itself that day, else as its row is now), but for what the
+ * invoice's own seller says differently. The e-invoice is made from that seller, also when a refused one is corrected; the two never
+ * tell the customer another seat or another tax number.
+ */
+export function companyAsIssued(known: CompanyLegal, seller: FatturaPaSeller): CompanyLegal {
+  const said = sellerOf({
+    legalName: known.legalName,
+    vatNumber: known.vatNumber,
+    fiscalCode: known.fiscalCode,
+    regimeFiscale: seller.taxRegime,
+    reaOffice: known.reaOffice,
+    reaNumber: known.reaNumber,
+    shareCapital: known.shareCapital,
+    soleShareholder: known.soleShareholder === true,
+    inLiquidation: known.inLiquidation === true,
+    address: known.address,
+  }).seller
+  const same = (a: unknown, b: unknown): boolean => JSON.stringify(sortedKeys(a)) === JSON.stringify(sortedKeys(b))
+  if (said && same(said, seller)) return known
+  const { address, rea } = seller
+  return {
+    ...known,
+    legalName: seller.name,
+    vatNumber: `IT${seller.vatNumber}`,
+    fiscalCode: seller.fiscalCode ?? seller.vatNumber,
+    address: { line1: address.street, postalCode: address.postcode ?? '', city: address.city, province: address.province ?? null, country: address.country },
+    reaOffice: rea?.office ?? null,
+    reaNumber: rea?.number ?? null,
+    shareCapital: rea?.shareCapital === undefined ? null : String(rea.shareCapital),
+    soleShareholder: rea?.shareholders === 'SU',
+    inLiquidation: rea?.inLiquidation === true,
+  }
+}
+
+/** The database keeps a stored object's keys in an order of its own. */
+const sortedKeys = (value: unknown): unknown =>
+  value !== null && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value).filter(([, entry]) => entry !== undefined).sort(([a], [b]) => (a < b ? -1 : 1)).map(([key, entry]) => [key, sortedKeys(entry)])) : value
 
 /** A postal address (Company, PartyAddress) as FatturaPA's Sede: the province only in Italy. */
 export function addressOf(address: PostalAddress): Address {

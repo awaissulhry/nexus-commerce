@@ -2,9 +2,10 @@ import PDFDocument from 'pdfkit'
 // B-W2b-GF2 (G076): embedded fonts, so every European letter prints (the standard fonts printed "?").
 import { FACES, oneLine, printableText, useFonts } from './fonts'
 import { imageSizeOf } from '@nexus/factory-domain/branding/rules'
+import { printablePicture } from '../branding/pictures'
 import { pageLabel, type ComposedDocument } from '@nexus/factory-domain/documents/compose'
-import { arrangePaper, cellBox, type ArrangedCell, type ArrangedPaper, type ArrangedRow, type Content, type PictureBox, type TextLine } from '@nexus/factory-domain/documents/look/arrange'
-import type { PaperTheme, Type } from '@nexus/factory-domain/documents/look/theme'
+import { arrangePaper, cellBox, fittedSize, NUMBER_COLUMNS, TOTALS_GAP, type ArrangedCell, type ArrangedPaper, type ArrangedRow, type Content, type PictureBox, type TextLine, type TotalRow } from '@nexus/factory-domain/documents/look/arrange'
+import { PAGE, type PaperTheme, type Type } from '@nexus/factory-domain/documents/look/theme'
 
 /**
  * The shared PDF renderer (plan A1 §3.9; GAP-008): paints a composed document (factory-domain documents/compose.ts: every word and
@@ -33,6 +34,10 @@ const BEFORE_PAGE = { margins: { top: 40, bottom: 60, left: 42, right: 42 }, foo
 /** With a look: from the last line of the foot to the end of the paper, and from the page to its foot. */
 const FOOT_END = 20
 const FOOT_GAP = 10
+/** What stands at the foot takes at most a third of the page. */
+const FOOT_MAX = PAGE.height / 3
+const isLegalCell = (cell: ArrangedCell): boolean => cell.kind === 'legal' || cell.kind === 'page'
+const isLegalRow = (row: ArrangedRow): boolean => row.cells.some(isLegalCell)
 /** The room inside a band, above and under what stands on it. */
 const BAND_PAD = 18
 
@@ -72,6 +77,15 @@ export async function renderDocumentPdf(document: ComposedDocument): Promise<Buf
   return Buffer.concat(chunks)
 }
 
+/** Whether something at the foot of this paper finds no room there: a look is not kept like that (./looks/looks.ts). */
+export async function footIsFull(document: ComposedDocument): Promise<boolean> {
+  const arranged = arrangePaper(document)
+  if (isOld(document) || arranged.foot.every((row) => row.cells.every(isLegalCell))) return false
+  const pdf = new PDFDocument({ size: 'A4', margins: { top: arranged.edge, bottom: FOOT_END, left: arranged.edge, right: arranged.edge } })
+  useFonts(pdf, arranged.letters)
+  return new Painter(pdf, arranged, await picturesOf(document, arranged), false).footIsFull
+}
+
 /** A paper no look dresses: painted on its old page, point for point. A look begun from it (style BEFORE) is painted as every look. */
 const isOld = (document: ComposedDocument): boolean => !document.look
 
@@ -79,8 +93,8 @@ const sourceKey = (picture: PictureBox): string => (typeof picture.source === 's
 
 /**
  * The pictures an arrangement shows: the company's logo (B-W2b-161, PLT-228: compose's issuer.logo), its logo for dark grounds, the
- * look's own. Their bytes are read now: every PDF is painted outside a command's transaction. One that cannot be read or drawn is
- * left out: a document is never refused for a picture.
+ * look's own. Their bytes are read now: every PDF is painted outside a command's transaction. One that cannot be read, or does not
+ * open to its last byte, is left out: a document is never refused for a picture, nor the process ended by one.
  */
 async function picturesOf(document: ComposedDocument, arranged: ArrangedPaper): Promise<Map<string, Buffer>> {
   const wanted = [...arranged.top, ...arranged.after, ...arranged.foot].flatMap((row) => row.cells).flatMap((cell) => {
@@ -93,7 +107,8 @@ async function picturesOf(document: ComposedDocument, arranged: ArrangedPaper): 
     if (loaded.has(key)) continue
     try {
       const bytes = picture.source === 'LOGO' ? await document.issuer.logo?.load() : picture.source === 'LOGO_DARK' ? await document.look?.logoDark?.load() : await document.look?.pictures?.(picture.source.fileId)
-      if (bytes && imageSizeOf(bytes)) loaded.set(key, Buffer.from(bytes))
+      const ready = bytes ? await printablePicture(bytes) : null
+      if (ready) loaded.set(key, ready)
     } catch {
       // Left out: see above.
     }
@@ -111,8 +126,8 @@ interface TextOptions {
 }
 
 const ALIGN = { LEFT: 'left', CENTRE: 'center', RIGHT: 'right' } as const
-/** The columns that hold a number. */
-const NUMBERS: readonly string[] = ['no', 'quantity', 'unitPrice', 'discount', 'vat', 'amount']
+/** Between two places to sign. */
+const SIGNATURE_GAP = 12
 /** The slant of italic letters (neither face ships an italic file). */
 const SLANT = 12
 
@@ -124,6 +139,10 @@ class Painter {
   /** The last y a page's own content may reach. */
   private readonly bottom: number
   private readonly footTop: number
+  private readonly images = new Map<string, PDFKit.Mixins.ImageSrc>()
+  /** What stands at the foot of every page, and the words that found no room there: they stand under the lines, once. */
+  private readonly foot: readonly ArrangedRow[]
+  private readonly spilled: readonly ArrangedRow[]
 
   constructor(
     private readonly pdf: Pdf,
@@ -138,12 +157,30 @@ class Painter {
     if (this.before) {
       this.footTop = pdf.page.height - BEFORE_PAGE.footTop
       this.bottom = pdf.page.height - BEFORE_PAGE.margins.bottom
+      this.foot = paper.foot
+      this.spilled = []
     } else {
-      // The foot is as high as what stands in it, at most a third of the page.
-      const height = Math.min(paper.foot.reduce((sum, row) => sum + this.rowHeight(row), 0) + 6, pdf.page.height / 3)
-      this.footTop = pdf.page.height - FOOT_END - height
+      // The legal line and the page number have their place on every page first; then the rest, up to a third of the page.
+      const rows = paper.foot.flatMap((row) => (isLegalRow(row) && this.rowHeight(row) > FOOT_MAX ? [{ ...row, cells: row.cells.filter(isLegalCell) }, { ...row, cells: row.cells.filter((cell) => !isLegalCell(cell)) }].filter((part) => part.cells.length > 0) : [row]))
+      let room = FOOT_MAX - rows.filter(isLegalRow).reduce((sum, row) => sum + this.rowHeight(row), 0)
+      const fits = (row: ArrangedRow): boolean => {
+        if (isLegalRow(row)) return true
+        const height = this.rowHeight(row)
+        if (height > room) return false
+        room -= height
+        return true
+      }
+      const kept = rows.filter(fits)
+      this.foot = kept
+      this.spilled = rows.filter((row) => !kept.includes(row))
+      this.footTop = pdf.page.height - FOOT_END - 6 - this.foot.reduce((sum, row) => sum + this.rowHeight(row), 0)
       this.bottom = this.footTop - FOOT_GAP
     }
+  }
+
+  /** Something of the foot found no room there. */
+  get footIsFull(): boolean {
+    return this.spilled.length > 0
   }
 
   paint(document: ComposedDocument): void {
@@ -159,8 +196,11 @@ class Painter {
       if (index === 0 && this.paper.banner) y = this.paintBanner(this.paper.banner, y)
     })
     y = this.paintSheet(y)
-    this.paper.after.forEach((row, index) => {
-      y = this.paintAfter(row, y, this.paper.after.slice(index + 1))
+    const fill = this.paper.after.findIndex((row) => row.cells.length === 1 && row.cells[0]!.content?.type === 'space' && row.cells[0]!.content.height === 'FILL')
+    const place = fill < 0 ? this.paper.after.length : fill
+    const after = [...this.paper.after.slice(0, place), ...this.spilled.map((row) => ({ ...row, gapAfter: this.theme.gapRow })), ...this.paper.after.slice(place)]
+    after.forEach((row, index) => {
+      y = this.paintAfter(row, y, after.slice(index + 1))
     })
     this.paintFoots(document)
   }
@@ -333,6 +373,15 @@ class Painter {
     return { width: size.width * scale, height: size.height * scale }
   }
 
+  /** A picture is put into the PDF once, however often it is drawn (one at the foot is on every page). */
+  private imageOf(key: string): PDFKit.Mixins.ImageSrc {
+    const known = this.images.get(key)
+    if (known) return known
+    const image = (this.pdf as unknown as { openImage: (src: Buffer) => PDFKit.Mixins.ImageSrc }).openImage(this.pictures.get(key)!)
+    this.images.set(key, image)
+    return image
+  }
+
   private paintPicture(picture: PictureBox, x: number, y: number, width: number, align: 'left' | 'center' | 'right'): number {
     const size = this.pictureSize(picture, width)
     if (!size) return y
@@ -341,7 +390,7 @@ class Painter {
     const start = align === 'right' ? x + width - outer : align === 'center' ? x + (width - outer) / 2 : x
     try {
       if (picture.plate) this.pdf.save().roundedRect(start, y, outer, size.height + 2 * pad, 3).fillColor('#ffffff').fill().restore()
-      this.pdf.image(this.pictures.get(sourceKey(picture))!, start + pad, y + pad, { width: size.width, height: size.height })
+      this.pdf.image(this.imageOf(sourceKey(picture)), start + pad, y + pad, { width: size.width, height: size.height })
     } catch {
       return y
     }
@@ -368,8 +417,12 @@ class Painter {
     return Math.max(...row.map((fact) => this.heightOf(fact.label.text, inner, fact.label.bold, fact.label.size) + this.heightOf(fact.value.text, inner, fact.value.bold, fact.value.size))) + top + bottom
   }
 
-  private totalsWidth(width: number): number {
-    return Math.min(this.theme.totals.width, width)
+  /** The amount's own room, the label's, and the height of the row: the label may need several lines, the amount stands on the first. */
+  private totalRow(row: TotalRow, width: number): { readonly amount: number; readonly label: number; readonly height: number } {
+    if (this.before) return { amount: 100, label: width - 100, height: row.height }
+    const amount = Math.min(this.pdf.font(this.face(true)).fontSize(row.size).widthOfString(this.say(row.value)) + 0.5, width * 0.75)
+    const label = width - amount - TOTALS_GAP
+    return { amount, label, height: row.height + this.heightOf(row.label, label, row.bold, row.size) - this.heightOf('X', label, row.bold, row.size) }
   }
 
   private contentHeight(content: Content, width: number): number {
@@ -386,11 +439,13 @@ class Painter {
       case 'facts':
         return content.rows.reduce((sum, row) => sum + this.factRow(row, width / (content.fixed ?? row.length)), 0)
       case 'totals':
-        return content.rows.reduce((sum, row) => sum + (row.strong ? this.theme.totals.bigHeight : this.theme.totals.rowHeight), 0) + this.linesHeight(content.reasons, this.totalsWidth(width))
+        return content.rows.reduce((sum, row) => sum + this.totalRow(row, content.width).height, 0) + this.linesHeight(content.reasons, content.width)
       case 'notices':
         return content.notices.reduce((sum, notice, index) => sum + this.noticeHeight(notice, width) + (index > 0 ? this.theme.notice.gap : 0), 0)
-      case 'signatures':
-        return 60
+      case 'signatures': {
+        const boxWidth = (width - SIGNATURE_GAP * (content.captions.length - 1)) / content.captions.length
+        return Math.max(60, ...(this.before ? [] : content.captions.map((caption) => 44 + this.heightOf(caption.text, boxWidth, false, caption.size))))
+      }
       case 'picture': {
         const size = this.pictureSize(content.picture, width)
         return size ? size.height + (content.picture.plate ? 8 : 0) : 0
@@ -443,7 +498,7 @@ class Painter {
         return
       }
       case 'signatures': {
-        const gap = 12
+        const gap = SIGNATURE_GAP
         const boxWidth = (width - gap * (content.captions.length - 1)) / content.captions.length
         content.captions.forEach((caption, index) => {
           const start = x + index * (boxWidth + gap)
@@ -488,19 +543,21 @@ class Painter {
 
   private paintTotals(content: Extract<Content, { type: 'totals' }>, x: number, y: number, cell: number, align: 'left' | 'center' | 'right'): void {
     const { totals } = this.theme
-    const width = this.totalsWidth(cell)
+    const { width } = content
     // The totals stand at the right edge of their cell unless the look puts them elsewhere.
     const left = align === 'center' ? x + (cell - width) / 2 : x + cell - width
     let top = y
     for (const row of content.rows) {
-      const type = row.strong ? totals.big : totals.row
-      const height = row.strong ? totals.bigHeight : totals.rowHeight
+      const { amount, label, height } = this.totalRow(row, width)
       const over = totals.rule === 'OVER'
       if (row.strong && over) this.pdf.save().moveTo(left, top + 1).lineTo(left + width, top + 1).lineWidth(1.4).strokeColor(content.ruleInk).stroke().restore()
       const at = top + (over && row.strong ? 6 : 0)
-      const amount = Math.min(width / 2, 110)
-      this.text(row.label, left, at, { bold: type.bold, size: type.size, ink: this.inkOf(type), width: width - (this.before ? 100 : amount) })
-      this.text(row.value, left + width - (this.before ? 100 : amount), at, { bold: type.bold || !this.before, size: type.size, ink: this.inkOf(type), width: this.before ? 100 : amount, align: 'right' })
+      this.text(row.label, left, at, { bold: row.bold, size: row.size, ink: row.ink, width: label })
+      if (this.before) this.text(row.value, left + width - amount, at, { bold: row.bold, size: row.size, ink: row.ink, width: amount, align: 'right' })
+      else {
+        this.pdf.font(this.face(true)).fontSize(row.size).fillColor(row.ink)
+        oneLine(this.pdf, row.value, left + width - amount, at, amount, 'right', this.paper.letters)
+      }
       top += height
       if (row.strong && !over) this.pdf.save().moveTo(left, top - 2).lineTo(left + width, top - 2).lineWidth(0.4).strokeColor(content.ruleInk).stroke().restore()
     }
@@ -539,7 +596,7 @@ class Painter {
     y = paintHead(y)
     sheet.rows.forEach((row, rowIndex) => {
       const cells = row.cells.map((cell, index) => {
-        const main = this.squeezed(columns[index]!, cell, inner(columns[index]!), typeOf(index)) ? this.heightOf('X', inner(columns[index]!), typeOf(index).bold, typeOf(index).size) : this.heightOf(cell, inner(columns[index]!), typeOf(index).bold, typeOf(index).size)
+        const main = this.oneLined(columns[index]!) ? this.heightOf('X', inner(columns[index]!), typeOf(index).bold, typeOf(index).size) : this.heightOf(cell, inner(columns[index]!), typeOf(index).bold, typeOf(index).size)
         const detail = index === sheet.main && row.detail ? this.heightOf(row.detail, inner(columns[index]!), theme.detail.bold, theme.detail.size) : 0
         return main + detail
       })
@@ -551,12 +608,12 @@ class Painter {
         const column = columns[index]!
         const type = typeOf(index)
         const top = y + theme.padTop + (this.before ? 0 : (height - theme.padTop - theme.padBottom - cells[index]!) / 2)
-        const squeezed = this.squeezed(column, cell, inner(column), type)
-        if (squeezed) {
-          pdf.font(this.face(type.bold)).fontSize(type.size).fillColor(this.inkOf(type))
+        const oneLined = this.oneLined(column)
+        if (oneLined) {
+          pdf.font(this.face(type.bold)).fontSize(fittedSize(type.size, cell, inner(column))).fillColor(this.inkOf(type))
           oneLine(pdf, cell, x + theme.padX, top, inner(column), column.align, this.paper.letters)
         }
-        const under = squeezed ? top : this.text(cell, x + theme.padX, top, { size: type.size, bold: type.bold, ink: this.inkOf(type), width: inner(column), align: column.align })
+        const under = oneLined ? top : this.text(cell, x + theme.padX, top, { size: type.size, bold: type.bold, ink: this.inkOf(type), width: inner(column), align: column.align })
         if (index === sheet.main && row.detail) this.text(row.detail, x + theme.padX, under, { size: theme.detail.size, ink: this.inkOf(theme.detail), width: inner(column), align: column.align })
         x += column.width
       })
@@ -571,9 +628,9 @@ class Painter {
     return y + theme.gapAfter
   }
 
-  /** A number too wide for its column is condensed onto its one line, never broken in two (the old page broke it). */
-  private squeezed(column: { readonly key: string }, value: string, width: number, type: Type): boolean {
-    return !this.before && NUMBERS.includes(column.key) && this.pdf.font(this.face(type.bold)).fontSize(type.size).widthOfString(this.say(value)) > width
+  /** A number stands on one line, written smaller when it is too wide for its column, never broken in two (the old page broke it). */
+  private oneLined(column: { readonly key: string }): boolean {
+    return !this.before && NUMBER_COLUMNS.includes(column.key)
   }
 
   /** A row of the sheet that is no line: a sum under the last column, all pieces under theirs. */
@@ -612,7 +669,7 @@ class Painter {
         this.text(label, right - 76, this.footTop + 4, { size: 7.5, ink: this.theme.muted, width: 76, align: 'right' })
       } else {
         let y = this.footTop + 6
-        for (const row of this.paper.foot) {
+        for (const row of this.foot) {
           this.paintRow(row, y)
           for (const cell of row.cells) {
             if (cell.content?.type !== 'page') continue

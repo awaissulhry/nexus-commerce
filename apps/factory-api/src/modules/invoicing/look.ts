@@ -10,12 +10,14 @@ import { isOwnColumn, ownWordKeys, paperOf, type Paper } from '@nexus/factory-do
 import { paperLanguageOf, type DocumentLanguage } from '@nexus/factory-domain/documents/model'
 import { invoiceCopyOf } from '@nexus/factory-domain/invoicing/document'
 import { INVOICES_MANAGE, INVOICES_VIEW } from '@nexus/factory-domain/invoicing/permissions'
+import { isSelfInvoiceDocType, SELF_INVOICE_DOC_TYPES } from '@nexus/factory-domain/invoicing/self-invoices/self-invoices'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import type { CommandCaller } from '../../core/command'
 import { actorOf } from '../../core/context'
 import { serverClock } from '../../core/time'
 import { designOf } from '../../platform/documents/looks/in-use'
-import { changeableLook, companyWearing, draftForInvoice, lookRefused, putIntoUse, readableLook, refuseLook } from '../../platform/documents/looks/looks'
+import { changeableLook, companyWearing, draftForInvoice, putIntoUse, readableLook, refuseLook, strangeAccountsIn } from '../../platform/documents/looks/looks'
+import { lookRefused } from '../../platform/documents/looks/rights'
 import { renderDocumentPdf } from '../../platform/documents/pdf'
 import { onDraft } from './drafts'
 import { issuedInvoiceOf } from './invoice-files'
@@ -54,7 +56,7 @@ export async function papersToShow(caller: CommandCaller, query: { readonly comp
           { companyId: query.companyId },
           PAPER_DOC_TYPES[query.paper],
           // A self-invoice holds what a supplier asked: no paper of ours to a customer.
-          { docType: { notIn: ['TD16', 'TD17', 'TD18', 'TD19'] } },
+          { docType: { notIn: [...SELF_INVOICE_DOC_TYPES] } },
           ...(query.partyId ? [{ buyerPartyId: query.partyId }] : []),
           ...(q ? [{ OR: [{ number: { contains: q, mode: 'insensitive' as const } }, { buyer: { legalName: { contains: q, mode: 'insensitive' as const } } }, { buyer: { tradeName: { contains: q, mode: 'insensitive' as const } } }] }] : []),
         ],
@@ -134,6 +136,9 @@ export async function putPaperWords(caller: CommandCaller, invoiceId: string, bo
   const invoice = await officeInvoice(caller, invoiceId, INVOICES_MANAGE)
   const columns = Object.keys(body.words)
   if (columns.length > 14 || columns.some((column) => !isOwnColumn(column))) throw new ValidationError('These are no columns of a look.', [{ path: 'body/words', message: 'Words go into the columns a look calls its own.' }])
+  // A person who writes a draft never writes another account on it: the paper pays to the company's own.
+  const [strange] = await strangeAccountsIn(caller, invoice.companyId, columns.flatMap((column) => Object.values(body.words[column]!)))
+  if (strange) throw new ValidationError('These words name another bank account.', [{ path: 'body/words/account', message: `These words name another bank account (${strange}). A paper names only the company's own.` }])
   return onDraft(caller, invoice, { name: 'invoices.setPaperWords', idempotencyKey, input: { invoiceId, ...body }, version: body.version }, async (tools, current) => {
     const keys = new Set(ownWordKeys((await readLines(tools.tx, current.id)).map((line) => ({ code: line.itemCode, description: line.description, size: line.size }))))
     // Words of a line the invoice no longer has go with it.
@@ -149,6 +154,7 @@ export async function putPaperWords(caller: CommandCaller, invoiceId: string, bo
 export async function draftInvoiceLook(caller: CommandCaller, invoiceId: string, idempotencyKey?: string): Promise<{ lookId: string }> {
   const invoice = await officeInvoice(caller, invoiceId, INVOICES_MANAGE)
   if (invoice.status !== 'DRAFT') throw new InvalidStateError(`The invoice is ${invoice.status}: its paper never changes any more.`)
+  if (isSelfInvoiceDocType(invoice.docType)) throw new InvalidStateError('A self-invoice is no paper to a customer: it has no look.')
   const lookId = await caller.withClient((db) => lookAtIssue(db, invoice))
   return draftForInvoice(caller, { companyId: invoice.companyId, partyId: invoice.buyerPartyId, lookId }, idempotencyKey)
 }
@@ -158,6 +164,7 @@ export async function useInvoiceLook(caller: CommandCaller, invoiceId: string, b
   const invoice = await officeInvoice(caller, invoiceId, INVOICES_MANAGE)
   const look = await changeableLook(caller, body.lookId)
   if (look.companyId !== invoice.companyId || (look.partyId !== null && look.partyId !== invoice.buyerPartyId)) throw new NotFoundError('Look not found.')
+  if (isSelfInvoiceDocType(invoice.docType)) throw new InvalidStateError('A self-invoice is no paper to a customer: it has no look.')
   if (look.usedAt !== null) throw lookRefused('NOT_A_DRAFT', 'This version is in use already.')
   await refuseLook(caller, look)
   return onDraft(caller, invoice, { name: 'invoices.useLook', idempotencyKey, input: { invoiceId, ...body }, version: body.version }, async (tools, current) => {

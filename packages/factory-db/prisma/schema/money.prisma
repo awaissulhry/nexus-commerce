@@ -154,6 +154,10 @@ model Invoice {
   /// A person's own words in the look's own columns, per column and line: { "own:rider": { "<what the line bills>": "No. 27" } }
   /// (factory-domain documents/look/papers.ts ownWordKeys). On the paper only, never in the e-invoice.
   paperWords            Json?
+  /// What else its paper said on the day it was issued and no other column keeps: the company as it prints itself, its colour, its
+  /// logo files, the account to pay to, the terms in words, where the goods went (modules/invoicing/paper-kept.ts). Written once, at
+  /// the issue; null: a draft, or issued before this was kept. A PDF made later is made from it.
+  paperKept             Json?
   /// W2b-6 (FIN-071): TD05 only, and required there: the issued invoice (TD01 or TD24) of the company and buyer it adds
   /// charges to (DatiFattureCollegate), dated on or before it.
   debitOfId             String?            @db.Uuid

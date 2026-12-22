@@ -14,6 +14,8 @@ export const manifest = defineManifest({
   'GET /documents/looks/:lookId': { audiences: ['office'], permission: 'documents.view', scope: 'record' },
   'GET /documents/looks/:lookId/preview': { audiences: ['office'], permission: 'documents.view', scope: 'record' },
   'GET /documents/looks/pictures/:companyId/:fileId': { audiences: ['office'], permission: 'documents.view', scope: 'record' },
+  'POST /documents/looks/:lookId/pictures': { audiences: ['office'], permission: 'documents.view', scope: 'record' },
+  'POST /documents/looks/:lookId/pictures/:fileId/complete': { audiences: ['office'], permission: 'documents.view', scope: 'record' },
   'POST /documents/looks': { audiences: ['office'], permission: 'documents.templates.manage', scope: 'record' },
   'PUT /documents/looks/:lookId': { audiences: ['office'], permission: 'documents.view', scope: 'record' },
   'DELETE /documents/looks/:lookId': { audiences: ['office'], permission: 'documents.view', scope: 'record' },
