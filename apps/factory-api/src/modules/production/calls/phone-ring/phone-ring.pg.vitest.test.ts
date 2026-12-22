@@ -536,6 +536,12 @@ describe('a call for help rings', () => {
     expect(rangSince().red).toEqual(['Someone is hurt'])
     await tick(1)
     expect(rangSince()).toEqual({})
+    // It rang anew, and somebody is there before the clock looks: no phone says "Someone is hurt" any more.
+    await older(sent.id, 125)
+    await runCallEscalation({ database: h.database, log: silent })
+    await ok('red', 'POST', `/production/calls/${sent.id}/here`, {})
+    await tick(0)
+    expect(Object.values(rangSince()).flat()).not.toContain('Someone is hurt')
   })
 
   it('one moment is one ring: the worker and the clock together, a job that comes twice; a job that broke after its claim rings all the same', async () => {

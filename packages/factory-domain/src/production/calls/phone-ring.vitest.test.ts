@@ -28,8 +28,10 @@ describe('does it ring at this moment', () => {
     expect(ringsNow(call('SAFETY', coming), rang(), at(60))).toBe(false)
     expect(ringsNow(call('SAFETY', { ...coming, rungAt: at(140) }), rang({ endedAt: at(20), nextRoundAt: null }), at(141))).toBe(true)
     expect(ringsNow(call('SAFETY', { ...coming, rungAt: at(140) }), rang({ rounds: 2, lastRoundAt: at(141), endedAt: at(141), nextRoundAt: null }), at(200))).toBe(false)
-    // Somebody said "I am here", and the person presses again all the same.
-    expect(ringsNow(call('SAFETY', { status: 'SEEN', comers: [comes(20, 40)], pressedAt: at(90), rungAt: at(90) }), rang({ endedAt: at(20), nextRoundAt: null }), at(91))).toBe(true)
+    // Somebody said "I am here", and the person presses again all the same: "here" counts no more (calls/ring hereSince), so it rings.
+    expect(ringsNow(call('SAFETY', { status: 'SEEN', comers: [comes(20)], pressedAt: at(90), rungAt: at(90) }), rang({ endedAt: at(20), nextRoundAt: null }), at(91))).toBe(true)
+    // It rang anew, and somebody is there before the clock looks.
+    expect(ringsNow(call('SAFETY', { status: 'SEEN', comers: [comes(20, 142)], rungAt: at(140) }), rang({ endedAt: at(20), nextRoundAt: null }), at(145))).toBe(false)
     // The last one cannot come: from the start.
     expect(ringsNow(call('SAFETY', { status: 'SEEN', rungAt: at(50) }), rang({ endedAt: at(20), nextRoundAt: null }), at(51))).toBe(true)
     for (const status of ['SOLVED', 'CANCELLED']) expect(ringsNow(call('SAFETY', { status, rungAt: at(140) }), rang(), at(141))).toBe(false)

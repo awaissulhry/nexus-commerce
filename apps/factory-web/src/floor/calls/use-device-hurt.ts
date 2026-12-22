@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { z } from 'zod'
 import { CALL_CLOSERS } from '@nexus/factory-domain/production/calls/closed'
+import { LIFE_MS } from '@nexus/factory-domain/production/calls/ring'
 import { CALL_LIMITS, CALL_STATUSES } from '@nexus/factory-domain/production/calls/rules'
 import type { ApiClient } from '../../lib/api/client'
 import { newIdempotencyKey } from '../../lib/api/client'
@@ -60,6 +61,12 @@ export interface DeviceHurt {
 
 const BEAT_MS = 15_000
 
+/**
+ * Does a press make a new call? "Call again" only rings the open one anew, so nobody has to wait after it. An old call never answers a press of
+ * now (factory-domain calls/ring), and here only its minutes are known: one that may be old counts as if the press made a new one.
+ */
+export const makesCall = (another: boolean, open: readonly { readonly minutes: number }[]): boolean => another || !open.some((call) => call.minutes * 60_000 < LIFE_MS)
+
 /** The red button where nobody is signed in: the enrolled device calls by itself, and reads how its call stands while it is open. */
 export function useDeviceHurt(input: { readonly api: ApiClient; readonly queue: FloorQueue; readonly snapshot: QueueSnapshot; readonly active: boolean; readonly online: boolean }): DeviceHurt {
   const { api, queue, snapshot, active, online } = input
@@ -91,13 +98,13 @@ export function useDeviceHurt(input: { readonly api: ApiClient; readonly queue: 
     (another: boolean) => {
       setFailed(false)
       setTelling(null)
-      setSentAt(Date.now())
+      if (makesCall(another, state?.calls ?? [])) setSentAt(Date.now())
       void queue
         .keepHurt(another)
         .catch(() => sendDeviceHurt(api, { clientEventId: newIdempotencyKey(), occurredAt: new Date().toISOString(), ...(another ? { another } : {}) }, SEND_LIMIT_MS).then(() => read()))
         .catch(() => setFailed(true))
     },
-    [api, queue, read],
+    [api, queue, read, state],
   )
   const tell = useCallback(
     async (what: 'place' | 'mistake', body: { readonly callId: string; readonly departmentId?: string }) => {
