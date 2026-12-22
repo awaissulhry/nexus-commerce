@@ -18,10 +18,10 @@ export default defineStage({
     const sales = await flow.desk('sales')
     const { page } = sales
 
-    const quote = await flow.step('sales makes the quote for GF-BRAND (contact Anna, customer ref RFQ-GOLDEN-1)', async () => {
+    const quote = await flow.step('sales makes the quote for the new brand (contact Anna, customer ref RFQ-GOLDEN-1)', async () => {
       await sales.go('/sales/quotes?new=1')
       const form = dialog(page)
-      await form.getByRole('searchbox', { name: 'Customer' }).fill(CUSTOMER.code)
+      await form.getByRole('searchbox', { name: 'Customer' }).fill(flow.state.party.code as string) // the short code the brand got when it was made
       await form.getByRole('radio', { name: new RegExp(`^${CUSTOMER.legalName.replace(/\./g, '\\.')}`) }).first().click()
       await form.getByRole('textbox', { name: 'Customer reference', exact: true }).fill('RFQ-GOLDEN-1')
       const number = /QT-\d{4}-\d{5}/.exec(await form.innerText())?.[0]
