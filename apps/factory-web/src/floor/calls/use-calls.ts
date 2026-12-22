@@ -11,7 +11,7 @@ import type { KeepsActions } from '../queue/online-first'
 import type { QueueSnapshot } from '../queue/queue'
 import { queuedView } from '../tasks/shared/queued'
 import { readCallsForMe, type CallForMe } from './api'
-import { drawnCard, firstOf, pressCard, savedCard, soundFor, ticksOf, type Cards, type CardWord, type SentAnswer, type SentAnswers } from './model'
+import { drawnCard, firstOf, openedCard, pressCard, savedCard, soundFor, ticksOf, type Cards, type CardWord, type SentAnswer, type SentAnswers } from './model'
 
 /** Read again on this beat while the screen is in view: a hint can be missed, and who hears a call changes with who is signed in. */
 const REREAD_MS = 30_000
@@ -68,6 +68,8 @@ export function useCallsForMe(input: { readonly api: ApiClient; readonly queue: 
     setCards(next)
   }, [])
   const [tapped, setTapped] = useState<string | null>(null)
+  const tappedNow = useRef(tapped)
+  tappedNow.current = tapped
   const [opened, setOpened] = useState<OpenedCall | null>(null)
   const last = useRef<{ readonly person: string; readonly calls: readonly CallForMe[] } | null>(null)
   const latest = useRef(snapshot)
@@ -150,7 +152,13 @@ export function useCallsForMe(input: { readonly api: ApiClient; readonly queue: 
     },
     [queue, feedback, keepCards, keepPressed],
   )
-  const drawn = useCallback((callId: string) => keepCards(drawnCard(cardsNow.current, callId, Date.now())), [keepCards])
+  const drawn = useCallback(
+    (callId: string) => {
+      const untouched = tappedNow.current === callId && pressedNow.current[callId] === undefined && last.current?.calls.some((call) => call.id === callId && !call.mine) === true
+      keepCards((untouched ? openedCard : drawnCard)(cardsNow.current, callId, Date.now()))
+    },
+    [keepCards],
+  )
 
   const heard = person !== null && read?.person === person ? read.calls : NONE
   const calls = useMemo(() => firstOf(heard, tapped), [heard, tapped])

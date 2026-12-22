@@ -7,7 +7,7 @@ import { FloorWordsProvider } from '../../lib/floor-words/provider'
 import type { FloorLocale } from '../../lib/i18n/locales'
 import type { CallForMe } from '../calls/api'
 import { phonesLineOf } from '../calls/heard'
-import { firstOf } from '../calls/model'
+import { drawnCard, firstOf, openedCard, PRESS_PAUSE_MS, pressCard, savedCard, type Cards } from '../calls/model'
 import { HeardLine } from '../calls/view/HeardLine'
 import { FLOOR_NAMESPACES } from '../tasks/routes'
 import type { PhoneAlarm } from './api'
@@ -59,7 +59,7 @@ describe('what this phone can do', () => {
   })
 
   it('Me has a tile only where there is something to say', () => {
-    expect((['none', 'notReady', 'on', 'offer', 'denied', 'home', 'cannot'] as const).map(tileOf)).toEqual([null, null, 'on', 'off', 'broken', 'broken', 'broken'])
+    expect((['none', 'notReady', 'on', 'offer', 'denied', 'home', 'cannot'] as const).map(tileOf)).toEqual([null, 'broken', 'on', 'off', 'broken', 'broken', 'broken'])
   })
 })
 
@@ -120,4 +120,21 @@ it('the call of a touched notice stands first, but never before a person who is 
   expect(firstOf([one('h1', true), one('h2', true)], 'h2').map((call) => call.id)).toEqual(['h2', 'h1'])
   expect(firstOf(calls, 'gone')).toBe(calls)
   expect(firstOf(calls, null)).toBe(calls)
+})
+
+describe('the first press on a call that was opened from its notice', () => {
+  const call = { id: 'c', group: null, hurt: true, mine: false, type: { code: 'SAFETY' } } as unknown as CallForMe
+  const press = (cards: Cards, at: number) => pressCard(cards, call, undefined, 'coming', at)
+  it('counts at once, however often the page was drawn; on a card that came by itself only after the pause (the tap was meant for what stood there before)', () => {
+    expect(press(openedCard({}, 'c', 10_000), 10_050)?.send).toBe('ON_THE_WAY')
+    expect(press(openedCard(openedCard({}, 'c', 10_000), 'c', 10_020), 10_050)?.send).toBe('ON_THE_WAY')
+    expect(press(drawnCard({}, 'c', 10_000), 10_050)).toBeNull()
+    expect(press(drawnCard({}, 'c', 10_000), 10_000 + PRESS_PAUSE_MS)?.send).toBe('ON_THE_WAY')
+  })
+  it('and still two taps are one', () => {
+    const first = press(openedCard({}, 'c', 10_000), 10_050)!
+    expect(press(savedCard(first.cards, 'c'), 10_300)).toBeNull()
+    // Drawn once more while the answer is being kept: the pause holds.
+    expect(press(openedCard(first.cards, 'c', 10_100), 10_300)).toBeNull()
+  })
 })

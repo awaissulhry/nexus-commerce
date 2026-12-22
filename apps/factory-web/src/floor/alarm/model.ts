@@ -58,5 +58,5 @@ export type AlarmStep =
 /** How long a test ring may take before the page says that nothing came. */
 export const TEST_WAIT_MS = 15_000
 
-/** Me › the tile's word. */
-export const tileOf = (standing: AlarmStanding): 'on' | 'off' | 'broken' | null => (standing === 'none' || standing === 'notReady' ? null : standing === 'on' ? 'on' : standing === 'offer' ? 'off' : 'broken')
+/** Me › the tile's word; null: no tile (no call goes to them). A factory without the keys has it too: a phone that never rings says so. */
+export const tileOf = (standing: AlarmStanding): 'on' | 'off' | 'broken' | null => (standing === 'none' ? null : standing === 'on' ? 'on' : standing === 'offer' ? 'off' : 'broken')

@@ -73,6 +73,13 @@ export function pressCard(cards: Cards, call: Pick<CallForMe, 'id' | 'group' | '
 /** The card's buttons stand on the screen since now: the pause counts from here, however late the answer came. */
 export const drawnCard = (cards: Cards, callId: string, now: number): Cards => ({ ...cards, [callId]: { stage: cards[callId]?.stage ?? null, saving: cards[callId]?.saving ?? false, at: now } })
 
+/**
+ * The same for the call whose notice was touched, while nothing of it was pressed yet: its person came for this very button, so their first
+ * press counts at once, however often the page is drawn. A press that is thrown away there would send them running while everybody else is
+ * still being called.
+ */
+export const openedCard = (cards: Cards, callId: string, now: number): Cards => drawnCard(cards, callId, cards[callId]?.saving ? now : now - PRESS_PAUSE_MS)
+
 /** The answer of this card is kept on the phone, or could not be: the card takes a press again. */
 export const savedCard = (cards: Cards, callId: string): Cards => (cards[callId] ? { ...cards, [callId]: { ...cards[callId], saving: false } } : cards)
 

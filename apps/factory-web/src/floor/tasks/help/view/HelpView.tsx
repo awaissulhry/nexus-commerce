@@ -31,6 +31,7 @@ import { ClosedHurt } from '../../../calls/view/ClosedHurt'
 import { HeardLine } from '../../../calls/view/HeardLine'
 import { NotSentYet } from '../../../calls/view/NotSentYet'
 import { NumberLine } from '../../../calls/view/NumberLine'
+import { useUnanswered } from '../../../calls/use-unanswered'
 import '../help.css'
 import { useDataLanguage } from '../../../../lib/floor-words/data-words'
 
@@ -411,11 +412,13 @@ function CallCard({ call, step, asOf, online, number, departments, send, t, loca
   const name = coming ? whoWords(coming.who, t) : null
   const follow = followUpOf(call.type)
   const asked = callAskWords(call, locale, lang)
+  const unanswered = useUnanswered(isPerPersonCode(call.type.code) ? call.sentAt : null, call.status)
   return (
     <div className="fw-floor-stack">
       {/* What a waiting person looks for stands over the card: who has it (or that nobody has), then the one question. */}
       <HeardLine call={{ status: call.status, heard: call.heard, seenBy: call.coming?.step === 'SEEN' ? (call.coming.by?.name ?? null) : null }} hurtSince={isPerPersonCode(call.type.code) ? call.sentAt : null} emergency={number} comes={coming?.step === 'ON_THE_WAY' ? name : null} />
-      {call.type.code === HURT_TILE.type.code ? <NumberLine number={number} /> : null}
+      {/* The line above says the number itself while nobody has answered. */}
+      {call.type.code === HURT_TILE.type.code && !unanswered ? <NumberLine number={number} /> : null}
       {step.done ? <TaskLine tone="success" icon={<Check />}>{t(step.done === 'ask' ? 'ask.done' : step.done === 'place' ? 'place.done' : 'details.done')}</TaskLine> : null}
       {asksPlace(call) ? <WhereAreYou departments={departments} placing={step.placing ?? null} online={online} send={send} t={t} /> : null}
       <FloorCard
