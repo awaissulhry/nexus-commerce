@@ -54,7 +54,7 @@ export async function closeBox(callers: PackCallers & { readonly system: (tenant
   }
   return {
     closed: { boxId: closed.parcelId, box: closed.cartonNumber, boxes: closed.cartonCount, pieces: closed.garments, overweight: closed.warnings.includes('OVERWEIGHT') },
-    label: { printed: marks.printed, jobs: [...marks.jobIds.map((jobId) => ({ jobId, boxId: closed.parcelId })), ...again.filter((job) => job.parcelId !== closed.parcelId).map((job) => ({ jobId: job.jobId, boxId: job.parcelId }))], problem: marks.problem?.message ?? null },
+    label: { printed: marks.printed, jobs: [...marks.jobIds.map((jobId) => ({ jobId, boxId: closed.parcelId })), ...again.filter((job) => job.parcelId !== closed.parcelId).map((job) => ({ jobId: job.jobId, boxId: job.parcelId }))], problem: marks.problem?.code ?? null },
     baskets,
     packed,
     problem,

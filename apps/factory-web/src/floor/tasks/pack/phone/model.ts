@@ -34,6 +34,9 @@ export const CARTON_SCAN = 'shipping.carton.scan'
 /** The scans of this shipment that still wait on the phone, the oldest first. */
 export const keptScans = (items: readonly QueueItem[], shipmentId: string): QueueItem[] => items.filter((item) => item.kind === CARTON_SCAN && item.payload.shipmentId === shipmentId && item.recordedAt === null && item.refusal === null)
 
+/** Kept scans of this shipment the office refused when they arrived: the page says why, as for a scan of now. */
+export const refusedScans = (items: readonly QueueItem[], shipmentId: string): QueueItem[] => items.filter((item) => item.kind === CARTON_SCAN && item.payload.shipmentId === shipmentId && item.state === 'refused')
+
 const upper = (code: unknown): string => String(code ?? '').trim().toUpperCase()
 const names = (code: string): readonly string[] => [upper(code), upper(basketNameOf(code))]
 
@@ -141,8 +144,9 @@ export type WrongCode = (typeof WRONG_CODES)[number] | 'other' | 'offline' | 'un
 /** Not wrong at all: the piece is in, the packer goes on. */
 export const HARMLESS: readonly WrongCode[] = ['BASKET_IN_CARTON', 'ALREADY_PACKED']
 
+export const wrongOfCode = (code: string): WrongCode => ((WRONG_CODES as readonly string[]).includes(code) ? (code as WrongCode) : 'other')
 export function wrongOf(problem: TaskProblem): WrongCode {
-  if (problem.kind === 'refused') return (WRONG_CODES as readonly string[]).includes(problem.code) ? (problem.code as WrongCode) : 'other'
+  if (problem.kind === 'refused') return wrongOfCode(problem.code)
   if (problem.kind === 'offline') return 'offline'
   return problem.kind === 'conflict' || problem.kind === 'notFound' || problem.kind === 'invalid' ? 'other' : 'unavailable'
 }
@@ -177,6 +181,10 @@ export function labelState(input: { readonly current: boolean; readonly job: Job
   if (input.job === 'QUEUED' || input.job === 'SENT') return 'printing'
   return input.job === 'PRINTED' || input.current ? 'printed' : 'failed'
 }
+
+/** Why a label did not print, by the server's code: the words are the phone's. */
+export const LABEL_PROBLEMS = ['validation_failed', 'invalid_state', 'forbidden', 'conflict'] as const
+export const labelProblemOf = (code: string | null): (typeof LABEL_PROBLEMS)[number] | 'other' => ((LABEL_PROBLEMS as readonly (string | null)[]).includes(code) ? (code as (typeof LABEL_PROBLEMS)[number]) : 'other')
 
 export type DayWord = 'today' | 'late' | 'day' | 'none'
 export const dayWord = (day: string | null, today: string): DayWord => (day === null ? 'none' : day === today ? 'today' : day < today ? 'late' : 'day')

@@ -14,8 +14,8 @@
     "waits_other": "{count} aspettano fino al {day}",
     "notReady_one": "{count} non è pronto",
     "notReady_other": "{count} non sono pronti",
-    "paper": "Manca un documento: lo fa {name}",
-    "paperOffice": "Manca un documento: lo fa l'ufficio",
+    "paper": "Manca un documento: {name}",
+    "paperOffice": "Manca un documento: ufficio",
     "hold": "In attesa",
     "packs": "{name} lo sta imballando",
     "packsHidden": "Qualcuno lo sta imballando",
@@ -221,7 +221,14 @@
     "sentToPrinter": "Inviato alla stampante.",
     "tell": "L'ufficio non sa ancora che è imballato",
     "tellHow": "Tutti i colli sono chiusi. Premi una volta, poi l'ufficio spedisce.",
-    "tellDo": "È imballato"
+    "tellDo": "È imballato",
+    "why": {
+      "validation_failed": "Non è stata stampata: qui non c'è una stampante di etichette, o le etichette sono troppo piccole. Fai un PDF.",
+      "invalid_state": "Non è stata stampata: la stampante ora non prende niente. Fai un PDF, o riprova dopo.",
+      "forbidden": "Non è stata stampata: il tuo ruolo qui non stampa etichette. Chiedi al capo squadra.",
+      "conflict": "Non è stata stampata: il collo è cambiato. Stampala di nuovo.",
+      "other": "Non è stata stampata. Stampala di nuovo, o fai un PDF."
+    }
   },
   "courier": {
     "title": "Scansiona l'adesivo del corriere",

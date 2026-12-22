@@ -103,7 +103,8 @@ export const closeBoxContract = defineContract({
   response: {
     200: output({
       closed: output({ boxId: id(), box: z.number().int(), boxes: z.number().int(), pieces: z.number().int(), overweight: z.boolean() }),
-      /** Its label's print job first; then the labels of earlier boxes that printed again because the number of boxes changed. */
+      /** Its label's print job first; then the labels of earlier boxes that printed again because the number of boxes changed. `problem`: the code of
+       *  why nothing was printed (no printer, or one that takes no jobs): the phone words it. */
       label: output({ printed: z.boolean(), jobs: z.array(output({ jobId: id(), boxId: id() })), problem: z.string().nullable() }),
       /** The baskets whose step Packing ended with it, and those where it could not (each with why). */
       baskets: output({ finished: z.number().int(), open: z.array(output({ code: z.string(), words: z.string() })) }),

@@ -14,8 +14,8 @@
     "waits_other": "{count} wait until {day}",
     "notReady_one": "{count} is not ready",
     "notReady_other": "{count} are not ready",
-    "paper": "Paper missing: {name} makes it",
-    "paperOffice": "Paper missing: the office makes it",
+    "paper": "Paper missing: {name}",
+    "paperOffice": "Paper missing: office",
     "hold": "On hold",
     "packs": "{name} packs it now",
     "packsHidden": "Somebody packs it now",
@@ -221,7 +221,14 @@
     "sentToPrinter": "Sent to the printer.",
     "tell": "The office does not know yet that it is packed",
     "tellHow": "Every box is closed. Press once, then the office sends it.",
-    "tellDo": "It is packed"
+    "tellDo": "It is packed",
+    "why": {
+      "validation_failed": "It did not print: no label printer here, or its labels are too small. Make a PDF.",
+      "invalid_state": "It did not print: the printer takes nothing now. Make a PDF, or try later.",
+      "forbidden": "It did not print: your role prints no labels here. Ask your team leader.",
+      "conflict": "It did not print: the box changed. Print it again.",
+      "other": "It did not print. Print it again, or make a PDF."
+    }
   },
   "courier": {
     "title": "Scan the courier's sticker",

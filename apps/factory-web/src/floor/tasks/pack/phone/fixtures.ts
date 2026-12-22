@@ -172,7 +172,7 @@ export function model(boxPage: BoxPage | null, extra: Extra = {}): BoxViewModel 
     other: { line: null, busy: false, problem: null },
     takeOut: null,
     courier: { open: false, busy: false, problem: null },
-    done: boxPage ? { box: boxPage.box, boxes: closedBoxes(boxPage.bench).map((entry) => ({ carton: entry, label: labels[entry.id] ?? labelState({ current: entry.marksCurrent, job: null, problem: false }) })), fresh, online, busy: null, rtl: rest.rtl ?? false, locale: rest.locale ?? 'en', notes } : null,
+    done: boxPage ? { box: boxPage.box, boxes: closedBoxes(boxPage.bench).map((entry) => ({ carton: entry, label: labels[entry.id] ?? labelState({ current: entry.marksCurrent, job: null, problem: false }), why: labels[entry.id] === 'failed' ? 'validation_failed' : null })), fresh, online, busy: null, rtl: rest.rtl ?? false, locale: rest.locale ?? 'en', notes } : null,
     undo: null,
     busy: false,
     now: NOW,

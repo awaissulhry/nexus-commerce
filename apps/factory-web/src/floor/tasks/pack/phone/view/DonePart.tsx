@@ -19,7 +19,7 @@ import './box.css'
 export interface DoneModel {
   readonly box: Box
   /** The closed boxes, the newest first, each with its label's state. */
-  readonly boxes: readonly { readonly carton: BenchCarton; readonly label: LabelState }[]
+  readonly boxes: readonly { readonly carton: BenchCarton; readonly label: LabelState; /** The label did not print: why, a key of `done.why`. */ readonly why?: string | null }[]
   /** Just closed: the head says so and shows the label to put on; else the head says that it waits. */
   readonly fresh: boolean
   readonly online: boolean
@@ -81,13 +81,13 @@ export function DonePart({ model, t, onAction }: { readonly model: DoneModel; re
         </section>
       ) : null}
       <ul className="fw-px-rows">
-        {boxes.map(({ carton, label }) => (
+        {boxes.map(({ carton, label, why }) => (
           <Row
             key={carton.id}
             icon={label === 'failed' ? <CircleAlert /> : label === 'printing' ? <Printer /> : <Check />}
             tone={label === 'failed' ? 'bad' : label === 'printed' ? 'good' : 'plain'}
             title={several ? t('done.labelNo', { box: carton.seq }) : t('done.label')}
-            note={t(`done.${label}`)}
+            note={label === 'failed' && why ? t(`done.why.${why}`) : t(`done.${label}`)}
             end={
               <>
                 <FloorButton size="md" variant="secondary" icon={<Printer />} heldReason={held} onClick={() => onAction({ type: 'printAgain', boxId: carton.id })}>

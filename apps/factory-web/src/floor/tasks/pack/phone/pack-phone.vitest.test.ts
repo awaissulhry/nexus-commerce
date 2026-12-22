@@ -15,7 +15,7 @@ import { FLOOR_NAMESPACES } from '../../routes'
 import type { BoxPage } from './api'
 import { BOXES, carton, designScreen, GLOVE, JERSEY, PACK, PACKAGING, page, shut, SUIT } from './fixtures'
 import { boxesReadAgainOn } from './live'
-import { boxSizes, dayWord, HARMLESS, keptScans, labelState, lineOfPiece, nextBox, packageRows, pieceRows, progressOf, stageOf, tooHeavy, weightKg, WRONG_CODES, wrongOf } from './model'
+import { boxSizes, dayWord, HARMLESS, keptScans, LABEL_PROBLEMS, labelProblemOf, labelState, lineOfPiece, nextBox, packageRows, pieceRows, progressOf, refusedScans, stageOf, tooHeavy, weightKg, WRONG_CODES, wrongOf } from './model'
 
 /** Packing on the phone: the page's rules, worked out by hand, and every case of its screen in the floor's three languages. */
 
@@ -33,8 +33,9 @@ describe('the pieces of a box', () => {
     expect(pieceRows(open.box, [kept('BN-DEMO-0466J1-7')])[0]!.saved).toBe(0)
   })
   it('keeps only this box\'s own scans that nobody answered yet', () => {
-    const items = [kept('A'), kept('B', { recordedAt: '2026-12-22T09:00:00.000Z' } as Partial<QueueItem>), kept('C', { refusal: { code: 'X' } } as unknown as Partial<QueueItem>), { ...kept('D'), payload: { shipmentId: 'box-2', code: 'D' } } as QueueItem, { ...kept('E'), kind: 'production.scan.report' } as unknown as QueueItem]
+    const items = [kept('A'), kept('B', { recordedAt: '2026-12-22T09:00:00.000Z' } as Partial<QueueItem>), kept('C', { state: 'refused', refusal: { code: 'X' } } as unknown as Partial<QueueItem>), { ...kept('D'), payload: { shipmentId: 'box-2', code: 'D' } } as QueueItem, { ...kept('E'), kind: 'production.scan.report' } as unknown as QueueItem]
     expect(keptScans(items, 'box-1').map((item) => item.payload.code)).toEqual(['A'])
+    expect(refusedScans(items, 'box-1').map((item) => item.payload.code)).toEqual(['C'])
   })
   it('draws one bar for each piece, twelve at most, and a striped one for what waits', () => {
     expect(progressOf({ pieces: 3, packed: 1, waits: null }).bars).toEqual(['in', 'out', 'out'])
@@ -107,6 +108,10 @@ describe('the customer\'s package', () => {
 describe('small things', () => {
   it('a label is printed, on its way, or not printed', () => {
     expect([labelState({ current: true, job: null, problem: false }), labelState({ current: true, job: 'SENT', problem: false }), labelState({ current: true, job: 'FAILED', problem: false }), labelState({ current: false, job: null, problem: false }), labelState({ current: true, job: null, problem: true })]).toEqual(['printed', 'printing', 'failed', 'failed', 'failed'])
+  })
+  it('why a label did not print has words for each code, and for one nobody knows', () => {
+    expect([labelProblemOf('invalid_state'), labelProblemOf('something_new'), labelProblemOf(null)]).toEqual(['invalid_state', 'other', 'other'])
+    for (const code of [...LABEL_PROBLEMS, 'other']) expect(CATALOGUE.en['floor-box']![`done.why.${code}`], code).toBeTruthy()
   })
   it('a day is today, late or its date', () => {
     expect([dayWord('2026-12-22', '2026-12-22'), dayWord('2026-12-21', '2026-12-22'), dayWord('2026-12-23', '2026-12-22'), dayWord(null, '2026-12-22')]).toEqual(['today', 'late', 'day', 'none'])

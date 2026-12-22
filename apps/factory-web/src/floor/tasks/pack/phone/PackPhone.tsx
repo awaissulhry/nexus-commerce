@@ -47,7 +47,7 @@ import {
   type PieceInHand,
 } from './api'
 import { BOXES_PAUSE_MS, boxesReadAgainOn } from './live'
-import { CARTON_SCAN, closedBoxes, HARMLESS, keptScans, labelState, lineOfPiece, nextBox, openBoxOf, pieceRef, pieceRows, stageOf, wrongOf, type PieceRow, type WrongCode } from './model'
+import { CARTON_SCAN, closedBoxes, HARMLESS, keptScans, labelProblemOf, labelState, lineOfPiece, nextBox, openBoxOf, pieceRef, pieceRows, refusedScans, stageOf, wrongOf, wrongOfCode, type PieceRow, type WrongCode } from './model'
 import type { CameraSaid } from './view/PackCamera'
 import { BOX_NS } from './view/parts'
 import { BoxView, type BoxAction, type BoxViewModel } from './view/BoxView'
@@ -106,7 +106,7 @@ export function PackPhone() {
   const [photo, setPhoto] = useState<{ readonly open: boolean; readonly busy: boolean; readonly failed: string | null }>({ open: false, busy: false, failed: null })
   const [fresh, setFresh] = useState(false)
   const [notes, setNotes] = useState<readonly string[]>([])
-  const [jobs, setJobs] = useState<Readonly<Record<string, { readonly id: string | null; readonly status: JobStatus | null; readonly problem: boolean }>>>({})
+  const [jobs, setJobs] = useState<Readonly<Record<string, { readonly id: string | null; readonly status: JobStatus | null; readonly problem: boolean; readonly why?: string | null }>>>({})
   const [back, setBack] = useState<Back | null>(null)
   const [now, setNow] = useState(() => Date.now())
 
@@ -118,6 +118,7 @@ export function PackPhone() {
   /** The packer closed the weight window by hand: it does not open by itself again until something changes in the box. */
   const weightLeft = useRef<string | null>(null)
   const mine = useRef(false)
+  const wrongRef = useRef<(code: WrongCode) => void>(() => undefined)
 
   const kept = useMemo(() => (shipmentId ? keptScans(queueSnapshot.items, shipmentId) : []), [queueSnapshot.items, shipmentId])
   const rows = useMemo(() => (page ? pieceRows(page.box, kept) : []), [page, kept])
@@ -238,6 +239,20 @@ export function PackPhone() {
     const every = window.setInterval(() => (document.visibilityState === 'visible' ? soon() : undefined), EVERY_MS)
     return () => window.clearInterval(every)
   }, [online, can, soon])
+  // A kept scan the office refused when it arrived is said as a scan of now; those refused before the page opened stand in the queue's page.
+  const refusedBefore = useRef<{ readonly box: string | null; readonly ids: Set<string> } | null>(null)
+  useEffect(() => {
+    if (!shipmentId || !queueSnapshot.ready) return
+    const refused = refusedScans(queueSnapshot.items, shipmentId)
+    if (refusedBefore.current?.box !== shipmentId) {
+      refusedBefore.current = { box: shipmentId, ids: new Set(refused.map((item) => item.clientEventId)) }
+      return
+    }
+    const fresh = refused.filter((item) => !refusedBefore.current!.ids.has(item.clientEventId))
+    for (const item of fresh) refusedBefore.current.ids.add(item.clientEventId)
+    const last = fresh.at(-1)
+    if (last?.refusal) wrongRef.current(wrongOfCode(last.refusal.code))
+  }, [queueSnapshot, shipmentId])
   // The network is back, or a scan kept here was recorded or refused: what the office holds is read again.
   const keptBefore = useRef(0)
   useEffect(() => {
@@ -290,6 +305,8 @@ export function PackPhone() {
     const words = hand?.fits === 'SAME' || hand?.fits === 'OTHER' ? hand.fits : code
     say(HARMLESS.includes(code) ? 'good' : 'bad', t(`wrong.${words}.title`), t(`wrong.${words}.body`))
   }
+
+  wrongRef.current = wrong
 
   const openByLabel = async (code: string): Promise<boolean> => {
     const answer = await floorRead(api, '/shipping/cartons/scan', { query: { code }, schema: cartonOfCode })
@@ -384,7 +401,7 @@ export function PackPhone() {
     const value = answer.value
     setWeight({ open: false, busy: false, problem: null })
     show({ today: value.today, box: value.box, bench: value.bench })
-    setJobs((before) => ({ ...before, [value.closed.boxId]: { id: value.label.jobs[0]?.jobId ?? null, status: value.label.printed ? 'QUEUED' : null, problem: !value.label.printed }, ...Object.fromEntries(value.label.jobs.slice(1).map((job) => [job.boxId, { id: job.jobId, status: 'QUEUED' as const, problem: false }])) }))
+    setJobs((before) => ({ ...before, [value.closed.boxId]: { id: value.label.jobs[0]?.jobId ?? null, status: value.label.printed ? 'QUEUED' : null, problem: !value.label.printed, why: value.label.printed ? null : labelProblemOf(value.label.problem) }, ...Object.fromEntries(value.label.jobs.slice(1).map((job) => [job.boxId, { id: job.jobId, status: 'QUEUED' as const, problem: false }])) }))
     setNotes([
       ...value.label.jobs.slice(1).map((job) => t('done.labelAgain', { box: value.bench.cartons.find((carton) => carton.id === job.boxId)?.seq ?? '' })),
       ...(value.problem ? [t('done.notPacked', { words: value.problem })] : []),
@@ -629,7 +646,7 @@ export function PackPhone() {
         done: page
           ? {
               box: page.box,
-              boxes: closed.map((carton) => ({ carton, label: labelState({ current: carton.marksCurrent, job: jobs[carton.id]?.status ?? null, problem: jobs[carton.id]?.problem ?? false }) })),
+              boxes: closed.map((carton) => ({ carton, label: labelState({ current: carton.marksCurrent, job: jobs[carton.id]?.status ?? null, problem: jobs[carton.id]?.problem ?? false }), why: jobs[carton.id]?.why ?? null })),
               fresh,
               online,
               busy: busy ? t('box.wait') : null,
