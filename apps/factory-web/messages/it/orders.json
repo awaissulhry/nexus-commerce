@@ -256,7 +256,9 @@
       "shipDraft": "La spedizione {number} è una bozza: imballala",
       "shipPacked": "La spedizione {number} è imballata: inviala",
       "shipHeld": "La spedizione {number} è in pausa: {why}",
-      "shipHeldBare": "La spedizione {number} è in pausa"
+      "shipHeldBare": "La spedizione {number} è in pausa",
+      "printStops_one": "La stampa aspetta: {count} cosa la ferma",
+      "printStops_other": "La stampa aspetta: {count} cose la fermano"
     },
     "door": {
       "hold": "Apri il blocco",
@@ -424,7 +426,8 @@
   "chain": {
     "quoteValue": "{number} v{revision}",
     "noQuote": "Inserito dall'ufficio",
-    "fromRequest": "Creato dalla richiesta {number} (senza preventivo)"
+    "fromRequest": "Creato dalla richiesta {number} (senza preventivo)",
+    "fromPortal": "Inviato dal cliente nel portale: nessun preventivo prima"
   },
   "gate": {
     "state": {

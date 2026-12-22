@@ -1,4 +1,4 @@
-import { inLanguage } from '@nexus/factory-domain/threads/two-languages'
+import { questionIn } from '@nexus/factory-domain/approvals-out/own-questions'
 import { isAnswered, KIND_RULES, type ApprovalKind, type ApprovalLocale, type ApprovalStatus } from '@nexus/factory-domain/approvals-out/kinds'
 import { COUNTER_OFFER_RECORD } from '@nexus/factory-domain/approvals-out/kinds' // F-PR-16
 import { answerHeld, decidedForPartyPageWords, priceFactsPart, decidedForPartyWords, decidedWords, reversedWords, withReversalWords } from '@nexus/factory-domain/approvals-out/rules'
@@ -49,7 +49,7 @@ export async function partnerPage(system: CommandCaller, row: PartnerRow, locale
       files,
       recordHeld: recordHeld === null ? null : refs.own(recordHeld),
       // gh-s1-walk2-order (E16, S5's walk 2): the question too — "…the design of order SO-2026-0001" read "#16" everywhere else.
-      question: inLanguage(refs.own(row.question), locale), // a design's question holds both languages: the reader's own
+      question: refs.own(questionIn(row.question, locale)), // the app's own question, and a design's in both languages: the reader's own
     }
     // ---- end F-PR-16
   })

@@ -121,6 +121,8 @@ export async function printStartPreview(caller: CommandCaller, orderId: string) 
         picture: pictureOf(line.id),
       }
     })
+    // Who gets the work: the teams this order was given to, the one in charge first. None: each team of the site can take it.
+    const teams = await db.orderTeam.findMany({ where: { salesOrderId: order.id, endedAt: null }, select: { inCharge: true, team: { select: { name: true } } }, orderBy: [{ inCharge: 'desc' }, { createdAt: 'asc' }, { id: 'asc' }] })
     const designWaits = await designWaitsOf(db, order.id, lines.map((line) => line.id))
     // owb-ss-lm2b: "Printed again before" — the last three prints again, newest first (who, when, why, how many pages and cards).
     const agains = prints.filter((row) => row.kind === 'AGAIN').slice(-3).reverse()
@@ -151,6 +153,7 @@ export async function printStartPreview(caller: CommandCaller, orderId: string) 
       placed: placedCount(pages.filter((page) => page.fileId !== null)),
       floorFiles: floorFiles.map((file) => ({ ...file, lineIds: [...file.lineIds], name: opensFiles ? file.name : null })),
       designWaits,
+      teams: teams.map((row) => ({ name: row.team.name, inCharge: row.inCharge })),
       printedAgain: agains.map((row) => ({ at: toUtcIso(row.createdAt), by: row.createdById ? (printers.get(row.createdById) ?? null) : null, reason: row.reason ?? 'ONE_MORE_COPY', note: row.note, pages: row.pages.length, cards: row.cards.length })),
       card: { customerCode: floorCustomer(party ? [party] : []) ?? '', dueDate: due ? due.toISOString().slice(0, 10) : null },
       onlyTeam: onlyTeam ? { id: onlyTeam.id, name: onlyTeam.name } : null,

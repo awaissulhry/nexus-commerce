@@ -55,7 +55,7 @@
     "reasonAnyway": "Perché parti comunque?",
     "reasonHint": "Lo storico tiene queste parole con l’avvio.",
     "problem": {
-      "REVISION": "Nessuna revisione del modello rilasciata: rilasciane una in Prodotti › Prodotti › Versioni e modifiche.",
+      "REVISION": "Nessuna versione rilasciata: rilasciala nella pagina del prodotto, in Versioni.",
       "LABEL_TEMPLATE": "L'etichetta del capo manca o non è attiva: impostala in Conformità › Etichette e marcature.",
       "WORK_CENTRES": "Alla sede manca un centro di lavoro attivo per alcune fasi.",
       "BOM": "La distinta non copre ogni taglia e variante: serve una nuova revisione.",
@@ -177,7 +177,12 @@
       "atCutting": "Stampato. I cartellini dei cesti si stampano al taglio.",
       "undone": "L’inizio è annullato. I fogli stampati non valgono più."
     },
-    "alsoOpen": "Aperto anche questo: dirai di sì quando niente la ferma più"
+    "alsoOpen": "Aperto anche questo: dirai di sì quando niente la ferma più",
+    "teams": {
+      "to": "Il lavoro va a: {names}.",
+      "inCharge": "{name} (responsabile)",
+      "none": "Nessuna squadra ha ancora questo ordine: ogni squadra può prenderlo."
+    }
   },
   "held": {
     "noRight": "Il tuo ruolo non stampa e non avvia il lavoro",

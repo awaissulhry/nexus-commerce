@@ -304,3 +304,13 @@ describe('owr-s2-f3: the words, en + it; the page wiring', () => {
     expect(read('../view/overview/RequestsCard.tsx')).not.toContain('REQUESTS_SHOWN')
   })
 })
+
+describe('only what must be drawn waits for a mockup', () => {
+  const line = (over: Record<string, unknown>) => ({ id: 'l-1', kind: 'SIZE_GRID', closedShort: false, quantity: 2, sizes: [{ size: '50', quantity: 2 }], hasMockup: false, ...over }) as never
+  it('a product as it is waits for none; the customer’s own design does; an older read without the answer waits as before', () => {
+    const count = (over: Record<string, unknown>) => waitingLinesOf({ lines: [line(over)], life: 'CONFIRMED' }).length
+    expect([count({ mustBeDrawn: false }), count({ mustBeDrawn: true }), count({}), count({ mustBeDrawn: true, hasMockup: true })]).toEqual([0, 1, 1, 0])
+    // Its sizes that are still open wait all the same.
+    expect(count({ mustBeDrawn: false, sizes: [{ size: null }] })).toBe(1)
+  })
+})

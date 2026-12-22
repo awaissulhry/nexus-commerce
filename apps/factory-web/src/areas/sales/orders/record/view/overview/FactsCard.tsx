@@ -17,6 +17,7 @@ import { dayInstant, readOnlyOnPage, type Phrase } from '../../../model'
 import { isFinal } from '../../../model' // owb-of5: a closed or cancelled order is not restricted any more
 import { CardInfo, RestrictDoor } from './FlowParts' // owr-s2-16: the card's ⓘ; Restrict on the floor / Open it to the department in the head
 import { NAMESPACE as DEPTH } from '../../../depth/model'
+import { sentByCustomer } from '../../overview/linked'
 import { factsDoorsOf, incotermOf, languageOf, madeOf, shipToFactOf } from '../../overview/facts'
 import { deliveryWayOf, orderPiecesOf } from '../../overview/facts' // owr-s2-4 step 2 (O9)
 import { orderMaterialsOf } from '../../lines-table' // owr-s2-16b: the lines' materials (the read's owr-s2-2 field)
@@ -230,7 +231,7 @@ function Facts({ order, model, actions, links, customFields }: FactsCardProps) {
                   {model.madeFrom.number}
                 </Link>
               ) : (
-                f('tb.facts.office')
+                f(sentByCustomer(order) ? 'tb.facts.portal' : 'tb.facts.office', { name: order.chain.portalOrder?.sentBy ?? '' })
               )}
             </dd>
           </div>

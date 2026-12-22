@@ -59,7 +59,10 @@
     "printed": "Stampato e avviato: l’ordine passa da solo a In produzione.",
     "onHold": "L’ordine è in sospeso. Togli la sospensione nella scheda Produzione per andare avanti.",
     "toWarehouse": "Viaggia verso il nostro magazzino.",
-    "waitsLabel": "Aspetta l’etichetta di spedizione del cliente."
+    "waitsLabel": "Aspetta l’etichetta di spedizione del cliente.",
+    "printStops_one": "Prima: {count} cosa ferma la stampa. È scritta in alto, con chi la risolve.",
+    "printStops_other": "Prima: {count} cose fermano la stampa. Sono scritte in alto, con chi le risolve.",
+    "printReading": "Controlliamo che cosa manca ancora alla stampa…"
   },
   "warehouse": {
     "labelHere": "L’etichetta è qui. Inoltralo.",
@@ -251,6 +254,13 @@
       "title": "Quando c’è il prezzo si chiede a una seconda persona",
       "who": "Fino ad allora l’ordine va avanti. {who} riceve la domanda sul totale.",
       "nobody": "Fino ad allora l’ordine va avanti."
+    },
+    "newAddress": {
+      "title": "Nuovo indirizzo di consegna",
+      "words_one": "Con questo pulsante dici sì anche a questo indirizzo.",
+      "words_other": "Con questo pulsante dici sì anche a questi indirizzi.",
+      "readFirst_one": "Non è ancora partito niente. Leggi questo indirizzo, poi premi di nuovo: il pulsante dice sì anche a lui.",
+      "readFirst_other": "Non è ancora partito niente. Leggi questi indirizzi, poi premi di nuovo: il pulsante dice sì anche a loro."
     }
   },
   "cr": {
@@ -278,6 +288,7 @@
     },
     "need": {
       "product": "scegli il prodotto",
+      "colour": "scegli il colore",
       "name": "scrivi il nome del nuovo prodotto",
       "kind": "scegli il tipo del nuovo prodotto",
       "size": "scrivi la taglia",
@@ -288,6 +299,10 @@
     "notYet_one": "Non ancora confermato: un punto da sistemare.",
     "notYet_other": "Non ancora confermato: {count} punti da sistemare.",
     "held": "{line}: {need}.",
+    "heldMore_one": "Aspetta anche {count} altra riga.",
+    "heldMore_other": "Aspettano anche altre {count} righe.",
+    "needs_one": "A {count} riga manca qualcosa prima della conferma",
+    "needs_other": "A {count} righe manca qualcosa prima della conferma",
     "product": "Prodotto",
     "makeNew": "Fanne un nuovo prodotto per {customer}",
     "existing": "Un prodotto che c’è già",
@@ -527,7 +542,8 @@
       "waitYou_one": "{count} cosa aspetta te.",
       "waitYou_other": "{count} cose aspettano te.",
       "nothing": "Niente in attesa.",
-      "all": "Tutte le modifiche"
+      "all": "Tutte le modifiche",
+      "noQuestion": "Nessuna domanda in attesa. Ciò che è aperto è qui sotto."
     },
     "people": {
       "nobody": "Ancora nessuno su questo ordine."
@@ -1030,7 +1046,9 @@
       "deposit": "L’acconto non è più chiesto. Il prossimo sì lo chiede di nuovo.",
       "teams": "Le squadre restano sull’ordine.",
       "drafts": "Le bozze degli ordini di lavoro restano: {numbers}.",
-      "cancelled": "L’ordine ha il passo che aveva, con lo stesso acconto e gli stessi pagamenti. Le bozze degli ordini di lavoro e le richieste del cliente restano chiuse: rifatele o rispondete di nuovo."
+      "cancelled": "L’ordine ha il passo che aveva, con lo stesso acconto e gli stessi pagamenti. Le bozze degli ordini di lavoro e le richieste del cliente restano chiuse: rifatele o rispondete di nuovo.",
+      "asks_one": "{count} domanda è finita con l’ordine e resta chiusa. Falla di nuovo se ti serve ancora.",
+      "asks_other": "{count} domande sono finite con l’ordine e restano chiuse. Rifai quelle che ti servono ancora."
     },
     "why": "Perché",
     "whyHint": "Resta nella cronologia, con il tuo nome.",
@@ -1072,7 +1090,8 @@
       "madeFrom": "Nato da",
       "quote": "Preventivo {number}",
       "office": "Scritto dall’ufficio",
-      "more": "Altri dati e collegamenti"
+      "more": "Altri dati e collegamenti",
+      "portal": "Inviato dal portale da {name}"
     },
     "ended": {
       "CANCEL": "{number} è annullato.",

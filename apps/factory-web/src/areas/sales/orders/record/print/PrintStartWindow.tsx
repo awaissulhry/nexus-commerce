@@ -93,6 +93,15 @@ function Container({ open, onClose, companyId, orderId, onStarted, onChanged }: 
   const [placing, setPlacing] = useState<{ readonly salesOrderLineId: string; readonly kind: 'DESIGN' | 'MEASUREMENTS' } | null>(null)
   const { departments } = useDepartments(api)
   const said = usePrintUndo(onChanged)
+  /** Started: what is still to be said, "Printed … Undo". It is said once, also when somebody else closes this window with its own. */
+  const owed = useRef(false)
+  const words = useRef<() => void>(() => undefined)
+  const sayIt = useCallback(() => {
+    if (!owed.current) return
+    owed.current = false
+    words.current()
+  }, [])
+  useEffect(() => sayIt, [sayIt])
 
   const load = useCallback(() => {
     printStartPreview(api, orderId)
@@ -200,6 +209,7 @@ function Container({ open, onClose, companyId, orderId, onStarted, onChanged }: 
     setProblem(null)
     try {
       const started = await printAndStart(api, orderId, body, key.current.key)
+      owed.current = true
       setPrintId(started.printId)
     } catch (error) {
       const said = writeProblem(error)
@@ -232,6 +242,10 @@ function Container({ open, onClose, companyId, orderId, onStarted, onChanged }: 
   }
 
   // Started: the print sheet of the new print over the page; closing it closes the window (owr-s3-fin2, row 48: and says where it starts).
+  words.current = () => {
+    said({ orderId, departments: startsAt, cards: preview?.basketsAtPrint === true })
+    sayTeam()
+  }
   if (printId)
     return (
       <PrintSheet
@@ -242,8 +256,7 @@ function Container({ open, onClose, companyId, orderId, onStarted, onChanged }: 
           onStarted?.({ departments: startsAt, cards: preview?.basketsAtPrint === true })
           onClose()
           // After the window is gone: an open window makes the message under it dead.
-          said({ orderId, departments: startsAt, cards: preview?.basketsAtPrint === true })
-          sayTeam()
+          sayIt()
         }}
       />
     )

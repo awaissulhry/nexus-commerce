@@ -10,7 +10,7 @@ import { useDraftWords } from '../../../../../lib/order-draft/words'
 import { ConfirmLines, whyWords, type StyleChoice } from '../../confirm-row/view/ConfirmLines' // Session 2 PR 4: the ONE part that asks a line
 import { useFlowWords } from '../../record/flow-words'
 import { requestTitleOf } from '../request-title' // owr-s2-39a step 1: the ONE title (no first line's style as the subject)
-import { confirmHeldOf, confirmLinesSaidOf, hasMadeToMeasure, openDetailsOf, promiseSaidOf, textOrderOf } from '../confirm-model'
+import { confirmHeldOf, confirmNeedsOf, confirmLinesSaidOf, hasMadeToMeasure, openDetailsOf, promiseSaidOf, textOrderOf } from '../confirm-model'
 import { openCount, questionsShown } from '../questions'
 import type { ConfirmActions, ConfirmOrderLines, ConfirmState } from '../use-confirm-order'
 import { RecordPicture } from '../../../../../lib/record-picture/view/RecordPicture' // owr-s2-4 step 5 (O13)
@@ -22,6 +22,7 @@ import './office-draft.css'
 import type { Ahead } from '../look-api'
 import { AheadList } from './AheadList'
 import { ConfirmDays, ConfirmQuestions } from './ConfirmQuestions'
+import { NewAddresses } from './NewAddresses'
 
 export interface ConfirmWindowModel {
   readonly record: DraftRecord
@@ -61,6 +62,7 @@ export function ConfirmOrderWindowView({ model, actions }: { model: ConfirmWindo
   // PR-3 (B8): a day problem is said at the field and on the act once the person typed a day or pressed the act; the window opens without red.
   const promiseSaid = promiseSaidOf(confirm, model.today)
   const held = lines.ready ? confirmHeldOf(lines.asks, lines.entries, lines.facts) : null
+  const needs = lines.ready ? confirmNeedsOf(lines.asks, lines.entries, lines.facts) : []
   const stillOpen = openDetailsOf(record.request.stillOpen, rows, t)
   const why = confirm.why ?? []
   const wanted = record.request.requestedDate ?? null
@@ -75,7 +77,7 @@ export function ConfirmOrderWindowView({ model, actions }: { model: ConfirmWindo
     (confirm.busy ? t('save.saving') : null) ??
     (lines.ready ? null : f('cr.reading')) ??
     (promiseSaid ? f(promiseSaid) : null) ??
-    (held ? (held.seq === 0 ? t('cf.noRows') : f('cr.held', { line: t('row.label', { seq: held.seq }), need: held.needs.map((need) => f(`cr.need.${need}`)).join(', ') })) : null) ??
+    (held ? (held.seq === 0 ? t('cf.noRows') : f('cr.held', { line: t('row.label', { seq: held.seq }), need: held.needs.map((need) => f(`cr.need.${need}`)).join(', ') }) + (held.count > 1 ? ` ${f('cr.heldMore', { count: held.count - 1 })}` : '')) : null) ??
     (confirm.look === null || confirm.reading ? f('cr.reading') : null) ??
     (open > 0 ? f('cf.toAnswer', { count: open }) : null) ??
     ((model.ahead ?? []).some((entry) => entry.stops === 'CONFIRM') ? f('ahead.held') : confirm.look?.held) ??
@@ -88,6 +90,7 @@ export function ConfirmOrderWindowView({ model, actions }: { model: ConfirmWindo
       onClose={() => actions?.onClose?.()}
       title={<ConfirmHead recordId={record.request.id} read={model.picture?.read ?? null} subtitle={[requestTitleOf(record.request, { draft: f('owr.band.draft') }), model.customer || null, f('lm.confirm.pieces', { count: record.request.summary.pieces })].filter(Boolean).join(' · ')} />}
       closeHeld={confirm.busy ? t('save.saving') : null}
+      above={confirm.addresses.length > 0 ? <NewAddresses addresses={confirm.addresses} asked={confirm.readAddress === true} /> : undefined}
       more={<span className="fw-cf-back">{f('cf.backLater')}</span>}
       act={{ words: f('lm.confirm.act'), icon: <Check aria-hidden />, held: actHeld, onAct: () => actions?.onSend?.() }}
       beside={
@@ -125,6 +128,17 @@ export function ConfirmOrderWindowView({ model, actions }: { model: ConfirmWindo
         ) : (
           <Skeleton height={96} />
         )}
+        {/* What the lines still need, all of it and how many: the button below waits for it. */}
+        {needs.length > 0 ? (
+          <Banner tone="info" title={f('cr.needs', { count: needs.length })}>
+            <ul className="fw-od-notes">
+              {needs.slice(0, NEEDS_SHOWN).map((row) => (
+                <li key={row.seq}>{f('cr.held', { line: t('row.label', { seq: row.seq }), need: row.needs.map((need) => f(`cr.need.${need}`)).join(', ') })}</li>
+              ))}
+              {needs.length > NEEDS_SHOWN ? <li>{f('cr.heldMore', { count: needs.length - NEEDS_SHOWN })}</li> : null}
+            </ul>
+          </Banner>
+        ) : null}
         {lines.ready && held === null ? (
           <ConfirmQuestions model={{ look: confirm.look, sizes: confirm.sizes, questions, answers: confirm.answers, customer: model.customer ?? null, stillOpen: stillOpen.map((entry) => `${entry.label}${entry.what ? `: ${entry.what}` : ''}`) }} actions={{ onPick: actions?.onPick, onTick: actions?.onTick, onWords: actions?.onWords, onNumber: actions?.onNumber }} />
         ) : null}
@@ -133,6 +147,8 @@ export function ConfirmOrderWindowView({ model, actions }: { model: ConfirmWindo
     </WindowShell>
   )
 }
+
+const NEEDS_SHOWN = 6
 
 /** The window's head: the garment, "Confirm the order", and which order it is. */
 export function ConfirmHead({ recordId, source = 'portalOrder', read, subtitle }: { readonly recordId: string; readonly source?: 'portalOrder' | 'order'; readonly read: ReadPictures | null; readonly subtitle: string }) {

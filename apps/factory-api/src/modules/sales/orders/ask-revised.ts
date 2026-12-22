@@ -1,3 +1,4 @@
+import { revisedQuestion } from '@nexus/factory-domain/approvals-out/own-questions'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { FactoryClient } from '@nexus/factory-db'
 import { requestMail } from '@nexus/factory-domain/approvals-out/mail'
@@ -54,10 +55,7 @@ export interface RevisedAsk {
   readonly sender: { readonly userId: string; readonly name: string; readonly email: string } | null
 }
 
-/** The question the customer reads, in its language (the buyer's, else the customer's). */
-export function revisedQuestion(revision: number, language: string | null): string {
-  return language === 'it' ? `Abbiamo cambiato il vostro ordine (revisione ${revision}). Accettate la nuova versione?` : `We changed your order (revision ${revision}). Do you accept the new version?`
-}
+export { revisedQuestion } from '@nexus/factory-domain/approvals-out/own-questions'
 
 /** Why an ask of an older version was taken back, in the customer's language. */
 export const orderChangedAgain = (revision: number, locale: ApprovalLocale): string => (locale === 'it' ? `L’ordine è cambiato di nuovo: vi chiediamo la revisione ${revision}.` : `The order changed again: we ask you about revision ${revision}.`)
