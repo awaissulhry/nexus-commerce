@@ -51,7 +51,8 @@ const boxRow = output(row)
 export type PhoneBoxRow = z.infer<typeof boxRow>
 
 export const phoneHomeContract = defineContract({
-  /** `at=home`: only for who stands at packing now (the phone's home asks it at every department; elsewhere the answer is empty). */
+  /** `at=home`: for a home page. At packing: every box. A device that stands nowhere (no station, no department said): how many wait and the first
+   *  few. At another department: nothing. */
   querystring: input({ at: z.enum(['home']).optional() }),
   response: {
     200: output({
@@ -60,6 +61,8 @@ export const phoneHomeContract = defineContract({
       here: z.boolean(),
       /** To pack, the first to leave first. */
       toPack: z.array(boxRow),
+      /** Boxes to pack in all. */
+      waiting: z.number().int(),
       /** Packed, still here: they wait for the driver. */
       packed: z.array(boxRow),
       /** More boxes than are listed. */

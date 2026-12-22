@@ -705,7 +705,7 @@
         },
         "boxPhotos": {
           "what": "Le foto dei colli chiusi fatte da chi imballa (l'etichetta mostra il destinatario)",
-          "when": "12 mesi dopo che sono state fatte (non quelle che l'ufficio ha condiviso con il cliente)",
+          "when": "12 mesi dopo che sono state fatte (non quelle che l'ufficio ha condiviso con il cliente, né finché un reclamo, un reso o un problema del corriere è aperto)",
           "why": "Art. 5(1)(e) GDPR: conservate finché qualcuno può dire che cosa c'era nel collo"
         }
       },

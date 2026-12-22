@@ -49,6 +49,7 @@ import { ownLastPhoto } from './photo'
 /** At most this many boxes are listed: more is said, and a scan of a pack slip opens any. */
 const MOST = 40
 const SHOWN_PICTURES = 4
+const FIRST_FEW = 3
 
 const SHIPMENT = {
   id: true,
@@ -205,14 +206,14 @@ async function pictureFiles(db: Reader, shipments: readonly ShipmentRow[], names
 export async function phoneHome(caller: CommandCaller, query: { readonly at?: 'home' | undefined } = {}) {
   const context = floorOf(caller)
   const now = serverClock.now()
-  const here = await caller.withClient(async (db: Reader) => {
+  const { here, nowhere } = await caller.withClient(async (db: Reader) => {
     const departments = await departmentLooks(db)
     const at = (await hereOfDevice(db, context.deviceId, departments)).departmentId
     // No station is needed to pack. Nobody can say "I stand at packing" where the factory has no such department yet: there the boxes show.
     const packing = departments.filter((department) => department.workCentreKind === 'PACKING')
-    return at === null ? packing.length === 0 : packing.some((department) => department.id === at)
+    return { here: at === null ? packing.length === 0 : packing.some((department) => department.id === at), nowhere: at === null }
   })
-  if (query.at === 'home' && !here) return { today: businessDate(now), here, toPack: [], packed: [], more: false }
+  if (query.at === 'home' && !here && !nowhere) return { today: businessDate(now), here, toPack: [], packed: [], waiting: 0, more: false }
   const shipments = await asTenantSystem(caller, context).withClient((db: Reader) =>
     db.shipment.findMany({ where: { siteId: context.siteId, status: { in: ['DRAFT', 'PACKED'] }, lines: { some: {} } }, select: SHIPMENT, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take: 200 }),
   )
@@ -225,7 +226,10 @@ export async function phoneHome(caller: CommandCaller, query: { readonly at?: 'h
   const sorted = [...rows].sort((a, b) => compareBoxes({ day: a.day, mine: a.packer?.mine ?? false, packed: a.packed, createdAt: made.get(a.shipmentId)! }, { day: b.day, mine: b.packer?.mine ?? false, packed: b.packed, createdAt: made.get(b.shipmentId)! }))
   // The list draws a few pictures of each box; the box itself shows every piece.
   const short = (row: PhoneBoxRow): PhoneBoxRow => ({ ...row, contents: row.contents.slice(0, SHOWN_PICTURES) })
-  return { today: businessDate(now), here, toPack: sorted.filter((row) => row.status === 'DRAFT').map(short), packed: sorted.filter((row) => row.status === 'PACKED').map(short), more: listed.length > MOST || shipments.length === 200 }
+  const toPack = sorted.filter((row) => row.status === 'DRAFT').map(short)
+  // The first page of a device that stands nowhere: how many wait, and the first few, each one press away.
+  if (query.at === 'home' && !here) return { today: businessDate(now), here, toPack: toPack.slice(0, FIRST_FEW), packed: [], waiting: toPack.length, more: toPack.length > FIRST_FEW }
+  return { today: businessDate(now), here, toPack, packed: sorted.filter((row) => row.status === 'PACKED').map(short), waiting: toPack.length, more: listed.length > MOST || shipments.length === 200 }
 }
 
 /** GET /floor/packing/:shipmentId */

@@ -1,4 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { newId } from '@nexus/factory-domain/core/ids'
+import { callerFor } from '../../../core/command'
+import { systemContext } from '../../../platform/outbox/system'
+import { purgeBoxPhotosOf } from './photo-term'
 import { packingWorld, sha256, type Json, type World } from './testing/world'
 
 /**
@@ -166,5 +170,30 @@ describe('a photo of the box that shows too much', () => {
     await w.force(`UPDATE "StoredFile" SET "availableAt" = now() - interval '61 minutes', "createdAt" = now() - interval '61 minutes' WHERE id = $1`, [old])
     await w.refusedFor('pia', 'DELETE', `/floor/packing/${box.id}/photos/${old}`, undefined, 'TOO_LATE')
     expect((await boxOf('pia', box.id)).box).toMatchObject({ photos: 1, lastPhoto: null })
+  })
+
+  it('is deleted a year after it was made, but not while somebody still argues about the shipment, and never one the customer has', { timeout: SLOW }, async () => {
+    const [quiet, argued, shared] = [await w.shipment(await w.order(1), 1), await w.shipment(await w.order(1), 1), await w.shipment(await w.order(1), 1)]
+    const photoOf = async (shipmentId: string): Promise<string> => {
+      const bytes = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4])
+      const announced = await w.ok('pia', 'POST', `/floor/packing/${shipmentId}/photos`, { originalName: 'box.jpg', contentType: 'image/jpeg', sizeBytes: bytes.length, sha256: sha256(bytes) }, 201)
+      await w.app.inject({ method: 'PUT', url: announced.upload.url, headers: announced.upload.headers, payload: bytes })
+      await w.ok('pia', 'POST', `/floor/packing/${shipmentId}/photos/${announced.file.id}/complete`)
+      return announced.file.id as string
+    }
+    const photos = { quiet: await photoOf(quiet.id), argued: await photoOf(argued.id), shared: await photoOf(shared.id), young: await photoOf(quiet.id) }
+    const old = `now() - interval '13 months'`
+    await w.force(`UPDATE "StoredFile" SET "createdAt" = ${old}, "availableAt" = ${old} WHERE id = ANY($1::uuid[])`, [[photos.quiet, photos.argued, photos.shared]])
+    await w.force(`UPDATE "StoredFile" SET "partyId" = $2, visibility = '{OFFICE,FLOOR,PARTNER}' WHERE id = $1`, [photos.shared, w.ids.brand])
+    const complaint = newId()
+    await w.force(`INSERT INTO "Complaint" (id, "tenantId", "companyId", "partyId", number, channel, "receivedAt", description, "shipmentId", status, "updatedAt") VALUES ($1, $2, $3, $4, 'SEED-CMP-BOX', (enum_range(NULL::"ComplaintChannel"))[1], now(), 'Made-up: one piece was not in the box', $5, 'NEW', now())`, [complaint, w.ids.tenant, w.ids.companyA, w.ids.brand, argued.id])
+    const system = callerFor(w.h.database, systemContext(w.ids.tenant, 'purge-test'))
+    const standing = async () => (await w.admin<{ id: string }>(`SELECT id::text AS id FROM "StoredFile" WHERE id = ANY($1::uuid[]) AND status = 'AVAILABLE'`, [Object.values(photos)])).map((row) => row.id).sort()
+    expect(await purgeBoxPhotosOf(system, new Date())).toEqual({ deleted: 1, kept: 1 })
+    expect(await standing()).toEqual([photos.argued, photos.shared, photos.young].sort())
+    // The complaint is closed: now it goes too.
+    await w.force(`UPDATE "Complaint" SET status = 'CLOSED', "closedAt" = now() WHERE id = $1`, [complaint])
+    expect(await purgeBoxPhotosOf(system, new Date())).toEqual({ deleted: 1, kept: 0 })
+    expect(await standing()).toEqual([photos.shared, photos.young].sort())
   })
 })
