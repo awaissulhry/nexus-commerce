@@ -78,6 +78,11 @@
     "STEP_SHOWN": "Status",
     "DESIGNERS_SHARED": "Shared with designers",
     "DESIGNERS_STOPPED": "Not shared with designers now",
+    "PIECES_CHANGED": "Pieces changed",
+    "ORDER_CHANGED": "Order details changed",
+    "LINES_CLOSED": "Rest of the line closed",
+    "LINES_REOPENED": "Line open again",
+    "CHARGE_ADDED": "Charge added",
     "OTHER": "A change"
   },
   "what": {
@@ -136,6 +141,11 @@
     "STEP_SHOWN": "Status",
     "DESIGNERS_SHARED": "What designers see",
     "DESIGNERS_STOPPED": "What designers see",
+    "PIECES_CHANGED": "Pieces",
+    "ORDER_CHANGED": "Order details",
+    "LINES_CLOSED": "Pieces that will not be made",
+    "LINES_REOPENED": "Line open again",
+    "CHARGE_ADDED": "Charge added",
     "OTHER": "A change"
   },
   "subject": {

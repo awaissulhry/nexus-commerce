@@ -8,7 +8,7 @@ import { FromTo } from '../../../../lib/change-log/view/ChangeLog'
 import type { Department } from '../../../../lib/department/model'
 import { PeoplePicture } from '../../../../lib/people-picture/view/PeoplePicture'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
-import { lastChangeFaceOf, lastChangeOrderOf, shortWhenOf } from './model'
+import { lastChangeFaceOf, lastChangeOrderOf, lastChangePartOf, shortWhenOf } from './model'
 
 export type LastChangesRead = { readonly status: 'loading' } | { readonly status: 'failed' } | { readonly status: 'ready'; readonly rows: readonly LatestChange[] }
 
@@ -37,6 +37,7 @@ export function LastChanges({ read, departments, noNumber }: { read: LastChanges
     <ul className="fw-onow-log" aria-label={t('orders.lastChanges')}>
       {read.rows.map((row) => {
         const face = lastChangeFaceOf(row, departments)
+        const part = lastChangePartOf(row.subject, words.t('subject.LINE'))
         const who = face.kind === 'word' ? words.t(face.key) : face.kind === 'department' ? t('orders.whoDepartment', { name: face.name }) : face.name
         return (
           <li key={row.id} className="fw-onow-logi" data-row={row.id}>
@@ -44,7 +45,7 @@ export function LastChanges({ read, departments, noNumber }: { read: LastChanges
             <div className="fw-onow-logi-body">
               <div className="fw-onow-logi-what">
                 <span className="fw-onow-logi-b">{words.t(whatWordKeyOf(row.action))}</span>
-                {row.subject.label ? <span className="fw-onow-logi-sub">{row.subject.label}</span> : null}
+                {part ? <span className="fw-onow-logi-sub">{part}</span> : null}
               </div>
               {/* owr-s2-29: the from → to line only when the change has one (the design draws no "—" line) */}
               {row.from || row.to ? <FromTo row={row} model={{ rows: [], status: 'ready', more: 'none', departments }} words={words} /> : null}

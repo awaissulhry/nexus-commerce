@@ -4,6 +4,7 @@ import type { SalesOrderStatus } from '../orders/orders'
 import type { RequestStatus } from '../portal-ordering/rules'
 import { ACTION_ICONS, actionFaceOf, customerMayRead, PICTURE_SET_ACTION, STEP_ACTIONS, whoFaceOf, type FaceGate, type LogAudience, type LogDoor, type OrderLogAction, type WhoOfRow } from './faces'
 import { DESIGNERS_SHARE_ACTION, DESIGNERS_STOP_ACTION } from './faces' // N22
+import { AMEND_ACTION, CHARGE_ADDED_ACTION, LINES_CLOSED_ACTION, LINES_REOPENED_ACTION } from './faces'
 import { FILE_ASK_ACCEPT_ACTION, FILE_ASK_ACTION, FILE_ASK_AGAIN_ACTION, FILE_ASK_ANSWER_ACTION, FILE_ASK_WITHDRAW_ACTION, LINE_ASK_CHANGED_ACTION, LINE_ASK_CONFIRMED_ACTION, LINE_ASK_REFUSED_ACTION, LINE_ASK_WITHDRAWN_ACTION, LINE_ASKED_ACTION, LINE_DETAILS_CHANGED_ACTION, LINE_SHIP_TO_CHANGED_ACTION, SENT_LINE_PUT_BACK_ACTION, SENT_PEOPLE_CHANGED_ACTION } from './faces' // owr-s2-2 P10; owr-s2-9b: + accept, again
 
 /**
@@ -159,6 +160,56 @@ const lineNamed = (row: Pick<LogAuditRow, 'action' | 'after'>): { readonly kind:
   return typeof seq === 'number' ? { kind: 'LINE', label: String(seq) } : null
 }
 
+/** One line of an amendment as its audit row names it: what happened to it and its pieces before and after. */
+interface AmendedLine {
+  readonly change: string
+  readonly seq: number
+  readonly before: number
+  readonly after: number
+}
+function amendedLines(value: unknown): AmendedLine[] {
+  if (!Array.isArray(value)) return []
+  return value.flatMap((entry) => {
+    const line = record(entry)
+    return typeof line.change === 'string' && typeof line.seq === 'number' && typeof line.piecesBefore === 'number' && typeof line.piecesAfter === 'number' ? [{ change: line.change, seq: line.seq, before: line.piecesBefore, after: line.piecesAfter }] : []
+  })
+}
+const piecesValue = (pieces: number): LogValue => ({ kind: 'TEXT', text: `× ${pieces}` })
+
+/**
+ * The office changed a confirmed order: which word says it, which line it names and its numbers.
+ *
+ *   one line     its pieces from → to; added or taken out with its pieces ("× 5"); else "Line changed" (its text, or its price: a price
+ *                is never said here, nor that it is one)
+ *   more lines   the order's pieces from → to when the row says them and they differ; all added or all taken out, how many; else
+ *                "Line changed"
+ *   no line      the order's own details (its reference, the date asked)
+ */
+export function amendedRow(row: Pick<LogAuditRow, 'after'>): { readonly action: OrderLogAction; readonly line: string | null; readonly from: LogValue | null; readonly to: LogValue | null } {
+  const after = record(row.after)
+  const lines = amendedLines(after.changes)
+  if (lines.length === 0) return { action: 'ORDER_CHANGED', line: null, from: null, to: null }
+  if (lines.length === 1) {
+    const [only] = lines as [AmendedLine]
+    const line = String(only.seq)
+    if (only.change === 'ADDED') return { action: 'LINES_ADDED', line, from: null, to: piecesValue(only.after) }
+    if (only.change === 'REMOVED' && only.after === 0) return { action: 'LINE_TAKEN_OUT', line, from: piecesValue(only.before), to: null }
+    if (only.before !== only.after) return { action: 'PIECES_CHANGED', line, from: countValue(only.before), to: countValue(only.after) }
+    return { action: 'LINE_CHANGED', line, from: null, to: null }
+  }
+  if (lines.every((line) => line.change === 'ADDED')) return { action: 'LINES_ADDED', line: null, from: null, to: countValue(lines.length) }
+  const pieces = record(after.pieces)
+  const [from, to] = [countValue(pieces.before), countValue(pieces.after)]
+  if (from !== null && to !== null && pieces.before !== pieces.after) return { action: 'PIECES_CHANGED', line: null, from, to }
+  return { action: 'LINE_CHANGED', line: null, from: null, to: null }
+}
+
+/** The pieces of closed lines that will not be made (`after.lines`: each its number still to make when it was closed). */
+function closedPieces(value: unknown): LogValue | null {
+  const closed = Array.isArray(value) ? value.map((entry) => record(entry).closedShortQuantity) : []
+  return closed.length > 0 && closed.every((pieces) => typeof pieces === 'number') ? countValue((closed as number[]).reduce((sum, pieces) => sum + pieces, 0)) : null
+}
+
 /** The from → to of one row, in typed values only (never a raw value of the row). */
 export function valuesOf(row: Pick<LogAuditRow, 'action' | 'recordType' | 'before' | 'after'>): { from: LogValue | null; to: LogValue | null } {
   const before = record(row.before)
@@ -180,6 +231,13 @@ export function valuesOf(row: Pick<LogAuditRow, 'action' | 'recordType' | 'befor
   // s2-sent-lines: a line put back says its own words; a made-to-measure row how many people it was for and is for now (never who).
   if (row.action === SENT_LINE_PUT_BACK_ACTION) return { from: null, to: textValue(after.line) }
   if (row.action === SENT_PEOPLE_CHANGED_ACTION) return { from: countValue(before.people), to: countValue(after.people) }
+  if (row.action === AMEND_ACTION) {
+    const { from, to } = amendedRow(row)
+    return { from, to }
+  }
+  if (row.action === LINES_CLOSED_ACTION) return { from: null, to: closedPieces(after.lines) }
+  if (row.action === LINES_REOPENED_ACTION) return { from: null, to: null }
+  if (row.action === CHARGE_ADDED_ACTION) return { from: null, to: textValue(after.label) } // its words, never its amount
   if (row.action === LINE_ASKED_ACTION) return { from: null, to: askedLineValue(after) }
   if (row.action === LINE_ASK_CHANGED_ACTION || row.action === LINE_ASK_CONFIRMED_ACTION) return { from: askedLineValue(before), to: askedLineValue(after) }
   if (row.action === LINE_ASK_WITHDRAWN_ACTION) return { from: askedLineValue(after), to: null }
@@ -234,7 +292,9 @@ export function buildOrderLog(rows: readonly LogAuditRow[], context: LogContext)
   return [...kept]
     .sort((a, b) => (a.at === b.at ? (a.id < b.id ? 1 : -1) : a.at < b.at ? 1 : -1))
     .map((row) => {
-      const face = actionFaceOf(row.action)
+      // A change of a confirmed order says its own word and names its line (amendedRow).
+      const amended = row.action === AMEND_ACTION ? amendedRow(row) : null
+      const face = amended ? { key: amended.action, icon: ACTION_ICONS[amended.action] } : actionFaceOf(row.action)
       const who = whoFaceOf(
         {
           audience: row.audience,
@@ -262,7 +322,7 @@ export function buildOrderLog(rows: readonly LogAuditRow[], context: LogContext)
         who,
         action: plainStep ? 'STEP_SHOWN' : face.key,
         icon: plainStep ? ACTION_ICONS.STEP_SHOWN : face.icon,
-        subject: lineNamed(row) /* s2-lines-tabs */ ?? { kind: SUBJECT_OF_RECORD_TYPE[row.recordType] ?? 'ORDER', label: context.rowLabels?.get(row.id) ?? context.labels?.get(row.recordId) ?? null },
+        subject: (amended?.line ? { kind: 'LINE' as const, label: amended.line } : null) ?? lineNamed(row) /* s2-lines-tabs */ ?? { kind: SUBJECT_OF_RECORD_TYPE[row.recordType] ?? 'ORDER', label: context.rowLabels?.get(row.id) ?? context.labels?.get(row.recordId) ?? null },
         from: shownValue(values.from, context),
         to: shownValue(values.to, context),
         reason: context.door === 'office' ? row.reason : null,

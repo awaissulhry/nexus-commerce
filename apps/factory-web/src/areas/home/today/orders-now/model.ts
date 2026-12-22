@@ -175,6 +175,9 @@ export function basketsByDepartmentOf(columns: readonly { readonly department: {
 /** owr-s2-5 step 1 (O5 b; prototype office.js:51): "Last changes" = the 7 newest log lines across the orders the reader sees (ONE read). */
 export const LAST_CHANGES = 7
 
+/** The part a change is about, beside its noun: a basket's code as it is; a line of the order by its number, "Line 2", never a bare "2". */
+export const lastChangePartOf = (subject: LatestChange['subject'], lineWord: string): string | null => (subject.kind === 'LINE' && subject.label !== null && /^\d+$/.test(subject.label) ? `${lineWord} ${subject.label}` : subject.label)
+
 /**
  * Who a "Last changes" row names and its letters face, from the face ONLY (lib/change-log whoViewOf): a person by name (PERSON); a
  * department by its short name, its first letter on a slate face (the prototype's station face, "Stitching department"); "The factory",

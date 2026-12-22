@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { CONFIRMED_ROW, PRODUCTION_ROW, TILES, readRow } from '../../../sales/orders/list/office-sheet/fixtures'
-import { BOARD_RIGHT, LAST_CHANGES, basketProblemsOf, basketsByDepartmentOf, lastChangeFaceOf, lastChangeOrderOf, needHrefOf, needKeyOf, needsOf, needSubOf, numberedDeptOf, piecesByDepartmentOf, problemKindOf, readsBoard, readsTodayQueue, rowHrefOf, rowToneOf, sheetHrefOf, shortWhenOf, showsTodayList, todayTilesOf } from './model'
+import { BOARD_RIGHT, LAST_CHANGES, basketProblemsOf, basketsByDepartmentOf, lastChangeFaceOf, lastChangeOrderOf, lastChangePartOf, needHrefOf, needKeyOf, needsOf, needSubOf, numberedDeptOf, piecesByDepartmentOf, problemKindOf, readsBoard, readsTodayQueue, rowHrefOf, rowToneOf, sheetHrefOf, shortWhenOf, showsTodayList, todayTilesOf } from './model'
 import { TILE_LOOK } from '../../../sales/orders/list/office-sheet/tile-look'
 import { fixedDepartments } from '../../../../lib/department/model'
 import { departmentWordsFor } from '../../../../lib/department/words'
@@ -240,7 +240,11 @@ describe('owr-s2-32 step 2 — Last changes: the basket\'s number and from → t
   })
   it('the part draws the label after the noun and the from → to chips whenever the row has them (no web rule of its own)', () => {
     const part = readFileSync(new URL('./LastChanges.tsx', import.meta.url), 'utf8')
-    expect(part).toContain('{row.subject.label ? <span className="fw-onow-logi-sub">{row.subject.label}</span> : null}')
+    expect(part).toContain('{part ? <span className="fw-onow-logi-sub">{part}</span> : null}')
+    expect(lastChangePartOf({ kind: 'ORDER', label: 'B-0408' }, 'Line')).toBe('B-0408')
+    // A line is named by its number: "Pieces · Line 2 · 3 → 5", never a bare "2".
+    expect(lastChangePartOf({ kind: 'LINE', label: '2' }, 'Line')).toBe('Line 2')
+    expect(lastChangePartOf({ kind: 'ORDER', label: null }, 'Line')).toBeNull()
     expect(part).toContain('{row.from || row.to ? <FromTo row={row}')
   })
 })
