@@ -19,6 +19,8 @@ export const FLOOR_REFUSALS = [
   // a product with a final inspection on a page of its own
   'WAITS_INSPECTION',
   'NOT_CHECKED',
+  // the team leader's own move of a basket whose new count waits for them
+  'COUNT_WAITS',
   'OPEN_BY_OTHER',
   'ALREADY_RUNNING',
   'OTHER_RUNNING',

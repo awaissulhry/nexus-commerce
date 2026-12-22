@@ -239,7 +239,8 @@ describe('the team leader decides with the PIN (c.c. art. 2101: the original sta
     for (const [act, body] of [['approve', { version: 1 }], ['refuse', { version: 1, reason: 'RECORDED_RIGHT' }]] as const) {
       const late = await decide(requestId, act, body)
       expect(late.status).toBe(403)
-      expect((late.body as Json).error.issues).toEqual([{ path: 'stepUp', message: 'Required.' }])
+      // The app asks the PIN over the page and sends the same answer again: on this shared tablet as on an own phone.
+      expect((late.body as Json).error.issues.map((issue: Json) => issue.path)).toEqual(['stepUp', 'phone/PIN'])
     }
     // On the leader's own phone the refusal says that the app may ask the PIN over the page by itself (floor/own-phone/pin-gate).
     const [{ id: deviceId }] = (await admin('SELECT id FROM "Device" WHERE "currentSessionId" = (SELECT id FROM "FloorSession" WHERE "workerId" = $1 AND "endedAt" IS NULL)', [lead])) as [{ id: string }]

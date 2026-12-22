@@ -50,6 +50,7 @@
     "moveHint": "Forward or back, to a department of its route. The history keeps who moved it.",
     "why": "Why back?",
     "packFirst": "Pack it first: Packed at Packing makes it ready to ship.",
+    "countWaits": "A new count of this basket waits for a yes or no. Moved now, it goes with the old count.",
     "readyAnyway": "Ready to ship anyway",
     "backLeader": "Only the production manager or the team leader moves a basket back.",
     "moved": "{code}: moved to {place}. The floor sees it at once.",

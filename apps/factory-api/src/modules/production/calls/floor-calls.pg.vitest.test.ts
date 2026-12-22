@@ -562,9 +562,10 @@ describe('a call for help goes out at once from an own phone where no department
       }
       // Said today ("Still at Stitching? Yes", or a pick): it is their place again, and nobody asks once more.
       await ok('phone', 'POST', '/floor/session/department', { departmentId: A.sewing, stationId: A.sew1 })
-      expect(await ok('phone', 'GET', '/production/calls/station')).toMatchObject({ station: { id: A.sew1 }, stoodAt: null })
+      expect(await ok('phone', 'GET', '/production/calls/station')).toMatchObject({ station: null, stoodAt: null, place: expect.anything() })
+      // A department is said in words: the call names it, whatever station it hangs on.
       const now = await ok('phone', 'POST', '/production/calls/station', { code: 'SAFETY', clientEventId: clientId() }, 201)
-      expect(now.call).toMatchObject({ saidPlace: null, station: { id: A.sew1 } })
+      expect(now.call.saidPlace).toEqual({ name: expect.any(String) })
       await ok('phone', 'POST', `/production/calls/station/${now.call.id}/cancel`, {})
     } finally {
       await pick(null, null)

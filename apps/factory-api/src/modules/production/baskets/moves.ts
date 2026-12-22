@@ -5,7 +5,7 @@ import { newId } from '@nexus/factory-domain/core/ids'
 import { overrideOutcome, type OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { holds } from '@nexus/factory-domain/core/permissions'
 import { parseInstant } from '@nexus/factory-domain/core/time'
-import { goesBehindItsRelease, isQualitySendBack, moveDecision, packFirstCheck, QUALITY_SEND_BACK_REASON, stayWords, undoDecision, type MoveDecision, type MoveKind, type MoveReason } from '@nexus/factory-domain/production/baskets/moves'
+import { countWaitsCheck, goesBehindItsRelease, isQualitySendBack, moveDecision, packFirstCheck, QUALITY_SEND_BACK_REASON, stayWords, undoDecision, type MoveDecision, type MoveKind, type MoveReason } from '@nexus/factory-domain/production/baskets/moves'
 import { PRODUCTION_BASKETS_MOVE, PRODUCTION_BASKETS_ROUTE } from '@nexus/factory-domain/production/baskets/permissions'
 import { QUALITY_INSPECTIONS_RECORD } from '@nexus/factory-domain/quality/final/permissions'
 import { basketPlace } from '@nexus/factory-domain/production/baskets/place'
@@ -27,6 +27,7 @@ import { floorOrOffice, refuse, scanWorkOrder, systemView } from '../scans/acces
 import { deviceStationOf, lockBundleScans, readBundleScans, readOperations, scanWorkOrderLock, type OperationRow, type Reader, type ScanHeader } from '../scans/store'
 import { floorRecordSubjectFor } from '../settings/subject'
 import { employeesOf } from '../terminal/store'
+import { newCountWaits } from './new-count-waits'
 import { asUnknownBasket, departmentLooks, NOT_A_BASKET_WORDS, operationsOf as operationsOfOrders, readEdits, readMoves, stepDepartmentsOf } from './store'
 import type { Applied, QueuedEvent } from '../../../platform/floor-sync/kinds'
 import { moveBody, undoQueuedBody } from './contract'
@@ -194,6 +195,9 @@ export async function moveBaskets(caller: CommandCaller, input: MoveInput, key?:
     // owr-s5-ov-c4 (C42): the baskets Ready to ship before their last report, for who may pass it; passed when the override names it.
     const packFirst: string[] = []
     const packFirstPassed = leads && overrideOutcome([packFirstCheck([])], input.override).refused.length === 0
+    // The baskets whose new count waits for the team leader (./new-count-waits.ts): they stay, or the leader moves them with a reason.
+    const countWaits: string[] = []
+    const countWaitsPassed = leads && overrideOutcome([countWaitsCheck([])], input.override).refused.length === 0
     // owr-s5-ov-c4 (C41): the baskets the quality inspector sent back, per work order (the team leader is told).
     const sentBack = new Map<string, string[]>()
     const operationsOf = new Map<string, OperationRow[]>()
@@ -230,6 +234,15 @@ export async function moveBaskets(caller: CommandCaller, input: MoveInput, key?:
       const kind: MoveKind = aim.forward && input.kind === 'BACK' ? 'FORWARD' : input.kind
       if (kind !== input.kind && !holds(actor, PRODUCTION_BASKETS_MOVE)) throw new ForbiddenError('Moving a basket by hand needs the right to move baskets.')
       const reason = kind === 'BACK' || input.kind !== 'BACK' ? (input.reason ?? null) : null
+      const waiting = await newCountWaits(tools.tx, now.standing)
+      if (waiting && waiting.workOrderOperationId === now.place.operationId) {
+        if (!leads) {
+          stays.push(stayWords('COUNT_WAITS', row.code))
+          continue
+        }
+        countWaits.push(row.code)
+        if (!countWaitsPassed) continue
+      }
       let decision: MoveDecision = moveDecision(kind, facts, aim.to)
       // owr-s5-ov-c4 (C42): "Ready to ship anyway" — PACK_FIRST is the team leader's warning (the act waits for the reason, below).
       if (!decision.ok && decision.stay === 'PACK_FIRST' && leads) {
@@ -280,7 +293,8 @@ export async function moveBaskets(caller: CommandCaller, input: MoveInput, key?:
     }
     await trackActs(tools, tracked, { groupId, prefetch: floorPrefetch })
     // owr-s5-ov-c4 (C42): without a reason naming it, the whole act is refused (409 override/PACK_FIRST): nothing of it is written.
-    if (packFirst.length > 0) await passChecks(tools, [packFirstCheck(packFirst)], input.override)
+    const stops = [...(packFirst.length > 0 ? [packFirstCheck(packFirst)] : []), ...(countWaits.length > 0 ? [countWaitsCheck(countWaits)] : [])]
+    if (stops.length > 0) await passChecks(tools, stops, input.override)
     // owr-s5-ov-c4 (C41): the team leader is told — the phones of the site and the office's live lists hear it (ids only).
     for (const [workOrderId, bundleIds] of sentBack) {
       const workOrder = workOrders.get(workOrderId)!

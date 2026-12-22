@@ -52,19 +52,51 @@ describe('how many garments are at a step', () => {
 
 describe('what is found bad in a basket that came back', () => {
   const lines = (list: readonly [('SCRAP' | 'REWORK'), string, number][]) => list.map(([kind, reason, quantity]) => ({ kind, reason, quantity }))
+  const found = (step: string, counts: readonly Count[], bad: ReturnType<typeof lines>, before: ReturnType<typeof lines> = []) => {
+    const now = flow(counts)
+    return cameBackCounts({ basket, route, stepId: step, flow: now, standing: now.standing.get(`b1|${step}`)!, standingLines: before, found: bad })
+  }
+  /** The leader said yes: the count of the step is corrected, later than every report that stands. */
+  const yes = (step: string, counts: readonly Count[], asked: ReturnType<typeof found>): Count[] => counts.map((count) => (count[0] === step ? [step, asked.good, asked.scrap, asked.rework, 100 + counts.length, 'CORRECTION'] : count))
 
   it('is taken off the good of the count that stands, beside what was bad before', () => {
-    expect(cameBackCounts({ standing: { goodQuantity: 11 }, standingLines: lines([['SCRAP', 'TORN', 1]]), here: 11, found: lines([['SCRAP', 'TORN', 1], ['REWORK', 'SEAM', 2]]) })).toEqual({
+    expect(found('sew', [['cut', 12, 0, 0, 1], ['sew', 11, 1, 0, 2]], lines([['SCRAP', 'TORN', 1], ['REWORK', 'SEAM', 2]]), lines([['SCRAP', 'TORN', 1]]))).toEqual({
       good: 8,
       scrap: 2,
       rework: 2,
       lines: lines([['SCRAP', 'TORN', 2], ['REWORK', 'SEAM', 2]]),
+      left: 8,
     })
   })
 
-  it('fewer came back than this step passed on: from what is really here; never below none', () => {
-    expect(cameBackCounts({ standing: { goodQuantity: 11 }, standingLines: [], here: 9, found: lines([['SCRAP', 'TORN', 1]]) }).good).toBe(8)
-    expect(cameBackCounts({ standing: { goodQuantity: 1 }, standingLines: [], here: 1, found: lines([['SCRAP', 'TORN', 2]]) }).good).toBe(0)
+  it('a later step found another one bad before: this step’s own count stays true, and every page says what is left, once', () => {
+    // Twelve printed; Stitching eleven and one bad; back at Print one more is bad: twelve less one are Print's eleven, ten are in the basket.
+    const counts: Count[] = [['cut', 12, 0, 0, 1], ['sew', 12, 0, 0, 2], ['patch', 11, 1, 0, 3]]
+    const asked = found('sew', counts, lines([['SCRAP', 'TORN', 1]]))
+    expect([asked.good, asked.scrap, asked.left]).toEqual([11, 1, 10])
+    const after = yes('sew', counts, asked)
+    expect([at('sew', after), at('patch', after), at('qc', after), at(null, after)]).toEqual([10, 10, 10, 10])
+    // The torn one of Stitching is mended: it is a garment again.
+    expect(at('qc', after.map((count) => (count[0] === 'patch' ? ['patch', 12, 0, 0, 3] : count)))).toBe(11)
+  })
+
+  it('two later steps found one each: both come off; a second round takes only its own', () => {
+    const counts: Count[] = [['cut', 12, 0, 0, 1], ['sew', 12, 0, 0, 2], ['patch', 11, 1, 0, 3], ['qc', 10, 1, 0, 4]]
+    const asked = found('sew', counts, lines([['SCRAP', 'TORN', 1]]))
+    expect([asked.good, asked.left]).toEqual([11, 9])
+    const after = yes('sew', counts, asked)
+    expect([at('sew', after), at('qc', after), at(null, after)]).toEqual([9, 9, 9])
+    const again = found('sew', after, lines([['SCRAP', 'TORN', 1]]), asked.lines)
+    expect([again.good, again.scrap, again.left]).toEqual([10, 2, 8])
+    expect(at(null, yes('sew', after, again))).toBe(8)
+  })
+
+  it('a later step passed on less and said no reason: the count goes down until what is left is right; never below none', () => {
+    const counts: Count[] = [['cut', 12, 0, 0, 1], ['sew', 12, 0, 0, 2], ['patch', 11, 0, 0, 3]]
+    const asked = found('sew', counts, lines([['SCRAP', 'TORN', 1]]))
+    expect([asked.good, asked.left]).toEqual([10, 10])
+    expect(at('qc', yes('sew', counts, asked))).toBe(10)
+    expect(found('sew', [['cut', 1, 0, 0, 1], ['sew', 1, 0, 0, 2]], lines([['SCRAP', 'TORN', 2]]))).toMatchObject({ good: 0, left: 0 })
   })
 })
 

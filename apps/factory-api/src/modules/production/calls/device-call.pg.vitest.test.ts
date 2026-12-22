@@ -87,7 +87,7 @@ describe('nobody is signed in, and a person is hurt', () => {
     // Taken over from the day before (no placeToldAt), never said today; then the session ended with the call still on the phone.
     await replica(
       `INSERT INTO "FloorSession" (id, "tenantId", "siteId", "deviceId", "workerId", "departmentId", "stationId", "tokenHash", "startedAt", "lastSeenAt", "idleExpiresAt", "endsAt", "endedAt") VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now() - interval '2 hours', now() - interval '5 minutes', now(), now(), now())`,
-      [newId(), T, siteA1, phone, lead, department!.id, idOf('site:A1:station:SEW-01'), `made-up-${run}`],
+      [newId(), T, siteA1, phone, lead, department!.id, idOf('site:A1:station:SEW-01'), `made-up-kept-${run}`],
     )
     const kept = await browserOf(token.value)
     const sent = await kept.post(URL, { ...press(), occurredAt: new Date(Date.now() - 6 * 60_000).toISOString() })
@@ -115,7 +115,7 @@ describe('nobody is signed in, and a person is hurt', () => {
     const [department] = await admin<{ id: string; names: string[] }>(`SELECT id, ARRAY[name, "nameI18n"->>'en', "nameI18n"->>'it'] AS names FROM "Department" WHERE "tenantId" = $1 AND number = 1`, [T])
     const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000)
     await replica(
-      `INSERT INTO "FloorSession" (id, "tenantId", "siteId", "deviceId", "workerId", "departmentId", "tokenHash", "startedAt", "lastSeenAt", "idleExpiresAt", "endsAt", "endedAt", "endReason") VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $10, 'IDLE')`,
+      `INSERT INTO "FloorSession" (id, "tenantId", "siteId", "deviceId", "workerId", "departmentId", "placeToldAt", "tokenHash", "startedAt", "lastSeenAt", "idleExpiresAt", "endsAt", "endedAt", "endReason") VALUES ($1, $2, $3, $4, $5, $6, $8, $7, $8, $9, $10, $11, $10, 'IDLE')`,
       [newId(), T, siteA1, devices.loose, lead, department!.id, `made-up-${run}`, ago(30), ago(20), ago(10), ago(-300)],
     )
     const tablet = await browserOf(tokens.loose!)

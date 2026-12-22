@@ -62,9 +62,10 @@ export async function sendHurtFromDevice(auth: OfficeAuth, request: FastifyReque
   const standsAt = own?.status === 'ACTIVE' ? own : null
   const station = standsAt ?? (await routedStationOf(system, at, { bundleId: null, typeId: type.id, lineId: device.lineId }).then((id) => system.withClient((db) => stationOf(db, id))))
   const site = (await system.withClient((db) => siteOf(db, device.siteId)))!
-  // Kept while its person was signed in, and sent when their session had ended: it says the department they were in at that moment.
+  // Kept while its person was signed in, and sent when their session had ended: it says the department they had said
+  // by that moment. One taken over from their last session (no placeToldAt) is where they stood yesterday: no call names it.
   const then = standsAt ? null : await system.withClient((db) => db.floorSession.findFirst({
-    where: { siteId: device.siteId, deviceId: device.id, departmentId: { not: null }, startedAt: { lte: who.pressedAt }, endsAt: { gte: who.pressedAt }, idleExpiresAt: { gte: who.pressedAt }, OR: [{ endedAt: null }, { endedAt: { gte: who.pressedAt } }] },
+    where: { siteId: device.siteId, deviceId: device.id, departmentId: { not: null }, placeToldAt: { lte: who.pressedAt }, startedAt: { lte: who.pressedAt }, endsAt: { gte: who.pressedAt }, idleExpiresAt: { gte: who.pressedAt }, OR: [{ endedAt: null }, { endedAt: { gte: who.pressedAt } }] },
     orderBy: [{ startedAt: 'desc' }, { id: 'desc' }],
     select: { departmentId: true },
   }))
