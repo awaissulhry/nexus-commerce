@@ -314,6 +314,32 @@ describe('no message is lost without a word', { timeout: SLOW_TEST_TIMEOUT_MS },
     expect(await howMany('Made-up: one hiccup.')).toBe(1)
   })
 
+  it('it went, the server went down before the row said so, and the chat was closed meanwhile: it counts as gone, never as "not sent"', async () => {
+    const { waiting } = await writeToCustomer(owner(), ORDER(), { body: 'Made-up: gone already.' }, `wait-${newId()}`)
+    later(CHAT_WAIT_MS + 1)
+    let failed = false
+    const once = shaky(() => false)
+    const down: CommandCaller = {
+      factoryContext: once.factoryContext,
+      withClient: async (work) => {
+        if (failed || (await howMany('Made-up: gone already.')) === 1) {
+          failed = true
+          throw new Error('the server is down')
+        }
+        return once.withClient(work)
+      },
+    }
+    await expect(sendDue(down, waiting.id)).rejects.toThrow('the server is down')
+    await planted(h, [{ sql: `UPDATE "Thread" SET status = 'CLOSED' WHERE "recordId" = $1`, values: [order] }])
+    later(61_000)
+    try {
+      expect(await sendDue(system(), waiting.id)).toBe('SENT')
+    } finally {
+      await planted(h, [{ sql: `UPDATE "Thread" SET status = 'OPEN' WHERE "recordId" = $1`, values: [order] }])
+    }
+    expect(await howMany('Made-up: gone already.')).toBe(1)
+  })
+
   it('a customer’s message the same: the sweep sends it as their own post', async () => {
     const pressed = await buyer.post(`/portal/threads/SalesOrder/${order}/messages/waiting`, { body: 'Made-up: from our side.' }, { headers: { 'idempotency-key': `portal-wait-${newId()}` } })
     const { waiting } = pressed.body as { waiting: { id: string } }
@@ -600,6 +626,13 @@ describe('the customer’s own message waits the same ten seconds', { timeout: S
     expect(await onTab()).toBe(false)
     await planted(h, [{ sql: `UPDATE "ChatWait" SET state = 'FAILED', problem = 'CLOSED', version = version + 2 WHERE id = $1`, values: [waiting.id] }])
     expect(await onTab()).toBe(false)
+    // Nor for a colleague of the same customer, on any of their lists.
+    const colleague = await portalAs(h, world, world.p1Designer)
+    for (const path of [`/files?recordType=SalesOrder&recordId=${order}`, `/portal/sales-orders/${order}/files`]) {
+      const answer = await colleague.get(path)
+      expect(answer.status, path).toBe(200)
+      expect(JSON.stringify(answer.body), path).not.toContain(mine.id)
+    }
     await act(waiting.id, 'undo')
     expect(await inList()).toBe(false)
     expect((await adminOf(h)<{ status: string }>(`SELECT status::text AS status FROM "StoredFile" WHERE id = $1`, [mine.id]))[0]!.status).toBe('DELETED')

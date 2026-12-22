@@ -288,9 +288,12 @@ async function checkedReply<T>(caller: CommandCaller, asked: RecordRef, input: R
   return result
 }
 
+/** The command of a reply (its receipts carry the name). */
+export const REPLY_COMMAND = 'threads.postReply'
+
 /** POST /threads/<type>/<id>/replies (threads.postReply): the reply, the thread made with it when the record has none yet. */
 export async function postPortalReply(caller: CommandCaller, record: RecordRef, input: ReplyInput, idempotencyKey?: string): Promise<{ thread: ThreadView; message: MessageView }> {
-  return checkedReply(caller, record, input, { name: 'threads.postReply', idempotencyKey }, async (tools, { context, actor, record: at, thread, wall, draft, mentions, links }) => {
+  return checkedReply(caller, record, input, { name: REPLY_COMMAND, idempotencyKey }, async (tools, { context, actor, record: at, thread, wall, draft, mentions, links }) => {
     const author = await tools.tx.user.findUnique({ where: { id: context.actorId }, select: { displayName: true } })
     const message = await writeMessage(tools, thread, {
       direction: 'OUTBOUND',
