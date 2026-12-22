@@ -256,7 +256,8 @@
       "closed": "{name} is closed. It leaves the list; the routes that use it keep it.",
       "opened": "{name} is open again.",
       "moved": "{name} is in place {place} of {count} in the factory's order now.",
-      "work": "What happens in {name} is saved."
+      "work": "What happens in {name} is saved.",
+      "made": "{name} is a department of the factory now."
     },
     "work": {
       "ask": "What happens here?",

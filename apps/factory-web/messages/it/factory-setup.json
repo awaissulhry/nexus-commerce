@@ -1,0 +1,202 @@
+{
+  "title": "Prepara la fabbrica",
+  "count": "{done} di {total} fatti",
+  "progress": "Quanto è fatto",
+  "ready": "La fabbrica è pronta.",
+  "show": "Mostra i punti",
+  "hide": "Nascondi i punti",
+  "lists": {
+    "order": "Per prendere il primo ordine",
+    "floor": "Per avviare la produzione"
+  },
+  "state": {
+    "done": "fatto",
+    "open": "da fare",
+    "waiting": "in attesa",
+    "blocked": "serve prima un altro punto",
+    "unknown": "non controllato",
+    "failed": "controllo non riuscito",
+    "checking": "controllo in corso"
+  },
+  "act": {
+    "setUp": "Imposta…",
+    "connect": "Collega…",
+    "add": "Aggiungi…",
+    "open": "Apri…"
+  },
+  "point": {
+    "company": "Società e indirizzo",
+    "site": "Stabilimento",
+    "tax": "Dati fiscali per le fatture",
+    "einvoice": "Fattura elettronica (SDI)",
+    "numbers": "Numeri per i documenti",
+    "sizes": "Taglie",
+    "departments": "Reparti",
+    "mail": "Il tuo indirizzo di posta",
+    "baskets": "Cesti alla stampa",
+    "letter": "Lettera ai lavoratori",
+    "workData": "Documento sui dati del lavoro",
+    "device": "Un tablet o telefono",
+    "printer": "Una stampante per etichette",
+    "people": "Le tue persone"
+  },
+  "detail": {
+    "checking": "Controllo in corso…",
+    "failed": "Controllo non riuscito: {problem}",
+    "noRight": "Non controllato. Ti serve il permesso “{right}”.",
+    "blocked": {
+      "company": "Prima aggiungi la società",
+      "site": "Prima aggiungi lo stabilimento"
+    },
+    "company": {
+      "none": "Ancora nessuna",
+      "noAddress": "{name} non ha ancora un indirizzo",
+      "done": "{names}"
+    },
+    "site": {
+      "none": "{name} non ha ancora uno stabilimento",
+      "noPlant": "Nessuna sede è ancora una fabbrica",
+      "done": "{names}"
+    },
+    "tax": {
+      "open_one": "{name}: manca 1 dato per una fattura",
+      "open_other": "{name}: mancano {count} dati per una fattura",
+      "done": "{names}"
+    },
+    "einvoice": {
+      "none": "{name} non è collegata: le sue fatture non possono essere inviate al fisco",
+      "paused": "{name}: il collegamento è sospeso, le fatture aspettano",
+      "test": "{name}: collegata in prova, le fatture non vengono ancora inviate",
+      "done": "{names}"
+    },
+    "numbers": {
+      "open": "{have} di {needed}. “Compila” li crea",
+      "openAt": "{name}: {have} di {needed}. “Compila” li crea",
+      "notMine": "{name}: {have} di {needed}. Li crea il titolare o l’amministrazione",
+      "done_one": "1 documento ha i suoi numeri",
+      "done_other": "{count} documenti hanno i loro numeri"
+    },
+    "sizes": {
+      "open_one": "Ancora nessuna. “Compila” crea 1 lista",
+      "open_other": "Ancora nessuna. “Compila” crea {count} liste",
+      "none": "Nessuna lista è in uso",
+      "notMine": "Ancora nessuna. Le crea chi gestisce i prodotti",
+      "done_one": "1 lista",
+      "done_other": "{count} liste"
+    },
+    "departments": {
+      "picked_one": "1 scelto, vedi il riquadro",
+      "picked_other": "{count} scelti, vedi il riquadro",
+      "none": "Ancora nessuno: spuntali nel riquadro",
+      "noPacking": "Un percorso finisce nell’imballaggio: spunta Imballaggio nel riquadro",
+      "noCentre_one": "Manca 1 centro di lavoro a {sites}. “Compila” lo crea",
+      "noCentre_other": "Mancano {count} centri di lavoro a {sites}. “Compila” li crea",
+      "notMine": "Non ancora pronti. Li aggiunge il responsabile di produzione",
+      "done_one": "1 reparto",
+      "done_other": "{count} reparti"
+    },
+    "mail": {
+      "none": "Così le e-mail arrivano da te",
+      "waiting": "{domain}: i record presso il tuo fornitore di posta non risultano ancora",
+      "done": "{domain}"
+    },
+    "baskets": {
+      "open": "Spento a {names}. “Compila” imposta: la stampa crea i cesti",
+      "notMine": "Spento a {names}. Lo attiva il responsabile di produzione",
+      "done": "Attivo a {names}"
+    },
+    "letter": {
+      "open": "Ancora nessuna in vigore. Fino ad allora nessun lavoro in reparto con i nomi",
+      "openAt": "{name}: ancora nessuna in vigore. Fino ad allora nessun lavoro in reparto con i nomi",
+      "done": "In vigore: {names}"
+    },
+    "workData": {
+      "open": "Ancora nessun documento firmato. Fino ad allora nessun lavoro in reparto con i nomi",
+      "openAt": "{name}: ancora nessun documento firmato. Fino ad allora nessun lavoro in reparto con i nomi",
+      "done": "Archiviato: {names}"
+    },
+    "device": {
+      "none": "Basta leggere un codice",
+      "waiting_one": "1 aspetta la lettura del suo codice",
+      "waiting_other": "{count} aspettano la lettura del loro codice",
+      "done_one": "1 collegato",
+      "done_other": "{count} collegati"
+    },
+    "printer": {
+      "none": "Fino ad allora le etichette si stampano in PDF",
+      "done_one": "1 stampante",
+      "done_other": "{count} stampanti"
+    },
+    "people": {
+      "none": "Aggiungi chi lavora in reparto",
+      "done_one": "1 persona in reparto",
+      "done_other": "{count} persone in reparto"
+    }
+  },
+  "size": {
+    "EU-44-60": "da 44 a 60",
+    "S-XXL": "da S a XXL"
+  },
+  "fill": {
+    "title": "Compila le cose di sempre",
+    "go": "Compila",
+    "listFirst": "Prima vedi la lista.",
+    "short": {
+      "numbers_one": "Numeri per 1 documento",
+      "numbers_other": "Numeri per {count} documenti",
+      "sizes": "taglie {names}",
+      "departments_one": "1 reparto",
+      "departments_other": "{count} reparti",
+      "centres": "centri di lavoro",
+      "baskets": "cesti alla stampa",
+      "machines": "tipi di macchina"
+    },
+    "intro": "Questo è ciò che manca. Togli una spunta per lasciare fuori una cosa. Quello che c’è già non cambia.",
+    "part": {
+      "numbers": "Numeri per i documenti",
+      "sizes": "Taglie",
+      "departments": "Reparti",
+      "centres": "Centri di lavoro",
+      "baskets": "Cesti alla stampa",
+      "machines": "Tipi di macchina"
+    },
+    "start": "Primo numero: {paper}",
+    "startHint": "Guardali prima di premere: dopo il primo documento dell’anno il primo numero è fisso. Ne hai già inviati quest’anno? Scrivi il numero successivo. Lascia vuoto per decidere più tardi.",
+    "startBad": "Scrivi un numero intero da 1, o lascia vuoto",
+    "nothing": "Non è scelto nulla",
+    "sizes": "Due liste di sempre: {names}. Puoi cambiarle.",
+    "departments": "La produzione li usa subito. Da quel momento i nomi restano e non si possono più chiudere. Ognuno riceve un centro di lavoro in ogni fabbrica che non ne ha.",
+    "centres": "Servono alla stampa: {names}.",
+    "centreAt": "{name} a {site}",
+    "baskets": "“Stampa e avvia il lavoro” crea allora i cesti. Puoi spegnerlo nelle Regole di reparto.",
+    "machines": "I soliti tipi di macchina e segni di guasto: {count} righe. Puoi cambiarli."
+  },
+  "made": {
+    "title": "Creato: {list}",
+    "nothing": "C’era già tutto: non è stato creato nulla.",
+    "left": "Resta a una persona con il permesso: {list}",
+    "numbers_one": "numeri per 1 documento",
+    "numbers_other": "numeri per {count} documenti",
+    "sizes_one": "1 lista di taglie",
+    "sizes_other": "{count} liste di taglie",
+    "departments_one": "1 reparto",
+    "departments_other": "{count} reparti",
+    "workCentres_one": "1 centro di lavoro",
+    "workCentres_other": "{count} centri di lavoro",
+    "baskets_one": "cesti alla stampa in 1 stabilimento",
+    "baskets_other": "cesti alla stampa in {count} stabilimenti",
+    "machines_one": "1 riga per le macchine",
+    "machines_other": "{count} righe per le macchine"
+  },
+  "departments": {
+    "title": "Quali reparti hai?",
+    "another": "Un altro…",
+    "newTitle": "Un altro reparto",
+    "addReady": "Aggiungi {name}",
+    "sameWork": "Scegli prima un’altra risposta",
+    "hint": "Il percorso di un prodotto è fatto di questi.",
+    "fixed": "Il percorso di un prodotto è fatto di questi. Una spunta grigia resta: la produzione lo usa.",
+    "notMine": "Li cambia il responsabile di produzione.",
+    "wrong": "{name} è conosciuto come “{work}”. Di’ che cosa si fa lì, così un percorso può usarlo per quello."
+  }
+}

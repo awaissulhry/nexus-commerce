@@ -1,0 +1,202 @@
+{
+  "title": "Get the factory ready",
+  "count": "{done} of {total} done",
+  "progress": "How much is done",
+  "ready": "The factory is ready.",
+  "show": "Show the points",
+  "hide": "Hide the points",
+  "lists": {
+    "order": "To take the first order",
+    "floor": "To start the floor"
+  },
+  "state": {
+    "done": "done",
+    "open": "to do",
+    "waiting": "waiting",
+    "blocked": "needs another point first",
+    "unknown": "not checked",
+    "failed": "could not be checked",
+    "checking": "checking"
+  },
+  "act": {
+    "setUp": "Set up…",
+    "connect": "Connect…",
+    "add": "Add…",
+    "open": "Open…"
+  },
+  "point": {
+    "company": "Company and address",
+    "site": "Site",
+    "tax": "Tax data for invoices",
+    "einvoice": "E-invoice (SDI)",
+    "numbers": "Numbers for papers",
+    "sizes": "Sizes",
+    "departments": "Departments",
+    "mail": "Your mail address",
+    "baskets": "Baskets at print",
+    "letter": "Letter to the workers",
+    "workData": "Paper on work data",
+    "device": "A tablet or phone",
+    "printer": "A printer for labels",
+    "people": "Your people"
+  },
+  "detail": {
+    "checking": "Checking…",
+    "failed": "Could not be checked: {problem}",
+    "noRight": "Not checked. You need the right “{right}”.",
+    "blocked": {
+      "company": "Add the company first",
+      "site": "Add the site first"
+    },
+    "company": {
+      "none": "None yet",
+      "noAddress": "{name} has no address yet",
+      "done": "{names}"
+    },
+    "site": {
+      "none": "{name} has no site yet",
+      "noPlant": "No site is a factory yet",
+      "done": "{names}"
+    },
+    "tax": {
+      "open_one": "{name}: 1 thing is missing for an invoice",
+      "open_other": "{name}: {count} things are missing for an invoice",
+      "done": "{names}"
+    },
+    "einvoice": {
+      "none": "{name} is not connected: its invoices cannot be sent to the tax office",
+      "paused": "{name}: the connection is paused, invoices wait",
+      "test": "{name}: connected as a test, invoices are not sent yet",
+      "done": "{names}"
+    },
+    "numbers": {
+      "open": "{have} of {needed}. “Fill in” makes them",
+      "openAt": "{name}: {have} of {needed}. “Fill in” makes them",
+      "notMine": "{name}: {have} of {needed}. The Owner or finance makes them",
+      "done_one": "1 paper has its numbers",
+      "done_other": "{count} papers have their numbers"
+    },
+    "sizes": {
+      "open_one": "None yet. “Fill in” makes 1 list",
+      "open_other": "None yet. “Fill in” makes {count} lists",
+      "none": "No list is in use",
+      "notMine": "None yet. Who keeps the products makes them",
+      "done_one": "1 list",
+      "done_other": "{count} lists"
+    },
+    "departments": {
+      "picked_one": "1 picked, see the card",
+      "picked_other": "{count} picked, see the card",
+      "none": "None yet: tick them on the card",
+      "noPacking": "A route ends in packing: tick Packing on the card",
+      "noCentre_one": "1 work centre is missing at {sites}. “Fill in” makes it",
+      "noCentre_other": "{count} work centres are missing at {sites}. “Fill in” makes them",
+      "notMine": "Not ready yet. The production manager adds them",
+      "done_one": "1 department",
+      "done_other": "{count} departments"
+    },
+    "mail": {
+      "none": "So that mails come from you",
+      "waiting": "{domain}: the records at your mail provider are not found yet",
+      "done": "{domain}"
+    },
+    "baskets": {
+      "open": "Off at {names}. “Fill in” sets: the print makes the baskets",
+      "notMine": "Off at {names}. The production manager switches it on",
+      "done": "On at {names}"
+    },
+    "letter": {
+      "open": "None in force yet. Until then no floor work with names",
+      "openAt": "{name}: none in force yet. Until then no floor work with names",
+      "done": "In force: {names}"
+    },
+    "workData": {
+      "open": "No signed paper stored yet. Until then no floor work with names",
+      "openAt": "{name}: no signed paper stored yet. Until then no floor work with names",
+      "done": "Stored: {names}"
+    },
+    "device": {
+      "none": "Scan one code",
+      "waiting_one": "1 waits for its code to be scanned",
+      "waiting_other": "{count} wait for their code to be scanned",
+      "done_one": "1 connected",
+      "done_other": "{count} connected"
+    },
+    "printer": {
+      "none": "Until then labels print as a PDF",
+      "done_one": "1 printer",
+      "done_other": "{count} printers"
+    },
+    "people": {
+      "none": "Add who works on the floor",
+      "done_one": "1 person on the floor",
+      "done_other": "{count} people on the floor"
+    }
+  },
+  "size": {
+    "EU-44-60": "44 to 60",
+    "S-XXL": "S to XXL"
+  },
+  "fill": {
+    "title": "Fill in the usual things",
+    "go": "Fill in",
+    "listFirst": "You see the list first.",
+    "short": {
+      "numbers_one": "Numbers for 1 paper",
+      "numbers_other": "Numbers for {count} papers",
+      "sizes": "sizes {names}",
+      "departments_one": "1 department",
+      "departments_other": "{count} departments",
+      "centres": "work centres",
+      "baskets": "baskets at print",
+      "machines": "machine types"
+    },
+    "intro": "This is what is missing. Take a tick off to leave a thing out. Nothing that is there already changes.",
+    "part": {
+      "numbers": "Numbers for papers",
+      "sizes": "Sizes",
+      "departments": "Departments",
+      "centres": "Work centres",
+      "baskets": "Baskets at print",
+      "machines": "Machine types"
+    },
+    "start": "First number: {paper}",
+    "startHint": "Look at these before you press: after the first paper of the year the first number is fixed. Did you send some this year already? Type the next number. Leave it empty to decide later.",
+    "startBad": "Type a whole number from 1, or leave it empty",
+    "nothing": "Nothing is chosen",
+    "sizes": "Two usual lists: {names}. You can change them.",
+    "departments": "The floor works with them at once. From then on their names stay and they cannot be closed. Each gets a work centre at every factory site that has none.",
+    "centres": "The print needs them: {names}.",
+    "centreAt": "{name} at {site}",
+    "baskets": "“Print and start the work” then makes the baskets. You can switch it off in Floor rules.",
+    "machines": "The usual types of machine and signs of trouble: {count} rows. You can change them."
+  },
+  "made": {
+    "title": "Made: {list}",
+    "nothing": "Everything was there already: nothing was made.",
+    "left": "Left for a person with the right: {list}",
+    "numbers_one": "numbers for 1 paper",
+    "numbers_other": "numbers for {count} papers",
+    "sizes_one": "1 size list",
+    "sizes_other": "{count} size lists",
+    "departments_one": "1 department",
+    "departments_other": "{count} departments",
+    "workCentres_one": "1 work centre",
+    "workCentres_other": "{count} work centres",
+    "baskets_one": "baskets at print at 1 site",
+    "baskets_other": "baskets at print at {count} sites",
+    "machines_one": "1 row for the machines",
+    "machines_other": "{count} rows for the machines"
+  },
+  "departments": {
+    "title": "Which departments do you have?",
+    "another": "Another one…",
+    "newTitle": "Another department",
+    "addReady": "Add {name}",
+    "sameWork": "Choose another answer first",
+    "hint": "The route of a product is made of these.",
+    "fixed": "The route of a product is made of these. A grey tick stays: the floor works with it.",
+    "notMine": "The production manager changes these.",
+    "wrong": "{name} is known as “{work}”. Say what happens there, so that a route can use it for that."
+  }
+}

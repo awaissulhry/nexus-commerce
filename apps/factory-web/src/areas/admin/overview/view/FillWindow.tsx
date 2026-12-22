@@ -1,0 +1,112 @@
+'use client'
+
+import { useState, type ReactNode } from 'react'
+import { CheckCheck } from 'lucide-react'
+import { WORK_CENTRE_OF_KIND } from '@nexus/factory-domain/production/departments/ready'
+import { Banner, Field } from '@nexus/ui/components'
+import { Button, Checkbox, Input } from '@nexus/ui/primitives'
+import { Modal } from '../../../../lib/i18n/ds-parts'
+import { useLocale, useT } from '../../../../lib/i18n/provider'
+import type { FillBody } from '../api'
+import { badStarts, emptyBody, fillBodyOf, firstDraft, lookOfReady, partsOf, startKey, type FillPlan, type PlanPart } from '../fill'
+
+/**
+ * "Fill in the usual things": the list before the press. Every part that has something to make, ticked, with what exactly will be made; a
+ * part may be left out. An invoice and a delivery-note series show their first number, because it is fixed after the first paper; empty =
+ * this series is not made now. Nothing that is there already is touched. Draws the plan; fetches nothing.
+ */
+export function FillWindow({ plan, busy, problem, onClose, onFill }: { plan: FillPlan; busy: boolean; problem: string | null; onClose: () => void; onFill: (body: FillBody) => void }) {
+  const t = useT('factory-setup')
+  const ta = useT('admin')
+  const td = useT('admin-documents')
+  const locale = useLocale()
+  const [draft, setDraft] = useState(() => firstDraft(plan))
+  const bad = badStarts(draft)
+  const body = fillBodyOf(plan, draft)
+  const held = busy ? ta('common.saving') : bad.length > 0 ? t('fill.startBad') : emptyBody(body) ? t('fill.nothing') : null
+  const on = (part: PlanPart) => !draft.off.includes(part)
+  const toggle = (part: PlanPart) => setDraft((current) => ({ ...current, off: current.off.includes(part) ? current.off.filter((each) => each !== part) : [...current.off, part] }))
+  const list = (words: readonly string[]) => new Intl.ListFormat(locale, { type: 'conjunction' }).format(words)
+
+  const inside: Readonly<Record<PlanPart, () => ReactNode>> = {
+    numbers: () => (
+      <>
+        {plan.numbers.map((company) => (
+          <div key={company.companyId} className="fw-setup-numbers">
+            <p>
+              {plan.numbers.length > 1 && <strong>{company.name}: </strong>}
+              {list(company.missing.map((row) => td(`docs.kind.${row.kind}`)))}.
+            </p>
+            {on('numbers') && company.missing.some((row) => row.fiscal) && (
+              <>
+                <div className="fw-setup-starts">
+                  {company.missing
+                    .filter((row) => row.fiscal)
+                    .map((row) => {
+                      const key = startKey(company.companyId, row.kind)
+                      return (
+                        <Field key={key} label={t('fill.start', { paper: td(`docs.kind.${row.kind}`) })} error={bad.includes(key) ? t('fill.startBad') : undefined}>
+                          <Input inputMode="numeric" value={draft.starts[key] ?? ''} disabled={busy} onChange={(event) => setDraft((current) => ({ ...current, starts: { ...current.starts, [key]: event.target.value } }))} />
+                        </Field>
+                      )
+                    })}
+                </div>
+                <p className="fw-setup-note">{t('fill.startHint')}</p>
+              </>
+            )}
+          </div>
+        ))}
+      </>
+    ),
+    sizes: () => <p>{t('fill.sizes', { names: list(plan.sizes.map((scale) => t(`size.${scale.code}`))) })}</p>,
+    departments: () => (
+      <>
+        <p>{list(plan.departments.map((entry) => lookOfReady(entry, locale).shortName))}.</p>
+        <p className="fw-setup-note">{t('fill.departments')}</p>
+      </>
+    ),
+    centres: () => <p>{t('fill.centres', { names: list(plan.centres.map((row) => t('fill.centreAt', { name: centreName(row.kind), site: row.siteCode }))) })}</p>,
+    baskets: () => (
+      <>
+        <p>{list(plan.baskets.map((site) => site.name))}.</p>
+        <p className="fw-setup-note">{t('fill.baskets')}</p>
+      </>
+    ),
+    machines: () => <p>{t('fill.machines', { count: plan.machines })}</p>,
+  }
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      icon={CheckCheck}
+      tone="blue"
+      title={t('fill.title')}
+      busy={busy}
+      footer={
+        <>
+          <Button onClick={onClose}>{ta('common.cancel')}</Button>
+          <Button variant="primary" heldReason={held} onClick={() => onFill(body)}>
+            {t('fill.go')}
+          </Button>
+        </>
+      }
+    >
+      <div className="fw-adm-modal-body">
+        {problem && <Banner tone="danger" title={ta(problem)} />}
+        <p className="fw-adm-intro">{t('fill.intro')}</p>
+        <ul className="fw-setup-parts">
+          {partsOf(plan).map((part) => (
+            <li key={part}>
+              <Checkbox checked={on(part)} disabled={busy} onChange={() => toggle(part)} label={<strong>{t(`fill.part.${part}`)}</strong>} />
+              <div className="fw-setup-part-body">{inside[part]()}</div>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </Modal>
+  )
+}
+
+/** The name a work centre of this kind is made with (the server's: every site calls it so). */
+const centreName = (kind: string): string => (kind in WORK_CENTRE_OF_KIND ? WORK_CENTRE_OF_KIND[kind as keyof typeof WORK_CENTRE_OF_KIND].name : kind)

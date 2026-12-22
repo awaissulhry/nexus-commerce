@@ -15,7 +15,6 @@ import { ISSUE_FIELDS, REGIMES } from './companies/model'
 import { designScreen as devicesScreen } from './devices/fixtures'
 import { DEVICE_TILES } from './devices/model'
 import { designScreen as overviewScreen } from './overview/fixtures'
-import { READ_RIGHTS, STEP_IDS } from './overview/model'
 import { designScreen as rolesScreen } from './roles/fixtures'
 import { ALWAYS_RULES } from './roles/model'
 import { DEVICE_KINDS, DEVICE_NETWORKS, DEVICE_STATUSES, GRAINS, PRINTER_KINDS, PRINTER_STATUSES, SITE_KINDS, USER_STATUSES, WORK_CENTRE_KINDS, WORKER_STATUSES } from './shared/api'
@@ -85,9 +84,6 @@ const built = [
   ...['badge', 'pin', 'enrolment'].flatMap((kind) => ['title', 'body', 'qr', 'stored'].map((part) => `reveal.${kind}.${part}`)),
   ...['all', 'office', 'floor'].map((audience) => `roles.audience.${audience}`),
   ...ALWAYS_RULES.flatMap((rule) => [`role.rule.${rule}.title`, `role.rule.${rule}.why`]),
-  ...['done', 'needs', 'waiting', 'blocked', 'unknown', 'failed', 'checking'].map((state) => `overview.state.${state}`),
-  ...STEP_IDS.map((step) => `overview.step.${step}`),
-  ...Object.values(READ_RIGHTS).map((right) => `right.${right.replace(/\./g, '_')}`),
   ...DEVICE_STATUSES.map((status) => `devices.status.${status}`),
   ...DEVICE_KINDS.map((kind) => `devices.kind.${kind}`),
   // B-W2b-24: the network a tablet says it uses.

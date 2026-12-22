@@ -256,7 +256,8 @@
       "closed": "{name} è chiuso. Esce dalla lista; i percorsi che lo usano lo tengono.",
       "opened": "{name} è di nuovo aperto.",
       "moved": "{name} ora è al posto {place} di {count} nell’ordine della fabbrica.",
-      "work": "Che cosa si fa in {name} è salvato."
+      "work": "Che cosa si fa in {name} è salvato.",
+      "made": "{name} ora è un reparto della fabbrica."
     },
     "work": {
       "ask": "Che cosa si fa qui?",

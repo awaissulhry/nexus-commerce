@@ -451,7 +451,7 @@ export const privacyOverview = (api: ApiClient) =>
   api
     .get('/privacy/overview', {
       schema: z.object({
-        companies: z.array(z.object({ company: z.object({ id: z.string() }).passthrough(), duties: z.array(z.object({ key: z.string(), done: z.boolean(), words: z.string() })) })),
+        companies: z.array(z.object({ company: z.object({ id: z.string(), name: z.string() }).passthrough(), duties: z.array(z.object({ key: z.string(), done: z.boolean(), words: z.string() })) })),
       }),
     })
     .then((answer) => answer.companies)

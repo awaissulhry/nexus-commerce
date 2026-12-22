@@ -802,6 +802,10 @@ http://localhost:3200/design (every screen by SCR id) → a screen (every case i
   (SCR-201 + record: stock, trace both ways, moves; release/block/reject stay in Compliance › Tests & substances, linked),
   `locations/` (SCR-065 + record); `areas/production/settings/` (SCR-074: who floor records name, its legal basis, step-up
   when widening); `areas/admin/privacy/` (SCR-086: duties, notices, DPIA, register; sample texts said on screen);
+  `areas/admin/overview/` (SCR-165 Admin › All settings, catalogue `factory-setup`, CSS `fw-setup-`: "Get the factory ready" = two
+  lists of points, each from a read (`model.ts readyLists`; the two points of Italy only for a company there); "Fill in the usual
+  things" shows its list first and sends it once (`fill.ts`, `/admin/setup/fill`); the departments card ticks, opens, closes and adds
+  with the route builder's own calls and words, `WorkSelect` = "What happens here?");
   `floor/tasks/labels/` (SCR-096, `/floor/labels`: garment labels behind the certificate gate; online only).
   B-W2b-70: `floor/tasks/help/` (SCR-172, `/floor/help`, catalogue `floor-help`; the frame's Help button opens it once someone is
   signed in: one tap queues `andon.call.send`, the open call with who is coming, `andon.call.answer` closes it) and

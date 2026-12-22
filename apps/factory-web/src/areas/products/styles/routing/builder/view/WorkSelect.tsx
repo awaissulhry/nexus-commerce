@@ -9,10 +9,10 @@ import { useT } from '../../../../../../lib/i18n/provider'
  * the floor screens follow from it on the server. Used by Manage in the route builder and by "Which departments do you have?" in Admin.
  * The host's messages hold `products-route`.
  */
-export function WorkSelect({ value, label, disabled, onChange, size = 'sm', id }: { value: DepartmentWork | ''; label?: string; disabled?: boolean; onChange: (work: DepartmentWork) => void; size?: 'sm' | 'md'; id?: string }) {
+export function WorkSelect({ value, label, disabled, onChange, size = 'sm', id, 'aria-describedby': describedBy }: { value: DepartmentWork | ''; label?: string; disabled?: boolean; onChange: (work: DepartmentWork) => void; size?: 'sm' | 'md'; id?: string; 'aria-describedby'?: string }) {
   const t = useT('products-route')
   return (
-    <Select id={id} size={size} value={value} disabled={disabled} aria-label={label} onChange={(event) => onChange(event.target.value as DepartmentWork)}>
+    <Select id={id} size={size} value={value} disabled={disabled} aria-label={label} aria-describedby={describedBy} onChange={(event) => onChange(event.target.value as DepartmentWork)}>
       {value === '' && (
         <option value="" disabled>
           {t('manage.work.ask')}
