@@ -12,7 +12,7 @@
   "wayLine": {
     "LIKE": "Taglie, materiali e percorso vengono con lui",
     "DESIGN": "La loro pagina è già qui",
-    "EMPTY": "Solo un nome. Tutto il resto dopo"
+    "EMPTY": "Nome, taglie e colori. Tutto il resto dopo"
   },
   "make": "Crealo",
   "busy": "Lo stiamo creando. Aspetta un momento.",
@@ -78,7 +78,8 @@
     "onlyThey": "Solo {name} lo vede e lo ordina.",
     "fill": "Non si può annullare: cambialo dopo nella sua pagina.",
     "askFill": "Chi gestisce la produzione riceve una scheda e lo mette in uso. Non si può annullare: cambialo dopo nella sua pagina.",
-    "empty": "Comincia come bozza."
+    "empty": "Comincia come bozza.",
+    "emptyNoColour": "Comincia come bozza. Senza un colore resta una bozza."
   },
   "which": "Quale disegno?",
   "fromOrder": "dal loro ordine {number}",
@@ -151,7 +152,9 @@
       "ROUTE": "Percorso",
       "AMOUNTS": "Quantità di un materiale",
       "COLOUR": "Colore di un materiale",
-      "MINUTES": "Minuti del percorso"
+      "MINUTES": "Minuti del percorso",
+      "SIZES": "Taglie",
+      "COLOURWAY": "Colore"
     },
     "line": {
       "CLASS": "L’abbigliamento protettivo ha bisogno della sua classe",
@@ -165,7 +168,9 @@
       "ROUTE": "Prende il percorso normale attraverso tutti i reparti",
       "AMOUNTS": "Un materiale non ha quantità: l’app non sa quanto comprare",
       "COLOUR": "Un materiale non ha colore: l’app non sa quale comprare",
-      "MINUTES": "Un reparto non ha minuti: il suo lavoro non conta nel costo e nel piano"
+      "MINUTES": "Un reparto non ha minuti: il suo lavoro non conta nel costo e nel piano",
+      "SIZES": "Nessuna taglia è ancora scelta",
+      "COLOURWAY": "Non ha ancora un colore"
     },
     "stops": {
       "NOTHING": "non ferma niente",
@@ -186,7 +191,9 @@
       "ROUTE": "Scegli…",
       "AMOUNTS": "Scrivila…",
       "COLOUR": "Scegli…",
-      "MINUTES": "Scrivili…"
+      "MINUTES": "Scrivili…",
+      "SIZES": "Scegli…",
+      "COLOURWAY": "Aggiungi…"
     },
     "who": "Lo fa {name}",
     "nobody": "Nessuno può ancora farlo",
@@ -195,5 +202,10 @@
     "asked": "Abbiamo chiesto a {name}.",
     "askedNobody": "La scheda aspetta qualcuno che può farlo.",
     "failed": "Non è stato possibile leggere che cosa manca."
-  }
+  },
+  "sizes": "Taglie",
+  "sizeList": "da {from} a {to}",
+  "toMeasure": "Su misura",
+  "colours": "Colori",
+  "coloursPlaceholder": "Per esempio: Nero, Rosso"
 }

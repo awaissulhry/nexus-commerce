@@ -1,4 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
+import { sizesToMake } from '@nexus/factory-domain/product/styles/to-measure'
 import { certificateGate, type GateRequest, type PpeCategory } from '@nexus/factory-domain/compliance/cert-gate/gate'
 import {
   certificateCoverageResult,
@@ -156,16 +157,18 @@ export async function checkerFor(db: Reader, options: CheckerOptions): Promise<C
   const read = options.reads ?? db // gh-s4 (glitch hunt SW-2)
 
   // W1's certificate gate (QHS-051, MES-004): one read of the style's coverages, then the domain gate per colourway × size.
-  // FR-EC (fix wave 2026-12-21, FR-2's Print and start): a style with no size of its own (a made-to-measure suit: sizes {}) still has
+  // A style that is only made to measure has one cell per colour: "to measure" (its certificate says whether it covers that).
+  // FR-EC (fix wave 2026-12-21, FR-2's Print and start): a style with no size of its own still has
   // cells to cover — a work order's colourway × base size, a promise's asked size. Its coverages are read with such a cell's size (the
   // request's size is the target's in every answer below), so the certificate decides each cell as the domain gate says (a coverage
   // of "the style's sizes" covers none of them: still MISSING, the law stays hard). With no cell asked, it has nothing to cover yet.
+  const sizes = sizesToMake(style.row)
   let certificate: { request: GateRequest; colourways: { id: string; code: string }[] } | null = null
   const levels = new Map<string, Record<string, string> | null>()
   if (checks.has('certificate.coverage') || checks.has('certificate.gloveLevels')) {
     const colourways = await read.colourway.findMany({ where: { styleId, status: 'ACTIVE' }, select: { id: true, code: true }, orderBy: [{ code: 'asc' }, { id: 'asc' }] })
     const anyColourway = colourways[0] ?? (await read.colourway.findFirst({ where: { styleId }, select: { id: true, code: true } }))
-    const anySize = style.row.sizes[0] ?? options.targets?.find((target) => target.colourwayId && target.size)?.size
+    const anySize = sizes[0] ?? options.targets?.find((target) => target.colourwayId && target.size)?.size
     if (anyColourway && anySize) {
       const { request } = await gateRequestFor(read, { styleId, colourwayId: anyColourway.id, size: anySize }, day)
       certificate = { request, colourways }
@@ -222,7 +225,7 @@ export async function checkerFor(db: Reader, options: CheckerOptions): Promise<C
 
   const coverageOf = (target: GateTarget): CheckResult => {
     // FR-EC: a style with no size of its own answers a cell (colourway × size) with its certificate; with no cell asked, as before.
-    if (!certificate || (style.row.sizes.length === 0 && !(target.colourwayId && target.size))) {
+    if (!certificate || (sizes.length === 0 && !(target.colourwayId && target.size))) {
       return style.subject.ppeCategory === 'CATEGORY_II' || style.subject.ppeCategory === 'CATEGORY_III'
         ? { state: 'MISSING', message: `Style ${style.row.code} has no colourway or size to cover yet.`, fix: 'add its colourways and sizes, then cover them (Compliance › Certificates).', facts: { code: 'certificate.noCells' }, evidence: null }
         : { state: 'NOT_NEEDED', message: `Style ${style.row.code} needs no certificate.`, fix: null, facts: { code: 'certificate.notRequired' }, evidence: null }
@@ -231,11 +234,11 @@ export async function checkerFor(db: Reader, options: CheckerOptions): Promise<C
       const cell = certificateCoverageResult(certificateGate({ ...certificate.request, colourwayId: target.colourwayId, size: target.size }), day)
       // FR-EC review S1: a coverage may name only the style's own sizes (compliance/certificates coverage.ts), so for a style with
       // none the true door is to add its sizes first — never "cover this colourway and size", which that page refuses.
-      return style.row.sizes.length === 0 && cell.state === 'MISSING' ? { ...cell, fix: 'add its colourways and sizes, then cover them (Compliance › Certificates).' } : cell
+      return sizes.length === 0 && cell.state === 'MISSING' ? { ...cell, fix: 'add its colourways and sizes, then cover them (Compliance › Certificates).' } : cell
     }
     // Every active colourway × size: the first refusal says what is missing; else the earliest end.
     const results = certificate.colourways.flatMap((colourway) =>
-      style.row.sizes.map((size) => ({ label: `${colourway.code} ${size}`, result: certificateCoverageResult(certificateGate({ ...certificate!.request, colourwayId: colourway.id, size }), day) })),
+      sizes.map((size) => ({ label: `${colourway.code} ${size}`, result: certificateCoverageResult(certificateGate({ ...certificate!.request, colourwayId: colourway.id, size }), day) })),
     )
     const lacking = results.filter((entry) => entry.result.state === 'MISSING')
     if (lacking.length > 0) {
@@ -249,7 +252,7 @@ export async function checkerFor(db: Reader, options: CheckerOptions): Promise<C
   const covering = (target: GateTarget): { id: string; number: string } | null => {
     if (!certificate) return null
     const colourwayId = target.colourwayId ?? certificate.colourways[0]?.id
-    const size = target.size ?? style.row.sizes[0]
+    const size = target.size ?? sizes[0]
     if (!colourwayId || !size) return null
     const result = certificateGate({ ...certificate.request, colourwayId, size })
     return result.outcome === 'covered' ? { id: result.certificate.id, number: result.certificate.number } : null

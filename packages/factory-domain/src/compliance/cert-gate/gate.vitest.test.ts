@@ -63,6 +63,17 @@ describe('the certificate gate (QHS-051)', () => {
     expect(certificateGate(sized([cover({ colourwayIds: [BLACK], sizes: ['50', '52'] })])).allowed).toBe(true)
   })
 
+  it('PPE Regulation 2016/425: a product with no sizes, only made to measure, is covered when its certificate says that it covers made to measure', () => {
+    const only: GateStyle = { ...style, sizes: [] }
+    expect(codes(sized([cover()], { style: only, size: 'MTM' }))).toEqual(['made_to_measure_not_allowed'])
+    expect(certificateGate(sized([cover({ allowsMadeToMeasure: true })], { style: only, size: 'MTM' })).allowed).toBe(true)
+    expect(certificateGate(mtm([cover({ allowsMadeToMeasure: true })], {}, { style: only })).allowed).toBe(true)
+    // A certificate of another colour, or one that ended, covers it no more than any other product; a product with sizes is asked its size.
+    expect(codes(sized([cover({ allowsMadeToMeasure: true, colourwayIds: [RED] })], { style: only, size: 'MTM' }))).toEqual(['colourway_not_covered'])
+    expect(codes(sized([cover({ allowsMadeToMeasure: true }, { status: 'WITHDRAWN' })], { style: only, size: 'MTM' }))).toEqual(['certificate_not_valid'])
+    expect(codes(sized([cover({ allowsMadeToMeasure: true })], { size: 'MTM' }))).toEqual(['size_not_covered'])
+  })
+
   it('PPE Regulation 2016/425: refuses a category II garment no certificate covers', () => {
     const result = certificateGate(sized([]))
     expect(result).toMatchObject({ allowed: false, outcome: 'refused', reasons: [{ code: 'no_certificate' }] })

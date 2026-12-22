@@ -1,6 +1,7 @@
 import { certificateGate } from '@nexus/factory-domain/compliance/cert-gate/gate'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { usabilityOf } from '@nexus/factory-domain/planning/usable'
+import { sizeFitsStyle } from '@nexus/factory-domain/product/styles/to-measure'
 import { COMMITTED_STATUSES } from '@nexus/factory-domain/production/work-orders/machine'
 import {
   batchCheck,
@@ -351,7 +352,7 @@ export function checklistOf(facts: ReleaseFacts, override: { readonly reason: st
         spec.operations.map((op) => ({ seq: op.seq, code: op.code, name: op.name, workCentreKind: op.workCentreKind, workCentreCode: op.workCentreCode, workCentreStatus: op.workCentreId ? (centreOf.get(op.workCentreId)?.status ?? null) : null })),
       ),
       repairNotRequired('BOM'),
-      cellsCheck(cells.map((cell) => ({ id: cell.id, label: cellLabel(cell), inRange: style.sizes.includes(cell.size) }))),
+      cellsCheck(cells.map((cell) => ({ id: cell.id, label: cellLabel(cell), inRange: sizeFitsStyle(cell.size, style) }))),
       repairNotRequired('MATERIAL'),
       batchCheck(facts.batchSeries),
       holdsCheck(facts.workOrder.number, facts.blockers.holds),
@@ -366,7 +367,7 @@ export function checklistOf(facts: ReleaseFacts, override: { readonly reason: st
     // B-W2b-368: a unit's measures confirmed by the factory review and made-to-measure on, as problems of CELLS.
     unitCellsCheck(
       scopedCellsCheck(
-        cellsCheck(cells.map((cell) => ({ id: cell.id, label: cellLabel(cell), inRange: style.sizes.includes(cell.size) }))),
+        cellsCheck(cells.map((cell) => ({ id: cell.id, label: cellLabel(cell), inRange: sizeFitsStyle(cell.size, style) }))),
         facts.scope,
         cells.map((cell) => ({ id: cell.id, label: cellLabel(cell), colourwayId: cell.colourwayId, size: cell.size })),
       ),

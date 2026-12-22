@@ -57,6 +57,7 @@ export const look: Look = {
   orders: [waits('SO-4'), waits('SO-5', { yesTo: 2, why: 'YES', takes: false }), waits('SO-6', { version: 1, why: 'SHIPPED', takes: false, mayTick: false })],
   certificates: [],
   empty: [],
+  stops: [],
   checker: null,
 }
 export const changed = model({ draft: change, route: change.route, changes: changesOf(change, facts), selected: 's2' })
@@ -76,6 +77,7 @@ export const designScreen = defineDesignScreen<MadeModel>({
     { id: 'started', label: 'A started version waits', model: started },
     { id: 'old', label: 'An old version: read only, with the way back', model: old },
     { id: 'stopped', label: 'A stop of the server', model: { ...changed, stops: ['Made-up: the certificate does not cover this leather.'] } },
+    { id: 'said', label: 'What would stop it, said before the press', model: { ...changed, look: { ...look, orders: [], stops: [{ words: 'Made-up: the main leather is not chosen yet.', asks: false }] } } },
     { id: 'reader', label: 'Who may change nothing', model: model({ who: { ...model().who!, may: { use: false, materials: false, route: false } } }) },
     { id: 'empty', label: 'No route and no material yet', model: model({ route: [], bom: { status: 'ready', value: { ...bom, lines: [] } } }) },
     { id: 'reading', label: 'Reading', model: model({ route: null, bom: { status: 'loading' }, routing: { status: 'loading' }, who: null }) },

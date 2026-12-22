@@ -2,6 +2,7 @@ import { DomainError, ForbiddenError, NotFoundError, type Issue } from '@nexus/f
 import { newId } from '@nexus/factory-domain/core/ids'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { MAX_BLOCK_SIZE } from '@nexus/factory-domain/numbering/blocks'
+import { sizeFitsStyle } from '@nexus/factory-domain/product/styles/to-measure'
 import { basketsAtPrint, MAX_BASKET_BLOCK, tooManyBasketsWords } from '@nexus/factory-domain/production/baskets/at-print'
 // owr-ov-b1 (BLOCKS B13, B14, B16; the override kit): the release's passable stops, named with one reason.
 import { OverrideNeededError, overrideOutcome, TICKED_WORDS, type OverrideInput } from '@nexus/factory-domain/core/overrides'
@@ -323,7 +324,7 @@ export async function printChecksInCommand(
     const facts = await readReleaseFacts(tx, await readBasics(tx, header), todayOfCommand(tools), undefined, 'whenShort', tools.now)
     // vid PR-17: a cell out of the style's range — its line, size and the range, for SIZE_RANGE's words (the CELLS check's path).
     const range = facts.style.sizes.join(', ')
-    const outside = facts.cells.filter((cell) => cell.lineSeq !== null && !facts.style.sizes.includes(cell.size))
+    const outside = facts.cells.filter((cell) => cell.lineSeq !== null && !sizeFitsStyle(cell.size, facts.style))
     const params = Object.fromEntries(outside.map((cell): [string, ProblemParams] => [`cells/${cell.id}/size`, { line: cell.lineSeq!, size: cell.size, range }]))
     checks.push({ workOrderNumber: workOrder.number, checklist: checklistOf(facts, null), params: { ...params, ...labelParamsOf(facts.style) } })
     drafts.push({ id: workOrder.id, number: workOrder.number, siteId: workOrder.siteId, styleId: header.styleId, companyId: header.companyId, labelTemplateId: facts.label?.id ?? facts.ownLabel?.id ?? null, revisionId: header.styleRevisionId ?? null, made: !before.has(workOrder.id) })

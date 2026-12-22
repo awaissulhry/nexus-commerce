@@ -32,7 +32,7 @@ export const OPEN: StillOpen = {
 const nothing = () => undefined
 const windowActions: NewProductActions = { onForm: nothing, onFind: nothing, onChoosing: nothing, onMake: nothing, onClose: nothing }
 const like = { ...withProduct(newForm(), RACE), name: 'Race suit 2027' }
-const windowModel = (over: Partial<NewProductModel> = {}): NewProductModel => ({ form: like, offer: OFFER, find: '', choosing: false, kinds: [{ id: RACE.kindId!, name: 'Race suit', productType: 'SUIT' }], customers: [{ id: 'p1', name: 'Demo Riders' }], busy: false, held: null, tried: false, problem: null, ...over })
+const windowModel = (over: Partial<NewProductModel> = {}): NewProductModel => ({ form: like, offer: OFFER, find: '', choosing: false, kinds: [{ id: RACE.kindId!, name: 'Race suit', productType: 'SUIT' }], lists: [{ id: 'scale-1', name: 'EU 44 to 60', codes: ['44', '46', '48', '50', '52', '54', '56', '58', '60'] }], heldAt: 'NAME', customers: [{ id: 'p1', name: 'Demo Riders' }], busy: false, held: null, tried: false, problem: null, ...over })
 
 export const designScreen = defineDesignScreen<NewProductModel>({
   screen: 'SCR-040-new',

@@ -348,7 +348,7 @@ export async function releaseRevisionInCommand(tools: CommandTools, styleId: str
     const lines = await readLines(tx, revisionId)
     await lockMaterials(tx, lines.map((line) => line.itemId))
     const { materials } = await readMaterials(tx, lines.map((line) => line.itemId))
-    const current = await tx.style.findUniqueOrThrow({ where: { id: styleId }, select: { sizes: true, baseSize: true } })
+    const current = await tx.style.findUniqueOrThrow({ where: { id: styleId }, select: { sizes: true, baseSize: true, mtmAllowed: true } })
     // The routing as it is now (its steps change only under the style row this command holds).
     const steps = await readSteps(tx, revisionId)
     // The same check the BOM view shows (./store releaseCheck): the view never says releasable for a refused release.

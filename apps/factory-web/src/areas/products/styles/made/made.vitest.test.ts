@@ -56,7 +56,7 @@ describe('the changes', () => {
 
   it('says each in a few words and sends only what changed', () => {
     const other = bom.lines.find((line) => line.id !== plain.id && !line.isMain)!
-    const change = draft({ route: added(without(base, 's4'), 'd3', 'new-1'), amounts: { [plain.id]: '7,25' }, out: [other.id], add: [{ key: 'new-2', itemId: 'i9', name: 'Made-up thread', qty: '3', uom: 'M', placement: ' back ' }] })
+    const change = draft({ route: added(without(base, 's4'), 'd3', 'new-1'), amounts: { [plain.id]: '7,25' }, out: [other.id], add: [{ key: 'new-2', itemId: 'i9', name: 'Made-up thread', qty: '3', uom: 'M', placement: ' back ', colour: null }] })
     expect(changesOf(change, facts).map((one) => one.key)).toEqual(['change.departmentIn', 'change.departmentOut', 'change.amount', 'change.materialOut', 'change.materialIn'])
     expect(changesOf(change, facts)[2]!.params).toMatchObject({ to: `7.25 ${plain.uom}` })
     expect(saveOut(change, facts, at, true, 'Look at it')).toEqual({
@@ -96,7 +96,7 @@ const says = (made: MadeModel, locale: 'en' | 'it' = 'en') => textOf(draw(made, 
 
 describe('why the server said no', () => {
   const error = (status: number, issues: { path: string; message?: string; words?: { en: string; it: string } }[]) => new ApiError('invalid', status, 'validation_failed', 'The server’s own words.', null, issues)
-  const out = saveOut(draft({ amounts: { [plain.id]: '7' }, add: [{ key: 'n1', itemId: 'i9', name: 'Made-up thread', qty: '3', uom: 'M', placement: '' }] }), facts, at, true)
+  const out = saveOut(draft({ amounts: { [plain.id]: '7' }, add: [{ key: 'n1', itemId: 'i9', name: 'Made-up thread', qty: '3', uom: 'M', placement: '', colour: null }] }), facts, at, true)
   const sent = { out, nameOf: (id: string) => bom.lines.find((line) => line.id === id)?.item.name ?? '', added: ['Made-up thread'] }
 
   it('a rule of the route, in the reader’s language', () => {
@@ -123,13 +123,13 @@ describe('why the server said no', () => {
 })
 
 describe('another material on a row', () => {
-  const line = { ...plain, colourDependent: false, itemColour: { id: 'c1', code: 'BLK', name: 'Black' }, colours: [] } as (typeof bom.lines)[number]
+  const line = { ...plain, colourDependent: false, itemColour: { id: 'c1', code: 'BLK', name: 'Black' }, colours: [] } as unknown as (typeof bom.lines)[number]
   const black = { id: 'n1', name: 'black' }
   it('takes the same colour of the new material by its name; one colour only is that one; no such colour: none', () => {
     expect(swapOf(line, { id: 'i9', name: 'Other' }, [{ id: 'n0', name: 'Red' }, black])).toMatchObject({ itemId: 'i9', colourId: 'n1', byColour: null })
     expect(swapOf(line, { id: 'i9', name: 'Other' }, [{ id: 'n0', name: 'Red' }]).colourId).toBe('n0')
     expect(swapOf(line, { id: 'i9', name: 'Other' }, [{ id: 'n0', name: 'Red' }, { id: 'n2', name: 'Blue' }]).colourId).toBeNull()
-    const byColour = { ...line, colourDependent: true, itemColour: null, colours: [{ colourwayId: 'w1', itemColour: { id: 'c1', code: 'BLK', name: 'Black' } }, { colourwayId: 'w2', itemColour: { id: 'c2', code: 'GRN', name: 'Green' } }] } as (typeof bom.lines)[number]
+    const byColour = { ...line, colourDependent: true, itemColour: null, colours: [{ colourwayId: 'w1', itemColour: { id: 'c1', code: 'BLK', name: 'Black' } }, { colourwayId: 'w2', itemColour: { id: 'c2', code: 'GRN', name: 'Green' } }] } as unknown as (typeof bom.lines)[number]
     expect(swapOf(byColour, { id: 'i9', name: 'Other' }, [black, { id: 'n0', name: 'Red' }]).byColour).toEqual([{ colourwayId: 'w1', itemColourId: 'n1' }, { colourwayId: 'w2', itemColourId: null }])
   })
 

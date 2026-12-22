@@ -9,7 +9,7 @@ import { LOCALES } from '../../../../lib/i18n/locales'
 import { CATALOGUE, createTranslator } from '../../../../lib/i18n/messages'
 import { writeProblem } from '../problems'
 import { abilitiesOf } from '../model'
-import { BOM_REFUSALS, bomRefusalOf, ceMarkShown, ceMarksOf, ceRecheckOf, chosenLeatherNamesOf, costsOf, costWriteOf, customerPicksOf, customerSent, isCertifiedPart, leatherChipsHeld, leatherChipsOf, leatherPick, leatherPress, leathersWord, lineFactsOf, longestWaits, mainLineIdOf, mainOf, needOf, onePieceWrite, orderNeedOf, piecesOf, productLeathersOf, restsOnCertificate, sizesFrom, stepOf, stepWrite, topLineOf, typedMaterial, typedSizesOf, unitsFor, waitWriteOf, wasteWrite } from './materials-model'
+import { BOM_REFUSALS, bomRefusalOf, ceMarkShown, ceMarksOf, ceRecheckOf, chosenLeatherNamesOf, costsOf, costWriteOf, customerPicksOf, customerSent, isCertifiedPart, leatherChipsHeld, leatherChipsOf, leatherPick, leatherPress, leathersWord, lineFactsOf, longestWaits, mainLineIdOf, mainOf, needOf, onePieceWrite, onlyMaterial, orderNeedOf, piecesOf, productLeathersOf, restsOnCertificate, sizesFrom, stepOf, stepWrite, topLineOf, typedMaterial, typedSizesOf, unitsFor, waitWriteOf, wasteWrite } from './materials-model'
 
 /**
  * owb-pd5 steps 5.1 + 5.2 (design § 5zc "Materials"; prototype mat.js needQ, openNeed, lineCost) — the Materials tab's rules (written,
@@ -328,6 +328,10 @@ describe('the fields typed in the material list', () => {
     expect(typedMaterial('LEA-1 · Cowhide', found)?.id).toBe('a')
     expect(typedMaterial('zip-1', found)?.id).toBe('b')
     expect(typedMaterial('cowhide', found)?.id).toBe('a')
+    // Half a name that only one material has is enough to take it; half a name of two is not.
+    expect(onlyMaterial('cow', found)?.id).toBe('a')
+    expect(onlyMaterial('-1', found)).toBeNull()
+    expect(onlyMaterial('c', found)).toBeNull()
     expect(typedMaterial('Reflective tape', found)).toBeNull()
     expect(typedMaterial('Zip', null)).toBeNull()
     expect(unitsFor({ baseUom: 'M', consumptionUom: 'M', purchaseUom: 'M' })[0]).toBe('M')

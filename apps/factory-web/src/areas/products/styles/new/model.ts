@@ -1,5 +1,5 @@
 import { PARTS_TICKED, type NewProductPart } from '@nexus/factory-domain/product/new-product/rules'
-import { codeFromName, isStyleCode } from '@nexus/factory-domain/product/styles/code'
+import { codeFromName, colourCodeFromName, isStyleCode } from '@nexus/factory-domain/product/styles/code'
 import type { Translate } from '../../../../lib/i18n/messages'
 import type { Ask, Design, FillBody, LikeBody, LikeProduct, Made, Offer } from './api'
 
@@ -21,6 +21,10 @@ export interface NewForm {
   readonly brandPartyId: string | null
   /** The factory's own kind; null: the kind of the product it is like (LIKE), or none named yet (EMPTY). */
   readonly kindId: string | null
+  /** EMPTY: the size list it is made in (all its sizes), or TO_MEASURE; null: the first list, as the field shows it. */
+  readonly sizing: string | null
+  /** EMPTY: its colours, by name, with a comma between; empty: later. */
+  readonly colours: string
   /** The parts that are ticked. The sizes always come along. */
   readonly parts: ReadonlySet<NewProductPart>
   /** "The certificate covers it too": only who may say so, and off until they do. */
@@ -36,6 +40,8 @@ export const newForm = (start: { readonly way?: Way | undefined; readonly design
   name: '',
   brandPartyId: null,
   kindId: null,
+  sizing: null,
+  colours: '',
   parts: new Set(PARTS_TICKED),
   certificate: false,
   askCertificate: true,
@@ -63,6 +69,33 @@ export function heldOf(form: NewForm, offer: Offer | null, empty: { readonly kin
   if (!isStyleCode(codeFromName(form.name))) return 'held.letters'
   if (empty.kinds > 0 && form.kindId === null) return 'held.kind'
   return empty.scales === 0 ? 'held.scale' : null
+}
+
+/** The choice "made to measure" beside the size lists. */
+export const TO_MEASURE = 'TO_MEASURE'
+export interface SizeList {
+  readonly id: string
+  readonly name: string
+  readonly codes: readonly string[]
+}
+
+/** The colours as typed, each once, with a code of its own. */
+export function coloursOf(typed: string): { code: string; name: string }[] {
+  const out: { code: string; name: string }[] = []
+  for (const name of typed.split(/[,;\n]/).map((one) => one.trim()).filter(Boolean)) {
+    if (out.some((one) => one.name.toLowerCase() === name.toLowerCase())) continue
+    const code = colourCodeFromName(name, out.map((one) => one.code))
+    if (code) out.push({ code, name: name.slice(0, 120) })
+  }
+  return out
+}
+
+/** EMPTY: what the fields show is what is stored: every size of the list with its middle one as the base, or made to measure with none. */
+export function sizingOf(form: NewForm, lists: readonly SizeList[]): { sizeScaleId: string; sizes: string[]; baseSize: string | null; mtmAllowed: boolean } | null {
+  const list = lists.find((one) => one.id === form.sizing) ?? lists[0]
+  if (!list) return null
+  if (form.sizing === TO_MEASURE) return { sizeScaleId: list.id, sizes: [], baseSize: null, mtmAllowed: true }
+  return { sizeScaleId: list.id, sizes: [...list.codes], baseSize: list.codes[Math.floor((list.codes.length - 1) / 2)] ?? null, mtmAllowed: false }
 }
 
 /** A row of "Comes along": its words, whether it can be ticked, and whether the source has any of it. */
@@ -100,7 +133,7 @@ export const shownWider = (product: LikeProduct | null, form: NewForm): string |
 
 /** The line beside the act: what happens on the press, and whether there is a way back. */
 export function footOf(form: NewForm, offer: Offer | null, t: Translate): string {
-  if (form.way === 'EMPTY') return t('foot.empty')
+  if (form.way === 'EMPTY') return t(coloursOf(form.colours).length === 0 ? 'foot.emptyNoColour' : 'foot.empty')
   if (form.way === 'DESIGN') {
     const customer = designOf(offer, form)?.customer?.name
     return [customer ? t('foot.onlyThey', { name: customer }) : null, t(offer?.may.release === false ? 'foot.askFill' : 'foot.fill')].filter(Boolean).join(' ')

@@ -160,7 +160,9 @@
     "certificateOrders_one": "Cambia quello che copre il certificato {numbers}: {count} ordine aspetta il controllo.",
     "certificateOrders_other": "Cambia quello che copre il certificato {numbers}: {count} ordini aspettano il controllo.",
     "who": "Quali?",
-    "empty": "Ancora vuoto: {things}. Va in uso lo stesso."
+    "empty": "Ancora vuoto: {things}. Va in uso lo stesso.",
+    "asks": "Prima ti chiede il perché: {words}",
+    "stops": "Non può ancora andare in uso: {words}"
   },
   "held": {
     "wrong": "Una quantità non è un numero sopra 0."

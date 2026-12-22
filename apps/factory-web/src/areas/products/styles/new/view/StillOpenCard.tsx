@@ -18,9 +18,11 @@ export interface StillOpenActions {
   readonly onAsk: (row: OpenRow) => void
   /** RELEASE: the page's own window. The other things open where they are filled in (`href`). */
   readonly onRelease: () => void
+  /** COLOURWAY: the page's own window for a colour. */
+  readonly onColour: () => void
 }
 
-const ICON: Readonly<Record<OpenRow['code'], LucideIcon>> = { CLASS: ShieldCheck, LEATHER: Layers, CHECK: TriangleAlert, CERTIFICATE: ShieldCheck, RELEASE: Rocket, LABEL: TagIcon, PICTURE: ImageIcon, PRICE: FileText, MATERIALS: Layers, AMOUNTS: Ruler, COLOUR: Palette, ROUTE: RouteIcon, MINUTES: Timer }
+const ICON: Readonly<Record<OpenRow['code'], LucideIcon>> = { SIZES: Ruler, COLOURWAY: Palette, CLASS: ShieldCheck, LEATHER: Layers, CHECK: TriangleAlert, CERTIFICATE: ShieldCheck, RELEASE: Rocket, LABEL: TagIcon, PICTURE: ImageIcon, PRICE: FileText, MATERIALS: Layers, AMOUNTS: Ruler, COLOUR: Palette, ROUTE: RouteIcon, MINUTES: Timer }
 const STOPS_TONE: Readonly<Record<OpenRow['stops'], TagTone>> = { NOTHING: 'success', ASKS: 'warning', RELEASE: 'warning', LAW: 'danger' }
 
 /**
@@ -72,8 +74,8 @@ function Row({ row, asking, href, actions }: { readonly row: OpenRow; readonly a
       </span>
       <Tag tone={STOPS_TONE[row.stops]}>{t(`open.stops.${row.stops}`)}</Tag>
       {row.mine ? (
-        row.code === 'RELEASE' ? (
-          <Button size="sm" onClick={actions.onRelease}>{t('open.act.RELEASE')}</Button>
+        row.code === 'RELEASE' || row.code === 'COLOURWAY' ? (
+          <Button size="sm" onClick={row.code === 'RELEASE' ? actions.onRelease : actions.onColour}>{t(`open.act.${row.code}`)}</Button>
         ) : href ? (
           <Link className="nds-btn sm" href={href}>{t(`open.act.${row.code}`)}</Link>
         ) : null

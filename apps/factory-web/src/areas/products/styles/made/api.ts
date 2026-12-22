@@ -16,6 +16,7 @@ export const lookSchema = z.object({
   certificates,
   /** What stays empty when it goes into use. */
   empty: z.array(z.enum(OPEN_CODES)),
+  stops: z.array(z.object({ words: z.string(), asks: z.boolean() })),
   checker: z.string().nullable(),
 })
 export type Look = z.infer<typeof lookSchema>

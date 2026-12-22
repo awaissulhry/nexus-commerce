@@ -346,6 +346,37 @@ describe('what comes along', () => {
     await ok('manager', 'POST', url(`revisions/${old.id}/use-again`), {})
   })
 
+  it('a factory that changes a product by a change order: the look still says who takes it, and that the press asks why', async () => {
+    const waits = await order()
+    await force(`INSERT INTO "ProductSettings" ("id", "tenantId", "editRuleConcept", "editRuleDevelopment", "editRuleSampling", "editRuleApproved", "editRuleInProduction", "editRulePhaseOut", "editRuleDiscontinued") VALUES ($1, $1, 'CHANGE_ORDER', 'CHANGE_ORDER', 'CHANGE_ORDER', 'CHANGE_ORDER', 'CHANGE_ORDER', 'CHANGE_ORDER', 'CHANGE_ORDER') ON CONFLICT (id) DO UPDATE SET "editRuleConcept" = 'CHANGE_ORDER', "editRuleDevelopment" = 'CHANGE_ORDER', "editRuleSampling" = 'CHANGE_ORDER', "editRuleApproved" = 'CHANGE_ORDER', "editRuleInProduction" = 'CHANGE_ORDER', "editRulePhaseOut" = 'CHANGE_ORDER', "editRuleDiscontinued" = 'CHANGE_ORDER'`, [A.tenant])
+    try {
+      const now = await inUse()
+      const { line, qty } = await oneAmount(now.id)
+      const body = { revisionId: now.id, version: now.version, materials: { change: [{ lineId: line.id, qty }] } }
+      const before = (await versions()).length
+      const look = await ok('manager', 'POST', url('save-and-use/look'), body)
+      expect(look.stops).toEqual([{ words: expect.stringMatching(/change order/i), asks: true }])
+      expect((look.orders as Json[]).map((one) => one.id)).toContain(waits)
+      expect(await versions()).toHaveLength(before)
+      expect(await paths('manager', url('save-and-use'), body)).toEqual(['override/NEEDS_CHANGE_ORDER'])
+    } finally {
+      await force(`DELETE FROM "ProductSettings" WHERE id = $1`, [A.tenant])
+    }
+  })
+
+  it('made to measure only: it goes into use without a size, and without a colour the look says what is missing', async () => {
+    const [scale] = await admin<{ id: string }>(`SELECT "sizeScaleId"::text AS id FROM "Style" WHERE id = $1`, [style])
+    const made = (await ok('manager', 'POST', '/product/styles', { code: `MTM-${run}`.toUpperCase(), name: 'Made-up measured suit', productType: 'JACKET', sizeScaleId: scale!.id, sizes: [], mtmAllowed: true, ppeCategory: 'NOT_PPE' }, 201)).style as Json
+    const draft = (await ok('manager', 'POST', `/product/styles/${made.id}/revisions`, {}, 201)).revision as Json
+    const [leather] = await admin<{ id: string; uom: string }>(`SELECT i.id::text AS id, i."consumptionUom"::text AS uom FROM "Item" i JOIN "BomLine" b ON b."itemId" = i.id WHERE b."revisionId" = $1 LIMIT 1`, [(await inUse()).id])
+    const body = async () => ({ revisionId: draft.id, version: (await admin<{ version: number }>(`SELECT version FROM "StyleRevision" WHERE id = $1`, [draft.id]))[0]!.version, materials: { add: [{ itemId: leather!.id, qty: '2', uom: leather!.uom }] } })
+    expect((await ok('manager', 'POST', `/product/styles/${made.id}/save-and-use/look`, await body())).stops).toContainEqual({ words: 'The style has no active colourway.', asks: false })
+    await ok('manager', 'POST', `/product/styles/${made.id}/colourways`, { code: 'BLK', name: 'Black' }, 201)
+    expect((await ok('manager', 'POST', `/product/styles/${made.id}/save-and-use/look`, await body())).stops).toEqual([])
+    await ok('manager', 'POST', `/product/styles/${made.id}/save-and-use`, await body())
+    expect((await admin<{ status: string; sizes: string[] }>(`SELECT status::text AS status, sizes FROM "Style" WHERE id = $1`, [made.id]))[0]).toEqual({ status: 'ACTIVE', sizes: [] })
+  })
+
   it('another material on a row keeps its amount, its place and its department', async () => {
     const old = await inUse()
     const { line } = await oneAmount(old.id)

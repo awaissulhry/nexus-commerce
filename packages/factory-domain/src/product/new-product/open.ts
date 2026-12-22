@@ -9,7 +9,7 @@ import { mayStayEmpty, type MayStayEmpty } from './rules'
  *   RELEASE   the product stays a draft until it is there
  *   LAW       the first print stops until it is there: nobody passes it
  */
-export const OPEN_CODES = ['CLASS', 'LEATHER', 'CHECK', 'CERTIFICATE', 'RELEASE', 'LABEL', 'PICTURE', 'PRICE', 'MATERIALS', 'AMOUNTS', 'COLOUR', 'ROUTE', 'MINUTES'] as const
+export const OPEN_CODES = ['SIZES', 'COLOURWAY', 'CLASS', 'LEATHER', 'CHECK', 'CERTIFICATE', 'RELEASE', 'LABEL', 'PICTURE', 'PRICE', 'MATERIALS', 'AMOUNTS', 'COLOUR', 'ROUTE', 'MINUTES'] as const
 export type OpenCode = (typeof OPEN_CODES)[number]
 export const OPEN_STOPS = ['NOTHING', 'ASKS', 'RELEASE', 'LAW'] as const
 export type OpenStop = (typeof OPEN_STOPS)[number]
@@ -19,6 +19,8 @@ export const OPEN_SOLVERS = ['DRAFT', 'RELEASE', 'CERTIFICATE', 'LABEL', 'PRICE'
 export type OpenSolver = (typeof OPEN_SOLVERS)[number]
 
 const RULES: Readonly<Record<OpenCode, { readonly stops: OpenStop; readonly solver: OpenSolver }>> = Object.freeze({
+  SIZES: { stops: 'RELEASE', solver: 'DRAFT' },
+  COLOURWAY: { stops: 'RELEASE', solver: 'DRAFT' },
   CLASS: { stops: 'RELEASE', solver: 'DRAFT' },
   LEATHER: { stops: 'RELEASE', solver: 'DRAFT' },
   CHECK: { stops: 'RELEASE', solver: 'DRAFT' },
@@ -75,14 +77,27 @@ export interface OpenThing {
   readonly words: string | null
 }
 
+/** What stops the release and has a place of its own to be filled in; every other stop is said in the release check's own words (CHECK). */
+const NAMED: readonly (readonly [string, OpenCode])[] = [
+  ['NO_SIZE_RANGE', 'SIZES'],
+  ['NO_ACTIVE_COLOURWAY', 'COLOURWAY'],
+  ['NO_CE_CLASS', 'CLASS'],
+  ['NO_LEATHER', 'LEATHER'],
+]
+
 /** The open things, what stops the most first. */
 export function openThings(facts: OpenFacts): OpenThing[] {
   const thing = (code: OpenCode, words: string | null = null): OpenThing => ({ code, ...RULES[code], words })
   const out: OpenThing[] = []
   const hard = facts.blockers.filter((blocker) => !mayStayEmpty(blocker.code))
-  if (hard.some((blocker) => blocker.code === 'NO_CE_CLASS')) out.push(thing('CLASS'))
-  if (hard.some((blocker) => blocker.code === 'NO_LEATHER')) out.push(thing('LEATHER'))
-  const seen = new Set(['NO_CE_CLASS', 'NO_LEATHER'])
+  const seen = new Set<string>()
+  for (const [blocker, code] of NAMED) {
+    if (!hard.some((one) => one.code === blocker)) continue
+    seen.add(blocker)
+    out.push(thing(code))
+  }
+  // "Nothing to make" says again that a size or a colour is missing.
+  if (seen.has('NO_SIZE_RANGE') || seen.has('NO_ACTIVE_COLOURWAY')) seen.add('SCOPE_EMPTY')
   for (const blocker of hard) {
     if (seen.has(blocker.code)) continue
     seen.add(blocker.code)

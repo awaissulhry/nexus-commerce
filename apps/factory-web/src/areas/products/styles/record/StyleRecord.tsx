@@ -902,6 +902,7 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
       if (draft && draft.id !== revisionId) router.replace(hrefFor('overview', draft.id))
       setDialog({ kind: 'release' })
     },
+    onColour: () => setDialog({ kind: 'colourway', colourwayId: null }),
     onChanged: reloadAll,
   })
 

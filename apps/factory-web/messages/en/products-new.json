@@ -12,7 +12,7 @@
   "wayLine": {
     "LIKE": "Sizes, materials and route come along",
     "DESIGN": "Their page is here already",
-    "EMPTY": "Only a name. All the rest later"
+    "EMPTY": "Name, sizes and colours. All the rest later"
   },
   "make": "Make it",
   "busy": "It is being made. Wait a moment.",
@@ -78,7 +78,8 @@
     "onlyThey": "Only {name} sees and orders it.",
     "fill": "There is no Undo: change it later on its page.",
     "askFill": "The production manager gets a card and puts it into use. There is no Undo: change it later on its page.",
-    "empty": "It starts as a draft."
+    "empty": "It starts as a draft.",
+    "emptyNoColour": "It starts as a draft. Without a colour it stays one."
   },
   "which": "Which design?",
   "fromOrder": "from their order {number}",
@@ -151,7 +152,9 @@
       "ROUTE": "Route",
       "AMOUNTS": "How much of a material",
       "COLOUR": "Colour of a material",
-      "MINUTES": "Minutes of the route"
+      "MINUTES": "Minutes of the route",
+      "SIZES": "Sizes",
+      "COLOURWAY": "Colour"
     },
     "line": {
       "CLASS": "Protective clothing needs its class",
@@ -165,7 +168,9 @@
       "ROUTE": "It takes the normal route through all departments",
       "AMOUNTS": "A material has no amount: the app cannot say how much to buy",
       "COLOUR": "A material has no colour: the app cannot say which one to buy",
-      "MINUTES": "A department has no minutes: its work counts nothing in the cost and in the plan"
+      "MINUTES": "A department has no minutes: its work counts nothing in the cost and in the plan",
+      "SIZES": "No size is chosen yet",
+      "COLOURWAY": "It has no colour yet"
     },
     "stops": {
       "NOTHING": "stops nothing",
@@ -186,7 +191,9 @@
       "ROUTE": "Choose…",
       "AMOUNTS": "Type it…",
       "COLOUR": "Choose…",
-      "MINUTES": "Type them…"
+      "MINUTES": "Type them…",
+      "SIZES": "Choose…",
+      "COLOURWAY": "Add…"
     },
     "who": "{name} does it",
     "nobody": "Nobody may do it yet",
@@ -195,5 +202,10 @@
     "asked": "{name} was asked.",
     "askedNobody": "The card waits for somebody who may do it.",
     "failed": "What is open could not be read."
-  }
+  },
+  "sizes": "Sizes",
+  "sizeList": "{from} to {to}",
+  "toMeasure": "Made to measure",
+  "colours": "Colours",
+  "coloursPlaceholder": "For example: Black, Red"
 }

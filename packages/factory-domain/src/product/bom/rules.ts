@@ -97,6 +97,8 @@ export interface BomStyle {
   /** The range: size codes in the scale's order. */
   readonly sizes: readonly string[]
   readonly baseSize: string | null
+  /** Only made to measure: it has no range and needs none. Left out: it is made in sizes. */
+  readonly toMeasure?: boolean | undefined
   /** Every colourway of the style, in its order, archived ones too. */
   readonly colourways: readonly BomColourway[]
 }
@@ -383,7 +385,7 @@ export function bomIssues(lines: readonly BomLineData[], style: BomStyle, materi
   const active = style.colourways.filter((colourway) => colourway.status === 'ACTIVE')
   const colourwayOf = new Map(style.colourways.map((colourway) => [colourway.id, colourway]))
   if (lines.length === 0) block('NO_LINES', 'The BOM has no line yet.')
-  if (style.sizes.length === 0) block('NO_SIZE_RANGE', 'The style has no size range yet.')
+  if (style.sizes.length === 0 && !style.toMeasure) block('NO_SIZE_RANGE', 'The style has no size range yet.')
   if (active.length === 0) block('NO_ACTIVE_COLOURWAY', 'The style has no active colourway.')
 
   for (const line of [...lines].sort((a, b) => a.seq - b.seq)) {

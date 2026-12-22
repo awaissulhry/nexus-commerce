@@ -11,7 +11,7 @@ import { departmentIconOf } from '../../../../../lib/department/icons'
 import { departmentToneClass, type Department } from '../../../../../lib/department/model'
 import { PartReading, Quiet, Section } from '../../../../../lib/record-sections/Kit'
 import type { BomLine, BomView, MaterialRow, RoutingView, StyleView } from '../../api'
-import { typedMaterial, unitsFor } from '../../bom/materials-model'
+import { onlyMaterial, typedMaterial, unitsFor } from '../../bom/materials-model'
 import type { PatternFileView } from '../../record/files-w2b/api'
 import type { Part } from '../../record/record-model'
 import type { RouteTemplate } from '../../routing/builder/api'
@@ -574,6 +574,11 @@ function AddMaterial({ model, actions, onDone }: { model: MadeModel; actions: Ma
   const [colourId, setColourId] = useState<string | null>(null)
   useSearch(name, actions.onFind)
   const material = typedMaterial(name, model.found)
+  // Leaving the field with words that only one material has takes that one.
+  const takeOnly = () => {
+    const only = material ? null : onlyMaterial(name, model.found)
+    if (only) setName(`${only.code} · ${only.name}`)
+  }
   const picked = useRef(actions.onPicked)
   picked.current = actions.onPicked
   const itemId = material?.id ?? null
@@ -606,7 +611,7 @@ function AddMaterial({ model, actions, onDone }: { model: MadeModel; actions: Ma
     >
       <label className="is-wide">
         <span>{t('materials.col.material')}</span>
-        <Input size="sm" autoFocus list="fw-md-found" maxLength={120} value={name} placeholder={t('materials.findIt')} onChange={(event) => setName(event.target.value)} />
+        <Input size="sm" autoFocus list="fw-md-found" maxLength={120} value={name} placeholder={t('materials.findIt')} onChange={(event) => setName(event.target.value)} onBlur={takeOnly} />
         <datalist id="fw-md-found">
           {(model.found ?? []).map((row) => (
             <option key={row.id} value={`${row.code} · ${row.name}`} />
@@ -817,7 +822,8 @@ function SaveBar({ model, actions, may }: { model: MadeModel; actions: MadeActio
         {look && look.certificates.length > 0 && (
           <span data-tone="warn">{t(counted && counted.take > 0 ? 'bar.certificateOrders' : 'bar.certificate', { numbers: look.certificates.map((one) => one.number).join(', '), count: counted?.take ?? 0 })}</span>
         )}
-        {look && look.empty.length > 0 && <span>{t('bar.empty', { things: look.empty.map((code) => t(`empty.${code}`)).join(', ') })}</span>}
+        {look && look.stops.length > 0 && <span data-tone="warn">{t(look.stops.every((stop) => stop.asks) ? 'bar.asks' : 'bar.stops', { words: look.stops.map((stop) => stop.words).join(' ') })}</span>}
+        {look && look.empty.length > 0 && look.stops.length === 0 && <span>{t('bar.empty', { things: look.empty.map((code) => t(`empty.${code}`)).join(', ') })}</span>}
         {counted && (
           <span>
             {[...(counted.take > 0 ? [t('bar.take', { count: counted.take })] : []), ...(counted.stay > 0 ? [t('bar.stay', { count: counted.stay })] : [])].join(' ')} <a href="#md-who">{t('bar.who')}</a>

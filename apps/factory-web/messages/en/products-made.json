@@ -160,7 +160,9 @@
     "certificateOrders_one": "It changes what certificate {numbers} covers: {count} order waits for the check.",
     "certificateOrders_other": "It changes what certificate {numbers} covers: {count} orders wait for the check.",
     "who": "Which ones?",
-    "empty": "Still empty: {things}. It goes into use all the same."
+    "empty": "Still empty: {things}. It goes into use all the same.",
+    "asks": "The press asks you why: {words}",
+    "stops": "It cannot go into use yet: {words}"
   },
   "held": {
     "wrong": "An amount is not a number above 0."

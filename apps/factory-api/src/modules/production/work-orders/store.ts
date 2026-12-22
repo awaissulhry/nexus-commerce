@@ -238,6 +238,8 @@ export async function readOrderLines(db: Reader, lineIds: readonly string[], exc
   const partShipped = orders.filter((order) => order.status === 'PARTLY_SHIPPED').map((order) => order.id)
   const printed = new Set(partShipped.length === 0 ? [] : (await db.orderPrint.findMany({ where: { salesOrderId: { in: partShipped }, kind: 'FIRST' }, select: { salesOrderId: true } })).map((row) => row.salesOrderId))
   const colourways = await db.colourway.findMany({ where: { id: { in: [...new Set(lines.map((line) => line.colourwayId))] } }, select: { id: true, code: true } })
+  const unsized = lines.filter((line) => line.kind === 'MADE_TO_MEASURE' && line.baseSize === null).map((line) => line.styleId)
+  const styles = new Map((unsized.length === 0 ? [] : await db.style.findMany({ where: { id: { in: [...new Set(unsized)] } }, select: { id: true, baseSize: true, sizes: true } })).map((style) => [style.id, style.baseSize ?? style.sizes[0] ?? null]))
   const orderOf = new Map(orders.map((order) => [order.id, order]))
   const colourwayOf = new Map(colourways.map((colourway) => [colourway.id, colourway.code]))
   return new Map(
@@ -252,8 +254,9 @@ export async function readOrderLines(db: Reader, lineIds: readonly string[], exc
           orderStatus: orderOf.get(line.orderId)?.status ?? '',
           orderPrinted: printed.has(line.orderId),
           colourwayCode: colourwayOf.get(line.colourwayId) ?? '',
-          // B-W2b-368 (XF1:01): a made-to-measure unit has no size rows: one piece of its base size.
-          sizes: line.kind === 'MADE_TO_MEASURE' ? unitSizes(line) : sizes.filter((size) => size.lineId === line.id).map((size) => ({ size: size.size, quantity: size.quantity })),
+          // B-W2b-368 (XF1:01): a made-to-measure unit has no size rows: one piece of its base size,
+          // else of the size its product starts from, else "to measure".
+          sizes: line.kind === 'MADE_TO_MEASURE' ? unitSizes({ kind: line.kind, baseSize: line.baseSize ?? styles.get(line.styleId) ?? null }) : sizes.filter((size) => size.lineId === line.id).map((size) => ({ size: size.size, quantity: size.quantity })),
           onWorkOrders,
         },
       ]

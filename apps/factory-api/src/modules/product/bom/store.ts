@@ -6,6 +6,7 @@ import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { CE_CHECKED_ACTION, type BomLineView, type BomRevisionView, type BomView } from '@nexus/factory-domain/product/bom/contracts'
 import { PRODUCT_BOM_VIEW } from '@nexus/factory-domain/product/bom/permissions'
 import { PRODUCT_STYLES_VIEW } from '@nexus/factory-domain/product/styles/permissions' // owb-pd4s s.2
+import { isToMeasureOnly } from '@nexus/factory-domain/product/styles/to-measure'
 import { lineBySize, requirements } from '@nexus/factory-domain/product/bom/requirements'
 import { bomIssues, editRefusal, inRangeOrder, type BomIssue, type BomIssueCode, type BomLineData, type BomLineFields, type BomMaterial, type BomStyle } from '@nexus/factory-domain/product/bom/rules'
 import { ROUTING_ISSUE_CODES, routingIssues, type LibraryOperation, type RoutingIssue, type RoutingIssueCode, type StepData } from '@nexus/factory-domain/product/routing/rules'
@@ -286,9 +287,10 @@ export async function readMaterials(client: FactoryClient | CommandTx, itemIds: 
 export const readColourways = (client: FactoryClient | CommandTx, styleId: string): Promise<ColourwayRow[]> =>
   client.colourway.findMany({ where: { styleId }, select: COLOURWAY_COLUMNS, orderBy: [{ createdAt: 'asc' }, { code: 'asc' }] })
 
-export const bomStyleOf = (style: Pick<BomStyleRow, 'sizes' | 'baseSize'>, colourways: readonly ColourwayRow[]): BomStyle => ({
+export const bomStyleOf = (style: Pick<BomStyleRow, 'sizes' | 'baseSize' | 'mtmAllowed'>, colourways: readonly ColourwayRow[]): BomStyle => ({
   sizes: [...style.sizes],
   baseSize: style.baseSize,
+  toMeasure: isToMeasureOnly(style),
   colourways: colourways.map((colourway) => ({ id: colourway.id, code: colourway.code, status: colourway.status })),
 })
 
