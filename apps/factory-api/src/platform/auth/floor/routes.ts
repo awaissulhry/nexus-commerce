@@ -32,11 +32,13 @@ import {
   signOutContract,
   switchContract,
   workerStatusContract,
+  staySignedInContract,
 } from './contract'
 import { deviceCookieOf } from './cookies'
 import { endCrew, getCrew, joinCrew, leaveCrew, switchCrew } from './crew'
 import { deviceInfo, enrolDevice, reportDeviceState, reportKioskCheck } from './device'
 import { manifest } from './manifest'
+import { setStaySignedIn } from './own-phone'
 import { createDevice, editDevice, getSettings, listDevices, putSettings, renewEnrolment, revokeDevice } from './registry'
 import { changePin, floorMe, floorSignIn, floorSignOut, floorStepUp, switchOperator } from './sign-in'
 import { parseSiteToken } from './tokens'
@@ -57,6 +59,7 @@ import { clientAddressOf } from '../../../core/client-address'
  *   POST /floor/step-up         the operator proves their PIN again: signing acts and My day open for 2 minutes
  *   POST /floor/device/kiosk    B-W2b-52: the kiosk lock guide's honest check, as the tablet reports it (signed in or not)
  *   GET  /floor/crew            B-W2b-52: the crew on this station tablet (null: one operator)
+ *   POST /floor/phone/stay-signed-in  a person's own phone: stay signed in until the shift ends, or as any other device (its person's switch)
  *   POST /floor/crew/join       B-W2b-52: the next person's badge (or name) + PIN: they join the crew and become active
  *   POST /floor/crew/switch     B-W2b-52: a member proves it is them (badge, or PIN): they become the active one
  *   POST /floor/crew/leave      B-W2b-52: the active member signs out of the crew
@@ -97,6 +100,7 @@ export default defineRoutes('auth-floor', manifest, async (app) => {
   app.get('/floor/me', { schema: floorMeContract }, (request) => floorMe(auth(), request))
   app.post('/floor/pin', { schema: changePinContract, config: perDevice(limits.floorSignIn) }, (request) => changePin(auth(), request, request.body))
   app.post('/floor/step-up', { schema: floorStepUpContract, config: perDevice(limits.floorSignIn) }, (request) => floorStepUp(auth(), request, request.body))
+  app.post('/floor/phone/stay-signed-in', { schema: staySignedInContract }, (request) => setStaySignedIn(auth(), request, request.body.on))
   // B-W2b-52: the kiosk check (PLT-227) and crew mode (PLT-059); the crew's routes take a secret, so the sign-in's limit.
   app.post('/floor/device/kiosk', { schema: kioskCheckContract, config: perDevice(limits.floorSignIn) }, (request) => reportKioskCheck(auth(), request, request.body))
   app.get('/floor/crew', { schema: crewContract }, (request) => getCrew(auth(), request))

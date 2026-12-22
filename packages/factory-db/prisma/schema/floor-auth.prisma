@@ -58,6 +58,9 @@ model Device {
   mode             DeviceMode   @default(STATION)
   lineId           String?      @db.Uuid
   personalWorkerId String?      @db.Uuid
+  /// Only read on a PHONE: its person stays signed in until the shift ends (12 hours at most), not only for the site's idle minutes.
+  /// They switch it off and on again on the phone themselves. Every other device keeps the site's idle minutes, whatever stands here.
+  staySignedIn     Boolean      @default(true)
   /// The open floor session, if any: the one operator signed in on it.
   currentSessionId String?      @db.Uuid
   revokedAt        DateTime?    @db.Timestamptz(3)
@@ -492,6 +495,12 @@ model FloorSettings {
   /// owr-s5-ov-c3b (BLOCKS.md C23): workers signed in on one station tablet's crew, 1–12 (the API checks the range; 4 without a
   /// row, PLT-059). A team leader adds one more beyond it with a reason (the override kit, CREW_FULL; the CrewMember guard).
   crewMaxMembers Int @default(4)
+  /// The number the floor says to call when someone is badly hurt, as the office typed it (2 to 20 digits, spaces, + or -). null: the
+  /// start of the site's country (factory-domain safety/incidents/emergency).
+  emergencyNumber String?
+  /// Someone of the office said that the number is right, and who: until then it stays a point of "Get the factory ready".
+  emergencyConfirmedAt   DateTime? @db.Timestamptz(3)
+  emergencyConfirmedById String?   @db.Uuid
   version     Int      @default(1)
   createdAt   DateTime @default(now()) @db.Timestamptz(3)
   updatedAt   DateTime @default(now()) @updatedAt @db.Timestamptz(3)

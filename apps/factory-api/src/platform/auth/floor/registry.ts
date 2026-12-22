@@ -302,7 +302,8 @@ export async function editDevice(auth: OfficeAuth, request: FastifyRequest, devi
     const data = {
       ...(body.name !== undefined ? { name: body.name } : {}),
       ...(body.stationId !== undefined ? { stationId: body.stationId } : {}),
-      ...(modeChanged ? next : {}),
+      // The switch of an own phone is its person's: another person, or another kind of device, starts from the usual.
+      ...(modeChanged ? { ...next, ...(next.mode !== 'PHONE' || next.personalWorkerId !== before.personalWorkerId ? { staySignedIn: true } : {}) } : {}),
     }
     await tx.device.updateMany({ where: { id: deviceId }, data })
     audit({

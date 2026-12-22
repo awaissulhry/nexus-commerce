@@ -170,10 +170,18 @@ export const floorMeContract = defineContract({
       scanTag: z.string(),
       session: sessionTimes,
       pinMustChange: z.boolean(),
+      /** The person's own phone and its switch "stay signed in until the shift ends"; null on every other device. */
+      phone: output({ staySignedIn: z.boolean() }).nullable(),
       notice: workerNoticeGateView,
       permissions: z.array(z.string()),
     }),
   },
+})
+
+/** The switch on a person's own phone: stay signed in until the shift ends, or sign out after the site's minutes without a touch. */
+export const staySignedInContract = defineContract({
+  body: input({ on: z.boolean() }),
+  response: { 200: output({ staySignedIn: z.boolean() }) },
 })
 
 export const changePinContract = defineContract({

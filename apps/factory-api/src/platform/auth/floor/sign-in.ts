@@ -21,7 +21,7 @@ import { arriveOnCrew, crewViewOf, type Started } from './crew-arrive'
 import { readOpenCrew, settleCrew } from './crew-store'
 import { modeRulesOf, requireDevice, shownLine, STATION_SELECT, stationRef, type DeviceRequest } from './device'
 import { floorStepUpUntil } from './step-up'
-import { badgeOnlySignIn, endSessions, floorCommand, floorContext, liveDevice, SESSION_SELECT, siteCrewSize, siteScope, siteTiming, type FloorDevice } from './store'
+import { badgeOnlySignIn, endSessions, floorCommand, floorContext, liveDevice, SESSION_SELECT, deviceTiming, siteCrewSize, siteScope, type FloorDevice } from './store'
 import { floorHash, mintSessionToken, parseSessionToken, parseSiteToken } from './tokens'
 import { floorSignInRefused } from '../../audit/security-events/sign-in'
 
@@ -203,7 +203,7 @@ async function startSession(
     const currentId = locked[0]!.currentSessionId
     if (currentId !== null) await settleCurrent(tx, currentId, worker.id, mode, now, audit)
 
-    const timing = await siteTiming(tx, device.siteId)
+    const timing = await deviceTiming(tx, device)
     const endsAt = sessionEndsAt(now, timing)
     const idleExpiresAt = idleEndAt(now, timing.idleMinutes, endsAt)
     const sessionId = newId()
@@ -347,7 +347,7 @@ export async function floorMe(auth: OfficeAuth, request: FastifyRequest) {
     site: await client.site.findUniqueOrThrow({ where: { id: device.siteId }, select: { id: true, code: true, name: true, floorLocales: true } }),
     station: device.stationId ? await client.station.findUnique({ where: { id: device.stationId }, select: STATION_SELECT }) : null,
     notice: await workerNoticeGate(client, device.siteId, session.workerId),
-    timing: await siteTiming(client, device.siteId),
+    timing: await deviceTiming(client, device),
     line: await shownLine(client, device),
     crew: await readOpenCrew(client, device.id),
     // owr-s5-ov-c3b (BLOCKS.md C23): the crew strip's size is the site's setting.
@@ -373,6 +373,8 @@ export async function floorMe(auth: OfficeAuth, request: FastifyRequest) {
       stepUpUntil: stepUpUntil ? toUtcIso(stepUpUntil) : null,
     },
     pinMustChange: session.worker.pinMustChange,
+    // A person's own phone: does it keep them signed in until the shift ends (./own-phone.ts)? Null on every other device.
+    phone: device.mode === 'PHONE' ? { staySignedIn: device.staySignedIn } : null,
     notice,
     permissions: [...new Set(context.grants.flatMap((grant) => grant.permissions))].sort(),
   }

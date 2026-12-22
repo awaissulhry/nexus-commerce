@@ -18,6 +18,7 @@ export const manifest = defineManifest({
   'GET /floor/me': { audiences: ['floor'], permission: SIGNED_IN, scope: 'site' },
   'POST /floor/pin': { audiences: ['floor'], permission: SIGNED_IN, scope: 'site' },
   'POST /floor/step-up': { audiences: ['floor'], permission: SIGNED_IN, scope: 'site' },
+  'POST /floor/phone/stay-signed-in': { audiences: ['floor'], permission: SIGNED_IN, scope: 'site' },
   // B-W2b-52: the kiosk check (PLT-227; the device token and CSRF, like the tablet's state) and crew mode (PLT-059: from a
   // signed-in station tablet; a join is a sign-in, so no permission beyond the session, as POST /floor/switch).
   'POST /floor/device/kiosk': { audiences: PUBLIC, permission: PUBLIC, scope: 'none' },

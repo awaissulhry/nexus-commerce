@@ -8,7 +8,7 @@ import { badgeCodeHash, badgeHint, newBadgeCode, normalizeBadgeCode, printedBadg
 import { floorGrants, FLOOR_GRAINS } from './grants'
 import { hashPassword, verifyPassword } from '../password/password'
 import { hashPin, isPinLocked, pinKeyring, pinLockMsAfter, pinLockUntil, pinPepper, pinProblems, PIN_LOCKOUT, randomPin, verifyPin } from './pin'
-import { FLOOR_IDLE_ISSUE, FLOOR_SESSION, floorIdleEnded, idleEndAt, idleSlide, idleSlideEveryMs, idleStepMs, sessionEndsAt, sessionState, timingProblems, zonedInstant } from './session'
+import { FLOOR_IDLE_ISSUE, FLOOR_SESSION, floorIdleEnded, idleEndAt, idleMinutesOn, idleSlide, idleSlideEveryMs, idleStepMs, sessionEndsAt, sessionState, staysSignedIn, timingProblems, zonedInstant } from './session'
 import { badgeStatus, deviceStatus, workerStatus } from './status'
 
 const NOW = new Date('2026-10-28T09:00:00.000Z')
@@ -320,6 +320,19 @@ describe('floor session times (PLT-060)', () => {
     expect(timingProblems({ idleMinutes: 0, shiftEnds: [] })[0]?.path).toBe('idleMinutes')
     expect(timingProblems({ idleMinutes: 10, shiftEnds: ['6:00'] })[0]?.path).toBe('shiftEnds/0')
     expect(timingProblems({ idleMinutes: 10, shiftEnds: ['06:00', '06:00'] })[0]?.path).toBe('shiftEnds')
+  })
+})
+
+describe("a person's own phone", () => {
+  const phone = { mode: 'PHONE', personalWorkerId: 'w1', staySignedIn: true }
+
+  it('keeps its one person signed in until the shift ends, 12 hours at most; every other device has the minutes of the site', () => {
+    expect(staysSignedIn(phone)).toBe(true)
+    expect(idleMinutesOn(phone, 10) * 60_000).toBe(FLOOR_SESSION.maxMs)
+    const start = new Date('2026-12-22T07:00:00Z')
+    const ends = new Date('2026-12-22T17:00:00Z')
+    expect(idleEndAt(start, idleMinutesOn(phone, 10), ends)).toEqual(ends)
+    for (const shared of [{ ...phone, mode: 'STATION' }, { ...phone, mode: 'LINE' }, { ...phone, personalWorkerId: null }, { ...phone, staySignedIn: false }]) expect(idleMinutesOn(shared, 10)).toBe(10)
   })
 })
 

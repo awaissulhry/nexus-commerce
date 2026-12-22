@@ -344,6 +344,11 @@ B-W2b-124 `modules/plant/statutory` (QHS-205; D.Lgs. 81/2008 art. 71: results ke
   like `lastSeenAt` (no audit row, no version bump: an office edit never conflicts); a NEW appVersion is one floor command
   `floor.deviceAppUpdated` (the device as the actor, before → after) for the Activity tab's "app updated". The office's
   device view carries batteryPercent, batteryCharging, queuedActions, statusReportedAt (a count, never whose).
+- A person's OWN PHONE (`Device.mode` PHONE with its one person) keeps them signed in until the shift ends, 12 hours at most
+  (`own-phone.ts`; factory-domain session `staysSignedIn`, `idleMinutesOn`; read a device's times with `deviceTiming`, never `siteTiming`).
+  Its person switches that off with `POST /floor/phone/stay-signed-in`. Because it stays open so long, "do it anyway" there asks the PIN:
+  `passChecks` calls `pinOnOwnPhone` (`own-phone-pin.ts`), a 403 with the issues `stepUp` and `phone/PIN`, which the web's ONE gate
+  (apps/factory-web `floor/own-phone/pin-gate`) answers by asking the PIN and sending the same request again.
 
 ## One-off links (`src/platform/links/`, plan A1 §3.10 "Links", §2.2; features SAL-099, PLT-007, PLT-035)
 - A link opens ONE record of ONE party for ONE purpose (factory-domain `links/purposes`: QUOTE_ACCEPT, PO_CONFIRM,
