@@ -2,6 +2,8 @@
   "w": {
     "alerts.ORDER_LATE_RISK.LATE": "Order {label} is {days} days late: it was promised for {promiseDate}.",
     "alerts.ORDER_LATE_RISK.AT_RISK": "Order {label} is promised for {promiseDate} ({days} days left) and is not ready.",
+    "alerts.ORDER_LATE_RISK.FLOOR_SAYS": "The floor says order {label} will be {days} days late. It is promised for {promiseDate}.",
+    "alerts.ORDER_LATE_RISK.FLOOR_SAYS.NO_DAY": "The floor says order {label} will be {days} days late. It has no promised day.",
     "alerts.HOLD_TOO_LONG": "{label} has been on hold for {hours} hours (the rule says {threshold} h).",
     "alerts.MATERIAL_SHORT": "Material {item} is short for released work order {label}.",
     "alerts.APPROVAL_OVERDUE": "Quote {label} has waited {hours} hours for its approval.",

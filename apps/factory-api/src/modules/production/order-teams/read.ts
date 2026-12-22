@@ -16,6 +16,7 @@ import { loansOfDay } from '../../people/teams/teams'
 import { missingTodayOf } from '../baskets/team-day-read'
 import { mayOn, officeContextOf, type OrderScope } from '../../sales/orders/access'
 import { teamsBoardFilter } from './board-filter' // N33
+import { orderLatesOf } from './late'
 import { departmentBarsOf } from './progress'
 
 /**
@@ -66,9 +67,6 @@ export const readOrder = async (client: Client, orderId: string): Promise<OrderR
 
 /** The caller sees the order's teams: orders.view or production.teams.assign over its company and customer. */
 export const seesOrderTeams = (context: OfficeContext, scope: OrderScope): boolean => mayOn(context, ORDERS_VIEW, scope) || mayOn(context, PRODUCTION_TEAMS_ASSIGN, scope)
-
-/** Late: its promise day is before today and it has not left. */
-export const isLate = (order: Pick<OrderRow, 'status' | 'promiseDate'>, today: BusinessDate): boolean => order.promiseDate !== null && !isDone(order.status) && dayOf(order.promiseDate) < today
 
 /** A work order on a chain: live (as chains/chains.ts LIVE_WORK) and placed on a line by the allocation board. */
 const ON_A_CHAIN: readonly string[] = ['RELEASED', 'IN_PROGRESS', 'ON_HOLD']
@@ -128,6 +126,7 @@ export async function teamFactsOf(client: Client, faces: ReadonlyMap<string, Tea
   const orders = new Map(rows.length === 0 ? [] : (await client.salesOrder.findMany({ where: { id: { in: [...new Set(rows.map((row) => row.salesOrderId))] } }, select: { id: true, status: true, promiseDate: true } })).map((order) => [order.id, order]))
   const openRows = rows.filter((row) => { const order = orders.get(row.salesOrderId); return order !== undefined && !isDone(order.status) })
   const baskets = await basketsOfOrders(client, [...new Set(openRows.map((row) => row.salesOrderId))])
+  const lateBy = await orderLatesOf(client, [...orders.values()], today)
   const members = await client.teamMember.findMany({ where: { teamId: { in: ids }, until: null }, select: { teamId: true, employeeId: true } })
   const memberIds = [...new Set(members.map((member) => member.employeeId))]
   const absent = new Set(memberIds.length === 0 ? [] : (await client.absenceEntry.findMany({ where: { employeeId: { in: memberIds }, date: dateOf(today) }, select: { employeeId: true } })).map((row) => row.employeeId))
@@ -146,7 +145,7 @@ export async function teamFactsOf(client: Client, faces: ReadonlyMap<string, Tea
     }, 0)
     const people = members.filter((member) => member.teamId === team.id).map((member) => member.employeeId)
     const missing = people.filter((employeeId) => absent.has(employeeId) || loans.some((loan) => loan.employeeId === employeeId && loan.toTeamId !== team.id)).length
-    const late = own.filter((row) => isLate(orders.get(row.salesOrderId)!, today)).length
+    const late = own.filter((row) => lateBy(row.salesOrderId, row.bundleIds) !== null).length
     const facts = { inWork: shown ? inWork : null, maxBaskets: team.maxBaskets, takesNewOrders: team.takesNewOrders, missingToday: shown ? (setByLeader.get(team.id) ?? missing) : null, late: shown ? late : null }
     result.set(team.id, { ...facts, overLimit: isOverLimit(facts), marks: teamMarks(facts) })
   }
@@ -215,7 +214,7 @@ export async function teamsBoard(caller: CommandCaller, siteId: string, now: Dat
     const teams = await client.team.findMany({ where: { siteId, status: 'ACTIVE', takesOrders: true }, orderBy: [{ name: 'asc' }, { id: 'asc' }], select: { id: true, takesNewOrders: true } })
     const faces = await teamFaces(client, teams.map((team) => team.id))
     const facts = await teamFactsOf(client, faces, today)
-    const rows = teams.length === 0 ? [] : await client.orderTeam.findMany({ where: { teamId: { in: teams.map((team) => team.id) }, endedAt: null }, select: { teamId: true, salesOrderId: true, inCharge: true, basketShare: true } })
+    const rows = teams.length === 0 ? [] : await client.orderTeam.findMany({ where: { teamId: { in: teams.map((team) => team.id) }, endedAt: null }, select: { teamId: true, salesOrderId: true, inCharge: true, basketShare: true, bundleIds: true } })
     const noTeamYet: Prisma.SalesOrderWhereInput = { companyId: site.companyId, status: { in: [...WAITING_STATUSES] }, lines: { some: { siteId, takenOut: false } }, orderTeams: { none: { endedAt: null } } }
     const readWaiting = (where: Prisma.SalesOrderWhereInput) => client.salesOrder.findMany({ where, orderBy: [{ promiseDate: 'asc' }, { number: 'asc' }], take: 500, select: ORDER_SELECT })
     const waitingAll = await readWaiting(noTeamYet)
@@ -251,9 +250,10 @@ export async function teamsBoard(caller: CommandCaller, siteId: string, now: Dat
         .slice(0, WORKED_FOR_MAX)
         .map((row) => ({ customerCode: codes.get(row.partyId)!, last: row._max.createdAt!.toISOString() }))
     const baskets = await basketsOfOrders(client, [...shown.keys()])
+    const lateOf = await orderLatesOf(client, [...shown.values()], today)
     // owb-ss-lm3c (look match; prototype teamsPage card: "not started" and "split · 3 baskets"): past Confirmed or not, and the share
     // of the column's team when the teams split the order's baskets.
-    const orderLine = (order: OrderRow, inCharge: boolean, teamShown: boolean, share: number | null = null) => ({
+    const orderLine = (order: OrderRow, inCharge: boolean, teamShown: boolean, share: number | null = null, bundleIds: readonly string[] = []) => ({
       orderId: order.id,
       number: order.number,
       customerCode: codes.get(order.partyId) ?? '',
@@ -263,7 +263,8 @@ export async function teamsBoard(caller: CommandCaller, siteId: string, now: Dat
       baskets: teamShown ? (baskets.get(order.id)?.planned ?? 0) : null,
       inCharge,
       due: order.promiseDate ? dayOf(order.promiseDate) : null,
-      late: isLate(order, today),
+      late: lateOf(order.id, bundleIds) !== null,
+      lateBy: lateOf(order.id, bundleIds),
       started: order.status !== 'CONFIRMED',
       share: teamShown ? share : null,
       onChain: baskets.get(order.id)?.onChain ?? false,
@@ -284,7 +285,7 @@ export async function teamsBoard(caller: CommandCaller, siteId: string, now: Dat
           team: faceOnly(face),
           load: { inWork: fact.inWork, maxBaskets: fact.maxBaskets },
           marks: fact.marks,
-          orders: rows.filter((row) => row.teamId === team.id && isKept(row.salesOrderId)).map((row) => orderLine(shown.get(row.salesOrderId)!, row.inCharge, teamShown, row.basketShare)),
+          orders: rows.filter((row) => row.teamId === team.id && isKept(row.salesOrderId)).map((row) => orderLine(shown.get(row.salesOrderId)!, row.inCharge, teamShown, row.basketShare, row.bundleIds)),
         },
       ]
     })

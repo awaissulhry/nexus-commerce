@@ -17,7 +17,7 @@ import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
 import { buildApp } from '../../../core/app'
 import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
-import { findMarkers, markersOf, productionTwoBrands, twoBrandIds, twoBrandSessions, type Marker, type ProductionTwoBrands } from '../../production/testing/two-brands'
+import { alphaPromise, findMarkers, markersOf, productionTwoBrands, twoBrandIds, twoBrandSessions, type Marker, type ProductionTwoBrands } from '../../production/testing/two-brands'
 import { forgetProgress } from '../portal-orders/progress'
 import { FINISH_SOURCES } from '@nexus/factory-domain/planning/promise-keep/risk' // F-SA-234b
 import { SHARED_WORK_ORDER_WORDS } from './production-read' // B-OP-021
@@ -115,7 +115,7 @@ beforeAll(async () => {
       for (const [orderId, lineId, tag] of [[alpha.so1, alpha.line1, 'A1'], [alpha.so2, alpha.line2, 'A2']] as const) {
         const pieces = sizesOf[tag].reduce((sum, [, quantity]) => sum + quantity, 0)
         await tx.salesOrder.create({
-          data: { id: orderId, companyId: harnessLine!.companyId, partyId: ids.a, number: `T-SA031-SO-${tag}`, customerRef: `T-SA031-PO-${tag}`, status: 'CONFIRMED', orderDate: new Date('2026-11-03T00:00:00.000Z'), taxMode: 'IT_B2B', billTo: { legalName: 'Made-up customer' }, shipTo: { name: 'Made-up workshop' }, promiseDate: new Date('2026-12-20T00:00:00.000Z') },
+          data: { id: orderId, companyId: harnessLine!.companyId, partyId: ids.a, number: `T-SA031-SO-${tag}`, customerRef: `T-SA031-PO-${tag}`, status: 'CONFIRMED', orderDate: new Date('2026-11-03T00:00:00.000Z'), taxMode: 'IT_B2B', billTo: { legalName: 'Made-up customer' }, shipTo: { name: 'Made-up workshop' }, promiseDate: new Date(`${alphaPromise()}T00:00:00.000Z`) },
           select: { id: true },
         })
         await tx.salesOrderLine.create({
@@ -211,7 +211,7 @@ describe('B-SA-031 GET /sales/orders/:orderId/production — the order’s OWN p
     expect(headline.health).toMatchObject({ code: 'AT_RISK', computed: 'ON_TRACK', raise: { reasonCode: 'MATERIAL_LATE', note: NOTE } })
     expect(typeof headline.waiting.words.en).toBe('string')
     for (const blocker of headline.waiting.blockers) expect(typeof blocker.words.it).toBe('string')
-    expect(headline.promise).toMatchObject({ date: '2026-12-18', moves: 0 })
+    expect(headline.promise).toMatchObject({ date: alphaPromise(), moves: 0 })
     expect(headline.urgency.officePriority).toMatchObject({ level: 'NORMAL' })
     expect(Array.isArray(headline.holdNotes)).toBe(true)
     // Worker privacy: no person of the floor, no station, no per-person output.
@@ -837,7 +837,7 @@ describe('B-MS-006: the office reads who, why and the floor of a stage set by ha
         for (const [orderId, tag] of [[handOrder, 'HAND'], [plainOrder, 'PLAIN']] as const) {
           const lineId = newId()
           await tx.salesOrder.create({
-            data: { id: orderId, companyId: harnessLine!.companyId, partyId: ids.a, number: `T-MS006-SO-${tag}`, customerRef: `T-MS006-PO-${tag}`, status: 'CONFIRMED', orderDate: new Date('2026-11-03T00:00:00.000Z'), taxMode: 'IT_B2B', billTo: { legalName: 'Made-up customer' }, shipTo: { name: 'Made-up workshop' }, promiseDate: new Date('2026-12-20T00:00:00.000Z') },
+            data: { id: orderId, companyId: harnessLine!.companyId, partyId: ids.a, number: `T-MS006-SO-${tag}`, customerRef: `T-MS006-PO-${tag}`, status: 'CONFIRMED', orderDate: new Date('2026-11-03T00:00:00.000Z'), taxMode: 'IT_B2B', billTo: { legalName: 'Made-up customer' }, shipTo: { name: 'Made-up workshop' }, promiseDate: new Date(`${alphaPromise()}T00:00:00.000Z`) },
             select: { id: true },
           })
           await tx.salesOrderLine.create({
@@ -921,6 +921,10 @@ describe('B-PT-001…003: each work order’s risk and workshop days, sewn and c
   const mtm = { order: newId(), lines: [newId(), newId(), newId()], workOrders: [newId(), newId(), newId()] }
   let before: { status: string; dueDate: string | null }
   let workshop: { id: string; name: string }
+  const setPromise = async (day: string) => {
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "SalesOrder" SET "promiseDate" = '${day}' WHERE id = ${lit(alpha.so1)}; COMMIT;`)
+    forgetProgress()
+  }
   const setWorkOrder = async (status: string, due: string | null) => {
     await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "WorkOrder" SET status = '${status}', "dueDate" = ${due ? `'${due}'` : 'NULL'} WHERE id = ${lit(alpha.workOrderId)}; COMMIT;`)
     forgetProgress()
@@ -955,7 +959,7 @@ describe('B-PT-001…003: each work order’s risk and workshop days, sewn and c
     await database.withScope({ audience: 'office', tenantId: ids.tenantId, actorId: seedUuid(ns, 'actor') }, (client) =>
       client.$transaction(async (tx) => {
         await tx.salesOrder.create({
-          data: { id: mtm.order, companyId: harnessLine!.companyId, partyId: ids.a, number: 'T-PT003-SO-MTM', customerRef: 'T-PT003-PO-MTM', status: 'CONFIRMED', orderDate: new Date('2026-11-03T00:00:00.000Z'), taxMode: 'IT_B2B', billTo: { legalName: 'Made-up customer' }, shipTo: { name: 'Made-up workshop' }, promiseDate: new Date('2026-12-20T00:00:00.000Z') },
+          data: { id: mtm.order, companyId: harnessLine!.companyId, partyId: ids.a, number: 'T-PT003-SO-MTM', customerRef: 'T-PT003-PO-MTM', status: 'CONFIRMED', orderDate: new Date('2026-11-03T00:00:00.000Z'), taxMode: 'IT_B2B', billTo: { legalName: 'Made-up customer' }, shipTo: { name: 'Made-up workshop' }, promiseDate: new Date(`${alphaPromise()}T00:00:00.000Z`) },
           select: { id: true },
         })
         for (const [index, lineId] of mtm.lines.entries()) {
@@ -991,20 +995,26 @@ describe('B-PT-001…003: each work order’s risk and workshop days, sewn and c
   it('at risk: open, its bar on the WORKING plan ends after its due day — the same risk the Production list reads', async () => {
     await setWorkOrder('RELEASED', day(5))
     const row = await rowOf()
-    expect(row.risk).toEqual({ state: 'AT_RISK', daysLate: null, plannedEnd: day(10), planAfterDue: true, raised: null, blockedBy: null })
+    expect(row.risk).toEqual({ state: 'AT_RISK', daysLate: null, floorSays: null, plannedEnd: day(10), planAfterDue: true, raised: null, blockedBy: null })
     expect(await listRisk()).toEqual(row.risk)
   })
 
-  it('late: open past its due day, with the days late (the list says the same)', async () => {
+  it('late: the promised day of its order is over, with the days (the list says the same); its own due day alone is only a risk', async () => {
     await setWorkOrder('RELEASED', day(-3))
-    const row = await rowOf()
-    expect(row.risk).toMatchObject({ state: 'LATE', daysLate: 3, plannedEnd: day(10), planAfterDue: true })
-    expect(await listRisk()).toEqual(row.risk)
+    expect((await rowOf()).risk).toMatchObject({ state: 'AT_RISK', daysLate: null, planAfterDue: true })
+    await setPromise(day(-3))
+    try {
+      const row = await rowOf()
+      expect(row.risk).toMatchObject({ state: 'LATE', daysLate: 3, floorSays: null, plannedEnd: day(10), planAfterDue: true })
+      expect(await listRisk()).toEqual(row.risk)
+    } finally {
+      await setPromise(alphaPromise())
+    }
   })
 
   it('on hold, due after its bar: blocked by the hold', async () => {
     await setWorkOrder('ON_HOLD', day(20))
-    expect((await rowOf()).risk).toEqual({ state: 'BLOCKED', daysLate: null, plannedEnd: day(10), planAfterDue: false, raised: null, blockedBy: 'HOLD' })
+    expect((await rowOf()).risk).toEqual({ state: 'BLOCKED', daysLate: null, floorSays: null, plannedEnd: day(10), planAfterDue: false, raised: null, blockedBy: 'HOLD' })
   })
 
   it('finished: no risk (null); a person limited to Alpha reads the same risk of Alpha’s own work order', async () => {

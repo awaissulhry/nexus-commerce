@@ -1,4 +1,6 @@
+import type { Late } from '@nexus/factory-domain/production/late'
 import type { Tone } from '@nexus/ui/primitives'
+import { lateOfRisk } from '../../../lib/production/late'
 import { partyOf, PARTY_KEY } from '../_shared/customer/model'
 import type { Phrase } from '../_shared/model'
 import { blockedKeyOf, healthCellOf, listAddress, termsOf, waitingInputOf, type HealthCell, type ListTerms } from '../work-orders/list/model'
@@ -259,7 +261,8 @@ export interface UrgentLine {
   readonly customer: RowLabel
   readonly style: string
   readonly dueDate: string | null
-  readonly daysLate: number | null
+  /** Late by the one rule, and which of the two it is; null: not late. */
+  readonly late: Late | null
   readonly health: HealthCell
   /** Who it waits on, for the shared chip (the Work orders list's own rule). */
   readonly waiting: ReturnType<typeof waitingInputOf>
@@ -280,7 +283,7 @@ export function urgentLineOf(row: UrgentRow, prefix: string, names: boolean): Ur
     customer,
     style: `${row.style.code} · ${row.style.name}`,
     dueDate: row.dueDate,
-    daysLate: row.daysLate,
+    late: lateOfRisk(row.risk),
     health: healthCellOf({ risk: row.risk, dueDate: row.dueDate, status: row.status }),
     waiting,
     blockedKey: blockedKeyOf({ risk: row.risk }),

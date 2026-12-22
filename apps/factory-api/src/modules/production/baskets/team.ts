@@ -277,7 +277,7 @@ export async function teamHome(caller: CommandCaller) {
     return {
       team: teamLook,
       empty: facts.length === 0 ? NO_TEAM_ORDERS : null,
-      numbers: teamTiles(facts.map((fact) => ({ state: fact.state, late: fact.late !== null, problem: fact.problem !== null, ready: fact.ready, given: givenTo.has(fact.bundleId) }))),
+      numbers: teamTiles(facts.map((fact) => ({ state: fact.state, late: fact.lateBy !== null, problem: fact.problem !== null, ready: fact.ready, given: givenTo.has(fact.bundleId) }))),
       forYou,
       orders,
       people,

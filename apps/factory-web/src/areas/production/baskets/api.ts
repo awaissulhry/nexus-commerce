@@ -3,6 +3,7 @@ import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { TEAM_ASK_KINDS } from '@nexus/factory-domain/production/baskets/team-day'
 import type { ApiClient } from '../../../lib/api/client'
 import { newIdempotencyKey } from '../../../lib/api/client'
+import { lateSchema } from '../../../lib/production/late'
 
 /**
  * owb-fl9 — the office's Baskets board, its basket window and "From the floor" (contracts of common § 3 "fl4", "fl2", "fl1";
@@ -76,6 +77,8 @@ export const cardSchema = z.object({
   worker: z.object({ name: z.string().nullable() }).nullable().optional(),
   progress: z.object({ done: z.number(), total: z.number() }).nullable().optional(),
   late: z.object({ days: z.number(), reason: z.string(), state: z.string() }).nullable().optional(),
+  /** Late by the one rule: its promised day is over, or the floor says it will be. */
+  lateBy: lateSchema.nullable().optional(),
   /** The order of the basket (asked of server B: "Open the order"). */
   salesOrderId: z.string().nullable().optional(),
   /** owb-fl-lm8 (look G6): what the basket is (the product's name) and its pieces when not one garment. */

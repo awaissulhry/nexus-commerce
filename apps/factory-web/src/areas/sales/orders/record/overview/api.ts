@@ -153,7 +153,7 @@ export const productionLineSchema = z.object({
 export type ProductionLine = z.infer<typeof productionLineSchema>
 
 // ---- F-PT-104 / F-PT-105: the shapes the server's S1 adds (B-PT-001, B-PT-003), each read only when it is there ----
-const workOrderRisk = z.object({ state: z.enum(WORK_ORDER_RISKS), daysLate: z.number().nullable(), plannedEnd: day.nullable(), planAfterDue: z.boolean(), raised: z.string().nullable(), blockedBy: z.enum(BLOCKED_BY).nullable() })
+const workOrderRisk = z.object({ state: z.enum(WORK_ORDER_RISKS), daysLate: z.number().nullable(), floorSays: z.number().nullable().optional(), plannedEnd: day.nullable(), planAfterDue: z.boolean(), raised: z.string().nullable(), blockedBy: z.enum(BLOCKED_BY).nullable() })
 export type WorkOrderRiskRead = z.infer<typeof workOrderRisk>
 const mtmUnit = z.object({ id: z.string(), number: z.string(), status: z.string(), lineSeq: z.number().nullable() })
 export type MtmUnitRead = z.infer<typeof mtmUnit>

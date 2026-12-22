@@ -937,6 +937,7 @@
     "health": {
       "LATE": "Late",
       "lateBy": "Late · {count} d",
+      "floorSays": "Late · the floor says {count} d",
       "AT_RISK": "At risk",
       "NOT_PROMISED": "No date yet",
       "ON_TIME": "On track",
@@ -1474,5 +1475,11 @@
       "shownOf": "{shown} of {count}, the oldest first",
       "showMore": "Show more"
     }
+  },
+  "late": {
+    "dayOver_one": "{count} day over",
+    "dayOver_other": "{count} days over",
+    "floorSays_one": "The floor says {count} day",
+    "floorSays_other": "The floor says {count} days"
   }
 }

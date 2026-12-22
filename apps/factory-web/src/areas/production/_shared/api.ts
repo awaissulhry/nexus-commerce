@@ -55,6 +55,8 @@ export { CUSTOMER_URGENCY_STATES, type CustomerUrgencyState }
 const riskSchema = z.object({
   state: z.enum(WORK_ORDER_RISKS),
   daysLate: z.number().nullable(),
+  /** LATE because the floor says so: its days. */
+  floorSays: z.number().nullable().optional(),
   plannedEnd: z.string().nullable(),
   planAfterDue: z.boolean(),
   raised: z.enum(HEALTH_REASON_CODES).nullable(),

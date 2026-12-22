@@ -937,6 +937,7 @@
     "health": {
       "LATE": "In ritardo",
       "lateBy": "In ritardo · {count} g",
+      "floorSays": "In ritardo · il reparto dice {count} g",
       "AT_RISK": "A rischio",
       "NOT_PROMISED": "Data da definire",
       "ON_TIME": "In linea",
@@ -1474,5 +1475,11 @@
       "shownOf": "{shown} di {count}, i più vecchi per primi",
       "showMore": "Mostra altri"
     }
+  },
+  "late": {
+    "dayOver_one": "{count} giorno oltre",
+    "dayOver_other": "{count} giorni oltre",
+    "floorSays_one": "Il reparto dice {count} giorno",
+    "floorSays_other": "Il reparto dice {count} giorni"
   }
 }

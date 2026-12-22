@@ -63,6 +63,7 @@ function riskText(row: Row, words: (code: string) => string): string | null {
   if (!risk) return null
   const parts = [words(`risk.${risk.state}`)]
   if (risk.daysLate !== null) parts.push(`${risk.daysLate} ${words('days')}`)
+  if (risk.floorSays !== null) parts.push(`${words('floorSays')} ${risk.floorSays} ${words('days')}`)
   if (risk.raised !== null) parts.push(`${words('raised')}: ${words(`reason.${risk.raised}`)}`)
   return parts.join(' · ')
 }
@@ -82,6 +83,7 @@ const wordsOf = (locale: 'it' | 'en'): Record<string, string> => ({
   ...Object.fromEntries(BLOCKED_BY.map((by) => [`blocked.${by}`, BLOCKED_WORDS[by][locale]])),
   days: locale === 'it' ? 'gg' : 'd',
   raised: locale === 'it' ? 'segnalato' : 'raised',
+  floorSays: locale === 'it' ? 'il reparto dice' : 'the floor says',
   ...Object.fromEntries(SUPERVISOR_MARKS.map((mark) => [`supervisor.${mark}`, SUPERVISOR_MARK_WORDS[mark][locale]])), // B-PR-42a
 })
 // ── end B-PR-34 ──
