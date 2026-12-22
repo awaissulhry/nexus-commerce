@@ -366,9 +366,10 @@ export function reportBody(draft: ReportDraft, place: { companyId: string; siteI
   }
 }
 
-/** The window filled with what a call for a hurt person knows: an injury, when, where. What happened is for the person to say. */
-export const draftFromCall = (call: { readonly id: string; readonly calledAt: string; readonly station: { readonly id: string } | null; readonly place: string | null; readonly callerKnown: boolean }): ReportDraft => ({
+/** The window filled with what a call for a hurt person knows: an injury, when, where, who came to help. What happened is for the person to say. */
+export const draftFromCall = (call: { readonly id: string; readonly calledAt: string; readonly station: { readonly id: string } | null; readonly place: string | null; readonly callerKnown: boolean }, came = ''): ReportDraft => ({
   ...newReportDraft(call.calledAt),
+  immediateAction: came.slice(0, INCIDENT_LIMITS.immediateAction),
   kind: 'INJURY',
   stationId: call.station?.id ?? null,
   place: call.station ? '' : (call.place ?? ''),

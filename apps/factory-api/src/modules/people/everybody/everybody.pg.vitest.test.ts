@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { addDays } from '@nexus/factory-domain/people/employees/rules'
+import { syncAllTenants } from '../../../platform/auth/roles/sync'
 import { addTenant, addUser, Browser, enrolTotp, notBehindSystemClock, startHarness, stepUp, type Harness, type TestTenant } from '../../../platform/auth/sessions/testing/harness'
 import { switchOnPerformance } from '../privacy/testing/performance-gate'
 
@@ -396,9 +397,11 @@ describe('leaving and coming back', () => {
     const here = await rowOf(owner, 'Rita Return')
     expect(here).toMatchObject({ employeeId, since: today, team: { name: 'Cutting team' }, floor: { workerId, active: true, pin: 'TO_CHOOSE', roles: [{ key: 'operator' }] }, cameBack: { stayId: came.stayId } })
 
-    // The mistake: everything stands as before, the badge of the press is dead.
+    // The mistake: everything stands as before, the badge of the press is dead; so is a PIN they chose in those minutes, before any sign-in.
+    await ok(tablet.post('/floor/first-pin', { badgeCode: came.badges[0].code, newPin: '905173' }))
     await ok(owner.post(`/people/employees/${employeeId}/came-back/take-back`, { stayId: came.stayId }))
     expect(await rowOf(owner, 'Rita Return')).toMatchObject({ state: 'LEFT', leftOn: lastDay, team: null, floor: { active: false } })
+    expect(await admin(`SELECT "pinHash" FROM "Worker" WHERE id = $1`, [workerId])).toEqual([{ pinHash: null }])
     expect((await tablet.post('/floor/first-pin', { badgeCode: came.badges[0].code, newPin: PIN })).status).toBe(401)
     expect((await owner.post(`/people/employees/${employeeId}/came-back/take-back`, { stayId: came.stayId })).status).toBe(409)
 
@@ -438,6 +441,29 @@ describe('leaving and coming back', () => {
       if (row) expect(row).toMatchObject({ state: 'LEAVES', act: null, waitsFor: null, leaving: { openSteps: 1 } })
     }
     expect(await rowOf(owner, 'Ola Officeleaver')).toBeDefined()
+  })
+
+  it('a release that lets a ready-made role sign stops the PIN of who holds it; who signed before keeps theirs', async () => {
+    await stepped(owner)
+    const made = await ok(add(owner, [['Nina', 'Newsigner'], ['Olaf', 'Oldsigner']], { departmentId }), 201)
+    for (const [index, pin] of ['730562', '905174'].entries()) expect((await chooseAndSignIn(made.badges[index].code, pin)).status).toBe(200)
+    const [nina, olaf] = made.people as { workerId: string }[]
+    // Before the release: the leader's role signs nothing. Nina holds it, and so does Olaf beside the inspector's.
+    const roleId = async (key: string) => (await admin(`SELECT id FROM "Role" WHERE "tenantId" = $1 AND key = $2`, [tenant.id, key]))[0]!.id
+    const before = await admin(`SELECT permissions FROM "Role" WHERE id = $1`, [await roleId('team_leader')])
+    await admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica; UPDATE "Role" SET permissions = '{floor.work}' WHERE id = '${await roleId('team_leader')}'; END $$`)
+    for (const [workerId, keys] of [[nina!.workerId, ['team_leader']], [olaf!.workerId, ['team_leader', 'floor_inspector']]] as const)
+      for (const key of keys) await admin(`INSERT INTO "WorkerRole" (id, "tenantId", "siteId", "workerId", "roleId", "grantedById", "createdAt") VALUES ($1, $2, $3, $4, $5, $6, now())`, [newId(), tenant.id, site.id, workerId, await roleId(key), newId()])
+    const synced = await syncAllTenants({ database: h.database, log: { info: () => undefined, warn: () => undefined, error: () => undefined } as never, clock: h.clock })
+    expect(synced).toMatchObject({ failed: 0, changed: 1 })
+    expect((await admin(`SELECT permissions FROM "Role" WHERE id = $1`, [await roleId('team_leader')]))[0]!.permissions.sort()).toEqual([...before[0]!.permissions].sort())
+    const pins = await admin(`SELECT id, "pinHash" IS NOT NULL AS has FROM "Worker" WHERE id = ANY($1::uuid[])`, [[nina!.workerId, olaf!.workerId]])
+    expect(Object.fromEntries(pins.map((row) => [row.id, row.has]))).toEqual({ [nina!.workerId]: false, [olaf!.workerId]: true })
+    expect((await tablet.post('/floor/sign-in', { badgeCode: made.badges[0].code, pin: '730562' })).status).toBe(401)
+    // And the badge alone does not choose a new one: the office tells it.
+    expect((await ok(tablet.post('/floor/badge-check', { badgeCode: made.badges[0].code }))).choosesPin).toBe(false)
+    // Another run finds nothing to change and stops nothing.
+    expect(await syncAllTenants({ database: h.database, log: { info: () => undefined, warn: () => undefined, error: () => undefined } as never, clock: h.clock })).toMatchObject({ changed: 0 })
   })
 
   it('HR opens the record; the sign-in waits for who keeps the badges', async () => {

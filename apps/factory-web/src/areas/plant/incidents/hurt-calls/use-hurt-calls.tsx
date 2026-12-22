@@ -6,18 +6,19 @@ import { newIdempotencyKey } from '../../../../lib/api/client'
 import { useOfficeApi } from '../../../../lib/session/context'
 import { useUndo } from '../../../../lib/undo/use-undo'
 import { problemOf } from '../model'
-import { useWords } from '../view/parts'
+import { useWhen, useWords } from '../view/parts'
 import { readHurtCalls, sayNoReport, setReportCall, takeBackNoReport, type HurtCall, type HurtCalls } from './api'
-import { HurtCallsView } from './HurtCallsView'
+import { cameWords, HurtCallsView } from './HurtCallsView'
 
 /**
  * The calls for a hurt person without a report, above the list of incidents. "No report" and "It is this one" are one press each, with an
  * Undo; "Make the report" opens the window of the page, filled with what the call knows. A read that fails shows nothing: the bell and
  * Today say it too. `version` of a report: the list row's.
  */
-export function HurtCallsBlock({ siteId, turn, onReport, onChanged }: { siteId: string | null; /** Goes up when the page reads again. */ turn: number; onReport: (call: HurtCall) => void; onChanged: () => void }) {
+export function HurtCallsBlock({ siteId, turn, onReport, onChanged }: { siteId: string | null; /** Goes up when the page reads again. */ turn: number; /** `came`: who came to help, in words for the draft. */ onReport: (call: HurtCall, came: string) => void; onChanged: () => void }) {
   const api = useOfficeApi()
   const t = useWords()
+  const when = useWhen()
   const { doneWithUndo } = useUndo()
   const [found, setFound] = useState<HurtCalls>({ calls: [], more: false })
   const [busy, setBusy] = useState<string | null>(null)
@@ -65,7 +66,7 @@ export function HurtCallsBlock({ siteId, turn, onReport, onChanged }: { siteId: 
     <HurtCallsView
       model={{ calls: found.calls, more: found.more, busy, problem, now: new Date().toISOString() }}
       actions={{
-        onReport,
+        onReport: (call) => onReport(call, call.came.some((one) => !one.withdrew) ? t('hurtCall.cameInReport', { people: cameWords(call.came, t, when.time) }) : ''),
         onNoReport: (call, reason: NoReportReason) =>
           void press(
             call,

@@ -269,7 +269,7 @@ async function orderFloor(db: FactoryClient, actor: Actor, orderId: string): Pro
   const workOrders = await db.workOrder.findMany({ where: { AND: [workOrderWhere(actor, WORKORDERS_VIEW), { sizes: { some: { salesOrderLine: { is: { orderId } } } } }] }, select: { id: true, siteId: true } })
   const workOrderIds = workOrders.map((workOrder) => workOrder.id)
   if (workOrderIds.length === 0) return { workOrders, workOrderIds, calls: [], ticks: [], notes: [] }
-  const calls = await db.helpCall.findMany({ where: { workOrderId: { in: workOrderIds } }, select: { id: true, workOrderId: true, bundleId: true } })
+  const calls = await db.helpCall.findMany({ where: { workOrderId: { in: workOrderIds }, perPerson: false /* a photo of a person who is hurt is no picture of the order */ }, select: { id: true, workOrderId: true, bundleId: true } })
   const ticks = (
     await db.operationChecklistResult.findMany({ where: { workOrderId: { in: workOrderIds }, fileId: { not: null } }, orderBy: [{ serverTime: 'asc' }, { id: 'asc' }], select: { fileId: true, stepCode: true, workOrderOperationId: true, bundleId: true } })
   ).flatMap((tick) => (tick.fileId ? [{ fileId: tick.fileId, stepCode: tick.stepCode, workOrderOperationId: tick.workOrderOperationId, bundleId: tick.bundleId }] : []))

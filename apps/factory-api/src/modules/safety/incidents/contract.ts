@@ -229,6 +229,11 @@ export const hurtCallsContract = defineContract({
           site: ref,
           calledAt: z.string(),
           closedAt: z.string().nullable(),
+          /** Nobody closed it: the system did, when its person called anew. */
+          closedByNobody: z.boolean(),
+          calledOff: z.boolean(),
+          /** Everybody who came, with their times; a floor worker by name only where the site names who does what. */
+          came: z.array(output({ name: z.string().nullable(), office: z.boolean(), at: z.string(), here: z.string().nullable(), withdrew: z.boolean() })),
           station: ref.nullable(),
           place: z.string().nullable(),
           dueAt: z.string(),

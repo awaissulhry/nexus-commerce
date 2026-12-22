@@ -11,6 +11,10 @@ const hurtCall = z.object({
   site: ref,
   calledAt: z.string(),
   closedAt: z.string().nullable(),
+  closedByNobody: z.boolean(),
+  /** Somebody else than the caller said that it was a mistake. */
+  calledOff: z.boolean(),
+  came: z.array(z.object({ name: z.string().nullable(), office: z.boolean(), at: z.string(), here: z.string().nullable(), withdrew: z.boolean() })),
   station: ref.nullable(),
   place: z.string().nullable(),
   dueAt: z.string(),

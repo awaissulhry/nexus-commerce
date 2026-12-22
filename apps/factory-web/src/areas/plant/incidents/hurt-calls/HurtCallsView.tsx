@@ -4,6 +4,7 @@ import { FilePlus2 } from 'lucide-react'
 import { Banner, Menu } from '@nexus/ui/components'
 import { Button, Tag } from '@nexus/ui/primitives'
 import { NO_REPORT_REASONS, type NoReportReason } from '@nexus/factory-domain/safety/incidents/hurt-calls'
+import type { Translate } from '../../../../lib/i18n/messages'
 import { useWhen, useWords } from '../view/parts'
 import type { HurtCall } from './api'
 import './hurt-calls.css'
@@ -20,6 +21,17 @@ export interface HurtCallsActions {
   readonly onReport: (call: HurtCall) => void
   readonly onNoReport: (call: HurtCall, reason: NoReportReason) => void
   readonly onIsReport: (call: HurtCall, report: HurtCall['reports'][number]) => void
+}
+
+/** "Sara 09:45 (there 09:47), somebody 09:46": who came, for the row and for the draft of the report. */
+export function cameWords(came: HurtCall['came'], t: Translate, time: (iso: string) => string): string {
+  return came
+    .filter((one) => !one.withdrew)
+    .map((one) => {
+      const name = one.name ?? t(one.office ? 'hurtCall.officePerson' : 'hurtCall.floorPerson')
+      return one.here ? t('hurtCall.cameThere', { name, at: time(one.at), there: time(one.here) }) : t('hurtCall.cameAt', { name, at: time(one.at) })
+    })
+    .join(', ')
 }
 
 const placeWords = (call: HurtCall): string | null => call.station?.name ?? call.place
@@ -45,6 +57,9 @@ export function HurtCallsView({ model, actions }: { model: HurtCallsModel; actio
               <span className="fw-hurtcalls-what">
                 <b>{t(place ? 'hurtCall.calledAt' : 'hurtCall.called', { at: when.at(call.calledAt), place: place ?? '' })}</b>
                 <span>{call.site.name}</span>
+                {call.closedByNobody ? <Tag tone="warning">{t('hurtCall.byNobody')}</Tag> : null}
+                {call.calledOff ? <Tag tone="warning">{t('hurtCall.calledOff')}</Tag> : null}
+                {call.came.length > 0 ? <span>{t('hurtCall.came', { people: cameWords(call.came, t, when.time) })}</span> : null}
                 <span>
                   {late ? <Tag tone="danger">{t('hurtCall.late')}</Tag> : null} {t(call.law ? 'hurtCall.dueLaw' : 'hurtCall.dueOwn', { at: when.at(call.dueAt), law: call.law ?? '' })}
                 </span>

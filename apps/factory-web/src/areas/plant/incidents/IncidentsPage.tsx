@@ -242,8 +242,8 @@ export function IncidentsPage() {
           <HurtCallsBlock
             siteId={siteId}
             turn={callsTurn}
-            onReport={(call) => {
-              setReport({ ...emptyReport(call.site.id), draft: draftFromCall(call) })
+            onReport={(call, came) => {
+              setReport({ ...emptyReport(call.site.id), draft: draftFromCall(call, came) })
               go({ report: true })
             }}
             onChanged={reread}

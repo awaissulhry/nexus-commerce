@@ -59,24 +59,49 @@ export async function purgePackagesOf(caller: CommandCaller, files: FilesRuntime
   return due.length
 }
 
-/** How long a deleted file of a call is asked away from the store again (a store that did not answer yesterday answers this week). */
-const REMOVE_AGAIN_DAYS = 7
-const DAY_MS = 86_400_000
+/** The mark of a file whose object left the store (an audit row of the file): it is not asked again. */
+const OBJECT_REMOVED = 'privacy.hurtCallFilesRemoved'
+const FILES_PAGE = 200
 
 /**
  * The photos and voice notes of the calls for a hurt person whose health was erased (../retention/rules/hurt-calls.ts): the rows are DELETED
- * by the sweep, this takes the objects out of the store. Asked every hour for a week: an object that is gone is gone. How many were asked.
+ * by the sweep, this takes the objects out of the store. All of them, page by page, however long ago; one that left the store is marked and
+ * never asked again; one the store did not give up is logged and asked again next hour, and holds up no other. How many left.
  */
-export async function removeHurtCallFiles(caller: CommandCaller, files: FilesRuntime, now: Date): Promise<number> {
-  const rows = await caller.withClient(async (db) => {
-    const found = await db.storedFile.findMany({ where: { recordType: 'HelpCall', status: 'DELETED', deletedAt: { gte: new Date(now.getTime() - REMOVE_AGAIN_DAYS * DAY_MS) } }, select: { recordId: true, storeAccountId: true, storageKey: true, thumbnailKey: true }, orderBy: { id: 'asc' }, take: BATCH })
-    const erased = new Set((await db.helpCall.findMany({ where: { id: { in: [...new Set(found.map((row) => row.recordId))] }, healthErasedAt: { not: null } }, select: { id: true } })).map((row) => row.id))
-    return found.filter((row) => erased.has(row.recordId))
-  })
-  for (const row of rows) {
-    for (const key of [row.storageKey, row.thumbnailKey]) if (key) await files.storage.remove(caller, row.storeAccountId, { key, legalHold: false, retainUntil: null }, now).catch(() => undefined)
-  }
-  return rows.length
+export async function removeHurtCallFiles(caller: CommandCaller, files: FilesRuntime, now: Date, log?: Pick<Log, 'error'>): Promise<number> {
+  let removed = 0
+  let after: string | null = null
+  do {
+    const page: { readonly due: readonly { id: string; companyId: string | null; recordId: string; storeAccountId: string; storageKey: string; thumbnailKey: string | null }[]; readonly next: string | null } = await caller.withClient(async (db) => {
+      const found = await db.storedFile.findMany({
+        where: { recordType: 'HelpCall', status: 'DELETED', ...(after === null ? {} : { id: { gt: after } }) },
+        select: { id: true, companyId: true, recordId: true, storeAccountId: true, storageKey: true, thumbnailKey: true },
+        orderBy: { id: 'asc' },
+        take: FILES_PAGE,
+      })
+      const erased = new Set((await db.helpCall.findMany({ where: { id: { in: [...new Set(found.map((row) => row.recordId))] }, healthErasedAt: { not: null } }, select: { id: true } })).map((row) => row.id))
+      const gone = new Set((await db.auditLog.findMany({ where: { recordType: 'StoredFile', recordId: { in: found.map((row) => row.id) }, action: OBJECT_REMOVED }, select: { recordId: true } })).map((row) => row.recordId))
+      return { due: found.filter((row) => erased.has(row.recordId) && !gone.has(row.id)), next: found.length === FILES_PAGE ? found.at(-1)!.id : null }
+    })
+    const left: typeof page.due[number][] = []
+    for (const row of page.due) {
+      try {
+        for (const key of [row.storageKey, row.thumbnailKey]) if (key) await files.storage.remove(caller, row.storeAccountId, { key, legalHold: false, retainUntil: null }, now)
+        left.push(row)
+      } catch (error) {
+        log?.error({ err: error, fileId: row.id }, 'a file of an erased call for a hurt person is still in the store; asked again next hour')
+      }
+    }
+    if (left.length > 0) {
+      await command(caller, { name: OBJECT_REMOVED, input: { at: toUtcIso(now), files: left.length } }, async ({ audit }) => {
+        for (const row of left) audit({ action: OBJECT_REMOVED, recordType: 'StoredFile', recordId: row.id, companyId: row.companyId, after: { object: 'removed' } })
+        return null
+      })
+    }
+    removed += left.length
+    after = page.next
+  } while (after !== null)
+  return removed
 }
 
 /** One tick over every active tenant (the cron's; tests call it directly). */
@@ -96,7 +121,7 @@ export async function runPurgePackages(options: PurgePackagesOptions): Promise<{
     const caller = callerFor(options.database, systemContext(tenantId, requestId))
     try {
       deleted += await purgePackagesOf(caller, files, now)
-      if (files) await removeHurtCallFiles(caller, files, now)
+      if (files) await removeHurtCallFiles(caller, files, now, options.log)
     } catch (error) {
       options.log.error({ err: error, tenantId }, 'the data packages of a tenant could not be purged; tried again next hour')
     }

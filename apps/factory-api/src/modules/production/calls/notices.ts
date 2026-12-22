@@ -76,6 +76,9 @@ const RAISED_LATE = { STATION: 'notifications.calls.raisedLate', NEAR: 'notifica
 // A team leader's ask never escalates (./escalation.ts).
 const ESCALATED = { STATION: 'notifications.calls.escalated', NEAR: 'notifications.calls.escalatedNear', BASKET: 'notifications.calls.escalatedBasket', TEAM: 'notifications.calls.escalatedNear', UNKNOWN: 'notifications.calls.escalatedUnknown' } as const satisfies Record<ToldPlace, string>
 
+/** What tells the list of notices to add who called while the call is open. */
+const hurtMark = (code: string): { readonly hurt?: true } => (isPerPersonCode(code) ? { hurt: true } : {})
+
 /** How the call is told to these people: where, the name of that place in each one's language, and what is told of it (its kind in words, then its line or its caller). */
 async function toldOf(tx: RuleContext['tx'], call: Prisma.HelpCallGetPayload<{ select: typeof TOLD }>, userIds: readonly string[]): Promise<{ readonly told: ToldPlace; readonly labelFor: (userId: string) => string; readonly about: readonly string[] }> {
   const words = await tx.reasonCode.findFirst({ where: { list: 'HELP_CALL', code: call.type.code }, select: { labelEn: true } })
@@ -84,7 +87,8 @@ async function toldOf(tx: RuleContext['tx'], call: Prisma.HelpCallGetPayload<{ s
   const tell = (place: string | null, locale: ReaderLocale) => toldPlaceOf({ standsElsewhere: call.standsElsewhere, place, stationCode: call.station.code, basket: call.bundle ? basketNameOfCode(call.bundle.code) : null, team: call.team?.name ?? null }, locale)
   const { told } = tell(call.place, localeOf(call.station.companyId))
   const line = told === 'STATION' ? call.line?.code : undefined
-  const caller = told === 'NEAR' || told === 'UNKNOWN' || isPerPersonCode(call.type.code) ? (call.worker?.displayName ?? call.device?.name) : undefined
+  // A person hurt: a notice stays for good, so it keeps no name; the list adds it while the call is open (platform/notifications/open-calls.ts).
+  const caller = !isPerPersonCode(call.type.code) && (told === 'NEAR' || told === 'UNKNOWN') ? (call.worker?.displayName ?? call.device?.name) : undefined
   const labelFor = (userId: string) => {
     const { place, locale } = placeOf(userId)
     return tell(place, locale).label
@@ -160,7 +164,7 @@ export const CALL_RULES: readonly FanOutRule[] = Object.freeze([
           companyId: scope.companyId,
           anchor: `call:${payload.callId}`,
           messageKey: (late === null ? RAISED : RAISED_LATE)[told],
-          params: { title, callId: payload.callId, code: payload.code, ...(late === null ? {} : { time: late }) },
+          params: { title, callId: payload.callId, code: payload.code, ...hurtMark(call.type.code), ...(late === null ? {} : { time: late }) },
           actorId: null,
         })
       }
@@ -202,7 +206,7 @@ export const CALL_RULES: readonly FanOutRule[] = Object.freeze([
           companyId: scope.companyId,
           anchor: `call-escalated:${payload.callId}`,
           messageKey: ESCALATED[told],
-          params: { title, callId: payload.callId, code: payload.code },
+          params: { title, callId: payload.callId, code: payload.code, ...hurtMark(call.type.code) },
           actorId: null,
         })
       }
@@ -235,7 +239,7 @@ export const CALL_RULES: readonly FanOutRule[] = Object.freeze([
           companyId: scope.companyId,
           anchor: `call-rung:${payload.callId}:${payload.count}`,
           messageKey: (payload.cause === 'PRESSED' ? RAISED : ESCALATED)[told],
-          params: { title, callId: payload.callId, code: payload.code },
+          params: { title, callId: payload.callId, code: payload.code, ...hurtMark(call.type.code) },
           actorId: null,
         })
       }
@@ -269,7 +273,7 @@ export const CALL_RULES: readonly FanOutRule[] = Object.freeze([
           companyId: scope.companyId,
           anchor: `call-place:${payload.callId}`,
           messageKey: PLACE_TOLD,
-          params: { title: about.join(' · ').slice(0, TITLE_MAX), callId: payload.callId, code: call.type.code },
+          params: { title: about.join(' · ').slice(0, TITLE_MAX), callId: payload.callId, code: call.type.code, ...hurtMark(call.type.code) },
           actorId: null,
         })
       }
@@ -300,10 +304,11 @@ export const CALL_RULES: readonly FanOutRule[] = Object.freeze([
       ]
       if (!device || !site) return []
       const scope = { companyId: row.companyId, siteId: row.siteId }
-      const title = [words?.labelEn ?? type?.code ?? row.code, station?.code, worker?.displayName].filter(Boolean).join(' · ').slice(0, TITLE_MAX)
+      const hurt = isPerPersonCode(type?.code ?? '')
+      const title = [words?.labelEn ?? type?.code ?? row.code, station?.code, hurt ? null : worker?.displayName].filter(Boolean).join(' · ').slice(0, TITLE_MAX)
       const time = clockOf(row.deviceTime ?? row.serverTime, row.serverTime, site.timezone)
       const { userIds: responders } = await respondersOf(context.tx, { siteId: row.siteId, responderTeamId: type?.responderTeamId ?? null, lineId: station?.lineId ?? null }, { accounts: true })
-      const hears = await officeEarsOf(context, scope, isPerPersonCode(type?.code ?? ''))
+      const hears = await officeEarsOf(context, scope, hurt)
       const drafts: Draft[] = []
       for (const userId of new Set([...(await context.people()), ...responders])) {
         const reader = await context.reader(userId)
@@ -315,7 +320,7 @@ export const CALL_RULES: readonly FanOutRule[] = Object.freeze([
           companyId: scope.companyId,
           anchor: `call-not-sent:${payload.refusedId}`,
           messageKey: 'notifications.calls.notSent',
-          params: { title, time, code: row.code },
+          params: { title, time, code: row.code, ...hurtMark(type?.code ?? '') },
           actorId: null,
         })
       }

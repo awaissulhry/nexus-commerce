@@ -21,6 +21,7 @@ import { command, type CommandCaller } from '../../core/command'
 import { actorOf, type OfficeContext } from '../../core/context'
 import { serverClock } from '../../core/time'
 import { asksOf, choiceOf, dayWhere, filterWhere } from '../list-filters/where' // N33
+import { withCallerNames } from './open-calls'
 import { latestPerRecord, NOTIFICATION_COLUMNS, ownNotifications, type NotificationRow } from './store'
 import { goneGroupIds, notOnGoneGroups } from '../threads/chat/gone-groups' // owr-s1-l48b
 
@@ -168,6 +169,8 @@ export async function listNotifications(caller: CommandCaller, query: ListQuery)
     groups.get(key)!.push(row)
   }
   const shown = order.map((key) => groups.get(key)!)
+  // The row each group shows: with who called, while a call for a person who is hurt is open.
+  const tops = await caller.withClient((client) => withCallerNames(client, shown.map((group) => group[0]!)))
   const consumed = shown.reduce((sum, group) => sum + group.length, 0)
   const last = shown.at(-1)?.at(-1)
   const names = await namesFor(caller, shown.map((group) => group[0]!))
@@ -177,7 +180,7 @@ export async function listNotifications(caller: CommandCaller, query: ListQuery)
     state: query.state,
     counts: await countsFor(caller, context, now),
     // B-TH-045: a batch group spans several records — how many of the reader's own (its rows are made only where they may read).
-    items: shown.map((group) => viewOf(group[0]!, names, group[0]!.state, { key: group[0]!.groupKey ?? group[0]!.id, count: group.length, ids: group.map((row) => row.id), records: recordsInGroup(group) }, heldGrains(actorOf(context)))),
+    items: shown.map((group, index) => viewOf(tops[index]!, names, group[0]!.state, { key: group[0]!.groupKey ?? group[0]!.id, count: group.length, ids: group.map((row) => row.id), records: recordsInGroup(group) }, heldGrains(actorOf(context)))),
     nextCursor: rows.length > consumed && last ? cursorOf(last) : null,
     live: { events: ['notification.created'] },
   }

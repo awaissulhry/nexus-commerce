@@ -224,7 +224,13 @@
     "resolution": "Come è stata risolta",
     "outcome": "A cosa ha portato",
     "noOutcome": "Ancora nulla",
-    "legal": "Questi sono i tempi di questa chiamata. I tempi di risposta non sono mai mostrati, raggruppati o sommati per persona."
+    "legal": "Questi sono i tempi di questa chiamata. I tempi di risposta non sono mai mostrati, raggruppati o sommati per persona.",
+    "came": "Chi è venuto",
+    "cameThere": "Lo ha detto alle {time}, era lì alle {there}",
+    "cameOnly": "Lo ha detto alle {time}",
+    "cameNot": "Lo ha detto alle {time}, poi non ha potuto",
+    "healthHidden": "Lo legge solo chi segue la sicurezza: riguarda la salute di una persona.",
+    "report": "Segnalazione {number}"
   },
   "step": {
     "SENT": "Inviata",

@@ -387,7 +387,8 @@
     "internal": "That did not work. Try again.",
     "ownerPrices": "This role sees prices: only the Owner gives it.",
     "ownerOnly": "Only the Owner changes the sign-in of an Owner.",
-    "ownerMoney": "This person sees money you do not see: only the Owner gives a new phone."
+    "ownerMoney": "This person sees money you do not see: only the Owner gives a new phone.",
+    "outOfReach": "This person also works where you do not look after the accounts. Whoever looks after that company does it, or the Owner."
   },
   "refusal": {
     "LEFT": "This person left already.",

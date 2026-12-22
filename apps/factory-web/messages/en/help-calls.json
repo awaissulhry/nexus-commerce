@@ -224,7 +224,13 @@
     "resolution": "How it was solved",
     "outcome": "What it led to",
     "noOutcome": "Nothing named yet",
-    "legal": "These are this call's times. Response times are never shown, grouped or totalled by person."
+    "legal": "These are this call's times. Response times are never shown, grouped or totalled by person.",
+    "came": "Who came",
+    "cameThere": "Said it at {time}, was there at {there}",
+    "cameOnly": "Said it at {time}",
+    "cameNot": "Said it at {time}, then could not come",
+    "healthHidden": "Kept for the safety people: it is about somebody’s health.",
+    "report": "Accident report {number}"
   },
   "step": {
     "SENT": "Sent",

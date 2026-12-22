@@ -694,6 +694,14 @@
     "saidNone": "Nessuna segnalazione per questa chiamata.",
     "saidIs": "La {number} è la segnalazione di questa chiamata.",
     "callerHurt": "Si è fatto male chi ha chiamato",
-    "callerHurtHint": "Il nome entra nella segnalazione dalla chiamata. Qui non si vede."
+    "callerHurtHint": "Il nome entra nella segnalazione dalla chiamata. Qui non si vede.",
+    "byNobody": "Nessuno l’ha chiusa",
+    "calledOff": "Un’altra persona l’ha chiusa come errore",
+    "came": "Sono venuti: {people}",
+    "cameAt": "{name} {at}",
+    "cameThere": "{name} {at} (lì alle {there})",
+    "officePerson": "una persona dell’ufficio",
+    "floorPerson": "una persona del reparto",
+    "cameInReport": "Sono venuti ad aiutare: {people}."
   }
 }

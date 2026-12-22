@@ -23,6 +23,13 @@ const call: HurtCall = {
   dueAt: '2026-12-02T09:42:00.000Z',
   law: 'DPR 1124/1965 art. 53',
   callerKnown: true,
+  closedByNobody: false,
+  calledOff: false,
+  came: [
+    { name: 'Sara Seed', office: false, at: '2026-12-01T09:43:00.000Z', here: '2026-12-01T09:45:00.000Z', withdrew: false },
+    { name: null, office: false, at: '2026-12-01T09:44:00.000Z', here: null, withdrew: false },
+    { name: 'Omar Seed', office: true, at: '2026-12-01T09:44:00.000Z', here: null, withdrew: true },
+  ],
   reports: [{ id: 'inc-1', number: 'INC-2026-0012', kind: 'INJURY', occurredAt: '2026-12-01T09:40:00.000Z', version: 1 }],
   canReport: true,
   canAnswer: true,
@@ -37,6 +44,16 @@ describe('the calls for a hurt person without a report', () => {
     expect(draw({}, '2026-12-03T00:00:00.000Z')).toContain('Late')
     // Nothing waits: nothing stands there.
     expect(draw({}, undefined, [])).toBe('')
+  })
+
+  it('say who came, with their times; never the one who could not come, and no name the site does not show', () => {
+    const html = draw()
+    expect(html).toMatch(/Came: Sara Seed \d\d:43 \(there \d\d:45\), somebody of the floor \d\d:44/)
+    expect(html).not.toContain('Omar Seed')
+    expect(html).not.toContain('Nobody closed it')
+    expect(draw({ closedByNobody: true, came: [] })).toContain('Nobody closed it')
+    expect(draw({ calledOff: true })).toContain('Somebody else closed it as a mistake')
+    expect(draw({})).not.toContain('as a mistake')
   })
 
   it('outside Italy the time is the factory’s own rule; who may only report has no other button', () => {
@@ -58,6 +75,8 @@ describe('the report made of a call', () => {
     expect(draft).toMatchObject({ kind: 'INJURY', occurredAt: call.calledAt, stationId: 'station-1', place: '', callId: 'call-1' })
     const now = new Date('2026-12-01T10:00:00.000Z')
     expect(reportHeld(draft, now)).toBe('held.report.what')
+    expect(draft.immediateAction).toBe('')
+    expect(draftFromCall(call, 'Came to help: Sara Seed 09:43.').immediateAction).toBe('Came to help: Sara Seed 09:43.')
     const said = { ...draft, what: 'A made-up cut', callerHurt: true }
     expect(reportHeld(said, now)).toBeNull()
     expect(reportBody(said, { companyId: 'company-1', siteId: 'site-1' })).toMatchObject({ helpCallId: 'call-1', callerHurt: true, stationId: 'station-1' })

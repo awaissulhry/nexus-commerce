@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { hurtCallState, hurtReportDueAt, hurtReportLaw, hurtTimerPlan, isHurtTimer, readsCallHealth } from './hurt-calls'
+import { hurtCallState, hurtReportDueAt, hurtReportLaw, hurtTimerPlan, isHurtTimer, historyWords, readsCallHealth, WORDS_WRITTEN } from './hurt-calls'
 
 const called = new Date('2026-12-01T08:00:00Z')
 const hours = (count: number) => new Date(called.getTime() + count * 3_600_000)
@@ -37,5 +37,11 @@ describe('the report of a call for a person who is hurt', () => {
     expect(readsCallHealth({ ...closed, own: true })).toBe(true)
     // A machine's call says nobody's health.
     expect(readsCallHealth({ ...closed, hurt: false })).toBe(true)
+  })
+
+  it('the history says that words were written, never which; of any other call it keeps them', () => {
+    expect(historyWords(true, 'A made-up cut')).toBe(WORDS_WRITTEN)
+    expect(historyWords(true, null)).toBeNull()
+    expect(historyWords(false, 'The thread is missing')).toBe('The thread is missing')
   })
 })

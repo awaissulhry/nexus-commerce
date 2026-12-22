@@ -32,6 +32,19 @@ export function hurtTimerPlan(dueAt: Date, now: Date): { readonly timerKey: stri
 
 export const isHurtTimer = (timerKey: string): boolean => timerKey === HURT_TIMER_KIND || timerKey.startsWith(`${HURT_TIMER_KIND}:-`)
 
+/**
+ * A closed call asks for a report: it was solved, the system closed it because nobody did, or somebody else than the caller said that it was a
+ * mistake. Only one the caller took back themself asks nothing. Where nobody is named (a tablet nobody is signed in on) it asks: one press
+ * says that it was a mistake.
+ */
+export function asksForReport(call: { readonly status: string; readonly lapsed: boolean; readonly callerId: string | null; readonly closedById: string | null }): boolean {
+  return call.status === 'SOLVED' || call.lapsed || calledOffByAnother(call)
+}
+/** Somebody else than the caller closed it as a mistake: the safety people ask before they believe it. */
+export function calledOffByAnother(call: { readonly status: string; readonly lapsed: boolean; readonly callerId: string | null; readonly closedById: string | null }): boolean {
+  return call.status === 'CANCELLED' && !call.lapsed && (call.callerId === null || call.closedById !== call.callerId)
+}
+
 /** What a closed call still asks: no report names it (one taken back as a mistake lets its call go) and nobody said why not. */
 export type HurtCallState = 'WAITS' | 'REPORTED' | 'NO_REPORT'
 export const hurtCallState = (facts: { readonly hasReport: boolean; readonly noReport: NoReportReason | null }): HurtCallState =>
@@ -45,3 +58,10 @@ export const hurtCallState = (facts: { readonly hasReport: boolean; readonly noR
 export function readsCallHealth(facts: { readonly hurt: boolean; readonly open: boolean; readonly protectedRight: boolean; readonly own: boolean }): boolean {
   return !facts.hurt || facts.open || facts.protectedRight || facts.own
 }
+
+/**
+ * What the history gets of the words of such a call: that there are some, never the words. The history is never erased, the words are
+ * (their term), and many people read it who do not read somebody's health.
+ */
+export const WORDS_WRITTEN = '(words were written)'
+export const historyWords = (hurt: boolean, words: string | null | undefined): string | null => (!words ? null : hurt ? WORDS_WRITTEN : words)

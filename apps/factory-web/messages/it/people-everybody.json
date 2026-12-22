@@ -387,7 +387,8 @@
     "internal": "Non ha funzionato. Riprova.",
     "ownerPrices": "Questo ruolo vede i prezzi: lo dà solo il titolare.",
     "ownerOnly": "Solo il titolare cambia l'accesso di un titolare.",
-    "ownerMoney": "Questa persona vede soldi che tu non vedi: solo il Titolare dà un telefono nuovo."
+    "ownerMoney": "Questa persona vede soldi che tu non vedi: solo il Titolare dà un telefono nuovo.",
+    "outOfReach": "Questa persona lavora anche dove tu non segui gli accessi. Lo fa chi segue quell’azienda, o il Titolare."
   },
   "refusal": {
     "LEFT": "Questa persona è già uscita.",

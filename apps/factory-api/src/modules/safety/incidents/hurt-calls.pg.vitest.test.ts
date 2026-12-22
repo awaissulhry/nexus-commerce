@@ -26,7 +26,8 @@ import { ruleContext } from '../../../platform/notifications/fan-out'
 import { systemContext } from '../../../platform/outbox/system'
 import { removeHurtCallFiles } from '../../../platform/privacy/requests/purge'
 import { retentionTypeOf } from '../../../platform/privacy/retention/rules/index'
-import { hurtCallClosed, readsHealthOfCall } from './hurt-calls'
+import { readsHealthOfCall } from './call-health'
+import { hurtCallClosed } from './hurt-calls'
 import { INCIDENT_RULES } from './notices'
 
 /**
@@ -265,11 +266,14 @@ describe('the health in such a call', () => {
     expect(readsHealthOfCall(actor('viewer'), place, { typeCode: 'SEED_MACHINE', status: 'SOLVED' })).toBe(true)
   })
 
-  it('goes for good after its term: who called, the words, the files; the call and its report stay; no other call loses anything', async () => {
+  it('goes for good after its term: who called, the words, the files; the call stays; no other call loses anything', async () => {
     const type = retentionTypeOf('HelpCall')!
     const old = await callOf({ hours: 24 * 400 })
     const recent = await callOf()
     const machine = await callOf({ hours: 24 * 400, type: OTHER_TYPE })
+    // One an accident report was made of is kept with the report.
+    const reported = await callOf({ hours: 24 * 400 })
+    await ok('officer', 'POST', '/safety/incidents', { companyId: T.companyA, siteId: T.siteA1, kind: 'INJURY', occurredAt: hoursAgo(24 * 400), what: 'Made-up old cut', helpCallId: reported }, 201)
     const fileId = newId()
     await admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica;
       INSERT INTO "StoredFile" (id, "tenantId", "companyId", "storeAccountId", "storageKey", kind, "contentType", "sizeBytes", sha256, "originalName", "recordType", "recordId", visibility, "floorSiteId", status, "availableAt")
@@ -289,7 +293,7 @@ describe('the health in such a call', () => {
     expect(result.applied).toBe(1)
     const read = async (id: string) => (await admin(`SELECT "workerId", "employeeId", note, "resolutionNote", "healthErasedAt" IS NOT NULL AS erased, status::text AS status, "stationId" FROM "HelpCall" WHERE id = $1`, [id]))[0]
     expect(await read(old)).toEqual({ workerId: null, employeeId: null, note: null, resolutionNote: null, erased: true, status: 'SOLVED', stationId: T.cutStation })
-    for (const id of [recent, OPEN, machine]) expect(await read(id)).toMatchObject({ workerId: T.operator, erased: false })
+    for (const id of [recent, OPEN, machine, reported]) expect(await read(id)).toMatchObject({ workerId: T.operator, erased: false })
     expect((await admin(`SELECT status::text AS status FROM "StoredFile" WHERE id = $1`, [fileId]))[0]!.status).toBe('DELETED')
     // The hourly purge takes it out of the store.
     const removed: string[] = []

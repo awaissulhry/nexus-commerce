@@ -694,6 +694,14 @@
     "saidNone": "No report for this call.",
     "saidIs": "{number} is the report of this call.",
     "callerHurt": "The one who called was hurt",
-    "callerHurtHint": "Their name goes into the report from the call. It is not shown here."
+    "callerHurtHint": "Their name goes into the report from the call. It is not shown here.",
+    "byNobody": "Nobody closed it",
+    "calledOff": "Somebody else closed it as a mistake",
+    "came": "Came: {people}",
+    "cameAt": "{name} {at}",
+    "cameThere": "{name} {at} (there {there})",
+    "officePerson": "somebody of the office",
+    "floorPerson": "somebody of the floor",
+    "cameInReport": "Came to help: {people}."
   }
 }

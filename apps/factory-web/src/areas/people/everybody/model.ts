@@ -174,6 +174,7 @@ export function problemOf(error: unknown): string {
     if (path.endsWith('onlyOwnerGivesPrices')) return 'problem.ownerPrices'
     if (path.endsWith('ownerOnly')) return 'problem.ownerOnly'
     if (path.endsWith('onlyOwnerSeesMoney')) return 'problem.ownerMoney'
+    if (path.endsWith('accountOutOfReach')) return 'problem.outOfReach'
   }
   switch (error.kind) {
     case 'forbidden':

@@ -98,6 +98,8 @@ export const callOut = output({
   bundle: output({ id: id(), code: z.string() }).nullable(),
   responderTeam: place.nullable(),
   note: z.string().nullable(),
+  /** A closed call for a person hurt: its words, its answer and who called are for safety only (`true`: this reader does not read them). */
+  healthHidden: z.boolean(),
   /** B-W2b-81 (MES-137): what a material call asks: a tile of MATERIAL_REASONS and how much (decimal text, no unit). */
   reasonCode: z.string().nullable(),
   requestedQuantity: z.string().nullable(),
@@ -126,6 +128,10 @@ export const callRecordOut = callOut.extend({
   /** Who is coming (design floor.help "Paolo · maintenance · on the way"), while open. */
   coming: output({ step: z.enum(['SEEN', 'ON_THE_WAY']), by: person.nullable(), team: place.nullable() }).nullable(),
   resolutionNote: z.string().nullable(),
+  /** The accident's report made of it. */
+  report: output({ id: id(), number: z.string() }).nullable(),
+  /** A person hurt: everybody who came, with their times and how it ended. */
+  came: z.array(output({ by: person, at: z.string(), here: z.string().nullable(), ended: z.enum(['WITHDREW', 'CLOSED']).nullable(), endedAt: z.string().nullable() })),
   /** A person hurt: everybody who comes, since when, and since when they are there (null: not yet). `me`: the reader. */
   comers: z.array(output({ by: person.nullable(), me: z.boolean(), at: z.string(), here: z.string().nullable() })),
   /** For its caller, while it waits: who has it now (./heard.ts); null: not asked here, or it could not be read. */
