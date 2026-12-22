@@ -692,7 +692,8 @@
       "again": "Si reinvia da sola",
       "others_one": "Un'altra persona ha {count} azione rifiutata: la vede il capo squadra.",
       "others_other": "Un'altra persona ha {count} azioni rifiutate: le vede il capo squadra.",
-      "lineView": "Conflitti di invio: Vista linea"
+      "lineView": "Conflitti di invio: Vista linea",
+      "putAway": "Metti via"
     },
     "waiting": {
       "title": "In attesa, in ordine di invio",
@@ -760,6 +761,7 @@
       "noBundleEnd": "Tempo senza fascio finito",
       "call": "Chiamata di aiuto",
       "callAnswer": "Risposta a una chiamata",
+      "callHurt": "C’è un ferito: la chiamata",
       "handover": "Nota di consegna",
       "onBehalf_one": "Inserimento per conto di altri: {code} · {count} buono",
       "onBehalf_other": "Inserimento per conto di altri: {code} · {count} buoni",
@@ -799,6 +801,14 @@
       "teamAsk": "Chiedi aiuto all'ufficio"
     },
     "refusal": {
+      "hurt": {
+        "message": "La chiamata non è partita.",
+        "fix": "C’è ancora un ferito? Premi Aiuto, poi il pulsante rosso."
+      },
+      "other": {
+        "message": "L'ufficio non l'ha presa.",
+        "fix": "Chiedi al capo squadra, poi mettila via."
+      },
       "UNKNOWN_BUNDLE": {
         "message": "Questo non è un cartellino di fascio di questo stabilimento.",
         "fix": "Scansiona di nuovo il cartellino del fascio, o chiedi al capo squadra."

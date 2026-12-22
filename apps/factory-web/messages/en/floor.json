@@ -692,7 +692,8 @@
       "again": "Sent again by itself",
       "others_one": "Another person has {count} refused action: the team leader sees it.",
       "others_other": "Another person has {count} refused actions: the team leader sees them.",
-      "lineView": "Sync conflicts: Line view"
+      "lineView": "Sync conflicts: Line view",
+      "putAway": "Put away"
     },
     "waiting": {
       "title": "Waiting, in send order",
@@ -760,6 +761,7 @@
       "noBundleEnd": "No-bundle time ended",
       "call": "Help call",
       "callAnswer": "Answer to a help call",
+      "callHurt": "A person is hurt: the call",
       "handover": "Handover note",
       "onBehalf_one": "Entry on behalf: {code} · {count} good",
       "onBehalf_other": "Entry on behalf: {code} · {count} good",
@@ -799,6 +801,14 @@
       "teamAsk": "Ask the office for help"
     },
     "refusal": {
+      "hurt": {
+        "message": "The call did not go out.",
+        "fix": "Is somebody still hurt? Press Help, then the red button."
+      },
+      "other": {
+        "message": "The office did not take it.",
+        "fix": "Ask your team leader, then put it away."
+      },
       "UNKNOWN_BUNDLE": {
         "message": "This is not a bundle ticket of this site.",
         "fix": "Scan the bundle's ticket again, or ask your team leader."

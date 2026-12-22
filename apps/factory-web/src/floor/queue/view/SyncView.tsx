@@ -5,11 +5,16 @@ import { FloorActionBar, FloorButton, FloorList, FloorListRow, type FloorAction,
 import { Modal } from '../../../lib/i18n/ds-parts'
 import type { EventSummary } from '@nexus/factory-domain/floor-sync/rules'
 import type { ScanIdKind } from '@nexus/factory-domain/numbering/kinds'
-import { useT } from '../../../lib/i18n/provider'
+import { useLocale, useT } from '../../../lib/i18n/provider'
 import { FloorFrameView, type FrameAction, type FrameModel } from '../../frame/view/FloorFrameView'
 import { FloorState } from '../../frame/view/FloorState'
 import { floorTime } from '../../format'
 import { useFloorFormatLocale } from '../../use-floor-locale'
+import { EmergencyLine } from '../../frame/view/EmergencyLine'
+import { FLOOR_REFUSALS } from '../../basket/refusal'
+import { isKnownRefusal } from '../../tasks/help/model'
+import { useFloorLanguage } from '../../../lib/floor-words/provider'
+import { SAFETY_CODE } from '@nexus/factory-domain/production/calls/place'
 import { whatKeyOf } from '../actions'
 import './sync.css'
 
@@ -18,7 +23,7 @@ import './sync.css'
  * signed in, in the queue's order, and what became of it. "This tablet now" (big numbers: waiting, refused, recorded
  * today; online or offline and the last send; the clock check; whether the data is kept; label numbers left), "Refused,
  * with a fix" (each with its reason in words and ONE fix; a row opens as a step screen with Discard — with the network;
- * one that may pass later is sent again by itself, or now), "Waiting, in send order" (cannot be edited or deleted here),
+ * one that may pass later is sent again by itself, or now; "Put away" beside it: a call leaves at once), "Waiting, in send order" (cannot be edited or deleted here),
  * "Recorded today" (collapsed). Other people's actions are counted, never shown (Statuto dei Lavoratori art. 4). The
  * main action is Send now, bottom right. A new version of the app that waits for this queue to empty says so here
  * (B-W2a-42, PLT-241): nothing waiting is lost, it updates by itself afterwards.
@@ -76,6 +81,8 @@ export type SyncAction =
   | { type: 'open'; key: string }
   | { type: 'back' }
   | { type: 'discard' }
+  /** The one press of a refused call: it leaves the list and the red bar. */
+  | { type: 'putAway'; key: string }
   | { type: 'confirm' }
   | { type: 'cancel' }
   | { type: 'recorded'; show: boolean }
@@ -116,10 +123,36 @@ export function useWhat(): (row: Pick<SyncRow, 'kind' | 'summary'>) => string {
     const code = summary.code ?? t('sync.what.noCode')
     // The action's own number picks the plural form: the good garments of a report, the sets of a cut, a bundle's pieces.
     const count = key === 'cut' ? (summary.sets ?? 0) : key === 'bundle' ? (summary.quantity ?? 0) : (summary.good ?? 0)
-    const parts = [t(`sync.what.${key}`, { code, count })]
+    const parts = [isHurtCall({ kind, summary }) ? t('sync.what.callHurt') : t(`sync.what.${key}`, { code, count })]
     if (summary.scrap) parts.push(t('sync.what.scrap', { count: summary.scrap }))
     if (summary.rework) parts.push(t('sync.what.rework', { count: summary.rework }))
     return parts.join(' · ')
+  }
+}
+
+const CALL_KINDS: readonly string[] = ['andon.call.send', 'andon.call.answer']
+/** A call or an answer that did not go: nothing of the work is lost with it, so one press puts it away. */
+export const isCallRow = (row: Pick<SyncRow, 'kind'>): boolean => CALL_KINDS.includes(row.kind)
+/** The call for a person hurt: it never leaves by itself, and says what to do. */
+export const isHurtCall = (row: Pick<SyncRow, 'kind' | 'summary'>): boolean => row.kind === 'andon.call.send' && row.summary.code === SAFETY_CODE
+
+/**
+ * Why the office did not take an action and what to do, in the language of the phone: this page's own words, a call's (floor-help), a
+ * basket's (floor-basket); a code none of them knows says one sentence. The server's English is only for who reads English.
+ */
+function useRefusalWords(): (row: Pick<RefusedRowModel, 'kind' | 'summary' | 'code' | 'message' | 'fix'>) => { readonly message: string; readonly fix: string } {
+  const t = useT('floor')
+  const th = useT('floor-help')
+  const tb = useT('floor-basket')
+  const locale = useLocale()
+  const language = useFloorLanguage() ?? locale
+  return (row) => {
+    if (isHurtCall(row)) return { message: t('sync.refusal.hurt.message'), fix: t('sync.refusal.hurt.fix') }
+    if (isCallRow(row) && isKnownRefusal(row.code)) return { message: th(`refusal.${row.code}.message`), fix: th(`refusal.${row.code}.fix`) }
+    if (KNOWN_REFUSALS.has(row.code)) return { message: t(`sync.refusal.${row.code}.message`), fix: t(`sync.refusal.${row.code}.fix`) }
+    if ((FLOOR_REFUSALS as readonly string[]).includes(row.code)) return { message: tb(`refused.${row.code}`), fix: '' }
+    if (language === 'en') return { message: row.message, fix: row.fix }
+    return { message: t('sync.refusal.other.message'), fix: t('sync.refusal.other.fix') }
   }
 }
 
@@ -130,8 +163,8 @@ export function SyncView({ model, onAction, onFrame }: SyncViewProps) {
   // owr-s5-4 step 1: in the floor's language (Urdu: ur-PK, Latin digits).
   const formatLocale = useFloorFormatLocale()
   const time = (value: string) => floorTime(value, { locale: formatLocale })
-  const refusalWords = (row: RefusedRowModel) =>
-    KNOWN_REFUSALS.has(row.code) ? { message: t(`sync.refusal.${row.code}.message`), fix: t(`sync.refusal.${row.code}.fix`) } : { message: row.message, fix: row.fix }
+  const refusalWords = useRefusalWords()
+  const hurt = model.refused.some(isHurtCall)
   const opened = model.open ? model.refused.find((row) => row.key === model.open) : undefined
 
   if (opened) {
@@ -259,22 +292,32 @@ export function SyncView({ model, onAction, onFrame }: SyncViewProps) {
               {t('sync.refused.empty')}
             </p>
           ) : (
-            <FloorList label={t('sync.refused.title')}>
+            <>
+              {hurt ? <EmergencyLine /> : null}
               {model.refused.map((row) => {
                 const words = refusalWords(row)
                 return (
-                  <FloorListRow
-                    key={row.key}
-                    icon={<OctagonAlert />}
-                    tone={row.final ? 'danger' : 'warning'}
-                    title={what(row)}
-                    meta={`${time(row.at)} · ${words.message} ${words.fix}`}
-                    status={row.final ? t('sync.refused.final') : t('sync.refused.again')}
-                    onPress={() => send({ type: 'open', key: row.key })}
-                  />
+                  <div key={row.key} className="fw-sync-one">
+                    <FloorList label={what(row)}>
+                      <FloorListRow
+                        icon={<OctagonAlert />}
+                        tone={row.final ? 'danger' : 'warning'}
+                        title={what(row)}
+                        meta={`${time(row.at)} · ${words.message} ${words.fix}`}
+                        status={row.final ? t('sync.refused.final') : t('sync.refused.again')}
+                        onPress={() => send({ type: 'open', key: row.key })}
+                      />
+                    </FloorList>
+                    {/* A call is put away at once; work that was done asks first (the garments of a report are lost with it). */}
+                    {row.final ? (
+                      <FloorButton size="md" variant="secondary" icon={<X />} heldReason={model.online ? null : t('sync.needsNetwork')} aria-label={`${t('sync.refused.putAway')}: ${what(row)}`} onClick={() => send(isCallRow(row) ? { type: 'putAway', key: row.key } : { type: 'open', key: row.key })}>
+                        {t('sync.refused.putAway')}
+                      </FloorButton>
+                    ) : null}
+                  </div>
                 )
               })}
-            </FloorList>
+            </>
           )}
           {model.lineView ? (
             <FloorButton size="md" variant="secondary" icon={<Users />} onClick={() => send({ type: 'lineview' })}>
