@@ -16,10 +16,12 @@ import {
   readPrivacyNotice,
   readSession,
   readTerms,
+  readWelcome,
   saveFirstVisit,
   saveSummaries,
   signInWithCode,
   startSignIn,
+  startWelcome,
   type SignedIn,
   type SignInHead,
 } from './api'
@@ -38,6 +40,7 @@ import {
   PORTAL_ADDRESS_COOKIE,
   retryAfterMs,
   wantsChallenge,
+  welcomeTokenOf,
   type EndedReason,
   type PortalAddress,
 } from './model'
@@ -48,6 +51,7 @@ import { PortalSignInView, type PortalSignInViewModel, type SignInAction, type S
  *   /p/signin?tenant=&company=&next=&ended=   whose portal (the address, else the one this device remembers) → a session
  *                                             already open goes on (or to its first visit) → the work e-mail → the code
  *   /p/signin/continue#token=…                the mailed link: read without using it → Continue → signed in
+ *   /p/welcome#token=…                        the invitation's own link: read without using it → the portal rules → Start → signed in
  *   /p/signin/privacy?company=<id>            the company's privacy notice, in its own tab beside the sign-in
  * Then the first visit while the portal terms are due, then the page the person was going to, else their Home.
  * Codes and the link's token stay in this component's memory only; the token leaves the address bar at once.
@@ -60,6 +64,8 @@ export type SignInStart =
    */
   | { kind: 'email'; address: PortalAddress | null; next: string | null; officeHref: string | null; ended: EndedReason | null; session: SignedIn | null }
   | { kind: 'link' }
+  /** The first visit by the invitation's own link (`/p/welcome#token=…`). */
+  | { kind: 'welcome' }
   | { kind: 'privacy'; companyId: string | null }
 
 /** The view's brand from the head: the portal's name, logo and colour, the company, whom to ask, the legal block. */
@@ -103,21 +109,27 @@ interface Held {
   /** The terms shown on the first visit: what the yes is for. */
   terms: { id: string; locale: string; sha256: string } | null
   asksSummaries: boolean
+  /** The rules shown on the invitation's page: what the yes is for. */
+  welcomeTerms: { noticeId: string; noticeLocale: string; sha256: string } | null
 }
 
 export function PortalSignIn({ start }: { start: SignInStart }) {
   const api = useMemo(() => browserApi(), [])
   const locale = useLocale()
   const switchLocale = useLocaleSwitch()
-  const first: SignInScreen = start.kind === 'link' ? { kind: 'link-checking' } : start.kind === 'privacy' ? { kind: 'privacy', notice: { state: 'loading' } } : { kind: 'loading' }
+  const first: SignInScreen = start.kind === 'link' || start.kind === 'welcome' ? { kind: 'link-checking' } : start.kind === 'privacy' ? { kind: 'privacy', notice: { state: 'loading' } } : { kind: 'loading' }
   const [model, setModel] = useState<PortalSignInViewModel>({ brand: null, screen: first, autoFocus: true })
-  const held = useRef<Held>({ portal: null, email: '', token: null, next: start.kind === 'email' ? start.next : null, terms: null, asksSummaries: true })
+  const held = useRef<Held>({ portal: null, email: '', token: null, next: start.kind === 'email' ? start.next : null, terms: null, asksSummaries: true, welcomeTerms: null })
   const started = useRef(false)
   const localeRef = useRef(locale)
   localeRef.current = locale
   /** The person's own language, on its way after sign-in (the terms wait for it). */
   const ownLocale = useRef<Locale | null>(null)
-  /** Retries of a failed read (the terms, the privacy notice). */
+  /** The language the invitation's page was last read in; null: not read yet (then the person's own). */
+  const welcomeLocale = useRef<Locale | null>(null)
+  /** Which link, language and try the page shows (one read each). */
+  const welcomeRead = useRef('')
+  /** Retries of a failed read (the terms, the privacy notice, the invitation's page). */
   const [tries, setTries] = useState(0)
 
   const patch = useCallback((change: Partial<PortalSignInViewModel>) => setModel((current) => ({ ...current, ...change })), [])
@@ -277,6 +289,24 @@ export function PortalSignIn({ start }: { start: SignInStart }) {
       return
     }
 
+    if (start.kind === 'welcome') {
+      const open = (arrival: boolean) => {
+        const token = welcomeTokenOf(window.location.hash)
+        if (window.location.hash) window.history.replaceState(window.history.state, '', `${window.location.pathname}${window.location.search}`)
+        if (!token) return arrival ? show({ kind: 'welcome-dead', company: null }) : undefined
+        held.current.token = token
+        const companyId = companyOfLinkToken(token)
+        if (companyId) void readHead(api, { companyId }).then(takeHead, () => patch({ brandFailed: true }))
+        // The page speaks the person's own language from the start; the switch at the top wins later.
+        welcomeLocale.current = null
+        // On arrival the effect below reads it in the same pass; a link pasted later asks it to read again.
+        if (!arrival) setTries((n) => n + 1)
+      }
+      open(true)
+      window.addEventListener('hashchange', () => open(false))
+      return
+    }
+
     // /p/signin: a session already open goes to its first visit (the server sent any other on); else whose portal, step 1.
     const { address, ended, session } = start
     void (async () => {
@@ -309,6 +339,47 @@ export function PortalSignIn({ start }: { start: SignInStart }) {
     ownLocale.current = null
     void loadTerms(locale)
   }, [loadTerms, locale, onFirstVisit, tries])
+
+  // The first visit's page, read in the person's language, and again when they change it or the rules changed meanwhile.
+  useEffect(() => {
+    const token = held.current.token
+    if (start.kind !== 'welcome' || !token) return
+    const language = welcomeLocale.current === null ? null : locale
+    // Read already in this language (the page only followed the person's own).
+    if (language !== null && welcomeRead.current === `${token}|${language}|${tries}`) return
+    let live = true
+    readWelcome(api, token, language, checking).then(
+      (read) => {
+        if (!live) return
+        const own = isLocale(read.person.locale) ? read.person.locale : 'it'
+        const firstRead = language === null
+        welcomeLocale.current = language ?? own
+        welcomeRead.current = `${token}|${language ?? own}|${tries}`
+        if (firstRead && own !== localeRef.current) switchLocale?.(own)
+        held.current.email = read.person.email
+        held.current.welcomeTerms = read.terms ? { noticeId: read.terms.noticeId, noticeLocale: read.terms.locale, sha256: read.terms.sha256 } : null
+        const { terms } = read
+        setModel((current) => ({
+          ...current,
+          autoFocus: false,
+          checking: false,
+          screen: { kind: 'welcome', name: read.person.displayName, organisation: read.organisation, company: read.company.name, email: read.person.email, terms: terms ? { label: terms.label, body: terms.body, locale: terms.locale } : null, problem: read.problem },
+        }))
+      },
+      (error: unknown) => {
+        if (!live) return
+        if (isApiError(error) && error.kind === 'not_found') {
+          held.current.token = null
+          return setModel((current) => ({ brand: current.brand, brandFailed: current.brandFailed, offline: current.offline, autoFocus: true, screen: { kind: 'welcome-dead', company: current.brand?.companyName ?? null } }))
+        }
+        const wait = isApiError(error) && !wantsChallenge(error) ? retryAfterMs(error) : null
+        show({ kind: 'welcome-failed' }, { banner: null, ...(wait ? { waitUntil: Date.now() + wait } : {}) })
+      },
+    )
+    return () => {
+      live = false
+    }
+  }, [api, checking, locale, show, start, switchLocale, tries])
 
   // The privacy notice in the page's language.
   useEffect(() => {
@@ -384,6 +455,32 @@ export function PortalSignIn({ start }: { start: SignInStart }) {
     }
   }
 
+  /** Start: the yes to the rules shown, and the one press that uses the invitation's link. */
+  const startNow = async () => {
+    const { token, welcomeTerms } = held.current
+    if (!token) return show({ kind: 'welcome-dead', company: model.brand?.companyName ?? null })
+    if (!welcomeTerms) return
+    patch({ busy: true, problem: null })
+    try {
+      const signed = await startWelcome(api, { token, locale, terms: welcomeTerms }, checking)
+      held.current.token = null
+      signedIn(signed)
+    } catch (error) {
+      if (!isApiError(error)) throw error
+      if (error.kind === 'not_found') {
+        held.current.token = null
+        return show({ kind: 'welcome-dead', company: model.brand?.companyName ?? null })
+      }
+      // The rules changed, or the factory closed the door meanwhile: the page reads again and says it. The link was not used.
+      if (error.kind === 'conflict' || accessOf(error)) {
+        patch({ busy: false, checking: false, problem: error.kind === 'conflict' ? 'termsChanged' : null })
+        return setTries((n) => n + 1)
+      }
+      const wait = wantsChallenge(error) ? null : retryAfterMs(error)
+      patch({ busy: false, checking: false, ...(wait ? { waitUntil: Date.now() + wait } : { problem: wantsChallenge(error) ? 'checkFailed' : 'signInFailed' }) })
+    }
+  }
+
   const saveFirst = async (input: { displayName: string; locale: Locale; summaries: 'INSTANT' | 'DAILY' | 'WEEKLY' }) => {
     const terms = held.current.terms
     if (!terms) return
@@ -419,6 +516,8 @@ export function PortalSignIn({ start }: { start: SignInStart }) {
       case 'new-link':
         held.current.next = held.current.next ?? keptNext(storage.get('local', NEXT_KEY), Date.now())
         return held.current.portal ? show({ kind: 'email', email: held.current.email }, { banner: null }) : show({ kind: 'unknown', reason: 'none' })
+      case 'start':
+        return void startNow()
       case 'first-visit':
         return void saveFirst(action)
       case 'retry':

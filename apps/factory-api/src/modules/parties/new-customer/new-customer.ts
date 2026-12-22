@@ -19,7 +19,7 @@ import { assertTransition } from '@nexus/factory-domain/state/machine'
 import { TASKS_MANAGE } from '@nexus/factory-domain/tasks/permissions'
 import type { CommandTx } from '../../../core/command'
 import { actorOf, requireContext, type OfficeContext } from '../../../core/context'
-import { requireFreshStepUp } from '../../../platform/auth/office/account'
+import { requireFreshStepUp, stepUpUntil } from '../../../platform/auth/office/account'
 import { answerInvitation, mayChange, portalCompanyOf, type HeldToken } from '../../../platform/auth/partners/office'
 import { inviteInCommand } from '../../../platform/auth/partners/people'
 import { portalOnInCommand, settingsEventFields } from '../../../platform/auth/partners/portal-switch'
@@ -27,6 +27,7 @@ import { lockParty, partyView, peopleOf, settingsOf } from '../../../platform/au
 import { portalTermsInForce, requirePortalTerms } from '../../../platform/auth/portal/terms'
 import { heldRoles } from '../../../platform/auth/roles/access'
 import { holdsOwnerRole } from '../../../platform/auth/roles/assignments'
+import { officeSessionOf } from '../../../platform/auth/sessions/authenticator'
 import { officeAuthOf } from '../../../platform/auth/sessions/office-auth'
 import { emailOrThrow, normalizeEmail } from '../../../platform/auth/users/email'
 import { userStatus } from '../../../platform/auth/users/status'
@@ -174,6 +175,8 @@ export async function newCustomerReady(app: FastifyInstance, request: FastifyReq
   const actor = actorOf(context)
   const now = auth.clock.now()
   const mailReady = await auth.mailReady(context.tenantId)
+  const until = stepUpUntil(officeSessionOf(request))
+  const caller = { everyCompany: mayWrite(actor, PARTIES_MANAGE, { id: newId(), companyId: null }), codeUntil: until && until > now ? toUtcIso(until) : null, mailReady }
   return request.withClient(async (client) => {
     const me = await client.user.findUniqueOrThrow({ where: { id: context.actorId }, select: { displayName: true } })
     const wanted = asked ?? context.companyId
@@ -181,7 +184,7 @@ export async function newCustomerReady(app: FastifyInstance, request: FastifyReq
     const rows = wanted ? await client.company.findMany({ where: { id: wanted }, select }) : await client.company.findMany({ where: { status: 'ACTIVE' }, select, take: 2 })
     const row = rows.length === 1 && rows[0]!.status === 'ACTIVE' ? rows[0]! : null
     // A company the caller's customers do not reach is not named.
-    if (!row || !can(actor, PARTIES_MANAGE, { companyId: row.id })) return { company: null, rulesPublished: false, mayPublish: false, ask: null, mayInvite: holds(actor, 'partners.invite'), mailReady, me: me.displayName }
+    if (!row || !can(actor, PARTIES_MANAGE, { companyId: row.id })) return { company: null, rulesPublished: false, mayPublish: false, ask: null, mayInvite: holds(actor, 'partners.invite'), ...caller, me: me.displayName }
     const rulesPublished = (await portalTermsInForce(client, row.id)) !== null
     const mayPublish = can(actor, PRIVACY_MANAGE, { companyId: row.id })
     return {
@@ -190,7 +193,7 @@ export async function newCustomerReady(app: FastifyInstance, request: FastifyReq
       mayPublish,
       ask: rulesPublished || mayPublish || !holds(actor, TASKS_MANAGE) ? null : await whomToAsk(client, context.tenantId, row.id, now),
       mayInvite: can(actor, 'partners.invite', { companyId: row.id }),
-      mailReady,
+      ...caller,
       me: me.displayName,
     }
   })

@@ -12,8 +12,10 @@ import { densityAttrs } from '@nexus/ui/tokens/density'
 import '@nexus/ui/styles/branding.css'
 import { useDsLabels } from '../../../lib/i18n/ds-labels'
 import { LOCALES, LOCALE_NAMES, isLocale, type Locale } from '../../../lib/i18n/locales'
+import type { Translate } from '../../../lib/i18n/messages'
 import { useLocale, useLocaleSwitch, useT } from '../../../lib/i18n/provider'
 import { emailProblem, firstVisitProblems, problemsAfterTick, SUMMARIES, waitParts, type AccessProblem, type CodeProblem, type EndedReason, type Summaries } from '../model'
+import { WelcomeStep, type WelcomeScreen } from './WelcomeStep'
 import '../signin.css'
 
 /**
@@ -63,6 +65,11 @@ export type SignInScreen =
   /** `email` null: the link could not be read first (Continue still works). */
   | { kind: 'link'; company: string | null; email: string | null }
   | { kind: 'link-dead' }
+  /** The first visit by the invitation's own link. `terms` null: still read, or none to say yes to (`problem` says why). */
+  | { kind: 'welcome'; name: string; organisation: string; company: string; email: string; terms: { label: string; body: string; locale: string } | null; problem: AccessProblem | null }
+  | { kind: 'welcome-dead'; company: string | null }
+  /** The link could not be read just now (our side, no network): it is not used, Try again reads it once more. */
+  | { kind: 'welcome-failed' }
   | {
       kind: 'first-visit'
       displayName: string
@@ -115,6 +122,8 @@ export type SignInAction =
   | { type: 'other-email' }
   | { type: 'continue' }
   | { type: 'new-link' }
+  /** Start: the yes to the portal rules shown, and the press that uses the invitation's link. */
+  | { type: 'start' }
   | { type: 'first-visit'; displayName: string; locale: Locale; summaries: Summaries }
   | { type: 'retry' }
   | { type: 'hide-banner' }
@@ -229,6 +238,13 @@ function BrandMark({ brand, name, loading }: { brand: (BrandingTokens & { name: 
   )
 }
 
+/** Why a proved person may not come in, and whom to ask. */
+function accessWords(t: Translate, problem: AccessProblem, brand: SignInBrand | null, endedOn: string | null): string {
+  const company = brand?.companyName ?? t('head.portal')
+  const contact = brand?.contactEmail ?? t('paused.contactPerson', { company })
+  return problem === 'ENDED' && !endedOn ? t('paused.ENDED_undated', { company, contact }) : t(`paused.${problem}`, { company, contact, date: endedOn ?? '' })
+}
+
 function SignInBannerView({ banner, brand, onAction }: { banner: SignInBanner; brand: SignInBrand | null; onAction?: (action: SignInAction) => void }) {
   const t = useT('portal-signin')
   const company = brand?.companyName ?? t('head.portal')
@@ -253,11 +269,7 @@ function SignInBannerView({ banner, brand, onAction }: { banner: SignInBanner; b
       </div>
     )
   }
-  const contact = brand?.contactEmail ?? t('paused.contactPerson', { company })
-  const words =
-    banner.problem === 'ENDED' && !banner.endedOn
-      ? t('paused.ENDED_undated', { company, contact })
-      : t(`paused.${banner.problem}`, { company, contact, date: banner.endedOn ?? '' })
+  const words = accessWords(t, banner.problem, brand, banner.endedOn)
   const ended = banner.problem === 'ENDED' || banner.problem === 'INVITATION_ENDED'
   return (
     <div className="fw-psi-banner" onKeyDown={onKeyDown}>
@@ -335,6 +347,36 @@ function Screen({ model, portalName, onAction }: { model: PortalSignInViewModel;
           labels={ds.endState}
         />
       )
+    case 'welcome':
+      return <Welcome model={model} screen={screen} onAction={onAction} />
+    case 'welcome-dead':
+      return (
+        <EndState
+          className="fw-psi-card"
+          tone="warning"
+          icon={<Link2Off aria-hidden />}
+          title={t('welcome.deadTitle')}
+          body={screen.company ? `${t('welcome.deadBody')} ${t('welcome.askWhom', { company: screen.company })}` : t('welcome.deadBody')}
+          headingLevel={1}
+          focusOnMount={model.autoFocus ?? false}
+          actions={[{ label: t('welcome.signIn'), variant: 'primary', onClick: () => onAction?.({ type: 'new-link' }) }]}
+          labels={ds.endState}
+        />
+      )
+    case 'welcome-failed':
+      return (
+        <EndState
+          className="fw-psi-card"
+          tone="info"
+          icon={<MailQuestion aria-hidden />}
+          title={t('welcome.failedTitle')}
+          body={t('welcome.failedBody')}
+          headingLevel={1}
+          focusOnMount={model.autoFocus ?? false}
+          actions={[{ label: t('welcome.again'), variant: 'primary', onClick: () => onAction?.({ type: 'retry' }) }]}
+          labels={ds.endState}
+        />
+      )
     case 'first-visit':
       return <FirstVisit key="first" model={model} screen={screen} portalName={portalName} onAction={onAction} />
     case 'opening':
@@ -348,6 +390,12 @@ function Screen({ model, portalName, onAction }: { model: PortalSignInViewModel;
     case 'privacy':
       return <PrivacyNotice model={model} screen={screen} onAction={onAction} />
   }
+}
+
+/** The first visit by the invitation's link, with the words of a held step. */
+function Welcome({ model, screen, onAction }: { model: PortalSignInViewModel; screen: WelcomeScreen; onAction?: (action: SignInAction) => void }) {
+  const t = useT('portal-signin')
+  return <WelcomeStep model={model} screen={screen} held={useHeld(model)} problem={screen.problem ? accessWords(t, screen.problem, model.brand, null) : null} onAction={onAction} />
 }
 
 /** The words of a held step: no network, else a wait (counting down). */

@@ -145,14 +145,14 @@ describe('the partner mails', () => {
 
   it('invite with the sign-in page, the role and both ends, no secret', () => {
     const mail = composePartnerMail(
-      { template: 'auth.portal_invitation', recipientName: 'Anna', portalName: 'Example', organisation: 'Brand Alpha', invitedBy: 'Marco (Example)', roleName: 'Buyer', link: 'https://factory.example/p/signin?tenant=t&company=C1', expiresAt: new Date(NOW.getTime() + 7 * DAY), accessUntil: new Date(NOW.getTime() + 30 * DAY) },
+      { template: 'auth.portal_invitation', recipientName: 'Anna', portalName: 'Example', organisation: 'Brand Alpha', invitedBy: 'Marco (Example)', roleName: 'Buyer', opens: 'SIGN_IN', link: 'https://factory.example/p/signin?tenant=t&company=C1', expiresAt: new Date(NOW.getTime() + 7 * DAY), accessUntil: new Date(NOW.getTime() + 30 * DAY) },
       context,
     )
     expect(mail.subject).toBe('Invitation to the Example portal')
     expect(mail.text).toContain('Marco (Example) invited you to the Example portal for Brand Alpha, as Buyer.')
     expect(mail.text).toContain('https://factory.example/p/signin?tenant=t&company=C1')
     expect(mail.text).toContain('Your access lasts until')
-    expect(() => composePartnerMail({ template: 'auth.portal_invitation', recipientName: 'A', portalName: 'E', organisation: 'B', invitedBy: 'M', roleName: 'Buyer', link: 'javascript:alert(1)', expiresAt: NOW, accessUntil: null }, context)).toThrow(/http/)
+    expect(() => composePartnerMail({ template: 'auth.portal_invitation', recipientName: 'A', portalName: 'E', organisation: 'B', invitedBy: 'M', roleName: 'Buyer', opens: 'SIGN_IN', link: 'javascript:alert(1)', expiresAt: NOW, accessUntil: null }, context)).toThrow(/http/)
   })
 
   it('tell an ending access in Italian', () => {

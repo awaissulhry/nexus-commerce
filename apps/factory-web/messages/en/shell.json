@@ -291,6 +291,9 @@
     },
     "frame": {
       "topBar": "Top bar"
+    },
+    "act": {
+      "newBrand": "New brand…"
     }
   },
   "topbar": {

@@ -42,6 +42,7 @@ const TERMS = {
   body: 'Condizioni d’uso del portale (testo di esempio).\n\n1. Il portale è riservato alle persone invitate da Officina Demo.\n2. Ogni persona usa il proprio accesso e non lo condivide.\n3. I documenti del portale servono al lavoro tra le due aziende.\n4. Officina Demo può sospendere un accesso in qualsiasi momento.\n5. Le e-mail su ordini, consegne e fatture arrivano sempre.\n\nTesto di esempio: le condizioni vere le pubblica l’azienda in Sistema › Privacy.',
 }
 const first = (over: Partial<Extract<SignInScreen, { kind: 'first-visit' }>> = {}): SignInScreen => ({ kind: 'first-visit', displayName: 'Anna Demo', asksSummaries: true, terms: TERMS, ...over })
+const welcome = (over: Partial<Extract<SignInScreen, { kind: 'welcome' }>> = {}): SignInScreen => ({ kind: 'welcome', name: 'Anna Demo', organisation: 'Seed Moto', company: 'Officina Demo', email: EMAIL, terms: { label: TERMS.label, body: TERMS.body, locale: TERMS.locale }, problem: null, ...over })
 const NOTICE = {
   state: 'ready' as const,
   label: 'Informativa privacy — versione 2',
@@ -100,6 +101,13 @@ export const designScreen = defineDesignScreen<PortalSignInViewModel>({
     { id: 'link-unread', label: 'Mailed link — could not be read first', model: base({ kind: 'link', company: null, email: null }, { problem: 'signInFailed' }), note: 'Continue still works: it is the press that uses the link.' },
     { id: 'link-busy', label: 'Mailed link — signing in', model: base({ kind: 'link', company: 'Officina Demo', email: EMAIL }, { busy: true }) },
     { id: 'link-dead', label: 'Mailed link — no longer works', model: base({ kind: 'link-dead' }), note: 'Used, expired or not ours: one answer, and Send a new link (step 1).' },
+    { id: 'welcome', label: 'The invitation\u2019s link: the first visit', model: base(welcome()), note: 'Reading the page uses nothing; Start is the one press that uses the link. The rules open in place.' },
+    { id: 'welcome-check', label: 'The invitation\u2019s link: Start without the tick', model: base(welcome(), { fieldErrors: { terms: 'required' } }) },
+    { id: 'welcome-closed', label: 'The invitation\u2019s link: the portal is not open yet (the link stays good)', model: base(welcome({ problem: 'PORTAL_OFF' })) },
+    { id: 'welcome-changed', label: 'The invitation\u2019s link: the rules changed meanwhile', model: base(welcome(), { problem: 'termsChanged' }) },
+    { id: 'welcome-starting', label: 'The invitation\u2019s link: opening', model: base(welcome(), { busy: true }) },
+    { id: 'welcome-dead', label: 'The invitation\u2019s link: used, stopped or ended', model: base({ kind: 'welcome-dead', company: 'Officina Demo' }) },
+    { id: 'welcome-failed', label: 'The invitation\u2019s link: could not be read just now', model: base({ kind: 'welcome-failed' }) },
     { id: 'first-visit', label: 'First visit', model: base(first()), note: 'Name (from the invitation), language, e-mail summaries, the portal terms once; saved in one step. Focus on the name.' },
     { id: 'first-visit-check', label: 'First visit — form check', model: base(first({ displayName: '' }), { fieldErrors: { name: 'required', terms: 'required' } }) },
     { id: 'first-visit-kept', label: 'First visit — summaries already chosen', model: base(first({ asksSummaries: false })), note: 'A newer version of the terms brings the first visit back; summaries set in E-mail settings are kept.' },

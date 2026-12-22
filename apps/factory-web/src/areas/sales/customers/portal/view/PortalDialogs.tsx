@@ -14,6 +14,7 @@ import {
   blankInvite,
   capabilitiesFor,
   inviteProblems,
+  opensPortal,
   personBody,
   personDraftOf,
   personProblems,
@@ -121,6 +122,7 @@ export function InviteDialog({ model, actions }: { model: PortalAccessModel; act
   const shown = tried ? problems : {}
   const roles = roleChoices(access.roles, draft.kind)
   const role = roles.find((entry) => entry.key === draft.roleKey)
+  const opens = opensPortal(access)
   const go = () => {
     setTried(true)
     if (Object.keys(problems).length > 0 || model.busy) return
@@ -148,6 +150,7 @@ export function InviteDialog({ model, actions }: { model: PortalAccessModel; act
     >
       <div className="fw-pa-form" onKeyDown={sendOnMetaEnter(go)}>
         <DialogProblem problem={model.dialogProblem} />
+        {opens && <Banner tone={opens.back > 0 ? 'warning' : 'info'} title={opens.back > 0 ? t('invite.opensBack', { count: opens.back, name: access.party.name }) : t('invite.opens', { name: access.party.name })} />}
         <div className="fw-pa-two">
           <Field label={t('invite.name')} required error={shown.name ? t(shown.name) : undefined}>
             <Input value={draft.name} onChange={(event) => set({ name: event.target.value })} autoComplete="off" />
@@ -254,6 +257,8 @@ export function ConfirmDialog({ model, actions }: { model: PortalAccessModel; ac
   const picked = model.access.people.filter((person) => dialog.userIds.includes(person.id))
   const reach = personReach(dialog.action, picked, model.can)
   const people = reach.items
+  // A new link opens a closed portal with it: said before the press.
+  const opens = dialog.action === 'resend' ? opensPortal(model.access) : null
   const danger = dialog.action === 'suspend' || dialog.action === 'deactivate' || dialog.action === 'revoke'
   return (
     <ConfirmBox
@@ -263,6 +268,7 @@ export function ConfirmDialog({ model, actions }: { model: PortalAccessModel; ac
         t(`confirm.${dialog.action}.body`),
         namesLine(people.map((person) => person.displayName), (more) => t('confirm.andMore', { count: more })),
         ...(reach.skipped > 0 ? [t('confirm.skipped', { count: reach.skipped })] : []),
+        ...(opens ? [opens.back > 0 ? t('invite.opensBack', { count: opens.back, name: model.access.party.name }) : t('invite.opens', { name: model.access.party.name })] : []),
       ]}
       confirmLabel={t(`bulk.${dialog.action}`, { count: people.length })}
       tone={danger ? 'danger' : 'primary'}

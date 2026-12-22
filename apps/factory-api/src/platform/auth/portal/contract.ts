@@ -86,8 +86,8 @@ export const welcomePreviewContract = defineContract({
       expiresAt: instant(),
       /** The portal terms in force, to read before the yes (null: none published). */
       terms: output({ noticeId: id(), label: z.string(), locale: z.string(), body: z.string(), sha256: z.string() }).nullable(),
-      /** Why Start would refuse now, in words (the link stays good until its end); null: the person may start. */
-      problem: output({ code: z.enum(['PAUSED', 'ENDED', 'INVITATION_ENDED', 'PORTAL_OFF', 'TERMS_NOT_PUBLISHED']), words: z.string() }).nullable(),
+      /** Why Start would refuse now (the link stays good until its end); null: the person may start. */
+      problem: z.enum(['PAUSED', 'ENDED', 'INVITATION_ENDED', 'PORTAL_OFF', 'TERMS_NOT_PUBLISHED']).nullable(),
     }),
   },
 })

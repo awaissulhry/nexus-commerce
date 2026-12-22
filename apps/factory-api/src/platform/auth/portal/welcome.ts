@@ -102,14 +102,13 @@ export async function previewWelcome(app: FastifyInstance, request: FastifyReque
     const shown = inForce ? (await noticeTextFor(client, inForce.id, body.locale ?? person.locale)).text : null
     return { problem: await problemNow(client, target, p.auth.clock.now()), terms: inForce && shown ? { noticeId: inForce.id, label: inForce.label, locale: shown.locale, body: shown.body, sha256: shown.sha256 } : null }
   })
-  const problem = facts.problem ?? (facts.terms ? null : ('TERMS_NOT_PUBLISHED' as const))
   return {
     company: { id: company.id, code: company.code, name: company.name },
     organisation: party.name,
     person: { displayName: person.displayName, email: person.email, locale: person.locale === 'en' ? ('en' as const) : ('it' as const) },
     expiresAt: toUtcIso(expiresAt),
     terms: facts.terms,
-    problem: problem ? { code: problem, words: (await refusal(p, target, problem)).message } : null,
+    problem: facts.problem ?? (facts.terms ? null : ('TERMS_NOT_PUBLISHED' as const)),
   }
 }
 

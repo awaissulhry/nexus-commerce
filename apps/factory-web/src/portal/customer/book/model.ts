@@ -183,7 +183,7 @@ export const customerHref = (prefix: string, customerId: string, tab?: 'overview
   `${prefix}/customers/${encodeURIComponent(customerId)}${tab && tab !== 'overview' ? `?tab=${tab}` : ''}`
 
 // ── talk: links that open the brand's OWN apps, the text ready (design waLink, mailLink, mailMany, telLink) ───────────────────────
-export const waLink = (phone: string | null | undefined, text: string): string => `https://wa.me/${String(phone ?? '').replace(/[^0-9]/g, '')}${text ? `?text=${encodeURIComponent(text)}` : ''}`
+export { waLink } from '../../../lib/whatsapp'
 export const mailLink = (email: string | null | undefined, subject: string, body: string): string =>
   `mailto:${encodeURIComponent(email ?? '')}?subject=${encodeURIComponent(subject)}${body ? `&body=${encodeURIComponent(body)}` : ''}`
 export const mailMany = (emails: readonly string[], subject: string, body: string): string =>

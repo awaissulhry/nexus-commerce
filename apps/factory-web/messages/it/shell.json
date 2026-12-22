@@ -291,6 +291,9 @@
     },
     "frame": {
       "topBar": "Barra superiore"
+    },
+    "act": {
+      "newBrand": "Nuovo marchio…"
     }
   },
   "topbar": {

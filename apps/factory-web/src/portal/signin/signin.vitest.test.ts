@@ -31,6 +31,7 @@ import {
   safeNext,
   waitParts,
   wantsChallenge,
+  welcomeTokenOf,
 } from './model'
 import { hasLeadingZeroBits, solveChallenge } from './pow'
 
@@ -42,6 +43,17 @@ const PERSON = '0190f0e2-1640-7000-8000-00000000000c'
 const SECRET = 'A'.repeat(43)
 const TOKEN = `pl1.${TENANT}.${COMPANY}.${PERSON}.${SECRET}`
 const issue = (path: string, message = '') => ({ path, message })
+
+describe('the invitation\u2019s own link', () => {
+  const WELCOME = TOKEN.replace('pl1.', 'pi1.')
+  it('is read from the fragment, is never taken for a sign-in link, and names the company the page heads with', () => {
+    expect(welcomeTokenOf(`#token=${WELCOME}`)).toBe(WELCOME)
+    expect(welcomeTokenOf(`#token=${TOKEN}`)).toBeNull()
+    expect(linkTokenOf(`#token=${WELCOME}`)).toBeNull()
+    expect(companyOfLinkToken(WELCOME)).toBe(COMPANY)
+    expect(welcomeTokenOf('')).toBeNull()
+  })
+})
 
 describe('whose portal', () => {
   it('takes the invitation address as the API does: a slug, a code or none; the cookie keeps it', () => {

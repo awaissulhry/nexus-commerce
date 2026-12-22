@@ -141,5 +141,25 @@
   "language": {
     "it": "italiano",
     "en": "inglese"
+  },
+  "welcome": {
+    "title": "Benvenuti, {name}",
+    "lead": "Il vostro accesso per {organisation} da {company}. Una volta sola, un minuto.",
+    "with": "Entrate con",
+    "agree": "Ho letto le regole del portale di {company} e le accetto.",
+    "agreeFirst": "Leggete le regole del portale e mettete la spunta.",
+    "read": "Leggete le regole del portale ({label})",
+    "changed": "Le regole del portale sono appena cambiate. Leggetele di nuovo, poi premete Inizia.",
+    "start": "Inizia",
+    "starting": "Apertura del portale…",
+    "notYet": "Il portale non è ancora aperto",
+    "notYou": "Non siete {name}? Chiudete questa pagina e avvisate {company}.",
+    "deadTitle": "Questo link non funziona più",
+    "deadBody": "Un link vale una volta sola, per 7 giorni. Siete già stati qui? Allora entrate.",
+    "signIn": "Entrate",
+    "askWhom": "Per un nuovo link chiedete a {company}.",
+    "failedTitle": "Il vostro link non si è potuto leggere adesso",
+    "failedBody": "Non è stato usato. Riprovate tra un momento.",
+    "again": "Riprovate"
   }
 }

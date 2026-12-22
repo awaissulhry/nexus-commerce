@@ -502,7 +502,7 @@ describe('T.1: the gallery draws the list’s states, both languages, the walls 
 
   // owr-s2-10b step 1 (O8; prototype rec.js custList) — MOVED to the design's face: the "All customers" card with its sentence and six tiles
   // in place of the band in the head row; "Needs us now" is a door inside the closed "More" (not drawn until it opens); Most urgent first
-  // in words at the toolbar's right; Import and New customer in More.
+  // in words at the toolbar's right; Import in More; New brand… is the card's one main button.
   it('the busy list: the "All customers" card, its sentence and six tiles, Most urgent first, ONE closed More, in both languages', () => {
     const en = draw('busy')
     expect(en).toContain('All customers')
@@ -512,7 +512,7 @@ describe('T.1: the gallery draws the list’s states, both languages, the walls 
     expect(en).toContain('Most urgent first')
     expect(en).toContain('aria-expanded="false"')
     expect(en).not.toContain('Needs us now')
-    expect(en).not.toContain('New customer')
+    expect(en).toContain('New brand…')
     expect(en).toMatch(/\d+ customers/)
     expect(en).toMatch(/\d+ rows/)
     const it = draw('busy', 'it')

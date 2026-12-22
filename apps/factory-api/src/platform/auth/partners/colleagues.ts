@@ -15,7 +15,7 @@ import type { OfficeAuth } from '../sessions/office-auth'
 import { emailOrThrow } from '../users/email'
 import { adminFacts, userStatus } from '../users/status'
 import type { ColleagueChangeBody, ColleagueInviteBody } from './contract'
-import { mailInvitation, rolesView } from './office'
+import { mailInvitation, rolesView, type HeldToken } from './office'
 import { changeInCommand, inviteInCommand, revokeInCommand, statusInCommand, type InvitedResult } from './people'
 import { lockParty, PERSON_SELECT, peopleOf, personOf, seatsTaken, settingsOf, withAccess, type PartnerPerson } from './store'
 
@@ -146,7 +146,8 @@ const contextOf = (app: FastifyInstance, request: FastifyRequest, session: Porta
 
 /**
  * The brand wall: the invitation's mail goes AFTER the answer, and `delivery` says only whether this factory can send mail at all —
- * so an address somebody else holds (no mail goes, people.ts) answers the same words in the same time as a free one.
+ * so an address somebody else holds (no mail goes, people.ts) answers the same words in the same time as a free one. The mail holds the
+ * invitation's own link; the answer to the admin never does.
  */
 async function mailAfterAnswer(auth: OfficeAuth, request: FastifyRequest, tenantId: string, result: InvitedResult, mail: () => Promise<boolean>): Promise<'sent' | 'not_sent'> {
   const ready = await auth.mailReady(tenantId)
@@ -168,13 +169,14 @@ export async function inviteColleague(app: FastifyInstance, request: FastifyRequ
     accessUntil: session.person.accessUntil,
   }
   const locale = body.locale ?? (session.person.locale === 'en' ? 'en' : 'it')
+  const link: HeldToken = { token: null }
   const outcome = await p.auth.command(
     contextOf(app, request, session),
     { name: 'portal.inviteColleague', idempotencyKey, input: { email, displayName: body.displayName, locale, roleKey: choice.roleKey, capabilities: choice.capabilities, sessionId: session.id } },
-    (tools) => inviteInCommand(tools, { partyId: session.partyId, companyId: session.company.id, email, displayName: body.displayName, locale, choice }, { actorId: session.userId, byPartner: true }),
+    (tools) => inviteInCommand(tools, { partyId: session.partyId, companyId: session.company.id, email, displayName: body.displayName, locale, choice, onToken: (token) => (link.token = token) }, { actorId: session.userId, byPartner: true }),
   )
   if (outcome.replayed) return { invitation: outcome.result.invitation, delivery: 'already_sent' as const }
-  return { invitation: outcome.result.invitation, delivery: await mailAfterAnswer(p.auth, request, session.tenantId, outcome.result, () => mailInvitation(p.auth, request, { tenantId: session.tenantId, companyId: session.company.id, invitedBy: `${session.person.displayName} (${session.party.name})`, result: outcome.result, roleKey: choice.roleKey })) }
+  return { invitation: outcome.result.invitation, delivery: await mailAfterAnswer(p.auth, request, session.tenantId, outcome.result, () => mailInvitation(p.auth, request, { tenantId: session.tenantId, companyId: session.company.id, invitedBy: `${session.person.displayName} (${session.party.name})`, result: outcome.result, roleKey: choice.roleKey, token: link.token })) }
 }
 
 export async function changeColleague(app: FastifyInstance, request: FastifyRequest, userId: string, body: ColleagueChangeBody, idempotencyKey?: string) {
@@ -243,13 +245,14 @@ export async function resendColleagueInvitation(app: FastifyInstance, request: F
   const until = latest.accessUntil && latest.accessUntil > now ? latest.accessUntil : null
   const capped = session.person.accessUntil && (until === null || until > session.person.accessUntil) ? session.person.accessUntil : until
   const choice: AccessChoice = { kind: person.kind, roleKey: split.roleKey, capabilities: split.capabilities, accessUntil: capped }
+  const link: HeldToken = { token: null }
   const outcome = await p.auth.command(
     contextOf(app, request, session),
     { name: 'portal.resendInvitation', idempotencyKey, input: { userId, version: body.version, sessionId: session.id }, record: { type: 'User', id: userId, expectedVersion: body.version } },
-    (tools) => inviteInCommand(tools, { partyId: session.partyId, companyId: session.company.id, email: person.email, displayName: person.displayName, locale: person.locale === 'en' ? 'en' : 'it', choice }, { actorId: session.userId, byPartner: true }),
+    (tools) => inviteInCommand(tools, { partyId: session.partyId, companyId: session.company.id, email: person.email, displayName: person.displayName, locale: person.locale === 'en' ? 'en' : 'it', choice, onToken: (token) => (link.token = token) }, { actorId: session.userId, byPartner: true }),
   )
   if (outcome.replayed) return { invitation: outcome.result.invitation, delivery: 'already_sent' as const }
-  return { invitation: outcome.result.invitation, delivery: await mailAfterAnswer(p.auth, request, session.tenantId, outcome.result, () => mailInvitation(p.auth, request, { tenantId: session.tenantId, companyId: session.company.id, invitedBy: `${session.person.displayName} (${session.party.name})`, result: outcome.result, roleKey: choice.roleKey })) }
+  return { invitation: outcome.result.invitation, delivery: await mailAfterAnswer(p.auth, request, session.tenantId, outcome.result, () => mailInvitation(p.auth, request, { tenantId: session.tenantId, companyId: session.company.id, invitedBy: `${session.person.displayName} (${session.party.name})`, result: outcome.result, roleKey: choice.roleKey, token: link.token })) }
 }
 
 /** POST /portal/colleagues/:userId/invitation/revoke — the open invitation withdrawn; the person is DEACTIVATED. */

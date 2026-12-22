@@ -53,6 +53,8 @@ export const addressOf = (given: PortalAddress | null, remembered: PortalAddress
 const UUID = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}'
 const LINK_TOKEN = new RegExp(`^pl1\\.(${UUID})\\.(${UUID})\\.(${UUID})\\.[A-Za-z0-9_-]{43}$`)
 
+const WELCOME_TOKEN = new RegExp(`^pi1\\.(${UUID})\\.(${UUID})\\.(${UUID})\\.[A-Za-z0-9_-]{43}$`)
+
 /** The sign-in link's token of a `#token=…` fragment (`pl1.<tenant>.<company>.<person>.<secret>`), or null. */
 export function linkTokenOf(hash: string | null | undefined): string | null {
   if (!hash) return null
@@ -62,12 +64,19 @@ export function linkTokenOf(hash: string | null | undefined): string | null {
 
 /** The company whose portal a link opens (the token names it): the page heads with its brand before anything is sent. */
 export function companyOfLinkToken(token: string): string | null {
-  return LINK_TOKEN.exec(token)?.[2]?.toLowerCase() ?? null
+  return (LINK_TOKEN.exec(token) ?? WELCOME_TOKEN.exec(token))?.[2]?.toLowerCase() ?? null
+}
+
+/** The token of an invitation's own link (`/p/welcome#token=pi1.…`), or null for anything else. */
+export function welcomeTokenOf(hash: string | null | undefined): string | null {
+  if (!hash) return null
+  const token = new URLSearchParams(hash.replace(/^#/, '')).get('token')?.trim() ?? ''
+  return WELCOME_TOKEN.test(token) ? token : null
 }
 
 // ── where a signed-in person goes ─────────────────────────────────────────────────────────────────────────────────────────
 
-const RESERVED = new Set(['signin', 'unsubscribe'])
+const RESERVED = new Set(['signin', 'welcome', 'unsubscribe'])
 
 /**
  * The page the person was going to (the frame sends `/p/signin?next=<path + query + #anchor>`): only a portal address of
@@ -138,7 +147,7 @@ export function emailProblem(value: string): 'required' | 'format' | null {
 // ── what the API said ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** The abuse guard's policy of each public call (GET /abuse/challenge?policy=…). */
-export const POLICIES = { start: 'portal.signin.start', code: 'portal.signin.code', link: 'portal.signin.link' } as const
+export const POLICIES = { start: 'portal.signin.start', code: 'portal.signin.code', link: 'portal.signin.link', invitation: 'portal.invitation' } as const
 export type SignInPolicy = (typeof POLICIES)[keyof typeof POLICIES]
 
 const pathsOf = (error: ApiError): string[] => error.issues.map(issuePath)

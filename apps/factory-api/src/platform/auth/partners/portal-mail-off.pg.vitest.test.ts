@@ -1,14 +1,14 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { useAbuseGuard } from '../../abuse/guard'
 import { usePortalOptions } from '../portal/service'
-import { addPartner, freshGuard, inWorld, portalBrowser, portalWorld, type PortalWorld } from '../portal/testing/portal'
+import { addPartner, freshGuard, inWorld, portalBrowser, portalWorld, startByLink, type PortalWorld } from '../portal/testing/portal'
 import { addTenant, addUser, Browser, enrolTotp, startHarness, stepUp, type Harness, type TestTenant } from '../sessions/testing/harness'
 import { HAND_LINK_WORDS } from './office'
 
 /**
  * Glitch hunt C1–C3 (2026-12-07; partners/hand-link.ts): a portal with no mail (an own server before its mail: the tenant
- * has no ready sending identity). The office gives a portal person a one-time sign-in link by hand, after a fresh code —
- * with the invitation, with "the invitation again", or on its own for a person who joined; the sign-in page makes no code
+ * has no ready sending identity). The office gives an invited person the invitation's own link, and a person who joined a
+ * one-time sign-in link, by hand, after a fresh code; the sign-in page makes no code
  * that could never arrive (so the hand link stays live) and says mail is off; "Confirm it's you" answers 503 in words,
  * never a 500. Made-up names and example.com only. The harness clock starts at the real time and only moves forward.
  */
@@ -29,6 +29,12 @@ async function useLink(link: string) {
   const browser = await portalBrowser(h)
   const answer = await browser.post('/portal/signin/link', { token: tokenOf(link) })
   return { browser, answer }
+}
+
+/** The invitation's own link: read, its terms said yes to, Start. */
+const start = async (link: string) => {
+  const browser = await portalBrowser(h)
+  return { browser, answer: await startByLink(browser, tokenOf(link)) }
 }
 
 beforeAll(async () => {
@@ -66,7 +72,7 @@ describe('the office gives a portal sign-in link by hand while no mail can go', 
     }
   })
 
-  it('an invitation answers the link ONCE; it signs the person in and accepts the invitation; a repeat never shows it; never stored', async () => {
+  it('an invitation answers its own link ONCE; Start signs the person in and accepts the invitation; a repeat never shows it; never stored', async () => {
     await mailOff()
     try {
       await stepUp(h, owner, ownerSecret)
@@ -76,7 +82,7 @@ describe('the office gives a portal sign-in link by hand while no mail can go', 
       const invited = await owner.post(`/partners/${world.partyId}/people`, body, { headers: { 'idempotency-key': key } })
       expect(invited.status, JSON.stringify(invited.body)).toBe(200)
       expect(invited.body.delivery).toBe('link')
-      expect(invited.body.link).toMatch(/^http:\/\/localhost:3200\/p\/signin\/continue#token=/)
+      expect(invited.body.link).toMatch(/^http:\/\/localhost:3200\/p\/welcome#token=pi1\./)
       expect(h.ses.mails.length).toBe(mails)
 
       const repeat = await owner.post(`/partners/${world.partyId}/people`, body, { headers: { 'idempotency-key': key } })
@@ -85,21 +91,18 @@ describe('the office gives a portal sign-in link by hand while no mail can go', 
 
       const token = tokenOf(invited.body.link)
       const secret = token.split('.').pop()!
-      for (const table of ['AuditLog', 'IdempotencyReceipt', 'PortalSignInCode', 'OutboxEvent']) {
+      for (const table of ['AuditLog', 'IdempotencyReceipt', 'Invitation', 'PortalSignInCode', 'OutboxEvent', 'SecurityEvent']) {
         expect((await admin(`SELECT count(*)::int AS n FROM "${table}" t WHERE t::text LIKE $1`, [`%${secret}%`]))[0]!.n, table).toBe(0)
       }
-      const audit = await admin(`SELECT after FROM "AuditLog" WHERE "tenantId" = $1 AND "recordType" = 'PortalSignInCode' AND after->>'linkGivenByHand' = 'true'`, [tenant.id])
-      expect(audit.map((row) => row.after.why)).toEqual(['INVITE'])
-
-      const preview = await (await portalBrowser(h)).post('/portal/signin/link/preview', { token })
+      const preview = await (await portalBrowser(h)).post('/portal/invitation/preview', { token })
       expect(preview.status).toBe(200)
-      expect(preview.body.email).toBe('bea@brand-alpha.example.com')
-      const used = await useLink(invited.body.link)
+      expect(preview.body.person.email).toBe('bea@brand-alpha.example.com')
+      const used = await start(invited.body.link)
       expect(used.answer.status, JSON.stringify(used.answer.body)).toBe(200)
       expect(used.answer.body.status).toBe('signed_in')
       const person = await inWorld(h, world, (client) => client.user.findFirstOrThrow({ where: { email: 'bea@brand-alpha.example.com' }, select: { status: true } }))
       expect(person.status).toBe('ACTIVE')
-      expect((await useLink(invited.body.link)).answer.status).toBe(404)
+      expect((await start(invited.body.link)).answer.status).toBe(404)
     } finally {
       await mailOn()
     }
@@ -114,8 +117,8 @@ describe('the office gives a portal sign-in link by hand while no mail can go', 
       const again = await owner.post(`/partners/${world.partyId}/people/${invited.body.invitation.userId}/invitation`, { companyId: world.companyId })
       expect(again.status, JSON.stringify(again.body)).toBe(200)
       expect(again.body.delivery).toBe('link')
-      expect((await useLink(invited.body.link)).answer.status).toBe(404)
-      expect((await useLink(again.body.link)).answer.status).toBe(200)
+      expect((await start(invited.body.link)).answer.status).toBe(404)
+      expect((await start(again.body.link)).answer.status).toBe(200)
     } finally {
       await mailOn()
     }

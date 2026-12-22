@@ -141,5 +141,25 @@
   "language": {
     "it": "Italian",
     "en": "English"
+  },
+  "welcome": {
+    "title": "Welcome, {name}",
+    "lead": "Your login for {organisation} at {company}. One time, one minute.",
+    "with": "You sign in with",
+    "agree": "I have read the portal rules of {company} and say yes to them.",
+    "agreeFirst": "Read the portal rules and tick this first.",
+    "read": "Read the portal rules ({label})",
+    "changed": "The portal rules changed just now. Read them again, then press Start.",
+    "start": "Start",
+    "starting": "Opening the portal…",
+    "notYet": "The portal is not open yet",
+    "notYou": "Not {name}? Close this page and tell {company}.",
+    "deadTitle": "This link does not work any more",
+    "deadBody": "A link works once, for 7 days. Were you here before? Then sign in.",
+    "signIn": "Sign in",
+    "askWhom": "For a new link, ask {company}.",
+    "failedTitle": "Your link could not be read just now",
+    "failedBody": "It is not used up. Try again in a moment.",
+    "again": "Try again"
   }
 }

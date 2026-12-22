@@ -26,7 +26,7 @@ import {
   type PartnerPerson,
   type PortalAccess as Access,
 } from '../../../admin/users/partners/api'
-import { dayOf, endOfDay, inviteBody, partnerCan, partnerChangeOf, partnerProblem, personBody, portalAddress, settingsBody, signedInOf, type RowAction } from '../../../admin/users/partners/model'
+import { dayOf, endOfDay, inviteBody, opensPortal, partnerCan, partnerChangeOf, partnerProblem, personBody, portalAddress, settingsBody, signedInOf, type RowAction } from '../../../admin/users/partners/model'
 import { openPreview } from '../../../admin/users/partners/preview'
 import { limitsApply, productionPreviewAddress } from './limits/model' // F-PR-07
 import { useLimits } from './limits/use-limits' // F-PR-07
@@ -243,7 +243,7 @@ export function usePortalAccess({ side, party, parts, enabled, waits: readsWaits
       for (const person of people) {
         try {
           const answer = await guard<unknown>(SENTENCE[action], (): Promise<unknown> => {
-            if (action === 'resend') return resendInvitation(api, party.id, person.id)
+            if (action === 'resend') return resendInvitation(api, party.id, person.id, access !== null && opensPortal(access) !== null)
             if (action === 'revoke') return revokeInvitation(api, party.id, person.id, person.version)
             return changePartnerStatus(api, party.id, person.id, action, { version: person.version, ...(reason ? { reason } : {}) })
           })
@@ -362,7 +362,7 @@ export function usePortalAccess({ side, party, parts, enabled, waits: readsWaits
           inviteKey.current ??= newIdempotencyKey()
           const key = inviteKey.current
           // Glitch hunt C1–C2: the notice says what the answer says (sent · not sent · the link to give by hand, once).
-          return write('stepUp.sentence.invite', () => invitePartner(api, party.id, inviteBody(draft), key), (answer) => invitedNotice(answer as Invited, { name: draft.name.trim(), email: draft.email.trim() }), true)
+          return write('stepUp.sentence.invite', () => invitePartner(api, party.id, inviteBody(draft, access ? opensPortal(access) : null), key), (answer) => invitedNotice(answer as Invited, { name: draft.name.trim(), email: draft.email.trim() }), true)
         },
         onChangePerson: (person, draft) => {
           const body = personBody(person, draft)

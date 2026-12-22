@@ -125,16 +125,18 @@ export interface InviteBody {
   roleKey: string
   capabilities?: Capability[]
   accessUntil?: string | null
+  /** The portal is off and had people: this invitation switches it on for all of them (said in the window). */
+  openPortal?: boolean
 }
 const invited = z.object({
-  invitation: z.object({ id: z.string(), userId: z.string(), email: z.string(), expiresAt: z.string(), roleKeys: z.array(z.string()), accessUntil: z.string().nullable() }),
-  /** Glitch hunt C1–C2: `not_sent` (no mail went); `link` (no mail can go: the sign-in link, once) / `link_given` (a repeat). */
+  invitation: z.object({ id: z.string(), userId: z.string(), email: z.string(), expiresAt: z.string(), roleKeys: z.array(z.string()), accessUntil: z.string().nullable(), version: z.number().optional() }),
+  /** `not_sent` (no mail went); `link` (no mail can go) / `link_given` (a repeat). `link`: the first visit's own link, answered once. */
   delivery: z.enum(['sent', 'not_sent', 'link', 'already_sent', 'link_given']),
   link: z.string().optional(),
 })
 export type Invited = z.infer<typeof invited>
 export const invitePartner = (api: ApiClient, partyId: string, body: InviteBody, idempotencyKey: string) => api.post(`${party(partyId)}/people`, { body, idempotencyKey, schema: invited })
-export const resendInvitation = (api: ApiClient, partyId: string, userId: string) => api.post(`${person(partyId, userId)}/invitation`, { body: {}, schema: invited })
+export const resendInvitation = (api: ApiClient, partyId: string, userId: string, openPortal = false) => api.post(`${person(partyId, userId)}/invitation`, { body: openPortal ? { openPortal } : {}, schema: invited })
 /** Glitch hunt C1: POST …/sign-in-link — a portal sign-in link by hand while no mail can go (once; 15 minutes, one use). */
 const handLink = z.object({ userId: z.string(), expiresAt: z.string(), delivery: z.enum(['link', 'link_given']), link: z.string().optional() })
 export type HandLink = z.infer<typeof handLink>

@@ -145,6 +145,14 @@ export async function portalBrowser(h: Harness, remoteAddress?: string): Promise
   return browser
 }
 
+/** The first visit by an invitation's own link: the page read (nothing is used), its terms said yes to, Start. A dead link: the read's answer. */
+export async function startByLink(browser: Browser, token: string, extra: Record<string, unknown> = {}): Promise<Answer> {
+  const page = await browser.post('/portal/invitation/preview', { token, locale: 'en' })
+  const terms = (page.body as { terms?: { noticeId: string; locale: string; sha256: string } | null }).terms
+  if (page.status !== 200 || !terms) return page
+  return browser.post('/portal/invitation/accept', { token, terms: { noticeId: terms.noticeId, noticeLocale: terms.locale, sha256: terms.sha256 }, ...extra })
+}
+
 /** Asks for a sign-in e-mail and waits for the work after the answer. */
 export async function askCode(h: Harness, browser: Browser, tenant: string, email: string): Promise<number> {
   const answer = await browser.post('/portal/signin/start', { tenant, email })

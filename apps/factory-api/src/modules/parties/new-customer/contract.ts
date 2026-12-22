@@ -63,6 +63,10 @@ export const newCustomerReadyContract = defineContract({
       ask: output({ id: id(), name: z.string() }).nullable(),
       /** The caller may give logins to customers. */
       mayInvite: z.boolean(),
+      /** The caller's role reaches every company: the customer may belong to all of them. */
+      everyCompany: z.boolean(),
+      /** Until when the caller's last fresh code holds (null: a login asks one). */
+      codeUntil: instant().nullable(),
       /** A mail can go now; false: the link goes by hand alone. */
       mailReady: z.boolean(),
       /** The caller, as the message with the link names them. */

@@ -94,6 +94,27 @@ export async function continueLink(api: ApiClient, token: string, onChecking?: (
   return guarded(api, 'portal.signin.link', (proof) => api.post('/portal/signin/link', { body: { token, ...(proof ? { proof } : {}) }, schema: signedInAnswer }), onChecking)
 }
 
+const welcome = z.object({
+  company: z.object({ id: z.string(), code: z.string(), name: z.string() }),
+  organisation: z.string(),
+  person: z.object({ displayName: z.string(), email: z.string(), locale: z.string() }),
+  expiresAt: z.string(),
+  terms: z.object({ noticeId: z.string(), label: z.string(), locale: z.string(), body: z.string(), sha256: z.string() }).nullable(),
+  problem: z.enum(['PAUSED', 'ENDED', 'INVITATION_ENDED', 'PORTAL_OFF', 'TERMS_NOT_PUBLISHED']).nullable(),
+})
+export type WelcomeRead = z.infer<typeof welcome>
+
+/** The invitation's own link, read WITHOUT using it, with the portal terms in the page's language. */
+export function readWelcome(api: ApiClient, token: string, locale: Locale | null, onChecking?: () => void): Promise<WelcomeRead> {
+  return guarded(api, 'portal.invitation', (proof) => api.post('/portal/invitation/preview', { body: { token, ...(locale ? { locale } : {}), ...(proof ? { proof } : {}) }, schema: welcome }), onChecking)
+}
+
+/** Start: the one press that uses the invitation's link, with the yes to the terms shown. */
+export async function startWelcome(api: ApiClient, input: { token: string; locale: Locale; terms: { noticeId: string; noticeLocale: string; sha256: string } }, onChecking?: () => void): Promise<SignedIn> {
+  await api.get('/auth/csrf')
+  return guarded(api, 'portal.invitation', (proof) => api.post('/portal/invitation/accept', { body: { ...input, ...(proof ? { proof } : {}) }, schema: signedInAnswer }), onChecking)
+}
+
 const terms = z.object({
   notice: z
     .object({ id: z.string(), label: z.string(), versionNo: z.number(), locale: z.string(), body: z.string(), sha256: z.string(), languageReady: z.boolean() })

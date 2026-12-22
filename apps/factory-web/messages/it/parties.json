@@ -95,22 +95,17 @@
     "failedTitle": "Caricamento dei clienti non riuscito",
     "empty": {
       "title": "Ancora nessun cliente",
-      "body": "Aggiungi il primo: parti dalla partita IVA."
+      "body": "Crea il primo: nome, persona, accesso, in una finestra."
     },
     "noAccess": {
       "title": "Non hai accesso ai clienti",
       "body": "Per vedere i clienti serve il permesso «Vedere clienti e fornitori»; chiedi a un amministratore."
     },
     "new": {
-      "action": "Nuovo cliente",
-      "title": "Nuovo cliente",
-      "subtitle": "Bastano un nome e un codice. I dati fiscali possono arrivare dopo.",
-      "noTaxNote": "Ancora nessun dato fiscale: preventivi e ordini funzionano lo stesso e l’IVA sarà aggiunta in seguito. Aggiungilo prima della prima fattura.",
-      "go": "Crea cliente",
-      "after": "Si apre sulla Panoramica."
+      "action": "Nuovo marchio…"
     },
     "keys": {
-      "new": "Nuovo cliente"
+      "new": "Nuovo marchio"
     },
     "archive": {
       "titleOne": "Archiviare {name}?",

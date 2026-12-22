@@ -332,3 +332,16 @@
   display: inline;
   min-height: 0;
 }
+
+/* The first visit by the invitation's link. */
+.fw-psi-welcome-terms {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nds-space-10);
+}
+
+.fw-psi-welcome-error {
+  margin: 0;
+  color: var(--nds-danger);
+  font-size: var(--nds-font-size-sm);
+}
